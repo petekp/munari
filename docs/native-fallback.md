@@ -77,7 +77,6 @@ function EffectsNotice() {
 | `form-owner-outside` | A control's form is outside the Surface. |
 | `form-unowned-radio` | A named radio group has no containing form. |
 | `unsupported-content` | The content holds an embedded document, audio, or custom or shadow DOM. |
-| `inline-event-handler` | An element has an inline DOM handler attribute (root entry). |
 | `video-unsupported` | The root entry keeps video on the page; the `/gpu` entry can move it. |
 | `video-capture-engine` | Video handoff requires HTML-in-canvas. |
 | `video-move-unavailable` | The browser cannot move the video element without interrupting playback. |

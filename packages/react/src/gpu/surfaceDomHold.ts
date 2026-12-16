@@ -22,8 +22,8 @@
 // The runtime decides the phase and supplies `live` and the upload's read
 // time; this module owns where the content is and the animations it paused.
 
-import { crossingDraws, holdMotion, matchMotion, releaseMotion, rewindMotion, setSurfaceHeld, type CrossingPhase, type DomTextureSource } from '@munari/core'
-import { applyCopyScrolls, cloneVisualSnapshot, snapshotSubtreeKind } from '../primitives/domSnapshot'
+import { crossingDraws, holdMotion, releaseMotion, rewindMotion, setSurfaceHeld, type CrossingPhase, type DomTextureSource } from '@munari/core'
+import { createVisualCopy, snapshotSubtreeKind } from '../primitives/domSnapshot'
 import { moveRetained } from '../primitives/retainedMove'
 import type { GpuHost } from './host'
 import { syncScenePlacement } from './scenePlacement'
@@ -146,13 +146,12 @@ function installLiftingSnapshot(
 ): void {
   const kind = snapshotSubtreeKind(liveNode)
   if (kind !== 'plain' && (kind !== 'video' || !state.video)) return
-  const snap = state.video ? state.video.copy(source) : cloneVisualSnapshot(liveNode)
-  if (!snap) return
-  captureRoot.replaceChildren(snap.node)
-  applyCopyScrolls(snap.scrolls)
-  matchMotion(liveNode, snap.node)
-  if (!state.video && source?.drawsBrowserPaint) mirrorSelectionOnCopy(liveNode, snap.node)
-  state.captureSnapshot = snap.node
+  const copy = state.video ? state.video.copy(source) : createVisualCopy(liveNode)
+  if (!copy || copy.refused !== undefined) return
+  captureRoot.replaceChildren(copy.node)
+  copy.attached()
+  if (!state.video && source?.drawsBrowserPaint) mirrorSelectionOnCopy(liveNode, copy.node)
+  state.captureSnapshot = copy.node
   source?.repaint({ immediate: true })
 }
 

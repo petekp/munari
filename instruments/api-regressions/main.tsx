@@ -1,12 +1,12 @@
 // PR #83 regressions — keyed targets, shared readers, resizing and page preparation.
 // Each fixture uses the published API; the runner checks pixels and retained state.
 import {createRoot} from 'react-dom/client'
-import {memo,useEffect,useLayoutEffect,useRef,useState} from 'react'
+import {memo,useEffect,useLayoutEffect,useMemo,useRef,useState} from 'react'
 import {useFrame,useThree} from '@react-three/fiber'
 import {Vector2,type Mesh,type Texture} from 'three'
 import {MeshBasicNodeMaterial,type Node} from 'three/webgpu'
 import {texture,uv} from 'three/tsl'
-import {Surface,SceneSurface,encodedOutput,SurfaceCanvas,CaptureContent,createPageTarget,useCaptureHandle,useCaptureFrame,useSurfaceHandle,useSurfaceStatus,useSurfaceAnchorRects,useSurfacePaintedSize,type CaptureHandle,type PageTarget,type SourceUvRect,type SurfaceStatus} from '@petepetrash/munari'
+import {Surface,SceneSurface,encodedOutput,SurfaceCanvas,CaptureContent,createPageTarget,useCaptureHandle,useCaptureFrame,useSurfaceHandle,useSurfaceRefresh,useSurfaceStatus,useSurfaceAnchorRects,useSurfacePaintedSize,type CaptureHandle,type PageTarget,type SourceUvRect,type SurfaceStatus} from '@petepetrash/munari'
 import {inspectCapture} from '@petepetrash/munari/advanced'
 import {afterEachRender,snapshotCanvas} from '../canvasPixels'
 import '@petepetrash/munari/style.css'
@@ -32,6 +32,7 @@ interface RegressionProbe {
   releaseHold:()=>void
   setClipHeight:(value:number)=>void
   setAttribute:(value:string)=>void
+  editText:()=>void
   paint:()=>void
   wake:()=>void
   insideClicks:number
@@ -39,7 +40,7 @@ interface RegressionProbe {
   activeHandle:RowId
   handleStatus:{a:SurfaceStatus|null;b:SurfaceStatus|null}
 }
-const probe:RegressionProbe={releaseHold:()=>{},errors:[],frames:{a:0,b:0},revisions:{a:null,b:null},pixels:{a:[],b:[]},mounts:{a:0,b:0},status:null,width:200,anchor:null,painted:()=>[0,0],capture:()=>({consumers:0,revision:null}),prepend:()=>{},reorder:()=>{},remove:()=>{},request:()=>{},swap:()=>{},setWidth:()=>{},setClipHeight:()=>{},setAttribute:()=>{},paint:()=>{},wake:()=>{},insideClicks:0,outsideClicks:0,activeHandle:'a',handleStatus:{a:null,b:null}}
+const probe:RegressionProbe={releaseHold:()=>{},errors:[],frames:{a:0,b:0},revisions:{a:null,b:null},pixels:{a:[],b:[]},mounts:{a:0,b:0},status:null,width:200,anchor:null,painted:()=>[0,0],capture:()=>({consumers:0,revision:null}),prepend:()=>{},reorder:()=>{},remove:()=>{},request:()=>{},swap:()=>{},setWidth:()=>{},setClipHeight:()=>{},setAttribute:()=>{},editText:()=>{},paint:()=>{},wake:()=>{},insideClicks:0,outsideClicks:0,activeHandle:'a',handleStatus:{a:null,b:null}}
 declare global {interface Window {__apiRegression:RegressionProbe}}
 window.__apiRegression=probe
 
@@ -127,10 +128,14 @@ function Clipping({nested,rounded,scaled,margin,border,longhand,preserve}:{neste
 }
 
 function Attribute(){
-  const surface=useSurfaceHandle(),[name,setName]=useState('onboarding')
-  probe.status=useSurfaceStatus(surface);probe.setAttribute=setName
-  const html=name==='onclick'?'<button onclick="void 0">Inline handler</button>':`<div ${name}="hello">Ordinary attribute</div>`
-  return <><SurfaceCanvas id="attributes" pointerMode="surfaces" frameloop="demand" softwareRendering="allow" style={{position:'fixed',inset:0}}/><Surface.Root surface={surface} canvasId="attributes" inScene={true}><Surface.HTML><div style={{width:240,height:100}} dangerouslySetInnerHTML={{__html:html}}/></Surface.HTML><Surface.Mesh/></Surface.Root></>
+  const surface=useSurfaceHandle(),[name,setName]=useState('onboarding'),[edits,setEdits]=useState(0)
+  probe.status=useSurfaceStatus(surface);probe.setAttribute=setName;probe.editText=()=>setEdits(count=>count+1)
+  // A text edit fires no input event, so the probe asks for each capture.
+  const refresh=useSurfaceRefresh(surface)
+  useEffect(()=>{if(edits)refresh()},[edits,refresh])
+  const html=name==='onclick'?'<style>.pseudo-image::before{content:"";display:inline-block;width:4px;height:4px;background-image:url(data:image/gif;base64,R0lGODlhAQABAIAAAP///wAAACH5BAEAAAAALAAAAAABAAEAAAICRAEAOw==)}</style><span class="pseudo-image"></span><button onclick="void 0">Inline handler</button><img alt="" width="8" height="8" src="data:image/gif;base64,R0lGODlhAQABAIAAAP///wAAACH5BAEAAAAALAAAAAABAAEAAAICRAEAOw==" onload="window.__inlineLoads=(window.__inlineLoads||0)+1">':`<div ${name}="hello">Ordinary attribute</div>`
+  const markup=useMemo(()=>({__html:html}),[html])
+  return <><SurfaceCanvas id="attributes" pointerMode="surfaces" frameloop="demand" softwareRendering="allow" style={{position:'fixed',inset:0}}/><Surface.Root surface={surface} canvasId="attributes" inScene={true}><Surface.HTML><div style={{width:240,height:100}}><div dangerouslySetInnerHTML={markup}/><span>{edits}</span></div></Surface.HTML><Surface.Mesh/></Surface.Root></>
 }
 // Chrome 153–157's renderer crashes when moveBefore docks two or more capture
 // canvases inside an absolutely positioned size container and a font face is

@@ -38,7 +38,6 @@ const BROWSER_REFUSAL_RANK = {
   'form-owner-outside': null,
   'form-unowned-radio': null,
   'unsupported-content': null,
-  'inline-event-handler': null,
   'video-unsupported': null,
   'video-controls': null,
   'video-captions': null,

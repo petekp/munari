@@ -35,7 +35,6 @@ export type SurfaceRefusalCode =
   | 'form-owner-outside'
   | 'form-unowned-radio'
   | 'unsupported-content'
-  | 'inline-event-handler'
   | 'video-unsupported'
   | 'video-capture-engine'
   | 'video-move-unavailable'

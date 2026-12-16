@@ -84,6 +84,7 @@ const SNAPDOM_ENTRY = ['enableSnapdomCapture', 'snapdomCaptureEngine']
 const ADVANCED_ADDITIONS = [
   'inspectCapture',
   'useCaptureTransitionEffect',
+  'createVisualCopy',
   'FrameSurface',
   'readSurfaceFrameState',
   'useCarriedMotion',

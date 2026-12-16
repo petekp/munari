@@ -60,6 +60,12 @@ it('rejects custom elements before cloning can run their constructors a second t
   expect((await buildElementCopy(source, { exclude: 'copy-fixture' })).root.children).toHaveLength(0)
 })
 
+it('rejects a frameset, whose handler attributes are its window\'s', async () => {
+  const source = placed(document.createElement('div'), { left: 0, top: 0, width: 320, height: 180 })
+  source.append(document.createElement('frameset'))
+  expect((await refusal(buildElementCopy(source))).code).toBe('unsupported-content')
+})
+
 it('copies a held element inside the subtree as the page shows it without the hold, and leaves the hold on the page', async () => {
   const source = placed(document.createElement('div'), { left: 0, top: 0, width: 320, height: 180 })
   const inner = document.createElement('p')

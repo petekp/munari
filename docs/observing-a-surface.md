@@ -21,7 +21,7 @@ When no engine can run, `supported` is `false` and `reason` is
 (`softwareRendering="page"` on `SurfaceCanvas`) reports `'software-rendering'`,
 and a live Surface held on the page (`liveFallback="page"` under snapDOM)
 reports `'live-fallback'`. Those refusals take precedence over a content
-refusal such as `'inline-event-handler'`, which appears only when the engine and
+refusal such as `'unsupported-content'`, which appears only when the engine and
 renderer can run. `formatSurfaceStatusReason(code)` turns any code into an
 English sentence for display.
 

@@ -330,6 +330,8 @@ shows its use.
 - [Agent workflow](https://github.com/petekp/munari/blob/v0.7.1/docs/agent-workflow.md) maps a change to its owner and check.
 - `/advanced` exports frame sources, manual presentation receipts,
   `readSurfaceFrameState`, and capture inspection. These are for custom renderers.
+  `createVisualCopy(element)`, also on `/gpu`, makes the inert copy of live
+  content that a transition effect draws.
   `takeRendererFrames(renderer)` stops three's endless frame loop on a
   `WebGPURenderer` your app creates ([how](https://github.com/petekp/munari/blob/main/docs/scene-content.md#a-renderer-your-app-creates)).
 - The tracked [Munari skill](https://github.com/petekp/munari/blob/v0.7.1/.agents/skills/munari/SKILL.md) teaches this API to agents.

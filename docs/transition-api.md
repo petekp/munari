@@ -220,12 +220,21 @@ add a GPU copy and a texture lifetime the package must manage, and both effects 
 still copy into their own targets. The lab's copy pass lives in
 `apps/lab/src/lib/captureCopy.ts`.
 
-The package has no default snapshot. Each effect builds its own, because the two
-demos need different CSS context. The wave snapshot clones the target's ancestors so
-its selectors and inherited styles still match, and fills the box with the nearest
-opaque background. The stamp snapshot wraps the card in its theme class and copies
-the computed styles of its buttons and inputs. A generic default would match neither, and the kernel grows only for
-a consumer (#7).
+The package has no default snapshot, because each effect needs different CSS
+context. Each builds its own on `createVisualCopy(element, { replace })`, which
+`/advanced` and `/gpu` export. It returns an inert copy that carries field values,
+canvas bitmaps and the :hover, :active and :focus-visible twins, and an
+`attached()` that restores scroll offsets and animation poses once the copy is in
+the document. The copy has no ids, inline handlers or names that join a
+live radio group, accordion or form submission. When snapDOM is the capture engine, it clones the live content itself, and a cached image's inline `onload` can still run once in that clone when the content also holds a blank canvas or a blob-URL image (decision #61). A copied `<style>` keeps only its
+implicitly scoped `@scope` rules, so the rest of the copy's styling comes from the
+live stylesheet, which must stay connected while the copy is shown. It refuses an iframe, object,
+embed, audio, video, custom element or shadow tree unless `replace` stands in for
+it. Both lab snapshots pin the copy to the target's box and skip `attached()`. The wave snapshot also clones the
+target's ancestors so its selectors and inherited styles still match, and fills the
+box with the nearest opaque background. The stamp snapshot wraps the card in its
+theme class and freezes the focus styles of its button and input, which no copy
+can match.
 
 These stay internal: the request queue (`peek`, `take`, `connect`), the capture
 phase machine, and the frame and upload checks. The upload check reads the capture

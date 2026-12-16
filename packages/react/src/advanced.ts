@@ -65,6 +65,10 @@ export {
 } from './primitives/captureTransitionEffect'
 export type { CaptureTransitionRequest } from './primitives/captureTransition'
 
+// An inert copy of live content that paints like it, for an effect that draws
+// a picture of the page: the same copy both bindings build.
+export { createVisualCopy, type VisualCopy, type VisualCopyOptions } from './primitives/domSnapshot'
+
 // A scene that runs its own fullscreen passes draws them through this, so a
 // pass's output lands where the next pass samples it (passMaterial.ts).
 export { passMaterial } from './lib/passMaterial'

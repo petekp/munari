@@ -1,5 +1,6 @@
 // Wave snapshots — detached copies of this scene's styled controls.
 // The scene's ancestor classes preserve CSS context without per-node style serialization.
+import { createVisualCopy } from '@petepetrash/munari/gpu'
 import { parseCssColorLinear } from './distortionWavePalettes'
 
 export interface WaveSnapshot {
@@ -54,33 +55,18 @@ export function createWaveSnapshot(target: HTMLElement): WaveSnapshot | null {
   root.dataset.waveSnapshot = ''
   // The copy clones live controls into the aria-hidden overlay, where none may take focus.
   root.inert = true
-  // SAFETY: cloning an HTMLElement preserves its element type.
-  const copy = target.cloneNode(true) as HTMLElement
-  const originals = [target, ...target.querySelectorAll('*')]
-  const copies = [copy, ...copy.querySelectorAll('*')]
-  originals.forEach((original, index) => {
-    const cloned = copies[index]
-    if (!cloned) return
-    // An id-less copy's `for` or `form` can only name the live label target or form.
-    for (const name of ['id', 'for', 'form']) cloned.removeAttribute(name)
-    cloned.toggleAttribute('data-hover', original.matches(':hover'))
-    cloned.toggleAttribute('data-active', original.matches(':active'))
-    cloned.toggleAttribute(
-      'data-focus-visible',
-      original.matches(':focus-visible'),
-    )
-    if (
-      original.hasAttribute('data-wave-highlight') &&
-      cloned instanceof HTMLElement
-    ) {
-      cloned.style.opacity = getComputedStyle(original).opacity
-      cloned.style.transition = 'none'
-    }
-    if (
-      original instanceof HTMLSelectElement &&
-      cloned instanceof HTMLSelectElement
-    )
-      cloned.selectedIndex = original.selectedIndex
+  const visual = createVisualCopy(target)
+  // A target the copy refuses changes with no wave, as one off screen does.
+  if (visual.refused !== undefined) return null
+  // The copy is pinned to the target's box below, so it skips attached().
+  const copy = visual.node
+  // A highlight fades by CSS transition, which a fresh copy would start over.
+  const highlights = target.querySelectorAll<HTMLElement>('[data-wave-highlight]')
+  copy.querySelectorAll<HTMLElement>('[data-wave-highlight]').forEach((cloned, index) => {
+    const original = highlights[index]
+    if (!original) return
+    cloned.style.opacity = getComputedStyle(original).opacity
+    cloned.style.transition = 'none'
   })
   copy.style.position = 'absolute'
   copy.style.left = `${rect.left - left}px`

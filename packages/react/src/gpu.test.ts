@@ -40,6 +40,7 @@ const GPU_ENTRY = [
   'screenToPlane',
   'texelDemand',
   'createRestClock',
+  'createVisualCopy',
   'useRestClock',
 ]
 

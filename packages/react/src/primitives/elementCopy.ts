@@ -33,7 +33,7 @@
 // first capture, so a page that captures nothing pays nothing for it.
 
 import { controlsUnchangedSince, isPageHoldWrite, pageHoldWriting, withPageHoldsLifted, withoutRestoredWrites, HELD_PAGE_ATTRIBUTE } from '@munari/core'
-import { copyFieldState, detachCopy } from './domSnapshot'
+import { copyFieldState, detachCopy, isComponent } from './domSnapshot'
 import { ELEMENT_COPY_LIMIT, type ElementCopy, type ElementCopyOptions } from './elementCopyContract'
 import { readMotionNow } from './elementCopyMotion'
 import { ElementCopyRefused, ElementCopyUnmeasured } from './elementCopyErrors'
@@ -67,7 +67,7 @@ const STORE_MARGIN = 2
  */
 const SLICE_MS = 4
 
-const OPAQUE = new Set(['canvas', 'video', 'audio', 'iframe', 'object', 'embed'])
+const OPAQUE = new Set(['canvas', 'video', 'audio', 'iframe', 'object', 'embed', 'frameset'])
 const TABLE_PART = new Set(['table-row', 'table-cell', 'table-row-group', 'table-header-group', 'table-footer-group', 'table-column', 'table-column-group', 'table-caption'])
 /** Inline elements that still lay out as one box with a width and height. */
 const REPLACED = new Set(['img', 'input', 'textarea', 'select', 'svg'])
@@ -110,7 +110,7 @@ function startCopy(element: HTMLElement, { exclude, focusLook = null, recordLook
   const excluded = (node: Element) => omitted(node, exclude)
   const refuseOpaque = (node: Element) => {
     if (OPAQUE.has(node.localName)) throw new ElementCopyRefused('unsupported-content', `Element capture does not copy <${node.localName}> pixels. Exclude it or provide its frames separately.`)
-    if (node.localName.includes('-') || node.hasAttribute('is') || node.shadowRoot) throw new ElementCopyRefused('unsupported-content', 'Element capture does not clone custom elements or shadow roots.')
+    if (isComponent(node)) throw new ElementCopyRefused('unsupported-content', 'Element capture does not clone custom elements or shadow roots.')
   }
   refuseOpaque(element)
   const rootDisplay = getComputedStyle(element).display
@@ -122,6 +122,8 @@ function startCopy(element: HTMLElement, { exclude, focusLook = null, recordLook
   const shell = (source: Element): Element => {
     const target = source.localName === 'html' || source.localName === 'body' ? document.createElement('div') : source.cloneNode(false)
     if (!(target instanceof Element)) throw new Error('Element capture copies elements.')
+    // Before the copy waits in the queue: an image clone loads, and runs an inline onload, meanwhile.
+    detachCopy(target)
     return target
   }
   const root = shell(element)
@@ -133,6 +135,8 @@ function startCopy(element: HTMLElement, { exclude, focusLook = null, recordLook
   const scrolls: ScrollOffsets = []
   const shownCounters = new Set<string>()
   const resetCounters = new Set<string>()
+  // Copied breadth first, an optgroup's options can move the selection after it is copied.
+  const selections: Array<readonly [Element, Element]> = []
 
   const pseudoRule = (source: Element, id: string, pseudo: Pseudo, listItem: boolean) => {
     const focused = focusLook?.get(source)?.get(`::${pseudo}`)
@@ -162,11 +166,8 @@ function startCopy(element: HTMLElement, { exclude, focusLook = null, recordLook
   const copyOne = (source: Element, target: Element) => {
     const id = `capture-${snapshotId}-${index++}`
     target.setAttribute('data-api-snapshot', id)
-    detachCopy(target)
-    target.removeAttribute('autofocus')
     target.removeAttribute(HELD_PAGE_ATTRIBUTE)
     writeCopyReach(source, target)
-    for (const name of target.getAttributeNames()) if (name.startsWith('on')) target.removeAttribute(name)
     const css = getComputedStyle(source)
     if (css.maskImage && css.maskImage !== 'none') throw new ElementCopyRefused('unsupported-content', 'Element capture does not support CSS mask-image.')
     for (const name of counterNamesIn(css.counterReset)) resetCounters.add(name)
@@ -185,7 +186,7 @@ function startCopy(element: HTMLElement, { exclude, focusLook = null, recordLook
       } else if (child.nodeType === Node.TEXT_NODE) target.append(child.cloneNode())
     }
     copyFieldState(source, target, scrolls)
-    if (source instanceof HTMLInputElement && target instanceof HTMLInputElement) target.name = ''
+    if (source.localName === 'option' || source.localName === 'select') selections.push([source, target])
   }
 
   return {
@@ -198,6 +199,7 @@ function startCopy(element: HTMLElement, { exclude, focusLook = null, recordLook
       return next >= queue.length
     },
     finish() {
+      for (const [source, target] of selections) copyFieldState(source, target, [])
       // A counter shown inside but carried in from outside has a value script cannot read.
       for (const name of shownCounters) {
         if (name === ROOT_LIST_ITEM || (name !== 'list-item' && !resetCounters.has(name) && counterFromOutside(element, name))) {

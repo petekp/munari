@@ -27,6 +27,7 @@ export { formatSurfaceStatusReason } from './primitives/surface/surfaceStatusMes
 export { useSurfaceBrowserRefusal, type SurfaceBrowserRefusal } from './gpu/browserRefusal'
 export { createPageTarget, usePageTarget, type PageTarget } from './primitives/pageTarget'
 export { createRestClock, type RestClock, type RestClockOptions } from './primitives/restClock'
+export { createVisualCopy, type VisualCopy, type VisualCopyOptions } from './primitives/domSnapshot'
 export { useRestClock } from './gpu/useRestClock'
 export type { SurfaceShadowOptions } from './gpu/surfaceShadow'
 export type { SurfaceSegmentAxis } from './gpu/surfacePlane'

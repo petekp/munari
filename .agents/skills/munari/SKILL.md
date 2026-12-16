@@ -254,9 +254,9 @@ scene declared before its first request is valid and stays quiet.
 ## Input and paint contracts
 
 - Ordinary handoff HTML stays native when capture or its renderer is unavailable.
-  Use `supportsCapture()` to check capture capability. Use the accepted presentation
+  `supportsCapture()` checks capture. Use the accepted presentation
   to choose between the native and scene paths of an action, so it can finish
-  while the page holds the content. A SceneSurface needs its own native fallback when necessary.
+  while the page holds the content. A SceneSurface needs its own native fallback.
 - Page-owned preparation leaves the live instance on the page and captures a copy.
   It borrows the instance through a native rig only when focus is inside the
   content or a selection intersects it. An inert clone then reserves layout.
@@ -266,18 +266,19 @@ scene declared before its first request is valid and stays quiet.
   and hover reach the DOM, and the `Surface.Mesh` `onPointer*` props fire.
   `Surface.Mesh` has no `onClick` because the browser click after a press on a
   Surface is swallowed; use `onPointerUp`. `onDoubleClick` and `onContextMenu`
-  fire. snapDOM always relays. Multiple interactive poses of one source all
-  use relay. Unknown/replaced/deformed geometry and authored raycasts use relay.
+  fire. snapDOM always relays, as do multiple interactive poses of one source,
+  unknown, replaced or deformed geometry, and authored raycasts.
   Disabled or inert scene sources take no input.
 - While a Surface is in the scene, the page can still hold an `inert`,
   `aria-hidden` copy of its content that reserves layout and keeps the state it
-  had at the lift. The live instance is parked in the canvas host. In tests and
-  queries, use the copy that is not inside `[inert]`.
+  had at the lift. The live instance is parked in the canvas host. Tests use the
+  element outside `[inert]`. An effect that draws its own picture of content
+  builds it with `createVisualCopy(element)` (`/advanced`, `/gpu`).
 - Keep the content root sized by its layout; animate inner wrappers, not root
   opacity/transform. Do not use CSS mask-image inside captured content. Provide
-  hover/active attribute twins. Read the full authoring constraints.
+  hover/active attribute twins.
 - Frame dimensions, texture and anchors belong to the same paint generation.
-  Captured textures are borrowed; their owner disposes them after all usage ends.
+  Captured textures are borrowed; their owner disposes them after use.
 - Canvas and capture resolution follow native display density by default, including
   display and zoom changes. Explicit resolution limits trade quality for cost.
   Stationary flat meshes use the pixel-grid correction at draw time; read their

@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { useFrame, useThree } from '@react-three/fiber'
 import type { CaptureTransition } from '@petepetrash/munari'
-import { useCaptureTransitionEffect, type CaptureTransitionRun, type CaptureTransitionSnapshot } from '@petepetrash/munari/advanced'
+import { createVisualCopy, useCaptureTransitionEffect, type CaptureTransitionRun, type CaptureTransitionSnapshot } from '@petepetrash/munari/advanced'
 import { HalfFloatType, Mesh, PlaneGeometry, RenderTarget, Vector4 } from 'three'
 import { MeshBasicNodeMaterial, WebGPURenderer } from 'three/webgpu'
 import { mix, positionGeometry, smoothstep, texture, uniform, uv, vec2, vec4 } from 'three/tsl'
@@ -16,17 +16,15 @@ interface ActiveStamp {
   began: number | null
 }
 
-function stampSnapshot(card: HTMLElement): CaptureTransitionSnapshot {
+function stampSnapshot(card: HTMLElement): CaptureTransitionSnapshot | null {
   const element = document.createElement('div')
   element.className = 'light-theme light-inner'
   element.style.cssText = `width:${PAPER_WIDTH}px;height:${PAPER_HEIGHT}px;padding:0`
-  // SAFETY: the card is an HTMLElement, and cloneNode preserves its type.
-  const copy = card.cloneNode(true) as HTMLElement
-  for (const named of [copy, ...copy.querySelectorAll('[id], [for], [form]')]) {
-    named.removeAttribute('id')
-    named.removeAttribute('for')
-    named.removeAttribute('form')
-  }
+  const visual = createVisualCopy(card)
+  if (visual.refused !== undefined) return null
+  // The card has no scrolled box and no running animation, so the copy skips attached().
+  const copy = visual.node
+  // The copy is never focused, so the card's :focus and :focus-visible rules cannot match it.
   const button = card.querySelector('button')
   const clonedButton = copy.querySelector('button')
   if (button && clonedButton) {
@@ -39,7 +37,6 @@ function stampSnapshot(card: HTMLElement): CaptureTransitionSnapshot {
   const input = card.querySelector('input')
   const clonedInput = copy.querySelector('input')
   if (input && clonedInput) {
-    clonedInput.value = input.value
     if (input === document.activeElement) {
       const style = getComputedStyle(input)
       clonedInput.style.outline = style.outline
@@ -88,12 +85,15 @@ export function PostcardStamp({ transition }: { transition: CaptureTransition })
   }, [resources])
 
   const { cover } = useCaptureTransitionEffect(transition, {
-    accept: ({ target: card }): CaptureTransitionRun | 'wait' => {
+    accept: ({ target: card }): CaptureTransitionRun | 'wait' | 'skip' => {
       if (active.current) return 'wait'
+      // A card the copy refuses takes its update with no stamp.
+      const before = stampSnapshot(card)
+      if (!before) return 'skip'
       const stamp: ActiveStamp = { card, visible: false, began: null }
       active.current = stamp
       return {
-        before: stampSnapshot(card),
+        before,
         after: () => card.isConnected ? stampSnapshot(card) : null,
         copy: (frame, side) => {
           const incoming = side === 'after'

@@ -3,7 +3,7 @@
 // live canvases are sampled after their frame, and the lamp excludes itself (#52).
 import * as THREE from 'three'
 import {uniform} from 'three/tsl'
-import {captureAvailable,createDomTextureSource,PARKED_HOST_ATTRIBUTE,type DomTextureSource} from '@petepetrash/munari/advanced'
+import {captureAvailable,createDomTextureSource,createVisualCopy,PARKED_HOST_ATTRIBUTE,type DomTextureSource} from '@petepetrash/munari/advanced'
 import {type LightFlyerStore,type LightFlyer} from './lightFlyer'
 import {lampPixelRatio,watchLampViewport} from './lightLampViewport'
 import {LAMP_CANVAS_LAYERS,type LampBackdropValues} from './lightLampGlassNodes'
@@ -13,31 +13,22 @@ const OMIT=`.light-host,.light-scene,.light-handle,[data-lamp-capture],[${PARKED
 const EVENTS=['input','change','focusin','focusout','pointerover','pointerout','pointerdown','pointerup','load','transitionend']
 
 function copyViewport(page:HTMLElement,width:number,height:number){
-  // SAFETY: cloning an HTMLElement preserves its concrete element kind.
-  const clone=page.cloneNode(true) as HTMLElement
-  const originals=[page,...page.querySelectorAll('*')],copies=[clone,...clone.querySelectorAll('*')]
-  originals.forEach((original,index)=>{
-    const copy=copies[index]!
+  const visual=createVisualCopy(page,{replace:original=>{
     // Omitted before the canvas swap below, which would hide a parked canvas host from OMIT.
-    if(copy.closest(OMIT))return
-    copy.removeAttribute('id');copy.removeAttribute('for');copy.removeAttribute('autofocus');copy.removeAttribute('form');copy.removeAttribute('name')
-    // An inert picture must not identify itself as another live Surface.
-    copy.removeAttribute('data-api-live')
-    copy.toggleAttribute('data-hover',original.matches(':hover')||original.hasAttribute('data-hover'))
-    copy.toggleAttribute('data-active',original.matches(':active')||original.hasAttribute('data-active'))
-    copy.toggleAttribute('data-focus-visible',original.matches(':focus-visible'))
-    for(const name of copy.getAttributeNames())if(name.startsWith('on'))copy.removeAttribute(name)
-    if(original instanceof HTMLInputElement&&copy instanceof HTMLInputElement){copy.value=original.value;copy.checked=original.checked;copy.name=''}
-    if(original instanceof HTMLTextAreaElement&&copy instanceof HTMLTextAreaElement)copy.value=original.value
-    if(original instanceof HTMLSelectElement&&copy instanceof HTMLSelectElement)copy.selectedIndex=original.selectedIndex
-    if(original instanceof HTMLImageElement&&copy instanceof HTMLImageElement){copy.loading='eager';copy.src=original.currentSrc||original.src}
-    if(original instanceof HTMLCanvasElement||original instanceof HTMLVideoElement){
-      const blank=document.createElement('div'),css=getComputedStyle(original)
-      blank.style.cssText=`display:${css.display};position:${css.position};width:${css.width};height:${css.height};inset:${css.top} ${css.right} ${css.bottom} ${css.left};`
-      copy.replaceWith(blank)
-    }
+    if(original.matches(OMIT))return null
+    if(!(original instanceof HTMLCanvasElement||original instanceof HTMLVideoElement))return undefined
+    const blank=document.createElement('div'),css=getComputedStyle(original)
+    blank.style.cssText=`display:${css.display};position:${css.position};width:${css.width};height:${css.height};inset:${css.top} ${css.right} ${css.bottom} ${css.left};`
+    return blank
+  }})
+  if(visual.refused!==undefined)return null
+  // The copy is pinned to the viewport below, so it skips attached() and the page's scroll offset.
+  const clone=visual.node
+  const images=[...page.querySelectorAll('img')].filter(image=>!image.closest(`${OMIT},canvas,video`))
+  clone.querySelectorAll('img').forEach((copy,index)=>{
+    const original=images[index]
+    if(original){copy.loading='eager';copy.src=original.currentSrc||original.src}
   })
-  for(const node of clone.querySelectorAll(OMIT))node.remove()
   clone.style.cssText=`position:relative;inset:auto;width:${width}px;height:${height}px;overflow:hidden;margin:0;pointer-events:none;`
   const inner=clone.querySelector<HTMLElement>('.light-inner')
   const original=page.querySelector<HTMLElement>('.light-inner')
@@ -83,7 +74,10 @@ export function createLampBackdrop(page:HTMLElement,wake:()=>void,flyer:LightFly
     const styles=getComputedStyle(page)
     for(const name of styles)if(name.startsWith('--'))wrapper.style.setProperty(name,styles.getPropertyValue(name))
     wrapper.style.width=`${width}px`;wrapper.style.height=`${height}px`
-    wrapper.replaceChildren(copyViewport(page,width,height))
+    const copy=copyViewport(page,width,height)
+    // A page the copy refuses leaves the lamp without a backdrop, as a failed capture does.
+    if(!copy){values.pageReady.value=0;captureFailed=true;waitingPaint=false;wake();return}
+    wrapper.replaceChildren(copy)
     if(!source){
       source=createDomTextureSource(wrapper,width,height,{label:'light-lamp-backdrop',scale:lampPixelRatio(),onError:()=>{values.pageReady.value=0;captureFailed=true;waitingPaint=false;wake()}})
       texture=new THREE.CanvasTexture(source.canvas);texture.colorSpace=THREE.NoColorSpace;texture.premultiplyAlpha=true

@@ -23,7 +23,7 @@ function refusalAfterReports(reports: readonly (readonly [string, SurfaceRefusal
 }
 
 it('reports a part held on the page for liveFallback over another part\'s content refusal, in either order', () => {
-  expect(refusalAfterReports([['a', 'inline-event-handler'], ['b', 'live-fallback']])).toBe('live-fallback')
-  expect(refusalAfterReports([['b', 'live-fallback'], ['a', 'inline-event-handler']])).toBe('live-fallback')
-  expect(refusalAfterReports([['a', null], ['b', 'inline-event-handler']])).toBe('inline-event-handler')
+  expect(refusalAfterReports([['a', 'unsupported-content'], ['b', 'live-fallback']])).toBe('live-fallback')
+  expect(refusalAfterReports([['b', 'live-fallback'], ['a', 'unsupported-content']])).toBe('live-fallback')
+  expect(refusalAfterReports([['a', null], ['b', 'unsupported-content']])).toBe('unsupported-content')
 })

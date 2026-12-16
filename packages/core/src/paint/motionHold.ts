@@ -173,9 +173,17 @@ export function matchMotion(from: HTMLElement, to: HTMLElement): void {
   if (!('getAnimations' in from)) return
   const originals: Element[] = [from, ...from.querySelectorAll('*')]
   const copies: Element[] = [to, ...to.querySelectorAll('*')]
-  for (const [index, original] of originals.entries()) {
-    const copy = copies[index]
-    if (!copy) return
+  matchMotionPairs(originals.map((original, index) => [original, copies[index]]))
+}
+
+/**
+ * `matchMotion` for a copy whose tree differs from its original's, such as a
+ * copy that leaves out or replaces subtrees: each original with the copy that
+ * stands for it. A pair with no copy is skipped.
+ */
+export function matchMotionPairs(pairs: Iterable<readonly [Element, Element | undefined]>): void {
+  for (const [original, copy] of pairs) {
+    if (!copy || !('getAnimations' in original)) continue
     const sources = original.getAnimations()
     if (sources.length === 0) continue
     const targets = new Map<string, Animation[]>()

@@ -48,7 +48,7 @@ it('renders native HTML on the server and hydrates one stateful instance',async(
   } finally {await act(async()=>root.unmount())}
 })
 
-it('distinguishes ordinary on-prefixed attributes from inline event handlers',async()=>{
+it('keeps content with on-prefixed attributes or inline event handlers eligible',async()=>{
  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT',true)
  // A capture engine must run here, or the platform reason hides the content reason under test.
  vi.stubGlobal('CanvasRenderingContext2D',class Supported{drawElementImage(){}})
@@ -64,11 +64,11 @@ it('distinguishes ordinary on-prefixed attributes from inline event handlers',as
   await render('<div onboarding="started" one="1">Native content</div>')
   expect(surfaceStoreOf(handle).getStatus().reason).toBeNull()
   await render('<button onclick="void 0">Inline handler</button>')
-  expect(surfaceStoreOf(handle).getStatus().reason).toBe('inline-event-handler')
-  await render('<svg><rect onload="void 0" width="10" height="10"/></svg>')
-  expect(surfaceStoreOf(handle).getStatus().reason).toBe('inline-event-handler')
-  await render('<div one="1">Native again</div>')
   expect(surfaceStoreOf(handle).getStatus().reason).toBeNull()
+  await render('<svg><rect onload="void 0" width="10" height="10"/></svg>')
+  expect(surfaceStoreOf(handle).getStatus().reason).toBeNull()
+  await render('<iframe></iframe>')
+  expect(surfaceStoreOf(handle).getStatus().reason).toBe('unsupported-content')
  }finally{
   await act(async()=>root.unmount());container.remove()
   if(descriptor)Object.defineProperty(Element.prototype,'moveBefore',descriptor)

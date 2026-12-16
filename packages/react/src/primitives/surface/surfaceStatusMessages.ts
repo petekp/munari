@@ -24,7 +24,6 @@ const messages = {
   'live-fallback': LIVE_FALLBACK_PAGE_REASON,
   ...formOwnershipMessages,
   'unsupported-content': 'Embedded documents, audio, and custom or shadow DOM stay native.',
-  'inline-event-handler': 'Elements with inline DOM handlers remain native.',
   'video-unsupported': 'Video stays on the page with the three.js entry. The /gpu entry can move it into the scene.',
   'video-capture-engine': 'Video handoff needs the native HTML-in-canvas capture engine.',
   'video-move-unavailable': 'This browser cannot move the video element without interrupting playback.',

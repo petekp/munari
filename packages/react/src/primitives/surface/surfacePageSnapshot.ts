@@ -17,7 +17,7 @@
 // decides when to borrow the live node.
 
 import { matchMotion, seedActiveFromPage, seedHoverFromPage } from '@munari/core'
-import { applyCopyScrolls, copyFieldState, copyPseudoTwins, detachCopy, unsupportedFormOwnership } from '../domSnapshot'
+import { applyCopyScrolls, copyElementState, snapshotSubtreeKind } from '../domSnapshot'
 import type { SurfaceRefusalCode } from './surfaceStatus'
 import { moveRetained, type ScrollOffsets } from '../retainedMove'
 
@@ -35,23 +35,13 @@ export interface PlaceholderCopy {
   readonly key: string
 }
 
+/** The content check both bindings share (`snapshotSubtreeKind`); this binding draws no video. */
 export function unsupportedSnapshot(root: HTMLElement): SurfaceRefusalCode | null {
-  for (const element of [root, ...root.querySelectorAll('*')]) {
-    if (
-      ['iframe', 'video', 'audio', 'object', 'embed'].includes(element.localName) ||
-      element.localName.includes('-') ||
-      element.hasAttribute('is') ||
-      element.shadowRoot
-    ) {
-      return element.localName === 'video' ? 'video-unsupported' : 'unsupported-content'
-    }
-    if (element.getAttributeNames().some((name) => name.startsWith('on') && name in Object.getPrototypeOf(element))) {
-      return 'inline-event-handler'
-    }
-    const formRefusal = unsupportedFormOwnership(root, element)
-    if (formRefusal) return formRefusal
-  }
-  return null
+  const kind = snapshotSubtreeKind(root)
+  if (kind === 'plain') return null
+  if (kind === 'video') return 'video-unsupported'
+  if (kind === 'opaque') return 'unsupported-content'
+  return kind
 }
 
 /**
@@ -79,18 +69,14 @@ export function snapshotPageContent(
   originals.forEach((original, index) => {
     const target = copies[index]
     if (!target) return
-    detachCopy(target)
-    target.removeAttribute('data-api-live')
-    copyPseudoTwins(original, target)
-    copyFieldState(original, target, scrolls)
+    copyElementState(original, target, scrolls)
     if (original instanceof HTMLInputElement) {
       state.push(`${index}v${original.value}|${original.checked}|${original.indeterminate}`)
     } else if (original instanceof HTMLTextAreaElement) {
       state.push(`${index}v${original.value}`)
     } else if (original instanceof HTMLSelectElement) {
-      state.push(`${index}s${original.selectedIndex}`)
-    } else if (original instanceof HTMLCanvasElement && target instanceof HTMLCanvasElement) {
-      target.getContext('2d')?.drawImage(original, 0, 0)
+      const selection = original.multiple ? Array.from(original.options, option => (option.selected ? 1 : 0)).join('') : original.selectedIndex
+      state.push(`${index}s${selection}`)
     }
     if (original.scrollTop || original.scrollLeft) {
       offsets.push(`${index}o${original.scrollTop},${original.scrollLeft}`)

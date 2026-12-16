@@ -30,6 +30,6 @@ const observed = (overrides: Partial<SurfaceStatusObservation>): SurfaceStatusOb
 
 it('reports a Surface held on the page for liveFallback over its content refusal, as root does', () => {
   setCaptureEngine(snapdom)
-  expect(resolveGpuSurfaceStatus(observed({ refusal: 'inline-event-handler', residency: 'live-fallback' })).reason).toBe('live-fallback')
-  expect(resolveGpuSurfaceStatus(observed({ refusal: 'inline-event-handler' })).reason).toBe('inline-event-handler')
+  expect(resolveGpuSurfaceStatus(observed({ refusal: 'unsupported-content', residency: 'live-fallback' })).reason).toBe('live-fallback')
+  expect(resolveGpuSurfaceStatus(observed({ refusal: 'unsupported-content' })).reason).toBe('unsupported-content')
 })

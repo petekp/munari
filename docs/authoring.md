@@ -294,11 +294,11 @@ settings. Set `style.pointerEvents` for an explicit override.
 
 ## Keep forms and their controls together
 
-Both bindings keep a page-to-scene Surface on the page if a control has an
-explicit `form` attribute or belongs to a form outside the Surface. Named
-radios without a containing form also stay on the page. A warm-up copy could
-otherwise change which radio is checked or add a second value to a form
-submission.
+A page-to-scene Surface stays on the page if a control has an explicit
+`form` attribute, belongs to a form outside the Surface, or is a named radio
+outside any form. Copies empty the `name` of controls, `details`, `a`, `img`,
+`form` and `map`, so style them by class: `input[name="email"]` misses the
+copy.
 
 This complete form can lift with its Surface.
 

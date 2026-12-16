@@ -2,7 +2,7 @@
 // supplies its decoded frames to the write-free preparation pass.
 
 import type { DomTextureSource } from '@munari/core'
-import { cloneVisualSnapshot } from '../primitives/domSnapshot'
+import { createVisualCopy, type VisualCopy } from '../primitives/domSnapshot'
 import { observeSurfaceMutations } from './surfaceMutations'
 import type { SurfaceStatusCode } from '../primitives/surface/surfaceStatus'
 
@@ -249,7 +249,7 @@ function readVideoSnapshots(
 
 export interface VideoPreparation {
   readonly refusal: (pageHeld: boolean, density: number) => SurfaceStatusCode | null
-  readonly copy: (source: DomTextureSource | null) => ReturnType<typeof cloneVisualSnapshot>
+  readonly copy: (source: DomTextureSource | null) => VisualCopy | null
   readonly enterScene: () => void
   readonly enterPage: () => void
   readonly cancel: () => void
@@ -330,7 +330,7 @@ export function createVideoPreparation(
       if (source && stopFrames.length === 0) {
         stopFrames = snapshots.map(snapshot => snapshot.watch(() => source.repaint({ immediate: true })))
       }
-      return cloneVisualSnapshot(root, pictures)
+      return createVisualCopy(root, { replace: element => pictures.get(element) })
     },
     enterScene() {
       presented = snapshots.map(({ video, source, provider }) => ({ video, source, provider }))

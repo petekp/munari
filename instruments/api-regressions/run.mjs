@@ -135,11 +135,26 @@ async function check(page,kind,engine){
     await expectReason()
     await page.evaluate(()=>window.__apiRegression.setAttribute('one'));await frameWait(page)
     await expectReason()
+    // Copies drop inline handlers, so one keeps the Surface in the scene, and
+    // the image's onload runs for the live image alone however often it is copied.
     await page.evaluate(()=>window.__apiRegression.setAttribute('onclick'))
-    if(enhanced)await page.waitForFunction(()=>window.__apiRegression.status?.reason === 'inline-event-handler')
-    else{await frameWait(page);await expectReason()}
-    await page.waitForFunction(()=>window.__apiRegression.status?.presentation==='page')
-    result={ordinaryAttributesAccepted:true,inlineHandlerRejected:enhanced,reason:(await read(page)).status.reason}
+    if(enhanced){
+      await page.waitForFunction(()=>document.querySelector('[data-munari-snapshot] button')!==null)
+      assert.equal(await page.evaluate(()=>document.querySelectorAll('[data-munari-snapshot] [onclick], [data-munari-snapshot] [onload]').length),0)
+    }else await frameWait(page)
+    await page.waitForFunction(()=>window.__inlineLoads>=1)
+    // snapDOM clones the live image for each capture: each edit must reach
+    // one, or the count below would hold with no copy made.
+    await page.evaluate(()=>{window.__imageClones=0;const clone=Node.prototype.cloneNode;Node.prototype.cloneNode=function(deep){if(this instanceof HTMLImageElement&&this.hasAttribute('onload'))window.__imageClones++;return clone.call(this,deep)}})
+    for(let i=0;i<3;i++){
+      await page.evaluate(()=>window.__apiRegression.editText());await frameWait(page);await frameWait(page)
+      if(enhanced&&engine==='snapdom')await page.waitForFunction(count=>window.__imageClones>=count,{timeout:10000},i+1)
+    }
+    await page.evaluate(()=>new Promise(resolve=>setTimeout(resolve,500)))
+    assert.equal(await page.evaluate(()=>window.__inlineLoads),1,'a copy ran the image\'s inline onload')
+    await expectReason()
+    assert.equal((await read(page)).status.presentation,enhanced?'scene':'page')
+    result={ordinaryAttributesAccepted:true,inlineHandlerAccepted:true,reason:(await read(page)).status.reason}
   }
   assert.deepEqual((await read(page)).errors,[])
   assert.deepEqual(pageErrors,[])

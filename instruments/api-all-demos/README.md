@@ -180,8 +180,8 @@ the resize notification path; it does not claim a physical multi-monitor test.
 HTML-in-canvas engine, 16 on snapDOM with CanvasDrawElement disabled, and four
 with no capture engine. It checks keyed prepend/reorder/removal with
 one mounted counter per item, surviving capture-reader updates in a demand canvas,
-continuous resize anchors, focus across a handle swap and return, and ordinary
-versus inline-handler attributes. Source and DOM identities are part of the checks.
+continuous resize anchors, focus across a handle swap and return, and content
+with ordinary and inline-handler attributes staying in the scene. Source and DOM identities are part of the checks.
 `handle-switch` records every page frame of a switch back to a handle that is
 already in the scene, and fails if any image shows the page holder. Each run first
 shows the holder for one page frame and fails if the recording misses it.
