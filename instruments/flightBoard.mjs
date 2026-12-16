@@ -28,11 +28,16 @@ export async function waitForFlightBoardAtRest(page) {
       slot.getAnimations().some(animation => animation.playState === 'running')))
 }
 
-// The float has stopped moving once its plate holds still for 300 ms.
+// The float has come to rest once its plate is level with its anchor, on the
+// lift plane, and holds still for 300 ms. A plate that holds still is not
+// enough on its own: until the scene takes the card the flight does not step,
+// so the plate waits at z 0. In CI run 49729963793 (2026-12-16), where WebGPU
+// renders in software, three gate runs pressed Move on c1 at z 0 or 80 after
+// a still plate passed this wait.
 export function waitForFloatAtRest(page) {
   return page.waitForFunction(() => {
     const f = window.__flight?.flight.current
-    if (f?.mode !== 'float') return false
+    if (f?.mode !== 'float' || Math.abs(f.plate.p.z - f.anchor.z) > 1) return false
     const at = `${f.plate.p.x.toFixed(2)},${f.plate.p.y.toFixed(2)},${f.plate.p.z.toFixed(2)}`
     const now = performance.now()
     if (at !== window.__floatAt) {
