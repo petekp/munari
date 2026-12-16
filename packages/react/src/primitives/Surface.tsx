@@ -44,8 +44,7 @@ import { SurfaceElement } from './surface/SurfaceElement'
 import { createSurfacePageClip } from './surface/surfacePageClip'
 import { rideTransform, slotMagnification } from './surface/surfaceRideBox'
 import { moveRetained } from './retainedMove'
-import { applyCopyScrolls } from './domSnapshot'
-import { placeholderCopy, prepareLiveCapture, snapshotPageContent as snapshot, sourceNeedsLiveNode, unsupportedSnapshot } from './surface/surfacePageSnapshot'
+import { installHeldCopy, prepareLiveCapture, rebuildPlaceholder, type PlaceholderCopy, snapshotPageContent as snapshot, sourceNeedsLiveNode, unsupportedSnapshot } from './surface/surfacePageSnapshot'
 import { readSurfaceDevicePixelRatio } from './surface/surfaceDevicePixelRatio'
 import type { SurfaceRefusalCode } from './surface/surfaceStatus'
 
@@ -97,7 +96,7 @@ function SurfaceHTML({ children, part: partId = DEFAULT_PART, size, resolution, 
   const pageRef = useLatest(page)
   const ownRuntime = matchingRuntime(publication, captureRoot)
   const body=useBodyColor(captureRoot,ownRuntime)
-  const placeholder = useRef<HTMLElement | null>(null)
+  const placeholder = useRef<PlaceholderCopy | null>(null)
   // What the capture root already holds, so an unchanged rebuild is dropped
   // before it reaches the source (`snapshot`).
   const heldKey = useRef<string | null>(null)
@@ -130,7 +129,7 @@ function SurfaceHTML({ children, part: partId = DEFAULT_PART, size, resolution, 
   const returnToHolder = useCallback((holder: HTMLElement) => {
     parkWarmRig()
     if (liveRoot && liveRoot.parentElement !== holder && (holder.isConnected || liveRoot.isConnected)) moveRetained(liveRoot, holder)
-    placeholder.current?.remove(); placeholder.current = null
+    placeholder.current?.node.remove(); placeholder.current = null
   }, [liveRoot, parkWarmRig])
   const updateWarmRig = (holder:HTMLElement,runtime:SurfaceSourceRuntime|null,captured:boolean,captureElement:HTMLElement) => {
     // The ride stands in for the page copy, so it rides only while that copy is
@@ -193,7 +192,7 @@ function SurfaceHTML({ children, part: partId = DEFAULT_PART, size, resolution, 
     } else if (!captured && liveRoot.parentElement !== holder) {
       returnToHolder(holder)
       const held = snapshot(liveRoot)
-      captureRoot.replaceChildren(held.node); applyCopyScrolls(held.scrolls); matchMotion(liveRoot, held.node); heldKey.current = held.key
+      installHeldCopy(liveRoot, captureRoot, held); heldKey.current = held.key
     }
     updateWarmRig(holder,ownRuntime,captured,captureRoot)
   }
@@ -261,7 +260,7 @@ function SurfaceHTML({ children, part: partId = DEFAULT_PART, size, resolution, 
   }, [page, desired, store, moveRef, pageContent, marker])
   useLayoutEffect(() => {
     if (!page || !liveRoot || !captureRoot) return
-    const sync = (force: boolean) => {
+    const sync = (force: boolean, scrolled = false) => {
       const unsupported = unsupportedSnapshot(liveRoot)
       setReason(unsupported)
       if (liveRoot.parentElement === page) {
@@ -271,18 +270,13 @@ function SurfaceHTML({ children, part: partId = DEFAULT_PART, size, resolution, 
         // A source that is not `live` declines a paint unless one is owed
         // (htmlInCanvas.ts onpaint), so installing the copy does not
         // capture it; useSurfaceRefresh() or input does.
-        captureRoot.replaceChildren(held.node)
-        applyCopyScrolls(held.scrolls)
-        matchMotion(liveRoot, held.node)
-      } else if (placeholder.current) {
-        const copy = placeholderCopy(liveRoot, unsupported)
-        placeholder.current.replaceWith(copy); matchMotion(liveRoot, copy); placeholder.current = copy
-      }
+        installHeldCopy(liveRoot, captureRoot, held)
+      } else if (placeholder.current && !scrolled) placeholder.current = rebuildPlaceholder(liveRoot, placeholder.current, unsupported, force)
     }
     // The key describes the copy installed in the previous capture root. A
     // remount under `<Activity>` builds a new, empty root, so install again.
     heldKey.current = null
-    const changed = () => sync(false)
+    const changed = (scrolled?: boolean) => sync(false, scrolled)
     const refreshed = () => sync(true)
     refreshContentRef.current = refreshed
     changed()

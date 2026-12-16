@@ -7,6 +7,7 @@ import { afterEach, expect, it, vi } from 'vitest'
 import { Surface } from './Surface'
 import { createSurfaceHost, mountSurfaceHost, resetSurfaceHosts } from './surface/surfaceHostRegistry'
 import { createSurface, surfaceStoreOf } from './surface/surfaceHandle'
+import { useSurfaceRefresh } from './surface/surfaceStoreHooks'
 
 const IDLE_RUNTIME = { invalidate() {}, setBusy() {}, viewport: () => null }
 
@@ -136,5 +137,82 @@ it('removes the placeholder clone and restores the live root as first child acro
     await act(async () => root.unmount())
     hostMount.release()
     container.remove()
+  }
+})
+
+it('keeps the hidden page copy through scrolls and unchanged refreshes while captured, rebuilds it when content or a field changes, and follows scroll once the page holds again', async () => {
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
+  vi.stubGlobal('CanvasRenderingContext2D', class Supported { drawElementImage() {} })
+  Object.assign(HTMLCanvasElement.prototype, { layoutSubtree: false, onpaint: null, requestPaint() {} })
+  const hostMount = mountSurfaceHost(createSurfaceHost())
+  hostMount.host.setRuntime(IDLE_RUNTIME)
+  const container = document.createElement('div')
+  document.body.append(container)
+  const root = createRoot(container)
+  let refresh = () => {}
+  function Sheet() {
+    refresh = useSurfaceRefresh()
+    return createElement('div', null,
+      createElement('input', { defaultValue: 'focus holds the live node' }),
+      createElement('div', { className: 'sheet-scroller' }, createElement('p', { className: 'sheet-line' }, 'first line')))
+  }
+  const flush = () => act(async () => { await new Promise((resolve) => requestAnimationFrame(resolve)) })
+  Object.defineProperty(document, 'getAnimations', { configurable: true, value: () => [] })
+  try {
+    const render = async (inScene: boolean) => {
+      // eslint-disable-next-line react/no-children-prop
+      const html = createElement(Surface.HTML, { size: [200, 80], pageClassName: 'page-slot', children: createElement(Sheet) })
+      // eslint-disable-next-line react/no-children-prop
+      await act(async () => root.render(createElement(Surface.Root, { inScene, children: html })))
+    }
+    await render(true)
+    const slot = container.querySelector<HTMLElement>('.page-slot [data-munari-page]')
+    const live = slot?.querySelector<HTMLElement>('[data-api-live]')
+    const input = live?.querySelector<HTMLInputElement>('input')
+    const scroller = live?.querySelector<HTMLElement>('.sheet-scroller')
+    const line = live?.querySelector<HTMLElement>('.sheet-line')
+    if (!slot || !input || !scroller || !line) throw new Error('the Surface did not render its page slot and content')
+    await act(async () => {
+      input.focus()
+      input.dispatchEvent(new FocusEvent('focusin', { bubbles: true }))
+    })
+    await flush()
+    const placeholder = () => slot.querySelector<HTMLElement>('[data-munari-snapshot]')
+    const installed = placeholder()
+    expect(installed).not.toBeNull()
+
+    scroller.scrollTop = 120
+    scroller.dispatchEvent(new Event('scroll'))
+    await flush()
+    expect(placeholder()).toBe(installed)
+    await act(async () => refresh())
+    await flush()
+    expect(placeholder()).toBe(installed)
+
+    input.value = 'typed in the scene'
+    input.dispatchEvent(new Event('input', { bubbles: true }))
+    await flush()
+    const typed = placeholder()
+    expect(typed).not.toBe(installed)
+    expect(typed?.querySelector('input')?.value).toBe('typed in the scene')
+
+    line.textContent = 'a longer second line'
+    await flush()
+    expect(placeholder()).not.toBe(typed)
+    expect(placeholder()?.querySelector('.sheet-line')?.textContent).toBe('a longer second line')
+
+    await act(async () => input.blur())
+    await render(false)
+    const heldScroller = () => [...document.querySelectorAll<HTMLElement>('[data-munari-snapshot] .sheet-scroller')].find((node) => !slot.contains(node))
+    expect(heldScroller()).toBeDefined()
+    scroller.scrollTop = 200
+    scroller.dispatchEvent(new Event('scroll'))
+    await flush()
+    expect(heldScroller()?.scrollTop).toBe(200)
+  } finally {
+    await act(async () => root.unmount())
+    hostMount.release()
+    container.remove()
+    Reflect.deleteProperty(document, 'getAnimations')
   }
 })

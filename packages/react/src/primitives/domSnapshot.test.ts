@@ -34,7 +34,7 @@ function snapshotNode(root: HTMLElement) {
   return snapshot.node
 }
 
-const placeholderPath: [string, (root: HTMLElement) => Promise<HTMLElement>] = ['a Three.js page copy', async root => placeholderCopy(root)]
+const placeholderPath: [string, (root: HTMLElement) => Promise<HTMLElement>] = ['a Three.js page copy', async root => placeholderCopy(root).node]
 const gpuPath: [string, (root: HTMLElement) => Promise<HTMLElement>] = ['a /gpu snapshot', async root => snapshotNode(root)]
 const elementPath: [string, (root: HTMLElement) => Promise<HTMLElement>] = ['an element copy', async root => (await buildElementCopy(root)).root]
 

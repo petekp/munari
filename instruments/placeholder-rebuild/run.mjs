@@ -8,7 +8,9 @@
 // (handoff-fidelity diagnosis, 2026-12-07).
 //
 // It records, on the gallery at device scale 1, the page holding the cards for
-// a few seconds and then a series of crossings. For each phase it prints copies
+// a few seconds and then a series of crossings. It then scrolls Cutaway's spec
+// sheet every frame while the scene holds it; the sheet writes its depth
+// readout and asks for a refresh as it scrolls. For each phase it prints copies
 // per second, main-thread ms per second under snapshotPageContent (which
 // placeholderCopy calls), sampled KB allocated per second under it, and the
 // page's busy main-thread ms per second for scale. Time comes from the CDP CPU
@@ -37,6 +39,9 @@ const fault = process.env.PLACEHOLDER_REBUILD_FAULT === '1'
 const CROSSING_MS = 2500
 const CROSSINGS = 4
 const PAGE_MS = 4000
+const SCROLL_MS = 4000
+// About one wheel notch per frame; the direction turns at either end.
+const SCROLL_STEP_PX = 40
 const rebuild = (name) => name === 'snapshotPageContent' || name === 'placeholderCopy'
 
 const server = await createServer({ root: path.join(ROOT, 'apps', 'lab'), logLevel: 'warn', server: { port: 0 }, plugins: [sourcePatchPlugin('placeholder-rebuild', sourcePatches, () => ({ fault }))] })
@@ -44,24 +49,27 @@ await server.listen()
 const base = server.resolvedUrls.local[0]
 const browser = await launchChrome({ executablePath: requireChrome(), headless: true, defaultViewport: null, args: [...WEBGPU_CHROME_ARGS, '--enable-features=CanvasDrawElement', '--force-device-scale-factor=1', '--window-size=1280,800', '--hide-scrollbars'] })
 try {
-  const page = await browser.newPage()
-  const url = new URL('/', base)
-  url.search = 'scene=gallery&bare' + (engine === 'snapdom' ? '&capture=snapdom' : '')
-  await page.goto(url.href, { waitUntil: 'load' })
-  await page.waitForSelector('button.gallery-cross', { timeout: 60000 })
-  await new Promise((resolve) => setTimeout(resolve, 3000))
-  await page.evaluate(() => {
-    window.__placeholderCopies = 0
-    new MutationObserver((records) => {
-      for (const record of records) for (const node of record.addedNodes) if (node instanceof HTMLElement && node.hasAttribute('data-munari-snapshot')) window.__placeholderCopies++
-    }).observe(document.body, { subtree: true, childList: true })
-  })
-  const cdp = await page.createCDPSession()
-  await cdp.send('Profiler.enable')
-  await cdp.send('Profiler.setSamplingInterval', { interval: 100 })
-  await cdp.send('HeapProfiler.enable')
+  async function openScene(scene, readySelector) {
+    const page = await browser.newPage()
+    const url = new URL('/', base)
+    url.search = `scene=${scene}&bare` + (engine === 'snapdom' ? '&capture=snapdom' : '')
+    await page.goto(url.href, { waitUntil: 'load' })
+    await page.waitForSelector(readySelector, { timeout: 60000 })
+    await new Promise((resolve) => setTimeout(resolve, 3000))
+    await page.evaluate(() => {
+      window.__placeholderCopies = 0
+      new MutationObserver((records) => {
+        for (const record of records) for (const node of record.addedNodes) if (node instanceof HTMLElement && node.hasAttribute('data-munari-snapshot')) window.__placeholderCopies++
+      }).observe(document.body, { subtree: true, childList: true })
+    })
+    const cdp = await page.createCDPSession()
+    await cdp.send('Profiler.enable')
+    await cdp.send('Profiler.setSamplingInterval', { interval: 100 })
+    await cdp.send('HeapProfiler.enable')
+    return { page, phase: (name, act) => phase(page, cdp, name, act) }
+  }
 
-  async function phase(name, act) {
+  async function phase(page, cdp, name, act) {
     const copiesBefore = await page.evaluate(() => window.__placeholderCopies)
     await cdp.send('HeapProfiler.startSampling', { samplingInterval: 1024, includeObjectsCollectedByMajorGC: true, includeObjectsCollectedByMinorGC: true })
     await cdp.send('Profiler.start')
@@ -83,13 +91,33 @@ try {
     return row
   }
 
-  await phase('page holds', () => new Promise((resolve) => setTimeout(resolve, PAGE_MS)))
-  await phase('crossings', async () => {
+  const gallery = await openScene('gallery', 'button.gallery-cross')
+  await gallery.phase('page holds', () => new Promise((resolve) => setTimeout(resolve, PAGE_MS)))
+  await gallery.phase('crossings', async () => {
     for (let index = 0; index < CROSSINGS; index++) {
-      await page.click('button.gallery-cross')
+      await gallery.page.click('button.gallery-cross')
       await new Promise((resolve) => setTimeout(resolve, CROSSING_MS))
     }
   })
+  await gallery.page.close()
+  // The live sheet, wherever the engine docks it: a canvas for HTML-in-canvas,
+  // a div for snapDOM. Copies drop data-api-live.
+  const liveSheet = '[data-api-live] .cw-scroller'
+  const cutaway = await openScene('cutaway-prototype', liveSheet)
+  await cutaway.phase('scene holds, scrolling', () => cutaway.page.evaluate(({ ms, step, selector }) => new Promise((resolve) => {
+    const scroller = document.querySelector(selector)
+    if (!(scroller instanceof HTMLElement)) throw new Error('Cutaway rendered no spec sheet scroller inside its canvas')
+    const end = performance.now() + ms
+    let direction = 1
+    const tick = () => {
+      if (performance.now() >= end) { resolve(); return }
+      const before = scroller.scrollTop
+      scroller.scrollTop = before + direction * step
+      if (scroller.scrollTop === before) direction = -direction
+      requestAnimationFrame(tick)
+    }
+    requestAnimationFrame(tick)
+  }), { ms: SCROLL_MS, step: SCROLL_STEP_PX, selector: liveSheet }))
   console.log(`[placeholder-rebuild] ${engine}${fault ? ', fault: nine extra copies per placeholder' : ''}`)
 } finally {
   await browser.close()

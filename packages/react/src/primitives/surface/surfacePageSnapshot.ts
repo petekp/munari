@@ -17,14 +17,22 @@
 // decides when to borrow the live node.
 
 import { matchMotion, seedActiveFromPage, seedHoverFromPage } from '@munari/core'
-import { copyFieldState, copyPseudoTwins, detachCopy, unsupportedFormOwnership } from '../domSnapshot'
+import { applyCopyScrolls, copyFieldState, copyPseudoTwins, detachCopy, unsupportedFormOwnership } from '../domSnapshot'
 import type { SurfaceRefusalCode } from './surfaceStatus'
 import { moveRetained, type ScrollOffsets } from '../retainedMove'
 
 export interface PageSnapshot {
   readonly node: HTMLElement
   readonly key: string
+  /** `key` without the scroll offsets, which the hidden placeholder does not carry. */
+  readonly keyWithoutScroll: string
   readonly scrolls: ScrollOffsets
+}
+
+export interface PlaceholderCopy {
+  readonly node: HTMLElement
+  /** The snapshot's `keyWithoutScroll`. */
+  readonly key: string
 }
 
 export function unsupportedSnapshot(root: HTMLElement): SurfaceRefusalCode | null {
@@ -59,13 +67,14 @@ export function snapshotPageContent(
   root: HTMLElement,
   unsupported: SurfaceRefusalCode | null = unsupportedSnapshot(root),
 ): PageSnapshot {
-  if (unsupported) return { node: document.createElement('div'), key: '', scrolls: [] }
+  if (unsupported) return { node: document.createElement('div'), key: '', keyWithoutScroll: '', scrolls: [] }
   // SAFETY: cloning an HTMLElement preserves its element type.
   const copy = root.cloneNode(true) as HTMLElement
   copy.dataset.munariSnapshot = ''
   const originals = [root, ...root.querySelectorAll('*')]
   const copies = [copy, ...copy.querySelectorAll('*')]
   const state: string[] = []
+  const offsets: string[] = []
   const scrolls: ScrollOffsets = []
   originals.forEach((original, index) => {
     const target = copies[index]
@@ -84,10 +93,18 @@ export function snapshotPageContent(
       target.getContext('2d')?.drawImage(original, 0, 0)
     }
     if (original.scrollTop || original.scrollLeft) {
-      state.push(`${index}o${original.scrollTop},${original.scrollLeft}`)
+      offsets.push(`${index}o${original.scrollTop},${original.scrollLeft}`)
     }
   })
-  return { node: copy, key: `${copy.outerHTML}\u0000${state.join('\u0000')}`, scrolls }
+  const keyWithoutScroll = `${copy.outerHTML}\u0000${state.join('\u0000')}`
+  return { node: copy, key: `${keyWithoutScroll}\u0000${offsets.join('\u0000')}`, keyWithoutScroll, scrolls }
+}
+
+/** Installs a snapshot as the copy the capture root holds while the page holds the live node. */
+export function installHeldCopy(liveRoot: HTMLElement, captureRoot: HTMLElement, held: PageSnapshot): void {
+  captureRoot.replaceChildren(held.node)
+  applyCopyScrolls(held.scrolls)
+  matchMotion(liveRoot, held.node)
 }
 
 /**
@@ -96,15 +113,42 @@ export function snapshotPageContent(
  * whichever side holds it: rebuilt only while the page held, a form that grew
  * in the scene landed taller than its slot and moved the line below it
  * (2026-12-05, handoff-fidelity fixture/root resize, 3,160 px at DPR 1).
+ * It carries no scroll offsets, so a scroll does not rebuild it, and a
+ * rebuild that matches the installed copy is dropped before it reaches the
+ * page. Before both, Cutaway's spec sheet cloned and swapped it three times
+ * per scroll event: for the scroll, for the demo's own depth writes, and for
+ * its useSurfaceRefresh() (2026-12-16 production profile, about 36-42% of
+ * scroll main-thread time with the layout read each swap causes).
  */
-export function placeholderCopy(liveRoot: HTMLElement, unsupported?: SurfaceRefusalCode | null): HTMLElement {
-  const { node: copy } = snapshotPageContent(liveRoot, unsupported)
+export function placeholderCopy(liveRoot: HTMLElement, unsupported?: SurfaceRefusalCode | null): PlaceholderCopy {
+  const { node: copy, keyWithoutScroll } = snapshotPageContent(liveRoot, unsupported)
   copy.inert = true
   copy.setAttribute('aria-hidden', 'true')
   copy.style.visibility = 'hidden'
   // The live node in the capture root counts for the page; this copy must
   // not count again (copyCounterBalance.ts).
   copy.style.contain = 'style'
+  return { node: copy, key: keyWithoutScroll }
+}
+
+/**
+ * A kept placeholder's animations were matched when it was installed; a
+ * forced rebuild matches them again, for motion the key cannot see, such as
+ * a seek on the live node.
+ */
+export function rebuildPlaceholder(
+  liveRoot: HTMLElement,
+  installed: PlaceholderCopy,
+  unsupported: SurfaceRefusalCode | null,
+  force: boolean,
+): PlaceholderCopy {
+  const copy = placeholderCopy(liveRoot, unsupported)
+  if (copy.key === installed.key) {
+    if (force) matchMotion(liveRoot, installed.node)
+    return installed
+  }
+  installed.node.replaceWith(copy.node)
+  matchMotion(liveRoot, copy.node)
   return copy
 }
 
@@ -112,10 +156,10 @@ export function prepareLiveCapture(
   liveRoot: HTMLElement,
   holder: HTMLElement,
   captureRoot: HTMLElement,
-): HTMLElement {
+): PlaceholderCopy {
   const copy = placeholderCopy(liveRoot)
-  holder.append(copy)
-  matchMotion(liveRoot, copy)
+  holder.append(copy.node)
+  matchMotion(liveRoot, copy.node)
   for (const node of [...captureRoot.children]) if (node !== liveRoot) node.remove()
   seedHoverFromPage(liveRoot)
   seedActiveFromPage(liveRoot)
