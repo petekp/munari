@@ -184,7 +184,7 @@ export function PostcardForm({
     />
   )
   return (
-    <section className="postcard-hero min-w-0" id="try" aria-label="A live postcard under the light">
+    <div className="postcard-hero min-w-0">
       <div className="postcard-hero-stage w-full min-w-0 max-w-[420px]" data-live={supported}>
         <div ref={viewportRef} className="postcard-hero-viewport relative aspect-[420/270] w-full">
           <div ref={holderRef} className="postcard-hero-holder" style={{ transform: `scale(${scale})` }} hidden={preview}>
@@ -234,6 +234,6 @@ export function PostcardForm({
         </div>
         <PostcardInstructions supported={supported} lifted={lifted} reduced={reduced} />
       </div>
-    </section>
+    </div>
   )
 }
