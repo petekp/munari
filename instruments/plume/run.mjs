@@ -28,6 +28,7 @@ import { artifactDirectory, inFlightCentroid, installCloudProbe, sampleFlight } 
 import { hexRgb, hueGap, hueOf, meanInk } from './colour.mjs'
 import { verifyComposition } from './compositionCheck.mjs'
 import { verifyFocus } from './focusCheck.mjs'
+import { act, panelSelector, replaceField, revealControl, setNumber, setPanelOpen } from './panelDriver.mjs'
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..')
 const chromePath = findChrome()
@@ -35,7 +36,6 @@ const strict = process.env.STRICT_CAPABILITY === '1'
 const viewport = { width: 1280, height: 900, deviceScaleFactor: 1 }
 const text = 'Small particles rise\ninto the evening air.'
 const inputSelector = 'textarea.plume-input'
-const panelSelector = '[data-plume-controls]'
 const restoreSelector = '[data-plume-restore]'
 const clearSelector = '[data-plume-clear]'
 const effects = [
@@ -165,20 +165,6 @@ async function enterText(page, value) {
   await page.keyboard.type(value, { delay: 12 })
   await page.waitForFunction((value) => document.querySelector('textarea.plume-input')?.value === value,
     undefined, value)
-}
-
-async function setPanelOpen(page, open) {
-  const visible = await page.$eval(panelSelector, (panel) => !panel.hidden)
-  if (visible !== open) {
-    await page.click(open ? '[data-plume-controls-opener]' : '[data-plume-controls-close]')
-  }
-  await page.waitForSelector(panelSelector, open ? { visible: true } : { hidden: true })
-}
-
-async function act(page, selector) {
-  await setPanelOpen(page, true)
-  await page.click(selector)
-  await setPanelOpen(page, false)
 }
 
 async function capturePage(page, name) {
@@ -391,35 +377,6 @@ async function verifyEffects(page) {
   }
   await setPanelOpen(page, false)
   return labels
-}
-
-async function revealControl(page, selector) {
-  await setPanelOpen(page, true)
-  const group = await page.$eval(selector, (input) => {
-    const details = input.closest('details')
-    return details && !details.open
-      ? [...document.querySelectorAll('.tweak-group')].indexOf(details) + 1
-      : 0
-  })
-  if (group) await page.click(`.tweak-group:nth-child(${group}) > summary`)
-}
-
-async function replaceField(page, selector, value) {
-  await revealControl(page, selector)
-  await page.click(selector)
-  await page.keyboard.press('KeyA', { commands: ['SelectAll'] })
-  await page.keyboard.type(String(value))
-  await page.keyboard.press('Tab')
-}
-
-async function setNumber(page, key, value) {
-  const control = numberControls.find((control) => control.key === key)
-  requireThat(control, `missing numeric schema for ${key}`)
-  const displayed = value * (control.displayScale ?? 1)
-  await replaceField(page, `[data-plume-number="${key}"]`, displayed)
-  await page.waitForFunction(({ key, displayed }) =>
-    Math.abs(document.querySelector(`[data-plume-number="${key}"]`).valueAsNumber - displayed) < 1e-6,
-  { timeout: 3000 }, { key, displayed })
 }
 
 function readTuningState(page) {
