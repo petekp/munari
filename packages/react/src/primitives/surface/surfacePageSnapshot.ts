@@ -180,3 +180,9 @@ export function sourceNeedsLiveNode(root: HTMLElement): boolean {
   const selection = doc.getSelection()
   return Boolean(selection && !selection.isCollapsed && selection.containsNode(root, true))
 }
+
+/** Which way the live root has to move to sit where `captured` says, if at all. */
+export function liveRootRelocation(liveRoot: HTMLElement, holder: HTMLElement, captureRoot: HTMLElement, captured: boolean): 'entering' | 'leaving' | null {
+  if (captured) return liveRoot.parentElement !== captureRoot && captureRoot.isConnected ? 'entering' : null
+  return liveRoot.parentElement !== holder ? 'leaving' : null
+}

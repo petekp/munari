@@ -11,6 +11,9 @@ import path from 'node:path'
 import { createServer } from 'vite'
 import { WEBGPU_CHROME_ARGS } from '../webgpuChrome.mjs'
 import { findChrome, launchChrome } from '../findChrome.mjs'
+import { writeFaultReport } from '../faultReport.mjs'
+import { sourcePatchPlugin } from '../sourcePatches.mjs'
+import { sourcePatches } from './sourcePatches.mjs'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 const repoRoot = path.resolve(here, '..', '..')
@@ -24,6 +27,8 @@ const strict = process.env.STRICT_CAPABILITY === '1'
 const snapdom = process.argv.includes('--snapdom-scrolled')
 const query = snapdom ? 'engine=snapdom&scroll=240' : ''
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
+// LIFT_PRESS_FAULT=1 serves Surface.HTML without its press hold (faults.mjs).
+const fault = process.env.LIFT_PRESS_FAULT === '1' ? 'press-moves-content' : null
 
 function skip(reason) {
   const msg = `lifting-pointer gate SKIPPED: ${reason}`
@@ -35,6 +40,8 @@ if (!chromePath) skip('no Chrome executable found (set CHROME_PATH)')
 
 let browser
 let server
+const cases = []
+const failures = []
 const deadline = setTimeout(() => {
   console.error('lifting-pointer gate: hard 90s deadline hit')
   process.exit(1)
@@ -65,6 +72,7 @@ try {
     configFile: false,
     root: here,
     logLevel: 'warn',
+    plugins: [sourcePatchPlugin('lifting-pointer', sourcePatches, () => ({ pressMovesContent: fault !== null }))],
     resolve: {
       alias: {
         '@munari/core': path.join(repoRoot, 'packages', 'core', 'src', 'index.ts'),
@@ -158,6 +166,48 @@ try {
     await page.waitForFunction(() => window.__probe.scene.active === 0, { timeout: 5_000 })
   }
 
+  // ── a press held across the move of the live content ─────────────────
+  // While the page still shows, a lift moves the live content into its
+  // capture root once the scene's part is published, if the content holds
+  // focus (sourceNeedsLiveNode). The press below starts before the lift and
+  // holds until 150 ms after the scene mounts, so the move is due while it is
+  // down; the release must still click the page copy, and the move must follow
+  // the release within a task, which shows the press was what held it
+  // (surfaceContentPress.ts).
+  const inCaptureRoot = () => page.evaluate(() => Boolean(document.getElementById('btn')?.closest('[data-munari-instance="source"]')))
+  const sceneMounted = () => page.evaluate(() => window.__probe.scene.active > 0)
+  const PRESS_AFTER_MOUNT_MS = Number(process.env.LP_PRESS_AFTER_MOUNT_MS ?? 150)
+  const pressAcross = { heardBy: 'nobody', movedDuringPress: false, dueMs: null, releasePresentation: null, moveAfterReleaseMs: null, sceneAfterRequestMs: null }
+  {
+    await page.evaluate(() => document.getElementById('btn').focus())
+    const before = await clickCount()
+    await page.mouse.move(center.x, center.y)
+    await page.mouse.down()
+    const t0 = Date.now()
+    await page.evaluate(() => window.__probe.setRenderIn('scene'))
+    let dueAt = null
+    while (Date.now() - t0 < 5_000) {
+      if (await inCaptureRoot()) pressAcross.movedDuringPress = true
+      if (dueAt === null && (await sceneMounted())) dueAt = Date.now()
+      if (dueAt !== null && Date.now() - dueAt >= PRESS_AFTER_MOUNT_MS) break
+      await sleep(10)
+    }
+    pressAcross.dueMs = dueAt === null ? null : dueAt - t0
+    pressAcross.releasePresentation = (await stateNow()).presentation
+    await page.mouse.up()
+    const released = Date.now()
+    while (Date.now() - released < 1_000 && !(await inCaptureRoot())) await sleep(5)
+    if (await inCaptureRoot()) pressAcross.moveAfterReleaseMs = Date.now() - released
+    await sleep(120)
+    const after = await clickCount()
+    if (after > before) pressAcross.heardBy = (await lastClick()).presentationAtClick
+    await waitForView('scene')
+    pressAcross.sceneAfterRequestMs = Date.now() - t0
+    await page.evaluate(() => window.__probe.setRenderIn('page'))
+    await waitForView('page')
+    await page.waitForFunction(() => window.__probe.scene.active === 0, { timeout: 5_000 })
+  }
+
   // ── hover during lifting: does the visible copy show feedback? ───────
   await page.mouse.move(center.x - 200, center.y - 120)
   await sleep(100)
@@ -213,67 +263,68 @@ try {
       : ''
     console.log(`  ${r.label.padEnd(20)} → ${r.heardBy}${extra}`)
   }
-  console.log('\nhover during lifting:', JSON.stringify(hoverLifting))
+  console.log('\npress across the move:', JSON.stringify(pressAcross))
+  console.log('hover during lifting:', JSON.stringify(hoverLifting))
   console.log('hover during gl:     ', JSON.stringify(hoverGl))
   console.log('presentation choices:', JSON.stringify(policies))
   console.log('scene frames after release:', framesAfterRelease - framesAtRelease)
   console.log('real click on the no-input part\'s parked copy reached:', holdClick ?? 'not run, the copy rests outside the viewport')
 
-  if (pageProblems.length) {
-    console.error('\npage errors during the run:')
-    for (const p of pageProblems) console.error(`  ${p}`)
-    process.exit(1)
+  // ── the contract: input follows the eye (decisions.md #33) ────────────
+  // Each case reports its failure, or null, for faultReport.mjs.
+  const fail = (label, failure) => {
+    cases.push({ label, failure })
+    if (failure) failures.push(`${label}: ${failure}`)
   }
-
+  fail('page errors', pageProblems.length ? pageProblems.join('; ') : null)
   const rest = results.find((r) => r.label.startsWith('rest'))
   const gl = results.find((r) => r.label === 'gl phase')
-  if (rest?.heardBy !== 'page') {
-    console.error('\nAPPARATUS FAILURE: a click at rest did not reach the page copy.')
-    process.exit(1)
-  }
-  if (gl?.heardBy !== 'scene') {
-    console.error('\nAPPARATUS FAILURE: a click in the gl phase did not reach the parked copy.')
-    process.exit(1)
-  }
-
-  // ── the contract: input follows the eye (decisions.md #33) ────────────
-  const failures = []
+  fail('rest', rest?.heardBy === 'page' ? null : 'APPARATUS FAILURE: a click at rest did not reach the page copy')
+  fail('gl phase', gl?.heardBy === 'scene' ? null : 'APPARATUS FAILURE: a click in the gl phase did not reach the parked copy')
   for (const policy of policies) {
     const needsPage = policy.requested === 'page'
     const needsScene = policy.requested === 'scene'
-    if (policy.pageVisible !== needsPage) failures.push(`${policy.requested}: wrong page visibility`)
-    if (policy.sceneActive !== Number(needsScene)) failures.push(`${policy.requested}: wrong scene lifetime`)
+    const problems = []
+    if (policy.pageVisible !== needsPage) problems.push('wrong page visibility')
+    if (policy.sceneActive !== Number(needsScene)) problems.push('wrong scene lifetime')
+    fail(`choice ${policy.requested}`, problems.join(', ') || null)
   }
-  if (framesAfterRelease !== framesAtRelease) failures.push('custom scene kept receiving frames after release')
+  fail('scene release', framesAfterRelease !== framesAtRelease ? 'custom scene kept receiving frames after release' : null)
   for (const r of results.filter((x) => x.label.startsWith('lifting'))) {
-    if (r.heardBy !== 'page') {
-      failures.push(`${r.label}: heard by ${r.heardBy}, the presented page copy must hear it`)
-    }
+    fail(r.label, r.heardBy === 'page' ? null : `heard by ${r.heardBy}, the presented page copy must hear it`)
   }
-  if (hoverLifting.state.presentation === 'page' && hoverLifting.state.isTransitioning) {
-    if (hoverLifting.realHover !== true) {
-      failures.push('lifting hover: the visible page copy shows no real :hover')
-    }
-
-  } else {
-    failures.push('lifting hover sample missed the lifting window — timing apparatus problem')
-  }
-  if (hoverGl.dataHover !== true) {
-    failures.push('gl hover: the source copy shows real :hover but no data-hover twin')
-  }
+  fail('press across the move',
+    pressAcross.dueMs === null ? 'apparatus: the scene never mounted during the press'
+    : pressAcross.releasePresentation !== 'page' ? `apparatus: the press outlasted the page phase (${pressAcross.releasePresentation} at release)`
+    : pressAcross.movedDuringPress ? `the live content moved while the press was down, and its click was heard by ${pressAcross.heardBy}`
+    : pressAcross.heardBy !== 'page' ? `the click was heard by ${pressAcross.heardBy}, the presented page copy must hear it`
+    : pressAcross.moveAfterReleaseMs === null ? 'the live content never moved after the release'
+    : pressAcross.moveAfterReleaseMs > 100 ? `apparatus: the content moved ${pressAcross.moveAfterReleaseMs} ms after the release, so the move was not due during the press`
+    : null)
+  fail('lifting hover',
+    !(hoverLifting.state.presentation === 'page' && hoverLifting.state.isTransitioning) ? 'the sample missed the lifting window — timing apparatus problem'
+    : hoverLifting.realHover !== true ? 'the visible page copy shows no real :hover'
+    : null)
+  fail('gl hover', hoverGl.dataHover !== true ? 'the source copy shows real :hover but no data-hover twin' : null)
   // A parked copy takes real clicks only while something takes input from it
   // (`surfacePointerOwnership.ts`). The snapDOM engine parks outside the
   // viewport, so only the HTML-in-canvas run can reach the copy.
-  if (!snapdom && holdClick === null) failures.push('apparatus: the hold part\'s parked copy rests outside the viewport')
-  if (holdClick === 'hold') failures.push('gl: a real click landed in the parked copy of a pointerEvents="none" part')
+  fail('hold part',
+    !snapdom && holdClick === null ? 'apparatus: the hold part\'s parked copy rests outside the viewport'
+    : holdClick === 'hold' ? 'a real click landed in the parked copy of a pointerEvents="none" part'
+    : null)
   if (failures.length) {
     console.error('\nlifting-pointer gate FAILED:')
     for (const f of failures) console.error(`  ${f}`)
-    process.exit(1)
-  }
-  console.log('\nlifting-pointer gate PASSED')
+    process.exitCode = 1
+  } else console.log('\nlifting-pointer gate PASSED')
+} catch (error) {
+  failures.push(String(error))
+  console.error(error)
+  process.exitCode = 1
 } finally {
   clearTimeout(deadline)
   await browser?.close()
   await server?.close()
 }
+writeFaultReport(fault, cases)

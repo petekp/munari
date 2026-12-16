@@ -39,3 +39,17 @@ These limits hold:
 - `/gpu` does not capture yet.
 
 `gate:lab-interactions` drags a Knobs dial off the slab with a mouse. The dial must hear at least six of eight moves as its own target off the slab, each further past the edge, then exactly one `pointerup` and no `pointercancel`. The fault `surface-capture-off` fails that case. The conformance case "a press held off the content" (`tests/conformance/pointer/forwardPress.test.ts`) checks the relay's moves and release. `surfacePointerCapture.test.ts` checks the place a captured ray gives, and `use1DOF.test.ts` checks that a control holds its pointer until release or cancel.
+
+<a id="133"></a>
+
+## #133 — A lift does not move pressed Surface content while the page shows
+
+While the page copy still shows, a lift does not move the live content between the page and its capture root during a press that began on that content. The move runs one task after the last such press ends, after the browser has dispatched its click. Ahead of the crossing, a lift moves focused or selected content into the capture root once the scene part is published (`sourceNeedsLiveNode`). A press that spanned that move lost its click, because Chrome sends no click when the press and the release land in different places in the document. CI's slow input stretched a click across the move, and `gate:lifting-pointer` failed once on fda8a172 (16 Dec 2026). On an M2 MacBook Pro in headless Chrome 159, clicks held 300 ms lost 4 of 4 clicks at lift offsets inside the move, and 0 of 21 elsewhere. With the hold, 16 of 16 clicks held 300 ms at offsets from 100 to 450 ms reached the page copy.
+
+`watchContentPress` in `packages/react/src/primitives/surface/surfaceContentPress.ts` tracks trusted presses whose target is inside the live root. A `pointerup` or `pointercancel` ends a press. So do a `pointermove` with no button down, the window losing focus and the page being hidden. A relayed press is untrusted, dispatches its own click and does not hold the move. `Surface.HTML` skips the move while a press is down (`Surface.tsx`), and the watcher calls it again after the release.
+
+A lift waits at most as long as the press lasts. On the M2 the move followed the release by 2 to 21 ms in 10 runs. The crossing itself is not held, because the page is releasing and the scene must draw the live content. A press held through the crossing still loses its click. The handler costs about 4 ns per `pointermove` in Node, which leaves out DOM dispatch, and adds no per-frame work.
+
+`/gpu` does not apply the rule. Its landing moves the live node back with no press check (`surfaceDomHold.ts`), so a native press across a landing is unchecked.
+
+`gate:lifting-pointer` presses the focused button before a lift and holds it until 150 ms after the scene mounts. The click must reach the page copy, the content must not move during the press, and it must move within 100 ms of the release. The fault `press-moves-content` removes the hold, and that case fails with no click heard.

@@ -28,6 +28,7 @@ const GATES = {
   'input-regions': () => import('./input-regions/faults.mjs'),
   'gpu-pad-transitions': () => import('./gpu-pad/transitionFaults.mjs'),
   'lab-interactions': () => import('./lab-interactions/faults.mjs'),
+  'lifting-pointer': () => import('./lifting-pointer/faults.mjs'),
 }
 
 const repoRoot = path.resolve(import.meta.dirname, '..')

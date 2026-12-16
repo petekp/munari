@@ -2,7 +2,7 @@
 
 Numbered rules that govern Munari today, grouped by area. Each rule states the current constraint. A measured rule keeps the number that justifies it. Git history keeps earlier versions and the evidence behind them. Terms follow the glossary in [CONTEXT.md](../CONTEXT.md).
 
-Code cites a rule as `decisions.md #N`, and this index maps the number to its file. Numbers are permanent. A retired number is never reused. A new decision takes the next free number, #133, in the file for its area, and gets a row here.
+Code cites a rule as `decisions.md #N`, and this index maps the number to its file. Numbers are permanent. A retired number is never reused. A new decision takes the next free number, #134, in the file for its area, and gets a row here.
 
 Changing a rule needs evidence and matching changes to its owning tests (#2). Browser facts and how they were measured live in [platform.md](platform.md).
 
@@ -176,3 +176,4 @@ Changing a rule needs evidence and matching changes to its owning tests (#2). Br
 | <a id="130"></a>[#130](decisions/status.md#130) | A page reads the browser's refusal of its Surfaces in one place |
 | <a id="131"></a>[#131](decisions/press.md#131) | A touch on Surface content keeps that content's touch-action |
 | <a id="132"></a>[#132](decisions/press.md#132) | A press on Surface content hears its pointer until release |
+| <a id="133"></a>[#133](decisions/press.md#133) | A lift does not move pressed Surface content while the page shows |

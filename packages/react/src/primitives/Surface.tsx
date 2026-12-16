@@ -44,7 +44,9 @@ import { SurfaceElement } from './surface/SurfaceElement'
 import { createSurfacePageClip } from './surface/surfacePageClip'
 import { rideTransform, slotMagnification } from './surface/surfaceRideBox'
 import { moveRetained } from './retainedMove'
-import { installHeldCopy, prepareLiveCapture, rebuildPlaceholder, type PlaceholderCopy, snapshotPageContent as snapshot, sourceNeedsLiveNode, unsupportedSnapshot } from './surface/surfacePageSnapshot'
+import { useContentPress } from './surface/surfaceContentPress'
+import { useLiveNodeRecheck } from './surface/surfaceLiveNodeRecheck'
+import { installHeldCopy, prepareLiveCapture, rebuildPlaceholder, type PlaceholderCopy, snapshotPageContent as snapshot, sourceNeedsLiveNode, unsupportedSnapshot, liveRootRelocation } from './surface/surfacePageSnapshot'
 import { readSurfaceDevicePixelRatio } from './surface/surfaceDevicePixelRatio'
 import type { SurfaceRefusalCode } from './surface/surfaceStatus'
 
@@ -68,7 +70,6 @@ function SurfaceRoot({ inScene, surface, canvasId, name, finish, loading = 'eage
     </SurfaceController>
   </SurfaceContentContext>
 }
-
 function SurfaceHTML({ children, part: partId = DEFAULT_PART, size, resolution, live, liveFallback, onChrome, hidden, pageClassName, pageStyle, target, as: Tag = 'div', layout = 'preserve' }: SurfaceHTMLProps) {
   if (size) validateSurfaceSize(size)
   const { root, controllerActive } = useSurfaceHtmlContext()
@@ -97,6 +98,7 @@ function SurfaceHTML({ children, part: partId = DEFAULT_PART, size, resolution, 
   const ownRuntime = matchingRuntime(publication, captureRoot)
   const body=useBodyColor(captureRoot,ownRuntime)
   const placeholder = useRef<PlaceholderCopy | null>(null)
+  const pressing = useContentPress(liveRoot, () => moveRef.current())
   // What the capture root already holds, so an unchanged rebuild is dropped
   // before it reaches the source (`snapshot`).
   const heldKey = useRef<string | null>(null)
@@ -179,17 +181,19 @@ function SurfaceHTML({ children, part: partId = DEFAULT_PART, size, resolution, 
     const captured = store.canPrepareCanvas() &&
       (!warm || (desired && !unsupportedSnapshot(liveRoot) && sourceNeedsLiveNode(liveRoot))) &&
       ownRuntime !== null
+    const relocation = liveRootRelocation(liveRoot, holder, captureRoot, captured)
+    if (warm && relocation && pressing()) return
     captureRoot.inert=!captured;body.asPage(captured&&warm)
     if (captured) captureRoot.removeAttribute('aria-hidden')
     else captureRoot.setAttribute('aria-hidden', 'true')
-    if (captured && liveRoot.parentElement !== captureRoot && captureRoot.isConnected) {
+    if (relocation === 'entering') {
       placeholder.current = prepareLiveCapture(liveRoot, holder, captureRoot)
       // Explicit, not left to the source's own observer: a source that is
       // not live follows only what the user did to the content, and the
       // request that lifts a Surface usually comes from outside it. The
       // content it is about to show is the live node that just moved in.
       ownRuntime?.source.repaint()
-    } else if (!captured && liveRoot.parentElement !== holder) {
+    } else if (relocation === 'leaving') {
       returnToHolder(holder)
       const held = snapshot(liveRoot)
       installHeldCopy(liveRoot, captureRoot, held); heldKey.current = held.key
@@ -218,34 +222,7 @@ function SurfaceHTML({ children, part: partId = DEFAULT_PART, size, resolution, 
   }, [ownRuntime, liveRoot])
   useLayoutEffect(() => { moveRef.current() }, [page, desired, publication, moveRef,liveRoot,captureRoot])
   const holdRef = usePageHoldOrder(store, moveRef)
-  // What `sourceNeedsLiveNode` reads changes without mutating the content, so
-  // nothing already watching the subtree hears it.
-  //
-  // Coalesced to a frame, deliberately. `focusout` fires while the document
-  // still answers `<body>`, so an immediate answer would park the swap
-  // between two controls of the same source and move the node twice for one
-  // keystroke — with the caret it exists to protect riding along. A frame
-  // later the focus has landed, and a caret reaching the texture one frame
-  // after it reaches the page is a frame nobody can see.
-  useEffect(() => {
-    if (!page) return
-    const doc = page.ownerDocument
-    const subscriptions = new AbortController()
-    let queued = 0
-    const recheck = () => {
-      if (queued) return
-      queued = requestAnimationFrame(() => {
-        queued = 0
-        moveRef.current()
-      })
-    }
-    for (const event of ['focusin', 'focusout', 'selectionchange'] as const)
-      doc.addEventListener(event, recheck, { capture: true, signal: subscriptions.signal })
-    return () => {
-      if (queued) cancelAnimationFrame(queued)
-      subscriptions.abort()
-    }
-  }, [page, moveRef])
+  useLiveNodeRecheck(page, moveRef)
   useEffect(() => {
     if (!page || !desired) return
     let stop: (() => void) | null = null
