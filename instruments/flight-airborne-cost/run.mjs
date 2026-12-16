@@ -138,11 +138,13 @@ async function trial(count) {
     await waitForFlightBoardAtRest(page)
     const taskSeconds = async () => (await cdp.send('Performance.getMetrics')).metrics.find((metric) => metric.name === 'TaskDuration').value
     const before = await taskSeconds()
-    // A script click carries detail 0, which the ✕ takes as a keyboard delete.
-    await page.evaluate((ids) => {
-      window.__airborneCost.on = true
-      for (const id of ids) document.querySelector(`.l14-card[data-card="${id}"] .l14-del`).click()
-    }, CARDS[count])
+    // Enter on a focused ✕ is a trusted click with no press count, the
+    // keyboard delete; a script's click() is untrusted and the ✕ ignores it.
+    await page.evaluate(() => { window.__airborneCost.on = true })
+    for (const id of CARDS[count]) {
+      await page.focus(`.l14-card[data-card="${id}"] .l14-del`)
+      await page.keyboard.press('Enter')
+    }
     // Polled on a timer: polling on animation frames would add its own
     // callback to every frame measured.
     await page.waitForFunction((n) => document.querySelectorAll('.l14-slot').length === 8 - n && !window.__flight, { timeout: 15_000, polling: 50 }, count)

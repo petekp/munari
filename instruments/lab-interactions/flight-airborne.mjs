@@ -1,6 +1,6 @@
 // Flight's airborne cases for gate:lab-interactions: two cards in the air at
 // once and which one takes a press where they overlap, a press outside a
-// floating card, and a card the scene refuses.
+// floating card, a floating card's ✕, and a card the scene refuses.
 // Each reads the page's own markers (.l14-*, data-col, data-card and
 // window.__flight, whose `flights` map holds every airborne card's flight).
 
@@ -189,15 +189,113 @@ async function outsidePress(ctx, pointer) {
   }
 }
 
-// A card the scene refuses ends its flight on the page: a crumple deletes it.
-// An element with a hyphen in its name is content the scene does not copy.
+// A floating card's ✕ deletes on a click, and a press on it that drags the
+// card before the sheet balls up keeps it. The scene draws the floating card,
+// so its ✕ gets the library's relayed press and click, not the browser's. The
+// ✕'s place on screen is its offset from the card's centre, carried to the
+// plate's position and magnified by the scene camera's scale at its height.
+export async function floatingDeleteCallOff(ctx) {
+  const { go, problems } = ctx
+  await go('flight')
+  const { page } = ctx
+  await waitForFlightBoardAtRest(page)
+  const floatC1 = async () => {
+    const at = await page.$eval('.l14-card[data-card="c1"]', (card) => {
+      const box = card.getBoundingClientRect()
+      const del = card.querySelector('.l14-del').getBoundingClientRect()
+      return { cx: box.x + box.width / 2, cy: box.y + box.height / 2, x: del.x + del.width / 2, y: del.y + del.height / 2 }
+    })
+    await page.click('.l14-card[data-card="c1"] h3')
+    if (!await waitForFloatAtRest(page)) return null
+    return page.evaluate(({ fov, offset }) => {
+      const scene = [...document.querySelectorAll('.l14 canvas')].map((canvas) => canvas.getBoundingClientRect()).sort((a, b) => b.width * b.height - a.width * a.height)[0]
+      const cameraZ = scene.height / 2 / Math.tan((fov / 2) * Math.PI / 180)
+      const p = window.__flight.flight.current.plate.p
+      const scale = cameraZ / (cameraZ - p.z)
+      return {
+        x: scene.x + scene.width / 2 + (p.x + offset.x) * scale,
+        y: scene.y + scene.height / 2 - (p.y - offset.y) * scale,
+      }
+    }, { fov: 42, offset: { x: at.x - at.cx, y: at.y - at.cy } })
+  }
+  const deletion = await floatC1()
+  if (!deletion) {
+    problems.push('flight: a tap never floated c1 to rest, so its ✕ was not checked')
+    return
+  }
+  await page.$eval('.l14-card[data-card="c1"] .l14-del', (element) => {
+    window.__relayedClicks = 0
+    element.addEventListener('click', (event) => { if (!event.isTrusted) window.__relayedClicks += 1 }, true)
+  })
+  await page.mouse.move(deletion.x, deletion.y)
+  await page.mouse.down()
+  const crushing = await page.waitForFunction(() => (window.__flight?.flights.get('c1')?.crumpleT ?? 0) > 0.2, { timeout: 2_000 }).then(() => true, () => false)
+  await page.mouse.move(deletion.x + 40, deletion.y + 30, { steps: 6 })
+  await new Promise((resolve) => setTimeout(resolve, 120))
+  const crumpleT = await page.evaluate(() => window.__flight?.flights.get('c1')?.crumpleT ?? 0)
+  await page.mouse.up()
+  if (!crushing) {
+    const state = await page.evaluate(() => {
+      const f = window.__flight?.flights.get('c1')
+      return f ? `mode ${f.mode}, crumpleT ${f.crumpleT.toFixed(2)}` : 'not airborne'
+    })
+    problems.push(`flight: a press on the floating c1's ✕ at (${Math.round(deletion.x)}, ${Math.round(deletion.y)}) never crushed it (${state}), so a slide off it was not checked`)
+    await page.keyboard.press('Escape')
+    return
+  }
+  if (crumpleT >= 0.6) problems.push(`flight: the press on the floating c1's ✕ reached crumpleT ${crumpleT.toFixed(2)} s, too close to the 0.62 s crush for a slide off it to count`)
+  await page.waitForFunction(() => !window.__flight?.flights.size, { timeout: 5_000 }).catch(() => {})
+  await waitForFlightBoardAtRest(page)
+  if (!await page.$('.l14-card[data-card="c1"]')) {
+    problems.push('flight: a press that dragged the floating c1 off before it balled up deleted it')
+    return
+  }
+  if (!await page.evaluate(() => window.__relayedClicks)) {
+    problems.push('flight: the relayed click never reached the floating c1\'s ✕, so a call-off after it was not checked')
+    return
+  }
+  const again = await floatC1()
+  if (!again) {
+    problems.push('flight: a tap never floated c1 to rest a second time, so a click on its ✕ was not checked')
+    return
+  }
+  await page.$eval('.l14-card[data-card="c1"] .l14-del', (element) => {
+    window.__deletePresses = 0
+    element.addEventListener('pointerdown', () => { window.__deletePresses += 1 }, true)
+  })
+  await page.mouse.click(again.x, again.y)
+  const deleted = await page.waitForFunction(() => !document.querySelector('.l14-card[data-card="c1"]'), { timeout: 5_000 }).then(() => true, () => false)
+  if (!deleted && !await page.evaluate(() => window.__deletePresses)) problems.push('flight: a click on the floating c1\'s ✕ never reached it, so the click was not checked')
+  else if (!deleted) problems.push('flight: a click on the floating c1\'s ✕ did not delete it')
+  await waitForFlightBoardAtRest(page)
+}
+
+// A card the scene refuses ends its flight on the page: a crumple deletes it,
+// and a press still held on its ✕ deletes at the click. An element with a
+// hyphen in its name is content the scene does not copy.
 export async function refusedCardLeaves(ctx) {
   const { go, problems } = ctx
   await go('flight')
   await waitForFlightBoardAtRest(ctx.page)
   await ctx.page.$eval('.l14-card[data-card="c1"]', (card) => card.append(document.createElement('x-refused')))
-  await ctx.page.$eval('.l14-card[data-card="c1"] .l14-del', (element) => element.click())
+  await ctx.page.focus('.l14-card[data-card="c1"] .l14-del')
+  await ctx.page.keyboard.press('Enter')
   const gone = await ctx.page.waitForFunction(() => !document.querySelector('.l14-card[data-card="c1"]') && !window.__flight, { timeout: 5_000 }).then(() => true, () => false)
   await waitForFlightBoardAtRest(ctx.page)
   if (!gone) problems.push('flight: c1, which the scene refused, was never deleted from the board')
+  const card = await ctx.page.$eval('.l14-card .l14-del', (element) => {
+    const host = element.closest('.l14-card')
+    host.append(document.createElement('x-refused'))
+    const box = element.getBoundingClientRect()
+    return { id: host.dataset.card, x: box.x + box.width / 2, y: box.y + box.height / 2 }
+  })
+  await ctx.page.mouse.move(card.x, card.y)
+  await ctx.page.mouse.down()
+  const refused = await ctx.page.waitForFunction((id) => !window.__flight?.flights.has(id), { timeout: 3_000 }, card.id).then(() => true, () => false)
+  const stillThere = await ctx.page.$(`.l14-card[data-card="${card.id}"]`)
+  await ctx.page.mouse.up()
+  const deleted = await ctx.page.waitForFunction((id) => !document.querySelector(`.l14-card[data-card="${id}"]`), { timeout: 3_000 }, card.id).then(() => true, () => false)
+  await waitForFlightBoardAtRest(ctx.page)
+  if (!refused || !stillThere) problems.push(`flight: the scene did not hand a pressed, refused ${card.id} back to the page while held (refused ${refused}, on the page ${Boolean(stillThere)}), so its click was not checked`)
+  else if (!deleted) problems.push(`flight: a still press on the ✕ of ${card.id}, which the scene refused mid-press, did not delete it at the click`)
 }

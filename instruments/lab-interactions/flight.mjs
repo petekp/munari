@@ -11,9 +11,9 @@ import { waitForFlightBoardAtRest } from '../flightBoard.mjs'
 import { grabWithMoveOpen, moveWithKeyboard } from './flight-move.mjs'
 import { dropBeforeHold, landFloatFromShell, pointerFocusRing, releaseTouchAboveFrame, restWhileFloating } from './flight-hold.mjs'
 import { moveUnderSecondFinger, secondFingerOnHeldCard, tapBelowOpenMove, touchRegrabFloating } from './flight-touch.mjs'
-import { outsidePressLandsFloat, refusedCardLeaves, stackedCardTakesPress, touchOutsidePressLandsFloat, twoCardsAirborne } from './flight-airborne.mjs'
+import { floatingDeleteCallOff, outsidePressLandsFloat, refusedCardLeaves, stackedCardTakesPress, touchOutsidePressLandsFloat, twoCardsAirborne } from './flight-airborne.mjs'
 import { flickLandsWhereAimed, touchFlickLandsWhereAimed } from './flight-flick.mjs'
-import { phoneBoardFits, phoneDragStaysInToday, swipeWhileFloatingLandsOnly, touchDeleteTarget, touchScrollsFromBody } from './flight-phone.mjs'
+import { phoneBoardFits, phoneDragStaysInToday, phoneEdgeScroll, swipeWhileFloatingLandsOnly, touchDeleteTarget, touchScrollsFromBody } from './flight-phone.mjs'
 import { restoreEmptyBoard, undoRestoresCard } from './flight-undo.mjs'
 import { deletedCardMoveStaysShut, moveFliesHome, moveWaitsForCrumple, secondMoveCancels, tabAwayKeepsMoveShut } from './flight-move-wait.mjs'
 
@@ -32,6 +32,74 @@ async function erase(ctx, nextCount) {
   if (!announced.includes(status)) ctx.problems.push(`flight: deleting "${title}" announced "${status}"`)
 }
 
+// A press on the ✕ starts the crumple, but a hand that slides off before the
+// sheet balls up (0.62 s) calls the delete off, as a button's click is. The
+// slide waits for a visible crush (crumpleT past the 0.18 s rise), so the
+// card has to unfold back into its slot, and the hand then stays down past
+// the 0.62 s mark, so a crush that kept running would ball the card up.
+async function slideOffKeepsCard(ctx) {
+  const { page, problems } = ctx
+  await waitForFlightBoardAtRest(page)
+  const deletion = await page.$eval('.l14-card[data-card="c1"] .l14-del', (element) => {
+    const box = element.getBoundingClientRect()
+    return { x: box.x + box.width / 2, y: box.y + box.height / 2 }
+  })
+  await page.mouse.move(deletion.x, deletion.y)
+  const pressedAt = Date.now()
+  await page.mouse.down()
+  const crumpled = await page.waitForFunction(() => (window.__flight?.flights.get('c1')?.crumpleT ?? 0) > 0.25, { timeout: 2_000 }).then(() => true, () => false)
+  await page.mouse.move(deletion.x - 60, deletion.y + 60, { steps: 4 })
+  const crumpleT = await page.evaluate(() => window.__flight?.flights.get('c1')?.crumpleT ?? 0)
+  const slidMs = Date.now() - pressedAt
+  await new Promise((resolve) => setTimeout(resolve, 500))
+  const heldT = await page.evaluate(() => window.__flight?.flights.get('c1')?.crumpleT ?? 0)
+  await page.mouse.up()
+  const before = problems.length
+  if (!crumpled) problems.push('flight: a press on the ✕ never visibly crushed c1, so a slide off it was not checked')
+  else if (crumpleT >= 0.6) problems.push(`flight: the press on c1's ✕ ran ${slidMs} ms, to crumpleT ${crumpleT.toFixed(2)} s, too close to the 0.62 s crush for a slide off it to count`)
+  else if (heldT > crumpleT + 0.02) problems.push(`flight: c1's crush ran on from ${crumpleT.toFixed(2)} s to ${heldT.toFixed(2)} s while the hand that slid off the ✕ stayed down`)
+  const landed = await page.waitForFunction(() => !window.__flight?.flights.size, { timeout: 5_000 }).then(() => true, () => false)
+  await waitForFlightBoardAtRest(page)
+  const after = await page.evaluate(() => ({
+    place: [...document.querySelectorAll('[data-col="queue"] .l14-card')].findIndex((card) => card.dataset.card === 'c1'),
+    present: Boolean(document.querySelector('.l14-card[data-card="c1"]')),
+    status: document.querySelector('.l14 [role="status"]')?.textContent ?? '',
+  }))
+  if (problems.length > before) return false
+  if (!after.present) problems.push('flight: a press that slid off the ✕ before the card balled up deleted c1')
+  else if (after.place !== 0) problems.push(`flight: a press that slid off the ✕ left c1 at place ${after.place + 1} in Queue, not first`)
+  else if (!landed) problems.push('flight: c1, called off before it balled up, never landed back in its slot')
+  else if (after.status.includes('deleted')) problems.push(`flight: a press that slid off the ✕ announced "${after.status}"`)
+  return problems.length === before
+}
+
+// Escape calls a held delete off even while another card's Move panel has
+// focus. The panel stops the Escape that closes it, so Flight has to hear it
+// first.
+async function escapeOverMovePanel(ctx) {
+  const { page, problems } = ctx
+  const other = await page.$eval('.l14-card:not([data-card="c1"])', (card) => card.dataset.card)
+  await page.focus(`.l14-card[data-card="${other}"] .l14-move summary`)
+  await page.keyboard.press('Enter')
+  const open = await page.waitForFunction((id) => document.querySelector(`.l14-card[data-card="${id}"] .l14-move`)?.open, { timeout: 2_000 }, other).then(() => true, () => false)
+  const deletion = await page.$eval('.l14-card[data-card="c1"] .l14-del', (element) => {
+    const box = element.getBoundingClientRect()
+    return { x: box.x + box.width / 2, y: box.y + box.height / 2 }
+  })
+  await page.mouse.move(deletion.x, deletion.y)
+  await page.mouse.down()
+  const crushing = await page.waitForFunction(() => (window.__flight?.flights.get('c1')?.crumpleT ?? 0) > 0.1, { timeout: 2_000 }).then(() => true, () => false)
+  const panelFocused = await page.evaluate((id) => Boolean(document.activeElement?.closest(`.l14-card[data-card="${id}"] .l14-move`)), other)
+  await page.keyboard.press('Escape')
+  await page.mouse.up()
+  await page.waitForFunction(() => !window.__flight?.flights.size, { timeout: 5_000 }).catch(() => {})
+  await waitForFlightBoardAtRest(page)
+  const kept = await page.$('.l14-card[data-card="c1"]')
+  if (!open || !crushing || !panelFocused) problems.push(`flight: Escape over an open Move panel was not checked (panel open ${open}, crushing ${crushing}, panel focused ${panelFocused})`)
+  else if (!kept) problems.push(`flight: Escape while ${other}'s Move panel had focus did not call c1's delete off`)
+  return open && crushing && panelFocused && Boolean(kept)
+}
+
 async function deleteCards(ctx) {
   const { go, problems } = ctx
   await go('flight')
@@ -46,6 +114,8 @@ async function deleteCards(ctx) {
     await ctx.page.mouse.up({ button })
     if (await ctx.page.$$eval('.l14-slot', elements => elements.length) !== 8 || await ctx.page.evaluate(() => Boolean(window.__flight))) problems.push(`flight: ${button} press deleted or lifted a card`)
   }
+  if (!await slideOffKeepsCard(ctx)) return
+  if (!await escapeOverMovePanel(ctx)) return
   await erase(ctx, 7)
   await erase(ctx, 6)
   const flightCounts = await ctx.page.evaluate(() => [...document.querySelectorAll('.l14-count')].map((el) => el.textContent))
@@ -151,9 +221,9 @@ const STEPS = [
   deleteCards, keyboardDeleteFocus, moveWithKeyboard, dropBeforeHold, grabWithMoveOpen, restWhileFloating,
   pointerFocusRing, landFloatFromShell, releaseTouchAboveFrame, secondFingerOnHeldCard, keyboardDeleteOfHeldCard,
   moveUnderSecondFinger, tapBelowOpenMove, touchRegrabFloating, twoCardsAirborne, stackedCardTakesPress,
-  outsidePressLandsFloat, touchOutsidePressLandsFloat, moveFliesHome, secondMoveCancels, deletedCardMoveStaysShut,
+  outsidePressLandsFloat, touchOutsidePressLandsFloat, floatingDeleteCallOff, moveFliesHome, secondMoveCancels, deletedCardMoveStaysShut,
   tabAwayKeepsMoveShut, moveWaitsForCrumple, refusedCardLeaves, flickLandsWhereAimed, touchFlickLandsWhereAimed,
-  phoneBoardFits, touchScrollsFromBody, touchDeleteTarget, phoneDragStaysInToday, swipeWhileFloatingLandsOnly,
+  phoneBoardFits, touchScrollsFromBody, touchDeleteTarget, phoneDragStaysInToday, phoneEdgeScroll, swipeWhileFloatingLandsOnly,
   undoRestoresCard, restoreEmptyBoard,
 ]
 

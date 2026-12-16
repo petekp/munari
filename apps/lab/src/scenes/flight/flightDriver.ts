@@ -8,20 +8,18 @@ import { planeScale, planeToScreen, screenToPlane, type CameraViewport, type Sur
 import type { FlightCardAeroUniforms } from './flightCard.material.gen'
 import { densityScheduleStep } from './flightDensityLaw'
 import type { ColId } from './FlightCardBody'
-import type { PendingDrop } from './flightGestures'
+import { hasDragged, type PendingDrop } from './flightGestures'
 import { Quat, Vec3, quatToEulerZyx } from './flightMath'
+import { CRUMPLE_CRUSH_T, CRUMPLE_RISE_T, crumplePhase, wadFormed, wadOffscreen } from './flightCrumpleLaw'
 import {
-  CRUMPLE_RISE_T,
   type AeroFollow,
   type Plate,
   aeroFollowStep,
   aeroReach,
   atRest,
-  crumplePhase,
   makePlate,
   stepFree,
   stepHeld,
-  wadOffscreen,
 } from './flightPhysicsLaw'
 
 export const FOV = 42
@@ -58,6 +56,8 @@ export interface Flight {
   w: number
   h: number
   hold: Vec3
+  /** Where on the card the sheet balls up: the grip when the crush began from flat, kept while it unfolds so a regrab does not move it. */
+  wadAt: Vec3
   plate: Plate
   mode: 'held' | 'float' | 'home' | 'crumple'
   crumpleT: number
@@ -116,6 +116,7 @@ export function createHeldFlight(
     w: rect.width,
     h: rect.height,
     hold: new Vec3(x - centerX, centerY - y, 0),
+    wadAt: new Vec3(),
     plate,
     mode: 'held',
     crumpleT: 0,
@@ -165,6 +166,7 @@ const _releaseFrom = new Vec3()
 const _releaseTo = new Vec3()
 const _releaseRaw = new Vec3()
 const _poseQuat = new Quat()
+const _home = new Vec3()
 
 function releasePlaneZ(f: Flight): number {
   const e = 1 - Math.pow(1 - f.lift, 3)
@@ -191,6 +193,7 @@ export function createCrumpleFlight(
       (Math.random() - 0.5) * 5.0,
     )
   }
+  f.wadAt.copy(f.hold)
   return f
 }
 
@@ -213,6 +216,16 @@ export function resetReleaseSample(f: Flight, press: PressSample | null): void {
   f.releaseY = press ? press.y : 0
   f.releaseAt = press ? press.at : null
   f.releaseSeeded = false
+}
+
+// A press's travel counts from where the browser put the pointer down. The
+// plate's projected grip sits a fraction of a pixel off the drawn card, which
+// is enough to read a 6 px slide as a tap.
+function startTravel(f: Flight, press: PressSample | null): void {
+  f.downAt = performance.now()
+  f.downX = press ? press.x : f.px
+  f.downY = press ? press.y : f.py
+  f.farthest = 0
 }
 
 // The lift progress whose eased altitude is the plate's own. `lift` advances
@@ -240,10 +253,7 @@ export function regrabFlight(f: Flight, localX: number, localY: number, viewport
   resetReleaseSample(f, press)
   f.pendingDrop = null
   f.pendingMove = null
-  f.downAt = performance.now()
-  f.downX = f.px
-  f.downY = f.py
-  f.farthest = 0
+  startTravel(f, press)
 }
 
 export function sampleRelease(f: Flight, e: PointerEvent, viewport: CameraViewport): void {
@@ -307,7 +317,10 @@ function stepCrumple(
   firstOwnedFrame: boolean,
   onCrumpled: () => void,
 ): number {
-  f.crumpleT += dt
+  // A hand that dragged before the wad formed has called the delete off; the
+  // crush waits for its release, which sends the card home. The clock stops
+  // at the wad, so a call-off unfolds at once however long the ball was held.
+  if (!(f.crumpleHeld && hasDragged(f) && !wadFormed(f.crumpleT))) f.crumpleT = Math.min(CRUMPLE_CRUSH_T, f.crumpleT + dt)
   const ph = crumplePhase(f.crumpleT, f.crumpleHeld)
   if (f.crumpleHeld) {
     f.lift = Math.min(1, f.lift + dt / LIFT_T)
@@ -353,7 +366,10 @@ export function stepFlightMode(
   onCrumpled: () => void,
   onLanded: () => void,
 ): number {
-  let crush = 0
+  // A crumple called off before its wad formed unfolds at the rate it
+  // crushed, in whatever mode it is now, and lands only once it is flat.
+  if (f.mode !== 'crumple') f.crumpleT = Math.max(0, f.crumpleT - dt)
+  let crush = crumplePhase(f.crumpleT).crush
   if (crossing <= 0) {
     if (f.mode === 'held' || (f.mode === 'crumple' && f.crumpleHeld)) {
       screenToPlane(f.px, f.py, viewport, 0, _target)
@@ -385,12 +401,18 @@ export function stepFlightMode(
     if (r) screenToPlane(r.left + r.width / 2, r.top + r.height / 2, viewport, 0, _target)
     else _target.set(f.plate.p.x, f.plate.p.y, 0)
     stepFree(f.plate, dt, _target, FLAT)
-    if (!f.done && atRest(f.plate, _target)) {
+    if (!f.done && f.crumpleT === 0 && atRest(f.plate, _target)) {
       f.done = true
       onLanded()
     }
   }
   return crush
+}
+
+/** How near the card is to its slot: 1 over it, 0 from 260 px away. The slot's outline brightens with it (flight.css). */
+export function nearHome(f: Flight, slot: DOMRect, viewport: CameraViewport): number {
+  const home = screenToPlane(slot.left + slot.width / 2, slot.top + slot.height / 2, viewport, 0, _home)
+  return Math.max(0, 1 - Math.hypot(f.plate.p.x - home.x, f.plate.p.y - home.y, f.plate.p.z) / 260)
 }
 
 export function crumpleInFlight(
@@ -401,7 +423,6 @@ export function crumpleInFlight(
   trustedPress: PressSample | null,
 ): void {
   f.mode = 'crumple'
-  f.crumpleT = 0
   f.pendingDrop = null
   f.done = false
   f.lift = 1
@@ -419,6 +440,7 @@ export function crumpleInFlight(
     f.py = press.y
     f.handVel.set(0, 0, 0)
     resetReleaseSample(f, trustedPress)
+    startTravel(f, trustedPress)
   } else {
     f.crumpleHeld = false
     f.spin.set(
@@ -427,6 +449,7 @@ export function crumpleInFlight(
       (Math.random() - 0.5) * 5.0,
     )
   }
+  if (f.crumpleT === 0) f.wadAt.copy(f.hold)
 }
 
 export function stepFlightFrame(params: {
@@ -507,18 +530,21 @@ export function stepFlightFrame(params: {
   } else {
     amp = aeroFollowStep(aeroSm, f.plate.v.x, f.plate.v.y, dt, f.mode !== 'home')
   }
-  const reach = aeroReach(aeroSm.dirX, aeroSm.dirY, f.w, f.h, f.hold.x, f.hold.y)
+  // The shader balls the sheet up around its grab point.
+  const grip = f.mode === 'crumple' || f.crumpleT > 0 ? f.wadAt : f.hold
+  const reach = aeroReach(aeroSm.dirX, aeroSm.dirY, f.w, f.h, grip.x, grip.y)
   ctx.setUniforms({
     aeroPack: [aeroSm.dirX, aeroSm.dirY, amp, reach],
-    aeroGrab: [f.hold.x, f.hold.y, 0.5, 2.5],
+    aeroGrab: [grip.x, grip.y, 0.5, 2.5],
     wad: [crush, wadSeed, Math.min(f.w, f.h) * 0.3, 0],
   })
 
   // A settled float draws the same pixels every frame: its pose is fully
   // snapped (speed at or under SNAP_FULL_SPEED) and its bend has decayed to
-  // exactly 0. Asking for no more frames lets an idle floating card cost
-  // nothing; scrolling, resizing, Escape, a regrab, Move or ✕ ask again.
-  return !f.done && !(floatSettled && amp === 0)
+  // exactly 0, once any unfold has finished. Asking for no more frames lets
+  // an idle floating card cost nothing; scrolling, resizing, Escape, a
+  // regrab, Move or ✕ ask again.
+  return !f.done && !(floatSettled && amp === 0 && f.crumpleT === 0)
 }
 
 /**

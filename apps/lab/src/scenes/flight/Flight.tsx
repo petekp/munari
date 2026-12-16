@@ -18,7 +18,6 @@ import {
   createPageTarget,
   getCanvasViewport,
   requestGpuFrame,
-  screenToPlane,
   supportsCapture,
   type PageTarget,
   type SurfacePresentation,
@@ -32,6 +31,7 @@ import {
   createCrumpleFlight,
   createHeldFlight,
   crumpleInFlight,
+  nearHome,
   regrabFlight,
   releaseAim,
   sampleRelease,
@@ -41,10 +41,11 @@ import {
 import {
   attachFlightGestures, capturePointer, dropHand, floatFlight, hasDragged, heldBy, takeHand, type PendingTap,
 } from './flightGestures'
-import { commitOnClick } from './flightClickCommit'
+import { commitOnClick, endCrumpleOnPage } from './flightClickCommit'
 import { findAimTarget, findDropTarget, placeCarried, slotIndex, startPlainCarry, type Carry } from './flightCarry'
 import { useAirborneCards } from './flightAirborne'
 import { useDeferredMove } from './flightMoveOpen'
+import { useFlightEdgeScroll } from './flightEdgeScroll'
 import { focusAfterDelete, focusMovedCard, rememberFocusedDelete, restoreDeleteFocus, type DeleteFocus } from './flightFocus'
 import { Vec3 } from './flightMath'
 import { captureRects, playFlip } from './flightFlip'
@@ -53,7 +54,6 @@ import './flight.css'
 
 const requestFlightFrame = () => requestGpuFrame(CANVAS_ID)
 
-const _home = new Vec3()
 
 
 export function FlightApp() {
@@ -188,6 +188,8 @@ export function FlightApp() {
     },
     [dropTarget, snapshot, moveTo],
   )
+  const sceneHolds = useCallback((id: string) => viewsNow()[id]?.presented === 'scene', [viewsNow])
+  useFlightEdgeScroll(scroller, flights, carry, sceneHolds, carryStep)
 
   const applyPendingDrop = useCallback(
     (f: Flight) => {
@@ -374,7 +376,7 @@ export function FlightApp() {
       presses: trustedPresses,
       dropTarget,
       aimTarget,
-      sceneHolds: (id) => viewsNow()[id]?.presented === 'scene',
+      sceneHolds,
       moveTo,
       snapshot,
       scrollTop,
@@ -389,7 +391,7 @@ export function FlightApp() {
       window.removeEventListener('pointerup', onReleaseSample, true)
       detach()
     }
-  }, [dropTarget, aimTarget, moveTo, snapshot, scrollTop, toLiftPlane, onFloat, cancelTapIntent, flights, viewsNow, trustedPresses])
+  }, [dropTarget, aimTarget, moveTo, snapshot, scrollTop, toLiftPlane, onFloat, cancelTapIntent, flights, sceneHolds, trustedPresses])
 
   // A card the scene has just taken from the page applies the drop that
   // waited for it, or the slot under a hand that already dragged it.
@@ -468,13 +470,12 @@ export function FlightApp() {
   }, [flights, remove, applyMove, commitDelete, applyPendingDrop])
 
   // A flight the scene can no longer draw, because the renderer was lost or
-  // the card's Surface was refused, ends where the page shows the card: a
-  // crumple deletes it and any other flight takes its slot.
+  // the card's Surface was refused, ends where the page shows the card.
   const endOnPage = useCallback((id: string) => {
     const f = flights.get(id)
-    if (f?.mode === 'crumple') f.deleting = true
+    if (f) endCrumpleOnPage(f, slots.current.get(id), () => commitDelete(id))
     releaseFlight(id)
-  }, [flights, releaseFlight])
+  }, [flights, releaseFlight, commitDelete])
 
   const onPresentationChange = useCallback((id: string, next: SurfacePresentation) => {
     patchView(id, { presented: next })
@@ -505,9 +506,7 @@ export function FlightApp() {
       el.style.removeProperty('--l14-near')
       return
     }
-    const home = screenToPlane(r.left + r.width / 2, r.top + r.height / 2, viewport, 0, _home)
-    const d = Math.hypot(f.plate.p.x - home.x, f.plate.p.y - home.y, f.plate.p.z)
-    el.style.setProperty('--l14-near', String(Math.max(0, 1 - d / 260).toFixed(3)))
+    el.style.setProperty('--l14-near', nearHome(f, r, viewport).toFixed(3))
   }, [slotRect])
 
   const airborneNow = Object.keys(views).length > 0

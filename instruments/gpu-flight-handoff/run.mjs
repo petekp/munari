@@ -96,7 +96,8 @@ async function runMode(browser, baseUrl, mode, query) {
     Boolean(document.querySelector('.ui-root .l14-del')?.hasAttribute('data-active')),
   )
   assert.equal(activeCarried, true, `${mode}: delete button lost data-active visual state across page->capture lift`)
-  await page.waitForFunction(() => (window.__flight?.flight?.current?.crumpleT ?? 0) >= 0.65, { timeout: 10_000 })
+  // The crush clock stops at the formed wad, CRUMPLE_CRUSH_T (0.62 s, flightCrumpleLaw.ts).
+  await page.waitForFunction(() => (window.__flight?.flight?.current?.crumpleT ?? 0) >= 0.62, { timeout: 10_000 })
   await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))))
   const vacatedLeftLuma = await sampleClipLuma({
     x: geom.cr.left + 12,

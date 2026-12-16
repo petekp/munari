@@ -1,8 +1,9 @@
 // @vitest-environment happy-dom
 import { describe, expect, it } from 'vitest'
 import { cameraDistance, screenToPlane } from '@petepetrash/munari/gpu'
+import { CRUMPLE_CRUSH_T } from './flightCrumpleLaw'
 import { Vec3 } from './flightMath'
-import { createHeldFlight, regrabFlight, releaseAim, resetReleaseSample, sampleRelease, stepFlightMode } from './flightDriver'
+import { createCrumpleFlight, createHeldFlight, regrabFlight, releaseAim, resetReleaseSample, sampleRelease, stepFlightMode } from './flightDriver'
 
 const VIEWPORT = { left: 0, top: 0, width: 1280, height: 720, cameraZ: cameraDistance(720, 42) }
 
@@ -136,5 +137,54 @@ describe('a card sent home', () => {
 
   it('keeps flying when the scene stops drawing it in the air', () => {
     expect(step(40)).toBe(false)
+  })
+})
+
+describe('a crumple called off before its wad formed', () => {
+  it('unfolds over its slot and lands only once the sheet is flat', () => {
+    const slot = new DOMRect(100, 100, 240, 150)
+    const flight = createHeldFlight('card-1', slot, 150, 120, 1000, VIEWPORT)
+    flight.mode = 'home'
+    flight.crumpleT = 0.5
+    let landedAfter = -1
+    for (let frame = 1; frame <= 60 && landedAfter < 0; frame++) {
+      stepFlightMode(flight, 0.016, VIEWPORT, 1, frame === 1, () => slot, () => 0, () => {}, () => {
+        landedAfter = frame
+      })
+    }
+    expect(landedAfter).toBe(Math.ceil(0.5 / 0.016))
+  })
+
+  it('stops crushing once the hand has dragged, so a slow slide off cannot run out the clock', () => {
+    const flight = createHeldFlight('card-1', new DOMRect(100, 100, 240, 150), 150, 120, 1000, VIEWPORT)
+    flight.mode = 'crumple'
+    flight.crumpleHeld = true
+    flight.crumpleT = 0.3
+    flight.farthest = 20
+    for (let frame = 0; frame < 60; frame++) {
+      stepFlightMode(flight, 0.016, VIEWPORT, 1, frame === 0, () => null, () => 0, () => {}, () => {})
+    }
+    expect(flight.crumpleT).toBe(0.3)
+    flight.farthest = 2
+    stepFlightMode(flight, 0.016, VIEWPORT, 1, false, () => null, () => 0, () => {}, () => {})
+    expect(flight.crumpleT).toBeCloseTo(0.316, 6)
+  })
+
+  it('balls a sheet crumpled from rest up around the press, not the card centre', () => {
+    const flight = createCrumpleFlight('card-1', new DOMRect(100, 100, 240, 150), { clientX: 320, clientY: 110, timeStamp: 1000 }, VIEWPORT)
+    expect(flight.wadAt.x).toBeCloseTo(100, 6)
+    expect(flight.wadAt.y).toBeCloseTo(65, 6)
+  })
+
+  it('stops the crush clock at the wad, so a call-off after a long hold unfolds at once', () => {
+    const flight = createCrumpleFlight('card-1', new DOMRect(100, 100, 240, 150), { clientX: 320, clientY: 110, timeStamp: 1000 }, VIEWPORT)
+    for (let frame = 0; frame < 300; frame++) {
+      stepFlightMode(flight, 0.016, VIEWPORT, 1, frame === 0, () => null, () => 0, () => {}, () => {})
+    }
+    expect(flight.crumpleT).toBe(CRUMPLE_CRUSH_T)
+    flight.mode = 'home'
+    flight.crumpleHeld = false
+    stepFlightMode(flight, 0.016, VIEWPORT, 1, false, () => new DOMRect(100, 100, 240, 150), () => 0, () => {}, () => {})
+    expect(flight.crumpleT).toBeLessThan(CRUMPLE_CRUSH_T)
   })
 })

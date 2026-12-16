@@ -46,6 +46,7 @@ What each probe and gate under `instruments/` checks, and how to run it. [The in
 - [texture-uploads](texture-uploads/README.md)
 - [degraded](degraded/README.md)
 - [lab-interactions](lab-interactions/README.md)
+- [home-stage](home-stage/README.md)
 - [genie-film-reorder](genie-drain/README.md)
 - [lifting-pointer](lifting-pointer/README.md)
 - [fisheye-pointer](fisheye-pointer/README.md)

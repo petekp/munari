@@ -70,7 +70,10 @@ export async function restoreEmptyBoard(ctx) {
   await ctx.page.click(note)
   await ctx.page.$eval(note, (input) => input.select())
   await ctx.page.keyboard.type('Edited before the restore')
-  await ctx.page.$$eval('.l14-del', (buttons) => buttons.slice(0, -1).forEach((button) => button.click()))
+  for (const button of (await ctx.page.$$('.l14-del')).slice(0, -1)) {
+    await button.focus()
+    await ctx.page.keyboard.press('Enter')
+  }
   const leftOne = await ctx.page.waitForFunction(slotsAtRest, { timeout: 15_000 }, 1).then(() => true, () => false)
   if (leftOne) {
     await ctx.page.focus('.l14-slot .l14-del')

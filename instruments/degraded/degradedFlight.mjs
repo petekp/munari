@@ -157,6 +157,66 @@ export async function checkDegradedFlight({ go, currentPage, centre, dragSteps, 
   await checkFlightCarryKeys({ page, settle, note })
   await checkFlightStillPress({ page, settle, note })
   await checkFlightMoveDismissal({ page, settle, note })
+  await checkFlightEdgeScroll({ page, settle, note })
+}
+
+// A card carried to the bottom edge scrolls the board under it, and the card
+// takes the slot now under the still hand. The window is made short so the
+// board has room to scroll and the hand reaches the edge over Queue's upper
+// cards, where c1 still has later places to take.
+async function checkFlightEdgeScroll({ page, settle, note }) {
+  await page.reload({ waitUntil: 'load' })
+  await page.waitForFunction(() => document.querySelectorAll('.l14-slot').length === 8)
+  await page.setViewport({ width: 1200, height: 360, deviceScaleFactor: 1 })
+  try {
+    await waitForFlightBoardAtRest(page)
+    const from = await page.$eval('.l14-card[data-card="c1"] h3', (element) => {
+      const box = element.getBoundingClientRect()
+      return { x: box.x + box.width / 2, y: box.y + box.height / 2 }
+    })
+    const boardEnd = await page.$eval('.l14', (scroller) => scroller.scrollHeight - scroller.clientHeight)
+    const hand = { x: from.x, y: 360 - 8 }
+    await page.mouse.move(from.x, from.y)
+    await page.mouse.down()
+    await page.mouse.move(hand.x, hand.y, { steps: 12 })
+    const place = () => ({
+      scrolled: document.querySelector('.l14').scrollTop,
+      rank: [...document.querySelectorAll('[data-col="queue"] .l14-card')].findIndex((card) => card.dataset.card === 'c1'),
+      top: document.querySelector('.l14-card[data-card="c1"]').getBoundingClientRect().top,
+    })
+    const atEdge = await page.evaluate(place)
+    const tops = []
+    for (let sample = 0; sample < 12; sample++) {
+      await new Promise((resolve) => setTimeout(resolve, 100))
+      tops.push((await page.evaluate(place)).top - atEdge.top)
+    }
+    const held = await page.evaluate(place)
+    const drift = Math.round(tops.reduce((worst, top) => (Math.abs(top) > Math.abs(worst) ? top : worst), 0))
+    const end = await page.waitForFunction(() => {
+      const scroller = document.querySelector('.l14')
+      const now = performance.now()
+      if (scroller.scrollTop !== window.__edgeAt) {
+        window.__edgeAt = scroller.scrollTop
+        window.__edgeSince = now
+      }
+      return now - window.__edgeSince >= 300 && { scrolled: scroller.scrollTop }
+    }, { timeout: 4_000, polling: 50 }).then((handle) => handle.jsonValue(), () => page.evaluate(() => ({ scrolled: document.querySelector('.l14').scrollTop, moving: true })))
+    await page.mouse.up()
+    await new Promise((resolve) => setTimeout(resolve, 100))
+    const released = await page.evaluate(() => document.querySelector('.l14').scrollTop)
+    const scrolled = held.scrolled - atEdge.scrolled
+    if (atEdge.rank < 0 || atEdge.rank === 3) note(`flight: c1 was at place ${atEdge.rank + 1} in Queue when the carry reached the bottom edge, so the edge scroll was not checked`)
+    else if (scrolled < 200) note(`flight: a carry held at the bottom edge for 1.2 s scrolled the board ${scrolled} px`)
+    else if (held.rank === atEdge.rank) note(`flight: the board scrolled ${scrolled} px under a carry at the bottom edge, but c1 kept its place ${atEdge.rank + 1} in Queue`)
+    else if (held.rank < atEdge.rank) note(`flight: the board scrolled ${scrolled} px under a carry at the bottom edge, and c1 went from place ${atEdge.rank + 1} to ${held.rank + 1} in Queue`)
+    else if (Math.abs(drift) > 4) note(`flight: the board scrolled under a carry at the bottom edge, but c1 drifted ${drift} px from under the still hand`)
+    else if (end.scrolled > boardEnd + 1) note(`flight: a carry held at the bottom edge scrolled the board to ${end.scrolled} px, past the board's end at ${boardEnd} px${end.moving ? ', and was still scrolling after 4 s' : ''}`)
+    else if (end.moving || end.scrolled < boardEnd - 1) note(`flight: a carry held at the bottom edge stopped the board at ${end.scrolled} px, short of its end at ${boardEnd} px${end.moving ? ', still moving after 4 s' : ''}`)
+    else if (Math.abs(released - end.scrolled) > 1) note(`flight: the board jumped from ${end.scrolled} to ${released} px when the carry at its edge let go`)
+  } finally {
+    await page.setViewport({ width: 1200, height: 820, deviceScaleFactor: 1 })
+  }
+  await settle('flight')
 }
 
 // Without a renderer a delete commits at the ✕'s click, so a press that

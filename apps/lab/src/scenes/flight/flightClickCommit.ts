@@ -9,6 +9,7 @@
 // gate:degraded's delete-at-press fault fails without it.
 
 import { TAP_CLICK_WAIT_MS } from './FlightCardBody'
+import { crumpleEndOnPage, type GestureFlight } from './flightGestures'
 
 export function commitOnClick(press: { readonly currentTarget: Element } | undefined, commit: () => void): void {
   if (!press) {
@@ -34,4 +35,16 @@ export function commitOnClick(press: { readonly currentTarget: Element } | undef
   button.addEventListener('click', onClick)
   window.addEventListener('pointerup', onRelease, true)
   window.addEventListener('pointercancel', onRelease, true)
+}
+
+/**
+ * Ends on the page a crumple the scene can no longer draw (crumpleEndOnPage):
+ * a wad is marked deleting, and a press still held on the ✕ of the card in
+ * `slot` commits at that ✕'s click.
+ */
+export function endCrumpleOnPage(flight: GestureFlight & { deleting: boolean }, slot: Element | undefined, commit: () => void): void {
+  const end = crumpleEndOnPage(flight)
+  const button = slot?.querySelector('.l14-del')
+  if (end === 'delete') flight.deleting = true
+  else if (end === 'click' && button) commitOnClick({ currentTarget: button }, commit)
 }

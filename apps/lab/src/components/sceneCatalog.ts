@@ -18,6 +18,8 @@ export interface Demo {
   headline: string
   /** What to try first, shown beside the running demo. */
   instruction: string
+  /** The demo lays itself out for a phone-width window, so a narrow home stage frames it at the stage's own width. */
+  phoneLayout?: true
 }
 
 export const DEMOS = [
@@ -30,6 +32,7 @@ export const DEMOS = [
     id: 'flight', title: 'Flight',
     headline: 'Drag and drop with weight',
     instruction: 'Live HTML cards. Drag one, or hold × to crumple it.',
+    phoneLayout: true,
   },
   {
     id: 'plume', title: 'Plume',

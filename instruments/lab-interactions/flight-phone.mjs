@@ -178,3 +178,43 @@ export async function swipeWhileFloatingLandsOnly(ctx) {
   if (Math.abs(scrolled) > 4) ctx.problems.push(`flight: a swipe on c2 while c1 floated scrolled the board ${scrolled} px`)
   if (!landed) ctx.problems.push('flight: a swipe on c2 while c1 floated did not land c1')
 }
+
+// A card dragged to the bottom edge scrolls the board under it, and the card
+// takes the slot now under the still finger, so a drag can carry it below the
+// screen. Its place counts across Queue then Today, where the stacked columns
+// put the finger.
+export async function phoneEdgeScroll(ctx) {
+  await openOnPhone(ctx)
+  await waitForFlightBoardAtRest(ctx.page)
+  const from = await ctx.page.$eval('.l14-card[data-card="c1"] h3', (element) => {
+    const box = element.getBoundingClientRect()
+    return { x: box.x + box.width / 2, y: box.y + box.height / 2 }
+  })
+  const edge = 844 - 12
+  const cdp = await ctx.page.createCDPSession()
+  const touch = (type, y) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ id: 0, x: from.x, y }] })
+  await touch('touchStart', from.y)
+  for (let y = from.y; y < edge;) {
+    y = Math.min(edge, y + 24)
+    await touch('touchMove', y)
+    await new Promise((resolve) => setTimeout(resolve, 16))
+  }
+  const place = () => ({
+    scrolled: document.querySelector('.l14').scrollTop,
+    rank: [...document.querySelectorAll('[data-col="queue"] .l14-card, [data-col="today"] .l14-card')].findIndex((card) => card.dataset.card === 'c1'),
+  })
+  const sceneHolds = await ctx.page.waitForFunction(() => (window.__flight?.flights.get('c1')?.plate.p.z ?? 0) > 1, { timeout: 3_000 }).then(() => true, () => false)
+  const atEdge = await ctx.page.evaluate(place)
+  await new Promise((resolve) => setTimeout(resolve, 1_200))
+  const held = await ctx.page.evaluate(place)
+  await touch('touchEnd', edge)
+  await cdp.detach()
+  await ctx.page.waitForFunction(() => !window.__flight, { timeout: 5_000 }).catch(() => {})
+  await waitForFlightBoardAtRest(ctx.page)
+  const scrolled = held.scrolled - atEdge.scrolled
+  if (!sceneHolds) ctx.problems.push('flight: on a phone, the scene never took c1 from the finger, so the edge scroll of a scene hold was not checked')
+  else if (atEdge.rank < 0 || atEdge.rank === 7) ctx.problems.push(`flight: on a phone, c1 was at place ${atEdge.rank + 1} when the finger reached the bottom edge, so the edge scroll was not checked`)
+  else if (scrolled < 200) ctx.problems.push(`flight: on a phone, c1 held at the bottom edge for 1.2 s scrolled the board ${scrolled} px`)
+  else if (held.rank === atEdge.rank) ctx.problems.push(`flight: on a phone, the board scrolled ${scrolled} px under c1 at the bottom edge, but c1 kept its place ${atEdge.rank + 1}`)
+  else if (held.rank < atEdge.rank) ctx.problems.push(`flight: on a phone, the board scrolled ${scrolled} px under c1 at the bottom edge, and c1 went from place ${atEdge.rank + 1} to ${held.rank + 1}`)
+}

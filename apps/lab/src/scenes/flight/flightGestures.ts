@@ -8,7 +8,8 @@ import { closestFrom } from '../../lib/dom'
 import { TAP_CLICK_WAIT_MS } from './FlightCardBody'
 import type { PressSample } from './flightDriver'
 import type { Vec3 } from './flightMath'
-import { tossSpin, type Plate } from './flightPhysicsLaw'
+import { tossSpin, wadFormed } from './flightCrumpleLaw'
+import type { Plate } from './flightPhysicsLaw'
 
 /** A press on a resting card that becomes a float if it ends as a tap. */
 export type PendingTap = { id: string; x: number; y: number }
@@ -47,6 +48,8 @@ export interface GestureFlight<Col extends string = string> {
   pendingDrop: PendingDrop<Col> | null
   /** The ✕ is still pressed: the forming ball is in the hand. */
   crumpleHeld: boolean
+  /** Seconds since the ✕ started the crumple; see `wadFormed`. */
+  crumpleT: number
   /**
    * The hand has thrown it. Set at release, never cleared: the driver's
    * rise steer is for the never-held keyboard delete only — a released
@@ -130,6 +133,18 @@ export function dropHand(flight: GestureFlight, board: HTMLElement, flights: Rea
 export function heldBy<F extends GestureFlight>(flights: ReadonlyMap<string, F>, pointerId: number): F | null {
   for (const flight of flights.values()) if (flight.pointerId === pointerId) return flight
   return null
+}
+
+/**
+ * How a crumple the scene can no longer draw ends on the page. A thrown or
+ * formed wad deletes at once. A press still held on the ✕ deletes at its
+ * click, as the ✕ does without a renderer, so sliding off still keeps the
+ * card. A press that has dragged already called the delete off.
+ */
+export function crumpleEndOnPage(flight: GestureFlight): 'delete' | 'click' | 'keep' {
+  if (flight.mode !== 'crumple') return 'keep'
+  if (!flight.crumpleHeld || wadFormed(flight.crumpleT)) return 'delete'
+  return hasDragged(flight) ? 'keep' : 'click'
 }
 
 /** A still press, or a tap, leaves the card in its slot: only a drag drops it elsewhere. */
@@ -234,6 +249,10 @@ export function attachFlightGestures<Col extends string, F extends GestureFlight
       // reads as a sprite — that one case rolls a lazy random tumble.
       if (!f.crumpleHeld) return
       f.crumpleHeld = false
+      if (!released || (!wadFormed(f.crumpleT) && hasDragged(f))) {
+        f.mode = 'home'
+        return
+      }
       f.tossed = true
       f.plate.v.add(f.handVel)
       tossSpin(f.plate.v.x, f.plate.v.y, f.spin)
@@ -282,16 +301,16 @@ export function attachFlightGestures<Col extends string, F extends GestureFlight
   // Escape always puts it back. A floating card is a modeless state and
   // modeless states need an exit that does not require aim. (Keyboard is not
   // guarded: the library relays no keyboard — typing through a surface is
-  // real focus and real keys.) The one exception is a card
-  // mid-crumple: "put it back" needs a back, and the board is about to
-  // forget the slot — a delete is irreversible from the moment the crush
-  // begins, by every input.
+  // real focus and real keys.) The one exception is a wad: once the sheet
+  // has balled up, the delete goes on. It listens in the capture phase,
+  // because an open Move panel stops the Escape that closes it.
   const onKey = (e: KeyboardEvent) => {
     if (e.key !== 'Escape') return
     let landed = false
     for (const f of flights.values()) {
-      if (f.mode === 'home' || f.mode === 'crumple') continue
+      if (f.mode === 'home' || (f.mode === 'crumple' && wadFormed(f.crumpleT))) continue
       f.mode = 'home'
+      f.crumpleHeld = false
       dropHand(f, board, flights)
       landed = true
     }
@@ -404,7 +423,7 @@ export function attachFlightGestures<Col extends string, F extends GestureFlight
   window.addEventListener('pointerup', onUp, true)
   window.addEventListener('pointercancel', onUp, true)
   window.addEventListener('lostpointercapture', onLostCapture, true)
-  window.addEventListener('keydown', onKey)
+  window.addEventListener('keydown', onKey, true)
   return () => {
     window.removeEventListener('pointerdown', onPress, true)
     window.removeEventListener('pointerup', onPressEnd, true)
@@ -426,6 +445,6 @@ export function attachFlightGestures<Col extends string, F extends GestureFlight
     window.removeEventListener('pointerup', onUp, true)
     window.removeEventListener('pointercancel', onUp, true)
     window.removeEventListener('lostpointercapture', onLostCapture, true)
-    window.removeEventListener('keydown', onKey)
+    window.removeEventListener('keydown', onKey, true)
   }
 }

@@ -109,10 +109,13 @@ describe('probe source patches', () => {
           { label: 'every edit on', patch, context: {}, ignoreWhen: true, markersHold: true },
           ...faults.map(fault => ({ label: `fault ${fault}`, patch, context: { fault }, ignoreWhen: false, markersHold: true })),
         ]
+        const parsed = new Set<string>()
         for (const run of runs) {
           const context = { ...importedModules, ...run.context }
           const { text: patched, problems } = patchProblems(run.patch, text, context, { ignoreWhen: run.ignoreWhen })
           if (run.markersHold) failures.push(...problems.map(problem => `${run.label}: ${problem}`))
+          if (parsed.has(patched)) continue
+          parsed.add(patched)
           try {
             await parse(patched, patchPath(patch))
           } catch (error) {

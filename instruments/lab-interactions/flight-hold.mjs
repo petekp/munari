@@ -177,7 +177,12 @@ export async function releaseTouchAboveFrame(ctx) {
   const endY = frameBox.y - 20
   await ctx.page.touchscreen.touchStart(start.x, start.y)
   await frame.waitForFunction(() => window.__flight?.flight.current?.mode === 'crumple', { timeout: 5_000 })
-  await new Promise((resolve) => setTimeout(resolve, 700))
+  const formed = await frame.waitForFunction(() => (window.__flight?.flight.current?.crumpleT ?? 0) >= 0.62, { timeout: 3_000 }).then(() => true, () => false)
+  if (!formed) {
+    problems.push('flight: a touch held on the ✕ never balled c1 up, so a throw released above the frame was not exercised')
+    await ctx.page.touchscreen.touchEnd()
+    return
+  }
   for (let step = 1; step <= 6; step++) {
     await ctx.page.touchscreen.touchMove(start.x + step * 5, start.y + ((endY - start.y) * step) / 6)
     await new Promise((resolve) => setTimeout(resolve, 16))

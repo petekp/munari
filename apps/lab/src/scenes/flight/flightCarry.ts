@@ -22,6 +22,9 @@ export interface Carry {
   tapArmed: boolean
   /** True once the hand has travelled FLIGHT_TAP_DISTANCE. */
   dragged: boolean
+  /** The hand, in client coordinates. */
+  px: number
+  py: number
   x: number
   y: number
   tx: number
@@ -183,7 +186,7 @@ export function startPlainCarry({ id, event: e, carry, finishCarry, board, place
   let raf = 0
   e.preventDefault()
   card.classList.add('l14-carrying')
-  carry.current = { id, tapArmed: true, dragged: false, x: rect.left, y: rect.top, tx: 0, ty: 0, el: card }
+  carry.current = { id, tapArmed: true, dragged: false, px: clientX, py: clientY, x: rect.left, y: rect.top, tx: 0, ty: 0, el: card }
 
   const frame = () => {
     place()
@@ -196,6 +199,8 @@ export function startPlainCarry({ id, event: e, carry, finishCarry, board, place
     const c = carry.current
     if (!c) return
     if (distanceFromPress(ev) >= FLIGHT_TAP_DISTANCE) c.dragged = true
+    c.px = ev.clientX
+    c.py = ev.clientY
     c.x = ev.clientX - grabX
     c.y = ev.clientY - grabY
     if (c.dragged) step(ev.clientX, ev.clientY, id)

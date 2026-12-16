@@ -1,9 +1,9 @@
 // Hero stage — the chosen demo, running live in its own frame.
-// Demos are laid out for a desktop window, so the frame renders at a fixed
-// width and is scaled down to the stage: a desktop width on wide screens, a
-// narrower one on phones so the text stays legible. The stage is never taller
-// than the window, so the whole demo fits on screen; a capped frame lays the
-// demo out at the shorter height instead of cropping it. The default `auto`
+// homeStageLaw.ts sizes the stage and the frame: a demo laid out for a desktop
+// window is scaled down to the stage, and one with its own phone layout fills
+// a narrow stage at its width. The stage is never taller than the window, so
+// the whole demo fits on screen; a capped frame lays the demo out at the
+// shorter height instead of cropping it. The default `auto`
 // capture policy keeps HTML-in-canvas where the browser has it and captures
 // through snapDOM everywhere else; explicit `?capture=` overrides flow through
 // to the stage frame so the caption status matches it.
@@ -12,12 +12,7 @@ import { CaptureEngineStatus } from '../../components/CaptureEngineStatus'
 import { useFramePageReady } from '../../components/siteOpening'
 import type { Demo } from '../../components/sceneCatalog'
 import { sceneUrl } from '../../captureMode'
-
-// The narrowest width each demo keeps its desktop composition at, and the
-// narrower width a phone-sized stage scales down from.
-const DESKTOP_WIDTH = 1100
-const PHONE_WIDTH = 720
-const NARROW_STAGE = 560
+import { homeStageFrame } from './homeStageLaw'
 
 export function HomeStage({ demo, ref }: { demo: Demo; ref?: Ref<HTMLElement> }) {
   const panelRef = useRef<HTMLDivElement>(null)
@@ -44,11 +39,7 @@ export function HomeStage({ demo, ref }: { demo: Demo; ref?: Ref<HTMLElement> })
     return () => observer.disconnect()
   }, [])
 
-  const narrow = width < NARROW_STAGE
-  const frameWidth = Math.max(width, narrow ? PHONE_WIDTH : DESKTOP_WIDTH)
-  const scale = frameWidth ? width / frameWidth : 1
-  const stageHeight = Math.round(Math.min(width * (narrow ? 1 : 0.6), windowHeight))
-  const frameHeight = Math.round(stageHeight / scale)
+  const { frameWidth, frameHeight, scale, stageHeight } = homeStageFrame(width, windowHeight, demo.phoneLayout === true)
 
   return (
     <figure ref={ref} className="home-stage" aria-label={`${demo.title} demo`}>

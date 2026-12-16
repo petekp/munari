@@ -388,9 +388,11 @@ export function CardBody({
             }}
             onClick={(e) => {
               // A pointer's press starts the delete (deleteCard in
-              // Flight.tsx); a click with no press count is a key or
-              // assistive activation (or the library's relay).
-              if (e.detail === 0) onDelete()
+              // Flight.tsx), the library's relay of an airborne press too.
+              // A trusted click with no press count is a key or assistive
+              // activation. The relay's click also has none, and it follows
+              // a press that may have just called the delete off.
+              if (e.detail === 0 && e.nativeEvent.isTrusted) onDelete()
             }}
             onKeyDown={(e) => {
               // A held Enter repeats its click. Focus moves to the next ✕

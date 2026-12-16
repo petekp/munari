@@ -29,6 +29,14 @@ export const faults = {
   'touch-del-over-title': { about: 'the touch ✕\'s 44 px hit area reaches over the top edge of its card\'s title' },
   'undo-loses-place': { about: 'Undo puts a deleted card back at the end of its column' },
   'restore-stays-empty': { about: 'Restore the board brings back the cards but leaves the columns empty' },
+  'edge-scroll-off': { about: 'a card held at the bottom edge of the board does not scroll it' },
+  'edge-scroll-stale': { about: 'the board scrolls under a card held at its edge, but the card keeps its old slot until the hand moves' },
+  'slide-off-deletes': { about: 'with the renderer, a press that slides off the ✕ before the card balls up still deletes it' },
+  'relay-click-deletes': { about: 'the library\'s relayed click on a floating card\'s ✕ counts as a key press and deletes a card whose press was called off' },
+  'crush-ignores-drag': { about: 'the crush keeps running after a hand drags off the ✕, so a slow slide off balls the card up and deletes it' },
+  'escape-misses-move-panel': { about: 'Escape while another card\'s Move panel has focus closes the panel and leaves a held delete running' },
+  'refused-press-kept': { about: 'a still press on the ✕ of a card the scene refuses mid-press keeps the card at the click' },
+  'crumple-keeps-press-origin': { about: 'a press on a floating card\'s ✕ measures its travel from the tap that floated the card, so a click on it calls the delete off' },
   'touch-targets-off': { about: 'nav links and touch targets keep only their own box on a touch screen, 20 to 30 px tall' },
   'touch-targets-over-neighbours': { about: 'a touch target\'s 44 px hit area draws over its neighbours, so a link takes taps on the link above it' },
   'style-header-unwrapped': { about: 'the Style page\'s header nav keeps one line, so on a 320 px phone its last links sit past the viewport edge' },
@@ -123,6 +131,8 @@ export const sourcePatches = [
     edits: [
       { marker: '  const pz = f.plate.p.z + f.stackZ * Math.min(1, Math.max(0, f.plate.p.z / LIFT_Z))\n', replacement: '  const pz = f.plate.p.z\n', when: when('flat-stack') },
       { marker: '  if (e.clientX === f.releaseX && e.clientY === f.releaseY) {\n', replacement: '  if (false) {\n', when: when('late-release-slows') },
+      { marker: '  if (!(f.crumpleHeld && hasDragged(f) && !wadFormed(f.crumpleT))) f.crumpleT', replacement: '  f.crumpleT', when: when('crush-ignores-drag') },
+      { marker: '    startTravel(f, trustedPress)\n', replacement: '', when: when('crumple-keeps-press-origin') },
     ],
   },
   {
@@ -135,11 +145,22 @@ export const sourcePatches = [
   },
   {
     probe: 'lab-interactions',
+    file: 'apps/lab/src/scenes/flight/flightEdgeScroll.ts',
+    edits: [
+      { marker: "  window.addEventListener('pointermove', onMove, true)\n", replacement: '', when: when('edge-scroll-off') },
+      { marker: 'if (h.ready) reaim(h)\n', replacement: 'if (h.ready) void h\n', when: when('edge-scroll-stale') },
+    ],
+  },
+  {
+    probe: 'lab-interactions',
     file: 'apps/lab/src/scenes/flight/flightGestures.ts',
     edits: [
+      { marker: "  window.addEventListener('keydown', onKey, true)\n", replacement: "  window.addEventListener('keydown', onKey)\n", when: when('escape-misses-move-panel') },
+      { marker: "  return hasDragged(flight) ? 'keep' : 'click'\n", replacement: "  return 'keep'\n", when: when('refused-press-kept') },
       { marker: "  scene.addEventListener('pointerdown', onScenePress, true)\n", replacement: '', when: when('outside-press-acts') },
       { marker: '    if (!dismissed) return\n', replacement: '    return\n', when: when('outside-click-acts') },
       { marker: '    const drop = aimTarget(f)\n', replacement: '    const drop = dropTarget(f.px, f.py, f.id)\n', when: when('flick-ignored') },
+      { marker: '      if (!released || (!wadFormed(f.crumpleT) && hasDragged(f))) {\n', replacement: '      if (!released) {\n', when: when('slide-off-deletes') },
     ],
   },
   {
@@ -156,6 +177,7 @@ export const sourcePatches = [
     edits: [
       { marker: "      const startsDrag = event.pointerType === 'mouse' || (target instanceof Element && Boolean(target.closest('.l14-card h3')))\n", replacement: '      const startsDrag = true\n', when: when('move-closes-on-touch') },
       { marker: "        if (up.type === 'pointercancel' && up.pointerType !== 'mouse') {\n", replacement: '        if (false) {\n', when: when('move-closes-on-scroll') },
+      { marker: '              if (e.detail === 0 && e.nativeEvent.isTrusted) onDelete()\n', replacement: '              if (e.detail === 0) onDelete()\n', when: when('relay-click-deletes') },
       { marker: '            if (focused && focused !== document.body && !disclosure.current.contains(focused)) return\n', replacement: '', when: when('move-steals-focus') },
       { marker: "    document.addEventListener('pointerdown', dropWaitingOpen)\n", replacement: "    document.addEventListener('pointerdown', dropWaitingOpen, true)\n", when: when('second-move-reopens') },
     ],

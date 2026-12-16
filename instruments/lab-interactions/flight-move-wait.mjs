@@ -164,7 +164,8 @@ export async function moveWaitsForCrumple(ctx) {
     }
     requestAnimationFrame(sample)
   }, gone, mover)
-  await ctx.page.$eval(`.l14-card[data-card="${gone}"] .l14-del`, (element) => element.click())
+  await ctx.page.focus(`.l14-card[data-card="${gone}"] .l14-del`)
+  await ctx.page.keyboard.press('Enter')
   const crumpling = await ctx.page.waitForFunction((id) => window.__flight?.flights.get(id)?.mode === 'crumple', { timeout: 2_000 }, gone).then(() => true, () => false)
   await ctx.page.$eval(`.l14-card[data-card="${mover}"] .l14-move summary`, (element) => element.focus())
   await ctx.page.keyboard.press('Enter')

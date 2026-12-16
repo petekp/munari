@@ -5,7 +5,11 @@ capture disabled. It passes `--disable-features=CanvasDrawElement` and checks
 that Chrome honored the flag. In Flight, a press on a card's ✕ that slides off
 before its release must delete nothing. `DEGRADED_FAULT=delete-at-press`
 serves a delete at the press and passes only when that check fails and
-nothing else does.
+nothing else does. A card carried to the bottom edge of a short window must
+scroll the board at least 200 px in 1.2 s and take a later slot under the
+still hand. `DEGRADED_FAULT=edge-scroll-off` serves no edge scroll, and
+`DEGRADED_FAULT=edge-scroll-stale` serves a scroll that never re-aims the
+card; each passes only when its own check fails.
 
 CI also runs `DEGRADED_RENDERER=1 npm run gate:degraded`, and you can run it
 with `STRICT_CAPABILITY=1` locally, to exercise a different fallback. Chrome can capture DOM, but the test refuses

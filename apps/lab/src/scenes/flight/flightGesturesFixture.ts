@@ -27,6 +27,7 @@ export function makeFlight(
     pointerId: 1,
     pendingDrop: null,
     crumpleHeld: false,
+    crumpleT: 0,
     tossed: false,
     spin: new Vec3(),
     anchor: new Vec3(),

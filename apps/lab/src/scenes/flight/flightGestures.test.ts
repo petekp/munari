@@ -16,8 +16,9 @@
 
 import { afterEach, describe, expect, it } from 'vitest'
 import { planeToScreen } from '@petepetrash/munari/gpu'
+import { CRUMPLE_CRUSH_T } from './flightCrumpleLaw'
 import { Quat, Vec3 } from './flightMath'
-import { takeHand } from './flightGestures'
+import { crumpleEndOnPage, takeHand } from './flightGestures'
 import { LIFT_Z, VIEWPORT, attach, detachGestures, makeFlight, moves, pointer } from './flightGesturesFixture'
 
 afterEach(detachGestures)
@@ -277,12 +278,56 @@ describe('escape lands a floating card', () => {
   })
 })
 
-describe('a crumpling card is beyond rescue', () => {
-  // The delete is the one gesture that removes a card from the scene, and it
-  // must be irreversible from the moment the crush begins: escape is "put it
-  // back", but there is no back — the board is about to forget the slot.
+describe('a delete can be called off until the wad forms', () => {
+  const forming = CRUMPLE_CRUSH_T / 2
+
+  it('a card the scene stops drawing mid-press deletes at once as a wad, at the click while still pressed, and not at all once dragged', () => {
+    expect(crumpleEndOnPage(makeFlight({ mode: 'crumple', crumpleHeld: true, crumpleT: forming }))).toBe('click')
+    expect(crumpleEndOnPage(makeFlight({ mode: 'crumple', crumpleHeld: true, crumpleT: forming, farthest: 20 }))).toBe('keep')
+    expect(crumpleEndOnPage(makeFlight({ mode: 'crumple', crumpleHeld: true, crumpleT: CRUMPLE_CRUSH_T }))).toBe('delete')
+    expect(crumpleEndOnPage(makeFlight({ mode: 'crumple', crumpleHeld: false, crumpleT: forming }))).toBe('delete')
+    expect(crumpleEndOnPage(makeFlight({ mode: 'home', crumpleT: forming }))).toBe('keep')
+  })
+
+  it('a press that slides off the ✕ puts the card back', () => {
+    const flight = { current: makeFlight({ mode: 'crumple', crumpleHeld: true, crumpleT: forming }) }
+    attach(flight)
+    window.dispatchEvent(pointer('pointermove', 420, 284, true))
+    window.dispatchEvent(pointer('pointerup', 420, 284, true))
+    expect(flight.current.mode).toBe('home')
+    expect(flight.current.crumpleHeld).toBe(false)
+    expect(flight.current.tossed).toBe(false)
+  })
+
+  it('a click on the ✕ still deletes the card', () => {
+    const flight = { current: makeFlight({ mode: 'crumple', crumpleHeld: true, crumpleT: forming }) }
+    attach(flight)
+    window.dispatchEvent(pointer('pointerup', 369, 284, true))
+    expect(flight.current.mode).toBe('crumple')
+    expect(flight.current.tossed).toBe(true)
+  })
+
+  it.each([['before', forming], ['after', CRUMPLE_CRUSH_T]])('a press the browser cancels %s the wad forms puts the card back', (_when, crumpleT) => {
+    const flight = { current: makeFlight({ mode: 'crumple', crumpleHeld: true, crumpleT }) }
+    attach(flight)
+    window.dispatchEvent(pointer('pointercancel', 0, 0, true))
+    expect(flight.current.mode).toBe('home')
+    expect(flight.current.tossed).toBe(false)
+  })
+
+  it('escape puts the card back and opens the hand', () => {
+    const flight = { current: makeFlight({ mode: 'crumple', crumpleHeld: true, crumpleT: forming }) }
+    attach(flight)
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+    expect(flight.current.mode).toBe('home')
+    expect(flight.current.crumpleHeld).toBe(false)
+    expect(flight.current.pointerId).toBe(null)
+  })
+})
+
+describe('a wad is beyond rescue', () => {
   it('escape does not resurrect it', () => {
-    const flight = { current: makeFlight({ mode: 'crumple' }) }
+    const flight = { current: makeFlight({ mode: 'crumple', crumpleT: CRUMPLE_CRUSH_T }) }
     attach(flight)
     window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
     expect(flight.current.mode).toBe('crumple')
@@ -292,7 +337,7 @@ describe('a crumpling card is beyond rescue', () => {
     // The ball has left the hand (a keyboard delete, or a release already
     // handled); a stray up afterwards must not hand it a second throw
     // velocity or park it as a float.
-    const flight = { current: makeFlight({ mode: 'crumple' }) }
+    const flight = { current: makeFlight({ mode: 'crumple', crumpleT: CRUMPLE_CRUSH_T }) }
     attach(flight)
     window.dispatchEvent(pointer('pointermove', 700, 400, true))
     window.dispatchEvent(pointer('pointerup', 700, 400, true))
@@ -305,9 +350,9 @@ describe('a crumpling card is beyond rescue', () => {
   })
 
   it('escape does not shake the ball out of the hand either', () => {
-    // Irreversible by EVERY input includes the hand that is still holding
-    // it: escape neither resurrects the card nor forces the release.
-    const flight = { current: makeFlight({ mode: 'crumple', crumpleHeld: true }) }
+    // A wad still in the hand: escape neither resurrects the card nor
+    // forces the release.
+    const flight = { current: makeFlight({ mode: 'crumple', crumpleHeld: true, crumpleT: CRUMPLE_CRUSH_T }) }
     attach(flight)
     window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
     expect(flight.current.mode).toBe('crumple')
@@ -321,6 +366,7 @@ describe('the ✕ is a toss, not a timer', () => {
       current: makeFlight({
         mode: 'crumple',
         crumpleHeld: true,
+        crumpleT: CRUMPLE_CRUSH_T,
         handVel: new Vec3(300, 0, 0),
         plate: {
           p: new Vec3(300, -80, 55),
