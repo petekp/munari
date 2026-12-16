@@ -53,6 +53,23 @@ function panelOnScreen(page) {
 }
 
 const settle = (page, ms) => page.evaluate((wait) => new Promise((resolve) => setTimeout(resolve, wait)), ms)
+// The slab's centre once it has stopped moving: ten display frames in a
+// row within 0.05px. A fixed wait is not enough on a software-rendered
+// runner, where CI read a slab still springing to its berth as a 2.4px
+// shift (2026-12-16).
+async function restingPanel(page) {
+  let last = await panelOnScreen(page)
+  let still = 0
+  for (let frame = 0; frame < 600 && still < 10; frame++) {
+    await frames(page, 1)
+    const next = await panelOnScreen(page)
+    still = Math.hypot(next.x - last.x, next.y - last.y) < 0.05 ? still + 1 : 0
+    last = next
+  }
+  if (still < 10) throw new Error('knobs-resize: the panel never came to rest')
+  return last
+}
+
 const frames = (page, count) =>
   page.evaluate(async (n) => {
     for (let i = 0; i < n; i++) await new Promise((resolve) => requestAnimationFrame(resolve))
@@ -82,7 +99,7 @@ function heldFrames(page, count) {
 // slab on its rail. A carry held past the viewport's edge leaves the slab
 // resting against that edge, not chattering at it.
 export async function checkCarry(page, problems) {
-  const before = await panelOnScreen(page)
+  const before = await restingPanel(page)
   const handle = await anchorPoint(page, 'panel:carry')
   if (!handle) throw new Error('knobs-resize: missing carry handle')
   await page.mouse.move(handle.x, handle.y)
@@ -91,8 +108,7 @@ export async function checkCarry(page, problems) {
   await page.mouse.move(handle.x + 6, handle.y)
   await frames(page, 2)
   await page.mouse.up()
-  await settle(page, 1500)
-  const afterClick = await panelOnScreen(page)
+  const afterClick = await restingPanel(page)
   const clickShift = Math.hypot(afterClick.x - before.x, afterClick.y - before.y)
   if (clickShift > 2) problems.push(`a press on the carry handle moved the panel ${clickShift.toFixed(1)}px`)
 
