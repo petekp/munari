@@ -61,7 +61,8 @@ export function createWaveSnapshot(target: HTMLElement): WaveSnapshot | null {
   originals.forEach((original, index) => {
     const cloned = copies[index]
     if (!cloned) return
-    cloned.removeAttribute('id')
+    // An id-less copy's `for` or `form` can only name the live label target or form.
+    for (const name of ['id', 'for', 'form']) cloned.removeAttribute(name)
     cloned.toggleAttribute('data-hover', original.matches(':hover'))
     cloned.toggleAttribute('data-active', original.matches(':active'))
     cloned.toggleAttribute(
