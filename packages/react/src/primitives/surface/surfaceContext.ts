@@ -244,9 +244,11 @@ export function useSurfaceTextureFor(caller: string): THREE.Texture {
  * the material slot the texture is guaranteed because Munari mounts the
  * material after it exists; a handle names content whose source may mount
  * later, never, or in another tree entirely. A TSL `texture()` node cannot
- * hold `null`, so a node material binds a stand-in, such as its slot's own
- * Surface texture, and swaps this one in when it answers, behind a uniform
- * `has` flag. Do not defer the material's own mount instead: a memoized
+ * hold `null`, so a node material binds a stand-in texture of its own and
+ * swaps this one in when it answers, behind a uniform `has` flag. The
+ * stand-in must be a texture no other node in the material starts on: three
+ * 0.186 gives texture nodes that start on one texture a single binding,
+ * which reads the first node built, so a later swap never reaches the GPU. Do not defer the material's own mount instead: a memoized
  * material may never take that back.
  */
 export function useSurfaceTextureOf(
