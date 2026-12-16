@@ -23,6 +23,19 @@ export function sceneStateOf(scene: THREE.Scene, shadows: boolean): SceneState {
   return { signature: sceneKey(scene, lights, shadows), environment: scene.environment, fog: scene.fog, lights: new Set(lights) }
 }
 
+/**
+ * A scene the canvas draws. Each scene keeps its own state, because a frame
+ * can draw a scene and then a HUD: kept once per canvas, the HUD's state was
+ * what the scene rolled back to.
+ */
+export interface SceneRecord {
+  /** The state the scene's latest screen draw was held against; null before one, or once a release let it go. */
+  state: SceneState | null
+  /** The frame of the scene's latest draw, to the screen or into a target. */
+  frame: number
+  seen: number
+}
+
 /** A set of stand-in clones whose builds give a look its pipelines. */
 export interface Look {
   readonly key: string
@@ -34,6 +47,12 @@ export interface Look {
   /** The shared keys of every build the look needs, crossings included. */
   readonly keys: readonly string[]
   built: boolean
+  /**
+   * False once a released texture its clones sample may be freed: the look
+   * keeps its pipelines in three's cache, but never draws in place of the
+   * object again.
+   */
+  canStandIn: boolean
 }
 
 export interface HeldObject {
@@ -44,6 +63,10 @@ export interface HeldObject {
   changes: number[]
   churnUntil: number
   seen: number
+  /** The frame of the latest draw that held the object. */
+  frame: number
+  /** Whether that draw showed the drawn look in place of the object. */
+  showsLook: boolean
   /**
    * The BundleGroup to record again: the object's, set while a draw holds
    * it back or once its bundle's latest recording is known to leave it out.
@@ -59,15 +82,15 @@ export interface HeldObject {
 }
 
 /** The nearest BundleGroup above `object`, whose recording holds its draws. */
-function bundleOf(object: THREE.Object3D): BundleGroup | null {
+export function bundleOf(object: THREE.Object3D): BundleGroup | null {
   for (let parent = object.parent; parent; parent = parent.parent) {
     if (parent instanceof BundleGroup) return parent
   }
   return null
 }
 
-export function heldRecord(presenter: boolean, drawn: Look | null, now: number): HeldObject {
-  return { presenter, drawn, pending: null, changes: [], churnUntil: 0, seen: now, bundle: null }
+export function heldRecord(presenter: boolean, drawn: Look | null, now: number, frame: number): HeldObject {
+  return { presenter, drawn, pending: null, changes: [], churnUntil: 0, seen: now, frame, showsLook: false, bundle: null }
 }
 
 /** The objects a bundle's recording for one camera holds, and the version it was recorded at. */
@@ -228,7 +251,7 @@ export function snapshotOf(look: Look, material: THREE.Material): THREE.Material
  * built it with the blocking call (probe:hold-object-keys, m2, 2026-12-02).
  */
 export const standIn = (object: THREE.Object3D & { material: THREE.Material }, record: HeldObject | undefined, signature: string): THREE.Material =>
-  record?.drawn?.signature === signature && record.drawn.objectStateKey === objectStateKey(object) ? snapshotOf(record.drawn, object.material) : NOTHING
+  record?.drawn?.canStandIn && record.drawn.signature === signature && record.drawn.objectStateKey === objectStateKey(object) ? snapshotOf(record.drawn, object.material) : NOTHING
 
 /**
  * Put back the environment and fog of `drawn` and hide each light that

@@ -1,0 +1,119 @@
+// Build runner — the compiler's running pipeline builds, one per key, and
+// the builds under other write flags that wait for the next draw.
+//
+// The law: three caches a node build when it finishes, so builds of equal
+// keys started together each build in full: 35 of Knobs' meshes built one
+// material's graph at once, 700 ms of main thread (m2, 2026-11-26). A build
+// waits on the running one of its key instead. A build under another set
+// of write flags starts in the next draw of the scene that holds its
+// object, as every build does (surfaceCompile.ts preamble).
+//
+// Running builds are also kept by the pipeline they make. A crossing makes
+// the one an object of its look draws with under its flags, unless
+// depthWrite changes the shader (depthTest off, NodeMaterial.setup): then it
+// only holds that object until the crossing ends.
+//
+// Ownership: this module starts builds and counts them for the output rest;
+// what is held, and for how long, is surfaceCompile.ts's.
+
+import type * as THREE from 'three'
+import type { WebGPURenderer } from 'three/webgpu'
+import { surfaceBelongsToScene } from './surfaceFrame'
+import { startBuild, settle, crossings, standInClone } from './surfaceCompileBuild'
+import { sharedKey, crossingKey } from './surfacePipelineKey'
+import type { createOutputRest } from './surfaceOutputRest'
+
+interface WaitingCrossing {
+  readonly object: THREE.Object3D
+  readonly materials: THREE.Material[]
+  readonly signature: string
+  readonly resolve: () => void
+}
+
+export interface BuildRunnerEvents {
+  readonly requestDraw: () => void
+  /** The last running build settled. */
+  readonly lastBuildSettled: () => void
+}
+
+export interface BuildRunner {
+  /** Build `materials` for `object`; `resolve` runs once every build, crossings included, settles. */
+  build(scene: THREE.Scene, camera: THREE.Camera, object: THREE.Object3D, materials: THREE.Material[], signature: string, resolve: () => void): void
+  /** Start the waiting crossings of objects `scene` holds. */
+  cross(scene: THREE.Scene, camera: THREE.Camera): void
+  crossingsWaiting(): number
+  anyRunning(): boolean
+  /** Whether a running build makes the pipeline of `sharedKey`. */
+  isBuilding(sharedKey: string): boolean
+  clear(): void
+}
+
+export function createBuildRunner(renderer: WebGPURenderer, rest: ReturnType<typeof createOutputRest>, events: BuildRunnerEvents): BuildRunner {
+  const running = new Map<string, Promise<void>>()
+  const crossingQueue = new Set<WaitingCrossing>()
+  const building: string[] = []
+  const startBuildOnce = (key: string, begin: () => Promise<void>, pipeline = key): Promise<void> => {
+    const shared = running.get(key)
+    if (shared) return shared
+    rest.started()
+    building.push(pipeline)
+    let started: Promise<void>
+    try {
+      started = begin()
+    } catch (error) {
+      started = Promise.reject(error)
+    }
+    const done: Promise<void> = started.finally(() => {
+      rest.settled()
+      if (running.get(key) === done) running.delete(key)
+      building.splice(building.indexOf(pipeline), 1)
+      if (rest.pending() === 0) events.lastBuildSettled()
+    })
+    running.set(key, done)
+    return done
+  }
+  return {
+    build(scene, camera, object, materials, signature, resolve) {
+      const builds = materials.map((material) => startBuildOnce(sharedKey(object, material, signature, false), () => startBuild(renderer, scene, camera, object, material)))
+      if (crossings(materials).length === 0) {
+        settle(builds, resolve)
+        return
+      }
+      settle(builds, () => {
+        crossingQueue.add({ object, materials, signature, resolve })
+        events.requestDraw()
+      })
+    },
+    cross(scene, camera) {
+      for (const entry of [...crossingQueue]) {
+        if (!surfaceBelongsToScene(entry.object, scene)) continue
+        crossingQueue.delete(entry)
+        // Released while it waited: its clones are disposed.
+        if (entry.materials.length === 0) {
+          entry.resolve()
+          continue
+        }
+        const builds = crossings(entry.materials).map(({ built, flags }) => {
+          return startBuildOnce(crossingKey(entry.object, built, flags, entry.signature), () => {
+            const clone = standInClone(built)
+            entry.materials.push(clone)
+            const started = startBuild(renderer, scene, camera, entry.object, clone)
+            // The node build was found before startBuild returned; the
+            // pipeline is made after its first await, with these flags.
+            clone.colorWrite = flags.colorWrite
+            clone.depthWrite = flags.depthWrite
+            clone.stencilWrite = flags.stencilWrite
+            return started
+          }, sharedKey(entry.object, built, entry.signature, false, flags))
+        })
+        settle(builds, entry.resolve)
+      }
+    },
+    crossingsWaiting: () => crossingQueue.size,
+    anyRunning: () => building.length > 0,
+    isBuilding: (key) => building.includes(key),
+    clear() {
+      crossingQueue.clear()
+    },
+  }
+}

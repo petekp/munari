@@ -15,6 +15,12 @@ export interface SurfaceCompilation {
   release(): void
 }
 
+/** A texture the canvas may still draw, and how to free it once it cannot. */
+export interface TextureRelease {
+  readonly texture: THREE.Texture
+  readonly free: () => void
+}
+
 export interface SurfaceCompiler {
   /** Build a presenter's pipelines. It counts as held back until `adopt`. */
   compile(mesh: THREE.Mesh, material: THREE.Material): SurfaceCompilation
@@ -33,14 +39,19 @@ export interface SurfaceCompiler {
   holding(): number
   /** Run one canvas draw with the renderer's own output settings. */
   draw(render: () => void): void
-  dispose(): void
+  /** Free a texture once nothing the canvas draws, holds or replays reaches it (decisions.md #134). */
+  releaseTexture(release: TextureRelease): void
+  /** The end of a frame: free the released textures this frame's draws let go. */
+  frameEnded(): void
+  /** Drop every look, build and queue; returns the releases still waiting. */
+  dispose(): TextureRelease[]
 }
 
 // ── the compiler's records ─────────────────────────────────────────────
 // What a presenter's compilation was built for, read when its builds start.
 // The presenter can mirror or change material before the builds finish, and
 // a record keyed by its state at adoption would claim pipelines nobody built.
-type BuiltFor = { readonly scene: SceneState; readonly key: string; readonly objectStateKey: string }
+type BuiltFor = { readonly drawnIn: THREE.Scene; readonly scene: SceneState; readonly key: string; readonly objectStateKey: string }
 // `materialKey` is read with the clones (materialPipelineKey says why).
 export type CompilationRecord = { readonly materialKey: string; readonly materials: THREE.Material[]; adopted: boolean; built: BuiltFor | null }
 

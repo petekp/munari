@@ -1,16 +1,17 @@
 // @vitest-environment happy-dom
 import { act, createElement as h } from 'react'
-import { createRoot, unmountComponentAtNode } from '@react-three/fiber'
+import { advance, createRoot, unmountComponentAtNode } from '@react-three/fiber'
 import * as THREE from 'three'
 import { WebGPURenderer } from 'three/webgpu'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { SurfaceHostBridge } from './surfaceHostBridge'
-import { surfaceCompilerOf } from './surfaceCompiled'
+import { releaseWhenUndrawn, surfaceCompilerOf } from './surfaceCompiled'
 import { createSurfaceHost, type SurfaceHost } from './surfaceHostRegistry'
 import type { CanvasDrawReport } from './surfaceCanvasLoading'
 import { withinBakeScope } from './surfaceBakeScope'
 
 Reflect.set(globalThis, 'IS_REACT_ACT_ENVIRONMENT', true)
+Reflect.set(document, 'getAnimations', () => [])
 
 const canvases: HTMLCanvasElement[] = []
 
@@ -89,4 +90,14 @@ it('sends a bake scope\'s renders and clears straight to three, past the before-
   renderer.clear()
   renderer.setRenderTarget(null)
   expect({ listened: listened.length, discarded: discarded.length }).toEqual({ listened: 1, discarded: 1 })
+})
+
+it('frees a released texture at the end of the next frame the canvas draws', async () => {
+  vi.stubGlobal('GPUDevice', class {})
+  const { renderer } = await mountBridge(createSurfaceHost())
+  const free = vi.fn()
+  releaseWhenUndrawn(renderer, { texture: new THREE.Texture(), free })
+  const freedBeforeFrame = free.mock.calls.length
+  await act(async () => advance(performance.now()))
+  expect([freedBeforeFrame, free.mock.calls.length]).toEqual([0, 1])
 })

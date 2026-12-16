@@ -5,7 +5,7 @@ import { createSurfaceCompiler } from './surfaceCompile'
 import { drawn, finish, gatedRenderer, stubRenderer } from './surfaceCompileTestDoubles'
 import { createBuiltLooks, createBundleRecordings, type HeldObject, type Look } from './surfaceHold'
 
-const look = (keys: readonly string[]): Look => ({ key: keys.join(), objectStateKey: '', signature: '', materials: [new THREE.MeshBasicMaterial()], keys, built: false })
+const look = (keys: readonly string[]): Look => ({ key: keys.join(), objectStateKey: '', signature: '', materials: [new THREE.MeshBasicMaterial()], keys, built: false, canStandIn: true })
 
 describe('createBuiltLooks', () => {
   it('counts a finished look until it is released', () => {
@@ -31,7 +31,7 @@ describe('a bundle\'s recording', () => {
     const bundle = new BundleGroup()
     const object = new THREE.Mesh(new THREE.PlaneGeometry(), new MeshBasicNodeMaterial())
     bundle.add(object)
-    const record: HeldObject = { presenter: false, drawn: null, pending: null, changes: [], churnUntil: 0, seen: 0, bundle: null }
+    const record: HeldObject = { presenter: false, drawn: null, pending: null, changes: [], churnUntil: 0, seen: 0, frame: 0, showsLook: false, bundle: null }
     const rerecordBundles = createBundleRecordings()
     const camera = new THREE.PerspectiveCamera()
     const heldDraw = rerecordBundles(camera, [object], [record], [[object, object.material]], true)

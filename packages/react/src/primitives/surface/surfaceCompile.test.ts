@@ -1,8 +1,16 @@
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import * as THREE from 'three'
 import { MeshBasicNodeMaterial, MeshStandardNodeMaterial } from 'three/webgpu'
 import { createSurfaceCompiler } from './surfaceCompile'
-import { drawn, finish, gatedRenderer, heldBuildsRenderer, stubRenderer } from './surfaceCompileTestDoubles'
+import { drawn, drawnFrame, finish, gatedRenderer, heldBuildsRenderer, plane, sceneWith, stubRenderer } from './surfaceCompileTestDoubles'
+
+beforeEach(() => {
+  vi.stubGlobal('reportError', (error: Error) => { throw error })
+})
+
+afterEach(() => {
+  vi.unstubAllGlobals()
+})
 
 function presenterInScene() {
   const scene = new THREE.Scene()
@@ -229,5 +237,25 @@ describe('what a canvas reports missing', () => {
     invalidate.mockClear()
     await settle('MeshBasicNodeMaterial')
     expect([invalidate.mock.calls.length, compiler.holding()]).toEqual([0, 0])
+  })
+})
+
+describe('a scene\'s held state', () => {
+  it('rolls a scene back to its own environment when another scene drew after it', async () => {
+    const { renderer, settle } = gatedRenderer()
+    const compiler = createSurfaceCompiler(renderer, () => {})
+    const camera = new THREE.PerspectiveCamera()
+    const before = new THREE.Texture()
+    const scene = sceneWith(before, plane())
+    const hud = sceneWith(null, plane())
+    drawnFrame(compiler, camera, scene, hud)
+    await settle('MeshBasicNodeMaterial')
+    drawnFrame(compiler, camera, scene, hud)
+    scene.environment = new THREE.Texture()
+    compiler.start(scene, camera)
+    const restore = compiler.hold(scene, camera)
+    const drawnUnder = scene.environment
+    restore()
+    expect(drawnUnder).toBe(before)
   })
 })

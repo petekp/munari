@@ -5,25 +5,48 @@
 // material draws with is built (decisions.md #76 and #81). Outside a
 // SurfaceCanvas there is no compiler and it draws at once.
 //
-// Ownership: this module finds the compiler for a renderer; holding and
-// building are surfaceCompile.ts's.
+// Ownership: this module finds the compiler for a renderer and passes it
+// each texture released on that renderer; holding, building and freeing are
+// surfaceCompile.ts's.
 
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import * as THREE from 'three'
 import { useFrame, useThree, type RootState } from '@react-three/fiber'
 import type { WebGPURenderer } from 'three/webgpu'
 import { type SurfaceCompilation, type SurfaceCompiler } from './surfaceCompile'
+import type { TextureRelease } from './surfaceCompilerTypes'
 import { drawableOf } from './surfaceCompileBuild'
 
 const compilers = new WeakMap<RootState['gl'] | WebGPURenderer, SurfaceCompiler>()
 
-/** Install the compiler SurfaceCanvas runs for its renderer. Returns the uninstall. */
+/**
+ * Install the compiler SurfaceCanvas runs for its renderer. Returns the
+ * uninstall. three reports no event for its own `dispose()`, so an
+ * uninstall that no new compiler follows by the end of the microtask means
+ * the renderer is going away, and its waiting releases are freed then.
+ */
 export function installSurfaceCompiler(renderer: WebGPURenderer, compiler: SurfaceCompiler): () => void {
   compilers.set(renderer, compiler)
   return () => {
     if (compilers.get(renderer) === compiler) compilers.delete(renderer)
-    compiler.dispose()
+    const waiting = compiler.dispose()
+    if (waiting.length === 0) return
+    queueMicrotask(() => {
+      for (const release of waiting) releaseWhenUndrawn(renderer, release)
+    })
   }
+}
+
+/**
+ * Free a texture once `renderer` can no longer draw it: on a SurfaceCanvas
+ * renderer when its compiler says so (decisions.md #134), on any other at
+ * once. WebGPU keeps a destroyed texture alive for the work already
+ * submitted with it (draw-slot spike, m2, 2026-12-16).
+ */
+export function releaseWhenUndrawn(renderer: RootState['gl'] | WebGPURenderer, release: TextureRelease): void {
+  const compiler = compilers.get(renderer)
+  if (compiler) compiler.releaseTexture(release)
+  else release.free()
 }
 
 /** The compiler for a renderer a SurfaceCanvas created; null for any other. */

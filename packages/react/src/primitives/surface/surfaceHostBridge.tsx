@@ -9,7 +9,7 @@
 // host, frameloop promotion, the per-frame tick and the render wrapper.
 
 import { useCallback, useEffect, useLayoutEffect, useRef } from 'react'
-import { useThree, type CanvasProps } from '@react-three/fiber'
+import { addAfterEffect, useThree, type CanvasProps } from '@react-three/fiber'
 import { NoToneMapping, type Camera, type Object3D } from 'three'
 import { DirectRenderPipeline, WebGPURenderer } from 'three/webgpu'
 import type { SurfaceHost } from './surfaceHostRegistry'
@@ -149,7 +149,10 @@ export function SurfaceHostBridge({
     const compiler = createSurfaceCompiler(gl, () => invalidateLatest.current())
     compilerRef.current = compiler
     const uninstall = installSurfaceCompiler(gl, compiler)
+    // R3F runs after-effects once per loop iteration, after every root's draw.
+    const stopFrameEnds = addAfterEffect(() => compiler.frameEnded())
     return () => {
+      stopFrameEnds()
       compilerRef.current = null
       uninstall()
     }

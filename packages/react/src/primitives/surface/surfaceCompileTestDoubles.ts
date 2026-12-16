@@ -1,5 +1,5 @@
 import * as THREE from 'three'
-import { WebGPURenderer } from 'three/webgpu'
+import { MeshBasicNodeMaterial, WebGPURenderer } from 'three/webgpu'
 import type { SurfaceCompilation, SurfaceCompiler } from './surfaceCompile'
 
 export function stubRenderer(compiled: THREE.Object3D[]): WebGPURenderer {
@@ -83,4 +83,18 @@ export function heldBuildsRenderer() {
 export function drawn(compiler: SurfaceCompiler, scene: THREE.Scene, camera: THREE.Camera): void {
   compiler.start(scene, camera)
   compiler.hold(scene, camera)()
+}
+
+export function sceneWith(environment: THREE.Texture | null, ...objects: THREE.Object3D[]) {
+  const scene = new THREE.Scene()
+  scene.environment = environment
+  scene.add(...objects)
+  return scene
+}
+
+export const plane = (material: THREE.Material = new MeshBasicNodeMaterial()) => new THREE.Mesh(new THREE.PlaneGeometry(), material)
+
+export function drawnFrame(compiler: SurfaceCompiler, camera: THREE.Camera, ...scenes: THREE.Scene[]): void {
+  for (const scene of scenes) drawn(compiler, scene, camera)
+  compiler.frameEnded()
 }

@@ -69,18 +69,22 @@
 // surfacePass's primitive count. Renders into a target are not held: a bake
 // drawn once with something missing would keep the gap for good, so a bake
 // builds its pipelines ahead with `prebuildPipelines` (surfaceDrawPipelines.ts).
+// When a released texture may be freed is surfaceTextureRelease.ts's.
 
 import * as THREE from 'three'
 import type { WebGPURenderer } from 'three/webgpu'
 import { surfaceBelongsToScene } from './surfaceFrame'
-import { passMaterials, standInClone, type Drawable, drawableOf, startBuild, settle, crossings } from './surfaceCompileBuild'
+import { passMaterials, type Drawable, drawableOf, crossings } from './surfaceCompileBuild'
 import { pipelineKey, materialPipelineKey, withObjectAndScene, sharedKey, crossingKey, passKeys, sceneKey, objectStateKey } from './surfacePipelineKey'
 import { createOutputRest } from './surfaceOutputRest'
 import type { SurfaceCompilation, SurfaceCompiler, CompilationRecord, QueuedCompilation } from './surfaceCompilerTypes'
-import { type Look, type HeldObject, CHURN_CHANGES, CHURN_WINDOW_MS, CHURN_REST_MS, UNSEEN_MS, createBuiltLooks, createHeldTally, standIn, heldRecord, createBundleRecordings, updateMatricesFirst, skipRenderMatrixUpdate, rollBackScene, sceneStateOf, type SceneState } from './surfaceHold'
+import { type Look, type HeldObject, CHURN_CHANGES, CHURN_WINDOW_MS, CHURN_REST_MS, UNSEEN_MS, NOTHING, bundleOf, createBuiltLooks, createHeldTally, standIn, heldRecord, createBundleRecordings, updateMatricesFirst, skipRenderMatrixUpdate, rollBackScene } from './surfaceHold'
+import { createTextureReleases } from './surfaceTextureRelease'
+import { createSceneRecords } from './surfaceSceneRecords'
+import { createBuildRunner } from './surfaceCompileRunner'
 
-export { installSurfaceCompiler, surfaceCompilerOf, useSurfaceCompiled } from './surfaceCompiled'
-export type { SurfaceCompilation, SurfaceCompiler } from './surfaceCompilerTypes'
+export { installSurfaceCompiler, releaseWhenUndrawn, surfaceCompilerOf, useSurfaceCompiled } from './surfaceCompiled'
+export type { SurfaceCompilation, SurfaceCompiler, TextureRelease } from './surfaceCompilerTypes'
 
 
 
@@ -99,85 +103,22 @@ export function createSurfaceCompiler(renderer: WebGPURenderer, requestDraw: () 
   const invalidate = () => {
     if (!disposed) requestDraw()
   }
-  // The environment and fog every drawn look was built under.
-  let drawnScene: SceneState | null = null
+  const scenes = createSceneRecords(() => renderer.shadowMap.enabled)
   let lastSweep = 0
   const rest = createOutputRest(renderer)
-  // three caches a node build when it finishes, so builds of equal keys
-  // started together each build in full: 35 of Knobs' meshes built one
-  // material's graph at once, 700 ms of main thread (m2, 2026-11-26). A
-  // build waits on the running one of its key instead.
-  const running = new Map<string, Promise<void>>()
-  // Builds of a material under another set of write flags, waiting for the
-  // next draw of the scene that holds the object.
-  const crossingQueue = new Set<{ readonly object: THREE.Object3D; readonly materials: THREE.Material[]; readonly signature: string; readonly resolve: () => void }>()
-  // Running builds by the pipeline they make. A crossing makes the one an
-  // object of its look draws with under its flags, unless depthWrite changes
-  // the shader (depthTest off, NodeMaterial.setup): then it only holds that
-  // object until the crossing ends.
-  const building: string[] = []
-  const startBuildOnce = (key: string, begin: () => Promise<void>, pipeline = key): Promise<void> => {
-    const shared = running.get(key)
-    if (shared) return shared
-    rest.started()
-    building.push(pipeline)
-    let started: Promise<void>
-    try {
-      started = begin()
-    } catch (error) {
-      started = Promise.reject(error)
-    }
+  const builds = createBuildRunner(renderer, rest, {
+    requestDraw: invalidate,
     // A bundle waits to record until no build is running, so on a demand
     // canvas the end of the last build has to ask for the draw that records it.
-    const done: Promise<void> = started.finally(() => {
-      rest.settled()
-      if (running.get(key) === done) running.delete(key)
-      building.splice(building.indexOf(pipeline), 1)
-      if (rest.pending() === 0 && held.total() > 0) invalidate()
-    })
-    running.set(key, done)
-    return done
-  }
-  const cross = (scene: THREE.Scene, camera: THREE.Camera) => {
-    for (const entry of [...crossingQueue]) {
-      if (!surfaceBelongsToScene(entry.object, scene)) continue
-      crossingQueue.delete(entry)
-      // Released while it waited: its clones are disposed.
-      if (entry.materials.length === 0) {
-        entry.resolve()
-        continue
-      }
-      const builds = crossings(entry.materials).map(({ built, flags }) => {
-        return startBuildOnce(crossingKey(entry.object, built, flags, entry.signature), () => {
-          const clone = standInClone(built)
-          entry.materials.push(clone)
-          const started = startBuild(renderer, scene, camera, entry.object, clone)
-          // The node build was found before startBuild returned; the
-          // pipeline is made after its first await, with these flags.
-          clone.colorWrite = flags.colorWrite
-          clone.depthWrite = flags.depthWrite
-          clone.stencilWrite = flags.stencilWrite
-          return started
-        }, sharedKey(entry.object, built, entry.signature, false, flags))
-      })
-      settle(builds, entry.resolve)
-    }
-  }
-  const build = (scene: THREE.Scene, camera: THREE.Camera, object: THREE.Object3D, materials: THREE.Material[], signature: string, resolve: () => void) => {
-    const builds = materials.map((material) => startBuildOnce(sharedKey(object, material, signature, false), () => startBuild(renderer, scene, camera, object, material)))
-    if (crossings(materials).length === 0) {
-      settle(builds, resolve)
-      return
-    }
-    settle(builds, () => {
-      crossingQueue.add({ object, materials, signature, resolve })
-      invalidate()
-    })
-  }
+    lastBuildSettled: () => {
+      if (held.total() > 0) invalidate()
+    },
+  })
+  const { build } = builds
   const lookFor = (scene: THREE.Scene, camera: THREE.Camera, object: Drawable, key: string, presenter: boolean, signature: string): Look => {
     const materials = passMaterials(object.material, presenter)
     const keys = [...materials.map((material) => sharedKey(object, material, signature, false)), ...crossings(materials).map(({ built, flags }) => crossingKey(object, built, flags, signature))]
-    const look: Look = { key, objectStateKey: objectStateKey(object), signature, materials, keys, built: looks.has(keys) }
+    const look: Look = { key, objectStateKey: objectStateKey(object), signature, materials, keys, built: looks.has(keys), canStandIn: true }
     build(scene, camera, object, materials, signature, () => {
       look.built = true
       looks.add(look)
@@ -194,6 +135,17 @@ export function createSurfaceCompiler(renderer: WebGPURenderer, requestDraw: () 
       release(record.pending)
       records.delete(object)
     }
+    scenes.sweep(now)
+  }
+  // A bundle replays what it recorded until its version moves, so an object
+  // in one that changes look, even to a look already built, records it
+  // again. Switched back to an environment whose looks were built, a bundle
+  // kept drawing the environment before.
+  const drawsNewLook = (object: Drawable, record: HeldObject) => {
+    release(record.drawn)
+    record.drawn = record.pending
+    record.pending = null
+    record.bundle ??= bundleOf(object)
   }
   // A churning object draws as three builds it, which is a blocking build,
   // unless a build of a pipeline it draws with is running: three then skips
@@ -201,8 +153,8 @@ export function createSurfaceCompiler(renderer: WebGPURenderer, requestDraw: () 
   // Pipelines.isReady). So it draws its last built look, and counts as held.
   // A presenter draws under each of its write flags.
   const drawsAsThreeBuilds = (object: Drawable, record: HeldObject, signature: string): THREE.Material | null => {
-    if (building.length === 0) return null
-    const waits = passKeys(object, object.material, signature, record.presenter).some((key) => building.includes(key))
+    if (!builds.anyRunning()) return null
+    const waits = passKeys(object, object.material, signature, record.presenter).some(builds.isBuilding)
     return waits ? standIn(object, record, signature) : null
   }
   /** Whether the object draws as it is now; otherwise what it draws instead. */
@@ -214,9 +166,7 @@ export function createSurfaceCompiler(renderer: WebGPURenderer, requestDraw: () 
     }
     if (record.pending?.key === key) {
       if (!record.pending.built) return standIn(object, record, signature)
-      release(record.drawn)
-      record.drawn = record.pending
-      record.pending = null
+      drawsNewLook(object, record)
       return null
     }
     if (now < record.churnUntil) return drawsAsThreeBuilds(object, record, signature)
@@ -230,9 +180,7 @@ export function createSurfaceCompiler(renderer: WebGPURenderer, requestDraw: () 
     }
     record.pending = lookFor(scene, camera, object, key, record.presenter, signature)
     if (!record.pending.built) return standIn(object, record, signature)
-    release(record.drawn)
-    record.drawn = record.pending
-    record.pending = null
+    drawsNewLook(object, record)
     return null
   }
   // A prewarm's stand-in is never adopted, so it never counts as held
@@ -262,27 +210,32 @@ export function createSurfaceCompiler(renderer: WebGPURenderer, requestDraw: () 
     compilationMaterials.set(compilation, owned)
     return compilation
   }
+  const releases = createTextureReleases({ scenes: scenes.all, records, presenterMaterials: () => [...unadopted].flatMap((owned) => owned.materials), requestDraw: invalidate })
   return {
     compile: (mesh, material) => queueCompilation(mesh, material, true),
     prewarm: (mesh, material) => queueCompilation(mesh, material, false),
     start(scene, camera) {
-      if (!(scene instanceof THREE.Scene) || (queue.size === 0 && crossingQueue.size === 0)) return
+      if (!(scene instanceof THREE.Scene)) return
+      scenes.noteDrawn(scene, performance.now(), false)
+      if (queue.size === 0 && builds.crossingsWaiting() === 0) return
       // A stand-in copies its object's world matrix, and a build started
       // before three's update compiled a mirrored presenter for the winding
       // it had before.
       updateMatricesFirst(scene)
-      cross(scene, camera)
+      builds.cross(scene, camera)
       for (const entry of [...queue]) {
         if (!surfaceBelongsToScene(entry.mesh, scene)) continue
         queue.delete(entry)
-        const state = sceneStateOf(scene, renderer.shadowMap.enabled)
-        entry.owned.built = { scene: state, key: withObjectAndScene(entry.owned.materialKey, entry.mesh, state.signature), objectStateKey: objectStateKey(entry.mesh) }
+        const state = scenes.stateOf(scene)
+        entry.owned.built = { drawnIn: scene, scene: state, key: withObjectAndScene(entry.owned.materialKey, entry.mesh, state.signature), objectStateKey: objectStateKey(entry.mesh) }
         build(scene, camera, entry.mesh, entry.materials, state.signature, entry.resolve)
       }
     },
     hold(scene, camera) {
       if (!(scene instanceof THREE.Scene)) return () => {}
       const now = performance.now()
+      const sceneRecord = scenes.noteDrawn(scene, now, true)
+      const { frame } = scenes
       updateMatricesFirst(scene)
       const drawables: Drawable[] = []
       const lights: THREE.Light[] = []
@@ -298,17 +251,21 @@ export function createSurfaceCompiler(renderer: WebGPURenderer, requestDraw: () 
       const objectRecords = drawables.map((object) => {
         let record = records.get(object)
         if (!record) {
-          record = heldRecord(false, null, now)
+          record = heldRecord(false, null, now, frame)
           records.set(object, record)
         }
         record.seen = now
+        record.frame = frame
+        record.showsLook = false
         return record
       })
       const swaps: [Drawable, THREE.Material][] = []
-      const swap = (object: Drawable, instead: THREE.Material) => {
+      const swap = (object: Drawable, record: HeldObject | undefined, instead: THREE.Material) => {
         swaps.push([object, object.material])
         object.material = instead
+        if (record) record.showsLook = instead !== NOTHING
       }
+      const drawnScene = sceneRecord.state
       // A new environment, fog or light changes every object's pipeline,
       // and a look built under the old scene blocks if drawn under the new.
       // So the draw keeps the old scene, and every object its old look,
@@ -334,18 +291,19 @@ export function createSurfaceCompiler(renderer: WebGPURenderer, requestDraw: () 
         const drawnSignature = drawnScene.signature
         drawables.forEach((object, index) => {
           const record = objectRecords[index]
-          swap(object, standIn(object, record, drawnSignature))
+          swap(object, record, standIn(object, record, drawnSignature))
         })
       } else {
-        drawnScene = { signature, environment: scene.environment, fog: scene.fog, lights: new Set(lights) }
+        sceneRecord.state = { signature, environment: scene.environment, fog: scene.fog, lights: new Set(lights) }
         drawables.forEach((object, index) => {
           const record = objectRecords[index]
           if (!record) return
           const instead = consult(object, record, pipelineKey(object, object.material, signature, record.presenter), signature, scene, camera, now)
-          if (instead) swap(object, instead)
+          if (instead) swap(object, record, instead)
         })
       }
       held.record(scene, camera, swaps.length + rerecordBundles(camera, drawables, objectRecords, swaps, rest.pending() === 0), now)
+      releases.recordBundles(rest.pending() === 0)
       sweep(now)
       const restoreMatrices = skipRenderMatrixUpdate(scene)
       return () => {
@@ -366,8 +324,9 @@ export function createSurfaceCompiler(renderer: WebGPURenderer, requestDraw: () 
       // The look was built under the scene as it stood then. When it has
       // changed since, the next draw rolls back to that scene until the
       // look for the new one is built.
-      drawnScene ??= built.scene
-      records.set(mesh, heldRecord(true, { key: built.key, objectStateKey: built.objectStateKey, signature: built.scene.signature, materials: owned.materials, keys: [], built: true }, performance.now()))
+      const now = performance.now()
+      scenes.recordOf(built.drawnIn, now).state ??= built.scene
+      records.set(mesh, heldRecord(true, { key: built.key, objectStateKey: built.objectStateKey, signature: built.scene.signature, materials: owned.materials, keys: [], built: true, canStandIn: true }, now, -1))
     },
     // What the screen is missing: objects the latest draw of each scene
     // held back or replayed from a stale bundle, and presenters not yet
@@ -375,18 +334,25 @@ export function createSurfaceCompiler(renderer: WebGPURenderer, requestDraw: () 
     // held, and a build whose object is not held leaves no pixel missing.
     holding: () => held.total() + unadopted.size,
     draw: rest.draw,
+    releaseTexture: releases.add,
+    frameEnded() {
+      const ended = scenes.endFrame()
+      if (ended !== null && releases.waiting > 0) releases.settle(ended)
+    },
     dispose() {
       disposed = true
       held.clear()
       queue.clear()
       unadopted.clear()
-      crossingQueue.clear()
+      builds.clear()
       for (const record of records.values()) {
         release(record.drawn)
         release(record.pending)
       }
       records.clear()
+      scenes.clear()
       rest.dispose()
+      return releases.take()
     },
   }
 }

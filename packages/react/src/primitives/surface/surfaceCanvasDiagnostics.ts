@@ -50,6 +50,13 @@ export function reportToneMapping(): void {
   )
 }
 
+export function reportReleasedTextureInUse(): void {
+  console.warn(
+    '[munari] A texture released to a <SurfaceCanvas> is still a scene\'s environment or background, or a material in a drawn scene samples it. ' +
+      'It stays in GPU memory until nothing shows it.',
+  )
+}
+
 // Above the longest run measured in healthy scenes, 0 frames across 11
 // three.js lab scenes and about 4,800 frames, with room for an occasional
 // frame whose compositor draw is skipped. Glass without useSurfaceOutput ran

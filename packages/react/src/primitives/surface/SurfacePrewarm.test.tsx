@@ -45,7 +45,9 @@ function recordingCompiler(renderer: CountingRenderer) {
     adopt() {},
     holding: () => 0,
     draw: (render) => render(),
-    dispose() {},
+    releaseTexture() {},
+    frameEnded() {},
+    dispose: () => [],
   }
   return { compiler, startedAtDraw }
 }
