@@ -23,7 +23,7 @@ export async function startServer(root, extra = {}) {
   const server = await createServer({
     root,
     configFile: root === labRoot ? path.join(labRoot, 'vite.config.ts') : false,
-    cacheDir: path.join(OUT, '.vite-' + path.basename(root)),
+    cacheDir: path.resolve(OUT, '.vite-' + path.basename(root)),
     plugins: [idleModeTransform],
     logLevel: 'warn',
     server: { host: '127.0.0.1', port: 0, fs: { allow: [repoRoot] } },
@@ -35,7 +35,7 @@ export async function startServer(root, extra = {}) {
 
 /** The lab built for production with the same patches, served by Vite's preview server. */
 export async function startBuiltServer() {
-  const outDir = path.join(OUT, '.lab-build')
+  const outDir = path.resolve(OUT, '.lab-build')
   const configFile = path.join(labRoot, 'vite.config.ts')
   await build({ root: labRoot, configFile, plugins: [idleModeTransform], logLevel: 'warn', build: { outDir, emptyOutDir: true } })
   const server = await preview({ root: labRoot, configFile, logLevel: 'warn', build: { outDir }, preview: { host: '127.0.0.1', port: 0 } })
