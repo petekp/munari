@@ -15,7 +15,7 @@
       "headroomBytes": 9
     },
     "deferred": {
-      "recordedBytes": 103680,
+      "recordedBytes": 103810,
       "headroomBytes": 0
     }
   },
@@ -25,7 +25,7 @@
       "headroomBytes": 9
     },
     "deferred": {
-      "recordedBytes": 103668,
+      "recordedBytes": 103787,
       "headroomBytes": 0
     }
   },
@@ -41,11 +41,11 @@
   },
   "elementSurface": {
     "loaded": {
-      "recordedBytes": 91510,
+      "recordedBytes": 91511,
       "headroomBytes": 0
     },
     "deferred": {
-      "recordedBytes": 111934,
+      "recordedBytes": 112043,
       "headroomBytes": 0
     }
   },
@@ -65,17 +65,17 @@
       "headroomBytes": 0
     },
     "deferred": {
-      "recordedBytes": 108357,
+      "recordedBytes": 108460,
       "headroomBytes": 0
     }
   },
   "lazyCanvas": {
     "loaded": {
-      "recordedBytes": 203035,
+      "recordedBytes": 202574,
       "headroomBytes": 112
     },
     "deferred": {
-      "recordedBytes": 400907,
+      "recordedBytes": 402213,
       "headroomBytes": 0
     }
   },
@@ -91,7 +91,7 @@
   },
   "surface": {
     "loaded": {
-      "recordedBytes": 560903,
+      "recordedBytes": 561751,
       "headroomBytes": 85
     },
     "deferred": {
