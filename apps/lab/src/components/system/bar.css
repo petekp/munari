@@ -1,0 +1,36 @@
+/* Demo bar — the site's header above a demo or a page: lead, title,
+ * instruction and links. */
+
+.m-bar { display: flex; flex: none; align-items: center; gap: 28px; min-height: 52px; padding: var(--m-s3) clamp(16px, 2.5vw, 24px); border-bottom: 1px solid var(--m-ink); background: var(--m-paper); color: var(--m-ink); }
+.m-bar-demo { display: flex; flex: 1; min-width: 0; align-items: baseline; gap: var(--m-s4); }
+.m-bar-title { flex: none; margin: 0; font: 600 15px/1.35 var(--m-sans); }
+.m-bar-demo span { overflow: hidden; color: var(--m-quiet); font: 400 15px/1.35 var(--m-sans); text-overflow: ellipsis; white-space: nowrap; }
+.m-bar-links { display: flex; flex: none; align-items: baseline; gap: var(--m-s5); font: 400 15px/1.35 var(--m-sans); }
+/* A compact bar's links are a popover, which the UA would take out of flow;
+ * above phone width they sit in the bar like any other links. */
+.m-bar--compact { anchor-name: --m-bar; anchor-scope: --m-bar; }
+.m-bar--compact .m-bar-links { position: static; inset: auto; width: auto; height: auto; margin: 0; padding: 0; overflow: visible; border: 0; background: none; color: inherit; }
+.m-bar-compact { display: none; }
+
+@media (max-width: 760px) {
+  .m-bar { flex-wrap: wrap; gap: var(--m-s2) var(--m-s5); }
+  .m-bar-demo { order: 3; flex-basis: 100%; flex-direction: column; gap: 2px; }
+  .m-bar-demo span { white-space: normal; }
+  .m-bar-links { margin-left: auto; }
+  /* One 44 px row (lead, title, controls), the whole instruction under it, and
+   * the links in a sheet under the bar: 71–88 px instead of 160–201. */
+  .m-bar--compact { display: grid; grid-template: 'lead title controls' auto 'text text text' auto / auto minmax(0, 1fr) auto; align-items: center; gap: 0 var(--m-s3); min-height: 0; padding: 0 var(--m-s1) 0 var(--m-s3); }
+  .m-bar--compact > :first-child { grid-area: lead; }
+  .m-bar--compact .m-bar-demo { display: contents; }
+  .m-bar--compact .m-bar-title { grid-area: title; min-width: 0; font-size: 15px; line-height: 1.2; overflow-wrap: anywhere; }
+  .m-bar--compact .m-bar-demo span { grid-area: text; padding: 0 var(--m-s3) var(--m-s2) 0; font-size: 13px; }
+  .m-bar--compact .m-bar-compact { display: flex; grid-area: controls; align-items: center; }
+  .m-bar-details.m-textbutton { min-height: 44px; padding: 0 var(--m-s2); }
+  .m-bar--compact .m-bar-links:not(:popover-open) { display: none; }
+  .m-bar--compact .m-bar-links:popover-open { position: fixed; inset: anchor(--m-bar bottom) 0 auto; display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--m-s4); padding: var(--m-s3) var(--m-s3) var(--m-s4); border-bottom: 1px solid var(--m-ink); background: var(--m-paper); }
+  .m-bar--compact .m-bar-links:popover-open > :is(a, button) { display: flex; flex-basis: 100%; align-items: center; min-height: 44px; }
+  .m-bar--compact .m-bar-links::backdrop { background: none; }
+  @supports not (anchor-name: --m-bar) {
+    .m-bar--compact .m-bar-links:popover-open { inset: auto 0 0; border-top: 1px solid var(--m-ink); border-bottom: 0; }
+  }
+}

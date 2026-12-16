@@ -2,7 +2,7 @@
 // bar over system.css. A plate is a numbered image with its name and one
 // line; the numbers follow the catalog's order.
 
-import type { ButtonHTMLAttributes, ReactNode } from 'react'
+import { useId, type ButtonHTMLAttributes, type MouseEvent, type ReactNode } from 'react'
 import { classes, pointerAttrs, type PointerState } from './pointerState'
 
 /** The system's one ornament: a 1px ink line with minor and major ticks. */
@@ -51,15 +51,40 @@ interface BarProps {
   /** Sits at the right: the position, Previous, Next and Source. */
   readonly links: ReactNode
   readonly linksLabel?: string
+  /**
+   * Stays in the first row on a phone, beside a Details button. Given these,
+   * a phone shows the bar as one row with the instruction under it, and the
+   * links open from Details as a sheet under the bar.
+   */
+  readonly compactControls?: ReactNode
   readonly className?: string
 }
 
-export function Bar({ lead, title, titleTag: Title = 'b', instruction, links, linksLabel = 'Demos', className }: BarProps) {
+export function Bar({ lead, title, titleTag: Title = 'b', instruction, links, linksLabel = 'Demos', compactControls, className }: BarProps) {
+  const sheetId = useId()
+  const compact = compactControls !== undefined
   return (
-    <header className={classes('m-bar', className)}>
+    <header className={classes('m-bar', compact && 'm-bar--compact', className)}>
       {lead}
       <div className="m-bar-demo"><Title className="m-bar-title">{title}</Title>{instruction && <span>{instruction}</span>}</div>
-      <nav className="m-bar-links" aria-label={linksLabel}>{links}</nav>
+      {compact && (
+        <div className="m-bar-compact">
+          {compactControls}
+          <button type="button" className="m-textbutton m-bar-details" popoverTarget={sheetId}>Details</button>
+        </div>
+      )}
+      {compact
+        ? <nav className="m-bar-links" aria-label={linksLabel} id={sheetId} popover="auto" onClick={closeSheetOnLink}>{links}</nav>
+        : <nav className="m-bar-links" aria-label={linksLabel}>{links}</nav>}
     </header>
   )
+}
+
+// A link chosen in the sheet replaces the demo or opens a tab, so the sheet
+// closes with it. Buttons keep it open: Agent prompt's modal dialog lives
+// inside the sheet and would vanish with it.
+function closeSheetOnLink(event: MouseEvent<HTMLElement>) {
+  const sheet = event.currentTarget
+  const chosenLink = event.target instanceof Element && event.target.closest('a') !== null
+  if (chosenLink && sheet.matches(':popover-open')) sheet.hidePopover()
 }

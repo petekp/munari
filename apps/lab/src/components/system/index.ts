@@ -3,6 +3,7 @@
 // never renders a component without its styles.
 
 import './system.css'
+import './bar.css'
 
 export { Button, CopyBlock, TextButton } from './actions'
 export { CHECK_MARK, Check, Dial, Radio, Slider, Toggle } from './controls'

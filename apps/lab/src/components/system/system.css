@@ -116,14 +116,6 @@
 .m-section > h2 { margin: 0; font: 600 15px/1.35 var(--m-sans); }
 .m-section > :not(h2) { grid-column: 2; min-width: 0; }
 
-/* ── demo bar ─────────────────────────────────────────────── */
-
-.m-bar { display: flex; flex: none; align-items: center; gap: 28px; min-height: 52px; padding: var(--m-s3) clamp(16px, 2.5vw, 24px); border-bottom: 1px solid var(--m-ink); background: var(--m-paper); color: var(--m-ink); }
-.m-bar-demo { display: flex; flex: 1; min-width: 0; align-items: baseline; gap: var(--m-s4); }
-.m-bar-title { flex: none; margin: 0; font: 600 15px/1.35 var(--m-sans); }
-.m-bar-demo span { overflow: hidden; color: var(--m-quiet); font: 400 15px/1.35 var(--m-sans); text-overflow: ellipsis; white-space: nowrap; }
-.m-bar-links { display: flex; flex: none; align-items: baseline; gap: var(--m-s5); font: 400 15px/1.35 var(--m-sans); }
-
 /* ── field: input, textarea, select ───────────────────────── */
 
 .m-field { display: grid; gap: 6px; }
@@ -277,10 +269,6 @@ textarea.m-input { min-height: 96px; padding-block: 10px; resize: vertical; }
 @media (max-width: 760px) {
   .m-section { grid-template-columns: minmax(0, 1fr); }
   .m-section > :not(h2) { grid-column: 1; }
-  .m-bar { flex-wrap: wrap; gap: var(--m-s2) var(--m-s5); }
-  .m-bar-demo { order: 3; flex-basis: 100%; flex-direction: column; gap: 2px; }
-  .m-bar-demo span { white-space: normal; }
-  .m-bar-links { margin-left: auto; }
   .m-notice { flex-wrap: wrap; gap: var(--m-s1) var(--m-s4); }
   .m-notice p { flex-basis: 100%; }
   .m-stage-caption { flex-direction: column; gap: var(--m-s2); }
