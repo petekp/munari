@@ -73,14 +73,17 @@ async function runCase(label, body) {
   cases.push({ label, failure: problems.slice(before).join('; ') || null })
 }
 
+// The gate's whole run, from launch to teardown, on CI's software WebGPU.
+const DEADLINE_S = 300
+
 let browser
 let server
 const deadline = setTimeout(() => {
   const where = running.name === running.label ? running.name : `${running.label} (${running.name})`
-  console.error(`lab-interactions gate: hard 300s deadline hit during ${where}`)
-  writeFaultReport(fault, [...cases, { label: running.label, failure: `${where} was still running at the gate's hard 300 s deadline` }])
+  console.error(`lab-interactions gate: hard ${DEADLINE_S} s deadline hit during ${where}`)
+  writeFaultReport(fault, [...cases, { label: running.label, failure: `${where} was still running at the gate's hard ${DEADLINE_S} s deadline` }])
   process.exit(1)
-}, 300_000)
+}, DEADLINE_S * 1000)
 
 try {
   browser = await launchChrome({
