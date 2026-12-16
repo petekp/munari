@@ -254,8 +254,7 @@ try {
   // probe=still pauses the conductor: this gate wants every material
   // built, not a choreography running under it. `framed` keeps the nav
   // shell from wrapping the scene in an iframe this page handle cannot
-  // see into; the scene's own panel (the data-renderer buttons this
-  // gate clicks) still renders.
+  // see into.
   await page.goto(`http://localhost:${port}/?scene=logo&probe=still&framed`, {
     waitUntil: 'load',
   })
@@ -264,7 +263,6 @@ try {
     { timeout: 15_000 },
   )
   await sleep(900)
-  await page.evaluate(() => [...document.querySelectorAll('button')].find((b) => b.textContent === 'Tweaks').click())
   await page.waitForSelector('button[data-renderer="gl"]')
 
   // The walk. Every state below builds materials the previous one did

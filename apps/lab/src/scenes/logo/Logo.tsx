@@ -19,6 +19,7 @@ import {
   useSurfaceHandle,
 } from '@petepetrash/munari'
 import { useLatest } from '../../lib/useLatest'
+import { showChrome } from '../../bareMode'
 import { useCarriedMotion } from '@petepetrash/munari/advanced'
 import { logoRestClock } from './logoRest'
 import {
@@ -342,6 +343,26 @@ export function LogoApp() {
             </span>
           ))}
           </div>
+          {/* The demo's one essential action, so it stays on the stage under
+              the word it moves rather than inside the closed Tweaks panel.
+              Naming both renderers states which one owns the pixels right
+              now. A flip mid-crossing reverses the crossing, never skips it
+              (crossingRequest, in the library), so both buttons stay live
+              while one is in flight. `data-renderer` is the probes' handle.
+              Only where there is a second renderer to name: without the
+              trial the 3D button offered a destination nothing could reach,
+              and react-three-fiber's `onCreated` later fired against an
+              unmounted wrapper, throwing (2026-08-23). */}
+          {supported && (
+            <div className="logo-renderer" role="group" aria-label="Renderer" data-ground="ink">
+              <Button variant={view === 'page' ? 'solid' : 'outline'} compact data-renderer="html" aria-pressed={view === 'page'} onClick={() => request(false)}>
+                HTML
+              </Button>
+              <Button variant={view === 'scene' ? 'solid' : 'outline'} compact data-renderer="gl" aria-pressed={view === 'scene'} onClick={() => request(true)}>
+                3D
+              </Button>
+            </div>
+          )}
         </div>
       </div>
 
@@ -359,32 +380,8 @@ export function LogoApp() {
       )}
 
       </Surface.Root>
-      <TuningPanel title="Wordmark" side="right" zIndex={200} ground="ink" onCopy={copyKnobs}>
-        <TuningGroup title="Renderer" initialState="open">
-          {/* The scene's subject, so it leads the panel: the same letters
-              drawn by the page or by the 3D scene. Naming both renderers
-              states which one owns the pixels right now, where a checkbox
-              stated only the destination. A flip mid-crossing reverses the
-              crossing, never skips it (crossingRequest, in the library), so
-              both buttons stay live while one is in flight.
-              `data-renderer` is the probe's handle: shader-compile walks the
-              scene through both directions by name. */}
-          {/* Only where there is a second renderer to name. Without the
-              trial the 3D button offered a destination nothing could
-              reach: the request mounted a Canvas whose frameloop never
-              advanced, so react-three-fiber's `onCreated` stayed pending
-              until the button was flipped back, then fired against the
-              wrapper div it had just unmounted, throwing (2026-08-23). */}
-          {supported && (
-            <div className="logo-panel-row">
-              <Button variant={view === 'page' ? 'solid' : 'outline'} compact data-renderer="html" aria-pressed={view === 'page'} onClick={() => request(false)}>
-                HTML
-              </Button>
-              <Button variant={view === 'scene' ? 'solid' : 'outline'} compact data-renderer="gl" aria-pressed={view === 'scene'} onClick={() => request(true)}>
-                3D
-              </Button>
-            </div>
-          )}
+      {showChrome && <TuningPanel title="Wordmark" side="right" zIndex={200} ground="ink" onCopy={copyKnobs}>
+        <TuningGroup title="Letters" initialState="open">
           <div className="logo-panel-row">
             <Button variant="outline" compact onClick={() => setRunning((v) => !v)}>{running ? 'Pause' : 'Play'}</Button>
             <Button variant="outline" compact onClick={() => schedule(waveSteps(rRef.current, WORD.length))}>Wave</Button>
@@ -401,12 +398,17 @@ export function LogoApp() {
               max={s.max}
               step={s.step}
               value={knobs[s.key]}
-              disabled={s.sceneOnly && phase === 'page'}
-              onChange={(value) => setKnob(s.key, value)}
+              disabled={s.sceneOnly && !supported}
+              onChange={(value) => {
+                // These knobs change only the 3D letters, so a drag on the
+                // page lifts the word and shows the change it asked for.
+                if (s.sceneOnly && view === 'page') request(true)
+                setKnob(s.key, value)
+              }}
             />
           ))}
         </TuningGroup>
-      </TuningPanel>
+      </TuningPanel>}
 
     </div>
   )

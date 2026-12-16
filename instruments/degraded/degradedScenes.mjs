@@ -108,13 +108,11 @@ export async function checkDegradedScenes({ go, currentPage, centre, dragSteps, 
   page = currentPage()
   const logoPhase = await page.evaluate(() => document.querySelector('.logo-word').dataset.phase)
   if (logoPhase !== 'page') note(`logo: the word is not on the page ('${logoPhase}')`)
-  await page.evaluate(() => [...document.querySelectorAll('button')].find((b) => b.textContent === 'Tweaks').click())
-  await page.waitForSelector('.m-panel')
   const offered = await page.$$eval('[data-renderer]', (els) =>
     els.map((el) => el.dataset.renderer),
   )
   if (offered.length) {
-    note(`logo: the panel still offers a renderer choice degraded (${offered.join(', ')})`)
+    note(`logo: the page still offers a renderer choice degraded (${offered.join(', ')})`)
   }
   await settle('logo')
 

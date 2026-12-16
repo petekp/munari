@@ -109,6 +109,43 @@
   transition: color 480ms ease;
 }
 
+/* ── the renderer switch ── */
+
+/* Under the word, out of its flow, so the word keeps its centre and the
+ * scene's measured boxes do not move when the switch appears. Above the
+ * canvas (z-index 5), which draws the 3D letters over the whole page.
+ * 48 px clears the letters' float and hop below the 1em line box. */
+.logo-page-copy {
+  position: relative;
+}
+
+.logo-renderer {
+  position: absolute;
+  top: 100%;
+  right: 0;
+  left: 0;
+  z-index: 6;
+  display: flex;
+  justify-content: center;
+  gap: var(--m-s2);
+  margin-top: 48px;
+}
+
+.logo-renderer > * {
+  min-width: 72px;
+}
+
+/* On a phone the open Tweaks panel docks across the bottom third
+ * (tuningPanel.css). The word and its switch centre in the two thirds above
+ * it, open or closed: a stage that moved when the panel opened would leave
+ * the scene's measured boxes behind until the next commit re-measured. */
+@media (max-width: 600px) {
+  .logo-page {
+    box-sizing: border-box;
+    padding-bottom: max(200px, 100dvh / 3);
+  }
+}
+
 /* ── the panel ── */
 
 .logo-panel-row {

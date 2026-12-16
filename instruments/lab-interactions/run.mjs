@@ -138,11 +138,7 @@ try {
     genie: () => ['ready', 'off'].includes(document.querySelector('.gen-page')?.dataset.geniePrewarm),
     flight: flightReady,
     // Logo runs its own canvas and hangs nothing on window.
-    logo: () =>
-      Boolean(
-        document.querySelector('.logo-word')?.getAttribute('data-phase') &&
-          [...document.querySelectorAll('button')].some((b) => b.textContent === 'Tweaks'),
-      ),
+    logo: () => Boolean(document.querySelector('.logo-word')?.getAttribute('data-phase') && document.querySelector('button[data-renderer="gl"]')),
   }
   const go = async (scene, { hasTouch = false } = {}) => {
     await page?.close()

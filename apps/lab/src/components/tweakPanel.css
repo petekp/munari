@@ -371,21 +371,17 @@
     right: max(14px, env(safe-area-inset-right));
   }
 
-  .tweak-panel--top-right.tweak-panel {
+  /* A sheet across the bottom third of the screen, as tuningPanel.css docks
+   * the other shared panel, so the scene stays in view above it. */
+  .tweak-panel:is(.tweak-panel--top-right, .tweak-panel--bottom-right) {
     top: auto;
-    right: max(12px, env(safe-area-inset-right));
-    bottom: max(12px, env(safe-area-inset-bottom));
-    left: max(12px, env(safe-area-inset-left));
+    right: 0;
+    bottom: 0;
+    left: 0;
     width: auto;
-    max-height: min(72dvh, 540px);
-  }
-
-  .tweak-panel--bottom-right.tweak-panel {
-    right: 12px;
-    bottom: max(12px, env(safe-area-inset-bottom));
-    left: 12px;
-    width: auto;
-    max-height: 60dvh;
+    max-height: max(200px, 100dvh / 3);
+    border-width: 1px 0 0;
+    padding-bottom: env(safe-area-inset-bottom);
   }
 
   .tweak-panel--bottom-right.tweak-opener {

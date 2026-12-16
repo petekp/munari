@@ -1,0 +1,53 @@
+/* Tuning panel position — TuningPanel.tsx's opener and open panel.
+ *
+ * On a wide screen the panel floats 16 px off the corner a scene names,
+ * clear of the scene's own corner controls. On a phone the floating panel
+ * was 280 x 724 px at 390 x 844 and covered the subject, so no knob's
+ * effect could be seen (2026-12-16). There the open panel docks as a sheet
+ * across the bottom third of the screen and scrolls inside itself, and the
+ * subject stays in view above it. tweakPanel.css docks the same way. */
+
+.tuning-opener,
+.tuning-panel {
+  position: fixed;
+  top: 16px;
+}
+
+.tuning-opener[data-side='left'],
+.tuning-panel[data-side='left'] {
+  left: 16px;
+}
+
+.tuning-opener[data-side='right'],
+.tuning-panel[data-side='right'] {
+  right: 16px;
+}
+
+.tuning-panel {
+  max-height: calc(100dvh - 32px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+/* The head stays reachable, with its Hide button, while the panel scrolls. */
+.tuning-panel .m-panel-head {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: var(--m-paper);
+}
+
+@media (max-width: 600px) {
+  /* 200 px floor: on a 360 x 640 phone the demo frame is 552 px tall, and a
+   * third of it leaves room for the head and one control. */
+  .tuning-panel[data-side] {
+    top: auto;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    width: auto;
+    max-height: max(200px, 100dvh / 3);
+    border-width: 1px 0 0;
+    padding-bottom: env(safe-area-inset-bottom);
+  }
+}

@@ -3,10 +3,12 @@
 // The panel stays outside the canvas so it remains a trustworthy instrument
 // while a scene moves. Scenes still own every read, write, and side effect;
 // this module owns only the shell, disclosure, and slider markup, drawn
-// with the system's panel and slider (components/system).
+// with the system's panel and slider (components/system). Position lives in
+// tuningPanel.css, which docks the open panel as a bottom sheet on phones.
 
 import { useState, type ReactNode } from 'react'
 import { Button, CHEVRON, Panel, Slider, TextButton } from './system'
+import './tuningPanel.css'
 
 type TuningPanelSide = 'left' | 'right'
 type TuningPanelLayer = 50 | 200
@@ -26,16 +28,12 @@ function sentenceCase(text: string): string {
   return text.charAt(0).toUpperCase() + text.slice(1)
 }
 
-// 16px off the viewport edge, clear of a scene's own corner controls.
-const EDGE = 16
-
 export function TuningPanel({ title, side, zIndex, ground = 'paper', onCopy, children }: TuningPanelProps) {
   const [open, setOpen] = useState(false)
-  const position = { position: 'fixed', top: EDGE, [side]: EDGE, zIndex } as const
 
   if (!open) {
     return (
-      <span data-ground={ground} style={position}>
+      <span className="tuning-opener" data-side={side} data-ground={ground} style={{ zIndex }}>
         <Button variant="outline" compact onClick={() => setOpen(true)}>Tweaks</Button>
       </span>
     )
@@ -43,8 +41,10 @@ export function TuningPanel({ title, side, zIndex, ground = 'paper', onCopy, chi
 
   return (
     <Panel
+      className="tuning-panel"
+      data-side={side}
       data-ground={ground}
-      style={{ ...position, maxHeight: `calc(100vh - ${2 * EDGE}px)`, overflowY: 'auto' }}
+      style={{ zIndex }}
       title={sentenceCase(title)}
       action={<TextButton onClick={() => setOpen(false)}>Hide</TextButton>}
       foot={<Button variant="outline" compact onClick={onCopy}>Copy values</Button>}

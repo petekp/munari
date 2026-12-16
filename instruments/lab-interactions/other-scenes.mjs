@@ -168,8 +168,6 @@ export async function logo(ctx) {
     }
     requestAnimationFrame(frame)
   })
-  await page.evaluate(() => [...document.querySelectorAll('button')].find((b) => b.textContent === 'Tweaks').click())
-  await page.waitForSelector('button[data-renderer="gl"]')
   await page.click('button[data-renderer="gl"]')
   if (!(await settle(() => document.querySelector('.logo-word')?.getAttribute('data-phase') === 'gl', LOGO_HANDOFF_TIMEOUT_MS))) {
     problems.push(`logo did not hand off to the 3D renderer within ${LOGO_HANDOFF_TIMEOUT_MS} ms`)

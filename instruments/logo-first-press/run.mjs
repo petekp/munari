@@ -142,7 +142,6 @@ try {
       await cdp.send('Profiler.enable')
       await page.goto(base + '?scene=logo&framed', { waitUntil: 'load' })
       await page.waitForSelector('.logo-word', { timeout: 60000 })
-      await page.evaluate(() => [...document.querySelectorAll('button')].find((b) => b.textContent.trim() === 'Tweaks')?.click())
       await page.waitForSelector('button[data-renderer="gl"]', { timeout: 30000 })
       // The letters' shader marks the end of the prewarm. Without one, the
       // press is still measured, so the failure names what the press built.
