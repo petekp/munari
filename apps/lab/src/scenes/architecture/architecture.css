@@ -41,6 +41,14 @@
   --wordmark-base: clamp(30px, 3.4vw, 44px);
 }
 
+/* At a 30 px base the header's Agent prompt button ends up to 20 px past the
+   header's edge on phones narrower than 340 px (m2, 2026-12-16). */
+@media (max-width: 359px) {
+  .arch-logo .munari-logo {
+    --wordmark-base: 26px;
+  }
+}
+
 .arch-header nav {
   display: flex;
   flex-wrap: wrap;

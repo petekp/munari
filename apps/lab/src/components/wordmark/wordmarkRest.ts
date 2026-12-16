@@ -11,10 +11,22 @@
 // callbacks/s and 1-2 main ms/s on each of those pages (probe:idle-render cost
 // mode, m2, Chrome 159, two rounds, 2026-12-13) (decisions.md #88).
 //
-// Ownership: wordmarkScene.ts reads this clock for ambient motion, starts no
-// new morph while it rests, and restarts its loop from the clock's
-// subscription. One clock serves every mounted wordmark.
+// The site bar's wordmark sits above a demo. Starting awake, it added 1.25 to
+// 1.61 s of main-thread work to the demo's first 6 s, most of it morphing
+// (probe:idle-render shell mode, m2, Chrome 159, 5 rounds, 2026-12-15). Its
+// clock starts at rest, so it draws once and holds still until input in the
+// shell.
+//
+// Ownership: wordmarkScene.ts reads one of these clocks for ambient motion,
+// starts no morph while it rests, and restarts its loop from the clock's
+// subscription. MunariLogo's `start` picks the clock; every mounted wordmark
+// with the same `start` shares one.
 
-import { createRestClock } from "@petepetrash/munari";
+import { createRestClock, type RestClock, type RestClockOptions } from "@petepetrash/munari";
 
-export const wordmarkRestClock = createRestClock();
+export type WordmarkStart = NonNullable<RestClockOptions["start"]>;
+
+export const wordmarkRestClocks = {
+  play: createRestClock(),
+  rest: createRestClock({ start: "rest" }),
+} satisfies Record<WordmarkStart, RestClock>;

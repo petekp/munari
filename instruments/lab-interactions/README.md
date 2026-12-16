@@ -55,10 +55,15 @@ all four minimize lamps, the working window's last. At four phone sizes (375x548
 fails when the demo bar is taller than 89 px, one control row and two
 instruction lines, or when the demo frame stops short of the viewport's
 bottom. With touch emulation it reads the element under each point of the
-site bar on a tablet (1024x768) and the home header on a phone (390x844), and
-fails when a control takes taps across less than 44 x 44 px or when another
-control takes taps on its own box. Why's contents, whose links stack closer
-than 44 px, is checked only for the second. Each switch may take up to 30 s: the switch to 3D took 0.4 to 0.7 s on
+site bar on a tablet (1024x768), and of the home header and Why's and Style's
+contents on a phone (390x844). It fails when a control takes taps across less
+than 44 x 44 px or when another control takes taps on its own box. At 320x568
+it fails when a control in the Home, Why, Style or Architecture header reaches
+past the viewport edge or takes another's taps. Above a demo, it fails when the
+site bar's wordmark asks for any animation frame from 0.5 to 2.5 s after its
+first frame with no input, or for none after a mouse move over the bar's
+title. With touch emulation it also stacks Why's contents rows 8 px apart and
+fails when a link takes taps on another's box. Each switch may take up to 30 s: the switch to 3D took 0.4 to 0.7 s on
 m2 and 3.9 s on the hosted runner (2026-12-01). This gate is the regression
 contract for the lab faults found in manual QA on 2026-08-18. It uses `&bare`,
 which can omit scene HUD content; its Explode check proves camera movement,

@@ -4,7 +4,8 @@
 // LAB_FAULT=<name> serves the lab with one behavior broken
 // (sourcePatches.mjs), and the gate runs only the cases the fault names. Each
 // Flight and Knobs step is a case named for its function in flight.mjs or
-// knobs-pointer.mjs, and the touch-target part reports as `touch targets`.
+// knobs-pointer.mjs; the touch-target part reports as `touch targets`, and the
+// bar wordmark part as `bar wordmark`.
 // `page errors`, which every run reports, is the case that must pass.
 
 import { faults } from './sourcePatches.mjs'
@@ -57,6 +58,9 @@ export const faultGate = {
     'touch-targets-off': fault('touch-targets-off', ['touch targets'], /takes taps across only/),
     'touch-targets-over-neighbours': fault('touch-targets-over-neighbours', ['touch targets'], /another control takes \d+ of \d+ points/),
     'style-header-unwrapped': fault('style-header-unwrapped', ['touch targets'], /Style's header on a small phone: "\w+" reaches past the viewport edge/),
+    'narrow-header-wordmark-full': fault('narrow-header-wordmark-full', ['touch targets'], /(Home|Why|Architecture)'s header on a small phone: "[^"]+" reaches past the viewport edge/),
+    'bar-wordmark-starts-awake': fault('bar-wordmark-starts-awake', ['bar wordmark'], /bar wordmark: asked for \d+ frames in \d+ ms with no input/),
+    'contents-rows-close': fault('contents-rows-close', ['touch targets'], /(Why|Style)'s contents on a phone: "[^"]+" takes taps across only/),
     'surface-touch-action-ignored': fault('surface-touch-action-ignored', ['touchDialDragHolds'], /a touch drag on a dial (was cancelled|reached it as [0-9] of 4 moves and 0 releases)/),
     'surface-touch-blocks-scroll': fault('surface-touch-blocks-scroll', ['touchScrollsPastSurface'], /swipe on a dial label left the page at/),
     'rest-keeps-drawing': fault('rest-keeps-drawing', ['knobsRestsIdle'], /knobs kept drawing at rest/),

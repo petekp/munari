@@ -16,7 +16,7 @@ import {
 } from "three";
 import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
 import { WORDMARK_GLYPHS } from "./wordmarkGlyphData";
-import { wordmarkRestClock } from "./wordmarkRest";
+import { wordmarkRestClocks, type WordmarkStart } from "./wordmarkRest";
 import {
   dottedIParts,
   interpolateContours,
@@ -111,7 +111,9 @@ export function mountWordmark(
   host: HTMLDivElement,
   initialOptions: WordmarkOptions,
   onReady: (ready: boolean) => void,
+  start: WordmarkStart,
 ): WordmarkScene {
+  const restClock = wordmarkRestClocks[start];
   let disposed = false;
   const cleanup: (() => void)[] = [];
   const destroy = () => {
@@ -317,7 +319,10 @@ export function mountWordmark(
     let pending = 0,
       lastTime = 0,
       elapsed = 0,
-      lastGeometryTime = -1;
+      lastGeometryTime = -1,
+      // Morph time starts on the first frame the clock is awake, so the
+      // opening morphs, like every later one, wait for the clock.
+      woken = false;
     let pointer: { x: number; y: number } | null = null;
     let springsMoving = false;
     const base = new Vector3(),
@@ -413,7 +418,7 @@ export function mountWordmark(
     function advanceLetter(letter: Letter, updateGeometry: boolean) {
       if (
         !reduced.matches &&
-        wordmarkRestClock.active() &&
+        restClock.active() &&
         letter.progress === 1 &&
         elapsed >= letter.clock.nextAt
       )
@@ -447,8 +452,9 @@ export function mountWordmark(
       }
       const dt = lastTime ? Math.min((now - lastTime) / 1000, 0.06) : 0;
       lastTime = now;
-      if (!reduced.matches) elapsed += dt;
-      const ambientTime = wordmarkRestClock.time(now);
+      woken ||= restClock.active();
+      if (!reduced.matches && woken) elapsed += dt;
+      const ambientTime = restClock.time(now);
       springsMoving = false;
       const updateGeometry = elapsed - lastGeometryTime >= 1 / 45;
       for (const letter of letters) {
@@ -463,9 +469,9 @@ export function mountWordmark(
         onReady(true);
       }
       const stillMoving =
-        wordmarkRestClock.active() ||
+        restClock.active() ||
         springsMoving ||
-        letters.some((letter) => letter.progress < 1);
+        letters.some((letter) => letter.progress < 1 && elapsed >= letter.clock.start);
       if (!reduced.matches && stillMoving) requestFrame();
       else lastTime = 0;
     }
@@ -544,8 +550,8 @@ export function mountWordmark(
       );
     });
     cleanup.push(
-      wordmarkRestClock.subscribe(() => {
-        if (wordmarkRestClock.active()) requestFrame();
+      restClock.subscribe(() => {
+        if (restClock.active()) requestFrame();
       }),
     );
     resizeObserver.observe(host);

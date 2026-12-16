@@ -45,6 +45,14 @@
   --wordmark-base: clamp(30px, 3.4vw, 44px);
 }
 
+/* At a 30 px base the header's Agent prompt button ends up to 20 px past the
+   header's edge on phones narrower than 340 px (m2, 2026-12-16). */
+@media (max-width: 359px) {
+  .why-logo .munari-logo {
+    --wordmark-base: 26px;
+  }
+}
+
 .why-header nav {
   display: flex;
   flex-wrap: wrap;
@@ -74,6 +82,14 @@
   flex-wrap: wrap;
   gap: var(--m-s2) var(--m-s5);
   padding-top: var(--m-s2);
+}
+
+/* Each link is 20.25 px tall, so on a touch screen a 24 px row gap lets its
+   hit area (system.css, .m-link--nav) reach 44 px without covering the next row. */
+@media (pointer: coarse) {
+  .why-contents {
+    row-gap: var(--m-s5);
+  }
 }
 
 /* ── paradigm, unlocks & 3-way decision cards ─────────────── */

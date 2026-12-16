@@ -8,6 +8,8 @@
 // clock's time is its exact integral, computed when read; nothing advances it
 // per frame. A canvas that follows the clock draws every frame from an input
 // until the rate has reached 0, and on demand after that (decisions.md #87).
+// A clock made with `start: 'rest'` is at rest when its first subscriber
+// arrives, so its motion waits for input.
 // Under prefers-reduced-motion the rate stays 0 unless the app asks to play,
 // and the drawing window still follows input.
 //
@@ -30,6 +32,8 @@ export interface RestClockOptions {
   fadeIn?: number
   /** Under prefers-reduced-motion the rate stays 0 unless this is `play`. Default `rest`. */
   reducedMotion?: 'rest' | 'play'
+  /** How the clock starts when its first subscriber arrives: `play` runs for `restAfter` ms before resting, `rest` holds at rest until input. Default `play`. */
+  start?: 'play' | 'rest'
 }
 
 /** A clock for ambient motion that rests after a pause without input. */
@@ -76,6 +80,7 @@ export function createRestClock(options: RestClockOptions = {}): RestClock {
   const fadeOut = Math.max(options.fadeOut ?? DEFAULT_FADE_OUT_MS, STEP_FADE_MS)
   const fadeIn = Math.max(options.fadeIn ?? DEFAULT_FADE_IN_MS, STEP_FADE_MS)
   const playUnderReducedMotion = options.reducedMotion === 'play'
+  const startsAtRest = options.start === 'rest'
 
   let plan: RatePlan | null = null
   const pressed = new Set<number>()
@@ -143,6 +148,20 @@ export function createRestClock(options: RestClockOptions = {}): RestClock {
     notify()
   }
 
+  // A plan already at rest, so its rate is 0 until the next input.
+  const settle = (now: number, held: boolean) => {
+    plan = { startMs: now, startTime: plan ? timeOf(plan, now) : 0, startRate: 0, restAtMs: -Infinity, held }
+    notify()
+  }
+
+  // A reduced-motion change is not input, so the rest stays where it was.
+  const hold = (now: number, held: boolean) => {
+    if (!plan) return
+    plan = { startMs: now, startTime: timeOf(plan, now), startRate: rateOf(plan, now), restAtMs: plan.restAtMs, held }
+    armTimer()
+    notify()
+  }
+
   // Input counts only while the clock listens, so a wake() after the last
   // subscriber leaves arms no timer. The plan stays, and the next listen()
   // continues ambient time from it.
@@ -169,13 +188,11 @@ export function createRestClock(options: RestClockOptions = {}): RestClock {
 
   const listen = () => {
     const reduced = window.matchMedia(REDUCED_MOTION_QUERY)
-    const onReducedChange = () => {
-      const now = performance.now()
-      if (plan) replan(now, rateOf(plan, now), reduced.matches && !playUnderReducedMotion)
-    }
+    const onReducedChange = () => hold(performance.now(), reduced.matches && !playUnderReducedMotion)
     const now = performance.now()
-    if (plan) replan(now, rateOf(plan, now), reduced.matches && !playUnderReducedMotion)
-    else replan(now, 1, reduced.matches && !playUnderReducedMotion)
+    const held = reduced.matches && !playUnderReducedMotion
+    if (startsAtRest) settle(now, held)
+    else replan(now, plan ? rateOf(plan, now) : 1, held)
     for (const type of INPUT_EVENTS) window.addEventListener(type, onInput, { capture: true, passive: true })
     for (const type of RELEASE_EVENTS) window.addEventListener(type, onRelease, { capture: true, passive: true })
     reduced.addEventListener('change', onReducedChange)

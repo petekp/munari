@@ -4,16 +4,20 @@ import {
   type WordmarkOptions,
 } from "./wordmark/wordmarkAnimation";
 import type { WordmarkScene } from "./wordmark/wordmarkScene";
+import type { WordmarkStart } from "./wordmark/wordmarkRest";
 import "./munariLogo.css";
 
 interface MunariLogoProps {
   className?: string;
   options?: WordmarkOptions;
+  /** `rest` holds the letters still until input on the page. */
+  start?: WordmarkStart;
 }
 
 export function MunariLogo({
   className,
   options = WORDMARK_DEFAULTS,
+  start = "play",
 }: MunariLogoProps) {
   const host = useRef<HTMLDivElement>(null);
   const scene = useRef<WordmarkScene | null>(null);
@@ -38,6 +42,7 @@ export function MunariLogo({
           (next) => {
             if (!cancelled) setReady(next);
           },
+          start,
         );
       })
       .catch((error) => {
@@ -49,7 +54,7 @@ export function MunariLogo({
       scene.current?.dispose();
       scene.current = null;
     };
-  }, []);
+  }, [start]);
 
   return (
     <div

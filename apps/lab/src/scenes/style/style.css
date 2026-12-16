@@ -24,6 +24,9 @@
 .style-intro { display: grid; gap: var(--m-s5); padding-block: clamp(32px, 5vw, 64px) var(--m-s7); }
 .style-intro .m-lead { max-width: 46ch; }
 .style-contents { display: flex; flex-wrap: wrap; gap: var(--m-s2) var(--m-s5); max-width: 760px; padding-top: var(--m-s2); }
+/* Each link is 20.25 px tall, so on a touch screen a 24 px row gap lets its
+   hit area (system.css, .m-link--nav) reach 44 px without covering the next row. */
+@media (pointer: coarse) { .style-contents { row-gap: var(--m-s5); } }
 
 .style-section-body { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--m-s6); }
 .style-note { max-width: 64ch; }

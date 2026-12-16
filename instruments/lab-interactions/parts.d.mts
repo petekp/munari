@@ -1,5 +1,6 @@
 export declare const OTHER_SCENES: 'other scenes'
 export declare const TOUCH_TARGETS: 'touch targets'
+export declare const BAR_WORDMARK: 'bar wordmark'
 
 /** Every case label the gate reports besides `page errors`. */
 export declare const labCases: readonly string[]

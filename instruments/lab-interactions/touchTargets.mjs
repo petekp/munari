@@ -1,21 +1,24 @@
 // The touch-target part of gate:lab-interactions: on a touch screen, each
-// control in the site bar and the home header takes taps across at least
-// 44 x 44 px, no control takes the taps that land on another control's own
-// box, and the Style header's controls stay inside the narrowest phone.
+// control in the site bar, the home header and the Why and Style contents
+// takes taps across at least 44 x 44 px, no control takes the taps that land
+// on another control's own box, and each site page header's controls stay
+// inside the narrowest phone.
 //
 // The bar's nav links, its wordmark and the agent prompt button took taps
 // across 22 to 31 px on a touch screen, under the 44 px the style guide
 // promises (m2, 2026-12-15). They keep their size and grow their hit area
 // from a pseudo-element (system.css, `.m-touch-target`), which no layout
-// check can see, so this part reads the element under each point. Where nav
-// links stack closer than 44 px, as in Why's contents, the row pitch limits
-// each link, so that view checks only that no link takes another's taps.
+// check can see, so this part reads the element under each point. Why's and
+// Style's contents links sat on rows 28 px apart, which held their hit areas
+// to 29 to 40 px (m2, 2026-12-15); on a touch screen the rows are now 44 px
+// apart. No shipped list now stacks links closer than 44 px, so one view
+// pulls Why's contents rows back to 8 px apart to check that a hit area stays
+// beneath its neighbours' boxes.
 //
-// The Style page's header nav did not wrap, so at 320 px its Guide and GitHub
-// links sat partly past the viewport edge, where a tap cannot reach them
-// (m2, 2026-12-16). Its nav now wraps like Why's and Architecture's. Those
-// two headers are not checked here yet: their Agent prompt button ends 4 px
-// past a 320 px viewport, and the fix is an open layout choice.
+// At 320 px the Style page's Guide and GitHub links, and the Agent prompt
+// button on Home, Why and Architecture, sat partly past the viewport edge,
+// where a tap cannot reach them (m2, 2026-12-16). Style's nav now wraps, and
+// the other three headers shrink their wordmark on phones under 360 px.
 
 const MIN_TARGET_PX = 44
 // Hit extents are walked outward from a control's centre in steps this size.
@@ -68,8 +71,13 @@ export async function walkTouchTargets({ browser, server, port }) {
   const views = [
     { label: 'site bar on a tablet', scene: DEMOS[0].id, viewport: TABLET, selector: '.site-bar-logo, .m-bar-links a, .agent-prompt-trigger', expected: 4, sized: true },
     { label: 'home header on a phone', scene: 'home', viewport: PHONE, selector: '.home-header :is(a, button)', expected: 5, sized: true },
-    { label: "Why's contents on a phone", scene: 'why', viewport: PHONE, selector: '.why-contents a', expected: 6, sized: false },
+    { label: "Why's contents on a phone", scene: 'why', viewport: PHONE, selector: '.why-contents a', expected: 6, sized: true },
+    { label: "Why's contents stacked 8 px apart", scene: 'why', viewport: PHONE, selector: '.why-contents a', expected: 6, sized: false, css: '.why-contents { row-gap: var(--m-s2) !important }' },
+    { label: "Style's contents on a phone", scene: 'style', viewport: PHONE, selector: '.style-contents a', expected: 6, sized: true },
+    { label: "Home's header on a small phone", scene: 'home', viewport: SMALL_PHONE, selector: '.home-header :is(a, button)', expected: 5, sized: false },
+    { label: "Why's header on a small phone", scene: 'why', viewport: SMALL_PHONE, selector: '.why-header :is(a, button)', expected: 5, sized: false },
     { label: "Style's header on a small phone", scene: 'style', viewport: SMALL_PHONE, selector: '.style-header :is(a, button)', expected: 5, sized: false },
+    { label: "Architecture's header on a small phone", scene: 'architecture', viewport: SMALL_PHONE, selector: '.arch-header :is(a, button)', expected: 5, sized: false },
   ]
   const problems = []
   const page = await browser.newPage()
@@ -80,11 +88,14 @@ export async function walkTouchTargets({ browser, server, port }) {
       if (demoFrame) request.respond({ status: 200, contentType: 'text/html', body: READY_FRAME })
       else request.continue()
     })
-    for (const { label, scene, viewport, selector, expected, sized } of views) {
+    for (const { label, scene, viewport, selector, expected, sized, css } of views) {
       await page.setViewport(viewport)
       await page.goto(`http://localhost:${port}/?scene=${scene}`, { waitUntil: 'load' })
       await page.waitForSelector('html:not([data-opening])', { timeout: 30_000 })
       await page.evaluate(() => document.fonts.ready)
+      if (css) await page.addStyleTag({ content: css })
+      // Points past the viewport have no element, so the group is measured on screen.
+      await page.evaluate((s) => document.querySelector(s)?.parentElement?.scrollIntoView({ block: 'center' }), selector)
       if (!(await page.evaluate(() => matchMedia('(pointer: coarse)').matches))) {
         problems.push(`touch targets, ${label}: the page does not match (pointer: coarse), so nothing was measured`)
         continue

@@ -138,6 +138,50 @@ describe('a rest clock', () => {
     stop()
   })
 
+  it('starts at rest when asked to, and wakes over fadeIn on the first input', () => {
+    const clock = createRestClock({ start: 'rest', restAfter: 1000, fadeIn: 400 })
+    const seen: boolean[] = []
+    const stop = clock.subscribe(() => seen.push(clock.active()))
+    expect(clock.active()).toBe(false)
+    expect(vi.getTimerCount()).toBe(0)
+    vi.advanceTimersByTime(2000)
+    expect(clock.time()).toBe(0)
+    move()
+    expect(seen).toEqual([true])
+    vi.advanceTimersByTime(200)
+    expect(clock.rate()).toBeCloseTo(0.5, 6)
+    stop()
+  })
+
+  it('starts at rest again when a subscriber returns, without a jump in time', () => {
+    const clock = createRestClock({ start: 'rest', restAfter: 1000, fadeOut: 0, fadeIn: 0 })
+    const stop = clock.subscribe(() => {})
+    move()
+    vi.advanceTimersByTime(500)
+    const reached = clock.time()
+    stop()
+    const again = clock.subscribe(() => {})
+    expect(clock.active()).toBe(false)
+    vi.advanceTimersByTime(2000)
+    expect(clock.time()).toBeCloseTo(reached, 6)
+    again()
+  })
+
+  it('stays at rest when the reduced motion preference changes', () => {
+    vi.restoreAllMocks()
+    const query = new FixedQuery(false, '')
+    vi.spyOn(window, 'matchMedia').mockReturnValue(query)
+    const clock = createRestClock({ start: 'rest' })
+    const stop = clock.subscribe(() => {})
+    Object.defineProperty(query, 'matches', { value: true })
+    query.dispatchEvent(new Event('change'))
+    Object.defineProperty(query, 'matches', { value: false })
+    query.dispatchEvent(new Event('change'))
+    expect(clock.active()).toBe(false)
+    expect(clock.rate()).toBe(0)
+    stop()
+  })
+
   it('stops listening when its last subscriber leaves', () => {
     const clock = createRestClock({ restAfter: 1000, fadeOut: 0 })
     const stop = clock.subscribe(() => {})

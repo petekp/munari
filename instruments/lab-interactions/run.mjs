@@ -22,6 +22,7 @@ import { walkKnobs } from './knobs-pointer.mjs'
 import { explode, glass, logo, optics, workspace } from './other-scenes.mjs'
 import { walkPhoneHeader } from './phoneHeader.mjs'
 import { walkTouchTargets } from './touchTargets.mjs'
+import { walkBarWordmark } from './barWordmark.mjs'
 import { createServer } from 'vite'
 import { waitForSurfaceInput } from '../surfaceInput.mjs'
 import { WEBGPU_CHROME_ARGS } from '../webgpuChrome.mjs'
@@ -30,7 +31,7 @@ import { writeFaultReport } from '../faultReport.mjs'
 import { sourcePatchPlugin } from '../sourcePatches.mjs'
 import { faults, sourcePatches } from './sourcePatches.mjs'
 import { faultGate } from './faults.mjs'
-import { labCases, labParts, OTHER_SCENES, partOf, TOUCH_TARGETS } from './parts.mjs'
+import { BAR_WORDMARK, labCases, labParts, OTHER_SCENES, partOf, TOUCH_TARGETS } from './parts.mjs'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 const repoRoot = path.resolve(here, '..', '..')
@@ -228,6 +229,7 @@ try {
   await walkKnobs(ctx)
   await walkFlight(ctx)
   if (runs(TOUCH_TARGETS)) await runCase(TOUCH_TARGETS, async () => problems.push(...await walkTouchTargets({ browser, server, port })))
+  if (runs(BAR_WORDMARK)) await runCase(BAR_WORDMARK, async () => problems.push(...await walkBarWordmark({ browser, server, port })))
 
   if (cases.length === 0) problems.push(`lab-interactions: LAB_PART ${part} and LAB_FAULT ${fault} selected no case, so the run observed nothing`)
   cases.push({ label: 'page errors', failure: errors.join('; ') || null })

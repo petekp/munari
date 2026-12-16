@@ -5,10 +5,10 @@
 // the demo's own context in a same-origin frame. The two documents share one
 // renderer process and so one main thread. The wordmark morphs while its rest
 // clock is active and until a morph or spring has settled (decisions.md #88).
-// The clock wakes when the wordmark mounts (its subscription starts the clock
-// at rate 1) and on trusted pointer, wheel and key input anywhere in the
-// shell's window; input inside the demo's frame does not reach it. So the
-// load phase below includes about 6 s of morphing.
+// The bar's clock starts at rest (SceneNav passes `start="rest"`), and wakes
+// on trusted pointer, wheel and key input anywhere in the shell's window;
+// input inside the demo's frame does not reach it. So the load phase below
+// sends no input, and the wordmark should draw once and hold still.
 //
 // Each round loads `/?scene=<demo>` once per variant, in an order rotated by
 // round, each in a new browser context at 1440x900 and device scale 2. The
@@ -42,8 +42,9 @@ import { transformed, startServer, startBuiltServer } from './idleModeTransform.
 import { readAll, launch, pageInit, processCpu, mainThread } from './pageProbe.mjs'
 import { pairedDifferences } from './pairedDifferences.mjs'
 
-// From navigation to the end of the load phase: the cover lifts and the
-// wordmark finishes its first morph within about 3 s on m2.
+// From navigation to the end of the load phase. Before the bar's clock
+// started at rest, the wordmark finished its first morph within about 3 s
+// on m2.
 const LOAD_MS = 6000
 // The rest clock rests 5 s after the last input and fades over 1 s (restClock.ts).
 const REST_MS = 7000
