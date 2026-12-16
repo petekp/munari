@@ -70,6 +70,28 @@
   font: 21px/1.62 var(--body);
 }
 
+/* Phones in portrait. The desktop type leaves about 27 characters on a
+ * 390 px line; 17 px, the iPhone's default body size, with tighter padding
+ * holds about 38 and keeps the paper's edge on the bench. */
+@media (max-width: 480px) {
+  .sel-page {
+    padding: 24px 12px;
+  }
+
+  .sel-prose {
+    padding: 18px;
+  }
+
+  .sel-prose h2 {
+    font-size: 28px;
+  }
+
+  .sel-prose p {
+    font-size: 17px;
+    line-height: 1.58;
+  }
+}
+
 /* The bead is the highlight. See the note in the header. */
 .sel-app[data-bead] .sel-prose ::selection,
 .sel-app[data-bead] .sel-prose::selection {

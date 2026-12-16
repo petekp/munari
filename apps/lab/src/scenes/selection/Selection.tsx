@@ -28,6 +28,11 @@ const STRIP_SLOTS = selectionBeadManifest.customUniforms?.initial.rects.length ?
 if (STRIP_SLOTS === 0) throw new Error('The selection-bead manifest declares no strip slots.')
 // Each strip reaches this far past its line's glyph box.
 const STRIP_PAD_PX = 2
+// Until a mouse or pen moves, the light rests this far above and left of the
+// selection's centre, where a resting mouse usually sits, so the shadow falls
+// down and right at the same length wherever the selection is. A keyboard or
+// touch selection moves no pointer to light it.
+const RESTING_LIGHT_OFFSET_PX = 220
 const PROSE = [
   'Anyone who uses a properly designed object feels the presence of an artist who has worked for him, bettering his living conditions and encouraging him to develop his taste and sense of beauty.',
   'The designer of today re-establishes the long-lost contact between art and the public, between living people and art as a living thing. Instead of pictures for the drawing-room, electric gadgets for the kitchen. There should be no such thing as art divorced from life.',
@@ -44,6 +49,7 @@ interface BeadState {
   cy: number
   lightX: number
   lightY: number
+  pointerLit: boolean
   on: number
   target: number
 }
@@ -100,6 +106,7 @@ export function SelectionApp() {
     cy: 0,
     lightX: 0,
     lightY: 0,
+    pointerLit: false,
     on: 0,
     target: 0,
   })
@@ -144,6 +151,10 @@ export function SelectionApp() {
       b.len = Math.sqrt(area)
       b.cx = cx / Math.max(area, 1)
       b.cy = cy / Math.max(area, 1)
+      if (!b.pointerLit) {
+        b.lightX = b.cx - RESTING_LIGHT_OFFSET_PX
+        b.lightY = b.cy - RESTING_LIGHT_OFFSET_PX
+      }
       b.target = 1
       finishingRef.current = false
       if (!activeRef.current) {
@@ -169,8 +180,9 @@ export function SelectionApp() {
   useEffect(() => {
     const move = (e: PointerEvent) => {
       const el = live.current
-      if (!el) return
+      if (!el || e.pointerType === 'touch') return
       const r = el.getBoundingClientRect()
+      bead.current.pointerLit = true
       bead.current.lightX = e.clientX - r.left
       bead.current.lightY = e.clientY - r.top
       if (activeRef.current || bead.current.target > 0) {

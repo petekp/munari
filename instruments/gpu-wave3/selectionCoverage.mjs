@@ -30,6 +30,9 @@ const MIN_COVERED_SHARE = 0.25
 const CLEAR_OF_GLASS_PX = 60
 const MAX_UNCOVERED_SHARE = 0.05
 const PHONE = { width: 360, height: 740 }
+// The same phone turned sideways: the screen a paper runs past. Upright, the
+// 17 px phone type fits the whole paper on screen.
+const PHONE_SIDEWAYS = { width: PHONE.height, height: PHONE.width }
 // One CSS pixel covers subpixel centring.
 const MAX_CENTRE_OFFSET_PX = 1
 
@@ -127,7 +130,7 @@ export async function checkSelectionFollowsTheText(page) {
   return { blankShare: Number(blankShare.toFixed(3)), lastLineShare: Number(lastLineShare.toFixed(3)) }
 }
 
-/** Requires the paper centred on a desktop page and inside a phone's width, with the canvas wrapping it. */
+/** Requires the paper centred on a desktop page, inside a phone's width, and from its top edge down on a phone turned sideways, with the canvas wrapping it. */
 export async function checkSelectionLayout(page) {
   const measure = () => page.evaluate(() => {
     const paper = document.querySelector('.sel-prose').getBoundingClientRect()
@@ -138,6 +141,7 @@ export async function checkSelectionLayout(page) {
       centreOffset: (paper.left + paper.right) / 2 - scroller.clientWidth / 2 - box.left,
       overflow: scroller.scrollWidth - scroller.clientWidth,
       aboveTop: box.top - paper.top,
+      paperHeight: Math.round(paper.height),
       taller: paper.height > scroller.clientHeight,
       wrapped: Boolean(document.querySelector('.sel-page canvas')),
     }
@@ -151,9 +155,12 @@ export async function checkSelectionLayout(page) {
     await page.waitForFunction(() => document.querySelector('.sel-page').clientWidth < 400)
     const phone = await measure()
     assert.ok(phone.overflow <= 0, `The paper must fit a ${PHONE.width} px phone; the page scrolls ${phone.overflow} px sideways`)
-    assert.ok(phone.taller, 'The paper must be taller than the phone for the top-edge check to mean anything')
-    assert.ok(phone.aboveTop <= 0, `A paper taller than the phone must start at the top, where it can be scrolled to; ${phone.aboveTop.toFixed(1)} px sit above it`)
-    return { desktopCentreOffset: Number(desktop.centreOffset.toFixed(1)), phoneOverflow: phone.overflow, phoneAboveTop: Number(phone.aboveTop.toFixed(1)) }
+    await page.setViewport({ ...viewport, ...PHONE_SIDEWAYS })
+    await page.waitForFunction((height) => document.querySelector('.sel-page').clientHeight <= height, {}, PHONE_SIDEWAYS.height)
+    const sideways = await measure()
+    assert.ok(sideways.taller, `The paper must be taller than the sideways phone for the top-edge check to mean anything; it is ${sideways.paperHeight} px on a ${PHONE_SIDEWAYS.height} px screen`)
+    assert.ok(sideways.aboveTop <= 0, `A paper taller than the screen must start at the top, where it can be scrolled to; ${sideways.aboveTop.toFixed(1)} px sit above it`)
+    return { desktopCentreOffset: Number(desktop.centreOffset.toFixed(1)), phoneOverflow: phone.overflow, sidewaysAboveTop: Number(sideways.aboveTop.toFixed(1)), sidewaysPaperHeight: sideways.paperHeight }
   } finally {
     await page.setViewport(viewport)
   }
@@ -206,14 +213,14 @@ export async function checkSelectionCoversEveryLine(page) {
   return { lines: lines.length, minShare: Math.min(...rounded) }
 }
 
-/** Runs the select-all check on a narrow page tall enough to show it whole, where the prose wraps to about twice the desktop's lines and fills slots the desktop never reaches. */
-export async function checkSelectionCoversEveryLineWhenNarrow(page) {
+/** Runs the select-all check on a narrow page tall enough to show it whole, where the prose wraps to more lines than on the desktop and fills slots the desktop never reaches. */
+export async function checkSelectionCoversEveryLineWhenNarrow(page, desktopLines) {
   const viewport = page.viewport()
   await page.setViewport({ ...viewport, width: PHONE.width, height: 1600 })
   try {
     await page.waitForFunction(() => document.querySelector('.sel-page').clientWidth < 400)
     const result = await checkSelectionCoversEveryLine(page)
-    assert.ok(result.lines > 16, `The narrow page must wrap the prose past 16 lines; it has ${result.lines}`)
+    assert.ok(result.lines > desktopLines, `The narrow page must wrap the prose past the desktop's ${desktopLines} lines; it has ${result.lines}`)
     return result
   } finally {
     await page.setViewport(viewport)

@@ -209,7 +209,7 @@ async function checkSelection(browser, baseUrl) {
     const coverage = await checkSelectionCoversEveryLine(page)
     const followsText = await checkSelectionFollowsTheText(page)
     const layout = await checkSelectionLayout(page)
-    const narrowCoverage = await checkSelectionCoversEveryLineWhenNarrow(page)
+    const narrowCoverage = await checkSelectionCoversEveryLineWhenNarrow(page, coverage.lines)
     assert.deepEqual(threeUrls, [], `selection unexpectedly requested Three.js: ${threeUrls.join(', ')}`)
     assert.deepEqual(errors, [], `selection wave3 errors: ${errors.join('; ')}`)
     return { selectedLen, idleSelected, idleCleared, offsetCanvas, coverage, followsText, layout, narrowCoverage, zeroThreeModules: true }
