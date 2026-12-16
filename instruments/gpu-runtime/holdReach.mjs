@@ -4,14 +4,14 @@
 // accessibility tree (decisions.md #125). elementSurfaceHold.mjs asserts the
 // first two and records the third.
 
-// The form's one field, its label and a margin; a cycle through the page's tab order.
-const TAB_PRESSES = 6
+// The form's field, its note region, its editable block and a margin; a cycle through the page's tab order.
+const TAB_PRESSES = 8
 
 /**
- * Tabs through the page from its start and returns the tag of the copy's
- * field once it takes focus, or null. The copy drops ids, so the form's one
- * field without its id is the copy's, wherever the engine lays the copy out.
- * A copy's controls are dead, so it must not take focus.
+ * Tabs through the page from its start and returns the tag of the first
+ * element of the copy that takes focus, or null. Every copied element carries
+ * `data-api-snapshot`, wherever the engine lays the copy out. A copy is dead,
+ * so none of it may take focus.
  */
 export async function tabIntoCopy(page) {
   await page.evaluate(() => {
@@ -20,7 +20,7 @@ export async function tabIntoCopy(page) {
   })
   for (let press = 0; press < TAB_PRESSES; press++) {
     await page.keyboard.press('Tab')
-    const inCopy = await page.evaluate(() => (document.activeElement?.matches('input[type="email"]:not(#email)') ? document.activeElement.tagName : null))
+    const inCopy = await page.evaluate(() => (document.activeElement?.closest('[data-api-snapshot]') ? document.activeElement.tagName : null))
     if (inCopy) return inCopy
   }
   return null

@@ -72,6 +72,17 @@ it('copies a held element inside the subtree as the page shows it without the ho
   expect(inner.inert).toBe(true)
 })
 
+it('keeps the text of a focusable region or an editable block reachable and takes away its focus, and makes only its controls inert', async () => {
+  const source = placed(document.createElement('section'), { left: 0, top: 0, width: 320, height: 180 })
+  source.tabIndex = -1
+  source.innerHTML = '<div tabindex="0"><p>text</p></div><div contenteditable="true"><p>notes</p></div><button>Send</button>'
+  const copied = await buildElementCopy(source)
+  for (const paragraph of copied.root.querySelectorAll('p')) expect(paragraph.closest('[inert]')).toBeNull()
+  expect(copied.root.querySelector('[tabindex], [contenteditable]')).toBeNull()
+  expect(copied.root.hasAttribute('tabindex')).toBe(false)
+  expect(query(copied.root, 'button', HTMLButtonElement).inert).toBe(true)
+})
+
 it('refuses a table row, which lays out only inside its table', async () => {
   const table = document.createElement('table')
   const row = table.createTBody().insertRow()

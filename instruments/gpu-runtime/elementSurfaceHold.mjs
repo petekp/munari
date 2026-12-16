@@ -4,7 +4,7 @@
 // descendant styled `visibility: visible`, a click there reaches nothing of it,
 // the form's text is reachable exactly once, by selection and find-in-page:
 // in the copy while held and in the form after the release, Tab reaches no
-// control in the copy,
+// control in the copy, nor the copy of an editable block,
 // a copy rebuilt while it is held keeps the focus ring the hold blurred and
 // the form's text reachable once,
 // a build running as the hold blurs the form shows no mix of the two,
@@ -27,6 +27,7 @@ import { launchChrome } from '../findChrome.mjs'
 import { WEBGPU_CHROME_ARGS } from '../webgpuChrome.mjs'
 import { CHANNEL_DELTA, score } from './captureFidelityCheck.mjs'
 import { attachDrawnCopy, clipAround, formGeometry, openElementSurface, waitForElementSurface } from './elementSurfaceCheck.mjs'
+import { checkEditableHold } from './elementSurfaceHoldEditable.mjs'
 import { checkHoldMotionFirstUpload } from './elementSurfaceHoldFirstUpload.mjs'
 import { checkHoldMotion } from './elementSurfaceHoldMotion.mjs'
 import { checkHoldMotionEnds } from './elementSurfaceHoldMotionEnds.mjs'
@@ -47,7 +48,7 @@ const focusInForm = (page) => page.evaluate(() => document.getElementById('form'
 // between two builds and pass.
 const HELD_STILL_MS = 500
 
-const holdQuery = { land: 'author=1', detach: 'author=1', loss: 'author=1', transition: 'transition=1' }
+const holdQuery = { land: 'author=1&region=1', detach: 'author=1&region=1', loss: 'author=1&region=1', transition: 'transition=1&region=1' }
 
 /**
  * One exclusive hold, from the first scene draw to the end the case names:
@@ -219,6 +220,7 @@ async function checkUndrawnHold(browser, baseUrl, { dpr, label }) {
 
 const flaggedHoldCases = ['native', 'snapdom'].flatMap((engine) => [1, 2].flatMap((dpr) => [
   ...['land', 'detach', 'loss', 'transition'].map((ending) => ({ label: `hold ${ending} ${engine} @${dpr}x`, engine, dpr, ending })),
+  { label: `hold editable ${engine} @${dpr}x`, engine, dpr, editable: true },
   { label: `hold visible-child ${engine} @${dpr}x`, engine, dpr, visibleChild: true },
   { label: `hold focus-rebuild ${engine} @${dpr}x`, engine, dpr, focusRebuild: true },
   { label: `hold motion ${engine} @${dpr}x`, engine, dpr, motion: true },
@@ -237,6 +239,7 @@ const noFlagHoldCases = [1, 2].flatMap((dpr) => [
 
 function runHoldCase(browser, baseUrl, options) {
   if (options.undrawn) return checkUndrawnHold(browser, baseUrl, options)
+  if (options.editable) return checkEditableHold(browser, baseUrl, options)
   if (options.visibleChild) return checkVisibleChild(browser, baseUrl, options)
   if (options.focusRebuild) return checkFocusRebuild(browser, baseUrl, options)
   if (options.mixedBuild) return checkMixedBuild(browser, baseUrl, options)

@@ -37,7 +37,7 @@ import { copyFieldState, detachCopy } from './domSnapshot'
 import { ELEMENT_COPY_LIMIT, type ElementCopy, type ElementCopyOptions } from './elementCopyContract'
 import { readMotionNow } from './elementCopyMotion'
 import { ElementCopyRefused, ElementCopyUnmeasured } from './elementCopyErrors'
-import { writeCopyReach } from './elementCopyReach'
+import { COPY_READ_ONLY, writeCopyReach } from './elementCopyReach'
 import { copiedElements, omitted } from './elementCopyScope'
 import type { ScrollOffsets } from './retainedMove'
 import { counterFromOutside, counterNames, counterNamesIn, isListItem } from './cssCounters'
@@ -172,7 +172,7 @@ function startCopy(element: HTMLElement, { exclude, focusLook = null, recordLook
     for (const name of counterNamesIn(css.counterReset)) resetCounters.add(name)
     const declared = motion.ownLook(source, () => declarationsOf(source, css))
     remember(source, '', declared)
-    target.setAttribute('style', `${withFocusLook(declared, focusLook?.get(source)?.get(''))}${FROZEN}caret-color:transparent!important;`)
+    target.setAttribute('style', `${withFocusLook(declared, focusLook?.get(source)?.get(''))}${FROZEN}${COPY_READ_ONLY}caret-color:transparent!important;`)
     const listItem = isListItem(css)
     for (const pseudo of PSEUDOS) pseudoRule(source, id, pseudo, listItem)
     for (const child of source.childNodes) {

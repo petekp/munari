@@ -156,7 +156,8 @@ export function Article() {
 
 It takes the `/gpu` Surface props except `children`, `size` and the
 pointer props. The copy takes no input, and neither does a hidden element:
-its links, buttons and fields are inert. While the element is hidden, the
+its links, buttons and fields are inert, and its focusable regions and
+editable blocks take no focus. While the element is hidden, the
 copy's other text stands in for it for selection and find-in-page, so a
 button's label or a link's text in it is out of their reach until it shows. The plane is the element's border box rounded out to
 whole device pixels, so `ctx.size` in `onFrame` can exceed the box by up to
