@@ -6,16 +6,22 @@ import {tmpdir} from 'node:os'
 import {textureClarity} from '../textureClarity.mjs'
 import { WEBGPU_CHROME_ARGS } from '../webgpuChrome.mjs'
 import { launchChrome, requireChrome } from '../findChrome.mjs'
-const origin=process.env.API_PROOF_URL
-assert.ok(origin,'Set API_PROOF_URL to the URL printed by npm run probe:api-lab.')
+import { createServer } from 'vite'
+import { sourcePatchPlugin } from '../sourcePatches.mjs'
+import { lampStillPatches, postcardStillPatches } from '../api-all-demos/sourcePatches.mjs'
+// The served patches hold the lifted card flat where the page lays it out, and the lamp still:
+// sharpness is a law of a stationary card under one light.
+if(process.env.API_PROOF_URL)throw new Error('postcard-sharpness serves its own patched lab: unset API_PROOF_URL')
+const server=await createServer({root:path.resolve(import.meta.dirname,'../../apps/lab'),plugins:[sourcePatchPlugin('postcard-still',[...postcardStillPatches,...lampStillPatches])],logLevel:'warn',server:{host:'127.0.0.1',port:0}})
+await server.listen()
+const origin=`http://127.0.0.1:${server.httpServer.address().port}`
 const output=process.env.API_PROOF_OUTPUT??path.join(tmpdir(),'munari-api/postcard-sharpness')
 await mkdir(output,{recursive:true})
 const browser=await launchChrome({executablePath:requireChrome(),headless:false,defaultViewport:null,args:[...WEBGPU_CHROME_ARGS,'--enable-features=CanvasDrawElement','--window-size=1280,980','--disable-backgrounding-occluded-windows','--disable-renderer-backgrounding']})
 try{
  const page=await browser.newPage();await page.bringToFront()
- await page.emulateMediaFeatures([{name:'prefers-reduced-motion',value:'reduce'}])
  await page.goto(`${origin}/?scene=postcard&framed`,{waitUntil:'load'})
- await page.waitForSelector('.postcard-hero-holder [data-api-live]');await page.evaluate(()=>document.fonts.ready)
+ await page.waitForSelector('.postcard-hero-holder [data-api-live]');await page.waitForSelector('[data-page-ready]');await page.evaluate(()=>document.fonts.ready)
  await page.evaluate(()=>{const holder=document.querySelector('.postcard-hero-holder');document.querySelector('.light-page').scrollTop+=holder.getBoundingClientRect().top-180})
  await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))))
  const clip=await page.$eval('.postcard-hero-holder',element=>{const r=element.getBoundingClientRect();return{x:r.x+20,y:r.y+20,width:r.width-40,height:r.height-40}})
@@ -40,4 +46,4 @@ try{
  await writeFile(path.join(output,'results.json'),JSON.stringify(result,null,2));console.log(JSON.stringify(result))
  assert.ok(pixels.edgeEnergyRatio>=.95&&pixels.edgeEnergyRatio<=1.05)
  assert.ok(negative.edgeEnergyRatio<.2,'The native page must not conceal a missing mesh')
-}finally{await browser.close()}
+}finally{await browser.close();await server.close()}

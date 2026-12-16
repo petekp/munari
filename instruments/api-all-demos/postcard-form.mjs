@@ -1,15 +1,19 @@
 import { setChromeViewport } from '../chromeViewport.mjs'
 import { tmpdir } from 'node:os'
-// The real postcard's input and button work through a section-positioned canvas.
+// The postcard's input and button work through a section-positioned canvas,
+// with the lifted card held flat by a served patch.
 import assert from 'node:assert/strict'
 import { mkdir, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { createServer } from 'vite'
+import { sourcePatchPlugin } from '../sourcePatches.mjs'
+import { postcardStillPatches } from './sourcePatches.mjs'
 import { WEBGPU_CHROME_ARGS } from '../webgpuChrome.mjs'
 import { launchChrome, requireChrome } from '../findChrome.mjs'
 
 const output = process.env.API_PROOF_OUTPUT ?? path.join(tmpdir(),'munari-api/evidence')
-const server = await createServer({root:path.resolve(import.meta.dirname,'../../apps/lab'),logLevel:'warn',server:{host:'127.0.0.1',port:0}})
+if (process.env.API_LAB_URL) throw new Error('postcard-form serves its own patched lab: unset API_LAB_URL')
+const server = await createServer({root:path.resolve(import.meta.dirname,'../../apps/lab'),plugins:[sourcePatchPlugin('postcard-still',postcardStillPatches)],logLevel:'warn',server:{host:'127.0.0.1',port:0}})
 await server.listen()
 const browser = await launchChrome({defaultViewport:null,executablePath:requireChrome(),headless:process.env.HEADED!=='1',args:[...WEBGPU_CHROME_ARGS,'--enable-features=CanvasDrawElement']})
 try {
@@ -18,7 +22,6 @@ try {
   for (const width of [1200,390]) {
     const page = await browser.newPage()
     await setChromeViewport(page,{width,height:900})
-    await page.emulateMediaFeatures([{name:'prefers-reduced-motion',value:'reduce'}])
     const errors = []
     page.on('pageerror',error => errors.push(String(error)))
     await page.goto(`http://127.0.0.1:${server.httpServer.address().port}/?scene=postcard&framed`,{waitUntil:'load'})

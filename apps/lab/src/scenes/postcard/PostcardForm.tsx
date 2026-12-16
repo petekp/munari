@@ -96,10 +96,9 @@ function Postcard({
   )
 }
 
-function PostcardInstructions({ supported, lifted, reduced }: { supported: boolean; lifted: boolean; reduced: boolean }) {
+function PostcardInstructions({ supported, lifted }: { supported: boolean; lifted: boolean }) {
   let text = 'Add your name, then lift the postcard.'
   if (!supported) text = 'The form works here. Play the 3D preview.'
-  else if (reduced) text = 'Motion is reduced. Switch between page and scene.'
   else if (lifted) text = 'Brush a corner or add a stamp. Keep typing.'
   return <p className="postcard-note m-small">{text}</p>
 }
@@ -124,7 +123,6 @@ export function PostcardForm({
   landRef,
   stampTransition,
   supported,
-  reduced,
 }: {
   flyer: LightFlyerStore
   canvasId: string
@@ -136,7 +134,6 @@ export function PostcardForm({
   landRef: LandRef
   stampTransition: CaptureTransition
   supported: boolean
-  reduced: boolean
 }) {
   const [name, setName] = useState('')
   const [stamps, setStamps] = useState(0)
@@ -177,7 +174,7 @@ export function PostcardForm({
         if (presentation === 'scene') {
           add()
           paper.impulses++
-        } else if (presentation === 'page' && !lifted && !reduced) {
+        } else if (presentation === 'page' && !lifted) {
           stampTransition.start(target, add)
         } else add()
       }}
@@ -219,7 +216,6 @@ export function PostcardForm({
                   stampTransition.finish()
                   setInScene(true)
                 }
-                else if (reduced) setInScene(false)
                 else landRef.current = true
               }}
             >
@@ -232,7 +228,7 @@ export function PostcardForm({
           )}
           <PostcardPresentation surface={surface} preview={preview} />
         </div>
-        <PostcardInstructions supported={supported} lifted={lifted} reduced={reduced} />
+        <PostcardInstructions supported={supported} lifted={lifted} />
       </div>
     </div>
   )

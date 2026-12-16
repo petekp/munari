@@ -175,11 +175,11 @@ function flightPose(st: FlightState, sx: number, sy: number, delta: number, trav
   return { X: sx, Y: sy, RX: 0, RY: 0, RZ: 0 }
 }
 
-function FlyerFrame({ group, mesh, holder, flight, reduced, flyer }: { flyer: LightFlyerStore; group: React.RefObject<THREE.Group | null>; mesh: React.RefObject<THREE.Mesh | null>; holder: HolderRef; flight: React.RefObject<FlightState>; reduced:boolean }) {
+function FlyerFrame({ group, mesh, holder, flight, flyer }: { flyer: LightFlyerStore; group: React.RefObject<THREE.Group | null>; mesh: React.RefObject<THREE.Mesh | null>; holder: HolderRef; flight: React.RefObject<FlightState> }) {
   const paper=useMemo(createPaperDrawFrame,[])
   useSurfaceBeforeRender(frame => {
     if (!frame.canvasMayDraw || !group.current || !mesh.current || !holder.current) return
-    writePaperDrawFrame(paper,mesh.current,group.current,frame.camera,frame.canvas,holder.current,POSTCARD_STANDOFF+(reduced ? 0 : liftProgress(flight.current)*FLY_HEIGHT))
+    writePaperDrawFrame(paper,mesh.current,group.current,frame.camera,frame.canvas,holder.current,POSTCARD_STANDOFF+liftProgress(flight.current)*FLY_HEIGHT)
     flyer.set({kind:'scene',corners:paper.corners,paper})
   })
   return null
@@ -191,7 +191,6 @@ export function PostcardMesh({
   surface,
   paper,
   holderRef,
-  reduced,
   landRef,
   onLanded,
 }: {
@@ -200,7 +199,6 @@ export function PostcardMesh({
   surface: SurfaceHandle
   paper: PaperInteraction
   holderRef: HolderRef
-  reduced: boolean
   landRef: LandRef
   onLanded: () => void
 }) {
@@ -300,15 +298,6 @@ export function PostcardMesh({
 
     const st = f.current
     const a = aim.current
-    if (reduced) {
-      group.position.set(sx, sy, 0)
-      group.rotation.set(0, 0, 0)
-      if (!st.flat) {
-        deformSurfaceGeometry(mesh.geometry, [HERO_W, HERO_H], (x, y) => ({ x, y }))
-        st.flat = true
-      }
-      return
-    }
     st.clock += delta
     a.focused = holder.contains(document.activeElement)
     const engaged = a.target > 0 || a.focused
@@ -351,7 +340,7 @@ export function PostcardMesh({
         material={<PostcardMaterial />}
         raycast={raycast}
       >
-        <FlyerFrame flyer={flyer} group={groupRef} mesh={meshRef} holder={holderRef} flight={f} reduced={reduced} />
+        <FlyerFrame flyer={flyer} group={groupRef} mesh={meshRef} holder={holderRef} flight={f} />
       </Surface.Mesh>
     </group>
   )

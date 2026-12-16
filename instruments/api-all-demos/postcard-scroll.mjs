@@ -3,8 +3,8 @@
 //
 // The law: while the page scrolls under the wheel, the marker inside the
 // captured postcard card stays where the marker beside the card is, on every
-// page frame. Reduced motion isolates page anchoring from the postcard's own
-// flight path, and the lighting overlays are hidden so their tint cannot change
+// page frame. A served patch holds the lifted card flat at its page placement
+// (sourcePatches.mjs), isolating page anchoring from the card's flight. The lighting overlays are hidden so their tint cannot change
 // a marker's colour.
 //
 // Method: one page load per attempt, recorded on the platform recorder (BeginFrame
@@ -24,7 +24,6 @@
 // Limits: one machine and one wheel step size; a change the compositor makes
 // between page frames is judged only in the images that happen to show it.
 //
-//   API_LAB_URL            a running lab to measure instead of starting one
 //   API_PROOF_OUTPUT       the folder for the base image, the scored images and the JSON
 //   POSTCARD_CANVAS=fixed  pins the postcard canvas to the viewport
 //   POSTCARD_SCROLL_FAULT=drop-frame  records no image of one page frame, which must fail the probe
@@ -32,6 +31,8 @@ import { tmpdir } from 'node:os'
 import { mkdir, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { createServer } from 'vite'
+import { sourcePatchPlugin } from '../sourcePatches.mjs'
+import { postcardStillPatches } from './sourcePatches.mjs'
 import { setChromeViewport } from '../chromeViewport.mjs'
 import { WEBGPU_CHROME_ARGS } from '../webgpuChrome.mjs'
 import { platformRecorder } from '../handoff-fidelity/recorders.mjs'
@@ -75,7 +76,6 @@ function createMarkerScorer(_reference, { clearY }) {
 
 async function prepare(page, url, errors) {
   await setChromeViewport(page, { width: 1200, height: 900 })
-  await page.emulateMediaFeatures([{ name: 'prefers-reduced-motion', value: 'reduce' }])
   page.on('pageerror', (error) => errors.push(String(error)))
   await page.goto(url + '/?scene=postcard&framed', { waitUntil: 'load' })
   await page.waitForFunction(() => document.querySelector('.postcard-hero-holder [data-api-live]'))
@@ -137,13 +137,11 @@ async function scrollOnce(recorder, browser, url) {
   }
 }
 
-let url = process.env.API_LAB_URL
-let server
-if (!url) {
-  server = await createServer({ root: path.resolve(import.meta.dirname, '../../apps/lab'), logLevel: 'warn', server: { host: '127.0.0.1', port: 0 } })
-  await server.listen()
-  url = `http://127.0.0.1:${server.httpServer.address().port}`
-}
+// Always its own lab: the served patch that holds the card flat is part of the measurement.
+if (process.env.API_LAB_URL) throw new Error('postcard-scroll serves its own patched lab: unset API_LAB_URL')
+const server = await createServer({ root: path.resolve(import.meta.dirname, '../../apps/lab'), plugins: [sourcePatchPlugin('postcard-still', postcardStillPatches)], logLevel: 'warn', server: { host: '127.0.0.1', port: 0 } })
+await server.listen()
+const url = `http://127.0.0.1:${server.httpServer.address().port}`
 const recorder = platformRecorder()
 const browser = await recorder.launch([...WEBGPU_CHROME_ARGS, '--enable-features=CanvasDrawElement'])
 try {

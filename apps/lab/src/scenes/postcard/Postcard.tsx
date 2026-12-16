@@ -5,7 +5,6 @@ import { useEffect, useMemo, useRef } from 'react'
 import { Loading, LoadingPending, useCaptureSupport } from '@petepetrash/munari'
 import { LightLamp } from '../light/LightLamp'
 import { useLightOpening } from '../light/lightOpening'
-import { useLightReducedMotion } from '../light/lightMotion'
 import { createLightFlyerStore } from '../light/lightFlyer'
 import { PostcardStage } from './PostcardStage'
 import { DemoHost, useDemoViewport } from '../../components/DemoHost'
@@ -42,7 +41,6 @@ function usePostmarkFace(ready: boolean) {
 
 function PostcardPage() {
   const supported = useCaptureSupport()
-  const reduced = useLightReducedMotion()
   const viewportRef = useDemoViewport()
   const pageRef = useRef<HTMLDivElement>(null)
   const innerRef = useRef<HTMLElement>(null)
@@ -57,7 +55,7 @@ function PostcardPage() {
         <LightLamp flyer={flyer} pageRef={pageRef} innerRef={innerRef} effectsEnabled={opening.effectsEnabled} onReady={opening.onReady}>
           {({ mastheadRef }) => (
             <section ref={mastheadRef} className="postcard-page" aria-label="A live postcard">
-              <PostcardStage flyer={flyer} viewportRef={viewportRef} supported={supported && !opening.native} reduced={reduced} effectsEnabled={opening.effectsEnabled} />
+              <PostcardStage flyer={flyer} viewportRef={viewportRef} supported={supported && !opening.native} effectsEnabled={opening.effectsEnabled} />
             </section>
           )}
         </LightLamp>

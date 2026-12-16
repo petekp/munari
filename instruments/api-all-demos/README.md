@@ -29,7 +29,7 @@ The four checks are separate so their observers do not interfere:
   fail above 0.5 mean absolute error on an 8-bit channel or a 0.5 single-frame
   spike. A positive-motion check prevents empty/background-only samples from
   passing. Recording-run timing is diagnostic because screencasting adds work.
-- **Scrolling:** with reduced motion, compare a marker in the actual captured
+- **Scrolling:** with the lifted card held flat by a served patch, compare a marker in the actual captured
   postcard against a native marker through fifteen browser wheel events.
   Fail above 1.5 CSS pixels of relative drift. `POSTCARD_CANVAS=fixed` on the
   standalone scroll script is a negative control; it reproduced 12 px drift.
@@ -98,12 +98,13 @@ selects documented case IDs; unknown or empty selections fail. Output records
 list the selected and completed cases. `API_PROOF_OUTPUT` chooses the evidence
 directory. `API_LAB_URL`, `API_COMPOSITION_URL`, or `API_CAPTURE_URL` can
 explicitly select an existing server; record its source revision when doing so.
+The scroll and form checks always serve their own patched lab and refuse `API_LAB_URL`.
 
 The interactive servers remain available: `probe:api-composition`,
 `probe:api-instance`, and `probe:api-capture`. The instance server's `/`
 is a browser-platform experiment; `/surface.html` uses the public Surface API.
 Automated checks use the latter. `probe:api-lab` serves the real lab for the
-standalone preparation and postcard-sharpness checks.
+standalone preparation check.
 
 ## API hardening
 
@@ -160,7 +161,7 @@ the fractional-origin fixture to lose contrast; it checks the measuring apparatu
 `npm run probe:postcard-sharpness` compares the Postcard demo at rest, then
 hides the mesh to prove native HTML is not concealing a failed draw. Run
 `probe:postcard` separately to check motion, companion pixels, scrolling, and input.
-Start `probe:api-lab` and set `API_PROOF_URL` to its printed URL first.
+It serves its own lab, with the lifted card held flat and the lamp held still.
 These stationary comparisons do not measure perspective filtering during motion
 or every shader. Decision [#44](../../docs/decisions/density.md#44) states the default
 density and pixel-grid policy and its edge-energy bounds.

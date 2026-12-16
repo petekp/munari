@@ -22,7 +22,7 @@ function KeepDomFocus() {
   return null
 }
 
-export function PostcardStage({ supported, reduced, effectsEnabled, flyer, viewportRef }: { supported: boolean; reduced: boolean; effectsEnabled: boolean; flyer: LightFlyerStore; viewportRef: React.RefObject<HTMLDivElement | null> }) {
+export function PostcardStage({ supported, effectsEnabled, flyer, viewportRef }: { supported: boolean; effectsEnabled: boolean; flyer: LightFlyerStore; viewportRef: React.RefObject<HTMLDivElement | null> }) {
   const canvasId = useId()
   const hero = useSurfaceHandle('postcard-hero')
   const [inScene, setInScene] = useState(false)
@@ -44,13 +44,13 @@ export function PostcardStage({ supported, reduced, effectsEnabled, flyer, viewp
           }}
           className="postcard-canvas"
           gl={{ alpha: true }}
-          frameloop={inScene && !reduced ? 'always' : 'demand'}
+          frameloop={inScene ? 'always' : 'demand'}
           camera={{ fov: FOV, position: [0, 0, 1000] }}
           onCreated={(state) => state.gl.setClearAlpha(0)}
         >
           <KeepDomFocus />
           <PixelPerfect fov={FOV} />
-          {!reduced && <PostcardStamp transition={stamps} />}
+          <PostcardStamp transition={stamps} />
           <Surface.Scene surface={hero}>
             <PostcardMesh
               flyer={flyer}
@@ -58,7 +58,6 @@ export function PostcardStage({ supported, reduced, effectsEnabled, flyer, viewp
               surface={hero}
               paper={paper}
               holderRef={holderRef}
-              reduced={reduced}
               landRef={landRef}
               onLanded={() => setInScene(false)}
             />
@@ -76,7 +75,6 @@ export function PostcardStage({ supported, reduced, effectsEnabled, flyer, viewp
         landRef={landRef}
         stampTransition={stamps}
         supported={supported}
-        reduced={reduced}
       />
     </div>
   )
