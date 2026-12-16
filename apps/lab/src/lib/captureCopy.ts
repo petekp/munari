@@ -4,6 +4,7 @@ import { decodeSurfaceColor } from '@petepetrash/munari'
 import { passMaterial } from '@petepetrash/munari/advanced'
 import {
   DataTexture,
+  LinearFilter,
   Mesh,
   NoColorSpace,
   OrthographicCamera,
@@ -19,6 +20,11 @@ export function createCaptureCopy() {
   const placeholder = new DataTexture(new Uint8Array(4), 1, 1)
   placeholder.needsUpdate = true
   placeholder.colorSpace = NoColorSpace
+  // Filters like the capture it stands in for: three 0.186 declares a nearest
+  // texture unfilterable, and a swap between filterabilities during an
+  // asynchronous node build fails to link (lightPlaceholder.ts).
+  placeholder.minFilter = LinearFilter
+  placeholder.magFilter = LinearFilter
   const map = texture(placeholder)
   const material = passMaterial()
   material.outputNode = decodeSurfaceColor(map)

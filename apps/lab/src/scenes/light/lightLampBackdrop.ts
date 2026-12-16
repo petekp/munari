@@ -3,13 +3,13 @@
 // live canvases are sampled after their frame, and the lamp excludes itself (#52).
 import * as THREE from 'three'
 import {uniform} from 'three/tsl'
-import {captureAvailable,createDomTextureSource,type DomTextureSource} from '@petepetrash/munari/advanced'
+import {captureAvailable,createDomTextureSource,PARKED_HOST_ATTRIBUTE,type DomTextureSource} from '@petepetrash/munari/advanced'
 import {type LightFlyerStore,type LightFlyer} from './lightFlyer'
 import {lampPixelRatio,watchLampViewport} from './lightLampViewport'
 import {LAMP_CANVAS_LAYERS,type LampBackdropValues} from './lightLampGlassNodes'
 import {disposeSlot,fillSlot,textureSlot} from './lightPlaceholder'
 
-const OMIT='.light-host,.light-scene,.light-handle,[data-lamp-capture],script,style,link,meta'
+const OMIT=`.light-host,.light-scene,.light-handle,[data-lamp-capture],[${PARKED_HOST_ATTRIBUTE}],script,style,link,meta`
 const EVENTS=['input','change','focusin','focusout','pointerover','pointerout','pointerdown','pointerup','load','transitionend']
 
 function copyViewport(page:HTMLElement,width:number,height:number){
@@ -18,6 +18,8 @@ function copyViewport(page:HTMLElement,width:number,height:number){
   const originals=[page,...page.querySelectorAll('*')],copies=[clone,...clone.querySelectorAll('*')]
   originals.forEach((original,index)=>{
     const copy=copies[index]!
+    // Omitted before the canvas swap below, which would hide a parked canvas host from OMIT.
+    if(copy.closest(OMIT))return
     copy.removeAttribute('id');copy.removeAttribute('for');copy.removeAttribute('autofocus');copy.removeAttribute('form');copy.removeAttribute('name')
     // An inert picture must not identify itself as another live Surface.
     copy.removeAttribute('data-api-live')
@@ -86,6 +88,8 @@ export function createLampBackdrop(page:HTMLElement,wake:()=>void,flyer:LightFly
       source=createDomTextureSource(wrapper,width,height,{label:'light-lamp-backdrop',scale:lampPixelRatio(),onError:()=>{values.pageReady.value=0;captureFailed=true;waitingPaint=false;wake()}})
       texture=new THREE.CanvasTexture(source.canvas);texture.colorSpace=THREE.NoColorSpace;texture.premultiplyAlpha=true
       texture.generateMipmaps=false;texture.minFilter=THREE.LinearFilter;texture.magFilter=THREE.LinearFilter
+      // Chrome cannot read a capture canvas before its first paint (surfaceSourceTexture.ts).
+      texture.source.dataReady=false
       values.page.value=texture
       stopPaint=source.subscribePaint(receipt=>{
         cancelAnimationFrame(paintFrame)
@@ -94,7 +98,7 @@ export function createLampBackdrop(page:HTMLElement,wake:()=>void,flyer:LightFly
           paintFrame=0;if(!alive||!source||!texture)return
           const key=`${source.canvas.width}:${source.canvas.height}`
           if(key!==allocation){texture.dispose();allocation=key}
-          texture.needsUpdate=true
+          texture.source.dataReady=true;texture.needsUpdate=true
           ;[paintedWidth,paintedHeight]=receipt.paintedSize
           values.pageReady.value=paintedWidth===page.clientWidth&&paintedHeight===page.clientHeight?1:0
           waitingPaint=false

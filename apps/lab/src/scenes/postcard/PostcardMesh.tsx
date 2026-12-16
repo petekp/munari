@@ -261,15 +261,18 @@ export function PostcardMesh({
       if (Math.abs(.8*nx-.6*ny)>.95) paper.impulses++
     }
     const up=(event:PointerEvent)=>{if(event.pointerType!=='mouse')aim.current.target=0}
+    const cancel=()=>{aim.current.target=0}
     const leave=(event:PointerEvent)=>{if(!event.relatedTarget)aim.current.target=0}
     window.addEventListener('pointermove',move,{capture:true,passive:true})
     window.addEventListener('pointerdown',down,{capture:true,passive:true})
     window.addEventListener('pointerup',up,{capture:true,passive:true})
+    window.addEventListener('pointercancel',cancel,{capture:true,passive:true})
     window.addEventListener('pointerout',leave,{capture:true,passive:true})
     return()=>{
       window.removeEventListener('pointermove',move,true)
       window.removeEventListener('pointerdown',down,true)
       window.removeEventListener('pointerup',up,true)
+      window.removeEventListener('pointercancel',cancel,true)
       window.removeEventListener('pointerout',leave,true)
     }
   },[holderRef,paper,viewportRef])
