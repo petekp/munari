@@ -278,13 +278,7 @@ async function handoff(browser, scene, engine, fault) {
     if (capturedIncoming) {
       const stampRegion = await page.$eval('[data-api-live] .postcard-postmark', mark => {
         const rect = mark.getBoundingClientRect()
-        // The bottom arc excludes the overlapped button and its focus outline.
-        return {
-          x: Math.ceil(rect.left),
-          y: Math.ceil(rect.top + rect.height * 0.82),
-          width: Math.floor(rect.width),
-          height: Math.floor(rect.height * 0.17),
-        }
+        return { x: Math.ceil(rect.left), y: Math.ceil(rect.top), width: Math.floor(rect.width), height: Math.floor(rect.height) }
       })
       const incomingAfter = await distance(page, capturedIncoming, after, stampRegion)
       const incomingBefore = await distance(page, capturedIncoming, before, stampRegion)

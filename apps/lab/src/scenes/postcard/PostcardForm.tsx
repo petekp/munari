@@ -22,7 +22,7 @@ export type LandRef = { current: boolean }
 // the captured copy always agree; clicks past the table revisit spots
 // with a small extra rotation instead of stacking pixel-identical marks.
 const MARK_SPOTS = [
-  { x: 6, y: 52, rot: -12 },
+  { x: 74, y: 4, rot: -8 },
   { x: 58, y: 4, rot: 8 },
   { x: 32, y: 60, rot: -5 },
   { x: 72, y: 54, rot: 14 },
