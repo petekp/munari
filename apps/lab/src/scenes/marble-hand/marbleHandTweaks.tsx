@@ -11,18 +11,18 @@
 // and the bespoke content (material switch, presets, background controls)
 // no tuning field covers; the panel itself lives in components/tweakPanel.tsx.
 
-import type { MarblePageCaptureState } from './marbleHandPageCapture'
+import type { CaptureStatus } from '@petepetrash/munari'
 import type { MarbleHandThemeId } from './marbleHandThemes'
+import { marbleHandTuning, type MarbleHandTuning } from './marbleHandTuning'
 import {
   MARBLE_HAND_GROUPS,
   MARBLE_HAND_ORIENTATIONS,
-  marbleHandTuning,
+  MARBLE_HAND_SHADOW_MAPS,
   normalizeMarbleHandInput,
   normalizeMarbleHandTuning,
   type MarbleHandControl,
   type MarbleHandControlGroup,
-  type MarbleHandTuning,
-} from './marbleHandTuning'
+} from './marbleHandTuningControls'
 import { Button, Notice } from '../../components/system'
 import { TweakColorField, TweakPanel, TweakToggleField, type TweakControl, type TweakGroup } from '../../components/tweakPanel'
 import './marbleHandTweaks.css'
@@ -38,9 +38,8 @@ interface MarbleHandTweaksProps {
   readonly previewPressed: boolean
   readonly onPreviewPressed: (next: boolean) => void
   readonly colorMotion: boolean
-  readonly reducedMotion: boolean
   readonly onToggleColorMotion: () => void
-  readonly reflection: MarblePageCaptureState['status']
+  readonly reflection: CaptureStatus['status']
 }
 
 function slugify(title: string): string {
@@ -130,10 +129,9 @@ function groupExtra(
           <label className="tweak-select">
             <span>Shadow resolution</span>
             <select value={tuning.shadowMapSize} onChange={(event) => onChange({ ...tuning, shadowMapSize: Number(event.target.value) })}>
-              <option value={512}>512 · fast</option>
-              <option value={1024}>1024</option>
-              <option value={2048}>2048 · balanced</option>
-              <option value={4096}>4096 · fine</option>
+              {MARBLE_HAND_SHADOW_MAPS.map((map) => (
+                <option key={map.size} value={map.size}>{map.label}</option>
+              ))}
             </select>
           </label>
         </>
@@ -154,7 +152,6 @@ export function MarbleHandTweaks({
   previewPressed,
   onPreviewPressed,
   colorMotion,
-  reducedMotion,
   onToggleColorMotion,
   reflection,
 }: MarbleHandTweaksProps) {
@@ -181,11 +178,11 @@ export function MarbleHandTweaks({
       storageKey="munari-lab-marble-hand-tuning"
       normalizeTuning={normalizeMarbleHandTuning}
       onApplyStored={onChange}
-      initiallyOpen
       className="mh-tweak-panel"
       position="bottom-right"
       openerLabel="Tweak hand"
       rootAttrs={{ 'data-marble-hand-controls': '' }}
+      openerAttrs={{ 'data-marble-hand-opener': '' }}
       closeAriaLabel="Close hand controls"
       resetDisabled={!ready}
       fieldsetDisabled={!ready}
@@ -210,16 +207,15 @@ export function MarbleHandTweaks({
                 compact
                 variant="outline"
                 data-marble-motion-toggle
-                disabled={reducedMotion}
                 onClick={onToggleColorMotion}
               >
-                {reducedMotion ? 'Motion off' : colorMotion ? 'Pause color' : 'Play color'}
+                {colorMotion ? 'Pause color' : 'Play color'}
               </Button>
             </div>
             {reflection === 'unsupported' || reflection === 'error' ? (
               <div data-marble-reflection-notice>
                 {reflection === 'unsupported' ? (
-                  <Notice title="Needs Chrome.">Full-page reflections need HTML-in-canvas enabled. The native page still works here.</Notice>
+                  <Notice title="Reflection unavailable.">The page could not be copied into the reflection, so the hand reflects the room alone.</Notice>
                 ) : (
                   <Notice title="Capture unavailable." kind="error">Reload to restore full-page reflections.</Notice>
                 )}

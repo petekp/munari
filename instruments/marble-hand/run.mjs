@@ -25,21 +25,26 @@
 //
 // Ownership: the lab owns its model and renderer. This runner owns an
 // isolated Vite server and Chrome, then reads the existing scene and DOM.
-// The visible page never enters a Surface. An inert mirror supplies full-page
-// reflection pixels without a page presenter. A second route checks tuning.
+// The visible page never enters a Surface. useElementCapture's inert copy
+// supplies full-page reflection pixels without a page presenter. A second
+// route checks tuning.
 
 import { mkdir, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { createServer } from 'vite'
-import { MARBLE_HAND_GROUPS, marbleHandTuning as authoredTuning } from '../../apps/lab/src/scenes/marble-hand/marbleHandTuning.ts'
-import { MARBLE_BACKGROUND_REDUCED_TIME } from '../../apps/lab/src/scenes/marble-hand/marbleHandBackgroundClock.ts'
+import { marbleHandTuning as authoredTuning } from '../../apps/lab/src/scenes/marble-hand/marbleHandTuning.ts'
+import { MARBLE_HAND_GROUPS } from '../../apps/lab/src/scenes/marble-hand/marbleHandTuningControls.ts'
 import { WEBGPU_CHROME_ARGS } from '../webgpuChrome.mjs'
 import { findChrome, launchChrome } from '../findChrome.mjs'
 import { installShaderProbes } from './shaderProbes.mjs'
 import { installFrameReader } from './frameReader.mjs'
 import { tapFrame } from './tapFrame.mjs'
+import { readColorMotion, readFieldCanvas, sampleColorMotion, settleReflection } from './fieldState.mjs'
+import { verifyTouchDrag } from './touchDrag.mjs'
+import { requireHandDrewBeforeLive, watchHandArrival } from './handArrival.mjs'
 import { checkHand, readHand, shiftCanvas } from './handPose.mjs'
+import { compareHandFrames, inkDelta } from './frameCompare.mjs'
 import { afterRootFrame, installCanvasDrawClock } from '../canvasDraw.mjs'
 
 // Node 24 strips type declarations. Heights come from authored settings, never
@@ -109,69 +114,6 @@ const nextPaint = (page) => page.evaluate(() => new Promise((resolve) => {
   requestAnimationFrame(() => requestAnimationFrame(resolve))
 }))
 
-function readColorMotion(page) {
-  return page.evaluate(() => {
-    // Small readers, not one guarded expression: this runs on a cold page
-    // with no hand, no capture copy and no field canvas as well as a live one.
-    const values = (source, keys) => {
-      const out = {}
-      for (const key of keys) out[key] = source ? source[key] : null
-      return out
-    }
-    const marks = (selector) => {
-      const root = document.querySelector(selector)
-      const background = root ? root.querySelector('.mh-background') : null
-      return {
-        state: root ? root.getAttribute('data-motion') : null,
-        visualization: background ? background.getAttribute('data-visualization') : null,
-      }
-    }
-    const store = window.__r3f
-    const environment = store ? store.scene.environment : null
-    const native = marks('.mh-app > .mh-sheet')
-    const copy = marks('[data-marble-page-capture] .mh-sheet')
-    return {
-      state: native.state,
-      visualization: native.visualization,
-      copyState: copy.state,
-      copyVisualization: copy.visualization,
-      // The reflected copy takes the clock through a subscription, so this
-      // is the second it will draw, not a second reading of wall time.
-      reflectedTime: store ? store.scene.userData.marbleBackgroundTime : null,
-      ...values(window.__marbleBackground, ['theme', 'frames', 'draws', 'time', 'running', 'contextLost']),
-      ...values(environment ? environment.userData : null,
-        ['backgroundTheme', 'backgroundTime', 'generation', 'sourceRevision', 'captureRevision']),
-    }
-  })
-}
-
-// The field canvas is a second renderer's context inside the page. A cloned
-// canvas is blank, which is why the reflection draws the shader itself; if
-// this one is missing or lost, the page falls back to a CSS gradient.
-function readFieldCanvas(page) {
-  return page.evaluate(() => {
-    const background = document.querySelector('.mh-app > .mh-sheet .mh-atmosphere .mh-background')
-    const canvas = background ? background.querySelector('canvas.mh-field') : null
-    if (!canvas) return { background: Boolean(background), canvas: false }
-    // getContext returns the canvas's existing context only for its own
-    // type, so exactly one of these is non-null on a live field.
-    const gpu = canvas.getContext('webgpu')
-    const gl = gpu ? null : canvas.getContext('webgl2')
-    // A WebGPU canvas has no lost flag; the field records its device loss.
-    const lost = gl ? gl.isContextLost() : gpu ? window.__marbleBackground?.contextLost ?? null : null
-    return {
-      background: true,
-      canvas: true,
-      fallback: background.hasAttribute('data-fallback'),
-      width: canvas.width,
-      cssWidth: Math.round(canvas.getBoundingClientRect().width),
-      context: Boolean(gpu || gl),
-      lost,
-      copies: document.querySelectorAll('[data-marble-page-capture] canvas.mh-field').length,
-    }
-  })
-}
-
 async function setPageMotion(page, running) {
   const desired = running ? 'running' : 'paused'
   const before = await readColorMotion(page)
@@ -182,7 +124,7 @@ async function setPageMotion(page, running) {
   }
   await page.waitForFunction((desired) => {
     const native = document.querySelector('.mh-app > .mh-sheet')
-    const copy = document.querySelector('[data-marble-page-capture] .mh-sheet')
+    const copy = document.querySelector('.mh-sheet:not(.mh-app > .mh-sheet)')
     const field = window.__marbleBackground
     return native?.getAttribute('data-motion') === desired &&
       (!copy || copy.getAttribute('data-motion') === desired) &&
@@ -194,63 +136,6 @@ async function setPageMotion(page, running) {
   if (!panelWasOpen) await setPanelOpen(page, false)
 }
 
-// A held clock still bakes once: the reflection has to reach the second the
-// page stopped on. Everything a pause claims is measured after that bake.
-async function settleReflection(page) {
-  await page.waitForFunction(() => {
-    const environment = window.__r3f?.scene.environment
-    const generation = environment?.userData.generation
-    if (!Number.isFinite(generation)) return false
-    const record = window.__marbleGateSettle || { generation: -1, quiet: 0 }
-    record.quiet = generation === record.generation ? record.quiet + 1 : 0
-    record.generation = generation
-    window.__marbleGateSettle = record
-    return record.quiet >= 8
-  }, { timeout: 10_000, polling: 'raf' })
-  await page.evaluate(() => { window.__marbleGateSettle = undefined })
-}
-
-async function sampleColorMotion(page, durationMs = 400) {
-  return page.evaluate((durationMs) => new Promise((resolve) => {
-    const values = (source, keys) => {
-      const out = {}
-      for (const key of keys) out[key] = source ? source[key] : null
-      return out
-    }
-    // sampleHash draws one frame off the loop and reads it back, so it
-    // counts as a draw and never as a frame: a held page must look held.
-    const sample = () => {
-      const field = window.__marbleBackground
-      const environment = window.__r3f ? window.__r3f.scene.environment : null
-      return {
-        hash: field ? field.sampleHash() : null,
-        ...values(field, ['theme', 'frames', 'draws', 'time', 'running', 'contextLost']),
-        ...values(environment ? environment.userData : null,
-          ['backgroundTheme', 'backgroundTime', 'generation', 'sourceRevision', 'captureRevision']),
-      }
-    }
-    const first = sample()
-    const started = performance.now()
-    let maxClockError = 0
-    let unreflected = 0
-    const tick = () => {
-      const field = window.__marbleBackground
-      const reflected = window.__r3f?.scene.userData.marbleBackgroundTime
-      if (field && Number.isFinite(reflected)) {
-        maxClockError = Math.max(maxClockError, Math.abs(reflected - field.time) * 1000)
-      } else unreflected++
-      const elapsed = performance.now() - started
-      if (elapsed < durationMs) { requestAnimationFrame(tick); return }
-      const last = sample()
-      resolve({
-        first, last, maxClockError, unreflected, elapsed,
-        fps: Math.round((last.frames - first.frames) / (elapsed / 1000)),
-      })
-    }
-    requestAnimationFrame(tick)
-  }), durationMs)
-}
-
 function requireMoving(sample, label) {
   // This fixed 400 ms sample requires more than twenty animation frames.
   requireThat(sample.first.theme && sample.first.theme === sample.last.theme &&
@@ -258,15 +143,15 @@ function requireMoving(sample, label) {
     sample.last.frames > sample.first.frames + 20 && sample.first.hash !== sample.last.hash,
   `${label}: the page field stopped drawing, or drew the same picture twice: ${JSON.stringify(sample)}`)
   // The reflected copy is a second renderer. It must draw the page canvas's
-  // published second, and a still page must not reclone itself per frame.
-  // One reclone can still follow a real event — the panel click that resumed
-  // the page raises a window pointerup — so the bound is two, not zero. The
-  // CSS poster this replaced recloned on every animation frame.
-  const reclones = sample.last.sourceRevision - sample.first.sourceRevision
+  // published second, and a page whose only motion is the field must not
+  // rebuild its copy per frame: the field is excluded from the copy. One
+  // rebuild can still follow a real event, such as the panel click that
+  // resumed the page, so the bound is two, not zero. The CSS poster this
+  // replaced recloned on every animation frame.
   requireThat(sample.unreflected === 0 && sample.maxClockError <= 1 &&
     sample.last.time > sample.first.time + 0.1 &&
     sample.last.backgroundTheme === sample.last.theme &&
-    sample.last.generation > sample.first.generation && reclones <= 2,
+    sample.last.generation > sample.first.generation && sample.copyFound && sample.rebuilds <= 2,
   `${label}: the reflected field lost the page's clock or the page recloned: ${JSON.stringify(sample)}`)
 }
 
@@ -314,25 +199,6 @@ async function verifyPausedField(page, id) {
   return { paused, resumed, held }
 }
 
-async function verifyReducedField(page, id) {
-  await selectTheme(page, id)
-  await page.waitForFunction((still) => window.__marbleBackground?.running === false &&
-    window.__marbleBackground.time === still, { timeout: 5_000 }, MARBLE_BACKGROUND_REDUCED_TIME)
-    .catch(async () => {
-      throw new Error(`${id}: reduced motion kept the field moving: ${JSON.stringify(await readColorMotion(page))}`)
-    })
-  await settleReflection(page)
-  const reduced = await sampleColorMotion(page)
-  requireThat(reduced.first.frames === reduced.last.frames && reduced.first.running === false &&
-    reduced.first.time === MARBLE_BACKGROUND_REDUCED_TIME &&
-    reduced.last.time === MARBLE_BACKGROUND_REDUCED_TIME &&
-    reduced.first.hash === reduced.last.hash &&
-    reduced.last.backgroundTime === MARBLE_BACKGROUND_REDUCED_TIME &&
-    reduced.first.generation === reduced.last.generation && reduced.maxClockError === 0 && reduced.unreflected === 0,
-  `${id}: reduced motion still moved the field or its reflection: ${JSON.stringify(reduced)}`)
-  return reduced
-}
-
 async function verifyThemeKeyboard(page) {
   await page.focus('.mh-app > .mh-sheet [data-theme-option="waves"]')
   for (const [index, theme] of themes.entries()) {
@@ -350,10 +216,11 @@ async function verifyThemeKeyboard(page) {
 async function verifyColorMotion(page) {
   await page.evaluate(() => document.fonts.ready)
   const canvas = await readFieldCanvas(page)
-  // One live field canvas in the page, one blank clone in the capture. The
-  // clone is the whole reason the reflection has to draw the shader itself.
+  // One live field canvas in the page and none in the capture: the copy
+  // leaves the atmosphere out, and the reflection draws the shader itself.
   requireThat(canvas.canvas && canvas.context && canvas.lost === false && !canvas.fallback &&
-    canvas.width >= canvas.cssWidth && canvas.cssWidth > 1000 && canvas.copies === 1,
+    canvas.width >= canvas.cssWidth && canvas.cssWidth > 1000 && canvas.fieldCanvases === 1 &&
+    canvas.copyPaper?.color === 'rgba(0, 0, 0, 0)' && canvas.copyPaper.image === 'none',
   `the page field canvas is missing, blank, or fell back to CSS: ${JSON.stringify(canvas)}`)
 
   const results = []
@@ -383,22 +250,17 @@ async function verifyColorMotion(page) {
     await page.screenshot({ path: path.join(artifactDirectory, `theme-${result.id}-desktop.png`) })
   }
 
+  // These demos ignore prefers-reduced-motion: the field keeps moving under
+  // it, and the visitor's own Pause color control is what stops it.
   await setPageMotion(page, true)
   await page.emulateMediaFeatures([{ name: 'prefers-reduced-motion', value: 'reduce' }])
-  await setPanelOpen(page, true)
-  await page.waitForFunction((panelSelector) => {
-    const button = document.querySelector(`${panelSelector} [data-marble-motion-toggle]`)
-    return button?.disabled && button.textContent.includes('Motion off')
-  }, { timeout: 5_000 }, panelSelector)
-  await setPanelOpen(page, false)
-  for (const result of results) result.reduced = await verifyReducedField(page, result.id)
-  await page.emulateMediaFeatures([{ name: 'prefers-reduced-motion', value: 'no-preference' }])
-  await setPanelOpen(page, true)
-  await page.waitForFunction((panelSelector) =>
-    document.querySelector(`${panelSelector} [data-marble-motion-toggle]`)?.disabled === false,
-  { timeout: 5_000 }, panelSelector)
-  await setPanelOpen(page, false)
-  await waitForField(page, results[results.length - 1].id)
+  try {
+    await selectTheme(page, results[0].id)
+    requireMoving(await sampleColorMotion(page), `${results[0].id} under reduced motion`)
+  } finally {
+    await page.emulateMediaFeatures([{ name: 'prefers-reduced-motion', value: 'no-preference' }])
+  }
+  await waitForField(page, results[0].id)
   await setPageMotion(page, false)
   await verifyThemeKeyboard(page)
   await selectTheme(page, 'waves')
@@ -564,7 +426,7 @@ function readTheme(page, id) {
 async function requireTheme(page, id) {
   await page.waitForFunction((id) => {
     const sheet = document.querySelector('.mh-app > .mh-sheet')
-    const copy = document.querySelector('[data-marble-page-capture] .mh-sheet')
+    const copy = document.querySelector('.mh-sheet:not(.mh-app > .mh-sheet)')
     const buttons = sheet?.querySelectorAll('.mh-themes[aria-label="Background themes"] .mh-theme-button')
     const active = sheet?.querySelectorAll('.mh-theme-button[aria-pressed="true"]')
     return sheet?.getAttribute('data-theme') === id &&
@@ -572,8 +434,7 @@ async function requireTheme(page, id) {
         ['true', 'false'].includes(button.getAttribute('aria-pressed'))) &&
       sheet.querySelector('.mh-background')?.getAttribute('data-visualization') === id &&
       active?.length === 1 && active[0].getAttribute('data-theme-option') === id &&
-      (!copy || copy.getAttribute('data-theme') === id &&
-        copy.querySelector('.mh-background')?.getAttribute('data-visualization') === id)
+      (!copy || copy.getAttribute('data-theme') === id)
   }, { timeout: 5_000 }, id).catch(() => { throw new Error(`${id}: native theme selection did not reach both copies`) })
   await nextPaint(page)
 }
@@ -589,7 +450,7 @@ async function selectTheme(page, id) {
   }
   requireThat(target.directHit, `${id}: native theme button is blocked`)
   const clicks = await readThemeClickCount(page)
-  const revision = await page.evaluate(() => window.__r3f?.scene.environment?.userData.sourceRevision)
+  const revision = await page.evaluate(() => window.__r3f?.scene.environment?.userData.captureRevision)
   await page.mouse.click(target.x, target.y)
   await requireTheme(page, id)
   requireThat(await readThemeClickCount(page) === clicks + 1 &&
@@ -599,7 +460,7 @@ async function selectTheme(page, id) {
   if (Number.isFinite(revision)) {
     await page.waitForFunction((revision) => {
       const environment = window.__r3f?.scene.environment
-      return environment.userData.captureKind !== 'full-page' || environment.userData.sourceRevision > revision
+      return environment.userData.captureKind !== 'full-page' || environment.userData.captureRevision > revision
     }, { timeout: 5_000 }, revision)
   }
   if (reopenPanel) {
@@ -609,10 +470,10 @@ async function selectTheme(page, id) {
 }
 
 async function requireNativePage(page, label) {
-  await page.waitForSelector('[data-marble-page-capture] .mh-sheet[data-marble-reflection-copy]', { timeout: 30_000 })
+  await page.waitForSelector('.mh-sheet:not(.mh-app > .mh-sheet)', { timeout: 30_000 })
   const sample = await page.evaluate(() => {
     const receiver = window.__r3f.scene.getObjectByName('marble-hand-shadow-receiver')
-    const capture = document.querySelector('[data-marble-page-capture]')
+    const capture = document.querySelector('.mh-sheet:not(.mh-app > .mh-sheet)')?.parentElement
     const removed = '.mh-masthead, .mh-kicker, .mh-deck, .mh-status, .mh-footer, .mh-capture-notice, [data-marble-motion-toggle], [data-marble-reflection-notice]'
     let pagePresenters = 0
     window.__r3f.scene.traverse((object) => {
@@ -620,8 +481,8 @@ async function requireNativePage(page, label) {
     })
     return {
       sheets: document.querySelectorAll('.mh-app > .mh-sheet').length,
-      copies: document.querySelectorAll('.mh-sheet[data-marble-reflection-copy]').length,
-      sources: document.querySelectorAll('[data-munari-source-host], [data-marble-page-capture]').length,
+      copies: document.querySelectorAll('.mh-sheet:not(.mh-app > .mh-sheet)').length,
+      sources: document.querySelectorAll('[data-munari-source-host]').length,
       inertCapture: capture?.inert === true && capture.getAttribute('aria-hidden') === 'true',
       removedNative: document.querySelector('.mh-app > .mh-sheet').querySelectorAll(removed).length,
       removedCapture: capture?.querySelectorAll(removed).length,
@@ -630,7 +491,7 @@ async function requireNativePage(page, label) {
       shadowOnly: receiver?.material?.isShadowMaterial === true && !receiver.material.map,
     }
   })
-  requireThat(sample.sheets === 1 && sample.copies === 1 && sample.sources === 1 && sample.inertCapture &&
+  requireThat(sample.sheets === 1 && sample.copies === 1 && sample.sources === 0 && sample.inertCapture &&
     sample.pagePresenters === 0 && sample.canvasPointerEvents === 'none' && sample.shadowOnly &&
     sample.removedNative === 0 && sample.removedCapture === 0,
     `${label}: page is not one native sheet under a clear overlay: ${JSON.stringify(sample)}`)
@@ -718,6 +579,8 @@ async function clickText(page, selector, text, rootSelector = panelSelector) {
 }
 
 async function setPanelOpen(page, open) {
+  // The scene loads lazily; a panel not mounted yet is not a closed one.
+  await page.waitForSelector(`aside${panelSelector}`, { timeout: 30_000 })
   const current = await isPanelOpen(page)
   if (current === open) return
   if (open) await clickText(page, 'button', 'Tweak hand', '')
@@ -876,14 +739,10 @@ async function verifyPageReflections(page) {
     const stamp = () => {
       const environment = scene.environment
       if (environment?.name !== 'marble-hand-page-environment' || environment.userData.captureKind !== 'full-page') return null
-      return {
-        generation: environment.userData.generation ?? environment.userData.captureRevision,
-        revision: environment.userData.sourceRevision,
-        signature: environment.userData.captureRevision,
-      }
+      return { generation: environment.userData.generation, revision: environment.userData.captureRevision }
     }
     const colorMatches = (expected) => {
-      const copy = document.querySelector('[data-marble-page-capture] .mh-intro h1')
+      const copy = document.querySelector('.mh-sheet:not(.mh-app > .mh-sheet) .mh-intro h1')
       return copy && getComputedStyle(copy).color === expected
     }
     const until = (ready, label) => new Promise((resolve, reject) => {
@@ -903,25 +762,25 @@ async function verifyPageReflections(page) {
     let lastGeneration = -1
     await until(() => {
       const current = stamp()
-      if (!current || !Number.isFinite(current.generation) || !Number.isFinite(current.signature)) return false
+      if (!current || !Number.isFinite(current.generation) || !Number.isFinite(current.revision)) return false
       stableFrames = current.generation === lastGeneration ? stableFrames + 1 : 0
       lastGeneration = current.generation
       return stableFrames >= 8
     }, 'parked environment')
     const beforeStamp = stamp()
     const before = await capture()
-    let changedCapture = beforeStamp.signature
+    let changedCapture = beforeStamp.revision
     try {
       heading.style.color = replacement
       const expectedColor = getComputedStyle(heading).color
       await until(() => {
         const current = stamp()
         return current && current.generation > beforeStamp.generation &&
-          current.revision > beforeStamp.revision && current.signature !== beforeStamp.signature &&
+          current.revision > beforeStamp.revision &&
           colorMatches(expectedColor)
       }, 'page-derived reflection update')
       const afterStamp = stamp()
-      changedCapture = afterStamp.signature
+      changedCapture = afterStamp.revision
       const after = await capture()
       if (before.width !== after.width || before.height !== after.height) throw new Error('reflection sample resized')
       let opaquePixels = 0
@@ -952,7 +811,7 @@ async function verifyPageReflections(page) {
       }
     } finally {
       heading.style.color = previousInk
-      await until(() => stamp()?.signature > changedCapture && colorMatches(previousColor),
+      await until(() => stamp()?.revision > changedCapture && colorMatches(previousColor),
         'restored native heading')
     }
   })
@@ -1060,27 +919,30 @@ async function verifyThemeReflections(page) {
         requestAnimationFrame(tick)
       }))
       const source = await page.evaluateHandle(() => {
-        const canvas = document.querySelector('[data-marble-page-capture]').closest('canvas')
+        const canvas = document.querySelector('.mh-sheet:not(.mh-app > .mh-sheet)').closest('canvas')
         const pixels = canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height).data
         return { width: canvas.width, height: canvas.height, pixels }
       })
       const hand = await captureMaterialFrame(page)
       const material = await readHandMaterial(page)
+      const ink = await page.$eval('.mh-app > .mh-sheet', (sheet) => getComputedStyle(sheet).color)
       requireThat((await readPanelScene(page)).pageLightTotal === 0 && material.roughness === 0.12 &&
         material.name === 'marble-hand-mirrored-chrome' && !(await readPanelCheckbox(page, 'Show stroke')).checked,
       `${theme.id}: theme selection changed the isolated optical setup`)
       const prior = [...samples]
-      samples.push({ id: theme.id, source, hand, material })
+      samples.push({ id: theme.id, source, hand, material, ink })
       for (const previous of prior) {
         requireThat(previous.material.mesh === material.mesh && previous.material.geometry === material.geometry &&
           previous.material.pose.every((value, index) => Math.abs(value - material.pose[index]) < 0.001),
         `${previous.id} → ${theme.id} moved the optical reference hand`)
         const sourcePixels = await compareHandFrames(page, previous.source, source)
         const handPixels = await compareHandFrames(page, previous.hand, hand)
-        // Theme changes must reach a large part of the actual page raster,
-        // then the opaque hand with page lights and its stroke disabled.
-        // Different labels alone cannot satisfy this 8%-of-page floor.
-        requireThat(sourcePixels.changedPixels >= sourcePixels.opaquePixels * 0.08 && sourcePixels.maxDelta >= 32,
+        // The copy carries type and controls, not the paper (the field is
+        // left out), so a theme reaches it as its ink. Its solid glyphs show
+        // the full ink step less rounding: Waves to Tide is 26, measured 29.
+        // Then the opaque hand, with page lights and its stroke disabled.
+        requireThat(sourcePixels.changedPixels >= sourcePixels.opaquePixels * 0.08 &&
+          sourcePixels.maxDelta >= inkDelta(previous.ink, ink) - 2,
           `${previous.id} and ${theme.id} are not distinct page visuals: ${JSON.stringify(sourcePixels)}`)
         requireThat(handPixels.changedPixels >= 100 && handPixels.maxDelta >= 8,
           `${previous.id} → ${theme.id} did not change reflected hand pixels: ${JSON.stringify(handPixels)}`)
@@ -1201,16 +1063,6 @@ async function verifyIdleTap(page) {
   await setPanelCheckbox(page, 'Idle tapping', true)
   await setPanelOpen(page, false)
 
-  await page.emulateMediaFeatures([{ name: 'prefers-reduced-motion', value: 'reduce' }])
-  try {
-    await page.mouse.move(at.x, at.y)
-    await new Promise((resolve) => setTimeout(resolve, authoredTuning.tapIdleDelayMs + 400))
-    const reduced = await readTapBend(page)
-    requireThat(reduced.length === 5 && reduced.every((bend) => bend === 0),
-      `tap: reduced motion still drummed: ${JSON.stringify(reduced)}`)
-  } finally {
-    await page.emulateMediaFeatures([])
-  }
   await setPageMotion(page, true)
   return { startedAfter, stoppedAfter, drumChanged, tipDrift, restChanged: rest.changed, hashes: hashes.size }
 }
@@ -1218,8 +1070,8 @@ async function verifyIdleTap(page) {
 function readHeadingCapture(page) {
   return page.evaluate(() => {
     const native = document.querySelector('.mh-app > .mh-sheet')
-    const wrapper = document.querySelector('[data-marble-page-capture]')
-    const copy = wrapper?.querySelector('.mh-sheet[data-marble-reflection-copy]')
+    const copy = document.querySelector('.mh-sheet:not(.mh-app > .mh-sheet)')
+    const wrapper = copy?.parentElement
     const heading = copy?.querySelector('h1')
     const canvas = wrapper?.closest('canvas')
     const context = canvas?.getContext('2d')
@@ -1247,34 +1099,12 @@ function readHeadingCapture(page) {
         nativeFont.fontWeight === copyFont.fontWeight,
       captureKind: environment?.userData.captureKind,
       captureRevision: environment?.userData.captureRevision,
-      sourceRevision: environment?.userData.sourceRevision,
       sourceWidth: environment?.userData.sourceWidth,
       sourceHeight: environment?.userData.sourceHeight,
       nativeWidth: native.offsetWidth,
       nativeHeight: native.offsetHeight,
     }
   })
-}
-
-function compareHandFrames(page, before, after) {
-  return page.evaluate((before, after) => {
-    if (before.width !== after.width || before.height !== after.height) throw new Error('hand sample resized')
-    let opaquePixels = 0
-    let changedPixels = 0
-    let maxDelta = 0
-    for (let offset = 0; offset < before.pixels.length; offset += 4) {
-      if (before.pixels[offset + 3] < 250 || after.pixels[offset + 3] < 250) continue
-      const delta = Math.max(
-        Math.abs(before.pixels[offset] - after.pixels[offset]),
-        Math.abs(before.pixels[offset + 1] - after.pixels[offset + 1]),
-        Math.abs(before.pixels[offset + 2] - after.pixels[offset + 2]),
-      )
-      opaquePixels++
-      maxDelta = Math.max(maxDelta, delta)
-      if (delta >= 4) changedPixels++
-    }
-    return { opaquePixels, changedPixels, maxDelta }
-  }, before, after)
 }
 
 function measureStrokeFrame(page, body, frame, dpr, widthPx, color = 'magenta') {
@@ -1460,14 +1290,12 @@ async function verifyMirrorIntensity(page) {
   let before
   let after
   try {
-    const previousMap = await stamp()
     await setPanelNumber(page, 'chromeReflectionIntensity', 0)
-    // The trusted click queues a capture at window pointerup. Start just
-    // after that bake, with a full second before another is permitted.
-    await page.waitForFunction((generation) => {
-      const environment = window.__r3f.scene.environment
-      return environment?.userData.captureKind === 'full-page' && environment.userData.generation > generation
-    }, { timeout: 5_000 }, previousMap.generation)
+    // Panel input is outside the copied sheet, so it need not rebake. Start
+    // once the environment is quiet, from whatever bake was last.
+    await settleReflection(page)
+    requireThat(await page.evaluate(() => window.__r3f.scene.environment?.userData.captureKind) === 'full-page',
+      'reflection intensity: the environment is not baked from the full page')
     const dark = await stamp()
     before = await captureMaterialFrame(page)
     await adjust(3)
@@ -1530,12 +1358,12 @@ async function verifyHeadingReflections(page) {
   let changedRevision = source.captureRevision
   try {
     await page.$eval('.mh-app > .mh-sheet h1', (heading) => { heading.style.visibility = 'hidden' })
-    await page.waitForFunction((revision, sourceRevision) => {
+    await page.waitForFunction((revision) => {
       const environment = window.__r3f.scene.environment
-      const heading = document.querySelector('[data-marble-page-capture] h1')
+      const heading = document.querySelector('.mh-sheet:not(.mh-app > .mh-sheet) h1')
       return environment?.userData.captureKind === 'full-page' && environment.userData.captureRevision > revision &&
-        environment.userData.sourceRevision > sourceRevision && heading && getComputedStyle(heading).visibility === 'hidden'
-    }, { timeout: 8_000 }, source.captureRevision, source.sourceRevision)
+        heading && getComputedStyle(heading).visibility === 'hidden'
+    }, { timeout: 8_000 }, source.captureRevision)
     const hidden = await readHeadingCapture(page)
     changedRevision = hidden.captureRevision
     requireThat(hidden.ink < source.ink * 0.1,
@@ -1548,7 +1376,7 @@ async function verifyHeadingReflections(page) {
   } finally {
     await page.$eval('.mh-app > .mh-sheet h1', (heading, visibility) => { heading.style.visibility = visibility }, previous)
     await page.waitForFunction((revision) => window.__r3f.scene.environment?.userData.captureRevision > revision &&
-      getComputedStyle(document.querySelector('[data-marble-page-capture] h1')).visibility !== 'hidden',
+      getComputedStyle(document.querySelector('.mh-sheet:not(.mh-app > .mh-sheet) h1')).visibility !== 'hidden',
     { timeout: 8_000 }, changedRevision)
     if (!(await readPanelCheckbox(page, 'Park hand')).checked) await togglePanelCheckbox(page, 'Park hand')
     await before.dispose()
@@ -1674,7 +1502,7 @@ async function measureReflectionRate(page, fps) {
     const previousColor = heading.style.color
     const started = performance.now()
     const firstGeneration = state.scene.environment.userData.generation
-    const firstSource = state.scene.environment.userData.sourceRevision
+    const firstSource = state.scene.environment.userData.captureRevision
     let previousGeneration = firstGeneration
     let previousPosition = group.position.clone()
     let frames = 0
@@ -1703,7 +1531,7 @@ async function measureReflectionRate(page, fps) {
           resolve({
             elapsedMs, frames, movingBetweenReflections,
             updates: data.generation - firstGeneration,
-            sourceUpdates: data.sourceRevision - firstSource,
+            sourceUpdates: data.captureRevision - firstSource,
           })
           return
         }
@@ -1775,8 +1603,26 @@ async function verifyPanel(port) {
     await page.evaluateOnNewDocument(installShaderProbes)
     await page.evaluateOnNewDocument(installCanvasDrawClock)
     await page.goto(`${origin}/?scene=marble-hand&framed`, { waitUntil: 'domcontentloaded' })
-    await page.waitForSelector(panelSelector, { visible: true, timeout: 30_000 })
     await page.waitForSelector('.mh-app[data-live]', { timeout: 30_000 })
+    // The public page embeds this route. A visitor arrives to a closed panel
+    // and a hand that follows the pointer, with no control touched first.
+    requireThat(!(await isPanelOpen(page)), 'controls: the panel was open on arrival')
+    // Drawn but untouched, the hand stands at its resting point, not at the
+    // visitor's pointer, so the system cursor must stay.
+    await page.waitForFunction(() => Boolean(window.__r3f?.scene.getObjectByName('marble-hand-sculpture')),
+      { timeout: 30_000 })
+    await afterRootFrame(page)
+    await afterRootFrame(page)
+    const untouched = await readHand(page)
+    requireThat(untouched && !untouched.pointerAttribute && untouched.cursor !== 'none',
+      `controls: the system cursor hid before any pointer input: ${JSON.stringify(untouched)}`)
+    const arrival = { x: Math.round(viewport.width * 0.4), y: Math.round(viewport.height * 0.6) }
+    await page.mouse.move(arrival.x, arrival.y)
+    await page.waitForSelector('.mh-app > .mh-sheet[data-marble-hand-pointer]', { timeout: 5_000 })
+      .catch(() => { throw new Error('controls: the hand did not take the pointer on arrival') })
+    await afterRootFrame(page)
+    checkHand(await readHand(page), arrival, 'controls: arrival')
+    await setPanelOpen(page, true)
     await page.waitForFunction(() => Boolean(
       window.__r3f?.scene.getObjectByName('marble-hand-sculpture') &&
       window.__r3f?.scene.getObjectByName('marble-hand-key-light'),
@@ -1808,7 +1654,7 @@ async function verifyPanel(port) {
         `controls: ${name} started ${section.open ? 'open' : 'closed'}`)
     }
     requireThat((await readPanelCheckbox(page, 'Park hand')).checked,
-      'controls: Park hand was not checked on the normal route')
+      'controls: opening the panel did not park the hand')
     requireThat(!(await readPanelCheckbox(page, 'Hold press')).checked,
       'controls: Hold press was checked on arrival')
 
@@ -2040,8 +1886,8 @@ async function verifyPanel(port) {
     if (artifactDirectory) {
       await mkdir(artifactDirectory, { recursive: true })
       await page.screenshot({ path: path.join(artifactDirectory, 'flagged-page.png') })
-      const png = await page.$eval('[data-marble-page-capture]', (wrapper) =>
-        wrapper.closest('canvas').toDataURL('image/png').split(',')[1])
+      const png = await page.$eval('.mh-sheet:not(.mh-app > .mh-sheet)', (copy) =>
+        copy.closest('canvas').toDataURL('image/png').split(',')[1])
       await writeFile(path.join(artifactDirectory, 'full-page-source.png'), Buffer.from(png, 'base64'))
       console.log(`marble-hand artifacts: ${artifactDirectory}`)
     }
@@ -2073,12 +1919,13 @@ async function verifyReflectionUnavailable(port, headless) {
       console.warn('marble-hand no-flag SKIPPED: Chrome exposes HTML-in-canvas without the flag')
       return false
     }
+    await setPanelOpen(page, true)
     await page.waitForSelector(`${panelSelector} [data-marble-reflection-notice]`, { visible: true, timeout: 30_000 })
     await page.waitForFunction(() => Boolean(window.__r3f?.scene.environment), { timeout: 30_000 })
     await observeThemeClicks(page)
     const native = await page.evaluate(() => ({
       sheets: document.querySelectorAll('.mh-app > .mh-sheet').length,
-      copies: document.querySelectorAll('[data-marble-reflection-copy]').length,
+      copies: document.querySelectorAll('.mh-sheet:not(.mh-app > .mh-sheet)').length,
       clear: getComputedStyle(window.__r3f.gl.domElement).pointerEvents === 'none',
       kind: window.__r3f.scene.environment.userData.captureKind,
       notice: document.querySelector('[data-marble-hand-controls] [data-marble-reflection-notice]').textContent,
@@ -2087,7 +1934,7 @@ async function verifyReflectionUnavailable(port, headless) {
       ).length,
     }))
     requireThat(native.sheets === 1 && native.copies === 0 && native.clear && native.kind !== 'full-page' &&
-      native.notice.includes('Needs Chrome.') && native.removed === 0,
+      native.notice.includes('Reflection unavailable.') && native.removed === 0,
     `no-flag page falsely claimed full capture or lost native ownership: ${JSON.stringify(native)}`)
     await setPanelOpen(page, false)
     for (const theme of themes) await selectTheme(page, theme.id)
@@ -2101,6 +1948,19 @@ async function verifyReflectionUnavailable(port, headless) {
     await selectTheme(page, 'waves')
     await selectNativeText(page)
     requireThat(errors.length === 0, `no-flag page errors: ${errors.join('\n')}`)
+
+    // Without capture=none the lab copies the page with snapDOM, which is
+    // what a browser without HTML-in-canvas gets: the full-page reflection.
+    const copied = await plain.newPage()
+    await copied.setViewport(viewport)
+    copied.on('pageerror', (error) => errors.push(String(error)))
+    await copied.goto(`http://127.0.0.1:${port}/?scene=marble-hand&framed`, { waitUntil: 'domcontentloaded' })
+    await copied.waitForFunction(() => window.__r3f?.scene.environment?.userData.captureKind === 'full-page',
+      { timeout: 30_000 }).catch(async () => {
+      throw new Error(`no-flag snapDOM reflection never reached the full page: ${await copied.evaluate(() =>
+        window.__r3f?.scene.environment?.userData.captureKind ?? 'no environment')}`)
+    })
+    requireThat(errors.length === 0, `no-flag snapDOM page errors: ${errors.join('\n')}`)
     return true
   } finally {
     await plain.close()
@@ -2153,7 +2013,6 @@ async function run() {
     page.goto(`http://127.0.0.1:${port}/?scene=marble-hand&framed`, { waitUntil: 'domcontentloaded' }),
   ])
   await page.waitForSelector('.mh-app > .mh-sheet', { visible: true, timeout: 30_000 })
-  await page.waitForSelector(`aside${panelSelector}`, { visible: true, timeout: 30_000 })
   await observeThemeClicks(page)
   await setPageMotion(page, false)
   requireThat((await readColorMotion(page)).state === 'paused',
@@ -2188,8 +2047,10 @@ async function run() {
       (button) => document.activeElement === button),
   'cold Tide click did not keep native focus or produced duplicate events')
   delayAsset = false
+  await watchHandArrival(page)
   await Promise.all(held.map((request) => request.continue()))
   await page.waitForSelector('.mh-app[data-live]', { timeout: 30_000 })
+  await requireHandDrewBeforeLive(page)
   await page.waitForFunction(() => Boolean(window.__r3f?.scene.getObjectByName('marble-hand-sculpture')),
     { timeout: 30_000 })
   await nextPaint(page)
@@ -2248,7 +2109,15 @@ async function run() {
     `one Waves click did not keep native focus or produced duplicate events: ${JSON.stringify(after)}`)
   const selectedCharacters = await selectNativeText(page)
   requireThat(await readThemeClickCount(page) === wavesClicks + 1, 'native text selection activated a theme')
-  const tap = await verifyIdleTap(page)
+  // These demos ignore prefers-reduced-motion, so the hand drums under it
+  // as it does without it.
+  await page.emulateMediaFeatures([{ name: 'prefers-reduced-motion', value: 'reduce' }])
+  let tap
+  try {
+    tap = await verifyIdleTap(page)
+  } finally {
+    await page.emulateMediaFeatures([{ name: 'prefers-reduced-motion', value: 'no-preference' }])
+  }
   if (artifactDirectory) {
     await mkdir(artifactDirectory, { recursive: true })
     await page.mouse.move(viewport.width * 0.53, viewport.height * 0.42)
@@ -2259,14 +2128,15 @@ async function run() {
   requireThat(problems.length === 0, `page errors: ${problems.join('\n')}`)
   await page.close()
   const panel = await verifyPanel(port)
+  const touch = await verifyTouchDrag(browser, port)
   const unavailable = await verifyReflectionUnavailable(port, headless)
   requireThat(hdrRequests.length === 0, `page-derived room requested HDR assets: ${hdrRequests.join(', ')}`)
   console.log(`marble-hand gate ${unavailable ? 'PASSED' : 'PARTIAL'}: native full-page capture; cold cursor ${cold.pageCursor}; ` +
     `one native sheet; ${selectedCharacters} selected characters; no HDR requests; ` +
     `field ${colorMotion.map((result) => `${result.id} ${result.moving.fps}fps ±${result.moving.maxClockError.toFixed(2)}ms`).join(', ')}; ` +
-    `all themes support native click, keyboard, pause/resume, reduced motion; ` +
+    `all themes support native click, keyboard, pause/resume; field and hand move under reduced motion; ` +
     `${panel.themeReflections.length} theme pairs change page and hand pixels (${panel.themeReflections.map((pair) => `${pair.from}/${pair.to}: ${pair.hand.changedPixels}`).join(', ')}); ` +
-    `${mobile[0].viewport}px mobile without overflow in all themes; ` +
+    `${mobile[0].viewport}px mobile without overflow in all themes; touch drag tip error ${touch.error.toFixed(3)}px; ` +
     `tip error ${worstTipError.toFixed(3)}px; height ${authoredTuning.heightPx} → ${pressed.height.toFixed(2)} → ${released.height.toFixed(2)}; ` +
     `lowest stone ${lowestStone.toFixed(2)}px; one trusted Waves click with native focus; ` +
     `panel degree/material/light/reset checks; parked drift ${panel.parkedDrift.toFixed(3)}px; ` +
@@ -2285,7 +2155,7 @@ async function run() {
     `idle tap after ${tap.startedAfter}ms rest, ${tap.hashes} distinct frames and ` +
     `${tap.drumChanged} moving overlay pixels per cycle, fingertip drift ${tap.tipDrift.toFixed(3)}px, ` +
     `flat ${tap.stoppedAfter}ms after a 40px move with ${tap.restChanged} pixels still moving, ` +
-    `off for reduced motion and for the panel switch; ` +
+    `off for the panel switch; ` +
     `marble settings preserved`)
 }
 

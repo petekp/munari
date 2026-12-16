@@ -42,7 +42,7 @@ export const DEMOS = [
     instruction: 'Drag across a few words to select them. Extend the selection across several lines, then click elsewhere to clear it.',
   },
   {
-    id: 'marble-hand', title: 'Marble hand',
+    id: 'marble-hand', title: 'Chrome hand',
     headline: 'A cursor that reflects the page',
     instruction: 'Move your pointer across the page. Change the background and watch the hand’s reflection.',
   },

@@ -168,7 +168,7 @@ export const UNLOCK_ITEMS: readonly UnlockItem[] = [
       'Captured surfaces expose premultiplied color, alpha silhouettes, and frame-matched Surface.Anchor boxes. 3D dials, resize handles, and page-reflecting cursors track responsive DOM with zero 1-frame lag.',
     demos: [
       { id: 'knobs', label: 'Knobs' },
-      { id: 'marble-hand', label: 'Marble hand' },
+      { id: 'marble-hand', label: 'Chrome hand' },
     ],
   },
   {
@@ -351,7 +351,7 @@ export const WHY_SECTIONS: readonly WhySectionItem[] = [
     demoThumb: '/thumbs/selection.jpg',
     demoInstruction: 'Drag across words on the page to select them and watch liquid glass refract and shadow the live text.',
     relatedScenes: [
-      { id: 'marble-hand', label: 'Marble hand' },
+      { id: 'marble-hand', label: 'Chrome hand' },
       { id: 'veil', label: 'Progressive blur veil' },
     ],
     code: ELEMENT_CAPTURE_SNIPPET,

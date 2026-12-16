@@ -24,107 +24,37 @@ import {
   useRef,
   useState,
 } from 'react'
-import { useFrame, useThree } from '@react-three/fiber'
+import { useThree } from '@react-three/fiber'
 import * as THREE from 'three'
-import { getCanvasViewport, LoadingPending, SurfaceCanvas, useCanvasFrame, useRestClock } from '@petepetrash/munari'
+import { getCanvasViewport, Loading, LoadingPending, SurfaceCanvas, useCanvasFrame, useCaptureStatus, useElementCapture, useRestClock } from '@petepetrash/munari'
 import { cameraDistance } from '@petepetrash/munari/advanced'
 import { showChrome } from '../../bareMode'
-import { useReducedMotion } from '../../lib/reducedMotion'
 import { useMarbleHandGeometry } from './marbleHandGeometry'
 import { MarbleOverlayBoundary } from './marbleHandOverlayBoundary'
 import { MarbleHandMaterial } from './marbleHandMaterial'
 import { MarbleHandEnvironment } from './marbleHandEnvironment'
 import { MarbleHandStroke } from './marbleHandStroke'
-import { MarbleHandBackground } from './marbleHandBackground'
-import { MARBLE_HAND_THEMES, type MarbleHandThemeId } from './marbleHandThemes'
-import { MarbleHandPageCapture, createMarblePageCaptureState, type MarblePageCaptureState } from './marbleHandPageCapture'
+import type { MarbleHandThemeId } from './marbleHandThemes'
+import { CataloguePage } from './marbleHandCataloguePage'
+import { MARBLE_PAGE_CAPTURE_EXCLUDE, PublishPageCapture, createMarblePageCaptureState } from './marbleHandPageCapture'
 import {
   FOV,
   buildMarbleHandSupport,
   settleMarbleHandPose,
   marbleHandSafeHeight,
   parkedPoint,
-  pressOnText,
   stepPointer,
 } from './marbleHandPose'
 import { driveMarbleHandTap, marbleHandDrumRuns, marbleHandGestures, type MarbleHandTapState } from './marbleHandTapDrive'
 import { createMarbleHandTapUniforms, type MarbleHandTapUniforms } from './marbleHandTapNodes'
 import { IGNORE_RAYCAST, MarbleLighting, ShadowReceiver } from './marbleHandLighting'
 import { marbleHandRestClock } from './marbleHandRest'
+import { useMarbleHandPointer, type PointerDrive } from './marbleHandPointerInput'
 import { MarbleHandTweaks } from './marbleHandTweaks'
 import { marbleHandTuning, type MarbleHandTuning } from './marbleHandTuning'
 import './marbleHand.css'
 
 const PIXEL_CAMERA = { fov: FOV, position: new THREE.Vector3(0, 0, 1000) }
-
-interface PointerDrive {
-  x: number
-  y: number
-  pressed: boolean
-  /** True from a press that landed on text until that press releases —
-   *  the window in which a selection drag makes the hand pinch. */
-  pinching: boolean
-  /** performance.now() of the last trusted pointer event. Drives the idle tap. */
-  movedAt: number
-}
-
-// ── page retained by the DOM ──────────────────────────────────────────
-
-function CataloguePage({
-  page,
-  width,
-  height,
-  selected,
-  pointer,
-  colorMotion,
-  reducedMotion,
-  tuning,
-  onSelect,
-}: {
-  page: React.RefObject<HTMLElement | null>
-  width: number
-  height: number
-  selected: MarbleHandThemeId
-  pointer: boolean
-  colorMotion: boolean
-  reducedMotion: boolean
-  tuning: MarbleHandTuning
-  onSelect: (id: MarbleHandThemeId) => void
-}) {
-  return (
-    <main ref={page} className="mh-sheet" data-theme={selected} data-motion={colorMotion ? 'running' : 'paused'} data-marble-hand-pointer={pointer || undefined} style={{ width, height }}>
-      <div className="mh-atmosphere" aria-hidden="true">
-        {/* No key: remounting would drop the field's renderer on every theme. */}
-        <MarbleHandBackground theme={selected} motion={colorMotion} reducedMotion={reducedMotion} tuning={tuning} />
-      </div>
-      <section className="mh-themes" aria-label="Background themes">
-        {MARBLE_HAND_THEMES.map((theme) => (
-          <button
-            key={theme.id}
-            type="button"
-            className="mh-theme-button"
-            data-theme-option={theme.id}
-            data-selected={selected === theme.id || undefined}
-            aria-pressed={selected === theme.id}
-            onClick={() => onSelect(theme.id)}
-          >
-            <span className="mh-theme-preview" data-preview={theme.id} style={{ backgroundColor: theme.color }} aria-hidden="true" />
-            <span className="mh-theme-copy">
-              <strong>{theme.name}</strong>
-              <small>{theme.note}</small>
-            </span>
-            <span className="mh-theme-state" aria-hidden="true">{selected === theme.id ? '●' : '↗'}</span>
-          </button>
-        ))}
-      </section>
-
-      <section className="mh-intro">
-        <h1>Point<br />of view.</h1>
-      </section>
-
-    </main>
-  )
-}
 
 const OVERLAY_CANVAS_ID = 'marble-hand-overlay'
 
@@ -148,7 +78,6 @@ function PixelPerfect() {
 
 function MarblePointer({
   drive,
-  reducedMotion,
   tuning,
   parked,
   previewPressed,
@@ -157,7 +86,6 @@ function MarblePointer({
   onMount,
 }: {
   drive: React.RefObject<PointerDrive>
-  reducedMotion: boolean
   tuning: MarbleHandTuning
   parked: boolean
   previewPressed: boolean
@@ -178,7 +106,7 @@ function MarblePointer({
   const drumWake = useRef(0)
   // The overlay canvas draws on demand. A change to what the pose aims at is
   // a frame request; the pointer handlers in MarbleHand make their own.
-  useEffect(() => { invalidate() }, [invalidate, parked, previewPressed, reducedMotion, tuning])
+  useEffect(() => { invalidate() }, [invalidate, parked, previewPressed, tuning])
   useEffect(() => () => clearTimeout(drumWake.current), [])
   // SAFETY: PixelPerfect narrows and configures this same authored
   // perspective camera. The z position is the scale term that compensates
@@ -215,7 +143,7 @@ function MarblePointer({
     const y = parked ? preview.y : pointer.y - view.top
     const pressed = previewPressed || (!parked && pointer.pressed)
     const { dx, dy } = stepPointer(state, x, y)
-    const motion = tuning.motionEnabled && !reducedMotion && !parked
+    const motion = tuning.motionEnabled && !parked
 
     const targetRx = motion
       ? THREE.MathUtils.clamp(dy * tuning.velocityTilt, -tuning.maxTilt, tuning.maxTilt)
@@ -295,21 +223,30 @@ function MarblePointer({
 // ── scene ─────────────────────────────────────────────────────────────
 
 export function MarbleHandApp() {
-  const reducedMotion = useReducedMotion()
   const page = useRef<HTMLElement>(null)
-  const origin = useMemo(() => new THREE.Vector3(0, 0, marbleHandTuning.heightPx), [])
-  const capture = useMemo(createMarblePageCaptureState, [])
-  const [reflection, setReflection] = useState<MarblePageCaptureState['status']>('waiting')
-  const [hand, setHand] = useState<THREE.Mesh | null>(null)
-  const [rendererLost, setRendererLost] = useState(false)
+  // `live`: the reflection follows a page change from anywhere, not only one
+  // the visitor made, as a page whose content arrives from data needs.
+  const pageCapture = useElementCapture({ exclude: MARBLE_PAGE_CAPTURE_EXCLUDE, live: true })
+  const reflection = useCaptureStatus(pageCapture).status
   const [overlayFailed, setOverlayFailed] = useState(false)
   const failOverlay = useCallback(() => setOverlayFailed(true), [])
+  // Only the overlay draws the copy, so a failed overlay stops copying.
+  const sheetRef = useCallback((sheet: HTMLElement | null) => {
+    page.current = sheet
+    pageCapture.ref(overlayFailed ? null : sheet)
+  }, [pageCapture, overlayFailed])
+  const origin = useMemo(() => new THREE.Vector3(0, 0, marbleHandTuning.heightPx), [])
+  const capture = useMemo(createMarblePageCaptureState, [])
+  const [hand, setHand] = useState<THREE.Mesh | null>(null)
+  const [rendererLost, setRendererLost] = useState(false)
+  const [handDrawn, setHandDrawn] = useState(false)
+  const markHandDrawn = useCallback(() => setHandDrawn(true), [])
   const [tuning, setTuning] = useState<MarbleHandTuning>(marbleHandTuning)
-  const [parked, setParked] = useState(showChrome)
+  const [parked, setParked] = useState(false)
   const [previewPressed, setPreviewPressed] = useState(false)
   const [colorPaused, setColorPaused] = useState(false)
   const toggleColorMotion = useCallback(() => setColorPaused((paused) => !paused), [])
-  const colorMotion = !reducedMotion && !colorPaused
+  const colorMotion = !colorPaused
   // oxlint-disable-next-line lab-scenes/no-window-size -- the catalogue sheet is sized to the window; the scene reads its own canvas size
   const [box, setBox] = useState(() => ({ width: window.innerWidth, height: window.innerHeight }))
   const [selected, setSelected] = useState<MarbleHandThemeId>('waves')
@@ -346,79 +283,32 @@ export function MarbleHandApp() {
     return () => window.removeEventListener('resize', measure)
   }, [])
 
-  useEffect(() => {
-    const move = (event: PointerEvent) => {
-      if (!event.isTrusted) return
-      lastPointer.current.x = event.clientX
-      lastPointer.current.y = event.clientY
-      if (parked || (event.target instanceof Element && event.target.closest('[data-marble-hand-controls]'))) return
-      drive.current.x = event.clientX
-      drive.current.y = event.clientY
-      drive.current.movedAt = event.timeStamp
-      wakeOverlay.current()
-    }
-    const down = (event: PointerEvent) => {
-      if (!event.isTrusted) return
-      lastPointer.current.x = event.clientX
-      lastPointer.current.y = event.clientY
-      if (parked || (event.target instanceof Element && event.target.closest('[data-marble-hand-controls]'))) return
-      drive.current.x = event.clientX
-      drive.current.y = event.clientY
-      drive.current.pressed = true
-      drive.current.pinching = pressOnText(event.clientX, event.clientY)
-      drive.current.movedAt = event.timeStamp
-      wakeOverlay.current()
-    }
-    const release = () => {
-      drive.current.pressed = false
-      drive.current.pinching = false
-      drive.current.movedAt = performance.now()
-      wakeOverlay.current()
-    }
-    // A drag that starts beside a headline still selects its words; the
-    // moment a real range exists, the fingers close on it.
-    const selection = () => {
-      if (drive.current.pressed && !(document.getSelection()?.isCollapsed ?? true)) {
-        drive.current.pinching = true
-        wakeOverlay.current()
-      }
-    }
-    document.addEventListener('selectionchange', selection)
-    window.addEventListener('pointermove', move, { capture: true, passive: true })
-    window.addEventListener('pointerdown', down, { capture: true, passive: true })
-    window.addEventListener('pointerup', release, { capture: true, passive: true })
-    window.addEventListener('pointercancel', release, { capture: true, passive: true })
-    window.addEventListener('blur', release)
-    return () => {
-      window.removeEventListener('pointermove', move, { capture: true })
-      window.removeEventListener('pointerdown', down, { capture: true })
-      window.removeEventListener('pointerup', release, { capture: true })
-      window.removeEventListener('pointercancel', release, { capture: true })
-      window.removeEventListener('blur', release)
-      document.removeEventListener('selectionchange', selection)
-    }
-  }, [parked])
+  const pointerKnown = useMarbleHandPointer({ parked, drive, lastPointer, wakeOverlay })
 
   const choose = useCallback((id: MarbleHandThemeId) => {
     setSelected(id)
   }, [])
 
-  const handReady = hand !== null && !rendererLost && !overlayFailed
+  // The browser cursor hides only once the hand is on screen and stands on
+  // the pointer. A mounted mesh can wait on its model and pipelines for a
+  // second after the page shows, and before the first pointer event the
+  // hand stands at its resting point, not where the pointer is.
+  const handReady = hand !== null && handDrawn && !rendererLost && !overlayFailed
+  const handFollows = handReady && pointerKnown && !parked
   const content = useMemo(
     () => (
       <CataloguePage
-        page={page}
+        sheetRef={sheetRef}
         width={box.width}
         height={box.height}
         selected={selected}
-        pointer={handReady && !parked}
+        pointer={handFollows}
         colorMotion={colorMotion}
-        reducedMotion={reducedMotion}
         tuning={tuning}
         onSelect={choose}
       />
     ),
-    [box.height, box.width, choose, selected, handReady, parked, colorMotion, reducedMotion, tuning],
+    [box.height, box.width, choose, selected, handFollows, colorMotion, sheetRef, tuning],
   )
   const controls = showChrome ? (
     <MarbleHandTweaks
@@ -432,7 +322,6 @@ export function MarbleHandApp() {
       previewPressed={previewPressed}
       onPreviewPressed={setPreviewPressed}
       colorMotion={colorMotion}
-      reducedMotion={reducedMotion}
       onToggleColorMotion={toggleColorMotion}
       reflection={reflection}
     />
@@ -442,6 +331,7 @@ export function MarbleHandApp() {
     <div className="mh-app" data-live={handReady || undefined} data-reflection-source={reflection}>
       {content}
       <MarbleOverlayBoundary onFailure={failOverlay}>
+      <Loading onLoaded={markHandDrawn}>
       <SurfaceCanvas
         softwareRendering="allow"
         id={OVERLAY_CANVAS_ID}
@@ -464,15 +354,13 @@ export function MarbleHandApp() {
         }}
       >
         <PixelPerfect />
-        <MarbleHandPageCapture page={page} target={capture} />
-        <ReflectionStatus capture={capture} onStatus={setReflection} />
+        <PublishPageCapture capture={pageCapture} target={capture} />
         <MarbleLighting tuning={tuning} />
         <MarbleHandEnvironment page={page} origin={origin} tuning={tuning} capture={capture} theme={selected} />
         <ShadowReceiver visible={tuning.shadowsEnabled} />
         <Suspense fallback={<LoadingPending label="hand model" />}>
             <MarblePointer
               drive={drive}
-              reducedMotion={reducedMotion}
               tuning={tuning}
               parked={parked}
               previewPressed={previewPressed}
@@ -483,22 +371,10 @@ export function MarbleHandApp() {
         </Suspense>
         {hand ? <MarbleHandStroke hand={hand} tuning={tuning} tap={tap} /> : null}
       </SurfaceCanvas>
+      </Loading>
       </MarbleOverlayBoundary>
 
       {controls}
     </div>
   )
-}
-
-function ReflectionStatus({ capture, onStatus }: {
-  capture: MarblePageCaptureState
-  onStatus: (status: MarblePageCaptureState['status']) => void
-}) {
-  const previous = useRef(capture.status)
-  useFrame(() => {
-    if (capture.status === previous.current) return
-    previous.current = capture.status
-    onStatus(capture.status)
-  })
-  return null
 }

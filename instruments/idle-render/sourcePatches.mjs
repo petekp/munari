@@ -72,6 +72,13 @@ export const sourcePatches = [
     edits: [lightRenderer],
   },
   {
+    // Marble hand draws its page field with its own WebGPURenderer, beside the overlay's SurfaceCanvas.
+    probe: 'idle-render',
+    file: 'apps/lab/src/scenes/marble-hand/marbleHandBackground.tsx',
+    prefix: lightPrefix,
+    edits: [lightRenderer],
+  },
+  {
     probe: 'idle-render',
     file: 'packages/react/src/primitives/surface/surfaceRendererFactory.ts',
     edits: [{

@@ -8,11 +8,11 @@
 // itself. This environment reads layout only at DOM change boundaries and
 // captures the full page from the moving hand at a separate update rate. The
 // initial field-only reflection omitted all headings and labels; those now
-// come from the browser's actual paint through CaptureContent.
+// come from the browser's actual paint through useElementCapture.
 //
 // The second fault, 2026-08-31: the page's colour now comes from a canvas,
-// and cloneNode gives a blank one, so the capture carries transparent pixels
-// where the field used to be. This scene draws that field itself, from the
+// and a copied canvas paints nothing, so the page copy leaves the field's
+// layer out and carries transparent pixels there. This scene draws that field itself, from the
 // same node graph and the same published second as the page canvas, on a plane
 // directly behind the captured page.
 //
@@ -56,7 +56,8 @@ const FLAT_HEIGHT = 80
 // smaller colour-field map remains sufficient for the room's soft bounce.
 const REFLECTION_FACE_SIZE = 256
 const ROOM_RADIUS = 10000
-const FIELDS = '.mh-themes, .mh-theme-button, .mh-theme-preview'
+// The paper colour is painted by `.mh-atmosphere`, not the sheet (marbleHandCataloguePage.tsx).
+const FIELDS = '.mh-atmosphere, .mh-themes, .mh-theme-button, .mh-theme-preview'
 const BOUNDARIES = ['pointerover', 'pointerout', 'pointerdown', 'pointerup', 'pointercancel', 'focusin', 'focusout']
 
 interface EnvironmentState {
@@ -381,8 +382,6 @@ export function MarbleHandEnvironment({ page, origin, tuning, capture, theme }: 
     state.target.texture.name = 'marble-hand-page-environment'
     state.target.texture.userData.captureKind = fullPage ? 'full-page' : 'room-only'
     state.target.texture.userData.captureRevision = capture.revision
-    state.target.texture.userData.sourceRevision = capture.sourceRevision
-    state.target.texture.userData.sourceSignature = `${capture.sourceRevision}:${capture.revision}`
     state.target.texture.userData.sourceWidth = capture.width
     state.target.texture.userData.sourceHeight = capture.height
     state.target.texture.userData.backgroundTheme = theme

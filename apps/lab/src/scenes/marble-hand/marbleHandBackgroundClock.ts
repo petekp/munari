@@ -20,7 +20,6 @@ export interface MarbleBackgroundClock {
   running(): boolean
   pause(nowMs?: number): void
   resume(nowMs?: number): void
-  freezeAt(seconds: number): void
   /**
    * Take every published value, starting with the current one. Reading
    * `now()` from a second render loop would lag by a frame whenever that
@@ -60,11 +59,6 @@ export function createMarbleBackgroundClock(readMs: () => number = () => perform
       if (startedMs !== null) return
       startedMs = nowMs
     },
-    freezeAt(seconds) {
-      held = seconds
-      startedMs = null
-      publish(seconds)
-    },
     subscribe(listener) {
       listeners.add(listener)
       listener(published)
@@ -72,7 +66,3 @@ export function createMarbleBackgroundClock(readMs: () => number = () => perform
     },
   }
 }
-
-// The still every reduced-motion reader sees. Chosen because all three
-// fields have left their t = 0 symmetry by then and none is mid-sweep.
-export const MARBLE_BACKGROUND_REDUCED_TIME = 37.5

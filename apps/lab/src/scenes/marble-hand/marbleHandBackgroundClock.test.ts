@@ -41,19 +41,6 @@ describe('the marble background clock', () => {
     expect(clock.sample(7000)).toBeCloseTo(2, 10)
   })
 
-  it('freezes at an exact second and stays there under any wall time', () => {
-    const clock = createMarbleBackgroundClock()
-    clock.resume(0)
-    clock.sample(2000)
-    clock.freezeAt(37.5)
-    expect(clock.now()).toBe(37.5)
-    expect(clock.running()).toBe(false)
-    expect(clock.sample(90_000)).toBe(37.5)
-    // A resume after a freeze counts from the frozen still, not from zero.
-    clock.resume(90_000)
-    expect(clock.sample(91_000)).toBeCloseTo(38.5, 10)
-  })
-
   it('hands every published value to a subscriber, current one first', () => {
     const clock = createMarbleBackgroundClock()
     clock.resume(0)
@@ -62,10 +49,9 @@ describe('the marble background clock', () => {
     const stop = clock.subscribe((seconds) => seen.push(seconds))
     clock.sample(2000)
     clock.pause(3000)
-    clock.freezeAt(37.5)
     stop()
     clock.sample(9000)
-    expect(seen).toEqual([1, 2, 3, 37.5])
+    expect(seen).toEqual([1, 2, 3])
   })
 
   it('starts held at zero, so a page that never renders reflects a still', () => {

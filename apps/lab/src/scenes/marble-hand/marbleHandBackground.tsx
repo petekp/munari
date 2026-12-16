@@ -21,7 +21,6 @@ import { useLatest } from '../../lib/useLatest'
 import * as THREE from 'three'
 import { DirectRenderPipeline, WebGPURenderer } from 'three/webgpu'
 import { takeRendererFrames, type RendererFrames } from '@petepetrash/munari/advanced'
-import { MARBLE_BACKGROUND_REDUCED_TIME } from './marbleHandBackgroundClock'
 import { createMarbleBackgroundMaterial, setMarbleBackgroundFrame, type MarbleBackgroundMaterial } from './marbleHandBackgroundNodes'
 import { marbleBackgroundClock, marbleHandRestClock } from './marbleHandRest'
 import type { MarbleHandThemeId } from './marbleHandThemes'
@@ -135,14 +134,7 @@ function hashFrame(canvas: HTMLCanvasElement): number {
   return hash >>> 0
 }
 
-function applyMotion(state: FieldState, motion: boolean, reducedMotion: boolean): (() => void) | undefined {
-  if (reducedMotion) {
-    // One still, at a second where no field sits on its t = 0 symmetry.
-    marbleBackgroundClock.freezeAt(MARBLE_BACKGROUND_REDUCED_TIME)
-    state.stop()
-    state.draw()
-    return
-  }
+function applyMotion(state: FieldState, motion: boolean): (() => void) | undefined {
   if (!motion) {
     marbleBackgroundClock.pause()
     state.stop()
@@ -154,10 +146,9 @@ function applyMotion(state: FieldState, motion: boolean, reducedMotion: boolean)
   return () => state.stop()
 }
 
-export function MarbleHandBackground({ theme, motion, reducedMotion, tuning }: {
+export function MarbleHandBackground({ theme, motion, tuning }: {
   theme: MarbleHandThemeId
   motion: boolean
-  reducedMotion: boolean
   tuning: MarbleHandTuning
 }) {
   const host = useRef<HTMLDivElement>(null)
@@ -173,7 +164,7 @@ export function MarbleHandBackground({ theme, motion, reducedMotion, tuning }: {
   const tuningRef = useLatest(tuning)
   // The motion effect runs at mount, before the renderer is ready, so the
   // ready handler applies whatever motion holds by then.
-  const motionRef = useLatest({ motion, reducedMotion })
+  const motionRef = useLatest({ motion })
 
   useLayoutEffect(() => {
     const box = host.current
@@ -294,7 +285,7 @@ export function MarbleHandBackground({ theme, motion, reducedMotion, tuning }: {
         observer.observe(box)
         resize()
         window.__marbleBackground = state.handle
-        applyMotion(state, motionRef.current.motion, motionRef.current.reducedMotion)
+        applyMotion(state, motionRef.current.motion)
       },
       () => {
         // Neither WebGPU nor WebGL 2 in the page. The CSS gradient below is
@@ -332,7 +323,7 @@ export function MarbleHandBackground({ theme, motion, reducedMotion, tuning }: {
 
   useEffect(() => () => state.mesh.geometry.dispose(), [state])
 
-  // A paused or reduced-motion field still has to show a slider's change.
+  // A paused field still has to show a slider's change.
   useEffect(() => {
     if (state.renderer) state.draw()
   }, [state, tuning])
@@ -346,8 +337,8 @@ export function MarbleHandBackground({ theme, motion, reducedMotion, tuning }: {
 
   useEffect(() => {
     if (!state.renderer) return
-    return applyMotion(state, motion, reducedMotion)
-  }, [state, motion, reducedMotion])
+    return applyMotion(state, motion)
+  }, [state, motion])
 
   return <div ref={host} className="mh-background" data-visualization={theme} data-fallback={degraded || undefined} />
 }

@@ -20,7 +20,7 @@
 import { createRestClock } from '@petepetrash/munari'
 import { createMarbleBackgroundClock } from './marbleHandBackgroundClock'
 
-export const marbleHandRestClock = createRestClock()
+export const marbleHandRestClock = createRestClock({ reducedMotion: 'play' })
 
 // One background clock per document. The page canvas and the environment's
 // reflection copy are separate React trees, so a prop or context could not

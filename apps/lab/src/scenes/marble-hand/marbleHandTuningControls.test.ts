@@ -5,7 +5,8 @@
 // normalization, so native number editing and sliders share one conversion.
 
 import { describe, expect, it } from 'vitest'
-import { MARBLE_HAND_GROUPS, marbleHandTuning, normalizeMarbleHandInput, normalizeMarbleHandTuning, type MarbleHandNumberKey } from './marbleHandTuning'
+import { marbleHandTuning, type MarbleHandNumberKey } from './marbleHandTuning'
+import { MARBLE_HAND_GROUPS, normalizeMarbleHandInput, normalizeMarbleHandTuning } from './marbleHandTuningControls'
 
 function controlFor(key: MarbleHandNumberKey) {
   const control = MARBLE_HAND_GROUPS.flatMap((group) => group.controls).find((item) => item.key === key)
@@ -25,6 +26,12 @@ describe('marble-hand numeric controls', () => {
     expect(restored.tapEnabled).toBe(false)
     expect(raw.scale).toBe(99)
     expect(normalizeMarbleHandTuning(marbleHandTuning)).toEqual(marbleHandTuning)
+  })
+
+  it('restores a stored shadow map size the panel offers and drops one it does not', () => {
+    expect(marbleHandTuning.shadowMapSize).not.toBe(4096)
+    expect(normalizeMarbleHandTuning({ ...marbleHandTuning, shadowMapSize: 4096 }).shadowMapSize).toBe(4096)
+    expect(normalizeMarbleHandTuning({ ...marbleHandTuning, shadowMapSize: 3000 }).shadowMapSize).toBe(marbleHandTuning.shadowMapSize)
   })
 
   it('snaps typed precision to the same step the light field displays', () => {

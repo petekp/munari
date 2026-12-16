@@ -21,6 +21,14 @@
   cursor: none;
 }
 
+/* A finger drives the hand the way a mouse does. Without this the browser
+   claims a one-finger drag for panning and cancels the pointer after a few
+   px. Set before the first touch, since the browser reads it at touch start;
+   pinch zoom stays available. */
+.mh-sheet {
+  touch-action: pinch-zoom;
+}
+
 .mh-sheet {
   --mh-ink: #17251f;
   --mh-paper: #f4a9cf;
@@ -40,7 +48,6 @@
   grid-template-rows: minmax(0, 1fr);
   padding: clamp(24px, 3.2vw, 52px);
   overflow: hidden;
-  background: var(--mh-paper);
   color: var(--mh-ink);
   font: 16px/1.5 var(--body);
 }
@@ -55,12 +62,16 @@
   --mh-ink: #302242;
 }
 
+/* The paper sits here, not on the sheet: the reflection's copy of the sheet
+   leaves this layer out, so the copy shows only type and controls over the
+   field the reflection scene draws behind them. */
 .mh-atmosphere {
   position: absolute;
   inset: 0;
   z-index: -1;
   overflow: hidden;
   pointer-events: none;
+  background: var(--mh-paper);
 }
 
 .mh-intro {
@@ -92,15 +103,15 @@
   appearance: none;
   box-sizing: border-box;
   display: grid;
-  grid-template-columns: minmax(36px, 0.32fr) minmax(0, 1fr) auto;
+  grid-template-columns: minmax(36px, 0.32fr) minmax(0, 1fr);
   min-height: 64px;
   margin: 0;
   border: 1px solid color-mix(in srgb, var(--mh-ink) 42%, transparent);
   border-radius: 2px;
   padding: 5px;
   /* Translucent over the shader field; the blur is what reads as glass.
-   * The reflection capture redraws the field itself, so a blank spot
-   * behind these buttons in the clone only softens the paper colour. */
+   * The page copy leaves the field out and the reflection draws it behind
+   * the copy, so in the reflection these buttons blur nothing. */
   background: color-mix(in srgb, var(--mh-control) 55%, transparent);
   -webkit-backdrop-filter: blur(16px) saturate(1.25);
   backdrop-filter: blur(16px) saturate(1.25);
@@ -110,8 +121,7 @@
   pointer-events: auto;
 }
 
-.mh-theme-button:hover,
-.mh-theme-button[data-hover] {
+.mh-theme-button:hover {
   background: var(--mh-control-hover);
   box-shadow: inset 0 0 0 2px var(--mh-ink);
 }
@@ -120,14 +130,12 @@
   box-shadow: inset 0 0 0 2px var(--mh-ink);
 }
 
-.mh-theme-button:active,
-.mh-theme-button[data-active] {
+.mh-theme-button:active {
   background: var(--mh-ink);
   color: var(--mh-control-active-ink);
 }
 
-.mh-theme-button:focus-visible,
-.mh-theme-button[data-focus-visible] {
+.mh-theme-button:focus-visible {
   outline: 3px solid var(--mh-ink);
   outline-offset: 3px;
 }
@@ -156,12 +164,6 @@
     conic-gradient(from 20deg at 45% 50%, #efa173 0deg 60deg, #ddb0df 60deg 120deg, #abd6dc 120deg 185deg, #f5dc9c 185deg 245deg, #a3bed6 245deg 310deg, #efa173 310deg);
 }
 
-.mh-theme-state {
-  align-self: start;
-  padding: 5px 4px 0 0;
-  font: 700 12px/1 var(--body);
-}
-
 .mh-theme-copy {
   display: flex;
   flex-direction: column;
@@ -186,7 +188,6 @@
   .mh-intro h1 { font-size: clamp(66px, 23vw, 150px); }
   .mh-themes { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
   .mh-theme-button { min-height: 62px; grid-template-columns: minmax(0, 1fr); }
-  .mh-theme-state { display: none; }
   .mh-theme-copy { padding: 5px 7px; }
   .mh-theme-copy strong { font-size: 14px; }
   .mh-theme-copy small { display: none; }

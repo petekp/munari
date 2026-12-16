@@ -20,8 +20,9 @@ it adds no scene probe fields. The standard Chrome/capability skip policy and
 and the full-reflection-unavailable notice inside the tweak panel. The
 panel's background pause control must also work before the hand loads.
 
-A second page opens the normal route and tests its native tweak panel:
-parked preview, live degree inputs, scale, material and lighting updates,
+A second page opens the normal route, which the public site embeds. The panel
+must arrive closed, and the first pointer move must hand the cursor to the
+hand. It then tests the native tweak panel: opening it parks the preview, live degree inputs, scale, material and lighting updates,
 typed-value precision, copied values, reset, hold-press, and close/reopen.
 Editing the panel must leave the preview still and add no theme-button clicks.
 Click accounting is owned by the probe; the page has no contact counter.
@@ -46,8 +47,8 @@ rest the drum must start, at least two of three frames a third of a period
 apart must differ, and at least 300 overlay pixels must move across the cycle
 while the projected index fingertip stays within 0.5 CSS px. A 40 px pointer
 move must flatten all three bends within 500 ms, after which repeated moves to
-one point hold the pose still and the overlay must stop changing. Reduced
-motion and the panel's Idle tapping switch must each leave the fingers flat.
+one point hold the pose still and the overlay must stop changing. The
+panel's Idle tapping switch must leave the fingers flat.
 Pose, height and every projected vertex stay correct when the vertex patch is
 missing, so only the pixel clause can see that failure.
 
@@ -58,7 +59,8 @@ Reflection pixel checks disable the stroke so it cannot supply false evidence.
 The moving poster is a second renderer's canvas inside the page, so the checks
 are about two renderers agreeing rather than about CSS animations. The
 canvas must exist in the native sheet with a live context (never the CSS
-gradient fallback), and the capture must hold exactly one blank clone of it.
+gradient fallback), and it must be the page's only field canvas: the capture
+leaves the atmosphere out.
 While running, the field's frame counter and a pixel hash read back from a
 freshly drawn frame must both advance, the reflection must keep baking, and
 the page must not reclone itself per frame. The environment's copy of the
@@ -66,8 +68,8 @@ field must sit within 1ms of the page canvas's published second — it
 measures 0.00ms, because both read the same number. Pause color must stop
 the frame counter, hold the second, bake once and stop, hold that second
 against a full wall second, then resume from it rather than from wall time.
-Reduced motion must draw one still at a fixed second and hold it in both
-renderers. Theme changes must move the page canvas and the reflected plane
+The demos ignore prefers-reduced-motion, so the field must still move
+under it. Theme changes must move the page canvas and the reflected plane
 to the same shader together. Mouse and keyboard input must activate the
 actual theme buttons. Each theme pair must change the captured page and
 opaque hand pixels without changing the hand's mesh, geometry, or pose.
