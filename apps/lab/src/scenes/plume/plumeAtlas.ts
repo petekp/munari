@@ -10,7 +10,7 @@
 // in the frame the unit releases, after which no capture reaches the region.
 //
 // The faults this guards, measured 2026-12-15 on the M2: an unflipped copy
-// on WebGPU sampled alpha 0 at every grain, and an implicit-derivative sample
+// sampled alpha 0 at every grain, on WebGPU and then on WebGL 2, and an implicit-derivative sample
 // drew a one-texel line of alpha 165 along each region's left and bottom
 // edge. Ownership: this module owns the atlas's sizes, the region a rect
 // copies into, and the copy pass. plumePoolLaw places regions on shelves;
@@ -139,12 +139,13 @@ export type InkCopy = ReturnType<typeof createInkCopy>
  * centre samples a capture texel centre, and writes nothing but zero outside
  * the unit's ink.
  *
- * Atlas v counts rows the way the grain material's sampler reads them: from
- * the top on WebGPU, from the bottom on WebGL. Clip-space +y is the top on
- * both, so the copy flips y on WebGPU. Without it the M2 bisect, 2026-12-15,
- * sampled alpha 0 at every grain while the ink sat at 1 − v.
+ * Atlas v counts rows from the top on both backends: Three's WebGL backend
+ * flips v when it samples a render target, to read as WebGPU does. Clip-space
+ * +y is the top on both, so the copy flips y on both. Flipped on WebGPU only,
+ * the M2 diagnostic, 2026-12-15, drew no grain on WebGL 2: 0 visible pixels
+ * over 3,300 live grains, against 7,073 with the flip.
  */
-export function createInkCopy(coordinateSystem: THREE.CoordinateSystem) {
+export function createInkCopy() {
   const quad = new THREE.InstancedBufferGeometry()
   quad.setAttribute('position', new THREE.BufferAttribute(new Float32Array([0, 0, 0, 1, 0, 0, 1, 1, 0, 0, 1, 0]), 3))
   quad.setIndex([0, 1, 2, 0, 2, 3])
@@ -161,8 +162,7 @@ export function createInkCopy(coordinateSystem: THREE.CoordinateSystem) {
   const material = new MeshBasicNodeMaterial({ blending: THREE.NoBlending, depthTest: false, depthWrite: false, side: THREE.DoubleSide })
   const corner = positionGeometry.xy
   const atlasUv = attribute<'vec4'>('aTarget', 'vec4')
-  const rowDirection = coordinateSystem === THREE.WebGPUCoordinateSystem ? vec2(1, -1) : vec2(1, 1)
-  material.vertexNode = vec4(atlasUv.xy.add(corner.mul(atlasUv.zw.sub(atlasUv.xy))).mul(2).sub(1).mul(rowDirection), 0, 1)
+  material.vertexNode = vec4(atlasUv.xy.add(corner.mul(atlasUv.zw.sub(atlasUv.xy))).mul(2).sub(1).mul(vec2(1, -1)), 0, 1)
   const box = attribute<'vec4'>('aSource', 'vec4')
   const sourceUv = varying(box.xy.add(corner.mul(box.zw.sub(box.xy))))
   const inkBox = varying(attribute<'vec4'>('aInkBox', 'vec4'))

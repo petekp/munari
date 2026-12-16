@@ -6,12 +6,16 @@
 // The regression budget, 2026-08-31: append, middle edit, duplicate words,
 // rearm, phase boundaries, and character mode — grapheme
 // clusters, identity through a middle insertion, and one clock per letter.
-// 2026-12-15: a typed letter beside an identical one, bounded by the caret.
+// 2026-12-15: a typed letter beside an identical one, bounded by the caret,
+// and a letter typed over an evaporated selection, bounded by where the
+// selection started.
 // Ownership: this suite pins pure scene behavior; browser evidence must
 // still judge typography and air.
 
 import { describe, expect, it } from 'vitest'
 import {
+  OPEN_HOLD,
+  armOpenUnits,
   nextTimelineBoundary,
   rearmUnits,
   reconcileUnits,
@@ -108,16 +112,49 @@ describe('plume character identity', () => {
   it('gives a typed letter its own clock when it matches the letter after the caret', () => {
     const first = reconcileUnits([], 'time', 'character', 0, 500, 0)
     const typed = reconcileUnits(first.units, 'timee', 'character', 9000, 500, first.nextId,
-      { before: 'time', caret: 4 })
+      { before: 'time', start: 3, caret: 4 })
     expect(typed.units.map((unit) => unit.releaseAt)).toEqual([500, 500, 500, 9500, 500])
     expect(typed.units[4]?.id).toBe(first.units[3]?.id)
   })
 
-  it('keeps clocks outside a replaced selection and pairs inside it', () => {
+  it('keeps clocks outside a replaced selection', () => {
     const first = reconcileUnits([], 'a quiet air', 'word', 0, 500, 0)
     const replaced = reconcileUnits(first.units, 'a still quiet air', 'word', 700, 500, first.nextId,
-      { before: 'a quiet air', caret: 8 })
+      { before: 'a quiet air', start: 2, caret: 8 })
     expect(replaced.units.map((unit) => unit.text)).toEqual(['a', 'still', 'quiet', 'air'])
     expect(replaced.units.map((unit) => unit.releaseAt)).toEqual([500, 1200, 500, 500])
+  })
+
+  it('holds composed letters until the composition ends, then gives them a full hold', () => {
+    const first = reconcileUnits([], 'a', 'character', 0, 500, 0)
+    const composed = reconcileUnits(first.units, 'ak', 'character', 100, OPEN_HOLD, first.nextId,
+      { before: 'a', start: 1, caret: 2 })
+    const committed = reconcileUnits(composed.units, 'aか', 'character', 9000, OPEN_HOLD, composed.nextId,
+      { before: 'ak', start: 1, caret: 2 })
+    expect(committed.units.map((unit) => unit.releaseAt)).toEqual([500, OPEN_HOLD])
+    expect(nextTimelineBoundary(committed.units.slice(1), 9000, 700)).toBeNull()
+    expect(armOpenUnits(committed.units, 9100, 500).map((unit) => unit.releaseAt)).toEqual([500, 9600])
+  })
+
+  it('gives a letter typed over an evaporated selection a fresh clock', () => {
+    const first = reconcileUnits([], 'Hello', 'character', 0, 500, 0)
+    const typed = reconcileUnits(first.units, 'e', 'character', 20_000, 500, first.nextId,
+      { before: 'Hello', start: 0, caret: 1 })
+    expect(typed.units.map((unit) => unit.releaseAt)).toEqual([20_500])
+    expect(first.units.map((unit) => unit.id)).not.toContain(typed.units[0]?.id)
+  })
+
+  it('gives a letter typed over a selection a fresh clock when it matches the selection start', () => {
+    const first = reconcileUnits([], 'time', 'character', 0, 500, 0)
+    const typed = reconcileUnits(first.units, 't', 'character', 20_000, 500, first.nextId,
+      { before: 'time', start: 0, caret: 1 })
+    expect(typed.units.map((unit) => unit.releaseAt)).toEqual([20_500])
+  })
+
+  it('keeps the clocks before a deleted letter', () => {
+    const first = reconcileUnits([], 'aab', 'character', 0, 500, 0)
+    const deleted = reconcileUnits(first.units, 'ab', 'character', 900, 500, first.nextId,
+      { before: 'aab', start: 2, caret: 1 })
+    expect(deleted.units.map((unit) => unit.id)).toEqual([first.units[0]?.id, first.units[2]?.id])
   })
 })

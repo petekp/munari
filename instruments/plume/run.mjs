@@ -6,8 +6,7 @@
 // On 2026-08-30 the old 3px quads stretched 22–40 times along their travel,
 // producing long threads. This gate measures isolated sprites from the real
 // shader, not a JavaScript copy of its motion, and keeps full-cloud images.
-// Ownership: the lab owns the scene; this runner owns Chrome and Vite
-// processes with zero probe hooks in the app.
+// Ownership: the lab owns the scene; this runner owns Chrome and Vite.
 // The centered page is measured with short, wrapped, and scrollable native
 // text so a fixed-height box cannot pass as intrinsic text layout.
 // Framebuffer reads copy the canvas's stored bytes: a WebGPU canvas texture
@@ -27,6 +26,7 @@ import { findChrome, launchChrome } from '../findChrome.mjs'
 import { installReader } from './canvasReader.mjs'
 import { artifactDirectory, inFlightCentroid, installCloudProbe, sampleFlight } from './cloudProbe.mjs'
 import { hexRgb, hueGap, hueOf, meanInk } from './colour.mjs'
+import { verifyComposition } from './compositionCheck.mjs'
 import { verifyFocus } from './focusCheck.mjs'
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..')
@@ -878,7 +878,8 @@ async function run() {
   const tuning = await verifyTuning(page, url)
   await page.close()
   const mobile = await verifyMobile(browser, url)
-  await verifyFocus(browser, url, openPage, inputSelector)
+  const focus = await verifyFocus(browser, url, openPage, inputSelector)
+  const composition = await verifyComposition(browser, url, openPage, inputSelector)
   const fallback = await verifyFallback(url, headless)
   requireThat(errors.length === 0, `browser errors: ${errors.join('\n')}`)
   console.log(`plume gate ${fallback ? 'PASSED' : 'PARTIAL'}: ${frames.map((frame) => `${frame.age.toFixed(2)}s ${frame.visible}px`).join(', ')}; ` +
@@ -889,7 +890,7 @@ async function run() {
     `plain centered desktop (${layout.centerError.toFixed(2)}px) and ${mobile.width}px mobile (${mobile.centerError.toFixed(2)}px); ` +
     `intrinsic height ${intrinsic.short.toFixed(1)} → ${intrinsic.multiple.toFixed(1)} → ${intrinsic.long.toFixed(1)}px; ` +
     `native scroll ${intrinsic.scroll.toFixed(1)}px, mobile ${mobile.intrinsic.scroll.toFixed(1)}px; ` +
-    `field focused on load for a fine pointer, not for touch; focus ring after Shift+Tab, none after a click; ` +
+    `${focus}; ${composition}; ` +
     `${tuning.fields} tuning fields; particle spacing ${tuning.fine.toFixed(2)} → ${tuning.coarse.toFixed(2)}px, size ${tuning.bigger.toFixed(2)}px; ` +
     `pointer remainder ${tuning.slow.remaining.toFixed(2)} → ${tuning.fast.remaining.toFixed(2)}; short lifetime/Copy JSON/reset; ` +
     `ink hue ${tuning.color.ink.toFixed(0)}° kept at ${tuning.color.kept.toFixed(0)}°, tinted to ${tuning.color.tinted.toFixed(0)}° toward ${tuning.color.swatch.toFixed(0)}°; ` +
@@ -903,13 +904,12 @@ try {
   await Promise.race([
     run(),
     new Promise((_, reject) => {
-      // 2026-08-31: the colour-retention and character-mode sections added
-      // about 25s of real typing and flight waits to a 75s run.
+      // 2026-08-31: colour and character clauses made a 75s run 100s.
       deadline = setTimeout(() => reject(new Error('hard 150s deadline hit')), 150_000)
     }),
   ])
 } catch (error) {
-  console.error(`plume gate FAILED: ${error.message}`)
+  console.error(`plume gate FAILED: ${error.stack ?? error.message}`)
   process.exitCode = 1
 } finally {
   clearTimeout(deadline)

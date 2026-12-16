@@ -43,7 +43,7 @@ import {
   cellGrid,
   placeOnShelves,
   placeSpan,
-  retiredBefore,
+  roomIsFree,
   type Rect,
   type RingSpan,
   type ShelfBand,
@@ -58,7 +58,9 @@ import {
 const PAGE_SLOTS = 16384
 // 229,376 grains, 11 MB on the GPU. At the smallest pitch, 2px, one visible
 // page is about 936 × 664 × 1.24 / 4 = 193,000 grains, so the ring holds that
-// page and about a fifth more for other units still in the air. A Restore
+// page and about a fifth more for other units still in the air. A finer
+// spacing or a denser display can ask for more: units then wait, shown, until
+// the oldest smoke leaves, since no release takes room from smoke in the air. A Restore
 // retires its own units' smoke before it writes. Every page is drawn from
 // mount, though most draw nothing: a page first drawn at a release would be
 // a new object, which SurfaceCanvas draws with nothing until its pipelines
@@ -68,8 +70,10 @@ export const SLOT_CAPACITY = PAGE_SLOTS * PAGE_COUNT
 // A dead slot's release time: its elapsed time is always negative, so the
 // vertex stage drops it before any motion runs.
 const DEAD = 1e9
-// Grains written in one frame. A full-page Restore of up to 193,000 grains
-// lands over six frames, in reading order.
+// Grains written in one frame, and so the most one unit can take: a unit
+// larger than that, such as a long unbroken word, gets wider grain spacing.
+// A full-page Restore of up to 193,000 grains lands over six frames, in
+// reading order.
 export const GRAIN_CAP = 32768
 
 // ── the grain ring ──────────────────────────────────────────────────────
@@ -154,8 +158,7 @@ export type PlumePool = ReturnType<typeof createPlumePool>
  */
 export type ReleaseOutcome = 'flying' | 'no-ink' | 'not-placed'
 
-/** `coordinateSystem` is the renderer's: it decides which way atlas rows run. */
-export function createPlumePool(coordinateSystem: THREE.CoordinateSystem) {
+export function createPlumePool() {
   const corner = new THREE.BufferAttribute(new Float32Array([-0.5, -0.5, 0, 0.5, -0.5, 0, 0.5, 0.5, 0, -0.5, 0.5, 0]), 3)
   const index = new THREE.BufferAttribute(new Uint16Array([0, 1, 2, 0, 2, 3]), 1)
   const pages = Array.from({ length: PAGE_COUNT }, () => createPage(corner, index))
@@ -170,7 +173,7 @@ export function createPlumePool(coordinateSystem: THREE.CoordinateSystem) {
     minFilter: THREE.LinearFilter,
     magFilter: THREE.LinearFilter,
   })
-  const copy = createInkCopy(coordinateSystem)
+  const copy = createInkCopy()
   let copies = 0
 
   const flights: PlumeFlight[] = []
@@ -179,6 +182,8 @@ export function createPlumePool(coordinateSystem: THREE.CoordinateSystem) {
   let slotHead = 0
   let band: ShelfBand | null = null
   let prepared: 'no' | 'building' | 'yes' = 'no'
+  let building: Promise<void> | null = null
+  let disposed = false
 
   const touch = (buffer: THREE.InstancedBufferAttribute, start: number, count: number) => {
     buffer.addUpdateRange(start * buffer.itemSize, count * buffer.itemSize)
@@ -222,7 +227,7 @@ export function createPlumePool(coordinateSystem: THREE.CoordinateSystem) {
   }
 
   const writeGrains = (slots: RingSpan, rect: Rect, release: PlumeRelease, region: AtlasRegion) => {
-    const { cols, rows } = cellGrid(rect.width, rect.height, release.pitch)
+    const { cols, rows } = cellGrid(rect.width, rect.height, release.pitch, GRAIN_CAP)
     const cellWidth = rect.width / cols
     const cellHeight = rect.height / rows
     const halfWidth = release.frame.width / 2
@@ -289,18 +294,26 @@ export function createPlumePool(coordinateSystem: THREE.CoordinateSystem) {
       if (prepared === 'building') return false
       prepared = 'building'
       copy.map.value = map
-      void prebuildPipelines(renderer, () => drawCopy(renderer, atlas, copy)).then(() => {
+      const build = prebuildPipelines(renderer, () => drawCopy(renderer, atlas, copy))
+      building = build
+      // A failed build leaves the draw to build its pipelines when it runs:
+      // one blocking frame, where waiting would hold every unit forever.
+      const ready = () => {
+        if (disposed) return
         prepared = 'yes'
         onReady()
-      })
+      }
+      void build.then(ready, ready)
       return false
     },
 
     /**
-     * Write one release: its grains and its atlas region, taking room from
-     * the oldest flights. A unit with no ink counts as released and flies
-     * nothing; one the pool cannot place stays unreleased, so its DOM ink
-     * stays shown and a later frame retries it.
+     * Write one release: its grains and its atlas region, in room no smoke
+     * still in the air holds. A unit with no ink counts as released and
+     * flies nothing; one the pool cannot place stays unreleased, so its DOM
+     * ink stays shown and a later frame retries it once older smoke has gone.
+     * Taking room from a flight would end its smoke mid-air, and from one
+     * released in the same frame would hide its ink with no smoke at all.
      */
     release(release: PlumeRelease): ReleaseOutcome {
       const rect = release.rect
@@ -311,23 +324,19 @@ export function createPlumePool(coordinateSystem: THREE.CoordinateSystem) {
       }
       const region = atlasRegion(rect, release.grid)
       if (!region || copies >= UNIT_CAP) return 'not-placed'
-      const { cols, rows } = cellGrid(rect.width, rect.height, release.pitch)
+      const { cols, rows } = cellGrid(rect.width, rect.height, release.pitch, GRAIN_CAP)
       const slots = placeSpan(SLOT_CAPACITY, slotHead, cols * rows)
       const placement = placeOnShelves(band, SHELF_COUNT, ATLAS_SIZE, region.texelsWide, Math.ceil(region.texelsTall / SHELF))
       if (!slots || !placement) return 'not-placed'
-      released.set(release.unitId, release.releaseAt)
       // A unit released again replaces its own earlier smoke.
       retire((flight) => flight.unitId === release.unitId)
-      if (atlas.width !== ATLAS_SIZE) atlas.setSize(ATLAS_SIZE, ATLAS_SIZE)
       const shelves = placement.band.shelves
       // Only a newly opened band claims shelves; a region beside others in
       // the open band shares shelves its neighbours already cleared.
       const opened = band?.shelves !== shelves
-      const evicted = retiredBefore(flights, slots, opened ? shelves : null)
-      if (evicted > 0) {
-        const old = new Set(flights.slice(0, evicted))
-        retire((flight) => old.has(flight))
-      }
+      if (!roomIsFree(flights, slots, opened ? shelves : null)) return 'not-placed'
+      released.set(release.unitId, release.releaseAt)
+      if (atlas.width !== ATLAS_SIZE) atlas.setSize(ATLAS_SIZE, ATLAS_SIZE)
       slotHead = slots.end
       band = placement.band
       const placed: AtlasRegion = { ...region, x: placement.x + GUTTER, y: shelves.start * SHELF + GUTTER }
@@ -365,6 +374,8 @@ export function createPlumePool(coordinateSystem: THREE.CoordinateSystem) {
     retireAll() {
       retire(() => true)
       released.clear()
+      slotHead = 0
+      band = null
     },
 
     /** Retire flights whose last grain has faded at `seconds`. */
@@ -374,11 +385,20 @@ export function createPlumePool(coordinateSystem: THREE.CoordinateSystem) {
 
     alive: () => flights.length > 0,
 
+    /**
+     * Free the GPU objects. The pipeline build reads the atlas and the copy
+     * until it resolves (`prebuildPipelines`), so those wait for it.
+     */
     dispose() {
+      disposed = true
       for (const page of pages) page.mesh.geometry.dispose()
-      atlas.dispose()
-      copy.quad.dispose()
-      copy.material.dispose()
+      const freeCopy = () => {
+        atlas.dispose()
+        copy.quad.dispose()
+        copy.material.dispose()
+      }
+      if (building) void building.then(freeCopy, freeCopy)
+      else freeCopy()
     },
   }
 }

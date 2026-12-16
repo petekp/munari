@@ -75,6 +75,12 @@ interface PlumeParticlesProps {
   readonly capture: CaptureHandle
   readonly box: StageBox
   readonly units: readonly TimedUnit[]
+  /**
+   * The page's record of each unit's release. A unit is due again only when
+   * its release time differs from this record's, whichever pool flew it: a
+   * pool made again starts empty, and must not replay text already gone.
+   */
+  readonly released: ReadonlyMap<string, Release>
   readonly due: number
   readonly clearCount: number
   readonly sheet: React.RefObject<HTMLDivElement | null>
@@ -97,10 +103,9 @@ export interface PlumeRig {
 // only the ones that effect made: StrictMode runs an effect's cleanup once at
 // mount, and objects made during render would be disposed and then drawn.
 export function PlumeParticles(props: PlumeParticlesProps) {
-  const coordinateSystem = useThree((state) => state.gl.coordinateSystem)
   const [rig, setRig] = useState<PlumeRig | null>(null)
   useEffect(() => {
-    const pool = createPlumePool(coordinateSystem)
+    const pool = createPlumePool()
     const values = createPlumeValues()
     const material = createPlumeMaterial(pool.atlas.texture, values)
     pool.setMaterial(material)
@@ -115,19 +120,19 @@ export function PlumeParticles(props: PlumeParticlesProps) {
       material.dispose()
       pool.dispose()
     }
-  }, [coordinateSystem])
+  }, [])
   return rig ? <PlumeCloud rig={rig} {...props} /> : null
 }
 
-function PlumeCloud({ rig, capture, box, units, due, clearCount, sheet, durationMs, effects, tuning, draft, onRelease, onInFlight }: PlumeParticlesProps & { readonly rig: PlumeRig }) {
+function PlumeCloud({ rig, capture, box, units, released: releases, due, clearCount, sheet, durationMs, effects, tuning, draft, onRelease, onInFlight }: PlumeParticlesProps & { readonly rig: PlumeRig }) {
   const { pool, values } = rig
   const gl = useThree((state) => state.gl)
   const invalidate = useThree((state) => state.invalidate)
   const frames = useCaptureFrame(capture)
 
-  const latest = useRef({ units, pitch: tuning.pitch, onRelease, onInFlight })
+  const latest = useRef({ units, releases, pitch: tuning.pitch, onRelease, onInFlight })
   useLayoutEffect(() => {
-    latest.current = { units, pitch: tuning.pitch, onRelease, onInFlight }
+    latest.current = { units, releases, pitch: tuning.pitch, onRelease, onInFlight }
   })
 
   // A Restore gives every unit a new release time: its smoke in the air
@@ -195,13 +200,13 @@ function PlumeCloud({ rig, capture, box, units, due, clearCount, sheet, duration
     if (frame?.anchors && mirror && gl instanceof WebGPURenderer &&
       pool.prepare(gl, frame.texture, invalidate)) {
       const anchors = frame.anchors
-      const { units: current, pitch } = latest.current
+      const { units: current, releases: page, pitch } = latest.current
       const canvas = gl.domElement.getBoundingClientRect()
       const grid = storeGrid(captureTexelGrid(frame.texture, frame.width, frame.height), gl.getPixelRatio(),
         box.left + box.width / 2 - frame.width / 2 - canvas.left, box.top + box.height / 2 - frame.height / 2 - canvas.top)
       const shown = mirror.getBoundingClientRect()
       const rects = new Map<string, Rect | null>()
-      const plan = pickReleases(current, now, pool.releasedAt, (unit, index) => {
+      const plan = pickReleases(current, now, (id) => page.get(id)?.releaseAt, (unit, index) => {
         const anchor = anchors[unit.id]
         const span = mirror.querySelector<HTMLElement>(`[data-plume-unit="${unit.id}"]`)
         if (!anchor || !span) return null
@@ -213,7 +218,7 @@ function PlumeCloud({ rig, capture, box, units, due, clearCount, sheet, duration
         const rect = inkRect(anchor, before && anchors[before.id], after && anchors[after.id], frame, anchor.height * INK_PAD)
         rects.set(unit.id, rect)
         if (!rect) return 0
-        const { cols, rows } = cellGrid(rect.width, rect.height, pitch)
+        const { cols, rows } = cellGrid(rect.width, rect.height, pitch, GRAIN_CAP)
         return cols * rows
       }, GRAIN_CAP, UNIT_CAP)
       if (plan.picks.length > 0) {
@@ -238,6 +243,11 @@ function PlumeCloud({ rig, capture, box, units, due, clearCount, sheet, duration
       latest.current.onInFlight(alive)
     }
   })
+
+  // The smoke leaves with this pool, so the page must not wait on it.
+  useEffect(() => () => {
+    if (inFlight.current) latest.current.onInFlight(false)
+  }, [])
 
   return <primitive object={pool.group} />
 }

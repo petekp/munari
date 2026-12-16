@@ -1,11 +1,12 @@
 import { describe, expect, it } from 'vitest'
 import {
   alignToTexels,
+  cellGrid,
   inkRect,
   pickReleases,
   placeOnShelves,
   placeSpan,
-  retiredBefore,
+  roomIsFree,
   sameCentredRect,
   type PlacedFlight,
 } from './plumePoolLaw'
@@ -23,32 +24,26 @@ describe('plume grain ring', () => {
     expect(placeSpan(10, 3, 0)).toBeNull()
   })
 
-  it('retires the oldest flights up to the last one the new run overlaps', () => {
-    const flights: PlacedFlight[] = [
-      { slots: { start: 0, end: 4 }, shelves: null },
-      { slots: { start: 4, end: 8 }, shelves: null },
-      { slots: { start: 8, end: 10 }, shelves: null },
-    ]
-    expect(retiredBefore(flights, { start: 0, end: 4 }, null)).toBe(1)
-    expect(retiredBefore(flights, { start: 0, end: 5 }, null)).toBe(2)
-    expect(retiredBefore(flights, { start: 10, end: 12 }, null)).toBe(0)
-  })
-
-  it('retires an older flight than the one it overlaps, never a newer one', () => {
-    const flights: PlacedFlight[] = [
-      { slots: { start: 6, end: 8 }, shelves: null },
-      { slots: { start: 0, end: 3 }, shelves: null },
-      { slots: { start: 3, end: 6 }, shelves: null },
-    ]
-    expect(retiredBefore(flights, { start: 0, end: 2 }, null)).toBe(2)
-  })
-
-  it('retires for atlas shelves as well as grain slots', () => {
+  it('finds room free only where no flight in the air holds a slot or a shelf', () => {
     const flights: PlacedFlight[] = [
       { slots: { start: 0, end: 4 }, shelves: { start: 0, end: 2 } },
       { slots: { start: 4, end: 8 }, shelves: { start: 2, end: 4 } },
     ]
-    expect(retiredBefore(flights, { start: 8, end: 9 }, { start: 3, end: 5 })).toBe(2)
+    expect(roomIsFree(flights, { start: 8, end: 12 }, { start: 4, end: 6 })).toBe(true)
+    expect(roomIsFree(flights, { start: 7, end: 9 }, null)).toBe(false)
+    expect(roomIsFree(flights, { start: 8, end: 9 }, { start: 3, end: 5 })).toBe(false)
+  })
+})
+
+describe('plume grain grid', () => {
+  it('spaces grains at the pitch while the box fits the cap', () => {
+    expect(cellGrid(600, 104, 2, 32768)).toEqual({ cols: 300, rows: 52 })
+  })
+
+  it('widens the spacing of a box too large for the cap', () => {
+    const { cols, rows } = cellGrid(936, 2400, 2, 32768)
+    expect(cols * rows).toBeLessThanOrEqual(32768)
+    expect(cols * rows).toBeGreaterThan(32768 * 0.9)
   })
 })
 

@@ -49,14 +49,17 @@ export function installCloudProbe() {
     return slots
   }
   // Live grains whose ink texel in the atlas is nearly opaque, as
-  // [page, slot]. A grain's ink v counts atlas rows in the backend's own
-  // order, the order readRenderTargetPixelsAsync reads them in.
+  // [page, slot]. A grain's ink v counts atlas rows from the top on both
+  // backends (plumeAtlas.ts); readRenderTargetPixelsAsync reads WebGL rows
+  // from the bottom.
   window.__plumeOpaqueGrains = async (renderer, pool, slots) => {
     const atlas = pool.atlas
     const size = atlas.width
+    const rowsFromTop = renderer.backend.isWebGPUBackend
     const inkOf = ([page, slot]) => {
       const ink = pool.pageMeshes[page].geometry.getAttribute('aInk')
-      return [Math.min(size - 1, Math.floor(ink.getX(slot) * size)), Math.min(size - 1, Math.floor(ink.getY(slot) * size))]
+      const row = Math.min(size - 1, Math.floor(ink.getY(slot) * size))
+      return [Math.min(size - 1, Math.floor(ink.getX(slot) * size)), rowsFromTop ? row : size - 1 - row]
     }
     let low = size
     let high = 0

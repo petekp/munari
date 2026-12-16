@@ -1,5 +1,5 @@
 // Plume pool law — which units release this frame, which ink each copies,
-// and which older flights give up their room.
+// and whether the room a release needs is free.
 //
 // The law: a unit releases only from a capture frame whose anchor for it sits
 // where the page shows the unit now, in reading order, and only as many grains
@@ -7,9 +7,9 @@
 // overhang but never past the midpoint to a neighbour on the same line, and
 // clipped to the frame. A release takes the next contiguous run of grain
 // slots and of atlas shelves; a run that would cross the end of its ring
-// starts again at zero. Every earlier flight that overlaps the new run
-// retires, and so does every flight older than it, so room always comes from
-// the oldest smoke first.
+// starts again at zero. A run any flight still in the air overlaps is not
+// free: the unit waits, shown, until that smoke has gone, so no smoke ends
+// mid-air and no unit is hidden with nothing flying.
 //
 // The fault this replaces, measured 2026-12-15 on the M2: grains sampled the
 // live capture and took their homes from the current anchors, so typing
@@ -53,17 +53,9 @@ export interface PlacedFlight {
   readonly shelves: RingSpan | null
 }
 
-/**
- * How many flights, oldest first, retire before a new flight can take
- * `slots` and `shelves`: the last one that overlaps either, and every flight
- * older than it.
- */
-export function retiredBefore(flights: readonly PlacedFlight[], slots: RingSpan | null, shelves: RingSpan | null): number {
-  let count = 0
-  flights.forEach((flight, index) => {
-    if (overlaps(flight.slots, slots) || overlaps(flight.shelves, shelves)) count = index + 1
-  })
-  return count
+/** True when no flight still in the air holds any of `slots` or `shelves`. */
+export function roomIsFree(flights: readonly PlacedFlight[], slots: RingSpan | null, shelves: RingSpan | null): boolean {
+  return flights.every((flight) => !overlaps(flight.slots, slots) && !overlaps(flight.shelves, shelves))
 }
 
 /** The open band of atlas shelves, filled left to right from `x`. */
@@ -200,9 +192,20 @@ export function inkRect(
   return { x: x0, y: y0, width: x1 - x0, height: y1 - y0 }
 }
 
-/** Grain columns and rows over a box at `pitch` CSS px, at least one of each. */
-export function cellGrid(width: number, height: number, pitch: number) {
-  return { cols: Math.max(1, Math.ceil(width / pitch)), rows: Math.max(1, Math.ceil(height / pitch)) }
+/**
+ * Grain columns and rows over a box at `pitch` CSS px, at least one of each,
+ * and at most `maxCells` in all: a box too large for that many grains at
+ * `pitch` gets a wider spacing instead, so it can always be placed.
+ */
+export function cellGrid(width: number, height: number, pitch: number, maxCells: number) {
+  let spacing = pitch
+  for (;;) {
+    const cols = Math.max(1, Math.ceil(width / spacing))
+    const rows = Math.max(1, Math.ceil(height / spacing))
+    const cells = cols * rows
+    if (cells <= maxCells || cells === 1) return { cols, rows }
+    spacing *= Math.max(1.01, Math.sqrt(cells / maxCells))
+  }
 }
 
 /**

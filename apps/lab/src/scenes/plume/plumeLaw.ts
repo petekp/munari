@@ -1,16 +1,21 @@
 // Plume unit ledger — stable identity for words or characters across edits.
 //
 // The law: units that survive an edit keep their release time, while a
-// changed or newly inserted unit gets a fresh hold. The caret fixes where an
-// edit happened: text after it is the untouched suffix, text before the edit
-// is the untouched prefix, and LCS pairs only what lies between.
+// changed or newly inserted unit gets a fresh hold. The selection before the
+// edit and the caret after it fix where an edit happened: text after the
+// caret is the untouched suffix, text before both is the untouched prefix,
+// and every unit between them was just written.
 //
 // The failure modes this prevents. 2026-08-30: position-derived keys make
 // one insertion restart every later unit; in a 20-word line, inserting at the
 // front would restart 19 unrelated timers. 2026-12-15: LCS over text alone
 // paired a typed letter with an identical neighbour, so "e" typed before an
 // evaporated "e" took its finished clock and never appeared while the old one
-// re-inked ("h llo", "world|e" in the launch captures). Ownership: this
+// re-inked ("h llo", "world|e" in the launch captures). Pairing by LCS inside
+// the edit did the same to a replaced selection: typing "e" over an
+// evaporated "Hello" took the old "e"'s finished clock, so the new letter
+// never showed; bounded by the caret alone, the prefix did the same to "t"
+// typed over a selected, evaporated "time". Ownership: this
 // module owns text segmentation and time classification only. React owns
 // state and the shader owns motion.
 
@@ -106,9 +111,13 @@ function retainedPairs(
   return pairs
 }
 
-/** One textarea edit: the value it replaced and the caret it left. */
+/**
+ * One textarea edit: the value it replaced, where the selection started
+ * before it, and the caret it left. No text before both offsets changed.
+ */
 export interface TextEdit {
   readonly before: string
+  readonly start: number
   readonly caret: number
 }
 
@@ -124,7 +133,7 @@ function sharedSuffix(left: string, right: string, limit: number): number {
   return length
 }
 
-/** Pair units outside the edited span by offset, and LCS only inside it. */
+/** Pair the units outside the edited span by offset; the span's own units are new. */
 function editPairs(
   previous: readonly TimedUnit[],
   next: readonly RawUnit[],
@@ -134,37 +143,17 @@ function editPairs(
   const { before } = edit
   const caret = Math.min(Math.max(edit.caret, 0), value.length)
   const suffix = sharedSuffix(before, value, Math.min(before.length, value.length - caret))
-  const prefix = sharedPrefix(before, value, Math.min(before.length, value.length) - suffix)
+  const start = Math.min(Math.max(edit.start, 0), caret)
+  const prefix = sharedPrefix(before, value, Math.min(Math.min(before.length, value.length) - suffix, start))
   const shift = value.length - before.length
   const oldByStart = new Map(previous.map((unit, index) => [unit.start, index]))
   const pairs = new Map<number, number>()
-  const middleOld: number[] = []
-  const middleNew: number[] = []
-  const pairedOld = new Set<number>()
   next.forEach((unit, index) => {
     const inPrefix = unit.end <= prefix
     const inSuffix = unit.start >= value.length - suffix
     const oldIndex = inPrefix ? oldByStart.get(unit.start) : inSuffix ? oldByStart.get(unit.start - shift) : undefined
-    const old = oldIndex === undefined ? undefined : previous[oldIndex]
-    if (oldIndex !== undefined && old?.text === unit.text) {
-      pairs.set(index, oldIndex)
-      pairedOld.add(oldIndex)
-    } else {
-      middleNew.push(index)
-    }
+    if (oldIndex !== undefined && previous[oldIndex]?.text === unit.text) pairs.set(index, oldIndex)
   })
-  previous.forEach((_, index) => {
-    if (!pairedOld.has(index)) middleOld.push(index)
-  })
-  const middle = retainedPairs(
-    middleOld.map((index) => previous[index]).filter((unit) => unit !== undefined),
-    middleNew.map((index) => next[index]).filter((unit) => unit !== undefined),
-  )
-  for (const [right, left] of middle) {
-    const newIndex = middleNew[right]
-    const oldIndex = middleOld[left]
-    if (newIndex !== undefined && oldIndex !== undefined) pairs.set(newIndex, oldIndex)
-  }
   return pairs
 }
 
@@ -196,6 +185,23 @@ export function reconcileUnits(
     return created
   })
   return { units, nextId: id }
+}
+
+/**
+ * Text inside an open IME composition is not written yet: its units hold
+ * with no release time until the composition ends. The candidate a writer is
+ * still choosing must not evaporate, and a commit that keeps the shown text
+ * fires no edit that would give it a clock.
+ */
+export const OPEN_HOLD = Number.POSITIVE_INFINITY
+
+/** Give the units held for an open composition their hold from `nowMs`. */
+export function armOpenUnits(
+  units: readonly TimedUnit[],
+  nowMs: number,
+  holdMs: number,
+): readonly TimedUnit[] {
+  return units.map((unit) => unit.releaseAt === OPEN_HOLD ? { ...unit, releaseAt: nowMs + holdMs } : unit)
 }
 
 /** Give every retained unit another full hold without changing its identity. */
