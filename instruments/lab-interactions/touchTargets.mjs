@@ -71,11 +71,11 @@ export async function walkTouchTargets({ browser, server, port }) {
   const views = [
     { label: 'site bar on a tablet', scene: DEMOS[0].id, viewport: TABLET, selector: '.site-bar-logo, .m-bar-links a, .agent-prompt-trigger', expected: 4, sized: true },
     { label: 'home header on a phone', scene: 'home', viewport: PHONE, selector: '.home-header :is(a, button)', expected: 5, sized: true },
+    { label: "Home's header on a small phone", scene: 'home', viewport: SMALL_PHONE, selector: '.home-header :is(a, button)', expected: 5, sized: false },
     { label: "Why's contents on a phone", scene: 'why', viewport: PHONE, selector: '.why-contents a', expected: 6, sized: true },
     { label: "Why's contents stacked 8 px apart", scene: 'why', viewport: PHONE, selector: '.why-contents a', expected: 6, sized: false, css: '.why-contents { row-gap: var(--m-s2) !important }' },
-    { label: "Style's contents on a phone", scene: 'style', viewport: PHONE, selector: '.style-contents a', expected: 6, sized: true },
-    { label: "Home's header on a small phone", scene: 'home', viewport: SMALL_PHONE, selector: '.home-header :is(a, button)', expected: 5, sized: false },
     { label: "Why's header on a small phone", scene: 'why', viewport: SMALL_PHONE, selector: '.why-header :is(a, button)', expected: 5, sized: false },
+    { label: "Style's contents on a phone", scene: 'style', viewport: PHONE, selector: '.style-contents a', expected: 6, sized: true },
     { label: "Style's header on a small phone", scene: 'style', viewport: SMALL_PHONE, selector: '.style-header :is(a, button)', expected: 5, sized: false },
     { label: "Architecture's header on a small phone", scene: 'architecture', viewport: SMALL_PHONE, selector: '.arch-header :is(a, button)', expected: 5, sized: false },
   ]
@@ -88,11 +88,20 @@ export async function walkTouchTargets({ browser, server, port }) {
       if (demoFrame) request.respond({ status: 200, contentType: 'text/html', body: READY_FRAME })
       else request.continue()
     })
+    // Views of one scene share a page load and resize between them; a page
+    // load costs 2 to 3 s on CI's software renderer, and the gate has a
+    // 300 s deadline.
+    let loaded = null
     for (const { label, scene, viewport, selector, expected, sized, css } of views) {
       await page.setViewport(viewport)
-      await page.goto(`http://localhost:${port}/?scene=${scene}`, { waitUntil: 'load' })
-      await page.waitForSelector('html:not([data-opening])', { timeout: 30_000 })
-      await page.evaluate(() => document.fonts.ready)
+      if (scene !== loaded) {
+        await page.goto(`http://localhost:${port}/?scene=${scene}`, { waitUntil: 'load' })
+        await page.waitForSelector('html:not([data-opening])', { timeout: 30_000 })
+        await page.evaluate(() => document.fonts.ready)
+        loaded = scene
+      } else {
+        await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))))
+      }
       if (css) await page.addStyleTag({ content: css })
       // Points past the viewport have no element, so the group is measured on screen.
       await page.evaluate((s) => document.querySelector(s)?.parentElement?.scrollIntoView({ block: 'center' }), selector)
