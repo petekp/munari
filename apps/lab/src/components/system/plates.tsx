@@ -76,7 +76,14 @@ export function Bar({ lead, title, titleTag: Title = 'b', instruction, links, li
       if (detailsHidden && links.matches(':popover-open')) links.hidePopover()
     })
     observer.observe(button)
-    return () => observer.disconnect()
+    // Light dismiss only sees pointers in this document. A tap on the demo
+    // below lands in its iframe, which takes focus from this window instead.
+    const closeOnLeave = () => { if (links.matches(':popover-open')) links.hidePopover() }
+    window.addEventListener('blur', closeOnLeave)
+    return () => {
+      observer.disconnect()
+      window.removeEventListener('blur', closeOnLeave)
+    }
   }, [compact])
   return (
     <header className={classes('m-bar', compact && 'm-bar--compact', className)}>

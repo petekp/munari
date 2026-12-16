@@ -39,7 +39,7 @@ export const DEMOS = [
   {
     id: 'selection', title: 'Selection',
     headline: 'Glass made from a text selection',
-    instruction: 'Drag across a few words to select them. Extend the selection across several lines, then click elsewhere to clear it.',
+    instruction: 'Drag across a few words to select them. Extend across several lines, then click elsewhere to clear.',
   },
   {
     id: 'marble-hand', title: 'Chrome hand',
