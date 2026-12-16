@@ -15,6 +15,10 @@ whose version counters restart. These geometry checks use a numerical tolerance
 of 0.000001 local units, separate from the existing screen-space drift budget.
 The 2026-10-11 run measured a maximum error of `6.4e-14` local units;
 the original UV cache failed the same check by 533 units.
+The baseline is read once three drawn frames agree on every anchor, because
+the resize's last layout reaches the anchors a commit or more after its drawn
+frame. A failure names the anchor that missed, its expected and actual
+position, and the slab size at the start and at the failure.
 
 The gate then checks the panel's own frame at 1200×820:
 - A press on the carry handle that moves 6 px, inside the 8 px click radius,
@@ -35,6 +39,10 @@ It reloads at 1200×480, where the panel is taller than the window:
   window.
 - Tab from the last switch must reach the resize grip, which comes after
   every control.
+- End and then Home on the focused grip change the panel between two
+  columns and one. The grip must be in view after each key.
+- Every position is read once the slab has stood still for ten frames, not
+  after a fixed wait, because a software-rendered runner draws slowly.
 
 The resize sweep also checks that its first step, 70 px left of the press,
 narrows the 320 px panel to 250 px: widths are measured from the press, not

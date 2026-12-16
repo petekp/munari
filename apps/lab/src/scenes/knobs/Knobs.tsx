@@ -1953,17 +1953,8 @@ export function KnobsApp() {
   const probeEnabled =
     'window' in globalThis &&
     new URLSearchParams(window.location.search).get('probe') === 'knobs-resize'
-  // A reveal measures the anchors committed so far. One that changes the
-  // layout — a keyboard resize — moves its own control, and the anchors
-  // that say where arrive a commit later, so the reveal runs once more
-  // when they do.
-  const revealNow = useRef<((key: string) => void) | null>(null)
-  const revealOnCommit = useRef<string | null>(null)
   const onAnchors = useCallback((anchors: Readonly<Record<string, SourceUvRect>> | null) => {
     anchorMap.current = anchors
-    const key = revealOnCommit.current
-    revealOnCommit.current = null
-    if (key) revealNow.current?.(key)
   }, [])
 
   // The canvas and the art are fixed boxes, and a fixed box's scroll chain
@@ -2030,7 +2021,7 @@ export function KnobsApp() {
   }, [syncViewport])
 
   useEffect(() => {
-    const reveal = (key: string) => {
+    const revealAnchor = (key: string) => {
       const view = viewport.current
       const scroller = view.scroller
       const anchor = anchorMap.current?.[key]
@@ -2059,14 +2050,8 @@ export function KnobsApp() {
           scroller.scrollTop = bottom - scrollerHeight + PANEL_EDGE_INSET
       }
     }
-    const revealAnchor = (key: string) => {
-      revealOnCommit.current = key
-      reveal(key)
-    }
-    revealNow.current = reveal
     panelCommands.revealAnchor = revealAnchor
     return () => {
-      revealNow.current = null
       if (panelCommands.revealAnchor === revealAnchor) panelCommands.revealAnchor = null
     }
   }, [])

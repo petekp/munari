@@ -31,7 +31,7 @@ function skip(reason) {
 if (!chromePath) skip('no Chrome executable found (set CHROME_PATH)')
 
 async function checkAnchorGeometry(page) {
-  const observations = await page.evaluate(async () => {
+  const result = await page.evaluate(async () => {
     const mesh = window.__r3f.scene.getObjectByName('knobs-panel-surface')
     const anchors = mesh.children.filter(child => child.type === 'Group' && child.children.length)
     if (!anchors.length) throw new Error('No Surface anchors were mounted')
@@ -45,10 +45,38 @@ async function checkAnchorGeometry(page) {
     }
     const positions = () => anchors.map(anchor => anchor.position.toArray())
     const rows = []
+    const slabSize = () => [mesh.geometry.parameters?.width, mesh.geometry.parameters?.height]
+    const startSize = slabSize()
     const record = (name, expected) => {
       const actual = positions()
-      const error = Math.max(...actual.map((point, i) => Math.hypot(...point.map((value, axis) => value - expected[i][axis]))))
-      rows.push({ name, anchors: actual.length, error })
+      const errors = actual.map((point, i) => Math.hypot(...point.map((value, axis) => value - expected[i][axis])))
+      const error = Math.max(...errors)
+      const worst = errors.indexOf(error)
+      rows.push({
+        name,
+        anchors: actual.length,
+        error,
+        ...(error > 1e-6 && {
+          worst: anchors[worst].name || `anchor ${worst}`,
+          expected: expected[worst],
+          actual: actual[worst],
+          slab: { atStart: startSize, now: slabSize() },
+        }),
+      })
+    }
+    // The sweep's last layout reaches the anchors a commit or more after
+    // its drawn frame, so the baseline is taken once three drawn frames
+    // agree on every anchor.
+    let settleFrames = 0
+    let still = 0
+    let previous = JSON.stringify(positions())
+    while (still < 3) {
+      if (settleFrames > 120) throw new Error('Surface anchors never held still')
+      await frame()
+      settleFrames++
+      const current = JSON.stringify(positions())
+      still = current === previous ? still + 1 : 0
+      previous = current
     }
     const before = positions()
     const uv = original.getAttribute('uv')
@@ -107,13 +135,14 @@ async function checkAnchorGeometry(page) {
       geometry.dispose()
       await frame()
     }
-    return rows
+    return { rows, settleFrames }
   })
+  const { rows: observations, settleFrames } = result
   for (const observation of observations) {
     if (!Number.isFinite(observation.error) || observation.error > 1e-6)
-      throw new Error(`knobs-resize: anchors ignored ${observation.name}: ${JSON.stringify(observation)}`)
+      throw new Error(`knobs-resize: anchors ignored ${observation.name} (baseline after ${settleFrames} frames): ${JSON.stringify(observation)}`)
   }
-  console.log(`knobs-resize: anchor geometry updates ${JSON.stringify(observations)}`)
+  console.log(`knobs-resize: anchors held still after ${settleFrames} frames; geometry updates ${JSON.stringify(observations)}`)
 }
 
 

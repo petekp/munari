@@ -182,6 +182,21 @@ export async function checkShortWindow(page, problems) {
   if (!inView(handle))
     problems.push(`focusing the carry handle left it out of view (handle y ${handle?.y.toFixed(0)}, window ${viewportHeight}, scrollTop ${handleScrollTop})`)
 
+  // A keyboard resize changes the arrangement under the grip it moved:
+  // End reaches two columns and Home returns to one, with the grip at the
+  // foot of a taller panel. The grip must still be in view after each.
+  await page.evaluate(() => {
+    document.querySelector('[data-munari-surface="knobs-panel"] [data-munari-anchor="panel:resize"]')?.focus()
+  })
+  for (const key of ['End', 'Home']) {
+    await page.keyboard.press(key)
+    await settle(page, 300)
+    await restingPanel(page)
+    const stepped = await anchorPoint(page, 'panel:resize')
+    if (!inView(stepped))
+      problems.push(`after ${key} on the resize grip, the grip was out of view (grip y ${stepped?.y.toFixed(0)}, scrollTop ${await scrollTop()})`)
+  }
+
   // The grip is the panel's frame, so it comes after every control.
   await page.evaluate(() => {
     document.querySelector('[data-munari-surface="knobs-panel"] [data-munari-anchor="toggle:mirror"]')?.focus()
