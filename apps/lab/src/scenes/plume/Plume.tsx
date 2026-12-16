@@ -184,21 +184,34 @@ export function PlumeApp() {
     return () => window.removeEventListener('pointermove', move)
   }, [])
 
-  const composing = useRef(false)
+  // The open IME composition: where the replaced selection started, and how
+  // much text follows it, which an IME leaves alone. An IME can compose over
+  // text before the caret, so the composition's own start is not known.
+  const composition = useRef<{ start: number, tail: number } | null>(null)
   // Where the selection started before the edit in flight, read at its
-  // beforeinput: the change event sees only the caret the edit left.
+  // beforeinput: the change event sees only the caret the edit left. Undo,
+  // redo, a drop and an autocorrect replacement change text away from the
+  // selection, so they leave the caret as the only bound.
   const editStart = useRef<number | null>(null)
   useEffect(() => {
     const input = field.current
     if (!input) return
-    const noteStart = () => { editStart.current = input.selectionStart }
+    const noteStart = (event: InputEvent) => {
+      const editsAtSelection = !/^history|Drop$|^deleteByDrag$|^insertReplacementText$/.test(event.inputType)
+      editStart.current = editsAtSelection ? input.selectionStart : null
+    }
     input.addEventListener('beforeinput', noteStart)
     return () => input.removeEventListener('beforeinput', noteStart)
   }, [])
   const changeText = useCallback((value: string, caret: number) => {
-    const holdMs = composing.current ? OPEN_HOLD : tuning.holdMs
-    const start = editStart.current ?? caret
+    const open = composition.current
+    const holdMs = open ? OPEN_HOLD : tuning.holdMs
+    const typedAt = editStart.current ?? caret
     editStart.current = null
+    // A candidate can put the caret inside the composed text, all of which
+    // is written, even letters that match the text it replaced.
+    const start = open ? Math.min(typedAt, open.start) : typedAt
+    const end = open ? Math.max(caret, value.length - open.tail) : caret
     setLedger((current) => {
       const reconciled = reconcileUnits(
         current.units,
@@ -207,14 +220,14 @@ export function PlumeApp() {
         performance.now(),
         holdMs,
         current.nextId,
-        { before: current.value, start, caret },
+        { before: current.value, start, end },
       )
       return { value, units: reconciled.units, nextId: reconciled.nextId }
     })
   }, [tuning.holdMs, tuning.releaseUnit])
 
   const endComposition = useCallback(() => {
-    composing.current = false
+    composition.current = null
     const endedAt = performance.now()
     setLedger((current) => ({ ...current, units: armOpenUnits(current.units, endedAt, tuning.holdMs) }))
   }, [tuning.holdMs])
@@ -305,8 +318,15 @@ export function PlumeApp() {
     const input = field.current
     const pointerCanHover = window.matchMedia('(hover: hover) and (pointer: fine)').matches
     if (!input || !pointerCanHover) return
+    // Focus taken here is a pointer's, also in the site's frame, where it
+    // brings the frame's window its focus event. A window that did not get
+    // focus, as in a background tab or behind the address bar, gets it
+    // later with no press to tell a click on the tab from a key: that
+    // arrival draws the ring, as a return from another app does.
     lastInput.current = 'pointer'
+    pressedSinceLeave.current = true
     input.focus({ preventScroll: true })
+    pressedSinceLeave.current = document.hasFocus()
     input.setSelectionRange(input.value.length, input.value.length)
   }, [])
 
@@ -377,8 +397,14 @@ export function PlumeApp() {
             className="plume-input plume-copy"
             style={typeStyle}
             value={ledger.value}
-            onChange={(event) => changeText(event.target.value, event.target.selectionEnd)}
-            onCompositionStart={() => { composing.current = true }}
+            // onChange skips an input event that leaves the value as it was,
+            // such as a letter typed over the same evaporated letter, which
+            // still writes new ink.
+            onInput={(event) => changeText(event.currentTarget.value, event.currentTarget.selectionEnd)}
+            onCompositionStart={(event) => {
+              const input = event.currentTarget
+              composition.current = { start: input.selectionStart, tail: input.value.length - input.selectionEnd }
+            }}
             onCompositionEnd={endComposition}
             onScroll={(event) => setScrollTop(event.currentTarget.scrollTop)}
             onFocus={() => setKeyboardFocus(lastInput.current === 'key')}

@@ -198,6 +198,8 @@ export function inkRect(
  * `pitch` gets a wider spacing instead, so it can always be placed.
  */
 export function cellGrid(width: number, height: number, pitch: number, maxCells: number) {
+  const measurable = [width, height, pitch, maxCells].every(Number.isFinite) && pitch > 0 && maxCells >= 1
+  if (!measurable) return { cols: 1, rows: 1 }
   let spacing = pitch
   for (;;) {
     const cols = Math.max(1, Math.ceil(width / spacing))

@@ -299,6 +299,7 @@ export function createPlumePool() {
       // A failed build leaves the draw to build its pipelines when it runs:
       // one blocking frame, where waiting would hold every unit forever.
       const ready = () => {
+        building = null
         if (disposed) return
         prepared = 'yes'
         onReady()
@@ -328,13 +329,15 @@ export function createPlumePool() {
       const slots = placeSpan(SLOT_CAPACITY, slotHead, cols * rows)
       const placement = placeOnShelves(band, SHELF_COUNT, ATLAS_SIZE, region.texelsWide, Math.ceil(region.texelsTall / SHELF))
       if (!slots || !placement) return 'not-placed'
-      // A unit released again replaces its own earlier smoke.
-      retire((flight) => flight.unitId === release.unitId)
       const shelves = placement.band.shelves
       // Only a newly opened band claims shelves; a region beside others in
       // the open band shares shelves its neighbours already cleared.
       const opened = band?.shelves !== shelves
-      if (!roomIsFree(flights, slots, opened ? shelves : null)) return 'not-placed'
+      // A unit released again replaces its own earlier smoke, so that smoke
+      // holds no room against it.
+      const others = flights.filter((flight) => flight.unitId !== release.unitId)
+      if (!roomIsFree(others, slots, opened ? shelves : null)) return 'not-placed'
+      retire((flight) => flight.unitId === release.unitId)
       released.set(release.unitId, release.releaseAt)
       if (atlas.width !== ATLAS_SIZE) atlas.setSize(ATLAS_SIZE, ATLAS_SIZE)
       slotHead = slots.end

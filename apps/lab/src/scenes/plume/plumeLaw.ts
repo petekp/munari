@@ -4,7 +4,8 @@
 // changed or newly inserted unit gets a fresh hold. The selection before the
 // edit and the caret after it fix where an edit happened: text after the
 // caret is the untouched suffix, text before both is the untouched prefix,
-// and every unit between them was just written.
+// and every unit between them was just written. Inside an IME composition
+// the written span runs to the composition's end, past a candidate's caret.
 //
 // The failure modes this prevents. 2026-08-30: position-derived keys make
 // one insertion restart every later unit; in a 20-word line, inserting at the
@@ -15,7 +16,9 @@
 // the edit did the same to a replaced selection: typing "e" over an
 // evaporated "Hello" took the old "e"'s finished clock, so the new letter
 // never showed; bounded by the caret alone, the prefix did the same to "t"
-// typed over a selected, evaporated "time". Ownership: this
+// typed over a selected, evaporated "time". 2026-12-16: a candidate "Xome"
+// over a selected "Some", caret after "X", left "ome" as untouched suffix,
+// evaporating mid-composition. Ownership: this
 // module owns text segmentation and time classification only. React owns
 // state and the shader owns motion.
 
@@ -112,13 +115,16 @@ function retainedPairs(
 }
 
 /**
- * One textarea edit: the value it replaced, where the selection started
- * before it, and the caret it left. No text before both offsets changed.
+ * One textarea edit: the value it replaced and the span it wrote, from
+ * where the selection started before it to the caret it left, or to the end
+ * of an open composition. No text before the span changed.
  */
 export interface TextEdit {
   readonly before: string
+  /** Where the written text starts in both values. */
   readonly start: number
-  readonly caret: number
+  /** Where the written text ends in the new value. */
+  readonly end: number
 }
 
 function sharedPrefix(left: string, right: string, limit: number): number {
@@ -141,9 +147,9 @@ function editPairs(
   edit: TextEdit,
 ): ReadonlyMap<number, number> {
   const { before } = edit
-  const caret = Math.min(Math.max(edit.caret, 0), value.length)
-  const suffix = sharedSuffix(before, value, Math.min(before.length, value.length - caret))
-  const start = Math.min(Math.max(edit.start, 0), caret)
+  const end = Math.min(Math.max(edit.end, 0), value.length)
+  const suffix = sharedSuffix(before, value, Math.min(before.length, value.length - end))
+  const start = Math.min(Math.max(edit.start, 0), end)
   const prefix = sharedPrefix(before, value, Math.min(Math.min(before.length, value.length) - suffix, start))
   const shift = value.length - before.length
   const oldByStart = new Map(previous.map((unit, index) => [unit.start, index]))
@@ -204,13 +210,16 @@ export function armOpenUnits(
   return units.map((unit) => unit.releaseAt === OPEN_HOLD ? { ...unit, releaseAt: nowMs + holdMs } : unit)
 }
 
-/** Give every retained unit another full hold without changing its identity. */
+/**
+ * Give every retained unit another full hold without changing its identity.
+ * A unit inside an open composition stays open.
+ */
 export function rearmUnits(
   units: readonly TimedUnit[],
   nowMs: number,
   holdMs: number,
 ): readonly TimedUnit[] {
-  return units.map((unit) => ({ ...unit, releaseAt: nowMs + holdMs }))
+  return units.map((unit) => unit.releaseAt === OPEN_HOLD ? unit : { ...unit, releaseAt: nowMs + holdMs })
 }
 
 export function unitPhase(unit: TimedUnit, nowMs: number, durationMs: number): UnitPhase {

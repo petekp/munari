@@ -5,7 +5,8 @@ function requireThat(condition, message) {
   if (!condition) throw new Error(message)
 }
 
-// A mouse visitor lands in the field on load with no ring; reaching the field
+// A mouse visitor lands in the field on load with no ring, also when the
+// window's focus event comes again; reaching the field
 // by key draws the ring, also from the page around the site's frame; a click
 // does not, and clears it, nor does focus returning after typing; a touch visitor's keyboard
 // stays closed until they tap.
@@ -21,6 +22,14 @@ export async function verifyFocus(instance, url, openPage, inputSelector) {
   const loaded = await focusState(page)
   requireThat(loaded.finePointer && !loaded.ring,
     `a mouse visitor's load focus drew the keyboard ring: ${JSON.stringify(loaded)}`)
+  // The load focus took the window's focus, so a later window focus event
+  // with no press between is not a key's arrival.
+  const loadHadWindow = await page.evaluate(() => document.hasFocus())
+  requireThat(loadHadWindow, 'the gate page loaded without window focus, so this clause cannot run')
+  await page.evaluate(() => window.dispatchEvent(new FocusEvent('focus')))
+  const shown = await focusState(page)
+  requireThat(shown.focused && !shown.ring,
+    `a window focus event after a mouse visitor's load drew the keyboard ring: ${JSON.stringify(shown)}`)
   await page.keyboard.press('Tab')
   requireThat(!(await focusState(page)).focused, 'Tab did not move focus out of the field')
   await page.keyboard.down('Shift')
@@ -56,9 +65,10 @@ export async function verifyFocus(instance, url, openPage, inputSelector) {
   return 'field focused on load for a fine pointer, not for touch; focus ring after Shift+Tab and Tab into the site frame, none after a click'
 }
 
-// The site shows the scene in a frame. After a press in the frame and a press
-// in the site around it, Tab in the site reaches the field with no key press
-// the frame's window sees, and must still draw the ring.
+// The site shows the scene in a frame, which loads and takes a click with no
+// ring. After focus leaves the frame for the site, Tab in the site reaches
+// the field with no key press the frame's window sees, and must still draw
+// the ring, which a ring left over from load or the click would fake.
 async function verifyFramedTab(instance, url, inputSelector) {
   const host = await instance.newPage()
   await host.setViewport({ width: 1300, height: 960, deviceScaleFactor: 1 })
@@ -69,7 +79,15 @@ async function verifyFramedTab(instance, url, inputSelector) {
   })
   await frame.waitForSelector(inputSelector, { visible: true })
   await new Promise((resolve) => setTimeout(resolve, 500))
+  const framedLoad = await frame.evaluate(() => getComputedStyle(document.querySelector('.plume-sheet')).outlineStyle !== 'none')
+  requireThat(!framedLoad, 'the framed scene drew the keyboard ring on load')
   await frame.click(inputSelector)
+  const framedClick = await frame.evaluate((selector) => ({
+    focused: document.activeElement === document.querySelector(selector),
+    ring: getComputedStyle(document.querySelector('.plume-sheet')).outlineStyle !== 'none',
+  }), inputSelector)
+  requireThat(framedClick.focused && !framedClick.ring,
+    `a click in the framed field did not focus it without a ring: ${JSON.stringify(framedClick)}`)
   await frame.evaluate(() => {
     window.__plumeKeysSeen = 0
     window.addEventListener('keydown', () => { window.__plumeKeysSeen++ }, true)

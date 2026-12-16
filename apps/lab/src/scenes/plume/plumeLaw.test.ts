@@ -112,7 +112,7 @@ describe('plume character identity', () => {
   it('gives a typed letter its own clock when it matches the letter after the caret', () => {
     const first = reconcileUnits([], 'time', 'character', 0, 500, 0)
     const typed = reconcileUnits(first.units, 'timee', 'character', 9000, 500, first.nextId,
-      { before: 'time', start: 3, caret: 4 })
+      { before: 'time', start: 3, end: 4 })
     expect(typed.units.map((unit) => unit.releaseAt)).toEqual([500, 500, 500, 9500, 500])
     expect(typed.units[4]?.id).toBe(first.units[3]?.id)
   })
@@ -120,7 +120,7 @@ describe('plume character identity', () => {
   it('keeps clocks outside a replaced selection', () => {
     const first = reconcileUnits([], 'a quiet air', 'word', 0, 500, 0)
     const replaced = reconcileUnits(first.units, 'a still quiet air', 'word', 700, 500, first.nextId,
-      { before: 'a quiet air', start: 2, caret: 8 })
+      { before: 'a quiet air', start: 2, end: 8 })
     expect(replaced.units.map((unit) => unit.text)).toEqual(['a', 'still', 'quiet', 'air'])
     expect(replaced.units.map((unit) => unit.releaseAt)).toEqual([500, 1200, 500, 500])
   })
@@ -128,18 +128,26 @@ describe('plume character identity', () => {
   it('holds composed letters until the composition ends, then gives them a full hold', () => {
     const first = reconcileUnits([], 'a', 'character', 0, 500, 0)
     const composed = reconcileUnits(first.units, 'ak', 'character', 100, OPEN_HOLD, first.nextId,
-      { before: 'a', start: 1, caret: 2 })
+      { before: 'a', start: 1, end: 2 })
     const committed = reconcileUnits(composed.units, 'aか', 'character', 9000, OPEN_HOLD, composed.nextId,
-      { before: 'ak', start: 1, caret: 2 })
+      { before: 'ak', start: 1, end: 2 })
     expect(committed.units.map((unit) => unit.releaseAt)).toEqual([500, OPEN_HOLD])
     expect(nextTimelineBoundary(committed.units.slice(1), 9000, 700)).toBeNull()
     expect(armOpenUnits(committed.units, 9100, 500).map((unit) => unit.releaseAt)).toEqual([500, 9600])
+    expect(rearmUnits(committed.units, 9050, 500).map((unit) => unit.releaseAt)).toEqual([9550, OPEN_HOLD])
+  })
+
+  it('writes every letter of a composition, past a candidate caret inside it', () => {
+    const first = reconcileUnits([], 'Some', 'character', 0, 500, 0)
+    const composed = reconcileUnits(first.units, 'Xome', 'character', 9000, OPEN_HOLD, first.nextId,
+      { before: 'Some', start: 0, end: 4 })
+    expect(composed.units.map((unit) => unit.releaseAt)).toEqual([OPEN_HOLD, OPEN_HOLD, OPEN_HOLD, OPEN_HOLD])
   })
 
   it('gives a letter typed over an evaporated selection a fresh clock', () => {
     const first = reconcileUnits([], 'Hello', 'character', 0, 500, 0)
     const typed = reconcileUnits(first.units, 'e', 'character', 20_000, 500, first.nextId,
-      { before: 'Hello', start: 0, caret: 1 })
+      { before: 'Hello', start: 0, end: 1 })
     expect(typed.units.map((unit) => unit.releaseAt)).toEqual([20_500])
     expect(first.units.map((unit) => unit.id)).not.toContain(typed.units[0]?.id)
   })
@@ -147,14 +155,14 @@ describe('plume character identity', () => {
   it('gives a letter typed over a selection a fresh clock when it matches the selection start', () => {
     const first = reconcileUnits([], 'time', 'character', 0, 500, 0)
     const typed = reconcileUnits(first.units, 't', 'character', 20_000, 500, first.nextId,
-      { before: 'time', start: 0, caret: 1 })
+      { before: 'time', start: 0, end: 1 })
     expect(typed.units.map((unit) => unit.releaseAt)).toEqual([20_500])
   })
 
   it('keeps the clocks before a deleted letter', () => {
     const first = reconcileUnits([], 'aab', 'character', 0, 500, 0)
     const deleted = reconcileUnits(first.units, 'ab', 'character', 900, 500, first.nextId,
-      { before: 'aab', start: 2, caret: 1 })
+      { before: 'aab', start: 2, end: 1 })
     expect(deleted.units.map((unit) => unit.id)).toEqual([first.units[0]?.id, first.units[2]?.id])
   })
 })

@@ -131,8 +131,16 @@ function PlumeCloud({ rig, capture, box, units, released: releases, due, clearCo
   const frames = useCaptureFrame(capture)
 
   const latest = useRef({ units, releases, pitch: tuning.pitch, onRelease, onInFlight })
+  // Releases this cloud made that the page's record does not show yet. The
+  // record returns through the canvas's own React root, which flushSync from
+  // react-dom does not render, so the next frame could release them again.
+  const sent = useRef(new Map<string, number>())
   useLayoutEffect(() => {
     latest.current = { units, releases, pitch: tuning.pitch, onRelease, onInFlight }
+    const live = new Set(units.map((unit) => unit.id))
+    for (const [id, releaseAt] of sent.current) {
+      if (!live.has(id) || releases.get(id)?.releaseAt === releaseAt) sent.current.delete(id)
+    }
   })
 
   // A Restore gives every unit a new release time: its smoke in the air
@@ -206,7 +214,7 @@ function PlumeCloud({ rig, capture, box, units, released: releases, due, clearCo
         box.left + box.width / 2 - frame.width / 2 - canvas.left, box.top + box.height / 2 - frame.height / 2 - canvas.top)
       const shown = mirror.getBoundingClientRect()
       const rects = new Map<string, Rect | null>()
-      const plan = pickReleases(current, now, (id) => page.get(id)?.releaseAt, (unit, index) => {
+      const plan = pickReleases(current, now, (id) => sent.current.get(id) ?? page.get(id)?.releaseAt, (unit, index) => {
         const anchor = anchors[unit.id]
         const span = mirror.querySelector<HTMLElement>(`[data-plume-unit="${unit.id}"]`)
         if (!anchor || !span) return null
@@ -226,11 +234,14 @@ function PlumeCloud({ rig, capture, box, units, released: releases, due, clearCo
         for (const { unit } of plan.picks) {
           const outcome = pool.release({ unitId: unit.id, releaseAt: unit.releaseAt, clock: values.time.value,
             rect: rects.get(unit.id) ?? null, frame, grid, pitch })
-          if (outcome !== 'not-placed') released.set(unit.id, { releaseAt: unit.releaseAt, at: now })
+          if (outcome === 'not-placed') break
+          released.set(unit.id, { releaseAt: unit.releaseAt, at: now })
         }
+        for (const [id, release] of released) sent.current.set(id, release.releaseAt)
         pool.drawCopies(gl, frame.texture)
         // The mirror hides these units in the frame their grains appear. A
-        // unit the pool could not place stays shown, and retries.
+        // unit the pool could not place stays shown, and retries; the units
+        // after it wait, so smoke leaves in reading order.
         if (released.size > 0) flushSync(() => latest.current.onRelease(released))
         if (released.size < plan.picks.length) invalidate()
       }

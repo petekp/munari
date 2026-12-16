@@ -24,10 +24,16 @@ closed-by-default panel is the only page control; the gate checks focus restorat
 also checks plain backgrounds, viewport centering on desktop and 390px
 mobile, equal typography across all text copies, intrinsic height changes,
 and native scrolling with a stable caret. A mouse visitor's load focuses
-the field with no ring; Shift+Tab back into it, or Tab from the site shell
-after a press in the shell, draws the focus ring; a click does not, and
-clears it, nor focus that returns to the field after typing; text inside an open IME composition holds past the
-release time and evaporates once committed; and an emulated touch visitor's load leaves it unfocused. The 35 tuning values are checked
+the field with no ring, also when the window's focus event comes again,
+and the framed scene loads and takes a click with no ring;
+Shift+Tab back into it, or Tab from the site shell after focus leaves the
+frame, draws the focus ring; a click does not, and clears it,
+nor focus that returns to the field after typing. Text inside an open IME
+composition holds past the release time and evaporates once committed, no
+sooner than its hold; a candidate with its caret inside writes every letter
+it shows; undo with the caret elsewhere keeps the identity of the text it
+restores; and a letter typed over the same evaporated letter writes ink.
+An emulated touch visitor's load leaves the field unfocused. The 35 tuning values are checked
 against the native fields and renderer: type edits need fresh painted keys,
 spacing must replay fewer grains into the same pool without changing sprite
 size, and pointer response must change the measured drift.

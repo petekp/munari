@@ -45,6 +45,12 @@ describe('plume grain grid', () => {
     expect(cols * rows).toBeLessThanOrEqual(32768)
     expect(cols * rows).toBeGreaterThan(32768 * 0.9)
   })
+
+  it('gives one cell for a box or pitch it cannot measure', () => {
+    for (const [width, pitch] of [[600, 0], [600, -1], [600, Number.NaN], [Number.NaN, 2], [Number.POSITIVE_INFINITY, 2]]) {
+      expect(cellGrid(width, 104, pitch, 32768)).toEqual({ cols: 1, rows: 1 })
+    }
+  })
 })
 
 describe('plume atlas shelves', () => {
