@@ -10,8 +10,14 @@
 // pipeline.
 //
 // It fails when the press runs any node build, or when the letters' shader is
-// not one module at load. Frame gaps and Long Animation Frames are reported,
-// not judged: they belong to the machine.
+// not one module at load.
+//
+// Turning Extrude on once rebuilt all six letters' shaders, because the form
+// switch set needsUpdate with each letter's depthWrite: a 103-119 ms frame,
+// 49-67 ms of it blocking (m2, Chrome 159, 5 rounds, 2026-12-16). It fails
+// when turning Extrude on runs any node build or leaves the letters skipping
+// depth. Frame gaps and Long Animation Frames are reported, not judged: they
+// belong to the machine.
 //
 // The first load also moves the lifted word's canvas 23,37 px by a transform,
 // which raises no resize or scroll, and fails when the drawn letters move
@@ -99,7 +105,10 @@ const gaps = (frames, from, to) => {
   return out
 }
 
-function nodeBuilds(coverage) {
+// V8 can leave a function out of a later coverage take when nothing in its
+// script ran, so only the first take in a load requires the function to be
+// there; later takes in that load count its absence as no builds.
+function nodeBuilds(coverage, { mustSee = true } = {}) {
   let seen = false
   let calls = 0
   for (const script of coverage) {
@@ -110,7 +119,7 @@ function nodeBuilds(coverage) {
       calls += fn.ranges[0].count
     }
   }
-  if (!seen) throw new Error(`no function named ${NODE_BUILD} in three's scripts: the gate cannot see node builds`)
+  if (!seen && mustSee) throw new Error(`no function named ${NODE_BUILD} in three's scripts: the gate cannot see node builds`)
   return calls
 }
 
@@ -168,8 +177,32 @@ try {
         loadMaxGapMs: round(Math.max(...atLoad)),
         loadLongFrames: page_.loaf.filter((e) => e.start < pressedAt - 1000).map((e) => `${round(e.duration)}/${round(e.blocking)}`),
       }
+      // Extrude off zero makes every letter write depth.
+      // Counted on meshes, so a setter that changes nothing, or a solid
+      // material that still skips depth, fails instead of passing with no
+      // builds.
+      const depthWriters = () =>
+        page.evaluate(() => {
+          let n = 0
+          window.__r3f.scene.traverse((o) => {
+            if (o.isMesh && o.material?.depthWrite === true) n++
+          })
+          return n
+        })
+      const writersBefore = await depthWriters()
+      await cdp.send('Profiler.takePreciseCoverage')
+      const extrudedAt = await page.evaluate(() => performance.now())
+      await page.evaluate(() => window.__logo.setKnob('extrude', 40))
+      await new Promise((r) => setTimeout(r, 1000))
+      const extrudeBuilds = nodeBuilds((await cdp.send('Profiler.takePreciseCoverage')).result, { mustSee: false })
+      row.depthWritersAddedAtExtrude = (await depthWriters()) - writersBefore
+      const extrudeLoaf = await page.evaluate(() => window.__lfp.loaf)
+      row.nodeBuildsAtExtrude = extrudeBuilds
+      row.extrudeLongFrames = extrudeLoaf.filter((e) => e.start >= extrudedAt - 20).map((e) => `${round(e.duration)}/${round(e.blocking)}`)
       console.log(JSON.stringify(row))
       if (builds > 0) failures.push(`load ${load}: the first press ran ${builds} node builds`)
+      if (extrudeBuilds > 0) failures.push(`load ${load}: turning Extrude on ran ${extrudeBuilds} node builds`)
+      if (row.depthWritersAddedAtExtrude < 6) failures.push(`load ${load}: turning Extrude on made ${row.depthWritersAddedAtExtrude} letter meshes write depth, expected 6`)
       if (distinct.some((n) => n !== 1)) failures.push(`load ${load}: ${distinct.join(' vertex + ')} fragment letter shaders at load, expected one of each`)
       if (load === 0) failures.push(...(await checkMovedCanvas(page)))
     } finally {

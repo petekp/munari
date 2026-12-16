@@ -127,6 +127,9 @@ function createLetterStandIns(): LetterStandIns {
   const canvas = document.createElement('canvas')
   canvas.width = 1
   canvas.height = 1
+  // WebGPU copies an external image only from a canvas with a context; a
+  // bare canvas logs a CopyExternalImageToTexture warning and uploads nothing.
+  canvas.getContext('2d')
   const capture = new THREE.CanvasTexture(canvas)
   capture.colorSpace = THREE.NoColorSpace
   capture.premultiplyAlpha = true

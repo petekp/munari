@@ -44,6 +44,7 @@ import { LogoPrewarm } from './logoPrewarm'
 import { LOGO_CANVAS_ID, PixelCam } from './logoPixelCam'
 import { FollowLogoRestClock, logoRestClock } from './logoRest'
 import { strikeRing, writeMaterialEffects, type LetterFx, type Strike } from './logoLetterEffects'
+import { useLetterPointer, useLetterStrike } from './logoPointer'
 
 // The fixed grid: computed once, so a font swap can only ever repaint
 // a slot — never move one (logoLaw, "the word's fixed grid").
@@ -181,11 +182,13 @@ function LetterMaterial({
   // Depth follows the form. A sheet is paint and wants none of it. A
   // slab has to sort against its OWN walls, and the index order
   // (walls, then sheet — logoSlab) plus a depth buffer is what puts
-  // the front face over the edges instead of under them.
-  if (material.depthWrite !== solid) {
-    material.depthWrite = solid
-    material.needsUpdate = true
-  }
+  // the front face over the edges instead of under them. No needsUpdate:
+  // write flags are pipeline state, and a draw that changes them keeps its
+  // node build (surfaceCompile). With needsUpdate the frame Extrude left zero
+  // rebuilt all six letters' shaders: 103-119 ms, 49-67 ms of it blocking
+  // (m2, Chrome 159, 5 rounds). Without it, no node build and no blocking
+  // frame (gate:logo-first-press, 2 loads, 2026-12-16).
+  material.depthWrite = solid
 
     /** Re-traces the glyph outline when the letter changes shape, and
      *  commits it as the field both the walls and the face read from. */
@@ -753,26 +756,8 @@ export function LogoScene({
   // Each letter's material, made here at load because the letters mount only
   // when the Surface lifts (logoLetterInputs, logoPrewarm).
   const sets = useLetterMaterialSets(WORD.length)
-  const pointer = useRef<{ x: number; y: number } | null>(null)
-  useEffect(() => {
-    const move = (e: PointerEvent) => {
-      pointer.current = { x: e.clientX, y: e.clientY }
-    }
-    const gone = () => {
-      pointer.current = null
-    }
-    window.addEventListener('pointermove', move, { passive: true })
-    window.addEventListener('pointerout', gone, { passive: true })
-    return () => {
-      window.removeEventListener('pointermove', move)
-      window.removeEventListener('pointerout', gone)
-    }
-  }, [])
+  const pointer = useLetterPointer()
 
-  // A tap strikes the letter under it. Routed HERE, where the boxes
-  // live, so overlapping capture pads resolve to the nearest heart —
-  // one tap, one letter. The letters consume by seq from their frame
-  // loops; nothing re-renders, so the idle-zero stance holds.
   // Where the projection axis goes (PixelCam): the mean of the letter
   // centers, in CSS viewport px.
   const wordCenter = useMemo(() => {
@@ -786,35 +771,12 @@ export function LogoScene({
     return { x, y }
   }, [metrics])
 
-  const strike = useRef<Strike>({ i: -1, x: 0, y: 0, seq: 0 })
-  useEffect(() => {
-    const down = (e: PointerEvent) => {
-      let best = -1
-      let bestD = Infinity
-      metrics.boxes.forEach((b, j) => {
-        const dx = e.clientX - b.cx
-        const dy = e.clientY - b.cy
-        if (Math.abs(dx) > b.w / 2 || Math.abs(dy) > b.h / 2) return
-        const dd = dx * dx + dy * dy
-        if (dd < bestD) {
-          bestD = dd
-          best = j
-        }
-      })
-      if (best < 0) return
-      const s = strike.current
-      s.i = best
-      s.x = e.clientX
-      s.y = e.clientY
-      s.seq++
-    }
-    window.addEventListener('pointerdown', down, { passive: true })
-    return () => window.removeEventListener('pointerdown', down)
-  }, [metrics])
+  const strike = useLetterStrike(metrics.boxes)
 
   return (
     <>
       <Surface.Scene>
+        <FollowLogoRestClock />
         {sets?.map((set, i) => (
           <SceneLetter
             ch={WORD[i] ?? ''}
@@ -852,7 +814,6 @@ export function LogoScene({
             window.__r3f = state
           }}
         >
-          <FollowLogoRestClock />
           <PixelCam center={wordCenter} />
           {sets && <LogoPrewarm sets={sets} />}
         </SurfaceCanvas>

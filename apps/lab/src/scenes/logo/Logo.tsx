@@ -201,7 +201,6 @@ export function LogoApp() {
   const slotRefs = useRef<(HTMLElement | null)[]>([])
   const letterRefs = useRef<(HTMLElement | null)[]>([])
   const posesRef = useLatest(poses)
-  const reduced = useMemo(() => window.matchMedia('(prefers-reduced-motion: reduce)'), [])
   const writeSample = useCallback((sample: LogoMotionSample) => {
     slotRefs.current.forEach((el, i) => {
       if (el) el.style.transform = `translateY(${sample.float[i]}em)`
@@ -218,8 +217,8 @@ export function LogoApp() {
   const presentedRef = useRef<SurfacePresentation>('page')
   const motion = useCarriedMotion(
     useMemo(
-      () => logoMotionProgram({ floats, poses: posesRef, floatAmplitude: () => knobsRef.current.float, reduced }),
-      [floats, reduced, posesRef, knobsRef],
+      () => logoMotionProgram({ floats, poses: posesRef, floatAmplitude: () => knobsRef.current.float }),
+      [floats, posesRef, knobsRef],
     ),
     useCallback((sample: LogoMotionSample) => {
       if (presentedRef.current !== 'scene') writeSample(sample)

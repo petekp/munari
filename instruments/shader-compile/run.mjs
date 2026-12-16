@@ -290,8 +290,8 @@ try {
   const steps = [
     ['the page at rest', async () => {}, state => !state.holds],
     ['scene rendering', async () => page.click('button[data-renderer="gl"]'), state => state.holds && state.letters.length > 0],
-    // Extrusion is off by default and builds the slab material, so the
-    // gate has to ask for it — the default-on states alone would have
+    // Extrusion is off by default and is the only state that draws the slab,
+    // so the gate has to ask for it — the default-on states alone would have
     // left the letter's edge shader unproven.
     ['extruded', async () => knob('extrude', 60), state => state.holds && state.letters.some(letter => letter.slab > 0)],
     // Same reasoning, other direction: `body` now defaults to 0, so the

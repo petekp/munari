@@ -185,7 +185,7 @@ describe('the letter spring', () => {
   it('lands a hop exactly on an upright pose', () => {
     const [leaning] = seedWord(1, makeRng(77), K)
     const poses = { current: [{ ...leaning, dx: 0.2, dy: -0.1, tilt: 6, scale: 0.9 }] }
-    const sample = logoMotionProgram({ floats: [{ dur: 4000, delay: 0 }], poses, floatAmplitude: () => 0, reduced: { matches: false } })
+    const sample = logoMotionProgram({ floats: [{ dur: 4000, delay: 0 }], poses, floatAmplitude: () => 0 })
     sample(0)
     poses.current = [{ ...leaning, dx: 0, dy: 0, tilt: 0, scale: 1 }]
     let hop = sample(0).hops[0]

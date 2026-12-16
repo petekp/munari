@@ -48,12 +48,10 @@ export function logoMotionProgram({
   floats,
   poses,
   floatAmplitude,
-  reduced,
 }: {
   floats: readonly { dur: number; delay: number }[]
   poses: { readonly current: readonly LetterPose[] }
   floatAmplitude: () => number
-  reduced: Pick<MediaQueryList, 'matches'>
 }): (tMs: number) => LogoMotionSample {
   let amp = 0
   let lastT = 0
@@ -61,7 +59,7 @@ export function logoMotionProgram({
   return (t) => {
     const dt = Math.min(t - lastT, 100)
     lastT = t
-    const target = reduced.matches ? 0 : floatAmplitude()
+    const target = floatAmplitude()
     amp += (target - amp) * (1 - Math.exp(-dt / 150))
     const float = floats.map((f) => -Math.cos(((t - f.delay) / f.dur) * Math.PI * 2) * amp)
     const hops = poses.current.map((pose, i) => {
@@ -74,11 +72,6 @@ export function logoMotionProgram({
       })
       for (const key of HOP_KEYS) {
         const spring = s[key]
-        if (reduced.matches) {
-          spring.x = pose[key]
-          spring.v = 0
-          continue
-        }
         const [x, v] = springStep(spring.x, spring.v, pose[key], dt / 1000)
         spring.x = x
         spring.v = v

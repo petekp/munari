@@ -119,11 +119,3 @@
 .logo-panel-row > * {
   flex: 1;
 }
-
-/* The carrier reads this media query itself: the float eases to zero and
- * the hop snaps (logoMotion.ts), so only the color ease needs CSS. */
-@media (prefers-reduced-motion: reduce) {
-  .logo-twin-glyph {
-    transition: none;
-  }
-}

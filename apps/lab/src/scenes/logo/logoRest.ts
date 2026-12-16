@@ -12,15 +12,25 @@
 //
 // Ownership: useCarriedMotion runs the float and the hop on this clock, the
 // conductor schedules beats only while it is active, the scene's shader and
-// drive read its time, and the canvas follows it with useRestClock. A knob
-// change wakes it, because a probe sets knobs without input events.
+// drive read its time, and the canvas follows it with useRestClock while
+// the word is out of the page. A knob change wakes it, because a probe sets
+// knobs without input events.
 
 import { createRestClock, useRestClock } from '@petepetrash/munari'
 
-export const logoRestClock = createRestClock()
+// The logo plays under prefers-reduced-motion: the owner's call for the
+// lab's demos (2026-12-15). At rate 0 the letters would never float or hop.
+export const logoRestClock = createRestClock({ reducedMotion: 'play' })
 
-// The letters float, bob and dodge while the clock is active, so the canvas
-// draws every frame then and on demand once it rests.
+// The meshes float, bob and dodge while the clock is active, so the canvas
+// draws every frame then and on demand once it rests. The follower mounts
+// inside Surface.Scene, which renders while the word lifts, is held or lands,
+// and for a short linger after it lands. Mounted in the canvas itself, it kept
+// the empty canvas drawing in page view: with the pointer moving and Tweaks
+// open, 60 frames/s and 164-169 GPU-process ms/s (3 rounds), against
+// 8.4-8.5 frames/s and 84-86 GPU-process ms/s inside Surface.Scene
+// (2 rounds). Frames are counted as getCurrentTexture calls. Separate runs,
+// not interleaved (m2, Chrome 159, 2026-12-16).
 export function FollowLogoRestClock(): null {
   useRestClock(logoRestClock)
   return null
