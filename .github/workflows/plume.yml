@@ -1,0 +1,36 @@
+name: plume
+
+# gate:plume-flow on both of the scene's renderer backends: WebGPU under
+# SwiftShader Vulkan, and three's WebGL 2 backend, which browsers without
+# WebGPU get. The full gate:plume runs on a GPU machine: its pixel and
+# timing thresholds were measured there. This job runs beside ci.yml's
+# gpu-gates, so it does not lengthen that job.
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  plume:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      STRICT_CAPABILITY: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+        id: setup
+      - name: gate:plume-flow on WebGPU
+        run: npm run gate:plume-flow
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+        timeout-minutes: 5
+      - name: gate:plume-flow on WebGL 2
+        run: npm run gate:plume-flow
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+        timeout-minutes: 5
+        env:
+          MUNARI_BACKEND: webgl2

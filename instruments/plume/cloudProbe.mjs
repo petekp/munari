@@ -5,7 +5,7 @@
 // clause reads it through these: the live release clocks, the grains that
 // draw opaque on their own, and a frame drawn at a pinned particle clock.
 // Ownership: the scene publishes the pool on window.__plumePool; this module
-// reads it; run.mjs owns the assertions.
+// reads it; the gate entries and their clause modules own the assertions.
 import { mkdir, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { installReader } from './canvasReader.mjs'
@@ -16,6 +16,31 @@ export const artifactDirectory = process.env.PLUME_ARTIFACT_DIR
 // every live grain in it.
 export function installCloudProbe() {
   window.__plumeCloud = () => window.__plumePool ?? null
+  // The pool retires a flight by the wall clock, while a sample draws it at
+  // a pinned particle age. On CI's SwiftShader runners, measured 2026-12-16,
+  // the 0.5 s and 2 s samples took longer than the 7.2 s flight, so the 4 s
+  // sample found no flight, and typing in the reflow clause outlasted its
+  // smoke. A held pool retires nothing until every hold is let go.
+  let holds = 0
+  // The pool whose expiry is held: a let-go restores that pool, even if
+  // the scene has made another since.
+  let held = null
+  window.__plumeHoldFlights = () => {
+    if (holds === 0) {
+      const pool = window.__plumeCloud()?.pool
+      if (!pool) throw new Error('missing plume cloud')
+      held = { pool, expire: pool.expire }
+      pool.expire = () => {}
+    }
+    holds++
+  }
+  window.__plumeLetGoFlights = () => {
+    if (holds === 0) throw new Error('no plume flight hold to let go')
+    if (--holds === 0) {
+      held.pool.expire = held.expire
+      held = null
+    }
+  }
   window.__plumeLive = () => {
     const cloud = window.__plumeCloud()
     const releases = []
@@ -109,8 +134,29 @@ export function installCloudProbe() {
   }
 }
 
+export function holdFlights(page) {
+  return page.evaluate(() => window.__plumeHoldFlights())
+}
+
+export function letGoFlights(page) {
+  return page.evaluate(() => window.__plumeLetGoFlights())
+}
+
+const started = performance.now()
+
 export async function sampleFlight(page, age, name, isolate = false) {
+  // A runner slower than the M2 shows here which clause took the time.
+  console.log(`plume sample: ${name} at ${((performance.now() - started) / 1000).toFixed(1)}s`)
   await installReader(page)
+  await holdFlights(page)
+  try {
+    return await sampleHeldFlight(page, age, name, isolate)
+  } finally {
+    await letGoFlights(page)
+  }
+}
+
+async function sampleHeldFlight(page, age, name, isolate) {
   const sample = await page.evaluate(async ({ age, name, isolate, image }) => {
     const state = window.__r3f
     const cloud = window.__plumeCloud()
@@ -179,13 +225,16 @@ export async function sampleFlight(page, age, name, isolate = false) {
       return { pixels, visible, totalAlpha, alphaViolations, sum,
         width: maxX - minX + 1, height: maxY - minY + 1 }
     }
-    const fullDraw = draw()
-    const actualAge = values.time.value - release
-
+    // Drawn at the pinned age, as inFlightCentroid draws, so a slow runner
+    // that passed it still samples the same moment of the flight.
+    const time = values.time.value
     // Every sprite is drawn in this same task as the full frame, at the
     // same particle age, as the synchronous WebGL read did.
     const spriteDraws = []
+    let fullDraw
     try {
+      values.time.value = release + age
+      fullDraw = draw()
       for (const page of pool.pageMeshes) page.visible = false
       for (const { cell, mesh } of sampled) {
         mesh.visible = true
@@ -198,6 +247,7 @@ export async function sampleFlight(page, age, name, isolate = false) {
         pool.group.remove(mesh)
         mesh.geometry.dispose()
       }
+      values.time.value = time
       renderer.render(state.scene, state.camera)
     }
     const { pixels, ...full } = await read(fullDraw)
@@ -231,7 +281,7 @@ export async function sampleFlight(page, age, name, isolate = false) {
       const { pixels: _pixels, ...sprite } = await read(pending)
       if (sprite.visible >= 2) sprites.push({ ...sprite, cell })
     }
-    return { age: actualAge, ...full, sprites, otherGrains, png }
+    return { age, ...full, sprites, otherGrains, png }
   }, { age, name, isolate, image: Boolean(artifactDirectory) })
   if (artifactDirectory) {
     await mkdir(artifactDirectory, { recursive: true })
@@ -268,4 +318,76 @@ export function inFlightCentroid(page, pinned) {
     }
     return { x: x / weight, y: y / weight, weight }
   }, pinned)
+}
+
+// Every flight stays up while it is younger than its lifetime. Checked with
+// frames drawing and no hold, until the oldest flight passes 60% of the
+// lifetime: the samples after this hold the pool, so they cannot see a
+// flight retired early.
+export async function requireFlightsLive(page) {
+  const lifetime = await page.evaluate(() => new Promise((resolve) => {
+    const { pool, values } = window.__plumeCloud()
+    const count = pool.flights.length
+    const oldest = Math.min(...pool.flights.map((flight) => flight.clock))
+    const tick = () => {
+      const age = values.time.value - oldest
+      if (age >= values.duration.value * 0.6 || pool.flights.length < count) {
+        resolve({ count, left: pool.flights.length, age, duration: values.duration.value })
+      } else requestAnimationFrame(tick)
+    }
+    tick()
+  }))
+  if (lifetime.count === 0 || lifetime.left !== lifetime.count) {
+    throw new Error(`flights retired before their lifetime ended: ${JSON.stringify(lifetime)}`)
+  }
+}
+
+// The pool retires every flight and the particle clock stops: the scene
+// draws only while smoke is up. Draws 20 ms apart; still for 300 ms counts.
+export async function requireStoppedCloud(page, name) {
+  const loop = await page.evaluate(() => new Promise((resolve) => {
+    const { pool, values } = window.__plumeCloud()
+    const start = performance.now()
+    let time = values.time.value
+    let since = start
+    const tick = () => {
+      const now = performance.now()
+      if (values.time.value !== time) [time, since] = [values.time.value, now]
+      const stopped = pool.flights.length === 0 && now - since >= 300
+      if (stopped || now - start >= 3000) resolve({ stopped, flights: pool.flights.length, still: Math.round(now - since) })
+      else setTimeout(tick, 20)
+    }
+    tick()
+  }))
+  if (!loop.stopped) throw new Error(`${name}: the pool kept flights or the particle loop kept running after the ink vanished: ${JSON.stringify(loop)}`)
+}
+
+export function readCloud(page) {
+  return page.evaluate(() => {
+    const cloud = window.__plumeCloud()
+    if (!cloud) return null
+    const { releases } = window.__plumeLive()
+    return {
+      // The pool is allocated once: its first page stands for all of them.
+      geometry: cloud.pool.pageMeshes[0].geometry.uuid,
+      first: releases.reduce((low, value) => Math.min(low, value), Infinity),
+      last: releases.reduce((high, value) => Math.max(high, value), -Infinity),
+      count: releases.length,
+      clocks: new Set(releases).size,
+      time: cloud.values.time.value,
+    }
+  })
+}
+
+// Every word on the page has left for the pool at its current release time.
+export async function waitForCloud(page) {
+  await page.waitForFunction(() => window.__plumeAllReleased(), { timeout: 15_000 })
+}
+
+// A Restore retires the smoke in the air and releases every word again.
+export async function waitForReplay(page, previous, timeout) {
+  await page.waitForFunction((previous) => {
+    const { releases } = window.__plumeLive()
+    return window.__plumeAllReleased() && releases.length > 0 && releases.every((value) => value > previous + 1)
+  }, { timeout }, previous)
 }

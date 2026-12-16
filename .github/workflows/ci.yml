@@ -57,7 +57,7 @@ jobs:
 
   # Browser gates are sequential on purpose. Each launches a real Chrome;
   # parallel jobs exhausted the hosted runner and closed targets mid-probe.
-  # Gates not listed in this file run only locally; instruments/README.md
+  # Gates no workflow lists run only locally; instruments/README.md
   # describes what each one checks. Each gate runs once setup succeeded, even
   # after an earlier gate failed, so one red run names every failing gate; any
   # failed step still fails the job.

@@ -1,7 +1,32 @@
 # plume
 
-Local gate: `npm run gate:plume`. Opens the real `?scene=plume` route in
-isolated flag-enabled Chrome, then a separate browser without the flag.
+Gate: `npm run gate:plume`. Opens the real `?scene=plume` route in
+isolated flag-enabled Chrome, then a separate browser without the flag. It
+runs on a GPU machine, such as the M2: its pixel and timing thresholds were
+measured there.
+
+CI runs the shorter `npm run gate:plume-flow` in
+`.github/workflows/plume.yml`, on WebGPU and then with
+`MUNARI_BACKEND=webgl2` on three's WebGL 2 backend. It requires the backend
+it asked for, then types the sentence. Every flight must stay up until the
+oldest passes 60% of its lifetime, with frames drawing and no hold. The cloud
+must be visible with valid premultiplied alpha at 0.5, 2 and 4 seconds. Once
+the lifetime ends there must be no pixels, no flights, and a stopped particle
+clock. Restore must refill the same pool and draw at least three quarters of
+the first flight's pixels. It reads the particle framebuffer, so it does not
+see a page style that hides the canvas. GitHub's SwiftShader runners run the
+full gate 2–3 times slower, measured 2026-12-16, and its clauses that depend
+on typing speed or fixed waits fail there. Every other clause below runs only
+in the full gate: isolated sprite shape, reflow, layout and typography,
+panel, effects and tuning, character release, focus, composition, mobile, and
+the no-flag fallback.
+
+The pool retires flights by the wall clock. The gate holds that expiry
+while it samples flights at pinned ages, and through the clauses that draw
+one flight several times: reflow, particle tuning and the pointer, and
+character release. A slow machine then still finds the flight it samples.
+The lifetime check runs before any hold, so a flight retired early still
+fails.
 
 Full-cloud framebuffer samples at 0.5, 2, and 4 seconds must contain visible
 particles. The probe then isolates real grains, chosen where their ink in the

@@ -115,6 +115,6 @@ Do not store a second API reference, a transcript dump, or an unexplained
 number. A plan item closes only when its named acceptance evidence exists.
 
 Available commands come from [package.json](../package.json). CI membership
-comes from [the workflow](../.github/workflows/ci.yml). Instrument purpose and
+comes from [the workflows](../.github/workflows/). Instrument purpose and
 limits come from [the instrument guide](../instruments/README.md). These have
 different jobs; a copied gate count is not another source of truth.

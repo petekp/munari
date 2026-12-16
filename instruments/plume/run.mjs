@@ -17,27 +17,21 @@
 
 import { mkdir } from 'node:fs/promises'
 import path from 'node:path'
-import { fileURLToPath } from 'node:url'
-import { createServer } from 'vite'
 import { defaultPlumeEffects, PLUME_GROUPS, plumeTuning } from '../../apps/lab/src/scenes/plume/plumeTuning.ts'
-import { WEBGPU_CHROME_ARGS } from '../webgpuChrome.mjs'
 import { copiesMatch, readPlainLayout } from './plainLayout.mjs'
-import { findChrome, launchChrome } from '../findChrome.mjs'
 import { installReader } from './canvasReader.mjs'
-import { artifactDirectory, inFlightCentroid, installCloudProbe, sampleFlight } from './cloudProbe.mjs'
+import { artifactDirectory, holdFlights, letGoFlights, readCloud, requireFlightsLive, requireStoppedCloud, sampleFlight, waitForCloud,
+  waitForReplay } from './cloudProbe.mjs'
 import { hexRgb, hueGap, hueOf, meanInk } from './colour.mjs'
 import { verifyComposition } from './compositionCheck.mjs'
 import { verifyFocus } from './focusCheck.mjs'
+import { verifyReflow } from './reflowCheck.mjs'
+import { capable, chromePath, clearSelector, enterText, errors, inputSelector, labUrl, launch, openPage, requireBackend,
+  restoreSelector, skip, startLab, strict, text, waitForGone } from './session.mjs'
+import { readTuningState, uniformKeys } from './tuningState.mjs'
+import { verifyCharacterRelease } from './characterCheck.mjs'
 import { act, panelSelector, replaceField, revealControl, setNumber, setPanelOpen } from './panelDriver.mjs'
 
-const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..')
-const chromePath = findChrome()
-const strict = process.env.STRICT_CAPABILITY === '1'
-const viewport = { width: 1280, height: 900, deviceScaleFactor: 1 }
-const text = 'Small particles rise\ninto the evening air.'
-const inputSelector = 'textarea.plume-input'
-const restoreSelector = '[data-plume-restore]'
-const clearSelector = '[data-plume-clear]'
 const effects = [
   { label: 'Updraft', uniform: 'wisps' },
   { label: 'Ghost ink', attribute: 'data-afterglow' },
@@ -53,20 +47,6 @@ const effects = [
 const SPRITE_CAP = 36
 const numberControls = PLUME_GROUPS.flatMap((group) => group.controls)
 const colorControls = PLUME_GROUPS.flatMap((group) => group.colors ?? [])
-// Tuning keys that must reach the material's uniform of the same name in
-// the values Plume publishes on `window.__plumePool`.
-const uniformKeys = [
-  'particleSize', 'sizeVariation', 'particleGrowth',
-  'particleOpacity', 'particleSoftness', 'lifetimeVariation',
-  'rise', 'spread', 'depth', 'turbulence', 'billow',
-  'shading', 'depthFog', 'turbulenceSpeed',
-  'draftStrength', 'tint', 'sparkAmount',
-]
-// Non-whitespace grapheme clusters: what character mode must produce one
-// anchor and one clock for.
-const marks = (value) => [...new Intl.Segmenter(undefined, { granularity: 'grapheme' }).segment(value)]
-  .filter((piece) => !/^\s+$/u.test(piece.segment)).length
-const errors = []
 let browser
 let fallbackBrowser
 let server
@@ -75,96 +55,10 @@ function requireThat(condition, message) {
   if (!condition) throw new Error(message)
 }
 
-function skip(reason) {
-  const message = `plume gate SKIPPED: ${reason}`
-  console.warn(process.env.GITHUB_ACTIONS ? `::warning::${message}` : message)
-  process.exitCode = strict ? 1 : 0
-}
-
-function launch(headless, capture = true) {
-  return launchChrome({
-    executablePath: chromePath,
-    headless,
-    args: [
-      ...WEBGPU_CHROME_ARGS,
-      capture ? '--enable-features=CanvasDrawElement' : '--disable-features=CanvasDrawElement',
-      '--ignore-gpu-blocklist',
-      '--enable-unsafe-swiftshader',
-      '--disable-backgrounding-occluded-windows',
-      '--disable-renderer-backgrounding',
-    ],
-  })
-}
-
-async function capable(instance) {
-  const page = await instance.newPage()
-  const supported = await page.evaluate(() => {
-    const canvas = document.createElement('canvas')
-    const context = canvas.getContext('2d')
-    return context !== null && 'drawElementImage' in context && 'requestPaint' in canvas
-  })
-  await page.close()
-  return supported
-}
-
-async function openPage(instance, url, size = viewport) {
-  const page = await instance.newPage()
-  await page.setViewport(size)
-  await page.evaluateOnNewDocument(installCloudProbe)
-  page.on('pageerror', (error) => errors.push(String(error)))
-  page.on('console', (message) => {
-    if (message.type() === 'error' && !message.location().url?.endsWith('/favicon.ico')) {
-      errors.push(message.text())
-    }
-  })
-  await page.goto(url, { waitUntil: 'domcontentloaded' })
-  await page.waitForSelector(inputSelector, { visible: true })
-  await page.evaluate(() => document.fonts.ready)
-  return page
-}
-
-function readCloud(page) {
-  return page.evaluate(() => {
-    const cloud = window.__plumeCloud()
-    if (!cloud) return null
-    const { releases } = window.__plumeLive()
-    return {
-      // The pool is allocated once: its first page stands for all of them.
-      geometry: cloud.pool.pageMeshes[0].geometry.uuid,
-      first: releases.reduce((low, value) => Math.min(low, value), Infinity),
-      last: releases.reduce((high, value) => Math.max(high, value), -Infinity),
-      count: releases.length,
-      clocks: new Set(releases).size,
-      time: cloud.values.time.value,
-    }
-  })
-}
-
-// Every word on the page has left for the pool at its current release time.
-async function waitForCloud(page) {
-  await page.waitForFunction(() => window.__plumeAllReleased(), { timeout: 15_000 })
-}
-
-// A Restore retires the smoke in the air and releases every word again.
-async function waitForReplay(page, previous, timeout) {
-  await page.waitForFunction((previous) => {
-    const { releases } = window.__plumeLive()
-    return window.__plumeAllReleased() && releases.length > 0 && releases.every((value) => value > previous + 1)
-  }, { timeout }, previous)
-}
-
 async function restoreAndReplay(page) {
   const before = await readCloud(page)
   await act(page, restoreSelector)
   await waitForReplay(page, before.last, 15_000)
-}
-
-async function enterText(page, value) {
-  await act(page, clearSelector)
-  await page.click(inputSelector)
-  await page.keyboard.type(value, { delay: 12 })
-  await page.waitForFunction((value) => document.querySelector('textarea.plume-input')?.value === value,
-    undefined, value)
 }
 
 async function capturePage(page, name) {
@@ -290,74 +184,6 @@ async function requireNativeText(page, value, focused = true) {
   return native
 }
 
-async function waitForGone(page) {
-  await page.waitForFunction(() => {
-    const words = [...document.querySelectorAll('.plume-mirror .plume-word')]
-    return words.length > 0 && words.every((word) => word.dataset.phase === 'gone' &&
-      Number(getComputedStyle(word).opacity) < 0.001)
-  }, { timeout: plumeTuning.holdMs + plumeTuning.durationMs + 5_000 })
-}
-
-// Smoke in flight, measured 2026-12-15 on the M2: typing more on the same
-// line moved a word's smoke +42 to +44 px, and starting a new line moved it
-// -38.9 px, because grains sampled the live capture and took their homes
-// from the current anchors. Both frames here are drawn at one particle clock
-// and one draft, so only a moved grain home or moved ink can move the
-// centroid; a frame copies the canvas bytes as sampleFlight does.
-const REFLOW_LIMIT = 1
-
-async function verifyReflow(page) {
-  await enterText(page, 'Drift')
-  await waitForCloud(page)
-  const pinned = await page.evaluate(() => new Promise((resolve) => {
-    const { values } = window.__plumeCloud()
-    const release = window.__plumeLive().releases.reduce((high, value) => Math.max(high, value), -Infinity)
-    const tick = () => {
-      if (values.time.value >= release + 0.5) resolve({ time: release + 0.5, draft: values.draft.value.toArray() })
-      else requestAnimationFrame(tick)
-    }
-    tick()
-  }))
-  const anchorOf = () => page.$eval('.plume-mirror .plume-word', (word) => {
-    const rect = word.getBoundingClientRect()
-    return { x: rect.x, y: rect.y }
-  })
-  const settle = () => page.evaluate(() => new Promise((resolve) => setTimeout(resolve, 300)))
-  const start = await inFlightCentroid(page, pinned)
-  const startAnchor = await anchorOf()
-  await page.keyboard.type(' and more', { delay: 12 })
-  await settle()
-  const sameLine = await inFlightCentroid(page, pinned)
-  const sameLineAnchor = await anchorOf()
-  await page.keyboard.type('\nnew line', { delay: 12 })
-  await settle()
-  const newLine = await inFlightCentroid(page, pinned)
-  const newLineAnchor = await anchorOf()
-  const moved = (from, to) => Math.hypot(to.x - from.x, to.y - from.y)
-  const measured = { start, sameLine, newLine, startAnchor, sameLineAnchor, newLineAnchor }
-  const reflowed = start.weight > 0 && moved(startAnchor, sameLineAnchor) > 10 && moved(sameLineAnchor, newLineAnchor) > 10
-  if (!reflowed) {
-    // What was in the air: a released word with no flight pins the clock at
-    // -Infinity, and a flight over an empty atlas copy draws nothing.
-    measured.pinnedTime = String(pinned.time)
-    measured.air = await page.evaluate(async () => {
-      const { pool, values } = window.__plumeCloud()
-      const live = window.__plumeLive()
-      const opaque = await window.__plumeOpaqueGrains(window.__r3f.gl, pool, live.slots)
-      return {
-        time: values.time.value,
-        flights: pool.flights.map(({ unitId, releaseAt, clock, grains }) => ({ unitId, releaseAt, clock, grains })),
-        liveGrains: live.slots.length,
-        opaqueGrains: opaque.length,
-      }
-    })
-  }
-  requireThat(reflowed, `the edits did not reflow the word in flight: ${JSON.stringify(measured)}`)
-  requireThat(moved(start, sameLine) < REFLOW_LIMIT && moved(start, newLine) < REFLOW_LIMIT,
-    `smoke in flight moved when the text reflowed: ${JSON.stringify(measured)}`)
-  return { sameLine: moved(start, sameLine), newLine: moved(start, newLine) }
-}
-
 async function verifyEffects(page) {
   await setPanelOpen(page, true)
   const labels = await page.$$eval('[data-plume-effect]', (items) => items.map((item) => item.closest('label').textContent.trim()))
@@ -377,42 +203,6 @@ async function verifyEffects(page) {
   }
   await setPanelOpen(page, false)
   return labels
-}
-
-function readTuningState(page) {
-  return page.evaluate((uniformKeys) => {
-    const cloud = window.__plumeCloud()
-    const values = cloud.values
-    const style = (selector) => {
-      const node = document.querySelector(selector)
-      const css = getComputedStyle(node)
-      const box = node.getBoundingClientRect()
-      return {
-        family: css.fontFamily, size: Number.parseFloat(css.fontSize), weight: Number(css.fontWeight),
-        leading: Number.parseFloat(css.lineHeight), spacing: Number.parseFloat(css.letterSpacing),
-        align: css.textAlign, color: css.color, ink: css.getPropertyValue('--plume-ink').trim(),
-        width: box.width, height: box.height,
-      }
-    }
-    const page = getComputedStyle(document.querySelector('.plume-page'))
-    return {
-      uniforms: Object.fromEntries(uniformKeys.map((key) => [key, values[key]?.value])),
-      duration: values.duration.value,
-      stagger: values.stagger.value,
-      wind: values.draft.value.toArray(),
-      particleColor: values.smoke.value.getHexString(),
-      sparkColor: values.ember.value.getHexString(),
-      geometry: cloud.pool.pageMeshes[0].geometry.uuid,
-      ids: [...document.querySelectorAll('.plume-capture [data-munari-anchor]')]
-        .map((word) => word.getAttribute('data-munari-anchor')),
-      styles: ['textarea.plume-input', '.plume-mirror', '.plume-capture', '.plume-measure'].map(style),
-      width: document.querySelector('.plume-work').getBoundingClientRect().width,
-      background: page.backgroundColor,
-      ghostOpacity: Number(page.getPropertyValue('--plume-ghost-opacity')),
-      ghostBlur: Number.parseFloat(page.getPropertyValue('--plume-ghost-blur')),
-      time: values.time.value,
-    }
-  }, uniformKeys)
 }
 
 async function requireTuningDefaults(page) {
@@ -475,11 +265,7 @@ async function requireExpiredCloud(page, duration, name) {
   const frame = await sampleFlight(page, duration, name)
   requireThat(frame.visible === 0 && frame.alphaViolations === 0,
     `${name}: particles survived the timeline: ${JSON.stringify(frame)}`)
-  await page.evaluate(() => new Promise((resolve) => setTimeout(resolve, 120)))
-  const first = await readCloud(page)
-  await page.evaluate(() => new Promise((resolve) => setTimeout(resolve, 160)))
-  const last = await readCloud(page)
-  requireThat(first.time === last.time, `${name}: the particle loop did not stop after the ink vanished`)
+  await requireStoppedCloud(page, name)
 }
 
 async function verifyTypeTuning(page) {
@@ -519,25 +305,32 @@ async function verifyParticleTuning(page) {
   requireThat(coarse.geometry === fine.geometry && coarse.count < fine.count * 0.4 && coarse.last > fine.last &&
     coarseState.ids.join('|') === fineIds.join('|') && coarseState.uniforms.particleSize === 4,
   `spacing did not replay fewer grains into the same pool: ${JSON.stringify({ fine, coarse, coarseState })}`)
-  const coarseFrame = await sampleFlight(page, 2, 'tuning-pitch-6', true)
-  const diameter = (frame) => frame.sprites.reduce((sum, sprite) => sum + (sprite.width + sprite.height) / 2, 0) / frame.sprites.length
-  requireThat(fineFrame.sprites.length >= 8 && coarseFrame.sprites.length >= 8 &&
-    Math.abs(diameter(fineFrame) - diameter(coarseFrame)) < 0.75,
-  `particle diameter still depends on grid spacing: ${JSON.stringify({ fine: fineFrame.sprites, coarse: coarseFrame.sprites,
-    otherGrains: [fineFrame.otherGrains, coarseFrame.otherGrains] })}`)
-  await setNumber(page, 'particleSize', 6)
-  await setPanelOpen(page, false)
-  const bigger = await sampleFlight(page, 2, 'tuning-size-6', true)
-  requireThat((await readCloud(page)).geometry === coarse.geometry && diameter(bigger) > diameter(coarseFrame) + 1.25,
-    'particle size did not enlarge the existing GPU sprites')
+  // Both sizes are drawn from this one flight, and the pointer moves its
+  // draft: the scene draws, and so moves the draft, only while smoke is up.
+  await holdFlights(page)
+  try {
+    const coarseFrame = await sampleFlight(page, 2, 'tuning-pitch-6', true)
+    const diameter = (frame) => frame.sprites.reduce((sum, sprite) => sum + (sprite.width + sprite.height) / 2, 0) / frame.sprites.length
+    requireThat(fineFrame.sprites.length >= 8 && coarseFrame.sprites.length >= 8 &&
+      Math.abs(diameter(fineFrame) - diameter(coarseFrame)) < 0.75,
+    `particle diameter still depends on grid spacing: ${JSON.stringify({ fine: fineFrame.sprites, coarse: coarseFrame.sprites,
+      otherGrains: [fineFrame.otherGrains, coarseFrame.otherGrains] })}`)
+    await setNumber(page, 'particleSize', 6)
+    await setPanelOpen(page, false)
+    const bigger = await sampleFlight(page, 2, 'tuning-size-6', true)
+    requireThat((await readCloud(page)).geometry === coarse.geometry && diameter(bigger) > diameter(coarseFrame) + 1.25,
+      'particle size did not enlarge the existing GPU sprites')
 
-  await setNumber(page, 'draftStrength', 2.5)
-  const slow = await samplePointerResponse(page, 0.5)
-  const fast = await samplePointerResponse(page, 20)
-  requireThat(slow.remaining > 0.65 && fast.remaining < 0.15 &&
-    (await readTuningState(page)).uniforms.draftStrength === 2.5,
-  `pointer strength or response did not reach the live cloud: ${JSON.stringify({ slow, fast })}`)
-  return { fine: diameter(fineFrame), coarse: diameter(coarseFrame), bigger: diameter(bigger), slow, fast }
+    await setNumber(page, 'draftStrength', 2.5)
+    const slow = await samplePointerResponse(page, 0.5)
+    const fast = await samplePointerResponse(page, 20)
+    requireThat(slow.remaining > 0.65 && fast.remaining < 0.15 &&
+      (await readTuningState(page)).uniforms.draftStrength === 2.5,
+    `pointer strength or response did not reach the live cloud: ${JSON.stringify({ slow, fast })}`)
+    return { fine: diameter(fineFrame), coarse: diameter(coarseFrame), bigger: diameter(bigger), slow, fast }
+  } finally {
+    await letGoFlights(page)
+  }
 }
 
 async function verifyAppearanceTuning(page) {
@@ -640,65 +433,6 @@ async function verifyColorRetention(page) {
   return { kept: kept.hue, tinted: tinted.hue, ink: inkHue, swatch: swatchHue }
 }
 
-// Character mode, measured 2026-08-31: one anchor and one clock per
-// non-whitespace grapheme, so a word typed over two seconds leaves letter by
-// letter. Word mode stamps one clock per word, so the distinct-clock count
-// in the live buffer is what separates the two settings.
-async function verifyCharacterRelease(page) {
-  await revealControl(page, '[data-plume-release-unit]')
-  await page.select('[data-plume-release-unit]', 'character')
-  await setPanelOpen(page, false)
-  await act(page, clearSelector)
-  const expected = marks(text)
-  await page.click(inputSelector)
-  const started = Date.now()
-  await page.keyboard.type(text, { delay: 40 })
-  const typedMs = Date.now() - started
-  await page.waitForFunction((value) => document.querySelector('textarea.plume-input')?.value === value,
-    undefined, text)
-  await waitForCloud(page)
-  await page.waitForFunction((expected) =>
-    document.querySelectorAll('.plume-capture [data-munari-anchor]').length === expected,
-  { timeout: 6000 }, expected)
-  await page.waitForFunction((expected) => new Set(window.__plumeLive().releases).size >= expected * 0.5,
-    { timeout: 8000 }, expected)
-  const cloud = await readCloud(page)
-  const anchors = (await readTuningState(page)).ids.length
-  // One getBoundingClientRect per anchor per paint is the cost of the
-  // per-character ledger; the number below is what keeps it off the budget.
-  const rects = await page.evaluate(() => {
-    const spans = [...document.querySelectorAll('.plume-capture [data-munari-anchor]')]
-    const samples = []
-    for (let pass = 0; pass < 5; pass++) {
-      const start = performance.now()
-      for (const span of spans) span.getBoundingClientRect()
-      samples.push(performance.now() - start)
-    }
-    return { count: spans.length, ms: samples.sort((left, right) => left - right)[2] }
-  })
-  const spread = cloud.last - cloud.first
-  requireThat(anchors === expected && cloud.clocks >= expected * 0.5,
-    `character mode did not give every mark its own anchor and clock: ${JSON.stringify({ expected, anchors, cloud })}`)
-  requireThat(spread >= (typedMs - plumeTuning.holdMs) / 1000,
-    `character clocks did not follow typing order: ${spread.toFixed(2)}s over ${typedMs}ms of typing`)
-  await requirePlainLayout(page, 'character release')
-  const frame = await sampleFlight(page, 2, 'character-flight-2s', true)
-  requireThat(frame.visible > 150 && frame.alphaViolations === 0 && frame.sprites.length >= 8 &&
-    frame.sprites.every((sprite) => Math.max(sprite.width, sprite.height) <= SPRITE_CAP &&
-      Math.max(sprite.width, sprite.height) / Math.min(sprite.width, sprite.height) <= 2.5),
-  `character-mode sprites failed the puff shape clause: ${JSON.stringify(frame.sprites)}`)
-  const before = await readCloud(page)
-  await act(page, restoreSelector)
-  await waitForReplay(page, before.last, 4000)
-  const replay = await readCloud(page)
-  requireThat(replay.geometry === before.geometry && replay.count === before.count,
-    `Restore did not refill the character pool with the same ink: ${JSON.stringify({ before, replay })}`)
-  await revealControl(page, '[data-plume-release-unit]')
-  await page.select('[data-plume-release-unit]', 'word')
-  await setPanelOpen(page, false)
-  return { marks: expected, clocks: cloud.clocks, spread, typedMs, rects }
-}
-
 async function verifyTuning(page, url) {
   await enterText(page, text)
   await waitForCloud(page)
@@ -709,7 +443,8 @@ async function verifyTuning(page, url) {
   await verifyCopiedTuning(page, url)
   await verifyShortTimingAndReset(page)
   const color = await verifyColorRetention(page)
-  const characters = await verifyCharacterRelease(page)
+  const characters = await verifyCharacterRelease(page,
+    { text, inputSelector, clearSelector, restoreSelector, spriteCap: SPRITE_CAP, requirePlainLayout })
   // Two selects sit beside the numbers and colors: typeface and release unit.
   return { fields: numberControls.length + colorControls.length + 2, ...particles, color, characters }
 }
@@ -770,23 +505,20 @@ async function verifyFallback(url, headless) {
 }
 
 async function run() {
-  if (!chromePath) return skip('no Chrome executable found (set CHROME_PATH)')
+  if (!chromePath) return skip('plume gate', 'no Chrome executable found (set CHROME_PATH)')
   const headless = process.env.HEADED !== '1'
   browser = await launch(headless)
-  if (!await capable(browser)) return skip(`Chrome at ${chromePath} has no HTML-in-canvas`)
-  server = await createServer({
-    root: path.join(repoRoot, 'apps', 'lab'),
-    configFile: path.join(repoRoot, 'apps', 'lab', 'vite.config.ts'),
-    logLevel: 'warn',
-    server: { host: '127.0.0.1', port: 0 },
-  })
-  await server.listen()
-  const url = `http://127.0.0.1:${server.httpServer.address().port}/?scene=plume&framed`
+  if (!await capable(browser)) return skip('plume gate', `Chrome at ${chromePath} has no HTML-in-canvas`)
+  server = await startLab()
+  const url = labUrl(server)
   const page = await openPage(browser, url)
   await page.waitForSelector('.plume-page:not([data-degraded])')
+  await requireBackend(page)
   await waitForCloud(page)
   await installReader(page)
   await verifyPanel(page)
+  await enterText(page, 'Drift')
+  await waitForCloud(page)
   const reflow = await verifyReflow(page)
   const intrinsic = await verifyIntrinsicSize(page)
   await enterText(page, text)
@@ -798,8 +530,14 @@ async function run() {
 
   await waitForCloud(page)
   const before = await readCloud(page)
+  await requireFlightsLive(page)
   const frames = []
-  for (const age of [0.5, 2, 4]) frames.push(await sampleFlight(page, age, `flight-${age}s`, age === 4))
+  await holdFlights(page)
+  try {
+    for (const age of [0.5, 2, 4]) frames.push(await sampleFlight(page, age, `flight-${age}s`, age === 4))
+  } finally {
+    await letGoFlights(page)
+  }
   requireThat(frames.every((frame) => frame.visible > 150 && frame.width > 80 && frame.height > 35),
     `the live ink did not become a visible cloud: ${JSON.stringify(frames)}`)
   const sprites = frames.at(-1).sprites

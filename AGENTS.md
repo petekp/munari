@@ -211,7 +211,7 @@ keeps how they changed. It does not replace the public types.
 `apps/lab`, `registry`, `tools`), and `npm run lint` (oxlint with the
 anti-slop rules — its README explains what each rule rejects and what
 to write instead). `package.json` owns the available commands;
-`.github/workflows/ci.yml` owns CI membership; `instruments/README.md` owns
+the workflows in `.github/workflows/` own CI membership; `instruments/README.md` owns
 each browser check's purpose and limits. Use the operating guide to select
 the relevant gate, then run the required broader checks. Keep GPU gates
 serial. Use `STRICT_CAPABILITY=1` when claiming the enhanced path passed,

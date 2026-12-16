@@ -6,7 +6,7 @@ command. The [test retention rules](../AGENTS.md#conformance) apply here too.
 
 Use the [task-to-owner guide](../docs/agent-workflow.md#route-the-task-to-its-owner)
 to choose the smallest decisive check. `package.json` owns available commands;
-`.github/workflows/ci.yml` owns CI membership. Keep GPU runs serial and read
+the workflows in `.github/workflows/` own CI membership. Keep GPU runs serial and read
 each result: a successful capability skip leaves that behavior untested.
 The [common evidence envelope](../docs/agent-system-plan.md#evidence) is a
 proposed addition to these probes, not a format they all produce today.
@@ -29,8 +29,8 @@ one such fault for frame pacing, finish-body, consumer, input regions and
 pad transitions, so a check that stops observing its fault fails CI.
 `faultRun.mjs` lists the gates.
 
-CI runs some gates and probes, not all. `.github/workflows/ci.yml` is the
-list; `rg -o 'npm run [a-z0-9:-]+' .github/workflows/ci.yml | sort -u` prints
+CI runs some gates and probes, not all. The workflows in `.github/workflows/`
+are the list; `rg -Io 'npm run [a-z0-9:-]+' .github/workflows | sort -u` prints
 it. A gate CI does not run, such as `gate:native-pointer`, runs only when
 someone runs it, so run it yourself before a change to the behavior it
 checks lands. The task-to-owner guide names the gate for each area.
