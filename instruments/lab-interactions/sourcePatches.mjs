@@ -1,7 +1,7 @@
 // Lab-interactions source patches — the observation point detail-tuning.mjs
-// serves into the ink field, and Flight served with one airborne behavior
-// broken under FLIGHT_FAULT, so the case that catches each fault can be shown
-// to fail (faults.mjs says which).
+// serves into the ink field, and the lab served with one behavior broken
+// under LAB_FAULT, so the case that catches each fault can be shown to fail
+// (faults.mjs says which).
 // sourcePatches.test.ts checks each marker against its file.
 export const faults = {
   'one-flight': { about: 'a press on a card while another card is in the air lifts nothing, as when the board had a single flight' },
@@ -17,11 +17,25 @@ export const faults = {
   'flick-ignored': { about: 'a released card lands in the slot under the release point, whatever the throw' },
   'flick-aims-slot': { about: 'a thrown card takes its slot from where the throw carries it, so a downward flick lands below the hand' },
   'late-release-slows': { about: 'a release that trails the last move is read as the hand slowing down, so a flick loses most of its speed' },
+  'touch-targets-off': { about: 'nav links and touch targets keep only their own box on a touch screen, 20 to 30 px tall' },
+  'touch-targets-over-neighbours': { about: 'a touch target\'s 44 px hit area draws over its neighbours, so a link takes taps on the link above it' },
 }
 
 const when = (fault) => (context) => context.fault === fault
 
+const touchTargetArea = "  :is(.m-link--nav, .m-touch-target)::after { content: ''; position: absolute; z-index: -1; inset: min(0px, (100% - 44px) / 2); }\n"
+
 export const sourcePatches = [
+  {
+    probe: 'lab-interactions',
+    file: 'apps/lab/src/components/system/system.css',
+    edits: [{ marker: touchTargetArea, replacement: '', when: when('touch-targets-off') }],
+  },
+  {
+    probe: 'lab-interactions',
+    file: 'apps/lab/src/components/system/system.css',
+    edits: [{ marker: touchTargetArea, replacement: touchTargetArea.replace(' z-index: -1;', ''), when: when('touch-targets-over-neighbours') }],
+  },
   {
     probe: 'lab-interactions',
     file: 'apps/lab/src/scenes/refraction/refractionField.tsx',

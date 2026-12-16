@@ -12,7 +12,7 @@ press outside a floating card with a mouse and a finger, open Move on a
 floating card, press Move twice, Tab away while a Move waits, delete a card
 whose Move waits, open Move while another card crumples, add content the scene
 refuses to a card it deletes, and flick a card toward the other column with a
-mouse and a finger. `FLIGHT_FAULT=<name>` serves Flight with one of those
+mouse and a finger. `LAB_FAULT=<name>` serves the lab with one of those
 behaviors broken (`sourcePatches.mjs`), and `npm run gate:fault --
 lab-interactions <name>` passes only when the case `faults.mjs` names catches
 it. CI runs one fault per card behavior; `ci.yml` names them. Each Flight step
@@ -27,7 +27,11 @@ land back on the desk. At four phone sizes (375x548, 360x640, 390x844 and
 320x568) it steps through every catalog demo with the bar's Next control and
 fails when the demo bar is taller than 89 px, one control row and two
 instruction lines, or when the demo frame stops short of the viewport's
-bottom. Each switch may take up to 30 s: the switch to 3D took 0.4 to 0.7 s on
+bottom. With touch emulation it reads the element under each point of the
+site bar on a tablet (1024x768) and the home header on a phone (390x844), and
+fails when a control takes taps across less than 44 x 44 px or when another
+control takes taps on its own box. Why's contents, whose links stack closer
+than 44 px, is checked only for the second. Each switch may take up to 30 s: the switch to 3D took 0.4 to 0.7 s on
 m2 and 3.9 s on the hosted runner (2026-12-01). This gate is the regression
 contract for the lab faults found in manual QA on 2026-08-18. It uses `&bare`,
 which can omit scene HUD content; its Explode check proves camera movement,

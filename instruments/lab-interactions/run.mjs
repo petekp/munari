@@ -13,6 +13,7 @@ import { flightReady } from '../flightBoard.mjs'
 import { walkFlight } from './flight.mjs'
 import { walkGenie } from './genie.mjs'
 import { walkPhoneHeader } from './phoneHeader.mjs'
+import { walkTouchTargets } from './touchTargets.mjs'
 import { createServer } from 'vite'
 import { waitForSurfaceInput } from '../surfaceInput.mjs'
 import { WEBGPU_CHROME_ARGS } from '../webgpuChrome.mjs'
@@ -41,14 +42,14 @@ function skip(reason) {
 
 if (!chromePath) skip('no Chrome executable found (set CHROME_PATH)')
 
-// FLIGHT_FAULT=<name> serves Flight with one airborne behavior broken
+// LAB_FAULT=<name> serves the lab with one behavior broken
 // (sourcePatches.mjs), and the fault report says which steps caught it.
-const fault = process.env.FLIGHT_FAULT || null
+const fault = process.env.LAB_FAULT || null
 if (fault && !Object.hasOwn(faults, fault)) {
-  console.error(`lab-interactions gate: FLIGHT_FAULT must be one of ${Object.keys(faults).join(', ')}`)
+  console.error(`lab-interactions gate: LAB_FAULT must be one of ${Object.keys(faults).join(', ')}`)
   process.exit(1)
 }
-const flightFault = sourcePatchPlugin('flight-fault', sourcePatches.filter((patch) => patch.file.includes('/flight/')), () => ({ fault }))
+const labFault = sourcePatchPlugin('lab-fault', sourcePatches.filter((patch) => patch.edits.every((edit) => edit.when)), () => ({ fault }))
 const cases = []
 
 let browser
@@ -76,7 +77,7 @@ try {
   await probe.close()
   if (!capable) skip(`Chrome at ${chromePath} has no drawElementImage`)
 
-  server = await createServer({ root: labRoot, logLevel: 'warn', server: { port: 0 }, plugins: [flightFault] })
+  server = await createServer({ root: labRoot, logLevel: 'warn', server: { port: 0 }, plugins: [labFault] })
   await server.listen()
   const port = server.httpServer.address().port
   const errors = []
@@ -321,6 +322,7 @@ try {
   const flightProblems = problems.splice(beforeFlight)
   await walkGenie({ go, problems, get page() { return page } })
   await walkPhoneHeader({ browser, server, port, problems })
+  const touchProblems = await walkTouchTargets({ browser, server, port })
 
   // Logo: each sampled CSS state must offer a visible presentation. The
   // observer samples every frame from before the switch to 3D until the page
@@ -366,8 +368,10 @@ try {
   if (logo.gaps !== 0) problems.push(`logo had ${logo.gaps}/${logo.total} invisible handoff frames`)
 
   cases.push({ label: 'other scenes', failure: problems.join('; ') || null })
+  cases.push({ label: 'touch targets', failure: touchProblems.join('; ') || null })
   cases.push({ label: 'page errors', failure: errors.join('; ') || null })
   problems.unshift(...flightProblems)
+  problems.push(...touchProblems)
   if (errors.length) problems.push(...errors.map((error) => `page error: ${error}`))
   if (problems.length) {
     console.error(`lab-interactions gate FAILED (${problems.length})`)

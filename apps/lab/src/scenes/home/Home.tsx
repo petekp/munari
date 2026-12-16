@@ -4,6 +4,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { AgentPromptButton } from '../../components/AgentPromptButton'
 import { MunariLogo } from '../../components/MunariLogo'
+import '../../components/system'
 import { DEMOS, GUIDE_URL, SOURCE_ROOT, BROWSER_GUIDE, type Demo } from '../../components/sceneCatalog'
 import { HomeSeam } from './HomeSeam'
 import { HomeStage } from './HomeStage'
@@ -48,9 +49,9 @@ export function HomeApp({ onReady }: HomeProps) {
           <span aria-hidden><MunariLogo /></span>
         </a>
         <nav aria-label="Project">
-          <a href={sceneUrl('why')}>Why Munari</a>
-          <a href={GUIDE_URL} target="_blank" rel="noreferrer">Guide</a>
-          <a href={SOURCE_ROOT} target="_blank" rel="noreferrer">GitHub</a>
+          <a className="m-touch-target" href={sceneUrl('why')}>Why Munari</a>
+          <a className="m-touch-target" href={GUIDE_URL} target="_blank" rel="noreferrer">Guide</a>
+          <a className="m-touch-target" href={SOURCE_ROOT} target="_blank" rel="noreferrer">GitHub</a>
           <AgentPromptButton />
         </nav>
       </header>

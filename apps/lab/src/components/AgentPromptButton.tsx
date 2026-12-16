@@ -8,6 +8,7 @@
 import { useCallback, useEffect, useId, useRef, useState } from 'react'
 import { AGENT_PROMPT } from './agentPrompt'
 import './agentPromptButton.css'
+import './system'
 
 const STATUS_TIMEOUT_MS = 2000
 
@@ -109,7 +110,7 @@ export function AgentPromptButton() {
 
   return (
     <>
-      <button type="button" className="agent-prompt-trigger" onClick={handleOpen}>
+      <button type="button" className="agent-prompt-trigger m-touch-target" onClick={handleOpen}>
         Agent prompt
       </button>
       <dialog ref={dialogRef} className="agent-prompt-dialog" aria-labelledby={titleId} onClose={handleClose}>

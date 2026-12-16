@@ -1,15 +1,16 @@
 // lab-interactions faults — how faultRun.mjs judges the deliberate faults of
 // gate:lab-interactions.
 //
-// FLIGHT_FAULT=<name> serves Flight with one airborne behavior broken
+// LAB_FAULT=<name> serves the lab with one behavior broken
 // (sourcePatches.mjs). Each Flight step is a case named for its function in
-// flight.mjs; the rest of the gate reports as `other scenes` and `page errors`.
+// flight.mjs; the touch-target part reports as `touch targets`, and the rest
+// of the gate as `other scenes` and `page errors`.
 
 import { faults } from './sourcePatches.mjs'
 
 const fault = (name, cases, fails) => ({
   about: faults[name].about,
-  env: { FLIGHT_FAULT: name },
+  env: { LAB_FAULT: name },
   cases,
   fails,
   passes: ['other scenes', 'page errors'],
@@ -31,5 +32,7 @@ export const faultGate = {
     'flick-ignored': fault('flick-ignored', ['flickLandsWhereAimed', 'touchFlickLandsWhereAimed'], /flicked toward Today and released over Queue, landed in queue/),
     'flick-aims-slot': fault('flick-aims-slot', ['flickLandsWhereAimed', 'touchFlickLandsWhereAimed'], /flicked into Today, landed in slot \d+, not slot \d+ level with the release/),
     'late-release-slows': fault('late-release-slows', ['flickLandsWhereAimed', 'touchFlickLandsWhereAimed'], /flicked toward Today and released over Queue, landed in queue/),
+    'touch-targets-off': fault('touch-targets-off', ['touch targets'], /takes taps across only/),
+    'touch-targets-over-neighbours': fault('touch-targets-over-neighbours', ['touch targets'], /another control takes \d+ of \d+ points/),
   },
 }
