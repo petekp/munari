@@ -235,6 +235,33 @@ export function PlumeApp() {
     })
   }, [])
 
+  // A visitor with a mouse or trackpad can type at once, after the opening
+  // line. A touch visitor is left alone: focus there opens the keyboard over
+  // the stage before they have seen it.
+  useEffect(() => {
+    const input = field.current
+    const pointerCanHover = window.matchMedia('(hover: hover) and (pointer: fine)').matches
+    if (!input || !pointerCanHover) return
+    input.focus({ preventScroll: true })
+    input.setSelectionRange(input.value.length, input.value.length)
+  }, [])
+
+  // A text field matches :focus-visible on a click as well, so the ring
+  // follows how focus arrived: a key press shows it; a press or the load
+  // focus above does not.
+  const [keyboardFocus, setKeyboardFocus] = useState(false)
+  const lastInput = useRef<'key' | 'pointer'>('pointer')
+  useEffect(() => {
+    const noteKey = () => { lastInput.current = 'key' }
+    const notePointer = () => { lastInput.current = 'pointer' }
+    window.addEventListener('keydown', noteKey, true)
+    window.addEventListener('pointerdown', notePointer, true)
+    return () => {
+      window.removeEventListener('keydown', noteKey, true)
+      window.removeEventListener('pointerdown', notePointer, true)
+    }
+  }, [])
+
   // The whole stage is the writing surface: a press on empty paper writes
   // into the field instead of moving focus to the page.
   const focusField = useCallback((event: React.PointerEvent<HTMLElement>) => {
@@ -284,7 +311,7 @@ export function PlumeApp() {
       onPointerDown={focusField}
     >
       <section className="plume-work" aria-label="evaporating writing surface">
-        <div ref={sheet} className="plume-sheet">
+        <div ref={sheet} className="plume-sheet" data-keyboard-focus={keyboardFocus || undefined}>
           {/* The retained text sizes the centered field even after its ink
               fades. The final zero-width glyph preserves a trailing line. */}
           <div className="plume-measure plume-copy" style={typeStyle} aria-hidden="true">{ledger.value}{'\u200B'}</div>
@@ -303,6 +330,8 @@ export function PlumeApp() {
             value={ledger.value}
             onChange={(event) => changeText(event.target.value, event.target.selectionEnd)}
             onScroll={(event) => setScrollTop(event.currentTarget.scrollTop)}
+            onFocus={() => setKeyboardFocus(lastInput.current === 'key')}
+            onBlur={() => setKeyboardFocus(false)}
             aria-label="Write words that evaporate"
             aria-describedby="plume-note"
             maxLength={720}

@@ -26,6 +26,8 @@ import { copiesMatch, readPlainLayout } from './plainLayout.mjs'
 import { findChrome, launchChrome } from '../findChrome.mjs'
 import { installReader } from './canvasReader.mjs'
 import { artifactDirectory, inFlightCentroid, installCloudProbe, sampleFlight } from './cloudProbe.mjs'
+import { hexRgb, hueGap, hueOf, meanInk } from './colour.mjs'
+import { verifyFocus } from './focusCheck.mjs'
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..')
 const chromePath = findChrome()
@@ -105,9 +107,9 @@ async function capable(instance) {
   return supported
 }
 
-async function openPage(instance, url) {
+async function openPage(instance, url, size = viewport) {
   const page = await instance.newPage()
-  await page.setViewport(viewport)
+  await page.setViewport(size)
   await page.evaluateOnNewDocument(installCloudProbe)
   page.on('pageerror', (error) => errors.push(String(error)))
   page.on('console', (message) => {
@@ -645,31 +647,6 @@ async function verifyShortTimingAndReset(page) {
     'Reset all did not restore the effect switches')
 }
 
-const hexRgb = (hex) => [1, 3, 5].map((index) => Number.parseInt(hex.slice(index, index + 2), 16))
-
-function hueOf(rgb) {
-  const [red, green, blue] = rgb.map((value) => value / 255)
-  const high = Math.max(red, green, blue)
-  const low = Math.min(red, green, blue)
-  const delta = high - low
-  if (delta < 1e-6) return { hue: 0, chroma: 0 }
-  const sextant = high === red
-    ? ((green - blue) / delta + 6) % 6
-    : high === green ? (blue - red) / delta + 2 : (red - green) / delta + 4
-  return { hue: sextant * 60, chroma: delta / high }
-}
-
-function hueGap(left, right) {
-  const gap = Math.abs(left - right) % 360
-  return gap > 180 ? 360 - gap : gap
-}
-
-/** Alpha-weighted mean of the straight colour behind a premultiplied frame. */
-function meanInk(frame) {
-  const alpha = frame.sum[3]
-  return [0, 1, 2].map((channel) => frame.sum[channel] * 255 / alpha)
-}
-
 // Colour retention, measured 2026-08-31: a sprite's base colour is the
 // captured texel's own, recovered by unpremultiplying, not a swatch. Purple
 // ink with tint at 0 must arrive as purple smoke and stay far from the
@@ -901,6 +878,7 @@ async function run() {
   const tuning = await verifyTuning(page, url)
   await page.close()
   const mobile = await verifyMobile(browser, url)
+  await verifyFocus(browser, url, openPage, inputSelector)
   const fallback = await verifyFallback(url, headless)
   requireThat(errors.length === 0, `browser errors: ${errors.join('\n')}`)
   console.log(`plume gate ${fallback ? 'PASSED' : 'PARTIAL'}: ${frames.map((frame) => `${frame.age.toFixed(2)}s ${frame.visible}px`).join(', ')}; ` +
@@ -911,6 +889,7 @@ async function run() {
     `plain centered desktop (${layout.centerError.toFixed(2)}px) and ${mobile.width}px mobile (${mobile.centerError.toFixed(2)}px); ` +
     `intrinsic height ${intrinsic.short.toFixed(1)} → ${intrinsic.multiple.toFixed(1)} → ${intrinsic.long.toFixed(1)}px; ` +
     `native scroll ${intrinsic.scroll.toFixed(1)}px, mobile ${mobile.intrinsic.scroll.toFixed(1)}px; ` +
+    `field focused on load for a fine pointer, not for touch; focus ring after Shift+Tab, none after a click; ` +
     `${tuning.fields} tuning fields; particle spacing ${tuning.fine.toFixed(2)} → ${tuning.coarse.toFixed(2)}px, size ${tuning.bigger.toFixed(2)}px; ` +
     `pointer remainder ${tuning.slow.remaining.toFixed(2)} → ${tuning.fast.remaining.toFixed(2)}; short lifetime/Copy JSON/reset; ` +
     `ink hue ${tuning.color.ink.toFixed(0)}° kept at ${tuning.color.kept.toFixed(0)}°, tinted to ${tuning.color.tinted.toFixed(0)}° toward ${tuning.color.swatch.toFixed(0)}°; ` +

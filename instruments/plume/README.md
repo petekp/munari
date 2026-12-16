@@ -23,7 +23,9 @@ same grain pool with the same number of grains and visibly replays it. The
 closed-by-default panel is the only page control; the gate checks focus restoration, all four effects and text actions. It
 also checks plain backgrounds, viewport centering on desktop and 390px
 mobile, equal typography across all text copies, intrinsic height changes,
-and native scrolling with a stable caret. The 35 tuning values are checked
+and native scrolling with a stable caret. A mouse visitor's load focuses
+the field with no ring; Shift+Tab back into it draws the focus ring, a click
+does not, and an emulated touch visitor's load leaves it unfocused. The 35 tuning values are checked
 against the native fields and renderer: type edits need fresh painted keys,
 spacing must replay fewer grains into the same pool without changing sprite
 size, and pointer response must change the measured drift.

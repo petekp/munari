@@ -119,6 +119,12 @@
   scrollbar-width: none;
 }
 
+.plume-sheet[data-keyboard-focus] {
+  outline: 2px solid var(--plume-signal);
+  outline-offset: 14px;
+  border-radius: 6px;
+}
+
 .plume-input::-webkit-scrollbar {
   display: none;
 }
