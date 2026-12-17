@@ -14,8 +14,8 @@
 // clock starts when the page lets go of the window, and a 620 ms flight drew
 // 4 scene frames at the 290 ms draws of a loaded renderer (M2, each draw
 // slowed 140 ms, 2026-12-16). A scroll that landed after the second left 2
-// of the 3 this control waits for, and the wait timed out: CI's failures of
-// 12-15 and 12-16 recorded 1 held and 4 drawn frames.
+// of the 3 this control waits for, and the wait timed out: both CI failures
+// of 12-16 recorded 1 held and 4 drawn frames (12-15's log has no counts).
 //
 // Ownership: pose-flash.mjs owns the page, the draw records and the limit.
 

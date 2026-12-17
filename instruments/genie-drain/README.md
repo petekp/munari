@@ -98,7 +98,7 @@ projected figure points must stay within 0.25 CSS pixels of the native rectangle
 The scrolled control minimizes in slow motion (Shift-click, 6x), scrolls the page
 120 px under the fixed scene canvas after the first scene draw, and every later
 draw must keep the figure within that limit of the native rectangle where the
-scroll moved it, and the flight must last the slow-motion 3.72 s. At normal
+scroll moved it, and the flight must be set to the slow-motion 3.72 s. At normal
 speed a loaded renderer drew only 4 frames in the flight, so a scroll after the
 second left 2 of the 3 draws the control needs.
 
