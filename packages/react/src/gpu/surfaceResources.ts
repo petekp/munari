@@ -36,8 +36,12 @@ export interface SurfaceGpuState<TUniforms> {
    * previous paint until it lands (decisions.md #97).
    */
   padCapture: (AwaitedCapture & { readonly chrome: SurfaceChrome }) | null
-  /** The pad a shrink moves the store to once the paint that shows it has uploaded (decisions.md #97). */
-  padShrink: number | null
+  /**
+   * The pad a shrink moves the store to, and the first read that shows the
+   * shrunk chrome: the store moves once a paint from that read has uploaded
+   * (decisions.md #97).
+   */
+  padShrink: { readonly pad: number; readonly read: number } | null
   /** Whether this lift's last draw bound a placeholder for a texture it samples; null before its first draw. */
   samplesPending: boolean | null
   shadow: GpuSurfaceShadowHandle | null

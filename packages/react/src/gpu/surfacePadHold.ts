@@ -4,10 +4,11 @@
 // The law: a paint whose chrome needs a larger pad waits for a paint
 // captured at that pad, and the scene keeps the previous paint until it lands
 // (decisions.md #97). On a source whose draw trails its paint, the wait also
-// covers the frame that commits the pixels (decisions.md #60). A paint whose
-// chrome needs a smaller pad waits for nothing: it was captured at the larger
-// pad, so it holds all that chrome's ink. It uploads as it is, and the store
-// moves once it and the upload of its committed pixels are done.
+// covers the frame that commits the pixels (decisions.md #60). A chrome that
+// needs a smaller pad holds no paint: each paint uploads at the larger pad,
+// which holds all of either chrome's ink. The store moves once a paint read
+// after the chrome shrank, and the upload of its committed pixels, are done,
+// since a paint read before it may still show the larger chrome.
 //
 // The fault, 2026-12-11 (m2, probe:gpu-pad-transitions): a paint captured at
 // the old pad and drawn with the new chrome clipped a hover's first outline
@@ -18,7 +19,10 @@
 // SwiftShader (hover-focus, m2 and the hosted runner). On 2026-12-13 a
 // shrink that held like a growth left a live card's reversed slide standing
 // at 14.2 px for 3 frames at its end, instead of reaching 8 px
-// (reverse-live).
+// (reverse-live). On 2026-12-15 and 2026-12-17 the root binding moved its
+// store under a paint read before the chrome shrank, on the hosted runner's
+// snapDOM reverse-root-live: the shadow showed at 9 px beside a 20 px bar
+// for 3 frames.
 //
 // Ownership: `surfaceSlots.ts` decides the pad; this module moves the store
 // to it, holds a growth's paint, and lands a shrink; `surfaceUpload.ts` asks
@@ -36,14 +40,15 @@ const storePads = new WeakMap<DomTextureSource, number>()
 
 /**
  * Moves the store's pad. A Surface drawn in the scene then waits, for a
- * growth, for the source's next read; a shrink waits for the paint the
- * texture shows to upload (`landPadShrink`).
+ * growth, for the source's next read; a shrink waits for a paint read after
+ * it to upload (`landPadShrink`).
  */
 export function repad<T>(surface: SurfaceRuntime<T>, source: DomTextureSource, pad: number, chrome: SurfaceChrome): void {
   const shrinks = pad < (storePads.get(source) ?? 0)
   const inScene = surface.props.drawInScene
   if (shrinks && inScene && surface.gpu.tex?.uploaded()) {
-    surface.gpu.padShrink = pad
+    surface.gpu.padShrink = { pad, read: source.nextRead() }
+    source.repaint()
     return
   }
   surface.gpu.padShrink = null
@@ -56,15 +61,16 @@ export function repad<T>(surface: SurfaceRuntime<T>, source: DomTextureSource, p
 }
 
 /**
- * Moves the store for a shrink once the paint that showed it has uploaded,
- * with the upload of a draw that trails its paint, and no growth's hold is
+ * Moves the store for a shrink once a paint read after it has uploaded, with
+ * the upload of a draw that trails its paint, and no growth's hold is
  * pending.
  */
 export function landPadShrink<T>(surface: SurfaceRuntime<T>, source: DomTextureSource): void {
-  const { padShrink, padCapture, upload } = surface.gpu
+  const { padShrink, padCapture, upload, tex } = surface.gpu
   if (padShrink === null || padCapture || upload.extraUploads > 0) return
+  if (!tex || tex.uploadedRead() < padShrink.read) return
   surface.gpu.padShrink = null
-  if (source.setPad(padShrink)) storePads.set(source, padShrink)
+  if (source.setPad(padShrink.pad)) storePads.set(source, padShrink.pad)
 }
 
 /**

@@ -332,7 +332,7 @@ it('uploads the paint captured at a new pad before a later chrome change re-cuts
   runtime.dispose()
 })
 
-it('uploads the paint of a shrinking chrome at the larger pad, then moves the store', () => {
+it('uploads the paints of a shrinking chrome at the larger pad, and moves the store once a paint read after the shrink has uploaded', () => {
   const content = document.createElement('div')
   const runtime = createSurfaceSourceRuntime({ content, size: [200, 100], resolution: 1, pixelRatio: 1, onError: (error) => { throw error }, drawsPad: () => true })
   completePaint(runtime.source.canvas)
@@ -363,6 +363,15 @@ it('uploads the paint of a shrinking chrome at the larger pad, then moves the st
   const committed = texture.version
   runtime.frame()
   expect(texture.version).toBeGreaterThan(committed)
+  expect(store()).toEqual([218, 118])
+  texture.onUpdate?.(texture)
+  runtime.frame()
+  expect(store()).toEqual([218, 118])
+
+  completePaint(runtime.source.canvas)
+  runtime.frame()
+  texture.onUpdate?.(texture)
+  runtime.frame()
   expect(store()).toEqual([218, 118])
   texture.onUpdate?.(texture)
   runtime.frame()

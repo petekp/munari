@@ -234,7 +234,7 @@ export function createSurfaceSourceRuntime(
 
   const unsubscribePaint = source.subscribePaint((receipt) => onPainted?.(receipt))
 
-  const pad = createSourcePad(source, { chromeElement, drawsPad, onChrome, uploaded: () => anyUpload })
+  const pad = createSourcePad(source, { chromeElement, drawsPad, onChrome, uploaded: () => anyUpload, uploadedRead: () => uploadedRead })
   let chromeDue = false
 
   const syncStorage = () => {
@@ -380,8 +380,8 @@ export function createSurfaceSourceRuntime(
       // that keeps changing still shows each paint captured for it. Its
       // chrome is read on the next frame: a re-cut now would replace the
       // canvas the renderer has yet to upload. A shrink moves the store
-      // only once the renderer has uploaded the paint that showed it,
-      // including the extra upload of a draw that trails its paint.
+      // only once the renderer has uploaded a paint read after the chrome
+      // shrank, including the extra upload of a draw that trails its paint.
       if (extraUploads === 0) pad.landShrink()
       const count = source.paintCount()
       if (pad.holding()) {
