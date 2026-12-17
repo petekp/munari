@@ -42,16 +42,23 @@ async function resetScroll(page) {
 // swipe sends as few moves as still show a drag that holds and a page that scrolls.
 const TOUCH_MOVES = 4
 
+const timed = async (label, work) => {
+  const t0 = performance.now()
+  const result = await work()
+  console.log(`TIMING ${label} ${Math.round(performance.now() - t0)} ms`)
+  return result
+}
+
 async function swipe(cdp, from, dx, dy) {
   const finger = { id: 0, x: from.x, y: from.y }
-  await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [finger] })
+  await timed('touchStart', () => cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [finger] }))
   for (let step = 0; step < TOUCH_MOVES; step++) {
     finger.x += dx / TOUCH_MOVES
     finger.y += dy / TOUCH_MOVES
-    await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [finger] })
+    await timed(`touchMove ${step}`, () => cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [finger] }))
     await pause(16)
   }
-  await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+  await timed('touchEnd', () => cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] }))
 }
 
 // Records what the parked panel hears from the pointer that pressed the dial.
@@ -136,9 +143,10 @@ export async function touchDialDragHolds(ctx) {
 // auto.
 export async function touchScrollsPastSurface(ctx) {
   const { problems } = ctx
-  await addScrollRoom(ctx.page)
-  const slab = await slabBox(ctx.page)
-  const label = await ctx.sourcePoint(SOURCE, SLAB, LABEL)
+  await timed('addScrollRoom', () => addScrollRoom(ctx.page))
+  const slab = await timed('slabBox', () => slabBox(ctx.page))
+  const label = await timed('sourcePoint', () => ctx.sourcePoint(SOURCE, SLAB, LABEL))
+  await timed('one rAF', () => ctx.page.evaluate(() => new Promise((resolve) => requestAnimationFrame(resolve))))
   if (!slab || !label) {
     problems.push('knobs: no slab box or dial label point, so scrolling past the Surface was not exercised')
     return
@@ -151,9 +159,9 @@ export async function touchScrollsPastSurface(ctx) {
   }
   const cdp = await ctx.page.createCDPSession()
   const scrollsBy = async (from, dx, dy) => {
-    await resetScroll(ctx.page)
-    await swipe(cdp, from, dx, dy)
-    return scrollAfterSwipe(ctx.page)
+    await timed('resetScroll', () => resetScroll(ctx.page))
+    await timed('swipe', () => swipe(cdp, from, dx, dy))
+    return timed('scrollAfterSwipe', () => scrollAfterSwipe(ctx.page))
   }
   const emptyUp = await scrollsBy(empty, 0, -200)
   const labelUp = await scrollsBy(label, 0, -200)
