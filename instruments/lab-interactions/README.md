@@ -39,5 +39,6 @@ not interaction with every omitted paint layer.
 
 `LAB_PART=flight` runs only the Flight cases and `LAB_PART=rest` runs the
 others; unset runs both. CI runs each part on its own runner, under its own
-300 s deadline. `parts.mjs` assigns each case to one part, and the gate stops
-with an error at a case that is in no part or in both.
+300 s deadline. `parts.mjs` assigns each case besides `page errors`, which
+every run reports, to one part. The gate stops with an error at a case that is
+in no part or in both, and fails a run whose part and fault select no case.

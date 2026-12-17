@@ -155,7 +155,7 @@ jobs:
         timeout-minutes: 10
 
   # probe:api-regressions runs its public-API cases in three Chrome profiles:
-  # HTML-in-canvas, snapDOM, and no capture engine. The runner also runs
+  # HTML-in-canvas, snapDOM, and no capture engine. This job also runs
   # gate:input-regions under a fault it must catch (instruments/README.md),
   # three Flight faults, and gate:lab-interactions' Flight part. gpu-gates
   # runs the rest (lab-interactions/parts.mjs).
@@ -187,13 +187,14 @@ jobs:
         timeout-minutes: 10
       - run: npm run gate:lab-interactions
         if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+        timeout-minutes: 10
         env:
           LAB_PART: flight
 
-  # gate:paired-capture gets its own runner and does not wait for another job,
-  # so it reports alone. It then runs gate:lab-interactions under two Flight
+  # gate:paired-capture has its own runner and waits for no job, so it reports
+  # alone. It then runs gate:lab-interactions under two Flight
   # faults, api-regressions three more. Each fault runs only the cases it
-  # must fail (lab-interactions/faults.mjs), so both runners end before gpu-gates.
+  # must fail (lab-interactions/faults.mjs), so both end before gpu-gates.
   paired-capture:
     runs-on: ubuntu-latest
     env:

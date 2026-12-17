@@ -1,27 +1,33 @@
 // Lab interaction parts — the two halves of gate:lab-interactions that CI
 // runs on separate runners, `LAB_PART=flight` and `LAB_PART=rest`.
 //
-// Every case belongs to exactly one part. run.mjs asks `partOf` for each case
-// it reaches, and `partOf` throws on a case in no part or in both, so a new
-// case cannot drop out of CI unnoticed. On 2026-12-16 the
-// whole gate took 249 s of its 300 s deadline on gpu-gates, and a branch that
-// added about 20 s of Flight cases hit the deadline on a slower runner. Flight
-// then ran about 130 s of cases and the rest about 110 s, so each part has
-// the deadline to itself with room to grow.
+// Every case besides `page errors`, which every run reports, belongs to
+// exactly one part. Before launch run.mjs asks `partOf` for every label in
+// `labCases`, and `runCase` asks again for each case it runs. `partOf` throws
+// on a case in no part or in both, so a new case cannot drop out of CI
+// unnoticed. On 2026-12-16 the whole gate took 249 s of its 300 s deadline on
+// gpu-gates, and a branch that added about 20 s of Flight cases hit the
+// deadline on a slower runner. Each part now has the deadline to itself.
 
 import { flightCases } from './flight.mjs'
 import { knobsCases } from './knobs-pointer.mjs'
 
+export const OTHER_SCENES = 'other scenes'
+export const TOUCH_TARGETS = 'touch targets'
+
+/** Every case label the gate reports besides `page errors`. */
+export const labCases = [...flightCases, ...knobsCases, OTHER_SCENES, TOUCH_TARGETS]
+
 export const labParts = {
   flight: flightCases,
-  rest: ['other scenes', ...knobsCases, 'touch targets'],
+  rest: [OTHER_SCENES, ...knobsCases, TOUCH_TARGETS],
 }
 
-/** Names the one part of `parts` that runs `label`, throwing when none or several do. */
+/** Names the one part of `parts` that runs `label`, throwing when no part lists it or it is listed more than once. */
 export function partOf(parts, label) {
-  const owners = Object.keys(parts).filter((name) => parts[name].includes(label))
+  const owners = Object.keys(parts).flatMap((name) => parts[name].filter((entry) => entry === label).map(() => name))
   if (owners.length !== 1) {
-    throw new Error(`lab-interactions: case "${label}" is in ${owners.length ? `parts ${owners.join(' and ')}` : 'no part'}; each case belongs to exactly one (parts.mjs)`)
+    throw new Error(`lab-interactions: case "${label}" is ${owners.length ? `listed ${owners.length} times, in ${owners.join(', ')}` : 'in no part'}; each case belongs to exactly one (parts.mjs)`)
   }
   return owners[0]
 }

@@ -30,7 +30,7 @@ import { writeFaultReport } from '../faultReport.mjs'
 import { sourcePatchPlugin } from '../sourcePatches.mjs'
 import { faults, sourcePatches } from './sourcePatches.mjs'
 import { faultGate } from './faults.mjs'
-import { labParts, partOf } from './parts.mjs'
+import { labCases, labParts, OTHER_SCENES, partOf, TOUCH_TARGETS } from './parts.mjs'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 const repoRoot = path.resolve(here, '..', '..')
@@ -44,8 +44,6 @@ function skip(reason) {
   process.exit(strict ? 1 : 0)
 }
 
-if (!chromePath) skip('no Chrome executable found (set CHROME_PATH)')
-
 // LAB_FAULT=<name> serves the lab with one behavior broken
 // (sourcePatches.mjs), and the fault report says which steps caught it.
 const fault = process.env.LAB_FAULT || null
@@ -54,11 +52,15 @@ if (fault && !Object.hasOwn(faults, fault)) {
   process.exit(1)
 }
 // LAB_PART=flight|rest runs one of the gate's two parts (parts.mjs); unset runs both.
-const part = process.env.LAB_PART || null
-if (part && !Object.hasOwn(labParts, part)) {
+const part = process.env.LAB_PART ?? null
+if (part !== null && !Object.hasOwn(labParts, part)) {
   console.error(`lab-interactions gate: LAB_PART must be one of ${Object.keys(labParts).join(', ')}`)
   process.exit(1)
 }
+for (const label of labCases) partOf(labParts, label)
+
+if (!chromePath) skip('no Chrome executable found (set CHROME_PATH)')
+
 const faultCases = fault ? faultGate.faults[fault]?.cases : null
 const runs = (label) => {
   const owner = partOf(labParts, label)
@@ -79,6 +81,7 @@ async function timed(name, body, label = name) {
 
 /** Runs one case and reports the problems it added as its failure. */
 async function runCase(label, body) {
+  partOf(labParts, label)
   const before = problems.length
   await timed(label, body)
   cases.push({ label, failure: problems.slice(before).join('; ') || null })
@@ -216,16 +219,17 @@ try {
   }
   const ctx = { go, settle, sourcePoint, problems, runs, runCase, timed, get page() { return page } }
 
-  if (runs('other scenes')) {
+  if (runs(OTHER_SCENES)) {
     const before = problems.length
     for (const [name, scene] of Object.entries({ workspace, glass, optics, explode, genie: walkGenie, logo })) await timed(name, () => scene(ctx), 'other scenes')
     await timed('phone header', () => walkPhoneHeader({ browser, server, port, problems }), 'other scenes')
-    cases.push({ label: 'other scenes', failure: problems.slice(before).join('; ') || null })
+    cases.push({ label: OTHER_SCENES, failure: problems.slice(before).join('; ') || null })
   }
   await walkKnobs(ctx)
   await walkFlight(ctx)
-  if (runs('touch targets')) await runCase('touch targets', async () => problems.push(...await walkTouchTargets({ browser, server, port })))
+  if (runs(TOUCH_TARGETS)) await runCase(TOUCH_TARGETS, async () => problems.push(...await walkTouchTargets({ browser, server, port })))
 
+  if (cases.length === 0) problems.push(`lab-interactions: LAB_PART ${part} and LAB_FAULT ${fault} selected no case, so the run observed nothing`)
   cases.push({ label: 'page errors', failure: errors.join('; ') || null })
   if (errors.length) problems.push(...errors.map((error) => `page error: ${error}`))
   if (problems.length) {
