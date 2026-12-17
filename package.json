@@ -94,6 +94,8 @@
     "probe:light": "node instruments/light/run.mjs",
     "probe:loading-matrix": "node instruments/loading-matrix/run.mjs",
     "probe:hold-object-keys": "node instruments/hold-object-keys/run.mjs",
+    "probe:environment-bake": "node instruments/environment-bake/run.mjs",
+    "probe:environment-scenes": "node instruments/environment-bake/scenes.mjs",
     "probe:light-headline": "node instruments/light-headline/run.mjs",
     "probe:ink-masks": "node instruments/ink-masks/run.mjs",
     "probe:light-opening": "node instruments/light-opening/run.mjs",

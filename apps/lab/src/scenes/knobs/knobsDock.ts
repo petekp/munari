@@ -15,7 +15,7 @@
 // Knobs.tsx owns the DOM and the scene; this module owns the arithmetic
 // both of them place the panel by.
 
-import { RAIL_W } from './knobsEnvironmentBake'
+import { RAIL_W } from './knobsDimensions'
 import { PANEL_EDGE_INSET, resizeWidth } from './knobsResize'
 
 /** Below this window width the panel stands under the art. Beside it,

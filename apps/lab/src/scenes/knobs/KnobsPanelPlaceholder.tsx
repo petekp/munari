@@ -14,7 +14,7 @@
 
 import { useLayoutEffect, useRef, useState } from 'react'
 import { useLoadingStatus } from '@petepetrash/munari'
-import { RAIL_W } from './knobsEnvironmentBake'
+import { RAIL_W } from './knobsDimensions'
 import { TWO_COLUMN_W, panelUnderArt } from './knobsDock'
 import { PANEL_RADIUS } from './knobsGeometry'
 import { PANEL_EDGE_INSET, resizeWidth } from './knobsResize'

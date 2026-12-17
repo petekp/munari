@@ -2,16 +2,17 @@
 // draw it, freed once nothing the canvas draws, holds or replays reaches it.
 //
 // The law: a released texture is freed only when no scene the canvas draws
-// shows it as its environment or background, no material in those scenes
-// samples it, no scene's held state rolls back to it, no look that can stand
-// in for an object samples it, no presenter build waiting for adoption
-// samples it, and every render bundle in those scenes has been told to record
-// again (decisions.md #134). The hold keeps drawing an old environment, and
-// every object its old look, until the new one is built: 13-14 frames for one
-// cold object (decisions.md #81). A render bundle replays the bind groups it
-// recorded until its version moves (three 0.186.1, Renderer._bundleNeedsUpdate),
-// so a texture freed under a bundle not yet recorded again would be a
-// destroyed texture in a submit.
+// shows it as its environment or background, or samples it through its
+// background or environment node, no material or spot light's map in those
+// scenes samples it, no scene's held state rolls back to it, no look that can
+// stand in for an object samples it, no presenter build waiting for adoption
+// samples it, no build still running reads it, and every render bundle in
+// those scenes has been told to record again (decisions.md #134). The hold
+// keeps drawing an old environment, and every object its old look, until the
+// new one is built: 13-14 frames for one cold object (decisions.md #81). A
+// render bundle replays the bind groups it recorded until its version moves
+// (three 0.186.1, Renderer._bundleNeedsUpdate), so a texture freed under a
+// bundle not yet recorded again would be a destroyed texture in a submit.
 //
 // The fault this prevents: Cutaway freed a PMREM texture while a frame still
 // drew it, and on about one snapDOM load in three the canvas went empty
@@ -31,18 +32,26 @@ import type { HeldObject, Look, SceneRecord } from './surfaceHold'
 /** Whether `material` samples `texture`, through a texture property or any node in its graphs. */
 export function materialReaches(material: THREE.Material, texture: THREE.Texture): boolean {
   const visited = new Set<Node>()
-  const nodeReaches = (node: Node): boolean => {
-    if (visited.has(node)) return false
-    visited.add(node)
-    if ('value' in node && node.value === texture) return true
-    for (const child of node.getChildren()) if (nodeReaches(child)) return true
-    return false
-  }
   for (const value of Object.values(material)) {
     if (value === texture) return true
-    if (value instanceof Node && nodeReaches(value)) return true
+    if (value instanceof Node && graphReaches(value, texture, visited)) return true
   }
   return false
+}
+
+function graphReaches(node: Node, texture: THREE.Texture, visited: Set<Node>): boolean {
+  if (visited.has(node)) return false
+  visited.add(node)
+  if ('value' in node && node.value === texture) return true
+  for (const child of node.getChildren()) if (graphReaches(child, texture, visited)) return true
+  return false
+}
+
+/** Whether `scene` itself, apart from its objects, shows or samples `texture`. */
+function sceneReaches(scene: THREE.Scene, texture: THREE.Texture): boolean {
+  if (scene.environment === texture || scene.background === texture) return true
+  const visited = new Set<Node>()
+  return [scene.backgroundNode, scene.environmentNode].some((node) => node instanceof Node && graphReaches(node, texture, visited))
 }
 
 const materialsOf = (object: THREE.Object3D): readonly THREE.Material[] => {
@@ -59,6 +68,8 @@ export interface CanvasDraws {
   readonly records: ReadonlyMap<THREE.Object3D, HeldObject>
   /** The clones of presenter builds that will draw once adopted. */
   readonly presenterMaterials: () => readonly THREE.Material[]
+  /** The materials of builds still running, dropped looks' included: three binds them when the build finishes. */
+  readonly buildingMaterials: () => readonly THREE.Material[]
   readonly requestDraw: () => void
 }
 
@@ -90,10 +101,12 @@ export function createTextureReleases(draws: CanvasDraws) {
   const reachOf = (texture: THREE.Texture): 'assigned' | 'held' | null => {
     let held = false
     for (const [scene, record] of draws.scenes) {
-      if (scene.environment === texture || scene.background === texture) return 'assigned'
+      if (sceneReaches(scene, texture)) return 'assigned'
       let sampled = false
       scene.traverse((object) => {
-        if (!sampled && materialsOf(object).some((material) => materialReaches(material, texture))) sampled = true
+        if (sampled) return
+        if (object instanceof THREE.SpotLight && object.map === texture) sampled = true
+        else if (materialsOf(object).some((material) => materialReaches(material, texture))) sampled = true
       })
       if (sampled) return 'assigned'
       if (record.state?.environment === texture) held = true
@@ -102,6 +115,7 @@ export function createTextureReleases(draws: CanvasDraws) {
       if (lookReaches(record.drawn, texture) || lookReaches(record.pending, texture)) held = true
     }
     if (draws.presenterMaterials().some((material) => materialReaches(material, texture))) held = true
+    if (draws.buildingMaterials().some((material) => materialReaches(material, texture))) held = true
     return held ? 'held' : null
   }
 

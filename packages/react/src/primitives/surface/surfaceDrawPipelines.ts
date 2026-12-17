@@ -16,6 +16,7 @@ import { isDevelopmentRuntime } from '../../lib/developmentRuntime'
 import { type OutputSettings, createOutputRest } from './surfaceOutputRest'
 import { CHURN_CHANGES, CHURN_WINDOW_MS } from './surfaceHold'
 import { bakeObjectKey } from './surfacePipelineKey'
+import { buildWithBuildsInFlight } from './surfacePipelineBuilds'
 
 /** A compileAsync of the pipelines a render of `scene` now would build. */
 function compileForDraw(renderer: WebGPURenderer, scene: THREE.Object3D, camera: THREE.Camera, targetScene: THREE.Scene | null = null): Promise<void> {
@@ -23,13 +24,13 @@ function compileForDraw(renderer: WebGPURenderer, scene: THREE.Object3D, camera:
   // only a draw or initRenderTarget fills in, and takes depth and stencil
   // from the renderer where a draw into a target takes the target's.
   const target = renderer.getRenderTarget()
-  if (!target) return renderer.compileAsync(scene, camera, targetScene)
+  if (!target) return buildWithBuildsInFlight(renderer, () => renderer.compileAsync(scene, camera, targetScene))
   renderer.initRenderTarget(target)
   const { depth, stencil } = renderer
   renderer.depth = target.depthBuffer
   renderer.stencil = target.stencilBuffer
   try {
-    return renderer.compileAsync(scene, camera, targetScene)
+    return buildWithBuildsInFlight(renderer, () => renderer.compileAsync(scene, camera, targetScene))
   } finally {
     renderer.depth = depth
     renderer.stencil = stencil
@@ -122,8 +123,9 @@ export function bakeRenderKey(renderer: WebGPURenderer, scene: THREE.Object3D, o
   let key = output ? `${target ? target.texture.uuid : 'screen'} ${renderer.toneMapping} ${renderer.outputColorSpace}` : target.texture.uuid
   if (scene instanceof THREE.Scene) {
     key += ` ${scene.environment?.uuid ?? '-'} ${scene.fog ? scene.fog.constructor.name : '-'}`
-    key += scene.background ? (scene.background instanceof THREE.Texture ? scene.background.uuid : 'b') : '-'
-    key += scene.backgroundNode ? ` n${scene.backgroundNode.id}` : ''
+    // three draws a scene's backgroundNode in place of its background (Nodes.js getBackgroundNode).
+    if (scene.backgroundNode) key += ` n${scene.backgroundNode.id}`
+    else key += scene.background ? (scene.background instanceof THREE.Texture ? scene.background.uuid : 'b') : '-'
   }
   scene.traverseVisible((object) => {
     if (object instanceof THREE.Light) {
@@ -132,7 +134,8 @@ export function bakeRenderKey(renderer: WebGPURenderer, scene: THREE.Object3D, o
     }
     if (!(object instanceof THREE.Mesh || object instanceof THREE.Points || object instanceof THREE.Line || object instanceof THREE.Sprite)) return
     const materials: THREE.Material[] = Array.isArray(object.material) ? object.material : [object.material]
-    key += ` ${materials.map((material) => objectKey(object, material)).join(';')}`
+    // three neither draws nor compiles a hidden material, so one shown later needs a key of its own.
+    key += ` ${materials.map((material) => (material.visible ? objectKey(object, material) : '-')).join(';')}`
   })
   return key
 }
@@ -191,11 +194,19 @@ export async function prebuildPipelinesKeyed(renderer: WebGPURenderer, draw: () 
     builds.push(compileEachForDraw(renderer, scene, camera, false))
   }
   renderer.clear = () => {}
+  let thrown: { readonly cause: unknown } | null = null
   try {
     draw()
+  } catch (cause) {
+    thrown = { cause }
   } finally {
     renderer.render = render
     renderer.clear = clear
+  }
+  // The builds started before the throw read what the dry run made, which the caller frees once this settles.
+  if (thrown) {
+    await Promise.allSettled(builds)
+    throw thrown.cause
   }
   const { screen } = rehearsal
   // Three's offscreen pipeline keys use the render target. Restoring screen

@@ -45,18 +45,25 @@ export interface BuildRunner {
   anyRunning(): boolean
   /** Whether a running build makes the pipeline of `sharedKey`. */
   isBuilding(sharedKey: string): boolean
+  /** The materials three's running builds read, which they bind once their pipelines are made. */
+  buildingMaterials(): readonly THREE.Material[]
   clear(): void
 }
 
 export function createBuildRunner(renderer: WebGPURenderer, rest: ReturnType<typeof createOutputRest>, events: BuildRunnerEvents): BuildRunner {
   const running = new Map<string, Promise<void>>()
   const crossingQueue = new Set<WaitingCrossing>()
-  const building: string[] = []
+  const pipelinesBuilding: string[] = []
+  const building = new Set<THREE.Material>()
+  const reading = (material: THREE.Material, started: Promise<void>): Promise<void> => {
+    building.add(material)
+    return started.finally(() => building.delete(material))
+  }
   const startBuildOnce = (key: string, begin: () => Promise<void>, pipeline = key): Promise<void> => {
     const shared = running.get(key)
     if (shared) return shared
     rest.started()
-    building.push(pipeline)
+    pipelinesBuilding.push(pipeline)
     let started: Promise<void>
     try {
       started = begin()
@@ -66,7 +73,7 @@ export function createBuildRunner(renderer: WebGPURenderer, rest: ReturnType<typ
     const done: Promise<void> = started.finally(() => {
       rest.settled()
       if (running.get(key) === done) running.delete(key)
-      building.splice(building.indexOf(pipeline), 1)
+      pipelinesBuilding.splice(pipelinesBuilding.indexOf(pipeline), 1)
       if (rest.pending() === 0) events.lastBuildSettled()
     })
     running.set(key, done)
@@ -74,7 +81,7 @@ export function createBuildRunner(renderer: WebGPURenderer, rest: ReturnType<typ
   }
   return {
     build(scene, camera, object, materials, signature, resolve) {
-      const builds = materials.map((material) => startBuildOnce(sharedKey(object, material, signature, false), () => startBuild(renderer, scene, camera, object, material)))
+      const builds = materials.map((material) => startBuildOnce(sharedKey(object, material, signature, false), () => reading(material, startBuild(renderer, scene, camera, object, material))))
       if (crossings(materials).length === 0) {
         settle(builds, resolve)
         return
@@ -103,15 +110,16 @@ export function createBuildRunner(renderer: WebGPURenderer, rest: ReturnType<typ
             clone.colorWrite = flags.colorWrite
             clone.depthWrite = flags.depthWrite
             clone.stencilWrite = flags.stencilWrite
-            return started
+            return reading(clone, started)
           }, sharedKey(entry.object, built, entry.signature, false, flags))
         })
         settle(builds, entry.resolve)
       }
     },
     crossingsWaiting: () => crossingQueue.size,
-    anyRunning: () => building.length > 0,
-    isBuilding: (key) => building.includes(key),
+    anyRunning: () => pipelinesBuilding.length > 0,
+    isBuilding: (key) => pipelinesBuilding.includes(key),
+    buildingMaterials: () => [...building],
     clear() {
       crossingQueue.clear()
     },

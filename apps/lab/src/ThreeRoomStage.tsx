@@ -3,9 +3,10 @@
 
 import { lazy, Suspense, useEffect, type ReactNode } from 'react'
 import { useThree } from '@react-three/fiber'
-import { Environment, OrbitControls } from '@react-three/drei'
+import { OrbitControls } from '@react-three/drei'
 import { ContactShadows } from './lib/ContactShadows'
 import { FocusScene, LoadingPending, SurfaceCanvas } from '@petepetrash/munari'
+import { useBakedEnvironment } from '@petepetrash/munari/advanced'
 import { SceneLoading } from './components/SceneLoading'
 import { useEnvironmentMap } from './lib/environmentMap'
 import { readLabQuality } from './lib/labQuality'
@@ -33,10 +34,13 @@ function KeepDomFocus() {
 }
 
 // Only Workspace draws lit materials; Glass and Explode draw unlit ones, so
-// they neither fetch the map nor wait for it.
+// they neither fetch the map nor wait for it. The map is baked before the
+// room is revealed, outside the draw, instead of by three inside the first
+// draw that samples it.
 function RoomLighting() {
   const environment = useEnvironmentMap()
-  return <Environment map={environment} />
+  useBakedEnvironment({ kind: 'equirect', texture: environment })
+  return null
 }
 
 function Room({ scene }: { readonly scene: string }) {

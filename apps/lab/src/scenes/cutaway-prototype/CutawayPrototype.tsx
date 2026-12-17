@@ -14,7 +14,7 @@
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type RefObject, type WheelEvent } from 'react'
 import { useFrame, useThree } from '@react-three/fiber'
 import * as THREE from 'three'
-import { PMREMGenerator, WebGPURenderer } from 'three/webgpu'
+import { WebGPURenderer } from 'three/webgpu'
 import {
   Surface,
   SurfaceCanvas,
@@ -23,6 +23,7 @@ import {
   useSurfaceRefresh,
   useCaptureSupport,
 } from '@petepetrash/munari'
+import { useBakedEnvironment } from '@petepetrash/munari/advanced'
 import { CaptureEngineStatus } from '../../components/CaptureEngineStatus'
 import { loadEnvironmentMap } from '../../lib/environmentMap'
 import { cutDepthAt, projectOntoSheet, stationIndexAt, type CutStation } from './cutawayDepthLaw'
@@ -107,34 +108,34 @@ function CutawayFraming({ onInvalidate }: { readonly onInvalidate: RefObject<() 
 const ENVIRONMENT_INTENSITY = 0.45
 
 /**
- * The environment map, baked once into a PMREM map before it is bound.
- * Binding the raw equirect texture instead let three build the PMREM map
- * lazily, and on about one snapDOM load in three a frame drew with a PMREM
- * texture already destroyed, which left the canvas empty.
+ * The environment map, baked before it is bound. Binding the raw equirect
+ * texture instead let three build the PMREM map lazily, and on about one
+ * snapDOM load in three a frame drew with a PMREM texture already
+ * destroyed, which left the canvas empty. The bake mounts once the map has
+ * loaded, on a scene already drawn, so it is assigned after its first bake.
  */
 function StudioEnvironment() {
   const gl = useThree((state) => state.gl)
-  const scene = useThree((state) => state.scene)
-  const invalidate = useThree((state) => state.invalidate)
+  const [equirect, setEquirect] = useState<THREE.DataTexture | null>(null)
   useEffect(() => {
     if (!(gl instanceof WebGPURenderer)) throw new Error('The cutaway environment needs the WebGPURenderer from SurfaceCanvas')
     let cancelled = false
-    let baked: THREE.RenderTarget | null = null
-    void loadEnvironmentMap(gl).then((equirect) => {
-      if (cancelled) return
-      const generator = new PMREMGenerator(gl)
-      baked = generator.fromEquirectangular(equirect)
-      generator.dispose()
-      scene.environment = baked.texture
-      scene.environmentIntensity = ENVIRONMENT_INTENSITY
-      invalidate()
+    void loadEnvironmentMap(gl).then((texture) => {
+      if (!cancelled) setEquirect(texture)
     })
     return () => {
       cancelled = true
-      scene.environment = null
-      baked?.dispose()
     }
-  }, [gl, scene, invalidate])
+  }, [gl])
+  return equirect ? <BakedStudioEnvironment texture={equirect} /> : null
+}
+
+function BakedStudioEnvironment({ texture }: { readonly texture: THREE.DataTexture }) {
+  const scene = useThree((state) => state.scene)
+  useBakedEnvironment({ kind: 'equirect', texture })
+  useEffect(() => {
+    scene.environmentIntensity = ENVIRONMENT_INTENSITY
+  }, [scene])
   return null
 }
 

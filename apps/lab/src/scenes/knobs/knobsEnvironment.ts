@@ -25,7 +25,10 @@
 // Frames, stated once. World space is the scene's: CSS px, origin at
 // the viewport center, +x right, +y UP, +z toward the viewer. Art space
 // is the SVG's `-100 -100 200 200` box, y DOWN, letterboxed into the
-// shorter viewport axis. Canvas space is the equirect bitmap, row 0 at
+// art's box: the whole window, or the room above a panel standing under
+// the art (knobsDock). A projection that assumed the whole window put a
+// phone's art lower in the room than it stands, so the panel's
+// reflection sat below the picture (2026-12-16). Canvas space is the equirect bitmap, row 0 at
 // the top — which is the ZENITH, because a CanvasTexture uploads with
 // `flipY` and three's default is true.
 
@@ -67,6 +70,19 @@ export function equirectUV(x: number, y: number, z: number): EnvUV {
  *  `flipY` — row 0 is v = 1, the zenith. */
 export function envPixel(uv: EnvUV, W: number, H: number): EnvPixel {
   return { x: uv.u * W, y: (1 - uv.v) * H }
+}
+
+/** Where the art's box puts the SVG's −100..100 box in world space. */
+export interface ArtPlacement {
+  /** World px per art unit: the box's shorter side over 200. */
+  readonly scale: number
+  /** The art's centre above the window's centre, in world px. */
+  readonly centerY: number
+}
+
+/** The art's box spans the window's width and its top `artHeight` px. */
+export function artPlacement(viewportW: number, viewportH: number, artHeight: number): ArtPlacement {
+  return { scale: Math.min(viewportW, artHeight) / 200, centerY: (viewportH - artHeight) / 2 }
 }
 
 /**
@@ -117,12 +133,12 @@ export function parseArtPoints(points: string): [number, number][] {
  * change what the metal reflects. Interpolating on the PLANE first and
  * projecting each sample is the correct order.
  *
- * `pts` are art-space (SVG box, y DOWN); `scale` is world px per art
- * unit — the letterbox factor `min(viewportW, viewportH) / 200`.
+ * `pts` are art-space (SVG box, y DOWN), placed in the world by
+ * `placement`.
  */
 export function projectArtPolygon(
   pts: readonly (readonly [number, number])[],
-  scale: number,
+  placement: ArtPlacement,
   depth: number,
   W: number,
   H: number,
@@ -138,8 +154,8 @@ export function projectArtPolygon(
     for (let s = 0; s < cuts; s++) {
       const t = s / cuts
       // SVG y runs DOWN; the world's runs up.
-      const x = (ax + (bx - ax) * t) * scale
-      const y = -(ay + (by - ay) * t) * scale
+      const x = (ax + (bx - ax) * t) * placement.scale
+      const y = placement.centerY - (ay + (by - ay) * t) * placement.scale
       out.push(artPixel(x, y, depth, W, H))
     }
   }

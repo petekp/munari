@@ -63,6 +63,8 @@ export interface SurfaceHost {
   unavailableReason(): SurfaceRefusalCode | null
   setUnavailableReason(reason: SurfaceRefusalCode | null): void
   setRendererLost(lost: boolean): void
+  /** Whether the canvas's renderer was lost and no replacement has mounted. */
+  rendererLost(): boolean
   notifyLifecycle(): void
   registerSource(entry: SurfaceSourceEntry): () => void
   sources(): readonly SurfaceSourceEntry[]

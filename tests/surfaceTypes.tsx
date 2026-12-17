@@ -9,7 +9,10 @@ import {
   type FocusSceneProps, type FocusGroupProps, type Viewport, type Dir, type SurfacePartId, type PointerRouteRequest,
   type LoadingEntry, type SurfaceRefusalCode, type SurfaceControls, type CaptureTransitionOptions,
 } from '@petepetrash/munari'
-import { FrameSurface, type FrameSource, type PresentationRequirement } from '@petepetrash/munari/advanced'
+import {
+  FrameSurface, bakeEnvironment, useBakedEnvironment, EnvironmentSourceError,
+  type FrameSource, type PresentationRequirement, type BakedEnvironment, type BakedEnvironmentControl, type EnvironmentSource, type EnvironmentFaceSize,
+} from '@petepetrash/munari/advanced'
 import {
   Surface as GpuSurface,
   SurfaceCanvas as GpuSurfaceCanvas,
@@ -34,7 +37,8 @@ import {
   type MaterialManifest as GpuMaterialManifest,
   type SurfaceTexture as GpuSurfaceTexture,
 } from '@petepetrash/munari/gpu'
-import { MeshBasicNodeMaterial } from 'three/webgpu'
+import { MeshBasicNodeMaterial, type WebGPURenderer } from 'three/webgpu'
+import type { CubeTexture, Scene, Texture, Vector3 } from 'three'
 
 declare const frame: FrameSource
 type Same<A, B> = (<T>() => T extends A ? 1 : 2) extends (<T>() => T extends B ? 1 : 2) ? true : false
@@ -317,3 +321,25 @@ const playsUnderReducedMotion: CaptureTransitionOptions = { reducedMotion: 'play
 // @ts-expect-error A capture transition skips or plays; 'rest' is the rest clock's value.
 const restIsNotATransitionValue: CaptureTransitionOptions = { reducedMotion: 'rest' }
 void [playsUnderReducedMotion, restIsNotATransitionValue]
+
+declare const envRenderer: WebGPURenderer
+declare const envScene: Scene
+declare const envTexture: Texture
+declare const envCube: CubeTexture
+declare const envPosition: Vector3
+const sceneSource: EnvironmentSource = { kind: 'scene', scene: envScene, position: envPosition, near: 1, far: 200 }
+const faceSize: EnvironmentFaceSize = 64
+const baked: Promise<BakedEnvironment> = bakeEnvironment(envRenderer, { kind: 'cube', texture: envCube }, { faceSize, blurRadians: 0.04, signal: new AbortController().signal })
+function BakedEnvironmentExample() {
+  const control: BakedEnvironmentControl = useBakedEnvironment(sceneSource, { live: { maxBakesPerSecond: 30 }, afterBake: (texture: Texture) => void texture, onError: (error: Error) => void error })
+  control.markChanged()
+  return null
+}
+void [baked, BakedEnvironmentExample, new EnvironmentSourceError('missing image') instanceof Error]
+// @ts-expect-error A face is one of three's PMREM sizes.
+void bakeEnvironment(envRenderer, { kind: 'equirect', texture: envTexture }, { faceSize: 100 })
+// @ts-expect-error Position, near and far belong to a scene source.
+const placedTexture: EnvironmentSource = { kind: 'equirect', texture: envTexture, position: envPosition }
+// @ts-expect-error A cube source takes a cube texture.
+const flatCube: EnvironmentSource = { kind: 'cube', texture: envTexture }
+void [placedTexture, flatCube]

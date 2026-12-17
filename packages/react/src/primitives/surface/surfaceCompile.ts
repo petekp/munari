@@ -91,6 +91,19 @@ export type { SurfaceCompilation, SurfaceCompiler, TextureRelease } from './surf
 // ── the canvas hold ────────────────────────────────────────────────────
 const compilationMaterials = new WeakMap<SurfaceCompilation, CompilationRecord>()
 
+// What three draws, not what the compiler can hold: material arrays,
+// batched meshes and clipped objects count, and a hidden material does not.
+const sceneHasDrawable = (scene: THREE.Scene, camera: THREE.Camera) => {
+  let found = false
+  scene.traverseVisible((object) => {
+    if (found || !object.layers.test(camera.layers)) return
+    if (!(object instanceof THREE.Mesh || object instanceof THREE.Points || object instanceof THREE.Line || object instanceof THREE.Sprite)) return
+    const materials: readonly THREE.Material[] = Array.isArray(object.material) ? object.material : [object.material]
+    found = materials.some((material) => material.visible)
+  })
+  return found
+}
+
 export function createSurfaceCompiler(renderer: WebGPURenderer, requestDraw: () => void): SurfaceCompiler {
   const queue = new Set<QueuedCompilation>()
   const unadopted = new Set<CompilationRecord>()
@@ -210,13 +223,14 @@ export function createSurfaceCompiler(renderer: WebGPURenderer, requestDraw: () 
     compilationMaterials.set(compilation, owned)
     return compilation
   }
-  const releases = createTextureReleases({ scenes: scenes.all, records, presenterMaterials: () => [...unadopted].flatMap((owned) => owned.materials), requestDraw: invalidate })
+  const releases = createTextureReleases({ scenes: scenes.all, records, presenterMaterials: () => [...unadopted].flatMap((owned) => owned.materials), buildingMaterials: builds.buildingMaterials, requestDraw: invalidate })
   return {
     compile: (mesh, material) => queueCompilation(mesh, material, true),
     prewarm: (mesh, material) => queueCompilation(mesh, material, false),
     start(scene, camera) {
       if (!(scene instanceof THREE.Scene)) return
       scenes.noteDrawn(scene, performance.now(), false)
+      if (!scenes.drewObjects(scene) && sceneHasDrawable(scene, camera)) scenes.noteObjectsDrawn(scene)
       if (queue.size === 0 && builds.crossingsWaiting() === 0) return
       // A stand-in copies its object's world matrix, and a build started
       // before three's update compiled a mirrored presenter for the winding
@@ -335,6 +349,8 @@ export function createSurfaceCompiler(renderer: WebGPURenderer, requestDraw: () 
     holding: () => held.total() + unadopted.size,
     draw: rest.draw,
     releaseTexture: releases.add,
+    drewObjects: scenes.drewObjects,
+    heldEnvironment: scenes.heldEnvironment,
     frameEnded() {
       const ended = scenes.endFrame()
       if (ended !== null && releases.waiting > 0) releases.settle(ended)

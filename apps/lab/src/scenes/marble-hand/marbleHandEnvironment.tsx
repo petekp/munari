@@ -17,20 +17,20 @@
 // directly behind the captured page.
 //
 // Ownership: native DOM owns text, input and paint. This module owns the
-// room model, private cube target, PMREM target, the reflected copy of the
-// background field, and swatch lights. Surface owns the borrowed full-page
+// room model, the private reflection scene, the reflected copy of the
+// background field, and swatch lights. useBakedEnvironment bakes that scene
+// from the hand and frees the result. Surface owns the borrowed full-page
 // texture, including its type and other content.
 
-import { useEffect, useLayoutEffect, useMemo, useRef, type RefObject } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useState, type RefObject } from 'react'
 import { useFrame, useThree } from '@react-three/fiber'
 import * as THREE from 'three'
-import { CubeRenderTarget, MeshBasicNodeMaterial, PMREMGenerator, WebGPURenderer, type TextureNode } from 'three/webgpu'
+import { MeshBasicNodeMaterial, type TextureNode } from 'three/webgpu'
 import { texture as textureNode } from 'three/tsl'
 import { decodeSurfaceColor } from '@petepetrash/munari'
-import { useLatest } from '../../lib/useLatest'
+import { useBakedEnvironment } from '@petepetrash/munari/advanced'
 import {
   marbleEnvironmentRays,
-  nextMarbleReflectionTime,
   paintMarbleEnvironment,
   type MarblePageField,
 } from './marbleHandEnvironmentLaw'
@@ -52,8 +52,8 @@ const ENV_WIDTH = 256
 const ENV_HEIGHT = 128
 const FLAT_WIDTH = 128
 const FLAT_HEIGHT = 80
-// A 256px cube face preserves heading strokes on polished Chrome. Knobs'
-// smaller colour-field map remains sufficient for the room's soft bounce.
+// A 256px face preserves heading strokes on polished Chrome, whose
+// roughness slider reaches 0.
 const REFLECTION_FACE_SIZE = 256
 const ROOM_RADIUS = 10000
 // The paper colour is painted by `.mh-atmosphere`, not the sheet (marbleHandCataloguePage.tsx).
@@ -66,21 +66,14 @@ interface EnvironmentState {
   field: MarblePageField
   image: ImageData
   rays: Float32Array
-  texture: THREE.CanvasTexture | null
-  pmrem: PMREMGenerator | null
-  target: THREE.RenderTarget | null
+  texture: THREE.CanvasTexture
   weights: number[]
   revision: number
   signature: number
   bakes: number
   modelKey: string
   bakeKey: string
-  lastBake: number
-  nextBake: number
-  bakeFps: number
   reflectionScene: THREE.Scene
-  cube: CubeRenderTarget
-  camera: THREE.CubeCamera
   pageMesh: THREE.Mesh<THREE.PlaneGeometry, MeshBasicNodeMaterial>
   pageMap: TextureNode
   roomMesh: THREE.Mesh<THREE.SphereGeometry, THREE.MeshBasicMaterial>
@@ -106,6 +99,94 @@ function backgroundMaterialFor(state: EnvironmentState, theme: MarbleHandThemeId
   return created
 }
 
+function createEnvironmentState(): EnvironmentState {
+  const env = context(ENV_WIDTH, ENV_HEIGHT)
+  const texture = new THREE.CanvasTexture(env.canvas)
+  texture.mapping = THREE.EquirectangularReflectionMapping
+  texture.colorSpace = THREE.SRGBColorSpace
+  const reflectionScene = new THREE.Scene()
+  const pageMap = textureNode()
+  const pageMaterial = new MeshBasicNodeMaterial({ premultipliedAlpha: true })
+  pageMaterial.colorNode = decodeSurfaceColor(pageMap)
+  const pageMesh = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), pageMaterial)
+  pageMesh.name = 'marble-hand-reflection-page'
+  pageMesh.visible = false
+  // The capture is transparent where the page's canvas stood, so the page
+  // has to blend rather than paint the field out.
+  pageMesh.material.transparent = true
+  pageMesh.renderOrder = 2
+  const backgroundMaterial = createMarbleBackgroundMaterial('waves')
+  const backgroundMesh = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), backgroundMaterial)
+  backgroundMesh.name = 'marble-hand-reflection-background'
+  backgroundMesh.visible = false
+  // Coincident with the page plane, so the field shows no parallax against
+  // the type it sits behind. Order decides which wins, not depth.
+  backgroundMesh.renderOrder = 1
+  const roomMesh = new THREE.Mesh(new THREE.SphereGeometry(ROOM_RADIUS, 32, 16), new THREE.MeshBasicMaterial({
+    side: THREE.BackSide,
+    depthWrite: false,
+    map: texture,
+  }))
+  roomMesh.name = 'marble-hand-reflection-room'
+  roomMesh.renderOrder = 0
+  reflectionScene.add(roomMesh, backgroundMesh, pageMesh)
+  const field: MarblePageField = {
+    pixels: new Uint8ClampedArray(FLAT_WIDTH * FLAT_HEIGHT * 4),
+    width: FLAT_WIDTH,
+    height: FLAT_HEIGHT,
+    viewportWidth: 0,
+    viewportHeight: 0,
+  }
+  return {
+    flat: context(FLAT_WIDTH, FLAT_HEIGHT, true), env, field,
+    image: env.createImageData(ENV_WIDTH, ENV_HEIGHT),
+    rays: marbleEnvironmentRays(ENV_WIDTH, ENV_HEIGHT),
+    texture,
+    weights: MARBLE_HAND_THEMES.map(() => 0), revision: 0, signature: 0, bakes: 0,
+    modelKey: '', bakeKey: '',
+    reflectionScene, pageMesh, pageMap, roomMesh, backgroundMesh,
+    backgroundMaterials: new Map([['waves', backgroundMaterial]]),
+    backgroundTime: 0,
+  }
+}
+
+function disposeEnvironmentState(state: EnvironmentState): void {
+  state.texture.dispose()
+  state.pageMesh.geometry.dispose()
+  state.pageMesh.material.dispose()
+  state.backgroundMesh.geometry.dispose()
+  for (const material of state.backgroundMaterials.values()) material.dispose()
+  state.backgroundMaterials.clear()
+  state.roomMesh.geometry.dispose()
+  state.roomMesh.material.dispose()
+}
+
+interface ReflectionInputs {
+  readonly origin: THREE.Vector3
+  readonly tuning: MarbleHandTuning
+  readonly capture: MarblePageCaptureState
+}
+
+// Only the room is approximated. The page's headings, glyphs, images,
+// backgrounds and borders come from the full captured texture below.
+function stageReflection(state: EnvironmentState, { origin, tuning, capture }: ReflectionInputs): void {
+  paintMarbleEnvironment(state.field, origin, tuning.roomBounce, state.rays, state.image.data)
+  state.env.putImageData(state.image, 0, 0)
+  state.texture.needsUpdate = true
+  state.pageMesh.visible = capture.ready && capture.texture !== null
+  if (capture.texture !== null && state.pageMap.value !== capture.texture) {
+    state.pageMap.value = capture.texture
+  }
+  state.pageMesh.scale.set(capture.width || 1, capture.height || 1, 1)
+  // Without HTML-in-canvas there is no capture to size against, and the
+  // measured viewport is the same rectangle the page canvas fills.
+  const fieldWidth = capture.width || state.field.viewportWidth
+  const fieldHeight = capture.height || state.field.viewportHeight
+  state.backgroundMesh.visible = fieldWidth > 0 && fieldHeight > 0
+  state.backgroundMesh.scale.set(fieldWidth || 1, fieldHeight || 1, 1)
+  setMarbleBackgroundFrame(state.backgroundMesh.material, state.backgroundTime, fieldWidth, fieldHeight, tuning)
+}
+
 export function MarbleHandEnvironment({ page, origin, tuning, capture, theme }: {
   page: RefObject<HTMLElement | null>
   origin: THREE.Vector3
@@ -115,128 +196,66 @@ export function MarbleHandEnvironment({ page, origin, tuning, capture, theme }: 
 }) {
   const gl = useThree((state) => state.gl)
   const scene = useThree((state) => state.scene)
-  // The overlay draws on demand. A new page model, a new background second
-  // at the bake rate, and a bake that falls due later each ask for a frame.
+  // The overlay draws on demand. A new page model and a new background
+  // second at the bake rate each ask for a frame; the hook paces the bakes.
   const invalidate = useThree((state) => state.invalidate)
-  const reflectionFps = useLatest(tuning.reflectionFps)
-  const bakeWake = useRef(0)
-  useEffect(() => () => clearTimeout(bakeWake.current), [])
   const lights = useMemo(() => MARBLE_HAND_THEMES.map(() => new THREE.PointLight(0xffffff, 0, 0, 2)), [])
-  const state = useMemo<EnvironmentState>(() => {
-    const env = context(ENV_WIDTH, ENV_HEIGHT)
-    const reflectionScene = new THREE.Scene()
-    const cube = new CubeRenderTarget(REFLECTION_FACE_SIZE, {
-      type: THREE.HalfFloatType,
-      generateMipmaps: false,
-      minFilter: THREE.LinearFilter,
-      magFilter: THREE.LinearFilter,
-    })
-    const camera = new THREE.CubeCamera(1, ROOM_RADIUS * 2, cube)
-    const pageMap = textureNode()
-    const pageMaterial = new MeshBasicNodeMaterial({ premultipliedAlpha: true })
-    pageMaterial.colorNode = decodeSurfaceColor(pageMap)
-    const pageMesh = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), pageMaterial)
-    pageMesh.name = 'marble-hand-reflection-page'
-    pageMesh.visible = false
-    // The capture is transparent where the page's canvas stood, so the page
-    // has to blend rather than paint the field out.
-    pageMesh.material.transparent = true
-    pageMesh.renderOrder = 2
-    const backgroundMaterial = createMarbleBackgroundMaterial('waves')
-    const backgroundMesh = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), backgroundMaterial)
-    backgroundMesh.name = 'marble-hand-reflection-background'
-    backgroundMesh.visible = false
-    // Coincident with the page plane, so the field shows no parallax against
-    // the type it sits behind. Order decides which wins, not depth.
-    backgroundMesh.renderOrder = 1
-    const roomMesh = new THREE.Mesh(new THREE.SphereGeometry(ROOM_RADIUS, 32, 16), new THREE.MeshBasicMaterial({
-      side: THREE.BackSide,
-      depthWrite: false,
-    }))
-    roomMesh.name = 'marble-hand-reflection-room'
-    roomMesh.renderOrder = 0
-    reflectionScene.add(roomMesh, backgroundMesh, pageMesh)
-    const field: MarblePageField = {
-      pixels: new Uint8ClampedArray(FLAT_WIDTH * FLAT_HEIGHT * 4),
-      width: FLAT_WIDTH,
-      height: FLAT_HEIGHT,
-      viewportWidth: 0,
-      viewportHeight: 0,
-    }
-    return {
-      flat: context(FLAT_WIDTH, FLAT_HEIGHT, true), env, field,
-      image: env.createImageData(ENV_WIDTH, ENV_HEIGHT),
-      rays: marbleEnvironmentRays(ENV_WIDTH, ENV_HEIGHT),
-      texture: null, pmrem: null, target: null,
-      weights: MARBLE_HAND_THEMES.map(() => 0), revision: 0, signature: 0, bakes: 0,
-      modelKey: '', bakeKey: '', lastBake: -Infinity, nextBake: -Infinity, bakeFps: 0,
-      reflectionScene, cube, camera, pageMesh, pageMap, roomMesh, backgroundMesh,
-      backgroundMaterials: new Map([['waves', backgroundMaterial]]),
-      backgroundTime: 0,
-    }
-  }, [])
+  const [state] = useState(createEnvironmentState)
+
+  // The private scene is never mounted in the page overlay. Its plane
+  // cannot replace, cover, or receive input meant for the native HTML.
+  const { markChanged } = useBakedEnvironment(
+    { kind: 'scene', scene: state.reflectionScene, position: origin, near: 1, far: ROOM_RADIUS * 2 },
+    {
+      faceSize: REFLECTION_FACE_SIZE,
+      live: { maxBakesPerSecond: tuning.reflectionFps },
+      beforeBake: () => stageReflection(state, { origin, tuning, capture }),
+      afterBake: (texture) => {
+        texture.name = 'marble-hand-page-environment'
+        texture.userData.captureKind = state.pageMesh.visible ? 'full-page' : 'room-only'
+        texture.userData.captureRevision = capture.revision
+        texture.userData.sourceWidth = capture.width
+        texture.userData.sourceHeight = capture.height
+        texture.userData.backgroundTheme = theme
+        texture.userData.backgroundTime = state.backgroundTime
+        texture.userData.generation = ++state.bakes
+      },
+      onSourceReleased: () => disposeEnvironmentState(state),
+    },
+  )
 
   useEffect(() => {
-    const previous = scene.environment
-    const previousIntensity = scene.environmentIntensity
-    state.texture = new THREE.CanvasTexture(state.env.canvas)
-    state.texture.mapping = THREE.EquirectangularReflectionMapping
-    state.texture.colorSpace = THREE.SRGBColorSpace
-    state.roomMesh.material.map = state.texture
-    state.roomMesh.material.needsUpdate = true
-    // Fiber types the renderer as WebGLRenderer; SurfaceCanvas supplies a
-    // WebGPURenderer, whose PMREM generator builds node materials.
-    if (!(gl instanceof WebGPURenderer)) throw new Error('The marble environment needs the WebGPURenderer from SurfaceCanvas')
-    state.pmrem = new PMREMGenerator(gl)
-    void state.pmrem.compileCubemapShader()
-    // A new renderer's targets have no pixels even when the DOM and hand
-    // are still. Force a fresh source upload and PMREM bake for it.
-    state.bakeKey = ''
-    state.lastBake = -Infinity
-    state.nextBake = -Infinity
     // Taking the value as it is published, rather than reading the clock in
     // useFrame, keeps the reflected field on the page canvas's exact second
     // however the two render loops happen to be ordered within a frame.
     let beat = Number.NaN
-    const stopClock = marbleBackgroundClock.subscribe((seconds) => {
+    return marbleBackgroundClock.subscribe((seconds) => {
       state.backgroundTime = seconds
       scene.userData.marbleBackgroundTime = seconds
-      const next = Math.round(seconds * reflectionFps.current)
+      const next = Math.round(seconds * tuning.reflectionFps)
       if (next === beat) return
       beat = next
       invalidate()
     })
+  }, [scene, state, invalidate, tuning.reflectionFps])
+
+  useEffect(() => {
+    const previousIntensity = scene.environmentIntensity
     return () => {
-      stopClock()
-      if (scene.environment === state.target?.texture) {
-        scene.environment = previous
-        scene.environmentIntensity = previousIntensity
-      }
-      state.target?.dispose()
-      state.pmrem?.dispose()
-      state.texture?.dispose()
-      state.target = null
-      state.pmrem = null
-      state.texture = null
-      state.cube.dispose()
-      state.pageMesh.geometry.dispose()
-      state.pageMesh.material.dispose()
-      state.backgroundMesh.geometry.dispose()
-      for (const material of state.backgroundMaterials.values()) material.dispose()
-      state.backgroundMaterials.clear()
-      state.roomMesh.geometry.dispose()
-      state.roomMesh.material.dispose()
-      for (const light of lights) light.dispose()
+      scene.environmentIntensity = previousIntensity
     }
-  }, [gl, scene, state, lights, invalidate, reflectionFps])
+  }, [scene])
+
+  useEffect(() => () => {
+    for (const light of lights) light.dispose()
+  }, [lights])
 
   useEffect(() => {
     state.backgroundMesh.material = backgroundMaterialFor(state, theme)
     // The page's own theme attribute already moves state.revision, but the
     // reflected field must not wait on that to change programs.
-    state.bakeKey = ''
-    invalidate()
-  }, [state, theme, invalidate])
+    markChanged()
+  }, [state, theme, markChanged])
 
   // The returned cleanup owns both observers, listener loops and the queued
   // measure frame. fonts.ready cannot be cancelled; `alive` prevents its
@@ -330,19 +349,14 @@ export function MarbleHandEnvironment({ page, origin, tuning, capture, theme }: 
 
   useFrame(() => {
     lights.forEach((light, index) => { light.intensity = tuning.pageLightIntensity * state.weights[index] })
-    if (!state.pmrem || !state.texture || state.revision === 0) return
+    if (state.revision === 0) return
     // Three uses the scene's intensity for an inherited environment map,
     // not material.envMapIntensity. On 2026-08-30, mirror values 0 and 3
-    // produced identical pixels. Apply the active finish before the bake
-    // limit: changing its strength needs no new capture or reflection map.
+    // produced identical pixels. Applying the active finish here means
+    // changing its strength needs no new capture or reflection map.
     scene.environmentIntensity = tuning.materialMode === 'chrome'
       ? tuning.chromeReflectionIntensity
       : tuning.envMapIntensity
-    const now = performance.now()
-    if (state.bakeFps !== tuning.reflectionFps) {
-      state.bakeFps = tuning.reflectionFps
-      state.nextBake = state.lastBake + 1000 / tuning.reflectionFps
-    }
     // Eight-pixel lateral cells and four-pixel depth cells keep a resting
     // hand quiet while tracking changes below this coarse reflection map.
     // The DOM stops changing once the field moved into a canvas, so the
@@ -351,46 +365,8 @@ export function MarbleHandEnvironment({ page, origin, tuning, capture, theme }: 
     const beat = Math.round(state.backgroundTime * tuning.reflectionFps)
     const key = `${state.revision}|${capture.ready}:${capture.revision}:${capture.width}x${capture.height}|${Math.round(origin.x / 8)},${Math.round(origin.y / 8)},${Math.round(origin.z / 4)}|${tuning.roomBounce}|${theme}:${beat}|${marbleBackgroundTuningStamp(tuning, theme)}`
     if (key === state.bakeKey) return
-    if (now < state.nextBake) {
-      clearTimeout(bakeWake.current)
-      bakeWake.current = window.setTimeout(invalidate, state.nextBake - now)
-      return
-    }
-    // Only the room is approximated. The page's headings, glyphs, images,
-    // backgrounds and borders come from the full captured texture below.
-    paintMarbleEnvironment(state.field, origin, tuning.roomBounce, state.rays, state.image.data)
-    state.env.putImageData(state.image, 0, 0)
-    state.texture.needsUpdate = true
-    const fullPage = capture.ready && capture.texture !== null
-    state.pageMesh.visible = fullPage
-    if (capture.texture !== null && state.pageMap.value !== capture.texture) {
-      state.pageMap.value = capture.texture
-    }
-    state.pageMesh.scale.set(capture.width || 1, capture.height || 1, 1)
-    // Without HTML-in-canvas there is no capture to size against, and the
-    // measured viewport is the same rectangle the page canvas fills.
-    const fieldWidth = capture.width || state.field.viewportWidth
-    const fieldHeight = capture.height || state.field.viewportHeight
-    state.backgroundMesh.visible = fieldWidth > 0 && fieldHeight > 0
-    state.backgroundMesh.scale.set(fieldWidth || 1, fieldHeight || 1, 1)
-    setMarbleBackgroundFrame(state.backgroundMesh.material, state.backgroundTime, fieldWidth, fieldHeight, tuning)
-    state.camera.position.copy(origin)
-    // The private scene is never mounted in the page overlay. Its plane
-    // cannot replace, cover, or receive input meant for the native HTML.
-    state.camera.update(gl, state.reflectionScene)
-    state.target = state.pmrem.fromCubemap(state.cube.texture, state.target)
-    state.target.texture.name = 'marble-hand-page-environment'
-    state.target.texture.userData.captureKind = fullPage ? 'full-page' : 'room-only'
-    state.target.texture.userData.captureRevision = capture.revision
-    state.target.texture.userData.sourceWidth = capture.width
-    state.target.texture.userData.sourceHeight = capture.height
-    state.target.texture.userData.backgroundTheme = theme
-    state.target.texture.userData.backgroundTime = state.backgroundTime
-    state.target.texture.userData.generation = ++state.bakes
-    scene.environment = state.target.texture
     state.bakeKey = key
-    state.lastBake = now
-    state.nextBake = nextMarbleReflectionTime(now, state.nextBake, tuning.reflectionFps)
+    markChanged()
   })
 
   return <group>{lights.map((light) => <primitive key={light.uuid} object={light} />)}</group>

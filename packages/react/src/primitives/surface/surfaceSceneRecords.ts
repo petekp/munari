@@ -25,6 +25,11 @@ export interface SceneRecords {
   recordOf(scene: THREE.Scene, now: number): SceneRecord
   /** The scene was drawn now, to the screen or into a target. */
   noteDrawn(scene: THREE.Scene, now: number, toScreen: boolean): SceneRecord
+  /** A draw of the scene included an object. */
+  noteObjectsDrawn(scene: THREE.Scene): void
+  drewObjects(scene: THREE.Scene): boolean
+  /** The environment the scene's latest screen draw was held against; undefined before one. */
+  heldEnvironment(scene: THREE.Scene): THREE.Texture | null | undefined
   stateOf(scene: THREE.Scene): SceneState
   /** Forget scenes unseen for UNSEEN_MS. */
   sweep(now: number): void
@@ -35,6 +40,11 @@ export interface SceneRecords {
 
 export function createSceneRecords(shadowsEnabled: () => boolean): SceneRecords {
   const all = new Map<THREE.Scene, SceneRecord>()
+  // Kept apart from the records, which forget a scene unseen for
+  // UNSEEN_MS: a scene that drew objects once must never count as undrawn,
+  // or a new environment claim would replace drawn content with an
+  // unbaked atlas (decisions.md #135).
+  const drewObjectsOnce = new WeakSet<THREE.Scene>()
   let frame = 0
   let drewThisFrame = false
   const recordOf = (scene: THREE.Scene, now: number): SceneRecord => {
@@ -57,6 +67,14 @@ export function createSceneRecords(shadowsEnabled: () => boolean): SceneRecords 
       record.seen = now
       if (toScreen) drewThisFrame = true
       return record
+    },
+    noteObjectsDrawn(scene) {
+      drewObjectsOnce.add(scene)
+    },
+    drewObjects: (scene) => drewObjectsOnce.has(scene),
+    heldEnvironment: (scene) => {
+      const state = all.get(scene)?.state
+      return state ? state.environment : undefined
     },
     stateOf: (scene) => sceneStateOf(scene, shadowsEnabled()),
     sweep(now) {

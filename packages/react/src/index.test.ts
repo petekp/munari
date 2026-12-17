@@ -96,6 +96,9 @@ const ADVANCED_ADDITIONS = [
   'prebuildPipelines',
   'waitForDrawPipelines',
   'takeRendererFrames',
+  'bakeEnvironment',
+  'EnvironmentSourceError',
+  'useBakedEnvironment',
 ]
 
 describe('the published entries', () => {

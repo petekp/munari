@@ -175,9 +175,10 @@ export const marbleHandTuning: Readonly<MarbleHandTuning> = Object.freeze({
   strokeWidthPx: 2,
   strokeColor: '#171914',
   strokeOpacity: 0.85,
-  // The user's latest export allows high-refresh reflections. This is a
-  // ceiling, not a guaranteed rate, and does not cap the hand's motion.
-  reflectionFps: 120,
+  // A ceiling on bakes, not a guaranteed rate, and it does not cap the
+  // hand's motion. Pete chose 30 over 60 from the same pointer sweep
+  // recorded at each (m2, 2026-12-16: 30.3 and 60.3 bakes/s at 60 frames/s).
+  reflectionFps: 30,
   ambientIntensity: 0.25,
   keyIntensity: 1.2,
   lightX: -170,

@@ -11,7 +11,6 @@ import { describe, expect, it } from 'vitest'
 import {
   marbleEnvironmentRays,
   marblePageSample,
-  nextMarbleReflectionTime,
   paintMarbleEnvironment,
   type MarblePageField,
 } from './marbleHandEnvironmentLaw'
@@ -23,30 +22,6 @@ function field(red: number, green: number, blue: number): MarblePageField {
   }
   return { pixels, width: 4, height: 4, viewportWidth: 400, viewportHeight: 400 }
 }
-
-describe('reflection update timing', () => {
-  it('uses the chosen rate without delaying the first frame', () => {
-    expect(nextMarbleReflectionTime(100, -Infinity, 20)).toBe(150)
-    expect(nextMarbleReflectionTime(100, -Infinity, 1)).toBe(1100)
-    expect(nextMarbleReflectionTime(100, -Infinity, 120)).toBeCloseTo(108.333333)
-  })
-
-  it('keeps the selected cadence across small frame timing changes', () => {
-    let due = -Infinity
-    let updates = 0
-    for (let frame = 0; frame < 120; frame++) {
-      const now = frame * 1000 / 60 + (frame % 2 ? 0.2 : 0)
-      if (now < due) continue
-      due = nextMarbleReflectionTime(now, due, 30)
-      updates++
-    }
-    expect(updates).toBe(60)
-  })
-
-  it('does not accumulate catch-up work after an idle or slow frame', () => {
-    expect(nextMarbleReflectionTime(5000, 50, 20)).toBe(5050)
-  })
-})
 
 describe('the native page in the hand environment', () => {
   it('samples only rear-facing rays that reach the visible page', () => {

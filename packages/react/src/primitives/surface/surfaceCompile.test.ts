@@ -259,3 +259,38 @@ describe('a scene\'s held state', () => {
     expect(drawnUnder).toBe(before)
   })
 })
+
+describe('what the compiler tells an environment claim', () => {
+  it('reports a scene as having drawn objects only after a draw that included one, and keeps it past the scene being forgotten', () => {
+    const compiler = createSurfaceCompiler(stubRenderer([]), () => {})
+    const camera = new THREE.PerspectiveCamera()
+    const lit = sceneWith(null, new THREE.AmbientLight())
+    const scene = sceneWith(null, plane())
+    expect(compiler.drewObjects(scene)).toBe(false)
+    drawnFrame(compiler, camera, lit, scene)
+    expect(compiler.drewObjects(lit)).toBe(false)
+    expect(compiler.drewObjects(scene)).toBe(true)
+    compiler.dispose()
+    expect(compiler.drewObjects(scene)).toBe(true)
+  })
+
+  it('reports the environment a screen draw was held against, which stays the old one until the new looks are built', async () => {
+    const { renderer, settle } = gatedRenderer()
+    const compiler = createSurfaceCompiler(renderer, () => {})
+    const camera = new THREE.PerspectiveCamera()
+    const before = new THREE.Texture()
+    const scene = sceneWith(before, plane(new MeshStandardNodeMaterial()))
+    expect(compiler.heldEnvironment(scene)).toBeUndefined()
+    drawnFrame(compiler, camera, scene)
+    await settle('MeshStandardNodeMaterial')
+    drawnFrame(compiler, camera, scene)
+    expect(compiler.heldEnvironment(scene)).toBe(before)
+    const after = new THREE.Texture()
+    scene.environment = after
+    drawnFrame(compiler, camera, scene)
+    expect(compiler.heldEnvironment(scene)).toBe(before)
+    await settle('MeshStandardNodeMaterial')
+    drawnFrame(compiler, camera, scene)
+    expect(compiler.heldEnvironment(scene)).toBe(after)
+  })
+})

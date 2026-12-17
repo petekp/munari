@@ -2,7 +2,7 @@
 
 Numbered rules that govern Munari today, grouped by area. Each rule states the current constraint. A measured rule keeps the number that justifies it. Git history keeps earlier versions and the evidence behind them. Terms follow the glossary in [CONTEXT.md](../CONTEXT.md).
 
-Code cites a rule as `decisions.md #N`, and this index maps the number to its file. Numbers are permanent. A retired number is never reused. A new decision takes the next free number, #135, in the file for its area, and gets a row here.
+Code cites a rule as `decisions.md #N`, and this index maps the number to its file. Numbers are permanent. A retired number is never reused. A new decision takes the next free number, #136, in the file for its area, and gets a row here.
 
 Changing a rule needs evidence and matching changes to its owning tests (#2). Browser facts and how they were measured live in [platform.md](platform.md).
 
@@ -40,6 +40,7 @@ Changing a rule needs evidence and matching changes to its owning tests (#2). Br
 | Landing order on the /gpu binding | [decisions/landing-gpu.md](decisions/landing-gpu.md) |
 | Landing order on the three.js binding | [decisions/landing-three.md](decisions/landing-three.md) |
 | Pipeline builds | [decisions/pipelines.md](decisions/pipelines.md) |
+| Baked environments | [decisions/environment.md](decisions/environment.md) |
 | Lab and demos | [decisions/lab.md](decisions/lab.md) |
 
 | # | Decision |
@@ -178,3 +179,4 @@ Changing a rule needs evidence and matching changes to its owning tests (#2). Br
 | <a id="132"></a>[#132](decisions/press.md#132) | A press on Surface content hears its pointer until release |
 | <a id="133"></a>[#133](decisions/press.md#133) | A lift does not move pressed Surface content while the page shows |
 | <a id="134"></a>[#134](decisions/pipelines.md#134) | A texture released on a SurfaceCanvas is freed once the canvas cannot draw it |
+| <a id="135"></a>[#135](decisions/environment.md#135) | One claim decides a scene's environment, and a bake never draws a pipeline it has not built |

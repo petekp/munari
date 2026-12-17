@@ -47,6 +47,8 @@ function recordingCompiler(renderer: CountingRenderer) {
     draw: (render) => render(),
     releaseTexture() {},
     frameEnded() {},
+    drewObjects: () => false,
+    heldEnvironment: () => undefined,
     dispose: () => [],
   }
   return { compiler, startedAtDraw }

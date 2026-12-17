@@ -65,7 +65,7 @@ export const sourcePatches = [
         marker: 'new WebGPURenderer({ canvas, antialias: true, alpha: true, depth: true })',
         replacement: "profileCall('bulb-renderer',()=>new WebGPURenderer({ canvas, antialias: true, alpha: true, depth: true }))",
       },
-      initWait(['bulb-init', 'return bakeRoom(renderer)', "return profileAwait('environment',()=>bakeRoom(renderer))", 'const startup = init.then(']),
+      initWait(['bulb-init', 'return bakeRoomEnvironment(renderer)', "return profileAwait('environment',()=>bakeRoomEnvironment(renderer))", 'const startup = init.then(']),
     ],
   },
   {

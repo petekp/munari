@@ -15,9 +15,9 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useLatest } from '../../lib/useLatest'
 import * as THREE from 'three'
-import { DirectRenderPipeline, PMREMGenerator, WebGPURenderer } from 'three/webgpu'
-import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js'
-import { takeRendererFrames, type RendererFrames } from '@petepetrash/munari/advanced'
+import { DirectRenderPipeline, WebGPURenderer } from 'three/webgpu'
+import { takeRendererFrames, type BakedEnvironment, type RendererFrames } from '@petepetrash/munari/advanced'
+import { bakeRoomEnvironment } from '../../lib/roomEnvironment'
 import { buildHeadlineMask, type HeadlineMask } from './lampMask'
 import {
   setLampLightFrame,
@@ -312,7 +312,8 @@ export function LampApp() {
     }
     const observer = new ResizeObserver(resize)
 
-    let environment: THREE.RenderTarget | null = null
+    let environment: BakedEnvironment | null = null
+    let baking = Promise.resolve()
     let cancelled = false
     let frames: RendererFrames | null = null
     const reportLoss = renderer.onDeviceLost
@@ -320,7 +321,7 @@ export function LampApp() {
       reportLoss.call(renderer, info)
       if (cancelled) return
       setLanternDegraded(true)
-      state2.draw = () => ({ x: 0, y: 0 })
+      state2.draw = (lamp) => lamp
       lost(generation)
     }
     const started = renderer.init()
@@ -333,22 +334,23 @@ export function LampApp() {
         state2.height = 0
 
         // RoomEnvironment is a small synthetic room (no external asset) baked
-        // once into a PMREM map and left on scene.environment for the model's
-        // lifetime — this, not any direct light, is what gives the blackened
-        // steel a specular highlight and lets it read as metal rather than
-        // flat color (round 5). Generated after init (PMREM needs a started
-        // renderer) and disposed once baked; only the resulting target needs
-        // to live on past this setup.
-        const pmremGenerator = new PMREMGenerator(renderer)
-        const room = new RoomEnvironment()
-        environment = pmremGenerator.fromScene(room, 0.04)
-        room.dispose()
-        state2.scene.environment = environment.texture
-        pmremGenerator.dispose()
-
-        state2.draw = draw
-        observer.observe(box)
-        resize()
+        // once and left on scene.environment for the model's lifetime — this,
+        // not any direct light, is what gives the blackened steel a specular
+        // highlight and lets it read as metal rather than flat color (round
+        // 5). The lantern draws once it is baked.
+        baking = bakeRoomEnvironment(renderer).then((baked) => {
+          if (cancelled) return baked.dispose()
+          environment = baked
+          state2.scene.environment = baked.texture
+          state2.draw = draw
+          observer.observe(box)
+          resize()
+        }, (error: Error) => {
+          if (cancelled) return
+          reportError(error)
+          canvas.remove()
+          setLanternDegraded(true)
+        })
       },
       () => {
         if (cancelled) return
@@ -361,14 +363,14 @@ export function LampApp() {
       cancelled = true
       observer.disconnect()
       renderer.onDeviceLost = reportLoss
-      state2.draw = () => ({ x: 0, y: 0 })
+      state2.draw = (lamp) => lamp
       state2.scene.environment = null
       environment?.dispose()
       pipeline.dispose()
       frames?.release()
-      // Same mid-init disposal guard as the shadow renderer above.
+      // The shadow renderer's mid-init disposal guard, held for the bake too.
       const dispose = () => renderer.dispose()
-      void started.then(dispose, () => {})
+      void started.then(() => baking).then(dispose, () => {})
       canvas.remove()
     }
   }, [state2, redraw, generation, lost, reducedMotionRef])

@@ -54,7 +54,7 @@ import { useLatest } from './useLatest'
 import { isDevelopmentRuntime } from '../lib/developmentRuntime'
 import type { SurfaceRefusalCode } from './surface/surfaceStatus'
 
-export type LoadingEntryKind = 'surface' | 'scene-surface' | 'surface-canvas' | 'loading' | 'wait'
+export type LoadingEntryKind = 'surface' | 'scene-surface' | 'surface-canvas' | 'environment' | 'loading' | 'wait'
 
 export type LoadingWaitReason =
   /** The canvas's renderer is starting, or a Surface's canvas has none yet. */
@@ -318,12 +318,22 @@ export function useLoadingMember(member: LoadingMember | null): () => void {
   return useJoin(use(LoadingContext), member)
 }
 
-function useJoin(boundary: LoadingBoundary | null, member: LoadingMember | null): () => void {
+/**
+ * Join the nearest Loading boundary only if it has not loaded when this
+ * mounts, for content that improves a page already shown and so must
+ * neither hold it nor warn that it came late.
+ */
+export function useLoadingMemberBeforeLoad(member: LoadingMember | null): () => void {
+  return useJoin(use(LoadingContext), member, true)
+}
+
+function useJoin(boundary: LoadingBoundary | null, member: LoadingMember | null, beforeLoadOnly = false): () => void {
   const boundaryRef = useLatest(boundary)
   useLayoutEffect(() => {
     if (!boundary || !member) return
+    if (beforeLoadOnly && boundary.getStatus().status === 'loaded') return
     return boundary.join(member)
-  }, [boundary, member])
+  }, [boundary, member, beforeLoadOnly])
   const [changed] = useState(() => () => boundaryRef.current?.changed())
   return changed
 }

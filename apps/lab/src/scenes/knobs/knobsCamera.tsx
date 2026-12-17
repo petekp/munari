@@ -4,7 +4,7 @@ import { useLayoutEffect } from 'react'
 import { useFrame, useThree } from '@react-three/fiber'
 import * as THREE from 'three'
 import { cameraDistance } from '@petepetrash/munari/advanced'
-import { FOV } from './knobsEnvironmentBake'
+import { FOV } from './knobsDimensions'
 import { knobsTuning } from './knobsTuning'
 
 // ── the camera: z = 0 is the viewport, 1 world unit = 1 CSS px ──────────

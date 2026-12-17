@@ -22,14 +22,6 @@ export interface MarbleEnvironmentOrigin {
   z: number
 }
 
-// Keep fractional frame time: resetting the clock to now after each draw
-// can turn a 60 fps setting into 30 fps when a frame arrives just early.
-// After an idle period or slow frame, start fresh instead of catching up.
-export function nextMarbleReflectionTime(now: number, due: number, fps: number): number {
-  const interval = 1000 / fps
-  return Number.isFinite(due) && now - due < interval ? due + interval : now + interval
-}
-
 const LINEAR_FROM_BYTE = Float64Array.from({ length: 256 }, (_, byte) => {
   const value = byte / 255
   return value <= 0.04045 ? value / 12.92 : Math.pow((value + 0.055) / 1.055, 2.4)

@@ -3,6 +3,7 @@ import {
   ART_U,
   CAMERA_U,
   artPixel,
+  artPlacement,
   envPixel,
   equirectUV,
   parseArtPoints,
@@ -23,6 +24,7 @@ const VW = 1440
 const VH = 900
 /** The SVG letterbox: a −100..100 box into the shorter axis. */
 const SCALE = Math.min(VW, VH) / 200
+const CENTRED = artPlacement(VW, VH, VH)
 
 describe("the equirect mapping — three's own, so the paint lands where the shader looks", () => {
   it('puts the zenith at v = 1 and the nadir at v = 0', () => {
@@ -117,9 +119,9 @@ describe('projection — a straight edge on the plane is a curve through the roo
       [50, 50],
       [-50, 50],
     ]
-    expect(projectArtPolygon(square, SCALE, DEPTH, W, H, 6)).toHaveLength(24)
-    expect(projectArtPolygon(square, SCALE, DEPTH, W, H, 1)).toHaveLength(4)
-    const projected = projectArtPolygon(square, SCALE, DEPTH, W, H, 6)
+    expect(projectArtPolygon(square, CENTRED, DEPTH, W, H, 6)).toHaveLength(24)
+    expect(projectArtPolygon(square, CENTRED, DEPTH, W, H, 1)).toHaveLength(4)
+    const projected = projectArtPolygon(square, CENTRED, DEPTH, W, H, 6)
     square.forEach(([x, y], edge) => {
       expect(projected[edge * 6]).toEqual(artPixel(x * SCALE, -y * SCALE, DEPTH, W, H))
       const [nextX, nextY] = square[(edge + 1) % square.length]!
@@ -137,7 +139,7 @@ describe('projection — a straight edge on the plane is a curve through the roo
       [-90, 0],
       [90, 0],
     ]
-    const fine = projectArtPolygon(edge, SCALE, DEPTH, W, H, 64)
+    const fine = projectArtPolygon(edge, CENTRED, DEPTH, W, H, 64)
     const a = fine[0]
     const b = fine[32]
     const mid = fine[16]
@@ -152,15 +154,24 @@ describe('projection — a straight edge on the plane is a curve through the roo
       [100, 100],
       [-100, 100],
     ]
-    for (const p of projectArtPolygon(wide, SCALE, 6, W, H, 32)) {
+    for (const p of projectArtPolygon(wide, CENTRED, 6, W, H, 32)) {
       expect(p.x).toBeGreaterThan(0)
       expect(p.x).toBeLessThan(W / 2)
     }
   })
 
+  it('raises the picture with its box when a panel stands under the art', () => {
+    const phone = artPlacement(390, 844, 430)
+    expect(phone.scale).toBeCloseTo(390 / 200, 12)
+    expect(phone.centerY).toBeCloseTo(207, 12)
+    const centre = artPixel(0, 207, DEPTH, W, H)
+    expect(projectArtPolygon([[0, 0], [1, 0]], phone, DEPTH, W, H, 1)[0]).toEqual(centre)
+    expect(centre.y).toBeLessThan(H / 2)
+  })
+
   it('declines a degenerate polygon rather than drawing a spike', () => {
-    expect(projectArtPolygon([], SCALE, DEPTH, W, H)).toEqual([])
-    expect(projectArtPolygon([[0, 0]], SCALE, DEPTH, W, H)).toEqual([])
+    expect(projectArtPolygon([], CENTRED, DEPTH, W, H)).toEqual([])
+    expect(projectArtPolygon([[0, 0]], CENTRED, DEPTH, W, H)).toEqual([])
   })
 
   it('reads the art’s own points format, and drops what it cannot parse', () => {

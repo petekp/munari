@@ -116,6 +116,7 @@ function createHost(id: SurfaceCanvasId | undefined): SurfaceHost {
       rendererLost = lost
       host.notifyLifecycle()
     },
+    rendererLost: () => rendererLost,
     notifyLifecycle() { for (const listener of runtimeListeners) listener() },
     registerSource(entry) {
       reclaim()

@@ -16,11 +16,12 @@
 // while the physical body is on, and writes their intensities.
 // `PolymerPrototypeSurface` places the light from its mesh each frame.
 
-import { useEffect, useMemo, useSyncExternalStore } from 'react'
+import { useEffect, useMemo, useState, useSyncExternalStore } from 'react'
 import { useFrame, useThree } from '@react-three/fiber'
 import * as THREE from 'three'
-import { PMREMGenerator, WebGPURenderer } from 'three/webgpu'
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js'
+import { useBakedEnvironment } from '@petepetrash/munari/advanced'
+import { ROOM_BLUR_RADIANS } from '../../lib/roomEnvironment'
 import { polymerTuning, subscribePolymerTuning } from './polymerPrototypeTuning'
 
 let studioLight: THREE.PointLight | null = null
@@ -59,32 +60,29 @@ export function usePolymerBody() {
 }
 
 function PhysicalStudio() {
-  const gl = useThree((state) => state.gl)
   const scene = useThree((state) => state.scene)
   const invalidate = useThree((state) => state.invalidate)
   const light = useMemo(() => new THREE.PointLight(0xffffff, polymerTuning.lightIntensity, 0, 0), [])
-
-  useEffect(() => {
-    if (!(gl instanceof WebGPURenderer)) throw new Error('The polymer studio environment needs the WebGPURenderer from SurfaceCanvas')
+  const [room] = useState(() => new RoomEnvironment())
+  // The light joins the scene with the room's reflections, so materials
+  // build once for both: the body is switched on after the canvas has
+  // drawn, so the reflections arrive only once the bake's pipelines build.
+  const showLight = () => {
+    if (light.parent === scene) return
     scene.add(light)
     studioLight = light
-    const room = new RoomEnvironment()
-    const generator = new PMREMGenerator(gl)
-    const baked = generator.fromScene(room, 0.04)
-    generator.dispose()
-    room.dispose()
-    scene.environment = baked.texture
+  }
+  useBakedEnvironment({ kind: 'scene', scene: room }, { blurRadians: ROOM_BLUR_RADIANS, afterBake: showLight, onSourceReleased: () => room.dispose() })
+
+  useEffect(() => {
     scene.environmentIntensity = polymerTuning.environmentIntensity
-    invalidate()
     return () => {
       scene.remove(light)
       if (studioLight === light) studioLight = null
       light.dispose()
-      scene.environment = null
-      baked.dispose()
       invalidate()
     }
-  }, [gl, scene, light, invalidate])
+  }, [scene, light, invalidate])
 
   useFrame(() => {
     light.intensity = polymerTuning.lightIntensity

@@ -68,6 +68,6 @@ export function createLanternState(): LanternState {
     lantern,
     width: 0,
     height: 0,
-    draw: () => ({ x: 0, y: 0 }),
+    draw: (lamp) => lamp,
   }
 }

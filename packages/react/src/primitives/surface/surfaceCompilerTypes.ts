@@ -43,6 +43,10 @@ export interface SurfaceCompiler {
   releaseTexture(release: TextureRelease): void
   /** The end of a frame: free the released textures this frame's draws let go. */
   frameEnded(): void
+  /** Whether a draw of `scene`, to the screen or into a target, has included an object. */
+  drewObjects(scene: THREE.Scene): boolean
+  /** The environment `scene`'s latest screen draw was held against, which a rollback keeps (decisions.md #81); undefined before one. */
+  heldEnvironment(scene: THREE.Scene): THREE.Texture | null | undefined
   /** Drop every look, build and queue; returns the releases still waiting. */
   dispose(): TextureRelease[]
 }

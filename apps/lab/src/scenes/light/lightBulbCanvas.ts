@@ -9,14 +9,14 @@
 import { useEffect, type RefObject } from 'react'
 import * as THREE from 'three'
 import { DirectRenderPipeline, WebGPURenderer } from 'three/webgpu'
-import { takeRendererFrames, waitForDrawPipelines } from '@petepetrash/munari/advanced'
+import { takeRendererFrames, waitForDrawPipelines, type BakedEnvironment } from '@petepetrash/munari/advanced'
 import { createLightBulb, type LightBulb } from './lightBulb'
 import { createLampBackdrop, type LampBackdrop } from './lightLampBackdrop'
 import { createLampViewportUpdater, watchLampViewport } from './lightLampViewport'
-import { bakeRoom } from './lightRoomEnvironment'
 import type { LightFlyerStore } from './lightFlyer'
 import type { createLightState } from './lightLampState'
 import type { RendererReplacement } from '../../lib/rendererReplacement'
+import { bakeRoomEnvironment } from '../../lib/roomEnvironment'
 
 interface LightBulbCanvasOptions {
   bulbHost: RefObject<HTMLDivElement | null>
@@ -64,7 +64,7 @@ export function useLightBulbCanvas({ bulbHost, pageRef, degraded, effectsEnabled
     renderer.outputColorSpace = THREE.SRGBColorSpace
     // Converts each fragment as it lands on the canvas, as WebGL did (decisions.md #72).
     const pipeline = new DirectRenderPipeline(renderer)
-    let environment: THREE.Texture | null = null
+    let environment: BakedEnvironment | null = null
     let backdrop: LampBackdrop | null = null
     let bulb: LightBulb | null = null
     let stopViewport = () => {}
@@ -81,7 +81,7 @@ export function useLightBulbCanvas({ bulbHost, pageRef, degraded, effectsEnabled
     const startup = init.then(
       () => {
         if (cancelled) return
-        return bakeRoom(renderer)
+        return bakeRoomEnvironment(renderer)
       },
       () => {
         if (cancelled) return
@@ -92,7 +92,7 @@ export function useLightBulbCanvas({ bulbHost, pageRef, degraded, effectsEnabled
       if (!room) return
       if (cancelled) { room.dispose(); return }
       environment = room
-      pass.scene.environment = environment
+      pass.scene.environment = environment.texture
       backdrop = createLampBackdrop(page, redraw, flyer)
       pass.backdrop = backdrop
       bulb = createLightBulb(backdrop, renderer.coordinateSystem)

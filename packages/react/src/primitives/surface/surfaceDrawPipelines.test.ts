@@ -2,8 +2,8 @@ import { describe, expect, it, vi } from 'vitest'
 import * as THREE from 'three'
 import { WebGPURenderer } from 'three/webgpu'
 import { bakeRenderKey, prebuildPipelines } from './surfaceDrawPipelines'
-import { bakeObjectKey } from './surfacePipelineKey'
 import { createOutputRest } from './surfaceOutputRest'
+import { bakeObjectKey } from './surfacePipelineKey'
 
 function sceneWithMorph(name: 'position' | 'normal'): THREE.Scene {
   const geometry = new THREE.PlaneGeometry()

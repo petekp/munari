@@ -77,3 +77,20 @@ export { passMaterial } from './lib/passMaterial'
 // animation-frame loop and runs the frame step before each frame it draws,
 // as SurfaceCanvas does for its own renderer (rendererFrames.ts).
 export { takeRendererFrames, type RendererFrames } from './primitives/surface/rendererFrames'
+
+// One baked environment per scene. `bakeEnvironment` serves any
+// WebGPURenderer and leaves the result to the caller; `useBakedEnvironment`
+// claims a SurfaceCanvas scene's environment and frees it once the canvas
+// stops drawing it (decisions.md #134, #135).
+export { bakeEnvironment, type BakedEnvironment } from './primitives/environment/bakeEnvironment'
+export {
+  EnvironmentSourceError,
+  type EnvironmentBakeOptions,
+  type EnvironmentFaceSize,
+  type EnvironmentSource,
+} from './primitives/environment/environmentSource'
+export {
+  useBakedEnvironment,
+  type BakedEnvironmentControl,
+  type UseBakedEnvironmentOptions,
+} from './primitives/environment/useBakedEnvironment'

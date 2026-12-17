@@ -6,7 +6,7 @@
 // The law: this module only builds and animates the model. It owns no
 // renderer, camera, scene, or canvas — Lamp.tsx drives all of those and
 // repositions this group's root to the lamp's anchor point every frame. It
-// also owns no environment map or tone mapping — Lamp.tsx's PMREMGenerator
+// also owns no environment map or tone mapping — Lamp.tsx's room bake
 // output is what makes the MeshPhysicalNodeMaterials below read as metal and
 // glass rather than flat color, and lampNodes.ts applies their tone mapping;
 // this module only sets envMapIntensity.

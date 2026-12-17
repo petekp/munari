@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Environment bake</title>
+<script>
+  // Every render pipeline three asks the device for, blocking or not, with
+  // its label and the canvas frame drawing when it was asked for. Installed before three
+  // requests a device.
+  window.__envPipelines = []
+  window.__envFrame = -1
+  if (typeof GPUDevice !== 'undefined') {
+    const blocking = GPUDevice.prototype.createRenderPipeline
+    GPUDevice.prototype.createRenderPipeline = function (descriptor) {
+      window.__envPipelines.push({ kind: 'blocking', frame: window.__envFrame, label: descriptor.label })
+      return blocking.call(this, descriptor)
+    }
+    const background = GPUDevice.prototype.createRenderPipelineAsync
+    window.__envPipelinesBuilding = 0
+    window.__envLastPipelineSettled = -1
+    GPUDevice.prototype.createRenderPipelineAsync = function (descriptor) {
+      window.__envPipelines.push({ kind: 'async', frame: window.__envFrame, label: descriptor.label })
+      window.__envPipelinesBuilding++
+      const settle = () => {
+        window.__envPipelinesBuilding--
+        window.__envLastPipelineSettled = performance.now()
+      }
+      const built = background.call(this, descriptor)
+      built.then(settle, settle)
+      return built
+    }
+  }
+</script>
+</head>
+<body style="margin:0"><div id="root" style="width:128px;height:128px"></div><script type="module" src="./main.tsx"></script></body>
+</html>
