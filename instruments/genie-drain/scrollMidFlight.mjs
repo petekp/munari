@@ -24,6 +24,8 @@ import assert from 'node:assert/strict'
 /** Far past the 0.25 CSS px placement limit, so a sheet left behind cannot pass. */
 const SCROLL_PX = 120
 const DRAWS_AFTER_SCROLL = 3
+/** Genie's minimize is 0.62 s and its Shift-click slow motion 6x that (genieTuning.ts MINIMIZE_S, SLOW). */
+const SLOW_FLIGHT_S = 0.62 * 6
 
 /** The lab clips html, body and #root to the viewport; this lets the document scroll, before the native rectangle is measured. */
 export function letDocumentScroll(page) {
@@ -74,6 +76,8 @@ export async function checkScrollMidFlight(page, { deadlineMs, limitPx }) {
     (after) => window.__fixedPose.draws.filter((draw) => draw.id > after && draw.writing).map((draw) => draw.placement),
     after,
   )
+  const flightS = await page.evaluate(() => window.__poseFlightS)
+  assert.ok(Math.abs(flightS - SLOW_FLIGHT_S) < 1e-6, `The scrolled control must fly in slow motion (${SLOW_FLIGHT_S} s), not ${flightS} s`)
   assert.equal(scrollY, SCROLL_PX, 'The page must scroll during the flight')
   const kept = placements.every((placement) => Number.isFinite(placement) && placement <= limitPx)
   assert.ok(kept, `After a ${SCROLL_PX} px scroll mid-flight the figure must stay within ${limitPx} CSS px of its native rectangle: ${placements.map((p) => p.toFixed(2)).join(', ')} px`)

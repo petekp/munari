@@ -15,7 +15,7 @@ export const sourcePatches = [{
     },
     {
       marker: 'deformSheets([geo, filmGeoRef.current], f, params, visibleT, wobble)',
-      replacement: 'deformSheets([geo, filmGeoRef.current], f, params, window.__fixedPose?.win===win ? 0 : visibleT, wobble); window.__fixedPose?.observe({scene,camera,gl,win})',
+      replacement: 'deformSheets([geo, filmGeoRef.current], f, params, window.__fixedPose?.win===win ? 0 : visibleT, wobble); if (window.__fixedPose?.win===win) window.__poseFlightS=f.duration; window.__fixedPose?.observe({scene,camera,gl,win})',
     },
   ],
 }, {
