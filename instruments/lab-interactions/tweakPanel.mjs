@@ -1,0 +1,210 @@
+// The tweak panel part of gate:lab-interactions: the lab's shared tuning
+// panel (components/tweakPanel.tsx) keeps its footer buttons still while a
+// message shows, and keeps its fields out of Chrome's page-wide undo history.
+//
+// A message such as "Copied" used to add a line under the footer's buttons
+// for 1.5 s. With every group open the panel is as tall as the viewport and
+// its footer sits at the bottom, so the line lifted Reset and Copy by 26.2 px
+// and dropped them again, and a press aimed at Reset landed on empty panel
+// (Plume, m2, 1280x640, 2026-12-17). Chrome keeps one undo history per page:
+// Undo in a scene's own text field went on past that field's steps and
+// reverted the panel's last typed number, and Undo in a panel number undid
+// the scene's text (Plume, m2, 2026-12-17). This part types into a textarea it
+// adds outside the panel, as a scene's own field.
+
+// The window the shift was measured in. checkFooterHolds requires the open
+// panel to fill it, so the footer sits at the bottom.
+const VIEWPORT = { width: 1280, height: 640, deviceScaleFactor: 1 }
+const READY_TIMEOUT_MS = 30_000
+// Each text goes in as one insertion, so each is one undo step. Typed key by
+// key in headless Chrome, each letter was its own step (M4 Max, 2026-12-17).
+const UNDO_PRESSES = 3
+
+/** Undo or redo through Chromium's own editor command, as Cmd+Z or Cmd+Shift+Z sends it. */
+async function pressHistory(page, command) {
+  const session = await page.createCDPSession()
+  for (const type of ['keyDown', 'keyUp']) {
+    await session.send('Input.dispatchKeyEvent', { type, key: 'z', code: 'KeyZ', windowsVirtualKeyCode: 90,
+      modifiers: command === 'redo' ? 12 : 4, commands: type === 'keyDown' ? [command] : [] })
+  }
+  await session.detach()
+}
+
+async function focusAndType(page, selector, text) {
+  await page.$eval(selector, (field) => field.focus())
+  await page.keyboard.press('KeyA', { commands: ['SelectAll'] })
+  await page.keyboard.sendCharacter(text)
+}
+
+const readValue = (page, selector) => page.$eval(selector, (field) => field.value)
+
+/** Opens `scene`'s panel and every group in it, and adds the outside textarea. */
+async function openPanel(page, port, scene) {
+  await page.setViewport(VIEWPORT)
+  await page.bringToFront()
+  await page.goto(`http://localhost:${port}/?scene=${scene}&bare`, { waitUntil: 'load' })
+  await page.waitForSelector('.tweak-panel', { timeout: READY_TIMEOUT_MS })
+  await page.evaluate(() => {
+    document.querySelector('.tweak-opener:not([hidden])')?.click()
+    for (const group of document.querySelectorAll('.tweak-panel .tweak-group')) group.open = true
+    const outside = document.createElement('textarea')
+    outside.id = 'tweak-panel-probe-text'
+    outside.style.cssText = 'position:fixed;left:8px;bottom:8px;z-index:2147483647'
+    document.body.append(outside)
+  })
+  await page.waitForSelector('.tweak-panel input[type="number"]', { visible: true, timeout: READY_TIMEOUT_MS })
+  await page.waitForSelector('.tweak-panel-fields:not([disabled])', { timeout: READY_TIMEOUT_MS })
+}
+
+/** Presses Reset and requires the footer's buttons to stay put while its message shows and after it clears. */
+async function checkFooterHolds(page, scene, problems) {
+  const filled = await page.$eval('.tweak-panel', (panel) => panel.getBoundingClientRect().height >= innerHeight - 41)
+  if (!filled) {
+    problems.push(`${scene}: with every group open the tweak panel is shorter than the viewport, so its footer cannot move`)
+    return
+  }
+  await page.waitForSelector('.tweak-panel-actions button:first-child:not([disabled])', { timeout: READY_TIMEOUT_MS })
+  const read = () => page.evaluate(() => {
+    const footer = document.querySelector('.tweak-panel-footer')
+    const status = footer?.querySelector('[role="status"]')
+    const buttons = [...(footer?.querySelectorAll('.tweak-panel-actions button') ?? [])]
+    return { message: status?.textContent ?? null, marked: status?.dataset.probeStatus === 'before',
+      tops: buttons.map((button) => button.getBoundingClientRect().top) }
+  })
+  await page.evaluate(() => {
+    const status = document.querySelector('.tweak-panel-footer [role="status"]')
+    if (status) status.dataset.probeStatus = 'before'
+  })
+  const before = await read()
+  if (before.tops.length !== 2) {
+    problems.push(`${scene}: the tweak panel's footer has ${before.tops.length} buttons, not Reset and Copy`)
+    return
+  }
+  await page.$eval('.tweak-panel-actions button', (reset) => reset.click())
+  await page.waitForFunction(() => document.querySelector('.tweak-panel-footer [role="status"]')?.textContent === 'Defaults restored.', { timeout: 2_000 })
+    .catch(() => {})
+  const during = await read()
+  await page.waitForFunction((hint) => document.querySelector('.tweak-panel-footer [role="status"]')?.textContent === hint,
+    { timeout: 3_000 }, before.message).catch(() => {})
+  const after = await read()
+  if (during.message !== 'Defaults restored.') {
+    problems.push(`${scene}: Reset showed ${JSON.stringify(during.message)} in the tweak panel's footer, not "Defaults restored."`)
+  } else if (!before.marked || !during.marked) {
+    problems.push(`${scene}: the tweak panel's message appeared in a status line that did not exist before Reset`)
+  }
+  const moved = (tops) => tops.some((top, index) => Math.abs(top - before.tops[index]) > 0.5)
+  if (moved(during.tops) || moved(after.tops)) {
+    problems.push(`${scene}: the tweak panel's Reset and Copy moved from ${before.tops.join(', ')} to ${during.tops.join(', ')} while its message showed and ${after.tops.join(', ')} after`)
+  }
+}
+
+/** Requires Undo in an outside field to leave panel fields alone, and Undo in a panel field to act on that field only. */
+async function checkUndoStaysInField(page, scene, field, problems) {
+  const outside = '#tweak-panel-probe-text'
+  const label = await page.$eval(field, (input) => input.getAttribute('aria-label'))
+  const selector = `.tweak-panel input[aria-label="${label}"]`
+  const panelValue = await readValue(page, selector)
+
+  const typed = await page.$eval(selector, (input) => input.type === 'number'
+    ? (input.valueAsNumber === Number(input.min) ? input.max : input.min)
+    : (input.value.toUpperCase() === '#123456' ? '#654321' : '#123456'))
+  await focusAndType(page, selector, typed)
+  await focusAndType(page, outside, 'a')
+  const tuned = await readValue(page, selector)
+  if (tuned === panelValue) {
+    problems.push(`${scene}: typing ${typed} into ${label} left it at ${panelValue}`)
+    return
+  }
+  await pressHistory(page, 'undo')
+  const firstUndo = await readValue(page, outside)
+  if (firstUndo !== '') problems.push(`${scene}: the first Undo in a field outside the tweak panel left its typed "a" as ${JSON.stringify(firstUndo)}`)
+  for (let press = 1; press < UNDO_PRESSES; press++) await pressHistory(page, 'undo')
+  const afterOutsideUndo = await readValue(page, selector)
+  if (afterOutsideUndo !== tuned) {
+    problems.push(`${scene}: Undo in a field outside the tweak panel set ${label} from ${tuned} back to ${afterOutsideUndo}`)
+  }
+
+  await focusAndType(page, outside, 'x')
+  const historyInField = async (command, kept) => {
+    await page.$eval(selector, (input) => input.focus())
+    for (let press = 0; press < UNDO_PRESSES; press++) await pressHistory(page, command)
+    const outsideText = await readValue(page, outside)
+    if (outsideText !== kept) {
+      problems.push(`${scene}: ${command === 'undo' ? 'Undo' : 'Redo'} in ${label} changed the text of a field outside the tweak panel from ${JSON.stringify(kept)} to ${JSON.stringify(outsideText)}`)
+    }
+    await page.$eval(outside, (textarea) => textarea.focus())
+    await pressHistory(page, command)
+    const own = await readValue(page, outside)
+    const expected = command === 'undo' ? '' : 'x'
+    if (own !== expected) {
+      problems.push(`${scene}: after ${command === 'undo' ? 'Undo' : 'Redo'} was refused in ${label}, the same key in the outside field left ${JSON.stringify(own)}, not ${JSON.stringify(expected)}`)
+    }
+  }
+  await historyInField('undo', 'x')
+  await historyInField('redo', '')
+
+  await page.keyboard.press('KeyA', { commands: ['SelectAll'] })
+  await page.keyboard.sendCharacter(panelValue)
+  await pressHistory(page, 'undo')
+  const ownUndo = await readValue(page, selector)
+  if (ownUndo !== tuned) {
+    problems.push(`${scene}: Undo in ${label} after typing ${panelValue} left ${JSON.stringify(ownUndo)}, not its own earlier ${tuned}`)
+  }
+  await page.$eval(outside, (textarea) => textarea.focus())
+}
+
+/** Requires Undo pressed while a panel slider has focus to undo the page's last text edit, as it does from any other control. */
+async function checkUndoFromSlider(page, scene, problems) {
+  const outside = '#tweak-panel-probe-text'
+  await focusAndType(page, outside, 'q')
+  await page.$eval('.tweak-panel input[type="range"]', (slider) => slider.focus())
+  await pressHistory(page, 'undo')
+  const text = await readValue(page, outside)
+  if (text !== '') problems.push(`${scene}: Undo with a tweak panel slider focused left the outside field's typed "q" as ${JSON.stringify(text)}`)
+}
+
+/** Requires a panel field focused before another tab comes to the front to keep focus once the page is back. */
+async function checkWindowBlurKeepsField(browser, page, scene, problems) {
+  await page.$eval('.tweak-panel input[type="number"]', (input) => { input.focus(); input.dataset.probeKept = 'yes' })
+  const other = await browser.newPage()
+  await other.bringToFront()
+  const pageHadFocus = await page.evaluate(() => document.hasFocus())
+  await page.bringToFront()
+  await other.close()
+  const kept = await page.evaluate(() => document.activeElement instanceof HTMLElement && document.activeElement.dataset.probeKept === 'yes')
+  if (pageHadFocus) {
+    problems.push(`${scene}: the page kept focus with another tab in front, so the window-blur check observed nothing`)
+  } else if (!kept) {
+    problems.push(`${scene}: a tweak panel field focused before another tab came to the front was replaced, so focus did not come back to it`)
+  }
+}
+
+/**
+ * Runs the tweak panel checks on each of `scenes`, returning the problems
+ * found. Each entry names a scene and whether its panel fields get the Undo
+ * checks; every scene gets the footer check.
+ */
+export async function walkTweakPanel({ browser, port, scenes }) {
+  const problems = []
+  for (const { scene, undo } of scenes) {
+    const page = await browser.newPage()
+    const errors = []
+    page.on('pageerror', (error) => errors.push(String(error)))
+    try {
+      await openPanel(page, port, scene)
+      if (undo) {
+        await checkUndoStaysInField(page, scene, '.tweak-panel input[type="number"]', problems)
+        if (await page.$('.tweak-panel .tweak-hex')) await checkUndoStaysInField(page, scene, '.tweak-panel .tweak-hex', problems)
+        await checkUndoFromSlider(page, scene, problems)
+        await checkWindowBlurKeepsField(browser, page, scene, problems)
+      }
+      await checkFooterHolds(page, scene, problems)
+    } catch (error) {
+      problems.push(`${scene}: the tweak panel check stopped: ${error.message}`)
+    } finally {
+      problems.push(...errors.map((error) => `${scene}: page error: ${error}`))
+      await page.close()
+    }
+  }
+  return problems
+}

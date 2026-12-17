@@ -16,10 +16,6 @@ export async function setPanelOpen(page, open) {
 
 export async function act(page, selector) {
   await setPanelOpen(page, true)
-  // The panel's footer grows a line while a Copy or Reset message shows and
-  // drops it 1.5 s later, moving every button; a press measured before the
-  // drop lands above its button.
-  await page.waitForFunction(() => document.querySelector('.tweak-panel-feedback') === null, { timeout: 3000 })
   await page.click(selector)
   await setPanelOpen(page, false)
 }

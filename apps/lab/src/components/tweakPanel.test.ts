@@ -143,32 +143,36 @@ describe('TweakNumberField blur validation', () => {
     }
 
     renderField(1.25)
-    const input = host.querySelector<HTMLInputElement>('input[type="number"]')!
+    const input = () => {
+      const field = host.querySelector<HTMLInputElement>('input[type="number"]')
+      if (!field) throw new Error('the number field is missing')
+      return field
+    }
     const setInputValue = (raw: string) => {
-      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set?.call(input, raw)
-      input.dispatchEvent(new Event('input', { bubbles: true }))
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set?.call(input(), raw)
+      input().dispatchEvent(new Event('input', { bubbles: true }))
     }
 
     // Clearing the field and blurring must restore 1.25 without committing NaN.
-    act(() => input.focus())
+    act(() => input().focus())
     act(() => setInputValue(''))
-    act(() => input.blur())
+    act(() => input().blur())
     expect(commits).toEqual([])
-    expect(input.value).toBe('1.25')
+    expect(input().value).toBe('1.25')
 
     // Typing an out-of-range value and blurring clamps to max (2).
-    act(() => input.focus())
+    act(() => input().focus())
     act(() => setInputValue('99'))
-    act(() => input.blur())
+    act(() => input().blur())
     expect(commits).toEqual([2])
 
     // Typing an off-step value snaps to the nearest 0.05 increment on blur.
     commits.length = 0
     renderField(1.25)
-    act(() => input.focus())
+    act(() => input().focus())
     act(() => setInputValue('0.53'))
     renderField(0.53)
-    act(() => input.blur())
+    act(() => input().blur())
     expect(commits.at(-1)).toBe(0.55)
 
     act(() => root.unmount())

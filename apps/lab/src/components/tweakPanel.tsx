@@ -20,6 +20,7 @@ import { CHECK_MARK, CHEVRON } from './system'
 import './tweakPanel.css'
 
 const HEX_COLOR = /^#[0-9a-f]{6}$/i
+const PANEL_TEXT_FIELD = '.tweak-value input, .tweak-hex'
 
 export interface TweakControl {
   readonly id: string
@@ -175,6 +176,7 @@ export function TweakPanel<T extends object>({
   const [copyFallback, setCopyFallback] = useState<string | null>(null)
   const opener = useRef<HTMLButtonElement>(null)
   const closer = useRef<HTMLButtonElement>(null)
+  const panel = useRef<HTMLElement>(null)
   const firstRun = useRef(true)
   const feedbackTimeout = useRef<number | undefined>(undefined)
   const didMount = useRef(false)
@@ -210,6 +212,22 @@ export function TweakPanel<T extends object>({
 
   useEffect(() => () => window.clearTimeout(feedbackTimeout.current), [])
 
+  // Chrome keeps one undo history per page. Undo pressed in a panel text
+  // field whose own steps are spent would undo the page's last edit
+  // elsewhere, such as a scene's text, so a history step aimed outside the
+  // focused field is refused. Undo from the panel's other controls stays
+  // the page's.
+  useEffect(() => {
+    const keepUndoInField = (event: InputEvent) => {
+      if (event.inputType !== 'historyUndo' && event.inputType !== 'historyRedo') return
+      const focused = document.activeElement
+      const inPanelField = focused !== null && panel.current?.contains(focused) === true && focused.matches(PANEL_TEXT_FIELD)
+      if (inPanelField && event.target !== focused) event.preventDefault()
+    }
+    document.addEventListener('beforeinput', keepUndoInField, true)
+    return () => document.removeEventListener('beforeinput', keepUndoInField, true)
+  }, [])
+
   function setOpenState(next: boolean) {
     setOpen(next)
     onOpenChange?.(next)
@@ -243,6 +261,7 @@ export function TweakPanel<T extends object>({
   const titleId = `${idPrefix}-tweak-panel-title`
   const positionClass = position === 'bottom-right' ? 'tweak-panel--bottom-right' : 'tweak-panel--top-right'
   const themeClass = [positionClass, className].filter(Boolean).join(' ')
+  const footerMessage = feedback === 'copied' ? 'Copied' : feedback === 'reset' ? 'Defaults restored.' : footerHint
 
   return (
     <>
@@ -261,6 +280,7 @@ export function TweakPanel<T extends object>({
       </button>
 
       <aside
+        ref={panel}
         id={panelId}
         className={['tweak-panel', themeClass].filter(Boolean).join(' ')}
         data-ground={ground}
@@ -312,13 +332,10 @@ export function TweakPanel<T extends object>({
             <button type="button" onClick={handleReset} disabled={resetDisabled} {...resetAttrs}>Reset all</button>
             <button type="button" onClick={() => { void handleCopy() }} data-tweak-copy="" {...copyAttrs}>Copy values</button>
           </div>
-          {feedback === 'copied' ? (
-            <p className="tweak-panel-feedback" role="status">Copied</p>
-          ) : feedback === 'reset' ? (
-            <p className="tweak-panel-feedback" role="status">Defaults restored.</p>
-          ) : footerHint ? (
-            <p className="tweak-panel-feedback" role="status">{footerHint}</p>
-          ) : null}
+          <p className="tweak-panel-feedback">
+            <span role="status">{footerMessage}</span>
+            {footerHint ? <span className="tweak-panel-feedback-room" aria-hidden="true">{footerHint}</span> : null}
+          </p>
           {copyFallback ? (
             <div className="tweak-panel-copy-fallback">
               <p>Clipboard access is unavailable here. Copy manually:</p>
@@ -361,10 +378,24 @@ function snapTweakNumber(raw: number, min: number, max: number, step: number, de
   return Number(Math.min(max, Math.max(min, stepped)).toFixed(decimals))
 }
 
+// A text field's undo steps stay in Chrome's page-wide history after focus
+// leaves it, so Undo in a scene's own field could revert a tuning value. A
+// step leaves the history with its element, so the field is replaced when
+// focus moves elsewhere in the page. A blur from leaving the window keeps the
+// field, so focus can come back to it.
+function useFieldReplacedOnLeave(): readonly [number, () => void] {
+  const [generation, setGeneration] = useState(0)
+  const replace = () => {
+    if (document.hasFocus()) setGeneration((current) => current + 1)
+  }
+  return [generation, replace]
+}
+
 export function TweakNumberField({ id, label, min, max, step, unit, value, onChange, numberAttrs, rangeAttrs }: TweakControl) {
   // A draft keeps '-' and an empty field editable without publishing NaN.
   // Blur either commits a bounded, snapped value or restores the live one.
   const [draft, setDraft] = useState<string | null>(null)
+  const [fieldKey, replaceField] = useFieldReplacedOnLeave()
   const decimals = step.toString().split('.')[1]?.length ?? 0
   const fieldId = `tweak-${id}`
   const commit = (next: number) => onChange(next)
@@ -376,6 +407,7 @@ export function TweakNumberField({ id, label, min, max, step, unit, value, onCha
         <label htmlFor={fieldId}>{label}</label>
         <div className="tweak-value">
           <input
+            key={fieldKey}
             type="number"
             aria-label={`${label} value`}
             min={min}
@@ -392,6 +424,7 @@ export function TweakNumberField({ id, label, min, max, step, unit, value, onCha
               const snapped = snapTweakNumber(event.currentTarget.valueAsNumber, min, max, step, decimals)
               if (snapped !== null && snapped !== value) commit(snapped)
               setDraft(null)
+              replaceField()
             }}
             onKeyDown={(event) => {
               if (event.key === 'Enter') event.currentTarget.blur()
@@ -433,12 +466,14 @@ export interface TweakColorFieldProps {
 
 export function TweakColorField({ id, label, value, onChange, swatchAttrs, hexAttrs }: TweakColorFieldProps) {
   const [draft, setDraft] = useState<string | null>(null)
+  const [fieldKey, replaceField] = useFieldReplacedOnLeave()
   const fieldId = `tweak-color-${id}`
 
   return (
     <div className="tweak-color">
       <label htmlFor={fieldId}>{label}</label>
       <input
+        key={fieldKey}
         type="text"
         className="tweak-hex"
         aria-label={`${label} hex`}
@@ -451,7 +486,10 @@ export function TweakColorField({ id, label, value, onChange, swatchAttrs, hexAt
           setDraft(next)
           if (HEX_COLOR.test(next)) onChange(next.toLowerCase())
         }}
-        onBlur={() => setDraft(null)}
+        onBlur={() => {
+          setDraft(null)
+          replaceField()
+        }}
         onKeyDown={(event) => {
           if (event.key === 'Enter') event.currentTarget.blur()
         }}

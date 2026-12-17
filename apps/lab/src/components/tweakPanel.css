@@ -322,10 +322,22 @@
   cursor: default;
 }
 
+/* The line keeps its height while a message shows: one line, or the
+ * scene's hint, which can wrap, so Reset and Copy stay where they are. */
 .tweak-panel-feedback {
+  display: grid;
+  min-block-size: 1lh;
   margin: var(--m-s2) 0 0;
   color: var(--m-quiet);
   font: 400 13px/1.4 var(--m-sans);
+}
+
+.tweak-panel-feedback > * {
+  grid-area: 1 / 1;
+}
+
+.tweak-panel-feedback-room {
+  visibility: hidden;
 }
 
 .tweak-panel-copy-fallback {

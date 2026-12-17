@@ -23,6 +23,7 @@ import { explode, glass, logo, optics, tweaks, workspace } from './other-scenes.
 import { walkPhoneHeader } from './phoneHeader.mjs'
 import { walkTouchTargets } from './touchTargets.mjs'
 import { walkBarWordmark } from './barWordmark.mjs'
+import { walkTweakPanel } from './tweakPanel.mjs'
 import { createServer } from 'vite'
 import { waitForSurfaceInput } from '../surfaceInput.mjs'
 import { WEBGPU_CHROME_ARGS } from '../webgpuChrome.mjs'
@@ -31,13 +32,17 @@ import { writeFaultReport } from '../faultReport.mjs'
 import { sourcePatchPlugin } from '../sourcePatches.mjs'
 import { faults, sourcePatches } from './sourcePatches.mjs'
 import { faultGate } from './faults.mjs'
-import { BAR_WORDMARK, labCases, labParts, OTHER_SCENES, partOf, TOUCH_TARGETS } from './parts.mjs'
+import { BAR_WORDMARK, labCases, labParts, OTHER_SCENES, partOf, TOUCH_TARGETS, TWEAK_PANEL } from './parts.mjs'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 const repoRoot = path.resolve(here, '..', '..')
 const labRoot = path.join(repoRoot, 'apps', 'lab')
 const chromePath = findChrome()
 const strict = process.env.STRICT_CAPABILITY === '1'
+// The tweak panel is shared, so one scene's fields carry the Undo checks.
+// Plume's footer line is empty at rest; Marble Hand's shows a hint that
+// Reset's shorter message replaces.
+const TWEAK_PANEL_SCENES = [{ scene: 'plume', undo: true }, { scene: 'marble-hand', undo: false }]
 
 function skip(reason) {
   const message = `lab-interactions gate SKIPPED: ${reason}`
@@ -230,6 +235,7 @@ try {
   await walkFlight(ctx)
   if (runs(TOUCH_TARGETS)) await runCase(TOUCH_TARGETS, async () => problems.push(...await walkTouchTargets({ browser, server, port })))
   if (runs(BAR_WORDMARK)) await runCase(BAR_WORDMARK, async () => problems.push(...await walkBarWordmark({ browser, server, port })))
+  if (runs(TWEAK_PANEL)) await runCase(TWEAK_PANEL, async () => problems.push(...await walkTweakPanel({ browser, port, scenes: TWEAK_PANEL_SCENES })))
 
   if (cases.length === 0) problems.push(`lab-interactions: LAB_PART ${part} and LAB_FAULT ${fault} selected no case, so the run observed nothing`)
   cases.push({ label: 'page errors', failure: errors.join('; ') || null })

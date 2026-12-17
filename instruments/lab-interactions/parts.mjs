@@ -15,13 +15,14 @@ import { knobsCases } from './knobs-pointer.mjs'
 export const OTHER_SCENES = 'other scenes'
 export const TOUCH_TARGETS = 'touch targets'
 export const BAR_WORDMARK = 'bar wordmark'
+export const TWEAK_PANEL = 'tweak panel'
 
 /** Every case label the gate reports besides `page errors`. */
-export const labCases = [...flightCases, ...knobsCases, OTHER_SCENES, TOUCH_TARGETS, BAR_WORDMARK]
+export const labCases = [...flightCases, ...knobsCases, OTHER_SCENES, TOUCH_TARGETS, BAR_WORDMARK, TWEAK_PANEL]
 
 export const labParts = {
   flight: flightCases,
-  rest: [OTHER_SCENES, ...knobsCases, TOUCH_TARGETS, BAR_WORDMARK],
+  rest: [OTHER_SCENES, ...knobsCases, TOUCH_TARGETS, BAR_WORDMARK, TWEAK_PANEL],
 }
 
 /** Names the one part of `parts` that runs `label`, throwing when no part lists it or it is listed more than once. */
