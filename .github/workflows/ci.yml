@@ -155,11 +155,10 @@ jobs:
         timeout-minutes: 10
 
   # probe:api-regressions runs its public-API cases in three Chrome profiles:
-  # HTML-in-canvas, snapDOM, and no capture engine. It has its own runner so
-  # browser-gates does not grow. The runner then runs gate:input-regions under
-  # a deliberate fault it must catch (instruments/README.md), here so it does
-  # not lengthen knobs-pad-input-regions, and three of the Flight faults that
-  # paired-capture's comment describes.
+  # HTML-in-canvas, snapDOM, and no capture engine. The runner also runs
+  # gate:input-regions under a fault it must catch (instruments/README.md),
+  # three Flight faults, and gate:lab-interactions' Flight part. gpu-gates
+  # runs the rest (lab-interactions/parts.mjs).
   api-regressions:
     runs-on: ubuntu-latest
     env:
@@ -186,13 +185,15 @@ jobs:
       - run: npm run gate:fault -- lab-interactions outside-click-acts
         if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
         timeout-minutes: 10
+      - run: npm run gate:lab-interactions
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+        env:
+          LAB_PART: flight
 
   # gate:paired-capture gets its own runner and does not wait for another job,
   # so it reports alone. It then runs gate:lab-interactions under two Flight
-  # faults and api-regressions runs three more, one per card behavior, each
-  # running only the cases its fault must fail
-  # (instruments/lab-interactions/faults.mjs). They are split so that both
-  # runners finish before gpu-gates, the job that runs the gate itself.
+  # faults, api-regressions three more. Each fault runs only the cases it
+  # must fail (lab-interactions/faults.mjs), so both runners end before gpu-gates.
   paired-capture:
     runs-on: ubuntu-latest
     env:
@@ -334,6 +335,8 @@ jobs:
         if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
       - run: npm run gate:lab-interactions
         if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+        env:
+          LAB_PART: rest
       - run: npm run probe:finish-body
         if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
       - run: npm run gate:consumer

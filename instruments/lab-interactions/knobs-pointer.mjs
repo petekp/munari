@@ -223,12 +223,15 @@ export async function dialDragLeavesSlab(ctx) {
   if (released.ups !== 1 || released.upsOnDial !== 1 || released.cancels !== 0) problems.push(`knobs: a dial drag released off the slab ended with ${released.ups} pointerups, ${released.upsOnDial} of them on the dial, and ${released.cancels} pointercancels`)
 }
 
+const STEPS = [touchDialDragHolds, touchScrollsPastSurface, knobsPowerToggles, dialDragLeavesSlab]
+export const knobsCases = STEPS.map((step) => step.name)
+
 // Runs each Knobs case the run includes on one touch-enabled load, each as
 // its own case through `ctx.runCase`. A load per case added about 70 s to a
 // lab run on CI's software WebGPU (2026-12-16: the one-flight fault run went
 // from 220 s to 292 s).
 export async function walkKnobs(ctx) {
-  const steps = [touchDialDragHolds, touchScrollsPastSurface, knobsPowerToggles, dialDragLeavesSlab].filter((step) => ctx.runs(step.name))
+  const steps = STEPS.filter((step) => ctx.runs(step.name))
   if (steps.length === 0) return
   await ctx.timed('knobs load', () => ctx.go('knobs', { hasTouch: true }), steps[0].name)
   for (const step of steps) await ctx.runCase(step.name, () => step(ctx))

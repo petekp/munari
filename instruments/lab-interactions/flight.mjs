@@ -157,6 +157,8 @@ const STEPS = [
   undoRestoresCard, restoreEmptyBoard,
 ]
 
+export const flightCases = STEPS.map((step) => step.name)
+
 /** Runs each Flight step the run includes as its own case, through `ctx.runCase`. */
 export async function walkFlight(ctx) {
   for (const step of STEPS) if (ctx.runs(step.name)) await ctx.runCase(step.name, () => step(ctx))

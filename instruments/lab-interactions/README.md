@@ -36,3 +36,8 @@ m2 and 3.9 s on the hosted runner (2026-12-01). This gate is the regression
 contract for the lab faults found in manual QA on 2026-08-18. It uses `&bare`,
 which can omit scene HUD content; its Explode check proves camera movement,
 not interaction with every omitted paint layer.
+
+`LAB_PART=flight` runs only the Flight cases and `LAB_PART=rest` runs the
+others; unset runs both. CI runs each part on its own runner, under its own
+300 s deadline. `parts.mjs` assigns each case to one part, and the gate stops
+with an error at a case that is in no part or in both.

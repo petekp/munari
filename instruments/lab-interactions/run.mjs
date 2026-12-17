@@ -7,7 +7,8 @@
 // real coordinates, DOM outcomes and rendered scene state.
 //
 // Each case logs its time, and the hard deadline names the case it stopped,
-// writing the fault report so far. A run under a fault runs only the cases
+// writing the fault report so far. CI runs the gate as two parts on separate
+// runners, each under its own deadline (parts.mjs). A run under a fault runs only the cases
 // that fault names (faults.mjs). On 2026-12-16 every fault step reran the
 // whole gate, taking 250–300 s on CI against the 300 s deadline, and main's
 // outside-press-acts step hit that deadline with no report.
@@ -29,6 +30,7 @@ import { writeFaultReport } from '../faultReport.mjs'
 import { sourcePatchPlugin } from '../sourcePatches.mjs'
 import { faults, sourcePatches } from './sourcePatches.mjs'
 import { faultGate } from './faults.mjs'
+import { labParts, partOf } from './parts.mjs'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 const repoRoot = path.resolve(here, '..', '..')
@@ -51,8 +53,17 @@ if (fault && !Object.hasOwn(faults, fault)) {
   console.error(`lab-interactions gate: LAB_FAULT must be one of ${Object.keys(faults).join(', ')}`)
   process.exit(1)
 }
+// LAB_PART=flight|rest runs one of the gate's two parts (parts.mjs); unset runs both.
+const part = process.env.LAB_PART || null
+if (part && !Object.hasOwn(labParts, part)) {
+  console.error(`lab-interactions gate: LAB_PART must be one of ${Object.keys(labParts).join(', ')}`)
+  process.exit(1)
+}
 const faultCases = fault ? faultGate.faults[fault]?.cases : null
-const runs = (label) => !faultCases || faultCases.includes(label)
+const runs = (label) => {
+  const owner = partOf(labParts, label)
+  return (!part || owner === part) && (!faultCases || faultCases.includes(label))
+}
 const labFault = sourcePatchPlugin('lab-fault', sourcePatches.filter((patch) => patch.edits.every((edit) => edit.when)), () => ({ fault }))
 const cases = []
 const problems = []
