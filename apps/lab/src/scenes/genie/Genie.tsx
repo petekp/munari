@@ -115,7 +115,7 @@ import filmUrl from './film.mp4'
 import { closestFrom } from '../../lib/dom'
 import { GenieLampPulse } from './GenieLampPulse'
 import { GenieDockTiles } from './GenieDockTiles'
-import { SCHEDE, type Scheda } from './genieSchede'
+import { SCHEDE, WIN_IDS, isWinId, type Scheda } from './genieSchede'
 import { useWindowsOnDesk } from './genieDeskBounds'
 import './genie.css'
 import './geniePhone.css'
@@ -143,20 +143,6 @@ const POUR_END_SLOPE = (pourOut(1) - pourOut(1 - 1e-3)) / 1e-3
 // drive, a geometry, a bay wobble, and a paint gate each — and the
 // kernel needed nothing, because the law and the drive were always
 // written about ONE sheet and never knew how many there were.
-
-/** Dock order, and the order the desk mounts its windows in. Both loops
- *  below walk it, so a window and its bay can never fall out of step. */
-const WIN_IDS: WinId[] = SCHEDE.map((s) => s.id)
-
-/** Kept as a set of plain strings so the question below can be ASKED of
- *  one — a dataset attribute and a mesh's userData both hand back strings
- *  the desk may no longer recognise. */
-const WIN_ID_SET: ReadonlySet<string> = new Set(WIN_IDS)
-
-/** Does this name still belong to a window on the desk? */
-function isWinId(value: string | undefined | null): value is WinId {
-  return value !== undefined && value !== null && WIN_ID_SET.has(value)
-}
 
 /** A window's Surface identity, held by the desk rather than by a tree.
  *  A flight mounts and unmounts around it; the name does not move. */
@@ -1511,7 +1497,7 @@ export function GenieApp() {
         ))}
       </div>
 
-      <GenieDockTiles docked={docked} slotRefs={slotRefs} onRestore={clickRestore} />
+      <GenieDockTiles docked={docked} air={air} slotRefs={slotRefs} onRestore={clickRestore} />
 
       <GenieGestures api={apiRef} renderer={renderer} />
       <SurfaceCanvas

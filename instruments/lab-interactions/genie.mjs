@@ -150,19 +150,21 @@ async function checkPulse(page, problems) {
 const TAB_LIMIT = 60
 async function checkTabbedTiles(page, problems, dockedWin) {
   const reached = new Set()
-  let first = null
   for (let press = 0; press < TAB_LIMIT; press++) {
     await page.keyboard.press('Tab')
-    const focused = await page.evaluate(() => {
-      const element = document.activeElement
-      if (!element || element === document.body) return 'body'
-      return element.matches('.gen-tile') ? `tile:${element.dataset.win}` : element.outerHTML.slice(0, 80)
+    const step = await page.evaluate(() => {
+      const element = document.activeElement ?? document.body
+      const wrapped = element === window.__genieTabFirst
+      window.__genieTabFirst ??= element
+      return { wrapped, tile: element.matches('.gen-tile') ? element.dataset.win : null }
     })
-    if (focused === first) break
-    first ??= focused
-    if (focused.startsWith('tile:')) reached.add(focused.slice(5))
+    if (step.wrapped) break
+    if (step.tile) reached.add(step.tile)
   }
-  await page.evaluate(() => document.activeElement?.blur())
+  await page.evaluate(() => {
+    delete window.__genieTabFirst
+    document.activeElement?.blur()
+  })
   if (!reached.has(dockedWin)) problems.push(`genie: Tab never reached the dock tile of ${dockedWin}, which is docked`)
   const empty = [...reached].filter((win) => win !== dockedWin)
   if (empty.length > 0) problems.push(`genie: Tab reached the empty dock tiles of ${empty.join(', ')}, which restore nothing`)

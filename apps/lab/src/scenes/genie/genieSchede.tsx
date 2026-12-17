@@ -77,3 +77,18 @@ export const SCHEDE: readonly Scheda[] = [
     ),
   },
 ]
+
+/** Dock order, and the order the desk mounts its windows in. Both of
+ *  Genie.tsx's loops walk it, so a window and its bay can never fall out
+ *  of step. */
+export const WIN_IDS: WinId[] = SCHEDE.map((s) => s.id)
+
+/** Kept as a set of plain strings so the question below can be ASKED of
+ *  one — a dataset attribute and a mesh's userData both hand back strings
+ *  the desk may no longer recognise. */
+const WIN_ID_SET: ReadonlySet<string> = new Set(WIN_IDS)
+
+/** Does this name still belong to a window on the desk? */
+export function isWinId(value: string | undefined | null): value is WinId {
+  return value !== undefined && value !== null && WIN_ID_SET.has(value)
+}
