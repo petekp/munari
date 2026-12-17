@@ -29,7 +29,7 @@ export interface GenieParams {
   /** Sheet size at rest, world units. */
   w: number
   h: number
-  /** Dock mouth centre, panel-local. Must sit below the resting sheet. */
+  /** Dock mouth centre, panel-local. Must sit at or below the resting sheet's bottom edge. */
   dockX: number
   dockY: number
   /** Half-width of the mouth — the width the sheet must fit at t = 1. */
@@ -193,7 +193,11 @@ export function genieWarp(
   // q = 1 at (and above) the resting bottom edge, 0 at the mouth. A
   // vertex is squeezed by where it IS in the funnel, which is why the
   // remaining window narrows on its way down without any extra state.
-  const rawPath = (yBase - p.dockY) / (yBot0 - p.dockY)
+  // A mouth level with the resting bottom edge leaves a funnel of zero
+  // height: a row above the mouth is at rest and a row on it is seated.
+  // The ratio below would be 0 / 0 for the row on it.
+  const funnelHeight = yBot0 - p.dockY
+  const rawPath = funnelHeight > 0 ? (yBase - p.dockY) / funnelHeight : yBase > p.dockY ? 1 : 0
   // The looped sheet starts its horizontal bend in a shallow band above the
   // old bottom edge. Without this band, a long vertical side meets the funnel
   // at one visible point. The band is zero at rest and grows smoothly with

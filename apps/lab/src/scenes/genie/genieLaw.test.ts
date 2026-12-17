@@ -86,6 +86,23 @@ describe('genie warp', () => {
     }
   })
 
+  it('a mouth level with the resting bottom edge places every point and still fits the mouth', () => {
+    const level: GenieParams = { ...P, dockY: -P.h / 2 }
+    for (let t = 0; t <= 1.0001; t += 0.05) {
+      for (const u of STEPS) {
+        for (const v of STEPS) {
+          const { x, y, k } = genieWarp(u, v, t, level)
+          expect(Number.isFinite(x) && Number.isFinite(y) && Number.isFinite(k)).toBe(true)
+        }
+      }
+    }
+    for (const u of STEPS) {
+      for (const v of STEPS) {
+        expect(Math.abs(genieWarp(u, v, 1, level).x - level.dockX)).toBeLessThanOrEqual(level.slotHalf + 1e-9)
+      }
+    }
+  })
+
   it('moves continuously in t — no frame-to-frame jumps', () => {
     // 120 steps ≈ two 60fps seconds. The bound is generous (a tenth of
     // the whole journey per step); what it forbids is a discontinuity.
