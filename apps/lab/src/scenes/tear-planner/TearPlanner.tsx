@@ -62,20 +62,23 @@ function updateTask(days: Days, id: string, change: (task: Task) => Task | null)
 }
 
 /**
- * The sheet size the stage fits. It reads the scroller's border box, which
- * keeps its width when a scrollbar comes or goes, so the taller full pad
- * cannot switch itself back to the compact one.
+ * The sheet size the stage fits, or null before the stage is laid out. It
+ * reads the scroller's border box, which keeps its width when a scrollbar
+ * comes or goes, so the taller full pad cannot switch itself back to the
+ * compact one.
  */
-function useSheetSize(scrollerRef: RefObject<HTMLDivElement | null>): SheetSize {
-  const [compact, setCompact] = useState(() => window.innerWidth < FULL_PAD_MIN_WIDTH)
+function useSheetSize(scrollerRef: RefObject<HTMLDivElement | null>): SheetSize | null {
+  const [size, setSize] = useState<SheetSize | null>(null)
   useLayoutEffect(() => {
     const scroller = scrollerRef.current
     if (!scroller) return
-    const observer = new ResizeObserver(() => setCompact(scroller.offsetWidth < FULL_PAD_MIN_WIDTH))
+    const fit = () => setSize(scroller.offsetWidth < FULL_PAD_MIN_WIDTH ? COMPACT_SHEET : FULL_SHEET)
+    fit()
+    const observer = new ResizeObserver(fit)
     observer.observe(scroller)
     return () => observer.disconnect()
   }, [scrollerRef])
-  return compact ? COMPACT_SHEET : FULL_SHEET
+  return size
 }
 
 function SheetSurface({
@@ -98,12 +101,11 @@ function SheetSurface({
   readonly motion: SheetMotion
   readonly children: React.ReactNode
 }) {
-  const drawnRef = useRef<{ motion: SheetMotion | null; version: number; top: boolean; deformedTop: boolean | null }>({
-    motion: null,
-    version: -1,
-    top: false,
-    deformedTop: null,
-  })
+  const drawnRef = useRef<{ version: number; top: boolean; deformedTop: boolean | null }>({ version: -1, top: false, deformedTop: null })
+  // A new motion comes with a new sheet size, and its version count starts again.
+  useLayoutEffect(() => {
+    drawnRef.current = { version: -1, top: false, deformedTop: null }
+  }, [motion])
   const mesh = useMemo(() => tearSheetMeshSegments(size.width, size.height), [size])
   const onFrame = useCallback(
     (ctx: SurfaceFrameContext<TearPlannerSheetUniforms>) => {
@@ -125,12 +127,7 @@ function SheetSurface({
         rz: fall ? fall.spin : 0,
       })
 
-      let drawn = drawnRef.current
-      // A new motion comes with a new sheet size: its version count starts again.
-      if (drawn.motion !== motion) {
-        drawn = { motion, version: -1, top, deformedTop: null }
-        drawnRef.current = drawn
-      }
+      const drawn = drawnRef.current
       if (drawn.version !== m.version || drawn.top !== top) {
         drawn.version = m.version
         drawn.top = top
@@ -229,11 +226,19 @@ function FallingDropShadow({
 }
 
 export function TearPlannerApp() {
+  const scrollerRef = useRef<HTMLDivElement>(null)
+  const size = useSheetSize(scrollerRef)
+  return (
+    <div ref={scrollerRef} className="tp-scroller" data-compact={size === COMPACT_SHEET || undefined}>
+      {size && <TearPlannerPad size={size} scrollerRef={scrollerRef} />}
+    </div>
+  )
+}
+
+function TearPlannerPad({ size, scrollerRef }: { readonly size: SheetSize; readonly scrollerRef: RefObject<HTMLDivElement | null> }) {
   const supported = useCaptureSupport()
   const canvasId = CANVAS_ID
   const slotRef = useRef<HTMLDivElement>(null)
-  const scrollerRef = useRef<HTMLDivElement>(null)
-  const size = useSheetSize(scrollerRef)
   const sceneSheets = useRef(new Set<0 | 1>())
   const [scenePresented, setScenePresented] = useState(false)
   const [offset, setOffset] = useState(0)
@@ -355,72 +360,70 @@ export function TearPlannerApp() {
   const carrying = tomorrowSlots.filter((t) => t && todayIds.has(t.id)).length
 
   return (
-    <div
-      ref={scrollerRef}
-      className="tp-scroller"
-      data-compact={size === COMPACT_SHEET || undefined}
-      data-lift={scenePresented || undefined}
-      data-falling={falling || undefined}
+    <SurfaceCanvas
+      softwareRendering="allow"
+      id={canvasId}
+      fov={FOV}
+      frameloop="demand"
+      pointerMode="surfaces"
+      style={CANVAS_STYLE}
     >
-      <SurfaceCanvas
-        softwareRendering="allow"
-        id={canvasId}
-        fov={FOV}
-        frameloop="demand"
-        pointerMode="surfaces"
-        style={CANVAS_STYLE}
-      >
-        <div className="tp-stage">
-          <div className="tp-pad">
-            <div className="tp-board" aria-hidden="true">
-              <span className="tp-hanger" />
-              <span className="tp-board-year">{today.year}</span>
-              <span className="tp-board-city">Day by day · {PAD_CITY.name}</span>
-            </div>
-            <PadBinding motion={motion} offset={offset} width={size.width} />
-            <div className="tp-block">
-              <div ref={slotRef} className="tp-slot" style={{ width: size.width, height: size.height }}>
-                {pages.map((page) => (
-                  <div key={page.index} className="tp-layer" data-top={page.isTop || undefined} inert={!page.live}>
-                    <SheetSurface
-                      index={page.index}
-                      size={size}
-                      canvasId={canvasId}
-                      inScene={supported}
-                      live={page.live}
-                      onPresentationChange={handleSheetPresentation}
-                      motion={motion}
-                    >
-                      <TearPlannerPage
-                        size={size}
-                        sheet={page.sheet}
-                        slots={page.slots}
-                        carriedCount={page.carried}
-                        onText={page.onText}
-                        onToggle={page.onToggle}
-                      />
-                    </SheetSurface>
-                  </div>
-                ))}
-                <GrabZone touch />
-              </div>
-              <div className="tp-stack-edge" style={{ height: stackEdgePx(today.daysLeft + 1) }} aria-hidden="true" />
-            </div>
+      <div className="tp-stage">
+        <div className="tp-pad">
+          <div className="tp-board" aria-hidden="true">
+            <span className="tp-hanger" />
+            <span className="tp-board-year">{today.year}</span>
+            <span className="tp-board-city">Day by day · {PAD_CITY.name}</span>
           </div>
-
-          <PadReadout
-            motion={motion}
-            today={today}
-            tomorrow={tomorrow}
-            todaySlots={todaySlots}
-            tomorrowSlots={tomorrowSlots}
-            carrying={carrying}
-            onTear={tearOff}
-          />
-          <FallingDropShadow size={size} canvasId={canvasId} inScene={supported} motion={motion} slotRef={slotRef} />
+          <PadBinding motion={motion} offset={offset} width={size.width} />
+          <div className="tp-block">
+            <div
+              ref={slotRef}
+              className="tp-slot"
+              style={{ width: size.width, height: size.height }}
+              data-lift={scenePresented || undefined}
+              data-falling={falling || undefined}
+            >
+              {pages.map((page) => (
+                <div key={page.index} className="tp-layer" data-top={page.isTop || undefined} inert={!page.live}>
+                  <SheetSurface
+                    index={page.index}
+                    size={size}
+                    canvasId={canvasId}
+                    inScene={supported}
+                    live={page.live}
+                    onPresentationChange={handleSheetPresentation}
+                    motion={motion}
+                  >
+                    <TearPlannerPage
+                      size={size}
+                      sheet={page.sheet}
+                      slots={page.slots}
+                      carriedCount={page.carried}
+                      onText={page.onText}
+                      onToggle={page.onToggle}
+                    />
+                  </SheetSurface>
+                </div>
+              ))}
+              <GrabZone touch />
+            </div>
+            <div className="tp-stack-edge" style={{ height: stackEdgePx(today.daysLeft + 1) }} aria-hidden="true" />
+          </div>
         </div>
-      </SurfaceCanvas>
-    </div>
+
+        <PadReadout
+          motion={motion}
+          today={today}
+          tomorrow={tomorrow}
+          todaySlots={todaySlots}
+          tomorrowSlots={tomorrowSlots}
+          carrying={carrying}
+          onTear={tearOff}
+        />
+        <FallingDropShadow size={size} canvasId={canvasId} inScene={supported} motion={motion} slotRef={slotRef} />
+      </div>
+    </SurfaceCanvas>
   )
 }
 

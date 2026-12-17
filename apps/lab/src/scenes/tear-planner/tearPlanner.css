@@ -350,7 +350,7 @@
 }
 .tp-grip { border-top-left-radius: 100%; }
 .tp-grip-touch { z-index: 3; }
-.tp-scroller[data-lift]:not([data-falling]) .tp-grip {
+.tp-slot[data-lift]:not([data-falling]) .tp-grip {
   pointer-events: auto;
   cursor: grab;
   touch-action: none;
