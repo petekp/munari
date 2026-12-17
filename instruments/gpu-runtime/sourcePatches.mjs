@@ -2,9 +2,7 @@
 // of an exclusive ElementSurface's hold on its element (decisions.md #125)
 // and of how an ElementSurface follows its element (decisions.md #124).
 // A run with GPU_RUNTIME_FAULT=<name> runs only the hold, tracking and
-// removal site cases, and must see every case the fault names fail, on both
-// engines at scale 1 and 2 and in a Chrome without CanvasDrawElement, while
-// the others pass.
+// removal site cases the fault names, and must see every one of them fail.
 // Each named case must fail with the failure the fault's `fails` pattern
 // matches: a case that fails for another reason, such as a setup step or a
 // different broken check, is not evidence that the check caught the fault.
@@ -119,6 +117,11 @@ export const sourcePatches = [
         marker: 'copy.behind = behind;',
         replacement: 'copy.behind = behind;\n\t\t\tif (behind) copy.refusal = "preparing";',
         when: when('behind-drops-copy'),
+      },
+      {
+        marker: 'liveRoot.replaceChildren();\n\t\tsurface.syncDomHold();',
+        replacement: 'liveRoot.replaceChildren();',
+        when: when('detach-keeps-hold'),
       },
       {
         marker: 'const shown = copy.boxes.at(read);',

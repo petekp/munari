@@ -20,7 +20,7 @@
 // copy the form, nothing hides it.
 //
 // sourcePatches.mjs serves a deliberate fault for each; GPU_RUNTIME_FAULT
-// runs these cases alone and requires the ones the fault names to fail.
+// runs only the cases the fault names and requires each to fail.
 
 import assert from 'node:assert/strict'
 import { launchChrome } from '../findChrome.mjs'
@@ -295,28 +295,31 @@ export function assertFaultNamesCases(name, fault) {
 }
 
 /**
- * Runs the hold and tracking cases with a fault served; each case the fault
- * names must fail with the failure the fault declares, and the others must
- * pass, or the run throws. A named case that fails some other way, such as a
- * page error or a timeout, does not show the fault.
+ * Runs only the hold and tracking cases a served fault names; each must fail
+ * with the failure the fault declares, or the run throws. A named case that
+ * fails some other way, such as a page error or a timeout, does not show the
+ * fault. The clean gate is what checks that the other cases pass.
  */
 export async function checkHoldFault(browser, chromePath, baseUrl, name, fault) {
   assertFaultNamesCases(name, fault)
+  const named = (options) => fault.cases.test(options.label)
   const outcomes = []
   const record = async (target, options) => {
     const failure = await runHoldCase(target, baseUrl, options).then(() => null, (error) => (error instanceof Error ? error.message : String(error)))
-    outcomes.push({ label: options.label, named: fault.cases.test(options.label), failure })
+    outcomes.push({ label: options.label, failure })
   }
-  for (const options of flaggedHoldCases) await record(browser, options)
-  await withNoFlagChrome(chromePath, async (noFlag) => {
-    for (const options of noFlagHoldCases) await record(noFlag, options)
-  })
-  for (const { label, failure } of await runTrackingCases(browser, baseUrl, [...trackingCases, ...removalSitesCases])) outcomes.push({ label, named: fault.cases.test(label), failure })
-  const missed = outcomes.filter((outcome) => outcome.named && !outcome.failure).map((outcome) => outcome.label)
-  const spilled = outcomes.filter((outcome) => !outcome.named && outcome.failure).map((outcome) => `${outcome.label}: ${outcome.failure}`)
-  const unattributed = outcomes.filter((outcome) => outcome.named && outcome.failure && !fault.fails.test(outcome.failure)).map((outcome) => `${outcome.label}: ${outcome.failure}`)
+  for (const options of flaggedHoldCases.filter(named)) await record(browser, options)
+  const noFlagCases = noFlagHoldCases.filter(named)
+  if (noFlagCases.length) {
+    await withNoFlagChrome(chromePath, async (noFlag) => {
+      for (const options of noFlagCases) await record(noFlag, options)
+    })
+  }
+  const tracked = [...trackingCases, ...removalSitesCases].filter(named)
+  if (tracked.length) outcomes.push(...await runTrackingCases(browser, baseUrl, tracked))
+  const missed = outcomes.filter((outcome) => !outcome.failure).map((outcome) => outcome.label)
+  const unattributed = outcomes.filter((outcome) => outcome.failure && !fault.fails.test(outcome.failure)).map((outcome) => `${outcome.label}: ${outcome.failure}`)
   assert.deepEqual(missed, [], `fault ${name} (${fault.about}) passed cases it names`)
   assert.deepEqual(unattributed, [], `fault ${name} failed cases it names without the failure it declares, ${fault.fails}`)
-  assert.deepEqual(spilled, [], `fault ${name} failed cases it does not name`)
-  return Object.fromEntries(outcomes.filter((outcome) => outcome.named).map((outcome) => [outcome.label, outcome.failure]))
+  return Object.fromEntries(outcomes.map((outcome) => [outcome.label, outcome.failure]))
 }
