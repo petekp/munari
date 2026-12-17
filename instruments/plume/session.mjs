@@ -15,6 +15,11 @@ const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..'
 export const chromePath = findChrome()
 export const strict = process.env.STRICT_CAPABILITY === '1'
 export const viewport = { width: 1280, height: 900, deviceScaleFactor: 1 }
+
+export function requireThat(condition, message) {
+  if (!condition) throw new Error(message)
+}
+
 export const text = 'Small particles rise\ninto the evening air.'
 export const inputSelector = 'textarea.plume-input'
 export const restoreSelector = '[data-plume-restore]'
@@ -110,10 +115,69 @@ export async function enterText(page, value) {
     undefined, value)
 }
 
-export async function waitForGone(page) {
-  await page.waitForFunction(() => {
-    const words = [...document.querySelectorAll('.plume-mirror .plume-word')]
-    return words.length > 0 && words.every((word) => word.dataset.phase === 'gone' &&
-      Number(getComputedStyle(word).opacity) < 0.001)
-  }, { timeout: plumeTuning.holdMs + plumeTuning.durationMs + 5_000 })
+// The page empties once every unit has gone, so the next letter starts a
+// fresh line instead of landing among invisible ones. With smoke, the check
+// follows the newest flight in the pool, and an emptying before that
+// flight's lifetime fails. The particle clock is performance.now(), so a
+// mutation observer gives the emptying's own time and its age needs no
+// frame or poll; the allowance covers one late frame still on screen.
+// A wait with smoke that never read a flight fails, so the bound cannot go
+// unchecked. The no-flag path draws no smoke and shares the phase law.
+// A field emptied while its words still show fails.
+//
+// The page keeps the watch itself, and an emptying counts only after the
+// watch has seen words. A check that lets go of a hold, or collapses a
+// selection, starts the watch first: on a slow runner the page can empty
+// before the next call reaches it.
+const LATE_FRAME_S = 0.1
+
+export async function watchEmptied(page) {
+  await page.evaluate(() => {
+    const watch = { seen: false, emptied: false, split: false, newest: null, lifetime: null, age: null, value: undefined, phases: [] }
+    window.__plumeEmptying = watch
+    const check = () => {
+      if (watch.emptied || window.__plumeEmptying !== watch) return observer.disconnect()
+      const field = document.querySelector('textarea.plume-input')
+      const words = [...document.querySelectorAll('.plume-mirror .plume-word')]
+      watch.value = field?.value
+      watch.phases = words.map((word) => word.dataset.phase)
+      watch.seen ||= words.length > 0
+      watch.split ||= watch.seen && field?.value === '' && words.length > 0
+      const cloud = window.__plumeCloud?.()
+      const releases = cloud ? window.__plumeLive().releases : []
+      if (releases.length > 0) {
+        watch.newest = releases.reduce((newest, release) => Math.max(newest, release), watch.newest ?? -Infinity)
+        watch.lifetime = cloud.values.duration.value
+      }
+      if (!watch.seen || field?.value !== '' || words.length > 0) return
+      watch.emptied = true
+      if (watch.newest !== null) watch.age = performance.now() / 1000 - watch.newest
+      observer.disconnect()
+    }
+    const observer = new MutationObserver(check)
+    observer.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['data-phase'] })
+    const tick = () => {
+      check()
+      if (!watch.emptied && window.__plumeEmptying === watch) setTimeout(tick, 16)
+    }
+    tick()
+  })
+}
+
+export async function waitForEmptied(page, { smoke = true } = {}) {
+  if (!await page.evaluate(() => Boolean(window.__plumeEmptying))) await watchEmptied(page)
+  await page.waitForFunction(() => window.__plumeEmptying.emptied,
+    { timeout: plumeTuning.holdMs + plumeTuning.durationMs + 5_000, polling: 50 }).catch(() => {})
+  const state = await page.evaluate(() => {
+    const watch = window.__plumeEmptying
+    window.__plumeEmptying = null
+    return watch
+  })
+  if (!state.emptied) throw new Error(`the field did not empty after every unit evaporated: ${JSON.stringify(state)}`)
+  if (state.split) throw new Error(`the field emptied while its words still showed: ${JSON.stringify(state)}`)
+  if (!smoke) return
+  if (state.age === null) throw new Error('the field emptied before the check read any flight')
+  if (state.age < state.lifetime - LATE_FRAME_S) {
+    throw new Error(`the field emptied while smoke was still in flight: ${JSON.stringify(state)}`)
+  }
 }

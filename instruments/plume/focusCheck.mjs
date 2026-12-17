@@ -1,9 +1,7 @@
 // Plume gate focus clause — where focus lands on load and when the field
 // shows its ring. run.mjs passes in its page opener and field selector.
 
-function requireThat(condition, message) {
-  if (!condition) throw new Error(message)
-}
+import { requireThat } from './session.mjs'
 
 // A mouse visitor lands in the field on load with no ring, also when the
 // window's focus event comes again; reaching the field

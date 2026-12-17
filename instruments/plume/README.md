@@ -11,13 +11,16 @@ CI runs the shorter `npm run gate:plume-flow` in
 it asked for, then types the sentence with expiry held, so every word is
 still in the pool however slowly the runner sends the words. The cloud must be
 visible with valid premultiplied alpha at 0.5, 2 and 4 seconds. Once the
-lifetime ends there must be no pixels, no flights, and a stopped particle
-clock. Restore, pressed from the panel, must refill the same pool with
-flights released after the press, and each must stay up until the oldest
-passes 60% of its lifetime. The replay must draw more than 95% of the typed
-flight's pixels when that flight is drawn with every grain at its last
-word's clock, and then end like the typed flight. It reads the particle
-framebuffer, so it does not
+lifetime ends the field must be empty, no sooner than the newest flight's
+lifetime less 0.1 s, with no pixels, no flights, and a stopped particle
+clock. The page times the emptying itself, and the wait fails if it never
+read a flight. Restore, pressed from the panel, must put the text back and
+refill the same pool with flights released after the press, and each must
+stay up until the oldest passes 60% of its lifetime. The replay must draw
+more than 95% of the typed flight's pixels when that flight is drawn with
+every grain at its last word's clock, the field must empty again with focus
+on the panel and leave it there, and
+then end like the typed flight. It reads the particle framebuffer, so it does not
 see a page style that hides the canvas. GitHub's SwiftShader runners run the
 full gate 2–3 times slower, measured 2026-12-16, and its clauses that depend
 on typing speed or fixed waits fail there. Every other clause below runs only
@@ -59,8 +62,25 @@ Smoke in flight must stay put while later typing reflows the text: a word
 leaves, then more words on its line and a new line re-centre the text, and
 the alpha-weighted centroid of frames drawn at one particle clock must move
 less than 1px. The check first requires the word on the page to move more
-than 10px. Native text and caret survive evaporation; Restore refills the
-same grain pool with the same number of grains and visibly replays it. The
+than 10px. Native text and caret survive evaporation until every unit has
+gone. While the field has focus, released letters stay unblurred at the
+trace opacity the panel sets, both in flight and after; when focus leaves,
+they return to Ghost ink's opacity while in flight and to none after. On
+the no-flag path they hide as they rise. Once every unit has gone, the
+field empties, also on the no-flag path, and undo and redo leave it empty.
+A field typed in keeps focus at the emptying. An emptying while the window
+has no focus focuses the new field when the window gets it back, unless the
+window has lost focus again. A return to another control the visitor chose
+keeps focus there, then and on later returns.
+The drawn copies follow the field's scroll, and a replay starts the new
+field at the top. Restore then puts the text back, refills the same grain pool with the same
+number of grains, and visibly replays it. A tuning change, an effect switch
+and Reset after the field empties replay its text too, split under the
+tuning of the moment. A space typed into the emptied field stays there
+and keeps that text, and a selection in the field holds the emptying until
+it closes. A letter typed over part of that selection holds it until the
+letter has gone too. Clear discards the text, so Restore after it leaves the field
+empty, whether or not the page had already emptied. The
 closed-by-default panel is the only page control; the gate checks focus restoration, all four effects and text actions. It
 also checks plain backgrounds, viewport centering on desktop and 390px
 mobile, equal typography across all text copies, intrinsic height changes,
@@ -74,7 +94,7 @@ composition holds past the release time and evaporates once committed, no
 sooner than its hold; a candidate with its caret inside writes every letter
 it shows; undo with the caret elsewhere keeps the identity of the text it
 restores; and a letter typed over the same evaporated letter writes ink.
-An emulated touch visitor's load leaves the field unfocused. The 35 tuning values are checked
+An emulated touch visitor's load leaves the field unfocused. The 36 tuning values are checked
 against the native fields and renderer: type edits need fresh painted keys,
 spacing must replay fewer grains into the same pool without changing sprite
 size, and pointer response must change the measured drift.

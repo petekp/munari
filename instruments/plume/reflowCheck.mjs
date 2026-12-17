@@ -2,10 +2,7 @@
 // when later typing reflows the text. run.mjs types the first word.
 import { inFlightCentroid } from './cloudProbe.mjs'
 import { holdFlights, letGoFlights } from './flightHold.mjs'
-
-function requireThat(condition, message) {
-  if (!condition) throw new Error(message)
-}
+import { requireThat } from './session.mjs'
 
 // Smoke in flight, measured 2026-12-15 on the M2: typing more on the same
 // line moved a word's smoke +42 to +44 px, and starting a new line moved it

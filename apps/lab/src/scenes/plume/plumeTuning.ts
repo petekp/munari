@@ -57,6 +57,7 @@ export interface PlumeTuning {
   sparkAmount: number
   ghostOpacity: number
   ghostBlur: number
+  traceOpacity: number
 }
 
 // The first open and Reset all share one frozen preset. Editing a field
@@ -116,6 +117,10 @@ export const plumeTuning: Readonly<PlumeTuning> = Object.freeze({
   sparkAmount: 0,
   ghostOpacity: 0.06,
   ghostBlur: 5,
+  /** Evaporated letters stay this faint while the field has focus, so the
+   * caret's place among them is readable. 22% is the level Pete picked
+   * from the 2026-12-15 choices page. */
+  traceOpacity: 0.22,
 })
 
 export const defaultPlumeEffects: Readonly<PlumeEffects> = Object.freeze({
@@ -267,6 +272,7 @@ export const PLUME_GROUPS: readonly PlumeControlGroup[] = [
       { key: 'sparkAmount', label: 'Spark amount', min: 0, max: 0.5, step: 0.005, unit: '%', displayScale: 100 },
       { key: 'ghostOpacity', label: 'Ghost opacity', min: 0, max: 0.5, step: 0.01, unit: '%', displayScale: 100 },
       { key: 'ghostBlur', label: 'Ghost blur', min: 0, max: 8, step: 0.1, unit: 'px' },
+      { key: 'traceOpacity', label: 'Trace opacity', min: 0, max: 0.5, step: 0.01, unit: '%', displayScale: 100 },
     ],
   },
 ]

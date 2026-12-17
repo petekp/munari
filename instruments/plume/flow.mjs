@@ -1,5 +1,5 @@
-// Plume flow gate — typed text becomes visible smoke, the smoke ends, and
-// Restore replays the same ink, on whichever renderer backend runs it.
+// Plume flow gate — typed text becomes visible smoke, the smoke ends and
+// the field empties, and Restore replays the same ink, on whichever renderer backend runs it.
 //
 // CI runs this on WebGPU and on three's WebGL 2 backend. The full gate
 // (run.mjs) asserts pixel shapes, timing and layout with thresholds measured
@@ -17,8 +17,8 @@ import { plumeTuning } from '../../apps/lab/src/scenes/plume/plumeTuning.ts'
 import { installReader } from './canvasReader.mjs'
 import { readCloud, requireStoppedCloud, sampleAlignedFlight, sampleFlight, waitForCloud } from './cloudProbe.mjs'
 import { restoreWatched, whileHeld } from './flightHold.mjs'
-import { capable, chromePath, enterText, errors, labUrl, launch, openPage, requireBackend, restoreSelector, skip,
-  startLab, text, waitForGone } from './session.mjs'
+import { capable, chromePath, enterText, errors, inputSelector, labUrl, launch, openPage, requireBackend, requireThat,
+  restoreSelector, skip, startLab, text, waitForEmptied, watchEmptied } from './session.mjs'
 
 // On the M2 (2026-12-16) the replay drew 0.999 to 1.001 of the first flight
 // in 21 runs on WebGPU, WebGL 2 and SwiftShader, up to CPU throttle 4. A
@@ -26,10 +26,6 @@ import { capable, chromePath, enterText, errors, labUrl, launch, openPage, requi
 const REPLAY_FLOOR = 0.95
 let browser
 let server
-
-function requireThat(condition, message) {
-  if (!condition) throw new Error(message)
-}
 
 async function run() {
   if (!chromePath) return skip('plume flow', 'no Chrome executable found (set CHROME_PATH)')
@@ -43,14 +39,18 @@ async function run() {
   await installReader(page)
 
   // Held from before the first key, so every typed word is still in the pool
-  // when it is read, however slowly the runner sends the words.
+  // when it is read, however slowly the runner sends the words. The emptying
+  // watch starts inside the hold, since the page can empty in the first
+  // frame after the hold ends.
   const { before, frames, aligned } = await whileHeld(page, async () => {
     await enterText(page, text)
     await waitForCloud(page)
     const before = await readCloud(page)
     const samples = []
     for (const age of [0.5, 2, 4]) samples.push(await sampleFlight(page, age, `flight-${age}s`))
-    return { before, frames: samples, aligned: await sampleAlignedFlight(page, 0.5, 'flight-aligned-0.5s') }
+    const aligned = await sampleAlignedFlight(page, 0.5, 'flight-aligned-0.5s')
+    await watchEmptied(page)
+    return { before, frames: samples, aligned }
   })
   const drawn = [...frames, aligned]
   requireThat(drawn.every((frame) => frame.visible > 150 && frame.width > 80 && frame.height > 35),
@@ -58,13 +58,20 @@ async function run() {
   requireThat(drawn.every((frame) => frame.alphaViolations === 0),
     `particle tint broke premultiplied alpha: ${JSON.stringify(drawn)}`)
 
-  await waitForGone(page)
+  await waitForEmptied(page)
   const gone = await sampleFlight(page, plumeTuning.durationMs / 1000, 'gone')
   requireThat(gone.totalAlpha === 0, `finished ink left canvas pixels: ${JSON.stringify(gone)}`)
   await requireStoppedCloud(page, 'gone')
 
-  const { replay, replayFrame } = await restoreWatched(page, restoreSelector, async () =>
-    ({ replay: await readCloud(page), replayFrame: await sampleFlight(page, 0.5, 'replay') }))
+  const { replay, replayFrame } = await restoreWatched(page, restoreSelector, async () => {
+    await page.waitForFunction(({ selector, value }) => document.querySelector(selector)?.value === value,
+      { timeout: 3000 }, { selector: inputSelector, value: text }).catch(() => {
+      throw new Error('Restore replayed smoke but did not bring the text back into the field')
+    })
+    const sampled = { replay: await readCloud(page), replayFrame: await sampleFlight(page, 0.5, 'replay') }
+    await watchEmptied(page)
+    return sampled
+  })
   requireThat(replay.geometry === before.geometry && replay.count === before.count,
     `Restore did not refill the same pool with the same ink: ${JSON.stringify({ before, replay })}`)
   // The replay leaves all at once, so it is compared with the first flight
@@ -74,6 +81,11 @@ async function run() {
     replayFrame.alphaViolations === 0,
   `Restore did not replay all the ink as a valid cloud: ${JSON.stringify({ replay: replayFrame, first: aligned })}`)
   await requireStoppedCloud(page, 'replay')
+  // Restore leaves focus on the panel, so the replayed text must empty
+  // without the field's focus, and the new field must not take it.
+  await waitForEmptied(page)
+  requireThat(await page.evaluate(() => !document.activeElement?.matches('textarea.plume-input')),
+    'the emptying after Restore took focus from the panel')
   requireThat(errors.length === 0, `browser errors: ${errors.join('\n')}`)
   console.log(`plume flow PASSED: ${frames.map((frame) => `${frame.age.toFixed(2)}s ${frame.visible}px`).join(', ')}; ` +
     `nothing left at ${gone.age.toFixed(2)}s; replay ${replayFrame.visible}px in the same pool, ` +

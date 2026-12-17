@@ -4,15 +4,18 @@
 // plain DOM mirror owns readable pixels. A separate parked mirror supplies
 // ink, copied once into the GPU pool in the frame a word's hold has expired
 // and a capture shows it where the mirror does; the mirror hides it in that
-// same frame. No renderer is asked to imitate text editing.
+// same frame, or while the field has focus leaves it faint in place, so the
+// caret never sits among invisible letters. No renderer is asked to imitate
+// text editing. Once every unit has gone, the page empties.
 //
 // The fault behind the three layers, measured in docs/authoring.md: a focused
 // field repaints its source about twice per second from caret blink alone.
 // Keeping the field outside the capture preserves idle paint and prevents a
 // shader from becoming the accessibility tree. Ownership: this file owns the
-// React wiring and DOM. plumeLaw owns unit time, plumeParticles owns when
-// units release, plumePoolLaw owns release order and placement, plumeCloud
-// owns grains and their ink, and plumeNodes owns their motion.
+// React wiring and DOM. plumeLaw owns unit time, plumeStage the page clock
+// and stage box, plumeParticles owns when units release, plumePoolLaw owns
+// release order and placement, plumeCloud owns grains and their ink, and
+// plumeNodes owns their motion.
 
 import {
   useCallback,
@@ -31,11 +34,12 @@ import {
 } from '@petepetrash/munari'
 import { showChrome } from '../../bareMode'
 import { PlumeCopy, type PlumeStyle } from './plumeCopy'
+import { useKeyboardFocus } from './plumeFocus'
 import { PlumeFrames } from './plumeFrames'
+import { useStageBox, useTimeline } from './plumeStage'
 import {
   OPEN_HOLD,
   armOpenUnits,
-  nextTimelineBoundary,
   rearmUnits,
   reconcileUnits,
   unitPhase,
@@ -48,7 +52,6 @@ import {
   PlumeParticles,
   type PlumeRig,
   type Release,
-  type StageBox,
 } from './plumeParticles'
 import { PlumeTweaks } from './plumeTweaks'
 import {
@@ -75,55 +78,16 @@ declare global {
 // press anywhere else on the page is a press on the paper.
 const CHROME_SELECTOR = 'textarea, input, select, button, a, label, summary, [tabindex], [data-plume-controls]'
 
+// Whitespace alone makes no unit, so it neither replaces the cleared text
+// nor waits to be cleared.
+function holdsText(value: string): boolean {
+  return value.trim() !== ''
+}
+
 interface TextLedger {
   readonly value: string
   readonly units: readonly TimedUnit[]
   readonly nextId: number
-}
-
-function useTimeline(units: readonly TimedUnit[], durationMs: number): number {
-  const [now, setNow] = useState(() => performance.now())
-  useEffect(() => {
-    const boundary = nextTimelineBoundary(units, now, durationMs)
-    if (boundary === null) return
-    const wait = Math.max(0, boundary - performance.now() + 8)
-    const timer = window.setTimeout(() => setNow(performance.now()), wait)
-    return () => window.clearTimeout(timer)
-  }, [units, now, durationMs])
-  return now
-}
-
-function useStageBox(ref: React.RefObject<HTMLElement | null>): StageBox | null {
-  const [box, setBox] = useState<StageBox | null>(null)
-  useLayoutEffect(() => {
-    const element = ref.current
-    if (!element) return
-    let alive = true
-    const measure = () => {
-      if (!alive) return
-      const rect = element.getBoundingClientRect()
-      if (rect.width <= 0 || rect.height <= 0) return
-      const next = {
-        width: rect.width,
-        height: rect.height,
-        left: rect.left,
-        top: rect.top,
-      }
-      setBox((current) => current && current.width === next.width && current.height === next.height &&
-        current.left === next.left && current.top === next.top ? current : next)
-    }
-    measure()
-    void document.fonts.ready.then(measure)
-    const observer = new ResizeObserver(measure)
-    observer.observe(element)
-    window.addEventListener('resize', measure)
-    return () => {
-      alive = false
-      observer.disconnect()
-      window.removeEventListener('resize', measure)
-    }
-  }, [ref])
-  return box
 }
 
 export function PlumeApp() {
@@ -193,18 +157,42 @@ export function PlumeApp() {
   // redo, a drop and an autocorrect replacement change text away from the
   // selection, so they leave the caret as the only bound.
   const editStart = useRef<number | null>(null)
+  // The sheet listens, so the field it replaces on each emptying is heard.
+  // Chrome keeps one undo history per page: past the field's own steps,
+  // Undo edits the panel's last number. A cancelled Undo stays on top of
+  // that history, so cancelling it would block every later Undo.
   useEffect(() => {
-    const input = field.current
-    if (!input) return
+    const host = sheet.current
+    if (!host) return
     const noteStart = (event: InputEvent) => {
+      const input = field.current
+      if (event.target !== input || !input) return
       const editsAtSelection = !/^history|Drop$|^deleteByDrag$|^insertReplacementText$/.test(event.inputType)
       editStart.current = editsAtSelection ? input.selectionStart : null
     }
-    input.addEventListener('beforeinput', noteStart)
-    return () => input.removeEventListener('beforeinput', noteStart)
+    host.addEventListener('beforeinput', noteStart)
+    return () => host.removeEventListener('beforeinput', noteStart)
   }, [])
+  // A selection in the field holds the page's emptying, so text selected to
+  // copy or replace never vanishes under it. selectionchange arrives after
+  // the selection moves, so the emptying reads the field itself; the state
+  // only runs the emptying again once the selection closes.
+  const [selecting, setSelecting] = useState(false)
+  const selectionOpen = useCallback(() => {
+    const input = field.current
+    return input !== null && document.activeElement === input && input.selectionStart !== input.selectionEnd
+  }, [])
+  useEffect(() => {
+    const note = () => setSelecting(selectionOpen())
+    document.addEventListener('selectionchange', note)
+    return () => document.removeEventListener('selectionchange', note)
+  }, [selectionOpen])
+  // The text the page last emptied, kept until committed text replaces it.
+  // An IME's provisional text can still be cancelled, so it does not.
+  const cleared = useRef('')
   const changeText = useCallback((value: string, caret: number) => {
     const open = composition.current
+    if (!open && holdsText(value)) cleared.current = ''
     const holdMs = open ? OPEN_HOLD : tuning.holdMs
     const typedAt = editStart.current ?? caret
     editStart.current = null
@@ -226,25 +214,96 @@ export function PlumeApp() {
     })
   }, [tuning.holdMs, tuning.releaseUnit])
 
-  const endComposition = useCallback(() => {
+  // The committed text is the event's: Safari and Firefox end a composition
+  // before the input that removes a cancelled one from the field.
+  const endComposition = useCallback((committed: string) => {
     composition.current = null
+    if (holdsText(committed)) cleared.current = ''
     const endedAt = performance.now()
     setLedger((current) => ({ ...current, units: armOpenUnits(current.units, endedAt, tuning.holdMs) }))
   }, [tuning.holdMs])
 
-  const restore = useCallback(() => {
-    setLedger((current) => ({
-      ...current,
-      units: rearmUnits(current.units, performance.now(), tuning.holdMs),
-    }))
-  }, [tuning.holdMs])
+  // Whenever script replaces the field's text, a new textarea takes it, so
+  // Undo stops there: Chrome keeps a field's undo history when script sets
+  // its value, and a new element starts with none. Kept, the old steps take
+  // Undo and Redo presses with no visible change in this scene, and in a bare
+  // textarea Redo writes the old text back (M2, 2026-12-17). Focus moves to
+  // it if the old one had it. While the page has no focus it waits for the
+  // window's return, so a framed scene never takes focus from the site
+  // around it. A composition or edit open in the old element ends with it.
+  const [fieldVersion, setFieldVersion] = useState(0)
+  const refocus = useRef<'now' | 'on-return' | null>(null)
+  const replaceField = useCallback(() => {
+    composition.current = null
+    editStart.current = null
+    const focused = document.activeElement === field.current
+    refocus.current = !focused ? null : document.hasFocus() ? 'now' : 'on-return'
+    setFieldVersion((version) => version + 1)
+    setScrollTop(0)
+  }, [])
+  useLayoutEffect(() => {
+    const when = refocus.current
+    refocus.current = null
+    const focusField = () => field.current?.focus({ preventScroll: true })
+    if (when === 'now') focusField()
+    if (when !== 'on-return') return
+    let timer = 0
+    const focusOnReturn = () => {
+      window.clearTimeout(timer)
+      timer = window.setTimeout(() => {
+        if (!document.hasFocus()) return
+        window.removeEventListener('focus', focusOnReturn)
+        if (document.activeElement === document.body) focusField()
+      })
+    }
+    window.addEventListener('focus', focusOnReturn)
+    return () => {
+      window.removeEventListener('focus', focusOnReturn)
+      window.clearTimeout(timer)
+    }
+  }, [fieldVersion])
 
-  const clear = useCallback(() => {
+  // Restore, an effect switch, a tuning change and Reset all replay the
+  // field's text, or once the page has emptied, the text it cleared. Text
+  // taken from the clear is split again under the tuning of the moment.
+  const replay = useCallback((next: PlumeTuning, resplit: boolean) => {
+    const stashed = cleared.current
+    cleared.current = ''
+    if (!holdsText(ledger.value) && stashed !== '') replaceField()
+    const at = performance.now()
+    setLedger((current) => {
+      const value = holdsText(current.value) ? current.value : stashed || current.value
+      if (!resplit && value === current.value) {
+        return { ...current, units: rearmUnits(current.units, at, next.holdMs) }
+      }
+      const reconciled = reconcileUnits([], value, next.releaseUnit, at, next.holdMs, current.nextId)
+      return { value, units: reconciled.units, nextId: reconciled.nextId }
+    })
+  }, [ledger.value, replaceField])
+  const restore = useCallback(() => replay(tuning, false), [replay, tuning])
+
+  // Clear discards the text. The page's own emptying keeps it for a replay.
+  const empty = useCallback((keep: boolean) => {
+    cleared.current = keep ? ledger.value : ''
+    replaceField()
     setLedger((current) => ({ ...current, value: '', units: [] }))
     setReleased(new Map())
     setClearCount((count) => count + 1)
-    setScrollTop(0)
-  }, [])
+    setSelecting(false)
+  }, [ledger.value, replaceField])
+  const clear = useCallback(() => empty(false), [empty])
+
+  // Once every unit has gone, the page empties, so the next letter starts a
+  // fresh centered line instead of landing among invisible ones. An open
+  // composition and a selection hold it. It runs before paint, so no key
+  // press lands between the render that finished the text and the emptying.
+  const finished = ledger.units.length > 0 && !animating &&
+    ledger.units.every((unit) => phaseOf(unit) === 'gone')
+  useLayoutEffect(() => {
+    if (!finished || composition.current) return
+    if (selectionOpen()) setSelecting(true)
+    else empty(true)
+  }, [empty, finished, ledger, selecting, selectionOpen])
 
   const toggle = useCallback((key: keyof PlumeEffects) => {
     setEffects((current) => ({ ...current, [key]: !current[key] }))
@@ -253,82 +312,19 @@ export function PlumeApp() {
 
   const changeTuning = useCallback((next: PlumeTuning) => {
     const recapture = CAPTURE_TUNING_KEYS.some((key) => next[key] !== tuning[key])
-    const replay = recapture || REPLAY_TUNING_KEYS.some((key) => next[key] !== tuning[key])
+    const replays = recapture || REPLAY_TUNING_KEYS.some((key) => next[key] !== tuning[key])
     setTuning(next)
-    if (!replay && animating) return
-    const editedAt = performance.now()
-    setLedger((current) => {
-      if (!recapture) return { ...current, units: rearmUnits(current.units, editedAt, next.holdMs) }
-      const reconciled = reconcileUnits([], current.value, next.releaseUnit, editedAt, next.holdMs, current.nextId)
-      return { ...current, units: reconciled.units, nextId: reconciled.nextId }
-    })
-  }, [animating, tuning])
+    if (!replays && animating) return
+    replay(next, recapture)
+  }, [animating, replay, tuning])
 
   const reset = useCallback(() => {
     setEffects(defaultPlumeEffects)
     setTuning(plumeTuning)
-    setLedger((current) => {
-      const reconciled = reconcileUnits([], current.value, plumeTuning.releaseUnit,
-        performance.now(), plumeTuning.holdMs, current.nextId)
-      return { ...current, units: reconciled.units, nextId: reconciled.nextId }
-    })
-  }, [])
+    replay(plumeTuning, true)
+  }, [replay])
 
-  // A text field matches :focus-visible on a click as well, so the ring
-  // follows how focus arrived: a key press shows it; a press or the load
-  // focus below does not. The site shows this page in a frame, and Tab in
-  // the page around it reaches the field with no key press this window
-  // sees. Focus that comes back to the window with no press in it counts as
-  // a key's, so an app switch's return also draws the ring.
-  const [keyboardFocus, setKeyboardFocus] = useState(false)
-  const lastInput = useRef<'key' | 'pointer'>('key')
-  const pressedSinceLeave = useRef(false)
-  useEffect(() => {
-    // Typing in the field moves no focus, so it says nothing of how focus came.
-    const noteKey = (event: KeyboardEvent) => { if (event.target !== field.current) lastInput.current = 'key' }
-    // A press in the field it already holds moves no focus, so the ring a
-    // key gave it would stay through the press.
-    const notePointer = () => {
-      pressedSinceLeave.current = true
-      lastInput.current = 'pointer'
-      setKeyboardFocus(false)
-    }
-    const noteLeave = () => { pressedSinceLeave.current = false }
-    // The window's focus event and the field's can come in either order.
-    const noteReturn = () => {
-      if (!pressedSinceLeave.current) lastInput.current = 'key'
-      if (document.activeElement === field.current) setKeyboardFocus(lastInput.current === 'key')
-    }
-    window.addEventListener('keydown', noteKey, true)
-    window.addEventListener('pointerdown', notePointer, true)
-    window.addEventListener('blur', noteLeave)
-    window.addEventListener('focus', noteReturn)
-    return () => {
-      window.removeEventListener('keydown', noteKey, true)
-      window.removeEventListener('pointerdown', notePointer, true)
-      window.removeEventListener('blur', noteLeave)
-      window.removeEventListener('focus', noteReturn)
-    }
-  }, [])
-
-  // A visitor with a mouse or trackpad can type at once, after the opening
-  // line. A touch visitor is left alone: focus there opens the keyboard over
-  // the stage before they have seen it.
-  useEffect(() => {
-    const input = field.current
-    const pointerCanHover = window.matchMedia('(hover: hover) and (pointer: fine)').matches
-    if (!input || !pointerCanHover) return
-    // Focus taken here is a pointer's, also in the site's frame, where it
-    // brings the frame's window its focus event. A window that did not get
-    // focus, as in a background tab or behind the address bar, gets it
-    // later with no press to tell a click on the tab from a key: that
-    // arrival draws the ring, as a return from another app does.
-    lastInput.current = 'pointer'
-    pressedSinceLeave.current = true
-    input.focus({ preventScroll: true })
-    pressedSinceLeave.current = document.hasFocus()
-    input.setSelectionRange(input.value.length, input.value.length)
-  }, [])
+  const { keyboardFocus, noteFocus, noteBlur } = useKeyboardFocus(field)
 
   // The whole stage is the writing surface: a press on empty paper writes
   // into the field instead of moving focus to the page. The tuning panel is
@@ -359,6 +355,7 @@ export function PlumeApp() {
     '--plume-text-width': `${tuning.textWidth}px`,
     '--plume-ghost-opacity': tuning.ghostOpacity,
     '--plume-ghost-blur': `${tuning.ghostBlur}px`,
+    '--plume-trace-opacity': tuning.traceOpacity,
     backgroundColor: tuning.backgroundColor,
   }
   const captureContent = (
@@ -381,8 +378,9 @@ export function PlumeApp() {
     >
       <section className="plume-work" aria-label="evaporating writing surface">
         <div ref={sheet} className="plume-sheet" data-keyboard-focus={keyboardFocus || undefined}>
-          {/* The retained text sizes the centered field even after its ink
-              fades. The final zero-width glyph preserves a trailing line. */}
+          {/* The retained text sizes the centered field after its ink fades,
+              until the page empties. The final zero-width glyph preserves a
+              trailing line. */}
           <div className="plume-measure plume-copy" style={typeStyle} aria-hidden="true">{ledger.value}{'\u200B'}</div>
           <PlumeCopy
             value={ledger.value}
@@ -393,6 +391,7 @@ export function PlumeApp() {
             typeStyle={typeStyle}
           />
           <textarea
+            key={fieldVersion}
             ref={field}
             className="plume-input plume-copy"
             style={typeStyle}
@@ -405,17 +404,17 @@ export function PlumeApp() {
               const input = event.currentTarget
               composition.current = { start: input.selectionStart, tail: input.value.length - input.selectionEnd }
             }}
-            onCompositionEnd={endComposition}
+            onCompositionEnd={(event) => endComposition(event.data)}
             onScroll={(event) => setScrollTop(event.currentTarget.scrollTop)}
-            onFocus={() => setKeyboardFocus(lastInput.current === 'key')}
-            onBlur={() => setKeyboardFocus(false)}
+            onFocus={noteFocus}
+            onBlur={() => { noteBlur(); setSelecting(false) }}
             aria-label="Write words that evaporate"
             aria-describedby="plume-note"
             maxLength={720}
             spellCheck={false}
             autoCapitalize="sentences"
           />
-          <p id="plume-note" className="plume-note">What you type turns to particles a moment later.</p>
+          <p id="plume-note" className="plume-note">What you type turns to particles a moment later. Once it has all gone, the field empties.</p>
         </div>
       </section>
 
@@ -425,8 +424,9 @@ export function PlumeApp() {
 
       {supported && box ? (
         <>
-          {/* The copy is written from the page's own field and cleared from the
-              tweak panel — input that never lands on the captured content. */}
+          {/* The copy is written from the page's own field and cleared by the
+              page or its tweak panel — input that never lands on the captured
+              content. */}
           <CaptureContent capture={inkCapture} size={[box.width, box.height]} live
             resolution={Math.min(3.4, Math.max(2, 3600 / box.width))}>
             {captureContent}

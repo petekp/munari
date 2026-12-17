@@ -18,9 +18,7 @@
 // that caret, a candidate "Xome" over a selected, evaporated "Some" left
 // "ome" as untouched text, still evaporated, while it was being composed.
 
-function requireThat(condition, message) {
-  if (!condition) throw new Error(message)
-}
+import { requireThat } from './session.mjs'
 
 const COMPOSED = 'か'
 

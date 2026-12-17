@@ -8,10 +8,7 @@ import { readCloud, sampleFlight, waitForCloud, waitForReplay } from './cloudPro
 import { holdFlights, letGoFlights, whileHeld } from './flightHold.mjs'
 import { act, revealControl, setPanelOpen } from './panelDriver.mjs'
 import { readTuningState } from './tuningState.mjs'
-
-function requireThat(condition, message) {
-  if (!condition) throw new Error(message)
-}
+import { requireThat } from './session.mjs'
 
 // Non-whitespace grapheme clusters: what character mode must produce one
 // anchor and one clock for.

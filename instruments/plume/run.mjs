@@ -1,8 +1,9 @@
 // Plume gate — native text survives its ink becoming separate particles.
 //
-// The law: evaporation changes pixels, not the textarea's value or caret.
-// Restore must refill the existing grain pool and replay the same ink, and
-// smoke already in flight must not move when later typing reflows the text.
+// The law: evaporation changes pixels, not the textarea's value or caret,
+// until every unit has gone; then the field empties, and Restore brings the
+// text back into the same pool with the same ink. Smoke in flight must not
+// move when later typing reflows the text.
 // On 2026-08-30 the old 3px quads stretched 22–40 times along their travel,
 // producing long threads. This gate measures isolated sprites from the real
 // shader, not a JavaScript copy of its motion, and keeps full-cloud images.
@@ -15,21 +16,22 @@
 // (204 over alpha 102 read back as 102, measured 2026-10-09, Chrome on
 // macOS), which would hide the very halo the alpha clause rejects.
 
-import { mkdir } from 'node:fs/promises'
-import path from 'node:path'
-import { defaultPlumeEffects, PLUME_GROUPS, plumeTuning } from '../../apps/lab/src/scenes/plume/plumeTuning.ts'
+import { PLUME_GROUPS, plumeTuning } from '../../apps/lab/src/scenes/plume/plumeTuning.ts'
 import { copiesMatch, readPlainLayout } from './plainLayout.mjs'
 import { installReader } from './canvasReader.mjs'
-import { artifactDirectory, readCloud, requireStoppedCloud, sampleFlight, waitForCloud } from './cloudProbe.mjs'
+import { capturePage, readCloud, sampleFlight, waitForCloud } from './cloudProbe.mjs'
 import { restoreWatched, whileHeld } from './flightHold.mjs'
 import { hexRgb, hueGap, hueOf, meanInk } from './colour.mjs'
 import { verifyComposition } from './compositionCheck.mjs'
 import { verifyFocus } from './focusCheck.mjs'
 import { verifyReflow } from './reflowCheck.mjs'
 import { capable, chromePath, clearSelector, enterText, errors, inputSelector, labUrl, launch, openPage, requireBackend,
-  restoreSelector, skip, startLab, strict, text, waitForGone } from './session.mjs'
+  requireThat, restoreSelector, skip, startLab, strict, text, waitForEmptied, watchEmptied } from './session.mjs'
+import { putCaretAtEnd, requireNativeText, verifyEmptyHistory, verifyTraceAndEmptying, verifyTraceHides,
+  waitForTrace } from './nativeField.mjs'
 import { readTuningState, uniformKeys } from './tuningState.mjs'
 import { verifyCharacterRelease } from './characterCheck.mjs'
+import { verifyShortTimingAndReset } from './lifetimeCheck.mjs'
 import { act, panelSelector, replaceField, revealControl, setNumber, setPanelOpen } from './panelDriver.mjs'
 
 const effects = [
@@ -51,19 +53,10 @@ let browser
 let fallbackBrowser
 let server
 
-function requireThat(condition, message) {
-  if (!condition) throw new Error(message)
-}
-
 function restoreAndSample(page, age, name) {
   return restoreWatched(page, restoreSelector, async () =>
-    ({ replay: await readCloud(page), frame: await sampleFlight(page, age, name) }))
-}
-
-async function capturePage(page, name) {
-  if (!artifactDirectory) return
-  await mkdir(artifactDirectory, { recursive: true })
-  await page.screenshot({ path: path.join(artifactDirectory, `${name}-page.png`) })
+    ({ replay: await readCloud(page), frame: await sampleFlight(page, age, name),
+      value: await page.$eval(inputSelector, (input) => input.value) }))
 }
 
 async function captureHeld(page, name) {
@@ -152,37 +145,6 @@ async function verifyIntrinsicSize(page, captured = true) {
   return { short: short.workHeight, multiple: multiple.workHeight, long: overflow.workHeight, scroll: scrolled.scrollTop }
 }
 
-async function putCaretAtEnd(page) {
-  await page.click(inputSelector)
-  const modifier = await page.evaluate(() => navigator.platform.includes('Mac') ? 'Meta' : 'Control')
-  await page.keyboard.down(modifier)
-  // Headless macOS does not always translate synthetic Cmd+A through its
-  // platform shortcut map. This is Chromium's native editor command, not
-  // a selection mutation on the application node.
-  await page.keyboard.press('KeyA', { commands: ['SelectAll'] })
-  await page.keyboard.up(modifier)
-  await page.keyboard.press('ArrowRight')
-  requireThat(await page.$eval(inputSelector, (input) => document.activeElement === input &&
-    input.selectionStart === input.value.length && input.selectionEnd === input.value.length),
-  'native Select All and Arrow Right did not put the caret at the end')
-}
-
-async function requireNativeText(page, value, focused = true) {
-  const native = await page.$eval(inputSelector, (input) => ({
-    value: input.value,
-    start: input.selectionStart,
-    end: input.selectionEnd,
-    focused: document.activeElement === input,
-    count: document.querySelectorAll('textarea.plume-input').length,
-    underCanvas: input.closest('canvas') !== null,
-  }))
-  requireThat(native.value === value && native.count === 1 && !native.underCanvas,
-    `the native textarea changed ownership or value: ${JSON.stringify(native)}`)
-  if (focused) requireThat(native.focused && native.start === value.length && native.end === value.length,
-    `evaporation moved the native caret: ${JSON.stringify(native)}`)
-  return native
-}
-
 async function verifyEffects(page) {
   await setPanelOpen(page, true)
   const labels = await page.$$eval('[data-plume-effect]', (items) => items.map((item) => item.closest('label').textContent.trim()))
@@ -257,14 +219,6 @@ async function samplePointerResponse(page, damping) {
   const initialError = Math.abs(before.wind[0] + 0.8)
   requireThat(initialError > 0.15, `pointer response had no displacement to measure at ${damping}/s`)
   return { damping, remaining: Math.abs(after.wind + 0.8) / initialError, elapsed: after.elapsed }
-}
-
-async function requireExpiredCloud(page, duration, name) {
-  await waitForGone(page)
-  const frame = await sampleFlight(page, duration, name)
-  requireThat(frame.visible === 0 && frame.alphaViolations === 0,
-    `${name}: particles survived the timeline: ${JSON.stringify(frame)}`)
-  await requireStoppedCloud(page, name)
 }
 
 async function verifyTypeTuning(page) {
@@ -366,29 +320,6 @@ async function verifyCopiedTuning(page, url) {
   await capturePage(page, 'tuned-controls')
 }
 
-async function verifyShortTimingAndReset(page) {
-  const timingIds = (await readTuningState(page)).ids
-  for (const [key, value] of [['holdMs', 100], ['durationMs', 600], ['staggerMs', 1800]]) {
-    await setNumber(page, key, value)
-  }
-  await act(page, restoreSelector)
-  const timing = await readTuningState(page)
-  requireThat(timing.duration === 0.6 && timing.stagger === 1.8 && timing.ids.join('|') === timingIds.join('|'),
-    `timing changes lost word identity or stored units: ${JSON.stringify(timing)}`)
-  await requireExpiredCloud(page, 0.6, 'minimum-lifetime')
-  await setPanelOpen(page, true)
-  await page.click('.plume-effects label:nth-of-type(1)')
-  await act(page, '[data-plume-reset]')
-  await waitForCloud(page)
-  await requireTuningDefaults(page)
-  await requireNativeText(page, text, false)
-  await requirePlainLayout(page, 'reset tuning')
-  const restoredEffects = await page.$$eval('[data-plume-effect]', (inputs) => inputs.map((input) => input.checked))
-  requireThat(restoredEffects.length === Object.keys(defaultPlumeEffects).length &&
-    restoredEffects.every((value, index) => value === Object.values(defaultPlumeEffects)[index]),
-    'Reset all did not restore the effect switches')
-}
-
 // Colour retention, measured 2026-08-31: a sprite's base colour is the
 // captured texel's own, recovered by unpremultiplying, not a swatch. Purple
 // ink with tint at 0 must arrive as purple smoke and stay far from the
@@ -433,7 +364,7 @@ async function verifyTuning(page, url) {
   const particles = await whileHeld(page, () => verifyParticleTuning(page))
   await verifyAppearanceTuning(page)
   await verifyCopiedTuning(page, url)
-  await verifyShortTimingAndReset(page)
+  await verifyShortTimingAndReset(page, { text, requireTuningDefaults, requirePlainLayout })
   const color = await verifyColorRetention(page)
   const characters = await verifyCharacterRelease(page,
     { text, inputSelector, clearSelector, restoreSelector, spriteCap: SPRITE_CAP, requirePlainLayout })
@@ -449,18 +380,20 @@ async function verifyMobile(instance, url) {
   await installReader(page)
   await verifyPanel(page)
   const intrinsic = await verifyIntrinsicSize(page)
-  await enterText(page, 'Small particles\nbecome air.')
+  const mobileText = 'Small particles\nbecome air.'
+  await enterText(page, mobileText)
   await waitForCloud(page)
   const layout = await requirePlainLayout(page, '390px mobile')
   const frame = await whileHeld(page, async () => {
     await captureHeld(page, 'mobile-held')
     await waitForCloud(page)
-    return sampleFlight(page, 2, 'mobile-flight-2s')
+    const sampled = await sampleFlight(page, 2, 'mobile-flight-2s')
+    await putCaretAtEnd(page)
+    await requireNativeText(page, mobileText)
+    return sampled
   })
   requireThat(frame.visible > 150 && frame.alphaViolations === 0,
     `mobile ink did not become visible premultiplied particles: ${JSON.stringify(frame)}`)
-  await putCaretAtEnd(page)
-  await requireNativeText(page, 'Small particles\nbecome air.')
   await page.close()
   return { width: layout.width, centerError: layout.centerError, pixels: frame.visible, intrinsic }
 }
@@ -477,19 +410,20 @@ async function verifyFallback(url, headless) {
   await verifyPanel(page)
   await verifyIntrinsicSize(page, false)
   await enterText(page, text)
+  await watchEmptied(page)
   await requirePlainLayout(page, 'no-flag fallback', false)
   await captureHeld(page, 'fallback-held')
   await putCaretAtEnd(page)
   await requireNativeText(page, text)
   requireThat(await page.$('.plume-canvas') === null, 'no-flag route mounted a GPU overlay')
-  await page.waitForFunction(() => {
-    const words = [...document.querySelectorAll('.plume-mirror .plume-word')]
-    return words.length > 0 && words.every((word) =>
-      word.dataset.phase !== 'held' && Number(getComputedStyle(word).opacity) < 0.001)
-  },
-  { timeout: plumeTuning.holdMs + 3000 })
+  await waitForTrace(page, { timeout: plumeTuning.holdMs + 3000 })
   await requireNativeText(page, text)
+  await verifyTraceHides(page)
+  await putCaretAtEnd(page)
+  await requireNativeText(page, text)
+  await waitForEmptied(page, { smoke: false })
   await act(page, restoreSelector)
+  await requireNativeText(page, text, false)
   await page.waitForSelector('.plume-mirror .plume-word[data-phase="held"]')
   await act(page, clearSelector)
   await requireNativeText(page, '', false)
@@ -542,19 +476,23 @@ async function run() {
     sprites.every((sprite) => sprite.alphaViolations === 0),
   `particle tint broke premultiplied alpha: ${JSON.stringify(frames)}`)
   const labels = await verifyEffects(page)
-  await putCaretAtEnd(page)
-  await waitForGone(page)
-  await requireNativeText(page, text)
+  await setNumber(page, 'traceOpacity', 0.4)
+  await verifyTraceAndEmptying(page, text, 0.4)
   const gone = await sampleFlight(page, plumeTuning.durationMs / 1000, 'gone')
   requireThat(gone.visible === 0, `finished ink left ${gone.visible} canvas pixels`)
+  await verifyEmptyHistory(page)
 
-  const { replay, frame: replayFrame } = await restoreAndSample(page, 0.5, 'replay')
+  const { replay, frame: replayFrame, value } = await restoreAndSample(page, 0.5, 'replay')
+  requireThat(value === text, `Restore after the page emptied left ${JSON.stringify(value)}`)
   requireThat(replay.geometry === before.geometry && replay.count === before.count,
     `Restore did not refill the same pool with the same ink: ${JSON.stringify({ before, replay })}`)
   requireThat(replayFrame.visible > 150, 'Restore changed clocks but did not visibly replay ink')
   await act(page, clearSelector)
   await requireNativeText(page, '', false)
   requireThat(await page.$('.plume-mirror .plume-word') === null, 'Clear left words in the mirror')
+  await setNumber(page, 'traceOpacity', plumeTuning.traceOpacity)
+  await act(page, restoreSelector)
+  await requireNativeText(page, '', false)
   await page.waitForFunction(() => window.__plumeCloud().pool.pageMeshes.every((mesh) =>
     mesh.geometry.getAttribute('aRelease').array.every((value) => value >= 1e8)), { timeout: 3000 })
   const tuning = await verifyTuning(page, url)
@@ -567,7 +505,7 @@ async function run() {
   console.log(`plume gate ${fallback ? 'PASSED' : 'PARTIAL'}: ${frames.map((frame) => `${frame.age.toFixed(2)}s ${frame.visible}px`).join(', ')}; ` +
     `${sprites.length} isolated round sprites, longest edge ${Math.max(...sprites.map((sprite) => Math.max(sprite.width, sprite.height)))}px, valid premultiplied alpha; ` +
     `smoke in flight moved ${reflow.sameLine.toFixed(2)}px on a same-line edit and ${reflow.newLine.toFixed(2)}px on a new line; ` +
-    `native value and caret retained; same-pool Restore ${before.last.toFixed(2)} → ${replay.last.toFixed(2)}s; ` +
+    `native value and caret retained; faint focused trace; emptied after the last unit, undo and redo kept it empty; Clear discarded; same-pool Restore ${before.last.toFixed(2)} → ${replay.last.toFixed(2)}s; ` +
     `${labels.join(', ')} controls; Clear; ` +
     `plain centered desktop (${layout.centerError.toFixed(2)}px) and ${mobile.width}px mobile (${mobile.centerError.toFixed(2)}px); ` +
     `intrinsic height ${intrinsic.short.toFixed(1)} → ${intrinsic.multiple.toFixed(1)} → ${intrinsic.long.toFixed(1)}px; ` +
@@ -586,8 +524,8 @@ try {
   await Promise.race([
     run(),
     new Promise((_, reject) => {
-      // 2026-08-31: colour and character clauses made a 75s run 100s.
-      deadline = setTimeout(() => reject(new Error('hard 150s deadline hit')), 150_000)
+      // M2, 2026-12-17: Restore and emptying checks made it 148-152s.
+      deadline = setTimeout(() => reject(new Error('hard 240s deadline hit')), 240_000)
     }),
   ])
 } catch (error) {

@@ -2,7 +2,8 @@
  *
  * Native input, visible ink, measurement, and capture share one type rule.
  * The hidden measurement retains the full text, so evaporation cannot move
- * the writing block. Only its line count or width changes its centered box.
+ * the writing block while any of it remains. Only its line count or width
+ * changes its centered box, and the page's own emptying.
  */
 
 .plume-page {
@@ -147,6 +148,17 @@
     opacity 720ms ease,
     filter 900ms ease,
     transform 900ms ease;
+}
+
+/* While the field has focus, evaporated letters stay faint and in place,
+ * so a caret among them never sits between invisible letters. The page
+ * empties once every unit has gone. */
+.plume-sheet:focus-within .plume-word:not([data-phase='held']) {
+  opacity: var(--plume-trace-opacity, 0.22);
+  color: var(--plume-ink);
+  filter: none;
+  text-shadow: none;
+  transform: none;
 }
 
 @media (max-width: 700px) {

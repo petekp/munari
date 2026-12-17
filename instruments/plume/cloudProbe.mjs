@@ -317,10 +317,16 @@ async function sampleHeldFlight(page, age, name, isolate, align) {
   if (artifactDirectory) {
     await mkdir(artifactDirectory, { recursive: true })
     await writeFile(path.join(artifactDirectory, `${name}-particles.png`), Buffer.from(sample.png, 'base64'))
-    await page.screenshot({ path: path.join(artifactDirectory, `${name}-page.png`) })
+    await capturePage(page, name)
   }
   delete sample.png
   return sample
+}
+
+export async function capturePage(page, name) {
+  if (!artifactDirectory) return
+  await mkdir(artifactDirectory, { recursive: true })
+  await page.screenshot({ path: path.join(artifactDirectory, `${name}-page.png`) })
 }
 
 export function inFlightCentroid(page, pinned) {
@@ -418,5 +424,13 @@ export async function waitForReplay(page, previous, timeout) {
   await page.waitForFunction((previous) => {
     const { releases } = window.__plumeLive()
     return window.__plumeAllReleased() && releases.length > 0 && releases.every((value) => value > previous + 1)
-  }, { timeout }, previous)
+  }, { timeout }, previous).catch(async () => {
+    const state = await page.evaluate(() => ({
+      value: document.querySelector('textarea.plume-input')?.value,
+      phases: [...document.querySelectorAll('.plume-mirror .plume-word')].map((word) => word.dataset.phase),
+      releases: window.__plumeLive().releases,
+      allReleased: window.__plumeAllReleased(),
+    }))
+    throw new Error(`Restore did not replay every word after ${previous}: ${JSON.stringify(state)}`)
+  })
 }
