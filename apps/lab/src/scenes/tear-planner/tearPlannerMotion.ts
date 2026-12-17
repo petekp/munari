@@ -103,14 +103,15 @@ export interface SheetState {
   letGo: boolean
 }
 
-export function createSheetMotion(width: number, height: number) {
+/** A sheet's motion, at rest with page `topIndex` on top. */
+export function createSheetMotion(width: number, height: number, topIndex: 0 | 1 = 0) {
   const corner: Vec = { x: width - 2, y: height - 2 }
   const holesTotal = Math.floor(width / HOLE_PITCH_PX)
   const m: SheetState = {
     width,
     height,
     mode: 'rest',
-    topIndex: 0,
+    topIndex,
     hand: { ...corner },
     handOffset: { x: 0, y: 0 },
     shown: { ...corner },

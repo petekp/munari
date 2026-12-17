@@ -1,9 +1,10 @@
 /* Tear-off planner — a block calendar hung on a plaster wall, lit from the
    upper left. One accent: the calendar red of Sundays and the pencil strike. */
 
-/* A window shorter or narrower than the pad scrolls. A wide window puts the
-   readout beside the pad and slims the board; a narrow one puts the readout
-   above the pad, where a phone shows it with the Tear off button in view. */
+/* A window shorter than the pad scrolls. A wide window puts the readout
+   beside the pad and slims the board; a narrow one puts the readout above the
+   pad, where a phone shows it with the Tear off button in view, and a stage
+   narrower than the full pad gets the compact sheet. */
 .tp-scroller {
   position: absolute;
   inset: 0;
@@ -396,3 +397,54 @@
   .tp-board-year { font-size: 30px; }
   .tp-board-city { margin-top: 0; }
 }
+
+/* ── a phone ───── */
+
+/* A stage narrower than the full pad gets `COMPACT_SHEET` (TearPlannerPage.tsx),
+   312 × 424, on a 336 px board: 12 px of wall either side on a 360 px screen.
+   The readout keeps its place above the pad on one row, and the board slims
+   to 40 px, so the grab corner sits inside a phone browser's page area. The
+   writing stays at 16 px: iPhone Safari zooms the page into a text field set
+   smaller. */
+.tp-scroller[data-compact] .tp-readout {
+  width: 336px;
+  margin-top: 8px;
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  column-gap: 12px;
+  text-align: left;
+}
+.tp-scroller[data-compact] .tp-statement { grid-row: 1; grid-column: 1; font-size: 24px; }
+.tp-scroller[data-compact] .tp-tear { grid-row: 1; grid-column: 2; }
+.tp-scroller[data-compact] .tp-readout-line { grid-row: 2; grid-column: 1 / -1; margin: 4px 0 0; }
+
+.tp-scroller[data-compact] .tp-pad { width: 336px; margin-top: 8px; }
+.tp-scroller[data-compact] .tp-board {
+  width: 336px;
+  height: 40px;
+  flex-direction: row;
+  justify-content: center;
+  align-items: center;
+  gap: 12px;
+  padding-bottom: 0;
+}
+.tp-scroller[data-compact] .tp-hanger { top: 13px; left: 16px; margin-left: 0; }
+.tp-scroller[data-compact] .tp-board-year { font-size: 24px; }
+.tp-scroller[data-compact] .tp-board-city { margin-top: 0; }
+.tp-scroller[data-compact] :is(.tp-binding, .tp-block, .tp-stack-edge) { width: 312px; }
+
+.tp-scroller[data-compact] .tp-sheet { padding: 12px 20px 0; }
+.tp-scroller[data-compact] .tp-sheet-head { font-size: 9px; }
+.tp-scroller[data-compact] .tp-date { height: 100px; margin-top: 4px; }
+.tp-scroller[data-compact] .tp-numeral { font-size: 124px; margin-left: -3px; }
+.tp-scroller[data-compact] .tp-weekday { font-size: 20px; padding-bottom: 8px; }
+.tp-scroller[data-compact] .tp-almanac { gap: 6px; margin-top: 8px; }
+.tp-scroller[data-compact] .tp-almanac dt { font-size: 8px; }
+.tp-scroller[data-compact] .tp-almanac dd { font-size: 11px; margin-top: 3px; }
+.tp-scroller[data-compact] .tp-yearline { margin: 7px 0 9px; font-size: 9px; }
+.tp-scroller[data-compact] .tp-list-title { font-size: 9px; padding-bottom: 5px; }
+.tp-scroller[data-compact] .tp-row { height: 28px; gap: 8px; }
+.tp-scroller[data-compact] .tp-check { width: 14px; height: 14px; }
+.tp-scroller[data-compact] .tp-task { font-size: 16px; }
+.tp-scroller[data-compact] .tp-sheet-foot { font-size: 8px; padding-bottom: 10px; }

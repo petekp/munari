@@ -6,16 +6,29 @@ import { PAD_CITY, type Sheet } from './tearPlannerAlmanac'
 import type { Slots } from './tearPlannerTasks'
 import { GRAB_RADIUS } from './tearPlannerMotion'
 
-export const SHEET_WIDTH = 420
-export const SHEET_HEIGHT = 594
+export interface SheetSize {
+  readonly width: number
+  readonly height: number
+}
+
+/** A sheet on a window wide enough for its 452 px board. */
+export const FULL_SHEET: SheetSize = { width: 420, height: 594 }
+/**
+ * A sheet on a phone. 312 px fits a 360 px screen with its 336 px board, and
+ * 424 px keeps the grab corner inside a phone browser's page area (Pete's
+ * pick of 2026-12-16, from mocks measured at 390 × 844 and 360 × 640).
+ */
+export const COMPACT_SHEET: SheetSize = { width: 312, height: 424 }
 
 export function TearPlannerPage({
+  size,
   sheet,
   slots,
   carriedCount,
   onText,
   onToggle,
 }: {
+  readonly size: SheetSize
   readonly sheet: Sheet
   readonly slots: Slots
   readonly carriedCount: number
@@ -23,7 +36,7 @@ export function TearPlannerPage({
   readonly onToggle: (slot: number) => void
 }) {
   return (
-    <article className="tp-sheet" data-sunday={sheet.isSunday || undefined} style={{ width: SHEET_WIDTH, height: SHEET_HEIGHT }}>
+    <article className="tp-sheet" data-sunday={sheet.isSunday || undefined} style={{ width: size.width, height: size.height }}>
       <header className="tp-sheet-head">
         <span>{sheet.month} {sheet.year}</span>
         <span>Week {sheet.week}</span>

@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import { PERFORATION_SLACK_PX, foldPoint, solveFold, type Fold } from './tearPlannerFoldLaw'
 import { GRAB_RADIUS, createSheetMotion } from './tearPlannerMotion'
-import { SHEET_HEIGHT, SHEET_WIDTH } from './TearPlannerPage'
+import { FULL_SHEET } from './TearPlannerPage'
+
+const { width: SHEET_WIDTH, height: SHEET_HEIGHT } = FULL_SHEET
 
 function settleAfterLift(stepS: number) {
   const sheet = createSheetMotion(600, 800)

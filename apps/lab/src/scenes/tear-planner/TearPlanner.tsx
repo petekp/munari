@@ -28,10 +28,11 @@ import { useSheetGesture } from './tearPlannerGesture'
 import { PadBinding, PadReadout, isFalling, useSheetReading } from './TearPlannerReadout'
 import { PAD_CITY, sheetFor } from './tearPlannerAlmanac'
 import { EMPTY_SLOTS, SEED, carryInto, writeOnBlankLine, type Days, type Slots, type Task } from './tearPlannerTasks'
-import { GrabZone, SHEET_HEIGHT, SHEET_WIDTH, TearPlannerPage } from './TearPlannerPage'
+import { COMPACT_SHEET, FULL_SHEET, GrabZone, TearPlannerPage, type SheetSize } from './TearPlannerPage'
 import './tearPlanner.css'
 
-const SHEET_MESH = tearSheetMeshSegments(SHEET_WIDTH, SHEET_HEIGHT)
+/** The full sheet's 452 px board with 16 px of wall either side; a narrower stage gets the compact sheet. */
+const FULL_PAD_MIN_WIDTH = FULL_SHEET.width + 32 + 2 * 16
 
 const CANVAS_ID = 'munari-tear-planner'
 /** The canvas covers the whole stage, so a window too small for the pad scrolls the stage and the canvas together. */
@@ -60,8 +61,26 @@ function updateTask(days: Days, id: string, change: (task: Task) => Task | null)
   )
 }
 
+/**
+ * The sheet size the stage fits. It reads the scroller's border box, which
+ * keeps its width when a scrollbar comes or goes, so the taller full pad
+ * cannot switch itself back to the compact one.
+ */
+function useSheetSize(scrollerRef: RefObject<HTMLDivElement | null>): SheetSize {
+  const [compact, setCompact] = useState(() => window.innerWidth < FULL_PAD_MIN_WIDTH)
+  useLayoutEffect(() => {
+    const scroller = scrollerRef.current
+    if (!scroller) return
+    const observer = new ResizeObserver(() => setCompact(scroller.offsetWidth < FULL_PAD_MIN_WIDTH))
+    observer.observe(scroller)
+    return () => observer.disconnect()
+  }, [scrollerRef])
+  return compact ? COMPACT_SHEET : FULL_SHEET
+}
+
 function SheetSurface({
   index,
+  size,
   canvasId,
   inScene,
   live,
@@ -70,6 +89,7 @@ function SheetSurface({
   children,
 }: {
   readonly index: 0 | 1
+  readonly size: SheetSize
   readonly canvasId: string
   readonly inScene: boolean
   /** The sheet a visitor works on. The other one is covered or falling, and takes no pointer input. */
@@ -78,7 +98,13 @@ function SheetSurface({
   readonly motion: SheetMotion
   readonly children: React.ReactNode
 }) {
-  const drawnRef = useRef<{ version: number; top: boolean; deformedTop: boolean | null }>({ version: -1, top: false, deformedTop: null })
+  const drawnRef = useRef<{ motion: SheetMotion | null; version: number; top: boolean; deformedTop: boolean | null }>({
+    motion: null,
+    version: -1,
+    top: false,
+    deformedTop: null,
+  })
+  const mesh = useMemo(() => tearSheetMeshSegments(size.width, size.height), [size])
   const onFrame = useCallback(
     (ctx: SurfaceFrameContext<TearPlannerSheetUniforms>) => {
       const moving = motion.advance(ctx.elapsedMs * 0.001, ctx.dtMs * 0.001)
@@ -99,7 +125,12 @@ function SheetSurface({
         rz: fall ? fall.spin : 0,
       })
 
-      const drawn = drawnRef.current
+      let drawn = drawnRef.current
+      // A new motion comes with a new sheet size: its version count starts again.
+      if (drawn.motion !== motion) {
+        drawn = { motion, version: -1, top, deformedTop: null }
+        drawnRef.current = drawn
+      }
       if (drawn.version !== m.version || drawn.top !== top) {
         drawn.version = m.version
         drawn.top = top
@@ -110,24 +141,24 @@ function SheetSurface({
         const over = top ? null : m.fold
         const rollShadowLeft = m.fall ? Math.max(0, 1 - m.fall.age / 0.3) : 1
         ctx.setUniforms({
-          size: [SHEET_WIDTH, SHEET_HEIGHT],
+          size: [size.width, size.height],
           _pad: [0, 0],
           fold: fold ? [fold.nx, fold.ny, fold.s0, fold.r] : [0, 1, 0, 1],
           over: over ? [over.nx, over.ny, over.s0, over.r] : [0, 1, 0, 1],
-          params: [fold ? 1 : 0, top ? m.tearFront : SHEET_WIDTH, over ? rollShadowLeft : 0, 0],
+          params: [fold ? 1 : 0, top ? m.tearFront : size.width, over ? rollShadowLeft : 0, 0],
         })
       }
       return moving
     },
-    [index, motion],
+    [index, motion, size],
   )
 
   return (
     <Surface
       canvasId={canvasId}
       inScene={inScene}
-      size={[SHEET_WIDTH, SHEET_HEIGHT]}
-      segments={SHEET_MESH}
+      size={[size.width, size.height]}
+      segments={mesh}
       material={tearPlannerSheetManifest}
       pointerEvents={live ? 'geometry' : 'none'}
       onFrame={onFrame}
@@ -139,11 +170,13 @@ function SheetSurface({
 }
 
 function FallingDropShadow({
+  size,
   canvasId,
   inScene,
   motion,
   slotRef,
 }: {
+  readonly size: SheetSize
   readonly canvasId: string
   readonly inScene: boolean
   readonly motion: SheetMotion
@@ -154,7 +187,7 @@ function FallingDropShadow({
       const fall = motion.state.fall
       const slot = slotRef.current
       if (!fall || !slot) {
-        ctx.setUniforms({ size: [SHEET_WIDTH, SHEET_HEIGHT], blur: 24, strength: 0 })
+        ctx.setUniforms({ size: [size.width, size.height], blur: 24, strength: 0 })
         return false
       }
       const r = slot.getBoundingClientRect()
@@ -170,13 +203,13 @@ function FallingDropShadow({
         rz: fall.spin,
       })
       ctx.setUniforms({
-        size: [SHEET_WIDTH, SHEET_HEIGHT],
+        size: [size.width, size.height],
         blur: 10 + 34 * away,
         strength: 0.18 * opened * (1 - 0.3 * away),
       })
       return true
     },
-    [motion, slotRef],
+    [motion, slotRef, size],
   )
 
   return (
@@ -186,7 +219,7 @@ function FallingDropShadow({
       inScene={inScene}
       pointerEvents="none"
       placement="manual"
-      size={[SHEET_WIDTH, SHEET_HEIGHT]}
+      size={[size.width, size.height]}
       material={tearPlannerDropShadowManifest}
       onFrame={onFrame}
     >
@@ -200,11 +233,19 @@ export function TearPlannerApp() {
   const canvasId = CANVAS_ID
   const slotRef = useRef<HTMLDivElement>(null)
   const scrollerRef = useRef<HTMLDivElement>(null)
-  const motion = useMemo(() => createSheetMotion(SHEET_WIDTH, SHEET_HEIGHT), [])
+  const size = useSheetSize(scrollerRef)
   const sceneSheets = useRef(new Set<0 | 1>())
   const [scenePresented, setScenePresented] = useState(false)
   const [offset, setOffset] = useState(0)
   const [topIndex, setTopIndex] = useState<0 | 1>(0)
+  // A new size starts a new motion at rest, with the same page on top.
+  const [sized, setSized] = useState(() => ({ size, motion: createSheetMotion(size.width, size.height) }))
+  let motion = sized.motion
+  if (sized.size !== size) {
+    const resized = { size, motion: createSheetMotion(size.width, size.height, topIndex) }
+    setSized(resized)
+    motion = resized.motion
+  }
   const [days, setDays] = useState<Days>(SEED)
 
   const today = sheetFor(offset)
@@ -314,7 +355,13 @@ export function TearPlannerApp() {
   const carrying = tomorrowSlots.filter((t) => t && todayIds.has(t.id)).length
 
   return (
-    <div ref={scrollerRef} className="tp-scroller" data-lift={scenePresented || undefined} data-falling={falling || undefined}>
+    <div
+      ref={scrollerRef}
+      className="tp-scroller"
+      data-compact={size === COMPACT_SHEET || undefined}
+      data-lift={scenePresented || undefined}
+      data-falling={falling || undefined}
+    >
       <SurfaceCanvas
         softwareRendering="allow"
         id={canvasId}
@@ -330,13 +377,14 @@ export function TearPlannerApp() {
               <span className="tp-board-year">{today.year}</span>
               <span className="tp-board-city">Day by day · {PAD_CITY.name}</span>
             </div>
-            <PadBinding motion={motion} offset={offset} />
+            <PadBinding motion={motion} offset={offset} width={size.width} />
             <div className="tp-block">
-              <div ref={slotRef} className="tp-slot" style={{ width: SHEET_WIDTH, height: SHEET_HEIGHT }}>
+              <div ref={slotRef} className="tp-slot" style={{ width: size.width, height: size.height }}>
                 {pages.map((page) => (
                   <div key={page.index} className="tp-layer" data-top={page.isTop || undefined} inert={!page.live}>
                     <SheetSurface
                       index={page.index}
+                      size={size}
                       canvasId={canvasId}
                       inScene={supported}
                       live={page.live}
@@ -344,6 +392,7 @@ export function TearPlannerApp() {
                       motion={motion}
                     >
                       <TearPlannerPage
+                        size={size}
                         sheet={page.sheet}
                         slots={page.slots}
                         carriedCount={page.carried}
@@ -368,7 +417,7 @@ export function TearPlannerApp() {
             carrying={carrying}
             onTear={tearOff}
           />
-          <FallingDropShadow canvasId={canvasId} inScene={supported} motion={motion} slotRef={slotRef} />
+          <FallingDropShadow size={size} canvasId={canvasId} inScene={supported} motion={motion} slotRef={slotRef} />
         </div>
       </SurfaceCanvas>
     </div>

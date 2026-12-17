@@ -14,7 +14,7 @@ import { HOLE_PITCH_PX } from './tearPlannerFoldLaw'
 import type { SheetMotion, SheetReading } from './tearPlannerMotion'
 import type { Sheet } from './tearPlannerAlmanac'
 import { countDone, type Slots } from './tearPlannerTasks'
-import { SHEET_WIDTH } from './TearPlannerPage'
+import { FULL_SHEET } from './TearPlannerPage'
 
 /**
  * A value of the sheet's reading, kept as React state. A reading changes in
@@ -37,12 +37,12 @@ const wholeReading = (reading: SheetReading) => reading
 export const isFalling = (reading: SheetReading) => reading.mode === 'fall'
 const holesTornOf = (reading: SheetReading) => reading.holesTorn
 
-export function PadBinding({ motion, offset }: { readonly motion: SheetMotion; readonly offset: number }) {
+export function PadBinding({ motion, offset, width }: { readonly motion: SheetMotion; readonly offset: number; readonly width: number }) {
   const holesTorn = useSheetReading(motion, holesTornOf)
   return (
     <div className="tp-binding" aria-hidden="true">
-      {offset > 0 && <TornStub width={SHEET_WIDTH} />}
-      {holesTorn > 0 && <TornStub width={Math.min(SHEET_WIDTH, holesTorn * HOLE_PITCH_PX)} />}
+      {offset > 0 && <TornStub width={width} />}
+      {holesTorn > 0 && <TornStub width={Math.min(width, holesTorn * HOLE_PITCH_PX)} />}
     </div>
   )
 }
@@ -84,7 +84,7 @@ export function PadReadout({
 
 const STUB_EDGE = (() => {
   const points = ['0 0', '100% 0']
-  for (let x = SHEET_WIDTH; x >= 0; x -= 1.1) {
+  for (let x = FULL_SHEET.width; x >= 0; x -= 1.1) {
     const fibre = fract(Math.sin(Math.floor(x * 0.9) * 12.9898) * 43758.5453)
     points.push(`${x.toFixed(1)}px ${(3.2 + fibre * 3.6).toFixed(2)}px`)
   }

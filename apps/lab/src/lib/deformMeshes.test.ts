@@ -11,7 +11,7 @@ import { SEAM_CURL, SEAM_MESH_SEGMENTS, curlPlace } from '../scenes/home/homeSea
 import { PAPER_COLUMNS, PAPER_HEIGHT, PAPER_ROWS, PAPER_WIDTH, paperPoint } from '../scenes/light/lightPaperLaw'
 import { NOTE_H, NOTE_MESH_SEGMENTS, NOTE_W, onBody, peeledPoint, wrappedPoint } from '../scenes/review-notes/reviewNotesLaw'
 import { foldPoint, solveFold, tearSheetMeshSegments } from '../scenes/tear-planner/tearPlannerFoldLaw'
-import { SHEET_HEIGHT, SHEET_WIDTH } from '../scenes/tear-planner/TearPlannerPage'
+import { COMPACT_SHEET, FULL_SHEET } from '../scenes/tear-planner/TearPlannerPage'
 import { GENIE_WINDOW_MESH, GENIE_WINDOW_SIZE } from '../scenes/gpu-studio/gpuStudioGenie'
 import { FISHEYE_SIZE, fisheyeRow } from '../scenes/gpu-studio/gpuStudioFisheye'
 import { FISHEYE_DEFAULTS, fisheyeSlope } from '../scenes/fisheye/fisheyeLaw'
@@ -130,12 +130,14 @@ describe('each scene law stays within the mesh tolerance at its mesh', { timeout
     expect(worst).toBeLessThanOrEqual(MESH_TOLERANCE_PX)
   })
 
-  it('tear planner, its corner pulled up and away from a 2 px pull until it tears off', () => {
-    const sheet = { width: SHEET_WIDTH, height: SHEET_HEIGHT }
-    const grab = [SHEET_WIDTH - 2, SHEET_HEIGHT - 2] as const
+  it.each([
+    ['full', FULL_SHEET],
+    ['compact', COMPACT_SHEET],
+  ])('tear planner %s sheet, its corner pulled up and away from a 2 px pull until it tears off', (_name, sheet) => {
+    const grab = [sheet.width - 2, sheet.height - 2] as const
     const poses: MeshPlace[] = []
     for (let degrees = 100; degrees <= 170; degrees += 10) {
-      let tearFront = SHEET_WIDTH
+      let tearFront = sheet.width
       for (let pull = 2; pull <= 700; pull *= 1.4) {
         const angle = (degrees * Math.PI) / 180
         const step = solveFold(grab[0], grab[1], grab[0] + Math.cos(angle) * pull, grab[1] - Math.sin(angle) * pull, tearFront, sheet, true)
@@ -145,7 +147,7 @@ describe('each scene law stays within the mesh tolerance at its mesh', { timeout
       }
     }
     expect(poses.length).toBeGreaterThan(100)
-    expect(worstGap([SHEET_WIDTH, SHEET_HEIGHT], tearSheetMeshSegments(SHEET_WIDTH, SHEET_HEIGHT), poses)).toBeLessThanOrEqual(MESH_TOLERANCE_PX)
+    expect(worstGap([sheet.width, sheet.height], tearSheetMeshSegments(sheet.width, sheet.height), poses)).toBeLessThanOrEqual(MESH_TOLERANCE_PX)
   })
 
   it('frontier peel, at the card sizes the stage allows', () => {

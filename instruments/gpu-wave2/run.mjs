@@ -3,6 +3,9 @@
 // and `?scene=tear-planner`, checks scene presentation, live TearPlanner checkbox/
 // text interaction + Tear-off page transition, a press on the hovered corner
 // lifting the sheet, and zero idle renders after settle, with the corner hovered too.
+// On 390 × 844 and 360 × 640 phones the Tear planner's pad must fit the screen's
+// width, each sheet's content must fit the sheet, and the sheet's grab corner
+// must be on the first screen.
 
 import assert from 'node:assert/strict'
 import path from 'node:path'
@@ -175,6 +178,69 @@ async function checkTearPlanner(browser, baseUrl) {
   }
 }
 
+/** Phone screens the Tear planner pad must fit, in CSS px. */
+const PHONE_VIEWPORTS = [
+  { width: 390, height: 844 },
+  { width: 360, height: 640 },
+]
+
+async function checkTearPlannerOnPhones(browser, baseUrl) {
+  const results = []
+  for (const viewport of PHONE_VIEWPORTS) {
+    const label = `TearPlanner at ${viewport.width} × ${viewport.height}`
+    const { page, errors } = await openGatePage(browser, `${baseUrl}/?scene=tear-planner&bare=1`, { ...viewport, deviceScaleFactor: DPR })
+    try {
+      await waitForCanvasCondition(page, readCanvasStats(page, 'munari-tear-planner'), `${label} first frame`, () => {
+        const slots = [...document.querySelectorAll('[data-gpu-page-slot]')]
+        const s = window.__munari?.gpuStats?.('munari-tear-planner')
+        return slots.length === 2 && s && s.renderCount > 0
+      })
+      const fit = await page.evaluate(() => {
+        const box = (el) => {
+          const r = el.getBoundingClientRect()
+          return { left: r.left, right: r.right, top: r.top, bottom: r.bottom, width: r.width, height: r.height }
+        }
+        const scroller = document.querySelector('.tp-scroller')
+        const slot = document.querySelector('.tp-slot')
+        const board = document.querySelector('.tp-board')
+        const sheets = [...document.querySelectorAll('.tp-sheet')].map((sheet) => {
+          const foot = sheet.querySelector('.tp-sheet-foot')
+          return {
+            sheet: box(sheet),
+            footBottom: foot ? foot.getBoundingClientRect().bottom : Number.POSITIVE_INFINITY,
+            overflowX: sheet.scrollWidth - sheet.clientWidth,
+            overflowY: sheet.scrollHeight - sheet.clientHeight,
+          }
+        })
+        return {
+          innerWidth: window.innerWidth,
+          innerHeight: window.innerHeight,
+          scrollerOverflowX: scroller ? scroller.scrollWidth - scroller.clientWidth : Number.POSITIVE_INFINITY,
+          slot: slot ? box(slot) : null,
+          board: board ? box(board) : null,
+          sheets,
+        }
+      })
+      assert.ok(fit.slot && fit.board, `${label}: missing the sheet slot or the board`)
+      assert.equal(fit.scrollerOverflowX, 0, `${label}: the stage scrolls ${fit.scrollerOverflowX} px sideways`)
+      for (const [name, rect] of [['board', fit.board], ['sheet', fit.slot]]) {
+        assert.ok(rect.left >= 0 && rect.right <= fit.innerWidth, `${label}: the ${name} spans x ${rect.left}–${rect.right}, outside the ${fit.innerWidth} px screen`)
+      }
+      assert.equal(fit.sheets.length, 2, `${label}: expected both live sheets`)
+      for (const sheet of fit.sheets) {
+        assert.ok(sheet.overflowX <= 0 && sheet.overflowY <= 0, `${label}: a sheet's content overflows it by ${sheet.overflowX} × ${sheet.overflowY} px`)
+        assert.ok(sheet.footBottom <= sheet.sheet.bottom + 0.5, `${label}: a sheet's footer ends at ${sheet.footBottom}, below its bottom edge ${sheet.sheet.bottom}`)
+      }
+      assert.ok(fit.slot.bottom <= fit.innerHeight, `${label}: the grab corner sits at y ${fit.slot.bottom}, below the ${fit.innerHeight} px screen`)
+      assert.deepEqual(errors, [], `${label} errors: ${errors.join('; ')}`)
+      results.push({ viewport: `${viewport.width}x${viewport.height}`, sheet: `${fit.slot.width}x${fit.slot.height}`, corner: [fit.slot.right, fit.slot.bottom] })
+    } finally {
+      await page.close()
+    }
+  }
+  return results
+}
+
 const server = await createServer({
   configFile: path.join(labRoot, 'vite.config.ts'),
   root: labRoot,
@@ -201,7 +267,8 @@ try {
   const slider = await checkSlider(browser, baseUrl)
   const fisheye = await checkFisheye(browser, baseUrl)
   const tearPlanner = await checkTearPlanner(browser, baseUrl)
-  console.log(JSON.stringify({ gate: 'gpu-wave2', dpr: DPR, slider, fisheye, tearPlanner }, null, 2))
+  const tearPlannerOnPhones = await checkTearPlannerOnPhones(browser, baseUrl)
+  console.log(JSON.stringify({ gate: 'gpu-wave2', dpr: DPR, slider, fisheye, tearPlanner, tearPlannerOnPhones }, null, 2))
 } finally {
   await browser.close()
   await server.close()
