@@ -90,8 +90,8 @@ import {
 } from './genieTuning'
 import { type GenieFlight } from './genieFlight'
 import { useDeskCentre, type DeskCentre } from './genieDeskCentre'
-import { flightParams, measureFlightBox, retargetFlight } from './genieFlightBox'
-import { deformSheets, sheetSegments } from './genieSheetDeform'
+import { flightParams, measureFlightBox, retargetFlights } from './genieFlightBox'
+import { deformSheets, sheetPlaneArgs } from './genieSheetDeform'
 import { GenieTweakPanel } from './GenieTweaks'
 import { GenieGestures, type Dir, type GestureApi, type WinId } from './GenieGestures'
 import { CANVAS_DPR, FOV, GENIE_CANVAS_ID, PixelPerfect, useCanvasScale } from './GenieCamera'
@@ -584,6 +584,7 @@ function Flight({
   // So a landed flight computes no more drive state.
   const landed = useRef(false)
   const f = air.f
+  const [plane] = useState(() => sheetPlaneArgs(f))
 
   // The pour driver. The ramp is how far the sheet stands from the pose
   // the page copy is in, which is the desk in BOTH directions — a
@@ -746,7 +747,7 @@ function Flight({
         // apart: the raycast returns them all at the same distance, and
         // only the paint order can break that tie.
         userData={{ isGenieSheet: true, win, stack }}
-        geometry={<planeGeometry ref={geoRef} args={[f.w, f.h, ...sheetSegments(f)]} />}
+        geometry={<planeGeometry ref={geoRef} args={plane} />}
         material={
           f.film ? (
             // Draws no pixels of its own. The window's picture is the
@@ -762,6 +763,7 @@ function Flight({
         {f.film && (
           <FilmComposite
             f={f}
+            plane={plane}
             paintName={surfaceNameOf(win)}
             token={f.film.token}
             geometry={filmGeoRef}
@@ -1001,12 +1003,9 @@ export function GenieApp() {
     if (a) return a.direction === 'restoring'
     return dockedSet.has(win)
   }
-  useWindowsOnDesk(deskRef, winRefs, () => {
-    for (const [id, { f }] of flights.current) {
-      const box = measureFlightBox(winRefs.current[id], slotRefs.current[id], deskRef.current, f.shade)
-      if (box) retargetFlight(f, box)
-    }
-  })
+  useWindowsOnDesk(deskRef, winRefs, () =>
+    retargetFlights(flights.current, winRefs.current, slotRefs.current, deskRef.current, deskCentre),
+  )
   // The active window: the last one raised that is still on the desk.
   // Everything behind it dims, which is the oldest signal a stack of
   // windows has for saying which one the keyboard is talking to.

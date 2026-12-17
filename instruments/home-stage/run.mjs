@@ -104,13 +104,16 @@ try {
     for (const error of errors.splice(0)) problems.push(`home at ${phone.width} px: ${error}`)
     for (const demo of DEMOS) {
       const where = `${demo.id} at ${phone.width} px`
-      // Read in the task that chose the demo, before its frame can report ready.
-      const chosen = await page.evaluate((title) => {
+      // React commits the click's update in a microtask, so the read waits
+      // one; a frame cannot report ready before its document loads.
+      const chosen = await page.evaluate(async (title, id) => {
         ;[...document.querySelectorAll('.home-index button')].find((button) => button.querySelector('b')?.textContent === title)?.click()
-        const frame = document.querySelector('iframe.home-stage-frame')
+        await Promise.resolve()
+        const frame = document.querySelector(`iframe.home-stage-frame[src*="scene=${id}&"]`)
         return frame && { loaded: frame.hasAttribute('data-loaded'), inert: frame.inert }
-      }, demo.title)
-      if (chosen && !chosen.loaded && !chosen.inert) problems.push(`${where}: the frame takes focus while it is hidden`)
+      }, demo.title, demo.id)
+      if (!chosen) problems.push(`${where}: no frame showed the chosen demo in the task that chose it, so its hidden state was not read`)
+      else if (!chosen.loaded && !chosen.inert) problems.push(`${where}: the frame takes focus while it is hidden`)
       const ready = await page
         .waitForSelector(`iframe.home-stage-frame[src*="scene=${demo.id}&"][data-loaded]`, { timeout: DEMO_READY_MS })
         .then(() => true, () => false)

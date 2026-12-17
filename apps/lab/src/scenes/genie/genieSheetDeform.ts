@@ -19,6 +19,18 @@ export function sheetSegments(f: GenieFlight): [number, number] {
   return genieMeshSegments(f.w, f.h, f.params.loopRadius)
 }
 
+export type SheetPlaneArgs = [width: number, height: number, widthSegments: number, heightSegments: number]
+
+/** The plane a flight's sheets are built from, read once at takeoff. A
+ *  resize retargets `f.w` and `f.h` mid-flight (genieFlightBox.ts), and
+ *  deformSheets places every vertex from its uv, so the takeoff plane
+ *  serves the new size. Args that followed `f` would make R3F rebuild the
+ *  geometry at the next render, which comes at landing, after the last
+ *  deform: the landed sheet would draw without its squeeze attribute. */
+export function sheetPlaneArgs(f: GenieFlight): SheetPlaneArgs {
+  return [f.w, f.h, ...sheetSegments(f)]
+}
+
 export function deformSheets(
   geometries: readonly (THREE.PlaneGeometry | null)[],
   f: GenieFlight,

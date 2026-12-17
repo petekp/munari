@@ -20,7 +20,7 @@ import { FrameSurface, paintStats, type FrameDrawReceipt } from '@petepetrash/mu
 import { filmPageSheet, probeFilm, REORDER_PROBE } from './genieFilmProbe'
 import type { GenieFlight } from './genieFlight'
 import { FilmCompositeMaterial } from './GenieFilmMaterial'
-import { sheetSegments } from './genieSheetDeform'
+import type { SheetPlaneArgs } from './genieSheetDeform'
 
 /** The film's own box inside the window capture, named on the canvas that
  *  holds it. One key, but the transaction rule is the point: the composite
@@ -30,6 +30,7 @@ const FILM_ANCHORS = ['film'] as const
 
 interface FilmCompositeProps {
   f: GenieFlight
+  plane: SheetPlaneArgs
   /** The name the outer Surface paints under — the paint ledger's key. */
   paintName: string
   token: number
@@ -49,6 +50,7 @@ interface FilmCompositeProps {
  */
 export function FilmComposite({
   f,
+  plane,
   paintName,
   token,
   geometry,
@@ -122,7 +124,7 @@ export function FilmComposite({
       presentation={film.presentation}
       onPresented={onPresented}
     >
-      <planeGeometry ref={geometry} args={[f.w, f.h, ...sheetSegments(f)]} />
+      <planeGeometry ref={geometry} args={plane} />
       <FilmCompositeMaterial
         ref={material}
         chromeTexture={chromeTexture}

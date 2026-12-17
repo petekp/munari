@@ -28,8 +28,8 @@ export interface FlightBox {
 /**
  * Reads the box of the window `win` and its bay `bay` on the desk `desk`.
  * `inner` is the window inside its capture root; the difference between the
- * two boxes is the shade's band. Lifted into the canvas, it is not on the
- * page, and the box keeps `shade`. Null while any of them has no box.
+ * two boxes is the shade's band, and `shade` stands in when the window has
+ * none. Null while any of them has no box.
  */
 export function measureFlightBox(
   win: HTMLElement | null | undefined,
@@ -79,7 +79,24 @@ export const flightParams = (box: FlightBox, loopRadius: number): GenieFlight['p
 })
 
 /** Moves the flight `f` onto `box`, keeping its drive, duration and film. */
-export function retargetFlight(f: GenieFlight, box: FlightBox): void {
+function retargetFlight(f: GenieFlight, box: FlightBox): void {
   Object.assign(f, box.sheet)
   f.params = flightParams(box, f.params.loopRadius)
+}
+
+/** Moves each flight onto its window's box on `desk` as it is now, and
+ *  stores the desk centre those boxes were measured against. */
+export function retargetFlights<K extends string>(
+  flights: Iterable<[K, { f: GenieFlight }]>,
+  windows: Partial<Record<K, HTMLElement | null>>,
+  bays: Partial<Record<K, HTMLElement | null>>,
+  desk: HTMLElement | null,
+  deskCentre: { current: DeskCentre },
+): void {
+  for (const [id, { f }] of flights) {
+    const box = measureFlightBox(windows[id], bays[id], desk, f.shade)
+    if (!box) continue
+    deskCentre.current = box.desk
+    retargetFlight(f, box)
+  }
 }
