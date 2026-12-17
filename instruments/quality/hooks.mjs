@@ -36,11 +36,14 @@ const FILES = [
     file: 'packages/react/src/primitives/surface/finishRig.tsx',
     required: true,
     edits: [[
-      'const target = generator.fromScene(scene, STUDIO_BLUR)',
+      "void bakeScene(renderer, { kind: 'scene', scene }, { blurRadians: STUDIO_BLUR, signal })",
       mark('start') + '\n' +
-        '        const target = generator.fromScene(scene, STUDIO_BLUR, 0.1, 100, { size: ' + Q + '.pmremSize ?? 256 })\n' +
+        "    void bakeScene(renderer, { kind: 'scene', scene }, { blurRadians: STUDIO_BLUR, signal, faceSize: " + Q + '.pmremSize ?? 256 })\n' +
+        '      .then((baked) => {\n' +
         '        ' + mark('cpu') + '\n' +
-        '        void (renderer.backend as any).device?.queue.onSubmittedWorkDone().then(() => ' + mark('gpu') + ')',
+        '        void (renderer.backend as any).device?.queue.onSubmittedWorkDone().then(() => ' + mark('gpu') + ')\n' +
+        '        return baked\n' +
+        '      })',
     ]],
   },
   {

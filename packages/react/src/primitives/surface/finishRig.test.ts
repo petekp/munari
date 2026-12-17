@@ -1,11 +1,11 @@
 import { describe, expect, it, vi } from 'vitest'
 import { WebGPURenderer } from 'three/webgpu'
+import { bakeEnvironment } from '../environment/bakeEnvironment'
 import { createFinishRig, studioLightingOf } from './finishRig'
-import { bakeObjectKey } from './surfacePipelineKey'
 
 describe('createFinishRig', () => {
   it('loads the softbox when a plain key gains a size after connect', async () => {
-    const created = createFinishRig(Object.create(WebGPURenderer.prototype), () => {}, bakeObjectKey)
+    const created = createFinishRig(Object.create(WebGPURenderer.prototype), () => {}, bakeEnvironment)
     created.configure(studioLightingOf({ key: {} }))
     created.connect()
     expect(created.rig.keyKind()).toBe('point')

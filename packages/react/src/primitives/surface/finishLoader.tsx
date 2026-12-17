@@ -22,12 +22,11 @@
 // hands them over (FinishSources): under Vite 8, a lazy module importing a
 // canvas module split the page's eager bundle into several chunks, whose gzip
 // cost more than the deferred code saved (instruments/payload, m2,
-// 2026-11-26). It also hands the rig the canvas's pipeline key for its bakes
-// (`bakeObjectKey`). The rig reaches the key anyway, through
-// surfaceDrawPipelines.ts; this module's static import is what keeps the key
-// in the eager chunk. With the rig importing `prebuildPipelines` instead, the
-// surface entry loaded nine chunks, 7,096 gzip bytes more (gate:payload, m2,
-// 2026-12-02).
+// 2026-11-26). It also hands the rig `bakeEnvironment` for its studio
+// bakes. With the rig importing it instead, the surface entry loaded 6,708
+// gzip bytes more and deferred 1,911 more; handed over, it loads 2,338 more
+// and defers 971 fewer than the rig's own PMREM bake did (gate:payload, m2,
+// 2026-12-16).
 //
 // Ownership: this module owns when the finish code loads, which rig a
 // canvas's finishes read, and what a finish is handed. The rig itself is
@@ -39,6 +38,7 @@ import { useThree } from '@react-three/fiber'
 import { MeshBasicMaterial } from 'three'
 import { WebGPURenderer } from 'three/webgpu'
 
+import { bakeEnvironment } from '../environment/bakeEnvironment'
 import type { FinishRig } from './finishRig'
 import type { FinishSources } from './SurfaceFinishMaterial'
 import { markReadsBackdrop } from './surfaceBackdropReaders'
@@ -47,7 +47,6 @@ import { finishBlends, resolveFinish, type SurfaceFinish } from './surfaceFinish
 import { SurfaceFrameContext } from './surfaceFrame'
 import { isSurfaceLight, type SurfaceLighting } from './surfaceLight'
 import { useMaterialSlot } from './surfaceMaterials'
-import { bakeObjectKey } from './surfacePipelineKey'
 
 // ── the finish code ────────────────────────────────────────────────────
 
@@ -172,7 +171,7 @@ export function FinishRigProvider({ lighting, children }: { readonly lighting: S
   // One rig per renderer: changing `lighting` writes values into it, so an
   // inline `lighting={{…}}` keeps the baked environments across renders.
   const created = useMemo(
-    () => (code && studioLit && gl instanceof WebGPURenderer ? code.createFinishRig(gl, invalidate, bakeObjectKey) : null),
+    () => (code && studioLit && gl instanceof WebGPURenderer ? code.createFinishRig(gl, invalidate, bakeEnvironment) : null),
     [code, gl, invalidate, studioLit],
   )
   useEffect(() => () => created?.dispose(), [created])

@@ -47,7 +47,6 @@ import { PMREMGenerator, type CubeTextureNode, type TextureNode, type WebGPURend
 import { cubeTexture, equirectUV, normalWorldGeometry, texture as textureNode } from 'three/tsl'
 import { withinBakeScope } from '../surface/surfaceBakeScope'
 import { bakeRenderKey, prebuildPipelines } from '../surface/surfaceDrawPipelines'
-import { bakeObjectKey } from '../surface/surfacePipelineKey'
 import { releaseWhenUndrawn } from '../surface/surfaceCompiled'
 import { checkSceneClip, type EnvironmentFaceSize, type EnvironmentSource } from './environmentSource'
 
@@ -279,7 +278,7 @@ export function createEnvironmentBaker(renderer: WebGPURenderer, faceSize: Envir
       if (scene.matrixWorldAutoUpdate) scene.updateMatrixWorld()
       // The background is not a child of the scene, so its variant is named here.
       const kind = source.kind === 'scene' ? 'scene' : variantOf(source)
-      return `${bakeRenderKey(renderer, scene, bakeObjectKey, atlas)} ${kind} b${blurRadians > 0 ? 1 : 0}`
+      return `${bakeRenderKey(renderer, scene, atlas)} ${kind} b${blurRadians > 0 ? 1 : 0}`
     },
     ready(key) {
       if (built.has(key)) {

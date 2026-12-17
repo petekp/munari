@@ -3,7 +3,6 @@ import * as THREE from 'three'
 import { WebGPURenderer } from 'three/webgpu'
 import { bakeRenderKey, prebuildPipelines } from './surfaceDrawPipelines'
 import { createOutputRest } from './surfaceOutputRest'
-import { bakeObjectKey } from './surfacePipelineKey'
 
 function sceneWithMorph(name: 'position' | 'normal'): THREE.Scene {
   const geometry = new THREE.PlaneGeometry()
@@ -219,11 +218,11 @@ describe('bakeRenderKey', () => {
     const scene = new THREE.Scene()
     scene.add(new THREE.Mesh(new THREE.PlaneGeometry(), new THREE.MeshBasicMaterial()))
     const atlas = new THREE.RenderTarget(16, 16)
-    const atRest = bakeRenderKey(renderer, scene, bakeObjectKey, atlas)
-    const screenAtRest = bakeRenderKey(renderer, scene, bakeObjectKey, null)
+    const atRest = bakeRenderKey(renderer, scene, atlas)
+    const screenAtRest = bakeRenderKey(renderer, scene, null)
     renderer.outputColorSpace = THREE.LinearSRGBColorSpace
     renderer.toneMapping = THREE.ACESFilmicToneMapping
-    expect(bakeRenderKey(renderer, scene, bakeObjectKey, atlas)).toBe(atRest)
-    expect(bakeRenderKey(renderer, scene, bakeObjectKey, null)).not.toBe(screenAtRest)
+    expect(bakeRenderKey(renderer, scene, atlas)).toBe(atRest)
+    expect(bakeRenderKey(renderer, scene, null)).not.toBe(screenAtRest)
   })
 })

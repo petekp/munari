@@ -27,8 +27,8 @@
 // px, so a 9° strip reflected as a band under one device pixel wide and
 // aliased (m2 probe, 2026-11-25).
 //
-// The costs a finish pays before its first frame live here: one PMREM bake
-// per environment kind the canvas uses, after the renderer initializes, and
+// The costs a finish pays before its first frame live here: one environment
+// bake per environment kind the canvas uses, after the renderer initializes, and
 // for a softbox key, the LTC tables (softboxTables.ts), loaded on first use.
 //
 // Ownership: this module owns the light objects, the environment bakes and
@@ -38,7 +38,7 @@
 
 import { useEffect, useMemo, useSyncExternalStore } from 'react'
 import * as THREE from 'three'
-import { PMREMGenerator, RectAreaLightNode, WebGPURenderer, type LightsNode } from 'three/webgpu'
+import { RectAreaLightNode, WebGPURenderer, type LightsNode } from 'three/webgpu'
 import { lights as lightsNodeOf } from 'three/tsl'
 
 import { isDevelopmentRuntime } from '../../lib/developmentRuntime'
@@ -46,7 +46,7 @@ import type { KeySheenUniforms } from './finishKeyLight'
 import type { FinishValues } from './surfaceFinish'
 import { attachSurfaceLight, isSurfaceLight, KEY_HEIGHT_PX, KEY_REST_Y, type KeyLight, type SurfaceLight, type SurfaceLighting } from './surfaceLight'
 import type { SurfaceRenderFrame } from './surfaceFrame'
-import { prebuildPipelinesKeyed, type BakeObjectKey } from './surfaceDrawPipelines'
+import type { BakedEnvironment, bakeEnvironment } from '../environment/bakeEnvironment'
 
 // ── studio values ──────────────────────────────────────────────────────
 
@@ -61,7 +61,7 @@ const STUDIO_ENVIRONMENT = 1.35
 // the rim grazes the cards from the upper left this many degrees above the
 // page. By eye, unmeasured.
 const STUDIO_RIM_ELEVATION = 15
-// A PMREM blur this small keeps the panels' edges, which a coat at roughness
+// A bake blur this small keeps the panels' edges, which a coat at roughness
 // 0.02 reflects. By eye, unmeasured.
 const STUDIO_BLUR = 0.01
 const KEY_COLOR = '#fffaf2'
@@ -221,7 +221,7 @@ export interface FinishRig {
   place(frame: SurfaceRenderFrame, key: KeySheenUniforms): void
 }
 
-export function createFinishRig(renderer: WebGPURenderer, invalidate: () => void, bakeObjectKey: BakeObjectKey) {
+export function createFinishRig(renderer: WebGPURenderer, invalidate: () => void, bakeScene: typeof bakeEnvironment) {
   let lighting: StudioLighting = studioLightingOf('studio')
   let detach: (() => void) | null = null
   const point = new THREE.PointLight(KEY_COLOR, 0, 0, 2)
@@ -233,11 +233,12 @@ export function createFinishRig(renderer: WebGPURenderer, invalidate: () => void
   } satisfies Record<KeyKind, LightsNode>
   // Null after a bake that failed: the finish draws without an environment.
   const environments = new Map<EnvironmentKind, THREE.Texture | null>()
-  const bakes = new Map<EnvironmentKind, THREE.RenderTarget | null>()
+  const bakes = new Map<EnvironmentKind, BakedEnvironment | null>()
   const listeners = new Set<() => void>()
-  // Bumped by dispose, so a bake that lands after it is dropped, and a
-  // rig whose effects run again (Strict Mode, <Activity>) bakes afresh.
-  let generation = 0
+  // Aborted and replaced by dispose, so a bake still running stops and one
+  // that lands after it is dropped, and a rig whose effects run again
+  // (Strict Mode, <Activity>) bakes afresh.
+  let lifetime = new AbortController()
   const changed = () => {
     for (const listener of [...listeners]) listener()
     invalidate()
@@ -248,44 +249,29 @@ export function createFinishRig(renderer: WebGPURenderer, invalidate: () => void
   let lastKind = keyKind()
   const loadSoftbox = () => {
     if (!wantsSoftbox() || ltcLoaded) return
-    const born = generation
-    void loadLtc().then(() => born === generation && changed())
+    const { signal } = lifetime
+    void loadLtc().then(() => !signal.aborted && changed())
   }
 
   const bake = (kind: EnvironmentKind) => {
     if (bakes.has(kind)) return
     bakes.set(kind, null)
-    const born = generation
-    const generator = new PMREMGenerator(renderer)
+    const { signal } = lifetime
     const scene = studioScene(kind)
-    // The bake draws about 20 passes, each a blocking pipeline build when
-    // drawn cold, so they are built ahead (surfaceCompile.ts).
-    let rehearsal: THREE.RenderTarget | null = null
-    // A pipeline that could not be built ahead draws as three builds it.
-    prebuildPipelinesKeyed(renderer, () => {
-      rehearsal = generator.fromScene(scene, STUDIO_BLUR)
-    }, bakeObjectKey)
-      .catch(reportError)
-      .then(() => {
-        rehearsal?.dispose()
-        if (born !== generation) {
-          disposeScene(scene)
-          generator.dispose()
-          return
-        }
-        const target = generator.fromScene(scene, STUDIO_BLUR)
-        disposeScene(scene)
-        generator.dispose()
-        bakes.set(kind, target)
-        environments.set(kind, target.texture)
+    void bakeScene(renderer, { kind: 'scene', scene }, { blurRadians: STUDIO_BLUR, signal })
+      .finally(() => disposeScene(scene))
+      .then((baked) => {
+        if (signal.aborted) return baked.dispose()
+        bakes.set(kind, baked)
+        environments.set(kind, baked.texture)
         changed()
-      })
-      .catch((error) => {
-        if (born !== generation) return
+      }, (error: Error) => {
+        if (signal.aborted) return
         console.error('[munari] a finish environment could not be baked, so finishes draw without it.', error)
         environments.set(kind, null)
         changed()
       })
+      .catch(reportError)
   }
 
   const rig: FinishRig = {
@@ -395,7 +381,8 @@ export function createFinishRig(renderer: WebGPURenderer, invalidate: () => void
       }
     },
     dispose() {
-      generation += 1
+      lifetime.abort()
+      lifetime = new AbortController()
       detach?.()
       detach = null
       for (const target of bakes.values()) target?.dispose()

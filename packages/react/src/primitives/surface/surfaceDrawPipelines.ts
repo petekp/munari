@@ -105,9 +105,6 @@ function withoutCulling<T>(object: THREE.Object3D, compile: () => T): T {
   }
 }
 
-/** What three builds an object drawn with one of its materials under: `bakeObjectKey` (surfacePipelineKey.ts). */
-export type BakeObjectKey = (object: THREE.Object3D, material: THREE.Material) => string
-
 /**
  * What a render of `scene` into `target` would build node graphs for, as one
  * string. A PMREM bake draws each level with its own mesh and material, whose
@@ -118,7 +115,7 @@ export type BakeObjectKey = (object: THREE.Object3D, material: THREE.Material) =
  * they key only a render there; a bake keyed while canvas builds have
  * moved the renderer's output settings (surfaceOutputRest.ts) keys the same.
  */
-export function bakeRenderKey(renderer: WebGPURenderer, scene: THREE.Object3D, objectKey: BakeObjectKey, target: THREE.RenderTarget | null): string {
+export function bakeRenderKey(renderer: WebGPURenderer, scene: THREE.Object3D, target: THREE.RenderTarget | null): string {
   const output = target === null || target === renderer.getOutputRenderTarget()
   let key = output ? `${target ? target.texture.uuid : 'screen'} ${renderer.toneMapping} ${renderer.outputColorSpace}` : target.texture.uuid
   if (scene instanceof THREE.Scene) {
@@ -135,9 +132,13 @@ export function bakeRenderKey(renderer: WebGPURenderer, scene: THREE.Object3D, o
     if (!(object instanceof THREE.Mesh || object instanceof THREE.Points || object instanceof THREE.Line || object instanceof THREE.Sprite)) return
     const materials: THREE.Material[] = Array.isArray(object.material) ? object.material : [object.material]
     // three neither draws nor compiles a hidden material, so one shown later needs a key of its own.
-    key += ` ${materials.map((material) => (material.visible ? objectKey(object, material) : '-')).join(';')}`
+    key += ` ${materials.map((material) => (material.visible ? bakeObjectKey(object, material) : '-')).join(';')}`
   })
   return key
+}
+
+interface RehearsalOutput {
+  screen: OutputSettings | null
 }
 
 /**
@@ -154,20 +155,7 @@ export function bakeRenderKey(renderer: WebGPURenderer, scene: THREE.Object3D, o
  * nothing to the screen meanwhile. Nothing is built ahead on the WebGL 2
  * fallback.
  */
-export function prebuildPipelines(renderer: WebGPURenderer, draw: () => void): Promise<void> {
-  return prebuildPipelinesKeyed(renderer, draw, bakeObjectKey)
-}
-
-interface RehearsalOutput {
-  screen: OutputSettings | null
-}
-
-/**
- * `prebuildPipelines` with the object key handed in, for the finish rig:
- * finishLoader.tsx imports the key and hands it over, which keeps the key in
- * the page's eager chunk.
- */
-export async function prebuildPipelinesKeyed(renderer: WebGPURenderer, draw: () => void, objectKey: BakeObjectKey): Promise<void> {
+export async function prebuildPipelines(renderer: WebGPURenderer, draw: () => void): Promise<void> {
   await renderer.init()
   if (!('device' in renderer.backend)) return
   const builds: Promise<void>[] = []
@@ -188,7 +176,7 @@ export async function prebuildPipelinesKeyed(renderer: WebGPURenderer, draw: () 
     if (!camera.parent && camera.matrixWorldAutoUpdate) camera.updateMatrixWorld()
     // With culling off the camera changes nothing a render builds but which
     // layers it sees.
-    const key = `${bakeRenderKey(renderer, scene, objectKey, renderer.getRenderTarget())} @${camera.layers.mask}`
+    const key = `${bakeRenderKey(renderer, scene, renderer.getRenderTarget())} @${camera.layers.mask}`
     if (compiled.has(key)) return
     compiled.add(key)
     builds.push(compileEachForDraw(renderer, scene, camera, false))
