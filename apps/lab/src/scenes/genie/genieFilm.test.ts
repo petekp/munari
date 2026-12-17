@@ -36,6 +36,8 @@ interface FakeCanvas {
   readonly attributes: AttributeLog
   readonly contextOptions: CanvasRenderingContext2DSettings | undefined
   readonly drawImage: ReturnType<typeof vi.fn>
+  /** The fill style at each fillRect, with its rectangle. */
+  readonly fills: Array<{ style: string; rect: number[] }>
   readonly element: HTMLCanvasElement
 }
 
@@ -43,16 +45,22 @@ function fakeCanvas(
   reported: CanvasRenderingContext2DSettings = { alpha: false, colorSpace: 'srgb' },
 ): FakeCanvas {
   const drawImage = vi.fn()
+  const fills: Array<{ style: string; rect: number[] }> = []
   let contextOptions: CanvasRenderingContext2DSettings | undefined
   const context = {
     drawImage,
+    fillStyle: '',
+    fillRect(...rect: number[]) {
+      fills.push({ style: context.fillStyle, rect })
+    },
     getContextAttributes: () => reported,
   }
   const element = document.createElement('canvas')
   // SAFETY: the real `getContext` is overloaded across every context id and
-  // answers each with a different class. This one answers '2d' with the two
-  // members the controller uses — the draw call, and the attributes it
-  // checks before it trusts the context — and every other id with `null`.
+  // answers each with a different class. This one answers '2d' with the
+  // members the controller uses — the draw call, the black fill it starts
+  // from, and the attributes it checks before it trusts the context — and
+  // every other id with `null`.
   element.getContext = ((kind: string, options?: CanvasRenderingContext2DSettings) => {
     contextOptions = options
     return kind === '2d' ? context : null
@@ -71,6 +79,7 @@ function fakeCanvas(
       return contextOptions
     },
     drawImage,
+    fills,
   }
 }
 
@@ -297,15 +306,32 @@ describe('Genie film controller', () => {
     },
   )
 
-  it('does not freeze generation-zero black and rejects a replaced freeze token', () => {
+  it('freezes the opaque black the page shows before the first decoded picture', () => {
+    const canvas = fakeCanvas()
+    const video = fakeVideo()
+    const controller = createGenieFilmController()
+    expect(controller.freeze()).toBeNull()
+    controller.attachCanvas(canvas.element)
+    controller.attachVideo(video.element)
+
+    expect(canvas.fills).toEqual([{ style: '#000', rect: [0, 0, GENIE_FILM_WIDTH, GENIE_FILM_HEIGHT] }])
+    const held = controller.freeze()
+    expect(held?.generation).toBe(1)
+    expect(controller.frozen).toBe(true)
+    expect(controller.lastFrame).toBe(held)
+
+    video.present()
+    expect(canvas.drawImage).not.toHaveBeenCalled()
+    expect(controller.resume(held ?? undefined)?.generation).toBe(2)
+    expect(canvas.drawImage).toHaveBeenCalledTimes(1)
+  })
+
+  it('rejects a replaced freeze token', () => {
     const canvas = fakeCanvas()
     const video = fakeVideo()
     const controller = createGenieFilmController()
     controller.attachCanvas(canvas.element)
     controller.attachVideo(video.element)
-
-    expect(controller.freeze()).toBeNull()
-    expect(controller.frozen).toBe(false)
     video.present()
 
     const heldObservations: number[] = []

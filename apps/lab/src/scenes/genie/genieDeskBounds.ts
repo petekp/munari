@@ -41,11 +41,16 @@
 // header takes part of the viewport, so this writes the measured height as
 // --desk-h on the desk and on each sheet, which carries it into the air.
 //
-// Ownership: Genie.tsx owns the visitor's offsets (--dx/--dy) and says which
-// windows are not in flight; this module owns the corrections (--fx/--fy),
-// which it writes to the element and never to state, so each lands in the
-// frame it was measured in. It runs when the desk resizes and when a flight
-// ends, since a window in flight through a resize lands at its old place.
+// A window in flight is fitted and sized with the rest, and its flight is
+// measured again from the fitted box (genieFlightBox.ts), so it lands where
+// the window will show. Left out until it landed, a restore resized from
+// 1200x820 to 600x820 mid-flight landed 195 px from where the window then
+// appeared (measured 2026-12-17).
+//
+// Ownership: Genie.tsx owns the visitor's offsets (--dx/--dy) and the
+// flights; this module owns the corrections (--fx/--fy), which it writes to
+// the element and never to state, so each lands in the frame it was
+// measured in. It runs when the desk mounts and on each resize.
 
 import { useLayoutEffect, type RefObject } from 'react'
 import { useLatest } from '../../lib/useLatest'
@@ -170,13 +175,16 @@ export function dropWindow(el: HTMLElement, desk: Box, hand: Offset): Offset {
   return offset
 }
 
+/**
+ * Fits every window to the desk now and on each desk resize, then calls
+ * `onFit`, which measures the flights again from the fitted boxes.
+ */
 export function useWindowsOnDesk(
   desk: RefObject<HTMLElement | null>,
   windows: RefObject<Partial<Record<WinId, HTMLElement | null>>>,
-  placed: readonly WinId[],
+  onFit: () => void,
 ): void {
-  const placedNow = useLatest(placed)
-  const placedKey = placed.join()
+  const onFitNow = useLatest(onFit)
   useLayoutEffect(() => {
     const deskEl = desk.current
     if (!deskEl) return
@@ -187,15 +195,16 @@ export function useWindowsOnDesk(
       if (!(deskHeight > 0)) return
       const height = `${deskHeight}px`
       deskEl.style.setProperty('--desk-h', height)
-      for (const win of placedNow.current)
-        windows.current?.[win]?.querySelector<HTMLElement>('.gen-sheet')?.style.setProperty('--desk-h', height)
+      // Looked up by window, not inside its slot: a window in flight has its
+      // sheet lifted into the canvas.
+      for (const sheet of deskEl.ownerDocument.querySelectorAll<HTMLElement>('.gen-sheet[data-win]'))
+        sheet.style.setProperty('--desk-h', height)
+      const all = Object.values(windows.current ?? {}).filter((el) => el != null)
       // Measured after the height is written, so the rects are the layout
       // it gives.
       const d = deskEl.getBoundingClientRect()
-      for (const win of placedNow.current) {
-        const el = windows.current?.[win]
-        if (el) fitWindow(el, d)
-      }
+      for (const el of all) fitWindow(el, d)
+      onFitNow.current()
     }
     // Now, so the first paint has the corrections, and on every resize.
     // Both write the element and no state, so each lands in the frame it
@@ -204,5 +213,5 @@ export function useWindowsOnDesk(
     const observer = new ResizeObserver(fit)
     observer.observe(deskEl)
     return () => observer.disconnect()
-  }, [desk, windows, placedNow, placedKey])
+  }, [desk, windows, onFitNow])
 }

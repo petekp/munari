@@ -61,7 +61,6 @@ import {
 } from '@petepetrash/munari/advanced'
 import { filmPageSheet, probeFilm, REORDER_PROBE } from './genieFilmProbe'
 import {
-  GENIE_DEFAULTS,
   SETTLE_DEFAULTS,
   genieRestBottomVelocity,
   genieSettle,
@@ -90,8 +89,8 @@ import {
   genieTuning,
 } from './genieTuning'
 import { type GenieFlight } from './genieFlight'
-import { centreOf, useDeskCentre, type DeskCentre } from './genieDeskCentre'
-import { measureMarkHalf } from './genieMark'
+import { useDeskCentre, type DeskCentre } from './genieDeskCentre'
+import { flightParams, measureFlightBox, retargetFlight } from './genieFlightBox'
 import { deformSheets, sheetSegments } from './genieSheetDeform'
 import { GenieTweakPanel } from './GenieTweaks'
 import { GenieGestures, type Dir, type GestureApi, type WinId } from './GenieGestures'
@@ -1002,7 +1001,12 @@ export function GenieApp() {
     if (a) return a.direction === 'restoring'
     return dockedSet.has(win)
   }
-  useWindowsOnDesk(deskRef, winRefs, WIN_IDS.filter((w) => !air[w]))
+  useWindowsOnDesk(deskRef, winRefs, () => {
+    for (const [id, { f }] of flights.current) {
+      const box = measureFlightBox(winRefs.current[id], slotRefs.current[id], deskRef.current, f.shade)
+      if (box) retargetFlight(f, box)
+    }
+  })
   // The active window: the last one raised that is still on the desk.
   // Everything behind it dims, which is the oldest signal a stack of
   // windows has for saying which one the keyboard is talking to.
@@ -1050,9 +1054,8 @@ export function GenieApp() {
     const source = filmController.source
     if (!source || !innerEl) return null
 
-    // Freeze only after all geometry is valid. A null result means that
-    // the decoder has not presented its first real frame yet, so the page
-    // keeps the hold and the gesture is safely refused.
+    // Freeze only after all geometry is valid. Before the decoder's first
+    // picture this holds the black canvas the page shows (genieFilm.ts).
     const required = filmController.freeze()
     if (!required) return null
     const style = getComputedStyle(innerEl)
@@ -1089,57 +1092,22 @@ export function GenieApp() {
   // Both gestures measure at the moment of the press: visibility:hidden
   // keeps the window's box in flow, so the rects are always live.
   const measure = (id: WinId, slow: boolean, duration: number): GenieFlight | null => {
-    const win = winRefs.current[id]?.getBoundingClientRect()
-    const slotEl = slotRefs.current[id]
-    const slot = slotEl?.getBoundingClientRect()
-    const desk = deskRef.current?.getBoundingClientRect()
-    if (!win || !slotEl || !slot || !desk) return null
-    const mouth = Number.parseFloat(
-      getComputedStyle(slotEl).getPropertyValue('--gen-mouth'),
-    )
-    if (!Number.isFinite(mouth) || mouth <= 0) return null
-    const markHalf = measureMarkHalf(slotEl)
-    if (markHalf === null) return null
-    // The window inside the capture root. The difference between the two
-    // boxes IS the shade's band, so the drop stays stated once, in CSS.
-    const innerEl = winRefs.current[id]?.querySelector<HTMLElement>('.gen-window')
-    const inner = innerEl?.getBoundingClientRect()
-    const clientX = win.left + win.width / 2
-    const clientY = win.top + win.height / 2
-    const dockX = slot.left + slot.width / 2 - clientX
-    const dockY = clientY - (slot.top + slot.height / 2)
-    deskCentre.current = centreOf(desk)
+    const box = measureFlightBox(winRefs.current[id], slotRefs.current[id], deskRef.current)
+    if (!box) return null
+    deskCentre.current = box.desk
     const measured: GenieFlight = {
-      w: win.width,
-      h: win.height,
-      fromDeskX: clientX - deskCentre.current.x,
-      fromDeskY: clientY - deskCentre.current.y,
-      markHalf,
-      shade: inner
-        ? [inner.width / win.width, inner.height / win.height]
-        : [1, 1],
-      params: {
-        w: win.width,
-        h: win.height,
-        // Both read off the live centre, which stays fixed while the icon
-        // grows from 50% 50%. The narrow neck ends inside the solid mark,
-        // not at the old button-box edge.
-        dockX,
-        dockY,
-        ...GENIE_DEFAULTS,
-        slotHalf: mouth / 2,
-        // The working window gets the deliberate easter egg. Signed radius
-        // chooses which side of the drain the circle sits on. Read from
-        // the tweak panel's live bag at measure time, so a dragged value
-        // applies to the next flight.
-        loopRadius: id === 'scheda' ? genieTuning.loopRadius : 0,
-      },
+      ...box.sheet,
+      // The working window gets the deliberate easter egg. Signed radius
+      // chooses which side of the drain the circle sits on. Read from
+      // the tweak panel's live bag at measure time, so a dragged value
+      // applies to the next flight.
+      params: flightParams(box, id === 'scheda' ? genieTuning.loopRadius : 0),
       // The looped route is almost twice as long as the normal drain. Give
       // it time for the same calm travel speed instead of rushing the circle.
       duration: duration * (id === 'scheda' ? 1.8 : 1) * (slow ? SLOW : 1),
     }
     if (id !== FILM_WIN) return measured
-    return attachFilm(measured, id, innerEl)
+    return attachFilm(measured, id, winRefs.current[id]?.querySelector<HTMLElement>('.gen-window'))
   }
 
   // Every takeoff runs through here. The only thing refused is a SECOND

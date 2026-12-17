@@ -13,6 +13,13 @@
 // freeze's FrameId as a token, so a crossing that was superseded cannot
 // unfreeze the film out from under the current one.
 //
+// Until the decoder's first picture the canvas holds opaque black, filled
+// at attach, and freeze holds that: it is what the page shows, so a flight
+// then carries it. freeze refused before the first picture until
+// 2026-12-17, and the film window's minimize lamp did nothing, with no
+// feedback, while the film loaded (Genie launch report). On a phone that
+// never autoplays, such as iOS in Low Power Mode, it may never load.
+//
 // videoEpoch guards the pump. A pending video-frame callback survives
 // detachment, and React ref cleanup detaches and reattaches these same
 // elements. Bumping the epoch on every stop makes a callback from an
@@ -67,7 +74,7 @@ export interface GenieFilmController {
   readonly canvas: HTMLCanvasElement | null
   readonly video: HTMLVideoElement | null
   readonly frozen: boolean
-  /** Null means that generation zero still contains no decoded picture. */
+  /** The last frame published, decoded or the black of a freeze before the first picture. Null before any. */
   readonly lastFrame: FrameId | null
 
   /** Attach the one caller-owned canvas. The returned cleanup is idempotent. */
@@ -75,7 +82,7 @@ export interface GenieFilmController {
   /** Attach the one caller-owned decoder. The returned cleanup is idempotent. */
   attachVideo(video: HTMLVideoElement): () => void
 
-  /** Hold and republish the last drawn pixels. Null means no real picture exists yet. */
+  /** Hold and republish the canvas's pixels. Null means no canvas has attached. */
   freeze(): FrameId | null
   /** Draw and resume only if the optional token is still the active freeze. */
   resume(expected?: FrameId): FrameId | null
@@ -290,13 +297,12 @@ export function createGenieFilmController(
         // was a blank page in Safari (measured 2026-08-23).
         //
         // Safari does not honour `alpha: false` either: an untouched
-        // alpha:false canvas reads [0,0,0,0] there, not opaque black. That
-        // costs nothing here. What the source below needs is opaque
-        // PIXELS, because it uploads unpremultiplied, and every frame is a
-        // full-canvas drawImage of a video — which writes alpha 255
-        // whatever the context flag says. The only difference is the
-        // canvas before its first draw, which is transparent black rather
-        // than opaque black and is replaced by the first video frame.
+        // alpha:false canvas reads [0,0,0,0] there, not opaque black. What
+        // the source below needs is opaque PIXELS, because it uploads
+        // unpremultiplied, and every frame is a full-canvas drawImage of a
+        // video — which writes alpha 255 whatever the context flag says.
+        // The canvas before its first draw is filled below, so it is
+        // opaque black in every browser and freeze can hold it.
         const attributes = nextContext.getContextAttributes()
         const opaque = attributes.alpha !== true
         const srgb = attributes.colorSpace === undefined || attributes.colorSpace === 'srgb'
@@ -306,6 +312,8 @@ export function createGenieFilmController(
 
         canvas = nextCanvas
         context = nextContext
+        nextContext.fillStyle = '#000'
+        nextContext.fillRect(0, 0, GENIE_FILM_WIDTH, GENIE_FILM_HEIGHT)
         // The film is served from the page's own origin.
         writableSource = createCanvasFrameSource(nextCanvas, {
           premultiplyAlpha: false,
@@ -404,7 +412,7 @@ export function createGenieFilmController(
 
     freeze() {
       assertLive()
-      if (!writableSource || !lastFrame) return null
+      if (!writableSource) return null
 
       frozen = true
       canvas?.setAttribute(GENIE_FILM_DATA_ATTRIBUTES.frozen, 'true')
