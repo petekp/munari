@@ -42,7 +42,7 @@ const readValue = (page, selector) => page.$eval(selector, (field) => field.valu
 async function openPanel(page, port, scene) {
   await page.setViewport(VIEWPORT)
   await page.bringToFront()
-  await page.goto(`http://localhost:${port}/?scene=${scene}&bare`, { waitUntil: 'load' })
+  await page.goto(`http://localhost:${port}/?scene=${scene}&framed`, { waitUntil: 'load' })
   await page.waitForSelector('.tweak-panel', { timeout: READY_TIMEOUT_MS })
   await page.evaluate(() => {
     document.querySelector('.tweak-opener:not([hidden])')?.click()
@@ -84,7 +84,7 @@ async function checkFooterHolds(page, scene, problems) {
   await page.waitForFunction(() => document.querySelector('.tweak-panel-footer [role="status"]')?.textContent === 'Defaults restored.', { timeout: 2_000 })
     .catch(() => {})
   const during = await read()
-  await page.waitForFunction((hint) => document.querySelector('.tweak-panel-footer [role="status"]')?.textContent === hint,
+  await page.waitForFunction((hint) => (document.querySelector('.tweak-panel-footer [role="status"]')?.textContent ?? null) === hint,
     { timeout: 3_000 }, before.message).catch(() => {})
   const after = await read()
   if (during.message !== 'Defaults restored.') {
@@ -163,19 +163,39 @@ async function checkUndoFromSlider(page, scene, problems) {
   if (text !== '') problems.push(`${scene}: Undo with a tweak panel slider focused left the outside field's typed "q" as ${JSON.stringify(text)}`)
 }
 
-/** Requires a panel field focused before another tab comes to the front to keep focus once the page is back. */
+/**
+ * Requires a panel field focused before another tab comes to the front to
+ * keep focus once the page is back, and a field left that way to leave the
+ * page's undo history once focus comes back to another field.
+ */
 async function checkWindowBlurKeepsField(browser, page, scene, problems) {
-  await page.$eval('.tweak-panel input[type="number"]', (input) => { input.focus(); input.dataset.probeKept = 'yes' })
-  const other = await browser.newPage()
-  await other.bringToFront()
-  const pageHadFocus = await page.evaluate(() => document.hasFocus())
-  await page.bringToFront()
-  await other.close()
+  const field = '.tweak-panel input[type="number"]'
+  const outside = '#tweak-panel-probe-text'
+  const awayFromPage = async (whileAway) => {
+    const other = await browser.newPage()
+    await other.bringToFront()
+    const pageHadFocus = await page.evaluate(() => document.hasFocus())
+    await whileAway()
+    await page.bringToFront()
+    await other.close()
+    if (pageHadFocus) problems.push(`${scene}: the page kept focus with another tab in front, so the window-blur check observed nothing`)
+    return !pageHadFocus
+  }
+
+  await page.$eval(field, (input) => { input.focus(); input.dataset.probeKept = 'yes' })
+  if (!await awayFromPage(async () => {})) return
   const kept = await page.evaluate(() => document.activeElement instanceof HTMLElement && document.activeElement.dataset.probeKept === 'yes')
-  if (pageHadFocus) {
-    problems.push(`${scene}: the page kept focus with another tab in front, so the window-blur check observed nothing`)
-  } else if (!kept) {
-    problems.push(`${scene}: a tweak panel field focused before another tab came to the front was replaced, so focus did not come back to it`)
+  if (!kept) problems.push(`${scene}: a tweak panel field focused before another tab came to the front was replaced, so focus did not come back to it`)
+
+  const typed = await page.$eval(field, (input) => (input.valueAsNumber === Number(input.min) ? input.max : input.min))
+  await focusAndType(page, field, typed)
+  const tuned = await readValue(page, field)
+  if (!await awayFromPage(() => page.$eval(outside, (textarea) => textarea.focus()))) return
+  await focusAndType(page, outside, 'w')
+  for (let press = 0; press < UNDO_PRESSES; press++) await pressHistory(page, 'undo')
+  const afterUndo = await readValue(page, field)
+  if (afterUndo !== tuned) {
+    problems.push(`${scene}: after the page lost focus with a tweak panel field focused, Undo in a field outside the panel set it from ${tuned} back to ${afterUndo}`)
   }
 }
 
@@ -195,6 +215,7 @@ export async function walkTweakPanel({ browser, port, scenes }) {
       if (undo) {
         await checkUndoStaysInField(page, scene, '.tweak-panel input[type="number"]', problems)
         if (await page.$('.tweak-panel .tweak-hex')) await checkUndoStaysInField(page, scene, '.tweak-panel .tweak-hex', problems)
+        else problems.push(`${scene}: the tweak panel has no hex color field, so its Undo checks did not run`)
         await checkUndoFromSlider(page, scene, problems)
         await checkWindowBlurKeepsField(browser, page, scene, problems)
       }

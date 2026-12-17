@@ -52,6 +52,7 @@ export const faults = {
   'panel-hint-room-dropped': { about: 'the tweak panel\'s message line keeps one line of height, so a shorter message replacing a wrapped hint moves Reset and Copy' },
   'panel-undo-any-control': { about: 'the tweak panel refuses Undo while any of its controls has focus, so Undo after pressing Reset cannot undo a scene\'s text' },
   'panel-field-kept': { about: 'a tweak panel field keeps its element when focus leaves, so its typed steps stay in the page\'s undo history' },
+  'panel-field-kept-after-away': { about: 'a tweak panel field left by leaving the window keeps its element when focus comes back elsewhere in the page, so its typed steps stay in the page\'s undo history' },
   'panel-undo-leaves-field': { about: 'Undo in a tweak panel field goes on past the field\'s own steps into the page\'s other edits' },
   'panel-undo-refused': { about: 'the tweak panel refuses every Undo, so a panel field cannot undo its own typing' },
 }
@@ -71,7 +72,8 @@ export const sourcePatches = [
       { marker: '            {footerHint ? <span className="tweak-panel-feedback-room" aria-hidden="true">{footerHint}</span> : null}\n          </p>', replacement: '            {footerHint ? <span className="tweak-panel-feedback-room" aria-hidden="true">{footerHint}</span> : null}\n          </p> : null}', when: when('panel-message-shifts') },
       { marker: '{footerHint ? <span className="tweak-panel-feedback-room" aria-hidden="true">{footerHint}</span> : null}', replacement: '', when: when('panel-hint-room-dropped') },
       { marker: ' && focused.matches(PANEL_TEXT_FIELD)', replacement: '', when: when('panel-undo-any-control') },
-      { marker: 'if (document.hasFocus()) setGeneration((current) => current + 1)', replacement: '', when: when('panel-field-kept') },
+      { marker: 'if (document.hasFocus()) setGeneration((current) => current + 1)', replacement: 'if (document.hasFocus()) return', when: when('panel-field-kept') },
+      { marker: '    else setAwayField(field)\n', replacement: '', when: when('panel-field-kept-after-away') },
       { marker: "document.addEventListener('beforeinput', keepUndoInField, true)", replacement: '', when: when('panel-undo-leaves-field') },
       { marker: ' && event.target !== focused) event.preventDefault()', replacement: ') event.preventDefault()', when: when('panel-undo-refused') },
     ],

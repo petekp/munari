@@ -381,12 +381,24 @@ function snapTweakNumber(raw: number, min: number, max: number, step: number, de
 // A text field's undo steps stay in Chrome's page-wide history after focus
 // leaves it, so Undo in a scene's own field could revert a tuning value. A
 // step leaves the history with its element, so the field is replaced when
-// focus moves elsewhere in the page. A blur from leaving the window keeps the
-// field, so focus can come back to it.
-function useFieldReplacedOnLeave(): readonly [number, () => void] {
+// focus moves elsewhere in the page. A blur from leaving the window, or from
+// leaving the lab's scene frame, keeps the field until focus comes back to
+// the page: focus back on the field keeps it, focus anywhere else replaces it.
+function useFieldReplacedOnLeave(): readonly [number, (field: HTMLInputElement) => void] {
   const [generation, setGeneration] = useState(0)
-  const replace = () => {
+  const [awayField, setAwayField] = useState<HTMLInputElement | null>(null)
+  useEffect(() => {
+    if (!awayField) return
+    const settle = (event: FocusEvent) => {
+      setAwayField(null)
+      if (event.target !== awayField) setGeneration((current) => current + 1)
+    }
+    document.addEventListener('focusin', settle)
+    return () => document.removeEventListener('focusin', settle)
+  }, [awayField])
+  const replace = (field: HTMLInputElement) => {
     if (document.hasFocus()) setGeneration((current) => current + 1)
+    else setAwayField(field)
   }
   return [generation, replace]
 }
@@ -424,7 +436,7 @@ export function TweakNumberField({ id, label, min, max, step, unit, value, onCha
               const snapped = snapTweakNumber(event.currentTarget.valueAsNumber, min, max, step, decimals)
               if (snapped !== null && snapped !== value) commit(snapped)
               setDraft(null)
-              replaceField()
+              replaceField(event.currentTarget)
             }}
             onKeyDown={(event) => {
               if (event.key === 'Enter') event.currentTarget.blur()
@@ -486,9 +498,9 @@ export function TweakColorField({ id, label, value, onChange, swatchAttrs, hexAt
           setDraft(next)
           if (HEX_COLOR.test(next)) onChange(next.toLowerCase())
         }}
-        onBlur={() => {
+        onBlur={(event) => {
           setDraft(null)
-          replaceField()
+          replaceField(event.currentTarget)
         }}
         onKeyDown={(event) => {
           if (event.key === 'Enter') event.currentTarget.blur()
