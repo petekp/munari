@@ -15,7 +15,34 @@ export const artifactDirectory = process.env.PLUME_ARTIFACT_DIR
 // In the page: the grain pool the scene publishes, and the release clock of
 // every live grain in it.
 export function installCloudProbe() {
-  window.__plumeCloud = () => window.__plumePool ?? null
+  // The latest calls that took flights from a pool, so a sample that finds
+  // no ink can name what took it, and how many pools the scene has made.
+  const retired = []
+  const watched = new WeakSet()
+  let pools = 0
+  const watch = (pool) => {
+    if (watched.has(pool)) return
+    watched.add(pool)
+    pools++
+    for (const method of ['expire', 'retireRearmed', 'retireAll', 'release']) {
+      const original = pool[method]
+      pool[method] = (...args) => {
+        const before = pool.flights.length
+        const result = original(...args)
+        if (pool.flights.length < before) {
+          retired.push({ method, at: performance.now() / 1000, pool: pools, before, after: pool.flights.length })
+          if (retired.length > 12) retired.shift()
+        }
+        return result
+      }
+    }
+  }
+  window.__plumeCloud = () => {
+    const cloud = window.__plumePool ?? null
+    if (cloud) watch(cloud.pool)
+    return cloud
+  }
+  window.__plumeRetired = () => ({ pools, retired })
   // The pool retires a flight by the wall clock, while a sample draws it at
   // a pinned particle age. On CI's SwiftShader runners, measured 2026-12-16,
   // the 0.5 s and 2 s samples took longer than the 7.2 s flight, so the 4 s
@@ -167,7 +194,10 @@ async function sampleHeldFlight(page, age, name, isolate) {
     if (!Number.isFinite(release)) {
       // The pool retires a flight once its lifetime ends, so a sample past
       // that lifetime finds no clock; any time from now on is past it.
-      if (age < values.duration.value) throw new Error(`no released ink to sample for ${name}`)
+      if (age < values.duration.value) {
+        throw new Error(`no released ink to sample for ${name}: ${JSON.stringify({ time: values.time.value,
+          ...window.__plumeRetired() })}`)
+      }
       release = values.time.value - age
     }
     const renderer = state.gl
