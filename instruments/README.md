@@ -32,8 +32,8 @@ pad transitions, so a check that stops observing its fault fails CI.
 gate:gpu judges its own faults. `GPU_RUNTIME_FAULT=<fault> npm run gate:gpu`
 runs only the cases that fault names, and passes when each failed with the
 failure it declares (`gpu-runtime/gpuRuntimeFaults.mjs`). `npm run
-gate:gpu-faults -- <k>/<n>` runs every fault of one shard, and CI runs both
-halves, one in paired-capture and one in api-regressions.
+gate:gpu-faults -- <k>/<n>` runs every fault of one shard. CI's gpu-faults
+job runs both halves, each on its own runner beside gpu-gates.
 
 CI runs some gates and probes, not all. The workflows in `.github/workflows/`
 are the list; `rg -Io 'npm run [a-z0-9:-]+' .github/workflows | sort -u` prints
