@@ -223,7 +223,57 @@ export async function dialDragLeavesSlab(ctx) {
   if (released.ups !== 1 || released.upsOnDial !== 1 || released.cancels !== 0) problems.push(`knobs: a dial drag released off the slab ended with ${released.ups} pointerups, ${released.upsOnDial} of them on the dial, and ${released.cancels} pointercancels`)
 }
 
-const STEPS = [touchDialDragHolds, touchScrollsPastSurface, knobsPowerToggles, dialDragLeavesSlab]
+// Knobs at rest submits no GPU work: its canvas draws only while
+// knobsRestClock is active (decisions.md #88), and the clock stops 5000 ms
+// after the last input plus its 1000 ms fade, the restClock defaults Knobs
+// keeps. The wake move must show the canvas drawing, so a counter that misses
+// the canvas's submits fails the case instead of passing it.
+const KNOBS_RESTS_AFTER_MS = 6000
+// Three of CI's slowest awake frames, about 600 ms each (run 49969797953,
+// 2026-12-17), so a quiet window cannot fall between two awake frames.
+const QUIET_MS = 2000
+const REST_DEADLINE_MS = KNOBS_RESTS_AFTER_MS + 8000
+
+export async function knobsRestsIdle(ctx) {
+  const { problems, page } = ctx
+  const counting = await page.evaluate(() => {
+    if (!('GPUQueue' in window)) return false
+    if (window.__knobsSubmits) return true
+    const counter = (window.__knobsSubmits = { count: 0 })
+    const submit = GPUQueue.prototype.submit
+    GPUQueue.prototype.submit = function (buffers) {
+      counter.count++
+      return submit.call(this, buffers)
+    }
+    return true
+  })
+  if (!counting) {
+    problems.push('knobs: the page has no WebGPU queue to count, so rest was not exercised')
+    return
+  }
+  const submits = () => page.evaluate(() => window.__knobsSubmits.count)
+  const awakeFrom = await submits()
+  await page.mouse.move(8, 8)
+  await page.mouse.move(16, 16)
+  const wokeAt = Date.now()
+  const awakeDeadline = wokeAt + 3000
+  while ((await submits()) === awakeFrom && Date.now() < awakeDeadline) await pause(100)
+  if ((await submits()) === awakeFrom) {
+    problems.push('knobs: a mouse move woke the scene but its canvas submitted no GPU work, so rest was not exercised')
+    return
+  }
+  await pause(Math.max(0, wokeAt + KNOBS_RESTS_AFTER_MS - Date.now()))
+  let drawn = 0
+  while (Date.now() < wokeAt + REST_DEADLINE_MS) {
+    const from = await submits()
+    await pause(QUIET_MS)
+    drawn = (await submits()) - from
+    if (drawn === 0) return
+  }
+  problems.push(`knobs kept drawing at rest: ${drawn} GPU submits in ${QUIET_MS} ms, ${Math.round((Date.now() - wokeAt) / 1000)} s after the last input`)
+}
+
+const STEPS = [touchDialDragHolds, touchScrollsPastSurface, knobsPowerToggles, dialDragLeavesSlab, knobsRestsIdle]
 export const knobsCases = STEPS.map((step) => step.name)
 
 // Runs each Knobs case the run includes on one touch-enabled load, each as

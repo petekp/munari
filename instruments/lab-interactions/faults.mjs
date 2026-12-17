@@ -59,5 +59,6 @@ export const faultGate = {
     'style-header-unwrapped': fault('style-header-unwrapped', ['touch targets'], /Style's header on a small phone: "\w+" reaches past the viewport edge/),
     'surface-touch-action-ignored': fault('surface-touch-action-ignored', ['touchDialDragHolds'], /a touch drag on a dial (was cancelled|reached it as [0-9] of 4 moves and 0 releases)/),
     'surface-touch-blocks-scroll': fault('surface-touch-blocks-scroll', ['touchScrollsPastSurface'], /swipe on a dial label left the page at/),
+    'rest-keeps-drawing': fault('rest-keeps-drawing', ['knobsRestsIdle'], /knobs kept drawing at rest/),
   },
 }

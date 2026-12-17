@@ -43,6 +43,7 @@ export const faults = {
   'surface-touch-action-ignored': { about: 'a touch drag on Surface content that allows no panning lets the browser pan, so it cancels the drag after a few pixels' },
   'surface-capture-off': { about: 'a Surface press does not capture the pointer, so a drag stops reaching the pressed control when it leaves the slab' },
   'surface-touch-blocks-scroll': { about: 'a touch press on Surface content that allows panning is held as if it allowed none, so a swipe on a dial label never scrolls the page' },
+  'rest-keeps-drawing': { about: 'useRestClock keeps its work claim after the clock rests, so the canvas draws every frame at rest' },
 }
 
 const when = (fault) => (context) => context.fault === fault
@@ -64,6 +65,11 @@ export const sourcePatches = [
     probe: 'lab-interactions',
     file: 'packages/react/src/primitives/surface/surfaceTouchAction.ts',
     edits: [{ marker: '      if (disposed || allowed === TOUCH_AUTO) return\n', replacement: '      if (disposed) return\n      allowed = 0\n', when: when('surface-touch-blocks-scroll') }],
+  },
+  {
+    probe: 'lab-interactions',
+    file: 'packages/react/src/primitives/restClockWork.ts',
+    edits: [{ marker: '        release?.()\n        release = null\n', replacement: '', when: when('rest-keeps-drawing') }],
   },
   {
     probe: 'lab-interactions',
