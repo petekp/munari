@@ -11,9 +11,9 @@
 // by the scroll: the native figure's own rect changes once its window lifts,
 // and every control failed when it was read live (2026-12-12).
 // The press is a Shift-click, Genie's 6x slow-motion minimize. The flight's
-// clock starts when the page lets go of the window, and a 620 ms flight drew
-// 4 scene frames at the 290 ms draws of a loaded renderer (M2, each draw
-// slowed 140 ms, 2026-12-16). A scroll that landed after the second left 2
+// clock starts on the frame after the page lets go of the window, and a
+// 620 ms flight drew 4 scene frames at the 290 ms draws of a loaded renderer
+// (M2, each draw slowed 140 ms, 2026-12-16). A scroll that landed after the second left 2
 // of the 3 this control waits for, and the wait timed out: both CI failures
 // of 12-16 recorded 1 held and 4 drawn frames (12-15's log has no counts).
 //
@@ -40,10 +40,13 @@ export function letDocumentScroll(page) {
 export async function pressMinimize(page, control) {
   const slow = control === 'scrolled'
   if (slow) await page.keyboard.down('Shift')
-  await page.mouse.down()
-  await new Promise((resolve) => setTimeout(resolve, 50))
-  await page.mouse.up()
-  if (slow) await page.keyboard.up('Shift')
+  try {
+    await page.mouse.down()
+    await new Promise((resolve) => setTimeout(resolve, 50))
+    await page.mouse.up()
+  } finally {
+    if (slow) await page.keyboard.up('Shift')
+  }
 }
 
 /** Rethrows a wait's timeout with the wait's name and the draws recorded by then. */
