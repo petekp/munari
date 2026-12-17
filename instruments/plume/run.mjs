@@ -20,8 +20,8 @@ import path from 'node:path'
 import { defaultPlumeEffects, PLUME_GROUPS, plumeTuning } from '../../apps/lab/src/scenes/plume/plumeTuning.ts'
 import { copiesMatch, readPlainLayout } from './plainLayout.mjs'
 import { installReader } from './canvasReader.mjs'
-import { artifactDirectory, holdFlights, letGoFlights, readCloud, requireFlightsLive, requireStoppedCloud, sampleFlight, waitForCloud,
-  waitForReplay } from './cloudProbe.mjs'
+import { artifactDirectory, readCloud, requireStoppedCloud, sampleFlight, waitForCloud } from './cloudProbe.mjs'
+import { restoreWatched, whileHeld } from './flightHold.mjs'
 import { hexRgb, hueGap, hueOf, meanInk } from './colour.mjs'
 import { verifyComposition } from './compositionCheck.mjs'
 import { verifyFocus } from './focusCheck.mjs'
@@ -55,10 +55,9 @@ function requireThat(condition, message) {
   if (!condition) throw new Error(message)
 }
 
-async function restoreAndReplay(page) {
-  const before = await readCloud(page)
-  await act(page, restoreSelector)
-  await waitForReplay(page, before.last, 15_000)
+function restoreAndSample(page, age, name) {
+  return restoreWatched(page, restoreSelector, async () =>
+    ({ replay: await readCloud(page), frame: await sampleFlight(page, age, name) }))
 }
 
 async function capturePage(page, name) {
@@ -305,32 +304,25 @@ async function verifyParticleTuning(page) {
   requireThat(coarse.geometry === fine.geometry && coarse.count < fine.count * 0.4 && coarse.last > fine.last &&
     coarseState.ids.join('|') === fineIds.join('|') && coarseState.uniforms.particleSize === 4,
   `spacing did not replay fewer grains into the same pool: ${JSON.stringify({ fine, coarse, coarseState })}`)
-  // Both sizes are drawn from this one flight, and the pointer moves its
-  // draft: the scene draws, and so moves the draft, only while smoke is up.
-  await holdFlights(page)
-  try {
-    const coarseFrame = await sampleFlight(page, 2, 'tuning-pitch-6', true)
-    const diameter = (frame) => frame.sprites.reduce((sum, sprite) => sum + (sprite.width + sprite.height) / 2, 0) / frame.sprites.length
-    requireThat(fineFrame.sprites.length >= 8 && coarseFrame.sprites.length >= 8 &&
-      Math.abs(diameter(fineFrame) - diameter(coarseFrame)) < 0.75,
-    `particle diameter still depends on grid spacing: ${JSON.stringify({ fine: fineFrame.sprites, coarse: coarseFrame.sprites,
-      otherGrains: [fineFrame.otherGrains, coarseFrame.otherGrains] })}`)
-    await setNumber(page, 'particleSize', 6)
-    await setPanelOpen(page, false)
-    const bigger = await sampleFlight(page, 2, 'tuning-size-6', true)
-    requireThat((await readCloud(page)).geometry === coarse.geometry && diameter(bigger) > diameter(coarseFrame) + 1.25,
-      'particle size did not enlarge the existing GPU sprites')
+  const coarseFrame = await sampleFlight(page, 2, 'tuning-pitch-6', true)
+  const diameter = (frame) => frame.sprites.reduce((sum, sprite) => sum + (sprite.width + sprite.height) / 2, 0) / frame.sprites.length
+  requireThat(fineFrame.sprites.length >= 8 && coarseFrame.sprites.length >= 8 &&
+    Math.abs(diameter(fineFrame) - diameter(coarseFrame)) < 0.75,
+  `particle diameter still depends on grid spacing: ${JSON.stringify({ fine: fineFrame.sprites, coarse: coarseFrame.sprites,
+    otherGrains: [fineFrame.otherGrains, coarseFrame.otherGrains] })}`)
+  await setNumber(page, 'particleSize', 6)
+  await setPanelOpen(page, false)
+  const bigger = await sampleFlight(page, 2, 'tuning-size-6', true)
+  requireThat((await readCloud(page)).geometry === coarse.geometry && diameter(bigger) > diameter(coarseFrame) + 1.25,
+    'particle size did not enlarge the existing GPU sprites')
 
-    await setNumber(page, 'draftStrength', 2.5)
-    const slow = await samplePointerResponse(page, 0.5)
-    const fast = await samplePointerResponse(page, 20)
-    requireThat(slow.remaining > 0.65 && fast.remaining < 0.15 &&
-      (await readTuningState(page)).uniforms.draftStrength === 2.5,
-    `pointer strength or response did not reach the live cloud: ${JSON.stringify({ slow, fast })}`)
-    return { fine: diameter(fineFrame), coarse: diameter(coarseFrame), bigger: diameter(bigger), slow, fast }
-  } finally {
-    await letGoFlights(page)
-  }
+  await setNumber(page, 'draftStrength', 2.5)
+  const slow = await samplePointerResponse(page, 0.5)
+  const fast = await samplePointerResponse(page, 20)
+  requireThat(slow.remaining > 0.65 && fast.remaining < 0.15 &&
+    (await readTuningState(page)).uniforms.draftStrength === 2.5,
+  `pointer strength or response did not reach the live cloud: ${JSON.stringify({ slow, fast })}`)
+  return { fine: diameter(fineFrame), coarse: diameter(coarseFrame), bigger: diameter(bigger), slow, fast }
 }
 
 async function verifyAppearanceTuning(page) {
@@ -415,11 +407,9 @@ async function verifyColorRetention(page) {
   await waitForCloud(page)
   // Smoke keeps the ink it left with, so each sample waits until only the
   // replay, released after the new ink, is in the air.
-  await restoreAndReplay(page)
-  const kept = hueOf(meanInk(await sampleFlight(page, 1, 'color-kept')))
+  const kept = hueOf(meanInk((await restoreAndSample(page, 1, 'color-kept')).frame))
   await setNumber(page, 'tint', 1)
-  await restoreAndReplay(page)
-  const tinted = hueOf(meanInk(await sampleFlight(page, 1, 'color-tinted')))
+  const tinted = hueOf(meanInk((await restoreAndSample(page, 1, 'color-tinted')).frame))
   const inkHue = hueOf(hexRgb(ink)).hue
   const swatchHue = hueOf(hexRgb(swatch)).hue
   const measured = { kept, tinted, inkHue, swatchHue }
@@ -438,7 +428,9 @@ async function verifyTuning(page, url) {
   await waitForCloud(page)
   await requireTuningDefaults(page)
   await verifyTypeTuning(page)
-  const particles = await verifyParticleTuning(page)
+  // Both sizes are drawn from these flights, and the pointer moves its
+  // draft: the scene draws, and so moves the draft, only while smoke is up.
+  const particles = await whileHeld(page, () => verifyParticleTuning(page))
   await verifyAppearanceTuning(page)
   await verifyCopiedTuning(page, url)
   await verifyShortTimingAndReset(page)
@@ -460,9 +452,11 @@ async function verifyMobile(instance, url) {
   await enterText(page, 'Small particles\nbecome air.')
   await waitForCloud(page)
   const layout = await requirePlainLayout(page, '390px mobile')
-  await captureHeld(page, 'mobile-held')
-  await waitForCloud(page)
-  const frame = await sampleFlight(page, 2, 'mobile-flight-2s')
+  const frame = await whileHeld(page, async () => {
+    await captureHeld(page, 'mobile-held')
+    await waitForCloud(page)
+    return sampleFlight(page, 2, 'mobile-flight-2s')
+  })
   requireThat(frame.visible > 150 && frame.alphaViolations === 0,
     `mobile ink did not become visible premultiplied particles: ${JSON.stringify(frame)}`)
   await putCaretAtEnd(page)
@@ -524,20 +518,16 @@ async function run() {
   await enterText(page, text)
   await waitForCloud(page)
   const layout = await requirePlainLayout(page, 'desktop')
-  await captureHeld(page, 'held')
-  await putCaretAtEnd(page)
-  await requireNativeText(page, text)
-
-  await waitForCloud(page)
-  const before = await readCloud(page)
-  await requireFlightsLive(page)
   const frames = []
-  await holdFlights(page)
-  try {
+  const before = await whileHeld(page, async () => {
+    await captureHeld(page, 'held')
+    await putCaretAtEnd(page)
+    await requireNativeText(page, text)
+    await waitForCloud(page)
+    const read = await readCloud(page)
     for (const age of [0.5, 2, 4]) frames.push(await sampleFlight(page, age, `flight-${age}s`, age === 4))
-  } finally {
-    await letGoFlights(page)
-  }
+    return read
+  })
   requireThat(frames.every((frame) => frame.visible > 150 && frame.width > 80 && frame.height > 35),
     `the live ink did not become a visible cloud: ${JSON.stringify(frames)}`)
   const sprites = frames.at(-1).sprites
@@ -558,12 +548,9 @@ async function run() {
   const gone = await sampleFlight(page, plumeTuning.durationMs / 1000, 'gone')
   requireThat(gone.visible === 0, `finished ink left ${gone.visible} canvas pixels`)
 
-  await act(page, restoreSelector)
-  await waitForReplay(page, before.last, 3000)
-  const replay = await readCloud(page)
+  const { replay, frame: replayFrame } = await restoreAndSample(page, 0.5, 'replay')
   requireThat(replay.geometry === before.geometry && replay.count === before.count,
     `Restore did not refill the same pool with the same ink: ${JSON.stringify({ before, replay })}`)
-  const replayFrame = await sampleFlight(page, 0.5, 'replay')
   requireThat(replayFrame.visible > 150, 'Restore changed clocks but did not visibly replay ink')
   await act(page, clearSelector)
   await requireNativeText(page, '', false)

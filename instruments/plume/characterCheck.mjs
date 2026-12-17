@@ -4,7 +4,8 @@
 // distinct clocks in the live buffer is what separates the two settings.
 // run.mjs passes in its text, selectors, sprite cap and layout check.
 import { plumeTuning } from '../../apps/lab/src/scenes/plume/plumeTuning.ts'
-import { holdFlights, letGoFlights, readCloud, sampleFlight, waitForCloud, waitForReplay } from './cloudProbe.mjs'
+import { readCloud, sampleFlight, waitForCloud, waitForReplay } from './cloudProbe.mjs'
+import { holdFlights, letGoFlights, whileHeld } from './flightHold.mjs'
 import { act, revealControl, setPanelOpen } from './panelDriver.mjs'
 import { readTuningState } from './tuningState.mjs'
 
@@ -70,9 +71,11 @@ export async function verifyCharacterRelease(page, context) {
   } finally {
     await letGoFlights(page)
   }
-  await act(page, restoreSelector)
-  await waitForReplay(page, before.last, 4000)
-  const replay = await readCloud(page)
+  const replay = await whileHeld(page, async () => {
+    await act(page, restoreSelector)
+    await waitForReplay(page, before.last, 4000)
+    return readCloud(page)
+  })
   requireThat(replay.geometry === before.geometry && replay.count === before.count,
     `Restore did not refill the character pool with the same ink: ${JSON.stringify({ before, replay })}`)
   await revealControl(page, '[data-plume-release-unit]')

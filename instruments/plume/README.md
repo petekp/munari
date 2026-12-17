@@ -8,12 +8,16 @@ measured there.
 CI runs the shorter `npm run gate:plume-flow` in
 `.github/workflows/plume.yml`, on WebGPU and then with
 `MUNARI_BACKEND=webgl2` on three's WebGL 2 backend. It requires the backend
-it asked for, then types the sentence. Every flight must stay up until the
-oldest passes 60% of its lifetime, with frames drawing and no hold. The cloud
-must be visible with valid premultiplied alpha at 0.5, 2 and 4 seconds. Once
-the lifetime ends there must be no pixels, no flights, and a stopped particle
-clock. Restore must refill the same pool and draw at least three quarters of
-the first flight's pixels. It reads the particle framebuffer, so it does not
+it asked for, then types the sentence with expiry held, so every word is
+still in the pool however slowly the runner sends the words. The cloud must be
+visible with valid premultiplied alpha at 0.5, 2 and 4 seconds. Once the
+lifetime ends there must be no pixels, no flights, and a stopped particle
+clock. Restore, pressed from the panel, must refill the same pool with
+flights released after the press, and each must stay up until the oldest
+passes 60% of its lifetime. The replay must draw more than 95% of the typed
+flight's pixels when that flight is drawn with every grain at its last
+word's clock, and then end like the typed flight. It reads the particle
+framebuffer, so it does not
 see a page style that hides the canvas. GitHub's SwiftShader runners run the
 full gate 2–3 times slower, measured 2026-12-16, and its clauses that depend
 on typing speed or fixed waits fail there. Every other clause below runs only
@@ -21,12 +25,24 @@ in the full gate: isolated sprite shape, reflow, layout and typography,
 panel, effects and tuning, character release, focus, composition, mobile, and
 the no-flag fallback.
 
-The pool retires flights by the wall clock. The gate holds that expiry
-while it samples flights at pinned ages, and through the clauses that draw
-one flight several times: reflow, particle tuning and the pointer, and
-character release. A slow machine then still finds the flight it samples.
-The lifetime check runs before any hold, so a flight retired early still
-fails.
+The pool retires flights by the wall clock. The gate holds that expiry while
+it samples flights at pinned ages, and through the clauses that draw one
+flight several times: reflow, particle tuning and the pointer, and character
+release. The flow holds it from before the first key, so every typed word is
+still in the pool when it is read, and the full gate from before the Restore
+whose flights it first samples. The Restores sampled straight after the
+press, the flow's and the full gate's color and replay clauses, are watched
+in the page from the press: the frame that finds the oldest
+flight past 60% of its lifetime holds the pool before it expires anything,
+so no round trip from Node or gap between frames sits between the release
+and the hold. On every frame that does expire flights, each must leave on
+the first frame past its lifetime and on none before; the stopped-pool
+check fails on any that did not.
+`SLOWCPU=<n>` throttles each page's main thread by that factor through
+Chrome's CPU throttling, to rehearse a slow runner on the M2.
+`GL=swiftshader` draws WebGL with SwiftShader, the software renderer CI's
+runners use. Typed words leave one by one and spread further the slower they
+were typed, which is why the replay is compared at one clock.
 
 Full-cloud framebuffer samples at 0.5, 2, and 4 seconds must contain visible
 particles. The probe then isolates real grains, chosen where their ink in the

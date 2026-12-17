@@ -6,20 +6,24 @@
 // on the M2's GPU; on GitHub's SwiftShader runners, measured 2026-12-16, it
 // ran 2–3 times slower, and its clauses that depend on typing speed and fixed
 // waits failed there. This entry keeps only the clauses that hold at any
-// runner speed: flights that stay up for their lifetime, a cloud drawn at
-// three pinned ages, no pixels once the lifetime ends, an empty pool and a
-// stopped clock after it, and a full replay into the same pool. It reads the
+// runner speed: flights that leave on the first frame past their lifetime, a
+// cloud drawn at three pinned ages, no pixels once the lifetime ends, an
+// empty pool and a stopped clock after it, and a full replay into the same
+// pool that ends the same way. It reads the
 // particle framebuffer, not the composited page.
 // Ownership: session.mjs owns Chrome, Vite and the page; cloudProbe.mjs
 // reads the pool; this file owns the assertions.
 import { plumeTuning } from '../../apps/lab/src/scenes/plume/plumeTuning.ts'
 import { installReader } from './canvasReader.mjs'
-import { holdFlights, letGoFlights, readCloud, requireFlightsLive, requireStoppedCloud, sampleFlight, waitForCloud,
-  waitForReplay } from './cloudProbe.mjs'
-import { act } from './panelDriver.mjs'
+import { readCloud, requireStoppedCloud, sampleAlignedFlight, sampleFlight, waitForCloud } from './cloudProbe.mjs'
+import { restoreWatched, whileHeld } from './flightHold.mjs'
 import { capable, chromePath, enterText, errors, labUrl, launch, openPage, requireBackend, restoreSelector, skip,
   startLab, text, waitForGone } from './session.mjs'
 
+// On the M2 (2026-12-16) the replay drew 0.999 to 1.001 of the first flight
+// in 21 runs on WebGPU, WebGL 2 and SwiftShader, up to CPU throttle 4. A
+// Restore that copies no ink for words that already flew drew 0.39.
+const REPLAY_FLOOR = 0.95
 let browser
 let server
 
@@ -38,41 +42,42 @@ async function run() {
   await requireBackend(page)
   await installReader(page)
 
-  await enterText(page, text)
-  await waitForCloud(page)
-  const before = await readCloud(page)
-  await requireFlightsLive(page)
-  const frames = []
-  await holdFlights(page)
-  try {
-    for (const age of [0.5, 2, 4]) frames.push(await sampleFlight(page, age, `flight-${age}s`))
-  } finally {
-    await letGoFlights(page)
-  }
-  requireThat(frames.every((frame) => frame.visible > 150 && frame.width > 80 && frame.height > 35),
-    `the live ink did not become a visible cloud: ${JSON.stringify(frames)}`)
-  requireThat(frames.every((frame) => frame.alphaViolations === 0),
-    `particle tint broke premultiplied alpha: ${JSON.stringify(frames)}`)
+  // Held from before the first key, so every typed word is still in the pool
+  // when it is read, however slowly the runner sends the words.
+  const { before, frames, aligned } = await whileHeld(page, async () => {
+    await enterText(page, text)
+    await waitForCloud(page)
+    const before = await readCloud(page)
+    const samples = []
+    for (const age of [0.5, 2, 4]) samples.push(await sampleFlight(page, age, `flight-${age}s`))
+    return { before, frames: samples, aligned: await sampleAlignedFlight(page, 0.5, 'flight-aligned-0.5s') }
+  })
+  const drawn = [...frames, aligned]
+  requireThat(drawn.every((frame) => frame.visible > 150 && frame.width > 80 && frame.height > 35),
+    `the live ink did not become a visible cloud: ${JSON.stringify(drawn)}`)
+  requireThat(drawn.every((frame) => frame.alphaViolations === 0),
+    `particle tint broke premultiplied alpha: ${JSON.stringify(drawn)}`)
 
   await waitForGone(page)
   const gone = await sampleFlight(page, plumeTuning.durationMs / 1000, 'gone')
   requireThat(gone.totalAlpha === 0, `finished ink left canvas pixels: ${JSON.stringify(gone)}`)
   await requireStoppedCloud(page, 'gone')
 
-  await act(page, restoreSelector)
-  await waitForReplay(page, before.last, 15_000)
-  const replay = await readCloud(page)
+  const { replay, replayFrame } = await restoreWatched(page, restoreSelector, async () =>
+    ({ replay: await readCloud(page), replayFrame: await sampleFlight(page, 0.5, 'replay') }))
   requireThat(replay.geometry === before.geometry && replay.count === before.count,
     `Restore did not refill the same pool with the same ink: ${JSON.stringify({ before, replay })}`)
-  const replayFrame = await sampleFlight(page, 0.5, 'replay')
-  // A replay of part of the text draws a fraction of the first flight's
-  // pixels: 2026-12-16 CI runs drew 1.05–1.11 times as many.
-  requireThat(replayFrame.visible > frames[0].visible * 0.75 && replayFrame.width > 80 && replayFrame.height > 35 &&
+  // The replay leaves all at once, so it is compared with the first flight
+  // drawn with every grain at the latest word's clock.
+  const replayRatio = replayFrame.visible / aligned.visible
+  requireThat(replayRatio > REPLAY_FLOOR && replayFrame.width > 80 && replayFrame.height > 35 &&
     replayFrame.alphaViolations === 0,
-  `Restore did not replay all the ink as a valid cloud: ${JSON.stringify({ replay: replayFrame, first: frames[0] })}`)
+  `Restore did not replay all the ink as a valid cloud: ${JSON.stringify({ replay: replayFrame, first: aligned })}`)
+  await requireStoppedCloud(page, 'replay')
   requireThat(errors.length === 0, `browser errors: ${errors.join('\n')}`)
   console.log(`plume flow PASSED: ${frames.map((frame) => `${frame.age.toFixed(2)}s ${frame.visible}px`).join(', ')}; ` +
-    `nothing left at ${gone.age.toFixed(2)}s; replay ${replayFrame.visible}px in the same pool`)
+    `nothing left at ${gone.age.toFixed(2)}s; replay ${replayFrame.visible}px in the same pool, ` +
+    `${replayRatio.toFixed(3)} of the first flight at one clock`)
 }
 
 let deadline
@@ -80,8 +85,9 @@ try {
   await Promise.race([
     run(),
     new Promise((_, reject) => {
-      // 2026-12-16: 33–50 s per backend on CI's SwiftShader runners, before
-      // the lifetime check added about 5 s.
+      // 2026-12-16: 33–50 s per backend on CI's SwiftShader runners; on the
+      // M2 with 2.7 s added to every page call from the 'gone' sample on
+      // (2026-12-17), 60 s under SwiftShader WebGL 2.
       deadline = setTimeout(() => reject(new Error('hard 120s deadline hit')), 120_000)
     }),
   ])

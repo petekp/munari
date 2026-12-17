@@ -1,6 +1,7 @@
 // Plume gate reflow clause — smoke already in flight stays where it left
 // when later typing reflows the text. run.mjs types the first word.
-import { holdFlights, inFlightCentroid, letGoFlights } from './cloudProbe.mjs'
+import { inFlightCentroid } from './cloudProbe.mjs'
+import { holdFlights, letGoFlights } from './flightHold.mjs'
 
 function requireThat(condition, message) {
   if (!condition) throw new Error(message)

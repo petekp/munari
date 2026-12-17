@@ -9,38 +9,46 @@
 import { mkdir, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { installReader } from './canvasReader.mjs'
+import { requireLifetimeLaw, whileHeld } from './flightHold.mjs'
 
 export const artifactDirectory = process.env.PLUME_ARTIFACT_DIR
 
 // In the page: the grain pool the scene publishes, and the release clock of
 // every live grain in it.
 export function installCloudProbe() {
-  window.__plumeCloud = () => window.__plumePool ?? null
-  // The pool retires a flight by the wall clock, while a sample draws it at
-  // a pinned particle age. On CI's SwiftShader runners, measured 2026-12-16,
-  // the 0.5 s and 2 s samples took longer than the 7.2 s flight, so the 4 s
-  // sample found no flight, and typing in the reflow clause outlasted its
-  // smoke. A held pool retires nothing until every hold is let go.
-  let holds = 0
-  // The pool whose expiry is held: a let-go restores that pool, even if
-  // the scene has made another since.
-  let held = null
-  window.__plumeHoldFlights = () => {
-    if (holds === 0) {
-      const pool = window.__plumeCloud()?.pool
-      if (!pool) throw new Error('missing plume cloud')
-      held = { pool, expire: pool.expire }
-      pool.expire = () => {}
-    }
-    holds++
-  }
-  window.__plumeLetGoFlights = () => {
-    if (holds === 0) throw new Error('no plume flight hold to let go')
-    if (--holds === 0) {
-      held.pool.expire = held.expire
-      held = null
+  // The latest calls that took flights from a pool, so a sample that finds
+  // no ink can name what took it, and how many pools the scene has made.
+  const retired = []
+  const lastCalls = {}
+  const watched = new WeakSet()
+  let pools = 0
+  const watch = (pool) => {
+    if (watched.has(pool)) return
+    watched.add(pool)
+    const number = ++pools
+    for (const method of ['expire', 'retireRearmed', 'retireAll', 'release']) {
+      const original = pool[method]
+      pool[method] = (...args) => {
+        const before = pool.flights.length
+        lastCalls[method] = performance.now() / 1000
+        const result = original(...args)
+        if (pool.flights.length < before) {
+          retired.push({ method, at: performance.now() / 1000, pool: number, before, after: pool.flights.length })
+          if (retired.length > 12) retired.shift()
+        }
+        return result
+      }
     }
   }
+  window.__plumeCloud = () => {
+    const cloud = window.__plumePool ?? null
+    if (cloud) {
+      watch(cloud.pool)
+      window.__plumeLawful(cloud)
+    }
+    return cloud
+  }
+  window.__plumeRetired = () => ({ pools, retired, lastCalls, now: performance.now() / 1000 })
   window.__plumeLive = () => {
     const cloud = window.__plumeCloud()
     const releases = []
@@ -54,6 +62,18 @@ export function installCloudProbe() {
       }
     })
     return { releases, slots }
+  }
+  // The pool retires a flight once its lifetime ends, so a sample past that
+  // lifetime finds no clock; any time from now on is past it.
+  window.__plumeNewestRelease = (live, age, name) => {
+    const { values } = window.__plumeCloud()
+    const newest = live.releases.reduce((high, value) => Math.max(high, value), -Infinity)
+    if (Number.isFinite(newest)) return newest
+    if (age < values.duration.value) {
+      throw new Error(`no released ink to sample for ${name}: ${JSON.stringify({ time: values.time.value,
+        ...window.__plumeRetired() })}`)
+    }
+    return values.time.value - age
   }
   // Grains of the flights released for the text on the page, as [page,
   // slot]. A deleted unit keeps its smoke, so the pool can also hold older
@@ -134,42 +154,38 @@ export function installCloudProbe() {
   }
 }
 
-export function holdFlights(page) {
-  return page.evaluate(() => window.__plumeHoldFlights())
-}
-
-export function letGoFlights(page) {
-  return page.evaluate(() => window.__plumeLetGoFlights())
-}
-
 const started = performance.now()
 
-export async function sampleFlight(page, age, name, isolate = false) {
-  // A runner slower than the M2 shows here which clause took the time.
-  console.log(`plume sample: ${name} at ${((performance.now() - started) / 1000).toFixed(1)}s`)
-  await installReader(page)
-  await holdFlights(page)
-  try {
-    return await sampleHeldFlight(page, age, name, isolate)
-  } finally {
-    await letGoFlights(page)
-  }
+export function sampleFlight(page, age, name, isolate = false) {
+  return drawSample(page, age, name, isolate, false)
 }
 
-async function sampleHeldFlight(page, age, name, isolate) {
-  const sample = await page.evaluate(async ({ age, name, isolate, image }) => {
+// The flights in the air drawn as if every grain had left with the latest
+// one, as a Restore releases a whole text at once. Typed text leaves word by
+// word, so at a pinned age its earlier words have spread further: at Chrome
+// CPU throttle 4 on the M2 (2026-12-17) the same typed sentence drew 34,776
+// and 42,979 px at 0.5 s against its replay's 28,646 px every time.
+export function sampleAlignedFlight(page, age, name) {
+  return drawSample(page, age, name, false, true)
+}
+
+function drawSample(page, age, name, isolate, align) {
+  // A runner slower than the M2 shows here which clause took the time.
+  console.log(`plume sample: ${name} at ${((performance.now() - started) / 1000).toFixed(1)}s`)
+  return whileHeld(page, async () => {
+    await installReader(page)
+    return sampleHeldFlight(page, age, name, isolate, align)
+  })
+}
+
+async function sampleHeldFlight(page, age, name, isolate, align) {
+  const sample = await page.evaluate(async ({ age, name, isolate, align, image }) => {
     const state = window.__r3f
     const cloud = window.__plumeCloud()
     if (!cloud) throw new Error('missing plume cloud')
     const { values, pool } = cloud
     const live = window.__plumeLive()
-    let release = live.releases.reduce((high, value) => Math.max(high, value), -Infinity)
-    if (!Number.isFinite(release)) {
-      // The pool retires a flight once its lifetime ends, so a sample past
-      // that lifetime finds no clock; any time from now on is past it.
-      if (age < values.duration.value) throw new Error(`no released ink to sample for ${name}`)
-      release = values.time.value - age
-    }
+    const release = window.__plumeNewestRelease(live, age, name)
     const renderer = state.gl
     const textSlots = isolate ? window.__plumeTextSlots() : []
     const otherGrains = live.slots.length - textSlots.length
@@ -232,6 +248,17 @@ async function sampleHeldFlight(page, age, name, isolate) {
     // same particle age, as the synchronous WebGL read did.
     const spriteDraws = []
     let fullDraw
+    const upload = (attribute) => {
+      attribute.clearUpdateRanges()
+      attribute.needsUpdate = true
+    }
+    const shifted = align ? pool.pageMeshes.map((mesh) => {
+      const clocks = mesh.geometry.getAttribute('aRelease')
+      const saved = clocks.array.slice()
+      clocks.array.forEach((clock, slot) => { if (clock < 1e8) clocks.array[slot] = release })
+      upload(clocks)
+      return { clocks, saved }
+    }) : []
     try {
       values.time.value = release + age
       fullDraw = draw()
@@ -242,6 +269,10 @@ async function sampleHeldFlight(page, age, name, isolate) {
         mesh.visible = false
       }
     } finally {
+      for (const { clocks, saved } of shifted) {
+        clocks.array.set(saved)
+        upload(clocks)
+      }
       for (const page of pool.pageMeshes) page.visible = true
       for (const { mesh } of sampled) {
         pool.group.remove(mesh)
@@ -282,7 +313,7 @@ async function sampleHeldFlight(page, age, name, isolate) {
       if (sprite.visible >= 2) sprites.push({ ...sprite, cell })
     }
     return { age, ...full, sprites, otherGrains, png }
-  }, { age, name, isolate, image: Boolean(artifactDirectory) })
+  }, { age, name, isolate, align, image: Boolean(artifactDirectory) })
   if (artifactDirectory) {
     await mkdir(artifactDirectory, { recursive: true })
     await writeFile(path.join(artifactDirectory, `${name}-particles.png`), Buffer.from(sample.png, 'base64'))
@@ -320,46 +351,44 @@ export function inFlightCentroid(page, pinned) {
   }, pinned)
 }
 
-// Every flight stays up while it is younger than its lifetime. Checked with
-// frames drawing and no hold, until the oldest flight passes 60% of the
-// lifetime: the samples after this hold the pool, so they cannot see a
-// flight retired early.
-export async function requireFlightsLive(page) {
-  const lifetime = await page.evaluate(() => new Promise((resolve) => {
-    const { pool, values } = window.__plumeCloud()
-    const count = pool.flights.length
-    const oldest = Math.min(...pool.flights.map((flight) => flight.clock))
-    const tick = () => {
-      const age = values.time.value - oldest
-      if (age >= values.duration.value * 0.6 || pool.flights.length < count) {
-        resolve({ count, left: pool.flights.length, age, duration: values.duration.value })
-      } else requestAnimationFrame(tick)
-    }
-    tick()
-  }))
-  if (lifetime.count === 0 || lifetime.left !== lifetime.count) {
-    throw new Error(`flights retired before their lifetime ended: ${JSON.stringify(lifetime)}`)
-  }
-}
-
 // The pool retires every flight and the particle clock stops: the scene
-// draws only while smoke is up. Draws 20 ms apart; still for 300 ms counts.
+// draws only while smoke is up. Checked 20 ms apart, 300 ms with an empty
+// pool, the clock still and no frame requested counts as stopped.
+// react-three-fiber keeps internal.frames above 0 between frames while a
+// frame callback asks for the next; on the M2's efficiency cores
+// (2026-12-17) a planted loop that never stopped passed a check of the clock
+// alone. When the pool empties is the lifetime law's to judge
+// (flightHold.mjs), so the pool has 10 s to show a frame; on those cores the
+// first frame after a hold let go came more than 3 s after the check began.
+// The 3 s to stop run from the frame the pool empties.
 export async function requireStoppedCloud(page, name) {
   const loop = await page.evaluate(() => new Promise((resolve) => {
     const { pool, values } = window.__plumeCloud()
     const start = performance.now()
     let time = values.time.value
     let since = start
+    let emptied = null
     const tick = () => {
       const now = performance.now()
-      if (values.time.value !== time) [time, since] = [values.time.value, now]
-      const stopped = pool.flights.length === 0 && now - since >= 300
-      if (stopped || now - start >= 3000) resolve({ stopped, flights: pool.flights.length, still: Math.round(now - since) })
+      const root = window.__r3f?.get()
+      const requested = root?.internal.frames > 0 || root?.frameloop === 'always'
+      if (values.time.value !== time || requested || pool.flights.length > 0) [time, since] = [values.time.value, now]
+      if (emptied === null && pool.flights.length === 0) emptied = now
+      const stopped = emptied !== null && now - since >= 300
+      const late = emptied === null ? now - start >= 10_000 : now - emptied >= 3000
+      if (stopped || late) {
+        const state = { stopped, flights: pool.flights.length, still: Math.round(now - since),
+          emptied: emptied === null ? null : Math.round(emptied - start),
+          sameCloud: window.__plumeCloud()?.pool === pool, frameloop: window.__r3f?.get().frameloop,
+          hidden: document.hidden, words: document.querySelectorAll('.plume-mirror .plume-word').length }
+        resolve(stopped ? state : { ...state, ...window.__plumeRetired() })
+      }
       else setTimeout(tick, 20)
     }
     tick()
   }))
   if (!loop.stopped) throw new Error(`${name}: the pool kept flights or the particle loop kept running after the ink vanished: ${JSON.stringify(loop)}`)
+  await requireLifetimeLaw(page, name)
 }
 
 export function readCloud(page) {
