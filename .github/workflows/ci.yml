@@ -116,12 +116,11 @@ jobs:
           DEGRADED_RENDERER: '1'
 
   # gate:genie-duplicate records the genie restore and a title-bar drag with
-  # BeginFrame control on Linux, which only chrome-headless-shell offers. It
-  # gets its own runner beside browser-gates, so it does not lengthen that job.
+  # BeginFrame control, as gate:genie-shadow does. It gets its own runner
+  # beside browser-gates, so it does not lengthen that job.
   # The runner then runs three of gpu-gates' gates under a deliberate fault
   # each must catch (instruments/README.md), here so they do not lengthen
-  # gpu-gates. Each step runs once its setup succeeded, even after an earlier
-  # step failed; any failed step still fails the job.
+  # gpu-gates. Its steps run on after a failure, as in browser-gates.
   genie-duplicate:
     runs-on: ubuntu-latest
     env:
@@ -237,8 +236,7 @@ jobs:
           node-version: 24
           cache: npm
       - run: npm ci
-      # The gate records with BeginFrame control on Linux, which only
-      # chrome-headless-shell offers.
+      # The gate records with BeginFrame control, as gate:genie-shadow does.
       - name: Install chrome-headless-shell for gate:handoff-fidelity
         run: |
           npx --no -- @puppeteer/browsers install "chrome-headless-shell@$HEADLESS_SHELL_VERSION" --path "$RUNNER_TEMP/browsers" --format '{{path}}' > "$RUNNER_TEMP/chrome-headless-shell-path"
@@ -260,8 +258,7 @@ jobs:
   # The Knobs resize sweep, then the GPU pad transitions, one of their
   # deliberate faults (instruments/README.md) and the input regions, on a
   # runner of their own that starts with the others. Knobs runs first, on a
-  # fresh runner. Each gate runs once setup succeeded, even after
-  # an earlier gate failed; any failed step still fails the job.
+  # fresh runner. Its gates run on after a failure, as in browser-gates.
   knobs-pad-input-regions:
     runs-on: ubuntu-latest
     env:
@@ -276,8 +273,8 @@ jobs:
         id: setup
       - run: npm run gate:knobs-resize
         if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
-      # probe:gpu-pad-transitions records with BeginFrame control on Linux,
-      # which only chrome-headless-shell offers.
+      # probe:gpu-pad-transitions records with BeginFrame control, as
+      # gate:genie-shadow does.
       - name: Install chrome-headless-shell for probe:gpu-pad-transitions
         id: headless-shell
         if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
@@ -292,11 +289,29 @@ jobs:
       - run: npm run gate:input-regions
         if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
 
+  # gate:gpu under each of its faults, half per runner beside gpu-gates
+  # (faultShard.mjs).
+  gpu-faults:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        shard: [1/2, 2/2]
+    env:
+      STRICT_CAPABILITY: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run gate:gpu-faults -- ${{ matrix.shard }}
+        timeout-minutes: 25
+
   # Zero-Three `@petepetrash/munari/gpu` browser acceptance gates run serially
   # under Linux SwiftShader Vulkan (`WEBGPU_CHROME_ARGS`). The job builds the
-  # package itself, so it does not wait for checks. Each gate runs once setup
-  # succeeded, even after an earlier gate failed, so one red run names every
-  # failing gate; any failed step still fails the job.
+  # package itself, so it does not wait for checks. Its gates run on after a
+  # failure, as in browser-gates.
   gpu-gates:
     runs-on: ubuntu-latest
     env:
@@ -310,8 +325,7 @@ jobs:
       - run: npm ci
       - run: npm run build
       # gate:gpu's handoff recording, gate:gpu-scroll-sync and probe:finish-body
-      # record with BeginFrame control on Linux, which only chrome-headless-shell
-      # offers.
+      # record with BeginFrame control, as gate:genie-shadow does.
       - name: Install chrome-headless-shell for the BeginFrame recordings
         id: setup
         run: |
