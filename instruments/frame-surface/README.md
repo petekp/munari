@@ -30,8 +30,9 @@ receipt from only the final draw. A third stage resizes the source backing
 store and verifies the reallocated texture at its new dimensions.
 
 A fourth stage first requires one frame receipt and one presentation receipt
-for its clean generation 0. It then draws a cross-origin image into its source
-and publishes. The runner serves that image from a second port without CORS
+for its clean generation 0. It then publishes once more, still clean, draws a
+cross-origin image into its source and publishes again, so the taint arrives
+at a publish other than the first. The runner serves that image from a second port without CORS
 headers, so the canvas is tainted. While tainted, the stage asks again for
 generation 0 under a new presentation revision. The gate requires three renders
 with a blank canvas and no frame or presentation receipt, and exactly one
@@ -43,14 +44,15 @@ presentation receipt (decisions.md #70). With the origin check removed, the
 WebGPU run fails on a frame receipt issued while tainted, and the WebGL 2 run
 fails on a result timeout because `render()` throws every frame.
 
-The page counts each `drawImage` that reads a source canvas, which is how
-`FrameSurface` checks its origin. The presentation and resize stages declare
+The page counts each one-texel copy of a source canvas into a texture, which
+is how `FrameSurface` checks its origin, and logs each copy's time on the page. The presentation and resize stages declare
 `origin: 'same'`, and the gate requires no reads of them. The first two
 sources keep the default, so the main journey runs with the check. The
 tainted stage's source is built by hand without `origin`, and the gate
-requires exactly three reads of it: at creation, at the tainting publish and
-at the publish after the resize. Removing either check, or treating an
-omitted `origin` as `'same'`, fails that count.
+requires exactly four reads of it: at creation, at the clean publish, at the
+tainting publish and at the publish after the resize. Checking only the first
+publish after each allocation, removing either check, or treating an omitted
+`origin` as `'same'` fails that count.
 
 Two controls must fail the byte-color oracle on each backend. One turns on the
 renderer tone mapping `SurfaceCanvas` keeps off (decisions.md #69). The other

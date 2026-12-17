@@ -24,7 +24,7 @@ import {
   type PresentationRequirement,
   type PresentationRoute,
 } from '@munari/core'
-import { blankCanvas, canvasIsOriginClean } from './canvasOrigin'
+import { blankCanvas, canvasIsOriginClean, type OriginCheck } from './canvasOrigin'
 import { isDevelopmentRuntime } from '../lib/developmentRuntime'
 
 export interface FrameDrawReceipt {
@@ -57,6 +57,8 @@ export function createFrameSurfaceRuntime(
   invalidate: () => void,
   /** The renderer's largest texture side, when it rejects larger uploads. */
   textureLimit: number | null = null,
+  /** The renderer's origin check (canvasOrigin.ts rendererOriginCheck). */
+  isOriginClean: OriginCheck = canvasIsOriginClean,
 ): FrameSurfaceRuntime {
   let active = true
   let pendingFrame: FrameId | null = null
@@ -85,13 +87,11 @@ export function createFrameSurfaceRuntime(
   }
 
   // A tainted canvas cannot be uploaded (canvasOrigin.ts). Unless the source
-  // is declared 'same' origin, the check runs once per allocation: at
-  // creation, then at the first publish after each, because a caller usually
-  // draws after creating the source. Taint lasts until the canvas is resized
-  // (decisions.md #70).
+  // is declared 'same' origin, the check runs at creation and at every
+  // publish, because any draw can taint the canvas, and only a resize clears
+  // it (decisions.md #70).
   const checksOrigin = source.origin !== 'same'
-  let tainted = checksOrigin && !canvasIsOriginClean(source.canvas)
-  let publishChecked = false
+  let tainted = checksOrigin && !isOriginClean(source.canvas)
   let reportedTaint = false
   const reportTaint = () => {
     if (!reportedTaint && isDevelopmentRuntime()) {
@@ -168,11 +168,9 @@ export function createFrameSurfaceRuntime(
       // resized canvas allocate at its new dimensions.
       releaseStorage()
       allocation = store
-      publishChecked = false
     }
-    if (!publishChecked && checksOrigin) {
-      publishChecked = true
-      const nowTainted = !canvasIsOriginClean(source.canvas)
+    if (checksOrigin) {
+      const nowTainted = !isOriginClean(source.canvas)
       if (nowTainted !== tainted) {
         tainted = nowTainted
         // The image changes size, so its storage is reallocated too.

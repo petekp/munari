@@ -3,19 +3,92 @@
 // A canvas that has drawn cross-origin content is tainted, and the browser
 // refuses to upload it: WebGPU ignores the failed copy and still reports the
 // texture updated, and the WebGL 2 fallback throws from render().
-// FrameSurface checks its source with `canvasIsOriginClean` and uploads
-// `blankCanvas()` in its place while the source is tainted. The check is a
-// synchronous readback, so a source declared 'same' origin skips it
-// (decisions.md #70).
+// FrameSurface checks its source at every publish and uploads `blankCanvas()`
+// in its place while the source is tainted (decisions.md #70). The check
+// copies one texel of the canvas into a 1×1 texture on the renderer's own
+// device or context, and the browser throws a SecurityError for a tainted
+// canvas before it copies anything. A readback, which a renderer with neither
+// handle falls back to, took 38 to 42 ms per check under HTML-in-canvas.
 //
 // Ownership: this module answers the question; FrameSurface decides what to draw.
+
+import type { RootState } from '@react-three/fiber'
+import { WebGPURenderer } from 'three/webgpu'
+import { GPU_TEXTURE_USAGE_COPY_DST, GPU_TEXTURE_USAGE_RENDER_ATTACHMENT } from '../gpu/gpuConstants'
+
+/** Whether a canvas's pixels may be uploaded now. */
+export type OriginCheck = (canvas: HTMLCanvasElement) => boolean
+
+const deviceChecks = new WeakMap<GPUDevice, OriginCheck>()
+const contextChecks = new WeakMap<WebGL2RenderingContext, OriginCheck>()
+
+/** The origin check that uploads through `renderer`'s own device or context. */
+export function rendererOriginCheck(renderer: RootState['gl'] | WebGPURenderer): OriginCheck {
+  if (renderer instanceof WebGPURenderer) {
+    const { backend } = renderer
+    if ('device' in backend && backend.device instanceof GPUDevice) return deviceOriginCheck(backend.device)
+  }
+  const context = renderer.getContext()
+  if (context instanceof WebGL2RenderingContext) return contextOriginCheck(context)
+  return canvasIsOriginClean
+}
+
+function deviceOriginCheck(device: GPUDevice): OriginCheck {
+  const known = deviceChecks.get(device)
+  if (known) return known
+  const texture = device.createTexture({
+    label: 'munari origin check',
+    size: [1, 1],
+    format: 'rgba8unorm',
+    usage: GPU_TEXTURE_USAGE_COPY_DST | GPU_TEXTURE_USAGE_RENDER_ATTACHMENT,
+  })
+  const check: OriginCheck = (canvas) =>
+    canvas.width === 0 || canvas.height === 0 || copies(() => device.queue.copyExternalImageToTexture({ source: canvas }, { texture }, [1, 1]))
+  deviceChecks.set(device, check)
+  return check
+}
+
+function contextOriginCheck(gl: WebGL2RenderingContext): OriginCheck {
+  const known = contextChecks.get(gl)
+  if (known) return known
+  const texture = gl.createTexture()
+  // The renderer tracks which texture each unit holds, so the check puts
+  // back whatever it found bound.
+  const withProbeBound = (copy: () => void) => {
+    // SAFETY: TEXTURE_BINDING_2D is a WebGLTexture or null by the WebGL 2 spec.
+    const bound = gl.getParameter(gl.TEXTURE_BINDING_2D) as WebGLTexture | null
+    gl.bindTexture(gl.TEXTURE_2D, texture)
+    try {
+      copy()
+    } finally {
+      gl.bindTexture(gl.TEXTURE_2D, bound)
+    }
+  }
+  withProbeBound(() => gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA8, 1, 1))
+  const check: OriginCheck = (canvas) =>
+    canvas.width === 0 ||
+    canvas.height === 0 ||
+    copies(() => withProbeBound(() => gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, canvas)))
+  contextChecks.set(gl, check)
+  return check
+}
+
+function copies(copy: () => void): boolean {
+  try {
+    copy()
+    return true
+  } catch (error) {
+    if (error instanceof DOMException && error.name === 'SecurityError') return false
+    throw error
+  }
+}
 
 let originProbe: CanvasRenderingContext2D | null | undefined
 
 /**
- * Whether a canvas's pixels may be uploaded, checked without creating a
- * context on the caller's canvas: drawing it into a private canvas carries its
- * taint there. True where no DOM exists to check with.
+ * Whether a canvas's pixels may be uploaded, read back on the CPU without
+ * creating a context on the caller's canvas: drawing it into a private canvas
+ * carries its taint there. True where no DOM exists to check with.
  */
 export function canvasIsOriginClean(canvas: HTMLCanvasElement): boolean {
   if (originProbe === undefined) {
@@ -25,14 +98,10 @@ export function canvasIsOriginClean(canvas: HTMLCanvasElement): boolean {
   // Setting the size clears the probe's own taint from an earlier check.
   originProbe.canvas.width = 1
   originProbe.canvas.height = 1
-  try {
-    originProbe.drawImage(canvas, 0, 0, 1, 1)
-    originProbe.getImageData(0, 0, 1, 1)
-    return true
-  } catch (error) {
-    if (error instanceof DOMException && error.name === 'SecurityError') return false
-    throw error
-  }
+  return copies(() => {
+    originProbe?.drawImage(canvas, 0, 0, 1, 1)
+    originProbe?.getImageData(0, 0, 1, 1)
+  })
 }
 
 export function blankCanvas(): HTMLCanvasElement {

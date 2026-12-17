@@ -4,11 +4,11 @@
 // The law: a FrameSurface issues no frame or presentation receipt for a
 // tainted canvas, and after the taint names no frame it uploaded before it.
 // The stage draws a cross-origin image into its source after the
-// FrameSurface has uploaded and presented it clean, so the first-publish
-// origin check is the one that must catch it (decisions.md #70). The runner
-// serves the image from a second port without CORS headers. Kept, the last
-// clean generation earned a presentation receipt for a draw of the blank
-// stand-in on WebGPU and WebGL 2 (m2, 2026-12-17).
+// FrameSurface has uploaded and presented it clean, and after one more clean
+// publish, so only a check at every publish catches it (decisions.md #70).
+// The runner serves the image from a second port without CORS headers. Kept,
+// the last clean generation earned a presentation receipt for a draw of the
+// blank stand-in on WebGPU and WebGL 2 (m2, 2026-12-17).
 //
 // Ownership: this module drives the stage and reports its facts; main.tsx
 // mounts it on its own canvas and folds the verdict into the gate.
@@ -38,7 +38,8 @@ const taintedFrame = withoutOrigin(taintedSource.source)
 const crossOriginImage = new Image()
 crossOriginImage.src = `http://127.0.0.1:${new URLSearchParams(location.search).get('imagePort')}/dot.png`
 await crossOriginImage.decode()
-// Creation is generation 0, the tainting publish 1, the recovery publish 2.
+// Creation is generation 0, a clean publish 1, the tainting publish 2, and
+// the recovery publish 3.
 const CLEAN_REQUIREMENT: PresentationRequirement = {
   transferId: 92,
   frame: { sourceId: taintedSource.source.currentFrame().sourceId, generation: 0 },
@@ -49,7 +50,7 @@ const CLEAN_REQUIREMENT: PresentationRequirement = {
 const STAND_IN_REQUIREMENT: PresentationRequirement = { ...CLEAN_REQUIREMENT, presentationRevision: 2 }
 const RECOVERED_REQUIREMENT: PresentationRequirement = {
   ...CLEAN_REQUIREMENT,
-  frame: { ...CLEAN_REQUIREMENT.frame, generation: 2 },
+  frame: { ...CLEAN_REQUIREMENT.frame, generation: 3 },
   presentationRevision: 3,
 }
 const TAINTED_RENDERS = 3
@@ -125,6 +126,7 @@ export function TaintedSourceScene({ onComplete }: { onComplete: (evidence: Tain
             presentationReceipts: presentationReceipts.current.length,
           }
           presentationReceipts.current = []
+          taintedSource.source.publish()
           taintedSource.source.canvas.getContext('2d')!.drawImage(crossOriginImage, 0, 0, 1, 1)
           taintedSource.source.publish()
           setRequirement(STAND_IN_REQUIREMENT)
@@ -157,7 +159,7 @@ export function TaintedSourceScene({ onComplete }: { onComplete: (evidence: Tain
             facts.taintedFrameReceipts === 0 &&
             facts.taintedPresentationReceipts === 0 &&
             facts.recoveredGenerations.length === 1 &&
-            facts.recoveredGenerations[0] === 2 &&
+            facts.recoveredGenerations[0] === 3 &&
             facts.recoveredRgbError <= 1 &&
             facts.recoveredPresentationReceipts === 1,
         })

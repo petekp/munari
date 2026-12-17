@@ -80,6 +80,34 @@ try {
 
   const url = server.resolvedUrls.local[0]
 
+  // FrameSurface's origin check copies one texel of the source canvas into a
+  // 1×1 texture (decisions/surface.md #70). The page counts each such copy of
+  // a canvas it marked with `data-origin-checks` there, and times it.
+  function countOriginChecks() {
+    window.__originCheckMs = []
+    const count = (canvas, oneTexel, copy) => {
+      if (!oneTexel || !(canvas instanceof HTMLCanvasElement) || canvas.dataset.originChecks === undefined) return copy()
+      canvas.dataset.originChecks = String(Number(canvas.dataset.originChecks) + 1)
+      const start = performance.now()
+      try {
+        return copy()
+      } finally {
+        window.__originCheckMs.push(performance.now() - start)
+      }
+    }
+    if (globalThis.GPUQueue) {
+      const copyExternal = GPUQueue.prototype.copyExternalImageToTexture
+      GPUQueue.prototype.copyExternalImageToTexture = function (source, destination, size) {
+        const [width, height = 1] = Array.isArray(size) ? size : [size.width, size.height]
+        return count(source.source, width === 1 && height === 1, () => copyExternal.call(this, source, destination, size))
+      }
+    }
+    const texSubImage = WebGL2RenderingContext.prototype.texSubImage2D
+    WebGL2RenderingContext.prototype.texSubImage2D = function (...args) {
+      return count(args[8], args.length === 9 && args[4] === 1 && args[5] === 1, () => texSubImage.apply(this, args))
+    }
+  }
+
   // One page per run. Problems are page errors and console errors; a gate
   // result with any problem does not count as a pass.
   async function runPage(query) {
@@ -93,6 +121,7 @@ try {
       if (message.text().startsWith(TAINT_REPORT)) taintReports += 1
       else problems.push(message.text())
     })
+    await page.evaluateOnNewDocument(countOriginChecks)
     await page.goto(`${url}?${query}&imagePort=${imagePort}`, { waitUntil: 'load' })
     await page.waitForFunction(() => window.__frameSurfaceGate?.ready === true, {
       timeout: 10_000,
@@ -108,7 +137,8 @@ try {
           )
         }),
       ])
-      return { result, problems, taintReports }
+      const originCheckMs = await page.evaluate(() => window.__originCheckMs)
+      return { result, problems, taintReports, originCheckMs }
     } catch (error) {
       console.error('frame-surface gate debug:', await page.evaluate(() => window.__frameSurfaceGate.debug()))
       throw error
@@ -118,7 +148,7 @@ try {
     }
   }
 
-  function report(backend, result) {
+  function report(backend, result, originCheckMs) {
     const receiptTrace = result.receipts
       .map(
         ({ receipt }) =>
@@ -170,7 +200,8 @@ try {
     )
     log(
       `origin reads of the sources declared 'same' ${result.originReads.declaredSame}, of the ` +
-        `tainted source ${result.originReads.tainted}`,
+        `tainted source ${result.originReads.tainted}; each check's time on the page, ms, ` +
+        `[${originCheckMs.map((ms) => ms.toFixed(3)).join(', ')}]`,
     )
     log(
       `backing-store resize generations ` +
@@ -238,8 +269,8 @@ try {
     }
   }
   for (const backend of ['webgpu', 'webgl2']) {
-    const { result, problems, taintReports } = await runPage(`backend=${backend}`)
-    report(backend, result)
+    const { result, problems, taintReports, originCheckMs } = await runPage(`backend=${backend}`)
+    report(backend, result, originCheckMs)
     if (taintReports !== 1) {
       failures.push(`${backend}: expected one tainted-source report, saw ${taintReports}`)
       continue

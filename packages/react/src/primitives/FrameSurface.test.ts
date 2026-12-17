@@ -248,6 +248,29 @@ describe('FrameSurface runtime', () => {
     error.mockRestore()
   })
 
+  it('uploads nothing and names no frame once a later publish taints the source', () => {
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {})
+    vi.stubGlobal('document', { createElement: canvas })
+    const el = canvas()
+    const source = createCanvasFrameSource(el, { premultiplyAlpha: false })
+    let crossOrigin = false
+    const runtime = createFrameSurfaceRuntime(source, 41, false, () => {}, null, () => !crossOrigin)
+    source.publish()
+    runtime.texture.onUpdate?.(runtime.texture)
+    const clean = source.currentFrame()
+    expect(runtime.takeDrawReceipt()?.frame).toEqual({ sourceId: clean.sourceId, generation: clean.generation })
+
+    crossOrigin = true
+    source.publish()
+    runtime.texture.onUpdate?.(runtime.texture)
+    runtime.beginPresentationPass(requirement(clean.sourceId, clean.generation), SHOWN)
+    expect(runtime.texture.image).not.toBe(el)
+    expect([runtime.takeDrawReceipt(), runtime.takePresentationReceipt()]).toEqual([null, null])
+    runtime.dispose()
+    vi.unstubAllGlobals()
+    error.mockRestore()
+  })
+
   it('releases stale texture storage before a resized canvas uploads', () => {
     const el = canvas()
     const source = createCanvasFrameSource(el, { premultiplyAlpha: true })

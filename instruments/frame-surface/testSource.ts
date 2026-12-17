@@ -5,26 +5,16 @@ import { createCanvasFrameSource, type CanvasFrameSource, type FrameOrigin, type
 
 import type { RGB } from './frameSurfaceHelpers'
 
-// FrameSurface's origin check draws the source canvas into a private 2D
-// canvas and reads it back (decisions/surface.md #70). The page counts those
-// reads per source canvas. A source that declares 'same' origin must never be
-// read. The tainted stage's source omits `origin`, so it must be read at
-// creation, at its tainting publish and at the publish after its resize.
-const sourceReads = new Map<HTMLCanvasElement, number>()
-export const TAINTED_SOURCE_READS = 3
-interface DrawImage {
-  (this: CanvasRenderingContext2D, image: CanvasImageSource, ...placement: number[]): void
-}
-const drawImage: DrawImage = CanvasRenderingContext2D.prototype.drawImage
-CanvasRenderingContext2D.prototype.drawImage = function (this: CanvasRenderingContext2D, image: CanvasImageSource, ...placement: number[]) {
-  if (image instanceof HTMLCanvasElement) {
-    const reads = sourceReads.get(image)
-    if (reads !== undefined) sourceReads.set(image, reads + 1)
-  }
-  drawImage.call(this, image, ...placement)
-}
+// FrameSurface's origin check copies one texel of the source canvas into a
+// 1×1 texture on the renderer's device or context (decisions/surface.md #70).
+// The runner counts those copies on each canvas marked with
+// `data-origin-checks` (run.mjs). A source that declares 'same' origin must
+// never be checked. The tainted stage's source omits `origin`, so it must be
+// checked at creation and at each of its three publishes: a clean one, the
+// tainting one and the one after its resize.
+export const TAINTED_SOURCE_READS = 4
 export const readsOf = (sources: readonly CanvasFrameSource[]) =>
-  sources.reduce((total, { canvas }) => total + (sourceReads.get(canvas) ?? 0), 0)
+  sources.reduce((total, { canvas }) => total + Number(canvas.dataset.originChecks ?? 0), 0)
 
 export interface TestSource {
   source: CanvasFrameSource
@@ -45,7 +35,7 @@ export function makeSource(initial: readonly RGB[], origin?: FrameOrigin): TestS
     })
   }
   paint(initial)
-  sourceReads.set(canvas, 0)
+  canvas.dataset.originChecks = '0'
   return {
     source: createCanvasFrameSource(canvas, origin ? { premultiplyAlpha: false, origin } : { premultiplyAlpha: false }),
     paint,

@@ -51,6 +51,7 @@ import { SurfaceContext, type SurfaceContextValue } from './SurfaceContext'
 import { surfaceStoreOf, type SurfaceHandle } from './surface/surfaceHandle'
 import { useSurfaceHostContext } from './surface/surfaceHostContext'
 import { surfaceTextureLimit } from './surface/SurfaceCanvas'
+import { rendererOriginCheck } from './canvasOrigin'
 import { beginSurfacePass, drawnByOverride, type SurfaceObservedPass } from './surface/surfacePass'
 import { useSurfaceCompiled } from './surface/surfaceCompile'
 import { useLatest } from './useLatest'
@@ -189,6 +190,7 @@ export function FrameSurface({
       mirrorU,
       invalidate,
       surfaceTextureLimit(renderer),
+      rendererOriginCheck(renderer),
     )
     const previous = runtimeRef.current
     runtimeRef.current = next
