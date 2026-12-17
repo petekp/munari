@@ -52,6 +52,10 @@ export function HomeStage({ demo, ref }: { demo: Demo; ref?: Ref<HTMLElement> })
             title={`${demo.title} demo`}
             src={sceneUrl(demo.id, { framed: true, bare: true })}
             data-loaded={loaded === demo.id || undefined}
+            // Until the demo reports ready the frame is transparent, and
+            // opacity alone leaves its controls in the tab order and the
+            // accessibility tree.
+            inert={loaded !== demo.id}
             style={{ width: frameWidth, height: frameHeight, transform: `scale(${scale})` }}
           />
         )}

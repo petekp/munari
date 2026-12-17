@@ -123,6 +123,8 @@ import {
 import filmUrl from './film.mp4'
 import { closestFrom } from '../../lib/dom'
 import { GenieLampPulse } from './GenieLampPulse'
+import { GenieDock } from './GenieDock'
+import { SCHEDE, type Scheda } from './genieSchede'
 import { useWindowsOnDesk } from './genieDeskBounds'
 import './genie.css'
 import './geniePhone.css'
@@ -150,81 +152,6 @@ const POUR_END_SLOPE = (pourOut(1) - pourOut(1 - 1e-3)) / 1e-3
 // drive, a geometry, a bay wobble, and a paint gate each — and the
 // kernel needed nothing, because the law and the drive were always
 // written about ONE sheet and never knew how many there were.
-
-interface Scheda {
-  id: WinId
-  title: string
-  /** The bay's drawing: a pane that fills when occupied, then the mark
-   *  stroked over it, so the drawing itself never goes anywhere. */
-  mark: React.ReactNode
-  /** The body moves on its own, and on HTML-in-canvas the flight shows it
-   *  moving. The film window does not ask: its frames reach the scene
-   *  through a FrameSurface, not through the capture. */
-  live?: boolean
-}
-
-// Dock order, left to right. The three figures, then the window that
-// works — the same row the scene has always drawn.
-const SCHEDE: Scheda[] = [
-  {
-    id: 'quadrato',
-    title: 'quadrato',
-    live: true,
-    mark: (
-      <>
-        <rect className="gen-icon-base" x="1.4" y="1.4" width="17.2" height="17.2" rx="0.8" />
-        <rect className="gen-pane" x="1.4" y="1.4" width="17.2" height="17.2" rx="0.8" />
-        <rect className="gen-icon-line" x="1.4" y="1.4" width="17.2" height="17.2" rx="0.8" />
-      </>
-    ),
-  },
-  {
-    id: 'cerchio',
-    title: 'cerchio',
-    live: true,
-    mark: (
-      <>
-        <circle className="gen-icon-base" cx="10" cy="10" r="8.8" />
-        <circle className="gen-pane" cx="10" cy="10" r="8.8" />
-        <circle className="gen-icon-line" cx="10" cy="10" r="8.8" />
-      </>
-    ),
-  },
-  {
-    id: 'triangolo',
-    title: 'triangolo',
-    mark: (
-      <>
-        <path className="gen-icon-base" d="M10 0.9 L19.2 18.6 L0.8 18.6 Z" />
-        <path className="gen-pane" d="M10 0.9 L19.2 18.6 L0.8 18.6 Z" />
-        <path
-          className="gen-icon-line"
-          d="M10 0.9 L19.2 18.6 L0.8 18.6 Z"
-          // The apex of a triangle is a spike, and a mitred spike at
-          // this angle runs several units past the point it is drawn
-          // at — far enough to clip against the viewBox and come back
-          // flattened. Rounding the join keeps the tip inside the box
-          // and inside the bay, at a radius too small to read as a
-          // soft corner next to the square and the circle.
-          strokeLinejoin="round"
-        />
-      </>
-    ),
-  },
-  {
-    id: 'scheda',
-    title: 'scheda',
-    live: true,
-    mark: (
-      <>
-        <rect className="gen-icon-base" x="0.9" y="2.2" width="18.2" height="15.6" rx="0.9" />
-        <rect className="gen-pane" x="0.9" y="2.2" width="18.2" height="15.6" rx="0.9" />
-        <rect className="gen-icon-line" x="0.9" y="2.2" width="18.2" height="15.6" rx="0.9" />
-        <path className="gen-icon-detail" d="M0.9 6.6 L19.1 6.6" />
-      </>
-    ),
-  },
-]
 
 /** Dock order, and the order the desk mounts its windows in. Both loops
  *  below walk it, so a window and its bay can never fall out of step. */
@@ -1739,43 +1666,7 @@ export function GenieApp() {
         ))}
       </div>
 
-      {/* Four bays holding drafting marks — Munari's quadrato, cerchio,
-          triangolo, and one small window wireframe. One shared hairline
-          weight, so the marks read as one drawing. */}
-      <div className="gen-dock">
-        {SCHEDE.map((s) => {
-          const full = docked.includes(s.id)
-          return (
-            <button
-              type="button"
-              key={s.id}
-              ref={(el) => {
-                slotRefs.current[s.id] = el
-              }}
-              className="gen-tile"
-              data-role="window"
-              data-win={s.id}
-              data-filled={full}
-              aria-label={full ? `restore ${s.title}` : `${s.title} — on the desk`}
-              // GenieGestures also fires clickRestore for an unclaimed
-              // armed-tile press — the two paths answer the same click, and
-              // clickRestore is guarded, so a double call is harmless.
-              onClick={(e) => clickRestore(s.id, e.shiftKey)}
-            >
-              {/* The pane is drawn first and filled by CSS on the state
-                  flip: a container that holds something reads as
-                  occupied, not just as bigger. The outline strokes over
-                  it, so the mark itself never goes anywhere. */}
-              {/* The button is only the hit target. The 54px solid mark
-                  is the visible dock and sits above the airborne sheet, so
-                  its centre masks the law's narrow final neck. */}
-              <svg viewBox="0 0 20 20" width="54" height="54" aria-hidden>
-                {s.mark}
-              </svg>
-            </button>
-          )
-        })}
-      </div>
+      <GenieDock docked={docked} slotRefs={slotRefs} onRestore={clickRestore} />
 
       <GenieGestures api={apiRef} renderer={renderer} />
       <SurfaceCanvas

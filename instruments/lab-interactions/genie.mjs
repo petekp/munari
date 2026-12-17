@@ -19,7 +19,8 @@
 // restore. Each lamp also takes presses at the edges and corners of a 24 px
 // square around its centre, the target WCAG 2.5.8 asks for, through its
 // invisible 25 px hit area, and leaves its neighbours' presses alone. The
-// walk docks the front window by double-clicking its titlebar, restores it
+// walk docks the front window by double-clicking its titlebar, requires Tab
+// to reach its dock tile and skip the three empty ones, restores it
 // by touch, so the dock is empty again, and taps all four lamps. A handler that works for one window
 // only fails, and the last is the working window, whose phone size the
 // cascade sets.
@@ -95,6 +96,7 @@ export async function walkGenie(ctx) {
     return
   }
   if (await page.$('.gen-lamp-pulse')) problems.push(`genie: the minimize pulse is still showing after ${win} docked`)
+  await checkTabbedTiles(page, problems, win)
   const tile = await centre(page, `.gen-tile[data-win="${win}"]`)
   await page.touchscreen.touchStart(tile.x, tile.y)
   for (let step = 1; step <= DRAG_STEPS; step++) {
@@ -141,6 +143,29 @@ async function checkPulse(page, problems) {
   const ring = rested ? await page.evaluate(stillRing) : null
   if (!ring) problems.push('genie: the minimize pulse never came to rest with the page idle')
   else if (!(ring.still && ring.painted && ring.visible && ring.outside && ring.centred)) problems.push(`genie: at rest the minimize pulse is not a still ring around its lamp (${JSON.stringify(ring)})`)
+}
+
+// Tab reaches the tile of a docked window and skips the empty ones, which
+// restore nothing.
+const TAB_LIMIT = 60
+async function checkTabbedTiles(page, problems, dockedWin) {
+  const reached = new Set()
+  let first = null
+  for (let press = 0; press < TAB_LIMIT; press++) {
+    await page.keyboard.press('Tab')
+    const focused = await page.evaluate(() => {
+      const element = document.activeElement
+      if (!element || element === document.body) return 'body'
+      return element.matches('.gen-tile') ? `tile:${element.dataset.win}` : element.outerHTML.slice(0, 80)
+    })
+    if (focused === first) break
+    first ??= focused
+    if (focused.startsWith('tile:')) reached.add(focused.slice(5))
+  }
+  await page.evaluate(() => document.activeElement?.blur())
+  if (!reached.has(dockedWin)) problems.push(`genie: Tab never reached the dock tile of ${dockedWin}, which is docked`)
+  const empty = [...reached].filter((win) => win !== dockedWin)
+  if (empty.length > 0) problems.push(`genie: Tab reached the empty dock tiles of ${empty.join(', ')}, which restore nothing`)
 }
 
 async function tapToDock(page, problems, tapped) {

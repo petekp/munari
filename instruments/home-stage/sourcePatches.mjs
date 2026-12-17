@@ -25,6 +25,10 @@ export const faults = {
     about: 'The catalog stops marking Flight as laid out for a phone, so the stage scales Flight\'s desktop layout down',
     fails: /^flight at \d+ px: the catalog does not mark it as laid out for a phone$/,
   },
+  'hidden-frame-focusable': {
+    about: 'The home stage hides a loading frame with opacity only, so its controls stay in the tab order',
+    fails: /^\S+ at \d+ px: the frame takes focus while it is hidden$/,
+  },
 }
 
 const when = (name) => (context) => context.fault === name
@@ -43,7 +47,10 @@ export const sourcePatches = [
   {
     probe: 'home-stage',
     file: 'apps/lab/src/scenes/home/HomeStage.tsx',
-    edits: [{ marker: 'transform: `scale(${scale})`', replacement: "transform: 'none'", when: when('stage-unscaled') }],
+    edits: [
+      { marker: 'transform: `scale(${scale})`', replacement: "transform: 'none'", when: when('stage-unscaled') },
+      { marker: 'inert={loaded !== demo.id}', replacement: '', when: when('hidden-frame-focusable') },
+    ],
   },
   {
     probe: 'home-stage',

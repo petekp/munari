@@ -110,6 +110,9 @@ export function WhyLiveStage({
             title={`${title} live demo`}
             src={sceneUrl(demoId, { framed: true, bare: true, capture: engineMode })}
             data-loaded={loadedKey === frameKey || undefined}
+            // Transparent until ready (why.css); opacity alone leaves its
+            // controls in the tab order and the accessibility tree.
+            inert={loadedKey !== frameKey}
             style={{ width: frameWidth, height: frameHeight, transform: `scale(${scale})` }}
           />
         )}

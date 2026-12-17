@@ -8,7 +8,8 @@
 // sceneCatalog.ts and requires: a catalog flag that marks exactly the demos
 // this gate knows have a phone layout, the frame width that calls for, a
 // frame drawn edge to edge on the stage, a demo with a phone layout whose
-// visible elements all end inside its frame, a demo that reports ready, and
+// visible elements all end inside its frame, a demo that reports ready, a
+// frame that is inert while it is still transparent and not once it shows, and
 // no page errors, each reported under the demo or load that raised it. The
 // home page clips sideways overflow (home.css), so the gate does not measure
 // it. Flight scrolls inside a fixed board, so its document never
@@ -25,6 +26,8 @@
 // HOME_STAGE_FAULT=stage-origin-centered scales the frame about its center,
 // so it draws off the stage's left edge.
 // HOME_STAGE_FAULT=flight-phone-flag-off drops Flight's catalog flag.
+// HOME_STAGE_FAULT=hidden-frame-focusable drops the frame's inert, so a
+// loading demo's controls take Tab while the frame is transparent.
 // HOME_STAGE_SHOTS=<folder> saves one screenshot per demo and width.
 //
 // Ownership: homeStageLaw.ts sizes the frame; sourcePatches.mjs holds the faults.
@@ -101,7 +104,13 @@ try {
     for (const error of errors.splice(0)) problems.push(`home at ${phone.width} px: ${error}`)
     for (const demo of DEMOS) {
       const where = `${demo.id} at ${phone.width} px`
-      await page.evaluate((title) => [...document.querySelectorAll('.home-index button')].find((button) => button.querySelector('b')?.textContent === title)?.click(), demo.title)
+      // Read in the task that chose the demo, before its frame can report ready.
+      const chosen = await page.evaluate((title) => {
+        ;[...document.querySelectorAll('.home-index button')].find((button) => button.querySelector('b')?.textContent === title)?.click()
+        const frame = document.querySelector('iframe.home-stage-frame')
+        return frame && { loaded: frame.hasAttribute('data-loaded'), inert: frame.inert }
+      }, demo.title)
+      if (chosen && !chosen.loaded && !chosen.inert) problems.push(`${where}: the frame takes focus while it is hidden`)
       const ready = await page
         .waitForSelector(`iframe.home-stage-frame[src*="scene=${demo.id}&"][data-loaded]`, { timeout: DEMO_READY_MS })
         .then(() => true, () => false)
@@ -110,6 +119,7 @@ try {
         for (const error of errors.splice(0)) problems.push(`${where}: ${error}`)
         continue
       }
+      if (await page.$eval('iframe.home-stage-frame', (frame) => frame.inert)) problems.push(`${where}: the frame stays inert once it shows`)
       await page.evaluate(() => document.querySelector('.home-stage')?.scrollIntoView({ block: 'start', behavior: 'instant' }))
       const measured = await page.evaluate(() => {
         const panel = document.querySelector('.home-stage-panel')
