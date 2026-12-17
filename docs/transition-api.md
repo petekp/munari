@@ -226,7 +226,7 @@ context. Each builds its own on `createVisualCopy(element, { replace })`, which
 canvas bitmaps and the :hover, :active and :focus-visible twins, and an
 `attached()` that restores scroll offsets and animation poses once the copy is in
 the document. The copy has no ids, inline handlers or names that join a
-live radio group, accordion or form submission. When snapDOM is the capture engine, it clones the live content itself, and a cached image's inline `onload` can still run once in that clone when the content also holds a blank canvas or a blob-URL image (decision #61). A copied `<style>` keeps only its
+live radio group, accordion or form submission. When snapDOM is the capture engine, it clones the live content itself, and a cached image's inline `onload` can still run once in that clone before Munari strips it (decision #61). A copied `<style>` keeps only its
 implicitly scoped `@scope` rules, so the rest of the copy's styling comes from the
 live stylesheet, which must stay connected while the copy is shown. It refuses an iframe, object,
 embed, audio, video, custom element or shadow tree unless `replace` stands in for
