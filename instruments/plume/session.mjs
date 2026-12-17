@@ -20,6 +20,11 @@ export const restoreSelector = '[data-plume-restore]'
 export const clearSelector = '[data-plume-clear]'
 // Page errors and console errors from every page this process opens.
 export const errors = []
+// SLOWCPU throttles each page's main thread by that factor, as Chrome's
+// CPU throttling does. GL=swiftshader draws WebGL with SwiftShader, the
+// software renderer CI's runners use, on a machine that has a GPU.
+const slowCpu = Number(process.env.SLOWCPU ?? 1)
+const softwareGl = process.env.GL === 'swiftshader' ? ['--use-angle=swiftshader'] : []
 
 export function skip(name, reason) {
   const message = `${name} SKIPPED: ${reason}`
@@ -36,6 +41,7 @@ export function launch(headless, capture = true) {
       capture ? '--enable-features=CanvasDrawElement' : '--disable-features=CanvasDrawElement',
       '--ignore-gpu-blocklist',
       '--enable-unsafe-swiftshader',
+      ...softwareGl,
       '--disable-backgrounding-occluded-windows',
       '--disable-renderer-backgrounding',
     ],
@@ -55,6 +61,7 @@ export async function capable(instance) {
 
 export async function openPage(instance, url, size = viewport) {
   const page = await instance.newPage()
+  if (slowCpu > 1) await page.emulateCPUThrottling(slowCpu)
   await page.setViewport(size)
   await page.evaluateOnNewDocument(installCloudProbe)
   page.on('pageerror', (error) => errors.push(String(error)))
