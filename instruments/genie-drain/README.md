@@ -95,9 +95,11 @@ neighborhood: at most 2% may differ by more than 40 summed RGB levels.
 Correct circle frames measure 1.13% and stale-pose controls 4.8% or more
 (decision #2). The five
 projected figure points must stay within 0.25 CSS pixels of the native rectangle.
-The scrolled control scrolls the page 120 px under the fixed scene canvas after
-the first scene draw, and every later draw must keep the figure within that
-limit of the native rectangle where the scroll moved it.
+The scrolled control minimizes in slow motion (Shift-click, 6x), scrolls the page
+120 px under the fixed scene canvas after the first scene draw, and every later
+draw must keep the figure within that limit of the native rectangle where the
+scroll moved it. At normal speed a loaded renderer drew only 4 frames in the
+flight, too few for the 3 draws the control needs after the scroll.
 
 The first actual scene draw must be recorded. Its framebuffer is held for 40 ms
 to make it observable. A slow renderer may need no intercepted draw; the captured

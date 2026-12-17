@@ -27,7 +27,7 @@ import { sourcePatchPlugin } from '../sourcePatches.mjs'
 import { sourcePatches } from './sourcePatches.mjs'
 import { hideOtherWindows } from './hideOtherWindows.mjs'
 import { includeCleanupFailure } from './cleanupFailure.mjs'
-import { checkScrollMidFlight, letDocumentScroll } from './scrollMidFlight.mjs'
+import { checkScrollMidFlight, letDocumentScroll, pressMinimize } from './scrollMidFlight.mjs'
 const root=path.resolve(import.meta.dirname,'../..')
 const output=process.env.POSE_OUTPUT??path.join(tmpdir(),'munari-genie-pose')
 const rounds=Number(process.env.ROUNDS??1)
@@ -148,7 +148,7 @@ try{
    await page.mouse.move(lamp.x,lamp.y,{steps:6});await sleep(300)
    await recorder.start();await sleep(100)
    const pressAt=await page.evaluate(()=>performance.timeOrigin+performance.now())
-   await page.mouse.down();await sleep(50);await page.mouse.up()
+   await pressMinimize(page,control)
    if(control==='scrolled'){
     result={name,passed:true,recordings:attempt+1,...await checkScrollMidFlight(page,{deadlineMs:DRAW_DEADLINE_MS,limitPx:.25})}
     assert.deepEqual(errors,[])
