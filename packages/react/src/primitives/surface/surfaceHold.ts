@@ -10,10 +10,18 @@
 
 import * as THREE from 'three'
 import { BundleGroup } from 'three/webgpu'
-import { objectStateKey } from './surfacePipelineKey'
+import { objectStateKey, sceneKey } from './surfacePipelineKey'
 
 /** The scene state a draw was held against: its signature, environment, fog and lights. */
 export type SceneState = { readonly signature: string; readonly environment: THREE.Texture | null; readonly fog: THREE.Scene['fog']; readonly lights: ReadonlySet<THREE.Light> }
+
+export function sceneStateOf(scene: THREE.Scene, shadows: boolean): SceneState {
+  const lights: THREE.Light[] = []
+  scene.traverseVisible((object) => {
+    if (object instanceof THREE.Light) lights.push(object)
+  })
+  return { signature: sceneKey(scene, lights, shadows), environment: scene.environment, fog: scene.fog, lights: new Set(lights) }
+}
 
 /** A set of stand-in clones whose builds give a look its pipelines. */
 export interface Look {
@@ -37,7 +45,8 @@ export interface HeldObject {
   churnUntil: number
   seen: number
   /**
-   * The BundleGroup that holds the object, set while a draw holds it back.
+   * The BundleGroup to record again: the object's, set while a draw holds
+   * it back or once its bundle's latest recording is known to leave it out.
    * A bundle records its objects once and replays that recording until its
    * version moves, so a held object stays missing, or keeps its stand-in,
    * in every replay. The bundle records again at the first draw where the
@@ -50,33 +59,73 @@ export interface HeldObject {
 }
 
 /** The nearest BundleGroup above `object`, whose recording holds its draws. */
-export function bundleOf(object: THREE.Object3D): BundleGroup | null {
+function bundleOf(object: THREE.Object3D): BundleGroup | null {
   for (let parent = object.parent; parent; parent = parent.parent) {
     if (parent instanceof BundleGroup) return parent
   }
   return null
 }
 
+export function heldRecord(presenter: boolean, drawn: Look | null, now: number): HeldObject {
+  return { presenter, drawn, pending: null, changes: [], churnUntil: 0, seen: now, bundle: null }
+}
+
+/** The objects a bundle's recording for one camera holds, and the version it was recorded at. */
+interface BundleRecording {
+  readonly version: number
+  readonly objects: WeakSet<THREE.Object3D>
+  readonly draw: number
+}
+
 /**
- * After a hold, mark the bundle of each object it held, and record again
- * the bundle of each object it no longer holds once `settled`. Returns how
- * many released objects still replay from a bundle recorded while held.
+ * After each hold, mark the bundle of each object it held, and of each
+ * object its bundle's latest recording leaves out; record again the bundle
+ * of each such object it no longer holds once `settled`. Returns how many
+ * drawn objects replay from a bundle recorded without them.
+ *
+ * three keeps a recording per bundle and camera, and records again only
+ * when the bundle's version moves (Renderer._renderBundle), whatever its
+ * children do. So an object that joins a bundle, by being added, shown,
+ * placed on the camera's layers or adopted as a presenter, replays as
+ * missing. The canvas learns what a recording holds from the draws it holds:
+ * a version it has not seen records with the objects of that draw. A bundle
+ * it has never seen recorded at a time it cannot know, so it records again.
  */
-export function rerecordBundles(objects: readonly THREE.Object3D[], records: readonly (HeldObject | undefined)[], swaps: readonly (readonly [THREE.Object3D, THREE.Material])[], settled: boolean): number {
-  const swapped = new Set(swaps.map(([object]) => object))
-  const rerecord = new Set<BundleGroup>()
-  let stale = 0
-  objects.forEach((object, index) => {
-    const record = records[index]
-    if (!record) return
-    if (swapped.has(object)) record.bundle ??= bundleOf(object)
-    else if (record.bundle && settled) {
-      rerecord.add(record.bundle)
-      record.bundle = null
-    } else if (record.bundle) stale++
-  })
-  for (const bundle of rerecord) bundle.needsUpdate = true
-  return stale
+export function createBundleRecordings() {
+  const byCamera = new WeakMap<THREE.Camera, WeakMap<BundleGroup, BundleRecording>>()
+  let draw = 0
+  return (camera: THREE.Camera, objects: readonly THREE.Object3D[], records: readonly (HeldObject | undefined)[], swaps: readonly (readonly [THREE.Object3D, THREE.Material])[], settled: boolean): number => {
+    let recordings = byCamera.get(camera)
+    if (!recordings) byCamera.set(camera, (recordings = new WeakMap()))
+    const swapped = new Set(swaps.map(([object]) => object))
+    const rerecord = new Set<BundleGroup>()
+    let stale = 0
+    objects.forEach((object, index) => {
+      const record = records[index]
+      const bundle = bundleOf(object)
+      if (!record) return
+      if (bundle) {
+        const recording = recordings.get(bundle)
+        const recordedWithout = !recording || (recording.version === bundle.version && !recording.objects.has(object))
+        if (recordedWithout || swapped.has(object)) record.bundle ??= bundle
+      }
+      if (swapped.has(object)) return
+      if (record.bundle && settled) {
+        rerecord.add(record.bundle)
+        record.bundle = null
+      } else if (record.bundle) stale++
+    })
+    for (const bundle of rerecord) bundle.needsUpdate = true
+    draw++
+    for (const object of objects) {
+      const bundle = bundleOf(object)
+      if (!bundle) continue
+      let recording = recordings.get(bundle)
+      if (recording?.version !== bundle.version) recordings.set(bundle, (recording = { version: bundle.version, objects: new WeakSet(), draw }))
+      if (recording.draw === draw) recording.objects.add(object)
+    }
+    return stale
+  }
 }
 
 /**

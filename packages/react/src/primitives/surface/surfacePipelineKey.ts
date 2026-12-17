@@ -30,7 +30,7 @@
 
 import * as THREE from 'three'
 import { ClippingGroup } from 'three/webgpu'
-import { flagsKey } from './surfaceCompileBuild'
+import { flagsKey, passFlags, passSides, type WriteFlags } from './surfaceCompileBuild'
 
 // ── material ───────────────────────────────────────────────────────────
 
@@ -95,10 +95,10 @@ function materialKey(material: THREE.Material): string {
 // By the values themselves, compared at each draw: comparing them costs less
 // than writing them out again.
 const stateKeys = new WeakMap<THREE.Material, { readonly values: readonly MaterialValue[]; readonly key: string }>()
-function pipelineStateKey(material: THREE.Material): string {
+function pipelineStateKey(material: THREE.Material, side: THREE.Side): string {
   const cached = stateKeys.get(material)
-  if (cached && PIPELINE_STATE.every((property, index) => cached.values[index] === material[property])) return cached.key
-  const values = PIPELINE_STATE.map((property) => material[property])
+  if (cached && PIPELINE_STATE.every((property, index) => cached.values[index] === (property === 'side' ? side : material[property]))) return cached.key
+  const values = PIPELINE_STATE.map((property) => (property === 'side' ? side : material[property]))
   const key = values.join(',') + ','
   stateKeys.set(material, { values, key })
   return key
@@ -215,19 +215,26 @@ export function withObjectAndScene(materialPart: string, object: THREE.Object3D,
   return materialPart + '|' + objectStateKey(object) + '|' + scene
 }
 
-function materialSharedKey(object: THREE.Object3D, material: THREE.Material, presenter: boolean): string {
-  const key = materialKey(material) + pipelineStateKey(material) + topologyKey(object, material)
-  return presenter ? key : key + flagsKey(material)
+function materialSharedKey(object: THREE.Object3D, material: THREE.Material, presenter: boolean, flags: WriteFlags = material, side = material.side): string {
+  const key = materialKey(material) + pipelineStateKey(material, side) + topologyKey(object, material)
+  return presenter ? key : key + flagsKey(flags)
 }
 
 /**
  * The part of an object's pipeline key that three shares between objects:
  * two objects with equal shared keys use one node build and one pipeline.
  * An instanced mesh, a batched mesh and any object drawn more than once key
- * their builds by their own identity, so they share nothing.
+ * their builds by their own identity, so they share nothing. `flags` and
+ * `side` key `material` as a clone set to them would be keyed, without the
+ * clone.
  */
-export function sharedKey(object: THREE.Object3D, material: THREE.Material, scene: string, presenter: boolean): string {
-  return withObjectAndScene(materialSharedKey(object, material, presenter), object, scene)
+export function sharedKey(object: THREE.Object3D, material: THREE.Material, scene: string, presenter: boolean, flags?: WriteFlags, side?: THREE.Side): string {
+  return withObjectAndScene(materialSharedKey(object, material, presenter, flags, side), object, scene)
+}
+
+/** The shared key of each pass `object` draws `material` with, keyed as `passMaterials`' clones are, without them. */
+export function passKeys(object: THREE.Object3D, material: THREE.Material, scene: string, presenter: boolean): string[] {
+  return passFlags(material, presenter).flatMap((flags) => passSides(material).map((side) => sharedKey(object, material, scene, false, flags, side)))
 }
 
 /**

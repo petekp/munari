@@ -13,7 +13,7 @@ import { ClippingGroup, type WebGPURenderer } from 'three/webgpu'
 import { isDevelopmentRuntime } from '../../lib/developmentRuntime'
 import { markPipelineStandIn } from './surfaceCompileStandIn'
 
-interface WriteFlags {
+export interface WriteFlags {
   readonly colorWrite: boolean
   readonly depthWrite: boolean
   readonly stencilWrite: boolean
@@ -29,13 +29,8 @@ export const flagsKey = (flags: WriteFlags) => `${flags.colorWrite}${flags.depth
  * with its own (`presenter` false).
  */
 export function passMaterials(material: THREE.Material, presenter = true): THREE.Material[] {
-  const authored: WriteFlags = { colorWrite: material.colorWrite, depthWrite: material.depthWrite, stencilWrite: material.stencilWrite }
-  const flagSets = new Map<string, WriteFlags>()
-  for (const flags of presenter ? [authored, { ...authored, colorWrite: true }, WRITE_FREE] : [authored]) flagSets.set(flagsKey(flags), flags)
-  const twoPass = material.transparent && material.side === THREE.DoubleSide && !material.forceSinglePass
-  const sides = twoPass ? [THREE.BackSide, THREE.FrontSide] : [material.side]
-  return [...flagSets.values()].flatMap((flags) =>
-    sides.map((side) => {
+  return passFlags(material, presenter).flatMap((flags) =>
+    passSides(material).map((side) => {
       const clone = material.clone()
       clone.colorWrite = flags.colorWrite
       clone.depthWrite = flags.depthWrite
@@ -44,6 +39,20 @@ export function passMaterials(material: THREE.Material, presenter = true): THREE
       return clone
     }),
   )
+}
+
+/** The write flags `material` draws with: a presenter's authored set, and the ones it draws its parts with. */
+export function passFlags(material: THREE.Material, presenter: boolean): WriteFlags[] {
+  const authored: WriteFlags = { colorWrite: material.colorWrite, depthWrite: material.depthWrite, stencilWrite: material.stencilWrite }
+  const flagSets = new Map<string, WriteFlags>()
+  for (const flags of presenter ? [authored, { ...authored, colorWrite: true }, WRITE_FREE] : [authored]) flagSets.set(flagsKey(flags), flags)
+  return [...flagSets.values()]
+}
+
+/** The sides three draws a material with: a transparent DoubleSide one in two passes. */
+export function passSides(material: THREE.Material): THREE.Side[] {
+  const twoPass = material.transparent && material.side === THREE.DoubleSide && !material.forceSinglePass
+  return twoPass ? [THREE.BackSide, THREE.FrontSide] : [material.side]
 }
 
 /**

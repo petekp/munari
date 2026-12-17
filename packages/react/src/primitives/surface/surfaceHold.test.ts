@@ -1,6 +1,9 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import * as THREE from 'three'
-import { createBuiltLooks, type Look } from './surfaceHold'
+import { BundleGroup, MeshBasicNodeMaterial, MeshStandardNodeMaterial } from 'three/webgpu'
+import { createSurfaceCompiler } from './surfaceCompile'
+import { drawn, finish, gatedRenderer, stubRenderer } from './surfaceCompileTestDoubles'
+import { createBuiltLooks, createBundleRecordings, type HeldObject, type Look } from './surfaceHold'
 
 const look = (keys: readonly string[]): Look => ({ key: keys.join(), objectStateKey: '', signature: '', materials: [new THREE.MeshBasicMaterial()], keys, built: false })
 
@@ -20,5 +23,160 @@ describe('createBuiltLooks', () => {
     looks.release(released)
     looks.add(released)
     expect(looks.has(['a'])).toBe(false)
+  })
+})
+
+describe('a bundle\'s recording', () => {
+  it('counts the object as missing until the bundle records again with no build running', () => {
+    const bundle = new BundleGroup()
+    const object = new THREE.Mesh(new THREE.PlaneGeometry(), new MeshBasicNodeMaterial())
+    bundle.add(object)
+    const record: HeldObject = { presenter: false, drawn: null, pending: null, changes: [], churnUntil: 0, seen: 0, bundle: null }
+    const rerecordBundles = createBundleRecordings()
+    const camera = new THREE.PerspectiveCamera()
+    const heldDraw = rerecordBundles(camera, [object], [record], [[object, object.material]], true)
+    const buildsRunning = rerecordBundles(camera, [object], [record], [], false)
+    const versionBefore = bundle.version
+    const recorded = rerecordBundles(camera, [object], [record], [], true)
+    expect([heldDraw, buildsRunning, recorded, bundle.version > versionBefore]).toEqual([0, 1, 0, true])
+  })
+
+  it('counts an object replayed from a stale bundle, and asks for the draw that records it when the last build ends', async () => {
+    const { renderer, settle } = gatedRenderer()
+    const invalidate = vi.fn()
+    const compiler = createSurfaceCompiler(renderer, invalidate)
+    const camera = new THREE.PerspectiveCamera()
+    const scene = new THREE.Scene()
+    const bundle = new BundleGroup()
+    bundle.add(new THREE.Mesh(new THREE.PlaneGeometry(), new MeshBasicNodeMaterial()))
+    const prewarmed = new THREE.Mesh(new THREE.PlaneGeometry(), new MeshStandardNodeMaterial())
+    prewarmed.layers.set(7)
+    scene.add(bundle, prewarmed)
+    drawn(compiler, scene, camera)
+    compiler.prewarm(prewarmed, prewarmed.material)
+    drawn(compiler, scene, camera)
+    await settle('MeshBasicNodeMaterial')
+    drawn(compiler, scene, camera)
+    const replayed = compiler.holding()
+    await settle('MeshStandardNodeMaterial')
+    drawn(compiler, scene, camera)
+    invalidate.mockClear()
+    await settle('MeshStandardNodeMaterial')
+    const asked = invalidate.mock.calls.length > 0
+    const versionBefore = bundle.version
+    drawn(compiler, scene, camera)
+    expect([replayed, asked, bundle.version > versionBefore, compiler.holding()]).toEqual([1, true, true, 0])
+  })
+
+  it('records a presenter\'s bundle again once the presenter is adopted', async () => {
+    const compiler = createSurfaceCompiler(stubRenderer([]), () => {})
+    const camera = new THREE.PerspectiveCamera()
+    const scene = new THREE.Scene()
+    const bundle = new BundleGroup()
+    const presenter = new THREE.Mesh(new THREE.PlaneGeometry(), new MeshBasicNodeMaterial())
+    presenter.visible = false
+    bundle.add(presenter)
+    scene.add(bundle)
+    const compilation = compiler.compile(presenter, presenter.material)
+    await finish(compiler, compilation, scene, camera)
+    drawn(compiler, scene, camera)
+    const recordedWithout = bundle.version
+    presenter.visible = true
+    compiler.adopt(presenter, compilation)
+    drawn(compiler, scene, camera)
+    expect([bundle.version > recordedWithout, compiler.holding()]).toEqual([true, 0])
+  })
+
+  it('records a bundle again when an object whose look is built joins it', async () => {
+    const { renderer, settle } = gatedRenderer()
+    const compiler = createSurfaceCompiler(renderer, () => {})
+    const camera = new THREE.PerspectiveCamera()
+    const scene = new THREE.Scene()
+    const bundle = new BundleGroup()
+    bundle.add(new THREE.Mesh(new THREE.PlaneGeometry(), new MeshBasicNodeMaterial()))
+    scene.add(bundle)
+    drawn(compiler, scene, camera)
+    await settle('MeshBasicNodeMaterial')
+    drawn(compiler, scene, camera)
+    drawn(compiler, scene, camera)
+    const recordedWithout = bundle.version
+    const joining = new THREE.Mesh(new THREE.PlaneGeometry(), new MeshBasicNodeMaterial())
+    bundle.add(joining)
+    const restore = compiler.hold(scene, camera)
+    const drawnWith = joining.material
+    restore()
+    const replayedWithout = compiler.holding()
+    await settle('MeshBasicNodeMaterial')
+    drawn(compiler, scene, camera)
+    expect([drawnWith === joining.material, replayedWithout, bundle.version > recordedWithout, compiler.holding()]).toEqual([true, 1, true, 0])
+  })
+
+  it('records a bundle again when an object drawn outside it moves into it', async () => {
+    const { renderer, settle } = gatedRenderer()
+    const compiler = createSurfaceCompiler(renderer, () => {})
+    const camera = new THREE.PerspectiveCamera()
+    const scene = new THREE.Scene()
+    const bundle = new BundleGroup()
+    bundle.add(new THREE.Mesh(new THREE.PlaneGeometry(), new MeshBasicNodeMaterial()))
+    const moving = new THREE.Mesh(new THREE.PlaneGeometry(), new MeshBasicNodeMaterial())
+    scene.add(bundle, moving)
+    drawn(compiler, scene, camera)
+    await settle('MeshBasicNodeMaterial')
+    drawn(compiler, scene, camera)
+    drawn(compiler, scene, camera)
+    const recordedWithout = bundle.version
+    bundle.add(moving)
+    drawn(compiler, scene, camera)
+    drawn(compiler, scene, camera)
+    expect([bundle.version > recordedWithout, compiler.holding()]).toEqual([true, 0])
+  })
+
+  it('records a bundle again when an object it recorded without is shown again', async () => {
+    const { renderer, settle } = gatedRenderer()
+    const compiler = createSurfaceCompiler(renderer, () => {})
+    const camera = new THREE.PerspectiveCamera()
+    const scene = new THREE.Scene()
+    const bundle = new BundleGroup()
+    const shown = new THREE.Mesh(new THREE.PlaneGeometry(), new MeshBasicNodeMaterial())
+    bundle.add(new THREE.Mesh(new THREE.PlaneGeometry(), new MeshBasicNodeMaterial()), shown)
+    scene.add(bundle)
+    drawn(compiler, scene, camera)
+    await settle('MeshBasicNodeMaterial')
+    drawn(compiler, scene, camera)
+    drawn(compiler, scene, camera)
+    shown.visible = false
+    bundle.needsUpdate = true
+    drawn(compiler, scene, camera)
+    const recordedWithout = bundle.version
+    shown.visible = true
+    drawn(compiler, scene, camera)
+    drawn(compiler, scene, camera)
+    expect([bundle.version > recordedWithout, compiler.holding()]).toEqual([true, 0])
+  })
+
+  it('stops recording a bundle again once two cameras that draw different objects of it have each drawn', async () => {
+    const { renderer, settle } = gatedRenderer()
+    const compiler = createSurfaceCompiler(renderer, () => {})
+    const scene = new THREE.Scene()
+    const bundle = new BundleGroup()
+    const onSecondLayer = new THREE.Mesh(new THREE.PlaneGeometry(), new MeshBasicNodeMaterial())
+    onSecondLayer.layers.set(1)
+    bundle.add(new THREE.Mesh(new THREE.PlaneGeometry(), new MeshBasicNodeMaterial()), onSecondLayer)
+    scene.add(bundle)
+    const first = new THREE.PerspectiveCamera()
+    const second = new THREE.PerspectiveCamera()
+    second.layers.set(1)
+    const drawnByBoth = () => {
+      drawn(compiler, scene, first)
+      drawn(compiler, scene, second)
+    }
+    drawnByBoth()
+    await settle('MeshBasicNodeMaterial')
+    drawnByBoth()
+    drawnByBoth()
+    const settledVersion = bundle.version
+    drawnByBoth()
+    drawnByBoth()
+    expect([bundle.version, compiler.holding()]).toEqual([settledVersion, 0])
   })
 })

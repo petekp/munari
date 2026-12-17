@@ -7,8 +7,8 @@ import { describe, expect, it } from 'vitest'
 import * as THREE from 'three'
 import { ClippingGroup, LineBasicNodeMaterial, MeshBasicNodeMaterial, MeshPhysicalNodeMaterial, MeshStandardNodeMaterial, NodeFrame, SpriteNodeMaterial, WebGPUBackend, WebGPURenderer } from 'three/webgpu'
 import { finishBackdrop } from './finishBackdrop'
-import { sharedKey } from './surfacePipelineKey'
-import { drawableOf, startBuild } from './surfaceCompileBuild'
+import { passKeys, sharedKey } from './surfacePipelineKey'
+import { drawableOf, passMaterials, startBuild } from './surfaceCompileBuild'
 
 const backend = Object.assign(new WebGPUBackend(), {
   utils: Object.assign(Object.create(WebGPUUtils.prototype), {
@@ -211,6 +211,16 @@ describe('sharedKey', () => {
     const drawn = keys()
     expect(groupsBy(drawn, 'ours')).toEqual(groupsBy(drawn, 'three'))
     expect(new Set(drawn.map((entry) => entry.three)).size).toBeGreaterThan(1)
+  })
+})
+
+describe('passKeys', () => {
+  it('keys each pass of a two-sided transparent presenter as the clone its build runs under', () => {
+    const material = new MeshBasicNodeMaterial({ transparent: true, side: THREE.DoubleSide, colorWrite: false })
+    const object = new THREE.Mesh(new THREE.PlaneGeometry(), material)
+    const built = passMaterials(material).map((pass) => sharedKey(object, pass, 'scene', false))
+    expect(passKeys(object, material, 'scene', true)).toEqual(built)
+    expect(new Set(built).size).toBe(6)
   })
 })
 

@@ -74,10 +74,10 @@ import * as THREE from 'three'
 import type { WebGPURenderer } from 'three/webgpu'
 import { surfaceBelongsToScene } from './surfaceFrame'
 import { passMaterials, type Drawable, drawableOf, startBuild, settle, crossings } from './surfaceCompileBuild'
-import { pipelineKey, materialPipelineKey, withObjectAndScene, sharedKey, crossingKey, sceneKey, objectStateKey } from './surfacePipelineKey'
+import { pipelineKey, materialPipelineKey, withObjectAndScene, sharedKey, crossingKey, passKeys, sceneKey, objectStateKey } from './surfacePipelineKey'
 import { createOutputRest } from './surfaceOutputRest'
 import type { SurfaceCompilation, SurfaceCompiler, CompilationRecord, QueuedCompilation } from './surfaceCompilerTypes'
-import { type Look, type HeldObject, CHURN_CHANGES, CHURN_WINDOW_MS, CHURN_REST_MS, UNSEEN_MS, createBuiltLooks, createHeldTally, standIn, bundleOf, rerecordBundles, updateMatricesFirst, skipRenderMatrixUpdate, rollBackScene, type SceneState } from './surfaceHold'
+import { type Look, type HeldObject, CHURN_CHANGES, CHURN_WINDOW_MS, CHURN_REST_MS, UNSEEN_MS, createBuiltLooks, createHeldTally, standIn, heldRecord, createBundleRecordings, updateMatricesFirst, skipRenderMatrixUpdate, rollBackScene, sceneStateOf, type SceneState } from './surfaceHold'
 
 export { installSurfaceCompiler, surfaceCompilerOf, useSurfaceCompiled } from './surfaceCompiled'
 export type { SurfaceCompilation, SurfaceCompiler } from './surfaceCompilerTypes'
@@ -92,6 +92,7 @@ export function createSurfaceCompiler(renderer: WebGPURenderer, requestDraw: () 
   const unadopted = new Set<CompilationRecord>()
   const records = new Map<THREE.Object3D, HeldObject>()
   const looks = createBuiltLooks()
+  const rerecordBundles = createBundleRecordings()
   const release = looks.release
   const held = createHeldTally()
   let disposed = false
@@ -100,13 +101,6 @@ export function createSurfaceCompiler(renderer: WebGPURenderer, requestDraw: () 
   }
   // The environment and fog every drawn look was built under.
   let drawnScene: SceneState | null = null
-  const stateOf = (scene: THREE.Scene): SceneState => {
-    const lights: THREE.Light[] = []
-    scene.traverseVisible((object) => {
-      if (object instanceof THREE.Light) lights.push(object)
-    })
-    return { signature: sceneKey(scene, lights, renderer.shadowMap.enabled), environment: scene.environment, fog: scene.fog, lights: new Set(lights) }
-  }
   let lastSweep = 0
   const rest = createOutputRest(renderer)
   // three caches a node build when it finishes, so builds of equal keys
@@ -117,10 +111,16 @@ export function createSurfaceCompiler(renderer: WebGPURenderer, requestDraw: () 
   // Builds of a material under another set of write flags, waiting for the
   // next draw of the scene that holds the object.
   const crossingQueue = new Set<{ readonly object: THREE.Object3D; readonly materials: THREE.Material[]; readonly signature: string; readonly resolve: () => void }>()
-  const startBuildOnce = (key: string, begin: () => Promise<void>): Promise<void> => {
+  // Running builds by the pipeline they make. A crossing makes the one an
+  // object of its look draws with under its flags, unless depthWrite changes
+  // the shader (depthTest off, NodeMaterial.setup): then it only holds that
+  // object until the crossing ends.
+  const building: string[] = []
+  const startBuildOnce = (key: string, begin: () => Promise<void>, pipeline = key): Promise<void> => {
     const shared = running.get(key)
     if (shared) return shared
     rest.started()
+    building.push(pipeline)
     let started: Promise<void>
     try {
       started = begin()
@@ -132,6 +132,7 @@ export function createSurfaceCompiler(renderer: WebGPURenderer, requestDraw: () 
     const done: Promise<void> = started.finally(() => {
       rest.settled()
       if (running.get(key) === done) running.delete(key)
+      building.splice(building.indexOf(pipeline), 1)
       if (rest.pending() === 0 && held.total() > 0) invalidate()
     })
     running.set(key, done)
@@ -157,7 +158,7 @@ export function createSurfaceCompiler(renderer: WebGPURenderer, requestDraw: () 
           clone.depthWrite = flags.depthWrite
           clone.stencilWrite = flags.stencilWrite
           return started
-        })
+        }, sharedKey(entry.object, built, entry.signature, false, flags))
       })
       settle(builds, entry.resolve)
     }
@@ -195,13 +196,14 @@ export function createSurfaceCompiler(renderer: WebGPURenderer, requestDraw: () 
     }
   }
   // A churning object draws as three builds it, which is a blocking build,
-  // unless a build of the same pipeline is running: three then skips the
-  // draw until that build ends (Renderer._renderObjectDirect asks
+  // unless a build of a pipeline it draws with is running: three then skips
+  // the draw until that build ends (Renderer._renderObjectDirect asks
   // Pipelines.isReady). So it draws its last built look, and counts as held.
+  // A presenter draws under each of its write flags.
   const drawsAsThreeBuilds = (object: Drawable, record: HeldObject, signature: string): THREE.Material | null => {
-    if (running.size === 0) return null
-    const building = passMaterials(object.material, false).some((pass) => running.has(sharedKey(object, pass, signature, false)))
-    return building ? standIn(object, record, signature) : null
+    if (building.length === 0) return null
+    const waits = passKeys(object, object.material, signature, record.presenter).some((key) => building.includes(key))
+    return waits ? standIn(object, record, signature) : null
   }
   /** Whether the object draws as it is now; otherwise what it draws instead. */
   const consult = (object: Drawable, record: HeldObject, key: string, signature: string, scene: THREE.Scene, camera: THREE.Camera, now: number): THREE.Material | null => {
@@ -273,7 +275,7 @@ export function createSurfaceCompiler(renderer: WebGPURenderer, requestDraw: () 
       for (const entry of [...queue]) {
         if (!surfaceBelongsToScene(entry.mesh, scene)) continue
         queue.delete(entry)
-        const state = stateOf(scene)
+        const state = sceneStateOf(scene, renderer.shadowMap.enabled)
         entry.owned.built = { scene: state, key: withObjectAndScene(entry.owned.materialKey, entry.mesh, state.signature), objectStateKey: objectStateKey(entry.mesh) }
         build(scene, camera, entry.mesh, entry.materials, state.signature, entry.resolve)
       }
@@ -296,8 +298,7 @@ export function createSurfaceCompiler(renderer: WebGPURenderer, requestDraw: () 
       const objectRecords = drawables.map((object) => {
         let record = records.get(object)
         if (!record) {
-          // New to the hold: its bundle may have recorded without it.
-          record = { presenter: false, drawn: null, pending: null, changes: [], churnUntil: 0, seen: now, bundle: bundleOf(object) }
+          record = heldRecord(false, null, now)
           records.set(object, record)
         }
         record.seen = now
@@ -344,7 +345,7 @@ export function createSurfaceCompiler(renderer: WebGPURenderer, requestDraw: () 
           if (instead) swap(object, instead)
         })
       }
-      held.record(scene, camera, swaps.length + rerecordBundles(drawables, objectRecords, swaps, rest.pending() === 0), now)
+      held.record(scene, camera, swaps.length + rerecordBundles(camera, drawables, objectRecords, swaps, rest.pending() === 0), now)
       sweep(now)
       const restoreMatrices = skipRenderMatrixUpdate(scene)
       return () => {
@@ -366,9 +367,7 @@ export function createSurfaceCompiler(renderer: WebGPURenderer, requestDraw: () 
       // changed since, the next draw rolls back to that scene until the
       // look for the new one is built.
       drawnScene ??= built.scene
-      // A presenter stays invisible until it is adopted, so its bundle
-      // recorded without it.
-      records.set(mesh, { presenter: true, drawn: { key: built.key, objectStateKey: built.objectStateKey, signature: built.scene.signature, materials: owned.materials, keys: [], built: true }, pending: null, changes: [], churnUntil: 0, seen: performance.now(), bundle: bundleOf(mesh) })
+      records.set(mesh, heldRecord(true, { key: built.key, objectStateKey: built.objectStateKey, signature: built.scene.signature, materials: owned.materials, keys: [], built: true }, performance.now()))
     },
     // What the screen is missing: objects the latest draw of each scene
     // held back or replayed from a stale bundle, and presenters not yet
