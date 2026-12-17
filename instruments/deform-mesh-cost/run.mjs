@@ -44,8 +44,10 @@ const genieFlight = (w, h, dockX, dockY, slotHalf, loopRadius) => {
   const params = { ...genie.GENIE_DEFAULTS, w, h, dockX, dockY, slotHalf, loopRadius }
   return { size: [w, h], segments: genie.genieMeshSegments(w, h, loopRadius), place: (x, y) => genie.genieWarp(x / w, y / h, 0.4, params) }
 }
-const sheet = { width: page.SHEET_WIDTH, height: page.SHEET_HEIGHT }
-const { fold } = tear.solveFold(sheet.width - 2, sheet.height - 2, sheet.width - 120, sheet.height - 160, sheet.width, sheet, true)
+function tearSheet(scene, sheet) {
+  const { fold } = tear.solveFold(sheet.width - 2, sheet.height - 2, sheet.width - 120, sheet.height - 160, sheet.width, sheet, true)
+  return { scene, size: [sheet.width, sheet.height], segments: tear.tearSheetMeshSegments(sheet.width, sheet.height), place: (x, y) => tear.foldPoint(x, y, fold) }
+}
 const peelCard = [360, 420]
 const out = new THREE.Vector3()
 const CASES = [
@@ -57,7 +59,8 @@ const CASES = [
     segments: studioGenie.GENIE_WINDOW_MESH,
     place: (x, y) => genie.genieWarp(x / 340, y / 220, 0.4, { ...genie.GENIE_DEFAULTS, w: 340, h: 220, dockX: 112, dockY: -230, slotHalf: 34 }),
   },
-  { scene: 'tear planner', size: [sheet.width, sheet.height], segments: tear.tearSheetMeshSegments(sheet.width, sheet.height), place: (x, y) => tear.foldPoint(x, y, fold) },
+  tearSheet('tear planner', page.FULL_SHEET),
+  tearSheet('tear planner, compact sheet', page.COMPACT_SHEET),
   {
     scene: 'frontier peel',
     size: peelCard,
