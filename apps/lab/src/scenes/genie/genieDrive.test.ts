@@ -3,12 +3,14 @@ import {
   DRIVE_DEFAULTS,
   driveCommit,
   driveGrabStep,
+  driveReleaseState,
   drivePresentationStep,
   driveSpringPresentationStep,
   driveSpringStep,
   easeInCubic,
   easeInOutCubic,
   pourOut,
+  restingDrive,
 } from './genieDrive'
 
 // The drive's contracts. The warp law (genieLaw) owns SHAPE; this file
@@ -183,6 +185,24 @@ describe('grab tracking', () => {
     }
     expect(s.v).toBeGreaterThan(1.2)
     expect(s.v).toBeLessThan(2.8)
+  })
+
+  it('a flick up from the dock released before the first grab step restores', () => {
+    const drive = { ...restingDrive(), mode: 'grab' as const, t: 1, grabT: 0.7, target: 0 as const }
+    const from = driveReleaseState(drive, 1, 0.006)
+    expect(from.t).toBe(0.7)
+    expect(driveCommit(from.t, from.v, P)).toBe(0)
+  })
+
+  it('a flick with no time between grip and release still restores', () => {
+    const drive = { ...restingDrive(), mode: 'grab' as const, t: 1, grabT: 0.7, target: 0 as const }
+    const from = driveReleaseState(drive, 1, 0)
+    expect(driveCommit(from.t, from.v, P)).toBe(0)
+  })
+
+  it('a stepped grab releases from the drive the frame loop moved', () => {
+    const drive = { ...restingDrive(), mode: 'grab' as const, t: 0.6, v: -0.3, grabT: 0.58, grabStepped: true }
+    expect(driveReleaseState(drive, 1, 0.5)).toEqual({ t: 0.6, v: -0.3 })
   })
 })
 

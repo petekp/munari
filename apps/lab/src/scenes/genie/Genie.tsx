@@ -466,9 +466,7 @@ function stepDrive(
       }
     }
   } else if (d.mode === 'grab') {
-    const next = driveGrabStep({ t: d.t, v: d.v }, d.grabT, dt)
-    d.t = next.t
-    d.v = next.v
+    Object.assign(d, driveGrabStep(d, d.grabT, dt), { grabStepped: true })
   } else if (d.mode === 'spring') {
     // A release can beat the texture handoff. Preserve its committed
     // spring state, but do not spend that momentum while the page copy

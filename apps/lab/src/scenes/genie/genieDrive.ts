@@ -190,6 +190,20 @@ export function driveGrabStep(s: DriveState, targetT: number, dt: number): Drive
   return { t, v: s.v + alpha * (raw - s.v) }
 }
 
+/**
+ * The state a released grab commits from. Only the frame loop's grab step
+ * moves t and v, so a release before that first step (press, pull and release
+ * inside one frame) still holds the takeoff state: a fast flick up from a
+ * dock tile committed back to the dock, 3 of 3 (2026-12-17). Until that step,
+ * the hand alone says where the sheet is and how fast it went. A pull with no
+ * time between grip and release reads as infinitely fast; the caller clamps it.
+ */
+export function driveReleaseState(d: DriveBox, gripT: number, heldS: number): DriveState {
+  if (d.grabStepped) return { t: d.t, v: d.v }
+  const travel = d.grabT - gripT
+  return { t: d.grabT, v: travel === 0 ? 0 : travel / heldS }
+}
+
 // ── the drive box: who owns t right now, shared by refs ─────────────────
 //
 // clock   an untouched flight, eased time
@@ -205,6 +219,8 @@ export interface DriveBox {
    *  after a hand moved during the hidden texture handoff. */
   visibleT: number
   grabT: number
+  /** Whether the frame loop has stepped the current grab (driveReleaseState). */
+  grabStepped: boolean
   target: 0 | 1
   clockStart: number | null
   settleTau: number
@@ -217,6 +233,7 @@ export const restingDrive = (): DriveBox => ({
   v: 0,
   visibleT: 0,
   grabT: 0,
+  grabStepped: false,
   target: 1,
   clockStart: null,
   settleTau: 0,

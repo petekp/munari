@@ -5,7 +5,7 @@ import type { RootState } from '@react-three/fiber'
 import * as THREE from 'three'
 import { getCanvasViewport } from '@petepetrash/munari'
 import { closestFrom } from '../../lib/dom'
-import { DRIVE_DEFAULTS, driveCommit, type DriveBox } from './genieDrive'
+import { DRIVE_DEFAULTS, driveCommit, driveReleaseState, type DriveBox } from './genieDrive'
 import { GENIE_CANVAS_ID } from './GenieCamera'
 import { genieGrabSolve, genieWarp, type GenieParams } from './genieLaw'
 import { dragBounds, dropWindow, fitWindow, holdWindow, pastDesk } from './genieDeskBounds'
@@ -81,7 +81,18 @@ type GestState =
   // came from the desk and a pull from a bay came from the dock, but a
   // sheet CAUGHT mid-flight was already on its way somewhere, and letting
   // go of it should put it back on that journey rather than undo it.
-  | { kind: 'grab'; id: number; win: WinId; handY0: number; midY0: number; home: 0 | 1 }
+  // `gripT` and `gripAt` are the drive's target and the event time when the
+  // hand took hold, which a release reads before the frame loop has stepped.
+  | {
+      kind: 'grab'
+      id: number
+      win: WinId
+      handY0: number
+      midY0: number
+      home: 0 | 1
+      gripT: number
+      gripAt: number
+    }
 
 const clamp = (v: number, lo: number, hi: number) => (v < lo ? lo : v > hi ? hi : v)
 
@@ -117,8 +128,18 @@ export function GenieGestures({ api, renderer }: { api: RefObject<GestureApi>; r
       document.body.style.cursor = ''
       document.body.style.userSelect = ''
     }
-    const beginGrip = (e: PointerEvent, win: WinId, midY0: number, home: 0 | 1) => {
-      gest.current = { kind: 'grab', id: e.pointerId, win, handY0: e.clientY, midY0, home }
+    const beginGrip = (e: PointerEvent, win: WinId, drive: DriveBox, midY0: number, home: 0 | 1) => {
+      drive.grabStepped = false
+      gest.current = {
+        kind: 'grab',
+        id: e.pointerId,
+        win,
+        handY0: e.clientY,
+        midY0,
+        home,
+        gripT: drive.grabT,
+        gripAt: e.timeStamp,
+      }
       try {
         renderer.current?.gl.domElement.setPointerCapture(e.pointerId)
       } catch {
@@ -158,6 +179,7 @@ export function GenieGestures({ api, renderer }: { api: RefObject<GestureApi>; r
             beginGrip(
               e,
               win,
+              a.drive,
               genieWarp(0.5, 0.5, a.drive.t, a.f.params).y,
               api.current.dirOf(win) === 'minimizing' ? 1 : 0,
             )
@@ -206,6 +228,7 @@ export function GenieGestures({ api, renderer }: { api: RefObject<GestureApi>; r
       beginGrip(
         e,
         win,
+        a.drive,
         genieWarp(0.5, 0.5, a.drive.t, a.f.params).y,
         api.current.dirOf(win) === 'minimizing' ? 1 : 0,
       )
@@ -231,7 +254,7 @@ export function GenieGestures({ api, renderer }: { api: RefObject<GestureApi>; r
       if (dy > 0 && Math.abs(dx) <= dy * POUR_CONE) {
         if (api.current.beginGrabMinimize(g.win)) {
           const a = api.current.airOf(g.win)
-          if (a) beginGrip(e, g.win, genieWarp(0.5, 0.5, 0, a.f.params).y, 0)
+          if (a) beginGrip(e, g.win, a.drive, genieWarp(0.5, 0.5, 0, a.f.params).y, 0)
         }
         return
       }
@@ -277,7 +300,7 @@ export function GenieGestures({ api, renderer }: { api: RefObject<GestureApi>; r
       } else if (g.kind === 'armed-tile' && e.pointerId === g.id) {
         if (g.y0 - e.clientY >= CLAIM_PX && api.current.beginGrabRestore(g.win)) {
           const a = api.current.airOf(g.win)
-          if (a) beginGrip(e, g.win, genieWarp(0.5, 0.5, 1, a.f.params).y, 1)
+          if (a) beginGrip(e, g.win, a.drive, genieWarp(0.5, 0.5, 1, a.f.params).y, 1)
         }
       } else if (g.kind === 'move' && e.pointerId === g.id) {
         // Measured at each move against the desk as it is now: the desk may
@@ -347,7 +370,10 @@ export function GenieGestures({ api, renderer }: { api: RefObject<GestureApi>; r
       }
       if (g.kind === 'grab') {
         endGrip(g.id)
-        commitGrab(g.win, api.current.airOf(g.win)?.drive.v ?? 0)
+        const a = api.current.airOf(g.win)
+        if (!a) return
+        Object.assign(a.drive, driveReleaseState(a.drive, g.gripT, (e.timeStamp - g.gripAt) / 1000))
+        commitGrab(g.win, a.drive.v)
       }
     }
 
