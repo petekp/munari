@@ -203,7 +203,9 @@ async function checkTearPlannerOnPhones(browser, baseUrl) {
         const scroller = document.querySelector('.tp-scroller')
         const slot = document.querySelector('.tp-slot')
         const board = document.querySelector('.tp-board')
-        const sheets = [...document.querySelectorAll('.tp-sheet')].map((sheet) => {
+        const allSheets = document.querySelectorAll('.tp-sheet').length
+        const layers = [...document.querySelectorAll('.tp-slot > .tp-layer')]
+        const sheets = layers.map((layer) => layer.querySelector('.tp-sheet')).filter(Boolean).map((sheet) => {
           const foot = sheet.querySelector('.tp-sheet-foot')
           return {
             sheet: box(sheet),
@@ -219,6 +221,8 @@ async function checkTearPlannerOnPhones(browser, baseUrl) {
           slot: slot ? box(slot) : null,
           board: board ? box(board) : null,
           sheets,
+          allSheets,
+          layers: layers.length,
         }
       })
       assert.ok(fit.slot && fit.board, `${label}: missing the sheet slot or the board`)
@@ -226,7 +230,7 @@ async function checkTearPlannerOnPhones(browser, baseUrl) {
       for (const [name, rect] of [['board', fit.board], ['sheet', fit.slot]]) {
         assert.ok(rect.left >= 0 && rect.right <= fit.innerWidth, `${label}: the ${name} spans x ${rect.left}–${rect.right}, outside the ${fit.innerWidth} px screen`)
       }
-      assert.equal(fit.sheets.length, 2, `${label}: expected both live sheets`)
+      assert.equal(fit.sheets.length, 2, `${label}: expected a sheet in each of the two layers, found ${fit.sheets.length} in ${fit.layers} layers (${fit.allSheets} on the page)`)
       for (const sheet of fit.sheets) {
         assert.ok(sheet.overflowX <= 0 && sheet.overflowY <= 0, `${label}: a sheet's content overflows it by ${sheet.overflowX} × ${sheet.overflowY} px`)
         assert.ok(sheet.footBottom <= sheet.sheet.bottom + 0.5, `${label}: a sheet's footer ends at ${sheet.footBottom}, below its bottom edge ${sheet.sheet.bottom}`)
