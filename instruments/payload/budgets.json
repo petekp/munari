@@ -9,6 +9,16 @@
       "headroomBytes": 0
     }
   },
+  "bakedEnvironment": {
+    "loaded": {
+      "recordedBytes": 297632,
+      "headroomBytes": 0
+    },
+    "deferred": {
+      "recordedBytes": 0,
+      "headroomBytes": 0
+    }
+  },
   "dynamicDriver": {
     "loaded": {
       "recordedBytes": 94063,
@@ -75,7 +85,7 @@
       "headroomBytes": 112
     },
     "deferred": {
-      "recordedBytes": 402573,
+      "recordedBytes": 406543,
       "headroomBytes": 0
     }
   },
@@ -91,11 +101,11 @@
   },
   "surface": {
     "loaded": {
-      "recordedBytes": 563696,
+      "recordedBytes": 567918,
       "headroomBytes": 0
     },
     "deferred": {
-      "recordedBytes": 34074,
+      "recordedBytes": 33614,
       "headroomBytes": 0
     }
   }
