@@ -1,4 +1,4 @@
-// Genie dock — the row of tiles a window docks into and restores from.
+// Genie dock tiles — the row of tiles a window docks into and restores from.
 // Only a docked window's tile restores; an empty one is unavailable to
 // Tab and to a screen reader. Genie.tsx owns which windows are docked and
 // the tiles' refs, which every flight measures its mouth from.
@@ -7,14 +7,14 @@ import type { RefObject } from 'react'
 import type { WinId } from './GenieGestures'
 import { SCHEDE } from './genieSchede'
 
-interface GenieDockProps {
+interface GenieDockTilesProps {
   docked: readonly WinId[]
   slotRefs: RefObject<Partial<Record<WinId, HTMLButtonElement | null>>>
   /** `slow` is the Shift-held restore. */
   onRestore: (win: WinId, slow: boolean) => void
 }
 
-export function GenieDock({ docked, slotRefs, onRestore }: GenieDockProps) {
+export function GenieDockTiles({ docked, slotRefs, onRestore }: GenieDockTilesProps) {
   // Four bays holding drafting marks — Munari's quadrato, cerchio,
   // triangolo, and one small window wireframe. One shared hairline weight,
   // so the marks read as one drawing.
