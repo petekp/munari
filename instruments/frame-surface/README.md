@@ -29,11 +29,14 @@ uses. The gate requires one unchanged frame receipt and one presentation
 receipt from only the final draw. A third stage resizes the source backing
 store and verifies the reallocated texture at its new dimensions.
 
-A fourth stage draws a cross-origin image into its source after the
-`FrameSurface` exists, then publishes. The runner serves that image from a
-second port without CORS headers, so the canvas is tainted. The gate requires
-three renders with a blank canvas and no frame or presentation receipt, and
-exactly one development report of the tainted source. The stage then resizes
+A fourth stage first requires one frame receipt and one presentation receipt
+for its clean generation 0. It then draws a cross-origin image into its source
+and publishes. The runner serves that image from a second port without CORS
+headers, so the canvas is tainted. While tainted, the stage asks again for
+generation 0 under a new presentation revision. The gate requires three renders
+with a blank canvas and no frame or presentation receipt, and exactly one
+development report of the tainted source. A runtime that kept naming generation
+0 after the blank stand-in replaced it fails here on both backends. The stage then resizes
 the canvas, which clears its taint, redraws same-origin colors, and requires
 one frame receipt for that generation within one channel value and one
 presentation receipt (decisions.md #70). With the origin check removed, the

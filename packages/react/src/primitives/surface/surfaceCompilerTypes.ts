@@ -2,6 +2,7 @@
 // the presenters it gates and the canvas draws it holds (surfaceCompile.ts).
 
 import type * as THREE from 'three'
+import type { SceneState } from './surfaceHold'
 
 export interface SurfaceCompilation {
   /**
@@ -33,4 +34,19 @@ export interface SurfaceCompiler {
   /** Run one canvas draw with the renderer's own output settings. */
   draw(render: () => void): void
   dispose(): void
+}
+
+// ── the compiler's records ─────────────────────────────────────────────
+// What a presenter's compilation was built for, read when its builds start.
+// The presenter can mirror or change material before the builds finish, and
+// a record keyed by its state at adoption would claim pipelines nobody built.
+type BuiltFor = { readonly scene: SceneState; readonly key: string; readonly objectStateKey: string }
+// `materialKey` is read with the clones (materialPipelineKey says why).
+export type CompilationRecord = { readonly materialKey: string; readonly materials: THREE.Material[]; adopted: boolean; built: BuiltFor | null }
+
+export interface QueuedCompilation {
+  readonly mesh: THREE.Mesh
+  readonly materials: THREE.Material[]
+  readonly resolve: () => void
+  readonly owned: CompilationRecord
 }

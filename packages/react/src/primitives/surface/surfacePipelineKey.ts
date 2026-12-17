@@ -260,3 +260,6 @@ export function sceneKey(scene: THREE.Scene, lights: readonly THREE.Light[], sha
   for (const light of lights) key += ' ' + light.id + (light.castShadow ? 's' : '')
   return key
 }
+
+/** The key of a material's build under another set of write flags (`crossings`). */
+export const crossingKey = (object: Parameters<typeof sharedKey>[0], built: THREE.Material, flags: Parameters<typeof flagsKey>[0], signature: string) => `${sharedKey(object, built, signature, false)} as ${flagsKey(flags)}`

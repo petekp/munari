@@ -50,7 +50,7 @@ export interface HeldObject {
 }
 
 /** The nearest BundleGroup above `object`, whose recording holds its draws. */
-function bundleOf(object: THREE.Object3D): BundleGroup | null {
+export function bundleOf(object: THREE.Object3D): BundleGroup | null {
   for (let parent = object.parent; parent; parent = parent.parent) {
     if (parent instanceof BundleGroup) return parent
   }

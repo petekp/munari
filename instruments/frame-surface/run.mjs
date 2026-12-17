@@ -160,7 +160,8 @@ try {
         `${result.presentationFence.visibleRgbError}`,
     )
     log(
-      `tainted source renders ${result.taintedSource.taintedRenders}, clear ` +
+      `tainted source clean generations [${result.taintedSource.cleanGenerations.join(', ')}], presentation receipts ` +
+        `${result.taintedSource.cleanPresentationReceipts}; renders ${result.taintedSource.taintedRenders}, clear ` +
         `${result.taintedSource.taintedClear ? 'yes' : 'NO'}, frame/presentation receipts ` +
         `${result.taintedSource.taintedFrameReceipts}/${result.taintedSource.taintedPresentationReceipts}; ` +
         `recovered generations [${result.taintedSource.recoveredGenerations.join(', ')}], RGB error ` +

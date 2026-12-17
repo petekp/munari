@@ -18,7 +18,7 @@
 // full claim list).
 import { useCallback, useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react'
 import { createRoot } from 'react-dom/client'
-import { useFrame, useThree, type RootState } from '@react-three/fiber'
+import { useFrame, useThree } from '@react-three/fiber'
 import * as THREE from 'three'
 import { WebGPURenderer } from 'three/webgpu'
 import { SurfaceCanvas, type PresentationReceipt } from '@petepetrash/munari'
@@ -45,14 +45,13 @@ import {
   type GateBackend,
   type RGB,
 } from './frameSurfaceHelpers'
-import { makeSource, readsOf, TAINTED_SOURCE_READS, withoutOrigin } from './testSource'
+import { makeSource, readsOf, TAINTED_SOURCE_READS } from './testSource'
+import { gateRenderer, isClearOnly, maxError, renderAndSample, SampleAfterRender, sampleTargetStripes, drainRendered, whenRendered } from './renderSamples'
+import { taintedSource, TaintedSourceScene, type TaintedSourceEvidence } from './taintedStage'
 
 const SURFACE_NAME = 'frame-surface-gate'
 const query = new URLSearchParams(location.search)
 const requestedBackend: GateBackend = query.get('backend') === 'webgl2' ? 'webgl2' : 'webgpu'
-// Oracle fault: read the canvas before each render, so every sample holds the
-// previous frame. The gate must fail under it.
-const staleSampleFault = query.has('staleSample')
 // Oracle fault: turn on the renderer tone mapping SurfaceCanvas keeps off.
 // HTML colors must then fail the byte-color oracle.
 const rendererToneMappingFault = query.has('rendererToneMapping')
@@ -71,34 +70,6 @@ const PRESENTATION_COLORS: readonly RGB[] = [
 const presentationSource = makeSource(PRESENTATION_COLORS, 'same')
 const resizeSource = makeSource(FIRST_0, 'same')
 
-// The tainted stage draws a cross-origin image into its source after the
-// FrameSurface exists, so the first-publish origin check is the one that must
-// catch it (decisions.md #70). The runner serves the image from a second port
-// without CORS headers.
-const TAINTED_COLORS: readonly RGB[] = [
-  [96, 160, 32],
-  [32, 96, 160],
-  [160, 32, 96],
-  [208, 200, 64],
-]
-const RECOVERED_COLORS: readonly RGB[] = [
-  [44, 212, 108],
-  [212, 108, 44],
-  [108, 44, 212],
-  [188, 188, 188],
-]
-const taintedSource = makeSource(TAINTED_COLORS)
-const taintedFrame = withoutOrigin(taintedSource.source)
-const crossOriginImage = new Image()
-crossOriginImage.src = `http://127.0.0.1:${query.get('imagePort')}/dot.png`
-await crossOriginImage.decode()
-// Creation is generation 0, the tainting publish 1, the recovery publish 2.
-const TAINTED_REQUIREMENT: PresentationRequirement = {
-  transferId: 92,
-  frame: { sourceId: taintedSource.source.currentFrame().sourceId, generation: 2 },
-  presentationRevision: 1,
-}
-const TAINTED_RENDERS = 3
 const PRESENTATION_REQUIREMENT: PresentationRequirement = {
   transferId: 91,
   frame: presentationSource.source.currentFrame(),
@@ -217,18 +188,6 @@ export interface PresentationFenceEvidence {
   passed: boolean
 }
 
-export interface TaintedSourceEvidence {
-  /** Renders while the source held cross-origin pixels. */
-  taintedRenders: number
-  taintedClear: boolean
-  taintedFrameReceipts: number
-  taintedPresentationReceipts: number
-  recoveredGenerations: number[]
-  recoveredRgbError: number
-  recoveredPresentationReceipts: number
-  passed: boolean
-}
-
 export interface BackingStoreResizeEvidence {
   generations: number[]
   rgbErrors: number[]
@@ -291,114 +250,11 @@ function fail(error: Error): void {
   rejectDone(error)
 }
 
-// Fiber's state type names only WebGLRenderer; SurfaceCanvas creates a
-// WebGPURenderer.
-function gateRenderer(state: RootState): WebGPURenderer {
-  const renderer = state.gl
-  if (!(renderer instanceof WebGPURenderer)) throw new Error('gate Canvas is not using WebGPURenderer')
-  return renderer
-}
-
 function backendOf(renderer: WebGPURenderer): GateBackend | null {
   const backend: object = renderer.backend
   if ('isWebGPUBackend' in backend && backend.isWebGPUBackend === true) return 'webgpu'
   if ('isWebGLBackend' in backend && backend.isWebGLBackend === true) return 'webgl2'
   return null
-}
-
-const readback = document.createElement('canvas')
-const readbackContext = readback.getContext('2d', { willReadFrequently: true })!
-
-// WebGPU cannot read the canvas inside a draw callback: the frame's commands
-// are submitted when render() returns. Callers sample after render() in the
-// same task, before the browser presents and replaces the canvas texture.
-function sampleStripes(renderer: WebGPURenderer): RGB[] {
-  const size = renderer.getDrawingBufferSize(new THREE.Vector2())
-  readback.width = size.x
-  readback.height = size.y
-  readbackContext.drawImage(renderer.domElement, 0, 0)
-  const sampled: RGB[] = []
-  for (let index = 0; index < 4; index += 1) {
-    const x = Math.floor(((index + 0.5) * size.x) / 4)
-    const y = Math.floor(size.y / 2)
-    const pixel = readbackContext.getImageData(x, y, 1, 1).data
-    sampled.push([pixel[0]!, pixel[1]!, pixel[2]!])
-  }
-  return sampled
-}
-
-async function sampleTargetStripes(
-  renderer: WebGPURenderer,
-  target: THREE.RenderTarget,
-): Promise<RGB[]> {
-  const sampled: RGB[] = []
-  for (let index = 0; index < 4; index += 1) {
-    const pixel = await renderer.readRenderTargetPixelsAsync(
-      target,
-      Math.floor(((index + 0.5) * target.width) / 4),
-      Math.floor(target.height / 2),
-      1,
-      1,
-    )
-    sampled.push([pixel[0]!, pixel[1]!, pixel[2]!])
-  }
-  return sampled
-}
-
-/** Render, then read the canvas, honoring the stale-sample fault. */
-function renderAndSample(renderer: WebGPURenderer, render: () => void): RGB[] {
-  const stale = staleSampleFault ? sampleStripes(renderer) : null
-  render()
-  return stale ?? sampleStripes(renderer)
-}
-
-const afterRender = new WeakMap<WebGPURenderer, ((sampled: RGB[]) => void)[]>()
-
-/** Run `deliver` with this render's canvas pixels once render() returns. */
-function whenRendered(renderer: WebGPURenderer, deliver: (sampled: RGB[]) => void): void {
-  const queue = afterRender.get(renderer)
-  if (queue) queue.push(deliver)
-  else afterRender.set(renderer, [deliver])
-}
-
-function drainRendered(renderer: WebGPURenderer, sampled: RGB[]): void {
-  const queue = afterRender.get(renderer)
-  if (!queue) return
-  afterRender.delete(renderer)
-  for (const deliver of queue) deliver(sampled)
-}
-
-/** Deliver canvas samples to whenRendered callers on a Canvas with no monitor. */
-function SampleAfterRender() {
-  const renderer = useThree(gateRenderer)
-  useLayoutEffect(() => {
-    const original = renderer.render
-    const wrapped: typeof renderer.render = (scene, camera) => {
-      drainRendered(renderer, renderAndSample(renderer, () => original.call(renderer, scene, camera)))
-    }
-    renderer.render = wrapped
-    return () => {
-      if (renderer.render === wrapped) renderer.render = original
-    }
-  }, [renderer])
-  return null
-}
-
-function maxError(actual: readonly RGB[], expected: readonly RGB[]): number {
-  let maximum = 0
-  for (let stripe = 0; stripe < expected.length; stripe += 1) {
-    for (let channel = 0; channel < 3; channel += 1) {
-      maximum = Math.max(
-        maximum,
-        Math.abs(actual[stripe]![channel]! - expected[stripe]![channel]!),
-      )
-    }
-  }
-  return maximum
-}
-
-function isClearOnly(sampled: readonly RGB[]): boolean {
-  return sampled.every((rgb) => rgb.every((channel) => channel <= 1))
 }
 
 function inspectSurface(
@@ -679,99 +535,6 @@ function completeBackingStoreResize(evidence: BackingStoreResizeEvidence): void 
 function completeTaintedSource(evidence: TaintedSourceEvidence): void {
   taintedSourceEvidence = evidence
   scheduleResult()
-}
-
-function TaintedSourceScene() {
-  const renderer = useThree(gateRenderer)
-  const invalidate = useThree((state) => state.invalidate)
-  const frameReceipts = useRef<FrameDrawReceipt[]>([])
-  const presentationReceipts = useRef<PresentationReceipt[]>([])
-  const recovering = useRef(false)
-  const taintedClear = useRef<boolean[]>([])
-  const tainted = useRef({ frameReceipts: -1, presentationReceipts: -1 })
-
-  // Runs after the FrameSurface's own layout effect has created its runtime
-  // from the still-clean canvas.
-  useLayoutEffect(() => {
-    const canvas = taintedSource.source.canvas
-    canvas.getContext('2d')!.drawImage(crossOriginImage, 0, 0, 1, 1)
-    taintedSource.source.publish()
-    // A tainted source invalidates nothing, so this stage drives its renders.
-    const observe = (renders: number) => {
-      whenRendered(renderer, (sampled) => {
-        taintedClear.current.push(isClearOnly(sampled))
-        if (renders + 1 < TAINTED_RENDERS) {
-          observe(renders + 1)
-          invalidate()
-          return
-        }
-        tainted.current = {
-          frameReceipts: frameReceipts.current.length,
-          presentationReceipts: presentationReceipts.current.length,
-        }
-        setTimeout(() => {
-          // A resize clears the canvas's taint and starts a new allocation.
-          recovering.current = true
-          canvas.width = 128
-          canvas.height = 32
-          taintedSource.paint(RECOVERED_COLORS)
-          taintedSource.source.publish()
-        }, 0)
-      })
-    }
-    observe(0)
-    invalidate()
-  }, [renderer, invalidate])
-
-  const onFrameDrawn = useCallback(
-    (receipt: FrameDrawReceipt) => {
-      frameReceipts.current.push(receipt)
-      if (!recovering.current) return
-      // Sampled when render() returns; counted after the host's frame tail,
-      // which delivers the presentation receipt once the render call ends.
-      whenRendered(renderer, (sampled) => queueMicrotask(() => {
-        const facts = {
-          taintedRenders: taintedClear.current.length,
-          taintedClear: taintedClear.current.every(Boolean),
-          taintedFrameReceipts: tainted.current.frameReceipts,
-          taintedPresentationReceipts: tainted.current.presentationReceipts,
-          recoveredGenerations: frameReceipts.current.map((entry) => entry.frame.generation),
-          recoveredRgbError: maxError(sampled, RECOVERED_COLORS),
-          recoveredPresentationReceipts: presentationReceipts.current.length,
-        }
-        completeTaintedSource({
-          ...facts,
-          passed:
-            facts.taintedRenders === TAINTED_RENDERS &&
-            facts.taintedClear &&
-            facts.taintedFrameReceipts === 0 &&
-            facts.taintedPresentationReceipts === 0 &&
-            facts.recoveredGenerations.length === 1 &&
-            facts.recoveredGenerations[0] === 2 &&
-            facts.recoveredRgbError <= 1 &&
-            facts.recoveredPresentationReceipts === 1,
-        })
-      }))
-    },
-    [renderer],
-  )
-
-  const onPresented = useCallback((receipt: PresentationReceipt) => {
-    presentationReceipts.current.push(receipt)
-  }, [])
-
-  return (
-    <FrameSurface
-      name="frame-tainted-gate"
-      frame={taintedFrame}
-      raycast={() => {}}
-      presentation={TAINTED_REQUIREMENT}
-      onFrameDrawn={onFrameDrawn}
-      onPresented={onPresented}
-    >
-      <planeGeometry args={[4, 1]} />
-    </FrameSurface>
-  )
 }
 
 type PresentationFencePhase = 'disabled' | 'offscreen' | 'visible' | 'done'
@@ -1263,7 +1026,7 @@ createRoot(document.getElementById('root')!).render(
         }}
       >
         <SampleAfterRender />
-        <TaintedSourceScene />
+        <TaintedSourceScene onComplete={completeTaintedSource} />
       </SurfaceCanvas>
     </div>
     <div id="resize-stage">

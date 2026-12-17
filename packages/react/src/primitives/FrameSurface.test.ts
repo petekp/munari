@@ -4,10 +4,8 @@ import {
   createCanvasFrameSource,
   type PresentationRequirement,
 } from '@munari/core'
-import {
-  assertFrameMaterialSupported,
-  createFrameSurfaceRuntime,
-} from './FrameSurface'
+import { assertFrameMaterialSupported } from './FrameSurface'
+import { createFrameSurfaceRuntime } from './frameSurfaceRuntime'
 import { hearingGatedRaycast } from './hearingGatedRaycast'
 
 // SAFETY: a stub, not a canvas. The code under test reads `width` and
@@ -232,6 +230,22 @@ describe('FrameSurface runtime', () => {
     const current = source.currentFrame()
     runtime.beginPresentationPass(requirement(current.sourceId, current.generation), SHOWN)
     expect(runtime.takePresentationReceipt()).toBeNull()
+  })
+
+  it('names no frame once a resize puts the source over the texture limit', () => {
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const el = canvas()
+    const source = createCanvasFrameSource(el, { premultiplyAlpha: false })
+    const runtime = createFrameSurfaceRuntime(source, 39, false, () => {}, 4)
+    const fitting = source.currentFrame()
+    runtime.texture.onUpdate?.(runtime.texture)
+    el.width = 8
+    source.publish()
+    runtime.texture.onUpdate?.(runtime.texture)
+    runtime.beginPresentationPass(requirement(fitting.sourceId, fitting.generation), SHOWN)
+    expect([runtime.takeDrawReceipt(), runtime.takePresentationReceipt()]).toEqual([null, null])
+    runtime.dispose()
+    error.mockRestore()
   })
 
   it('releases stale texture storage before a resized canvas uploads', () => {
