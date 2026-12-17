@@ -60,7 +60,13 @@ async function checkHold(browser, baseUrl, { engine, dpr, ending }) {
   const { page, errors } = await openElementSurface(browser, baseUrl, dpr, `engine=${engine}&attach=later&${holdQuery[ending]}`)
   try {
     const before = await page.evaluate(() => window.elementSurfaceProof.formState())
-    await attachDrawnCopy(page, name)
+    await attachDrawnCopy(page, name).catch(async (error) => {
+      const builds = await page.evaluate(() => window.elementSurfaceProof.copyBuilds())
+      await sleep(HELD_STILL_MS)
+      const later = await page.evaluate(() => window.elementSurfaceProof.copyBuilds())
+      assert.equal(later, builds, `${name}: the copy rebuilt though the form did not change, so the scene never drew it`)
+      throw error
+    })
     const [held] = await page.evaluate(() => window.elementSurfaceProof.holdChanges)
     assert.ok(held?.held, `${name}: the form was not held once the copy drew`)
     assert.equal(held.presentation, 'scene', `${name}: the form was hidden while the Surface presented ${held.presentation}, before the scene drew its copy`)

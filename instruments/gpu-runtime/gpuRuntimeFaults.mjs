@@ -45,7 +45,7 @@ export const faults = {
   'hold-transition-rebuilds': {
     about: "the hold's own visibility transitions count as content changes, so the copy rebuilds while nothing in the element changed",
     cases: /^hold transition /,
-    fails: /the held copy rebuilt though the form did not change/,
+    fails: /copy rebuilt though the form did not change/,
   },
   'hold-opaque': {
     about: 'the hold hides the element by visibility alone, so a descendant styled visibility: visible shows where the element stands',
