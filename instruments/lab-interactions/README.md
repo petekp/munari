@@ -53,9 +53,9 @@ titlebar, requires the pulse to be gone, and drags that window up from its dock 
 The window must leave the dock before the finger lifts and land back on the
 desk, and with the dock empty again the pulse must not return. Last it taps
 all four minimize lamps, the working window's last. The `genie burst drags`
-case sends each Genie drag at once, so the page merges its moves into one
-pointermove: a flick up from a dock tile must restore its window, and a pull
-down on its titlebar must dock it. At four phone sizes (375x548, 360x640, 390x844 and
+case sends each Genie drag at once while the page runs a long task, so Chrome
+merges its moves into one pointermove. A flick up from a dock tile must
+restore its window, and a pull down on its titlebar must dock it. At four phone sizes (375x548, 360x640, 390x844 and
 320x568) it steps through every catalog demo with the bar's Next control and
 fails when the demo bar is taller than 89 px, one control row and two
 instruction lines, or when the demo frame stops short of the viewport's
