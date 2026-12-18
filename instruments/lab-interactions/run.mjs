@@ -18,6 +18,7 @@ import path from 'node:path'
 import { flightReady } from '../flightBoard.mjs'
 import { walkFlight } from './flight.mjs'
 import { walkGenie } from './genie.mjs'
+import { checkBurstDrags, GENIE_BURST_DRAGS } from './genie-flick.mjs'
 import { walkKnobs } from './knobs-pointer.mjs'
 import { explode, glass, logo, optics, tweaks, workspace } from './other-scenes.mjs'
 import { walkPhoneHeader } from './phoneHeader.mjs'
@@ -231,6 +232,7 @@ try {
     await timed('phone header', () => walkPhoneHeader({ browser, server, port, problems }), 'other scenes')
     cases.push({ label: OTHER_SCENES, failure: problems.slice(before).join('; ') || null })
   }
+  if (runs(GENIE_BURST_DRAGS)) await runCase(GENIE_BURST_DRAGS, () => checkBurstDrags(ctx))
   await walkKnobs(ctx)
   await walkFlight(ctx)
   if (runs(TOUCH_TARGETS)) await runCase(TOUCH_TARGETS, async () => problems.push(...await walkTouchTargets({ browser, server, port })))

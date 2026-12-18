@@ -14,6 +14,7 @@ export const faults = {
   'move-ignores-crumple': { about: 'a Move opens at once while another card crumples off the board' },
   'refusal-ignored': { about: 'a card the scene refuses keeps its flight, so its crumple never deletes it' },
   'move-snaps-home': { about: 'Move on a floating card hands it to the page at once instead of flying it home' },
+  'claim-drops-burst': { about: 'a Genie drag claims at the merged pointermove that crossed the claim distance, so the travel merged into it is lost' },
   'flick-ignored': { about: 'a released card lands in the slot under the release point, whatever the throw' },
   'flick-aims-slot': { about: 'a thrown card takes its slot from where the throw carries it, so a downward flick lands below the hand' },
   'late-release-slows': { about: 'a release that trails the last move is read as the hand slowing down, so a flick loses most of its speed' },
@@ -209,6 +210,13 @@ export const sourcePatches = [
     edits: [
       { marker: "  window.addEventListener('pointermove', onMove, true)\n", replacement: '', when: when('edge-scroll-off') },
       { marker: 'if (h.ready) reaim(h)\n', replacement: 'if (h.ready) void h\n', when: when('edge-scroll-stale') },
+    ],
+  },
+  {
+    probe: 'lab-interactions',
+    file: 'apps/lab/src/scenes/genie/GenieGestures.tsx',
+    edits: [
+      { marker: '      e.getCoalescedEvents().find(claims) ?? e\n', replacement: '      e\n', when: when('claim-drops-burst') },
     ],
   },
   {

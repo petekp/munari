@@ -128,20 +128,25 @@ export function GenieGestures({ api, renderer }: { api: RefObject<GestureApi>; r
       document.body.style.cursor = ''
       document.body.style.userSelect = ''
     }
-    const beginGrip = (e: PointerEvent, win: WinId, drive: DriveBox, midY0: number, home: 0 | 1) => {
+    // Relative, not absolute: the hand carries the midline by ITS OWN
+    // displacement (screen y down = world y down), so the grab never
+    // teleports the sheet under the cursor.
+    const followHand = (e: PointerEvent, g: { win: WinId; handY0: number; midY0: number }) => {
+      const a = api.current.airOf(g.win)
+      if (a) a.drive.grabT = genieGrabSolve(g.midY0 - (e.clientY - g.handY0), a.f.params)
+    }
+    // Chrome can merge a burst of moves into one pointermove. A claim takes
+    // hold at its first sample past CLAIM_PX, as separate moves would, and
+    // the travel after that sample still counts (`now`).
+    const claimSample = (e: PointerEvent, claims: (sample: PointerEvent) => boolean) =>
+      e.getCoalescedEvents().find(claims) ?? e
+    const beginGrip = (at: PointerEvent, win: WinId, drive: DriveBox, midY0: number, home: 0 | 1, now = at) => {
       drive.grabStepped = false
-      gest.current = {
-        kind: 'grab',
-        id: e.pointerId,
-        win,
-        handY0: e.clientY,
-        midY0,
-        home,
-        gripT: drive.grabT,
-        gripAt: e.timeStamp,
-      }
+      const grip = { kind: 'grab' as const, id: at.pointerId, win, handY0: at.clientY, midY0, home, gripT: drive.grabT, gripAt: at.timeStamp }
+      gest.current = grip
+      if (now.clientY !== at.clientY) followHand(now, grip)
       try {
-        renderer.current?.gl.domElement.setPointerCapture(e.pointerId)
+        renderer.current?.gl.domElement.setPointerCapture(at.pointerId)
       } catch {
         /* a pointer that already ended cannot be captured — fine */
       }
@@ -254,7 +259,8 @@ export function GenieGestures({ api, renderer }: { api: RefObject<GestureApi>; r
       if (dy > 0 && Math.abs(dx) <= dy * POUR_CONE) {
         if (api.current.beginGrabMinimize(g.win)) {
           const a = api.current.airOf(g.win)
-          if (a) beginGrip(e, g.win, a.drive, genieWarp(0.5, 0.5, 0, a.f.params).y, 0)
+          const at = claimSample(e, (s) => Math.hypot(s.clientX - g.x0, s.clientY - g.y0) >= CLAIM_PX)
+          if (a) beginGrip(at, g.win, a.drive, genieWarp(0.5, 0.5, 0, a.f.params).y, 0, e)
         }
         return
       }
@@ -300,7 +306,7 @@ export function GenieGestures({ api, renderer }: { api: RefObject<GestureApi>; r
       } else if (g.kind === 'armed-tile' && e.pointerId === g.id) {
         if (g.y0 - e.clientY >= CLAIM_PX && api.current.beginGrabRestore(g.win)) {
           const a = api.current.airOf(g.win)
-          if (a) beginGrip(e, g.win, a.drive, genieWarp(0.5, 0.5, 1, a.f.params).y, 1)
+          if (a) beginGrip(claimSample(e, (s) => g.y0 - s.clientY >= CLAIM_PX), g.win, a.drive, genieWarp(0.5, 0.5, 1, a.f.params).y, 1, e)
         }
       } else if (g.kind === 'move' && e.pointerId === g.id) {
         // Measured at each move against the desk as it is now: the desk may
@@ -323,12 +329,7 @@ export function GenieGestures({ api, renderer }: { api: RefObject<GestureApi>; r
         g.el.style.setProperty('--dx', `${g.lx}px`)
         g.el.style.setProperty('--dy', `${g.ly}px`)
       } else if (g.kind === 'grab' && e.pointerId === g.id) {
-        const a = api.current.airOf(g.win)
-        if (!a) return
-        // Relative, not absolute: the hand carries the midline by ITS
-        // OWN displacement (screen y down = world y down), so the grab
-        // never teleports the sheet under the cursor.
-        a.drive.grabT = genieGrabSolve(g.midY0 - (e.clientY - g.handY0), a.f.params)
+        followHand(e, g)
       }
     }
 
