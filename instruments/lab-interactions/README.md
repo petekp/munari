@@ -70,16 +70,17 @@ fails when a link takes taps on another's box. On Plume and Marble Hand at
 and fails when Reset or Copy moves while the message shows or after it
 clears. Plume's message line is empty at rest; Marble Hand's shows a hint,
 and the check narrows the panel to 200 px so that hint wraps. On
-Plume it types into a textarea it adds outside the panel. It fails when Undo
-there reverts a typed panel number or hex color, or needs more than one press
-to undo the textarea's own typing. It fails when Undo or Redo in that panel
+Plume it types into a textarea it adds outside the panel, then into a panel
+number or hex field. It fails when Undo back in the textarea reverts the panel
+field, or needs more than one press to undo the textarea's own typing. It fails when Undo or Redo in that panel
 field changes the textarea, or when Undo in the field cannot undo its own
 typing. It fails when Undo with a panel slider focused leaves the textarea's
 typing, and when a panel field focused before another tab comes to the front
 loses focus once the page is back. With another tab in front, it moves focus
 from a number or hex field to the textarea, and fails when Undo there reverts
-that field. It types each number as the field displays it, because a field
-that rewrites its text on blur hides an Undo step that reaches it. Each switch may take up to 30 s: the switch to 3D took 0.4 to 0.7 s on
+that field. It types each number as the field displays it: a field that
+rewrites its text on blur still holds its Undo step, but the step then changes
+no visible text. Each switch may take up to 30 s: the switch to 3D took 0.4 to 0.7 s on
 m2 and 3.9 s on the hosted runner (2026-12-01). This gate is the regression
 contract for the lab faults found in manual QA on 2026-08-18. It uses `&bare`,
 which can omit scene HUD content; its Explode check proves camera movement,

@@ -21,8 +21,8 @@ const READY_TIMEOUT_MS = 30_000
 const UNDO_PRESSES = 3
 // Marble Hand's hint fit on one line at its panel's 320 px (m2, 2026-12-17),
 // where a message replacing it cannot move the buttons. The footer check
-// narrows the panel until the hint wraps, as it can in a narrower panel or
-// with wider fonts.
+// narrows the panel to this width so the hint wraps, as it can in a narrower
+// panel or with wider fonts.
 const HINT_WRAP_WIDTH = 200
 
 /** Undo or redo through Chromium's own editor command, as Cmd+Z or Cmd+Shift+Z sends it. */
@@ -95,20 +95,22 @@ async function openPanel(page, port, scene) {
 
 /** Presses Reset and requires the footer's buttons to stay put while its message shows and after it clears. */
 async function checkFooterHolds(page, scene, hint, problems) {
-  const hintLines = await page.evaluate((width) => {
-    const panel = document.querySelector('.tweak-panel')
-    const status = document.querySelector('.tweak-panel-footer [role="status"]')
-    if (!(panel instanceof HTMLElement) || !status?.textContent) return 0
-    panel.style.setProperty('--tweak-panel-width', `${width}px`)
-    return Math.round(status.getBoundingClientRect().height / Number.parseFloat(getComputedStyle(status).lineHeight))
-  }, HINT_WRAP_WIDTH)
-  if (hint && !(hintLines >= 2)) {
-    problems.push(`${scene}: the tweak panel's hint took ${hintLines} lines at ${HINT_WRAP_WIDTH} px, not 2 or more, so the check cannot see the room kept for a wrapping hint`)
-  }
   const filled = await page.$eval('.tweak-panel', (panel) => panel.getBoundingClientRect().height >= innerHeight - 41)
   if (!filled) {
     problems.push(`${scene}: with every group open the tweak panel is shorter than the viewport, so its footer cannot move`)
     return
+  }
+  if (hint) {
+    const hintLines = await page.evaluate((width) => {
+      const panel = document.querySelector('.tweak-panel')
+      const status = document.querySelector('.tweak-panel-footer [role="status"]')
+      if (!(panel instanceof HTMLElement) || !status?.textContent) return 0
+      panel.style.setProperty('--tweak-panel-width', `${width}px`)
+      return Math.round(status.getBoundingClientRect().height / Number.parseFloat(getComputedStyle(status).lineHeight))
+    }, HINT_WRAP_WIDTH)
+    if (!(hintLines >= 2)) {
+      problems.push(`${scene}: the tweak panel's hint took ${hintLines} lines at ${HINT_WRAP_WIDTH} px, not 2 or more, so the check cannot see the room kept for a wrapping hint`)
+    }
   }
   await page.waitForSelector('.tweak-panel-actions button:first-child:not([disabled])', { timeout: READY_TIMEOUT_MS })
   const read = () => page.evaluate(() => {
@@ -152,9 +154,10 @@ async function checkUndoStaysInField(page, scene, field, problems) {
   const panelValue = await readValue(page, selector)
   await freshOutsideField(page)
 
+  await focusAndType(page, OUTSIDE, 'a')
   const typed = await otherValue(page, selector)
   await focusAndType(page, selector, typed)
-  await focusAndType(page, OUTSIDE, 'a')
+  await page.$eval(OUTSIDE, (textarea) => textarea.focus())
   const tuned = await readValue(page, selector)
   if (tuned === panelValue) {
     problems.push(`${scene}: typing ${typed} into ${label} left it at ${panelValue}`)
@@ -231,12 +234,19 @@ async function checkWindowBlurKeepsField(browser, page, scene, field, problems) 
   const kept = await page.evaluate(() => document.activeElement instanceof HTMLElement && document.activeElement.dataset.probeKept === 'yes')
   if (!kept) problems.push(`${scene}: ${label}, focused before another tab came to the front, was replaced, so focus did not come back to it`)
 
+  const untuned = await readValue(page, field)
   const typed = await otherValue(page, field)
   await focusAndType(page, field, typed)
   const tuned = await readValue(page, field)
+  if (tuned === untuned) {
+    problems.push(`${scene}: typing ${typed} into ${label} after another tab came to the front left it at ${untuned}`)
+    return
+  }
   if (!await awayFromPage(() => page.$eval(OUTSIDE, (textarea) => textarea.focus()))) return
   await focusAndType(page, OUTSIDE, 'w')
   for (let press = 0; press < UNDO_PRESSES; press++) await pressHistory(page, 'undo')
+  const outsideText = await readValue(page, OUTSIDE)
+  if (outsideText !== '') problems.push(`${scene}: Undo in a field outside the tweak panel after another tab came to the front left its typed "w" as ${JSON.stringify(outsideText)}`)
   const afterUndo = await readValue(page, field)
   if (afterUndo !== tuned) {
     problems.push(`${scene}: after the page lost focus with a tweak panel field focused, Undo in a field outside the panel set ${label} from ${tuned} back to ${afterUndo}`)
