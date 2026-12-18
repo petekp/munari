@@ -268,6 +268,31 @@ try {
       await page.close()
     }
   }
+  // FrameSurface in a plain <Canvas>, on three's classic WebGLRenderer.
+  async function checkClassicRenderer() {
+    const page = await browser.newPage()
+    const problems = []
+    page.on('pageerror', error => problems.push(String(error)))
+    try {
+      await page.setViewport({ width: 256, height: 256, deviceScaleFactor: 1 })
+      await page.goto(`${url}classic-renderer.html`, { waitUntil: 'load' })
+      await page.waitForFunction(() => {
+        const stage = window.__classicRenderer?.result()
+        return stage !== undefined && (stage.complete || stage.error !== null)
+      }, { timeout: 20_000 })
+      const stage = await page.evaluate(() => window.__classicRenderer.result())
+      const worst = Math.max(...stage.rgbErrors)
+      const generations = stage.receipts.join(', ')
+      console.log(`frame-surface [classic webgl]: receipts for generations [${generations}], other-renderer uploads ${stage.otherRendererUploads}, worst RGB error ${worst}`)
+      const passed = problems.length === 0 && stage.classic && stage.complete && generations === '1, 2, 3' &&
+        stage.otherRendererUploads === 1 && stage.rgbErrors.length === 6 && worst <= 1
+      if (!passed) failures.push(`classic webgl: stage failed\n${JSON.stringify({ ...stage, problems }, null, 2)}`)
+    } finally {
+      await page.close()
+    }
+  }
+  await checkClassicRenderer()
+
   for (const backend of ['webgpu', 'webgl2']) {
     const { result, problems, taintReports, originCheckMs } = await runPage(`backend=${backend}`)
     report(backend, result, originCheckMs)
@@ -309,7 +334,7 @@ try {
     process.exitCode = 1
   } else {
     console.log(
-      'frame-surface gate PASSED on webgpu and webgl2: visible presentation, live replacement, and 3 handoff cycles kept current sRGB pixels.',
+      'frame-surface gate PASSED on webgpu, webgl2 and classic webgl: visible presentation, live replacement, and 3 handoff cycles kept current sRGB pixels.',
     )
   }
 } finally {

@@ -31,6 +31,13 @@ B8 here. The page also reports the gate renderer's time for `initTexture` on a
 version it already holds, an upper bound on what FrameSurface's upload adds to
 a draw that uploads nothing.
 
+A classic-renderer stage (`classic-renderer.html`) mounts FrameSurface in a
+plain React Three Fiber `<Canvas>`, whose renderer is three's classic
+`WebGLRenderer`. It publishes three frames, and a second classic renderer
+uploads the texture after the second. The stage requires one receipt for each
+frame, exactly one such upload, and each draw's center pixel within one
+channel value of the frame's color.
+
 A second stage draws with color writes disabled, then through an off-screen
 target, and finally to the canvas without a new source publication. Each phase
 calls the host's `render()` itself, so the host sees the target that phase
