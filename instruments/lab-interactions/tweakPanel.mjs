@@ -19,9 +19,10 @@ const READY_TIMEOUT_MS = 30_000
 // Each text goes in as one insertion, so each is one undo step. Typed key by
 // key in headless Chrome, each letter was its own step (M4 Max, 2026-12-17).
 const UNDO_PRESSES = 3
-// Marble Hand's hint fits on one line at the panel's own 296 px in the m2's
-// fonts and wraps in others, so the footer check narrows the panel to a
-// width where any hint of that length wraps (m2, 2026-12-17).
+// Marble Hand's hint fit on one line at its panel's 320 px (m2, 2026-12-17),
+// where a message replacing it cannot move the buttons. The footer check
+// narrows the panel until the hint wraps, as it can in a narrower panel or
+// with wider fonts.
 const HINT_WRAP_WIDTH = 200
 
 /** Undo or redo through Chromium's own editor command, as Cmd+Z or Cmd+Shift+Z sends it. */
@@ -35,10 +36,10 @@ async function pressHistory(page, command) {
 }
 
 /**
- * Replaces the field's text through Chromium's Select All command. The key
- * event carries no text: in an empty field Select All has nothing to select,
- * so Chrome inserts a key's text, and "x" typed that way became "ax" (m2,
- * 2026-12-17).
+ * Replaces the field's text through Chromium's Select All command, sent as a
+ * key event that carries no text. A key press with the command also typed its
+ * "a": "x" typed into the empty outside field became "ax" (m2 and CI, Chrome
+ * 158 and 159, 2026-12-17).
  */
 async function focusAndType(page, selector, text) {
   await page.$eval(selector, (field) => field.focus())
@@ -66,6 +67,17 @@ async function freshOutsideField(page) {
 
 const readValue = (page, selector) => page.$eval(selector, (field) => field.value)
 
+/**
+ * A value other than the field's own, written as the field displays it. A
+ * number field rewrites its text to its step's decimals when it loses focus,
+ * and once rewritten, an Undo step that reaches it changes nothing visible.
+ */
+const otherValue = (page, selector) => page.$eval(selector, (input) => {
+  if (input.type !== 'number') return input.value.toUpperCase() === '#123456' ? '#654321' : '#123456'
+  const decimals = input.step.split('.')[1]?.length ?? 0
+  return (input.valueAsNumber === Number(input.min) ? Number(input.max) : Number(input.min)).toFixed(decimals)
+})
+
 /** Opens `scene`'s panel and every group in it, and adds the outside textarea. */
 async function openPanel(page, port, scene) {
   await page.setViewport(VIEWPORT)
@@ -82,7 +94,7 @@ async function openPanel(page, port, scene) {
 }
 
 /** Presses Reset and requires the footer's buttons to stay put while its message shows and after it clears. */
-async function checkFooterHolds(page, scene, problems) {
+async function checkFooterHolds(page, scene, hint, problems) {
   const hintLines = await page.evaluate((width) => {
     const panel = document.querySelector('.tweak-panel')
     const status = document.querySelector('.tweak-panel-footer [role="status"]')
@@ -90,8 +102,8 @@ async function checkFooterHolds(page, scene, problems) {
     panel.style.setProperty('--tweak-panel-width', `${width}px`)
     return Math.round(status.getBoundingClientRect().height / Number.parseFloat(getComputedStyle(status).lineHeight))
   }, HINT_WRAP_WIDTH)
-  if (hintLines === 1) {
-    problems.push(`${scene}: the tweak panel's hint fits on one line at ${HINT_WRAP_WIDTH} px, so the check cannot see the room kept for a wrapping hint`)
+  if (hint && !(hintLines >= 2)) {
+    problems.push(`${scene}: the tweak panel's hint took ${hintLines} lines at ${HINT_WRAP_WIDTH} px, not 2 or more, so the check cannot see the room kept for a wrapping hint`)
   }
   const filled = await page.$eval('.tweak-panel', (panel) => panel.getBoundingClientRect().height >= innerHeight - 41)
   if (!filled) {
@@ -140,9 +152,7 @@ async function checkUndoStaysInField(page, scene, field, problems) {
   const panelValue = await readValue(page, selector)
   await freshOutsideField(page)
 
-  const typed = await page.$eval(selector, (input) => input.type === 'number'
-    ? (input.valueAsNumber === Number(input.min) ? input.max : input.min)
-    : (input.value.toUpperCase() === '#123456' ? '#654321' : '#123456'))
+  const typed = await otherValue(page, selector)
   await focusAndType(page, selector, typed)
   await focusAndType(page, OUTSIDE, 'a')
   const tuned = await readValue(page, selector)
@@ -202,11 +212,8 @@ async function checkUndoFromSlider(page, scene, problems) {
  * keep focus once the page is back, and a field left that way to leave the
  * page's undo history once focus comes back to another field.
  */
-async function checkWindowBlurKeepsField(browser, page, scene, problems) {
-  // The hex field: a number field rewrites its text to the step's decimals
-  // when it loses focus, and an Undo step that reaches it afterwards leaves
-  // its text unchanged (2.50 stayed 2.50, m2, 2026-12-17).
-  const field = '.tweak-panel .tweak-hex'
+async function checkWindowBlurKeepsField(browser, page, scene, field, problems) {
+  const label = await page.$eval(field, (input) => input.getAttribute('aria-label'))
   await freshOutsideField(page)
   const awayFromPage = async (whileAway) => {
     const other = await browser.newPage()
@@ -222,9 +229,9 @@ async function checkWindowBlurKeepsField(browser, page, scene, problems) {
   await page.$eval(field, (input) => { input.focus(); input.dataset.probeKept = 'yes' })
   if (!await awayFromPage(async () => {})) return
   const kept = await page.evaluate(() => document.activeElement instanceof HTMLElement && document.activeElement.dataset.probeKept === 'yes')
-  if (!kept) problems.push(`${scene}: a tweak panel field focused before another tab came to the front was replaced, so focus did not come back to it`)
+  if (!kept) problems.push(`${scene}: ${label}, focused before another tab came to the front, was replaced, so focus did not come back to it`)
 
-  const typed = await page.$eval(field, (input) => (input.value.toUpperCase() === '#123456' ? '#654321' : '#123456'))
+  const typed = await otherValue(page, field)
   await focusAndType(page, field, typed)
   const tuned = await readValue(page, field)
   if (!await awayFromPage(() => page.$eval(OUTSIDE, (textarea) => textarea.focus()))) return
@@ -232,18 +239,19 @@ async function checkWindowBlurKeepsField(browser, page, scene, problems) {
   for (let press = 0; press < UNDO_PRESSES; press++) await pressHistory(page, 'undo')
   const afterUndo = await readValue(page, field)
   if (afterUndo !== tuned) {
-    problems.push(`${scene}: after the page lost focus with a tweak panel field focused, Undo in a field outside the panel set it from ${tuned} back to ${afterUndo}`)
+    problems.push(`${scene}: after the page lost focus with a tweak panel field focused, Undo in a field outside the panel set ${label} from ${tuned} back to ${afterUndo}`)
   }
 }
 
 /**
  * Runs the tweak panel checks on each of `scenes`, returning the problems
- * found. Each entry names a scene and whether its panel fields get the Undo
- * checks; every scene gets the footer check.
+ * found. Each entry names a scene, whether its panel fields get the Undo
+ * checks, and whether its footer shows a hint; every scene gets the footer
+ * check.
  */
 export async function walkTweakPanel({ browser, port, scenes }) {
   const problems = []
-  for (const { scene, undo } of scenes) {
+  for (const { scene, undo, hint } of scenes) {
     const page = await browser.newPage()
     const errors = []
     page.on('pageerror', (error) => errors.push(String(error)))
@@ -252,14 +260,15 @@ export async function walkTweakPanel({ browser, port, scenes }) {
       if (undo) {
         await checkUndoStaysInField(page, scene, '.tweak-panel input[type="number"]', problems)
         await checkUndoFromSlider(page, scene, problems)
+        await checkWindowBlurKeepsField(browser, page, scene, '.tweak-panel input[type="number"]', problems)
         if (await page.$('.tweak-panel .tweak-hex')) {
           await checkUndoStaysInField(page, scene, '.tweak-panel .tweak-hex', problems)
-          await checkWindowBlurKeepsField(browser, page, scene, problems)
+          await checkWindowBlurKeepsField(browser, page, scene, '.tweak-panel .tweak-hex', problems)
         } else {
           problems.push(`${scene}: the tweak panel has no hex color field, so its Undo and window-blur checks did not run`)
         }
       }
-      await checkFooterHolds(page, scene, problems)
+      await checkFooterHolds(page, scene, hint, problems)
     } catch (error) {
       problems.push(`${scene}: the tweak panel check stopped: ${error.message}`)
     } finally {

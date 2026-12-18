@@ -77,8 +77,9 @@ field changes the textarea, or when Undo in the field cannot undo its own
 typing. It fails when Undo with a panel slider focused leaves the textarea's
 typing, and when a panel field focused before another tab comes to the front
 loses focus once the page is back. With another tab in front, it moves focus
-from a hex field to the textarea, and fails when Undo there reverts the hex
-field. Each switch may take up to 30 s: the switch to 3D took 0.4 to 0.7 s on
+from a number or hex field to the textarea, and fails when Undo there reverts
+that field. It types each number as the field displays it, because a field
+that rewrites its text on blur hides an Undo step that reaches it. Each switch may take up to 30 s: the switch to 3D took 0.4 to 0.7 s on
 m2 and 3.9 s on the hosted runner (2026-12-01). This gate is the regression
 contract for the lab faults found in manual QA on 2026-08-18. It uses `&bare`,
 which can omit scene HUD content; its Explode check proves camera movement,

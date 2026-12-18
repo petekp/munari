@@ -62,6 +62,7 @@ export const faultGate = {
     'panel-message-shifts': fault('panel-message-shifts', ['tweak panel'], /the tweak panel's Reset and Copy moved from/),
     'panel-hint-room-dropped': fault('panel-hint-room-dropped', ['tweak panel'], /marble-hand: the tweak panel's Reset and Copy moved from/),
     'panel-undo-any-control': fault('panel-undo-any-control', ['tweak panel'], /Undo with a tweak panel slider focused left/),
+    'panel-number-field-kept': fault('panel-number-field-kept', ['tweak panel'], /set [^,]+ value from .+ back to/),
     'panel-field-kept-after-away': fault('panel-field-kept-after-away', ['tweak panel'], /after the page lost focus with a tweak panel field focused, Undo/),
     'panel-field-kept': fault('panel-field-kept', ['tweak panel'], /Undo in a field outside the tweak panel set .+ back to/),
     'panel-undo-leaves-field': fault('panel-undo-leaves-field', ['tweak panel'], /changed the text of a field outside the tweak panel/),

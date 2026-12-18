@@ -42,7 +42,7 @@ const strict = process.env.STRICT_CAPABILITY === '1'
 // The tweak panel is shared, so one scene's fields carry the Undo checks.
 // Plume's footer line is empty at rest; Marble Hand's shows a hint that
 // Reset's shorter message replaces.
-const TWEAK_PANEL_SCENES = [{ scene: 'plume', undo: true }, { scene: 'marble-hand', undo: false }]
+const TWEAK_PANEL_SCENES = [{ scene: 'plume', undo: true, hint: false }, { scene: 'marble-hand', undo: false, hint: true }]
 
 function skip(reason) {
   const message = `lab-interactions gate SKIPPED: ${reason}`
