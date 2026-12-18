@@ -280,7 +280,7 @@ describe('FrameSurface runtime', () => {
     let invalidations = 0
     const runtime = createFrameSurfaceRuntime(source, 41, false, () => invalidations++, null, () => !crossOrigin)
     source.publish()
-    runtime.texture.onUpdate?.(runtime.texture)
+    runtime.upload(drawing)
     const clean = source.currentFrame()
     expect(runtime.takeDrawReceipt()?.frame).toEqual({ sourceId: clean.sourceId, generation: clean.generation })
 
@@ -288,7 +288,7 @@ describe('FrameSurface runtime', () => {
     const before = { version: runtime.texture.version, invalidations }
     source.publish()
     expect({ version: runtime.texture.version, invalidations }).toEqual(before)
-    runtime.texture.onUpdate?.(runtime.texture)
+    runtime.upload(drawing)
     runtime.beginPresentationPass(requirement(clean.sourceId, clean.generation), SHOWN)
     expect(runtime.texture.image).not.toBe(el)
     expect([runtime.takeDrawReceipt(), runtime.takePresentationReceipt()]).toEqual([null, null])
@@ -308,7 +308,7 @@ describe('FrameSurface runtime', () => {
       return true
     })
     const uploaded = source.publish()
-    runtime.texture.onUpdate?.(runtime.texture)
+    runtime.upload(drawing)
     runtime.takeDrawReceipt()
 
     refused = true

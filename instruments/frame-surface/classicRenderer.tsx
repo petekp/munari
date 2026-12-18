@@ -32,7 +32,9 @@ const paint = ([r, g, b]: RGB) => {
   context.fillRect(0, 0, 16, 16)
 }
 paint(GREEN)
-const source = createCanvasFrameSource(canvas, { premultiplyAlpha: false, origin: 'same' })
+// No declared origin, so every publish runs FrameSurface's origin check on
+// the classic renderer's own WebGL 2 context (decisions.md #70).
+const source = createCanvasFrameSource(canvas, { premultiplyAlpha: false })
 source.publish()
 
 const readback = document.createElement('canvas')

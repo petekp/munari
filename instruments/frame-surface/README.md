@@ -34,7 +34,9 @@ a draw that uploads nothing.
 A classic-renderer stage (`classic-renderer.html`) mounts FrameSurface in a
 plain React Three Fiber `<Canvas>`, whose renderer is three's classic
 `WebGLRenderer`. It publishes three frames, and a second classic renderer
-uploads the texture after the second. The stage requires one receipt for each
+uploads the texture after the second. The source declares no origin, so each
+publish also runs the origin check on the classic renderer's context. The
+stage requires one receipt for each
 frame, exactly one such upload, and each draw's center pixel within one
 channel value of the frame's color.
 
