@@ -10,6 +10,15 @@
 // tainted stage, both backends), and a resize past the texture limit let one
 // present storage that never uploaded (FrameSurface.test.ts).
 //
+// Three runs `onUpdate` once for each renderer that uploads a texture version,
+// and a renderer can upload a texture it never draws: three 0.186's material
+// nodes share one `map` reference across every renderer on the page, so a
+// pipeline another canvas builds can bind and upload this texture. Each
+// version therefore labels once. The fault, 2026-12-17: an upload by another
+// canvas's renderer, after this canvas's receipt for that version, armed a
+// second receipt for the same frame (gate:frame-surface, CI run 50081793262,
+// "extra receipt source 1 generation 8").
+//
 // Ownership: this module owns the texture, its uploads and the receipts;
 // FrameSurface.tsx owns the mesh, the draw hooks and the runtime's lifecycle;
 // the kernel judges receipts (presentationReceiptSatisfies).
@@ -62,6 +71,7 @@ export function createFrameSurfaceRuntime(
 ): FrameSurfaceRuntime {
   let active = true
   let pendingFrame: FrameId | null = null
+  let labelledVersion: number | null = null
   let lastUploadedFrame: FrameId | null = null
   let pendingPresentation: PresentationRequirement | null = null
   const presented = new Set<string>()
@@ -124,6 +134,8 @@ export function createFrameSurfaceRuntime(
     // An oversized upload fails on the GPU after this callback, and a
     // tainted source uploaded the stand-in, so neither names a frame.
     if (!active || tainted || oversized()) return
+    if (texture.version === labelledVersion) return
+    labelledVersion = texture.version
     // Publication and upload can coalesce. Label only the pixels Three chose
     // to upload, at the callback that confirms that upload happened.
     const frame = source.currentFrame()
@@ -154,6 +166,7 @@ export function createFrameSurfaceRuntime(
     texture.dispose()
     pendingFrame = null
     lastUploadedFrame = null
+    labelledVersion = null
   }
 
   const unsubscribe = source.subscribe(() => {

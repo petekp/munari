@@ -178,7 +178,7 @@ try {
     log(
       `live replacement identity ` +
         `${result.liveReplacementIdentityPreserved ? 'preserved' : 'changed'}, ` +
-        `worst RGB error ${result.worstRgbError}`,
+        `worst RGB error ${result.worstRgbError}, other-renderer uploads ${result.otherRendererUploads}`,
     )
     log(
       `presentation fence frame receipts ` +

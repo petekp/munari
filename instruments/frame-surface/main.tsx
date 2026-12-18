@@ -48,6 +48,8 @@ import {
 import { makeSource, readsOf, TAINTED_SOURCE_READS } from './testSource'
 import { gateRenderer, isClearOnly, maxError, renderAndSample, SampleAfterRender, sampleTargetStripes, drainRendered, whenRendered } from './renderSamples'
 import { taintedSource, TaintedSourceScene, type TaintedSourceEvidence } from './taintedStage'
+import { GateTexture, otherRendererUploads, uploadInAnotherRenderer } from './otherRendererUpload'
+import { epochsFreshPerHandoff, sameTrace } from './receiptTraces'
 
 const SURFACE_NAME = 'frame-surface-gate'
 const query = new URLSearchParams(location.search)
@@ -173,6 +175,8 @@ export interface FrameSurfaceGateResult {
   backingStoreResize: BackingStoreResizeEvidence
   taintedSource: TaintedSourceEvidence
   originReads: { declaredSame: number; tainted: number }
+  /** Uploads of B8's texture version by a second renderer. */
+  otherRendererUploads: number
   worstRgbError: number
   passed: boolean
 }
@@ -328,29 +332,6 @@ function allSame(values: readonly number[]): boolean {
   return values.length > 0 && values.every((value) => value === values[0])
 }
 
-/** Two epochs per surface: the pair either side of a handoff shares one,
- *  and every later surface's epoch is higher than the one it replaced. */
-function epochsFreshPerHandoff(epochs: readonly number[]): boolean {
-  return (
-    epochs.length === 7 &&
-    epochs[0]! > 0 &&
-    epochs[0] === epochs[1] &&
-    epochs[2] === epochs[3] &&
-    epochs[2]! > epochs[1]! &&
-    epochs[4]! > epochs[3]! &&
-    epochs[5]! > epochs[4]! &&
-    epochs[6]! > epochs[5]!
-  )
-}
-
-/** Same length, same values, same order. */
-function sameTrace(actual: readonly number[], expected: readonly number[]): boolean {
-  return (
-    actual.length === expected.length &&
-    actual.every((value, index) => value === expected[index])
-  )
-}
-
 type FrameSurfaceGateEvidence = Omit<FrameSurfaceGateResult, 'passed'>
 
 /** Every condition the gate asserts, read off the assembled evidence. */
@@ -378,6 +359,7 @@ function gatePassed(
     e.taintedSource.passed &&
     e.originReads.declaredSame === 0 &&
     e.originReads.tainted === TAINTED_SOURCE_READS &&
+    e.otherRendererUploads === 1 &&
     e.worstRgbError <= 1
   )
 }
@@ -505,6 +487,7 @@ function scheduleResult(): void {
           declaredSame: readsOf([presentationSource.source, resizeSource.source]),
           tainted: readsOf([taintedSource.source]),
         },
+        otherRendererUploads: otherRendererUploads(),
         worstRgbError,
       }
       resolveDone({
@@ -792,6 +775,7 @@ function GateScene() {
   const renderer = useThree(gateRenderer)
   gateBackend = backendOf(renderer)
   const scene = useThree((state) => state.scene)
+  const invalidate = useThree((state) => state.invalidate)
   const [activeSource, setActiveSource] = useState(first.source)
   const [mounted, setMounted] = useState(true)
   const acquisitionToMount = useRef<number | null>(null)
@@ -926,12 +910,20 @@ function GateScene() {
           return
         }
 
-        if (receiptIndex === 6) finish()
+        if (receiptIndex === 6) {
+          uploadInAnotherRenderer(requestedBackend).then(() => {
+            whenRendered(renderer, () => {
+              whenRendered(renderer, finish)
+              invalidate()
+            })
+            invalidate()
+          }, (cause) => fail(asError(cause)))
+        }
       } catch (error) {
         fail(asError(error))
       }
     },
-    [renderer, scene],
+    [renderer, scene, invalidate],
   )
 
   return (
@@ -946,6 +938,7 @@ function GateScene() {
         >
           <planeGeometry args={[4, 1]} />
           <LeaseWitness onReleased={onReleased} />
+          <GateTexture />
         </FrameSurface>
       )}
     </>

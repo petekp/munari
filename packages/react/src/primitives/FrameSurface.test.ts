@@ -68,6 +68,23 @@ describe('FrameSurface runtime', () => {
     runtime.dispose()
   })
 
+  it('issues one receipt per texture version, whichever renderer uploads it', () => {
+    const source = createCanvasFrameSource(canvas(), { premultiplyAlpha: false })
+    const runtime = createFrameSurfaceRuntime(source, 24, false, () => {})
+    const uploaded = source.publish()
+
+    runtime.texture.onUpdate?.(runtime.texture)
+    expect(runtime.takeDrawReceipt()).toEqual({ surfaceEpoch: 24, frame: uploaded })
+    runtime.texture.onUpdate?.(runtime.texture)
+    expect(runtime.takeDrawReceipt()).toBeNull()
+
+    const next = source.publish()
+    runtime.texture.onUpdate?.(runtime.texture)
+    expect(runtime.takeDrawReceipt()).toEqual({ surfaceEpoch: 24, frame: next })
+
+    runtime.dispose()
+  })
+
   it('retains the uploaded frame for a later eligible presentation draw', () => {
     const source = createCanvasFrameSource(canvas(), { premultiplyAlpha: false })
     const runtime = createFrameSurfaceRuntime(source, 29, false, () => {})
