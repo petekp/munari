@@ -37,8 +37,8 @@ export interface FrameFormat {
  * image, video or canvas, is same-origin or was fetched with CORS
  * (`crossOrigin` set and allowed by the server), so the browser never taints
  * it, and a renderer may upload it without reading it back. `'unknown'`: it
- * may hold cross-origin pixels, and a renderer reads back a pixel to check
- * (decisions/surface.md #70 gives FrameSurface's schedule).
+ * may hold cross-origin pixels, and a renderer checks before each upload
+ * (decisions/surface.md #70 gives FrameSurface's check).
  */
 export type FrameOrigin = 'same' | 'unknown'
 

@@ -81,8 +81,6 @@ type GestState =
   // came from the desk and a pull from a bay came from the dock, but a
   // sheet CAUGHT mid-flight was already on its way somewhere, and letting
   // go of it should put it back on that journey rather than undo it.
-  // `gripT` and `gripAt` are the drive's target and the event time when the
-  // hand took hold, which a release reads before the frame loop has stepped.
   | {
       kind: 'grab'
       id: number
@@ -90,8 +88,6 @@ type GestState =
       handY0: number
       midY0: number
       home: 0 | 1
-      gripT: number
-      gripAt: number
     }
 
 const clamp = (v: number, lo: number, hi: number) => (v < lo ? lo : v > hi ? hi : v)
@@ -137,12 +133,15 @@ export function GenieGestures({ api, renderer }: { api: RefObject<GestureApi>; r
     }
     // Chrome can merge a burst of moves into one pointermove. A claim takes
     // hold at its first sample past CLAIM_PX, as separate moves would, and
-    // the travel after that sample still counts (`now`).
-    const claimSample = (e: PointerEvent, claims: (sample: PointerEvent) => boolean) =>
-      e.getCoalescedEvents().find(claims) ?? e
+    // the travel after that sample still counts (`now`). Outside a secure
+    // context the event has no getCoalescedEvents.
+    const claimSample = (e: PointerEvent, claims: (sample: PointerEvent) => boolean) => {
+      const samples = 'getCoalescedEvents' in e ? e.getCoalescedEvents() : []
+      return [...samples, e].find(claims)
+    }
     const beginGrip = (at: PointerEvent, win: WinId, drive: DriveBox, midY0: number, home: 0 | 1, now = at) => {
-      drive.grabStepped = false
-      const grip = { kind: 'grab' as const, id: at.pointerId, win, handY0: at.clientY, midY0, home, gripT: drive.grabT, gripAt: at.timeStamp }
+      drive.grabAt = at.timeStamp
+      const grip = { kind: 'grab' as const, id: at.pointerId, win, handY0: at.clientY, midY0, home }
       gest.current = grip
       if (now.clientY !== at.clientY) followHand(now, grip)
       try {
@@ -241,9 +240,10 @@ export function GenieGestures({ api, renderer }: { api: RefObject<GestureApi>; r
 
     // A titlebar drag does nothing until it has travelled CLAIM_PX.
     const dragArmedWindow = (e: PointerEvent, g: ArmedWindow) => {
-      const dx = e.clientX - g.x0
-      const dy = e.clientY - g.y0
-      if (Math.hypot(dx, dy) < CLAIM_PX) return
+      const at = claimSample(e, (s) => Math.hypot(s.clientX - g.x0, s.clientY - g.y0) >= CLAIM_PX)
+      if (!at) return
+      const dx = at.clientX - g.x0
+      const dy = at.clientY - g.y0
       // A titlebar drag has two jobs, and the drag's own direction
       // picks between them. Down is where the dock is, so a pull
       // within POUR_CONE of straight down hands the window to the
@@ -259,7 +259,6 @@ export function GenieGestures({ api, renderer }: { api: RefObject<GestureApi>; r
       if (dy > 0 && Math.abs(dx) <= dy * POUR_CONE) {
         if (api.current.beginGrabMinimize(g.win)) {
           const a = api.current.airOf(g.win)
-          const at = claimSample(e, (s) => Math.hypot(s.clientX - g.x0, s.clientY - g.y0) >= CLAIM_PX)
           if (a) beginGrip(at, g.win, a.drive, genieWarp(0.5, 0.5, 0, a.f.params).y, 0, e)
         }
         return
@@ -304,9 +303,10 @@ export function GenieGestures({ api, renderer }: { api: RefObject<GestureApi>; r
       if (g.kind === 'armed-window' && e.pointerId === g.id) {
         dragArmedWindow(e, g)
       } else if (g.kind === 'armed-tile' && e.pointerId === g.id) {
-        if (g.y0 - e.clientY >= CLAIM_PX && api.current.beginGrabRestore(g.win)) {
+        const at = claimSample(e, (s) => g.y0 - s.clientY >= CLAIM_PX)
+        if (at && api.current.beginGrabRestore(g.win)) {
           const a = api.current.airOf(g.win)
-          if (a) beginGrip(claimSample(e, (s) => g.y0 - s.clientY >= CLAIM_PX), g.win, a.drive, genieWarp(0.5, 0.5, 1, a.f.params).y, 1, e)
+          if (a) beginGrip(at, g.win, a.drive, genieWarp(0.5, 0.5, 1, a.f.params).y, 1, e)
         }
       } else if (g.kind === 'move' && e.pointerId === g.id) {
         // Measured at each move against the desk as it is now: the desk may
@@ -373,7 +373,7 @@ export function GenieGestures({ api, renderer }: { api: RefObject<GestureApi>; r
         endGrip(g.id)
         const a = api.current.airOf(g.win)
         if (!a) return
-        Object.assign(a.drive, driveReleaseState(a.drive, g.gripT, (e.timeStamp - g.gripAt) / 1000))
+        Object.assign(a.drive, driveReleaseState(a.drive, e.timeStamp))
         commitGrab(g.win, a.drive.v)
       }
     }

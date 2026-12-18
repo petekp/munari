@@ -188,21 +188,23 @@ describe('grab tracking', () => {
   })
 
   it('a flick up from the dock released before the first grab step restores', () => {
-    const drive = { ...restingDrive(), mode: 'grab' as const, t: 1, grabT: 0.7, target: 0 as const }
-    const from = driveReleaseState(drive, 1, 0.006)
+    const drive = { ...restingDrive(), mode: 'grab' as const, t: 1, grabT: 0.7, grabAt: 1000, target: 0 as const }
+    const from = driveReleaseState(drive, 1006)
     expect(from.t).toBe(0.7)
     expect(driveCommit(from.t, from.v, P)).toBe(0)
   })
 
   it('a flick with no time between grip and release still restores', () => {
-    const drive = { ...restingDrive(), mode: 'grab' as const, t: 1, grabT: 0.7, target: 0 as const }
-    const from = driveReleaseState(drive, 1, 0)
+    const drive = { ...restingDrive(), mode: 'grab' as const, t: 1, grabT: 0.7, grabAt: 1000, target: 0 as const }
+    const from = driveReleaseState(drive, 1000)
     expect(driveCommit(from.t, from.v, P)).toBe(0)
   })
 
-  it('a stepped grab releases from the drive the frame loop moved', () => {
-    const drive = { ...restingDrive(), mode: 'grab' as const, t: 0.6, v: -0.3, grabT: 0.58, grabStepped: true }
-    expect(driveReleaseState(drive, 1, 0.5)).toEqual({ t: 0.6, v: -0.3 })
+  it('a release counts the travel since the last grab step', () => {
+    const drive = { ...restingDrive(), mode: 'grab' as const, t: 1, v: 0, grabT: 0.6, grabAt: 1000, target: 0 as const }
+    const from = driveReleaseState(drive, 1016)
+    expect(from.t).toBe(0.6)
+    expect(driveCommit(from.t, from.v, P)).toBe(0)
   })
 })
 

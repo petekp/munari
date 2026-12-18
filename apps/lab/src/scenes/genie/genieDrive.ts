@@ -185,23 +185,22 @@ const GRAB_V_TAU = 0.035
  */
 export function driveGrabStep(s: DriveState, targetT: number, dt: number): DriveState {
   const t = Math.max(0, Math.min(1, targetT))
-  const raw = (t - s.t) / dt
-  const alpha = 1 - Math.exp(-dt / GRAB_V_TAU)
-  return { t, v: s.v + alpha * (raw - s.v) }
+  // alpha / dt, which tends to 1 / GRAB_V_TAU as dt tends to 0, so a step
+  // of no time still carries the hand's travel.
+  const gain = dt > 0 ? -Math.expm1(-dt / GRAB_V_TAU) / dt : 1 / GRAB_V_TAU
+  return { t, v: s.v + gain * (t - s.t - s.v * dt) }
 }
 
 /**
- * The state a released grab commits from. Only the frame loop's grab step
- * moves t and v, so a release before that first step (press, pull and release
- * inside one frame) still holds the takeoff state: a fast flick up from a
- * dock tile committed back to the dock, 3 of 3 (2026-12-17). Until that step,
- * the hand alone says where the sheet is and how fast it went. A pull with no
- * time between grip and release reads as infinitely fast; the caller clamps it.
+ * The state a released grab commits from: one last grab step, from the
+ * drive's last step to the release. The frame loop steps the grab only once
+ * a frame, so a release that read the drive as it stood lost the hand's
+ * travel since that frame. A fast flick up from a dock tile, pressed, pulled
+ * and released inside one frame, committed back to the dock, 3 of 3
+ * (2026-12-17).
  */
-export function driveReleaseState(d: DriveBox, gripT: number, heldS: number): DriveState {
-  if (d.grabStepped) return { t: d.t, v: d.v }
-  const travel = d.grabT - gripT
-  return { t: d.grabT, v: travel === 0 ? 0 : travel / heldS }
+export function driveReleaseState(d: DriveBox, releaseAt: number): DriveState {
+  return driveGrabStep(d, d.grabT, Math.max(0, (releaseAt - d.grabAt) / 1000))
 }
 
 // ── the drive box: who owns t right now, shared by refs ─────────────────
@@ -219,8 +218,8 @@ export interface DriveBox {
    *  after a hand moved during the hidden texture handoff. */
   visibleT: number
   grabT: number
-  /** Whether the frame loop has stepped the current grab (driveReleaseState). */
-  grabStepped: boolean
+  /** When t and v last took the hand's position, in event-clock ms. */
+  grabAt: number
   target: 0 | 1
   clockStart: number | null
   settleTau: number
@@ -233,7 +232,7 @@ export const restingDrive = (): DriveBox => ({
   v: 0,
   visibleT: 0,
   grabT: 0,
-  grabStepped: false,
+  grabAt: 0,
   target: 1,
   clockStart: null,
   settleTau: 0,

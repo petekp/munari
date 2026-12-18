@@ -43,7 +43,9 @@ function deviceOriginCheck(device: GPUDevice): OriginCheck {
     usage: GPU_TEXTURE_USAGE_COPY_DST | GPU_TEXTURE_USAGE_RENDER_ATTACHMENT,
   })
   const check: OriginCheck = (canvas) =>
-    canvas.width === 0 || canvas.height === 0 || copies(() => device.queue.copyExternalImageToTexture({ source: canvas }, { texture }, [1, 1]))
+    canvas.width === 0 ||
+    canvas.height === 0 ||
+    gpuCopies(canvas, () => device.queue.copyExternalImageToTexture({ source: canvas }, { texture }, [1, 1]))
   deviceChecks.set(device, check)
   return check
 }
@@ -51,7 +53,7 @@ function deviceOriginCheck(device: GPUDevice): OriginCheck {
 function contextOriginCheck(gl: WebGL2RenderingContext): OriginCheck {
   const known = contextChecks.get(gl)
   if (known) return known
-  const texture = gl.createTexture()
+  let texture: WebGLTexture | null = null
   // The renderer tracks which texture each unit holds, so the check puts
   // back whatever it found bound.
   const withProbeBound = (copy: () => void) => {
@@ -64,11 +66,17 @@ function contextOriginCheck(gl: WebGL2RenderingContext): OriginCheck {
       gl.bindTexture(gl.TEXTURE_2D, bound)
     }
   }
-  withProbeBound(() => gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA8, 1, 1))
-  const check: OriginCheck = (canvas) =>
-    canvas.width === 0 ||
-    canvas.height === 0 ||
-    copies(() => withProbeBound(() => gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, canvas)))
+  // A lost context returns from every call without checking anything, and a
+  // restored one has dropped the texture, so the check makes it again.
+  const check: OriginCheck = (canvas) => {
+    if (canvas.width === 0 || canvas.height === 0) return true
+    if (gl.isContextLost()) return canvasIsOriginClean(canvas)
+    if (!gl.isTexture(texture)) {
+      texture = gl.createTexture()
+      withProbeBound(() => gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA8, 1, 1))
+    }
+    return gpuCopies(canvas, () => withProbeBound(() => gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, canvas)))
+  }
   contextChecks.set(gl, check)
   return check
 }
@@ -80,6 +88,18 @@ function copies(copy: () => void): boolean {
   } catch (error) {
     if (error instanceof DOMException && error.name === 'SecurityError') return false
     throw error
+  }
+}
+
+// A GPU copy refuses some canvases a readback accepts, for reasons other
+// than their origin. The readback then answers for them.
+function gpuCopies(canvas: HTMLCanvasElement, copy: () => void): boolean {
+  try {
+    copy()
+    return true
+  } catch (error) {
+    if (error instanceof DOMException && error.name === 'SecurityError') return false
+    return canvasIsOriginClean(canvas)
   }
 }
 

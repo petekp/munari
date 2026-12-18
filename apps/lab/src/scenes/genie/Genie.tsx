@@ -460,13 +460,13 @@ function stepDrive(
         d.clockStart = null
         // f.duration, not MINIMIZE_S: a slow-motion flight arrives
         // slowly, and the container's ring answers the ACTUAL landing
-        // speed — same divisor the settle handoff uses above.
+        // speed — the settle handoff's divisor above.
         kick((MIN_END_SLOPE / f.duration) * Math.abs(f.params.dockY))
         landAt = 1
       }
     }
   } else if (d.mode === 'grab') {
-    Object.assign(d, driveGrabStep(d, d.grabT, dt), { grabStepped: true })
+    Object.assign(d, driveGrabStep(d, d.grabT, dt), { grabAt: performance.now() })
   } else if (d.mode === 'spring') {
     // A release can beat the texture handoff. Preserve its committed
     // spring state, but do not spend that momentum while the page copy

@@ -216,7 +216,7 @@ export const sourcePatches = [
     probe: 'lab-interactions',
     file: 'apps/lab/src/scenes/genie/GenieGestures.tsx',
     edits: [
-      { marker: '      e.getCoalescedEvents().find(claims) ?? e\n', replacement: '      e\n', when: when('claim-drops-burst') },
+      { marker: '      return [...samples, e].find(claims)\n', replacement: '      return [e].find(claims)\n', when: when('claim-drops-burst') },
     ],
   },
   {

@@ -26,13 +26,17 @@ const P: GenieParams = {
 
 const STEPS = [0, 0.25, 0.5, 0.75, 1]
 
+const LEVEL_MOUTH: GenieParams = { ...P, dockY: -P.h / 2 }
+
 describe('genie warp', () => {
   it('t = 0 is an exact identity — the rest pose the compositor takes over', () => {
-    for (const u of STEPS) {
-      for (const v of STEPS) {
-        const { x, y } = genieWarp(u, v, 0, P)
-        expect(x).toBe((u - 0.5) * P.w)
-        expect(y).toBe(P.h / 2 - v * P.h)
+    for (const params of [P, LEVEL_MOUTH]) {
+      for (const u of STEPS) {
+        for (const v of STEPS) {
+          const { x, y } = genieWarp(u, v, 0, params)
+          expect(x).toBe((u - 0.5) * params.w)
+          expect(y).toBe(params.h / 2 - v * params.h)
+        }
       }
     }
   })
@@ -87,7 +91,7 @@ describe('genie warp', () => {
   })
 
   it('a mouth level with the resting bottom edge places every point and still fits the mouth', () => {
-    const level: GenieParams = { ...P, dockY: -P.h / 2 }
+    const level = LEVEL_MOUTH
     for (let t = 0; t <= 1.0001; t += 0.05) {
       for (const u of STEPS) {
         for (const v of STEPS) {
