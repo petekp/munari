@@ -51,7 +51,13 @@ export async function checkBurstDrags(ctx) {
 
   const tileMoves = await burst(page, await centre(page, `.gen-tile[data-win="${WIN}"]`), -1)
   if (tileMoves !== 1) return problems.push(`genie: a burst flick from ${WIN}'s tile reached the page as ${tileMoves} pointermoves, not 1 merged move, so the claim was not checked`)
-  if (!(await settled(page, onDesk))) return problems.push(`genie: a burst flick up from ${WIN}'s dock tile sprang back to the dock`)
+  if (!(await settled(page, onDesk))) {
+    problems.push(`genie: a burst flick up from ${WIN}'s dock tile sprang back to the dock`)
+    // Restored by a click, so the titlebar half still runs.
+    const tile = await centre(page, `.gen-tile[data-win="${WIN}"]`)
+    await page.mouse.click(tile.x, tile.y)
+    if (!(await settled(page, onDesk))) return problems.push(`genie: ${WIN} did not restore from a click on its tile, so its titlebar burst was not checked`)
+  }
 
   const barMoves = await burst(page, await centre(page, `.gen-slot[data-win="${WIN}"] .gen-title`), 1)
   if (barMoves !== 1) return problems.push(`genie: a burst pull on ${WIN}'s titlebar reached the page as ${barMoves} pointermoves, not 1 merged move, so the claim was not checked`)

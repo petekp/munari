@@ -195,10 +195,11 @@ export function genieWarp(
   // remaining window narrows on its way down without any extra state.
   // A mouth level with the resting bottom edge leaves a funnel of zero
   // height, where the ratio below is 0 / 0 for the row on the mouth. As a
-  // shrinking funnel does in the limit, a row above the mouth keeps its
-  // rest width, and the row on it is seated once the flight has begun.
+  // shrinking funnel does in the limit, a row above the mouth is infinitely
+  // far up it and keeps its rest width, shoulder and all, and the row on it
+  // is seated once the flight has begun.
   const funnelHeight = yBot0 - p.dockY
-  const rawPath = funnelHeight > 0 ? (yBase - p.dockY) / funnelHeight : yBase > p.dockY || t === 0 ? 1 : 0
+  const rawPath = funnelHeight > 0 ? (yBase - p.dockY) / funnelHeight : yBase > p.dockY || t === 0 ? Infinity : 0
   // The looped sheet starts its horizontal bend in a shallow band above the
   // old bottom edge. Without this band, a long vertical side meets the funnel
   // at one visible point. The band is zero at rest and grows smoothly with

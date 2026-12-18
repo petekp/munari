@@ -254,14 +254,17 @@ describe('FrameSurface runtime', () => {
     const el = canvas()
     const source = createCanvasFrameSource(el, { premultiplyAlpha: false })
     let crossOrigin = false
-    const runtime = createFrameSurfaceRuntime(source, 41, false, () => {}, null, () => !crossOrigin)
+    let invalidations = 0
+    const runtime = createFrameSurfaceRuntime(source, 41, false, () => invalidations++, null, () => !crossOrigin)
     source.publish()
     runtime.texture.onUpdate?.(runtime.texture)
     const clean = source.currentFrame()
     expect(runtime.takeDrawReceipt()?.frame).toEqual({ sourceId: clean.sourceId, generation: clean.generation })
 
     crossOrigin = true
+    const before = { version: runtime.texture.version, invalidations }
     source.publish()
+    expect({ version: runtime.texture.version, invalidations }).toEqual(before)
     runtime.texture.onUpdate?.(runtime.texture)
     runtime.beginPresentationPass(requirement(clean.sourceId, clean.generation), SHOWN)
     expect(runtime.texture.image).not.toBe(el)
@@ -269,6 +272,31 @@ describe('FrameSurface runtime', () => {
     runtime.dispose()
     vi.unstubAllGlobals()
     error.mockRestore()
+  })
+
+  it('keeps the uploaded frame when an origin check throws on a resized publish', async () => {
+    const reportError = vi.fn()
+    vi.stubGlobal('reportError', reportError)
+    const el = canvas()
+    const source = createCanvasFrameSource(el, { premultiplyAlpha: false })
+    let refused = false
+    const runtime = createFrameSurfaceRuntime(source, 43, false, () => {}, null, () => {
+      if (refused) throw new Error('copy refused')
+      return true
+    })
+    const uploaded = source.publish()
+    runtime.texture.onUpdate?.(runtime.texture)
+    runtime.takeDrawReceipt()
+
+    refused = true
+    el.width = 8
+    source.publish()
+    await Promise.resolve()
+    runtime.beginPresentationPass(requirement(uploaded.sourceId, uploaded.generation), SHOWN)
+    expect(runtime.takePresentationReceipt()?.frame).toEqual(uploaded)
+    expect(reportError).toHaveBeenCalledOnce()
+    runtime.dispose()
+    vi.unstubAllGlobals()
   })
 
   it('releases stale texture storage before a resized canvas uploads', () => {

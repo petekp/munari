@@ -92,11 +92,14 @@ describe('genie warp', () => {
 
   it('a mouth level with the resting bottom edge places every point and still fits the mouth', () => {
     const level = LEVEL_MOUTH
-    for (let t = 0; t <= 1.0001; t += 0.05) {
-      for (const u of STEPS) {
-        for (const v of STEPS) {
-          const { x, y, k } = genieWarp(u, v, t, level)
-          expect(Number.isFinite(x) && Number.isFinite(y) && Number.isFinite(k)).toBe(true)
+    for (const params of [level, { ...level, loopRadius: 52 }]) {
+      for (let t = 0; t <= 1.0001; t += 0.05) {
+        for (const u of STEPS) {
+          for (const v of STEPS) {
+            const { x, y, k } = genieWarp(u, v, t, params)
+            expect(Number.isFinite(x) && Number.isFinite(y) && Number.isFinite(k)).toBe(true)
+            if (y > params.dockY) expect(k).toBe(1)
+          }
         }
       }
     }

@@ -141,11 +141,11 @@ export function GenieGestures({ api, renderer }: { api: RefObject<GestureApi>; r
     }
     const beginGrip = (at: PointerEvent, win: WinId, drive: DriveBox, midY0: number, home: 0 | 1, now = at) => {
       drive.grabAt = at.timeStamp
-      const grip = { kind: 'grab' as const, id: at.pointerId, win, handY0: at.clientY, midY0, home }
+      const grip = { kind: 'grab' as const, id: now.pointerId, win, handY0: at.clientY, midY0, home }
       gest.current = grip
       if (now.clientY !== at.clientY) followHand(now, grip)
       try {
-        renderer.current?.gl.domElement.setPointerCapture(at.pointerId)
+        renderer.current?.gl.domElement.setPointerCapture(now.pointerId)
       } catch {
         /* a pointer that already ended cannot be captured — fine */
       }

@@ -36,16 +36,19 @@ export function rendererOriginCheck(renderer: RootState['gl'] | WebGPURenderer):
 function deviceOriginCheck(device: GPUDevice): OriginCheck {
   const known = deviceChecks.get(device)
   if (known) return known
-  const texture = device.createTexture({
-    label: 'munari origin check',
-    size: [1, 1],
-    format: 'rgba8unorm',
-    usage: GPU_TEXTURE_USAGE_COPY_DST | GPU_TEXTURE_USAGE_RENDER_ATTACHMENT,
-  })
-  const check: OriginCheck = (canvas) =>
-    canvas.width === 0 ||
-    canvas.height === 0 ||
-    gpuCopies(canvas, () => device.queue.copyExternalImageToTexture({ source: canvas }, { texture }, [1, 1]))
+  // Made at the first check, so a page whose sources are all same-origin
+  // never makes it.
+  let texture: GPUTexture | null = null
+  const check: OriginCheck = (canvas) => {
+    texture ??= device.createTexture({
+      label: 'munari origin check',
+      size: [1, 1],
+      format: 'rgba8unorm',
+      usage: GPU_TEXTURE_USAGE_COPY_DST | GPU_TEXTURE_USAGE_RENDER_ATTACHMENT,
+    })
+    const destination = { texture }
+    return gpuCopies(canvas, () => device.queue.copyExternalImageToTexture({ source: canvas }, destination, [1, 1]))
+  }
   deviceChecks.set(device, check)
   return check
 }
@@ -69,7 +72,6 @@ function contextOriginCheck(gl: WebGL2RenderingContext): OriginCheck {
   // A lost context returns from every call without checking anything, and a
   // restored one has dropped the texture, so the check makes it again.
   const check: OriginCheck = (canvas) => {
-    if (canvas.width === 0 || canvas.height === 0) return true
     if (gl.isContextLost()) return canvasIsOriginClean(canvas)
     if (!gl.isTexture(texture)) {
       texture = gl.createTexture()

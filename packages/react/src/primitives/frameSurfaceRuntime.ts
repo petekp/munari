@@ -162,6 +162,9 @@ export function createFrameSurfaceRuntime(
       width: source.canvas.width,
       height: source.canvas.height,
     }
+    // Checked before anything changes, so a check that throws leaves the
+    // texture holding the frame its receipts name.
+    const nowTainted = checksOrigin && !isOriginClean(source.canvas)
     if (uploadNeedsRealloc(allocation, store)) {
       // Three allocates a texture's GPU storage once, on WebGPU and on the
       // WebGL 2 fallback. Releasing it before Three sees this update makes a
@@ -170,7 +173,6 @@ export function createFrameSurfaceRuntime(
       allocation = store
     }
     if (checksOrigin) {
-      const nowTainted = !isOriginClean(source.canvas)
       if (nowTainted !== tainted) {
         tainted = nowTainted
         // The image changes size, so its storage is reallocated too.
