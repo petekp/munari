@@ -91,11 +91,11 @@
   },
   "surface": {
     "loaded": {
-      "recordedBytes": 562535,
+      "recordedBytes": 563696,
       "headroomBytes": 0
     },
     "deferred": {
-      "recordedBytes": 34073,
+      "recordedBytes": 34074,
       "headroomBytes": 0
     }
   }
