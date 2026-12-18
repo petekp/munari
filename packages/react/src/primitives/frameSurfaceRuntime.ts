@@ -1,23 +1,23 @@
 // FrameSurface runtime — one caller-owned canvas's texture, and the receipts
 // for what that texture holds.
 //
-// The law: a receipt names only pixels Three uploaded and still holds. An
-// upload is labelled at `texture.onUpdate`, the callback that confirms it
-// happened, and every release of the texture's storage, for a resize or for
-// the blank stand-in of a tainted canvas, drops that label until the next
-// upload. The fault, 2026-12-17: kept, a tainted publish let a transfer for
-// the last clean generation present the blank stand-in (gate:frame-surface,
-// tainted stage, both backends), and a resize past the texture limit let one
-// present storage that never uploaded (FrameSurface.test.ts).
+// The law: a receipt names only pixels the drawing renderer uploaded and still
+// holds. FrameSurface uploads the texture on that renderer just before each
+// draw, and the runtime labels each texture version once per renderer. Every
+// release of the texture's storage, for a resize or for the blank stand-in of
+// a tainted canvas, drops that label until the next upload. The fault,
+// 2026-12-17: kept, a tainted publish let a transfer for the last clean
+// generation present the blank stand-in (gate:frame-surface, tainted stage,
+// both backends), and a resize past the texture limit let one present storage
+// that never uploaded (FrameSurface.test.ts).
 //
-// Three runs `onUpdate` once for each renderer that uploads a texture version,
-// and a renderer can upload a texture it never draws: three 0.186's material
-// nodes share one `map` reference across every renderer on the page, so a
-// pipeline another canvas builds can bind and upload this texture. Each
-// version therefore labels once. The fault, 2026-12-17: an upload by another
-// canvas's renderer, after this canvas's receipt for that version, armed a
-// second receipt for the same frame (gate:frame-surface, CI run 50081793262,
-// "extra receipt source 1 generation 8").
+// Three's `texture.onUpdate` cannot label: it runs for an upload by any
+// renderer, and three 0.186's material nodes share one `map` reference across
+// every renderer on the page, so a pipeline another canvas builds can bind and
+// upload this texture. The fault, 2026-12-17: labelled at `onUpdate`, another
+// canvas's upload after this canvas's receipt armed a second receipt for the
+// same frame (gate:frame-surface, CI run 50081793262, "extra receipt source 1
+// generation 8").
 //
 // Ownership: this module owns the texture, its uploads and the receipts;
 // FrameSurface.tsx owns the mesh, the draw hooks and the runtime's lifecycle;
@@ -41,10 +41,15 @@ export interface FrameDrawReceipt {
   readonly frame: FrameId
 }
 
+/** The renderer about to draw the texture; both of three's renderers upload with this. */
+export type TextureUploader = { initTexture(texture: THREE.Texture): void }
+
 export interface FrameSurfaceRuntime {
   readonly source: FrameSource
   readonly surfaceEpoch: number
   readonly texture: THREE.CanvasTexture
+  /** Uploads the current version on `renderer`, which draws next, and labels it once. */
+  upload(renderer: TextureUploader): void
   takeDrawReceipt(): FrameDrawReceipt | null
   beginPresentationPass(
     requirement: PresentationRequirement | undefined,
@@ -71,7 +76,7 @@ export function createFrameSurfaceRuntime(
 ): FrameSurfaceRuntime {
   let active = true
   let pendingFrame: FrameId | null = null
-  let labelledVersion: number | null = null
+  let labelled: { renderer: TextureUploader; version: number } | null = null
   let lastUploadedFrame: FrameId | null = null
   let pendingPresentation: PresentationRequirement | null = null
   const presented = new Set<string>()
@@ -130,20 +135,6 @@ export function createFrameSurfaceRuntime(
   texture.wrapS = mirrorU ? THREE.RepeatWrapping : THREE.ClampToEdgeWrapping
   texture.repeat.x = mirrorU ? -1 : 1
 
-  texture.onUpdate = () => {
-    // An oversized upload fails on the GPU after this callback, and a
-    // tainted source uploaded the stand-in, so neither names a frame.
-    if (!active || tainted || oversized()) return
-    if (texture.version === labelledVersion) return
-    labelledVersion = texture.version
-    // Publication and upload can coalesce. Label only the pixels Three chose
-    // to upload, at the callback that confirms that upload happened.
-    const frame = source.currentFrame()
-    const uploaded = { sourceId: frame.sourceId, generation: frame.generation }
-    pendingFrame = uploaded
-    lastUploadedFrame = uploaded
-  }
-
   const rejectPresentation = (
     requirement: PresentationRequirement,
     reason: string,
@@ -166,7 +157,7 @@ export function createFrameSurfaceRuntime(
     texture.dispose()
     pendingFrame = null
     lastUploadedFrame = null
-    labelledVersion = null
+    labelled = null
   }
 
   const unsubscribe = source.subscribe(() => {
@@ -207,6 +198,22 @@ export function createFrameSurfaceRuntime(
     source,
     surfaceEpoch,
     texture,
+    upload(renderer) {
+      // An oversized upload fails on the GPU after Three reports it, and a
+      // tainted source uploads the stand-in, so neither names a frame.
+      if (!active || tainted || oversized()) return
+      // Three uploads only a version this renderer does not hold yet, here or
+      // in a pipeline build before this draw; either way it holds it now.
+      renderer.initTexture(texture)
+      if (labelled?.renderer === renderer && labelled.version === texture.version) return
+      labelled = { renderer, version: texture.version }
+      // Publication and upload can coalesce, and every publish bumps the
+      // version, so the current frame is the one this version uploaded.
+      const frame = source.currentFrame()
+      const uploaded = { sourceId: frame.sourceId, generation: frame.generation }
+      pendingFrame = uploaded
+      lastUploadedFrame = uploaded
+    },
     takeDrawReceipt() {
       if (!active || !pendingFrame) return null
       const frame = pendingFrame
@@ -275,7 +282,6 @@ export function createFrameSurfaceRuntime(
       rejected.clear()
       warned.clear()
       unsubscribe()
-      texture.onUpdate = null
       texture.dispose()
     },
   }

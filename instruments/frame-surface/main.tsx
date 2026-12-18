@@ -14,13 +14,12 @@
 // live replacement to the second, [B0, B2] there, then three release/
 // reacquire cycles of the same persistent source landing [B4, B6, B8] —
 // each hold period under a fresh surface epoch, with no stale receipt and
-// no clear or wrong-color frame in between (./README.md has the
-// full claim list).
+// no clear or wrong-color frame in between, and no receipt after B8 when
+// another renderer uploads its texture (./README.md has the full claim list).
 import { useCallback, useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react'
 import { createRoot } from 'react-dom/client'
 import { useFrame, useThree } from '@react-three/fiber'
 import * as THREE from 'three'
-import { WebGPURenderer } from 'three/webgpu'
 import { SurfaceCanvas, type PresentationReceipt } from '@petepetrash/munari'
 import {
   FrameSurface,
@@ -42,13 +41,14 @@ import {
   SECOND_6,
   SECOND_7,
   SECOND_8,
+  backendOf,
   type GateBackend,
   type RGB,
 } from './frameSurfaceHelpers'
 import { makeSource, readsOf, TAINTED_SOURCE_READS } from './testSource'
 import { gateRenderer, isClearOnly, maxError, renderAndSample, SampleAfterRender, sampleTargetStripes, drainRendered, whenRendered } from './renderSamples'
 import { taintedSource, TaintedSourceScene, type TaintedSourceEvidence } from './taintedStage'
-import { GateTexture, otherRendererUploads, uploadInAnotherRenderer } from './otherRendererUpload'
+import { GateTexture, heldUploadCheckNs, otherRendererUploads, uploadInAnotherRenderer } from './otherRendererUpload'
 import { epochsFreshPerHandoff, sameTrace } from './receiptTraces'
 
 const SURFACE_NAME = 'frame-surface-gate'
@@ -177,6 +177,7 @@ export interface FrameSurfaceGateResult {
   originReads: { declaredSame: number; tainted: number }
   /** Uploads of B8's texture version by a second renderer. */
   otherRendererUploads: number
+  heldUploadCheckNs: number | null
   worstRgbError: number
   passed: boolean
 }
@@ -254,12 +255,6 @@ function fail(error: Error): void {
   rejectDone(error)
 }
 
-function backendOf(renderer: WebGPURenderer): GateBackend | null {
-  const backend: object = renderer.backend
-  if ('isWebGPUBackend' in backend && backend.isWebGPUBackend === true) return 'webgpu'
-  if ('isWebGLBackend' in backend && backend.isWebGLBackend === true) return 'webgl2'
-  return null
-}
 
 function inspectSurface(
   scene: THREE.Scene,
@@ -488,6 +483,7 @@ function scheduleResult(): void {
           tainted: readsOf([taintedSource.source]),
         },
         otherRendererUploads: otherRendererUploads(),
+        heldUploadCheckNs: heldUploadCheckNs(),
         worstRgbError,
       }
       resolveDone({
@@ -911,13 +907,9 @@ function GateScene() {
         }
 
         if (receiptIndex === 6) {
-          uploadInAnotherRenderer(requestedBackend).then(() => {
-            whenRendered(renderer, () => {
-              whenRendered(renderer, finish)
-              invalidate()
-            })
-            invalidate()
-          }, (cause) => fail(asError(cause)))
+          setTimeout(() => {
+            uploadInAnotherRenderer(requestedBackend, renderer, invalidate).then(finish, (cause) => fail(asError(cause)))
+          }, 0)
         }
       } catch (error) {
         fail(asError(error))

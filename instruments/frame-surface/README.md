@@ -20,12 +20,12 @@ within one channel value. It also checks that live replacement preserves the
 mesh, geometry, and material. Acquisition sampling starts at the React mount
 commit; renders while the surface is still deliberately absent are excluded.
 After B8, a second renderer uploads the gate texture's current version, and
-the gate canvas draws twice more. The gate requires exactly one such upload
-and no further receipt. Three 0.186 makes this upload on its own when another
-canvas builds a pipeline, and a runtime that labels every upload issues a
-second receipt for B8 here.
-Rendered colors must remain unchanged under red lighting. The gate reads the
-public frame texture rather than requiring a material constructor.
+the gate canvas draws B8 twice more. The gate requires exactly one such upload,
+B8 in both draws, and no further receipt. Three 0.186 makes this upload on its
+own when another canvas builds a pipeline, and a runtime that labels uploads at
+`texture.onUpdate` issues a second receipt for B8 here. The page also reports
+the gate renderer's time for `initTexture` on a version it already holds, the
+check FrameSurface makes before every draw.
 
 A second stage draws with color writes disabled, then through an off-screen
 target, and finally to the canvas without a new source publication. Each phase

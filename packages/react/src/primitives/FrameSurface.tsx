@@ -9,7 +9,8 @@
 // events with four different evidence points:
 //
 //   publish       source.subscribe()   → needsUpdate + invalidate
-//   upload        texture.onUpdate     → label the pixels Three took
+//   upload        mesh.onBeforeRender  → upload on the drawing renderer
+//                                        and label the pixels it took
 //   draw          mesh.onAfterRender   → FrameDrawReceipt
 //   presentation  onBeforeRender gate  → PresentationReceipt, only for
 //                 + host frame tail      a color-writing draw in a frame
@@ -236,6 +237,7 @@ export function FrameSurface({
       const current = runtimeRef.current
       if (!current || current !== runtime || current.source !== frameRef.current) return
       if (drawnByOverride(scene, renderedMaterial)) return
+      current.upload(renderer)
       passRef.current?.finish(renderer)
       passRef.current = beginSurfacePass(renderer, scene, this, geometry, renderedMaterial)
     },

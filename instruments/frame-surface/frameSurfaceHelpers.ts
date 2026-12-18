@@ -4,6 +4,14 @@
 export type RGB = readonly [number, number, number]
 export type GateBackend = 'webgpu' | 'webgl2'
 
+/** The backend a renderer started; three falls back to WebGL 2 with only a warning. */
+export function backendOf(renderer: { readonly backend: object }): GateBackend | null {
+  const backend = renderer.backend
+  if ('isWebGPUBackend' in backend && backend.isWebGPUBackend === true) return 'webgpu'
+  if ('isWebGLBackend' in backend && backend.isWebGLBackend === true) return 'webgl2'
+  return null
+}
+
 export const FIRST_0: readonly RGB[] = [
   [32, 64, 96],
   [128, 96, 64],

@@ -13,6 +13,8 @@ import { hearingGatedRaycast } from './hearingGatedRaycast'
 // that is about arithmetic.
 const canvas = () => ({ width: 4, height: 4 }) as HTMLCanvasElement
 
+const drawing = { initTexture: () => {} }
+
 const requirement = (
   sourceId: number,
   generation: number,
@@ -53,13 +55,13 @@ describe('FrameSurface runtime', () => {
     expect(invalidations).toHaveLength(2)
     expect(runtime.takeDrawReceipt()).toBeNull()
 
-    runtime.texture.onUpdate?.(runtime.texture)
+    runtime.upload(drawing)
     const publishedAfterUpload = source.publish()
 
     expect(runtime.takeDrawReceipt()).toEqual({ surfaceEpoch: 23, frame: uploaded })
     expect(runtime.takeDrawReceipt()).toBeNull()
 
-    runtime.texture.onUpdate?.(runtime.texture)
+    runtime.upload(drawing)
     expect(runtime.takeDrawReceipt()).toEqual({
       surfaceEpoch: 23,
       frame: publishedAfterUpload,
@@ -68,18 +70,18 @@ describe('FrameSurface runtime', () => {
     runtime.dispose()
   })
 
-  it('issues one receipt per texture version, whichever renderer uploads it', () => {
+  it('labels each texture version once for the drawing renderer', () => {
     const source = createCanvasFrameSource(canvas(), { premultiplyAlpha: false })
     const runtime = createFrameSurfaceRuntime(source, 24, false, () => {})
     const uploaded = source.publish()
 
-    runtime.texture.onUpdate?.(runtime.texture)
+    runtime.upload(drawing)
     expect(runtime.takeDrawReceipt()).toEqual({ surfaceEpoch: 24, frame: uploaded })
-    runtime.texture.onUpdate?.(runtime.texture)
+    runtime.upload(drawing)
     expect(runtime.takeDrawReceipt()).toBeNull()
 
     const next = source.publish()
-    runtime.texture.onUpdate?.(runtime.texture)
+    runtime.upload(drawing)
     expect(runtime.takeDrawReceipt()).toEqual({ surfaceEpoch: 24, frame: next })
 
     runtime.dispose()
@@ -90,7 +92,7 @@ describe('FrameSurface runtime', () => {
     const runtime = createFrameSurfaceRuntime(source, 29, false, () => {})
     const uploaded = source.publish()
 
-    runtime.texture.onUpdate?.(runtime.texture)
+    runtime.upload(drawing)
     expect(runtime.takeDrawReceipt()).toEqual({ surfaceEpoch: 29, frame: uploaded })
     expect(runtime.takeDrawReceipt()).toBeNull()
 
@@ -114,7 +116,7 @@ describe('FrameSurface runtime', () => {
     const requested = requirement(uploaded.sourceId, uploaded.generation)
     const warn = vi.fn()
 
-    runtime.texture.onUpdate?.(runtime.texture)
+    runtime.upload(drawing)
     for (const route of ['no-host', 'color-off', 'warm-up', 'empty'] as const) {
       runtime.beginPresentationPass(requested, route, warn)
       expect(runtime.takePresentationReceipt(warn)).toBeNull()
@@ -134,7 +136,7 @@ describe('FrameSurface runtime', () => {
     const requested = requirement(uploaded.sourceId, uploaded.generation)
     const warn = vi.fn()
 
-    runtime.texture.onUpdate?.(runtime.texture)
+    runtime.upload(drawing)
     for (const route of ['now', 'tail'] as const) {
       runtime.beginPresentationPass(requested, route, warn)
       expect(runtime.takePresentationReceipt(warn)).toEqual({
@@ -156,7 +158,7 @@ describe('FrameSurface runtime', () => {
     const first = source.publish()
     const requested = requirement(first.sourceId, first.generation)
 
-    runtime.texture.onUpdate?.(runtime.texture)
+    runtime.upload(drawing)
     runtime.beginPresentationPass(requested, SHOWN)
     const firstReceipt = runtime.takePresentationReceipt()
     expect(firstReceipt?.frame).toEqual(first)
@@ -166,7 +168,7 @@ describe('FrameSurface runtime', () => {
     expect(runtime.takePresentationReceipt()).toBeNull()
 
     const second = source.publish()
-    runtime.texture.onUpdate?.(runtime.texture)
+    runtime.upload(drawing)
     runtime.beginPresentationPass(requested, SHOWN)
     const secondReceipt = runtime.takePresentationReceipt()
     expect(secondReceipt?.frame).toEqual(second)
@@ -183,7 +185,7 @@ describe('FrameSurface runtime', () => {
     const uploaded = source.publish()
     const requested = requirement(uploaded.sourceId, uploaded.generation)
 
-    runtime.texture.onUpdate?.(runtime.texture)
+    runtime.upload(drawing)
     runtime.beginPresentationPass(requested, SHOWN)
     expect(runtime.takePresentationReceipt()).not.toBeNull()
     runtime.beginPresentationPass(requested, SHOWN)
@@ -202,7 +204,7 @@ describe('FrameSurface runtime', () => {
     const runtime = createFrameSurfaceRuntime(source, 36, false, () => invalidations++, 2)
     const published = source.publish()
 
-    runtime.texture.onUpdate?.(runtime.texture)
+    runtime.upload(drawing)
     expect(invalidations).toBe(0)
     expect(runtime.takeDrawReceipt()).toBeNull()
     runtime.beginPresentationPass(requirement(published.sourceId, published.generation), SHOWN)
@@ -217,7 +219,7 @@ describe('FrameSurface runtime', () => {
     const source = createCanvasFrameSource(canvas(), { premultiplyAlpha: false })
     const runtime = createFrameSurfaceRuntime(source, 35, false, () => {})
     const uploaded = source.publish()
-    runtime.texture.onUpdate?.(runtime.texture)
+    runtime.upload(drawing)
 
     runtime.beginPresentationPass(
       requirement(uploaded.sourceId + 1, uploaded.generation),
@@ -233,16 +235,14 @@ describe('FrameSurface runtime', () => {
     const source = createCanvasFrameSource(canvas(), { premultiplyAlpha: true })
     let invalidations = 0
     const runtime = createFrameSurfaceRuntime(source, 31, false, () => invalidations++)
-    const staleUpload = runtime.texture.onUpdate
     source.publish()
     runtime.dispose()
     const versionAtDispose = runtime.texture.version
     source.publish()
-    staleUpload?.(runtime.texture)
+    runtime.upload(drawing)
 
     expect(runtime.texture.version).toBe(versionAtDispose)
     expect(invalidations).toBe(1)
-    expect(runtime.texture.onUpdate).toBeNull()
     expect(runtime.takeDrawReceipt()).toBeNull()
     const current = source.currentFrame()
     runtime.beginPresentationPass(requirement(current.sourceId, current.generation), SHOWN)
@@ -255,10 +255,10 @@ describe('FrameSurface runtime', () => {
     const source = createCanvasFrameSource(el, { premultiplyAlpha: false })
     const runtime = createFrameSurfaceRuntime(source, 39, false, () => {}, 4)
     const fitting = source.currentFrame()
-    runtime.texture.onUpdate?.(runtime.texture)
+    runtime.upload(drawing)
     el.width = 8
     source.publish()
-    runtime.texture.onUpdate?.(runtime.texture)
+    runtime.upload(drawing)
     runtime.beginPresentationPass(requirement(fitting.sourceId, fitting.generation), SHOWN)
     expect([runtime.takeDrawReceipt(), runtime.takePresentationReceipt()]).toEqual([null, null])
     runtime.dispose()
@@ -341,7 +341,6 @@ describe('FrameSurface runtime', () => {
       false,
       () => oldInvalidations++,
     )
-    const staleUpload = oldRuntime.texture.onUpdate
     oldSource.publish()
     oldRuntime.dispose()
 
@@ -354,8 +353,8 @@ describe('FrameSurface runtime', () => {
       () => nextInvalidations++,
     )
     const nextFrame = nextSource.publish()
-    staleUpload?.(oldRuntime.texture)
-    nextRuntime.texture.onUpdate?.(nextRuntime.texture)
+    oldRuntime.upload(drawing)
+    nextRuntime.upload(drawing)
 
     expect(oldRuntime.takeDrawReceipt()).toBeNull()
     expect(nextRuntime.takeDrawReceipt()).toEqual({ surfaceEpoch: 42, frame: nextFrame })
