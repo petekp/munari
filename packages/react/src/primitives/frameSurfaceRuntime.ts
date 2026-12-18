@@ -76,7 +76,8 @@ export function createFrameSurfaceRuntime(
 ): FrameSurfaceRuntime {
   let active = true
   let pendingFrame: FrameId | null = null
-  let labelled: { renderer: TextureUploader; version: number } | null = null
+  // The texture version each renderer took through `upload`.
+  let labelled = new WeakMap<TextureUploader, number>()
   let lastUploadedFrame: FrameId | null = null
   let pendingPresentation: PresentationRequirement | null = null
   const presented = new Set<string>()
@@ -157,7 +158,7 @@ export function createFrameSurfaceRuntime(
     texture.dispose()
     pendingFrame = null
     lastUploadedFrame = null
-    labelled = null
+    labelled = new WeakMap()
   }
 
   const unsubscribe = source.subscribe(() => {
@@ -199,14 +200,14 @@ export function createFrameSurfaceRuntime(
     surfaceEpoch,
     texture,
     upload(renderer) {
-      // An oversized upload fails on the GPU after Three reports it, and a
-      // tainted source uploads the stand-in, so neither names a frame.
+      // An oversized upload fails on the GPU, and a tainted source uploads
+      // the stand-in, so neither names a frame.
       if (!active || tainted || oversized()) return
-      // Three uploads only a version this renderer does not hold yet, here or
-      // in a pipeline build before this draw; either way it holds it now.
+      if (labelled.get(renderer) === texture.version) return
+      // Three uploads only a version this renderer does not hold yet: one a
+      // pipeline build uploaded before this draw is held already.
       renderer.initTexture(texture)
-      if (labelled?.renderer === renderer && labelled.version === texture.version) return
-      labelled = { renderer, version: texture.version }
+      labelled.set(renderer, texture.version)
       // Publication and upload can coalesce, and every publish bumps the
       // version, so the current frame is the one this version uploaded.
       const frame = source.currentFrame()

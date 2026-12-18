@@ -24,6 +24,7 @@ import { maxError, whenRendered } from './renderSamples'
 let gateTexture: THREE.Texture | null = null
 let uploads = 0
 let heldUploadNs: number | null = null
+const afterUploadErrors: number[] = []
 
 /** Uploads of the gate texture's receipted version by the other renderer. */
 export function otherRendererUploads(): number {
@@ -51,26 +52,41 @@ async function uploadOnce(texture: THREE.Texture, backend: GateBackend): Promise
   }
 }
 
+/** Each later draw's largest channel error against B8; the gate's color
+ *  checks fold these in, so its controls still fail on color, not a throw. */
+export function otherRendererDrawErrors(): readonly number[] {
+  return afterUploadErrors
+}
+
 /** Nanoseconds per `initTexture` on the gate renderer for a version it
- *  holds: the call FrameSurface makes before every draw. */
+ *  holds: more than FrameSurface's upload adds to any draw that uploads
+ *  nothing, which checks a label and returns before this call. */
 export function heldUploadCheckNs(): number | null {
   return heldUploadNs
 }
 
+// performance.now() is coarsened to 100 µs without cross-origin isolation,
+// so the timed loop runs until it spans at least 200 of those steps.
+const TIMED_SPAN_MS = 20
+
 function timeHeldUpload(gate: WebGPURenderer, texture: THREE.Texture): void {
-  const calls = 100_000
+  for (let call = 0; call < 1000; call += 1) gate.initTexture(texture)
+  let calls = 0
   const start = performance.now()
-  for (let call = 0; call < calls; call += 1) gate.initTexture(texture)
-  heldUploadNs = ((performance.now() - start) * 1e6) / calls
+  let elapsed = 0
+  while (elapsed < TIMED_SPAN_MS) {
+    for (let call = 0; call < 1000; call += 1) gate.initTexture(texture)
+    calls += 1000
+    elapsed = performance.now() - start
+  }
+  heldUploadNs = (elapsed * 1e6) / calls
 }
 
-/** The gate canvas's next draw, which must still show B8. */
-function drawB8(gate: WebGPURenderer, invalidate: () => void): Promise<void> {
-  return new Promise((resolve, reject) => {
+function drawAgain(gate: WebGPURenderer, invalidate: () => void): Promise<void> {
+  return new Promise((resolve) => {
     whenRendered(gate, (sampled: RGB[]) => {
-      const error = maxError(sampled, SECOND_8)
-      if (error <= 1) resolve()
-      else reject(new Error(`a draw after the other-renderer upload is off B8 by ${error}`))
+      afterUploadErrors.push(maxError(sampled, SECOND_8))
+      resolve()
     })
     invalidate()
   })
@@ -81,8 +97,8 @@ export async function uploadInAnotherRenderer(backend: GateBackend, gate: WebGPU
   const texture = gateTexture
   if (!texture) throw new Error('the other-renderer upload has no gate texture')
   await uploadOnce(texture, backend)
-  await drawB8(gate, invalidate)
-  await drawB8(gate, invalidate)
+  await drawAgain(gate, invalidate)
+  await drawAgain(gate, invalidate)
   timeHeldUpload(gate, texture)
 }
 

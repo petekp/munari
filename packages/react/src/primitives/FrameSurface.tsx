@@ -55,6 +55,7 @@ import { surfaceTextureLimit } from './surface/SurfaceCanvas'
 import { rendererOriginCheck } from './canvasOrigin'
 import { beginSurfacePass, drawnByOverride, type SurfaceObservedPass } from './surface/surfacePass'
 import { useSurfaceCompiled } from './surface/surfaceCompile'
+import { isStandInMaterial } from './surface/surfaceCompileStandIn'
 import { useLatest } from './useLatest'
 import { drawBeforePaint } from './canvasFrame'
 import { hearingGatedRaycast } from './hearingGatedRaycast'
@@ -237,7 +238,8 @@ export function FrameSurface({
       const current = runtimeRef.current
       if (!current || current !== runtime || current.source !== frameRef.current) return
       if (drawnByOverride(scene, renderedMaterial)) return
-      current.upload(renderer)
+      // A held draw's stand-in may sample a texture this runtime replaced.
+      if (!isStandInMaterial(renderedMaterial)) current.upload(renderer)
       passRef.current?.finish(renderer)
       passRef.current = beginSurfacePass(renderer, scene, this, geometry, renderedMaterial)
     },

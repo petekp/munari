@@ -41,6 +41,7 @@ import {
   SECOND_6,
   SECOND_7,
   SECOND_8,
+  asError,
   backendOf,
   type GateBackend,
   type RGB,
@@ -48,7 +49,7 @@ import {
 import { makeSource, readsOf, TAINTED_SOURCE_READS } from './testSource'
 import { gateRenderer, isClearOnly, maxError, renderAndSample, SampleAfterRender, sampleTargetStripes, drainRendered, whenRendered } from './renderSamples'
 import { taintedSource, TaintedSourceScene, type TaintedSourceEvidence } from './taintedStage'
-import { GateTexture, heldUploadCheckNs, otherRendererUploads, uploadInAnotherRenderer } from './otherRendererUpload'
+import { GateTexture, heldUploadCheckNs, otherRendererDrawErrors, otherRendererUploads, uploadInAnotherRenderer } from './otherRendererUpload'
 import { epochsFreshPerHandoff, sameTrace } from './receiptTraces'
 
 const SURFACE_NAME = 'frame-surface-gate'
@@ -242,13 +243,6 @@ function objectId(node: RenderNode): number {
   return id
 }
 
-/** Whatever the platform threw, as an Error. A catch is a boundary: the
- *  gate reports failures with a message and a stack, so the normalizing
- *  happens once, here. */
-function asError(cause: unknown): Error {
-  return cause instanceof Error ? cause : new Error(String(cause))
-}
-
 function fail(error: Error): void {
   if (settled) return
   settled = true
@@ -400,7 +394,7 @@ function scheduleResult(): void {
         allSame(liveReplacementReceipts.map((entry) => entry.geometryId)) &&
         allSame(liveReplacementReceipts.map((entry) => entry.materialId))
       const freshSurfaceEpochPerHandoff = epochsFreshPerHandoff(receiptSurfaceEpochs)
-      const worstRgbError = Math.max(...receipts.map((entry) => entry.maxChannelError))
+      const worstRgbError = Math.max(...receipts.map((entry) => entry.maxChannelError), ...otherRendererDrawErrors())
       const acquisitionEvidence = ACQUISITIONS.map((acquisition) => {
         const receipt = receipts.find(
           (entry) =>

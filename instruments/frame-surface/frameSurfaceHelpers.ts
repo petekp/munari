@@ -4,6 +4,13 @@
 export type RGB = readonly [number, number, number]
 export type GateBackend = 'webgpu' | 'webgl2'
 
+/** Whatever the platform threw, as an Error. A catch is a boundary: the
+ *  gate reports failures with a message and a stack, so the normalizing
+ *  happens once, here. */
+export function asError(cause: unknown): Error {
+  return cause instanceof Error ? cause : new Error(String(cause))
+}
+
 /** The backend a renderer started; three falls back to WebGL 2 with only a warning. */
 export function backendOf(renderer: { readonly backend: object }): GateBackend | null {
   const backend = renderer.backend

@@ -11,7 +11,7 @@
 import * as THREE from 'three'
 import { ClippingGroup, type WebGPURenderer } from 'three/webgpu'
 import { isDevelopmentRuntime } from '../../lib/developmentRuntime'
-import { markPipelineStandIn } from './surfaceCompileStandIn'
+import { markPipelineStandIn, markStandInMaterial } from './surfaceCompileStandIn'
 
 export interface WriteFlags {
   readonly colorWrite: boolean
@@ -23,6 +23,9 @@ const WRITE_FREE: WriteFlags = { colorWrite: false, depthWrite: false, stencilWr
 
 export const flagsKey = (flags: WriteFlags) => `${flags.colorWrite}${flags.depthWrite}${flags.stencilWrite}`
 
+/** A copy of `material` that only builds and held draws use. */
+export const standInClone = (material: THREE.Material) => markStandInMaterial(material.clone())
+
 /**
  * One clone per pipeline the material's draws can use. A presenter draws
  * with its own flags, with color on and write-free; any other object only
@@ -31,7 +34,7 @@ export const flagsKey = (flags: WriteFlags) => `${flags.colorWrite}${flags.depth
 export function passMaterials(material: THREE.Material, presenter = true): THREE.Material[] {
   return passFlags(material, presenter).flatMap((flags) =>
     passSides(material).map((side) => {
-      const clone = material.clone()
+      const clone = standInClone(material)
       clone.colorWrite = flags.colorWrite
       clone.depthWrite = flags.depthWrite
       clone.stencilWrite = flags.stencilWrite

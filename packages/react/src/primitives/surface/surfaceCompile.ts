@@ -73,7 +73,7 @@
 import * as THREE from 'three'
 import type { WebGPURenderer } from 'three/webgpu'
 import { surfaceBelongsToScene } from './surfaceFrame'
-import { passMaterials, type Drawable, drawableOf, startBuild, settle, crossings } from './surfaceCompileBuild'
+import { passMaterials, standInClone, type Drawable, drawableOf, startBuild, settle, crossings } from './surfaceCompileBuild'
 import { pipelineKey, materialPipelineKey, withObjectAndScene, sharedKey, crossingKey, passKeys, sceneKey, objectStateKey } from './surfacePipelineKey'
 import { createOutputRest } from './surfaceOutputRest'
 import type { SurfaceCompilation, SurfaceCompiler, CompilationRecord, QueuedCompilation } from './surfaceCompilerTypes'
@@ -149,7 +149,7 @@ export function createSurfaceCompiler(renderer: WebGPURenderer, requestDraw: () 
       }
       const builds = crossings(entry.materials).map(({ built, flags }) => {
         return startBuildOnce(crossingKey(entry.object, built, flags, entry.signature), () => {
-          const clone = built.clone()
+          const clone = standInClone(built)
           entry.materials.push(clone)
           const started = startBuild(renderer, scene, camera, entry.object, clone)
           // The node build was found before startBuild returned; the
