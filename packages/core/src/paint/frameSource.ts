@@ -11,9 +11,9 @@
 // used the pixels. Core owns only the naming half — a live-unique
 // sourceId, a generation that advances on each completed write, sRGB and
 // alpha interpretation fixed at birth, and the caller's statement of whether
-// the canvas can hold cross-origin pixels. The GPU half (sampling the
-// generation inside the upload callback, releasing a receipt only after
-// the target mesh renders) belongs to the binding, so a receipt names
+// the canvas can hold cross-origin pixels. The GPU half (labelling the
+// upload the drawing renderer makes, releasing a receipt only after the
+// target mesh renders) belongs to the binding, so a receipt names
 // exactly the frame that crossed both renderer boundaries. Measured
 // under bursts and CPU stalls: 285 writes, 165 real uploads and draws,
 // zero false receipts, zero reordering.

@@ -84,6 +84,12 @@ describe('FrameSurface runtime', () => {
     runtime.upload(drawing)
     expect(runtime.takeDrawReceipt()).toEqual({ surfaceEpoch: 24, frame: next })
 
+    const second = { initTexture: () => {} }
+    runtime.upload(second)
+    expect(runtime.takeDrawReceipt()).toEqual({ surfaceEpoch: 24, frame: next })
+    runtime.upload(drawing)
+    expect(runtime.takeDrawReceipt()).toBeNull()
+
     runtime.dispose()
   })
 

@@ -55,7 +55,7 @@ import { surfaceTextureLimit } from './surface/SurfaceCanvas'
 import { rendererOriginCheck } from './canvasOrigin'
 import { beginSurfacePass, drawnByOverride, type SurfaceObservedPass } from './surface/surfacePass'
 import { useSurfaceCompiled } from './surface/surfaceCompile'
-import { isStandInMaterial } from './surface/surfaceCompileStandIn'
+import { isStandInMaterial as drawnByStandIn } from './surface/surfaceCompileStandIn'
 import { useLatest } from './useLatest'
 import { drawBeforePaint } from './canvasFrame'
 import { hearingGatedRaycast } from './hearingGatedRaycast'
@@ -103,7 +103,9 @@ export interface FrameSurfaceProps
   /**
    * `unlit` (default) preserves source color and bypasses tone mapping.
    * `standard` deliberately applies scene lighting. `none` lets children
-   * supply a custom material through `/advanced`'s `useFrameTexture()`.
+   * supply a custom material through `/advanced`'s `useFrameTexture()`;
+   * that material must sample the texture, because receipts follow the
+   * upload before each draw, not what the material reads (decisions.md #24).
    */
   material?: 'unlit' | 'standard' | 'none'
 }
@@ -237,9 +239,8 @@ export function FrameSurface({
     function (this: THREE.Object3D, renderer, scene, _camera, geometry, renderedMaterial) {
       const current = runtimeRef.current
       if (!current || current !== runtime || current.source !== frameRef.current) return
-      if (drawnByOverride(scene, renderedMaterial)) return
-      // A held draw's stand-in may sample a texture this runtime replaced.
-      if (!isStandInMaterial(renderedMaterial)) current.upload(renderer)
+      if (drawnByOverride(scene, renderedMaterial) || drawnByStandIn(renderedMaterial)) return
+      current.upload(renderer)
       passRef.current?.finish(renderer)
       passRef.current = beginSurfacePass(renderer, scene, this, geometry, renderedMaterial)
     },
@@ -247,7 +248,7 @@ export function FrameSurface({
   )
 
   const handleAfterRender = useCallback<THREE.Object3D['onAfterRender']>((renderer, scene, _camera, _geometry, renderedMaterial) => {
-    if (drawnByOverride(scene, renderedMaterial)) return
+    if (drawnByOverride(scene, renderedMaterial) || drawnByStandIn(renderedMaterial)) return
     const observed = passRef.current
     passRef.current = null
     if (!observed) return

@@ -7,12 +7,13 @@
 // canvas builds can bind and upload the gate's texture, and Three runs
 // `onUpdate` for that upload too. Labelled at `onUpdate`, an upload like that
 // after B8 armed a second B8 receipt (CI run 50081793262, 2026-12-17,
-// "extra receipt source 1 generation 8"). A new renderer has never held the
-// texture, so its upload here is certain.
+// "extra receipt source 1 generation 8"). A new renderer has never held
+// the texture, so its upload here is certain.
 //
 // Ownership: this module makes and counts the upload, drives the two draws
-// after it, and times the gate renderer's check of a version it holds; main.tsx starts it after B8 and folds the count into the
-// gate's verdict.
+// after it, and times the gate renderer's check of a version it holds;
+// main.tsx starts it after B8 and folds the count and the draws' color
+// errors into the gate's verdict.
 
 import { useLayoutEffect } from 'react'
 import type * as THREE from 'three'

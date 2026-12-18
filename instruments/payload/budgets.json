@@ -75,7 +75,7 @@
       "headroomBytes": 112
     },
     "deferred": {
-      "recordedBytes": 402524,
+      "recordedBytes": 402573,
       "headroomBytes": 0
     }
   },
@@ -91,7 +91,7 @@
   },
   "surface": {
     "loaded": {
-      "recordedBytes": 562505,
+      "recordedBytes": 562535,
       "headroomBytes": 0
     },
     "deferred": {

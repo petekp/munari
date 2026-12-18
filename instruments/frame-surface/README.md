@@ -19,6 +19,8 @@ no stale receipt, no clear or wrong-color acquisition render, and sampled RGB
 within one channel value. It also checks that live replacement preserves the
 mesh, geometry, and material. Acquisition sampling starts at the React mount
 commit; renders while the surface is still deliberately absent are excluded.
+Rendered colors must remain unchanged under red lighting. The gate reads the
+public frame texture rather than requiring a material constructor.
 After B8, a second renderer uploads the gate texture's current version, and
 the gate canvas draws twice more. The gate requires exactly one such upload, no
 further receipt, and B8 in both draws; their color errors count toward the

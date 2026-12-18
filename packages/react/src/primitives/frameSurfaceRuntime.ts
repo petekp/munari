@@ -161,6 +161,11 @@ export function createFrameSurfaceRuntime(
     labelled = new WeakMap()
   }
 
+  const frameNow = (): FrameId => {
+    const frame = source.currentFrame()
+    return { sourceId: frame.sourceId, generation: frame.generation }
+  }
+
   const unsubscribe = source.subscribe(() => {
     if (!active) return
     const store = {
@@ -188,12 +193,16 @@ export function createFrameSurfaceRuntime(
     }
     if (tainted || oversized()) return
     texture.needsUpdate = true
+    versionFrame = frameNow()
     // A demand frameloop has no next render until somebody asks for one.
     invalidate()
   })
   // CanvasTexture arms an update in its constructor. Re-arm after all format
   // fields are set so the complete birth state precedes renderer exposure.
   texture.needsUpdate = true
+  // Publications coalesce: a version holds the canvas as of the last publish
+  // before it uploads, which is the frame named when that publish bumped it.
+  let versionFrame = frameNow()
 
   return {
     source,
@@ -208,12 +217,8 @@ export function createFrameSurfaceRuntime(
       // pipeline build uploaded before this draw is held already.
       renderer.initTexture(texture)
       labelled.set(renderer, texture.version)
-      // Publication and upload can coalesce, and every publish bumps the
-      // version, so the current frame is the one this version uploaded.
-      const frame = source.currentFrame()
-      const uploaded = { sourceId: frame.sourceId, generation: frame.generation }
-      pendingFrame = uploaded
-      lastUploadedFrame = uploaded
+      pendingFrame = versionFrame
+      lastUploadedFrame = versionFrame
     },
     takeDrawReceipt() {
       if (!active || !pendingFrame) return null
