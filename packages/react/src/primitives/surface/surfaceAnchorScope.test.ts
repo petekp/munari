@@ -38,10 +38,10 @@ const measured = (boxes: Readonly<Record<string, SourceUvRect>>): SurfaceAnchorR
 const UNMEASURED: SurfaceAnchorReading = { status: 'unmeasured' }
 const INVALID: SurfaceAnchorReading = { status: 'invalid' }
 
-function paint(anchors: SurfaceAnchorReading, width = 200): DomPaintReceipt {
+function paint(anchors: SurfaceAnchorReading, width = 200, sourceId = 1): DomPaintReceipt {
   reads += 1
   return {
-    frame: { sourceId: 1, generation: reads },
+    frame: { sourceId, generation: reads },
     paintedSize: [width, 100],
     anchors,
     storeSize: [width, 100],
@@ -156,4 +156,12 @@ it('stays clear through a paint with no placement after invalid content, until a
   const flat = paint(measured({ knob: RECT }), 260)
   scope.noteDrawn(flat)
   expect(scope.paint()).toBe(flat)
+})
+
+it('clears the committed receipt when a new source\'s first drawn paint could not place its anchors', () => {
+  const scope = mountScope()
+  scope.require('knob')
+  scope.noteDrawn(paint(measured({ knob: RECT })))
+  scope.noteDrawn(paint(UNMEASURED, 200, 2))
+  expect(scope.paint()).toBeNull()
 })

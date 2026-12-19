@@ -93,7 +93,9 @@ export async function anchorTiltCase(page){
     throw new Error(`content that named a key twice kept the anchor set under the tilt: ${JSON.stringify(await page.evaluate(()=>{const p=window.__apiRegression;return {set:p.anchorSet?.paintedSize??null,unmounts:p.anchorUnmounts}}))}`)
   })
   assert.equal(cleared.pose,'tilted','the duplicate key must clear the set while the host wears the tilt')
-  await page.evaluate(()=>{window.__apiRegression.setTwin(false);window.__apiRegression.setTilt(false)})
+  await page.evaluate(()=>window.__apiRegression.setTilt(false))
+  await page.waitForFunction(`(${poseOf})()==='flat'`,{timeout:5000})
+  await page.evaluate(()=>window.__apiRegression.setTwin(false))
   await page.waitForFunction(({width,mounts})=>{const p=window.__apiRegression;return p.anchorSet?.paintedSize[0]===width&&p.anchorMounts>mounts},{timeout:5000},{width:PARKED_WIDTH,mounts:parked.mounts}).catch(async()=>{
     throw new Error(`the set never came back once the content named each key once: ${JSON.stringify(await page.evaluate(()=>window.__apiRegression.anchorSet))}`)
   })
