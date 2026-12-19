@@ -24,6 +24,9 @@ const FLAT_WIDTH=300
 const PARKED_WIDTH=360
 const EDGE_LEFT=180
 const ANSWER_FRAMES=180
+// Frames sampled after the first blue one, for React to commit what that
+// draw told the anchor scope.
+const SETTLE_FRAMES=10
 
 // Runs in the page. A matrix3d whose plane mapping is affine and
 // axis-aligned is a flat ride; anything else on the host is a tilt.
@@ -56,11 +59,13 @@ export async function anchorTiltCase(page){
     const rows=[]
     p.setTint(true)
     for(let width=320;width<=400;width+=20){p.setWidth(width);for(let i=0;i<2;i++){await frame();rows.push(sample())}}
-    for(let i=0;i<answerFrames&&!rows.at(-1).blue;i++){await frame();rows.push(sample())}
+    for(let i=0;i<answerFrames&&!rows.some(row=>row.blue);i++){await frame();rows.push(sample())}
+    for(let i=0;i<settleFrames;i++){await frame();rows.push(sample())}
+    await new Promise(resolve=>setTimeout(resolve,0));await frame();rows.push(sample())
     return rows
-  },{poseSource:String(poseOf),answerFrames:ANSWER_FRAMES})
+  },{poseSource:String(poseOf),answerFrames:ANSWER_FRAMES,settleFrames:SETTLE_FRAMES})
   assert.ok(tilted.every(row=>row.pose==='tilted'),`the host must wear the tilt through every sample: ${JSON.stringify(tilted)}`)
-  assert.ok(tilted.at(-1).blue,`no paint read under the tilt reached the mesh in ${tilted.length} frames: ${JSON.stringify(tilted.at(-1))}`)
+  assert.ok(tilted.some(row=>row.blue),`no paint read under the tilt reached the mesh in ${tilted.length} frames: ${JSON.stringify(tilted.at(-1))}`)
   const dropped=tilted.filter(row=>!row.set||row.unmounts!==flat.unmounts||row.mounts!==flat.mounts)
   assert.deepEqual(dropped,[],`anchored objects unmounted while the tilted Surface repainted: ${dropped.length} of ${tilted.length} frames`)
   const moved=tilted.filter(row=>row.paintedWidth!==FLAT_WIDTH)

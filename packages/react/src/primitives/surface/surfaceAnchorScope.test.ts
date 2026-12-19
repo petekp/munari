@@ -48,7 +48,7 @@ function paint(anchors: Readonly<Record<string, SourceUvRect>> | null, width = 2
   }
 }
 
-function countNotices(scope: SurfaceAnchorScope): { readonly count: number } {
+function countNotices(scope: SurfaceAnchorScope) {
   const notices = { count: 0 }
   scope.subscribe(() => { notices.count += 1 })
   return notices
@@ -96,15 +96,32 @@ it('clears a held receipt when a newly required key is missing from it', () => {
   scope.require('knob')
   scope.noteDrawn(paint({ knob: RECT }))
   scope.noteDrawn(paint(null, 240))
+  const notices = countNotices(scope)
   scope.require('screw')
   expect(scope.paint()).toBeNull()
+  expect(notices.count).toBe(1)
 })
 
-it('commits nothing from a paint with no set when no set was committed before', () => {
+it('restores the held receipt when the key that cleared it is released', () => {
   const scope = mountScope()
   scope.require('knob')
-  scope.noteDrawn(paint(null))
-  expect(scope.paint()).toBeNull()
+  const flat = paint({ knob: RECT })
+  scope.noteDrawn(flat)
+  scope.noteDrawn(paint(null, 240))
+  const release = scope.require('screw')
+  release()
+  expect(scope.paint()).toBe(flat)
+})
+
+it('commits the last measured set once a key it lacked is released under a paint with no set', () => {
+  const scope = mountScope()
+  scope.require('knob')
+  const release = scope.require('screw')
+  const flat = paint({ knob: RECT })
+  scope.noteDrawn(flat)
+  scope.noteDrawn(paint(null, 240))
+  release()
+  expect(scope.paint()).toBe(flat)
 })
 
 it('clears the committed receipt when no paint is drawn', () => {

@@ -1,12 +1,14 @@
 // The anchor transaction, on the presenter's side.
 //
-// The law: anchored objects stand on the anchors of the paint drawn on this
-// geometry, and on nothing else. Every paint carries the anchors it measured
-// when it read the DOM (surfaceAnchors.ts). Children declare which keys they
-// need; this scope commits the drawn paint when it holds all of them, and
-// commits nothing while its set lacks one. A drawn paint that measured no set
-// (`anchors` null: read under a tilt, or a key named twice) says nothing about
-// where the boxes are, so the committed receipt stays (decisions.md #136).
+// The law: anchored objects stand on the anchors of the last paint drawn on
+// this geometry that measured a set, and on nothing else. Every paint carries
+// the anchors it measured when it read the DOM (surfaceAnchors.ts), or null
+// when it could not measure them, as under the tilted pose the native route
+// gives a riding host. Children declare which keys they need; this scope
+// commits that paint while it holds all of them, and nothing while it lacks
+// one. A drawn paint with no set replaces nothing, so during a resize on a
+// tilted Surface the anchored objects hold still on boxes a newer drawn
+// paint has moved (decisions.md #136).
 //
 // The fault, 2026-08-15: anchors were read per child, each on whatever
 // paint had last landed. During a resize the panel's screws came from one
@@ -15,10 +17,10 @@
 // the picture is not readable as wrong.
 //
 // The fault, 2026-12-19: a drawn paint with no set cleared the committed
-// receipt. The native route poses a tilted Surface's host while it rides, so
-// every paint read then measures none, and each repaint during a resize drag
-// or a knob turn unmounted all 22 of Knobs' anchored pieces until a paint was
-// read flat.
+// receipt, so every `Surface.Anchor` on a tilted riding Surface unmounted its
+// children on each repaint until a paint was read flat. probe:api-regressions
+// anchor-tilt lost the set in 8 of 10 frames sampled while the content
+// resized under a tilt (M2, Chrome 159).
 //
 // Ownership: this module owns the required set and the commit rule. The
 // presenter owns which paint is drawn and tells it here; the anchor
@@ -42,18 +44,17 @@ export const SurfaceAnchorContext = createContext<SurfaceAnchorScope | null>(nul
 export function useSurfaceAnchorScope(): SurfaceAnchorScope {
   const required = useRef(new Map<string, number>())
   const drawn = useRef<DomPaintReceipt | null>(null)
+  const measured = useRef<DomPaintReceipt | null>(null)
   const committed = useRef<DomPaintReceipt | null>(null)
   const listeners = useRef(new Set<() => void>())
 
   return useMemo<SurfaceAnchorScope>(() => {
     const commit = () => {
-      const paint = drawn.current
-      const measuredNoSet = paint !== null && paint.anchors === null
-      const candidate = measuredNoSet ? committed.current : paint
-      const anchors = candidate?.anchors
+      const paint = measured.current
+      const anchors = paint?.anchors
       const complete = anchors != null &&
         Array.from(required.current.keys()).every((key) => Object.hasOwn(anchors, key))
-      const next = complete ? candidate : null
+      const next = complete ? paint : null
       if (next === committed.current) return
       committed.current = next
       for (const listener of listeners.current) listener()
@@ -80,6 +81,7 @@ export function useSurfaceAnchorScope(): SurfaceAnchorScope {
       noteDrawn(paint) {
         if (paint === drawn.current) return
         drawn.current = paint
+        if (paint === null || paint.anchors !== null) measured.current = paint
         commit()
       },
     }

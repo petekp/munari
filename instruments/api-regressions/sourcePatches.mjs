@@ -28,8 +28,8 @@ export const sourcePatches = [{
   probe: 'api-regressions',
   file: 'packages/react/src/primitives/surface/surfaceAnchorScope.ts',
   edits: [{
-    marker: '      const candidate = measuredNoSet ? committed.current : paint\n',
-    replacement: '      const candidate = paint\n',
+    marker: '        if (paint === null || paint.anchors !== null) measured.current = paint\n',
+    replacement: '        measured.current = paint\n',
     when: when('tilt-clears-set'),
   }],
 }]

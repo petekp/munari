@@ -1,12 +1,12 @@
 // <Surface.Anchor> — a scene object placed at a named box in the source.
 //
-// The law: an anchor's children exist only while a COMPLETE anchor set is
-// true of the generation drawn on this geometry. Nothing renders from a
-// half-collected set and nothing renders from a set that a newer drawn paint
-// has replaced, because either one places hardware where the content is
-// about to be rather than where it is. A drawn paint read under a tilt
-// measures no set and replaces nothing, so the last set stays until a paint
-// is read flat (decisions.md #136).
+// The law: an anchor's children exist only while a COMPLETE anchor set
+// stands committed for this geometry: the set of the last drawn paint that
+// measured one (surfaceAnchorScope.ts). Nothing renders from a half-collected
+// set, which places some hardware where the content is about to be and the
+// rest where it is. A paint read under a tilt measures no set, so during a
+// resize on a tilted Surface the hardware holds still on the last set
+// rather than following the drawn pixels (decisions.md #136).
 //
 // The scene group that places those children, and the geometry sampling
 // that puts it there, live in SurfaceAnchorGroup.tsx so a page that declares an
@@ -100,10 +100,12 @@ export function SurfaceAnchor({ name, offset = 0, children }: SurfaceAnchorProps
  * The same transaction `<Surface.Anchor>` reads, for the consumer that
  * cannot be one group per box: a single geometry cut around several boxes,
  * or a page-side scroller that has to know where a control landed. The
- * anchors and the size come from one paint, the one drawn on this mesh, so
- * converting a uv to CSS px with them never mixes two paints. A paint read
- * under a tilt measures no set, and the last set stays. Null is "the
- * committed paint does not hold the whole set", not "no anchors".
+ * anchors and the size come from one paint drawn on this mesh, so
+ * converting a uv to CSS px with them never mixes two paints. That paint is
+ * the last drawn one that measured a set: a paint read under a tilt measures
+ * none, so while a tilted Surface repaints, the set and its `paintedSize` stay
+ * those of an earlier paint. Null is "that paint does not hold the whole
+ * set", not "no anchors".
  */
 export function useSurfaceAnchorSet<K extends string>(
   names: readonly K[],
