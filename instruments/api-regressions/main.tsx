@@ -140,6 +140,10 @@ function TiltPixels(){
 function AnchorTilt(){
   const surface=useSurfaceHandle('anchor-tilt'),[width,setWidth]=useState<number>(TILT_SIZE[0]),[tilt,setTilt]=useState(false),[tint,setTint]=useState(false),[twin,setTwin]=useState(false)
   probe.status=useSurfaceStatus(surface);probe.width=width;probe.setWidth=setWidth;probe.setTilt=setTilt;probe.setTint=setTint;probe.setTwin=setTwin
+  // The twin is a prop change from outside the content, which a Surface that
+  // is not `live` follows only on request; a parked host takes no other paint.
+  const refresh=useSurfaceRefresh(surface),twinChanged=useRef(false)
+  useEffect(()=>{if(twinChanged.current)refresh();twinChanged.current=true},[twin,refresh])
   probe.rig=()=>{const host=document.getElementById('tilt-source')?.closest('canvas');return host?{transform:host.style.transform,zIndex:host.style.zIndex,visibility:host.style.visibility}:null}
   return <><div style={{position:'fixed',left:`calc(50% - ${width/2}px)`,top:`calc(50% - ${TILT_SIZE[1]/2}px)`,width,height:TILT_SIZE[1]}}><Surface.Root surface={surface} inScene><Surface.HTML size={[width,TILT_SIZE[1]]}><div id="tilt-source" style={{width,height:TILT_SIZE[1],position:'relative',background:tint?'rgb(20,70,230)':'white'}}><div data-munari-anchor="edge" style={{position:'absolute',left:RESIZE_EDGE_LEFT,top:20,width:10,height:10,background:'red'}}/>{twin&&<div data-munari-anchor="edge" style={{position:'absolute',left:RESIZE_EDGE_LEFT,top:60,width:10,height:10,background:'red'}}/>}</div></Surface.HTML></Surface.Root></div><SurfaceCanvas pointerMode="surfaces" softwareRendering="allow" frameloop="always" dpr={1} camera={{fov:42,position:[0,0,1000]}} style={{position:'fixed',inset:0}}><TiltPixels/><Surface.Mesh surface={surface} pointerRoute="auto" placement={tilt?'manual':'match-dom'} rotation={tilt?TILT_ROTATION:FLAT_ROTATION} position={[0,0,0]}><Surface.Anchor name="edge"><TiltAnchored/></Surface.Anchor><AnchorRead/></Surface.Mesh></SurfaceCanvas></>
 }
