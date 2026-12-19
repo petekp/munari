@@ -60,6 +60,9 @@ jobs:
       - name: gate:frame-surface
         if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
         run: node instruments/ci/attempts.mjs -- npm run gate:frame-surface
+      - name: gate:fault -- frame-surface held-draw-receipts
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+        run: node instruments/ci/attempts.mjs --once --minutes 10 -- npm run gate:fault -- frame-surface held-draw-receipts
       - name: gate:idle-zero
         if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
         run: node instruments/ci/attempts.mjs -- npm run gate:idle-zero

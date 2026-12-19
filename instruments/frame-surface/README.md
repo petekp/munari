@@ -73,6 +73,8 @@ presentation receipt in a draw that shows the old source, and exactly one of
 each for the new source, issued by its first draw. `FRAME_SURFACE_FAULT=held-draw-receipts`
 serves FrameSurface without its check for that held material and runs this
 case alone; it must fail on a receipt for the new source while the old one shows.
+CI runs it as `npm run gate:fault -- frame-surface held-draw-receipts`
+(`faults.mjs`).
 
 The page counts each one-texel copy of a source canvas into a texture, which
 is how `FrameSurface` checks its origin, and logs each copy's time on the page. The presentation and resize stages declare

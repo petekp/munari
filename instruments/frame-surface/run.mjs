@@ -10,6 +10,7 @@ import { findChrome, launchChrome } from '../findChrome.mjs'
 import { sourcePatchPlugin } from '../sourcePatches.mjs'
 import { faults, sourcePatches } from './sourcePatches.mjs'
 import { heldDrawProblem } from './heldDrawCheck.mjs'
+import { writeFaultReport } from '../faultReport.mjs'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 const repoRoot = path.resolve(here, '..', '..')
@@ -27,6 +28,8 @@ if (!chromePath) {
 
 let server
 let browser
+// Each case's failure, or null, for faultReport.mjs.
+const cases = []
 let images
 // The development error FrameSurface reports, once, for a tainted source.
 const TAINT_REPORT = 'munari: FrameSurface source canvas holds cross-origin pixels'
@@ -304,8 +307,10 @@ try {
 
   for (const backend of ['webgpu', 'webgl2']) {
     const problem = await heldDrawProblem(browser, url, backend)
+    cases.push({ label: `held draw ${backend}`, failure: problem })
     if (problem) failures.push(`${backend}: held draw: ${problem}`)
   }
+  const heldDrawFailures = failures.length
 
   // Every fault breaks only what the held-draw case guards.
   for (const backend of fault ? [] : ['webgpu', 'webgl2']) {
@@ -344,6 +349,7 @@ try {
     }
   }
 
+  if (!fault) cases.push({ label: 'the rest of the gate', failure: failures.slice(heldDrawFailures).join('; ') || null })
   if (failures.length) {
     for (const failure of failures) console.error(`frame-surface gate FAILED: ${failure}`)
     process.exitCode = 1
@@ -360,3 +366,4 @@ try {
   await server?.close()
   images?.close()
 }
+writeFaultReport(fault, cases)

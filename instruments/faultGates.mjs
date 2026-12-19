@@ -12,6 +12,7 @@
 export const faultGates = {
   'frame-pacing': () => import('./gpu-runtime/framePacingFaults.mjs'),
   'finish-body': () => import('./finish-body/faults.mjs'),
+  'frame-surface': () => import('./frame-surface/faults.mjs'),
   consumer: () => import('./consumer-smoke/faults.mjs'),
   'demo-controls': () => import('./demo-controls/faults.mjs'),
   'environment-bake': () => import('./environment-bake/faults.mjs'),
