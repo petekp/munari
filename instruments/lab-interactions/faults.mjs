@@ -69,7 +69,12 @@ export const faultGate = {
     'panel-undo-leaves-field': fault('panel-undo-leaves-field', ['tweak panel'], /changed the text of a field outside the tweak panel/),
     'panel-undo-refused': fault('panel-undo-refused', ['tweak panel'], /not its own earlier/),
     'panel-reset-message-dropped': fault('panel-reset-message-dropped', ['tweak panel'], /^(?=.*plume: Reset showed [^;]+ never "Defaults restored\.")(?=.*marble-hand: Reset showed [^;]+ never "Defaults restored\.")/),
-    'panel-message-timed-from-press': fault('panel-message-timed-from-press', ['tweak panel'], /^(?=.*plume: (the tweak panel's "Defaults restored\." cleared \d+ ms after|Reset showed [^;]+ never "Defaults restored\."))(?=.*marble-hand: (the tweak panel's "Defaults restored\." cleared \d+ ms after|Reset showed [^;]+ never "Defaults restored\."))/),
+    // Plume only. On Marble Hand the fault's clearing timer fires late, so its
+    // message showed 1,310 to 1,485 ms (m2 Linux container, 2026-12-18), and
+    // 1,364 ms under the check's 750 ms Reset hold, when the timer was due at
+    // most 750 ms after the first frame (2026-12-19): too close to the bar.
+    // Plume's showed 737 ms under the hold.
+    'panel-message-timed-from-press': fault('panel-message-timed-from-press', ['tweak panel'], /plume: (the tweak panel's "Defaults restored\." cleared \d+ ms after|Reset showed [^;]+ never "Defaults restored\.")/),
     'panel-copy-fallback-inline': fault('panel-copy-fallback-inline', ['tweak panel'], /Reset and Copy moved from [^;]+ while the copy fallback showed/),
     'panel-copy-fallback-not-modal': fault('panel-copy-fallback-not-modal', ['tweak panel'], /Reset could take focus while the copy fallback showed/),
     'panel-copy-fallback-escape-closes-panel': fault('panel-copy-fallback-escape-closes-panel', ['tweak panel'], /Escape in the copy fallback left [^;]*"panelOpen":false/),
