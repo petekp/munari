@@ -34,7 +34,7 @@ npm run gate:idle-zero   # browser gate: idle Surfaces cost 0 paints/s
 ```
 
 [package.json](https://github.com/petekp/munari/blob/v0.4.1/package.json) lists available gate commands;
-[the CI workflow](https://github.com/petekp/munari/blob/v0.4.1/.github/workflows/ci.yml) selects the gates run on each push.
+[the CI workflows](https://github.com/petekp/munari/blob/main/.github/workflows) select the gates run on each push.
 [The instrument guide](https://github.com/petekp/munari/blob/v0.4.1/instruments/README.md) gives each check's scope and
 limits. Run GPU gates in series. A capability skip is not a passing behavior
 check; use `STRICT_CAPABILITY=1` where HTML-in-canvas must be present.

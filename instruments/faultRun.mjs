@@ -12,7 +12,7 @@
 // Usage: npm run gate:fault -- <gate> <fault>
 //
 // Ownership: each gate declares its faults, with their scope, named cases and
-// declared failure, beside the fault's definition; ci.yml names the gate and
+// declared failure, beside the fault's definition; a CI workflow names the gate and
 // the fault only.
 
 import { spawnSync } from 'node:child_process'

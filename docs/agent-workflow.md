@@ -96,7 +96,7 @@ do not need this capability; [their contracts](../instruments/README.md) say so.
 - Reuse a healthy dev server after verifying its cwd and port. Record any
   process, page, or capture session you create and clean up only those resources.
 - Run GPU/browser gates in series. Parallel Chrome exhausted the CI runner;
-  [.github/workflows/ci.yml](../.github/workflows/ci.yml) records the constraint.
+  [.github/workflows/gates-and-faults.yml](../.github/workflows/gates-and-faults.yml) records the constraint.
   Parallel source reads and independent analysis remain useful.
 - Start with the narrow test that can disprove the claim. Do not replace the
   [required checks](../AGENTS.md#verifying-changes) with that narrow result.

@@ -15,7 +15,7 @@ refuses to a card it deletes, and flick a card toward the other column with a
 mouse and a finger. `LAB_FAULT=<name>` serves the lab with one of those
 behaviors broken (`sourcePatches.mjs`), and `npm run gate:fault --
 lab-interactions <name>` passes only when the case `faults.mjs` names catches
-it. CI runs one fault per card behavior; `ci.yml` names them. It also runs
+it. CI runs one fault per card behavior; the CI workflows name them. It also runs
 every tweak panel fault, half on each `gpu-faults` runner
 (`tweakPanelFaultShard.mjs`). Each Flight step
 reports as one case named for its function in `flight.mjs`. Flight liftoff,

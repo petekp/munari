@@ -17,15 +17,15 @@
 //
 // Ownership: each fault's patch lives in tweakPanelPatches.mjs, its named
 // cases and declared failure in faults.mjs; faultRun.mjs judges one fault per
-// run; ci.yml names only the shards, and runs each after gate:gpu's shard of
+// run; gates-and-faults.yml names only the shards, and runs each after gate:gpu's shard of
 // the same number on its gpu-faults runner, only when that shard passed.
 
 import { spawnSync } from 'node:child_process'
 import path from 'node:path'
 import { tweakPanelFaults } from './tweakPanelPatches.mjs'
 
-// The limit ci.yml sets on each other lab-interactions fault step. This step
-// sets none of its own: ci.yml is at the commit hook's size limit.
+// The limit CI sets on each other lab-interactions fault step. This step sets
+// none of its own.
 const FAULT_RUN_LIMIT_MS = 10 * 60_000
 
 const shardArg = process.argv[2] ?? '1/1'

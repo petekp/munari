@@ -3,14 +3,14 @@ name: plume
 # gate:plume-flow on both of the scene's renderer backends: WebGPU under
 # SwiftShader Vulkan, and three's WebGL 2 backend, which browsers without
 # WebGPU get. The full gate:plume runs on a GPU machine: its pixel and
-# timing thresholds were measured there. This job runs beside ci.yml's
-# gpu-gates, so it does not lengthen that job.
+# timing thresholds were measured there. This job runs beside
+# gates-and-faults.yml's gpu-gates, so it does not lengthen that job.
 on:
   push:
     branches: [main]
   pull_request:
 
-# The pinned Chrome, as in ci.yml: instruments/findChrome.mjs throws when a
+# The pinned Chrome, as in gates-and-faults.yml: instruments/findChrome.mjs throws when a
 # browser of another version starts.
 env:
   PINNED_CHROME_VERSION: 159.0.8154.107

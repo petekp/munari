@@ -25,7 +25,7 @@ import { ciPayloadNodeMajor, nodeParityProblem } from './nodeParity.ts'
 const here = fileURLToPath(new URL('.', import.meta.url))
 const dist = join(here, '..', '..', 'packages', 'react', 'dist')
 
-const workflow = readFileSync(join(here, '..', '..', '.github', 'workflows', 'ci.yml'), 'utf8')
+const workflow = readFileSync(join(here, '..', '..', '.github', 'workflows', 'checks-and-capture.yml'), 'utf8')
 const parityProblem = nodeParityProblem(process.versions.node, process.versions.zlib, ciPayloadNodeMajor(workflow))
 if (parityProblem) {
   console.error(parityProblem)

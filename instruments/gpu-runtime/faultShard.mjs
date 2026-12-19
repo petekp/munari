@@ -15,7 +15,7 @@
 // Usage: npm run gate:gpu-faults -- <k>/<n>   (no argument runs every fault)
 //
 // Ownership: each fault, its named cases and its declared failure live in
-// gpuRuntimeFaults.mjs; run.mjs judges one fault per run; ci.yml names only
+// gpuRuntimeFaults.mjs; run.mjs judges one fault per run; gates-and-faults.yml names only
 // the shards.
 
 import { spawnSync } from 'node:child_process'

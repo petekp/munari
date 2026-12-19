@@ -28,7 +28,7 @@ added 838 and 836 B to the two entries on 2026-12-05, and the check failed on bo
 `tests/boundary.test.ts` fails on the same import without a build.
 
 The gate refuses to run on a Node major other than the one the `payload-budget` job
-of `ci.yml` sets up (Node 24). gzip output depends on the zlib in Node: at one commit
+of `checks-and-capture.yml` sets up (Node 24). gzip output depends on the zlib in Node: at one commit
 Node 25 read 172 B lower on the two dynamic driver entries and 1,441 B lower on `surface`
 than CI does, and a budget that passed there failed in CI. Where the default Node is
 another major, run `npx -y -p node@24 npm run gate:payload`; `.nvmrc` names the version.

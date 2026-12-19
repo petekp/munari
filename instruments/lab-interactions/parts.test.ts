@@ -20,7 +20,7 @@ describe('lab-interactions parts', () => {
   })
 
   it('runs each part in exactly one CI step', () => {
-    const workflow = readFileSync(new URL('../../.github/workflows/ci.yml', import.meta.url), 'utf8')
+    const workflow = readFileSync(new URL('../../.github/workflows/gates-and-faults.yml', import.meta.url), 'utf8')
     const scheduled = [...workflow.matchAll(/^\s*LAB_PART:\s*(\S+)\s*$/gm)].map((match) => match[1]).sort()
     expect(scheduled).toEqual(Object.keys(labParts).sort())
   })

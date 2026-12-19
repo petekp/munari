@@ -36,7 +36,7 @@
 // nothing about the code under test, so launchChrome launches once more after
 // it, and after no other error. A check's own assertion is never retried.
 //
-// CI pins one Chrome version, PINNED_CHROME_VERSION in ci.yml. findChrome once
+// CI pins one Chrome version, PINNED_CHROME_VERSION in its workflows. findChrome once
 // read only CHROME_PATH and the install paths, so on the runner 11 of 13
 // gpu-gates steps launched the image's /usr/bin/google-chrome, 159.0.8154.58 when
 // #356 ran (2026-12-17), while the BeginFrame recorders beside them launched

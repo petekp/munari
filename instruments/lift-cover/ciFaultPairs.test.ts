@@ -42,7 +42,7 @@ describe('lift-cover CI fault pairs', () => {
   })
 
   it('finds every fault the repository workflow runs, each with its base fault', () => {
-    const real = readFileSync(join(import.meta.dirname, '../../.github/workflows/ci.yml'), 'utf8')
+    const real = readFileSync(join(import.meta.dirname, '../../.github/workflows/checks-and-capture.yml'), 'utf8')
     const ran = liftCoverFaultsInWorkflow(real)
     expect(ran.filter((name) => !knownFaults.includes(name))).toEqual([])
     expect(ran.length).toBeGreaterThan(30)

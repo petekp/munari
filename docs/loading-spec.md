@@ -596,7 +596,7 @@ the font check, the recheck as policy, the frame-time clamp, out-of-view
 presenters staying owed, and context-loss ordering. `CONTEXT.md` gains Shown.
 The system model gains one row in "Keep the observable facts separate".
 
-Adding `gate:loading` to CI changes `.github/workflows/ci.yml` and needs Pete's
+Adding `gate:loading` to CI changes `.github/workflows/` and needs Pete's
 separate approval.
 
 ## Rejected alternatives

@@ -29,7 +29,7 @@ describe('payload node parity', () => {
   })
 
   it('reads the version that the repository workflow sets', () => {
-    const real = readFileSync(join(import.meta.dirname, '../../.github/workflows/ci.yml'), 'utf8')
+    const real = readFileSync(join(import.meta.dirname, '../../.github/workflows/checks-and-capture.yml'), 'utf8')
     expect(ciPayloadNodeMajor(real)).toBeGreaterThanOrEqual(24)
   })
 

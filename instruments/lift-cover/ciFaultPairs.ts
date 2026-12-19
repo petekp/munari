@@ -1,4 +1,4 @@
-// lift-cover CI fault pairs — which lift-cover faults ci.yml runs without the fault they
+// lift-cover CI fault pairs — which lift-cover faults CI runs without the fault they
 // extend.
 //
 // A fault named `<another fault>-<suffix>`, such as `offscreen-glass-unseen`, is that
@@ -10,7 +10,7 @@
 // Until 2026-12-14 the lift-cover job ran `late-video-glass-unseen` and never
 // `late-video-glass`, so a red step there could not name which of the two failed.
 
-/** The FAULT values that ci.yml's lift-cover and lift-cover-cases jobs pass to probe:lift-cover. */
+/** The FAULT values that checks-and-capture.yml's lift-cover and lift-cover-cases jobs pass to probe:lift-cover. */
 export function liftCoverFaultsInWorkflow(workflow: string): string[] {
   const ran: string[] = []
   for (const job of ['lift-cover', 'lift-cover-cases']) {
