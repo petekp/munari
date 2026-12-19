@@ -1,7 +1,7 @@
 // The anchor transaction, on the presenter's side.
 //
 // The law: anchored objects stand on the anchors of the last paint drawn on
-// this geometry that measured a set, and on nothing else. Every paint carries
+// this geometry that was not `unmeasured`, and on nothing else. Every paint carries
 // what it read of the DOM (surfaceAnchors.ts): the boxes, `unmeasured` when it
 // could not place them, as under the tilted pose the native route gives a
 // riding host, or `invalid` when the content yields no set. Children declare
@@ -85,7 +85,9 @@ export function useSurfaceAnchorScope(): SurfaceAnchorScope {
       noteDrawn(paint) {
         if (paint === drawn.current) return
         drawn.current = paint
-        if (paint === null || paint.anchors.status !== 'unmeasured') deciding.current = paint
+        const holdsLastSet = paint !== null && paint.anchors.status === 'unmeasured'
+          && paint.frame.sourceId === deciding.current?.frame.sourceId
+        if (!holdsLastSet) deciding.current = paint
         commit()
       },
     }

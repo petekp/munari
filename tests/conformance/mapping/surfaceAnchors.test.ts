@@ -57,7 +57,7 @@ describe('the anchors a paint measures', () => {
     restoreContext()
     document.body.replaceChildren()
     document.body.style.transform = ''
-    document.body.style.perspective = ''
+    document.body.style.zoom = ''
   })
 
   const painted = async (content: HTMLElement, width = 200, height = 100) => {
@@ -159,15 +159,16 @@ describe('the anchors a paint measures', () => {
     expect((await painted(content)).status).toBe('invalid')
   })
 
-  it('rejects content whose client size its transforms do not explain', async () => {
-    const content = root([node('meter', new DOMRect(60, 45, 80, 40))], new DOMRect(10, 20, 240, 120), [200, 100])
-    expect((await painted(content)).status).toBe('invalid')
-  })
-
-  it('cannot place boxes whose unexplained client size an ancestor\'s perspective accounts for', async () => {
-    document.body.style.perspective = '800px'
+  it('cannot place boxes whose client size its transforms do not explain', async () => {
     const content = root([node('meter', new DOMRect(60, 45, 80, 40))], new DOMRect(10, 20, 240, 120), [200, 100])
     expect((await painted(content)).status).toBe('unmeasured')
+  })
+
+  it('rejects zoomed content flat and under a rotation', async () => {
+    document.body.style.zoom = '1.2'
+    expect((await painted(root([node('meter', new DOMRect(60, 45, 80, 40))]))).status).toBe('invalid')
+    const tilted = under('matrix(0.966, 0.259, -0.259, 0.966, 0, 0)', root([node('meter', new DOMRect(60, 45, 80, 40))]))
+    expect((await painted(tilted)).status).toBe('invalid')
   })
 
   it('keeps a key named like an Object member as the record\'s own entry', async () => {

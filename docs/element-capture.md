@@ -13,7 +13,8 @@ return (
 Import `useElementCapture` from the package. `GlassEffect` is application scene
 code: inside it, `useCaptureFrame(capture).get()` reads the latest painted texture,
 dimensions, and anchors, or `null` while unavailable. A frame's `anchors` is
-`null` when its anchors could not be matched to the captured snapshot. Paints
+`null` when its paint could not place the anchors, or its content yields no
+set; the frame's receipt says which. Paints
 wake the renderer without causing a React render per frame. The texture is borrowed; consumers do
 not dispose it.
 

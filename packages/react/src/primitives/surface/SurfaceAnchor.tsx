@@ -2,7 +2,7 @@
 //
 // The law: an anchor's children exist only while a COMPLETE anchor set
 // stands committed for this geometry: the set of the last drawn paint that
-// measured one (surfaceAnchorScope.ts). Nothing renders from a half-collected
+// was not `unmeasured` (surfaceAnchorScope.ts). Nothing renders from a half-collected
 // set, which places some hardware where the content is about to be and the
 // rest where it is. A paint read under a tilt reads `unmeasured`, so during a
 // resize on a tilted Surface the hardware holds still on the last set rather

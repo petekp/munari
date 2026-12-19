@@ -31,8 +31,8 @@ explains what each boundary establishes.
 Custom capture pipelines read the same `anchors` field from
 `currentPaint()` or `subscribePaint()`, and `surfaceAnchorSet` from
 `/advanced` picks a required set out of a receipt. A key named twice or left
-empty makes the reading `invalid`, flat or tilted, and so does a client box
-the measurement cannot explain, such as one under `zoom`. Content read under
+empty makes the reading `invalid`, flat or tilted, and so does `zoom` on the
+root or an ancestor. Content read under
 a rotation, skew, mirror or perspective, such as a tilted Surface's native
 pointer pose, reads `unmeasured`: the boxes exist, but that paint could not
 place them. Translation and positive scale are undone. The binding keeps the

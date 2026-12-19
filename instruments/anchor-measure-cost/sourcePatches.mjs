@@ -9,6 +9,6 @@ export const sourcePatches = [{
   file: 'packages/core/src/paint/domTextureSource.ts',
   edits: [{
     marker: 'readAnchors = measureSurfaceAnchors(element, [width, height])',
-    replacement: 'const measureStart = performance.now(); readAnchors = measureSurfaceAnchors(element, [width, height]); const measureMs = performance.now() - measureStart; ((globalThis as { __anchorCost?: unknown[] }).__anchorCost ??= []).push({ label, ms: measureMs, anchors: readAnchors ? Object.keys(readAnchors).length : -1, elements: element.getElementsByTagName(\'*\').length })',
+    replacement: 'const measureStart = performance.now(); readAnchors = measureSurfaceAnchors(element, [width, height]); const measureMs = performance.now() - measureStart; ((globalThis as { __anchorCost?: unknown[] }).__anchorCost ??= []).push({ label, ms: measureMs, anchors: readAnchors.status === \'measured\' ? Object.keys(readAnchors.boxes).length : -1, elements: element.getElementsByTagName(\'*\').length })',
   }],
 }]

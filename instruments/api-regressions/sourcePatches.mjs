@@ -29,10 +29,10 @@ export const sourcePatches = [{
   probe: 'api-regressions',
   file: 'packages/react/src/primitives/surface/surfaceAnchorScope.ts',
   edits: [{
-    marker: "        if (paint === null || paint.anchors.status !== 'unmeasured') deciding.current = paint\n",
+    marker: "        const holdsLastSet = paint !== null && paint.anchors.status === 'unmeasured'\n",
     replacementFor: (context) => context.fault === 'invalid-held'
-      ? "        if (paint === null || paint.anchors.status === 'measured') deciding.current = paint\n"
-      : '        deciding.current = paint\n',
+      ? "        const holdsLastSet = paint !== null && paint.anchors.status !== 'measured'\n"
+      : '        const holdsLastSet = false && paint !== null\n',
     when: (context) => context.fault === 'tilt-clears-set' || context.fault === 'invalid-held',
   }],
 }]

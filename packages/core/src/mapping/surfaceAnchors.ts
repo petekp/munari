@@ -54,11 +54,12 @@ export interface SourceUvRect {
  *   the content names no anchors.
  * - `unmeasured`: the boxes exist, but this paint could not place them. The
  *   root or an ancestor rotates, skews, mirrors or projects it (as the native
- *   pointer route poses a tilted Surface), the paint has no area, or a newer
- *   read replaced this one before it completed.
+ *   pointer route poses a tilted Surface), its client box differs from its
+ *   layout box by a transform the measurement does not read, the paint has no
+ *   area, or a newer read replaced this one before it completed.
  * - `invalid`: the content yields no set under any pose. A key is named twice
- *   or left empty, or the root's client box differs from its layout box by a
- *   transform the measurement does not read, such as `zoom`.
+ *   or left empty, or the root or an ancestor sets `zoom`, which scales the
+ *   boxes by a factor the paint does not draw.
  */
 export type SurfaceAnchorReading =
   | { readonly status: 'measured'; readonly boxes: Readonly<Record<string, SourceUvRect>> }
@@ -66,9 +67,9 @@ export type SurfaceAnchorReading =
   | { readonly status: 'invalid' }
 
 /** The reading of a paint that could not place its boxes. */
-export const UNMEASURED_ANCHORS: SurfaceAnchorReading = { status: 'unmeasured' }
+export const UNMEASURED_ANCHORS: SurfaceAnchorReading = Object.freeze({ status: 'unmeasured' })
 
-const INVALID_ANCHORS: SurfaceAnchorReading = { status: 'invalid' }
+const INVALID_ANCHORS: SurfaceAnchorReading = Object.freeze({ status: 'invalid' })
 
 /** A complete anchor set and the CSS size of the paint it describes. */
 export interface SurfaceAnchorSet<K extends string = string> {
@@ -103,8 +104,8 @@ const LAYOUT_ROUNDING_PX = 1
  * with the presented `matrix3d` (nativeRoute.ts), so a tilted Surface read
  * while it rides is the ordinary case, not the rare one.
  *
- * The keys are checked before the pose, so content that names a key twice
- * reads `invalid` flat or tilted.
+ * The keys and `zoom` are checked before the pose, so invalid content reads
+ * `invalid` flat or tilted.
  */
 export function measureSurfaceAnchors(
   root: HTMLElement,
@@ -112,25 +113,25 @@ export function measureSurfaceAnchors(
 ): SurfaceAnchorReading {
   const nodes = root.querySelectorAll<HTMLElement>(`[${SURFACE_ANCHOR_ATTRIBUTE}]`)
   const anchors: Record<string, SourceUvRect> = Object.create(null)
-  if (nodes.length === 0) return { status: 'measured', boxes: Object.freeze(anchors) }
+  if (nodes.length === 0) return Object.freeze({ status: 'measured', boxes: Object.freeze(anchors) })
   const keys = new Set<string>()
   for (const node of nodes) {
     const key = node.dataset.munariAnchor
     if (!key || keys.has(key)) return INVALID_ANCHORS
     keys.add(key)
   }
+  if (zoomed(root)) return INVALID_ANCHORS
   const [width, height] = paintedSize
   if (width <= 0 || height <= 0) return UNMEASURED_ANCHORS
   const scale = clientScale(root)
   if (!scale) return UNMEASURED_ANCHORS
   const [sx, sy] = scale
   const origin = root.getBoundingClientRect()
-  // A transform this walk does not read shows as a client box its scale does
-  // not explain. Under an ancestor's `perspective` that is a pose acting on a
-  // z offset; otherwise it is content, such as `zoom`.
+  // A transform this walk does not read, such as an ancestor's `perspective`
+  // acting on a z offset, shows as a client box its scale does not explain.
   const unexplained = Math.abs(origin.width / sx - root.offsetWidth) >= LAYOUT_ROUNDING_PX
     || Math.abs(origin.height / sy - root.offsetHeight) >= LAYOUT_ROUNDING_PX
-  if (unexplained) return underPerspective(root) ? UNMEASURED_ANCHORS : INVALID_ANCHORS
+  if (unexplained) return UNMEASURED_ANCHORS
   for (const node of nodes) {
     const key = node.dataset.munariAnchor ?? ''
     const box = node.getBoundingClientRect()
@@ -143,16 +144,16 @@ export function measureSurfaceAnchors(
       cssHeight: box.height / sy,
     })
   }
-  return { status: 'measured', boxes: Object.freeze(anchors) }
+  return Object.freeze({ status: 'measured', boxes: Object.freeze(anchors) })
 }
 
-/** Whether an ancestor of `root` sets `perspective`, which projects its z offset. */
-function underPerspective(root: HTMLElement): boolean {
+/** Whether `root` or an ancestor sets a computed `zoom` other than 1. */
+function zoomed(root: HTMLElement): boolean {
   const view = root.ownerDocument.defaultView
   if (!view) return false
-  for (let node = root.parentElement; node; node = node.parentElement) {
-    const perspective = view.getComputedStyle(node).getPropertyValue('perspective').trim()
-    if (perspective !== '' && perspective !== 'none') return true
+  for (let node: Element | null = root; node; node = node.parentElement) {
+    const zoom = Number.parseFloat(view.getComputedStyle(node).getPropertyValue('zoom'))
+    if (Number.isFinite(zoom) && zoom !== 1) return true
   }
   return false
 }

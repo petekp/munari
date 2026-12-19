@@ -116,8 +116,9 @@ function Resize(){
 }
 
 // A tilted Surface riding the native route: its host wears the presented pose
-// as a matrix3d, so a paint read then measures no anchor set (decisions.md
-// #136) and the anchored objects must hold still on the last set read flat.
+// as a matrix3d, so a paint read then reads `unmeasured` (decisions.md #136)
+// and the anchored objects must hold still on the last set read flat. A key
+// named twice under the tilt reads `invalid` and must clear them.
 const TILT_SIZE=[300,100] as const
 // ~30°/12°, the pose native-pointer's tilt uses. Manual placement while
 // tilted, because match-dom drives the quaternion every frame.
