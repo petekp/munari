@@ -57,6 +57,8 @@ export const faults = {
   'panel-field-kept-after-away': { about: 'a tweak panel field left by leaving the window keeps its element when focus comes back elsewhere in the page, so its typed steps stay in the page\'s undo history' },
   'panel-undo-leaves-field': { about: 'Undo in a tweak panel field goes on past the field\'s own steps into the page\'s other edits' },
   'panel-undo-refused': { about: 'the tweak panel refuses every Undo, so a panel field cannot undo its own typing' },
+  'panel-reset-message-dropped': { about: 'the tweak panel\'s Reset shows no "Defaults restored."' },
+  'panel-message-timed-from-press': { about: 'the tweak panel counts a message\'s 1.5 s from the press, so Reset\'s render cuts it short' },
 }
 
 const when = (fault) => (context) => context.fault === fault
@@ -79,6 +81,8 @@ export const sourcePatches = [
       { marker: '    else setAwayField(field)\n', replacement: '', when: when('panel-field-kept-after-away') },
       { marker: "document.addEventListener('beforeinput', keepUndoInField, true)", replacement: '', when: when('panel-undo-leaves-field') },
       { marker: ' && event.target !== focused) event.preventDefault()', replacement: ') event.preventDefault()', when: when('panel-undo-refused') },
+      { marker: "    flash('reset')\n", replacement: '', when: when('panel-reset-message-dropped') },
+      { marker: '    setFeedback({ kind })\n', replacement: '    setFeedback({ kind })\n    window.setTimeout(() => setFeedback(null), MESSAGE_SHOWN_MS)\n', when: when('panel-message-timed-from-press') },
     ],
   },
   {

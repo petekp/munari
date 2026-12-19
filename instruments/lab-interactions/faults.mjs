@@ -68,6 +68,8 @@ export const faultGate = {
     'panel-field-kept': fault('panel-field-kept', ['tweak panel'], /^(?=.*Undo in a field outside the tweak panel set [^;]+ value from)(?=.*Undo in a field outside the tweak panel set [^;]+ hex from)/),
     'panel-undo-leaves-field': fault('panel-undo-leaves-field', ['tweak panel'], /changed the text of a field outside the tweak panel/),
     'panel-undo-refused': fault('panel-undo-refused', ['tweak panel'], /not its own earlier/),
+    'panel-reset-message-dropped': fault('panel-reset-message-dropped', ['tweak panel'], /^(?=.*plume: Reset showed [^;]+ never "Defaults restored\.")(?=.*marble-hand: Reset showed [^;]+ never "Defaults restored\.")/),
+    'panel-message-timed-from-press': fault('panel-message-timed-from-press', ['tweak panel'], /^(?=.*plume: (the tweak panel's "Defaults restored\." cleared \d+ ms after|Reset showed [^;]+ never "Defaults restored\."))(?=.*marble-hand: (the tweak panel's "Defaults restored\." cleared \d+ ms after|Reset showed [^;]+ never "Defaults restored\."))/),
     'tweaks-drops-focus': fault('tweaks-drops-focus', ['other scenes'], /logo: pressing Enter on the tuning panel's (Tweaks|Hide) button left focus on body/),
     'bar-wordmark-starts-awake': fault('bar-wordmark-starts-awake', ['bar wordmark'], /bar wordmark: asked for \d+ frames in \d+ ms with no input/),
     'contents-rows-close': fault('contents-rows-close', ['touch targets'], /(Why|Style)'s contents on a phone: "[^"]+" takes taps across only/),

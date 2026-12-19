@@ -21,6 +21,9 @@ import './tweakPanel.css'
 
 const HEX_COLOR = /^#[0-9a-f]{6}$/i
 const PANEL_TEXT_FIELD = '.tweak-value input, .tweak-hex'
+// A message stays this long once its first frame paints. Timed from the
+// press, Reset's render cut it short (lab-interactions/tweakPanel.mjs).
+const MESSAGE_SHOWN_MS = 1500
 
 export interface TweakControl {
   readonly id: string
@@ -172,13 +175,12 @@ export function TweakPanel<T extends object>({
   onOpenChange,
 }: TweakPanelProps<T>) {
   const [open, setOpen] = useState(initiallyOpen)
-  const [feedback, setFeedback] = useState<'' | 'copied' | 'reset'>('')
+  const [feedback, setFeedback] = useState<{ kind: 'copied' | 'reset' } | null>(null)
   const [copyFallback, setCopyFallback] = useState<string | null>(null)
   const opener = useRef<HTMLButtonElement>(null)
   const closer = useRef<HTMLButtonElement>(null)
   const panel = useRef<HTMLElement>(null)
   const firstRun = useRef(true)
-  const feedbackTimeout = useRef<number | undefined>(undefined)
   const didMount = useRef(false)
 
   // Focus follows disclosure, but never on the render that mounts the
@@ -210,7 +212,21 @@ export function TweakPanel<T extends object>({
     writeStoredTuning(window.localStorage, storageKey, tuning)
   }, [tuning, storageKey])
 
-  useEffect(() => () => window.clearTimeout(feedbackTimeout.current), [])
+  // A new object per press restarts the count; a task posted from a frame
+  // callback runs after its paint.
+  useEffect(() => {
+    if (!feedback) return
+    let clear = 0
+    const shown = requestAnimationFrame(() => {
+      clear = window.setTimeout(() => {
+        clear = window.setTimeout(() => setFeedback(null), MESSAGE_SHOWN_MS)
+      })
+    })
+    return () => {
+      cancelAnimationFrame(shown)
+      clearTimeout(clear)
+    }
+  }, [feedback])
 
   // Chrome keeps one undo history per page. Undo pressed in a panel text
   // field whose own steps are spent would undo the page's last edit
@@ -234,9 +250,7 @@ export function TweakPanel<T extends object>({
   }
 
   function flash(kind: 'copied' | 'reset') {
-    setFeedback(kind)
-    window.clearTimeout(feedbackTimeout.current)
-    feedbackTimeout.current = window.setTimeout(() => setFeedback(''), 1500)
+    setFeedback({ kind })
   }
 
   async function handleCopy() {
@@ -261,7 +275,7 @@ export function TweakPanel<T extends object>({
   const titleId = `${idPrefix}-tweak-panel-title`
   const positionClass = position === 'bottom-right' ? 'tweak-panel--bottom-right' : 'tweak-panel--top-right'
   const themeClass = [positionClass, className].filter(Boolean).join(' ')
-  const footerMessage = feedback === 'copied' ? 'Copied' : feedback === 'reset' ? 'Defaults restored.' : footerHint
+  const footerMessage = feedback?.kind === 'copied' ? 'Copied' : feedback?.kind === 'reset' ? 'Defaults restored.' : footerHint
 
   return (
     <>
