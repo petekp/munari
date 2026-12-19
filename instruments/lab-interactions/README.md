@@ -15,7 +15,9 @@ refuses to a card it deletes, and flick a card toward the other column with a
 mouse and a finger. `LAB_FAULT=<name>` serves the lab with one of those
 behaviors broken (`sourcePatches.mjs`), and `npm run gate:fault --
 lab-interactions <name>` passes only when the case `faults.mjs` names catches
-it. CI runs one fault per card behavior; `ci.yml` names them. Each Flight step
+it. CI runs one fault per card behavior; `ci.yml` names them. It also runs
+every tweak panel fault, half on each `gpu-faults` runner
+(`tweakPanelFaultShard.mjs`). Each Flight step
 reports as one case named for its function in `flight.mjs`. Flight liftoff,
 landing and the crumple shadow belong to `gate:gpu-flight-handoff`. It also
 samples every frame of Logo's two renderer handoffs, from before the switch to
@@ -71,7 +73,9 @@ title. With touch emulation it also stacks Why's contents rows 8 px apart and
 fails when a link takes taps on another's box. On Plume and Marble Hand at
 1280x640, with every group of the shared tweak panel open, it presses Reset
 and fails when Reset or Copy moves while the message shows or after it
-clears. Plume's message line is empty at rest; Marble Hand's shows a hint,
+clears. It holds the task that presses Reset for 750 ms, as a slow render
+does, and fails when "Defaults restored." clears less than 1.5 s after the
+first frame that shows it. Plume's message line is empty at rest; Marble Hand's shows a hint,
 and the check narrows the panel to 200 px so that hint wraps. On
 Plume it types into a textarea it adds outside the panel, then into a panel
 number or hex field. It fails when Undo back in the textarea reverts the panel

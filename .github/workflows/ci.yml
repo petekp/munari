@@ -289,8 +289,6 @@ jobs:
       - run: npm run gate:input-regions
         if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
 
-  # gate:gpu under each of its faults, half per runner beside gpu-gates
-  # (faultShard.mjs).
   gpu-faults:
     runs-on: ubuntu-latest
     strategy:
@@ -307,6 +305,7 @@ jobs:
       - run: npm ci
       - run: npm run gate:gpu-faults -- ${{ matrix.shard }}
         timeout-minutes: 25
+      - run: node instruments/lab-interactions/tweakPanelFaultShard.mjs ${{ matrix.shard }}
 
   # WebGPU gates run serially under SwiftShader Vulkan (`WEBGPU_CHROME_ARGS`).
   # It builds the package itself rather than wait for checks, and runs

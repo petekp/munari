@@ -45,6 +45,13 @@ const MESSAGE_SHOWN_MS = 1_500
 const CLOCK_RESOLUTION_MS = 1
 // A bound for a slow runner, not a perceptual budget.
 const RESET_MESSAGE_TIMEOUT_MS = 10_000
+// How long the check holds the task that presses Reset, as a slow Reset
+// render does (main's CI run 50414639745, Marble Hand, 2026-12-18). A message
+// timed from the press then loses this much of its 1.5 s, half of it, where
+// an unheld press cost it one frame: under 10 ms on Plume (m2 Linux
+// container, 2026-12-18), too close to the bar to fail every run. A message
+// timed from its first frame loses none.
+const RESET_TASK_HOLD_MS = 750
 
 /** Undo or redo through Chromium's own editor command, as Cmd+Z or Cmd+Shift+Z sends it. */
 async function pressHistory(page, command) {
@@ -158,7 +165,7 @@ async function checkFooterHolds(page, scene, hint, problems) {
   // it. So the shown time has a lower bound that allows nothing for runner
   // speed. A rAF timestamp would not do: it is the frame's scheduled
   // time, which can come before the render Reset causes.
-  await page.$eval('.tweak-panel-actions button', (reset) => {
+  await page.$eval('.tweak-panel-actions button', (reset, holdMs) => {
     const status = document.querySelector('.tweak-panel-footer [role="status"]')
     const record = { frames: 0, texts: [status?.textContent ?? null], shown: null, clearedAt: null }
     window.__tweakResetMessage = record
@@ -184,7 +191,9 @@ async function checkFooterHolds(page, scene, hint, problems) {
     }
     requestAnimationFrame(sample)
     reset.click()
-  })
+    const heldUntil = performance.now() + holdMs
+    while (performance.now() < heldUntil) { /* the slow Reset task */ }
+  }, RESET_TASK_HOLD_MS)
   await page.waitForFunction(() => window.__tweakResetMessage.clearedAt !== null, { timeout: RESET_MESSAGE_TIMEOUT_MS })
     .catch(() => {})
   await page.waitForFunction((hint) => (document.querySelector('.tweak-panel-footer [role="status"]')?.textContent ?? null) === hint,
