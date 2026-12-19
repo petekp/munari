@@ -51,7 +51,7 @@ export async function anchorTiltCase(page){
   await page.evaluate(()=>window.__apiRegression.setTilt(true))
   await page.waitForFunction(`(${poseOf})()==='tilted'`,{timeout:5000})
   await frameWait(page)
-  const tilted=await page.evaluate(async({poseSource,answerFrames})=>{
+  const tilted=await page.evaluate(async({poseSource,answerFrames,settleFrames})=>{
     const p=window.__apiRegression,pose=new Function(`return (${poseSource})()`)
     const frame=()=>new Promise(resolve=>requestAnimationFrame(resolve))
     const blue=()=>{const [r=0,,b=0]=p.centerPixel;return b>180&&r<80}
