@@ -10,20 +10,24 @@ import { createRasterizedSource, surfaceAnchorSet, type DomPaintReceipt, type So
 import { handCranked, installRasterContext } from '../paint/captureEngineHarnesses'
 
 const paint = (
-  boxes: Readonly<Record<string, SourceUvRect>> | 'unmeasured' | 'invalid',
+  anchors: SurfaceAnchorReading,
   width = 200,
   height = 100,
 ): DomPaintReceipt =>
   Object.freeze({
     frame: Object.freeze({ sourceId: 7, generation: 1 }),
     paintedSize: Object.freeze([width, height] as const),
-    anchors: typeof boxes === 'string' ? { status: boxes } : { status: 'measured', boxes },
+    anchors,
     storeSize: Object.freeze([width * 2, height * 2] as const),
     boxStore: Object.freeze([width * 2, height * 2] as const),
     changesDuringPaint: 0,
     readAt: null,
     read: 1,
   })
+
+const measured = (boxes: Readonly<Record<string, SourceUvRect>>): SurfaceAnchorReading => ({ status: 'measured', boxes })
+const UNMEASURED: SurfaceAnchorReading = { status: 'unmeasured' }
+const INVALID: SurfaceAnchorReading = { status: 'invalid' }
 
 const node = (key: string, rect: DOMRect) => {
   const el = document.createElement('div')
@@ -169,7 +173,7 @@ describe('the anchors a paint measures', () => {
   it('keeps a key named like an Object member as the record\'s own entry', async () => {
     const anchors = boxesOf(await painted(root([node('__proto__', new DOMRect(60, 45, 80, 40))])))
     expect(Object.hasOwn(anchors, '__proto__')).toBe(true)
-    expect(surfaceAnchorSet(paint({}), ['toString'])).toBeNull()
+    expect(surfaceAnchorSet(paint(measured({})), ['toString'])).toBeNull()
   })
 
   it('answers content that names no anchors with an empty record', async () => {
@@ -217,18 +221,18 @@ describe('the anchors a paint measures', () => {
 
 describe('an anchor set is one paint\'s, whole or not at all', () => {
   it('pairs the listed anchors with the painted size of the same paint', () => {
-    const painted = paint({ meter: rect(0.1), readout: rect(0.5) }, 288, 122)
+    const painted = paint(measured({ meter: rect(0.1), readout: rect(0.5) }), 288, 122)
     const set = surfaceAnchorSet(painted, ['meter'] as const)
     expect(set?.anchors).toEqual({ meter: rect(0.1) })
     expect(set?.paintedSize).toBe(painted.paintedSize)
   })
 
   it('rejects a paint missing a listed key, keeping none of the ones it holds', () => {
-    expect(surfaceAnchorSet(paint({ meter: rect(0.1) }), ['meter', 'readout'] as const)).toBeNull()
+    expect(surfaceAnchorSet(paint(measured({ meter: rect(0.1) })), ['meter', 'readout'] as const)).toBeNull()
   })
 
   it('yields no set from a paint that could not place its boxes or whose content is invalid', () => {
-    expect(surfaceAnchorSet(paint('unmeasured'), [] as const)).toBeNull()
-    expect(surfaceAnchorSet(paint('invalid'), [] as const)).toBeNull()
+    expect(surfaceAnchorSet(paint(UNMEASURED), [] as const)).toBeNull()
+    expect(surfaceAnchorSet(paint(INVALID), [] as const)).toBeNull()
   })
 })
