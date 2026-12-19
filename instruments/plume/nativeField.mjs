@@ -123,9 +123,9 @@ export async function verifyTraceAndEmptying(page, text, trace) {
 // a field typed in keeps its focus. Redo pressed first leaves the field
 // empty. After a letter typed into the emptied field, the field takes Undo,
 // Redo and Undo, and no more: a kept history takes a fourth press with no
-// visible change. Chrome keeps one undo history per page, so that press
-// goes to the panel's last-edited number, which changes nothing while the
-// panel is hidden (M2, 2026-12-17).
+// visible change. Chrome keeps one undo history per page, and the panel
+// replaces a field when focus leaves it, which drops that field's steps, so
+// the fourth press reaches no element: not the panel's last-edited number.
 export async function verifyEmptyHistory(page) {
   await enterText(page, text)
   await watchEmptied(page)
@@ -153,7 +153,7 @@ export async function verifyEmptyHistory(page) {
   }
   const history = await page.evaluate(() => window.__plumeHistory())
   requireThat(history.field === 3, `Undo reached the field's text from before the page emptied it: ${JSON.stringify(history)}`)
-  requireThat(history.other > 0, `Undo past the field's steps reached no other element: ${JSON.stringify(history)}`)
+  requireThat(history.other === 0, `Undo past the field's steps reached the tweak panel or another element: ${JSON.stringify(history)}`)
   await enterText(page, text)
   await watchEmptied(page)
   await waitForEmptied(page)
