@@ -1,7 +1,8 @@
 // The tweak panel part of gate:lab-interactions: the lab's shared tuning
 // panel (components/tweakPanel.tsx) keeps its footer buttons still while a
-// message shows, keeps the message for its full time once a frame shows it,
-// and keeps its fields out of Chrome's page-wide undo history.
+// message or the copy fallback shows, keeps the message for its full time
+// once a frame shows it, and keeps its fields out of Chrome's page-wide undo
+// history.
 //
 // The message's 1.5 s once started at the press, so the render Reset caused
 // came out of it, and a Reset task that ran past 1.5 s cleared the message
@@ -19,7 +20,10 @@
 // Undo in a scene's own text field went on past that field's steps and
 // reverted the panel's last typed number, and Undo in a panel number undid
 // the scene's text (Plume, m2, 2026-12-17). This part types into a textarea it
-// adds outside the panel, as a scene's own field.
+// adds outside the panel, as a scene's own field. tweakCopyFallback.mjs checks
+// the dialog that shows the values when the clipboard refuses Copy.
+
+import { checkCopyFallback } from './tweakCopyFallback.mjs'
 
 // The window the shift was measured in. checkFooterHolds requires the open
 // panel to fill it, so the footer sits at the bottom.
@@ -316,8 +320,8 @@ async function checkWindowBlurKeepsField(browser, page, scene, field, problems) 
 /**
  * Runs the tweak panel checks on each of `scenes`, returning the problems
  * found. Each entry names a scene, whether its panel fields get the Undo
- * checks, and whether its footer shows a hint; every scene gets the footer
- * check.
+ * checks, and whether its footer shows a hint; every scene gets the copy
+ * fallback and footer checks.
  */
 export async function walkTweakPanel({ browser, port, scenes }) {
   const problems = []
@@ -338,6 +342,7 @@ export async function walkTweakPanel({ browser, port, scenes }) {
           problems.push(`${scene}: the tweak panel has no hex color field, so its Undo and window-blur checks did not run`)
         }
       }
+      await checkCopyFallback(page, scene, problems, READY_TIMEOUT_MS)
       await checkFooterHolds(page, scene, hint, problems)
     } catch (error) {
       problems.push(`${scene}: the tweak panel check stopped: ${error.message}`)

@@ -341,7 +341,22 @@
 }
 
 .tweak-panel-copy-fallback {
-  margin: var(--m-s2) 0 0;
+  box-sizing: border-box;
+  width: min(420px, calc(100vw - 32px));
+  margin: auto;
+  padding: var(--m-s3);
+  border: 1px solid var(--m-ink);
+  background: var(--m-paper);
+  color: var(--m-ink);
+  font: 400 13px/1.4 var(--m-sans);
+}
+
+.tweak-panel-copy-fallback::backdrop {
+  background: rgb(0 0 0 / 0.25);
+}
+
+.tweak-panel-copy-fallback .tweak-panel-actions {
+  margin-top: var(--m-s2);
 }
 
 .tweak-panel-copy-fallback p {

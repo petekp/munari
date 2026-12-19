@@ -16,6 +16,7 @@
 // (presets, mode switches, effect toggles).
 
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
+import { CopyFallbackDialog } from './CopyFallbackDialog'
 import { CHECK_MARK, CHEVRON } from './system'
 import './tweakPanel.css'
 
@@ -257,7 +258,6 @@ export function TweakPanel<T extends object>({
     const snippet = serializeTweakValues(tuning)
     try {
       await navigator.clipboard.writeText(snippet)
-      setCopyFallback(null)
       flash('copied')
     } catch {
       setCopyFallback(snippet)
@@ -350,16 +350,8 @@ export function TweakPanel<T extends object>({
             <span role="status">{footerMessage}</span>
             {footerHint ? <span className="tweak-panel-feedback-room" aria-hidden="true">{footerHint}</span> : null}
           </p>
-          {copyFallback ? (
-            <div className="tweak-panel-copy-fallback">
-              <p>Clipboard access is unavailable here. Copy manually:</p>
-              <textarea
-                readOnly
-                value={copyFallback}
-                aria-label={`${title} values`}
-                onFocus={(event) => event.currentTarget.select()}
-              />
-            </div>
+          {copyFallback !== null ? (
+            <CopyFallbackDialog values={copyFallback} label={`${title} values`} idPrefix={idPrefix} onClose={() => setCopyFallback(null)} />
           ) : null}
         </footer>
       </aside>

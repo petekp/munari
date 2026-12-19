@@ -3,7 +3,11 @@
 // under LAB_FAULT, so the case that catches each fault can be shown to fail
 // (faults.mjs says which).
 // sourcePatches.test.ts checks each marker against its file.
+
+import { tweakPanelFaults, tweakPanelPatches } from './tweakPanelPatches.mjs'
+
 export const faults = {
+  ...tweakPanelFaults,
   'one-flight': { about: 'a press on a card while another card is in the air lifts nothing, as when the board had a single flight' },
   'flat-stack': { about: 'airborne cards all fly at one depth, so the card the hand touched last can draw under another' },
   'outside-press-acts': { about: 'a press outside a floating card reaches what it pressed and leaves the card floating' },
@@ -49,42 +53,14 @@ export const faults = {
   'surface-capture-off': { about: 'a Surface press does not capture the pointer, so a drag stops reaching the pressed control when it leaves the slab' },
   'surface-touch-blocks-scroll': { about: 'a touch press on Surface content that allows panning is held as if it allowed none, so a swipe on a dial label never scrolls the page' },
   'rest-keeps-drawing': { about: 'useRestClock keeps its work claim after the clock rests, so the canvas draws every frame at rest' },
-  'panel-message-shifts': { about: 'the tweak panel adds its message line only while a message shows, so Reset and Copy move' },
-  'panel-hint-room-dropped': { about: 'the tweak panel\'s message line keeps one line of height, so a shorter message replacing a wrapped hint moves Reset and Copy' },
-  'panel-undo-any-control': { about: 'the tweak panel refuses Undo while any of its controls has focus, so Undo after pressing Reset cannot undo a scene\'s text' },
-  'panel-field-kept': { about: 'a tweak panel field keeps its element when focus leaves, so its typed steps stay in the page\'s undo history' },
-  'panel-number-field-kept': { about: 'a tweak panel number field keeps its element when focus leaves, so its typed steps stay in the page\'s undo history' },
-  'panel-field-kept-after-away': { about: 'a tweak panel field left by leaving the window keeps its element when focus comes back elsewhere in the page, so its typed steps stay in the page\'s undo history' },
-  'panel-undo-leaves-field': { about: 'Undo in a tweak panel field goes on past the field\'s own steps into the page\'s other edits' },
-  'panel-undo-refused': { about: 'the tweak panel refuses every Undo, so a panel field cannot undo its own typing' },
-  'panel-reset-message-dropped': { about: 'the tweak panel\'s Reset shows no "Defaults restored."' },
-  'panel-message-timed-from-press': { about: 'the tweak panel counts a message\'s 1.5 s from the press, so Reset\'s render cuts it short' },
 }
 
 const when = (fault) => (context) => context.fault === fault
 
 const touchTargetArea = "  :is(.m-link--nav, .m-touch-target)::after { content: ''; position: absolute; z-index: -1; inset: min(0px, (100% - 44px) / 2); }\n"
 
-const tweakPanel = 'apps/lab/src/components/tweakPanel.tsx'
-
 export const sourcePatches = [
-  {
-    probe: 'lab-interactions',
-    file: tweakPanel,
-    edits: [
-      { marker: '<p className="tweak-panel-feedback">', replacement: '{footerMessage ? <p className="tweak-panel-feedback">', when: when('panel-message-shifts') },
-      { marker: '            {footerHint ? <span className="tweak-panel-feedback-room" aria-hidden="true">{footerHint}</span> : null}\n          </p>', replacement: '            {footerHint ? <span className="tweak-panel-feedback-room" aria-hidden="true">{footerHint}</span> : null}\n          </p> : null}', when: when('panel-message-shifts') },
-      { marker: '{footerHint ? <span className="tweak-panel-feedback-room" aria-hidden="true">{footerHint}</span> : null}', replacement: '', when: when('panel-hint-room-dropped') },
-      { marker: ' && focused.matches(PANEL_TEXT_FIELD)', replacement: '', when: when('panel-undo-any-control') },
-      { marker: 'if (document.hasFocus()) setGeneration((current) => current + 1)', replacement: 'if (document.hasFocus()) return', when: when('panel-field-kept') },
-      { marker: '            key={fieldKey}\n            type="number"', replacement: '            type="number"', when: when('panel-number-field-kept') },
-      { marker: '    else setAwayField(field)\n', replacement: '', when: when('panel-field-kept-after-away') },
-      { marker: "document.addEventListener('beforeinput', keepUndoInField, true)", replacement: '', when: when('panel-undo-leaves-field') },
-      { marker: ' && event.target !== focused) event.preventDefault()', replacement: ') event.preventDefault()', when: when('panel-undo-refused') },
-      { marker: "    flash('reset')\n", replacement: '', when: when('panel-reset-message-dropped') },
-      { marker: '    setFeedback({ kind })\n', replacement: '    setFeedback({ kind })\n    window.setTimeout(() => setFeedback(null), MESSAGE_SHOWN_MS)\n', when: when('panel-message-timed-from-press') },
-    ],
-  },
+  ...tweakPanelPatches,
   {
     probe: 'lab-interactions',
     file: 'packages/react/src/primitives/surface/surfacePointerCapture.ts',
