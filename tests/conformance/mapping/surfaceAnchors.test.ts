@@ -103,7 +103,32 @@ describe('the anchors a paint measures', () => {
     expect(await painted(content)).toBeNull()
   })
 
-  it('refuses content measured under a transform that changes its size', async () => {
+  const under = (transform: string, content: HTMLElement) => {
+    const host = document.createElement('div')
+    host.style.transform = transform
+    host.append(content)
+    document.body.append(host)
+    return content
+  }
+
+  it('undoes an ancestor\'s translation and positive scale exactly', async () => {
+    const content = under(
+      'matrix3d(2, 0, 0, 0, 0, 2, 0, 0, 0, 0, 1, 0, 30, 40, 7, 1)',
+      root([node('meter', new DOMRect(110, 90, 160, 80))], new DOMRect(10, 20, 400, 200), [200, 100]),
+    )
+    const meter = (await painted(content))?.meter
+    expect(meter?.uMin).toBeCloseTo(0.25, 12)
+    expect(meter?.vMax).toBeCloseTo(1 - 35 / 100, 12)
+    expect(meter?.cssWidth).toBe(80)
+    expect(meter?.cssHeight).toBe(40)
+  })
+
+  it('refuses content under a rotation, whose client rects bound a turned box', async () => {
+    const content = under('matrix(0.966, 0.259, -0.259, 0.966, 0, 0)', root([node('meter', new DOMRect(60, 45, 80, 40))]))
+    expect(await painted(content)).toBeNull()
+  })
+
+  it('refuses content whose client size its transforms do not explain', async () => {
     const content = root([node('meter', new DOMRect(60, 45, 80, 40))], new DOMRect(10, 20, 240, 120), [200, 100])
     expect(await painted(content)).toBeNull()
   })

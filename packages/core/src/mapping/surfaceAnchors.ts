@@ -28,6 +28,7 @@
 // each read (domTextureSource.ts); the binding owns which paint is drawn.
 
 import type { DomPaintReceipt } from '../paint/domPaintReceipt'
+import { affineIsMatchable, parseTransformMatrix } from './domRect'
 
 /**
  * One anchor's box in normalized, unmirrored source-texture space, origin
@@ -56,12 +57,12 @@ export interface SurfaceAnchorSet<K extends string = string> {
 export const SURFACE_ANCHOR_ATTRIBUTE = 'data-munari-anchor'
 
 /**
- * How far a root's client box may differ from its layout box and still be
- * read as unposed. `offsetWidth` and `offsetHeight` are whole px (CSSOM
+ * How far a root's client box, with its ancestors' scale undone, may differ
+ * from its layout box. `offsetWidth` and `offsetHeight` are whole px (CSSOM
  * View), so an unposed box of 400.5 px reads 400 or 401 there and 400.5
  * from its rect.
  */
-const UNPOSED_TOLERANCE_PX = 1
+const LAYOUT_ROUNDING_PX = 1
 
 /**
  * Every named box under `root`, as laid out now, in a paint of `paintedSize`
@@ -69,12 +70,17 @@ const UNPOSED_TOLERANCE_PX = 1
  * paint's receipt carries, so it is true of the pixels even when the root's
  * own layout box differs from the box the paint holds.
  *
+ * Client rects carry every transform on `root` and above it, and the paint
+ * draws none of them. Translation and positive scale are undone exactly.
+ * Rotation, skew, mirroring and perspective are not: a client rect under a
+ * tilt is the bound of a projected quad, which no division turns back into
+ * the box the paint drew. The native pointer route poses the parked host
+ * with the presented `matrix3d` (nativeRoute.ts), so a tilted Surface read
+ * while it rides is the ordinary case, not the rare one.
+ *
  * `null` when a key is named twice, the paint has no area, or `root` stands
- * under a transform that changes its size: no set can be true of that
- * paint. The native pointer route poses the parked host with the presented
- * `matrix3d` (nativeRoute.ts), and a client rect under a tilt is the bound
- * of a projected quad, which no division turns back into the box the paint
- * drew. An empty record means the content names no anchors.
+ * under a transform that cannot be undone: no set can be true of that
+ * paint. An empty record means the content names no anchors.
  */
 export function measureSurfaceAnchors(
   root: HTMLElement,
@@ -85,24 +91,87 @@ export function measureSurfaceAnchors(
   if (nodes.length === 0) return Object.freeze(anchors)
   const [width, height] = paintedSize
   if (width <= 0 || height <= 0) return null
+  const scale = clientScale(root)
+  if (!scale) return null
+  const [sx, sy] = scale
   const origin = root.getBoundingClientRect()
-  const posed = Math.abs(origin.width - root.offsetWidth) >= UNPOSED_TOLERANCE_PX
-    || Math.abs(origin.height - root.offsetHeight) >= UNPOSED_TOLERANCE_PX
-  if (posed) return null
+  // A transform this walk does not read, such as `zoom` or an ancestor's
+  // `perspective` acting on a z offset, shows as a client box its scale
+  // does not explain.
+  const unexplained = Math.abs(origin.width / sx - root.offsetWidth) >= LAYOUT_ROUNDING_PX
+    || Math.abs(origin.height / sy - root.offsetHeight) >= LAYOUT_ROUNDING_PX
+  if (unexplained) return null
   for (const node of nodes) {
     const key = node.dataset.munariAnchor
     if (!key || Object.hasOwn(anchors, key)) return null
     const box = node.getBoundingClientRect()
     anchors[key] = Object.freeze({
-      uMin: (box.left - origin.left) / width,
-      vMin: 1 - (box.bottom - origin.top) / height,
-      uMax: (box.right - origin.left) / width,
-      vMax: 1 - (box.top - origin.top) / height,
-      cssWidth: box.width,
-      cssHeight: box.height,
+      uMin: (box.left - origin.left) / sx / width,
+      vMin: 1 - (box.bottom - origin.top) / sy / height,
+      uMax: (box.right - origin.left) / sx / width,
+      vMax: 1 - (box.top - origin.top) / sy / height,
+      cssWidth: box.width / sx,
+      cssHeight: box.height / sy,
     })
   }
   return Object.freeze(anchors)
+}
+
+/**
+ * Client px per layout px along each axis, composed over `root` and every
+ * ancestor, or null when any of them rotates, skews, mirrors or projects.
+ * Only the scale is needed: both ends of every measured offset carry the
+ * same translation.
+ */
+function clientScale(root: HTMLElement): readonly [number, number] | null {
+  const view = root.ownerDocument.defaultView
+  if (!view) return null
+  let sx = 1
+  let sy = 1
+  for (let node: Element | null = root; node; node = node.parentElement) {
+    const style = view.getComputedStyle(node)
+    const matrix = planarScale(style.getPropertyValue('transform'))
+    const scale = individualScale(style.getPropertyValue('scale'))
+    const rotate = style.getPropertyValue('rotate').trim()
+    const rotated = rotate !== '' && rotate !== 'none'
+    if (!matrix || !scale || rotated) return null
+    sx *= matrix[0] * scale[0]
+    sy *= matrix[1] * scale[1]
+  }
+  return [sx, sy]
+}
+
+/**
+ * The x and y scale of a computed `transform` that only translates and
+ * scales the z = 0 plane, or null. Chrome serializes a transform as
+ * `matrix3d` whenever any 3D entry is set, as the native route's pose is,
+ * so a `matrix3d` whose plane mapping is affine and axis-aligned counts.
+ */
+function planarScale(value: string): readonly [number, number] | null {
+  const text = value.trim()
+  const match = /^matrix3d\(([^)]*)\)$/.exec(text)
+  if (!match?.[1]) {
+    const matrix = parseTransformMatrix(text)
+    return matrix && affineIsMatchable(matrix) ? [matrix.a, matrix.d] : null
+  }
+  const entries = match[1].split(',').map(Number)
+  const at = (index: number) => entries[index] ?? Number.NaN
+  if (entries.length !== 16 || entries.some((entry) => !Number.isFinite(entry))) return null
+  // Column-major: x' = m0·x + m4·y + m12, y' = m1·x + m5·y + m13,
+  // z' = m2·x + m6·y + m14, w = m3·x + m7·y + m15 for a point at z = 0.
+  const axisAligned = at(1) === 0 && at(4) === 0 && at(0) > 0 && at(5) > 0
+  const flat = at(2) === 0 && at(6) === 0 && at(3) === 0 && at(7) === 0 && at(15) > 0
+  return axisAligned && flat ? [at(0) / at(15), at(5) / at(15)] : null
+}
+
+/** A computed `scale` as x and y factors, or null when either is not positive. */
+function individualScale(value: string): readonly [number, number] | null {
+  const text = value.trim()
+  if (text === '' || text === 'none') return [1, 1]
+  const factors = text.split(/\s+/).map((part) => part.endsWith('%') ? Number.parseFloat(part) / 100 : Number(part))
+  const x = factors[0] ?? Number.NaN
+  const y = factors[1] ?? x
+  return x > 0 && y > 0 ? [x, y] : null
 }
 
 /**
@@ -115,7 +184,7 @@ export function surfaceAnchorSet<K extends string>(
 ): SurfaceAnchorSet<K> | null {
   const measured = paint.anchors
   if (!measured) return null
-  const anchors: Partial<Record<K, SourceUvRect>> = {}
+  const anchors: Partial<Record<K, SourceUvRect>> = Object.create(null)
   for (const key of required) {
     const rect = Object.hasOwn(measured, key) ? measured[key] : undefined
     if (rect) anchors[key] = rect
@@ -128,5 +197,5 @@ function holdsEvery<K extends string>(
   anchors: Partial<Record<K, SourceUvRect>>,
   required: readonly K[],
 ): anchors is Record<K, SourceUvRect> {
-  return required.every((key) => anchors[key] !== undefined)
+  return required.every((key) => Object.hasOwn(anchors, key))
 }

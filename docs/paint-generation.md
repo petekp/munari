@@ -30,6 +30,7 @@ explains what each boundary establishes.
 Custom capture pipelines read the same `anchors` field from
 `currentPaint()` or `subscribePaint()`, and `surfaceAnchorSet` from
 `/advanced` picks a required set out of a receipt. A key named twice leaves
-the receipt's `anchors` null, and so does content read while a transform,
-such as the native pointer route's pose, changes its client size. A missing
+the receipt's `anchors` null. So does content read under a rotation, skew,
+mirror or perspective, such as a tilted Surface's native pointer pose;
+translation and positive scale are undone. A missing
 required key yields no set: the set is one transaction, never a partial one.

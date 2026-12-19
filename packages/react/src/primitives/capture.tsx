@@ -22,8 +22,8 @@ export interface CaptureFrame {
   /**
    * Each `data-munari-anchor` box in CSS pixels from the frame's top left, by
    * name, measured when this frame's paint read the DOM. `null` means the
-   * content named a key twice or stood under a transform that changed its
-   * size; an empty map means it names no anchors.
+   * content named a key twice or stood under a rotation, skew, mirror or
+   * perspective; an empty map means it names no anchors.
    */
   readonly anchors:Readonly<Record<string,Readonly<{x:number;y:number;width:number;height:number}>>>|null
 }
