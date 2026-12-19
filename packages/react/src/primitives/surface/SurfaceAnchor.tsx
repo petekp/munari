@@ -54,7 +54,8 @@ export function useSurfaceAnchorBox(): SurfaceAnchorBox | null {
 }
 
 function boxOf(scope: SurfaceAnchorScope, name: string): SourceUvRect | null {
-  return scope.paint()?.anchors?.[name] ?? null
+  const anchors = scope.paint()?.anchors
+  return anchors && Object.hasOwn(anchors, name) ? anchors[name] ?? null : null
 }
 
 export function SurfaceAnchor({ name, offset = 0, children }: SurfaceAnchorProps) {

@@ -2,7 +2,7 @@
 
 Numbered rules that govern Munari today, grouped by area. Each rule states the current constraint. A measured rule keeps the number that justifies it. Git history keeps earlier versions and the evidence behind them. Terms follow the glossary in [CONTEXT.md](../CONTEXT.md).
 
-Code cites a rule as `decisions.md #N`, and this index maps the number to its file. Numbers are permanent. A retired number is never reused. A new decision takes the next free number, #136, in the file for its area, and gets a row here.
+Code cites a rule as `decisions.md #N`, and this index maps the number to its file. Numbers are permanent. A retired number is never reused. A new decision takes the next free number, #137, in the file for its area, and gets a row here.
 
 Changing a rule needs evidence and matching changes to its owning tests (#2). Browser facts and how they were measured live in [platform.md](platform.md).
 
@@ -17,6 +17,7 @@ Changing a rule needs evidence and matching changes to its owning tests (#2). Br
 | Density and the pixel grid | [decisions/density.md](decisions/density.md) |
 | Surface API and presentation evidence | [decisions/surface.md](decisions/surface.md) |
 | Surface status | [decisions/status.md](decisions/status.md) |
+| Surface anchors | [decisions/anchors.md](decisions/anchors.md) |
 | When a SurfaceCanvas draws | [decisions/canvas-frames.md](decisions/canvas-frames.md) |
 | Removing a Surface from its canvas | [decisions/surface-removal.md](decisions/surface-removal.md) |
 | Surface chrome: radii, outlines and shadows | [decisions/chrome.md](decisions/chrome.md) |
@@ -180,3 +181,4 @@ Changing a rule needs evidence and matching changes to its owning tests (#2). Br
 | <a id="133"></a>[#133](decisions/press.md#133) | A lift does not move pressed Surface content while the page shows |
 | <a id="134"></a>[#134](decisions/pipelines.md#134) | A texture released on a SurfaceCanvas is freed once the canvas cannot draw it |
 | <a id="135"></a>[#135](decisions/environment.md#135) | One claim decides a scene's environment, and a bake never draws a pipeline it has not built |
+| <a id="136"></a>[#136](decisions/anchors.md#136) | A paint measures its anchors when it reads the DOM, and a consumer reads them with that paint's size |

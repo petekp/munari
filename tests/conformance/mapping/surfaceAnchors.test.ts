@@ -32,10 +32,12 @@ const node = (key: string, rect: DOMRect) => {
   return el
 }
 
-const root = (nodes: HTMLElement[], rect = new DOMRect(10, 20, 200, 100)) => {
+const root = (nodes: HTMLElement[], rect = new DOMRect(10, 20, 200, 100), layout = [rect.width, rect.height]) => {
   const el = document.createElement('div')
   el.append(...nodes)
   el.getBoundingClientRect = () => rect
+  Object.defineProperty(el, 'offsetWidth', { value: layout[0] })
+  Object.defineProperty(el, 'offsetHeight', { value: layout[1] })
   return el
 }
 
@@ -99,6 +101,17 @@ describe('the anchors a paint measures', () => {
     // second's place with nothing reporting a change.
     const content = root([node('meter', new DOMRect(0, 0, 10, 10)), node('meter', new DOMRect(50, 0, 10, 10))])
     expect(await painted(content)).toBeNull()
+  })
+
+  it('refuses content measured under a transform that changes its size', async () => {
+    const content = root([node('meter', new DOMRect(60, 45, 80, 40))], new DOMRect(10, 20, 240, 120), [200, 100])
+    expect(await painted(content)).toBeNull()
+  })
+
+  it('keeps a key named like an Object member as the record\'s own entry', async () => {
+    const anchors = await painted(root([node('__proto__', new DOMRect(60, 45, 80, 40))]))
+    expect(anchors && Object.hasOwn(anchors, '__proto__')).toBe(true)
+    expect(surfaceAnchorSet(paint({}), ['toString'])).toBeNull()
   })
 
   it('answers content that names no anchors with an empty record', async () => {

@@ -14,7 +14,7 @@ content. Each paint measures every `data-munari-anchor` box at the instant it
 reads the DOM, and its `DomPaintReceipt` carries those boxes in `anchors`,
 beside the `paintedSize` they are normalized to. The binding hands out the
 anchors of the paint drawn on the mesh, so `useSurfaceAnchorSet()` returns
-anchors and painted size from that one paint (decisions/surface.md #134).
+anchors and painted size from that one paint (decisions.md #134).
 Anchors are normalized unmirrored source UVs. Keys reject selector-order
 drift when controls are inserted or reordered.
 Position follows the Surface projection; physical hardware size stays in
@@ -30,5 +30,6 @@ explains what each boundary establishes.
 Custom capture pipelines read the same `anchors` field from
 `currentPaint()` or `subscribePaint()`, and `surfaceAnchorSet` from
 `/advanced` picks a required set out of a receipt. A key named twice leaves
-the receipt's `anchors` null, and a missing required key yields no set: the
-set is one transaction, never a partial one.
+the receipt's `anchors` null, and so does content read while a transform,
+such as the native pointer route's pose, changes its client size. A missing
+required key yields no set: the set is one transaction, never a partial one.

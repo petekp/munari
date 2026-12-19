@@ -12,8 +12,8 @@ export interface DomPaintReceipt {
   /**
    * Every `data-munari-anchor` box, measured when this paint read the DOM,
    * in this paint's uv space (`measureSurfaceAnchors`). Null when the
-   * content named a key twice. Pair it with this receipt's `paintedSize`,
-   * never with another paint's.
+   * content named a key twice or stood under a transform that changed its
+   * size. Pair it with this receipt's `paintedSize`, never another paint's.
    */
   readonly anchors: Readonly<Record<string, SourceUvRect>> | null
   readonly storeSize: readonly [number, number]

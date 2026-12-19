@@ -2,7 +2,7 @@
 // of the DOM.
 //
 // Every paint measures each `data-munari-anchor` box when it reads the DOM
-// and stamps the boxes on its receipt (decisions/surface.md #134). That is a
+// and stamps the boxes on its receipt (decisions.md #134). That is a
 // subtree query on every paint, and a rect read per anchor where there are
 // anchors. This probe times the measurement inside the served library, per
 // read, in lab scenes with anchors and without, on both capture engines,
