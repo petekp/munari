@@ -11,11 +11,17 @@ import {ANSWER_MS,frameWait,pause,read} from './pageSteps.mjs'
 import {dockInSizeContainer} from './dockCase.mjs'
 import {clipCase} from './clipCase.mjs'
 import {handleSwitchCase} from './handleSwitchCase.mjs'
+import {sourcePatchPlugin} from '../sourcePatches.mjs'
+import {faults,sourcePatches} from './sourcePatches.mjs'
 
 const output=path.resolve(process.env.API_PROOF_OUTPUT??path.join(tmpdir(),'munari-api/regressions'))
 await mkdir(output,{recursive:true})
 const chrome=findChrome()
 assert.ok(chrome,'Chrome is required')
+// API_REGRESSIONS_FAULT serves the library with one part broken
+// (sourcePatches.mjs); the case that guards it must then fail.
+const fault=process.env.API_REGRESSIONS_FAULT
+if(fault&&!Object.hasOwn(faults,fault))throw new Error(`API_REGRESSIONS_FAULT must be one of ${Object.keys(faults).join(', ')}`)
 const sourceRoot=process.env.API_SOURCE_ROOT&&path.resolve(process.env.API_SOURCE_ROOT)
 const alias=sourceRoot?[
   {find:/^@petepetrash\/munari$/,replacement:path.join(sourceRoot,'packages/react/src/index.ts')},
@@ -23,7 +29,7 @@ const alias=sourceRoot?[
   {find:'@petepetrash/munari/style.css',replacement:path.join(sourceRoot,'packages/react/src/style.css')},
   {find:'@munari/core',replacement:path.join(sourceRoot,'packages/core/src/index.ts')},
 ]:[]
-const server=await createServer({configFile:false,root:import.meta.dirname,cacheDir:path.join(output,'.vite'),resolve:{alias,dedupe:['react','react-dom','three','@react-three/fiber']},server:{host:'127.0.0.1',port:0,fs:{allow:[path.resolve(import.meta.dirname,'../..'),...(sourceRoot?[sourceRoot]:[])]}},esbuild:{jsx:'automatic'},logLevel:'warn'})
+const server=await createServer({configFile:false,root:import.meta.dirname,cacheDir:path.join(output,'.vite'),resolve:{alias,dedupe:['react','react-dom','three','@react-three/fiber']},server:{host:'127.0.0.1',port:0,fs:{allow:[path.resolve(import.meta.dirname,'../..'),...(sourceRoot?[sourceRoot]:[])]}},esbuild:{jsx:'automatic'},plugins:[sourcePatchPlugin('api-regressions-fault',sourcePatches,()=>({fault}))],logLevel:'warn'})
 await server.listen()
 const url=`http://127.0.0.1:${server.httpServer.address().port}`
 const results=[]

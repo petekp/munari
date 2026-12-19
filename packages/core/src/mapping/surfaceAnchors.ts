@@ -103,10 +103,15 @@ export function surfaceAnchorSet<K extends string>(
   const anchors: Partial<Record<K, SourceUvRect>> = {}
   for (const key of required) {
     const rect = measured[key]
-    if (!rect) return null
-    anchors[key] = rect
+    if (rect) anchors[key] = rect
   }
-  // SAFETY: the loop above returns unless every required key was copied.
-  const complete = anchors as Record<K, SourceUvRect>
-  return Object.freeze({ anchors: Object.freeze(complete), paintedSize: paint.paintedSize })
+  if (!holdsEvery(anchors, required)) return null
+  return Object.freeze({ anchors: Object.freeze(anchors), paintedSize: paint.paintedSize })
+}
+
+function holdsEvery<K extends string>(
+  anchors: Partial<Record<K, SourceUvRect>>,
+  required: readonly K[],
+): anchors is Record<K, SourceUvRect> {
+  return required.every((key) => anchors[key] !== undefined)
 }
