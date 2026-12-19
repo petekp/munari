@@ -2,17 +2,18 @@
 // edge, drawn from a small screen-mapped picture of the art.
 //
 // The law: the picture is redrawn and uploaded only when the art changes,
-// through a CPU-backed canvas whose pixels upload with writeTexture
+// and its canvas takes the storage the renderer uploads without a readback
 // (knobsUploadCanvas.ts, decisions.md #74). While the art drifts it changes
 // every frame: on SwiftShader in an amd64 container (Chrome 159, m2,
-// 2026-12-19) each upload of the GPU-backed canvas it had held the main
-// thread 286-294 ms.
+// 2026-12-19) each upload of the GPU-backed canvas held the main thread
+// 286-294 ms.
 //
 // Ownership: Knobs' PanelRig writes the backlight footprint each frame and
 // mounts this; this module paints, uploads and draws the corona.
 
 import { useEffect, useMemo } from 'react'
-import { useFrame } from '@react-three/fiber'
+import { useFrame, useThree } from '@react-three/fiber'
+import * as THREE from 'three'
 import { artClock } from './knobsArtClock'
 import { FACE_Z, noRaycast } from './knobsDimensions'
 import { artHeight } from './knobsDock'
@@ -21,7 +22,7 @@ import { generateArt, knobsValues } from './knobsLaw'
 import { createCoronaMaterial, createCoronaValues } from './knobsNodes'
 import type { RailRect } from './knobsPanelMotion'
 import { knobsTuning } from './knobsTuning'
-import { createUploadCanvas } from './knobsUploadCanvas'
+import { uploadCanvasContext } from './knobsUploadCanvas'
 
 /** The slab's footprint on the art plane, which the corona traces. */
 export interface BacklightFootprint {
@@ -68,13 +69,15 @@ const LEAK_H = 144
  * tube.
  */
 export function BacklightCorona({ rect, backlight }: { rect: RailRect; backlight: BacklightFootprint }) {
+  const gl = useThree((s) => s.gl)
   const assets = useMemo(() => {
-    const { context: ctx, texture: tex, upload } = createUploadCanvas(LEAK_W, LEAK_H)
+    const ctx = uploadCanvasContext(gl, LEAK_W, LEAK_H)
     const { canvas } = ctx
+    const tex = new THREE.CanvasTexture(canvas)
     const uniforms = createCoronaValues(PANEL_RADIUS + BEZEL_LIP)
     const mat = createCoronaMaterial(tex, uniforms)
-    return { canvas, ctx, tex, upload, mat, uniforms, key: '' }
-  }, [])
+    return { canvas, ctx, tex, mat, uniforms, key: '' }
+  }, [gl])
   useEffect(
     () => () => {
       assets.tex.dispose()
@@ -138,7 +141,7 @@ export function BacklightCorona({ rect, backlight }: { rect: RailRect; backlight
       ctx.filter = 'blur(2px)'
       ctx.drawImage(assets.canvas, 0, 0)
       ctx.filter = 'none'
-      assets.upload()
+      assets.tex.needsUpdate = true
     }
 
     const u = assets.uniforms

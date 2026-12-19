@@ -40,7 +40,7 @@ import { SLAB_DEPTH } from './knobsGeometry'
 import { generateArt, knobsValues } from './knobsLaw'
 import type { PanelViewportState } from './knobsPanelMotion'
 import { knobsTuning } from './knobsTuning'
-import { createUploadCanvas } from './knobsUploadCanvas'
+import { type SceneRenderer, uploadCanvasContext } from './knobsUploadCanvas'
 
 /** Where the art's emitters stand in depth: AT the artwork, behind the
  *  slab's back face. Two parallel planes facing the viewer cannot light
@@ -81,9 +81,7 @@ function tracePath(ctx: CanvasRenderingContext2D, pts: readonly EnvPixel[]): boo
 interface EnvRig {
   /** The equirect the room is painted into. */
   ctx: CanvasRenderingContext2D
-  tex: THREE.DataTexture
-  /** Copies the painted room into `tex`. */
-  upload: () => void
+  tex: THREE.CanvasTexture
   /** The picture's own frame, sampled for the color it spills. */
   room: CanvasRenderingContext2D
   /** The pose the room was last asked to show. */
@@ -92,9 +90,10 @@ interface EnvRig {
   bakes: number
 }
 
-function createRig(): EnvRig {
+function createRig(renderer: SceneRenderer): EnvRig {
   // The room uploads before each live bake.
-  const { context: ctx, texture: tex, upload } = createUploadCanvas(ENV_W, ENV_H)
+  const ctx = uploadCanvasContext(renderer, ENV_W, ENV_H)
+  const tex = new THREE.CanvasTexture(ctx.canvas)
   tex.mapping = THREE.EquirectangularReflectionMapping
   tex.colorSpace = THREE.SRGBColorSpace
   // The picture, flat, in its own frame. WHAT color it spills is a
@@ -107,7 +106,7 @@ function createRig(): EnvRig {
   sample.height = ROOM_SAMPLE
   const room = sample.getContext('2d', { willReadFrequently: true })
   if (!room) throw new Error('Knobs needs a 2D canvas context for its art environment')
-  return { ctx, tex, upload, room, key: '', bakes: 0 }
+  return { ctx, tex, room, key: '', bakes: 0 }
 }
 
 interface RoomSize {
@@ -254,12 +253,13 @@ function paintRoom(rig: EnvRig, size: RoomSize, artH: number, field: Float32Arra
     ctx.fillRect(0, 0, W, H)
   }
 
-  rig.upload()
+  rig.tex.needsUpdate = true
 }
 
 export function ArtEnvironment({ viewport }: { viewport: RefObject<PanelViewportState> }) {
   const size = useThree((s) => s.size)
-  const [rig] = useState(createRig)
+  const gl = useThree((s) => s.gl)
+  const [rig] = useState(() => createRig(gl))
   // The art's box: the whole window, or the room above a panel under it.
   const artH = () => artHeight(size.width, size.height, viewport.current.panelHeight)
 

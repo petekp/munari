@@ -29,6 +29,7 @@ topic's file with the next free number, and add it to the list.
 - [Safari and WebKit](platform/webkit.md): items 29–31.
 - [Chrome faults](platform/chrome-faults.md): items 13, 35, 38, 39, 46, 47 and 49–51.
 - [Chrome's GPU raster](platform/gpu-raster.md): item 52.
+- [2D canvas uploads into WebGPU](platform/canvas-upload.md): item 53.
 
 ## Items
 
@@ -84,3 +85,4 @@ topic's file with the next free number, and add it to the list.
 - [48](platform/snapdom.md#item-48). Chrome rasterizes snapDOM's SVG, decoded as an image, one pixel away from the same markup painted inline
 - [51](platform/chrome-faults.md#item-51). A `will-change: transform` or paint-contained element paints its content at its position rounded to a device pixel
 - [52](platform/gpu-raster.md#item-52). Under Skia Graphite, a shape drawn as a path changes the antialiased edges of other content in its GPU raster tile
+- [53](platform/canvas-upload.md#item-53). No one 2D canvas storage uploads into WebGPU cheaply on both a software and a hardware adapter

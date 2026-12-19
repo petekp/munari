@@ -52,7 +52,7 @@ describe("the equirect mapping — three's own, so the paint lands where the sha
     expect(equirectUV(0, 300, -400)).toEqual(equirectUV(0, 3, -4))
   })
 
-  it('flips into canvas rows: the zenith is row 0, because the room texture uploads flipY', () => {
+  it('flips into canvas rows: the zenith is row 0, because CanvasTexture uploads flipY', () => {
     expect(envPixel({ u: ART_U, v: 1 }, W, H)).toEqual({ x: W / 4, y: 0 })
     expect(envPixel({ u: ART_U, v: 0 }, W, H)).toEqual({ x: W / 4, y: H })
   })
