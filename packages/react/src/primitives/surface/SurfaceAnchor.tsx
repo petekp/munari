@@ -2,9 +2,11 @@
 //
 // The law: an anchor's children exist only while a COMPLETE anchor set is
 // true of the generation drawn on this geometry. Nothing renders from a
-// half-collected set and nothing renders from a set that describes pixels
-// which are not on the mesh, because either one places hardware where the
-// content is about to be rather than where it is.
+// half-collected set and nothing renders from a set that a newer drawn paint
+// has replaced, because either one places hardware where the content is
+// about to be rather than where it is. A drawn paint read under a tilt
+// measures no set and replaces nothing, so the last set stays until a paint
+// is read flat (decisions.md #136).
 //
 // The scene group that places those children, and the geometry sampling
 // that puts it there, live in SurfaceAnchorGroup.tsx so a page that declares an
@@ -99,8 +101,9 @@ export function SurfaceAnchor({ name, offset = 0, children }: SurfaceAnchorProps
  * cannot be one group per box: a single geometry cut around several boxes,
  * or a page-side scroller that has to know where a control landed. The
  * anchors and the size come from one paint, the one drawn on this mesh, so
- * converting a uv to CSS px with them never mixes two paints. Null is "the
- * drawn paint does not hold the whole set", not "no anchors".
+ * converting a uv to CSS px with them never mixes two paints. A paint read
+ * under a tilt measures no set, and the last set stays. Null is "the
+ * committed paint does not hold the whole set", not "no anchors".
  */
 export function useSurfaceAnchorSet<K extends string>(
   names: readonly K[],
