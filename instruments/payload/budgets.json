@@ -1,7 +1,7 @@
 {
   "advancedKernel": {
     "loaded": {
-      "recordedBytes": 4910,
+      "recordedBytes": 5681,
       "headroomBytes": 153
     },
     "deferred": {
@@ -21,27 +21,27 @@
   },
   "dynamicDriver": {
     "loaded": {
-      "recordedBytes": 94063,
+      "recordedBytes": 94721,
       "headroomBytes": 9
     },
     "deferred": {
-      "recordedBytes": 105257,
+      "recordedBytes": 105262,
       "headroomBytes": 0
     }
   },
   "dynamicVideo": {
     "loaded": {
-      "recordedBytes": 94071,
+      "recordedBytes": 94728,
       "headroomBytes": 9
     },
     "deferred": {
-      "recordedBytes": 105244,
+      "recordedBytes": 105264,
       "headroomBytes": 0
     }
   },
   "elementCapture": {
     "loaded": {
-      "recordedBytes": 97893,
+      "recordedBytes": 98479,
       "headroomBytes": 419
     },
     "deferred": {
@@ -51,11 +51,11 @@
   },
   "elementSurface": {
     "loaded": {
-      "recordedBytes": 92826,
+      "recordedBytes": 93500,
       "headroomBytes": 0
     },
     "deferred": {
-      "recordedBytes": 112102,
+      "recordedBytes": 112103,
       "headroomBytes": 0
     }
   },
@@ -71,7 +71,7 @@
   },
   "gpuSurface": {
     "loaded": {
-      "recordedBytes": 85633,
+      "recordedBytes": 86252,
       "headroomBytes": 0
     },
     "deferred": {
@@ -81,17 +81,17 @@
   },
   "lazyCanvas": {
     "loaded": {
-      "recordedBytes": 204148,
+      "recordedBytes": 204666,
       "headroomBytes": 112
     },
     "deferred": {
-      "recordedBytes": 406543,
+      "recordedBytes": 406236,
       "headroomBytes": 0
     }
   },
   "snapdomDefault": {
     "loaded": {
-      "recordedBytes": 135274,
+      "recordedBytes": 136062,
       "headroomBytes": 176
     },
     "deferred": {
@@ -101,11 +101,11 @@
   },
   "surface": {
     "loaded": {
-      "recordedBytes": 567918,
+      "recordedBytes": 568134,
       "headroomBytes": 0
     },
     "deferred": {
-      "recordedBytes": 33614,
+      "recordedBytes": 33616,
       "headroomBytes": 0
     }
   }
