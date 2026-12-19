@@ -4,13 +4,21 @@
 // geometry, and on nothing else. Every paint carries the anchors it measured
 // when it read the DOM (surfaceAnchors.ts). Children declare which keys they
 // need; this scope commits the drawn paint when it holds all of them, and
-// commits nothing while it does not.
+// commits nothing while its set lacks one. A drawn paint that measured no set
+// (`anchors` null: read under a tilt, or a key named twice) says nothing about
+// where the boxes are, so the committed receipt stays (decisions.md #136).
 //
 // The fault, 2026-08-15: anchors were read per child, each on whatever
 // paint had last landed. During a resize the panel's screws came from one
 // paint and its knobs from the next, so every control was plausibly placed
 // and the two that moved were the ones being dragged. Nothing logged, and
 // the picture is not readable as wrong.
+//
+// The fault, 2026-12-19: a drawn paint with no set cleared the committed
+// receipt. The native route poses a tilted Surface's host while it rides, so
+// every paint read then measures none, and each repaint during a resize drag
+// or a knob turn unmounted all 22 of Knobs' anchored pieces until a paint was
+// read flat.
 //
 // Ownership: this module owns the required set and the commit rule. The
 // presenter owns which paint is drawn and tells it here; the anchor
@@ -22,7 +30,7 @@ import type { DomPaintReceipt } from '@munari/core'
 export interface SurfaceAnchorScope {
   /** Declare a key the transaction must contain. The return forgets it. */
   require(name: string): () => void
-  /** The drawn paint, while it holds every required anchor; otherwise null. */
+  /** The last drawn paint that measured a set, while it holds every required anchor; otherwise null. */
   paint(): DomPaintReceipt | null
   subscribe(listener: () => void): () => void
   /** The presenter drew this paint. */
@@ -40,10 +48,12 @@ export function useSurfaceAnchorScope(): SurfaceAnchorScope {
   return useMemo<SurfaceAnchorScope>(() => {
     const commit = () => {
       const paint = drawn.current
-      const anchors = paint?.anchors
+      const measuredNoSet = paint !== null && paint.anchors === null
+      const candidate = measuredNoSet ? committed.current : paint
+      const anchors = candidate?.anchors
       const complete = anchors != null &&
         Array.from(required.current.keys()).every((key) => Object.hasOwn(anchors, key))
-      const next = complete ? paint : null
+      const next = complete ? candidate : null
       if (next === committed.current) return
       committed.current = next
       for (const listener of listeners.current) listener()

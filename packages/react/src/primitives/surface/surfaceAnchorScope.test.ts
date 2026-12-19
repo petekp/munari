@@ -1,0 +1,116 @@
+// @vitest-environment happy-dom
+import { createElement } from 'react'
+import { createRoot, type Root } from 'react-dom/client'
+import { flushSync } from 'react-dom'
+import { afterEach, beforeEach, expect, it } from 'vitest'
+import type { DomPaintReceipt, SourceUvRect } from '@munari/core'
+import { useSurfaceAnchorScope, type SurfaceAnchorScope } from './surfaceAnchorScope'
+
+let container: HTMLDivElement
+let root: Root
+
+beforeEach(() => {
+  container = document.createElement('div')
+  document.body.appendChild(container)
+  root = createRoot(container)
+})
+
+afterEach(() => {
+  flushSync(() => root.unmount())
+  container.remove()
+})
+
+function mountScope(): SurfaceAnchorScope {
+  let scope: SurfaceAnchorScope | null = null
+  function Probe() {
+    scope = useSurfaceAnchorScope()
+    return null
+  }
+  flushSync(() => root.render(createElement(Probe)))
+  if (!scope) throw new Error('the probe component did not render a scope')
+  return scope
+}
+
+const RECT: SourceUvRect = { uMin: 0.1, vMin: 0.1, uMax: 0.2, vMax: 0.2, cssWidth: 10, cssHeight: 10 }
+
+let reads = 0
+function paint(anchors: Readonly<Record<string, SourceUvRect>> | null, width = 200): DomPaintReceipt {
+  reads += 1
+  return {
+    frame: { sourceId: 1, generation: reads },
+    paintedSize: [width, 100],
+    anchors,
+    storeSize: [width, 100],
+    boxStore: [width, 100],
+    changesDuringPaint: 0,
+    read: reads,
+    readAt: null,
+  }
+}
+
+function countNotices(scope: SurfaceAnchorScope): { readonly count: number } {
+  const notices = { count: 0 }
+  scope.subscribe(() => { notices.count += 1 })
+  return notices
+}
+
+it('keeps the committed receipt when the drawn paint measured no anchor set', () => {
+  const scope = mountScope()
+  scope.require('knob')
+  const flat = paint({ knob: RECT })
+  scope.noteDrawn(flat)
+  expect(scope.paint()).toBe(flat)
+
+  const notices = countNotices(scope)
+  scope.noteDrawn(paint(null, 240))
+  scope.noteDrawn(paint(null, 260))
+  expect(scope.paint()).toBe(flat)
+  expect(notices.count).toBe(0)
+})
+
+it('moves to the next drawn paint that measured a complete set', () => {
+  const scope = mountScope()
+  scope.require('knob')
+  scope.noteDrawn(paint({ knob: RECT }))
+  scope.noteDrawn(paint(null, 240))
+  const parked = paint({ knob: RECT }, 260)
+  const notices = countNotices(scope)
+  scope.noteDrawn(parked)
+  expect(scope.paint()).toBe(parked)
+  expect(notices.count).toBe(1)
+})
+
+it('clears the committed receipt when the drawn set lacks a required key', () => {
+  const scope = mountScope()
+  scope.require('knob')
+  scope.require('screw')
+  scope.noteDrawn(paint({ knob: RECT, screw: RECT }))
+  const notices = countNotices(scope)
+  scope.noteDrawn(paint({ knob: RECT }, 240))
+  expect(scope.paint()).toBeNull()
+  expect(notices.count).toBe(1)
+})
+
+it('clears a held receipt when a newly required key is missing from it', () => {
+  const scope = mountScope()
+  scope.require('knob')
+  scope.noteDrawn(paint({ knob: RECT }))
+  scope.noteDrawn(paint(null, 240))
+  scope.require('screw')
+  expect(scope.paint()).toBeNull()
+})
+
+it('commits nothing from a paint with no set when no set was committed before', () => {
+  const scope = mountScope()
+  scope.require('knob')
+  scope.noteDrawn(paint(null))
+  expect(scope.paint()).toBeNull()
+})
+
+it('clears the committed receipt when no paint is drawn', () => {
+  const scope = mountScope()
+  scope.require('knob')
+  scope.noteDrawn(paint({ knob: RECT }))
+  scope.noteDrawn(null)
+  expect(scope.paint()).toBeNull()
+})

@@ -6,7 +6,7 @@ import {useFrame,useThree} from '@react-three/fiber'
 import {Vector2,type Mesh,type Texture} from 'three'
 import {MeshBasicNodeMaterial,type Node} from 'three/webgpu'
 import {texture,uv} from 'three/tsl'
-import {Surface,SceneSurface,encodedOutput,SurfaceCanvas,CaptureContent,createPageTarget,useCaptureHandle,useCaptureFrame,useSurfaceHandle,useSurfaceRefresh,useSurfaceStatus,useSurfaceAnchorSet,type CaptureHandle,type PageTarget,type SurfaceAnchorSet,type SurfaceStatus} from '@petepetrash/munari'
+import {Surface,SceneSurface,useSurfaceAnchorBox,encodedOutput,SurfaceCanvas,CaptureContent,createPageTarget,useCaptureHandle,useCaptureFrame,useSurfaceHandle,useSurfaceRefresh,useSurfaceStatus,useSurfaceAnchorSet,type CaptureHandle,type PageTarget,type SurfaceAnchorSet,type SurfaceStatus} from '@petepetrash/munari'
 import {inspectCapture} from '@petepetrash/munari/advanced'
 import {afterEachRender,snapshotCanvas} from '../canvasPixels'
 import '@petepetrash/munari/style.css'
@@ -21,6 +21,12 @@ interface RegressionProbe {
   status:SurfaceStatus|null
   width:number
   anchorSet:SurfaceAnchorSet<'edge'>|null
+  anchorMounts:number
+  anchorUnmounts:number
+  centerPixel:number[]
+  setTilt:(value:boolean)=>void
+  setTint:(value:boolean)=>void
+  rig:()=>{transform:string}|null
   capture:()=>{consumers:number;revision:number|null}
   prepend:()=>void
   reorder:()=>void
@@ -39,7 +45,7 @@ interface RegressionProbe {
   activeHandle:RowId
   handleStatus:{a:SurfaceStatus|null;b:SurfaceStatus|null}
 }
-const probe:RegressionProbe={releaseHold:()=>{},errors:[],frames:{a:0,b:0},revisions:{a:null,b:null},pixels:{a:[],b:[]},mounts:{a:0,b:0},status:null,width:200,anchorSet:null,capture:()=>({consumers:0,revision:null}),prepend:()=>{},reorder:()=>{},remove:()=>{},request:()=>{},swap:()=>{},setWidth:()=>{},setClipHeight:()=>{},setAttribute:()=>{},editText:()=>{},paint:()=>{},wake:()=>{},insideClicks:0,outsideClicks:0,activeHandle:'a',handleStatus:{a:null,b:null}}
+const probe:RegressionProbe={releaseHold:()=>{},errors:[],frames:{a:0,b:0},revisions:{a:null,b:null},pixels:{a:[],b:[]},mounts:{a:0,b:0},status:null,width:200,anchorSet:null,anchorMounts:0,anchorUnmounts:0,centerPixel:[],setTilt:()=>{},setTint:()=>{},rig:()=>null,capture:()=>({consumers:0,revision:null}),prepend:()=>{},reorder:()=>{},remove:()=>{},request:()=>{},swap:()=>{},setWidth:()=>{},setClipHeight:()=>{},setAttribute:()=>{},editText:()=>{},paint:()=>{},wake:()=>{},insideClicks:0,outsideClicks:0,activeHandle:'a',handleStatus:{a:null,b:null}}
 declare global {interface Window {__apiRegression:RegressionProbe}}
 window.__apiRegression=probe
 
@@ -108,6 +114,34 @@ function Resize(){
   return <SurfaceCanvas orthographic softwareRendering="allow" camera={{position:[0,0,1000],zoom:1}} frameloop="always" style={{height:400}}><SceneSurface.Root surface={surface}><SceneSurface.HTML size={[width,100]}><div id="resize-source" style={{width,height:100,position:'relative',background:'white'}}><div data-munari-anchor="edge" style={{position:'absolute',left:RESIZE_EDGE_LEFT,top:20,width:10,height:10,background:'red'}}/></div></SceneSurface.HTML><SceneSurface.Mesh placement="manual" geometry={<planeGeometry args={[width,100]}/>}><AnchorRead/></SceneSurface.Mesh></SceneSurface.Root></SurfaceCanvas>
 }
 
+// A tilted Surface riding the native route: its host wears the presented pose
+// as a matrix3d, so a paint read then measures no anchor set (decisions.md
+// #136) and the anchored objects must hold still on the last set read flat.
+const TILT_SIZE=[300,100] as const
+// ~30°/12°, the pose native-pointer's tilt uses. Manual placement, because
+// match-dom drives the quaternion every frame.
+const TILT_ROTATION:[number,number,number]=[-0.21,0.52,0]
+const FLAT_ROTATION:[number,number,number]=[0,0,0]
+function TiltAnchored(){
+  const box=useSurfaceAnchorBox()
+  useEffect(()=>{probe.anchorMounts++;return()=>{probe.anchorUnmounts++}},[])
+  return <mesh><boxGeometry args={[box?.cssWidth??10,box?.cssHeight??10,4]}/><meshBasicMaterial color="black"/></mesh>
+}
+function TiltPixels(){
+  const renderer=useThree(state=>state.gl),[size]=useState(()=>new Vector2())
+  useLayoutEffect(()=>afterEachRender(renderer,()=>{
+    renderer.getDrawingBufferSize(size)
+    probe.centerPixel=snapshotCanvas(renderer.domElement)(Math.round(size.x/2),Math.round(size.y/2))
+  }),[renderer,size])
+  return null
+}
+function AnchorTilt(){
+  const surface=useSurfaceHandle('anchor-tilt'),[width,setWidth]=useState<number>(TILT_SIZE[0]),[tilt,setTilt]=useState(false),[tint,setTint]=useState(false)
+  probe.status=useSurfaceStatus(surface);probe.width=width;probe.setWidth=setWidth;probe.setTilt=setTilt;probe.setTint=setTint
+  probe.rig=()=>{const host=document.getElementById('tilt-source')?.closest('canvas');return host?{transform:host.style.transform}:null}
+  return <><div style={{position:'fixed',left:`calc(50% - ${width/2}px)`,top:`calc(50% - ${TILT_SIZE[1]/2}px)`,width,height:TILT_SIZE[1]}}><Surface.Root surface={surface} inScene><Surface.HTML size={[width,TILT_SIZE[1]]}><div id="tilt-source" style={{width,height:TILT_SIZE[1],position:'relative',background:tint?'rgb(20,70,230)':'white'}}><div data-munari-anchor="edge" style={{position:'absolute',left:RESIZE_EDGE_LEFT,top:20,width:10,height:10,background:'red'}}/></div></Surface.HTML></Surface.Root></div><SurfaceCanvas pointerMode="surfaces" softwareRendering="allow" frameloop="always" dpr={1} camera={{fov:42,position:[0,0,1000]}} style={{position:'fixed',inset:0}}><TiltPixels/><Surface.Mesh surface={surface} pointerRoute="auto" placement="manual" rotation={tilt?TILT_ROTATION:FLAT_ROTATION} position={[0,0,0]}><Surface.Anchor name="edge"><TiltAnchored/></Surface.Anchor><AnchorRead/></Surface.Mesh></SurfaceCanvas></>
+}
+
 function Focus(){
   const a=useSurfaceHandle('focus-a'),b=useSurfaceHandle('focus-b'),[changed,setChanged]=useState(false),[inScene,setInScene]=useState(false),surface=changed?b:a
   probe.status=useSurfaceStatus(surface);probe.request=setInScene;probe.swap=()=>setChanged(true);probe.activeHandle=changed?'b':'a'
@@ -167,6 +201,7 @@ function Fixture(){
     case 'reorder':return <Targets reordered/>
     case 'capture':return <Capture/>
     case 'resize':return <Resize/>
+    case 'anchor-tilt':return <AnchorTilt/>
     case 'focus':return <Focus/>
     case 'handle-switch':return <HandleSwitch/>
     case 'clip':case 'clip-dynamic':case 'prepare-unfocused':return <Clipping/>

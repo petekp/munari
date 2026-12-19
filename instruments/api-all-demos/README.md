@@ -176,8 +176,8 @@ the resize notification path; it does not claim a physical multi-monitor test.
 
 ## PR #83 follow-up regressions
 
-`npm run probe:api-regressions` runs three Chrome profiles: 18 cases on the
-HTML-in-canvas engine, 16 on snapDOM with CanvasDrawElement disabled, and four
+`npm run probe:api-regressions` runs three Chrome profiles: 19 cases on the
+HTML-in-canvas engine, 17 on snapDOM with CanvasDrawElement disabled, and four
 with no capture engine. It checks keyed prepend/reorder/removal with
 one mounted counter per item, surviving capture-reader updates in a demand canvas,
 continuous resize anchors, focus across a handle swap and return, and content
@@ -233,8 +233,10 @@ clipping during preparation, and content-attribute eligibility.
 positioned size container, adds a font face in the same task as the moves,
 and fails if the renderer crashes in any of four tabs of one browser, or if a
 surviving tab docks fewer than two capture canvases (platform.md #35). It runs
-on HTML-in-canvas only, and so does `resize`, which reads the store off the
-host canvas. The clipping
+on HTML-in-canvas only, and so does `anchor-tilt`, because only that engine's
+host rides the native route. `anchor-tilt` tilts a Surface while it rides,
+repaints it, and fails if any sampled frame loses the anchor set or unmounts
+the anchored child (decisions.md #136). The clipping
 cases compare the riding box with the nearest device-pixel rectangle around
 the native content, and compare rendered clipping against a native shot.
 Form controls and a narrow native-edge band are excluded from pixel equality

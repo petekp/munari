@@ -3,6 +3,7 @@
 // sourcePatches.test.ts checks each marker against its file.
 export const faults = {
   'mixed-paints': { about: "useSurfaceAnchorSet pairs the drawn paint's anchors with the latest completed paint's size, read when the consumer reads it, as useSurfaceAnchorRects and useSurfacePaintedSize did" },
+  'tilt-clears-set': { about: 'a drawn paint that measured no anchor set clears the committed one, as the scope did before decision #136 was met' },
 }
 
 const when = (fault) => (context) => context.fault === fault
@@ -22,5 +23,13 @@ export const sourcePatches = [{
     marker: '  return set\n}\n',
     replacement: '  return set && { anchors: set.anchors, get paintedSize() { return (globalThis as { __latestPaint?: () => { paintedSize: readonly [number, number] } | null }).__latestPaint?.()?.paintedSize ?? set.paintedSize } }\n}\n',
     when: when('mixed-paints'),
+  }],
+}, {
+  probe: 'api-regressions',
+  file: 'packages/react/src/primitives/surface/surfaceAnchorScope.ts',
+  edits: [{
+    marker: '      const candidate = measuredNoSet ? committed.current : paint\n',
+    replacement: '      const candidate = paint\n',
+    when: when('tilt-clears-set'),
   }],
 }]
