@@ -12,7 +12,7 @@
 // could set it could claim a page slot that does not exist, and the fault
 // would surface as a DOM presentation that silently never appears.
 
-import { createContext, use, useCallback, useMemo, useSyncExternalStore, type ReactNode } from 'react'
+import { createContext, use, useMemo, useSyncExternalStore, type ReactNode } from 'react'
 import type * as THREE from 'three'
 import type { UniformNode } from 'three/webgpu'
 import type { SurfaceChrome, SurfacePartId } from '@munari/core'
@@ -299,21 +299,6 @@ export function useSurfaceChrome(): SurfaceChromeState {
     width: part.size[0],
     height: part.size[1],
   }
-}
-
-/**
- * A stable GETTER for the box the last COMPLETED paint actually rasterized,
- * which during a resize trails the box the Surface currently measures.
- *
- * Deliberately not React state: a paint landing must not re-render the tree
- * to report it, and a frame-loop consumer wants the freshest answer at the
- * moment it samples. A material blending its own raster against something
- * live reads this to know whether the two are even the same generation.
- */
-export function useSurfacePaintedSize(): () => readonly [number, number] {
-  const part = useSurfacePart('useSurfacePaintedSize')
-  const runtime = part.runtime
-  return useCallback(() => runtime?.paintedSize() ?? [0, 0], [runtime])
 }
 
 let nextInstanceSeq = 0

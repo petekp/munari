@@ -125,6 +125,7 @@ export function makeCrossingTestCapture(repaint: DomTextureSource['repaint']) {
             ? {
                 frame: { sourceId: 1, generation: capture.paintCount, at: 0 },
                 paintedSize: [w, h] as const,
+                anchors: {},
                 storeSize: [w, h] as const,
                 boxStore: [w, h] as const,
                 changesDuringPaint: 0,

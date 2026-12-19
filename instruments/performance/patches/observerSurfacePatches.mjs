@@ -221,12 +221,12 @@ function hostSpace(...args: Parameters<typeof measuredHostSpace>) {
       {
         marker: 'texture.onUpdate = () => {',
         replacement: `texture.onUpdate = () => {
-    window.__munariPerf.record('upload', {sourceId:source.sourceId,read:pendingUploadRead,generation:pendingUploadGeneration,version:texture?.version,width:source.canvas.width,height:source.canvas.height});`,
+    window.__munariPerf.record('upload', {sourceId:source.sourceId,read:pendingUploadPaint?.read??-1,generation:pendingUploadPaint?.frame.generation??-1,version:texture?.version,width:source.canvas.width,height:source.canvas.height});`,
       },
       { marker: 'source.dispose()', replacement: 'window.__munariPerf.sources.delete(source.sourceId); source.dispose()' },
       {
         marker: 'const unsubscribePaint = source.subscribePaint((receipt) => onPainted?.(receipt))',
-        replacement: `window.__munariPerf.sources.set(source.sourceId, {source,texture:()=>texture,uploadedRead:()=>uploadedRead});
+        replacement: `window.__munariPerf.sources.set(source.sourceId, {source,texture:()=>texture,uploadedRead:()=>uploadedPaint?.read??-1});
   window.__munariPerf.paintStats = paintStats;
   const unsubscribePaint = source.subscribePaint((receipt) => {
     window.__munariPerf.record('capture', {sourceId:source.sourceId,read:receipt.read,generation:receipt.frame.generation,width:receipt.storeSize[0],height:receipt.storeSize[1],changesDuringPaint:receipt.changesDuringPaint});

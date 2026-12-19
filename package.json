@@ -38,6 +38,7 @@
     "probe:device-scale": "node instruments/device-scale/run.mjs",
     "probe:layer-phase": "node instruments/device-scale/layerPhase.mjs",
     "probe:canvas-rect-read": "node instruments/canvas-rect-read/run.mjs",
+    "probe:anchor-measure-cost": "node instruments/anchor-measure-cost/run.mjs",
     "probe:flight-airborne-cost": "node instruments/flight-airborne-cost/run.mjs",
     "probe:lift-cover": "node instruments/lift-cover/run.mjs",
     "probe:lift-latency": "node instruments/lift-latency/run.mjs",

@@ -31,6 +31,7 @@ import type { DomTextureSourceOptions } from './domTextureSourceContract'
 import { trackPaintStats, type PaintStats } from './paintStats'
 import { parkFrame } from './parking'
 import { carryRaster, filling, type PaintPlacement } from './rasterCarry'
+import { measureSurfaceAnchors, type SourceUvRect } from '../mapping/surfaceAnchors'
 
 export { adoptContent } from './adoptContent'
 export { captureContext, captureMemoryChosen } from './captureMemory'
@@ -96,7 +97,10 @@ export interface CaptureCanvas {
   rasterScale: () => readonly [number, number]
   paintedSize: () => readonly [number, number]
   currentPaint: () => DomPaintReceipt | null
-  /** An engine calls this at the instant it reads the DOM; pass the result to `completePaint`. */
+  /**
+   * An engine calls this at the instant it reads the DOM; pass the result to
+   * `completePaint`. It measures the anchors that paint's receipt carries.
+   */
   beginRead: () => number
   nextRead: () => number
   subscribePaint: (listener: (receipt: DomPaintReceipt) => void) => () => void
@@ -258,6 +262,7 @@ export function createCaptureCanvas(
   let currentPaint: DomPaintReceipt | null = null
   let reads = 0
   let readAt: number | null = null
+  let readAnchors: Readonly<Record<string, SourceUvRect>> | null = null
   const paintSubscribers = new Set<(receipt: DomPaintReceipt) => void>()
   const recutSubscribers = new Set<() => void>()
   const stats: PaintStats = { label, paints: 0, errors: 0, scale, engine }
@@ -327,6 +332,7 @@ export function createCaptureCanvas(
     beginRead: () => {
       const time = globalThis.document?.timeline?.currentTime ?? null
       readAt = time === null ? null : Number(time)
+      readAnchors = measureSurfaceAnchors(element, [width, height])
       return ++reads
     },
     nextRead: () => reads + 1,
@@ -391,6 +397,7 @@ export function createCaptureCanvas(
       const receipt: DomPaintReceipt = Object.freeze({
         frame: Object.freeze({ sourceId, generation }),
         paintedSize: Object.freeze([paintedSize[0], paintedSize[1]] as const),
+        anchors: read === undefined ? currentPaint?.anchors ?? null : read === reads ? readAnchors : null,
         storeSize: Object.freeze([canvas.width, canvas.height] as const),
         boxStore: Object.freeze([box.width, box.height] as const),
         changesDuringPaint,

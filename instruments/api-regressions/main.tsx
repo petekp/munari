@@ -6,7 +6,7 @@ import {useFrame,useThree} from '@react-three/fiber'
 import {Vector2,type Mesh,type Texture} from 'three'
 import {MeshBasicNodeMaterial,type Node} from 'three/webgpu'
 import {texture,uv} from 'three/tsl'
-import {Surface,SceneSurface,encodedOutput,SurfaceCanvas,CaptureContent,createPageTarget,useCaptureHandle,useCaptureFrame,useSurfaceHandle,useSurfaceRefresh,useSurfaceStatus,useSurfaceAnchorRects,useSurfacePaintedSize,type CaptureHandle,type PageTarget,type SourceUvRect,type SurfaceStatus} from '@petepetrash/munari'
+import {Surface,SceneSurface,encodedOutput,SurfaceCanvas,CaptureContent,createPageTarget,useCaptureHandle,useCaptureFrame,useSurfaceHandle,useSurfaceRefresh,useSurfaceStatus,useSurfaceAnchorSet,type CaptureHandle,type PageTarget,type SurfaceAnchorSet,type SurfaceStatus} from '@petepetrash/munari'
 import {inspectCapture} from '@petepetrash/munari/advanced'
 import {afterEachRender,snapshotCanvas} from '../canvasPixels'
 import '@petepetrash/munari/style.css'
@@ -20,8 +20,7 @@ interface RegressionProbe {
   mounts:{a:number;b:number}
   status:SurfaceStatus|null
   width:number
-  anchor:SourceUvRect|null
-  painted:()=>readonly[number,number]
+  anchorSet:SurfaceAnchorSet<'edge'>|null
   capture:()=>{consumers:number;revision:number|null}
   prepend:()=>void
   reorder:()=>void
@@ -40,7 +39,7 @@ interface RegressionProbe {
   activeHandle:RowId
   handleStatus:{a:SurfaceStatus|null;b:SurfaceStatus|null}
 }
-const probe:RegressionProbe={releaseHold:()=>{},errors:[],frames:{a:0,b:0},revisions:{a:null,b:null},pixels:{a:[],b:[]},mounts:{a:0,b:0},status:null,width:200,anchor:null,painted:()=>[0,0],capture:()=>({consumers:0,revision:null}),prepend:()=>{},reorder:()=>{},remove:()=>{},request:()=>{},swap:()=>{},setWidth:()=>{},setClipHeight:()=>{},setAttribute:()=>{},editText:()=>{},paint:()=>{},wake:()=>{},insideClicks:0,outsideClicks:0,activeHandle:'a',handleStatus:{a:null,b:null}}
+const probe:RegressionProbe={releaseHold:()=>{},errors:[],frames:{a:0,b:0},revisions:{a:null,b:null},pixels:{a:[],b:[]},mounts:{a:0,b:0},status:null,width:200,anchorSet:null,capture:()=>({consumers:0,revision:null}),prepend:()=>{},reorder:()=>{},remove:()=>{},request:()=>{},swap:()=>{},setWidth:()=>{},setClipHeight:()=>{},setAttribute:()=>{},editText:()=>{},paint:()=>{},wake:()=>{},insideClicks:0,outsideClicks:0,activeHandle:'a',handleStatus:{a:null,b:null}}
 declare global {interface Window {__apiRegression:RegressionProbe}}
 window.__apiRegression=probe
 
@@ -95,14 +94,18 @@ function Capture(){
 
 const ANCHORS=['edge'] as const
 function AnchorRead(){
-  const anchors=useSurfaceAnchorRects(ANCHORS),painted=useSurfacePaintedSize()
-  useLayoutEffect(()=>{probe.anchor=anchors?.edge??null;probe.painted=painted},[anchors,painted])
+  const set=useSurfaceAnchorSet(ANCHORS)
+  useLayoutEffect(()=>{probe.anchorSet=set},[set])
   return null
 }
+// A box at a fixed distance from the left edge: a set that pairs its uv with
+// another paint's width reads it as moved by that distance times the ratio of
+// the two widths, so one 20 px sweep step at 400 px misplaces it by 9 px.
+const RESIZE_EDGE_LEFT=180
 function Resize(){
   const surface=useSurfaceHandle('resize-regression'),[width,setWidth]=useState(200)
   probe.status=useSurfaceStatus(surface);probe.width=width;probe.setWidth=setWidth
-  return <SurfaceCanvas orthographic softwareRendering="allow" camera={{position:[0,0,1000],zoom:1}} frameloop="always" style={{height:400}}><SceneSurface.Root surface={surface}><SceneSurface.HTML size={[width,100]}><div id="resize-source" style={{width,height:100,position:'relative',background:'white'}}><div data-munari-anchor="edge" style={{position:'absolute',left:width-30,top:20,width:10,height:10,background:'red'}}/></div></SceneSurface.HTML><SceneSurface.Mesh placement="manual" geometry={<planeGeometry args={[width,100]}/>}><AnchorRead/></SceneSurface.Mesh></SceneSurface.Root></SurfaceCanvas>
+  return <SurfaceCanvas orthographic softwareRendering="allow" camera={{position:[0,0,1000],zoom:1}} frameloop="always" style={{height:400}}><SceneSurface.Root surface={surface}><SceneSurface.HTML size={[width,100]}><div id="resize-source" style={{width,height:100,position:'relative',background:'white'}}><div data-munari-anchor="edge" style={{position:'absolute',left:RESIZE_EDGE_LEFT,top:20,width:10,height:10,background:'red'}}/></div></SceneSurface.HTML><SceneSurface.Mesh placement="manual" geometry={<planeGeometry args={[width,100]}/>}><AnchorRead/></SceneSurface.Mesh></SceneSurface.Root></SurfaceCanvas>
 }
 
 function Focus(){

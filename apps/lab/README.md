@@ -108,9 +108,10 @@ native HTML remains visible and interactive. Page background shaders use a
 [shared clock](src/scenes/marble-hand/marbleHandBackgroundClock.ts) so the reflected
 background matches the page. `gate:marble-hand` checks the full scene.
 
-DOM-aligned objects use `Surface.Anchor` or `useSurfaceAnchorRects`. Manual
-receipt-based collection is available through the `/advanced` anchor helpers;
-the collector and projection laws live in `packages/core/src/mapping/surfaceAnchors.ts`.
+DOM-aligned objects use `Surface.Anchor` or `useSurfaceAnchorSet`. Manual
+receipt-based work reads each paint receipt's `anchors` and the `/advanced`
+`surfaceAnchorSet` helper; the measurement and set laws live in
+`packages/core/src/mapping/surfaceAnchors.ts`.
 There is no separate lab or registry implementation.
 
 ## Files copied into registry

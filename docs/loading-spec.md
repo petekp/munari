@@ -308,8 +308,8 @@ document-wide font gate can block an app's fallback.
 **Anchors.** A Surface whose meshes require anchors is shown only after:
 
 1. Each anchor scope has committed a set for the drawn generation. This is the
-   existing `noteDrawn` promotion (`surfaceAnchorScope.ts:95-110`).
-2. Each consumer, `SurfaceAnchor` and `useSurfaceAnchorRects`, has committed a
+   existing `noteDrawn` promotion (`surfaceAnchorScope.ts:70`).
+2. Each consumer, `SurfaceAnchor` and `useSurfaceAnchorSet`, has committed a
    render with the committed boxes and reported it from a layout effect.
 3. A host frame has finished after the last of those commits.
 
@@ -324,8 +324,8 @@ effects today:
 - `registerPartPresenter` and `expectManualPresenter` (`SurfaceMesh.tsx:496-500`);
 - the sampled-part registrations (`SurfaceMesh.tsx:501-506`);
 - `store.expectPart` (`surfaceSourceHost.tsx:281`);
-- `SurfaceAnchor`'s `require` (`SurfaceAnchor.tsx:72`);
-- `useSurfaceAnchorRects`' `require` (`SurfaceAnchor.tsx:225`).
+- `SurfaceAnchor`'s `require` (`SurfaceAnchor.tsx:63`);
+- `useSurfaceAnchorSet`'s `require` (`SurfaceAnchor.tsx:116`).
 
 The part registrations feed the missing-part check. Without the move, a part
 ledger or an anchor scope with no keys yet would count as complete. The face could then be shown before

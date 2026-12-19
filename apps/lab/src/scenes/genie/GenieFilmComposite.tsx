@@ -9,9 +9,8 @@ import type { MeshBasicNodeMaterial } from 'three/webgpu'
 import {
   type PresentationReceipt,
   type SourceUvRect,
-  useSurfaceAnchorRects,
+  useSurfaceAnchorSet,
   useSurfaceChrome,
-  useSurfacePaintedSize,
   useSurfaceRefresh,
   useSurfaceSourceRoot,
   useSurfaceTexture,
@@ -63,9 +62,8 @@ export function FilmComposite({
   const chromeTexture = useSurfaceTexture()
   const { width, height } = useSurfaceChrome()
   const captureRoot = useSurfaceSourceRoot()
-  const paintedSize = useSurfacePaintedSize()
-  const rects = useSurfaceAnchorRects(FILM_ANCHORS)
-  const uv = rects?.film ?? null
+  const anchorSet = useSurfaceAnchorSet(FILM_ANCHORS)
+  const uv = anchorSet?.anchors.film ?? null
   const refreshCapture = useSurfaceRefresh()
 
   // React Doctor's no-pass-data-to-parent warning is intentional. The
@@ -74,7 +72,7 @@ export function FilmComposite({
   // gate proves this effect publishes one complete painted generation and
   // withholds the stale set while the DOM moves.
   useEffect(() => {
-    if (!uv) {
+    if (!anchorSet || !uv) {
       onAnchor(null)
       return
     }
@@ -92,7 +90,7 @@ export function FilmComposite({
       token,
       stage: reordering ? 'before-reorder' : 'accepted',
       generation: paintStats().find((stat) => stat.label === paintName)?.paints ?? 0,
-      paintedSize: paintedSize(),
+      paintedSize: anchorSet.paintedSize,
       anchor: uv,
     })
     const pageSheet = filmPageSheet.current
@@ -107,7 +105,7 @@ export function FilmComposite({
       // and the move was never captured (2026-11-22, Chrome 158).
       refreshCapture()
     }
-  }, [uv, onAnchor, captureRoot, paintName, token, paintedSize, refreshCapture])
+  }, [anchorSet, uv, onAnchor, captureRoot, paintName, token, refreshCapture])
 
   if (!film) return null
   return (

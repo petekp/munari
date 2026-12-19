@@ -18,7 +18,6 @@ import * as THREE from 'three'
 import {
   Surface,
   useSurfaceNodes,
-  useSurfacePaintedSize,
   useSurfaceStatus,
   type SurfaceCanvasId,
   useCanvasFrame,
@@ -104,7 +103,6 @@ function PolymerShadowSkirt({
   readonly uniforms: PolymerShadowUniforms
   readonly visible: boolean
 }) {
-  const painted = useSurfacePaintedSize()
   const skirtRef = useRef<THREE.Mesh>(null)
   const material = useMemo(() => createPolymerShadowMaterial(uniforms), [uniforms])
   useEffect(() => () => material.dispose(), [material])
@@ -112,9 +110,10 @@ function PolymerShadowSkirt({
   useFrame(() => {
     const mesh = skirtRef.current
     if (!mesh) return
-    const [pw, ph] = painted()
-    const w = Math.max(pw || uniforms.cardSize.value.x, 1)
-    const h = Math.max(ph || uniforms.cardSize.value.y, 1)
+    // The card's page box, which the match-dom mesh this skirt scales
+    // against stands on.
+    const w = Math.max(uniforms.cardSize.value.x, 1)
+    const h = Math.max(uniforms.cardSize.value.y, 1)
     mesh.scale.set((w + SHADOW_PAD_PX * 2) / w, (h + SHADOW_PAD_PX * 2) / h, 1)
   })
 

@@ -21,8 +21,8 @@ export interface CaptureFrame {
   readonly width:number; readonly height:number
   /**
    * Each `data-munari-anchor` box in CSS pixels from the frame's top left, by
-   * name. `null` means the anchors could not be matched to the captured
-   * snapshot; an empty map means the snapshot holds no named anchors.
+   * name, measured when this frame's paint read the DOM. `null` means the
+   * content named a key twice; an empty map means it names no anchors.
    */
   readonly anchors:Readonly<Record<string,Readonly<{x:number;y:number;width:number;height:number}>>>|null
 }
@@ -108,6 +108,19 @@ export function setCaptureCopyBehind(handle: CaptureHandle, behind: boolean) {
 }
 
 // Both attached-element capture and authored React content publish through this owner.
+/** A paint's anchors in CSS px from the top left of the content box it shows. */
+function frameAnchors(receipt: DomPaintReceipt, box: SurfaceContentBox | null): CaptureFrame['anchors'] {
+  if (!receipt.anchors) return null
+  const [width, height] = receipt.paintedSize
+  const anchors: Record<string, Readonly<{x:number;y:number;width:number;height:number}>> = {}
+  for (const [name, rect] of Object.entries(receipt.anchors)) {
+    anchors[name] = Object.freeze({
+      x: rect.uMin * width - (box?.x ?? 0), y: (1 - rect.vMax) * height - (box?.y ?? 0),
+      width: rect.cssWidth, height: rect.cssHeight,
+    })
+  }
+  return Object.freeze(anchors)
+}
 export function connectCapture(handle: CaptureHandle, element: HTMLElement, size: SurfaceSize, options: {
   /** See `CaptureConnection.setSize`. */
   box?: SurfaceContentBox
@@ -126,8 +139,6 @@ export function connectCapture(handle: CaptureHandle, element: HTMLElement, size
   let alive = true
   let revision = 0
   let lastKey = ''
-  let measuredGeneration = -1
-  let measuredAnchors: CaptureFrame['anchors'] = {}
   let stopPaint = () => {}
   let stopDensity = () => {}
   const previousInert = element.inert
@@ -141,7 +152,6 @@ export function connectCapture(handle: CaptureHandle, element: HTMLElement, size
     const receipt = source?.currentPaint()
     const texture = source?.texture()
     if (!receipt || !texture || !source?.uploaded()) return
-    if (measuredGeneration !== receipt.frame.generation) return
     const key = `${receipt.frame.sourceId}:${receipt.frame.generation}:${texture.version}`
     if (key === lastKey) return
     lastKey = key
@@ -149,7 +159,7 @@ export function connectCapture(handle: CaptureHandle, element: HTMLElement, size
     model.frame = Object.freeze({
       sourceId: receipt.frame.sourceId, generation: receipt.frame.generation,
       revision: ++revision, texture, width: box?.width ?? receipt.paintedSize[0],
-      height: box?.height ?? receipt.paintedSize[1], anchors: measuredAnchors,
+      height: box?.height ?? receipt.paintedSize[1], anchors: frameAnchors(receipt, box),
     })
     captureStatus(model, { status: 'ready' })
     notify()
@@ -206,20 +216,7 @@ export function connectCapture(handle: CaptureHandle, element: HTMLElement, size
   element.inert = true
   element.setAttribute('aria-hidden', 'true')
   source.setContentBox(options.box ?? null)
-  stopPaint = source.subscribePaint(receipt => {
-    const frameBox = source?.contentBoxFor(receipt.read)
-    const elementBox = element.getBoundingClientRect()
-    const base = { left: elementBox.left + (frameBox?.x ?? 0), top: elementBox.top + (frameBox?.y ?? 0) }
-    const anchors: Record<string, Readonly<{x:number;y:number;width:number;height:number}>> = {}
-    for (const anchor of element.querySelectorAll<HTMLElement>('[data-munari-anchor]')) {
-      const rect = anchor.getBoundingClientRect()
-      const name = anchor.getAttribute('data-munari-anchor')!
-      anchors[name] = Object.freeze({x:rect.left-base.left,y:rect.top-base.top,width:rect.width,height:rect.height})
-    }
-    measuredGeneration = receipt.frame.generation
-    measuredAnchors = Object.freeze(anchors)
-    wake()
-  })
+  stopPaint = source.subscribePaint(wake)
   stopDensity=subscribeSurfaceDevicePixelRatio(()=>{source?.setPixelRatio(readSurfaceDevicePixelRatio());wake()})
   wake()
   return connection

@@ -289,7 +289,7 @@ export function SurfacePresenter({
   // so the scope lives here and not on the source: two presenters of the
   // same source can be showing different generations, and each one's
   // anchored objects belong on the pixels under them.
-  const anchors = useSurfaceAnchorScope(runtime, part?.captureRoot ?? null)
+  const anchors = useSurfaceAnchorScope()
 
   useLayoutEffect(() => {
     if (geometry === undefined && mountedMesh) registerSurfacePlane(mountedMesh.geometry)
@@ -744,11 +744,9 @@ export function SurfacePresenter({
     // One shader draw can contain several HTML sources. A proxy with no
     // color writes supplies input routing; this draw supplies its evidence.
     if (additionalParts.some(id => !store.part(id)?.runtime?.uploaded())) return
-    // The generation on the geometry, which is the one an anchor set has to
+    // The paint on the geometry, which is the one an anchor set has to
     // describe. Read after the draw because that is when it is true.
-    if (route !== 'warm-up') {
-      anchors.noteDrawn(runtime.source.sourceId, runtime.uploadedGeneration())
-    }
+    if (route !== 'warm-up') anchors.noteDrawn(runtime.uploadedPaint())
     // Layout resizing can draw a valid new paint inside the density band. Its
     // anchors must follow that draw even while first-presentation quality waits.
     if(!rasterReadyRef.current)return

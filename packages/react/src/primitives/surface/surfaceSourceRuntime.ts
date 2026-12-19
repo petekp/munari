@@ -113,7 +113,8 @@ export interface SurfaceSourceRuntime {
   readonly element: HTMLElement
   texture(): THREE.CanvasTexture | null
   size(): SurfaceSize
-  paintedSize(): readonly [number, number]
+  /** The paint currently uploaded, or null. */
+  uploadedPaint(): DomPaintReceipt | null
   /** The generation of the paint currently uploaded, or -1. */
   uploadedGeneration(): number
   /** The DOM read the uploaded pixels hold, or -1. See `DomPaintReceipt.read`. */
@@ -212,10 +213,8 @@ export function createSurfaceSourceRuntime(
 
   let lastPaintCount = -1
   let extraUploads = 0
-  let pendingUploadGeneration = -1
-  let uploadedGeneration = -1
-  let pendingUploadRead = -1
-  let uploadedRead = -1
+  let pendingUploadPaint: DomPaintReceipt | null = null
+  let uploadedPaint: DomPaintReceipt | null = null
   let pendingUploadReadAt: number | null = null
   let uploadedReadAt: number | null = null
   // The placement of the pixels the texture holds or is about to receive,
@@ -227,14 +226,13 @@ export function createSurfaceSourceRuntime(
   let disposed = false
 
   texture.onUpdate = () => {
-    uploadedGeneration = pendingUploadGeneration
-    uploadedRead = pendingUploadRead
+    uploadedPaint = pendingUploadPaint
     uploadedReadAt = pendingUploadReadAt
   }
 
   const unsubscribePaint = source.subscribePaint((receipt) => onPainted?.(receipt))
 
-  const pad = createSourcePad(source, { chromeElement, drawsPad, onChrome, uploaded: () => anyUpload, uploadedRead: () => uploadedRead })
+  const pad = createSourcePad(source, { chromeElement, drawsPad, onChrome, uploaded: () => anyUpload, uploadedRead: () => uploadedPaint?.read ?? -1 })
   let chromeDue = false
 
   const syncStorage = () => {
@@ -254,15 +252,14 @@ export function createSurfaceSourceRuntime(
       alloc = { ...store, mips }
       // The capture carries its previous complete raster across a resize.
       // Upload that carried image even if auto paint was otherwise idle.
-      pendingUploadGeneration = source.currentPaint()?.frame.generation ?? -1
-      pendingUploadRead = source.currentPaint()?.read ?? -1
+      pendingUploadPaint = source.currentPaint()
       pendingUploadReadAt = source.currentPaint()?.readAt ?? null
       shownPlacement = source.paintPlacement()
       if (source.painted()) texture.source.dataReady = true
       texture.needsUpdate = true
     }
     const [width, height] = source.size()
-    const uv = boxUvRect(shownPlacement, store, contentBoxes.at(pendingUploadRead) ?? { x: 0, y: 0, width, height })
+    const uv = boxUvRect(shownPlacement, store, contentBoxes.at(pendingUploadPaint?.read ?? -1) ?? { x: 0, y: 0, width, height })
     texture.repeat.set(...uv.repeat)
     texture.offset.set(...uv.offset)
   }
@@ -276,9 +273,8 @@ export function createSurfaceSourceRuntime(
   const upload = (shownReadAt: number | null) => {
     if (!source.painted() || !texture) return
     shownPlacement = source.paintPlacement()
-    pendingUploadRead = source.currentPaint()?.read ?? -1
+    pendingUploadPaint = source.currentPaint()
     syncStorage()
-    pendingUploadGeneration = source.currentPaint()?.frame.generation ?? -1
     pendingUploadReadAt = shownReadAt
     texture.source.dataReady = true
     texture.needsUpdate = true
@@ -309,9 +305,9 @@ export function createSurfaceSourceRuntime(
     element: source.element,
     texture: () => texture,
     size: () => size,
-    paintedSize: () => source.paintedSize(),
-    uploadedGeneration: () => uploadedGeneration,
-    uploadedRead: () => uploadedRead,
+    uploadedPaint: () => uploadedPaint,
+    uploadedGeneration: () => uploadedPaint?.frame.generation ?? -1,
+    uploadedRead: () => uploadedPaint?.read ?? -1,
     uploadedReadAt: () => uploadedReadAt,
     nextRead: () => source.nextRead(),
     currentPaint: () => source.currentPaint(),
@@ -333,7 +329,7 @@ export function createSurfaceSourceRuntime(
       }
       syncStorage()
     },
-    setContentBox(box) { contentBoxes.set(source.nextRead(), uploadedRead, box) },
+    setContentBox(box) { contentBoxes.set(source.nextRead(), uploadedPaint?.read ?? -1, box) },
     contentBoxFor: read => contentBoxes.at(read),
     setPixelRatio(next){if(next===pixelRatio)return;pixelRatio=next;applyTier()},
     setResolution(next) {
@@ -419,7 +415,7 @@ export function createSurfaceSourceRuntime(
       unsubscribeRecut()
       if (texture) {
         texture.onUpdate = null
-        if (alloc && (uploadedGeneration >= 0 || carrying)) {
+        if (alloc && (uploadedPaint !== null || carrying)) {
           // No upload may reach this storage until a successor's canvas paints.
           texture.source.dataReady = false
           leavePicture(content, { texture, alloc })

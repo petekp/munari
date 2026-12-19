@@ -14,8 +14,8 @@
 // no paint, no texture, and no transform: SurfaceAnchorGroup places the group.
 
 import { createContext, use, useEffect, useMemo, useState } from 'react'
-import type { SourceUvRect } from '@munari/core'
-import { useSurfaceAnchorContext } from './surfaceAnchorScope'
+import { surfaceAnchorSet, type SourceUvRect, type SurfaceAnchorSet } from '@munari/core'
+import { useSurfaceAnchorContext, type SurfaceAnchorScope } from './surfaceAnchorScope'
 import { useSurfacePart } from './surfaceContext'
 import { SceneAnchorGroup } from './surfaceSceneLookup'
 
@@ -53,15 +53,19 @@ export function useSurfaceAnchorBox(): SurfaceAnchorBox | null {
   return use(SurfaceAnchorBoxContext)
 }
 
+function boxOf(scope: SurfaceAnchorScope, name: string): SourceUvRect | null {
+  return scope.paint()?.anchors?.[name] ?? null
+}
+
 export function SurfaceAnchor({ name, offset = 0, children }: SurfaceAnchorProps) {
   const scope = useSurfaceAnchorContext('Surface.Anchor')
   useSurfacePart('Surface.Anchor')
   useEffect(() => scope.require(name), [scope, name])
 
-  const [box, setBox] = useState(() => scope.box(name))
+  const [box, setBox] = useState(() => boxOf(scope, name))
   useEffect(() => {
     const read = () => {
-      const next = scope.box(name)
+      const next = boxOf(scope, name)
       setBox(current => sameRect(current, next) ? current : next)
     }
     read()
@@ -87,23 +91,26 @@ export function SurfaceAnchor({ name, offset = 0, children }: SurfaceAnchorProps
 }
 
 /**
- * Every listed anchor at once, or null while any of them is missing.
+ * Every listed anchor at once, with the painted size they are measured in,
+ * or null while any of them is missing.
  *
  * The same transaction `<Surface.Anchor>` reads, for the consumer that
  * cannot be one group per box: a single geometry cut around several boxes,
- * or a page-side scroller that has to know where a control landed. Null is
- * "the set is not complete for the pixels on this mesh", not "no anchors".
+ * or a page-side scroller that has to know where a control landed. The
+ * anchors and the size come from one paint, the one drawn on this mesh, so
+ * converting a uv to CSS px with them never mixes two paints. Null is "the
+ * drawn paint does not hold the whole set", not "no anchors".
  */
-export function useSurfaceAnchorRects(
-  names: readonly string[],
-): Readonly<Record<string, SourceUvRect>> | null {
-  const scope = useSurfaceAnchorContext('useSurfaceAnchorRects')
+export function useSurfaceAnchorSet<K extends string>(
+  names: readonly K[],
+): SurfaceAnchorSet<K> | null {
+  const scope = useSurfaceAnchorContext('useSurfaceAnchorSet')
   // Keyed by content, not identity: a caller building the list inline hands
   // a new array every render, and requiring on identity would drop and
-  // re-declare every key in the set on each one — which invalidates the
-  // committed transaction and withholds the objects placed from it.
+  // re-declare every key in the set on each one.
   const key = names.join('\u0000')
-  const keys = useMemo(() => (key === '' ? [] : key.split('\u0000')), [key])
+  // SAFETY: `key` joins `names`, whose entries are all K.
+  const keys = useMemo(() => (key === '' ? [] : key.split('\u0000')) as K[], [key])
 
   useEffect(() => {
     const releases = keys.map((name) => scope.require(name))
@@ -112,44 +119,34 @@ export function useSurfaceAnchorRects(
     }
   }, [scope, keys])
 
-  const [rects, setRects] = useState<Readonly<Record<string, SourceUvRect>> | null>(null)
+  const [set, setSet] = useState<SurfaceAnchorSet<K> | null>(null)
   useEffect(() => {
     const read = () => {
-      const next: Record<string, SourceUvRect> = {}
-      for (const name of keys) {
-        const box = scope.box(name)
-        if (!box) {
-          setRects(null)
-          return
-        }
-        next[name] = box
-      }
-      setRects((current) => (sameRects(current, next) ? current : next))
+      const paint = scope.paint()
+      const next = paint ? surfaceAnchorSet(paint, keys) : null
+      setSet((current) => (sameSet(current, next) ? current : next))
     }
     read()
     return scope.subscribe(read)
   }, [scope, keys])
-  return rects
+  return set
 }
 
-/** Value equality, so a re-collected but unmoved set costs no render. */
-function sameRects(
-  a: Readonly<Record<string, SourceUvRect>> | null,
-  b: Readonly<Record<string, SourceUvRect>>,
+/** Value equality, so a repaint that moved nothing costs no render. */
+function sameSet<K extends string>(
+  a: SurfaceAnchorSet<K> | null,
+  b: SurfaceAnchorSet<K> | null,
 ): boolean {
-  if (!a) return false
-  const keys = Object.keys(b)
-  if (Object.keys(a).length !== keys.length) return false
-  for (const key of keys) {
-    const left = a[key]
-    const right = b[key]
-    if (!left || !right) return false
-    if (!sameRect(left, right)) return false
-  }
-  return true
+  if (a === b) return true
+  if (!a || !b) return false
+  if (a.paintedSize[0] !== b.paintedSize[0] || a.paintedSize[1] !== b.paintedSize[1]) return false
+  // SAFETY: the keys of a Record<K, …> are K.
+  const keys = Object.keys(b.anchors) as K[]
+  if (Object.keys(a.anchors).length !== keys.length) return false
+  return keys.every((key) => sameRect(a.anchors[key], b.anchors[key]))
 }
 
-function sameRect(a: SourceUvRect | null, b: SourceUvRect | null): boolean {
+function sameRect(a: SourceUvRect | null | undefined, b: SourceUvRect | null | undefined): boolean {
   if (a === b) return true
   if (!a || !b) return false
   return a.uMin === b.uMin && a.uMax === b.uMax &&

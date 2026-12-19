@@ -32,10 +32,9 @@ export {
 } from './mapping/domRect'
 export {
   SURFACE_ANCHOR_ATTRIBUTE,
-  anchorReceiptMatchesDrawn,
-  collectSurfaceAnchors,
+  surfaceAnchorSet,
   type SourceUvRect,
-  type SurfaceAnchorReceipt,
+  type SurfaceAnchorSet,
 } from './mapping/surfaceAnchors'
 export { sampleUvPosition, type UvSample } from './mapping/uvSampling'
 export { type Vec3Like, type Vec3Readonly } from './math/vec3'

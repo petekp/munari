@@ -7,8 +7,8 @@ import * as THREE from 'three'
 import {
   Surface,
   SurfaceCanvas,
-  useSurfaceAnchorRects,
-  useSurfacePaintedSize,
+  useSurfaceAnchorSet,
+  type SurfaceAnchorSet,
   useSurfaceStatus,
   useCaptureSupport,
   useCanvasFrame,
@@ -16,6 +16,7 @@ import {
 import { Button, Tag } from '../../components/system'
 import {
   ALL_PORTS,
+  type AnyPortId,
   FrontierPatchbayBoard,
   SOURCE_SHORT_LABEL,
   type PatchView,
@@ -95,8 +96,8 @@ function stepCordSpring(
 function SinglePatchCord({
   patch,
   index,
-  paintedW,
-  paintedH,
+  planeWidth,
+  planeHeight,
   rects,
   visible,
   pluckNonce,
@@ -108,9 +109,9 @@ function SinglePatchCord({
 }: {
   readonly patch: PatchView
   readonly index: number
-  readonly paintedW: number
-  readonly paintedH: number
-  readonly rects: ReturnType<typeof useSurfaceAnchorRects>
+  readonly planeWidth: number
+  readonly planeHeight: number
+  readonly rects: SurfaceAnchorSet<AnyPortId>['anchors'] | null
   readonly visible: boolean
   readonly pluckNonce: number
   readonly pulseRef: { readonly current: number }
@@ -166,7 +167,7 @@ function SinglePatchCord({
   useEffect(() => {
     needsWriteRef.current = true
     invalidate()
-  }, [rects, paintedW, paintedH, patch.from, patch.to, invalidate])
+  }, [rects, planeWidth, planeHeight, patch.from, patch.to, invalidate])
 
   useCanvasFrame((_, delta) => {
     if (!rects) return
@@ -174,8 +175,8 @@ function SinglePatchCord({
     const toRect = rects[patch.to]
     if (!fromRect || !toRect) return
 
-    const bw = paintedW
-    const bh = paintedH
+    const bw = planeWidth
+    const bh = planeHeight
     const tx0 = ((fromRect.uMin + fromRect.uMax) * 0.5 - 0.5) * bw
     const ty0 = ((fromRect.vMin + fromRect.vMax) * 0.5 - 0.5) * bh
     const tx1 = ((toRect.uMin + toRect.uMax) * 0.5 - 0.5) * bw
@@ -246,13 +247,7 @@ function PatchbayHardwareChildren({
   readonly pulseRef: { readonly current: number }
   readonly reducedMotion: boolean
 }) {
-  const painted = useSurfacePaintedSize()
-  const [pw, ph] = painted()
-  const paintedSize: readonly [number, number] = [
-    Math.max(280, pw || fallbackSize[0]),
-    Math.max(240, ph || fallbackSize[1]),
-  ]
-  const rects = useSurfaceAnchorRects(ALL_PORTS)
+  const rects = useSurfaceAnchorSet(ALL_PORTS)?.anchors ?? null
   const hexNutMat = useMemo(() => createJackMetalMaterial('#9aa0ab'), [])
   const boreMat = useMemo(() => createJackMetalMaterial('#14161a'), [])
   const shadowMat = useMemo(createCordShadowMaterial, [])
@@ -275,7 +270,8 @@ function PatchbayHardwareChildren({
     [hexNutMat, boreMat, shadowMat, hexNutGeo, boreGeo, plugGeo, bootGeo],
   )
 
-  const [bw, bh] = paintedSize
+  // Ports stand on the plane the mesh draws, so a uv scales by its size.
+  const [bw, bh] = fallbackSize
 
   return (
     <group visible={visible && rects !== null}>
@@ -298,8 +294,8 @@ function PatchbayHardwareChildren({
           key={patch.id}
           patch={patch}
           index={idx}
-          paintedW={bw}
-          paintedH={bh}
+          planeWidth={bw}
+          planeHeight={bh}
           rects={rects}
           visible={visible && rects !== null}
           pluckNonce={pluckNonce}

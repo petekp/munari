@@ -17,11 +17,11 @@ Registry code imports `@petepetrash/munari` or `/advanced`, plus the declared
 React/Three peers. `/advanced` exposes supported lower-level renderer and
 evidence mechanisms; it is not a renderer abstraction.
 
-For DOM-aligned attachments, use `Surface.Anchor` or `useSurfaceAnchorRects`.
-The `/advanced` entry also exports `collectSurfaceAnchors` and
-`anchorReceiptMatchesDrawn` for manual paint-receipt work. Their canonical
-implementation is in the core mapping layer, covered by its conformance tests.
-The former registry duplicate has been removed.
+For DOM-aligned attachments, use `Surface.Anchor` or `useSurfaceAnchorSet`.
+For manual paint-receipt work, each receipt carries its paint's `anchors`, and
+the `/advanced` entry exports `surfaceAnchorSet` to pick a required set from
+one. Their canonical implementation is in the core mapping layer, covered by
+its conformance tests.
 
 Copyable glass, focus-orbit and finishes files stay byte-identical to their lab
 references. `tests/registry/*Pack.test.ts` enforces this; edit both copies in

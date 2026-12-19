@@ -96,7 +96,7 @@ export const ARCHITECTURE_LAYERS = [
       'deformSurfaceGeometry moves the vertices, so the raycast hits the shape the eye sees and relayed input stays correct on any bend.',
       'Surface anchors give the source-UV box of a named element, measured with the paint the mesh draws, so scene objects can be placed on it.',
     ],
-    api: ['useSurfaceNodes', 'useSurfaceTexture', 'useSurfaceTextureOf', 'surfaceRadiusMask', 'premultipliedOutput', 'deformSurfaceGeometry', 'useSurfaceAnchorRects'],
+    api: ['useSurfaceNodes', 'useSurfaceTexture', 'useSurfaceTextureOf', 'surfaceRadiusMask', 'premultipliedOutput', 'deformSurfaceGeometry', 'useSurfaceAnchorSet'],
     code: [
       'packages/react/src/primitives/surface/surfaceMaterials.tsx',
       'packages/react/src/primitives/surface/surfaceDeform.ts',

@@ -54,7 +54,7 @@ A manual presenter (`Surface.Mesh presentation="manual"`) covers every declared 
 
 A Surface placed through a page target sits in a wrapper that React owns and never moves. The element that moves is the wrapper's only child, with the same tag. React inserts, reorders and removes the wrapper. The moving element returns to its wrapper before React removes an old parent, so a detach and attach in one commit keeps focus and local state. Native server HTML and hydration stay intact.
 
-Each capture reader owns its own frame subscription, so removing one reader cannot remove another's wakeup. A color-writing pass records its paint for anchors before the density check for initial presentation, so anchors follow a resize within 1 CSS px. Page-owned preparation clips its capture to the page's overflow ancestors. Rectangular clips intersect per axis, and rounded edges use a convex polygon with a chord error of 0.1 device px. `probe:api-regressions` holds mean channel error ≤ 0.5 against the same native page.
+Each capture reader owns its own frame subscription, so removing one reader cannot remove another's wakeup. A color-writing pass records its paint for anchors before the density check for initial presentation, so anchors describe the drawn paint (#134). Page-owned preparation clips its capture to the page's overflow ancestors. Rectangular clips intersect per axis, and rounded edges use a convex polygon with a chord error of 0.1 device px. `probe:api-regressions` holds mean channel error ≤ 0.5 against the same native page.
 
 <a id="70"></a>
 

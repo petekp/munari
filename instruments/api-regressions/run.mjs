@@ -70,22 +70,32 @@ async function check(page,kind,engine){
     assert.equal((await read(page)).frames.b,idle.frames.b)
     result={before,after,idleFrames:idle.frames.b}
   }else if(kind==='resize'){
-    await page.waitForFunction(()=>window.__apiRegression.status?.presentation==='scene'&&window.__apiRegression.anchor)
+    await page.waitForFunction(()=>window.__apiRegression.status?.presentation==='scene'&&window.__apiRegression.anchorSet)
     await pause(page,150)
     result=await page.evaluate(async()=>{
       const p=window.__apiRegression
-      const sample=()=>{const [paintedWidth]=p.painted();return {width:p.width,paintedWidth,anchor:p.anchor,storeWidth:document.getElementById('resize-source').closest('canvas').width,error:Math.abs(p.anchor.uMin-(paintedWidth-30)/paintedWidth)*paintedWidth}}
-      const before=sample(),rows=[]
-      for(let width=201;width<=240;width+=3){p.setWidth(width);await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));rows.push(sample())}
-      await new Promise(resolve=>setTimeout(resolve,250));return {before,rows,settled:sample()}
+      const frame=()=>new Promise(resolve=>requestAnimationFrame(resolve))
+      const sample=()=>{
+        const set=p.anchorSet
+        if(!set)return {pageWidth:p.width,set:false}
+        const [paintedWidth]=set.paintedSize
+        return {pageWidth:p.width,set:true,paintedWidth,edgePx:set.anchors.edge.uMin*paintedWidth}
+      }
+      const rows=[]
+      for(let width=220;width<=400;width+=20){p.setWidth(width);for(let i=0;i<2;i++){await frame();rows.push(sample())}}
+      await new Promise(resolve=>setTimeout(resolve,500));await frame();await frame()
+      return {rows,settled:sample()}
     })
-    // A resize from rest cuts the store exact at its first step, and the band
-    // then holds that store while the box keeps growing (decisions/density.md
-    // #15). A store shared with a narrower row is one the band held.
-    const heldPast230=result.rows.filter((row,index)=>row.width>230&&result.rows.slice(0,index).some(earlier=>earlier.storeWidth===row.storeWidth))
-    assert.ok(heldPast230.length>0,`The sweep must exercise in-band drift: ${JSON.stringify(result.rows.map(({width,storeWidth})=>[width,storeWidth]))}`)
-    assert.ok(result.rows.every(row=>row.error<=1),JSON.stringify(result.rows))
-    assert.ok(result.settled.error<1e-5)
+    // The fixture's box stands 180 px from the left edge at every width.
+    const EDGE_LEFT=180
+    assert.ok(result.rows.every(row=>row.set),`The set must stay whole through the resize: ${JSON.stringify(result.rows)}`)
+    // A sweep whose every sample showed the page's own width never had a
+    // paint behind the page, which is the only time two paints can be mixed.
+    assert.ok(result.rows.some(row=>row.paintedWidth!==row.pageWidth),`The sweep must sample a paint behind the page: ${JSON.stringify(result.rows)}`)
+    const misplaced=result.rows.filter(row=>Math.abs(row.edgePx-EDGE_LEFT)>0.01)
+    assert.deepEqual(misplaced,[],`Anchors read against another paint's width: ${misplaced.length} of ${result.rows.length} frames`)
+    assert.equal(result.settled.paintedWidth,400)
+    assert.ok(Math.abs(result.settled.edgePx-EDGE_LEFT)<=0.01,JSON.stringify(result.settled))
   }else if(kind==='focus'){
     await page.waitForFunction(()=>window.__apiRegression.status?.presentation==='page')
     const original=await page.$('#focus-input')
@@ -161,9 +171,8 @@ async function check(page,kind,engine){
   return {case:kind,engine,dpr:await page.evaluate(()=>devicePixelRatio),...result}
 }
 const enhancedCases=['targets','reorder','capture','resize','focus','handle-switch','prepare-unfocused','clip','clip-nested','clip-rounded','clip-scaled','clip-dynamic','clip-border','clip-margin','clip-longhand','clip-preserve','attribute','dock-in-size-container']
-// `resize` reads the HTML-in-canvas store off its host canvas; the anchor law
-// it checks is the shared ledger's. The dock case is HTML-in-canvas's crash.
-const snapdomCases=enhancedCases.filter(name=>name!=='resize'&&name!=='dock-in-size-container')
+// The dock case is HTML-in-canvas's crash.
+const snapdomCases=enhancedCases.filter(name=>name!=='dock-in-size-container')
 const nativeCases=['targets','reorder','focus','attribute']
 // Each profile is one Chrome launch and the capture engine the fixture
 // installs. snapDOM runs with CanvasDrawElement disabled, as in a browser

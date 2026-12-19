@@ -46,9 +46,9 @@ import {
   SurfaceCanvas,
   useCaptureSupport,
   type SourceUvRect,
+  type SurfaceAnchorBox,
   useSurfaceAnchorBox,
-  useSurfaceAnchorRects,
-  useSurfacePaintedSize,
+  useSurfaceAnchorSet,
   useSurfaceSourceRoot,
   useSurfaceTexture,
   useRestClock,
@@ -908,7 +908,7 @@ function FaceShade({ rect }: { rect: RailRect }) {
   // single outline with a hole cut for every window, and a set collected
   // control by control would cut some holes against one paint and the rest
   // against the next.
-  const anchors = useSurfaceAnchorRects(READOUT_ANCHORS)
+  const anchors = useSurfaceAnchorSet(READOUT_ANCHORS)?.anchors
   const readouts = useMemo(
     () =>
       anchors
@@ -963,19 +963,19 @@ function FaceShade({ rect }: { rect: RailRect }) {
  * stands over. Writes uvs in place — the attribute already exists at
  * the right length, so a move costs one pass over it and no allocation.
  */
-function reprojectUVs(
-  geometry: THREE.BufferGeometry,
-  anchor: SourceUvRect,
-  paintedWidth: number,
-  paintedHeight: number,
-) {
-  if (paintedWidth <= 0 || paintedHeight <= 0) return
+function reprojectUVs(geometry: THREE.BufferGeometry, box: SurfaceAnchorBox) {
+  const { uv: anchor, cssWidth, cssHeight } = box
+  if (cssWidth <= 0 || cssHeight <= 0) return
+  // uv per CSS px in the paint this box was measured in: the box's own span
+  // over its own size, so the scale can never come from another paint.
+  const uPerPx = (anchor.uMax - anchor.uMin) / cssWidth
+  const vPerPx = (anchor.vMax - anchor.vMin) / cssHeight
   const u = (anchor.uMin + anchor.uMax) / 2
   const v = (anchor.vMin + anchor.vMax) / 2
   const pos = geometry.attributes.position
   const uv = geometry.attributes.uv
   for (let i = 0; i < pos.count; i++) {
-    uv.setXY(i, u + pos.getX(i) / paintedWidth, v + pos.getY(i) / paintedHeight)
+    uv.setXY(i, u + pos.getX(i) * uPerPx, v + pos.getY(i) * vPerPx)
   }
   uv.needsUpdate = true
 }
@@ -1023,7 +1023,6 @@ function ReadoutWindows() {
 /** One window, on the box the anchor already stands on. */
 function ReadoutWindow({ name, material }: { name: string; material: THREE.Material }) {
   const box = useSurfaceAnchorBox()
-  const paintedSize = useSurfacePaintedSize()
   const w = box?.cssWidth ?? 0
   const h = box?.cssHeight ?? 0
   // Triangulated per SIZE, not per position. Resizing the panel moves a
@@ -1042,16 +1041,10 @@ function ReadoutWindow({ name, material }: { name: string; material: THREE.Mater
   // capture where this window sits on the face (plane uv space: v = 0
   // at the bottom, flipY on the capture already agrees). This is the
   // only part a move has to redo — a write over existing buffers, no
-  // allocation and no re-triangulation. Against the PAINTED box, not the
-  // live one: during a drag the pixels on the mesh are a step behind the
-  // panel's measured width, and uvs cut to the live number sample past
-  // the edge of the raster that exists.
-  const uv = box?.uv
+  // allocation and no re-triangulation.
   useLayoutEffect(() => {
-    if (!geometry || !uv) return
-    const [paintedWidth, paintedHeight] = paintedSize()
-    reprojectUVs(geometry, uv, paintedWidth, paintedHeight)
-  }, [geometry, uv, paintedSize])
+    if (geometry && box) reprojectUVs(geometry, box)
+  }, [geometry, box])
 
   if (!geometry) return null
   return <mesh name={name} geometry={geometry} material={material} raycast={noRaycast} />
@@ -1098,7 +1091,6 @@ function DialRings() {
 /** One tick annulus, sized and aimed from the dial box under it. */
 function DialRing({ material }: { material: THREE.Material }) {
   const box = useSurfaceAnchorBox()
-  const paintedSize = useSurfacePaintedSize()
   const w = box?.cssWidth ?? 0
   const geometry = useMemo(
     () => (w > 0 ? new THREE.RingGeometry(w / 2 - 9, w / 2 + 0.5, 48) : null),
@@ -1108,12 +1100,9 @@ function DialRing({ material }: { material: THREE.Material }) {
 
   // Same rewrite as the windows: sample the capture where this annulus
   // sits on the face.
-  const uv = box?.uv
   useLayoutEffect(() => {
-    if (!geometry || !uv) return
-    const [paintedWidth, paintedHeight] = paintedSize()
-    reprojectUVs(geometry, uv, paintedWidth, paintedHeight)
-  }, [geometry, uv, paintedSize])
+    if (geometry && box) reprojectUVs(geometry, box)
+  }, [geometry, box])
 
   if (!geometry) return null
   return <mesh geometry={geometry} material={material} raycast={noRaycast} />
@@ -1506,7 +1495,7 @@ function PanelAnchorReport({
 }: {
   onAnchors: (anchors: Readonly<Record<string, SourceUvRect>> | null) => void
 }) {
-  const anchors = useSurfaceAnchorRects(REQUIRED_ANCHORS)
+  const anchors = useSurfaceAnchorSet(REQUIRED_ANCHORS)?.anchors ?? null
   // React Doctor's no-pass-data-to-parent warning is intentional. These
   // anchors are committed in the presenter tree and consumed by the page
   // scroller outside it.

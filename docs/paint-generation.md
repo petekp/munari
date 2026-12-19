@@ -9,12 +9,14 @@ A responsive hybrid has five distinct states:
 5. Presented framebuffer is the qualifying color-writing draw accepted at the presentation boundary.
 
 Do not attach scene objects measured from live layout to an older texture.
-Use `Surface.Anchor`, `useSurfaceAnchorRects()` and `useSurfacePaintedSize()`
-for ordinary Surface content. The binding collects stable
-`data-munari-anchor` keys against a successful paint and commits the anchor
-transaction when it matches the drawn source and generation. Anchors are
-normalized unmirrored source UVs; they are not fields of `DomPaintReceipt`.
-Keys reject selector-order drift when controls are inserted or reordered.
+Use `Surface.Anchor` and `useSurfaceAnchorSet()` for ordinary Surface
+content. Each paint measures every `data-munari-anchor` box at the instant it
+reads the DOM, and its `DomPaintReceipt` carries those boxes in `anchors`,
+beside the `paintedSize` they are normalized to. The binding hands out the
+anchors of the paint drawn on the mesh, so `useSurfaceAnchorSet()` returns
+anchors and painted size from that one paint (decisions/surface.md #134).
+Anchors are normalized unmirrored source UVs. Keys reject selector-order
+drift when controls are inserted or reordered.
 Position follows the Surface projection; physical hardware size stays in
 independent CSS or world units.
 
@@ -25,7 +27,8 @@ sources. Ordinary `Surface` has semantic lifecycle callbacks, not an
 evidence. The [system model](system-model.md#keep-the-observable-facts-separate)
 explains what each boundary establishes.
 
-Custom capture pipelines can import `collectSurfaceAnchors` and its receipt
-types from `/advanced`. The same core collector serves the binding; there is
-no separate registry copy to maintain. It rejects duplicate or incomplete key
-sets as one transaction and keeps the prior complete receipt usable.
+Custom capture pipelines read the same `anchors` field from
+`currentPaint()` or `subscribePaint()`, and `surfaceAnchorSet` from
+`/advanced` picks a required set out of a receipt. A key named twice leaves
+the receipt's `anchors` null, and a missing required key yields no set: the
+set is one transaction, never a partial one.

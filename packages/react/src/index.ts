@@ -47,14 +47,13 @@ export { createSurface, useSurfaceHandle, useSurfaceProgress, type SurfaceHandle
 
 // ── What a Surface hands its children ────────────────────────────────────
 // A Surface.Mesh can supply its own material. These hooks read its texture,
-// measured chrome, and the dimensions of its last completed paint.
+// and measured chrome.
 //
 // `useSurfaceTextureOf` is the one that reaches OUTSIDE the slot: a handle
 // names content, and a source paints and uploads with no presenter at all,
 // so a material can mix a second live capture the page shows nowhere.
 export {
   useSurfaceChrome,
-  useSurfacePaintedSize,
   useSurfaceSourceRoot,
   useSurfaceTexture,
   useSurfaceTextureOf,
@@ -98,7 +97,7 @@ export {
 // so a scene object can stand where an element stands.
 export {
   useSurfaceAnchorBox,
-  useSurfaceAnchorRects,
+  useSurfaceAnchorSet,
   type SurfaceAnchorBox,
   type SurfaceAnchorProps,
 } from './primitives/surface/SurfaceAnchor'
@@ -106,6 +105,7 @@ export {
   SURFACE_ANCHOR_ATTRIBUTE,
   type PointerRouteRequest,
   type SourceUvRect,
+  type SurfaceAnchorSet,
   type SurfaceChrome,
   type SurfacePartId,
 } from '@munari/core'

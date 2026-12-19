@@ -26,7 +26,6 @@ import {
   useCaptureFrame,
   useElementCapture,
   useSurfaceNodes,
-  useSurfacePaintedSize,
   useSurfaceRefresh,
   useSurfaceStatus,
   useCaptureSupport,
@@ -140,7 +139,6 @@ function CmdkShadowSkirt({
   readonly uniforms: CmdkUniforms
   readonly visible: boolean
 }) {
-  const painted = useSurfacePaintedSize()
   const meshRef = useRef<THREE.Mesh>(null)
   const material = useMemo(() => createCmdkShadowMaterial(uniforms), [uniforms])
   useEffect(() => () => material.dispose(), [material])
@@ -148,9 +146,10 @@ function CmdkShadowSkirt({
   useFrame(() => {
     const mesh = meshRef.current
     if (!mesh) return
-    const [pw, ph] = painted()
-    const w = Math.max(pw || uniforms.panelRectCss.value.z, 1)
-    const h = Math.max(ph || uniforms.panelRectCss.value.w, 1)
+    // The panel's page box, which the match-dom mesh this skirt scales
+    // against stands on.
+    const w = Math.max(uniforms.panelRectCss.value.z, 1)
+    const h = Math.max(uniforms.panelRectCss.value.w, 1)
     mesh.scale.set((w + CMDK_SHADOW_PAD * 2) / w, (h + CMDK_SHADOW_PAD * 2) / h, 1)
   })
 
