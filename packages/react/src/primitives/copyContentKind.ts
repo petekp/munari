@@ -53,7 +53,8 @@ const OPAQUE_ELEMENTS = new Set(['iframe', 'object', 'embed', 'audio', 'body', '
  * headless, 2026-12-19; Firefox 162 forwards none). So an `svg` that carries
  * one is refused, as `body` is.
  */
-const SVG_WINDOW_HANDLERS = new Set(['onabort', 'onerror', 'onresize', 'onscroll', 'onunload'])
+export const SVG_WINDOW_HANDLER_ATTRIBUTES = ['onabort', 'onerror', 'onresize', 'onscroll', 'onunload'] as const
+const SVG_WINDOW_HANDLERS: ReadonlySet<string> = new Set(SVG_WINDOW_HANDLER_ATTRIBUTES)
 
 /** An `svg` whose event attributes a clone would set on the live window. */
 function setsWindowHandlers(element: Element): boolean {
