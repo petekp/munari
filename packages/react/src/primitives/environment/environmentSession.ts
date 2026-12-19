@@ -11,6 +11,12 @@
 //   and an override material from a frame callback, and the paint-time
 //   draw (canvasFrame.ts drawBeforePaint), which runs no frame callback and
 //   so does not advance three's frame counter (rendererFrames.ts).
+// - Live bakes spend at most a third of wall time as GPU time, read from
+//   the GPU's timer (environmentGpuTimer.ts) on both backends: a bake starts
+//   only while the session's GPU budget is not overdrawn, is charged the last
+//   bake's GPU time, and is corrected to its own when that arrives
+//   (environmentPacing.ts). The first timed bake's successor waits for its
+//   time. Without a timer bakes are paced by the rate alone.
 // - A bake whose pipelines are not built waits for a prebuild and uses no
 //   slot of the rate. A failure clears the pending change and sets no timer,
 //   so a broken source never retries at the rate and the canvas rests.
@@ -30,7 +36,8 @@ import type { SurfaceHost } from '../surface/surfaceHostTypes'
 import { surfaceCompilerOf } from '../surface/surfaceCompiled'
 import { claimEnvironment, type EnvironmentClaim } from './environmentClaims'
 import { createEnvironmentBaker, type EnvironmentBaker } from './environmentBaker'
-import { nextBakeTime } from './environmentPacing'
+import { createGpuTimer, type GpuTimer } from './environmentGpuTimer'
+import { fullGpuBudget, gpuBudgetStart, nextBakeTime, spendGpu } from './environmentPacing'
 import { sameSource, sourceIsDrawable, type EnvironmentFaceSize, type EnvironmentSource } from './environmentSource'
 
 export interface EnvironmentCallbacks {
@@ -104,6 +111,12 @@ export function createEnvironmentSession(context: EnvironmentSessionContext, ini
   let waitingForSource = false
   let due = -Infinity
   let lastLiveBake = -Infinity
+  // Made at the first live attempt; null on a backend without a GPU timer.
+  let gpuTimer: GpuTimer | null | undefined
+  let gpuBudget = fullGpuBudget(performance.now())
+  let lastGpuMs: number | null = null
+  // The latest live bake whose GPU time has not arrived.
+  let unmeasured: { readonly started: number } | null = null
   let timer: ReturnType<typeof setTimeout> | null = null
   let lastFrame = -1
   let staticRun: Promise<void> | null = null
@@ -226,12 +239,15 @@ export function createEnvironmentSession(context: EnvironmentSessionContext, ini
     const current = bake
     if (!current || !pending || stopped || current.claim.covered) return
     const now = performance.now()
-    if (now < due) {
-      wakeAt(due)
+    const next = Math.max(due, gpuStart())
+    if (next === Infinity) return
+    if (now < next) {
+      wakeAt(next)
       return
     }
     const { source, blurRadians, maxBakesPerSecond } = settings
     if (maxBakesPerSecond === null) return
+    if (gpuTimer === undefined) gpuTimer = createGpuTimer(renderer)
     try {
       // A bake that waits on its prebuild already ran beforeBake for it.
       if (current.baker.building) return
@@ -243,7 +259,13 @@ export function createEnvironmentSession(context: EnvironmentSessionContext, ini
         prebuildThenAsk(current, source, blurRadians, key)
         return
       }
-      current.baker.bake(source, blurRadians)
+      const endTiming = gpuTimer?.begin()
+      try {
+        current.baker.bake(source, blurRadians)
+      } finally {
+        // A WebGL 2 timer left running would block every later one.
+        if (endTiming) chargeBake(now, endTiming())
+      }
     } catch (error) {
       pending = false
       bakeFailed(current, error)
@@ -337,6 +359,26 @@ export function createEnvironmentSession(context: EnvironmentSessionContext, ini
     if (ended || stopped) return
     if (settings.maxBakesPerSecond === null) bakeStatic()
     else wakeAt(due)
+  }
+
+  // The earliest the GPU budget lets the next live bake start; Infinity
+  // while the first timed bake's GPU time has not arrived.
+  const gpuStart = (): number => (unmeasured && lastGpuMs === null ? Infinity : gpuBudgetStart(gpuBudget))
+
+  const chargeBake = (started: number, timed: Promise<number | null>) => {
+    const timedBake = { started }
+    unmeasured = timedBake
+    const charged = lastGpuMs ?? 0
+    gpuBudget = spendGpu(gpuBudget, started, charged)
+    void timed.then((gpuMs) => {
+      if (gpuMs !== null) {
+        lastGpuMs = gpuMs
+        gpuBudget = spendGpu(gpuBudget, performance.now(), gpuMs - charged)
+      }
+      if (unmeasured === timedBake) unmeasured = null
+      const next = Math.max(due, gpuStart())
+      if (pending && !ended && !stopped && next !== Infinity) wakeAt(next)
+    })
   }
 
   const wakeAt = (time: number) => {
@@ -493,5 +535,6 @@ export function createEnvironmentSession(context: EnvironmentSessionContext, ini
     host = null
     bake?.claim.release()
     retire(settings.source)
+    gpuTimer?.dispose()
   }
 }

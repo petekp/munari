@@ -26,8 +26,11 @@ import { checkBakeOptions, checkSceneClip, type EnvironmentBakeOptions, type Env
 export interface UseBakedEnvironmentOptions extends EnvironmentBakeOptions {
   /**
    * Keep the generator warm and bake again on `markChanged()`, at most
-   * `maxBakesPerSecond` (above 0) times a second. Without it the hook
-   * bakes once, then frees the generator and stops listening for draws.
+   * `maxBakesPerSecond` (above 0) times a second. Where the browser has a
+   * GPU timer, live bakes spend at most a third of wall time as GPU time,
+   * so a bake that costs more than a third of the interval lowers the rate.
+   * Without `live` the hook bakes once, then frees the generator and stops
+   * listening for draws.
    */
   readonly live?: { readonly maxBakesPerSecond: number }
   /**
