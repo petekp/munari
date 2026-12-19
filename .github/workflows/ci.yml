@@ -308,10 +308,9 @@ jobs:
       - run: npm run gate:gpu-faults -- ${{ matrix.shard }}
         timeout-minutes: 25
 
-  # Zero-Three `@petepetrash/munari/gpu` browser acceptance gates run serially
-  # under Linux SwiftShader Vulkan (`WEBGPU_CHROME_ARGS`). The job builds the
-  # package itself, so it does not wait for checks. Its gates run on after a
-  # failure, as in browser-gates.
+  # WebGPU gates run serially under SwiftShader Vulkan (`WEBGPU_CHROME_ARGS`).
+  # It builds the package itself rather than wait for checks, and runs
+  # on after a failure, like browser-gates.
   gpu-gates:
     runs-on: ubuntu-latest
     env:
@@ -355,6 +354,8 @@ jobs:
           LAB_PART: rest
       - run: npm run probe:finish-body
         if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+      - run: npm run probe:environment-bake
+        if: ${{ !cancelled() }}
       - run: npm run gate:consumer
         if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
 
