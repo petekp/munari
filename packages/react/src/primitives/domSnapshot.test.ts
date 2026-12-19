@@ -232,6 +232,27 @@ test('a copy of both bindings refuses an element with an open shadow tree', () =
   expect(unsupportedSnapshot(root)).toBe('unsupported-content')
 })
 
+async function everyCopyRefuses(root: HTMLElement) {
+  root.getBoundingClientRect = () => DOMRect.fromRect({ x: 0, y: 0, width: 320, height: 180 })
+  expect(createVisualCopy(root).refused).toBe('unsupported-content')
+  expect(createVisualCopy(root, { replace: () => undefined }).refused).toBe('unsupported-content')
+  expect(unsupportedSnapshot(root)).toBe('unsupported-content')
+  await expect(buildElementCopy(root)).rejects.toMatchObject({ code: 'unsupported-content' })
+}
+
+test.each(['onabort', 'onerror', 'onresize', 'onscroll', 'onunload'])('every copy refuses an svg whose %s attribute sets the window\'s handler', async name => {
+  await everyCopyRefuses(fixture(`<p>text</p><svg><g><svg ${name}="void 0"></svg></g></svg>`))
+})
+
+test('every copy refuses a closed shadow tree made clonable, and copies a host whose closed tree is not', async () => {
+  const root = fixture('<p>text</p><div><b>light</b></div>')
+  root.lastElementChild?.attachShadow({ mode: 'closed', clonable: true })
+  await everyCopyRefuses(root)
+  const unseen = fixture('<div><b>light</b></div>')
+  unseen.firstElementChild?.attachShadow({ mode: 'closed' })
+  expect(copyNode(unseen).querySelector('b')?.textContent).toBe('light')
+})
+
 test('a copy of both bindings refuses a customized built-in made without an is attribute', () => {
   class Fancy extends HTMLParagraphElement {}
   customElements.define('fancy-paragraph', Fancy, { extends: 'p' })

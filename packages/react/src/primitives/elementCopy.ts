@@ -33,7 +33,7 @@
 // first capture, so a page that captures nothing pays nothing for it.
 
 import { controlsUnchangedSince, isPageHoldWrite, pageHoldWriting, withPageHoldsLifted, withoutRestoredWrites, HELD_PAGE_ATTRIBUTE } from '@munari/core'
-import { copyFieldState, detachCopy, isComponent } from './domSnapshot'
+import { copyFieldState, detachCopy, elementCaptureRefusal } from './domSnapshot'
 import { ELEMENT_COPY_LIMIT, type ElementCopy, type ElementCopyOptions } from './elementCopyContract'
 import { readMotionNow } from './elementCopyMotion'
 import { ElementCopyRefused, ElementCopyUnmeasured } from './elementCopyErrors'
@@ -67,7 +67,6 @@ const STORE_MARGIN = 2
  */
 const SLICE_MS = 4
 
-const OPAQUE = new Set(['canvas', 'video', 'audio', 'iframe', 'object', 'embed', 'frameset'])
 const TABLE_PART = new Set(['table-row', 'table-cell', 'table-row-group', 'table-header-group', 'table-footer-group', 'table-column', 'table-column-group', 'table-caption'])
 /** Inline elements that still lay out as one box with a width and height. */
 const REPLACED = new Set(['img', 'input', 'textarea', 'select', 'svg'])
@@ -109,8 +108,8 @@ function startCopy(element: HTMLElement, { exclude, focusLook = null, recordLook
   const pseudoSelectors = authorPseudoSelectors()
   const excluded = (node: Element) => omitted(node, exclude)
   const refuseOpaque = (node: Element) => {
-    if (OPAQUE.has(node.localName)) throw new ElementCopyRefused('unsupported-content', `Element capture does not copy <${node.localName}> pixels. Exclude it or provide its frames separately.`)
-    if (isComponent(node)) throw new ElementCopyRefused('unsupported-content', 'Element capture does not clone custom elements or shadow roots.')
+    const refusal = elementCaptureRefusal(node)
+    if (refusal) throw new ElementCopyRefused('unsupported-content', refusal)
   }
   refuseOpaque(element)
   const rootDisplay = getComputedStyle(element).display

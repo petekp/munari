@@ -6,12 +6,17 @@
 // :hover/:active/:focus-visible twins), and sheds what would let it act on the
 // live page: ids and the `for`/`form` references they name, inline event
 // handlers, autofocus, and names that join a live group, a form submission
-// or a document named property. One per-element check, `copyKindOf`, decides
-// which content a copy can hold, for both bindings.
+// or a document named property. One per-element check, `copyKindOf`
+// (copyContentKind.ts), decides which content a copy can hold, for both
+// bindings.
 //
 // The fault, 2026-12-16: the root entry and `/gpu` refused different content.
 // The root entry refused inline handlers its own copy never stripped, while
 // the `/gpu` copy kept them, so a copied `<img onload>` ran its handler again.
+// The fault, 2026-12-19: some content acts while it is cloned, before any
+// strip. A copied `<svg onresize>` set the live window's handler and its strip
+// cleared it, and a clonable closed shadow tree ran its `<img onload>` in
+// every copy.
 //
 // Ownership: this module owns what a copy keeps and sheds. Each binding owns
 // where its copies go: `surfacePageSnapshot` (root), `surfaceDomHold` and
@@ -21,6 +26,9 @@
 import { ACTIVE_ATTR, HOVER_ATTR, matchMotionPairs, restoreScroll } from '@munari/core'
 import { implicitScopeRules } from './copyStyleRules'
 import type { ScrollOffsets } from './retainedMove'
+import { copyKindOf, type CopyKind } from './copyContentKind'
+
+export { elementCaptureRefusal } from './copyContentKind'
 
 /**
  * Strip what lets a copy name a live element. A copy has no ids of its own, so
@@ -157,39 +165,6 @@ export function unsupportedFormOwnership(root: Element, element: Element): FormO
   return null
 }
 
-/**
- * What one element asks of a copy. A clone of an `iframe`, `object` or `embed`
- * loads its document again, a custom element runs its constructor and
- * connected callback again, `audio` plays again (inert does not mute it), and
- * a shadow tree is not cloned at all: the copy cannot hold these. A `video`
- * needs a picture of its current frame in its place.
- */
-type CopyKind = 'opaque' | 'video' | null
-
-function copyKindOf(element: Element): CopyKind {
-  // Made in another window, such as a frame: this window's checks cannot read it.
-  if (!(element instanceof Element)) return 'opaque'
-  if (OPAQUE_ELEMENTS.has(element.localName) || isComponent(element)) return 'opaque'
-  return element.localName === 'video' ? 'video' : null
-}
-
-/** A custom element, by tag name, `is` or constructor, or an element with an open shadow tree. */
-export function isComponent(element: Element): boolean {
-  // A form cannot host a shadow tree, and its `shadowRoot` can be a control of that name.
-  return element.localName.includes('-') || element.hasAttribute('is') || isCustomizedBuiltIn(element) || (element.localName !== 'form' && Boolean(element.shadowRoot))
-}
-
-// A `body` or `frameset` sets its window's event handlers from its own
-// attributes, so stripping a copy's handler clears the live window's.
-const OPAQUE_ELEMENTS = new Set(['iframe', 'object', 'embed', 'audio', 'body', 'frameset'])
-
-/** A customized built-in made with `createElement(name, { is })` carries no `is` attribute. */
-function isCustomizedBuiltIn(element: Element): boolean {
-  // The prototype's: a form's `constructor` can be a control named "constructor".
-  // SAFETY: getName takes any constructor and returns null for one that defines no custom element.
-  return customElements.getName?.(Object.getPrototypeOf(element).constructor as CustomElementConstructor) != null
-}
-
 /** Which content a Surface can copy, for both bindings: the root entry draws no video. */
 export function snapshotSubtreeKind(root: Element): 'plain' | 'video' | 'opaque' | FormOwnershipRefusal {
   let hasVideo = false
@@ -229,11 +204,12 @@ export type VisualCopy =
       readonly node?: undefined
       /**
        * `unsupported-content` for an iframe, object, embed, audio, custom
-       * element (a hyphenated tag name, such as SVG `font-face`, or `is`) or
-       * open shadow tree, and for `body` and `frameset`; `video-unsupported`
-       * for a video. A closed shadow root cannot be seen or stripped. Without
-       * `replace` it is cloned as it is if it is clonable; with `replace` it
-       * is left out.
+       * element (a hyphenated tag name, such as SVG `font-face`, or `is`),
+       * open shadow tree or clonable closed one, for `body` and `frameset`,
+       * and for an `svg` whose `onabort`, `onerror`, `onresize`, `onscroll` or
+       * `onunload` attribute would set the window's handler;
+       * `video-unsupported` for a video. A closed shadow root that is not
+       * clonable cannot be seen: the copy shows the host's own children.
        */
       readonly refused: 'unsupported-content' | 'video-unsupported'
     }

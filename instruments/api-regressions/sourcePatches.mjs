@@ -5,6 +5,8 @@ export const faults = {
   'mixed-paints': { about: "useSurfaceAnchorSet pairs the drawn paint's anchors with the latest completed paint's size, read when the consumer reads it, as useSurfaceAnchorRects and useSurfacePaintedSize did" },
   'tilt-clears-set': { about: 'a drawn paint that could not place its anchors clears the committed set, as the scope did before decision #136 was met' },
   'invalid-held': { about: 'a drawn paint whose content yields no anchor set keeps the committed one, as if the paint had only failed to place the boxes' },
+  'svg-window-handlers': { about: "a copy takes an svg whose event attributes set the window's handlers, so its clone and strip replace the page's window.onresize" },
+  'clonable-shadow': { about: 'a copy takes a clonable closed shadow tree, which every clone copies unstripped, so its inline onload runs again' },
 }
 
 const when = (fault) => (context) => context.fault === fault
@@ -34,5 +36,17 @@ export const sourcePatches = [{
       ? "        const holdsLastSet = paint !== null && paint.anchors.status !== 'measured'\n"
       : '        const holdsLastSet = false && paint !== null\n',
     when: (context) => context.fault === 'tilt-clears-set' || context.fault === 'invalid-held',
+  }],
+}, {
+  probe: 'api-regressions',
+  file: 'packages/react/src/primitives/copyContentKind.ts',
+  edits: [{
+    marker: " || isComponent(element) || setsWindowHandlers(element)) return 'opaque'\n",
+    replacement: " || isComponent(element)) return 'opaque'\n",
+    when: when('svg-window-handlers'),
+  }, {
+    marker: ' || hasClonableClosedShadow(element)\n',
+    replacement: '\n',
+    when: when('clonable-shadow'),
   }],
 }]

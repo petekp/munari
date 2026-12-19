@@ -170,15 +170,24 @@ function Clipping({nested,rounded,scaled,margin,border,longhand,preserve}:{neste
   return <><SurfaceCanvas id="clip-canvas" frameloop="demand" pointerMode="surfaces" softwareRendering="allow" style={{position:'fixed',inset:0}}/><div id="clip-outer" style={{position:'relative',overflow:margin?'clip':'hidden',overflowClipMargin:margin?'20px':undefined,margin:40,width:320,height,background:'white',border:border?'8px solid black':undefined,padding:border?8:0,borderRadius:rounded?28:0,transform:scaled?'scale(1.2,0.85)':undefined,scale:longhand?'1.2 0.85':undefined,transformStyle:preserve?'preserve-3d':undefined,transformOrigin:'top left'}}><div id="clip-inner" style={{position:'relative',marginLeft:nested?30:0,width:nested?210:320,height:300,overflow:nested?'hidden':'visible',borderRadius:rounded&&nested?18:0}}><div style={{height:110}}/><Surface.Root surface={surface} canvasId="clip-canvas" inScene={inScene}><Surface.HTML><div id="clipped-source" style={{position:'relative',width:300,height:160,background:'rgb(230,20,20)'}}><button id="clip-inside" type="button" style={{position:'absolute',left:40,top:12}} onClick={()=>probe.insideClicks++}>Inside</button><button id="clip-outside" type="button" style={{position:'absolute',left:30,top:120}} onClick={()=>probe.outsideClicks++}>Outside</button></div></Surface.HTML><Surface.Mesh pointerRoute="auto"/><Surface.HTML part="hold" size={[1,1]}><div style={{width:1,height:1}}/></Surface.HTML>{held?null:<Surface.Mesh part="hold"/>}</Surface.Root></div></div></>
 }
 
+const PIXEL='data:image/gif;base64,R0lGODlhAQABAIAAAP///wAAACH5BAEAAAAALAAAAAABAAEAAAICRAEAOw=='
 function Attribute(){
   const surface=useSurfaceHandle(),[name,setName]=useState('onboarding'),[edits,setEdits]=useState(0)
   probe.status=useSurfaceStatus(surface);probe.setAttribute=setName;probe.editText=()=>setEdits(count=>count+1)
   // A text edit fires no input event, so the probe asks for each capture.
   const refresh=useSurfaceRefresh(surface)
   useEffect(()=>{if(edits)refresh()},[edits,refresh])
-  const html=name==='onclick'?'<style>.pseudo-image::before{content:"";display:inline-block;width:4px;height:4px;background-image:url(data:image/gif;base64,R0lGODlhAQABAIAAAP///wAAACH5BAEAAAAALAAAAAABAAEAAAICRAEAOw==)}</style><span class="pseudo-image"></span><button onclick="void 0">Inline handler</button><img alt="" width="8" height="8" src="data:image/gif;base64,R0lGODlhAQABAIAAAP///wAAACH5BAEAAAAALAAAAAABAAEAAAICRAEAOw==" onload="window.__inlineLoads=(window.__inlineLoads||0)+1">':`<div ${name}="hello">Ordinary attribute</div>`
+  const shadowHost=useRef<HTMLDivElement>(null)
+  // A closed shadow tree cannot be written in markup set through innerHTML.
+  useLayoutEffect(()=>{
+    if(name!=='closed-shadow')return
+    const host=shadowHost.current?.querySelector('[data-shadow-host]')
+    if(!host)throw new Error('api-regressions: the shadow host did not render')
+    host.attachShadow({mode:'closed',clonable:true}).innerHTML=`<img alt="" width="8" height="8" src="${PIXEL}" onload="window.__shadowLoads=(window.__shadowLoads||0)+1">`
+  },[name])
+  const html=name==='svg-onresize'?'<svg width="8" height="8" onresize="void 0"></svg>':name==='closed-shadow'?'<div data-shadow-host>Shadow host</div>':name==='onclick'?'<style>.pseudo-image::before{content:"";display:inline-block;width:4px;height:4px;background-image:url(data:image/gif;base64,R0lGODlhAQABAIAAAP///wAAACH5BAEAAAAALAAAAAABAAEAAAICRAEAOw==)}</style><span class="pseudo-image"></span><button onclick="void 0">Inline handler</button><img alt="" width="8" height="8" src="data:image/gif;base64,R0lGODlhAQABAIAAAP///wAAACH5BAEAAAAALAAAAAABAAEAAAICRAEAOw==" onload="window.__inlineLoads=(window.__inlineLoads||0)+1">':`<div ${name}="hello">Ordinary attribute</div>`
   const markup=useMemo(()=>({__html:html}),[html])
-  return <><SurfaceCanvas id="attributes" pointerMode="surfaces" frameloop="demand" softwareRendering="allow" style={{position:'fixed',inset:0}}/><Surface.Root surface={surface} canvasId="attributes" inScene={true}><Surface.HTML><div style={{width:240,height:100}}><div dangerouslySetInnerHTML={markup}/><span>{edits}</span></div></Surface.HTML><Surface.Mesh/></Surface.Root></>
+  return <><SurfaceCanvas id="attributes" pointerMode="surfaces" frameloop="demand" softwareRendering="allow" style={{position:'fixed',inset:0}}/><Surface.Root surface={surface} canvasId="attributes" inScene={true}><Surface.HTML><div style={{width:240,height:100}}><div ref={shadowHost} dangerouslySetInnerHTML={markup}/><span>{edits}</span></div></Surface.HTML><Surface.Mesh/></Surface.Root></>
 }
 // Chrome 153–157's renderer crashes when moveBefore docks two or more capture
 // canvases inside an absolutely positioned size container and a font face is
@@ -200,7 +209,10 @@ function DockInSizeContainer(){
   },[])
   return <div id="size-container" style={{position:'absolute',inset:0,overflowY:'auto',containerType:'inline-size'}}><Surface.Root inScene={false}>{DOCKED_PARTS.map(part=><Surface.HTML key={part} part={part} size={[40,40]}><div style={{width:40,height:40}}>{part}</div></Surface.HTML>)}</Surface.Root></div>
 }
-const scenario=new URLSearchParams(location.search).get('case')
+// These cases change the attribute fixture's markup from the runner.
+const ATTRIBUTE_CASES=['attribute','svg-onresize','closed-shadow']
+const requestedCase=new URLSearchParams(location.search).get('case')
+const scenario=requestedCase!==null&&ATTRIBUTE_CASES.includes(requestedCase)?'attribute':requestedCase
 function Fixture(){
   switch(scenario){
     case 'targets':return <Targets/>
