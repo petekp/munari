@@ -25,8 +25,8 @@
 //
 // Environment: SCENES (marble-hand,knobs), WAKE_MS (6000), SETTLE_MS (3000),
 // RUNS (1) page loads per scene, MAX_UPLOAD_MS and MAX_FRAME_MS (no limit),
-// LIVE_BAKE_STALL_OUTPUT for summary.json, CHROME_HEADLESS_SHELL or
-// CHROME_PATH for the browser.
+// LIVE_BAKE_STALL_OUTPUT for summary.json, CHROME_PATH for the browser
+// (findChrome.mjs).
 //
 // Ownership: the lab owns the scenes. This runner owns its Vite server and
 // Chrome, wraps two GPUQueue methods in the page, and moves the mouse.
@@ -215,9 +215,8 @@ async function measure(page, scene, run) {
   }
 }
 
-const pinnedShell = process.env.CHROME_HEADLESS_SHELL
-const chromePath = pinnedShell || findChrome()
-if (!chromePath) throw new Error('live-bake-stall: no Chrome found (set CHROME_PATH or CHROME_HEADLESS_SHELL)')
+const chromePath = findChrome()
+if (!chromePath) throw new Error('live-bake-stall: no Chrome found (set CHROME_PATH)')
 let server
 let browser
 const results = []
@@ -228,7 +227,7 @@ try {
   const port = server.httpServer.address().port
   browser = await launchChrome({
     executablePath: chromePath,
-    headless: pinnedShell ? 'shell' : true,
+    headless: true,
     args: [...WEBGPU_CHROME_ARGS, '--enable-features=CanvasDrawElement', '--disable-backgrounding-occluded-windows', '--disable-renderer-backgrounding'],
   })
   console.log(`live-bake-stall: ${await browser.version()} at ${chromePath}`)

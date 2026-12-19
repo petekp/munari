@@ -40,8 +40,7 @@ not draw on WebGPU.
 - `MAX_UPLOAD_MS`, `MAX_FRAME_MS`: optional limits on the longest canvas
   upload and the longest frame interval.
 - `LIVE_BAKE_STALL_OUTPUT`: where `summary.json` goes.
-- `CHROME_HEADLESS_SHELL` runs that binary as the headless shell; otherwise
-  `findChrome` picks Chrome.
+- `CHROME_PATH`: the Chrome to launch; `findChrome` picks one when it is unset.
 
 On Linux, `webgpuChrome.mjs` renders through SwiftShader, so the default run
 there measures the software adapter.
