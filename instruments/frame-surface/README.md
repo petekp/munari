@@ -62,6 +62,18 @@ presentation receipt (decisions.md #70). With the origin check removed, the
 WebGPU run fails on a frame receipt issued while tainted, and the WebGL 2 run
 fails on a result timeout because `render()` throws every frame.
 
+The held-draw page (`held-draw.html`) runs on both backends. Once the canvas
+has loaded, it replaces the source, changes the material's `side` and sets a
+presentation requirement for the new source, all in one commit. The side change
+needs a new pipeline, so the canvas draws the mesh with its last built material
+while that pipeline builds (decisions.md #81), and that material still samples
+the old source. The gate requires the first draw after the commit to show the
+old source, every draw to show one source or the other, no frame or
+presentation receipt in a draw that shows the old source, and exactly one of
+each for the new source, issued by its first draw. `FRAME_SURFACE_FAULT=held-draw-receipts`
+serves FrameSurface without its check for that held material and runs this
+case alone; it must fail on a receipt for the new source while the old one shows.
+
 The page counts each one-texel copy of a source canvas into a texture, which
 is how `FrameSurface` checks its origin, and logs each copy's time on the page. The presentation and resize stages declare
 `origin: 'same'`, and the gate requires no reads of them. The first two

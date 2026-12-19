@@ -7,9 +7,17 @@ import assert from 'node:assert/strict'
 import { createServer } from 'vite'
 import { WEBGPU_CHROME_ARGS } from '../webgpuChrome.mjs'
 import { findChrome, launchChrome } from '../findChrome.mjs'
+import { sourcePatchPlugin } from '../sourcePatches.mjs'
+import { faults, sourcePatches } from './sourcePatches.mjs'
+import { heldDrawProblem } from './heldDrawCheck.mjs'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 const repoRoot = path.resolve(here, '..', '..')
+
+// FRAME_SURFACE_FAULT serves the library with one part broken
+// (sourcePatches.mjs); the case that guards it must then fail.
+const fault = process.env.FRAME_SURFACE_FAULT
+if (fault && !Object.hasOwn(faults, fault)) throw new Error(`FRAME_SURFACE_FAULT must be one of ${Object.keys(faults).join(', ')}`)
 
 const chromePath = findChrome()
 if (!chromePath) {
@@ -46,6 +54,7 @@ try {
       port: 0,
       fs: { allow: [repoRoot, here] },
     },
+    plugins: [sourcePatchPlugin('frame-surface-fault', sourcePatches, () => ({ fault }))],
   })
   await server.listen()
 
@@ -291,9 +300,15 @@ try {
       await page.close()
     }
   }
-  await checkClassicRenderer()
+  if (!fault) await checkClassicRenderer()
 
   for (const backend of ['webgpu', 'webgl2']) {
+    const problem = await heldDrawProblem(browser, url, backend)
+    if (problem) failures.push(`${backend}: held draw: ${problem}`)
+  }
+
+  // Every fault breaks only what the held-draw case guards.
+  for (const backend of fault ? [] : ['webgpu', 'webgl2']) {
     const { result, problems, taintReports, originCheckMs } = await runPage(`backend=${backend}`)
     report(backend, result, originCheckMs)
     if (taintReports !== 1) {
@@ -332,6 +347,8 @@ try {
   if (failures.length) {
     for (const failure of failures) console.error(`frame-surface gate FAILED: ${failure}`)
     process.exitCode = 1
+  } else if (fault) {
+    console.log(`frame-surface: the held-draw case passed under FRAME_SURFACE_FAULT=${fault}`)
   } else {
     console.log(
       'frame-surface gate PASSED on webgpu, webgl2 and classic webgl: visible presentation, live replacement, and 3 handoff cycles kept current sRGB pixels.',
