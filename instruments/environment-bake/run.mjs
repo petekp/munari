@@ -49,12 +49,9 @@ const NEEDS_HARDWARE_TIMING = {
 }
 const skippedOnSoftware = []
 
-// CI pins chrome-headless-shell (ci.yml HEADLESS_SHELL_VERSION) and names it
-// here; the runner's own Chrome changes version under the job.
-const pinnedShell = process.env.CHROME_HEADLESS_SHELL
-const chromePath = pinnedShell || findChrome()
+const chromePath = findChrome()
 if (!chromePath) {
-  console.error('environment-bake: no Chrome executable found (set CHROME_PATH or CHROME_HEADLESS_SHELL)')
+  console.error('environment-bake: no Chrome executable found (set CHROME_PATH)')
   process.exit(1)
 }
 
@@ -87,7 +84,7 @@ try {
   const url = server.resolvedUrls.local[0]
   browser = await launchChrome({
     executablePath: chromePath,
-    headless: pinnedShell ? 'shell' : true,
+    headless: true,
     args: [...WEBGPU_CHROME_ARGS, '--disable-backgrounding-occluded-windows', '--disable-renderer-backgrounding'],
   })
 

@@ -10,6 +10,11 @@ on:
     branches: [main]
   pull_request:
 
+# The pinned Chrome, as in ci.yml: instruments/findChrome.mjs throws when a
+# browser of another version starts.
+env:
+  PINNED_CHROME_VERSION: 159.0.8154.107
+
 jobs:
   plume:
     runs-on: ubuntu-latest
@@ -23,7 +28,14 @@ jobs:
           node-version: 24
           cache: npm
       - run: npm ci
+      - name: Install the pinned Chrome
         id: setup
+        run: |
+          for browser in chrome chrome-headless-shell; do
+            npx --no -- @puppeteer/browsers install "$browser@$PINNED_CHROME_VERSION" --path "$RUNNER_TEMP/browsers" --format '{{path}}' > "$RUNNER_TEMP/$browser-path"
+          done
+          echo "CHROME_PATH=$(cat "$RUNNER_TEMP/chrome-path")" >> "$GITHUB_ENV"
+          echo "CHROME_HEADLESS_SHELL=$(cat "$RUNNER_TEMP/chrome-headless-shell-path")" >> "$GITHUB_ENV"
       - name: gate:plume-flow on WebGPU
         run: npm run gate:plume-flow
         if: ${{ !cancelled() && steps.setup.outcome == 'success' }}

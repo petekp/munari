@@ -20,10 +20,9 @@
 // Each recorder owns its browser launch, its page target and its recording.
 // run.mjs owns the scene, the scorer and every verdict.
 
-import { existsSync } from 'node:fs'
 import { installScreencastClock } from '../screencastCoverage.ts'
 import { createScreencastRecorder } from '../screencastRecording.ts'
-import { launchChrome, requireChrome } from '../findChrome.mjs'
+import { launchChrome, requireChrome, requireHeadlessShell } from '../findChrome.mjs'
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
 const pageFrameNow = (page) => page.evaluate(() => window.__screencastClock.current())
@@ -84,7 +83,6 @@ async function recordScrollWithScreencast(page, { steps, deltaY, score }) {
 
 // ── BeginFrame ─────────────────────────────────────────────────────────────
 
-const HEADLESS_SHELL_ENV = 'CHROME_HEADLESS_SHELL'
 const FRAME_MS = 1000 / 60
 // One BeginFrame per wheel step measured the fixed-canvas fault at 0 px in 3 m2
 // container recordings. Three measured 66 px in 3 of 3 container and 3 of 3
@@ -97,15 +95,7 @@ const beginFrameRecorder = {
   name: 'BeginFrame',
   reason: 'the screencast missed page frames on the hosted Linux runner, and each BeginFrame returns the screenshot of the frame it draws',
   launch(args) {
-    const executablePath = process.env[HEADLESS_SHELL_ENV]
-    if (!executablePath || !existsSync(executablePath)) {
-      throw new Error(
-        `gate:gpu-scroll-sync records with BeginFrame control on Linux, which only chrome-headless-shell offers. ` +
-          `Set ${HEADLESS_SHELL_ENV} to its executable (got ${executablePath ? JSON.stringify(executablePath) : 'nothing'}). ` +
-          'In CI the gpu-gates step "Install chrome-headless-shell for the BeginFrame recordings" sets it; locally, run ' +
-          '`npx @puppeteer/browsers install chrome-headless-shell@<your Chrome version>`.',
-      )
-    }
+    const executablePath = requireHeadlessShell('gate:gpu-scroll-sync')
     return launchChrome({
       executablePath,
       headless: 'shell',

@@ -12,10 +12,9 @@
 // record(drive, framesAfter, score) runs drive, records framesAfter more page
 // frames, and calls score with the images while the page clock still reads them.
 
-import { existsSync } from 'node:fs'
 import { installScreencastClock } from '../screencastCoverage.ts'
 import { createScreencastRecorder } from '../screencastRecording.ts'
-import { launchChrome, requireChrome } from '../findChrome.mjs'
+import { launchChrome, requireChrome, requireHeadlessShell } from '../findChrome.mjs'
 import { createFramePump, openBeginFrameTarget, shootWhile } from '../gpu-scroll-sync/scrollRecorders.mjs'
 import { pageClockNow } from './pageClock.ts'
 
@@ -66,18 +65,11 @@ const screencastRecorder = {
   },
 }
 
-const HEADLESS_SHELL_ENV = 'CHROME_HEADLESS_SHELL'
 
 const beginFrameRecorder = {
   name: 'BeginFrame',
   launch(args) {
-    const executablePath = process.env[HEADLESS_SHELL_ENV]
-    if (!executablePath || !existsSync(executablePath)) {
-      throw new Error(
-        `This recorder uses BeginFrame control on Linux, which only chrome-headless-shell offers. ` +
-          `Set ${HEADLESS_SHELL_ENV} to its executable (got ${executablePath ? JSON.stringify(executablePath) : 'nothing'}).`,
-      )
-    }
+    const executablePath = requireHeadlessShell('This recorder')
     return launchChrome({
       executablePath,
       headless: 'shell',

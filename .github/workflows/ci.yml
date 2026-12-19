@@ -5,10 +5,16 @@ on:
     branches: [main]
   pull_request:
 
-# Chrome for Testing has no build of every runner image's Chrome (none of
-# 159.0.8154.58, 2026-12-16), so the chrome-headless-shell installs pin one.
+# Every job that launches a browser installs Chrome for Testing at this version
+# and names it in CHROME_PATH, and installs chrome-headless-shell at the same
+# version in CHROME_HEADLESS_SHELL for the BeginFrame recorders. launchChrome
+# (instruments/findChrome.mjs) throws when a browser of another version starts,
+# so no check runs the runner image's Chrome. Chrome for Testing has no build of
+# every runner image's Chrome (none of 159.0.8154.58, 2026-12-16), so the pin
+# names one it has. The install step has the id setup, so a job's checks wait
+# on it.
 env:
-  HEADLESS_SHELL_VERSION: 159.0.8154.107
+  PINNED_CHROME_VERSION: 159.0.8154.107
 
 jobs:
   checks:
@@ -72,7 +78,15 @@ jobs:
           node-version: 24
           cache: npm
       - run: npm ci
+      - &install-pinned-chrome
+        name: Install the pinned Chrome
         id: setup
+        run: |
+          for browser in chrome chrome-headless-shell; do
+            npx --no -- @puppeteer/browsers install "$browser@$PINNED_CHROME_VERSION" --path "$RUNNER_TEMP/browsers" --format '{{path}}' > "$RUNNER_TEMP/$browser-path"
+          done
+          echo "CHROME_PATH=$(cat "$RUNNER_TEMP/chrome-path")" >> "$GITHUB_ENV"
+          echo "CHROME_HEADLESS_SHELL=$(cat "$RUNNER_TEMP/chrome-headless-shell-path")" >> "$GITHUB_ENV"
       - run: npm run gate:frame-surface
         if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
       - run: npm run gate:idle-zero
@@ -83,16 +97,8 @@ jobs:
         if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
       - run: npm run gate:genie-pose-flash
         if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
-      # gate:genie-shadow records with BeginFrame control on Linux, which only
-      # chrome-headless-shell offers.
-      - name: Install chrome-headless-shell for gate:genie-shadow
-        id: headless-shell
-        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
-        run: |
-          npx --no -- @puppeteer/browsers install "chrome-headless-shell@$HEADLESS_SHELL_VERSION" --path "$RUNNER_TEMP/browsers" --format '{{path}}' > "$RUNNER_TEMP/chrome-headless-shell-path"
-          echo "CHROME_HEADLESS_SHELL=$(cat "$RUNNER_TEMP/chrome-headless-shell-path")" >> "$GITHUB_ENV"
       - run: npm run gate:genie-shadow
-        if: ${{ !cancelled() && steps.headless-shell.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
       - run: npm run gate:dom-surface-demand
         if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
       - run: npm run gate:lifting-pointer
@@ -132,19 +138,14 @@ jobs:
           node-version: 24
           cache: npm
       - run: npm ci
-        id: setup
-      - name: Install chrome-headless-shell for the BeginFrame recordings
-        id: headless-shell
-        run: |
-          npx --no -- @puppeteer/browsers install "chrome-headless-shell@$HEADLESS_SHELL_VERSION" --path "$RUNNER_TEMP/browsers" --format '{{path}}' > "$RUNNER_TEMP/chrome-headless-shell-path"
-          echo "CHROME_HEADLESS_SHELL=$(cat "$RUNNER_TEMP/chrome-headless-shell-path")" >> "$GITHUB_ENV"
+      - *install-pinned-chrome
       - run: npm run gate:genie-duplicate
-        if: ${{ !cancelled() && steps.headless-shell.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
       - run: npm run gate:fault -- frame-pacing three-in-flight
         if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
         timeout-minutes: 10
       - run: npm run gate:fault -- finish-body missing-last
-        if: ${{ !cancelled() && steps.headless-shell.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
         timeout-minutes: 10
       - run: npm run build
         id: build
@@ -169,7 +170,7 @@ jobs:
           node-version: 24
           cache: npm
       - run: npm ci
-        id: setup
+      - *install-pinned-chrome
       - run: npm run probe:api-regressions
         timeout-minutes: 10
       - run: npm run gate:fault -- input-regions unrecorded-blur-typing
@@ -204,7 +205,7 @@ jobs:
           node-version: 24
           cache: npm
       - run: npm ci
-        id: setup
+      - *install-pinned-chrome
       - run: npm run gate:paired-capture
       - run: npm run gate:fault -- lab-interactions one-flight
         if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
@@ -236,11 +237,7 @@ jobs:
           node-version: 24
           cache: npm
       - run: npm ci
-      # The gate records with BeginFrame control, as gate:genie-shadow does.
-      - name: Install chrome-headless-shell for gate:handoff-fidelity
-        run: |
-          npx --no -- @puppeteer/browsers install "chrome-headless-shell@$HEADLESS_SHELL_VERSION" --path "$RUNNER_TEMP/browsers" --format '{{path}}' > "$RUNNER_TEMP/chrome-headless-shell-path"
-          echo "CHROME_HEADLESS_SHELL=$(cat "$RUNNER_TEMP/chrome-headless-shell-path")" >> "$GITHUB_ENV"
+      - *install-pinned-chrome
       - run: npm run gate:handoff-fidelity
         timeout-minutes: 20
         env:
@@ -270,21 +267,13 @@ jobs:
           node-version: 24
           cache: npm
       - run: npm ci
-        id: setup
+      - *install-pinned-chrome
       - run: npm run gate:knobs-resize
         if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
-      # probe:gpu-pad-transitions records with BeginFrame control, as
-      # gate:genie-shadow does.
-      - name: Install chrome-headless-shell for probe:gpu-pad-transitions
-        id: headless-shell
-        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
-        run: |
-          npx --no -- @puppeteer/browsers install "chrome-headless-shell@$HEADLESS_SHELL_VERSION" --path "$RUNNER_TEMP/browsers" --format '{{path}}' > "$RUNNER_TEMP/chrome-headless-shell-path"
-          echo "CHROME_HEADLESS_SHELL=$(cat "$RUNNER_TEMP/chrome-headless-shell-path")" >> "$GITHUB_ENV"
       - run: npm run probe:gpu-pad-transitions
-        if: ${{ !cancelled() && steps.headless-shell.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
       - run: npm run gate:fault -- gpu-pad-transitions reverse-still
-        if: ${{ !cancelled() && steps.headless-shell.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
         timeout-minutes: 10
       - run: npm run gate:input-regions
         if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
@@ -303,6 +292,7 @@ jobs:
           node-version: 24
           cache: npm
       - run: npm ci
+      - *install-pinned-chrome
       - run: npm run gate:gpu-faults -- ${{ matrix.shard }}
         timeout-minutes: 25
       - run: node instruments/lab-interactions/tweakPanelFaultShard.mjs ${{ matrix.shard }}
@@ -322,13 +312,7 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run build
-      # gate:gpu's handoff recording, gate:gpu-scroll-sync and probe:finish-body
-      # record with BeginFrame control, as gate:genie-shadow does.
-      - name: Install chrome-headless-shell for the BeginFrame recordings
-        id: setup
-        run: |
-          npx --no -- @puppeteer/browsers install "chrome-headless-shell@$HEADLESS_SHELL_VERSION" --path "$RUNNER_TEMP/browsers" --format '{{path}}' > "$RUNNER_TEMP/chrome-headless-shell-path"
-          echo "CHROME_HEADLESS_SHELL=$(cat "$RUNNER_TEMP/chrome-headless-shell-path")" >> "$GITHUB_ENV"
+      - *install-pinned-chrome
       - run: npm run gate:gpu
         if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
       - run: npm run gate:oracle
@@ -375,6 +359,7 @@ jobs:
           node-version: 24
           cache: npm
       - run: npm ci
+      - *install-pinned-chrome
       - run: npm run probe:lift-cover
       - name: probe:lift-cover detects FAULT=landed-first
         run: npm run probe:lift-cover
@@ -464,6 +449,7 @@ jobs:
           node-version: 24
           cache: npm
       - run: npm ci
+      - *install-pinned-chrome
       - name: probe:lift-cover under each case of the group
         env:
           FAULTS: ${{ matrix.faults }}

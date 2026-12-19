@@ -36,6 +36,21 @@
 // nothing about the code under test, so launchChrome launches once more after
 // it, and after no other error. A check's own assertion is never retried.
 //
+// CI pins one Chrome version, PINNED_CHROME_VERSION in ci.yml. findChrome once
+// read only CHROME_PATH and the install paths, so on the runner 11 of 13
+// gpu-gates steps launched the image's /usr/bin/google-chrome, 159.0.8154.58 when
+// #356 ran (2026-12-17), while the BeginFrame recorders beside them launched
+// chrome-headless-shell at the pinned 159.0.8154.107. Each CI job now installs
+// Chrome for Testing at the pin and names it in CHROME_PATH, and installs
+// chrome-headless-shell at the same pin for the recorders, which find it through
+// requireHeadlessShell. Every other check runs full Chrome: the shell's old
+// headless mode broke lines differently and reported a page behind another tab
+// as focused, so gate:lab-interactions failed 3 of 3 runs there and passed 3 of
+// 3 on Chrome for Testing (M2 amd64 container, 2026-12-19). When
+// PINNED_CHROME_VERSION is set, launchChrome closes any browser whose version
+// differs and throws, whichever executable the launch named. Unset, a check
+// launches the developer's Chrome.
+//
 // tests/browserLookup.test.ts fails when another file under instruments/ names
 // a Chrome install path or calls puppeteer.launch.
 
@@ -50,7 +65,30 @@ const INSTALL_PATHS = [
   '/usr/bin/chromium',
 ]
 
-/** CHROME_PATH when set, else the first install path that exists. Undefined when neither does. */
+const HEADLESS_SHELL_ENV = 'CHROME_HEADLESS_SHELL'
+
+/** The chrome-headless-shell executable CHROME_HEADLESS_SHELL names, or undefined when it is unset. */
+export function findHeadlessShell() {
+  const shell = process.env[HEADLESS_SHELL_ENV]
+  if (!shell) return undefined
+  if (!existsSync(shell)) throw new Error(`${HEADLESS_SHELL_ENV} names ${JSON.stringify(shell)}, which does not exist`)
+  return shell
+}
+
+/** Like findHeadlessShell, for a recorder that needs BeginFrame control, which only chrome-headless-shell offers. */
+export function requireHeadlessShell(recorder) {
+  const shell = findHeadlessShell()
+  if (!shell) {
+    throw new Error(
+      `${recorder} records with BeginFrame control on Linux, which only chrome-headless-shell offers. ` +
+        `Set ${HEADLESS_SHELL_ENV} to its executable: in CI the job's "Install the pinned Chrome" step sets it; locally, run ` +
+        '`npx @puppeteer/browsers install chrome-headless-shell@<your Chrome version>`.',
+    )
+  }
+  return shell
+}
+
+/** CHROME_PATH when set, else the first install path that exists. Undefined when none does. */
 export function findChrome() {
   const override = process.env.CHROME_PATH
   if (override) return override
@@ -64,6 +102,23 @@ export function requireChrome() {
   return chrome
 }
 
+const PINNED_VERSION_ENV = 'PINNED_CHROME_VERSION'
+
+/**
+ * Throws when PINNED_CHROME_VERSION is set and `browserVersion`, as browser.version() reports it
+ * ("Chrome/159.0.8154.107" or "HeadlessChrome/159.0.8154.107"), names another version.
+ */
+export function requirePinnedVersion(browserVersion, executable) {
+  const pinned = process.env[PINNED_VERSION_ENV]
+  if (!pinned) return
+  const launched = browserVersion.slice(browserVersion.indexOf('/') + 1)
+  if (launched !== pinned) {
+    throw new Error(`launchChrome: ${executable} is ${browserVersion}, and ${PINNED_VERSION_ENV} pins ${pinned}`)
+  }
+}
+
+const reportedExecutables = new Set()
+
 /** Let `child`'s stdout and stderr stay open without keeping Node running: a process Chrome started may hold them after Chrome exits. */
 export function releaseOutput(child) {
   child?.stdout?.unref()
@@ -76,20 +131,36 @@ const LAUNCH_ATTEMPTS = 2
 
 /**
  * puppeteer.launch(options), with --no-sandbox added on Linux and Chrome's output released so the runner exits once
- * the browser closes. Bound the launch with `timeout` and a stalled call with `protocolTimeout`; `signal` is refused.
+ * the browser closes. When PINNED_CHROME_VERSION is set, a browser of any other version is closed and the launch throws.
+ * Bound the launch with `timeout` and a stalled call with `protocolTimeout`; `signal` is refused.
  * A launch that times out before Chrome prints its DevTools address is tried once more; any other error is thrown.
+ * The first launch of each executable in a process prints its version and path to stderr.
  */
 export async function launchChrome(options) {
   if (options?.signal) throw new Error('launchChrome: a launch signal closes the browser whenever it aborts, so it caps the whole run; pass timeout (ms) to bound the launch and protocolTimeout (ms) to bound a stalled call')
   const sandbox = process.platform === 'linux' ? ['--no-sandbox'] : []
   for (let attempt = 1; ; attempt++) {
+    let browser
     try {
-      const browser = await puppeteer.launch({ ...options, args: [...(options?.args ?? []), ...sandbox] })
-      releaseOutput(browser.process())
-      return browser
+      browser = await puppeteer.launch({ ...options, args: [...(options?.args ?? []), ...sandbox] })
     } catch (error) {
       if (attempt >= LAUNCH_ATTEMPTS || !isLaunchTimeout(error)) throw error
       console.warn(`launchChrome: attempt ${attempt} of ${LAUNCH_ATTEMPTS}: ${error.message}`)
+      continue
     }
+    releaseOutput(browser.process())
+    const executable = browser.process()?.spawnfile ?? options?.executablePath
+    try {
+      const version = await browser.version()
+      if (!reportedExecutables.has(executable)) {
+        reportedExecutables.add(executable)
+        console.warn(`launchChrome: ${version} at ${executable}`)
+      }
+      requirePinnedVersion(version, executable)
+    } catch (error) {
+      await browser.close()
+      throw error
+    }
+    return browser
   }
 }

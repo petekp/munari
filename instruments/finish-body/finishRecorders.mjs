@@ -22,11 +22,10 @@
 // Each recorder owns its browser launch, its page target and its recording.
 // run.mjs owns the scene, the scorer and every verdict.
 
-import { existsSync } from 'node:fs'
 import { installScreencastClock } from '../screencastCoverage.ts'
 import { coveredSpan, pageFrameNow } from '../recordPageFrames.mjs'
 import { createScreencastRecorder } from '../screencastRecording.ts'
-import { launchChrome, requireChrome } from '../findChrome.mjs'
+import { launchChrome, requireChrome, requireHeadlessShell } from '../findChrome.mjs'
 import { createFramePump, openBeginFrameTarget, shootWhile } from '../gpu-scroll-sync/scrollRecorders.mjs'
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
@@ -77,18 +76,11 @@ const screencastRecorder = {
 
 // ── BeginFrame ─────────────────────────────────────────────────────────────
 
-const HEADLESS_SHELL_ENV = 'CHROME_HEADLESS_SHELL'
 
 const beginFrameRecorder = {
   name: 'BeginFrame',
   launch(args) {
-    const executablePath = process.env[HEADLESS_SHELL_ENV]
-    if (!executablePath || !existsSync(executablePath)) {
-      throw new Error(
-        `probe:finish-body records with BeginFrame control on Linux, which only chrome-headless-shell offers. ` +
-          `Set ${HEADLESS_SHELL_ENV} to its executable (got ${executablePath ? JSON.stringify(executablePath) : 'nothing'}).`,
-      )
-    }
+    const executablePath = requireHeadlessShell('probe:finish-body')
     return launchChrome({
       executablePath,
       headless: 'shell',
