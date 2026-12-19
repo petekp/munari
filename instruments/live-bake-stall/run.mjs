@@ -67,10 +67,12 @@ const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
 const INSTALL = () => {
   const log = { measuring: false, frames: [], uploads: [], writes: [], generations: [], loaf: [], inputDelays: [] }
   window.__liveBakeStall = log
+  // A lab scene leaves its R3F state, or the store that holds it, on window.__r3f.
+  window.__liveBakeR3f = () => (typeof window.__r3f?.get === 'function' ? window.__r3f.get() : window.__r3f)
   const tick = (t) => {
     if (log.measuring) {
       log.frames.push(t)
-      const generation = window.__r3f?.scene?.environment?.userData?.generation
+      const generation = window.__liveBakeR3f()?.scene?.environment?.userData?.generation
       if (Number.isFinite(generation)) log.generations.push(generation)
     }
     requestAnimationFrame(tick)
@@ -136,10 +138,10 @@ function round(spread) {
 
 async function measure(page, scene, run) {
   await page.waitForFunction(
-    () => Number.isFinite(window.__r3f?.scene?.environment?.userData?.generation),
+    () => Number.isFinite(window.__liveBakeR3f()?.scene?.environment?.userData?.generation),
     { timeout: FIRST_BAKE_TIMEOUT_MS, polling: 100 },
   )
-  const backend = await page.evaluate(() => window.__r3f?.gl?.backend?.isWebGPUBackend ? 'webgpu' : 'other')
+  const backend = await page.evaluate(() => window.__liveBakeR3f()?.gl?.backend?.isWebGPUBackend ? 'webgpu' : 'other')
   await sleep(SETTLE_MS)
   await page.evaluate(() => { window.__liveBakeStall.measuring = true })
   const started = Date.now()

@@ -85,6 +85,8 @@ interface EnvRig {
   room: CanvasRenderingContext2D
   /** The pose the room was last asked to show. */
   key: string
+  /** Bakes so far; browser probes read it from the environment's `userData.generation`. */
+  bakes: number
 }
 
 function createRig(): EnvRig {
@@ -108,7 +110,7 @@ function createRig(): EnvRig {
   sample.height = ROOM_SAMPLE
   const room = sample.getContext('2d', { willReadFrequently: true })
   if (!ctx || !room) throw new Error('Knobs needs 2D canvas contexts for its art environment')
-  return { ctx, tex, room, key: '' }
+  return { ctx, tex, room, key: '', bakes: 0 }
 }
 
 interface RoomSize {
@@ -277,6 +279,9 @@ export function ArtEnvironment({ viewport }: { viewport: RefObject<PanelViewport
       faceSize: ENVIRONMENT_FACE_SIZE,
       live: { maxBakesPerSecond: ROOM_BAKES_PER_SECOND },
       beforeBake: () => paintRoom(rig, size, artH(), field),
+      afterBake: (texture) => {
+        texture.userData.generation = ++rig.bakes
+      },
       onSourceReleased: () => rig.tex.dispose(),
     },
   )
