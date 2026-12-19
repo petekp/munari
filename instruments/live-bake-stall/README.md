@@ -16,9 +16,14 @@ window it records:
 
 - the page's animation frame intervals, and frames over 100 ms;
 - Chrome's long animation frames, with their blocking time;
-- how long each pointer event of 16 ms or more waited before its handlers ran;
+- how long each event of 16 ms or more that Event Timing reports waited
+  before its handlers ran;
 - the main-thread time of every `copyExternalImageToTexture`, by source kind,
-  size and canvas storage (`willReadFrequently`), and of every `writeTexture`;
+  size and canvas storage (`willReadFrequently`), and of every `writeTexture`,
+  by size; also each one's total per second;
+- the main-thread time per second of the 2D calls that paint or read pixels
+  (`clearRect`, `fillRect`, `fill`, `stroke`, `drawImage`, `getImageData`,
+  `putImageData`), by canvas;
 - the bakes the scene made, from the environment texture's
   `userData.generation`.
 
@@ -45,5 +50,9 @@ there measures the software adapter.
 
 Headless Chrome and the Vite development build. A headless page on a real GPU
 draws at most 60 frames a second, so GPU time that fits inside a frame is not
-seen. The input delays cover the pointer moves only; the probe sends no
-clicks. Compare runs of the same Chrome binary only.
+seen. Event Timing does not report pointer moves, so the input delays cover
+only the boundary events the moves cause, such as `pointerover`; the probe
+sends no clicks. Canvas storage is the `willReadFrequently` the page asked
+for, not the backing Chrome chose. A GPU-backed canvas defers its
+rasterization, so its 2D calls time only the recording, and the flush lands
+in its upload. Compare runs of the same Chrome binary only.

@@ -65,7 +65,7 @@ const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
 
 // Runs in the page before its scripts.
 const INSTALL = () => {
-  const log = { measuring: false, frames: [], uploads: [], writes: [], generations: [], loaf: [], inputDelays: [] }
+  const log = { measuring: false, frames: [], uploads: [], writes: [], drawing: {}, generations: [], loaf: [], inputDelays: [] }
   window.__liveBakeStall = log
   const tick = (t) => {
     if (log.measuring) {
@@ -89,6 +89,29 @@ const INSTALL = () => {
       if (!log.measuring) return
       for (const entry of list.getEntries()) log.inputDelays.push(entry.processingStart - entry.startTime)
     }).observe({ type: 'event', durationThreshold: 16, buffered: false })
+  }
+  const canvasKeys = new WeakMap()
+  const canvasKey = (canvas) => {
+    let key = canvasKeys.get(canvas)
+    if (key === undefined) {
+      const context = canvas.getContext('2d')
+      key = `canvas ${canvas.width}x${canvas.height} ${context?.getContextAttributes().willReadFrequently ? 'cpu' : 'gpu'}`
+      canvasKeys.set(canvas, key)
+    }
+    return key
+  }
+  // The main-thread time of every 2D call that paints or reads pixels, by canvas.
+  for (const name of ['clearRect', 'fillRect', 'fill', 'stroke', 'drawImage', 'getImageData', 'putImageData']) {
+    const original = CanvasRenderingContext2D.prototype[name]
+    CanvasRenderingContext2D.prototype[name] = function (...args) {
+      if (!log.measuring) return original.apply(this, args)
+      const start = performance.now()
+      const result = original.apply(this, args)
+      const entry = (log.drawing[canvasKey(this.canvas)] ??= { calls: 0, ms: 0 })
+      entry.calls++
+      entry.ms += performance.now() - start
+      return result
+    }
   }
   if (!('GPUQueue' in globalThis)) return
   const describe = (source) => {
@@ -117,7 +140,10 @@ const INSTALL = () => {
     if (!log.measuring) return write.apply(this, args)
     const start = performance.now()
     const result = write.apply(this, args)
-    log.writes.push({ start, ms: performance.now() - start })
+    const size = args[3]
+    const width = Array.isArray(size) ? size[0] : size?.width
+    const height = Array.isArray(size) ? size[1] : size?.height
+    log.writes.push({ start, ms: performance.now() - start, width, height })
     return result
   }
 }
@@ -152,7 +178,7 @@ async function measure(page, scene, run) {
   const log = await page.evaluate(() => {
     const record = window.__liveBakeStall
     record.measuring = false
-    return { frames: record.frames, uploads: record.uploads, writes: record.writes, generations: record.generations, loaf: record.loaf, inputDelays: record.inputDelays }
+    return { frames: record.frames, uploads: record.uploads, writes: record.writes, drawing: record.drawing, generations: record.generations, loaf: record.loaf, inputDelays: record.inputDelays }
   })
   const frameMs = intervals(log.frames)
   const seconds = (log.frames.at(-1) - log.frames[0]) / 1000
@@ -163,6 +189,10 @@ async function measure(page, scene, run) {
     const key = `${upload.kind} ${upload.width}x${upload.height}${upload.storage ? ` ${upload.storage}` : ''}`
     ;(bySource[key] ??= []).push(upload.ms)
   }
+  for (const entry of log.writes) {
+    ;(bySource[`writeTexture ${entry.width}x${entry.height}`] ??= []).push(entry.ms)
+  }
+  const perSecond = (ms) => Math.round((ms / seconds) * 100) / 100
   return {
     scene,
     run,
@@ -180,6 +210,8 @@ async function measure(page, scene, run) {
     uploads: Object.fromEntries(Object.entries(bySource).map(([key, values]) => [key, round(summarize(values))])),
     canvasUploadMs: round(summarize(canvasUploads.map((upload) => upload.ms))),
     writeTextureMs: round(summarize(log.writes.map((entry) => entry.ms))),
+    uploadMsPerSecond: Object.fromEntries(Object.entries(bySource).map(([key, values]) => [key, perSecond(values.reduce((sum, ms) => sum + ms, 0))])),
+    drawingMsPerSecond: Object.fromEntries(Object.entries(log.drawing).map(([key, entry]) => [key, perSecond(entry.ms)])),
   }
 }
 

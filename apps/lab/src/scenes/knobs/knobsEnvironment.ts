@@ -29,8 +29,8 @@
 // the art (knobsDock). A projection that assumed the whole window put a
 // phone's art lower in the room than it stands, so the panel's
 // reflection sat below the picture (2026-12-16). Canvas space is the equirect bitmap, row 0 at
-// the top — which is the ZENITH, because a CanvasTexture uploads with
-// `flipY` and three's default is true.
+// the top — which is the ZENITH, because the room's texture uploads with
+// `flipY` (knobsUploadCanvas.ts).
 
 /** Equirect coordinates: `u` wraps at the −x seam, `v` runs 0 at the
  *  nadir to 1 at the zenith. */
