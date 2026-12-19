@@ -52,6 +52,7 @@ describe('the anchors a paint measures', () => {
   afterEach(() => {
     restoreContext()
     document.body.replaceChildren()
+    document.body.style.transform = ''
   })
 
   const painted = async (content: HTMLElement, width = 200, height = 100) => {
@@ -104,10 +105,7 @@ describe('the anchors a paint measures', () => {
   })
 
   const under = (transform: string, content: HTMLElement) => {
-    const host = document.createElement('div')
-    host.style.transform = transform
-    host.append(content)
-    document.body.append(host)
+    document.body.style.transform = transform
     return content
   }
 
