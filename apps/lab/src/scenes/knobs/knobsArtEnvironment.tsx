@@ -40,6 +40,7 @@ import { SLAB_DEPTH } from './knobsGeometry'
 import { generateArt, knobsValues } from './knobsLaw'
 import type { PanelViewportState } from './knobsPanelMotion'
 import { knobsTuning } from './knobsTuning'
+import { type SceneRenderer, uploadCanvasContext } from './knobsUploadCanvas'
 
 /** Where the art's emitters stand in depth: AT the artwork, behind the
  *  slab's back face. Two parallel planes facing the viewer cannot light
@@ -89,15 +90,10 @@ interface EnvRig {
   bakes: number
 }
 
-function createRig(): EnvRig {
-  const canvas = document.createElement('canvas')
-  canvas.width = ENV_W
-  canvas.height = ENV_H
-  // CPU storage: Chrome uploads a GPU-backed 2D canvas by reading it back
-  // behind every queued GPU frame, and this room uploads before each live
-  // bake (decisions.md #74).
-  const ctx = canvas.getContext('2d', { willReadFrequently: true })
-  const tex = new THREE.CanvasTexture(canvas)
+function createRig(renderer: SceneRenderer): EnvRig {
+  // The room uploads before each live bake.
+  const ctx = uploadCanvasContext(renderer, ENV_W, ENV_H)
+  const tex = new THREE.CanvasTexture(ctx.canvas)
   tex.mapping = THREE.EquirectangularReflectionMapping
   tex.colorSpace = THREE.SRGBColorSpace
   // The picture, flat, in its own frame. WHAT color it spills is a
@@ -109,7 +105,7 @@ function createRig(): EnvRig {
   sample.width = ROOM_SAMPLE
   sample.height = ROOM_SAMPLE
   const room = sample.getContext('2d', { willReadFrequently: true })
-  if (!ctx || !room) throw new Error('Knobs needs 2D canvas contexts for its art environment')
+  if (!room) throw new Error('Knobs needs a 2D canvas context for its art environment')
   return { ctx, tex, room, key: '', bakes: 0 }
 }
 
@@ -262,7 +258,8 @@ function paintRoom(rig: EnvRig, size: RoomSize, artH: number, field: Float32Arra
 
 export function ArtEnvironment({ viewport }: { viewport: RefObject<PanelViewportState> }) {
   const size = useThree((s) => s.size)
-  const [rig] = useState(createRig)
+  const gl = useThree((s) => s.gl)
+  const [rig] = useState(() => createRig(gl))
   // The art's box: the whole window, or the room above a panel under it.
   const artH = () => artHeight(size.width, size.height, viewport.current.panelHeight)
 
