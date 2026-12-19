@@ -8,7 +8,9 @@
 // at the instant it reads the DOM, and the boxes travel on that paint's
 // receipt with its painted size. A duplicate key rejects the whole set, and
 // a missing required key rejects the whole set, never the offending entry
-// alone.
+// alone. A paint that cannot place the boxes says so apart from content that
+// has no set, because the first leaves the boxes where they were and the
+// second is a fault in the content.
 //
 // All or nothing, because a partial set is worse than no set. Half the
 // hardware standing on a panel placed from this paint and half from the
@@ -45,6 +47,29 @@ export interface SourceUvRect {
   readonly cssHeight: number
 }
 
+/**
+ * What one paint learned about the named boxes under its content root.
+ *
+ * - `measured`: every named box, in this paint's uv. An empty record means
+ *   the content names no anchors.
+ * - `unmeasured`: the boxes exist, but this paint could not place them. The
+ *   root or an ancestor rotates, skews, mirrors or projects it (as the native
+ *   pointer route poses a tilted Surface), the paint has no area, or a newer
+ *   read replaced this one before it completed.
+ * - `invalid`: the content yields no set under any pose. A key is named twice
+ *   or left empty, or the root's client box differs from its layout box by a
+ *   transform the measurement does not read, such as `zoom`.
+ */
+export type SurfaceAnchorReading =
+  | { readonly status: 'measured'; readonly boxes: Readonly<Record<string, SourceUvRect>> }
+  | { readonly status: 'unmeasured' }
+  | { readonly status: 'invalid' }
+
+/** The reading of a paint that could not place its boxes. */
+export const UNMEASURED_ANCHORS: SurfaceAnchorReading = { status: 'unmeasured' }
+
+const INVALID_ANCHORS: SurfaceAnchorReading = { status: 'invalid' }
+
 /** A complete anchor set and the CSS size of the paint it describes. */
 export interface SurfaceAnchorSet<K extends string = string> {
   /** Each listed anchor's box in that paint. */
@@ -78,32 +103,36 @@ const LAYOUT_ROUNDING_PX = 1
  * with the presented `matrix3d` (nativeRoute.ts), so a tilted Surface read
  * while it rides is the ordinary case, not the rare one.
  *
- * `null` when a key is named twice, the paint has no area, or `root` stands
- * under a transform that cannot be undone: no set can be true of that
- * paint. An empty record means the content names no anchors.
+ * The keys are checked before the pose, so content that names a key twice
+ * reads `invalid` flat or tilted.
  */
 export function measureSurfaceAnchors(
   root: HTMLElement,
   paintedSize: readonly [number, number],
-): Readonly<Record<string, SourceUvRect>> | null {
+): SurfaceAnchorReading {
   const nodes = root.querySelectorAll<HTMLElement>(`[${SURFACE_ANCHOR_ATTRIBUTE}]`)
   const anchors: Record<string, SourceUvRect> = Object.create(null)
-  if (nodes.length === 0) return Object.freeze(anchors)
-  const [width, height] = paintedSize
-  if (width <= 0 || height <= 0) return null
-  const scale = clientScale(root)
-  if (!scale) return null
-  const [sx, sy] = scale
-  const origin = root.getBoundingClientRect()
-  // A transform this walk does not read, such as `zoom` or an ancestor's
-  // `perspective` acting on a z offset, shows as a client box its scale
-  // does not explain.
-  const unexplained = Math.abs(origin.width / sx - root.offsetWidth) >= LAYOUT_ROUNDING_PX
-    || Math.abs(origin.height / sy - root.offsetHeight) >= LAYOUT_ROUNDING_PX
-  if (unexplained) return null
+  if (nodes.length === 0) return { status: 'measured', boxes: Object.freeze(anchors) }
+  const keys = new Set<string>()
   for (const node of nodes) {
     const key = node.dataset.munariAnchor
-    if (!key || Object.hasOwn(anchors, key)) return null
+    if (!key || keys.has(key)) return INVALID_ANCHORS
+    keys.add(key)
+  }
+  const [width, height] = paintedSize
+  if (width <= 0 || height <= 0) return UNMEASURED_ANCHORS
+  const scale = clientScale(root)
+  if (!scale) return UNMEASURED_ANCHORS
+  const [sx, sy] = scale
+  const origin = root.getBoundingClientRect()
+  // A transform this walk does not read shows as a client box its scale does
+  // not explain. Under an ancestor's `perspective` that is a pose acting on a
+  // z offset; otherwise it is content, such as `zoom`.
+  const unexplained = Math.abs(origin.width / sx - root.offsetWidth) >= LAYOUT_ROUNDING_PX
+    || Math.abs(origin.height / sy - root.offsetHeight) >= LAYOUT_ROUNDING_PX
+  if (unexplained) return underPerspective(root) ? UNMEASURED_ANCHORS : INVALID_ANCHORS
+  for (const node of nodes) {
+    const key = node.dataset.munariAnchor ?? ''
     const box = node.getBoundingClientRect()
     anchors[key] = Object.freeze({
       uMin: (box.left - origin.left) / sx / width,
@@ -114,7 +143,18 @@ export function measureSurfaceAnchors(
       cssHeight: box.height / sy,
     })
   }
-  return Object.freeze(anchors)
+  return { status: 'measured', boxes: Object.freeze(anchors) }
+}
+
+/** Whether an ancestor of `root` sets `perspective`, which projects its z offset. */
+function underPerspective(root: HTMLElement): boolean {
+  const view = root.ownerDocument.defaultView
+  if (!view) return false
+  for (let node = root.parentElement; node; node = node.parentElement) {
+    const perspective = view.getComputedStyle(node).getPropertyValue('perspective').trim()
+    if (perspective !== '' && perspective !== 'none') return true
+  }
+  return false
 }
 
 /**
@@ -182,8 +222,9 @@ export function surfaceAnchorSet<K extends string>(
   paint: DomPaintReceipt,
   required: readonly K[],
 ): SurfaceAnchorSet<K> | null {
-  const measured = paint.anchors
-  if (!measured) return null
+  const reading = paint.anchors
+  if (reading.status !== 'measured') return null
+  const measured = reading.boxes
   const anchors: Partial<Record<K, SourceUvRect>> = Object.create(null)
   for (const key of required) {
     const rect = Object.hasOwn(measured, key) ? measured[key] : undefined

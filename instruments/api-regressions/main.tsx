@@ -26,6 +26,7 @@ interface RegressionProbe {
   centerPixel:number[]
   setTilt:(value:boolean)=>void
   setTint:(value:boolean)=>void
+  setTwin:(value:boolean)=>void
   rig:()=>{transform:string;zIndex:string;visibility:string}|null
   capture:()=>{consumers:number;revision:number|null}
   prepend:()=>void
@@ -45,7 +46,7 @@ interface RegressionProbe {
   activeHandle:RowId
   handleStatus:{a:SurfaceStatus|null;b:SurfaceStatus|null}
 }
-const probe:RegressionProbe={releaseHold:()=>{},errors:[],frames:{a:0,b:0},revisions:{a:null,b:null},pixels:{a:[],b:[]},mounts:{a:0,b:0},status:null,width:200,anchorSet:null,anchorMounts:0,anchorUnmounts:0,centerPixel:[],setTilt:()=>{},setTint:()=>{},rig:()=>null,capture:()=>({consumers:0,revision:null}),prepend:()=>{},reorder:()=>{},remove:()=>{},request:()=>{},swap:()=>{},setWidth:()=>{},setClipHeight:()=>{},setAttribute:()=>{},editText:()=>{},paint:()=>{},wake:()=>{},insideClicks:0,outsideClicks:0,activeHandle:'a',handleStatus:{a:null,b:null}}
+const probe:RegressionProbe={releaseHold:()=>{},errors:[],frames:{a:0,b:0},revisions:{a:null,b:null},pixels:{a:[],b:[]},mounts:{a:0,b:0},status:null,width:200,anchorSet:null,anchorMounts:0,anchorUnmounts:0,centerPixel:[],setTilt:()=>{},setTint:()=>{},setTwin:()=>{},rig:()=>null,capture:()=>({consumers:0,revision:null}),prepend:()=>{},reorder:()=>{},remove:()=>{},request:()=>{},swap:()=>{},setWidth:()=>{},setClipHeight:()=>{},setAttribute:()=>{},editText:()=>{},paint:()=>{},wake:()=>{},insideClicks:0,outsideClicks:0,activeHandle:'a',handleStatus:{a:null,b:null}}
 declare global {interface Window {__apiRegression:RegressionProbe}}
 window.__apiRegression=probe
 
@@ -136,10 +137,10 @@ function TiltPixels(){
   return null
 }
 function AnchorTilt(){
-  const surface=useSurfaceHandle('anchor-tilt'),[width,setWidth]=useState<number>(TILT_SIZE[0]),[tilt,setTilt]=useState(false),[tint,setTint]=useState(false)
-  probe.status=useSurfaceStatus(surface);probe.width=width;probe.setWidth=setWidth;probe.setTilt=setTilt;probe.setTint=setTint
+  const surface=useSurfaceHandle('anchor-tilt'),[width,setWidth]=useState<number>(TILT_SIZE[0]),[tilt,setTilt]=useState(false),[tint,setTint]=useState(false),[twin,setTwin]=useState(false)
+  probe.status=useSurfaceStatus(surface);probe.width=width;probe.setWidth=setWidth;probe.setTilt=setTilt;probe.setTint=setTint;probe.setTwin=setTwin
   probe.rig=()=>{const host=document.getElementById('tilt-source')?.closest('canvas');return host?{transform:host.style.transform,zIndex:host.style.zIndex,visibility:host.style.visibility}:null}
-  return <><div style={{position:'fixed',left:`calc(50% - ${width/2}px)`,top:`calc(50% - ${TILT_SIZE[1]/2}px)`,width,height:TILT_SIZE[1]}}><Surface.Root surface={surface} inScene><Surface.HTML size={[width,TILT_SIZE[1]]}><div id="tilt-source" style={{width,height:TILT_SIZE[1],position:'relative',background:tint?'rgb(20,70,230)':'white'}}><div data-munari-anchor="edge" style={{position:'absolute',left:RESIZE_EDGE_LEFT,top:20,width:10,height:10,background:'red'}}/></div></Surface.HTML></Surface.Root></div><SurfaceCanvas pointerMode="surfaces" softwareRendering="allow" frameloop="always" dpr={1} camera={{fov:42,position:[0,0,1000]}} style={{position:'fixed',inset:0}}><TiltPixels/><Surface.Mesh surface={surface} pointerRoute="auto" placement={tilt?'manual':'match-dom'} rotation={tilt?TILT_ROTATION:FLAT_ROTATION} position={[0,0,0]}><Surface.Anchor name="edge"><TiltAnchored/></Surface.Anchor><AnchorRead/></Surface.Mesh></SurfaceCanvas></>
+  return <><div style={{position:'fixed',left:`calc(50% - ${width/2}px)`,top:`calc(50% - ${TILT_SIZE[1]/2}px)`,width,height:TILT_SIZE[1]}}><Surface.Root surface={surface} inScene><Surface.HTML size={[width,TILT_SIZE[1]]}><div id="tilt-source" style={{width,height:TILT_SIZE[1],position:'relative',background:tint?'rgb(20,70,230)':'white'}}><div data-munari-anchor="edge" style={{position:'absolute',left:RESIZE_EDGE_LEFT,top:20,width:10,height:10,background:'red'}}/>{twin&&<div data-munari-anchor="edge" style={{position:'absolute',left:RESIZE_EDGE_LEFT,top:60,width:10,height:10,background:'red'}}/>}</div></Surface.HTML></Surface.Root></div><SurfaceCanvas pointerMode="surfaces" softwareRendering="allow" frameloop="always" dpr={1} camera={{fov:42,position:[0,0,1000]}} style={{position:'fixed',inset:0}}><TiltPixels/><Surface.Mesh surface={surface} pointerRoute="auto" placement={tilt?'manual':'match-dom'} rotation={tilt?TILT_ROTATION:FLAT_ROTATION} position={[0,0,0]}><Surface.Anchor name="edge"><TiltAnchored/></Surface.Anchor><AnchorRead/></Surface.Mesh></SurfaceCanvas></>
 }
 
 function Focus(){

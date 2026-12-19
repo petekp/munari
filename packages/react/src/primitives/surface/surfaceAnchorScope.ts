@@ -2,13 +2,15 @@
 //
 // The law: anchored objects stand on the anchors of the last paint drawn on
 // this geometry that measured a set, and on nothing else. Every paint carries
-// the anchors it measured when it read the DOM (surfaceAnchors.ts), or null
-// when it could not measure them, as under the tilted pose the native route
-// gives a riding host. Children declare which keys they need; this scope
-// commits that paint while it holds all of them, and nothing while it lacks
-// one. A drawn paint with no set replaces nothing, so during a resize on a
-// tilted Surface the anchored objects hold still on boxes a newer drawn
-// paint has moved (decisions.md #136).
+// what it read of the DOM (surfaceAnchors.ts): the boxes, `unmeasured` when it
+// could not place them, as under the tilted pose the native route gives a
+// riding host, or `invalid` when the content yields no set. Children declare
+// which keys they need; this scope commits the last drawn paint that was not
+// `unmeasured` while it holds all of them, and nothing while it lacks one or
+// reads `invalid`. An unmeasured paint replaces nothing, so during a resize
+// on a tilted Surface the anchored objects hold still on boxes a newer drawn
+// paint has moved. Invalid content clears them, flat or tilted, so the fault
+// shows (decisions.md #136).
 //
 // The fault, 2026-08-15: anchors were read per child, each on whatever
 // paint had last landed. During a resize the panel's screws came from one
@@ -20,7 +22,9 @@
 // receipt, so every `Surface.Anchor` on a tilted riding Surface unmounted its
 // children on each repaint until a paint was read flat. probe:api-regressions
 // anchor-tilt lost the set in 8 of 10 frames sampled while the content
-// resized under a tilt (M2, Chrome 159).
+// resized under a tilt (M2, Chrome 159). The fix that followed held the last
+// set on every paint with no set, so content that named a key twice kept the
+// last good boxes with nothing showing it was wrong.
 //
 // Ownership: this module owns the required set and the commit rule. The
 // presenter owns which paint is drawn and tells it here; the anchor
@@ -32,7 +36,7 @@ import type { DomPaintReceipt } from '@munari/core'
 export interface SurfaceAnchorScope {
   /** Declare a key the transaction must contain. The return forgets it. */
   require(name: string): () => void
-  /** The last drawn paint that measured a set, while it holds every required anchor; otherwise null. */
+  /** The last drawn paint that was not `unmeasured`, while it measured every required anchor; otherwise null. */
   paint(): DomPaintReceipt | null
   subscribe(listener: () => void): () => void
   /** The presenter drew this paint. */
@@ -44,16 +48,16 @@ export const SurfaceAnchorContext = createContext<SurfaceAnchorScope | null>(nul
 export function useSurfaceAnchorScope(): SurfaceAnchorScope {
   const required = useRef(new Map<string, number>())
   const drawn = useRef<DomPaintReceipt | null>(null)
-  const measured = useRef<DomPaintReceipt | null>(null)
+  const deciding = useRef<DomPaintReceipt | null>(null)
   const committed = useRef<DomPaintReceipt | null>(null)
   const listeners = useRef(new Set<() => void>())
 
   return useMemo<SurfaceAnchorScope>(() => {
     const commit = () => {
-      const paint = measured.current
-      const anchors = paint?.anchors
-      const complete = anchors != null &&
-        Array.from(required.current.keys()).every((key) => Object.hasOwn(anchors, key))
+      const paint = deciding.current
+      const reading = paint?.anchors
+      const complete = reading?.status === 'measured' &&
+        Array.from(required.current.keys()).every((key) => Object.hasOwn(reading.boxes, key))
       const next = complete ? paint : null
       if (next === committed.current) return
       committed.current = next
@@ -81,7 +85,7 @@ export function useSurfaceAnchorScope(): SurfaceAnchorScope {
       noteDrawn(paint) {
         if (paint === drawn.current) return
         drawn.current = paint
-        if (paint === null || paint.anchors !== null) measured.current = paint
+        if (paint === null || paint.anchors.status !== 'unmeasured') deciding.current = paint
         commit()
       },
     }

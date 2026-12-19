@@ -6,18 +6,18 @@
 // pins, and a stub answering every query with the same list would pass
 // whatever selector the code drifted to.
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { createRasterizedSource, surfaceAnchorSet, type DomPaintReceipt, type SourceUvRect } from '@munari/core'
+import { createRasterizedSource, surfaceAnchorSet, type DomPaintReceipt, type SourceUvRect, type SurfaceAnchorReading } from '@munari/core'
 import { handCranked, installRasterContext } from '../paint/captureEngineHarnesses'
 
 const paint = (
-  anchors: Readonly<Record<string, SourceUvRect>> | null,
+  boxes: Readonly<Record<string, SourceUvRect>> | 'unmeasured' | 'invalid',
   width = 200,
   height = 100,
 ): DomPaintReceipt =>
   Object.freeze({
     frame: Object.freeze({ sourceId: 7, generation: 1 }),
     paintedSize: Object.freeze([width, height] as const),
-    anchors,
+    anchors: typeof boxes === 'string' ? { status: boxes } : { status: 'measured', boxes },
     storeSize: Object.freeze([width * 2, height * 2] as const),
     boxStore: Object.freeze([width * 2, height * 2] as const),
     changesDuringPaint: 0,
@@ -53,6 +53,7 @@ describe('the anchors a paint measures', () => {
     restoreContext()
     document.body.replaceChildren()
     document.body.style.transform = ''
+    document.body.style.perspective = ''
   })
 
   const painted = async (content: HTMLElement, width = 200, height = 100) => {
@@ -66,13 +67,19 @@ describe('the anchors a paint measures', () => {
       handCranked().clock,
     )
     for (let i = 0; i < 8; i++) await Promise.resolve()
-    const anchors = source.currentPaint()?.anchors
+    const reading = source.currentPaint()?.anchors
     source.dispose()
-    return anchors
+    if (!reading) throw new Error('the source published no paint')
+    return reading
+  }
+
+  const boxesOf = (reading: SurfaceAnchorReading) => {
+    if (reading.status !== 'measured') throw new Error(`expected measured anchors, read ${reading.status}`)
+    return reading.boxes
   }
 
   it('publishes bottom-left normalized source UVs and keeps CSS size physical', async () => {
-    const meter = (await painted(root([node('meter', new DOMRect(60, 45, 80, 40))])))?.meter
+    const meter = boxesOf(await painted(root([node('meter', new DOMRect(60, 45, 80, 40))]))).meter
     // Left edge 50px into a 200px paint; the v axis runs up from the bottom,
     // so the DOM's TOP edge is the larger v.
     expect(meter?.uMin).toBeCloseTo(0.25, 12)
@@ -84,16 +91,16 @@ describe('the anchors a paint measures', () => {
   })
 
   it('freezes the record and every box in it', async () => {
-    const anchors = await painted(root([node('meter', new DOMRect(60, 45, 80, 40))]))
+    const anchors = boxesOf(await painted(root([node('meter', new DOMRect(60, 45, 80, 40))])))
     expect(Object.isFrozen(anchors)).toBe(true)
-    expect(Object.isFrozen(anchors?.meter)).toBe(true)
+    expect(Object.isFrozen(anchors.meter)).toBe(true)
   })
 
   it('normalizes to the painted size, not to the root\'s own layout box', async () => {
     // A root laid out wider than the box the paint holds: the pixels span
     // 200 px, so a box 50 px in sits a quarter of the way across.
     const content = root([node('meter', new DOMRect(60, 45, 80, 40))], new DOMRect(10, 20, 260, 100))
-    expect((await painted(content))?.meter?.uMin).toBeCloseTo(0.25, 12)
+    expect(boxesOf(await painted(content)).meter?.uMin).toBeCloseTo(0.25, 12)
   })
 
   it('rejects a duplicate key', async () => {
@@ -101,7 +108,12 @@ describe('the anchors a paint measures', () => {
     // would silently win, and an object on the first would move to the
     // second's place with nothing reporting a change.
     const content = root([node('meter', new DOMRect(0, 0, 10, 10)), node('meter', new DOMRect(50, 0, 10, 10))])
-    expect(await painted(content)).toBeNull()
+    expect((await painted(content)).status).toBe('invalid')
+  })
+
+  it('rejects an anchor left without a name', async () => {
+    const content = root([node('', new DOMRect(0, 0, 10, 10))])
+    expect((await painted(content)).status).toBe('invalid')
   })
 
   const under = (transform: string, content: HTMLElement) => {
@@ -114,31 +126,54 @@ describe('the anchors a paint measures', () => {
       'matrix3d(2, 0, 0, 0, 0, 2, 0, 0, 0, 0, 1, 0, 30, 40, 7, 1)',
       root([node('meter', new DOMRect(110, 90, 160, 80))], new DOMRect(10, 20, 400, 200), [200, 100]),
     )
-    const meter = (await painted(content))?.meter
+    const meter = boxesOf(await painted(content)).meter
     expect(meter?.uMin).toBeCloseTo(0.25, 12)
     expect(meter?.vMax).toBeCloseTo(1 - 35 / 100, 12)
     expect(meter?.cssWidth).toBe(80)
     expect(meter?.cssHeight).toBe(40)
   })
 
-  it('refuses content under a rotation, whose client rects bound a turned box', async () => {
+  it('cannot place boxes under a rotation, whose client rects bound a turned box', async () => {
     const content = under('matrix(0.966, 0.259, -0.259, 0.966, 0, 0)', root([node('meter', new DOMRect(60, 45, 80, 40))]))
-    expect(await painted(content)).toBeNull()
+    expect((await painted(content)).status).toBe('unmeasured')
   })
 
-  it('refuses content whose client size its transforms do not explain', async () => {
+  it('cannot place boxes under a mirror', async () => {
+    const content = under('matrix(-1, 0, 0, 1, 0, 0)', root([node('meter', new DOMRect(60, 45, 80, 40))]))
+    expect((await painted(content)).status).toBe('unmeasured')
+  })
+
+  it('cannot place boxes in a paint with no area', async () => {
+    expect((await painted(root([node('meter', new DOMRect(60, 45, 80, 40))]), 0, 100)).status).toBe('unmeasured')
+  })
+
+  it('rejects a key named twice under a rotation as it does flat', async () => {
+    const content = under(
+      'matrix(0.966, 0.259, -0.259, 0.966, 0, 0)',
+      root([node('meter', new DOMRect(0, 0, 10, 10)), node('meter', new DOMRect(50, 0, 10, 10))]),
+    )
+    expect((await painted(content)).status).toBe('invalid')
+  })
+
+  it('rejects content whose client size its transforms do not explain', async () => {
     const content = root([node('meter', new DOMRect(60, 45, 80, 40))], new DOMRect(10, 20, 240, 120), [200, 100])
-    expect(await painted(content)).toBeNull()
+    expect((await painted(content)).status).toBe('invalid')
+  })
+
+  it('cannot place boxes whose unexplained client size an ancestor\'s perspective accounts for', async () => {
+    document.body.style.perspective = '800px'
+    const content = root([node('meter', new DOMRect(60, 45, 80, 40))], new DOMRect(10, 20, 240, 120), [200, 100])
+    expect((await painted(content)).status).toBe('unmeasured')
   })
 
   it('keeps a key named like an Object member as the record\'s own entry', async () => {
-    const anchors = await painted(root([node('__proto__', new DOMRect(60, 45, 80, 40))]))
-    expect(anchors && Object.hasOwn(anchors, '__proto__')).toBe(true)
+    const anchors = boxesOf(await painted(root([node('__proto__', new DOMRect(60, 45, 80, 40))])))
+    expect(Object.hasOwn(anchors, '__proto__')).toBe(true)
     expect(surfaceAnchorSet(paint({}), ['toString'])).toBeNull()
   })
 
   it('answers content that names no anchors with an empty record', async () => {
-    expect(await painted(root([]))).toEqual({})
+    expect(await painted(root([]))).toEqual({ status: 'measured', boxes: {} })
   })
 
   // A capture takes tens of milliseconds, and the content keeps laying out
@@ -161,19 +196,21 @@ describe('the anchors a paint measures', () => {
     const drain = async () => {
       for (let i = 0; i < 8; i++) await Promise.resolve()
     }
+    const stamped = (reading: SurfaceAnchorReading | undefined) =>
+      reading?.status === 'measured' ? reading.boxes.meter?.uMin : undefined
     await drain()
 
     meterLeft = 60
     finish()
     await drain()
-    expect(source.currentPaint()?.anchors?.meter?.uMin).toBeCloseTo(0.1, 12)
+    expect(stamped(source.currentPaint()?.anchors)).toBeCloseTo(0.1, 12)
 
     source.repaint()
     time.pass(1000)
     await drain()
     finish()
     await drain()
-    expect(source.currentPaint()?.anchors?.meter?.uMin).toBeCloseTo(0.6, 12)
+    expect(stamped(source.currentPaint()?.anchors)).toBeCloseTo(0.6, 12)
     source.dispose()
   })
 })
@@ -190,7 +227,8 @@ describe('an anchor set is one paint\'s, whole or not at all', () => {
     expect(surfaceAnchorSet(paint({ meter: rect(0.1) }), ['meter', 'readout'] as const)).toBeNull()
   })
 
-  it('rejects a paint whose content named a key twice', () => {
-    expect(surfaceAnchorSet(paint(null), [] as const)).toBeNull()
+  it('yields no set from a paint that could not place its boxes or whose content is invalid', () => {
+    expect(surfaceAnchorSet(paint('unmeasured'), [] as const)).toBeNull()
+    expect(surfaceAnchorSet(paint('invalid'), [] as const)).toBeNull()
   })
 })

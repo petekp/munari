@@ -3,7 +3,7 @@
 // Its own module so the source that issues it and the consumers that read it
 // share one definition (domTextureSource.ts issues it).
 
-import type { SourceUvRect } from '../mapping/surfaceAnchors'
+import type { SurfaceAnchorReading } from '../mapping/surfaceAnchors'
 import type { FrameId } from './frameSource'
 
 export interface DomPaintReceipt {
@@ -11,11 +11,12 @@ export interface DomPaintReceipt {
   readonly paintedSize: readonly [number, number]
   /**
    * Every `data-munari-anchor` box, measured when this paint read the DOM,
-   * in this paint's uv space (`measureSurfaceAnchors`). Null when the
-   * content named a key twice or stood under a rotation, skew, mirror or
-   * perspective. Pair it with this receipt's `paintedSize`, never another's.
+   * in this paint's uv space (`measureSurfaceAnchors`), or why there is no
+   * set: `unmeasured` when this paint could not place the boxes, `invalid`
+   * when the content yields none. Pair the boxes with this receipt's
+   * `paintedSize`, never another's.
    */
-  readonly anchors: Readonly<Record<string, SourceUvRect>> | null
+  readonly anchors: SurfaceAnchorReading
   readonly storeSize: readonly [number, number]
   /**
    * The texels of the store the box covers, centred in it. The rest is the

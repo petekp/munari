@@ -34,12 +34,12 @@ function mountScope(): SurfaceAnchorScope {
 const RECT: SourceUvRect = { uMin: 0.1, vMin: 0.1, uMax: 0.2, vMax: 0.2, cssWidth: 10, cssHeight: 10 }
 
 let reads = 0
-function paint(anchors: Readonly<Record<string, SourceUvRect>> | null, width = 200): DomPaintReceipt {
+function paint(boxes: Readonly<Record<string, SourceUvRect>> | 'unmeasured' | 'invalid', width = 200): DomPaintReceipt {
   reads += 1
   return {
     frame: { sourceId: 1, generation: reads },
     paintedSize: [width, 100],
-    anchors,
+    anchors: typeof boxes === 'string' ? { status: boxes } : { status: 'measured', boxes },
     storeSize: [width, 100],
     boxStore: [width, 100],
     changesDuringPaint: 0,
@@ -54,7 +54,7 @@ function countNotices(scope: SurfaceAnchorScope) {
   return notices
 }
 
-it('keeps the committed receipt when the drawn paint measured no anchor set', () => {
+it('keeps the committed receipt when the drawn paint could not place its anchors', () => {
   const scope = mountScope()
   scope.require('knob')
   const flat = paint({ knob: RECT })
@@ -62,8 +62,8 @@ it('keeps the committed receipt when the drawn paint measured no anchor set', ()
   expect(scope.paint()).toBe(flat)
 
   const notices = countNotices(scope)
-  scope.noteDrawn(paint(null, 240))
-  scope.noteDrawn(paint(null, 260))
+  scope.noteDrawn(paint('unmeasured', 240))
+  scope.noteDrawn(paint('unmeasured', 260))
   expect(scope.paint()).toBe(flat)
   expect(notices.count).toBe(0)
 })
@@ -72,7 +72,7 @@ it('moves to the next drawn paint that measured a complete set', () => {
   const scope = mountScope()
   scope.require('knob')
   scope.noteDrawn(paint({ knob: RECT }))
-  scope.noteDrawn(paint(null, 240))
+  scope.noteDrawn(paint('unmeasured', 240))
   const parked = paint({ knob: RECT }, 260)
   const notices = countNotices(scope)
   scope.noteDrawn(parked)
@@ -95,7 +95,7 @@ it('clears a held receipt when a newly required key is missing from it', () => {
   const scope = mountScope()
   scope.require('knob')
   scope.noteDrawn(paint({ knob: RECT }))
-  scope.noteDrawn(paint(null, 240))
+  scope.noteDrawn(paint('unmeasured', 240))
   const notices = countNotices(scope)
   scope.require('screw')
   expect(scope.paint()).toBeNull()
@@ -107,19 +107,19 @@ it('restores the held receipt when the key that cleared it is released', () => {
   scope.require('knob')
   const flat = paint({ knob: RECT })
   scope.noteDrawn(flat)
-  scope.noteDrawn(paint(null, 240))
+  scope.noteDrawn(paint('unmeasured', 240))
   const release = scope.require('screw')
   release()
   expect(scope.paint()).toBe(flat)
 })
 
-it('commits the last measured set once a key it lacked is released under a paint with no set', () => {
+it('commits the last measured set once a key it lacked is released under a paint that could not place its anchors', () => {
   const scope = mountScope()
   scope.require('knob')
   const release = scope.require('screw')
   const flat = paint({ knob: RECT })
   scope.noteDrawn(flat)
-  scope.noteDrawn(paint(null, 240))
+  scope.noteDrawn(paint('unmeasured', 240))
   release()
   expect(scope.paint()).toBe(flat)
 })
@@ -130,4 +130,26 @@ it('clears the committed receipt when no paint is drawn', () => {
   scope.noteDrawn(paint({ knob: RECT }))
   scope.noteDrawn(null)
   expect(scope.paint()).toBeNull()
+})
+
+it('clears the committed receipt when the drawn content yields no set', () => {
+  const scope = mountScope()
+  scope.require('knob')
+  scope.noteDrawn(paint({ knob: RECT }))
+  const notices = countNotices(scope)
+  scope.noteDrawn(paint('invalid'))
+  expect(scope.paint()).toBeNull()
+  expect(notices.count).toBe(1)
+})
+
+it('stays clear through a paint with no placement after invalid content, until a set is measured', () => {
+  const scope = mountScope()
+  scope.require('knob')
+  scope.noteDrawn(paint({ knob: RECT }))
+  scope.noteDrawn(paint('invalid'))
+  scope.noteDrawn(paint('unmeasured', 240))
+  expect(scope.paint()).toBeNull()
+  const flat = paint({ knob: RECT }, 260)
+  scope.noteDrawn(flat)
+  expect(scope.paint()).toBe(flat)
 })

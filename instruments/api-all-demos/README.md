@@ -236,7 +236,8 @@ surviving tab docks fewer than two capture canvases (platform.md #35). It runs
 on HTML-in-canvas only, and so does `anchor-tilt`, because only that engine's
 host rides the native route. `anchor-tilt` tilts a Surface while it rides,
 repaints it, and fails if any sampled frame loses the anchor set or unmounts
-the anchored child (decisions.md #136). The clipping
+the anchored child. Then it names a key twice under the tilt and fails unless
+the set clears (decisions.md #136). The clipping
 cases compare the riding box with the nearest device-pixel rectangle around
 the native content, and compare rendered clipping against a native shot.
 Form controls and a narrow native-edge band are excluded from pixel equality

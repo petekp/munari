@@ -296,7 +296,7 @@ describe('paintedSize — the box the last COMPLETED paint actually holds', () =
     expect(first).toEqual({
       frame: { sourceId: s.sourceId, generation: 1 },
       paintedSize: [360, 460],
-      anchors: {},
+      anchors: { status: 'measured', boxes: {} },
       storeSize: [540, 690],
       boxStore: [540, 690],
       // Zero on this engine by construction: the compositor rasterizes inside

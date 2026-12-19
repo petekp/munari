@@ -3,7 +3,8 @@
 // sourcePatches.test.ts checks each marker against its file.
 export const faults = {
   'mixed-paints': { about: "useSurfaceAnchorSet pairs the drawn paint's anchors with the latest completed paint's size, read when the consumer reads it, as useSurfaceAnchorRects and useSurfacePaintedSize did" },
-  'tilt-clears-set': { about: 'a drawn paint that measured no anchor set clears the committed one, as the scope did before decision #136 was met' },
+  'tilt-clears-set': { about: 'a drawn paint that could not place its anchors clears the committed set, as the scope did before decision #136 was met' },
+  'invalid-held': { about: 'a drawn paint whose content yields no anchor set keeps the committed one, as if the paint had only failed to place the boxes' },
 }
 
 const when = (fault) => (context) => context.fault === fault
@@ -28,8 +29,10 @@ export const sourcePatches = [{
   probe: 'api-regressions',
   file: 'packages/react/src/primitives/surface/surfaceAnchorScope.ts',
   edits: [{
-    marker: '        if (paint === null || paint.anchors !== null) measured.current = paint\n',
-    replacement: '        measured.current = paint\n',
-    when: when('tilt-clears-set'),
+    marker: "        if (paint === null || paint.anchors.status !== 'unmeasured') deciding.current = paint\n",
+    replacementFor: (context) => context.fault === 'invalid-held'
+      ? "        if (paint === null || paint.anchors.status === 'measured') deciding.current = paint\n"
+      : '        deciding.current = paint\n',
+    when: (context) => context.fault === 'tilt-clears-set' || context.fault === 'invalid-held',
   }],
 }]

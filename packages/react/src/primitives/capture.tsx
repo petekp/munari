@@ -21,9 +21,9 @@ export interface CaptureFrame {
   readonly width:number; readonly height:number
   /**
    * Each `data-munari-anchor` box in CSS pixels from the frame's top left, by
-   * name, measured when this frame's paint read the DOM. `null` means the
-   * content named a key twice or stood under a rotation, skew, mirror or
-   * perspective; an empty map means it names no anchors.
+   * name, measured when this frame's paint read the DOM. `null` means that
+   * paint could not place the boxes or the content yields no set; the paint
+   * receipt's `anchors` says which. An empty map means it names no anchors.
    */
   readonly anchors:Readonly<Record<string,Readonly<{x:number;y:number;width:number;height:number}>>>|null
 }
@@ -111,10 +111,10 @@ export function setCaptureCopyBehind(handle: CaptureHandle, behind: boolean) {
 // Both attached-element capture and authored React content publish through this owner.
 /** A paint's anchors in CSS px from the top left of the content box it shows. */
 function frameAnchors(receipt: DomPaintReceipt, box: SurfaceContentBox | null): CaptureFrame['anchors'] {
-  if (!receipt.anchors) return null
+  if (receipt.anchors.status !== 'measured') return null
   const [width, height] = receipt.paintedSize
   const anchors: Record<string, Readonly<{x:number;y:number;width:number;height:number}>> = {}
-  for (const [name, rect] of Object.entries(receipt.anchors)) {
+  for (const [name, rect] of Object.entries(receipt.anchors.boxes)) {
     anchors[name] = Object.freeze({
       x: rect.uMin * width - (box?.x ?? 0), y: (1 - rect.vMax) * height - (box?.y ?? 0),
       width: rect.cssWidth, height: rect.cssHeight,

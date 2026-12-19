@@ -2,11 +2,10 @@
 // route keeps its anchored objects mounted, standing on the last set read flat.
 //
 // The hazard: while the route rides, the host wears the presented pose as a
-// matrix3d, and a paint read under a tilt measures no anchor set
+// matrix3d, and a paint read under a tilt reads `unmeasured`
 // (decisions.md #136). A scope that treats that paint as incomplete clears the
 // committed set, and every `Surface.Anchor` unmounts its children until a paint
-// is read flat. Knobs' 22 anchored pieces vanished on each repaint during a
-// resize drag.
+// is read flat. Knobs' 22 anchored pieces sit on that path.
 //
 // The case rides flat first, so a set is committed from an unposed read, then
 // tilts the mesh, recolors the content and sweeps its width. The canvas centre
@@ -14,6 +13,9 @@
 // the tilt reached the mesh. Every sampled frame must keep the set, at the
 // width read flat, and the anchored child mounted. Flat again, one more
 // resize must move the set to the new width, so a scope that froze would fail.
+// Tilted once more, a second box named like the first makes the content
+// invalid, which must clear the set and unmount the child under the tilt;
+// naming each key once and lying flat brings them back.
 //
 // Limits: HTML-in-canvas only, because a rasterizing engine never rides. One
 // pose, one Surface, one anchor; the blue-centre check reads one pixel.
@@ -80,5 +82,20 @@ export async function anchorTiltCase(page){
   const parked=await page.evaluate(()=>{const p=window.__apiRegression,set=p.anchorSet;return {paintedWidth:set?.paintedSize[0]??null,edgePx:set?set.anchors.edge.uMin*set.paintedSize[0]:null,mounts:p.anchorMounts,unmounts:p.anchorUnmounts}})
   assert.ok(Math.abs(parked.edgePx-EDGE_LEFT)<=0.01,`the set read flat misplaces the box: ${JSON.stringify(parked)}`)
   assert.equal(parked.unmounts,flat.unmounts,'the anchored child unmounted when the tilt ended')
-  return {flat,tiltedFrames:tilted.length,tiltedWidths:[...new Set(tilted.map(row=>row.pageWidth))],parked}
+
+  await page.evaluate(()=>window.__apiRegression.setTilt(true))
+  await page.waitForFunction(`(${poseOf})()==='tilted'`,{timeout:5000})
+  await page.evaluate(()=>window.__apiRegression.setTwin(true))
+  const cleared=await page.waitForFunction(({poseSource,unmounts})=>{
+    const p=window.__apiRegression,pose=new Function(`return (${poseSource})()`)()
+    return p.anchorSet===null&&p.anchorUnmounts>unmounts&&{pose,unmounts:p.anchorUnmounts}
+  },{timeout:5000},{poseSource:String(poseOf),unmounts:parked.unmounts}).then(handle=>handle.jsonValue()).catch(async()=>{
+    throw new Error(`content that named a key twice kept the anchor set under the tilt: ${JSON.stringify(await page.evaluate(()=>{const p=window.__apiRegression;return {set:p.anchorSet?.paintedSize??null,unmounts:p.anchorUnmounts}}))}`)
+  })
+  assert.equal(cleared.pose,'tilted','the duplicate key must clear the set while the host wears the tilt')
+  await page.evaluate(()=>{window.__apiRegression.setTwin(false);window.__apiRegression.setTilt(false)})
+  await page.waitForFunction(({width,mounts})=>{const p=window.__apiRegression;return p.anchorSet?.paintedSize[0]===width&&p.anchorMounts>mounts},{timeout:5000},{width:PARKED_WIDTH,mounts:parked.mounts}).catch(async()=>{
+    throw new Error(`the set never came back once the content named each key once: ${JSON.stringify(await page.evaluate(()=>window.__apiRegression.anchorSet))}`)
+  })
+  return {flat,tiltedFrames:tilted.length,tiltedWidths:[...new Set(tilted.map(row=>row.pageWidth))],parked,twinCleared:cleared}
 }

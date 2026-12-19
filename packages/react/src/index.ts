@@ -113,7 +113,7 @@ export { SURFACE_FOCUS_ATTRIBUTE } from './primitives/surface/surfaceFocus'
 
 // Receipt types for capture and advanced drawing. Ordinary Surface callbacks
 // report presentation, readiness, and motion rather than these pixel receipts.
-export type { DomPaintReceipt, PresentationReceipt } from '@munari/core'
+export type { DomPaintReceipt, PresentationReceipt, SurfaceAnchorReading } from '@munari/core'
 // The capability check every consumer runs before deciding which tree to
 // render. `useCaptureSupport` is the one to reach for: it is
 // hydration-safe, and the branch it answers is decided above the Surface,

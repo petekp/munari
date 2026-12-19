@@ -34,6 +34,7 @@ export {
   SURFACE_ANCHOR_ATTRIBUTE,
   surfaceAnchorSet,
   type SourceUvRect,
+  type SurfaceAnchorReading,
   type SurfaceAnchorSet,
 } from './mapping/surfaceAnchors'
 export { sampleUvPosition, type UvSample } from './mapping/uvSampling'

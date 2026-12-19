@@ -11,8 +11,9 @@ A responsive hybrid has five distinct states:
 Do not attach scene objects measured from live layout to an older texture.
 Use `Surface.Anchor` and `useSurfaceAnchorSet()` for ordinary Surface
 content. Each paint measures every `data-munari-anchor` box at the instant it
-reads the DOM, and its `DomPaintReceipt` carries those boxes in `anchors`,
-beside the `paintedSize` they are normalized to. The binding hands out the
+reads the DOM, and its `DomPaintReceipt` carries those boxes in `anchors`
+(a `SurfaceAnchorReading` whose status is `measured`), beside the
+`paintedSize` they are normalized to. The binding hands out the
 anchors of the paint drawn on the mesh, so `useSurfaceAnchorSet()` returns
 anchors and painted size from that one paint (decisions.md #136).
 Anchors are normalized unmirrored source UVs. Keys reject selector-order
@@ -29,8 +30,11 @@ explains what each boundary establishes.
 
 Custom capture pipelines read the same `anchors` field from
 `currentPaint()` or `subscribePaint()`, and `surfaceAnchorSet` from
-`/advanced` picks a required set out of a receipt. A key named twice leaves
-the receipt's `anchors` null. So does content read under a rotation, skew,
-mirror or perspective, such as a tilted Surface's native pointer pose;
-translation and positive scale are undone. A missing
+`/advanced` picks a required set out of a receipt. A key named twice or left
+empty makes the reading `invalid`, flat or tilted, and so does a client box
+the measurement cannot explain, such as one under `zoom`. Content read under
+a rotation, skew, mirror or perspective, such as a tilted Surface's native
+pointer pose, reads `unmeasured`: the boxes exist, but that paint could not
+place them. Translation and positive scale are undone. The binding keeps the
+last set through an `unmeasured` paint and clears it on an `invalid` one. A missing
 required key yields no set: the set is one transaction, never a partial one.

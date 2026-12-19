@@ -31,7 +31,7 @@ import type { DomTextureSourceOptions } from './domTextureSourceContract'
 import { trackPaintStats, type PaintStats } from './paintStats'
 import { parkFrame } from './parking'
 import { carryRaster, filling, type PaintPlacement } from './rasterCarry'
-import { measureSurfaceAnchors, type SourceUvRect } from '../mapping/surfaceAnchors'
+import { measureSurfaceAnchors, UNMEASURED_ANCHORS, type SurfaceAnchorReading } from '../mapping/surfaceAnchors'
 
 export { adoptContent } from './adoptContent'
 export { captureContext, captureMemoryChosen } from './captureMemory'
@@ -262,7 +262,7 @@ export function createCaptureCanvas(
   let currentPaint: DomPaintReceipt | null = null
   let reads = 0
   let readAt: number | null = null
-  let readAnchors: Readonly<Record<string, SourceUvRect>> | null = null
+  let readAnchors: SurfaceAnchorReading = UNMEASURED_ANCHORS
   const paintSubscribers = new Set<(receipt: DomPaintReceipt) => void>()
   const recutSubscribers = new Set<() => void>()
   const stats: PaintStats = { label, paints: 0, errors: 0, scale, engine }
@@ -397,7 +397,7 @@ export function createCaptureCanvas(
       const receipt: DomPaintReceipt = Object.freeze({
         frame: Object.freeze({ sourceId, generation }),
         paintedSize: Object.freeze([paintedSize[0], paintedSize[1]] as const),
-        anchors: read === undefined ? currentPaint?.anchors ?? null : read === reads ? readAnchors : null,
+        anchors: read === undefined ? currentPaint?.anchors ?? UNMEASURED_ANCHORS : read === reads ? readAnchors : UNMEASURED_ANCHORS,
         storeSize: Object.freeze([canvas.width, canvas.height] as const),
         boxStore: Object.freeze([box.width, box.height] as const),
         changesDuringPaint,
