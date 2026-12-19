@@ -14,7 +14,7 @@ content. Each paint measures every `data-munari-anchor` box at the instant it
 reads the DOM, and its `DomPaintReceipt` carries those boxes in `anchors`,
 beside the `paintedSize` they are normalized to. The binding hands out the
 anchors of the paint drawn on the mesh, so `useSurfaceAnchorSet()` returns
-anchors and painted size from that one paint (decisions.md #134).
+anchors and painted size from that one paint (decisions.md #136).
 Anchors are normalized unmirrored source UVs. Keys reject selector-order
 drift when controls are inserted or reordered.
 Position follows the Surface projection; physical hardware size stays in

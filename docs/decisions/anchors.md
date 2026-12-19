@@ -2,9 +2,9 @@
 
 Rules for the named boxes in a Surface's content that scene objects stand on. Code cites each rule as `decisions.md #N`; the [index](../decisions.md) maps every number to its file.
 
-<a id="134"></a>
+<a id="136"></a>
 
-## #134 — A paint measures its anchors when it reads the DOM, and a consumer reads them with that paint's size
+## #136 — A paint measures its anchors when it reads the DOM, and a consumer reads them with that paint's size
 
 Each paint measures every `data-munari-anchor` box under its content root at the instant it reads the DOM, in the same call that fixes the box it paints (`beginRead`, `domTextureSource.ts`). Its `DomPaintReceipt` carries those boxes in `anchors` as unmirrored source UVs, normalized to the receipt's `paintedSize` with the content root's top left as the origin. So `uMin × paintedSize[0]` is the box's left edge in the paint's CSS px by construction, even when the root's own layout box differs from the box painted. A key named twice leaves `anchors` null. Client rects carry every transform on the root and above it, and the paint draws none of them. The measurement undoes translation and positive scale exactly, read from each ancestor's computed `transform` and `scale`, and it refuses rotation, skew, mirroring and perspective with null. A client rect under a tilt is the bound of a projected quad, which no division turns back into the box the paint drew. It also refuses a root whose client box, with that scale undone, differs from its layout box by 1 px or more, which catches a transform the walk does not read, such as `zoom`.
 
