@@ -58,6 +58,7 @@ What each probe and gate under `instruments/` checks, and how to run it. [The in
 - [marble-hand](marble-hand/README.md)
 - [hold-object-keys](hold-object-keys/README.md)
 - [environment-bake](environment-bake/README.md)
+- [live-bake-stall](live-bake-stall/README.md)
 
 Set `HELD_INPUT_VIDEO_URL` to a repository clip served by the fixture’s Vite server to replay the first-frame check.
 

@@ -1,31 +1,34 @@
-// Marble-hand stall probe — what Marble Hand's live reflection costs the page
-// while a person moves the pointer over it.
+// Live-bake stall probe — what a scene's live environment bake costs the
+// page while a person moves the pointer over it.
 //
 // The law: AGENTS.md, "Never block a frame". A live bake may cost GPU time,
-// but no call on the main thread may wait for the GPU to drain, and a frame
-// may not carry a bake the GPU has not caught up with.
+// but no call on the main thread may wait for the GPU to drain.
 //
 // The fault, 2026-12-18: traced on main dfb48c62 in an amd64 container on
 // SwiftShader (Chrome 159, 4 CPUs), one `copyExternalImageToTexture` inside
-// the reflection bake held the main thread for 1,622 ms, and a 1,394 ms
-// WebGPU flush followed. Real pointer input wakes the rest clock for about
-// 6 s, and the scene could bake on every frame for that long. The lab
+// Marble Hand's reflection bake held the main thread for 1,622 ms, and a
+// 1,394 ms WebGPU flush followed. The upload's source was the scene's room,
+// a GPU-backed 2D canvas, which Chrome reads back behind every queued GPU
+// frame (decisions.md #74). Knobs bakes its room from the same kind of canvas.
+// Real pointer input wakes the rest clock for about 6 s, and the lab
 // interactions gate failed twice on CI that day while Marble Hand was open.
 //
-// What it measures, over WAKE_MS of real pointer moves after the first bake:
-// the page's animation frame intervals; Chrome's long animation frames; how
-// long each pointer event of 16 ms or more waited before its handlers ran; the
-// main-thread time of every `copyExternalImageToTexture` and `writeTexture`,
-// with each canvas source's size and storage; and the bakes the scene made
-// (the environment texture's `userData.generation`). It fails only when
-// the setup did not hold: no frames, no bake in the window, or no WebGPU
-// backend. MAX_UPLOAD_MS and MAX_FRAME_MS turn a reading into a limit.
+// What it measures, per scene, over WAKE_MS of real pointer moves after the
+// first bake: the page's animation frame intervals; Chrome's long animation
+// frames; how long each pointer event of 16 ms or more waited before its
+// handlers ran; the main-thread time of every `copyExternalImageToTexture`
+// and `writeTexture`, with each canvas source's size and storage; and the
+// bakes the scene made (the environment texture's `userData.generation`).
+// It fails only when the setup did not hold: no frames, no bake in the
+// window, or no WebGPU backend. MAX_UPLOAD_MS and MAX_FRAME_MS turn a
+// reading into a limit.
 //
-// Environment: WAKE_MS (6000), SETTLE_MS (3000), RUNS (1) page loads,
-// MAX_UPLOAD_MS and MAX_FRAME_MS (no limit), MARBLE_STALL_OUTPUT for
-// summary.json, CHROME_HEADLESS_SHELL or CHROME_PATH for the browser.
+// Environment: SCENES (marble-hand,knobs), WAKE_MS (6000), SETTLE_MS (3000),
+// RUNS (1) page loads per scene, MAX_UPLOAD_MS and MAX_FRAME_MS (no limit),
+// LIVE_BAKE_STALL_OUTPUT for summary.json, CHROME_HEADLESS_SHELL or
+// CHROME_PATH for the browser.
 //
-// Ownership: the lab owns the scene. This runner owns its Vite server and
+// Ownership: the lab owns the scenes. This runner owns its Vite server and
 // Chrome, wraps two GPUQueue methods in the page, and moves the mouse.
 
 import assert from 'node:assert/strict'
@@ -49,6 +52,7 @@ const readNumber = (name, fallback) => {
 const WAKE_MS = readNumber('WAKE_MS', 6000)
 const SETTLE_MS = readNumber('SETTLE_MS', 3000)
 const RUNS = readNumber('RUNS', 1)
+const SCENES = (process.env.SCENES || 'marble-hand,knobs').split(',').map((scene) => scene.trim()).filter(Boolean)
 const MAX_UPLOAD_MS = readNumber('MAX_UPLOAD_MS', Infinity)
 const MAX_FRAME_MS = readNumber('MAX_FRAME_MS', Infinity)
 // Room for SwiftShader to load the hand and build every pipeline on the CPU.
@@ -62,7 +66,7 @@ const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
 // Runs in the page before its scripts.
 const INSTALL = () => {
   const log = { measuring: false, frames: [], uploads: [], writes: [], generations: [], loaf: [], inputDelays: [] }
-  window.__marbleStall = log
+  window.__liveBakeStall = log
   const tick = (t) => {
     if (log.measuring) {
       log.frames.push(t)
@@ -130,14 +134,14 @@ function round(spread) {
   return { n: spread.n, median: fixed(spread.median), p95: fixed(spread.p95), max: fixed(spread.max) }
 }
 
-async function measure(page, run) {
+async function measure(page, scene, run) {
   await page.waitForFunction(
     () => Number.isFinite(window.__r3f?.scene?.environment?.userData?.generation),
     { timeout: FIRST_BAKE_TIMEOUT_MS, polling: 100 },
   )
   const backend = await page.evaluate(() => window.__r3f?.gl?.backend?.isWebGPUBackend ? 'webgpu' : 'other')
   await sleep(SETTLE_MS)
-  await page.evaluate(() => { window.__marbleStall.measuring = true })
+  await page.evaluate(() => { window.__liveBakeStall.measuring = true })
   const started = Date.now()
   let step = 0
   while (Date.now() - started < WAKE_MS) {
@@ -146,7 +150,7 @@ async function measure(page, run) {
     await sleep(MOVE_EVERY_MS)
   }
   const log = await page.evaluate(() => {
-    const record = window.__marbleStall
+    const record = window.__liveBakeStall
     record.measuring = false
     return { frames: record.frames, uploads: record.uploads, writes: record.writes, generations: record.generations, loaf: record.loaf, inputDelays: record.inputDelays }
   })
@@ -160,6 +164,7 @@ async function measure(page, run) {
     ;(bySource[key] ??= []).push(upload.ms)
   }
   return {
+    scene,
     run,
     backend,
     seconds: Math.round(seconds * 10) / 10,
@@ -180,7 +185,7 @@ async function measure(page, run) {
 
 const pinnedShell = process.env.CHROME_HEADLESS_SHELL
 const chromePath = pinnedShell || findChrome()
-if (!chromePath) throw new Error('marble-hand-stall: no Chrome found (set CHROME_PATH or CHROME_HEADLESS_SHELL)')
+if (!chromePath) throw new Error('live-bake-stall: no Chrome found (set CHROME_PATH or CHROME_HEADLESS_SHELL)')
 let server
 let browser
 const results = []
@@ -194,28 +199,31 @@ try {
     headless: pinnedShell ? 'shell' : true,
     args: [...WEBGPU_CHROME_ARGS, '--enable-features=CanvasDrawElement', '--disable-backgrounding-occluded-windows', '--disable-renderer-backgrounding'],
   })
-  console.log(`marble-hand-stall: ${await browser.version()} at ${chromePath}`)
-  for (let run = 1; run <= RUNS; run++) {
-    const page = await browser.newPage()
-    await page.setViewport(VIEWPORT)
-    page.on('pageerror', (error) => problems.push(`run ${run}: ${error}`))
-    await page.evaluateOnNewDocument(INSTALL)
-    await page.goto(`http://127.0.0.1:${port}/?scene=marble-hand&framed`, { waitUntil: 'load', timeout: FIRST_BAKE_TIMEOUT_MS })
-    const result = await measure(page, run)
-    await page.close()
-    results.push(result)
-    console.log(`marble-hand-stall: ${JSON.stringify(result)}`)
-    if (result.backend !== 'webgpu') problems.push(`run ${run}: the scene drew on ${result.backend}, not WebGPU`)
-    if (result.frames < 2) problems.push(`run ${run}: ${result.frames} frames in the window`)
-    if (result.bakes < 1) problems.push(`run ${run}: no bake in ${WAKE_MS} ms of pointer moves, so the rest clock did not wake`)
-    if ((result.canvasUploadMs?.max ?? 0) > MAX_UPLOAD_MS) problems.push(`run ${run}: a canvas upload held the main thread ${result.canvasUploadMs.max} ms, limit ${MAX_UPLOAD_MS}`)
-    if ((result.frameMs?.max ?? 0) > MAX_FRAME_MS) problems.push(`run ${run}: a frame interval of ${result.frameMs.max} ms, limit ${MAX_FRAME_MS}`)
+  console.log(`live-bake-stall: ${await browser.version()} at ${chromePath}`)
+  for (const scene of SCENES) {
+    for (let run = 1; run <= RUNS; run++) {
+      const label = `${scene} run ${run}`
+      const page = await browser.newPage()
+      await page.setViewport(VIEWPORT)
+      page.on('pageerror', (error) => problems.push(`${label}: ${error}`))
+      await page.evaluateOnNewDocument(INSTALL)
+      await page.goto(`http://127.0.0.1:${port}/?scene=${scene}&framed`, { waitUntil: 'load', timeout: FIRST_BAKE_TIMEOUT_MS })
+      const result = await measure(page, scene, run)
+      await page.close()
+      results.push(result)
+      console.log(`live-bake-stall: ${JSON.stringify(result)}`)
+      if (result.backend !== 'webgpu') problems.push(`${label}: the scene drew on ${result.backend}, not WebGPU`)
+      if (result.frames < 2) problems.push(`${label}: ${result.frames} frames in the window`)
+      if (result.bakes < 1) problems.push(`${label}: no bake in ${WAKE_MS} ms of pointer moves`)
+      if ((result.canvasUploadMs?.max ?? 0) > MAX_UPLOAD_MS) problems.push(`${label}: a canvas upload held the main thread ${result.canvasUploadMs.max} ms, limit ${MAX_UPLOAD_MS}`)
+      if ((result.frameMs?.max ?? 0) > MAX_FRAME_MS) problems.push(`${label}: a frame interval of ${result.frameMs.max} ms, limit ${MAX_FRAME_MS}`)
+    }
   }
 } finally {
   await browser?.close()
   await server?.close()
 }
-if (process.env.MARBLE_STALL_OUTPUT) await writeFile(process.env.MARBLE_STALL_OUTPUT, JSON.stringify({ chromePath, results, problems }, null, 2))
+if (process.env.LIVE_BAKE_STALL_OUTPUT) await writeFile(process.env.LIVE_BAKE_STALL_OUTPUT, JSON.stringify({ chromePath, results, problems }, null, 2))
 if (problems.length > 0) {
   for (const problem of problems) console.error(`FAIL ${problem}`)
   process.exit(1)

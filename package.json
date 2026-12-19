@@ -67,6 +67,7 @@
     "probe:capture-copy": "node instruments/capture-copy/run.mjs",
     "probe:element-capture": "node instruments/element-capture/run.mjs",
     "probe:capture-upload-stall": "node instruments/capture-upload-stall/run.mjs",
+    "probe:live-bake-stall": "node instruments/live-bake-stall/run.mjs",
     "gate:shaders": "node instruments/shader-compile/run.mjs",
     "gate:dom-surface-demand": "node instruments/dom-surface-demand/run.mjs",
     "gate:degraded": "node instruments/degraded/run.mjs",

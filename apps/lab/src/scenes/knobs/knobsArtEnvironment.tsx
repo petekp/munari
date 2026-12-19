@@ -91,7 +91,10 @@ function createRig(): EnvRig {
   const canvas = document.createElement('canvas')
   canvas.width = ENV_W
   canvas.height = ENV_H
-  const ctx = canvas.getContext('2d')
+  // CPU storage: Chrome uploads a GPU-backed 2D canvas by reading it back
+  // behind every queued GPU frame, and this room uploads before each live
+  // bake (decisions.md #74).
+  const ctx = canvas.getContext('2d', { willReadFrequently: true })
   const tex = new THREE.CanvasTexture(canvas)
   tex.mapping = THREE.EquirectangularReflectionMapping
   tex.colorSpace = THREE.SRGBColorSpace
