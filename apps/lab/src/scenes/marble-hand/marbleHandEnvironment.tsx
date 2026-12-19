@@ -62,11 +62,10 @@ const BOUNDARIES = ['pointerover', 'pointerout', 'pointerdown', 'pointerup', 'po
 
 interface EnvironmentState {
   flat: CanvasRenderingContext2D
-  env: CanvasRenderingContext2D
   field: MarblePageField
-  image: ImageData
+  room: Uint8ClampedArray
   rays: Float32Array
-  texture: THREE.CanvasTexture
+  texture: THREE.DataTexture
   weights: number[]
   revision: number
   signature: number
@@ -82,11 +81,11 @@ interface EnvironmentState {
   backgroundTime: number
 }
 
-function context(width: number, height: number, cpu = false): CanvasRenderingContext2D {
+function cpuContext(width: number, height: number): CanvasRenderingContext2D {
   const canvas = document.createElement('canvas')
   canvas.width = width
   canvas.height = height
-  const result = canvas.getContext('2d', { willReadFrequently: cpu })
+  const result = canvas.getContext('2d', { willReadFrequently: true })
   if (!result) throw new Error('The marble environment needs a 2D canvas.')
   return result
 }
@@ -100,10 +99,16 @@ function backgroundMaterialFor(state: EnvironmentState, theme: MarbleHandThemeId
 }
 
 function createEnvironmentState(): EnvironmentState {
-  const env = context(ENV_WIDTH, ENV_HEIGHT)
-  const texture = new THREE.CanvasTexture(env.canvas)
-  texture.mapping = THREE.EquirectangularReflectionMapping
+  // A DataTexture uploads from this array with writeTexture. A 2D canvas
+  // would be read back behind the GPU work still queued before each upload
+  // (decisions.md #74).
+  const room = new Uint8ClampedArray(ENV_WIDTH * ENV_HEIGHT * 4)
+  const texture = new THREE.DataTexture(new Uint8Array(room.buffer), ENV_WIDTH, ENV_HEIGHT, THREE.RGBAFormat, THREE.UnsignedByteType)
   texture.colorSpace = THREE.SRGBColorSpace
+  // CanvasTexture's sampling, which this room had before.
+  texture.magFilter = THREE.LinearFilter
+  texture.minFilter = THREE.LinearMipmapLinearFilter
+  texture.generateMipmaps = true
   const reflectionScene = new THREE.Scene()
   const pageMap = textureNode()
   const pageMaterial = new MeshBasicNodeMaterial({ premultipliedAlpha: true })
@@ -138,8 +143,7 @@ function createEnvironmentState(): EnvironmentState {
     viewportHeight: 0,
   }
   return {
-    flat: context(FLAT_WIDTH, FLAT_HEIGHT, true), env, field,
-    image: env.createImageData(ENV_WIDTH, ENV_HEIGHT),
+    flat: cpuContext(FLAT_WIDTH, FLAT_HEIGHT), field, room,
     rays: marbleEnvironmentRays(ENV_WIDTH, ENV_HEIGHT),
     texture,
     weights: MARBLE_HAND_THEMES.map(() => 0), revision: 0, signature: 0, bakes: 0,
@@ -170,8 +174,7 @@ interface ReflectionInputs {
 // Only the room is approximated. The page's headings, glyphs, images,
 // backgrounds and borders come from the full captured texture below.
 function stageReflection(state: EnvironmentState, { origin, tuning, capture }: ReflectionInputs): void {
-  paintMarbleEnvironment(state.field, origin, tuning.roomBounce, state.rays, state.image.data)
-  state.env.putImageData(state.image, 0, 0)
+  paintMarbleEnvironment(state.field, origin, tuning.roomBounce, state.rays, state.room)
   state.texture.needsUpdate = true
   state.pageMesh.visible = capture.ready && capture.texture !== null
   if (capture.texture !== null && state.pageMap.value !== capture.texture) {
@@ -291,7 +294,7 @@ export function MarbleHandEnvironment({ page, origin, tuning, capture, theme }: 
       flat.setTransform(FLAT_WIDTH / viewport.width, 0, 0, FLAT_HEIGHT / viewport.height, 0, 0)
       for (const item of fields) paintField(flat, item)
       // This canvas never feeds a texture, so this small colour read stays
-      // on the CPU. The GPU-bound equirect canvas is never read back.
+      // on the CPU.
       field.pixels = flat.getImageData(0, 0, FLAT_WIDTH, FLAT_HEIGHT).data
       field.viewportWidth = viewport.width
       field.viewportHeight = viewport.height

@@ -41,14 +41,15 @@ describe('the native page in the hand environment', () => {
     expect(marblePageSample(0.5, 0, -1, { x: 0, y: 0, z: 200 }, page)).toBe(44)
   })
 
-  it('uses Three’s rear half at u<0.5 and puts the zenith in the top canvas row', () => {
+  it('uses Three’s rear half at u<0.5 and puts the zenith in the last row', () => {
     const rays = marbleEnvironmentRays(8, 4)
     for (let x = 0; x < 8; x++) {
-      expect(rays[x * 4 + 1]).toBeGreaterThan(0)
-      if (x < 4) expect(rays[x * 4 + 2]).toBeLessThan(0)
-      else expect(rays[x * 4 + 2]).toBeGreaterThan(0)
+      const top = (3 * 8 + x) * 4
+      expect(rays[top + 1]).toBeGreaterThan(0)
+      if (x < 4) expect(rays[top + 2]).toBeLessThan(0)
+      else expect(rays[top + 2]).toBeGreaterThan(0)
     }
-    expect(rays[(3 * 8) * 4 + 1]).toBeLessThan(0)
+    expect(rays[1]).toBeLessThan(0)
   })
 
   it('carries changed source colours into the room bounce', () => {
@@ -58,7 +59,7 @@ describe('the native page in the hand environment', () => {
     const origin = { x: 0, y: 0, z: 100 }
     paintMarbleEnvironment(field(220, 30, 20), origin, 0.35, rays, red)
     paintMarbleEnvironment(field(20, 30, 220), origin, 0.35, rays, blue)
-    const front = (1 * 8 + 5) * 4
+    const front = (2 * 8 + 5) * 4
     expect(red[front]).toBeGreaterThan(red[front + 2])
     expect(blue[front + 2]).toBeGreaterThan(blue[front])
     paintMarbleEnvironment(field(220, 30, 20), origin, 0, rays, red)

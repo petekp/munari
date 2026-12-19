@@ -50,11 +50,11 @@ export function marblePageSample(
   return (Math.floor(v * field.height) * field.width + Math.floor(u * field.width)) * 4
 }
 
-/** Canvas row zero is the zenith; CanvasTexture's default flipY keeps it there. */
+/** Row zero is the nadir: a DataTexture uploads row zero at v = 0, the bottom of Three's sphere UVs. */
 export function marbleEnvironmentRays(width: number, height: number): Float32Array {
   const rays = new Float32Array(width * height * 4)
   for (let y = 0; y < height; y++) {
-    const latitude = (0.5 - (y + 0.5) / height) * Math.PI
+    const latitude = ((y + 0.5) / height - 0.5) * Math.PI
     const ring = Math.cos(latitude)
     for (let x = 0; x < width; x++) {
       const longitude = ((x + 0.5) / width - 0.5) * Math.PI * 2
