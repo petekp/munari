@@ -5,14 +5,18 @@
 // desktop window and at a 390 x 844 phone. A control's CSS box does not answer
 // it: an invisible pseudo-element can widen the area that takes a press, and
 // a neighbour or a canvas can cover part of the box. So the gate moves a real
-// mouse. From the control's centre it steps one pixel at a time in each of the
-// four directions and reads which element each move reached. A move counts
-// for the control when its target is the control, sits inside it, or is a
-// label for it. Content parked on a Surface is reached through the relay, so
-// a window capture listener reads the relayed target that follows the
-// browser's own. The hit width is the left and right runs plus the centre
-// pixel, and the height likewise. A control the centre move does not reach
-// fails.
+// mouse and reads which element each move reached. A move counts for the
+// control when its target is the control, sits inside it, or is a label for
+// it. Content parked on a Surface is reached through the relay, so a window
+// capture listener reads the relayed target that follows the browser's own.
+// A control the centre move does not reach fails. On each axis the gate then
+// probes the ends of a 24 px window around the centre, and measures the axis
+// by bisection only when an end misses.
+//
+// The gate first stepped one pixel at a time from the centre, 48 moves per
+// control. On CI's software renderer (20 Dec 2026) a move over Knobs or
+// Postcard costs 1 to 2 s, and the whole gate ran past 48 min. Probing the
+// window ends brought it to 18 min on html-in-canvas and 21 on snapDOM.
 //
 // The audit before this gate (19 Dec 2026, Chrome 159) measured the Review
 // notes grip at 12 x 8 px, Tear planner's task checkbox at 16 x 16 and its
@@ -169,39 +173,51 @@ function projectParked({ sel, plane }) {
 
 // A Surface's canvas takes the pointer only while a Surface is under it, and
 // it learns that from the previous move. After a jump the first move can
-// reach whatever the pointer left, so `settle` lets two frames pass and moves
-// again before reading. One-pixel steps need no settling.
-async function hitAt(page, x, y, settle = false) {
+// reach whatever the pointer left, so every read lets two frames pass and
+// moves again first. Without that, a probe past a control's edge can read the
+// control the pointer came from and pass a hit area that is too small.
+async function hitAt(page, x, y) {
   await page.mouse.move(x, y)
-  if (settle) {
-    await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))))
-    await page.mouse.move(x + 0.25, y)
-    await page.mouse.move(x, y)
-  }
+  await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))))
+  await page.mouse.move(x + 0.25, y)
+  await page.mouse.move(x, y)
   return page.evaluate(() => window.__demoControls.take())
 }
 
-// How far from (x, y) the pointer still reaches `name`, up to `limit` px.
-async function run(page, name, x, y, dx, dy, limit, bounds) {
-  let reach = 0
-  while (reach < limit) {
-    const px = x + dx * (reach + 1)
-    const py = y + dy * (reach + 1)
-    if (px < 0 || py < 0 || px >= bounds.width || py >= bounds.height) break
-    if ((await hitAt(page, px, py)) !== name) break
-    reach += 1
+async function reaches(page, name, px, py, bounds) {
+  if (px < 0 || py < 0 || px >= bounds.width || py >= bounds.height) return false
+  return (await hitAt(page, px, py)) === name
+}
+
+// How far from the centre the pointer still reaches `name` in one direction,
+// up to `limit` px, by bisection. A hit area with a hole would read short or
+// long here; no listed control has one.
+async function reach(page, name, x, y, dx, dy, limit, bounds) {
+  let lo = 0
+  let hi = limit
+  while (lo < hi) {
+    const mid = Math.ceil((lo + hi) / 2)
+    if (await reaches(page, name, x + dx * mid, y + dy * mid, bounds)) lo = mid
+    else hi = mid - 1
   }
-  return reach
+  return lo
+}
+
+// The hit length along one axis, capped at MIN_TARGET. Most controls pass on
+// the two ends of a MIN_TARGET window around the centre. Otherwise the axis
+// is measured, so a failure names the real size.
+async function axis(page, name, x, y, dx, dy, bounds) {
+  const before = MIN_TARGET / 2
+  const after = MIN_TARGET - 1 - before
+  if (await reaches(page, name, x - dx * before, y - dy * before, bounds) && await reaches(page, name, x + dx * after, y + dy * after, bounds)) return MIN_TARGET
+  const back = await reach(page, name, x, y, -dx, -dy, MIN_TARGET - 1, bounds)
+  const need = MIN_TARGET - 1 - back
+  if (await reaches(page, name, x + dx * need, y + dy * need, bounds)) return MIN_TARGET
+  return back + 1 + await reach(page, name, x, y, dx, dy, need - 1, bounds)
 }
 
 async function hitSize(page, name, x, y, bounds) {
-  // Each axis needs MIN_TARGET pixels in all, so the second run of an axis
-  // stops once the axis has them.
-  const left = await run(page, name, x, y, -1, 0, MIN_TARGET, bounds)
-  const right = await run(page, name, x, y, 1, 0, Math.max(0, MIN_TARGET - 1 - left), bounds)
-  const up = await run(page, name, x, y, 0, -1, MIN_TARGET, bounds)
-  const down = await run(page, name, x, y, 0, 1, Math.max(0, MIN_TARGET - 1 - up), bounds)
-  return { width: left + right + 1, height: up + down + 1 }
+  return { width: await axis(page, name, x, y, 1, 0, bounds), height: await axis(page, name, x, y, 0, 1, bounds) }
 }
 
 async function measureDemo(browser, engine, demo, viewport) {
@@ -231,7 +247,7 @@ async function measureDemo(browser, engine, demo, viewport) {
         if (!centre) { problems.push(`${control.name}: parked, and ${control.plane ? 'its Surface mesh could not be projected' : 'no /gpu page slot shows where it is drawn'}`); continue }
       }
       await sleep(100)
-      if ((await hitAt(page, centre.x, centre.y, true)) !== control.name) {
+      if ((await hitAt(page, centre.x, centre.y)) !== control.name) {
         const there = await page.evaluate(({ x, y }) => { const el = document.elementFromPoint(x, y); return el ? `${el.tagName.toLowerCase()}.${el.classList[0] ?? ''}` : 'nothing' }, centre)
         const seen = await page.evaluate(() => window.__demoControls.seen().join(' '))
         problems.push(`${control.name}: a pointer at its centre reaches ${there}, not the control [${seen}]`)

@@ -4,6 +4,14 @@
 // FAULT=small-grip drops the Review notes grip's widened hit area, leaving the
 // 12 x 8 px it draws. The gate must report the grip under 24 px.
 //
+// FAULT=grip-23 narrows the grip's widened hit area by 1 px, to 23 x 25. The
+// gate must report the grip one pixel short. A gate that reads a stale target
+// after a jump passes this fault.
+//
+// FAULT=handle-20 shrinks the Knobs carry handle's widened hit area to 20 px
+// tall. The gate must report the handle under 24. It runs on the phone, the
+// cheaper of the two Knobs cases on CI's software renderer.
+//
 // FAULT=untabbable takes Tear planner's Tear off button out of the Tab order.
 // The gate must report that Tab never reaches it.
 //
@@ -14,6 +22,8 @@
 // over the scene, so the sheet is still reachable there.
 export const faults = {
   'small-grip': { about: "the Review notes grip takes presses only across the 12 x 8 px it draws" },
+  'grip-23': { about: 'the Review notes grip takes presses across 23 x 25 px' },
+  'handle-20': { about: 'the Knobs carry handle takes presses across 20 px of height' },
   untabbable: { about: "Tear planner's Tear off button has tabIndex -1" },
   'unmarked-source': { about: "the /gpu Surface's source root carries no data-munari-source-host" },
 }
@@ -26,6 +36,19 @@ export const sourcePatches = [
       marker: '.rn-grip::before {\n  content: \'\';\n',
       replacement: '.rn-grip::before {\n  display: none;\n  content: \'\';\n',
       when: ({ fault }) => fault === 'small-grip',
+    }, {
+      marker: '  inset: -9px -7px -8px;\n}',
+      replacement: '  inset: -9px -5px -8px -6px;\n}',
+      when: ({ fault }) => fault === 'grip-23',
+    }],
+  },
+  {
+    probe: 'demo-controls',
+    file: 'apps/lab/src/scenes/knobs/knobsHandle.css',
+    edits: [{
+      marker: '  inset: -6px 0 -3px;\n}',
+      replacement: '  inset: -1px 0 -1px;\n}',
+      when: ({ fault }) => fault === 'handle-20',
     }],
   },
   {
