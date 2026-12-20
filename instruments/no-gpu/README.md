@@ -41,4 +41,5 @@ demo's text, beside a quarter of it inked elsewhere, would pass.
 
 The gate does not cover software rendering. With SwiftShader every demo
 draws (`--use-webgpu-adapter=swiftshader --use-angle=swiftshader`, M2,
-2026-12-19). It does not check the preview in Postcard.
+2026-12-19). It does not check the preview in Postcard, or that Logo's
+sliders for the 3D letters are disabled.

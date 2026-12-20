@@ -201,12 +201,7 @@ async function checkDemo(port, scene) {
       await sleep(100)
       text = await inkedText(page, frame, frameBox)
     }
-    if (!showsEnoughText(text)) throw new Error(`empty stage: the frame shows ${text.inked} of its ${text.total} characters of page text`)
-    const rendererControls = RENDERER_CONTROLS[scene]
-    if (rendererControls) {
-      const shown = await frame.evaluate((selector) => document.querySelectorAll(selector).length, rendererControls)
-      if (shown > 0) throw new Error(`offers a renderer that cannot start: ${shown} controls match ${rendererControls}`)
-    }
+    if (!showsEnoughText(text)) throw new Error(`empty stage: the frame shows ${text.inked} of its ${text.total} characters of page text outside Surface source hosts`)
     const own = EXPLANATIONS[scene]
     if (own) {
       const text = await frame.evaluate((selector) => document.querySelector(selector)?.textContent?.trim() ?? null, own.selector)
@@ -219,6 +214,16 @@ async function checkDemo(port, scene) {
     })
     if (notice?.refusal == null) throw new Error(`named no reason: the notice ${notice ? `"${notice.summary}" carries no refusal` : 'is missing'}`)
     if (notice.refusal !== expectedRefusal(scene)) throw new Error(`named the wrong reason: ${notice.refusal}, not ${expectedRefusal(scene)}`)
+    // The controls show until the renderer has tried and refused, which the
+    // notice above has already seen; the page may take a render to follow.
+    const rendererControls = RENDERER_CONTROLS[scene]
+    if (rendererControls) {
+      await frame.waitForFunction((selector) => document.querySelectorAll(selector).length === 0, { timeout: TEXT_SETTLE_MS }, rendererControls)
+        .catch(async () => {
+          const shown = await frame.evaluate((selector) => document.querySelectorAll(selector).length, rendererControls)
+          throw new Error(`offers a renderer that cannot start: ${shown} controls match ${rendererControls}`)
+        })
+    }
   } finally {
     await page.close()
   }
