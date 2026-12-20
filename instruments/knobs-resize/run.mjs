@@ -14,6 +14,7 @@ import { WEBGPU_CHROME_ARGS } from '../webgpuChrome.mjs'
 import { findChrome, launchChrome } from '../findChrome.mjs'
 import { installCanvasDrawClock } from '../canvasDraw.mjs'
 import { anchorPoint, checkCarry, checkPhone, checkShortWindow } from './panel-frame.mjs'
+import { checkShadeHoles } from './shade-holes.mjs'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 const repoRoot = path.resolve(here, '..', '..')
@@ -324,6 +325,7 @@ try {
       problems.push(`step ${index}: readout drifted ${entry.readoutError.toFixed(1)}px`)
     }
   }
+  await checkShadeHoles(page, problems)
   if (problems.length === 0) await checkAnchorGeometry(page)
   await checkCarry(page, problems)
 

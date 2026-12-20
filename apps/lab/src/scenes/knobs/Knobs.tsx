@@ -25,7 +25,6 @@
 // drop the power switch and the light freezes with it.
 
 import {
-  createContext,
   use,
   useCallback,
   useEffect,
@@ -61,6 +60,14 @@ import { KnobsArt } from './KnobsArt'
 import { useSharedCaptureMaterial } from './knobsCaptureMaterial'
 import { knobsRestClock } from './knobsRest'
 import { roundedRectOutline, roundedRectPath } from './knobsRoundedRect'
+import {
+  collectLiveKnobsAnchors,
+  faceCenter,
+  LiveKnobsAnchorContext,
+  liveFaceCenter,
+  type LiveKnobsAnchorLayout,
+  type LiveKnobsAnchorMap,
+} from './knobsLiveAnchors'
 import { KnobsPanelPlaceholder } from './KnobsPanelPlaceholder'
 import { KnobsNativePanel } from './KnobsNativePanel'
 import {
@@ -233,29 +240,6 @@ function ArtLightRig() {
 
 // ── the slab and its hardware ───────────────────────────────────────────
 
-/** A measured box on the face, center + size, panel CSS px. */
-interface FeatureBox {
-  x: number
-  y: number
-  w: number
-  h: number
-}
-
-interface LiveKnobsAnchorMap {
-  readonly [key: string]: SourceUvRect
-}
-
-interface LiveKnobsAnchorLayout {
-  anchors: RefObject<LiveKnobsAnchorMap>
-  size: RefObject<{ w: number; h: number }>
-}
-
-// The anchor receipt remains the authority for captured pixels. This local
-// layout channel exists for the one frame after a resize layout but before
-// Chrome completes the next paint: physical hardware must follow the live
-// wells instead of waiting at its previous receipt.
-const LiveKnobsAnchorContext = createContext<LiveKnobsAnchorLayout | null>(null)
-
 const SCREW_KEYS = ['tl', 'tr', 'bl', 'br'] as const
 const READOUT_ANCHORS = KNOBS_ROTARY.map((def) => `readout:${def.key}`)
 const REQUIRED_ANCHORS = [
@@ -266,50 +250,6 @@ const REQUIRED_ANCHORS = [
   'panel:carry',
   'panel:resize',
 ]
-
-/**
- * One anchor as a box on the face: center in panel CSS px from the top
- * left, size in the CSS px the DOM painted it at.
- *
- * Only the consumers that cannot be one `<SceneSurface.Anchor>` per box need
- * this — a single geometry cut around several windows, and the page-side
- * scroller. Everything that stands on exactly one box is placed by the
- * anchor itself.
- */
-function projectAnchor(
-  anchors: Readonly<Record<string, SourceUvRect>>,
-  key: string,
-  width: number,
-  height: number,
-): FeatureBox | undefined {
-  const anchor = anchors[key]
-  if (!anchor) return undefined
-  return {
-    x: ((anchor.uMin + anchor.uMax) / 2) * width,
-    y: (1 - (anchor.vMin + anchor.vMax) / 2) * height,
-    w: anchor.cssWidth,
-    h: anchor.cssHeight,
-  }
-}
-
-/** The DOM boxes after the current forced layout, normalized to the panel. */
-function collectLiveKnobsAnchors(root: HTMLElement, base: DOMRect): LiveKnobsAnchorMap {
-  const anchors: Record<string, SourceUvRect> = {}
-  for (const element of root.querySelectorAll<HTMLElement>('[data-munari-anchor]')) {
-    const key = element.dataset.munariAnchor
-    if (!key) continue
-    const box = element.getBoundingClientRect()
-    anchors[key] = {
-      uMin: (box.left - base.left) / base.width,
-      vMin: 1 - (box.bottom - base.top) / base.height,
-      uMax: (box.right - base.left) / base.width,
-      vMax: 1 - (box.top - base.top) / base.height,
-      cssWidth: box.width,
-      cssHeight: box.height,
-    }
-  }
-  return anchors
-}
 
 /**
  * A Knobs-only bridge across the DOM-paint boundary.
@@ -343,15 +283,10 @@ function KnobsAnchorCorrection({ name, children }: { name: string; children: Rea
   const group = useRef<THREE.Group>(null)
 
   useFrame(() => {
-    const live = layout?.anchors.current[name]
     const size = layout?.size.current
-    if (!group.current || !live || !painted || !size || size.w <= 0 || size.h <= 0) return
-    const center = (rect: SourceUvRect) => ({
-      x: ((rect.uMin + rect.uMax) / 2 - 0.5) * size.w,
-      y: ((rect.vMin + rect.vMax) / 2 - 0.5) * size.h,
-    })
-    const stale = center(painted.uv)
-    const current = center(live)
+    if (!group.current || !painted || !size || size.w <= 0 || size.h <= 0) return
+    const stale = faceCenter(painted.uv, size)
+    const current = liveFaceCenter(layout, name, painted.uv, size)
     group.current.position.set(current.x - stale.x, current.y - stale.y, 0)
   })
 
@@ -764,26 +699,11 @@ function FaceShade({ rect }: { rect: RailRect }) {
   // control by control would cut some holes against one paint and the rest
   // against the next.
   const anchors = useSurfaceAnchorSet(READOUT_ANCHORS)?.anchors
-  const readouts = useMemo(
-    () =>
-      anchors
-        ? READOUT_ANCHORS.map((key) => projectAnchor(anchors, key, rect.w, rect.h)).filter(
-            (box): box is FeatureBox => Boolean(box),
-          )
-        : [],
-    [anchors, rect.w, rect.h],
-  )
-  const geometry = useMemo(() => {
-    const outline = roundedRectOutline(rect.w, rect.h, PANEL_RADIUS)
-    // The shade is the face falling dark against its own backlight. The
-    // LCD windows are lamps STANDING in that face — a lamp does not
-    // fall dark — so the shade is cut around each measured window (the
-    // same 4px corner knobs.css authors on .knb-dial-value).
-    for (const box of readouts) {
-      outline.holes.push(roundedRectPath(box.x - rect.w / 2, rect.h / 2 - box.y, box.w, box.h, 4))
-    }
-    return new THREE.ShapeGeometry(outline, 24)
-  }, [rect.w, rect.h, readouts])
+  const layout = use(LiveKnobsAnchorContext)
+  const shade = useRef<THREE.Mesh>(null)
+  // What the shade's current geometry was cut from: the mesh, and the
+  // face's size followed by each hole's center and size.
+  const cut = useRef<{ mesh: THREE.Mesh; boxes: number[] } | null>(null)
   const mat = useMemo(
     () =>
       new THREE.MeshBasicMaterial({
@@ -802,15 +722,49 @@ function FaceShade({ rect }: { rect: RailRect }) {
   // and link a replacement at the next draw. Measured: 67 program links
   // across a 100-step drag, none at all when the panel was still. The
   // rule this broke: dispose a thing on the identity of that thing.
-  useEffect(() => () => geometry.dispose(), [geometry])
   useEffect(() => () => mat.dispose(), [mat])
+  const attachShade = useCallback((mesh: THREE.Mesh | null) => {
+    shade.current = mesh
+    if (!mesh) return
+    return () => {
+      mesh.geometry.dispose()
+      if (shade.current === mesh) shade.current = null
+    }
+  }, [])
 
+  // Cut in the frame, not in a render: each hole stands where its window
+  // stands this frame (`liveFaceCenter`, knobsLiveAnchors.ts), and the
+  // windows move in their frame callbacks.
   useFrame(() => {
     mat.opacity = knobsTuning.shadeMax * backlight.level
+    const mesh = shade.current
+    if (!mesh || !anchors) return
+    const size = { w: rect.w, h: rect.h }
+    const boxes = [rect.w, rect.h]
+    for (const key of READOUT_ANCHORS) {
+      const painted = anchors[key]
+      if (!painted) continue
+      const center = liveFaceCenter(layout, key, painted, size)
+      boxes.push(center.x, center.y, painted.cssWidth, painted.cssHeight)
+    }
+    const last = cut.current
+    if (last && last.mesh === mesh && last.boxes.length === boxes.length && last.boxes.every((value, i) => value === boxes[i])) return
+    const outline = roundedRectOutline(rect.w, rect.h, PANEL_RADIUS)
+    // The shade is the face falling dark against its own backlight. The
+    // LCD windows are lamps STANDING in that face — a lamp does not
+    // fall dark — so the shade is cut around each window, at the window's
+    // own size (the same 4px corner knobs.css authors on .knb-dial-value).
+    for (let i = 2; i < boxes.length; i += 4) {
+      outline.holes.push(roundedRectPath(boxes[i], boxes[i + 1], boxes[i + 2], boxes[i + 3], 4))
+    }
+    const superseded = mesh.geometry
+    mesh.geometry = new THREE.ShapeGeometry(outline, 24)
+    superseded.dispose()
+    cut.current = { mesh, boxes }
   })
 
   if (!anchors) return null
-  return <mesh geometry={geometry} material={mat} position={[0, 0, 0.06]} raycast={noRaycast} />
+  return <mesh name="knobs-face-shade" ref={attachShade} material={mat} position={[0, 0, 0.06]} raycast={noRaycast} />
 }
 
 /**

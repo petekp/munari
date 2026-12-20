@@ -20,6 +20,20 @@ the resize's last layout reaches the anchors a commit or more after its drawn
 frame. A failure names the anchor that missed, its expected and actual
 position, and the slab size at the start and at the failure.
 
+After the sweep, the gate drags the grip continuously, one animation frame
+per move, in 30 px and then 12 px steps across both breakpoints. In every
+frame that draws the face shade, each hole's centre must stand within 1
+device px of the readout window it frames. The sweep above cannot see this:
+it reads each step once the receipt has caught up with the layout. Read in
+the shade's own `onAfterRender`, a row describes the geometry and matrices that
+draw used. The check needs at least 20 drawn frames over 8 widths, and at
+least one frame where a window's live-layout correction exceeds 1 px, which
+shows the receipt trailed the layout. With the shade cutting holes from the
+receipt, as before the fix, it failed: 32 of 132 drawn frames put a hole
+more than 1 device px off its window, the worst by 310 (M2, Chrome 159,
+DSF 1, 2026-12-19). It checks centres, not hole size, and takes the readout
+window mesh as the drawn window.
+
 The gate then checks the panel's own frame at 1200×820:
 - A press on the carry handle that moves 6 px, inside the 8 px click radius,
   must leave the panel within 2 px of its rail. Each step waits two frames,
