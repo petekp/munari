@@ -119,6 +119,11 @@ export const faults = {
     cases: /^lag /,
     fails: /copyBehind stayed raised after the grid stopped changing/,
   },
+  'behind-cleared-at-landing': {
+    about: 'an ElementSurface clears copyBehind as a newer copy lands, before the scene draws it',
+    cases: /^lag (native|snapdom) /,
+    fails: /the scene still drew an older copy as copyBehind cleared/,
+  },
   'behind-drops-copy': {
     about: 'an ElementSurface whose copy is behind goes back to the page instead of keeping the last copy in the scene',
     cases: /^lag (native|snapdom) /,
@@ -158,6 +163,11 @@ export const faults = {
     about: 'an unmounted Surface leaves the canvas only at its next frame, so the paint that gives the page its element back still draws the copy',
     cases: /^element (swap|unset) |^sampler unmount |^reveal release /,
     fails: /the canvas did not draw between the element change after a frame's draw and the next paint|Sampled's page stayed held as the task that removed its sampler ended|the canvas did not draw before the paint after the removal/,
+  },
+  'capture-behind-cleared-at-landing': {
+    about: 'useElementCapture clears copyBehind as a newer copy lands, before a frame shows it',
+    cases: /^lag capture /,
+    fails: /the capture's frame was no newer as copyBehind cleared than as it rose/,
   },
   'capture-behind-unwired': {
     about: "useElementCapture does not pass the follower's copyBehind to its status",

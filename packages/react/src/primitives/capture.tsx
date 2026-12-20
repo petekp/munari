@@ -34,26 +34,32 @@ export type CaptureStatus = {
   /**
    * True while the frame shows a copy of the element that is older than the
    * element, because the element changed before a newer copy finished. The
-   * frame keeps the last finished copy, and the next finished copy clears it.
+   * frame keeps the last finished copy, and the first frame that shows a
+   * paint of the next finished copy clears it.
    * Only `useElementCapture` reports it, and only while 'ready'.
    */
   readonly copyBehind:boolean
 }
 interface CaptureModel {
-  frame:CaptureFrame|null; status:CaptureStatus; copyBehind:boolean; frameListeners:Set<()=>void>; statusListeners:Set<()=>void>; owner:object|null; consumers:number
+  frame:CaptureFrame|null; status:CaptureStatus
+  /** The copy follow's own report that the copy it shows is older than the element. */
+  copyBehind:boolean
+  /** The first read that paints a copy that landed while behind, until a frame shows it. */
+  copyFrameFrom:number|null
+  frameListeners:Set<()=>void>; statusListeners:Set<()=>void>; owner:object|null; consumers:number
 }
 const captures = new WeakMap<CaptureHandle,CaptureModel>()
 export interface CaptureHandle { readonly kind:'capture' }
 export function createCapture():CaptureHandle {
   const handle:CaptureHandle = { kind:'capture' }
-  captures.set(handle,{frame:null,status:{status:'waiting',copyBehind:false},copyBehind:false,frameListeners:new Set(),statusListeners:new Set(),owner:null,consumers:0})
+  captures.set(handle,{frame:null,status:{status:'waiting',copyBehind:false},copyBehind:false,copyFrameFrom:null,frameListeners:new Set(),statusListeners:new Set(),owner:null,consumers:0})
   return handle
 }
 export function useCaptureHandle() { return useMemo(createCapture,[]) }
 function modelOf(handle:CaptureHandle) { const value=captures.get(handle); if(!value)throw new Error('Unknown capture handle');return value }
 /** Publishes `status`, reporting the model's copyBehind while 'ready'. */
 function captureStatus(model:CaptureModel,status:Omit<CaptureStatus,'copyBehind'>) {
-  const next:CaptureStatus={...status,copyBehind:status.status==='ready'&&model.copyBehind}
+  const next:CaptureStatus={...status,copyBehind:status.status==='ready'&&(model.copyBehind||model.copyFrameFrom!==null)}
   if(next.status===model.status.status && next.error===model.status.error && next.reason===model.status.reason && next.code===model.status.code && next.copyBehind===model.status.copyBehind)return
   model.status=next;for(const listener of model.statusListeners)listener()
 }
@@ -86,6 +92,8 @@ export interface CaptureConnection {
   setResolution(resolution: SurfaceResolution): void
   setLive(live: boolean): void
   repaint(): void
+  /** Repaints a copy that just landed: a copyBehind standing then holds until a frame shows a paint of it. */
+  repaintCopy(): void
   dispose(): void
   /** The paint behind the latest frame, for a caller that must prove its upload. */
   currentPaint(): DomPaintReceipt | null
@@ -97,14 +105,16 @@ export function setCaptureUnavailable(handle: CaptureHandle, status: 'waiting' |
   const model = modelOf(handle)
   model.frame = null
   model.copyBehind = false
+  model.copyFrameFrom = null
   captureStatus(model, status === 'error' ? { status, error } : status === 'unsupported' ? { status, reason: error, code: code ?? 'capture-unavailable' } : { status, reason: error })
   for (const listener of model.frameListeners) listener()
 }
 
-/** Whether the frame shows a copy older than its element; reported only while 'ready'. */
+/** Whether the copy on show is older than its element; reported only while 'ready', and after a newer copy lands until a frame shows it (`CaptureConnection.repaintCopy`). */
 export function setCaptureCopyBehind(handle: CaptureHandle, behind: boolean) {
   const model = modelOf(handle)
   model.copyBehind = behind
+  if (behind) model.copyFrameFrom = null
   if (model.status.status === 'ready') captureStatus(model, { status: 'ready' })
 }
 
@@ -157,6 +167,7 @@ export function connectCapture(handle: CaptureHandle, element: HTMLElement, size
     if (key === lastKey) return
     lastKey = key
     const box = source.contentBoxFor(receipt.read)
+    if (model.copyFrameFrom !== null && receipt.read >= model.copyFrameFrom) model.copyFrameFrom = null
     model.frame = Object.freeze({
       sourceId: receipt.frame.sourceId, generation: receipt.frame.generation,
       revision: ++revision, texture, width: box?.width ?? receipt.paintedSize[0],
@@ -178,6 +189,10 @@ export function connectCapture(handle: CaptureHandle, element: HTMLElement, size
     setResolution(next) { source?.setResolution(next); wake() },
     setLive(next) { source?.setLive(next); wake() },
     repaint() { source?.source.repaint(); wake() },
+    repaintCopy() {
+      if (model.owner === owner && model.copyBehind && source) model.copyFrameFrom = source.nextRead()
+      connection.repaint()
+    },
     currentPaint: () => source?.currentPaint() ?? null,
     drawTrailsPaint: () => source?.source.drawTrailsPaint ?? false,
     dispose() {

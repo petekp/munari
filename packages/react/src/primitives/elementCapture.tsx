@@ -102,7 +102,7 @@ export function useElementCapture(options: ElementCaptureOptions = {}): ElementC
         footprint.current = box
         applyCopyScrolls(copied.scrolls)
         activeConnection.current = connection
-        connection.repaint()
+        connection.repaintCopy()
         lastReportedError = ''
       },
       onFailure(error, copying) {

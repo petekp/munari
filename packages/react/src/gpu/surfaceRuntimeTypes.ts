@@ -174,8 +174,8 @@ export interface SurfaceRuntime<T> {
  */
 export interface SurfaceCopyState {
   refusal: SurfaceRefusalCode | 'preparing' | null
-  /** The copy on show is older than the element (SurfaceStatus.copyBehind). */
-  behind: boolean
+  /** The copy the scene draws is older than the element (SurfaceStatus.copyBehind). */
+  readonly behind: boolean
   store: readonly [number, number] | null
   readonly boxes: ContentBoxHistory<ShownCopy>
   /**

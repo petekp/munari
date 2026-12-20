@@ -17,6 +17,7 @@ import {
   CaptureContent, SurfaceCanvas, encodedOutput, useCaptureFrame, useCaptureHandle, useCaptureStatus, useElementCapture,
   type CaptureHandle, type CaptureStatus,
 } from '@petepetrash/munari'
+import { inspectCapture } from '@petepetrash/munari/advanced'
 import { enableSnapdomCapture } from '@petepetrash/munari/snapdom'
 import '@petepetrash/munari/style.css'
 import { FidelityForm, fidelityCss } from './captureFidelityForm'
@@ -94,8 +95,8 @@ function LagCapture() {
   const status = useCaptureStatus(capture)
   useLayoutEffect(() => {
     lagProof.status = status
-    recordCopyBehind(behindChanges, status.copyBehind)
-  }, [status])
+    recordCopyBehind(behindChanges, status.copyBehind, () => ({ frameRevision: inspectCapture(capture).frame?.revision ?? null }))
+  }, [status, capture])
   return (
     <>
       <div ref={capture.ref} style={{ width: FORM_SIZE[0] }}><LagGrid id="lag" /></div>

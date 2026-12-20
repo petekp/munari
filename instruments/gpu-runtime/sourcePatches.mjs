@@ -114,9 +114,14 @@ export const sourcePatches = [
     served: true,
     edits: [
       {
-        marker: 'copy.behind = behind;',
-        replacement: 'copy.behind = behind;\n\t\t\tif (behind) copy.refusal = "preparing";',
+        marker: 'followBehind = behind;',
+        replacement: 'followBehind = behind;\n\t\t\tif (behind) copy.refusal = "preparing";',
         when: when('behind-drops-copy'),
+      },
+      {
+        marker: 'drawnFrom = followBehind ? firstRead : null;',
+        replacement: 'drawnFrom = null;',
+        when: when('behind-cleared-at-landing'),
       },
       {
         marker: 'liveRoot.replaceChildren();\n\t\tsurface.syncDomHold();',
@@ -168,6 +173,16 @@ export const sourcePatches = [
       marker: 'setCaptureCopyBehind(capture, behind)',
       replacement: 'void behind',
       when: when('capture-behind-unwired'),
+    }],
+  },
+  {
+    probe: 'gpu-runtime',
+    file: 'packages/react/src/primitives/capture.tsx',
+    served: true,
+    edits: [{
+      marker: 'if (model.owner === owner && model.copyBehind && source) model.copyFrameFrom = source.nextRead();',
+      replacement: '',
+      when: when('capture-behind-cleared-at-landing'),
     }],
   },
   ...copyReachPatches,

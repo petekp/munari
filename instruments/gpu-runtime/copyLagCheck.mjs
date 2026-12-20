@@ -19,14 +19,19 @@
 //   show (the ElementSurface stays in the scene, the capture stays 'ready');
 // - `copyBehind` cleared, with a new copy, after the last change. How long
 //   that takes is one build of the grid, which follows the runner's speed,
-//   so the check bounds only its wait.
+//   so the check bounds only its wait;
+// - the scene holding the new copy in the task the status cleared: an
+//   ElementSurface's canvas draws the churned cell's last color there, and a
+//   capture's frame is newer than the frame it had as the status rose.
 //
 // sourcePatches.mjs serves a deliberate fault for each: `first-copy-rebuilt`
 // (from copyPlacementFaults.mjs) starts the follower's first build before the
 // size observer's first report, which then builds the grid again, `behind-unreported`
 // drops the follower's restart signal, `behind-kept` never clears the status,
 // `behind-drops-copy` sends an ElementSurface back to its page while behind,
-// and `capture-behind-unwired` leaves the root binding's status unwired.
+// `capture-behind-unwired` leaves the root binding's status unwired, and
+// `behind-cleared-at-landing` and `capture-behind-cleared-at-landing` clear
+// the status as the copy lands, before the scene holds it.
 
 import assert from 'node:assert/strict'
 import { CAPTURE_FIXTURE } from './captureFidelityCheck.mjs'
@@ -44,6 +49,10 @@ const QUIET_FRAME_MS = 100
 // One build of the lag grid on a slow runner: CI's SwiftShader runner took
 // 2.0–2.6 s on native and over 4 s on snapDOM (run 49057216513), m2 under 1.1 s.
 const CLEAR_WAIT_MS = 20_000
+// A channel of the churned cell's drawn color may differ from its own by this
+// much: the cell is opaque and drawn at the page's own scale, so only sRGB
+// rounding separates them.
+const CELL_COLOR_TOLERANCE = 8
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
 
@@ -133,7 +142,20 @@ async function churnAndRecover(page, name, proof, clip) {
   const clearedIn = after.changes.at(-1).at - stoppedAt
   assert.notEqual(after.builds, before.builds, `${name}: copyBehind cleared with no new copy`)
   assert.ok(after.showing, `${name}: the copy was not on show after it caught up`)
+  assertSceneCaughtUp(name, after.changes.find((change) => change.behind).scene, after.changes.at(-1).scene)
   return { raisedInMs: Math.round(after.changes.find((change) => change.behind).at - startedAt), clearedInMs: Math.round(clearedIn) }
+}
+
+/** The scene held the new copy in the task the status cleared, against what it held as the status rose. */
+function assertSceneCaughtUp(name, atRaise, atClear) {
+  if ('frameRevision' in atClear) {
+    assert.ok(atClear.frameRevision !== null && atClear.frameRevision > (atRaise.frameRevision ?? -1),
+      `${name}: the capture's frame was no newer as copyBehind cleared than as it rose (revision ${atRaise.frameRevision} then ${atClear.frameRevision})`)
+    return
+  }
+  const { drawn, wanted } = atClear
+  const caughtUp = wanted.length === 3 && drawn[3] === 255 && wanted.every((channel, index) => Math.abs(channel - (drawn[index] ?? -1000)) <= CELL_COLOR_TOLERANCE)
+  assert.ok(caughtUp, `${name}: the scene still drew an older copy as copyBehind cleared (the churned cell drew rgba(${drawn.join(', ')}), its last color is rgb(${wanted.join(', ')}))`)
 }
 
 async function checkSurfaceLag(browser, baseUrl, { engine, dpr }) {

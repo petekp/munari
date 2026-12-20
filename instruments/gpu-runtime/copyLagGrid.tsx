@@ -35,9 +35,32 @@ export function churnEveryFrame(grid: HTMLElement): () => void {
   return () => cancelAnimationFrame(frame)
 }
 
-export interface CopyBehindChange { readonly behind: boolean; readonly at: number }
+/** What the scene held in the task the status changed: an ElementSurface's canvas pixel at the churned cell, or a capture's frame. */
+export type SceneAtChange =
+  | { readonly drawn: readonly number[]; readonly wanted: readonly number[] }
+  | { readonly frameRevision: number | null }
 
-/** Appends a change when `behind` differs from the last one recorded. */
-export function recordCopyBehind(changes: CopyBehindChange[], behind: boolean): void {
-  if (behind !== (changes.at(-1)?.behind ?? false)) changes.push({ behind, at: performance.now() })
+export interface CopyBehindChange { readonly behind: boolean; readonly at: number; readonly scene: SceneAtChange }
+
+/** Appends a change when `behind` differs from the last one recorded, with what `readScene` says the scene held then. */
+export function recordCopyBehind(changes: CopyBehindChange[], behind: boolean, readScene: () => SceneAtChange): void {
+  if (behind !== (changes.at(-1)?.behind ?? false)) changes.push({ behind, at: performance.now(), scene: readScene() })
+}
+
+const sampler = document.createElement('canvas').getContext('2d', { willReadFrequently: true })
+
+/** The first cell's own color in the grid `gridId` names, and the pixel under its middle on the canvas of the SurfaceCanvas that holds the grid, read now. */
+export function churnedCellInScene(gridId: string): SceneAtChange {
+  const grid = document.getElementById(gridId)
+  const cell = grid?.firstElementChild
+  const canvas = grid?.closest('div:has(> canvas)')?.querySelector(':scope > canvas')
+  if (!(cell instanceof HTMLElement) || !(canvas instanceof HTMLCanvasElement) || !sampler) return { drawn: [], wanted: [] }
+  const wanted = (getComputedStyle(cell).backgroundColor.match(/\d+/g) ?? []).slice(0, 3).map(Number)
+  const box = cell.getBoundingClientRect()
+  const rect = canvas.getBoundingClientRect()
+  const x = Math.floor((box.left + box.width / 2 - rect.left) * canvas.width / rect.width)
+  const y = Math.floor((box.top + box.height / 2 - rect.top) * canvas.height / rect.height)
+  sampler.clearRect(0, 0, 1, 1)
+  sampler.drawImage(canvas, x, y, 1, 1, 0, 0, 1, 1)
+  return { drawn: Array.from(sampler.getImageData(0, 0, 1, 1).data), wanted }
 }

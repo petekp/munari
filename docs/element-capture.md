@@ -38,7 +38,7 @@ edge the page paints partway into a pixel keeps that pixel. The texture's
 `map.sample(uv())` as below. The copy builds in short tasks between frames, and
 `get()` returns `null` until the first one is drawn. When the element changes
 faster than a copy can finish, the frame keeps the last finished copy, and
-`useCaptureStatus(capture).copyBehind` is true until the next one lands.
+`useCaptureStatus(capture).copyBehind` is true until a frame shows the next one.
 
 Some content has no faithful copy. `useCaptureStatus(capture)` then reports
 `'unsupported'` with a `code` from the Surface status vocabulary, and

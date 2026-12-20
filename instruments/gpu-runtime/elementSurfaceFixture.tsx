@@ -31,7 +31,7 @@ import { readMotionPoses, setPageHeld, stopMotionAt } from '@petepetrash/munari/
 import { enableSnapdomCapture } from '@petepetrash/munari/snapdom'
 import { FidelityForm, fidelityCss } from './captureFidelityForm'
 import { checkboxCss, checkboxProof, checkboxShown, ToggledCheckbox } from './toggledCheckbox'
-import { churnEveryFrame, LagGrid, recordCopyBehind, type CopyBehindChange } from './copyLagGrid'
+import { churnedCellInScene, churnEveryFrame, LagGrid, recordCopyBehind, type CopyBehindChange } from './copyLagGrid'
 import { holdFormForeign } from './foreignFormHold'
 
 const id = 'element-surface'
@@ -363,7 +363,7 @@ function ElementSurfaceFixture() {
         <RefreshedSurface canvasId={id} element={element} inScene={inScene} onFrame={shifted ? shiftRight : away ? moveAway : changing ? changeElementAfterDraw : undefined}
           onStatusChange={(status) => {
             proof.statuses.push(status)
-            recordCopyBehind(behindChanges, status.copyBehind)
+            recordCopyBehind(behindChanges, status.copyBehind, () => churnedCellInScene('form'))
           }}
           onPresentationChange={(presentation) => {
             proof.presentations.push(presentation)
