@@ -2,15 +2,18 @@
 // incompletely: a gate script or declared fault that no workflow runs and no
 // local-only entry explains, a job its workflow's required job does not wait
 // on, a required job whose verdict can be ignored, a job with no time limit,
-// a shard set with a gap, and a gate step that runs without the retry record.
-// Only the commands of `run:` steps count as running something: a comment or
+// a shard set with a gap, a gate step that runs without the retry record, and
+// a fault check that retries. Only the commands of `run:` steps count as running something: a comment or
 // a step name that mentions a gate runs nothing.
 //
 // The law: the YAML stays hand-written, and this check proves it complete.
 // Every job of a workflow is in the `needs` of that workflow's required job
 // (the one job branch protection requires), which runs with `if: always()`.
 // Every `gate:*`/`probe:*` step goes through instruments/ci/attempts.mjs,
-// except gate:gpu-faults, whose shard runner records each fault's attempts.
+// except gate:gpu-faults, whose shard runner records each fault's run. A
+// fault check runs once: a fault step passes `--once`, and a fault shard
+// runner passes `attempts: FAULT_ATTEMPTS` (Pete, 2026-12-20: "No retry for
+// fault checks").
 //
 // The fault: on 2026-12-19 each gate was wired by hand, and nothing checked
 // the wiring. 15 gate scripts ran in no workflow without a stated reason,
@@ -27,8 +30,11 @@
 /** The name of the job in each workflow that waits on every other job. */
 export const REQUIRED_JOB = 'required'
 
-/** Gate steps whose runner retries and records each run inside it. */
+/** Gate steps whose runner records each run inside it. */
 const RUNNERS_THAT_RECORD = ['gate:gpu-faults']
+
+/** What marks a step as a fault check: it runs `gate:fault`, its name says it detects a fault, or it runs each case of a fault group. */
+const FAULT_STEP = [/gate:fault --/, /^ {6}(?:- +)?name: .*\bdetects\b/m, /\$FAULTS\b/]
 
 /** The step of the required job that judges the run. */
 const VERDICT_COMMAND = 'instruments/ci/requiredJobs.mjs'
@@ -168,4 +174,23 @@ export function unrecordedGateSteps(workflow: string): string[] {
   return runCommands(workflow)
     .filter((command) => /npm run (gate|probe):/.test(command))
     .filter((command) => !command.includes('instruments/ci/attempts.mjs') && !RUNNERS_THAT_RECORD.some((runner) => command.includes(`npm run ${runner}`)))
+}
+
+/** Commands of fault steps that run instruments/ci/attempts.mjs without `--once`. */
+export function retriedFaultSteps(workflow: string): string[] {
+  return [...workflowJobs(workflow).values()]
+    .flatMap(jobSteps)
+    .filter((step) => FAULT_STEP.some((marker) => marker.test(step)))
+    .flatMap(runCommands)
+    .filter((command) => command.includes('instruments/ci/attempts.mjs') && !attemptsOptions(command).includes('--once'))
+}
+
+/** The words between attempts.mjs and the `--` that starts its command. */
+function attemptsOptions(command: string): string[] {
+  return (command.split('instruments/ci/attempts.mjs')[1] ?? '').split(' -- ')[0]?.trim().split(/\s+/) ?? []
+}
+
+/** `runAttempts` calls in a fault shard runner's source that do not pass `attempts: FAULT_ATTEMPTS`. */
+export function retriedFaultRuns(source: string): string[] {
+  return [...source.matchAll(/runAttempts\(\{.*\}\)/g)].map((match) => match[0]).filter((call) => !/\battempts: FAULT_ATTEMPTS\b/.test(call))
 }

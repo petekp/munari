@@ -1,8 +1,12 @@
 // Gate attempts — runs one CI gate command, runs it a second time when the
 // first attempt fails, and records both attempts in the job's results file.
+// A fault check runs once (`--once`): it passes only when its gate catches
+// the fault, and a gate that catches it only on a second attempt is a gate
+// that misses it (Pete, 2026-12-20).
 //
 // The law: a step's outcome is `passed` when its first attempt passed,
-// `passed on retry` when only its second did, and `failed` when both failed.
+// `passed on retry` when only its second did, and `failed` when every
+// attempt failed.
 // A pass on retry exits 0 but is never recorded as `passed`: it writes a
 // warning annotation and keeps both attempts' output and files. Each attempt
 // runs with its own TMPDIR, so the traces, screenshots and reports a gate
@@ -23,7 +27,8 @@
 // commits green on their PR went red on their first main run (CI history,
 // 2026-12-19).
 //
-// Usage: node instruments/ci/attempts.mjs [--name <label>] [--minutes <n>] -- <command> [args…]
+// Usage: node instruments/ci/attempts.mjs [--once] [--name <label>] [--minutes <n>] -- <command> [args…]
+//   --once runs the command once, for a fault check.
 //   --minutes stops an attempt that runs longer, as a failed attempt.
 //
 // Ownership: each gate owns its verdict and the files it writes; this runner
@@ -36,7 +41,10 @@ import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
 
-const ATTEMPTS = 2
+/** Attempts a gate step gets: a failed first attempt runs once more. */
+export const GATE_ATTEMPTS = 2
+/** Attempts a fault check gets. */
+export const FAULT_ATTEMPTS = 1
 const KILL_GRACE_MS = 10_000
 const SHORT_TMP_ROOT = existsSync('/tmp') ? '/tmp' : tmpdir()
 
@@ -173,10 +181,12 @@ function describe(attempt) {
 }
 
 /**
- * Runs a command up to twice and appends the step's record to
- * `<root>/results.jsonl`. Resolves to the step's outcome.
+ * Runs a command up to `attempts` times, stopping at the first pass, and
+ * appends the step's record to `<root>/results.jsonl`. Resolves to the
+ * step's outcome.
  */
-export async function runAttempts({ label, command, args, env = {}, limitMs = 0, root = resultsRoot() }) {
+export async function runAttempts({ label, command, args, attempts: allowed, env = {}, limitMs = 0, root = resultsRoot() }) {
+  if (allowed !== GATE_ATTEMPTS && allowed !== FAULT_ATTEMPTS) throw new Error(`attempts must be ${GATE_ATTEMPTS} for a gate or ${FAULT_ATTEMPTS} for a fault check, not ${allowed}`)
   mkdirSync(root, { recursive: true })
   const stepDir = uniqueDir(root, slug(label))
   const attempts = []
@@ -188,9 +198,9 @@ export async function runAttempts({ label, command, args, env = {}, limitMs = 0,
   }
   process.once('SIGTERM', onSignal)
   process.once('SIGINT', onSignal)
-  for (let n = 1; n <= ATTEMPTS; n++) {
+  for (let n = 1; n <= allowed; n++) {
     const dir = path.join(stepDir, `attempt-${n}`)
-    if (n > 1) console.log(`\n── ${label}: attempt ${n} of ${ATTEMPTS}, after attempt ${n - 1} failed (${describe(attempts[n - 2])}) ─────`)
+    if (n > 1) console.log(`\n── ${label}: attempt ${n} of ${allowed}, after attempt ${n - 1} failed (${describe(attempts[n - 2])}) ─────`)
     const attempt = await runAttempt({ command, args, env, dir, limitMs, onChild: (child) => (current = child) })
     current = null
     attempts.push({ attempt: n, ...attempt, files: path.relative(root, dir) })
@@ -207,32 +217,41 @@ export async function runAttempts({ label, command, args, env = {}, limitMs = 0,
   if (outcome === 'passed on retry') {
     console.log(`::warning title=Passed on retry::${label} failed its first attempt (${describe(attempts[0])}) and passed its second. Both attempts are in this job's gate-results artifact.`)
   }
-  if (outcome === 'failed') {
+  if (outcome === 'failed' && attempts.length > 1) {
     console.log(`::error title=Failed twice::${label} failed both attempts (${attempts.map(describe).join('; ')}). Both attempts are in this job's gate-results artifact.`)
+  }
+  if (outcome === 'failed' && attempts.length === 1) {
+    console.log(`::error title=Failed::${label} failed its one attempt (${describe(attempts[0])}). It is in this job's gate-results artifact.`)
   }
   return outcome
 }
 
 function parseArgs(argv) {
   const split = argv.indexOf('--')
-  if (split < 0 || split === argv.length - 1) throw new Error('usage: attempts.mjs [--name <label>] [--minutes <n>] -- <command> [args…]')
+  if (split < 0 || split === argv.length - 1) throw new Error('usage: attempts.mjs [--once] [--name <label>] [--minutes <n>] -- <command> [args…]')
   const options = argv.slice(0, split)
   const [command = '', ...args] = argv.slice(split + 1)
   let label = [command, ...args].join(' ')
   let limitMs = 0
-  for (let i = 0; i < options.length; i += 2) {
-    const value = options[i + 1]
-    if (value === undefined) throw new Error(`${options[i]} needs a value`)
-    if (options[i] === '--name') label = value
-    else if (options[i] === '--minutes') limitMs = Number(value) * 60_000
-    else throw new Error(`unknown option ${options[i]}`)
+  let attempts = GATE_ATTEMPTS
+  for (let i = 0; i < options.length; i++) {
+    const option = options[i]
+    if (option === '--once') {
+      attempts = FAULT_ATTEMPTS
+      continue
+    }
+    const value = options[++i]
+    if (value === undefined) throw new Error(`${option} needs a value`)
+    if (option === '--name') label = value
+    else if (option === '--minutes') limitMs = Number(value) * 60_000
+    else throw new Error(`unknown option ${option}`)
   }
   if (!(limitMs >= 0)) throw new Error('--minutes must be a number of minutes')
-  return { label, command, args, limitMs }
+  return { label, command, args, limitMs, attempts }
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
-  const { label, command, args, limitMs } = parseArgs(process.argv.slice(2))
-  const outcome = await runAttempts({ label, command, args, limitMs })
+  const { label, command, args, limitMs, attempts } = parseArgs(process.argv.slice(2))
+  const outcome = await runAttempts({ label, command, args, limitMs, attempts })
   process.exitCode = outcome === 'failed' ? 1 : 0
 }

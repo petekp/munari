@@ -20,13 +20,17 @@ concurrency:
 #
 # Each gate step runs through instruments/ci/attempts.mjs: a failed attempt
 # runs once more, and both attempts go into the job's gate-results artifact.
-# gate:gpu-faults and the tweak panel's shard do the same for each fault.
+# A fault check runs once, with --once (Pete, 2026-12-20: "No retry for
+# fault checks"): a gate that catches its fault only on a second attempt
+# misses it. Its attempt is recorded the same way.
+# gate:gpu-faults and the tweak panel's shard run each fault once too.
 #
 # Each job's timeout-minutes is 1.5 times its slowest run from 2026-12-16 to
-# 12-20 (79 to 166 runs a job), plus one more attempt of its longest step: the
-# step's --minutes limit where it has one, else its slowest run. It is at
-# least 10. A step that hangs to its limit then still gets its retry, and the
-# steps after it still run. The numbers are in each job's comment.
+# 12-20 (79 to 166 runs a job), plus one more attempt of its longest
+# retried step: the step's --minutes limit where it has one, else its
+# slowest run. It is at least 10. A step that hangs to its limit then still
+# gets its retry, and the steps after it still run. The numbers are in each
+# job's comment.
 env:
   PINNED_CHROME_VERSION: 159.0.8154.107
 
@@ -37,7 +41,7 @@ jobs:
   # says why for each. Each gate runs once setup succeeded, even after an
   # earlier gate failed, so one red run names every failing gate; any failed
   # step still fails the job. Slowest 13.2 min, with gate:no-gpu's 1.7 min
-  # (PR #370's run, 2026-12-20); its no-gpu steps' limit 10 min.
+  # (PR #370's run, 2026-12-20); gate:no-gpu's limit 10 min.
   browser-gates:
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -105,13 +109,13 @@ jobs:
         run: node instruments/ci/attempts.mjs --minutes 10 -- npm run gate:no-gpu
       - name: gate:fault -- no-gpu start-refusal-unreported
         if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
-        run: node instruments/ci/attempts.mjs --minutes 10 -- npm run gate:fault -- no-gpu start-refusal-unreported
+        run: node instruments/ci/attempts.mjs --once --minutes 10 -- npm run gate:fault -- no-gpu start-refusal-unreported
       - name: gate:fault -- no-gpu canvas-refusal-unregistered
         if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
-        run: node instruments/ci/attempts.mjs --minutes 10 -- npm run gate:fault -- no-gpu canvas-refusal-unregistered
+        run: node instruments/ci/attempts.mjs --once --minutes 10 -- npm run gate:fault -- no-gpu canvas-refusal-unregistered
       - name: gate:fault -- no-gpu refused-canvas-covers-page
         if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
-        run: node instruments/ci/attempts.mjs --minutes 10 -- npm run gate:fault -- no-gpu refused-canvas-covers-page
+        run: node instruments/ci/attempts.mjs --once --minutes 10 -- npm run gate:fault -- no-gpu refused-canvas-covers-page
       - &upload-gate-results
         name: Upload the gate results
         if: ${{ always() }}
@@ -128,10 +132,10 @@ jobs:
   # The runner then runs three of gpu-gates' gates under a deliberate fault
   # each must catch (instruments/README.md), here so they do not lengthen
   # gpu-gates. Its steps run on after a failure, as in browser-gates.
-  # Slowest 5.5 min; its fault steps' limit 10 min.
+  # Slowest 5.5 min; its gate 0.5 min, so the floor of 10 holds.
   genie-duplicate:
     runs-on: ubuntu-latest
-    timeout-minutes: 19
+    timeout-minutes: 10
     env:
       STRICT_CAPABILITY: '1'
     steps:
@@ -149,16 +153,16 @@ jobs:
         run: node instruments/ci/attempts.mjs -- npm run gate:genie-duplicate
       - name: gate:fault -- frame-pacing three-in-flight
         if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
-        run: node instruments/ci/attempts.mjs --minutes 10 -- npm run gate:fault -- frame-pacing three-in-flight
+        run: node instruments/ci/attempts.mjs --once --minutes 10 -- npm run gate:fault -- frame-pacing three-in-flight
       - name: gate:fault -- finish-body missing-last
         if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
-        run: node instruments/ci/attempts.mjs --minutes 10 -- npm run gate:fault -- finish-body missing-last
+        run: node instruments/ci/attempts.mjs --once --minutes 10 -- npm run gate:fault -- finish-body missing-last
       - run: npm run build
         id: build
         if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
       - name: gate:fault -- consumer root-renderer-init
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
-        run: node instruments/ci/attempts.mjs --minutes 10 -- npm run gate:fault -- consumer root-renderer-init
+        run: node instruments/ci/attempts.mjs --once --minutes 10 -- npm run gate:fault -- consumer root-renderer-init
       - *upload-gate-results
 
   # probe:api-regressions runs its public-API cases in three Chrome profiles:
@@ -186,16 +190,16 @@ jobs:
         run: node instruments/ci/attempts.mjs --minutes 10 -- npm run probe:api-regressions
       - name: gate:fault -- input-regions unrecorded-blur-typing
         if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
-        run: node instruments/ci/attempts.mjs --minutes 10 -- npm run gate:fault -- input-regions unrecorded-blur-typing
+        run: node instruments/ci/attempts.mjs --once --minutes 10 -- npm run gate:fault -- input-regions unrecorded-blur-typing
       - name: gate:fault -- lab-interactions move-snaps-home
         if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
-        run: node instruments/ci/attempts.mjs --minutes 10 -- npm run gate:fault -- lab-interactions move-snaps-home
+        run: node instruments/ci/attempts.mjs --once --minutes 10 -- npm run gate:fault -- lab-interactions move-snaps-home
       - name: gate:fault -- lab-interactions flick-ignored
         if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
-        run: node instruments/ci/attempts.mjs --minutes 10 -- npm run gate:fault -- lab-interactions flick-ignored
+        run: node instruments/ci/attempts.mjs --once --minutes 10 -- npm run gate:fault -- lab-interactions flick-ignored
       - name: gate:fault -- lab-interactions outside-click-acts
         if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
-        run: node instruments/ci/attempts.mjs --minutes 10 -- npm run gate:fault -- lab-interactions outside-click-acts
+        run: node instruments/ci/attempts.mjs --once --minutes 10 -- npm run gate:fault -- lab-interactions outside-click-acts
       - name: gate:lab-interactions (flight)
         if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
         run: node instruments/ci/attempts.mjs --minutes 10 --name "gate:lab-interactions LAB_PART=flight" -- npm run gate:lab-interactions
@@ -207,10 +211,10 @@ jobs:
   # deliberate faults (instruments/README.md) and the input regions, on a
   # runner of their own that starts with the others. Knobs runs first, on a
   # fresh runner. Its gates run on after a failure, as in browser-gates.
-  # Slowest 15.5 min; its fault step's limit 10 min.
+  # Slowest 15.5 min; its longest gate, gate:input-regions, 5.8 min.
   knobs-pad-input-regions:
     runs-on: ubuntu-latest
-    timeout-minutes: 34
+    timeout-minutes: 30
     env:
       STRICT_CAPABILITY: '1'
     steps:
@@ -231,18 +235,18 @@ jobs:
         run: node instruments/ci/attempts.mjs -- npm run probe:gpu-pad-transitions
       - name: gate:fault -- gpu-pad-transitions reverse-still
         if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
-        run: node instruments/ci/attempts.mjs --minutes 10 -- npm run gate:fault -- gpu-pad-transitions reverse-still
+        run: node instruments/ci/attempts.mjs --once --minutes 10 -- npm run gate:fault -- gpu-pad-transitions reverse-still
       - name: gate:input-regions
         if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
         run: node instruments/ci/attempts.mjs -- npm run gate:input-regions
       - *upload-gate-results
 
   # Every gate:gpu fault and every tweak panel fault, in two shards. Each
-  # shard runner runs a missed fault a second time and records both runs.
-  # Slowest 20.8 min; each fault run under 1 min.
+  # shard runner runs each fault once and records it. Slowest 20.8 min, and
+  # nothing in it retries.
   gpu-faults:
     runs-on: ubuntu-latest
-    timeout-minutes: 33
+    timeout-minutes: 32
     strategy:
       matrix:
         shard: [1/2, 2/2]
@@ -267,11 +271,11 @@ jobs:
 
   # WebGPU gates run serially under SwiftShader Vulkan (`WEBGPU_CHROME_ARGS`).
   # It builds the package itself rather than wait for checks, and runs
-  # on after a failure, like browser-gates. Slowest 32.0 min; its fault
-  # steps' limit 10 min.
+  # on after a failure, like browser-gates. Slowest 32.0 min; its longest
+  # gate, gate:gpu, 8.6 min.
   gpu-gates:
     runs-on: ubuntu-latest
-    timeout-minutes: 58
+    timeout-minutes: 57
     env:
       STRICT_CAPABILITY: '1'
     steps:
@@ -325,10 +329,10 @@ jobs:
         run: node instruments/ci/attempts.mjs -- npm run probe:environment-bake
       - name: gate:fault -- environment-bake whole-gpu
         if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
-        run: node instruments/ci/attempts.mjs --minutes 10 -- npm run gate:fault -- environment-bake whole-gpu
+        run: node instruments/ci/attempts.mjs --once --minutes 10 -- npm run gate:fault -- environment-bake whole-gpu
       - name: gate:fault -- environment-bake unpaced
         if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
-        run: node instruments/ci/attempts.mjs --minutes 10 -- npm run gate:fault -- environment-bake unpaced
+        run: node instruments/ci/attempts.mjs --once --minutes 10 -- npm run gate:fault -- environment-bake unpaced
       - name: gate:consumer
         if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
         run: node instruments/ci/attempts.mjs -- npm run gate:consumer

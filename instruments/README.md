@@ -44,8 +44,8 @@ when someone runs it, so run it yourself before a change to the behavior it
 checks lands. The task-to-owner guide names the gate for each area.
 
 In CI each gate step runs through `ci/attempts.mjs`: a failed attempt runs
-once more, and a pass on the second attempt warns "Passed on retry". Each
-job's `gate-results-*` artifact holds every step's record and each failed
+once more and warns "Passed on retry" if it passes. A fault check runs once.
+Each job's `gate-results-*` artifact holds every step's record and each failed
 attempt's output and temporary files. Each workflow's `required` job, the
 check branch protection requires, fails unless every job passed.
 

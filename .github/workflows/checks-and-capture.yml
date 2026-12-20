@@ -20,12 +20,16 @@ concurrency:
 #
 # Each gate step runs through instruments/ci/attempts.mjs: a failed attempt
 # runs once more, and both attempts go into the job's gate-results artifact.
+# A fault check runs once, with --once (Pete, 2026-12-20: "No retry for
+# fault checks"): a gate that catches its fault only on a second attempt
+# misses it. Its attempt is recorded the same way.
 #
 # Each job's timeout-minutes is 1.5 times its slowest run from 2026-12-16 to
-# 12-20 (79 to 324 runs a job), plus one more attempt of its longest step: the
-# step's --minutes limit where it has one, else its slowest run. It is at
-# least 10. A step that hangs to its limit then still gets its retry, and the
-# steps after it still run. The numbers are in each job's comment.
+# 12-20 (79 to 324 runs a job), plus one more attempt of its longest
+# retried step: the step's --minutes limit where it has one, else its
+# slowest run. It is at least 10. A step that hangs to its limit then still
+# gets its retry, and the steps after it still run. The numbers are in each
+# job's comment.
 env:
   PINNED_CHROME_VERSION: 159.0.8154.107
 
@@ -96,10 +100,11 @@ jobs:
 
   # gate:paired-capture, two Flight faults (api-regressions runs three more),
   # each running only the cases it must fail (lab-interactions/faults.mjs),
-  # then gate:home-stage. Slowest 6.4 min; its fault steps' limit 10 min.
+  # then gate:home-stage. Slowest 6.4 min; its longest gate, gate:paired-capture,
+  # 3.4 min.
   paired-capture:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 13
     env:
       STRICT_CAPABILITY: '1'
     steps:
@@ -116,10 +121,10 @@ jobs:
         run: node instruments/ci/attempts.mjs -- npm run gate:paired-capture
       - name: gate:fault -- lab-interactions one-flight
         if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
-        run: node instruments/ci/attempts.mjs --minutes 10 -- npm run gate:fault -- lab-interactions one-flight
+        run: node instruments/ci/attempts.mjs --once --minutes 10 -- npm run gate:fault -- lab-interactions one-flight
       - name: gate:fault -- lab-interactions outside-press-acts
         if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
-        run: node instruments/ci/attempts.mjs --minutes 10 -- npm run gate:fault -- lab-interactions outside-press-acts
+        run: node instruments/ci/attempts.mjs --once --minutes 10 -- npm run gate:fault -- lab-interactions outside-press-acts
       - name: gate:home-stage
         if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
         run: node instruments/ci/attempts.mjs -- npm run gate:home-stage
@@ -186,7 +191,7 @@ jobs:
       - name: probe:lift-cover
         run: node instruments/ci/attempts.mjs -- npm run probe:lift-cover
       - name: probe:lift-cover detects FAULT=landed-first
-        run: node instruments/ci/attempts.mjs --name "probe:lift-cover FAULT=$FAULT" -- npm run probe:lift-cover
+        run: node instruments/ci/attempts.mjs --once --name "probe:lift-cover FAULT=$FAULT" -- npm run probe:lift-cover
         env:
           FAULT: landed-first
       - name: probe:lift-cover passes under the late-glass stress
@@ -194,7 +199,7 @@ jobs:
         env:
           FAULT: late-glass
       - name: probe:lift-cover detects FAULT=short-landing-wait
-        run: node instruments/ci/attempts.mjs --name "probe:lift-cover FAULT=$FAULT" -- npm run probe:lift-cover
+        run: node instruments/ci/attempts.mjs --once --name "probe:lift-cover FAULT=$FAULT" -- npm run probe:lift-cover
         env:
           FAULT: short-landing-wait
       - name: probe:lift-cover passes under the failed-glass stress
@@ -202,7 +207,7 @@ jobs:
         env:
           FAULT: failed-glass
       - name: probe:lift-cover detects FAULT=failed-glass-holds
-        run: node instruments/ci/attempts.mjs --name "probe:lift-cover FAULT=$FAULT" -- npm run probe:lift-cover
+        run: node instruments/ci/attempts.mjs --once --name "probe:lift-cover FAULT=$FAULT" -- npm run probe:lift-cover
         env:
           FAULT: failed-glass-holds
       - name: probe:lift-cover passes under the offscreen-glass stress
@@ -210,7 +215,7 @@ jobs:
         env:
           FAULT: offscreen-glass
       - name: probe:lift-cover detects FAULT=offscreen-glass-unseen
-        run: node instruments/ci/attempts.mjs --name "probe:lift-cover FAULT=$FAULT" -- npm run probe:lift-cover
+        run: node instruments/ci/attempts.mjs --once --name "probe:lift-cover FAULT=$FAULT" -- npm run probe:lift-cover
         env:
           FAULT: offscreen-glass-unseen
       - name: probe:lift-cover passes under the video-glass stress
@@ -222,7 +227,7 @@ jobs:
         env:
           FAULT: late-video-glass
       - name: probe:lift-cover detects FAULT=late-video-glass-unseen
-        run: node instruments/ci/attempts.mjs --name "probe:lift-cover FAULT=$FAULT" -- npm run probe:lift-cover
+        run: node instruments/ci/attempts.mjs --once --name "probe:lift-cover FAULT=$FAULT" -- npm run probe:lift-cover
         env:
           FAULT: late-video-glass-unseen
       - name: probe:lift-cover passes under the slow-finish stress
@@ -230,7 +235,7 @@ jobs:
         env:
           FAULT: slow-finish
       - name: probe:lift-cover detects FAULT=slow-finish-unseen
-        run: node instruments/ci/attempts.mjs --name "probe:lift-cover FAULT=$FAULT" -- npm run probe:lift-cover
+        run: node instruments/ci/attempts.mjs --once --name "probe:lift-cover FAULT=$FAULT" -- npm run probe:lift-cover
         env:
           FAULT: slow-finish-unseen
       - *upload-gate-results
@@ -243,11 +248,11 @@ jobs:
   # only: on this runner the reveal-signal page submits every 400 to 500 ms at DPR 2 (run
   # 48977502355), so the glass lands before the section can open over it and
   # reveal-signal-unseen has no frame to show its case in; at DPR 1 it shows landed-first in
-  # every switch. Slowest group 18.9 min; its longest case about 1 min.
+  # every switch. Slowest group 18.9 min, and its cases run once.
   lift-cover-cases:
     needs: checks
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 29
     strategy:
       fail-fast: false
       matrix:
@@ -288,7 +293,7 @@ jobs:
             dprs="$DPRS"
             case "$entry" in *@*) dprs="${entry#*@}" ;; esac
             echo "::group::FAULT=$fault DPRS=$dprs"
-            FAULT="$fault" DPRS="$dprs" node instruments/ci/attempts.mjs --name "probe:lift-cover FAULT=$fault DPRS=$dprs" -- npm run probe:lift-cover || failed="$failed $fault"
+            FAULT="$fault" DPRS="$dprs" node instruments/ci/attempts.mjs --once --name "probe:lift-cover FAULT=$fault DPRS=$dprs" -- npm run probe:lift-cover || failed="$failed $fault"
             echo "::endgroup::"
           done
           if [ -n "$failed" ]; then echo "::error::probe:lift-cover failed under:$failed"; exit 1; fi

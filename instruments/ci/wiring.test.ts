@@ -13,6 +13,8 @@ import {
   gateWiringProblems,
   jobNeeds,
   requiredJobProblems,
+  retriedFaultRuns,
+  retriedFaultSteps,
   runCommands,
   shardProblems,
   unrecordedGateSteps,
@@ -166,6 +168,47 @@ describe('gate steps', () => {
   })
 })
 
+const faultSteps = `name: faults
+jobs:
+  checks:
+    timeout-minutes: 10
+    steps:
+      - name: gate:alpha
+        run: node instruments/ci/attempts.mjs -- npm run gate:alpha
+      - name: gate:fault -- alpha broken
+        run: node instruments/ci/attempts.mjs --minutes 10 -- npm run gate:fault -- alpha broken
+      - name: probe:beta detects FAULT=late
+        run: node instruments/ci/attempts.mjs --name "probe:beta FAULT=$FAULT" -- npm run probe:beta
+        env:
+          FAULT: late
+      - name: probe:beta passes under the slow stress
+        run: node instruments/ci/attempts.mjs --name "probe:beta FAULT=$FAULT" -- npm run probe:beta
+        env:
+          FAULT: slow
+      - name: probe:beta under each case of the group
+        run: |
+          for fault in $FAULTS; do
+            FAULT="$fault" node instruments/ci/attempts.mjs --name "probe:beta FAULT=$fault" -- npm run probe:beta
+          done
+`
+
+describe('fault checks', () => {
+  it('names each fault step that runs attempts.mjs without --once, and no gate or stress step', () => {
+    expect(retriedFaultSteps(faultSteps)).toEqual([
+      'node instruments/ci/attempts.mjs --minutes 10 -- npm run gate:fault -- alpha broken',
+      'node instruments/ci/attempts.mjs --name "probe:beta FAULT=$FAULT" -- npm run probe:beta',
+      'FAULT="$fault" node instruments/ci/attempts.mjs --name "probe:beta FAULT=$fault" -- npm run probe:beta',
+    ])
+    expect(retriedFaultSteps(faultSteps.replaceAll('attempts.mjs --', 'attempts.mjs --once --'))).toEqual([])
+  })
+
+  it('names a fault shard runner call that does not pass FAULT_ATTEMPTS', () => {
+    const retried = "await runAttempts({ label: 'gate:gpu under x', command, args, env: { GPU_RUNTIME_FAULT: x }, attempts: GATE_ATTEMPTS })"
+    expect(retriedFaultRuns(retried)).toEqual([retried.slice(6)])
+    expect(retriedFaultRuns(retried.replace('GATE_ATTEMPTS', 'FAULT_ATTEMPTS'))).toEqual([])
+  })
+})
+
 describe("this repo's CI wiring", () => {
   it('reads the three CI workflows', () => {
     expect([...ciWorkflows.keys()].sort()).toEqual(['checks-and-capture.yml', 'gates-and-faults.yml', 'plume.yml'])
@@ -204,5 +247,15 @@ describe("this repo's CI wiring", () => {
 
   it.each([...ciWorkflows])('%s records the attempts of every gate step', (_, text) => {
     expect(unrecordedGateSteps(text)).toEqual([])
+  })
+
+  it.each([...ciWorkflows])('%s runs every fault check once', (_, text) => {
+    expect(retriedFaultSteps(text)).toEqual([])
+  })
+
+  it.each(['instruments/gpu-runtime/faultShard.mjs', 'instruments/lab-interactions/tweakPanelFaultShard.mjs'])('%s runs each fault once', (file) => {
+    const source = readFileSync(join(root, file), 'utf8')
+    expect(source).toContain('runAttempts(')
+    expect(retriedFaultRuns(source)).toEqual([])
   })
 })

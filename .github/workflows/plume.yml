@@ -18,7 +18,7 @@ concurrency:
 
 # The pinned Chrome, as in gates-and-faults.yml: instruments/findChrome.mjs throws when a
 # browser of another version starts. Each gate step runs through
-# instruments/ci/attempts.mjs, as in the other workflows.
+# instruments/ci/attempts.mjs and retries once, as in the other workflows.
 env:
   PINNED_CHROME_VERSION: 159.0.8154.107
 

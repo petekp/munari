@@ -16,11 +16,11 @@
 //
 // Ownership: each fault, its named cases and its declared failure live in
 // gpuRuntimeFaults.mjs; run.mjs judges one fault per run; ci/attempts.mjs
-// runs a missed fault a second time and records both runs; gates-and-faults.yml names only
+// runs each fault once and records it; gates-and-faults.yml names only
 // the shards.
 
 import path from 'node:path'
-import { runAttempts } from '../ci/attempts.mjs'
+import { FAULT_ATTEMPTS, runAttempts } from '../ci/attempts.mjs'
 import { faults } from './gpuRuntimeFaults.mjs'
 
 const shardArg = process.argv[2] ?? '1/1'
@@ -36,10 +36,10 @@ const started = Date.now()
 for (const name of names) {
   const runStarted = Date.now()
   console.log(`\n── gate:gpu under ${name} ─────`)
-  const outcome = await runAttempts({ label: `gate:gpu under ${name}`, command: process.execPath, args: [gate], env: { GPU_RUNTIME_FAULT: name } })
+  const outcome = await runAttempts({ label: `gate:gpu under ${name}`, command: process.execPath, args: [gate], env: { GPU_RUNTIME_FAULT: name }, attempts: FAULT_ATTEMPTS })
   const seconds = Math.round((Date.now() - runStarted) / 1000)
   if (outcome === 'failed') missed.push(name)
-  console.log(`gate:gpu under ${name}: ${outcome === 'failed' ? 'NOT CAUGHT in either attempt' : outcome === 'passed' ? 'caught' : 'caught on the second attempt'} in ${seconds} s`)
+  console.log(`gate:gpu under ${name}: ${outcome === 'failed' ? 'NOT CAUGHT' : 'caught'} in ${seconds} s`)
 }
 console.log(`\ngate:gpu faults ${shardArg}: ${names.length - missed.length} of ${names.length} caught in ${Math.round((Date.now() - started) / 1000)} s`)
 if (missed.length) {
