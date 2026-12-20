@@ -1,6 +1,6 @@
 // Stress materials (/gpu) variants — the table of manifest and finish variants the cells switch between.
 //
-// Owns the variant type, the nine lab manifests with their uniforms, the finish presets, and the cell indices that follow the table.
+// Owns the variant type, the eight lab manifests with their uniforms, the finish presets, and the cell indices that follow the table.
 
 import { type ReactElement, type ReactNode } from 'react'
 import { Surface, type MaterialManifest, type SurfaceFinish, type SurfaceFrameContext, type SurfaceStatus } from '@petepetrash/munari/gpu'
@@ -12,7 +12,6 @@ import { glassRefractManifest } from '../gpu-studio/materials/glassRefract.mater
 import { lacquerLtcManifest } from '../gpu-studio/materials/lacquerLtc.material.gen'
 import { suckCopyManifest } from '../candidates/suckCopy.material.gen'
 import { selectionBeadManifest } from '../selection/selectionBead.material.gen'
-import { veilBandManifest } from '../veil/veilBand.material.gen'
 import { finishes } from '../material-finishes/recipe/finishes'
 import { BLEED_PX, CANVAS_ID, CELL_HEIGHT, CELL_WIDTH, EXTRA_MESH_SEGMENTS, FISHEYE_EXTRA_ATTRIBUTES } from './stressMaterialsGpuConstants'
 
@@ -66,7 +65,6 @@ export const MANIFEST_VARIANTS: readonly Variant[] = [
   manifestVariant('lacquerLtc', lacquerLtcManifest),
   manifestVariant('suckCopy', suckCopyManifest, { uniforms: { cursor: [CELL_WIDTH / 2, CELL_HEIGHT / 2], sway: [6, 3], paramsA: [0.5, 170, 0.3, 0.3], paramsB: [0.42, 0.1, 48, 0.85] } }),
   manifestVariant('selectionBead', selectionBeadManifest, { drawsNothingUndriven: true }),
-  manifestVariant('veilBand', veilBandManifest, { uniforms: { content: [CELL_WIDTH, CELL_HEIGHT], slabSize: [CELL_WIDTH, CELL_HEIGHT], band: [0, CELL_HEIGHT, 24, 1.6], params: [0, 1, 56, 1] } }),
 ]
 export const FINISH_VARIANTS: readonly Variant[] = Object.entries(finishes).map(([name, finish]) => ({ name, kind: 'finish', finish }))
 export const VARIANTS: readonly Variant[] = [...MANIFEST_VARIANTS, ...FINISH_VARIANTS]

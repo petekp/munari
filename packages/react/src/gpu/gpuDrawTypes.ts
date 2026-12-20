@@ -49,6 +49,11 @@ export interface GpuMaterial {
    * material that leaves it out redraws on each move of the key light.
    */
   readonly readsKeyLight?: boolean
+  /**
+   * The `@location`s past uv the vertex stage reads. The draw feeds each one
+   * from the extra attribute a scene set as slot `location - 2`. Undefined
+   * reads none.
+   */
   readonly extraLocations?: readonly number[]
   readonly writeCustomUniforms: (data: Float32Array<ArrayBuffer>) => void
   readonly ensureBindGroup: (view: GPUTextureView, sampler: GPUSampler) => GPUBindGroup | null

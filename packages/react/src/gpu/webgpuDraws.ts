@@ -6,6 +6,15 @@
 // law holds back (`decisions.md #111`). A ready section opens only when the law
 // lands all its members.
 //
+// A draw binds a plane's extra attribute only at a `@location` its material
+// declares, reading the buffer a scene set as slot `location - 2`
+// (packages/cli/src/author.ts). A material that declares none, such as every
+// finish, draws from position and uv alone. The draw used to bind each extra
+// buffer at its slot number for such a material, so slots 0 and 1 replaced
+// position and uv: a finish on a Surface that had drawn fisheyeLens drew
+// nothing, and the stress page saw 0 of 21 finishes answer the key light
+// (gate:stress-page, m2, 2026-12-20).
+//
 // Ownership: `./webgpu` owns the device, the passes and submission; this
 // module owns what each draw item encodes into a pass.
 
@@ -133,18 +142,11 @@ export function encodeDrawItem(
   }
   pass.setVertexBuffer(0, item.geometry.posBuffer)
   pass.setVertexBuffer(1, item.geometry.uvBuffer)
-  const locs = item.material.extraLocations
-  if (locs) {
-    for (let idx = 0; idx < locs.length; idx++) {
-      const loc = locs[idx]!
-      const buf = item.geometry.extraBuffers.get(loc - 2) ?? item.geometry.extraBuffers.get(loc)
-      if (buf) pass.setVertexBuffer(2 + idx, buf)
-    }
-  } else {
-    for (const [slot, buf] of item.geometry.extraBuffers) {
-      pass.setVertexBuffer(slot, buf)
-    }
-  }
+  const locations = item.material.extraLocations ?? []
+  locations.forEach((location, index) => {
+    const buf = item.geometry.extraBuffers.get(location - 2)
+    if (buf) pass.setVertexBuffer(2 + index, buf)
+  })
   pass.setIndexBuffer(item.geometry.indexBuffer, 'uint32')
   pass.drawIndexed(item.geometry.indexCount)
   return { colorWritten: item.colorWrite, triangles: Math.floor(item.geometry.indexCount / 3), depth: submittedDepth(pipe) }

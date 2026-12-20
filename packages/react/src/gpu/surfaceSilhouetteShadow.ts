@@ -413,13 +413,10 @@ export function createSilhouetteShadow(renderer: GpuRenderer, invalidate: () => 
         if (needsBackdrop) p0.setBindGroup(2, renderer.dummyBackdropBindGroup)
         p0.setVertexBuffer(0, cardGeo.posBuffer)
         p0.setVertexBuffer(1, cardGeo.uvBuffer)
-        if (locs) {
-          for (let i = 0; i < locs.length; i++) {
-            const loc = locs[i]!
-            const buf = cardGeo.extraBuffers.get(loc - 2) ?? cardGeo.extraBuffers.get(loc)
-            if (buf) p0.setVertexBuffer(2 + i, buf)
-          }
-        }
+        locs?.forEach((location, index) => {
+          const buf = cardGeo.extraBuffers.get(location - 2)
+          if (buf) p0.setVertexBuffer(2 + index, buf)
+        })
         p0.setIndexBuffer(cardGeo.indexBuffer, 'uint32')
         p0.drawIndexed(cardGeo.indexCount)
         p0.end()
