@@ -15,6 +15,9 @@ export const faults = {
   'refused-canvas-covers-page': {
     about: 'A three.js SurfaceCanvas whose renderer could not start leaves an opaque layer in its place, so the page HTML sits under a blank stage',
   },
+  'renderer-picker-shown': {
+    about: "Logo shows its HTML and 3D buttons whenever capture is supported, though its renderer cannot start",
+  },
 }
 
 const when = (name) => (context) => context.fault === name
@@ -33,6 +36,13 @@ export const sourcePatches = [
     file: 'packages/react/src/primitives/surface/surfaceRendererStart.tsx',
     edits: [
       { marker: 'if (error instanceof RendererStartError) return null', replacement: "if (error instanceof RendererStartError) return <div style={{ position: 'fixed', inset: 0, zIndex: 2147483647, background: '#16181b' }} />", when: when('refused-canvas-covers-page') },
+    ],
+  },
+  {
+    probe: 'no-gpu',
+    file: 'apps/lab/src/scenes/logo/Logo.tsx',
+    edits: [
+      { marker: '{sceneReachable && (', replacement: '{supported && (', when: when('renderer-picker-shown') },
     ],
   },
 ]

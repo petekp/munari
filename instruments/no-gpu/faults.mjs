@@ -27,11 +27,18 @@ export const faultGate = {
     'refused-canvas-covers-page': {
       about: faults['refused-canvas-covers-page'].about,
       env: { NO_GPU_FAULT: 'refused-canvas-covers-page' },
-      // Logo's wordmark and buttons stack above its canvas, so the layer
+      // Logo's wordmark stacks above its canvas, so the layer
       // leaves them showing (M2, 2026-12-20).
       cases: ['genie', 'plume', 'marble-hand', 'knobs', 'review-notes'],
       fails: /^empty stage: /,
       passes: ['flags', 'logo', ...GPU_DEMOS, 'postcard'],
+    },
+    'renderer-picker-shown': {
+      about: faults['renderer-picker-shown'].about,
+      env: { NO_GPU_FAULT: 'renderer-picker-shown' },
+      cases: ['logo'],
+      fails: /^offers a renderer that cannot start: /,
+      passes: ['flags', 'genie', 'plume', 'marble-hand', 'knobs', 'review-notes', ...GPU_DEMOS, 'postcard'],
     },
   },
 }

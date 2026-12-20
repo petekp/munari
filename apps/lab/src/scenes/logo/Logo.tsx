@@ -17,6 +17,7 @@ import {
   type SurfacePresentation,
   useCaptureSupport,
   useSurfaceHandle,
+  useSurfaceStatus,
 } from '@petepetrash/munari'
 import { useLatest } from '../../lib/useLatest'
 import { showChrome } from '../../bareMode'
@@ -114,6 +115,9 @@ export function LogoApp() {
   // Identity only. The view and the callbacks are stated once,
   // on the `<Surface>` that declares this handle.
   const surface = useSurfaceHandle('logo')
+  // Capture support decides whether the scene mounts at all; the status also
+  // turns unsupported when the mounted renderer cannot start, as with no GPU.
+  const sceneReachable = useSurfaceStatus(surface).supported
   const request = useCallback((toScene: boolean) => {
     setView(toScene ? 'scene' : 'page')
   }, [])
@@ -355,8 +359,10 @@ export function LogoApp() {
               Only where there is a second renderer to name: without the
               trial the 3D button offered a destination nothing could reach,
               and react-three-fiber's `onCreated` later fired against an
-              unmounted wrapper, throwing (2026-08-23). */}
-          {supported && (
+              unmounted wrapper, throwing (2026-08-23). With no GPU the
+              renderer refuses after mounting, and 3D did nothing when
+              pressed (gate:no-gpu, 2026-12-20). */}
+          {sceneReachable && (
             <div className="logo-renderer" role="group" aria-label="Renderer" data-ground="ink">
               <Button variant={view === 'page' ? 'solid' : 'outline'} compact data-renderer="html" aria-pressed={view === 'page'} onClick={() => request(false)}>
                 HTML
@@ -401,7 +407,7 @@ export function LogoApp() {
               max={s.max}
               step={s.step}
               value={knobs[s.key]}
-              disabled={s.sceneOnly && !supported}
+              disabled={s.sceneOnly && !sceneReachable}
               onChange={(value) => {
                 // These knobs change only the 3D letters, so a drag on the
                 // page lifts the word and shows the change it asked for.

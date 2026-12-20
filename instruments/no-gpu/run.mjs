@@ -4,7 +4,8 @@
 //
 // The law: with no WebGPU adapter and no WebGL 2, each demo finishes loading
 // (its <Loading> boundary reports loaded, not a late notice), its frame shows
-// readable page text, and it explains the missing effect: the lab's "Effect
+// readable page text, offers no control for a renderer that cannot start,
+// and it explains the missing effect: the lab's "Effect
 // unavailable" notice with the refusal code its renderer gives, or the
 // demo's own explanation where the lab omits the notice (EXPLANATIONS).
 //
@@ -47,10 +48,13 @@ const NO_GPU_ARGS = ['--disable-gpu', '--disable-software-rasterizer']
 // The lab's SceneLoading sends its late notice at 4000 ms; a reveal waits
 // for fonts after that, so 12 s leaves room on a slow runner.
 const REVEAL_TIMEOUT_MS = 12_000
-// Page text the frame shows outside the lab's notice and Tweaks controls.
-// The shortest public page is Logo's: its wordmark and the HTML and 3D
-// buttons, 12 characters (M2, 2026-12-19). An empty stage shows none.
-const MIN_VISIBLE_TEXT = 10
+// The share of a demo's laid-out page text, outside the lab's notice and
+// Tweaks controls, that must show ink. Each demo is judged against its own
+// text, so Logo's six-letter wordmark passes as a long page does. With no GPU
+// (M2, 2026-12-20) Plume showed the least, 111 of 246 characters, since its
+// scattered single letters sit on a faint ground; every other demo showed 88%
+// or more. A blank stage over the page showed 0 for every demo it covered.
+const MIN_INKED_SHARE = 0.25
 // Luma range inside a text box that counts as ink: the dimmest page text,
 // the shell's grey caption on white, spans about 140; a box of one flat
 // colour spans 0.
@@ -72,6 +76,12 @@ const NO_LOADING_BOUNDARY = new Set(['flight', 'selection', 'tear-planner'])
 const expectedRefusal = (scene) => (NO_LOADING_BOUNDARY.has(scene) ? 'adapter-unavailable' : 'renderer-unavailable')
 const EXPLANATIONS = {
   postcard: { selector: '.postcard-note', text: 'The form works here. Play the 3D preview.' },
+}
+// Controls that ask for a renderer, which must not show while that renderer
+// cannot start. Logo's HTML and 3D buttons offered a 3D view that pressing
+// never reached (2026-12-20).
+const RENDERER_CONTROLS = {
+  logo: '[data-renderer]',
 }
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
@@ -114,6 +124,9 @@ async function checkFlags(port) {
 }
 
 // Each laid-out text run of page HTML in the frame, in frame coordinates.
+// A Surface's source host keeps a copy of its content at the same place, so
+// its text would count twice: Genie, Logo and Review notes doubled this way
+// (M2, 2026-12-20).
 function pageTextRuns(frame) {
   return frame.evaluate((labControls) => {
     const runs = []
@@ -121,7 +134,7 @@ function pageTextRuns(frame) {
     const range = document.createRange()
     for (let node = walker.nextNode(); node; node = walker.nextNode()) {
       const text = node.textContent.trim()
-      if (!text || !node.parentElement || node.parentElement.closest(labControls)) continue
+      if (!text || !node.parentElement || node.parentElement.closest(`${labControls}, [data-munari-source-host]`)) continue
       range.selectNodeContents(node)
       const box = range.getBoundingClientRect()
       const onScreen = box.width > 0 && box.height > 0 && box.right > 0 && box.bottom > 0 && box.left < innerWidth && box.top < innerHeight
@@ -131,7 +144,7 @@ function pageTextRuns(frame) {
   }, LAB_CONTROLS)
 }
 
-// Characters of page text whose box shows ink on screen. Reading pixels, not
+// Characters of page text, and how many of them show ink on screen. Reading pixels, not
 // styles, catches text that is hidden and text that something opaque
 // covers, such as a canvas that never drew.
 async function inkedText(page, frame, frameBox) {
@@ -142,7 +155,7 @@ async function inkedText(page, frame, frameBox) {
   const hidden = await frame.addStyleTag({ content: `${LAB_CONTROLS} { visibility: hidden !important; }` })
   const shot = decodePng(Buffer.from(await page.screenshot({ type: 'png' })))
   await hidden.evaluate((style) => style.remove())
-  let length = 0
+  let inked = 0
   for (const run of runs) {
     const left = Math.max(0, Math.floor(frameBox.x + run.x))
     const top = Math.max(0, Math.floor(frameBox.y + run.y))
@@ -158,10 +171,12 @@ async function inkedText(page, frame, frameBox) {
         lightest = Math.max(lightest, luma)
       }
     }
-    if (lightest - darkest >= INK_CONTRAST) length += run.length
+    if (lightest - darkest >= INK_CONTRAST) inked += run.length
   }
-  return length
+  return { inked, total: runs.reduce((sum, run) => sum + run.length, 0) }
 }
+
+const showsEnoughText = ({ inked, total }) => total > 0 && inked >= total * MIN_INKED_SHARE
 
 async function checkDemo(port, scene) {
   const page = await browser.newPage()
@@ -181,12 +196,17 @@ async function checkDemo(port, scene) {
       .catch(() => { throw new Error(`the shell's cover never finished revealing within ${REVEAL_TIMEOUT_MS} ms`) })
     const frameBox = await (await frame.frameElement()).boundingBox()
     if (!frameBox) throw new Error('the demo frame has no box')
-    let shownText = await inkedText(page, frame, frameBox)
-    for (const settleBy = Date.now() + TEXT_SETTLE_MS; shownText < MIN_VISIBLE_TEXT && Date.now() < settleBy;) {
+    let text = await inkedText(page, frame, frameBox)
+    for (const settleBy = Date.now() + TEXT_SETTLE_MS; !showsEnoughText(text) && Date.now() < settleBy;) {
       await sleep(100)
-      shownText = await inkedText(page, frame, frameBox)
+      text = await inkedText(page, frame, frameBox)
     }
-    if (shownText < MIN_VISIBLE_TEXT) throw new Error(`empty stage: the frame shows ${shownText} characters of page text`)
+    if (!showsEnoughText(text)) throw new Error(`empty stage: the frame shows ${text.inked} of its ${text.total} characters of page text`)
+    const rendererControls = RENDERER_CONTROLS[scene]
+    if (rendererControls) {
+      const shown = await frame.evaluate((selector) => document.querySelectorAll(selector).length, rendererControls)
+      if (shown > 0) throw new Error(`offers a renderer that cannot start: ${shown} controls match ${rendererControls}`)
+    }
     const own = EXPLANATIONS[scene]
     if (own) {
       const text = await frame.evaluate((selector) => document.querySelector(selector)?.textContent?.trim() ?? null, own.selector)
