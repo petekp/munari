@@ -1,5 +1,174 @@
 # Changelog
 
+## 0.8.0 — 2026-12-19
+
+**An idle `SurfaceCanvas` now costs no GPU time on both entries, and a flat
+Surface takes the browser's own caret, selection and hover.** Munari stays
+below 1.0, so breaking changes ship in minor versions. The list below gives
+the replacement for each breaking change in this release.
+
+### Upgrading from 0.7.x
+
+Removed exports:
+
+- `useSurfaceAnchorRects(names)` and `useSurfacePaintedSize()` are removed.
+  Call `useSurfaceAnchorSet(names)`. It returns `{ anchors, paintedSize }`
+  from the one paint drawn on the mesh, or `null` while that paint lacks a
+  listed anchor.
+- `LoadingFallbackReason` is removed. A `<Loading>` entry's `reason` is now a
+  `SurfaceRefusalCode`. Pass it to `formatSurfaceStatusReason()` for a
+  sentence.
+- On `/gpu`, `GpuViewport` is now `CanvasViewport`, with the same fields.
+  Read it with `getCanvasViewport(canvasId)`. `DeformedPoint` is now
+  `SurfaceDeformPoint`.
+- On `/advanced`, `collectSurfaceAnchors(root, paint, required)` is now
+  `surfaceAnchorSet(paint, required)`, and `SurfaceAnchorReceipt` is now
+  `SurfaceAnchorSet`. The paint's receipt carries its anchors
+  (`DomPaintReceipt.anchors`). `anchorReceiptMatchesDrawn()` is removed with
+  nothing in its place, because a set read from the drawn paint's receipt
+  always matches it.
+- `SurfaceNodes.litMap` is removed. Sample `map`, and decode it with
+  `decodeSurfaceColor()` where the material works in linear light.
+
+Changed behavior and types:
+
+- `useSurfaceStatus().reason` is a `SurfaceRefusalCode` instead of an
+  English sentence. Pass it to `formatSurfaceStatusReason()` for the text.
+  Waits are reported separately in `status.waitingFor`. `/gpu` reports the
+  same `SurfaceStatus` through the new `onStatusChange` prop.
+- `/gpu` reports `null` where it reported the presentation `'none'`, in
+  `SurfacePresentation`, `onPresentationChange` and `ctx.presentation`.
+- A `/gpu` `ctx.deform` callback receives and returns content pixels, with
+  the origin at the top left and y down, as `deformSurfaceGeometry` does.
+  Delete any conversion from centred, y-up pixels.
+- Captures are sampled in their stored sRGB encoding. A material that works
+  in linear light decodes its sample with `decodeSurfaceColor()` and returns
+  through `premultipliedOutput()`. A stock three.js material given a capture
+  as `map` now draws it too bright, so use a node material.
+- `Surface.Mesh` and `Surface.Prewarm` blend by default (`alpha="source"`),
+  so a Surface shows its root's outline and outer shadow. Pass
+  `alpha="opaque"` for a solid slab.
+- The root entry's `SurfaceCanvas` draws on demand by default, as `/gpu`
+  already did. An animation in R3F's `useFrame` that asks for no frames
+  stops. Move it to `useCanvasFrame` and call `state.invalidate()` while it
+  moves, or pass `frameloop="always"`.
+- `pointerRoute` defaults to `"auto"` on `/gpu` Surfaces and on
+  `Surface.Mesh`. While a Surface is flat, on screen and uncovered, the
+  browser hit-tests the real element, and scene pointer handlers on its
+  mesh do not fire. Pass `pointerRoute="relay"` to keep relaying.
+- `pageStyle` on `Surface.HTML` no longer accepts `translate` or
+  `willChange`.
+- `deformSurfaceGeometry()` returns whether any vertex moved.
+- Recompile `*.material.ts` sources with `munari compile` from
+  `@petepetrash/munari-cli@0.8.0`. The frame uniform block grows from 256 to
+  272 bytes (`paintOrigin`), and `munari check` reports manifests compiled by
+  0.7 as stale. `munari check` also fails a material that reads
+  `surfaceLayout.$.tex` without mapping the coordinate. Sample with
+  `sampleSurface(uv)`, or pass `surfaceTextureUv(uv)` as the coordinate.
+- snapDOM capture needs `@zumer/snapdom` 3.10.1 or later.
+
+Changes on `/advanced` and the low-level `/gpu` types:
+
+- `screenToPlane(x, y, viewport, z, out)` takes a `CameraViewport` in place
+  of the viewport width, height and camera distance.
+- `CrossingState.heldMs` is now `liftStartMs`, and `crossingDrive()` and
+  `crossingFrame()` take the frame time (`nowMs`) in place of a step.
+- `PixelGridInput.density` and `SurfaceRideStyle.hostTransformOrigin` are
+  removed. `CaptureEngine.name` is `'html-in-canvas' | 'snapdom'`.
+- `GpuMaterial.getShadowMaskPipeline` is now `shadowMask`.
+  `GpuRenderer.render()` takes an `onSubmitted` callback, and `onDispose()`
+  returns a function that unsubscribes. `GpuGeometry.deformed` is required,
+  beside the new `positionsVersion`.
+- A `createDynamicManifestDriver()` slot has a `kind`. A slot without one is
+  a `'texture-2d'` slot, as before.
+
+### Added
+
+- `ElementSurface` on `/gpu` draws a copy of an element you render, in its
+  place, through a `/gpu` material. With `exclusive`, it hides the element
+  while the scene draws the copy.
+- `SurfaceReveal` on `/gpu` shows a section's HTML on the frame its Surfaces
+  first draw. Sections on one canvas reveal independently. With
+  `keepPrevious`, the content it replaces stays on screen until then.
+- `/gpu` Surfaces take `textureRef`, which lends the capture to another
+  material, and `drawInScene={false}`, which keeps the capture but draws no
+  plane. They also take `renderOrder` and `onStatusChange`, and
+  `shadow={{ fadeCssShadow: true }}` fades a lifted card's CSS shadow.
+- `/gpu` `segments` takes a count or a list of cut positions for each axis.
+- `createDynamicManifestDriver()` takes `'external-texture'` and
+  `'video-copy'` slots for video, and a `'surface-texture'` slot that binds
+  another Surface's `textureRef`. `importExternalVideoTexture()` is exported.
+- A blended, flat `Surface.Mesh` and a `/gpu` Surface draw the root's
+  outline and outer `box-shadow` in the scene.
+- `getCanvasViewport(canvasId)` reads a canvas's viewport when called, so
+  pointer mapping stays correct after the canvas moves. Both entries export
+  it with the mapping functions `screenToPlane`, `planeToScreen`,
+  `cameraDistance`, `planeScale`, `carryToPlane` and `texelDemand`.
+- `createRestClock()` and `useRestClock(clock)` slow ambient motion to a stop
+  5 s after the last input, on both entries.
+- `useCanvasFrame` on the root entry runs a frame callback with the canvas's
+  frame step as `delta`, capped at 0.1 s.
+- `useSurfaceDevicePixelRatio()` on both entries reads the device scale a
+  Surface captures at, and `useSurfaceCaptureScale()` on the root reads the
+  scale its capture was rasterized at. `matchDomPose` on `/gpu` poses an object over a Surface's page copy.
+- `decodeSurfaceColor`, `encodeSurfaceColor`, `encodedOutput`,
+  `premultipliedOutput` and `applyCornerMask` are exported for node
+  materials that sample a capture.
+- `holdLate` on `<LoadingPending>` and `useLoadingWait()` makes each
+  enclosing boundary's `late` notice wait while this wait holds. Use it for
+  content that brings its own `<Loading late>`.
+- `formatSurfaceStatusReason()` and the `SurfaceRefusalCode`,
+  `SurfaceWaitCode` and `SurfaceStatusCode` types are on both entries.
+  `useSurfaceBrowserRefusal()` on `/gpu` reports a refusal that comes from
+  the browser.
+- `createVisualCopy(element)` on `/gpu` and `/advanced` makes the inert copy
+  that a transition effect draws.
+- `/advanced` adds `takeRendererFrames(renderer)`, which stops three's own
+  frame loop on a `WebGPURenderer` your app creates, and
+  `bakeEnvironment()` / `useBakedEnvironment()` for finish environments. It
+  also exports the page-hold, landing, motion and frame-step functions the
+  bindings use.
+- `@petepetrash/munari-cli/author` adds `surfaceTextureUv`,
+  `surfaceCornerMask`, `applyCornerMask` and `ALPHA_DISCARD_FLOOR`, and
+  `/finish-author` adds `finishSurfaceFrame`.
+- In development, a Surface that waits on a canvas id no mounted canvas has
+  logs a warning.
+
+### Changed
+
+- A `/gpu` canvas redraws on scroll only for draws that read the canvas
+  position. Moving a key light redraws only the Surfaces whose draw reads
+  it.
+- A `/gpu` canvas queues at most two frames of GPU work. A root canvas on
+  WebGL 2 holds at most two unfinished frames.
+- `munari compile` records whether each manifest reads the key light.
+- `style.css` adds rules for inline page copies, hidden page copies,
+  `SurfaceReveal` and pointer focus.
+- snapDOM captures draw pseudo-element rules, list markers and auto-height
+  inputs as the page does, and strip inline event handlers from the copy so
+  they do not run twice.
+
+### Fixed
+
+- A lift waits for a press on Surface content to end, and a press keeps its
+  pointer until release.
+- Pointer mapping stays correct after a layout shift moves an idle canvas.
+- Animations step by the time between drawn frames, on both entries.
+- A Surface whose material fails ends its lift and returns to the page
+  instead of never landing.
+- A removed Surface leaves the canvas before the next paint, and Surfaces
+  return to the page when their `SurfaceCanvas` unmounts.
+- Overlapping Surfaces that cross together land together.
+- Text selection survives a handoff, and the lifting copy draws it.
+- Captures land on the device pixels the page painted, with corners rounded
+  on the page's grid. Canvases size to whole device pixels.
+- `resolution="auto"` captures at the device pixels a slot covers under a
+  scaled ancestor.
+- On `/gpu`, an `onFrame` that throws costs only its own Surface that
+  frame.
+- The scroll position holds when a focused Surface returns to the page, and
+  Surface content keeps its own `touch-action`.
+
 ## 0.7.1 — 2026-11-30
 
 Ships the `0.7.0` release on npm (`@petepetrash/munari@0.7.1` and
@@ -53,158 +222,4 @@ on `@petepetrash/munari/advanced`).
 - Re-baselined payload budgets in `instruments/payload/budgets.json` for
   `gpuSurface`, `lazyCanvas`, and `surface`.
 
-## 0.6.2 — 2026-11-29
-
-### Added
-
-- **Compositor-locked scroll window (`320px` overscan)**: wrapping scrolling page content in
-  `<SurfaceCanvas>` now anchors the backing canvas in document flow with `translate3d(...)` and
-  hysteresis re-anchoring (`320px` default overscan), batched `getBoundingClientRect()` reads, and
-  offscreen pose culling, eliminating compositor scroll lag and tearing.
-- **Built-in asymmetric viewport-proximity residency (`640px` wake / `960px` evict)**:
-  `<Surface>` on `@petepetrash/munari/gpu` now tracks viewport proximity per `GpuHost`, pre-warming
-  surfaces `640px` before entry and keeping a `320px` eviction deadband (`960px`) so scrolling
-  grids hold bounded GPU allocations with zero pop-in and zero reversal thrash.
-- **Hardware-acceleration detection**: exported `supportsHardwareAcceleration()` and SSR-safe
-  `useHardwareAcceleration()` from both `@petepetrash/munari` and `@petepetrash/munari/gpu`
-  (checking `webgl2` / `webgl` with `{ failIfMajorPerformanceCaveat: true }` and immediately
-  releasing the temporary context) so apps can skip GPU effects on software renderers.
-- **Chrome scroll-sync gate (`gate:gpu-scroll-sync`)**: verifies bounded initial active sources,
-  zero bare-DOM pop-in frames, zero `-240px -> +240px` reversal allocation transitions, and `0px`
-  mid-scroll lag against DOM stripes alongside a `fixed`-mode deliberate fault.
-
-### Changed
-
-- Updated `AGENT_PROMPT`, `README.md`, `llms.txt`, and `SKILL.md` guidance to wrap scrolling
-  content in `<SurfaceCanvas>`, rely on Munari's built-in proximity residency instead of manual
-  `IntersectionObserver` wrappers, and use real Munari effects rather than CSS simulacra.
-
-## 0.6.1 — 2026-11-29
-
-### Added
-
-- **`target?: PageTarget` and `pointerRoute?: 'relay' | 'auto'` on `@petepetrash/munari/gpu`**:
-  retained `PageTarget` slots across column/layout moves without remounting DOM or losing
-  input focus, plus lazy pointer routing parity with the Three.js `Surface`.
-- **`useCaptureSupport` on `@petepetrash/munari/gpu`**: exported directly on the zero-Three
-  WebGPU entry.
-- **Lazy deformed silhouette cast shadows (`deformsVertices`)**: compiler emits
-  `deformsVertices` metadata and `surfaceShadow` lazily loads `r8unorm` deformed
-  silhouette shadows with zero idle GPU allocations.
-- **Clean-room consumer smoke gate (`gate:consumer`, `gate:consumer:pack`) and Node 22 CI**:
-  verifies packed tarballs across Vite + React 19 + `<StrictMode>`, pure-Node SSR
-  (`renderToString`), Chrome `hydrateRoot`, strict `pnpm` / nested `node_modules`,
-  `skipLibCheck: false` with `@webgpu/types`, Three.js coexistence, and snapDOM fallback.
-
-### Fixed
-
-- **Pure-Node SSR, `hydrateRoot`, and Commit-1 portal ref parity (`useCaptureRoot`)**:
-  replaced eager `document.createElement` state initialization on `@petepetrash/munari/gpu`
-  (`Surface`, `useGpuDomTexture`), `SurfaceCanvas`, and `pageTarget` so SSR renders with
-  zero DOM globals and zero recoverable hydration errors while keeping initial client
-  non-exclusive portal refs synchronous on Commit 1.
-- **Write-free two-stage crossing & `:hover`/`:active` parity**: removed `flushSync` and
-  eager capture allocations on `/gpu` `Surface` with page-resident lifting snapshots,
-  symmetric page-to-capture hover/active twin mirroring across `/gpu` and Three.js
-  `Surface`, and zero flicker/bounce during drag liftoff.
-- **Strict `pnpm` & `skipLibCheck: false` package compatibility**: fallback resolution for
-  `typegpu` relative to `import.meta.url` in `@petepetrash/munari-cli` (`engines.node >= 22.18`),
-  WebGPU string-literal manifest unions (`ManifestAddressMode`, `ManifestVertexFormat`,
-  `ManifestCullMode`) without pulling `@types/three`, zero-Three type imports in
-  `registry/finishes`, and `noUncheckedIndexedAccess` guards in `registry/glass/glassSdf.tsx`.
-
-## 0.6.0 — 2026-11-28
-
-Upgrading from 0.5.x: `three`, `@react-three/fiber`, and `@types/three` are now
-optional peer dependencies when you only import `@petepetrash/munari/gpu`. On the
-Three.js entry, a visible scene mesh in front of a Surface now takes the pointer,
-so a click on a prop no longer reaches the HTML behind it — give a passive prop
-(such as a shadow plane) a no-op `raycast`.
-
-### Added
-
-- **`@petepetrash/munari/gpu`**: zero-Three, zero-TypeGPU WebGPU runtime entry
-  (`SurfaceCanvas`, `Surface`, `createManifestDriver`, `createDynamicManifestDriver`,
-  `useGpuDomTexture`, `unlitSurfaceManifest`, `createSurfaceLight`, `loadLtcTable`,
-  `stepGpuFrame`, `settleGpuFrames`, `getGpuHostStats`, `simulateGpuDeviceLoss`),
-  shipping in ~73 kB gzip loaded (~15 kB React-external).
-- **`@petepetrash/munari-cli`**: publishable CLI (`munari init/list/add/compile/check/info`)
-  and ahead-of-time TypeGPU-to-WGSL compiler (`@petepetrash/munari-cli/author`,
-  `/finish-author`) producing standalone `*.material.gen.ts` manifests and
-  vendoring 14 starter shaders (`veil-band`, `selection-bead`, `suck-copy`,
-  `flight-card`, `fisheye-lens`, `foil`, `vignette`, `bleed-glow`,
-  `tilt-shadow`, `glass-refract`, `lacquer-ltc`, and physical finishes).
-- **`refresh`, `refreshKey`, and `bleed` on `/gpu` `Surface`**: `refresh="auto"`
-  (default) repaints on input, layout, and DOM mutations; `refresh="manual"` +
-  `refreshKey` support explicit transitions; `bleed` expands the WebGPU quad apron
-  beyond `[0, 1]` UV for halos and subpixel DOM edge coverage.
-- **`<Loading>` & `LoadingPending` on the Three.js entry**: reports when a
-  scene's Surfaces and `SurfaceCanvas` pipelines have finished building.
-- **`quality` on `SurfaceCanvas`** draws fewer pixels for a faster frame:
-  `"high"` (the default, the native pixel ratio), `"medium"` (0.75 of it),
-  `"low"` (0.5 of it), or `{ renderScale }`. The canvas never draws below one
-  pixel per CSS pixel unless the screen has fewer. Changing it resizes the
-  canvas without remounting, and `'auto'` captures follow the new ratio.
-- `finish` on `Surface`, `Surface.Root`, `SceneSurface` and
-  `SceneSurface.Root` gives the Surface's mesh a lit physical material: a
-  body color, roughness, metalness, and optional coat, sheen, anisotropy,
-  thin film, scatter, surface relief and crackle layers. A finish is plain
-  data, so page code builds it before any canvas mounts. Adding or removing a
-  layer rebuilds that Surface's material; changing a value does not.
-- `lighting` on `SurfaceCanvas` sets the key light, rim light and
-  environment that light every finish on the canvas. The default,
-  `"studio"`, has a point key. These lights light finishes only, so your
-  scene's own lights and materials are unaffected. Under `"none"` the canvas
-  adds no lights, and finishes are lit by your scene's own lights.
-- `createSurfaceLight()` returns a handle that moves the key light without a
-  React render, from code with `set()` or by following the pointer.
-- A finish with a `color` sets `--munari-body` on the page copy and
-  `transparent` in the capture. Content that styles its background with
-  `var(--munari-body)` shows the color on the page and the lit body in the
-  scene.
-- A `transmission` layer on a finish makes it glass. The Surface shows what
-  the canvas drew behind it, bent by its edges and tinted by its `color`.
-  `roughness` frosts it and `dispersion` splits it by color.
-- `registry/finishes` holds 21 finish presets, including four glass
-  presets, and a suggested text color for each, to copy into a project.
-
-### Breaking
-
-- `Surface.LitMaterial`, `SceneSurface.LitMaterial` and
-  `SurfaceLitMaterialProps` are removed. Give the Surface a `finish` instead.
-  `finish={{ color: null }}` lights the whole capture as `LitMaterial` did.
-  To light it with your scene's own lights, as `LitMaterial` was, pass
-  `lighting="none"` to the `SurfaceCanvas`.
-- In your own R3F `Canvas`, outside a `SurfaceCanvas`, `Surface.Mesh`,
-  `Surface.Prewarm` and `Surface.Anchor` now suspend
-  the first time they render, while Munari loads its scene code. Wrap that
-  `Canvas` in a `Suspense` boundary. A failed load reaches the nearest error
-  boundary. Inside a `SurfaceCanvas`, nothing changes.
-- A Surface no longer hears the pointer where a nearer visible mesh that is
-  not a Surface covers it. This applies with `pointerMode="scene"` and
-  `pointerMode="surfaces"`, and on the native route with
-  `pointerRoute="auto"`. On the native route the binding checks the pointer
-  each frame and on every move and press, and parks the lifted canvas before
-  the press so the browser's click goes to the scene. A touch or pen tap with
-  no move before it goes to the scene too, and its click is dropped. Only
-  meshes on the R3F raycaster's layers block. Hidden meshes, hits on a
-  material or material group with `visible: false`, the Surface's own
-  descendants, exactly coplanar meshes, meshes with a no-op `raycast`, and
-  `Points`, `Line` and `Sprite` objects never block (decisions.md #78). A
-  transparent mesh still blocks. The R3F handlers that stopped propagation are
-  no longer needed to block.
-- While the pointer is over a Surface, the scene is raycast out to the
-  Surface's distance once per pointer event. It is also raycast once per
-  frame in `pointerMode="surfaces"`, on the native route, and for a Surface
-  that deforms. In review notes the 36,864-triangle teapot costs 4.3 to 5.3
-  ms per raycast, an estimated 9 to 11 ms per frame while the pointer moves. A heavy mesh
-  that never needs to block can take a no-op `raycast`.
-
-### Documentation
-
-- The page layouts guide describes which meshes block a Surface and how a
-  prop opts out.
-- The authoring rules say that `window` pointer listeners need
-  `capture: true` to hear the browser's own events while the canvas is armed.
-
-Release 0.5.0 is in [docs/changelog-0.5.md](https://github.com/petekp/munari/blob/main/docs/changelog-0.5.md); releases 0.4.1 and earlier are in [docs/changelog-0.4-and-earlier.md](https://github.com/petekp/munari/blob/main/docs/changelog-0.4-and-earlier.md).
+Releases 0.6.0 to 0.6.2 are in [docs/changelog-0.6.md](https://github.com/petekp/munari/blob/v0.8.0/docs/changelog-0.6.md), release 0.5.0 is in [docs/changelog-0.5.md](https://github.com/petekp/munari/blob/v0.8.0/docs/changelog-0.5.md), and releases 0.4.1 and earlier are in [docs/changelog-0.4-and-earlier.md](https://github.com/petekp/munari/blob/v0.8.0/docs/changelog-0.4-and-earlier.md).
