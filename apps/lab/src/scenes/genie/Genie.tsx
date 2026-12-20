@@ -89,6 +89,7 @@ import {
   genieTuning,
 } from './genieTuning'
 import { type GenieFlight } from './genieFlight'
+import { useWindowFocus } from './genieFocus'
 import { useDeskCentre, type DeskCentre } from './genieDeskCentre'
 import { flightParams, measureFlightBox, retargetFlights } from './genieFlightBox'
 import { deformSheets, sheetPlaneArgs } from './genieSheetDeform'
@@ -935,27 +936,7 @@ export function GenieApp() {
   const filmShowReceipt = useRef<PresentationReceipt | null>(null)
   const nextFlightId = useRef(0)
   const rings = useRef(new Map<WinId, Ring>())
-  // Windows that owe the keyboard a place to land. `visibility: hidden`
-  // blurs whatever it was covering, so a minimize drops focus on <body>
-  // and the next Tab restarts at the top of the dock, on somebody else's
-  // bay — a keyboard user loses the window AND their place in one press.
-  // The bay inherits the focus its window had and hands it back on the
-  // way out, which is only correct when the focus was in there to begin
-  // with: otherwise minimizing one window with the mouse would yank the
-  // caret out of whatever you were typing in another.
-  const wantsFocus = useRef(new Set<WinId>())
-  // Drained on the commit that settles the flight, which is the first
-  // moment the window's own controls are focusable again. A restore that
-  // gets flicked back into its bay settles docked instead, and forfeits
-  // the claim — the tile it came from still has the focus anyway.
-  useEffect(() => {
-    for (const id of wantsFocus.current) {
-      if (air[id]) continue
-      wantsFocus.current.delete(id)
-      if (docked.includes(id)) continue
-      winRefs.current[id]?.querySelector<HTMLElement>('.gen-lamp[data-role="minimize"]')?.focus()
-    }
-  }, [docked, air])
+  const handKeyboardOver = useWindowFocus({ air, docked, winRefs, slotRefs })
 
   // The marks run on their own rAF clock, which the library cannot pause, so
   // they stop on its freeze signal — the edge its CSS pauses on, before the
@@ -1093,45 +1074,6 @@ export function GenieApp() {
     return attachFilm(measured, id, winRefs.current[id]?.querySelector<HTMLElement>('.gen-window'))
   }
 
-  // Every takeoff runs through here. The only thing refused is a SECOND
-  // flight of the same window — one sheet cannot be minimizing and
-  // restoring at once — and a window already on the side of the dock it
-  // is being asked to fly to. Other windows are none of its business.
-  // Hand the keyboard over before the page copy hides, not after: once it
-  // is hidden the focus is already on <body> and there is nothing left to
-  // read the intent off.
-  //
-  // :focus-visible is doing the real work here, and "focus is inside this
-  // window" on its own is not enough — Chrome focuses a <button> on
-  // mousedown, so the click that starts the minimize satisfies that test
-  // by itself, and docking one window with the mouse would pull the caret
-  // out of whatever you were typing in another. The pseudo-class is the
-  // browser's own answer to "was this a keyboard's doing", which is
-  // exactly the question, and it is better calibrated than anything this
-  // scene could infer.
-  const handKeyboardOver = (id: WinId, to: Dir) => {
-    const active = document.activeElement
-    // Moving focus clears this pseudo-class on the element being left.
-    const keyboardFocus = active?.matches(':focus-visible') ?? false
-    if (to === 'minimizing') {
-      if (keyboardFocus && winRefs.current[id]?.contains(active))
-        slotRefs.current[id]?.focus()
-      return
-    }
-    // Expanding a window hands it the keyboard NOW, not on landing. The
-    // bay it came from is emptying under the focus otherwise, and a window
-    // that is visibly on its way to the front should already be the one
-    // keys are talking to — the same promise the raise makes to the eye.
-    // The wrapper takes it because the window's own controls are inside
-    // the hidden subtree for the whole flight; the settle moves it onto a
-    // real control.
-    winRefs.current[id]?.focus({ preventScroll: true })
-    // The keyboard hand-back is claimed only when the keyboard asked. A
-    // mouse restore leaves focus on the wrapper, which is where a click on
-    // a window puts it anyway — no ring, nothing to read.
-    if (keyboardFocus && active === slotRefs.current[id]) wantsFocus.current.add(id)
-  }
-
   /**
    * The minimize with no renderer under it.
    *
@@ -1163,6 +1105,10 @@ export function GenieApp() {
     return true
   }
 
+  // Every takeoff runs through here. The only thing refused is a SECOND
+  // flight of the same window — one sheet cannot be minimizing and
+  // restoring at once — and a window already on the side of the dock it
+  // is being asked to fly to. Other windows are none of its business.
   const takeOff = (id: WinId, to: Dir, d: DriveBox, slow: boolean): boolean => {
     if (flights.current.has(id)) return false
     if (dockedRef.current.includes(id) !== (to === 'restoring')) return false

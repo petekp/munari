@@ -19,6 +19,7 @@ export const faults = {
   'refusal-ignored': { about: 'a card the scene refuses keeps its flight, so its crumple never deletes it' },
   'move-snaps-home': { about: 'Move on a floating card hands it to the page at once instead of flying it home' },
   'claim-drops-burst': { about: 'a Genie drag claims at the merged pointermove that crossed the claim distance, so the travel merged into it is lost' },
+  'settle-keeps-focus': { about: 'a Genie flight that settles leaves focus where its takeoff put it, whichever side of the dock the window ends on' },
   'flick-ignored': { about: 'a released card lands in the slot under the release point, whatever the throw' },
   'flick-aims-slot': { about: 'a thrown card takes its slot from where the throw carries it, so a downward flick lands below the hand' },
   'late-release-slows': { about: 'a release that trails the last move is read as the hand slowing down, so a flick loses most of its speed' },
@@ -197,6 +198,13 @@ export const sourcePatches = [
     file: 'apps/lab/src/scenes/genie/GenieGestures.tsx',
     edits: [
       { marker: '      return [...samples, e].find(claims)\n', replacement: '      return [e].find(claims)\n', when: when('claim-drops-burst') },
+    ],
+  },
+  {
+    probe: 'lab-interactions',
+    file: 'apps/lab/src/scenes/genie/genieFocus.ts',
+    edits: [
+      { marker: '    settling.current.add(id)\n', replacement: '', when: when('settle-keeps-focus') },
     ],
   },
   {
