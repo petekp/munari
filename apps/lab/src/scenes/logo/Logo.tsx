@@ -48,6 +48,7 @@ import { letterTransform, logoMotionProgram, type LogoMotionSample } from './log
 import { Button, Slider } from '@/components/system'
 import { TuningGroup, TuningPanel } from '@/components/TuningPanel'
 import { SLIDERS } from './logoSliders'
+import { TEXT_SCALE_MIN, TEXT_SCALE_STEP, useTextScaleMax } from './logoTextFit'
 import './logo.css'
 
 // ── the tweak panel ─────────────────────────────────────────────────────
@@ -237,6 +238,8 @@ export function LogoApp() {
   // px (two device px on Retina) off its letter — a visible up-and-
   // sideways step at the swap frame (2026-08-13).
   const wordRef = useRef<HTMLDivElement>(null)
+  const textScaleMax = useTextScaleMax(wordRef, GRID.width, textScale)
+  const shownTextScale = Math.min(textScale, textScaleMax)
   const canvasRef = useRef<HTMLDivElement>(null)
   const syncPresented = useCallback((next: SurfacePresentation) => {
     // The hold changes inside a renderer frame. React state commits later,
@@ -311,7 +314,7 @@ export function LogoApp() {
           // measures fontPx below reads the new size in the same frame —
           // an effect that set it afterwards would leave the twins one
           // commit behind, at the wrong size for a frame after every step.
-          style={{ width: `${GRID.width}em`, fontSize: `calc(var(--logo-base) * ${textScale})` }}
+          style={{ width: `${GRID.width}em`, fontSize: `calc(var(--logo-base) * ${shownTextScale})` }}
         >
           {WORD.split('').map((ch, i) => (
             <span
@@ -387,7 +390,7 @@ export function LogoApp() {
             <Button variant="outline" compact onClick={() => schedule(waveSteps(rRef.current, WORD.length))}>Wave</Button>
             <Button variant="outline" compact onClick={() => setSeed(Math.floor(Math.random() * 2 ** 31))}>Reroll</Button>
           </div>
-          <Slider label="Text size" unit="×" min={0.5} max={2} step={0.05} value={textScale} onChange={setTextScale} />
+          <Slider label="Text size" unit="×" min={TEXT_SCALE_MIN} max={textScaleMax} step={TEXT_SCALE_STEP} value={shownTextScale} onChange={setTextScale} />
         </TuningGroup>
         <TuningGroup title="Material and light" initialState="open">
           {SLIDERS.map((s) => (
