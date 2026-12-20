@@ -2,8 +2,8 @@
 
 ## 0.8.0 — 2026-12-19
 
-**An idle `SurfaceCanvas` now costs no GPU time on both entries, and a flat
-Surface takes the browser's own caret, selection and hover.** Munari stays
+**An idle `SurfaceCanvas` now draws no frames, and a flat Surface gets the
+browser's own caret, selection and hover.** Munari stays
 below 1.0, so breaking changes ship in minor versions. The list below gives
 the replacement for each breaking change in this release.
 
@@ -13,8 +13,8 @@ Removed exports:
 
 - `useSurfaceAnchorRects(names)` and `useSurfacePaintedSize()` are removed.
   Call `useSurfaceAnchorSet(names)`. It returns `{ anchors, paintedSize }`
-  from the one paint drawn on the mesh, or `null` while that paint lacks a
-  listed anchor.
+  from the paint drawn on the mesh. It returns `null` while that paint lacks
+  a listed anchor.
 - `LoadingFallbackReason` is removed. A `<Loading>` entry's `reason` is now a
   `SurfaceRefusalCode`. Pass it to `formatSurfaceStatusReason()` for a
   sentence.
@@ -24,9 +24,9 @@ Removed exports:
 - On `/advanced`, `collectSurfaceAnchors(root, paint, required)` is now
   `surfaceAnchorSet(paint, required)`, and `SurfaceAnchorReceipt` is now
   `SurfaceAnchorSet`. The paint's receipt carries its anchors
-  (`DomPaintReceipt.anchors`). `anchorReceiptMatchesDrawn()` is removed with
-  nothing in its place, because a set read from the drawn paint's receipt
-  always matches it.
+  (`DomPaintReceipt.anchors`). `anchorReceiptMatchesDrawn()` is removed. It
+  has no replacement, because the set now comes from the drawn paint
+  itself.
 - `SurfaceNodes.litMap` is removed. Sample `map`, and decode it with
   `decodeSurfaceColor()` where the material works in linear light.
 
@@ -34,8 +34,13 @@ Changed behavior and types:
 
 - `useSurfaceStatus().reason` is a `SurfaceRefusalCode` instead of an
   English sentence. Pass it to `formatSurfaceStatusReason()` for the text.
-  Waits are reported separately in `status.waitingFor`. `/gpu` reports the
-  same `SurfaceStatus` through the new `onStatusChange` prop.
+  Waits are reported separately in `status.waitingFor`, and `copyBehind`
+  is new. `SurfaceStatus` is a union on `supported`: when it is `false`,
+  `reason` is set and `waitingFor` is `null`. `CaptureStatus` gains
+  `copyBehind` and an optional `code`. `/gpu` reports the same
+  `SurfaceStatus` through the new `onStatusChange` prop.
+- `LoadingWaitReason` gains `'view'` and `LoadingEntryKind` gains
+  `'environment'`. Add a case to any exhaustive `switch` over them.
 - `/gpu` reports `null` where it reported the presentation `'none'`, in
   `SurfacePresentation`, `onPresentationChange` and `ctx.presentation`.
 - A `/gpu` `ctx.deform` callback receives and returns content pixels, with
@@ -65,7 +70,7 @@ Changed behavior and types:
   0.7 as stale. `munari check` also fails a material that reads
   `surfaceLayout.$.tex` without mapping the coordinate. Sample with
   `sampleSurface(uv)`, or pass `surfaceTextureUv(uv)` as the coordinate.
-- snapDOM capture needs `@zumer/snapdom` 3.10.1 or later.
+- snapDOM capture needs `@zumer/snapdom` 3.10.1 or a later 3.x release.
 
 Changes on `/advanced` and the low-level `/gpu` types:
 
@@ -79,14 +84,19 @@ Changes on `/advanced` and the low-level `/gpu` types:
   `GpuRenderer.render()` takes an `onSubmitted` callback, and `onDispose()`
   returns a function that unsubscribes. `GpuGeometry.deformed` is required,
   beside the new `positionsVersion`.
-- A `createDynamicManifestDriver()` slot has a `kind`. A slot without one is
-  a `'texture-2d'` slot, as before.
+- `DynamicTextureSlot` is now a union on `kind`, so an interface can no
+  longer extend it. A slot without a `kind` is a `'texture-2d'` slot, as
+  before.
+- Types you implement or build by hand gained required members:
+  `GpuRenderer`, `GpuHostStats`, `DomTextureSource`, `DomPaintReceipt` and
+  `SurfaceChrome`. The compiler lists the missing ones.
 
 ### Added
 
 - `ElementSurface` on `/gpu` draws a copy of an element you render, in its
-  place, through a `/gpu` material. With `exclusive`, it hides the element
-  while the scene draws the copy.
+  place, through a `/gpu` material. By default it hides the element while
+  the scene draws the copy. `exclusive={false}` leaves the element
+  visible.
 - `SurfaceReveal` on `/gpu` shows a section's HTML on the frame its Surfaces
   first draw. Sections on one canvas reveal independently. With
   `keepPrevious`, the content it replaces stays on screen until then.
@@ -101,33 +111,36 @@ Changes on `/advanced` and the low-level `/gpu` types:
 - A blended, flat `Surface.Mesh` and a `/gpu` Surface draw the root's
   outline and outer `box-shadow` in the scene.
 - `getCanvasViewport(canvasId)` reads a canvas's viewport when called, so
-  pointer mapping stays correct after the canvas moves. Both entries export
-  it with the mapping functions `screenToPlane`, `planeToScreen`,
+  pointer mapping stays correct after the canvas moves. The root and `/gpu`
+  entries export it with the mapping functions `screenToPlane`, `planeToScreen`,
   `cameraDistance`, `planeScale`, `carryToPlane` and `texelDemand`.
-- `createRestClock()` and `useRestClock(clock)` slow ambient motion to a stop
-  5 s after the last input, on both entries.
+- `createRestClock()` and `useRestClock(clock)`, on the root and `/gpu`
+  entries, stop ambient motion when nobody uses the page. By default the
+  motion slows to a stop over 1 s, starting 5 s after the last input.
 - `useCanvasFrame` on the root entry runs a frame callback with the canvas's
   frame step as `delta`, capped at 0.1 s.
-- `useSurfaceDevicePixelRatio()` on both entries reads the device scale a
+- `useSurfaceDevicePixelRatio()` on the root and `/gpu` entries reads the device scale a
   Surface captures at, and `useSurfaceCaptureScale()` on the root reads the
-  scale its capture was rasterized at. `matchDomPose` on `/gpu` poses an object over a Surface's page copy.
+  scale its capture was rasterized at.
+- `matchDomPose` on `/gpu` poses an object over a Surface's page copy.
 - `decodeSurfaceColor`, `encodeSurfaceColor`, `encodedOutput`,
   `premultipliedOutput` and `applyCornerMask` are exported for node
   materials that sample a capture.
-- `holdLate` on `<LoadingPending>` and `useLoadingWait()` makes each
-  enclosing boundary's `late` notice wait while this wait holds. Use it for
-  content that brings its own `<Loading late>`.
+- `holdLate` on `<LoadingPending>` and `useLoadingWait()` holds back the
+  `late` notice of each enclosing `<Loading>` while this wait is open. Use
+  it when the content shows its own `<Loading late>`.
 - `formatSurfaceStatusReason()` and the `SurfaceRefusalCode`,
-  `SurfaceWaitCode` and `SurfaceStatusCode` types are on both entries.
+  `SurfaceWaitCode` and `SurfaceStatusCode` types are on the root and `/gpu`
+  entries.
   `useSurfaceBrowserRefusal()` on `/gpu` reports a refusal that comes from
   the browser.
 - `createVisualCopy(element)` on `/gpu` and `/advanced` makes the inert copy
   that a transition effect draws.
 - `/advanced` adds `takeRendererFrames(renderer)`, which stops three's own
-  frame loop on a `WebGPURenderer` your app creates, and
-  `bakeEnvironment()` / `useBakedEnvironment()` for finish environments. It
-  also exports the page-hold, landing, motion and frame-step functions the
-  bindings use.
+  frame loop on a `WebGPURenderer` your app creates. It also adds
+  `bakeEnvironment()` and `useBakedEnvironment()` for finish environments.
+- `/advanced` also exports the lower-level functions the two bindings are
+  built from, for custom renderer integrations.
 - `@petepetrash/munari-cli/author` adds `surfaceTextureUv`,
   `surfaceCornerMask`, `applyCornerMask` and `ALPHA_DISCARD_FLOOR`, and
   `/finish-author` adds `finishSurfaceFrame`.
@@ -153,15 +166,18 @@ Changes on `/advanced` and the low-level `/gpu` types:
 - A lift waits for a press on Surface content to end, and a press keeps its
   pointer until release.
 - Pointer mapping stays correct after a layout shift moves an idle canvas.
-- Animations step by the time between drawn frames, on both entries.
+- Animations on the root and `/gpu` entries step by the time between drawn
+  frames.
 - A Surface whose material fails ends its lift and returns to the page
   instead of never landing.
 - A removed Surface leaves the canvas before the next paint, and Surfaces
   return to the page when their `SurfaceCanvas` unmounts.
-- Overlapping Surfaces that cross together land together.
-- Text selection survives a handoff, and the lifting copy draws it.
-- Captures land on the device pixels the page painted, with corners rounded
-  on the page's grid. Canvases size to whole device pixels.
+- Overlapping Surfaces that move into the scene together return to the page
+  together.
+- A text selection inside a Surface survives the move between the page and
+  the scene, in both directions.
+- Captures line up with the device pixels the page painted, and their
+  rounded corners match the page's. Canvases size to whole device pixels.
 - `resolution="auto"` captures at the device pixels a slot covers under a
   scaled ancestor.
 - On `/gpu`, an `onFrame` that throws costs only its own Surface that
