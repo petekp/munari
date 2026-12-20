@@ -20,8 +20,8 @@
 // the centre colour; index.html records each pipeline with the frame that
 // asked for it.
 //
-// A step ends 20 frames after it starts and once a bake that began in it
-// has been submitted. The GPU budget can hold a bake back for seconds on a
+// A step ends 20 frames after it starts and once a frame has drawn after a
+// bake that began once the step's source was committed. The GPU budget can hold a bake back for seconds on a
 // slow GPU (decisions.md #135): on CI's SwiftShader on 2026-12-20, with steps
 // of a fixed 20 frames, the blue cube's bake landed after step 2 ended
 // (colours green×39 red×26 blue×16), so step 2 ended red.
@@ -89,10 +89,14 @@ export function Pipelines({ record, variant, loaded }: { record: EnvironmentBake
     ? [{ kind: 'scene', scene: roomScene }]
     : [{ kind: 'equirect', texture: solidEquirect('green') }, { kind: 'equirect', texture: solidEquirect('red') }, { kind: 'cube', texture: solidCube('blue') }], [variant, roomScene])
   const [step, setStep] = useState(0)
-  const stepNow = useRef(0)
+  const committedStep = useRef(0)
   const attemptStep = useRef(0)
-  const stepBaked = useRef(true)
+  const stepBakedAtFrame = useRef<number | null>(0)
   const framesInStep = useRef(0)
+  useEffect(() => {
+    committedStep.current = step
+    stepBakedAtFrame.current = step === 0 ? 0 : null
+  }, [step])
   const sourceIndex = variant === 'scene' ? 0 : Math.min(step, 2)
   const source = sources[sourceIndex] ?? sources[0]
   if (!source) throw new Error('no source')
@@ -102,10 +106,10 @@ export function Pipelines({ record, variant, loaded }: { record: EnvironmentBake
     blurRadians,
     live: variant === 'static' ? undefined : { maxBakesPerSecond: 60 },
     beforeBake: () => {
-      attemptStep.current = stepNow.current
+      attemptStep.current = committedStep.current
     },
     afterBake: () => {
-      if (attemptStep.current === stepNow.current) stepBaked.current = true
+      if (attemptStep.current === committedStep.current) stepBakedAtFrame.current = armedFrames.current
     },
     onError: (error) => fail(record, error),
   })
@@ -128,7 +132,9 @@ export function Pipelines({ record, variant, loaded }: { record: EnvironmentBake
     }
     record.events.push({ k: 'frame', n: armedFrames.current, step, texture: id, color: colorOf(centerPixel(renderer)) })
     framesInStep.current++
-    if (framesInStep.current < STEP_FRAMES || !stepBaked.current) return
+    const bakedAtFrame = stepBakedAtFrame.current
+    const stepBakeDrawn = bakedAtFrame !== null && armedFrames.current > bakedAtFrame
+    if (framesInStep.current < STEP_FRAMES || !stepBakeDrawn) return
     if (step >= STEPS) {
       record.done = true
       return
@@ -139,8 +145,7 @@ export function Pipelines({ record, variant, loaded }: { record: EnvironmentBake
       mover.position.x += 1
       roomScene.add(unseen)
     }
-    stepNow.current = next
-    stepBaked.current = false
+    stepBakedAtFrame.current = null
     framesInStep.current = 0
     if (variant === 'scene' && next !== 2) control.markChanged()
     setStep(next)
