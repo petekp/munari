@@ -12,7 +12,7 @@ import * as THREE from 'three'
 import { ClippingGroup, type WebGPURenderer } from 'three/webgpu'
 import { isDevelopmentRuntime } from '../../lib/developmentRuntime'
 import { markPipelineStandIn, markStandInMaterial } from './surfaceCompileStandIn'
-import { buildWithBuildsInFlight } from './surfacePipelineBuilds'
+import { buildWithBuildsInFlight, warnWhilePending } from './surfacePipelineBuilds'
 
 export interface WriteFlags {
   readonly colorWrite: boolean
@@ -138,7 +138,7 @@ export function startBuild(renderer: WebGPURenderer, scene: THREE.Scene, camera:
   const view: THREE.Scene = Object.create(scene)
   view.background = null
   view.backgroundNode = null
-  const built = buildWithBuildsInFlight(renderer, () => renderer.compileAsync(standIn, camera, view))
+  const built = buildWithBuildsInFlight(renderer, process.env.NODE_ENV !== 'production' ? warnWhilePending(standIn, () => renderer.compileAsync(standIn, camera, view)) : () => renderer.compileAsync(standIn, camera, view))
   if (collected) return built
   return built.then(() => {
     throw new Error('the mesh was not collected for the compile; check its layers against the camera')

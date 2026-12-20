@@ -1,6 +1,7 @@
-import { describe, expect, it } from 'vitest'
-import { WebGPURenderer } from 'three/webgpu'
-import { buildWithBuildsInFlight } from './surfacePipelineBuilds'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { Mesh } from 'three'
+import { MeshPhysicalNodeMaterial, WebGPURenderer } from 'three/webgpu'
+import { buildWithBuildsInFlight, warnWhilePending } from './surfacePipelineBuilds'
 
 function deferred() {
   let resolve = () => {}
@@ -14,6 +15,11 @@ function deferred() {
 
 const newRenderer = () => Object.create(WebGPURenderer.prototype)
 const flush = () => new Promise((resolve) => setTimeout(resolve, 0))
+
+afterEach(() => {
+  vi.useRealTimers()
+  vi.restoreAllMocks()
+})
 
 describe('buildWithBuildsInFlight', () => {
   it('holds a finished build until the builds still in flight on its renderer settle, whichever started first', async () => {
@@ -53,5 +59,24 @@ describe('buildWithBuildsInFlight', () => {
     expect(settled).toBe(false)
     other.resolve()
     expect(await result).toBe('my failure')
+  })
+
+  it('warns once per build description still pending after 10 seconds, naming its object and material', async () => {
+    vi.useFakeTimers()
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const renderer = newRenderer()
+    const card = new Mesh(undefined, new MeshPhysicalNodeMaterial())
+    card.name = 'card'
+    const settled = deferred()
+    const never = () => new Promise<void>(() => {})
+    void buildWithBuildsInFlight(renderer, warnWhilePending(new Mesh(), () => settled.promise))
+    void buildWithBuildsInFlight(renderer, warnWhilePending(card, never))
+    void buildWithBuildsInFlight(renderer, warnWhilePending(card, never))
+    settled.resolve()
+    await vi.advanceTimersByTimeAsync(9_999)
+    expect(warn).not.toHaveBeenCalled()
+    await vi.advanceTimersByTimeAsync(1)
+    expect(warn).toHaveBeenCalledTimes(1)
+    expect(warn.mock.calls[0]?.[0]).toContain('Mesh "card" with MeshPhysicalNodeMaterial is still pending after 10 seconds')
   })
 })

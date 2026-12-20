@@ -16,7 +16,7 @@ import { isDevelopmentRuntime } from '../../lib/developmentRuntime'
 import { type OutputSettings, createOutputRest } from './surfaceOutputRest'
 import { CHURN_CHANGES, CHURN_WINDOW_MS } from './surfaceHold'
 import { bakeObjectKey } from './surfacePipelineKey'
-import { buildWithBuildsInFlight } from './surfacePipelineBuilds'
+import { buildWithBuildsInFlight, warnWhilePending } from './surfacePipelineBuilds'
 
 /** A compileAsync of the pipelines a render of `scene` now would build. */
 function compileForDraw(renderer: WebGPURenderer, scene: THREE.Object3D, camera: THREE.Camera, targetScene: THREE.Scene | null = null): Promise<void> {
@@ -24,13 +24,15 @@ function compileForDraw(renderer: WebGPURenderer, scene: THREE.Object3D, camera:
   // only a draw or initRenderTarget fills in, and takes depth and stencil
   // from the renderer where a draw into a target takes the target's.
   const target = renderer.getRenderTarget()
-  if (!target) return buildWithBuildsInFlight(renderer, () => renderer.compileAsync(scene, camera, targetScene))
+  // Each warning arm repeats the compile so that a production bundle folds
+  // to the bare compile (`warnWhilePending`).
+  if (!target) return buildWithBuildsInFlight(renderer, process.env.NODE_ENV !== 'production' ? warnWhilePending(scene, () => renderer.compileAsync(scene, camera, targetScene)) : () => renderer.compileAsync(scene, camera, targetScene))
   renderer.initRenderTarget(target)
   const { depth, stencil } = renderer
   renderer.depth = target.depthBuffer
   renderer.stencil = target.stencilBuffer
   try {
-    return buildWithBuildsInFlight(renderer, () => renderer.compileAsync(scene, camera, targetScene))
+    return buildWithBuildsInFlight(renderer, process.env.NODE_ENV !== 'production' ? warnWhilePending(scene, () => renderer.compileAsync(scene, camera, targetScene)) : () => renderer.compileAsync(scene, camera, targetScene))
   } finally {
     renderer.depth = depth
     renderer.stencil = stencil
@@ -59,7 +61,7 @@ function compileEachForDraw(renderer: WebGPURenderer, scene: THREE.Object3D, cam
   })
   const builds: Promise<void>[] = []
   const { background, backgroundNode } = scene
-  if (background || backgroundNode) builds.push(compileForDraw(renderer, new THREE.Group(), camera, scene))
+  if (background || backgroundNode) builds.push(compileForDraw(renderer, process.env.NODE_ENV !== 'production' ? Object.assign(new THREE.Group(), { name: 'scene background' }) : new THREE.Group(), camera, scene))
   scene.background = null
   scene.backgroundNode = null
   try {
