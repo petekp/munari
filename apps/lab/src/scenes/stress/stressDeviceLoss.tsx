@@ -1,6 +1,6 @@
 // Stress device loss — a `/gpu` canvas whose device is lost in the middle of
-// a lift or a landing, twice with the replacement renderer between them and
-// once more inside its guard window.
+// a lift and of a landing, with the replacement renderer between them, and
+// once more inside its guard window while the cards stand in the scene.
 //
 // The law (decisions.md #73): a lost renderer never draws again. The canvas
 // returns every Surface to the page, calls `onRendererLost`, and mounts a
@@ -13,11 +13,13 @@
 // Ownership: the harness judges; this section owns the fixture and its
 // checks. Even cards are exclusive and placed by their page slot; odd cards
 // are not exclusive and are posed over their page cell by `matchDomPose`.
-// The canvas draws no frame from the request to land until the loss, so the
-// loss comes mid-landing on any machine: on the M2 the cards otherwise landed
+// The canvas draws no frame from the request to land until the second loss,
+// so it comes mid-landing on any machine: on the M2 the cards otherwise landed
 // before the device reported its loss, and neither a loss that skips the
 // return to the page nor a status reported after `onRendererLost` failed
-// (2026-12-20).
+// (2026-12-20). The third loss keeps every card asked into the scene: a card
+// asked out is torn down on the loss, which returns it to the page by
+// another path, so a loss that skipped the return passed (2026-12-20).
 
 import { useMemo, useRef, useState } from 'react'
 import {
@@ -101,6 +103,7 @@ interface SpacedLoss {
 interface GuardedLoss {
   readonly at: number
   readonly sinceLast: number
+  readonly inScene: boolean
   readonly simulated: boolean
   readonly seen: boolean
   readonly unavailable: boolean
@@ -168,19 +171,15 @@ async function lossMidLanding(rig: Rig, lastLossAt: number): Promise<SpacedLoss>
 }
 
 async function lossInsideGuardWindow(rig: Rig, lastLossAt: number): Promise<GuardedLoss> {
-  const { ctx, statuses, readyCount, losses, setRequests, setFrameloop } = rig
+  const { ctx, statuses, readyCount, losses } = rig
   const sinceLast = performance.now() - lastLossAt
-  setFrameloop('manual')
-  await ctx.frames(1)
-  setRequests(false)
-  await ctx.frames(1)
+  const inScene = inSceneNow(rig)
   const simulated = simulateGpuDeviceLoss(CANVAS_ID)
   const seen = await ctx.until(() => losses.current.length === 3, RECOVERY_LIMIT_MS)
-  setFrameloop('demand')
   const unavailable = await ctx.until(() => statuses.current.every((status) => status?.reason === 'renderer-unavailable'), RECOVERY_LIMIT_MS)
   await ctx.frames(5)
   const stillUnavailable = statuses.current.every((status) => status?.reason === 'renderer-unavailable' && status.presentation !== 'scene')
-  return { at: performance.now(), sinceLast, simulated, seen, unavailable, stillUnavailable, notReplaced: readyCount.current === 3 }
+  return { at: performance.now(), sinceLast, inScene, simulated, seen, unavailable, stillUnavailable, notReplaced: readyCount.current === 3 }
 }
 
 function listLossFaults(snapshots: readonly LossSnapshot[], cards: (snapshot: LossSnapshot) => readonly number[]): string[] {
@@ -188,7 +187,7 @@ function listLossFaults(snapshots: readonly LossSnapshot[], cards: (snapshot: Lo
 }
 
 function reportLosses(rig: Rig, a: SpacedLoss, b: SpacedLoss, c: GuardedLoss) {
-  const { ctx, count, records, fields, statuses, readyCount, losses } = rig
+  const { ctx, count, records, fields, readyCount, losses } = rig
   const snapshots = losses.current
   const reasons = snapshots.map((snapshot) => `"${snapshot.reason}"`).join(', ')
   const reached = a.simulated && b.simulated && c.simulated && a.seen && b.seen && c.seen && snapshots.every((snapshot) => snapshot.reason.length > 0)
@@ -207,14 +206,19 @@ function reportLosses(rig: Rig, a: SpacedLoss, b: SpacedLoss, c: GuardedLoss) {
     `${count} cards reported scene after loss A and after loss B`, () => `after loss A ${a.scene ? 'scene' : 'no scene'}, after loss B ${b.scene ? 'scene' : 'no scene'}`)
   const wrongColors = [...a.color.map((fault) => `after loss A: ${fault}`), ...b.color.map((fault) => `after loss B: ${fault}`)]
   checkFaults(ctx, 'every drawn copy shows the color set during the loss', wrongColors, `${count} cards drew the new color after each replacement`)
-  const windowValid = c.sinceLast < WINDOW_SETUP_LIMIT_MS
-  const guarded = windowValid && c.unavailable && c.stillUnavailable && c.notReplaced
-  const reasonsNow = [...new Set(statuses.current.map((status) => status?.reason ?? 'no status'))].join(', ')
-  ctx.check('a loss inside the guard window is not replaced and Surfaces report renderer-unavailable', guarded,
-    windowValid ? `${Math.round(c.sinceLast)} ms after the last loss: reasons ${reasonsNow}, onReady ${readyCount.current} times`
-      : `setup took ${Math.round(c.sinceLast)} ms, past the ${WINDOW_SETUP_LIMIT_MS} ms bound`)
+  reportGuardedLoss(rig, c)
   const lost = [...a.kept, ...b.kept, ...retentionReport(records, fields, 'after loss C')]
   checkFaults(ctx, 'content keeps its mount, field node and typed note through every loss', lost, `${count} cards`)
+}
+
+function reportGuardedLoss({ ctx, statuses, readyCount }: Rig, c: GuardedLoss) {
+  const windowValid = c.sinceLast < WINDOW_SETUP_LIMIT_MS
+  const guarded = windowValid && c.inScene && c.unavailable && c.stillUnavailable && c.notReplaced
+  const reasonsNow = [...new Set(statuses.current.map((status) => status?.reason ?? 'no status'))].join(', ')
+  ctx.check('a loss inside the guard window is not replaced and Surfaces report renderer-unavailable', guarded,
+    !windowValid ? `setup took ${Math.round(c.sinceLast)} ms, past the ${WINDOW_SETUP_LIMIT_MS} ms bound`
+      : !c.inScene ? 'the cards were not all in the scene when the device was lost'
+        : `${Math.round(c.sinceLast)} ms after the last loss: reasons ${reasonsNow}, onReady ${readyCount.current} times`)
 }
 
 export default function DeviceLossSection({ ctx, finish }: StressSectionProps) {
