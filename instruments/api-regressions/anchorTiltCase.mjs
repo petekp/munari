@@ -5,7 +5,7 @@
 // matrix3d, and a paint read under a tilt reads `unmeasured`
 // (decisions.md #136). A scope that treats that paint as incomplete clears the
 // committed set, and every `Surface.Anchor` unmounts its children until a paint
-// is read flat. Knobs' 22 anchored pieces sit on that path.
+// is read flat.
 //
 // The case rides flat first, so a set is committed from an unposed read, then
 // tilts the mesh, recolors the content and sweeps its width. The canvas centre
