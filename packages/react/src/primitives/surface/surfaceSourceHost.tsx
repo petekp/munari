@@ -51,15 +51,12 @@ import {
   type SurfaceSourceRuntime,
 } from './surfaceSourceRuntime'
 import { surfaceChromeElement } from './surfaceChromeElement'
+import { markSourceRoot } from './surfaceElementParts'
 import {
   SurfaceOutwardContent,
   createSurfaceOutwardContentStore,
 } from './surfaceOutwardContent'
 
-/** Marks the parked container, for probes and the authoring contract. */
-const SOURCE_HOST_ATTRIBUTE = 'data-munari-source-host'
-/** Marks which copy of the source tree an instance root is. */
-const INSTANCE_ATTRIBUTE = 'data-munari-instance'
 /** The Surface this container captures for, when it was given a name. */
 const SURFACE_NAME_ATTRIBUTE = 'data-munari-surface'
 /** Which part of a multi-part Surface this container is. */
@@ -416,8 +413,7 @@ export function SurfaceSourceHost({
 function createCaptureContainer(): HTMLElement {
   const node = document.createElement('div')
   node.className = 'ui-root'
-  node.setAttribute(SOURCE_HOST_ATTRIBUTE, '')
-  node.setAttribute(INSTANCE_ATTRIBUTE, 'source')
+  markSourceRoot(node)
   // Declare the size rather than let layout find it. `drawElementImage`
   // rasterizes an element at its own layout box, and a container whose
   // children are `position: fixed` — every portaled layer — contributes

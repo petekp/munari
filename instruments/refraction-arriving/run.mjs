@@ -6,9 +6,9 @@
 // shows two documents, and at most one of them is presented at a time. While
 // the drop is open neither is, and the arriving document is a live capture the
 // shader samples by handle. The runtime marks the leaving document's page slot
-// `[data-gpu-page-slot]` and hides it while the scene presents; it never sets
-// the core binding's `data-munari-source-host`, and its live nodes sit in a
-// parked capture subtree, away from where they are drawn (decisions/lab.md).
+// `[data-gpu-page-slot]` and hides it while the scene presents, and its live
+// nodes sit in a parked capture subtree, away from where they are drawn
+// (decisions/lab.md).
 // Three claims hold the scene up, and all three fail silently:
 //
 //   1. The arriving document keeps painting while it is only being

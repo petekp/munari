@@ -4,10 +4,10 @@
 //
 // Each entry names the control and a selector for it. The gate measures the
 // first copy shown on top. Content parked on a Surface has no box on the
-// page, so a control a demo parks says where it is drawn: `plane` names the
-// Surface whose flat mesh draws it, and the gate projects the control's centre
-// through that mesh; `flat` names the parked root and the page element a flat
-// /gpu Surface draws it over. Tear planner parks its sheet only on snapDOM.
+// page. A control parked on a core-binding Surface says where it is drawn:
+// `plane` names the Surface whose flat mesh draws it, and the gate projects
+// the control's centre through that mesh. A /gpu Surface draws its parked root
+// over its page slot, which the gate finds on its own.
 // Selection has no control besides the shared Tweaks button; its interaction
 // is selecting text.
 //
@@ -15,7 +15,6 @@
 // A demo added there and not here fails the gate.
 
 const KNOBS = { source: 'knobs-panel', mesh: 'knobs-panel-surface' }
-const TEAR_SHEET = { root: 'article.tp-sheet', slot: '.tp-layer[data-top]' }
 
 export const DEMO_CONTROLS = {
   genie: [
@@ -58,8 +57,8 @@ export const DEMO_CONTROLS = {
     { name: 'turn to note', sel: 'button.rn-placeholder' },
   ],
   'tear-planner': [
-    { name: 'task checkbox', sel: 'input.tp-check:not(:disabled)', flat: TEAR_SHEET },
-    { name: 'task field', sel: 'input.tp-task', flat: TEAR_SHEET },
+    { name: 'task checkbox', sel: 'input.tp-check:not(:disabled)' },
+    { name: 'task field', sel: 'input.tp-task' },
     { name: 'tear off', sel: 'button.tp-tear' },
   ],
 }

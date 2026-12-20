@@ -308,16 +308,13 @@ describe('import syntax', () => {
 
 describe('instrument markers', () => {
   const scenesDir = join(ROOT, 'apps/lab/src/scenes')
-  const coreOnlyMarker = /data-munari-source-host|data-engine/
+  // Both bindings mark a Surface's source root with `data-munari-source-host`
+  // (surfaceElementParts.ts), so only the engine attribute is core-only.
+  const coreOnlyMarker = /data-engine/
 
   // Instruments that name a /gpu scene and a core-only marker on purpose. Each
   // must still be flagged, so a fixed file leaves the list.
-  const intentionalCoreReads = new Map<string, string>([
-    [
-      join('instruments', 'lab-interactions', 'detail-motion.mjs'),
-      'its unroll candidate runs on the core binding (the lazy CandidatesThreeBench) while the copy candidate runs on /gpu',
-    ],
-  ])
+  const intentionalCoreReads = new Map<string, string>()
 
   function resolveSource(from: string, spec: string): string | null {
     if (!spec.startsWith('.')) return null
@@ -391,7 +388,8 @@ describe('instrument markers', () => {
   it('flags an instrument that names a /gpu scene and a marker only the core binding sets', () => {
     const flagged = (source: string) => gpuScenesWithCoreMarker(source, 'probe.mjs', scenes, gpuScenes)
     expect(flagged("await page.goto(base + '/?scene=refraction&bare'); await page.waitForSelector('canvas[data-engine]')")).toEqual(['refraction'])
-    expect(flagged("await page.goto(`/?scene=${scene}&bare`); document.querySelector('[data-munari-source-host]'); await go('material-finishes')")).toEqual(['material-finishes'])
+    expect(flagged("await page.goto(`/?scene=${scene}&bare`); document.querySelector('canvas[data-engine]'); await go('material-finishes')")).toEqual(['material-finishes'])
+    expect(flagged("await page.goto(base + '/?scene=refraction&bare'); document.querySelector('[data-munari-source-host]')")).toEqual([])
     expect(flagged("await page.goto(base + '/?scene=refraction&bare'); document.querySelector('[data-gpu-page-slot]')")).toEqual([])
     expect(flagged("await page.goto(base + '/?scene=crystal&bare'); await page.waitForSelector('canvas[data-engine]')")).toEqual([])
     expect(flagged("// ?scene=refraction waits for canvas[data-engine]\nawait page.goto(base)")).toEqual([])

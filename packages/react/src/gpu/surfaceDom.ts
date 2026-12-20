@@ -22,6 +22,7 @@ import {
 } from '@munari/core'
 import type { CanvasViewport } from '../primitives/surface/canvasViewport'
 import type { PageTarget } from '../primitives/pageTarget'
+import { markSourceRoot } from '../primitives/surface/surfaceElementParts'
 import { insertRetained } from '../primitives/retainedMove'
 import { pageBodyStyle, type SurfaceBody } from '../primitives/surface/surfaceBody'
 import type { SurfaceFinish } from '../primitives/surface/surfaceFinish'
@@ -348,8 +349,21 @@ const isServerSnapshot = () => false
 
 /** SSR + hydration-safe capture root: null during SSR and hydration, synchronous on CSR mount. */
 export function useCaptureRoot(): HTMLDivElement | null {
+  return useClientElement(makeCaptureRoot)
+}
+
+/** `useCaptureRoot` for a Surface: the root carries the marker both bindings put on a Surface's source root. */
+export function useSurfaceSourceRoot(): HTMLDivElement | null {
+  return useClientElement(makeSurfaceSourceRoot)
+}
+
+function useClientElement(make: () => HTMLDivElement): HTMLDivElement | null {
   const ready = useSyncExternalStore(noopSubscribe, isClientSnapshot, isServerSnapshot)
-  return useMemo(() => (ready ? makeCaptureRoot() : null), [ready])
+  return useMemo(() => (ready ? make() : null), [ready, make])
+}
+
+function makeSurfaceSourceRoot(): HTMLDivElement {
+  return markSourceRoot(makeCaptureRoot())
 }
 
 /** Resolves live capture intent (`refresh`, `liveFallback`) + viewport proximity residency. */

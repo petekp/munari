@@ -35,6 +35,7 @@ import {
 } from './surface/surfaceHtmlSupport'
 export type { SceneSurfaceHTMLProps, SurfaceHTMLProps } from './surface/surfaceHtmlSupport'
 import { surfaceChromeElement } from './surface/surfaceChromeElement'
+import { markSourceRoot } from './surface/surfaceElementParts'
 import { validateSurfaceSize } from './surface/surfaceSize'
 import { watchSurfacePlacement } from './surface/surfacePlacement'
 import { watchPageCopyChanges } from './surface/pageCopyChanges'
@@ -80,7 +81,7 @@ function SurfaceHTML({ children, part: partId = DEFAULT_PART, size, resolution, 
   const blocked = usePartSupport(root.reportSupport, partId, live, liveFallback, reason)
   const [captureRoot,setCaptureRoot] = useState<HTMLElement|null>(null)
   const [liveRoot,setLiveRoot] = useState<HTMLElement|null>(null)
-  useLayoutEffect(()=>{const root=document.createElement(Tag);root.style.display='block';root.dataset.munariSourceHost='';root.dataset.munariInstance='source';setCaptureRoot(root)},[Tag])
+  useLayoutEffect(()=>{const root=markSourceRoot(document.createElement(Tag));root.style.display='block';setCaptureRoot(root)},[Tag])
   const [page, setPage] = useState<HTMLElement | null>(null)
   const { lazy, reportNear } = root
   useNearViewport(lazy ? page : null, reportNear)

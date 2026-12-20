@@ -85,6 +85,8 @@ function install(controls) {
     // teapot under its place in the thread. With no copy on top, a canvas
     // drawing the content may relay the press, so the first page copy's
     // centre is still the place to try; with no page copy, a parked one.
+    // Both bindings mark a Surface's parked source root, so a copy inside one
+    // is parked on every capture engine.
     locate(name) {
       const control = controls.find((c) => c.name === name)
       const shown = [...document.querySelectorAll(control.sel)].filter((el) => el.getClientRects().length > 0)
@@ -94,18 +96,12 @@ function install(controls) {
         const box = el.getBoundingClientRect()
         return { parked: false, x: box.left + box.width / 2, y: box.top + box.height / 2 }
       }
-      const inView = ({ x, y }) => x >= 0 && y >= 0 && x < innerWidth && y < innerHeight
-      // The /gpu binding parks content off-screen in a container it does not
-      // mark, so a copy scrolling cannot bring into view counts as parked.
-      const reachable = []
       for (const el of onPage) {
         const centre = centreOf(el)
-        if (!inView(centre)) continue
-        reachable.push(centre)
         const top = document.elementFromPoint(centre.x, centre.y)
         if (top && (el.contains(top) || top.closest('label')?.control === el)) return centre
       }
-      if (reachable.length) return reachable[0]
+      if (onPage.length) return centreOf(onPage[0])
       return shown.length ? { parked: true } : null
     },
     // The control a pointer move reached. A Surface can hold more than one
@@ -129,23 +125,26 @@ function install(controls) {
   }
 }
 
-// The centre of a parked control on screen. `flat` names the parked root and
-// the page element a flat /gpu Surface draws it over, at the root's scale; the
-// binding parks the root inside that element.
-// `plane` names the Surface host and the flat mesh it is drawn on, the same
-// projection as lab-interactions' sourcePoint.
-function projectParked({ sel, plane, flat }) {
-  if (flat) {
-    const slot = document.querySelector(flat.slot)
-    const target = [...(slot?.querySelectorAll(sel) ?? [])].find((el) => el.closest(flat.root))
-    const root = target?.closest(flat.root)
-    if (!root || !slot) return null
-    const rootBox = root.getBoundingClientRect()
-    const slotBox = slot.getBoundingClientRect()
-    const box = target.getBoundingClientRect()
-    if (rootBox.width <= 0 || slotBox.width <= 0) return null
-    const scale = slotBox.width / rootBox.width
-    return { x: slotBox.left + (box.left + box.width / 2 - rootBox.left) * scale, y: slotBox.top + (box.top + box.height / 2 - rootBox.top) * scale }
+// The centre of a parked control on screen. `plane` names the Surface host and
+// the flat mesh it is drawn on, the same projection as lab-interactions'
+// sourcePoint. Without one, the control's parked root must sit in a /gpu
+// Surface element, whose scene draws the root over the element's page slot at
+// rest (gpuPage.mjs). A copy inside an inert subtree takes no input, so the
+// first other copy is projected.
+function projectParked({ sel, plane }) {
+  if (!plane) {
+    for (const target of document.querySelectorAll(sel)) {
+      const root = target.closest('[data-munari-source-host]')
+      const slot = root?.closest('[data-munari-surface-element]')?.querySelector(':scope > [data-gpu-page-slot]')
+      if (!slot || target.closest('[inert]')) continue
+      const rootBox = root.getBoundingClientRect()
+      const slotBox = slot.getBoundingClientRect()
+      const box = target.getBoundingClientRect()
+      if (rootBox.width <= 0 || slotBox.width <= 0) return null
+      const scale = slotBox.width / rootBox.width
+      return { x: slotBox.left + (box.left + box.width / 2 - rootBox.left) * scale, y: slotBox.top + (box.top + box.height / 2 - rootBox.top) * scale }
+    }
+    return null
   }
   const host = document.querySelector(`[data-munari-source-host][data-munari-surface="${plane.source}"]`)
   const target = host?.querySelector(sel)
@@ -221,10 +220,9 @@ async function measureDemo(browser, engine, demo, viewport) {
       if (!where) { problems.push(`${control.name}: not shown`); continue }
       let centre = where
       if (where.parked) {
-        if (!control.plane && !control.flat) { problems.push(`${control.name}: parked on a Surface the list gives no plane or flat mapping for`); continue }
         if (control.plane) await waitForSurfaceInput(page, control.plane.mesh)
         centre = await page.evaluate(projectParked, control)
-        if (!centre) { problems.push(`${control.name}: its Surface mesh could not be projected`); continue }
+        if (!centre) { problems.push(`${control.name}: parked, and ${control.plane ? 'its Surface mesh could not be projected' : 'no /gpu page slot shows where it is drawn'}`); continue }
       }
       await sleep(100)
       if ((await hitAt(page, centre.x, centre.y, true)) !== control.name) {

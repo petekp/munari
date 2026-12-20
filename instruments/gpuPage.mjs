@@ -5,7 +5,7 @@
 // and its box is where the scene draws it. The live content then sits in a
 // parked capture subtree under the canvas, away from where it is drawn, so its
 // own rect and its `visibility` say nothing about the scene (decisions/lab.md).
-// The core binding's `data-munari-source-host` is never set on this runtime.
+// The parked root carries `data-munari-source-host`, as on the core binding.
 //
 // A missing or renamed marker throws. An instrument that read "no slot" as
 // "not presented" would wait out its timeout, or pass on the page's own copy.

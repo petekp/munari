@@ -20,7 +20,7 @@ import { captureAvailable, readinessSettled, setParkedHittable } from '@munari/c
 import {
   buildSurfaceSlotStyle, dockSourceHost, liveRootStyle,
   resolveBleed, resolveRenderOrder,
-  useCaptureRoot, useIsoLayoutEffect as useIsoEffect, useSurfaceResidency,
+  useIsoLayoutEffect as useIsoEffect, useSurfaceResidency, useSurfaceSourceRoot,
   type SurfaceProps,
 } from './surfaceDom'
 import { useFinishModule, useSceneShadow } from './surfaceModuleLoaders'
@@ -85,7 +85,7 @@ export function useSurfaceView<TUniforms = Record<string, never>>({
   const [boundaryEl, setBoundaryEl] = useState<HTMLDivElement | null>(null)
   const [dockEl, setDockEl] = useState<HTMLDivElement | null>(null)
   const [liveRoot, setLiveRoot] = useState<HTMLDivElement | null>(null)
-  const captureRoot = useCaptureRoot()
+  const captureRoot = useSurfaceSourceRoot()
 
   usePageTargetAttachment(exclusive ? target : undefined, boundaryEl, pageEl, false)
 

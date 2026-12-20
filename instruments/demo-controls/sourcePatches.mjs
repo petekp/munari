@@ -6,9 +6,16 @@
 //
 // FAULT=untabbable takes Tear planner's Tear off button out of the Tab order.
 // The gate must report that Tab never reaches it.
+//
+// FAULT=unmarked-source leaves the /gpu Surface's source root without
+// `data-munari-source-host`. On snapDOM the gate then takes Tear planner's
+// parked sheet for page content, points at it off-screen, and must report that
+// the pointer misses its controls. On html-in-canvas the parked canvas rides
+// over the scene, so the sheet is still reachable there.
 export const faults = {
   'small-grip': { about: "the Review notes grip takes presses only across the 12 x 8 px it draws" },
   untabbable: { about: "Tear planner's Tear off button has tabIndex -1" },
+  'unmarked-source': { about: "the /gpu Surface's source root carries no data-munari-source-host" },
 }
 
 export const sourcePatches = [
@@ -28,6 +35,15 @@ export const sourcePatches = [
       marker: '<button type="button" className="tp-tear" ',
       replacement: '<button type="button" className="tp-tear" tabIndex={-1} ',
       when: ({ fault }) => fault === 'untabbable',
+    }],
+  },
+  {
+    probe: 'demo-controls',
+    file: 'packages/react/src/gpu/surfaceDom.ts',
+    edits: [{
+      marker: 'return markSourceRoot(makeCaptureRoot())',
+      replacement: 'return makeCaptureRoot()',
+      when: ({ fault }) => fault === 'unmarked-source',
     }],
   },
 ]
