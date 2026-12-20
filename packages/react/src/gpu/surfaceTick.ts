@@ -25,7 +25,6 @@ import {
 import { applyStorePixelSnap, snapStorePose, storeContent } from './surfacePixelSnap'
 import { landingCover, landingPageBox, landingShown } from './surfaceLanding'
 import type { RevealSection } from './surfaceRevealContext'
-import { crossingStatusChanged } from './surfaceStatus'
 import { recordPresentation, showsCurrentCapture } from './surfacePassEvidence'
 import { footprintRect } from '../primitives/elementFootprint'
 import type { SurfaceRuntime } from './surfaceRuntimeTypes'
@@ -395,14 +394,14 @@ export function advanceAndTickSurface<T>(tick: SurfaceTick<T>, capture: SurfaceC
   const nextCrossing = stepCrossingAtFrameStart(tick, presentation?.material ?? null, tex)
   const crossed = nextCrossing !== surface.crossing
   if (crossed) {
-    const prev = surface.crossing
-    const prevPhase = prev.phase
+    const prevPhase = surface.crossing.phase
+    const wasTransitioning = surface.transitioning()
     surface.crossing = nextCrossing
-    if (crossingStatusChanged(prev, nextCrossing)) surface.publishStatus()
     if (nextCrossing.phase === 'page' && prevPhase === 'landing') {
       surface.enterPage()
       surface.syncDomHold()
     }
+    if (surface.transitioning() !== wasTransitioning) surface.publishStatus()
   }
   // A claim can end on state no crossing change marks, such as a lift's capture wait or a landing wait a cull cleared.
   surface.reconcileWorkClaim()

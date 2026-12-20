@@ -13,7 +13,7 @@ import { finishBody } from '../primitives/surface/surfaceBody'
 import { useSurfaceDevicePixelRatio } from '../primitives/surface/surfaceDevicePixelRatio'
 import { usePageSlotDeviceGrid } from '../primitives/surface/surfacePageSlotDeviceGrid'
 import { useCopyCounterBalance } from '../primitives/surface/useCopyCounterBalance'
-import { crossingUnsettled, materialFailed, resolveGpuSurfaceStatus, useSurfaceStatusReporter, type SurfaceStatusObservation } from './surfaceStatus'
+import { materialFailed, resolveGpuSurfaceStatus, useSurfaceStatusReporter, type SurfaceStatusObservation } from './surfaceStatus'
 import { noteBrowserRefusalChange, registerBrowserRefusal } from './browserRefusal'
 import { hostInternals, useSurfaceGpuHost } from './host'
 import { captureAvailable, readinessSettled, setParkedHittable } from '@munari/core'
@@ -121,14 +121,14 @@ export function useSurfaceView<TUniforms = Record<string, never>>({
       requested: inScene,
       presentation: surface.presented,
       sceneReady: readinessSettled(surface.readiness),
-      isTransitioning: crossingUnsettled({ inScene: surface.headedToScene(), pageHeld: surface.pageHeld, crossing: surface.crossing }, exclusive),
+      isTransitioning: surface.transitioning(),
       refusal: surface.refusal,
       residency: residencyReason,
       renderer: hostInternals.get(host)?.rendererStatus ?? 'canvas-missing',
       materialFailed: materialFailed(surface.gpu.materialSlot, finishUnavailable),
       copyBehind: surface.copy?.behind ?? false,
     }
-  }, [surface, exclusive, host, inScene, residencyReason, finishUnavailable])
+  }, [surface, host, inScene, residencyReason, finishUnavailable])
   const publishStatus = useSurfaceStatusReporter(readStatus, notifyStatus)
   // A render React discards, such as a suspended transition's, must not reach the runtime.
   useIsoEffect(() => {

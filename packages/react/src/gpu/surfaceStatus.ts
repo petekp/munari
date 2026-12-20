@@ -8,7 +8,7 @@
 // while the Surface is asked into the scene and still shows its page.
 
 import { useCallback, useRef } from 'react'
-import { captureAvailable, captureEngine, type CrossingState } from '@munari/core'
+import { captureAvailable, captureEngine } from '@munari/core'
 import { useIsoLayoutEffect } from '../primitives/useIsoLayoutEffect'
 import {
   isSurfaceWaitCode, sameSurfaceStatus, surfaceStatus,
@@ -49,13 +49,6 @@ interface CrossingFacts {
 export function crossingUnsettled({ inScene, pageHeld, crossing }: CrossingFacts, exclusive: boolean): boolean {
   const holdSettled = !exclusive || pageHeld !== inScene
   return inScene ? crossing.ramp < 1 || !holdSettled : crossing.ramp > 0 || !holdSettled
-}
-
-const rampSettled = (ramp: number) => ramp === 0 || ramp === 1
-
-/** Can this crossing step change `isTransitioning`? Only a phase change or a ramp reaching or leaving an end can. */
-export function crossingStatusChanged(prev: CrossingState, next: CrossingState): boolean {
-  return next.phase !== prev.phase || rampSettled(next.ramp) !== rampSettled(prev.ramp)
 }
 
 type StatusCallback = (status: SurfaceStatus) => void

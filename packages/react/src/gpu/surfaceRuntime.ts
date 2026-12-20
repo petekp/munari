@@ -23,7 +23,7 @@ import { hostInternals, type GpuHost, type HostInternal, type PageHold, type Reg
 import { mat4Identity } from './math'
 import { dockSourceHost } from './surfaceDom'
 import { createLandingWait } from './landingWait'
-import { materialFailed } from './surfaceStatus'
+import { crossingUnsettled, materialFailed } from './surfaceStatus'
 import { createSurfaceGpuState, createSurfaceHoldState, releaseHeldPage } from './surfaceResources'
 import type { SurfaceRenderInputs, SurfaceRuntime } from './surfaceRuntimeTypes'
 import type { SurfaceViewPresentation } from '../primitives/surface/surfaceStatus'
@@ -308,6 +308,10 @@ export function createSurfaceRuntime<T>(id: string, inputs: SurfaceRenderInputs<
     headedToScene() {
       const { drawInScene, finishUnavailable } = surface.inputs.props
       return surface.inScene && !(drawInScene && materialFailed(surface.gpu.materialSlot, finishUnavailable))
+    },
+
+    transitioning() {
+      return crossingUnsettled({ inScene: surface.headedToScene(), pageHeld: surface.pageHeld, crossing: surface.crossing }, surface.props.exclusive)
     },
 
     materialChanged() {

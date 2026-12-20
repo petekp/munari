@@ -96,6 +96,8 @@ export interface SurfaceRuntime<T> {
    * (decisions.md #111).
    */
   headedToScene(): boolean
+  /** Whether the Surface is still moving toward where it was asked to be: its status's `isTransitioning`. */
+  transitioning(): boolean
   /** Whether the Surface is on a host's canvas: false between leaving one host and joining the next, and after unmount. */
   mounted: boolean
   /** Whether the Surface's content stays in the document: false once React unmounts the Surface. */
