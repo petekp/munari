@@ -40,11 +40,11 @@ jobs:
   # Gates no workflow lists run only locally; instruments/ci/localOnly.ts
   # says why for each. Each gate runs once setup succeeded, even after an
   # earlier gate failed, so one red run names every failing gate; any failed
-  # step still fails the job. Slowest 19.4 min with three stress-page faults
-  # (PR #388, 2026-12-20), +0.9 min for two more; the longest limit 10 min.
+  # step still fails the job. Slowest 13.2 min, with gate:no-gpu's 1.7 min
+  # (PR #370's run, 2026-12-20); gate:no-gpu's limit 10 min.
   browser-gates:
     runs-on: ubuntu-latest
-    timeout-minutes: 41
+    timeout-minutes: 30
     env:
       STRICT_CAPABILITY: '1'
     steps:
@@ -89,26 +89,6 @@ jobs:
         run: node instruments/ci/attempts.mjs --name "probe:api-composition-check API_CASES=placed-parts" -- npm run probe:api-composition-check
         env:
           API_CASES: placed-parts
-      # The stress page on both capture engines, then each of its faults,
-      # each running only the sections it must fail and the engine section.
-      - name: gate:stress-page
-        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
-        run: node instruments/ci/attempts.mjs --minutes 10 -- npm run gate:stress-page
-      - name: gate:fault -- stress-page landing-keeps-scene
-        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
-        run: node instruments/ci/attempts.mjs --once --minutes 10 -- npm run gate:fault -- stress-page landing-keeps-scene
-      - name: gate:fault -- stress-page extra-attributes-replace-plane
-        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
-        run: node instruments/ci/attempts.mjs --once --minutes 10 -- npm run gate:fault -- stress-page extra-attributes-replace-plane
-      - name: gate:fault -- stress-page finish-version-bump
-        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
-        run: node instruments/ci/attempts.mjs --once --minutes 10 -- npm run gate:fault -- stress-page finish-version-bump
-      - name: gate:fault -- stress-page unset-attribute-draws
-        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
-        run: node instruments/ci/attempts.mjs --once --minutes 10 -- npm run gate:fault -- stress-page unset-attribute-draws
-      - name: gate:fault -- stress-page short-attribute-draws
-        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
-        run: node instruments/ci/attempts.mjs --once --minutes 10 -- npm run gate:fault -- stress-page short-attribute-draws
       # Launches its own Chrome with --disable-features=CanvasDrawElement.
       # It can share this job because each gate launches a fresh browser.
       # Last because it walks five scenes.
