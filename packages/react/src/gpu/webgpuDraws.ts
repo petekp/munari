@@ -15,6 +15,15 @@
 // nothing, and the stress page saw 0 of 21 finishes answer the key light
 // (gate:stress-page, m2, 2026-12-20).
 //
+// A draw whose material declares a location the scene has not set encodes
+// nothing. It used to skip that buffer and draw anyway, so it read what an
+// earlier draw in the pass had bound there, another Surface's attribute
+// sized for another plane, or, as the pass's first draw, failed validation
+// and took the whole frame's command buffer with it: fisheyeLens mounted
+// with no `setExtraAttribute` raised 855 validation errors and blanked every
+// Surface on the stress page (gate:stress-page, m2, 2026-12-19;
+// decisions.md #137).
+//
 // Ownership: `./webgpu` owns the device, the passes and submission; this
 // module owns what each draw item encodes into a pass.
 
@@ -22,9 +31,11 @@ import type { RevealAdmission, RevealSection } from './surfaceRevealContext'
 import { withholdLandings, type LandingDraw } from './surfaceLanding'
 import { submittedDepth } from './surfacePipelineDepth'
 import type { GpuDrawItem, GpuPassReceipt } from './gpuDrawTypes'
+import { bindExtraAttributes, extraAttributesSet } from './surfacePlane'
 
 export function drawBindings(item: GpuDrawItem) {
   if (!item.view || item.geometry.indexCount < 3) return null
+  if (!extraAttributesSet(item.geometry, item.material.extraLocations)) return null
   const pipe = item.material.pipelineFor(item.colorWrite)
   if (!pipe) return null
   const bg = item.material.ensureBindGroup(item.view, item.sampler)
@@ -142,11 +153,7 @@ export function encodeDrawItem(
   }
   pass.setVertexBuffer(0, item.geometry.posBuffer)
   pass.setVertexBuffer(1, item.geometry.uvBuffer)
-  const locations = item.material.extraLocations
-  for (let index = 0; locations && index < locations.length; index++) {
-    const buf = item.geometry.extraBuffers.get((locations[index] ?? 0) - 2)
-    if (buf) pass.setVertexBuffer(2 + index, buf)
-  }
+  bindExtraAttributes(pass, item.geometry, item.material.extraLocations)
   pass.setIndexBuffer(item.geometry.indexBuffer, 'uint32')
   pass.drawIndexed(item.geometry.indexCount)
   return { colorWritten: item.colorWrite, triangles: Math.floor(item.geometry.indexCount / 3), depth: submittedDepth(pipe) }

@@ -22,6 +22,7 @@ import {
 } from './webgpu'
 import type { SurfaceVertexStage } from './gpuDrawTypes'
 import { frameBindGroups } from './gpuGeometry'
+import { attributesKey, manifestVertexLayout } from './manifestVertexLayout'
 import { GPU_BUFFER_USAGE_COPY_DST, GPU_BUFFER_USAGE_UNIFORM, GPU_COLOR_WRITE_ALL } from './gpuConstants'
 
 const maskFragCache = new WeakMap<GPUDevice, GPUShaderModule>()
@@ -224,10 +225,9 @@ export function compileManifestPipelines<TValues>(
   renderer: GpuRenderer, manifest: MaterialManifest<TValues>, { cacheKey, label, group1Layout }: ManifestProgramSpec,
 ): ManifestPipelines {
   const { device, format } = renderer
-  const vertexBuffers: GPUVertexBufferLayout[] = manifest.attributes.map((attr) => ({
-    arrayStride: attr.stride,
-    attributes: [{ shaderLocation: attr.location, offset: 0, format: attr.format }],
-  }))
+  const layout = manifestVertexLayout(manifest)
+  const { fault } = layout
+  const vertexBuffers = [...layout.buffers]
   let colorPipe: GPURenderPipeline | null = null
   let warmPipe: GPURenderPipeline | null = null
   let shadowMaskPipe: GPURenderPipeline | null = null
@@ -275,7 +275,9 @@ export function compileManifestPipelines<TValues>(
       return { color, warm }
     })
 
-  const pipes = group1Layout instanceof Promise ? group1Layout.then(compile) : compile(group1Layout)
+  const pipes = fault
+    ? Promise.reject(new Error(`Material manifest "${manifest.name}": ${fault}`))
+    : group1Layout instanceof Promise ? group1Layout.then(compile) : compile(group1Layout)
   const ready = (
     manifest.needsBackdrop
       ? Promise.all([pipes, renderer.prepareBackdropBlur()]).then(([compiled]) => compiled)
@@ -343,15 +345,13 @@ function buildManifestMaterial<TValues>(
 ): ManifestMaterial<TValues> {
   const { device, format } = renderer
   const customBuffer = uniforms?.buffer ?? null
-  const extraLocations = manifest.attributes
-    .filter((attr) => attr.location >= 2)
-    .map((attr) => attr.location)
+  const { extraLocations } = manifestVertexLayout(manifest)
 
   const staticSpecs = manifest.staticTextures ?? []
   const staticKey = staticSpecs
     .map((s) => `${s.cacheKey}@${s.textureBinding}:${s.samplerBinding ?? ''}`)
     .join(';')
-  const attrKey = manifest.attributes.map((a) => `${a.location}:${a.format}:${a.stride}`).join(',')
+  const attrKey = attributesKey(manifest.attributes)
   const cacheKey = `${manifest.name}|${manifest.vertexEntry ?? ''}|${manifest.fragmentEntry ?? ''}|${manifest.cullMode}|${String(manifest.depthWrite)}|${String(manifest.depthTest)}|${Boolean(customBuffer)}|${staticKey}|${Boolean(manifest.needsBackdrop)}|${attrKey}|${format}|${manifest.wgsl}`
 
   let built = false
@@ -439,7 +439,7 @@ export function manifestDriverMeta(manifest: ManifestMetaSource): ManifestDriver
   return {
     sampleViewFormat: manifest.sampleViewFormat ?? 'rgba8unorm-srgb',
     needsBackdrop: Boolean(manifest.needsBackdrop),
-    attributesKey: manifest.attributes.map((a) => `${a.location}:${a.format}:${a.stride}`).join(','),
+    attributesKey: attributesKey(manifest.attributes),
   }
 }
 

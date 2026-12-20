@@ -40,6 +40,7 @@ import {
 import { GPU_BUFFER_USAGE_COPY_DST, GPU_BUFFER_USAGE_UNIFORM, GPU_COLOR_WRITE_ALL, GPU_SHADER_STAGE_FRAGMENT, GPU_TEXTURE_USAGE_RENDER_ATTACHMENT, GPU_TEXTURE_USAGE_TEXTURE_BINDING } from './gpuConstants'
 import { createUniformWriter } from './gpuUniformWriter'
 import { buildPlanarShadowMatrix, computeCropBounds, writeOrthoZeroToOne } from './surfaceSilhouetteProjection'
+import { bindExtraAttributes, extraAttributesSet } from './surfacePlane'
 
 const MASK_SIZE = 128
 
@@ -93,6 +94,11 @@ function createKeptMask() {
   }
 }
 
+
+/** The extra attribute locations the card's own vertex stage reads in the mask: none for the fallback mask. */
+function maskExtraLocations(cardMaterial: GpuMaterial): readonly number[] | undefined {
+  return shaderShadowMask(cardMaterial) ? cardMaterial.extraLocations : undefined
+}
 export function createSilhouetteShadow(renderer: GpuRenderer, invalidate: () => void = () => {}): SilhouetteShadowHandle {
   const { device } = renderer
   let disposed = false
@@ -323,6 +329,8 @@ export function createSilhouetteShadow(renderer: GpuRenderer, invalidate: () => 
       if (!maskPipe) return null
       const extras = shaderMask?.bindGroups()
       if (extras === null) return null
+      const extraLocations = maskExtraLocations(params.cardMaterial)
+      if (!extraAttributesSet(params.cardGeo, extraLocations)) return null
 
       const [minX, maxX, minY, maxY] = computeCropBounds(
         params.size,
@@ -397,7 +405,6 @@ export function createSilhouetteShadow(renderer: GpuRenderer, invalidate: () => 
 
       const maskBg = cachedMaskBg
       const cardGeo = params.cardGeo
-      const locs = usingManifestMask ? params.cardMaterial.extraLocations : undefined
       const needsBackdrop = usingManifestMask && Boolean(params.cardMaterial.needsBackdrop)
       keptMask.update(maskPipe, cardGeo, uniformsWritten, usingManifestMask)
 
@@ -413,10 +420,7 @@ export function createSilhouetteShadow(renderer: GpuRenderer, invalidate: () => 
         if (needsBackdrop) p0.setBindGroup(2, renderer.dummyBackdropBindGroup)
         p0.setVertexBuffer(0, cardGeo.posBuffer)
         p0.setVertexBuffer(1, cardGeo.uvBuffer)
-        for (let index = 0; locs && index < locs.length; index++) {
-          const buf = cardGeo.extraBuffers.get((locs[index] ?? 0) - 2)
-          if (buf) p0.setVertexBuffer(2 + index, buf)
-        }
+        bindExtraAttributes(p0, cardGeo, extraLocations)
         p0.setIndexBuffer(cardGeo.indexBuffer, 'uint32')
         p0.drawIndexed(cardGeo.indexCount)
         p0.end()

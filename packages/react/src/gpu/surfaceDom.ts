@@ -119,7 +119,8 @@ export interface SurfaceFrameContext<TUniforms = never> {
   /**
    * Sets the per-vertex data a Material Manifest reads at `@location(slot + 2)`.
    * The Surface keeps it across material changes; a material that declares no
-   * such location draws without it.
+   * such location draws without it, and one that declares it draws nothing
+   * until it is set (decisions.md #137).
    */
   setExtraAttribute(slot: number, data: Float32Array<ArrayBuffer>): void
   setUniforms(values: TUniforms): void

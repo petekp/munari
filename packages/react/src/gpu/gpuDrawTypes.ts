@@ -52,7 +52,8 @@ export interface GpuMaterial {
   /**
    * The `@location`s past uv the vertex stage reads, in the order of the
    * pipeline's vertex buffers 2, 3, …. The draw feeds each one from the extra
-   * attribute a scene set as slot `location - 2`. Undefined reads none.
+   * attribute a scene set as slot `location - 2`, and encodes nothing while one
+   * is unset (decisions.md #137). Undefined reads none.
    */
   readonly extraLocations?: readonly number[]
   readonly writeCustomUniforms: (data: Float32Array<ArrayBuffer>) => void

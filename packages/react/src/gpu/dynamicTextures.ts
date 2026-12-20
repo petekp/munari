@@ -60,6 +60,7 @@ import {
   type ManifestDriver,
   type MaterialManifest,
 } from './manifest'
+import { manifestVertexLayout } from './manifestVertexLayout'
 import { dockSourceHost, uploadNewPaint, useCaptureRoot, useIsoLayoutEffect, type PaintUploadState } from './surfaceDom'
 import {
   boundSlot,
@@ -125,7 +126,7 @@ export function createDynamicManifestDriver<TValues, TBoxField extends SurfaceBo
   function buildMaterial(renderer: GpuRenderer, uniforms: ManifestUniformBuffer<TValues> | null): GpuMaterial {
     const { device, format } = renderer
     const dynCache = getDynamicCache(renderer)
-    const extraLocations = manifest.attributes.filter(attr => attr.location >= 2).map(attr => attr.location)
+    const { extraLocations } = manifestVertexLayout(manifest)
     const fallbackMat = fallbackDriver?.factory.create(renderer) ?? null
     const releaseFallback = fallbackMat && retainGpuMaterial(fallbackMat)
     try {

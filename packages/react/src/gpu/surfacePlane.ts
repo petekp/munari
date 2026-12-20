@@ -112,6 +112,22 @@ export interface GpuGeometry {
   dispose(): void
 }
 
+/** Whether the scene has set the extra attribute feeding each of `locations`, as slot `location - 2`. */
+export function extraAttributesSet(geometry: Pick<GpuGeometry, 'extraBuffers'>, locations: readonly number[] | undefined): boolean {
+  if (!locations) return true
+  for (const location of locations) {
+    if (!geometry.extraBuffers.has(location - 2)) return false
+  }
+  return true
+}
+
+/** Binds `locations`, in order, at the material's vertex buffers 2, 3, …, each from the extra attribute a scene set as slot `location - 2`. */
+export function bindExtraAttributes(pass: Pick<GPURenderPassEncoder, 'setVertexBuffer'>, geometry: Pick<GpuGeometry, 'extraBuffers'>, locations: readonly number[] | undefined): void {
+  if (!locations) return
+  let buffer = 2
+  for (const location of locations) pass.setVertexBuffer(buffer++, geometry.extraBuffers.get(location - 2) ?? null)
+}
+
 export function createPlaneGeometry(
   device: GPUDevice,
   width: number,

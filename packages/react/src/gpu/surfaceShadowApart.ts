@@ -50,6 +50,7 @@ import {
 } from './gpuGeometry'
 import type { GpuMaterial } from './gpuDrawTypes'
 import { recordedVertexStage, recordPipelineMeta, unlitSurfaceManifest } from './manifest'
+import { manifestVertexLayout } from './manifestVertexLayout'
 import { dockSourceHost, uploadNewPaint, type PaintUploadState } from './surfaceDom'
 import { cssShadowWeight } from './surfaceShadow'
 import { createSurfacePipeline } from './surfacePipelineDepth'
@@ -143,10 +144,7 @@ function createShadowApartMaterial(renderer: GpuRenderer): ShadowApartMaterial {
       const vertex: GPUVertexState = {
         module,
         entryPoint: 'vsMain',
-        buffers: manifest.attributes.map((attr) => ({
-          arrayStride: attr.stride,
-          attributes: [{ shaderLocation: attr.location, offset: 0, format: attr.format }],
-        })),
+        buffers: [...manifestVertexLayout(manifest).buffers],
       }
       recordPipelineMeta(renderer, cacheKey, { module, layout, bindGroupLayouts: layouts, vertex }, manifest)
       const make = (colorWrite: boolean) =>
