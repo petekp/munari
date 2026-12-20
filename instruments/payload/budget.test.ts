@@ -88,8 +88,9 @@ describe('ceilings and saved sizes', () => {
     expect(savedSizesProblem(saved, 'abc', '25.0.0')).toMatch(/Node 24\.24\.0/)
   })
 
-  it('refuses a saved sizes file without its commit or sizes', () => {
-    expect(() => parseSavedSizes('{"platform":"linux","node":"24","zlib":"1","sizes":{}}')).toThrow(/no commit/)
+  it('refuses a saved sizes file without its commit or with no sizes', () => {
+    expect(() => parseSavedSizes('{"platform":"linux","node":"24","zlib":"1","sizes":{"surface":{"loaded":1,"deferred":2}}}')).toThrow(/no commit/)
     expect(() => parseSavedSizes('{"commit":"abc","platform":"linux","node":"24","zlib":"1"}')).toThrow(/not an object of entries/)
+    expect(() => parseSavedSizes('{"commit":"abc","platform":"linux","node":"24","zlib":"1","sizes":{}}')).toThrow(/hold no entry/)
   })
 })

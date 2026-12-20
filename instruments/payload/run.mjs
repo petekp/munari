@@ -7,13 +7,17 @@
 // than the allowance over the base, unless a growth line accepts that growth,
 // and it fails over its ceiling in budgets.json whatever the lines say.
 //
-// Usage: npm run gate:payload [-- --base <commit>] [--sizes-out <file>]
+// Usage: npm run gate:payload [-- --base <commit>] [--sizes-out <file>] [--no-build-base]
 //   --base       the commit to compare with; the default is the merge base of
 //                HEAD and origin/main. CI passes the main commit a pull
 //                request's merge commit sits on, or the main commit a push
 //                replaced.
 //   --sizes-out  writes the measured sizes there, for CI to save under
 //                payload-sizes-<HEAD sha> (baseSizes.ts).
+//   --no-build-base  fails when no saved sizes serve for the base, in place
+//                of building it. CI runs it against HEAD after saving HEAD's
+//                sizes, so a broken lookup fails there and does not leave
+//                every run building its base unnoticed.
 // Growth lines are read from the messages of the commits in <base>..HEAD.
 //
 // With FAULT_REPORT set it writes a fault report (faultReport.mjs) with one
@@ -31,7 +35,7 @@ import { ciPayloadNodeMajor, nodeParityProblem } from './nodeParity.ts'
 
 const here = fileURLToPath(new URL('.', import.meta.url))
 const repo = join(here, '..', '..')
-const { values: options } = parseArgs({ options: { base: { type: 'string' }, 'sizes-out': { type: 'string' } } })
+const { values: options } = parseArgs({ options: { base: { type: 'string' }, 'sizes-out': { type: 'string' }, 'no-build-base': { type: 'boolean' } } })
 
 const workflow = readFileSync(join(repo, '.github', 'workflows', 'checks-and-capture.yml'), 'utf8')
 const parityProblem = nodeParityProblem(process.versions.node, process.versions.zlib, ciPayloadNodeMajor(workflow))
@@ -72,7 +76,7 @@ if (options['sizes-out']) {
   writeFileSync(options['sizes-out'], `${JSON.stringify(saved, null, 2)}\n`)
 }
 
-const base = await baseSizes(repo, baseCommit, process.versions.node, process.platform)
+const base = await baseSizes(repo, baseCommit, process.versions.node, process.platform, !options['no-build-base'])
 const growth = parseGrowthLines(messagesSince(repo, baseCommit), names)
 
 const cases = []

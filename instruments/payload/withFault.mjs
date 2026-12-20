@@ -37,6 +37,8 @@ function run(command, args, cwd, { capture = false } = {}) {
 }
 
 const git = (args, cwd = repo, options) => run('git', args, cwd, options)
+// CI runners have no git identity, and git refuses to make a commit without one.
+const FAULT_AUTHOR = ['-c', 'user.name=payload fault', '-c', 'user.email=payload-fault@localhost', '-c', 'commit.gpgsign=false']
 const head = git(['rev-parse', 'HEAD'], repo, { capture: true })
 const folder = mkdtempSync(join(tmpdir(), 'munari-payload-fault-'))
 let status = 2
@@ -60,9 +62,9 @@ try {
     writeFileSync(budgetsFile, `${JSON.stringify(budgets, null, 2)}\n`)
   }
 
-  const base = setup.freshBase ? git(['commit-tree', `${head}^{tree}`, '-p', head, '-m', 'payload fault: a base no CI run saved'], repo, { capture: true }) : head
+  const base = setup.freshBase ? git([...FAULT_AUTHOR, 'commit-tree', `${head}^{tree}`, '-p', head, '-m', 'payload fault: a base no CI run saved'], repo, { capture: true }) : head
   const message = [`payload fault ${fault}`, '', ...setup.growthLines].join('\n')
-  git(['-c', 'user.name=payload fault', '-c', 'user.email=payload-fault@localhost', '-c', 'commit.gpgsign=false', 'commit', '--no-verify', '--quiet', '-a', '-m', message], folder)
+  git([...FAULT_AUTHOR, 'commit', '--no-verify', '--quiet', '-a', '-m', message], folder)
 
   const gate = spawnSync(process.execPath, [join(folder, 'instruments', 'payload', 'run.mjs'), '--base', base], { cwd: folder, stdio: 'inherit' })
   status = gate.status ?? 2

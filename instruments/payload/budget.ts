@@ -83,7 +83,9 @@ export function parseSavedSizes(text: string): SavedSizes {
     if (!value) throw new Error(`payload: the saved sizes name no ${name}`)
     return value
   }
-  return { commit: field('commit'), platform: field('platform'), node: field('node'), zlib: field('zlib'), sizes: parseEntrySizes(stored?.sizes, 'the saved sizes') }
+  const sizes = parseEntrySizes(stored?.sizes, 'the saved sizes')
+  if (Object.keys(sizes).length === 0) throw new Error('payload: the saved sizes hold no entry')
+  return { commit: field('commit'), platform: field('platform'), node: field('node'), zlib: field('zlib'), sizes }
 }
 
 /** Why saved sizes cannot serve as the base `commit` under Node `runningNode`, or null when they can. */

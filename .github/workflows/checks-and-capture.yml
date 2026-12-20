@@ -86,8 +86,10 @@ jobs:
   # fetched for the growth lines in the commits since that base, and for the
   # base itself when the gate has to build it. Each run saves its sizes as
   # payload-sizes-<sha>, which later runs read as their base through gh, so
-  # the job reads artifacts (instruments/payload/README.md). Then it runs the
-  # payload faults, each in its own worktree.
+  # the job reads artifacts (instruments/payload/README.md). A second gate
+  # run reads back the sizes this run saved and must not build its base, so
+  # a broken lookup fails here. Then it runs the payload faults, each in its
+  # own worktree.
   # Slowest 0.5 min.
   payload-budget:
     needs: checks
@@ -122,6 +124,8 @@ jobs:
           if-no-files-found: warn
           overwrite: true
           retention-days: 90
+      - name: gate:payload reads the sizes it saved
+        run: node instruments/ci/attempts.mjs --name "gate:payload --base HEAD --no-build-base" -- npm run gate:payload -- --base HEAD --no-build-base
       - name: gate:fault -- payload video-static
         run: node instruments/ci/attempts.mjs --once -- npm run gate:fault -- payload video-static
       - name: gate:fault -- payload video-static-wrong-lines

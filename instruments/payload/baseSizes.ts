@@ -71,13 +71,30 @@ interface ArtifactList {
   readonly artifacts?: readonly { readonly expired?: boolean; readonly workflow_run?: { readonly id?: number } }[]
 }
 
+function readArtifactList(text: string): ArtifactList | null {
+  try {
+    // SAFETY: the shape is GitHub's documented artifact list; each field read from it is optional and checked.
+    return JSON.parse(text) as ArtifactList
+  } catch {
+    return null
+  }
+}
+
+function readSavedSizes(file: string) {
+  try {
+    return parseSavedSizes(readFileSync(file, 'utf8'))
+  } catch (error) {
+    return { unreadable: error instanceof Error ? error.message : String(error) }
+  }
+}
+
 /** The base's sizes as the payload-budget job saved them, through the GitHub CLI. */
 function savedSizes(repo: string, commit: string, runningNode: string, runningPlatform: string): BaseSizes {
   const name = savedSizesName(commit)
   const listed = run('gh', ['api', `repos/{owner}/{repo}/actions/artifacts?name=${name}&per_page=20`], { cwd: repo })
   if (!listed.ok) return { found: false, problem: `could not list saved sizes: ${listed.problem}` }
-  // SAFETY: the shape is GitHub's documented artifact list; each field read below is optional and checked.
-  const list = JSON.parse(listed.stdout) as ArtifactList
+  const list = readArtifactList(listed.stdout)
+  if (list === null) return { found: false, problem: 'gh returned an artifact list that does not parse' }
   const runId = list.artifacts?.find((artifact) => artifact.expired === false && artifact.workflow_run?.id !== undefined)?.workflow_run?.id
   if (runId === undefined) return { found: false, problem: `no CI run saved ${name}` }
   const folder = mkdtempSync(join(tmpdir(), 'munari-payload-saved-'))
@@ -86,7 +103,8 @@ function savedSizes(repo: string, commit: string, runningNode: string, runningPl
     if (!downloaded.ok) return { found: false, problem: `could not download ${name} from run ${runId}: ${downloaded.problem}` }
     const file = join(folder, SAVED_SIZES_FILE)
     if (!existsSync(file)) return { found: false, problem: `${name} from run ${runId} holds no ${SAVED_SIZES_FILE}` }
-    const saved = parseSavedSizes(readFileSync(file, 'utf8'))
+    const saved = readSavedSizes(file)
+    if ('unreadable' in saved) return { found: false, problem: `${name} from run ${runId} does not parse: ${saved.unreadable}` }
     const problem = savedSizesProblem(saved, commit, runningNode)
     if (problem) return { found: false, problem: `${name} from run ${runId} does not serve: ${problem}` }
     const platform = saved.platform === runningPlatform ? '' : `, measured on ${saved.platform} and compared with this run on ${runningPlatform}`
@@ -111,16 +129,18 @@ async function builtSizes(repo: string, commit: string): Promise<BaseSizes> {
       if (!step.ok) return { found: false, problem: `could not build the base: ${step.problem}` }
     }
     return { found: true, sizes: await measureEntries(folder), source: 'built', description: 'built in this run' }
+  } catch (error) {
+    return { found: false, problem: `could not measure the base: ${error instanceof Error ? error.message : String(error)}` }
   } finally {
     run('git', ['worktree', 'remove', '--force', folder], { cwd: repo })
     rmSync(folder, { recursive: true, force: true })
   }
 }
 
-/** The sizes of the base commit: saved by CI when they serve, else built here. */
-export async function baseSizes(repo: string, commit: string, runningNode: string, runningPlatform: string): Promise<BaseSizes> {
+/** The sizes of the base commit: saved by CI when they serve, else built here unless `buildMissing` is false. */
+export async function baseSizes(repo: string, commit: string, runningNode: string, runningPlatform: string, buildMissing: boolean): Promise<BaseSizes> {
   const saved = savedSizes(repo, commit, runningNode, runningPlatform)
-  if (saved.found) return saved
+  if (saved.found || !buildMissing) return saved
   console.log(`payload: no saved sizes serve for the base ${commit.slice(0, 10)} (${saved.problem}), so this run builds it`)
   const built = await builtSizes(repo, commit)
   if (built.found) return built
