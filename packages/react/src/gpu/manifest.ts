@@ -345,7 +345,7 @@ function buildManifestMaterial<TValues>(
 ): ManifestMaterial<TValues> {
   const { device, format } = renderer
   const customBuffer = uniforms?.buffer ?? null
-  const { extraLocations } = manifestVertexLayout(manifest)
+  const { extraAttributes } = manifestVertexLayout(manifest)
 
   const staticSpecs = manifest.staticTextures ?? []
   const staticKey = staticSpecs
@@ -396,7 +396,7 @@ function buildManifestMaterial<TValues>(
     deformsVertices: Boolean(manifest.deformsVertices),
     readsKeyLightPosition: manifest.readsKeyLightPosition ?? true,
     readsKeyLight: manifest.readsKeyLight ?? true,
-    extraLocations,
+    extraAttributes,
     setUniforms(values: TValues) {
       if (!disposed) uniforms?.write(values)
     },

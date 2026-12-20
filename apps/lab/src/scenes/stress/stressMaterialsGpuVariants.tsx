@@ -78,11 +78,13 @@ export const FINISH_VARIANTS: readonly Variant[] = Object.entries(finishes).map(
 export const VARIANTS: readonly Variant[] = [...MANIFEST_VARIANTS, ...FINISH_VARIANTS]
 export const UNLIT: Variant = { name: 'unlit', kind: 'unlit' }
 
-export const EXTRA_CELLS = 5
+export const EXTRA_CELLS = 6
 export const VARIANT_CELLS = VARIANTS.length
 export const DATA_CELL = VARIANT_CELLS
 export const DOM_CELL = VARIANT_CELLS + 1
 export const VIDEO_CELL = VARIANT_CELLS + 2
 export const DRIVER_CELL = VARIANT_CELLS + 3
 export const WITHHELD_ATTRIBUTES_CELL = VARIANT_CELLS + 4
+export const SHORT_ATTRIBUTES_CELL = VARIANT_CELLS + 5
+export const UNFIT_ATTRIBUTE_CELLS: readonly number[] = [WITHHELD_ATTRIBUTES_CELL, SHORT_ATTRIBUTES_CELL]
 export const CELL_COUNT = VARIANT_CELLS + EXTRA_CELLS

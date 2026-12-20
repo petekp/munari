@@ -22,6 +22,12 @@
 // withheld-attributes cell's draw then fails validation, which voids the
 // whole frame's commands, so the materials-gpu section must fail on both
 // engines.
+//
+// STRESS_FAULT=short-attribute-draws serves /gpu with a draw that checks only
+// that each extra attribute is set, not its length. The short-attributes
+// cell then draws, reading past its buffers with no validation error, so
+// the materials-gpu section must fail its short-attributes check on both
+// engines.
 
 export const faultGate = {
   script: 'instruments/stress-page/run.mjs',
@@ -37,14 +43,21 @@ export const faultGate = {
       about: 'a /gpu draw binds extra attributes its material does not declare over position and uv, which must fail the materials-gpu finish checks',
       env: { STRESS_FAULT: 'extra-attributes-replace-plane', STRESS_ONLY: 'materials-gpu,engine' },
       cases: ['native:materials-gpu', 'snapdom:materials-gpu'],
-      fails: /every finish preset draws pixels that differ from the unlit draw|dimming the key light changes every lit finish/,
+      fails: /every finish preset draws pixels that differ from the unlit draw|dimming the key light changes every key-lit finish/,
       passes: ['native:engine', 'snapdom:engine', 'native:page errors', 'snapdom:page errors'],
     },
     'unset-attribute-draws': {
       about: 'a /gpu draw whose material reads an extra attribute the scene never set draws anyway, which must fail materials-gpu',
       env: { STRESS_FAULT: 'unset-attribute-draws', STRESS_ONLY: 'materials-gpu,engine' },
       cases: ['native:materials-gpu', 'snapdom:materials-gpu'],
-      fails: /every Surface draws unlit before any material is assigned|a manifest whose vertex attributes were never set keeps its page and draws nothing|the device reports no error through the whole run/,
+      fails: /every Surface draws unlit before any material is assigned|a manifest whose vertex attributes were never set keeps its page, draws nothing and refuses|the device reports no error through the whole run/,
+      passes: ['native:engine', 'snapdom:engine', 'native:page errors', 'snapdom:page errors'],
+    },
+    'short-attribute-draws': {
+      about: 'a /gpu draw whose material reads an extra attribute set one vertex short draws anyway, which must fail materials-gpu',
+      env: { STRESS_FAULT: 'short-attribute-draws', STRESS_ONLY: 'materials-gpu,engine' },
+      cases: ['native:materials-gpu', 'snapdom:materials-gpu'],
+      fails: /a manifest whose vertex attributes are one vertex short keeps its page, draws nothing and refuses/,
       passes: ['native:engine', 'snapdom:engine', 'native:page errors', 'snapdom:page errors'],
     },
     'finish-version-bump': {

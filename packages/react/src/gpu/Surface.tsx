@@ -13,7 +13,7 @@ import { finishBody } from '../primitives/surface/surfaceBody'
 import { useSurfaceDevicePixelRatio } from '../primitives/surface/surfaceDevicePixelRatio'
 import { usePageSlotDeviceGrid } from '../primitives/surface/surfacePageSlotDeviceGrid'
 import { useCopyCounterBalance } from '../primitives/surface/useCopyCounterBalance'
-import { materialFailed, resolveGpuSurfaceStatus, useSurfaceStatusReporter, type SurfaceStatusObservation } from './surfaceStatus'
+import { materialRefusal, resolveGpuSurfaceStatus, useSurfaceStatusReporter, type SurfaceStatusObservation } from './surfaceStatus'
 import { noteBrowserRefusalChange, registerBrowserRefusal } from '../primitives/surface/browserRefusal'
 import { hostInternals, useSurfaceGpuHost } from './host'
 import { captureAvailable, readinessSettled, setParkedHittable } from '@munari/core'
@@ -125,7 +125,7 @@ export function useSurfaceView<TUniforms = Record<string, never>>({
       refusal: surface.refusal,
       residency: residencyReason,
       renderer: hostInternals.get(host)?.rendererStatus ?? 'canvas-missing',
-      materialFailed: materialFailed(surface.gpu.materialSlot, finishUnavailable),
+      materialRefusal: materialRefusal(surface.gpu, finishUnavailable),
       copyBehind: surface.copy?.behind ?? false,
     }
   }, [surface, host, inScene, residencyReason, finishUnavailable])

@@ -5,7 +5,7 @@
 
 import type { Mat4 } from './math'
 import type { GpuRenderer } from './gpuGeometry'
-import type { GpuGeometry } from './surfacePlane'
+import type { ExtraAttribute, GpuGeometry } from './surfacePlane'
 import type { SurfaceDepth } from './surfacePipelineDepth'
 
 /** A material's vertex stage and its bind group layouts, keyed by its compiled program. */
@@ -50,12 +50,13 @@ export interface GpuMaterial {
    */
   readonly readsKeyLight?: boolean
   /**
-   * The `@location`s past uv the vertex stage reads, in the order of the
+   * The attributes past uv the vertex stage reads, in the order of the
    * pipeline's vertex buffers 2, 3, …. The draw feeds each one from the extra
    * attribute a scene set as slot `location - 2`, and encodes nothing while one
-   * is unset (decisions.md #137). Undefined reads none.
+   * is unset or holds other than one stride per vertex (decisions.md #137).
+   * Undefined reads none.
    */
-  readonly extraLocations?: readonly number[]
+  readonly extraAttributes?: readonly ExtraAttribute[]
   readonly writeCustomUniforms: (data: Float32Array<ArrayBuffer>) => void
   readonly ensureBindGroup: (view: GPUTextureView, sampler: GPUSampler) => GPUBindGroup | null
   readonly extraBindGroups?: () => readonly GPUBindGroup[]

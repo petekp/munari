@@ -73,6 +73,7 @@ function EffectsNotice() {
 | `software-rendering` | `softwareRendering="page"` skips the software adapter. |
 | `renderer-unavailable` | The scene's renderer could not start or recover. |
 | `material-unavailable` | The current material rejected preparation. |
+| `material-attributes-missing` | The current material reads a vertex attribute the scene's `onFrame` did not set with `setExtraAttribute`, or set with another length than one value per vertex (`/gpu`). |
 | `live-fallback` | Live content stays native, as requested, when the capture engine cannot follow updates. |
 | `form-explicit-association` | A control has an explicit `form` attribute. |
 | `form-owner-outside` | A control's form is outside the Surface. |

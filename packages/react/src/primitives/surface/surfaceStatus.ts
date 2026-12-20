@@ -30,6 +30,7 @@ export type SurfaceRefusalCode =
   | 'renderer-unavailable'
   | 'software-rendering'
   | 'material-unavailable'
+  | 'material-attributes-missing'
   | 'live-fallback'
   | 'form-explicit-association'
   | 'form-owner-outside'

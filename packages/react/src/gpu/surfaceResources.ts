@@ -28,6 +28,11 @@ export interface SurfaceGpuState<TUniforms> {
   geometryParameters: PlaneGeometryParameters | null
   readonly planeShape: PlaneShape
   materialSlot: SurfaceMaterialSlot | null
+  /**
+   * The material selection whose ready material read a vertex attribute the scene's `onFrame` left unset. While it is
+   * still the selection, the Surface refuses with 'material-attributes-missing' (decisions.md #137).
+   */
+  attributesMissing: SurfaceMaterialSlot | null
   uploadedMaterial: SurfaceMaterialPresentation | null
   bodyCapture: AwaitedCapture | null
   /**
@@ -100,6 +105,7 @@ export function createSurfaceGpuState<TUniforms>(): SurfaceGpuState<TUniforms> {
     geometryParameters: null,
     planeShape: { place: null, extra: new Map() },
     materialSlot: null,
+    attributesMissing: null,
     uploadedMaterial: null,
     bodyCapture: null,
     padCapture: null,

@@ -15,6 +15,7 @@
 
 import type { GpuRenderer } from './gpuGeometry'
 import type { GpuMaterial } from './gpuDrawTypes'
+import type { ExtraAttribute } from './surfacePlane'
 import type { SurfaceTexture } from './surfaceTextureHandle'
 import {
   createManifestDriver,
@@ -238,7 +239,7 @@ export function assertCompatibleFallbackMaterial(
   primaryMeta: ManifestDriverMeta,
   fallbackDriver: ManifestDriver<never>,
   fallbackMat: GpuMaterial,
-  expectedExtraLocations: readonly number[],
+  expectedExtra: readonly ExtraAttribute[],
 ): void {
   const sampleFmt = fallbackDriver.factory.sampleViewFormat ?? 'rgba8unorm-srgb'
   if (Boolean(fallbackMat.needsBackdrop) !== primaryMeta.needsBackdrop) {
@@ -251,13 +252,11 @@ export function assertCompatibleFallbackMaterial(
       `createDynamicManifestDriver("${primaryName}"): fallback sampleViewFormat ("${sampleFmt}") must match primary ("${primaryMeta.sampleViewFormat}")`,
     )
   }
-  const actualExtra = fallbackMat.extraLocations ?? []
-  if (
-    actualExtra.length !== expectedExtraLocations.length ||
-    actualExtra.some((loc, idx) => loc !== expectedExtraLocations[idx])
-  ) {
+  const describe = (attributes: readonly ExtraAttribute[]) => attributes.map(({ location, stride }) => `${location}:${stride}`).join(',')
+  const actualExtra = describe(fallbackMat.extraAttributes ?? [])
+  if (actualExtra !== describe(expectedExtra)) {
     throw new Error(
-      `createDynamicManifestDriver("${primaryName}"): fallback extraLocations (${actualExtra.join(',')}) must match primary (${expectedExtraLocations.join(',')})`,
+      `createDynamicManifestDriver("${primaryName}"): fallback extra attributes (${actualExtra}) must match primary (${describe(expectedExtra)})`,
     )
   }
 }

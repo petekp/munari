@@ -117,10 +117,12 @@ export interface SurfaceFrameContext<TUniforms = never> {
   snapPose(x: number, y: number, mag?: number): PixelGridSnap
   deform(place: SurfaceDeformPlace): void
   /**
-   * Sets the per-vertex data a Material Manifest reads at `@location(slot + 2)`.
-   * The Surface keeps it across material changes; a material that declares no
-   * such location draws without it, and one that declares it draws nothing
-   * until it is set (decisions.md #137).
+   * Sets the per-vertex data a Material Manifest reads at `@location(slot + 2)`:
+   * one value of the attribute's format for each of `geometry.vertexCount`
+   * vertices. The Surface keeps it across material changes; a material that
+   * declares no such location draws without it, and one that declares it
+   * refuses with `material-attributes-missing` while it is unset or another
+   * length (decisions.md #137).
    */
   setExtraAttribute(slot: number, data: Float32Array<ArrayBuffer>): void
   setUniforms(values: TUniforms): void

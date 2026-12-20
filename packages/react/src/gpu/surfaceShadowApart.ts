@@ -169,7 +169,7 @@ function createShadowApartMaterial(renderer: GpuRenderer): ShadowApartMaterial {
     ready,
     isReady: () => built,
     usesDynamicFrameOffset: true,
-    extraLocations: [],
+    extraAttributes: [],
     writeCustomUniforms() {},
     updateFrameUniforms() {},
     ensureBindGroup: (view, sampler) => (colorPipe ? frameGroup(view, sampler) : null),

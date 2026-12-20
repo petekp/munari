@@ -9,7 +9,7 @@ import type { FinishModule, ShadowModule } from './surfaceModuleLoaders'
 import type { PlaneGeometryParameters, SurfaceGpuState } from './surfaceResources'
 import { reshapePlane } from './surfacePlane'
 import type { SurfaceRuntime } from './surfaceRuntimeTypes'
-import { materialFailed } from './surfaceStatus'
+import { materialRefusal } from './surfaceStatus'
 import type { SurfaceMaterialPresentation } from './surfaceMaterialSlot'
 import type { GpuMaterial, GpuMaterialFactory, GpuRenderer, GpuSurfaceTexture } from './webgpu'
 import type { SurfacePad } from './surfacePadDraw'
@@ -318,6 +318,7 @@ export function updateSurfaceGeometry<TUniforms>(surface: SurfaceRuntime<TUnifor
 export function releaseSurfaceMaterial<TUniforms>(state: SurfaceGpuState<TUniforms>, internal?: HostInternal): void {
   const { materialSlot, uploadedMaterial } = state
   state.bodyCapture = null
+  state.attributesMissing = null
   if (!materialSlot && !uploadedMaterial) return
   state.materialSlot = null
   state.uploadedMaterial = null
@@ -332,6 +333,7 @@ export function releaseSurfaceMaterial<TUniforms>(state: SurfaceGpuState<TUnifor
 export function clearSurfaceGpuSlots<TUniforms>(state: SurfaceGpuState<TUniforms>, internal?: HostInternal): void {
   const { materialSlot, uploadedMaterial, geo, tex, shadow, shadowApart, padDraw } = state
   state.materialSlot = null
+  state.attributesMissing = null
   state.uploadedMaterial = null
   state.bodyCapture = null
   state.padCapture = null
@@ -363,7 +365,7 @@ function liftNeedsWork<TUniforms>(
   crossing: CrossingState, state: SurfaceGpuState<TUniforms>, drawsInScene: boolean, finishUnavailable: boolean, nowMs: number,
 ): boolean {
   if (!drawsInScene) return !state.tex?.uploaded() || !captureWaitOver(crossing, nowMs)
-  return !materialFailed(state.materialSlot, finishUnavailable)
+  return materialRefusal(state, finishUnavailable) === null
 }
 
 /** Whether a WebGPU Surface still needs a demand-loop work claim on its host. */

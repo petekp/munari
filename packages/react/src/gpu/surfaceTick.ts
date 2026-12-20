@@ -29,6 +29,7 @@ import { recordPresentation, showsCurrentCapture } from './surfacePassEvidence'
 import { footprintRect } from '../primitives/elementFootprint'
 import type { SurfaceRuntime } from './surfaceRuntimeTypes'
 import type { SurfaceMaterialPresentation } from './surfaceMaterialSlot'
+import { extraAttributesFit } from './surfacePlane'
 import type { HostInternal, SurfaceFrame, ViewportState } from './host'
 import type { CanvasViewport } from '../primitives/surface/canvasViewport'
 import type { GpuEngine } from './gpuEngine'
@@ -176,6 +177,18 @@ function updateSurfacePose<TUniforms>(
   return { pose: applyStorePixelSnap(pose, pixelSnap || showsPagePlacement, size, content, viewport, source), pageRect }
 }
 
+// Read after the scene's `onFrame`, the only place it sets an extra attribute. A ready material of the current selection
+// that reads one still unset, or set with other than one stride per vertex, refuses, which ends the lift and its frame claims; a standing-in earlier material is not
+// checked, as it is not the Surface's material (decisions.md #137).
+function refuseUnsetAttributes<T>(tick: SurfaceTick<T>, geo: GpuGeometry, presentation: SurfaceMaterialPresentation): void {
+  const { surface } = tick
+  const slot = surface.gpu.materialSlot
+  if (!slot || presentation.material !== slot.material || surface.gpu.attributesMissing === slot) return
+  if (!slot.material.isReady() || extraAttributesFit(geo, slot.material.extraAttributes)) return
+  surface.gpu.attributesMissing = slot
+  tick.internal.deferPostRender(() => { if (surface.mounted) surface.materialChanged() })
+}
+
 // Only an exclusive Surface has a page copy that shows while it is held; the rect that places any other is not one.
 function pageCopyRect<T>(surface: SurfaceRuntime<T>, placedRect: DOMRect | null): DOMRect | null {
   return surface.props.exclusive ? placedRect : null
@@ -214,6 +227,7 @@ function appendSurfaceDraw<T>(
   const crossing = surface.crossing
   const ready = readinessSettled(surface.readiness)
   const { pose: poseToDraw, pageRect: placedRect } = updateSurfacePose(tick, geo, mat, crossing)
+  refuseUnsetAttributes(tick, geo, materialSlot)
   const pageRect = pageCopyRect(surface, placedRect)
   const shown = materialSlot.shown
   const paintOrigin = tex.origin()

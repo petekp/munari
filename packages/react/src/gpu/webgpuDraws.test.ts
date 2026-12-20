@@ -7,9 +7,12 @@ import { drawBindings, encodeDrawItem } from './webgpuDraws'
 
 const positions = asGpu<GPUBuffer>({ label: 'positions' })
 const uvs = asGpu<GPUBuffer>({ label: 'uvs' })
-const slope = asGpu<GPUBuffer>({ label: 'extra slot 0' })
-const lens = asGpu<GPUBuffer>({ label: 'extra slot 1' })
-const otherSurface = asGpu<GPUBuffer>({ label: "another Surface's attribute" })
+const VERTICES = 4
+const SLOPE = { location: 2, stride: 8 }
+const LENS = { location: 3, stride: 4 }
+const slope = asGpu<GPUBuffer>({ label: 'extra slot 0', size: VERTICES * SLOPE.stride })
+const lens = asGpu<GPUBuffer>({ label: 'extra slot 1', size: VERTICES * LENS.stride })
+const otherSurface = asGpu<GPUBuffer>({ label: "another Surface's attribute", size: VERTICES * SLOPE.stride })
 
 function plane(extraBuffers: Map<number, GPUBuffer>): GpuGeometry {
   return asGpu<GpuGeometry>({
@@ -17,6 +20,7 @@ function plane(extraBuffers: Map<number, GPUBuffer>): GpuGeometry {
     uvBuffer: uvs,
     indexBuffer: asGpu<GPUBuffer>({}),
     indexCount: 6,
+    vertexCount: VERTICES,
     extraBuffers,
   })
 }
@@ -58,12 +62,19 @@ describe('encodeDrawItem vertex inputs', () => {
   })
 
   it('feeds each declared location from the extra attribute set as slot location minus 2', () => {
-    expect(vertexInputsAtDraw(drawable({ extraLocations: [2, 3] }), withExtraAttributes()))
+    expect(vertexInputsAtDraw(drawable({ extraAttributes: [SLOPE, LENS] }), withExtraAttributes()))
       .toEqual(new Map([[0, 'positions'], [1, 'uvs'], [2, 'extra slot 0'], [3, 'extra slot 1']]))
   })
 
   it('encodes nothing for a material whose declared location has no attribute set, rather than reading what an earlier draw left bound', () => {
-    expect(vertexInputsAtDraw(drawable({ extraLocations: [2] }), plane(new Map()), new Map([[2, otherSurface]]))).toBeNull()
+    expect(vertexInputsAtDraw(drawable({ extraAttributes: [SLOPE] }), plane(new Map()), new Map([[2, otherSurface]]))).toBeNull()
+  })
+
+  it('encodes nothing for a material whose declared location holds other than one stride per vertex', () => {
+    const short = asGpu<GPUBuffer>({ label: 'short', size: (VERTICES - 1) * SLOPE.stride })
+    const wideItems = asGpu<GPUBuffer>({ label: 'wide items', size: VERTICES * (SLOPE.stride + 4) })
+    expect(vertexInputsAtDraw(drawable({ extraAttributes: [SLOPE] }), plane(new Map([[0, short]])))).toBeNull()
+    expect(vertexInputsAtDraw(drawable({ extraAttributes: [SLOPE] }), plane(new Map([[0, wideItems]])))).toBeNull()
   })
 
   it('feeds every shader location from its own buffer when the manifest lists its attributes out of location order', async () => {
@@ -79,9 +90,9 @@ describe('encodeDrawItem vertex inputs', () => {
       ...unlitSurfaceManifest,
       name: 'shuffled-attributes',
       attributes: [
-        { name: 'aLens', location: 3, format: 'float32x2', stride: 8 },
+        { name: 'aLens', location: 3, format: 'float32', stride: LENS.stride },
         { name: 'uv', location: 1, format: 'float32x2', stride: 8 },
-        { name: 'aSlope', location: 2, format: 'float32', stride: 4 },
+        { name: 'aSlope', location: 2, format: 'float32x2', stride: SLOPE.stride },
         { name: 'position', location: 0, format: 'float32x3', stride: 12 },
       ],
     }

@@ -38,6 +38,7 @@ const BROWSER_REFUSAL_RANK = {
   'video-capture-engine': 4,
   'video-move-unavailable': 5,
   'material-unavailable': null,
+  'material-attributes-missing': null,
   'live-fallback': null,
   'form-explicit-association': null,
   'form-owner-outside': null,

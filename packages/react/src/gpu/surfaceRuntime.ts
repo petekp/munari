@@ -23,7 +23,7 @@ import { hostInternals, type GpuHost, type HostInternal, type PageHold, type Reg
 import { mat4Identity } from './math'
 import { dockSourceHost } from './surfaceDom'
 import { createLandingWait } from './landingWait'
-import { crossingUnsettled, materialFailed } from './surfaceStatus'
+import { crossingUnsettled, materialRefusal } from './surfaceStatus'
 import { createSurfaceGpuState, createSurfaceHoldState, releaseHeldPage } from './surfaceResources'
 import type { SurfaceRenderInputs, SurfaceRuntime } from './surfaceRuntimeTypes'
 import type { SurfaceViewPresentation } from '../primitives/surface/surfaceStatus'
@@ -73,13 +73,13 @@ export function createSurfaceRuntime<T>(id: string, inputs: SurfaceRenderInputs<
   }
 
   // An exclusive Surface whose content is still preparing shows its page copy and will lift, so it holds its place in
-  // the landing law until it draws. One whose material failed will never land, so it holds nothing, as its draws
+  // the landing law until it draws. One whose material refuses will never land, so it holds nothing, as its draws
   // take no part either (decisions.md #111). Read on each submission: a material can fail, and a teardown can drop
   // the failed one, while the content still prepares and nothing asks for presentation again.
   const holdsPageWhilePreparing = () => {
     const { props } = surface.inputs
     return surface.pageHeld && surface.mounted && captureAvailable() &&
-      !materialFailed(surface.gpu.materialSlot, props.finishUnavailable)
+      materialRefusal(surface.gpu, props.finishUnavailable) === null
   }
 
   const releasePageResources = () => {
@@ -307,7 +307,7 @@ export function createSurfaceRuntime<T>(id: string, inputs: SurfaceRenderInputs<
 
     headedToScene() {
       const { drawInScene, finishUnavailable } = surface.inputs.props
-      return surface.inScene && !(drawInScene && materialFailed(surface.gpu.materialSlot, finishUnavailable))
+      return surface.inScene && !(drawInScene && materialRefusal(surface.gpu, finishUnavailable) !== null)
     },
 
     transitioning() {
@@ -371,6 +371,8 @@ export function createSurfaceRuntime<T>(id: string, inputs: SurfaceRenderInputs<
         ? engine.exclusiveContentRefusal(props.liveRoot, surface.hold, surface.pageHeld, props)
         : props.exclusive ? 'preparing' : null
       const captureRequested = activeInScene && refusal === null
+      // A Surface asked out of the scene checks its material's attributes again on its next lift (decisions.md #137).
+      if (!captureRequested) surface.gpu.attributesMissing = null
       if (observesStatus) surface.refusal = refusal
       surface.inScene = captureRequested
       syncPageHold(activeInScene && refusal === 'preparing' && props.exclusive && props.drawInScene ? host : null)

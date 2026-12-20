@@ -6,9 +6,9 @@ import { createGpuDataTexture, createSurfaceLight, type GpuRenderer, type Surfac
 import { drawAndRead } from './stressGpuFrame'
 import { type StressSectionProps } from './stressHarness'
 import { colorDistance, type CanvasRead } from './stressPixels'
-import { CANVAS_ID, CENTER_SAMPLE, DRAW_LIMIT_MS, EXACT_COLOR_DISTANCE, OUTSIDE_SAMPLE_PX, SAMPLE_FRACTIONS, VIDEO_GREEN, VIDEO_REFRESH_MS, VIDEO_SIZE } from './stressMaterialsGpuConstants'
+import { CANVAS_ID, CELL_GRID, CENTER_SAMPLE, DRAW_LIMIT_MS, EXACT_COLOR_DISTANCE, OUTSIDE_SAMPLE_PX, SAMPLE_FRACTIONS, VIDEO_GREEN, VIDEO_REFRESH_MS, VIDEO_SIZE } from './stressMaterialsGpuConstants'
 import { type DomTextureHandles } from './stressMaterialsGpuCells'
-import { type Variant, WITHHELD_ATTRIBUTES_CELL } from './stressMaterialsGpuVariants'
+import { type Variant, UNFIT_ATTRIBUTE_CELLS } from './stressMaterialsGpuVariants'
 
 export function solidTexels(color: readonly [number, number, number]): Uint8Array<ArrayBuffer> {
   const texels = new Uint8Array(new ArrayBuffer(16))
@@ -95,7 +95,7 @@ export interface UnlitBaseline {
 }
 
 /** Every Surface but the one whose vertex attributes are withheld, which never reaches the scene, is in the scene. */
-export const allInScene = ({ statuses }: Rig) => statuses.current.every((status, cell) => cell === WITHHELD_ATTRIBUTES_CELL || status?.presentation === 'scene')
+export const allInScene = ({ statuses }: Rig) => statuses.current.every((status, cell) => UNFIT_ATTRIBUTE_CELLS.includes(cell) || status?.presentation === 'scene')
 
 export async function drawManual(rig: Rig): Promise<CanvasRead | null> {
   const { ctx, canvasHost, setFrameloop } = rig
@@ -111,6 +111,30 @@ export async function readCells(rig: Rig): Promise<readonly CellSamples[] | null
   const frame = await drawManual(rig)
   if (!frame) return null
   return rig.cells.current.map((cell) => (cell ? sampleCell(frame, cell.getBoundingClientRect()) : []))
+}
+
+/** Each of `cells` read over a CELL_GRID of points inside its box, 3 px from each edge. */
+export async function readCellGrids(rig: Rig, cells: readonly number[]): Promise<readonly CellSamples[] | null> {
+  const frame = await drawManual(rig)
+  if (!frame) return null
+  const [columns, rows] = CELL_GRID
+  return cells.map((cell) => {
+    const box = rig.cells.current[cell]?.getBoundingClientRect()
+    if (!box) return []
+    const points: (readonly number[])[] = []
+    for (let row = 0; row < rows; row++) {
+      for (let column = 0; column < columns; column++) {
+        points.push(frame(box.left + 3 + (box.width - 6) * column / (columns - 1), box.top + 3 + (box.height - 6) * row / (rows - 1)))
+      }
+    }
+    return points
+  })
+}
+
+/** The mean color distance between two reads of the same points. */
+export function meanMove(a: CellSamples, b: CellSamples): number {
+  if (a.length === 0) return 0
+  return a.reduce((total, sample, index) => total + colorDistance(sample, b[index] ?? sample), 0) / a.length
 }
 
 export async function readCenter(rig: Rig, cell: number): Promise<readonly number[] | null> {

@@ -133,7 +133,7 @@ function waitForReplacement<T>(displayed: MaterialView, next: SurfaceMaterialSlo
     get needsBackdrop() { return active.material.needsBackdrop },
     get deformsVertices() { return active.material.deformsVertices },
     get shadowMask() { return active.material.shadowMask },
-    get extraLocations() { return active.material.extraLocations },
+    get extraAttributes() { return active.material.extraAttributes },
     setUniforms(values) {
       if (pending) queuedUniforms = values
       setUniforms(active.material, values)

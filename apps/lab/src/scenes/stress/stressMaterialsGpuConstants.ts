@@ -46,6 +46,15 @@ export const CONTENT_BODY = `var(--munari-body, ${CONTENT_RGB})`
 // (a move from (40, 40, z 300) to (600, 700, z 120) changed the cards by 2 of 441).
 export const KEY_BRIGHT = { x: 330, y: 400, z: 200, brightness: 3 }
 export const KEY_DIM = { x: 330, y: 400, z: 200, brightness: 0.2 }
+// The key-light check reads each finish cell over this grid of columns and
+// rows, so a change the nine samples miss still counts.
+export const CELL_GRID = [24, 16] as const
+// A key-lit finish answers the dimmed key when its cell's mean change passes
+// the mean change between two reads of the bright key by this much (RGB
+// distance, 0-441). Two reads moved no pixel of any finish; dimming moved
+// rubber-black, the darkest key-lit finish, by a mean of 1.51, and each metal
+// by at most 0.27 (whole-cell grid, both engines, m2, 2026-12-20).
+export const KEY_RESPONSE_MARGIN = 0.5
 export const CENTER_SAMPLE = 4
 // The cells sit 8 px apart (stress.css); a bleed this wide stays inside the
 // gap, and the outer samples read this far outside each edge to see it.

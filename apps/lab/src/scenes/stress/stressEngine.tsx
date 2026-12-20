@@ -63,6 +63,7 @@ const STATUS_CODES = {
   'adapter-unavailable': true,
   'renderer-unavailable': true,
   'material-unavailable': true,
+  'material-attributes-missing': true,
   'software-rendering': true,
   'live-fallback': true,
   'form-explicit-association': true,

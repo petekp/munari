@@ -31,11 +31,11 @@ import type { RevealAdmission, RevealSection } from './surfaceRevealContext'
 import { withholdLandings, type LandingDraw } from './surfaceLanding'
 import { submittedDepth } from './surfacePipelineDepth'
 import type { GpuDrawItem, GpuPassReceipt } from './gpuDrawTypes'
-import { bindExtraAttributes, extraAttributesSet } from './surfacePlane'
+import { bindExtraAttributes, extraAttributesFit } from './surfacePlane'
 
 export function drawBindings(item: GpuDrawItem) {
   if (!item.view || item.geometry.indexCount < 3) return null
-  if (!extraAttributesSet(item.geometry, item.material.extraLocations)) return null
+  if (!extraAttributesFit(item.geometry, item.material.extraAttributes)) return null
   const pipe = item.material.pipelineFor(item.colorWrite)
   if (!pipe) return null
   const bg = item.material.ensureBindGroup(item.view, item.sampler)
@@ -153,7 +153,7 @@ export function encodeDrawItem(
   }
   pass.setVertexBuffer(0, item.geometry.posBuffer)
   pass.setVertexBuffer(1, item.geometry.uvBuffer)
-  bindExtraAttributes(pass, item.geometry, item.material.extraLocations)
+  bindExtraAttributes(pass, item.geometry, item.material.extraAttributes)
   pass.setIndexBuffer(item.geometry.indexBuffer, 'uint32')
   pass.drawIndexed(item.geometry.indexCount)
   return { colorWritten: item.colorWrite, triangles: Math.floor(item.geometry.indexCount / 3), depth: submittedDepth(pipe) }

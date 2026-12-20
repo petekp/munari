@@ -23,7 +23,7 @@ const observed = (overrides: Partial<SurfaceStatusObservation>): SurfaceStatusOb
   refusal: null,
   residency: 'preparing',
   renderer: 'ready',
-  materialFailed: false,
+  materialRefusal: null,
   copyBehind: false,
   ...overrides,
 })

@@ -20,6 +20,7 @@ const messages = {
   'adapter-unavailable': 'No WebGPU adapter is available.',
   'renderer-unavailable': 'The scene\'s renderer could not start or recover.',
   'material-unavailable': 'The Surface material failed to prepare. Check the material or replace it.',
+  'material-attributes-missing': 'The material reads vertex attributes this Surface has not set, or set with another length than one value per vertex. Set each one with setExtraAttribute, or replace the material.',
   'software-rendering': SOFTWARE_RENDERING_SKIPPED_REASON,
   'live-fallback': LIVE_FALLBACK_PAGE_REASON,
   ...formOwnershipMessages,

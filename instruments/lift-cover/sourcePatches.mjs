@@ -89,7 +89,7 @@ export const sourcePatches = [
       marker: '    mounted: true,\n',
       replacement: '    mounted: true,\n    liftCoverListed: (globalThis as any).__liftCoverListed?.(() => surface),\n',
     }, {
-      marker: '      return surface.inScene && !(drawInScene && materialFailed(surface.gpu.materialSlot, finishUnavailable))\n',
+      marker: '      return surface.inScene && !(drawInScene && materialRefusal(surface.gpu, finishUnavailable) !== null)\n',
       replacement: '      void drawInScene; void finishUnavailable\n      return surface.inScene\n',
       when: ({ fault }) => fault === 'failed-glass-holds',
     }],
@@ -222,7 +222,7 @@ export const sourcePatches = [
     probe: 'lift-cover',
     file: 'packages/react/src/gpu/surfaceRuntime.ts',
     edits: [{
-      marker: '      !materialFailed(surface.gpu.materialSlot, props.finishUnavailable)\n',
+      marker: '      materialRefusal(surface.gpu, props.finishUnavailable) === null\n',
       replacement: '      true\n',
       when: ({ fault }) => fault === 'failed-finish-video-glass-holds',
     }],

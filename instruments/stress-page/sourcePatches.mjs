@@ -23,6 +23,11 @@
 // bound at that slot or with what an earlier draw in the pass left there.
 // The materials-gpu section's withheld-attributes cell must catch it.
 //
+// short-attribute-draws: a /gpu draw checks only that each extra vertex
+// location is set, not that it holds one stride per vertex (surfacePlane.ts),
+// so a draw reads past a buffer set one vertex short. The materials-gpu
+// section's short-attributes cell must catch it.
+//
 // sourcePatches.test.ts checks each marker against its file.
 
 export const faults = {
@@ -30,6 +35,7 @@ export const faults = {
   'extra-attributes-replace-plane': 'a /gpu draw binds extra attributes its material does not declare over position and uv',
   'finish-version-bump': 'a finish moves the version of the material it is replacing',
   'unset-attribute-draws': 'a /gpu draw whose material reads an extra attribute the scene never set draws anyway',
+  'short-attribute-draws': 'a /gpu draw whose material reads an extra attribute set one vertex short draws anyway',
 }
 
 export const sourcePatches = [
@@ -49,9 +55,9 @@ export const sourcePatches = [
     file: 'packages/react/src/gpu/webgpuDraws.ts',
     edits: [
       {
-        marker: '  bindExtraAttributes(pass, item.geometry, item.material.extraLocations)\n',
-        replacement: '  if (!item.material.extraLocations) for (const [slot, buf] of item.geometry.extraBuffers) pass.setVertexBuffer(slot, buf)\n' +
-          '  bindExtraAttributes(pass, item.geometry, item.material.extraLocations)\n',
+        marker: '  bindExtraAttributes(pass, item.geometry, item.material.extraAttributes)\n',
+        replacement: '  if (!item.material.extraAttributes) for (const [slot, buf] of item.geometry.extraBuffers) pass.setVertexBuffer(slot, buf)\n' +
+          '  bindExtraAttributes(pass, item.geometry, item.material.extraAttributes)\n',
         when: (context) => context.fault === 'extra-attributes-replace-plane',
       },
     ],
@@ -72,13 +78,15 @@ export const sourcePatches = [
     file: 'packages/react/src/gpu/surfacePlane.ts',
     edits: [
       {
-        marker: '    if (!geometry.extraBuffers.has(location - 2)) return false\n',
-        replacement: '',
-        when: (context) => context.fault === 'unset-attribute-draws',
+        marker: '    if (geometry.extraBuffers.get(location - 2)?.size !== geometry.vertexCount * stride) return false\n',
+        replacementFor: (context) => (context.fault === 'short-attribute-draws'
+          ? '    if (!geometry.extraBuffers.has(location - 2)) return false\n'
+          : '    const set = geometry.extraBuffers.get(location - 2)\n    if (set && set.size !== geometry.vertexCount * stride) return false\n'),
+        when: (context) => context.fault === 'unset-attribute-draws' || context.fault === 'short-attribute-draws',
       },
       {
-        marker: '  for (const location of locations) pass.setVertexBuffer(buffer++, geometry.extraBuffers.get(location - 2) ?? null)\n',
-        replacement: '  for (const location of locations) {\n' +
+        marker: '  for (const { location } of attributes) pass.setVertexBuffer(buffer++, geometry.extraBuffers.get(location - 2) ?? null)\n',
+        replacement: '  for (const { location } of attributes) {\n' +
           '    const set = geometry.extraBuffers.get(location - 2)\n' +
           '    if (set) pass.setVertexBuffer(buffer, set)\n' +
           '    buffer++\n' +

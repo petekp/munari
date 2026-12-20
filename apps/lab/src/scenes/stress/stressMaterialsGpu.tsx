@@ -18,12 +18,12 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { createDynamicManifestDriver, createGpuDataTexture, createManifestDriver, createSurfaceLight, requestGpuFrame, SurfaceCanvas, type GpuRenderer, type SurfaceStatus } from '@petepetrash/munari/gpu'
 import { foilManifest } from '../gpu-studio/materials/foil.material.gen'
 import { useStressScript, type StressSectionProps } from './stressHarness'
-import { DomTextureCell, TextureCell, VariantCell, WithheldAttributesCell, type DomTextureHandles } from './stressMaterialsGpuCells'
-import { checkDataTexture, checkDevice, checkDomTexture, checkExternalVideo, checkKeyLight, checkLtcTables, checkManifestDriver, checkSettledMaterials, checkUnlitBaseline, checkWithheldAttributes, runStorm } from './stressMaterialsGpuChecks'
+import { DomTextureCell, TextureCell, UnfitAttributesCell, VariantCell, type DomTextureHandles } from './stressMaterialsGpuCells'
+import { checkDataTexture, checkDevice, checkDomTexture, checkExternalVideo, checkKeyLight, checkLtcTables, checkManifestDriver, checkSettledMaterials, checkUnfitAttributes, checkUnlitBaseline, runStorm } from './stressMaterialsGpuChecks'
 import { CANVAS_ID, KEY_BRIGHT, READY_LIMIT_MS } from './stressMaterialsGpuConstants'
 import { externalVideoManifest, sampledTextureManifest } from './stressMaterialsGpuManifests'
 import { type Rig, type VideoFixture } from './stressMaterialsGpuRig'
-import { CELL_COUNT, DATA_CELL, DOM_CELL, DRIVER_CELL, UNLIT, VARIANTS, VIDEO_CELL, WITHHELD_ATTRIBUTES_CELL, type Variant } from './stressMaterialsGpuVariants'
+import { CELL_COUNT, DATA_CELL, DOM_CELL, DRIVER_CELL, SHORT_ATTRIBUTES_CELL, UNLIT, VARIANTS, VIDEO_CELL, WITHHELD_ATTRIBUTES_CELL, type Variant } from './stressMaterialsGpuVariants'
 
 export const CHECKS = [
   'canvas ready',
@@ -32,7 +32,8 @@ export const CHECKS = [
   'every Surface settles on the last material it was given',
   'every manifest material draws pixels that differ from the unlit draw',
   'every finish preset draws pixels that differ from the unlit draw',
-  'a manifest whose vertex attributes were never set keeps its page and draws nothing',
+  'a manifest whose vertex attributes were never set keeps its page, draws nothing and refuses',
+  'a manifest whose vertex attributes are one vertex short keeps its page, draws nothing and refuses',
   'the device reports no error through the whole run',
   'a manifest driver draws what the same manifest draws through the material prop',
   'a data texture the shader samples reads back the bytes it was given, then the new ones',
@@ -40,7 +41,7 @@ export const CHECKS = [
   'an external video imports from a live source and from nothing',
   'an external video slot draws the video',
   'the LTC tables have the documented shape',
-  'dimming the key light changes every lit finish',
+  'dimming the key light changes every key-lit finish',
 ] as const
 
 export default function MaterialsGpuSection({ ctx, finish }: StressSectionProps) {
@@ -85,14 +86,14 @@ export default function MaterialsGpuSection({ ctx, finish }: StressSectionProps)
     const unlit = await checkUnlitBaseline(rig)
     if (!unlit) return
     await runStorm(rig)
-    const threshold = await checkSettledMaterials(rig, unlit)
-    await checkWithheldAttributes(rig)
+    await checkSettledMaterials(rig, unlit)
+    await checkUnfitAttributes(rig)
     await checkManifestDriver(rig)
     await checkDataTexture(rig)
     await checkDomTexture(rig)
     await checkExternalVideo(rig)
     await checkLtcTables(ctx)
-    await checkKeyLight(rig, threshold)
+    await checkKeyLight(rig)
     checkDevice(rig)
   })
 
@@ -105,7 +106,8 @@ export default function MaterialsGpuSection({ ctx, finish }: StressSectionProps)
       <DomTextureCell index={DOM_CELL} handles={domHandles} onStatus={onStatus} setCell={setCell} />
       <TextureCell index={VIDEO_CELL} factory={videoDriver.factory} onStatus={onStatus} setCell={setCell} />
       <TextureCell index={DRIVER_CELL} factory={manifestDriver.factory} onStatus={onStatus} setCell={setCell} />
-      <WithheldAttributesCell index={WITHHELD_ATTRIBUTES_CELL} onStatus={onStatus} setCell={setCell} />
+      <UnfitAttributesCell index={WITHHELD_ATTRIBUTES_CELL} fault="withheld" onStatus={onStatus} setCell={setCell} />
+      <UnfitAttributesCell index={SHORT_ATTRIBUTES_CELL} fault="short" onStatus={onStatus} setCell={setCell} />
       <div ref={canvasHost}>
         <SurfaceCanvas id={CANVAS_ID} frameloop={frameloop} pointerMode="surfaces" softwareRendering="allow" lighting={lighting}
           style={{ position: 'fixed', inset: 0, pointerEvents: 'none' }}

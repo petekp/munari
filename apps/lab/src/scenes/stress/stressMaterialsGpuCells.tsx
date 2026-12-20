@@ -4,7 +4,7 @@
 
 import { useEffect, useMemo, type ReactElement } from 'react'
 import { createDynamicManifestDriver, createManifestDriver, requestGpuFrame, Surface, useGpuDomTexture, type GpuRenderer, type SurfaceFrameContext, type SurfaceStatus } from '@petepetrash/munari/gpu'
-import { CANVAS_ID, CELL_HEIGHT, CELL_WIDTH, CONTENT_BODY, CONTENT_RGB, CONTENT_TRANSLUCENT, EXTRA_ATTRIBUTE_VALUE, EXTRA_MESH_SEGMENTS, GREEN } from './stressMaterialsGpuConstants'
+import { CANVAS_ID, CELL_HEIGHT, CELL_WIDTH, CONTENT_BODY, CONTENT_RGB, CONTENT_TRANSLUCENT, EXTRA_ATTRIBUTE_VALUE, EXTRA_MESH_SEGMENTS, FISHEYE_EXTRA_ATTRIBUTES, GREEN } from './stressMaterialsGpuConstants'
 import { fisheyeLensManifest } from '../gpu-studio/materials/fisheyeLens.material.gen'
 import { sampledTextureManifest } from './stressMaterialsGpuManifests'
 import { type ManifestSurfaceProps, type Variant } from './stressMaterialsGpuVariants'
@@ -62,11 +62,21 @@ export function TextureCell({ index, factory, onStatus, setCell }: TextureCellPr
   )
 }
 
-/** fisheyeLens with no `onFrame`, so the two vertex attributes its manifest declares are never set. */
-export function WithheldAttributesCell({ index, onStatus, setCell }: Omit<TextureCellProps, 'factory'>) {
+function fillShortAttributes(frame: SurfaceFrameContext) {
+  frame.setPose(frame.basePose)
+  for (let slot = 0; slot < FISHEYE_EXTRA_ATTRIBUTES; slot++) frame.setExtraAttribute(slot, new Float32Array(frame.geometry.vertexCount - 1).fill(EXTRA_ATTRIBUTE_VALUE))
+  return false
+}
+
+/**
+ * fisheyeLens whose two declared vertex attributes the scene gets wrong: `withheld` never sets them, as it has no
+ * `onFrame`; `short` sets each one vertex short of the plane.
+ */
+export function UnfitAttributesCell({ index, fault, onStatus, setCell }: Omit<TextureCellProps, 'factory'> & { readonly fault: 'withheld' | 'short' }) {
   return (
     <div ref={(element) => setCell(index, element)} className="stress-cell" style={{ width: CELL_WIDTH, height: CELL_HEIGHT }}>
-      <Surface canvasId={CANVAS_ID} inScene placement="match-dom" material={fisheyeLensManifest} segments={EXTRA_MESH_SEGMENTS} onStatusChange={(status) => onStatus(index, status)}>
+      <Surface canvasId={CANVAS_ID} inScene placement="match-dom" material={fisheyeLensManifest} segments={EXTRA_MESH_SEGMENTS}
+        onFrame={fault === 'short' ? fillShortAttributes : undefined} onStatusChange={(status) => onStatus(index, status)}>
         <div style={{ width: CELL_WIDTH, height: CELL_HEIGHT, background: CONTENT_RGB }} />
       </Surface>
     </div>

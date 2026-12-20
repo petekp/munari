@@ -12,10 +12,10 @@ import { captureAvailable, captureEngine } from '@munari/core'
 import { useIsoLayoutEffect } from '../primitives/useIsoLayoutEffect'
 import {
   isSurfaceWaitCode, sameSurfaceStatus, surfaceStatus,
-  type SurfaceStatus, type SurfaceStatusCode, type SurfaceViewPresentation,
+  type SurfaceRefusalCode, type SurfaceStatus, type SurfaceStatusCode, type SurfaceViewPresentation,
 } from '../primitives/surface/surfaceStatus'
 import { rendererFallback, type GpuRendererStatus } from './host'
-import type { SurfaceMaterialSlot } from './surfaceMaterialSlot'
+import type { SurfaceGpuState } from './surfaceResources'
 
 export interface SurfaceStatusObservation {
   readonly requested: boolean
@@ -25,18 +25,24 @@ export interface SurfaceStatusObservation {
   readonly refusal: SurfaceStatusCode | null
   readonly residency: SurfaceStatusCode
   readonly renderer: GpuRendererStatus
-  readonly materialFailed: boolean
+  readonly materialRefusal: MaterialRefusal | null
   readonly copyBehind: boolean
 }
 
+export type MaterialRefusal = Extract<SurfaceRefusalCode, 'material-unavailable' | 'material-attributes-missing'>
+
 /**
- * Whether a Surface's material can never draw: its finish module failed to load, or
- * its material rejected, and no earlier material that is ready stands in for it.
- * Such a Surface reports 'material-unavailable', claims no frames while it lifts,
- * and never lands, so the landing law does not wait for it (decisions.md #111).
+ * Why a Surface's material cannot draw, or null while it can. 'material-unavailable': its finish module failed to
+ * load, or its material rejected, and no earlier material that is ready stands in for it. 'material-attributes-missing':
+ * its ready material reads a vertex attribute the scene's `onFrame` left unset (decisions.md #137). Such a Surface
+ * claims no frames while it lifts, and never lands, so the landing law does not wait for it (decisions.md #111).
  */
-export function materialFailed(slot: SurfaceMaterialSlot | null | undefined, finishUnavailable: boolean): boolean {
-  return (finishUnavailable || slot?.rejected === true) && !slot?.material.isReady()
+export function materialRefusal(
+  state: Pick<SurfaceGpuState<unknown>, 'materialSlot' | 'attributesMissing'>, finishUnavailable: boolean,
+): MaterialRefusal | null {
+  const slot = state.materialSlot
+  if ((finishUnavailable || slot?.rejected === true) && !slot?.material.isReady()) return 'material-unavailable'
+  return slot && state.attributesMissing === slot ? 'material-attributes-missing' : null
 }
 
 interface CrossingFacts {
@@ -74,7 +80,7 @@ export function resolveGpuSurfaceStatus(observed: SurfaceStatusObservation): Sur
     copyBehind: observed.copyBehind,
     refusal: !captureReady
       ? 'capture-unavailable'
-      : rendererFallback(renderer) ?? residencyRefusal ?? contentRefusal ?? (observed.materialFailed ? 'material-unavailable' : null),
+      : rendererFallback(renderer) ?? residencyRefusal ?? contentRefusal ?? observed.materialRefusal,
     wait: residency === 'offscreen' ? 'offscreen' : renderer === 'canvas-missing' ? 'canvas-missing' : null,
   })
 }

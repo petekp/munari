@@ -101,6 +101,7 @@ export interface GpuGeometry {
   readonly posBuffer: GPUBuffer
   readonly uvBuffer: GPUBuffer
   readonly indexBuffer: GPUBuffer
+  /** Each extra attribute's buffer, sized to the data last set, so its size is that data's length. */
   readonly extraBuffers: Map<number, GPUBuffer>
   bounds: Aabb
   /** True while the positions differ from the flat plane the geometry was built as. */
@@ -112,20 +113,35 @@ export interface GpuGeometry {
   dispose(): void
 }
 
-/** Whether the scene has set the extra attribute feeding each of `locations`, as slot `location - 2`. */
-export function extraAttributesSet(geometry: Pick<GpuGeometry, 'extraBuffers'>, locations: readonly number[] | undefined): boolean {
-  if (!locations) return true
-  for (const location of locations) {
-    if (!geometry.extraBuffers.has(location - 2)) return false
+/** A vertex attribute past uv that a material reads: its `@location`, and the bytes it reads per vertex. */
+export interface ExtraAttribute {
+  readonly location: number
+  readonly stride: number
+}
+
+/**
+ * Whether the scene has set the extra attribute feeding each of `attributes`, as slot `location - 2`, with one
+ * stride per vertex of the plane. An indexed draw does not validate a vertex buffer's length, so a shorter buffer draws
+ * its last vertices from out-of-bounds reads, and a longer one reads each vertex's values from the wrong offset
+ * (decisions.md #137).
+ */
+export function extraAttributesFit(
+  geometry: Pick<GpuGeometry, 'extraBuffers' | 'vertexCount'>, attributes: readonly ExtraAttribute[] | undefined,
+): boolean {
+  if (!attributes) return true
+  for (const { location, stride } of attributes) {
+    if (geometry.extraBuffers.get(location - 2)?.size !== geometry.vertexCount * stride) return false
   }
   return true
 }
 
-/** Binds `locations`, in order, at the material's vertex buffers 2, 3, …, each from the extra attribute a scene set as slot `location - 2`. */
-export function bindExtraAttributes(pass: Pick<GPURenderPassEncoder, 'setVertexBuffer'>, geometry: Pick<GpuGeometry, 'extraBuffers'>, locations: readonly number[] | undefined): void {
-  if (!locations) return
+/** Binds `attributes`, in order, at the material's vertex buffers 2, 3, …, each from the extra attribute a scene set as slot `location - 2`. */
+export function bindExtraAttributes(
+  pass: Pick<GPURenderPassEncoder, 'setVertexBuffer'>, geometry: Pick<GpuGeometry, 'extraBuffers'>, attributes: readonly ExtraAttribute[] | undefined,
+): void {
+  if (!attributes) return
   let buffer = 2
-  for (const location of locations) pass.setVertexBuffer(buffer++, geometry.extraBuffers.get(location - 2) ?? null)
+  for (const { location } of attributes) pass.setVertexBuffer(buffer++, geometry.extraBuffers.get(location - 2) ?? null)
 }
 
 export function createPlaneGeometry(
@@ -173,7 +189,7 @@ export function createPlaneGeometry(
     },
     setExtraAttribute(slot, data) {
       let buf = extraBuffers.get(slot)
-      if (!buf || buf.size < data.byteLength) {
+      if (!buf || buf.size !== data.byteLength) {
         buf?.destroy()
         buf = buffer(data.byteLength, GPU_BUFFER_USAGE_VERTEX)
         extraBuffers.set(slot, buf)
@@ -204,7 +220,9 @@ export interface PlaneShape {
 export function reshapePlane(geo: GpuGeometry, size: readonly [number, number], shape: PlaneShape): void {
   if (shape.place) deformGpuGeometry(geo, size, shape.place)
   for (const [slot, { data, vertexCount }] of shape.extra) {
-    const fits = vertexCount === geo.vertexCount
-    geo.setExtraAttribute(slot, fits ? data : new Float32Array(geo.vertexCount * (data.length / vertexCount)))
+    const valuesPerVertex = data.length / vertexCount
+    // A length that is no whole number of values per vertex carries over as it is, and still refuses the draw.
+    const resized = vertexCount !== geo.vertexCount && Number.isInteger(valuesPerVertex)
+    geo.setExtraAttribute(slot, resized ? new Float32Array(geo.vertexCount * valuesPerVertex) : data)
   }
 }

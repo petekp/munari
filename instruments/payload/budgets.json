@@ -21,21 +21,21 @@
   },
   "dynamicDriver": {
     "loaded": {
-      "recordedBytes": 95097,
+      "recordedBytes": 95109,
       "headroomBytes": 9
     },
     "deferred": {
-      "recordedBytes": 105264,
+      "recordedBytes": 105324,
       "headroomBytes": 0
     }
   },
   "dynamicVideo": {
     "loaded": {
-      "recordedBytes": 95102,
+      "recordedBytes": 95116,
       "headroomBytes": 9
     },
     "deferred": {
-      "recordedBytes": 105241,
+      "recordedBytes": 105315,
       "headroomBytes": 0
     }
   },
@@ -55,7 +55,7 @@
       "headroomBytes": 0
     },
     "deferred": {
-      "recordedBytes": 112406,
+      "recordedBytes": 112526,
       "headroomBytes": 0
     }
   },
@@ -75,7 +75,7 @@
       "headroomBytes": 0
     },
     "deferred": {
-      "recordedBytes": 110290,
+      "recordedBytes": 110355,
       "headroomBytes": 0
     }
   },

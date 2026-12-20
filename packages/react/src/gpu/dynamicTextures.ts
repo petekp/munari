@@ -126,12 +126,12 @@ export function createDynamicManifestDriver<TValues, TBoxField extends SurfaceBo
   function buildMaterial(renderer: GpuRenderer, uniforms: ManifestUniformBuffer<TValues> | null): GpuMaterial {
     const { device, format } = renderer
     const dynCache = getDynamicCache(renderer)
-    const { extraLocations } = manifestVertexLayout(manifest)
+    const { extraAttributes } = manifestVertexLayout(manifest)
     const fallbackMat = fallbackDriver?.factory.create(renderer) ?? null
     const releaseFallback = fallbackMat && retainGpuMaterial(fallbackMat)
     try {
       if (fallbackMat && fallbackDriver) {
-        assertCompatibleFallbackMaterial(manifest.name, primaryMeta, fallbackDriver, fallbackMat, extraLocations)
+        assertCompatibleFallbackMaterial(manifest.name, primaryMeta, fallbackDriver, fallbackMat, extraAttributes)
       }
       const customBuffer = uniforms?.buffer ?? null
       const group1Layout = getOrCreateGroup1Layout(renderer, dynCache, Boolean(customBuffer), slots)
@@ -208,7 +208,7 @@ export function createDynamicManifestDriver<TValues, TBoxField extends SurfaceBo
         deformsVertices: Boolean(manifest.deformsVertices),
         readsKeyLightPosition: readsLightInput(manifest.readsKeyLightPosition, fallbackMat?.readsKeyLightPosition),
         readsKeyLight: readsLightInput(manifest.readsKeyLight, fallbackMat?.readsKeyLight),
-        extraLocations,
+        extraAttributes,
         setUniforms: boxWriter.write,
         writeCustomUniforms() {},
         updateFrameUniforms() {},

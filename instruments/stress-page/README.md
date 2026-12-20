@@ -43,6 +43,9 @@ twice. It must fail materials-three's material-change check on both engines.
 `npm run gate:fault -- stress-page unset-attribute-draws` lets a /gpu draw go
 ahead when its material reads an extra attribute the scene never set. It
 must fail materials-gpu on both engines and nothing else.
+`npm run gate:fault -- stress-page short-attribute-draws` lets it go ahead
+when the scene set such an attribute one vertex short. It must fail
+materials-gpu on both engines and nothing else.
 
 In a browser, open the lab with `?scene=stress` to run sections by hand,
 change the pressure, and switch the capture engine with `&capture=snapdom`.
