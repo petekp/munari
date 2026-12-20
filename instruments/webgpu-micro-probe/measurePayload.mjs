@@ -3,14 +3,11 @@ import assert from 'node:assert/strict'
 import { build } from 'vite'
 import typegpu from 'unplugin-typegpu/vite'
 import path from 'node:path'
-import { readFileSync } from 'node:fs'
 import { brotliCompressSync, constants, gzipSync } from 'node:zlib'
 
 const here = import.meta.dirname
 const repoRoot = path.resolve(here, '..', '..')
 const coreEntry = path.join(repoRoot, 'packages', 'core', 'src', 'index.ts')
-const budgetsPath = path.join(repoRoot, 'instruments', 'payload', 'budgets.json')
-const budgets = JSON.parse(readFileSync(budgetsPath, 'utf8'))
 
 const entries = [
   'reactBaseline',
@@ -80,7 +77,6 @@ export async function measureMicroPayloads() {
   const baselineGz = byName.get('reactBaseline')?.gzBytes ?? 0
   return {
     baselineGz,
-    currentSurfaceRecordedGz: budgets.surface.loaded.recordedBytes,
     entries: results.map((r) => {
       const twinName = wgslTwin[r.name]
       const twinGz = twinName ? byName.get(twinName)?.gzBytes : undefined

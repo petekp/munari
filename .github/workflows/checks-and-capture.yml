@@ -81,13 +81,28 @@ jobs:
 
   # Measures the staged package, so it builds first. It waits for `checks` so a
   # broken build or type error is reported there and not as a size failure.
+  # A pull request is judged against the main commit its merge commit sits on
+  # (HEAD^1), a push against the main commit it replaced. The full history is
+  # fetched for the growth lines in the commits since that base, and for the
+  # base itself when the gate has to build it. Each run saves its sizes as
+  # payload-sizes-<sha>, which later runs read as their base through gh, so
+  # the job reads artifacts (instruments/payload/README.md). Then it runs the
+  # payload faults, each in its own worktree.
   # Slowest 0.5 min.
   payload-budget:
     needs: checks
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    permissions:
+      actions: read
+      contents: read
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - uses: actions/setup-node@v4
         with:
           node-version: 24
@@ -95,7 +110,24 @@ jobs:
       - run: npm ci
       - run: npm run build
       - name: gate:payload
-        run: node instruments/ci/attempts.mjs -- npm run gate:payload
+        run: node instruments/ci/attempts.mjs -- npm run gate:payload -- --base "$PAYLOAD_BASE" --sizes-out "$RUNNER_TEMP/payload-sizes/sizes.json"
+        env:
+          PAYLOAD_BASE: ${{ github.event_name == 'pull_request' && 'HEAD^1' || github.event.before }}
+      - name: Save the measured sizes
+        if: ${{ always() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: payload-sizes-${{ github.sha }}
+          path: ${{ runner.temp }}/payload-sizes/sizes.json
+          if-no-files-found: warn
+          overwrite: true
+          retention-days: 90
+      - name: gate:fault -- payload video-static
+        run: node instruments/ci/attempts.mjs --once -- npm run gate:fault -- payload video-static
+      - name: gate:fault -- payload video-static-wrong-lines
+        run: node instruments/ci/attempts.mjs --once -- npm run gate:fault -- payload video-static-wrong-lines
+      - name: gate:fault -- payload video-static-over-ceiling
+        run: node instruments/ci/attempts.mjs --once -- npm run gate:fault -- payload video-static-over-ceiling
       - *upload-gate-results
 
   # gate:paired-capture, two Flight faults (api-regressions runs three more),

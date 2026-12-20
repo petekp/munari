@@ -92,9 +92,9 @@ This step changes the package build and no public API.
   `/snapdom` code at 18.5 kB, and 8.2 kB without the rasterizer
   ([research §1.2](payload-optimization-research.md#12-munaris-own-code-size-peers-externalized)). The split is built. The default `/snapdom` entry loads 96.2 kB gzip, snapDOM itself included, and the rasterizer's 9.3 kB loads on first use.
 - The budget check is [instruments/payload/](../instruments/payload/run.mjs),
-  run with `npm run gate:payload` after `npm run build`. It builds five small
-  apps against the staged package and fails an entry that grows past its
-  recorded size plus a margin. It catches a helper that starts importing
+  run with `npm run gate:payload` after `npm run build`. It builds small
+  apps against the staged package and fails an entry that grows more than
+  512 B over the main commit it is compared with, or passes its ceiling. It catches a helper that starts importing
   `Surface`, a kernel import that pulls in R3F, and `/snapdom` loading the
   rasterizer eagerly. CI runs it as its own job.
 
@@ -113,7 +113,7 @@ budget check, on 2026-11-22.
 The built package, measured by `npm run gate:payload`, gives these sizes in kB
 gzip: `encodedOutput` only 129.8, `useElementCapture` in one component 92.0,
 `createDomTextureSource` from `/advanced` 3.4, `/snapdom` default 96.2, and the
-minimal `<Surface>` in `<SurfaceCanvas>` 531.6. The check records exact bytes in
+minimal `<Surface>` in `<SurfaceCanvas>` 531.6. Each entry's ceiling is in
 [budgets.json](../instruments/payload/budgets.json).
 
 ## Step 2: move to R3F 10, and keep `<Canvas>` until then

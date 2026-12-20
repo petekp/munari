@@ -20,5 +20,6 @@ export const faultGates = {
   'lab-interactions': () => import('./lab-interactions/faults.mjs'),
   'lifting-pointer': () => import('./lifting-pointer/faults.mjs'),
   'no-gpu': () => import('./no-gpu/faults.mjs'),
+  payload: () => import('./payload/faults.mjs'),
   'stress-page': () => import('./stress-page/faults.mjs'),
 }

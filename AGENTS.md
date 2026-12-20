@@ -90,9 +90,10 @@ uses, and an end user must never see a frame stall, a blank card or a
 layout shift while something loads. Every change is judged on this as well as on behavior.
 
 - A change that adds code to a published entry runs `npm run build`, then
-  `npm run gate:payload`, and states the gzip delta. A budget in
-  `instruments/payload/budgets.json` grows only with the owner's yes and
-  the measured reason.
+  `npm run gate:payload`, and states the gzip delta. A growth over the
+  gate's allowance needs a `payload-growth:` line in the commit message
+  with the measured reason (`instruments/payload/README.md`). A ceiling in
+  `instruments/payload/budgets.json` grows only with the owner's yes.
 - A change to rendering states its frame cost and its first-frame cost,
   measured with a probe in `instruments/` (`instruments/README.md` says
   what each one measures). Where no probe measures the cost, add one

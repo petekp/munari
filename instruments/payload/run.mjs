@@ -1,150 +1,130 @@
-// Payload budget check — gzip size of what each public import costs a consumer.
-//
-// Each entry in entries/ is a tiny app that imports the built package the way
-// a consumer does, through the published specifiers. Vite builds it in
-// production mode and the script sums gzip -9 over the chunks the browser must
-// load before the entry runs: the entry chunk and everything it imports
-// statically (loaded). The chunks reached only through a dynamic import() are
-// summed apart (deferred), which is how /snapdom proves it leaves the
-// input-region rasterizer out until it is used.
+// Payload budget check — the gzip bytes each public import costs a consumer,
+// judged against the base commit's sizes and against fixed ceilings.
 //
 // Run `npm run build` first; this script measures packages/react/dist, the
-// package that is published. Each entry's loaded and deferred sizes are judged
-// on their own against budgets.json (budget.ts), so a failure names the import
-// and the size that grew, or the saving still to record. With --record it
-// writes each shrink into budgets.json and raises nothing.
+// package that is published (measure.ts). Each entry's loaded and deferred
+// sizes are judged on their own (budget.ts): a size fails when it grew more
+// than the allowance over the base, unless a growth line accepts that growth,
+// and it fails over its ceiling in budgets.json whatever the lines say.
+//
+// Usage: npm run gate:payload [-- --base <commit>] [--sizes-out <file>]
+//   --base       the commit to compare with; the default is the merge base of
+//                HEAD and origin/main. CI passes the main commit a pull
+//                request's merge commit sits on, or the main commit a push
+//                replaced.
+//   --sizes-out  writes the measured sizes there, for CI to save under
+//                payload-sizes-<HEAD sha> (baseSizes.ts).
+// Growth lines are read from the messages of the commits in <base>..HEAD.
+//
+// With FAULT_REPORT set it writes a fault report (faultReport.mjs) with one
+// case per size, one for the growth lines and one for the base.
 
-import { build } from 'vite'
-import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { dirname, join } from 'node:path'
+import { parseArgs } from 'node:util'
 import { fileURLToPath } from 'node:url'
-import { gzipSync } from 'node:zlib'
-import { judgeEntry, LOADS, parseBudgets, recordShrinks, SHRINK_SLACK_BYTES } from './budget.ts'
+import { writeFaultReport } from '../faultReport.mjs'
+import { GROWTH_ALLOWANCE_BYTES, judgeSize, LOADS, parseCeilings, parseGrowthLines } from './budget.ts'
+import { baseSizes, commitOf, mergeBase, messagesSince } from './baseSizes.ts'
+import { entryNames, isStaged, measureEntries, measureGpuSurfaceReactExternal } from './measure.ts'
 import { ciPayloadNodeMajor, nodeParityProblem } from './nodeParity.ts'
 
 const here = fileURLToPath(new URL('.', import.meta.url))
-const dist = join(here, '..', '..', 'packages', 'react', 'dist')
+const repo = join(here, '..', '..')
+const { values: options } = parseArgs({ options: { base: { type: 'string' }, 'sizes-out': { type: 'string' } } })
 
-const workflow = readFileSync(join(here, '..', '..', '.github', 'workflows', 'checks-and-capture.yml'), 'utf8')
+const workflow = readFileSync(join(repo, '.github', 'workflows', 'checks-and-capture.yml'), 'utf8')
 const parityProblem = nodeParityProblem(process.versions.node, process.versions.zlib, ciPayloadNodeMajor(workflow))
 if (parityProblem) {
   console.error(parityProblem)
   process.exit(1)
 }
 
-if (!existsSync(join(dist, 'package.json'))) {
+if (!isStaged(repo)) {
   console.error('payload: packages/react/dist is not staged. Run npm run build first.')
   process.exit(1)
 }
 
-const budgetsFile = join(here, 'budgets.json')
-const budgets = parseBudgets(readFileSync(budgetsFile, 'utf8'))
-const recording = process.argv.includes('--record')
-const entryNames = readdirSync(join(here, 'entries'))
-  .filter((file) => file.endsWith('.js'))
-  .map((file) => file.slice(0, -'.js'.length))
-  .sort()
-const unrecorded = entryNames.filter((name) => !(name in budgets))
-const unbuilt = Object.keys(budgets).filter((name) => !entryNames.includes(name))
-if (unrecorded.length > 0 || unbuilt.length > 0) {
+const ceilings = parseCeilings(readFileSync(join(here, 'budgets.json'), 'utf8'))
+const names = entryNames(repo)
+const unbudgeted = names.filter((name) => !(name in ceilings))
+const unbuilt = Object.keys(ceilings).filter((name) => !names.includes(name))
+if (unbudgeted.length > 0 || unbuilt.length > 0) {
   console.error(
-    `payload: entries and budgets.json disagree. No budget for: ${unrecorded.join(', ') || 'none'}. ` +
+    `payload: entries and budgets.json disagree. No ceiling for: ${unbudgeted.join(', ') || 'none'}. ` +
       `No entry for: ${unbuilt.join(', ') || 'none'}.`,
   )
   process.exit(1)
 }
 
-// The published specifiers resolve to the staged package, not to the
-// workspace source that the lab and the type-checker use.
-const alias = [
-  { find: /^@petepetrash\/munari$/, replacement: join(dist, 'index.js') },
-  { find: /^@petepetrash\/munari\/advanced$/, replacement: join(dist, 'advanced.js') },
-  { find: /^@petepetrash\/munari\/gpu$/, replacement: join(dist, 'gpu.js') },
-  { find: /^@petepetrash\/munari\/snapdom$/, replacement: join(dist, 'snapdom.js') },
-]
-
-const gzipBytes = (code) => gzipSync(code, { level: 9 }).length
-
-async function measure(name, external = []) {
-  const result = await build({
-    configFile: false,
-    root: here,
-    logLevel: 'silent',
-    mode: 'production',
-    resolve: { alias },
-    build: {
-      write: false,
-      minify: true,
-      reportCompressedSize: false,
-      modulePreload: false,
-      rollupOptions: { input: join(here, 'entries', `${name}.js`), external },
-    },
-  })
-  const chunks = (Array.isArray(result) ? result : [result])
-    .flatMap((output) => output.output)
-    .filter((item) => item.type === 'chunk')
-  const byFile = new Map(chunks.map((chunk) => [chunk.fileName, chunk]))
-  const loaded = new Set()
-  const visit = (chunk) => {
-    if (loaded.has(chunk)) return
-    loaded.add(chunk)
-    for (const file of chunk.imports) {
-      const imported = byFile.get(file)
-      if (imported) visit(imported)
-    }
-  }
-  const entryChunk = chunks.find((chunk) => chunk.isEntry)
-  if (!entryChunk) throw new Error(`payload: ${name} built no entry chunk`)
-  visit(entryChunk)
-  const sum = (list) => list.reduce((total, chunk) => total + gzipBytes(chunk.code), 0)
-  return { loadedBytes: sum([...loaded]), deferredBytes: sum(chunks.filter((chunk) => !loaded.has(chunk))) }
+const baseRevision = options.base === undefined ? 'merge base of HEAD and origin/main' : `--base ${options.base}`
+const baseCommit = options.base === undefined ? mergeBase(repo, 'HEAD', 'origin/main') : commitOf(repo, options.base)
+const head = commitOf(repo, 'HEAD')
+if (baseCommit === null || head === null) {
+  console.error(`payload: ${baseRevision} names no commit here. Fetch it, or pass --base <commit>.`)
+  process.exit(1)
 }
 
-const results = []
-const measured = {}
-for (const name of entryNames) {
-  const { loadedBytes, deferredBytes } = await measure(name)
-  measured[name] = { loaded: loadedBytes, deferred: deferredBytes }
-  for (const load of LOADS) {
-    const { recordedBytes, headroomBytes } = budgets[name][load]
-    results.push({ ...judgeEntry({ name: `${name} ${load}`, measuredBytes: measured[name][load], recordedBytes, headroomBytes }), load })
-  }
+const measured = await measureEntries(repo)
+if (options['sizes-out']) {
+  mkdirSync(dirname(options['sizes-out']), { recursive: true })
+  const saved = { commit: head, platform: process.platform, node: process.versions.node, zlib: process.versions.zlib, sizes: measured }
+  writeFileSync(options['sizes-out'], `${JSON.stringify(saved, null, 2)}\n`)
 }
 
-const pad = (text, width) => String(text).padEnd(width)
-console.log(`node ${process.versions.node}, zlib ${process.versions.zlib}`)
-const verdictText = { ok: 'ok', over: 'OVER BUDGET', shrunk: 'SHRUNK: record it' }
-console.log(`${pad('entry', 24)}${pad('measured', 10)}${pad('recorded', 10)}${pad('headroom', 10)}${pad('limit', 9)}${pad('left', 8)}result  (gzip bytes)`)
-for (const result of results) {
-  console.log(
-    pad(result.name, 24) +
-      pad(result.measuredBytes, 10) +
-      pad(result.recordedBytes, 10) +
-      pad(result.headroomBytes, 10) +
-      pad(result.limitBytes, 9) +
-      pad(result.leftBytes, 8) +
-      verdictText[result.verdict],
-  )
-}
+const base = await baseSizes(repo, baseCommit, process.versions.node, process.platform)
+const growth = parseGrowthLines(messagesSince(repo, baseCommit), names)
 
-const gpuExternal = await measure('gpuSurface', ['react', 'react-dom', 'react-dom/client', 'react/jsx-runtime'])
-console.log(
-  `gpuSurface (react external): ${gpuExternal.loadedBytes} loaded / ${gpuExternal.deferredBytes} deferred (gzip bytes, info only)`,
+const cases = []
+const results = names.flatMap((entry) =>
+  LOADS.map((load) =>
+    judgeSize({
+      entry,
+      load,
+      measuredBytes: measured[entry][load],
+      baseBytes: base.found ? (base.sizes[entry]?.[load] ?? null) : null,
+      ceilingBytes: ceilings[entry][load],
+      accepted: growth.accepted,
+    }),
+  ),
 )
 
-const over = results.filter((result) => result.verdict === 'over')
-if (recording && over.length === 0) {
-  const next = recordShrinks(budgets, measured)
-  writeFileSync(budgetsFile, `${JSON.stringify(next, null, 2)}\n`)
-  console.log(`payload: recorded each size that measured more than ${SHRINK_SLACK_BYTES} B under its recorded size in budgets.json`)
+const pad = (text, width) => String(text).padEnd(width)
+console.log(`node ${process.versions.node}, zlib ${process.versions.zlib}, ${process.platform}`)
+console.log(`base: ${baseCommit.slice(0, 10)} (${baseRevision}), ${base.found ? base.description : `no sizes: ${base.problem}`}`)
+console.log(`growth allowed over the base: ${GROWTH_ALLOWANCE_BYTES} B a size, or what a payload-growth line accepts`)
+console.log(`${pad('size', 26)}${pad('measured', 10)}${pad('base', 10)}${pad('growth', 8)}${pad('allowed', 9)}${pad('ceiling', 9)}result  (gzip bytes)`)
+for (const result of results) {
+  const isNew = base.found && result.baseBytes === null
+  console.log(
+    pad(result.label, 26) +
+      pad(result.measuredBytes, 10) +
+      pad(result.baseBytes ?? '-', 10) +
+      pad(result.growthBytes ?? '-', 8) +
+      pad(result.allowanceBytes, 9) +
+      pad(result.ceilingBytes, 9) +
+      (result.failures.length > 0 ? 'FAIL' : isNew ? 'ok (new entry)' : 'ok'),
+  )
+  cases.push({ label: result.label, failure: result.failures.join('; ') || null })
 }
 
-const shrunk = recording ? [] : results.filter((result) => result.verdict === 'shrunk')
-if (over.length > 0) console.error(`payload: over budget: ${over.map((result) => result.name).join(', ')}`)
-if (shrunk.length > 0) {
+const reactExternal = await measureGpuSurfaceReactExternal(repo)
+console.log(`gpuSurface (react external): ${reactExternal.loaded} loaded / ${reactExternal.deferred} deferred (gzip bytes, info only)`)
+
+cases.push({ label: 'growth lines', failure: growth.problems.join('; ') || null })
+cases.push(base.found ? { label: base.source === 'built' ? 'base built in this run' : 'base saved by CI', failure: null } : { label: 'base', failure: base.problem })
+writeFaultReport(process.env.PAYLOAD_FAULT, cases)
+
+const failures = [
+  ...(base.found ? [] : [`no base sizes for ${baseCommit}: ${base.problem}`]),
+  ...growth.problems,
+  ...results.flatMap((result) => result.failures),
+]
+for (const failure of failures) console.error(`payload: ${failure}`)
+if (failures.length > 0) {
   console.error(
-    `payload: more than ${SHRINK_SLACK_BYTES} B under the recorded size: ${shrunk.map((result) => result.name).join(', ')}. ` +
-      'Run npm run gate:payload -- --record and commit budgets.json.',
+    'payload: a growth that is meant goes in a commit message line such as "payload-growth: gpuSurface loaded +900"; ' +
+      'a size over its ceiling needs a hand edit of budgets.json (instruments/payload/README.md).',
   )
+  process.exit(1)
 }
-if (over.length > 0 || shrunk.length > 0) process.exit(1)

@@ -1,51 +1,95 @@
 import { describe, expect, it } from 'vitest'
-import { judgeEntry, parseBudgets, recordShrinks, SHRINK_SLACK_BYTES } from './budget'
+import { GROWTH_ALLOWANCE_BYTES, judgeSize, parseCeilings, parseGrowthLines, parseSavedSizes, savedSizesProblem } from './budget'
 
-const entry = { name: 'encodedOutput', recordedBytes: 129_800, headroomBytes: 1_500 }
+const none = new Map<string, number>()
+const size = { entry: 'gpuSurface', load: 'loaded' as const, baseBytes: 86_000, ceilingBytes: 87_500, accepted: none }
 
-describe('payload budget rule', () => {
-  it('passes an entry at its recorded size plus its headroom', () => {
-    expect(judgeEntry({ ...entry, measuredBytes: 131_300 })).toMatchObject({ verdict: 'ok', limitBytes: 131_300, leftBytes: 0 })
+describe('payload growth rule', () => {
+  it('passes a growth of the allowance and fails one byte more', () => {
+    expect(judgeSize({ ...size, measuredBytes: 86_000 + GROWTH_ALLOWANCE_BYTES })).toMatchObject({ growthBytes: GROWTH_ALLOWANCE_BYTES, failures: [] })
+    expect(judgeSize({ ...size, measuredBytes: 86_001 + GROWTH_ALLOWANCE_BYTES }).failures).toEqual([
+      `gpuSurface loaded grew ${GROWTH_ALLOWANCE_BYTES + 1} B over the base, more than the ${GROWTH_ALLOWANCE_BYTES} B allowed`,
+    ])
   })
 
-  it('fails an entry one byte past its recorded size plus its headroom', () => {
-    expect(judgeEntry({ ...entry, measuredBytes: 131_301 }).verdict).toBe('over')
+  it('passes any saving, however large', () => {
+    expect(judgeSize({ ...size, measuredBytes: 40_000 }).failures).toEqual([])
   })
 
-  it('passes a shrink within the slack and fails one past it until it is recorded', () => {
-    expect(judgeEntry({ ...entry, measuredBytes: 129_800 - SHRINK_SLACK_BYTES }).verdict).toBe('ok')
-    expect(judgeEntry({ ...entry, measuredBytes: 129_799 - SHRINK_SLACK_BYTES }).verdict).toBe('shrunk')
+  it('lets a growth line raise the allowance of the size it names and no other', () => {
+    const { accepted } = parseGrowthLines('payload-growth: gpuSurface loaded +900', ['gpuSurface'])
+    expect(judgeSize({ ...size, accepted, measuredBytes: 86_900 }).failures).toEqual([])
+    expect(judgeSize({ ...size, accepted, measuredBytes: 86_901 }).failures).toEqual(['gpuSurface loaded grew 901 B over the base, more than the 900 B allowed'])
+    expect(judgeSize({ ...size, accepted, load: 'deferred', measuredBytes: 86_900 }).failures).toHaveLength(1)
   })
 
-  it('fails the entry that regressed and names it', () => {
-    const results = [
-      judgeEntry({ ...entry, measuredBytes: 129_800 }),
-      judgeEntry({ name: 'surface', recordedBytes: 531_600, headroomBytes: 2_000, measuredBytes: 700_000 }),
-    ]
-    expect(results.filter((result) => result.verdict !== 'ok').map((result) => result.name)).toEqual(['surface'])
+  it('never lowers the allowance with a line under it', () => {
+    const { accepted } = parseGrowthLines('payload-growth: gpuSurface loaded +100', ['gpuSurface'])
+    expect(judgeSize({ ...size, accepted, measuredBytes: 86_000 + GROWTH_ALLOWANCE_BYTES }).failures).toEqual([])
   })
 
-  it('records a shrink past the slack at its measured size and keeps the headroom, and leaves a smaller shrink and growth alone', () => {
-    const loaded = { recordedBytes: 1_000, headroomBytes: 50 }
-    const deferred = { recordedBytes: 5_000, headroomBytes: 0 }
-    const sizes = { loaded, deferred }
-    expect(recordShrinks({ loadedShrank: sizes, deferredShrank: sizes, noise: sizes }, {
-      loadedShrank: { loaded: 999 - SHRINK_SLACK_BYTES, deferred: 5_040 },
-      deferredShrank: { loaded: 1_040, deferred: 4_999 - SHRINK_SLACK_BYTES },
-      noise: { loaded: 1_000 - SHRINK_SLACK_BYTES, deferred: 5_000 - SHRINK_SLACK_BYTES },
-    })).toEqual({
-      loadedShrank: { loaded: { recordedBytes: 999 - SHRINK_SLACK_BYTES, headroomBytes: 50 }, deferred },
-      deferredShrank: { loaded, deferred: { recordedBytes: 4_999 - SHRINK_SLACK_BYTES, headroomBytes: 0 } },
-      noise: sizes,
-    })
+  it('fails a size over its ceiling even when a line accepts the growth', () => {
+    const { accepted } = parseGrowthLines('payload-growth: gpuSurface loaded +5000', ['gpuSurface'])
+    expect(judgeSize({ ...size, accepted, measuredBytes: 87_501 }).failures).toEqual(['gpuSurface loaded measures 87501 B, over its ceiling of 87500 B'])
   })
 
-  it('refuses a budgets file whose entry lacks a deferred budget', () => {
-    expect(() => parseBudgets(JSON.stringify({ surface: { recordedBytes: 549_120, headroomBytes: 85 } }))).toThrow(/loaded budget of whole bytes for surface/)
-    expect(() => parseBudgets(JSON.stringify({ surface: { loaded: { recordedBytes: 549_120, headroomBytes: 85 } } }))).toThrow(/deferred budget of whole bytes for surface/)
+  it('judges a size with no base by its ceiling alone', () => {
+    expect(judgeSize({ ...size, baseBytes: null, measuredBytes: 87_500 })).toMatchObject({ growthBytes: null, failures: [] })
+    expect(judgeSize({ ...size, baseBytes: null, measuredBytes: 87_501 }).failures).toHaveLength(1)
   })
 
-  it('refuses a budget that does not hold whole byte counts', () => {
-    expect(() => judgeEntry({ name: 'stale', measuredBytes: 1_000, recordedBytes: Number.NaN, headroomBytes: 50 })).toThrow(/stale's recordedBytes/)
+  it('refuses a size that is not a whole number of bytes', () => {
+    expect(() => judgeSize({ ...size, measuredBytes: Number.NaN })).toThrow(/gpuSurface loaded's measuredBytes/)
+  })
+})
+
+describe('growth lines', () => {
+  const names = ['gpuSurface', 'surface']
+
+  it('reads lines anywhere in the messages and keeps the largest per size', () => {
+    const { accepted, problems } = parseGrowthLines(
+      'Split the pointer gate\n\npayload-growth: gpuSurface loaded +700\n---\nMore\n\n  payload-growth: gpuSurface loaded +900\npayload-growth: surface deferred +2000\n',
+      names,
+    )
+    expect(problems).toEqual([])
+    expect([...accepted]).toEqual([['gpuSurface loaded', 900], ['surface deferred', 2000]])
+  })
+
+  it('names a line for an entry that does not exist and accepts nothing for it', () => {
+    const { accepted, problems } = parseGrowthLines('payload-growth: gpuSurfce loaded +900', names)
+    expect(accepted.size).toBe(0)
+    expect(problems).toEqual(['"payload-growth: gpuSurfce loaded +900" names gpuSurfce, which is no payload entry'])
+  })
+
+  it('names a line that does not parse in place of skipping it', () => {
+    expect(parseGrowthLines('payload-growth: gpuSurface +900\npayload-growth: gpuSurface loaded 900\npayload-growth: gpuSurface total +9', names).problems).toHaveLength(3)
+  })
+
+  it('ignores a line that only mentions the key', () => {
+    expect(parseGrowthLines('Explain the payload-growth: line in the README', names)).toEqual({ accepted: new Map(), problems: [] })
+  })
+})
+
+describe('ceilings and saved sizes', () => {
+  it('reads a loaded and a deferred ceiling for each entry and refuses an entry without one', () => {
+    expect(parseCeilings('{"surface":{"loaded":570500,"deferred":34500}}')).toEqual({ surface: { loaded: 570_500, deferred: 34_500 } })
+    expect(() => parseCeilings('{"surface":{"loaded":570500}}')).toThrow(/deferred size of whole bytes for surface/)
+    expect(() => parseCeilings('{"surface":{"loaded":-1,"deferred":0}}')).toThrow(/loaded size of whole bytes for surface/)
+  })
+
+  const saved = parseSavedSizes(JSON.stringify({ commit: 'abc', platform: 'linux', node: '24.24.0', zlib: '1.4', sizes: { surface: { loaded: 1, deferred: 2 } } }))
+
+  it('serves saved sizes for their own commit on the same Node major', () => {
+    expect(savedSizesProblem(saved, 'abc', '24.1.0')).toBeNull()
+  })
+
+  it('refuses saved sizes for another commit or another Node major', () => {
+    expect(savedSizesProblem(saved, 'def', '24.24.0')).toMatch(/belong to abc, not def/)
+    expect(savedSizesProblem(saved, 'abc', '25.0.0')).toMatch(/Node 24\.24\.0/)
+  })
+
+  it('refuses a saved sizes file without its commit or sizes', () => {
+    expect(() => parseSavedSizes('{"platform":"linux","node":"24","zlib":"1","sizes":{}}')).toThrow(/no commit/)
+    expect(() => parseSavedSizes('{"commit":"abc","platform":"linux","node":"24","zlib":"1"}')).toThrow(/not an object of entries/)
   })
 })

@@ -1,85 +1,153 @@
-// Payload budget — the rule that turns a measured entry size into pass or fail.
+// Payload budget — the rule that turns an entry's measured size into pass or fail.
 //
-// budgets.json records two sizes for each entry, each with its own headroom:
-// the chunks a page loads before the entry runs (loaded) and the chunks it
-// reaches only through a dynamic import() (deferred). A page pays for a
-// deferred chunk when it first uses that feature, so deferred bytes are budgeted
-// too, but apart: summed with the loaded bytes, a deferred growth could hide in
-// a loaded saving. Each size's limit is its recorded size plus its headroom,
-// and a size fails above its limit. It also fails when it measures more than
-// SHRINK_SLACK_BYTES under its recorded size, until
-// `npm run gate:payload -- --record` lowers the recorded size, and with it the
-// limit: a saving that is not recorded becomes room for later growth that no
-// one approved. Raising a recorded size or a headroom is an edit to
-// budgets.json, and needs the owner's yes (AGENTS.md, Performance and weight).
+// Each entry has two sizes, judged apart: the chunks a page loads before the
+// entry runs (loaded) and the chunks it reaches only through a dynamic
+// import() (deferred). Summed, a deferred growth could hide in a loaded saving.
+// A size fails on either of two checks:
 //
-// A change in what an entry imports moves its size by far more than any
-// headroom (instruments/payload/README.md).
+// - Growth: it measures more than GROWTH_ALLOWANCE_BYTES over the same size
+//   at the base commit, the main commit the change sits on. A commit between
+//   the base and the measured commit can raise one size's allowance with a
+//   line `payload-growth: <entry> <loaded|deferred> +<bytes>`.
+// - Ceiling: it measures over its ceiling in budgets.json, a fixed number of
+//   bytes that a growth line never lifts.
+//
+// The fault: until 2026-12-20 each size's limit was its recorded size in
+// budgets.json plus a headroom, most headrooms were 0, and a size more than
+// 100 B under its record failed until it was recorded. From 12-13 to 12-20,
+// 60 commits on main edited budgets.json, beside 97 that changed library
+// source, and the median raise was 111 B; open pull requests then
+// conflicted on that file, and a landing could fail another pull request that
+// had passed. A growth judged against the change's own base belongs to that
+// change alone, and a saving already lowers every later base.
+//
+// Ownership: run.mjs measures and finds the base (baseSizes.ts); this module
+// parses budgets.json, saved sizes and growth lines, and judges each size.
 
-// On the gpuSurface entry, 22 of the 24 commits that shrank it between
-// be1c3e96 and 1a9647c4 (146 commits that touch packages/) shrank it by
-// 37 B or less; 100 B fails only the 407 B pixel-snap refactor among them.
-export const SHRINK_SLACK_BYTES = 100
-
-export interface EntryBudget {
-  name: string
-  measuredBytes: number
-  recordedBytes: number
-  headroomBytes: number
-}
-
-export type EntryVerdict = 'ok' | 'over' | 'shrunk'
-
-export function judgeEntry({ name, measuredBytes, recordedBytes, headroomBytes }: EntryBudget) {
-  for (const [field, bytes] of Object.entries({ measuredBytes, recordedBytes, headroomBytes })) {
-    if (!Number.isInteger(bytes) || bytes < 0) throw new Error(`payload: ${name}'s ${field} is ${bytes}, not a whole number of bytes`)
-  }
-  const limitBytes = recordedBytes + headroomBytes
-  const verdict: EntryVerdict = measuredBytes > limitBytes ? 'over' : recordedBytes - measuredBytes > SHRINK_SLACK_BYTES ? 'shrunk' : 'ok'
-  return { name, measuredBytes, recordedBytes, headroomBytes, limitBytes, leftBytes: limitBytes - measuredBytes, verdict }
-}
-
-export interface RecordedBudget {
-  recordedBytes: number
-  headroomBytes: number
-}
+// The static import of the video draw code that 6f138705 made dynamic adds
+// 836 B to the loaded size of dynamicDriver and dynamicVideo (2026-12-05);
+// the growth check must fail it. The median raise to a budget from 12-13 to
+// 12-20 was 111 B, so most of those changes pass with no line.
+export const GROWTH_ALLOWANCE_BYTES = 512
 
 export const LOADS = ['loaded', 'deferred'] as const
 export type Load = (typeof LOADS)[number]
-export type EntryBudgets = Record<Load, RecordedBudget>
+export type EntrySizes = Record<Load, number>
+export type Sizes = Record<string, EntrySizes>
 
-interface StoredSize {
-  readonly recordedBytes?: number
-  readonly headroomBytes?: number
+/** The sizes one gate run measured, as run.mjs saves them for later runs to compare against. */
+export interface SavedSizes {
+  commit: string
+  platform: string
+  node: string
+  zlib: string
+  sizes: Sizes
 }
 
-/** budgets.json's text, with a loaded and a deferred budget of whole bytes for every entry; throws naming the first entry without one. */
-export function parseBudgets(text: string): Record<string, EntryBudgets> {
-  // JSON.parse returns any; every field it is typed with is checked below before use.
-  const stored: Readonly<Record<string, Partial<Record<Load, StoredSize>> | null>> = JSON.parse(text)
+// JSON.parse returns any. These types say every field may be missing, and
+// each is checked before use.
+type StoredEntries = Readonly<Record<string, Readonly<Partial<Record<Load, number>>> | null>> | null | undefined
+interface StoredSavedSizes {
+  readonly commit?: string
+  readonly platform?: string
+  readonly node?: string
+  readonly zlib?: string
+  readonly sizes?: StoredEntries
+}
+
+const isBytes = (bytes: number | undefined): bytes is number => bytes !== undefined && Number.isInteger(bytes) && bytes >= 0
+
+function parseEntrySizes(stored: StoredEntries, what: string): Sizes {
+  if (!stored) throw new Error(`payload: ${what} is not an object of entries`)
   return Object.fromEntries(Object.entries(stored).map(([name, entry]) => {
-    const size = (load: Load): RecordedBudget => {
-      const { recordedBytes, headroomBytes } = entry?.[load] ?? {}
-      if (recordedBytes === undefined || headroomBytes === undefined || !Number.isInteger(recordedBytes) || !Number.isInteger(headroomBytes)) {
-        throw new Error(`payload: budgets.json needs a ${load} budget of whole bytes for ${name}`)
-      }
-      return { recordedBytes, headroomBytes }
+    const size = (load: Load): number => {
+      const bytes = entry?.[load]
+      if (!isBytes(bytes)) throw new Error(`payload: ${what} needs a ${load} size of whole bytes for ${name}`)
+      return bytes
     }
     return [name, { loaded: size('loaded'), deferred: size('deferred') }]
   }))
 }
 
-/** The budgets with each size that measured more than SHRINK_SLACK_BYTES under its recorded size recorded at its measured size; no size rises. */
-export function recordShrinks(
-  budgets: Readonly<Record<string, EntryBudgets>>,
-  measured: Readonly<Record<string, Readonly<Record<Load, number>>>>,
-): Record<string, EntryBudgets> {
-  return Object.fromEntries(Object.entries(budgets).map(([name, entry]) => {
-    const record = (load: Load): RecordedBudget => {
-      const bytes = measured[name]?.[load]
-      const budget = entry[load]
-      return bytes !== undefined && budget.recordedBytes - bytes > SHRINK_SLACK_BYTES ? { ...budget, recordedBytes: bytes } : budget
+/** budgets.json's text: a loaded and a deferred ceiling of whole bytes for every entry; throws naming the first entry without one. */
+export function parseCeilings(text: string): Sizes {
+  const stored: StoredEntries = JSON.parse(text)
+  return parseEntrySizes(stored, 'budgets.json')
+}
+
+/** A saved sizes file's text; throws naming what is missing. */
+export function parseSavedSizes(text: string): SavedSizes {
+  const stored: StoredSavedSizes | null = JSON.parse(text)
+  const field = (name: 'commit' | 'platform' | 'node' | 'zlib'): string => {
+    const value = stored?.[name]
+    if (!value) throw new Error(`payload: the saved sizes name no ${name}`)
+    return value
+  }
+  return { commit: field('commit'), platform: field('platform'), node: field('node'), zlib: field('zlib'), sizes: parseEntrySizes(stored?.sizes, 'the saved sizes') }
+}
+
+/** Why saved sizes cannot serve as the base `commit` under Node `runningNode`, or null when they can. */
+export function savedSizesProblem(saved: SavedSizes, commit: string, runningNode: string): string | null {
+  if (saved.commit !== commit) return `they belong to ${saved.commit}, not ${commit}`
+  const major = (version: string) => version.split('.')[0]
+  if (major(saved.node) !== major(runningNode)) return `they were measured on Node ${saved.node}, and gzip bytes differ between Node majors (nodeParity.ts)`
+  return null
+}
+
+const sizeKey = (entry: string, load: Load) => `${entry} ${load}`
+const GROWTH_LINE_START = /^payload-growth:/
+const GROWTH_LINE = /^payload-growth:\s+(\S+)\s+(loaded|deferred)\s+\+(\d+)\s*$/
+
+/**
+ * The growth lines in the messages of the commits between the base and the measured commit.
+ * `accepted` maps `<entry> <load>` to the largest growth a line accepts for it.
+ * `problems` names each line that starts with `payload-growth:` but does not parse, or names no entry.
+ */
+export function parseGrowthLines(messages: string, entryNames: readonly string[]) {
+  const accepted = new Map<string, number>()
+  const problems: string[] = []
+  for (const raw of messages.split('\n')) {
+    const line = raw.trim()
+    if (!GROWTH_LINE_START.test(line)) continue
+    const match = GROWTH_LINE.exec(line)
+    const [, entry, load, bytes] = match ?? []
+    if (entry === undefined || (load !== 'loaded' && load !== 'deferred') || bytes === undefined) {
+      problems.push(`"${line}" is not "payload-growth: <entry> <loaded|deferred> +<bytes>"`)
+      continue
     }
-    return [name, { loaded: record('loaded'), deferred: record('deferred') }]
-  }))
+    if (!entryNames.includes(entry)) {
+      problems.push(`"${line}" names ${entry}, which is no payload entry`)
+      continue
+    }
+    const key = sizeKey(entry, load)
+    accepted.set(key, Math.max(accepted.get(key) ?? 0, Number(bytes)))
+  }
+  return { accepted, problems }
+}
+
+export interface SizeInput {
+  entry: string
+  load: Load
+  measuredBytes: number
+  /** The same size at the base commit, or null when the base has no such entry. */
+  baseBytes: number | null
+  ceilingBytes: number
+  /** The growth lines' accepted growths, keyed `<entry> <load>`. */
+  accepted: ReadonlyMap<string, number>
+}
+
+/** One size's verdict: its growth over the base, the growth it may have, and each check it fails. */
+export function judgeSize({ entry, load, measuredBytes, baseBytes, ceilingBytes, accepted }: SizeInput) {
+  const label = sizeKey(entry, load)
+  for (const [field, bytes] of Object.entries({ measuredBytes, ceilingBytes, baseBytes: baseBytes ?? 0 })) {
+    if (!isBytes(bytes)) throw new Error(`payload: ${label}'s ${field} is ${bytes}, not a whole number of bytes`)
+  }
+  const growthBytes = baseBytes === null ? null : measuredBytes - baseBytes
+  const allowanceBytes = Math.max(GROWTH_ALLOWANCE_BYTES, accepted.get(label) ?? 0)
+  const failures: string[] = []
+  if (growthBytes !== null && growthBytes > allowanceBytes) {
+    failures.push(`${label} grew ${growthBytes} B over the base, more than the ${allowanceBytes} B allowed`)
+  }
+  if (measuredBytes > ceilingBytes) failures.push(`${label} measures ${measuredBytes} B, over its ceiling of ${ceilingBytes} B`)
+  return { label, measuredBytes, baseBytes, growthBytes, allowanceBytes, ceilingBytes, failures }
 }

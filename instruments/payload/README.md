@@ -11,6 +11,75 @@ that feature. Keeping them apart is how `/snapdom` shows that it leaves the
 input-region rasterizer out until `isolatedTextInputs` content is captured, and
 it keeps a deferred growth from hiding in a loaded saving.
 
+## The two checks
+
+Each size is judged twice, and fails on either check.
+
+The growth check compares each size with the same size at the base commit. A
+size fails when it grew more than 512 B over the base (`GROWTH_ALLOWANCE_BYTES`
+in `budget.ts` says why that number). A change that means to grow a size by
+more says so in a commit message, on a line of its own:
+
+```
+payload-growth: gpuSurface loaded +900
+```
+
+The line names the entry, the size (`loaded` or `deferred`) and the growth it
+accepts in bytes. The gate reads such lines from every commit between the base
+and the measured commit. A line raises that one size's allowance to its number.
+A line that does not parse, or that names no entry, fails the gate. A saving
+needs no line and no edit: it lowers main's sizes, and every later change is
+compared with those.
+
+The ceiling check compares each size with its ceiling in `budgets.json`. A
+size over its ceiling fails, whatever the growth lines say. Raising a ceiling
+is a hand edit of `budgets.json`, and needs the owner's yes.
+
+## The base
+
+On a pull request, CI compares the merge commit GitHub builds with the main
+commit it sits on, so a pull request is charged only with its own change, and
+landing another pull request moves both sides of the comparison. On a push to
+main, CI compares the new main commit with the one it replaced, which covers
+every commit the push added.
+
+Every CI run saves its measured sizes as the artifact `payload-sizes-<sha>`
+for 90 days, and the gate reads the base's sizes from that artifact through
+`gh`. When no saved sizes serve, the gate checks out the base in a temporary
+worktree, installs and builds it, and measures it. That happens when the
+base's own run has not finished, was made before CI saved sizes, or measured
+on another Node major. When neither gives sizes, the gate fails. The first
+line of its output names the base and where its sizes came from.
+
+Run without `--base`, the gate compares with the merge base of `HEAD` and
+`origin/main`, so a branch is judged on its own commits, as CI judges it.
+Fetch `origin/main` first. It reads that commit's saved sizes when `gh` is
+signed in, and otherwise builds the base. Pass `--base <commit>` to compare
+with another commit. Growth lines count only once they are committed.
+
+The same commit measured 0 to 30 B apart on Linux in CI and on macOS
+(c10776ce, 2026-12-20), so a local run that reads sizes CI saved can show a
+growth of that size that CI would not see. The gate names both platforms when
+they differ.
+
+## Ceilings
+
+Each ceiling is the CI measurement at 2cfe050f plus a margin that follows the
+entry's role, rounded up:
+
+| Sizes | Margin | Why |
+|---|---|---|
+| Deferred sizes of `advancedKernel`, `bakedEnvironment` and `encodedOutput` | 0 B | These entries load nothing on demand, so any deferred chunk is a new split. |
+| Sizes under 40 kB: `advancedKernel` loaded, and the deferred sizes of `elementCapture` and `snapdomDefault` (the input-region rasterizer) and `surface` | 512 B, rounded up to 500 B | The kernel without a renderer, or a small chunk that loads for one feature. |
+| Feature entries from 80 to 210 kB | 1 kB, rounded up to 500 B | Each holds one binding or capture path, which most library changes touch. |
+| `surface` loaded, `bakedEnvironment` loaded, `lazyCanvas` deferred (300 to 570 kB) | 1.5 kB, rounded up to 500 B | Each holds nearly the whole library, so every change lands in it. |
+
+A change of imports moves a size by far more than these margins: a kernel
+entry that also imports `Surface` measures 224 kB, and an eager rasterizer
+import adds 7.4 kB to `snapdomDefault` (both run on 2026-11-22).
+
+## Entries
+
 `lazyCanvas` renders a `Surface` and loads `SurfaceCanvas` through
 `React.lazy`, from `entries/deferred/`. Its size is the first page of an app
 that mounts the canvas later, so it fails when page-side Surface code imports
@@ -23,9 +92,28 @@ failed on `lazyCanvas`.
 `dynamicDriver` and `dynamicVideo` call `createDynamicManifestDriver` with a 2D slot and
 with a `video-copy` slot. The video draw code (`videoDrawCoordinator` and `videoCopy`)
 loads through a dynamic `import()` when a material with a video slot is created, so
-it counts in each entry's deferred size, not its loaded size. A static import of `videoDrawCoordinator` in `dynamicTextures.ts`
-added 838 and 836 B to the two entries on 2026-12-05, and the check failed on both.
-`tests/boundary.test.ts` fails on the same import without a build.
+it counts in each entry's deferred size, not its loaded size.
+`tests/boundary.test.ts` fails on a static import of it without a build.
+
+## Faults
+
+CI runs three faults after the gate, each with `npm run gate:fault -- payload
+<fault>` (`faults.mjs`). Each builds the library with the video draw code
+imported statically, in a temporary worktree of `HEAD`, and commits that
+change there with its growth lines. At c10776ce that grew the loaded size of
+`dynamicDriver` by 971 B and of `dynamicVideo` by 974 B.
+
+- `video-static` has no growth line and a base no CI run saved. The gate must
+  build that base and fail both sizes on growth.
+- `video-static-wrong-lines` has a line that misspells the entry and a line
+  that accepts 700 B. The gate must fail the misspelled line and both sizes.
+- `video-static-over-ceiling` accepts both growths and sets one ceiling 1 B
+  under its size. That size must fail on its ceiling, and the other must pass.
+
+A fault runs on the committed `HEAD`, so commit a change before running one
+locally.
+
+## Node version
 
 The gate refuses to run on a Node major other than the one the `payload-budget` job
 of `checks-and-capture.yml` sets up (Node 24). gzip output depends on the zlib in Node: at one commit
@@ -33,26 +121,7 @@ Node 25 read 172 B lower on the two dynamic driver entries and 1,441 B lower on 
 than CI does, and a budget that passed there failed in CI. Where the default Node is
 another major, run `npx -y -p node@24 npm run gate:payload`; `.nvmrc` names the version.
 
-`budgets.json` records, for each entry's `loaded` and `deferred` size, the
-measured size (`recordedBytes`) and its headroom (`headroomBytes`); the limit is
-their sum. The gate prints one row per entry and size: the size it measured, the
-recorded size, the headroom, the limit and the bytes left under it. A size fails
-above its limit, and the failure names the entry and the size. A size also fails
-when it measures more than 100 B under its recorded size
-(`SHRINK_SLACK_BYTES` in `budget.ts` says why that number). Run
-`npm run gate:payload -- --record` and commit `budgets.json`: it lowers each
-recorded size that measured more than 100 B under it, so the saving lowers the
-limit. It never raises one, and it writes nothing while any size is over.
-Raising a recorded size or a headroom is a hand edit that needs the owner's yes.
-
-The headrooms are far below what a change of imports costs: a kernel entry that
-also imports `Surface` measures 224 kB, and an eager rasterizer import adds 7.4 kB
-to `snapdomDefault`. Both faults were run on 2026-11-22 and the check failed on
-the named entry each time.
-
 The sizes are gzip over the tsdown output staged by `stage-manifest.mjs`, with
-Vite 8.2.0, `three` 0.186.1, `@react-three/fiber` 9.8.1 and snapDOM 3.10.0 from
-the lockfile. After a dependency upgrade or an intended change of imports,
-re-measure and update `budgets.json` in the same commit. The check has no
-browser, so it says nothing about whether a page behaves. CI runs it as the
-`payload-budget` job after `checks`.
+the Vite, `three`, `@react-three/fiber` and snapDOM versions in the lockfile.
+The check has no browser, so it says nothing about whether a page behaves. CI
+runs it as the `payload-budget` job after `checks`.
