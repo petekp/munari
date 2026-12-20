@@ -7,6 +7,8 @@
 // material before the pipeline finishes (decisions.md #85, #79, renderer.md).
 // A Surface whose material cannot be built reports `material-unavailable`
 // (decisions.md #117) and keeps its page, so a refusal is visible in status.
+// A Surface whose material declares vertex attributes it never set draws
+// nothing and keeps its page, and the other Surfaces draw on.
 //
 // Ownership: the harness judges; this section owns the fixture. The data
 // texture, DOM texture, external video, LTC table and key light checks use
@@ -16,12 +18,12 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { createDynamicManifestDriver, createGpuDataTexture, createManifestDriver, createSurfaceLight, requestGpuFrame, SurfaceCanvas, type GpuRenderer, type SurfaceStatus } from '@petepetrash/munari/gpu'
 import { foilManifest } from '../gpu-studio/materials/foil.material.gen'
 import { useStressScript, type StressSectionProps } from './stressHarness'
-import { DomTextureCell, TextureCell, VariantCell, type DomTextureHandles } from './stressMaterialsGpuCells'
-import { checkDataTexture, checkDevice, checkDomTexture, checkExternalVideo, checkKeyLight, checkLtcTables, checkManifestDriver, checkSettledMaterials, checkUnlitBaseline, runStorm } from './stressMaterialsGpuChecks'
+import { DomTextureCell, TextureCell, VariantCell, WithheldAttributesCell, type DomTextureHandles } from './stressMaterialsGpuCells'
+import { checkDataTexture, checkDevice, checkDomTexture, checkExternalVideo, checkKeyLight, checkLtcTables, checkManifestDriver, checkSettledMaterials, checkUnlitBaseline, checkWithheldAttributes, runStorm } from './stressMaterialsGpuChecks'
 import { CANVAS_ID, KEY_BRIGHT, READY_LIMIT_MS } from './stressMaterialsGpuConstants'
 import { externalVideoManifest, sampledTextureManifest } from './stressMaterialsGpuManifests'
 import { type Rig, type VideoFixture } from './stressMaterialsGpuRig'
-import { CELL_COUNT, DATA_CELL, DOM_CELL, DRIVER_CELL, UNLIT, VARIANTS, VIDEO_CELL, type Variant } from './stressMaterialsGpuVariants'
+import { CELL_COUNT, DATA_CELL, DOM_CELL, DRIVER_CELL, UNLIT, VARIANTS, VIDEO_CELL, WITHHELD_ATTRIBUTES_CELL, type Variant } from './stressMaterialsGpuVariants'
 
 export const CHECKS = [
   'canvas ready',
@@ -30,6 +32,7 @@ export const CHECKS = [
   'every Surface settles on the last material it was given',
   'every manifest material draws pixels that differ from the unlit draw',
   'every finish preset draws pixels that differ from the unlit draw',
+  'a manifest whose vertex attributes were never set keeps its page and draws nothing',
   'the device reports no error through the whole run',
   'a manifest driver draws what the same manifest draws through the material prop',
   'a data texture the shader samples reads back the bytes it was given, then the new ones',
@@ -37,7 +40,7 @@ export const CHECKS = [
   'an external video imports from a live source and from nothing',
   'an external video slot draws the video',
   'the LTC tables have the documented shape',
-  'dimming the key light changes a lit finish',
+  'dimming the key light changes every lit finish',
 ] as const
 
 export default function MaterialsGpuSection({ ctx, finish }: StressSectionProps) {
@@ -83,6 +86,7 @@ export default function MaterialsGpuSection({ ctx, finish }: StressSectionProps)
     if (!unlit) return
     await runStorm(rig)
     const threshold = await checkSettledMaterials(rig, unlit)
+    await checkWithheldAttributes(rig)
     await checkManifestDriver(rig)
     await checkDataTexture(rig)
     await checkDomTexture(rig)
@@ -101,6 +105,7 @@ export default function MaterialsGpuSection({ ctx, finish }: StressSectionProps)
       <DomTextureCell index={DOM_CELL} handles={domHandles} onStatus={onStatus} setCell={setCell} />
       <TextureCell index={VIDEO_CELL} factory={videoDriver.factory} onStatus={onStatus} setCell={setCell} />
       <TextureCell index={DRIVER_CELL} factory={manifestDriver.factory} onStatus={onStatus} setCell={setCell} />
+      <WithheldAttributesCell index={WITHHELD_ATTRIBUTES_CELL} onStatus={onStatus} setCell={setCell} />
       <div ref={canvasHost}>
         <SurfaceCanvas id={CANVAS_ID} frameloop={frameloop} pointerMode="surfaces" softwareRendering="allow" lighting={lighting}
           style={{ position: 'fixed', inset: 0, pointerEvents: 'none' }}

@@ -16,6 +16,12 @@
 // the material it replaces as well (sourcePatches.mjs). The materials-three
 // section must fail its material-change check on both engines; the engine
 // section is the control again.
+//
+// STRESS_FAULT=unset-attribute-draws serves /gpu with a draw that goes ahead
+// when its material declares an extra attribute the scene never set. The
+// withheld-attributes cell's draw then fails validation, which voids the
+// whole frame's commands, so the materials-gpu section must fail on both
+// engines.
 
 export const faultGate = {
   script: 'instruments/stress-page/run.mjs',
@@ -31,7 +37,14 @@ export const faultGate = {
       about: 'a /gpu draw binds extra attributes its material does not declare over position and uv, which must fail the materials-gpu finish checks',
       env: { STRESS_FAULT: 'extra-attributes-replace-plane', STRESS_ONLY: 'materials-gpu,engine' },
       cases: ['native:materials-gpu', 'snapdom:materials-gpu'],
-      fails: /every finish preset draws pixels that differ from the unlit draw|dimming the key light changes a lit finish/,
+      fails: /every finish preset draws pixels that differ from the unlit draw|dimming the key light changes every lit finish/,
+      passes: ['native:engine', 'snapdom:engine', 'native:page errors', 'snapdom:page errors'],
+    },
+    'unset-attribute-draws': {
+      about: 'a /gpu draw whose material reads an extra attribute the scene never set draws anyway, which must fail materials-gpu',
+      env: { STRESS_FAULT: 'unset-attribute-draws', STRESS_ONLY: 'materials-gpu,engine' },
+      cases: ['native:materials-gpu', 'snapdom:materials-gpu'],
+      fails: /every Surface draws unlit before any material is assigned|a manifest whose vertex attributes were never set keeps its page and draws nothing|the device reports no error through the whole run/,
       passes: ['native:engine', 'snapdom:engine', 'native:page errors', 'snapdom:page errors'],
     },
     'finish-version-bump': {

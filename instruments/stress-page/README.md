@@ -40,6 +40,9 @@ nothing else; the storm gives every cell fisheyeLens only from pressure 2.
 `npm run gate:fault -- stress-page finish-version-bump` makes a finish write
 three's own `clearcoat`, so a finish change changes its tile's material
 twice. It must fail materials-three's material-change check on both engines.
+`npm run gate:fault -- stress-page unset-attribute-draws` lets a /gpu draw go
+ahead when its material reads an extra attribute the scene never set. It
+must fail materials-gpu on both engines and nothing else.
 
 In a browser, open the lab with `?scene=stress` to run sections by hand,
 change the pressure, and switch the capture engine with `&capture=snapdom`.

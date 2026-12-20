@@ -7,7 +7,7 @@ import { checkFaults, checkOutcome } from './stressFaults'
 import { type StressSectionProps } from './stressHarness'
 import { colorDistance, drewColor } from './stressPixels'
 import { BLUE, CANVAS_ID, CENTER_SAMPLE, CHANGE_MARGIN, DRAW_LIMIT_MS, EXACT_COLOR_DISTANCE, FRAMES_PER_ROUND, GREEN, KEY_DIM, LTC_FORMAT, LTC_SIZE, RED, ROUNDS_PER_PRESSURE, SCENE_LIMIT_MS, VIDEO_GREEN, VIDEO_READY_LIMIT_MS } from './stressMaterialsGpuConstants'
-import { DATA_CELL, DOM_CELL, DRIVER_CELL, FINISH_VARIANTS, MANIFEST_VARIANTS, UNLIT, VARIANT_CELLS, VARIANTS, VIDEO_CELL, type Variant } from './stressMaterialsGpuVariants'
+import { DATA_CELL, DOM_CELL, DRIVER_CELL, FINISH_VARIANTS, MANIFEST_VARIANTS, UNLIT, VARIANT_CELLS, VARIANTS, VIDEO_CELL, WITHHELD_ATTRIBUTES_CELL, type Variant } from './stressMaterialsGpuVariants'
 import { allInScene, centerDrawn, describe, largestMove, readCells, readCenter, readsAs, readUntil, solidTexels, startVideo, type CellSamples, type Rig, type UnlitBaseline } from './stressMaterialsGpuRig'
 
 export async function checkUnlitBaseline(rig: Rig): Promise<UnlitBaseline | null> {
@@ -19,6 +19,28 @@ export async function checkUnlitBaseline(rig: Rig): Promise<UnlitBaseline | null
   checkOutcome(ctx, 'every Surface draws unlit before any material is assigned', unlit && first !== null,
     `${VARIANT_CELLS} Surfaces in the scene, drift between two unlit reads ${drift.toFixed(1)}`, () => 'the unlit draw never reached the scene or never drew')
   return first ? { samples: first, drift } : null
+}
+
+const WITHHELD_READS = 3
+
+export async function checkWithheldAttributes(rig: Rig) {
+  const { ctx, statuses } = rig
+  // Runs once the fisheyeLens variant draws with both attributes set: its pipeline
+  // then exists, and its draw has bound vertex buffers 2 and 3 in the pass the
+  // withheld cell would read.
+  const lensCell = VARIANTS.findIndex((variant) => variant.name === 'fisheyeLens')
+  const reads: (readonly CellSamples[] | null)[] = []
+  for (let read = 0; read < WITHHELD_READS; read++) {
+    reads.push(await readCells(rig))
+    await ctx.frames(4)
+  }
+  const lensDrew = reads.every((read) => read !== null && centerDrawn(read[lensCell] ?? []))
+  const withheldDrew = reads.some((read) => read === null || centerDrawn(read[WITHHELD_ATTRIBUTES_CELL] ?? []))
+  const status = statuses.current[WITHHELD_ATTRIBUTES_CELL]
+  const last = reads.at(-1)?.[WITHHELD_ATTRIBUTES_CELL] ?? []
+  const found = `presentation ${status?.presentation ?? 'none'}, centre ${describe(last[CENTER_SAMPLE] ?? [])}, fisheyeLens variant ${lensDrew ? 'drew' : 'did not draw'} in ${WITHHELD_READS} reads`
+  checkOutcome(ctx, 'a manifest whose vertex attributes were never set keeps its page and draws nothing',
+    lensDrew && !withheldDrew && status?.presentation === 'page', found, () => found)
 }
 
 export async function runStorm(rig: Rig) {
@@ -137,22 +159,24 @@ export async function checkLtcTables(ctx: StressSectionProps['ctx']) {
 
 export async function checkKeyLight(rig: Rig, threshold: number) {
   const { ctx, light } = rig
+  // Every finish manifest records readsKeyLight: true, so each finish must answer the light.
   const finishCells = VARIANTS.flatMap((variant, cell) => (variant.kind === 'finish' ? [cell] : []))
   const before = await readCells(rig)
   light.set(KEY_DIM)
   const deadline = performance.now() + DRAW_LIMIT_MS
   let after: readonly CellSamples[] | null = null
   let movedBy: number[] = []
-  let litCount = 0
-  while (litCount === 0 && performance.now() < deadline && !ctx.signal.aborted) {
+  let unlit: number[] = finishCells
+  while (unlit.length > 0 && performance.now() < deadline && !ctx.signal.aborted) {
     await ctx.frames(4)
     after = await readCells(rig)
     movedBy = before && after ? finishCells.map((cell) => largestMove(before[cell] ?? [], after?.[cell] ?? [])) : []
-    litCount = movedBy.filter((move) => move > threshold).length
+    unlit = finishCells.filter((_, index) => !((movedBy[index] ?? 0) > threshold))
   }
-  checkOutcome(ctx, 'dimming the key light changes a lit finish', before !== null && after !== null && litCount > 0,
-    `${litCount} of ${finishCells.length} finishes moved a sample by more than ${threshold.toFixed(1)}; largest move ${Math.max(...movedBy).toFixed(1)}`,
-    () => (before && after ? `${litCount} of ${finishCells.length} finishes moved a sample by more than ${threshold.toFixed(1)}; largest move ${Math.max(...movedBy).toFixed(1)}` : 'no frame to read'))
+  const moved = finishCells.length - unlit.length
+  const summary = `${moved} of ${finishCells.length} finishes moved a sample by more than ${threshold.toFixed(1)}; smallest move ${Math.min(...movedBy).toFixed(1)}`
+  checkOutcome(ctx, 'dimming the key light changes every lit finish', before !== null && after !== null && unlit.length === 0, summary,
+    () => (before && after ? `${summary}; unchanged: ${unlit.map((cell) => `${VARIANTS[cell]?.name} ${(movedBy[finishCells.indexOf(cell)] ?? 0).toFixed(1)}`).join(', ')}` : 'no frame to read'))
 }
 
 export function checkDevice({ ctx, renderer, deviceErrors }: Rig) {

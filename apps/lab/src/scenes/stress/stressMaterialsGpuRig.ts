@@ -8,7 +8,7 @@ import { type StressSectionProps } from './stressHarness'
 import { colorDistance, type CanvasRead } from './stressPixels'
 import { CANVAS_ID, CENTER_SAMPLE, DRAW_LIMIT_MS, EXACT_COLOR_DISTANCE, OUTSIDE_SAMPLE_PX, SAMPLE_FRACTIONS, VIDEO_GREEN, VIDEO_REFRESH_MS, VIDEO_SIZE } from './stressMaterialsGpuConstants'
 import { type DomTextureHandles } from './stressMaterialsGpuCells'
-import { type Variant } from './stressMaterialsGpuVariants'
+import { type Variant, WITHHELD_ATTRIBUTES_CELL } from './stressMaterialsGpuVariants'
 
 export function solidTexels(color: readonly [number, number, number]): Uint8Array<ArrayBuffer> {
   const texels = new Uint8Array(new ArrayBuffer(16))
@@ -94,7 +94,8 @@ export interface UnlitBaseline {
   readonly drift: number
 }
 
-export const allInScene = ({ statuses }: Rig) => statuses.current.every((status) => status?.presentation === 'scene')
+/** Every Surface but the one whose vertex attributes are withheld, which never reaches the scene, is in the scene. */
+export const allInScene = ({ statuses }: Rig) => statuses.current.every((status, cell) => cell === WITHHELD_ATTRIBUTES_CELL || status?.presentation === 'scene')
 
 export async function drawManual(rig: Rig): Promise<CanvasRead | null> {
   const { ctx, canvasHost, setFrameloop } = rig

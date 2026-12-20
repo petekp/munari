@@ -5,6 +5,7 @@
 import { useEffect, useMemo, type ReactElement } from 'react'
 import { createDynamicManifestDriver, createManifestDriver, requestGpuFrame, Surface, useGpuDomTexture, type GpuRenderer, type SurfaceFrameContext, type SurfaceStatus } from '@petepetrash/munari/gpu'
 import { CANVAS_ID, CELL_HEIGHT, CELL_WIDTH, CONTENT_BODY, CONTENT_RGB, CONTENT_TRANSLUCENT, EXTRA_ATTRIBUTE_VALUE, EXTRA_MESH_SEGMENTS, GREEN } from './stressMaterialsGpuConstants'
+import { fisheyeLensManifest } from '../gpu-studio/materials/fisheyeLens.material.gen'
 import { sampledTextureManifest } from './stressMaterialsGpuManifests'
 import { type ManifestSurfaceProps, type Variant } from './stressMaterialsGpuVariants'
 
@@ -55,6 +56,17 @@ export function TextureCell({ index, factory, onStatus, setCell }: TextureCellPr
   return (
     <div ref={(element) => setCell(index, element)} className="stress-cell" style={{ width: CELL_WIDTH, height: CELL_HEIGHT }}>
       <Surface canvasId={CANVAS_ID} inScene placement="match-dom" materialFactory={factory} onStatusChange={(status) => onStatus(index, status)}>
+        <div style={{ width: CELL_WIDTH, height: CELL_HEIGHT, background: CONTENT_RGB }} />
+      </Surface>
+    </div>
+  )
+}
+
+/** fisheyeLens with no `onFrame`, so the two vertex attributes its manifest declares are never set. */
+export function WithheldAttributesCell({ index, onStatus, setCell }: Omit<TextureCellProps, 'factory'>) {
+  return (
+    <div ref={(element) => setCell(index, element)} className="stress-cell" style={{ width: CELL_WIDTH, height: CELL_HEIGHT }}>
+      <Surface canvasId={CANVAS_ID} inScene placement="match-dom" material={fisheyeLensManifest} segments={EXTRA_MESH_SEGMENTS} onStatusChange={(status) => onStatus(index, status)}>
         <div style={{ width: CELL_WIDTH, height: CELL_HEIGHT, background: CONTENT_RGB }} />
       </Surface>
     </div>

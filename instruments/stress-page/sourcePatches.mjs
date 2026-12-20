@@ -18,12 +18,18 @@
 // change changes the tile's material twice. The materials-three section's
 // material-change check must catch it.
 //
+// unset-attribute-draws: a /gpu draw whose material declares an extra vertex
+// location the scene never set draws anyway (surfacePlane.ts), with nothing
+// bound at that slot or with what an earlier draw in the pass left there.
+// The materials-gpu section's withheld-attributes cell must catch it.
+//
 // sourcePatches.test.ts checks each marker against its file.
 
 export const faults = {
   'landing-keeps-scene': 'a /gpu landing never hands the page its hold back',
   'extra-attributes-replace-plane': 'a /gpu draw binds extra attributes its material does not declare over position and uv',
   'finish-version-bump': 'a finish moves the version of the material it is replacing',
+  'unset-attribute-draws': 'a /gpu draw whose material reads an extra attribute the scene never set draws anyway',
 }
 
 export const sourcePatches = [
@@ -43,9 +49,9 @@ export const sourcePatches = [
     file: 'packages/react/src/gpu/webgpuDraws.ts',
     edits: [
       {
-        marker: '  const locations = item.material.extraLocations\n',
-        replacement: '  const locations = item.material.extraLocations\n' +
-          '  if (!locations) for (const [slot, buf] of item.geometry.extraBuffers) pass.setVertexBuffer(slot, buf)\n',
+        marker: '  bindExtraAttributes(pass, item.geometry, item.material.extraLocations)\n',
+        replacement: '  if (!item.material.extraLocations) for (const [slot, buf] of item.geometry.extraBuffers) pass.setVertexBuffer(slot, buf)\n' +
+          '  bindExtraAttributes(pass, item.geometry, item.material.extraLocations)\n',
         when: (context) => context.fault === 'extra-attributes-replace-plane',
       },
     ],
@@ -58,6 +64,26 @@ export const sourcePatches = [
         marker: 'uniforms.coat.value = coat?.amount ?? 0',
         replacement: 'uniforms.coat.value = material.clearcoat = coat?.amount ?? 0',
         when: (context) => context.fault === 'finish-version-bump',
+      },
+    ],
+  },
+  {
+    probe: 'stress-page',
+    file: 'packages/react/src/gpu/surfacePlane.ts',
+    edits: [
+      {
+        marker: '    if (!geometry.extraBuffers.has(location - 2)) return false\n',
+        replacement: '',
+        when: (context) => context.fault === 'unset-attribute-draws',
+      },
+      {
+        marker: '  for (const location of locations) pass.setVertexBuffer(buffer++, geometry.extraBuffers.get(location - 2) ?? null)\n',
+        replacement: '  for (const location of locations) {\n' +
+          '    const set = geometry.extraBuffers.get(location - 2)\n' +
+          '    if (set) pass.setVertexBuffer(buffer, set)\n' +
+          '    buffer++\n' +
+          '  }\n',
+        when: (context) => context.fault === 'unset-attribute-draws',
       },
     ],
   },
