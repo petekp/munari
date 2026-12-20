@@ -209,6 +209,7 @@ async function run(page, name, x, y, dx, dy, limit, bounds) {
 // since the move may have left the canvas not yet taking the pointer.
 async function reaches(page, name, px, py, bounds) {
   if (px < 0 || py < 0 || px >= bounds.width || py >= bounds.height) return false
+  if (STRATEGY === 'bisect2') return (await hitAt(page, px, py, true)) === name
   if ((await hitAt(page, px, py)) === name) return true
   return (await hitAt(page, px, py, true)) === name
 }
@@ -227,8 +228,8 @@ async function reach(page, name, x, y, dx, dy, limit, bounds) {
 
 async function axis(page, name, x, y, dx, dy, bounds) {
   const half = MIN_TARGET / 2
-  if (STRATEGY === 'bisect' && await reaches(page, name, x - dx * half, y - dy * half, bounds) && await reaches(page, name, x + dx * (half - 1), y + dy * (half - 1), bounds)) return MIN_TARGET
-  if (STRATEGY === 'bisect') {
+  if (STRATEGY.startsWith('bisect') && await reaches(page, name, x - dx * half, y - dy * half, bounds) && await reaches(page, name, x + dx * (half - 1), y + dy * (half - 1), bounds)) return MIN_TARGET
+  if (STRATEGY.startsWith('bisect')) {
     const back = await reach(page, name, x, y, -dx, -dy, MIN_TARGET - 1, bounds)
     const need = MIN_TARGET - 1 - back
     if (await reaches(page, name, x + dx * need, y + dy * need, bounds)) return MIN_TARGET

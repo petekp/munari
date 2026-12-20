@@ -15,6 +15,8 @@
 export const faults = {
   'small-grip': { about: "the Review notes grip takes presses only across the 12 x 8 px it draws" },
   untabbable: { about: "Tear planner's Tear off button has tabIndex -1" },
+  'grip-23': { about: 'the Review notes grip takes presses across 23 x 25 px' },
+  'handle-20': { about: 'the Knobs carry handle takes presses across 20 px of height' },
   'unmarked-source': { about: "the /gpu Surface's source root carries no data-munari-source-host" },
 }
 
@@ -26,6 +28,19 @@ export const sourcePatches = [
       marker: '.rn-grip::before {\n  content: \'\';\n',
       replacement: '.rn-grip::before {\n  display: none;\n  content: \'\';\n',
       when: ({ fault }) => fault === 'small-grip',
+    }, {
+      marker: '  inset: -9px -7px -8px;\n}',
+      replacement: '  inset: -9px -5px -8px -6px;\n}',
+      when: ({ fault }) => fault === 'grip-23',
+    }],
+  },
+  {
+    probe: 'demo-controls',
+    file: 'apps/lab/src/scenes/knobs/knobsHandle.css',
+    edits: [{
+      marker: '  inset: -6px 0 -3px;\n}',
+      replacement: '  inset: -1px 0 -1px;\n}',
+      when: ({ fault }) => fault === 'handle-20',
     }],
   },
   {

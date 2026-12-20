@@ -14,11 +14,11 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - { strategy: bisect, engine: html-in-canvas }
-          - { strategy: bisect, engine: snapdom }
+        engine: [html-in-canvas, snapdom]
     env:
       STRICT_CAPABILITY: '1'
+      STRATEGY: bisect2
+      ENGINE: ${{ matrix.engine }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -33,8 +33,33 @@ jobs:
           done
           echo "CHROME_PATH=$(cat "$RUNNER_TEMP/chrome-path")" >> "$GITHUB_ENV"
           echo "CHROME_HEADLESS_SHELL=$(cat "$RUNNER_TEMP/chrome-headless-shell-path")" >> "$GITHUB_ENV"
-      - run: nproc
-      - run: node instruments/demo-controls/probe-run.mjs
-        env:
-          STRATEGY: ${{ matrix.strategy }}
-          ENGINE: ${{ matrix.engine }}
+      - name: gate
+        run: node instruments/demo-controls/probe-run.mjs
+      - name: fault small-grip
+        if: ${{ !cancelled() }}
+        run: |
+          set +e
+          FAULT=small-grip DEMOS=review-notes node instruments/demo-controls/probe-run.mjs > out.txt 2>&1
+          cat out.txt
+          test "$(grep -c 'stick grip: hit area 12 x 9 px, under 24' out.txt)" = 2
+      - name: fault grip-23
+        if: ${{ !cancelled() }}
+        run: |
+          set +e
+          FAULT=grip-23 DEMOS=review-notes node instruments/demo-controls/probe-run.mjs > out.txt 2>&1
+          cat out.txt
+          test "$(grep -c 'stick grip: hit area 23 x .. px, under 24' out.txt)" = 2
+      - name: fault handle-20
+        if: ${{ !cancelled() }}
+        run: |
+          set +e
+          FAULT=handle-20 DEMOS=knobs node instruments/demo-controls/probe-run.mjs > out.txt 2>&1
+          cat out.txt
+          test "$(grep -c 'move handle: hit area .. x 2[0-3] px, under 24' out.txt)" = 2
+      - name: fault untabbable
+        if: ${{ !cancelled() }}
+        run: |
+          set +e
+          FAULT=untabbable DEMOS=tear-planner node instruments/demo-controls/probe-run.mjs > out.txt 2>&1
+          cat out.txt
+          test "$(grep -c 'tear off: Tab never reaches it' out.txt)" = 2
