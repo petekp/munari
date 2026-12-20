@@ -24,6 +24,10 @@ on an export the map leaves out.
 - `STRESS_FAULT` serves the lab with one behavior broken (`sourcePatches.mjs`).
 - `STRICT_CAPABILITY=1` fails when Chrome lacks html-in-canvas, instead of
   skipping the native document.
+- `STRESS_DETAILS=1` prints every check's detail, passing ones too.
+  materials-three's material-change check reports, without asserting, how
+  long each calm change's materials took to settle and the main-thread time
+  of each screen draw.
 
 Each case is `<engine>:<section>`, plus `<engine>:page errors`.
 `npm run gate:fault -- stress-page landing-keeps-scene` breaks the /gpu
@@ -33,6 +37,9 @@ both engines and nothing else (`faults.mjs`).
 /gpu draw bind a plane's extra attributes over position and uv when its
 material declares none. It must fail materials-gpu on both engines and
 nothing else; the storm gives every cell fisheyeLens only from pressure 2.
+`npm run gate:fault -- stress-page finish-version-bump` makes a finish write
+three's own `clearcoat`, so a finish change changes its tile's material
+twice. It must fail materials-three's material-change check on both engines.
 
 In a browser, open the lab with `?scene=stress` to run sections by hand,
 change the pressure, and switch the capture engine with `&capture=snapdom`.

@@ -10,7 +10,11 @@
 // an 8-bit target stores as one level draws (#119). A SurfaceCanvas draws an
 // object only once its pipelines are built, and keeps the last built look
 // while a changed material builds, so a switch builds nothing with three's
-// blocking call (#81). `prebuildPipelines` builds a bake's pipelines ahead and
+// blocking call (#81). A node material or finish change changes its mesh's
+// material once, so a calm change never reaches the canvas's churn rule,
+// which draws a material changed three times in a second with the blocking
+// call (finishUniforms.ts, surfaceMaterials.tsx).
+// `prebuildPipelines` builds a bake's pipelines ahead and
 // `waitForDrawPipelines` skips a draw until they exist, on a renderer
 // SurfaceCanvas does not own (#81).
 //
@@ -18,7 +22,12 @@
 // with the blocking `createRenderPipeline`, which froze Genie's first flight
 // for 183-250 ms and a cold shader's canvas for 193-207 ms (#76, #81). The
 // section counts that call on the device, with a cold draw as the control that
-// proves the counter sees it.
+// proves the counter sees it. It also counts each mesh's material changes per
+// calm change: a finish that wrote three's `clearcoat` into the material it
+// was replacing changed a tile twice (gate:fault stress-page
+// finish-version-bump), and with its environment set a frame late, three
+// times, which the blocking-build count saw in 5 of 6 runs; a node material
+// given premultiplied alpha after paint changed twice (m2, 2026-12-20).
 //
 // Ownership: the harness judges; this section owns the fixture and its
 // checks. Tiles rotate through four looks: three node materials and a finish.
@@ -47,6 +56,7 @@ export const CHECKS = [
   'a finish draws its body over the backdrop',
   'a one-level alpha fragment draws',
   'no calm material change builds a pipeline with the blocking call',
+  'a calm change changes each mesh\'s material once',
   'no tile shows the backdrop while materials change',
   'a cold draw is seen making a blocking pipeline build',
   'a draw after prebuildPipelines builds no pipeline with the blocking call',
@@ -55,6 +65,13 @@ export const CHECKS = [
 ] as const
 
 // ── the section ──────────────────────────────────────────────────────────
+
+function drawCost(drawMs: readonly number[]): string {
+  if (drawMs.length === 0) return 'none'
+  const sorted = [...drawMs].sort((a, b) => a - b)
+  const at = (fraction: number) => sorted[Math.min(sorted.length - 1, Math.floor(fraction * sorted.length))]?.toFixed(2) ?? '-'
+  return `${sorted.length}, median ${at(0.5)} ms, p95 ${at(0.95)} ms, max ${at(1)} ms`
+}
 
 export default function MaterialsThreeSection({ ctx, finish }: StressSectionProps) {
   const count = TILES_PER_PRESSURE * ctx.pressure
@@ -84,6 +101,11 @@ export default function MaterialsThreeSection({ ctx, finish }: StressSectionProp
     ctx.check('no calm material change builds a pipeline with the blocking call', (calmBlocking?.calls ?? 0) === 0,
       calmBlocking === null ? 'WebGL 2 fallback: nothing is built ahead' : `${calmBlocking.calls} blocking builds across ${CALM_CHANGES} changes of ${count} tiles: ${calmBlocking.labels.slice(0, 4).join(', ')}`)
 
+    const repeated = calmRun.repeatedChanges
+    const calmCost = `; materials settled ${calmRun.settleMs.map((ms) => `${Math.round(ms)}`).join(', ')} ms after each change; screen draws ${drawCost(calmRun.drawMs)}`
+    ctx.check('a calm change changes each mesh\'s material once', repeated.length === 0,
+      (repeated.length === 0 ? `${CALM_CHANGES} changes of ${count} tiles, no mesh's material changed twice in one` : repeated.slice(0, 4).join('; ')) + calmCost)
+
     const total = SWITCHES_PER_PRESSURE * ctx.pressure
     const churnRun = await churnSwitches(rig, ctx, total, setPhase)
     const blank = [...calmRun.blankFrames, ...churnRun.blankFrames]
@@ -99,7 +121,7 @@ export default function MaterialsThreeSection({ ctx, finish }: StressSectionProp
     ctx.check('a finish draws its body over the backdrop', faults.bodies.length === 0, named(faults.bodies, 'every finish tile read a lit body'))
     ctx.check('a one-level alpha fragment draws', faults.faint.length === 0, named(faults.faint, 'a 1/255 white fragment drew above the backdrop'))
 
-    await checkOwnRenderer(ctx, CHECKS.slice(7))
+    await checkOwnRenderer(ctx, CHECKS.slice(CHECKS.indexOf('a cold draw is seen making a blocking pipeline build')))
   })
 
   return (

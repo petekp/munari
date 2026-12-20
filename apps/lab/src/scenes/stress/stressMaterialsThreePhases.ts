@@ -11,7 +11,7 @@ import {
   lookAt, MASKED, READY_LIMIT_MS, SETTLE_LIMIT_MS, SWITCH_EVERY_FRAMES, TILE_SIZE, TRANSLUCENT_LAND,
 } from './stressMaterialsThreeConstants'
 import {
-  brightest, countBlockingBuilds, distanceFromBlack, pipelineDevice, watchScreenDraws, type BlockingBuilds,
+  brightest, countBlockingBuilds, countMaterialChanges, distanceFromBlack, pipelineDevice, watchScreenDraws, type BlockingBuilds,
 } from './stressMaterialsThreeReads'
 import { type CanvasRead } from './stressPixels'
 import { tileCenter } from './stressTileGrid'
@@ -82,14 +82,40 @@ export async function watchSwitching(rig: Rig, body: (at: (label: string) => voi
   return { sampledFrames, blankFrames, blockingBuilds: stopCounting ? stopCounting() : null }
 }
 
-export function calmChanges(rig: Rig, ctx: StressSectionProps['ctx'], setPhase: (phase: Phase) => void): Promise<Switching> {
-  return watchSwitching(rig, async (at) => {
-    for (let calm = 1; calm <= CALM_CHANGES && !ctx.signal.aborted; calm++) {
-      at(`calm change ${calm}`)
-      setPhase({ calm, switches: 0 })
-      await ctx.sleep(CALM_PAUSE_MS)
-    }
-  })
+export interface CalmRun extends Switching {
+  /** Each mesh whose material changed more than once in one calm change, as `calm change N: mesh changed K times (its states)`. */
+  readonly repeatedChanges: readonly string[]
+  /** For each calm change, ms from the change to the last mesh's last material change. */
+  readonly settleMs: readonly number[]
+  /** Main-thread ms inside each screen draw during the calm changes. */
+  readonly drawMs: readonly number[]
+}
+
+export async function calmChanges(rig: Rig, ctx: StressSectionProps['ctx'], setPhase: (phase: Phase) => void): Promise<CalmRun> {
+  const repeatedChanges: string[] = []
+  const settleMs: number[] = []
+  const drawMs: number[] = []
+  const counter = countMaterialChanges(rig.gl)
+  try {
+    while (counter.screenDraws() === 0 && !ctx.signal.aborted) await ctx.frames(1)
+    counter.take()
+    const switching = await watchSwitching(rig, async (at) => {
+      for (let calm = 1; calm <= CALM_CHANGES && !ctx.signal.aborted; calm++) {
+        at(`calm change ${calm}`)
+        setPhase({ calm, switches: 0 })
+        await ctx.sleep(CALM_PAUSE_MS)
+        const counted = counter.take()
+        for (const [mesh, states] of counted.changes) {
+          if (states.length > 2) repeatedChanges.push(`calm change ${calm}: ${mesh} changed ${states.length - 1} times (${states.join(' → ')})`)
+        }
+        settleMs.push(Math.max(0, ...counted.lastChangeMs.values()))
+        drawMs.push(...counted.drawMs)
+      }
+    })
+    return { ...switching, repeatedChanges, settleMs, drawMs }
+  } finally {
+    counter.stop()
+  }
 }
 
 export function churnSwitches(rig: Rig, ctx: StressSectionProps['ctx'], total: number, setPhase: (phase: Phase) => void): Promise<Switching> {

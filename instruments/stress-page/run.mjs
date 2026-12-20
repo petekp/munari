@@ -13,7 +13,8 @@
 // STRESS_ONLY (comma-separated section ids) narrows the run; STRESS_FAULT
 // serves the lab with one behavior broken (sourcePatches.mjs).
 // STRICT_CAPABILITY=1 fails when Chrome lacks html-in-canvas instead of
-// skipping the native document.
+// skipping the native document. STRESS_DETAILS=1 prints every check's
+// detail, passing ones too.
 //
 // Each case is `<engine>:<section>`, so a fault report says which section on
 // which engine caught it, and that no other section failed beside it.
@@ -34,6 +35,7 @@ const strict = process.env.STRICT_CAPABILITY === '1'
 const pressure = Number(process.env.STRESS_PRESSURE ?? '2')
 const engines = (process.env.STRESS_ENGINES ?? 'native,snapdom').split(',').filter(Boolean)
 const only = process.env.STRESS_ONLY ?? ''
+const printsEveryDetail = process.env.STRESS_DETAILS === '1'
 const fault = process.env.STRESS_FAULT || null
 // The page's own limits bound each section (stressSections.ts); this bounds
 // the whole gate, launch and both documents included, so a hung page still
@@ -133,7 +135,10 @@ try {
       cases.push(record)
       const frames = result.frames.frames > 0 ? `, longest frame gap ${Math.round(result.frames.longestGapMs)} ms (p95 ${Math.round(result.frames.p95GapMs)})` : ''
       console.log(`  ${result.verdict.padEnd(4)} ${result.id} in ${Math.round(result.durationMs)} ms${frames}${result.skipped ? ` — ${result.skipped}` : ''}`)
-      for (const check of result.checks) if (!check.pass) console.log(`       FAIL ${check.name}: ${check.detail}`)
+      for (const check of result.checks) {
+        if (!check.pass) console.log(`       FAIL ${check.name}: ${check.detail}`)
+        else if (printsEveryDetail) console.log(`       pass ${check.name}: ${check.detail}`)
+      }
     }
     const pageErrors = errors.filter((message) => message.startsWith('pageerror:'))
     cases.push({ label: `${engine}:page errors`, failure: pageErrors.length ? pageErrors.slice(0, 3).join(' | ') : null })

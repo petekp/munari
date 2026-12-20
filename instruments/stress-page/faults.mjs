@@ -11,6 +11,11 @@
 // declares none. The materials storm gives every cell fisheyeLens before its
 // finishes, so the materials-gpu section must fail on both engines once its
 // finish cells draw nothing.
+//
+// STRESS_FAULT=finish-version-bump makes a finish change move the version of
+// the material it replaces as well (sourcePatches.mjs). The materials-three
+// section must fail its material-change check on both engines; the engine
+// section is the control again.
 
 export const faultGate = {
   script: 'instruments/stress-page/run.mjs',
@@ -27,6 +32,13 @@ export const faultGate = {
       env: { STRESS_FAULT: 'extra-attributes-replace-plane', STRESS_ONLY: 'materials-gpu,engine' },
       cases: ['native:materials-gpu', 'snapdom:materials-gpu'],
       fails: /every finish preset draws pixels that differ from the unlit draw|dimming the key light changes a lit finish/,
+      passes: ['native:engine', 'snapdom:engine', 'native:page errors', 'snapdom:page errors'],
+    },
+    'finish-version-bump': {
+      about: 'a finish change moves the version of the material it replaces, which must fail the materials-three material-change check',
+      env: { STRESS_FAULT: 'finish-version-bump', STRESS_ONLY: 'materials-three,engine' },
+      cases: ['native:materials-three', 'snapdom:materials-three'],
+      fails: /a calm change changes each mesh's material once/,
       passes: ['native:engine', 'snapdom:engine', 'native:page errors', 'snapdom:page errors'],
     },
   },
