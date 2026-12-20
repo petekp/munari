@@ -15,10 +15,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { strategy: scan, dsf: '' }
-          - { strategy: scan, dsf: '1' }
-          - { strategy: edges, dsf: '' }
-          - { strategy: edges, dsf: '1' }
+          - { strategy: bisect, engine: html-in-canvas }
+          - { strategy: bisect, engine: snapdom }
     env:
       STRICT_CAPABILITY: '1'
     steps:
@@ -39,6 +37,4 @@ jobs:
       - run: node instruments/demo-controls/probe-run.mjs
         env:
           STRATEGY: ${{ matrix.strategy }}
-          DSF: ${{ matrix.dsf }}
-          DEMOS: knobs,postcard,review-notes
-          ENGINE: html-in-canvas
+          ENGINE: ${{ matrix.engine }}

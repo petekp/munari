@@ -204,20 +204,42 @@ async function run(page, name, x, y, dx, dy, limit, bounds) {
   return reach
 }
 
-async function hitSize(page, name, x, y, bounds) {
-  if (STRATEGY === 'edges') {
-    const probes = [[x - 12, y], [x + 11, y], [x, y - 12], [x, y + 11]]
-    let all = true
-    for (const [px, py] of probes) if ((await hitAt(page, px, py, true)) !== name) { all = false; break }
-    if (all) return { width: 24, height: 24 }
+// Whether the pointer at (px, py) reaches `name`. A move inside the Surface
+// it started on needs no settling; a miss is checked again after settling,
+// since the move may have left the canvas not yet taking the pointer.
+async function reaches(page, name, px, py, bounds) {
+  if (px < 0 || py < 0 || px >= bounds.width || py >= bounds.height) return false
+  if ((await hitAt(page, px, py)) === name) return true
+  return (await hitAt(page, px, py, true)) === name
+}
+
+// The control's reach from the centre along one direction, up to `limit` px,
+// by bisection over a contiguous hit area.
+async function reach(page, name, x, y, dx, dy, limit, bounds) {
+  let lo = 0, hi = limit
+  while (lo < hi) {
+    const mid = Math.ceil((lo + hi) / 2)
+    if (await reaches(page, name, x + dx * mid, y + dy * mid, bounds)) lo = mid
+    else hi = mid - 1
   }
-  // Each axis needs MIN_TARGET pixels in all, so the second run of an axis
-  // stops once the axis has them.
-  const left = await run(page, name, x, y, -1, 0, MIN_TARGET, bounds)
-  const right = await run(page, name, x, y, 1, 0, Math.max(0, MIN_TARGET - 1 - left), bounds)
-  const up = await run(page, name, x, y, 0, -1, MIN_TARGET, bounds)
-  const down = await run(page, name, x, y, 0, 1, Math.max(0, MIN_TARGET - 1 - up), bounds)
-  return { width: left + right + 1, height: up + down + 1 }
+  return lo
+}
+
+async function axis(page, name, x, y, dx, dy, bounds) {
+  const half = MIN_TARGET / 2
+  if (STRATEGY === 'bisect' && await reaches(page, name, x - dx * half, y - dy * half, bounds) && await reaches(page, name, x + dx * (half - 1), y + dy * (half - 1), bounds)) return MIN_TARGET
+  if (STRATEGY === 'bisect') {
+    const back = await reach(page, name, x, y, -dx, -dy, MIN_TARGET - 1, bounds)
+    const need = MIN_TARGET - 1 - back
+    if (await reaches(page, name, x + dx * need, y + dy * need, bounds)) return MIN_TARGET
+    return back + 1 + await reach(page, name, x, y, dx, dy, need - 1, bounds)
+  }
+  const back = await run(page, name, x, y, -dx, -dy, MIN_TARGET, bounds)
+  return back + 1 + await run(page, name, x, y, dx, dy, Math.max(0, MIN_TARGET - 1 - back), bounds)
+}
+
+async function hitSize(page, name, x, y, bounds) {
+  return { width: await axis(page, name, x, y, 1, 0, bounds), height: await axis(page, name, x, y, 0, 1, bounds) }
 }
 
 async function measureDemo(browser, engine, demo, viewport) {
