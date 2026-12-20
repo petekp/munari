@@ -23,7 +23,6 @@ const LAB_FAULT_UNSCHEDULED =
 /** `gate:*` scripts in package.json that no workflow runs, by script name. */
 export const localOnlyGates = {
   'gate:plume': 'Its pixel and timing thresholds were measured on a hardware GPU, so it runs there; plume.yml runs gate:plume-flow on both renderer backends instead.',
-  'gate:demo-controls': 'PR #378 landed its fixes without a CI job (2026-12-20). The accessibility launch work adds the job with both faults. Its one CI run so far took 18.1 min (PR #378, 2026-12-19), longer than any other browser gate.',
   'gate:logo-first-press': UNRECORDED('2026-12-08'),
   'gate:glass-effects': UNRECORDED('2026-09-14'),
   'gate:capture-engines': UNRECORDED('2026-09-11'),
@@ -55,8 +54,6 @@ export const localOnlyFaults = {
   'finish-body loss-unannounced': NO_CASES,
   'consumer unrelated-failure': NO_CASES,
   'consumer missing-gen': NO_CASES,
-  'demo-controls small-grip': 'gate:demo-controls is local-only (above); its CI job will schedule this fault.',
-  'demo-controls untabbable': 'gate:demo-controls is local-only (above); its CI job will schedule this fault.',
   'gpu-pad-transitions drop-frame': NO_CASES,
   'gpu-pad-transitions static-reach': NO_CASES,
   'gpu-pad-transitions shrink-hold': NO_CASES,

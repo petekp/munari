@@ -1,0 +1,111 @@
+name: demo-controls
+
+# gate:demo-controls checks that each public demo's main controls have a hit
+# area of at least 24 px and that Tab reaches them, at the desktop and phone
+# sizes, with each capture engine. A pointer move over Knobs or Postcard costs
+# 1 to 2 s under the hosted runner's software renderer, so the gate runs on
+# four runners, one per engine and size, beside the other workflows. It has
+# its own workflow because gates-and-faults.yml is near the 5,000-token limit
+# for one committed file (Pete, 2026-12-20).
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+# A newer push to a pull request cancels that pull request's older run. A run
+# on main is never cancelled: its group is its own commit.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+# The pinned Chrome, as in gates-and-faults.yml: instruments/findChrome.mjs
+# throws when a browser of another version starts. The gate step runs through
+# instruments/ci/attempts.mjs and retries once, as in the other workflows. A
+# fault check runs once, with --once (Pete, 2026-12-20: "No retry for fault
+# checks").
+env:
+  PINNED_CHROME_VERSION: 159.0.8154.107
+
+jobs:
+  # Slowest gate run 12.3 min (snapDOM at desktop size, one CI run per
+  # runner, 2026-12-20); each attempt stops at 14 min. The four faults run on
+  # the html-in-canvas runners, each at the size it declares, and each takes
+  # under 3 min. Pete set the 30 min limit (2026-12-20).
+  demo-controls:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        engine: [html-in-canvas, snapdom]
+        viewport: [desktop, phone]
+    name: demo-controls (${{ matrix.engine }}, ${{ matrix.viewport }})
+    env:
+      STRICT_CAPABILITY: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - name: Install the pinned Chrome
+        id: setup
+        uses: ./.github/actions/pinned-chrome
+      - name: gate:demo-controls
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+        run: node instruments/ci/attempts.mjs --minutes 14 --name "gate:demo-controls ENGINE=${{ matrix.engine }} VIEWPORTS=${{ matrix.viewport }}" -- npm run gate:demo-controls
+        env:
+          ENGINE: ${{ matrix.engine }}
+          VIEWPORTS: ${{ matrix.viewport }}
+      - name: gate:fault -- demo-controls small-grip
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' && matrix.engine == 'html-in-canvas' && matrix.viewport == 'desktop' }}
+        run: node instruments/ci/attempts.mjs --once --minutes 10 -- npm run gate:fault -- demo-controls small-grip
+      - name: gate:fault -- demo-controls grip-23
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' && matrix.engine == 'html-in-canvas' && matrix.viewport == 'desktop' }}
+        run: node instruments/ci/attempts.mjs --once --minutes 10 -- npm run gate:fault -- demo-controls grip-23
+      - name: gate:fault -- demo-controls untabbable
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' && matrix.engine == 'html-in-canvas' && matrix.viewport == 'desktop' }}
+        run: node instruments/ci/attempts.mjs --once --minutes 10 -- npm run gate:fault -- demo-controls untabbable
+      - name: gate:fault -- demo-controls handle-20
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' && matrix.engine == 'html-in-canvas' && matrix.viewport == 'phone' }}
+        run: node instruments/ci/attempts.mjs --once --minutes 10 -- npm run gate:fault -- demo-controls handle-20
+      - name: Upload the gate results
+        if: ${{ always() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: gate-results-${{ github.job }}-${{ strategy.job-index }}-attempt-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/gate-results
+          if-no-files-found: ignore
+          retention-days: 14
+
+  # The one check branch protection requires from this workflow, as in
+  # gates-and-faults.yml: it fails unless every job here succeeded.
+  required:
+    name: demo-controls result
+    needs: [demo-controls]
+    if: ${{ always() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: instruments/ci
+      - name: Download the gate results
+        uses: actions/download-artifact@v4
+        continue-on-error: true
+        with:
+          pattern: gate-results-*
+          path: ${{ runner.temp }}/gate-results
+      - name: Every job passed
+        env:
+          NEEDS: ${{ toJSON(needs) }}
+        run: node instruments/ci/requiredJobs.mjs "$RUNNER_TEMP/gate-results"
+      - name: Upload the run's results file
+        if: ${{ always() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: run-results-attempt-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/gate-results/results.json
+          if-no-files-found: ignore
+          retention-days: 14

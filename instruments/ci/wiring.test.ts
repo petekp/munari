@@ -210,8 +210,8 @@ describe('fault checks', () => {
 })
 
 describe("this repo's CI wiring", () => {
-  it('reads the three CI workflows', () => {
-    expect([...ciWorkflows.keys()].sort()).toEqual(['checks-and-capture.yml', 'gates-and-faults.yml', 'plume.yml'])
+  it('reads the four CI workflows', () => {
+    expect([...ciWorkflows.keys()].sort()).toEqual(['checks-and-capture.yml', 'demo-controls.yml', 'gates-and-faults.yml', 'plume.yml'])
   })
 
   it.each([...ciWorkflows])('%s has a required job that waits on every job', (_, text) => {
