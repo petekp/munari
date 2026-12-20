@@ -2,7 +2,7 @@
 // Motion is approximate, rest is exact: a rasterized source whose backing store
 // was resampled during LOD steps or mid-capture resizes must recapture at rest.
 
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createRasterizedSource, type CaptureClock, type RasterImage } from '@munari/core'
 
 function handCranked() {
@@ -47,6 +47,7 @@ describe('createRasterizedSource resettle sharpness', () => {
   })
 
   afterEach(() => {
+    vi.unstubAllGlobals()
     HTMLCanvasElement.prototype.getContext = realGetContext
     document.body.innerHTML = ''
   })
@@ -156,7 +157,8 @@ describe('createRasterizedSource resettle sharpness', () => {
     source.dispose()
   })
 
-  it('rasters a fractional box at its density rather than stretched across the store', async () => {
+  it('rasters a fractional box at the device scale its store snaps to, not stretched across the store', async () => {
+    vi.stubGlobal('devicePixelRatio', 2)
     const time = handCranked()
     const calls: Array<readonly [number, number]> = []
     const source = createRasterizedSource(

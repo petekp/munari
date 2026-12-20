@@ -50,7 +50,6 @@ import { createInputWindow } from './inputWindow'
 import { hasRunningMotion, motionSettling } from './motionHold'
 import { parkAway } from './parkAway'
 import { HOVER_ATTR } from '../pointer/twins'
-import { storePitch } from './storePitch'
 import { systemClock, type CaptureClock } from './captureClock'
 import { drawRaster } from './rasterDraw'
 import { captureWritesFilter, openCaptureWrites } from './captureWrites'
@@ -196,15 +195,14 @@ export function createRasterizedSource(
     // moved by the time the answer lands, and the receipt has to say so.
     const box = body.size()
     rasteredHover = hoverChain()
-    // The store's own pitch, read off the canvas: the density ASKED for and
-    // the density the store carries differ while the band holds a store
-    // forward, and the pixels follow the store.
-    const askedFor = [canvas.width, canvas.height] as const, askedBox = body.boxStore()
-    const [densityX, densityY] = body.rasterScale()
+    // The pitch a native replay of this store would land at, read off the
+    // store as cut now: the density ASKED for and the density the store
+    // carries differ while the band holds a store forward, and the pixels
+    // follow the store.
+    const askedFor = [canvas.width, canvas.height] as const
+    const [scaleX, scaleY] = body.freshPlacement().pitch
     const [padX, padY] = body.pad()
     const outsetAsked = outset
-    const scaleX = storePitch(askedFor[0], box[0] + 2 * padX, densityX)
-    const scaleY = storePitch(askedFor[1], box[1] + 2 * padY, densityY)
     let pixelsRetained = true
     const endCaptureWrites = openCaptureWrites(body.frame)
     let drawn: ReturnType<typeof drawRaster> | undefined
@@ -223,7 +221,7 @@ export function createRasterizedSource(
         return
       }
       pixelsRetained = false
-      drawn = drawRaster(body, image, box, { store: askedFor, box: askedBox })
+      drawn = drawRaster(body, image, { origin: [padX * scaleX, padY * scaleY], pitch: [scaleX, scaleY] })
       rasteredStore = askedFor[0] === canvas.width && askedFor[1] === canvas.height ? askedFor : [0, 0]
     } catch (cause) {
       if (!disposed) body.failPaint(cause, pixelsRetained)

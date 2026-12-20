@@ -5,7 +5,7 @@
 // ledger and the parking. Whether the pad's pixels hold that ink is the
 // browser gate's subject (gate:handoff-fidelity).
 
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createDomTextureSource, createRasterizedSource, setCaptureEngine } from '@munari/core'
 import { HARNESSES, PAST_THE_GAP_MS, handCranked, installRasterContext, type EngineHarness } from './captureEngineHarnesses'
 
@@ -21,6 +21,27 @@ describe.each(HARNESSES)('the capture pad — %s', (_name, make) => {
     setCaptureEngine(null)
     harness.uninstall()
     document.body.replaceChildren()
+    vi.unstubAllGlobals()
+  })
+
+  it('pads a store cut at the device scale by whole device px, so its canvas snaps to it and the replay lands the box on its texels at the device scale', async () => {
+    vi.stubGlobal('devicePixelRatio', 1.25)
+    const source = createDomTextureSource('<div></div>', 102, 62, { scale: 1.25 })
+    source.setPad(2)
+    await harness.deliver(source)
+    expect([source.canvas.width, source.canvas.height]).toEqual([140, 90])
+    expect(source.paintPlacement()).toMatchObject({ origin: [6, 6], pitch: [1.25, 1.25] })
+    source.dispose()
+  })
+
+  it('lands a padded box whose device size is a rounding tie at the device scale, as Chrome snaps the exact tie', async () => {
+    vi.stubGlobal('devicePixelRatio', 1.75)
+    const source = createDomTextureSource('<div></div>', 250, 62, { scale: 1.75 })
+    source.setPad(2)
+    await harness.deliver(source)
+    expect([source.canvas.width, source.canvas.height]).toEqual([450, 121])
+    expect(source.paintPlacement()).toMatchObject({ origin: [6, 6], pitch: [1.75, 1.75] })
+    source.dispose()
   })
 
   it('grows the store by whole texels, one clear past the ink, and leaves the box where the unpadded host stood', async () => {
@@ -101,7 +122,7 @@ describe('a re-cut that moves the pad', () => {
       source.setPad(5)
       expect([source.canvas.width, source.canvas.height]).toEqual([412, 212])
       expect(draws.filter((args) => args.length === 5).at(-1)?.slice(1)).toEqual([3, 3, 406, 206])
-      expect(source.paintPlacement()).toEqual({ origin: [6, 6], pitch: [1, 1] })
+      expect(source.paintPlacement()).toMatchObject({ origin: [6, 6], pitch: [1, 1] })
       source.dispose()
     } finally {
       restore()
@@ -134,7 +155,7 @@ describe('a re-cut that moves the pad', () => {
       await settle()
       expect(source.boxStore()[0]).toBeGreaterThan(400)
       expect(draws.filter((args) => args.length === 4).at(-1)).toEqual([0, 0, 410, 210])
-      expect(source.paintPlacement()).toEqual({ origin: [5, 5], pitch: [1, 1] })
+      expect(source.paintPlacement()).toMatchObject({ origin: [5, 5], pitch: [1, 1] })
       source.dispose()
     } finally {
       restore()

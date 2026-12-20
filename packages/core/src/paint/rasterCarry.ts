@@ -4,8 +4,8 @@
 // lands after the frame that asked (platform.md #12). So a re-cut copies the
 // old raster into the new store first: a frame of an older layout, never
 // blank. The copy moves the paint from where it lies to where a fresh paint
-// of the new store would lie, at that paint's pitch, so a sampler maps the
-// box onto it as it does a fresh one (decisions.md #15). Rows and columns
+// of the new store would lie (`replayPlacement`), at that paint's pitch, so a
+// sampler maps the box onto it as it does a fresh one (decisions.md #15). Rows and columns
 // the old raster does not reach repeat its last ones, as a clamped sampler
 // would.
 //
@@ -17,7 +17,11 @@
 // the bottom of the exact 1120 × 926 store. Its POWER and MIRROR labels
 // vanished and its LEDs smeared: 4,570 pixels of the bottom band differed
 // from the fresh paint, against 78 between two fresh paints (Apple M2,
-// Chrome 159, device scale 2, 2026-12-19).
+// Chrome 159, device scale 2, 2026-12-19). Placed at store ÷ box, a fresh
+// paint was itself off: where the canvas snaps to its store, Chrome replays
+// at the device scale, and store ÷ box put the far edge of a 110 px box at
+// device scale 1.25 half a texel short (probe:native-pitch, Apple M2,
+// Chrome 159, 2026-12-20; platform.md #55).
 //
 // Ownership: the capture canvas (domTextureSource.ts) decides when to re-cut
 // and holds the placement, and `drawRaster` places a finished snapDOM raster
@@ -26,26 +30,73 @@
 import { captureContext } from './captureMemory'
 
 /**
- * The store texel of the paint's top-left corner, and the paint's store
- * texels per CSS px on each axis. A fresh paint fills the box at the inset
- * (`filling`).
+ * Where a raster lies in a store: the store texel of the box's top-left
+ * corner, and the store texels per CSS px at which the box's content lies,
+ * on each axis (`replayPlacement`).
  */
-export interface PaintPlacement {
+export interface RasterPlacement {
   readonly origin: readonly [number, number]
   readonly pitch: readonly [number, number]
 }
 
 /**
- * A fresh paint of `painted` CSS px filling `box` (store texels) at `inset`.
- * Neither measured replay law fits every box yet (platform.md #55), and this
- * one matched the page exactly for a 111.5 px box at device scale 1.
+ * Where a capture's paint lies (`RasterPlacement`), and the store texels per
+ * CSS px a sampler maps the box at: the texels cut for the box over its CSS
+ * size. A flat pose at the page placement covers exactly those texels on the
+ * device grid (decisions.md #22), so the box maps onto them, within half a
+ * texel of `pitch` across it. Mapped at `pitch`, a 111.5 px form at device
+ * scale 1 drew 0.45 % short of that pose, and 1,610 of its 94,984 pixels
+ * differed from the page (gate:gpu, Apple M2, Chrome 159, 2026-12-20).
  */
-export function filling(
-  inset: readonly [number, number],
-  box: { readonly width: number; readonly height: number },
-  painted: readonly [number, number],
-): PaintPlacement {
-  return { origin: inset, pitch: [box.width / Math.max(1, painted[0]), box.height / Math.max(1, painted[1])] }
+export interface PaintPlacement extends RasterPlacement {
+  readonly footprint: readonly [number, number]
+}
+
+/**
+ * A capture store as the native replay finds it: `store` texels behind a
+ * canvas of `canvas` CSS px whose top-left corner lies at `corner` device px,
+ * with the box `pad` CSS px inside the canvas, on a screen of `deviceScale`
+ * device px per CSS px.
+ */
+export interface ReplayCut {
+  readonly store: readonly [number, number]
+  readonly canvas: readonly [number, number]
+  readonly pad: readonly [number, number]
+  readonly corner: readonly [number, number]
+  readonly deviceScale: number
+}
+
+// Device px are snapped from a grid of 2^-20 device px, far finer than the
+// 1/64 CSS px layout keeps, so float error cannot move a position across an
+// exact rounding tie: a 250 px box at device scale 1.75 padded by 6 texels
+// put its far edge at 443.49999999999994 device px, which rounds down,
+// stretched the canvas, and moved the far edge 0.49 texel, where the exact
+// 443.5 rounds up as Chrome snapped every measured tie (platform.md #55).
+const TIE_GRID = 2 ** 20
+
+/**
+ * Where Chrome's `drawElementImage` replay lands the box in its store
+ * (platform.md #55). Chrome snaps the canvas to device pixels, its edges at
+ * round(corner) and round(corner + canvas × deviceScale). When both axes'
+ * snapped spans equal the store, the replay lands at the device scale, the
+ * page's own pixels. Otherwise it stretches the canvas over the store, at
+ * store ÷ canvas. The box's corner lies at the pad's snapped span in device
+ * px, scaled by the same ratio as the pitch.
+ *
+ * Store ÷ box, the law this replaced, is the second branch alone. It put the
+ * far edge 0.5 texel off where the canvas snaps to its store but store ÷ box
+ * differs from the device scale: a 111.5 px box at device scale 1, and a
+ * 110 px box at device scale 1.25.
+ */
+export function replayPlacement({ store, canvas, pad, corner, deviceScale }: ReplayCut): RasterPlacement {
+  const snap = (devicePx: number) => Math.round(Math.round(devicePx * TIE_GRID) / TIE_GRID)
+  const span = (axis: 0 | 1, css: number) => snap(corner[axis] + css * deviceScale) - snap(corner[axis])
+  const snapsToStore = span(0, canvas[0]) === store[0] && span(1, canvas[1]) === store[1]
+  const pitch = snapsToStore
+    ? ([deviceScale, deviceScale] as const)
+    : ([store[0] / Math.max(1, canvas[0]), store[1] / Math.max(1, canvas[1])] as const)
+  const origin = [(span(0, pad[0]) * pitch[0]) / deviceScale, (span(1, pad[1]) * pitch[1]) / deviceScale] as const
+  return { origin, pitch }
 }
 
 /**
@@ -57,8 +108,8 @@ export function carryRaster(
   canvas: HTMLCanvasElement,
   width: number,
   height: number,
-  placement: PaintPlacement,
-  target: PaintPlacement,
+  placement: RasterPlacement,
+  target: RasterPlacement,
 ): boolean {
   const ctx = captureContext(canvas)
   if (!ctx || !('drawImage' in ctx)) return false
@@ -83,8 +134,8 @@ export function placeRaster(
   ctx: CanvasRenderingContext2D,
   [width, height]: readonly [number, number],
   source: CanvasImageSource & { readonly width: number; readonly height: number },
-  placement: PaintPlacement,
-  target: PaintPlacement,
+  placement: RasterPlacement,
+  target: RasterPlacement,
 ): void {
   const sx = target.pitch[0] / placement.pitch[0], sy = target.pitch[1] / placement.pitch[1]
   const x0 = target.origin[0] - placement.origin[0] * sx, y0 = target.origin[1] - placement.origin[1] * sy

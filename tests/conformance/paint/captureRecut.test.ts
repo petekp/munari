@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createDomTextureSource, createRasterizedSource, setCaptureEngine } from '@munari/core'
 import { HARNESSES, PAST_THE_GAP_MS, handCranked, installRasterContext, type EngineHarness } from './captureEngineHarnesses'
 
@@ -16,6 +16,17 @@ describe.each(HARNESSES)('store re-cuts — %s', (_name, make) => {
     setCaptureEngine(null)
     harness.uninstall()
     document.body.replaceChildren()
+    vi.unstubAllGlobals()
+  })
+
+  it('places a paint whose canvas snaps to its store at the device scale, as probe:native-pitch measured Chrome replay it, and maps the box onto the texels cut for it', async () => {
+    vi.stubGlobal('devicePixelRatio', 1.25)
+    const source = createDomTextureSource('<div></div>', 110, 62, { scale: 1.25 })
+    await harness.deliver(source)
+    expect([source.canvas.width, source.canvas.height]).toEqual([138, 78])
+    expect(source.paintPlacement()).toMatchObject({ origin: [0, 0], pitch: [1.25, 1.25] })
+    expect(source.paintPlacement().footprint).toEqual([138 / 110, 78 / 62])
+    source.dispose()
   })
 
   it('tells each re-cut subscriber in the same call, once the store holds its new size', async () => {
@@ -77,11 +88,11 @@ it('carries a paint out of a store the band held at the pitch of a fresh paint o
     source.setSize(500, 200)
     await harness.deliver(source)
     expect([source.canvas.width, source.canvas.height]).toEqual([900, 400])
-    expect(source.paintPlacement()).toEqual({ origin: [0, 0], pitch: [1.8, 2] })
+    expect(source.paintPlacement()).toMatchObject({ origin: [0, 0], pitch: [1.8, 2] })
     source.resettle()
     expect([source.canvas.width, source.canvas.height]).toEqual([1000, 400])
     expect(draws.filter((args) => args.length === 5).at(-1)?.slice(1)).toEqual([0, 0, 1000, 400])
-    expect(source.paintPlacement()).toEqual({ origin: [0, 0], pitch: [2, 2] })
+    expect(source.paintPlacement()).toMatchObject({ origin: [0, 0], pitch: [2, 2] })
     source.dispose()
   } finally {
     setCaptureEngine(null)
@@ -113,7 +124,7 @@ it('lands a raster finished after the band held its store at the held store’s 
     finish(Object.assign(document.createElement('canvas'), { width: 800, height: 400 }))
     await settle()
     expect(draws.filter((args) => args.length === 4).at(0)).toEqual([0, 0, 720, 400])
-    expect(source.paintPlacement()).toEqual({ origin: [0, 0], pitch: [1.8, 2] })
+    expect(source.paintPlacement()).toMatchObject({ origin: [0, 0], pitch: [1.8, 2] })
     source.dispose()
   } finally {
     restore()

@@ -51,12 +51,12 @@ export function createContentBoxHistory<Box extends SurfaceContentBox = SurfaceC
 /**
  * The texture's uv rect for `box` in a store held at `placement`. uv 0..1 is
  * the box for every material, the pad lies outside it, and the box's CSS px
- * land on the paint where the store holds it (#15, #97). With flipY, texture
+ * land on its footprint in the store (`PaintPlacement`, #15, #97). With flipY, texture
  * v runs up from the store's bottom row.
  */
 export function boxUvRect(placement: PaintPlacement, store: { readonly width: number; readonly height: number }, box: SurfaceContentBox) {
-  const { origin, pitch } = placement
-  const repeat = [(box.width * pitch[0]) / store.width, (box.height * pitch[1]) / store.height] as const
-  const offset = [(origin[0] + box.x * pitch[0]) / store.width, 1 - (origin[1] + box.y * pitch[1]) / store.height - repeat[1]] as const
+  const { origin, footprint } = placement
+  const repeat = [(box.width * footprint[0]) / store.width, (box.height * footprint[1]) / store.height] as const
+  const offset = [(origin[0] + box.x * footprint[0]) / store.width, 1 - (origin[1] + box.y * footprint[1]) / store.height - repeat[1]] as const
   return { repeat, offset }
 }

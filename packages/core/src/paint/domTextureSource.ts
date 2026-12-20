@@ -30,7 +30,8 @@ import type { DomPaintReceipt } from './domPaintReceipt'
 import type { DomTextureSourceOptions } from './domTextureSourceContract'
 import { trackPaintStats, type PaintStats } from './paintStats'
 import { parkFrame } from './parking'
-import { carryRaster, filling, type PaintPlacement } from './rasterCarry'
+import { carryRaster, type PaintPlacement } from './rasterCarry'
+import { capturePad, freshPlacement } from './capturePlacement'
 import { measureSurfaceAnchors, UNMEASURED_ANCHORS, type SurfaceAnchorReading } from '../mapping/surfaceAnchors'
 
 export { adoptContent } from './adoptContent'
@@ -88,11 +89,14 @@ export interface CaptureCanvas {
   /** The element an engine draws: `element` inside the pad (`setPad`). */
   readonly frame: HTMLElement
   size: () => readonly [number, number]
-  /** The pad around the box, CSS px on each axis: whole texels at the store's pitch. */
+  /** The pad around the box, CSS px on each axis: whole texels at the pitch the native replay will use. */
   pad: () => readonly [number, number]
   /** The texels the box covers in the store as it is now, inside the pad. */
   boxStore: () => readonly [number, number]
+  /** Where the current paint lies in the store. */
   paintPlacement: () => PaintPlacement
+  /** Where a paint of the store as cut now would lie (`replayPlacement`). */
+  freshPlacement: () => PaintPlacement
   scale: () => number
   rasterScale: () => readonly [number, number]
   paintedSize: () => readonly [number, number]
@@ -229,23 +233,25 @@ export function createCaptureCanvas(
   }
 
   // The pad: whole texels of room around the box for ink the subtree paints
-  // outside it, and the CSS padding that lands the box on those texels at
-  // the store's own pitch (`padTexels`). Each axis rounds on its own.
+  // outside it (`padTexels`), each axis rounded on its own, and the CSS
+  // padding that lands the box on them (`capturePad`).
   let outset = 0
   let box: TextureStore
   let inset: readonly [number, number] = [0, 0]
+  let padCss: readonly [number, number] = [0, 0]
   const fit = (store: TextureStore) => {
     box = store
     inset = [padTexels(outset, store.width, width), padTexels(outset, store.height, height)]
+    padCss = capturePad({ box: [width, height], store, inset })
     return [store.width + 2 * inset[0], store.height + 2 * inset[1]] as const
   }
-  const pad = () => [(inset[0] * width) / box.width, (inset[1] * height) / box.height] as const
+  const pad = () => padCss
 
   const canvas = document.createElement('canvas')
   ;[canvas.width, canvas.height] = fit(cut(null))
 
-  const fresh = (painted: readonly [number, number]) => filling(inset, box, painted)
-  let placement = fresh([width, height])
+  const fresh = () => freshPlacement({ box: [width, height], store: box, inset }, padCss)
+  let placement = fresh()
 
   const { frame, lay: layOut } = parkFrame(element, options.host ?? canvas, options.hidden)
   const lay = () => layOut(width, height, ...pad())
@@ -282,7 +288,7 @@ export function createCaptureCanvas(
     if (w !== canvas.width || h !== canvas.height || ix !== inset[0] || iy !== inset[1]) {
       // Only a painted canvas has a raster to carry; asking an unpainted one
       // for its context would fix its storage before the first draw.
-      const target = fresh([width, height])
+      const target = fresh()
       const carried = hasPixels && carryRaster(canvas, w, h, placement, target)
       if (!carried) [canvas.width, canvas.height] = [w, h]
       placement = target
@@ -321,6 +327,7 @@ export function createCaptureCanvas(
     pad,
     boxStore: () => [box.width, box.height] as const,
     paintPlacement: () => placement,
+    freshPlacement: fresh,
     scale: () => scale,
     rasterScale: () => [scaleX, scaleY] as const,
     paintedSize: () => currentPaint?.paintedSize ?? ([0, 0] as const),
@@ -387,7 +394,7 @@ export function createCaptureCanvas(
       // Carried pixels did not retry capture, so they cannot end a failure run.
       if (read !== undefined) {
         stats.lastError = undefined
-        placement = placed ?? fresh(paintedSize)
+        placement = placed ?? fresh()
       }
       const generation = (currentPaint?.frame.generation ?? 0) + 1
       const receipt: DomPaintReceipt = Object.freeze({

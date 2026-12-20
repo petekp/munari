@@ -267,7 +267,7 @@ export function createGpuSurfaceTexture(renderer: GpuRenderer): GpuSurfaceTextur
   let rd = -1
   let readAt: number | null = null
   let anyUpload = false
-  let pitch: readonly [number, number] = [1, 1]
+  let footprint: readonly [number, number] = [1, 1]
   let uploadedSize: readonly [number, number] = [1, 1]
   let origin: readonly [number, number] = [0, 0]
   let padded = false
@@ -314,10 +314,10 @@ export function createGpuSurfaceTexture(renderer: GpuRenderer): GpuSurfaceTextur
       rd = read
       readAt = shownReadAt
       const placed = source.paintPlacement()
-      pitch = placed.pitch
+      footprint = placed.footprint
       padded = placed.origin[0] > 0 || placed.origin[1] > 0
       content = box
-      origin = [(placed.origin[0] + (box?.x ?? 0) * pitch[0]) / w, (placed.origin[1] + (box?.y ?? 0) * pitch[1]) / h]
+      origin = [(placed.origin[0] + (box?.x ?? 0) * footprint[0]) / w, (placed.origin[1] + (box?.y ?? 0) * footprint[1]) / h]
       uploadedSize = [w, h]
       anyUpload = true
     },
@@ -327,7 +327,7 @@ export function createGpuSurfaceTexture(renderer: GpuRenderer): GpuSurfaceTextur
     uploadedReadAt: () => readAt,
     share: (size) => {
       const [width, height] = content ? [content.width, content.height] : size
-      return [(width * pitch[0]) / uploadedSize[0], (height * pitch[1]) / uploadedSize[1]]
+      return [(width * footprint[0]) / uploadedSize[0], (height * footprint[1]) / uploadedSize[1]]
     },
     origin: () => origin,
     padded: () => padded,
