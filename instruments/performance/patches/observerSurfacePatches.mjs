@@ -161,9 +161,9 @@ export const observerSurfacePatches = [
     edits: [
       ...gated(stagesOn, [
         {
-          marker: '      drawn = drawRaster(body, image, box, { store: askedFor, box: askedBox, density: [densityX, densityY] })',
+          marker: '      drawn = drawRaster(body, image, box, { store: askedFor, box: askedBox })',
           replacement: `      const perfDrawStarted=performance.now();
-      drawn = drawRaster(body, image, box, { store: askedFor, box: askedBox, density: [densityX, densityY] })
+      drawn = drawRaster(body, image, box, { store: askedFor, box: askedBox })
       window.__munariPerf.record('captureStage',{stage:'sourceDrawSync',sourceId:body.sourceId,read,ms:performance.now()-perfDrawStarted})`,
         },
       ]),

@@ -5,6 +5,9 @@
 // pointer event but Surface anchors stayed on the previous geometry until a
 // later frame. This probes every drag step, including that breakpoint.
 // The same page then runs the panel-frame checks in panel-frame.mjs.
+//
+//   KNOBS_RESIZE_CAPTURE=snapdom  runs the lab with snapDOM capture
+//   (`?capture=snapdom`) instead of the native engine
 
 import { fileURLToPath } from 'node:url'
 import path from 'node:path'
@@ -21,6 +24,7 @@ const repoRoot = path.resolve(here, '..', '..')
 const labRoot = path.join(repoRoot, 'apps', 'lab')
 const chromePath = findChrome()
 const strict = process.env.STRICT_CAPABILITY === '1'
+const captureParam = process.env.KNOBS_RESIZE_CAPTURE ? `&capture=${process.env.KNOBS_RESIZE_CAPTURE}` : ''
 const MAX_MARKER_ERROR = 24 // px; physical marker depth accounts for the resting offset
 // px; how far the grip may stand from the hand dragging it. A grip on the
 // berth edge stands still, so it misses by the hand's whole travel, up to 240.
@@ -193,7 +197,7 @@ try {
   })
 
   await page.evaluateOnNewDocument(installCanvasDrawClock)
-  await page.goto(`http://localhost:${port}/?scene=knobs&probe=knobs-resize&bare`, {
+  await page.goto(`http://localhost:${port}/?scene=knobs&probe=knobs-resize&bare${captureParam}`, {
     waitUntil: 'load',
   })
   await page.waitForFunction(

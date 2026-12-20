@@ -223,7 +223,7 @@ export function createRasterizedSource(
         return
       }
       pixelsRetained = false
-      drawn = drawRaster(body, image, box, { store: askedFor, box: askedBox, density: [densityX, densityY] })
+      drawn = drawRaster(body, image, box, { store: askedFor, box: askedBox })
       rasteredStore = askedFor[0] === canvas.width && askedFor[1] === canvas.height ? askedFor : [0, 0]
     } catch (cause) {
       if (!disposed) body.failPaint(cause, pixelsRetained)

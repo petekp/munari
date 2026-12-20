@@ -43,6 +43,30 @@ receipt's uv, as before the fix, it failed: 32 of 130 drawn frames had an
 emitter more than 1 device px off, the worst by 387 (M2, Chrome 159, DSF 1,
 2026-12-20). It checks centres, not sample size.
 
+The drag holds still for 12 frames after each leg, past the capture's 100 ms
+settle, so the store is cut exact while the box stands still (decisions.md
+#15). On every frame that shows
+a paint of the current layout, the face's uv rect, read from its texture's
+`repeat` and `offset`, must reach at most 1 store texel past the store's edge.
+A frame shows the current layout when the readout windows' live-layout
+correction is under 0.01 CSS px; the readout anchors ride the same paint
+receipt as the face's pixels. A frame showing an older paint is not judged,
+because a box that grew since its paint maps past the paint's edge. A store
+the band held is one that differs from the exact cut of its box, at the
+density of the last frame, drawn 250 ms after the drag. The gate fails when
+re-cuts out of such a store happen and none is followed by a judged frame. A
+runner that draws further apart than the settle may never hold a store; CI's
+held none in 76 re-cuts. When no re-cut leaves a held store, the gate prints
+the carry check as UNVERIFIED and leaves the verdict to hardware (decisions.md
+#15). Against the code before the fix it failed: with native capture, 4 of
+123 judged frames sampled more than 1 texel past the store, with snapDOM 21
+of 53, the worst by 60 on both. With the fix both sampled 0.00. Each drag
+re-cut the store 14 times, 11 of them out of a held store; native judged all
+11 and snapDOM 7 (M2, Chrome 159, DSF 1, 2026-12-20). It checks the uv the binding set, not the pixels drawn
+there. The log line also reports the unfiltered worst and how far the uv
+rect's edges stand from the store's on either side.
+`KNOBS_RESIZE_CAPTURE=snapdom` runs the gate with snapDOM capture.
+
 The gate then checks the panel's own frame at 1200×820:
 - A press on the carry handle that moves 6 px, inside the 8 px click radius,
   must leave the panel within 2 px of its rail. Each step waits two frames,

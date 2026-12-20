@@ -244,12 +244,8 @@ export function createCaptureCanvas(
   const canvas = document.createElement('canvas')
   ;[canvas.width, canvas.height] = fit(cut(null))
 
-  let placement: PaintPlacement, placedAt: readonly [number, number]
-  const fillBox = (painted: readonly [number, number], placed = filling(inset, box, painted)) => {
-    placement = placed
-    placedAt = [scaleX, scaleY]
-  }
-  fillBox([width, height])
+  const fresh = (painted: readonly [number, number]) => filling(inset, box, painted)
+  let placement = fresh([width, height])
 
   const { frame, lay: layOut } = parkFrame(element, options.host ?? canvas, options.hidden)
   const lay = () => layOut(width, height, ...pad())
@@ -286,10 +282,10 @@ export function createCaptureCanvas(
     if (w !== canvas.width || h !== canvas.height || ix !== inset[0] || iy !== inset[1]) {
       // Only a painted canvas has a raster to carry; asking an unpainted one
       // for its context would fix its storage before the first draw.
-      const carried = hasPixels &&
-        carryRaster(canvas, w, h, [ix, iy], inset, [scaleX / placedAt[0], scaleY / placedAt[1]], placement)
+      const target = fresh([width, height])
+      const carried = hasPixels && carryRaster(canvas, w, h, placement, target)
       if (!carried) [canvas.width, canvas.height] = [w, h]
-      fillBox([width, height], carried || undefined)
+      placement = target
     }
     lay()
     for (const listener of [...recutSubscribers]) listener()
@@ -391,7 +387,7 @@ export function createCaptureCanvas(
       // Carried pixels did not retry capture, so they cannot end a failure run.
       if (read !== undefined) {
         stats.lastError = undefined
-        fillBox(paintedSize, placed)
+        placement = placed ?? fresh(paintedSize)
       }
       const generation = (currentPaint?.frame.generation ?? 0) + 1
       const receipt: DomPaintReceipt = Object.freeze({

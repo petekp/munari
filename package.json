@@ -37,6 +37,7 @@
     "probe:finish-parity": "node instruments/gpu-finish-parity/run.mjs",
     "probe:device-scale": "node instruments/device-scale/run.mjs",
     "probe:layer-phase": "node instruments/device-scale/layerPhase.mjs",
+    "probe:native-pitch": "node instruments/device-scale/nativePitch.mjs",
     "probe:canvas-rect-read": "node instruments/canvas-rect-read/run.mjs",
     "probe:anchor-measure-cost": "node instruments/anchor-measure-cost/run.mjs",
     "probe:flight-airborne-cost": "node instruments/flight-airborne-cost/run.mjs",

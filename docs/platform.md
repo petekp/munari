@@ -31,6 +31,7 @@ topic's file with the next free number, and add it to the list.
 - [Chrome's GPU raster](platform/gpu-raster.md): item 52.
 - [2D canvas uploads into WebGPU](platform/canvas-upload.md): item 53.
 - [GPU timers](platform/gpu-timers.md): item 54.
+- [Native replay pitch](platform/native-replay-pitch.md): item 55.
 
 ## Items
 
@@ -88,3 +89,4 @@ topic's file with the next free number, and add it to the list.
 - [52](platform/gpu-raster.md#item-52). Under Skia Graphite, a shape drawn as a path changes the antialiased edges of other content in its GPU raster tile
 - [53](platform/canvas-upload.md#item-53). No one 2D canvas storage uploads into WebGPU cheaply on both a software and a hardware adapter
 - [54](platform/gpu-timers.md#item-54). Chrome's GPU timers measure GPU time on a hardware and a software adapter only inside the passes that do the work; completion signals read later
+- [55](platform/native-replay-pitch.md#item-55). No one measured law places a native replay in its store: whole boxes at fractional device scales land at the scale, and a 111.5 px box at scale 1 fills its store
