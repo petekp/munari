@@ -233,8 +233,9 @@ second reference document.
 
 `npm run build` produces the publishable package under
 `packages/react/dist` — the kernel bundled in, `three`/`@react-three/fiber`/
-`react` left external as peers — and `npm publish packages/react/dist`
-ships it. The workspace package itself stays `private`, so the source
+`react` left external as peers — and `packages/cli/dist` beside it.
+Pushing a `v<version>` tag runs `.github/workflows/release.yml`, which
+publishes both with provenance through npm trusted publishing. The workspace package itself stays `private`, so the source
 tree can keep pointing `exports` at `src/` (which is what lets the lab
 consume both entries with no alias, and what makes a missing export fail
 the build) while a stray publish at the root can't ship raw source.

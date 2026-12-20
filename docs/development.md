@@ -50,11 +50,17 @@ then open its URL in Chrome 157 or later.
 external. The staged package includes the canonical root README, license,
 changelog, `llms.txt`, and Munari skill. To use a checkout's API in another
 project, run the build and install the staged `packages/react/dist` directory
-in that project. To publish, inspect the staged package, then publish from its
-directory:
+in that project.
+
+Releases publish from CI. Set both packages' `version` to the release, land
+that on main, and push a `v<version>` tag on that commit once its three
+required checks are green. `.github/workflows/release.yml` checks the tag,
+the versions and the checks, builds, and publishes `@petepetrash/munari` and
+`@petepetrash/munari-cli` with provenance through npm trusted publishing. To
+inspect what it will publish, run:
 
 ```sh
 npm run build
-npm pack --dry-run packages/react/dist
-npm publish packages/react/dist
+npm publish packages/react/dist --dry-run
+npm publish packages/cli/dist --dry-run
 ```

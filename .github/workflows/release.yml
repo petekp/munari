@@ -1,0 +1,84 @@
+# Publishes @petepetrash/munari and @petepetrash/munari-cli when a v* tag is
+# pushed, through npm trusted publishing: npm checks this workflow's OIDC token
+# against each package's trusted publisher on npmjs.com, so no npm token exists
+# to leak, and each version gets a provenance statement naming this run.
+#
+# A tag publishes only a commit that is on main, whose three required checks
+# (checks-and-capture result, gates-and-faults result, plume result) succeeded,
+# and whose two package versions both equal the tag. The job then builds both
+# packages, checks the packed tarballs install in a fresh project, and publishes
+# each staged dist folder. A version npm already has is skipped, so a run that
+# failed between the two publishes can be run again.
+name: release
+
+on:
+  push:
+    tags: ['v*']
+
+# Releases run one at a time, and a newer tag never cancels one mid-publish.
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  checks: read
+  id-token: write
+
+jobs:
+  # Not run yet. consumer-node22, which builds and runs gate:consumer:pack the
+  # same way, takes at most 1.5 min (2026-12-16 to 12-20), and the two
+  # publishes add under 1, so the floor of 10 holds.
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          registry-url: https://registry.npmjs.org
+      # Trusted publishing needs npm 11.5.1 or later.
+      - run: npm install -g npm@^11.5.1
+      - name: The tag names a commit on main, with matching versions and green required checks
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          set -eu
+          git merge-base --is-ancestor "$GITHUB_SHA" origin/main || { echo "::error::$TAG is not on main"; exit 1; }
+          for pkg in packages/react packages/cli; do
+            version=$(node -p "require('./$pkg/package.json').version")
+            [ "v$version" = "$TAG" ] || { echo "::error::$pkg is at $version, not ${TAG#v}"; exit 1; }
+          done
+          for check in 'checks-and-capture result' 'gates-and-faults result' 'plume result'; do
+            conclusion=$(gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA/check-runs" -f check_name="$check" -X GET --jq '[.check_runs[] | select(.app.slug == "github-actions")] | sort_by(.completed_at) | last | .conclusion // "missing"')
+            [ "$conclusion" = success ] || { echo "::error::$check is $conclusion for $GITHUB_SHA"; exit 1; }
+          done
+      - run: npm ci
+      - run: npm run build
+      - name: gate:consumer:pack
+        run: node instruments/ci/attempts.mjs -- npm run gate:consumer:pack
+      - name: Publish both packages
+        run: |
+          set -eu
+          for dir in packages/react/dist packages/cli/dist; do
+            name=$(node -p "require('./$dir/package.json').name")
+            version=$(node -p "require('./$dir/package.json').version")
+            if npm view "$name@$version" version >/dev/null 2>&1; then
+              echo "$name@$version is already on npm; skipping it."
+            else
+              npm publish "$dir" --provenance --access public
+            fi
+          done
+      - name: Upload the gate results
+        if: ${{ always() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: gate-results-${{ github.job }}-attempt-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/gate-results
+          if-no-files-found: ignore
+          retention-days: 14
