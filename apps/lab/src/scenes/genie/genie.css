@@ -29,6 +29,7 @@
 
 @import './genieDesk.css';
 @import './genieDock.css';
+@import './genieForm.css';
 
 /* The desk has a surface.
  *
@@ -621,31 +622,6 @@
   to {
     stroke-dashoffset: -100;
   }
-}
-
-.gen-field {
-  box-sizing: border-box;
-  width: 100%;
-  border: 1px solid var(--rule-hard);
-  border-radius: var(--radius);
-  background: var(--bench-hi);
-  color: var(--ink);
-  font: 14px/1.4 var(--body);
-  padding: 9px 11px;
-}
-
-.gen-field:focus {
-  outline: 2px solid var(--signal);
-  outline-offset: -1px;
-}
-
-.gen-check {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  font-size: 13px;
-  color: var(--ink-mute);
-  cursor: pointer;
 }
 
 /* The overlay's input is the host's: SurfaceCanvas keeps its wrapper clear

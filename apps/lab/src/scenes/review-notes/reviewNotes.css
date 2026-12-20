@@ -209,6 +209,15 @@
   background-size: 4px 4px;
   cursor: inherit;
 }
+/* The grip draws 12 x 8 px but takes presses across 26 x 25, past the 24 px
+   minimum target size. The area reaches up into the card's padding and down
+   into the 6 px margin above the text, so it takes no press meant for the
+   time or the text. */
+.rn-grip::before {
+  content: '';
+  position: absolute;
+  inset: -9px -7px -8px;
+}
 .rn-grip:is(:focus-visible, [data-focus-visible]):not([data-pointer-focus]) { outline: 2px solid var(--rn-accent); outline-offset: 3px; }
 .rn-grip-tip {
   position: absolute;
@@ -275,12 +284,20 @@
 }
 
 .rn-resolve {
+  position: relative;
   display: flex;
   align-items: center;
   gap: 6px;
   font-size: 11px;
   font-weight: 550;
   cursor: pointer;
+}
+/* The label's line is 16.5 px tall; this takes presses across 24.5, past
+   the 24 px minimum target size, without moving the footer. */
+.rn-resolve::before {
+  content: '';
+  position: absolute;
+  inset: -4px 0;
 }
 
 .rn-resolve input {

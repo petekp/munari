@@ -1,0 +1,34 @@
+/* ── the form window — a text field and a checkbox ─────────────────── */
+
+.gen-field {
+  box-sizing: border-box;
+  width: 100%;
+  border: 1px solid var(--rule-hard);
+  border-radius: var(--radius);
+  background: var(--bench-hi);
+  color: var(--ink);
+  font: 14px/1.4 var(--body);
+  padding: 9px 11px;
+}
+
+.gen-field:focus {
+  outline: 2px solid var(--signal);
+  outline-offset: -1px;
+}
+
+.gen-check {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  color: var(--ink-mute);
+  cursor: pointer;
+}
+/* The label's line is 19.5 px tall; this takes presses across 25.5, past
+   the 24 px minimum target size, without moving the form. */
+.gen-check::before {
+  content: '';
+  position: absolute;
+  inset: -3px 0;
+}

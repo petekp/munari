@@ -284,6 +284,14 @@
   background: transparent;
   cursor: pointer;
 }
+/* The box draws 15 px (14 compact) but takes presses across the row's full
+   height and 26 px across, past the 24 px minimum target size. It reaches
+   half the gap toward the task field and into the sheet's side padding. */
+.tp-check::before {
+  content: '';
+  position: absolute;
+  inset: -9px -5px -9px -6px;
+}
 .tp-check:disabled { visibility: hidden; }
 .tp-check:checked::after {
   content: '';
@@ -298,6 +306,9 @@
 }
 .tp-task {
   flex: 1;
+  /* The field fills its ruled row, so a tap anywhere between the rules
+     lands in it. A text field centres its line, so the text stays put. */
+  align-self: stretch;
   min-width: 0;
   padding: 0;
   border: 0;
@@ -446,5 +457,6 @@
 .tp-scroller[data-compact] .tp-list-title { font-size: 9px; padding-bottom: 5px; }
 .tp-scroller[data-compact] .tp-row { height: 28px; gap: 8px; }
 .tp-scroller[data-compact] .tp-check { width: 14px; height: 14px; }
+.tp-scroller[data-compact] .tp-check::before { inset: -7px -4px -7px -8px; }
 .tp-scroller[data-compact] .tp-task { font-size: 16px; }
 .tp-scroller[data-compact] .tp-sheet-foot { font-size: 8px; padding-bottom: 10px; }

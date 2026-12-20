@@ -39,13 +39,19 @@
 
 /* A press held on the ✕ crumples the card, and the drag that follows throws
    the wad, so the card's pan-y must not turn that drag into a scroll. */
-.l14-del { touch-action: none; }
+.l14-del { position: relative; touch-action: none; }
+
+/* The ✕ draws 22 px and takes presses across 24, WCAG 2.5.8's minimum. */
+.l14-del::before {
+  content: '';
+  position: absolute;
+  inset: -1px;
+}
 
 /* A finger cannot hover, so where one can reach the page the ✕ stays shown,
-   and its hit area grows from 22 px to 44 px, past WCAG 2.5.8's 24 px. The
-   title starts 6.25 px below the ✕ (measured 2026-12-16 at 390 and 1200 px),
-   so the area grows 5 px down and 17 px up, leaving the title's top edge to
-   the drag. */
+   and its hit area grows from 22 px to 44 px. The title starts 6.25 px below
+   the ✕ (measured 2026-12-16 at 390 and 1200 px), so the area grows 5 px
+   down and 17 px up, leaving the title's top edge to the drag. */
 @media (any-pointer: coarse) {
   .l14-del { position: relative; opacity: 1; }
   .l14-del::before {

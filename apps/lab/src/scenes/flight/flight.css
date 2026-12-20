@@ -326,6 +326,7 @@
 /* The done switch — a real lit position, coded with the same hue as the
  * slot a card is aimed at. */
 .l14-check {
+  position: relative;
   display: inline-flex;
   align-items: center;
   gap: 7px;
@@ -333,6 +334,14 @@
   color: var(--ink-mute);
   cursor: pointer;
   white-space: nowrap;
+}
+
+/* The switch and its word sit on a 16 px line; this takes presses across
+   26, past the 24 px minimum target size, without moving the row. */
+.l14-check::before {
+  content: '';
+  position: absolute;
+  inset: -5px 0;
 }
 
 .l14-check input {
