@@ -13,7 +13,7 @@ export const SCENE_LIMIT_MS = 20_000
 // the pixels of a freshly assigned material arrive some frames after the status.
 export const DRAW_LIMIT_MS = 8_000
 // Frames between two material changes of one storm round, and rounds per
-// pressure step: every Surface sees each of the 30 variants at pressure 1.
+// pressure step: from pressure 2 every Surface sees each variant.
 export const FRAMES_PER_ROUND = 2
 export const ROUNDS_PER_PRESSURE = 15
 // A pixel counts as changed when it moves this far (RGB distance, 0-441) past
@@ -35,6 +35,7 @@ export const FISHEYE_EXTRA_ATTRIBUTES = 2
 export const EXTRA_ATTRIBUTE_VALUE = 0.4
 export const EXTRA_MESH_SEGMENTS = [2, 2] as const
 export const CONTENT_RGB = 'rgb(120, 140, 170)'
+export const CONTENT_TRANSLUCENT = 'rgba(120, 140, 170, 0.6)'
 // A finish with a color paints its body in the scene through this property
 // (decisions.md renderer.md #79); the capture root writes it as transparent,
 // so an opaque background of the content's own would hide the finish.

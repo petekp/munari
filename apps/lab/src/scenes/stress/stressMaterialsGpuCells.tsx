@@ -4,7 +4,7 @@
 
 import { useEffect, useMemo, type ReactElement } from 'react'
 import { createDynamicManifestDriver, createManifestDriver, requestGpuFrame, Surface, useGpuDomTexture, type GpuRenderer, type SurfaceFrameContext, type SurfaceStatus } from '@petepetrash/munari/gpu'
-import { CANVAS_ID, CELL_HEIGHT, CELL_WIDTH, CONTENT_BODY, CONTENT_RGB, EXTRA_ATTRIBUTE_VALUE, EXTRA_MESH_SEGMENTS, GREEN } from './stressMaterialsGpuConstants'
+import { CANVAS_ID, CELL_HEIGHT, CELL_WIDTH, CONTENT_BODY, CONTENT_RGB, CONTENT_TRANSLUCENT, EXTRA_ATTRIBUTE_VALUE, EXTRA_MESH_SEGMENTS, GREEN } from './stressMaterialsGpuConstants'
 import { sampledTextureManifest } from './stressMaterialsGpuManifests'
 import { type ManifestSurfaceProps, type Variant } from './stressMaterialsGpuVariants'
 
@@ -38,7 +38,7 @@ export function VariantCell({ index, variant, onStatus, setCell }: CellProps) {
         segments: extra > 0 ? EXTRA_MESH_SEGMENTS : undefined,
         onFrame,
         onStatusChange: (status) => onStatus(index, status),
-        children: <div style={{ width: CELL_WIDTH, height: CELL_HEIGHT, background: CONTENT_BODY }} />,
+        children: <div style={{ width: CELL_WIDTH, height: CELL_HEIGHT, background: variant.translucentContent ? CONTENT_TRANSLUCENT : CONTENT_BODY }} />,
       })}
     </div>
   )

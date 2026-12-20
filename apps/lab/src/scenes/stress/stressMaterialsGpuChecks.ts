@@ -41,11 +41,18 @@ export async function checkSettledMaterials(rig: Rig, unlit: UnlitBaseline): Pro
   const threshold = unlit.drift + CHANGE_MARGIN
   const unchanged = new Set<number>([...VARIANTS.keys()].filter((cell) => !VARIANTS[cell]?.drawsNothingUndriven))
   const deadline = performance.now() + DRAW_LIMIT_MS
+  // The first read after a material change can differ from the unlit draw
+  // and still be wrong: on native the manifest cells read a translucent grey
+  // there (m2, 2026-12-20). A cell counts once two reads in a row differ,
+  // which skips one such read; the rule does not check the colour is right.
+  const differs = (read: readonly CellSamples[] | null, cell: number) =>
+    read !== null && centerDrawn(read[cell] ?? []) && largestMove(read[cell] ?? [], unlit.samples[cell] ?? []) > threshold
   let samples: readonly CellSamples[] | null = null
   while (unchanged.size > 0 && performance.now() < deadline && !ctx.signal.aborted) {
+    const previous = samples
     samples = await readCells(rig)
-    for (const cell of samples ? [...unchanged] : []) {
-      if (centerDrawn(samples?.[cell] ?? []) && largestMove(samples?.[cell] ?? [], unlit.samples[cell] ?? []) > threshold) unchanged.delete(cell)
+    for (const cell of [...unchanged]) {
+      if (differs(previous, cell) && differs(samples, cell)) unchanged.delete(cell)
     }
   }
   const stuck = (kind: Variant['kind']) => [...unchanged].filter((cell) => VARIANTS[cell]?.kind === kind).map((cell) =>

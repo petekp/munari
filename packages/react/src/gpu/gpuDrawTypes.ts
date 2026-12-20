@@ -50,9 +50,9 @@ export interface GpuMaterial {
    */
   readonly readsKeyLight?: boolean
   /**
-   * The `@location`s past uv the vertex stage reads. The draw feeds each one
-   * from the extra attribute a scene set as slot `location - 2`. Undefined
-   * reads none.
+   * The `@location`s past uv the vertex stage reads, in the order of the
+   * pipeline's vertex buffers 2, 3, …. The draw feeds each one from the extra
+   * attribute a scene set as slot `location - 2`. Undefined reads none.
    */
   readonly extraLocations?: readonly number[]
   readonly writeCustomUniforms: (data: Float32Array<ArrayBuffer>) => void

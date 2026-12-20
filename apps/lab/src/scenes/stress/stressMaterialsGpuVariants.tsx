@@ -29,6 +29,13 @@ export interface Variant {
   readonly drawsNothingUndriven?: boolean
   /** Per-vertex attributes the manifest declares beyond position and uv; the cell fills each with a constant. */
   readonly extraAttributes?: number
+  /**
+   * The manifest draws only where its content is clear, as glass behind HTML
+   * does, so over the opaque content its pixels equal the unlit draw. The cell
+   * gives it content of the same color at partial alpha; the checks compare
+   * RGB only, so the content alone still reads as the unlit draw.
+   */
+  readonly translucentContent?: boolean
 }
 
 export interface ManifestSurfaceProps {
@@ -44,6 +51,7 @@ interface ManifestVariantOptions<TValues> {
   readonly bleed?: number
   readonly extraAttributes?: number
   readonly drawsNothingUndriven?: boolean
+  readonly translucentContent?: boolean
 }
 
 function manifestVariant<TValues>(name: string, manifest: MaterialManifest<TValues>, options: ManifestVariantOptions<TValues> = {}): Variant {
@@ -61,7 +69,7 @@ export const MANIFEST_VARIANTS: readonly Variant[] = [
   manifestVariant('fisheyeLens', fisheyeLensManifest, { extraAttributes: FISHEYE_EXTRA_ATTRIBUTES }),
   manifestVariant('flightCard', flightCardManifest, { uniforms: { aeroDir: [0.6, -0.8], aeroAmt: 18, aeroReach: 170, gloss: 0.5 } }),
   manifestVariant('foil', foilManifest),
-  manifestVariant('glassRefract', glassRefractManifest, { uniforms: { tint: [0.88, 0.95, 1], amount: 0.34, shift: [0.05, 0.03], highlight: 0.24 } }),
+  manifestVariant('glassRefract', glassRefractManifest, { translucentContent: true, uniforms: { tint: [0.88, 0.95, 1], amount: 0.34, shift: [0.05, 0.03], highlight: 0.24 } }),
   manifestVariant('lacquerLtc', lacquerLtcManifest),
   manifestVariant('suckCopy', suckCopyManifest, { uniforms: { cursor: [CELL_WIDTH / 2, CELL_HEIGHT / 2], sway: [6, 3], paramsA: [0.5, 170, 0.3, 0.3], paramsB: [0.42, 0.1, 48, 0.85] } }),
   manifestVariant('selectionBead', selectionBeadManifest, { drawsNothingUndriven: true }),

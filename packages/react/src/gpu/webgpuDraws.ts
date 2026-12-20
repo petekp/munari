@@ -142,11 +142,11 @@ export function encodeDrawItem(
   }
   pass.setVertexBuffer(0, item.geometry.posBuffer)
   pass.setVertexBuffer(1, item.geometry.uvBuffer)
-  const locations = item.material.extraLocations ?? []
-  locations.forEach((location, index) => {
-    const buf = item.geometry.extraBuffers.get(location - 2)
+  const locations = item.material.extraLocations
+  for (let index = 0; locations && index < locations.length; index++) {
+    const buf = item.geometry.extraBuffers.get((locations[index] ?? 0) - 2)
     if (buf) pass.setVertexBuffer(2 + index, buf)
-  })
+  }
   pass.setIndexBuffer(item.geometry.indexBuffer, 'uint32')
   pass.drawIndexed(item.geometry.indexCount)
   return { colorWritten: item.colorWrite, triangles: Math.floor(item.geometry.indexCount / 3), depth: submittedDepth(pipe) }

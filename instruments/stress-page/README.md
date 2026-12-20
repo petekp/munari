@@ -29,6 +29,10 @@ Each case is `<engine>:<section>`, plus `<engine>:page errors`.
 `npm run gate:fault -- stress-page landing-keeps-scene` breaks the /gpu
 landing so a Surface never returns to the page. It must fail handoff-gpu on
 both engines and nothing else (`faults.mjs`).
+`npm run gate:fault -- stress-page extra-attributes-replace-plane` makes a
+/gpu draw bind a plane's extra attributes over position and uv when its
+material declares none. It must fail materials-gpu on both engines and
+nothing else; the storm gives every cell fisheyeLens only from pressure 2.
 
 In a browser, open the lab with `?scene=stress` to run sections by hand,
 change the pressure, and switch the capture engine with `&capture=snapdom`.

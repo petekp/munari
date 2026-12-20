@@ -116,6 +116,11 @@ export interface SurfaceFrameContext<TUniforms = never> {
   /** Snaps a pose to the device pixel grid, which depends on the canvas's position: calling it redraws the canvas on scroll. */
   snapPose(x: number, y: number, mag?: number): PixelGridSnap
   deform(place: SurfaceDeformPlace): void
+  /**
+   * Sets the per-vertex data a Material Manifest reads at `@location(slot + 2)`.
+   * The Surface keeps it across material changes; a material that declares no
+   * such location draws without it.
+   */
   setExtraAttribute(slot: number, data: Float32Array<ArrayBuffer>): void
   setUniforms(values: TUniforms): void
   setCustomUniforms(data: Float32Array<ArrayBuffer>): void
