@@ -13,6 +13,11 @@
 // Ownership: the harness judges; this section owns the fixture and its
 // checks. Even cards are exclusive and placed by their page slot; odd cards
 // are not exclusive and are posed over their page cell by `matchDomPose`.
+// The canvas draws no frame from the request to land until the loss, so the
+// loss comes mid-landing on any machine: on the M2 the cards otherwise landed
+// before the device reported its loss, and neither a loss that skips the
+// return to the page nor a status reported after `onRendererLost` failed
+// (2026-12-20).
 
 import { useMemo, useRef, useState } from 'react'
 import {
@@ -142,13 +147,16 @@ async function lossMidLift(rig: Rig): Promise<SpacedLoss> {
 }
 
 async function lossMidLanding(rig: Rig, lastLossAt: number): Promise<SpacedLoss> {
-  const { ctx, records, fields, readyCount, losses, setRequests, setColor } = rig
+  const { ctx, records, fields, readyCount, losses, setRequests, setColor, setFrameloop } = rig
   await ctx.until(() => performance.now() - lastLossAt > REPEATED_LOSS_MS + SPACED_LOSS_MARGIN_MS, REPEATED_LOSS_MS + 2_000)
+  setFrameloop('manual')
+  await ctx.frames(1)
   setRequests(false)
   setColor('before')
   await ctx.frames(1)
   const simulated = simulateGpuDeviceLoss(CANVAS_ID)
   const seen = await ctx.until(() => losses.current.length === 2, RECOVERY_LIMIT_MS)
+  setFrameloop('demand')
   const at = performance.now()
   const replaced = await ctx.until(() => readyCount.current === 3, RECOVERY_LIMIT_MS)
   const landed = await ctx.until(() => everyAt(rig, (index) => (isExclusive(index) ? 'page' : null)), SCENE_LIMIT_MS)
@@ -160,12 +168,15 @@ async function lossMidLanding(rig: Rig, lastLossAt: number): Promise<SpacedLoss>
 }
 
 async function lossInsideGuardWindow(rig: Rig, lastLossAt: number): Promise<GuardedLoss> {
-  const { ctx, statuses, readyCount, losses, setRequests } = rig
+  const { ctx, statuses, readyCount, losses, setRequests, setFrameloop } = rig
   const sinceLast = performance.now() - lastLossAt
+  setFrameloop('manual')
+  await ctx.frames(1)
   setRequests(false)
   await ctx.frames(1)
   const simulated = simulateGpuDeviceLoss(CANVAS_ID)
   const seen = await ctx.until(() => losses.current.length === 3, RECOVERY_LIMIT_MS)
+  setFrameloop('demand')
   const unavailable = await ctx.until(() => statuses.current.every((status) => status?.reason === 'renderer-unavailable'), RECOVERY_LIMIT_MS)
   await ctx.frames(5)
   const stillUnavailable = statuses.current.every((status) => status?.reason === 'renderer-unavailable' && status.presentation !== 'scene')

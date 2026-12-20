@@ -7,7 +7,7 @@
 // refusal on both bindings (docs/observing-a-surface.md). A wait is named only
 // while the Surface is asked into the scene and still shows its page.
 
-import { useCallback, useRef } from 'react'
+import { useCallback, useMemo, useRef } from 'react'
 import { captureAvailable, captureEngine } from '@munari/core'
 import { useIsoLayoutEffect } from '../primitives/useIsoLayoutEffect'
 import {
@@ -93,10 +93,17 @@ function publishStatus(subscription: StatusSubscription): void {
   subscription.notify(status)
 }
 
+export interface SurfaceStatusReporter {
+  /** Publishes the status in a microtask, so changes made in one task report once. */
+  readonly schedule: () => void
+  /** Publishes the status now, for a caller whose next step lets the page read it. */
+  readonly deliver: () => void
+}
+
 export function useSurfaceStatusReporter(
   read: () => SurfaceStatusObservation,
   onStatusChange: StatusCallback | undefined,
-): () => void {
+): SurfaceStatusReporter {
   const active = useRef<StatusSubscription | null>(null)
   const observe = Boolean(onStatusChange)
   const schedule = useCallback(() => {
@@ -108,6 +115,10 @@ export function useSurfaceStatusReporter(
       subscription.scheduled = false
       publishStatus(subscription)
     })
+  }, [])
+  const deliver = useCallback(() => {
+    const subscription = active.current
+    if (subscription) publishStatus(subscription)
   }, [])
 
   useIsoLayoutEffect(() => () => {
@@ -127,5 +138,5 @@ export function useSurfaceStatusReporter(
     schedule()
   }, [read, onStatusChange, schedule])
 
-  return schedule
+  return useMemo(() => ({ schedule, deliver }), [schedule, deliver])
 }

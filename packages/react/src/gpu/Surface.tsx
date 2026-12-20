@@ -129,7 +129,7 @@ export function useSurfaceView<TUniforms = Record<string, never>>({
       copyBehind: surface.copy?.behind ?? false,
     }
   }, [surface, host, inScene, residencyReason, finishUnavailable])
-  const publishStatus = useSurfaceStatusReporter(readStatus, notifyStatus)
+  const { schedule: publishStatus, deliver: deliverStatus } = useSurfaceStatusReporter(readStatus, notifyStatus)
   // A render React discards, such as a suspended transition's, must not reach the runtime.
   useIsoEffect(() => {
     surface.inputs = inputs
@@ -137,6 +137,7 @@ export function useSurfaceView<TUniforms = Record<string, never>>({
       publishStatus()
       noteBrowserRefusalChange()
     }
+    surface.deliverStatus = deliverStatus
   })
 
   // The renderer's status reaches a Surface only by re-rendering it, which gives readStatus a new identity.

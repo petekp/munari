@@ -53,11 +53,17 @@ export interface MaterialChangeCounter {
 // 4.1 s, so the finish-version-bump fault's version move and the material
 // swap after it fell between the same two draws and the check passed under
 // the fault, while on the M2 it caught it on both engines (2026-12-20).
-// A mesh's state is read in a microtask after the task that wrote it: the
-// library swaps a material and puts it back inside one task (a stand-in look
-// while a pipeline builds, surfaceCompile.ts; one material at a time while
-// compiling, surfaceDrawPipelines.ts), and counting each of those writes
-// failed a clean run with 8–13 changes per mesh on the M2 (2026-12-20).
+// A mesh's assignments are read in a microtask after the task that wrote
+// them: the library swaps a material and puts it back inside one task (a
+// stand-in look while a pipeline builds, surfaceCompile.ts; one material at a
+// time while compiling, surfaceDrawPipelines.ts), and counting each of those
+// writes failed a clean run with 8–13 changes per mesh on the M2
+// (2026-12-20). A version, side or environment write to a material its mesh
+// has drawn on screen counts at once, so the fault's version move counts even
+// when the swap after it falls in the same task, as it did on native in CI run
+// 50679062204. A material not yet drawn, such as a stand-in or the material
+// just assigned, may change freely: a clean change bumps the new material's
+// version in the task that assigns it (m2, 2026-12-20).
 /** Makes `key` an own accessor of `target` that calls `onChange` after each write of a different value; the returned function puts the plain field back. */
 function watchField<Owner extends THREE.Material | THREE.Mesh, Key extends keyof Owner>(target: Owner, key: Key, onChange: () => void): () => void {
   let value = target[key]
@@ -81,9 +87,9 @@ function watchField<Owner extends THREE.Material | THREE.Mesh, Key extends keyof
  * Counts, for each mesh of each scene drawn to the canvas, how often its
  * material state changed, and times each screen draw. A mesh is watched from
  * the first screen draw that reaches it, so a change made before then is not
- * counted. From then on each task that leaves the state changed counts once:
- * an assignment of another material, or a write of the material's version,
- * side or environment.
+ * counted. From then on each task that leaves the state changed counts once,
+ * and so does each version, side or environment write to a material the mesh
+ * has drawn on screen.
  */
 export function countMaterialChanges(renderer: Drawing): MaterialChangeCounter {
   const original = renderer.render
@@ -96,6 +102,7 @@ export function countMaterialChanges(renderer: Drawing): MaterialChangeCounter {
   let lastChangeMs = new Map<string, number>()
   let drawMs: number[] = []
   const written = new Set<THREE.Mesh>()
+  const drawn = new WeakSet<THREE.Material>()
 
   const record = (mesh: THREE.Mesh) => {
     if (Array.isArray(mesh.material)) return
@@ -123,7 +130,7 @@ export function countMaterialChanges(renderer: Drawing): MaterialChangeCounter {
       const watchedBy = new Set<THREE.Mesh>()
       meshes = watchedBy
       holders.set(material, watchedBy)
-      const recordHolders = () => watchedBy.forEach(wrote)
+      const recordHolders = () => watchedBy.forEach(drawn.has(material) ? record : wrote)
       unwatch.push(watchField(material, 'version', recordHolders), watchField(material, 'side', recordHolders))
       if ('envMap' in material) unwatch.push(watchField(material, 'envMap', recordHolders))
     }
@@ -153,6 +160,7 @@ export function countMaterialChanges(renderer: Drawing): MaterialChangeCounter {
     if (!toScreen) return
     drawMs.push(performance.now() - drawStart)
     screenDraws++
+    for (const mesh of last.keys()) if (!Array.isArray(mesh.material)) drawn.add(mesh.material)
   }
   return {
     screenDraws: () => screenDraws,

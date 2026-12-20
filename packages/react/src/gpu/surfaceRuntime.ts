@@ -119,6 +119,7 @@ export function createSurfaceRuntime<T>(id: string, inputs: SurfaceRenderInputs<
         surface.enterPage()
         surface.syncDomHold()
         releasePageResources()
+        surface.deliverStatus()
       },
       drawsInScene: () => surface.props.drawInScene && crossingPresentation(surface.crossing.phase).gl,
       hasSamplers: () => surface.samplers.size > 0,
@@ -263,6 +264,7 @@ export function createSurfaceRuntime<T>(id: string, inputs: SurfaceRenderInputs<
     inputs,
     get props() { return surface.inputs.props },
     publishStatus: () => {},
+    deliverStatus: () => {},
     crossing: crossingAtRest(),
     pageHeld: true,
     landingWait: createLandingWait(() => { if (surface.mounted) surface.reconcileWorkClaim() }),

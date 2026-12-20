@@ -69,6 +69,8 @@ export interface SurfaceRuntime<T> {
   inputs: SurfaceRenderInputs<T>
   readonly props: SurfaceRenderProps<T>
   publishStatus: () => void
+  /** Publishes the status now. A renderer loss runs it before `onRendererLost`, so that callback reads the Surface on the page. */
+  deliverStatus: () => void
   crossing: CrossingState
   /** True while the page shows the content and takes its input. */
   pageHeld: boolean
