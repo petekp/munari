@@ -1,0 +1,44 @@
+name: demo-controls-probe
+
+on:
+  push:
+    branches: [probe/demo-controls-timing]
+
+env:
+  PINNED_CHROME_VERSION: 159.0.8154.107
+
+jobs:
+  timing:
+    runs-on: ubuntu-latest
+    timeout-minutes: 55
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { strategy: scan, dsf: '' }
+          - { strategy: scan, dsf: '1' }
+          - { strategy: edges, dsf: '' }
+          - { strategy: edges, dsf: '1' }
+    env:
+      STRICT_CAPABILITY: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - name: Install the pinned Chrome
+        run: |
+          for browser in chrome chrome-headless-shell; do
+            npx --no -- @puppeteer/browsers install "$browser@$PINNED_CHROME_VERSION" --path "$RUNNER_TEMP/browsers" --format '{{path}}' > "$RUNNER_TEMP/$browser-path"
+          done
+          echo "CHROME_PATH=$(cat "$RUNNER_TEMP/chrome-path")" >> "$GITHUB_ENV"
+          echo "CHROME_HEADLESS_SHELL=$(cat "$RUNNER_TEMP/chrome-headless-shell-path")" >> "$GITHUB_ENV"
+      - run: nproc
+      - run: node instruments/demo-controls/probe-run.mjs
+        env:
+          STRATEGY: ${{ matrix.strategy }}
+          DSF: ${{ matrix.dsf }}
+          DEMOS: knobs,postcard,review-notes
+          ENGINE: html-in-canvas
