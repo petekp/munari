@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { STRESS_COVERAGE, STRESS_ENTRIES, type StressEntry } from './stressCoverage'
+import { STRESS_COVERAGE, STRESS_ENTRIES, STRESS_SECTION_IDS, type StressEntry } from './stressCoverage'
+import { STRESS_SECTIONS } from './stressSections'
 
 const ENTRIES = {
   root: () => import('@petepetrash/munari'),
@@ -28,4 +29,8 @@ describe('stress coverage map', () => {
       expect(repeated).toEqual([])
     })
   }
+
+  it('runs a section for every section the map names, once each', () => {
+    expect(STRESS_SECTIONS.map((section) => section.id).sort()).toEqual([...STRESS_SECTION_IDS].sort())
+  })
 })

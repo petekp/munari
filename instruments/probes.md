@@ -50,6 +50,7 @@ What each probe and gate under `instruments/` checks, and how to run it. [The in
 - [home-stage](home-stage/README.md)
 - [genie-film-reorder](genie-drain/README.md)
 - [lifting-pointer](lifting-pointer/README.md)
+- [stress-page](stress-page/README.md)
 - [fisheye-pointer](fisheye-pointer/README.md)
 - [slider-drag](slider-drag/README.md)
 - [gallery-pointer](gallery-pointer/README.md)

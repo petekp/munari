@@ -1,10 +1,26 @@
-// stress-page faults — the lab served with one library behavior broken, so
-// gate:stress-page shows it catches that behavior's failure.
+// stress-page source patches — the lab served with one library behavior
+// broken, so gate:stress-page shows it catches that behavior's failure.
 //
-// Each fault names the section that must catch it (faults.mjs). Every other
-// section must still pass under it, which is the evidence that one section's
-// failure does not fail its neighbours.
+// landing-keeps-scene: a /gpu landing reaches the 'page' phase without
+// handing the page its hold back (surfaceTick.ts), so an exclusive Surface
+// keeps reporting 'scene' after its request returned it. The handoff-gpu
+// section's landing check must catch it. sourcePatches.test.ts checks the
+// marker against its file.
 
-export const faults = {}
+export const faults = {
+  'landing-keeps-scene': 'a /gpu landing never hands the page its hold back',
+}
 
-export const sourcePatches = []
+export const sourcePatches = [
+  {
+    probe: 'stress-page',
+    file: 'packages/react/src/gpu/surfaceTick.ts',
+    edits: [
+      {
+        marker: "if (nextCrossing.phase === 'page' && prevPhase === 'landing') {",
+        replacement: 'if (false) {',
+        when: (context) => context.fault === 'landing-keeps-scene',
+      },
+    ],
+  },
+]

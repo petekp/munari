@@ -15,7 +15,7 @@
 
 import { useMemo, useRef, useState } from 'react'
 import {
-  getGpuHostStats, matchDomPose, requestGpuFrame, Surface, SurfaceCanvas,
+  getGpuHostStats, matchDomPose, requestGpuFrame, settleGpuFrames, Surface, SurfaceCanvas,
   type SurfaceFrameContext, type SurfacePresentation, type SurfaceStatus,
 } from '@petepetrash/munari/gpu'
 import {
@@ -38,6 +38,9 @@ const SETTLE_LIMIT_MS = 15_000
 // frame after release (crossing.ts `crossingFrame`), so two seconds is many
 // frames of margin even on a throttled page.
 const TRANSITION_END_LIMIT_MS = 2_000
+// Manual steps a settle may take: two seconds of 16 ms steps. A driverless
+// lift is a step, so its work ends within a few frames; the cap bounds a fault.
+const SETTLE_STEPS = 120
 
 export const CHECKS = [
   'canvas ready',
@@ -46,8 +49,10 @@ export const CHECKS = [
   'an exclusive Surface never reports a null presentation',
   'a non-exclusive Surface never reports page',
   'content keeps its mount, field node and typed note through every lift',
+  'a settle on a demand canvas steps nothing',
   'a manual step draws a frame to read',
   'every drawn copy shows the color set after its lift began',
+  'a manual settle steps until no work is claimed',
   'every Surface lands back on the page',
   'the canvas holds no work once landed',
 ] as const
@@ -114,6 +119,10 @@ export default function GpuHandoffSection({ ctx, finish }: StressSectionProps) {
     const lost = retentionFaults(records, fields)
     ctx.check('content keeps its mount, field node and typed note through every lift', lost.length === 0, lost.length === 0 ? `${count} cards` : lost.slice(0, 6).join('; '))
 
+    const demandSettle = settleGpuFrames(CANVAS_ID)
+    ctx.check('a settle on a demand canvas steps nothing', demandSettle.steps === 0 && !demandSettle.settled,
+      `${demandSettle.steps} steps, settled ${demandSettle.settled}`)
+
     setFrameloop('manual')
     await ctx.frames(2)
     const canvas = canvasHost.current?.querySelector('canvas')
@@ -131,6 +140,9 @@ export default function GpuHandoffSection({ ctx, finish }: StressSectionProps) {
       })
       ctx.check('every drawn copy shows the color set after its lift began', wrong.length === 0, wrong.length === 0 ? `${count} cards read back as the new color` : wrong.slice(0, 6).join('; '))
     }
+    const manualSettle = settleGpuFrames(CANVAS_ID, { maxSteps: SETTLE_STEPS })
+    ctx.check('a manual settle steps until no work is claimed', manualSettle.settled && manualSettle.workClaims === 0,
+      `${manualSettle.steps} steps, settled ${manualSettle.settled}, ${manualSettle.workClaims} work claims`)
 
     setFrameloop('demand')
     setRequests(Array.from({ length: count }, () => false))

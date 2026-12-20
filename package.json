@@ -75,6 +75,7 @@
     "gate:demo-controls": "node instruments/demo-controls/run.mjs",
     "gate:lab-interactions": "node instruments/lab-interactions/run.mjs",
     "gate:lifting-pointer": "node instruments/lifting-pointer/run.mjs && node instruments/lifting-pointer/run.mjs --snapdom-scrolled",
+    "gate:stress-page": "node instruments/stress-page/run.mjs",
     "gate:native-pointer": "node instruments/native-pointer/run.mjs && node instruments/native-pointer/run.mjs --scrolled",
     "probe:native-cursor": "node instruments/native-cursor/run.mjs",
     "gate:chrome-over-canvas": "node instruments/chrome-over-canvas/run.mjs",

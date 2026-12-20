@@ -54,6 +54,7 @@
   background: none;
   color: inherit;
   font: inherit;
+  text-align: start;
   text-decoration: underline;
   cursor: pointer;
 }

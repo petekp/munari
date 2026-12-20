@@ -1,0 +1,41 @@
+# stress-page
+
+`npm run gate:stress-page` loads the lab's stress page (`?scene=stress`)
+headless and runs every section at a fixed pressure, once per capture
+engine. The page judges each section from what the library reports and
+prints a pass or a fail for each check. The gate fails when any section
+fails, or when the page throws.
+
+Each section exercises one feature or a group of features. Its pressure
+pushes them past normal use: many Surfaces, rapid lift and return, resize
+during a handoff, content that changes mid-capture, a renderer switch while
+Surfaces are lifted, and a capture engine installed while sources are live.
+`apps/lab/src/scenes/stress/stressSections.ts`
+lists the sections and what each pressure step adds.
+`stressCoverage.ts` maps every runtime export of the published entries to the
+section that calls it, or to the reason it is not called, and its test fails
+on an export the map leaves out.
+
+## Running it
+
+- `STRESS_PRESSURE` (1 to 8, default 2) sets every section's pressure.
+- `STRESS_ENGINES` (default `native,snapdom`) names the documents to load.
+- `STRESS_ONLY` (comma-separated section ids) runs only those sections.
+- `STRESS_FAULT` serves the lab with one behavior broken (`sourcePatches.mjs`).
+- `STRICT_CAPABILITY=1` fails when Chrome lacks html-in-canvas, instead of
+  skipping the native document.
+
+Each case is `<engine>:<section>`, plus `<engine>:page errors`.
+`npm run gate:fault -- stress-page landing-keeps-scene` breaks the /gpu
+landing so a Surface never returns to the page. It must fail handoff-gpu on
+both engines and nothing else (`faults.mjs`).
+
+In a browser, open the lab with `?scene=stress` to run sections by hand,
+change the pressure, and switch the capture engine with `&capture=snapdom`.
+
+## What it leaves out
+
+The gate fixes device scale at 1 and sends trusted pointer input only:
+keys are synthetic `KeyboardEvent`s. It runs on WebGPU and does not cover
+the WebGL 2 fallback. A section reads pixels only where its check needs
+them, so a pass is not a fidelity check: gate:handoff-fidelity owns that.

@@ -1,0 +1,155 @@
+// Stress materials (/gpu) checks — each check of the section, run against the rig.
+//
+// Owns the unlit baseline, the material storm, the settled-pixel checks, the texture, video, LTC and key light checks, and the device check.
+
+import { importExternalVideoTexture, loadLtcTable, requestGpuFrame } from '@petepetrash/munari/gpu'
+import { checkFaults, checkOutcome } from './stressFaults'
+import { type StressSectionProps } from './stressHarness'
+import { colorDistance, drewColor } from './stressPixels'
+import { BLUE, CANVAS_ID, CENTER_SAMPLE, CHANGE_MARGIN, DRAW_LIMIT_MS, EXACT_COLOR_DISTANCE, FRAMES_PER_ROUND, GREEN, KEY_DIM, LTC_FORMAT, LTC_SIZE, RED, ROUNDS_PER_PRESSURE, SCENE_LIMIT_MS, VIDEO_GREEN, VIDEO_READY_LIMIT_MS } from './stressMaterialsGpuConstants'
+import { DATA_CELL, DOM_CELL, DRIVER_CELL, FINISH_VARIANTS, MANIFEST_VARIANTS, UNLIT, VARIANT_CELLS, VARIANTS, VIDEO_CELL, type Variant } from './stressMaterialsGpuVariants'
+import { allInScene, centerDrawn, describe, largestMove, readCells, readCenter, readsAs, readUntil, solidTexels, startVideo, type CellSamples, type Rig, type UnlitBaseline } from './stressMaterialsGpuRig'
+
+export async function checkUnlitBaseline(rig: Rig): Promise<UnlitBaseline | null> {
+  const { ctx } = rig
+  const unlit = await ctx.until(() => allInScene(rig), SCENE_LIMIT_MS)
+  const first = unlit ? await readCells(rig) : null
+  const second = unlit ? await readCells(rig) : null
+  const drift = first && second ? Math.max(...first.map((cell, index) => largestMove(cell, second[index] ?? cell))) : Infinity
+  checkOutcome(ctx, 'every Surface draws unlit before any material is assigned', unlit && first !== null,
+    `${VARIANT_CELLS} Surfaces in the scene, drift between two unlit reads ${drift.toFixed(1)}`, () => 'the unlit draw never reached the scene or never drew')
+  return first ? { samples: first, drift } : null
+}
+
+export async function runStorm(rig: Rig) {
+  const { ctx, refusals, setAssignment } = rig
+  const rounds = ROUNDS_PER_PRESSURE * ctx.pressure
+  for (let round = 1; round <= rounds && !ctx.signal.aborted; round++) {
+    setAssignment(VARIANTS.map((_, cell) => VARIANTS[(cell + round) % VARIANT_CELLS] ?? UNLIT))
+    await ctx.frames(FRAMES_PER_ROUND)
+  }
+  checkOutcome(ctx, 'no material is refused while Surfaces switch material every few frames', refusals.current.size === 0,
+    `${rounds} rounds over ${VARIANT_CELLS} Surfaces`, () => `cells ${[...refusals.current].join(', ')} reported material-unavailable`)
+}
+
+export async function checkSettledMaterials(rig: Rig, unlit: UnlitBaseline): Promise<number> {
+  const { ctx, statuses, setAssignment } = rig
+  setAssignment(VARIANTS)
+  const settled = await ctx.until(() => allInScene(rig) && statuses.current.slice(0, VARIANT_CELLS).every((status) => status?.reason !== 'material-unavailable'), SCENE_LIMIT_MS)
+  checkOutcome(ctx, 'every Surface settles on the last material it was given', settled,
+    `${VARIANT_CELLS} Surfaces in the scene with no refusal`, () => `reasons ${[...new Set(statuses.current.map((status) => status?.reason ?? 'none'))].join(', ')}`)
+  const threshold = unlit.drift + CHANGE_MARGIN
+  const unchanged = new Set<number>([...VARIANTS.keys()].filter((cell) => !VARIANTS[cell]?.drawsNothingUndriven))
+  const deadline = performance.now() + DRAW_LIMIT_MS
+  let samples: readonly CellSamples[] | null = null
+  while (unchanged.size > 0 && performance.now() < deadline && !ctx.signal.aborted) {
+    samples = await readCells(rig)
+    for (const cell of samples ? [...unchanged] : []) {
+      if (centerDrawn(samples?.[cell] ?? []) && largestMove(samples?.[cell] ?? [], unlit.samples[cell] ?? []) > threshold) unchanged.delete(cell)
+    }
+  }
+  const stuck = (kind: Variant['kind']) => [...unchanged].filter((cell) => VARIANTS[cell]?.kind === kind).map((cell) =>
+    `${VARIANTS[cell]?.name} ${describe(samples?.[cell]?.[CENTER_SAMPLE] ?? [])} vs ${describe(unlit.samples[cell]?.[CENTER_SAMPLE] ?? [])} reason ${statuses.current[cell]?.reason ?? 'none'}`)
+  const stuckManifests = stuck('manifest')
+  const stuckFinishes = stuck('finish')
+  const drawnManifests = MANIFEST_VARIANTS.filter((variant) => !variant.drawsNothingUndriven).length
+  checkOutcome(ctx, 'every manifest material draws pixels that differ from the unlit draw', samples !== null && stuckManifests.length === 0,
+    `${drawnManifests} manifests moved a sample by more than ${threshold.toFixed(1)}`, () => `unchanged: ${stuckManifests.join(', ')}`)
+  checkOutcome(ctx, 'every finish preset draws pixels that differ from the unlit draw', samples !== null && stuckFinishes.length === 0,
+    `${FINISH_VARIANTS.length} finishes moved a sample by more than ${threshold.toFixed(1)}`, () => `unchanged: ${stuckFinishes.join(', ')}`)
+  return threshold
+}
+
+export async function checkManifestDriver(rig: Rig) {
+  const { ctx } = rig
+  const foilCell = MANIFEST_VARIANTS.findIndex((variant) => variant.name === 'foil')
+  const viaProp = await readCenter(rig, foilCell)
+  const viaDriver = await readCenter(rig, DRIVER_CELL)
+  const distance = viaProp && viaDriver ? colorDistance(viaProp, viaDriver) : Infinity
+  checkOutcome(ctx, 'a manifest driver draws what the same manifest draws through the material prop', distance < EXACT_COLOR_DISTANCE,
+    `the foil cell and the driver cell read ${viaDriver ? describe(viaDriver) : 'nothing'}`,
+    () => `material prop ${viaProp ? describe(viaProp) : 'no read'}, driver ${viaDriver ? describe(viaDriver) : 'no read'}`)
+}
+
+export async function checkDataTexture(rig: Rig) {
+  const { ctx, dataTexture } = rig
+  dataTexture.update(2, 2, solidTexels(RED))
+  requestGpuFrame(CANVAS_ID)
+  const dataRed = await readUntil(rig, DATA_CELL, RED)
+  dataTexture.update(2, 2, solidTexels(BLUE))
+  requestGpuFrame(CANVAS_ID)
+  const dataBlue = await readUntil(rig, DATA_CELL, BLUE)
+  const redThenBlue = dataRed !== null && dataBlue !== null && drewColor(dataRed, RED, BLUE) && drewColor(dataBlue, BLUE, RED)
+  ctx.check('a data texture the shader samples reads back the bytes it was given, then the new ones', redThenBlue && readsAs(dataRed, RED) && readsAs(dataBlue, BLUE),
+    `first ${dataRed ? describe(dataRed) : 'no read'} for ${describe(RED)}, then ${dataBlue ? describe(dataBlue) : 'no read'} for ${describe(BLUE)}`)
+}
+
+export async function checkDomTexture(rig: Rig) {
+  const { ctx, domHandles } = rig
+  const domReady = await ctx.until(() => domHandles.current?.ready() === true, DRAW_LIMIT_MS)
+  if (domReady) domHandles.current?.refresh()
+  const domPixel = domReady ? await readUntil(rig, DOM_CELL, GREEN) : null
+  checkOutcome(ctx, 'a DOM texture the shader samples reads back the DOM it captured', readsAs(domPixel, GREEN),
+    `read ${domPixel ? describe(domPixel) : 'no frame'} for ${describe(GREEN)}`,
+    () => (domReady ? `read ${domPixel ? describe(domPixel) : 'no frame'} for ${describe(GREEN)}` : `the texture was not ready in ${DRAW_LIMIT_MS} ms`))
+}
+
+export async function checkExternalVideo(rig: Rig) {
+  const { ctx, renderer, video } = rig
+  const fixture = startVideo()
+  video.current = fixture
+  const videoReady = await ctx.until(() => fixture.video.readyState >= HTMLMediaElement.HAVE_CURRENT_DATA, VIDEO_READY_LIMIT_MS)
+  const imported = videoReady ? importExternalVideoTexture(renderer.device, fixture.video) : null
+  const importedNothing = importExternalVideoTexture(renderer.device, null)
+  const importedUnready = importExternalVideoTexture(renderer.device, document.createElement('video'))
+  checkOutcome(ctx, 'an external video imports from a live source and from nothing', videoReady && imported !== null && importedNothing === null && importedUnready === null,
+    `live source ${imported ? 'imported' : 'refused'}, null ${importedNothing ? 'imported' : 'refused'}, unready video ${importedUnready ? 'imported' : 'refused'}`,
+    () => (videoReady
+      ? `live source ${imported ? 'imported' : 'refused'}, null ${importedNothing ? 'imported' : 'refused'}, unready video ${importedUnready ? 'imported' : 'refused'}`
+      : `the generated video never reached a frame in ${VIDEO_READY_LIMIT_MS} ms`))
+  requestGpuFrame(CANVAS_ID)
+  const videoPixel = videoReady ? await readUntil(rig, VIDEO_CELL, VIDEO_GREEN) : null
+  checkOutcome(ctx, 'an external video slot draws the video', readsAs(videoPixel, VIDEO_GREEN),
+    `read ${videoPixel ? describe(videoPixel) : 'no frame'} for ${describe(VIDEO_GREEN)}`,
+    () => (videoReady ? `read ${videoPixel ? describe(videoPixel) : 'no frame'} for ${describe(VIDEO_GREEN)}` : 'no video frame to draw'))
+  fixture.stop()
+  video.current = null
+}
+
+export async function checkLtcTables(ctx: StressSectionProps['ctx']) {
+  const tables = await Promise.all([loadLtcTable(1), loadLtcTable(2)])
+  const faults = tables.flatMap((table, slot) => {
+    const found: string[] = []
+    if (table.width !== LTC_SIZE || table.height !== LTC_SIZE) found.push(`table ${slot + 1} is ${table.width}x${table.height}`)
+    if (table.format !== LTC_FORMAT) found.push(`table ${slot + 1} is ${table.format}`)
+    if (table.data.byteLength !== table.bytesPerRow * table.height) found.push(`table ${slot + 1} holds ${table.data.byteLength} bytes for ${table.bytesPerRow * table.height}`)
+    return found
+  })
+  checkFaults(ctx, 'the LTC tables have the documented shape', faults, `two ${LTC_SIZE}x${LTC_SIZE} ${LTC_FORMAT} tables`)
+}
+
+export async function checkKeyLight(rig: Rig, threshold: number) {
+  const { ctx, light } = rig
+  const finishCells = VARIANTS.flatMap((variant, cell) => (variant.kind === 'finish' ? [cell] : []))
+  const before = await readCells(rig)
+  light.set(KEY_DIM)
+  const deadline = performance.now() + DRAW_LIMIT_MS
+  let after: readonly CellSamples[] | null = null
+  let movedBy: number[] = []
+  let litCount = 0
+  while (litCount === 0 && performance.now() < deadline && !ctx.signal.aborted) {
+    await ctx.frames(4)
+    after = await readCells(rig)
+    movedBy = before && after ? finishCells.map((cell) => largestMove(before[cell] ?? [], after?.[cell] ?? [])) : []
+    litCount = movedBy.filter((move) => move > threshold).length
+  }
+  checkOutcome(ctx, 'dimming the key light changes a lit finish', before !== null && after !== null && litCount > 0,
+    `${litCount} of ${finishCells.length} finishes moved a sample by more than ${threshold.toFixed(1)}; largest move ${Math.max(...movedBy).toFixed(1)}`,
+    () => (before && after ? `${litCount} of ${finishCells.length} finishes moved a sample by more than ${threshold.toFixed(1)}; largest move ${Math.max(...movedBy).toFixed(1)}` : 'no frame to read'))
+}
+
+export function checkDevice({ ctx, renderer, deviceErrors }: Rig) {
+  const rejected = [...renderer.validationErrors, ...deviceErrors.current]
+  checkOutcome(ctx, 'the device reports no error through the whole run', rejected.length === 0,
+    'no validation error and no uncapturederror', () => `${rejected.length} errors, first: ${rejected[0]?.slice(0, 160)}`)
+}

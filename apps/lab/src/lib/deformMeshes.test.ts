@@ -41,6 +41,7 @@ const MESH_SIZING = {
 
 const NOT_MEASURED = {
   'scenes/why/whySnippets.ts': 'a code sample shown as text',
+  'scenes/stress/stressPointer.tsx': 'a fixed bend that checks where a press lands; the page reads one color inside the card and judges no edge',
   'scenes/candidates/suckCopy.material.ts': 'bends vertices in a GPU vertex function with no CPU law',
   'scenes/candidates/suckCopy.material.gen.ts': 'bends vertices in a GPU vertex function with no CPU law',
   'scenes/flight/flightCard.material.gen.ts': 'bends vertices in a GPU vertex function with no CPU law',
