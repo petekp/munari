@@ -2,8 +2,9 @@
 // lines: the asked rate, the GPU share, rest after the changes stop, a
 // throwing beforeBake, and where in a frame each bake falls.
 //
-// Ownership: environmentBakeLive.tsx records; this module judges, and
-// environmentBakeVerdicts.mjs dispatches each mode to it.
+// Ownership: environmentBakeLive.tsx and environmentBakeLiveGpu.tsx record;
+// this module judges, and environmentBakeVerdicts.mjs dispatches each mode
+// to it.
 
 import { bakedJudgedFrames, FRAME_ORDER_MIN_BAKES, FRAME_ORDER_UNJUDGED_FRAMES } from './frameOrderWindow.mjs'
 import { shareOverruns, shareSpentFraction } from './gpuShare.mjs'
@@ -33,6 +34,9 @@ const SHARE_FAILURES_SHOWN = 3
 export function liveGpu(record, log) {
   const samples = of(record, 'calibration').toSorted((a, b) => a.gpuMs - b.gpuMs)
   const calibration = samples.map((sample) => sample.gpuMs)
+  const before = samples.filter((sample) => sample.phase === 'before')
+  const after = samples.filter((sample) => sample.phase === 'after')
+  const fastestOf = (phaseSamples) => phaseSamples.length > 0 ? `${phaseSamples[0].gpuMs.toFixed(1)} ms` : 'none'
   const starts = of(record, 'bake').map((event) => event.start).toSorted((a, b) => a - b)
   const floor = calibration.length > 0 ? calibration[0] : 0
   const fastest = samples[0]
@@ -40,8 +44,8 @@ export function liveGpu(record, log) {
   const spacing = starts.slice(1).map((start, index) => start - starts[index])
   const spread = spacing.length > 0 ? `${Math.min(...spacing).toFixed(1)} to ${Math.max(...spacing).toFixed(1)} ms apart` : 'none apart'
   const spent = shareSpentFraction(starts, floor * SHARE_CALIBRATION_MARGIN)
-  log(`three's bake ${floor.toFixed(1)} ms of GPU time at the fastest of ${calibration.length}${stamped}; ${starts.length} bakes, ${spread}; the worst stretch spent ${spent.toFixed(2)} of what its share and one burst allow`)
-  if (calibration.length < 3) return [`${calibration.length} calibration bakes, too few to bound a bake's GPU time`]
+  log(`three's bake ${floor.toFixed(1)} ms of GPU time at the fastest of ${calibration.length} (before the live bakes ${fastestOf(before)}, after ${fastestOf(after)})${stamped}; ${starts.length} bakes, ${spread}; the worst stretch spent ${spent.toFixed(2)} of what its share and one burst allow`)
+  if (before.length < 3 || after.length < 3) return [`${before.length} calibration bakes before the live bakes and ${after.length} after, too few to bound a bake's GPU time`]
   if (floor < SHARE_SETUP_MS) return [`three's bake took ${floor.toFixed(1)} ms of GPU time, under ${SHARE_SETUP_MS} ms: the setup did not hold`]
   if (starts.length < 3) return [`${starts.length} bakes, too few to judge the share`]
   const costMs = floor * SHARE_CALIBRATION_MARGIN

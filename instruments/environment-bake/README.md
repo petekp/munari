@@ -59,15 +59,20 @@ under D65 (`instruments/colorDifference.mjs`).
   at the bake's face size, with the GPU's timer: on WebGPU through its own
   queries on each of the bake's passes, on WebGL 2 one query around the
   bake. A live bake draws the same `fromScene`. Then it
-  bakes at 60/s with `markChanged()` every frame. Each bake counts as the
-  fastest of three's bakes less 20%. Each
+  bakes at 60/s with `markChanged()` every frame, and once the live bakes
+  stop it times 3 more of three's bakes. Each live bake counts as the
+  fastest of all 6 less 20%. Each
   mode fails when the bakes from one start to a later one cost more than a
   third of that stretch plus one burst of 16.7 ms, a third of 50 ms
   (decisions.md #135, `gpuShare.mjs`). Its setup fails on fewer than 3 of
-  three's bakes or live bakes, or three's bake under 10 ms, where a third of
+  three's bakes before or after the live bakes, on fewer than 3 live bakes,
+  or on three's bake under 10 ms, where a third of
   the GPU fits in about two frames. A cube render alone is too low a
-  bound: on CI's SwiftShader a bake took about twice a cube render, so a
-  live bake that never waited read as only about a third of the GPU. On WebGL 2 one timer query runs at a time, so
+  bound: on CI's SwiftShader bakes on every frame came about twice a cube
+  render apart, so a live bake that never waited read as only about a
+  third of the GPU. A correctly paced run reads about 0.8 times the
+  calibration over the live bake's cost, so a calibration more than about 1.25
+  times a live bake fails a correct library. On WebGL 2 one timer query runs at a time, so
   the page cannot time a bake the library is timing. `ENV_BAKE_FAULT`
   serves the faults these modes must fail on (`faults.mjs`): `whole-gpu`
   gives live bakes the whole GPU, and `unpaced` never waits on the budget.
