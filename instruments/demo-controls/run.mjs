@@ -34,6 +34,7 @@ import { findChrome, launchChrome } from '../findChrome.mjs'
 import { writeFaultReport, failureOf } from '../faultReport.mjs'
 import { sourcePatchPlugin } from '../sourcePatches.mjs'
 import { waitForSurfaceInput } from '../surfaceInput.mjs'
+import { LAMP_DEADLINE_MS } from '../lampDeadline.mjs'
 import { DEMO_CONTROLS } from './controls.mjs'
 import { faults, sourcePatches } from './sourcePatches.mjs'
 
@@ -211,8 +212,14 @@ async function measureDemo(browser, engine, demo, viewport) {
   page.on('pageerror', (error) => errors.push(String(error)))
   try {
     await page.setViewport(VIEWPORTS[viewport])
-    await page.goto(`${server.url}/?scene=${demo}&framed${engine === 'snapdom' ? '&capture=snapdom' : ''}`, { waitUntil: 'load' })
+    // Postcard falls back to its page without the light where a software
+    // renderer misses the lamp deadline, as on CI (decisions/lab.md #57).
+    await page.goto(`${server.url}/?scene=${demo}&framed&lampDeadlineMs=${LAMP_DEADLINE_MS}${engine === 'snapdom' ? '&capture=snapdom' : ''}`, { waitUntil: 'load' })
     await sleep(SETTLE_MS)
+    // A control drawn on a Surface's mesh shows its page copy until the mesh
+    // takes the pointer. Located before then, a press at its centre reaches
+    // the canvas with nothing relayed (CI, 2026-12-20).
+    for (const mesh of new Set(controls.flatMap((control) => (control.plane ? [control.plane.mesh] : [])))) await waitForSurfaceInput(page, mesh)
     await page.evaluate(install, controls)
     const bounds = await page.evaluate(() => ({ width: innerWidth, height: innerHeight }))
     for (const control of controls) {
@@ -220,7 +227,6 @@ async function measureDemo(browser, engine, demo, viewport) {
       if (!where) { problems.push(`${control.name}: not shown`); continue }
       let centre = where
       if (where.parked) {
-        if (control.plane) await waitForSurfaceInput(page, control.plane.mesh)
         centre = await page.evaluate(projectParked, control)
         if (!centre) { problems.push(`${control.name}: parked, and ${control.plane ? 'its Surface mesh could not be projected' : 'no /gpu page slot shows where it is drawn'}`); continue }
       }
