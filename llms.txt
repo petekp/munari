@@ -15,8 +15,8 @@ Help me set up Munari (`@petepetrash/munari`) in this project and build my first
    - What UI element or effect I want (e.g., card tilt/lift, glass/foil/physical finish, custom shader, or HTML inside a 3D scene).
    - Whether I need Safari/Firefox capture now (snapDOM) or prefer Chrome 157+ native HTML-in-canvas with graceful native-HTML fallback.
 3. Choose the smallest matching entry point and explain the trade-off calmly in one line:
-   - Default to `@petepetrash/munari/gpu` (~17 kB gzip over React, zero Three.js) for UI shaders, starter presets, finishes, 3D card tilt/lift/bend, cast shadows, and pointer lights.
-   - Use `@petepetrash/munari` (root, ~540 kB gzip with Three.js + R3F — easily lazy-loaded per route with `React.lazy`, and already paid for if `three` is installed) when I want a 3D room/models, OrbitControls, or WebGL 2 fallback.
+   - Default to `@petepetrash/munari/gpu` (~28 kB gzip over React, zero Three.js) for UI shaders, starter presets, finishes, 3D card tilt/lift/bend, cast shadows, and pointer lights.
+   - Use `@petepetrash/munari` (root, ~570 kB gzip with Three.js + R3F — easily lazy-loaded per route with `React.lazy`, and already paid for if `three` is installed) when I want a 3D room/models, OrbitControls, or WebGL 2 fallback.
    - Stay on `/gpu` or the root entry; leave `@petepetrash/munari/advanced` for custom renderer integrations.
 4. Install and configure using the project's package manager:
    - `/gpu` path: install `@petepetrash/munari` and dev dep `@petepetrash/munari-cli` (Node >= 22.18). Run `npx munari init`, `npx munari list`, and `npx munari info`, and read `node_modules/@petepetrash/munari-cli/SKILL.md` + `node_modules/@petepetrash/munari/gpu.d.ts` before coding. Vendor a starter preset (`npx munari add <name>`) or author a `*.material.ts` shader and compile it (`npx munari compile`).

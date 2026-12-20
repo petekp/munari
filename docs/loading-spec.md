@@ -177,23 +177,19 @@ export type LoadingEntry = {
   | {
       readonly status: 'shown'
       readonly presentation: 'page'
-      /** Why the scene was ruled out. Null when the scene was not requested. */
-      readonly reason: LoadingFallbackReason | null
+      /** The refusal that keeps the Surface on its page, as `SurfaceStatus.reason`. Null when the scene was not requested. */
+      readonly reason: SurfaceRefusalCode | null
     }
   | { readonly status: 'captured'; readonly engine: string }
   | { readonly status: 'done' }
-  | { readonly status: 'unavailable'; readonly reason: LoadingFallbackReason }
+  | { readonly status: 'unavailable'; readonly reason: SurfaceRefusalCode }
   | { readonly status: 'error'; readonly error: Error }
 )
-
-export type LoadingFallbackReason =
-  /** `SurfaceStatus.reason`: no capture engine, or unsupported content. */
-  | { readonly cause: 'support'; readonly message: string }
-  /** The renderer status that ruled the scene out, from the proposed union. */
-  | { readonly cause: 'renderer'; readonly renderer: Extract<SurfaceRendererStatus, { status: 'error' | 'context-lost' }> }
-  /** Source creation threw (`surfaceSourceHost.tsx:168-174`). */
-  | { readonly cause: 'source'; readonly error: Error }
 ```
+
+`reason` is a `SurfaceRefusalCode`, the same code `useSurfaceStatus().reason`
+reports. `formatSurfaceStatusReason(code)` turns it into a sentence. An app wait
+that holds an `Error` reaches the entry as `status: 'error'`.
 
 **PROPOSED, built here unchanged.** Renderer status follows
 [Decision #69](decisions.md#69) (with full pre-cutover lifecycle notes in Git history at `de77a1e`).
