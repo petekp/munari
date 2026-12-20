@@ -43,6 +43,17 @@ export const MAP_EPSILON = 1e-6
 export const SCALE_EPSILON = 1e-9
 // Two rects count as one within this: the canvas box is set in CSS px and the rect is layout units of 1/64 px.
 export const RECT_EPSILON = 0.02
+// The canvas element counts as fitted to its box within this: the root canvas takes its box
+// rounded to whole CSS px (CI, 2026-12-20: box 711.58x229.42, canvas 712x229), the /gpu canvas
+// floors it to whole device px (gpuEngine.ts wholeDevicePixels), and the arrangements' boxes
+// differ by 7 px or more, so a canvas still at the previous box fails it.
+export const CANVAS_FIT_PX = 1
+
+/** Whether the canvas element's rect is the box, to the whole-px rounding the canvas applies. */
+export function canvasFits(canvas: DOMRect, box: CanvasBox): boolean {
+  return Math.abs(canvas.left - box.left) <= CANVAS_FIT_PX && Math.abs(canvas.top - box.top) <= CANVAS_FIT_PX
+    && Math.abs(canvas.width - box.width) <= CANVAS_FIT_PX && Math.abs(canvas.height - box.height) <= CANVAS_FIT_PX
+}
 // Capture scales the pinned card is given after it starts at 'auto'.
 export const PINNED_RESOLUTIONS = [2, 1.5] as const
 
@@ -109,6 +120,23 @@ export const MARKER_COLORS = { red: '#ff0000', green: '#00ff00', blue: '#0000ff'
 export function isMarkerPixel(pixel: Rgba, color: Marker['color']): boolean {
   const channel = color === 'red' ? 0 : color === 'green' ? 1 : 2
   return pixel[3] === 255 && pixel.every((value, index) => (index === 3 ? true : index === channel ? value > 200 : value < 60))
+}
+
+/**
+ * Whether a frame shows marker green and blue anywhere on the canvas: the cards carry neither,
+ * so they prove the markers drew, wherever they landed.
+ */
+export function markersDrawn(frame: DeviceFrame, canvas: DOMRect): boolean {
+  let green = false
+  let blue = false
+  for (let y = canvas.top; y < canvas.bottom && !(green && blue); y++) {
+    for (let x = canvas.left; x < canvas.right && !(green && blue); x++) {
+      const pixel = frame.atClient(x, y)
+      green ||= isMarkerPixel(pixel, 'green')
+      blue ||= isMarkerPixel(pixel, 'blue')
+    }
+  }
+  return green && blue
 }
 
 /** Whether a capture scale is `value` on both axes, within the float error of a ratio of two sizes. */

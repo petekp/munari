@@ -15,11 +15,11 @@
 // Ownership: the page sequences sections and shows results; the harness
 // decides verdicts; each `stress*Section.tsx` owns its fixture and checks.
 
-import { Component, useCallback, useEffect, useRef, useState, type ComponentType, type ReactNode } from 'react'
+import { Component, useCallback, useEffect, useMemo, useRef, useState, type ComponentType, type ReactNode } from 'react'
 import { captureEngine, supportsCapture } from '@petepetrash/munari/gpu'
 import { STRESS_SECTIONS } from './stressSections'
 import {
-  createContext, declaredChecks, leftoversClear, readLeftovers, recordFrames, sectionVerdict,
+  createContext, declaredChecks, leftoversClear, readLeftovers, readStressAdapter, recordFrames, sectionVerdict,
   type StressCheck, type StressEngine, type StressSection, type StressSectionProps, type StressSectionResult,
 } from './stressHarness'
 import type { StressSectionId } from './stressCoverage'
@@ -93,6 +93,7 @@ export function StressApp() {
   const host = useRef<HTMLDivElement>(null)
   const runningRef = useRef(false)
   const probe = useProbe(engine)
+  const adapter = useMemo(() => readStressAdapter(), [])
 
   const runSection = useCallback(async (section: StressSection, level: number): Promise<StressSectionResult> => {
     const started = performance.now()
@@ -113,7 +114,7 @@ export function StressApp() {
       const loaded = await section.load()
       declared = loaded.CHECKS
       const Fixture = loaded.default
-      const ctx = createContext({ pressure: level, signal: controller.signal, engine, checks })
+      const ctx = createContext({ pressure: level, signal: controller.signal, engine, adapter: await adapter, checks })
       const ended = new Promise<void>((resolve) => {
         const timer = setTimeout(resolve, section.limitMs)
         const finish = () => { finished = true; clearTimeout(timer); resolve() }
@@ -127,8 +128,8 @@ export function StressApp() {
     const frames = stopFrames()
     setMounted(null)
     checks.push(declaredChecks(declared, checks))
-    if (!finished) checks.push({ name: 'finishes inside its limit', pass: false, detail: `still running after ${formatMs(section.limitMs)}` })
-    checks.push({ name: 'no uncaught error', pass: errors.length === 0, detail: errors.length === 0 ? 'none' : errors.slice(0, 3).join(' | ') })
+    if (!finished) checks.push({ name: 'finishes inside its limit', outcome: 'fail', detail: `still running after ${formatMs(section.limitMs)}` })
+    checks.push({ name: 'no uncaught error', outcome: errors.length === 0 ? 'pass' : 'fail', detail: errors.length === 0 ? 'none' : errors.slice(0, 3).join(' | ') })
     const hostElement = host.current
     let leftovers = hostElement ? readLeftovers(hostElement) : null
     const deadline = performance.now() + CLEANUP_LIMIT_MS
@@ -140,11 +141,11 @@ export function StressApp() {
     window.removeEventListener('unhandledrejection', onRejection)
     checks.push({
       name: 'leaves nothing behind',
-      pass: leftovers !== null && leftoversClear(leftovers),
+      outcome: leftovers !== null && leftoversClear(leftovers) ? 'pass' : 'fail',
       detail: leftovers ? `live sources [${leftovers.liveSources.join(', ')}], page slots ${leftovers.pageSlots}, canvases ${leftovers.canvases}` : 'no host',
     })
     return { id: section.id, verdict: sectionVerdict(checks), checks, durationMs: performance.now() - started, frames, skipped: null }
-  }, [engine])
+  }, [adapter, engine])
 
   const runAll = useCallback(async (level: number) => {
     if (runningRef.current) return []
@@ -189,6 +190,7 @@ export function StressApp() {
   const failed = results.filter((result) => result.verdict === 'fail').length
   const passed = results.filter((result) => result.verdict === 'pass').length
   const skipped = results.filter((result) => result.verdict === 'skip').length
+  const unverified = results.filter((result) => result.verdict === 'unverified').length
 
   return (
     <div className="stress-page">
@@ -202,7 +204,7 @@ export function StressApp() {
               onChange={(event) => setPressure(clampPressure(event.currentTarget.valueAsNumber))} disabled={running} />
           </label>
           <button type="submit" disabled={running}>Run all</button>
-          <output data-stress-summary>{passed} passed, {failed} failed, {skipped} skipped</output>
+          <output data-stress-summary>{passed} passed, {failed} failed, {unverified} unverified, {skipped} skipped</output>
         </form>
       </header>
       <table className="stress-table">
@@ -230,7 +232,7 @@ export function StressApp() {
                     {result.skipped ? <p>Skipped: {result.skipped}</p> : null}
                     <ul className="stress-checks">
                       {result.checks.map((check, index) => (
-                        <li key={index} data-pass={check.pass}>{check.pass ? 'pass' : 'FAIL'} · {check.name} · <span>{check.detail}</span></li>
+                        <li key={index} data-outcome={check.outcome}>{check.outcome === 'fail' ? 'FAIL' : check.outcome} · {check.name} · <span>{check.detail}</span></li>
                       ))}
                     </ul>
                   </td>

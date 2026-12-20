@@ -4,21 +4,23 @@
 // ratio verdict that compares both bindings.
 
 import { cameraDistance as gpuCameraDistance, getCanvasViewport as getGpuCanvasViewport, requestGpuFrame } from '@petepetrash/munari/gpu'
-import { ARRANGEMENTS, GPU_ID, viewportFault } from './stressMappingBase'
+import { ARRANGEMENTS, GPU_ID, SETTLE_LIMIT_MS, viewportFault } from './stressMappingBase'
 import { snapFault } from './stressMappingEdges'
 import { gpuLaws, lawFaults } from './stressMappingLaw'
 import { checkEdges, rapidRefits, refitCount, type GpuFaults, type Rig, type RootFaults } from './stressMappingRig'
-import { drawAndSnapshotGpu } from './stressScenePixels'
+import { drawAndSnapshotGpu, stepGpu } from './stressScenePixels'
 
 export async function measureGpuArrangement(rig: Rig, arrangementIndex: number, faults: GpuFaults): Promise<void> {
   const arrangement = rig.refit(arrangementIndex)
   if (!arrangement) return
   await rig.ctx.frames(2)
+  await stepGpu(GPU_ID)
+  const fitted = await rig.ctx.until(() => rig.canvasFitFault() === null, SETTLE_LIMIT_MS)
   const label = `arrangement ${arrangementIndex}`
   const viewport = getGpuCanvasViewport(GPU_ID)
   const canvas = rig.ownCanvas()
   const fault = viewportFault(viewport, canvas, arrangement.fov, gpuCameraDistance)
-  if (fault) faults.viewport.push(`${label}: ${fault}`)
+  if (fault || !fitted) faults.viewport.push(`${label}: ${fault ?? `the canvas never took the arrangement box (${rig.canvasFitFault()})`}`)
   if (!viewport || !canvas) return
   faults.inverse.push(...lawFaults(gpuLaws(viewport), `/gpu ${label}`).inverse)
   requestGpuFrame(GPU_ID)

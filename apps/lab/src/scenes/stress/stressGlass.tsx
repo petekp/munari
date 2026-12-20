@@ -12,6 +12,13 @@
 // on every frame, stop it, and read the pane's flat middle against the
 // backdrop beside it.
 //
+// On a fallback (software) adapter the pixel checks are unverified, never
+// passed; the registry and presenter checks still run (decisions.md #112:
+// pixel verdicts belong on a hardware GPU). On the hosted runner's
+// SwiftShader each frame of the 3 full-screen glass passes took 2.6 to
+// 2.9 s at 1400 x 900, so the 40 frames the pixel checks need ran past the
+// section's 30 s limit before any pixel was read (2026-12-20).
+//
 // Ownership: the harness judges; this section owns the fixture and its
 // checks. The panes and the compositor are the lab's `glass` scene modules.
 // The frame-state probe is a Surface of its own, because the pane component
@@ -60,12 +67,15 @@ const PALETTE = [
   [230, 200, 40],
 ] as const
 
+const BACKDROP_SHOWN = 'a pane shows the backdrop behind it after the backdrop changed every frame'
+const BACKDROP_CHANGED = 'the backdrop behind each pane differs between pauses'
+
 export const CHECKS = [
   'canvas ready',
   'a Surface whose presenter has not drawn is not presented in the scene',
   'a presenter that proved a draw and presented it reads as in the scene and may draw',
-  'a pane shows the backdrop behind it after the backdrop changed every frame',
-  'the backdrop behind each pane differs between pauses',
+  BACKDROP_SHOWN,
+  BACKDROP_CHANGED,
   'a removed pane leaves the compositor\'s registry',
   'a released presenter leaves its Surface presented in no scene',
 ] as const
@@ -162,6 +172,17 @@ export default function GlassSection({ ctx, finish }: StressSectionProps) {
     ctx.check('a presenter that proved a draw and presented it reads as in the scene and may draw', presented,
       `presentation ${driven.presentation}, canvasMayDraw ${driven.canvasMayDraw}, targetInScene ${driven.targetInScene}`)
 
+    if (ctx.adapter === 'software') {
+      const reason = 'this is a fallback (software) adapter; pixel verdicts run on a hardware GPU (decisions.md #112)'
+      ctx.unverified(BACKDROP_SHOWN, reason)
+      ctx.unverified(BACKDROP_CHANGED, reason)
+    } else {
+      await checkPanePixels()
+    }
+    await checkRegistry()
+  })
+
+  async function checkPanePixels() {
     const canvas = canvasHost.current?.querySelector('canvas')
     const gl = renderer.current
     const view = camera.current
@@ -205,14 +226,16 @@ export default function GlassSection({ ctx, finish }: StressSectionProps) {
     await readPause('first pause')
     await runMotion()
     await readPause('second pause')
-    ctx.check('a pane shows the backdrop behind it after the backdrop changed every frame', faults.length === 0 && pauses === 2,
+    ctx.check(BACKDROP_SHOWN, faults.length === 0 && pauses === 2,
       faults.length === 0 ? `${pauses} pauses, ${paneCount} panes each, within ${MIDDLE_TOLERANCE} of the backdrop` : `${pauses} of 2 pauses read; ${faults.slice(0, 3).join('; ')}`)
     const firstReference = references[0] ?? []
     const secondReference = references[1] ?? []
     const unchanged = firstReference.flatMap((reference, pane) => (reference === secondReference[pane] ? [pane] : []))
-    ctx.check('the backdrop behind each pane differs between pauses', references.length === 2 && unchanged.length === 0,
+    ctx.check(BACKDROP_CHANGED, references.length === 2 && unchanged.length === 0,
       references.length < 2 ? 'a pause was not read' : unchanged.length === 0 ? `${paneCount} backdrops changed color` : `panes ${unchanged.join(', ')} kept one color across the pauses`)
+  }
 
+  async function checkRegistry() {
     setPaneCount(count - 1)
     const shrank = await ctx.until(() => sdfPanelLabels().length === count - 1, REGISTRY_LIMIT_MS)
     ctx.check('a removed pane leaves the compositor\'s registry', shrank,
@@ -224,7 +247,7 @@ export default function GlassSection({ ctx, finish }: StressSectionProps) {
     const after = readSurfaceFrameState(probeHandle)
     ctx.check('a released presenter leaves its Surface presented in no scene', released,
       `requestedInScene ${after.requestedInScene}, canvasMayDraw ${after.canvasMayDraw}, presentation ${after.presentation}`)
-  })
+  }
 
   const panes = Array.from({ length: paneCount }, (_, index) => index)
   return (

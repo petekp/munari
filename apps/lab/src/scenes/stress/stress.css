@@ -69,7 +69,7 @@
   padding-left: 16px;
 }
 
-.stress-checks li[data-pass='false'] {
+.stress-checks li[data-outcome='fail'] {
   color: #b3171d;
 }
 

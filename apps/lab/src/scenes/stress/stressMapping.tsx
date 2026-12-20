@@ -31,7 +31,7 @@ import {
 import { CARD_HEIGHT, CARD_WIDTH, createCardRecords, StressCard } from './stressCard'
 import { useStressScript, type StressSectionProps } from './stressHarness'
 import {
-  ARRANGEMENTS, boxFor, CARDS_PER_PRESSURE, GPU_ID, GRID_SHIFT_X, GRID_SHIFT_Y, READY_LIMIT_MS, ROOT_ID, SETTLE_LIMIT_MS,
+  ARRANGEMENTS, boxFor, CARDS_PER_PRESSURE, GPU_ID, GRID_SHIFT_X, GRID_SHIFT_Y, canvasFits, describeRect, READY_LIMIT_MS, ROOT_ID, SETTLE_LIMIT_MS,
   type CanvasBox, type Marker, type SceneApi,
 } from './stressMappingBase'
 import { measureGpu, reportGpu } from './stressMappingChecksGpu'
@@ -67,6 +67,7 @@ export default function MappingSection({ ctx, finish }: StressSectionProps) {
   const cells = useRef<(HTMLDivElement | null)[]>([])
   const canvasHost = useRef<HTMLDivElement>(null)
   const sceneApi = useRef<SceneApi | null>(null)
+  const markersInScene = useRef<readonly Marker[] | null>(null)
   const gpuReady = useRef(false)
   const scale = useRef<readonly [number, number] | null>(null)
   const presentations = useRef<(string | null)[]>(Array.from({ length: count }, () => null))
@@ -85,19 +86,30 @@ export default function MappingSection({ ctx, finish }: StressSectionProps) {
   }, [])
 
   const ownCanvas = () => canvasHost.current?.querySelector('canvas') ?? null
+  const refitBox = useRef<CanvasBox | null>(null)
+  const canvasFitFault = () => {
+    const canvas = ownCanvas()
+    if (!canvas || !refitBox.current) return 'no canvas or no refit box'
+    const rect = canvas.getBoundingClientRect()
+    return canvasFits(rect, refitBox.current) ? null : `canvas ${describeRect(rect)} against box ${describeRect(refitBox.current)}`
+  }
 
   const refit = (arrangement: number) => {
     const element = grid.current
     const next = ARRANGEMENTS[arrangement % ARRANGEMENTS.length]
     if (!element || !next) return null
     const box = boxFor(element.getBoundingClientRect(), next)
+    refitBox.current = box
     setState((current) => ({ ...current, arrangement: arrangement % ARRANGEMENTS.length, box }))
     return next
   }
 
   const rig: Rig = {
-    ctx, count, records, cells, ownCanvas, refit, sceneApi, presentations,
-    setMarkers: (markers) => setState((current) => ({ ...current, markers })),
+    ctx, count, records, cells, ownCanvas, canvasFitFault, refit, sceneApi, presentations,
+    showMarkers: (markers) => {
+      setState((current) => ({ ...current, markers }))
+      return ctx.until(() => markersInScene.current === markers, SETTLE_LIMIT_MS)
+    },
     setResolution: (resolution) => setState((current) => ({ ...current, resolution })),
     scale,
   }
@@ -145,7 +157,7 @@ export default function MappingSection({ ctx, finish }: StressSectionProps) {
           <SurfaceCanvas id={ROOT_ID} frameloop="demand" pointerMode="surfaces" softwareRendering="allow" style={canvasStyle}
             camera={{ position: [0, 0, 1000], fov, near: 1, far: 5000 }}>
             <Calibrator fov={fov} api={sceneApi} />
-            <Markers markers={state.markers} />
+            <Markers markers={state.markers} inScene={markersInScene} />
           </SurfaceCanvas>
         </div>
       )}

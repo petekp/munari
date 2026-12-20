@@ -16,11 +16,24 @@ export interface Rig {
   readonly records: readonly CardRecord[]
   readonly cells: RefObject<(HTMLDivElement | null)[]>
   readonly ownCanvas: () => HTMLCanvasElement | null
+  /**
+   * How the canvas element misses the box the last refit set, or null once it fills it. The canvas follows its
+   * container's size a frame or more after the container takes the box: on CI's SwiftShader
+   * runner (2026-12-20) two frames after a refit it still had the previous arrangement's
+   * 705x240, so markers placed on that viewport drew about 10 px off once it took 712x229.
+   * The /gpu canvas sizes its element only when it draws, so in the manual frameloop it keeps
+   * the previous box until a step draws it.
+   */
+  readonly canvasFitFault: () => string | null
   readonly refit: (index: number) => Arrangement | null
   readonly sceneApi: RefObject<SceneApi | null>
   readonly presentations: RefObject<(string | null)[]>
   readonly scale: RefObject<readonly [number, number] | null>
-  readonly setMarkers: (markers: readonly Marker[]) => void
+  /**
+   * Puts these markers in the root scene; resolves true once the scene holds their meshes, false
+   * if it never did. A draw before the commit would read the previous markers.
+   */
+  readonly showMarkers: (markers: readonly Marker[]) => Promise<boolean>
   readonly setResolution: (resolution: number | undefined) => void
 }
 

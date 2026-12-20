@@ -8,7 +8,10 @@
 // section made. A section that never made a check fails, so a script that
 // returns early cannot pass by saying nothing. Sections mount one at a time
 // and are judged on their own cleanup, so one section's pressure cannot fail
-// the next one.
+// the next one. A check this adapter cannot judge is unverified, never
+// passed: a section whose other checks all passed reports `unverified`, which
+// fails nothing and counts as no pass (decisions.md #112: pixel verdicts
+// belong on a hardware GPU).
 //
 // Ownership: each section module owns its fixture and its checks; this module
 // owns sequencing, the time limit, the error watch, the cleanup check and the
@@ -19,9 +22,11 @@ import { useLatest } from '../../lib/useLatest'
 import { paintStats } from '@petepetrash/munari/gpu'
 import type { StressSectionId } from './stressCoverage'
 
+export type StressCheckOutcome = 'pass' | 'fail' | 'unverified'
+
 export interface StressCheck {
   readonly name: string
-  readonly pass: boolean
+  readonly outcome: StressCheckOutcome
   readonly detail: string
 }
 
@@ -31,7 +36,10 @@ export interface StressFrameRecord {
   readonly p95GapMs: number
 }
 
-export type StressVerdict = 'pass' | 'fail' | 'skip'
+export type StressVerdict = 'pass' | 'fail' | 'unverified' | 'skip'
+
+/** The WebGPU adapter the page draws with: `software` is a fallback adapter, such as SwiftShader on a hosted runner. */
+export type StressAdapter = 'hardware' | 'software'
 
 export interface StressSectionResult {
   readonly id: StressSectionId
@@ -56,7 +64,10 @@ export interface StressContext {
   readonly signal: AbortSignal
   readonly pointer: StressPointer
   readonly engine: StressEngine
+  readonly adapter: StressAdapter
   check(name: string, pass: boolean, detail: string): void
+  /** Records a declared check this adapter cannot judge, with the reason. */
+  unverified(name: string, reason: string): void
   /** Waits `count` animation frames. */
   frames(count: number): Promise<void>
   /** Waits until `ready()` holds, checking once a frame; false after `timeoutMs`. */
@@ -124,7 +135,14 @@ export function summarizeGaps(gaps: readonly number[]): StressFrameRecord {
 
 /** The section's verdict from its checks: no checks is a failure, not a pass. */
 export function sectionVerdict(checks: readonly StressCheck[]): Exclude<StressVerdict, 'skip'> {
-  return checks.length > 0 && checks.every((check) => check.pass) ? 'pass' : 'fail'
+  if (checks.length === 0 || checks.some((check) => check.outcome === 'fail')) return 'fail'
+  return checks.some((check) => check.outcome === 'unverified') ? 'unverified' : 'pass'
+}
+
+/** A fallback adapter is `software`; an adapter that says nothing about it counts as `hardware`, so its pixel checks run. */
+export async function readStressAdapter(): Promise<StressAdapter> {
+  const adapter = await navigator.gpu?.requestAdapter()
+  return adapter?.info?.isFallbackAdapter === true ? 'software' : 'hardware'
 }
 
 /**
@@ -140,7 +158,7 @@ export function declaredChecks(declared: readonly string[], made: readonly Stres
   const detail = pass
     ? `${declared.length} checks made`
     : [missing.length ? `never made: ${missing.join('; ')}` : '', undeclared.length ? `not declared: ${undeclared.join('; ')}` : ''].filter(Boolean).join(' | ')
-  return { name: 'makes every check it declares', pass, detail }
+  return { name: 'makes every check it declares', outcome: pass ? 'pass' : 'fail', detail }
 }
 
 // ── script ───────────────────────────────────────────────────────────────
@@ -235,6 +253,7 @@ export function createContext(options: {
   readonly pressure: number
   readonly signal: AbortSignal
   readonly engine: StressEngine
+  readonly adapter: StressAdapter
   readonly checks: StressCheck[]
 }): StressContext {
   const { signal } = options
@@ -245,10 +264,15 @@ export function createContext(options: {
     pressure: options.pressure,
     signal,
     engine: options.engine,
+    adapter: options.adapter,
     pointer: createPointer(),
     check(name, pass, detail) {
       if (signal.aborted) return
-      options.checks.push({ name, pass, detail })
+      options.checks.push({ name, outcome: pass ? 'pass' : 'fail', detail })
+    },
+    unverified(name, reason) {
+      if (signal.aborted) return
+      options.checks.push({ name, outcome: 'unverified', detail: reason })
     },
     frames,
     async until(ready, timeoutMs) {

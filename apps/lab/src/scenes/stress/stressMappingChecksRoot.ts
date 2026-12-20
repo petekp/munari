@@ -5,27 +5,42 @@
 
 import { cameraDistance, getCanvasViewport, planeToScreen, screenToPlane, type CanvasViewport } from '@petepetrash/munari'
 import {
-  ARRANGEMENTS, GRID_SHIFT_X, GRID_SHIFT_Y, isMarkerPixel, nearestMarkerPixel, PINNED_RESOLUTIONS, ROOT_ID, scaleIs,
+  ARRANGEMENTS, GRID_SHIFT_X, GRID_SHIFT_Y, isMarkerPixel, markersDrawn, nearestMarkerPixel, PINNED_RESOLUTIONS, ROOT_ID, scaleIs,
   SETTLE_LIMIT_MS, viewportFault, type Arrangement, type SceneApi,
 } from './stressMappingBase'
 import { lawFaults, markersFor, POINT_FRACTIONS, rootLaws } from './stressMappingLaw'
 import { checkEdges, liveFov, rapidRefits, refitCount, type Rig, type RootFaults } from './stressMappingRig'
-import { drawAndSnapshotRoot } from './stressScenePixels'
+import { drawAndSnapshotRoot, type DeviceFrame } from './stressScenePixels'
+
+/**
+ * Draws the root scene until a frame shows the markers, or null once SETTLE_LIMIT_MS passes.
+ * The canvas draws a new mesh with nothing until its pipelines are built (decisions.md #81):
+ * on CI's SwiftShader runner (2026-12-20) the first draw after the markers mounted showed none,
+ * only card pixels at all six aims, while the canvas, its buffer and the camera matched the box.
+ */
+async function drawMarkers(api: SceneApi, canvas: HTMLCanvasElement): Promise<DeviceFrame | null> {
+  const until = performance.now() + SETTLE_LIMIT_MS
+  let frame: DeviceFrame | null = null
+  while (performance.now() < until) {
+    frame = await drawAndSnapshotRoot(api.renderer, api.invalidate)
+    if (frame && markersDrawn(frame, canvas.getBoundingClientRect())) return frame
+  }
+  return frame
+}
 
 export async function cameraSettled(rig: Rig, arrangement: Arrangement): Promise<boolean> {
   return rig.ctx.until(() => {
     const camera = rig.sceneApi.current?.camera()
     const canvas = rig.ownCanvas()
-    return camera !== null && camera !== undefined && canvas !== null
+    return camera !== null && camera !== undefined && canvas !== null && rig.canvasFitFault() === null
       && Math.abs(camera.z - cameraDistance(canvas.getBoundingClientRect().height, arrangement.fov)) < 1e-3 && camera.fov === arrangement.fov
   }, SETTLE_LIMIT_MS)
 }
 
 export async function readMarkers(rig: Rig, api: SceneApi, viewport: CanvasViewport, label: string, into: string[]): Promise<void> {
   const placed = markersFor(viewport, { screenToPlane, planeToScreen })
-  rig.setMarkers(placed.markers)
-  await rig.ctx.frames(2)
-  const frame = await drawAndSnapshotRoot(api.renderer, api.invalidate)
+  if (!await rig.showMarkers(placed.markers)) return void into.push(`${label}: the markers never reached the scene`)
+  const frame = await drawMarkers(api, api.renderer.domElement)
   if (!frame) return void into.push(`${label}: no frame drew`)
   for (const aim of placed.aims) {
     const pixel = frame.atClient(aim.x, aim.y)
@@ -42,7 +57,7 @@ export async function measureRootArrangement(rig: Rig, arrangementIndex: number,
   const label = `arrangement ${arrangementIndex}`
   const viewport = getCanvasViewport(ROOT_ID)
   const fault = viewportFault(viewport, rig.ownCanvas(), arrangement.fov, cameraDistance)
-  if (fault || !settled) faults.viewport.push(`${label}: ${fault ?? 'camera never refit'}`)
+  if (fault || !settled) faults.viewport.push(`${label}: ${fault ?? `the canvas never took the arrangement box with its camera refit (${rig.canvasFitFault() ?? 'camera off'})`}`)
   if (!viewport) return
   if (viewport.dpr !== window.devicePixelRatio) faults.ratio.push(`${label}: viewport dpr ${viewport.dpr} against window ${window.devicePixelRatio}`)
   const laws = lawFaults(rootLaws(viewport), label)
@@ -51,8 +66,7 @@ export async function measureRootArrangement(rig: Rig, arrangementIndex: number,
   const api = rig.sceneApi.current
   if (!api) return
   await readMarkers(rig, api, viewport, label, faults.marker)
-  rig.setMarkers([])
-  await rig.ctx.frames(2)
+  if (!await rig.showMarkers([])) return void faults.edge.push(`${label}: the markers never left the scene`)
   checkEdges(rig, await drawAndSnapshotRoot(api.renderer, api.invalidate), label, faults.edge)
 }
 

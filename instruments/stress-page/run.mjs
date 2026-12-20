@@ -18,6 +18,12 @@
 //
 // Each case is `<engine>:<section>`, so a fault report says which section on
 // which engine caught it, and that no other section failed beside it.
+//
+// A check the page cannot judge on its adapter prints UNVERIFIED with its
+// reason and fails nothing; it is never counted as a pass. The glass
+// section's pixel checks are unverified on a fallback (software) adapter,
+// such as SwiftShader on a hosted runner, and run in full on a hardware GPU
+// (decisions.md #112).
 
 import { fileURLToPath } from 'node:url'
 import path from 'node:path'
@@ -72,6 +78,7 @@ const chromePath = findChrome()
 if (!chromePath) exitSkip('no Chrome executable found (set CHROME_PATH)')
 
 const cases = []
+const unverified = []
 let browser
 let server
 const deadline = setTimeout(() => {
@@ -83,7 +90,7 @@ const deadline = setTimeout(() => {
 /** Formats one section result as the gate's case. */
 function caseOf(engine, result) {
   if (result.verdict !== 'fail') return { label: `${engine}:${result.id}`, failure: null }
-  const failed = result.checks.filter((check) => !check.pass).map((check) => `${check.name}: ${check.detail}`)
+  const failed = result.checks.filter((check) => check.outcome === 'fail').map((check) => `${check.name}: ${check.detail}`)
   return { label: `${engine}:${result.id}`, failure: failed.join('; ') }
 }
 
@@ -134,10 +141,13 @@ try {
       const record = caseOf(engine, result)
       cases.push(record)
       const frames = result.frames.frames > 0 ? `, longest frame gap ${Math.round(result.frames.longestGapMs)} ms (p95 ${Math.round(result.frames.p95GapMs)})` : ''
-      console.log(`  ${result.verdict.padEnd(4)} ${result.id} in ${Math.round(result.durationMs)} ms${frames}${result.skipped ? ` — ${result.skipped}` : ''}`)
+      console.log(`  ${result.verdict.padEnd(10)} ${result.id} in ${Math.round(result.durationMs)} ms${frames}${result.skipped ? ` — ${result.skipped}` : ''}`)
       for (const check of result.checks) {
-        if (!check.pass) console.log(`       FAIL ${check.name}: ${check.detail}`)
-        else if (printsEveryDetail) console.log(`       pass ${check.name}: ${check.detail}`)
+        if (check.outcome === 'fail') console.log(`       FAIL ${check.name}: ${check.detail}`)
+        else if (check.outcome === 'unverified') {
+          unverified.push(`${engine}:${result.id} ${check.name}`)
+          console.log(`       UNVERIFIED ${check.name}: ${check.detail}`)
+        } else if (printsEveryDetail) console.log(`       pass ${check.name}: ${check.detail}`)
       }
     }
     const pageErrors = errors.filter((message) => message.startsWith('pageerror:'))
@@ -164,4 +174,5 @@ if (failed.length > 0) {
   console.error(`stress-page gate FAILED: ${failed.map((entry) => entry.label).join(', ')}`)
   process.exit(1)
 }
-console.log(`stress-page gate passed: ${cases.length} cases`)
+const unverifiedNote = unverified.length > 0 ? `; UNVERIFIED on this adapter: ${unverified.join(', ')}` : ''
+console.log(`stress-page gate passed: ${cases.length} cases${unverifiedNote}`)

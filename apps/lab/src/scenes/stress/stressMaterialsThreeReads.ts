@@ -47,36 +47,105 @@ export interface MaterialChangeCounter {
   readonly stop: () => void
 }
 
+// Material changes are counted as they are written, not sampled at screen
+// draws: a field that moved twice between two draws reads as one change. On
+// the hosted runner's software adapter a draw after a finish change took up to
+// 4.1 s, so the finish-version-bump fault's version move and the material
+// swap after it fell between the same two draws and the check passed under
+// the fault, while on the M2 it caught it on both engines (2026-12-20).
+// A mesh's state is read in a microtask after the task that wrote it: the
+// library swaps a material and puts it back inside one task (a stand-in look
+// while a pipeline builds, surfaceCompile.ts; one material at a time while
+// compiling, surfaceDrawPipelines.ts), and counting each of those writes
+// failed a clean run with 8–13 changes per mesh on the M2 (2026-12-20).
+/** Makes `key` an own accessor of `target` that calls `onChange` after each write of a different value; the returned function puts the plain field back. */
+function watchField<Owner extends THREE.Material | THREE.Mesh, Key extends keyof Owner>(target: Owner, key: Key, onChange: () => void): () => void {
+  let value = target[key]
+  Object.defineProperty(target, key, {
+    configurable: true,
+    enumerable: true,
+    get: () => value,
+    set: (next: Owner[Key]) => {
+      const changed = next !== value
+      value = next
+      if (changed) onChange()
+    },
+  })
+  return () => {
+    Reflect.deleteProperty(target, key)
+    target[key] = value
+  }
+}
+
 /**
  * Counts, for each mesh of each scene drawn to the canvas, how often its
- * material state changed between screen draws, and times each screen draw.
- * A mesh's first state is read at the first screen draw, so a change made
- * before it is not counted. Read before the render, so what the canvas
- * draws in a mesh's place while it holds it is not counted.
+ * material state changed, and times each screen draw. A mesh is watched from
+ * the first screen draw that reaches it, so a change made before then is not
+ * counted. From then on each task that leaves the state changed counts once:
+ * an assignment of another material, or a write of the material's version,
+ * side or environment.
  */
 export function countMaterialChanges(renderer: Drawing): MaterialChangeCounter {
   const original = renderer.render
   let started = performance.now()
   let screenDraws = 0
   const last = new Map<THREE.Mesh, string>()
+  const holders = new Map<THREE.Material, Set<THREE.Mesh>>()
+  const unwatch: (() => void)[] = []
   let changes = new Map<string, string[]>()
   let lastChangeMs = new Map<string, number>()
   let drawMs: number[] = []
+  const written = new Set<THREE.Mesh>()
+
+  const record = (mesh: THREE.Mesh) => {
+    if (Array.isArray(mesh.material)) return
+    const state = materialState(mesh.material)
+    const before = last.get(mesh)
+    last.set(mesh, state)
+    if (before === undefined || before === state) return
+    const name = mesh.name || `mesh ${mesh.id}`
+    const states = changes.get(name) ?? [before]
+    states.push(state)
+    changes.set(name, states)
+    lastChangeMs.set(name, performance.now() - started)
+  }
+  const recordWritten = () => {
+    written.forEach(record)
+    written.clear()
+  }
+  const wrote = (mesh: THREE.Mesh) => {
+    if (written.size === 0) queueMicrotask(recordWritten)
+    written.add(mesh)
+  }
+  const hold = (material: THREE.Material, mesh: THREE.Mesh) => {
+    let meshes = holders.get(material)
+    if (!meshes) {
+      const watchedBy = new Set<THREE.Mesh>()
+      meshes = watchedBy
+      holders.set(material, watchedBy)
+      const recordHolders = () => watchedBy.forEach(wrote)
+      unwatch.push(watchField(material, 'version', recordHolders), watchField(material, 'side', recordHolders))
+      if ('envMap' in material) unwatch.push(watchField(material, 'envMap', recordHolders))
+    }
+    meshes.add(mesh)
+  }
+  const watchMesh = (mesh: THREE.Mesh) => {
+    if (last.has(mesh) || Array.isArray(mesh.material)) return
+    hold(mesh.material, mesh)
+    unwatch.push(watchField(mesh, 'material', () => {
+      for (const meshes of holders.values()) meshes.delete(mesh)
+      if (!Array.isArray(mesh.material)) hold(mesh.material, mesh)
+      wrote(mesh)
+    }))
+    last.set(mesh, materialState(mesh.material))
+  }
+
   renderer.render = (...args: never[]) => {
     const scene: unknown = args[0]
     const toScreen = renderer.getRenderTarget() === null && scene instanceof THREE.Object3D
     if (toScreen) {
       scene.traverse((object) => {
-        if (!(object instanceof THREE.Mesh) || Array.isArray(object.material)) return
-        const state = materialState(object.material)
-        const before = last.get(object)
-        last.set(object, state)
-        if (before === undefined || before === state) return
-        const name = object.name || `mesh ${object.id}`
-        const states = changes.get(name) ?? [before]
-        states.push(state)
-        changes.set(name, states)
-        lastChangeMs.set(name, performance.now() - started)
+        if (object instanceof THREE.Mesh) watchMesh(object)
       })
     }
     const drawStart = performance.now()
@@ -97,6 +166,8 @@ export function countMaterialChanges(renderer: Drawing): MaterialChangeCounter {
     },
     stop: () => {
       renderer.render = original
+      written.clear()
+      unwatch.splice(0).reverse().forEach((restore) => restore())
     },
   }
 }

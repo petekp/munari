@@ -109,6 +109,15 @@ export async function drawAndSnapshotRoot(
 // within a few display frames on any GPU the gates run on (decisions.md #116).
 const STEP_ATTEMPTS = 30
 
+/** Draws one frame of the manual `/gpu` canvas `canvasId`; false if it never drew. */
+export async function stepGpu(canvasId: string): Promise<boolean> {
+  for (let attempt = 0; attempt < STEP_ATTEMPTS; attempt++) {
+    if (stepGpuFrame(canvasId).stepped) return true
+    await nextFrame()
+  }
+  return false
+}
+
 /** Draws one frame of the manual `/gpu` canvas `canvasId` and copies it; null if it never drew. */
 export async function drawAndSnapshotGpu(canvasId: string, canvas: HTMLCanvasElement): Promise<DeviceFrame | null> {
   for (let attempt = 0; attempt < STEP_ATTEMPTS; attempt++) {

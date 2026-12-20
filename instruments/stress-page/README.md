@@ -6,6 +6,13 @@ engine. The page judges each section from what the library reports and
 prints a pass or a fail for each check. The gate fails when any section
 fails, or when the page throws.
 
+A check the page cannot judge on its WebGPU adapter prints UNVERIFIED with
+its reason. It fails nothing and never counts as a pass. On a fallback
+(software) adapter, such as SwiftShader on a hosted runner, the glass
+section's two pixel checks are unverified, and its registry and presenter
+checks still run. On a hardware GPU, such as m2's Metal adapter, every
+check runs. Pixel verdicts belong on a hardware GPU (decisions.md #112).
+
 Each section exercises one feature or a group of features. Its pressure
 pushes them past normal use: many Surfaces, rapid lift and return, resize
 during a handoff, content that changes mid-capture, a renderer switch while
@@ -40,6 +47,8 @@ nothing else; the storm gives every cell fisheyeLens only from pressure 2.
 `npm run gate:fault -- stress-page finish-version-bump` makes a finish write
 three's own `clearcoat`, so a finish change changes its tile's material
 twice. It must fail materials-three's material-change check on both engines.
+The check counts each write of a mesh's material, version, side or
+environment, so it catches the fault at any frame rate.
 `npm run gate:fault -- stress-page unset-attribute-draws` lets a /gpu draw go
 ahead when its material reads an extra attribute the scene never set. It
 must fail materials-gpu on both engines and nothing else.

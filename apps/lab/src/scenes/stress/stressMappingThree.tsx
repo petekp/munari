@@ -40,8 +40,9 @@ export function Calibrator({ fov, api }: { fov: number; api: RefObject<SceneApi 
   return null
 }
 
-export function Markers({ markers }: { markers: readonly Marker[] }) {
+export function Markers({ markers, inScene }: { markers: readonly Marker[]; inScene: RefObject<readonly Marker[] | null> }) {
   const invalidate = useThree((state) => state.invalidate)
+  useLayoutEffect(() => { inScene.current = markers }, [markers, inScene])
   useEffect(() => { invalidate() }, [markers, invalidate])
   return (
     <>
