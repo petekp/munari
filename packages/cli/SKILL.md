@@ -64,7 +64,7 @@ munari compile         # compiles *.material.ts -> sibling *.material.gen.ts exp
 munari check --deep    # checks manifest freshness, ABI hashes, and TypeGPU warnings
 ```
 
-With no file arguments, both search the current folder for `*.material.ts`. In a Git work tree the search skips what Git ignores; outside one, or without Git, it skips `node_modules`, `dist` and `.git`. A named file is always used.
+With no file arguments, both search the current folder for `*.material.ts`. The search always skips `node_modules`. In a Git work tree it also skips what Git ignores; outside one, or without Git, it skips `dist` and `.git`. A named file is always used.
 
 Import the generated manifest by its camelCased name: `import { customFinishManifest } from './customFinish.material.gen'`.
 

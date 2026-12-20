@@ -108,6 +108,8 @@ function findMaterialFiles(dir) {
   if (listed === null) return walkMaterialFiles(dir).sort()
   const out = []
   for (const relative of listed) {
+    // Installed packages are not the project's source, ignored or not.
+    if (relative.split('/').includes('node_modules')) continue
     const full = path.join(dir, relative)
     // An empty submodule folder lists itself.
     if (full === path.join(dir, './')) continue

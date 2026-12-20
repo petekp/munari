@@ -28,13 +28,15 @@ describe('munari CLI material search', { timeout: 15_000 }, () => {
     write('app/old/stale.material.ts')
     write('.scratch/stale.material.ts')
     write('vendor/inner.material.ts')
+    write('app/node_modules/pkg/installed.material.ts')
+    write('app/node_modules/untracked/installed.material.ts')
     writeFileSync(join(repo, '.gitignore'), '.scratch/\n', 'utf8')
     writeFileSync(join(repo, 'app', '.gitignore'), 'old/\n', 'utf8')
     expect(found(repo)).toContain('.scratch/stale.material.ts')
 
     git('init', '--quiet')
     git('init', '--quiet', 'vendor')
-    git('add', 'app/tracked.material.ts', 'app/deleted.material.ts')
+    git('add', 'app/tracked.material.ts', 'app/deleted.material.ts', 'app/node_modules/pkg/installed.material.ts')
     rmSync(join(repo, 'app', 'deleted.material.ts'))
     // A submodule that was never initialized: a commit in the index and an empty folder.
     git('update-index', '--add', '--cacheinfo', `160000,${'1'.repeat(40)},empty-submodule`)
