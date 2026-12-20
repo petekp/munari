@@ -9,7 +9,7 @@ import { createRoot } from 'react-dom/client'
 import type { ReactNode } from 'react'
 import { Loading, SurfaceCanvas } from '@petepetrash/munari'
 import { createRecord } from './environmentBakeHarness'
-import { FrameOrder, LiveRate, LiveRest, LiveThrow } from './environmentBakeLive'
+import { FrameOrder, LiveGpu, LiveRate, LiveRest, LiveThrow } from './environmentBakeLive'
 import { AfterLoad, DrawnFirst, Released, Reveal, Siblings, StrictOrPlain, Swap } from './environmentBakeClaims'
 import { Pipelines, TextureVariants } from './environmentBakePipelines'
 import { runAtlasMode } from './environmentBakeAtlas'
@@ -36,6 +36,7 @@ function scene(): ReactNode {
     case 'live-rate': return <LiveRate record={record} rate={Number(variant || 20)} loaded={loaded} />
     case 'live-rest': return <LiveRest record={record} loaded={loaded} />
     case 'live-throw': return <LiveThrow record={record} loaded={loaded} />
+    case 'live-gpu': return <LiveGpu record={record} loaded={loaded} />
     case 'frame-order': return <FrameOrder record={record} variant={variant} loaded={loaded} />
     case 'swap': return <Swap record={record} />
     case 'drawn-first': return <DrawnFirst record={record} />

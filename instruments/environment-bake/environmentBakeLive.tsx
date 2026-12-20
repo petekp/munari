@@ -1,5 +1,5 @@
 // Environment bake, live modes — what a live useBakedEnvironment does with
-// time: its rate, its rest, a failing beforeBake, and where its bake falls
+// time: its rate, its GPU share, a failing beforeBake, and where its bake falls
 // in a frame.
 //
 // - live-rate: markChanged every frame of an always canvas at `rate` bakes
@@ -15,14 +15,24 @@
 //   ContactShadows does), or draw it into a target and the target to the
 //   screen (variant=post). Records each bake, whether every frame callback
 //   of its frame had run, and three's frame number.
+// - live-gpu: a scene source whose material costs GPU time, on WebGPU or
+//   (variant=webgl) the WebGL 2 fallback. First it times a cube render of
+//   that scene at the bake's face size with the GPU's timer, read here with
+//   the platform's own queries rather than the library's timer; a bake does
+//   at least that work. Then it bakes live at 60 a second with markChanged
+//   every frame of an always canvas, and records each bake's start. On
+//   WebGL 2 only one timer query runs at a time, so it cannot time a bake
+//   the library is timing.
 //
 // Ownership: these components record; run.mjs judges.
 
-import { useEffect, useMemo, useRef } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useFrame, useThree } from '@react-three/fiber'
 import * as THREE from 'three'
-import { MeshBasicNodeMaterial } from 'three/webgpu'
+import { CubeRenderTarget, MeshBasicNodeMaterial, WebGPURenderer } from 'three/webgpu'
+import { Fn, Loop, float, positionWorld, sin, vec3 } from 'three/tsl'
 import { useBakedEnvironment } from '@petepetrash/munari/advanced'
+import { GPU_BUFFER_USAGE_COPY_DST, GPU_BUFFER_USAGE_COPY_SRC, GPU_BUFFER_USAGE_MAP_READ, GPU_BUFFER_USAGE_QUERY_RESOLVE, GPU_MAP_MODE_READ } from '../../packages/react/src/gpu/gpuConstants'
 import { asRenderer, backendOf, fail, mirrorSphere, solidEquirect, type EnvironmentBakeRecord } from './environmentBakeHarness'
 
 const MEASURE_MS = 3000
@@ -208,4 +218,189 @@ function usePostPass(enabled: boolean): boolean {
     gpu.render(screen, camera)
   }, enabled ? 1 : 0)
   return enabled
+}
+
+// ── GPU share ────────────────────────────────────────────────────────
+
+// Steps of a sine loop per pixel. On m2's Metal the cube render then took
+// 12.3-12.8 ms of GPU time at the fastest of 3, over the live-gpu verdict's
+// 10 ms floor, and a bake 17.5-18.6 ms on WebGPU and 16.5-30.3 ms on
+// WebGL 2 by the library's timer (2026-12-19).
+const HEAVY_WORK_STEPS = 4000
+const HEAVY_FACE_SIZE = 256
+// The window, and the most it may take on SwiftShader, where three bakes at a third of the GPU take seconds.
+const HEAVY_MEASURE_MS = 3000
+const HEAVY_MIN_BAKES = 3
+const HEAVY_LONGEST_MS = 60_000
+
+function gpuHeavyRoom(): THREE.Scene {
+  const scene = new THREE.Scene()
+  const material = new MeshBasicNodeMaterial({ side: THREE.BackSide })
+  material.colorNode = Fn(() => {
+    const value = float(0).toVar()
+    Loop(HEAVY_WORK_STEPS, ({ i }) => {
+      value.addAssign(sin(positionWorld.x.mul(float(i)).add(value)).mul(0.001))
+    })
+    return vec3(value.abs(), 0.5, 0.5)
+  })()
+  scene.add(new THREE.Mesh(new THREE.SphereGeometry(5, 32, 16), material))
+  return scene
+}
+
+// A cube render's GPU milliseconds, from the GPU's timer, or null when the sample is unusable.
+type TimedRender = () => Promise<number | null>
+
+// A cube render opens one pass per face.
+const CALIBRATION_MAX_PASSES = 16
+
+// The time at least one interval covers. A bake's passes overlap on the GPU,
+// so their sum overcounts it (platform.md #54).
+function coveredMs(intervals: [number, number][]): number {
+  let total = 0
+  let runOpened = 0
+  let runClosed = -Infinity
+  for (const [opened, closed] of [...intervals].sort((a, b) => a[0] - b[0])) {
+    if (opened > runClosed) {
+      if (Number.isFinite(runClosed)) total += runClosed - runOpened
+      runOpened = opened
+      runClosed = closed
+    } else runClosed = Math.max(runClosed, closed)
+  }
+  return Number.isFinite(runClosed) ? total + runClosed - runOpened : total
+}
+
+function timeCubeRender(renderer: WebGPURenderer, render: () => void): TimedRender | null {
+  const { backend } = renderer
+  if ('device' in backend && backend.device instanceof GPUDevice) {
+    const device = backend.device
+    if (!device.features.has('timestamp-query')) return null
+    return () => {
+      const querySet = device.createQuerySet({ type: 'timestamp', count: CALIBRATION_MAX_PASSES * 2 })
+      const bytes = CALIBRATION_MAX_PASSES * 16
+      const resolved = device.createBuffer({ size: bytes, usage: GPU_BUFFER_USAGE_QUERY_RESOLVE | GPU_BUFFER_USAGE_COPY_SRC })
+      const read = device.createBuffer({ size: bytes, usage: GPU_BUFFER_USAGE_COPY_DST | GPU_BUFFER_USAGE_MAP_READ })
+      let passes = 0
+      const stamped = <Descriptor extends GPURenderPassDescriptor | GPUComputePassDescriptor>(descriptor: Descriptor): Descriptor => {
+        if (passes >= CALIBRATION_MAX_PASSES) throw new Error(`the cube render opened more than ${CALIBRATION_MAX_PASSES} passes`)
+        const pass = passes++
+        return { ...descriptor, timestampWrites: { querySet, beginningOfPassWriteIndex: 2 * pass, endOfPassWriteIndex: 2 * pass + 1 } }
+      }
+      const createCommandEncoder = device.createCommandEncoder
+      device.createCommandEncoder = (descriptor) => {
+        const encoder = createCommandEncoder.call(device, descriptor)
+        const beginRenderPass = encoder.beginRenderPass.bind(encoder)
+        const beginComputePass = encoder.beginComputePass.bind(encoder)
+        encoder.beginRenderPass = (pass) => beginRenderPass(stamped(pass))
+        encoder.beginComputePass = (pass) => beginComputePass(stamped(pass ?? {}))
+        return encoder
+      }
+      try {
+        render()
+      } finally {
+        device.createCommandEncoder = createCommandEncoder
+      }
+      const closing = device.createCommandEncoder()
+      closing.resolveQuerySet(querySet, 0, passes * 2, resolved, 0)
+      closing.copyBufferToBuffer(resolved, 0, read, 0, passes * 16)
+      device.queue.submit([closing.finish()])
+      return read.mapAsync(GPU_MAP_MODE_READ, 0, passes * 16).then(() => {
+        const stamps = new BigUint64Array(read.getMappedRange(0, passes * 16))
+        const intervals: [number, number][] = []
+        for (let pass = 0; pass < passes; pass++) {
+          const opened = stamps[2 * pass]
+          const closed = stamps[2 * pass + 1]
+          if (opened !== undefined && closed !== undefined && opened > 0n && closed >= opened) intervals.push([Number(opened) / 1e6, Number(closed) / 1e6])
+        }
+        read.unmap()
+        querySet.destroy()
+        resolved.destroy()
+        read.destroy()
+        return passes > 0 && intervals.length === passes ? coveredMs(intervals) : null
+      })
+    }
+  }
+  if ('gl' in backend && backend.gl instanceof WebGL2RenderingContext) {
+    const { gl } = backend
+    const ext = gl.getExtension('EXT_disjoint_timer_query_webgl2')
+    if (!ext) return null
+    return () => {
+      const query = gl.createQuery()
+      gl.beginQuery(ext.TIME_ELAPSED_EXT, query)
+      render()
+      gl.endQuery(ext.TIME_ELAPSED_EXT)
+      return new Promise((resolve) => {
+        const poll = () => {
+          if (!gl.getQueryParameter(query, gl.QUERY_RESULT_AVAILABLE)) return void setTimeout(poll, 1)
+          const disjoint = gl.getParameter(ext.GPU_DISJOINT_EXT) === true
+          const elapsedNs = Number(gl.getQueryParameter(query, gl.QUERY_RESULT))
+          gl.deleteQuery(query)
+          resolve(disjoint ? null : elapsedNs / 1e6)
+        }
+        setTimeout(poll, 0)
+      })
+    }
+  }
+  return null
+}
+
+// Cube renders timed before the live bakes start; the verdict takes the fastest.
+const HEAVY_CALIBRATION_RENDERS = 3
+
+export function LiveGpu({ record, loaded }: { record: EnvironmentBakeRecord; loaded: () => number | null }) {
+  const room = useMemo(gpuHeavyRoom, [])
+  const gl = useThree((state) => state.gl)
+  const calibration = useRef<{ timed: TimedRender | null; waiting: boolean; samples: number } | null>(null)
+  const [calibrated, setCalibrated] = useState(false)
+  const cube = useMemo(() => {
+    const target = new CubeRenderTarget(HEAVY_FACE_SIZE)
+    return { target, camera: new THREE.CubeCamera(0.1, 100, target) }
+  }, [])
+  useEffect(() => () => cube.target.dispose(), [cube])
+  useFrame(() => {
+    if (calibrated) return
+    const renderer = asRenderer(gl)
+    calibration.current ??= { timed: timeCubeRender(renderer, () => cube.camera.update(renderer, room)), waiting: false, samples: 0 }
+    const state = calibration.current
+    if (!state.timed) return fail(record, new Error('the renderer has no GPU timer to calibrate with'))
+    if (state.waiting) return
+    state.waiting = true
+    state.timed().then((gpuMs) => {
+      state.waiting = false
+      if (gpuMs !== null) {
+        state.samples += 1
+        record.events.push({ k: 'calibration', gpuMs })
+      }
+      if (state.samples >= HEAVY_CALIBRATION_RENDERS) setCalibrated(true)
+    }, (error) => fail(record, error))
+  })
+  return calibrated ? <LiveGpuBakes record={record} loaded={loaded} room={room} /> : null
+}
+
+function LiveGpuBakes({ record, loaded, room }: { record: EnvironmentBakeRecord; loaded: () => number | null; room: THREE.Scene }) {
+  const sphere = useMemo(mirrorSphere, [])
+  const startedAt = useRef<number | null>(null)
+  const control = useBakedEnvironment({ kind: 'scene', scene: room }, {
+    faceSize: HEAVY_FACE_SIZE,
+    live: { maxBakesPerSecond: 60 },
+    beforeBake: () => {
+      startedAt.current = performance.now()
+    },
+    afterBake: () => {
+      const start = startedAt.current
+      startedAt.current = null
+      if (start !== null) record.events.push({ k: 'bake', start })
+    },
+    onError: (error) => fail(record, error),
+  })
+  const firstFrame = useRef<number | null>(null)
+  useFrame(({ gl }) => {
+    record.backend = backendOf(asRenderer(gl))
+    control.markChanged()
+    if (loaded() === null) return
+    firstFrame.current ??= performance.now()
+    const elapsed = performance.now() - firstFrame.current
+    const bakes = record.events.filter((event) => event.k === 'bake').length
+    if ((elapsed > HEAVY_MEASURE_MS && bakes >= HEAVY_MIN_BAKES) || elapsed > HEAVY_LONGEST_MS) record.done = true
+  })
+  return <primitive object={sphere} />
 }

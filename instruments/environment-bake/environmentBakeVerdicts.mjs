@@ -2,9 +2,12 @@
 // failure lines. run.mjs loads the page; this module judges what it
 // recorded, so each check reads beside the observations it needs.
 //
-// Ownership: main.tsx and its mode modules record; this module judges.
+// Ownership: main.tsx and its mode modules record; this module judges,
+// with liveBakeVerdicts.mjs for the live modes.
 
 import { compareImages } from '../colorDifference.mjs'
+import { frameOrder, liveGpu, liveRate, liveRest, liveThrow } from './liveBakeVerdicts.mjs'
+import { of } from './recordEvents.mjs'
 
 // The sphere row the atlas mode renders: five discs of radius 0.45 world
 // units, 64 px per unit, centred 64 px apart on a 320 × 64 canvas. The
@@ -21,8 +24,6 @@ const inDisc = (pixel) => {
 // The parity bar for a bake and for a scene's move onto it (decisions.md #135).
 const PARITY_MEAN = 1
 const PARITY_MAX = 2
-
-const of = (record, kind) => record.events.filter((event) => event.k === kind)
 
 function atlasDimensions(record) {
   const events = of(record, 'dimensions')
@@ -99,71 +100,6 @@ function atlas(record, log) {
     ...atlasState(record),
     ...atlasAbort(record, log),
   ]
-}
-
-const WARMUP_MS = 500
-const MEASURE_MS = 3000
-
-function liveRate(record, log, rate) {
-  const inWindow = (event) => event.t >= WARMUP_MS && event.t < WARMUP_MS + MEASURE_MS
-  const frames = of(record, 'frame').filter(inWindow).length / (MEASURE_MS / 1000)
-  const bakes = of(record, 'bake').filter(inWindow).length / (MEASURE_MS / 1000)
-  const expected = Math.min(rate, frames)
-  log(`asked ${rate}/s: ${bakes.toFixed(2)} bakes/s at ${frames.toFixed(1)} frames/s, expected ${expected.toFixed(2)}`)
-  if (frames < 20) return [`the canvas drew ${frames.toFixed(1)} frames/s, too few to measure a rate`]
-  return Math.abs(bakes - expected) > 1 ? [`${bakes.toFixed(2)} bakes/s, expected ${expected.toFixed(2)} ±1`] : []
-}
-
-function liveRest(record, log) {
-  const failures = []
-  const [start] = of(record, 'changes-start')
-  const [stream] = of(record, 'stream-end')
-  const [end] = of(record, 'changes-end')
-  if (!start || !stream) return ['the changes never ran']
-  if (!end) return ['the last change of the stream was not baked: nothing baked after the changes stopped']
-  const during = of(record, 'bake').filter((event) => event.t >= start.t && event.t <= stream.t)
-  const after = of(record, 'bake').filter((event) => event.t > end.t)
-  const lastBake = after.at(-1) ?? during.at(-1)
-  const settled = (lastBake?.t ?? end.t) + 250
-  const restFrames = of(record, 'frame').filter((event) => event.t > settled)
-  const streamFrames = of(record, 'frame').filter((event) => event.t >= start.t && event.t <= stream.t)
-  log(`${during.length} bakes in 1 s of changes at 100/s, ${after.length} after, in ${streamFrames.length} frames; last bake saw change ${lastBake?.change}, final ${end.change}; ${restFrames.length} frames at rest`)
-  if (during.length > 22) failures.push(`${during.length} bakes in one second at 20/s`)
-  if (during.length < 15) failures.push(`${during.length} bakes in one second of changes at 20/s`)
-  if (!lastBake || lastBake.change !== end.change) failures.push(`the last change (${end.change}) was not baked; the last bake saw ${lastBake?.change}`)
-  if (after.length > 1) failures.push(`${after.length} bakes after the changes stopped`)
-  if (restFrames.length > 0) failures.push(`${restFrames.length} frames at rest`)
-  // A demand canvas draws the frame that bakes and no other: a bake that asked for a frame drew about two per bake.
-  if (streamFrames.length > 1.5 * during.length + 2) failures.push(`${streamFrames.length} frames for ${during.length} bakes on a demand canvas`)
-  return failures
-}
-
-function liveThrow(record, log) {
-  const errors = of(record, 'error')
-  const bakes = of(record, 'bake')
-  const firstError = errors[0]?.t ?? Infinity
-  const restFrames = of(record, 'frame').filter((event) => event.t > firstError + 250)
-  log(`${errors.length} errors, ${bakes.length} bakes, ${restFrames.length} frames after the error`)
-  const failures = []
-  if (errors.length !== 1) failures.push(`${errors.length} errors reported, expected 1`)
-  if (bakes.length > 0) failures.push(`${bakes.length} bakes completed with a throwing beforeBake`)
-  if (restFrames.length > 0) failures.push(`${restFrames.length} frames after the error`)
-  return failures
-}
-
-function frameOrder(record, log) {
-  const frames = of(record, 'frame').map((event) => event.frame)
-  const judged = frames.slice(10)
-  const bakes = of(record, 'bake')
-  const early = bakes.filter((event) => event.callbacksRan !== 2)
-  const perFrame = judged.map((frame) => bakes.filter((event) => event.frame === frame).length)
-  const wrong = judged.filter((_, index) => perFrame[index] !== 1)
-  log(`${bakes.length} bakes over ${frames.length} recorded frames; ${early.length} before a frame callback ran; frames without exactly one bake: ${wrong.length}`)
-  const failures = []
-  if (early.length > 0) failures.push(`${early.length} bakes ran before the frame's callbacks (first saw ${early[0].callbacksRan} of 2)`)
-  if (wrong.length > 0) failures.push(`${wrong.length} of ${judged.length} frames without exactly one bake, first frame ${wrong[0]}`)
-  if (of(record, 'onLoaded').length !== 1) failures.push('<Loading> did not complete')
-  return failures
 }
 
 // ── claims ───────────────────────────────────────────────────────────
@@ -300,6 +236,7 @@ export function judge(mode, record, built, log) {
     case 'live-rate': return [...page, ...liveRate(record, log, Number(variant))]
     case 'live-rest': return [...page, ...liveRest(record, log)]
     case 'live-throw': return [...page, ...liveThrow(record, log)]
+    case 'live-gpu': return [...page, ...liveGpu(record, log)]
     case 'frame-order': return [...page, ...frameOrder(record, log)]
     case 'swap': return [...page, ...sequence(record, log, ['blue', 'red', 'green'], 'green')]
     case 'drawn-first': return [...page, ...sequence(record, log, ['red', 'green'], 'green')]

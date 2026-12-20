@@ -25,6 +25,7 @@ const GATES = {
   'frame-pacing': () => import('./gpu-runtime/framePacingFaults.mjs'),
   'finish-body': () => import('./finish-body/faults.mjs'),
   consumer: () => import('./consumer-smoke/faults.mjs'),
+  'environment-bake': () => import('./environment-bake/faults.mjs'),
   'input-regions': () => import('./input-regions/faults.mjs'),
   'gpu-pad-transitions': () => import('./gpu-pad/transitionFaults.mjs'),
   'lab-interactions': () => import('./lab-interactions/faults.mjs'),

@@ -8,7 +8,9 @@
 //
 // Without WebGPU the page proves nothing: it fails under
 // STRICT_CAPABILITY=1 and otherwise prints SKIP. ENV_BAKE_MODES=<list>
-// runs some modes; a mode's variant follows a colon.
+// runs some modes; a mode's variant follows a colon. ENV_BAKE_FAULT=<name>
+// serves a deliberate fault from sourcePatches.mjs (faults.mjs lists them),
+// and FAULT_REPORT=<path> writes each mode's failures for faultRun.mjs.
 
 import { fileURLToPath } from 'node:url'
 import path from 'node:path'
@@ -16,14 +18,19 @@ import path from 'node:path'
 import { createServer } from 'vite'
 import { WEBGPU_CHROME_ARGS } from '../webgpuChrome.mjs'
 import { findChrome, launchChrome } from '../findChrome.mjs'
+import { writeFaultReport } from '../faultReport.mjs'
+import { sourcePatchPlugin } from '../sourcePatches.mjs'
 import { judge } from './environmentBakeVerdicts.mjs'
+import { servedFault } from './faults.mjs'
+import { sourcePatches } from './sourcePatches.mjs'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 const repoRoot = path.resolve(here, '..', '..')
 const strict = process.env.STRICT_CAPABILITY === '1'
+const fault = servedFault()
 const ALL_MODES = [
   'atlas', 'atlas:webgl',
-  'live-rate:20', 'live-rate:45', 'live-rest', 'live-throw',
+  'live-rate:20', 'live-rate:45', 'live-rest', 'live-throw', 'live-gpu', 'live-gpu:webgl',
   'frame-order:contact', 'frame-order:post',
   'swap', 'drawn-first', 'siblings', 'siblings:fail', 'siblings:late',
   'strict', 'plain', 'released', 'reveal', 'after-load',
@@ -64,6 +71,8 @@ const deadline = setTimeout(() => {
 let server
 let browser
 const failures = []
+// Each mode run, with its failures joined, or null when it passed.
+const cases = []
 const pipelineCounts = {}
 let skipped = false
 try {
@@ -71,6 +80,7 @@ try {
     configFile: false,
     root: here,
     logLevel: 'warn',
+    plugins: [sourcePatchPlugin('environment-bake', sourcePatches, () => ({ fault }))],
     resolve: {
       alias: {
         '@munari/core': path.join(repoRoot, 'packages', 'core', 'src', 'index.ts'),
@@ -111,7 +121,9 @@ try {
       await page.waitForFunction(() => window.__environmentBake?.done === true, { timeout: MODE_TIMEOUT_MS })
     } catch (error) {
       const partial = await page.evaluate(() => window.__environmentBake ? { events: window.__environmentBake.events.length, errors: window.__environmentBake.errors } : null).catch(() => null)
-      failures.push(`${mode}: no result (${error.message}); recorded ${JSON.stringify(partial)}; page problems: ${problems.join(' | ') || 'none'}`)
+      const failure = `no result (${error.message}); recorded ${JSON.stringify(partial)}; page problems: ${problems.join(' | ') || 'none'}`
+      failures.push(`${mode}: ${failure}`)
+      cases.push({ label: mode, failure })
       await page.close()
       continue
     }
@@ -120,8 +132,11 @@ try {
     await page.close()
     const expected = variant === 'webgl' ? 'webgl2' : 'webgpu'
     if (record.backend !== expected) {
-      if (strict || expected === 'webgl2') failures.push(`${mode}: backend ${record.backend}, expected ${expected}${strict ? ' (STRICT_CAPABILITY=1)' : ''}`)
-      else skipped = true
+      const failure = `backend ${record.backend}, expected ${expected}${strict ? ' (STRICT_CAPABILITY=1)' : ''}`
+      if (strict || expected === 'webgl2') {
+        failures.push(`${mode}: ${failure}`)
+        cases.push({ label: mode, failure })
+      } else skipped = true
       log(`backend ${record.backend}, nothing measured`)
       continue
     }
@@ -129,6 +144,7 @@ try {
     const found = judge(mode, record, built, log)
     if (problems.length > 0) found.push(`page problems: ${problems.join(' | ')}`)
     failures.push(...found.map((failure) => `${mode}: ${failure}`))
+    cases.push({ label: mode, failure: found.length ? found.join('; ') : null })
     log(found.length ? `${found.length} failure(s)` : 'pass')
   }
   // StrictMode's discarded mount must build nothing a plain mount does not.
@@ -142,6 +158,7 @@ try {
   await server?.close()
 }
 
+writeFaultReport(fault, cases)
 if (failures.length > 0) {
   for (const failure of failures) console.error(`FAIL ${failure}`)
   process.exit(1)
