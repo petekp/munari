@@ -77,11 +77,14 @@ export interface SurfaceRuntime<T> {
   readiness: SurfaceReadiness
   /** The capture read a lift waits for before its content counts as current. */
   askRead: number
-  /** What the reader sees: the page copy, the scene, or null for a Surface with no page slot that the scene has not drawn. */
-  presented: SurfaceViewPresentation
+  /**
+   * What the reader sees: the page copy, the scene, or null for a Surface with no page slot that the scene has not
+   * drawn. Read from `pageHeld` and `exclusive`, so it holds whether or not the DOM hold could run.
+   */
+  presentation(): SurfaceViewPresentation
   /** The presentation `onPresentationChange` last reported. */
   reported: SurfaceViewPresentation
-  /** Reports `presented` to `onPresentationChange` when it differs from the last report and the Surface is mounted. */
+  /** Reports `presentation()` to `onPresentationChange` when it differs from the last report and the Surface is mounted. */
   reportPresentation(): void
   refusal: SurfaceStatusCode | null
   /** The kept copy an ElementSurface draws through this runtime; null for a Surface's own content. */

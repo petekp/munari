@@ -67,3 +67,49 @@ it.each([true, false])('stops reporting a transition once a driverless lift reac
     internal.setEngine(null)
   }
 })
+
+it.each([
+  ['an engine', true],
+  ['no engine yet', false],
+])('reports the presentation that follows an exclusive change while the Surface rests on the page, with %s', async (_label, withEngine) => {
+  const canvasId = `exclusive-at-rest-${String(withEngine)}`
+  const host = getOrCreateGpuHost(canvasId)
+  const internal = hostInternals.get(host)
+  if (!internal) throw new Error('Missing test canvas')
+  if (withEngine) {
+    // SAFETY: only `renderer` truthiness and `device` identity are needed by mocked engine methods.
+    host.renderer = {} as NonNullable<typeof host.renderer>
+    internal.setRendererStatus('ready')
+    internal.setEngine(makeCrossingTestEngine({ onUpload() {}, uploaded: () => false, uploadedGen: () => -1, uploadedRead: () => -1 }))
+  }
+  const statuses: SurfaceStatus[] = []
+  const presentations: (string | null)[] = []
+  const render = (root: Root, exclusive: boolean) => root.render(createElement(Surface, {
+    canvasId, inScene: false, exclusive, size: [200, 120],
+    onStatusChange: status => statuses.push(status),
+    onPresentationChange: presentation => presentations.push(presentation),
+  }, createElement('div', null, 'Sheet')))
+  try {
+    const container = document.createElement('div')
+    document.body.append(container)
+    const root = createRoot(container)
+    roots.push(root)
+    flushSync(() => render(root, true))
+    await Promise.resolve()
+    expect(statuses.at(-1)?.presentation).toBe('page')
+    flushSync(() => render(root, false))
+    await Promise.resolve()
+    await Promise.resolve()
+    expect(statuses.at(-1)?.presentation).toBe(null)
+    expect(presentations.at(-1)).toBe(null)
+    flushSync(() => render(root, true))
+    await Promise.resolve()
+    await Promise.resolve()
+    expect(statuses.at(-1)?.presentation).toBe('page')
+    expect(presentations.at(-1)).toBe('page')
+  } finally {
+    host.renderer = null
+    internal.setRendererStatus('canvas-missing')
+    internal.setEngine(null)
+  }
+})

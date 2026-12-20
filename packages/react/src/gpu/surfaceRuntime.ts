@@ -26,7 +26,6 @@ import { createLandingWait } from './landingWait'
 import { crossingUnsettled, materialRefusal } from './surfaceStatus'
 import { createSurfaceGpuState, createSurfaceHoldState, releaseHeldPage } from './surfaceResources'
 import type { SurfaceRenderInputs, SurfaceRuntime } from './surfaceRuntimeTypes'
-import type { SurfaceViewPresentation } from '../primitives/surface/surfaceStatus'
 
 let tokenSeq = 1
 
@@ -221,12 +220,14 @@ export function createSurfaceRuntime<T>(id: string, inputs: SurfaceRenderInputs<
   }
 
   // Moves the content where the crossing puts it and publishes the presentation.
-  // False when the Surface has no capture root or engine to hold it with.
+  // False when the Surface has no capture root or engine to hold it with; the presentation is published either way.
   const holdDom = (): boolean => {
     const { captureRoot, host, props } = surface.inputs
     const engine = surface.engine
-    if (!captureRoot || !engine) return false
-    const nextPres: SurfaceViewPresentation = surface.pageHeld ? (props.exclusive ? 'page' : null) : 'scene'
+    if (!captureRoot || !engine) {
+      reportPresentationAfterRender()
+      return false
+    }
     engine.syncSurfaceDomHold({
       host,
       phase: surface.crossing.phase,
@@ -246,12 +247,15 @@ export function createSurfaceRuntime<T>(id: string, inputs: SurfaceRenderInputs<
       stopMotion: surface.copy?.motionStop() ?? null,
       rescale: () => syncCaptureScale(surface.source, host, surface.props),
     })
-    if (nextPres === surface.presented) return true
-    surface.presented = nextPres
-    const internal = hostInternals.get(host)
+    reportPresentationAfterRender()
+    return true
+  }
+
+  const reportPresentationAfterRender = () => {
+    if (surface.presentation() === surface.reported) return
+    const internal = hostInternals.get(surface.inputs.host)
     if (internal) internal.deferPostRender(surface.reportPresentation)
     else surface.reportPresentation()
-    return true
   }
 
   const surface: SurfaceRuntime<T> = {
@@ -265,7 +269,7 @@ export function createSurfaceRuntime<T>(id: string, inputs: SurfaceRenderInputs<
     identity: surfaceUnclaimed(),
     readiness: readinessAtBirth(),
     askRead: 0,
-    presented: inputs.props.exclusive ? 'page' : null,
+    presentation: () => surface.pageHeld ? (surface.props.exclusive ? 'page' : null) : 'scene',
     reported: inputs.props.exclusive ? 'page' : null,
     refusal: null,
     copy: null,
@@ -333,7 +337,7 @@ export function createSurfaceRuntime<T>(id: string, inputs: SurfaceRenderInputs<
     },
 
     reportPresentation: () => {
-      const next = surface.presented
+      const next = surface.presentation()
       if (!surface.mounted || next === surface.reported) return
       surface.reported = next
       surface.props.onPresentationChange?.(next)

@@ -119,7 +119,7 @@ export function useSurfaceView<TUniforms = Record<string, never>>({
   const readStatus = useCallback((): SurfaceStatusObservation => {
     return {
       requested: inScene,
-      presentation: surface.presented,
+      presentation: surface.presentation(),
       sceneReady: readinessSettled(surface.readiness),
       isTransitioning: surface.transitioning(),
       refusal: surface.refusal,
@@ -170,7 +170,7 @@ export function useSurfaceView<TUniforms = Record<string, never>>({
 
   useIsoEffect(() => {
     surface.syncDomHold()
-  }, [surface, holdEl])
+  }, [surface, holdEl, exclusive])
 
   useIsoEffect(() => {
     if (Object.is(prevRefreshKeyRef.current, refreshKey)) return

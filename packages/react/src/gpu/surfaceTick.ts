@@ -129,7 +129,7 @@ function updateSurfacePose<TUniforms>(
     progress,
     easedProgress,
     phase: crossing.phase,
-    presentation: surface.presented,
+    presentation: surface.presentation(),
     size,
     chrome: surface.gpu.upload.chrome,
     geometry: geo,
