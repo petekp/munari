@@ -145,7 +145,7 @@ export function LiveThrow({ record, loaded }: { record: EnvironmentBakeRecord; l
 // ── frame order ──────────────────────────────────────────────────────
 
 const FRAME_ORDER_FRAMES = 120
-// The most the page waits for its judged frames to bake, inside run.mjs's 90 s for a mode.
+// The most the page waits for its judged frames to bake, inside run.mjs's 180 s for a mode.
 const FRAME_ORDER_LONGEST_MS = 30_000
 
 export function FrameOrder({ record, variant, loaded }: { record: EnvironmentBakeRecord; variant: string; loaded: () => number | null }) {

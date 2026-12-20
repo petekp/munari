@@ -37,10 +37,11 @@ const ALL_MODES = [
   'pipelines:scene', 'pipelines:texture', 'pipelines:static', 'variants', 'variants:webgl',
 ]
 const modes = process.env.ENV_BAKE_MODES ? process.env.ENV_BAKE_MODES.split(',') : ALL_MODES
-// The atlas mode bakes eight 256 faces beside three's own, which SwiftShader
-// draws on the CPU: 31.6-35.7 s limited to 4 CPUs in an amd64 container,
-// Chrome 159 (m2, 2026-12-18), past the 30 s it had when gpu-gates first ran it.
-const MODE_TIMEOUT_MS = 90_000
+// The live-gpu modes run about 14.5 of three's bakes end to end: 49 s at a
+// 3.4 s bake and 70 s at a 4.8 s bake on CI's SwiftShader (runs 50636440719,
+// 50611832445, 2026-12-20), and CI's bake time varied 1.4 times between those
+// runs. 180 s holds a bake up to about 12 s.
+const MODE_TIMEOUT_MS = 180_000
 const DEADLINE_MS = 60_000 + modes.length * MODE_TIMEOUT_MS
 // WEBGPU_CHROME_ARGS forces SwiftShader on Linux, which draws on the CPU.
 // These cases need hardware timing, and on CI's pinned Chrome in an amd64

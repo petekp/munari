@@ -7,8 +7,9 @@
 // at least that work. Then it bakes live at 60 a second with markChanged
 // every frame of an always canvas, and records each bake's start. Once
 // the live bakes stop, it times three's bake again, so a stretch where
-// the GPU ran slow cannot set the count alone: on SwiftShader one run's
-// calibration took 1.2 times its live bakes (2026-12-20). On WebGL 2 only
+// the GPU ran slow cannot set the count alone: on SwiftShader, calibrating
+// before the live bakes alone came to 1.17-1.21 times the library's pacing
+// interval in 3 of 60 readings (2026-12-20). On WebGL 2 only
 // one timer query runs at a time, so it cannot time a bake the library is
 // timing.
 //
@@ -32,10 +33,10 @@ const HEAVY_FACE_SIZE = 256
 // The window, and the most it may take on SwiftShader, where three bakes at a third of the GPU take seconds.
 const HEAVY_MEASURE_MS = 3000
 const HEAVY_MIN_BAKES = 3
-// The longest the live bakes run, so both calibrations fit inside run.mjs's
-// 90 s for a mode. In the container the live bakes ran at most 34 s and each
-// calibration at most 13 s (2026-12-20).
-const HEAVY_LONGEST_MS = 50_000
+// The longest the live bakes run. At a third of the GPU, 3 live bakes take
+// about 7 bake costs, so this holds a bake up to about 14 s, past the 12 s
+// that run.mjs's 180 s for a mode holds with both calibrations.
+const HEAVY_LONGEST_MS = 100_000
 
 function gpuHeavyRoom(): THREE.Scene {
   const scene = new THREE.Scene()
