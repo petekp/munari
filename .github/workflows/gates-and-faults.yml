@@ -77,6 +77,20 @@ jobs:
         if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
         env:
           DEGRADED_RENDERER: '1'
+      # Every public demo in a Chrome with no GPU process: no WebGPU adapter
+      # and no WebGL 2. Each fault must fail the demos faults.mjs names.
+      - run: npm run gate:no-gpu
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+        timeout-minutes: 10
+      - run: npm run gate:fault -- no-gpu start-refusal-unreported
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+        timeout-minutes: 10
+      - run: npm run gate:fault -- no-gpu canvas-refusal-unregistered
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+        timeout-minutes: 10
+      - run: npm run gate:fault -- no-gpu refused-canvas-covers-page
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+        timeout-minutes: 10
 
   # gate:genie-duplicate records the genie restore and a title-bar drag with
   # BeginFrame control, as gate:genie-shadow does. It gets its own runner

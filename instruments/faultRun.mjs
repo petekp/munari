@@ -31,6 +31,7 @@ const GATES = {
   'gpu-pad-transitions': () => import('./gpu-pad/transitionFaults.mjs'),
   'lab-interactions': () => import('./lab-interactions/faults.mjs'),
   'lifting-pointer': () => import('./lifting-pointer/faults.mjs'),
+  'no-gpu': () => import('./no-gpu/faults.mjs'),
   'stress-page': () => import('./stress-page/faults.mjs'),
 }
 
