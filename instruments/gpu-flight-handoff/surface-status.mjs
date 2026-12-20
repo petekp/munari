@@ -31,8 +31,8 @@ const browser = await launchChrome({
 })
 
 // The status both entries report has these eight fields (decisions.md #117).
-const STATUS_FIELDS = ['engine', 'isTransitioning', 'presentation', 'reason', 'requestedInScene', 'sceneReady', 'supported', 'waitingFor']
-// The fields a scenario pins; sceneReady, isTransitioning and engine follow timing and the installed engine.
+const STATUS_FIELDS = ['copyBehind', 'engine', 'isTransitioning', 'presentation', 'reason', 'requestedInScene', 'sceneReady', 'supported', 'waitingFor']
+// The fields a scenario pins; sceneReady, isTransitioning, copyBehind and engine follow timing and the installed engine.
 const facts = ({ requestedInScene, presentation, supported, reason, waitingFor }) => ({ requestedInScene, presentation, supported, reason, waitingFor })
 const status = (requestedInScene, presentation, { reason = null, waitingFor = null } = {}) =>
   ({ requestedInScene, presentation, supported: reason === null, reason, waitingFor })
