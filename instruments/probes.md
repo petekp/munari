@@ -46,6 +46,7 @@ What each probe and gate under `instruments/` checks, and how to run it. [The in
 - [texture-uploads](texture-uploads/README.md)
 - [degraded](degraded/README.md)
 - [lab-interactions](lab-interactions/README.md)
+- [demo-controls](demo-controls/run.mjs). Run `npm run gate:demo-controls` to check the main controls of each public demo, listed in [controls.mjs](demo-controls/controls.mjs), on both capture engines at 1280 x 800 and on a 390 x 844 touch phone. Each control must take the pointer at its centre and across at least 24 px each way (WCAG 2.5.8), found by moving a real pointer out from the centre, and Tab must reach it. A demo in the catalogue with no entry fails. `npm run gate:fault -- demo-controls small-grip` and `untabbable` are its deliberate faults. It does not check that a key operates the control.
 - [home-stage](home-stage/README.md)
 - [genie-film-reorder](genie-drain/README.md)
 - [lifting-pointer](lifting-pointer/README.md)
