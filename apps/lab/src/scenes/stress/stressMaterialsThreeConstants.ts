@@ -33,6 +33,12 @@ export const CORNER_PROBE_INSET = 3
 export const READY_LIMIT_MS = 15_000
 export const SETTLE_LIMIT_MS = 15_000
 export const PIPELINE_LIMIT_MS = 10_000
+// How long a calm change's replaced materials may take to draw. The hosted
+// runner's longest frame gap in this section reached 5.2 s (CI run
+// 50690414036), and one limit on top of the section's 12.5-13.5 s clean run
+// there stays inside its 30 s limit, so a change that never lands fails its
+// own check (2026-12-20).
+export const LAND_LIMIT_MS = 10_000
 // Half-transparent white over black. The page composites it as 128; the
 // unconverted path landed it as 88 (#72). Six levels is below half that gap
 // and above the 2 levels of rounding #5 measures on encoded color.

@@ -7,8 +7,8 @@
 import type { WebGPURenderer } from 'three/webgpu'
 import { nextFrame, type StressSectionProps } from './stressHarness'
 import {
-  BLANK_BELOW, CALM_CHANGES, CALM_PAUSE_MS, CORNER_PROBE_INSET, FAINT_LEVELS, FINISH_MIN_DISTANCE, LAND_TOLERANCE,
-  lookAt, MASKED, READY_LIMIT_MS, SETTLE_LIMIT_MS, SWITCH_EVERY_FRAMES, TILE_SIZE, TRANSLUCENT_LAND,
+  BLANK_BELOW, CALM_CHANGES, CALM_PAUSE_MS, CORNER_PROBE_INSET, FAINT_LEVELS, FINISH_MIN_DISTANCE, LAND_LIMIT_MS, LAND_TOLERANCE,
+  type Look, lookAt, MASKED, READY_LIMIT_MS, SETTLE_LIMIT_MS, SWITCH_EVERY_FRAMES, TILE_SIZE, TRANSLUCENT_LAND,
 } from './stressMaterialsThreeConstants'
 import {
   brightest, countBlockingBuilds, countMaterialChanges, distanceFromBlack, pipelineDevice, watchScreenDraws, type BlockingBuilds,
@@ -83,6 +83,8 @@ export async function watchSwitching(rig: Rig, body: (at: (label: string) => voi
 }
 
 export interface CalmRun extends Switching {
+  /** Each calm change whose material replacements had not all drawn by the limit, as `calm change N: K of M`. */
+  readonly unlanded: readonly string[]
   /** Each mesh whose material changed more than once in one calm change, as `calm change N: mesh changed K times (its states)`. */
   readonly repeatedChanges: readonly string[]
   /** For each calm change, ms from the change to the last mesh's last material change. */
@@ -91,7 +93,25 @@ export interface CalmRun extends Switching {
   readonly drawMs: readonly number[]
 }
 
+// Looks whose tile gets a new material at every calm change: each calm change
+// gives an encoded tile its own node material variant, and each step of a
+// finish tile's calm finishes changes the finish layers (aluminum's
+// anisotropy, lacquer's coat, paper's fiber), which builds a new material.
+const REPLACED_EACH_CALM: ReadonlySet<Look> = new Set<Look>(['encoded-masked', 'finish'])
+
+// A calm change is counted once every material it replaces has drawn, not
+// after a fixed pause. The finish material is replaced only once the new
+// finish's layer code and environment are ready, and the finish-version-bump
+// fault writes into the old material only while it waits. On the hosted
+// runner's software adapter that wait outlasted the 1.1 s pause: in 5 of 12
+// traced runs the new material had not drawn by the count, so the count saw
+// only the fault's version move and passed (CI run 50690414036, 2026-12-20).
+// The pause stays as the floor, so changes stay a churn window apart. A
+// change that does not land ends the calm changes, so the section reports it
+// inside its own time limit.
 export async function calmChanges(rig: Rig, ctx: StressSectionProps['ctx'], setPhase: (phase: Phase) => void): Promise<CalmRun> {
+  const replacing = Array.from({ length: rig.count }, (_, tile) => lookAt(tile, 0)).filter((look) => REPLACED_EACH_CALM.has(look)).length
+  const unlanded: string[] = []
   const repeatedChanges: string[] = []
   const settleMs: number[] = []
   const drawMs: number[] = []
@@ -104,6 +124,12 @@ export async function calmChanges(rig: Rig, ctx: StressSectionProps['ctx'], setP
         at(`calm change ${calm}`)
         setPhase({ calm, switches: 0 })
         await ctx.sleep(CALM_PAUSE_MS)
+        const deadline = performance.now() + LAND_LIMIT_MS
+        while (counter.replaced() < replacing && performance.now() < deadline && !ctx.signal.aborted) await ctx.frames(1)
+        if (counter.replaced() < replacing) {
+          unlanded.push(`calm change ${calm}: ${counter.replaced()} of ${replacing}`)
+          break
+        }
         const counted = counter.take()
         for (const [mesh, states] of counted.changes) {
           if (states.length > 2) repeatedChanges.push(`calm change ${calm}: ${mesh} changed ${states.length - 1} times (${states.join(' → ')})`)
@@ -112,7 +138,7 @@ export async function calmChanges(rig: Rig, ctx: StressSectionProps['ctx'], setP
         drawMs.push(...counted.drawMs)
       }
     })
-    return { ...switching, repeatedChanges, settleMs, drawMs }
+    return { ...switching, unlanded, repeatedChanges, settleMs, drawMs }
   } finally {
     counter.stop()
   }

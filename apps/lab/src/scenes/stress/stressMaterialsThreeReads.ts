@@ -44,6 +44,8 @@ export interface MaterialChangeCounter {
   readonly screenDraws: () => number
   /** What was counted since the last take, or since counting began; counting starts again from here. */
   readonly take: () => MaterialChanges
+  /** How many meshes hold a material, drawn on screen, other than the one they held at the last take or when first watched. */
+  readonly replaced: () => number
   readonly stop: () => void
 }
 
@@ -103,6 +105,7 @@ export function countMaterialChanges(renderer: Drawing): MaterialChangeCounter {
   let drawMs: number[] = []
   const written = new Set<THREE.Mesh>()
   const drawn = new WeakSet<THREE.Material>()
+  const heldAtTake = new Map<THREE.Mesh, THREE.Material>()
 
   const record = (mesh: THREE.Mesh) => {
     if (Array.isArray(mesh.material)) return
@@ -138,6 +141,7 @@ export function countMaterialChanges(renderer: Drawing): MaterialChangeCounter {
   }
   const watchMesh = (mesh: THREE.Mesh) => {
     if (last.has(mesh) || Array.isArray(mesh.material)) return
+    heldAtTake.set(mesh, mesh.material)
     hold(mesh.material, mesh)
     unwatch.push(watchField(mesh, 'material', () => {
       for (const meshes of holders.values()) meshes.delete(mesh)
@@ -170,7 +174,16 @@ export function countMaterialChanges(renderer: Drawing): MaterialChangeCounter {
       changes = new Map()
       lastChangeMs = new Map()
       drawMs = []
+      for (const mesh of heldAtTake.keys()) if (!Array.isArray(mesh.material)) heldAtTake.set(mesh, mesh.material)
       return counted
+    },
+    replaced: () => {
+      let count = 0
+      for (const [mesh, held] of heldAtTake) {
+        const { material } = mesh
+        if (!Array.isArray(material) && material !== held && drawn.has(material)) count++
+      }
+      return count
     },
     stop: () => {
       renderer.render = original

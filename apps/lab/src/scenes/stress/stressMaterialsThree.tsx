@@ -56,6 +56,7 @@ export const CHECKS = [
   'a finish draws its body over the backdrop',
   'a one-level alpha fragment draws',
   'no calm material change builds a pipeline with the blocking call',
+  'each calm change draws every material it replaces',
   'a calm change changes each mesh\'s material once',
   'no tile shows the backdrop while materials change',
   'a cold draw is seen making a blocking pipeline build',
@@ -100,6 +101,9 @@ export default function MaterialsThreeSection({ ctx, finish }: StressSectionProp
     const calmBlocking = calmRun.blockingBuilds
     ctx.check('no calm material change builds a pipeline with the blocking call', (calmBlocking?.calls ?? 0) === 0,
       calmBlocking === null ? 'WebGL 2 fallback: nothing is built ahead' : `${calmBlocking.calls} blocking builds across ${CALM_CHANGES} changes of ${count} tiles: ${calmBlocking.labels.slice(0, 4).join(', ')}`)
+
+    ctx.check('each calm change draws every material it replaces', calmRun.unlanded.length === 0,
+      calmRun.unlanded.length === 0 ? `${CALM_CHANGES} changes, each replaced material drawn` : `replaced materials drawn by the limit: ${calmRun.unlanded.join('; ')}`)
 
     const repeated = calmRun.repeatedChanges
     const calmCost = `; materials settled ${calmRun.settleMs.map((ms) => `${Math.round(ms)}`).join(', ')} ms after each change; screen draws ${drawCost(calmRun.drawMs)}`
