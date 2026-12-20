@@ -1,11 +1,23 @@
 // Finish uniforms — the values a finish writes before each draw, and the
-// layers that decide which shader it compiles.
+// layers a finish material is built with.
 //
-// The law: a value change is a uniform or property write and never a
-// rebuild; only a change of layers needs a new material, because three
-// compiles a lobe only while its node is set (finishNodes.ts). An absent
-// layer writes the amount that turns it off, so a material that still holds
-// the layer draws nothing for it.
+// The law: a value change never moves the material's version, so it never
+// changes the material's pipeline; only a change of layers needs a new
+// material, because three compiles a lobe only while its node is set
+// (finishNodes.ts). A layer's amount is a uniform, never three's own
+// `clearcoat`, `sheen` or `anisotropy`: those setters move the version when
+// the amount crosses zero, and the side and the reflected environment
+// change the pipeline too, so they are layers. An absent layer writes the
+// amount that turns it off, so a material that still holds the layer draws
+// nothing for it.
+//
+// The fault, 2026-12-20 (gate:stress-page materials-three, m2): changing a
+// tile from aluminum-blue to lacquer-crimson wrote the coat, the anisotropy
+// and the still-unbaked environment into the material it replaced, then
+// set the new material's environment a frame after it first drew. Three
+// pipeline changes inside a second put the mesh under SurfaceCanvas's churn
+// rule (decisions.md #81), which drew it with three's blocking pipeline
+// build for 2 s: 3 blocking builds in 5 of 6 runs.
 //
 // Ownership: this module owns the uniforms and the writes; finishNodes.ts
 // owns the graph that reads them.
@@ -49,6 +61,12 @@ export interface FinishUniforms {
   readonly emission: UniformNode<'float', number>
   /** 1 to shift the body toward `rimColor` over the edge, 0 to keep the body's own color. */
   readonly rimShift: UniformNode<'float', number>
+  /** The clear coat's amount, read as three reads `clearcoat`. */
+  readonly coat: UniformNode<'float', number>
+  /** Sheen color times its amount, linear light, as three's `materialSheen`. */
+  readonly sheen: UniformNode<'color', THREE.Color>
+  /** The anisotropy vector, as three's `materialAnisotropyVector`: amount times (cos, sin) of the rotation. */
+  readonly anisotropy: UniformNode<'vec2', THREE.Vector2>
   readonly key: KeySheenUniforms
 }
 
@@ -72,11 +90,14 @@ export function createFinishUniforms(): FinishUniforms {
     dispersion: uniform(0),
     emission: uniform(0),
     rimShift: uniform(1),
+    coat: uniform(0),
+    sheen: uniform(new THREE.Color(0, 0, 0)),
+    anisotropy: uniform(new THREE.Vector2(0, 0)),
     key: createKeySheenUniforms(),
   }
 }
 
-/** What a finish compiles. Two finishes with equal layers share one shader shape. */
+/** What a finish material is built with. Two finishes with equal layers share one material shape and pipeline. */
 export interface FinishLayers {
   /** `body`: the material paints the body color; `capture`: the capture is the body. */
   readonly body: 'lit-text' | 'unlit-text' | 'capture'
@@ -90,6 +111,8 @@ export interface FinishLayers {
   readonly transmission: boolean
   /** `camera`: the mesh shares the camera's rotation, so the card's frame is view space; `mesh`: rotate by the mesh's model-view. */
   readonly frame: 'camera' | 'mesh'
+  readonly side: FinishValues['side']
+  readonly environment: FinishValues['environment']
 }
 
 export function finishLayersOf(finish: FinishValues, facesCamera: boolean): FinishLayers {
@@ -104,6 +127,8 @@ export function finishLayersOf(finish: FinishValues, facesCamera: boolean): Fini
     film: finish.film !== null,
     scatter: finish.scatter !== null,
     transmission: finish.transmission !== null,
+    side: finish.side,
+    environment: finish.environment,
   }
 }
 
@@ -118,13 +143,15 @@ export function sameFinishLayers(a: FinishLayers, b: FinishLayers): boolean {
     a.film === b.film &&
     a.scatter === b.scatter &&
     a.transmission === b.transmission &&
-    a.frame === b.frame
+    a.frame === b.frame &&
+    a.side === b.side &&
+    a.environment === b.environment
   )
 }
 
-/** Write a finish's values. Every write is a uniform or property update; layers changing need a new material. */
+/** Write a finish's values. No write moves the material's version; layers changing need a new material. */
 export function writeFinish(material: FinishPhysicalMaterial, uniforms: FinishUniforms, finish: FinishValues): void {
-  writeLobes(material, finish)
+  writeLobes(material, uniforms, finish)
   writeShape(uniforms, finish)
   if (finish.color !== null) uniforms.body.value.set(finish.color)
   // A capture body has no one color to fall back to at the rim, so its rim
@@ -134,28 +161,20 @@ export function writeFinish(material: FinishPhysicalMaterial, uniforms: FinishUn
   if (rimColor !== null) uniforms.rimColor.value.set(rimColor)
   uniforms.emission.value = finish.emissiveIntensity
   material.lightGain.value = finish.lightGain
-  const side = finish.side === 'double' ? THREE.DoubleSide : THREE.FrontSide
-  if (material.side !== side) {
-    material.side = side
-    material.needsUpdate = true
-  }
 }
 
 /** three's own lobes. An absent layer writes the amount that turns it off. */
-function writeLobes(material: FinishPhysicalMaterial, { coat, sheen, anisotropy, ...finish }: FinishValues): void {
+function writeLobes(material: FinishPhysicalMaterial, uniforms: FinishUniforms, { coat, sheen, anisotropy, ...finish }: FinishValues): void {
   material.roughness = finish.roughness
   material.metalness = finish.metalness
   material.ior = finish.ior
   material.specularIntensity = finish.specularIntensity
-  material.clearcoat = coat?.amount ?? 0
+  uniforms.coat.value = coat?.amount ?? 0
   material.clearcoatRoughness = coat?.roughness ?? 0
-  material.sheen = sheen?.amount ?? 0
-  material.sheenColor.set(sheen?.color ?? '#000000')
+  uniforms.sheen.value.set(sheen?.color ?? '#000000').multiplyScalar(sheen?.amount ?? 0)
   material.sheenRoughness = sheen?.roughness ?? 1
-  material.anisotropy = anisotropy?.amount ?? 0
-  material.anisotropyRotation = anisotropy?.rotation ?? 0
-  // The material applies the film itself, for every light.
-  material.iridescence = 0
+  const turn = anisotropy?.rotation ?? 0
+  uniforms.anisotropy.value.set(Math.cos(turn), Math.sin(turn)).multiplyScalar(anisotropy?.amount ?? 0)
 }
 
 function writeFilm(uniforms: FinishUniforms, film: FinishValues['film']): void {

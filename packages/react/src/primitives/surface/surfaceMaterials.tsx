@@ -131,7 +131,10 @@ function reportGlslMaterial(material: THREE.Material): void {
  * in the slot can be replaced by a re-render, by a `useMemo` dependency
  * changing, or by a scene swapping materials per frame — and a material
  * that reaches the renderer once with straight blending has already drawn
- * the fringe. Nothing else about the caller's material is touched.
+ * the fringe. Called after paint, a new material drew once and changed its
+ * pipeline a frame later: two pipeline changes per material change toward
+ * the canvas's churn rule (stress materials-three, m2, 2026-12-20). Nothing
+ * else about the caller's material is touched.
  */
 export function configureSurfaceMaterial(material: THREE.Material | THREE.Material[]): void {
   const list = Array.isArray(material) ? material : [material]

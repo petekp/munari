@@ -39,7 +39,8 @@
 // A layer the finish holds compiles, and its amount is a uniform, so an
 // amount crossing zero rebuilds nothing. three compiles clear coat, sheen
 // and anisotropy when their node is set, so a present layer sets the node
-// to the property node three would read anyway.
+// to the finish's uniform for it (finishUniforms.ts says why not three's
+// own property).
 //
 // Ownership: this module builds the node graph from the base and the layer
 // code that has loaded (finishLayerCode.ts). SurfaceFinishMaterial owns the
@@ -58,13 +59,10 @@ import {
   float,
   Fn,
   length,
-  materialAnisotropy,
-  materialClearcoat,
   materialClearcoatRoughness,
   materialIOR,
   materialMetalness,
   materialRoughness,
-  materialSheen,
   materialSpecularIntensity,
   max,
   min,
@@ -247,12 +245,12 @@ export function createFinishMaterial(inputs: FinishMaterialInputs, layers: Finis
   material.roughnessNode = filteredRoughness(materialRoughness, baseNormal)
   if (layers.coat) {
     const coatNormal = inCoat ? withRelief : edgeOnly
-    material.clearcoatNode = materialClearcoat
+    material.clearcoatNode = uniforms.coat
     material.clearcoatNormalNode = coatNormal
     material.clearcoatRoughnessNode = filteredRoughness(materialClearcoatRoughness, coatNormal)
   }
-  if (layers.sheen) material.sheenNode = materialSheen
-  if (layers.anisotropy) material.anisotropyNode = materialAnisotropy
+  if (layers.sheen) material.sheenNode = uniforms.sheen
+  if (layers.anisotropy) material.anisotropyNode = uniforms.anisotropy
 
   // SAFETY: three declares this TSL function's layout as vec3 to vec3; its
   // published types leave the result untyped.
@@ -286,7 +284,7 @@ export function createFinishMaterial(inputs: FinishMaterialInputs, layers: Finis
   // three's softbox key gives no sheen and no scatter, so the key's share of
   // both is emitted here, scaled by the same gain as three's lights.
   let keyLight: Node<'vec3'> = vec3(0)
-  if (layers.sheen) keyLight = chunkCode(code.sheen, 'sheen').keySheen(baseNormal, uniforms.key)
+  if (layers.sheen) keyLight = chunkCode(code.sheen, 'sheen').keySheen(baseNormal, uniforms.sheen, uniforms.key)
   if (layers.scatter) {
     const scatter = chunkCode(code.scatter, 'scatter').keyScatter(baseNormal, cardNormal(vec2(0, 0)), towardRim, bodyColor, uniforms.scatter, uniforms.key)
     keyLight = keyLight.add(layers.body === 'lit-text' ? scatter.mul(uncovered) : scatter)

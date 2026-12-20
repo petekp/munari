@@ -935,12 +935,11 @@ export function SurfacePresenter({
   )
   const slotMaterial = slotMaterialOf(material, finish)
 
-  // A caller's material is held to the library's alpha convention after
-  // every commit, not once at mount: the object in the slot is replaced by
-  // an ordinary re-render, and one that reaches the renderer with straight
-  // blending has already drawn the dark fringe (see surfaceMaterials.tsx).
+  // A caller's material is held to the library's alpha convention in every
+  // commit, before the next draw, because a re-render replaces the slot's
+  // object (surfaceMaterials.tsx says what a later call costs).
   const custom = slotMaterial !== undefined
-  useEffect(() => {
+  useLayoutEffect(() => {
     const mesh = meshRef.current
     if (!custom || !mesh?.material) return
     configureSurfaceMaterial(mesh.material)

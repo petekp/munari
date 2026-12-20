@@ -393,16 +393,19 @@ export function createFinishRig(renderer: WebGPURenderer, invalidate: () => void
   }
 }
 
-/** Re-render when the rig's readiness or key kind changes. */
+/** Re-render when the rig's readiness, key kind or baked environment changes. */
 export interface FinishRigState {
   readonly ready: boolean
   readonly keyKind: KeyKind
+  /** The environment's bake, which a rig disposed and shown again makes anew. */
+  readonly environment: THREE.Texture | null
 }
 
 export function useFinishRigState(rig: FinishRig | null, environment: EnvironmentKind): FinishRigState {
   const subscribe = useMemo(() => rig?.subscribe ?? (() => () => {}), [rig])
   const keyKind = useSyncExternalStore<KeyKind>(subscribe, () => rig?.keyKind() ?? 'point', () => 'point')
   const ready = useSyncExternalStore(subscribe, () => rig?.ready(environment) ?? true, () => false)
+  const baked = useSyncExternalStore(subscribe, () => rig?.environment(environment) ?? null, () => null)
   useEffect(() => rig?.prepare(environment), [rig, environment])
-  return { ready, keyKind }
+  return { ready, keyKind, environment: baked }
 }
