@@ -235,5 +235,11 @@ jobs:
         if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
       - run: npm run probe:environment-bake
         if: ${{ !cancelled() }}
+      - run: npm run gate:fault -- environment-bake whole-gpu
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+        timeout-minutes: 10
+      - run: npm run gate:fault -- environment-bake unpaced
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+        timeout-minutes: 10
       - run: npm run gate:consumer
         if: ${{ !cancelled() && steps.setup.outcome == 'success' }}

@@ -68,6 +68,7 @@ under D65 (`instruments/colorDifference.mjs`).
   serves the faults these modes must fail on (`faults.mjs`): `whole-gpu`
   gives live bakes the whole GPU, and `unpaced` never waits on the budget.
   `npm run gate:fault -- environment-bake whole-gpu` runs one and judges it.
+  CI's `gpu-gates` job runs both after the probe.
 - `frame-order:contact` and `frame-order:post` draw a contact-shadow pass
   with its own camera and material, and a post pass drawn after the scene.
   Each fails when a bake runs before the frame's callbacks, when a frame
