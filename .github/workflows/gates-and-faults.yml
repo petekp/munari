@@ -116,6 +116,9 @@ jobs:
       - name: gate:fault -- no-gpu refused-canvas-covers-page
         if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
         run: node instruments/ci/attempts.mjs --once --minutes 10 -- npm run gate:fault -- no-gpu refused-canvas-covers-page
+      - name: gate:fault -- no-gpu renderer-picker-shown
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+        run: node instruments/ci/attempts.mjs --once --minutes 10 -- npm run gate:fault -- no-gpu renderer-picker-shown
       - &upload-gate-results
         name: Upload the gate results
         if: ${{ always() }}
