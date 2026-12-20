@@ -393,19 +393,20 @@ export function createFinishRig(renderer: WebGPURenderer, invalidate: () => void
   }
 }
 
-/** Re-render when the rig's readiness, key kind or baked environment changes. */
+/** Re-render when the rig's readiness or key kind changes. */
 export interface FinishRigState {
   readonly ready: boolean
   readonly keyKind: KeyKind
-  /** The environment's bake, which a rig disposed and shown again makes anew. */
-  readonly environment: THREE.Texture | null
 }
 
 export function useFinishRigState(rig: FinishRig | null, environment: EnvironmentKind): FinishRigState {
   const subscribe = useMemo(() => rig?.subscribe ?? (() => () => {}), [rig])
   const keyKind = useSyncExternalStore<KeyKind>(subscribe, () => rig?.keyKind() ?? 'point', () => 'point')
   const ready = useSyncExternalStore(subscribe, () => rig?.ready(environment) ?? true, () => false)
-  const baked = useSyncExternalStore(subscribe, () => rig?.environment(environment) ?? null, () => null)
+  // A rig disposed and shown again bakes a new texture. Its identity is a
+  // snapshot too, so a bake that lands re-renders even when readiness reads
+  // the same at both renders, and the material is rebuilt with it.
+  useSyncExternalStore(subscribe, () => rig?.environment(environment) ?? null, () => null)
   useEffect(() => rig?.prepare(environment), [rig, environment])
-  return { ready, keyKind, environment: baked }
+  return { ready, keyKind }
 }
