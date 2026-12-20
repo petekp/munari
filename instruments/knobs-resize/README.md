@@ -34,6 +34,15 @@ more than 1 device px off its window, the worst by 310 (M2, Chrome 159,
 DSF 1, 2026-12-19). It checks centres, not hole size, and takes the readout
 window mesh as the drawn window.
 
+The same frames check that every readout window and dial ring samples the
+face where it stands. The centre of its uv box, placed on the face through
+the face plane's uv, must land within 1 device px of its centre. The face and
+these emitters sample the capture with raw uv, so a sample that lands there
+shows the face under the emitter. With the emitters sampling at the anchor
+receipt's uv, as before the fix, it failed: 32 of 130 drawn frames had an
+emitter more than 1 device px off, the worst by 387 (M2, Chrome 159, DSF 1,
+2026-12-20). It checks centres, not sample size.
+
 The gate then checks the panel's own frame at 1200×820:
 - A press on the carry handle that moves 6 px, inside the 8 px click radius,
   must leave the panel within 2 px of its rail. Each step waits two frames,

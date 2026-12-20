@@ -45,7 +45,6 @@ import {
   SurfaceCanvas,
   useCaptureSupport,
   type SourceUvRect,
-  type SurfaceAnchorBox,
   useSurfaceAnchorBox,
   useSurfaceAnchorSet,
   useSurfaceSourceRoot,
@@ -65,6 +64,7 @@ import {
   faceCenter,
   LiveKnobsAnchorContext,
   liveFaceCenter,
+  useFaceSample,
   type LiveKnobsAnchorLayout,
   type LiveKnobsAnchorMap,
 } from './knobsLiveAnchors'
@@ -768,28 +768,6 @@ function FaceShade({ rect }: { rect: RailRect }) {
 }
 
 /**
- * Point a piece of face hardware at the part of the live capture it
- * stands over. Writes uvs in place — the attribute already exists at
- * the right length, so a move costs one pass over it and no allocation.
- */
-function reprojectUVs(geometry: THREE.BufferGeometry, box: SurfaceAnchorBox) {
-  const { uv: anchor, cssWidth, cssHeight } = box
-  if (cssWidth <= 0 || cssHeight <= 0) return
-  // uv per CSS px in the paint this box was measured in: the box's own span
-  // over its own size, so the scale can never come from another paint.
-  const uPerPx = (anchor.uMax - anchor.uMin) / cssWidth
-  const vPerPx = (anchor.vMax - anchor.vMin) / cssHeight
-  const u = (anchor.uMin + anchor.uMax) / 2
-  const v = (anchor.vMin + anchor.vMax) / 2
-  const pos = geometry.attributes.position
-  const uv = geometry.attributes.uv
-  for (let i = 0; i < pos.count; i++) {
-    uv.setXY(i, u + pos.getX(i) * uPerPx, v + pos.getY(i) * vPerPx)
-  }
-  uv.needsUpdate = true
-}
-
-/**
  * The LCD windows, re-rendered as pure emitters. The captured face is lit
  * shaded content — every authored pixel multiplies the room's light — and a
  * face-wide emissive term lifts ALL the paint, washing the charcoal body
@@ -822,7 +800,7 @@ function ReadoutWindows() {
     <>
       {KNOBS_ROTARY.map((def) => (
         <KnobsAnchor key={def.key} name={`readout:${def.key}`} offset={0.04}>
-          <ReadoutWindow name={`knobs-readout-${def.key}`} material={material} />
+          <ReadoutWindow name={`knobs-readout-${def.key}`} anchor={`readout:${def.key}`} material={material} />
         </KnobsAnchor>
       ))}
     </>
@@ -830,7 +808,7 @@ function ReadoutWindows() {
 }
 
 /** One window, on the box the anchor already stands on. */
-function ReadoutWindow({ name, material }: { name: string; material: THREE.Material }) {
+function ReadoutWindow({ name, anchor, material }: { name: string; anchor: string; material: THREE.Material }) {
   const box = useSurfaceAnchorBox()
   const w = box?.cssWidth ?? 0
   const h = box?.cssHeight ?? 0
@@ -846,14 +824,10 @@ function ReadoutWindow({ name, material }: { name: string; material: THREE.Mater
   )
   useEffect(() => () => geometry?.dispose(), [geometry])
 
-  // ShapeGeometry uvs are raw outline coords; rewrite them to sample the
-  // capture where this window sits on the face (plane uv space: v = 0
-  // at the bottom, flipY on the capture already agrees). This is the
-  // only part a move has to redo — a write over existing buffers, no
-  // allocation and no re-triangulation.
-  useLayoutEffect(() => {
-    if (geometry && box) reprojectUVs(geometry, box)
-  }, [geometry, box])
+  // ShapeGeometry uvs are raw outline coords; sample the face where the
+  // window stands (plane uv space: v = 0 at the bottom, flipY on the
+  // capture already agrees).
+  useFaceSample(geometry, anchor, box?.uv)
 
   if (!geometry) return null
   return <mesh name={name} geometry={geometry} material={material} raycast={noRaycast} />
@@ -890,7 +864,7 @@ function DialRings() {
     <>
       {KNOBS_ROTARY.map((def) => (
         <KnobsAnchor key={def.key} name={`knob:${def.key}`} offset={0.04}>
-          <DialRing material={material} />
+          <DialRing name={`knobs-dial-ring-${def.key}`} anchor={`knob:${def.key}`} material={material} />
         </KnobsAnchor>
       ))}
     </>
@@ -898,7 +872,7 @@ function DialRings() {
 }
 
 /** One tick annulus, sized and aimed from the dial box under it. */
-function DialRing({ material }: { material: THREE.Material }) {
+function DialRing({ name, anchor, material }: { name: string; anchor: string; material: THREE.Material }) {
   const box = useSurfaceAnchorBox()
   const w = box?.cssWidth ?? 0
   const geometry = useMemo(
@@ -907,14 +881,10 @@ function DialRing({ material }: { material: THREE.Material }) {
   )
   useEffect(() => () => geometry?.dispose(), [geometry])
 
-  // Same rewrite as the windows: sample the capture where this annulus
-  // sits on the face.
-  useLayoutEffect(() => {
-    if (geometry && box) reprojectUVs(geometry, box)
-  }, [geometry, box])
+  useFaceSample(geometry, anchor, box?.uv)
 
   if (!geometry) return null
-  return <mesh geometry={geometry} material={material} raycast={noRaycast} />
+  return <mesh name={name} geometry={geometry} material={material} raycast={noRaycast} />
 }
 
 /**
