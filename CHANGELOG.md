@@ -154,6 +154,13 @@ Changes on `/advanced` and the low-level `/gpu` types:
   it.
 - A `/gpu` canvas queues at most two frames of GPU work. A root canvas on
   WebGL 2 holds at most two unfinished frames.
+- Live bakes from `useBakedEnvironment` spend at most a third of the GPU's
+  time where the page can time GPU work (WebGPU `timestamp-query`, or WebGL
+  2's `EXT_disjoint_timer_query_webgl2`). A bake waits while that budget is
+  spent, so on a slow GPU the environment updates less often and frames
+  keep drawing. Without a timer, live bakes are paced by their rate alone.
+  The budget adds 1,227 bytes gzipped to a page that imports
+  `useBakedEnvironment`.
 - `munari compile` records whether each manifest reads the key light.
 - `style.css` adds rules for inline page copies, hidden page copies,
   `SurfaceReveal` and pointer focus.
