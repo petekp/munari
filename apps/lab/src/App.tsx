@@ -41,6 +41,7 @@ const BeyondPrototypeApp = lazyPage(() => import('./scenes/beyond-prototype/Beyo
 const SignaturePrototypeApp = lazyPage(() => import('./scenes/signature-prototype/SignaturePrototype'), 'SignaturePrototypeApp')
 const WordmarkApp = lazyPage(() => import('./scenes/wordmark/Wordmark'), 'WordmarkApp')
 const GpuStudioApp = lazyPage(() => import('./scenes/gpu-studio/GpuStudio'), 'GpuStudioApp')
+const StressApp = lazyPage(() => import('./scenes/stress/Stress'), 'StressApp')
 
 // The promoted scene roster is decisions.md #75. URL-only studies stay beside
 // it without claiming promotion: the candidates bench, refraction, gallery,
@@ -78,6 +79,7 @@ const LAB_SCENES = [
   'beyond-prototype',
   'signature-prototype',
   'gpu-studio',
+  'stress',
 ] as const
 
 type SceneId = 'home' | DemoId | (typeof LAB_SCENES)[number]
@@ -135,6 +137,7 @@ const PAGE_SCENES = {
   rain: RainApp,
   'distortion-wave': DistortionWaveApp,
   'gpu-studio': GpuStudioApp,
+  stress: StressApp,
 } as const
 
 /**
@@ -183,7 +186,7 @@ const SITE_LAZY_PAGES = {
   'beyond-prototype': BeyondPrototypeApp,
   'signature-prototype': SignaturePrototypeApp,
 } as const
-const OMITS_NOTICE = new Set<SceneId>(['home', 'why', 'architecture', 'polymer-prototype', 'material-finishes', 'finish-demo', 'frontier-prototype', 'beyond-prototype', 'signature-prototype', 'marble-hand', 'plume', 'postcard', 'gpu-studio'])
+const OMITS_NOTICE = new Set<SceneId>(['home', 'why', 'architecture', 'polymer-prototype', 'material-finishes', 'finish-demo', 'frontier-prototype', 'beyond-prototype', 'signature-prototype', 'marble-hand', 'plume', 'postcard', 'gpu-studio', 'stress'])
 
 function isSitePage(scene: SceneId): boolean {
   return scene in SITE_TITLES

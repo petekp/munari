@@ -1,0 +1,122 @@
+.stress-page {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 660px;
+  gap: 16px;
+  padding: 12px;
+  min-height: 100vh;
+  box-sizing: border-box;
+  background: #f4f4f2;
+  color: #161616;
+  font: 13px/1.4 system-ui, sans-serif;
+}
+
+.stress-head {
+  grid-column: 1;
+}
+
+.stress-head h1 {
+  margin: 0 0 4px;
+  font-size: 18px;
+}
+
+.stress-head p {
+  margin: 0 0 8px;
+}
+
+.stress-controls {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+}
+
+.stress-controls input {
+  width: 48px;
+}
+
+.stress-table {
+  grid-column: 1;
+  align-self: start;
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.stress-table th,
+.stress-table td {
+  padding: 3px 6px;
+  border-bottom: 1px solid #ddd;
+  text-align: left;
+  vertical-align: top;
+}
+
+.stress-link {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.stress-verdict-pass { color: #126b2a; }
+.stress-verdict-fail { color: #b3171d; font-weight: 600; }
+.stress-verdict-skip { color: #6b6b6b; }
+.stress-verdict-running { color: #8a5a00; }
+
+.stress-checks {
+  margin: 0;
+  padding-left: 16px;
+}
+
+.stress-checks li[data-pass='false'] {
+  color: #b3171d;
+}
+
+.stress-checks span {
+  color: #555;
+}
+
+.stress-stage {
+  grid-column: 2;
+  grid-row: 1 / span 2;
+  position: sticky;
+  top: 12px;
+  align-self: start;
+  height: calc(100vh - 24px);
+  overflow: hidden;
+  border: 1px solid #ccc;
+  background: #fff;
+}
+
+.stress-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 8px;
+}
+
+.stress-cell {
+  flex: none;
+}
+
+.stress-card {
+  display: grid;
+  grid-template-rows: 28px 20px 18px;
+  gap: 4px;
+  padding: 6px;
+  box-sizing: border-box;
+  background: #fafafa;
+  color: #111;
+  font: 11px/1.2 system-ui, sans-serif;
+}
+
+.stress-card-block {
+  border-radius: 2px;
+}
+
+.stress-card-field,
+.stress-card-button {
+  min-width: 0;
+  margin: 0;
+  font: inherit;
+}

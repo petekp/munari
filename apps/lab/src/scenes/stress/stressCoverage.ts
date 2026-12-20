@@ -1,0 +1,123 @@
+// Stress coverage — which stress section exercises each runtime export of
+// the published entries, and why the rest are not called by the page.
+//
+// The law: every runtime export of `@petepetrash/munari`, `/advanced`,
+// `/gpu` and `/snapdom` is named here exactly once per entry, either under
+// the section that calls it or under a reason. `stressCoverage.test.ts`
+// imports each entry and fails on a name this map leaves out, so a new
+// export cannot ship without a decision about how the stress page reaches
+// it. Types are erased at runtime; they ride with the values that carry
+// them and are checked by the page's typecheck.
+//
+// Ownership: this module lists coverage; each section module owns its checks.
+
+export const STRESS_SECTION_IDS = [
+  'engine',
+  'handoff-three',
+  'handoff-gpu',
+  'pointer',
+  'capture',
+  'anchors',
+  'loading',
+  'element-surface',
+  'reveal',
+  'materials-gpu',
+  'materials-three',
+  'glass',
+  'frame-surface',
+  'environment',
+  'device-loss',
+  'renderer-switch',
+  'capture-transition',
+  'focus',
+  'mapping',
+  'motion',
+] as const
+
+export type StressSectionId = (typeof STRESS_SECTION_IDS)[number]
+
+export const STRESS_ENTRIES = ['root', 'advanced', 'gpu', 'snapdom'] as const
+
+export type StressEntry = (typeof STRESS_ENTRIES)[number]
+
+/**
+ * A kernel layer whose laws the page reaches only through the bindings. Its
+ * direct contract is the conformance suite (decisions.md #2), so calling the
+ * pure laws again from the page would test a second copy of them.
+ */
+export type KernelLayer = 'chrome' | 'mapping' | 'paint' | 'physics' | 'pointer' | 'transfer'
+
+export interface StressCoverage {
+  /** The section that calls each export, by entry. */
+  readonly called: Readonly<Record<StressEntry, Readonly<Partial<Record<StressSectionId, readonly string[]>>>>>
+  /** Kernel exports of `/advanced` the page does not call, by conformance layer. */
+  readonly kernel: Readonly<Record<KernelLayer, readonly string[]>>
+  /** Exports the page does not call, with the reason. */
+  readonly uncovered: Readonly<Record<StressEntry, Readonly<Record<string, string>>>>
+}
+
+export const STRESS_COVERAGE: StressCoverage = {
+  called: {
+    root: {
+      'engine': ['supportsCapture', 'useCaptureSupport', 'formatSurfaceStatusReason'],
+      'handoff-three': ['Surface', 'SurfaceCanvas', 'createSurface', 'useSurfaceHandle', 'useSurfaceStatus', 'useSurfaceProgress', 'useSurfaceBeforeRender'],
+      'pointer': ['deformSurfaceGeometry'],
+      'capture': ['useElementCapture', 'CaptureContent', 'useCaptureHandle', 'useCaptureFrame', 'useCaptureStatus', 'SceneSurface', 'useSurfaceTextureOf', 'useFreezeSurface', 'useSurfaceRefresh', 'useSurfaceSourceRoot'],
+      'anchors': ['useSurfaceAnchorBox', 'useSurfaceAnchorSet', 'SURFACE_ANCHOR_ATTRIBUTE', 'useSurfaceChrome'],
+      'loading': ['Loading', 'LoadingPending', 'useLoadingWait', 'useLoadingStatus'],
+      'materials-three': ['useSurfaceNodes', 'useSurfaceTexture', 'createSurfaceLight', 'applyCornerMask', 'surfaceRadiusMask', 'encodedOutput', 'premultipliedOutput', 'decodeSurfaceColor', 'encodeSurfaceColor', 'ALPHA_DISCARD_FLOOR'],
+      'renderer-switch': ['createPageTarget', 'usePageTarget'],
+      'capture-transition': ['useCaptureTransition'],
+      'focus': ['FocusScene', 'FocusGroup', 'useFocusScene', 'useFocusSceneEvents', 'useFocusReframe', 'useFocusNavPolicy', 'SURFACE_FOCUS_ATTRIBUTE', 'Dial'],
+      'mapping': ['getCanvasViewport', 'cameraDistance', 'carryToPlane', 'planeScale', 'planeToScreen', 'screenToPlane', 'texelDemand', 'useSurfaceDevicePixelRatio', 'useSurfaceCaptureScale'],
+      'motion': ['useSurfaceDriver', 'useSurfaceMotion', 'useCanvasFrame', 'createRestClock', 'useRestClock'],
+    },
+    advanced: {
+      'engine': ['captureEngine', 'paintStats', 'captureAvailable'],
+      'capture': ['inspectCapture', 'surfaceAnchorSet'],
+      'materials-three': ['useSurfaceFinishMaterial', 'waitForDrawPipelines', 'prebuildPipelines'],
+      'glass': ['surfaceManualPresenter', 'readSurfaceFrameState', 'useSurfaceOutput', 'passMaterial'],
+      'frame-surface': ['FrameSurface', 'useFrameTexture'],
+      'environment': ['bakeEnvironment', 'useBakedEnvironment', 'EnvironmentSourceError', 'takeRendererFrames'],
+      'capture-transition': ['useCaptureTransitionEffect', 'createVisualCopy'],
+      'motion': ['useCarriedMotion'],
+    },
+    gpu: {
+      'engine': ['captureEngine', 'paintStats', 'supportsCapture', 'useCaptureSupport', 'useSurfaceBrowserRefusal', 'formatSurfaceStatusReason'],
+      'handoff-gpu': ['Surface', 'SurfaceCanvas', 'getGpuHostStats', 'requestGpuFrame', 'settleGpuFrames', 'stepGpuFrame', 'matchDomPose'],
+      'element-surface': ['ElementSurface', 'createVisualCopy'],
+      'reveal': ['SurfaceReveal'],
+      'materials-gpu': ['createManifestDriver', 'unlitSurfaceManifest', 'createDynamicManifestDriver', 'createGpuDataTexture', 'useGpuDomTexture', 'importExternalVideoTexture', 'loadLtcTable', 'createSurfaceLight'],
+      'device-loss': ['simulateGpuDeviceLoss'],
+      'renderer-switch': ['createPageTarget', 'usePageTarget'],
+      'mapping': ['getCanvasViewport', 'cameraDistance', 'carryToPlane', 'planeScale', 'planeToScreen', 'screenToPlane', 'texelDemand', 'pixelGridSnap', 'useSurfaceDevicePixelRatio'],
+      'motion': ['createRestClock', 'useRestClock'],
+    },
+    snapdom: {
+      'engine': ['enableSnapdomCapture', 'snapdomCaptureEngine'],
+    },
+  },
+  kernel: {
+    chrome: ['chromeEquals', 'EMPTY_CHROME', 'measureSurfaceChrome', 'parseBoxShadow', 'resolveRadii', 'surfaceRadiusSd', 'warnOutlineOutside'],
+    mapping: ['AFFINE_IDENTITY', 'affineIsMatchable', 'cameraDistance', 'carryToPlane', 'composeMatchableChain', 'deviceGridOffset', 'parseTransformMatrix', 'pixelGridSnap', 'planeScale', 'planeToScreen', 'rectIsMeasurable', 'rectToNdc', 'sampleUvPosition', 'screenToPlane', 'SURFACE_ANCHOR_ATTRIBUTE', 'texelDemand'],
+    paint: ['ALPHA_DISCARD_FLOOR', 'captureContext', 'captureMemoryChosen', 'captureWritesFilter', 'clampScale', 'clampTiers', 'controlsUnchangedSince', 'createCanvasFrameSource', 'createDomTextureSource', 'createInputWindow', 'createRasterizedSource', 'DEFAULT_TIERS', 'DENSITY_BAND', 'detectHtmlInCanvas', 'domTextureSourceOf', 'hasRunningMotion', 'HELD_PAGE_ATTRIBUTE', 'holdMotion', 'htmlInCanvasEngine', 'INPUT_EVENTS', 'INPUT_WINDOW_MS', 'isPageHoldTransition', 'isPageHoldWrite', 'isUnderPageHold', 'listenForRepaintSignals', 'matchMotion', 'matchMotionPairs', 'MAX_TEXTURE_EDGE', 'maxTier', 'openCaptureWrites', 'pageHeldAttributes', 'pageHoldWriting', 'PARKED_HOST_ATTRIBUTE', 'readMotionPoses', 'releaseMotion', 'restoreScroll', 'rewindMotion', 'runningAnimations', 'seedTier', 'selectLodTier', 'setCaptureEngine', 'setPageHeld', 'setParkedHittable', 'setSurfaceHeld', 'stopMotionAt', 'storeForBox', 'tiersInRange', 'UnsupportedPlatformError', 'uploadNeedsRealloc', 'withoutRestoredWrites', 'withPageHoldsLifted'],
+    physics: ['composeFields', 'damping', 'detentField', 'hopImpulse', 'step'],
+    pointer: ['ACTIVE_ATTR', 'bridgeHover', 'clearPointerState', 'createNativePointerRig', 'createSurfacePose', 'deepestElementAt', 'forwardPointer', 'forwardWheel', 'guardPointerCapture', 'hasMirroredActive', 'hasMirroredHover', 'HOVER_ATTR', 'isRelayed', 'isRelayedEvent', 'lastPointerPlace', 'nativeRideStyle', 'notePointerModality', 'nudgeSelect', 'pointerRouteDuties', 'pointerRouteHandoff', 'pointerSampleOf', 'poseOnScreen', 'relay', 'releasedSample', 'rendererCoversHost', 'routeFor', 'seedActiveFromPage', 'seedHoverFromPage', 'silenceHoverMove', 'surfaceCursorAt', 'surfacePose', 'trackDrag', 'trackFocusModality', 'trackPointerPlace', 'trackWheel', 'zIndexAbove'],
+    transfer: ['captureWaitOver', 'createMotionCarrier', 'crossingAtRest', 'crossingCurve', 'crossingDraws', 'crossingDrive', 'crossingFrame', 'crossingPointer', 'crossingPresentation', 'crossingProgress', 'crossingRange', 'crossingRequest', 'CURRENT_CAPTURE_WAIT_MS', 'drawsBeforePaintWithinLimit', 'drawsWithinLimit', 'FRAME_STEP_CEILING_MS', 'frameStepMs', 'IDLE_RESUME_STEP_MS', 'LANDING_WAIT_MS', 'landingGroupUnready', 'landingWithheld', 'MAX_FRAMES_IN_FLIGHT', 'partSetEmpty', 'partSetExpect', 'partSetMissing', 'partSetRegister', 'presentationReceiptSatisfies', 'presentationRoute', 'projectedCover', 'readinessAtBirth', 'readinessPending', 'readinessProve', 'readinessReborn', 'readinessRegister', 'readinessSettled', 'readinessUnregister', 'surfaceAcquire', 'surfaceEpochCurrent', 'surfaceHolds', 'surfaceRelease', 'surfaceUnclaimed'],
+  },
+  uncovered: {
+    root: {},
+    advanced: {},
+    gpu: {},
+    snapdom: {},
+  },
+}
+
+/** The registry modules each section renders, from the lab's byte-welded reference copies. */
+export const STRESS_REGISTRY = {
+  'materials-gpu': ['registry/materials (every *.material.gen.ts)', 'registry/finishes'],
+  'materials-three': ['registry/finishes'],
+  'glass': ['registry/glass'],
+  'focus': ['registry/focus-orbit'],
+  'motion': ['registry/behaviors'],
+} satisfies Partial<Record<StressSectionId, readonly string[]>>
