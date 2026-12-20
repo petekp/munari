@@ -60,4 +60,12 @@ export const SCENE_INPUT = {
     await page.waitForSelector('canvas[data-engine]')
     await scrub(page, '.gallery-scrub', 0.5)
   },
+  // The stress page mounts no section until a run starts. These three
+  // sections are the ones that build node materials.
+  stress: async (page) => {
+    const url = new URL(page.url())
+    url.searchParams.set('only', 'materials-three,environment,capture-transition')
+    url.searchParams.set('run', 'all')
+    await page.goto(url.href, { waitUntil: 'load' })
+  },
 }
