@@ -45,7 +45,7 @@ const when = (name) => (context) => context.fault === name
 export const sourcePatches = [
   {
     probe: 'degraded',
-    file: 'packages/react/src/gpu/browserRefusal.ts',
+    file: 'packages/react/src/primitives/surface/browserRefusal.ts',
     served: true,
     edits: [{ marker: 'const code = read();', replacement: 'const code = null;', when: when('browser-refusal-unread') }],
   },

@@ -5,7 +5,7 @@
 import { WebGPURenderer, type WebGPURendererParameters } from 'three/webgpu'
 import { prebuildMipmapPasses } from './surfaceMipmapPrebuild'
 import { RendererStartError, SoftwareRendererSkippedError } from './surfaceRendererStart'
-import { SOFTWARE_RENDERING_SKIPPED_REASON, type SurfaceSoftwareRendering } from './surfaceSupport'
+import type { SurfaceSoftwareRendering } from './surfaceSupport'
 import { probeWebGpuAdapter, recordGrantedTextureLimit } from './surfaceTextureLimit'
 
 /** The parts of Fiber's renderer defaults the WebGPU renderer uses. */
@@ -20,16 +20,17 @@ export interface FiberRendererDefaults {
 export function createSurfaceRenderer(
   parameters: Omit<WebGPURendererParameters, 'canvas'> | undefined,
   softwareRendering: SurfaceSoftwareRendering,
-  onSoftwareSkip: () => void,
 ): (defaults: FiberRendererDefaults) => Promise<WebGPURenderer> {
   return (defaults) => {
     // Fiber types its canvas with its own OffscreenCanvas stand-in.
     if (!(defaults.canvas instanceof HTMLCanvasElement)) {
       return Promise.reject(new Error('[munari] SurfaceCanvas needs a DOM canvas'))
     }
-    return startSurfaceRenderer(parameters, defaults.canvas, defaults, softwareRendering, onSoftwareSkip)
+    return startSurfaceRenderer(parameters, defaults.canvas, defaults, softwareRendering)
   }
 }
+
+const NO_RENDERER_MESSAGE = '[munari] SurfaceCanvas could not start WebGPU or its WebGL 2 fallback'
 
 function acquireHardwareWebglContext(
   canvas: HTMLCanvasElement,
@@ -47,27 +48,30 @@ function acquireHardwareWebglContext(
   )
 }
 
+// A caveated WebGL 2 request returns null both for a software context and
+// for no WebGL 2 at all; only the first is a software renderer to skip. The
+// probe asks on a spare canvas, since a canvas keeps its first context.
+function hasAnyWebgl2(canvas: HTMLCanvasElement): boolean {
+  const context = canvas.ownerDocument.createElement('canvas').getContext('webgl2')
+  context?.getExtension('WEBGL_lose_context')?.loseContext()
+  return context !== null
+}
+
 async function resolveRendererEnv(
   parameters: Omit<WebGPURendererParameters, 'canvas'> | undefined,
   canvas: HTMLCanvasElement,
   antialias: boolean | undefined,
   powerPreference: GPUPowerPreference,
   softwareRendering: SurfaceSoftwareRendering,
-  onSoftwareSkip?: () => void,
 ) {
   const probe =
     parameters?.forceWebGL || parameters?.device ? null : await probeWebGpuAdapter(powerPreference)
-  if (probe?.isFallback && softwareRendering === 'page') {
-    onSoftwareSkip?.()
-    throw new SoftwareRendererSkippedError(SOFTWARE_RENDERING_SKIPPED_REASON)
-  }
+  if (probe?.isFallback && softwareRendering === 'page') throw new SoftwareRendererSkippedError()
   let webglContext = parameters?.context
   if (!probe && !parameters?.device && !webglContext && softwareRendering === 'page') {
     webglContext = acquireHardwareWebglContext(canvas, parameters, antialias)
-    if (!webglContext) {
-      onSoftwareSkip?.()
-      throw new SoftwareRendererSkippedError(SOFTWARE_RENDERING_SKIPPED_REASON)
-    }
+    if (!webglContext && !hasAnyWebgl2(canvas)) throw new RendererStartError(NO_RENDERER_MESSAGE)
+    if (!webglContext) throw new SoftwareRendererSkippedError()
   }
   return { adapterLimit: probe?.maxTextureDimension2D ?? null, webglContext }
 }
@@ -77,7 +81,6 @@ export async function startSurfaceRenderer(
   canvas: HTMLCanvasElement,
   { antialias, alpha }: FiberRendererDefaults,
   softwareRendering: SurfaceSoftwareRendering = 'page',
-  onSoftwareSkip?: () => void,
 ): Promise<WebGPURenderer> {
   const powerPreference = parameters?.powerPreference ?? 'high-performance'
   const { adapterLimit, webglContext } = await resolveRendererEnv(
@@ -86,7 +89,6 @@ export async function startSurfaceRenderer(
     antialias,
     powerPreference,
     softwareRendering,
-    onSoftwareSkip,
   )
   const options: WebGPURendererParameters = {
     antialias,
@@ -105,7 +107,7 @@ export async function startSurfaceRenderer(
   } catch (cause) {
     // Three reaches its WebGL 2 fallback before rejecting, and a missing
     // context surfaces there as a null dereference.
-    throw new RendererStartError('[munari] SurfaceCanvas could not start WebGPU or its WebGL 2 fallback', { cause })
+    throw new RendererStartError(NO_RENDERER_MESSAGE, { cause })
   }
   // A renderer without the prebuild still draws; its first mipmapped upload
   // builds the pass with the blocking call instead.

@@ -32,6 +32,11 @@
 // A lost GPU ends the renderer for good on both backends, so the host
 // remounts the Canvas with a new one, unless the replacement is lost too
 // soon after it was created (decisions.md #73).
+//
+// A renderer that could not start, or that the host stopped replacing, is
+// a refusal under every `softwareRendering` value: the canvas reports it to
+// <Loading> as unavailable, to its Surfaces as their reason, and to the
+// page's browser refusal (decisions.md #82, #130).
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Canvas, type CanvasProps } from '@react-three/fiber'
@@ -54,7 +59,8 @@ import { RendererStartBoundary } from './surfaceRendererStart'
 export { surfaceTextureLimit } from './surfaceTextureLimit'
 import { createSurfaceRenderer, startSurfaceRenderer } from './surfaceRendererFactory'
 export { startSurfaceRenderer }
-import type { SurfaceSoftwareRendering } from './surfaceSupport'
+import type { SurfaceRefusalCode } from './surfaceStatus'
+import { noteBrowserRefusalChange, registerBrowserRefusal } from './browserRefusal'
 import { FinishRigProvider } from './finishLoader'
 import { useCanvasLoading } from './surfaceCanvasLoading'
 import { SurfaceHostBridge } from './surfaceHostBridge'
@@ -94,20 +100,24 @@ export function SurfaceCanvas({
   // render one commit through the previous id's host while state catches up.
   const host = mounted.candidate === candidate ? mounted.host : candidate
   const [rendererLost, setRendererLost] = useState(false)
-  const [skippedMode, setSkippedMode] = useState<SurfaceSoftwareRendering | null>(null)
-  const softwareSkipped = skippedMode === softwareRendering
+  const [rendererMount, setRendererMount] = useState(0)
+  // Keyed by the start it belongs to, so a new start (a changed
+  // `softwareRendering` or a replacement) begins unrefused.
+  const startKey = `${rendererMount}-${softwareRendering}`
+  const [refusal, setRefusal] = useState<{ readonly startKey: string; readonly reason: SurfaceRefusalCode } | null>(null)
+  const unavailableReason = refusal?.startKey === startKey ? refusal.reason : null
   const [created, setCreated] = useState(false)
   const [displayScale, setDisplayScale] = useState(1)
   const nativeDpr=useSurfaceDevicePixelRatio()
   const requestedRenderScale = surfaceQualityRenderScale(quality)
   const drawingDpr = surfaceCanvasPixelRatio(dpr, nativeDpr, displayScale, requestedRenderScale ?? 1)
   const invalidQuality = requestedRenderScale === null ? JSON.stringify(quality) : null
-  const onSoftwareSkip = useCallback(() => setSkippedMode(softwareRendering), [softwareRendering])
+  const onRefused = useCallback((reason: SurfaceRefusalCode) => setRefusal({ startKey, reason }), [startKey])
   // A Canvas mount keeps the first renderer it resolves and ignores a later
   // `gl`, so a new renderer after a loss is a new Canvas mount.
   const renderer = useMemo(
-    () => createSurfaceRenderer(gl, softwareRendering, onSoftwareSkip),
-    [gl, softwareRendering, onSoftwareSkip],
+    () => createSurfaceRenderer(gl, softwareRendering),
+    [gl, softwareRendering],
   )
   // Fiber sets PCFSoftShadowMap for any boolean, false included. Three then
   // warns on the first render and draws PCFShadowMap.
@@ -118,15 +128,20 @@ export function SurfaceCanvas({
         : shadows,
     [shadows],
   )
-  const [rendererMount, setRendererMount] = useState(0)
   const replacement = useRef<{ readonly createdAt: number } | null>(null)
 
   useEffect(() => {
-    host.setUnavailableReason(softwareSkipped ? 'software-rendering' : null)
+    host.setUnavailableReason(unavailableReason)
     return () => host.setUnavailableReason(null)
-  }, [host, softwareSkipped])
+  }, [host, unavailableReason])
 
-  const drawReport = useCanvasLoading(id, created, rendererLost, softwareSkipped ? 'software-rendering' : null)
+  // A canvas may draw captures with no Surface (useElementCapture), so it
+  // reports its own refusal to the page as well as through its Surfaces.
+  const unavailableRef = useLatest(unavailableReason)
+  useEffect(() => registerBrowserRefusal(() => unavailableRef.current), [unavailableRef])
+  useEffect(noteBrowserRefusalChange, [unavailableReason])
+
+  const drawReport = useCanvasLoading(id, created, rendererLost, unavailableReason)
 
   useEffect(() => {
     const mount = mountSurfaceHost(candidate)
@@ -163,6 +178,9 @@ export function SurfaceCanvas({
     (state) => {
       setCreated(true)
       setRendererLost(false)
+      // A start key can recur (page → allow → page), so a start that
+      // succeeds drops a refusal an earlier start with that key left.
+      setRefusal(null)
       if (replacement.current) replacement.current = { createdAt: performance.now() }
       onCreated?.(state)
     },
@@ -178,10 +196,13 @@ export function SurfaceCanvas({
     drawReport.reset()
     onRendererLostRef.current?.()
     const previous = replacement.current
-    if (previous && performance.now() - previous.createdAt < REPEATED_LOSS_MS) return
+    if (previous && performance.now() - previous.createdAt < REPEATED_LOSS_MS) {
+      onRefused('renderer-unavailable')
+      return
+    }
     replacement.current = { createdAt: Number.POSITIVE_INFINITY }
     setRendererMount((mount) => mount + 1)
-  }, [onRendererLostRef, drawReport])
+  }, [onRendererLostRef, drawReport, onRefused])
 
   const showFallback = fallback !== undefined && (rendererLost || !created)
 
@@ -204,7 +225,7 @@ export function SurfaceCanvas({
     <>
       <SurfaceOutwardSources host={host} />
       <SurfaceHostScope host={host}>
-        <RendererStartBoundary key={`${rendererMount}-${softwareRendering}`}>
+        <RendererStartBoundary key={startKey} onRefused={onRefused}>
           <Canvas
             {...canvasProps}
             gl={renderer}

@@ -42,8 +42,9 @@ import { surfaceCanvasHosts, type SurfaceCanvasId, type SurfaceHost } from './su
 import { usePageCanvasHost } from './usePageCanvasHost'
 import { useSurfaceHostContext } from './surfaceHostContext'
 import { watchSurfaceValidation } from './surfaceValidation'
-import { warnCaptureUnavailableOnce } from './surfaceSupport'
-import type { SurfaceRefusalCode } from './surfaceStatus'
+import { supportsCapture, warnCaptureUnavailableOnce } from './surfaceSupport'
+import { rootSurfaceStatus, type SurfaceRefusalCode } from './surfaceStatus'
+import { noteBrowserRefusalChange, registerBrowserRefusal } from './browserRefusal'
 import { isDevelopmentRuntime } from '../../lib/developmentRuntime'
 import type { SurfaceSize, SurfaceSourceRuntime } from './surfaceSourceRuntime'
 
@@ -138,6 +139,12 @@ export function SurfaceRoot({
   useEffect(() => {
     if (canControl()) return watchSurfaceValidation(store, host)
   }, [store, host, canControl])
+
+  useLayoutEffect(() => {
+    const unregister = registerBrowserRefusal(() => rootSurfaceStatus(store.getStatus(), supportsCapture()).reason)
+    const unsubscribe = store.subscribe(noteBrowserRefusalChange)
+    return () => { unsubscribe(); unregister() }
+  }, [store])
 
   useEffect(() => {
     if (!host || !canControl()) return

@@ -186,7 +186,8 @@ const SITE_LAZY_PAGES = {
   'beyond-prototype': BeyondPrototypeApp,
   'signature-prototype': SignaturePrototypeApp,
 } as const
-const OMITS_NOTICE = new Set<SceneId>(['home', 'why', 'architecture', 'polymer-prototype', 'material-finishes', 'finish-demo', 'frontier-prototype', 'beyond-prototype', 'signature-prototype', 'marble-hand', 'plume', 'postcard', 'gpu-studio', 'stress'])
+const OMITS_NOTICE = new Set<SceneId>(['home', 'why', 'architecture', 'polymer-prototype', 'material-finishes', 'finish-demo', 'frontier-prototype', 'beyond-prototype', 'signature-prototype', 'postcard', 'gpu-studio', 'stress'])
+const EXPLAINS_MISSING_CAPTURE = new Set<SceneId>(['marble-hand', 'plume'])
 
 function isSitePage(scene: SceneId): boolean {
   return scene in SITE_TITLES
@@ -339,11 +340,14 @@ export default function App() {
   // handling and the ARIA are the browser's, and this is the one piece of
   // lab furniture that shows up on a page whose whole subject is that the
   // browser's own machinery still works.
-  // The overview holds no demo; Marble Hand, Plume, and Postcard explain
-  // capability in their own UI.
+  // The overview and the other site pages hold no demo, and Postcard explains
+  // its native page in its own UI. Marble Hand and Plume explain missing
+  // capture in their own UI, but not a renderer the browser refuses.
   const showsNotice = showChrome && !omitsTrialNotice(scene)
+  const showsCaptureNotice = showsNotice && unsupported && !EXPLAINS_MISSING_CAPTURE.has(scene)
+  const showsRefusalNotice = showsNotice && !unsupported && browserRefusal !== null
   const notice =
-    showsNotice && unsupported ? (
+    showsCaptureNotice ? (
       <details className="trial-notice">
         <summary>Standard HTML mode</summary>
         <p className="hint">
@@ -352,7 +356,7 @@ export default function App() {
           <a href={BROWSER_GUIDE} target="_blank" rel="noreferrer">See Chrome’s setup guide.</a>
         </p>
       </details>
-    ) : showsNotice && browserRefusal ? (
+    ) : showsRefusalNotice ? (
       <details className="trial-notice" data-refusal={browserRefusal}>
         <summary>Effect unavailable</summary>
         <p className="hint">

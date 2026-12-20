@@ -37,8 +37,9 @@ import { Surface, formatSurfaceStatusReason } from '@petepetrash/munari/gpu'
 ```
 
 To tell a visitor that a page's effects cannot draw in this browser, read
-`useSurfaceBrowserRefusal()` from the `/gpu` entry anywhere on the page. It
-returns a refusal that the browser causes for any mounted `/gpu` Surface:
+`useSurfaceBrowserRefusal()` anywhere on the page. Both the root entry and
+`/gpu` export it. It returns a refusal that the browser causes for any
+mounted Surface or three.js `SurfaceCanvas`:
 `capture-unavailable`, `adapter-unavailable`, `renderer-unavailable`,
 `software-rendering`, `video-capture-engine` or `video-move-unavailable`. When
 Surfaces are refused for different reasons, the first in that list wins. It
@@ -51,7 +52,7 @@ Keep a live region mounted and change its text, because screen readers often
 skip a region that mounts with its text already in it.
 
 ```tsx
-import { formatSurfaceStatusReason, useSurfaceBrowserRefusal } from '@petepetrash/munari/gpu'
+import { formatSurfaceStatusReason, useSurfaceBrowserRefusal } from '@petepetrash/munari'
 
 function EffectsNotice() {
   const refusal = useSurfaceBrowserRefusal()
@@ -70,7 +71,7 @@ function EffectsNotice() {
 | `capture-unavailable` | The installed capture engine cannot run here. |
 | `adapter-unavailable` | WebGPU could not provide an adapter (`/gpu`). |
 | `software-rendering` | `softwareRendering="page"` skips the software adapter. |
-| `renderer-unavailable` | The WebGPU renderer could not start or recover (`/gpu`). |
+| `renderer-unavailable` | The scene's renderer could not start or recover. |
 | `material-unavailable` | The current material rejected preparation. |
 | `live-fallback` | Live content stays native, as requested, when the capture engine cannot follow updates. |
 | `form-explicit-association` | A control has an explicit `form` attribute. |

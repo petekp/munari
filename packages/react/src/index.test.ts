@@ -21,7 +21,7 @@ const ROOT_ENTRY = [
   'Surface',
   'createPageTarget',
   'usePageTarget',
-  'useSurfaceBeforeRender', 'useSurfaceDevicePixelRatio', 'useSurfaceCaptureScale', 'SceneSurface', 'useSurfaceStatus', 'formatSurfaceStatusReason', 'useSurfaceRefresh',
+  'useSurfaceBeforeRender', 'useSurfaceDevicePixelRatio', 'useSurfaceCaptureScale', 'SceneSurface', 'useSurfaceStatus', 'formatSurfaceStatusReason', 'useSurfaceBrowserRefusal', 'useSurfaceRefresh',
   'useSurfaceMotion', 'useFreezeSurface', 'useCaptureHandle',
   'useCaptureFrame', 'useCaptureStatus', 'useCaptureTransition',
   'Dial',

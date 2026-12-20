@@ -14,7 +14,7 @@ import { useSurfaceDevicePixelRatio } from '../primitives/surface/surfaceDeviceP
 import { usePageSlotDeviceGrid } from '../primitives/surface/surfacePageSlotDeviceGrid'
 import { useCopyCounterBalance } from '../primitives/surface/useCopyCounterBalance'
 import { materialFailed, resolveGpuSurfaceStatus, useSurfaceStatusReporter, type SurfaceStatusObservation } from './surfaceStatus'
-import { noteBrowserRefusalChange, registerBrowserRefusal } from './browserRefusal'
+import { noteBrowserRefusalChange, registerBrowserRefusal } from '../primitives/surface/browserRefusal'
 import { hostInternals, useSurfaceGpuHost } from './host'
 import { captureAvailable, readinessSettled, setParkedHittable } from '@munari/core'
 import {

@@ -10,7 +10,8 @@
 // contract, docs/capture-engines.md). The capability check runs before a
 // source is built (#12). Every status code has an English sentence, and both
 // entries give the same one (#117). The page's browser refusal is the
-// Surface's own refusal where the browser causes it (#130).
+// Surface's own refusal where the browser causes it, and the root and `/gpu`
+// hooks read the same page answer (#130).
 //
 // Ownership: the harness judges; this section owns the fixture, restores the
 // engine it found before it ends, and disposes every source it makes.
@@ -18,7 +19,7 @@
 import { useEffect, useRef } from 'react'
 import {
   formatSurfaceStatusReason as formatRoot, supportsCapture as supportsCaptureRoot, useCaptureSupport as useCaptureSupportRoot,
-  type SurfaceStatusCode,
+  useSurfaceBrowserRefusal as useSurfaceBrowserRefusalRoot, type SurfaceStatusCode,
 } from '@petepetrash/munari'
 import {
   captureAvailable, captureEngine as captureEngineAdvanced, createDomTextureSource, htmlInCanvasEngine, paintStats as paintStatsAdvanced,
@@ -92,17 +93,20 @@ interface HookReadings {
   rootSupport: boolean | null
   gpuSupport: boolean | null
   refusal: SurfaceBrowserRefusal | null
+  rootRefusal: SurfaceBrowserRefusal | null
 }
 
 function Readers({ readings }: { readings: HookReadings }) {
   const rootSupport = useCaptureSupportRoot()
   const gpuSupport = useCaptureSupportGpu()
   const refusal = useSurfaceBrowserRefusal()
+  const rootRefusal = useSurfaceBrowserRefusalRoot()
   useEffect(() => {
     readings.rootSupport = rootSupport
     readings.gpuSupport = gpuSupport
     readings.refusal = refusal
-  }, [readings, rootSupport, gpuSupport, refusal])
+    readings.rootRefusal = rootRefusal
+  }, [readings, rootSupport, gpuSupport, refusal, rootRefusal])
   return null
 }
 
@@ -124,7 +128,7 @@ const BROWSER_REFUSALS: ReadonlySet<SurfaceStatusCode> = new Set<SurfaceStatusCo
 ])
 
 export default function EngineSection({ ctx, finish }: StressSectionProps) {
-  const readings = useRef<HookReadings>({ rootSupport: null, gpuSupport: null, refusal: null }).current
+  const readings = useRef<HookReadings>({ rootSupport: null, gpuSupport: null, refusal: null, rootRefusal: null }).current
   const status = useRef<SurfaceStatus | null>(null)
   const ready = useRef(false)
 
@@ -181,10 +185,11 @@ async function refusalAgreement(
   const reason = status.current?.supported === false ? status.current.reason : null
   const surfaceBrowserReason = reason !== null && BROWSER_REFUSALS.has(reason) ? reason : null
   const expected = !supported ? 'capture-unavailable' : ctx.engine === 'snapdom' ? 'video-capture-engine' : null
-  const agrees = canvasReady && seen && readings.refusal === surfaceBrowserReason && surfaceBrowserReason === expected
+  const entriesAgree = readings.rootRefusal === readings.refusal
+  const agrees = canvasReady && seen && entriesAgree && readings.refusal === surfaceBrowserReason && surfaceBrowserReason === expected
   ctx.check('the page browser refusal is the Surface refusal the browser causes', agrees, agrees
-    ? `page and Surface both report ${expected ?? 'no browser refusal'} under ${ctx.engine}`
-    : `page ${readings.refusal}, Surface reason ${reason}, expected ${expected}, canvas ready ${canvasReady}, status seen ${seen}`)
+    ? `page (root and /gpu) and Surface all report ${expected ?? 'no browser refusal'} under ${ctx.engine}`
+    : `page ${readings.refusal} (root ${readings.rootRefusal}), Surface reason ${reason}, expected ${expected}, canvas ready ${canvasReady}, status seen ${seen}`)
 }
 
 interface EngineRun {

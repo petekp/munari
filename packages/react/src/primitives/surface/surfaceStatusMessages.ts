@@ -18,7 +18,7 @@ const messages = {
   offscreen: 'The Surface is outside the canvas capture area.',
   'capture-unavailable': CAPTURE_UNAVAILABLE_REASON,
   'adapter-unavailable': 'No WebGPU adapter is available.',
-  'renderer-unavailable': 'The WebGPU renderer could not start or recover.',
+  'renderer-unavailable': 'The scene\'s renderer could not start or recover.',
   'material-unavailable': 'The Surface material failed to prepare. Check the material or replace it.',
   'software-rendering': SOFTWARE_RENDERING_SKIPPED_REASON,
   'live-fallback': LIVE_FALLBACK_PAGE_REASON,

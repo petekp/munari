@@ -108,6 +108,16 @@ export function surfaceStatus(observed: SurfaceStatusObservation): SurfaceStatus
   })
 }
 
+/**
+ * A root Surface's status as its readers see it: the store's status, refused
+ * with 'capture-unavailable' where no capture engine runs. `useSurfaceStatus`
+ * and the page's browser refusal both read it through here (decisions.md #130).
+ */
+export function rootSurfaceStatus(stored: SurfaceStatus, captureSupported: boolean): SurfaceStatus {
+  if (captureSupported || !stored.supported) return stored
+  return surfaceStatus({ ...stored, engine: null, refusal: 'capture-unavailable', wait: null })
+}
+
 export function sameSurfaceStatus(a: SurfaceStatus, b: SurfaceStatus): boolean {
   return a.requestedInScene === b.requestedInScene && a.presentation === b.presentation &&
     a.sceneReady === b.sceneReady && a.isTransitioning === b.isTransitioning && a.engine === b.engine && a.copyBehind === b.copyBehind &&

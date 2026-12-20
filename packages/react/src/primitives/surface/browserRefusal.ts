@@ -1,26 +1,31 @@
-// Browser refusal — the refusal, across the page's mounted /gpu Surfaces, that
-// the visitor's browser causes rather than the page's own content.
+// Browser refusal — the refusal, across the page's mounted Surfaces and
+// SurfaceCanvases on either entry, that the visitor's browser causes rather
+// than the page's own content.
 //
-// The law: the page reports, among the refusals its mounted Surfaces report,
-// the one that comes first in BROWSER_REFUSAL_RANK; null while none does.
-// Each Surface's refusal is read through the resolver its `onStatusChange`
-// uses, so the page and a Surface cannot disagree (decisions.md #130). A
-// refusal the author can fix, such as a table part or a material that failed
-// to load, never counts: the notice this feeds tells a visitor their browser
-// is the reason.
+// The law: the page reports, among the refusals its registered readers
+// report, the one that comes first in BROWSER_REFUSAL_RANK; null while none
+// does. Each Surface's refusal is read through the resolver its status uses,
+// so the page and a Surface cannot disagree (decisions.md #130). A root
+// SurfaceCanvas registers its own reader too, because the three.js content
+// beside its Surfaces, such as a model or a hand, draws only through its
+// renderer. A refusal the author can fix, such as a table part or a material
+// that failed to load, never counts: the notice this feeds tells a visitor
+// their browser is the reason.
 //
-// The fault it answers: `supportsCapture()` is true wherever a capture engine
+// The faults it answers: `supportsCapture()` is true wherever a capture engine
 // runs, so a page that keyed its notice on it said nothing where capture worked
 // and the renderer refused. There the Selection scene shows the browser's plain
 // highlight with no glass (gate:degraded with DEGRADED_RENDERER=1, M2,
-// 2026-12-15). Only 2 of the lab's 13 /gpu scene folders read a Surface's status.
+// 2026-12-15). Only /gpu Surfaces registered here until 2026-12-19, so with
+// Chrome's GPU disabled the six three.js demos whose renderer could not start
+// showed no notice while their effects were missing (instruments/no-gpu, M2).
 //
-// Ownership: each Surface registers one reader for its mount and says when its
-// status inputs change; this module keeps the page's answer and wakes its
-// readers only when that answer changes.
+// Ownership: each Surface and root SurfaceCanvas registers one reader for its
+// mount and says when its status inputs change; this module keeps the page's
+// answer and wakes its readers only when that answer changes.
 
 import { useSyncExternalStore } from 'react'
-import type { SurfaceRefusalCode, SurfaceStatusCode } from '../primitives/surface/surfaceStatus'
+import type { SurfaceRefusalCode, SurfaceStatusCode } from './surfaceStatus'
 
 // Every refusal code is classified here, so a new code fails the typecheck
 // until someone decides whether the browser causes it. A number is its rank
@@ -137,13 +142,16 @@ function subscribe(listener: () => void): () => void {
 const readAnswer = (): SurfaceBrowserRefusal | null => (listeners.size === 0 ? firstBrowserRefusal() : answer)
 
 /**
- * The refusal that the visitor's browser causes for a mounted `/gpu` Surface
- * on this page, such as `'adapter-unavailable'` where WebGPU has no adapter,
- * or null while no Surface is refused by the browser. When Surfaces are
+ * The refusal that the visitor's browser causes for a mounted Surface or
+ * SurfaceCanvas on this page, from either entry, such as
+ * `'adapter-unavailable'` where WebGPU has no adapter or
+ * `'renderer-unavailable'` where a three.js SurfaceCanvas could start neither
+ * WebGPU nor WebGL 2, or null while the browser refuses none. When Surfaces are
  * refused for different reasons, the most basic one wins: capture before the
  * adapter, the adapter before the renderer. A refusal the page causes, such as
  * `'table-part'` or `'material-unavailable'`, does not count; each Surface's
- * own reason stays on its `onStatusChange`.
+ * own reason stays on its status (`useSurfaceStatus()` on the root entry,
+ * `onStatusChange` on `/gpu`).
  */
 export function useSurfaceBrowserRefusal(): SurfaceBrowserRefusal | null {
   return useSyncExternalStore(subscribe, readAnswer, () => null)

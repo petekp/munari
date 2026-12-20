@@ -167,3 +167,4 @@ export type {
   SurfaceViewPresentation as SurfacePresentation,
 } from './primitives/surface/surfaceStatus'
 export { formatSurfaceStatusReason } from './primitives/surface/surfaceStatusMessages'
+export { useSurfaceBrowserRefusal, type SurfaceBrowserRefusal } from './primitives/surface/browserRefusal'

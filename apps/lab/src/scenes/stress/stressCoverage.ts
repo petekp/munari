@@ -60,7 +60,7 @@ export interface StressCoverage {
 export const STRESS_COVERAGE: StressCoverage = {
   called: {
     root: {
-      'engine': ['supportsCapture', 'useCaptureSupport', 'formatSurfaceStatusReason'],
+      'engine': ['supportsCapture', 'useCaptureSupport', 'useSurfaceBrowserRefusal', 'formatSurfaceStatusReason'],
       'handoff-three': ['Surface', 'SurfaceCanvas', 'createSurface', 'useSurfaceHandle', 'useSurfaceStatus', 'useSurfaceProgress', 'useSurfaceBeforeRender'],
       'pointer': ['deformSurfaceGeometry'],
       'capture': ['useElementCapture', 'CaptureContent', 'useCaptureHandle', 'useCaptureFrame', 'useCaptureStatus', 'SceneSurface', 'useSurfaceTextureOf', 'useFreezeSurface', 'useSurfaceRefresh', 'useSurfaceSourceRoot'],

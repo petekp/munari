@@ -26,6 +26,17 @@ export function revealSite() {
   root.dataset.opening = 'revealing'
 }
 
+/**
+ * Reveal this document's scene, recording on `data-scene-reveal` whether it
+ * loaded or reached its late notice first. Checks read it, since both reveal
+ * the page (gate:no-gpu). A scene with no <Loading> leaves it unset.
+ */
+export function revealScene(cause: 'loaded' | 'late') {
+  const root = document.documentElement
+  if (root.dataset.sceneReveal === undefined) root.dataset.sceneReveal = cause
+  announcePageReady()
+}
+
 /** Mark this document ready once its fonts have loaded and drawn, and reveal it. */
 export function announcePageReady() {
   void document.fonts.ready.then(() => requestAnimationFrame(markPageReady))

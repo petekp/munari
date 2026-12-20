@@ -24,7 +24,7 @@ export type {
   SurfaceViewPresentation as SurfacePresentation,
 } from './primitives/surface/surfaceStatus'
 export { formatSurfaceStatusReason } from './primitives/surface/surfaceStatusMessages'
-export { useSurfaceBrowserRefusal, type SurfaceBrowserRefusal } from './gpu/browserRefusal'
+export { useSurfaceBrowserRefusal, type SurfaceBrowserRefusal } from './primitives/surface/browserRefusal'
 export { createPageTarget, usePageTarget, type PageTarget } from './primitives/pageTarget'
 export { createRestClock, type RestClock, type RestClockOptions } from './primitives/restClock'
 export { createVisualCopy, type VisualCopy, type VisualCopyOptions } from './primitives/domSnapshot'
