@@ -24,6 +24,16 @@ With no file arguments, `compile` and `check` search the current folder and its 
 
 Under strict non-hoisted package managers (`pnpm`), `munari compile` and `munari check --deep` resolve `typegpu` from the CLI automatically; if you edit `*.material.ts` files in TypeScript, either install `typegpu` as a dev dependency for IDE typechecking or add manifests with `--no-source`.
 
+## TypeScript requirements
+
+To type-check `*.material.ts` files or the authoring helpers with `"skipLibCheck": false`:
+
+- Use TypeScript 5.8 or newer. The published types reference the `esnext.float16` lib, so you don't add it to `lib` yourself.
+- On TypeScript 5.x, install `@webgpu/types` and add it to `compilerOptions.types`.
+- On TypeScript 6 and newer, the `dom` lib supplies the WebGPU types. Leave `@webgpu/types` out, or its declarations clash with `dom`.
+
+`typegpu` 0.12.12 still has 8 errors in its own declarations under this setting ([TypeGPU#3605](https://github.com/software-mansion/TypeGPU/issues/3605)). The fix is merged but not yet released, so keep `"skipLibCheck": true` until it is.
+
 ## Authoring helpers
 
 - `@petepetrash/munari-cli/author` — `defineManifestMaterial`, `defineGpuMaterial`, `composeShades`, `surfaceLayout`, `backdropLayout`, `createMaterialUniformLayout`, `createLtcMaterialLayout`, `sampleSurfaceLinear`, `surfaceRadiusMask`, `surfaceCornerMask`, `applyCornerMask`, `srgbEotf`, `srgbOetf`, and LTC softbox helpers.

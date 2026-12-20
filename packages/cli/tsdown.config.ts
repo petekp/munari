@@ -10,6 +10,9 @@ export default defineConfig({
   format: ['esm'],
   fixedExtension: false,
   dts: true,
+  // typegpu and typed-binary declarations name `Float16Array`, which only this
+  // lib declares. Remove once neither needs it from the consumer.
+  banner: { dts: '/// <reference lib="esnext.float16" />' },
   clean: true,
   platform: 'node',
   target: 'node22',
