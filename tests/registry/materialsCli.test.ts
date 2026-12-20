@@ -3,37 +3,10 @@
 // parity, and stale manifest detection via `munari check`.
 
 import { spawnSync } from 'node:child_process'
-import { existsSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
-import { join, resolve } from 'node:path'
-import { afterEach, describe, expect, it } from 'vitest'
-
-const ROOT = resolve(import.meta.dirname, '..', '..')
-const CLI_BIN = join(ROOT, 'packages', 'cli', 'bin', 'munari.mjs')
-const REGISTRY_DIR = join(ROOT, 'registry')
-
-const tempDirs: string[] = []
-
-function makeTempWorkspace(): string {
-  const dir = mkdtempSync(join(tmpdir(), 'munari-cli-test-'))
-  tempDirs.push(dir)
-  return dir
-}
-
-function runCli(cwd: string, args: readonly string[]) {
-  const res = spawnSync(process.execPath, [CLI_BIN, ...args], {
-    cwd,
-    encoding: 'utf8',
-  })
-  return { stdout: res.stdout, stderr: res.stderr, status: res.status ?? 1 }
-}
-
-afterEach(() => {
-  while (tempDirs.length > 0) {
-    const dir = tempDirs.pop()
-    if (dir) rmSync(dir, { recursive: true, force: true })
-  }
-})
+import { existsSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { describe, expect, it } from 'vitest'
+import { makeTempWorkspace, REGISTRY_DIR, ROOT, runCli } from './materialsCliWorkspace'
 
 describe('munari CLI & Materials registry', { timeout: 15_000 }, () => {
   it('lists starter materials and registry tools', () => {

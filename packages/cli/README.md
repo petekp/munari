@@ -20,6 +20,8 @@ npm install -D @petepetrash/munari-cli
 - `munari check [files...] [--deep]` — fast content-hash check (`check`) or full WGSL/uniform bytecode re-verification (`check --deep`). Both fail a material that reads `surfaceLayout.$.tex` other than through `sampleSurface` or a sample whose coordinate is `surfaceTextureUv(uv)`.
 - `munari info [--json]` — inspect compiler ABI, configured paths, and local `*.material.ts` status.
 
+With no file arguments, `compile` and `check` search the current folder and its subfolders for `*.material.ts`, as `info` always does. In a Git work tree the search skips what Git ignores. Outside one, or without Git, it skips `node_modules`, `dist` and `.git`. A file you name is used even if Git ignores it.
+
 Under strict non-hoisted package managers (`pnpm`), `munari compile` and `munari check --deep` resolve `typegpu` from the CLI automatically; if you edit `*.material.ts` files in TypeScript, either install `typegpu` as a dev dependency for IDE typechecking or add manifests with `--no-source`.
 
 ## Authoring helpers

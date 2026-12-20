@@ -162,6 +162,10 @@ Changes on `/advanced` and the low-level `/gpu` types:
   The budget adds 1,227 bytes gzipped to a page that imports
   `useBakedEnvironment`.
 - `munari compile` records whether each manifest reads the key light.
+- With no file arguments, `munari compile`, `check` and `info` skip the
+  `*.material.ts` files that Git ignores. Outside a Git work tree they
+  search as before. In a work tree, `node_modules` and `dist` are now
+  skipped only when Git ignores them.
 - `style.css` adds rules for inline page copies, hidden page copies,
   `SurfaceReveal` and pointer focus.
 - snapDOM captures draw pseudo-element rules, list markers and auto-height

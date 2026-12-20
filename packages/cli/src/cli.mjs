@@ -7,7 +7,8 @@
 //
 // Ownership: `@petepetrash/munari-cli`.
 
-import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { spawnSync } from 'node:child_process'
+import { copyFileSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { rewriteManifestImport } from './checkFast.mjs'
@@ -71,13 +72,51 @@ function parseFlags(args) {
   return { positionals, flags }
 }
 
-function findMaterialFiles(dir) {
+// What Git does not ignore under `dir`, relative to it, or null when Git cannot
+// say: not installed, or `dir` is outside a work tree.
+function listUnignoredPaths(dir) {
+  // A Git hook sets these, and with them Git would read `dir`, or a submodule
+  // below it, as some other work tree.
+  const env = { ...process.env }
+  delete env.GIT_DIR
+  delete env.GIT_WORK_TREE
+  delete env.GIT_INDEX_FILE
+  const res = spawnSync('git', ['ls-files', '-z', '--cached', '--others', '--exclude-standard'], {
+    cwd: dir,
+    env,
+    encoding: 'utf8',
+    maxBuffer: Infinity,
+  })
+  if (res.status !== 0) return null
+  // A file with a merge conflict is listed once per side.
+  return [...new Set(res.stdout.split('\0').filter(Boolean))]
+}
+
+function walkMaterialFiles(dir) {
   const out = []
   for (const entry of readdirSync(dir, { withFileTypes: true })) {
     if (entry.name === 'node_modules' || entry.name === 'dist' || entry.name === '.git') continue
     const full = path.join(dir, entry.name)
-    if (entry.isDirectory()) out.push(...findMaterialFiles(full))
+    if (entry.isDirectory()) out.push(...walkMaterialFiles(full))
     else if (entry.name.endsWith('.material.ts')) out.push(full)
+  }
+  return out
+}
+
+function findMaterialFiles(dir) {
+  const listed = listUnignoredPaths(dir)
+  if (listed === null) return walkMaterialFiles(dir).sort()
+  const out = []
+  for (const relative of listed) {
+    const full = path.join(dir, relative)
+    // An empty submodule folder lists itself.
+    if (full === path.join(dir, './')) continue
+    // The index still lists a file deleted from disk.
+    const stats = lstatSync(full, { throwIfNoEntry: false })
+    if (!stats) continue
+    // A submodule or nested repository is listed as one folder, with its own rules.
+    if (stats.isDirectory()) out.push(...findMaterialFiles(full))
+    else if (full.endsWith('.material.ts')) out.push(full)
   }
   return out.sort()
 }
