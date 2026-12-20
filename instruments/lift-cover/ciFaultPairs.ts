@@ -10,11 +10,14 @@
 // Until 2026-12-14 the lift-cover job ran `late-video-glass-unseen` and never
 // `late-video-glass`, so a red step there could not name which of the two failed.
 
+import { workflowJobs } from '../ci/wiring.ts'
+
 /** The FAULT values that checks-and-capture.yml's lift-cover and lift-cover-cases jobs pass to probe:lift-cover. */
 export function liftCoverFaultsInWorkflow(workflow: string): string[] {
   const ran: string[] = []
+  const jobs = workflowJobs(workflow)
   for (const job of ['lift-cover', 'lift-cover-cases']) {
-    const body = workflow.match(new RegExp(`^  ${job}:\\n((?:(?: {4,}.*)?\\n)*)`, 'm'))?.[1] ?? ''
+    const body = jobs.get(job) ?? ''
     for (const [, name = ''] of body.matchAll(/^\s+FAULT: (\S+)$/gm)) ran.push(name)
     for (const [, list = ''] of body.matchAll(/^\s+faults: (.+)$/gm)) {
       for (const entry of list.trim().split(/\s+/)) ran.push(entry.replace(/@.*$/, ''))

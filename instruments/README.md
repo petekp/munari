@@ -27,7 +27,7 @@ the gate's report of each case and passes only when every case the fault
 names failed with the failure it declares, and no other case failed. CI runs
 one such fault for frame pacing, finish-body, consumer, input regions and
 pad transitions, so a check that stops observing its fault fails CI.
-`faultRun.mjs` lists the gates.
+`faultGates.mjs` lists the gates.
 
 gate:gpu judges its own faults. `GPU_RUNTIME_FAULT=<fault> npm run gate:gpu`
 runs only the cases that fault names, and passes when each failed with the
@@ -37,9 +37,17 @@ job runs both halves, each on its own runner beside gpu-gates.
 
 CI runs some gates and probes, not all. The workflows in `.github/workflows/`
 are the list; `rg -Io 'npm run [a-z0-9:-]+' .github/workflows | sort -u` prints
-it. A gate CI does not run, such as `gate:native-pointer`, runs only when
-someone runs it, so run it yourself before a change to the behavior it
+it. Every gate script and declared fault CI does not run is in
+`ci/localOnly.ts` with the reason, and `ci/wiring.test.ts` fails when one is
+in neither. A gate CI does not run, such as `gate:native-pointer`, runs only
+when someone runs it, so run it yourself before a change to the behavior it
 checks lands. The task-to-owner guide names the gate for each area.
+
+In CI each gate step runs through `ci/attempts.mjs`: a failed attempt runs
+once more, and a pass on the second attempt warns "Passed on retry". Each
+job's `gate-results-*` artifact holds every step's record and each failed
+attempt's output and temporary files. Each workflow's `required` job, the
+check branch protection requires, fails unless every job passed.
 
 ## Per-probe guides
 

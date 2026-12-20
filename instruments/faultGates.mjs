@@ -1,0 +1,24 @@
+// Fault gates — the gates `npm run gate:fault -- <gate> <fault>` can run, each
+// loading the module that declares its faults.
+//
+// The law: a gate joins this map once it declares faults, each with the cases
+// it must fail. faultRun.mjs runs one of them; the CI wiring test
+// (ci/wiring.test.ts) reads every fault declared here and fails when one is in
+// no workflow step and in no local-only entry (ci/localOnly.ts).
+//
+// Ownership: each gate's faults module owns its faults; this map only names
+// where each one lives.
+
+export const faultGates = {
+  'frame-pacing': () => import('./gpu-runtime/framePacingFaults.mjs'),
+  'finish-body': () => import('./finish-body/faults.mjs'),
+  consumer: () => import('./consumer-smoke/faults.mjs'),
+  'demo-controls': () => import('./demo-controls/faults.mjs'),
+  'environment-bake': () => import('./environment-bake/faults.mjs'),
+  'input-regions': () => import('./input-regions/faults.mjs'),
+  'gpu-pad-transitions': () => import('./gpu-pad/transitionFaults.mjs'),
+  'lab-interactions': () => import('./lab-interactions/faults.mjs'),
+  'lifting-pointer': () => import('./lifting-pointer/faults.mjs'),
+  'no-gpu': () => import('./no-gpu/faults.mjs'),
+  'stress-page': () => import('./stress-page/faults.mjs'),
+}

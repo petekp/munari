@@ -1,0 +1,208 @@
+import { describe, expect, it } from 'vitest'
+import { readFileSync, readdirSync } from 'node:fs'
+import { join } from 'node:path'
+import { faultGates } from '../faultGates.mjs'
+import { faults as liftCoverFaults } from '../lift-cover/faults.mjs'
+import { liftCoverFaultsInWorkflow } from '../lift-cover/ciFaultPairs.ts'
+import { tweakPanelFaults } from '../lab-interactions/tweakPanelPatches.mjs'
+import { localOnlyFaults, localOnlyGates } from './localOnly.ts'
+import {
+  faultWiringProblems,
+  faultsRun,
+  gateScriptsRun,
+  gateWiringProblems,
+  jobNeeds,
+  requiredJobProblems,
+  runCommands,
+  shardProblems,
+  unrecordedGateSteps,
+  untimedJobs,
+  workflowJobs,
+} from './wiring.ts'
+
+const root = join(import.meta.dirname, '..', '..')
+const workflowDir = join(root, '.github', 'workflows')
+const ciWorkflows = new Map<string, string>(
+  readdirSync(workflowDir)
+    .filter((name) => name.endsWith('.yml'))
+    .map((name) => [name, readFileSync(join(workflowDir, name), 'utf8')] as const)
+    .filter(([, text]) => /^ {2}pull_request:/m.test(text)),
+)
+const workflowTexts = [...ciWorkflows.values()]
+const gatesAndFaults = ciWorkflows.get('gates-and-faults.yml') ?? ''
+const scripts = [...readFileSync(join(root, 'package.json'), 'utf8').matchAll(/^ {4}"(gate:[^"]+)":/gm)].map((match) => match[1] ?? '')
+
+const workflow = `name: example
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      # npm run gate:commented
+      - name: npm run gate:named
+        run: npm run gate:alpha
+      - run: |
+          # npm run gate:shell-comment
+          npm run gate:fault -- alpha broken
+  shards:
+    timeout-minutes: 10
+    strategy:
+      matrix:
+        shard: [1/3, 2/3, 3/3]
+    steps:
+      - run: node runner.mjs \${{ matrix.shard }}
+  required:
+    needs: [build, shards]
+    if: \${{ always() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Download
+        continue-on-error: true
+        run: echo download
+      - name: Every job passed
+        run: node instruments/ci/requiredJobs.mjs results
+`
+
+describe('reading a workflow', () => {
+  it('finds each top-level job and its needs in flow, block and scalar form', () => {
+    expect([...workflowJobs(workflow).keys()]).toEqual(['build', 'shards', 'required'])
+    expect(jobNeeds('    needs: [a, b]\n')).toEqual(['a', 'b'])
+    expect(jobNeeds('    needs:\n      - a\n      - b\n')).toEqual(['a', 'b'])
+    expect(jobNeeds('    needs: a\n')).toEqual(['a'])
+  })
+
+  it('reads commands only from run steps, inline and in blocks, without comments or step names', () => {
+    expect(runCommands(workflow)).toEqual(['npm run gate:alpha', 'npm run gate:fault -- alpha broken', 'node runner.mjs ${{ matrix.shard }}', 'echo download', 'node instruments/ci/requiredJobs.mjs results'])
+    expect([...gateScriptsRun([workflow])]).toEqual(['gate:alpha', 'gate:fault'])
+    expect([...faultsRun([workflow])]).toEqual(['alpha broken'])
+  })
+})
+
+describe('the required job', () => {
+  it('passes a workflow whose required job waits on every job and always runs', () => {
+    expect(requiredJobProblems(workflow)).toEqual([])
+  })
+
+  it('names a job the required job does not wait on', () => {
+    expect(requiredJobProblems(workflow.replace('needs: [build, shards]', 'needs: [build]'))).toEqual(['required does not wait on shards'])
+  })
+
+  it('names a required job that skips when a job it waits on fails', () => {
+    expect(requiredJobProblems(workflow.replace('    if: ${{ always() }}\n', ''))).toEqual(['required does not run with if: ${{ always() }}'])
+  })
+
+  it('names a workflow with no required job', () => {
+    expect(requiredJobProblems(workflow.replace('  required:', '  aggregate:'))).toEqual(['no job named required'])
+  })
+
+  it('names a required job whose verdict step or whole job continues on error', () => {
+    expect(requiredJobProblems(workflow.replace('      - name: Every job passed\n', '      - name: Every job passed\n        continue-on-error: true\n'))).toEqual([
+      "required's verdict step sets continue-on-error",
+    ])
+    expect(requiredJobProblems(workflow.replace('    if: ${{ always() }}\n', '    if: ${{ always() }}\n    continue-on-error: true\n'))).toEqual(['required sets continue-on-error'])
+  })
+
+  it('names a required job with no verdict step', () => {
+    expect(requiredJobProblems(workflow.replace('node instruments/ci/requiredJobs.mjs results', 'echo passed'))).toEqual(['required has no step that runs instruments/ci/requiredJobs.mjs'])
+  })
+})
+
+describe('job time limits', () => {
+  it('names a job with no timeout-minutes', () => {
+    expect(untimedJobs(workflow)).toEqual([])
+    expect(untimedJobs(workflow.replace('  shards:\n    timeout-minutes: 10\n', '  shards:\n'))).toEqual(['shards'])
+  })
+})
+
+describe('gate scripts', () => {
+  it('names a gate script that no workflow runs and no local-only entry explains', () => {
+    expect(gateWiringProblems(['gate:alpha', 'gate:beta'], [workflow], {})).toEqual(['gate:beta is in no workflow and not local-only'])
+  })
+
+  it('names a local-only entry that runs in a workflow, names no script, or gives no reason', () => {
+    expect(gateWiringProblems(['gate:alpha', 'gate:beta'], [workflow], { 'gate:alpha': 'a reason long enough to read', 'gate:beta': 'later', 'gate:gone': 'a reason long enough to read' })).toEqual([
+      'local-only gate:alpha runs in a workflow',
+      'local-only gate:beta gives no reason',
+      'local-only gate:gone is no gate script',
+    ])
+  })
+})
+
+describe('faults', () => {
+  it('names a declared fault that nothing schedules and no local-only entry explains', () => {
+    expect(faultWiringProblems(['g one', 'g two'], new Set(['g one']), {})).toEqual(['fault g two is never scheduled and not local-only'])
+  })
+
+  it('names a local-only fault that is scheduled or undeclared', () => {
+    expect(faultWiringProblems(['g one'], new Set(['g one']), { 'g one': 'a reason long enough to read', 'g gone': 'a reason long enough to read' })).toEqual([
+      'local-only fault g one is scheduled',
+      'local-only fault g gone is not declared',
+    ])
+  })
+})
+
+describe('shards', () => {
+  it('passes a matrix that holds every shard and a step that passes it on', () => {
+    expect(shardProblems(workflow, 'shards', 'shard', 'node runner.mjs')).toEqual([])
+  })
+
+  it('names a matrix that drops a shard', () => {
+    expect(shardProblems(workflow.replace('[1/3, 2/3, 3/3]', '[1/3, 3/3]'), 'shards', 'shard', 'node runner.mjs')).toEqual(["shards's shard values [1/3, 3/3] are not every shard 1/n to n/n"])
+  })
+
+  it('names a job whose steps never pass the shard on', () => {
+    expect(shardProblems(workflow.replace('node runner.mjs ${{ matrix.shard }}', 'node runner.mjs 1/3'), 'shards', 'shard', 'node runner.mjs')).toEqual([
+      'no step of shards runs node runner.mjs ${{ matrix.shard }}',
+    ])
+  })
+})
+
+describe('gate steps', () => {
+  it('names a gate step that runs without the attempt record', () => {
+    const recorded = workflow.replace('npm run gate:fault', 'node instruments/ci/attempts.mjs -- npm run gate:fault')
+    expect(unrecordedGateSteps(recorded)).toEqual(['npm run gate:alpha'])
+    expect(unrecordedGateSteps(recorded.replace('run: npm run gate:alpha', 'run: node instruments/ci/attempts.mjs -- npm run gate:alpha'))).toEqual([])
+  })
+})
+
+describe("this repo's CI wiring", () => {
+  it('reads the three CI workflows', () => {
+    expect([...ciWorkflows.keys()].sort()).toEqual(['checks-and-capture.yml', 'gates-and-faults.yml', 'plume.yml'])
+  })
+
+  it.each([...ciWorkflows])('%s has a required job that waits on every job', (_, text) => {
+    expect(requiredJobProblems(text)).toEqual([])
+  })
+
+  it.each([...ciWorkflows])('%s gives every job a timeout-minutes', (_, text) => {
+    expect(untimedJobs(text)).toEqual([])
+  })
+
+  it('runs every gate script in a workflow or lists it as local-only with a reason', () => {
+    expect(gateWiringProblems(scripts, workflowTexts, localOnlyGates)).toEqual([])
+  })
+
+  it('schedules every declared fault or lists it as local-only with a reason', async () => {
+    const declared: string[] = []
+    for (const [gate, load] of Object.entries(faultGates)) {
+      const { faultGate } = await load()
+      for (const fault of Object.keys(faultGate.faults)) declared.push(`${gate} ${fault}`)
+    }
+    for (const fault of Object.keys(liftCoverFaults)) declared.push(`lift-cover ${fault}`)
+    const scheduled = new Set([
+      ...faultsRun(workflowTexts),
+      ...workflowTexts.flatMap((text) => liftCoverFaultsInWorkflow(text)).map((fault) => `lift-cover ${fault}`),
+      ...Object.keys(tweakPanelFaults).map((fault) => `lab-interactions ${fault}`),
+    ])
+    expect(faultWiringProblems(declared, scheduled, localOnlyFaults)).toEqual([])
+  })
+
+  it('runs every shard of the gate:gpu faults and the tweak panel faults', () => {
+    expect([...shardProblems(gatesAndFaults, 'gpu-faults', 'shard', 'npm run gate:gpu-faults --'), ...shardProblems(gatesAndFaults, 'gpu-faults', 'shard', 'node instruments/lab-interactions/tweakPanelFaultShard.mjs')]).toEqual([])
+  })
+
+  it.each([...ciWorkflows])('%s records the attempts of every gate step', (_, text) => {
+    expect(unrecordedGateSteps(text)).toEqual([])
+  })
+})

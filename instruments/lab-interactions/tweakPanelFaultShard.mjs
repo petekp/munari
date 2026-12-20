@@ -17,15 +17,17 @@
 //
 // Ownership: each fault's patch lives in tweakPanelPatches.mjs, its named
 // cases and declared failure in faults.mjs; faultRun.mjs judges one fault per
-// run; gates-and-faults.yml names only the shards, and runs each after gate:gpu's shard of
-// the same number on its gpu-faults runner, only when that shard passed.
+// run; ci/attempts.mjs runs a missed fault a second time and records both
+// runs; gates-and-faults.yml names only the shards, and runs each after
+// gate:gpu's shard of the same number on its gpu-faults runner, only when that
+// shard passed.
 
-import { spawnSync } from 'node:child_process'
 import path from 'node:path'
+import { runAttempts } from '../ci/attempts.mjs'
 import { tweakPanelFaults } from './tweakPanelPatches.mjs'
 
-// The limit CI sets on each other lab-interactions fault step. This step sets
-// none of its own.
+// The limit CI sets on each attempt of every other lab-interactions fault
+// step. This step sets none of its own.
 const FAULT_RUN_LIMIT_MS = 10 * 60_000
 
 const shardArg = process.argv[2] ?? '1/1'
@@ -41,10 +43,10 @@ const started = Date.now()
 for (const name of names) {
   const runStarted = Date.now()
   console.log(`\n── gate:lab-interactions under ${name} ─────`)
-  const run = spawnSync(process.execPath, [faultRun, 'lab-interactions', name], { stdio: 'inherit', timeout: FAULT_RUN_LIMIT_MS })
+  const outcome = await runAttempts({ label: `gate:lab-interactions under ${name}`, command: process.execPath, args: [faultRun, 'lab-interactions', name], limitMs: FAULT_RUN_LIMIT_MS })
   const seconds = Math.round((Date.now() - runStarted) / 1000)
-  if (run.status !== 0) missed.push(name)
-  console.log(`gate:lab-interactions under ${name}: ${run.status === 0 ? 'caught' : `NOT CAUGHT (exit ${run.status ?? run.signal})`} in ${seconds} s`)
+  if (outcome === 'failed') missed.push(name)
+  console.log(`gate:lab-interactions under ${name}: ${outcome === 'failed' ? 'NOT CAUGHT in either attempt' : outcome === 'passed' ? 'caught' : 'caught on the second attempt'} in ${seconds} s`)
 }
 console.log(`\ntweak panel faults ${shardArg}: ${names.length - missed.length} of ${names.length} caught in ${Math.round((Date.now() - started) / 1000)} s`)
 if (missed.length) {

@@ -12,28 +12,16 @@
 // Usage: npm run gate:fault -- <gate> <fault>
 //
 // Ownership: each gate declares its faults, with their scope, named cases and
-// declared failure, beside the fault's definition; a CI workflow names the gate and
-// the fault only.
+// declared failure, beside the fault's definition; faultGates.mjs lists the
+// gates; a CI workflow names the gate and the fault only.
 
 import { spawnSync } from 'node:child_process'
 import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
+import { faultGates } from './faultGates.mjs'
 import { faultRunProblems } from './faultReport.mjs'
 
-const GATES = {
-  'frame-pacing': () => import('./gpu-runtime/framePacingFaults.mjs'),
-  'finish-body': () => import('./finish-body/faults.mjs'),
-  consumer: () => import('./consumer-smoke/faults.mjs'),
-  'demo-controls': () => import('./demo-controls/faults.mjs'),
-  'environment-bake': () => import('./environment-bake/faults.mjs'),
-  'input-regions': () => import('./input-regions/faults.mjs'),
-  'gpu-pad-transitions': () => import('./gpu-pad/transitionFaults.mjs'),
-  'lab-interactions': () => import('./lab-interactions/faults.mjs'),
-  'lifting-pointer': () => import('./lifting-pointer/faults.mjs'),
-  'no-gpu': () => import('./no-gpu/faults.mjs'),
-  'stress-page': () => import('./stress-page/faults.mjs'),
-}
 
 const repoRoot = path.resolve(import.meta.dirname, '..')
 const [gateName, faultName] = process.argv.slice(2)
@@ -46,8 +34,8 @@ function fail(message) {
 const reportDir = mkdtempSync(path.join(tmpdir(), 'munari-fault-run-'))
 const reportPath = path.join(reportDir, 'report.json')
 try {
-  if (!Object.hasOwn(GATES, gateName ?? '')) fail(`the gate must be one of ${Object.keys(GATES).join(', ')}`)
-  const { faultGate } = await GATES[gateName]()
+  if (!Object.hasOwn(faultGates, gateName ?? '')) fail(`the gate must be one of ${Object.keys(faultGates).join(', ')}`)
+  const { faultGate } = await faultGates[gateName]()
   const runnable = Object.keys(faultGate.faults).filter((name) => Array.isArray(faultGate.faults[name].cases))
   const undeclared = Object.keys(faultGate.faults).filter((name) => !runnable.includes(name))
   if (!runnable.includes(faultName ?? '')) fail(`the fault must be one of ${runnable.join(', ')}${undeclared.length ? `; ${undeclared.join(', ')} declare no cases to judge a run by` : ''}`)

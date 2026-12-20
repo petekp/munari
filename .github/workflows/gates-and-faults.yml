@@ -6,26 +6,41 @@ on:
     branches: [main]
   pull_request:
 
+# A newer push to a pull request cancels that pull request's older run. A run
+# on main is never cancelled: its group is its own commit.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 # Every job that launches a browser installs Chrome for Testing at this version
-# and names it in CHROME_PATH, and installs chrome-headless-shell at the same
-# version in CHROME_HEADLESS_SHELL for the BeginFrame recorders. launchChrome
-# (instruments/findChrome.mjs) throws when a browser of another version starts,
-# so no check runs the runner image's Chrome. Chrome for Testing has no build of
-# every runner image's Chrome (none of 159.0.8154.58, 2026-12-16), so the pin
-# names one it has. The install step has the id setup, so a job's checks wait
-# on it.
+# through .github/actions/pinned-chrome, which says why. Chrome for Testing has
+# no build of every runner image's Chrome (none of 159.0.8154.58, 2026-12-16),
+# so the pin names one it has. The install step has the id setup, so a job's
+# checks wait on it.
+#
+# Each gate step runs through instruments/ci/attempts.mjs: a failed attempt
+# runs once more, and both attempts go into the job's gate-results artifact.
+# gate:gpu-faults and the tweak panel's shard do the same for each fault.
+#
+# Each job's timeout-minutes is 1.5 times its slowest run from 2026-12-16 to
+# 12-20 (79 to 166 runs a job), plus one more attempt of its longest step: the
+# step's --minutes limit where it has one, else its slowest run. It is at
+# least 10. A step that hangs to its limit then still gets its retry, and the
+# steps after it still run. The numbers are in each job's comment.
 env:
   PINNED_CHROME_VERSION: 159.0.8154.107
 
 jobs:
   # Browser gates are sequential on purpose. Each launches a real Chrome;
   # parallel jobs exhausted the hosted runner and closed targets mid-probe.
-  # Gates no workflow lists run only locally; instruments/README.md
-  # describes what each one checks. Each gate runs once setup succeeded, even
-  # after an earlier gate failed, so one red run names every failing gate; any
-  # failed step still fails the job.
+  # Gates no workflow lists run only locally; instruments/ci/localOnly.ts
+  # says why for each. Each gate runs once setup succeeded, even after an
+  # earlier gate failed, so one red run names every failing gate; any failed
+  # step still fails the job. Slowest 13.2 min, with gate:no-gpu's 1.7 min
+  # (PR #370's run, 2026-12-20); its no-gpu steps' limit 10 min.
   browser-gates:
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     env:
       STRICT_CAPABILITY: '1'
     steps:
@@ -35,62 +50,77 @@ jobs:
           node-version: 24
           cache: npm
       - run: npm ci
-      - &install-pinned-chrome
-        name: Install the pinned Chrome
+      - name: Install the pinned Chrome
         id: setup
-        run: |
-          for browser in chrome chrome-headless-shell; do
-            npx --no -- @puppeteer/browsers install "$browser@$PINNED_CHROME_VERSION" --path "$RUNNER_TEMP/browsers" --format '{{path}}' > "$RUNNER_TEMP/$browser-path"
-          done
-          echo "CHROME_PATH=$(cat "$RUNNER_TEMP/chrome-path")" >> "$GITHUB_ENV"
-          echo "CHROME_HEADLESS_SHELL=$(cat "$RUNNER_TEMP/chrome-headless-shell-path")" >> "$GITHUB_ENV"
-      - run: npm run gate:frame-surface
+        uses: ./.github/actions/pinned-chrome
+      - name: gate:frame-surface
         if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
-      - run: npm run gate:idle-zero
+        run: node instruments/ci/attempts.mjs -- npm run gate:frame-surface
+      - name: gate:idle-zero
         if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
-      - run: npm run gate:genie-film-reorder
+        run: node instruments/ci/attempts.mjs -- npm run gate:idle-zero
+      - name: gate:genie-film-reorder
         if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
-      - run: npm run gate:genie-restore-flash
+        run: node instruments/ci/attempts.mjs -- npm run gate:genie-film-reorder
+      - name: gate:genie-restore-flash
         if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
-      - run: npm run gate:genie-pose-flash
+        run: node instruments/ci/attempts.mjs -- npm run gate:genie-restore-flash
+      - name: gate:genie-pose-flash
         if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
-      - run: npm run gate:genie-shadow
+        run: node instruments/ci/attempts.mjs -- npm run gate:genie-pose-flash
+      - name: gate:genie-shadow
         if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
-      - run: npm run gate:dom-surface-demand
+        run: node instruments/ci/attempts.mjs -- npm run gate:genie-shadow
+      - name: gate:dom-surface-demand
         if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
-      - run: npm run gate:lifting-pointer
+        run: node instruments/ci/attempts.mjs -- npm run gate:dom-surface-demand
+      - name: gate:lifting-pointer
         if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
-      - run: npm run gate:shaders
+        run: node instruments/ci/attempts.mjs -- npm run gate:lifting-pointer
+      - name: gate:shaders
         if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
-      - run: npm run probe:api-composition-check
+        run: node instruments/ci/attempts.mjs -- npm run gate:shaders
+      - name: probe:api-composition-check (placed-parts)
         if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+        run: node instruments/ci/attempts.mjs --name "probe:api-composition-check API_CASES=placed-parts" -- npm run probe:api-composition-check
         env:
           API_CASES: placed-parts
       # Launches its own Chrome with --disable-features=CanvasDrawElement.
       # It can share this job because each gate launches a fresh browser.
       # Last because it walks five scenes.
-      - run: npm run gate:degraded
+      - name: gate:degraded
         if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+        run: node instruments/ci/attempts.mjs -- npm run gate:degraded
       # The same scenes with capture available and the renderer refused, the
       # branch where a page captures but cannot draw.
-      - run: npm run gate:degraded
+      - name: gate:degraded with the renderer refused
         if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+        run: node instruments/ci/attempts.mjs --name "gate:degraded DEGRADED_RENDERER=1" -- npm run gate:degraded
         env:
           DEGRADED_RENDERER: '1'
       # Every public demo in a Chrome with no GPU process: no WebGPU adapter
       # and no WebGL 2. Each fault must fail the demos faults.mjs names.
-      - run: npm run gate:no-gpu
+      - name: gate:no-gpu
         if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
-        timeout-minutes: 10
-      - run: npm run gate:fault -- no-gpu start-refusal-unreported
+        run: node instruments/ci/attempts.mjs --minutes 10 -- npm run gate:no-gpu
+      - name: gate:fault -- no-gpu start-refusal-unreported
         if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
-        timeout-minutes: 10
-      - run: npm run gate:fault -- no-gpu canvas-refusal-unregistered
+        run: node instruments/ci/attempts.mjs --minutes 10 -- npm run gate:fault -- no-gpu start-refusal-unreported
+      - name: gate:fault -- no-gpu canvas-refusal-unregistered
         if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
-        timeout-minutes: 10
-      - run: npm run gate:fault -- no-gpu refused-canvas-covers-page
+        run: node instruments/ci/attempts.mjs --minutes 10 -- npm run gate:fault -- no-gpu canvas-refusal-unregistered
+      - name: gate:fault -- no-gpu refused-canvas-covers-page
         if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
-        timeout-minutes: 10
+        run: node instruments/ci/attempts.mjs --minutes 10 -- npm run gate:fault -- no-gpu refused-canvas-covers-page
+      - &upload-gate-results
+        name: Upload the gate results
+        if: ${{ always() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: gate-results-${{ github.job }}-${{ strategy.job-index }}-attempt-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/gate-results
+          if-no-files-found: ignore
+          retention-days: 14
 
   # gate:genie-duplicate records the genie restore and a title-bar drag with
   # BeginFrame control, as gate:genie-shadow does. It gets its own runner
@@ -98,8 +128,10 @@ jobs:
   # The runner then runs three of gpu-gates' gates under a deliberate fault
   # each must catch (instruments/README.md), here so they do not lengthen
   # gpu-gates. Its steps run on after a failure, as in browser-gates.
+  # Slowest 5.5 min; its fault steps' limit 10 min.
   genie-duplicate:
     runs-on: ubuntu-latest
+    timeout-minutes: 19
     env:
       STRICT_CAPABILITY: '1'
     steps:
@@ -109,29 +141,35 @@ jobs:
           node-version: 24
           cache: npm
       - run: npm ci
-      - *install-pinned-chrome
-      - run: npm run gate:genie-duplicate
+      - name: Install the pinned Chrome
+        id: setup
+        uses: ./.github/actions/pinned-chrome
+      - name: gate:genie-duplicate
         if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
-      - run: npm run gate:fault -- frame-pacing three-in-flight
+        run: node instruments/ci/attempts.mjs -- npm run gate:genie-duplicate
+      - name: gate:fault -- frame-pacing three-in-flight
         if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
-        timeout-minutes: 10
-      - run: npm run gate:fault -- finish-body missing-last
+        run: node instruments/ci/attempts.mjs --minutes 10 -- npm run gate:fault -- frame-pacing three-in-flight
+      - name: gate:fault -- finish-body missing-last
         if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
-        timeout-minutes: 10
+        run: node instruments/ci/attempts.mjs --minutes 10 -- npm run gate:fault -- finish-body missing-last
       - run: npm run build
         id: build
         if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
-      - run: npm run gate:fault -- consumer root-renderer-init
+      - name: gate:fault -- consumer root-renderer-init
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
-        timeout-minutes: 10
+        run: node instruments/ci/attempts.mjs --minutes 10 -- npm run gate:fault -- consumer root-renderer-init
+      - *upload-gate-results
 
   # probe:api-regressions runs its public-API cases in three Chrome profiles:
   # HTML-in-canvas, snapDOM, and no capture engine. This job also runs
   # gate:input-regions under a fault it must catch (instruments/README.md),
   # three Flight faults, and gate:lab-interactions' Flight part. gpu-gates
-  # runs the rest (lab-interactions/parts.mjs).
+  # runs the rest (lab-interactions/parts.mjs). Slowest 7.6 min; its steps'
+  # limit 10 min.
   api-regressions:
     runs-on: ubuntu-latest
+    timeout-minutes: 22
     env:
       STRICT_CAPABILITY: '1'
     steps:
@@ -141,33 +179,38 @@ jobs:
           node-version: 24
           cache: npm
       - run: npm ci
-      - *install-pinned-chrome
-      - run: npm run probe:api-regressions
-        timeout-minutes: 10
-      - run: npm run gate:fault -- input-regions unrecorded-blur-typing
+      - name: Install the pinned Chrome
+        id: setup
+        uses: ./.github/actions/pinned-chrome
+      - name: probe:api-regressions
+        run: node instruments/ci/attempts.mjs --minutes 10 -- npm run probe:api-regressions
+      - name: gate:fault -- input-regions unrecorded-blur-typing
         if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
-        timeout-minutes: 10
-      - run: npm run gate:fault -- lab-interactions move-snaps-home
+        run: node instruments/ci/attempts.mjs --minutes 10 -- npm run gate:fault -- input-regions unrecorded-blur-typing
+      - name: gate:fault -- lab-interactions move-snaps-home
         if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
-        timeout-minutes: 10
-      - run: npm run gate:fault -- lab-interactions flick-ignored
+        run: node instruments/ci/attempts.mjs --minutes 10 -- npm run gate:fault -- lab-interactions move-snaps-home
+      - name: gate:fault -- lab-interactions flick-ignored
         if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
-        timeout-minutes: 10
-      - run: npm run gate:fault -- lab-interactions outside-click-acts
+        run: node instruments/ci/attempts.mjs --minutes 10 -- npm run gate:fault -- lab-interactions flick-ignored
+      - name: gate:fault -- lab-interactions outside-click-acts
         if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
-        timeout-minutes: 10
-      - run: npm run gate:lab-interactions
+        run: node instruments/ci/attempts.mjs --minutes 10 -- npm run gate:fault -- lab-interactions outside-click-acts
+      - name: gate:lab-interactions (flight)
         if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
-        timeout-minutes: 10
+        run: node instruments/ci/attempts.mjs --minutes 10 --name "gate:lab-interactions LAB_PART=flight" -- npm run gate:lab-interactions
         env:
           LAB_PART: flight
+      - *upload-gate-results
 
   # The Knobs resize sweep, then the GPU pad transitions, one of their
   # deliberate faults (instruments/README.md) and the input regions, on a
   # runner of their own that starts with the others. Knobs runs first, on a
   # fresh runner. Its gates run on after a failure, as in browser-gates.
+  # Slowest 15.5 min; its fault step's limit 10 min.
   knobs-pad-input-regions:
     runs-on: ubuntu-latest
+    timeout-minutes: 34
     env:
       STRICT_CAPABILITY: '1'
     steps:
@@ -177,19 +220,29 @@ jobs:
           node-version: 24
           cache: npm
       - run: npm ci
-      - *install-pinned-chrome
-      - run: npm run gate:knobs-resize
+      - name: Install the pinned Chrome
+        id: setup
+        uses: ./.github/actions/pinned-chrome
+      - name: gate:knobs-resize
         if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
-      - run: npm run probe:gpu-pad-transitions
+        run: node instruments/ci/attempts.mjs -- npm run gate:knobs-resize
+      - name: probe:gpu-pad-transitions
         if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
-      - run: npm run gate:fault -- gpu-pad-transitions reverse-still
+        run: node instruments/ci/attempts.mjs -- npm run probe:gpu-pad-transitions
+      - name: gate:fault -- gpu-pad-transitions reverse-still
         if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
-        timeout-minutes: 10
-      - run: npm run gate:input-regions
+        run: node instruments/ci/attempts.mjs --minutes 10 -- npm run gate:fault -- gpu-pad-transitions reverse-still
+      - name: gate:input-regions
         if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+        run: node instruments/ci/attempts.mjs -- npm run gate:input-regions
+      - *upload-gate-results
 
+  # Every gate:gpu fault and every tweak panel fault, in two shards. Each
+  # shard runner runs a missed fault a second time and records both runs.
+  # Slowest 20.8 min; each fault run under 1 min.
   gpu-faults:
     runs-on: ubuntu-latest
+    timeout-minutes: 33
     strategy:
       matrix:
         shard: [1/2, 2/2]
@@ -202,16 +255,23 @@ jobs:
           node-version: 24
           cache: npm
       - run: npm ci
-      - *install-pinned-chrome
-      - run: npm run gate:gpu-faults -- ${{ matrix.shard }}
+      - name: Install the pinned Chrome
+        id: setup
+        uses: ./.github/actions/pinned-chrome
+      - name: gate:gpu-faults ${{ matrix.shard }}
+        run: npm run gate:gpu-faults -- ${{ matrix.shard }}
         timeout-minutes: 25
-      - run: node instruments/lab-interactions/tweakPanelFaultShard.mjs ${{ matrix.shard }}
+      - name: Tweak panel faults ${{ matrix.shard }}
+        run: node instruments/lab-interactions/tweakPanelFaultShard.mjs ${{ matrix.shard }}
+      - *upload-gate-results
 
   # WebGPU gates run serially under SwiftShader Vulkan (`WEBGPU_CHROME_ARGS`).
   # It builds the package itself rather than wait for checks, and runs
-  # on after a failure, like browser-gates.
+  # on after a failure, like browser-gates. Slowest 32.0 min; its fault
+  # steps' limit 10 min.
   gpu-gates:
     runs-on: ubuntu-latest
+    timeout-minutes: 58
     env:
       STRICT_CAPABILITY: '1'
     steps:
@@ -222,38 +282,88 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run build
-      - *install-pinned-chrome
-      - run: npm run gate:gpu
+      - name: Install the pinned Chrome
+        id: setup
+        uses: ./.github/actions/pinned-chrome
+      - name: gate:gpu
         if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
-      - run: npm run gate:oracle
+        run: node instruments/ci/attempts.mjs -- npm run gate:gpu
+      - name: gate:oracle
         if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
-      - run: npm run gate:gpu-wave1
+        run: node instruments/ci/attempts.mjs -- npm run gate:oracle
+      - name: gate:gpu-wave1
         if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
-      - run: npm run gate:gpu-wave2
+        run: node instruments/ci/attempts.mjs -- npm run gate:gpu-wave1
+      - name: gate:gpu-wave2
         if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
-      - run: npm run gate:gpu-wave3
+        run: node instruments/ci/attempts.mjs -- npm run gate:gpu-wave2
+      - name: gate:gpu-wave3
         if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
-      - run: npm run gate:gpu-film
+        run: node instruments/ci/attempts.mjs -- npm run gate:gpu-wave3
+      - name: gate:gpu-film
         if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
-      - run: npm run gate:gpu-flight-handoff
+        run: node instruments/ci/attempts.mjs -- npm run gate:gpu-film
+      - name: gate:gpu-flight-handoff
         if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
-      - run: npm run probe:hold-object-keys
+        run: node instruments/ci/attempts.mjs -- npm run gate:gpu-flight-handoff
+      - name: probe:hold-object-keys
         if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
-      - run: npm run gate:gpu-scroll-sync
+        run: node instruments/ci/attempts.mjs -- npm run probe:hold-object-keys
+      - name: gate:gpu-scroll-sync
         if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
-      - run: npm run gate:lab-interactions
+        run: node instruments/ci/attempts.mjs -- npm run gate:gpu-scroll-sync
+      - name: gate:lab-interactions (rest)
         if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+        run: node instruments/ci/attempts.mjs --name "gate:lab-interactions LAB_PART=rest" -- npm run gate:lab-interactions
         env:
           LAB_PART: rest
-      - run: npm run probe:finish-body
+      - name: probe:finish-body
         if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
-      - run: npm run probe:environment-bake
+        run: node instruments/ci/attempts.mjs -- npm run probe:finish-body
+      - name: probe:environment-bake
         if: ${{ !cancelled() }}
-      - run: npm run gate:fault -- environment-bake whole-gpu
+        run: node instruments/ci/attempts.mjs -- npm run probe:environment-bake
+      - name: gate:fault -- environment-bake whole-gpu
         if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
-        timeout-minutes: 10
-      - run: npm run gate:fault -- environment-bake unpaced
+        run: node instruments/ci/attempts.mjs --minutes 10 -- npm run gate:fault -- environment-bake whole-gpu
+      - name: gate:fault -- environment-bake unpaced
         if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
-        timeout-minutes: 10
-      - run: npm run gate:consumer
+        run: node instruments/ci/attempts.mjs --minutes 10 -- npm run gate:fault -- environment-bake unpaced
+      - name: gate:consumer
         if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+        run: node instruments/ci/attempts.mjs -- npm run gate:consumer
+      - *upload-gate-results
+
+  # The one check branch protection requires from this workflow. It waits on
+  # every job (instruments/ci/wiring.test.ts checks the list) and runs even
+  # when one failed or the run was cancelled. It fails unless each job
+  # succeeded, because branch protection reads a skipped required check as
+  # passing. It merges the jobs' gate results into one results.json.
+  required:
+    name: gates-and-faults result
+    needs: [browser-gates, genie-duplicate, api-regressions, knobs-pad-input-regions, gpu-faults, gpu-gates]
+    if: ${{ always() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: instruments/ci
+      - name: Download the gate results
+        uses: actions/download-artifact@v4
+        continue-on-error: true
+        with:
+          pattern: gate-results-*
+          path: ${{ runner.temp }}/gate-results
+      - name: Every job passed
+        env:
+          NEEDS: ${{ toJSON(needs) }}
+        run: node instruments/ci/requiredJobs.mjs "$RUNNER_TEMP/gate-results"
+      - name: Upload the run's results file
+        if: ${{ always() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: run-results-attempt-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/gate-results/results.json
+          if-no-files-found: ignore
+          retention-days: 14

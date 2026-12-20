@@ -1,0 +1,48 @@
+# Installs Chrome for Testing and chrome-headless-shell at PINNED_CHROME_VERSION
+# (each workflow's env) and names them in CHROME_PATH and CHROME_HEADLESS_SHELL.
+# launchChrome (instruments/findChrome.mjs) throws when a browser of another
+# version starts, so no check runs the runner image's Chrome.
+#
+# The download is cached under the version, so a run downloads it only when the
+# pin changes or the cache expired. On 12-16 a Chrome for Testing outage failed
+# the install in every browser job: all 25 setup failures in the CI history from
+# 12-05 to 12-19. The cache is saved right after the install, so a job that
+# fails later still saves it. A restored cache must hold both browsers at the
+# pin, or the job warns before downloading them: a change in where the
+# installer puts them would otherwise turn every run into a download, and the
+# next outage would fail the install again.
+name: Install the pinned Chrome
+description: Chrome for Testing and chrome-headless-shell at PINNED_CHROME_VERSION, from the cache when it has them.
+runs:
+  using: composite
+  steps:
+    - name: Restore the pinned Chrome
+      id: restore
+      uses: actions/cache/restore@v4
+      with:
+        path: ${{ runner.temp }}/browsers
+        key: pinned-chrome-${{ runner.os }}-${{ env.PINNED_CHROME_VERSION }}
+    - name: Install the pinned Chrome
+      shell: bash
+      env:
+        CACHE_HIT: ${{ steps.restore.outputs.cache-hit }}
+      run: |
+        test -n "$PINNED_CHROME_VERSION" || { echo "::error::PINNED_CHROME_VERSION is not set"; exit 1; }
+        if [ "$CACHE_HIT" = true ]; then
+          restored="$(npx --no -- @puppeteer/browsers list --path "$RUNNER_TEMP/browsers")"
+          for browser in chrome chrome-headless-shell; do
+            executable="$(printf '%s\n' "$restored" | awk -v want="$browser@$PINNED_CHROME_VERSION" '$1 == want { sub(/^[^ ]+ [^ ]+ /, ""); print; exit }')"
+            [ -x "$executable" ] || echo "::warning title=Pinned Chrome cache::the restored cache holds no $browser@$PINNED_CHROME_VERSION, so this job downloads it"
+          done
+        fi
+        for browser in chrome chrome-headless-shell; do
+          npx --no -- @puppeteer/browsers install "$browser@$PINNED_CHROME_VERSION" --path "$RUNNER_TEMP/browsers" --format '{{path}}' > "$RUNNER_TEMP/$browser-path"
+        done
+        echo "CHROME_PATH=$(cat "$RUNNER_TEMP/chrome-path")" >> "$GITHUB_ENV"
+        echo "CHROME_HEADLESS_SHELL=$(cat "$RUNNER_TEMP/chrome-headless-shell-path")" >> "$GITHUB_ENV"
+    - name: Save the pinned Chrome
+      if: steps.restore.outputs.cache-hit != 'true'
+      uses: actions/cache/save@v4
+      with:
+        path: ${{ runner.temp }}/browsers
+        key: pinned-chrome-${{ runner.os }}-${{ env.PINNED_CHROME_VERSION }}

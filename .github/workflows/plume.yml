@@ -10,15 +10,24 @@ on:
     branches: [main]
   pull_request:
 
+# A newer push to a pull request cancels that pull request's older run. A run
+# on main is never cancelled: its group is its own commit.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 # The pinned Chrome, as in gates-and-faults.yml: instruments/findChrome.mjs throws when a
-# browser of another version starts.
+# browser of another version starts. Each gate step runs through
+# instruments/ci/attempts.mjs, as in the other workflows.
 env:
   PINNED_CHROME_VERSION: 159.0.8154.107
 
 jobs:
+  # Slowest 2.2 min (100 runs, 2026-12-16 to 12-20); the floor of 10 minutes
+  # the other workflows use applies.
   plume:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 10
     env:
       STRICT_CAPABILITY: '1'
     steps:
@@ -30,19 +39,51 @@ jobs:
       - run: npm ci
       - name: Install the pinned Chrome
         id: setup
-        run: |
-          for browser in chrome chrome-headless-shell; do
-            npx --no -- @puppeteer/browsers install "$browser@$PINNED_CHROME_VERSION" --path "$RUNNER_TEMP/browsers" --format '{{path}}' > "$RUNNER_TEMP/$browser-path"
-          done
-          echo "CHROME_PATH=$(cat "$RUNNER_TEMP/chrome-path")" >> "$GITHUB_ENV"
-          echo "CHROME_HEADLESS_SHELL=$(cat "$RUNNER_TEMP/chrome-headless-shell-path")" >> "$GITHUB_ENV"
+        uses: ./.github/actions/pinned-chrome
       - name: gate:plume-flow on WebGPU
-        run: npm run gate:plume-flow
         if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
-        timeout-minutes: 5
+        run: node instruments/ci/attempts.mjs --minutes 5 --name "gate:plume-flow WebGPU" -- npm run gate:plume-flow
       - name: gate:plume-flow on WebGL 2
-        run: npm run gate:plume-flow
         if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
-        timeout-minutes: 5
+        run: node instruments/ci/attempts.mjs --minutes 5 --name "gate:plume-flow MUNARI_BACKEND=webgl2" -- npm run gate:plume-flow
         env:
           MUNARI_BACKEND: webgl2
+      - name: Upload the gate results
+        if: ${{ always() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: gate-results-${{ github.job }}-${{ strategy.job-index }}-attempt-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/gate-results
+          if-no-files-found: ignore
+          retention-days: 14
+
+  # The one check branch protection requires from this workflow, as in
+  # gates-and-faults.yml: it fails unless every job here succeeded.
+  required:
+    name: plume result
+    needs: [plume]
+    if: ${{ always() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: instruments/ci
+      - name: Download the gate results
+        uses: actions/download-artifact@v4
+        continue-on-error: true
+        with:
+          pattern: gate-results-*
+          path: ${{ runner.temp }}/gate-results
+      - name: Every job passed
+        env:
+          NEEDS: ${{ toJSON(needs) }}
+        run: node instruments/ci/requiredJobs.mjs "$RUNNER_TEMP/gate-results"
+      - name: Upload the run's results file
+        if: ${{ always() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: run-results-attempt-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/gate-results/results.json
+          if-no-files-found: ignore
+          retention-days: 14
