@@ -5,7 +5,8 @@
 // Ownership: environmentBakeLive.tsx records; this module judges, and
 // environmentBakeVerdicts.mjs dispatches each mode to it.
 
-import { shareOverruns } from './gpuShare.mjs'
+import { bakedJudgedFrames, FRAME_ORDER_MIN_BAKES, FRAME_ORDER_UNJUDGED_FRAMES } from './frameOrderWindow.mjs'
+import { shareOverruns, shareSpentFraction } from './gpuShare.mjs'
 import { of } from './recordEvents.mjs'
 
 const WARMUP_MS = 500
@@ -23,21 +24,25 @@ export function liveRate(record, log, rate) {
 
 // Below this a third of the GPU fits in about two frames, and the spacing proves nothing.
 const SHARE_SETUP_MS = 10
-// A bake does at least the calibration render's work, but the GPU's clock
-// speed varies between renders, so a bake is counted at this fraction of it.
+// A live bake draws the calibration bake's work, but the GPU's clock speed
+// varies between bakes, so a bake is counted at this fraction of it.
 const SHARE_CALIBRATION_MARGIN = 0.8
 // Failures named in full before the rest are counted.
 const SHARE_FAILURES_SHOWN = 3
 
 export function liveGpu(record, log) {
-  const calibration = of(record, 'calibration').map((event) => event.gpuMs)
+  const samples = of(record, 'calibration').toSorted((a, b) => a.gpuMs - b.gpuMs)
+  const calibration = samples.map((sample) => sample.gpuMs)
   const starts = of(record, 'bake').map((event) => event.start).toSorted((a, b) => a - b)
-  const floor = calibration.length > 0 ? Math.min(...calibration) : 0
+  const floor = calibration.length > 0 ? calibration[0] : 0
+  const fastest = samples[0]
+  const stamped = fastest && fastest.passes !== null ? `, ${fastest.stampedPasses} of its ${fastest.passes} passes stamped` : ''
   const spacing = starts.slice(1).map((start, index) => start - starts[index])
-  const median = spacing.length > 0 ? spacing.toSorted((a, b) => a - b)[Math.floor(spacing.length / 2)] : 0
-  log(`cube render ${floor.toFixed(1)} ms of GPU time at the fastest of ${calibration.length}; ${starts.length} bakes, ${median.toFixed(1)} ms apart at the median`)
-  if (calibration.length < 3) return [`${calibration.length} calibration renders, too few to bound a bake's GPU time`]
-  if (floor < SHARE_SETUP_MS) return [`the cube render took ${floor.toFixed(1)} ms of GPU time, under ${SHARE_SETUP_MS} ms: the setup did not hold`]
+  const spread = spacing.length > 0 ? `${Math.min(...spacing).toFixed(1)} to ${Math.max(...spacing).toFixed(1)} ms apart` : 'none apart'
+  const spent = shareSpentFraction(starts, floor * SHARE_CALIBRATION_MARGIN)
+  log(`three's bake ${floor.toFixed(1)} ms of GPU time at the fastest of ${calibration.length}${stamped}; ${starts.length} bakes, ${spread}; the worst stretch spent ${spent.toFixed(2)} of what its share and one burst allow`)
+  if (calibration.length < 3) return [`${calibration.length} calibration bakes, too few to bound a bake's GPU time`]
+  if (floor < SHARE_SETUP_MS) return [`three's bake took ${floor.toFixed(1)} ms of GPU time, under ${SHARE_SETUP_MS} ms: the setup did not hold`]
   if (starts.length < 3) return [`${starts.length} bakes, too few to judge the share`]
   const costMs = floor * SHARE_CALIBRATION_MARGIN
   const failures = shareOverruns(starts, costMs).map(({ first, last, spentMs, allowedMs }) =>
@@ -82,22 +87,21 @@ export function liveThrow(record, log) {
   return failures
 }
 
-// Bakes in the judged frames below which the mode shows nothing of where a bake falls.
-const FRAME_ORDER_MIN_BAKES = 3
-
 // How many judged frames bake is the GPU budget's to decide (decisions.md
 // #135): on m2's Metal a third of the GPU paid for bakes in 106 and 107 of
 // 111 judged frames (2026-12-19). So this judges where each bake falls, and
 // that no frame bakes twice.
 export function frameOrder(record, log) {
-  const frames = of(record, 'frame').map((event) => event.frame)
-  const judged = frames.slice(10)
+  const frameEvents = of(record, 'frame')
+  const frames = frameEvents.map((event) => event.frame)
+  const recordedMs = frameEvents.length > 1 ? frameEvents[frameEvents.length - 1].t - frameEvents[0].t : 0
+  const judged = frames.slice(FRAME_ORDER_UNJUDGED_FRAMES)
   const bakes = of(record, 'bake')
   const early = bakes.filter((event) => event.callbacksRan !== 2)
   const perFrame = judged.map((frame) => bakes.filter((event) => event.frame === frame).length)
   const doubled = judged.filter((_, index) => perFrame[index] > 1)
-  const baked = perFrame.filter((count) => count > 0).length
-  log(`${bakes.length} bakes over ${frames.length} recorded frames; ${early.length} before a frame callback ran; ${baked} of ${judged.length} judged frames baked, ${doubled.length} more than once`)
+  const baked = bakedJudgedFrames(frames, bakes.map((event) => event.frame))
+  log(`${bakes.length} bakes over ${frames.length} recorded frames in ${(recordedMs / 1000).toFixed(1)} s; ${early.length} before a frame callback ran; ${baked} of ${judged.length} judged frames baked, ${doubled.length} more than once`)
   const failures = []
   if (early.length > 0) failures.push(`${early.length} bakes ran before the frame's callbacks (first saw ${early[0].callbacksRan} of 2)`)
   if (doubled.length > 0) failures.push(`${doubled.length} of ${judged.length} frames baked more than once, first frame ${doubled[0]}`)

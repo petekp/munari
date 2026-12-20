@@ -39,3 +39,17 @@ export function shareOverruns(starts, costMs) {
   }
   return overruns
 }
+
+/**
+ * The most any stretch of the run spent of what its share and one burst
+ * allow, when each bake costs `costMs`: over 1 exactly when `shareOverruns`
+ * finds one.
+ */
+export function shareSpentFraction(starts, costMs) {
+  const burstMs = SHARE * SHARE_WINDOW_MS
+  let most = 0
+  for (let first = 0; first < starts.length; first++) {
+    for (let last = first + 1; last < starts.length; last++) most = Math.max(most, ((last - first) * costMs) / (SHARE * (starts[last] - starts[first]) + burstMs))
+  }
+  return most
+}

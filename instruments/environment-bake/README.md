@@ -55,15 +55,19 @@ under D65 (`instruments/colorDifference.mjs`).
   is reported, no bake completes and no frame follows the error.
 - `live-gpu` and `live-gpu:webgl` bake a scene whose material costs the
   GPU tens of milliseconds, on WebGPU and on the WebGL 2 fallback. The page
-  first times 3 cube renders of that scene at the bake's face size with the
-  GPU's timer, through its own queries on each of the render's passes; a
-  bake does at least that work. Then it bakes at 60/s with `markChanged()`
-  every frame. Each bake counts as the fastest cube render less 20%. Each
+  first times 3 of three's own bakes of that scene, `PMREMGenerator.fromScene`
+  at the bake's face size, with the GPU's timer: on WebGPU through its own
+  queries on each of the bake's passes, on WebGL 2 one query around the
+  bake. A live bake draws the same `fromScene`. Then it
+  bakes at 60/s with `markChanged()` every frame. Each bake counts as the
+  fastest of three's bakes less 20%. Each
   mode fails when the bakes from one start to a later one cost more than a
   third of that stretch plus one burst of 16.7 ms, a third of 50 ms
-  (decisions.md #135, `gpuShare.mjs`). Its setup fails on fewer than 3 cube
-  renders or bakes, or a cube render under 10 ms, where a third of the GPU
-  fits in about two frames. On WebGL 2 one timer query runs at a time, so
+  (decisions.md #135, `gpuShare.mjs`). Its setup fails on fewer than 3 of
+  three's bakes or live bakes, or three's bake under 10 ms, where a third of
+  the GPU fits in about two frames. A cube render alone is too low a
+  bound: on CI's SwiftShader a bake took about twice a cube render, so a
+  live bake that never waited read as only about a third of the GPU. On WebGL 2 one timer query runs at a time, so
   the page cannot time a bake the library is timing. `ENV_BAKE_FAULT`
   serves the faults these modes must fail on (`faults.mjs`): `whole-gpu`
   gives live bakes the whole GPU, and `unpaced` never waits on the budget.
@@ -71,9 +75,11 @@ under D65 (`instruments/colorDifference.mjs`).
   CI's `gpu-gates` job runs both after the probe.
 - `frame-order:contact` and `frame-order:post` draw a contact-shadow pass
   with its own camera and material, and a post pass drawn after the scene.
-  Each fails when a bake runs before the frame's callbacks, when a frame
-  from frame 11 on bakes more than once, when fewer than 3 of those frames
-  bake, or when `<Loading>` never completes. How many frames bake is the
+  The page records 120 frames, and past them until 3 frames from frame 11
+  on have baked, for at most 30 s. Each fails when a bake runs before the
+  frame's callbacks, when a frame from frame 11 on bakes more than once,
+  when fewer than 3 of those frames bake, or when `<Loading>` never
+  completes. How many frames bake is the
   GPU budget's to decide: at about 6 ms a bake on m2's Metal, a third of a
   60 Hz frame pays for most frames but not all.
 - `swap`, `drawn-first` and `siblings` judge the colours a mirror sphere

@@ -9,3 +9,4 @@ export interface ShareOverrun {
 }
 
 export function shareOverruns(starts: readonly number[], costMs: number): ShareOverrun[]
+export function shareSpentFraction(starts: readonly number[], costMs: number): number
