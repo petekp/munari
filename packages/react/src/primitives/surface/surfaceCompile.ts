@@ -177,11 +177,13 @@ export function createSurfaceCompiler(renderer: WebGPURenderer, requestDraw: () 
       record.pending = null
       return null
     }
+    ;(globalThis as unknown as { __holdPath?: string }).__holdPath = 'pending'
     if (record.pending?.key === key) {
       if (!record.pending.built) return standIn(object, record, signature)
       drawsNewLook(object, record)
       return null
     }
+    ;(globalThis as unknown as { __holdPath?: string }).__holdPath = 'churning'
     if (now < record.churnUntil) return drawsAsThreeBuilds(object, record, signature)
     record.changes = record.changes.filter((time) => now - time < CHURN_WINDOW_MS)
     record.changes.push(now)
@@ -189,9 +191,11 @@ export function createSurfaceCompiler(renderer: WebGPURenderer, requestDraw: () 
     record.pending = null
     if (record.drawn && record.changes.length >= CHURN_CHANGES) {
       record.churnUntil = now + CHURN_REST_MS
+      ;(globalThis as unknown as { __holdPath?: string }).__holdPath = 'churn-start'
       return drawsAsThreeBuilds(object, record, signature)
     }
     record.pending = lookFor(scene, camera, object, key, record.presenter, signature)
+    ;(globalThis as unknown as { __holdPath?: string }).__holdPath = 'new-look'
     if (!record.pending.built) return standIn(object, record, signature)
     drawsNewLook(object, record)
     return null

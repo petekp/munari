@@ -67,6 +67,8 @@ export function createBuildRunner(renderer: WebGPURenderer, rest: ReturnType<typ
     let started: Promise<void>
     try {
       started = begin()
+      const delay = Number(new URLSearchParams(location.search).get('buildDelay') ?? 0)
+      if (delay > 0) started = started.then(() => new Promise((resolve) => setTimeout(resolve, delay)))
     } catch (error) {
       started = Promise.reject(error)
     }

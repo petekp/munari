@@ -250,8 +250,16 @@ export function snapshotOf(look: Look, material: THREE.Material): THREE.Material
  * layout or winding, the last look needed a pipeline nobody built, and three
  * built it with the blocking call (probe:hold-object-keys, m2, 2026-12-02).
  */
-export const standIn = (object: THREE.Object3D & { material: THREE.Material }, record: HeldObject | undefined, signature: string): THREE.Material =>
-  record?.drawn?.canStandIn && record.drawn.signature === signature && record.drawn.objectStateKey === objectStateKey(object) ? snapshotOf(record.drawn, object.material) : NOTHING
+export const standIn = (object: THREE.Object3D & { material: THREE.Material }, record: HeldObject | undefined, signature: string): THREE.Material => {
+  const ok = record?.drawn?.canStandIn && record.drawn.signature === signature && record.drawn.objectStateKey === objectStateKey(object)
+  if (!ok) {
+    const g = globalThis as unknown as { __standInMisses?: string[]; __holdPath?: string }
+    let name = object.name
+    for (let p = object.parent; !name && p; p = p.parent) name = p.name
+    ;(g.__standInMisses ??= []).push(`${performance.now().toFixed(0)} ${name || object.uuid.slice(0, 6)} path=${g.__holdPath} drawn=${record?.drawn ? 'yes' : 'null'} canStandIn=${record?.drawn?.canStandIn} sig=${record?.drawn ? record.drawn.signature === signature : '-'} state=${record?.drawn ? record.drawn.objectStateKey === objectStateKey(object) : '-'} drawnState=${record?.drawn?.objectStateKey} nowState=${objectStateKey(object)} drawnSig=${record?.drawn?.signature} nowSig=${signature}`)
+  }
+  return ok && record?.drawn ? snapshotOf(record.drawn, object.material) : NOTHING
+}
 
 /**
  * Put back the environment and fog of `drawn` and hide each light that

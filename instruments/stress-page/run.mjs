@@ -124,6 +124,7 @@ try {
     const query = new URLSearchParams({ scene: 'stress', bare: '', pressure: String(pressure) })
     if (engine === 'snapdom') query.set('capture', 'snapdom')
     if (only) query.set('only', only)
+    if (process.env.STRESS_BUILD_DELAY) query.set('buildDelay', process.env.STRESS_BUILD_DELAY)
     const url = `http://localhost:${port}/?${query}`.replace('bare=', 'bare')
     const started = performance.now()
     const { page, errors } = await openGatePage(browser, url, { ...VIEWPORT, nativeCapture: engine === 'native' })
