@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import * as THREE from 'three'
-import { MeshBasicNodeMaterial, MeshStandardNodeMaterial } from 'three/webgpu'
+import { MeshBasicNodeMaterial, MeshPhysicalNodeMaterial, MeshStandardNodeMaterial } from 'three/webgpu'
 import { createSurfaceCompiler } from './surfaceCompile'
 import { drawn, drawnFrame, finish, gatedRenderer, heldBuildsRenderer, plane, sceneWith, stubRenderer } from './surfaceCompileTestDoubles'
 
@@ -120,14 +120,14 @@ describe('what a canvas reports missing', () => {
     expect(compiler.holding()).toBe(1)
   })
 
-  it('holds a churning object back while a build of its pipeline runs, and counts it', async () => {
+  it('holds a churning object back while a build of another material runs, and counts it', async () => {
     const { renderer, settle } = gatedRenderer()
     const compiler = createSurfaceCompiler(renderer, () => {})
     const camera = new THREE.PerspectiveCamera()
     const scene = new THREE.Scene()
     const basic = new MeshBasicNodeMaterial()
     const churning = new THREE.Mesh<THREE.BufferGeometry, THREE.Material>(new THREE.PlaneGeometry(), basic)
-    const prewarmed = new THREE.Mesh(new THREE.PlaneGeometry(), new MeshStandardNodeMaterial())
+    const prewarmed = new THREE.Mesh(new THREE.PlaneGeometry(), new MeshPhysicalNodeMaterial())
     prewarmed.layers.set(7)
     scene.add(churning, prewarmed)
     drawn(compiler, scene, camera)
@@ -144,7 +144,7 @@ describe('what a canvas reports missing', () => {
     const drawnWhileBuilding = churning.material
     restore()
     const heldWhileBuilding = compiler.holding()
-    await settle('MeshStandardNodeMaterial')
+    await settle('MeshPhysicalNodeMaterial')
     const restoreAfter = compiler.hold(scene, camera)
     const drawnAfter = churning.material
     restoreAfter()
@@ -179,50 +179,6 @@ describe('what a canvas reports missing', () => {
     const drawnAfter = churning.material
     restoreAfter()
     expect([drawnWhileCrossing === basic, heldWhileCrossing, drawnAfter === basic, compiler.holding()]).toEqual([false, 1, true, 0])
-  })
-
-  it('holds a churning presenter back while a build of its look under its other write flags runs', async () => {
-    const { renderer, finishStarted } = heldBuildsRenderer()
-    const compiler = createSurfaceCompiler(renderer, () => {})
-    const camera = new THREE.PerspectiveCamera()
-    const scene = new THREE.Scene()
-    const standard = new MeshStandardNodeMaterial()
-    const presenter = new THREE.Mesh<THREE.BufferGeometry, THREE.Material>(new THREE.PlaneGeometry(), standard)
-    const prewarmed = new THREE.Mesh(new THREE.PlaneGeometry(), new MeshBasicNodeMaterial())
-    presenter.visible = false
-    prewarmed.visible = false
-    scene.add(presenter, prewarmed)
-    const compilation = compiler.compile(presenter, standard)
-    let compiled = false
-    void compilation.ready.then(() => {
-      compiled = true
-    })
-    for (let draw = 0; draw < 10 && !compiled; draw++) {
-      drawn(compiler, scene, camera)
-      await finishStarted()
-    }
-    presenter.visible = true
-    compiler.adopt(presenter, compilation)
-    drawn(compiler, scene, camera)
-    standard.needsUpdate = true
-    drawn(compiler, scene, camera)
-    standard.needsUpdate = true
-    drawn(compiler, scene, camera)
-    compiler.prewarm(prewarmed, prewarmed.material)
-    drawn(compiler, scene, camera)
-    await finishStarted((material) => material.colorWrite)
-    const basic = new MeshBasicNodeMaterial()
-    presenter.material = basic
-    compiler.start(scene, camera)
-    const restore = compiler.hold(scene, camera)
-    const drawnWhileBuilding = presenter.material
-    restore()
-    const heldWhileBuilding = compiler.holding()
-    await finishStarted()
-    const restoreAfter = compiler.hold(scene, camera)
-    const drawnAfter = presenter.material
-    restoreAfter()
-    expect([compiled, drawnWhileBuilding === basic, heldWhileBuilding, drawnAfter === basic, compiler.holding()]).toEqual([true, false, 1, true, 0])
   })
 
   it('asks for no draw once disposed', async () => {

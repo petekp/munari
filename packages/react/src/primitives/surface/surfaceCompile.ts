@@ -75,7 +75,7 @@ import * as THREE from 'three'
 import type { WebGPURenderer } from 'three/webgpu'
 import { surfaceBelongsToScene } from './surfaceFrame'
 import { passMaterials, type Drawable, drawableOf, crossings } from './surfaceCompileBuild'
-import { pipelineKey, materialPipelineKey, withObjectAndScene, sharedKey, crossingKey, passKeys, sceneKey, objectStateKey } from './surfacePipelineKey'
+import { pipelineKey, materialPipelineKey, withObjectAndScene, sharedKey, crossingKey, sceneKey, objectStateKey } from './surfacePipelineKey'
 import { createOutputRest } from './surfaceOutputRest'
 import type { SurfaceCompilation, SurfaceCompiler, CompilationRecord, QueuedCompilation } from './surfaceCompilerTypes'
 import { type Look, type HeldObject, CHURN_CHANGES, CHURN_WINDOW_MS, CHURN_REST_MS, UNSEEN_MS, NOTHING, bundleOf, createBuiltLooks, createHeldTally, standIn, heldRecord, createBundleRecordings, updateMatricesFirst, skipRenderMatrixUpdate, rollBackScene } from './surfaceHold'
@@ -161,15 +161,13 @@ export function createSurfaceCompiler(renderer: WebGPURenderer, requestDraw: () 
     record.bundle ??= bundleOf(object)
   }
   // A churning object draws as three builds it, which is a blocking build,
-  // unless a build of a pipeline it draws with is running: three then skips
-  // the draw until that build ends (Renderer._renderObjectDirect asks
-  // Pipelines.isReady). So it draws its last built look, and counts as held.
-  // A presenter draws under each of its write flags.
-  const drawsAsThreeBuilds = (object: Drawable, record: HeldObject, signature: string): THREE.Material | null => {
-    if (!builds.anyRunning()) return null
-    const waits = passKeys(object, object.material, signature, record.presenter).some(builds.isBuilding)
-    return waits ? standIn(object, record, signature) : null
-  }
+  // unless any build is running. three keys a pipeline by its shader code and
+  // state, so it can hand the object a pipeline that build has not finished,
+  // under another key, and skip the draw until the build ends
+  // (Renderer._renderObjectDirect asks Pipelines.isReady). So while one runs,
+  // the object draws its last built look and counts as held.
+  const drawsAsThreeBuilds = (object: Drawable, record: HeldObject, signature: string): THREE.Material | null =>
+    builds.anyRunning() ? standIn(object, record, signature) : null
   /** Whether the object draws as it is now; otherwise what it draws instead. */
   const consult = (object: Drawable, record: HeldObject, key: string, signature: string, scene: THREE.Scene, camera: THREE.Camera, now: number): THREE.Material | null => {
     if (record.drawn?.key === key) {

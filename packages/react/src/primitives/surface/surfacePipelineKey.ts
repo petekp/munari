@@ -30,7 +30,7 @@
 
 import * as THREE from 'three'
 import { ClippingGroup } from 'three/webgpu'
-import { flagsKey, passFlags, passSides, type WriteFlags } from './surfaceCompileBuild'
+import { flagsKey, type WriteFlags } from './surfaceCompileBuild'
 
 // ── material ───────────────────────────────────────────────────────────
 
@@ -230,11 +230,6 @@ function materialSharedKey(object: THREE.Object3D, material: THREE.Material, pre
  */
 export function sharedKey(object: THREE.Object3D, material: THREE.Material, scene: string, presenter: boolean, flags?: WriteFlags, side?: THREE.Side): string {
   return withObjectAndScene(materialSharedKey(object, material, presenter, flags, side), object, scene)
-}
-
-/** The shared key of each pass `object` draws `material` with, keyed as `passMaterials`' clones are, without them. */
-export function passKeys(object: THREE.Object3D, material: THREE.Material, scene: string, presenter: boolean): string[] {
-  return passFlags(material, presenter).flatMap((flags) => passSides(material).map((side) => sharedKey(object, material, scene, false, flags, side)))
 }
 
 /**

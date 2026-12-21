@@ -46,7 +46,7 @@ export function passMaterials(material: THREE.Material, presenter = true): THREE
 }
 
 /** The write flags `material` draws with: a presenter's authored set, and the ones it draws its parts with. */
-export function passFlags(material: THREE.Material, presenter: boolean): WriteFlags[] {
+function passFlags(material: THREE.Material, presenter: boolean): WriteFlags[] {
   const authored: WriteFlags = { colorWrite: material.colorWrite, depthWrite: material.depthWrite, stencilWrite: material.stencilWrite }
   const flagSets = new Map<string, WriteFlags>()
   for (const flags of presenter ? [authored, { ...authored, colorWrite: true }, WRITE_FREE] : [authored]) flagSets.set(flagsKey(flags), flags)
@@ -54,7 +54,7 @@ export function passFlags(material: THREE.Material, presenter: boolean): WriteFl
 }
 
 /** The sides three draws a material with: a transparent DoubleSide one in two passes. */
-export function passSides(material: THREE.Material): THREE.Side[] {
+function passSides(material: THREE.Material): THREE.Side[] {
   const twoPass = material.transparent && material.side === THREE.DoubleSide && !material.forceSinglePass
   return twoPass ? [THREE.BackSide, THREE.FrontSide] : [material.side]
 }

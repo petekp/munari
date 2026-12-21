@@ -8,11 +8,6 @@
 // of write flags starts in the next draw of the scene that holds its
 // object, as every build does (surfaceCompile.ts preamble).
 //
-// Running builds are also kept by the pipeline they make. A crossing makes
-// the one an object of its look draws with under its flags, unless
-// depthWrite changes the shader (depthTest off, NodeMaterial.setup): then it
-// only holds that object until the crossing ends.
-//
 // Ownership: this module starts builds and counts them for the output rest;
 // what is held, and for how long, is surfaceCompile.ts's.
 
@@ -43,8 +38,6 @@ export interface BuildRunner {
   cross(scene: THREE.Scene, camera: THREE.Camera): void
   crossingsWaiting(): number
   anyRunning(): boolean
-  /** Whether a running build makes the pipeline of `sharedKey`. */
-  isBuilding(sharedKey: string): boolean
   /** The materials three's running builds read, which they bind once their pipelines are made. */
   buildingMaterials(): readonly THREE.Material[]
   clear(): void
@@ -53,17 +46,15 @@ export interface BuildRunner {
 export function createBuildRunner(renderer: WebGPURenderer, rest: ReturnType<typeof createOutputRest>, events: BuildRunnerEvents): BuildRunner {
   const running = new Map<string, Promise<void>>()
   const crossingQueue = new Set<WaitingCrossing>()
-  const pipelinesBuilding: string[] = []
   const building = new Set<THREE.Material>()
   const reading = (material: THREE.Material, started: Promise<void>): Promise<void> => {
     building.add(material)
     return started.finally(() => building.delete(material))
   }
-  const startBuildOnce = (key: string, begin: () => Promise<void>, pipeline = key): Promise<void> => {
+  const startBuildOnce = (key: string, begin: () => Promise<void>): Promise<void> => {
     const shared = running.get(key)
     if (shared) return shared
     rest.started()
-    pipelinesBuilding.push(pipeline)
     let started: Promise<void>
     try {
       started = begin()
@@ -73,7 +64,6 @@ export function createBuildRunner(renderer: WebGPURenderer, rest: ReturnType<typ
     const done: Promise<void> = started.finally(() => {
       rest.settled()
       if (running.get(key) === done) running.delete(key)
-      pipelinesBuilding.splice(pipelinesBuilding.indexOf(pipeline), 1)
       if (rest.pending() === 0) events.lastBuildSettled()
     })
     running.set(key, done)
@@ -111,14 +101,13 @@ export function createBuildRunner(renderer: WebGPURenderer, rest: ReturnType<typ
             clone.depthWrite = flags.depthWrite
             clone.stencilWrite = flags.stencilWrite
             return reading(clone, started)
-          }, sharedKey(entry.object, built, entry.signature, false, flags))
+          })
         })
         settle(builds, entry.resolve)
       }
     },
     crossingsWaiting: () => crossingQueue.size,
-    anyRunning: () => pipelinesBuilding.length > 0,
-    isBuilding: (key) => pipelinesBuilding.includes(key),
+    anyRunning: () => running.size > 0,
     buildingMaterials: () => [...building],
     clear() {
       crossingQueue.clear()
