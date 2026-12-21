@@ -52,10 +52,11 @@ const VIEWPORTS = {
   desktop: { width: 1280, height: 800, deviceScaleFactor: 2, isMobile: false, hasTouch: false },
   phone: { width: 390, height: 844, deviceScaleFactor: 3, isMobile: true, hasTouch: true },
 }
-// The demo has painted and its Surfaces have settled into their resting
-// presentation. Genie and Flight lift their content into the scene once on
-// load, to the place their page copy held; 3 s covers it on a Mac and the
-// 2-CPU CI runner.
+// The demo has painted. Traced on the M2 with snapDOM (2026-12-20), Genie
+// made 10 captures in its first 8 s, the first at 1.1 s, and Flight made
+// none. Holding the first capture to 3.5 to 6.5 s left both demos' results
+// unchanged. A demo whose opening moves a control declares it in
+// DEMO_OPENINGS, and the gate waits for that opening.
 const SETTLE_MS = 3000
 // How long the gate waits, after SETTLE_MS, for every listed control to be
 // shown and for the demo's opening (DEMO_OPENINGS) to finish. The gate serves
