@@ -48,6 +48,7 @@ once more and warns "Passed on retry" if it passes. A fault check runs once.
 Each job's `gate-results-*` artifact holds every step's record and each failed
 attempt's output and temporary files. Each workflow's `required` job, the
 check branch protection requires, fails unless every job passed.
+[ci/README.md](ci/README.md) says how to repeat one gate 30 times.
 
 ## Per-probe guides
 

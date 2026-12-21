@@ -1,0 +1,42 @@
+# Repeating a gate in CI
+
+`repeat-gate.yml` runs one gate or fault check many times on one branch and
+counts the results. Someone starts it by hand; it is never a required check:
+
+```sh
+gh workflow run repeat-gate.yml -f branch=<branch> -f gate='gate:stress-page' -f count=10
+gh run download <run id> -n repeat-gate-results -D <folder>
+```
+
+The gate must be one the workflow lists, written the same way, such as
+`gate:lab-interactions LAB_PART=rest` or
+`gate:fault -- stress-page finish-version-bump`. The list leaves out the
+checks that measure file sizes, and gate:gpu-faults, which runs many faults.
+Up to 15 runs get a job each, and a larger count, up to 150, shares 15 jobs. Every
+job tests the commit the branch had when the workflow started. A run gets one
+attempt and stops at 20 minutes.
+
+The workflow passes only when every run passed. A run that crashed or ran past
+its limit counts as failed. A run whose job died, was cancelled or uploaded
+nothing counts as missing. `results.json` in the downloaded folder lists each
+run with its result, time and processor model, and names the folder that holds
+a failed run's output and files. Start the workflow again for more runs:
+rerunning its jobs is refused, because a rerun would replace the first result.
+
+A new gate or fault check becomes required only after 30 clean runs here, from
+at least 10 jobs started at 3 separate times, with every fault caught on CI:
+
+1. In the pull request that adds the check, add it to the list in
+   `repeat-gate.yml`. `repeatGate.test.ts` fails while a check CI runs is
+   missing from the list.
+2. Start the workflow three times with a count of 10, each after the one
+   before it has finished. `--ref` makes GitHub use the branch's own list:
+   `gh workflow run repeat-gate.yml --ref <branch> -f branch=<branch> -f gate='<gate>' -f count=10`
+3. Do the same for each new fault check. It passes a run when its gate caught
+   the fault.
+4. List the run ids in the pull request. One failed or missing run means the
+   check is not ready: find the cause, fix it, and collect 30 new runs.
+
+A 30-run count misses rare failures. A check that fails 1% of the time passes
+30 runs 74% of the time, and one that fails 10% of the time passes 4% of the
+time.

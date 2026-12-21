@@ -1,0 +1,207 @@
+# Runs one gate or fault check many times on one branch, started by hand, and
+# reports how many runs passed, failed or left no result. No retry, and no
+# required check. instruments/ci/repeatGate.mjs splits the runs over the jobs
+# and counts them; instruments/ci/README.md says how to start it and how a new
+# gate uses it.
+#
+# The list below names what CI's other workflows run, with each step's env
+# after the script name; instruments/ci/repeatGate.test.ts fails when a step
+# is missing from it. A run uses the list and the helper of the ref it is
+# started from, and the code of `branch`.
+name: repeat-gate
+run-name: ${{ inputs.gate }}, ${{ inputs.count }} runs on ${{ inputs.branch }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      branch:
+        description: Branch to test
+        type: string
+        required: true
+        default: main
+      count:
+        description: Runs, 1 to 150. Up to 15 get a job each; more share 15 jobs.
+        type: string
+        required: true
+        default: '10'
+      gate:
+        description: Gate or fault check
+        type: choice
+        required: true
+        options:
+          - gate:consumer
+          - gate:degraded
+          - gate:degraded DEGRADED_RENDERER=1
+          - gate:demo-controls ENGINE=html-in-canvas VIEWPORTS=desktop
+          - gate:demo-controls ENGINE=html-in-canvas VIEWPORTS=phone
+          - gate:demo-controls ENGINE=snapdom VIEWPORTS=desktop
+          - gate:demo-controls ENGINE=snapdom VIEWPORTS=phone
+          - gate:dom-surface-demand
+          - gate:frame-surface
+          - gate:genie-duplicate
+          - gate:genie-film-reorder
+          - gate:genie-pose-flash
+          - gate:genie-restore-flash
+          - gate:genie-shadow
+          - gate:gpu
+          - gate:gpu-film
+          - gate:gpu-flight-handoff
+          - gate:gpu-scroll-sync
+          - gate:gpu-wave1
+          - gate:gpu-wave2
+          - gate:gpu-wave3
+          - gate:handoff-fidelity HANDOFF_FIDELITY_ONLY=^fixture/ HANDOFF_FIDELITY_SHARD=1/4 HANDOFF_FIDELITY_PREVIOUS=/dev/null
+          - gate:handoff-fidelity HANDOFF_FIDELITY_ONLY=^fixture/ HANDOFF_FIDELITY_SHARD=2/4 HANDOFF_FIDELITY_PREVIOUS=/dev/null
+          - gate:handoff-fidelity HANDOFF_FIDELITY_ONLY=^fixture/ HANDOFF_FIDELITY_SHARD=3/4 HANDOFF_FIDELITY_PREVIOUS=/dev/null
+          - gate:handoff-fidelity HANDOFF_FIDELITY_ONLY=^fixture/ HANDOFF_FIDELITY_SHARD=4/4 HANDOFF_FIDELITY_PREVIOUS=/dev/null
+          - gate:home-stage
+          - gate:idle-zero
+          - gate:input-regions
+          - gate:knobs-resize
+          - gate:lab-interactions LAB_PART=flight
+          - gate:lab-interactions LAB_PART=rest
+          - gate:lifting-pointer
+          - gate:no-gpu
+          - gate:oracle
+          - gate:paired-capture
+          - gate:plume-flow
+          - gate:plume-flow MUNARI_BACKEND=webgl2
+          - gate:shaders
+          - gate:stress-page
+          - probe:api-composition-check API_CASES=placed-parts
+          - probe:api-regressions
+          - probe:environment-bake
+          - probe:finish-body
+          - probe:gpu-pad-transitions
+          - probe:hold-object-keys
+          - probe:lift-cover MODE=fixture LOADS=1 DPRS=1,2
+          - gate:fault -- consumer root-renderer-init
+          - gate:fault -- demo-controls grip-23
+          - gate:fault -- demo-controls handle-20
+          - gate:fault -- demo-controls opening-never-lands
+          - gate:fault -- demo-controls small-grip
+          - gate:fault -- demo-controls untabbable
+          - gate:fault -- environment-bake unpaced
+          - gate:fault -- environment-bake whole-gpu
+          - gate:fault -- finish-body missing-last
+          - gate:fault -- frame-pacing three-in-flight
+          - gate:fault -- frame-surface held-draw-receipts
+          - gate:fault -- gpu-pad-transitions reverse-still
+          - gate:fault -- input-regions unrecorded-blur-typing
+          - gate:fault -- lab-interactions flick-ignored
+          - gate:fault -- lab-interactions move-snaps-home
+          - gate:fault -- lab-interactions one-flight
+          - gate:fault -- lab-interactions outside-click-acts
+          - gate:fault -- lab-interactions outside-press-acts
+          - gate:fault -- no-gpu canvas-refusal-unregistered
+          - gate:fault -- no-gpu refused-canvas-covers-page
+          - gate:fault -- no-gpu renderer-picker-shown
+          - gate:fault -- no-gpu start-refusal-unreported
+          - gate:fault -- stress-page extra-attributes-replace-plane
+          - gate:fault -- stress-page finish-version-bump
+          - gate:fault -- stress-page landing-keeps-scene
+          - gate:fault -- stress-page short-attribute-draws
+          - gate:fault -- stress-page unset-attribute-draws
+
+permissions:
+  contents: read
+
+# The pinned Chrome, as in gates-and-faults.yml.
+env:
+  PINNED_CHROME_VERSION: 159.0.8154.107
+  REPEAT_GATE: ${{ inputs.gate }}
+  REPEAT_COUNT: ${{ inputs.count }}
+  REPEAT_BRANCH: ${{ inputs.branch }}
+
+jobs:
+  # Checks the inputs and finds the branch's commit once, so every job tests
+  # the same commit even when the branch moves.
+  plan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      commit: ${{ steps.plan.outputs.commit }}
+      jobs: ${{ steps.plan.outputs.jobs }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: instruments/ci
+      - id: plan
+        run: node instruments/ci/repeatGate.mjs plan
+
+  # The tested commit is checked out at the workspace root, where its npm
+  # scripts and the pinned-chrome action expect it. The helper comes from the
+  # ref this workflow was started from and sits outside that checkout, so a
+  # branch without it can be tested. The limit is 10 runs at 20 minutes each
+  # (repeatGate.mjs) and 15 minutes for setup and upload.
+  repeat:
+    needs: plan
+    runs-on: ubuntu-latest
+    timeout-minutes: 215
+    strategy:
+      fail-fast: false
+      matrix:
+        job: ${{ fromJSON(needs.plan.outputs.jobs) }}
+    env:
+      STRICT_CAPABILITY: '1'
+      REPEAT_JOB: ${{ matrix.job }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.plan.outputs.commit }}
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          path: .repeat-gate
+          sparse-checkout: instruments/ci
+          persist-credentials: false
+      - run: mv .repeat-gate "$RUNNER_TEMP/repeat-gate"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+      - name: Install the pinned Chrome
+        uses: ./.github/actions/pinned-chrome
+      - name: Run this job's share
+        run: node "$RUNNER_TEMP/repeat-gate/instruments/ci/repeatGate.mjs" run
+      - name: Upload this job's results
+        if: ${{ always() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: repeat-gate-job-${{ matrix.job }}
+          path: ${{ runner.temp }}/gate-results
+          if-no-files-found: ignore
+          retention-days: 3
+
+  # Fails unless every run passed, and uploads every job's results as one set.
+  report:
+    name: repeat-gate result
+    needs: [plan, repeat]
+    if: ${{ always() && needs.plan.result == 'success' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      REPEAT_COMMIT: ${{ needs.plan.outputs.commit }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: instruments/ci
+      - name: Download every job's results
+        uses: actions/download-artifact@v4
+        continue-on-error: true
+        with:
+          pattern: repeat-gate-job-*
+          path: ${{ runner.temp }}/repeat-gate-results
+      - name: Every run passed
+        run: node instruments/ci/repeatGate.mjs report "$RUNNER_TEMP/repeat-gate-results"
+      - name: Upload the results as one set
+        if: ${{ always() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: repeat-gate-results
+          path: ${{ runner.temp }}/repeat-gate-results
+          if-no-files-found: error
+          retention-days: 14
+          overwrite: true
