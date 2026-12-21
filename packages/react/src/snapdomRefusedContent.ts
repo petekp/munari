@@ -18,7 +18,8 @@
 // runs: one that is itself `display: none`, and one wholly outside a clip.
 // Its `exclude` predicates run before both, but they switch off the cache
 // that answers an unchanged capture: 0.3 ms became 15 ms for 1,200 elements
-// (headless Chrome 159, 2026-12-21).
+// (headless Chrome 159, 2026-12-21). Both gaps are reported upstream as
+// https://github.com/zumerlab/snapdom/issues/629.
 //
 // Ownership: copyContentKind.ts decides what a copy refuses; snapdom.ts
 // installs this plugin.
