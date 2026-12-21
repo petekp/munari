@@ -27,13 +27,14 @@ env:
   PINNED_CHROME_VERSION: 159.0.8154.107
 
 jobs:
-  # Slowest gate run 12.3 min (snapDOM at desktop size, one CI run per
-  # runner, 2026-12-20); each attempt stops at 14 min. The five faults run on
-  # the html-in-canvas runners, each at the size it declares, and each takes
-  # under 3 min. Pete set the 30 min limit (2026-12-20).
+  # One runner's gate took 399 to 719 s over three attempts of one CI run
+  # (html-in-canvas at desktop size, 2026-12-20), so each gate attempt stops
+  # at 20 min. The five faults run on the html-in-canvas runners, each at the
+  # size it declares, and take up to 5 min a runner. The job's limit fits a
+  # timed-out first attempt, its retry, the faults and about 2 min of setup.
   demo-controls:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 50
     strategy:
       fail-fast: false
       matrix:
@@ -54,7 +55,7 @@ jobs:
         uses: ./.github/actions/pinned-chrome
       - name: gate:demo-controls
         if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
-        run: node instruments/ci/attempts.mjs --minutes 14 --name "gate:demo-controls ENGINE=${{ matrix.engine }} VIEWPORTS=${{ matrix.viewport }}" -- npm run gate:demo-controls
+        run: node instruments/ci/attempts.mjs --minutes 20 --name "gate:demo-controls ENGINE=${{ matrix.engine }} VIEWPORTS=${{ matrix.viewport }}" -- npm run gate:demo-controls
         env:
           ENGINE: ${{ matrix.engine }}
           VIEWPORTS: ${{ matrix.viewport }}
