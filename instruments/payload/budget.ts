@@ -14,19 +14,19 @@
 //
 // The fault: until 2026-12-20 each size's limit was its recorded size in
 // budgets.json plus a headroom, most headrooms were 0, and a size more than
-// 100 B under its record failed until it was recorded. From 12-13 to 12-20,
-// 60 commits on main edited budgets.json, beside 97 that changed library
-// source, and the median raise was 111 B; open pull requests then
-// conflicted on that file, and a landing could fail another pull request that
-// had passed. A growth judged against the change's own base belongs to that
+// 100 B under its record failed until it was recorded. Of main's
+// first-parent commits dated 12-13 to 12-20, through feb98d3a, 60 edited
+// budgets.json, 31 of them beside library source, and the median raise of
+// one size was 111 B. Open pull requests then conflicted on that file, and
+// a landing could fail another pull request that had passed. A growth judged against the change's own base belongs to that
 // change alone, and a saving already lowers every later base.
 //
 // Ownership: run.mjs measures and finds the base (baseSizes.ts); this module
 // parses budgets.json, saved sizes and growth lines, and judges each size.
 
-// The static import of the video draw code that 6f138705 made dynamic adds
-// 836 B to the loaded size of dynamicDriver and dynamicVideo (2026-12-05);
-// the growth check must fail it. The median raise to a budget from 12-13 to
+// A static import of the video draw code, which loads on demand, adds 993 B
+// to the loaded size of dynamicDriver in CI at 2cfe050f (2026-12-20), and
+// the growth check must fail it. The median raise of one size from 12-13 to
 // 12-20 was 111 B, so most of those changes pass with no line.
 export const GROWTH_ALLOWANCE_BYTES = 512
 

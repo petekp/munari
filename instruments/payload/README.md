@@ -57,10 +57,10 @@ Fetch `origin/main` first. It reads that commit's saved sizes when `gh` is
 signed in, and otherwise builds the base. Pass `--base <commit>` to compare
 with another commit. Growth lines count only once they are committed.
 
-The same commit measured 0 to 30 B apart on Linux in CI and on macOS
-(c10776ce, 2026-12-20), so a local run that reads sizes CI saved can show a
-growth of that size that CI would not see. The gate names both platforms when
-they differ.
+At c10776ce (2026-12-20), sizes on macOS measured from 20 B under to 30 B
+over the same sizes on Linux in CI. A local run that reads sizes CI saved
+can show a growth or a saving of that size that CI would not see. The gate
+names both platforms when they differ.
 
 ## Ceilings
 
