@@ -15,6 +15,11 @@
 // FAULT=untabbable takes Tear planner's Tear off button out of the Tab order.
 // The gate must report that Tab never reaches it.
 //
+// FAULT=opening-never-lands keeps Review notes' two pinned notes in the
+// thread, so its opening never finishes. The gate must report first that the
+// opening was not shown. A gate that does not wait for the opening reports
+// only the missing Turn to note placeholder.
+//
 // FAULT=unmarked-source leaves the /gpu Surface's source root without
 // `data-munari-source-host`. On snapDOM the gate then takes Tear planner's
 // parked sheet for page content, points at it off-screen, and must report that
@@ -25,6 +30,7 @@ export const faults = {
   'grip-23': { about: 'the Review notes grip takes presses across 23 x 25 px' },
   'handle-20': { about: 'the Knobs carry handle takes presses across 20 px of height' },
   untabbable: { about: "Tear planner's Tear off button has tabIndex -1" },
+  'opening-never-lands': { about: "Review notes' pinned notes never leave the thread for the teapot" },
   'unmarked-source': { about: "the /gpu Surface's source root carries no data-munari-source-host" },
 }
 
@@ -58,6 +64,15 @@ export const sourcePatches = [
       marker: '<button type="button" className="tp-tear" ',
       replacement: '<button type="button" className="tp-tear" tabIndex={-1} ',
       when: ({ fault }) => fault === 'untabbable',
+    }],
+  },
+  {
+    probe: 'demo-controls',
+    file: 'apps/lab/src/scenes/review-notes/ReviewNotesNoteMesh.tsx',
+    edits: [{
+      marker: "if (note.phase === 'page' && scene && note.pinAt && note.t > note.delay) {",
+      replacement: "if (note.phase === 'page' && scene && note.pinAt && note.t > note.delay && false) {",
+      when: ({ fault }) => fault === 'opening-never-lands',
     }],
   },
   {

@@ -28,7 +28,7 @@ env:
 
 jobs:
   # Slowest gate run 12.3 min (snapDOM at desktop size, one CI run per
-  # runner, 2026-12-20); each attempt stops at 14 min. The four faults run on
+  # runner, 2026-12-20); each attempt stops at 14 min. The five faults run on
   # the html-in-canvas runners, each at the size it declares, and each takes
   # under 3 min. Pete set the 30 min limit (2026-12-20).
   demo-controls:
@@ -67,6 +67,9 @@ jobs:
       - name: gate:fault -- demo-controls untabbable
         if: ${{ !cancelled() && steps.setup.outcome == 'success' && matrix.engine == 'html-in-canvas' && matrix.viewport == 'desktop' }}
         run: node instruments/ci/attempts.mjs --once --minutes 10 -- npm run gate:fault -- demo-controls untabbable
+      - name: gate:fault -- demo-controls opening-never-lands
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' && matrix.engine == 'html-in-canvas' && matrix.viewport == 'phone' }}
+        run: node instruments/ci/attempts.mjs --once --minutes 10 -- npm run gate:fault -- demo-controls opening-never-lands
       - name: gate:fault -- demo-controls handle-20
         if: ${{ !cancelled() && steps.setup.outcome == 'success' && matrix.engine == 'html-in-canvas' && matrix.viewport == 'phone' }}
         run: node instruments/ci/attempts.mjs --once --minutes 10 -- npm run gate:fault -- demo-controls handle-20

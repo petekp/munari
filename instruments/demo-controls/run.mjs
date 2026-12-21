@@ -39,7 +39,7 @@ import { writeFaultReport, failureOf } from '../faultReport.mjs'
 import { sourcePatchPlugin } from '../sourcePatches.mjs'
 import { waitForSurfaceInput } from '../surfaceInput.mjs'
 import { LAMP_DEADLINE_MS } from '../lampDeadline.mjs'
-import { DEMO_CONTROLS } from './controls.mjs'
+import { DEMO_CONTROLS, DEMO_OPENINGS } from './controls.mjs'
 import { faults, sourcePatches } from './sourcePatches.mjs'
 
 // WCAG 2.5.8 Target Size (Minimum), the launch bar's line 6.
@@ -54,8 +54,16 @@ const VIEWPORTS = {
 }
 // The demo has painted and its Surfaces have settled into their resting
 // presentation. Genie and Flight lift their content into the scene once on
-// load; 3 s covers it on a Mac and the 2-CPU CI runner.
+// load, to the place their page copy held; 3 s covers it on a Mac and the
+// 2-CPU CI runner.
 const SETTLE_MS = 3000
+// How long the gate waits, after SETTLE_MS, for every listed control to be
+// shown and for the demo's opening (DEMO_OPENINGS) to finish. The gate serves
+// the lab from a Vite dev server, which transforms each module on its first
+// request: Genie, the first demo a run loads, showed none of its controls 6 s
+// after navigation and all of them on the retry (snapDOM on CI, 2026-12-20).
+// A control still missing at the limit fails as not shown.
+const SHOWN_MS = 30000
 
 const chromePath = findChrome()
 if (!chromePath) throw new Error('no Chrome executable found (set CHROME_PATH)')
@@ -69,6 +77,13 @@ const server = await fixtureServer('apps/lab', 'API_LAB_URL', output, [sourcePat
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
 
 // ── page side ─────────────────────────────────────────────────────────────
+
+// Every selector in `sels` matches a shown element, and the demo's opening, if
+// it has one, shows its `count` elements. "Shown" is the test locate() uses.
+function settled(sels, opening) {
+  const shown = (sel) => [...document.querySelectorAll(sel)].filter((el) => el.getClientRects().length > 0).length
+  return sels.every((sel) => shown(sel) > 0) && (!opening || shown(opening.sel) >= opening.count)
+}
 
 function install(controls) {
   // What each move reached: the browser's own pointermove target, unless the
@@ -220,6 +235,21 @@ async function hitSize(page, name, x, y, bounds) {
   return { width: await axis(page, name, x, y, 1, 0, bounds), height: await axis(page, name, x, y, 0, 1, bounds) }
 }
 
+// Waits up to SHOWN_MS for every control to be shown and the demo's opening
+// to finish. Returns the problem when the opening has not finished by then; a
+// control still missing is reported where it is located.
+async function waitUntilSettled(page, demo, controls) {
+  const opening = DEMO_OPENINGS[demo] ?? null
+  try {
+    await page.waitForFunction(settled, { timeout: SHOWN_MS, polling: 100 }, controls.map((control) => control.sel), opening)
+    return null
+  } catch (error) {
+    if (error?.name !== 'TimeoutError') throw error
+  }
+  if (!opening || (await page.evaluate(settled, [], opening))) return null
+  return `opening: ${opening.what} not shown within ${SHOWN_MS / 1000} s`
+}
+
 async function measureDemo(browser, engine, demo, viewport) {
   const controls = DEMO_CONTROLS[demo]
   const problems = []
@@ -237,6 +267,8 @@ async function measureDemo(browser, engine, demo, viewport) {
     // the canvas with nothing relayed (CI, 2026-12-20).
     for (const mesh of new Set(controls.flatMap((control) => (control.plane ? [control.plane.mesh] : [])))) await waitForSurfaceInput(page, mesh)
     await page.evaluate(install, controls)
+    const unsettled = await waitUntilSettled(page, demo, controls)
+    if (unsettled) problems.push(unsettled)
     const bounds = await page.evaluate(() => ({ width: innerWidth, height: innerHeight }))
     for (const control of controls) {
       const where = await page.evaluate((name) => window.__demoControls.locate(name), control.name)

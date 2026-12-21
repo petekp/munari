@@ -19,5 +19,6 @@ export const faultGate = {
     'grip-23': fault('grip-23', 'review-notes', /^stick grip: hit area 23 x \d+ px, under 24$/),
     'handle-20': fault('handle-20', 'knobs', /^move handle: hit area \d+ x 2[0-3] px, under 24$/, 'phone'),
     untabbable: fault('untabbable', 'tear-planner', /^tear off: Tab never reaches it$/),
+    'opening-never-lands': fault('opening-never-lands', 'review-notes', /^opening: the two pinned notes on the teapot not shown within 30 s; /),
   },
 }
