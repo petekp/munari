@@ -58,23 +58,18 @@ export function gatedRenderer() {
 }
 
 export function heldBuildsRenderer() {
-  const pending: { readonly material: THREE.Material; readonly resolve: () => void }[] = []
+  const pending: (() => void)[] = []
   const renderer: WebGPURenderer = Object.assign(Object.create(WebGPURenderer.prototype), {
     shadowMap: { enabled: false },
     toneMapping: THREE.NoToneMapping,
     outputColorSpace: THREE.SRGBColorSpace,
     compileAsync: (standIn: THREE.Mesh) => {
       standIn.onBeforeRender(Object.create(WebGPURenderer.prototype), new THREE.Scene(), new THREE.PerspectiveCamera(), new THREE.BufferGeometry(), new THREE.MeshBasicMaterial(), new THREE.Group())
-      const { material } = standIn
-      if (!(material instanceof THREE.Material)) throw new Error('a stand-in with one material')
-      return new Promise<void>((resolve) => pending.push({ material, resolve }))
+      return new Promise<void>((resolve) => pending.push(resolve))
     },
   })
-  const finishStarted = async (finishes: (material: THREE.Material) => boolean = () => true) => {
-    for (const build of pending.filter(({ material }) => finishes(material))) {
-      pending.splice(pending.indexOf(build), 1)
-      build.resolve()
-    }
+  const finishStarted = async () => {
+    for (const resolve of pending.splice(0)) resolve()
     for (let turn = 0; turn < 5; turn++) await new Promise((resolve) => setTimeout(resolve, 0))
   }
   return { renderer, finishStarted }
