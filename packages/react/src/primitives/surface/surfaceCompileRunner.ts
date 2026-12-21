@@ -79,11 +79,19 @@ export function createBuildRunner(renderer: WebGPURenderer, rest: ReturnType<typ
     const pipelines = (renderer as unknown as { _pipelines?: { isReady: (ro: { object: { position: { x: number } }; material: { type: string; uuid: string } }) => boolean; __witness?: boolean } })._pipelines
     if (pipelines && !pipelines.__witness) {
       pipelines.__witness = true
+      const p2 = pipelines as unknown as { _getRenderPipeline: (ro: { object: { position: { x: number } }; material: { type: string } }, v: unknown, f: unknown, key: string, promises: unknown) => unknown }
+      const make = p2._getRenderPipeline.bind(p2)
+      const hash = (text: string) => { let h = 0; for (let i = 0; i < text.length; i++) h = (h * 31 + text.charCodeAt(i)) | 0; return (h >>> 0).toString(36).slice(0, 5) }
+      p2._getRenderPipeline = (ro, v, f, key, promises) => {
+        const g = globalThis as unknown as { __where?: string; __early?: string[] }
+        if (/^switch [1-6]$/.test(g.__where ?? '')) (g.__early ??= []).push(`MAKE@${g.__where?.slice(7)}/t${ro.object.position.x.toFixed(0)}:${ro.material.type.replace('NodeMaterial', '')}:${promises ? 'async' : 'SYNC'}:${hash(String(key))}`)
+        return make(ro, v, f, key, promises)
+      }
       const original = pipelines.isReady.bind(pipelines)
       pipelines.isReady = (ro) => {
         const ready = original(ro)
         const g = globalThis as unknown as { __where?: string; __early?: string[] }
-        if (!ready && /^switch [1-6]$/.test(g.__where ?? '')) (g.__early ??= []).push(`SKIP@${g.__where?.slice(7)}/t${ro.object.position.x.toFixed(0)}:${ro.material.type.replace('NodeMaterial', '')}:${ro.material.uuid.slice(0, 4)}`)
+        if (!ready && /^switch [1-6]$/.test(g.__where ?? '')) (g.__early ??= []).push(`SKIP@${g.__where?.slice(7)}/t${ro.object.position.x.toFixed(0)}:${ro.material.type.replace('NodeMaterial', '')}:${ro.material.uuid.slice(0, 4)}:${hash(String((ro as unknown as { pipeline?: { cacheKey?: string } }).pipeline?.cacheKey))}`)
         return ready
       }
     }
