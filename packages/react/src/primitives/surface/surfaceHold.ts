@@ -306,7 +306,7 @@ export function diagHold(object: THREE.Object3D & { material: THREE.Material }, 
   const g = globalThis as unknown as { __holdPath?: string; __holdLog?: Map<string, string[]>; __where?: string; __early?: string[] }
   let name = object.name
   for (let p = object.parent; !name && p; p = p.parent) name = p.name
-  if (/^switch [1-4]$/.test(g.__where ?? '') && name.startsWith('stress-materials-') && name !== 'stress-materials-faint') (g.__early ??= []).push(`${g.__where?.slice(7)}/f${frame}/t${name.slice(17)}:${g.__holdPath}:${instead === null ? 'self' : instead === NOTHING ? 'NOTHING' : 'standin'}:${object.material.type.replace('NodeMaterial', '')}:${object.material.uuid.slice(0, 4)}:${objectStateKey(object).slice(-12)}`)
+  if (/^switch [1-4]$/.test(g.__where ?? '')) (g.__early ??= []).push(`${g.__where?.slice(7)}/f${frame}/t${object.position.x.toFixed(0)},${object.position.y.toFixed(0)}:${g.__holdPath}:${instead === null ? 'self' : instead === NOTHING ? 'NOTHING' : 'standin'}:${object.material.type.replace('NodeMaterial', '')}:${object.material.uuid.slice(0, 4)}:${objectStateKey(object).slice(-12)}`)
   name = object.name
   for (let p = object.parent; !name && p; p = p.parent) name = p.name
   const log = (g.__holdLog ??= new Map()).get(name) ?? []
