@@ -34,6 +34,7 @@ import { openGatePage } from '../gpuGatePage.mjs'
 import { writeFaultReport } from '../faultReport.mjs'
 import { sourcePatchPlugin } from '../sourcePatches.mjs'
 import { faults, sourcePatches } from './sourcePatches.mjs'
+import { armHardDeadline } from '../hardDeadline.mjs'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 const labRoot = path.resolve(here, '..', '..', 'apps', 'lab')
@@ -43,10 +44,6 @@ const engines = (process.env.STRESS_ENGINES ?? 'native,snapdom').split(',').filt
 const only = process.env.STRESS_ONLY ?? ''
 const printsEveryDetail = process.env.STRESS_DETAILS === '1'
 const fault = process.env.STRESS_FAULT || null
-// The page's own limits bound each section (stressSections.ts); this bounds
-// the whole gate, launch and both documents included, so a hung page still
-// writes its report.
-const DEADLINE_S = 600
 // The viewport every run uses: the stage column is 660 px wide beside the
 // results table, and device scale 1 keeps the capture cost of 32 cards at
 // pressure 8 inside a hosted runner's budget.
@@ -81,11 +78,12 @@ const cases = []
 const unverified = []
 let browser
 let server
-const deadline = setTimeout(() => {
-  console.error(`stress-page gate: hard ${DEADLINE_S} s deadline hit`)
-  writeFaultReport(fault, [...cases, { label: 'deadline', failure: `the gate was still running at its hard ${DEADLINE_S} s deadline` }])
-  process.exit(1)
-}, DEADLINE_S * 1000)
+// The page's own limits bound each section (stressSections.ts); the hard
+// deadline bounds the whole gate, launch and both documents included, so a
+// hung page still writes its report.
+const deadline = armHardDeadline(import.meta.url, (seconds) =>
+  writeFaultReport(fault, [...cases, { label: 'deadline', failure: `the gate was still running at its hard ${seconds} s deadline` }]),
+)
 
 /** Formats one section result as the gate's case. */
 function caseOf(engine, result) {

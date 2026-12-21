@@ -18,6 +18,7 @@ import { findChrome, launchChrome } from '../findChrome.mjs'
 import { installCanvasDrawClock } from '../canvasDraw.mjs'
 import { anchorPoint, checkCarry, checkPhone, checkShortWindow } from './panel-frame.mjs'
 import { checkShadeHoles } from './shade-holes.mjs'
+import { armHardDeadline } from '../hardDeadline.mjs'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 const repoRoot = path.resolve(here, '..', '..')
@@ -157,11 +158,7 @@ async function checkAnchorGeometry(page) {
 let browser
 let server
 const errors = []
-const deadline = setTimeout(() => {
-  console.error('knobs-resize gate: hard 300s deadline hit')
-  browser?.process()?.kill('SIGKILL')
-  process.exit(1)
-}, 300_000)
+const deadline = armHardDeadline(import.meta.url, () => browser?.process()?.kill('SIGKILL'))
 
 try {
   browser = await launchChrome({

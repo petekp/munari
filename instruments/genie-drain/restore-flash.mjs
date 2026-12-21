@@ -39,6 +39,7 @@ import { findChrome, launchChrome } from '../findChrome.mjs'
 import { coverageGap } from './arrivalCoverage.mjs'
 import { includeCleanupFailure } from './cleanupFailure.mjs'
 import { addSwatch, createDeskScorer, judgeSheetFreshness, readTakeoverFrame, watchTakeoverFrame } from './sheetFreshness.mjs'
+import { armHardDeadline } from '../hardDeadline.mjs'
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..')
 const labRoot = path.join(repoRoot, 'apps', 'lab')
@@ -74,11 +75,7 @@ let server
 let browser
 let failure = null
 const problems = []
-const deadline = setTimeout(() => {
-  console.error('restore-flash: hard 300s deadline hit')
-  browser?.process()?.kill('SIGKILL')
-  process.exit(1)
-}, 300_000)
+const deadline = armHardDeadline(import.meta.url, () => browser?.process()?.kill('SIGKILL'))
 
 try {
   browser = await launchChrome({

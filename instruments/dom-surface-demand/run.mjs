@@ -10,6 +10,7 @@ import { WEBGPU_CHROME_ARGS } from '../webgpuChrome.mjs'
 import { findChrome, launchChrome } from '../findChrome.mjs'
 import { sourcePatchPlugin } from '../sourcePatches.mjs'
 import { sourcePatches } from './sourcePatches.mjs'
+import { armHardDeadline } from '../hardDeadline.mjs'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 const repoRoot = path.resolve(here, '..', '..')
@@ -40,7 +41,7 @@ function skip(reason) {
 }
 if (!chromePath) skip('no Chrome executable found (set CHROME_PATH)')
 let browser, server
-const deadline = setTimeout(() => { console.error('dom-surface-demand gate: hard 120s deadline hit'); process.exit(1) }, 120_000)
+const deadline = armHardDeadline(import.meta.url)
 
 try {
   await mkdir(output, { recursive: true })

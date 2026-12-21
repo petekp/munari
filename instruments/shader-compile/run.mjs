@@ -43,6 +43,7 @@ import { nodeMaterialScenes } from './labScenes.mjs'
 import { ownNodes } from './ownNodes.mjs'
 import { INPUT_DEADLINE_MS, SCENE_INPUT } from './sceneInput.mjs'
 import { sourcePatches } from './sourcePatches.mjs'
+import { armHardDeadline } from '../hardDeadline.mjs'
 
 const ROOT = path.resolve(import.meta.dirname, '..', '..')
 const labRoot = path.join(ROOT, 'apps', 'lab')
@@ -208,14 +209,7 @@ function render(fail) {
 }
 
 let server, browser
-// Booting the browser and the lab, then every step at its own deadline.
-const WALK_STEPS = 5
-const HARD_DEADLINE_MS = 60_000 + (WALK_STEPS + nodeScenes.length) * (STATE_DEADLINE_MS + QUIET_MAX_MS) + Object.keys(SCENE_INPUT).length * INPUT_DEADLINE_MS
-const deadline = setTimeout(() => {
-  console.error(`shader-compile: hard ${HARD_DEADLINE_MS / 1000}s deadline hit`)
-  browser?.process()?.kill('SIGKILL')
-  process.exit(1)
-}, HARD_DEADLINE_MS)
+const deadline = armHardDeadline(import.meta.url, () => browser?.process()?.kill('SIGKILL'))
 
 try {
   browser = await launchChrome({
@@ -310,7 +304,6 @@ try {
       () => proven.has(scene),
     ]),
   ]
-  if (steps.length !== WALK_STEPS + nodeScenes.length) throw new Error('WALK_STEPS no longer counts the walk')
   if (unreached.length) console.log(`  node modules no scene's page imports: ${unreached.join(', ')}`)
   const seen = []
   const textureFlips = []

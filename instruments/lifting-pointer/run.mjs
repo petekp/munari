@@ -14,6 +14,7 @@ import { findChrome, launchChrome } from '../findChrome.mjs'
 import { writeFaultReport } from '../faultReport.mjs'
 import { sourcePatchPlugin } from '../sourcePatches.mjs'
 import { sourcePatches } from './sourcePatches.mjs'
+import { armHardDeadline } from '../hardDeadline.mjs'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 const repoRoot = path.resolve(here, '..', '..')
@@ -42,10 +43,7 @@ let browser
 let server
 const cases = []
 const failures = []
-const deadline = setTimeout(() => {
-  console.error('lifting-pointer gate: hard 90s deadline hit')
-  process.exit(1)
-}, 90_000)
+const deadline = armHardDeadline(import.meta.url)
 
 try {
   browser = await launchChrome({

@@ -40,6 +40,7 @@ import { platformFinishRecorder } from './finishRecorders.mjs'
 import { failureOf, writeFaultReport } from '../faultReport.mjs'
 import { faultGate } from './faults.mjs'
 import { bandOf, clickButton, clickThroughScene, createBandScorer, installDeviceLoss, presentationOf, setBody, sleep } from './finishPage.mjs'
+import { armHardDeadline } from '../hardDeadline.mjs'
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..')
 const labRoot = path.join(repoRoot, 'apps', 'lab')
@@ -89,11 +90,7 @@ function record(label, failures) {
 }
 let server
 let browser
-const deadline = setTimeout(() => {
-  console.error('finish-body: hard 600s deadline hit')
-  browser?.process()?.kill('SIGKILL')
-  process.exit(1)
-}, 600_000)
+const deadline = armHardDeadline(import.meta.url, () => browser?.process()?.kill('SIGKILL'))
 
 // ── page setup ─────────────────────────────────────────────────────────
 

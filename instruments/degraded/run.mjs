@@ -21,6 +21,7 @@ import { BROWSER_REFUSAL_SCENES, checkBrowserRefusalNotice, checkRendererFallbac
 import { sourcePatchPlugin } from '../sourcePatches.mjs'
 import { faults, sourcePatches } from './sourcePatches.mjs'
 import { findChrome, launchChrome } from '../findChrome.mjs'
+import { armHardDeadline } from '../hardDeadline.mjs'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 const repoRoot = path.resolve(here, '..', '..')
@@ -44,11 +45,7 @@ if (!chromePath) skip('no Chrome executable found (set CHROME_PATH)')
 
 let browser
 let server
-const deadline = setTimeout(() => {
-  console.error('degraded gate: hard 240s deadline hit')
-  browser?.process()?.kill('SIGKILL')
-  process.exit(1)
-}, 240_000)
+const deadline = armHardDeadline(import.meta.url, () => browser?.process()?.kill('SIGKILL'))
 
 const problems = []
 const note = (message) => problems.push(message)

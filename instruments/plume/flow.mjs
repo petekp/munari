@@ -19,6 +19,7 @@ import { readCloud, requireStoppedCloud, sampleAlignedFlight, sampleFlight, wait
 import { restoreWatched, whileHeld } from './flightHold.mjs'
 import { capable, chromePath, enterText, errors, inputSelector, labUrl, launch, openPage, requireBackend, requireThat,
   restoreSelector, skip, startLab, text, waitForEmptied, watchEmptied } from './session.mjs'
+import { armHardDeadline } from '../hardDeadline.mjs'
 
 // On the M2 (2026-12-16) the replay drew 0.999 to 1.001 of the first flight
 // in 21 runs on WebGPU, WebGL 2 and SwiftShader, up to CPU throttle 4. A
@@ -92,17 +93,9 @@ async function run() {
     `${replayRatio.toFixed(3)} of the first flight at one clock`)
 }
 
-let deadline
+const deadline = armHardDeadline(import.meta.url, () => browser?.process()?.kill('SIGKILL'))
 try {
-  await Promise.race([
-    run(),
-    new Promise((_, reject) => {
-      // 2026-12-16: 33–50 s per backend on CI's SwiftShader runners; on the
-      // M2 with 2.7 s added to every page call from the 'gone' sample on
-      // (2026-12-17), 60 s under SwiftShader WebGL 2.
-      deadline = setTimeout(() => reject(new Error('hard 120s deadline hit')), 120_000)
-    }),
-  ])
+  await run()
 } catch (error) {
   console.error(`plume flow FAILED: ${error.stack ?? error.message}`)
   process.exitCode = 1

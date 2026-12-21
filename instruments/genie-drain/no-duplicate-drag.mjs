@@ -38,6 +38,7 @@ import { isHtmlInCanvasActive } from '../captureEngineNames.ts'
 import { setChromeViewport } from '../chromeViewport.mjs'
 import { platformRecorder } from '../handoff-fidelity/recorders.mjs'
 import { recordPageFrames, recordWithRetries, requireClearOfClock } from '../recordPageFrames.mjs'
+import { armHardDeadline } from '../hardDeadline.mjs'
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..')
 const labRoot = path.join(repoRoot, 'apps', 'lab')
@@ -59,10 +60,7 @@ let browser
 let scene
 const problems = []
 const recorder = platformRecorder()
-const deadline = setTimeout(() => {
-  console.error('no-duplicate-drag: hard 120s deadline hit')
-  process.exit(1)
-}, 120_000)
+const deadline = armHardDeadline(import.meta.url)
 
 // Runs in the page: serialized, so it reads no module scope. Counts the blue
 // window pixels at the resting rectangle and at the moved one, in CSS px.

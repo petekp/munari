@@ -19,6 +19,7 @@ import { WEBGPU_CHROME_ARGS } from '../webgpuChrome.mjs'
 import { findChrome, launchChrome } from '../findChrome.mjs'
 import { sourcePatchPlugin } from '../sourcePatches.mjs'
 import { faults, sourcePatches } from './sourcePatches.mjs'
+import { armHardDeadline } from '../hardDeadline.mjs'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 const repoRoot = path.resolve(here, '..', '..')
@@ -71,11 +72,7 @@ async function launch(headless) {
 
 let server
 let browser
-// The whole gate under one deadline so CI can never hang on it.
-const deadline = setTimeout(() => {
-  console.error('idle-zero gate: hard 180s deadline hit')
-  process.exit(1)
-}, 180_000)
+const deadline = armHardDeadline(import.meta.url)
 
 try {
   browser = await launch(true)

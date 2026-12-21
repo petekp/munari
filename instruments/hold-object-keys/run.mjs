@@ -14,6 +14,7 @@ import path from 'node:path'
 import { createServer } from 'vite'
 import { WEBGPU_CHROME_ARGS } from '../webgpuChrome.mjs'
 import { findChrome, launchChrome } from '../findChrome.mjs'
+import { armHardDeadline } from '../hardDeadline.mjs'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 const repoRoot = path.resolve(here, '..', '..')
@@ -27,10 +28,7 @@ if (!chromePath) {
   process.exit(1)
 }
 
-const deadline = setTimeout(() => {
-  console.error('hold-object-keys: hard 120s deadline hit')
-  process.exit(1)
-}, 120_000)
+const deadline = armHardDeadline(import.meta.url)
 
 const isRed = ([r, g, b]) => r > 200 && g < 60 && b < 60
 const isGreen = ([r, g, b]) => g > 200 && r < 60 && b < 60

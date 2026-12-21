@@ -71,6 +71,7 @@ import { heldFunnelProblems } from './heldFunnel.mjs'
 import { pageCopyHideMs, watchPageCopyHide } from './pageCopyHide.mjs'
 import { reverseHandoffProblems } from './reverseHandoff.mjs'
 import { createStripScorer, measureShadowStrip, TRANSFER_LUMA_TOLERANCE } from './shadowStrip.mjs'
+import { armHardDeadline } from '../hardDeadline.mjs'
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..')
 const labRoot = path.join(repoRoot, 'apps', 'lab')
@@ -106,10 +107,7 @@ const REST_MS = 300
 const FRAMES_AFTER = 4
 
 let server, browser, scene
-const deadline = setTimeout(() => {
-  console.error('shadow-travels: hard 150s deadline hit')
-  process.exit(1)
-}, 150_000)
+const deadline = armHardDeadline(import.meta.url)
 
 const problems = []
 const recorder = platformRecorder()

@@ -23,6 +23,7 @@ import { sourcePatchPlugin } from '../sourcePatches.mjs'
 import { judge } from './environmentBakeVerdicts.mjs'
 import { servedFault } from './faults.mjs'
 import { sourcePatches } from './sourcePatches.mjs'
+import { armHardDeadline } from '../hardDeadline.mjs'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 const repoRoot = path.resolve(here, '..', '..')
@@ -42,7 +43,6 @@ const modes = process.env.ENV_BAKE_MODES ? process.env.ENV_BAKE_MODES.split(',')
 // 50611832445, 2026-12-20), and CI's bake time varied 1.4 times between those
 // runs. 180 s holds a bake up to about 12 s.
 const MODE_TIMEOUT_MS = 180_000
-const DEADLINE_MS = 60_000 + modes.length * MODE_TIMEOUT_MS
 // WEBGPU_CHROME_ARGS forces SwiftShader on Linux, which draws on the CPU.
 // These cases need hardware timing, and on CI's pinned Chrome in an amd64
 // container their setup did not hold (m2, 2026-12-18): the canvas drew
@@ -64,10 +64,7 @@ if (!chromePath) {
 }
 
 let running = 'startup'
-const deadline = setTimeout(() => {
-  console.error(`environment-bake: hard ${DEADLINE_MS / 1000}s deadline hit while running ${running}`)
-  process.exit(1)
-}, DEADLINE_MS)
+const deadline = armHardDeadline(import.meta.url, () => console.error(`environment-bake: it was running ${running}`))
 
 let server
 let browser

@@ -11,6 +11,7 @@ import { sourcePatchPlugin } from '../sourcePatches.mjs'
 import { faults, sourcePatches } from './sourcePatches.mjs'
 import { heldDrawProblem } from './heldDrawCheck.mjs'
 import { writeFaultReport } from '../faultReport.mjs'
+import { armHardDeadline } from '../hardDeadline.mjs'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 const repoRoot = path.resolve(here, '..', '..')
@@ -33,10 +34,7 @@ const cases = []
 let images
 // The development error FrameSurface reports, once, for a tainted source.
 const TAINT_REPORT = 'munari: FrameSurface source canvas holds cross-origin pixels'
-const deadline = setTimeout(() => {
-  console.error('frame-surface gate: hard 120s deadline hit')
-  process.exit(1)
-}, 120_000)
+const deadline = armHardDeadline(import.meta.url)
 
 try {
   server = await createServer({

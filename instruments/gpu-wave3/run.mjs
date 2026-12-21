@@ -32,6 +32,7 @@ import { findChrome, launchChrome } from '../findChrome.mjs'
 import { sourcePatchPlugin } from '../sourcePatches.mjs'
 import { faults, sourcePatches } from './sourcePatches.mjs'
 import { waitForFlightBoardAtRest } from '../flightBoard.mjs'
+import { armHardDeadline } from '../hardDeadline.mjs'
 
 async function verifyFinishSwitch(page, baseUrl, label, queryExtra = '') {
   await page.goto(`${baseUrl}/?scene=material-finishes${queryExtra}`, { waitUntil: 'load' })
@@ -363,11 +364,7 @@ async function checkFrontierBounce(browser, baseUrl) {
 
 let server
 let browser
-const deadline = setTimeout(() => {
-  console.error('gpu-wave3 gate: hard 300s deadline hit')
-  browser?.process()?.kill('SIGKILL')
-  process.exit(1)
-}, 300_000)
+const deadline = armHardDeadline(import.meta.url, () => browser?.process()?.kill('SIGKILL'))
 
 try {
   server = await createServer({

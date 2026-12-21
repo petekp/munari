@@ -28,6 +28,7 @@ import { sourcePatches } from './sourcePatches.mjs'
 import { hideOtherWindows } from './hideOtherWindows.mjs'
 import { includeCleanupFailure } from './cleanupFailure.mjs'
 import { checkScrollMidFlight, letDocumentScroll, pressMinimize } from './scrollMidFlight.mjs'
+import { armHardDeadline } from '../hardDeadline.mjs'
 const root=path.resolve(import.meta.dirname,'../..')
 const output=process.env.POSE_OUTPUT??path.join(tmpdir(),'munari-genie-pose')
 const rounds=Number(process.env.ROUNDS??1)
@@ -39,7 +40,7 @@ const chrome=findChrome()
 assert.ok(chrome,'Chrome is required')
 const inspect=sourcePatchPlugin('stationary-genie-pose',sourcePatches,()=>({surfaceHandleModule:'/@fs'+path.join(root,'packages/react/src/primitives/surface/surfaceHandle.ts')}))
 let server,browser,failure=null,caseFailure=null
-const results=[],deadline=setTimeout(()=>{console.error('Stationary pose exceeded 300s');process.exit(1)},300000)
+const results=[],deadline=armHardDeadline(import.meta.url)
 const sleep=ms=>new Promise(resolve=>setTimeout(resolve,ms))
 // Bounds a page that never draws; the assertions below then name what is missing.
 const DRAW_DEADLINE_MS=20000

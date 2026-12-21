@@ -2,16 +2,14 @@
 import { createServer } from 'vite'
 import { WEBGPU_CHROME_ARGS } from '../webgpuChrome.mjs'
 import { findChrome, launchChrome } from '../findChrome.mjs'
+import { armHardDeadline } from '../hardDeadline.mjs'
 
 const chromePath = findChrome()
 if (!chromePath) throw new Error('film-anchor-reorder: Chrome was not found; set CHROME_PATH')
 
 let browser
 let server
-const deadline = setTimeout(() => {
-  console.error('film-anchor-reorder: hard 60s deadline hit')
-  process.exit(1)
-}, 60_000)
+const deadline = armHardDeadline(import.meta.url)
 
 try {
   browser = await launchChrome({

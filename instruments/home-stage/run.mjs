@@ -40,6 +40,7 @@ import { findChrome, launchChrome } from '../findChrome.mjs'
 import { sourcePatchPlugin } from '../sourcePatches.mjs'
 import { WEBGPU_CHROME_ARGS } from '../webgpuChrome.mjs'
 import { faults, sourcePatches } from './sourcePatches.mjs'
+import { armHardDeadline } from '../hardDeadline.mjs'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 const labRoot = path.resolve(here, '..', '..', 'apps', 'lab')
@@ -67,11 +68,7 @@ const DEMO_READY_MS = 30_000
 
 let browser
 let server
-const deadline = setTimeout(() => {
-  console.error('home-stage gate: hard 300s deadline hit')
-  browser?.process()?.kill('SIGKILL')
-  process.exit(1)
-}, 300_000)
+const deadline = armHardDeadline(import.meta.url, () => browser?.process()?.kill('SIGKILL'))
 
 const problems = []
 

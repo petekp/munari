@@ -37,6 +37,7 @@ import { findChrome, launchChrome } from '../findChrome.mjs'
 import { decodePng } from '../quality/png.mjs'
 import { sourcePatchPlugin } from '../sourcePatches.mjs'
 import { faults, sourcePatches } from './sourcePatches.mjs'
+import { armHardDeadline } from '../hardDeadline.mjs'
 
 const repoRoot = path.resolve(import.meta.dirname, '..', '..')
 const labRoot = path.join(repoRoot, 'apps', 'lab')
@@ -97,11 +98,7 @@ if (!chromePath) skip('no Chrome executable found (set CHROME_PATH)')
 
 let browser
 let server
-const deadline = setTimeout(() => {
-  console.error('no-gpu gate: hard 180 s deadline hit')
-  browser?.process()?.kill('SIGKILL')
-  process.exit(1)
-}, 180_000)
+const deadline = armHardDeadline(import.meta.url, () => browser?.process()?.kill('SIGKILL'))
 
 const cases = []
 const record = (label, failure) => {
