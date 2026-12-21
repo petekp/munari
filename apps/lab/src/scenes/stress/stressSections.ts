@@ -122,6 +122,14 @@ export const STRESS_SECTIONS: readonly StressSection[] = [
     load: () => import('./stressDeviceLoss'),
   },
   {
+    id: 'device-loss-three',
+    title: 'three.js device loss',
+    pressure: '2×N cards on a three.js canvas whose device is lost while every card stands in the scene',
+    engines: CAPTURING,
+    limitMs: 30_000,
+    load: () => import('./stressDeviceLossThree'),
+  },
+  {
     id: 'pointer',
     title: 'pointer during landing',
     pressure: '2×N cards clicked with trusted input in the scene and while landing, on both bindings, plus a bent Surface',

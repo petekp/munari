@@ -27,6 +27,7 @@ export const STRESS_SECTION_IDS = [
   'frame-surface',
   'environment',
   'device-loss',
+  'device-loss-three',
   'renderer-switch',
   'capture-transition',
   'focus',
