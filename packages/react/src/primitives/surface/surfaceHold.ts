@@ -303,8 +303,11 @@ export function skipRenderMatrixUpdate(scene: THREE.Scene): () => void {
 }
 
 export function diagHold(object: THREE.Object3D & { material: THREE.Material }, frame: number, instead: THREE.Material | null) {
-  const g = globalThis as unknown as { __holdPath?: string; __holdLog?: Map<string, string[]> }
+  const g = globalThis as unknown as { __holdPath?: string; __holdLog?: Map<string, string[]>; __where?: string; __early?: string[] }
   let name = object.name
+  for (let p = object.parent; !name && p; p = p.parent) name = p.name
+  if (/^switch [1-4]$/.test(g.__where ?? '') && name.startsWith('stress-materials-') && name !== 'stress-materials-faint') (g.__early ??= []).push(`${g.__where?.slice(7)}/f${frame}/t${name.slice(17)}:${g.__holdPath}:${instead === null ? 'self' : instead === NOTHING ? 'NOTHING' : 'standin'}:${object.material.type.replace('NodeMaterial', '')}:${object.material.uuid.slice(0, 4)}:${objectStateKey(object).slice(-12)}`)
+  name = object.name
   for (let p = object.parent; !name && p; p = p.parent) name = p.name
   const log = (g.__holdLog ??= new Map()).get(name) ?? []
   log.push(`f${frame}:${g.__holdPath}:${instead === null ? 'self' : instead === NOTHING ? 'NOTHING' : 'standin'}:${object.material.type}:${object.material.uuid.slice(0, 4)}`)

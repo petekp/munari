@@ -76,6 +76,14 @@ export function createBuildRunner(renderer: WebGPURenderer, rest: ReturnType<typ
     if (shared) return shared
     rest.started()
     pipelinesBuilding.push(pipeline)
+    {
+      const g = globalThis as unknown as { __where?: string; __builds?: string[] }
+      const t0 = performance.now()
+      const id = (g.__builds ??= []).length
+      g.__builds.push(`${g.__where}#${id} start ${key.length} ${key.slice(0, 60)}`)
+      queueMicrotask(() => {})
+      void Promise.resolve().then(() => running.get(key)?.finally(() => g.__builds?.push(`#${id} end ${(performance.now() - t0).toFixed(0)}ms at ${g.__where}`)))
+    }
     let started: Promise<void>
     try {
       started = begin()

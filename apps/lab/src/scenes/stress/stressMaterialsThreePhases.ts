@@ -75,7 +75,7 @@ export async function watchSwitching(rig: Rig, body: (at: (label: string) => voi
     }
   })
   try {
-    await body((label) => { where = label })
+    await body((label) => { where = label; (globalThis as unknown as { __where?: string }).__where = label })
   } finally {
     stopWatching()
   }
