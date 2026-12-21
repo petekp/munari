@@ -62,7 +62,32 @@ export interface BuildRunner {
   }
 }
 
+{
+  const queueDelay = Number(new URLSearchParams(location.search).get('queueDelay') ?? 0)
+  const queue = (globalThis as unknown as { GPUQueue?: { prototype: { onSubmittedWorkDone: () => Promise<void>; __delayed?: boolean } } }).GPUQueue?.prototype
+  if (queueDelay > 0 && queue && !queue.__delayed) {
+    queue.__delayed = true
+    const original = queue.onSubmittedWorkDone
+    queue.onSubmittedWorkDone = function (this: unknown) {
+      return original.apply(this).then(() => new Promise<void>((resolve) => setTimeout(resolve, queueDelay)))
+    }
+  }
+}
+
 export function createBuildRunner(renderer: WebGPURenderer, rest: ReturnType<typeof createOutputRest>, events: BuildRunnerEvents): BuildRunner {
+  {
+    const pipelines = (renderer as unknown as { _pipelines?: { isReady: (ro: { object: { position: { x: number } }; material: { type: string; uuid: string } }) => boolean; __witness?: boolean } })._pipelines
+    if (pipelines && !pipelines.__witness) {
+      pipelines.__witness = true
+      const original = pipelines.isReady.bind(pipelines)
+      pipelines.isReady = (ro) => {
+        const ready = original(ro)
+        const g = globalThis as unknown as { __where?: string; __early?: string[] }
+        if (!ready && /^switch [1-6]$/.test(g.__where ?? '')) (g.__early ??= []).push(`SKIP@${g.__where?.slice(7)}/t${ro.object.position.x.toFixed(0)}:${ro.material.type.replace('NodeMaterial', '')}:${ro.material.uuid.slice(0, 4)}`)
+        return ready
+      }
+    }
+  }
   const running = new Map<string, Promise<void>>()
   const crossingQueue = new Set<WaitingCrossing>()
   const pipelinesBuilding: string[] = []

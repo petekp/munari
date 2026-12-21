@@ -126,6 +126,7 @@ try {
     if (engine === 'snapdom') query.set('capture', 'snapdom')
     if (only) query.set('only', only)
     if (process.env.STRESS_BUILD_DELAY) query.set('buildDelay', process.env.STRESS_BUILD_DELAY)
+    if (process.env.STRESS_QUEUE_DELAY) query.set('queueDelay', process.env.STRESS_QUEUE_DELAY)
     if (process.env.STRESS_PIPELINE_DELAY) query.set('pipelineDelay', process.env.STRESS_PIPELINE_DELAY)
     const url = `http://localhost:${port}/?${query}`.replace('bare=', 'bare')
     const started = performance.now()
