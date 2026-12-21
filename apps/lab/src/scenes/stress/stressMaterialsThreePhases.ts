@@ -71,7 +71,7 @@ export async function watchSwitching(rig: Rig, body: (at: (label: string) => voi
     sampledFrames++
     for (let tile = 0; tile < rig.count; tile++) {
       if (showsLook(centerOfTile(rig, read, tile))) seen.add(tile)
-      else if (seen.has(tile)) blankFrames.push(`${where} tile ${tile} MISSES ${((globalThis as unknown as { __standInMisses?: string[] }).__standInMisses ?? []).slice(-6).join(' || ')}`)
+      else if (seen.has(tile)) blankFrames.push(`${where} tile ${tile} HOLDS ${((globalThis as unknown as { __holdLog?: Map<string, string[]> }).__holdLog?.get(`stress-materials-${tile}`) ?? []).join(' ')}`)
     }
   })
   try {

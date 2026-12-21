@@ -301,3 +301,13 @@ export function skipRenderMatrixUpdate(scene: THREE.Scene): () => void {
     scene.matrixWorldAutoUpdate = updatesMatrices
   }
 }
+
+export function diagHold(object: THREE.Object3D & { material: THREE.Material }, frame: number, instead: THREE.Material | null) {
+  const g = globalThis as unknown as { __holdPath?: string; __holdLog?: Map<string, string[]> }
+  let name = object.name
+  for (let p = object.parent; !name && p; p = p.parent) name = p.name
+  const log = (g.__holdLog ??= new Map()).get(name) ?? []
+  log.push(`f${frame}:${g.__holdPath}:${instead === null ? 'self' : instead === NOTHING ? 'NOTHING' : 'standin'}:${object.material.type}:${object.material.uuid.slice(0, 4)}`)
+  if (log.length > 8) log.shift()
+  g.__holdLog.set(name, log)
+}

@@ -78,7 +78,7 @@ import { passMaterials, type Drawable, drawableOf, crossings } from './surfaceCo
 import { pipelineKey, materialPipelineKey, withObjectAndScene, sharedKey, crossingKey, passKeys, sceneKey, objectStateKey } from './surfacePipelineKey'
 import { createOutputRest } from './surfaceOutputRest'
 import type { SurfaceCompilation, SurfaceCompiler, CompilationRecord, QueuedCompilation } from './surfaceCompilerTypes'
-import { type Look, type HeldObject, CHURN_CHANGES, CHURN_WINDOW_MS, CHURN_REST_MS, UNSEEN_MS, NOTHING, bundleOf, createBuiltLooks, createHeldTally, standIn, heldRecord, createBundleRecordings, updateMatricesFirst, skipRenderMatrixUpdate, rollBackScene } from './surfaceHold'
+import { type Look, type HeldObject, CHURN_CHANGES, CHURN_WINDOW_MS, CHURN_REST_MS, UNSEEN_MS, NOTHING, bundleOf, diagHold, createBuiltLooks, createHeldTally, standIn, heldRecord, createBundleRecordings, updateMatricesFirst, skipRenderMatrixUpdate, rollBackScene } from './surfaceHold'
 import { createTextureReleases } from './surfaceTextureRelease'
 import { createSceneRecords } from './surfaceSceneRecords'
 import { createBuildRunner } from './surfaceCompileRunner'
@@ -166,12 +166,14 @@ export function createSurfaceCompiler(renderer: WebGPURenderer, requestDraw: () 
   // Pipelines.isReady). So it draws its last built look, and counts as held.
   // A presenter draws under each of its write flags.
   const drawsAsThreeBuilds = (object: Drawable, record: HeldObject, signature: string): THREE.Material | null => {
+    ;(globalThis as unknown as { __holdPath?: string }).__holdPath += builds.anyRunning() ? '+running' : '+idle'
     if (!builds.anyRunning()) return null
     const waits = passKeys(object, object.material, signature, record.presenter).some(builds.isBuilding)
     return waits ? standIn(object, record, signature) : null
   }
   /** Whether the object draws as it is now; otherwise what it draws instead. */
   const consult = (object: Drawable, record: HeldObject, key: string, signature: string, scene: THREE.Scene, camera: THREE.Camera, now: number): THREE.Material | null => {
+    ;(globalThis as unknown as { __holdPath?: string }).__holdPath = 'drawn'
     if (record.drawn?.key === key) {
       release(record.pending)
       record.pending = null
@@ -317,6 +319,7 @@ export function createSurfaceCompiler(renderer: WebGPURenderer, requestDraw: () 
           const record = objectRecords[index]
           if (!record) return
           const instead = consult(object, record, pipelineKey(object, object.material, signature, record.presenter), signature, scene, camera, now)
+          diagHold(object, frame, instead)
           if (instead) swap(object, record, instead)
         })
       }
