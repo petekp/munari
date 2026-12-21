@@ -1,7 +1,7 @@
 // gate:gpu fixture hooks — served edits every gate page gets, with no fault
 // set, so the fixture can see into and steer what a case needs: a landed
 // Surface's teardown, each copy's arrival and the follower's state, and a
-// copy build's yields. A page without the fixture's proof runs as it would.
+// copy build's yields and restarts. A page without the fixture's proof runs as it would.
 // sourcePatches.mjs serves them with the faults.
 
 // The gate's hold motion case defers a landed Surface's teardown through
@@ -54,6 +54,14 @@ export const buildYieldShown = [
     replacement: 'await yieldToBrowser();\n\t\t\tconst paused = globalThis.elementSurfaceProof?.atBuildYield?.(job.current, options.signal);\n\t\t\tif (paused) await paused;',
   },
 ]
+
+// The mixed-build case counts the builds that start over
+// (elementSurfaceProof.buildRestarts), so it sees a restart before the hold,
+// which would leave it testing nothing; every other page builds as it would.
+export const buildRestartCounted = {
+  marker: 'options.onRestart?.();',
+  replacement: 'if (globalThis.elementSurfaceProof) globalThis.elementSurfaceProof.buildRestarts = (globalThis.elementSurfaceProof.buildRestarts ?? 0) + 1;\n\t\toptions.onRestart?.();',
+}
 
 // The turned-down case counts each focus look the follower measures from a
 // blurred read (elementSurfaceProof.focusLooksMeasured), so it sees a

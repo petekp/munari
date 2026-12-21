@@ -15,8 +15,7 @@
 // 3 of 3 runs. Two changes restarted it: a build still running at the
 // focus, and the lift's re-render, in which React rewrites the field's
 // attributes to the values they had. So the case waits for the follower
-// before the focus and checks that the copy did not fall behind before the
-// hold. The fixture's copyChanges time a copy's entry into the document,
+// before the focus and checks that no build started over before the hold. The fixture's copyChanges time a copy's entry into the document,
 // and a landed Surface keeps its copy out of it, so the copy shown at the
 // focus enters after the lift. elementSurfaceHold.mjs runs it with the
 // other hold cases; sourcePatches.mjs serves its faults.
@@ -75,6 +74,7 @@ export async function checkMixedBuild(browser, baseUrl, { engine, dpr, label }) 
       }
       const idleAtFocus = !proof.copyQueued()
       const shownAtFocus = proof.copyShown()
+      const restartsAtFocus = proof.buildRestarts ?? 0
       // Past the first bar, each slice copies one element, so the build reaches the last bar only after the hold.
       proof.endSlice = (copied) => copied > firstBar
       proof.pauseBuild((job) => job.copied() > firstBar)
@@ -91,18 +91,18 @@ export async function checkMixedBuild(browser, baseUrl, { engine, dpr, label }) 
       const early = proof.holdChanges.find((change) => change.held && change.at > focusedAt && change.at < pausedAgainAt)
       if (early && early.presentation !== 'scene') return { failure: `the form was hidden while the Surface presented ${early.presentation ?? 'nothing yet'}, before the scene drew its copy` }
       if (early) return { failure: 'the hold began before the build paused the second time' }
-      return { failure: null, focusedAt, idleAtFocus, shownAtFocus }
+      return { failure: null, focusedAt, idleAtFocus, shownAtFocus, restartsAtFocus }
     }, 10_000)
     assert.equal(setup.failure, null, `${label}: ${setup.failure}`)
-    const { focusedAt, idleAtFocus, shownAtFocus } = setup
+    const { focusedAt, idleAtFocus, shownAtFocus, restartsAtFocus } = setup
     assert.ok(idleAtFocus, `${label}: a build was running or queued at the focus, so the focus restarted it`)
     assert.notEqual(shownAtFocus, '', `${label}: no copy was on show at the focus`)
     await holdIs(page, true, `${label} lift`)
     const held = await page.evaluate(() => window.elementSurfaceProof.holdChanges.at(-1))
     assert.equal(held.presentation, 'scene', `${label}: the form was hidden while the Surface presented ${held.presentation ?? 'nothing yet'}, before the scene drew its copy`)
     const heldAt = held.at
-    const behindBeforeHold = await page.evaluate(({ focusedAt, heldAt }) => window.elementSurfaceProof.behindChanges.some((change) => change.behind && change.at > focusedAt && change.at <= heldAt), { focusedAt, heldAt })
-    assert.ok(!behindBeforeHold, `${label}: the copy fell behind between the focus and the hold, though only the focus changed the form`)
+    const restartsAtHold = await page.evaluate(() => window.elementSurfaceProof.buildRestarts ?? 0)
+    assert.equal(restartsAtHold, restartsAtFocus, `${label}: a build started over between the focus and the hold, though only the focus changed the form`)
     const pausedAt = await page.evaluate(() => window.elementSurfaceProof.pausedBuild?.at ?? null)
     assert.ok(pausedAt !== null && pausedAt <= heldAt, `${label}: no build was paused when the hold began, so none ran across the blur`)
     await page.evaluate(() => {

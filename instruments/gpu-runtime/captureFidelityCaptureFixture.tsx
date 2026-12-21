@@ -21,7 +21,7 @@ import { inspectCapture } from '@petepetrash/munari/advanced'
 import { enableSnapdomCapture } from '@petepetrash/munari/snapdom'
 import '@petepetrash/munari/style.css'
 import { FidelityForm, fidelityCss } from './captureFidelityForm'
-import { churnEveryFrame, LagGrid, recordCopyBehind, type CopyBehindChange } from './copyLagGrid'
+import { churnEveryFrame, LagGrid, recolorOnce, recordCopyBehind, type CopyBehindChange } from './copyLagGrid'
 
 const params = new URLSearchParams(location.search)
 const kind = params.get('kind')
@@ -35,6 +35,7 @@ interface LagProof {
   drawnRevision: number
   stopChurn: () => void
   churn(on: boolean): void
+  changeOnce(): void
   copyBuilds(): string
 }
 
@@ -47,10 +48,9 @@ const lagProof: LagProof = {
   stopChurn: () => {},
   churn(on: boolean) {
     lagProof.stopChurn()
-    lagProof.stopChurn = () => {}
-    const grid = document.getElementById('lag')
-    if (on && grid) lagProof.stopChurn = churnEveryFrame(grid)
+    lagProof.stopChurn = on ? churnEveryFrame('lag') : () => {}
   },
+  changeOnce: () => recolorOnce('lag'),
   copyBuilds: () => Array.from(document.querySelectorAll('[data-api-snapshot$="-0"]'), node => node.getAttribute('data-api-snapshot')).join(' '),
 }
 

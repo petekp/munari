@@ -35,7 +35,7 @@ it('keeps a wait through a landing while it does not count, so the copy is still
 
 type Step = { readonly name: string; readonly apply: (wait: CopyDrawWait, gate: { counts: boolean }) => void }
 const STEPS: readonly Step[] = [
-  { name: 'restart', apply: (wait) => wait.follow(true) },
+  { name: 'behind', apply: (wait) => wait.follow(true) },
   { name: 'shown', apply: (wait) => wait.follow(false) },
   { name: 'land', apply: (wait) => wait.land(4) },
   { name: 'draw 2', apply: (wait) => { wait.drawn(2) } },

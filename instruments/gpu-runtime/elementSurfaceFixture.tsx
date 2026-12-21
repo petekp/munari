@@ -31,7 +31,7 @@ import { readMotionPoses, setPageHeld, stopMotionAt } from '@petepetrash/munari/
 import { enableSnapdomCapture } from '@petepetrash/munari/snapdom'
 import { FidelityForm, fidelityCss } from './captureFidelityForm'
 import { checkboxCss, checkboxProof, checkboxShown, ToggledCheckbox } from './toggledCheckbox'
-import { churnedCellInScene, churnEveryFrame, LagGrid, recordCopyBehind, type CopyBehindChange } from './copyLagGrid'
+import { churnedCellInScene, churnEveryFrame, LagGrid, recolorOnce, recordCopyBehind, type CopyBehindChange } from './copyLagGrid'
 import { holdFormForeign } from './foreignFormHold'
 
 const id = 'element-surface'
@@ -133,10 +133,9 @@ const proof = {
   /** Starts or stops changing the lag grid on every frame. */
   churn(on: boolean) {
     stopChurn()
-    stopChurn = () => {}
-    const grid = document.getElementById('form')
-    if (on && grid) stopChurn = churnEveryFrame(grid)
+    stopChurn = on ? churnEveryFrame('form') : () => {}
   },
+  changeOnce: () => recolorOnce('form'),
   formPointerDowns: 0,
   formState: () => { const form = document.getElementById('form'); return form ? formState(form) : null },
   loseDevice: () => simulateGpuDeviceLoss(id),

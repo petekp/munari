@@ -25,9 +25,11 @@
 // size observer's first report asks for no second build. A build running
 // when a hold or its release moves focus is dropped and built again, since
 // it would read part of the element at each focus. A copy on show
-// is behind from the first build the page's changes start over until a
-// newer copy is shown, so content that changes faster than it can be copied
-// keeps its last copy and says so; no frame waits for the copy to catch up.
+// is behind from each followed change until a copy whose build started
+// after that change is shown. A frame of a running animation is no change:
+// an endless one would keep the copy behind for good. Content that changes
+// faster than it can be copied keeps its last copy and says so; no frame
+// waits for the copy to catch up.
 //
 // The faults: the root binding held this law inside its React hook, so the
 // /gpu ElementSurface would have needed a second copy of it, and the two
@@ -42,7 +44,12 @@
 // @2x, m2 headless Chrome, DPR 2): a 1,800-cell grid built twice in 20 of 20
 // traced runs, the second build took 1.3–2.5 s and its snapDOM capture was
 // one 1.5–1.8 s task. copyBehind rose 1.8–1.9 s after the first change in 6
-// of 53 runs; in the two traced, that task held the frames. And (2026-12-15,
+// of 53 runs; in the two traced, that task held the frames. And
+// copyBehind rose only when the page changed between a build's slices, so a
+// change before a build or during its last slice left it false while the
+// scene drew the old copy: measured 2026-12-21 (gate:stress-page's element
+// section, M2, Chrome 159), after one color change all 8 ElementSurfaces drew
+// the old color for 150–170 ms and none reported behind. And (2026-12-15,
 // m2 headless Chrome, gate:gpu's turned-down cases) a hold blurring a refused
 // ElementSurface's element measured the focus look against a copy a placement
 // refusal had left behind the page, and the Surface took that blurred read
@@ -67,7 +74,7 @@ export interface ElementCopyFollowOptions {
   readonly onCopy: (copied: ElementCopy) => void
   /** A build that failed, with the copy module when it loaded, so the error's class can be read. */
   readonly onFailure: (error: Error, copying: typeof import('./elementCopy') | null) => void
-  /** Whether the copy on show is older than the element: the page changed before a newer copy finished. */
+  /** Whether the copy on show is older than the element: true from a followed change until a copy built after it is shown. */
   readonly onBehind?: (behind: boolean) => void
 }
 
@@ -134,12 +141,19 @@ export function followElementCopy(element: HTMLElement, options: ElementCopyFoll
   /** Whether the binding turned down a build since the copy on show, which is older than the page then. */
   let turnedDown = false
   let behind = false
+  /** Whether a followed page change arrived since the latest build started reading. */
+  let changedSinceRead = false
   const setBehind = (next: boolean) => {
     if (behind === next) return
     behind = next
     onBehind?.(next)
   }
-  const restarted = () => { if (shown) setBehind(true) }
+  /** A page change the copy follows: the copy on show is older than the element until a copy built after it is shown. */
+  const followedChange = () => {
+    changedSinceRead = true
+    if (shown) setBehind(true)
+    schedule()
+  }
   // Focus is still off the element only while a hold covers it and nothing else took focus.
   const focusStillHeld = () => isUnderPageHold(element) &&
     (document.activeElement === null || document.activeElement === document.body)
@@ -164,10 +178,11 @@ export function followElementCopy(element: HTMLElement, options: ElementCopyFoll
     shown = copied
     turnedDown = false
     onCopy(copied)
-    setBehind(false)
+    setBehind(changedSinceRead)
     // A running animation is the element moving on its own: followed
-    // frame by frame only when live; its end is an event either way.
-    if (following() === 'live' && hasRunningMotion(element)) schedule()
+    // frame by frame only when live, without counting as a change, since an
+    // endless one would keep the copy behind for good; its end is an event.
+    if (changedSinceRead || (following() === 'live' && hasRunningMotion(element))) schedule()
   }
   const admitted = () => {
     if (!admit || admit()) return true
@@ -182,6 +197,7 @@ export function followElementCopy(element: HTMLElement, options: ElementCopyFoll
     if (!blurredRead && !admitted()) return
     const build = new AbortController()
     building = build
+    changedSinceRead = false
     let copying: typeof import('./elementCopy') | null = null
     buildingBlurred = blurredRead
     const dropped = () => !alive || build.signal.aborted
@@ -189,7 +205,7 @@ export function followElementCopy(element: HTMLElement, options: ElementCopyFoll
       copying = await import('./elementCopy')
       if (dropped()) return
       // A blurred read shows nothing, so its restarts leave the copy on show as current as it was.
-      const copied = await copying.buildElementCopy(element, { exclude, signal: build.signal, focusLook, recordLooks: blurredRead, onRestart: blurredRead ? undefined : restarted })
+      const copied = await copying.buildElementCopy(element, { exclude, signal: build.signal, focusLook, recordLooks: blurredRead, onRestart: blurredRead ? undefined : () => { changedSinceRead = false } })
       // Aborted after its last slice: a focus move made what it read stale.
       if (dropped()) return
       // The copy on show already has the focused look; a blurred read only measures it.
@@ -210,7 +226,7 @@ export function followElementCopy(element: HTMLElement, options: ElementCopyFoll
   const schedule = () => { if (alive && !frame) frame = requestAnimationFrame(() => void update()) }
   const changed = () => {
     if (heldFocus && !heldFocus.look) heldFocus.changed = true
-    schedule()
+    followedChange()
   }
   /**
    * A hold blurred the element or a release focused it again. A build
@@ -254,7 +270,7 @@ export function followElementCopy(element: HTMLElement, options: ElementCopyFoll
     if (!pageChanged) return
     if (heldFocus && !heldFocus.look) heldFocus.changed = true
     if (following() === 'input' && !input.isOpen()) return
-    schedule()
+    followedChange()
   })
   mutations.observe(element, { subtree: true, childList: true, attributes: true, attributeOldValue: true, characterData: true })
   const styles = new MutationObserver(records => {

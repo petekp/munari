@@ -12,7 +12,7 @@
 
 import { copyPlacementPatches } from './copyPlacementFaults.mjs'
 import { copyReachPatches } from './copyReachFaults.mjs'
-import { buildYieldShown, copyArrivalDelayed, copyQueueShown, focusLookMeasured, landedTeardownDeferred } from './fixtureHooks.mjs'
+import { buildRestartCounted, buildYieldShown, copyArrivalDelayed, copyQueueShown, focusLookMeasured, landedTeardownDeferred } from './fixtureHooks.mjs'
 import { removalSitesPatches } from './removalSitesFaults.mjs'
 
 export { faults } from './gpuRuntimeFaults.mjs'
@@ -48,10 +48,15 @@ export const sourcePatches = [
       {
         marker: 'if (shown) setBehind(true);',
         replacement: '',
-        when: when('behind-unreported'),
+        when: context => context.fault === 'behind-unreported' || context.fault === 'behind-only-on-restart',
       },
       {
-        marker: 'onCopy(copied);\n\t\tsetBehind(false);',
+        marker: 'onRestart: blurredRead ? undefined : () => {\n\t\t\t\t\tchangedSinceRead = false;',
+        replacement: 'onRestart: blurredRead ? undefined : () => {\n\t\t\t\t\tchangedSinceRead = false;\n\t\t\t\t\tif (shown) setBehind(true);',
+        when: when('behind-only-on-restart'),
+      },
+      {
+        marker: 'onCopy(copied);\n\t\tsetBehind(changedSinceRead);',
         replacement: 'onCopy(copied);',
         when: when('behind-kept'),
       },
@@ -106,6 +111,7 @@ export const sourcePatches = [
         when: when('hold-build-mixed'),
       },
       ...buildYieldShown,
+      buildRestartCounted,
     ],
   },
   {

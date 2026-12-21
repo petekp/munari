@@ -22,7 +22,7 @@ const frames = (count: number) => new Promise<void>((resolve) => {
 
 const pause = () => new Promise((resolve) => setTimeout(resolve, 10))
 
-async function followed(columnStyle = '') {
+async function followed(columnStyle = '', onBehind?: (behind: boolean, builds: number) => void) {
   const column = document.createElement('div')
   column.setAttribute('style', columnStyle)
   const element = document.createElement('div')
@@ -35,6 +35,7 @@ async function followed(columnStyle = '') {
     following: () => 'input',
     onCopy: () => { builds.count++ },
     onFailure: (error) => { builds.failure = error },
+    onBehind: (behind) => onBehind?.(behind, builds.count),
   })
   for (let waited = 0; waited < 200 && builds.count === 0 && !builds.failure; waited++) await pause()
   if (builds.failure) throw builds.failure
@@ -73,4 +74,12 @@ it('rebuilds the copy when an ancestor transform starts from none', async () => 
   column.style.transform = 'translateY(3px)'
   for (let waited = 0; waited < 200 && builds.count === 1; waited++) await pause()
   expect(builds.count).toBe(2)
+})
+
+it('marks the copy behind from a change whose build never restarts until the copy built after it is shown', async () => {
+  const reports: { behind: boolean; builds: number }[] = []
+  const { column, builds } = await followed('', (behind, count) => reports.push({ behind, builds: count }))
+  column.className = 'dark'
+  for (let waited = 0; waited < 200 && builds.count === 1; waited++) await pause()
+  expect(reports).toEqual([{ behind: true, builds: 1 }, { behind: false, builds: 2 }])
 })

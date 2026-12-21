@@ -13,8 +13,7 @@
 //   1.5–1.8 s on m2;
 // - `copyBehind` raised within RAISE_BOUND_MS of the first change;
 // - no copy finished in the CHURN_MS after it rose, so the case tested lag at
-//   all (a build already running when the grid began changing may finish
-//   before the first restart raises it);
+//   all;
 // - the canvas pixels where the copy draws unchanged, and the copy still on
 //   show (the ElementSurface stays in the scene, the capture stays 'ready');
 // - `copyBehind` cleared, with a new copy, after the last change. How long
@@ -24,6 +23,12 @@
 //   ElementSurface's canvas draws the churned cell's last color there, and a
 //   capture's frame is newer than the frame it had as the status rose.
 //
+// The `once` cases change the settled grid once instead, at DPR 1 on both
+// bindings and engines. Nothing restarts that change's build, so they ask
+// that the change itself raised the status within RAISE_BOUND_MS, and that
+// it cleared with a new copy the scene holds. In one build of the grid the
+// status rising is all the scene can show of the change.
+//
 // sourcePatches.mjs serves a deliberate fault for each: `first-copy-rebuilt`
 // (from copyPlacementFaults.mjs) starts the follower's first build before the
 // size observer's first report, which then builds the grid again, `behind-unreported`
@@ -31,14 +36,17 @@
 // `behind-drops-copy` sends an ElementSurface back to its page while behind,
 // `capture-behind-unwired` leaves the root binding's status unwired, and
 // `behind-cleared-at-landing` and `capture-behind-cleared-at-landing` clear
-// the status as the copy lands, before the scene holds it.
+// the status as the copy lands, before the scene holds it, and
+// `behind-only-on-restart` raises it only from a build that started over,
+// which the `once` cases' change never does.
 
 import assert from 'node:assert/strict'
 import { CAPTURE_FIXTURE } from './captureFidelityCheck.mjs'
 import { attachDrawnCopy, clipAround, openElementSurface } from './elementSurfaceCheck.mjs'
 
-// The first build after a change starts over at the next frame's change, a
-// few frames in; 30 frames at 60 Hz leaves room for a busy headless runner.
+// The change raises the status in its own task, and the first build after a
+// churned change starts over at the next frame's change, a few frames in; 30
+// frames at 60 Hz leaves room for a busy headless runner.
 const RAISE_BOUND_MS = 500
 // Long enough for many build restarts: a copy finished in it means the grid
 // did not outrun the copy.
@@ -96,11 +104,12 @@ async function shownCopy(page, name, proof) {
 const lastBehind = (changes) => changes.at(-1)?.behind ?? false
 
 /**
- * Runs the churn on `page` through `proof`, the fixture's global, and asserts
- * the law. An ElementSurface's copy is on show while it is in the scene with
- * no refusal; a capture's while its status is 'ready'.
+ * Runs the churn on `page` through `proof`, the fixture's global, or changes
+ * the grid once when `once`, and asserts the law. An ElementSurface's copy is
+ * on show while it is in the scene with no refusal; a capture's while its
+ * status is 'ready'.
  */
-async function churnAndRecover(page, name, proof, clip) {
+async function changeAndRecover(page, name, proof, clip, once) {
   await copiesSettled(page, name, proof)
   const built = await page.evaluate((proof) => window[proof].copiesBuilt, proof)
   assert.equal(built, 1, `${name}: the grid's first copy was built again though nothing changed it (${built} builds finished)`)
@@ -115,24 +124,20 @@ async function churnAndRecover(page, name, proof, clip) {
   const before = await read()
   assert.deepEqual(before.changes, [], `${name}: copyBehind changed before the grid did`)
   assert.ok(before.showing, `${name}: the copy was not on show before the grid changed`)
-  const startedAt = await page.evaluate((proof) => { window[proof].churn(true); return performance.now() }, proof)
-  const raised = await page.waitForFunction((proof) => window[proof].behindChanges.at(-1)?.behind === true, { timeout: RAISE_BOUND_MS * 4 }, proof)
+  const startedAt = await page.evaluate((proof, once) => {
+    if (once) window[proof].changeOnce()
+    else window[proof].churn(true)
+    return performance.now()
+  }, proof, once)
+  const raised = await page.waitForFunction((proof) => window[proof].behindChanges.some((change) => change.behind), { timeout: RAISE_BOUND_MS * 4 }, proof)
     .then(() => true, () => false)
   try {
-    assert.ok(raised, `${name}: copyBehind was never raised while the grid changed on every frame`)
-    const raisedAt = await page.evaluate((proof) => window[proof].behindChanges.at(-1).at, proof)
-    assert.ok(raisedAt - startedAt <= RAISE_BOUND_MS, `${name}: copyBehind was raised ${Math.round(raisedAt - startedAt)} ms after the grid began changing, over ${RAISE_BOUND_MS} ms`)
-    const atRaise = await read()
-    const shownPng = await shot()
-    await sleep(CHURN_MS)
-    const during = await read()
-    const duringPng = await shot()
-    assert.equal(during.builds, atRaise.builds, `${name}: a copy finished while the grid changed on every frame, so the grid did not outrun the copy and the case tests nothing`)
-    assert.ok(during.showing, `${name}: the copy left the scene while it was behind`)
-    assert.equal(lastBehind(during.changes), true, `${name}: copyBehind cleared while no copy finished`)
-    assert.ok(duringPng === shownPng, `${name}: the pixels where the copy draws changed while no copy finished`)
+    assert.ok(raised, `${name}: copyBehind was never raised while the grid changed ${once ? 'once' : 'on every frame'}`)
+    const raisedAt = await page.evaluate((proof) => window[proof].behindChanges.find((change) => change.behind).at, proof)
+    assert.ok(raisedAt - startedAt <= RAISE_BOUND_MS, `${name}: copyBehind was raised ${Math.round(raisedAt - startedAt)} ms after the grid ${once ? 'changed' : 'began changing'}, over ${RAISE_BOUND_MS} ms`)
+    if (!once) await churnOutrunsCopy(name, read, shot)
   } finally {
-    await page.evaluate((proof) => window[proof].churn(false), proof)
+    if (!once) await page.evaluate((proof) => window[proof].churn(false), proof)
   }
   const stoppedAt = await page.evaluate(() => performance.now())
   const cleared = await page.waitForFunction((proof) => window[proof].behindChanges.at(-1)?.behind === false, { timeout: CLEAR_WAIT_MS }, proof)
@@ -144,6 +149,19 @@ async function churnAndRecover(page, name, proof, clip) {
   assert.ok(after.showing, `${name}: the copy was not on show after it caught up`)
   assertSceneCaughtUp(name, after.changes.find((change) => change.behind).scene, after.changes.at(-1).scene)
   return { raisedInMs: Math.round(after.changes.find((change) => change.behind).at - startedAt), clearedInMs: Math.round(clearedIn) }
+}
+
+/** Through CHURN_MS of churn, no copy finished, the copy stayed on show and behind, and its pixels did not change. */
+async function churnOutrunsCopy(name, read, shot) {
+  const atRaise = await read()
+  const shownPng = await shot()
+  await sleep(CHURN_MS)
+  const during = await read()
+  const duringPng = await shot()
+  assert.equal(during.builds, atRaise.builds, `${name}: a copy finished while the grid changed on every frame, so the grid did not outrun the copy and the case tests nothing`)
+  assert.ok(during.showing, `${name}: the copy left the scene while it was behind`)
+  assert.equal(lastBehind(during.changes), true, `${name}: copyBehind cleared while no copy finished`)
+  assert.ok(duringPng === shownPng, `${name}: the pixels where the copy draws changed while no copy finished`)
 }
 
 /** The scene held the new copy in the task the status cleared, against what it held as the status rose. */
@@ -158,15 +176,15 @@ function assertSceneCaughtUp(name, atRaise, atClear) {
   assert.ok(caughtUp, `${name}: the scene still drew an older copy as copyBehind cleared (the churned cell drew rgba(${drawn.join(', ')}), its last color is rgb(${wanted.join(', ')}))`)
 }
 
-async function checkSurfaceLag(browser, baseUrl, { engine, dpr }) {
-  const name = `lag ${engine} @${dpr}x`
+async function checkSurfaceLag(browser, baseUrl, { engine, dpr, once }) {
+  const name = `lag ${engine}${once ? ' once' : ''} @${dpr}x`
   const { page, errors } = await openElementSurface(browser, baseUrl, dpr, `engine=${engine}&attach=later&lag=1`)
   try {
     await page.evaluate(() => window.elementSurfaceProof.cover(true))
     await attachDrawnCopy(page, name)
     await shownCopy(page, name, 'elementSurfaceProof')
     const slot = await page.evaluate(() => { const r = document.getElementById('form').getBoundingClientRect(); return { x: r.x, y: r.y, w: r.width, h: r.height } })
-    const result = await churnAndRecover(page, name, 'elementSurfaceProof', clipAround({ slot }))
+    const result = await changeAndRecover(page, name, 'elementSurfaceProof', clipAround({ slot }), once)
     assert.deepEqual(errors, [], `${name} errors: ${errors.join('; ')}`)
     return result
   } finally {
@@ -174,8 +192,8 @@ async function checkSurfaceLag(browser, baseUrl, { engine, dpr }) {
   }
 }
 
-async function checkCaptureLag(browser, baseUrl, { engine, dpr }) {
-  const name = `lag capture ${engine} @${dpr}x`
+async function checkCaptureLag(browser, baseUrl, { engine, dpr, once }) {
+  const name = `lag capture ${engine}${once ? ' once' : ''} @${dpr}x`
   const page = await browser.newPage()
   const errors = []
   page.on('pageerror', (err) => errors.push(`pageerror: ${String(err)}`))
@@ -188,7 +206,7 @@ async function checkCaptureLag(browser, baseUrl, { engine, dpr }) {
     await shownCopy(page, name, 'copyLagProof')
     await sleep(CHURN_MS)
     const clip = await page.evaluate(() => { const r = document.getElementById('lag-view').getBoundingClientRect(); return { x: r.x, y: r.y, width: r.width, height: r.height } })
-    const result = await churnAndRecover(page, name, 'copyLagProof', clip)
+    const result = await changeAndRecover(page, name, 'copyLagProof', clip, once)
     assert.deepEqual(errors, [], `${name} errors: ${errors.join('; ')}`)
     return result
   } finally {
@@ -196,8 +214,12 @@ async function checkCaptureLag(browser, baseUrl, { engine, dpr }) {
   }
 }
 
-/** Lag on both bindings and engines at scale 1 and 2, each a case a served fault can name. */
-export const lagCases = ['native', 'snapdom'].flatMap((engine) => [1, 2].flatMap((dpr) => [
-  { label: `lag ${engine} @${dpr}x`, run: (browser, baseUrl) => checkSurfaceLag(browser, baseUrl, { engine, dpr }) },
-  { label: `lag capture ${engine} @${dpr}x`, run: (browser, baseUrl) => checkCaptureLag(browser, baseUrl, { engine, dpr }) },
-]))
+/** Lag on both bindings and engines at scale 1 and 2, and one change at scale 1, each a case a served fault can name. */
+export const lagCases = ['native', 'snapdom'].flatMap((engine) => [
+  ...[1, 2].flatMap((dpr) => [
+    { label: `lag ${engine} @${dpr}x`, run: (browser, baseUrl) => checkSurfaceLag(browser, baseUrl, { engine, dpr, once: false }) },
+    { label: `lag capture ${engine} @${dpr}x`, run: (browser, baseUrl) => checkCaptureLag(browser, baseUrl, { engine, dpr, once: false }) },
+  ]),
+  { label: `lag ${engine} once @1x`, run: (browser, baseUrl) => checkSurfaceLag(browser, baseUrl, { engine, dpr: 1, once: true }) },
+  { label: `lag capture ${engine} once @1x`, run: (browser, baseUrl) => checkCaptureLag(browser, baseUrl, { engine, dpr: 1, once: true }) },
+])

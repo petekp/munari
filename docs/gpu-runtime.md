@@ -164,9 +164,9 @@ whole device pixels, so `ctx.size` in `onFrame` can exceed the box by up to
 one device pixel, and `ctx.pageRect` is where that plane lies on the page.
 `refresh` says what the copy follows: every mutation by default, only user
 input with `'manual'`, and running animations too with `'live'`. `refreshKey`
-rebuilds it. `exclude` leaves out a subtree by selector. When the element
-changes faster than a copy can finish, the scene keeps the last finished copy,
-and `status.copyBehind` is true until the scene draws the next one.
+rebuilds it. `exclude` leaves out a subtree by selector. After the element
+changes, the scene keeps the last finished copy until a newer one finishes, and
+`status.copyBehind` is true until the scene draws it.
 
 The library never gives the element a layer. With `will-change: transform`,
 Chrome on Linux and Windows paints its text the way the copy is drawn

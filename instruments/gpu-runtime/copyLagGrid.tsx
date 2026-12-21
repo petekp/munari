@@ -1,6 +1,7 @@
 // Copy lag grid — an element whose copy takes longer than a frame to build,
 // and a loop that changes it on every frame, so no copy of it can finish
-// while the loop runs (decisions/element-copy.md #123).
+// while the loop runs, or a single change, whose copy takes one build
+// (decisions/element-copy.md #123).
 //
 // `copyLagCheck.mjs` checks that the scene keeps the last finished copy
 // and that the status says the copy is behind.
@@ -21,9 +22,9 @@ export function LagGrid({ id }: { readonly id: string }) {
   )
 }
 
-/** Recolors the grid's first cell on every frame until the returned stop runs. */
-export function churnEveryFrame(grid: HTMLElement): () => void {
-  const first = grid.firstElementChild
+/** Recolors the first cell of the grid with id `gridId` on every frame until the returned stop runs. */
+export function churnEveryFrame(gridId: string): () => void {
+  const first = document.getElementById(gridId)?.firstElementChild
   if (!(first instanceof HTMLElement)) throw new Error('The lag grid has no cells')
   let step = 0
   let frame = 0
@@ -33,6 +34,13 @@ export function churnEveryFrame(grid: HTMLElement): () => void {
   }
   frame = requestAnimationFrame(recolor)
   return () => cancelAnimationFrame(frame)
+}
+
+/** Recolors the first cell of the grid with id `gridId` once, to a hue the page has not drawn it in. */
+export function recolorOnce(gridId: string): void {
+  const first = document.getElementById(gridId)?.firstElementChild
+  if (!(first instanceof HTMLElement)) throw new Error('The lag grid has no cells')
+  first.style.background = cellColor(180)
 }
 
 /** What the scene held in the task the status changed: an ElementSurface's canvas pixel at the churned cell, or a capture's frame. */

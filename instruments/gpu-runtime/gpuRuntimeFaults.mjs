@@ -110,7 +110,7 @@ export const faults = {
     fails: /the copy that followed the resize differs from a copy built at the grown size/,
   },
   'behind-unreported': {
-    about: 'a build the page restarts does not mark the copy on show as behind, so the status never says it lags',
+    about: 'a page change the copy follows does not mark the copy on show as behind, so the status never says it lags',
     cases: /^lag /,
     fails: /copyBehind was never raised while the grid changed/,
   },
@@ -126,13 +126,13 @@ export const faults = {
   },
   'behind-drops-copy': {
     about: 'an ElementSurface whose copy is behind goes back to the page instead of keeping the last copy in the scene',
-    cases: /^lag (native|snapdom) /,
+    cases: /^lag (native|snapdom) @/,
     fails: /the copy left the scene while it was behind/,
   },
   'restored-writes-counted': {
     about: "the copy build and its follower count attribute writes that a batch restores as page changes, so the lift's React commit, which rewrites a field's name and type to the values they had, restarts the build in progress, which then reads the page the hold stopped",
     cases: /^hold motion first-upload native |^hold mixed-build /,
-    fails: /the frame of the first upload drew the bar .* from where the hold stood it|the copy fell behind between the focus and the hold, though only the focus changed the form/,
+    fails: /the frame of the first upload drew the bar .* from where the hold stood it|a build started over between the focus and the hold, though only the focus changed the form/,
   },
   'hold-restarts-build': {
     about: "the hold's own writes on the element count as a page change, so a build in progress when the hold goes on starts over and reports the copy behind",
@@ -177,4 +177,9 @@ export const faults = {
   ...copyPlacementFaults,
   ...copyReachFaults,
   ...removalSitesFaults,
+  'behind-only-on-restart': {
+    about: 'only a build the page restarts marks the copy on show as behind, so after one change the scene draws the old copy while the status says it is current',
+    cases: /^lag (capture )?(native|snapdom) once /,
+    fails: /copyBehind was never raised while the grid changed/,
+  },
 }
