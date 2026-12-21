@@ -44,7 +44,7 @@ main, CI compares the new main commit with the one it replaced, which covers
 every commit the push added.
 
 Every CI run saves its measured sizes as the artifact `payload-sizes-<sha>`
-for 90 days, and the gate reads the base's sizes from that artifact through
+for 90 days, and CI's gate reads the base's sizes from that artifact through
 `gh`. When no saved sizes serve, the gate checks out the base in a temporary
 worktree, installs and builds it, and measures it. That happens when the
 base's own run has not finished, was made before CI saved sizes, or measured
@@ -53,14 +53,17 @@ line of its output names the base and where its sizes came from.
 
 Run without `--base`, the gate compares with the merge base of `HEAD` and
 `origin/main`, so a branch is judged on its own commits, as CI judges it.
-Fetch `origin/main` first. It reads that commit's saved sizes when `gh` is
-signed in, and otherwise builds the base. Pass `--base <commit>` to compare
-with another commit. Growth lines count only once they are committed.
+Fetch `origin/main` first. Pass `--base <commit>` to compare with another
+commit. Growth lines count only once they are committed.
 
-At c10776ce (2026-12-20), sizes on macOS measured from 20 B under to 30 B
-over the same sizes on Linux in CI. A local run that reads sizes CI saved
-can show a growth or a saving of that size that CI would not see. The gate
-names both platforms when they differ.
+A local run builds its base on the same machine, by default
+(`--base-sizes built`). The same source, on Node 24 with the same zlib,
+measures differently on a laptop and in CI. At c10776ce (2026-12-20), macOS
+measured from 20 B under to 30 B over CI's Linux sizes, and the cause is
+unknown. Read against CI's saved sizes, that gap would show as growth or
+saving, and could move a size across the 512 B allowance.
+CI passes `--base-sizes saved-or-built`. `--base-sizes saved` reads only
+saved sizes, and fails when none serve.
 
 ## Ceilings
 

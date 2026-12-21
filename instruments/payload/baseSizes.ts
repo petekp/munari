@@ -1,17 +1,16 @@
 // Payload base sizes — the entry sizes of the commit a change is judged against.
 //
-// The law: the base's sizes come from the artifact `payload-sizes-<sha>` that
-// the payload-budget job saved when it measured that commit. When no saved
-// sizes serve, because the base's run has not finished, is from before the
-// job saved them or was measured on another Node major, the gate checks out
-// the base in a temporary worktree, installs and builds it, and measures it.
-// It never judges growth without a base: when neither source gives sizes, the
-// gate fails.
+// The law: the base's sizes come from one of two sources. CI reads the
+// artifact `payload-sizes-<sha>` that the payload-budget job saved when it
+// measured that commit. Otherwise the gate checks out the base in a temporary
+// worktree, installs and builds it, and measures it on the same machine as
+// HEAD. It never judges growth without a base: when no source gives sizes,
+// the gate fails.
 //
-// Saved sizes measured on another platform still serve. The same commit
-// measured 0 to 30 B apart on Linux in CI and on macOS (c10776ce,
-// 2026-12-20), far under the growth allowance, and the gate prints both
-// platforms when they differ.
+// Saved sizes serve only for their own commit, Node major and platform. The
+// same source measured from 20 B under to 30 B over on macOS what it measured
+// on Linux in CI (c10776ce, 2026-12-20), with the same Node major and zlib
+// and the cause unknown, so a local run builds its base rather than read CI's.
 //
 // Ownership: the payload-budget job in checks-and-capture.yml saves each
 // run's sizes; this module finds a base's sizes; budget.ts judges them.
@@ -105,10 +104,9 @@ function savedSizes(repo: string, commit: string, runningNode: string, runningPl
     if (!existsSync(file)) return { found: false, problem: `${name} from run ${runId} holds no ${SAVED_SIZES_FILE}` }
     const saved = readSavedSizes(file)
     if ('unreadable' in saved) return { found: false, problem: `${name} from run ${runId} does not parse: ${saved.unreadable}` }
-    const problem = savedSizesProblem(saved, commit, runningNode)
+    const problem = savedSizesProblem(saved, commit, runningNode, runningPlatform)
     if (problem) return { found: false, problem: `${name} from run ${runId} does not serve: ${problem}` }
-    const platform = saved.platform === runningPlatform ? '' : `, measured on ${saved.platform} and compared with this run on ${runningPlatform}`
-    return { found: true, sizes: saved.sizes, source: 'saved', description: `saved by CI run ${runId} on Node ${saved.node}${platform}` }
+    return { found: true, sizes: saved.sizes, source: 'saved', description: `saved by CI run ${runId} on Node ${saved.node}` }
   } finally {
     rmSync(folder, { recursive: true, force: true })
   }
@@ -137,10 +135,19 @@ async function builtSizes(repo: string, commit: string): Promise<BaseSizes> {
   }
 }
 
-/** The sizes of the base commit: saved by CI when they serve, else built here unless `buildMissing` is false. */
-export async function baseSizes(repo: string, commit: string, runningNode: string, runningPlatform: string, buildMissing: boolean): Promise<BaseSizes> {
+/**
+ * Where a run takes the base's sizes from: `built` builds the base here,
+ * `saved` reads only what a CI run saved, and `saved-or-built` builds when no
+ * saved sizes serve.
+ */
+export type BaseSource = 'built' | 'saved' | 'saved-or-built'
+export const BASE_SOURCES: readonly BaseSource[] = ['built', 'saved', 'saved-or-built']
+
+/** The sizes of the base commit, from `source`. */
+export async function baseSizes(repo: string, commit: string, runningNode: string, runningPlatform: string, source: BaseSource): Promise<BaseSizes> {
+  if (source === 'built') return builtSizes(repo, commit)
   const saved = savedSizes(repo, commit, runningNode, runningPlatform)
-  if (saved.found || !buildMissing) return saved
+  if (saved.found || source === 'saved') return saved
   console.log(`payload: no saved sizes serve for the base ${commit.slice(0, 10)} (${saved.problem}), so this run builds it`)
   const built = await builtSizes(repo, commit)
   if (built.found) return built

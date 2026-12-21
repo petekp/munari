@@ -112,7 +112,7 @@ jobs:
       - run: npm ci
       - run: npm run build
       - name: gate:payload
-        run: node instruments/ci/attempts.mjs -- npm run gate:payload -- --base "$PAYLOAD_BASE" --sizes-out "$RUNNER_TEMP/payload-sizes/sizes.json"
+        run: node instruments/ci/attempts.mjs -- npm run gate:payload -- --base "$PAYLOAD_BASE" --base-sizes saved-or-built --sizes-out "$RUNNER_TEMP/payload-sizes/sizes.json"
         env:
           PAYLOAD_BASE: ${{ github.event_name == 'pull_request' && 'HEAD^1' || github.event.before }}
       - name: Save the measured sizes
@@ -125,7 +125,7 @@ jobs:
           overwrite: true
           retention-days: 90
       - name: gate:payload reads the sizes it saved
-        run: node instruments/ci/attempts.mjs --name "gate:payload --base HEAD --no-build-base" -- npm run gate:payload -- --base HEAD --no-build-base
+        run: node instruments/ci/attempts.mjs --name "gate:payload --base HEAD --base-sizes saved" -- npm run gate:payload -- --base HEAD --base-sizes saved
       - name: gate:fault -- payload video-static
         run: node instruments/ci/attempts.mjs --once -- npm run gate:fault -- payload video-static
       - name: gate:fault -- payload video-static-wrong-lines

@@ -88,11 +88,12 @@ export function parseSavedSizes(text: string): SavedSizes {
   return { commit: field('commit'), platform: field('platform'), node: field('node'), zlib: field('zlib'), sizes }
 }
 
-/** Why saved sizes cannot serve as the base `commit` under Node `runningNode`, or null when they can. */
-export function savedSizesProblem(saved: SavedSizes, commit: string, runningNode: string): string | null {
+/** Why saved sizes cannot serve as the base `commit` for a run on Node `runningNode` and `runningPlatform`, or null when they can. */
+export function savedSizesProblem(saved: SavedSizes, commit: string, runningNode: string, runningPlatform: string): string | null {
   if (saved.commit !== commit) return `they belong to ${saved.commit}, not ${commit}`
   const major = (version: string) => version.split('.')[0]
   if (major(saved.node) !== major(runningNode)) return `they were measured on Node ${saved.node}, and gzip bytes differ between Node majors (nodeParity.ts)`
+  if (saved.platform !== runningPlatform) return `they were measured on ${saved.platform}, and gzip bytes of the same source differ by tens of bytes between platforms (README)`
   return null
 }
 

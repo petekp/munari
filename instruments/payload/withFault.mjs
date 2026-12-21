@@ -73,7 +73,11 @@ try {
   const message = [`payload fault ${fault}`, '', ...setup.growthLines].join('\n')
   git([...FAULT_AUTHOR, 'commit', '--no-verify', '--quiet', '-a', '-m', message], folder)
 
-  const gate = spawnSync(process.execPath, [join(folder, 'instruments', 'payload', 'run.mjs'), '--base', base], { cwd: folder, stdio: 'inherit' })
+  // saved-or-built, as in CI's gate step: video-static's base has no saved
+  // sizes, so it takes the fallback, and the others read what CI saved for
+  // HEAD. Each fault's growth sits hundreds of bytes from every threshold,
+  // past the gap between a laptop's bytes and CI's.
+  const gate = spawnSync(process.execPath, [join(folder, 'instruments', 'payload', 'run.mjs'), '--base', base, '--base-sizes', 'saved-or-built'], { cwd: folder, stdio: 'inherit' })
   status = gate.status ?? 2
 } catch (error) {
   console.error(error instanceof Error ? error.message : String(error))
