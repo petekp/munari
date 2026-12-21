@@ -11,8 +11,8 @@
 // required. An entry is updated when its gate's run time changes. Scripts
 // CI does not run keep their own deadlines.
 //
-// The fault: until 2026-12-21 each of 38 scripts set its own deadline, most
-// a bare 300 s with no stated reason. gate:knobs-resize takes 161–200 s on
+// The fault: until 2026-12-21 each script set its own deadline in its own
+// way, and nothing kept them above CI's run times. gate:knobs-resize takes 161–200 s on
 // CI's fast runners and 232–300 s on its slow ones, and run 50714972751
 // failed both attempts at its 300 s deadline, having finished its last check
 // at 297.6 s. gate:lab-interactions LAB_PART=rest passed in 286 s under the
@@ -44,9 +44,11 @@ export const MIN_DEADLINE_S = 60
 /**
  * Each CI-run script's slowest passing run on CI, in seconds, by its path
  * under instruments/: every passing attempt of every step that runs it,
- * fault checks included, in 241 runs of gates-and-faults, checks-and-capture
+ * fault checks included, in 248 runs of gates-and-faults, checks-and-capture
  * and plume from 2026-12-20 16:46 to 12-21 11:48 UTC, from each run's
- * results file. A step that runs the script twice counts as one run. The
+ * results file. The branch ci-flakes-1221-diag looped stress-page and the
+ * api-regressions job, so those of its steps are left out. A step that runs
+ * the script twice counts as one run. The
  * comment names the slowest step and run, then that step's passing times;
  * two ranges are two runner speed classes.
  */
@@ -72,8 +74,8 @@ export const SLOWEST_CI_PASS_S = {
   'lab-interactions/run.mjs': 286.1, // LAB_PART=rest, 50751913811; 166–286 s (n=56)
   'lifting-pointer/run.mjs': 25.6, // both of gate:lifting-pointer's runs, 50665414384; 22–26 s (n=73)
   'no-gpu/run.mjs': 38.7, // gate:fault -- no-gpu start-refusal-unreported, 50657999361; 34–39 s (n=67)
-  'plume/flow.mjs': 64.8, // MUNARI_BACKEND=webgl2, 50675419590; 44–65 s (n=78)
-  'shader-compile/run.mjs': 150.9, // gate:shaders, 50716854775; 85–151 s (n=70)
+  'plume/flow.mjs': 65.4, // MUNARI_BACKEND=webgl2, 50759690421; 44–65 s (n=81)
+  'shader-compile/run.mjs': 151.9, // gate:shaders, 50759690641; 85–152 s (n=73)
   'stress-page/run.mjs': 242.6, // gate:stress-page, 50717911267; 170–183 s (n=15) and 200–243 s (n=19)
 }
 

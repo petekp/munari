@@ -209,7 +209,11 @@ function render(fail) {
 }
 
 let server, browser
-const deadline = armHardDeadline(import.meta.url, () => browser?.process()?.kill('SIGKILL'))
+let running = 'the browser and lab start'
+const deadline = armHardDeadline(import.meta.url, () => {
+  console.error(`shader-compile: the deadline stopped ${running}`)
+  browser?.process()?.kill('SIGKILL')
+})
 
 try {
   browser = await launchChrome({
@@ -319,6 +323,7 @@ try {
       console.log(`  ${what.padEnd(22)} proven earlier  ${proven.get(what).join(', ')}`)
       continue
     }
+    running = `step ${what}`
     const began = Date.now()
     await act()
     const acted = Date.now()
