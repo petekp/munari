@@ -1,0 +1,47 @@
+# Diagnostic only, on branch diag/materials-blank: never lands on main.
+# Loops native materials-three with the draw tracer on CI's own runners.
+name: diag-materials-loop
+
+on:
+  push:
+    branches: [diag/materials-blank]
+
+jobs:
+  loop:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
+    env:
+      STRICT_CAPABILITY: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - name: Install the pinned Chrome
+        uses: ./.github/actions/pinned-chrome
+      - name: Loop the stress page
+        run: |
+          set +e
+          mkdir -p loop
+          end=$(( $(date +%s) + 25 * 60 ))
+          i=0
+          while [ "$(date +%s)" -lt "$end" ]; do
+            i=$((i + 1))
+            if [ $(( (${{ matrix.shard }} + i) % 3 )) -eq 0 ]; then only=""; else only="materials-three"; fi
+            STRESS_ENGINES=native STRESS_ONLY="$only" npm run gate:stress-page > "loop/run-$i.log" 2>&1
+            code=$?
+            echo "run $i only=${only:-all} exit $code $(grep -h 'materials-three in' loop/run-$i.log | head -1)" | tee -a loop/summary.txt
+            if [ "$code" -eq 0 ]; then rm "loop/run-$i.log"; fi
+          done
+          echo "runs $i, failures $(grep -c 'exit [1-9]' loop/summary.txt || true)"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: loop-${{ matrix.shard }}
+          path: loop/
