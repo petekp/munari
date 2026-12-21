@@ -253,10 +253,10 @@ export function snapshotOf(look: Look, material: THREE.Material): THREE.Material
 export const standIn = (object: THREE.Object3D & { material: THREE.Material }, record: HeldObject | undefined, signature: string): THREE.Material => {
   const ok = record?.drawn?.canStandIn && record.drawn.signature === signature && record.drawn.objectStateKey === objectStateKey(object)
   if (!ok) {
-    const g = globalThis as unknown as { __standInMisses?: string[]; __holdPath?: string }
+    const g = globalThis as unknown as { __standInMisses?: string[]; __holdPath?: string; __where?: string }
     let name = object.name
     for (let p = object.parent; !name && p; p = p.parent) name = p.name
-    ;(g.__standInMisses ??= []).push(`${performance.now().toFixed(0)} ${name || object.uuid.slice(0, 6)} path=${g.__holdPath} drawn=${record?.drawn ? 'yes' : 'null'} canStandIn=${record?.drawn?.canStandIn} sig=${record?.drawn ? record.drawn.signature === signature : '-'} state=${record?.drawn ? record.drawn.objectStateKey === objectStateKey(object) : '-'} drawnState=${record?.drawn?.objectStateKey} nowState=${objectStateKey(object)} drawnSig=${record?.drawn?.signature} nowSig=${signature}`)
+    ;(g.__standInMisses ??= []).push(`${g.__where} t${object.position.x.toFixed(0)} ${name || object.uuid.slice(0, 6)} path=${g.__holdPath} drawn=${record?.drawn ? 'yes' : 'null'} canStandIn=${record?.drawn?.canStandIn} sig=${record?.drawn ? record.drawn.signature === signature : '-'} state=${record?.drawn ? record.drawn.objectStateKey === objectStateKey(object) : '-'} drawnState=${record?.drawn?.objectStateKey} nowState=${objectStateKey(object)} drawnSig=${record?.drawn?.signature} nowSig=${signature}`)
   }
   return ok && record?.drawn ? snapshotOf(record.drawn, object.material) : NOTHING
 }
