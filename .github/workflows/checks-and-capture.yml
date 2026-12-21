@@ -90,7 +90,7 @@ jobs:
   # run reads back the sizes this run saved and must not build its base, so
   # a broken lookup fails here. Then it runs the payload faults, each in its
   # own worktree.
-  # Slowest 0.5 min.
+  # Slowest 1.2 min.
   payload-budget:
     needs: checks
     runs-on: ubuntu-latest

@@ -2,9 +2,9 @@
 // faultRun.mjs judges each run of them.
 //
 // Each fault builds the library with the video draw code loaded statically
-// (sourcePatches.mjs), in a temporary worktree of HEAD (withFault.mjs). That
-// grew the loaded size of dynamicDriver by 971 B and of dynamicVideo by 977 B
-// at c10776ce (2026-12-20).
+// (sourcePatches.mjs), in a temporary worktree of HEAD (withFault.mjs). In
+// CI at 2cfe050f (2026-12-20), that grew the loaded size of dynamicDriver by
+// 993 B and of dynamicVideo by 994 B.
 // It commits that change there with the fault's growth lines, and runs the
 // gate against a base whose sizes are the clean build's.
 //

@@ -2,9 +2,10 @@
 // carries one deliberate fault (faults.mjs), for faultRun.mjs to judge.
 //
 // It checks out HEAD in a temporary worktree, installs it, applies the
-// fault's source patches and builds the package. It sets the fault's ceiling,
-// commits the change with the fault's growth lines, and runs run.mjs there
-// against the fault's base. The gate's exit status and fault report are this
+// fault's source patches and builds the package. It raises each ceiling the
+// build passes, sets the fault's own ceiling under its size, commits the
+// change with the fault's growth lines, and runs run.mjs there against the
+// fault's base. The gate's exit status and fault report are this
 // script's. The worktree is removed afterward, and nothing touches the
 // checkout it was started from.
 //
@@ -53,14 +54,20 @@ try {
   }
   run('npm', ['run', 'build', '-w', '@petepetrash/munari'], folder)
 
+  // A fault build's sizes sit closer to main's ceilings each time main grows.
+  // Each ceiling it passes is raised to its size, so a growth fault keeps
+  // failing on growth alone, and only the fault's own ceiling is set under.
+  const measured = await measureEntries(folder)
+  const budgetsFile = join(folder, 'instruments', 'payload', 'budgets.json')
+  const budgets = JSON.parse(readFileSync(budgetsFile, 'utf8'))
+  for (const [entry, sizes] of Object.entries(measured)) {
+    for (const load of ['loaded', 'deferred']) budgets[entry][load] = Math.max(budgets[entry][load], sizes[load])
+  }
   if (setup.ceilingUnderMeasured) {
     const { entry, load } = setup.ceilingUnderMeasured
-    const measured = await measureEntries(folder)
-    const budgetsFile = join(folder, 'instruments', 'payload', 'budgets.json')
-    const budgets = JSON.parse(readFileSync(budgetsFile, 'utf8'))
     budgets[entry][load] = measured[entry][load] - 1
-    writeFileSync(budgetsFile, `${JSON.stringify(budgets, null, 2)}\n`)
   }
+  writeFileSync(budgetsFile, `${JSON.stringify(budgets, null, 2)}\n`)
 
   const base = setup.freshBase ? git([...FAULT_AUTHOR, 'commit-tree', `${head}^{tree}`, '-p', head, '-m', 'payload fault: a base no CI run saved'], repo, { capture: true }) : head
   const message = [`payload fault ${fault}`, '', ...setup.growthLines].join('\n')

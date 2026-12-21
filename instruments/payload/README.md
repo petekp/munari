@@ -100,8 +100,10 @@ it counts in each entry's deferred size, not its loaded size.
 CI runs three faults after the gate, each with `npm run gate:fault -- payload
 <fault>` (`faults.mjs`). Each builds the library with the video draw code
 imported statically, in a temporary worktree of `HEAD`, and commits that
-change there with its growth lines. At c10776ce that grew the loaded size of
-`dynamicDriver` by 971 B and of `dynamicVideo` by 974 B.
+change there with its growth lines. In CI at 2cfe050f, that grew the loaded
+size of `dynamicDriver` by 993 B and of `dynamicVideo` by 994 B. Each ceiling
+the fault build passes is raised to its size, so only
+`video-static-over-ceiling` depends on a ceiling.
 
 - `video-static` has no growth line and a base no CI run saved. The gate must
   build that base and fail both sizes on growth.
