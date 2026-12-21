@@ -5,6 +5,7 @@ import { useThree } from '@react-three/fiber'
 import { captureAvailable, warnOutlineOutside, type DomPaintReceipt } from '@munari/core'
 import type { Texture } from 'three'
 import type { SurfaceRefusalCode } from './surface/surfaceStatus'
+import { createCopyDrawWait, type CopyDrawWait } from './copyDrawWait'
 import type { SurfaceContentBox } from './surface/surfaceContentBoxes'
 import { createSurfaceSourceRuntime, type SurfaceSize, type SurfaceResolution, type SurfaceSourceRuntime } from './surface/surfaceSourceRuntime'
 import { validateSurfaceSize } from './surface/surfaceSize'
@@ -42,24 +43,22 @@ export type CaptureStatus = {
 }
 interface CaptureModel {
   frame:CaptureFrame|null; status:CaptureStatus
-  /** The copy follow's own report that the copy it shows is older than the element. */
-  copyBehind:boolean
-  /** The first read that paints a copy that landed while behind, until a frame shows it. */
-  copyFrameFrom:number|null
+  /** Whether the copy it shows is older than the element; reported only while 'ready'. */
+  copyWait:CopyDrawWait
   frameListeners:Set<()=>void>; statusListeners:Set<()=>void>; owner:object|null; consumers:number
 }
 const captures = new WeakMap<CaptureHandle,CaptureModel>()
 export interface CaptureHandle { readonly kind:'capture' }
 export function createCapture():CaptureHandle {
   const handle:CaptureHandle = { kind:'capture' }
-  captures.set(handle,{frame:null,status:{status:'waiting',copyBehind:false},copyBehind:false,copyFrameFrom:null,frameListeners:new Set(),statusListeners:new Set(),owner:null,consumers:0})
+  captures.set(handle,{frame:null,status:{status:'waiting',copyBehind:false},copyWait:createCopyDrawWait(()=>true),frameListeners:new Set(),statusListeners:new Set(),owner:null,consumers:0})
   return handle
 }
 export function useCaptureHandle() { return useMemo(createCapture,[]) }
 function modelOf(handle:CaptureHandle) { const value=captures.get(handle); if(!value)throw new Error('Unknown capture handle');return value }
 /** Publishes `status`, reporting the model's copyBehind while 'ready'. */
 function captureStatus(model:CaptureModel,status:Omit<CaptureStatus,'copyBehind'>) {
-  const next:CaptureStatus={...status,copyBehind:status.status==='ready'&&(model.copyBehind||model.copyFrameFrom!==null)}
+  const next:CaptureStatus={...status,copyBehind:status.status==='ready'&&model.copyWait.behind}
   if(next.status===model.status.status && next.error===model.status.error && next.reason===model.status.reason && next.code===model.status.code && next.copyBehind===model.status.copyBehind)return
   model.status=next;for(const listener of model.statusListeners)listener()
 }
@@ -104,8 +103,7 @@ export interface CaptureConnection {
 export function setCaptureUnavailable(handle: CaptureHandle, status: 'waiting' | 'unsupported' | 'error', error?: string, code?: SurfaceRefusalCode) {
   const model = modelOf(handle)
   model.frame = null
-  model.copyBehind = false
-  model.copyFrameFrom = null
+  model.copyWait.clear()
   captureStatus(model, status === 'error' ? { status, error } : status === 'unsupported' ? { status, reason: error, code: code ?? 'capture-unavailable' } : { status, reason: error })
   for (const listener of model.frameListeners) listener()
 }
@@ -113,8 +111,7 @@ export function setCaptureUnavailable(handle: CaptureHandle, status: 'waiting' |
 /** Whether the copy on show is older than its element; reported only while 'ready', and after a newer copy lands until a frame shows it (`CaptureConnection.repaintCopy`). */
 export function setCaptureCopyBehind(handle: CaptureHandle, behind: boolean) {
   const model = modelOf(handle)
-  model.copyBehind = behind
-  if (behind) model.copyFrameFrom = null
+  model.copyWait.follow(behind)
   if (model.status.status === 'ready') captureStatus(model, { status: 'ready' })
 }
 
@@ -167,7 +164,7 @@ export function connectCapture(handle: CaptureHandle, element: HTMLElement, size
     if (key === lastKey) return
     lastKey = key
     const box = source.contentBoxFor(receipt.read)
-    if (model.copyFrameFrom !== null && receipt.read >= model.copyFrameFrom) model.copyFrameFrom = null
+    model.copyWait.drawn(receipt.read)
     model.frame = Object.freeze({
       sourceId: receipt.frame.sourceId, generation: receipt.frame.generation,
       revision: ++revision, texture, width: box?.width ?? receipt.paintedSize[0],
@@ -190,7 +187,7 @@ export function connectCapture(handle: CaptureHandle, element: HTMLElement, size
     setLive(next) { source?.setLive(next); wake() },
     repaint() { source?.source.repaint(); wake() },
     repaintCopy() {
-      if (model.owner === owner && model.copyBehind && source) model.copyFrameFrom = source.nextRead()
+      if (model.owner === owner && source) model.copyWait.land(source.nextRead())
       connection.repaint()
     },
     currentPaint: () => source?.currentPaint() ?? null,

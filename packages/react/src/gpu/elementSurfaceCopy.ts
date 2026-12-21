@@ -14,10 +14,9 @@
 // build again. A refusal the Surface published stands while the build it
 // turned down waits, and while a build admitted after it runs: the copy on
 // hand is behind the page then, so a canvas that comes ready does not lift
-// the refusal onto it. A copy that lands while the status says the copy is
-// behind keeps it raised until the scene draws an upload of a paint taken
-// from that copy: the copy reaches the scene only through the repaint it
-// asks for.
+// the refusal onto it. Whether the copy is behind follows copyDrawWait.ts:
+// the copy reaches the scene only through the repaint a landing asks for,
+// and a wait counts only while the Surface is in the scene.
 //
 // The fault (2026-12-14, m2 headless Chrome): a canvas coming ready rebuilt
 // the copy. An ElementSurface that mounts with its canvas builds its first
@@ -35,6 +34,7 @@
 import type { RefObject } from 'react'
 import { stopMotionAt, type StoppedMotion } from '@munari/core'
 import { applyCopyScrolls } from '../primitives/domSnapshot'
+import { createCopyDrawWait } from '../primitives/copyDrawWait'
 import { followElementCopy, type ElementCopyFollow, type ElementCopyFollowing } from '../primitives/elementCopyFollow'
 import { elementPlacementRefusal, type ElementPlacementRefusal } from '../primitives/elementPlacement'
 import { createContentBoxHistory } from '../primitives/surface/surfaceContentBoxes'
@@ -66,10 +66,7 @@ export function startElementSurfaceCopy<T>(params: ElementSurfaceCopyParams<T>):
   const { host } = surface.inputs
   let stopped: { read: number; readonly motion: StoppedMotion } | null = null
   const uploadedRead = () => surface.gpu.tex?.uploadedRead() ?? -1
-  /** The follow's own report that the copy on show is older than the element. */
-  let followBehind = false
-  /** The first read that paints the copy that landed while behind, until the scene draws an upload of it. */
-  let drawnFrom: number | null = null
+  const copyWait = createCopyDrawWait(() => surface.inScene)
   const wrapper = document.createElement('div')
   wrapper.style.cssText = 'display:block;position:relative;margin:0;padding:0;border:0;'
   // The element holds its text for selection and find-in-page; the hold
@@ -78,7 +75,7 @@ export function startElementSurfaceCopy<T>(params: ElementSurfaceCopyParams<T>):
   const copy: SurfaceCopyState = {
     refusal: 'preparing', store: null, standIn: wrapper, boxes: createContentBoxHistory<ShownCopy>(),
     get behind() {
-      return followBehind || (drawnFrom !== null && surface.inScene)
+      return copyWait.behind
     },
     motionStop() {
       const read = uploadedRead()
@@ -95,10 +92,7 @@ export function startElementSurfaceCopy<T>(params: ElementSurfaceCopyParams<T>):
     },
     followShownCopy() {
       const read = uploadedRead()
-      if (drawnFrom !== null && read >= drawnFrom) {
-        drawnFrom = null
-        surface.publishStatus()
-      }
+      if (copyWait.drawn(read)) surface.publishStatus()
       if (!stopped || read === stopped.read) return
       stopped.read = read
       const shown = copy.boxes.at(read)
@@ -152,7 +146,7 @@ export function startElementSurfaceCopy<T>(params: ElementSurfaceCopyParams<T>):
       const footprint = copyFootprint(copied, window.devicePixelRatio || 1)
       const firstRead = source?.nextRead() ?? 0
       copy.boxes.set(firstRead, surface.gpu.tex?.uploadedRead() ?? -1, { ...footprint, motion: copied.motion })
-      drawnFrom = followBehind ? firstRead : null
+      copyWait.land(firstRead)
       source?.setSize(width, height)
       onBox(footprint.width, footprint.height)
       applyCopyScrolls(copied.scrolls)
@@ -163,7 +157,7 @@ export function startElementSurfaceCopy<T>(params: ElementSurfaceCopyParams<T>):
       surface.source?.repaint({ immediate: true })
     },
     onFailure(error, copying) {
-      drawnFrom = null
+      copyWait.clear()
       const refused = copying && error instanceof copying.ElementCopyRefused
       copyState = refused ? error.code : 'preparing'
       askPlacement()
@@ -172,8 +166,7 @@ export function startElementSurfaceCopy<T>(params: ElementSurfaceCopyParams<T>):
       if (!refused && !(copying && error instanceof copying.ElementCopyUnmeasured)) reportError(error)
     },
     onBehind(behind) {
-      followBehind = behind
-      if (behind) drawnFrom = null
+      copyWait.follow(behind)
       surface.requestPresentation()
     },
   })

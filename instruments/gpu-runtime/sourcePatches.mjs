@@ -114,13 +114,13 @@ export const sourcePatches = [
     served: true,
     edits: [
       {
-        marker: 'followBehind = behind;',
-        replacement: 'followBehind = behind;\n\t\t\tif (behind) copy.refusal = "preparing";',
+        marker: 'copyWait.follow(behind);',
+        replacement: 'copyWait.follow(behind);\n\t\t\tif (behind) copy.refusal = "preparing";',
         when: when('behind-drops-copy'),
       },
       {
-        marker: 'drawnFrom = followBehind ? firstRead : null;',
-        replacement: 'drawnFrom = null;',
+        marker: 'copyWait.land(firstRead);',
+        replacement: '',
         when: when('behind-cleared-at-landing'),
       },
       {
@@ -180,7 +180,7 @@ export const sourcePatches = [
     file: 'packages/react/src/primitives/capture.tsx',
     served: true,
     edits: [{
-      marker: 'if (model.owner === owner && model.copyBehind && source) model.copyFrameFrom = source.nextRead();',
+      marker: 'if (model.owner === owner && source) model.copyWait.land(source.nextRead());',
       replacement: '',
       when: when('capture-behind-cleared-at-landing'),
     }],
