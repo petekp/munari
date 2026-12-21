@@ -115,7 +115,7 @@ export default function MaterialsThreeSection({ ctx, finish }: StressSectionProp
     const blank = [...calmRun.blankFrames, ...churnRun.blankFrames]
     const frames = calmRun.sampledFrames + churnRun.sampledFrames
     ctx.check('no tile shows the backdrop while materials change', blank.length === 0 && frames > 0,
-      blank.length === 0 ? `${frames} drawn frames, ${count} tiles, ${CALM_CHANGES} calm changes and ${total} churn switches` : `${blank.length} blank tile frames, first: ${blank.slice(0, 4).join('; ')}`)
+      (blank.length === 0 ? `${frames} drawn frames, ${count} tiles, ${CALM_CHANGES} calm changes and ${total} churn switches` : `${blank.length} blank tile frames, first: ${blank.slice(0, 4).join('; ')}`) + ` DIAGMISSES ${((globalThis as unknown as { __standInMisses?: string[] }).__standInMisses ?? []).length}: ${((globalThis as unknown as { __standInMisses?: string[] }).__standInMisses ?? []).filter((m) => m.includes('drawn=yes')).slice(-4).join(' || ')}`)
 
     const faults = await settleLooks(rig, ctx, total)
     const named = (list: readonly string[], whole: string) => (list.length === 0 ? whole : list.slice(0, 4).join('; '))
