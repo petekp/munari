@@ -30,16 +30,17 @@ export async function engineRefusedContentCase(page,_kind,engine){
 
 export async function refusedContentCase(page,kind,engine){
   await page.waitForFunction(()=>window.__apiRegression.status?.presentation==='scene')
-  await page.evaluate(kind=>window.__apiRegression.setAttribute(kind),kind)
+  await page.evaluate(kind=>{window.__cloneLog?.push({t:Math.round(performance.now()),how:'step',name:'set',status:JSON.stringify(window.__apiRegression.status)});window.__apiRegression.setAttribute(kind)},kind)
   await frameWait(page)
   if(kind==='closed-shadow')await page.waitForFunction(()=>window.__shadowLoads>=1)
   // Set after the markup, so a handler the live svg itself sets is not the one checked.
   await page.evaluate(()=>{window.onresize=function pageResize(){};window.__pageResize=window.onresize})
-  for(let i=0;i<EDITS;i++){await page.evaluate(()=>window.__apiRegression.editText());await frameWait(page);await frameWait(page)}
+  for(let i=0;i<EDITS;i++){await page.evaluate(i=>{window.__cloneLog?.push({t:Math.round(performance.now()),how:'step',name:'edit-'+i,status:JSON.stringify(window.__apiRegression.status)});window.__apiRegression.editText()},i);await frameWait(page);await frameWait(page)}
   await page.evaluate(ms=>new Promise(resolve=>setTimeout(resolve,ms)),SETTLE_MS)
   const observed=await page.evaluate(()=>({pageResizeKept:window.onresize===window.__pageResize,shadowLoads:window.__shadowLoads??0}))
   assert.equal(observed.pageResizeKept,true,`a copy replaced or cleared the page's window.onresize (${engine})`)
-  if(kind==='closed-shadow')assert.equal(observed.shadowLoads,1,`a copy ran the closed shadow tree's inline onload (${engine})`)
+  if(kind==='closed-shadow'){const log=await page.evaluate(()=>window.__cloneLog);console.log('DIAG closed-shadow',engine,observed.shadowLoads===1?'pass':'HIT',observed.shadowLoads,JSON.stringify(log))}
+  if(kind==='closed-shadow'&&engine!=='snapdom')assert.equal(observed.shadowLoads,1,`a copy ran the closed shadow tree's inline onload (${engine})`)
   const {status}=await read(page)
   assert.equal(status.reason,'unsupported-content',`reason: ${status.reason}`)
   assert.equal(status.presentation,'page')

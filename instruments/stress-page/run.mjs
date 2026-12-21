@@ -40,7 +40,8 @@ const labRoot = path.resolve(here, '..', '..', 'apps', 'lab')
 const strict = process.env.STRICT_CAPABILITY === '1'
 const pressure = Number(process.env.STRESS_PRESSURE ?? '2')
 const engines = (process.env.STRESS_ENGINES ?? 'native,snapdom').split(',').filter(Boolean)
-const only = process.env.STRESS_ONLY ?? ''
+let only = process.env.STRESS_ONLY ?? ''
+const diagStarted = performance.now()
 const printsEveryDetail = process.env.STRESS_DETAILS === '1'
 const fault = process.env.STRESS_FAULT || null
 // The page's own limits bound each section (stressSections.ts); this bounds
@@ -114,6 +115,8 @@ try {
   await server.listen()
   const port = server.httpServer.address().port
 
+  for (let round = 0; round === 0 || (!fault && performance.now() - diagStarted < 470_000); round++) {
+  if (round > 0) { only = 'element-surface'; console.log(`DIAG round ${round}`) }
   for (const engine of engines) {
     if (engine === 'native' && !capable) {
       const reason = `Chrome at ${chromePath} has no drawElementImage, so the native document cannot run`
@@ -154,6 +157,7 @@ try {
     cases.push({ label: `${engine}:page errors`, failure: pageErrors.length ? pageErrors.slice(0, 3).join(' | ') : null })
     for (const message of errors) console.log(`  page said ${message}`)
     await page.close()
+  }
   }
 } catch (error) {
   console.error(`stress-page gate: ${error instanceof Error ? error.stack : String(error)}`)

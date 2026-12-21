@@ -207,12 +207,16 @@ const plan=profiles
   .filter(({cases})=>cases.length)
 const unrun=(requestedCases??[]).filter(name=>!plan.some(({cases})=>cases.includes(name)))
 if(!plan.length||unrun.length)throw new Error(`API_ENGINES ${requestedEngines?.join(',')??'(all)'} runs ${plan.length?`none of API_CASES ${unrun.join(',')}`:'no case of API_CASES'}`)
+const diagStart=Date.now()
+const diagPlan=round=>round===0?plan:plan.filter(({engine})=>engine==='snapdom').map(profile=>({...profile,cases:[...profile.cases,'svg-onresize','closed-shadow','svg-onresize','closed-shadow','svg-onresize','closed-shadow']}))
 try{
-  for(const {engine,feature,cases} of plan){
+  for(let round=0;round===0||(!process.env.API_REGRESSIONS_FAULT&&Date.now()-diagStart<400e3);round++)for(const {engine,feature,cases} of diagPlan(round)){
+    console.log('DIAG round',round,engine,Math.round((Date.now()-diagStart)/1000))
     const browser=await launchChrome({executablePath:chrome,headless:process.env.HEADED!=='1',defaultViewport:null,args:[...WEBGPU_CHROME_ARGS,feature,'--disable-backgrounding-occluded-windows','--disable-renderer-backgrounding']})
     try{
       for(const kind of cases){
         const page=await browser.newPage();await setChromeViewport(page,{width:960,height:700});await page.bringToFront()
+        if(kind==='closed-shadow')await page.evaluateOnNewDocument(()=>{const log=window.__cloneLog=[];const t=()=>Math.round(performance.now());const st=()=>(new Error().stack||'').split('\n').slice(2,16).map(s=>s.trim().replace(/https?:\/\/[^/]+/,'')).join(' | ');const holds=n=>n&&n.nodeType===1&&(n.hasAttribute('data-shadow-host')||(n.querySelector&&n.querySelector('[data-shadow-host]')));const clone=Node.prototype.cloneNode;Node.prototype.cloneNode=function(deep){if(holds(this)&&(deep||this.hasAttribute('data-shadow-host')))log.push({t:t(),how:'cloneNode',deep:Boolean(deep),self:this.hasAttribute('data-shadow-host'),stack:st()});return clone.call(this,deep)};const imp=Document.prototype.importNode;Document.prototype.importNode=function(n,deep){if(this===document&&holds(n))log.push({t:t(),how:'importNode',deep:Boolean(deep),stack:st()});return imp.call(this,n,deep)};let loads;Object.defineProperty(window,'__shadowLoads',{configurable:true,get(){return loads},set(v){loads=v;log.push({t:t(),how:'load',value:v})}})})
         try{const result=await check(page,kind,engine);results.push(result);console.log(JSON.stringify(result));await writeFile(path.join(output,'results.json'),JSON.stringify(results,null,2))}
         catch(error){await writeFile(path.join(output,'failure.json'),JSON.stringify({case:kind,engine,error:String(error),observed:await Promise.race([read(page).catch(()=>null),new Promise(resolve=>setTimeout(()=>resolve(null),ANSWER_MS))])},null,2));throw error}
         finally{await page.close().catch(()=>{})}
