@@ -12,7 +12,7 @@ import {dockInSizeContainer} from './dockCase.mjs'
 import {clipCase} from './clipCase.mjs'
 import {handleSwitchCase} from './handleSwitchCase.mjs'
 import {anchorTiltCase} from './anchorTiltCase.mjs'
-import {refusedContentCase} from './refusedContentCase.mjs'
+import {engineRefusedContentCase,refusedContentCase} from './refusedContentCase.mjs'
 import {sourcePatchPlugin} from '../sourcePatches.mjs'
 import {faults,sourcePatches} from './sourcePatches.mjs'
 
@@ -35,7 +35,7 @@ const server=await createServer({configFile:false,root:import.meta.dirname,cache
 await server.listen()
 const url=`http://127.0.0.1:${server.httpServer.address().port}`
 const results=[]
-const CASE_MODULES={'handle-switch':handleSwitchCase,'svg-onresize':refusedContentCase,'closed-shadow':refusedContentCase}
+const CASE_MODULES={'handle-switch':handleSwitchCase,'svg-onresize':refusedContentCase,'closed-shadow':refusedContentCase,'snapdom-refused-content':engineRefusedContentCase}
 async function check(page,kind,engine){
   if(kind==='dock-in-size-container')return dockInSizeContainer(page,url)
   // `enhanced`: a capture engine is installed, so the Surface can reach the scene.
@@ -184,7 +184,8 @@ async function check(page,kind,engine){
 const enhancedCases=['targets','reorder','capture','resize','anchor-tilt','focus','handle-switch','prepare-unfocused','clip','clip-nested','clip-rounded','clip-scaled','clip-dynamic','clip-border','clip-margin','clip-longhand','clip-preserve','attribute','svg-onresize','closed-shadow','dock-in-size-container']
 // The dock case is HTML-in-canvas's crash. snapDOM rasterizes, so its host
 // never rides the native route and never wears the tilt the anchor-tilt case needs.
-const snapdomCases=enhancedCases.filter(name=>name!=='dock-in-size-container'&&name!=='anchor-tilt')
+// Only snapDOM clones what it captures.
+const snapdomCases=[...enhancedCases.filter(name=>name!=='dock-in-size-container'&&name!=='anchor-tilt'),'snapdom-refused-content']
 const nativeCases=['targets','reorder','focus','attribute']
 // Each profile is one Chrome launch and the capture engine the fixture
 // installs. snapDOM runs with CanvasDrawElement disabled, as in a browser
@@ -198,7 +199,7 @@ const profiles=[
 const requestedCases=process.env.API_CASES?.split(',').map(name=>name.trim()).filter(Boolean)
 const requestedEngines=process.env.API_ENGINES?.split(',').map(name=>name.trim()).filter(Boolean)
 if(requestedEngines&&(!requestedEngines.length||requestedEngines.some(name=>!profiles.some(profile=>String(profile.engine)===name))))throw new Error('API_ENGINES contains no engines or an unknown engine (html-in-canvas, snapdom, null)')
-if(requestedCases&&(!requestedCases.length||requestedCases.some(name=>!enhancedCases.includes(name))))throw new Error('API_CASES contains no cases or an unknown case')
+if(requestedCases&&(!requestedCases.length||requestedCases.some(name=>!snapdomCases.includes(name)&&!enhancedCases.includes(name))))throw new Error('API_CASES contains no cases or an unknown case')
 // A requested case that no requested profile runs would otherwise pass by running nothing.
 const plan=profiles
   .filter(({engine})=>!requestedEngines||requestedEngines.includes(String(engine)))

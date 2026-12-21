@@ -38,6 +38,7 @@ import { snapdom, type CaptureMeta } from '@zumer/snapdom'
 import { retainNormalizedSvg } from './snapdomInputSvg'
 import { fieldPseudoElementPlugin } from './snapdomFieldPseudoElements'
 import { inlineHandlersPlugin } from './snapdomInlineHandlers'
+import { refusedContentPlugin } from './snapdomRefusedContent'
 import { copyPseudoRulesPlugin } from './snapdomCopyRules'
 import { autoInputHeightPlugin } from './snapdomInputHeight'
 import { listMarkerPlugin } from './snapdomListMarkers'
@@ -96,7 +97,7 @@ const fontPlugin = fontEmbedPlugin((href) => {
   )
 })
 const inputHeightPlugin = autoInputHeightPlugin(announce)
-const capturePlugins = [inlineHandlersPlugin, copyPseudoRulesPlugin, fontPlugin, fieldPlugin, inputHeightPlugin, listMarkerPlugin]
+const capturePlugins = [refusedContentPlugin, inlineHandlersPlugin, copyPseudoRulesPlugin, fontPlugin, fieldPlugin, inputHeightPlugin, listMarkerPlugin]
 
 const parseRegionSvg = (url: string) => {
   const comma = url.indexOf(',')

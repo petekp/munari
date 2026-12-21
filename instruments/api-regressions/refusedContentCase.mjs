@@ -8,11 +8,25 @@
 // `<img onload>` ran again in each copy (2026-12-19). Under
 // API_REGRESSIONS_FAULT=svg-window-handlers or clonable-shadow the content is
 // copied, and the page-state assertion fails before the refusal assertion.
+// The snapDOM engine leaves such content out of its own clone, for a capture
+// that reaches it before the binding's refusal does. Under
+// API_REGRESSIONS_FAULT=snapdom-clones-refused it clones it.
 import assert from 'node:assert/strict'
 import {frameWait,read} from './pageSteps.mjs'
 
 const EDITS=3
 const SETTLE_MS=500
+
+/** snapDOM's own capture of content no Surface has refused yet leaves its clonable closed shadow host out. */
+export async function engineRefusedContentCase(page,_kind,engine){
+  assert.equal(engine,'snapdom')
+  await page.waitForFunction(()=>window.__shadowLoads>=1)
+  await page.evaluate(()=>window.__apiRegression.captureRefused())
+  await page.evaluate(ms=>new Promise(resolve=>setTimeout(resolve,ms)),SETTLE_MS)
+  const shadowLoads=await page.evaluate(()=>window.__shadowLoads)
+  assert.equal(shadowLoads,1,'a snapDOM capture cloned a clonable closed shadow host, and its inline onload ran again')
+  return {shadowLoads}
+}
 
 export async function refusedContentCase(page,kind,engine){
   await page.waitForFunction(()=>window.__apiRegression.status?.presentation==='scene')

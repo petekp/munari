@@ -7,6 +7,7 @@ export const faults = {
   'invalid-held': { about: 'a drawn paint whose content yields no anchor set keeps the committed one, as if the paint had only failed to place the boxes' },
   'svg-window-handlers': { about: "a copy takes an svg whose event attributes set the window's handlers, so its clone and strip replace the page's window.onresize" },
   'clonable-shadow': { about: 'a copy takes a clonable closed shadow tree, which every clone copies unstripped, so its inline onload runs again' },
+  'snapdom-clones-refused': { about: "snapDOM's capture clones content a copy refuses, so a clonable closed shadow host it reaches before the binding's refusal runs its inline onload again" },
 }
 
 const when = (fault) => (context) => context.fault === fault
@@ -48,5 +49,13 @@ export const sourcePatches = [{
     marker: ' || hasClonableClosedShadow(element)\n',
     replacement: '\n',
     when: when('clonable-shadow'),
+  }],
+}, {
+  probe: 'api-regressions',
+  file: 'packages/react/src/snapdom.ts',
+  edits: [{
+    marker: 'const capturePlugins = [refusedContentPlugin, ',
+    replacement: 'const capturePlugins = [',
+    when: when('snapdom-clones-refused'),
   }],
 }]

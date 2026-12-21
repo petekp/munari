@@ -10,6 +10,7 @@ import {Surface,SceneSurface,useSurfaceAnchorBox,encodedOutput,SurfaceCanvas,Cap
 import {inspectCapture} from '@petepetrash/munari/advanced'
 import {afterEachRender,snapshotCanvas} from '../canvasPixels'
 import '@petepetrash/munari/style.css'
+import {EngineRefusedContent,SHADOW_IMAGE} from './refusedContentFixture'
 
 type RowId='a'|'b'
 interface RegressionProbe {
@@ -39,6 +40,7 @@ interface RegressionProbe {
   setClipHeight:(value:number)=>void
   setAttribute:(value:string)=>void
   editText:()=>void
+  captureRefused:()=>Promise<void>
   paint:()=>void
   wake:()=>void
   insideClicks:number
@@ -46,7 +48,7 @@ interface RegressionProbe {
   activeHandle:RowId
   handleStatus:{a:SurfaceStatus|null;b:SurfaceStatus|null}
 }
-const probe:RegressionProbe={releaseHold:()=>{},errors:[],frames:{a:0,b:0},revisions:{a:null,b:null},pixels:{a:[],b:[]},mounts:{a:0,b:0},status:null,width:200,anchorSet:null,anchorMounts:0,anchorUnmounts:0,centerPixel:[],setTilt:()=>{},setTint:()=>{},setTwin:()=>{},rig:()=>null,capture:()=>({consumers:0,revision:null}),prepend:()=>{},reorder:()=>{},remove:()=>{},request:()=>{},swap:()=>{},setWidth:()=>{},setClipHeight:()=>{},setAttribute:()=>{},editText:()=>{},paint:()=>{},wake:()=>{},insideClicks:0,outsideClicks:0,activeHandle:'a',handleStatus:{a:null,b:null}}
+const probe:RegressionProbe={releaseHold:()=>{},errors:[],frames:{a:0,b:0},revisions:{a:null,b:null},pixels:{a:[],b:[]},mounts:{a:0,b:0},status:null,width:200,anchorSet:null,anchorMounts:0,anchorUnmounts:0,centerPixel:[],setTilt:()=>{},setTint:()=>{},setTwin:()=>{},rig:()=>null,capture:()=>({consumers:0,revision:null}),prepend:()=>{},reorder:()=>{},remove:()=>{},request:()=>{},swap:()=>{},setWidth:()=>{},setClipHeight:()=>{},setAttribute:()=>{},editText:()=>{},captureRefused:async()=>{},paint:()=>{},wake:()=>{},insideClicks:0,outsideClicks:0,activeHandle:'a',handleStatus:{a:null,b:null}}
 declare global {interface Window {__apiRegression:RegressionProbe}}
 window.__apiRegression=probe
 
@@ -170,7 +172,6 @@ function Clipping({nested,rounded,scaled,margin,border,longhand,preserve}:{neste
   return <><SurfaceCanvas id="clip-canvas" frameloop="demand" pointerMode="surfaces" softwareRendering="allow" style={{position:'fixed',inset:0}}/><div id="clip-outer" style={{position:'relative',overflow:margin?'clip':'hidden',overflowClipMargin:margin?'20px':undefined,margin:40,width:320,height,background:'white',border:border?'8px solid black':undefined,padding:border?8:0,borderRadius:rounded?28:0,transform:scaled?'scale(1.2,0.85)':undefined,scale:longhand?'1.2 0.85':undefined,transformStyle:preserve?'preserve-3d':undefined,transformOrigin:'top left'}}><div id="clip-inner" style={{position:'relative',marginLeft:nested?30:0,width:nested?210:320,height:300,overflow:nested?'hidden':'visible',borderRadius:rounded&&nested?18:0}}><div style={{height:110}}/><Surface.Root surface={surface} canvasId="clip-canvas" inScene={inScene}><Surface.HTML><div id="clipped-source" style={{position:'relative',width:300,height:160,background:'rgb(230,20,20)'}}><button id="clip-inside" type="button" style={{position:'absolute',left:40,top:12}} onClick={()=>probe.insideClicks++}>Inside</button><button id="clip-outside" type="button" style={{position:'absolute',left:30,top:120}} onClick={()=>probe.outsideClicks++}>Outside</button></div></Surface.HTML><Surface.Mesh pointerRoute="auto"/><Surface.HTML part="hold" size={[1,1]}><div style={{width:1,height:1}}/></Surface.HTML>{held?null:<Surface.Mesh part="hold"/>}</Surface.Root></div></div></>
 }
 
-const PIXEL='data:image/gif;base64,R0lGODlhAQABAIAAAP///wAAACH5BAEAAAAALAAAAAABAAEAAAICRAEAOw=='
 function Attribute(){
   const surface=useSurfaceHandle(),[name,setName]=useState('onboarding'),[edits,setEdits]=useState(0)
   probe.status=useSurfaceStatus(surface);probe.setAttribute=setName;probe.editText=()=>setEdits(count=>count+1)
@@ -183,7 +184,7 @@ function Attribute(){
     if(name!=='closed-shadow')return
     const host=shadowHost.current?.querySelector('[data-shadow-host]')
     if(!host)throw new Error('api-regressions: the shadow host did not render')
-    host.attachShadow({mode:'closed',clonable:true}).innerHTML=`<img alt="" width="8" height="8" src="${PIXEL}" onload="window.__shadowLoads=(window.__shadowLoads||0)+1">`
+    host.attachShadow({mode:'closed',clonable:true}).innerHTML=SHADOW_IMAGE
   },[name])
   const html=name==='svg-onresize'?'<svg width="8" height="8" onresize="void 0"></svg>':name==='closed-shadow'?'<div data-shadow-host>Shadow host</div>':name==='onclick'?'<style>.pseudo-image::before{content:"";display:inline-block;width:4px;height:4px;background-image:url(data:image/gif;base64,R0lGODlhAQABAIAAAP///wAAACH5BAEAAAAALAAAAAABAAEAAAICRAEAOw==)}</style><span class="pseudo-image"></span><button onclick="void 0">Inline handler</button><img alt="" width="8" height="8" src="data:image/gif;base64,R0lGODlhAQABAIAAAP///wAAACH5BAEAAAAALAAAAAABAAEAAAICRAEAOw==" onload="window.__inlineLoads=(window.__inlineLoads||0)+1">':`<div ${name}="hello">Ordinary attribute</div>`
   const markup=useMemo(()=>({__html:html}),[html])
@@ -213,27 +214,33 @@ function DockInSizeContainer(){
 const ATTRIBUTE_CASES=['attribute','svg-onresize','closed-shadow']
 const requestedCase=new URLSearchParams(location.search).get('case')
 const scenario=requestedCase!==null&&ATTRIBUTE_CASES.includes(requestedCase)?'attribute':requestedCase
+const FIXTURES={
+  'targets':()=><Targets/>,
+  'reorder':()=><Targets reordered/>,
+  'capture':()=><Capture/>,
+  'resize':()=><Resize/>,
+  'anchor-tilt':()=><AnchorTilt/>,
+  'focus':()=><Focus/>,
+  'handle-switch':()=><HandleSwitch/>,
+  'clip':()=><Clipping/>,
+  'clip-dynamic':()=><Clipping/>,
+  'prepare-unfocused':()=><Clipping/>,
+  'clip-nested':()=><Clipping nested/>,
+  'clip-rounded':()=><Clipping rounded/>,
+  'clip-scaled':()=><Clipping nested rounded scaled/>,
+  'clip-border':()=><Clipping rounded border/>,
+  'clip-margin':()=><Clipping margin/>,
+  'clip-longhand':()=><Clipping nested rounded longhand/>,
+  'clip-preserve':()=><Clipping rounded preserve/>,
+  'attribute':()=><Attribute/>,
+  'dock-in-size-container':()=><DockInSizeContainer/>,
+  'snapdom-refused-content':()=><EngineRefusedContent probe={probe}/>,
+} satisfies Record<string,()=>React.JSX.Element>
+const isFixtureName=(name:string|null):name is keyof typeof FIXTURES=>name!==null&&Object.hasOwn(FIXTURES,name)
 function Fixture(){
-  switch(scenario){
-    case 'targets':return <Targets/>
-    case 'reorder':return <Targets reordered/>
-    case 'capture':return <Capture/>
-    case 'resize':return <Resize/>
-    case 'anchor-tilt':return <AnchorTilt/>
-    case 'focus':return <Focus/>
-    case 'handle-switch':return <HandleSwitch/>
-    case 'clip':case 'clip-dynamic':case 'prepare-unfocused':return <Clipping/>
-    case 'clip-nested':return <Clipping nested/>
-    case 'clip-rounded':return <Clipping rounded/>
-    case 'clip-scaled':return <Clipping nested rounded scaled/>
-    case 'clip-border':return <Clipping rounded border/>
-    case 'clip-margin':return <Clipping margin/>
-    case 'clip-longhand':return <Clipping nested rounded longhand/>
-    case 'clip-preserve':return <Clipping rounded preserve/>
-    case 'attribute':return <Attribute/>
-    case 'dock-in-size-container':return <DockInSizeContainer/>
-    default:throw new Error('Unknown API regression case')
-  }
+  const fixture=isFixtureName(scenario)?FIXTURES[scenario]:undefined
+  if(!fixture)throw new Error('Unknown API regression case')
+  return fixture()
 }
 async function start(){
   if(new URLSearchParams(location.search).get('engine')==='snapdom'){
