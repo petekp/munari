@@ -75,6 +75,9 @@ on:
           - probe:gpu-pad-transitions
           - probe:hold-object-keys
           - probe:lift-cover MODE=fixture LOADS=1 DPRS=1,2
+          - gate:fault -- api-regressions clonable-shadow
+          - gate:fault -- api-regressions snapdom-clones-refused
+          - gate:fault -- api-regressions svg-window-handlers
           - gate:fault -- consumer root-renderer-init
           - gate:fault -- demo-controls grip-23
           - gate:fault -- demo-controls handle-20

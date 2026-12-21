@@ -10,6 +10,7 @@
 // where each one lives.
 
 export const faultGates = {
+  'api-regressions': () => import('./api-regressions/faults.mjs'),
   'frame-pacing': () => import('./gpu-runtime/framePacingFaults.mjs'),
   'finish-body': () => import('./finish-body/faults.mjs'),
   'frame-surface': () => import('./frame-surface/faults.mjs'),

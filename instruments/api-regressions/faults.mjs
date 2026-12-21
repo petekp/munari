@@ -1,0 +1,28 @@
+// api-regressions faults — how faultRun.mjs judges the probe's deliberate
+// faults of refused content.
+//
+// API_REGRESSIONS_FAULT=<name> serves the library with one part broken
+// (sourcePatches.mjs), and each fault runs only the case it must fail, on one
+// engine: the probe stops at its first failed case, so a case named on a
+// second engine would never run. svg-window-handlers and clonable-shadow
+// break the copy's refusal, which both engines share, so they run on
+// html-in-canvas. snapdom-clones-refused breaks only snapDOM's own clone.
+// A case reports as `<engine>:<case>`.
+
+import { faults } from './sourcePatches.mjs'
+
+const fault = (name, engine, kind, fails) => ({
+  about: faults[name].about,
+  env: { API_REGRESSIONS_FAULT: name, API_ENGINES: engine, API_CASES: kind },
+  cases: [`${engine}:${kind}`],
+  fails,
+})
+
+export const faultGate = {
+  script: 'instruments/api-regressions/run.mjs',
+  faults: {
+    'svg-window-handlers': fault('svg-window-handlers', 'html-in-canvas', 'svg-onresize', /a copy replaced or cleared the page's window\.onresize/),
+    'clonable-shadow': fault('clonable-shadow', 'html-in-canvas', 'closed-shadow', /a copy ran the closed shadow tree's inline onload/),
+    'snapdom-clones-refused': fault('snapdom-clones-refused', 'snapdom', 'snapdom-refused-content', /a snapDOM capture cloned a clonable closed shadow host/),
+  },
+}

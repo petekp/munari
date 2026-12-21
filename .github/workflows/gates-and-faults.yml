@@ -58,89 +58,89 @@ jobs:
         id: setup
         uses: ./.github/actions/pinned-chrome
       - name: gate:frame-surface
-        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+        if: &after-setup ${{ !cancelled() && steps.setup.outcome == 'success' }}
         run: node instruments/ci/attempts.mjs -- npm run gate:frame-surface
       - name: gate:fault -- frame-surface held-draw-receipts
-        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+        if: *after-setup
         run: node instruments/ci/attempts.mjs --once --minutes 10 -- npm run gate:fault -- frame-surface held-draw-receipts
       - name: gate:idle-zero
-        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+        if: *after-setup
         run: node instruments/ci/attempts.mjs -- npm run gate:idle-zero
       - name: gate:genie-film-reorder
-        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+        if: *after-setup
         run: node instruments/ci/attempts.mjs -- npm run gate:genie-film-reorder
       - name: gate:genie-restore-flash
-        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+        if: *after-setup
         run: node instruments/ci/attempts.mjs -- npm run gate:genie-restore-flash
       - name: gate:genie-pose-flash
-        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+        if: *after-setup
         run: node instruments/ci/attempts.mjs -- npm run gate:genie-pose-flash
       - name: gate:genie-shadow
-        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+        if: *after-setup
         run: node instruments/ci/attempts.mjs -- npm run gate:genie-shadow
       - name: gate:dom-surface-demand
-        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+        if: *after-setup
         run: node instruments/ci/attempts.mjs -- npm run gate:dom-surface-demand
       - name: gate:lifting-pointer
-        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+        if: *after-setup
         run: node instruments/ci/attempts.mjs -- npm run gate:lifting-pointer
       - name: gate:shaders
-        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+        if: *after-setup
         run: node instruments/ci/attempts.mjs -- npm run gate:shaders
       - name: probe:api-composition-check (placed-parts)
-        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+        if: *after-setup
         run: node instruments/ci/attempts.mjs --name "probe:api-composition-check API_CASES=placed-parts" -- npm run probe:api-composition-check
         env:
           API_CASES: placed-parts
       # The stress page on both capture engines, then each of its faults,
       # each running only the sections it must fail and the engine section.
       - name: gate:stress-page
-        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+        if: *after-setup
         run: node instruments/ci/attempts.mjs --minutes 10 -- npm run gate:stress-page
       - name: gate:fault -- stress-page landing-keeps-scene
-        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+        if: *after-setup
         run: node instruments/ci/attempts.mjs --once --minutes 10 -- npm run gate:fault -- stress-page landing-keeps-scene
       - name: gate:fault -- stress-page extra-attributes-replace-plane
-        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+        if: *after-setup
         run: node instruments/ci/attempts.mjs --once --minutes 10 -- npm run gate:fault -- stress-page extra-attributes-replace-plane
       - name: gate:fault -- stress-page finish-version-bump
-        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+        if: *after-setup
         run: node instruments/ci/attempts.mjs --once --minutes 10 -- npm run gate:fault -- stress-page finish-version-bump
       - name: gate:fault -- stress-page unset-attribute-draws
-        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+        if: *after-setup
         run: node instruments/ci/attempts.mjs --once --minutes 10 -- npm run gate:fault -- stress-page unset-attribute-draws
       - name: gate:fault -- stress-page short-attribute-draws
-        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+        if: *after-setup
         run: node instruments/ci/attempts.mjs --once --minutes 10 -- npm run gate:fault -- stress-page short-attribute-draws
       # Launches its own Chrome with --disable-features=CanvasDrawElement.
       # It can share this job because each gate launches a fresh browser.
       # Last because it walks five scenes.
       - name: gate:degraded
-        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+        if: *after-setup
         run: node instruments/ci/attempts.mjs -- npm run gate:degraded
       # The same scenes with capture available and the renderer refused, the
       # branch where a page captures but cannot draw.
       - name: gate:degraded with the renderer refused
-        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+        if: *after-setup
         run: node instruments/ci/attempts.mjs --name "gate:degraded DEGRADED_RENDERER=1" -- npm run gate:degraded
         env:
           DEGRADED_RENDERER: '1'
       # Every public demo in a Chrome with no GPU process: no WebGPU adapter
       # and no WebGL 2. Each fault must fail the demos faults.mjs names.
       - name: gate:no-gpu
-        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+        if: *after-setup
         run: node instruments/ci/attempts.mjs --minutes 10 -- npm run gate:no-gpu
       - name: gate:fault -- no-gpu start-refusal-unreported
-        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+        if: *after-setup
         run: node instruments/ci/attempts.mjs --once --minutes 10 -- npm run gate:fault -- no-gpu start-refusal-unreported
       - name: gate:fault -- no-gpu canvas-refusal-unregistered
-        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+        if: *after-setup
         run: node instruments/ci/attempts.mjs --once --minutes 10 -- npm run gate:fault -- no-gpu canvas-refusal-unregistered
       - name: gate:fault -- no-gpu refused-canvas-covers-page
-        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+        if: *after-setup
         run: node instruments/ci/attempts.mjs --once --minutes 10 -- npm run gate:fault -- no-gpu refused-canvas-covers-page
       - name: gate:fault -- no-gpu renderer-picker-shown
-        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+        if: *after-setup
         run: node instruments/ci/attempts.mjs --once --minutes 10 -- npm run gate:fault -- no-gpu renderer-picker-shown
       - &upload-gate-results
         name: Upload the gate results
@@ -175,24 +175,25 @@ jobs:
         id: setup
         uses: ./.github/actions/pinned-chrome
       - name: gate:genie-duplicate
-        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+        if: *after-setup
         run: node instruments/ci/attempts.mjs -- npm run gate:genie-duplicate
       - name: gate:fault -- frame-pacing three-in-flight
-        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+        if: *after-setup
         run: node instruments/ci/attempts.mjs --once --minutes 10 -- npm run gate:fault -- frame-pacing three-in-flight
       - name: gate:fault -- finish-body missing-last
-        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+        if: *after-setup
         run: node instruments/ci/attempts.mjs --once --minutes 10 -- npm run gate:fault -- finish-body missing-last
       - run: npm run build
         id: build
-        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+        if: *after-setup
       - name: gate:fault -- consumer root-renderer-init
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: node instruments/ci/attempts.mjs --once --minutes 10 -- npm run gate:fault -- consumer root-renderer-init
       - *upload-gate-results
 
   # probe:api-regressions runs its public-API cases in three Chrome profiles:
-  # HTML-in-canvas, snapDOM, and no capture engine. This job also runs
+  # HTML-in-canvas, snapDOM, and no capture engine, then three of its
+  # refused-content faults (api-regressions/faults.mjs). This job also runs
   # gate:input-regions under a fault it must catch (instruments/README.md),
   # three Flight faults, and gate:lab-interactions' Flight part. gpu-gates
   # runs the rest (lab-interactions/parts.mjs). Slowest 7.6 min; its steps'
@@ -214,20 +215,29 @@ jobs:
         uses: ./.github/actions/pinned-chrome
       - name: probe:api-regressions
         run: node instruments/ci/attempts.mjs --minutes 10 -- npm run probe:api-regressions
+      - name: gate:fault -- api-regressions svg-window-handlers
+        if: *after-setup
+        run: node instruments/ci/attempts.mjs --once --minutes 10 -- npm run gate:fault -- api-regressions svg-window-handlers
+      - name: gate:fault -- api-regressions clonable-shadow
+        if: *after-setup
+        run: node instruments/ci/attempts.mjs --once --minutes 10 -- npm run gate:fault -- api-regressions clonable-shadow
+      - name: gate:fault -- api-regressions snapdom-clones-refused
+        if: *after-setup
+        run: node instruments/ci/attempts.mjs --once --minutes 10 -- npm run gate:fault -- api-regressions snapdom-clones-refused
       - name: gate:fault -- input-regions unrecorded-blur-typing
-        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+        if: *after-setup
         run: node instruments/ci/attempts.mjs --once --minutes 10 -- npm run gate:fault -- input-regions unrecorded-blur-typing
       - name: gate:fault -- lab-interactions move-snaps-home
-        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+        if: *after-setup
         run: node instruments/ci/attempts.mjs --once --minutes 10 -- npm run gate:fault -- lab-interactions move-snaps-home
       - name: gate:fault -- lab-interactions flick-ignored
-        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+        if: *after-setup
         run: node instruments/ci/attempts.mjs --once --minutes 10 -- npm run gate:fault -- lab-interactions flick-ignored
       - name: gate:fault -- lab-interactions outside-click-acts
-        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+        if: *after-setup
         run: node instruments/ci/attempts.mjs --once --minutes 10 -- npm run gate:fault -- lab-interactions outside-click-acts
       - name: gate:lab-interactions (flight)
-        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+        if: *after-setup
         run: node instruments/ci/attempts.mjs --minutes 10 --name "gate:lab-interactions LAB_PART=flight" -- npm run gate:lab-interactions
         env:
           LAB_PART: flight
@@ -254,16 +264,16 @@ jobs:
         id: setup
         uses: ./.github/actions/pinned-chrome
       - name: gate:knobs-resize
-        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+        if: *after-setup
         run: node instruments/ci/attempts.mjs -- npm run gate:knobs-resize
       - name: probe:gpu-pad-transitions
-        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+        if: *after-setup
         run: node instruments/ci/attempts.mjs -- npm run probe:gpu-pad-transitions
       - name: gate:fault -- gpu-pad-transitions reverse-still
-        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+        if: *after-setup
         run: node instruments/ci/attempts.mjs --once --minutes 10 -- npm run gate:fault -- gpu-pad-transitions reverse-still
       - name: gate:input-regions
-        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+        if: *after-setup
         run: node instruments/ci/attempts.mjs -- npm run gate:input-regions
       - *upload-gate-results
 
@@ -316,51 +326,51 @@ jobs:
         id: setup
         uses: ./.github/actions/pinned-chrome
       - name: gate:gpu
-        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+        if: *after-setup
         run: node instruments/ci/attempts.mjs -- npm run gate:gpu
       - name: gate:oracle
-        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+        if: *after-setup
         run: node instruments/ci/attempts.mjs -- npm run gate:oracle
       - name: gate:gpu-wave1
-        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+        if: *after-setup
         run: node instruments/ci/attempts.mjs -- npm run gate:gpu-wave1
       - name: gate:gpu-wave2
-        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+        if: *after-setup
         run: node instruments/ci/attempts.mjs -- npm run gate:gpu-wave2
       - name: gate:gpu-wave3
-        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+        if: *after-setup
         run: node instruments/ci/attempts.mjs -- npm run gate:gpu-wave3
       - name: gate:gpu-film
-        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+        if: *after-setup
         run: node instruments/ci/attempts.mjs -- npm run gate:gpu-film
       - name: gate:gpu-flight-handoff
-        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+        if: *after-setup
         run: node instruments/ci/attempts.mjs -- npm run gate:gpu-flight-handoff
       - name: probe:hold-object-keys
-        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+        if: *after-setup
         run: node instruments/ci/attempts.mjs -- npm run probe:hold-object-keys
       - name: gate:gpu-scroll-sync
-        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+        if: *after-setup
         run: node instruments/ci/attempts.mjs -- npm run gate:gpu-scroll-sync
       - name: gate:lab-interactions (rest)
-        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+        if: *after-setup
         run: node instruments/ci/attempts.mjs --name "gate:lab-interactions LAB_PART=rest" -- npm run gate:lab-interactions
         env:
           LAB_PART: rest
       - name: probe:finish-body
-        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+        if: *after-setup
         run: node instruments/ci/attempts.mjs -- npm run probe:finish-body
       - name: probe:environment-bake
         if: ${{ !cancelled() }}
         run: node instruments/ci/attempts.mjs -- npm run probe:environment-bake
       - name: gate:fault -- environment-bake whole-gpu
-        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+        if: *after-setup
         run: node instruments/ci/attempts.mjs --once --minutes 10 -- npm run gate:fault -- environment-bake whole-gpu
       - name: gate:fault -- environment-bake unpaced
-        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+        if: *after-setup
         run: node instruments/ci/attempts.mjs --once --minutes 10 -- npm run gate:fault -- environment-bake unpaced
       - name: gate:consumer
-        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+        if: *after-setup
         run: node instruments/ci/attempts.mjs -- npm run gate:consumer
       - *upload-gate-results
 

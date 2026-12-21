@@ -14,6 +14,7 @@ import {handleSwitchCase} from './handleSwitchCase.mjs'
 import {anchorTiltCase} from './anchorTiltCase.mjs'
 import {engineRefusedContentCase,refusedContentCase} from './refusedContentCase.mjs'
 import {sourcePatchPlugin} from '../sourcePatches.mjs'
+import {failureOf,writeFaultReport} from '../faultReport.mjs'
 import {faults,sourcePatches} from './sourcePatches.mjs'
 
 const output=path.resolve(process.env.API_PROOF_OUTPUT??path.join(tmpdir(),'munari-api/regressions'))
@@ -207,16 +208,18 @@ const plan=profiles
   .filter(({cases})=>cases.length)
 const unrun=(requestedCases??[]).filter(name=>!plan.some(({cases})=>cases.includes(name)))
 if(!plan.length||unrun.length)throw new Error(`API_ENGINES ${requestedEngines?.join(',')??'(all)'} runs ${plan.length?`none of API_CASES ${unrun.join(',')}`:'no case of API_CASES'}`)
+// The cases run so far, for the fault report, written once the server is closed.
+const reported=[]
 try{
   for(const {engine,feature,cases} of plan){
     const browser=await launchChrome({executablePath:chrome,headless:process.env.HEADED!=='1',defaultViewport:null,args:[...WEBGPU_CHROME_ARGS,feature,'--disable-backgrounding-occluded-windows','--disable-renderer-backgrounding']})
     try{
       for(const kind of cases){
         const page=await browser.newPage();await setChromeViewport(page,{width:960,height:700});await page.bringToFront()
-        try{const result=await check(page,kind,engine);results.push(result);console.log(JSON.stringify(result));await writeFile(path.join(output,'results.json'),JSON.stringify(results,null,2))}
-        catch(error){await writeFile(path.join(output,'failure.json'),JSON.stringify({case:kind,engine,error:String(error),observed:await Promise.race([read(page).catch(()=>null),new Promise(resolve=>setTimeout(()=>resolve(null),ANSWER_MS))])},null,2));throw error}
+        try{const result=await check(page,kind,engine);results.push(result);reported.push({label:`${engine}:${kind}`,failure:null});console.log(JSON.stringify(result));await writeFile(path.join(output,'results.json'),JSON.stringify(results,null,2))}
+        catch(error){reported.push({label:`${engine}:${kind}`,failure:failureOf(error)});await writeFile(path.join(output,'failure.json'),JSON.stringify({case:kind,engine,error:String(error),observed:await Promise.race([read(page).catch(()=>null),new Promise(resolve=>setTimeout(()=>resolve(null),ANSWER_MS))])},null,2));throw error}
         finally{await page.close().catch(()=>{})}
       }
     }finally{await browser.close()}
   }
-}finally{await server.close()}
+}finally{await server.close();writeFaultReport(fault,reported)}
