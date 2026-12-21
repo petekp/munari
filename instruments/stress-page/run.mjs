@@ -125,6 +125,7 @@ try {
     if (engine === 'snapdom') query.set('capture', 'snapdom')
     if (only) query.set('only', only)
     if (process.env.STRESS_BUILD_DELAY) query.set('buildDelay', process.env.STRESS_BUILD_DELAY)
+    if (process.env.STRESS_PIPELINE_DELAY) query.set('pipelineDelay', process.env.STRESS_PIPELINE_DELAY)
     const url = `http://localhost:${port}/?${query}`.replace('bare=', 'bare')
     const started = performance.now()
     const { page, errors } = await openGatePage(browser, url, { ...VIEWPORT, nativeCapture: engine === 'native' })
@@ -133,6 +134,7 @@ try {
       else await page.mouse.move(x, y)
     })
     await page.waitForFunction(() => Boolean(window.__stress), { timeout: 30_000 })
+    if (process.env.STRESS_CPU_THROTTLE) { const cdp = await page.createCDPSession(); await cdp.send('Emulation.setCPUThrottlingRate', { rate: Number(process.env.STRESS_CPU_THROTTLE) }) }
     const pageEngine = await page.evaluate(() => window.__stress.engine)
     const expected = engine === 'native' ? 'html-in-canvas' : 'snapdom'
     if (pageEngine !== expected) throw new Error(`the ${engine} document captures with ${pageEngine}, not ${expected}`)

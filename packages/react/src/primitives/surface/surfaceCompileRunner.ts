@@ -50,6 +50,18 @@ export interface BuildRunner {
   clear(): void
 }
 
+{
+  const pipelineDelay = Number(new URLSearchParams(location.search).get('pipelineDelay') ?? 0)
+  const proto = (globalThis as unknown as { GPUDevice?: { prototype: { createRenderPipelineAsync: (...args: unknown[]) => Promise<unknown>; __delayed?: boolean } } }).GPUDevice?.prototype
+  if (pipelineDelay > 0 && proto && !proto.__delayed) {
+    proto.__delayed = true
+    const original = proto.createRenderPipelineAsync
+    proto.createRenderPipelineAsync = function (this: unknown, ...args: unknown[]) {
+      return original.apply(this, args).then((pipeline) => new Promise((resolve) => setTimeout(() => resolve(pipeline), pipelineDelay)))
+    }
+  }
+}
+
 export function createBuildRunner(renderer: WebGPURenderer, rest: ReturnType<typeof createOutputRest>, events: BuildRunnerEvents): BuildRunner {
   const running = new Map<string, Promise<void>>()
   const crossingQueue = new Set<WaitingCrossing>()
