@@ -70,6 +70,11 @@ export async function watchSwitching(rig: Rig, body: (at: (label: string) => voi
   const stopWatching = watchScreenDraws(rig.gl, rig.canvas, (read) => {
     sampledFrames++
     for (let tile = 0; tile < rig.count; tile++) {
+      {
+        const px = centerOfTile(rig, read, tile)
+        const g = globalThis as unknown as { __early?: string[] }
+        if (/^switch [1-6]$/.test(where)) (g.__early ??= []).push(`PX@${where.slice(7)}/tile${tile}:b${brightest(px)}:d${distanceFromBlack(px).toFixed(0)}`)
+      }
       if (showsLook(centerOfTile(rig, read, tile))) seen.add(tile)
       else if (seen.has(tile)) blankFrames.push(`${where} tile ${tile} HOLDS ${((globalThis as unknown as { __holdLog?: Map<string, string[]> }).__holdLog?.get(`stress-materials-${tile}`) ?? []).join(' ')}`)
     }
