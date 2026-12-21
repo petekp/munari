@@ -16,6 +16,7 @@ jobs:
         shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
     env:
       STRICT_CAPABILITY: '1'
+      PINNED_CHROME_VERSION: 159.0.8154.107
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
