@@ -103,6 +103,7 @@ try {
       '--enable-features=CanvasDrawElement',
       '--disable-backgrounding-occluded-windows',
       '--disable-renderer-backgrounding',
+      ...(process.env.STRESS_SWIFTSHADER ? ['--use-webgpu-adapter=swiftshader'] : []),
     ],
   })
   const probe = await browser.newPage()
