@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.8.0 — 2026-12-19
+## 0.8.0 — 2026-12-20
 
 **An idle `SurfaceCanvas` now draws no frames, and a flat Surface gets the
 browser's own caret, selection and hover.** Munari stays
