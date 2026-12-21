@@ -55,6 +55,10 @@ must fail materials-gpu on both engines and nothing else.
 `npm run gate:fault -- stress-page short-attribute-draws` lets it go ahead
 when the scene set such an attribute one vertex short. It must fail
 materials-gpu on both engines and nothing else.
+`npm run gate:fault -- stress-page three-loss-before-page` makes a three.js
+canvas call `onRendererLost` before its Surfaces return to the page. It must
+fail device-loss-three on both engines and nothing else. No workflow runs it
+(`instruments/ci/localOnly.ts`).
 
 In a browser, open the lab with `?scene=stress` to run sections by hand,
 change the pressure, and switch the capture engine with `&capture=snapdom`.

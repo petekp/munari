@@ -28,6 +28,10 @@
 // cell then draws, reading past its buffers with no validation error, so
 // the materials-gpu section must fail its short-attributes check on both
 // engines.
+//
+// STRESS_FAULT=three-loss-before-page makes a three.js canvas call
+// `onRendererLost` before its Surfaces return to the page. The
+// device-loss-three section must fail its loss-order check on both engines.
 
 export const faultGate = {
   script: 'instruments/stress-page/run.mjs',
@@ -65,6 +69,13 @@ export const faultGate = {
       env: { STRESS_FAULT: 'finish-version-bump', STRESS_ONLY: 'materials-three,engine' },
       cases: ['native:materials-three', 'snapdom:materials-three'],
       fails: /a calm change changes each mesh's material once/,
+      passes: ['native:engine', 'snapdom:engine', 'native:page errors', 'snapdom:page errors'],
+    },
+    'three-loss-before-page': {
+      about: 'a three.js canvas calls onRendererLost before its Surfaces return to the page, which must fail the device-loss-three loss-order check',
+      env: { STRESS_FAULT: 'three-loss-before-page', STRESS_ONLY: 'device-loss-three,engine' },
+      cases: ['native:device-loss-three', 'snapdom:device-loss-three'],
+      fails: /every Surface is back on the page when the renderer is lost/,
       passes: ['native:engine', 'snapdom:engine', 'native:page errors', 'snapdom:page errors'],
     },
   },

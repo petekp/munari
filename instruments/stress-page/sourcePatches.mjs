@@ -28,6 +28,11 @@
 // so a draw reads past a buffer set one vertex short. The materials-gpu
 // section's short-attributes cell must catch it.
 //
+// three-loss-before-page: a three.js canvas calls `onRendererLost` before it
+// marks its renderer lost (surfaceHostBridge.tsx), so its Surfaces still
+// report 'scene' inside the callback. The device-loss-three section must
+// catch it.
+//
 // sourcePatches.test.ts checks each marker against its file.
 
 export const faults = {
@@ -36,9 +41,26 @@ export const faults = {
   'finish-version-bump': 'a finish moves the version of the material it is replacing',
   'unset-attribute-draws': 'a /gpu draw whose material reads an extra attribute the scene never set draws anyway',
   'short-attribute-draws': 'a /gpu draw whose material reads an extra attribute set one vertex short draws anyway',
+  'three-loss-before-page': 'a three.js canvas calls onRendererLost before its Surfaces return to the page',
 }
 
 export const sourcePatches = [
+  {
+    probe: 'stress-page',
+    file: 'packages/react/src/primitives/surface/surfaceHostBridge.tsx',
+    edits: [
+      {
+        marker: '      host.setRendererLost(true)\n',
+        replacement: '      onRendererLost()\n      host.setRendererLost(true)\n',
+        when: (context) => context.fault === 'three-loss-before-page',
+      },
+      {
+        marker: "      gl.domElement.style.visibility = 'hidden'\n      onRendererLost()\n",
+        replacement: "      gl.domElement.style.visibility = 'hidden'\n",
+        when: (context) => context.fault === 'three-loss-before-page',
+      },
+    ],
+  },
   {
     probe: 'stress-page',
     file: 'packages/react/src/gpu/surfaceTick.ts',
