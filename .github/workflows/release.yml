@@ -3,12 +3,13 @@
 # against each package's trusted publisher on npmjs.com, so no npm token exists
 # to leak, and each version gets a provenance statement naming this run.
 #
-# A tag publishes only a commit that is on main, whose three required checks
-# (checks-and-capture result, gates-and-faults result, plume result) succeeded,
-# and whose two package versions both equal the tag. The job then builds both
-# packages, checks the packed tarballs install in a fresh project, and publishes
-# each staged dist folder. A version npm already has is skipped, so a run that
-# failed between the two publishes can be run again.
+# A tag publishes only a commit that is on main, whose four required checks
+# (checks-and-capture result, gates-and-faults result, plume result,
+# demo-controls result) succeeded, and whose two package versions both equal
+# the tag. The job then builds both packages, checks the packed tarballs
+# install in a fresh project, and publishes each staged dist folder. A version
+# npm already has is skipped, so a run that failed between the two publishes
+# can be run again.
 name: release
 
 on:
@@ -54,7 +55,7 @@ jobs:
             version=$(node -p "require('./$pkg/package.json').version")
             [ "v$version" = "$TAG" ] || { echo "::error::$pkg is at $version, not ${TAG#v}"; exit 1; }
           done
-          for check in 'checks-and-capture result' 'gates-and-faults result' 'plume result'; do
+          for check in 'checks-and-capture result' 'gates-and-faults result' 'plume result' 'demo-controls result'; do
             conclusion=$(gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA/check-runs" -f check_name="$check" -X GET --jq '[.check_runs[] | select(.app.slug == "github-actions")] | sort_by(.completed_at) | last | .conclusion // "missing"')
             [ "$conclusion" = success ] || { echo "::error::$check is $conclusion for $GITHUB_SHA"; exit 1; }
           done
