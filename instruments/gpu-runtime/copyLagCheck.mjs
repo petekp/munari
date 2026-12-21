@@ -151,15 +151,18 @@ async function changeAndRecover(page, name, proof, clip, once) {
   return { raisedInMs: Math.round(after.changes.find((change) => change.behind).at - startedAt), clearedInMs: Math.round(clearedIn) }
 }
 
-/** Through CHURN_MS of churn, no copy finished, the copy stayed on show and behind, and its pixels did not change. */
+/** Through CHURN_MS of churn, the copy stayed on show and behind, no copy finished, and its pixels did not change. */
 async function churnOutrunsCopy(name, read, shot) {
   const atRaise = await read()
   const shownPng = await shot()
   await sleep(CHURN_MS)
   const during = await read()
   const duringPng = await shot()
-  assert.equal(during.builds, atRaise.builds, `${name}: a copy finished while the grid changed on every frame, so the grid did not outrun the copy and the case tests nothing`)
+  // `builds` lists the copy roots in the page, so a copy that leaves the scene
+  // changes it as a finished copy does. Asked first, the build check would
+  // name a dropped copy as a case that tests nothing.
   assert.ok(during.showing, `${name}: the copy left the scene while it was behind`)
+  assert.equal(during.builds, atRaise.builds, `${name}: a copy finished while the grid changed on every frame, so the grid did not outrun the copy and the case tests nothing`)
   assert.equal(lastBehind(during.changes), true, `${name}: copyBehind cleared while no copy finished`)
   assert.ok(duringPng === shownPng, `${name}: the pixels where the copy draws changed while no copy finished`)
 }
