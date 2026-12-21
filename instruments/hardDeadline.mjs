@@ -46,34 +46,34 @@ export const MIN_DEADLINE_S = 60
  * under instruments/: every passing attempt of every step that runs it,
  * fault checks included, in 248 runs of gates-and-faults, checks-and-capture
  * and plume from 2026-12-20 16:46 to 12-21 11:48 UTC, from each run's
- * results file. The branch ci-flakes-1221-diag looped stress-page and the
- * api-regressions job, so those of its steps are left out. A step that runs
- * the script twice counts as one run. The
- * comment names the slowest step and run, then that step's passing times;
+ * results file. The branch ci-flakes-1221-diag changed stress-page and the
+ * api-regressions job, so its stress-page steps and that job are left out.
+ * A step that runs the script twice counts as one run. The comment names
+ * the slowest step and run, then that step's passing times;
  * two ranges are two runner speed classes.
  */
 export const SLOWEST_CI_PASS_S = {
-  'degraded/run.mjs': 41.2, // gate:degraded, 50657999361; 29–41 s (n=67)
-  'dom-surface-demand/run.mjs': 20.6, // 50657999361; 11–13 s (n=27) and 14–21 s (n=46)
-  'environment-bake/run.mjs': 361.1, // probe:environment-bake, 50751913811; 189–361 s (n=54)
-  'finish-body/run.mjs': 182.8, // gate:fault -- finish-body missing-last, 50714972751; 176–183 s (n=70)
-  'frame-surface/run.mjs': 78.7, // gate:frame-surface, 50657999361; 61–79 s (n=83)
-  'genie-drain/film-anchor-reorder.mjs': 8.8, // 50670299452; 4.5–8.8 s (n=79)
-  'genie-drain/no-duplicate-drag.mjs': 29.5, // 50665414384; 17–30 s (n=77)
-  'genie-drain/pose-flash.mjs': 150.2, // 50657999361; 94–150 s (n=74)
-  'genie-drain/restore-flash.mjs': 73, // 50702184570; 47–73 s (n=79)
-  'genie-drain/shadow-travels.mjs': 27.6, // 50657999361; 21–28 s (n=75)
-  'gpu-wave3/run.mjs': 171.5, // 50717911267; 102–150 s (n=46) and 165–172 s (n=13)
-  'hold-object-keys/run.mjs': 10.1, // 50714972751; 8.1–10.1 s (n=58)
-  'home-stage/run.mjs': 97.2, // 50695897785; 49–80 s (n=42) and 88–97 s (n=25)
-  'idle-zero/run.mjs': 93.7, // 50657999361; 91–94 s (n=80)
-  // 50716905269; 161–200 s (n=35) and 232–300 s (n=33). Three attempts
+  'degraded/run.mjs': 41.2, // gate:degraded, 50657999361; 29–41 s (n=70)
+  'dom-surface-demand/run.mjs': 20.6, // 50657999361; 11–13 s (n=29) and 14–21 s (n=47)
+  'environment-bake/run.mjs': 361.1, // probe:environment-bake, 50751913811; 189–361 s (n=57)
+  'finish-body/run.mjs': 182.8, // gate:fault -- finish-body missing-last, 50714972751; 176–183 s (n=73)
+  'frame-surface/run.mjs': 78.7, // gate:frame-surface, 50657999361; 61–79 s (n=86)
+  'genie-drain/film-anchor-reorder.mjs': 8.8, // 50670299452; 4.5–8.8 s (n=82)
+  'genie-drain/no-duplicate-drag.mjs': 29.5, // 50665414384; 17–30 s (n=80)
+  'genie-drain/pose-flash.mjs': 150.2, // 50657999361; 94–150 s (n=77)
+  'genie-drain/restore-flash.mjs': 73, // 50702184570; 47–73 s (n=82)
+  'genie-drain/shadow-travels.mjs': 27.6, // 50657999361; 21–28 s (n=78)
+  'gpu-wave3/run.mjs': 171.5, // 50717911267; 102–150 s (n=48) and 165–172 s (n=14)
+  'hold-object-keys/run.mjs': 10.2, // 50759690641; 8.1–10.2 s (n=61)
+  'home-stage/run.mjs': 97.2, // 50695897785; 49–80 s (n=45) and 88–97 s (n=25)
+  'idle-zero/run.mjs': 93.7, // 50657999361; 91–94 s (n=83)
+  // 50716905269; 161–200 s (n=35) and 232–300 s (n=36). Three attempts
   // stopped at the earlier 300 s deadline; 50714972751's had finished its
   // last check at 297.6 s, about 11 s before a passing run ends.
   'knobs-resize/run.mjs': 299.6,
-  'lab-interactions/run.mjs': 286.1, // LAB_PART=rest, 50751913811; 166–286 s (n=56)
-  'lifting-pointer/run.mjs': 25.6, // both of gate:lifting-pointer's runs, 50665414384; 22–26 s (n=73)
-  'no-gpu/run.mjs': 38.7, // gate:fault -- no-gpu start-refusal-unreported, 50657999361; 34–39 s (n=67)
+  'lab-interactions/run.mjs': 286.1, // LAB_PART=rest, 50751913811; 165–286 s (n=59)
+  'lifting-pointer/run.mjs': 25.6, // both of gate:lifting-pointer's runs, 50665414384; 22–26 s (n=76)
+  'no-gpu/run.mjs': 38.7, // gate:fault -- no-gpu start-refusal-unreported, 50657999361; 34–39 s (n=70)
   'plume/flow.mjs': 65.4, // MUNARI_BACKEND=webgl2, 50759690421; 44–65 s (n=81)
   'shader-compile/run.mjs': 151.9, // gate:shaders, 50759690641; 85–152 s (n=73)
   'stress-page/run.mjs': 242.6, // gate:stress-page, 50717911267; 170–183 s (n=15) and 200–243 s (n=19)
