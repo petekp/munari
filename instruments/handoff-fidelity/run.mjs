@@ -223,9 +223,8 @@ async function recordCase(browser, recorder, kase, engine, base) {
           if (regions.length === 0) throw new Error(`Hold change ${handoff.change} has no region`)
           const region = regions.reduce((a, b) => ({ left: Math.min(a.left, b.left), top: Math.min(a.top, b.top), right: Math.max(a.right, b.right), bottom: Math.max(a.bottom, b.bottom) }))
           const step = kase.steps.find((candidate) => candidate.name === stepOf(label))
-          const exceptsHighlight = step?.highlightExcepted?.engines.includes(engine) ?? false
-          const highlight = exceptsHighlight
-            ? { selected: pageFrameBefore(step.name), unselected: pageFrameBefore(step.highlightExcepted.without), landing: handoff.direction === 'scene-to-page' }
+          const highlight = step?.highlight
+            ? { selected: pageFrameBefore(step.name), unselected: pageFrameBefore(step.highlight.without), landing: handoff.direction === 'scene-to-page', excepted: step.highlight.excepted ?? false }
             : null
           const rounded = landed.flatMap((change) => change.rounded)
           const selected = landed.flatMap((change) => change.selected)

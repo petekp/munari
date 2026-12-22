@@ -28,7 +28,7 @@ Changing a rule needs evidence and matching changes to its owning tests (#2). Br
 | Handoffs between page and canvas | [decisions/handoff.md](decisions/handoff.md) |
 | Motion while a canvas holds the content | [decisions/motion.md](decisions/motion.md) |
 | What a handoff keeps identical on screen | [decisions/fidelity.md](decisions/fidelity.md) |
-| The text caret in a scene | [decisions/caret.md](decisions/caret.md) |
+| Caret and selection in a scene | [decisions/caret.md](decisions/caret.md) |
 | Differences gate:handoff-fidelity accepts | [decisions/fidelity-tolerances.md](decisions/fidelity-tolerances.md) |
 | Differences probe:selection-copy accepts | [decisions/selection-copy-tolerances.md](decisions/selection-copy-tolerances.md) |
 | Rows gate:handoff-fidelity allows | [decisions/fidelity-allowances.md](decisions/fidelity-allowances.md) |
@@ -138,7 +138,7 @@ Changing a rule needs evidence and matching changes to its owning tests (#2). Br
 | <a id="88"></a>[#88](decisions/canvas-frames.md#88) | Ambient motion rests after a pause without input |
 | <a id="89"></a>[#89](decisions/fidelity.md#89) | The page paints a held Surface's text the way its copy does |
 | <a id="90"></a>[#90](decisions/chrome.md#90) | A Surface root paints only inside its border box where no material draws the pad |
-| <a id="91"></a>[#91](decisions/fidelity.md#91) | A snapDOM copy draws no selection highlight |
+| <a id="91"></a>[#91](decisions/caret.md#91) | A snapDOM copy shows the page's selection |
 | <a id="92"></a>[#92](decisions/fidelity-tolerances.md#92) | gate:handoff-fidelity accepts one shade on a rounded edge's antialiasing |
 | <a id="93"></a>[#93](decisions/fidelity-tolerances.md#93) | gate:handoff-fidelity accepts one shade on content Chrome moves into a focused field's caret layer |
 | <a id="94"></a>[#94](decisions/handoff.md#94) | gate:gpu-flight-handoff measures at an emulated device scale until its recorder keeps every frame |

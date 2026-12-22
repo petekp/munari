@@ -10,28 +10,23 @@
 // and owns its timer. rasterizedSource.ts owns the raster it is drawn on.
 
 import type { CaptureClock } from './captureClock'
+import { TEXT_MODULE_WAIT_MS } from './capturePacing'
 import type { SourceRetouches } from './domTextureSourceContract'
 import type { StoreCaret, StoreCaretHost } from './storeCaret'
 
 /** Controls that take focus but no typed text, whose focus loads no caret. */
 const TYPED_TEXT = 'textarea,input:not([type=checkbox],[type=radio],[type=range],[type=button],[type=submit],[type=file])'
 
-/**
- * The longest captures wait for the caret module, counted from the start of its
- * load, so that a lift that is the first to need it does not show a focused
- * field without a caret. The module loads beside the raster, which takes tens
- * of milliseconds itself.
- */
-const CARET_LOAD_WAIT_MS = 100
-
 export interface SourceCaret {
   /** The loaded caret, or null while no text has taken focus. */
   readonly drawn: () => StoreCaret | null
   /** Load the caret if text has focus. A move that keeps focus fires no event. */
   readonly load: () => void
-  /** Settles when a started load ends, or has taken `CARET_LOAD_WAIT_MS`. */
+  /** Settles when a started load ends, or has taken `TEXT_MODULE_WAIT_MS`. */
   readonly loaded: () => Promise<void> | null
   readonly retouches: SourceRetouches
+  /** The captured element, and each live node a copy inside it stands for. */
+  readonly roots: ReadonlySet<HTMLElement>
   readonly dispose: () => void
 }
 
@@ -66,7 +61,7 @@ export function createSourceCaret(element: HTMLElement, clock: CaptureClock, bod
       failed = true
       globalThis.reportError(cause)
     })
-    wait = Promise.race([loading, new Promise<void>((resolve) => { clock.wait(resolve, CARET_LOAD_WAIT_MS) })])
+    wait = Promise.race([loading, new Promise<void>((resolve) => { clock.wait(resolve, TEXT_MODULE_WAIT_MS) })])
   }
   /** Focus, or what the caret is read from, may have changed. */
   const followFocus = () => {
@@ -91,6 +86,7 @@ export function createSourceCaret(element: HTMLElement, clock: CaptureClock, bod
     drawn: () => caret,
     load,
     loaded: () => wait,
+    roots,
     retouches: {
       count: () => retouched,
       subscribe: (listener) => {

@@ -33,9 +33,9 @@
 // 179. probe:selection-copy compares the result with native selection; decisions.md #96 holds its numbers.
 //
 // A copy draws the selection only where its source shows the browser's own
-// paint (`DomTextureSource.drawsBrowserPaint`). A snapDOM copy paints
-// neither half of it (decisions.md #91), and it would capture the line-box
-// layers without the font box. surfaceFieldSelection draws a focused text field's selection.
+// paint (`DomTextureSource.drawsBrowserPaint`). A rasterizing source draws the
+// selection in its own capture (decisions.md #91), so layers here would draw
+// the line box twice. surfaceFieldSelection draws a focused text field's selection.
 //
 // Ownership: surfaceDomHold installs and removes the copy; this module maps
 // the ranges onto it, measures and draws the line boxes, and owns each

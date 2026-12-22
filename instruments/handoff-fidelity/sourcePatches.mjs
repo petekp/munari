@@ -263,6 +263,16 @@ export const sourcePatches = [
   },
   {
     probe: 'handoff-fidelity',
+    file: 'packages/react/src/snapdomSelection.ts',
+    served: true,
+    edits: [{
+      marker: 'drawBlock(copy, block)',
+      replacement: 'void drawBlock',
+      when: context => context.fault === 'selection-undrawn',
+    }],
+  },
+  {
+    probe: 'handoff-fidelity',
     file: 'packages/react/src/gpu/surfaceDomHold.ts',
     served: true,
     edits: [{

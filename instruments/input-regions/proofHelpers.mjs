@@ -8,7 +8,7 @@ export function installProofHelpers(){
  // The source draws the page's caret on its capture (decisions.md #140), and the
  // reference capture has none. With no caret on the page, any pixel that differs
  // is the capture's own.
- const noCaret=document.createElement('style');noCaret.textContent='*{caret-color:transparent!important}';document.head.append(noCaret)
+ const noCaret=document.createElement('style');noCaret.textContent='*{caret-color:transparent!important}';document.head.append(noCaret);window.regionProofNoCaret=noCaret
  window.regionProofTakeBackgroundCounts=()=>{
   const counts={}
   for(const name of ['Calls','Hits','Preparations','PreparedPaints','Fallbacks','BudgetFallbacks','ViewportFallbacks']){

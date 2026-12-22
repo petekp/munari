@@ -1,6 +1,6 @@
 # Decisions: what a handoff keeps identical on screen
 
-Rules for keeping the page and the scene's copy pixel-identical across a handoff. The differences gate:handoff-fidelity accepts where Chrome's own paint leaves no way to match are in [fidelity-tolerances.md](fidelity-tolerances.md). Code cites each rule as `decisions.md #N`; the [index](../decisions.md) maps every number to its file.
+Rules for keeping the page and the scene's copy pixel-identical across a handoff. The differences gate:handoff-fidelity accepts where Chrome's own paint leaves no way to match are in [fidelity-tolerances.md](fidelity-tolerances.md). The selection in a snapDOM copy is in [caret.md](caret.md). Code cites each rule as `decisions.md #N`; the [index](../decisions.md) maps every number to its file.
 
 <a id="89"></a>
 
@@ -48,21 +48,6 @@ The `logo-boot-lean` fault boots the letters leaning and removes the landing. Th
 
 The scene computes the slot's offset itself, from the same hop and float the page writes to the letter's transform in that frame (`logoPaintLaw.ts`), and the library does not expose the offset it writes. The library reads the slot's ancestors when their style changes and writes the offset in a microtask, so a scene that read it could place a letter from the previous frame's value. The page's own rounding of each layer's offset (`paintedOffset`) also stays in the scene, so exposing the slot's part would leave the law split. The logo is the only scene that places a Surface by hand under translated ancestors. The `page-grid` fault drops the slot's offset, and this case's renderer handoffs then differ on 718 px at DPR 1 and 1,890 px at DPR 2, by up to 112 levels, against 0 px without it (m2, Chrome 159, 2026-12-11). So a change to #113 that the scene does not follow fails the gate. The case does not cover a letter that moves or floats at the handoff, or a translated ancestor above the word, which the library counts and the scene does not.
 
-<a id="91"></a>
-
-## #91 — A snapDOM copy draws no selection highlight
-
-A copy that snapDOM rasterizes shows the selected text without Chrome's selection highlight, on both entries and in both directions of a handoff. snapDOM paints neither `::selection` nor a CSS Custom Highlight, so it would lose the font-box part of the stand-in that an HTML-in-canvas copy draws (#96). Measured 2026-12-05 on an Apple M2 in Chrome 159, with the note paragraph of gate:handoff-fidelity's fixture selected:
-
-- The handoff without the highlight differed by 2,115 px at DPR 1 and 7,972 px at DPR 2, at most 76 levels per channel.
-- A CSS Custom Highlight over the same range paints only the text's content area. Chrome's selection covers the line box, so the stand-in was 199 to 1,496 px off at DPR 1 and 397 to 5,236 px off at DPR 2.
-- A span with `background: Highlight` matched only for Helvetica at `line-height: normal`. For system-ui, Georgia and -apple-system it moved the glyphs, by up to 203 levels.
-
-An approximate highlight would still be a wrong frame, and it would rewrite the DOM on every capture, so the copy draws none.
-
-gate:handoff-fidelity excepts exactly this difference, on snapDOM rows of the fixture's selection step. The page frame before the selection step's lift shows the page with the selection, and the page frame before the plain step's lift shows it without. The highlight's pixels are those where the two differ. On them, a lift may show the page without the selection where its reference shows the page with it, and a landing must show the page with it. Any other difference still fails, such as text that moved in the copy or a landed page that lost its selection. A selection step whose page shows no selection before the lift fails too, since it leaves nothing to except.
-
-
 <a id="96"></a>
 
 ## #96 — A lifting copy that HTML-in-canvas draws shows the selection as Chrome paints it
@@ -83,7 +68,7 @@ Measured 2026-12-07 in Chrome on an Apple M2 with probe:selection-copy, over six
 - In gate:handoff-fidelity, the `/gpu` selection rows went from 12 failing, by up to 8,612 px at 76 levels, to 6 failing. Each of the 6 is a DPR 1 native row that differs by 2 px at 3 levels in the first selected column. #98 accepts those pixels.
 - Mirroring the selection took a median 2.9 ms and at most 12.5 ms. It runs when a lift starts with a selection and on each content change while lifting. Without a selection it returns before measuring.
 
-A snapDOM copy draws no selection (#91).
+A snapDOM copy draws its selection in the capture (#91).
 
 <a id="110"></a>
 
@@ -101,4 +86,4 @@ Measured 2026-12-09 in Chrome 159 on an Apple M2 Pro:
 - The fault `field-selection` removes the field drawing. It fails the same 4 handoffs by the same pixel counts.
 - Mirroring a document selection across a field took a median 4.6 ms against 2.7 ms without this rule (48 calls each). A focused field's selection took a median 3.9 ms and at most 21.9 ms, where the copy without this rule returned at once. The deferred `gpuSurface` chunk grows 1,370 bytes gzip, and its loaded entry 1 byte.
 
-A snapDOM copy draws no selection (#91).
+A snapDOM copy draws its selection in the capture (#91).

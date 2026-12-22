@@ -19,6 +19,7 @@
 import { captureContext } from './captureMemory'
 import type { CaptureClock } from './captureClock'
 import type { CaptureCanvas, PaintReason } from './domTextureSource'
+import { holdPrivateRoot } from './fieldText'
 import type { PaintPlacement } from './rasterCarry'
 import { boxUnder, focusedText, isTextField, readTextCaret, type TextCaret, type TextField } from './textCaret'
 
@@ -296,6 +297,7 @@ export function createStoreCaret({ body, clock, roots, changed }: StoreCaretHost
     if (listening) return
     listening = new AbortController()
     const options = { capture: true, passive: true, signal: listening.signal }
+    listening.signal.addEventListener('abort', holdPrivateRoot(doc))
     ranged = isRange()
     doc.addEventListener('selectionchange', () => {
       const range = isRange()

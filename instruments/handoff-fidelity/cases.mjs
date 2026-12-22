@@ -175,8 +175,7 @@ const labScenes = [
     name: 'note',
     startsInScene: true,
     control: { selector: '[data-testid=flight-toggle]', text: 'Land card' },
-    // snapDOM draws no selection highlight (decisions.md #91).
-    highlightExcepted: { engines: ['snapdom'], without: 'flight' },
+    highlight: { without: 'flight' },
     async prepare(page) {
       await page.$eval('[data-testid=flight-note]', (field) => {
         if (!(field instanceof HTMLInputElement)) throw new Error('The flight note is not an input')
@@ -190,7 +189,7 @@ const labScenes = [
     name: 'card-selection',
     startsInScene: true,
     control: { selector: '[data-testid=flight-toggle]', text: 'Land card' },
-    highlightExcepted: { engines: ['snapdom'], without: 'flight' },
+    highlight: { without: 'flight' },
     async prepare(page) {
       await page.$eval('[data-testid=flight-card-root]', (card) => {
         if (document.activeElement instanceof HTMLElement) document.activeElement.blur()

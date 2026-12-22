@@ -12,7 +12,7 @@ export interface ReportHandoff {
    * (exceptionRules.ts), for the rules whose mask covers a pixel of the page; `interior` counts those on none.
    */
   readonly worst: { readonly pixels: number; readonly maxDelta?: number; readonly byRule?: Partial<Record<ExceptionRuleName, number>>; readonly interior: number }
-  /** On a step whose selection highlight is excepted, the pixels the page's selection covers. */
+  /** On a step that selects text, the pixels the page's selection covers. */
   readonly highlightPixels?: number
   /** The largest channel delta in any recorded frame. */
   readonly maxDelta?: number
@@ -48,9 +48,9 @@ export const pixelsPassed = (handoff: ReportHandoff): boolean => handoff.worst.p
 
 /**
  * A handoff passes when no pixel differs, or when its allowance accepts every
- * frame. On a step whose highlight is excepted, the page must also have shown
- * its selection: with none shown, nothing was left to except, and a selection
- * lost before the lift would pass. Moving content that a lift stops must make
+ * frame. On a step that selects text, the page must also have shown its
+ * selection: a selection lost before the lift leaves every frame alike, and
+ * would pass. Moving content that a lift stops must make
  * its last move one frame of travel forward, and moving content that lands
  * must run on one frame of travel into each of the page frames after it.
  */

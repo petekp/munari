@@ -73,7 +73,7 @@ entry's role, rounded up:
 | Sizes | Margin | Why |
 |---|---|---|
 | Deferred sizes of `advancedKernel`, `bakedEnvironment` and `encodedOutput` | 0 B | These entries load nothing on demand, so any deferred chunk is a new split. |
-| Sizes under 40 kB: `advancedKernel` loaded, and the deferred sizes of `elementCapture` and `snapdomDefault` (the input-region rasterizer) and `surface` | 512 B, rounded up to 500 B | The kernel without a renderer, or a small chunk that loads for one feature. |
+| Sizes under 40 kB: `advancedKernel` loaded, and the deferred sizes of `elementCapture` and `snapdomDefault` (the input-region rasterizer and the selection code) and `surface` | 512 B, rounded up to 500 B | The kernel without a renderer, or a small chunk that loads for one feature. |
 | Feature entries from 80 to 210 kB | 1 kB, rounded up to 500 B | Each holds one binding or capture path, which most library changes touch. |
 | `surface` loaded, `bakedEnvironment` loaded, `lazyCanvas` deferred (300 to 570 kB) | 1.5 kB, rounded up to 500 B | Each holds nearly the whole library, so every change lands in it. |
 

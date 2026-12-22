@@ -1,9 +1,10 @@
 // Capture pacing — how often a rasterized source may capture.
 //
 // The law: a capture waits out a quiet gap after the last one ends, a live
-// source also waits a period between starts, and a hover change waits until
-// it settles. Each number below carries its measurement. rasterizedSource.ts
-// owns the scheduling that applies them.
+// source also waits a period between starts, a selection rests as long as its
+// last capture took, and a hover change waits until it settles. Each number
+// below carries its measurement. rasterizedSource.ts owns the scheduling that
+// applies them.
 
 /**
  * The quiet a source leaves the main thread between captures.
@@ -59,3 +60,30 @@ export const LIVE_PERIOD_MS = 250
  * captures, so a hover reveal is never slower than pacing made it.
  */
 export const HOVER_SETTLE_MS = 100
+
+/**
+ * The least time between the starts of two captures of a changing selection.
+ *
+ * A drag moves the selection on every pointer move, and the user watches it.
+ * Behind `CAPTURE_GAP_MS` it updated 4.7 times a second. Nine times a second
+ * took 18 to 24% of the main thread with every frame on time (2026-12-22,
+ * Chrome 159, M2 Pro).
+ */
+export const SELECTION_PERIOD_MS = 110
+
+/**
+ * When a changed selection may be captured. The rest after a capture is as long
+ * as that capture took, so a slow one lowers the rate.
+ */
+export function selectionDueAt(startedAt: number, finishedAt: number): number {
+  if (finishedAt === -Infinity) return -Infinity
+  return Math.max(startedAt + SELECTION_PERIOD_MS, finishedAt + (finishedAt - startedAt))
+}
+
+/**
+ * The longest captures wait for the module that reads a caret or a selection,
+ * counted from the start of its load, so that a lift that is the first to need
+ * it does not show text without it. The module loads beside the raster, which
+ * takes tens of milliseconds itself.
+ */
+export const TEXT_MODULE_WAIT_MS = 100

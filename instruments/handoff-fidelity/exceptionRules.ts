@@ -19,7 +19,7 @@
 //   motion       up to the levels a content's speed allows, on content a linear
 //                translation moves (#101).
 //
-// The snapDOM selection highlight (#91) is not a rule: it is decided from the
+// The highlight an ElementSurface copy leaves out (#91) is not a rule: it is decided from the
 // page with and without the selection, and stays in pixelJudge.ts. This table
 // names the rules; pixelJudge.ts applies them, compareFrames.mjs builds their
 // masks, and handoffLines.mjs, report.ts and faultVerdict.ts read them by name.

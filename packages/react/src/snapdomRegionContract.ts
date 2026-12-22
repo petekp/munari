@@ -6,7 +6,9 @@
 // the rasterizer on first use: a module imported both statically and
 // dynamically stays in the static graph (docs/opt-in-dx-proposal.md, Step 1).
 
-export interface CaptureRegionOptions {
+import type { RasterizeOptions } from '@munari/core'
+
+export interface CaptureRegionOptions extends RasterizeOptions {
   clip?: { x: number; y: number; width: number; height: number }
   invalidate?: boolean
   retainRootLayout?: boolean

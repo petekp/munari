@@ -15,6 +15,28 @@ export const sourcePatches = [
   },
   {
     probe: 'input-regions',
+    file: 'packages/core/src/paint/storeCaret.ts',
+    edits: [
+      {
+        marker: '    if (kept && ctx) {',
+        replacement: '    if (!kept && ctx) {',
+        when: context => context.keepCaret === true,
+      },
+    ],
+  },
+  {
+    probe: 'input-regions',
+    file: 'packages/core/src/paint/sourceSelection.ts',
+    edits: [
+      {
+        marker: '    if (same) return',
+        replacement: '    if (same || next === null) return',
+        when: context => context.keepSelection === true,
+      },
+    ],
+  },
+  {
+    probe: 'input-regions',
     file: 'packages/core/src/paint/captureMemory.ts',
     edits: [
       {

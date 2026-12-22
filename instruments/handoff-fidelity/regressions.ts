@@ -96,7 +96,7 @@ export function describeRegression({ where, failure, pixels, maxDelta }: Regress
   if (failure === 'pixels') return `${where}: ${pixels} px differ (max channel delta ${maxDelta})`
   if (failure === 'stop') return `${where}: the lifted content did not stop one frame of travel forward`
   if (failure === 'run-on') return `${where}: the landed content did not run on one frame of travel into each page frame after the landing`
-  if (failure === 'no-selection') return `${where}: no pixel differs, but the page showed no selection before the lift, so the highlight exception had nothing to except`
+  if (failure === 'no-selection') return `${where}: no pixel differs, but the page showed no selection before the lift, so the handoff compared nothing selected`
   if (failure === 'missing') return `${where}: the run recorded the recording without this handoff`
   return `${where}: recording failed`
 }

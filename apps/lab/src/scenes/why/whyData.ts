@@ -405,7 +405,7 @@ export const TRADEOFFS: readonly TradeoffItem[] = [
   {
     title: 'snapDOM vs. Chrome 157+ ceiling',
     detail:
-      'Chrome 157+ updates in ~12 ms with live carets and fractional borders. On Safari and Firefox, snapDOM takes ~37 ms on quiet input, paces live animations to ~4 fps, omits the text selection highlight in 3D, and restarts CSS animations on Safari handoff.',
+      'Chrome 157+ updates in ~12 ms with live carets and fractional borders. On Safari and Firefox, snapDOM takes ~37 ms on quiet input, paces live animations to ~4 fps, updates a dragged text selection at most 9 times a second, and restarts CSS animations on Safari handoff.',
   },
 ]
 

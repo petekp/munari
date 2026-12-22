@@ -34,11 +34,14 @@ with a full capture so a later repaint cannot hide a temporary pixel error.
 Held fresh and cached decodes check input changes during capture, refresh and
 disposal without a late paint. Deliberate decode and cache-draw failures check
 recovery without publishing a partial image. Repeated edits must exercise actual
-SVG reuse, with no full capture. A caret or selection moved with the arrow keys
-must take no capture, because snapDOM draws neither; the pixels must still
-match a fresh full capture. The source draws the page's caret on its own capture
-(decisions.md #140), so the probe hides the caret on the page with
-`caret-color: transparent`. CPU direct text cases require actual Canvas draws
+SVG reuse, with no full capture. A caret moved with the arrow keys must take no
+capture. The source draws the page's caret on its own capture (decisions.md
+#140) and the reference holds none, so the probe hides the caret on the page
+with `caret-color: transparent`. The ink case (`inkCase.mjs`) types with the
+caret shown, hides it and compares, so caret pixels left in the store or in the
+cached field fail. It then selects a character, which must take one full capture
+(decisions.md #91), and clears it. The highlight must be gone, and
+neither the clearing nor the next letter may take a full capture. CPU direct text cases require actual Canvas draws
 with no upstream capture or SVG value decode. Trusted complete-value edits cover `JY 1Op` and
 punctuation after a different seed has passed the pixel check. Failed direct
 drawing must leave the published source intact. Refresh and disposal during
@@ -204,6 +207,22 @@ Restoring Canvas auto kerning after the seed has passed must fail the CPU
 
 ```sh
 REGION_STORAGE=cpu REGION_AUTO_KERNING=1 REGION_OUTPUT=/tmp/munari-text-kerning-fault \
+  node instruments/input-regions/run.mjs
+```
+
+Leaving the caret's pixels in the store must fail the `caret-hidden` pixel
+comparison:
+
+```sh
+REGION_STORAGE=gpu REGION_KEEP_CARET=1 REGION_OUTPUT=/tmp/munari-input-regions-caret-fault \
+  node instruments/input-regions/run.mjs
+```
+
+Taking no capture when a selection is cleared must fail the
+`selection-cleared` pixel comparison:
+
+```sh
+REGION_STORAGE=gpu REGION_KEEP_SELECTION=1 REGION_OUTPUT=/tmp/munari-input-regions-selection-fault \
   node instruments/input-regions/run.mjs
 ```
 

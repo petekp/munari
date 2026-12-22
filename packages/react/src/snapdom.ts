@@ -11,8 +11,9 @@
 // a three-second panel carry against 0 of 288. The native engine also hands
 // the browser a host it hit-tests through a transform, so a Surface under
 // this engine keeps every presenter on the pointer relay. snapDOM draws no
-// text caret either. `@munari/core` draws one on the finished capture
-// (decisions.md #140). What this engine buys is the other three browsers.
+// text caret and no selection either. `@munari/core` draws the caret on the
+// finished capture (decisions.md #140), and snapdomSelection.ts the selection
+// in the copy (decisions.md #91). What this engine buys is the other three browsers.
 //
 // The ceiling, and the thing to weigh before choosing this engine for
 // content that sits beside its own DOM: an SVG loaded as an IMAGE lays its
@@ -49,6 +50,7 @@ import {
   htmlInCanvasEngine,
   setCaptureEngine,
   type CaptureEngine,
+  type ElementRasterizer,
 } from '@munari/core'
 
 export interface SnapdomCaptureOptions {
@@ -56,8 +58,8 @@ export interface SnapdomCaptureOptions {
    * Install snapDOM even where HTML-in-canvas is available.
    *
    * Off by default: with both present, the native engine is faster on every
-   * measure, and is the only one that can draw a text selection or hand the
-   * browser a hit-testable host. Turn it on to compare the two in one browser — which
+   * measure, and is the only one that can hand the browser a hit-testable
+   * host. Turn it on to compare the two in one browser — which
    * is what the parity gates do.
    */
   always?: boolean
@@ -99,6 +101,12 @@ const fontPlugin = fontEmbedPlugin((href) => {
 })
 const inputHeightPlugin = autoInputHeightPlugin(announce)
 const capturePlugins = [refusedContentPlugin, inlineHandlersPlugin, copyPseudoRulesPlugin, fontPlugin, fieldPlugin, inputHeightPlugin, listMarkerPlugin]
+
+let selectionPlugin: typeof import('./snapdomSelection').selectionPlugin | null = null
+
+const drawingSelections = (run: ElementRasterizer): ElementRasterizer => Object.assign(run, {
+  loadSelection: async () => { selectionPlugin = (await import('./snapdomSelection')).selectionPlugin },
+})
 
 const parseRegionSvg = (url: string) => {
   const comma = url.indexOf(',')
@@ -245,7 +253,7 @@ const rasterize = async (
     // is a visible difference between the two. Measured 2026-09-11 on
     // Flight's nine cards: 8-21 ms per capture either way, no separable cost.
     reconcile: true,
-    plugins: capturePlugins,
+    plugins: options.selection && selectionPlugin ? [...capturePlugins, selectionPlugin(options.selection, announce)] : capturePlugins,
     // Keep each image's own bytes. By default snapDOM redraws an image at its
     // displayed size and re-encodes it: the gallery's 1280×720 JPEG came back
     // as 912×513, and its photo differed from the page on 93,292 px, Δ57, at
@@ -311,7 +319,7 @@ export const snapdomCaptureEngine: CaptureEngine = {
   // globals declared at all, and reading the name would be a ReferenceError.
   available: () => 'document' in globalThis,
   createSource: (content, width, height, options) =>
-    createRasterizedSource(rasterize, 'snapdom', content, width, height, options),
+    createRasterizedSource(drawingSelections(rasterize), 'snapdom', content, width, height, options),
   refusal:
     'munari: snapDOM capture needs a browser document. Server-render the page ' +
     'presentation and let useCaptureSupport() report capability after hydration.',
@@ -338,7 +346,7 @@ export function enableSnapdomCapture(options: SnapdomCaptureOptions = {}): void 
           let live = sourceOptions?.live === true
           let refreshPending = false
           let disposed = false
-          const source = createRasterizedSource(async (element, scaleX, scaleY) => {
+          const source = createRasterizedSource(drawingSelections(async (element, scaleX, scaleY, { selection } = {}) => {
             const invalidate = refreshPending
             refreshPending = false
             if (!regions && !disposed && element.querySelector(selector)) {
@@ -348,12 +356,14 @@ export function enableSnapdomCapture(options: SnapdomCaptureOptions = {}): void 
               if (!disposed) regions = createInputRegionRasterizer(element, selector, rasterize)
             }
             if (invalidate) regions?.invalidate()
-            if (live) {
-              regions?.invalidate()
-              return rasterize(element, scaleX, scaleY, { invalidate })
+            if (live) regions?.invalidate()
+            // The cached field and its text-only repaint hold no selection. It
+            // changes neither, so they serve the next letter.
+            if (live || selection) {
+              return rasterize(element, scaleX, scaleY, { invalidate, selection })
             }
             return regions ? regions.rasterize(scaleX, scaleY) : rasterize(element, scaleX, scaleY, { invalidate })
-          }, 'snapdom', content, width, height, sourceOptions)
+          }), 'snapdom', content, width, height, sourceOptions)
           return {
             ...source,
             repaint(next) { refreshPending = true; regions?.invalidate(); source.repaint(next) },

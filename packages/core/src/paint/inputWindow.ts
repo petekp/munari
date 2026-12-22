@@ -83,10 +83,10 @@ export const INPUT_EVENTS = [
  * DOM. Chrome fires it at the field and it bubbles (Chrome 159, 2026-12-05:
  * one per arrow key), so a listener on the subtree hears it. Without it, a
  * caret moved with the arrow keys stayed where the last capture drew it.
- * The rasterized source skips the event once it draws the caret itself
- * (storeCaret.ts). A selection of the document's own text fires at the
- * document, outside the subtree, and the rasterizer does not paint
- * `::selection` anyway.
+ * The rasterized source skips the event, because it draws the caret itself
+ * (storeCaret.ts) and captures a changed selection on its own pace
+ * (sourceSelection.ts). A selection of the document's own text fires at the
+ * document, outside the subtree, where sourceSelection.ts listens.
  *
  * Here rather than in either engine for the same reason `INPUT_EVENTS` is:
  * two engines judging by one list cannot drift apart, and an engine that

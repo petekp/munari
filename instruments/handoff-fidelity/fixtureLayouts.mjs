@@ -34,9 +34,8 @@ export const fixtureSteps = [
   },
   {
     name: 'selection',
-    // A snapDOM copy draws no selection highlight (decisions.md #91). The page
-    // frame before the plain step's lift shows the form without one.
-    highlightExcepted: { engines: ['snapdom'], without: 'plain' },
+    // The page frame before the plain step's lift shows the form without one.
+    highlight: { without: 'plain' },
     // From the first line's fifth character to the third line's end, so the
     // selection crosses two line breaks.
     async prepare(page) {
@@ -106,6 +105,9 @@ export const fixtureLayouts = [
   { name: 'rounded', query: { radius: '12' } },
   { name: 'rounded-dark', query: { radius: '6', border: '#111', fit: '1' } },
   { name: 'shadowed', query: { shadow: '1' }, steps: fixtureSteps.filter(step => step.name === 'plain') },
+  // snapDOM writes a block's own background image onto its copy late in a
+  // capture, which can replace the highlight drawn there (decisions.md #91).
+  { name: 'note-gradient', query: { noteFill: 'linear-gradient(90deg, #fde7c3, #cfe3ff)' }, steps: fixtureSteps.filter(step => step.name === 'plain' || step.name === 'selection') },
   // The Surface among page siblings. list wraps one item of an ordered list:
   // its outside marker paints outside the Surface's box, and a copy of it
   // that the page counts renumbers the items after it. rows wraps one of four
@@ -138,7 +140,7 @@ export const motionLayouts = [
 // (platform.md #51): offset-quarter rounds it half a device pixel at DPR 2,
 // and offset-three-quarter a quarter CSS px on both axes at DPR 1 and 2.
 export const elementLayouts = [
-  { name: 'whole', query: { left: '1', top: '1' }, steps: fixtureSteps.map(step => step.name === 'selection' ? { ...step, highlightExcepted: { engines: ['native', 'snapdom'], without: 'plain' } } : step) },
+  { name: 'whole', query: { left: '1', top: '1' }, steps: fixtureSteps.map(step => step.name === 'selection' ? { ...step, highlight: { ...step.highlight, excepted: true } } : step) },
   { name: 'offset-quarter', query: { top: '0.25' }, steps: fixtureSteps.filter(step => step.name === 'plain' || step.name === 'resize') },
   { name: 'offset-three-quarter', query: { left: '0.75', top: '0.75' }, steps: fixtureSteps.filter(step => step.name === 'plain') },
   { name: 'rounded-dark', query: { radius: '6', border: '#111' }, steps: fixtureSteps.filter(step => step.name === 'plain') },

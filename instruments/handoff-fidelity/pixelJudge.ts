@@ -1,8 +1,8 @@
 // Pixel judge — whether each pixel of a frame recorded after a handoff
 // matches the handoff's reference, differs, or is excepted by a named rule.
 //
-// The law: any differing pixel counts, at any channel delta. On the snapDOM
-// selection highlight (decisions.md #91) a lift may show the page without the
+// The law: any differing pixel counts, at any channel delta. An ElementSurface
+// copy draws no selection highlight (decisions.md #91). On its pixels a lift may show the page without the
 // selection where the reference shows it, and a landing may show the page with
 // the selection over a reference copy that matches the page without it. Any
 // other difference there counts, such as text that moved in the copy. Beyond
@@ -27,7 +27,7 @@ export interface RuleMask {
 export interface FrameInput {
   readonly base: ArrayLike<number>
   readonly pixels: ArrayLike<number>
-  /** The page with and without the selection, on snapDOM selection steps only. */
+  /** The page with and without the selection, where the copy draws none. */
   readonly selected: ArrayLike<number> | null
   readonly unselected: ArrayLike<number> | null
   readonly landing: boolean
@@ -46,7 +46,7 @@ export interface RuleTally {
 export interface FrameTally {
   readonly pixels: number
   readonly maxDelta: number
-  /** Pixels of the snapDOM selection highlight excepted. */
+  /** Pixels of the selection highlight excepted. */
   readonly excepted: number
   /** Each rule's tally, by rule name. */
   readonly byRule: Record<string, RuleTally>

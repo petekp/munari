@@ -302,7 +302,7 @@ export function StyleApp({ onReady }: StyleProps) {
             <State label="Browser"><Tag>Chrome 155</Tag></State>
           </States>
           <div className="style-notices">
-            <Notice title="Needs Chrome." action={<TextButton>Dismiss</TextButton>}>Other browsers draw this demo through snapDOM and show no text selection.</Notice>
+            <Notice title="Needs Chrome." action={<TextButton>Dismiss</TextButton>}>Other browsers draw this demo through snapDOM.</Notice>
             <Notice title="Error:" kind="error">The scene lost its GPU device. Reload the page to draw it again.</Notice>
           </div>
         </Section>

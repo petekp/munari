@@ -45,7 +45,7 @@ describe('findRegressions', () => {
     expect(findRegressions(report([row('a', [0, 0])]), report([row('a', [0])])).regressions).toEqual([{ where: 'a #2 step scene-to-page', failure: 'missing', pixels: null, maxDelta: null }])
   })
 
-  it('lists a selection step that passed before and now shows no selection to except, saying so', () => {
+  it('lists a selection step that passed before and now shows no selection, saying so', () => {
     const selection = (highlightPixels: number) => report([{ name: 'a', entry: 'root', engine: 'snapdom', steps: ['selection'], captureStorage: 'gpu', handoffs: [{ label: 'selection page-to-scene', worst: { pixels: 0, maxDelta: 0, interior: 0 }, highlightPixels }] }])
     const [regression] = findRegressions(selection(2115), selection(0)).regressions
     expect(regression?.failure).toBe('no-selection')

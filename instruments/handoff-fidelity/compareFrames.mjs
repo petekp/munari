@@ -8,8 +8,9 @@
 // (cornerRamp.ts, pageInk.ts, movingInk.ts, selectionEdge.ts), never from where
 // the frames differ. The comparison states, for each rule whose mask covers a
 // compared pixel, how many pixels it covers and its highest level. With
-// highlight, the highlight's pixels are those where the page with the selection differs from
-// the page without it (decisions.md #91).
+// highlight, it also counts the pixels where the page with the selection
+// differs from the page without it, and excepts them where the step says so
+// (decisions.md #91).
 //
 import { EXCEPTION_RULES } from './exceptionRules.ts'
 import { SELECTION_EDGE_LEVELS } from './selectionEdge.ts'
@@ -107,7 +108,7 @@ export async function compareFrames(page, { reference, compared, region, exclude
       if (pixels > 0) covered[name] = { pixels, levels: levels.reduce((most, level) => Math.max(most, level), 0) }
     }
     const present = Object.keys(covered)
-    const judge = (pixels) => frameJudge({ base, pixels, selected: selectedPixels, unselected, landing: Boolean(highlight?.landing), skip, rules })
+    const judge = (pixels) => frameJudge({ base, pixels, selected: highlight?.excepted ? selectedPixels : null, unselected, landing: Boolean(highlight?.landing), skip, rules })
     // Reference, compared frame, and the differing pixels in red, side by side.
     const evidenceSheet = (worst) => {
       const sheet = document.createElement('canvas')
@@ -134,7 +135,7 @@ export async function compareFrames(page, { reference, compared, region, exclude
     const tally = (pixels) => {
       const { failing, excepted, byRule, ...result } = judge(pixels)
       if (present.length > 0) result.byRule = Object.fromEntries(present.map((name) => [name, byRule[name]]))
-      if (highlight) result.excepted = excepted
+      if (highlight?.excepted) result.excepted = excepted
       return { result, failing }
     }
     const results = []

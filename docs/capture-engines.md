@@ -12,7 +12,7 @@ browser and what they can draw.
 | Content that changes on its own — an animation loop, a ticker, a clock, video frames, async prop updates | requires `live` ([decisions #64](decisions/capture-pacing.md#64)); with `live`, captured every compositor paint | not followed, `live` or not ([decisions #64](decisions/capture-pacing.md#64)); a Surface ignores `live`, staying quiet with `liveFallback="freeze"` or native on the page with `liveFallback="page"`; call `useSurfaceRefresh()` when a change must show |
 | Decorative motion inside the subtree | CSS animations, CSS transitions and Web Animations pause while the scene holds the content and resume where they stopped; a `live` part pauses during the lift and rewinds its motion on landing ([decisions #66](decisions/motion.md#66)) | **frozen**: paused in the scene, `live` or not, and captured at its first frame unless it is a transition ([platform #22](platform.md)) |
 | Text caret | real, painted by the browser | drawn on the finished capture, blinking at Chrome's default rate ([decisions #140](decisions/caret.md#140)); a user's own blink rate is not followed, email and number fields that already hold text show none, and neither does an `ElementSurface` or `useElementCapture` copy |
-| Text selection | real, painted by the browser | not painted ([decisions #91](decisions/fidelity.md#91)) |
+| Text selection | real, painted by the browser | drawn in the capture as the browser paints it, updated at most 9 times a second during a drag ([decisions #91](decisions/caret.md#91)); a control in the browser's own look shows none, and neither does an `ElementSurface` or `useElementCapture` copy |
 | `pointerRoute="auto"` | native: the browser hit-tests the real element through the pose | relay: pointer state arrives as twins |
 | `mask-image` in the subtree ([authoring](authoring.md#no-mask-image-anywhere-in-a-drawn-subtree)) | blacks out the capture | not measured — write as if the same rule applies |
 | Block placement | exact | within ~2px on a rare subtree ([platform #26](platform.md)) |
@@ -64,8 +64,8 @@ For compatible CPU-backed fields at two capture pixels per CSS pixel, the adapte
 its first Canvas text rendering against the accepted SVG pixels. Matching fields
 can then redraw text over a cached background without SVG serialization or
 decoding. This path requires unscrolled, left-aligned ASCII text and supported
-font settings. Other compatible edits reuse and decode the parsed region SVG. A change in scroll position, a text selection, or a character selecting
-another declared font range requires a fresh region capture. The font check
+font settings. Other compatible edits reuse and decode the parsed region SVG. A change in scroll position or a character selecting
+another declared font range requires a fresh region capture. Selected text requires a full capture. The font check
 considers all declared families, so it can recapture an edit whose pixels would
 have stayed safe to reuse.
 

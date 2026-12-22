@@ -102,8 +102,8 @@ export interface DomTextureSource {
    * True when `canvas` shows the browser's own paint of the parked subtree,
    * so paint the DOM does not hold, such as `::selection` or a CSS Custom
    * Highlight, appears in it. HTML-in-canvas answers true. A rasterizing
-   * engine redraws the subtree from the DOM and shows neither
-   * (decisions.md #91).
+   * engine redraws the subtree from the DOM and answers false. It shows no
+   * Custom Highlight, and draws the selection itself (decisions.md #91).
    */
   readonly drawsBrowserPaint: boolean
   /**

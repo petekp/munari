@@ -7,6 +7,8 @@
 // lands the image in the store, and the engine (snapDOM in the binding)
 // supplies the pixels.
 
+import type { ElementSelection } from './textSelection'
+
 /**
  * Render a laid-out element at a given per-axis scale.
  *
@@ -32,12 +34,24 @@
  *
  * Rejecting is a first-class answer: the source keeps its last texture and
  * receipt, and reports through `onError`.
+ *
+ * A plain function is a complete rasterizer. It is handed no selection, and a
+ * changed selection asks it for no capture.
  */
-export type ElementRasterizer = (
-  element: HTMLElement,
-  scaleX: number,
-  scaleY: number,
-) => Promise<RasterImage>
+export interface ElementRasterizer {
+  (element: HTMLElement, scaleX: number, scaleY: number, options?: RasterizeOptions): Promise<RasterImage>
+  /**
+   * Loads what this rasterizer draws a selection with, once text in a source is
+   * first selected. Having it says that the rasterizer draws
+   * `options.selection`, so the source captures again when the selection changes.
+   */
+  readonly loadSelection?: () => Promise<void>
+}
+
+export interface RasterizeOptions {
+  /** The selection the page shows inside the element, which a copy of it lacks. */
+  readonly selection?: ElementSelection | null
+}
 
 /**
  * An image that reports its own pixel size.

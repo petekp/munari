@@ -13,6 +13,7 @@
 //   left        CSS px          the form's horizontal offset past 40 px
 //   top         CSS px          the form's vertical offset past 40 px
 //   note        CSS length      the note's line height, so the form's height can be fractional
+//   noteFill    CSS background  the note's own background; omitted: none
 //   canvasTop   CSS px          where the fixed canvas starts
 //   canvasHeight CSS px         the canvas's height; omitted: a whole number of px
 //   radius      CSS px          the form's corner radius; omitted: square corners
@@ -45,6 +46,7 @@ if (params.get('engine') === 'snapdom') enableSnapdomCapture({ always: true })
 const offsetLeft = Number(params.get('left') ?? '0')
 const offsetTop = Number(params.get('top') ?? '0')
 const noteLineHeight = params.get('note') ?? 'normal'
+const noteFill = params.get('noteFill') ?? 'none'
 const canvasTop = Number(params.get('canvasTop') ?? '0')
 const canvasHeight = Number(params.get('canvasHeight') ?? String(Math.floor(innerHeight - canvasTop - 1)))
 const formRadius = Number(params.get('radius') ?? '0')
@@ -72,7 +74,7 @@ const css = `
   .hf-form input::placeholder { color: #767676; }
   .hf-form input:is(:focus-visible, [data-focus-visible]) { outline: 2px solid #000; outline-offset: 1px; }
   .hf-form button { font: inherit; padding: 4px 12px; border: 1px solid #8a8a8a; background: #f2f2f2; color: #111; border-radius: 4px; }
-  .hf-form p { margin: 8px 0 0; font-size: 13px; line-height: ${noteLineHeight}; color: #444; }
+  .hf-form p { margin: 8px 0 0; font-size: 13px; line-height: ${noteLineHeight}; background: ${noteFill}; color: #444; }
   .hf-track { position: relative; height: 24px; margin-top: 8px; overflow: hidden; background: #eee; }
   .hf-track span { position: absolute; left: 0; top: 0; width: 60px; height: 24px; background: #111; animation: hf-slide 1.2s linear infinite; }
   @keyframes hf-slide { from { transform: translateX(0); } to { transform: translateX(246px); } }

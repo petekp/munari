@@ -69,13 +69,13 @@ scene and back three times:
   kept its old height shows as that line moving.
 
 The layouts put the form at whole pixels, at a top of 0.25 px, at 0.5 px with
-an 18.5 px note, with the canvas starting at 0.5 px, with a canvas 461.7 px
-tall, with 12 px rounded corners, and with 6 px corners and a dark 1 px
-border on a Surface as wide as the form (`rounded-dark`), and with a soft drop
-shadow inside the Surface whose tail stores alpha 1/255 (`shadowed`, plain
-handoff only).
+an 18.5 px note, with the canvas at 0.5 px, with a canvas 461.7 px tall,
+with 12 px corners, with 6 px corners and a dark border on a Surface as wide
+as the form (`rounded-dark`), with a gradient behind the note
+(`note-gradient`, plain and selection), and with a shadow whose tail
+stores alpha 1/255 (`shadowed`, plain).
 
-The `element` entry hands the same form to an exclusive `ElementSurface` on
+The `element` entry hands the form to an exclusive `ElementSurface` on
 `/gpu` ([decision #125](../../docs/decisions/element-hold.md#125)). The form
 stays where it is, and the hold hides it while the scene draws its copy. It
 runs every step at whole pixels, the plain and resize steps at a top of
@@ -178,13 +178,13 @@ page frame missing between that pair and the lift refuses the recording. The
 judgement does not say when the bar stopped, and a step back of less than half
 a frame of travel reads as standing still.
 
-On snapDOM, the selection step excepts the highlight a snapDOM copy does not
-draw (decisions.md #91). On the highlight's pixels, a lift may show the page
-without the selection, and a landing must show the page with it. Text that
-moves in the copy still fails, and so does a landed page that lost its
-selection. A selection step whose page shows no selection before the lift
-fails, since there is then nothing to except. The report counts the excepted
-pixels.
+A step that selects text compares the highlight too. It fails when the page
+shows no selection before the lift. An `ElementSurface` copy draws no highlight
+(decisions.md #91), so the `element` entry's selection step excepts it. On the
+highlight's pixels, a lift may show the page without the selection, and a
+landing must show the page with it. Text that moves in the copy still fails,
+and so does a landed page that lost its selection. The report counts the
+excepted pixels.
 
 The lab scenes in `cases.mjs` are driven through the control a user presses.
 A scene whose own motion starts at the handoff is judged on its first frame
@@ -222,7 +222,8 @@ pointer drag, are not covered.
   html-in-canvas, page to scene), `selection-landing` (the selection kept
   through the lift and dropped when the content moves back to the page;
   html-in-canvas, scene to page), `selection-clear` (a snapDOM capture
-  clears the selection; snapDOM, both directions), `corner-shade` (the
+  clears the selection; snapDOM, both directions), `selection-undrawn` (a
+  snapDOM capture omits the selection), `corner-shade` (the
   scene's partly covered pixels two levels off) and `interior-shade` (the scene's
   fully covered pixels one level off). A shade moves each channel toward the
   middle of its range, so a black or white edge changes too. `half-pixel` and the two shades

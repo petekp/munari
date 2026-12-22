@@ -36,6 +36,11 @@ describe('the caret on a rasterized source', () => {
     document.getSelection()?.setBaseAndExtent(node, start, node, end)
     text().dispatchEvent(new Event('selectionchange', { bubbles: true }))
   }
+  const layOut = () => {
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 200, 100))
+    vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockReturnValue(200)
+    vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(100)
+  }
   const focusText = async () => {
     text().focus()
     select(1, 1)
@@ -109,9 +114,7 @@ describe('the caret on a rasterized source', () => {
     ['text', 'hunter22'],
     ['password', 'x'.repeat(8)],
   ])('measures a %s field where nothing on the page can read its text', async (type, expected) => {
-    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 200, 100))
-    vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockReturnValue(200)
-    vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(100)
+    layOut()
     const measured = new Set<string | null>()
     vi.mocked(Range.prototype.getClientRects).mockImplementation(function (this: Range) {
       measured.add(this.startContainer.textContent)
@@ -136,6 +139,31 @@ describe('the caret on a rasterized source', () => {
     expect([[...measured], fills.length > 0]).toEqual([[expected], true])
     expect(seen.length).toBeGreaterThan(0)
     expect(seen.join('\n')).not.toMatch(/hunter22|x{8}/)
+  })
+
+  it('changes nothing on the page for a blink, and leaves nothing there once focus is gone', async () => {
+    layOut()
+    const field = source.element.querySelector<HTMLInputElement>('input[type=text]')
+    if (!field) throw new Error('The source holds no text field')
+    const before = document.documentElement.childElementCount
+    field.focus()
+    await settle()
+    retouches().shown()
+    const changes: MutationRecord[] = []
+    const observer = new MutationObserver((records) => { changes.push(...records) })
+    observer.observe(document, { subtree: true, childList: true, characterData: true, attributes: true })
+    const count = retouches().count()
+    for (let blink = 0; blink < 4; blink++) {
+      time.pass(HALF_BLINK_MS)
+      retouches().shown()
+    }
+    await flush()
+    observer.disconnect()
+    expect(retouches().count()).toBe(count + 4)
+    expect(changes).toEqual([])
+    field.blur()
+    await settle()
+    expect(document.documentElement.childElementCount).toBe(before)
   })
 
   it('runs no timer and draws nothing while no text has focus', async () => {

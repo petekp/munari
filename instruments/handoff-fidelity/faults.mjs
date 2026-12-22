@@ -14,9 +14,10 @@
 // selection. selection-landing keeps the selection through the lift and drops
 // it only when the content moves back to the page, so it fails scene to page
 // alone: the scene frame draws the live node's highlight and the landed page
-// shows none. selection-clear is its snapDOM peer. The copy never draws the
-// highlight (decisions.md #91), so the gate requires the page to show the
-// selection before the lift and after the landing.
+// shows none. selection-clear is its snapDOM peer. It empties the page
+// before the lift, and then every frame lacks the selection alike, so the gate
+// requires the page to show the selection before the lift. selection-undrawn
+// drops only the copy's highlight.
 //
 // corner-shade and interior-shade bound the one shade the gate accepts on a
 // rounded edge's antialiasing (decisions.md #92). corner-shade moves the
@@ -334,5 +335,12 @@ export const faults = {
     steps: ['selection'],
     directions: ['page-to-scene', 'scene-to-page'],
     about: 'a snapDOM capture clears the document selection, so the page shows none',
+  },
+  'selection-undrawn': {
+    entries: ['gpu', 'root'],
+    engines: ['snapdom'],
+    steps: ['selection'],
+    directions: ['page-to-scene', 'scene-to-page'],
+    about: 'a snapDOM capture leaves out the selection the page shows',
   },
 }

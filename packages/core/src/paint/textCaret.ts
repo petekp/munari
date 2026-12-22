@@ -17,7 +17,7 @@
 // Ownership: this module reads. storeCaret.ts decides when, and draws.
 
 import { individualScale } from '../mapping/surfaceAnchors'
-import { withFieldText } from './fieldText'
+import { withFieldText, type Box } from './fieldText'
 
 const TEXT_INPUT_TYPES = new Set(['text', 'search', 'url', 'tel', 'password', 'email', 'number'])
 
@@ -34,14 +34,7 @@ export interface TextCaret {
   readonly still: boolean
 }
 
-interface Box {
-  readonly x: number
-  readonly y: number
-  readonly width: number
-  readonly height: number
-}
-
-type LocalBox = (rect: DOMRect, element?: HTMLElement) => Box
+export type LocalBox = (rect: DOMRect, element?: HTMLElement) => Box
 
 export function isTextField(element: Element | null): element is TextField {
   return element instanceof HTMLTextAreaElement || (element instanceof HTMLInputElement && TEXT_INPUT_TYPES.has(element.type))
@@ -90,8 +83,22 @@ function planeAbove(root: HTMLElement, view: Window): Plane | null {
   return all
 }
 
+const isSamePlane = (own: Plane | null, other: Plane) => own !== null && own.every((factor, index) => Math.abs(factor - (other[index] ?? 0)) < 1e-6)
+
+/** Whether `element` is drawn with `root`'s transform and none of its own. */
+export function sharesTransform(root: HTMLElement, element: HTMLElement, view: Window): boolean {
+  const above = planeAbove(root, view)
+  return above !== null && isSamePlane(planeAbove(element, view), above)
+}
+
+/** Whether `root` is scaled at most, so that a client rect of its text is the text's own box. */
+export function isUpright(root: HTMLElement, view: Window): boolean {
+  const [a, b, c, d] = planeAbove(root, view) ?? [0, 0, 0, 0]
+  return isSamePlane([a, b, c, d], [a, 0, 0, d]) && a > 0 && d > 0
+}
+
 /** Maps a client rect to CSS px from `root`'s corner, or null under a projection. */
-function rootSpace(root: HTMLElement, view: Window): LocalBox | null {
+export function rootSpace(root: HTMLElement, view: Window): LocalBox | null {
   const plane = planeAbove(root, view)
   if (!plane) return null
   const [a, b, c, d] = plane
@@ -123,50 +130,20 @@ export function boxUnder(root: HTMLElement, element: HTMLElement): Box | null {
   return view && (rootSpace(root, view)?.(element.getBoundingClientRect(), element) ?? null)
 }
 
-/**
- * Whether an input lays its text out at its own `line-height`, given that text
- * in `line`. Chrome uses the font's normal one when the line is shorter than
- * that, or when a set `height` leaves more room than the line takes. This rule
- * placed 592 of 600 carets on Chrome's row and the rest 1 px off (Chrome
- * 159, 2026-12-22).
- */
-function keepsLineHeight(input: HTMLInputElement, line: HTMLElement, room: number): boolean {
-  const own = line.getBoundingClientRect().height
-  const { lineHeight } = line.style
-  line.style.lineHeight = 'normal'
-  const normal = line.getBoundingClientRect().height
-  line.style.lineHeight = lineHeight
-  const autoHeight = String(input.computedStyleMap?.().get('height')) === 'auto'
-  return own >= normal && (autoHeight || room <= own)
-}
-
 /** The caret at `offset` of `value`, laid out as `element` lays its text out in the border box `frame`. */
 function caretInText(element: HTMLElement, style: CSSStyleDeclaration, frame: Box, value: string, offset: number): Box | null {
-  const px = (name: string) => Number.parseFloat(style.getPropertyValue(name)) || 0
-  const singleLine = element instanceof HTMLInputElement
-  const [borderX, borderY] = [px('border-left-width') + px('border-right-width'), px('border-top-width') + px('border-bottom-width')]
-  const scrollbarX = singleLine ? 0 : Math.max(0, element.offsetWidth - element.clientWidth - borderX)
-  const scrollbarY = singleLine ? 0 : Math.max(0, element.offsetHeight - element.clientHeight - borderY)
-  const [padTop, padBottom] = [px('padding-top'), px('padding-bottom')]
-  const left = frame.x + px('border-left-width') + px('padding-left')
-  const top = frame.y + px('border-top-width') + padTop
-  const width = frame.width - borderX - px('padding-left') - px('padding-right') - scrollbarX
-  const height = frame.height - borderY - padTop - padBottom - scrollbarY
-  const { at, laid } = withFieldText(element, style, value, width, (text) => {
-    if (singleLine && !keepsLineHeight(element, text, height)) text.style.lineHeight = 'normal'
+  return withFieldText(element, style, frame, value, ({ text, shift, content, shown }) => {
     const range = element.ownerDocument.createRange()
     if (text.firstChild) range.setStart(text.firstChild, Math.min(offset, value.length))
     range.collapse(true)
-    return { at: [...range.getClientRects()].at(-1), laid: text.getBoundingClientRect() }
+    const at = [...range.getClientRects()].at(-1)
+    if (!at) return null
+    const [x, y] = [at.left + shift[0], at.top + shift[1]]
+    if (x < content.x - 1 || x > content.x + content.width + 1) return null
+    const top = Math.max(y, shown.y)
+    const bottom = Math.min(y + at.height, shown.y + shown.height)
+    return { x: Math.max(content.x, Math.min(x, content.x + content.width - 1)), y: top, width: 0, height: bottom - top }
   })
-  if (!at) return null
-  const x = left - element.scrollLeft + at.left - laid.left
-  if (x < left - 1 || x > left + width + 1) return null
-  const y = (singleLine ? top + (height - laid.height) / 2 : top - element.scrollTop) + at.top - laid.top
-  // An input clips its text to the content box, a textarea to the padding box.
-  const [clipTop, clipBottom] = singleLine ? [top, top + height] : [top - padTop, top + height + padBottom]
-  const shownTop = Math.max(y, clipTop)
-  return { x: Math.max(left, Math.min(x, left + width - 1)), y: shownTop, width: 0, height: Math.min(y + at.height, clipBottom) - shownTop }
 }
 
 function caretInSelection(entry: HTMLElement, style: CSSStyleDeclaration, local: LocalBox): Box | null {

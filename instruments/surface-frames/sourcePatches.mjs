@@ -84,7 +84,7 @@ export const sourcePatches = [
     file: 'packages/core/src/paint/rasterizedSource.ts',
     edits: [
       {
-        marker: '    let drawn: ReturnType<typeof drawRaster> | undefined\n    try {\n      const image = await rasterize(body.frame, scaleX, scaleY)',
+        marker: '    let drawn: ReturnType<typeof drawRaster> | undefined\n    try {\n      const selection = sourceSelection.read()\n      const image = await rasterize(body.frame, scaleX, scaleY, { selection })',
         replacement: `    let drawn: ReturnType<typeof drawRaster> | undefined
     const check = globalThis.frameProbe?.gallery
     const card = element.querySelector('.gallery-card')
@@ -95,7 +95,8 @@ export const sourcePatches = [
         check.pendingEdit = edit
         await check.fresh
       }
-      const image = await rasterize(body.frame, scaleX, scaleY)
+      const selection = sourceSelection.read()
+      const image = await rasterize(body.frame, scaleX, scaleY, { selection })
       if (check && check.pauseOld && item === 'genie' && edit === '0') {
         check.oldPending = true
         await check.old

@@ -135,7 +135,7 @@ describe('the /gpu lifting copy selection', () => {
     expect(drawn.every(range => copy?.contains(range.startContainer))).toBe(true)
   })
 
-  it('draws no selection on a copy a rasterizing engine redraws', () => {
+  it('leaves the selection on a copy to a rasterizing engine that redraws it', () => {
     const { drawn, copy } = liftSelected(false)
     expect(copy?.textContent).toBe('Selected words')
     expect(drawn).toEqual([])

@@ -8,6 +8,7 @@ import {installSourceReader} from './sourceReader.mjs'
 import {installProofHelpers} from './proofHelpers.mjs'
 import {installProofSource} from './proofSource.mjs'
 import {checkClampedText} from './clampedTextCase.mjs'
+import {checkInk,drainCalls} from './inkCase.mjs'
 import {checkStyleValidity} from './styleValidityCase.mjs'
 import { launchChrome, requireChrome } from '../findChrome.mjs'
 import { failureOf, writeFaultReport } from '../faultReport.mjs'
@@ -224,8 +225,8 @@ try{
  await page.keyboard.type(' Alpha');await compare('typing',true)
  await page.keyboard.type('a');const reused=await compare('svg-reuse',true);assert.ok(reused.svgHits>0,'A repeated character must reuse the accepted SVG');assert.ok(reused.calls.every(call=>call.clip),'Typing must not take a full capture')
  await page.keyboard.press('ArrowLeft');const caret=await compare('caret-move');assert.deepEqual(caret.calls,[],'A caret move must not capture again')
- await page.keyboard.down('Shift');await page.keyboard.press('ArrowLeft');await page.keyboard.up('Shift');const selected=await compare('selection-move');assert.deepEqual(selected.calls,[],'A selection move must not capture again')
  await page.keyboard.press('End');await compare('caret-restored')
+ await checkInk(page,compare,settled)
  await seedShort()
  await page.evaluate(()=>{const {input}=window.regionProof;input.setSelectionRange(0,0);input.scrollLeft=0;window.regionProofSvgFail=true})
  for(let attempt=0;attempt<3;attempt++){
@@ -301,6 +302,7 @@ try{
  const inputSession=await page.createCDPSession()
  for(const [name,value] of [['direct-kerning','JY 1Op'],['direct-punctuation','m_ZKDxp<Lz=JY (*1Op.aiG~']]){
   await page.evaluate(()=>{const {input}=window.regionProof;window.regionProofAutoKerningActive=true;input.select();window.regionProofDirectTrusted=null;input.addEventListener('input',event=>{window.regionProofDirectTrusted=event.isTrusted},{once:true})})
+  await drainCalls(page,settled)
   await inputSession.send('Input.insertText',{text:value})
   const edited=await compare(name,true);assert.equal(edited.value,value);assert.equal(edited.focused,true);if(directTextSupported){assert.ok(edited.textHits>0,'A trusted complete-value edit must exercise Canvas text');assert.equal(edited.svgHits,0)}else{assert.equal(edited.textHits,0);assert.equal(edited.textPreparations,0);assert.ok(edited.svgHits>0)}assert.deepEqual(edited.calls,[]);assert.equal(await page.evaluate(()=>window.regionProofDirectTrusted),true)
  }
@@ -309,6 +311,7 @@ try{
   const clipSetup=await page.evaluate(target=>{const {input,source}=window.regionProof;window.regionProofClipTarget=target==='field'?input:input.parentElement;if(target==='overflow'){input.style.width='332px';window.regionProofClipTarget.style.width='166px';window.regionProofClipTarget.style.overflow='hidden'}else window.regionProofClipTarget.style.clipPath='inset(0 50% 0 0)';input.value='a';input.setSelectionRange(0,0);input.scrollLeft=0;source.repaint({immediate:true});return {inputWidth:input.getBoundingClientRect().width,parentWidth:input.parentElement.getBoundingClientRect().width}},target);if(target==='overflow'){assert.equal(clipSetup.inputWidth,332);assert.equal(clipSetup.parentWidth,166)}await compare(name+'-seed')
   await page.keyboard.type('a');await compare(name+'-short-value',true)
   await page.evaluate(()=>{const {input}=window.regionProof;input.select();window.regionProofClipTrusted=null;input.addEventListener('input',event=>{window.regionProofClipTrusted=event.isTrusted},{once:true})})
+  await drainCalls(page,settled)
   await inputSession.send('Input.insertText',{text:'MMMMMMMMMMMMMMMMMMMM'})
   const clipped=await compare(name+'-long-value');assert.equal(clipped.value,'MMMMMMMMMMMMMMMMMMMM');assert.equal(clipped.focused,true);assert.equal(clipped.textHits,0,'Clipped input text must use SVG');assert.ok(clipped.svgHits>0||clipped.calls.length>0,'Clipped text must exercise SVG fallback');assert.equal(await page.evaluate(()=>window.regionProofClipTrusted),true)
   await page.evaluate(target=>{const {input,source}=window.regionProof;window.regionProofClipTarget.style.clipPath='';if(target==='overflow'){input.style.width='';window.regionProofClipTarget.style.width='';window.regionProofClipTarget.style.overflow=''}source.repaint({immediate:true})},target);await compare(name+'-restored')

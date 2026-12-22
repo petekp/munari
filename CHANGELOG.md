@@ -2,6 +2,23 @@
 
 ## Unreleased
 
+### Added
+
+- With snapDOM, selected text shows its highlight in the scene and while a
+  Surface lifts and lands. During a drag the highlight updates at most nine
+  times a second. A control in the browser's own look shows no highlight.
+- On `/advanced`, an `ElementRasterizer` can draw the selection. Give the
+  function a `loadSelection()` method that loads its drawing code. It then
+  receives a fourth argument, `RasterizeOptions`, whose `selection` holds the
+  boxes and the text to draw. A plain function works as before.
+  `ElementSelection`,
+  `SelectedBlock`, `SelectionBox` and `RecoloredText` are its types.
+- `/advanced` exports `withFieldText()`. It lays a text field's value out in a
+  hidden element and passes that `FieldText` to a callback, so a caller can
+  measure text the browser keeps out of reach inside the field.
+  `withPrivateElement()` lays out any element the same way, where no script,
+  style rule or observer of the page reaches it.
+
 ## 0.8.1 — 2026-12-22
 
 **A `Surface` mounts again in Firefox 160 and older, which includes the current

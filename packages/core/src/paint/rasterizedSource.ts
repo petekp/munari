@@ -59,6 +59,7 @@ import { captureWritesFilter, openCaptureWrites } from './captureWrites'
 import { controlsUnchangedSince, withoutRestoredWrites } from './restoredWrites'
 import type { ElementRasterizer } from './rasterizer'
 import { createSourceCaret } from './sourceCaret'
+import { createSourceSelection } from './sourceSelection'
 import {
   adoptContent,
   captureMemoryChosen,
@@ -69,7 +70,7 @@ import {
   type DomTextureSourceOptions,
   type PaintReason,
 } from './domTextureSource'
-import { CAPTURE_GAP_MS, HOVER_SETTLE_MS, LIVE_PERIOD_MS } from './capturePacing'
+import { CAPTURE_GAP_MS, HOVER_SETTLE_MS, LIVE_PERIOD_MS, selectionDueAt } from './capturePacing'
 
 export type { CaptureClock } from './captureClock'
 
@@ -110,6 +111,8 @@ export function createRasterizedSource(
   // gap and the live period. Still one capture at a time: it starts the
   // moment a running one finishes, never beside it.
   let immediate = false
+  // Owed for a changed selection, at its own pace (capturePacing.ts).
+  let selectionOwed = false
   let scheduled = false
   // Change signals since the running capture started. A signal that lands
   // while a capture is WAITING out the gap is not one of these: the raster
@@ -123,6 +126,7 @@ export function createRasterizedSource(
   let outset = 0
   // Non-null exactly while a capture is owed and waiting out the gap.
   let cancelWait: (() => void) | null = null
+  let waitsUntil = -Infinity
   let lastFinishedAt = -Infinity
   let lastStartedAt = -Infinity
   let live = options.live === true
@@ -154,18 +158,25 @@ export function createRasterizedSource(
    */
   const start = () => {
     if (disposed || capturing) return
-    if (!owed && !motionOwed) return
+    const changeOwed = owed || motionOwed
+    if (!changeOwed && !selectionOwed) return
+    const now = clock.now()
+    const changeDueAt = Math.max(lastFinishedAt + CAPTURE_GAP_MS, live ? lastStartedAt + LIVE_PERIOD_MS : -Infinity)
+    const dueAt = Math.min(
+      immediate ? now : Infinity,
+      changeOwed ? changeDueAt : Infinity,
+      selectionOwed ? selectionDueAt(lastStartedAt, lastFinishedAt) : Infinity,
+    )
     if (cancelWait) {
-      if (!immediate) return
+      if (dueAt >= waitsUntil) return
       cancelWait()
       cancelWait = null
     }
-    const periodOwed = live ? lastStartedAt + LIVE_PERIOD_MS - clock.now() : 0
-    const quietOwed = immediate ? 0 : Math.max(lastFinishedAt + CAPTURE_GAP_MS - clock.now(), periodOwed)
-    if (quietOwed <= 0) {
+    if (dueAt <= now) {
       void run()
       return
     }
+    waitsUntil = dueAt
     // Assigned before the call and cleared by the callback, in that order,
     // because a `wait` that runs its callback INLINE would otherwise clear
     // the field first and then have the stale cancel written over the top —
@@ -174,8 +185,8 @@ export function createRasterizedSource(
     const cancel = clock.wait(() => {
       waiting = false
       cancelWait = null
-      if (!disposed && !capturing && (owed || (live && motionOwed))) void run()
-    }, quietOwed)
+      if (!disposed && !capturing && (owed || selectionOwed || (live && motionOwed))) void run()
+    }, dueAt - now)
     if (waiting) cancelWait = cancel
   }
 
@@ -184,7 +195,7 @@ export function createRasterizedSource(
     // A pose read while a pause or play is pending is not the one the page
     // shows next. Read before a hold's pause landed, the snapDOM lift in Genie
     // at DPR 2 differed by 10,816 px against 8,609 (decisions.md #66).
-    const settling = motionSettling(element)
+    const settling = beforeReading()
     if (settling) await settling
     if (disposed) {
       capturing = false
@@ -194,6 +205,7 @@ export function createRasterizedSource(
     motionOwed = false
     const askedImmediate = immediate
     immediate = false
+    selectionOwed = false
     changesDuringPaint = 0
     lastStartedAt = clock.now()
     const read = body.beginRead()
@@ -215,7 +227,8 @@ export function createRasterizedSource(
     const endCaptureWrites = openCaptureWrites(body.frame)
     let drawn: ReturnType<typeof drawRaster> | undefined
     try {
-      const image = await rasterize(body.frame, scaleX, scaleY)
+      const selection = sourceSelection.read()
+      const image = await rasterize(body.frame, scaleX, scaleY, { selection })
       endCaptureWrites()
       // The store's storage is fixed by its first draw (domTextureSource.ts).
       await captureMemoryChosen()
@@ -244,7 +257,7 @@ export function createRasterizedSource(
       // Follow up any change that landed during the capture via `start()` so it obeys pacing.
       if (!disposed) {
         motionOwed = live && hasRunningMotion(element)
-        if (owed || motionOwed) start()
+        if (owed || motionOwed || selectionOwed) start()
       }
     }
   }
@@ -301,8 +314,11 @@ export function createRasterizedSource(
   // the capture count is the same either way.
   function request() {
     if (disposed) return
-    if (capturing) changesDuringPaint++
     owed = true
+    schedule()
+  }
+  function schedule() {
+    if (capturing) changesDuringPaint++
     if (scheduled) return
     scheduled = true
     queueMicrotask(() => {
@@ -359,12 +375,26 @@ export function createRasterizedSource(
   })
   const listeners = new AbortController()
   listenForRepaintSignals(element, (event) => {
-    if (event.type !== 'selectionchange' || !caret.drawn()?.onlyMoved()) request()
+    const isFollowed = event.type === 'selectionchange' && (rasterize.loadSelection || caret.drawn()?.onlyMoved())
+    if (!isFollowed) request()
   }, listeners.signal)
   for (const event of ['pointerover', 'pointerout'] as const) {
     element.addEventListener(event, hoverChanged, { capture: true, signal: listeners.signal })
   }
   const stopHearingElement = input.hear(element)
+  const sourceSelection = createSourceSelection(element, {
+    roots: caret.roots,
+    clock,
+    loadDrawing: rasterize.loadSelection,
+    changed: () => {
+      selectionOwed = true
+      schedule()
+    },
+  })
+  const beforeReading = () => {
+    const waits = [motionSettling(element), sourceSelection.loaded()].filter((wait) => wait !== null)
+    return waits.length > 0 ? Promise.all(waits) : null
+  }
 
   request()
 
@@ -441,6 +471,7 @@ export function createRasterizedSource(
       listeners.abort()
       stopHearingElement()
       caret.dispose()
+      sourceSelection.dispose()
       host.remove()
       // Release the subtree unparented, exactly as it arrived — the same
       // adopt/dispose invertibility the native engine keeps (decisions.md #13).

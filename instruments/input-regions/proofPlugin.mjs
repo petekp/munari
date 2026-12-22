@@ -20,6 +20,8 @@ export function proofPlugin(env){
   freezeBackground:env.REGION_FREEZE_BACKGROUND==='1',
   autoKerning:env.REGION_AUTO_KERNING==='1',
   legacyViewport:env.REGION_LEGACY_VIEWPORT==='1',
+  keepCaret:env.REGION_KEEP_CARET==='1',
+  keepSelection:env.REGION_KEEP_SELECTION==='1',
  }))
  const appendedSource=[
   ['/apps/lab/src/scenes/controls/Controls.tsx','\nexport function ControlsApp(){return <div className="controls-page"><ControlBoard /></div>}\n'],
