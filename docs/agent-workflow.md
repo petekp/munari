@@ -73,7 +73,7 @@ Read [the authoring rules](authoring.md) before changing captured markup.
 
 Run the relevant browser gate with `STRICT_CAPABILITY=1` when claiming that
 the HTML-in-canvas path passed. Check the no-flag path separately. Some gates
-do not need this capability; [their contracts](../instruments/README.md) say so.
+do not need this capability; [their contracts](../instruments/probes.md) say so.
 
 ## Diagnose by the missing proof
 
@@ -116,5 +116,5 @@ number. A plan item closes only when its named acceptance evidence exists.
 
 Available commands come from [package.json](../package.json). CI membership
 comes from [the workflows](../.github/workflows/). Instrument purpose and
-limits come from [the instrument guide](../instruments/README.md). These have
+limits come from [the index of checks](../instruments/probes.md). These have
 different jobs; a copied gate count is not another source of truth.

@@ -95,7 +95,7 @@ layout shift while something loads. Every change is judged on this as well as on
   with the measured reason (`instruments/payload/README.md`). A ceiling in
   `instruments/payload/budgets.json` grows only with the owner's yes.
 - A change to rendering states its frame cost and its first-frame cost,
-  measured with a probe in `instruments/` (`instruments/README.md` says
+  measured with a probe in `instruments/` (`instruments/probes.md` says
   what each one measures). Where no probe measures the cost, add one
   rather than estimate it. Say what the measurement leaves out.
 - Code that only some pages need, such as a finish layer, a light type or
@@ -212,8 +212,9 @@ keeps how they changed. It does not replace the public types.
 `apps/lab`, `registry`, `tools`), and `npm run lint` (oxlint with the
 anti-slop rules — its README explains what each rule rejects and what
 to write instead). `package.json` owns the available commands;
-the workflows in `.github/workflows/` own CI membership; `instruments/README.md` owns
-each browser check's purpose and limits. Use the operating guide to select
+the workflows in `.github/workflows/` own CI membership;
+`instruments/probes.md` lists each browser check, and the README in its folder
+owns its purpose and limits. Use the operating guide to select
 the relevant gate, then run the required broader checks. Keep GPU gates
 serial. Use `STRICT_CAPABILITY=1` when claiming the enhanced path passed,
 and verify the no-flag native path separately. A zero-exit skip is not a pass.

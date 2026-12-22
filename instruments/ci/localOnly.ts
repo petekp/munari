@@ -9,7 +9,7 @@
 // workflow, and nothing recorded why (CI wiring report, 2026-12-19). A gate
 // left out by accident looked the same as one left out on purpose.
 //
-// Ownership: the workflows own what CI runs; instruments/README.md owns what
+// Ownership: the workflows own what CI runs; instruments/probes.md says what
 // each gate checks; this list owns only why a gate or fault is not run.
 
 const UNRECORDED = (added: string): string =>
