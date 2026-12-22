@@ -9,7 +9,7 @@ import { createSurfaceHost, mountSurfaceHost, resetSurfaceHosts } from './surfac
 import { createSurface, surfaceStoreOf } from './surface/surfaceHandle'
 import { useSurfaceRefresh } from './surface/surfaceStoreHooks'
 
-const IDLE_RUNTIME = { invalidate() {}, setBusy() {}, viewport: () => null }
+const IDLE_RUNTIME = { invalidate() {}, setBusy() {}, canvas: null, viewport: () => null }
 
 afterEach(() => {
   for (const key of ['layoutSubtree', 'onpaint', 'requestPaint']) {

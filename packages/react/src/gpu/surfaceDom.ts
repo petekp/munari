@@ -302,6 +302,8 @@ export function dockSourceHost(source: DomTextureSource | null, dock: HTMLElemen
 export interface PaintUploadState {
   lastPaint: number
   extraUploads: number
+  /** The retouches in the last upload (`SourceRetouches.count`). */
+  retouches?: number
   /** The box each paint holds inside its store, when it is not the whole store (decisions.md #124). */
   contentBoxes?: ContentBoxHistory | null
 }
@@ -314,14 +316,20 @@ export interface PaintUploadState {
  */
 export function uploadNewPaint(src: DomTextureSource, tex: GpuSurfaceTexture, refs: PaintUploadState, mips: boolean): boolean {
   const paint = src.currentPaint()
+  const retouches = src.retouches?.count()
   if (src.painted() && src.paintCount() !== refs.lastPaint) {
     refs.lastPaint = src.paintCount()
     refs.extraUploads = src.drawTrailsPaint ? 1 : 0
+    refs.retouches = retouches
     if (paint) tex.syncUpload(src, paint.frame.generation, paint.read, paint.readAt, mips, refs.contentBoxes?.at(paint.read))
     return true
   }
-  if (refs.extraUploads > 0) {
-    refs.extraUploads -= 1
+  // A store re-cut since its paint waits for the paint of the new cut.
+  const holdsPaint = paint?.storeSize[0] === src.canvas.width && paint.storeSize[1] === src.canvas.height
+  const retouched = src.painted() && holdsPaint && retouches !== refs.retouches
+  if (refs.extraUploads > 0 || retouched) {
+    refs.extraUploads = Math.max(0, refs.extraUploads - 1)
+    refs.retouches = retouches
     if (paint) tex.syncUpload(src, paint.frame.generation, paint.read, paint.readAt, mips, refs.contentBoxes?.at(paint.read))
   }
   return false

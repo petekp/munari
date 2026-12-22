@@ -369,10 +369,10 @@ gap paces input echo too: a keystroke or hover inside a Surface that is already
 re-capturing can take up to ~240 ms to appear in the texture, against ~90 ms on
 a quiet one.
 
-One honest exception: **a focused field is never idle-zero.** Caret
-blink self-paints its source about twice a second. That is correct
-behavior, not a leak — but a probe page that holds focus inside a
-source can never measure idle.
+**A focused field is never idle-zero.** Its caret paints the source twice
+a second, so a probe holding focus never measures idle. With snapDOM
+a blink uploads the texture, with no capture
+([decisions #140](decisions/caret.md#140)).
 
 ## Cross-origin content needs CORS to appear in the scene
 

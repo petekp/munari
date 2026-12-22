@@ -47,6 +47,7 @@ import type { VideoDrawCoordinator } from './videoDrawCoordinator'
 import {
   createGpuSurfaceTexture,
   frameBindGroups,
+  rendererCanvases,
   type GpuRenderer,
   type GpuSurfaceTexture,
 } from './gpuGeometry'
@@ -288,6 +289,11 @@ export interface UseGpuDomTextureOptions {
   readonly live?: boolean
   readonly mipmaps?: boolean
   readonly format?: 'rgba8unorm-srgb' | 'rgba8unorm'
+  /**
+   * The texture has new pixels, so a canvas that draws on demand owes a frame.
+   * Called for each finished paint. A snapDOM capture also calls it when the
+   * text caret moves or blinks, with no new paint.
+   */
   readonly onPaint?: () => void
 }
 
@@ -334,9 +340,12 @@ export function useGpuDomTexture({
     sourceRef.current = source
     setParkedHittable(source.element, false)
     dockSourceHost(source, dockEl)
-    const unsub = source.subscribePaint(() => onPaintRef.current?.())
+    const notify = () => onPaintRef.current?.()
+    const unsub = source.subscribePaint(notify)
+    const unsubRetouches = source.retouches?.subscribe(notify)
     return () => {
       unsub()
+      unsubRetouches?.()
       source.dispose()
       if (sourceRef.current === source) sourceRef.current = null
     }
@@ -379,6 +388,11 @@ export function useGpuDomTexture({
         textures.set(renderer, entry)
       }
       uploadNewPaint(src, entry.tex, entry, mipmaps)
+      if (src.retouches) {
+        renderer.onSamplingDrawComplete(({ colorWritten }) => {
+          if (colorWritten) src.retouches?.shown(rendererCanvases.get(renderer))
+        })
+      }
       return entry.tex.uploaded() ? entry.tex.view(format) : null
     },
     [mipmaps, format],

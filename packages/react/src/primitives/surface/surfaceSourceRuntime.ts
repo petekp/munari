@@ -104,6 +104,8 @@ export interface SurfaceSourceOptions {
   onChrome?(chrome: SurfaceChrome): void
   /** The authored content root whose radius and shadows describe the surface. */
   chromeElement?(): HTMLElement
+  /** The renderer uploaded the texture, in a draw that binds it. */
+  onUploaded?(): void
   /** Does a presenter draw the pad for this chrome? The store pads only then. */
   drawsPad?(chrome: SurfaceChrome): boolean
 }
@@ -141,8 +143,10 @@ export interface SurfaceSourceRuntime {
   proposeRaster(key:number,scale:SurfaceSize|null):void
   /** Ask `drawsPad` again, after a presenter's answer changed. */
   refreshPad(): void
-  /** Advance capture one renderer frame. Returns true if anything changed. */
+  /** Advance capture one renderer frame. Returns true if it owes another, which an upload of a caret alone does not. */
   frame(): boolean
+  /** The scene shows the texture on `view`. See `SourceRetouches.shown`. */
+  shownOn(view: Element): void
   /** Has any paint succeeded and been marked for upload? */
   uploaded(): boolean
   dispose(): void
@@ -153,7 +157,7 @@ export function createSurfaceSourceRuntime(
 ): SurfaceSourceRuntime {
   let { size, resolution } = options
   let {pixelRatio}=options
-  const { label, content, live = false, onError, onPainted, onChrome, chromeElement, drawsPad } = options
+  const { label, content, live = false, onError, onPainted, onUploaded, onChrome, chromeElement, drawsPad } = options
 
   const ladderFor = (r: SurfaceResolution, w: number, h: number) => {
     const ladder = Array.isArray(r) ? tiersInRange(DEFAULT_TIERS, r[0], r[1]) : DEFAULT_TIERS
@@ -213,6 +217,10 @@ export function createSurfaceSourceRuntime(
 
   let lastPaintCount = -1
   let extraUploads = 0
+  const retouchCount = () => source.retouches?.count() ?? 0
+  // The retouches in the armed upload, and in the pixels the renderer holds.
+  let armedRetouches = 0
+  let uploadedRetouches = -1
   let pendingUploadPaint: DomPaintReceipt | null = null
   let uploadedPaint: DomPaintReceipt | null = null
   let pendingUploadReadAt: number | null = null
@@ -228,6 +236,8 @@ export function createSurfaceSourceRuntime(
   texture.onUpdate = () => {
     uploadedPaint = pendingUploadPaint
     uploadedReadAt = pendingUploadReadAt
+    uploadedRetouches = armedRetouches
+    onUploaded?.()
   }
 
   const unsubscribePaint = source.subscribePaint((receipt) => onPainted?.(receipt))
@@ -255,6 +265,7 @@ export function createSurfaceSourceRuntime(
       pendingUploadPaint = source.currentPaint()
       pendingUploadReadAt = source.currentPaint()?.readAt ?? null
       shownPlacement = source.paintPlacement()
+      armedRetouches = retouchCount()
       if (source.painted()) texture.source.dataReady = true
       texture.needsUpdate = true
     }
@@ -274,6 +285,7 @@ export function createSurfaceSourceRuntime(
     if (!source.painted() || !texture) return
     shownPlacement = source.paintPlacement()
     pendingUploadPaint = source.currentPaint()
+    armedRetouches = retouchCount()
     syncStorage()
     pendingUploadReadAt = shownReadAt
     texture.source.dataReady = true
@@ -281,6 +293,8 @@ export function createSurfaceSourceRuntime(
     anyUpload = true
     carrying = false
   }
+
+  const uploadPaint = () => upload(source.currentPaint()?.readAt ?? null)
 
   const applyTier = () => {
     if (pinned !== null) {
@@ -386,7 +400,7 @@ export function createSurfaceSourceRuntime(
         if (wait) return wait === 'commit'
         lastPaintCount = count
         extraUploads = source.drawTrailsPaint ? 1 : 0
-        upload(source.currentPaint()?.readAt ?? null)
+        uploadPaint()
         chromeDue = true
         return true
       }
@@ -398,14 +412,20 @@ export function createSurfaceSourceRuntime(
       if (count !== lastPaintCount) {
         lastPaintCount = count
         extraUploads = source.drawTrailsPaint ? 1 : 0
-        upload(source.currentPaint()?.readAt ?? null)
+        uploadPaint()
         work = true
       } else if (extraUploads > 0) {
         extraUploads -= 1
-        upload(source.currentPaint()?.readAt ?? null)
+        uploadPaint()
         work = true
+      } else if (retouchCount() !== armedRetouches) {
+        // The next blink waits for this draw, so it keeps no frame awake after it.
+        uploadPaint()
       }
       return work
+    },
+    shownOn(view) {
+      if (uploadedRetouches === retouchCount()) source.retouches?.shown(view)
     },
     uploaded: () => anyUpload,
     dispose() {

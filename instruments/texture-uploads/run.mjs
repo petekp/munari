@@ -11,12 +11,15 @@
 // mipmapped, `auto` is neither):
 //   - after every change the Surface shows the new color,
 //   - a dropped upload is caught: the pixel check must report the old color,
-//   - on snapDOM a change that keeps its size costs one upload per paint.
+//   - on snapDOM a change that keeps its size costs one upload per paint,
+//   - on snapDOM a blinking caret costs one upload per blink and no paint, and
+//     nothing once the field loses focus (decisions.md #140).
 // The HTML-in-canvas counts and the resize counts are printed, not judged.
 //
 // Limits: one 240x120 Surface on one renderer, flat colors, a demand
-// frameloop. It does not measure upload time, memory, or a lit material's
-// encoded view, and a flat color cannot show a partly drawn image.
+// frameloop. It prints upload time for the caret's 2400x2000 store only. It does
+// not measure memory or a lit material's encoded view, and a flat color cannot
+// show a partly drawn image.
 import assert from 'node:assert/strict'
 import { mkdir, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
@@ -38,6 +41,8 @@ if (!chromePath) {
 }
 
 const STEPS = 6
+// Ten blinks of the caret, at 500 ms each.
+const BLINKING_MS = 5_000
 // Longer than snapDOM's 150 ms capture gap (decisions.md #60) plus the frame
 // that uploads it, so a late second upload is counted with the change it follows.
 const SETTLE_MS = 600
@@ -50,7 +55,8 @@ const shows = (color, blue) => (blue ? color[2] > 200 && color[0] < 60 : color[0
 // `createShaderModule` and `compileShader`. Counts every upload whose source
 // is a canvas, on either backend.
 function countCanvasUploads() {
-  const count = { uploads: 0, drop: false }
+  const count = { uploads: 0, drop: false, callMs: [], frameMs: [] }
+  let uploadedAt = null
   window.__uploadCount = count
   for (const name of ['texImage2D', 'texSubImage2D']) {
     const real = WebGL2RenderingContext.prototype[name]
@@ -68,8 +74,20 @@ function countCanvasUploads() {
       if (source?.source instanceof HTMLCanvasElement) {
         count.uploads += 1
         if (count.drop) return
+        uploadedAt = performance.now()
+        real.call(this, source, ...rest)
+        count.callMs.push(performance.now() - uploadedAt)
+        return
       }
       return real.call(this, source, ...rest)
+    }
+    const submit = GPUQueue.prototype.submit
+    GPUQueue.prototype.submit = function (...args) {
+      submit.apply(this, args)
+      if (uploadedAt === null) return
+      const from = uploadedAt
+      uploadedAt = null
+      void this.onSubmittedWorkDone().then(() => count.frameMs.push(performance.now() - from))
     }
   }
 }
@@ -203,13 +221,64 @@ try {
     }
   }
 
-  await writeFile(path.join(output, 'results.json'), JSON.stringify({ browser: await browser.version(), rows, problems }, null, 2))
+  const median = (values) => values.length === 0 ? null : [...values].sort((a, b) => a - b)[Math.floor(values.length / 2)]
+  const measureCaret = async () => {
+    const page = await browser.newPage()
+    const errors = []
+    page.on('pageerror', (error) => errors.push(String(error)))
+    try {
+      await page.evaluateOnNewDocument(countCanvasUploads)
+      await page.setViewport({ width: 800, height: 600, deviceScaleFactor: 2 })
+      await page.goto(`${origin}/?engine=snapdom&resolution=2&field`, { waitUntil: 'load' })
+      await page.waitForFunction(() => window.__uploadCount.uploads >= 1 && window.__uploadFixture.completeDraw(), { timeout: 20_000 })
+      const over = async (ms, drop = false) => {
+        const paints = await page.evaluate((dropped) => {
+          Object.assign(window.__uploadCount, { uploads: 0, drop: dropped, callMs: [], frameMs: [] })
+          return window.__uploadFixture.paints()
+        }, drop)
+        const pictures = new Set()
+        const ends = Date.now() + ms
+        while (Date.now() < ends) {
+          pictures.add(await page.screenshot({ encoding: 'base64' }))
+          // fixed-wait: samples the picture several times in each 500 ms state.
+          await sleep(100)
+        }
+        const seen = await page.evaluate(() => ({ ...window.__uploadCount, paints: window.__uploadFixture.paints() }))
+        return { uploads: seen.uploads, paints: seen.paints - paints, pictures: pictures.size, callMs: median(seen.callMs), frameMs: median(seen.frameMs) }
+      }
+      await page.evaluate(() => { window.__uploadCount.uploads = 0 })
+      await page.focus('input')
+      // The focus ring's capture, the caret on it, and two blinks.
+      await page.waitForFunction(() => window.__uploadCount.uploads >= 4, { timeout: 20_000 })
+      const blinking = await over(BLINKING_MS)
+      const dropped = await over(BLINKING_MS, true)
+      await page.evaluate(() => document.activeElement.blur())
+      // fixed-wait: the capture without the focus ring lands before the count starts.
+      await sleep(2 * SETTLE_MS)
+      const blurred = await over(BLINKING_MS)
+      return { blinking, dropped, blurred, errors }
+    } finally {
+      await page.close()
+    }
+  }
+  const caret = await measureCaret()
+  const blinks = BLINKING_MS / 500
+  if (caret.blinking.paints !== 0) problems.push(`caret: blinking made ${caret.blinking.paints} paint(s)`)
+  if (Math.abs(caret.blinking.uploads - blinks) > 1) problems.push(`caret: ${caret.blinking.uploads} uploads for ${blinks} blinks`)
+  if (caret.blinking.pictures !== 2) problems.push(`caret: blinking drew ${caret.blinking.pictures} different picture(s), not 2`)
+  if (caret.dropped.pictures !== 1) problems.push('caret: the picture changed while its uploads were dropped')
+  if (caret.blurred.uploads !== 0) problems.push(`caret: ${caret.blurred.uploads} upload(s) with no focused field`)
+  for (const error of caret.errors) problems.push(`caret: ${error}`)
+  const ms = (value) => value === null ? 'unmeasured' : `${value.toFixed(1)} ms`
+  console.log(`  snapdom · caret on a 2400x2000 store: ${caret.blinking.uploads} uploads and ${caret.blinking.paints} paints in ${blinks} blinks. An upload takes ${ms(caret.blinking.callMs)} on the main thread, and the GPU finishes its frame in ${ms(caret.blinking.frameMs)}`)
+
+  await writeFile(path.join(output, 'results.json'), JSON.stringify({ browser: await browser.version(), rows, caret, problems }, null, 2))
   assert.equal(rows.length, (capable ? 2 : 1) * 9, 'Every engine, resolution, and scenario must be measured')
   if (problems.length) {
     for (const problem of problems) console.error(`  ${problem}`)
     throw new Error(`${problems.length} problem(s)`)
   }
-  console.log(`texture-uploads probe PASSED: ${rows.length} runs drew current pixels, and each dropped upload was caught`)
+  console.log(`texture-uploads probe PASSED: ${rows.length} runs drew current pixels, each dropped upload was caught, and a blinking caret captured nothing`)
 } catch (error) {
   console.error(`texture-uploads probe FAILED: ${error.message}`)
   process.exitCode = 1

@@ -8,10 +8,11 @@
 // It is a SECOND engine, not a replacement, and neither is a superset of
 // the other. Measured 2026-09-09/10, Chrome 151, dpr 2: input to texture
 // 12 ms native against 37 ms here, and 16 of 288 frames over 16.7 ms during
-// a three-second panel carry against 0 of 288. The native engine also paints
-// a real caret and hands the browser a host it hit-tests through a
-// transform, so a Surface under this engine keeps every presenter on the
-// pointer relay. What this engine buys is the other three browsers.
+// a three-second panel carry against 0 of 288. The native engine also hands
+// the browser a host it hit-tests through a transform, so a Surface under
+// this engine keeps every presenter on the pointer relay. snapDOM draws no
+// text caret either. `@munari/core` draws one on the finished capture
+// (decisions.md #140). What this engine buys is the other three browsers.
 //
 // The ceiling, and the thing to weigh before choosing this engine for
 // content that sits beside its own DOM: an SVG loaded as an IMAGE lays its
@@ -55,8 +56,8 @@ export interface SnapdomCaptureOptions {
    * Install snapDOM even where HTML-in-canvas is available.
    *
    * Off by default: with both present, the native engine is faster on every
-   * measure and is the only one that can paint a caret or hand the browser a
-   * hit-testable host. Turn it on to compare the two in one browser — which
+   * measure, and is the only one that can draw a text selection or hand the
+   * browser a hit-testable host. Turn it on to compare the two in one browser — which
    * is what the parity gates do.
    */
   always?: boolean

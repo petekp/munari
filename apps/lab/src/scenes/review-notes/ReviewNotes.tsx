@@ -305,7 +305,7 @@ function ReviewNotesPage() {
           <span>Notes {NOTES.length}</span>
           <span>On the body {onBodyCount}</span>
           <span>Resolved {resolvedCount}</span>
-          <span>{engine === 'snapdom' ? 'snapDOM · no caret on the body' : engine === 'html-in-canvas' ? 'HTML-in-canvas' : 'Page only'}</span>
+          <span>{engine === 'snapdom' ? 'snapDOM' : engine === 'html-in-canvas' ? 'HTML-in-canvas' : 'Page only'}</span>
         </p>
       </section>
       <div ref={canvasHostRef} className="rn-canvas">

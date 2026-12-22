@@ -27,6 +27,9 @@ import { GPU_TEXTURE_USAGE_COPY_DST, GPU_TEXTURE_USAGE_RENDER_ATTACHMENT, GPU_TE
 export const FRAME_UNIFORM_BYTES = 272
 export const FRAME_KEY_BRIGHTNESS = 7
 
+/** The canvas each renderer draws. `createGpuRenderer` fills it. */
+export const rendererCanvases = new WeakMap<GpuRenderer, HTMLCanvasElement>()
+
 export interface GpuFrameContext {
   readonly viewportW: number
   readonly viewportH: number

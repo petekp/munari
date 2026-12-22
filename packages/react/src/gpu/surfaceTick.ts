@@ -264,7 +264,11 @@ function appendSurfaceDraw<T>(
     renderOrder,
     onPassComplete(receipt) {
       surface.gpu.samplesPending = receipt.samplesPending === true
-      if (receipt.colorWritten && receipt.triangles > 0) frame.drewColor.add(surface.id)
+      if (receipt.colorWritten && receipt.triangles > 0) {
+        frame.drewColor.add(surface.id)
+        const { canvas } = surface.inputs.host
+        if (canvas) tick.source.retouches?.shown(canvas)
+      }
       recordPassEvidence(tick, tex, receipt)
       if (surface.mounted) surface.reconcileWorkClaim()
     },

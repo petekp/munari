@@ -70,6 +70,7 @@ export function SurfaceHostBridge({
 
   useEffect(() => {
     const runtime = {
+      canvas: gl.domElement,
       invalidate: () => invalidate(),
       viewport: () => {
         viewportRead.current = true
@@ -102,7 +103,7 @@ export function SurfaceHostBridge({
       // no way to be invalidated.
       if (host.runtime === runtime) host.setRuntime(null)
     }
-  }, [host, invalidate, get, idleModeRef, viewportRead])
+  }, [host, invalidate, get, gl, idleModeRef, viewportRead])
 
   useEffect(() => {
     settleFrameloop(get(), host.workClaims() > 0 ? 'always' : frameloop)

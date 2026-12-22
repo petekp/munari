@@ -113,10 +113,9 @@ export function createInputRegionRasterizer(
       return
     }
     if (event.type === 'scroll' && event.target === field && pendingInput?.field === field) return
-    // snapDOM draws no caret and no selection, so a caret or selection moving
-    // changes nothing this cache holds; a scroll it causes arrives as its own
-    // event. Invalidating here followed each typing capture with a full capture
-    // of the root, 25 times the field's area (Chrome 159, 2026-12-07).
+    // This cache holds no caret, which core draws on the finished capture, and
+    // no selection. A scroll that moving one causes arrives as its own event.
+    // Invalidating here followed each typing capture with a full capture of the root, 25 times the field's area (Chrome 159, 2026-12-07).
     if (event.type === 'selectionchange') return
     invalidated()
   }, listeners.signal)

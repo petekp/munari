@@ -1,10 +1,14 @@
 // Proof helpers — page functions the input-region probe installs once its
-// source exists: capture and background-cache counters, and the full capture of the
+// source exists: a page with no caret, capture and background-cache counters, and the full capture of the
 // capture root that style fixtures compare before and after a change.
 // run.mjs passes installProofHelpers to page.evaluate, so it must not close
 // over anything outside itself.
 
 export function installProofHelpers(){
+ // The source draws the page's caret on its capture (decisions.md #140), and the
+ // reference capture has none. With no caret on the page, any pixel that differs
+ // is the capture's own.
+ const noCaret=document.createElement('style');noCaret.textContent='*{caret-color:transparent!important}';document.head.append(noCaret)
  window.regionProofTakeBackgroundCounts=()=>{
   const counts={}
   for(const name of ['Calls','Hits','Preparations','PreparedPaints','Fallbacks','BudgetFallbacks','ViewportFallbacks']){

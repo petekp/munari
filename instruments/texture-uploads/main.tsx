@@ -48,6 +48,7 @@ window.__uploadFixture = fixture
 
 const params = new URLSearchParams(location.search)
 const asked = params.get('resolution') ?? 'auto'
+const field = params.has('field')
 const resolution = asked === 'auto' ? 'auto' : Number(asked)
 
 function Fixture() {
@@ -62,8 +63,8 @@ function Fixture() {
     if (mounted.current) refresh()
     mounted.current = true
   }, [state, refresh])
-  const width = state.big ? 300 : 240
-  const height = state.big ? 180 : 120
+  // A caret's upload sends the whole store, so its case uses a large one.
+  const [width, height] = field ? [1200, 1000] : state.big ? [300, 180] : [240, 120]
   return (
     <SurfaceCanvas
       frameloop="demand"
@@ -75,7 +76,9 @@ function Fixture() {
     >
       <SceneSurface.Root surface={surface}>
         <SceneSurface.HTML size={[width, height]} resolution={resolution}>
-          <div style={{ width, height, background: state.blue ? 'rgb(0,0,255)' : 'rgb(255,0,0)' }} />
+          <div style={{ width, height, background: state.blue ? 'rgb(0,0,255)' : 'rgb(255,0,0)' }}>
+            {field && <input aria-label="Note" defaultValue="note" style={{ width: 600, height: 300, font: '200px Arial' }} />}
+          </div>
         </SceneSurface.HTML>
         <SceneSurface.Mesh scale={[2, 1, 1]} />
       </SceneSurface.Root>

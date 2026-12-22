@@ -123,6 +123,7 @@ export function SurfaceSourceHost({
   const chromeElementRef = useLatest(chromeElement)
   const refreshContentRef = useLatest(refreshContent)
   const releaseContentRef = useLatest(releaseContent)
+  const hostRef = useLatest(root.host)
 
   // Authored size wins; a DOM presentation measures the rest. The default
   // exists so a resident Surface with neither still has a real box to paint
@@ -177,6 +178,10 @@ export function SurfaceSourceHost({
     if (!captureRoot || !store.getState().supported) return
     let created: SurfaceSourceRuntime
     const followsLive = captureEngine().honorsSurfaceLive
+    const reportShown = () => {
+      const view = hostRef.current?.runtime?.canvas
+      if (view && !store.holdsPage()) created.shownOn(view)
+    }
     const chromeElement = () => chromeElementRef.current?.() ?? surfaceChromeElement(captureRoot, adopt !== undefined)
     try {
       created = createSurfaceSourceRuntime({
@@ -191,6 +196,7 @@ export function SurfaceSourceHost({
           setMeasuredChrome({ runtime: created, chrome })
           onChromeRef.current?.(chrome)
         },
+        onUploaded: reportShown,
         chromeElement,
         drawsPad: (chrome) => {
           const drawn = partDrawsPad(store, idRef.current, chrome)
@@ -211,6 +217,8 @@ export function SurfaceSourceHost({
     // Surface.Mesh can declare its draw between the two, before a
     // rasterizing engine starts its first capture.
     const stopPads = subscribePadDrawers(store, created.refreshPad)
+    // A warm-up uploads while the page still shows the content.
+    const stopReporting = store.subscribeHold(reportShown)
     trackParkedPointer(created.source)
     if (carried.current?.root === captureRoot) applyScrollOffsets(carried.current.scrolls)
     carried.current = null
@@ -222,6 +230,7 @@ export function SurfaceSourceHost({
 
     return () => {
       stopPads()
+      stopReporting()
       carried.current = { root: captureRoot, scrolls: readScrollOffsets(captureRoot) }
       setRuntime((current) => (current === created ? null : current))
       // Disposal removes the host from the document, and a focused element
@@ -276,10 +285,12 @@ export function SurfaceSourceHost({
   useEffect(() => {
     if (!host || !runtime) return
     let claim: (() => void) | null = null
-    const unsubscribePaint = runtime.subscribePaint(() => {
+    const wake = () => {
       if (!claim) claim = host.claimWork()
       host.invalidate()
-    })
+    }
+    const unsubscribePaint = runtime.subscribePaint(wake)
+    const unsubscribeRetouches = runtime.source.retouches?.subscribe(wake)
     const release = host.registerTick(() => {
       const working = runtime.frame()
       if (working) {
@@ -292,6 +303,7 @@ export function SurfaceSourceHost({
     })
     return () => {
       unsubscribePaint()
+      unsubscribeRetouches?.()
       release()
       claim?.()
     }

@@ -125,12 +125,12 @@ export const PAST_THE_GAP_MS = 1000
  * hand back the undo. happy-dom has none, and the rasterized source fails a
  * capture it cannot draw.
  */
-export function installRasterContext(onDraw: () => void = () => {}): () => void {
+export function installRasterContext(onDraw: () => void = () => {}, onFill: () => void = () => {}): () => void {
   const real = HTMLCanvasElement.prototype.getContext
-  const context = { drawImage: onDraw, setTransform() {}, clearRect() {} }
+  const context = { drawImage: onDraw, setTransform() {}, clearRect() {}, fillRect: onFill }
   // SAFETY: the real `getContext` is overloaded across every context id and
-  // answers each with a different class. This one answers '2d' with the three
-  // members the raster draw calls, and every other id with null.
+  // answers each with a different class. This one answers '2d' with the members
+  // the raster and caret draws call, and every other id with null.
   HTMLCanvasElement.prototype.getContext = ((id: string) =>
     id === '2d' ? context : null) as typeof real
   return () => {

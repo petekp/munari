@@ -5,7 +5,7 @@ import { createSurfaceStore } from './surfaceHandle'
 import { mountSurfaceHost, resetSurfaceHosts, surfaceHost } from './surfaceHostRegistry'
 import { watchSurfaceValidation } from './surfaceValidation'
 
-const IDLE_RUNTIME = { invalidate() {}, setBusy() {}, viewport: () => null }
+const IDLE_RUNTIME = { invalidate() {}, setBusy() {}, canvas: null, viewport: () => null }
 
 beforeEach(() => {
   vi.useFakeTimers()

@@ -15,6 +15,7 @@ import { isFallbackGpuAdapter } from '../primitives/surface/surfaceSupport'
 import { type Mat4 } from './math'
 import {
   FRAME_UNIFORM_BYTES,
+  rendererCanvases,
   type CachedPipelines,
   type GpuFrameContext,
   type GpuRenderer,
@@ -326,7 +327,7 @@ export async function createGpuRenderer(
     for (const fn of listeners) fn()
   }
 
-  return {
+  const renderer: GpuRenderer = {
     device,
     format,
     isFallbackAdapter,
@@ -528,4 +529,6 @@ export async function createGpuRenderer(
       device.destroy()
     },
   }
+  rendererCanvases.set(renderer, canvas)
+  return renderer
 }

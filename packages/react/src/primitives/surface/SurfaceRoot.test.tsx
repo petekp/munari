@@ -13,7 +13,7 @@ import { SurfaceRootContext } from './surfaceContext'
 import { SurfaceHostContext } from './surfaceHostContext'
 import { createSurfaceHost, mountSurfaceHost, resetSurfaceHosts, type SurfaceHost } from './surfaceHostRegistry'
 
-const IDLE_RUNTIME = { invalidate() {}, setBusy() {}, viewport: () => null }
+const IDLE_RUNTIME = { invalidate() {}, setBusy() {}, canvas: null, viewport: () => null }
 
 afterEach(()=>{resetSurfaceHosts();document.body.innerHTML='';vi.unstubAllGlobals()})
 it('accepts a matching host and refuses a conflicting host inside the scene',()=>{

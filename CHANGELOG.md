@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+### Added
+
+- With snapDOM, a focused text field, textarea or editable element shows its
+  caret in the scene, where the page draws it. The caret blinks without a new
+  capture.
+
 ### Fixed
 
 - A `Surface` mounts in Firefox. In 0.8.0 it threw `CSSUnitValue is not

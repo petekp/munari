@@ -42,6 +42,9 @@
 // a hand-cranked clock, and the beta library that implements the rasterizer
 // for real sits at the package edge, behind its own published entry.
 //
+// A rasterizer draws no text caret, so this source draws one on the finished
+// raster (sourceCaret.ts).
+//
 // Ownership: this module owns change detection, coalescing, pacing, and the
 // parked container. `domTextureSource.ts` owns the canvas and the ledger. The
 // rasterizer owns pixels and nothing else.
@@ -55,6 +58,7 @@ import { drawRaster } from './rasterDraw'
 import { captureWritesFilter, openCaptureWrites } from './captureWrites'
 import { controlsUnchangedSince, withoutRestoredWrites } from './restoredWrites'
 import type { ElementRasterizer } from './rasterizer'
+import { createSourceCaret } from './sourceCaret'
 import {
   adoptContent,
   captureMemoryChosen,
@@ -128,12 +132,14 @@ export function createRasterizedSource(
   let cancelHoverWait: (() => void) | null = null
 
   const host = document.createElement('div')
+  const caret = createSourceCaret(element, clock, () => body)
   const body: CaptureCanvas = createCaptureCanvas(element, width, height, {
     ...options,
     engine,
     requestPaint: onPaintRequested,
     host,
     hidden: 'opacity:0',
+    liftOverlay: (reason) => caret.drawn()?.lift(reason) ?? (() => {}),
   })
   parkAway(host)
   const canvas = body.canvas
@@ -191,6 +197,8 @@ export function createRasterizedSource(
     changesDuringPaint = 0
     lastStartedAt = clock.now()
     const read = body.beginRead()
+    caret.load()
+    caret.drawn()?.read()
     // Read the box HERE. It is the box this raster holds, however far it has
     // moved by the time the answer lands, and the receipt has to say so.
     const box = body.size()
@@ -211,6 +219,7 @@ export function createRasterizedSource(
       endCaptureWrites()
       // The store's storage is fixed by its first draw (domTextureSource.ts).
       await captureMemoryChosen()
+      await caret.loaded()
       if (disposed) return
       // A pad set while the raster was made leaves a raster cut for the old
       // pad. Measured 2026-12-06, Chrome, dpr 1: the first padded capture drew
@@ -221,7 +230,9 @@ export function createRasterizedSource(
         return
       }
       pixelsRetained = false
+      caret.drawn()?.forget()
       drawn = drawRaster(body, image, { origin: [padX * scaleX, padY * scaleY], pitch: [scaleX, scaleY] })
+      caret.drawn()?.land(drawn)
       rasteredStore = askedFor[0] === canvas.width && askedFor[1] === canvas.height ? askedFor : [0, 0]
     } catch (cause) {
       if (!disposed) body.failPaint(cause, pixelsRetained)
@@ -347,7 +358,9 @@ export function createRasterizedSource(
     characterDataOldValue: true,
   })
   const listeners = new AbortController()
-  listenForRepaintSignals(element, request, listeners.signal)
+  listenForRepaintSignals(element, (event) => {
+    if (event.type !== 'selectionchange' || !caret.drawn()?.onlyMoved()) request()
+  }, listeners.signal)
   for (const event of ['pointerover', 'pointerout'] as const) {
     element.addEventListener(event, hoverChanged, { capture: true, signal: listeners.signal })
   }
@@ -363,6 +376,7 @@ export function createRasterizedSource(
     // `run` draws the finished image and counts the paint in one task.
     drawTrailsPaint: false,
     drawsBrowserPaint: false,
+    retouches: caret.retouches,
     setHostPainted: (painted) => {
       host.style.opacity = painted ? '1' : '0'
     },
@@ -388,7 +402,14 @@ export function createRasterizedSource(
         }
       }
     },
-    hearInput: input.hear,
+    hearInput: (root) => {
+      const stopHearing = input.hear(root)
+      const stopFollowing = caret.retouches.follow(root)
+      return () => {
+        stopHearing()
+        stopFollowing()
+      }
+    },
     scale: body.scale,
     rasterScale: body.rasterScale,
     size: body.size,
@@ -419,6 +440,7 @@ export function createRasterizedSource(
       observer.disconnect()
       listeners.abort()
       stopHearingElement()
+      caret.dispose()
       host.remove()
       // Release the subtree unparented, exactly as it arrived — the same
       // adopt/dispose invertibility the native engine keeps (decisions.md #13).

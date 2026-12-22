@@ -7,7 +7,7 @@ import { mountSurfaceHost, surfaceHost, resetSurfaceHosts } from './surfaceHostR
 import { SurfaceRoot } from './SurfaceRoot'
 import { useSurfaceRoot } from './surfaceContext'
 
-const IDLE_RUNTIME = { invalidate() {}, setBusy() {}, viewport: () => null }
+const IDLE_RUNTIME = { invalidate() {}, setBusy() {}, canvas: null, viewport: () => null }
 
 function PageDeclaration() {
   const { store } = useSurfaceRoot('PageDeclaration')

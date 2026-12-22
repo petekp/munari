@@ -20,6 +20,29 @@ import type { DomPaintReceipt } from './domPaintReceipt'
 export type { DomPaintReceipt } from './domPaintReceipt'
 
 /**
+ * Pixels a source changes on its finished capture, with no new paint: a text
+ * caret that moves or blinks. The paint, its count and its receipt stay as
+ * they are, so a handoff's evidence does not move with a caret.
+ */
+export interface SourceRetouches {
+  /** Moves with every change. An uploader compares it as it does `paintCount()`. */
+  readonly count: () => number
+  /** Called when a change needs a frame to show it. */
+  readonly subscribe: (listener: () => void) => () => void
+  /**
+   * A renderer drew the canvas's present pixels, on `view` where it knows its
+   * own canvas. The caret's next blink waits for this, so content nothing
+   * draws runs no timer.
+   */
+  readonly shown: (view?: Element) => void
+  /**
+   * Draw the caret of `root`, a live node on the page, where the copy of it
+   * inside `element` stands. Returns the release.
+   */
+  readonly follow: (root: HTMLElement) => () => void
+}
+
+/**
  * One live DOM subtree, its pixels, and the node the engine parks it in.
  *
  * Every field here is engine-neutral. Nothing above this contract asks
@@ -73,6 +96,8 @@ export interface DomTextureSource {
    * again (measured 2026-09-29, decisions.md #60).
    */
   readonly drawTrailsPaint: boolean
+  /** Absent from an engine whose every pixel arrives with a paint. */
+  readonly retouches?: SourceRetouches
   /**
    * True when `canvas` shows the browser's own paint of the parked subtree,
    * so paint the DOM does not hold, such as `::selection` or a CSS Custom

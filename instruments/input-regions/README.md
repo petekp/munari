@@ -36,7 +36,9 @@ disposal without a late paint. Deliberate decode and cache-draw failures check
 recovery without publishing a partial image. Repeated edits must exercise actual
 SVG reuse, with no full capture. A caret or selection moved with the arrow keys
 must take no capture, because snapDOM draws neither; the pixels must still
-match a fresh full capture. CPU direct text cases require actual Canvas draws
+match a fresh full capture. The source draws the page's caret on its own capture
+(decisions.md #140), so the probe hides the caret on the page with
+`caret-color: transparent`. CPU direct text cases require actual Canvas draws
 with no upstream capture or SVG value decode. Trusted complete-value edits cover `JY 1Op` and
 punctuation after a different seed has passed the pixel check. Failed direct
 drawing must leave the published source intact. Refresh and disposal during

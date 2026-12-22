@@ -46,6 +46,8 @@ export type RasterListener = (scene: Object3D, camera: Camera, target: RenderTar
  * is called through a null check — a registration can outlive a renderer.
  */
 export interface SurfaceHostRuntime {
+  /** Null for a runtime that draws to no canvas. */
+  readonly canvas: HTMLCanvasElement | null
   invalidate(): void
   /** The canvas's client rect as it stands now, its pixel ratio and its camera's calibrated distance. */
   viewport(): CanvasViewport | null

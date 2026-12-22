@@ -189,10 +189,14 @@ export function createSurfaceRuntime<T>(id: string, inputs: SurfaceRenderInputs<
     surface.gpu.upload.lastPaint = -1
     surface.gpu.upload.extraUploads = 0
     surface.copy?.boxes.restart()
-    const unsubPaint = source.subscribePaint(() => {
+    const drawOnce = () => {
       const wake = host.claimWork()
       queueMicrotask(wake)
-    })
+    }
+    const unsubPaint = source.subscribePaint(drawOnce)
+    const unsubRetouches = source.retouches?.subscribe(drawOnce)
+    // The content stays on the page while a copy of it warms the capture root.
+    const unfollow = p0.liveRoot && source.retouches?.follow(p0.liveRoot)
     const unsubReady = host.onReady(setupGpu)
 
     const token = tokenSeq++
@@ -206,6 +210,8 @@ export function createSurfaceRuntime<T>(id: string, inputs: SurfaceRenderInputs<
       unregHost()
       unsubReady()
       unsubPaint()
+      unsubRetouches?.()
+      unfollow?.()
       releaseWorkClaim()
       surface.setFrameClaim(false)
       resourceHost = null
@@ -409,6 +415,8 @@ export function createSurfaceRuntime<T>(id: string, inputs: SurfaceRenderInputs<
       }
       const { engine, gpu: { tex } } = surface
       if (!shown || !engine || !tex || acquiredEpoch === null) return
+      const { canvas } = surface.inputs.host
+      if (canvas && receipt.colorWritten && receipt.triangles > 0) surface.source?.retouches?.shown(canvas)
       engine.recordSampledDraw(surface, acquiredEpoch, tex, receipt)
       if (surface.mounted) surface.reconcileWorkClaim()
     },

@@ -26,7 +26,7 @@ const runtime = (): RecordingRuntime => {
     setBusy: (busy) => {
       record.busy.push(busy)
     },
-    viewport: () => null,
+    canvas: null, viewport: () => null,
   }
   return record
 }

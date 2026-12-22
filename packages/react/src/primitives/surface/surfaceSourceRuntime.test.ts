@@ -6,8 +6,10 @@
 
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import * as THREE from 'three'
-import { createRasterizedSource, setCaptureEngine, type CaptureEngine } from '@munari/core'
+import { createRasterizedSource, setCaptureEngine, type CaptureEngine, type DomTextureSource } from '@munari/core'
 import { createSurfaceSourceRuntime, paintFillsStore } from './surfaceSourceRuntime'
+
+type SourceRetouches = NonNullable<DomTextureSource['retouches']>
 
 interface TrialCanvas extends HTMLCanvasElement {
   requestPaint: () => void
@@ -178,16 +180,20 @@ describe('uploads after one paint', () => {
     runtime.dispose()
   })
 
-  it('uploads once when the image was drawn before the paint was counted', async () => {
+  const drain = async () => {
+    for (let i = 0; i < 6; i++) await Promise.resolve()
+  }
+
+  const rasterEngine = (retouches?: SourceRetouches): CaptureEngine => {
     // Every reading is later than the gap the engine leaves between captures.
     let now = 0
-    const engine: CaptureEngine = {
+    return {
       name: 'snapdom',
       native: false,
       honorsSurfaceLive: false,
       available: () => true,
-      createSource: (content, width, height, sourceOptions) =>
-        createRasterizedSource(
+      createSource: (content, width, height, sourceOptions) => {
+        const source = createRasterizedSource(
           () => Promise.resolve(document.createElement('canvas')),
           'snapdom',
           content,
@@ -195,13 +201,15 @@ describe('uploads after one paint', () => {
           height,
           sourceOptions,
           { now: () => (now += 1000), wait: () => () => {} },
-        ),
+        )
+        return retouches ? { ...source, retouches } : source
+      },
       refusal: 'fake-raster needs a document',
     }
-    const drain = async () => {
-      for (let i = 0; i < 6; i++) await Promise.resolve()
-    }
-    setCaptureEngine(engine)
+  }
+
+  it('uploads once when the image was drawn before the paint was counted', async () => {
+    setCaptureEngine(rasterEngine())
     const runtime = createSurfaceSourceRuntime({ ...options, content: document.createElement('div') })
     try {
       await drain()
@@ -218,6 +226,38 @@ describe('uploads after one paint', () => {
       runtime.frame()
       expect(texture.version).toBe(version + 1)
       expect(runtime.frame()).toBe(false)
+      expect(texture.version).toBe(version + 1)
+    } finally {
+      runtime.dispose()
+      setCaptureEngine(null)
+    }
+  })
+
+  it('uploads a retouch once, asks for no further frame, and reports it shown only after a draw holds it', async () => {
+    let count = 0
+    const shown = vi.fn()
+    setCaptureEngine(rasterEngine({ count: () => count, subscribe: () => () => {}, shown, follow: () => () => {} }))
+    const runtime = createSurfaceSourceRuntime({ ...options, content: document.createElement('div') })
+    try {
+      await drain()
+      rest(runtime)
+      await drain()
+      rest(runtime)
+      const texture = runtime.texture()
+      if (!texture) throw new Error('the runtime has no texture')
+      texture.onUpdate?.(texture)
+      const version = texture.version
+      const view = document.createElement('canvas')
+
+      count += 1
+      expect(runtime.frame()).toBe(false)
+      expect(texture.version).toBe(version + 1)
+      runtime.shownOn(view)
+      expect(shown).not.toHaveBeenCalled()
+      texture.onUpdate?.(texture)
+      runtime.shownOn(view)
+      expect(shown).toHaveBeenCalledWith(view)
+      runtime.frame()
       expect(texture.version).toBe(version + 1)
     } finally {
       runtime.dispose()

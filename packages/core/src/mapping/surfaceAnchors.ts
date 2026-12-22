@@ -206,7 +206,7 @@ function planarScale(value: string): readonly [number, number] | null {
 }
 
 /** A computed `scale` as x and y factors, or null when either is not positive. */
-function individualScale(value: string): readonly [number, number] | null {
+export function individualScale(value: string): readonly [number, number] | null {
   const text = value.trim()
   if (text === '' || text === 'none') return [1, 1]
   const factors = text.split(/\s+/).map((part) => part.endsWith('%') ? Number.parseFloat(part) / 100 : Number(part))

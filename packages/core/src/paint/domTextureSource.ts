@@ -184,6 +184,12 @@ export interface CaptureCanvasOptions extends DomTextureSourceOptions {
    * so an engine never has to notice a re-cut for itself.
    */
   requestPaint: (reason: PaintReason) => void
+  /**
+   * Called before a re-cut moves a painted store. Takes off what the engine
+   * drew over its raster, so the carry does not resample it, and returns what
+   * draws it again.
+   */
+  liftOverlay?: (reason: PaintReason) => () => void
 }
 
 // The old binding settle counted 8 still frames: 67 ms at 120 Hz, 133 ms at
@@ -289,9 +295,11 @@ export function createCaptureCanvas(
       // Only a painted canvas has a raster to carry; asking an unpainted one
       // for its context would fix its storage before the first draw.
       const target = fresh()
+      const layOverlay = hasPixels ? options.liftOverlay?.(reason) : undefined
       const carried = hasPixels && carryRaster(canvas, w, h, placement, target)
       if (!carried) [canvas.width, canvas.height] = [w, h]
       placement = target
+      layOverlay?.()
     }
     lay()
     for (const listener of [...recutSubscribers]) listener()
