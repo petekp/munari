@@ -3,11 +3,11 @@
 // CHROME_OVER_CANVAS_FAULT serves one binding's pointer gate without its
 // question about what the browser paints at the pressed point
 // (sourcePatches.mjs), so the canvas counts itself topmost under page UI. Each
-// fault must fail that binding's three presses on the overlapping button, and
+// fault must fail that binding's four presses on the overlapping button, and
 // no other case.
 
 const BINDING_NAMES = { three: 'three.js', gpu: '/gpu' }
-const OVERLAP_CASES = ['mouse rested on the button', 'press with no earlier move', 'touch tap']
+const OVERLAP_CASES = ['mouse rested on the button', 'press with no earlier move', 'touch tap', 'press after a Surface click']
 const CONTROL_CASES = ['button clear of the Surface', 'click in the Surface content']
 
 const casesOn = (binding, cases) => cases.map((name) => `${name}, ${BINDING_NAMES[binding]}`)

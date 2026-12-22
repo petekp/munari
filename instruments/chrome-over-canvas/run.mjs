@@ -80,6 +80,7 @@ const CASES = [
   { name: 'mouse rested on the button', button: 'overlap', input: 'rested', overSurface: true },
   { name: 'press with no earlier move', button: 'overlap', input: 'cold', overSurface: true },
   { name: 'touch tap', button: 'overlap', input: 'touch', overSurface: true },
+  { name: 'press after a Surface click', button: 'overlap', input: 'rested', overSurface: true, afterSurfaceClick: true },
   { name: 'button clear of the Surface', button: 'clear', input: 'rested', overSurface: false },
 ]
 
@@ -130,40 +131,48 @@ async function proveOverlap(browser, url, { button, input, overSurface }) {
   })
 }
 
-async function pressPageButton(browser, url, { button, input, overSurface }) {
+/** Where the Surface shows its content button: BOX plus the button's place in it (main.tsx). */
+const CONTENT_POINT = { x: 140, y: 140 }
+
+async function clickContent(page) {
+  await page.mouse.move(CONTENT_POINT.x, CONTENT_POINT.y)
+  await page.waitForFunction(({ x, y }) => document.elementFromPoint(x, y)?.tagName === 'CANVAS', { timeout: WAIT_MS }, CONTENT_POINT)
+  await page.mouse.down()
+  await page.mouse.up()
+  await settle(page, () => window.__chrome.contentClicks > 0)
+  const clicks = await page.evaluate(() => window.__chrome.contentClicks)
+  if (clicks !== 1) throw new Error(`the content button counted ${clicks} clicks through the scene, not 1`)
+}
+
+const surfaceHeard = (page) =>
+  page.evaluate(() => ({ presses: window.__chrome.surfacePresses, clicks: window.__chrome.surfaceClicks }))
+
+async function pressPageButton(browser, url, { button, input, overSurface, afterSurfaceClick }) {
   await proveOverlap(browser, url, { button, input, overSurface })
   await withPage(browser, url, input, async (page) => {
     const point = await centerOf(page, button)
+    if (afterSurfaceClick) await clickContent(page)
+    const earlier = await surfaceHeard(page)
     const before = await page.evaluate(({ id, x, y }) => ({
       onTop: document.elementFromPoint(x, y)?.id === id,
       canvasClear: document.querySelector('canvas')?.style.pointerEvents === 'none',
     }), { id: button, ...point })
     if (!before.onTop) throw new Error('apparatus: the button is not what elementFromPoint returns at its centre')
-    if (!before.canvasClear) throw new Error('apparatus: the canvas was taking the pointer before any input')
+    if (!afterSurfaceClick && !before.canvasClear) throw new Error('apparatus: the canvas was taking the pointer before any input')
     await INPUTS[input].send(page, point, true)
     await settle(page, (name) => window.__chrome.heard[name].includes('click'), button)
-    const { heard, surfaceClicks } = await page.evaluate((name) => ({
-      heard: window.__chrome.heard[name],
-      surfaceClicks: window.__chrome.surfaceClicks,
-    }), button)
-    const record = `the button heard [${heard.join(' ')}] and the Surface counted ${surfaceClicks} click(s)`
-    if (surfaceClicks > 0) throw new Error(`the Surface took the press: ${record}`)
+    const heard = await page.evaluate((name) => window.__chrome.heard[name], button)
+    const now = await surfaceHeard(page)
+    const presses = now.presses - earlier.presses
+    const clicks = now.clicks - earlier.clicks
+    const record = `the button heard [${heard.join(' ')}] and the Surface ${presses} press(es) and ${clicks} click(s)`
+    if (presses > 0 || clicks > 0) throw new Error(`the Surface took the press: ${record}`)
     if (heard.join(' ') !== INPUTS[input].expected.join(' ')) throw new Error(record)
   })
 }
 
 async function pressContent(browser, url) {
-  await withPage(browser, url, 'rested', async (page) => {
-    // Where the Surface shows its content button: BOX plus the button's place in it (main.tsx).
-    const point = { x: 140, y: 140 }
-    await page.mouse.move(point.x, point.y)
-    await page.waitForFunction(({ x, y }) => document.elementFromPoint(x, y)?.tagName === 'CANVAS', { timeout: WAIT_MS }, point)
-    await page.mouse.down()
-    await page.mouse.up()
-    await settle(page, () => window.__chrome.contentClicks > 0)
-    const clicks = await page.evaluate(() => window.__chrome.contentClicks)
-    if (clicks !== 1) throw new Error(`the content button counted ${clicks} clicks through the scene, not 1`)
-  })
+  await withPage(browser, url, 'rested', clickContent)
 }
 
 if (!chromePath) skip('no Chrome executable found (set CHROME_PATH)')

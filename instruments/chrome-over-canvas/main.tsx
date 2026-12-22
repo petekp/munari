@@ -22,13 +22,15 @@ const PAGE_BUTTONS = {
 const PRESS_EVENTS = ['pointermove', 'pointerdown', 'mousedown', 'pointerup', 'mouseup', 'click'] as const
 
 /** Trusted press events each page button heard, in order. */
-const heard: Record<keyof typeof PAGE_BUTTONS, string[]> = { overlap: [], clear: [] }
+const heard = { overlap: new Array<string>(), clear: new Array<string>() }
 
 const chrome = {
   presentation: 'waiting',
   /** Clicks anywhere on the Surface's content, by any route. */
   surfaceClicks: 0,
   contentClicks: 0,
+  /** Presses that began on the Surface's content, by any route. */
+  surfacePresses: 0,
   heard,
   /** Set one frame after a page button first hears the mouse move over it. */
   rested: false,
@@ -64,7 +66,7 @@ function present(presentation: SurfacePresentation) {
 
 function App() {
   const content = (
-    <div onClick={() => { chrome.surfaceClicks++ }} style={{ position: 'relative', width: BOX.width, height: BOX.height, background: '#e8e8f0' }}>
+    <div onPointerDown={() => { chrome.surfacePresses++ }} onClick={() => { chrome.surfaceClicks++ }} style={{ position: 'relative', width: BOX.width, height: BOX.height, background: '#e8e8f0' }}>
       <button id="content" style={{ position: 'absolute', left: 20, top: 50, width: 120, height: 60 }} onClick={() => { chrome.contentClicks++ }}>
         content
       </button>
