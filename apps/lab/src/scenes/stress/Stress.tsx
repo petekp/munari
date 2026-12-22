@@ -116,6 +116,22 @@ function checksSummary(result: StressSectionResult): string {
   return `${total} checks`
 }
 
+function pageVisible(): Promise<void> {
+  if (!document.hidden) return Promise.resolve()
+  return new Promise((resolve) => document.addEventListener('visibilitychange', () => resolve(), { once: true }))
+}
+
+/** Waits until the library holds nothing for the unmounted section, and returns what is left at the limit. */
+async function waitForCleanup(host: HTMLElement) {
+  const deadline = performance.now() + CLEANUP_LIMIT_MS
+  let leftovers = readLeftovers(host)
+  while (!leftoversClear(leftovers) && performance.now() < deadline) {
+    await new Promise((resolve) => requestAnimationFrame(resolve))
+    leftovers = readLeftovers(host)
+  }
+  return leftovers
+}
+
 const tallEnough = window.matchMedia(`(min-height: ${MIN_WINDOW_HEIGHT}px)`)
 
 function useTallEnough(): boolean {
@@ -140,7 +156,8 @@ export function StressApp() {
   const probe = useProbe(engine)
   const adapter = useMemo(() => readStressAdapter(), [])
 
-  const runSection = useCallback(async (section: StressSection, level: number): Promise<StressSectionResult> => {
+  /** Runs a section once. Null when the page was hidden meanwhile, which leaves nothing to judge. */
+  const attemptSection = useCallback(async (section: StressSection, level: number): Promise<StressSectionResult | null> => {
     const started = performance.now()
     if (!section.engines.includes(engine)) {
       return { id: section.id, verdict: 'skip', checks: [], notes: [], durationMs: 0, frames: { frames: 0, longestGapMs: 0, p95GapMs: 0 }, skipped: `runs on ${section.engines.join(' or ')}; this document captures with ${engine}` }
@@ -155,6 +172,14 @@ export function StressApp() {
     const controller = new AbortController()
     const stopFrames = recordFrames()
     let finished = false
+    let wasHidden = false
+    let endSection = () => {}
+    const onVisibilityChange = () => {
+      if (!document.hidden) return
+      wasHidden = true
+      endSection()
+    }
+    document.addEventListener('visibilitychange', onVisibilityChange)
     let declared: readonly string[] = []
     try {
       const loaded = await section.load()
@@ -163,9 +188,11 @@ export function StressApp() {
       const ctx = createContext({ pressure: level, signal: controller.signal, engine, adapter: await adapter, checks, notes })
       const ended = new Promise<void>((resolve) => {
         const timer = setTimeout(resolve, section.limitMs)
-        const finish = () => { finished = true; clearTimeout(timer); resolve() }
+        endSection = () => { clearTimeout(timer); resolve() }
+        const finish = () => { finished = true; endSection() }
         setMounted({ id: section.id, Fixture, props: { ctx, finish }, onError: (error) => { errors.push(error.message); finish() } })
       })
+      if (wasHidden) endSection()
       await ended
     } catch (error) {
       errors.push(error instanceof Error ? error.message : String(error))
@@ -177,14 +204,15 @@ export function StressApp() {
     if (!finished) checks.push({ name: 'finishes inside its limit', outcome: 'fail', detail: `still running after ${formatMs(section.limitMs)}` })
     checks.push({ name: 'no uncaught error', outcome: errors.length === 0 ? 'pass' : 'fail', detail: errors.length === 0 ? 'none' : errors.slice(0, 3).join(' | ') })
     const hostElement = host.current
-    let leftovers = hostElement ? readLeftovers(hostElement) : null
-    const deadline = performance.now() + CLEANUP_LIMIT_MS
-    while (hostElement && leftovers && !leftoversClear(leftovers) && performance.now() < deadline) {
-      await new Promise((resolve) => requestAnimationFrame(resolve))
-      leftovers = readLeftovers(hostElement)
-    }
+    const leftovers = hostElement ? await waitForCleanup(hostElement) : null
     window.removeEventListener('error', onWindowError)
     window.removeEventListener('unhandledrejection', onRejection)
+    document.removeEventListener('visibilitychange', onVisibilityChange)
+    if (wasHidden) {
+      await pageVisible()
+      if (hostElement) await waitForCleanup(hostElement)
+      return null
+    }
     checks.push({
       name: 'leaves nothing behind',
       outcome: leftovers !== null && leftoversClear(leftovers) ? 'pass' : 'fail',
@@ -195,6 +223,17 @@ export function StressApp() {
     }
     return { id: section.id, verdict: sectionVerdict(checks), checks, notes, durationMs: performance.now() - started, frames, skipped: null }
   }, [adapter, engine])
+
+  // Chrome draws no frames for a hidden page, so a section hidden partway would
+  // run out of time on a working library.
+  const runSection = useCallback(async (section: StressSection, level: number): Promise<StressSectionResult> => {
+    let result: StressSectionResult | null = null
+    while (result === null) {
+      await pageVisible()
+      result = await attemptSection(section, level)
+    }
+    return result
+  }, [attemptSection])
 
   const runAll = useCallback(async (level: number) => {
     if (runningRef.current) return []
