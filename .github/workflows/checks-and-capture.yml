@@ -325,6 +325,31 @@ jobs:
           if [ -n "$failed" ]; then echo "::error::probe:lift-cover failed under:$failed"; exit 1; fi
       - *upload-gate-results
 
+  # gate:other-browsers, the one check that runs outside Chrome: Playwright's
+  # Firefox and WebKit, at the versions the locked playwright-core names.
+  other-browsers:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - name: Install Playwright's Firefox and WebKit
+        id: setup
+        run: npx --no -- playwright-core install --with-deps firefox webkit
+      - name: gate:other-browsers
+        run: node instruments/ci/attempts.mjs -- npm run gate:other-browsers
+      - name: gate:fault -- other-browsers typed-om-assumed
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+        run: node instruments/ci/attempts.mjs --once --minutes 5 -- npm run gate:fault -- other-browsers typed-om-assumed
+      - name: gate:fault -- other-browsers relay-loses-click
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+        run: node instruments/ci/attempts.mjs --once --minutes 5 -- npm run gate:fault -- other-browsers relay-loses-click
+      - *upload-gate-results
+
   # The one check branch protection requires from this workflow. It waits on
   # every job (instruments/ci/wiring.test.ts checks the list) and runs even
   # when one failed or the run was cancelled. It fails unless each job
@@ -332,7 +357,7 @@ jobs:
   # passing. It merges the jobs' gate results into one results.json.
   required:
     name: checks-and-capture result
-    needs: [checks, consumer-node22, payload-budget, paired-capture, handoff-fidelity, lift-cover, lift-cover-cases]
+    needs: [checks, consumer-node22, payload-budget, paired-capture, handoff-fidelity, lift-cover, lift-cover-cases, other-browsers]
     if: ${{ always() }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
