@@ -2,16 +2,40 @@
 
 ## Unreleased
 
+## 0.8.1 — 2026-12-22
+
+**A `Surface` mounts again in Firefox 160 and older, which includes the current
+extended support release (ESR). A press on content in the scene now moves focus
+and counts its click as it does on the page.** No export changed since 0.8.0.
+
 ### Added
 
 - With snapDOM, a focused text field, textarea or editable element shows its
   caret in the scene, where the page draws it. The caret blinks without a new
-  capture.
+  capture. Its code, about 4 KB gzipped, loads when text first takes focus.
 
 ### Fixed
 
-- A `Surface` mounts in Firefox. In 0.8.0 it threw `CSSUnitValue is not
-  defined`, and React unmounted the app up to its nearest error boundary.
+- A `Surface` mounts in Firefox 160 and older. In 0.8.0 it threw `CSSUnitValue
+  is not defined` there, and React unmounted the app up to its nearest error
+  boundary. Firefox 161 added that class, so later versions were not affected.
+- A click that spans the end of a landing counts. The Surface now stays in
+  the scene until the press ends. A click sent just after a landing on a
+  three.js canvas also reaches the page.
+- A press in the scene moves focus when the mouse goes down, as on the page.
+  It respects a prevented `pointerdown` or `mousedown`, and pressing a label
+  focuses its control.
+- A click in the scene no longer runs handlers on a disabled button or
+  changes a disabled checkbox.
+- On an `ElementSurface` and in element capture, `copyBehind` is `true` from
+  the moment the element changes until the scene draws the new copy. It could
+  stay `false` while the old copy was on screen, or stay `true` after the new
+  one was drawn.
+- On a three.js canvas, a material that changes its shader several times in a
+  second keeps its last finished look while a new one builds. It could
+  disappear for a few frames.
+- snapDOM captures leave out content that Munari does not copy, such as an
+  iframe or a custom element. Cloning it could run its code again.
 
 ## 0.8.0 — 2026-12-20
 
@@ -262,4 +286,4 @@ on `@petepetrash/munari/advanced`).
 - Re-baselined payload budgets in `instruments/payload/budgets.json` for
   `gpuSurface`, `lazyCanvas`, and `surface`.
 
-Releases 0.6.0 to 0.6.2 are in [docs/changelog-0.6.md](https://github.com/petekp/munari/blob/v0.8.0/docs/changelog-0.6.md), release 0.5.0 is in [docs/changelog-0.5.md](https://github.com/petekp/munari/blob/v0.8.0/docs/changelog-0.5.md), and releases 0.4.1 and earlier are in [docs/changelog-0.4-and-earlier.md](https://github.com/petekp/munari/blob/v0.8.0/docs/changelog-0.4-and-earlier.md).
+Releases 0.6.0 to 0.6.2 are in [docs/changelog-0.6.md](https://github.com/petekp/munari/blob/v0.8.1/docs/changelog-0.6.md), release 0.5.0 is in [docs/changelog-0.5.md](https://github.com/petekp/munari/blob/v0.8.1/docs/changelog-0.5.md), and releases 0.4.1 and earlier are in [docs/changelog-0.4-and-earlier.md](https://github.com/petekp/munari/blob/v0.8.1/docs/changelog-0.4-and-earlier.md).
