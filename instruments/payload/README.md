@@ -45,7 +45,7 @@ every commit the push added.
 
 Every CI run saves its measured sizes as the artifact `payload-sizes-<sha>`
 for 90 days, and CI's gate reads the base's sizes from that artifact through
-`gh`. When no saved sizes serve, the gate checks out the base in a temporary
+`gh`: it downloads the artifact's zip by id and reads it with `unzip`. When no saved sizes serve, the gate checks out the base in a temporary
 worktree, installs and builds it, and measures it. That happens when the
 base's own run has not finished, was made before CI saved sizes, or measured
 on another Node major. When neither gives sizes, the gate fails. The first

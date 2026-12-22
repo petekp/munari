@@ -16,7 +16,7 @@
 // run's sizes; this module finds a base's sizes; budget.ts judges them.
 
 import { spawnSync, type SpawnSyncOptions } from 'node:child_process'
-import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { closeSync, mkdtempSync, openSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { parseSavedSizes, savedSizesProblem, type Sizes } from './budget.ts'
@@ -26,12 +26,14 @@ import { measureEntries } from './measure.ts'
 const savedSizesName = (commit: string) => `payload-sizes-${commit}`
 /** The file inside that artifact. */
 const SAVED_SIZES_FILE = 'sizes.json'
+/** Info-ZIP's exit status when the archive holds no file of the asked name. */
+const UNZIP_NO_SUCH_FILE = 11
 
 function run(command: string, args: readonly string[], options: SpawnSyncOptions = {}) {
   const result = spawnSync(command, args, { encoding: 'utf8', ...options })
   const output = `${String(result.stderr ?? '')}${String(result.stdout ?? '')}`.trim()
   if (result.error) return { ok: false, stdout: '', problem: `${command} could not start: ${result.error.message}` }
-  if (result.status !== 0) return { ok: false, stdout: '', problem: `${command} ${args.join(' ')} exited ${result.status}${output ? `: ${output.split('\n').slice(-3).join(' ')}` : ''}` }
+  if (result.status !== 0) return { ok: false, status: result.status, stdout: '', problem: `${command} ${args.join(' ')} exited ${result.status}${output ? `: ${output.split('\n').slice(-3).join(' ')}` : ''}` }
   return { ok: true, stdout: String(result.stdout ?? ''), problem: '' }
 }
 
@@ -67,7 +69,7 @@ export type BaseSizes =
   | { readonly found: false; readonly problem: string }
 
 interface ArtifactList {
-  readonly artifacts?: readonly { readonly expired?: boolean; readonly workflow_run?: { readonly id?: number } }[]
+  readonly artifacts?: readonly { readonly id?: number; readonly expired?: boolean; readonly workflow_run?: { readonly id?: number } }[]
 }
 
 function readArtifactList(text: string): ArtifactList | null {
@@ -79,9 +81,23 @@ function readArtifactList(text: string): ArtifactList | null {
   }
 }
 
-function readSavedSizes(file: string) {
+/**
+ * Downloads an artifact's zip by the id its listing gave. `gh run download
+ * --name` lists the run's artifacts again, and that list missed one uploaded
+ * seconds before (CI run 50941052196, 2026-12-21).
+ */
+function downloadArtifact(repo: string, id: number, zip: string) {
+  const out = openSync(zip, 'w')
   try {
-    return parseSavedSizes(readFileSync(file, 'utf8'))
+    return run('gh', ['api', `repos/{owner}/{repo}/actions/artifacts/${id}/zip`], { cwd: repo, stdio: ['ignore', out, 'pipe'] })
+  } finally {
+    closeSync(out)
+  }
+}
+
+function readSavedSizes(text: string) {
+  try {
+    return parseSavedSizes(text)
   } catch (error) {
     return { unreadable: error instanceof Error ? error.message : String(error) }
   }
@@ -94,15 +110,18 @@ function savedSizes(repo: string, commit: string, runningNode: string, runningPl
   if (!listed.ok) return { found: false, problem: `could not list saved sizes: ${listed.problem}` }
   const list = readArtifactList(listed.stdout)
   if (list === null) return { found: false, problem: 'gh returned an artifact list that does not parse' }
-  const runId = list.artifacts?.find((artifact) => artifact.expired === false && artifact.workflow_run?.id !== undefined)?.workflow_run?.id
-  if (runId === undefined) return { found: false, problem: `no CI run saved ${name}` }
+  const found = list.artifacts?.find((artifact) => artifact.expired === false && artifact.id !== undefined && artifact.workflow_run?.id !== undefined)
+  const runId = found?.workflow_run?.id
+  if (found?.id === undefined || runId === undefined) return { found: false, problem: `no CI run saved ${name}` }
   const folder = mkdtempSync(join(tmpdir(), 'munari-payload-saved-'))
   try {
-    const downloaded = run('gh', ['run', 'download', String(runId), '--name', name, '--dir', folder], { cwd: repo })
+    const zip = join(folder, 'artifact.zip')
+    const downloaded = downloadArtifact(repo, found.id, zip)
     if (!downloaded.ok) return { found: false, problem: `could not download ${name} from run ${runId}: ${downloaded.problem}` }
-    const file = join(folder, SAVED_SIZES_FILE)
-    if (!existsSync(file)) return { found: false, problem: `${name} from run ${runId} holds no ${SAVED_SIZES_FILE}` }
-    const saved = readSavedSizes(file)
+    const unpacked = run('unzip', ['-p', zip, SAVED_SIZES_FILE])
+    if (unpacked.status === UNZIP_NO_SUCH_FILE) return { found: false, problem: `${name} from run ${runId} holds no ${SAVED_SIZES_FILE}` }
+    if (!unpacked.ok) return { found: false, problem: `could not unpack ${name} from run ${runId}: ${unpacked.problem}` }
+    const saved = readSavedSizes(unpacked.stdout)
     if ('unreadable' in saved) return { found: false, problem: `${name} from run ${runId} does not parse: ${saved.unreadable}` }
     const problem = savedSizesProblem(saved, commit, runningNode, runningPlatform)
     if (problem) return { found: false, problem: `${name} from run ${runId} does not serve: ${problem}` }
