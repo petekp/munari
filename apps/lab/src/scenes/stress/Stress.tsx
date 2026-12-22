@@ -17,7 +17,7 @@
 
 import { Component, useCallback, useEffect, useMemo, useRef, useState, type ComponentType, type ReactNode } from 'react'
 import { captureEngine, supportsCapture } from '@petepetrash/munari/gpu'
-import { Button, Slider, Status, type CaptureStatus } from '../../components/system'
+import { Button, Slider, Status, TextButton, type CaptureStatus } from '../../components/system'
 import { STRESS_SECTIONS } from './stressSections'
 import {
   createContext, declaredChecks, leftoversClear, readLeftovers, readStressAdapter, recordFrames, sectionVerdict,
@@ -105,12 +105,14 @@ const STATE_LABELS = {
 const OUTCOME_ORDER = { fail: 0, unverified: 1, pass: 2 } satisfies Record<StressCheckOutcome, number>
 const OUTCOME_LABELS = { fail: 'Failed', unverified: 'Not checked', pass: 'Passed' } satisfies Record<StressCheckOutcome, string>
 
-function checksSummary(checks: readonly StressCheck[]): string {
-  const failed = checks.filter((check) => check.outcome === 'fail').length
-  const unverified = checks.filter((check) => check.outcome === 'unverified').length
-  if (failed > 0) return `${failed} of ${checks.length} checks failed`
-  if (unverified > 0) return `${unverified} of ${checks.length} checks can't run on this GPU`
-  return `${checks.length} checks passed`
+function checksSummary(result: StressSectionResult): string {
+  if (result.skipped) return 'See why'
+  const total = result.checks.length
+  const failed = result.checks.filter((check) => check.outcome === 'fail').length
+  const unverified = result.checks.filter((check) => check.outcome === 'unverified').length
+  if (failed > 0) return `${failed} of ${total} checks failed`
+  if (unverified > 0) return `${unverified} of ${total} not checked`
+  return `${total} checks`
 }
 
 export function StressApp() {
@@ -121,6 +123,7 @@ export function StressApp() {
   const [mounted, setMounted] = useState<Mounted | null>(null)
   const [queued, setQueued] = useState<ReadonlySet<StressSectionId>>(new Set())
   const [stopping, setStopping] = useState(false)
+  const [shownId, setShownId] = useState<StressSectionId | null>(null)
   const host = useRef<HTMLDivElement>(null)
   const runningRef = useRef(false)
   const stopRef = useRef(false)
@@ -183,6 +186,7 @@ export function StressApp() {
     if (runningRef.current) return []
     runningRef.current = true
     setRunMode('all')
+    setShownId(null)
     setResults([])
     const done: StressSectionResult[] = []
     probe.results = done
@@ -200,6 +204,7 @@ export function StressApp() {
     }
     setQueued(new Set())
     setStopping(false)
+    setShownId(done.find((result) => result.verdict === 'fail')?.id ?? null)
     probe.done = true
     probe.running = false
     runningRef.current = false
@@ -213,6 +218,7 @@ export function StressApp() {
     setRunMode('one')
     const result = await runSection(section, pressure)
     setResults((previous) => [...previous.filter((entry) => entry.id !== section.id), result])
+    setShownId(section.id)
     runningRef.current = false
     setRunMode(null)
   }, [pressure, runSection])
@@ -230,6 +236,7 @@ export function StressApp() {
   const count = (verdict: StressVerdict) => results.filter((result) => result.verdict === verdict).length
   const running = runMode !== null
   const engineStatus = ENGINE_STATUS[engine]
+  const shown = running || shownId === null ? undefined : byId.get(shownId)
 
   return (
     <div className="stress-page">
@@ -243,16 +250,16 @@ export function StressApp() {
           <form className="stress-controls" onSubmit={(event) => { event.preventDefault(); void runAll(pressure) }}>
             <Slider className="stress-pressure" label="Pressure" min={MIN_PRESSURE} max={MAX_PRESSURE} value={pressure} disabled={running} onChange={(next) => setPressure(clampPressure(next))} />
             {runMode === 'all'
-              ? <Button variant="outline" disabled={stopping} onClick={() => { stopRef.current = true; setStopping(true) }}>{stopping ? 'Stopping after this test' : 'Stop'}</Button>
-              : <Button type="submit" disabled={running}>Run all {sections.length}</Button>}
+              ? <Button key="stop" variant="outline" disabled={stopping} onClick={() => { stopRef.current = true; setStopping(true) }}>{stopping ? 'Stopping' : 'Stop'}</Button>
+              : <Button key="run" type="submit" disabled={running}>Run all {sections.length}</Button>}
           </form>
-          <output className="stress-summary m-readout" data-stress-summary>
-            <span>{results.length} of {sections.length} run</span>
-            <span>{count('pass')} passed</span>
-            <span data-has-failures={count('fail') > 0 || undefined}>{count('fail')} failed</span>
-            {count('unverified') > 0 ? <span>{count('unverified')} not fully checked</span> : null}
-            {count('skip') > 0 ? <span>{count('skip')} skipped</span> : null}
-          </output>
+          <dl className="stress-summary" data-stress-summary>
+            <Count label="Run" value={`${results.length} of ${sections.length}`} />
+            <Count label="Passed" value={count('pass')} />
+            <Count label="Failed" value={count('fail')} emphasis={count('fail') > 0} />
+            <Count label="Not checked" value={count('unverified')} />
+            <Count label="Skipped" value={count('skip')} />
+          </dl>
           <progress className="stress-progress" aria-label="Tests run" max={sections.length} value={results.length} />
         </header>
         <ol className="stress-list">
@@ -263,15 +270,18 @@ export function StressApp() {
               pressure={pressure}
               result={byId.get(section.id)}
               state={mounted?.id === section.id ? 'running' : byId.get(section.id)?.verdict ?? (queued.has(section.id) ? 'waiting' : 'idle')}
+              shown={shown?.id === section.id}
               disabled={running}
               onRun={() => void runOne(section)}
+              onShow={() => setShownId(section.id)}
             />
           ))}
         </ol>
       </div>
       <div className="stress-stage" data-stress-stage>
-        {mounted ? null : <p className="stress-stage-empty m-ui m-quiet">{running ? 'Between tests' : 'Run a test to watch it here.'}</p>}
-        <div ref={host} className="stress-stage-host">
+        {!running && !shown ? <p className="stress-stage-empty m-ui m-quiet">{results.length > 0 ? 'Choose a result to see its checks.' : 'Run a test to watch it here.'}</p> : null}
+        {shown ? <StressResultDetails key={shown.id} title={sections.find((section) => section.id === shown.id)?.title ?? shown.id} result={shown} /> : null}
+        <div ref={host} className="stress-stage-host" hidden={!running}>
           {mounted ? (
             <SectionBoundary key={mounted.id} onError={mounted.onError}>
               <mounted.Fixture {...mounted.props} />
@@ -283,54 +293,78 @@ export function StressApp() {
   )
 }
 
+function Count({ label, value, emphasis = false }: { readonly label: string; readonly value: string | number; readonly emphasis?: boolean }) {
+  return (
+    <div data-emphasis={emphasis || undefined}>
+      <dt className="m-small m-quiet">{label}</dt>
+      <dd className="m-readout">{value}</dd>
+    </div>
+  )
+}
+
+/** A section's pressure line. Each number holds the width of its value at the
+ * highest pressure, so the words around it stay put while the slider moves. */
+function PressureText({ section, pressure }: { readonly section: StressSection; readonly pressure: number }) {
+  const widest = section.pressure(MAX_PRESSURE).split(/(\d+)/)
+  return section.pressure(pressure).split(/(\d+)/).map((part, index) => {
+    const reserved = widest[index]
+    const changes = index % 2 === 1 && section.pressure(MIN_PRESSURE).split(/(\d+)/)[index] !== reserved
+    return changes ? <span key={index} className="stress-number" data-widest={reserved}>{part}</span> : part
+  })
+}
+
 interface StressRowProps {
   readonly section: StressSection
   readonly pressure: number
   readonly result: StressSectionResult | undefined
   readonly state: RowState
+  /** Its checks are open in the stage. */
+  readonly shown: boolean
   readonly disabled: boolean
   readonly onRun: () => void
+  readonly onShow: () => void
 }
 
-function StressRow({ section, pressure, result, state, disabled, onRun }: StressRowProps) {
-  const row = useRef<HTMLLIElement>(null)
-  const isRunning = state === 'running'
-  useEffect(() => {
-    if (isRunning) row.current?.scrollIntoView({ block: 'nearest' })
-  }, [isRunning])
+function StressRow({ section, pressure, result, state, shown, disabled, onRun, onShow }: StressRowProps) {
+  const hasResult = result !== undefined && state !== 'running'
   return (
-    <li ref={row} className="stress-row" data-stress-section={section.id} data-verdict={state}>
-      <h2 className="m-label">{section.title}</h2>
-      <p className="stress-row-pressure m-small m-quiet">{section.pressure(pressure)}</p>
+    <li className="stress-row" data-stress-section={section.id} data-verdict={state} data-shown={shown || undefined}>
+      <div>
+        <h2 className="m-label">{section.title}</h2>
+        <p className="m-small m-quiet"><PressureText section={section} pressure={pressure} /></p>
+      </div>
       <div className="stress-row-state">
         <span className="stress-verdict m-small" data-verdict={state}>{STATE_LABELS[state]}</span>
-        {result && !isRunning ? <span className="m-readout m-quiet">{formatSeconds(result.durationMs)}</span> : null}
+        {hasResult ? <TextButton className="stress-row-checks" aria-pressed={shown} aria-label={`${section.title}: ${checksSummary(result)}`} disabled={disabled} onClick={onShow}>{checksSummary(result)}</TextButton> : null}
       </div>
-      <Button variant="outline" compact disabled={disabled} aria-label={`${result ? 'Run again' : 'Run'}: ${section.title}`} onClick={onRun}>{result ? 'Run again' : 'Run'}</Button>
-      {result && !isRunning ? <StressResultDetails key={result.durationMs} result={result} /> : null}
+      <Button variant="outline" compact disabled={disabled} aria-label={`Run ${section.title}`} onClick={onRun}>Run</Button>
     </li>
   )
 }
 
-function StressResultDetails({ result }: { readonly result: StressSectionResult }) {
-  if (result.skipped) return <p className="stress-row-details m-small">This test {result.skipped}.</p>
+function StressResultDetails({ title, result }: { readonly title: string; readonly result: StressSectionResult }) {
   const checks = [...result.checks].sort((a, b) => OUTCOME_ORDER[a.outcome] - OUTCOME_ORDER[b.outcome])
   return (
-    <details className="stress-row-details" open={result.verdict === 'fail'}>
-      <summary className="m-small">{checksSummary(result.checks)}</summary>
-      <ul className="stress-checks">
+    <section className="stress-details" aria-label={`${title} result`}>
+      <header>
+        <h2 className="m-heading">{title}</h2>
+        <span className="stress-verdict m-small" data-verdict={result.verdict}>{STATE_LABELS[result.verdict]}</span>
+      </header>
+      {result.skipped
+        ? <p className="m-ui">This test {result.skipped}.</p>
+        : <p className="m-small m-quiet">Took {formatSeconds(result.durationMs)}. The longest gap between frames was {formatMs(result.frames.longestGapMs)}, and 95% were under {formatMs(result.frames.p95GapMs)}.</p>}
+      <ul>
         {checks.map((check) => (
-          <li key={check.name} data-outcome={check.outcome}>
+          <li key={check.name}>
             <span className="stress-verdict m-small" data-verdict={check.outcome}>{OUTCOME_LABELS[check.outcome]}</span>
             <div>
-              <p className="m-small">{check.name}</p>
+              <p className="m-ui">{check.name}</p>
               <p className="m-small m-quiet">{check.detail}</p>
             </div>
           </li>
         ))}
       </ul>
-      {result.frames.frames > 0 ? <p className="stress-frames m-small m-quiet">Longest gap between frames {formatMs(result.frames.longestGapMs)}. 95% were under {formatMs(result.frames.p95GapMs)}.</p> : null}
-    </details>
+    </section>
   )
 }
 

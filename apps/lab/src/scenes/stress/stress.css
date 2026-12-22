@@ -1,6 +1,8 @@
 /* Stress page: the test list on the left scrolls, and the stage on the right
- * stays still, so a test's cards never move while the list does. Colors, type
- * and controls come from components/system. */
+ * shows the running test, then its checks. Nothing here changes size while
+ * tests run: every slot whose words change has a fixed width or height, and
+ * a test's checks open in the stage, never inside the list. Colors, type and
+ * controls come from components/system. */
 
 .stress-page {
   /* The widest fixture is 660 px, plus the stage's 1 px edge. */
@@ -14,9 +16,16 @@
   font-family: var(--m-sans);
 }
 
+.stress-page :is(h1, h2, p, dl, dd, ol, ul) {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
 .stress-results {
   min-height: 0;
   overflow-y: auto;
+  scrollbar-gutter: stable;
 }
 
 .stress-head {
@@ -25,10 +34,6 @@
   top: 0;
   padding: var(--m-s5) var(--m-s5) 0;
   background: var(--m-paper);
-}
-
-.stress-head :is(h1, p) {
-  margin: 0;
 }
 
 .stress-title {
@@ -42,6 +47,7 @@
 .stress-controls {
   display: flex;
   align-items: center;
+  justify-content: space-between;
   gap: var(--m-s5);
   margin-block: var(--m-s4);
 }
@@ -52,26 +58,24 @@
 }
 
 .stress-controls .m-button {
-  margin-left: auto;
-  white-space: nowrap;
+  flex: none;
+  width: 136px;
+  padding: 0;
 }
 
 .stress-summary {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--m-s2) var(--m-s4);
-  color: var(--m-quiet);
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: var(--m-s3);
 }
 
-.stress-summary [data-has-failures] {
-  color: var(--m-ink);
-  font-weight: 700;
-}
+.stress-summary dd { padding-top: 2px; font-size: 15px; }
+.stress-summary [data-emphasis] :is(dt, dd) { color: var(--m-ink); font-weight: 700; }
 
 .stress-progress {
   display: block;
   width: calc(100% + 2 * var(--m-s5));
-  height: 3px;
+  height: 4px;
   margin: var(--m-s3) calc(-1 * var(--m-s5)) 0;
   border: 0;
   border-bottom: 1px solid var(--m-ink);
@@ -83,57 +87,39 @@
 .stress-progress::-webkit-progress-value { background: var(--m-ink); }
 .stress-progress::-moz-progress-bar { background: var(--m-ink); }
 
-.stress-list,
-.stress-checks {
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
 .stress-row {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto 88px;
+  grid-template-columns: minmax(0, 1fr) 144px 64px;
   align-items: center;
-  column-gap: var(--m-s4);
+  gap: var(--m-s4);
   padding: var(--m-s3) var(--m-s5);
   border-bottom: 1px solid var(--m-rule);
-  /* Keeps the running test clear of the sticky head when it scrolls into view. */
-  scroll-margin-top: 220px;
 }
 
-.stress-row[data-verdict='running'] {
-  background: var(--m-field);
-}
+.stress-row:is([data-verdict='running'], [data-shown]) { background: var(--m-field); }
+.stress-row p { max-width: 60ch; }
+.stress-row > .m-button { padding: 0; }
 
-.stress-row :is(h2, p) {
-  margin: 0;
-}
-
-.stress-row-pressure {
-  grid-row: 2;
-  max-width: 60ch;
-  text-wrap: pretty;
-}
-
+/* Both lines keep their height while empty. */
 .stress-row-state {
   display: grid;
-  grid-row: 1 / span 2;
-  grid-column: 2;
-  justify-items: end;
-  gap: var(--m-s1);
+  grid-template-rows: 20px 20px;
+  align-items: center;
+  justify-items: start;
 }
 
-.stress-row > .m-button {
-  grid-row: 1 / span 2;
-  grid-column: 3;
-  padding-inline: 0;
-}
+.stress-row-checks { font-size: 13px; line-height: 20px; white-space: nowrap; }
+.stress-row-checks[aria-pressed='true'] { text-decoration-thickness: 2px; }
+
+.stress-number { display: inline-grid; justify-items: end; font-variant-numeric: tabular-nums; }
+.stress-number::after { content: attr(data-widest); height: 0; visibility: hidden; }
 
 /* The word carries the verdict, and the square repeats it. */
 .stress-verdict {
   display: inline-flex;
   align-items: center;
   gap: 6px;
+  height: 20px;
   white-space: nowrap;
 }
 
@@ -147,64 +133,20 @@
 }
 
 .stress-verdict:is([data-verdict='idle'], [data-verdict='waiting'], [data-verdict='skip']) { color: var(--m-quiet); }
-.stress-verdict[data-verdict='idle']::before { content: none; }
+.stress-verdict[data-verdict='idle']::before { border-color: var(--m-rule); }
 .stress-verdict[data-verdict='pass']::before { background: currentColor; }
 .stress-verdict[data-verdict='unverified']::before { background: linear-gradient(90deg, currentColor 50%, transparent 50%); }
-
-.stress-verdict[data-verdict='fail'] {
-  padding: 2px 6px;
-  background: var(--m-ink);
-  color: var(--m-paper);
-  font-weight: 600;
-}
-
-.stress-verdict[data-verdict='fail']::before { content: none; }
-
-.stress-verdict[data-verdict='running'] { font-weight: 600; }
 .stress-verdict[data-verdict='running']::before { background: currentColor; animation: stress-blink 1s steps(2, jump-none) infinite; }
+.stress-verdict[data-verdict='fail'] { padding-inline: 6px; background: var(--m-ink); color: var(--m-paper); font-weight: 600; }
+.stress-verdict[data-verdict='fail']::before { background: currentColor; }
 
 @keyframes stress-blink {
   to { background: transparent; }
 }
 
-.stress-row-details {
-  grid-row: 3;
-  grid-column: 1 / -1;
-  padding-top: var(--m-s2);
+@media (prefers-reduced-motion: reduce) {
+  .stress-verdict[data-verdict='running']::before { animation: none; }
 }
-
-.stress-row-details summary {
-  width: fit-content;
-  text-decoration: underline 1px;
-  text-underline-offset: 3px;
-  cursor: pointer;
-}
-
-.stress-row-details summary:hover { text-decoration-thickness: 2px; }
-
-.stress-row-details summary:focus-visible {
-  outline: 2px solid var(--m-ink);
-  outline-offset: 3px;
-}
-
-.stress-checks {
-  margin-top: var(--m-s2);
-  border-top: 1px solid var(--m-rule);
-}
-
-.stress-checks li {
-  display: grid;
-  grid-template-columns: 96px minmax(0, 1fr);
-  align-items: baseline;
-  gap: var(--m-s3);
-  padding-block: var(--m-s2);
-  border-bottom: 1px solid var(--m-rule);
-  overflow-wrap: anywhere;
-}
-
-.stress-checks .stress-verdict { justify-self: start; }
-
-.stress-row .stress-frames { margin-top: var(--m-s2); }
 
 .stress-stage {
   position: relative;
@@ -214,20 +156,46 @@
   background: var(--m-field);
 }
 
-.stress-stage-host {
+.stress-stage-host,
+.stress-stage-empty,
+.stress-details {
   position: absolute;
   inset: 0;
 }
 
-.stress-stage-empty {
-  position: absolute;
-  inset: 0;
+.stress-stage-host[hidden] { display: none; }
+.stress-stage-empty { display: grid; place-items: center; }
+
+.stress-details {
+  box-sizing: border-box;
+  overflow-y: auto;
+  padding: var(--m-s5);
+  background: var(--m-paper);
+  scrollbar-gutter: stable;
+}
+
+.stress-details header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--m-s4);
+  margin-bottom: var(--m-s1);
+}
+
+.stress-details ul { margin-top: var(--m-s4); border-top: 1px solid var(--m-ink); }
+
+.stress-details li {
   display: grid;
-  place-items: center;
-  margin: 0;
+  grid-template-columns: 104px minmax(0, 1fr);
+  gap: var(--m-s3);
+  padding-block: var(--m-s3);
+  border-bottom: 1px solid var(--m-rule);
+  overflow-wrap: anywhere;
 }
 
-@media (max-width: 1099px) {
+.stress-details li > .stress-verdict { justify-self: start; }
+
+@media (max-width: 1239px) {
   .stress-page {
     grid-template-columns: minmax(0, 1fr);
     grid-template-rows: minmax(0, 1fr) 45%;
