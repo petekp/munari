@@ -104,4 +104,6 @@ function App() {
   )
 }
 
-createRoot(document.getElementById('root')!).render(<App />)
+const root = document.getElementById('root')
+if (!root) throw new Error('chrome-over-canvas: index.html has no #root element')
+createRoot(root).render(<App />)
