@@ -88,6 +88,15 @@ jobs:
       - name: gate:fault -- lifting-pointer press-outlasts-click
         if: *after-setup
         run: node instruments/ci/attempts.mjs --once --minutes 10 -- npm run gate:fault -- lifting-pointer press-outlasts-click
+      - name: gate:chrome-over-canvas
+        if: *after-setup
+        run: node instruments/ci/attempts.mjs -- npm run gate:chrome-over-canvas
+      - name: gate:fault -- chrome-over-canvas three-canvas-always-topmost
+        if: *after-setup
+        run: node instruments/ci/attempts.mjs --once --minutes 10 -- npm run gate:fault -- chrome-over-canvas three-canvas-always-topmost
+      - name: gate:fault -- chrome-over-canvas gpu-canvas-always-topmost
+        if: *after-setup
+        run: node instruments/ci/attempts.mjs --once --minutes 10 -- npm run gate:fault -- chrome-over-canvas gpu-canvas-always-topmost
       - name: gate:shaders
         if: *after-setup
         run: node instruments/ci/attempts.mjs -- npm run gate:shaders

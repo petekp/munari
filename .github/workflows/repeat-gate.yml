@@ -31,6 +31,7 @@ on:
         type: choice
         required: true
         options:
+          - gate:chrome-over-canvas
           - gate:consumer
           - gate:degraded
           - gate:degraded DEGRADED_RENDERER=1
@@ -80,6 +81,8 @@ on:
           - gate:fault -- api-regressions clonable-shadow
           - gate:fault -- api-regressions snapdom-clones-refused
           - gate:fault -- api-regressions svg-window-handlers
+          - gate:fault -- chrome-over-canvas three-canvas-always-topmost
+          - gate:fault -- chrome-over-canvas gpu-canvas-always-topmost
           - gate:fault -- consumer root-renderer-init
           - gate:fault -- demo-controls grip-23
           - gate:fault -- demo-controls handle-20
