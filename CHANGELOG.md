@@ -7,6 +7,9 @@
 - With snapDOM, selected text shows its highlight in the scene and while a
   Surface lifts and lands. During a drag the highlight updates at most nine
   times a second. A control in the browser's own look shows no highlight.
+- A press on text in the scene places the caret where it lands. Dragging,
+  pressing two or three times and holding Shift select text as they do on the
+  page. The code loads when a pointer first comes over a Surface.
 - On `/advanced`, an `ElementRasterizer` can draw the selection. Give the
   function a `loadSelection()` method that loads its drawing code. It then
   receives a fourth argument, `RasterizeOptions`, whose `selection` holds the
@@ -18,6 +21,13 @@
   measure text the browser keeps out of reach inside the field.
   `withPrivateElement()` lays out any element the same way, where no script,
   style rule or observer of the page reaches it.
+
+### Changed
+
+- Dragging a Surface by its text now also selects that text, as the page does.
+  To drag without selecting, set `user-select: none` and
+  `-webkit-user-select: none` on the content, or call `preventDefault()` on its
+  `mousedown`.
 
 ## 0.8.1 — 2026-12-22
 

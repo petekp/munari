@@ -19,6 +19,7 @@ import {
   type Line, type Run, type SelectionBox, type SelectionShape,
 } from './selectionBoxes'
 import { isTextField, isUpright, rootSpace, sharesTransform, type LocalBox, type TextField } from './textCaret'
+import { isSelectable } from './userSelect'
 
 export { holdPrivateRoot } from './fieldText'
 
@@ -219,13 +220,13 @@ function leavesAfter(last: Node, block: HTMLElement, range: Range, view: Window)
 function selectedPart(node: Text | HTMLBRElement, range: Range, style: CSSStyleDeclaration): readonly [start: number, end: number] | null {
   const start = node === range.startContainer ? range.startOffset : 0
   const end = node === range.endContainer ? range.endOffset : node instanceof Text ? node.length : 1
-  const isSelectable = (style.userSelect || style.getPropertyValue('-webkit-user-select')) !== 'none'
-  return start < end && isSelectable && style.visibility === 'visible' ? [start, end] : null
+  return start < end && style.visibility === 'visible' ? [start, end] : null
 }
 
 function readRange(root: HTMLElement, range: Range, view: Window & typeof globalThis, shape: SelectionShape, local: LocalBox, styles: SelectionStyles): ElementSelection {
   const runs = new Map<HTMLElement, Run[]>()
   const lastOf = new Map<HTMLElement, Node>()
+  const selectable = new Map<Element, boolean>()
   const recolored: RecoloredText[] = []
   const isReadable = remembered((block: HTMLElement) => isHorizontal(view.getComputedStyle(block)) && sharesTransform(root, block, view))
   /** The block whose lines hold `node`, null where its text is not read. */
@@ -236,7 +237,7 @@ function readRange(root: HTMLElement, range: Range, view: Window & typeof global
   const add = (block: HTMLElement, own: readonly Run[]) => { runs.set(block, [...runs.get(block) ?? [], ...own]) }
   const readText = (node: Text | HTMLBRElement, parent: Element) => {
     const style = view.getComputedStyle(parent)
-    const part = selectedPart(node, range, style)
+    const part = isSelectable(parent, selectable) ? selectedPart(node, range, style) : null
     const block = part && readableBlock(node)
     if (!block) return
     const [start, end] = part

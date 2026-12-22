@@ -12,6 +12,7 @@
 // forwardEvents.ts decides which element the pointer is on.
 
 import { type ForwardPointerSample, type PointerMirror, clearSeededActive, hoverRoots, mirrorOf } from './pointerMirror'
+import { tellPressText } from './pressText'
 import { relay } from './relay'
 import { ACTIVE_ATTR, HOVER_ATTR, chainOf, swapChainAttr } from './twins'
 
@@ -47,6 +48,7 @@ export function pointerInit(
 export const clearActive = (root: HTMLElement, mirror: PointerMirror) => {
   clearSeededActive(root)
   swapChainAttr(root, mirror.active?.target ?? null, null, ACTIVE_ATTR)
+  tellPressText('end', mirror.active)
   mirror.active = null
 }
 

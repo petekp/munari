@@ -1,8 +1,8 @@
 # munari decisions
 
-Numbered rules that govern Munari today, grouped by area. Each rule states the current constraint. A measured rule keeps the number that justifies it. Git history keeps earlier versions and the evidence behind them. Terms follow the glossary in [CONTEXT.md](../CONTEXT.md).
+Numbered rules that govern Munari today, grouped by area. Each rule states the current constraint. A measured rule keeps the number that justifies it. Git history keeps earlier versions and their evidence. Terms follow the glossary in [CONTEXT.md](../CONTEXT.md).
 
-Code cites a rule as `decisions.md #N`, and this index maps the number to its file. Numbers are permanent. A retired number is never reused. A new decision takes the next free number, #141, in the file for its area, and gets a row here.
+Code cites a rule as `decisions.md #N`, and this index maps the number to its file. Numbers are permanent. A retired number is never reused. A new decision takes the next free number, #142, in the file for its area, and gets a row here.
 
 Changing a rule needs evidence and matching changes to its owning tests (#2). Browser facts and how they were measured live in [platform.md](platform.md).
 
@@ -55,7 +55,7 @@ Changing a rule needs evidence and matching changes to its owning tests (#2). Br
 | <a id="5"></a>[#5](decisions/capture.md#5) | Every DOM-sourced texture is premultiplied and sampled encoded |
 | <a id="6"></a>[#6](decisions/project.md#6) | The root entry is curated, and `/advanced` re-exports the kernel whole |
 | <a id="7"></a>[#7](decisions/project.md#7) | The kernel grows only when a consumer needs it, and sets no globals |
-| <a id="8"></a>#8 | Retired: the gesture types moved into Flight (#32) and no longer take a vector type |
+| <a id="8"></a>#8 | Retired: the gesture types moved into Flight (#32) |
 | <a id="9"></a>[#9](decisions/project.md#9) | Focus ships as imported API |
 | <a id="10"></a>[#10](decisions/project.md#10) | `registry/flight-card` is documentation until a second consumer exists |
 | <a id="11"></a>[#11](decisions/project.md#11) | The published package is staged, with the kernel bundled inside |
@@ -63,10 +63,10 @@ Changing a rule needs evidence and matching changes to its owning tests (#2). Br
 | <a id="13"></a>[#13](decisions/capture.md#13) | A source adopts an unparented element and returns it on dispose |
 | <a id="14"></a>[#14](decisions/capture.md#14) | GPU storage is reallocated by comparing sizes at upload |
 | <a id="15"></a>[#15](decisions/density.md#15) | The backing store is cut exact at rest and floats inside a density band while its box keeps moving |
-| <a id="16"></a>#16 | Retired: removed; the passage scene was retired |
-| <a id="17"></a>#17 | Retired: removed; the passage scene was retired |
-| <a id="18"></a>#18 | Retired: removed; the passage scene was retired, and its library lessons live in #5 and #14 |
-| <a id="19"></a>#19 | Retired: removed; the passage scene was retired |
+| <a id="16"></a>#16 | Retired with the passage scene |
+| <a id="17"></a>#17 | Retired with the passage scene |
+| <a id="18"></a>#18 | Retired with the passage scene, and its library lessons live in #5 and #14 |
+| <a id="19"></a>#19 | Retired with the passage scene |
 | <a id="20"></a>#20 | Retired: merged into [#22](decisions/density.md#22) |
 | <a id="21"></a>[#21](decisions/density.md#21) | The kernel owns the density laws, and no store exceeds the texture limit |
 | <a id="22"></a>[#22](decisions/density.md#22) | The kernel owns the pixel-grid phase law |
@@ -188,3 +188,4 @@ Changing a rule needs evidence and matching changes to its owning tests (#2). Br
 | <a id="138"></a>[#138](decisions/press.md#138) | A relayed press on a disabled control reaches what a real press reaches |
 | <a id="139"></a>[#139](decisions/press.md#139) | A relayed press moves focus when and where a real press does |
 | <a id="140"></a>[#140](decisions/caret.md#140) | A source that rasterizes a copy draws the caret on its store |
+| <a id="141"></a>[#141](decisions/caret.md#141) | A relayed press selects the text a real press selects |

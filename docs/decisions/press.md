@@ -105,12 +105,10 @@ The page's behaviour, measured with trusted input on an M2 MacBook Pro in headle
 - A click on a label focuses its control, after the label's listeners and before the control's click. A disabled button inside the label gets no click, so nothing is focused.
 - A select shows its focus ring after a press, as a text field does.
 
-`forwardPointer` sends the events and `packages/core/src/pointer/pressDefaults.ts` does what the browser does by itself. The renderer canvas still receives the trusted `mousedown` of the same gesture, whose default action would move focus off the content, so the relay cancels it, and any a second mouse button sends, until the next primary pointer goes down. That `mousedown` also gives an iframe the keyboard, so the relay calls `window.focus()` when the document lacks focus. Both bindings take all of this from the kernel. Because a press now blurs a field at the down, the input window of `packages/core/src/paint/inputWindow.ts` ends a gesture on the window's own `blur` only. An element's `blur` reaches the same capture listener and would have ended the window at the start of a drag.
+`forwardPointer` sends the events and `packages/core/src/pointer/pressDefaults.ts` does what the browser does by itself. The renderer canvas still receives the trusted `mousedown` of the same gesture, whose default action would move focus off the content, so the relay cancels it, and any a second mouse button sends, until the next primary pointer goes down. That `mousedown` also gives an iframe the keyboard, so the relay calls `window.focus()` when the document lacks focus. Both bindings take all of this from the kernel. What the press then selects is [#141](caret.md#141). Because a press now blurs a field at the down, the input window of `packages/core/src/paint/inputWindow.ts` ends a gesture on the window's own `blur` only. An element's `blur` reaches the same capture listener and would have ended the window at the start of a drag.
 
 These limits hold:
 
-- A relayed press places no caret and selects no text, by click or by drag. A text field keeps the selection it had, and editable content takes the caret at its start.
-- A press does not clear text selected elsewhere on the page, as a press on content there would.
 - A second finger's press sends mouse events and moves focus, which the page does not do.
 - The relay's focusable elements are a selector, so `<video controls>`, an SVG element and a few invalid attribute values differ from the page.
 - A relayed click in a `<FocusScene>` group can still move focus into that group after a prevented `mousedown`.

@@ -8,11 +8,29 @@ export const faults = {
   'svg-window-handlers': { about: "a copy takes an svg whose event attributes set the window's handlers, so its clone and strip replace the page's window.onresize" },
   'clonable-shadow': { about: 'a copy takes a clonable closed shadow tree, which every clone copies unstripped, so its inline onload runs again' },
   'snapdom-clones-refused': { about: "snapDOM's capture clones content a copy refuses, so a clonable closed shadow host it reaches before the binding's refusal runs its inline onload again" },
+  'press-places-nothing': { about: 'the relay reports no press to the code that places a caret, as before decision #141' },
+  'drag-changes-page': { about: "a press does not hold the private shadow root, so each move of a drag in a field adds it to the page and removes it" },
 }
 
 const when = (fault) => (context) => context.fault === fault
 
 export const sourcePatches = [{
+  probe: 'api-regressions',
+  file: 'packages/core/src/pointer/pressText.ts',
+  edits: [{
+    marker: '  if (!press) return\n',
+    replacement: '  if (press) return\n',
+    when: when('press-places-nothing'),
+  }],
+}, {
+  probe: 'api-regressions',
+  file: 'packages/core/src/pointer/textPlacement.ts',
+  edits: [{
+    marker: '  const release = holdPrivateRoot(document)\n',
+    replacement: '  const release = () => {}\n',
+    when: when('drag-changes-page'),
+  }],
+}, {
   probe: 'api-regressions',
   file: 'packages/react/src/primitives/surface/SurfaceMesh.tsx',
   edits: [{

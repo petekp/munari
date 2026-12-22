@@ -1,6 +1,6 @@
 # Decisions: the caret and selection in a scene
 
-How a scene shows the caret of a focused field, and selected text, when the capture engine draws neither. What a handoff keeps identical is in [fidelity.md](fidelity.md). Code cites each rule as `decisions.md #N`; the [index](../decisions.md) maps every number to its file.
+How a scene shows the caret of a focused field, and selected text, when the capture engine draws neither, and how a press in the scene places them. What a handoff keeps identical is in [fidelity.md](fidelity.md). Code cites each rule as `decisions.md #N`; the [index](../decisions.md) maps every number to its file.
 
 <a id="91"></a>
 
@@ -39,7 +39,7 @@ Measured 2026-12-22 on an Apple M2 Pro, comparing the page's selection with the 
 - Firefox 151: at DPR 1 every selection of document text matches. In text fields the selected letters keep their own colour where Firefox draws them white, up to 2,664 px. At DPR 2 the edges of document text differ by up to 190 px more.
 - Safari's engine, WebKit 26.5, at DPR 1: at most 36 px, all on edges, except where a selection crosses blocks: 578 px for two paragraphs, 33,335 px for a selection over the whole fixture.
 - Dragging a selection across the fixture at DPR 2 in Chrome captured 9.0 times a second. It took 18 to 24% of the main thread, against 3 to 4% with no selection drawn, and none of 299 frames took over 25 ms. With the CPU slowed four times it captured 9.2 times a second at 31 to 33%, with 0 to 2 late frames.
-- The drawing code loads with the first selection inside a source. It adds 5,735 B gzip to the deferred size of `snapdomDefault`, and the code that watches for a selection adds 843 B to its loaded size.
+- The drawing code loads with the first selection inside a source. In an app with the snapDOM adapter, the caret (#140) and the selection together add 12,371 B gzip on three.js, 2,077 of them loaded and 10,294 deferred. On `/gpu` they add 11,719 B, 1,865 loaded and 9,854 deferred. Both are measured against `26e64514`, the commit before the caret.
 
 Two other ways were rejected. A CSS Custom Highlight over the same range paints only the font box, which left the note paragraph 199 to 1,496 px off at DPR 1 and 397 to 5,236 px off at DPR 2 (2026-12-05). snapDOM's own `captureSelection` option wraps the selected text in spans, which also paint the font box.
 
@@ -73,3 +73,44 @@ Measured the same day on three.js at DPR 1 and 2, in Playwright's headless Firef
 - The caret position the source reads was within 1 px of each browser's in all 65 field styles tried, at both densities.
 
 The scene differs from the page in four cases. Text under a perspective tilt on the page shows no caret. Neither does an `ElementSurface` or `useElementCapture` copy. Browsers withhold the caret's position in email and number fields, so those show one only while the field is empty, or in an email field typed from empty. A caret that other content on the page covers is still drawn.
+
+<a id="141"></a>
+
+## #141 — A relayed press selects the text a real press selects
+
+A press the relay delivers places the caret, and a drag, a repeated press or Shift selects text, as the same press on the page does in that browser. Two presses take a word, three take a line or a paragraph, and a drag after them grows by whole words or paragraphs. Before this, a relayed press only moved focus (#139), so a person in the scene could not put the caret in a word or select one. On HTML-in-canvas's native route the browser does all of this itself, and nothing here runs.
+
+`textPoint.ts` finds the character under the pointer from the layout: the nearest line of the text's client rectangles, then the nearest character on it. A text field's text is laid out again in the private root (#140), which is held for the whole press, so a drag neither adds it to the page nor removes it. No element of the app is written to. `textPlacement.ts` turns the point into a selection. A prevented `pointerdown` or `mousedown` selects nothing, as on the page. Neither does a prevented `selectstart` on document text. A text field sends the page no `selectstart` in any of the three browsers. So does `user-select: none`, and `user-select: all` is taken whole.
+
+`pressText.ts` loads that code when a pointer first comes over content that takes relayed input. A press made before it arrives is kept and placed when it does, unless a key or another press has followed. A phone's first tap therefore places its caret.
+
+Browsers differ, and the relay follows the one it runs in:
+
+- On macOS, Chrome and Safari give a mouse selection no direction, and a shift-press moves its nearer end. Firefox keeps the end the selection started from, and so does any browser that reports a direction.
+- On macOS a drag above the lines selects to the start of the text, and one below them to its end. Elsewhere the relay keeps to the pointer's column, which is unmeasured.
+- A triple press takes the line break after the line, except in Firefox.
+- A double tap takes a word only in text that can be edited.
+
+Measured 2026-12-22 on an Apple M2 Pro, with each gesture made on the page and then in the scene:
+
+- Chrome 159, 260 mouse gestures on snapDOM: 234 select the same on three.js and 233 on `/gpu`. Another 14 and 13 select the same text through other nodes. No click, drag, double press or triple press that stays on left-to-right text differs.
+- Firefox 151: 86 of 95. WebKit 26.5: 90 of 95.
+- A steady drag at DPR 1 takes 24 to 25% of the main thread, against 12 to 16% for the same drag selecting nothing. The rise is the captures of the changing selection, which #91 paces. At most 1 frame in 5 seconds took over 25 ms.
+- The code adds 3.8 to 4.6 KB gzip to the deferred size of an app that shows a Surface. It adds up to 307 B to the loaded size on three.js, and nothing on `/gpu`.
+
+These limits hold:
+
+- A drag that ends off the text can select more or less than on the page. That is 6 of Chrome's 260 gestures, and most of the differences in Firefox and WebKit. One that ends in a text field or on unselectable text differs too, 2 more.
+- A shift-press in a Surface that does not hold the selection starts a new one. The page extends the old one, across everything between.
+- A field that scrolls does not scroll during a drag.
+- On `/gpu` a drag stops following the pointer past the Surface's edge, because that binding does not capture the pointer (#132).
+- A drag in right-to-left text ends at another character than on the page.
+- A right press does not select the word under it, and a double press on a disabled field selects nothing.
+- In Firefox a double press on a space selects the space. The page selects the word before it.
+- A number or email field takes focus and no caret position, because browsers withhold it.
+- The relay still sends no `dblclick` and no click count. `pressCount.ts` holds the count they would use.
+- Windows, Linux, and physical touch and pen hardware are unmeasured.
+
+Alternatives rejected: `document.caretPositionFromPoint` answers for what is on top at that point, which is the canvas. Reaching the content meant writing `pointer-events` on the app's elements during each press, and it matched 64 of 69 gestures in WebKit where the layout matched 68. Loading the code with every Surface would charge pages whose Surfaces are never touched.
+
+The conformance cases in `tests/conformance/pointer/forwardPressText.test.ts` check the late load, the prevented events and the second pointer. The `press-text` case of `probe:api-regressions` makes 13 gestures on 6 kinds of text, on the page and then in the scene, on both engines, and requires the same selection. It fails on any change a drag makes to the page outside Munari's own hosts and snapDOM's. It fails under two source faults: `press-places-nothing`, and `drag-changes-page`, which stops holding the private root.

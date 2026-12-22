@@ -14,6 +14,7 @@ import {EngineRefusedContent,SHADOW_IMAGE} from './refusedContentFixture'
 import {DisabledControls,type DisabledProbe} from './disabledFixture'
 import {DockInSizeContainer} from './dockFixture'
 import {PressFocus,type PressFocusProbe} from './pressFocusFixture'
+import {PressText,type PressTextProbe} from './pressTextFixture'
 
 type RowId='a'|'b'
 interface RegressionProbe {
@@ -52,8 +53,9 @@ interface RegressionProbe {
   handleStatus:{a:SurfaceStatus|null;b:SurfaceStatus|null}
   disabled:DisabledProbe
   pressFocus:PressFocusProbe
+  pressText:PressTextProbe
 }
-const probe:RegressionProbe={releaseHold:()=>{},errors:[],frames:{a:0,b:0},revisions:{a:null,b:null},pixels:{a:[],b:[]},mounts:{a:0,b:0},status:null,width:200,anchorSet:null,anchorMounts:0,anchorUnmounts:0,centerPixel:[],setTilt:()=>{},setTint:()=>{},setTwin:()=>{},rig:()=>null,capture:()=>({consumers:0,revision:null}),prepend:()=>{},reorder:()=>{},remove:()=>{},request:()=>{},swap:()=>{},setWidth:()=>{},setClipHeight:()=>{},setAttribute:()=>{},editText:()=>{},captureRefused:async()=>{},paint:()=>{},wake:()=>{},insideClicks:0,outsideClicks:0,activeHandle:'a',handleStatus:{a:null,b:null},disabled:{status:null,request:()=>{},heard:[]},pressFocus:{status:null,request:()=>{},heard:[],reset:()=>{}}}
+const probe:RegressionProbe={releaseHold:()=>{},errors:[],frames:{a:0,b:0},revisions:{a:null,b:null},pixels:{a:[],b:[]},mounts:{a:0,b:0},status:null,width:200,anchorSet:null,anchorMounts:0,anchorUnmounts:0,centerPixel:[],setTilt:()=>{},setTint:()=>{},setTwin:()=>{},rig:()=>null,capture:()=>({consumers:0,revision:null}),prepend:()=>{},reorder:()=>{},remove:()=>{},request:()=>{},swap:()=>{},setWidth:()=>{},setClipHeight:()=>{},setAttribute:()=>{},editText:()=>{},captureRefused:async()=>{},paint:()=>{},wake:()=>{},insideClicks:0,outsideClicks:0,activeHandle:'a',handleStatus:{a:null,b:null},disabled:{status:null,request:()=>{},heard:[]},pressFocus:{status:null,request:()=>{},heard:[],reset:()=>{}},pressText:{status:null,request:()=>{}}}
 declare global {interface Window {__apiRegression:RegressionProbe}}
 window.__apiRegression=probe
 
@@ -227,6 +229,7 @@ const FIXTURES={
   'snapdom-refused-content':()=><EngineRefusedContent probe={probe}/>,
   'disabled-controls':()=><DisabledControls probe={probe.disabled}/>,
   'press-focus':()=><PressFocus probe={probe.pressFocus}/>,
+  'press-text':()=><PressText probe={probe.pressText}/>,
 } satisfies Record<string,()=>React.JSX.Element>
 const isFixtureName=(name:string|null):name is keyof typeof FIXTURES=>name!==null&&Object.hasOwn(FIXTURES,name)
 function Fixture(){

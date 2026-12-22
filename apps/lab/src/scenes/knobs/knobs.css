@@ -69,16 +69,18 @@
 .knb-panel {
   position: relative;
   box-sizing: border-box;
-  /* Set by the scene, straight onto the host element — see KnobsPanel.
-   * The fallback is the width the scene opens at, so the very first
-   * frame is already the right shape. */
+  /* Set by the scene, on the host element — see KnobsPanel.
+   * The fallback is the width the scene opens at, so the first
+   * frame has the right shape. */
   width: var(--knb-w, 320px);
   /* The panel is its own layout context. inline-size, never size: the
    * two-axis form needs block containment, which would stop the content
    * root sizing itself (docs/authoring.md) — and this panel's HEIGHT is
-   * exactly what the scene measures to size the slab. So the width is
-   * given, the arrangement answers, and the height falls out. */
+   * what the scene measures to size the slab. */
   container: knbpanel / inline-size;
+  /* Dragging a dial or the grip would select this text. */
+  -webkit-user-select: none;
+  user-select: none;
   display: flex;
   flex-direction: column;
   gap: 12px;

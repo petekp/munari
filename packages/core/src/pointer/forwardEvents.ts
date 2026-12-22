@@ -33,6 +33,7 @@ import {
   notePointerAt,
 } from './surfaceDrag'
 import { clickFocusingLabel, focusableFrom, focusPressed, holdFocusAgainstRealMousedown } from './pressDefaults'
+import { loadPressText, tellPressText } from './pressText'
 
 /**
  * Deepest descendant of `root` that accepts the pointer at (x, y) — or null,
@@ -226,6 +227,7 @@ function forwardCancel(
  * for a tap; a prevented `pointerdown` sends neither.
  */
 function relayMouseRelease(
+  root: HTMLElement,
   press: RelayedPress | null,
   target: Element,
   init: PointerEventInit & MouseEventInit,
@@ -234,7 +236,7 @@ function relayMouseRelease(
   if (press?.pointerPrevented) return
   if (press?.touch) {
     if (!tapped) return
-    relayMousedown(press, init)
+    relayMousedown(root, press, init)
   }
   relay(target, new MouseEvent('mouseup', init))
 }
@@ -253,7 +255,7 @@ function forwardRelease(
   const clickTarget = press?.button === 0 && pointer.button === 0
     ? chainOf(root, target).find((element) => element.contains(press.target))
     : undefined
-  relayMouseRelease(press, target, init, clickTarget !== undefined)
+  relayMouseRelease(root, press, target, init, clickTarget !== undefined)
   if (clickTarget) {
     const click = new MouseEvent('click', init)
     clickFocusingLabel(clickTarget, () => relay(clickTarget, click))
@@ -269,20 +271,23 @@ function forwardRelease(
   return press !== null && focusableFrom(press.target) === document.activeElement
 }
 
-function relayMousedown(press: RelayedPress, init: PointerEventInit & MouseEventInit) {
+function relayMousedown(root: HTMLElement, press: RelayedPress, init: PointerEventInit & MouseEventInit) {
   press.mousedownPrevented = !relay(press.target, new MouseEvent('mousedown', init))
-  if (!press.mousedownPrevented) focusPressed(press.target)
+  if (press.mousedownPrevented) return
+  focusPressed(press.target)
+  if (press.button === 0) tellPressText('down', press, init, { root, focused: document.activeElement, time: performance.now(), relay, deepestElementAt })
 }
 
-/** The down of a press: its events, and the focus its `mousedown` moves. */
+/** The down of a press: its events, and the focus and caret its `mousedown` moves. */
 function forwardDown(
+  root: HTMLElement,
   press: RelayedPress,
   init: PointerEventInit & MouseEventInit,
 ) {
   holdFocusAgainstRealMousedown()
   press.pointerPrevented = !relay(press.target, new PointerEvent('pointerdown', init))
   if (press.pointerPrevented || press.touch) return
-  relayMousedown(press, init)
+  relayMousedown(root, press, init)
 }
 
 /**
@@ -307,12 +312,13 @@ function forwardHeld(
   const init = pointerInit(pointer, x, y)
   if (kind === 'move') {
     relayPair(held, 'move', init)
+    tellPressText('move', mirror.active, init)
     return { target: held, focused: false }
   }
   endSurfaceDrag(pointer.pointerId)
   relay(held, new PointerEvent('pointerup', init))
   // A release off the content clicks nothing, so it is no tap.
-  relayMouseRelease(mirror.active, held, init, false)
+  relayMouseRelease(root, mirror.active, held, init, false)
   clearActive(root, mirror)
   clearPointerState(root)
   flushPendingClears()
@@ -381,6 +387,7 @@ export function forwardPointer(
     clearPointerState(root)
     return null
   }
+  loadPressText()
   mirror.at = { x, y }
   notePointerAt(root, x, y)
   // The pointer is back before the departure finished sending — call it off,
@@ -396,6 +403,7 @@ export function forwardPointer(
   if (kind === 'move') {
     updateHover(root, target, init)
     relayPair(target, 'move', init)
+    tellPressText('move', mirror.active, init)
   } else if (kind === 'down') {
     // The press is the interaction the modality mirror cares about — declared
     // BEFORE dispatch, because a consumer may focus synchronously from its
@@ -418,7 +426,7 @@ export function forwardPointer(
       enabledSelect: target.closest('select:not(:disabled)') !== null,
     }
     mirror.active = press
-    forwardDown(press, init)
+    forwardDown(root, press, init)
   } else {
     focused = forwardRelease(root, mirror, target, init, pointer)
   }

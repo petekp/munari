@@ -9,7 +9,7 @@
 // the root either, so a `div` rule cannot change the measurement.
 //
 // A document has one such root, which a source holds while it has a caret or a
-// selection. Added and removed for each read instead, its host changed the page
+// selection, and a relayed press until its release. Added and removed for each read instead, its host changed the page
 // on every blink, and snapDOM 3.10.1 then read every style again.
 //
 // Sizes come from the border box, not from an input's clientWidth and

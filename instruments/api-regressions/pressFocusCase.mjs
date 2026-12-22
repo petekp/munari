@@ -1,8 +1,8 @@
 // Press focus: a press in the scene moves focus when and where the same press
 // on the page moves it, with the same events in the same order (decisions.md
 // #139). The page run is the expected result. Both engines take the relay, which
-// the fixture forces for HTML-in-canvas. Limit: the text selection and caret are
-// not compared, because a relayed press places neither.
+// the fixture forces for HTML-in-canvas. pressTextCase.mjs compares the caret
+// and the selection.
 import assert from 'node:assert/strict'
 
 const TARGETS=['text','area','button','toolbar','pointer-toolbar','disables','label-for','label-around','label-disabled','tabbox','plain','editable','moves-down','moves-click','select',

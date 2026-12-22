@@ -1,0 +1,313 @@
+// Text placement — the caret a relayed press puts in text, and the selection its
+// drag, its repeats and Shift make.
+//
+// The law: a press selects what the same press on the page selects, in the
+// browser it runs in. Two presses take a word, three a line or a paragraph, and
+// a drag after them grows by whole words or paragraphs around the first.
+//
+// Ownership: forwardEvents.ts reports presses, through pressText.ts, which loads
+// this module. textPoint.ts finds the position under the pointer.
+//
+// The relay's own functions come in as arguments. Importing them would move the
+// relay into a chunk of its own, and every page would load about 800 B more
+// (gzip, 2026-12-22).
+
+import { holdPrivateRoot } from '../paint/fieldText'
+import { isTextField, type TextField } from '../paint/textCaret'
+import { isSelectable, userSelectOf } from '../paint/userSelect'
+import type { RelayedPress } from './pointerMirror'
+import { countPress } from './pressCount'
+import { blockAround, fieldOffsetAt, textPointIn, type TextPoint } from './textPoint'
+
+/** What a press on text hands over with its down. */
+interface PressedPage {
+  readonly root: HTMLElement
+  /** What the press left focused. */
+  readonly focused: Element | null
+  /** When the press was made. This module may load after it. */
+  readonly time: number
+  readonly relay: typeof import('./relay').relay
+  readonly deepestElementAt: typeof import('./forwardEvents').deepestElementAt
+}
+
+/** A press that placed a caret, until its release. */
+interface HeldText {
+  /** Selects from what the press took to the client point. */
+  readonly extend: (x: number, y: number) => void
+  readonly end: () => void
+}
+
+interface TextPress extends PressedPage {
+  readonly target: Element
+  /** How many presses in a row this is. */
+  readonly count: number
+  readonly shift: boolean
+  readonly touch: boolean
+  readonly x: number
+  readonly y: number
+}
+
+type Place = readonly [node: Node, offset: number]
+type Span<T> = readonly [start: T, end: T]
+
+/** Pressing these does something else on the page. */
+const OWN_PRESS = 'button, select, summary, input, textarea, [draggable="true"]'
+
+let directional: boolean | null = null
+
+/**
+ * Whether every selection has a direction, as on Windows and Linux and in
+ * Firefox. On macOS, Chrome and Safari give one made with the mouse none, and a
+ * shift-press then moves its nearer end.
+ */
+function selectionsHaveDirection(): boolean {
+  if (directional === null) {
+    const probe = document.createElement('input')
+    probe.value = 'ab'
+    probe.setSelectionRange(0, 1, 'none')
+    directional = probe.selectionDirection !== 'none'
+  }
+  return directional
+}
+
+/** On macOS a drag above a text's lines goes to its start, and one below them to its end. Elsewhere it keeps to the pointer's x. */
+const pastLinesIsEnd = () => navigator.platform.startsWith('Mac')
+
+/** Firefox leaves the line break out of a triple press. The others take it. */
+const takesLineBreak = () => !CSS.supports('-moz-orient', 'inline')
+
+/** The word, space or mark at `index`. Past the end of a line it is the last one on it. */
+function wordAround(text: string, index: number): Span<number> {
+  if (!('Segmenter' in Intl) || text === '') return [index, index]
+  const isPastLine = index >= text.length || text[index] === '\n'
+  const word = new Intl.Segmenter(undefined, { granularity: 'word' }).segment(text).containing(isPastLine && index > 0 ? index - 1 : index)
+  return word ? [word.index, word.index + word.segment.length] : [index, index]
+}
+
+function lineAround(text: string, index: number): Span<number> {
+  const lineBreak = text.indexOf('\n', index)
+  const start = text.slice(0, index).lastIndexOf('\n') + 1
+  if (lineBreak < 0) return [start, text.length]
+  return [start, takesLineBreak() ? lineBreak + 1 : lineBreak]
+}
+
+function pressField(field: TextField, { count, shift, x, y }: TextPress): Omit<HeldText, 'end'> | null {
+  const { selectionStart, selectionEnd } = field
+  // Number and email fields keep their selection to themselves.
+  if (selectionStart === null || selectionEnd === null) return null
+  const hasDirection = selectionsHaveDirection()
+  const offsetAt = (clientX: number, clientY: number) => fieldOffsetAt(field, clientX, clientY, pastLinesIsEnd())
+  const unitAt = (offset: number): Span<number> => {
+    if (count === 1) return [offset, offset]
+    if (field.type === 'password') return [0, field.value.length]
+    return count === 2 ? wordAround(field.value, offset) : lineAround(field.value, offset)
+  }
+  const pressed = offsetAt(x, y)
+  let kept = unitAt(pressed)
+  const select = (start: number, end: number, direction: 'forward' | 'backward') => field.setSelectionRange(start, end, hasDirection ? direction : 'none')
+  const extendTo = (offset: number) => {
+    const [start, end] = unitAt(offset)
+    if (offset < kept[0]) select(start, kept[1], 'backward')
+    else select(kept[0], Math.max(end, kept[1]), 'forward')
+  }
+  if (shift) {
+    const isNearerStart = Math.abs(pressed - selectionStart) < Math.abs(pressed - selectionEnd)
+    const movesStart = hasDirection ? field.selectionDirection === 'backward' : isNearerStart
+    const anchor = movesStart ? selectionEnd : selectionStart
+    kept = [anchor, anchor]
+    extendTo(pressed)
+  } else select(...kept, 'forward')
+  return { extend: (clientX, clientY) => extendTo(offsetAt(clientX, clientY)) }
+}
+
+function isBefore([node, offset]: Place, [otherNode, otherOffset]: Place): boolean {
+  const other = document.createRange()
+  other.setStart(otherNode, otherOffset)
+  return other.comparePoint(node, offset) < 0
+}
+
+function lengthBetween(one: Place, other: Place): number {
+  const [start, end] = isBefore(one, other) ? [one, other] : [other, one]
+  const range = document.createRange()
+  range.setStart(...start)
+  range.setEnd(...end)
+  return range.toString().length
+}
+
+/** The text nodes that run on from `node` in its block, up to a line break or another block on either side. */
+function runAround(node: Text, block: Element): readonly Text[] {
+  const nodes = document.createTreeWalker(block, NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT)
+  let run: Text[] = []
+  while (nodes.nextNode()) {
+    const { currentNode } = nodes
+    if (currentNode instanceof Text) {
+      if (blockAround(currentNode) === block) run.push(currentNode)
+    } else if (currentNode instanceof HTMLBRElement || (currentNode instanceof Element && blockAround(currentNode) === currentNode)) {
+      if (run.includes(node)) return run
+      run = []
+    }
+  }
+  return run
+}
+
+/** The first text after `node` under `limit` that is laid out and can be selected. */
+function textAfter(node: Text, limit: Element): Text | null {
+  const texts = document.createTreeWalker(limit, NodeFilter.SHOW_TEXT)
+  const range = document.createRange()
+  texts.currentNode = node
+  while (texts.nextNode()) {
+    const { currentNode: next } = texts
+    if (!(next instanceof Text) || !next.parentElement) continue
+    range.selectNodeContents(next)
+    if (range.getClientRects().length > 0 && isSelectable(next.parentElement)) return next
+  }
+  return null
+}
+
+function wordPlaces(run: readonly Text[], { node, offset }: TextPoint): Span<Place> {
+  const starts = run.map((_, index) => run.slice(0, index).reduce((length, { data }) => length + data.length, 0))
+  const startOf = (text: Text) => starts[run.indexOf(text)] ?? 0
+  const [start, end] = wordAround(run.map(({ data }) => data).join(''), startOf(node) + offset)
+  const first = run.filter((text) => startOf(text) <= start).at(-1) ?? node
+  const last = run.find((text) => startOf(text) + text.data.length >= end) ?? node
+  return [[first, start - startOf(first)], [last, end - startOf(last)]]
+}
+
+function paragraphPlaces(run: readonly Text[], block: Element, limit: Element): Span<Place> | null {
+  const [first] = run
+  const last = run.at(-1)
+  if (!first || !last) return null
+  if (!takesLineBreak()) return [[block, 0], [block, block.childNodes.length]]
+  const next = textAfter(last, limit)
+  const nextBlock = next && blockAround(next)
+  if (!next || !nextBlock) return [[first, 0], [last, last.length]]
+  return [[first, 0], nextBlock === block ? [next, 0] : [nextBlock, 0]]
+}
+
+const editorAround = (element: Element) => element.closest('[contenteditable]:not([contenteditable="false"])')
+
+/** The outermost element around `node` that is only ever selected whole. */
+function selectedWhole(node: Node): Element | null {
+  let whole: Element | null = null
+  for (let element = node.parentElement; element; element = element.parentElement) {
+    const own = userSelectOf(element)
+    if (own === 'all') whole = element
+    else if (own !== 'auto') break
+  }
+  return whole
+}
+
+function pressDocument({ root, relay, deepestElementAt, target, count, shift, x, y }: TextPress): Omit<HeldText, 'end'> | null {
+  const selection = document.getSelection()
+  if (!selection) return null
+  const limit = editorAround(target) ?? root
+  const pointIn = (from: Element, clientX: number, clientY: number): TextPoint | null => {
+    for (let scope: Element | null = from; scope; scope = scope === limit ? null : scope.parentElement) {
+      const point = textPointIn(scope, clientX, clientY, pastLinesIsEnd())
+      if (point) return point
+    }
+    return null
+  }
+  const pressed = pointIn(target, x, y)
+  // The page puts a caret beside content with no text, which clears what was selected elsewhere.
+  if (!pressed && !root.contains(selection.anchorNode)) selection.removeAllRanges()
+  if (!pressed || !relay(pressed.node, new Event('selectstart', { bubbles: true, cancelable: true }))) return null
+  const unitAt = (point: TextPoint): Span<Place> => {
+    const place: Place = [point.node, point.offset]
+    const block = blockAround(point.node)
+    if (count === 1 || !block) return [place, place]
+    const run = runAround(point.node, block)
+    return (count === 2 ? wordPlaces(run, point) : paragraphPlaces(run, block, limit)) ?? [place, place]
+  }
+  const select = (base: Place, extent: Place) => selection.setBaseAndExtent(...base, ...extent)
+  const whole = selectedWhole(pressed.node)
+  if (whole) {
+    selection.selectAllChildren(whole)
+    return null
+  }
+
+  // A Range follows its text when an app changes it during the press.
+  const kept = document.createRange()
+  const keep = ([start, end]: Span<Place>) => {
+    kept.setStart(...start)
+    kept.setEnd(...end)
+  }
+  const extendTo = (point: TextPoint) => {
+    const [start, end] = unitAt(point)
+    const keptStart: Place = [kept.startContainer, kept.startOffset]
+    const keptEnd: Place = [kept.endContainer, kept.endOffset]
+    if (isBefore([point.node, point.offset], keptStart)) select(keptEnd, start)
+    else select(keptStart, isBefore(end, keptEnd) ? keptEnd : end)
+  }
+  const { anchorNode, anchorOffset } = selection
+  if (shift && anchorNode && root.contains(anchorNode)) {
+    const { startContainer, startOffset, endContainer, endOffset } = selection.getRangeAt(0)
+    const at: Place = [pressed.node, pressed.offset]
+    const [start, end]: Span<Place> = [[startContainer, startOffset], [endContainer, endOffset]]
+    const farther = lengthBetween(at, start) < lengthBetween(at, end) ? end : start
+    const anchor: Place = selectionsHaveDirection() ? [anchorNode, anchorOffset] : farther
+    keep([anchor, anchor])
+    extendTo(pressed)
+  } else {
+    const taken = unitAt(pressed)
+    keep(taken)
+    select(...taken)
+  }
+
+  return {
+    extend: (clientX, clientY) => {
+      const { left, right, top, bottom } = limit.getBoundingClientRect()
+      const within = (value: number, low: number, high: number) => Math.min(Math.max(value, low + 1), high - 1)
+      const under = deepestElementAt(root, within(clientX, left, right), within(clientY, top, bottom))
+      const point = pointIn(under && limit.contains(under) ? under : limit, clientX, clientY)
+      if (point) extendTo(point)
+    },
+  }
+}
+
+/** Places the caret where the press landed. Returns null when a drag of it selects nothing. */
+function placeText(press: TextPress): HeldText | null {
+  const { target } = press
+  const field = target.closest('input, textarea')
+  if (field?.matches(':disabled')) {
+    document.getSelection()?.removeAllRanges()
+    return null
+  }
+  const isEditable = target instanceof HTMLElement && target.isContentEditable
+  const hasOwnPress = target.closest(OWN_PRESS) !== null || (!isEditable && target.closest('a[href]') !== null)
+  if (!isTextField(field) && (hasOwnPress || !isSelectable(target))) return null
+  // Held here, a drag neither adds the private root to the page nor removes it.
+  const release = holdPrivateRoot(document)
+  // A second tap takes a word only where the text can be edited.
+  const count = press.touch && !isEditable ? 1 : press.count
+  const held = isTextField(field) ? pressField(field, press) : pressDocument({ ...press, count })
+  if (!held) {
+    release()
+    return null
+  }
+  return { ...held, end: release }
+}
+
+let held: { readonly press: RelayedPress; readonly text: HeldText } | null = null
+
+function release(press: RelayedPress) {
+  if (held?.press !== press) return
+  held.text.end()
+  held = null
+}
+
+/** Follows a primary press through its down, its moves and its end. Only the down needs `page`. */
+export function followPress(kind: 'down' | 'move' | 'end', press: RelayedPress, { pointerId, clientX: x = 0, clientY: y = 0, shiftKey: shift = false }: PointerEventInit = {}, page?: PressedPage) {
+  if (kind === 'end') release(press)
+  else if (kind === 'move') {
+    // Another pointer over the content hovers. Only the one that pressed drags.
+    if (held?.press === press && press.pointerId === pointerId) held.text.extend(x, y)
+  } else if (page) {
+    if (held) release(held.press)
+    const { left, top } = page.root.getBoundingClientRect()
+    const count = countPress(page.root, x - left, y - top, page.time)
+    const isCurrent = press.target.isConnected && page.focused === document.activeElement
+    const text = isCurrent ? placeText({ ...page, target: press.target, touch: press.touch, count, shift, x, y }) : null
+    if (text) held = { press, text }
+  }
+}
