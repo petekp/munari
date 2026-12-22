@@ -89,6 +89,24 @@ describe('a press on text', () => {
     expect(caret()?.[1]).toBe(3)
   })
 
+  it.each(['mouse', 'touch'])('still clicks, reports the error and leaves nothing on the page when a %s press cannot be placed', (pointerType) => {
+    const reported = vi.fn()
+    const clicked = vi.fn()
+    vi.stubGlobal('reportError', reported)
+    words.addEventListener('click', clicked)
+    const before = document.documentElement.childElementCount
+    vi.spyOn(Range.prototype, 'getClientRects').mockImplementation(() => { throw new Error('no layout') })
+
+    press('down', 3, { pointerType })
+    press('up', 3, { pointerType })
+
+    expect(reported).toHaveBeenCalledOnce()
+    expect(clicked).toHaveBeenCalledOnce()
+    expect(document.documentElement.childElementCount).toBe(before)
+    expect(words.closest('[data-active]')).toBeNull()
+    vi.unstubAllGlobals()
+  })
+
   it('ignores another pointer that moves during its drag', () => {
     press('down', 3)
     press('move', 8)

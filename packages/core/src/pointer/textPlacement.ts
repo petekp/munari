@@ -280,34 +280,49 @@ function placeText(press: TextPress): HeldText | null {
   const release = holdPrivateRoot(document)
   // A second tap takes a word only where the text can be edited.
   const count = press.touch && !isEditable ? 1 : press.count
-  const held = isTextField(field) ? pressField(field, press) : pressDocument({ ...press, count })
-  if (!held) {
-    release()
-    return null
+  let held: Omit<HeldText, 'end'> | null = null
+  try {
+    held = isTextField(field) ? pressField(field, press) : pressDocument({ ...press, count })
+    return held && { ...held, end: release }
+  } finally {
+    if (!held) release()
   }
-  return { ...held, end: release }
 }
 
 let held: { readonly press: RelayedPress; readonly text: HeldText } | null = null
 
-function release(press: RelayedPress) {
-  if (held?.press !== press) return
-  held.text.end()
+function endHeld() {
+  const text = held?.text
   held = null
+  text?.end()
 }
 
-/** Follows a primary press through its down, its moves and its end. Only the down needs `page`. */
-export function followPress(kind: 'down' | 'move' | 'end', press: RelayedPress, { pointerId, clientX: x = 0, clientY: y = 0, shiftKey: shift = false }: PointerEventInit = {}, page?: PressedPage) {
-  if (kind === 'end') release(press)
-  else if (kind === 'move') {
+function follow(kind: 'down' | 'move' | 'end', press: RelayedPress, { pointerId, clientX: x = 0, clientY: y = 0, shiftKey: shift = false }: PointerEventInit = {}, page?: PressedPage) {
+  if (kind === 'end') {
+    if (held?.press === press) endHeld()
+  } else if (kind === 'move') {
     // Another pointer over the content hovers. Only the one that pressed drags.
     if (held?.press === press && press.pointerId === pointerId) held.text.extend(x, y)
   } else if (page) {
-    if (held) release(held.press)
+    endHeld()
     const { left, top } = page.root.getBoundingClientRect()
     const count = countPress(page.root, x - left, y - top, page.time)
     const isCurrent = press.target.isConnected && page.focused === document.activeElement
     const text = isCurrent ? placeText({ ...page, target: press.target, touch: press.touch, count, shift, x, y }) : null
     if (text) held = { press, text }
+  }
+}
+
+/**
+ * Follows a primary press through its down, its moves and its end. Only the
+ * down needs `page`. An error ends the hold and is reported, so the relay still
+ * sends the press's click and clears the press.
+ */
+export function followPress(...call: Parameters<typeof follow>) {
+  try {
+    follow(...call)
+  } catch (cause) {
+    endHeld()
+    globalThis.reportError(cause)
   }
 }

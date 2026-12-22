@@ -80,13 +80,13 @@ The scene differs from the page in four cases. Text under a perspective tilt on 
 
 A press the relay delivers places the caret, and a drag, a repeated press or Shift selects text, as the same press on the page does in that browser. Two presses take a word, three take a line or a paragraph, and a drag after them grows by whole words or paragraphs. Before this, a relayed press only moved focus (#139), so a person in the scene could not put the caret in a word or select one. On HTML-in-canvas's native route the browser does all of this itself, and nothing here runs.
 
-`textPoint.ts` finds the character under the pointer from the layout: the nearest line of the text's client rectangles, then the nearest character on it. A text field's text is laid out again in the private root (#140), which is held for the whole press, so a drag neither adds it to the page nor removes it. No element of the app is written to. `textPlacement.ts` turns the point into a selection. A prevented `pointerdown` or `mousedown` selects nothing, as on the page. Neither does a prevented `selectstart` on document text. A text field sends the page no `selectstart` in any of the three browsers. So does `user-select: none`, and `user-select: all` is taken whole.
+`textPoint.ts` finds the character under the pointer from the layout: the nearest line of the text's client rectangles, then the nearest character on it. A text field's text is laid out again in the private root (#140), which is held for the whole press, so a drag neither adds it to the page nor removes it. No element of the app is written to. `textPlacement.ts` turns the point into a selection. A prevented `pointerdown` or `mousedown` selects nothing, as on the page in Chrome, Firefox and WebKit, by mouse and by emulated touch. Text under `user-select: none` is not selected either, and text under `user-select: all` is taken whole. A prevented `selectstart` stops a selection of document text. A text field sends the page no `selectstart` in any of the three browsers, so the relay sends none.
 
 `pressText.ts` loads that code when a pointer first comes over content that takes relayed input. A press made before it arrives is kept and placed when it does, unless a key or another press has followed. A phone's first tap therefore places its caret.
 
 Browsers differ, and the relay follows the one it runs in:
 
-- On macOS, Chrome and Safari give a mouse selection no direction, and a shift-press moves its nearer end. Firefox keeps the end the selection started from, and so does any browser that reports a direction.
+- On macOS, Chrome and Safari give a mouse selection no direction, and a shift-press moves its nearer end. Firefox and Chrome on Linux keep the end the selection started from, and so does any browser that reports a direction.
 - On macOS a drag above the lines selects to the start of the text, and one below them to its end. Elsewhere the relay keeps to the pointer's column, which is unmeasured.
 - A triple press takes the line break after the line, except in Firefox.
 - A double tap takes a word only in text that can be edited.
@@ -96,7 +96,7 @@ Measured 2026-12-22 on an Apple M2 Pro, with each gesture made on the page and t
 - Chrome 159, 260 mouse gestures on snapDOM: 234 select the same on three.js and 233 on `/gpu`. Another 14 and 13 select the same text through other nodes. No click, drag, double press or triple press that stays on left-to-right text differs.
 - Firefox 151: 86 of 95. WebKit 26.5: 90 of 95.
 - A steady drag at DPR 1 takes 24 to 25% of the main thread, against 12 to 16% for the same drag selecting nothing. The rise is the captures of the changing selection, which #91 paces. At most 1 frame in 5 seconds took over 25 ms.
-- The code adds 3.8 to 4.6 KB gzip to the deferred size of an app that shows a Surface. It adds up to 307 B to the loaded size on three.js, and nothing on `/gpu`.
+- The code adds 3.8 to 4.7 KB gzip to the deferred size of an app that shows a Surface. It adds up to 307 B to the loaded size on three.js, and nothing on `/gpu`.
 
 These limits hold:
 
@@ -109,7 +109,7 @@ These limits hold:
 - In Firefox a double press on a space selects the space. The page selects the word before it.
 - A number or email field takes focus and no caret position, because browsers withhold it.
 - The relay still sends no `dblclick` and no click count. `pressCount.ts` holds the count they would use.
-- Windows, Linux, and physical touch and pen hardware are unmeasured.
+- Windows and physical touch and pen hardware are unmeasured. On Linux only Chrome is measured, by the `press-text` case in CI.
 
 Alternatives rejected: `document.caretPositionFromPoint` answers for what is on top at that point, which is the canvas. Reaching the content meant writing `pointer-events` on the app's elements during each press, and it matched 64 of 69 gestures in WebKit where the layout matched 68. Loading the code with every Surface would charge pages whose Surfaces are never touched.
 
