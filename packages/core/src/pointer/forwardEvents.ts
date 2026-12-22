@@ -15,6 +15,7 @@ import {
   DEFAULT_POINTER_SAMPLE,
   type ForwardPointerSample,
   type PointerMirror,
+  type RelayedPress,
   clearSeededActive,
   mirrorOf,
   refCounted,
@@ -230,6 +231,10 @@ function forwardRelease(
 ): boolean {
   const press = mirror.active
   if (press) modality = 'pointer'
+  const focusable = press?.focusable
+  // Read before the release events: the page drops focus when a control is
+  // disabled mid-press, but keeps what a click handler focuses afterwards.
+  const disabledDuringPress = focusable?.matches(':disabled') === true
   endSurfaceDrag(pointer.pointerId)
   relayPair(target, 'up', init)
   const clickTarget = press?.button === 0 && pointer.button === 0
@@ -238,16 +243,16 @@ function forwardRelease(
   if (clickTarget) relay(clickTarget, new MouseEvent('click', init))
   clearActive(root, mirror)
   // Synthetic presses do not run the browser's default focus action.
-  const focusable = press?.target.closest<HTMLElement>(FOCUSABLE)
   let focused = false
-  if (focusable) {
+  if (focusable && !disabledDuringPress) {
     focusable.focus({ preventScroll: true })
     focused = document.activeElement === focusable
   } else if (press) {
     const active = document.activeElement
     if (active instanceof HTMLElement) active.blur()
   }
-  if (clickTarget instanceof HTMLSelectElement) nudgeSelect(clickTarget)
+  // The page opens the picker at the down, so a select disabled then stays shut.
+  if (clickTarget instanceof HTMLSelectElement && press?.focusable instanceof HTMLSelectElement) nudgeSelect(clickTarget)
   // Departures deferred during the drag unwind now — the order a real
   // capture ends in: the up reaches its target first, then the boundary
   // events fire.
@@ -375,8 +380,12 @@ export function forwardPointer(
     updateHover(root, target, init)
     clearSeededActive(root)
     swapChainAttr(root, null, target, ACTIVE_ATTR)
-    mirror.active = { target, pointerId: pointer.pointerId, button: pointer.button }
+    const press: RelayedPress = { target, pointerId: pointer.pointerId, button: pointer.button, focusable: null }
+    mirror.active = press
     relayPair(target, 'down', init)
+    // Read after the down handlers, where the page takes focus: a control
+    // enabled or disabled later in the press does not change what it focuses.
+    press.focusable = target.closest<HTMLElement>(FOCUSABLE)
   } else {
     focused = forwardRelease(root, mirror, target, init, pointer)
   }

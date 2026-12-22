@@ -53,3 +53,29 @@ A lift waits at most as long as the press lasts. On the M2 the move followed the
 `/gpu` does not apply the rule. Its landing moves the live node back with no press check (`surfaceDomHold.ts`), so a native press across a landing is unchecked.
 
 `gate:lifting-pointer` presses the focused button before a lift and holds it until 150 ms after the scene mounts. The click must reach the page copy, the content must not move during the press, and it must move within 100 ms of the release. The fault `press-moves-content` removes the hold, and that case fails with no click heard.
+
+<a id="138"></a>
+
+## #138 — A relayed press on a disabled control reaches what a real press reaches
+
+Relayed input gives a disabled form control the effect a real pointer has on the same content on the page. Before this, a click in the scene on a disabled button ran click handlers, and a click checked a disabled checkbox, wherever input is relayed, which includes every snapDOM capture.
+
+Chrome's rule, measured with a mouse on an M2 MacBook Pro in headless Chrome 159, 21 Dec 2026:
+
+- Pointer events, `mouseover`, `mouseout`, `mouseenter`, `mouseleave`, `mousemove` and `wheel` reach a disabled control and its ancestors as they reach an enabled one.
+- `mousedown`, `mouseup` and `click` stop below the disabled control. The control and its ancestors hear none of them, in capture or bubble. Elements inside the control still hear them.
+- A disabled control is an element that matches `:disabled`, other than a `fieldset`. A control inside a disabled fieldset matches. One in the fieldset's first `legend` does not. `aria-disabled` changes nothing.
+- The state counts when each event is sent, so a control disabled during a press hears no `mouseup` or `click`.
+- A press focuses at the down, so a press on a disabled control does not focus it, even if it is enabled before the release. A label's click is the exception and focuses its control.
+
+`relay` (`packages/core/src/pointer/relay.ts`) sends no `mousedown`, `mouseup` or `click` from a disabled control or its content. `forwardPointer` reads what a press focuses at the down, and a select disabled at the down is not advanced at the release. A control disabled during the press loses focus at the release. Focus that a click handler moves is left alone.
+
+These limits hold:
+
+- Content inside a disabled control, such as an icon or a link, gets these three events on the page and not from the relay. Its native listeners do not hear them, and a link there is not followed. A synthetic event cannot stop below the control: ancestors' capture listeners would hear it, and React's `onClickCapture` is one.
+- The relay sends a release's events in one step, so a control that React disables from `pointerup` state is still enabled when the click is sent. The page's behaviour there is unmeasured.
+- The relay leaves a label's control unfocused after a click on the label, enabled or not.
+- A control disabled during a press keeps `data-active`.
+- Touch, pen, Safari and Firefox are unmeasured.
+
+The conformance cases "a disabled control" (`tests/conformance/pointer/forwardPress.test.ts`) check the relay. The `disabled-controls` case of `probe:api-regressions` presses each control on the page and again in the scene, on snapDOM and HTML-in-canvas, and requires the same listeners to hear the same events.

@@ -11,6 +11,7 @@ import {inspectCapture} from '@petepetrash/munari/advanced'
 import {afterEachRender,snapshotCanvas} from '../canvasPixels'
 import '@petepetrash/munari/style.css'
 import {EngineRefusedContent,SHADOW_IMAGE} from './refusedContentFixture'
+import {DisabledControls,type DisabledProbe} from './disabledFixture'
 
 type RowId='a'|'b'
 interface RegressionProbe {
@@ -47,8 +48,9 @@ interface RegressionProbe {
   outsideClicks:number
   activeHandle:RowId
   handleStatus:{a:SurfaceStatus|null;b:SurfaceStatus|null}
+  disabled:DisabledProbe
 }
-const probe:RegressionProbe={releaseHold:()=>{},errors:[],frames:{a:0,b:0},revisions:{a:null,b:null},pixels:{a:[],b:[]},mounts:{a:0,b:0},status:null,width:200,anchorSet:null,anchorMounts:0,anchorUnmounts:0,centerPixel:[],setTilt:()=>{},setTint:()=>{},setTwin:()=>{},rig:()=>null,capture:()=>({consumers:0,revision:null}),prepend:()=>{},reorder:()=>{},remove:()=>{},request:()=>{},swap:()=>{},setWidth:()=>{},setClipHeight:()=>{},setAttribute:()=>{},editText:()=>{},captureRefused:async()=>{},paint:()=>{},wake:()=>{},insideClicks:0,outsideClicks:0,activeHandle:'a',handleStatus:{a:null,b:null}}
+const probe:RegressionProbe={releaseHold:()=>{},errors:[],frames:{a:0,b:0},revisions:{a:null,b:null},pixels:{a:[],b:[]},mounts:{a:0,b:0},status:null,width:200,anchorSet:null,anchorMounts:0,anchorUnmounts:0,centerPixel:[],setTilt:()=>{},setTint:()=>{},setTwin:()=>{},rig:()=>null,capture:()=>({consumers:0,revision:null}),prepend:()=>{},reorder:()=>{},remove:()=>{},request:()=>{},swap:()=>{},setWidth:()=>{},setClipHeight:()=>{},setAttribute:()=>{},editText:()=>{},captureRefused:async()=>{},paint:()=>{},wake:()=>{},insideClicks:0,outsideClicks:0,activeHandle:'a',handleStatus:{a:null,b:null},disabled:{status:null,request:()=>{},heard:[]}}
 declare global {interface Window {__apiRegression:RegressionProbe}}
 window.__apiRegression=probe
 
@@ -235,6 +237,7 @@ const FIXTURES={
   'attribute':()=><Attribute/>,
   'dock-in-size-container':()=><DockInSizeContainer/>,
   'snapdom-refused-content':()=><EngineRefusedContent probe={probe}/>,
+  'disabled-controls':()=><DisabledControls probe={probe.disabled}/>,
 } satisfies Record<string,()=>React.JSX.Element>
 const isFixtureName=(name:string|null):name is keyof typeof FIXTURES=>name!==null&&Object.hasOwn(FIXTURES,name)
 function Fixture(){

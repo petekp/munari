@@ -32,9 +32,18 @@ export function refCounted(install: () => () => void): () => () => void {
   }
 }
 
+/** An open relayed press. */
+export interface RelayedPress {
+  target: Element
+  pointerId: number
+  button: number
+  /** What the press focuses, read at the down; null for nothing focusable. */
+  focusable: HTMLElement | null
+}
+
 export interface PointerMirror {
   hovered: Element | null
-  active: { target: Element; pointerId: number; button: number } | null
+  active: RelayedPress | null
   /** Visually mirrored page `:active` across capture entry — owns no relayed press or click. */
   seededActive: Element | null
   /** Last forwarded position, in the source subtree's page coordinates. */

@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import {
   clearPointerState,
   forwardPointer,
+  forwardWheel,
   trackFocusModality,
 } from '@munari/core'
 import {
@@ -325,5 +326,147 @@ describe('pointer identity and cancellation', () => {
     forwardPointer(root, at.u, at.v, 'move', { ...pen, buttons: 0, pressure: 0 })
     clearPointerState(root)
     expect(identities).toEqual([[23, 'pen']])
+  })
+})
+
+describe('a disabled control', () => {
+  const TYPES = ['pointerdown', 'mousedown', 'pointerup', 'mouseup', 'click'] as const
+  const POINTER_ONLY = ['pointerdown', 'pointerup']
+  let button: HTMLButtonElement
+  let icon: HTMLSpanElement
+  let heard: string[]
+
+  beforeEach(() => {
+    if (!(trigger instanceof HTMLButtonElement)) throw new Error('the fixture trigger is not a button')
+    button = trigger
+    icon = document.createElement('span')
+    button.append(icon)
+    box(icon, 30, 30, 50, 50)
+    heard = []
+    for (const type of TYPES) {
+      root.addEventListener(type, () => heard.push(type))
+      root.addEventListener(type, () => heard.push(`capture ${type}`), { capture: true })
+    }
+  })
+
+  const rootHeard = () => heard.filter((entry) => !entry.startsWith('capture '))
+  const captureHeard = () => heard.filter((entry) => entry.startsWith('capture ')).map((entry) => entry.slice(8))
+  const press = (boxCoords: readonly [number, number, number, number], between = () => {}) => {
+    const at = uvOf(...boxCoords)
+    forwardPointer(root, at.u, at.v, 'down')
+    between()
+    forwardPointer(root, at.u, at.v, 'up')
+  }
+
+  it.each([
+    ['the control', TRIGGER_BOX],
+    ['content inside it', [30, 30, 50, 50] as const],
+  ])('keeps mouse events and the click from ancestors of %s', (_name, at) => {
+    button.disabled = true
+
+    press(at)
+
+    expect(rootHeard()).toEqual(POINTER_ONLY)
+    expect(captureHeard()).toEqual(POINTER_ONLY)
+  })
+
+  it('clicks an aria-disabled button, as the page does', () => {
+    button.setAttribute('aria-disabled', 'true')
+
+    press(TRIGGER_BOX)
+
+    expect(rootHeard()).toEqual([...TYPES])
+  })
+
+  it('leaves focus where the click handler that disabled the control put it', () => {
+    const field = document.createElement('input')
+    root.append(field)
+    button.addEventListener('click', () => {
+      button.disabled = true
+      field.focus()
+    })
+
+    press(TRIGGER_BOX)
+
+    expect(document.activeElement).toBe(field)
+  })
+
+  it('passes hover, moves and wheel on to a disabled control', () => {
+    button.disabled = true
+    const heard: string[] = []
+    for (const type of ['pointerover', 'mouseover', 'mousemove', 'wheel']) {
+      button.addEventListener(type, () => heard.push(type))
+    }
+    const { u, v, x, y } = uvOf(...TRIGGER_BOX)
+
+    forwardPointer(root, u, v, 'move')
+    forwardWheel(root, x, y, { deltaX: 0, deltaY: 10 })
+
+    expect(heard).toEqual(['pointerover', 'mouseover', 'mousemove', 'wheel'])
+  })
+
+  it('sends no click when the control is disabled between press and release', () => {
+    sibling.focus()
+
+    press(TRIGGER_BOX, () => {
+      button.disabled = true
+    })
+
+    expect(rootHeard()).toEqual(['pointerdown', 'mousedown', 'pointerup'])
+    expect(document.activeElement).toBe(document.body)
+  })
+
+  it('clicks without focusing when the control is enabled between press and release', () => {
+    button.disabled = true
+    sibling.focus()
+
+    press(TRIGGER_BOX, () => {
+      button.disabled = false
+    })
+
+    expect(rootHeard()).toEqual(['pointerdown', 'pointerup', 'mouseup', 'click'])
+    expect(document.activeElement).toBe(document.body)
+  })
+
+  it('keeps a select shut when it was disabled at the press', () => {
+    const select = document.createElement('select')
+    select.innerHTML = '<option value="a">a</option><option value="b">b</option>'
+    select.disabled = true
+    root.append(select)
+    box(select, 20, 200, 120, 240)
+
+    press([20, 200, 120, 240], () => {
+      select.disabled = false
+    })
+
+    expect(select.value).toBe('a')
+  })
+
+  it('leaves a disabled checkbox unchecked', () => {
+    const checkbox = document.createElement('input')
+    checkbox.type = 'checkbox'
+    checkbox.disabled = true
+    root.append(checkbox)
+    box(checkbox, 20, 200, 40, 220)
+
+    press([20, 200, 40, 220])
+
+    expect(checkbox.checked).toBe(false)
+  })
+
+  // Which controls inside a fieldset match :disabled is the browser's rule, and
+  // happy-dom lacks it; probe:api-regressions covers those in Chrome.
+  it('clicks plain content inside a disabled fieldset, as the page does', () => {
+    const fieldset = document.createElement('fieldset')
+    const text = document.createElement('div')
+    fieldset.disabled = true
+    fieldset.append(text)
+    root.append(fieldset)
+    box(fieldset, 20, 200, 200, 320)
+    box(text, 20, 200, 120, 240)
+
+    press([20, 200, 120, 240])
+
+    expect(rootHeard()).toEqual([...TYPES])
   })
 })

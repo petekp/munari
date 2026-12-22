@@ -34,13 +34,35 @@ interface Brandable {
   [RELAYED]?: true
 }
 
+/** The relayed events a real pointer withholds around a disabled control. */
+const WITHHELD_BY_DISABLED = new Set(['mousedown', 'mouseup', 'click'])
+
+/**
+ * Whether `target` sits on or inside a disabled form control. `:disabled`
+ * also matches a `<fieldset disabled>` itself, which Chrome lets these events
+ * through; the controls inside it match on their own.
+ */
+function underDisabledControl(target: EventTarget): boolean {
+  for (let el = target instanceof Element ? target : null; el; el = el.parentElement) {
+    if (el.tagName !== 'FIELDSET' && el.matches(':disabled')) return true
+  }
+  return false
+}
+
 /**
  * Dispatch `ev` on `target` as the surface protocol's own retelling. Every
  * synthetic event the library emits must leave through here — it is what
  * makes `isRelayed` a complete answer. Returns `dispatchEvent`'s verdict
  * (false when a handler called `preventDefault` on a cancelable event).
+ *
+ * A real `mousedown`, `mouseup` or `click` never reaches a disabled form
+ * control or anything above it, and `dispatchEvent` has no such rule. Those
+ * three are not dispatched at all from a disabled control or its content:
+ * a synthetic event cannot stop below the control, because ancestors' capture
+ * listeners would still hear it (decisions.md #138).
  */
 export function relay(target: EventTarget, ev: Event): boolean {
+  if (WITHHELD_BY_DISABLED.has(ev.type) && underDisabledControl(target)) return true
   // SAFETY: `Brandable` names one optional key and nothing else, and that
   // key is a registry symbol only this module writes. The assertion adds a
   // property to `ev`; it narrows nothing the platform already declared, so
