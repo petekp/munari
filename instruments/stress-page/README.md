@@ -68,6 +68,10 @@ runs it.
 
 In a browser, open the lab with `?scene=stress` to run sections by hand,
 change the pressure, and switch the capture engine with `&capture=snapdom`.
+A page cannot send itself real clicks, so the checks that need them read
+"Not checked" there, and only the gate judges them. While a section runs, the
+page ignores your mouse and keyboard apart from clicks, because a moving
+mouse wakes a rest clock and would fail the checks that wait for rest.
 
 ## What it leaves out
 

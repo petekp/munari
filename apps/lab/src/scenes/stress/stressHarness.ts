@@ -228,6 +228,32 @@ export function createPointer(): StressPointer | null {
   }
 }
 
+/**
+ * The shortest window, in px, that shows every fixture whole at pressure 8. A
+ * Surface below the window's edge is offscreen and never draws, so a shorter
+ * window fails checks the library would pass.
+ */
+export const MIN_WINDOW_HEIGHT = 660
+
+const USER_INPUT_EVENTS = ['pointerdown', 'pointermove', 'pointerup', 'pointercancel', 'mousedown', 'mousemove', 'mouseup', 'wheel', 'keydown', 'keyup'] as const
+
+/**
+ * Keeps the viewer's own input from the running section: a rest clock wakes on
+ * any pointer move, so a moving mouse would fail the checks that wait for rest.
+ * Call it before a section mounts, so it hears each event before the library.
+ * Clicks still arrive, so the page's Stop button works. Does nothing when an
+ * instrument drives the page, whose input is part of the test.
+ */
+export function ignoreViewerInput(isRunning: () => boolean): () => void {
+  const stop = (event: Event) => {
+    // Read on each event: an instrument may connect after this page has loaded.
+    const viewerInput = event.isTrusted && !window.__stressTrustedInput
+    if (viewerInput && isRunning()) event.stopImmediatePropagation()
+  }
+  for (const type of USER_INPUT_EVENTS) window.addEventListener(type, stop, { capture: true, passive: true })
+  return () => { for (const type of USER_INPUT_EVENTS) window.removeEventListener(type, stop, { capture: true }) }
+}
+
 // ── context ──────────────────────────────────────────────────────────────
 
 export function createContext(options: {

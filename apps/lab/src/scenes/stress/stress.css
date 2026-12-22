@@ -22,8 +22,13 @@
   list-style: none;
 }
 
+/* Most tests draw on a canvas the size of the window, as an app does. The
+ * list sits above it, so their drawing never covers a row. */
 .stress-results {
+  position: relative;
+  z-index: 1;
   min-height: 0;
+  background: var(--m-paper);
   overflow-y: auto;
   scrollbar-gutter: stable;
 }
@@ -162,9 +167,6 @@
   inset: 0;
 }
 
-/* Most tests draw on a canvas the size of the window, as an app's is, so the
- * clip is what keeps their drawing off the list. */
-.stress-stage-host { clip-path: inset(0); }
 .stress-stage-host[hidden] { display: none; }
 .stress-stage-empty { display: grid; place-items: center; }
 
@@ -200,11 +202,14 @@
 @media (max-width: 1239px) {
   .stress-page {
     grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: minmax(0, 1fr) 45%;
+    grid-template-rows: 45% minmax(0, 1fr);
   }
 
+  /* Above the list: a fixture taller than the stage runs on behind the list,
+   * where a Surface still counts as on screen. */
   .stress-stage {
-    border-top: 1px solid var(--m-ink);
+    order: -1;
+    border-bottom: 1px solid var(--m-ink);
     border-left: 0;
   }
 }

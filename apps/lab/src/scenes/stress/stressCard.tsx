@@ -12,7 +12,8 @@
 
 import { useEffect, useRef, useState } from 'react'
 
-export const CARD_WIDTH = 150
+/** Six to a row of the 661 px stage, so the 32 cards of pressure 8 fit in MIN_WINDOW_HEIGHT. */
+export const CARD_WIDTH = 100
 export const CARD_HEIGHT = 84
 /** The color block's center below the card's top edge: 6 px padding plus half its 28 px height (stress.css). */
 export const BLOCK_CENTER_Y = 20

@@ -29,7 +29,7 @@ const MEMBERS_PER_PRESSURE = 3
 // Frames of membership churn per pressure step before any frame is submitted.
 const CHURN_FRAMES_PER_PRESSURE = 6
 // A group's members stay inside the stage, so the section reads membership
-// off screen sizes: 12 members of 150 px fill three rows of the 660 px stage.
+// off screen sizes: 12 members of 100 px fill two rows of the 661 px stage.
 const MAX_MEMBERS = 12
 const MIN_MEMBERS = 4
 const READY_LIMIT_MS = 10_000

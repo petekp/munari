@@ -2,11 +2,11 @@
 //
 // Each value carries the reason it has this number; the checks and the cells read them from here.
 
-
-
 export const CANVAS_ID = 'stress-materials-gpu'
-export const CELL_WIDTH = 150
-export const CELL_HEIGHT = 84
+// Five cells to a row of the 661 px stage, and eight rows in 520 px: a Surface
+// below the window's edge is offscreen and never draws, so every row must fit.
+export const CELL_WIDTH = 120
+export const CELL_HEIGHT = 56
 export const READY_LIMIT_MS = 10_000
 export const SCENE_LIMIT_MS = 20_000
 // A pipeline compiles beside the frame (AGENTS.md: never block a frame), so
@@ -44,8 +44,8 @@ export const CONTENT_BODY = `var(--munari-body, ${CONTENT_RGB})`
 // place: a lit finish's brightness follows the key's, so the change cannot
 // cancel by geometry the way a move of the key across the page can
 // (a move from (40, 40, z 300) to (600, 700, z 120) changed the cards by 2 of 441).
-export const KEY_BRIGHT = { x: 330, y: 400, z: 200, brightness: 3 }
-export const KEY_DIM = { x: 330, y: 400, z: 200, brightness: 0.2 }
+export const KEY_BRIGHT = { x: 330, y: 260, z: 200, brightness: 3 }
+export const KEY_DIM = { x: 330, y: 260, z: 200, brightness: 0.2 }
 // The key-light check reads each finish cell over this grid of columns and
 // rows, so a change the nine samples miss still counts.
 export const CELL_GRID = [24, 16] as const

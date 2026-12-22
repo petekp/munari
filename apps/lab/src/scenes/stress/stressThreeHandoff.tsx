@@ -37,7 +37,8 @@ const TOGGLE_FRAMES_PER_PRESSURE = 6
 // Frames between width changes: long enough that a lift under way sees the
 // new width, short enough that several changes land inside one handoff.
 const FRAMES_PER_RESIZE = 3
-const WIDE_WIDTH = 190
+// Five to a row of the 661 px stage: 32 cards fill seven rows, 652 px.
+const WIDE_WIDTH = 120
 const READY_LIMIT_MS = 10_000
 const SETTLE_LIMIT_MS = 15_000
 // Pixels in from a resized cell's right edge where a read must still find the

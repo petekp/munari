@@ -15,12 +15,12 @@
 // Ownership: the page sequences sections and shows results; the harness
 // decides verdicts; each `stress*Section.tsx` owns its fixture and checks.
 
-import { Component, useCallback, useEffect, useMemo, useRef, useState, type ComponentType, type ReactNode } from 'react'
+import { Component, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ComponentType, type ReactNode } from 'react'
 import { captureEngine, supportsCapture } from '@petepetrash/munari/gpu'
 import { Button, Slider, Status, TextButton, type CaptureStatus } from '../../components/system'
 import { STRESS_SECTIONS } from './stressSections'
 import {
-  createContext, declaredChecks, leftoversClear, readLeftovers, readStressAdapter, recordFrames, sectionVerdict,
+  createContext, declaredChecks, ignoreViewerInput, leftoversClear, MIN_WINDOW_HEIGHT, readLeftovers, readStressAdapter, recordFrames, sectionVerdict,
   type StressCheck, type StressCheckOutcome, type StressEngine, type StressSection, type StressSectionProps, type StressSectionResult,
   type StressVerdict,
 } from './stressHarness'
@@ -113,6 +113,15 @@ function checksSummary(result: StressSectionResult): string {
   if (failed > 0) return `${failed} of ${total} checks failed`
   if (unverified > 0) return `${unverified} of ${total} not checked`
   return `${total} checks`
+}
+
+const tallEnough = window.matchMedia(`(min-height: ${MIN_WINDOW_HEIGHT}px)`)
+
+function useTallEnough(): boolean {
+  return useSyncExternalStore((onChange) => {
+    tallEnough.addEventListener('change', onChange)
+    return () => tallEnough.removeEventListener('change', onChange)
+  }, () => tallEnough.matches)
 }
 
 export function StressApp() {
@@ -226,6 +235,8 @@ export function StressApp() {
     setRunMode(null)
   }, [pressure, runSection])
 
+  useEffect(() => ignoreViewerInput(() => runningRef.current), [])
+
   useEffect(() => {
     probe.runAll = (level = initialPressure) => runAll(clampPressure(level))
   }, [probe, runAll])
@@ -238,6 +249,7 @@ export function StressApp() {
   const byId = new Map(results.map((result) => [result.id, result]))
   const count = (verdict: StressVerdict) => results.filter((result) => result.verdict === verdict).length
   const running = runMode !== null
+  const fits = useTallEnough()
   const engineStatus = ENGINE_STATUS[engine]
   const shown = running || shownId === null ? undefined : byId.get(shownId)
 
@@ -249,12 +261,14 @@ export function StressApp() {
             <h1 className="m-heading">Stress tests</h1>
             <span data-stress-engine={engine}><Status status={engineStatus.status}>{engineStatus.label}</Status></span>
           </div>
-          <p className="m-ui m-quiet">Each test runs one part of Munari harder than an app would, in the stage beside this list.</p>
+          <p className="m-ui m-quiet">{fits
+            ? 'Each test runs one part of Munari harder than an app would, in the stage beside this list.'
+            : `Make this window at least ${MIN_WINDOW_HEIGHT} px tall to run the tests. Cards below its edge never draw.`}</p>
           <form className="stress-controls" onSubmit={(event) => { event.preventDefault(); void runAll(pressure) }}>
             <Slider className="stress-pressure" label="Pressure" min={MIN_PRESSURE} max={MAX_PRESSURE} value={pressure} disabled={running} onChange={(next) => setPressure(clampPressure(next))} />
             {runMode === 'all'
               ? <Button key="stop" variant="outline" disabled={stopping} onClick={() => { stopRef.current = true; setStopping(true) }}>{stopping ? 'Stopping' : 'Stop'}</Button>
-              : <Button key="run" type="submit" disabled={running}>Run all {sections.length}</Button>}
+              : <Button key="run" type="submit" disabled={running || !fits}>Run all {sections.length}</Button>}
           </form>
           <dl className="stress-summary" data-stress-summary>
             <Count label="Run" value={`${results.length} of ${sections.length}`} />
@@ -275,6 +289,7 @@ export function StressApp() {
               state={mounted?.id === section.id ? 'running' : byId.get(section.id)?.verdict ?? (queued.has(section.id) ? 'waiting' : 'idle')}
               shown={shown?.id === section.id}
               disabled={running}
+              canRun={!running && fits}
               onRun={() => void runOne(section)}
               onShow={() => setShownId(section.id)}
             />
@@ -313,11 +328,12 @@ interface StressRowProps {
   /** Its checks are open in the stage. */
   readonly shown: boolean
   readonly disabled: boolean
+  readonly canRun: boolean
   readonly onRun: () => void
   readonly onShow: () => void
 }
 
-function StressRow({ section, pressure, result, state, shown, disabled, onRun, onShow }: StressRowProps) {
+function StressRow({ section, pressure, result, state, shown, disabled, canRun, onRun, onShow }: StressRowProps) {
   const hasResult = result !== undefined && state !== 'running'
   return (
     <li className="stress-row" data-stress-section={section.id} data-verdict={state} data-shown={shown || undefined}>
@@ -330,7 +346,7 @@ function StressRow({ section, pressure, result, state, shown, disabled, onRun, o
         <span className="stress-verdict m-small" data-verdict={state}>{STATE_LABELS[state]}</span>
         {hasResult ? <TextButton className="stress-row-checks" aria-pressed={shown} aria-label={`${section.title}: ${checksSummary(result)}`} disabled={disabled} onClick={onShow}>{checksSummary(result)}</TextButton> : null}
       </div>
-      <Button variant="outline" compact disabled={disabled} aria-label={`Run ${section.title}`} onClick={onRun}>Run</Button>
+      <Button variant="outline" compact disabled={!canRun} aria-label={`Run ${section.title}`} onClick={onRun}>Run</Button>
     </li>
   )
 }
