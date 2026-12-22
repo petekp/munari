@@ -96,6 +96,9 @@ on:
           - gate:fault -- lab-interactions one-flight
           - gate:fault -- lab-interactions outside-click-acts
           - gate:fault -- lab-interactions outside-press-acts
+          - gate:fault -- lifting-pointer canvas-outlives-landing
+          - gate:fault -- lifting-pointer press-ignores-landing
+          - gate:fault -- lifting-pointer press-outlasts-click
           - gate:fault -- no-gpu canvas-refusal-unregistered
           - gate:fault -- no-gpu refused-canvas-covers-page
           - gate:fault -- no-gpu renderer-picker-shown

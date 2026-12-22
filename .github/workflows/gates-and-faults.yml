@@ -84,6 +84,15 @@ jobs:
       - name: gate:lifting-pointer
         if: *after-setup
         run: node instruments/ci/attempts.mjs -- npm run gate:lifting-pointer
+      - name: gate:fault -- lifting-pointer canvas-outlives-landing
+        if: *after-setup
+        run: node instruments/ci/attempts.mjs --once --minutes 10 -- npm run gate:fault -- lifting-pointer canvas-outlives-landing
+      - name: gate:fault -- lifting-pointer press-ignores-landing
+        if: *after-setup
+        run: node instruments/ci/attempts.mjs --once --minutes 10 -- npm run gate:fault -- lifting-pointer press-ignores-landing
+      - name: gate:fault -- lifting-pointer press-outlasts-click
+        if: *after-setup
+        run: node instruments/ci/attempts.mjs --once --minutes 10 -- npm run gate:fault -- lifting-pointer press-outlasts-click
       - name: gate:shaders
         if: *after-setup
         run: node instruments/ci/attempts.mjs -- npm run gate:shaders
