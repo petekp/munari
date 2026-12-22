@@ -4,9 +4,9 @@
 // throws. A `/gpu` Surface, with no WebGPU in either browser, stays on the
 // page and takes a click.
 //
-// The fault this answers: munari 0.8.0 threw `CSSUnitValue is not defined` in
-// Firefox whenever a Surface mounted (#422), and every browser check ran in
-// Chrome.
+// The fault this answers: munari 0.8.0 threw `CSSUnitValue is not defined`
+// whenever a Surface mounted in Firefox 160 or older, the ESR included (#422),
+// and every browser check ran in Chrome.
 //
 // Cases run in order, and a browser's later cases need its earlier ones, so
 // the first failure of `mount` or `lift` ends that browser's run. A run that
@@ -36,6 +36,14 @@ const TYPED = 'wwwwww'
 const TIMEOUT_MS = 15_000
 
 const isCard = (colour) => colour.every((channel, i) => Math.abs(channel - CARD[i]) <= 8)
+// Firefox runs twice. 160 and older, the ESR 153 among them, have no CSS Typed
+// OM, and the pref stands in for them.
+const RUNS = [
+  { label: 'firefox', type: firefox },
+  { label: 'firefox without Typed OM', type: firefox, withoutTypedOm: true },
+  { label: 'webkit', type: webkit },
+]
+
 const cases = []
 const launched = []
 const deadline = armHardDeadline(import.meta.url, () => Promise.allSettled(launched.map((browser) => browser.close())))
@@ -94,7 +102,7 @@ async function unmount(page) {
   await page.waitForFunction(() => !document.getElementById('card'))
 }
 
-async function runBrowser(type, base) {
+async function runBrowser({ label: subject, type, withoutTypedOm = false }, base) {
   const name = type.name()
   const version = pinned.find((entry) => entry.name === name).browserVersion
   const thrown = []
@@ -110,8 +118,8 @@ async function runBrowser(type, base) {
     }
     const errors = thrown.splice(0)
     if (errors.length) failure = [...errors, failure].filter(Boolean).join('; ')
-    cases.push({ label: `${name} ${label}`, failure })
-    console.log(failure === null ? `ok   ${name} ${label}` : `FAIL ${name} ${label}: ${failure}`)
+    cases.push({ label: `${subject} ${label}`, failure })
+    console.log(failure === null ? `ok   ${subject} ${label}` : `FAIL ${subject} ${label}: ${failure}`)
     return failure === null
   }
 
@@ -134,9 +142,14 @@ async function runBrowser(type, base) {
 
   try {
     const mounted = await check('mount', async () => {
-      browser = await type.launch({ headless: true })
+      browser = await type.launch({ headless: true, ...(withoutTypedOm && { firefoxUserPrefs: { 'layout.css.typed-om.enabled': false } }) })
       launched.push(browser)
       if (browser.version() !== version) throw new Error(`${name} is ${browser.version()}, and playwright-core names ${version}`)
+      // Read on a blank page, so a browser that still has Typed OM fails here and not in a Surface.
+      const blank = await browser.newPage()
+      const typedOm = await blank.evaluate(() => 'computedStyleMap' in Element.prototype || 'CSSUnitValue' in window)
+      await blank.close()
+      if (typedOm === withoutTypedOm) throw new Error(`Typed OM is ${typedOm ? 'present' : 'absent'}`)
       page = await open('')
       const agent = await page.evaluate(() => navigator.userAgent)
       const engine = name === 'firefox' ? /Firefox\// : /AppleWebKit\/(?!.*Chrome)/
@@ -147,7 +160,7 @@ async function runBrowser(type, base) {
         const info = gl.getExtension('WEBGL_debug_renderer_info')
         return String(gl.getParameter(info ? info.UNMASKED_RENDERER_WEBGL : gl.RENDERER))
       })
-      console.log(`== ${name} ${browser.version()}, WebGL 2: ${renderer}`)
+      console.log(`== ${subject} ${browser.version()}, WebGL 2: ${renderer}`)
       if (renderer === null) throw new Error('no WebGL 2 context')
       await page.locator('#button').waitFor()
       const card = await pixelAt(page, 340, 80)
@@ -253,7 +266,7 @@ try {
   })
   await server.listen()
   const base = `http://127.0.0.1:${server.httpServer.address().port}/`
-  for (const type of [firefox, webkit]) await runBrowser(type, base)
+  for (const run of RUNS) await runBrowser(run, base)
 } finally {
   await server?.close()
   clearTimeout(deadline)
