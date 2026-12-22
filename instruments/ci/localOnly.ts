@@ -63,7 +63,6 @@ export const localOnlyFaults = {
   'gpu-pad-transitions focus-noop': NO_CASES,
   'gpu-pad-transitions hover-focus-green': NO_CASES,
   'stress-page three-loss-before-page': 'Scheduling it in gates-and-faults is a workflow change, which needs the owner\'s yes. On the M2 it failed device-loss-three on both engines in 2 of 2 runs (2026-12-20).',
-  'stress-page frame-left-undrawn': 'Scheduling it in gates-and-faults is a workflow change, which needs the owner\'s yes. The check it breaks runs there in gate:stress-page.',
   'lifting-pointer press-moves-content': 'Never scheduled since it was declared, and no reason was recorded. gate:lifting-pointer itself runs in browser-gates.',
   'lift-cover landed-before-lift': 'CI already shows its case: late-video-glass-unseen and reveal-video-glass-unseen, both in lift-cover jobs, must show landed-before-lift too (alsoShows in faults.mjs).',
   'lift-cover held-on-page': 'CI already shows its case: late-video-glass-unseen, reveal-video-glass-unseen and failed-finish-video-glass-holds, all in lift-cover jobs, must show held-on-page (caseId in faults.mjs).',

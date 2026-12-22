@@ -69,8 +69,7 @@ fail device-loss-three on both engines and nothing else. No workflow runs it
 let one animation frame pass before each draw. It must fail motion's /gpu
 rest clock check on both engines and nothing else. The check excuses a frame
 the canvas held because the GPU was behind (decisions.md #116), so this fault
-shows it still fails on a frame left undrawn for another reason. No workflow
-runs it.
+shows it still fails on a frame left undrawn for another reason.
 
 In a browser, open the lab with `?scene=stress` to run sections by hand,
 change the pressure, and switch the capture engine with `&capture=snapdom`.

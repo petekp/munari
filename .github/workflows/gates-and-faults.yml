@@ -116,6 +116,9 @@ jobs:
       - name: gate:fault -- stress-page short-attribute-draws
         if: *after-setup
         run: node instruments/ci/attempts.mjs --once --minutes 10 -- npm run gate:fault -- stress-page short-attribute-draws
+      - name: gate:fault -- stress-page frame-left-undrawn
+        if: *after-setup
+        run: node instruments/ci/attempts.mjs --once --minutes 10 -- npm run gate:fault -- stress-page frame-left-undrawn
       # Launches its own Chrome with --disable-features=CanvasDrawElement.
       # It can share this job because each gate launches a fresh browser.
       # Last because it walks five scenes.

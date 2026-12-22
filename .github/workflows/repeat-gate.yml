@@ -105,6 +105,7 @@ on:
           - gate:fault -- no-gpu start-refusal-unreported
           - gate:fault -- stress-page extra-attributes-replace-plane
           - gate:fault -- stress-page finish-version-bump
+          - gate:fault -- stress-page frame-left-undrawn
           - gate:fault -- stress-page landing-keeps-scene
           - gate:fault -- stress-page short-attribute-draws
           - gate:fault -- stress-page unset-attribute-draws
