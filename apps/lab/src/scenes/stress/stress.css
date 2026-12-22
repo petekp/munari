@@ -111,7 +111,7 @@
 .stress-row-checks { font-size: 13px; line-height: 20px; white-space: nowrap; }
 .stress-row-checks[aria-pressed='true'] { text-decoration-thickness: 2px; }
 
-.stress-row-load { white-space: nowrap; }
+.stress-row-amount { white-space: nowrap; }
 
 /* The word carries the verdict, and the square repeats it. */
 .stress-verdict {

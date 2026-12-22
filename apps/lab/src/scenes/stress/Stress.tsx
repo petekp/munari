@@ -325,7 +325,7 @@ function StressRow({ section, pressure, result, state, shown, disabled, onRun, o
         <h2 className="m-label">{section.title}</h2>
         <p className="m-small m-quiet">{section.pressure}</p>
       </div>
-      <span className="stress-row-load m-readout m-quiet">{section.load?.(pressure)}</span>
+      <span className="stress-row-amount m-readout m-quiet">{section.amount?.(pressure)}</span>
       <div className="stress-row-state">
         <span className="stress-verdict m-small" data-verdict={state}>{STATE_LABELS[state]}</span>
         {hasResult ? <TextButton className="stress-row-checks" aria-pressed={shown} aria-label={`${section.title}: ${checksSummary(result)}`} disabled={disabled} onClick={onShow}>{checksSummary(result)}</TextButton> : null}

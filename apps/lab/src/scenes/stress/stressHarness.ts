@@ -94,7 +94,7 @@ export interface StressSection {
   /** What the section pushes on, in one line. */
   readonly pressure: string
   /** How much of it pressure `n` makes, or null when pressure changes nothing. */
-  readonly load: ((n: number) => string) | null
+  readonly amount: ((n: number) => string) | null
   /** The engines the section can run on; others skip it with the reason. */
   readonly engines: readonly StressEngine[]
   readonly limitMs: number
