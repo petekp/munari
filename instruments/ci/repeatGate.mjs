@@ -2,11 +2,14 @@
 // jobs of repeat-gate.yml, with no retry, and counts how the runs ended.
 //
 // The law: every run from 1 to the count is `passed`, `failed` or `missing`,
-// and the workflow passes only when all of them passed. A run is looked up by
-// its number, so a job that died, lost its upload or never started leaves its
-// runs `missing`. A run that crashed or ran past its limit is `failed`. Each
-// run goes through attempts.mjs with one attempt, and a rerun of the
-// workflow's jobs is refused, because it would replace a failed run's result.
+// and the workflow fails only when one is missing or a job did not finish. A
+// failed run is a measurement, so the workflow stays green. Each one leaves a
+// warning annotation, and the summary opens with how many runs failed. A run
+// is looked up by its number, so a job that died, lost its upload or never
+// started leaves its runs `missing`. A run that crashed or ran past its limit
+// is `failed`. Each run goes through attempts.mjs with one attempt, and a
+// rerun of the workflow's jobs is refused, because it would replace a failed
+// run's result.
 //
 // The fault: until 2026-12-21 a new gate became required after three clean CI
 // runs. gate:stress-page failed 7 of its first 51 first attempts in CI
@@ -116,9 +119,9 @@ function ending(run) {
   return run.exit === null ? 'could not start' : `exit ${run.exit}`
 }
 
-/** The workflow summary, in Markdown: the counts, then each run that did not pass. */
+/** The workflow summary, in Markdown: how many runs failed, then each run that did not pass. */
 export function countMarkdown({ gate, branch, commit, count, passed, failed, missing, runs }) {
-  const lines = [`### ${gate}: ${passed} of ${count} runs passed, ${failed} failed, ${missing} missing`, '', `Branch ${branch} at ${commit}.`]
+  const lines = [`### ${failed} of ${count} runs failed${missing > 0 ? `, ${missing} left no result` : ''}`, '', `${gate}: ${passed} passed, ${failed} failed, ${missing} missing. Branch ${branch} at ${commit}.`]
   const unclean = runs.filter((run) => run.result !== 'passed')
   if (unclean.length) lines.push('', '| Run | Result | How it ended | Seconds | Processor | Files |', '| --- | --- | --- | --- | --- | --- |')
   for (const run of unclean) lines.push(`| ${run.run} | ${run.result} | ${ending(run)} | ${run.seconds ?? ''} | ${run.processor ?? ''} | ${run.files ?? ''} |`)
@@ -154,12 +157,9 @@ async function run(gate, count) {
   const root = resultsRoot()
   mkdirSync(root, { recursive: true })
   writeFileSync(path.join(root, RUNNER_FILE), `${JSON.stringify({ processor: os.cpus()[0]?.model.trim() ?? 'unknown', cores: os.cpus().length })}\n`)
-  let everyRunPassed = true
   for (const number of runsOfJob(Number(required('REPEAT_JOB')), count)) {
-    const outcome = await runAttempts({ label: runLabel(number, gate), command: 'npm', args, env, attempts: FAULT_ATTEMPTS, limitMs: RUN_LIMIT_MINUTES * 60_000, root })
-    if (outcome !== 'passed') everyRunPassed = false
+    await runAttempts({ label: runLabel(number, gate), command: 'npm', args, env, attempts: FAULT_ATTEMPTS, limitMs: RUN_LIMIT_MINUTES * 60_000, root, failureLevel: 'warning' })
   }
-  return everyRunPassed
 }
 
 function report(gate, count, dir) {
@@ -175,17 +175,19 @@ function report(gate, count, dir) {
   const summary = countMarkdown(results)
   console.log(summary)
   if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, summary)
-  return results.passed === count
+  if (results.failed > 0) console.log(`::warning title=Runs failed::${results.failed} of ${count} runs of ${gate} failed. The summary lists each one.`)
+  if (results.missing > 0) console.log(`::error title=Runs missing::${results.missing} of ${count} runs of ${gate} left no result.`)
+  return results.missing === 0
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
   const [command, dir] = process.argv.slice(2)
   const gate = required('REPEAT_GATE')
   const count = parseCount(required('REPEAT_COUNT'))
-  let ok = true
+  let isComplete = true
   if (command === 'plan') plan(gate, count)
-  else if (command === 'run') ok = await run(gate, count)
-  else if (command === 'report' && dir) ok = report(gate, count, dir)
+  else if (command === 'run') await run(gate, count)
+  else if (command === 'report' && dir) isComplete = report(gate, count, dir)
   else throw new Error('usage: repeatGate.mjs plan | run | report <dir>')
-  process.exitCode = ok ? 0 : 1
+  process.exitCode = isComplete ? 0 : 1
 }

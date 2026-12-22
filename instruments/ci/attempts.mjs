@@ -183,9 +183,10 @@ function describe(attempt) {
 /**
  * Runs a command up to `attempts` times, stopping at the first pass, and
  * appends the step's record to `<root>/results.jsonl`. Resolves to the
- * step's outcome.
+ * step's outcome. `failureLevel` is the kind of GitHub annotation a failure
+ * leaves, `error` or `warning`.
  */
-export async function runAttempts({ label, command, args, attempts: allowed, env = {}, limitMs = 0, root = resultsRoot() }) {
+export async function runAttempts({ label, command, args, attempts: allowed, env = {}, limitMs = 0, root = resultsRoot(), failureLevel = 'error' }) {
   if (allowed !== GATE_ATTEMPTS && allowed !== FAULT_ATTEMPTS) throw new Error(`attempts must be ${GATE_ATTEMPTS} for a gate or ${FAULT_ATTEMPTS} for a fault check, not ${allowed}`)
   mkdirSync(root, { recursive: true })
   const stepDir = uniqueDir(root, slug(label))
@@ -218,10 +219,10 @@ export async function runAttempts({ label, command, args, attempts: allowed, env
     console.log(`::warning title=Passed on retry::${label} failed its first attempt (${describe(attempts[0])}) and passed its second. Both attempts are in this job's gate-results artifact.`)
   }
   if (outcome === 'failed' && attempts.length > 1) {
-    console.log(`::error title=Failed twice::${label} failed both attempts (${attempts.map(describe).join('; ')}). Both attempts are in this job's gate-results artifact.`)
+    console.log(`::${failureLevel} title=Failed twice::${label} failed both attempts (${attempts.map(describe).join('; ')}). Both attempts are in this job's gate-results artifact.`)
   }
   if (outcome === 'failed' && attempts.length === 1) {
-    console.log(`::error title=Failed::${label} failed its one attempt (${describe(attempts[0])}). It is in this job's gate-results artifact.`)
+    console.log(`::${failureLevel} title=Failed::${label} failed its one attempt (${describe(attempts[0])}). It is in this job's gate-results artifact.`)
   }
   return outcome
 }

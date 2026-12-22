@@ -105,7 +105,7 @@ describe('a whole repeat', () => {
     ].join('\n'))
     const run = helperRun(['report', join(dir, 'results')], { REPEAT_COUNT: '7' })
     expect(run.status).toBe(1)
-    expect(run.stdout).toContain('1 of 7 runs passed, 4 failed, 2 missing')
+    expect(run.stdout.split('\n')[0]).toBe('### 4 of 7 runs failed, 2 left no result')
     expect(run.stdout).toContain('| 4 | failed | over its time limit |')
     expect(results().runs.map((entry: { result: string }) => entry.result)).toEqual(['passed', 'failed', 'failed', 'failed', 'missing', 'missing', 'failed'])
     expect(results().runs[1]).toMatchObject({ run: 2, processor: 'EPYC 7763', files: 'repeat-gate-job-1/run-2/attempt-1' })
@@ -117,17 +117,25 @@ describe('a whole repeat', () => {
     expect(results()).toMatchObject({ passed: 0, failed: 0, missing: 3 })
   })
 
-  it('runs a planted gate once per run number and passes only when every run passed', () => {
+  it('runs a planted gate once per run number, and ends green with a warning when a run failed', () => {
     writeFileSync(join(dir, 'package.json'), JSON.stringify({ scripts: { [gate]: 'node planted.mjs' } }))
     writeFileSync(join(dir, 'planted.mjs'), "import { writeFileSync } from 'node:fs'\nwriteFileSync(`${process.env.TMPDIR}/trace.txt`, 'trace')\nprocess.exit(process.env.REPEAT_JOB === process.env.FAILS_ON ? 3 : 0)\n")
     const repeat = (failsOn: string) => {
       rmSync(join(dir, 'results'), { recursive: true, force: true })
-      const statuses = ['1', '2'].map((job) => helperRun(['run'], { REPEAT_COUNT: '2', REPEAT_JOB: job, FAILS_ON: failsOn, GATE_RESULTS_DIR: join(dir, 'results', `repeat-gate-job-${job}`) }).status)
-      return [...statuses, helperRun(['report', join(dir, 'results')], { REPEAT_COUNT: '2' }).status]
+      const jobs = ['1', '2'].map((job) => helperRun(['run'], { REPEAT_COUNT: '2', REPEAT_JOB: job, FAILS_ON: failsOn, GATE_RESULTS_DIR: join(dir, 'results', `repeat-gate-job-${job}`) }))
+      return [...jobs, helperRun(['report', join(dir, 'results')], { REPEAT_COUNT: '2' })]
     }
-    expect(repeat('none')).toEqual([0, 0, 0])
+    const clean = repeat('none')
+    expect(clean.map((run) => run.status)).toEqual([0, 0, 0])
+    expect(clean.map((run) => run.stdout).join('')).not.toContain('::warning')
+    expect(clean[2]?.stdout.split('\n')[0]).toBe('### 0 of 2 runs failed')
     expect(results()).toMatchObject({ passed: 2, failed: 0, missing: 0 })
-    expect(repeat('2')).toEqual([0, 1, 1])
+    const [, failedJob, counted] = repeat('2')
+    expect([failedJob?.status, counted?.status]).toEqual([0, 0])
+    expect(failedJob?.stdout).toMatch(/^::warning title=Failed::run 2: gate:planted failed/m)
+    expect(failedJob?.stdout).not.toContain('::error')
+    expect(counted?.stdout).toMatch(/^### 1 of 2 runs failed\n/)
+    expect(counted?.stdout).toMatch(/^::warning title=Runs failed::1 of 2 runs/m)
     expect(results()).toMatchObject({ passed: 1, failed: 1, missing: 0 })
     expect(results().runs[1]).toMatchObject({ result: 'failed', exit: 3 })
     expect(readFileSync(join(dir, 'results', results().runs[1].files, 'tmp', 'trace.txt'), 'utf8')).toBe('trace')

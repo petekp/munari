@@ -1,8 +1,10 @@
 # Runs one gate or fault check many times on one branch, started by hand, and
 # reports how many runs passed, failed or left no result. No retry, and no
-# required check. instruments/ci/repeatGate.mjs splits the runs over the jobs
-# and counts them; instruments/ci/README.md says how to start it and how a new
-# gate uses it.
+# required check. It ends green when every run left a result, even when some
+# of them failed, so read the counts in its summary. It ends red when a run
+# left no result, an input was wrong or a job did not finish.
+# instruments/ci/repeatGate.mjs splits the runs over the jobs and counts them;
+# instruments/ci/README.md says how to start it and how a new gate uses it.
 #
 # The list below names what CI's other workflows run, with each step's env
 # after the script name; instruments/ci/repeatGate.test.ts fails when a step
@@ -182,7 +184,8 @@ jobs:
           if-no-files-found: ignore
           retention-days: 3
 
-  # Fails unless every run passed, and uploads every job's results as one set.
+  # Counts the runs, fails when one left no result, and uploads every job's
+  # results as one set.
   report:
     name: repeat-gate result
     needs: [plan, repeat]
@@ -201,7 +204,7 @@ jobs:
         with:
           pattern: repeat-gate-job-*
           path: ${{ runner.temp }}/repeat-gate-results
-      - name: Every run passed
+      - name: Count the runs
         run: node instruments/ci/repeatGate.mjs report "$RUNNER_TEMP/repeat-gate-results"
       - name: Upload the results as one set
         if: ${{ always() }}
