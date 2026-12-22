@@ -142,9 +142,10 @@ export function StressApp() {
   const runSection = useCallback(async (section: StressSection, level: number): Promise<StressSectionResult> => {
     const started = performance.now()
     if (!section.engines.includes(engine)) {
-      return { id: section.id, verdict: 'skip', checks: [], durationMs: 0, frames: { frames: 0, longestGapMs: 0, p95GapMs: 0 }, skipped: `runs on ${section.engines.join(' or ')}; this document captures with ${engine}` }
+      return { id: section.id, verdict: 'skip', checks: [], notes: [], durationMs: 0, frames: { frames: 0, longestGapMs: 0, p95GapMs: 0 }, skipped: `runs on ${section.engines.join(' or ')}; this document captures with ${engine}` }
     }
     const checks: StressCheck[] = []
+    const notes: string[] = []
     const errors: string[] = []
     const onWindowError = (event: ErrorEvent) => { errors.push(event.message) }
     const onRejection = (event: PromiseRejectionEvent) => { errors.push(String(event.reason)) }
@@ -158,7 +159,7 @@ export function StressApp() {
       const loaded = await section.load()
       declared = loaded.CHECKS
       const Fixture = loaded.default
-      const ctx = createContext({ pressure: level, signal: controller.signal, engine, adapter: await adapter, checks })
+      const ctx = createContext({ pressure: level, signal: controller.signal, engine, adapter: await adapter, checks, notes })
       const ended = new Promise<void>((resolve) => {
         const timer = setTimeout(resolve, section.limitMs)
         const finish = () => { finished = true; clearTimeout(timer); resolve() }
@@ -191,7 +192,7 @@ export function StressApp() {
     for (const check of checks) {
       if (check.outcome === 'fail') console.warn(`[stress] ${section.id} failed: ${check.name}: ${check.detail}`)
     }
-    return { id: section.id, verdict: sectionVerdict(checks), checks, durationMs: performance.now() - started, frames, skipped: null }
+    return { id: section.id, verdict: sectionVerdict(checks), checks, notes, durationMs: performance.now() - started, frames, skipped: null }
   }, [adapter, engine])
 
   const runAll = useCallback(async (level: number) => {

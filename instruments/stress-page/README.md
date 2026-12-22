@@ -36,6 +36,12 @@ on an export the map leaves out.
   long each calm change's materials took to settle and the main-thread time
   of each screen draw.
 
+The pointer section presses the cards while they land, and lands them again,
+up to 5 times, until a press is sent to a card that is still landing. It fails
+as not tested when none is. The gate prints how many landings each binding
+took as a `note` line on every run. A rising count means the check reaches
+landings less often.
+
 Each case is `<engine>:<section>`, plus `<engine>:page errors`.
 `npm run gate:fault -- stress-page landing-keeps-scene` breaks the /gpu
 landing so a Surface never returns to the page. It must fail handoff-gpu on

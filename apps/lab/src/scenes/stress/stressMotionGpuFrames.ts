@@ -11,8 +11,8 @@
 // The fault: the check compared two reads of the canvas's draw count, each
 // made inside an animation frame callback. A canvas that held a frame asked
 // for its next one after the reader had, so from then on it drew after the
-// reader, and one held frame read as two undrawn ones. CI run 50955693095
-// failed 4 of 150 runs with "17 renders in 19 woken frames" (2026-12-21).
+// reader, and one held frame read as two undrawn ones. In CI, 4 of 150 runs
+// failed with "17 renders in 19 woken frames" (2026-12-21).
 // Each draw is therefore put in the animation frame it was submitted in.
 //
 // Ownership: the canvas owns when it draws. This module counts the canvas's

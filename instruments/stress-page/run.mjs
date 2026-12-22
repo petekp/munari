@@ -140,6 +140,7 @@ try {
       cases.push(record)
       const frames = result.frames.frames > 0 ? `, longest frame gap ${Math.round(result.frames.longestGapMs)} ms (p95 ${Math.round(result.frames.p95GapMs)})` : ''
       console.log(`  ${result.verdict.padEnd(10)} ${result.id} in ${Math.round(result.durationMs)} ms${frames}${result.skipped ? ` — ${result.skipped}` : ''}`)
+      for (const note of result.notes) console.log(`       note ${note}`)
       for (const check of result.checks) {
         if (check.outcome === 'fail') console.log(`       FAIL ${check.name}: ${check.detail}`)
         else if (check.outcome === 'unverified') {

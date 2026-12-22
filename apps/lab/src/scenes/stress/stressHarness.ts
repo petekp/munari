@@ -45,6 +45,8 @@ export interface StressSectionResult {
   readonly id: StressSectionId
   readonly verdict: StressVerdict
   readonly checks: readonly StressCheck[]
+  /** What the section measured and does not judge. */
+  readonly notes: readonly string[]
   readonly durationMs: number
   readonly frames: StressFrameRecord
   /** Why the section did not run, for a `skip`. */
@@ -67,6 +69,8 @@ export interface StressContext {
   check(name: string, pass: boolean, detail: string): void
   /** Records a declared check this adapter cannot judge, with the reason. */
   unverified(name: string, reason: string): void
+  /** Reports a measurement the gate prints on every run and does not judge. */
+  note(text: string): void
   /** Waits `count` animation frames. */
   frames(count: number): Promise<void>
   /** Waits until `ready()` holds, checking once a frame; false after `timeoutMs`. */
@@ -262,6 +266,7 @@ export function createContext(options: {
   readonly engine: StressEngine
   readonly adapter: StressAdapter
   readonly checks: StressCheck[]
+  readonly notes: string[]
 }): StressContext {
   const { signal } = options
   const frames = async (count: number) => {
@@ -280,6 +285,9 @@ export function createContext(options: {
     unverified(name, reason) {
       if (signal.aborted) return
       options.checks.push({ name, outcome: 'unverified', detail: reason })
+    },
+    note(text) {
+      if (!signal.aborted) options.notes.push(text)
     },
     frames,
     async until(ready, timeoutMs) {
