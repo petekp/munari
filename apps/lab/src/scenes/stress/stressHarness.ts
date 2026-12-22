@@ -92,8 +92,8 @@ export interface StressSectionModule {
 export interface StressSection {
   readonly id: StressSectionId
   readonly title: string
-  /** What the section pushes on, in one line. */
-  readonly pressure: string
+  /** What the section pushes on at pressure `n`, in one line. */
+  readonly pressure: (n: number) => string
   /** The engines the section can run on; others skip it with the reason. */
   readonly engines: readonly StressEngine[]
   readonly limitMs: number

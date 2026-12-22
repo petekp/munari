@@ -17,10 +17,12 @@
 
 import { Component, useCallback, useEffect, useMemo, useRef, useState, type ComponentType, type ReactNode } from 'react'
 import { captureEngine, supportsCapture } from '@petepetrash/munari/gpu'
+import { Button, Slider, Status, type CaptureStatus } from '../../components/system'
 import { STRESS_SECTIONS } from './stressSections'
 import {
   createContext, declaredChecks, leftoversClear, readLeftovers, readStressAdapter, recordFrames, sectionVerdict,
-  type StressCheck, type StressEngine, type StressSection, type StressSectionProps, type StressSectionResult,
+  type StressCheck, type StressCheckOutcome, type StressEngine, type StressSection, type StressSectionProps, type StressSectionResult,
+  type StressVerdict,
 } from './stressHarness'
 import type { StressSectionId } from './stressCoverage'
 import './stress.css'
@@ -83,15 +85,45 @@ function formatMs(ms: number): string {
   return `${Math.round(ms)} ms`
 }
 
+function formatSeconds(ms: number): string {
+  return `${(ms / 1000).toFixed(1)} s`
+}
+
+const ENGINE_STATUS = {
+  'html-in-canvas': { status: 'live', label: 'HTML-in-canvas' },
+  snapdom: { status: 'fallback', label: 'snapDOM' },
+  none: { status: 'unavailable', label: 'No capture engine' },
+} satisfies Record<StressEngine, { readonly status: CaptureStatus; readonly label: string }>
+
+type RowState = StressVerdict | 'running' | 'waiting' | 'idle'
+
+const STATE_LABELS = {
+  pass: 'Passed', fail: 'Failed', unverified: 'Not fully checked', skip: 'Skipped', running: 'Running', waiting: 'Waiting', idle: 'Not run',
+} satisfies Record<RowState, string>
+
+// Failures lead, so a failed test opens on its reason.
+const OUTCOME_ORDER = { fail: 0, unverified: 1, pass: 2 } satisfies Record<StressCheckOutcome, number>
+const OUTCOME_LABELS = { fail: 'Failed', unverified: 'Not checked', pass: 'Passed' } satisfies Record<StressCheckOutcome, string>
+
+function checksSummary(checks: readonly StressCheck[]): string {
+  const failed = checks.filter((check) => check.outcome === 'fail').length
+  const unverified = checks.filter((check) => check.outcome === 'unverified').length
+  if (failed > 0) return `${failed} of ${checks.length} checks failed`
+  if (unverified > 0) return `${unverified} of ${checks.length} checks can't run on this GPU`
+  return `${checks.length} checks passed`
+}
+
 export function StressApp() {
   const engine = currentEngine()
   const [pressure, setPressure] = useState(initialPressure)
   const [results, setResults] = useState<readonly StressSectionResult[]>([])
-  const [running, setRunning] = useState(false)
+  const [runMode, setRunMode] = useState<'all' | 'one' | null>(null)
   const [mounted, setMounted] = useState<Mounted | null>(null)
-  const [openId, setOpenId] = useState<StressSectionId | null>(null)
+  const [queued, setQueued] = useState<ReadonlySet<StressSectionId>>(new Set())
+  const [stopping, setStopping] = useState(false)
   const host = useRef<HTMLDivElement>(null)
   const runningRef = useRef(false)
+  const stopRef = useRef(false)
   const probe = useProbe(engine)
   const adapter = useMemo(() => readStressAdapter(), [])
 
@@ -150,32 +182,39 @@ export function StressApp() {
   const runAll = useCallback(async (level: number) => {
     if (runningRef.current) return []
     runningRef.current = true
-    setRunning(true)
+    setRunMode('all')
     setResults([])
     const done: StressSectionResult[] = []
     probe.results = done
     probe.done = false
     probe.running = true
+    const waiting = new Set(selectedSections().map((section) => section.id))
+    stopRef.current = false
     for (const section of selectedSections()) {
+      if (stopRef.current) break
+      waiting.delete(section.id)
+      setQueued(new Set(waiting))
       const result = await runSection(section, level)
       done.push(result)
       setResults([...done])
     }
+    setQueued(new Set())
+    setStopping(false)
     probe.done = true
     probe.running = false
     runningRef.current = false
-    setRunning(false)
+    setRunMode(null)
     return done
   }, [probe, runSection])
 
   const runOne = useCallback(async (section: StressSection) => {
     if (runningRef.current) return
     runningRef.current = true
-    setRunning(true)
+    setRunMode('one')
     const result = await runSection(section, pressure)
     setResults((previous) => [...previous.filter((entry) => entry.id !== section.id), result])
     runningRef.current = false
-    setRunning(false)
+    setRunMode(null)
   }, [pressure, runSection])
 
   useEffect(() => {
@@ -186,70 +225,112 @@ export function StressApp() {
     if (params.get('run') === 'all') void runAll(initialPressure)
   }, [runAll])
 
+  const sections = selectedSections()
   const byId = new Map(results.map((result) => [result.id, result]))
-  const failed = results.filter((result) => result.verdict === 'fail').length
-  const passed = results.filter((result) => result.verdict === 'pass').length
-  const skipped = results.filter((result) => result.verdict === 'skip').length
-  const unverified = results.filter((result) => result.verdict === 'unverified').length
+  const count = (verdict: StressVerdict) => results.filter((result) => result.verdict === verdict).length
+  const running = runMode !== null
+  const engineStatus = ENGINE_STATUS[engine]
 
   return (
     <div className="stress-page">
-      <header className="stress-head">
-        <h1>Stress bench</h1>
-        <p>Capture engine <b data-stress-engine>{engine}</b>. Each section mounts alone, runs its pressure, and passes only on the library's own reports and a clean unmount.</p>
-        <form className="stress-controls" onSubmit={(event) => { event.preventDefault(); void runAll(pressure) }}>
-          <label>
-            Pressure{' '}
-            <input type="number" inputMode="numeric" min={MIN_PRESSURE} max={MAX_PRESSURE} step={1} required value={pressure}
-              onChange={(event) => setPressure(clampPressure(event.currentTarget.valueAsNumber))} disabled={running} />
-          </label>
-          <button type="submit" disabled={running}>Run all</button>
-          <output data-stress-summary>{passed} passed, {failed} failed, {unverified} unverified, {skipped} skipped</output>
-        </form>
-      </header>
-      <table className="stress-table">
-        <thead>
-          <tr><th>Section</th><th>Pressure</th><th>Verdict</th><th>Time</th><th>Longest frame gap</th><th /></tr>
-        </thead>
-        <tbody>
-          {selectedSections().map((section) => {
-            const result = byId.get(section.id)
-            const active = mounted?.id === section.id
-            const verdict = active ? 'running' : result?.verdict ?? '—'
-            const open = openId === section.id
-            return [
-              <tr key={section.id} data-stress-section={section.id} data-verdict={verdict}>
-                <td><button type="button" className="stress-link" onClick={() => setOpenId(open ? null : section.id)} aria-expanded={open}>{section.title}</button></td>
-                <td>{section.pressure}</td>
-                <td className={`stress-verdict stress-verdict-${verdict}`}>{verdict}</td>
-                <td>{result ? formatMs(result.durationMs) : ''}</td>
-                <td>{result && result.frames.frames > 0 ? `${formatMs(result.frames.longestGapMs)} (p95 ${formatMs(result.frames.p95GapMs)})` : ''}</td>
-                <td><button type="button" disabled={running} onClick={() => void runOne(section)}>Run</button></td>
-              </tr>,
-              open && result ? (
-                <tr key={`${section.id}-checks`} className="stress-checks-row">
-                  <td colSpan={6}>
-                    {result.skipped ? <p>Skipped: {result.skipped}</p> : null}
-                    <ul className="stress-checks">
-                      {result.checks.map((check, index) => (
-                        <li key={index} data-outcome={check.outcome}>{check.outcome === 'fail' ? 'FAIL' : check.outcome} · {check.name} · <span>{check.detail}</span></li>
-                      ))}
-                    </ul>
-                  </td>
-                </tr>
-              ) : null,
-            ]
-          })}
-        </tbody>
-      </table>
-      <div ref={host} className="stress-stage" data-stress-stage>
-        {mounted ? (
-          <SectionBoundary key={mounted.id} onError={mounted.onError}>
-            <mounted.Fixture {...mounted.props} />
-          </SectionBoundary>
-        ) : null}
+      <div className="stress-results">
+        <header className="stress-head">
+          <div className="stress-title">
+            <h1 className="m-heading">Stress tests</h1>
+            <span data-stress-engine={engine}><Status status={engineStatus.status}>{engineStatus.label}</Status></span>
+          </div>
+          <p className="m-ui m-quiet">Each test runs one part of Munari harder than an app would, in the stage beside this list.</p>
+          <form className="stress-controls" onSubmit={(event) => { event.preventDefault(); void runAll(pressure) }}>
+            <Slider className="stress-pressure" label="Pressure" min={MIN_PRESSURE} max={MAX_PRESSURE} value={pressure} disabled={running} onChange={(next) => setPressure(clampPressure(next))} />
+            {runMode === 'all'
+              ? <Button variant="outline" disabled={stopping} onClick={() => { stopRef.current = true; setStopping(true) }}>{stopping ? 'Stopping after this test' : 'Stop'}</Button>
+              : <Button type="submit" disabled={running}>Run all {sections.length}</Button>}
+          </form>
+          <output className="stress-summary m-readout" data-stress-summary>
+            <span>{results.length} of {sections.length} run</span>
+            <span>{count('pass')} passed</span>
+            <span data-has-failures={count('fail') > 0 || undefined}>{count('fail')} failed</span>
+            {count('unverified') > 0 ? <span>{count('unverified')} not fully checked</span> : null}
+            {count('skip') > 0 ? <span>{count('skip')} skipped</span> : null}
+          </output>
+          <progress className="stress-progress" aria-label="Tests run" max={sections.length} value={results.length} />
+        </header>
+        <ol className="stress-list">
+          {sections.map((section) => (
+            <StressRow
+              key={section.id}
+              section={section}
+              pressure={pressure}
+              result={byId.get(section.id)}
+              state={mounted?.id === section.id ? 'running' : byId.get(section.id)?.verdict ?? (queued.has(section.id) ? 'waiting' : 'idle')}
+              disabled={running}
+              onRun={() => void runOne(section)}
+            />
+          ))}
+        </ol>
+      </div>
+      <div className="stress-stage" data-stress-stage>
+        {mounted ? null : <p className="stress-stage-empty m-ui m-quiet">{running ? 'Between tests' : 'Run a test to watch it here.'}</p>}
+        <div ref={host} className="stress-stage-host">
+          {mounted ? (
+            <SectionBoundary key={mounted.id} onError={mounted.onError}>
+              <mounted.Fixture {...mounted.props} />
+            </SectionBoundary>
+          ) : null}
+        </div>
       </div>
     </div>
+  )
+}
+
+interface StressRowProps {
+  readonly section: StressSection
+  readonly pressure: number
+  readonly result: StressSectionResult | undefined
+  readonly state: RowState
+  readonly disabled: boolean
+  readonly onRun: () => void
+}
+
+function StressRow({ section, pressure, result, state, disabled, onRun }: StressRowProps) {
+  const row = useRef<HTMLLIElement>(null)
+  const isRunning = state === 'running'
+  useEffect(() => {
+    if (isRunning) row.current?.scrollIntoView({ block: 'nearest' })
+  }, [isRunning])
+  return (
+    <li ref={row} className="stress-row" data-stress-section={section.id} data-verdict={state}>
+      <h2 className="m-label">{section.title}</h2>
+      <p className="stress-row-pressure m-small m-quiet">{section.pressure(pressure)}</p>
+      <div className="stress-row-state">
+        <span className="stress-verdict m-small" data-verdict={state}>{STATE_LABELS[state]}</span>
+        {result && !isRunning ? <span className="m-readout m-quiet">{formatSeconds(result.durationMs)}</span> : null}
+      </div>
+      <Button variant="outline" compact disabled={disabled} aria-label={`${result ? 'Run again' : 'Run'}: ${section.title}`} onClick={onRun}>{result ? 'Run again' : 'Run'}</Button>
+      {result && !isRunning ? <StressResultDetails key={result.durationMs} result={result} /> : null}
+    </li>
+  )
+}
+
+function StressResultDetails({ result }: { readonly result: StressSectionResult }) {
+  if (result.skipped) return <p className="stress-row-details m-small">This test {result.skipped}.</p>
+  const checks = [...result.checks].sort((a, b) => OUTCOME_ORDER[a.outcome] - OUTCOME_ORDER[b.outcome])
+  return (
+    <details className="stress-row-details" open={result.verdict === 'fail'}>
+      <summary className="m-small">{checksSummary(result.checks)}</summary>
+      <ul className="stress-checks">
+        {checks.map((check) => (
+          <li key={check.name} data-outcome={check.outcome}>
+            <span className="stress-verdict m-small" data-verdict={check.outcome}>{OUTCOME_LABELS[check.outcome]}</span>
+            <div>
+              <p className="m-small">{check.name}</p>
+              <p className="m-small m-quiet">{check.detail}</p>
+            </div>
+          </li>
+        ))}
+      </ul>
+      {result.frames.frames > 0 ? <p className="stress-frames m-small m-quiet">Longest gap between frames {formatMs(result.frames.longestGapMs)}. 95% were under {formatMs(result.frames.p95GapMs)}.</p> : null}
+    </details>
   )
 }
 

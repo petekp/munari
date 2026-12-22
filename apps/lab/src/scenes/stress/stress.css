@@ -1,93 +1,245 @@
+/* Stress page: the test list on the left scrolls, and the stage on the right
+ * stays still, so a test's cards never move while the list does. Colors, type
+ * and controls come from components/system. */
+
 .stress-page {
+  /* The widest fixture is 660 px, plus the stage's 1 px edge. */
+  --stress-stage-width: 661px;
+
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 660px;
-  gap: 16px;
-  padding: 12px;
-  min-height: 100vh;
-  box-sizing: border-box;
-  background: #f4f4f2;
-  color: #161616;
-  font: 13px/1.4 system-ui, sans-serif;
+  grid-template-columns: minmax(0, 1fr) var(--stress-stage-width);
+  height: 100%;
+  background: var(--m-paper);
+  color: var(--m-ink);
+  font-family: var(--m-sans);
+}
+
+.stress-results {
+  min-height: 0;
+  overflow-y: auto;
 }
 
 .stress-head {
-  grid-column: 1;
+  position: sticky;
+  z-index: 1;
+  top: 0;
+  padding: var(--m-s5) var(--m-s5) 0;
+  background: var(--m-paper);
 }
 
-.stress-head h1 {
-  margin: 0 0 4px;
-  font-size: 18px;
+.stress-head :is(h1, p) {
+  margin: 0;
 }
 
-.stress-head p {
-  margin: 0 0 8px;
+.stress-title {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--m-s4);
+  margin-bottom: var(--m-s1);
 }
 
 .stress-controls {
   display: flex;
-  gap: 12px;
   align-items: center;
+  gap: var(--m-s5);
+  margin-block: var(--m-s4);
 }
 
-.stress-controls input {
-  width: 48px;
+.stress-pressure {
+  flex: 1;
+  max-width: 320px;
 }
 
-.stress-table {
-  grid-column: 1;
-  align-self: start;
-  width: 100%;
-  border-collapse: collapse;
+.stress-controls .m-button {
+  margin-left: auto;
+  white-space: nowrap;
 }
 
-.stress-table th,
-.stress-table td {
-  padding: 3px 6px;
-  border-bottom: 1px solid #ddd;
-  text-align: left;
-  vertical-align: top;
+.stress-summary {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--m-s2) var(--m-s4);
+  color: var(--m-quiet);
 }
 
-.stress-link {
-  padding: 0;
+.stress-summary [data-has-failures] {
+  color: var(--m-ink);
+  font-weight: 700;
+}
+
+.stress-progress {
+  display: block;
+  width: calc(100% + 2 * var(--m-s5));
+  height: 3px;
+  margin: var(--m-s3) calc(-1 * var(--m-s5)) 0;
   border: 0;
+  border-bottom: 1px solid var(--m-ink);
   background: none;
-  color: inherit;
-  font: inherit;
-  text-align: start;
-  text-decoration: underline;
+  appearance: none;
+}
+
+.stress-progress::-webkit-progress-bar { background: none; }
+.stress-progress::-webkit-progress-value { background: var(--m-ink); }
+.stress-progress::-moz-progress-bar { background: var(--m-ink); }
+
+.stress-list,
+.stress-checks {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.stress-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto 88px;
+  align-items: center;
+  column-gap: var(--m-s4);
+  padding: var(--m-s3) var(--m-s5);
+  border-bottom: 1px solid var(--m-rule);
+  /* Keeps the running test clear of the sticky head when it scrolls into view. */
+  scroll-margin-top: 220px;
+}
+
+.stress-row[data-verdict='running'] {
+  background: var(--m-field);
+}
+
+.stress-row :is(h2, p) {
+  margin: 0;
+}
+
+.stress-row-pressure {
+  grid-row: 2;
+  max-width: 60ch;
+  text-wrap: pretty;
+}
+
+.stress-row-state {
+  display: grid;
+  grid-row: 1 / span 2;
+  grid-column: 2;
+  justify-items: end;
+  gap: var(--m-s1);
+}
+
+.stress-row > .m-button {
+  grid-row: 1 / span 2;
+  grid-column: 3;
+  padding-inline: 0;
+}
+
+/* The word carries the verdict, and the square repeats it. */
+.stress-verdict {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+}
+
+.stress-verdict::before {
+  content: '';
+  box-sizing: border-box;
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border: 1px solid currentColor;
+}
+
+.stress-verdict:is([data-verdict='idle'], [data-verdict='waiting'], [data-verdict='skip']) { color: var(--m-quiet); }
+.stress-verdict[data-verdict='idle']::before { content: none; }
+.stress-verdict[data-verdict='pass']::before { background: currentColor; }
+.stress-verdict[data-verdict='unverified']::before { background: linear-gradient(90deg, currentColor 50%, transparent 50%); }
+
+.stress-verdict[data-verdict='fail'] {
+  padding: 2px 6px;
+  background: var(--m-ink);
+  color: var(--m-paper);
+  font-weight: 600;
+}
+
+.stress-verdict[data-verdict='fail']::before { content: none; }
+
+.stress-verdict[data-verdict='running'] { font-weight: 600; }
+.stress-verdict[data-verdict='running']::before { background: currentColor; animation: stress-blink 1s steps(2, jump-none) infinite; }
+
+@keyframes stress-blink {
+  to { background: transparent; }
+}
+
+.stress-row-details {
+  grid-row: 3;
+  grid-column: 1 / -1;
+  padding-top: var(--m-s2);
+}
+
+.stress-row-details summary {
+  width: fit-content;
+  text-decoration: underline 1px;
+  text-underline-offset: 3px;
   cursor: pointer;
 }
 
-.stress-verdict-pass { color: #126b2a; }
-.stress-verdict-fail { color: #b3171d; font-weight: 600; }
-.stress-verdict-skip { color: #6b6b6b; }
-.stress-verdict-running { color: #8a5a00; }
+.stress-row-details summary:hover { text-decoration-thickness: 2px; }
+
+.stress-row-details summary:focus-visible {
+  outline: 2px solid var(--m-ink);
+  outline-offset: 3px;
+}
 
 .stress-checks {
-  margin: 0;
-  padding-left: 16px;
+  margin-top: var(--m-s2);
+  border-top: 1px solid var(--m-rule);
 }
 
-.stress-checks li[data-outcome='fail'] {
-  color: #b3171d;
+.stress-checks li {
+  display: grid;
+  grid-template-columns: 96px minmax(0, 1fr);
+  align-items: baseline;
+  gap: var(--m-s3);
+  padding-block: var(--m-s2);
+  border-bottom: 1px solid var(--m-rule);
+  overflow-wrap: anywhere;
 }
 
-.stress-checks span {
-  color: #555;
-}
+.stress-checks .stress-verdict { justify-self: start; }
+
+.stress-row .stress-frames { margin-top: var(--m-s2); }
 
 .stress-stage {
-  grid-column: 2;
-  grid-row: 1 / span 2;
-  position: sticky;
-  top: 12px;
-  align-self: start;
-  height: calc(100vh - 24px);
+  position: relative;
+  min-height: 0;
   overflow: hidden;
-  border: 1px solid #ccc;
-  background: #fff;
+  border-left: 1px solid var(--m-ink);
+  background: var(--m-field);
 }
+
+.stress-stage-host {
+  position: absolute;
+  inset: 0;
+}
+
+.stress-stage-empty {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  margin: 0;
+}
+
+@media (max-width: 1099px) {
+  .stress-page {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr) 45%;
+  }
+
+  .stress-stage {
+    border-top: 1px solid var(--m-ink);
+    border-left: 0;
+  }
+}
+
+/* ── fixtures ─────────────────────────────────────────────── */
 
 .stress-grid {
   display: flex;
