@@ -1,35 +1,44 @@
 // chrome-over-canvas gate — page UI painted above a `pointerMode="surfaces"`
-// canvas must still receive clicks where it overlaps a Surface mesh.
+// canvas keeps its presses where it overlaps a Surface, on both bindings.
 //
-// CanvasPointerGate decides who owns a press by raycasting the pointer's
-// screen coordinates against scene objects. A raycast answers in scene
-// coordinates and knows nothing about what the browser paints on top at the
-// same point, so a press on a toolbar, a menu, or a tuning panel over the
-// mesh was claimed by the gate, stopped in the document capture phase, and
-// its follow-up click swallowed by the 8px suppressor. Hover kept working
-// throughout, because hover never consults the raycast, which is what made
-// it look like a React state fault rather than a pointer one (2026-08-23).
+// The law: a pointer gate picks a press's owner by casting a ray at the scene,
+// which knows nothing about what the browser paints at the same point. It must
+// ask the browser before it claims the press.
 //
-// The scene is refraction: mid-crossing it holds one mesh spanning the
-// stage. The gate moves the lab's tuning panel so each tested header sits
-// over that mesh.
+// The fault: on 2026-08-23 the three.js gate claimed presses on a tuning panel
+// over a mesh and swallowed their clicks. Hover kept working, so the buttons
+// highlighted and would not activate.
 //
-// The `crossing` header is the control. It sits above the mesh, so it must
-// open in every build — if it ever fails, the probe is broken and the
-// `aperture`/`room` answers below it mean nothing.
-
+// Each case proves its overlap first: on a page of its own, with the button
+// hidden, the same input at the same point must reach the Surface.
+//
+// Ownership: main.tsx records what was heard, this runner sends trusted input
+// and judges it, faults.mjs says which cases each fault must fail.
 import { fileURLToPath } from 'node:url'
 import path from 'node:path'
+
 import { createServer } from 'vite'
 import { WEBGPU_CHROME_ARGS } from '../webgpuChrome.mjs'
 import { findChrome, launchChrome } from '../findChrome.mjs'
+import { failureOf, writeFaultReport } from '../faultReport.mjs'
+import { sourcePatchPlugin } from '../sourcePatches.mjs'
+import { sourcePatches } from './sourcePatches.mjs'
+import { faultGate } from './faults.mjs'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 const repoRoot = path.resolve(here, '..', '..')
-const labRoot = path.join(repoRoot, 'apps', 'lab')
 const chromePath = findChrome()
 const strict = process.env.STRICT_CAPABILITY === '1'
-const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
+const fault = process.env.CHROME_OVER_CANVAS_FAULT || null
+const faultNames = Object.values(faultGate.faults).map((declared) => declared.env.CHROME_OVER_CANVAS_FAULT)
+if (fault && !faultNames.includes(fault)) throw new Error(`CHROME_OVER_CANVAS_FAULT must be one of ${faultNames.join(', ')}, not ${fault}`)
+
+const WAIT_MS = 15_000
+// A stolen press leaves the button's click missing, so this wait runs out on
+// every faulted case.
+const CLICK_MS = 2_000
+const MOUSE_PRESS = ['pointerdown', 'mousedown', 'pointerup', 'mouseup', 'click']
+const TOUCH_PRESS = ['pointerdown', 'pointerup', 'mousedown', 'mouseup', 'click']
 
 function skip(reason) {
   const message = `chrome-over-canvas gate SKIPPED: ${reason}`
@@ -37,17 +46,131 @@ function skip(reason) {
   process.exit(strict ? 1 : 0)
 }
 
-if (!chromePath) skip('no Chrome executable found (set CHROME_PATH)')
+/** The inputs a case can send, each at a point, and the events a button hears from it. */
+const INPUTS = {
+  rested: {
+    expected: MOUSE_PRESS,
+    async send(page, { x, y }, overButton) {
+      await page.mouse.move(x, y)
+      if (overButton) await page.waitForFunction(() => window.__chrome.rested, { timeout: WAIT_MS })
+      await page.mouse.down()
+      await page.mouse.up()
+    },
+  },
+  // `page.mouse` cannot press at a point it has not moved to.
+  cold: {
+    expected: MOUSE_PRESS,
+    async send(page, { x, y }) {
+      const session = await page.createCDPSession()
+      const press = { x, y, button: 'left', clickCount: 1 }
+      await session.send('Input.dispatchMouseEvent', { type: 'mousePressed', buttons: 1, ...press })
+      await session.send('Input.dispatchMouseEvent', { type: 'mouseReleased', buttons: 0, ...press })
+      await session.detach()
+    },
+  },
+  touch: {
+    expected: TOUCH_PRESS,
+    async send(page, { x, y }) {
+      await page.touchscreen.tap(x, y)
+    },
+  },
+}
 
-// 1280x900 puts the stage row (caption 300 + gap 88 + stage 560) centred so
-// the holder's right edge lands at x=1114 and the panel spans 964..1264.
-// The overlap is 964..1114 — 150px wide, and the panel's own centre sits on
-// its far edge, which is why the aim below is the header's left end.
-const VIEWPORT = { width: 1280, height: 900 }
-const AIM_INSET = 20
+const CASES = [
+  { name: 'mouse rested on the button', button: 'overlap', input: 'rested', overSurface: true },
+  { name: 'press with no earlier move', button: 'overlap', input: 'cold', overSurface: true },
+  { name: 'touch tap', button: 'overlap', input: 'touch', overSurface: true },
+  { name: 'button clear of the Surface', button: 'clear', input: 'rested', overSurface: false },
+]
+
+async function withPage(browser, url, input, run) {
+  const page = await browser.newPage()
+  const errors = []
+  page.on('pageerror', (error) => errors.push(String(error)))
+  page.on('console', (message) => {
+    if (message.type() === 'error' && !message.text().startsWith('Failed to load resource')) errors.push(message.text())
+  })
+  try {
+    await page.setViewport({ width: 800, height: 600, hasTouch: input === 'touch' })
+    await page.goto(url, { waitUntil: 'load' })
+    await page.waitForFunction(() => window.__chrome?.presentation === 'scene', { timeout: WAIT_MS })
+    const result = await run(page)
+    if (errors.length) throw new Error(`page errors: ${errors.join('; ')}`)
+    return result
+  } finally {
+    await page.close()
+  }
+}
+
+const centerOf = (page, id) =>
+  page.evaluate((target) => {
+    const box = document.getElementById(target).getBoundingClientRect()
+    return { x: box.left + box.width / 2, y: box.top + box.height / 2 }
+  }, id)
+
+/** Resolves once `done` holds in the page, or after `CLICK_MS`; the caller judges what was recorded. */
+async function settle(page, done, arg) {
+  try {
+    await page.waitForFunction(done, { timeout: CLICK_MS }, arg)
+  } catch (error) {
+    if (error.name !== 'TimeoutError') throw error
+  }
+}
+
+/** With the button hidden, the input reaches the Surface exactly when the case says it is over one. */
+async function proveOverlap(browser, url, { button, input, overSurface }) {
+  await withPage(browser, url, input, async (page) => {
+    const point = await centerOf(page, button)
+    await page.evaluate((id) => { document.getElementById(id).style.visibility = 'hidden' }, button)
+    await INPUTS[input].send(page, point, false)
+    if (overSurface) await settle(page, () => window.__chrome.surfaceClicks > 0)
+    const clicks = await page.evaluate(() => window.__chrome.surfaceClicks)
+    if (clicks !== Number(overSurface))
+      throw new Error(`apparatus: with the button hidden the Surface counted ${clicks} click(s), not ${Number(overSurface)}`)
+  })
+}
+
+async function pressPageButton(browser, url, { button, input, overSurface }) {
+  await proveOverlap(browser, url, { button, input, overSurface })
+  await withPage(browser, url, input, async (page) => {
+    const point = await centerOf(page, button)
+    const before = await page.evaluate(({ id, x, y }) => ({
+      onTop: document.elementFromPoint(x, y)?.id === id,
+      canvasClear: document.querySelector('canvas')?.style.pointerEvents === 'none',
+    }), { id: button, ...point })
+    if (!before.onTop) throw new Error('apparatus: the button is not what elementFromPoint returns at its centre')
+    if (!before.canvasClear) throw new Error('apparatus: the canvas was taking the pointer before any input')
+    await INPUTS[input].send(page, point, true)
+    await settle(page, (name) => window.__chrome.heard[name].includes('click'), button)
+    const { heard, surfaceClicks } = await page.evaluate((name) => ({
+      heard: window.__chrome.heard[name],
+      surfaceClicks: window.__chrome.surfaceClicks,
+    }), button)
+    const record = `the button heard [${heard.join(' ')}] and the Surface counted ${surfaceClicks} click(s)`
+    if (surfaceClicks > 0) throw new Error(`the Surface took the press: ${record}`)
+    if (heard.join(' ') !== INPUTS[input].expected.join(' ')) throw new Error(record)
+  })
+}
+
+async function pressContent(browser, url) {
+  await withPage(browser, url, 'rested', async (page) => {
+    // Where the Surface shows its content button: BOX plus the button's place in it (main.tsx).
+    const point = { x: 140, y: 140 }
+    await page.mouse.move(point.x, point.y)
+    await page.waitForFunction(({ x, y }) => document.elementFromPoint(x, y)?.tagName === 'CANVAS', { timeout: WAIT_MS }, point)
+    await page.mouse.down()
+    await page.mouse.up()
+    await settle(page, () => window.__chrome.contentClicks > 0)
+    const clicks = await page.evaluate(() => window.__chrome.contentClicks)
+    if (clicks !== 1) throw new Error(`the content button counted ${clicks} clicks through the scene, not 1`)
+  })
+}
+
+if (!chromePath) skip('no Chrome executable found (set CHROME_PATH)')
 
 let browser
 let server
+const cases = []
 const deadline = setTimeout(() => {
   console.error('chrome-over-canvas gate: hard 120s deadline hit')
   browser?.process()?.kill('SIGKILL')
@@ -61,174 +184,62 @@ try {
     args: [
       ...WEBGPU_CHROME_ARGS,
       '--enable-features=CanvasDrawElement',
-      '--ignore-gpu-blocklist',
       '--enable-unsafe-swiftshader',
       '--disable-backgrounding-occluded-windows',
       '--disable-renderer-backgrounding',
     ],
   })
-
-  const cap = await browser.newPage()
-  const capable = await cap.evaluate(
-    () => 'drawElementImage' in document.createElement('canvas').getContext('2d'),
-  )
-  await cap.close()
+  const probe = await browser.newPage()
+  const capable = await probe.evaluate(() => 'drawElementImage' in document.createElement('canvas').getContext('2d'))
+  await probe.close()
   if (!capable) {
     await browser.close()
-    browser = null
     skip(`Chrome at ${chromePath} has no drawElementImage`)
   }
 
-  server = await createServer({ root: labRoot, logLevel: 'warn', server: { port: 0 } })
+  server = await createServer({
+    configFile: false,
+    root: here,
+    logLevel: 'warn',
+    plugins: [sourcePatchPlugin('chrome-over-canvas', sourcePatches, () => ({ fault }))],
+    resolve: {
+      alias: {
+        '@petepetrash/munari/style.css': path.join(repoRoot, 'packages', 'react', 'src', 'style.css'),
+        '@munari/core': path.join(repoRoot, 'packages', 'core', 'src', 'index.ts'),
+        '@petepetrash/munari/gpu': path.join(repoRoot, 'packages', 'react', 'src', 'gpu.ts'),
+        '@petepetrash/munari': path.join(repoRoot, 'packages', 'react', 'src', 'index.ts'),
+      },
+    },
+    server: { host: '127.0.0.1', port: 0, fs: { allow: [repoRoot, here] } },
+  })
   await server.listen()
   const port = server.config.server.port ?? server.httpServer.address().port
 
-  const page = await browser.newPage()
-  const pageErrors = []
-  page.on('pageerror', error => pageErrors.push(String(error)))
-  page.on('console', message => {
-    if (message.type() === 'error' && !message.text().startsWith('Failed to load resource'))
-      pageErrors.push(message.text())
-  })
-  await page.setViewport(VIEWPORT)
-  await page.goto(`http://localhost:${port}/?scene=refraction&framed`, { waitUntil: 'load' })
-  await sleep(2500)
-
-  // Park the crossing mid-flight. React owns the input, so the value goes in
-  // through the prototype setter or the controlled input snaps back.
-  await page.evaluate(() => {
-    const el = document.querySelector('.refraction-scrub')
-    const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set
-    set.call(el, '0.5')
-    el.dispatchEvent(new Event('input', { bubbles: true }))
-  })
-  await sleep(600)
-
-  await page.evaluate(() => {
-    const toggle = [...document.querySelectorAll('button')]
-      .find((b) => b.textContent.trim().toLowerCase().endsWith('tweaks'))
-    if (toggle) toggle.click()
-  })
-  await sleep(400)
-
-  const meshes = await page.evaluate(() => {
-    const found = []
-    window.__r3f?.scene?.traverse((o) => { if (o.isMesh) found.push(o.type) })
-    return found
-  })
-  if (meshes.length === 0)
-    throw new Error('no mesh in the scene mid-crossing — nothing for a press to be stolen by')
-
-  const header = (label) =>
-    page.evaluate((l) => {
-      const b = [...document.querySelectorAll('button[aria-expanded]')]
-        .find((x) => x.textContent.toLowerCase().includes(l))
-      if (!b) return null
-      const r = b.getBoundingClientRect()
-      return {
-        left: r.left, top: r.top, height: r.height,
-        expanded: b.getAttribute('aria-expanded'),
-      }
-    }, label)
-
-  // Move the panel so the header's aim point sits over the middle of the mesh
-  // rows under it. The overlap is the fixture; where the panel's own layout
-  // happens to put a header is not.
-  const placeOverMesh = (label) =>
-    page.evaluate(({ label, inset }) => {
-      const state = window.__r3f
-      const header = [...document.querySelectorAll('button[aria-expanded]')]
-        .find(button => button.textContent.toLowerCase().includes(label))
-      const panel = header?.closest('.m-panel')
-      if (!header || !panel) return
-      const canvas = state.gl.domElement.getBoundingClientRect()
-      const candidates = []
-      state.scene.traverse(object => {
-        if (object.isMesh && object.material?.userData.refractionValues) candidates.push(object)
-      })
-      state.camera.updateMatrixWorld()
-      state.scene.updateMatrixWorld()
-      const x = header.getBoundingClientRect().left + inset
-      const rows = []
-      for (let y = canvas.top; y < canvas.bottom; y += 4) {
-        state.raycaster.setFromCamera({ x: (x - canvas.left) / canvas.width * 2 - 1, y: 1 - (y - canvas.top) / canvas.height * 2 }, state.camera)
-        if (state.raycaster.intersectObjects(candidates, false).length) rows.push(y)
-      }
-      if (!rows.length) return
-      const target = (rows[0] + rows[rows.length - 1]) / 2
-      const box = header.getBoundingClientRect()
-      panel.style.top = `${panel.getBoundingClientRect().top + target - (box.top + box.height / 2)}px`
-    }, { label, inset: AIM_INSET })
-
-  // Start from collapsed sections, so each header's place depends only on the
-  // headers above it, not on how tall an open section's controls draw.
-  await page.evaluate(() => document.querySelectorAll('button[aria-expanded="true"]').forEach((b) => b.click()))
-  await sleep(200)
-
-  const results = []
-  for (const label of ['crossing', 'aperture', 'room']) {
-    if (label !== 'crossing') await placeOverMesh(label)
-    const before = await header(label)
-    if (!before) throw new Error(`no "${label}" header in the tuning panel`)
-    if (before.expanded !== 'false' || !Number.isFinite(before.height) || before.height <= 0)
-      throw new Error(`${label}: expected a visible collapsed header before clicking`)
-    const x = Math.round(before.left + AIM_INSET)
-    const y = Math.round(before.top + before.height / 2)
-    const ownership = await page.evaluate(({ label, x, y }) => {
-      const state = window.__r3f
-      const header = [...document.querySelectorAll('button[aria-expanded]')]
-        .find(button => button.textContent.toLowerCase().includes(label))
-      const top = document.elementFromPoint(x, y)
-      const canvas = state.gl.domElement.getBoundingClientRect()
-      state.camera.updateMatrixWorld()
-      state.scene.updateMatrixWorld()
-      state.raycaster.setFromCamera({ x: (x - canvas.left) / canvas.width * 2 - 1, y: 1 - (y - canvas.top) / canvas.height * 2 }, state.camera)
-      const candidates = []
-      state.scene.traverse(object => {
-        if (object.isMesh && object.material?.userData.refractionValues) candidates.push(object)
-      })
-      return {
-        chrome: Boolean(header && top && header.contains(top)),
-        hits: state.raycaster.intersectObjects(candidates, false).length,
-      }
-    }, { label, x, y })
-    if (!ownership.chrome) throw new Error(`${label}: the aimed point does not hit its page header`)
-    if (label === 'crossing' ? ownership.hits !== 0 : ownership.hits === 0)
-      throw new Error(`${label}: fixture has ${ownership.hits} Surface ray hits at the aimed point; expected ${label === 'crossing' ? 'none for the control' : 'an overlap'}`)
-    await page.mouse.click(x, y)
-    await sleep(400)
-    const after = await header(label)
-    if (!after) throw new Error(`${label}: header disappeared after its click`)
-    results.push({ label, at: [x, y], overlapHits: ownership.hits, before: before.expanded, after: after.expanded })
-    // Close it again so the next header sits where it started, over the mesh.
-    if (after.expanded === 'true') {
-      await page.evaluate((l) => [...document.querySelectorAll('button[aria-expanded]')].find((x) => x.textContent.toLowerCase().includes(l))?.click(), label)
-      await sleep(200)
+  console.log('chrome-over-canvas:')
+  for (const [name, binding] of [['three.js', 'three'], ['/gpu', 'gpu']]) {
+    const url = `http://127.0.0.1:${port}/?binding=${binding}`
+    const runs = [
+      ...CASES.map((c) => [c.name, () => pressPageButton(browser, url, c)]),
+      ['click in the Surface content', () => pressContent(browser, url)],
+    ]
+    for (const [caseName, run] of runs) {
+      const label = `${caseName}, ${name}`
+      const failure = await run().then(() => null, failureOf)
+      cases.push({ label, failure })
+      console.log(`  ${failure ? 'FAIL' : 'ok  '} ${label}${failure ? `: ${failure}` : ''}`)
     }
   }
 
-  console.log('chrome-over-canvas:')
-  for (const r of results)
-    console.log(`  ${r.label.padEnd(9)} at ${String(r.at)}  ${r.before} -> ${r.after}`)
-
-  const control = results.find((r) => r.label === 'crossing')
-  if (control.after !== 'true')
-    throw new Error('control failed: the "crossing" header sits above the mesh and must always open — the probe is broken, not the gate')
-
-  const stolen = results.filter((r) => r.label !== 'crossing' && r.after !== 'true')
-  if (stolen.length > 0)
-    throw new Error(
-      `${stolen.length} header(s) over the mesh never opened: ${stolen.map((s) => s.label).join(', ')}. ` +
-      'CanvasPointerGate claimed a press that belonged to page chrome painted above the canvas.',
-    )
-
-  if (pageErrors.length) throw new Error(`page errors: ${pageErrors.join(' | ')}`)
-  console.log('chrome-over-canvas gate PASSED')
+  if (cases.some(({ failure }) => failure)) {
+    console.error('chrome-over-canvas gate FAILED')
+    process.exitCode = 1
+  } else console.log('chrome-over-canvas gate PASSED')
 } catch (error) {
-  console.error(`chrome-over-canvas gate FAILED: ${error.message}`)
+  console.error(`chrome-over-canvas gate FAILED: ${failureOf(error)}`)
   process.exitCode = 1
 } finally {
   clearTimeout(deadline)
   await browser?.close()
   await server?.close()
 }
+writeFaultReport(fault, cases)

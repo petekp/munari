@@ -45,8 +45,9 @@ That case moves the mouse 1 px once the canvas takes it, so Chrome sends the
 canvas its `pointerover` before the page's frames stop. A resting mouse may get
 no `pointerover` until the page changes, and the landing is such a change. The
 three.js canvas checks what is under the mouse on that event. When the event came
-after the landing, that check cleared the canvas, and the click counted under the
-fault too: 8 of 1,103 faulted clicks on the hosted runner (2026-12-21). The case
+after the landing, that check cleared the canvas, and the click could count under
+the fault too, though it need not: it counted once on 34 such pages (hosted
+runner). The case
 then checks that the canvas got the event. If it did not within 5 s, the case
 fails with a message that starts `apparatus:`, which does not count as catching
 the fault.

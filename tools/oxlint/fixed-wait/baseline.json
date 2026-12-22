@@ -56,7 +56,6 @@
   "instruments/capture-engines/sourceTiming.ts": 1,
   "instruments/capture-origin/main.ts": 3,
   "instruments/capture-upload-stall/run.mjs": 8,
-  "instruments/chrome-over-canvas/run.mjs": 6,
   "instruments/consumer-smoke/browserCheck.mjs": 3,
   "instruments/crystal-pointer/run.mjs": 13,
   "instruments/degraded/degradedFlight.mjs": 4,

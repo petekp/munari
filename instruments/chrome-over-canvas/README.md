@@ -1,26 +1,45 @@
 # chrome-over-canvas
 
-`npm run gate:chrome-over-canvas` — page UI painted above a
-`pointerMode="surfaces"` canvas must still receive clicks where it
-overlaps Surface content.
+`npm run gate:chrome-over-canvas`: page UI painted above a
+`pointerMode="surfaces"` canvas keeps its presses where it overlaps a
+Surface, on the three.js binding and on `/gpu`.
 
-The gate parks the refraction crossing at `t = 0.5`, which is the only
-state where the scene holds a mesh, and clicks three headers in the lab's
-tuning panel. `crossing` sits above the mesh and is the control: it must
-open in every build, and a failure there means the probe is broken rather
-than the kernel. Before `aperture` and `room`, the gate raycasts the rows
-under the header's aim point and moves the panel so the header sits over
-the middle of the mesh, then asserts the ray hits it. The overlap is the
-fixture, so it does not depend on how tall the panel's sections draw.
+The page (`main.tsx`) holds one Surface at rest in the scene and three
+buttons: `overlap` is page UI above the Surface, `clear` is page UI above the
+canvas with no Surface under it, and `content` is part of the Surface.
 
-The aim is the header's left end, 20px in, not its centre. At the gate's
-1280x900 viewport the panel's own centre sits on the mesh's far edge,
-where the raycast grazes and the fault does not reproduce.
+On each binding:
 
-What it caught: `CanvasPointerGate` decided a press belonged to the glass
-from a raycast alone. A raycast answers in scene coordinates and knows
-nothing about what the browser paints on top at the same point, so presses
-on the panel were claimed, stopped in the document capture phase, and their
-clicks swallowed by the 8px suppressor. Hover kept working the whole time,
-because hover never consults the raycast — the buttons highlighted and
-would not activate, which reads as a React state fault (2026-08-23).
+| Case | Button | Input |
+|---|---|---|
+| mouse rested on the button | `overlap` | a move, a frame, then a press |
+| press with no earlier move | `overlap` | a press while the canvas is still clear |
+| touch tap | `overlap` | a tap |
+| button clear of the Surface (control) | `clear` | as the first case |
+| click in the Surface content | `content` | a click that must count through the scene |
+
+All input is trusted. A page button must hear the whole press, from
+`pointerdown` to `click`, and the Surface must count nothing. Before each page
+button case, the same input goes to the same point on a second page with the
+button hidden. The Surface must count it under `overlap` and not under
+`clear`, which proves what is under the button.
+
+Every case uses the HTML-in-canvas capture engine, with
+`pointerRoute="relay"` so the canvas takes the pointer. snapDOM is not run: the
+rule under test asks the browser what it paints at the pressed point, and
+reads nothing from the capture engine.
+
+## Faults
+
+`npm run gate:fault -- chrome-over-canvas three-canvas-always-topmost` and
+`... gpu-canvas-always-topmost` serve that binding's pointer gate with the
+canvas always counted topmost. The three `overlap` cases of that binding must
+fail with the Surface taking the press, and every other case must pass.
+
+## What it caught
+
+The three.js `CanvasPointerGate` decided a press belonged to a mesh from a
+raycast alone. A raycast answers in scene coordinates and knows nothing about
+what the browser paints on top at the same point, so presses on a tuning panel
+over a mesh were claimed and their clicks swallowed. Hover kept working, so
+the buttons highlighted and would not activate (2026-08-23).
