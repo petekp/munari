@@ -1,12 +1,22 @@
 # Repeating a gate in CI
 
 `repeat-gate.yml` runs one gate or fault check many times on one branch and
-counts the results. Someone starts it by hand; it is never a required check:
+counts the results. Someone starts it by hand; it is never a required check.
+Push the branch, then run this from its worktree:
 
 ```sh
-gh workflow run repeat-gate.yml -f branch=<branch> -f gate='gate:stress-page' -f count=10
+git push origin "$(git commit-tree HEAD^{tree} -p HEAD -m 'Start repeat runs')":refs/heads/repeat/<name>
+gh workflow run repeat-gate.yml --ref repeat/<name> -f branch=<branch> -f gate='gate:stress-page' -f count=10
 gh run download <run id> -n repeat-gate-results -D <folder>
 ```
+
+Never start it from `main` or from a pull request's branch. GitHub shows the
+result on the commit the workflow starts from, so one failed run would put a
+red X on that commit, and the X follows it onto `main`. `gh` starts from `main`
+when `--ref` is left out. The first command makes an empty commit on a ref of
+its own to take the result; the jobs still test the commit at the tip of
+`branch`. When the runs are done, delete the ref with
+`git push origin --delete repeat/<name>`.
 
 The gate must be one the workflow lists, written the same way, such as
 `gate:lab-interactions LAB_PART=rest` or
@@ -30,8 +40,8 @@ at least 10 jobs started at 3 separate times, with every fault caught on CI:
    `repeat-gate.yml`. `repeatGate.test.ts` fails while a check CI runs is
    missing from the list.
 2. Start the workflow three times with a count of 10, each after the one
-   before it has finished. `--ref` makes GitHub use the branch's own list:
-   `gh workflow run repeat-gate.yml --ref <branch> -f branch=<branch> -f gate='<gate>' -f count=10`
+   before it has finished, with the commands above. The `repeat/<name>` ref
+   holds your branch's files, so GitHub uses the branch's own list.
 3. Do the same for each new fault check. It passes a run when its gate caught
    the fault.
 4. List the run ids in the pull request. One failed or missing run means the
