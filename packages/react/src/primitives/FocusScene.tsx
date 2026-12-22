@@ -769,10 +769,9 @@ export function FocusScene({
       if (!(e.target instanceof Element)) return
       const groupId = groupAt(e.target)
       if (!groupId) return
-      // forwardPointer runs its focus fixup AFTER dispatching the click —
-      // including a blur when nothing focusable was under the point, which
-      // would immediately undo a focus set here. Defer one microtask so the
-      // fixup settles first, then fill in only if the group ended up bare.
+      // The click's own activation, a label focusing its control for one,
+      // runs after this listener. Defer one microtask so it settles first,
+      // then fill in only if the group ended up bare.
       queueMicrotask(() => {
         const loc = locate()
         if ((loc.level === 'unit' || loc.level === 'interior') && loc.groupId === groupId)

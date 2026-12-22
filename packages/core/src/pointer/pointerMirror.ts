@@ -37,8 +37,14 @@ export interface RelayedPress {
   target: Element
   pointerId: number
   button: number
-  /** What the press focuses, read at the down; null for nothing focusable. */
-  focusable: HTMLElement | null
+  /** A touch sends its mouse events after it lifts. */
+  touch: boolean
+  /** A handler prevented `pointerdown`, which withholds the press's mouse events. */
+  pointerPrevented: boolean
+  /** A handler prevented `mousedown`, which keeps focus and a `<select>`'s value. */
+  mousedownPrevented: boolean
+  /** A `<select>` that was enabled at the down, so the release may change it. */
+  enabledSelect: boolean
 }
 
 export interface PointerMirror {

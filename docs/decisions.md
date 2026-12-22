@@ -2,7 +2,7 @@
 
 Numbered rules that govern Munari today, grouped by area. Each rule states the current constraint. A measured rule keeps the number that justifies it. Git history keeps earlier versions and the evidence behind them. Terms follow the glossary in [CONTEXT.md](../CONTEXT.md).
 
-Code cites a rule as `decisions.md #N`, and this index maps the number to its file. Numbers are permanent. A retired number is never reused. A new decision takes the next free number, #139, in the file for its area, and gets a row here.
+Code cites a rule as `decisions.md #N`, and this index maps the number to its file. Numbers are permanent. A retired number is never reused. A new decision takes the next free number, #140, in the file for its area, and gets a row here.
 
 Changing a rule needs evidence and matching changes to its owning tests (#2). Browser facts and how they were measured live in [platform.md](platform.md).
 
@@ -185,3 +185,4 @@ Changing a rule needs evidence and matching changes to its owning tests (#2). Br
 | <a id="136"></a>[#136](decisions/anchors.md#136) | A paint measures its anchors when it reads the DOM, and a consumer reads them with that paint's size |
 | <a id="137"></a>[#137](decisions/surface-mesh.md#137) | A manifest's vertex attributes bind by location, and a draw waits for each one it reads |
 | <a id="138"></a>[#138](decisions/press.md#138) | A relayed press on a disabled control reaches what a real press reaches |
+| <a id="139"></a>[#139](decisions/press.md#139) | A relayed press moves focus when and where a real press does |

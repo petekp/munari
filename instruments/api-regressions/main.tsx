@@ -12,6 +12,8 @@ import {afterEachRender,snapshotCanvas} from '../canvasPixels'
 import '@petepetrash/munari/style.css'
 import {EngineRefusedContent,SHADOW_IMAGE} from './refusedContentFixture'
 import {DisabledControls,type DisabledProbe} from './disabledFixture'
+import {DockInSizeContainer} from './dockFixture'
+import {PressFocus,type PressFocusProbe} from './pressFocusFixture'
 
 type RowId='a'|'b'
 interface RegressionProbe {
@@ -49,8 +51,9 @@ interface RegressionProbe {
   activeHandle:RowId
   handleStatus:{a:SurfaceStatus|null;b:SurfaceStatus|null}
   disabled:DisabledProbe
+  pressFocus:PressFocusProbe
 }
-const probe:RegressionProbe={releaseHold:()=>{},errors:[],frames:{a:0,b:0},revisions:{a:null,b:null},pixels:{a:[],b:[]},mounts:{a:0,b:0},status:null,width:200,anchorSet:null,anchorMounts:0,anchorUnmounts:0,centerPixel:[],setTilt:()=>{},setTint:()=>{},setTwin:()=>{},rig:()=>null,capture:()=>({consumers:0,revision:null}),prepend:()=>{},reorder:()=>{},remove:()=>{},request:()=>{},swap:()=>{},setWidth:()=>{},setClipHeight:()=>{},setAttribute:()=>{},editText:()=>{},captureRefused:async()=>{},paint:()=>{},wake:()=>{},insideClicks:0,outsideClicks:0,activeHandle:'a',handleStatus:{a:null,b:null},disabled:{status:null,request:()=>{},heard:[]}}
+const probe:RegressionProbe={releaseHold:()=>{},errors:[],frames:{a:0,b:0},revisions:{a:null,b:null},pixels:{a:[],b:[]},mounts:{a:0,b:0},status:null,width:200,anchorSet:null,anchorMounts:0,anchorUnmounts:0,centerPixel:[],setTilt:()=>{},setTint:()=>{},setTwin:()=>{},rig:()=>null,capture:()=>({consumers:0,revision:null}),prepend:()=>{},reorder:()=>{},remove:()=>{},request:()=>{},swap:()=>{},setWidth:()=>{},setClipHeight:()=>{},setAttribute:()=>{},editText:()=>{},captureRefused:async()=>{},paint:()=>{},wake:()=>{},insideClicks:0,outsideClicks:0,activeHandle:'a',handleStatus:{a:null,b:null},disabled:{status:null,request:()=>{},heard:[]},pressFocus:{status:null,request:()=>{},heard:[],reset:()=>{}}}
 declare global {interface Window {__apiRegression:RegressionProbe}}
 window.__apiRegression=probe
 
@@ -197,21 +200,6 @@ function Attribute(){
 // added in the same task (platform.md #35). On the site, the font faces came
 // from the stylesheet the wordmark loads. The library docks with insertBefore,
 // and this case fails if a dock goes back to moveBefore.
-const DOCKED_PARTS=['a','b']
-const LATE_FONT_FACE="@font-face{font-family:'Dock face';src:local('Dock face')}"
-function DockInSizeContainer(){
-  useEffect(()=>{
-    const container=document.getElementById('size-container')!
-    const observer=new MutationObserver(()=>{
-      if(!container.querySelector('canvas'))return
-      observer.disconnect()
-      const style=document.createElement('style');style.textContent=LATE_FONT_FACE;document.head.append(style)
-    })
-    observer.observe(container,{childList:true,subtree:true})
-    return()=>observer.disconnect()
-  },[])
-  return <div id="size-container" style={{position:'absolute',inset:0,overflowY:'auto',containerType:'inline-size'}}><Surface.Root inScene={false}>{DOCKED_PARTS.map(part=><Surface.HTML key={part} part={part} size={[40,40]}><div style={{width:40,height:40}}>{part}</div></Surface.HTML>)}</Surface.Root></div>
-}
 // These cases change the attribute fixture's markup from the runner.
 const ATTRIBUTE_CASES=['attribute','svg-onresize','closed-shadow']
 const requestedCase=new URLSearchParams(location.search).get('case')
@@ -238,6 +226,7 @@ const FIXTURES={
   'dock-in-size-container':()=><DockInSizeContainer/>,
   'snapdom-refused-content':()=><EngineRefusedContent probe={probe}/>,
   'disabled-controls':()=><DisabledControls probe={probe.disabled}/>,
+  'press-focus':()=><PressFocus probe={probe.pressFocus}/>,
 } satisfies Record<string,()=>React.JSX.Element>
 const isFixtureName=(name:string|null):name is keyof typeof FIXTURES=>name!==null&&Object.hasOwn(FIXTURES,name)
 function Fixture(){

@@ -32,9 +32,7 @@ import {
   inSurfaceDrag,
   notePointerAt,
 } from './surfaceDrag'
-
-const FOCUSABLE =
-  'input:not(:disabled), textarea:not(:disabled), select:not(:disabled), button:not(:disabled), a[href], summary, [tabindex]:not(:disabled), [contenteditable]:not([contenteditable="false"])'
+import { clickFocusingLabel, focusableFrom, focusPressed, holdFocusAgainstRealMousedown } from './pressDefaults'
 
 /**
  * Deepest descendant of `root` that accepts the pointer at (x, y) — or null,
@@ -130,7 +128,7 @@ const POINTER_FOCUS_ATTR = 'data-pointer-focus'
  * is correct, not noise. Only button-like things get stamped.
  */
 function ringSuppressible(el: Element): boolean {
-  if (el instanceof HTMLTextAreaElement) return false
+  if (el instanceof HTMLTextAreaElement || el instanceof HTMLSelectElement) return false
   if (el instanceof HTMLElement && el.isContentEditable) return false
   if (el instanceof HTMLInputElement) {
     return ['button', 'submit', 'reset', 'checkbox', 'radio', 'range', 'color', 'file', 'image'].includes(el.type)
@@ -222,6 +220,25 @@ function forwardCancel(
   return cancelTarget ? { target: cancelTarget, focused: false } : null
 }
 
+/**
+ * The mouse events a real pointer sends around a release. A mouse ends the
+ * press it began. A touch sends none until it lifts, and then sends both, only
+ * for a tap; a prevented `pointerdown` sends neither.
+ */
+function relayMouseRelease(
+  press: RelayedPress | null,
+  target: Element,
+  init: PointerEventInit & MouseEventInit,
+  tapped: boolean,
+) {
+  if (press?.pointerPrevented) return
+  if (press?.touch) {
+    if (!tapped) return
+    relayMousedown(press, init)
+  }
+  relay(target, new MouseEvent('mouseup', init))
+}
+
 function forwardRelease(
   root: HTMLElement,
   mirror: PointerMirror,
@@ -231,33 +248,41 @@ function forwardRelease(
 ): boolean {
   const press = mirror.active
   if (press) modality = 'pointer'
-  const focusable = press?.focusable
-  // Read before the release events: the page drops focus when a control is
-  // disabled mid-press, but keeps what a click handler focuses afterwards.
-  const disabledDuringPress = focusable?.matches(':disabled') === true
   endSurfaceDrag(pointer.pointerId)
-  relayPair(target, 'up', init)
+  relay(target, new PointerEvent('pointerup', init))
   const clickTarget = press?.button === 0 && pointer.button === 0
     ? chainOf(root, target).find((element) => element.contains(press.target))
     : undefined
-  if (clickTarget) relay(clickTarget, new MouseEvent('click', init))
-  clearActive(root, mirror)
-  // Synthetic presses do not run the browser's default focus action.
-  let focused = false
-  if (focusable && !disabledDuringPress) {
-    focusable.focus({ preventScroll: true })
-    focused = document.activeElement === focusable
-  } else if (press) {
-    const active = document.activeElement
-    if (active instanceof HTMLElement) active.blur()
+  relayMouseRelease(press, target, init, clickTarget !== undefined)
+  if (clickTarget) {
+    const click = new MouseEvent('click', init)
+    clickFocusingLabel(clickTarget, () => relay(clickTarget, click))
   }
+  clearActive(root, mirror)
   // The page opens the picker at the down, so a select disabled then stays shut.
-  if (clickTarget instanceof HTMLSelectElement && press?.focusable instanceof HTMLSelectElement) nudgeSelect(clickTarget)
+  const pickerOpens = press?.enabledSelect && !press.pointerPrevented && !press.mousedownPrevented
+  if (clickTarget instanceof HTMLSelectElement && pickerOpens) nudgeSelect(clickTarget)
   // Departures deferred during the drag unwind now — the order a real
   // capture ends in: the up reaches its target first, then the boundary
   // events fire.
   flushPendingClears()
-  return focused
+  return press !== null && focusableFrom(press.target) === document.activeElement
+}
+
+function relayMousedown(press: RelayedPress, init: PointerEventInit & MouseEventInit) {
+  press.mousedownPrevented = !relay(press.target, new MouseEvent('mousedown', init))
+  if (!press.mousedownPrevented) focusPressed(press.target)
+}
+
+/** The down of a press: its events, and the focus its `mousedown` moves. */
+function forwardDown(
+  press: RelayedPress,
+  init: PointerEventInit & MouseEventInit,
+) {
+  holdFocusAgainstRealMousedown()
+  press.pointerPrevented = !relay(press.target, new PointerEvent('pointerdown', init))
+  if (press.pointerPrevented || press.touch) return
+  relayMousedown(press, init)
 }
 
 /**
@@ -285,7 +310,9 @@ function forwardHeld(
     return { target: held, focused: false }
   }
   endSurfaceDrag(pointer.pointerId)
-  relayPair(held, 'up', init)
+  relay(held, new PointerEvent('pointerup', init))
+  // A release off the content clicks nothing, so it is no tap.
+  relayMouseRelease(mirror.active, held, init, false)
   clearActive(root, mirror)
   clearPointerState(root)
   flushPendingClears()
@@ -380,12 +407,18 @@ export function forwardPointer(
     updateHover(root, target, init)
     clearSeededActive(root)
     swapChainAttr(root, null, target, ACTIVE_ATTR)
-    const press: RelayedPress = { target, pointerId: pointer.pointerId, button: pointer.button, focusable: null }
+    const press: RelayedPress = {
+      target,
+      pointerId: pointer.pointerId,
+      button: pointer.button,
+      touch: pointer.pointerType === 'touch',
+      pointerPrevented: false,
+      mousedownPrevented: false,
+      // Read before the handlers: a select enabled during the press stays shut.
+      enabledSelect: target.closest('select:not(:disabled)') !== null,
+    }
     mirror.active = press
-    relayPair(target, 'down', init)
-    // Read after the down handlers, where the page takes focus: a control
-    // enabled or disabled later in the press does not change what it focuses.
-    press.focusable = target.closest<HTMLElement>(FOCUSABLE)
+    forwardDown(press, init)
   } else {
     focused = forwardRelease(root, mirror, target, init, pointer)
   }

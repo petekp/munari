@@ -80,14 +80,43 @@ Chrome's rule, measured with a mouse on an M2 MacBook Pro in headless Chrome 159
 - The state counts when each event is sent, so a control disabled during a press hears no `mouseup` or `click`.
 - A press focuses at the down, so a press on a disabled control does not focus it, even if it is enabled before the release. A label's click is the exception and focuses its control.
 
-`relay` (`packages/core/src/pointer/relay.ts`) sends no `mousedown`, `mouseup` or `click` from a disabled control or its content. `forwardPointer` reads what a press focuses at the down, and a select disabled at the down is not advanced at the release. A control disabled during the press loses focus at the release. Focus that a click handler moves is left alone.
+`relay` (`packages/core/src/pointer/relay.ts`) sends no `mousedown`, `mouseup` or `click` from a disabled control or its content. A select disabled at the down is not advanced at the release. A control disabled during the press loses focus as it does on the page, because the browser drops it. Focus that a click handler moves is left alone.
 
 These limits hold:
 
 - Content inside a disabled control, such as an icon or a link, gets these three events on the page and not from the relay. Its native listeners do not hear them, and a link there is not followed. A synthetic event cannot stop below the control: ancestors' capture listeners would hear it, and React's `onClickCapture` is one.
 - The relay sends a release's events in one step, so a control that React disables from `pointerup` state is still enabled when the click is sent. The page's behaviour there is unmeasured.
-- The relay leaves a label's control unfocused after a click on the label, enabled or not.
 - A control disabled during a press keeps `data-active`.
 - Touch, pen, Safari and Firefox are unmeasured.
 
 The conformance cases "a disabled control" (`tests/conformance/pointer/forwardPress.test.ts`) check the relay. The `disabled-controls` case of `probe:api-regressions` presses each control on the page and again in the scene, on snapDOM and HTML-in-canvas, and requires the same listeners to hear the same events.
+
+<a id="139"></a>
+
+## #139 — A relayed press moves focus when and where a real press does
+
+A press the relay delivers moves focus at the same moment, to the same element and with the same events around it as the same press on the page. Before this, the relay focused at the release, ignored `preventDefault`, and left a label's control unfocused. A toolbar button that prevented `mousedown` to keep a text field's focus took that focus itself.
+
+The page's behaviour, measured with trusted input on an M2 MacBook Pro in headless Chrome 159, 21 Dec 2026:
+
+- A mouse or a pen sends `mousedown` at contact, and focus moves there, after its listeners. It goes to the nearest focusable element, or nowhere, which blurs.
+- A touch sends `mousedown`, moves focus, then sends `mouseup` and `click`, all after it lifts.
+- A prevented `mousedown` leaves focus where it was. A prevented `pointerdown` also withholds `mousedown` and `mouseup`. Both still click.
+- A click on a label focuses its control, after the label's listeners and before the control's click. A disabled button inside the label gets no click, so nothing is focused.
+- A select shows its focus ring after a press, as a text field does.
+
+`forwardPointer` sends the events and `packages/core/src/pointer/pressDefaults.ts` does what the browser does by itself. The renderer canvas still receives the trusted `mousedown` of the same gesture, whose default action would move focus off the content, so the relay cancels it, and any a second mouse button sends, until the next primary pointer goes down. That `mousedown` also gives an iframe the keyboard, so the relay calls `window.focus()` when the document lacks focus. Both bindings take all of this from the kernel.
+
+These limits hold:
+
+- A relayed press places no caret and selects no text, by click or by drag. A text field keeps the selection it had, and editable content takes the caret at its start.
+- A press does not clear text selected elsewhere on the page, as a press on content there would.
+- A second finger's press sends mouse events and moves focus, which the page does not do.
+- The relay's focusable elements are a selector, so `<video controls>`, an SVG element and a few invalid attribute values differ from the page.
+- A relayed click in a `<FocusScene>` group can still move focus into that group after a prevented `mousedown`.
+- A native `<select>` picker sends a second `pointerup` and `mouseup` on the page. The relay opens no picker.
+- A prevented `pointerdown` does not stop the relay's `mousemove` during that press.
+- A touch that moves and is released on the content it pressed still clicks and focuses. The page's slop and scroll rules are not applied here.
+- Safari, Firefox and physical touch and pen hardware are unmeasured.
+
+The conformance cases in `tests/conformance/pointer/forwardPressFocus.test.ts` check the rule. The `press-focus` case of `probe:api-regressions` presses each control on the page and again in the scene, by mouse and by emulated touch, on snapDOM and on HTML-in-canvas held to the relay, and requires the same events in the same order, the same focused element and the same focus ring.
