@@ -24,6 +24,8 @@ landing is due while it is down (`landingPress.mjs`). The page must not show
 before the release, and the landing must finish after it. `npm run gate:fault --
 lifting-pointer press-ignores-landing` serves both bindings without that wait,
 and both cases must fail.
+The steady clicks below are not judged under that fault. It lets a landing fall
+inside any press, so it may lose one of them too.
 
 Steady clicks must not keep a landing waiting. The same page is asked back while
 the button is clicked without a pause, with the page's zero-delay timers run 1 s

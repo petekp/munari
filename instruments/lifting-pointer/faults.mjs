@@ -5,7 +5,9 @@
 // while a press on it is down, as it did before surfaceContentPress.ts; the
 // rest and gl-phase clicks are its controls. `press-ignores-landing` lets a
 // landing hand the content to the page during a press, as both bindings did
-// before 2026-12-21; the press across the lift's move is its control.
+// before 2026-12-21; the press across the lift's move is its control. The
+// steady clicks are not judged under it: the fault lets a landing fall inside
+// any press, so it may take one of them as well as the held one.
 // `press-outlasts-click` ends a press on a timer after its release instead of on
 // its click, so steady clicks keep the content in the scene.
 // `canvas-outlives-landing` leaves the three.js canvas taking the mouse until its

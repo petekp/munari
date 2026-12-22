@@ -318,7 +318,9 @@ try {
   for (const { name, seen, next } of landingPresses) {
     fail(`press across the landing, ${name}`, landingPressFailure(seen))
     fail(`click before the next frame, ${name}`, clickBeforeNextFrameFailure(next))
-    fail(`steady clicks across the landing, ${name}`, steadyClicksFailure(seen))
+    // Under press-ignores-landing a landing may fall inside any press, so it may
+    // take a steady click too: the held press judges that rule (faults.mjs).
+    if (fault !== 'press-ignores-landing') fail(`steady clicks across the landing, ${name}`, steadyClicksFailure(seen))
   }
   fail('lifting hover',
     !(hoverLifting.state.presentation === 'page' && hoverLifting.state.isTransitioning) ? 'the sample missed the lifting window — timing apparatus problem'
