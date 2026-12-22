@@ -24,17 +24,12 @@ concurrency:
 # fault checks"): a gate that catches its fault only on a second attempt
 # misses it. Its attempt is recorded the same way.
 #
-# Each job's timeout-minutes is 1.5 times its slowest run from 2026-12-16 to
-# 12-20 (79 to 324 runs a job), plus one more attempt of its longest
-# retried step: the step's --minutes limit where it has one, else its
-# slowest run. It is at least 10. A step that hangs to its limit then still
-# gets its retry, and the steps after it still run. The numbers are in each
-# job's comment.
+# A job's timeout-minutes only stops a hung job. It changes only when passing
+# runs come near it.
 env:
   PINNED_CHROME_VERSION: 159.0.8154.107
 
 jobs:
-  # Slowest 4.0 min.
   checks:
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -63,7 +58,6 @@ jobs:
           if-no-files-found: ignore
           retention-days: 14
 
-  # Slowest 1.5 min.
   consumer-node22:
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -90,7 +84,6 @@ jobs:
   # run reads back the sizes this run saved and must not build its base, so
   # a broken lookup fails here. Then it runs the payload faults, each in its
   # own worktree.
-  # Slowest 1.8 min.
   payload-budget:
     needs: checks
     runs-on: ubuntu-latest
@@ -136,8 +129,7 @@ jobs:
 
   # gate:paired-capture, two Flight faults (api-regressions runs three more),
   # each running only the cases it must fail (lab-interactions/faults.mjs),
-  # then gate:home-stage. Slowest 6.4 min; its longest gate, gate:paired-capture,
-  # 3.4 min.
+  # then gate:home-stage.
   paired-capture:
     runs-on: ubuntu-latest
     timeout-minutes: 13
@@ -174,7 +166,6 @@ jobs:
   # 2.2 times as long as others, so four shards keep each under 20 minutes.
   # The gate writes its recordings under the attempt's TMPDIR, so a failed
   # attempt's recordings are in the gate-results artifact.
-  # Slowest shard 13.1 min; its gate's limit 20 min.
   handoff-fidelity:
     runs-on: ubuntu-latest
     timeout-minutes: 40
@@ -204,7 +195,6 @@ jobs:
 
   # probe:lift-cover's fixture and its stresses and faults (decisions.md #111). It runs
   # beside gpu-gates under the same SwiftShader Vulkan, so its runs do not lengthen that job.
-  # Slowest 10.8 min; its longest step 1.0 min.
   lift-cover:
     needs: checks
     runs-on: ubuntu-latest
@@ -284,7 +274,7 @@ jobs:
   # only: on this runner the reveal-signal page submits every 400 to 500 ms at DPR 2 (run
   # 48977502355), so the glass lands before the section can open over it and
   # reveal-signal-unseen has no frame to show its case in; at DPR 1 it shows landed-first in
-  # every switch. Slowest group 18.9 min, and its cases run once.
+  # every switch. Its cases run once.
   lift-cover-cases:
     needs: checks
     runs-on: ubuntu-latest

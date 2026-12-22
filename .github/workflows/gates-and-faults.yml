@@ -25,12 +25,8 @@ concurrency:
 # misses it. Its attempt is recorded the same way.
 # gate:gpu-faults and the tweak panel's shard run each fault once too.
 #
-# Each job's timeout-minutes is 1.5 times its slowest run from 2026-12-16 to
-# 12-20 (79 to 166 runs a job), plus one more attempt of its longest
-# retried step: the step's --minutes limit where it has one, else its
-# slowest run. It is at least 10. A step that hangs to its limit then still
-# gets its retry, and the steps after it still run. The numbers are in each
-# job's comment.
+# A job's timeout-minutes only stops a hung job. It changes only when passing
+# runs come near it.
 env:
   PINNED_CHROME_VERSION: 159.0.8154.107
 
@@ -40,8 +36,7 @@ jobs:
   # Gates no workflow lists run only locally; instruments/ci/localOnly.ts
   # says why for each. Each gate runs once setup succeeded, even after an
   # earlier gate failed, so one red run names every failing gate; any failed
-  # step still fails the job. Slowest 19.4 min with three stress-page faults
-  # (PR #388, 2026-12-20), +0.9 min for two more; the longest limit 10 min.
+  # step still fails the job.
   browser-gates:
     runs-on: ubuntu-latest
     timeout-minutes: 41
@@ -167,7 +162,6 @@ jobs:
   # The runner then runs three of gpu-gates' gates under a deliberate fault
   # each must catch (instruments/README.md), here so they do not lengthen
   # gpu-gates. Its steps run on after a failure, as in browser-gates.
-  # Slowest 5.5 min; its gate 0.5 min, so the floor of 10 holds.
   genie-duplicate:
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -205,8 +199,7 @@ jobs:
   # refused-content faults (api-regressions/faults.mjs). This job also runs
   # gate:input-regions under a fault it must catch (instruments/README.md),
   # three Flight faults, and gate:lab-interactions' Flight part. gpu-gates
-  # runs the rest (lab-interactions/parts.mjs). Slowest 7.6 min; its steps'
-  # limit 10 min.
+  # runs the rest (lab-interactions/parts.mjs).
   api-regressions:
     runs-on: ubuntu-latest
     timeout-minutes: 22
@@ -256,7 +249,6 @@ jobs:
   # deliberate faults (instruments/README.md) and the input regions, on a
   # runner of their own that starts with the others. Knobs runs first, on a
   # fresh runner. Its gates run on after a failure, as in browser-gates.
-  # Slowest 15.5 min; its longest gate, gate:input-regions, 5.8 min.
   knobs-pad-input-regions:
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -287,8 +279,7 @@ jobs:
       - *upload-gate-results
 
   # Every gate:gpu fault and every tweak panel fault, in two shards. Each
-  # shard runner runs each fault once and records it. Slowest 20.8 min, and
-  # nothing in it retries.
+  # shard runner runs each fault once and records it.
   gpu-faults:
     runs-on: ubuntu-latest
     timeout-minutes: 32
@@ -316,8 +307,7 @@ jobs:
 
   # WebGPU gates run serially under SwiftShader Vulkan (`WEBGPU_CHROME_ARGS`).
   # It builds the package itself rather than wait for checks, and runs
-  # on after a failure, like browser-gates. Slowest 32.0 min; its longest
-  # gate, gate:gpu, 8.6 min.
+  # on after a failure, like browser-gates.
   gpu-gates:
     runs-on: ubuntu-latest
     timeout-minutes: 57

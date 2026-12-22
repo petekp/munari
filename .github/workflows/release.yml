@@ -27,9 +27,6 @@ permissions:
   id-token: write
 
 jobs:
-  # Not run yet. consumer-node22, which builds and runs gate:consumer:pack the
-  # same way, takes at most 1.5 min (2026-12-16 to 12-20), and the two
-  # publishes add under 1, so the floor of 10 holds.
   publish:
     runs-on: ubuntu-latest
     timeout-minutes: 10

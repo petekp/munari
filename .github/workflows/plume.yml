@@ -23,8 +23,6 @@ env:
   PINNED_CHROME_VERSION: 159.0.8154.107
 
 jobs:
-  # Slowest 2.2 min (100 runs, 2026-12-16 to 12-20); the floor of 10 minutes
-  # the other workflows use applies.
   plume:
     runs-on: ubuntu-latest
     timeout-minutes: 10
