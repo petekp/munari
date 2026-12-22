@@ -1,7 +1,7 @@
 # gpu-external-video
 
 `STRICT_CAPABILITY=1 node instruments/gpu-external-video/run.mjs` verifies
-`@petepetrash/munari/gpu`'s `kind: 'external-texture'` video binding in
+`@petepetrash/munari/gpu`'s `kind: 'external-texture'` video binding (decisions.md #85) in
 hardware Chrome against real decoded frames (`apps/lab/src/scenes/genie/film.mp4`).
 It measures first-frame import latency and GPU canvas pass time, checks playing
 frame updates with zero app-managed `HTMLVideoElement` copies, full-frame and

@@ -94,7 +94,7 @@ page is visible while it prepares, like every other scene.
   `*Nodes.ts` holds TSL node materials, and `*Tuning.ts` holds tuned values.
 - `src/lib/` contains shared lab helpers. `devGlobals.ts` declares inspection
   hooks used by instruments; it is not a public application API.
-- [The instrument guide](../../instruments/README.md) identifies browser checks
+- [The index of checks](../../instruments/probes.md) identifies browser checks
   and their limits. Run GPU checks serially and distinguish a capability skip
   from a pass. Check native fallback separately.
 

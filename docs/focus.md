@@ -161,8 +161,8 @@ The implemented native tab rules are pinned in
 first-input camera interruption, retained panel pose, and proxy placement after
 orbiting. `npm run gate:lab-interactions` checks scene input and focus integration.
 Run real keyboard input in Chrome; synthetic keydown dispatch does not exercise
-native Tab traversal. The [instrument guide](../instruments/README.md) states
-scope and limits.
+native Tab traversal. The [index of checks](../instruments/probes.md) links
+each one's scope and limits.
 
 ### Historical Chrome 150 measurements
 

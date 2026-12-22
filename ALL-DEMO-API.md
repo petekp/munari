@@ -6,8 +6,8 @@ keep another set of copied component snippets or claim that a past test run is
 current proof.
 
 Run `npm run lab`, then use `?scene=<route>`. Browser probes that inspect a scene's
-own DOM use `&framed` to bypass the website shell. The [instrument guide](instruments/README.md)
-records commands, measured limits, and what each check can establish.
+own DOM use `&framed` to bypass the website shell. The [index of checks](instruments/probes.md)
+lists each check, its commands, and the guide to its method and limits.
 
 | Route | Source | What it demonstrates |
 | --- | --- | --- |

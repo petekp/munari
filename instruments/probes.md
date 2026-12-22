@@ -2,19 +2,19 @@
 
 One line for each folder of checks under `instruments/`, in alphabetical order:
 what it checks, then its `npm run` commands. Each link leads to the method,
-faults and limits. A line with no command names a check you start with `node`.
+faults and limits. A line with no command names a check with no npm script.
 [The instruments README](README.md) says what a gate and a probe are, and how to
 list the ones CI runs. Several runners share the
 [screencast recorder](screencastRecording.md).
 
 - [anchor-measure-cost](anchor-measure-cost/README.md): What the anchor measurement costs each paint when it reads the DOM. `probe:anchor-measure-cost`
 - [api-all-demos](api-all-demos/README.md): Public API and rendering checks on the real lab routes, starting with the postcard. `probe:postcard`, `probe:api-routes`, `probe:api-gestures`
-- [api-capture](api-capture/server.mjs): Serves the capture fixture for inspection by hand. `probe:api-capture`
-- [api-composition](api-composition/server.mjs): Page targets, render passes and lifecycles of composed Surfaces, and a server for the fixture. `probe:api-composition`, `probe:api-targets`, `probe:api-render-passes`, `probe:api-composition-check`
-- [api-contracts](api-contracts/lifecycle.mjs): Capture lifetimes, preparation, capture cost, and sharpness against native text, one runner each. `probe:api-contracts`, `probe:api-preparation`, `probe:api-capture-cost`, `probe:sharpness`, `probe:postcard-sharpness`, `probe:scene-sharpness`, `probe:display-density`
+- [api-capture](api-all-demos/README.md#composition-controls-and-capture): Serves the capture fixture for inspection by hand. `probe:api-capture`
+- [api-composition](api-all-demos/README.md#composition-controls-and-capture): Page targets, render passes and lifecycles of composed Surfaces, and a server for the fixture. `probe:api-composition`, `probe:api-targets`, `probe:api-render-passes`, `probe:api-composition-check`
+- [api-contracts](api-all-demos/README.md#api-hardening): Capture lifetimes, preparation, capture cost, and sharpness against native text, one runner each. `probe:api-contracts`, `probe:api-preparation`, `probe:api-capture-cost`, `probe:sharpness`, `probe:postcard-sharpness`, `probe:scene-sharpness`, `probe:display-density`
 - [api-instance](api-instance/README.md): Scene entry, late hosts, renderer loss, unmount and native fallback keep content and focus. `probe:api-instance`, `probe:api-instance-check`, `probe:api-lifecycle`
-- [api-native-pointer](api-native-pointer/run.mjs): Native and relayed clicks agree on the target of one retained source. `probe:api-native-pointer`
-- [api-regressions](api-regressions/run.mjs): Past public-API failures, replayed with HTML-in-canvas, with snapDOM and with no capture engine. `probe:api-regressions`
+- [api-native-pointer](api-all-demos/README.md#api-hardening): Native and relayed clicks agree on the target of one retained source. `probe:api-native-pointer`
+- [api-regressions](api-all-demos/README.md#pr-83-follow-up-regressions): Past public-API failures, replayed with HTML-in-canvas, with snapDOM and with no capture engine. `probe:api-regressions`
 - [canvas-rect-read](canvas-rect-read/README.md): What reading a scene canvas's client rect costs once a frame. `probe:canvas-rect-read`
 - [capture-copy](capture-copy/README.md): Each warm capture canvas matches the page pixels of the same box. `probe:capture-copy`
 - [capture-engines](capture-engines/README.md): Every capture engine holds the same source laws against its real rasterizer. `gate:capture-engines`
@@ -26,9 +26,9 @@ list the ones CI runs. Several runners share the
 - [crystal-pointer](crystal-pointer/README.md): The key seen under the crystal cursor's tip is the key the click reaches. `gate:crystal-pointer`
 - [deform-mesh-cost](deform-mesh-cost/README.md): What each CPU-deformed scene mesh spends per deform, in Node. `probe:deform-mesh-cost`
 - [degraded](degraded/README.md): Native HTML gestures still work with canvas capture disabled. `gate:degraded`
-- [demo-controls](demo-controls/README.md): Each public demo's main controls take the pointer and the keyboard, on desktop and phone. `gate:demo-controls`
+- [demo-controls](demo-controls/README.md): Each public demo's main controls take the pointer and are reached by Tab, on desktop and phone. `gate:demo-controls`
 - [device-scale](device-scale/README.md): Where Chrome paints boxes, layers and native captures at a real device scale. `probe:device-scale`, `probe:layer-phase`, `probe:native-pitch`
-- [distortion-wave](distortion-wave/README.md): The distortion wave in the lab, for one capture mode at a time.
+- [distortion-wave](distortion-wave/README.md): The lab's distortion wave: its pixels, frame timing and interactions.
 - [dom-surface-demand](dom-surface-demand/README.md): A changed or resized panel reaches the screen on a demand renderer, then paints stop. `gate:dom-surface-demand`
 - [element-capture](element-capture/README.md): The copy `useElementCapture` draws matches the page element, or is refused. `probe:element-capture`
 - [element-surface-cost](element-surface-cost/README.md): What an `ElementSurface` costs: its first drawn frame, and main-thread time per frame. `probe:element-surface-cost`
@@ -68,16 +68,16 @@ list the ones CI runs. Several runners share the
 - [input-regions](input-regions/README.md): Cached Controls captures equal fresh full captures, pixel for pixel. `gate:input-regions`
 - [knobs-hz](knobs-hz/README.md): Knobs throughput at a fixed viewport. `probe:knobs-hz`
 - [knobs-resize](knobs-resize/README.md): Knobs hardware stays on the live layout through each resize step. `gate:knobs-resize`
-- [lab-interactions](lab-interactions/README.md): Real pointer and keyboard use of the public lab routes. `gate:lab-interactions`, `probe:detail-focus`, `probe:detail-motion`, `probe:detail-tuning`
+- [lab-interactions](lab-interactions/README.md): Real pointer and keyboard use of the public lab routes. [surface-textures](surface-textures/README.md) documents the `detail-` probes. `gate:lab-interactions`, `probe:detail-focus`, `probe:detail-motion`, `probe:detail-tuning`
 - [lens-mesh-cost](lens-mesh-cost/README.md): Main-thread time the lens scenes spend while their lens sweeps. `probe:lens-mesh-cost`
 - [lift-cover](lift-cover/README.md): No Surface's page copy is covered by a card stacked below it. `probe:lift-cover`
 - [lift-latency](lift-latency/README.md): Time from a lift's request to the scene, with and without an animation in the content. `probe:lift-latency`
 - [lift-recuts](lift-recuts/README.md): How often a lift or landing resizes or repaints the capture store. `probe:lift-recuts`
 - [lifting-pointer](lifting-pointer/README.md): Input and hover follow the displayed content during a handoff. `gate:lifting-pointer`
 - [light](light/README.md): The Light and Postcard demos: opening, light, and heading edges. `probe:light`, `probe:heading-edges`
-- [light-headline](light-headline/run.mjs): Light's headline: native text, solid geometry, shader pixels and zoom. `probe:light-headline`
-- [light-lamp](light-lamp/run.mjs): The lamp's optics, cord and quality, alone and over a lifted postcard. `probe:light-lamp`, `probe:lamp-quality`
-- [light-opening](light-opening/run.mjs): A framed Light or Postcard page that says it is ready does not change afterwards. `probe:light-opening`, `probe:room-opening`
+- [light-headline](light/README.md): Light's headline: native text, solid geometry, shader pixels and zoom. `probe:light-headline`
+- [light-lamp](light/README.md): The lamp's optics, cord and quality, alone and over a lifted postcard. `probe:light-lamp`, `probe:lamp-quality`
+- [light-opening](light/README.md): Light, Postcard and room pages reveal on time and stay put once they are ready. `probe:light-opening`, `probe:room-opening`
 - [live-bake-stall](live-bake-stall/README.md): What a live environment bake costs while the pointer moves. `probe:live-bake-stall`
 - [loading-matrix](loading-matrix/README.md): Cold and warm loads: stopped frames, time to a complete scene and layout shift. `probe:loading-matrix`
 - [logo-first-press](logo-first-press/README.md): The logo's first press of 3D builds no letter material. `gate:logo-first-press`
@@ -99,7 +99,7 @@ list the ones CI runs. Several runners share the
 - [refraction-arriving](refraction-arriving/README.md): Refraction's arriving document is live and ends alone on the sheet. `gate:refraction-arriving`
 - [resize-sharpness](resize-sharpness/README.md): Every page frame after a Surface grows half a pixel stays sharp. `probe:resize-sharpness`
 - [review-notes-occlusion](review-notes-occlusion/README.md): A mesh in front of a note keeps real clicks off it, and what that costs. `probe:review-notes-occlusion`
-- [ride-glyph](ride-glyph/README.md): A fixed box under a moving ancestor draws text differently from the page, with no Munari code. `probe:ride-glyph`
+- [ride-glyph](ride-glyph/README.md): A fixed box under a translated ancestor draws text unlike the page, with no Munari code. `probe:ride-glyph`
 - [scene-density](scene-density/README.md): Genie and Flight follow a change of device pixel ratio. `probe:scene-density`
 - [selection-copy](selection-copy/README.md): The selection a `/gpu` lifting copy draws matches Chrome's own. `probe:selection-copy`
 - [shader-compile](shader-compile/README.md): Every lab shader compiles and links. `gate:shaders`
@@ -108,7 +108,7 @@ list the ones CI runs. Several runners share the
 - [slider-drag](slider-drag/README.md): A slider drag under a lens that travels with it. `gate:slider-drag`
 - [stress-page](stress-page/README.md): Every section of the lab's stress page, on both capture engines. `gate:stress-page`
 - [surface-frames](surface-frames/run.mjs): Real lab routes with capture and screen faults injected.
-- [surface-parts](surface-parts/run.mjs): A Surface recovers from duplicate parts. `probe:surface-parts`
+- [surface-parts](surface-textures/README.md): A Surface recovers from duplicate parts. `probe:surface-parts`
 - [surface-textures](surface-textures/README.md): Regressions in capture growth, color and detail. `probe:surface-textures`
 - [texture-uploads](texture-uploads/README.md): The GPU uploads each changed image costs, and the pixels shown after. `probe:texture-uploads`
 - [webgpu-integration](webgpu-integration/README.md): Native command observation and renderer cleanup. A diagnostic, not a gate.
