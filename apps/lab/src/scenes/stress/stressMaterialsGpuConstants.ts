@@ -53,7 +53,8 @@ export const CELL_GRID = [24, 16] as const
 // the mean change between two reads of the bright key by this much (RGB
 // distance, 0-441). Two reads moved no pixel of any finish; dimming moved
 // rubber-black, the darkest key-lit finish, by a mean of 1.51, and each metal
-// by at most 0.27 (whole-cell grid, both engines, m2, 2026-12-20).
+// by at most 0.27 (whole-cell grid, both engines, m2, 2026-12-20). Those cells
+// were 150 x 84 px; at the present size the smallest move is 0.95 (m2, 2026-12-21).
 export const KEY_RESPONSE_MARGIN = 0.5
 export const CENTER_SAMPLE = 4
 // The cells sit 8 px apart (stress.css); a bleed this wide stays inside the
