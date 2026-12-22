@@ -1,5 +1,5 @@
 // One control of each kind a press treats differently, on one card.
-import {useEffect,useRef,useState} from 'react'
+import {useEffect,useMemo,useRef,useState} from 'react'
 import {Surface,SurfaceCanvas,useSurfaceHandle,useSurfaceStatus,type SurfaceStatus} from '@petepetrash/munari'
 
 export interface PressFocusProbe {
@@ -46,7 +46,10 @@ export function PressFocus({probe}:{probe:PressFocusProbe}){
     }
     return()=>listening.abort()
   },[probe])
-  return <><SurfaceCanvas id="press-focus" pointerMode="surfaces" frameloop="demand" softwareRendering="allow" style={{position:'fixed',inset:0}}/><div style={{margin:40,width:320}}><Surface.Root surface={surface} canvasId="press-focus" inScene={inScene}><Surface.HTML><div ref={card} id="card" style={{position:'relative',width:320,height:570,background:'white'}}>
+  // One element for every render. React writes a textarea's defaultValue on
+  // every render, Chrome then replaces its text node, and a press that spans
+  // that gets no click.
+  const content=useMemo(()=><div ref={card} id="card" style={{position:'relative',width:320,height:570,background:'white'}}>
     <input id="prior" style={at(0)}/>
     <input id="other" style={at(1)}/>
     <input id="text" defaultValue="hello" style={at(2)}/>
@@ -73,5 +76,6 @@ export function PressFocus({probe}:{probe:PressFocusProbe}){
     <input id="holds-control" style={at(23)}/>
     <label id="label-tab" htmlFor="tab-control" tabIndex={0} style={at(24)}>Focusable</label>
     <input id="tab-control" style={at(25)}/>
-  </div></Surface.HTML><Surface.Mesh pointerRoute="relay"/></Surface.Root></div></>
+  </div>,[])
+  return <><SurfaceCanvas id="press-focus" pointerMode="surfaces" frameloop="demand" softwareRendering="allow" style={{position:'fixed',inset:0}}/><div style={{margin:40,width:320}}><Surface.Root surface={surface} canvasId="press-focus" inScene={inScene}><Surface.HTML>{content}</Surface.HTML><Surface.Mesh pointerRoute="relay"/></Surface.Root></div></>
 }
