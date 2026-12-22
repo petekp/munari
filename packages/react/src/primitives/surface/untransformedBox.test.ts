@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { afterEach, expect, it, vi } from 'vitest'
-import { observeElementSize } from './untransformedBox'
+import { observeElementSize, untransformedBox } from './untransformedBox'
 
 afterEach(() => {
   vi.unstubAllGlobals()
@@ -22,6 +22,15 @@ function observerDelivering(entry: Partial<ResizeObserverEntry>) {
   )
   return () => deliver()
 }
+
+it('measures a box in a browser without Typed OM', () => {
+  vi.stubGlobal('CSSUnitValue', undefined)
+  const element = document.createElement('div')
+  element.style.cssText = 'box-sizing:content-box;width:80.5px;height:40px;padding:2px 3px;border:1px solid'
+  document.body.append(element)
+  expect(untransformedBox(element)).toEqual([88.5, 46])
+  element.remove()
+})
 
 it('follows the border box size an entry reports', () => {
   const deliver = observerDelivering({ borderBoxSize: [{ inlineSize: 80.5, blockSize: 40 }] })

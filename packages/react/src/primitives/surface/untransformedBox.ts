@@ -31,7 +31,9 @@ export function untransformedBox(element: HTMLElement): [number, number] {
   const typed = 'computedStyleMap' in element ? element.computedStyleMap() : null
   const px = (name: string) => {
     const used = Number.parseFloat(style.getPropertyValue(name)) || 0
-    const value = typed?.get(name)
+    // Firefox 151 has no Typed OM, and naming `CSSUnitValue` there throws.
+    if (!typed) return used
+    const value = typed.get(name)
     const exact = value instanceof CSSUnitValue && value.unit === 'px' ? value.value : null
     return exact !== null && Number(exact.toPrecision(6)) === used ? exact : used
   }

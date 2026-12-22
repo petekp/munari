@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+
+- A `Surface` mounts in Firefox. In 0.8.0 it threw `CSSUnitValue is not
+  defined`, and React unmounted the app up to its nearest error boundary.
+
 ## 0.8.0 — 2026-12-20
 
 **An idle `SurfaceCanvas` now draws no frames, and a flat Surface gets the
