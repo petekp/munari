@@ -27,6 +27,8 @@ const FIRST_HELD_ID = 1e9
 let nextHeldId = FIRST_HELD_ID
 let heldFrames = new Map<number, FrameRequestCallback>()
 
+let hovered: EventTarget | null = null
+
 const landing = {
   ready: false,
   presentation: 'page',
@@ -39,6 +41,8 @@ const landing = {
   frame: 0,
   landedFrame: -1,
   downFrame: -1,
+  /** Whether the canvas on top at a point is what Chrome last sent the mouse's pointerover to. */
+  canvasGotHover: (x: number, y: number) => hovered instanceof HTMLCanvasElement && hovered === document.elementFromPoint(x, y),
   /** Ask for the page at the next trusted pointerdown. */
   landOnPress: false,
   center: { x: BOX.left + BOX.width / 2, y: BOX.top + BOX.height / 2 },
@@ -90,6 +94,9 @@ declare global {
 }
 window.__landing = landing
 
+window.addEventListener('pointerover', (e) => {
+  if (e.isTrusted) hovered = e.target
+}, true)
 window.addEventListener('pointerdown', (e) => {
   if (!e.isTrusted) return
   landing.downAt = performance.now()

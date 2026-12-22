@@ -29,6 +29,13 @@ const STEADY_LIMIT_MS = 5_000
 // Enough for a demand renderer to stop asking for frames. The landing wakes it
 // after the canvas's own check has asked for its frame, so the check runs first.
 const REST_FRAMES = 10
+// Moves the mouse once more after the canvas starts taking it, so Chrome sends
+// the canvas its pointerover then. A resting mouse may get none until the page
+// changes: 34 of 968 pages on the hosted runner got it only after the landing
+// (2026-12-22). The canvas checks again on that event and clears itself, so 8 of
+// 1,103 faulted clicks counted (2026-12-21).
+const NUDGE_PX = 1
+const HOVER_LIMIT_MS = 5_000
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
 
 function shows(page, side, timeout = TIMEOUT_MS) {
@@ -78,13 +85,15 @@ async function clickThroughLanding(page, { x, y }) {
 
 /**
  * One click sent after the frame that lands the Surface and before the next
- * frame, with the mouse at rest on the button since before the landing.
+ * frame, with the mouse at rest over the button since before the landing.
  */
 export async function clickBeforeNextFrame(browser, url) {
   const { page, errors, center: { x, y } } = await openLanding(browser, url)
   try {
     await lift(page, { x, y })
     const canvasTookMouse = await page.evaluate((px, py) => document.elementFromPoint(px, py)?.tagName === 'CANVAS', x, y)
+    await page.mouse.move(x + NUDGE_PX, y)
+    const canvasGotHover = await page.waitForFunction((px, py) => window.__landing.canvasGotHover(px, py), { timeout: HOVER_LIMIT_MS }, x, y).then(() => true, () => false)
     await page.evaluate(async (restFrames) => {
       const landing = window.__landing
       await landing.holdFrames()
@@ -101,7 +110,7 @@ export async function clickBeforeNextFrame(browser, url) {
       const { clicks, landedFrame, downFrame, presentation } = window.__landing
       return { clicks, landed: presentation === 'page', framesBetween: downFrame - landedFrame }
     })
-    return { canvasTookMouse, ...seen, errors }
+    return { canvasTookMouse, canvasGotHover, ...seen, errors }
   } finally {
     await page.close()
   }
@@ -153,6 +162,7 @@ export function landingPressFailure(seen) {
 export function clickBeforeNextFrameFailure(seen) {
   if (seen.errors.length) return `page errors: ${seen.errors.join('; ')}`
   if (!seen.canvasTookMouse) return 'apparatus: the canvas did not take the mouse before the landing'
+  if (!seen.canvasGotHover) return `apparatus: the canvas never got its pointerover in ${HOVER_LIMIT_MS} ms`
   if (!seen.landed) return 'apparatus: the Surface never landed while frames were stepped'
   if (seen.framesBetween !== 0) return `apparatus: ${seen.framesBetween} frames ran between the landing and the press`
   if (seen.clicks !== 1) return `the click after the landing counted ${seen.clicks} times`

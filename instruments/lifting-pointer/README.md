@@ -41,6 +41,16 @@ only then. The click must count once. `npm run gate:fault -- lifting-pointer
 canvas-outlives-landing` leaves the three.js canvas taking the mouse until its
 next check, and that case must fail.
 
+That case moves the mouse 1 px once the canvas takes it, so Chrome sends the
+canvas its `pointerover` before the page's frames stop. A resting mouse may get
+no `pointerover` until the page changes, and the landing is such a change. The
+three.js canvas checks what is under the mouse on that event. When the event came
+after the landing, that check cleared the canvas, and the click counted under the
+fault too: 8 of 1,103 faulted clicks on the hosted runner (2026-12-21). The case
+then checks that the canvas got the event. If it did not within 5 s, the case
+fails with a message that starts `apparatus:`, which does not count as catching
+the fault.
+
 The hold part's presenter takes no input (`pointerEvents="none"`). In the scene
 phase a real click on its parked copy must reach the page instead. Only the
 HTML-in-canvas run can check this, because the snapDOM engine parks outside the
