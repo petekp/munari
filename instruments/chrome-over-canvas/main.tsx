@@ -21,13 +21,15 @@ const PAGE_BUTTONS = {
 }
 const PRESS_EVENTS = ['pointermove', 'pointerdown', 'mousedown', 'pointerup', 'mouseup', 'click'] as const
 
+/** Trusted press events each page button heard, in order. */
+const heard: Record<keyof typeof PAGE_BUTTONS, string[]> = { overlap: [], clear: [] }
+
 const chrome = {
   presentation: 'waiting',
   /** Clicks anywhere on the Surface's content, by any route. */
   surfaceClicks: 0,
   contentClicks: 0,
-  /** Trusted press events each page button heard, in order. */
-  heard: { overlap: [] as string[], clear: [] as string[] },
+  heard,
   /** Set one frame after a page button first hears the mouse move over it. */
   rested: false,
 }
