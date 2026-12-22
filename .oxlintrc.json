@@ -10,7 +10,8 @@
     { "name": "surface-texture", "specifier": "./tools/oxlint/surface-texture/index.ts" },
     { "name": "mutation-records", "specifier": "./tools/oxlint/mutation-records/index.ts" },
     { "name": "tsl", "specifier": "./tools/oxlint/tsl/index.ts" },
-    { "name": "react-render", "specifier": "./tools/oxlint/react-render/index.ts" }
+    { "name": "react-render", "specifier": "./tools/oxlint/react-render/index.ts" },
+    { "name": "fixed-wait", "specifier": "./tools/oxlint/fixed-wait/index.ts" }
   ],
   "categories": {
     "correctness": "warn"
@@ -62,6 +63,12 @@
       }
     },
     {
+      "files": ["instruments/**", "apps/lab/src/scenes/stress/**"],
+      "rules": {
+        "fixed-wait/no-new-fixed-wait": "error"
+      }
+    },
+    {
       "files": ["packages/**"],
       "rules": {
         "r3f/no-global-invalidate": "error"
@@ -107,6 +114,7 @@
     ".scratch/**",
     ".windsurf/**",
     "tools/oxlint/anti-slop/**",
+    "tools/oxlint/fixed-wait/**",
     "tools/oxlint/instrument-capture/**",
     "tools/oxlint/lab-scenes/**",
     "tools/oxlint/mutation-records/**",
