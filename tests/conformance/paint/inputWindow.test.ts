@@ -74,7 +74,7 @@ describe('the input window', () => {
 
     page.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, pointerId: 2 }))
     expect(drags(2)).toBe(true)
-    document.defaultView?.dispatchEvent(new Event('blur'))
+    globalThis.window.dispatchEvent(new Event('blur'))
     expect(drags(2)).toBe(false)
     stop()
     page.remove()
