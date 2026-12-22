@@ -33,6 +33,11 @@
 // report 'scene' inside the callback. The device-loss-three section must
 // catch it.
 //
+// frame-left-undrawn: a /gpu canvas lets one animation frame pass before each
+// draw, whatever the GPU is doing (SurfaceCanvas.tsx), so it draws every
+// other frame while a rest clock holds its work claim. The motion section's
+// /gpu rest clock check must catch it.
+//
 // sourcePatches.test.ts checks each marker against its file.
 
 export const faults = {
@@ -42,9 +47,21 @@ export const faults = {
   'unset-attribute-draws': 'a /gpu draw whose material reads an extra attribute the scene never set draws anyway',
   'short-attribute-draws': 'a /gpu draw whose material reads an extra attribute set one vertex short draws anyway',
   'three-loss-before-page': 'a three.js canvas calls onRendererLost before its Surfaces return to the page',
+  'frame-left-undrawn': 'a /gpu canvas lets a frame pass before each draw though the GPU has caught up',
 }
 
 export const sourcePatches = [
+  {
+    probe: 'stress-page',
+    file: 'packages/react/src/gpu/SurfaceCanvas.tsx',
+    edits: [
+      {
+        marker: 'rafId = requestAnimationFrame(drawWithinLimit)',
+        replacement: 'rafId = requestAnimationFrame(() => { rafId = requestAnimationFrame(drawWithinLimit) })',
+        when: (context) => context.fault === 'frame-left-undrawn',
+      },
+    ],
+  },
   {
     probe: 'stress-page',
     file: 'packages/react/src/primitives/surface/surfaceHostBridge.tsx',

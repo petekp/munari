@@ -59,6 +59,12 @@ materials-gpu on both engines and nothing else.
 canvas call `onRendererLost` before its Surfaces return to the page. It must
 fail device-loss-three on both engines and nothing else. No workflow runs it
 (`instruments/ci/localOnly.ts`).
+`npm run gate:fault -- stress-page frame-left-undrawn` makes a /gpu canvas
+let one animation frame pass before each draw. It must fail motion's /gpu
+rest clock check on both engines and nothing else. The check excuses a frame
+the canvas held because the GPU was behind (decisions.md #116), so this fault
+shows it still fails on a frame left undrawn for another reason. No workflow
+runs it.
 
 In a browser, open the lab with `?scene=stress` to run sections by hand,
 change the pressure, and switch the capture engine with `&capture=snapdom`.

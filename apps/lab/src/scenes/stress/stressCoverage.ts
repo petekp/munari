@@ -82,7 +82,7 @@ export const STRESS_COVERAGE: StressCoverage = {
       'frame-surface': ['FrameSurface', 'useFrameTexture', 'createCanvasFrameSource'],
       'environment': ['bakeEnvironment', 'useBakedEnvironment', 'EnvironmentSourceError', 'takeRendererFrames'],
       'capture-transition': ['useCaptureTransitionEffect', 'createVisualCopy'],
-      'motion': ['useCarriedMotion'],
+      'motion': ['useCarriedMotion', 'drawsWithinLimit'],
     },
     gpu: {
       'engine': ['captureEngine', 'paintStats', 'supportsCapture', 'useCaptureSupport', 'useSurfaceBrowserRefusal', 'formatSurfaceStatusReason'],

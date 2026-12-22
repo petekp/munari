@@ -11,7 +11,7 @@ import type { SceneApi } from './stressMotionLogs'
 import { countRenders } from './stressScenePixels'
 
 /** Wakes the clock on every frame for `ms`, returning the sampled activity. */
-export async function wakeFor(ctx: StressContext, clock: RestClock, ms: number): Promise<{ active: boolean; rate: number; at: number }[]> {
+async function wakeFor(ctx: StressContext, clock: RestClock, ms: number): Promise<{ active: boolean; rate: number; at: number }[]> {
   const samples: { active: boolean; rate: number; at: number }[] = []
   const end = performance.now() + ms
   while (performance.now() < end && !ctx.signal.aborted) {

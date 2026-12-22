@@ -5,11 +5,12 @@
 import type { RestClock } from '@petepetrash/munari'
 import { getGpuHostStats } from '@petepetrash/munari/gpu'
 import type { StressContext } from './stressHarness'
-import { untilRest, wakeFor } from './stressMotionClockChecks'
+import { untilRest } from './stressMotionClockChecks'
 import {
   CARRIED_STEP_SPREAD, DRAWN_FRAME_SHARE, FRAME_STEP_FRAMES, GPU_ID, IDLE_FIRST_STEP_S, LONGEST_STEP_S, QUIET_MARGIN_MS, QUIET_WINDOW_MS,
   RAMP_LIMIT_MS, SETTLE_LIMIT_MS, WAKE_WINDOW_MS,
 } from './stressMotionConstants'
+import { sortWokenFrames, watchGpuFrames, wokenGpuFrames } from './stressMotionGpuFrames'
 import type { CarriedRig, SceneApi, StepLog } from './stressMotionLogs'
 
 function stepSizes(values: readonly number[]): number[] {
@@ -75,19 +76,22 @@ export async function measureFrameSteps(ctx: StressContext, api: SceneApi, log: 
 export async function measureGpuClaim(ctx: StressContext, clock: RestClock): Promise<void> {
   const rested = await untilRest(ctx, clock)
   await ctx.sleep(QUIET_MARGIN_MS)
+  const watch = watchGpuFrames()
   const idle = getGpuHostStats(GPU_ID)
   clock.wake()
   await ctx.frames(2)
   const active = getGpuHostStats(GPU_ID)
-  const woken = await wakeFor(ctx, clock, WAKE_WINDOW_MS)
-  const drawn = getGpuHostStats(GPU_ID).renderCount - active.renderCount
+  const woken = await wokenGpuFrames(ctx, clock, watch, WAKE_WINDOW_MS)
   const restedAgain = await untilRest(ctx, clock)
   await ctx.sleep(QUIET_MARGIN_MS)
   const after = getGpuHostStats(GPU_ID)
   await ctx.sleep(QUIET_WINDOW_MS)
   const quiet = getGpuHostStats(GPU_ID)
-  const held = rested && restedAgain && idle.workClaims === 0 && active.workClaims === 1 && after.workClaims === 0 && quiet.renderCount === after.renderCount && drawn >= woken.length * DRAWN_FRAME_SHARE
+  watch.stop()
+  const { drawn, heldForGpu } = sortWokenFrames(woken, watch)
+  const everyFrame = drawn > 0 && drawn >= (woken.length - heldForGpu) * DRAWN_FRAME_SHARE
+  const held = rested && restedAgain && idle.workClaims === 0 && active.workClaims === 1 && after.workClaims === 0 && quiet.renderCount === after.renderCount && everyFrame
   ctx.check('the /gpu rest clock holds a work claim only while active', held, held
-    ? `claims ${idle.workClaims} at rest, ${active.workClaims} woken, ${after.workClaims} after rest; ${drawn} renders in ${woken.length} woken frames, none in ${QUIET_WINDOW_MS} ms after rest`
-    : `claims ${idle.workClaims} at rest, ${active.workClaims} woken, ${after.workClaims} after rest; ${drawn} renders in ${woken.length} woken frames; ${quiet.renderCount - after.renderCount} renders after rest; rested ${rested}/${restedAgain}`)
+    ? `claims ${idle.workClaims} at rest, ${active.workClaims} woken, ${after.workClaims} after rest; ${drawn} of ${woken.length} woken frames drawn, ${heldForGpu} held for the GPU; no renders in ${QUIET_WINDOW_MS} ms after rest`
+    : `claims ${idle.workClaims} at rest, ${active.workClaims} woken, ${after.workClaims} after rest; ${drawn} of ${woken.length} woken frames drawn, ${heldForGpu} held for the GPU; ${quiet.renderCount - after.renderCount} renders after rest; rested ${rested}/${restedAgain}`)
 }

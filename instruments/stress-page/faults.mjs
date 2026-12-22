@@ -32,6 +32,11 @@
 // STRESS_FAULT=three-loss-before-page makes a three.js canvas call
 // `onRendererLost` before its Surfaces return to the page. The
 // device-loss-three section must fail its loss-order check on both engines.
+//
+// STRESS_FAULT=frame-left-undrawn makes a /gpu canvas let one animation frame
+// pass before each draw, though the GPU has caught up. The motion section
+// must fail its /gpu rest clock check on both engines: only a frame held for
+// the GPU is excused.
 
 export const faultGate = {
   script: 'instruments/stress-page/run.mjs',
@@ -76,6 +81,13 @@ export const faultGate = {
       env: { STRESS_FAULT: 'three-loss-before-page', STRESS_ONLY: 'device-loss-three,engine' },
       cases: ['native:device-loss-three', 'snapdom:device-loss-three'],
       fails: /every Surface is back on the page when the renderer is lost/,
+      passes: ['native:engine', 'snapdom:engine', 'native:page errors', 'snapdom:page errors'],
+    },
+    'frame-left-undrawn': {
+      about: 'a /gpu canvas lets a frame pass before each draw though the GPU has caught up, which must fail the motion rest clock check',
+      env: { STRESS_FAULT: 'frame-left-undrawn', STRESS_ONLY: 'motion,engine' },
+      cases: ['native:motion', 'snapdom:motion'],
+      fails: /the \/gpu rest clock holds a work claim only while active/,
       passes: ['native:engine', 'snapdom:engine', 'native:page errors', 'snapdom:page errors'],
     },
   },
