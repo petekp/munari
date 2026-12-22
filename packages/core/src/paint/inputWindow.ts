@@ -203,7 +203,11 @@ export function createInputWindow(now: () => number): InputWindow {
         // the drop) and the window loses focus (the release lands on another
         // window). Without these the gesture's listeners outlive the gesture.
         document.addEventListener('dragstart', end, options)
-        document.defaultView?.addEventListener('blur', end, options)
+        const view = document.defaultView
+        // Capture also delivers every element's blur, and a press moves focus.
+        view?.addEventListener('blur', (event) => {
+          if (event.target === view) end()
+        }, options)
         hearing.signal.addEventListener('abort', end, { signal: gesture.signal })
       },
       { capture: true, signal: hearing.signal },

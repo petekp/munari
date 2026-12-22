@@ -36,6 +36,25 @@ describe('the input window', () => {
     page.remove()
   })
 
+  it('keeps a gesture open when an element loses focus during it', () => {
+    let now = 0
+    const window = createInputWindow(() => now)
+    const page = document.createElement('div')
+    const field = document.createElement('input')
+    document.body.append(page, field)
+    const stop = window.hear(page)
+
+    field.focus()
+    page.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, pointerId: 1 }))
+    field.blur()
+    now += 151
+    document.dispatchEvent(new PointerEvent('pointermove', { bubbles: true, pointerId: 1 }))
+    expect(window.isOpen()).toBe(true)
+    stop()
+    page.remove()
+    field.remove()
+  })
+
   it('ends a gesture when a native drag takes over or the window loses focus', () => {
     let now = 0
     const window = createInputWindow(() => now)
@@ -55,7 +74,7 @@ describe('the input window', () => {
 
     page.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, pointerId: 2 }))
     expect(drags(2)).toBe(true)
-    globalThis.window.dispatchEvent(new Event('blur'))
+    document.defaultView?.dispatchEvent(new Event('blur'))
     expect(drags(2)).toBe(false)
     stop()
     page.remove()

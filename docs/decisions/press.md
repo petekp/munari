@@ -105,7 +105,7 @@ The page's behaviour, measured with trusted input on an M2 MacBook Pro in headle
 - A click on a label focuses its control, after the label's listeners and before the control's click. A disabled button inside the label gets no click, so nothing is focused.
 - A select shows its focus ring after a press, as a text field does.
 
-`forwardPointer` sends the events and `packages/core/src/pointer/pressDefaults.ts` does what the browser does by itself. The renderer canvas still receives the trusted `mousedown` of the same gesture, whose default action would move focus off the content, so the relay cancels it, and any a second mouse button sends, until the next primary pointer goes down. That `mousedown` also gives an iframe the keyboard, so the relay calls `window.focus()` when the document lacks focus. Both bindings take all of this from the kernel.
+`forwardPointer` sends the events and `packages/core/src/pointer/pressDefaults.ts` does what the browser does by itself. The renderer canvas still receives the trusted `mousedown` of the same gesture, whose default action would move focus off the content, so the relay cancels it, and any a second mouse button sends, until the next primary pointer goes down. That `mousedown` also gives an iframe the keyboard, so the relay calls `window.focus()` when the document lacks focus. Both bindings take all of this from the kernel. Because a press now blurs a field at the down, the input window of `packages/core/src/paint/inputWindow.ts` ends a gesture on the window's own `blur` only. An element's `blur` reaches the same capture listener and would have ended the window at the start of a drag.
 
 These limits hold:
 
