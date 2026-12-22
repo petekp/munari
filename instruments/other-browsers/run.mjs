@@ -34,6 +34,7 @@ if (fault && !Object.hasOwn(faultGate.faults, fault)) throw new Error(`OTHER_BRO
 const CARD = [20, 120, 220]
 const TIMEOUT_MS = 15_000
 
+const isCard = (colour) => colour.every((channel, i) => Math.abs(channel - CARD[i]) <= 8)
 const cases = []
 const launched = []
 const deadline = armHardDeadline(import.meta.url, () => Promise.allSettled(launched.map((browser) => browser.close())))
@@ -82,13 +83,14 @@ async function runBrowser(type, base) {
     return failure === null
   }
 
-  const open = async (query) => {
+  const open = async (query, before) => {
     const page = await browser.newPage({ viewport: { width: 800, height: 600 } })
     page.setDefaultTimeout(TIMEOUT_MS)
     page.on('pageerror', (error) => thrown.push(String(error)))
     page.on('console', (message) => {
       if (message.type() === 'error') thrown.push(message.text())
     })
+    if (before) await page.addInitScript(before)
     await page.goto(`${base}${query}`)
     await page.waitForFunction(() => window.__otherBrowsers?.ready === true)
     return page
@@ -117,28 +119,35 @@ async function runBrowser(type, base) {
       if (renderer === null) throw new Error('no WebGL 2 context')
       await page.locator('#button').waitFor()
       const card = await pixelAt(page, 340, 80)
-      if (card.some((channel, i) => Math.abs(channel - CARD[i]) > 8)) throw new Error(`the page card draws ${card}, not ${CARD}`)
+      if (!isCard(card)) throw new Error(`the page card draws ${card}, not ${CARD}`)
     })
 
-    // The canvas covers the button and the page card is hidden, so the card's
-    // colour can only come from the scene.
+    // Where the page draws the button and the field. A lift parks the live
+    // content off screen, so these are read before it.
+    let button, field
+
+    // The live card is parked off screen and the page's copy is hidden, so the
+    // card's colour can only come from the scene.
     const lifted = mounted && await check('lift', async () => {
+      button = await centerOf(page, 'button')
+      field = await centerOf(page, 'field')
       await page.evaluate(() => window.__otherBrowsers.show(true))
       await shows('scene')
-      await page.waitForFunction(() => getComputedStyle(document.getElementById('card')).visibility === 'hidden')
-      const { top } = await centerOf(page, 'button')
-      if (top !== 'CANVAS') throw new Error(`${top} is over the lifted button, not the canvas`)
+      await page.waitForFunction(() => getComputedStyle(document.querySelector('[data-munari-surface-element]')).visibility === 'hidden'
+        && document.getElementById('card').getBoundingClientRect().right < 0)
       let card
       const deadlineAt = Date.now() + TIMEOUT_MS
       do card = await pixelAt(page, 340, 80)
-      while (card.some((channel, i) => Math.abs(channel - CARD[i]) > 8) && Date.now() < deadlineAt)
-      if (card.some((channel, i) => Math.abs(channel - CARD[i]) > 8)) throw new Error(`the scene draws ${card} where the card is ${CARD}`)
+      while (!isCard(card) && Date.now() < deadlineAt)
+      if (!isCard(card)) throw new Error(`the scene draws ${card} where the card is ${CARD}`)
+      // The canvas takes the mouse only once it is over the Surface.
+      await page.mouse.move(button.x, button.y)
+      await page.waitForFunction(({ x, y }) => document.elementFromPoint(x, y)?.tagName === 'CANVAS', button)
     })
 
     if (lifted) {
       await check('click', async () => {
-        const { x, y } = await centerOf(page, 'button')
-        await page.mouse.click(x, y)
+        await page.mouse.click(button.x, button.y)
         // The relay delivers its click inside the release, so the count is final.
         const [count, down] = await page.evaluate(() => [window.__otherBrowsers.clicks, window.__otherBrowsers.lastDown])
         if (down !== 'CANVAS') throw new Error(`the press reached ${down}, not the canvas`)
@@ -146,8 +155,7 @@ async function runBrowser(type, base) {
       })
 
       await check('type', async () => {
-        const { x, y } = await centerOf(page, 'field')
-        await page.mouse.click(x, y)
+        await page.mouse.click(field.x, field.y)
         await page.keyboard.type('zz')
         await page.waitForFunction(() => document.activeElement?.id === 'field' && document.activeElement.value === 'zz')
       })
@@ -155,10 +163,10 @@ async function runBrowser(type, base) {
       await check('land', async () => {
         await page.evaluate(() => window.__otherBrowsers.show(false))
         await shows('page')
-        await page.waitForFunction(() => getComputedStyle(document.getElementById('card')).visibility === 'visible')
+        await page.waitForFunction(() => getComputedStyle(document.querySelector('[data-munari-surface-element]')).visibility === 'visible'
+          && document.getElementById('card').getBoundingClientRect().left === 60)
+        await page.waitForFunction(({ x, y }) => document.elementFromPoint(x, y)?.id === 'button', button)
         const before = await clicks()
-        const button = await centerOf(page, 'button')
-        if (button.top !== 'BUTTON') throw new Error(`${button.top} is over the landed button`)
         await page.mouse.click(button.x, button.y)
         if ((await clicks()) !== before + 1) throw new Error('the landed button did not count one click')
         const value = await page.locator('#field').inputValue()
@@ -168,7 +176,11 @@ async function runBrowser(type, base) {
 
     if (browser) {
       await check('gpu', async () => {
-        page = await open('?binding=gpu')
+        // Playwright's WebKit has a WebGPU adapter on macOS and none on Linux,
+        // so the page is given none wherever it has `navigator.gpu`.
+        page = await open('?binding=gpu', () => {
+          if (navigator.gpu) navigator.gpu.requestAdapter = async () => null
+        })
         // Asked to show in the scene from the start, so the refusal is what keeps it on the page.
         await page.waitForFunction(() => window.__otherBrowsers.refusal === 'adapter-unavailable')
         const { x, y, top } = await centerOf(page, 'button')
