@@ -14,19 +14,28 @@ enableSnapdomCapture()
 const onGpu = new URLSearchParams(window.location.search).get('binding') === 'gpu'
 const BOX = { left: 60, top: 60, width: 320, height: 160 }
 
-const probe = {
+interface Probe {
+  ready: boolean
+  clicks: number
+  presentation: string
+  refusal: string | null
+  /** The tag the last trusted pointerdown reached. */
+  lastDown: string
+  show: (inScene: boolean) => void
+}
+
+const probe: Probe = {
   ready: false,
   clicks: 0,
   presentation: 'page',
-  refusal: null as string | null,
-  /** The tag the last trusted pointerdown reached. */
+  refusal: null,
   lastDown: '',
-  show: (_: boolean) => {},
+  show: () => {},
 }
 
 declare global {
   interface Window {
-    __otherBrowsers: typeof probe
+    __otherBrowsers: Probe
   }
 }
 window.__otherBrowsers = probe

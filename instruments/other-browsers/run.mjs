@@ -42,15 +42,16 @@ let server
 
 /** The colour the browser drew at a viewport point, read from a screenshot. */
 async function pixelAt(page, x, y) {
-  const shot = await page.screenshot({ clip: { x, y, width: 1, height: 1 } })
-  return page.evaluate(async (data) => {
+  const shot = await page.screenshot()
+  return page.evaluate(async ({ data, x, y }) => {
     const image = new Image()
     image.src = `data:image/png;base64,${data}`
     await image.decode()
     const context = document.createElement('canvas').getContext('2d')
-    context.drawImage(image, 0, 0, 1, 1)
+    // The viewport is at device scale 1, so its px are the image's.
+    context.drawImage(image, -x, -y)
     return [...context.getImageData(0, 0, 1, 1).data.slice(0, 3)]
-  }, shot.toString('base64'))
+  }, { data: shot.toString('base64'), x, y })
 }
 
 /** The tag of the element on top at the centre of `#id`'s page box. */
