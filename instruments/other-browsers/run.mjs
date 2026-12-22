@@ -11,6 +11,7 @@
 // Cases run in order, and a browser's later cases need its earlier ones, so
 // the first failure of `mount` or `lift` ends that browser's run. A run that
 // never reached the scene is a failure, never a skip.
+import { spawnSync } from 'node:child_process'
 import { createRequire } from 'node:module'
 import { readFileSync } from 'node:fs'
 import path from 'node:path'
@@ -22,6 +23,17 @@ import { armHardDeadline } from '../hardDeadline.mjs'
 import { sourcePatchPlugin } from '../sourcePatches.mjs'
 import { faultGate } from './faults.mjs'
 import { sourcePatches } from './sourcePatches.mjs'
+
+// Headless Firefox gets no WebGL 2 context on a Linux machine with no GPU, and
+// Firefox with a window gets Mesa's software one (hosted runner, 2026-12-22;
+// `webgl.force-enabled` changed neither). So on Linux it runs with a window, on
+// a virtual display when there is none.
+const onLinux = process.platform === 'linux'
+if (onLinux && !process.env.DISPLAY) {
+  const run = spawnSync('xvfb-run', ['-a', process.execPath, ...process.argv.slice(1)], { stdio: 'inherit' })
+  if (run.error) throw run.error
+  process.exit(run.status ?? 1)
+}
 
 const here = import.meta.dirname
 const repoRoot = path.resolve(here, '..', '..')
@@ -142,7 +154,7 @@ async function runBrowser({ label: subject, type, withoutTypedOm = false }, base
 
   try {
     const mounted = await check('mount', async () => {
-      browser = await type.launch({ headless: true, ...(withoutTypedOm && { firefoxUserPrefs: { 'layout.css.typed-om.enabled': false } }) })
+      browser = await type.launch({ headless: !(onLinux && name === 'firefox'), ...(withoutTypedOm && { firefoxUserPrefs: { 'layout.css.typed-om.enabled': false } }) })
       launched.push(browser)
       if (browser.version() !== version) throw new Error(`${name} is ${browser.version()}, and playwright-core names ${version}`)
       // Read on a blank page, so a browser that still has Typed OM fails here and not in a Surface.
@@ -225,6 +237,9 @@ async function runBrowser({ label: subject, type, withoutTypedOm = false }, base
     }
 
     if (browser) {
+      // Closed first, so what the three.js page still logs cannot fail the /gpu case.
+      await page?.close()
+      thrown.length = 0
       await check('gpu', async () => {
         // Playwright's WebKit has a WebGPU adapter on macOS and none on Linux,
         // so the page is given none wherever it has `navigator.gpu`.

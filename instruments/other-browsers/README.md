@@ -12,7 +12,9 @@ differences.
 
 It needs Playwright's own builds, at the versions `playwright-core` names:
 `npx --no -- playwright-core install firefox webkit`, with `--with-deps` on
-Linux. It drives them with `playwright-core` because puppeteer-core, which the
+Linux. On Linux, Firefox runs with a window, under `xvfb-run` when there is no
+display, because headless Firefox gets no WebGL 2 context without a GPU. The
+gate drives them with `playwright-core` because puppeteer-core, which the
 other gates use, cannot drive WebKit.
 
 In each run one Surface mounts, lifts into a three.js scene through

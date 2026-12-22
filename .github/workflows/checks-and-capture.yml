@@ -340,10 +340,6 @@ jobs:
       - name: Install Playwright's Firefox and WebKit
         id: setup
         run: npx --no -- playwright-core install --with-deps firefox webkit
-      - name: probe WebGL 2 (temporary)
-        run: |
-          node instruments/other-browsers/probe.mjs
-          xvfb-run -a node instruments/other-browsers/probe.mjs
       - name: gate:other-browsers
         run: node instruments/ci/attempts.mjs -- npm run gate:other-browsers
       - name: gate:fault -- other-browsers typed-om-assumed
