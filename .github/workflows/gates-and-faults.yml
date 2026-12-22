@@ -206,12 +206,9 @@ jobs:
         run: node instruments/ci/attempts.mjs --once --minutes 10 -- npm run gate:fault -- consumer root-renderer-init
       - *upload-gate-results
 
-  # probe:api-regressions runs its public-API cases in three Chrome profiles:
-  # HTML-in-canvas, snapDOM, and no capture engine, then three of its
-  # refused-content faults (api-regressions/faults.mjs). This job also runs
-  # gate:input-regions under a fault it must catch (instruments/README.md),
-  # three Flight faults, and gate:lab-interactions' Flight part. gpu-gates
-  # runs the rest (lab-interactions/parts.mjs).
+  # probe:api-regressions runs in three Chrome profiles: HTML-in-canvas,
+  # snapDOM, and no capture engine. gate:lab-interactions runs only its Flight
+  # part here, and gpu-gates runs the rest (lab-interactions/parts.mjs).
   api-regressions:
     runs-on: ubuntu-latest
     timeout-minutes: 22
@@ -238,6 +235,12 @@ jobs:
       - name: gate:fault -- api-regressions snapdom-clones-refused
         if: *after-setup
         run: node instruments/ci/attempts.mjs --once --minutes 10 -- npm run gate:fault -- api-regressions snapdom-clones-refused
+      - name: gate:fault -- api-regressions press-places-nothing
+        if: *after-setup
+        run: node instruments/ci/attempts.mjs --once --minutes 10 -- npm run gate:fault -- api-regressions press-places-nothing
+      - name: gate:fault -- api-regressions drag-changes-page
+        if: *after-setup
+        run: node instruments/ci/attempts.mjs --once --minutes 10 -- npm run gate:fault -- api-regressions drag-changes-page
       - name: gate:fault -- input-regions unrecorded-blur-typing
         if: *after-setup
         run: node instruments/ci/attempts.mjs --once --minutes 10 -- npm run gate:fault -- input-regions unrecorded-blur-typing

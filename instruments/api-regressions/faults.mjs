@@ -1,5 +1,5 @@
 // api-regressions faults — how faultRun.mjs judges the probe's deliberate
-// faults of refused content.
+// faults of refused content and of a press in the scene.
 //
 // API_REGRESSIONS_FAULT=<name> serves the library with one part broken
 // (sourcePatches.mjs), and each fault runs only the case it must fail, on one
@@ -7,6 +7,8 @@
 // second engine would never run. svg-window-handlers and clonable-shadow
 // break the copy's refusal, which both engines share, so they run on
 // html-in-canvas. snapdom-clones-refused breaks only snapDOM's own clone.
+// The relay is the same on both engines, so press-places-nothing runs on one.
+// drag-changes-page changes nothing on snapDOM, so it runs on html-in-canvas.
 // A case reports as `<engine>:<case>`.
 
 import { faults } from './sourcePatches.mjs'
@@ -24,5 +26,7 @@ export const faultGate = {
     'svg-window-handlers': fault('svg-window-handlers', 'html-in-canvas', 'svg-onresize', /a copy replaced or cleared the page's window\.onresize/),
     'clonable-shadow': fault('clonable-shadow', 'html-in-canvas', 'closed-shadow', /a copy ran the closed shadow tree's inline onload/),
     'snapdom-clones-refused': fault('snapdom-clones-refused', 'snapdom', 'snapdom-refused-content', /a snapDOM capture cloned a clonable closed shadow host/),
+    'press-places-nothing': fault('press-places-nothing', 'snapdom', 'press-text', /a tap made before the code loaded must still place its caret/),
+    'drag-changes-page': fault('drag-changes-page', 'html-in-canvas', 'press-text', /changed the page outside Munari's own nodes/),
   },
 }
