@@ -89,7 +89,7 @@
 
 .stress-row {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 144px 64px;
+  grid-template-columns: minmax(0, 1fr) 80px 128px 64px;
   align-items: center;
   gap: var(--m-s4);
   padding: var(--m-s3) var(--m-s5);
@@ -111,8 +111,7 @@
 .stress-row-checks { font-size: 13px; line-height: 20px; white-space: nowrap; }
 .stress-row-checks[aria-pressed='true'] { text-decoration-thickness: 2px; }
 
-.stress-number { display: inline-grid; justify-items: end; font-variant-numeric: tabular-nums; }
-.stress-number::after { content: attr(data-widest); height: 0; visibility: hidden; }
+.stress-row-load { white-space: nowrap; }
 
 /* The word carries the verdict, and the square repeats it. */
 .stress-verdict {
@@ -163,6 +162,9 @@
   inset: 0;
 }
 
+/* Most tests draw on a canvas the size of the window, as an app's is, so the
+ * clip is what keeps their drawing off the list. */
+.stress-stage-host { clip-path: inset(0); }
 .stress-stage-host[hidden] { display: none; }
 .stress-stage-empty { display: grid; place-items: center; }
 

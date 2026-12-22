@@ -51,10 +51,8 @@ export interface StressSectionResult {
   readonly skipped: string | null
 }
 
-/** Trusted input the instrument injects; synthetic DOM events when absent. */
+/** Browser input that the instrument sends. */
 export interface StressPointer {
-  /** True when the clicks come from the browser's input pipeline. */
-  readonly trusted: boolean
   click(clientX: number, clientY: number): Promise<void>
   move(clientX: number, clientY: number): Promise<void>
 }
@@ -62,7 +60,8 @@ export interface StressPointer {
 export interface StressContext {
   readonly pressure: number
   readonly signal: AbortSignal
-  readonly pointer: StressPointer
+  /** Null in a tab no instrument drives, where click checks are unverified. */
+  readonly pointer: StressPointer | null
   readonly engine: StressEngine
   readonly adapter: StressAdapter
   check(name: string, pass: boolean, detail: string): void
@@ -92,8 +91,10 @@ export interface StressSectionModule {
 export interface StressSection {
   readonly id: StressSectionId
   readonly title: string
-  /** What the section pushes on at pressure `n`, in one line. */
-  readonly pressure: (n: number) => string
+  /** What the section pushes on, in one line. */
+  readonly pressure: string
+  /** How much of it pressure `n` makes, or null when pressure changes nothing. */
+  readonly load: ((n: number) => string) | null
   /** The engines the section can run on; others skip it with the reason. */
   readonly engines: readonly StressEngine[]
   readonly limitMs: number
@@ -217,33 +218,13 @@ declare global {
   }
 }
 
-function dispatchSynthetic(kind: 'click' | 'move', x: number, y: number): void {
-  const target = document.elementFromPoint(x, y)
-  if (!target) return
-  const init = { bubbles: true, cancelable: true, composed: true, clientX: x, clientY: y, pointerId: 1, pointerType: 'mouse', isPrimary: true, button: 0, buttons: kind === 'click' ? 1 : 0 }
-  if (kind === 'move') {
-    target.dispatchEvent(new PointerEvent('pointermove', init))
-    target.dispatchEvent(new MouseEvent('mousemove', init))
-    return
-  }
-  target.dispatchEvent(new PointerEvent('pointerdown', init))
-  target.dispatchEvent(new MouseEvent('mousedown', init))
-  target.dispatchEvent(new PointerEvent('pointerup', { ...init, buttons: 0 }))
-  target.dispatchEvent(new MouseEvent('mouseup', { ...init, buttons: 0 }))
-  target.dispatchEvent(new MouseEvent('click', { ...init, buttons: 0 }))
-}
-
-export function createPointer(): StressPointer {
-  const trusted = window.__stressTrustedInput !== undefined
-  const send = async (kind: 'click' | 'move', x: number, y: number) => {
-    const input = window.__stressTrustedInput
-    if (input) await input(kind, x, y)
-    else dispatchSynthetic(kind, x, y)
-  }
+/** Null in a tab no instrument drives: a page cannot send itself trusted input. */
+export function createPointer(): StressPointer | null {
+  const input = window.__stressTrustedInput
+  if (!input) return null
   return {
-    trusted,
-    click: (x, y) => send('click', x, y),
-    move: (x, y) => send('move', x, y),
+    click: (x, y) => input('click', x, y),
+    move: (x, y) => input('move', x, y),
   }
 }
 

@@ -256,7 +256,7 @@ export default function GlassSection({ ctx, finish }: StressSectionProps) {
         frameloop="always"
         softwareRendering="allow"
         camera={{ position: [0, 0, 10], fov: 22, near: 0.1, far: 100 }}
-        style={{ position: 'fixed', inset: 0 }}
+        style={{ position: 'absolute', inset: 0 }}
         onCreated={(state) => { renderer.current = state.gl; camera.current = state.camera; created.current = true }}
       >
         {Array.from({ length: count }, (_, index) => <Backdrop key={index} index={index} motion={motion} />)}

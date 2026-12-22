@@ -28,7 +28,7 @@ import {
   type CardRecord,
 } from './stressCard'
 import { checkFaults } from './stressFaults'
-import { useStressScript, type StressContext, type StressSectionProps } from './stressHarness'
+import { useStressScript, type StressContext, type StressPointer, type StressSectionProps } from './stressHarness'
 import { drewColor } from './stressPixels'
 import { sampleRendered } from './stressThreeFrame'
 
@@ -194,67 +194,77 @@ function pointAt(cell: HTMLDivElement | null | undefined, rowY: number): { x: nu
   return box ? { x: box.left + CARD_WIDTH / 2, y: box.top + rowY } : null
 }
 
-async function clickAt(ctx: StressContext, point: { x: number; y: number }): Promise<void> {
-  await ctx.pointer.move(point.x, point.y)
+async function clickAt(ctx: StressContext, pointer: StressPointer, point: { x: number; y: number }): Promise<void> {
+  await pointer.move(point.x, point.y)
   await ctx.frames(REST_FRAMES)
-  await ctx.pointer.click(point.x, point.y)
+  await pointer.click(point.x, point.y)
   await ctx.frames(SETTLE_FRAMES)
 }
 
-function inputKind(ctx: StressContext): string {
-  return ctx.pointer.trusted ? 'trusted input' : 'synthetic input (ctx.pointer.trusted is false)'
-}
+const NEEDS_REAL_CLICKS = 'needs real mouse clicks, which gate:stress-page sends and a page cannot'
+const CLICK_CHECKS = [
+  'pointer input reaches the content in the scene',
+  'a press in the scene counts once',
+  'presses sent while the cards land count once each',
+] as const
+const BEND_CLICK_CHECK = 'three.js: a press follows the deformed geometry'
 
 function allPresent(rig: Rig, value: SurfacePresentation): boolean {
   return Array.from({ length: rig.records.length }, (_, index) => rig.presentations.current[index] === value).every(Boolean)
 }
 
 async function exercise(ctx: StressContext, rig: Rig, label: string): Promise<void> {
-  const kind = inputKind(ctx)
+  const { pointer } = ctx
   const bentCards = rig.binding === 'three' ? 1 : 0
   const cardCount = rig.records.length - bentCards
   const ready = await ctx.until(() => rig.ready.current, READY_LIMIT_MS)
-  ctx.check(`${label}: canvas ready`, ready, ready ? `${kind}; canvas created` : `no canvas in ${READY_LIMIT_MS} ms`)
+  ctx.check(`${label}: canvas ready`, ready, ready ? 'canvas created' : `no canvas in ${READY_LIMIT_MS} ms`)
   if (!ready) return
   await ctx.frames(2)
   rig.setRequested(true)
   const inScene = await ctx.until(() => allPresent(rig, 'scene'), SETTLE_LIMIT_MS)
   if (!inScene) {
-    for (const name of ['pointer input reaches the content in the scene', 'a press in the scene counts once', 'presses sent while the cards land count once each']) {
+    for (const name of CLICK_CHECKS) {
       ctx.check(`${label}: ${name}`, false, `Surfaces never reached the scene: ${rig.presentations.current.map((value) => value ?? 'null').join(',')}`)
     }
     return
   }
   await ctx.frames(3)
-  await exerciseScene(ctx, rig, label, cardCount, kind)
-  if (rig.binding === 'three') await exerciseBend(ctx, rig, cardCount, kind)
-  await exerciseLanding(ctx, rig, label, cardCount, kind)
+  if (rig.binding === 'three') await checkBentDraw(ctx, rig, cardCount)
+  if (!pointer) {
+    for (const name of CLICK_CHECKS) ctx.unverified(`${label}: ${name}`, NEEDS_REAL_CLICKS)
+    if (rig.binding === 'three') ctx.unverified(BEND_CLICK_CHECK, NEEDS_REAL_CLICKS)
+    return
+  }
+  await exerciseScene(ctx, pointer, rig, label, cardCount)
+  if (rig.binding === 'three') await exerciseBend(ctx, pointer, rig, cardCount)
+  await exerciseLanding(ctx, pointer, rig, label, cardCount)
 }
 
-async function exerciseScene(ctx: StressContext, rig: Rig, label: string, cardCount: number, kind: string): Promise<void> {
+async function exerciseScene(ctx: StressContext, pointer: StressPointer, rig: Rig, label: string, cardCount: number): Promise<void> {
   const unreached: string[] = []
   for (let index = 0; index < cardCount && !ctx.signal.aborted; index++) {
     const point = pointAt(rig.cells.current[index], FIELD_CENTER_Y)
     const field = rig.records[index]?.field
     if (!point || !field) { unreached.push(`card ${index} has no field`); continue }
-    await clickAt(ctx, point)
+    await clickAt(ctx, pointer, point)
     if (document.activeElement !== field) unreached.push(`card ${index}: focus went to ${document.activeElement?.tagName ?? 'nothing'}`)
   }
-  checkFaults(ctx, `${label}: pointer input reaches the content in the scene`, unreached, `${kind}; a click on each of ${cardCount} fields focused it`)
+  checkFaults(ctx, `${label}: pointer input reaches the content in the scene`, unreached, `a click on each of ${cardCount} fields focused it`)
 
   const before = rig.records.map((record) => record.presses)
   for (let index = 0; index < cardCount && !ctx.signal.aborted; index++) {
     const point = pointAt(rig.cells.current[index], BUTTON_CENTER_Y)
-    if (point) await clickAt(ctx, point)
+    if (point) await clickAt(ctx, pointer, point)
   }
   const wrong = rig.records.slice(0, cardCount).flatMap((record, index) => {
     const delta = record.presses - (before[index] ?? 0)
     return delta === 1 ? [] : [`card ${index} counted ${delta}`]
   })
-  checkFaults(ctx, `${label}: a press in the scene counts once`, wrong, `${kind}; ${cardCount} cards each counted one press`)
+  checkFaults(ctx, `${label}: a press in the scene counts once`, wrong, `${cardCount} cards each counted one press`)
 }
 
-async function exerciseLanding(ctx: StressContext, rig: Rig, label: string, cardCount: number, kind: string): Promise<void> {
+async function exerciseLanding(ctx: StressContext, pointer: StressPointer, rig: Rig, label: string, cardCount: number): Promise<void> {
   const pressesBefore = rig.records.map((record) => record.presses)
   const sent = Array.from({ length: cardCount }, () => 0)
   let sentAfterRequest = 0
@@ -265,7 +275,7 @@ async function exerciseLanding(ctx: StressContext, rig: Rig, label: string, card
       const index = turn % cardCount
       const point = pointAt(rig.cells.current[index], BUTTON_CENTER_Y)
       if (!point) continue
-      await ctx.pointer.click(point.x, point.y)
+      await pointer.click(point.x, point.y)
       sent[index] = (sent[index] ?? 0) + 1
       if (requestedHome) sentAfterRequest += 1
     }
@@ -285,20 +295,15 @@ async function exerciseLanding(ctx: StressContext, rig: Rig, label: string, card
   })
   const unlanded = landed ? [] : [`Surfaces never landed: ${rig.presentations.current.map((value) => value ?? 'null').join(',')}`]
   const total = sent.reduce((sum, value) => sum + value, 0)
-  checkFaults(ctx, `${label}: presses sent while the cards land count once each`, [...unlanded, ...faults], `${kind}; ${total} presses sent, ${sentAfterRequest} after the request to land, every card counted exactly what it was sent`)
+  checkFaults(ctx, `${label}: presses sent while the cards land count once each`, [...unlanded, ...faults], `${total} presses sent, ${sentAfterRequest} after the request to land, every card counted exactly what it was sent`)
 }
 
-async function exerciseBend(ctx: StressContext, rig: Rig, index: number, kind: string): Promise<void> {
-  const record = rig.records[index]
-  const cell = rig.cells.current[index]
-  const box = cell?.getBoundingClientRect()
-  if (!record || !box || !record.field) {
-    ctx.check('three.js: a press follows the deformed geometry', false, 'the bent card has no cell or field')
+async function checkBentDraw(ctx: StressContext, rig: Rig, index: number): Promise<void> {
+  const box = rig.cells.current[index]?.getBoundingClientRect()
+  if (!box) {
     ctx.check('three.js: the bent copy draws where the geometry puts it', false, 'the bent card has no cell')
     return
   }
-  const bentSpot = { x: box.left + CARD_WIDTH / 2, y: box.top + BUTTON_CENTER_Y + BEND_SHIFT_PX }
-  const flatSpot = { x: box.left + CARD_WIDTH / 2, y: box.top + BUTTON_CENTER_Y }
   const gl = rig.renderer.current
   const canvas = rig.canvasHost.current?.querySelector<HTMLCanvasElement>('canvas')
   const read = gl && canvas
@@ -307,18 +312,30 @@ async function exerciseBend(ctx: StressContext, rig: Rig, index: number, kind: s
       flatBlock: pixels(box.left + CARD_WIDTH / 2, box.top + 12),
     }))
     : null
-  const pressesBefore = record.presses
-  await clickAt(ctx, flatSpot)
-  const flatPresses = record.presses - pressesBefore
-  const focusedField = document.activeElement === record.field
-  await clickAt(ctx, bentSpot)
-  const bentPresses = record.presses - pressesBefore - flatPresses
-  const pass = flatPresses === 0 && focusedField && bentPresses === 1 && rig.bend.current.moved
-  ctx.check('three.js: a press follows the deformed geometry', pass, `${kind}; deformSurfaceGeometry moved vertices ${rig.bend.current.moved}; press at the flat button spot counted ${flatPresses} and ${focusedField ? 'focused the field the bend put there' : 'did not focus the field'}; press at the bent button spot counted ${bentPresses}`)
   const drew = read !== null && drewColor(read.bentBlock, CARD_COLORS.before, CARD_COLORS.after) && !drewColor(read.flatBlock, CARD_COLORS.before, CARD_COLORS.after)
   ctx.check('three.js: the bent copy draws where the geometry puts it', drew, read === null
     ? 'no render to read'
     : `block read at the bent spot rgba(${read.bentBlock.join(', ')}), at the flat spot rgba(${read.flatBlock.join(', ')})`)
+}
+
+async function exerciseBend(ctx: StressContext, pointer: StressPointer, rig: Rig, index: number): Promise<void> {
+  const record = rig.records[index]
+  const cell = rig.cells.current[index]
+  const box = cell?.getBoundingClientRect()
+  if (!record || !box || !record.field) {
+    ctx.check(BEND_CLICK_CHECK, false, 'the bent card has no cell or field')
+    return
+  }
+  const bentSpot = { x: box.left + CARD_WIDTH / 2, y: box.top + BUTTON_CENTER_Y + BEND_SHIFT_PX }
+  const flatSpot = { x: box.left + CARD_WIDTH / 2, y: box.top + BUTTON_CENTER_Y }
+  const pressesBefore = record.presses
+  await clickAt(ctx, pointer, flatSpot)
+  const flatPresses = record.presses - pressesBefore
+  const focusedField = document.activeElement === record.field
+  await clickAt(ctx, pointer, bentSpot)
+  const bentPresses = record.presses - pressesBefore - flatPresses
+  const pass = flatPresses === 0 && focusedField && bentPresses === 1 && rig.bend.current.moved
+  ctx.check(BEND_CLICK_CHECK, pass, `deformSurfaceGeometry moved vertices ${rig.bend.current.moved}; press at the flat button spot counted ${flatPresses} and ${focusedField ? 'focused the field the bend put there' : 'did not focus the field'}; press at the bent button spot counted ${bentPresses}`)
 }
 
 export default function PointerSection({ ctx, finish }: StressSectionProps) {

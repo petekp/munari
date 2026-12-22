@@ -288,7 +288,7 @@ export default function EnvironmentSection({ ctx, finish }: StressSectionProps) 
       <SurfaceCanvas
         frameloop="always"
         softwareRendering="allow"
-        style={{ position: 'fixed', inset: 0 }}
+        style={{ position: 'absolute', inset: 0 }}
         onCreated={(state) => { shared.rendererOf = state.gl }}
       >
         <Mirror shared={shared} tiles={tiles} />

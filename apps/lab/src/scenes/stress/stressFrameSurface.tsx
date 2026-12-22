@@ -206,7 +206,7 @@ export default function FrameSurfaceSection({ ctx, finish }: StressSectionProps)
         softwareRendering="allow"
         orthographic
         camera={{ position: [0, 0, 10], zoom: 1, near: 0.1, far: 100 }}
-        style={{ position: 'fixed', inset: 0 }}
+        style={{ position: 'absolute', inset: 0 }}
         onCreated={(state) => { renderer.current = state.gl; created.current = true }}
       >
         {tiles.map((tile, index) => <TileMesh key={tile.source.currentFrame().sourceId} tile={tile} index={index} />)}

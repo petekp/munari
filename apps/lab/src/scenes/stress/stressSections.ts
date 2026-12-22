@@ -12,7 +12,8 @@ export const STRESS_SECTIONS: readonly StressSection[] = [
   {
     id: 'handoff-gpu',
     title: '/gpu handoff',
-    pressure: (n) => `Lifts and returns ${4 * n} Surfaces every frame, and changes their color mid-lift.`,
+    pressure: 'Lifts and returns Surfaces every frame, and changes their color mid-lift.',
+    load: (n) => `${4 * n} Surfaces`,
     engines: CAPTURING,
     limitMs: 60_000,
     load: () => import('./stressGpuHandoff'),
@@ -20,7 +21,8 @@ export const STRESS_SECTIONS: readonly StressSection[] = [
   {
     id: 'handoff-three',
     title: 'three.js handoff',
-    pressure: (n) => `Lifts and returns ${4 * n} Surfaces every frame, changes their color mid-lift and resizes them.`,
+    pressure: 'Lifts and returns Surfaces every frame, changes their color mid-lift and resizes them.',
+    load: (n) => `${4 * n} Surfaces`,
     engines: CAPTURING,
     limitMs: 30_000,
     load: () => import('./stressThreeHandoff'),
@@ -28,7 +30,8 @@ export const STRESS_SECTIONS: readonly StressSection[] = [
   {
     id: 'loading',
     title: 'Loading',
-    pressure: (n) => `Ends ${8 * n} loading waits in random order. Some fail and retry, and some are dropped halfway.`,
+    pressure: 'Ends loading waits in random order. Some fail and retry, and some are dropped halfway.',
+    load: (n) => `${8 * n} waits`,
     engines: CAPTURING,
     limitMs: 30_000,
     load: () => import('./stressLoading'),
@@ -36,7 +39,8 @@ export const STRESS_SECTIONS: readonly StressSection[] = [
   {
     id: 'engine',
     title: 'Capture engine',
-    pressure: (n) => `Swaps the capture engine under ${4 * n} live sources, then tries one that can't run.`,
+    pressure: 'Swaps the capture engine under live content, then tries an engine that can\'t run.',
+    load: (n) => `${4 * n} sources`,
     engines: ['html-in-canvas', 'snapdom', 'none'],
     limitMs: 30_000,
     load: () => import('./stressEngine'),
@@ -44,7 +48,8 @@ export const STRESS_SECTIONS: readonly StressSection[] = [
   {
     id: 'anchors',
     title: 'Anchors',
-    pressure: (n) => `Moves ${8 * n} named boxes inside a Surface while it lifts, tilts and restyles.`,
+    pressure: 'Moves named boxes inside a Surface while it lifts, tilts and restyles.',
+    load: (n) => `${8 * n} boxes`,
     engines: CAPTURING,
     limitMs: 30_000,
     load: () => import('./stressAnchors'),
@@ -52,7 +57,8 @@ export const STRESS_SECTIONS: readonly StressSection[] = [
   {
     id: 'capture',
     title: 'Element capture',
-    pressure: () => 'Recolors a live capture every frame, beside a tilted Surface that freezes and refreshes.',
+    pressure: 'Recolors a live capture every frame, beside a tilted Surface that freezes and refreshes.',
+    load: null,
     engines: CAPTURING,
     limitMs: 30_000,
     load: () => import('./stressCapture'),
@@ -60,7 +66,8 @@ export const STRESS_SECTIONS: readonly StressSection[] = [
   {
     id: 'materials-three',
     title: 'three.js materials',
-    pressure: (n) => `Changes the material and finish of ${2 * n} Surfaces, slowly and then every 3 frames, then draws from a cold start.`,
+    pressure: 'Changes materials and finishes slowly, then every 3 frames, then draws from a cold start.',
+    load: (n) => `${2 * n} Surfaces`,
     engines: CAPTURING,
     limitMs: 30_000,
     load: () => import('./stressMaterialsThree'),
@@ -68,7 +75,8 @@ export const STRESS_SECTIONS: readonly StressSection[] = [
   {
     id: 'glass',
     title: 'Glass',
-    pressure: (n) => `Stacks ${n + 1} glass panes over backdrops that change color every frame.`,
+    pressure: 'Stacks glass over backdrops that change color every frame.',
+    load: (n) => `${n + 1} panes`,
     engines: CAPTURING,
     limitMs: 30_000,
     load: () => import('./stressGlass'),
@@ -76,7 +84,8 @@ export const STRESS_SECTIONS: readonly StressSection[] = [
   {
     id: 'environment',
     title: 'Environment bake',
-    pressure: (n) => `Rebakes the lighting every frame while ${2 * n} canvases repaint beside it.`,
+    pressure: 'Rebakes the lighting every frame while canvases repaint beside it.',
+    load: (n) => `${2 * n} canvases`,
     engines: CAPTURING,
     limitMs: 30_000,
     load: () => import('./stressEnvironment'),
@@ -84,7 +93,8 @@ export const STRESS_SECTIONS: readonly StressSection[] = [
   {
     id: 'frame-surface',
     title: 'FrameSurface',
-    pressure: (n) => `Repaints ${2 * n} app-owned canvases every frame and draws them as meshes.`,
+    pressure: 'Repaints app-owned canvases every frame and draws them as meshes.',
+    load: (n) => `${2 * n} canvases`,
     engines: CAPTURING,
     limitMs: 30_000,
     load: () => import('./stressFrameSurface'),
@@ -92,7 +102,8 @@ export const STRESS_SECTIONS: readonly StressSection[] = [
   {
     id: 'element-surface',
     title: 'ElementSurface',
-    pressure: (n) => `Lifts and returns ${4 * n} elements every frame as they change color, then copies them.`,
+    pressure: 'Lifts and returns elements every frame as they change color, then copies them.',
+    load: (n) => `${4 * n} elements`,
     engines: CAPTURING,
     limitMs: 30_000,
     load: () => import('./stressElementSurface'),
@@ -100,7 +111,8 @@ export const STRESS_SECTIONS: readonly StressSection[] = [
   {
     id: 'reveal',
     title: 'SurfaceReveal',
-    pressure: (n) => `Adds, removes and requests again ${3 * n} members of a hidden group, then reveals it.`,
+    pressure: 'Adds, removes and requests again the members of a hidden group, then reveals it.',
+    load: (n) => `${3 * n} members`,
     engines: CAPTURING,
     limitMs: 30_000,
     load: () => import('./stressReveal'),
@@ -108,7 +120,8 @@ export const STRESS_SECTIONS: readonly StressSection[] = [
   {
     id: 'materials-gpu',
     title: '/gpu materials',
-    pressure: (n) => `Changes the material or finish of 33 Surfaces every 2 frames for ${15 * n} rounds.`,
+    pressure: 'Changes the material or finish of 33 Surfaces every 2 frames.',
+    load: (n) => `${15 * n} rounds`,
     engines: CAPTURING,
     limitMs: 30_000,
     load: () => import('./stressMaterialsGpu'),
@@ -116,7 +129,8 @@ export const STRESS_SECTIONS: readonly StressSection[] = [
   {
     id: 'device-loss',
     title: 'Device loss',
-    pressure: (n) => `Loses the GPU while ${2 * n} cards lift, land, and recover from the last loss.`,
+    pressure: 'Loses the GPU while cards lift, land, and recover from the last loss.',
+    load: (n) => `${2 * n} cards`,
     engines: CAPTURING,
     limitMs: 30_000,
     load: () => import('./stressDeviceLoss'),
@@ -124,7 +138,8 @@ export const STRESS_SECTIONS: readonly StressSection[] = [
   {
     id: 'device-loss-three',
     title: 'three.js device loss',
-    pressure: (n) => `Loses the GPU while ${2 * n} cards are in the scene.`,
+    pressure: 'Loses the GPU while cards are in the scene.',
+    load: (n) => `${2 * n} cards`,
     engines: CAPTURING,
     limitMs: 30_000,
     load: () => import('./stressDeviceLossThree'),
@@ -132,7 +147,8 @@ export const STRESS_SECTIONS: readonly StressSection[] = [
   {
     id: 'pointer',
     title: 'Pointer during landing',
-    pressure: (n) => `Clicks ${2 * n} cards in the scene and as they land, plus one bent Surface.`,
+    pressure: 'Clicks cards in the scene and as they land, plus one bent Surface.',
+    load: (n) => `${2 * n} cards`,
     engines: CAPTURING,
     limitMs: 30_000,
     load: () => import('./stressPointer'),
@@ -140,7 +156,8 @@ export const STRESS_SECTIONS: readonly StressSection[] = [
   {
     id: 'mapping',
     title: 'Mapping',
-    pressure: (n) => `Changes the canvas size, position and field of view every frame under ${3 * n} cards that must stay aligned with the page.`,
+    pressure: 'Changes the canvas size, position and field of view every frame. Cards must stay aligned with the page.',
+    load: (n) => `${3 * n} cards`,
     engines: CAPTURING,
     limitMs: 30_000,
     load: () => import('./stressMapping'),
@@ -148,7 +165,8 @@ export const STRESS_SECTIONS: readonly StressSection[] = [
   {
     id: 'motion',
     title: 'Motion',
-    pressure: (n) => `Reverses and stops the springs on ${2 * n} cards partway, and checks the canvas rests when they do.`,
+    pressure: 'Reverses and stops springs partway, and checks the canvas rests when they do.',
+    load: (n) => `${2 * n} cards`,
     engines: CAPTURING,
     limitMs: 30_000,
     load: () => import('./stressMotion'),
@@ -156,7 +174,8 @@ export const STRESS_SECTIONS: readonly StressSection[] = [
   {
     id: 'focus',
     title: 'Focus scene',
-    pressure: (n) => `Walks keyboard focus through ${4 + 2 * n} Surfaces in quick bursts while the camera moves.`,
+    pressure: 'Walks keyboard focus through a scene in quick bursts while the camera moves.',
+    load: (n) => `${4 + 2 * n} Surfaces`,
     engines: CAPTURING,
     limitMs: 30_000,
     load: () => import('./stressFocus'),
@@ -164,7 +183,8 @@ export const STRESS_SECTIONS: readonly StressSection[] = [
   {
     id: 'renderer-switch',
     title: 'Renderer switch',
-    pressure: (n) => `Hands ${2 * n} cards between a three.js canvas and a /gpu canvas as they land.`,
+    pressure: 'Hands cards between a three.js canvas and a /gpu canvas as they land.',
+    load: (n) => `${2 * n} cards`,
     engines: CAPTURING,
     limitMs: 30_000,
     load: () => import('./stressRendererSwitch'),
@@ -172,7 +192,8 @@ export const STRESS_SECTIONS: readonly StressSection[] = [
   {
     id: 'capture-transition',
     title: 'Capture transition',
-    pressure: (n) => `Changes content ${3 * n} times, each as the last transition starts, then 8 more times back to back.`,
+    pressure: 'Changes content as each transition starts, then 8 more times back to back.',
+    load: (n) => `${3 * n} changes`,
     engines: CAPTURING,
     limitMs: 30_000,
     load: () => import('./stressCaptureTransition'),
@@ -180,7 +201,8 @@ export const STRESS_SECTIONS: readonly StressSection[] = [
   {
     id: 'behaviors',
     title: 'Registry behaviors',
-    pressure: (n) => `Retargets the lift and tilt of ${2 * n} Surfaces every frame, and changes their color mid-tilt.`,
+    pressure: 'Retargets lift and tilt every frame, and changes color mid-tilt.',
+    load: (n) => `${2 * n} Surfaces`,
     engines: CAPTURING,
     limitMs: 30_000,
     load: () => import('./stressBehaviors'),

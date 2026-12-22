@@ -179,6 +179,9 @@ export function StressApp() {
       outcome: leftovers !== null && leftoversClear(leftovers) ? 'pass' : 'fail',
       detail: leftovers ? `live sources [${leftovers.liveSources.join(', ')}], page slots ${leftovers.pageSlots}, canvases ${leftovers.canvases}` : 'no host',
     })
+    for (const check of checks) {
+      if (check.outcome === 'fail') console.warn(`[stress] ${section.id} failed: ${check.name}: ${check.detail}`)
+    }
     return { id: section.id, verdict: sectionVerdict(checks), checks, durationMs: performance.now() - started, frames, skipped: null }
   }, [adapter, engine])
 
@@ -302,17 +305,6 @@ function Count({ label, value, emphasis = false }: { readonly label: string; rea
   )
 }
 
-/** A section's pressure line. Each number holds the width of its value at the
- * highest pressure, so the words around it stay put while the slider moves. */
-function PressureText({ section, pressure }: { readonly section: StressSection; readonly pressure: number }) {
-  const widest = section.pressure(MAX_PRESSURE).split(/(\d+)/)
-  return section.pressure(pressure).split(/(\d+)/).map((part, index) => {
-    const reserved = widest[index]
-    const changes = index % 2 === 1 && section.pressure(MIN_PRESSURE).split(/(\d+)/)[index] !== reserved
-    return changes ? <span key={index} className="stress-number" data-widest={reserved}>{part}</span> : part
-  })
-}
-
 interface StressRowProps {
   readonly section: StressSection
   readonly pressure: number
@@ -331,8 +323,9 @@ function StressRow({ section, pressure, result, state, shown, disabled, onRun, o
     <li className="stress-row" data-stress-section={section.id} data-verdict={state} data-shown={shown || undefined}>
       <div>
         <h2 className="m-label">{section.title}</h2>
-        <p className="m-small m-quiet"><PressureText section={section} pressure={pressure} /></p>
+        <p className="m-small m-quiet">{section.pressure}</p>
       </div>
+      <span className="stress-row-load m-readout m-quiet">{section.load?.(pressure)}</span>
       <div className="stress-row-state">
         <span className="stress-verdict m-small" data-verdict={state}>{STATE_LABELS[state]}</span>
         {hasResult ? <TextButton className="stress-row-checks" aria-pressed={shown} aria-label={`${section.title}: ${checksSummary(result)}`} disabled={disabled} onClick={onShow}>{checksSummary(result)}</TextButton> : null}

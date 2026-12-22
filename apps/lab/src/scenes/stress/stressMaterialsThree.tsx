@@ -136,7 +136,7 @@ export default function MaterialsThreeSection({ ctx, finish }: StressSectionProp
         orthographic
         camera={{ position: [0, 0, 10], zoom: 1, near: 0.1, far: 100 }}
         lighting={{ key: light }}
-        style={{ position: 'fixed', inset: 0 }}
+        style={{ position: 'absolute', inset: 0 }}
         onCreated={(state) => { if (state.gl instanceof WebGPURenderer) renderer.current = state.gl }}
       >
         <mesh position={[0, 0, -5]}>

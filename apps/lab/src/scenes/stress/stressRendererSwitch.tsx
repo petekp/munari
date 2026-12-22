@@ -160,7 +160,7 @@ function Stage({ phase, binding, holders, rotation, rigRef }: StageProps) {
 }
 
 function slotOf(rig: Rig, card: number, rotation: number, count: number): DOMRect | null {
-  return rig.slots.current[(card - rotation + count) % count]?.getBoundingClientRect() ?? null
+  return rig.slots.current[(((card - rotation) % count) + count) % count]?.getBoundingClientRect() ?? null
 }
 
 async function readCanvas<T>(rig: Rig, sample: (read: CanvasRead) => T): Promise<T | null> {
