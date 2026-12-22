@@ -77,6 +77,13 @@ A page cannot send itself real clicks, so the checks that need them read
 "Not checked" there, and only the gate judges them. While a section runs, the
 page ignores your mouse and keyboard apart from clicks, because a moving
 mouse wakes a rest clock and would fail the checks that wait for rest.
+Keep the window in front: Chrome sends no focus events to a window without the
+keyboard, and the focus section then reads "Not checked".
+
+The dev server saves each run in Vite's cache folder, as
+`apps/lab/node_modules/.vite/stress-results.json`, and prints one line when the run
+ends. The page also reports before each section, so after a crash the file
+names the section that was running.
 
 ## What it leaves out
 

@@ -25,6 +25,7 @@ import {
   type StressVerdict,
 } from './stressHarness'
 import type { StressSectionId } from './stressCoverage'
+import { reportRun } from './stressReport'
 import './stress.css'
 
 // How long a section's canvases and sources may take to go after it
@@ -211,10 +212,12 @@ export function StressApp() {
       if (stopRef.current) break
       waiting.delete(section.id)
       setQueued(new Set(waiting))
+      reportRun({ engine, pressure: level, runningSection: section.id, results: done })
       const result = await runSection(section, level)
       done.push(result)
       setResults([...done])
     }
+    reportRun({ engine, pressure: level, runningSection: null, results: done })
     setQueued(new Set())
     setStopping(false)
     setShownId(done.find((result) => result.verdict === 'fail')?.id ?? null)
@@ -223,18 +226,20 @@ export function StressApp() {
     runningRef.current = false
     setRunMode(null)
     return done
-  }, [probe, runSection])
+  }, [engine, probe, runSection])
 
   const runOne = useCallback(async (section: StressSection) => {
     if (runningRef.current) return
     runningRef.current = true
     setRunMode('one')
+    reportRun({ engine, pressure, runningSection: section.id, results: [] })
     const result = await runSection(section, pressure)
+    reportRun({ engine, pressure, runningSection: null, results: [result] })
     setResults((previous) => [...previous.filter((entry) => entry.id !== section.id), result])
     setShownId(section.id)
     runningRef.current = false
     setRunMode(null)
-  }, [pressure, runSection])
+  }, [engine, pressure, runSection])
 
   useEffect(() => ignoreViewerInput(() => runningRef.current), [])
 

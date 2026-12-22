@@ -27,7 +27,7 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { SurfaceCanvas } from '@petepetrash/munari'
-import { useStressScript, type StressSectionProps } from './stressHarness'
+import { useStressScript, type StressContext, type StressSectionProps } from './stressHarness'
 import { checkDial, checkEngage, checkTweening } from './stressFocusEngageChecks'
 import { CANVAS_ID, DIAL_ID, FAR_ID, READY_LIMIT_MS, createLog, layoutFor, type Rig } from './stressFocusModel'
 import { checkArrows, checkNavPolicy, checkReframes, checkTabBackward, checkTabForward } from './stressFocusRingChecks'
@@ -45,9 +45,30 @@ export const CHECKS = [
   'the Dial slider proxy reports its value and jumps to its ends',
 ] as const
 
+// Chrome sends no focus events to a window without the keyboard, so no event
+// reaches the scene and every check here would fail. A window that lost the
+// keyboard partway missed events too, even if it has it back.
+function useKeyboardContext(ctx: StressContext): StressContext {
+  const missedEvents = useRef(!document.hasFocus())
+  useEffect(() => {
+    const onBlur = () => { missedEvents.current = true }
+    window.addEventListener('blur', onBlur)
+    return () => window.removeEventListener('blur', onBlur)
+  }, [])
+  return useMemo(() => ({
+    ...ctx,
+    check(name, pass, detail) {
+      const judged = pass || !missedEvents.current
+      if (judged) ctx.check(name, pass, detail)
+      else ctx.unverified(name, `this window lost the keyboard, so Chrome sent it no focus events; run it again and keep this window in front (${detail})`)
+    },
+  }), [ctx])
+}
+
 // ── section ────────────────────────────────────────────────────────────
 
-export default function FocusSection({ ctx, finish }: StressSectionProps) {
+export default function FocusSection({ ctx: pageCtx, finish }: StressSectionProps) {
+  const ctx = useKeyboardContext(pageCtx)
   const layout = useMemo(() => layoutFor(ctx.pressure), [ctx.pressure])
   const log = useMemo(createLog, [])
   const wrapper = useRef<HTMLDivElement>(null)
