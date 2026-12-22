@@ -8,6 +8,8 @@
 // before 2026-12-21; the press across the lift's move is its control.
 // `press-outlasts-click` ends a press on a timer after its release instead of on
 // its click, so steady clicks keep the content in the scene.
+// `canvas-outlives-landing` leaves the three.js canvas taking the mouse until its
+// next check; the same click on `/gpu` is its control.
 
 export const faultGate = {
   script: 'instruments/lifting-pointer/run.mjs',
@@ -32,6 +34,13 @@ export const faultGate = {
       cases: ['steady clicks across the landing, three.js', 'steady clicks across the landing, /gpu'],
       fails: /^the content never landed/,
       passes: ['rest', 'gl phase', 'press across the move'],
+    },
+    'canvas-outlives-landing': {
+      about: 'leaves the three.js canvas taking the mouse after the landing, which must lose a click sent before the next frame',
+      env: { LIFT_PRESS_FAULT: 'canvas-outlives-landing' },
+      cases: ['click before the next frame, three.js'],
+      fails: /^the click after the landing counted 0 times/,
+      passes: ['rest', 'gl phase', 'click before the next frame, /gpu'],
     },
   },
 }

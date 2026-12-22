@@ -15,7 +15,7 @@ import { writeFaultReport } from '../faultReport.mjs'
 import { sourcePatchPlugin } from '../sourcePatches.mjs'
 import { sourcePatches } from './sourcePatches.mjs'
 import { faultGate } from './faults.mjs'
-import { landingPressFailure, pressAcrossLanding, steadyClicksFailure } from './landingPress.mjs'
+import { clickBeforeNextFrame, clickBeforeNextFrameFailure, landingPressFailure, pressAcrossLanding, steadyClicksFailure } from './landingPress.mjs'
 import { armHardDeadline } from '../hardDeadline.mjs'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
@@ -261,7 +261,7 @@ try {
   const landingPresses = []
   for (const [name, binding] of [['three.js', 'three'], ['/gpu', 'gpu']]) {
     const url = `http://127.0.0.1:${port}/landing.html?binding=${binding}${snapdom ? '&engine=snapdom' : ''}`
-    landingPresses.push({ name, seen: await pressAcrossLanding(browser, url) })
+    landingPresses.push({ name, seen: await pressAcrossLanding(browser, url), next: await clickBeforeNextFrame(browser, `${url}&route=relay`) })
   }
 
   // ── report ────────────────────────────────────────────────────────────
@@ -274,7 +274,10 @@ try {
     console.log(`  ${r.label.padEnd(20)} → ${r.heardBy}${extra}`)
   }
   console.log('\npress across the move:', JSON.stringify(pressAcross))
-  for (const { name, seen } of landingPresses) console.log(`press across the landing, ${name}:`, JSON.stringify(seen))
+  for (const { name, seen, next } of landingPresses) {
+    console.log(`press across the landing, ${name}:`, JSON.stringify(seen))
+    console.log(`click before the next frame, ${name}:`, JSON.stringify(next))
+  }
   console.log('hover during lifting:', JSON.stringify(hoverLifting))
   console.log('hover during gl:     ', JSON.stringify(hoverGl))
   console.log('presentation choices:', JSON.stringify(policies))
@@ -312,8 +315,9 @@ try {
     : pressAcross.moveAfterReleaseMs === null ? 'the live content never moved after the release'
     : pressAcross.moveAfterReleaseMs > 100 ? `apparatus: the content moved ${pressAcross.moveAfterReleaseMs} ms after the release, so the move was not due during the press`
     : null)
-  for (const { name, seen } of landingPresses) {
+  for (const { name, seen, next } of landingPresses) {
     fail(`press across the landing, ${name}`, landingPressFailure(seen))
+    fail(`click before the next frame, ${name}`, clickBeforeNextFrameFailure(next))
     fail(`steady clicks across the landing, ${name}`, steadyClicksFailure(seen))
   }
   fail('lifting hover',

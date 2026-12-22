@@ -8,7 +8,7 @@ export interface CanvasPointerGateProps {
   isTarget: (object: THREE.Object3D) => boolean
 }
 
-const gatedCanvases = new WeakSet<HTMLCanvasElement>()
+const gateRechecks = new WeakMap<HTMLCanvasElement, () => void>()
 
 /**
  * True while a gate keeps `canvas` clear. A riding Surface's hit region
@@ -16,7 +16,18 @@ const gatedCanvases = new WeakSet<HTMLCanvasElement>()
  * wherever that content stacks.
  */
 export function canvasIsGated(canvas: HTMLCanvasElement): boolean {
-  return gatedCanvases.has(canvas)
+  return gateRechecks.has(canvas)
+}
+
+/**
+ * Clear `canvas` now if no Surface under the resting pointer hears it. A
+ * Surface that stops hearing calls this in the frame that gives the page its
+ * content, because the gate's own check may already have run in that frame. A
+ * press heard before the next one then hit the canvas and reached nobody: 15 of
+ * 29,252 presses on the stress page (hosted runner, 2026-12-21).
+ */
+export function recheckCanvasGate(canvas: HTMLCanvasElement): void {
+  gateRechecks.get(canvas)?.()
 }
 
 /**
@@ -52,7 +63,6 @@ export function CanvasPointerGate({ isTarget }: CanvasPointerGateProps) {
   useEffect(() => {
     const canvas = gl.domElement
     const priorPointerEvents = canvas.style.pointerEvents
-    gatedCanvases.add(canvas)
     const raycaster = new THREE.Raycaster()
     const ndc = new THREE.Vector2()
     const claims = new Map<number, PointerEvent>()
@@ -80,13 +90,18 @@ export function CanvasPointerGate({ isTarget }: CanvasPointerGateProps) {
       }
     }
 
-    // Matter can vanish beneath a STILL pointer — an exclusive Surface lands
-    // and its mesh's raycast starts declining — and with no trusted move to
-    // re-arm, the canvas stayed solid over nothing: the browser's hover
-    // recompute hit the canvas instead of the restored page copy, and a
-    // motionless follow-up click died on it (measured 2026-08-20). While
-    // solid and unclaimed, re-ask the raycast each frame at the last armed
-    // position. Runs only while the pointer is over a Surface hit region; one
+    const recheck = () => {
+      const isSolid = canvas.style.pointerEvents !== 'none'
+      if (isSolid && claims.size === 0 && lastArm && !hitsTarget(lastArm)) setSolid(false)
+    }
+    gateRechecks.set(canvas, recheck)
+
+    // Matter can vanish beneath a STILL pointer — a mesh moves away or leaves
+    // the scene — and with no trusted move to re-arm, the canvas stayed solid
+    // over nothing: the browser's hover recompute hit the canvas instead of
+    // the page beneath, and a motionless follow-up click died on it (measured
+    // 2026-08-20). While solid and unclaimed, re-ask the raycast each frame at
+    // the last armed position. Runs only while the pointer is over a Surface hit region; one
     // hit-region raycast per frame, whose scene occlusion walk raycasts a mesh
     // again only once the mesh or the ray has changed (decisions.md #78), and
     // no paints, so gate:idle-zero holds.
@@ -94,12 +109,8 @@ export function CanvasPointerGate({ isTarget }: CanvasPointerGateProps) {
       if (recheckFrame) return
       recheckFrame = requestAnimationFrame(function step() {
         recheckFrame = 0
-        if (canvas.style.pointerEvents === 'none') return
-        if (claims.size === 0 && lastArm && !hitsTarget(lastArm)) {
-          setSolid(false)
-          return
-        }
-        recheckFrame = requestAnimationFrame(step)
+        recheck()
+        if (canvas.style.pointerEvents !== 'none') recheckFrame = requestAnimationFrame(step)
       })
     }
 
@@ -323,7 +334,7 @@ export function CanvasPointerGate({ isTarget }: CanvasPointerGateProps) {
       if (clearTargetCacheFrame) cancelAnimationFrame(clearTargetCacheFrame)
       cancelClaims()
       canvas.style.pointerEvents = priorPointerEvents
-      gatedCanvases.delete(canvas)
+      gateRechecks.delete(canvas)
     }
   }, [camera, events, gl, scene, targetTestRef])
 

@@ -1,5 +1,5 @@
 // lifting-pointer source patches — the markers the gate's Vite plugin removes
-// for its three faults (faults.mjs). sourcePatches.test.ts checks each marker
+// for its four faults (faults.mjs). sourcePatches.test.ts checks each marker
 // against its file.
 
 export const sourcePatches = [
@@ -27,6 +27,17 @@ export const sourcePatches = [
         marker: 'if (e.isTrusted && e instanceof PointerEvent) clickDue.delete(e.pointerId)',
         replacement: '',
         when: (context) => context.fault === 'press-outlasts-click',
+      },
+    ],
+  },
+  {
+    probe: 'lifting-pointer',
+    file: 'packages/react/src/primitives/surface/SurfaceMesh.tsx',
+    edits: [
+      {
+        marker: 'recheckCanvasGate(gl.domElement)',
+        replacement: '',
+        when: (context) => context.fault === 'canvas-outlives-landing',
       },
     ],
   },

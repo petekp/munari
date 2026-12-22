@@ -75,6 +75,7 @@ import { useSurfacePressRelease } from './surfacePressRelease'
 import { useSurfacePointerCapture } from './surfacePointerCapture'
 import { meshArrivalUv, pageArrivalUv } from './surfaceArrival'
 import { suspendCameraControls } from '../cameraControls'
+import { recheckCanvasGate } from '../CanvasPointerGate'
 import { useLatest } from '../useLatest'
 import { SlotMaterial, slotMaterialOf } from './surfaceSlotMaterial'
 import { padMeshDrawn } from './surfacePadDraw'
@@ -537,9 +538,9 @@ export function SurfacePresenter({
   }
 
   // ── the pointer route ──────────────────────────────────────────────────
-  // The three relay duties below are the handoff's named cleanup
-  // (pointerRouteHandoff, decisions.md #39). They are exactly the old edge
-  // bursts of decisions.md #33 — the route law now decides WHEN they run,
+  // The three relay duties are the handoff's named cleanup
+  // (pointerRouteHandoff, decisions.md #39). They are the edge bursts of
+  // decisions.md #33, and the route law decides when they run,
   // because losing the pointer to the page and losing it to the native route
   // both end the relay's story the same way.
 
@@ -549,6 +550,7 @@ export function SurfacePresenter({
   const closeRelay = () => {
     const active = pressedRef.current
     endPress()
+    recheckCanvasGate(gl.domElement)
     const el = elementRef.current
     if (!el) return
     if (active) {
@@ -560,8 +562,7 @@ export function SurfacePresenter({
 
   // Handing to the page: the cleared twin is handed to the PAGE copy in the
   // same microtask. The gaining side hears only the browser, and real :hover
-  // cannot re-form until a trusted contact hit-tests the copy — the pointer
-  // gate's canvas stays solid until its first post-flip miss. Measured
+  // cannot re-form until a trusted contact hit-tests the copy. Measured
   // 2026-08-20: a pointer sweeping through a landing showed two frames with
   // no hover on either copy. Buttonless only, for the arrival burst's reason.
   const bridgePage = () => {

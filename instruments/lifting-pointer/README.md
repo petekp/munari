@@ -33,6 +33,14 @@ within 5 s and every click must count once. `npm run gate:fault --
 lifting-pointer press-outlasts-click` ends a press on a timer after its release
 instead of on its click, and both cases must fail.
 
+A click sent right after a landing must reach the page. The page runs its
+animation frames by hand, so the runner can press after the frame that lands the
+Surface and before the next one, with the mouse at rest on the button. Both
+bindings run it with `pointerRoute="relay"`, because the canvas takes the mouse
+only then. The click must count once. `npm run gate:fault -- lifting-pointer
+canvas-outlives-landing` leaves the three.js canvas taking the mouse until its
+next check, and that case must fail.
+
 The hold part's presenter takes no input (`pointerEvents="none"`). In the scene
 phase a real click on its parked copy must reach the page instead. Only the
 HTML-in-canvas run can check this, because the snapDOM engine parks outside the

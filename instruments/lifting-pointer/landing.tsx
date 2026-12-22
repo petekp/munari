@@ -2,7 +2,9 @@
 // while its button is pressed or clicked (decisions.md #133).
 //
 // `?binding=three|gpu` picks the binding and `&engine=snapdom` the capture
-// engine. landingPress.mjs supplies the trusted press and judges what
+// engine; `&route=relay` keeps the content off the browser's own hit testing, so
+// the renderer canvas takes the mouse on either engine. `holdFrames` stops the page's animation frames, and `stepFrame` runs
+// one, so a press can be sent between two known frames. landingPress.mjs supplies the trusted press and judges what
 // `window.__landing` recorded; nothing here dispatches an event.
 import { useEffect, useState } from 'react'
 import { flushSync } from 'react-dom'
@@ -15,8 +17,15 @@ import '@petepetrash/munari/style.css'
 const params = new URLSearchParams(window.location.search)
 if (params.get('engine') === 'snapdom') enableSnapdomCapture({ always: true })
 const onGpu = params.get('binding') === 'gpu'
+const route = params.get('route') === 'relay' ? 'relay' : 'auto'
 
 const BOX = { left: 60, top: 60, width: 320, height: 160 }
+
+const nativeFrames = { request: window.requestAnimationFrame.bind(window), cancel: window.cancelAnimationFrame.bind(window) }
+// Above any id Chrome gives out here, so a cancel says which kind it means.
+const FIRST_HELD_ID = 1e9
+let nextHeldId = FIRST_HELD_ID
+let heldFrames = new Map<number, FrameRequestCallback>()
 
 const landing = {
   ready: false,
@@ -26,6 +35,10 @@ const landing = {
   landedAt: 0,
   downAt: 0,
   upAt: 0,
+  /** Frames `stepFrame` has run, and that count at the landing and at the last trusted pointerdown. */
+  frame: 0,
+  landedFrame: -1,
+  downFrame: -1,
   /** Ask for the page at the next trusted pointerdown. */
   landOnPress: false,
   center: { x: BOX.left + BOX.width / 2, y: BOX.top + BOX.height / 2 },
@@ -34,6 +47,32 @@ const landing = {
   delayTimers(ms: number) {
     const run = window.setTimeout.bind(window)
     window.setTimeout = Object.assign((handler: TimerHandler, delay = 0, ...rest: unknown[]) => run(handler, delay > 0 ? delay : ms, ...rest), window.setTimeout)
+  },
+  /** Resolves once every callback Chrome still held has run and asked again here. */
+  async holdFrames() {
+    window.requestAnimationFrame = (callback) => {
+      heldFrames.set(++nextHeldId, callback)
+      return nextHeldId
+    }
+    window.cancelAnimationFrame = (id) => {
+      if (id > FIRST_HELD_ID) heldFrames.delete(id)
+      else nativeFrames.cancel(id)
+    }
+    await new Promise((resolve) => nativeFrames.request(resolve))
+  },
+  /** Runs the callbacks asked for since the last frame, in that order, and says what shows after them. */
+  stepFrame() {
+    const due = heldFrames
+    heldFrames = new Map()
+    landing.frame++
+    for (const callback of due.values()) callback(performance.now())
+    return landing.presentation
+  },
+  releaseFrames() {
+    window.requestAnimationFrame = nativeFrames.request
+    window.cancelAnimationFrame = nativeFrames.cancel
+    for (const callback of heldFrames.values()) nativeFrames.request(callback)
+    heldFrames = new Map()
   },
   land() {
     landing.requestedAt = performance.now()
@@ -54,6 +93,7 @@ window.__landing = landing
 window.addEventListener('pointerdown', (e) => {
   if (!e.isTrusted) return
   landing.downAt = performance.now()
+  landing.downFrame = landing.frame
   if (landing.landOnPress) landing.land()
   landing.landOnPress = false
 }, true)
@@ -63,7 +103,9 @@ window.addEventListener('pointerup', (e) => {
 
 function present(presentation: SurfacePresentation) {
   landing.presentation = presentation ?? 'waiting'
-  if (presentation === 'page') landing.landedAt = performance.now()
+  if (presentation !== 'page') return
+  landing.landedAt = performance.now()
+  landing.landedFrame = landing.frame
 }
 
 function App() {
@@ -84,8 +126,11 @@ function App() {
     <>
       <div style={{ position: 'fixed', ...BOX }}>
         {onGpu
-          ? <GpuSurface inScene={inScene} exclusive placement="match-dom" onPresentationChange={present}>{content}</GpuSurface>
-          : <Surface inScene={inScene} onPresentationChange={present}>{content}</Surface>}
+          ? <GpuSurface inScene={inScene} exclusive placement="match-dom" pointerRoute={route} onPresentationChange={present}>{content}</GpuSurface>
+          : <Surface.Root inScene={inScene} onPresentationChange={present}>
+              <Surface.HTML>{content}</Surface.HTML>
+              <Surface.Mesh pointerRoute={route} />
+            </Surface.Root>}
       </div>
       {onGpu
         ? <GpuSurfaceCanvas pointerMode="surfaces" softwareRendering="allow" style={canvasStyle} />
