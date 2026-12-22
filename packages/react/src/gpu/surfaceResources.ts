@@ -1,6 +1,7 @@
 // Surface resources — renderer slots, demand claims, and deferred disposal.
 
 import { EMPTY_CHROME, setSurfaceHeld, type SurfaceChrome } from '@munari/core'
+import type { ContentPress } from '../primitives/surface/surfaceContentPress'
 import { surfaceElementOf } from '../primitives/surface/surfaceElementParts'
 import type { MaterialManifest } from './manifest'
 import type { GpuSurfaceShadowHandle } from './surfaceShadow'
@@ -69,12 +70,14 @@ export interface SurfaceHoldState {
   /** The copy that stands in for `heldPage` while it is hidden (SurfaceCopyState.standIn). */
   heldStandIn: HTMLElement | null
   heldMotion: Animation[]
+  /** Presses on the content while the scene holds it, which keep a landing waiting (decisions.md #133). */
+  contentPress: { readonly root: HTMLElement; readonly watch: ContentPress } | null
   video: VideoPreparation | null
   videoLoadFailed: boolean
 }
 
 export function createSurfaceHoldState(): SurfaceHoldState {
-  return { captureSnapshot: null, heldPage: null, heldStandIn: null, heldMotion: [], video: null, videoLoadFailed: false }
+  return { captureSnapshot: null, heldPage: null, heldStandIn: null, heldMotion: [], contentPress: null, video: null, videoLoadFailed: false }
 }
 
 /** Gives the page back the node the hold hid, if any, and the box of the Surface element around it. */

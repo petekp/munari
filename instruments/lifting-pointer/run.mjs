@@ -14,6 +14,8 @@ import { findChrome, launchChrome } from '../findChrome.mjs'
 import { writeFaultReport } from '../faultReport.mjs'
 import { sourcePatchPlugin } from '../sourcePatches.mjs'
 import { sourcePatches } from './sourcePatches.mjs'
+import { faultGate } from './faults.mjs'
+import { landingPressFailure, pressAcrossLanding, steadyClicksFailure } from './landingPress.mjs'
 import { armHardDeadline } from '../hardDeadline.mjs'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
@@ -28,8 +30,9 @@ const strict = process.env.STRICT_CAPABILITY === '1'
 const snapdom = process.argv.includes('--snapdom-scrolled')
 const query = snapdom ? 'engine=snapdom&scroll=240' : ''
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
-// LIFT_PRESS_FAULT=1 serves Surface.HTML without its press hold (faults.mjs).
-const fault = process.env.LIFT_PRESS_FAULT === '1' ? 'press-moves-content' : null
+// LIFT_PRESS_FAULT names a fault to serve the library with (faults.mjs).
+const fault = process.env.LIFT_PRESS_FAULT || null
+if (fault && !Object.hasOwn(faultGate.faults, fault)) throw new Error(`LIFT_PRESS_FAULT must be one of ${Object.keys(faultGate.faults).join(', ')}, not ${fault}`)
 
 function skip(reason) {
   const msg = `lifting-pointer gate SKIPPED: ${reason}`
@@ -70,12 +73,14 @@ try {
     configFile: false,
     root: here,
     logLevel: 'warn',
-    plugins: [sourcePatchPlugin('lifting-pointer', sourcePatches, () => ({ pressMovesContent: fault !== null }))],
+    plugins: [sourcePatchPlugin('lifting-pointer', sourcePatches, () => ({ fault }))],
     resolve: {
       alias: {
+        '@petepetrash/munari/style.css': path.join(repoRoot, 'packages', 'react', 'src', 'style.css'),
         '@munari/core': path.join(repoRoot, 'packages', 'core', 'src', 'index.ts'),
         '@petepetrash/munari/snapdom': path.join(repoRoot, 'packages', 'react', 'src', 'snapdom.ts'),
         '@petepetrash/munari/advanced': path.join(repoRoot, 'packages', 'react', 'src', 'advanced.ts'),
+        '@petepetrash/munari/gpu': path.join(repoRoot, 'packages', 'react', 'src', 'gpu.ts'),
         '@petepetrash/munari': path.join(repoRoot, 'packages', 'react', 'src', 'index.ts'),
       },
     },
@@ -252,6 +257,13 @@ try {
   await sleep(150)
   const framesAfterRelease = await page.evaluate(() => window.__probe.scene.frames)
 
+  // ── a press held across a landing, on each binding ───────────────────
+  const landingPresses = []
+  for (const [name, binding] of [['three.js', 'three'], ['/gpu', 'gpu']]) {
+    const url = `http://127.0.0.1:${port}/landing.html?binding=${binding}${snapdom ? '&engine=snapdom' : ''}`
+    landingPresses.push({ name, seen: await pressAcrossLanding(browser, url) })
+  }
+
   // ── report ────────────────────────────────────────────────────────────
   console.log(`\nlifting-pointer gate${query ? ` (${query})` : ''} — who heard the click:`)
   for (const r of results) {
@@ -262,6 +274,7 @@ try {
     console.log(`  ${r.label.padEnd(20)} → ${r.heardBy}${extra}`)
   }
   console.log('\npress across the move:', JSON.stringify(pressAcross))
+  for (const { name, seen } of landingPresses) console.log(`press across the landing, ${name}:`, JSON.stringify(seen))
   console.log('hover during lifting:', JSON.stringify(hoverLifting))
   console.log('hover during gl:     ', JSON.stringify(hoverGl))
   console.log('presentation choices:', JSON.stringify(policies))
@@ -299,6 +312,10 @@ try {
     : pressAcross.moveAfterReleaseMs === null ? 'the live content never moved after the release'
     : pressAcross.moveAfterReleaseMs > 100 ? `apparatus: the content moved ${pressAcross.moveAfterReleaseMs} ms after the release, so the move was not due during the press`
     : null)
+  for (const { name, seen } of landingPresses) {
+    fail(`press across the landing, ${name}`, landingPressFailure(seen))
+    fail(`steady clicks across the landing, ${name}`, steadyClicksFailure(seen))
+  }
   fail('lifting hover',
     !(hoverLifting.state.presentation === 'page' && hoverLifting.state.isTransitioning) ? 'the sample missed the lifting window — timing apparatus problem'
     : hoverLifting.realHover !== true ? 'the visible page copy shows no real :hover'

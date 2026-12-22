@@ -25,6 +25,7 @@
 import { crossingDraws, holdMotion, releaseMotion, rewindMotion, setSurfaceHeld, type CrossingPhase, type DomTextureSource } from '@munari/core'
 import { createVisualCopy, snapshotSubtreeKind } from '../primitives/domSnapshot'
 import { moveRetained } from '../primitives/retainedMove'
+import { watchContentPress } from '../primitives/surface/surfaceContentPress'
 import type { GpuHost } from './host'
 import { syncScenePlacement } from './scenePlacement'
 import { surfaceElementOf } from '../primitives/surface/surfaceElementParts'
@@ -196,6 +197,12 @@ export function syncMaterialBody<T>(
   return true
 }
 
+function watchScenePress(state: SurfaceHoldState, root: HTMLElement | null): void {
+  if (state.contentPress?.root === root) return
+  state.contentPress?.watch.stop()
+  state.contentPress = root && { root, watch: watchContentPress(root) }
+}
+
 /** Keeps the page slot at the content's size while the content is in the capture root. */
 export function syncSurfaceDomHold(params: {
   readonly host: GpuHost
@@ -230,6 +237,7 @@ export function syncSurfaceDomHold(params: {
     params.liveNode, params.pageNode, params.captureRoot, params.exclusive,
     draws, params.pageHeld, params.state, params.source, params.motion,
   )
+  watchScenePress(params.state, draws.gl && !params.pageHeld ? params.liveNode : null)
   // Hide & inert the held node AFTER seeding `:hover`/`:active` and moving `liveNode` out.
   if (hidePage) {
     if (params.holdNode) {

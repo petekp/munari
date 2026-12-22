@@ -177,6 +177,11 @@ export interface SurfaceStore {
   /** The accepted raw motion value for a scene that owns the driver. */
   motionProgress(): number
   /**
+   * Keep a landing from handing the content back to the page while `pressing`
+   * answers true (decisions.md #133). Returns the release.
+   */
+  holdLanding(pressing: () => boolean): () => void
+  /**
    * Advance the protocol one renderer frame. While `landingHeld`, the landing law
    * withheld the Surface's color draw on the last canvas draw, so a Surface in 'gl'
    * keeps its ramp and its first color draw lines up with its page copy

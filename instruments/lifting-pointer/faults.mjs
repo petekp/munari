@@ -1,19 +1,37 @@
-// lifting-pointer faults — how faultRun.mjs judges the gate's deliberate fault.
+// lifting-pointer faults — how faultRun.mjs judges the gate's deliberate faults.
 //
-// LIFT_PRESS_FAULT=1 serves Surface.HTML without its press hold
-// (sourcePatches.mjs), so a lift moves the live content while a press on it is
-// down, as it did before surfaceContentPress.ts. The press-across-the-move
-// case must fail; the rest and gl-phase clicks are its controls.
+// LIFT_PRESS_FAULT serves the library with one part of its press holds
+// removed (sourcePatches.mjs). `press-moves-content` lets a lift move the live content
+// while a press on it is down, as it did before surfaceContentPress.ts; the
+// rest and gl-phase clicks are its controls. `press-ignores-landing` lets a
+// landing hand the content to the page during a press, as both bindings did
+// before 2026-12-21; the press across the lift's move is its control.
+// `press-outlasts-click` ends a press on a timer after its release instead of on
+// its click, so steady clicks keep the content in the scene.
 
 export const faultGate = {
   script: 'instruments/lifting-pointer/run.mjs',
   faults: {
     'press-moves-content': {
       about: 'moves the live content while a press on it is down, which must lose the press-across-the-move click',
-      env: { LIFT_PRESS_FAULT: '1' },
+      env: { LIFT_PRESS_FAULT: 'press-moves-content' },
       cases: ['press across the move'],
       fails: /^the live content moved while the press was down/,
       passes: ['rest', 'gl phase'],
+    },
+    'press-ignores-landing': {
+      about: 'lands the content while a press on it is down, which must lose the click on both bindings',
+      env: { LIFT_PRESS_FAULT: 'press-ignores-landing' },
+      cases: ['press across the landing, three.js', 'press across the landing, /gpu'],
+      fails: /^the content landed while the press was down/,
+      passes: ['rest', 'gl phase', 'press across the move'],
+    },
+    'press-outlasts-click': {
+      about: 'ends a press on a timer after its release, which must keep steadily clicked content in the scene',
+      env: { LIFT_PRESS_FAULT: 'press-outlasts-click' },
+      cases: ['steady clicks across the landing, three.js', 'steady clicks across the landing, /gpu'],
+      fails: /^the content never landed/,
+      passes: ['rest', 'gl phase', 'press across the move'],
     },
   },
 }

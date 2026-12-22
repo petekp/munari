@@ -17,6 +17,22 @@ move is due while it is down. The move must wait for the release
 press-moves-content` serves `Surface.HTML` without that wait, and this case must
 fail. The rest and scene clicks are its controls.
 
+A press held across a landing must click once, on each binding. `landing.html`
+puts one Surface in the scene and asks for the page as the press goes down. The
+press is held at least three times as long as an unpressed landing took, so the
+landing is due while it is down (`landingPress.mjs`). The page must not show
+before the release, and the landing must finish after it. `npm run gate:fault --
+lifting-pointer press-ignores-landing` serves both bindings without that wait,
+and both cases must fail.
+
+Steady clicks must not keep a landing waiting. The same page is asked back while
+the button is clicked without a pause, with the page's zero-delay timers run 1 s
+late. Chrome runs input ahead of timers, so clicks 1 ms apart delay them on a
+fast Mac; the delay gives a slow runner the same condition. The Surface must land
+within 5 s and every click must count once. `npm run gate:fault --
+lifting-pointer press-outlasts-click` ends a press on a timer after its release
+instead of on its click, and both cases must fail.
+
 The hold part's presenter takes no input (`pointerEvents="none"`). In the scene
 phase a real click on its parked copy must reach the page instead. Only the
 HTML-in-canvas run can check this, because the snapDOM engine parks outside the

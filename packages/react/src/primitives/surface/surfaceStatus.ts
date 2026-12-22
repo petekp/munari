@@ -125,6 +125,12 @@ export function sameSurfaceStatus(a: SurfaceStatus, b: SurfaceStatus): boolean {
     a.reason === b.reason && a.waitingFor === b.waitingFor
 }
 
+export function presentedFrom(pageVisible: boolean, canvasVisible: boolean): 'page' | 'canvas' | 'none' {
+  if (pageVisible) return 'page'
+  if (canvasVisible) return 'canvas'
+  return 'none'
+}
+
 export function surfaceViewPresentation(value: 'canvas' | 'page' | 'none'): SurfaceViewPresentation {
   if (value === 'canvas') return 'scene'
   return value === 'none' ? null : value

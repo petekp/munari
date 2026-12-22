@@ -11,9 +11,9 @@
 // Ownership: the harness judges and supplies trusted clicks; this section
 // owns the fixtures and checks. A card counts its own presses (`StressCard`),
 // so a lost press and a doubled press are both a difference from the clicks
-// sent. The three.js binding holds a lift while a press is down (#133); the
-// `/gpu` binding does not apply that rule yet, so a press across a `/gpu`
-// landing is judged here without a documented guarantee.
+// sent. A landing waits for a press on the content to end, on both bindings
+// (#133), so a press sent while the cards land counts whichever side of the
+// landing its release falls on.
 
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useFrame } from '@react-three/fiber'

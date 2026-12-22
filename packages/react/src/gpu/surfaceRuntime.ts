@@ -437,6 +437,8 @@ export function createSurfaceRuntime<T>(id: string, inputs: SurfaceRenderInputs<
       surface.crossing = crossingAtRest()
       surface.enterPage()
       releaseHeldPage(surface.hold)
+      surface.hold.contentPress?.watch.stop()
+      surface.hold.contentPress = null
       surface.hold.video?.enterPage()
       const release = cleanup
       cleanup = null

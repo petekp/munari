@@ -55,7 +55,8 @@ import { linkSurfaceStore } from './surfaceStoreOf'
 import { retain } from './retain'
 import { createSurfacePartLedger } from './surfacePartLedger'
 import { createPaintSettle } from '../paintSettle'
-import { surfaceStatus, surfaceViewPresentation, type SurfaceRefusalCode, type SurfaceStatus } from './surfaceStatus'
+import { createLandingHold } from './surfaceContentPress'
+import { presentedFrom, surfaceStatus, surfaceViewPresentation, type SurfaceRefusalCode, type SurfaceStatus } from './surfaceStatus'
 import type { SurfacePartPublication } from './surfaceSourceRuntime'
 import { createPartMotionHold, rewindLiveParts } from './surfaceMotionHold'
 import type {
@@ -63,7 +64,6 @@ import type {
   SurfaceDestination,
   SurfaceDriverStep,
   SurfaceHandle,
-  SurfacePresentation,
   SurfaceProgress,
   SurfaceState,
   SurfaceStore,
@@ -122,6 +122,7 @@ export function createSurfaceStore(name?: string): SurfaceStore {
   const missingParts = partLedger.missing
   let pageHeld = true
   let canvasHeld = false
+  const landingHold = createLandingHold()
   const holdListeners = listenerSet()
   const partMap = new Map<SurfacePartId, SurfacePartPublication>()
   // The DOM read each part owes this lift: the first capture to START after
@@ -241,12 +242,6 @@ export function createSurfaceStore(name?: string): SurfaceStore {
       if (runtime && runtime.uploadedRead() < read) return false
     }
     return true
-  }
-
-  const presentedFrom = (pageVisible: boolean, canvasVisible: boolean): SurfacePresentation => {
-    if (pageVisible) return 'page'
-    if (canvasVisible) return 'canvas'
-    return 'none'
   }
 
   const isResidentCanvas = (): boolean =>
@@ -597,10 +592,11 @@ export function createSurfaceStore(name?: string): SurfaceStore {
       driver = step
     },
     motionProgress: progressValue,
+    holdLanding: landingHold.add,
     tick(dtMs, landingHeld) {
       elapsedMs += dtMs
       const before = crossing
-      crossing = landingHeld && before.phase === 'gl' ? before : advanceCrossing(before, dtMs)
+      crossing = landingHeld && before.phase === 'gl' ? before : landingHold.apply(before, advanceCrossing(before, dtMs))
       // The floor belongs to the lift that set it. Reaching 'gl' spends it;
       // abandoning back to 'page' drops it.
       if (crossing.phase !== 'lifting') contentFloor.clear()

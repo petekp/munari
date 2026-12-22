@@ -179,7 +179,7 @@ Changing a rule needs evidence and matching changes to its owning tests (#2). Br
 | <a id="130"></a>[#130](decisions/status.md#130) | A page reads the browser's refusal of its Surfaces in one place |
 | <a id="131"></a>[#131](decisions/press.md#131) | A touch on Surface content keeps that content's touch-action |
 | <a id="132"></a>[#132](decisions/press.md#132) | A press on Surface content hears its pointer until release |
-| <a id="133"></a>[#133](decisions/press.md#133) | A lift does not move pressed Surface content while the page shows |
+| <a id="133"></a>[#133](decisions/press.md#133) | A press on Surface content holds a lift's early move and the end of a landing |
 | <a id="134"></a>[#134](decisions/pipelines.md#134) | A texture released on a SurfaceCanvas is freed once the canvas cannot draw it |
 | <a id="135"></a>[#135](decisions/environment.md#135) | One claim decides a scene's environment, and a bake never draws a pipeline it has not built |
 | <a id="136"></a>[#136](decisions/anchors.md#136) | A paint measures its anchors when it reads the DOM, and a consumer reads them with that paint's size |

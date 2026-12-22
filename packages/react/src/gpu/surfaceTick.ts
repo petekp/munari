@@ -27,6 +27,7 @@ import { landingCover, landingPageBox, landingShown } from './surfaceLanding'
 import type { RevealSection } from './surfaceRevealContext'
 import { recordPresentation, showsCurrentCapture } from './surfacePassEvidence'
 import { footprintRect } from '../primitives/elementFootprint'
+import { landingAfterPress } from '../primitives/surface/surfaceContentPress'
 import type { SurfaceRuntime } from './surfaceRuntimeTypes'
 import type { SurfaceMaterialPresentation } from './surfaceMaterialSlot'
 import { extraAttributesFit } from './surfacePlane'
@@ -375,7 +376,8 @@ function stepCrossingAtFrameStart<T>(tick: SurfaceTick<T>, mat: GpuMaterial | nu
   }
   if (crossing.phase === 'gl' && firstDrawWithheld(surface)) return crossing
   if (crossing.phase === 'gl' || crossing.phase === 'landing') {
-    return crossingFrame(crossing, { presented: 1, required: 1, contentCurrent: true }, nowMs)
+    const next = crossingFrame(crossing, { presented: 1, required: 1, contentCurrent: true }, nowMs)
+    return landingAfterPress(crossing, next, () => surface.hold.contentPress?.watch.pressing() ?? false)
   }
   return crossing
 }

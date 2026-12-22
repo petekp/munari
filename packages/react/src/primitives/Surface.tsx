@@ -99,7 +99,7 @@ function SurfaceHTML({ children, part: partId = DEFAULT_PART, size, resolution, 
   const ownRuntime = matchingRuntime(publication, captureRoot)
   const body=useBodyColor(captureRoot,ownRuntime)
   const placeholder = useRef<PlaceholderCopy | null>(null)
-  const pressing = useContentPress(liveRoot, () => moveRef.current())
+  const pressing = useContentPress(store, liveRoot, () => moveRef.current())
   // What the capture root already holds, so an unchanged rebuild is dropped
   // before it reaches the source (`snapshot`).
   const heldKey = useRef<string | null>(null)
@@ -183,7 +183,9 @@ function SurfaceHTML({ children, part: partId = DEFAULT_PART, size, resolution, 
       (!warm || (desired && !unsupportedSnapshot(liveRoot) && sourceNeedsLiveNode(liveRoot))) &&
       ownRuntime !== null
     const relocation = liveRootRelocation(liveRoot, holder, captureRoot, captured)
-    if (warm && relocation && pressing()) return
+    // A lost renderer leaves the page empty, so its return never waits.
+    const pageShows = captured || warmPlace.current
+    if (warm && relocation && pageShows && pressing()) return
     captureRoot.inert=!captured;body.asPage(captured&&warm)
     if (captured) captureRoot.removeAttribute('aria-hidden')
     else captureRoot.setAttribute('aria-hidden', 'true')
