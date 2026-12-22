@@ -22,6 +22,7 @@ interface Probe {
   /** The tag the last trusted pointerdown reached. */
   lastDown: string
   show: (inScene: boolean) => void
+  unmount: () => void
 }
 
 const probe: Probe = {
@@ -31,6 +32,7 @@ const probe: Probe = {
   refusal: null,
   lastDown: '',
   show: () => {},
+  unmount: () => {},
 }
 
 declare global {
@@ -93,4 +95,6 @@ function App() {
 
 const root = document.getElementById('root')
 if (!root) throw new Error('index.html has no #root')
-createRoot(root).render(<App />)
+const app = createRoot(root)
+probe.unmount = () => app.unmount()
+app.render(<App />)

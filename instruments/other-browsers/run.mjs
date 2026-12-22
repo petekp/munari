@@ -32,6 +32,7 @@ const fault = process.env.OTHER_BROWSERS_FAULT || null
 if (fault && !Object.hasOwn(faultGate.faults, fault)) throw new Error(`OTHER_BROWSERS_FAULT must be one of ${Object.keys(faultGate.faults).join(', ')}, not ${fault}`)
 
 const CARD = [20, 120, 220]
+const TYPED = 'wwwwww'
 const TIMEOUT_MS = 15_000
 
 const isCard = (colour) => colour.every((channel, i) => Math.abs(channel - CARD[i]) <= 8)
@@ -40,18 +41,42 @@ const launched = []
 const deadline = armHardDeadline(import.meta.url, () => Promise.allSettled(launched.map((browser) => browser.close())))
 let server
 
-/** The colour the browser drew at a viewport point, read from a screenshot. */
-async function pixelAt(page, x, y) {
+/** The pixels the browser drew in a viewport box, as RGB triples read from a screenshot. */
+async function pixelsIn(page, x, y, width, height) {
   const shot = await page.screenshot()
-  return page.evaluate(async ({ data, x, y }) => {
+  return page.evaluate(async ({ data, x, y, width, height }) => {
     const image = new Image()
     image.src = `data:image/png;base64,${data}`
     await image.decode()
     const context = document.createElement('canvas').getContext('2d')
     // The viewport is at device scale 1, so its px are the image's.
     context.drawImage(image, -x, -y)
-    return [...context.getImageData(0, 0, 1, 1).data.slice(0, 3)]
-  }, { data: shot.toString('base64'), x, y })
+    const rgba = context.getImageData(0, 0, width, height).data
+    return Array.from({ length: width * height }, (_, i) => [...rgba.slice(i * 4, i * 4 + 3)])
+  }, { data: shot.toString('base64'), x, y, width, height })
+}
+
+const pixelAt = async (page, x, y) => (await pixelsIn(page, x, y, 1, 1))[0]
+
+/** Why the card, its button and its field are not all drawn at their page positions, or null. */
+async function undrawn(page, controls) {
+  const card = await pixelAt(page, 340, 80)
+  if (!isCard(card)) return `draws ${card} where the card is ${CARD}`
+  for (const { x, y } of controls) if (isCard(await pixelAt(page, x, y))) return `draws no control at ${x},${y}`
+  return null
+}
+
+/** Ink where the field's first characters go, clear of an empty field's caret. */
+const fieldInk = async (page, field) =>
+  (await pixelsIn(page, field.x - 88, field.y - 8, 40, 16)).filter(([r, g, b]) => r + g + b < 384).length
+
+/** Polls `read` until it returns null or the time runs out, and returns its last answer. */
+async function settle(read) {
+  const deadlineAt = Date.now() + TIMEOUT_MS
+  let why
+  do why = await read()
+  while (why !== null && Date.now() < deadlineAt)
+  return why
 }
 
 /** The tag of the element on top at the centre of `#id`'s page box. */
@@ -62,6 +87,12 @@ const centerOf = (page, id) =>
     const y = box.top + box.height / 2
     return { x, y, top: document.elementFromPoint(x, y)?.tagName }
   }, id)
+
+/** Unmounts the page, so what a Surface throws on the way out fails the case. */
+async function unmount(page) {
+  await page.evaluate(() => window.__otherBrowsers.unmount())
+  await page.waitForFunction(() => !document.getElementById('card'))
+}
 
 async function runBrowser(type, base) {
   const name = type.name()
@@ -136,11 +167,8 @@ async function runBrowser(type, base) {
       await shows('scene')
       await page.waitForFunction(() => getComputedStyle(document.querySelector('[data-munari-surface-element]')).visibility === 'hidden'
         && document.getElementById('card').getBoundingClientRect().right < 0)
-      let card
-      const deadlineAt = Date.now() + TIMEOUT_MS
-      do card = await pixelAt(page, 340, 80)
-      while (!isCard(card) && Date.now() < deadlineAt)
-      if (!isCard(card)) throw new Error(`the scene draws ${card} where the card is ${CARD}`)
+      const why = await settle(() => undrawn(page, [button, field]))
+      if (why) throw new Error(`the scene ${why}`)
       // The canvas takes the mouse only once it is over the Surface.
       await page.mouse.move(button.x, button.y)
       await page.waitForFunction(({ x, y }) => document.elementFromPoint(x, y)?.tagName === 'CANVAS', button)
@@ -157,8 +185,11 @@ async function runBrowser(type, base) {
 
       await check('type', async () => {
         await page.mouse.click(field.x, field.y)
-        await page.keyboard.type('zz')
-        await page.waitForFunction(() => document.activeElement?.id === 'field' && document.activeElement.value === 'zz')
+        if (await fieldInk(page, field)) throw new Error('the empty field already shows ink')
+        await page.keyboard.type(TYPED)
+        await page.waitForFunction((typed) => document.activeElement?.id === 'field' && document.activeElement.value === typed, TYPED)
+        const why = await settle(async () => ((await fieldInk(page, field)) ? null : 'the scene field does not show the typed text'))
+        if (why) throw new Error(why)
       })
 
       await check('land', async () => {
@@ -167,11 +198,16 @@ async function runBrowser(type, base) {
         await page.waitForFunction(() => getComputedStyle(document.querySelector('[data-munari-surface-element]')).visibility === 'visible'
           && document.getElementById('card').getBoundingClientRect().left === 60)
         await page.waitForFunction(({ x, y }) => document.elementFromPoint(x, y)?.id === 'button', button)
+        const why = await settle(() => undrawn(page, [button, field]))
+        if (why) throw new Error(`the landed page ${why}`)
+        // Read again here, so a click delivered late in the scene still counts.
         const before = await clicks()
+        if (before !== 1) throw new Error(`one click in the scene counted ${before} times by landing`)
         await page.mouse.click(button.x, button.y)
-        if ((await clicks()) !== before + 1) throw new Error('the landed button did not count one click')
+        if ((await clicks()) !== 2) throw new Error('the landed button did not count one click')
         const value = await page.locator('#field').inputValue()
-        if (value !== 'zz') throw new Error(`the landed field holds ${JSON.stringify(value)}`)
+        if (value !== TYPED) throw new Error(`the landed field holds ${JSON.stringify(value)}`)
+        await unmount(page)
       })
     }
 
@@ -190,6 +226,7 @@ async function runBrowser(type, base) {
         const [count, presentation] = await page.evaluate(() => [window.__otherBrowsers.clicks, window.__otherBrowsers.presentation])
         if (presentation !== 'page') throw new Error(`the /gpu Surface shows ${presentation}`)
         if (count !== 1) throw new Error(`one click on the page counted ${count} times`)
+        await unmount(page)
       })
     }
   } finally {
