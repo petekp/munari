@@ -37,6 +37,53 @@ const FAULTS = Object.keys(faultGate.faults)
 assert.ok(!FAULT || FAULTS.includes(FAULT), `CONSUMER_SMOKE_FAULT=${FAULT} is not one of ${FAULTS.join(', ')}`)
 assert.ok(!(FAULT === 'root-renderer-init' && !runBrowser), 'CONSUMER_SMOKE_FAULT=root-renderer-init needs the browser run, which --no-browser skips')
 
+// A consumer install starts from a copy of the repo's lockfile, so npm keeps
+// each version it holds that the declared ranges accept. A release published
+// since, or one the registry lists and cannot yet serve, then cannot reach
+// those packages.
+const lockPackages = JSON.parse(readFileSync(path.join(repoRoot, 'package-lock.json'), 'utf8')).packages
+const seedPackages = Object.fromEntries(Object.entries(lockPackages).filter(([key, entry]) => key.startsWith('node_modules/') && !entry.link))
+
+// An install spec at the version the lockfile holds at its root.
+function locked(name) {
+  const version = lockPackages[`node_modules/${name}`]?.version
+  assert.ok(version, `package-lock.json holds no root version of ${name}`)
+  return `${name}@${version}`
+}
+
+// Named exactly here: the lockfile holds no version of @webgpu/types, and newer
+// majors of the rest than the gate checks. TypeScript 7's own WebGPU types
+// collide with @webgpu/types.
+const consumerVersions = { '@webgpu/types': '0.1.74', typescript: '5.9.3', vite: '7.3.8', '@vitejs/plugin-react': '4.7.0' }
+const pinned = (name) => `${name}@${consumerVersions[name]}`
+
+function writeConsumerManifest(dir, name) {
+  writeFileSync(path.join(dir, 'package.json'), JSON.stringify({ name, private: true, type: 'module' }, null, 2))
+}
+
+// npm 10 installs a locked package that only satisfies an optional peer, and
+// npm 11 prunes it. So the seed leaves out Munari's optional peers, and every
+// other optional peer no locked package depends on, unless the install names it.
+const requiredByLock = new Set(Object.values(seedPackages).flatMap((entry) => Object.keys(entry.dependencies ?? {})))
+const optionalPeers = new Set([
+  ...Object.keys(lockPackages['packages/react'].peerDependenciesMeta),
+  ...Object.values(lockPackages)
+    .flatMap((entry) => Object.entries(entry.peerDependenciesMeta ?? {}))
+    .filter(([peer, meta]) => meta.optional && !requiredByLock.has(peer))
+    .map(([peer]) => peer),
+])
+
+// Not for a nested or pnpm install, whose layout is what the stage checks.
+function seedLockfile(dir, name, specs) {
+  const unnamed = (key) => {
+    const dependency = key.split('node_modules/').pop()
+    return optionalPeers.has(dependency) && !specs.some((spec) => spec.startsWith(`${dependency}@`))
+  }
+  const seeded = Object.fromEntries(Object.entries(seedPackages).filter(([key]) => !unnamed(key)))
+  const lockfile = { name, lockfileVersion: 3, requires: true, packages: { '': { name }, ...seeded } }
+  writeFileSync(path.join(dir, 'package-lock.json'), JSON.stringify(lockfile))
+}
+
 // status is null when the command did not exit on its own: a signal ended it,
 // or it never started (error).
 function runCmd(cwd, cmd, cmdArgs, label) {
@@ -85,8 +132,11 @@ function inspectTarballs(packDir) {
   return { libTgz, cliTgz }
 }
 
-function installBaseDeps(dir, pkgs) {
-  writeFileSync(path.join(dir, 'package.json'), JSON.stringify({ name: 'consumer-app', private: true, type: 'module' }, null, 2))
+// One install per consumer: a second one would start from a lockfile the first
+// had pruned, and resolve the pruned packages afresh.
+function installSeeded(dir, pkgs) {
+  writeConsumerManifest(dir, 'consumer-app')
+  seedLockfile(dir, 'consumer-app', pkgs)
   const res = must(runCmd(dir, 'npm', ['install', '--no-audit', '--no-fund', '--prefer-offline', ...pkgs], `npm install (${path.basename(dir)})`))
   assert.ok(!res.stderr.includes('EBADENGINE') && !res.stderr.includes('peer dep'), `Unexpected install warning: ${res.stderr}`)
 }
@@ -106,8 +156,7 @@ function scanBuiltAssets(distDir, forbidden) {
 function runS1S2S3(workDir, libTgz, cliTgz) {
   const dir = path.join(workDir, 's1-gpu')
   mkdirSync(dir, { recursive: true })
-  installBaseDeps(dir, ['react@^19', 'react-dom@^19', libTgz])
-  must(runCmd(dir, 'npm', ['install', '--no-audit', '--no-fund', '--prefer-offline', '-D', 'vite@^7', '@vitejs/plugin-react@^4', 'typescript@^5.8', '@types/react@^19', '@types/react-dom@^19', cliTgz], 'npm install dev'))
+  installSeeded(dir, [locked('react'), locked('react-dom'), libTgz, pinned('vite'), pinned('@vitejs/plugin-react'), pinned('typescript'), locked('@types/react'), locked('@types/react-dom'), cliTgz])
 
   assert.equal(existsSync(path.join(dir, 'node_modules/three')), false, 'three must not be installed in /gpu consumer')
   assert.equal(existsSync(path.join(dir, 'node_modules/@react-three/fiber')), false, 'R3F must not be installed in /gpu consumer')
@@ -172,15 +221,7 @@ function runS1S2S3(workDir, libTgz, cliTgz) {
 function runStrictGpuDtsCheck(workDir, s1Dir, libTgz) {
   const dir = path.join(workDir, 's1-strict-dts')
   mkdirSync(dir, { recursive: true })
-  installBaseDeps(dir, ['react@^19', 'react-dom@^19', libTgz])
-  must(
-    runCmd(
-      dir,
-      'npm',
-      ['install', '--no-audit', '--no-fund', '--prefer-offline', '-D', 'typescript@^5.8', '@types/react@^19', '@types/react-dom@^19', '@webgpu/types'],
-      'strict-dts dev install',
-    ),
-  )
+  installSeeded(dir, [locked('react'), locked('react-dom'), libTgz, pinned('typescript'), locked('@types/react'), locked('@types/react-dom'), pinned('@webgpu/types')])
   assert.equal(existsSync(path.join(dir, 'node_modules/three')), false, 'strict /gpu consumer must not install three')
   mkdirSync(path.join(dir, 'src/materials'), { recursive: true })
   for (const file of readdirSync(path.join(s1Dir, 'src/materials'))) {
@@ -205,8 +246,8 @@ function findPnpmBin() {
 function runStrictNestedCheck(workDir, libTgz, cliTgz) {
   const dir = path.join(workDir, 's6-nested')
   mkdirSync(dir, { recursive: true })
-  writeFileSync(path.join(dir, 'package.json'), JSON.stringify({ name: 'strict-consumer', private: true, type: 'module' }, null, 2))
-  must(runCmd(dir, 'npm', ['install', '--install-strategy=nested', '--no-audit', '--no-fund', '--prefer-offline', 'react@^19', 'react-dom@^19', libTgz], 'nested install lib'))
+  writeConsumerManifest(dir, 'strict-consumer')
+  must(runCmd(dir, 'npm', ['install', '--install-strategy=nested', '--no-audit', '--no-fund', '--prefer-offline', locked('react'), locked('react-dom'), libTgz], 'nested install lib'))
   must(runCmd(dir, 'npm', ['install', '--install-strategy=nested', '--no-audit', '--no-fund', '--prefer-offline', '-D', cliTgz], 'nested install cli'))
   must(runCmd(dir, 'npx', ['--no-install', 'munari', 'add', 'foil'], 'nested munari add foil'))
   const foilPath = path.join(dir, 'src/materials/foil.material.ts')
@@ -218,8 +259,8 @@ function runStrictNestedCheck(workDir, libTgz, cliTgz) {
   if (pnpmBin) {
     const pDir = path.join(workDir, 's6-pnpm')
     mkdirSync(pDir, { recursive: true })
-    writeFileSync(path.join(pDir, 'package.json'), JSON.stringify({ name: 'pnpm-consumer', private: true, type: 'module' }, null, 2))
-    must(runCmd(pDir, pnpmBin, ['add', 'react@^19', 'react-dom@^19', libTgz], 'pnpm add lib'))
+    writeConsumerManifest(pDir, 'pnpm-consumer')
+    must(runCmd(pDir, pnpmBin, ['add', locked('react'), locked('react-dom'), libTgz], 'pnpm add lib'))
     must(runCmd(pDir, pnpmBin, ['add', '-D', cliTgz], 'pnpm add -D cli'))
     must(runCmd(pDir, pnpmBin, ['exec', 'munari', 'add', 'foil'], 'pnpm munari add foil'))
     const pFoil = path.join(pDir, 'src/materials/foil.material.ts')
@@ -233,8 +274,7 @@ function runStrictNestedCheck(workDir, libTgz, cliTgz) {
 function runS4Three(workDir, libTgz, cliTgz) {
   const dir = path.join(workDir, 's4-three')
   mkdirSync(dir, { recursive: true })
-  installBaseDeps(dir, ['react@^19', 'react-dom@^19', 'three@0.186.1', '@react-three/fiber@^9.8.1', libTgz])
-  must(runCmd(dir, 'npm', ['install', '--no-audit', '--no-fund', '--prefer-offline', '-D', 'vite@^7', '@vitejs/plugin-react@^4', 'typescript@^5.8', '@types/react@^19', '@types/react-dom@^19', '@types/three@0.186.0', cliTgz], 'S4 dev install'))
+  installSeeded(dir, [locked('react'), locked('react-dom'), locked('three'), locked('@react-three/fiber'), libTgz, pinned('vite'), pinned('@vitejs/plugin-react'), pinned('typescript'), locked('@types/react'), locked('@types/react-dom'), locked('@types/three'), cliTgz])
   must(runCmd(dir, 'npx', ['--no-install', 'munari', 'add', 'glass', 'focus-orbit', 'finishes'], 'S4 munari add'))
   writeS4App(dir)
   if (FAULT === 'root-renderer-init') breakRootRendererInit(dir)
@@ -257,8 +297,7 @@ function breakRootRendererInit(dir) {
 function runS5Snapdom(workDir, libTgz) {
   const dir = path.join(workDir, 's5-snapdom')
   mkdirSync(dir, { recursive: true })
-  installBaseDeps(dir, ['react@^19', 'react-dom@^19', '@zumer/snapdom@^3.8.2', libTgz])
-  must(runCmd(dir, 'npm', ['install', '--no-audit', '--no-fund', '--prefer-offline', '-D', 'vite@^7', '@vitejs/plugin-react@^4', 'typescript@^5.8', '@types/react@^19', '@types/react-dom@^19'], 'S5 dev install'))
+  installSeeded(dir, [locked('react'), locked('react-dom'), locked('@zumer/snapdom'), libTgz, pinned('vite'), pinned('@vitejs/plugin-react'), pinned('typescript'), locked('@types/react'), locked('@types/react-dom')])
   writeS5App(dir)
   must(runCmd(dir, 'npx', ['--no-install', 'tsc', '--noEmit'], 'S5 tsc --noEmit'))
   must(runCmd(dir, 'npx', ['--no-install', 'vite', 'build'], 'S5 vite build'))

@@ -115,7 +115,8 @@ function fieldMarkup(): string {
       .gate-box:checked::after{content:'';position:absolute;left:6px;top:1px;width:6px;height:12px;
         border:solid #101014;border-width:0 3px 3px 0;transform:rotate(43deg)}
       .gate-note{display:block;margin-top:12px;width:200px;background:transparent;border:0;
-        border-bottom:1px solid #555;color:#e8e8e8;font:14px monospace}      .gate-mark{display:block;margin-top:14px;width:48px;height:48px}
+        border-bottom:1px solid #555;color:#e8e8e8;font:14px monospace}
+      .gate-mark{display:block;margin-top:14px;width:48px;height:48px}
     </style>
     <p class="gate-guest">Rag</p>
     <input class="gate-box" type="checkbox" checked>
