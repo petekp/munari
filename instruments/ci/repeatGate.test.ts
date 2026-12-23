@@ -4,7 +4,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, 
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { MAX_COUNT, MAX_JOBS, RUN_LIMIT_MINUTES, jobsFor, parseCount, parseGate, runLabel, runsOfJob } from './repeatGate.mjs'
-import { faultsRun, gateScriptsRun, runCommands, workflowJobs } from './wiring.ts'
+import { checkLabel, checksRun, runCommands, workflowJobs } from './wiring.ts'
 
 const root = join(import.meta.dirname, '..', '..')
 const workflowDir = join(root, '.github', 'workflows')
@@ -13,8 +13,8 @@ const otherWorkflows = readdirSync(workflowDir)
   .filter((name) => name.endsWith('.yml') && name !== 'repeat-gate.yml')
   .map((name) => readFileSync(join(workflowDir, name), 'utf8'))
 const listed = [...workflow.matchAll(/^ {10}- ((?:gate|probe):.+)$/gm)].map((match) => match[1] ?? '')
-const measuresFileSizes = ['gate:payload', 'gate:consumer:pack']
-const runsManyFaults = ['gate:fault', 'gate:gpu-faults']
+const ciWorkflows = otherWorkflows.filter((text) => /^ {2}pull_request:/m.test(text))
+const leftOut = /^gate:(payload|consumer:pack|fault -- payload|gpu-faults)\b/
 
 describe('the inputs', () => {
   it('accepts a whole number of runs up to the limit and nothing else', () => {
@@ -38,14 +38,18 @@ describe('the split over jobs', () => {
 })
 
 describe('repeat-gate.yml', () => {
-  it('lists every gate and fault check the other workflows run, except file size checks', () => {
-    const scripts = new Set([...gateScriptsRun(otherWorkflows), ...otherWorkflows.flatMap(runCommands).flatMap((command) => command.match(/(?<=npm run )probe:[a-z0-9:-]+/g) ?? [])])
-    const expected = [...scripts].filter((script) => ![...measuresFileSizes, ...runsManyFaults].includes(script))
-    expect(expected.filter((script) => !listed.some((gate) => gate.split(' ')[0] === script))).toEqual([])
-    const faults = [...faultsRun(otherWorkflows)].filter((fault) => !fault.startsWith('payload '))
-    expect(faults.filter((fault) => !listed.includes(`gate:fault -- ${fault}`))).toEqual([])
-    expect(expected.length).toBeGreaterThan(0)
-    expect(faults.length).toBeGreaterThan(0)
+  it('lists exactly the checks CI runs, with the same settings', () => {
+    const inCi = ciWorkflows.flatMap(checksRun).filter((check) => !leftOut.test(check))
+    expect([...new Set(inCi)].sort()).toEqual(listed.map(checkLabel).sort())
+  })
+
+  it('leaves out the file size checks, which CI runs in full', () => {
+    expect(ciWorkflows.flatMap(checksRun).filter((check) => /^gate:(payload|consumer:pack)\b/.test(check)).sort()).toEqual([
+      'gate:consumer:pack',
+      'gate:consumer:pack',
+      'gate:payload -- --base "$PAYLOAD_BASE" --base-sizes saved-or-built --sizes-out "$RUNNER_TEMP/payload-sizes/sizes.json"',
+      'gate:payload -- --base HEAD --base-sizes saved',
+    ])
   })
 
   it('lists only commands the helper accepts', () => {

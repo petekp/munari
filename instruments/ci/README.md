@@ -42,8 +42,8 @@ A new gate or fault check becomes required only after 30 clean runs here, from
 at least 10 jobs started at 3 separate times, with every fault caught on CI:
 
 1. In the pull request that adds the check, add it to the list in
-   `repeat-gate.yml`. `repeatGate.test.ts` fails while a check CI runs is
-   missing from the list.
+   `repeat-gate.yml`, with its settings. `repeatGate.test.ts` fails when the
+   list and CI differ either way, so a check dropped from CI fails it too.
 2. Start the workflow three times with a count of 10, each after the one
    before it has finished, with the commands above. The `repeat/<name>` ref
    holds your branch's files, so GitHub uses the branch's own list.

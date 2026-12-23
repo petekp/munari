@@ -2,8 +2,10 @@
 // incompletely: a gate script or declared fault that no workflow runs and no
 // local-only entry explains, a job its workflow's required job does not wait
 // on, a required job whose verdict can be ignored, a job with no time limit,
-// a shard set with a gap, a gate step that runs without the retry record, and
-// a fault check that retries. Only the commands of `run:` steps count as running something: a comment or
+// a shard set with a gap, a gate step that runs without the retry record, a
+// fault check that retries, and a Chrome job that may skip instead of fail.
+// It also names each check a workflow runs, with its settings, which
+// repeatGate.test.ts compares with repeat-gate.yml's list. Only the commands of `run:` steps count as running something: a comment or
 // a step name that mentions a gate runs nothing.
 //
 // The law: the YAML stays hand-written, and this check proves it complete.
@@ -20,7 +22,9 @@
 // lift-cover ran 44 of its 46 declared faults, plume.yml was not a required
 // check, and the required checks were 19 job names listed by hand, so a
 // renamed or added job dropped out of what main required (CI wiring report,
-// 2026-12-19).
+// 2026-12-19). Until 2026-12-23 only `gate:*` script names were compared, so
+// removing the probe:environment-bake step, or one of the two gate:degraded
+// steps, passed.
 //
 // Ownership: the workflows own what runs where; localOnly.ts owns why the
 // rest does not run; each gate's faults module owns its faults. This module
@@ -121,6 +125,57 @@ export function faultsRun(workflows: readonly string[]): Set<string> {
   const run = new Set<string>()
   for (const command of workflows.flatMap(runCommands)) for (const match of command.matchAll(/gate:fault -- ([a-z0-9-]+) ([a-z0-9-]+)/g)) run.add(`${match[1]} ${match[2]}`)
   return run
+}
+
+/** The `KEY: value` lines of an `env:` block indented by `indent` spaces, without quotes. */
+function envSettings(text: string, indent: number): Record<string, string> {
+  const block = text.match(new RegExp(`^ {${indent}}env: *\\n((?: {${indent + 2},}\\S.*\\n)+)`, 'm'))?.[1] ?? ''
+  return Object.fromEntries([...block.matchAll(/^ +([A-Za-z_]\w*): *(.*?) *$/gm)].map((match) => [match[1] ?? '', (match[2] ?? '').replace(/^(['"])(.*)\1$/, '$2')]))
+}
+
+/** `text` once for each value of each list in the job's matrix that it names. */
+function perMatrixValue(text: string, job: string): string[] {
+  const key = text.match(/\$\{\{ matrix\.(\w+) \}\}/)?.[1]
+  const values = key && job.match(new RegExp(`^ {8}${key}: *\\[([^\\]]*)\\]`, 'm'))?.[1]
+  if (!values) return [text]
+  return values.split(',').flatMap((value) => perMatrixValue(text.replaceAll(`\${{ matrix.${key} }}`, value.trim()), job))
+}
+
+/** A check and its settings in one order, so two spellings of the same run compare equal. */
+export function checkLabel(check: string): string {
+  const words = check.trim().split(/\s+/)
+  const isSetting = (word: string) => /^[A-Z][A-Z0-9_]*=/.test(word)
+  return [...words.filter((word) => !isSetting(word)), ...words.filter(isSetting).sort()].join(' ')
+}
+
+/**
+ * Every `gate:*` and `probe:*` run of a workflow, one entry per matrix value,
+ * as the script, its arguments and its settings from the job's and the step's
+ * `env`. Three things are left out: a setting GitHub computes, such as a token;
+ * STRICT_CAPABILITY, which chromeJobsThatMaySkip owns; and a lift-cover fault,
+ * which faultWiringProblems owns.
+ */
+export function checksRun(workflow: string): string[] {
+  return [...workflowJobs(workflow).values()].flatMap((job) =>
+    jobSteps(job).flatMap((step) => {
+      const { STRICT_CAPABILITY: _, ...settings } = { ...envSettings(job, 4), ...envSettings(step, 8) }
+      if ('FAULT' in settings || /\$FAULTS\b/.test(step)) return []
+      const computedByGitHub = (value: string) => /\$\{\{(?! matrix\.\w+ \}\})/.test(value)
+      const suffix = Object.entries(settings)
+        .filter(([, value]) => !computedByGitHub(value))
+        .map(([key, value]) => ` ${key}=${value}`)
+        .join('')
+      return runCommands(step)
+        .flatMap((command) => command.match(/(?<=npm run )(?:gate|probe):.+$/) ?? [])
+        .flatMap((check) => perMatrixValue(`${check}${suffix}`, job))
+        .map(checkLabel)
+    }),
+  )
+}
+
+/** Jobs that install the pinned Chrome without STRICT_CAPABILITY, so a check that lacks a capability skips and passes. */
+export function chromeJobsThatMaySkip(workflow: string): string[] {
+  return [...workflowJobs(workflow)].filter(([, job]) => job.includes('uses: ./.github/actions/pinned-chrome') && envSettings(job, 4).STRICT_CAPABILITY !== '1').map(([id]) => id)
 }
 
 /** Gate scripts that no workflow runs and the local-only list does not name, and local-only entries that are stale. */

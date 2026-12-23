@@ -7,6 +7,9 @@ import { liftCoverFaultsInWorkflow } from '../lift-cover/ciFaultPairs.ts'
 import { tweakPanelFaults } from '../lab-interactions/tweakPanelPatches.mjs'
 import { localOnlyFaults, localOnlyGates } from './localOnly.ts'
 import {
+  checkLabel,
+  checksRun,
+  chromeJobsThatMaySkip,
   faultWiringProblems,
   faultsRun,
   gateScriptsRun,
@@ -78,6 +81,50 @@ describe('reading a workflow', () => {
     expect(runCommands(workflow)).toEqual(['npm run gate:alpha', 'npm run gate:fault -- alpha broken', 'node runner.mjs ${{ matrix.shard }}', 'echo download', 'node instruments/ci/requiredJobs.mjs results'])
     expect([...gateScriptsRun([workflow])]).toEqual(['gate:alpha', 'gate:fault'])
     expect([...faultsRun([workflow])]).toEqual(['alpha broken'])
+  })
+})
+
+describe('the checks a workflow runs', () => {
+  const checks = `jobs:
+  gates:
+    env:
+      STRICT_CAPABILITY: '1'
+      DPRS: '1,2'
+    strategy:
+      matrix:
+        engine: [chrome, snapdom]
+        shard: [1/2, 2/2]
+    steps:
+      - uses: ./.github/actions/pinned-chrome
+      - name: probe:alpha
+        run: node instruments/ci/attempts.mjs --name "probe:alpha MODE=fast" -- npm run probe:alpha
+        env:
+          MODE: fast
+      - run: node instruments/ci/attempts.mjs -- npm run gate:beta
+        env:
+          ENGINE: \${{ matrix.engine }}
+          SHARD: \${{ matrix.shard }}
+      - run: node instruments/ci/attempts.mjs --once -- npm run gate:fault -- beta broken
+      - run: node instruments/ci/attempts.mjs --once -- npm run probe:alpha
+        env:
+          FAULT: late
+`
+
+  it('names each run with its arguments, its job and step settings, and every matrix value', () => {
+    expect(checksRun(checks)).toEqual([
+      'probe:alpha DPRS=1,2 MODE=fast',
+      'gate:beta DPRS=1,2 ENGINE=chrome SHARD=1/2',
+      'gate:beta DPRS=1,2 ENGINE=chrome SHARD=2/2',
+      'gate:beta DPRS=1,2 ENGINE=snapdom SHARD=1/2',
+      'gate:beta DPRS=1,2 ENGINE=snapdom SHARD=2/2',
+      'gate:fault -- beta broken DPRS=1,2',
+    ])
+    expect(checkLabel('gate:beta SHARD=1/2 ENGINE=chrome DPRS=1,2')).toBe('gate:beta DPRS=1,2 ENGINE=chrome SHARD=1/2')
+  })
+
+  it('names a Chrome job whose checks may skip when a capability is missing', () => {
+    expect(chromeJobsThatMaySkip(checks)).toEqual([])
+    expect(chromeJobsThatMaySkip(checks.replace("      STRICT_CAPABILITY: '1'\n", ''))).toEqual(['gates'])
   })
 })
 
@@ -247,6 +294,10 @@ describe("this repo's CI wiring", () => {
 
   it.each([...ciWorkflows])('%s records the attempts of every gate step', (_, text) => {
     expect(unrecordedGateSteps(text)).toEqual([])
+  })
+
+  it.each([...ciWorkflows])('%s fails instead of skipping when Chrome lacks a capability', (_, text) => {
+    expect(chromeJobsThatMaySkip(text)).toEqual([])
   })
 
   it.each([...ciWorkflows])('%s runs every fault check once', (_, text) => {
