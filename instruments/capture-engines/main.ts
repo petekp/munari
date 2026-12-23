@@ -112,6 +112,7 @@ function fieldMarkup(): string {
       .gate-guest{margin:0 0 10px;font:900 34px/1.05 '${GUEST_FAMILY}',monospace;color:#f2e8d5}
       .gate-box{appearance:none;margin:0;width:22px;height:22px;border:2px solid #888;
         background:#e0452a;position:relative}
+      .gate-box::before{content:'';position:absolute;inset:4px;background:rgba(0,0,0,.5)}
       .gate-box:checked::after{content:'';position:absolute;left:6px;top:1px;width:6px;height:12px;
         border:solid #101014;border-width:0 3px 3px 0;transform:rotate(43deg)}
       .gate-note{display:block;margin-top:12px;width:200px;background:transparent;border:0;

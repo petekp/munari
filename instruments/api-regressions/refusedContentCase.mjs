@@ -17,11 +17,20 @@ import {frameWait,read} from './pageSteps.mjs'
 const EDITS=3
 const SETTLE_MS=500
 
-/** snapDOM's own capture of content no Surface has refused yet leaves its clonable closed shadow host out. */
-export async function engineRefusedContentCase(page,_kind,engine){
+/** snapDOM's own capture of content no Surface has refused yet leaves its clonable closed shadow host out: shown, hidden, or outside a clipped capture. */
+export async function engineRefusedContentCase(page,kind,engine){
   assert.equal(engine,'snapdom')
   await page.waitForFunction(()=>window.__shadowLoads>=1)
   await page.evaluate(()=>window.__apiRegression.captureRefused())
+  // A letter typed in the focused field takes a clipped capture.
+  if(kind==='snapdom-refused-offclip'){
+    const {painted}=await page.evaluate(()=>window.__apiRegression.captures())
+    await page.focus('#refused-field')
+    // Focus takes a full capture too, and a letter typed during it joins that capture.
+    await page.waitForFunction(before=>window.__apiRegression.captures().painted>before,{},painted)
+    await page.keyboard.type('a')
+    await page.waitForFunction(()=>window.__apiRegression.captures().clipped>0)
+  }
   await page.evaluate(ms=>new Promise(resolve=>setTimeout(resolve,ms)),SETTLE_MS)
   const shadowLoads=await page.evaluate(()=>window.__shadowLoads)
   assert.equal(shadowLoads,1,'a snapDOM capture cloned a clonable closed shadow host, and its inline onload ran again')

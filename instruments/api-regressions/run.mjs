@@ -40,7 +40,7 @@ const server=await createServer({configFile:false,root:import.meta.dirname,cache
 await server.listen()
 const url=`http://127.0.0.1:${server.httpServer.address().port}`
 const results=[]
-const CASE_MODULES={'handle-switch':handleSwitchCase,'svg-onresize':refusedContentCase,'closed-shadow':refusedContentCase,'snapdom-refused-content':engineRefusedContentCase,'disabled-controls':disabledCase,'press-focus':pressFocusCase,'press-text':pressTextCase,'press-count':pressCountCase,'press-count-gpu':pressCountCase}
+const CASE_MODULES={'handle-switch':handleSwitchCase,'svg-onresize':refusedContentCase,'closed-shadow':refusedContentCase,'snapdom-refused-content':engineRefusedContentCase,'snapdom-refused-hidden':engineRefusedContentCase,'snapdom-refused-offclip':engineRefusedContentCase,'disabled-controls':disabledCase,'press-focus':pressFocusCase,'press-text':pressTextCase,'press-count':pressCountCase,'press-count-gpu':pressCountCase}
 async function check(page,kind,engine){
   if(kind==='dock-in-size-container')return dockInSizeContainer(page,url)
   // `enhanced`: a capture engine is installed, so the Surface can reach the scene.
@@ -190,7 +190,7 @@ const enhancedCases=['targets','reorder','capture','resize','anchor-tilt','focus
 // The dock case is HTML-in-canvas's crash. snapDOM rasterizes, so its host
 // never rides the native route and never wears the tilt the anchor-tilt case needs.
 // Only snapDOM clones what it captures.
-const snapdomCases=[...enhancedCases.filter(name=>name!=='dock-in-size-container'&&name!=='anchor-tilt'),'snapdom-refused-content']
+const snapdomCases=[...enhancedCases.filter(name=>name!=='dock-in-size-container'&&name!=='anchor-tilt'),'snapdom-refused-content','snapdom-refused-hidden','snapdom-refused-offclip']
 const nativeCases=['targets','reorder','focus','attribute']
 // Each profile is one Chrome launch and the capture engine the fixture
 // installs. snapDOM runs with CanvasDrawElement disabled, as in a browser

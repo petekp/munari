@@ -46,6 +46,7 @@ interface RegressionProbe {
   setAttribute:(value:string)=>void
   editText:()=>void
   captureRefused:()=>Promise<void>
+  captures:()=>{painted:number;clipped:number}
   paint:()=>void
   wake:()=>void
   insideClicks:number
@@ -57,7 +58,7 @@ interface RegressionProbe {
   pressText:PressTextProbe
   pressCount:PressCountProbe
 }
-const probe:RegressionProbe={releaseHold:()=>{},errors:[],frames:{a:0,b:0},revisions:{a:null,b:null},pixels:{a:[],b:[]},mounts:{a:0,b:0},status:null,width:200,anchorSet:null,anchorMounts:0,anchorUnmounts:0,centerPixel:[],setTilt:()=>{},setTint:()=>{},setTwin:()=>{},rig:()=>null,capture:()=>({consumers:0,revision:null}),prepend:()=>{},reorder:()=>{},remove:()=>{},request:()=>{},swap:()=>{},setWidth:()=>{},setClipHeight:()=>{},setAttribute:()=>{},editText:()=>{},captureRefused:async()=>{},paint:()=>{},wake:()=>{},insideClicks:0,outsideClicks:0,activeHandle:'a',handleStatus:{a:null,b:null},disabled:{status:null,request:()=>{},heard:[]},pressFocus:{status:null,request:()=>{},heard:[],reset:()=>{}},pressText:{status:null,request:()=>{}},pressCount:{presentation:'page',request:()=>{},heard:[],meshDoubleClicks:0}}
+const probe:RegressionProbe={captures:()=>({painted:0,clipped:0}),releaseHold:()=>{},errors:[],frames:{a:0,b:0},revisions:{a:null,b:null},pixels:{a:[],b:[]},mounts:{a:0,b:0},status:null,width:200,anchorSet:null,anchorMounts:0,anchorUnmounts:0,centerPixel:[],setTilt:()=>{},setTint:()=>{},setTwin:()=>{},rig:()=>null,capture:()=>({consumers:0,revision:null}),prepend:()=>{},reorder:()=>{},remove:()=>{},request:()=>{},swap:()=>{},setWidth:()=>{},setClipHeight:()=>{},setAttribute:()=>{},editText:()=>{},captureRefused:async()=>{},paint:()=>{},wake:()=>{},insideClicks:0,outsideClicks:0,activeHandle:'a',handleStatus:{a:null,b:null},disabled:{status:null,request:()=>{},heard:[]},pressFocus:{status:null,request:()=>{},heard:[],reset:()=>{}},pressText:{status:null,request:()=>{}},pressCount:{presentation:'page',request:()=>{},heard:[],meshDoubleClicks:0}}
 declare global {interface Window {__apiRegression:RegressionProbe}}
 window.__apiRegression=probe
 
@@ -228,7 +229,9 @@ const FIXTURES={
   'clip-preserve':()=><Clipping rounded preserve/>,
   'attribute':()=><Attribute/>,
   'dock-in-size-container':()=><DockInSizeContainer/>,
-  'snapdom-refused-content':()=><EngineRefusedContent probe={probe}/>,
+  'snapdom-refused-content':()=><EngineRefusedContent probe={probe} place="shown"/>,
+  'snapdom-refused-hidden':()=><EngineRefusedContent probe={probe} place="hidden"/>,
+  'snapdom-refused-offclip':()=><EngineRefusedContent probe={probe} place="offclip"/>,
   'disabled-controls':()=><DisabledControls probe={probe.disabled}/>,
   'press-focus':()=><PressFocus probe={probe.pressFocus}/>,
   'press-text':()=><PressText probe={probe.pressText}/>,

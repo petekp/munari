@@ -8,6 +8,7 @@ import {installSourceReader} from './sourceReader.mjs'
 import {installProofHelpers} from './proofHelpers.mjs'
 import {installProofSource} from './proofSource.mjs'
 import {checkClampedText} from './clampedTextCase.mjs'
+import {neighborCases} from './neighborCases.mjs'
 import {checkInk,drainCalls} from './inkCase.mjs'
 import {checkStyleValidity} from './styleValidityCase.mjs'
 import { launchChrome, requireChrome } from '../findChrome.mjs'
@@ -423,11 +424,7 @@ try{
  await page.keyboard.type('m');const reflected=await compare('reflected-parent-typing');assert.ok(fullCaptureOnly(reflected),'reflected: must take only full captures')
  await page.evaluate(()=>{window.regionProof.source.host.style.transform='none';window.regionProof.source.repaint({immediate:true})});await compare('untransformed')
  await page.keyboard.type('n');await compare('untransformed-typing',true)
- await page.evaluate(()=>{const {form,input,source}=window.regionProof;input.id='duplicate-region-id';const near=document.createElement('input');near.id=input.id;near.placeholder='Nearby';near.dataset.munariAnchor='nearby';const a=form.getBoundingClientRect(),b=input.getBoundingClientRect();Object.assign(near.style,{position:'absolute',left:(b.right-a.left+2)+'px',top:(b.top-a.top)+'px',width:'22px',height:'39px'});form.append(near);window.regionProof.near=near;source.repaint({immediate:true})});await compare('neighbor')
- await page.keyboard.type('d');await compare('duplicate-id-unique-anchors',true)
- await page.evaluate(()=>{const {near,source}=window.regionProof;near.removeAttribute('id');near.removeAttribute('data-munari-anchor');source.repaint({immediate:true})});await compare('anonymous-neighbor')
- await page.keyboard.type('a');await compare('anonymous-neighbor-typing',true)
- await page.evaluate(()=>{window.regionProof.near.remove();window.regionProof.source.repaint({immediate:true})});await compare('neighbor-removed')
+ await neighborCases(page,compare)
  await page.evaluate(()=>{const {form,source}=window.regionProof;form.style.background='transparent';form.style.boxShadow='none';source.repaint({immediate:true})});await compare('transparent-background')
  await page.keyboard.type('t');await compare('transparent-background-typing',true)
  await page.evaluate(()=>{const {form,source}=window.regionProof;form.style.background='';form.style.boxShadow='';source.repaint({immediate:true})});await compare('background-restored')

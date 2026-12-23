@@ -29,7 +29,8 @@ This gate runs them once per engine in a browser and judges:
   the engine that rebuilds it:
   - a `::placeholder` ruled from outside the captured root, whose type Munari
     puts back into a snapDOM capture, and an `appearance: none` checkbox
-    wearing a `:checked::after` tick
+    wearing a `:checked::after` tick over a translucent `::before`, which shows
+    a pseudo-element drawn twice
     ([platform #24](../../docs/platform.md)),
   - a headline set in a face declared by a stylesheet on **another origin**,
   - a 3px inset outline and a 7px inset shadow on the fixture's root, which
