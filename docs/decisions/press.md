@@ -114,7 +114,7 @@ iOS drops the click when the element under the finger changes at the release, so
 
 These limits hold:
 
-- A second finger's press sends mouse events and moves focus, which the page does not do.
+- A second finger's press sends mouse events and moves focus, unlike on the page.
 - The relay's focusable elements are a selector, so `<video controls>`, an SVG element and a few invalid attribute values differ from the page.
 - A relayed click in a `<FocusScene>` group can still move focus into that group after a prevented `mousedown`.
 - A native `<select>` picker sends a second `pointerup` and `mouseup` on the page. The relay opens no picker.
@@ -123,6 +123,7 @@ These limits hold:
 - A tap still clicks when it stops a scroll the relay cannot hear, in the page around an iframe or in a shadow tree.
 - On iOS, a tap during a scroll loses its click when a tap on another control follows within about 35 ms (17 of 17, on the page 4 of 16).
 - A tap during a scroll is lost if the page prevents the canvas's `touchstart` or `touchend`, or on iOS if an element covers the canvas at the release.
-- Firefox, Safari on a Mac, and physical touch and pen hardware are unmeasured.
+- iOS 27.3 sends no events for a tap that stops a flick (10 of 10).
+- Unmeasured: Firefox, Mac Safari, pens.
 
 The conformance cases in `forwardPressFocus.test.ts` and `forwardTap.test.ts` check the rule. The `press-focus` case of `probe:api-regressions` presses each control on the page and again in the scene, by mouse and by emulated touch, on snapDOM and on HTML-in-canvas held to the relay, and requires the same events in the same order, the same focused element and the same focus ring.

@@ -2,30 +2,38 @@
 
 ## Unreleased
 
+## 0.9.0 — 2026-12-23
+
+**A press on text in the scene places the caret, and dragging or double-clicking
+selects text, as on the page.** If you use snapDOM, update `@zumer/snapdom` to
+3.11.1 or later with this release.
+
 ### Added
 
 - With snapDOM, selected text shows its highlight in the scene and while a
   Surface lifts and lands. During a drag the highlight updates at most nine
-  times a second. A control in the browser's own look shows no highlight.
+  times a second. A control the browser styles itself, such as a plain text
+  field with no CSS, shows no highlight.
 - A press on text in the scene places the caret where it lands. Dragging,
   pressing two or three times and holding Shift select text as they do on the
   page. The code loads when a pointer first comes over a Surface.
 - A double-click on content in the scene sends `dblclick`. `mousedown`, `mouseup`
   and `click` carry the press count in `detail`, as on the page.
 - On `/advanced`, an `ElementRasterizer` can draw the selection. Give the
-  function a `loadSelection()` method that loads its drawing code. It then
-  receives a fourth argument, `RasterizeOptions`, whose `selection` holds the
-  boxes and the text to draw. A plain function works as before.
-  `ElementSelection`,
-  `SelectedBlock`, `SelectionBox` and `RecoloredText` are its types.
+  function a `loadSelection()` method that loads its drawing code. Every
+  rasterizer now receives a fourth argument, `RasterizeOptions`. Its `selection`
+  holds the boxes and the text to draw, and is `null` without `loadSelection()`.
+  `ElementSelection`, `SelectedBlock`, `SelectionBox` and `RecoloredText` are
+  its types.
 - `/advanced` exports `withFieldText()`. It lays a text field's value out in a
-  hidden element and passes that `FieldText` to a callback, so a caller can
-  measure text the browser keeps out of reach inside the field.
+  hidden element and passes that `FieldText` to a callback, which can measure
+  it. The browser gives no way to measure text inside the field itself.
   `withPrivateElement()` lays out any element the same way, where no script,
   style rule or observer of the page reaches it.
 - `createVisualCopy()` returns a copy with `installIn(parent)`. It updates the
-  copy `parent` already shows, so use it for a copy you refresh. `attached()`
-  stays for a copy something else inserts.
+  copy `parent` already shows, so use it for a copy you refresh. Import
+  `@petepetrash/munari/style.css` with it, which stops the updated copy from
+  running transitions. Keep `attached()` for a copy that other code inserts.
 
 ### Changed
 
@@ -35,8 +43,11 @@
   To drag without selecting, set `user-select: none` and
   `-webkit-user-select: none` on the content, or call `preventDefault()` on its
   `mousedown`.
+- A press in the scene now clears or replaces the text selected on the page, and
+  a press on text sends the content a `selectstart` that it can cancel.
 - A click relayed from the scene has a `detail` of 1 or more, where it was 0.
-  Code that takes 0 for a keyboard click no longer mistakes one for the other.
+  Code that reads 0 as a keyboard click no longer counts these as keyboard
+  clicks.
 - A `dblclick` listener on the document hears a double-click in the scene twice:
   from the content, and from the canvas as before. `isRelayed()` on
   `/advanced` picks out the one from the content.
@@ -45,14 +56,22 @@
 
 - snapDOM 3.11.1, which a new install already gets, broke two things in 0.8.1.
   A field's absolutely positioned `::before` or `::after` drew twice, so a
-  translucent one looked darker. With `isolatedTextInputs`, a Surface that also held a scrolled
-  textarea with a placeholder stopped updating after the first letter typed, and
-  reported `a clipped placeholder needs a unique id or data-munari-anchor`.
+  translucent one looked darker. With `isolatedTextInputs`, a Surface that also
+  held a scrolled textarea with a placeholder stopped updating after the first
+  letter typed, and reported `a clipped placeholder needs a unique id or
+  data-munari-anchor`.
 - With snapDOM 3.11.1, a capture no longer holds the text of a field or
   element that `-webkit-text-security` masks. With 3.11.0 and earlier, the
-  picture or its SVG did.
+  captured picture or the SVG behind it held that text.
+- On `/gpu`, a Surface that lifted with text selected in a field put that field's
+  value, a password included, into a hidden element of the page for a moment.
+  Other scripts on the page could read it there. Munari now measures the text in
+  a closed shadow root.
 - With snapDOM, a scrolled textarea or text field shows its scrolled text in the
   scene, and a field's statically positioned `::before` or `::after` draws.
+- A tap that only stops a scroll no longer clicks content in the scene when the
+  browser gives that tap no click on the page. A lift or landing asked for
+  during such a tap waits for it, for at most half a second.
 - On Three.js, a tap right after a slide could be lost on a busy page.
 - On an iPhone or iPad, a tap on content in a `Surface` on the page, or in an
   element captured with `useElementCapture`, clicks. Before, it could do
@@ -290,57 +309,4 @@ Changes on `/advanced` and the low-level `/gpu` types:
 - The scroll position holds when a focused Surface returns to the page, and
   Surface content keeps its own `touch-action`.
 
-## 0.7.1 — 2026-11-30
-
-Ships the `0.7.0` release on npm (`@petepetrash/munari@0.7.1` and
-`@petepetrash/munari-cli@0.7.1`) after an interrupted publish session
-reserved `0.7.0` on the registry. See the `0.7.0` notes below for all
-changes.
-
-## 0.7.0 — 2026-11-29
-
-Upgrading from 0.6.x: `<SurfaceCanvas>` now skips software/fallback GPUs cleanly
-by default (`softwareRendering="page"`), and manual GPU/capture probes were
-replaced by declarative props. Removed `supportsHardwareAcceleration()`,
-`useHardwareAcceleration()`, deprecated `supportsSurfaces` /
-`useSurfaceSupport` aliases, and curated `detectHtmlInCanvas` exports from
-`@petepetrash/munari` and `@petepetrash/munari/gpu` (`detectHtmlInCanvas` stays
-on `@petepetrash/munari/advanced`).
-
-### Added
-
-- **`liveFallback?: 'freeze' | 'page'` on `<Surface>`** (`@petepetrash/munari`
-  and `@petepetrash/munari/gpu`, default `'freeze'`): keeps `refresh="live"` /
-  `live` Surfaces on native page DOM (with zero capture sources allocated) when
-  the active capture engine has `honorsSurfaceLive === false` (snapDOM), while
-  still animating in Chrome HTML-in-canvas.
-- **`softwareRendering?: 'page' | 'allow'` on `<SurfaceCanvas>`**
-  (`@petepetrash/munari` and `@petepetrash/munari/gpu`, default `'page'`): probes
-  for software/fallback GPUs before booting the renderer — `/gpu` checks WebGPU
-  `info.isFallbackAdapter` before downloading `gpuEngine`, and Three checks both
-  `info.isFallbackAdapter` and WebGL 2 `failIfMajorPerformanceCaveat: true`
-  without triggering uncaught `reportError`. Pass `softwareRendering="allow"`
-  where software CI runners (e.g. SwiftShader) should render.
-- **`captureEngine()` on `@petepetrash/munari/gpu`**: exported directly on the
-  zero-Three entry alongside `SurfaceLiveFallback` and
-  `SurfaceSoftwareRendering` types.
-
-### Fixed
-
-- **Degraded `/gpu` `<SurfaceCanvas>` capture-source teardown**: when
-  `<SurfaceCanvas>` degrades (software GPU skipped, WebGPU unavailable, or fatal
-  device loss), `GpuHost` notifies `useSurfaceResidency` so child `<Surface>`
-  components immediately tear down any active `DomTextureSource` instances
-  instead of keeping capture canvases in the DOM.
-
-### Changed
-
-- Updated `apps/lab`, `instruments/`, `README.md`, `llms.txt`, `AGENT_PROMPT`,
-  `SKILL.md`, `docs/decisions/capture.md`, `docs/capture-engines.md`,
-  `docs/native-fallback.md`, `docs/observing-a-surface.md`, and
-  `docs/testing-and-troubleshooting.md` for `softwareRendering` and
-  `liveFallback`.
-- Re-baselined payload budgets in `instruments/payload/budgets.json` for
-  `gpuSurface`, `lazyCanvas`, and `surface`.
-
-Releases 0.6.0 to 0.6.2 are in [docs/changelog-0.6.md](https://github.com/petekp/munari/blob/v0.8.1/docs/changelog-0.6.md), release 0.5.0 is in [docs/changelog-0.5.md](https://github.com/petekp/munari/blob/v0.8.1/docs/changelog-0.5.md), and releases 0.4.1 and earlier are in [docs/changelog-0.4-and-earlier.md](https://github.com/petekp/munari/blob/v0.8.1/docs/changelog-0.4-and-earlier.md).
+Releases 0.7.0 and 0.7.1 are in [docs/changelog-0.7.md](https://github.com/petekp/munari/blob/v0.9.0/docs/changelog-0.7.md), releases 0.6.0 to 0.6.2 are in [docs/changelog-0.6.md](https://github.com/petekp/munari/blob/v0.9.0/docs/changelog-0.6.md), release 0.5.0 is in [docs/changelog-0.5.md](https://github.com/petekp/munari/blob/v0.9.0/docs/changelog-0.5.md), and releases 0.4.1 and earlier are in [docs/changelog-0.4-and-earlier.md](https://github.com/petekp/munari/blob/v0.9.0/docs/changelog-0.4-and-earlier.md).

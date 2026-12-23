@@ -38,12 +38,14 @@ output. Preserve both distinctions when resolving a conflict.
 | Report when components first show complete content on load | [Loading spec](loading-spec.md) | Partly built; [decision #82](decisions/surface.md#82) states what shipped |
 | Make effects load without the user noticing | [Loading proposal](loading/README.md) | Built 2026-11-26; decisions #81 and #82 state the behavior, measurements from 2026-11-26 |
 | Add snapDOM as a second capture engine | [Decision #60](decisions/capture-pacing.md#60) (with #61–#64) | Shipped 2026-09-10; completed plan archived in Git history |
+| Read release notes for 0.7.x | [0.7 changelog](changelog-0.7.md) | Released history; later releases are in [CHANGELOG.md](../CHANGELOG.md) |
 | Read release notes for 0.6.x | [0.6 changelog](changelog-0.6.md) | Released history; later releases are in [CHANGELOG.md](../CHANGELOG.md) |
 | Read release notes for 0.5.0 | [0.5 changelog](changelog-0.5.md) | Released history; later releases are in [CHANGELOG.md](../CHANGELOG.md) |
 | Read release notes for 0.4.1 and earlier | [Earlier changelog](changelog-0.4-and-earlier.md) | Released history; later releases are in [CHANGELOG.md](../CHANGELOG.md) |
 | Understand an architectural choice | [Decisions](decisions.md) | Current rules by number, grouped by area |
 | Check a browser-specific claim | [Platform](platform.md), [instruments](../instruments/README.md) | Measurements under the recorded conditions |
 | Write captured HTML | [Authoring](authoring.md), [retained HTML](retained-html.md) | Current rules derived from measurements |
+| Keep a Surface that changes often cheap | [The mutation economy](mutation-economy.md) | Current rules and measured costs |
 | Work on the repo itself | [Development](development.md) | Repo layout and check commands |
 | Implement focus and spatial navigation | [Focus](focus.md) | Contract, implemented in the binding |
 | Check a kernel law | [Conformance suites](../tests/conformance/README.md) | Intended behavior with scoped evidence |
