@@ -1,0 +1,81 @@
+# Runs the install check and three browser checks on the newest releases inside
+# the published packages' ranges, once a day. CI installs what
+# package-lock.json holds, so this is where a release that breaks new installs
+# shows. It blocks nothing: a failure opens or extends one issue and the run
+# stays green, because a scheduled run's checks attach to main's newest commit.
+# It ends red only when it could not finish. instruments/newest-dependencies/
+# holds the scripts.
+name: newest-dependencies
+
+on:
+  schedule:
+    - cron: '0 11 * * *'
+  workflow_dispatch:
+
+concurrency:
+  group: newest-dependencies
+
+permissions:
+  contents: read
+
+# The pinned Chrome, as in gates-and-faults.yml.
+env:
+  PINNED_CHROME_VERSION: 159.0.8154.107
+
+jobs:
+  # Runs the new releases' code, so it can write nothing to the repository.
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    outputs:
+      result: ${{ steps.run.outputs.result }}
+    env:
+      STRICT_CAPABILITY: '1'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      # No npm cache: this job's save would be restored by CI and releases.
+      - id: plan
+        run: node instruments/newest-dependencies/plan.mjs
+      - if: ${{ steps.plan.outputs.releases != '' }}
+        run: npm ci
+      - name: Install the pinned Chrome
+        if: ${{ steps.plan.outputs.releases != '' }}
+        uses: ./.github/actions/pinned-chrome
+      - id: run
+        if: ${{ steps.plan.outputs.releases != '' }}
+        env:
+          NEWEST_RELEASES: ${{ steps.plan.outputs.releases }}
+        run: node instruments/newest-dependencies/run.mjs
+      - name: Upload the gate results
+        if: ${{ always() && steps.plan.outputs.releases != '' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: newest-dependencies-results
+          path: ${{ runner.temp }}/gate-results
+          if-no-files-found: ignore
+          retention-days: 14
+
+  report:
+    needs: check
+    if: ${{ needs.check.outputs.result != '' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: instruments/newest-dependencies
+          persist-credentials: false
+      - name: Open or extend the issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NEWEST_RESULT: ${{ needs.check.outputs.result }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: node instruments/newest-dependencies/report.mjs

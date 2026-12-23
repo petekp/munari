@@ -16,6 +16,7 @@ import path from 'node:path'
 import { failureOf, writeFaultReport } from '../faultReport.mjs'
 import { runBrowserChecks } from './browserCheck.mjs'
 import { faultGate } from './faults.mjs'
+import { locked, pinned, seedLockfile, VERSIONS, writeConsumerManifest } from './versions.mjs'
 import {
   writeNodenextProbe,
   writeS1App,
@@ -36,53 +37,6 @@ const FAULT = process.env.CONSUMER_SMOKE_FAULT ?? ''
 const FAULTS = Object.keys(faultGate.faults)
 assert.ok(!FAULT || FAULTS.includes(FAULT), `CONSUMER_SMOKE_FAULT=${FAULT} is not one of ${FAULTS.join(', ')}`)
 assert.ok(!(FAULT === 'root-renderer-init' && !runBrowser), 'CONSUMER_SMOKE_FAULT=root-renderer-init needs the browser run, which --no-browser skips')
-
-// A consumer install starts from a copy of the repo's lockfile, so npm keeps
-// each version it holds that the declared ranges accept. A release published
-// since, or one the registry lists and cannot yet serve, then cannot reach
-// those packages.
-const lockPackages = JSON.parse(readFileSync(path.join(repoRoot, 'package-lock.json'), 'utf8')).packages
-const seedPackages = Object.fromEntries(Object.entries(lockPackages).filter(([key, entry]) => key.startsWith('node_modules/') && !entry.link))
-
-// An install spec at the version the lockfile holds at its root.
-function locked(name) {
-  const version = lockPackages[`node_modules/${name}`]?.version
-  assert.ok(version, `package-lock.json holds no root version of ${name}`)
-  return `${name}@${version}`
-}
-
-// Named exactly here: the lockfile holds no version of @webgpu/types, and newer
-// majors of the rest than the gate checks. TypeScript 7's own WebGPU types
-// collide with @webgpu/types.
-const consumerVersions = { '@webgpu/types': '0.1.74', typescript: '5.9.3', vite: '7.3.8', '@vitejs/plugin-react': '4.7.0' }
-const pinned = (name) => `${name}@${consumerVersions[name]}`
-
-function writeConsumerManifest(dir, name) {
-  writeFileSync(path.join(dir, 'package.json'), JSON.stringify({ name, private: true, type: 'module' }, null, 2))
-}
-
-// npm 10 installs a locked package that only satisfies an optional peer, and
-// npm 11 prunes it. So the seed leaves out Munari's optional peers, and every
-// other optional peer no locked package depends on, unless the install names it.
-const requiredByLock = new Set(Object.values(seedPackages).flatMap((entry) => Object.keys(entry.dependencies ?? {})))
-const optionalPeers = new Set([
-  ...Object.keys(lockPackages['packages/react'].peerDependenciesMeta),
-  ...Object.values(lockPackages)
-    .flatMap((entry) => Object.entries(entry.peerDependenciesMeta ?? {}))
-    .filter(([peer, meta]) => meta.optional && !requiredByLock.has(peer))
-    .map(([peer]) => peer),
-])
-
-// Not for a nested or pnpm install, whose layout is what the stage checks.
-function seedLockfile(dir, name, specs) {
-  const unnamed = (key) => {
-    const dependency = key.split('node_modules/').pop()
-    return optionalPeers.has(dependency) && !specs.some((spec) => spec.startsWith(`${dependency}@`))
-  }
-  const seeded = Object.fromEntries(Object.entries(seedPackages).filter(([key]) => !unnamed(key)))
-  const lockfile = { name, lockfileVersion: 3, requires: true, packages: { '': { name }, ...seeded } }
-  writeFileSync(path.join(dir, 'package-lock.json'), JSON.stringify(lockfile))
-}
 
 // status is null when the command did not exit on its own: a signal ended it,
 // or it never started (error).
@@ -136,9 +90,12 @@ function inspectTarballs(packDir) {
 // had pruned, and resolve the pruned packages afresh.
 function installSeeded(dir, pkgs) {
   writeConsumerManifest(dir, 'consumer-app')
-  seedLockfile(dir, 'consumer-app', pkgs)
+  if (VERSIONS === 'locked') seedLockfile(dir, 'consumer-app', pkgs)
   const res = must(runCmd(dir, 'npm', ['install', '--no-audit', '--no-fund', '--prefer-offline', ...pkgs], `npm install (${path.basename(dir)})`))
   assert.ok(!res.stderr.includes('EBADENGINE') && !res.stderr.includes('peer dep'), `Unexpected install warning: ${res.stderr}`)
+  const installed = JSON.parse(readFileSync(path.join(dir, 'package-lock.json'), 'utf8')).packages
+  const manifest = JSON.parse(readFileSync(path.join(dir, 'package.json'), 'utf8'))
+  console.log(`${path.basename(dir)} installed (${VERSIONS}): ${Object.keys(manifest.dependencies).map((name) => `${name}@${installed[`node_modules/${name}`]?.version}`).join(' ')}`)
 }
 
 function scanBuiltAssets(distDir, forbidden) {
