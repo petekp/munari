@@ -69,11 +69,20 @@ export function HomeSeam() {
     const stage = stageRef.current
     const box = formBoxRef.current
     if (!stage || !box) return
+    let lastForm: Box | null = null
     const measure = () => {
       const s = stage.getBoundingClientRect()
       const b = box.getBoundingClientRect()
       setStageWidth(s.width)
-      setForm({ left: b.left - s.left, right: b.right - s.left })
+      const next = { left: b.left - s.left, right: b.right - s.left }
+      const last = lastForm
+      lastForm = next
+      setForm(next)
+      // The seam keeps its place on the form when the layout moves or resizes it.
+      if (last && last.right > last.left) {
+        const scale = (next.right - next.left) / (last.right - last.left)
+        setSeamX((x) => x === null ? null : Math.max(0, Math.min(s.width, next.left + (x - last.left) * scale)))
+      }
     }
     measure()
     const observer = new ResizeObserver(measure)
