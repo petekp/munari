@@ -133,10 +133,12 @@ async function frameCost(browser, baseUrl) {
     await page.evaluate(() => {
       window.__copyBuilds = 0
       window.__copyWatch?.disconnect()
-      window.__copyWatch = new MutationObserver((records) => {
-        for (const record of records) if (record.addedNodes.length && record.target instanceof Element && record.target.closest('canvas')) window.__copyBuilds++
+      const builds = () => Array.from(document.querySelectorAll('canvas [data-api-snapshot$="-0"]'), (root) => root.getAttribute('data-api-snapshot'))
+      const seen = new Set(builds())
+      window.__copyWatch = new MutationObserver(() => {
+        for (const id of builds()) if (!seen.has(id)) { seen.add(id); window.__copyBuilds++ }
       })
-      window.__copyWatch.observe(document.body, { subtree: true, childList: true })
+      window.__copyWatch.observe(document.body, { subtree: true, childList: true, attributeFilter: ['data-api-snapshot'] })
     })
     const counting = frameCount()
     await page.evaluate(`(${MOTIONS[motion].toString()})()`)

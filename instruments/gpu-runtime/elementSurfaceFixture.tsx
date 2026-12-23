@@ -317,7 +317,7 @@ function ElementSurfaceFixture() {
           copyChanges.push({ id, at: performance.now() })
         }
       })
-      copies.observe(document.body, { subtree: true, childList: true })
+      copies.observe(document.body, { subtree: true, childList: true, attributeFilter: ['data-api-snapshot'] })
     }
     const onPointerDown = () => { proof.formPointerDowns += 1 }
     element.addEventListener('pointerdown', onPointerDown)

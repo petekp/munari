@@ -33,7 +33,7 @@ const LOADS = 3
 const BLANK_SHARE = 0.02
 
 
-/** Logs each copy root that comes into the page, with whether the canvas was ready when it came. */
+/** Logs each copy the page comes to show, with whether the canvas was ready when it came. */
 const logCopies = (page) => page.evaluateOnNewDocument(() => {
   window.__copies = []
   new MutationObserver(() => {
@@ -41,7 +41,7 @@ const logCopies = (page) => page.evaluateOnNewDocument(() => {
       const id = node.getAttribute('data-api-snapshot')
       if (!window.__copies.some((copy) => copy.id === id)) window.__copies.push({ id, canvasReady: Boolean(window.elementSurfaceProof?.ready) })
     }
-  }).observe(document, { subtree: true, childList: true })
+  }).observe(document, { subtree: true, childList: true, attributeFilter: ['data-api-snapshot'] })
 })
 
 const copyCount = (page) => page.evaluate(() => window.__copies.length)

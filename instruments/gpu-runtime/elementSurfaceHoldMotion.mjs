@@ -96,7 +96,7 @@ export function countCopyArrivals(page) {
         const motion = document.getElementById('form')?.lastElementChild?.getAnimations()[0]
         proof.copyPoses.push(proof.copyShownMotion()?.get(motion) ?? null)
       }
-    }).observe(document.body, { subtree: true, childList: true })
+    }).observe(document.body, { subtree: true, childList: true, attributeFilter: ['data-api-snapshot'] })
   }, COPY_ARRIVAL_DELAY_MS)
 }
 

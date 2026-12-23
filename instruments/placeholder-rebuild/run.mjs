@@ -59,8 +59,16 @@ try {
     await page.evaluate(() => {
       window.__placeholderCopies = 0
       new MutationObserver((records) => {
-        for (const record of records) for (const node of record.addedNodes) if (node instanceof HTMLElement && node.hasAttribute('data-munari-snapshot')) window.__placeholderCopies++
-      }).observe(document.body, { subtree: true, childList: true })
+        // A copy put in whole is an added node; a copy updated in place is a change inside the one that stays.
+        const copies = new Set()
+        for (const record of records) {
+          for (const node of record.addedNodes) if (node instanceof HTMLElement && node.hasAttribute('data-munari-snapshot')) copies.add(node)
+          const holder = record.target instanceof Element ? record.target : record.target.parentElement
+          const kept = holder?.closest('[data-munari-snapshot]')
+          if (kept) copies.add(kept)
+        }
+        window.__placeholderCopies += copies.size
+      }).observe(document.body, { subtree: true, childList: true, attributes: true, characterData: true })
     })
     const cdp = await page.createCDPSession()
     await cdp.send('Profiler.enable')
