@@ -80,7 +80,9 @@ on:
           - probe:hold-object-keys
           - probe:lift-cover MODE=fixture LOADS=1 DPRS=1,2
           - gate:fault -- api-regressions clonable-shadow
+          - gate:fault -- api-regressions count-stays-one
           - gate:fault -- api-regressions drag-changes-page
+          - gate:fault -- api-regressions no-dblclick
           - gate:fault -- api-regressions press-places-nothing
           - gate:fault -- api-regressions snapdom-clones-refused
           - gate:fault -- api-regressions svg-window-handlers

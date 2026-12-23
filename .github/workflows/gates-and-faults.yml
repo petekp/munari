@@ -105,8 +105,6 @@ jobs:
         run: node instruments/ci/attempts.mjs --name "probe:api-composition-check API_CASES=placed-parts" -- npm run probe:api-composition-check
         env:
           API_CASES: placed-parts
-      # The stress page on both capture engines, then each of its faults,
-      # each running only the sections it must fail and the engine section.
       - name: gate:stress-page
         if: *after-setup
         run: node instruments/ci/attempts.mjs --minutes 10 -- npm run gate:stress-page
@@ -134,8 +132,6 @@ jobs:
       - name: gate:degraded
         if: *after-setup
         run: node instruments/ci/attempts.mjs -- npm run gate:degraded
-      # The same scenes with capture available and the renderer refused, the
-      # branch where a page captures but cannot draw.
       - name: gate:degraded with the renderer refused
         if: *after-setup
         run: node instruments/ci/attempts.mjs --name "gate:degraded DEGRADED_RENDERER=1" -- npm run gate:degraded
@@ -173,7 +169,7 @@ jobs:
   # beside browser-gates, so it does not lengthen that job.
   # The runner then runs three of gpu-gates' gates under a deliberate fault
   # each must catch (instruments/README.md), here so they do not lengthen
-  # gpu-gates. Its steps run on after a failure, as in browser-gates.
+  # gpu-gates.
   genie-duplicate:
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -241,6 +237,12 @@ jobs:
       - name: gate:fault -- api-regressions drag-changes-page
         if: *after-setup
         run: node instruments/ci/attempts.mjs --once --minutes 10 -- npm run gate:fault -- api-regressions drag-changes-page
+      - name: gate:fault -- api-regressions no-dblclick
+        if: *after-setup
+        run: node instruments/ci/attempts.mjs --once --minutes 10 -- npm run gate:fault -- api-regressions no-dblclick
+      - name: gate:fault -- api-regressions count-stays-one
+        if: *after-setup
+        run: node instruments/ci/attempts.mjs --once --minutes 10 -- npm run gate:fault -- api-regressions count-stays-one
       - name: gate:fault -- input-regions unrecorded-blur-typing
         if: *after-setup
         run: node instruments/ci/attempts.mjs --once --minutes 10 -- npm run gate:fault -- input-regions unrecorded-blur-typing
@@ -263,7 +265,7 @@ jobs:
   # The Knobs resize sweep, then the GPU pad transitions, one of their
   # deliberate faults (instruments/README.md) and the input regions, on a
   # runner of their own that starts with the others. Knobs runs first, on a
-  # fresh runner. Its gates run on after a failure, as in browser-gates.
+  # fresh runner.
   knobs-pad-input-regions:
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -321,8 +323,7 @@ jobs:
       - *upload-gate-results
 
   # WebGPU gates run serially under SwiftShader Vulkan (`WEBGPU_CHROME_ARGS`).
-  # It builds the package itself rather than wait for checks, and runs
-  # on after a failure, like browser-gates.
+  # It builds the package itself rather than wait for checks.
   gpu-gates:
     runs-on: ubuntu-latest
     timeout-minutes: 57
