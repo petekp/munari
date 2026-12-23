@@ -10,6 +10,8 @@
 - A press on text in the scene places the caret where it lands. Dragging,
   pressing two or three times and holding Shift select text as they do on the
   page. The code loads when a pointer first comes over a Surface.
+- A double-click on content in the scene sends `dblclick`. `mousedown`, `mouseup`
+  and `click` carry the press count in `detail`, as on the page.
 - On `/advanced`, an `ElementRasterizer` can draw the selection. Give the
   function a `loadSelection()` method that loads its drawing code. It then
   receives a fourth argument, `RasterizeOptions`, whose `selection` holds the
@@ -28,6 +30,11 @@
   To drag without selecting, set `user-select: none` and
   `-webkit-user-select: none` on the content, or call `preventDefault()` on its
   `mousedown`.
+- A click relayed from the scene has a `detail` of 1 or more, where it was 0.
+  Code that takes 0 for a keyboard click no longer mistakes one for the other.
+- A `dblclick` listener on the document hears a double-click in the scene twice:
+  from the content, and from the canvas as before. `isRelayed()` on
+  `/advanced` picks out the one from the content.
 
 ### Fixed
 

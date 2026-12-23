@@ -8,6 +8,7 @@
 // sampling, and page-to-capture twin seeding; `forwardEvents.ts` dispatches
 // relayed events against those mirrors.
 
+import { noteEnd, noteMove, notePress } from './pressCount'
 import { ACTIVE_ATTR, HOVER_ATTR, swapChainAttr } from './twins'
 
 /**
@@ -37,6 +38,8 @@ export interface RelayedPress {
   target: Element
   pointerId: number
   button: number
+  /** How many presses in a row this is. */
+  count: number
   /** A touch sends its mouse events after it lifts. */
   touch: boolean
   /** A handler prevented `pointerdown`, which withholds the press's mouse events. */
@@ -167,17 +170,24 @@ export interface PointerPlace {
 let pointerPlace: PointerPlace | null = null
 
 /**
- * Reference-counted document-capture record of the pointer's last trusted
+ * Reference-counted window-capture record of the pointer's last trusted
  * position. It exists for the crossing's arrival burst (decisions.md #33):
  * the flip that gives the canvas input is a protocol event with no pointer
  * event attached, so a presenter re-arming hover under a STILL pointer has
  * no event to read the position from — only this record, written before
  * the flip.
+ *
+ * On `window`, not `document`: a pointer gate stops the press it claims at
+ * document capture, so a tracker that shared that node heard the press only
+ * when it was installed first (2026-12-22).
  */
 export const trackPointerPlace: () => () => void = refCounted(() => {
   const onPoint = (e: PointerEvent) => {
     if (!e.isTrusted) return
     pointerPlace = { x: e.clientX, y: e.clientY, sample: pointerSampleOf(e) }
+    if (e.type === 'pointerdown') notePress(e)
+    else if (e.type === 'pointerup') noteEnd(e)
+    else noteMove(e)
   }
   // A pointerout with no relatedTarget is the pointer leaving the
   // document: a place kept past that would re-arm hover on content the
@@ -185,18 +195,24 @@ export const trackPointerPlace: () => () => void = refCounted(() => {
   const onOut = (e: PointerEvent) => {
     if (e.isTrusted && e.relatedTarget === null) pointerPlace = null
   }
+  // A cancel's coordinates are not a place.
+  const onCancel = (e: PointerEvent) => {
+    if (e.isTrusted) noteEnd(e)
+  }
   // pointerup included: a lift triggered on release flips the hold with
   // the DOWN as the newest sample otherwise, and its buttons:1 made the
   // arrival burst read a finished press as still open (2026-08-20).
-  document.addEventListener('pointermove', onPoint, true)
-  document.addEventListener('pointerdown', onPoint, true)
-  document.addEventListener('pointerup', onPoint, true)
-  document.addEventListener('pointerout', onOut, true)
+  window.addEventListener('pointermove', onPoint, true)
+  window.addEventListener('pointerdown', onPoint, true)
+  window.addEventListener('pointerup', onPoint, true)
+  window.addEventListener('pointercancel', onCancel, true)
+  window.addEventListener('pointerout', onOut, true)
   return () => {
-    document.removeEventListener('pointermove', onPoint, true)
-    document.removeEventListener('pointerdown', onPoint, true)
-    document.removeEventListener('pointerup', onPoint, true)
-    document.removeEventListener('pointerout', onOut, true)
+    window.removeEventListener('pointermove', onPoint, true)
+    window.removeEventListener('pointerdown', onPoint, true)
+    window.removeEventListener('pointerup', onPoint, true)
+    window.removeEventListener('pointercancel', onCancel, true)
+    window.removeEventListener('pointerout', onOut, true)
     pointerPlace = null
   }
 })

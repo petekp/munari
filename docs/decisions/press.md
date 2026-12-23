@@ -75,16 +75,16 @@ Relayed input gives a disabled form control the effect a real pointer has on the
 Chrome's rule, measured with a mouse on an M2 MacBook Pro in headless Chrome 159, 21 Dec 2026:
 
 - Pointer events, `mouseover`, `mouseout`, `mouseenter`, `mouseleave`, `mousemove` and `wheel` reach a disabled control and its ancestors as they reach an enabled one.
-- `mousedown`, `mouseup` and `click` stop below the disabled control. The control and its ancestors hear none of them, in capture or bubble. Elements inside the control still hear them.
+- `mousedown`, `mouseup`, `click` and `dblclick` stop below the disabled control. The control and its ancestors hear none of them, in capture or bubble. Elements inside the control still hear them.
 - A disabled control is an element that matches `:disabled`, other than a `fieldset`. A control inside a disabled fieldset matches. One in the fieldset's first `legend` does not. `aria-disabled` changes nothing.
 - The state counts when each event is sent, so a control disabled during a press hears no `mouseup` or `click`.
 - A press focuses at the down, so a press on a disabled control does not focus it, even if it is enabled before the release. A label's click is the exception and focuses its control.
 
-`relay` (`packages/core/src/pointer/relay.ts`) sends no `mousedown`, `mouseup` or `click` from a disabled control or its content. A select disabled at the down is not advanced at the release. A control disabled during the press loses focus as it does on the page, because the browser drops it. Focus that a click handler moves is left alone.
+`relay` (`packages/core/src/pointer/relay.ts`) sends no `mousedown`, `mouseup`, `click` or `dblclick` from a disabled control or its content. A select disabled at the down is not advanced at the release. A control disabled during the press loses focus as it does on the page, because the browser drops it. Focus that a click handler moves is left alone.
 
 These limits hold:
 
-- Content inside a disabled control, such as an icon or a link, gets these three events on the page and not from the relay. Its native listeners do not hear them, and a link there is not followed. A synthetic event cannot stop below the control: ancestors' capture listeners would hear it, and React's `onClickCapture` is one.
+- Content inside a disabled control, such as an icon or a link, gets these events on the page and not from the relay. Its native listeners do not hear them, and a link there is not followed. A synthetic event cannot stop below the control: ancestors' capture listeners would hear it, and React's `onClickCapture` is one.
 - The relay sends a release's events in one step, so a control that React disables from `pointerup` state is still enabled when the click is sent. The page's behaviour there is unmeasured.
 - A control disabled during a press keeps `data-active`.
 - Touch, pen, Safari and Firefox are unmeasured.

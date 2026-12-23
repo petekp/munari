@@ -35,7 +35,7 @@ interface Brandable {
 }
 
 /** The relayed events a real pointer withholds around a disabled control. */
-const WITHHELD_BY_DISABLED = new Set(['mousedown', 'mouseup', 'click'])
+const WITHHELD_BY_DISABLED = new Set(['mousedown', 'mouseup', 'click', 'dblclick'])
 
 /**
  * Whether `target` sits on or inside a disabled form control. `:disabled`
@@ -55,9 +55,9 @@ function underDisabledControl(target: EventTarget): boolean {
  * makes `isRelayed` a complete answer. Returns `dispatchEvent`'s verdict
  * (false when a handler called `preventDefault` on a cancelable event).
  *
- * A real `mousedown`, `mouseup` or `click` never reaches a disabled form
- * control or anything above it, and `dispatchEvent` has no such rule. Those
- * three are not dispatched at all from a disabled control or its content:
+ * A real `mousedown`, `mouseup`, `click` or `dblclick` never reaches a disabled
+ * form control or anything above it, and `dispatchEvent` has no such rule. Those
+ * four are not dispatched at all from a disabled control or its content:
  * a synthetic event cannot stop below the control, because ancestors' capture
  * listeners would still hear it (decisions.md #138).
  */

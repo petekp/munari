@@ -10,11 +10,29 @@ export const faults = {
   'snapdom-clones-refused': { about: "snapDOM's capture clones content a copy refuses, so a clonable closed shadow host it reaches before the binding's refusal runs its inline onload again" },
   'press-places-nothing': { about: 'the relay reports no press to the code that places a caret, as before decision #141' },
   'drag-changes-page': { about: "a press does not hold the private shadow root, so each move of a drag in a field adds it to the page and removes it" },
+  'no-dblclick': { about: 'the relay ends a double press with its second click, as before decision #142' },
+  'count-stays-one': { about: 'the relay counts every press as the first' },
 }
 
 const when = (fault) => (context) => context.fault === fault
 
 export const sourcePatches = [{
+  probe: 'api-regressions',
+  file: 'packages/core/src/pointer/forwardEvents.ts',
+  edits: [{
+    marker: '    if (press.count === 2) relay(',
+    replacement: '    if (press.count === 0) relay(',
+    when: when('no-dblclick'),
+  }],
+}, {
+  probe: 'api-regressions',
+  file: 'packages/core/src/pointer/pressCount.ts',
+  edits: [{
+    marker: '  return last.count\n',
+    replacement: '  return 1\n',
+    when: when('count-stays-one'),
+  }],
+}, {
   probe: 'api-regressions',
   file: 'packages/core/src/pointer/pressText.ts',
   edits: [{

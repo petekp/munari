@@ -33,6 +33,7 @@ import {
   notePointerAt,
 } from './surfaceDrag'
 import { clickFocusingLabel, focusableFrom, focusPressed, holdFocusAgainstRealMousedown } from './pressDefaults'
+import { takePressCount } from './pressCount'
 import { loadPressText, tellPressText } from './pressText'
 
 /**
@@ -238,7 +239,7 @@ function relayMouseRelease(
     if (!tapped) return
     relayMousedown(root, press, init)
   }
-  relay(target, new MouseEvent('mouseup', init))
+  relay(target, new MouseEvent('mouseup', { ...init, detail: press?.count }))
 }
 
 function forwardRelease(
@@ -256,9 +257,11 @@ function forwardRelease(
     ? chainOf(root, target).find((element) => element.contains(press.target))
     : undefined
   relayMouseRelease(root, press, target, init, clickTarget !== undefined)
-  if (clickTarget) {
-    const click = new MouseEvent('click', init)
+  if (press && clickTarget) {
+    const counted = { ...init, detail: press.count }
+    const click = new MouseEvent('click', counted)
     clickFocusingLabel(clickTarget, () => relay(clickTarget, click))
+    if (press.count === 2) relay(clickTarget, new MouseEvent('dblclick', counted))
   }
   clearActive(root, mirror)
   // The page opens the picker at the down, so a select disabled then stays shut.
@@ -272,10 +275,10 @@ function forwardRelease(
 }
 
 function relayMousedown(root: HTMLElement, press: RelayedPress, init: PointerEventInit & MouseEventInit) {
-  press.mousedownPrevented = !relay(press.target, new MouseEvent('mousedown', init))
+  press.mousedownPrevented = !relay(press.target, new MouseEvent('mousedown', { ...init, detail: press.count }))
   if (press.mousedownPrevented) return
   focusPressed(press.target)
-  if (press.button === 0) tellPressText('down', press, init, { root, focused: document.activeElement, time: performance.now(), relay, deepestElementAt })
+  if (press.button === 0) tellPressText('down', press, init, { root, focused: document.activeElement, relay, deepestElementAt })
 }
 
 /** The down of a press: its events, and the focus and caret its `mousedown` moves. */
@@ -419,6 +422,7 @@ export function forwardPointer(
       target,
       pointerId: pointer.pointerId,
       button: pointer.button,
+      count: takePressCount(pointer.pointerId),
       touch: pointer.pointerType === 'touch',
       pointerPrevented: false,
       mousedownPrevented: false,

@@ -2,7 +2,7 @@
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ForwardPointerSample } from '@munari/core'
-import { ROOT, box, installForwardFixture, pointerSample, root, trusted } from './forwardFixture'
+import { ROOT, box, installForwardFixture, pointerSample, realPointer, root, trusted } from './forwardFixture'
 
 installForwardFixture()
 
@@ -12,6 +12,7 @@ const TEXT = 'plain text goes here'
 
 let words: HTMLElement
 let forward: typeof import('@munari/core').forwardPointer
+let stopTracking: () => void
 
 const press = (kind: 'move' | 'down' | 'up', character: number, sample: Partial<ForwardPointerSample> = {}) => {
   const [left, top] = TEXT_BOX
@@ -26,7 +27,9 @@ const caret = () => {
 
 beforeEach(async () => {
   vi.resetModules()
-  ;({ forwardPointer: forward } = await import('@munari/core'))
+  const core = await import('@munari/core')
+  forward = core.forwardPointer
+  stopTracking = core.trackPointerPlace()
   words = document.createElement('p')
   words.textContent = TEXT
   root.append(words)
@@ -42,7 +45,10 @@ beforeEach(async () => {
   })
 })
 
-afterEach(() => vi.restoreAllMocks())
+afterEach(() => {
+  stopTracking()
+  vi.restoreAllMocks()
+})
 
 describe('a press that comes before the text code has loaded', () => {
   it('places its caret once the code is there', async () => {
@@ -116,12 +122,15 @@ describe('a press on text', () => {
   })
 
   it('takes the word on a second press in the same place, and not on one elsewhere', () => {
+    realPointer('pointerdown', { at: 0 })
     press('down', 7)
     press('up', 7)
+    realPointer('pointerdown', { at: 200 })
     press('down', 7)
     press('up', 7)
     expect(String(document.getSelection())).toBe('text')
 
+    realPointer('pointerdown', { at: 300, x: 50 })
     press('down', 12)
     expect(caret()).toEqual([12, 12])
   })

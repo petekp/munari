@@ -176,8 +176,8 @@ the resize notification path; it does not claim a physical multi-monitor test.
 
 ## PR #83 follow-up regressions
 
-`npm run probe:api-regressions` runs three Chrome profiles: 19 cases on the
-HTML-in-canvas engine, 17 on snapDOM with CanvasDrawElement disabled, and four
+`npm run probe:api-regressions` runs three Chrome profiles: 26 cases on the
+HTML-in-canvas engine, 25 on snapDOM with CanvasDrawElement disabled, and four
 with no capture engine. It checks keyed prepend/reorder/removal with
 one mounted counter per item, surviving capture-reader updates in a demand canvas,
 continuous resize anchors, focus across a handle swap and return, and content

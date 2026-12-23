@@ -28,5 +28,7 @@ export const faultGate = {
     'snapdom-clones-refused': fault('snapdom-clones-refused', 'snapdom', 'snapdom-refused-content', /a snapDOM capture cloned a clonable closed shadow host/),
     'press-places-nothing': fault('press-places-nothing', 'snapdom', 'press-text', /a tap made before the code loaded must still place its caret/),
     'drag-changes-page': fault('drag-changes-page', 'html-in-canvas', 'press-text', /changed the page outside Munari's own nodes/),
+    'no-dblclick': fault('no-dblclick', 'snapdom', 'press-count', /four presses in the scene must send what the page sends[^]*\n    'click 2 text',\n-   'dblclick 2 text'/),
+    'count-stays-one': fault('count-stays-one', 'snapdom', 'press-count-gpu', /four presses in the scene must send what the page sends/),
   },
 }

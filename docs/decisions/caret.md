@@ -1,6 +1,6 @@
 # Decisions: the caret and selection in a scene
 
-How a scene shows the caret of a focused field, and selected text, when the capture engine draws neither, and how a press in the scene places them. What a handoff keeps identical is in [fidelity.md](fidelity.md). Code cites each rule as `decisions.md #N`; the [index](../decisions.md) maps every number to its file.
+How a scene shows the caret of a focused field, and selected text, when the capture engine draws neither, how a press in the scene places them, and how presses are counted. What a handoff keeps identical is in [fidelity.md](fidelity.md). Code cites each rule as `decisions.md #N`; the [index](../decisions.md) maps every number to its file.
 
 <a id="91"></a>
 
@@ -108,9 +108,38 @@ These limits hold:
 - A right press does not select the word under it, and a double press on a disabled field selects nothing.
 - In Firefox a double press on a space selects the space. The page selects the word before it.
 - A number or email field takes focus and no caret position, because browsers withhold it.
-- The relay still sends no `dblclick` and no click count. `pressCount.ts` holds the count they would use.
 - Windows and physical touch and pen hardware are unmeasured. On Linux only Chrome is measured, by the `press-text` case in CI.
 
 Alternatives rejected: `document.caretPositionFromPoint` answers for what is on top at that point, which is the canvas. Reaching the content meant writing `pointer-events` on the app's elements during each press, and it matched 64 of 69 gestures in WebKit where the layout matched 68. Loading the code with every Surface would charge pages whose Surfaces are never touched.
 
 The conformance cases in `tests/conformance/pointer/forwardPressText.test.ts` check the late load, the prevented events and the second pointer. The `press-text` case of `probe:api-regressions` makes 13 gestures on 6 kinds of text, on the page and then in the scene, on both engines, and requires the same selection. It fails on any change a drag makes to the page outside Munari's own hosts and snapDOM's. It fails under two source faults: `press-places-nothing`, and `drag-changes-page`, which stops holding the private root.
+
+<a id="142"></a>
+
+## #142 — A relayed press carries the count of the real press
+
+A press the relay delivers sends its click count, `detail`, on `mousedown`, `mouseup` and `click`. The second press in a row sends a `dblclick` after its `click`. Before this the count was always 0 and no `dblclick` was sent, so a double-click handler on Surface content never ran in the scene.
+
+What the page does, measured with a mouse and emulated touch on an M2 in headless Chrome 159, 22 Dec 2026:
+
+- The count goes up with each press in a row. Only a count of 2 sends a `dblclick`.
+- The count does not depend on the element. A second press on another element sends the `dblclick` there. When the press and the release are on different elements, their common ancestor gets the `click` and the `dblclick`.
+- A handler that prevents `pointerdown`, `mousedown` or `click` changes no count and stops no `dblclick`.
+- Each mouse button starts a count of its own. Only the primary button sends a `dblclick`.
+- A tap continues the count within 400 ms of the last release and 20 px of the last tap. A finger that slides 18 px ends the count, even if it comes back, and one that slides 12 px does not. A long press counts as a tap. The count starts again after three taps.
+- A disabled control hears none of these events (#138), but a press on it is counted.
+
+`trackPointerPlace` reports each real press to `pressCount.ts`, the only count. It listens at `window` capture, because each binding's pointer gate stops the presses it claims at `document` capture. The relay's events and the word or paragraph a press selects (#141) both read it. Presses on the page count too, so a Surface that lifts between two presses still hears the double click. After a landing the browser counts for itself. The relay cannot read the browser's count, because `/gpu` gets no real `mousedown` (#132).
+
+These limits hold:
+
+- Mouse presses repeat within 500 ms and less than 5 px. Chrome on Linux allows 2 px and counts to three. macOS and Windows use the person's own setting, which a page cannot read.
+- A press made by calling `forwardPointer` counts as 1 when no real pointer is behind it, or when no Surface or `trackPointerPlace()` is tracking the pointer.
+- The relay sends the `click` and the `dblclick` in one step. React state that the `click` handler sets may not have rendered when the `dblclick` handler runs. The page's order there is unmeasured.
+- The renderer canvas still gets its own `dblclick`, which a mesh's `onDoubleClick` needs. A listener on the document hears both. `isRelayed` tells them apart.
+- A label's `click` carries the count, and the `click` the browser then sends to its control has `detail` 0. On the page that one carries the count too.
+- A tap that stops a flick's momentum presses the content in the scene. On the page Chrome drops that tap on Linux, and its source does the same on Windows and Android.
+- The relay sends no `auxclick` and no `contextmenu`.
+- Firefox, Safari and physical touch and pen hardware are unmeasured.
+
+The conformance cases in `tests/conformance/pointer/forwardPressCount.test.ts` check the rule. The `press-count` and `press-count-gpu` cases of `probe:api-regressions` send 19 mouse and touch sequences to the page and again to the scene, on both engines, and require the same events. The Surface mounts after its canvas there, so the canvas's pointer gate listens first. The cases also land and lift the Surface between two presses. They fail under two source faults: `no-dblclick`, and `count-stays-one`.

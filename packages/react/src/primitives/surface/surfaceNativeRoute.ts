@@ -363,8 +363,8 @@ export function createSurfaceRoute(): SurfaceRouteController {
   // A pointer that crosses onto a mesh in front of the lifted canvas must
   // park it before the next event is hit-tested, and a frame is too late:
   // the press that follows the move would land on the HTML behind the mesh.
-  // Window capture runs before the page and before trackPointerPlace, so the
-  // verdict is read from the event itself.
+  // Window capture runs before the page, and may run before trackPointerPlace,
+  // so the verdict is read from the event itself.
   const onPointer = (event: PointerEvent) => {
     if (!event.isTrusted || !latest) return
     if (event.type === 'pointerup' || event.type === 'pointercancel') {

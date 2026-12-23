@@ -119,6 +119,13 @@ export const settle = (n = 5) =>
     requestAnimationFrame(tick)
   })
 
+/** The real pointer event a relayed one follows, for the code that counts presses. */
+export function realPointer(type: 'pointerdown' | 'pointermove' | 'pointerup' | 'pointercancel', { at, x = 0, ...init }: PointerEventInit & { at: number; x?: number }) {
+  const event = trusted(new PointerEvent(type, { pointerId: 1, pointerType: 'mouse', screenX: x, ...init }))
+  Object.defineProperty(event, 'timeStamp', { value: at })
+  document.dispatchEvent(event)
+}
+
 // Everything dispatched in tests is synthetic; the arbiter under test keys on
 // `isTrusted`, so trusted events are relayed by shadowing the getter.
 export function trusted<E extends Event>(e: E): E {

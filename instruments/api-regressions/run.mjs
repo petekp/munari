@@ -14,6 +14,7 @@ import {handleSwitchCase} from './handleSwitchCase.mjs'
 import {disabledCase} from './disabledCase.mjs'
 import {pressFocusCase} from './pressFocusCase.mjs'
 import {pressTextCase} from './pressTextCase.mjs'
+import {pressCountCase} from './pressCountCase.mjs'
 import {anchorTiltCase} from './anchorTiltCase.mjs'
 import {engineRefusedContentCase,refusedContentCase} from './refusedContentCase.mjs'
 import {sourcePatchPlugin} from '../sourcePatches.mjs'
@@ -39,7 +40,7 @@ const server=await createServer({configFile:false,root:import.meta.dirname,cache
 await server.listen()
 const url=`http://127.0.0.1:${server.httpServer.address().port}`
 const results=[]
-const CASE_MODULES={'handle-switch':handleSwitchCase,'svg-onresize':refusedContentCase,'closed-shadow':refusedContentCase,'snapdom-refused-content':engineRefusedContentCase,'disabled-controls':disabledCase,'press-focus':pressFocusCase,'press-text':pressTextCase}
+const CASE_MODULES={'handle-switch':handleSwitchCase,'svg-onresize':refusedContentCase,'closed-shadow':refusedContentCase,'snapdom-refused-content':engineRefusedContentCase,'disabled-controls':disabledCase,'press-focus':pressFocusCase,'press-text':pressTextCase,'press-count':pressCountCase,'press-count-gpu':pressCountCase}
 async function check(page,kind,engine){
   if(kind==='dock-in-size-container')return dockInSizeContainer(page,url)
   // `enhanced`: a capture engine is installed, so the Surface can reach the scene.
@@ -185,7 +186,7 @@ async function check(page,kind,engine){
   assert.deepEqual(pageErrors,[])
   return {case:kind,engine,dpr:await page.evaluate(()=>devicePixelRatio),...result}
 }
-const enhancedCases=['targets','reorder','capture','resize','anchor-tilt','focus','handle-switch','prepare-unfocused','clip','clip-nested','clip-rounded','clip-scaled','clip-dynamic','clip-border','clip-margin','clip-longhand','clip-preserve','attribute','svg-onresize','closed-shadow','dock-in-size-container','disabled-controls','press-focus','press-text']
+const enhancedCases=['targets','reorder','capture','resize','anchor-tilt','focus','handle-switch','prepare-unfocused','clip','clip-nested','clip-rounded','clip-scaled','clip-dynamic','clip-border','clip-margin','clip-longhand','clip-preserve','attribute','svg-onresize','closed-shadow','dock-in-size-container','disabled-controls','press-focus','press-text','press-count','press-count-gpu']
 // The dock case is HTML-in-canvas's crash. snapDOM rasterizes, so its host
 // never rides the native route and never wears the tilt the anchor-tilt case needs.
 // Only snapDOM clones what it captures.

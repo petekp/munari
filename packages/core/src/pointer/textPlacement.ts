@@ -16,7 +16,6 @@ import { holdPrivateRoot } from '../paint/fieldText'
 import { isTextField, type TextField } from '../paint/textCaret'
 import { isSelectable, userSelectOf } from '../paint/userSelect'
 import type { RelayedPress } from './pointerMirror'
-import { countPress } from './pressCount'
 import { blockAround, fieldOffsetAt, textPointIn, type TextPoint } from './textPoint'
 
 /** What a press on text hands over with its down. */
@@ -24,8 +23,6 @@ interface PressedPage {
   readonly root: HTMLElement
   /** What the press left focused. */
   readonly focused: Element | null
-  /** When the press was made. This module may load after it. */
-  readonly time: number
   readonly relay: typeof import('./relay').relay
   readonly deepestElementAt: typeof import('./forwardEvents').deepestElementAt
 }
@@ -305,10 +302,8 @@ function follow(kind: 'down' | 'move' | 'end', press: RelayedPress, { pointerId,
     if (held?.press === press && press.pointerId === pointerId) held.text.extend(x, y)
   } else if (page) {
     endHeld()
-    const { left, top } = page.root.getBoundingClientRect()
-    const count = countPress(page.root, x - left, y - top, page.time)
     const isCurrent = press.target.isConnected && page.focused === document.activeElement
-    const text = isCurrent ? placeText({ ...page, target: press.target, touch: press.touch, count, shift, x, y }) : null
+    const text = isCurrent ? placeText({ ...page, target: press.target, touch: press.touch, count: press.count, shift, x, y }) : null
     if (text) held = { press, text }
   }
 }
