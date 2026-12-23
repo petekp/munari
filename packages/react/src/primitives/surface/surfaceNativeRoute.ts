@@ -43,10 +43,12 @@ import {
   type PointerRouteRequest,
   type SurfacePose,
 } from '@munari/core'
-import { deformReceipt } from './surfaceDeform'
+import { presentsUnitPlane } from './surfacePlane'
 import { sceneMeshCovers } from './surfaceOcclusion'
 import { hostSpace, inHostSpace } from './surfaceHostSpace'
 import { claimSourcePointer, releaseSourcePointer, registerSourcePointerPresenter, sourceHasOnePointerPose } from './surfacePointerOwnership'
+
+export { registerSurfacePlane } from './surfacePlane'
 
 /** Everything one frame's verdict is read from. */
 export interface SurfaceRouteStep {
@@ -94,67 +96,7 @@ export interface SurfaceRouteController {
   release: () => void
 }
 
-interface SurfacePlaneRecord {
-  readonly position: THREE.BufferAttribute | THREE.InterleavedBufferAttribute
-  readonly positionVersion: number
-  readonly uv: THREE.BufferAttribute | THREE.InterleavedBufferAttribute
-  readonly uvVersion: number
-  readonly index: THREE.BufferAttribute | null
-  readonly indexVersion: number | undefined
-  readonly start: number
-  readonly count: number
-}
-const planes = new WeakMap<THREE.BufferGeometry, SurfacePlaneRecord>()
-
 const POINTER_TYPES = ['pointermove', 'pointerdown', 'pointerup', 'pointercancel'] as const
-function positionVersion(position: SurfacePlaneRecord['position']): number {
-  return 'version' in position ? position.version : position.data.version
-}
-export function registerSurfacePlane(geometry: THREE.BufferGeometry): void {
-  const position = geometry.getAttribute('position')
-  const uv = geometry.getAttribute('uv')
-  if (position && uv) planes.set(geometry, {
-    position, positionVersion: positionVersion(position),
-    uv, uvVersion: positionVersion(uv),
-    index: geometry.index, indexVersion: geometry.index?.version,
-    start: geometry.drawRange.start, count: geometry.drawRange.count,
-  })
-}
-
-/**
- * Is the presented shape one this library can vouch is the flat quad the
- * pose describes?
- *
- * `deformReceipt` is `deformSurfaceGeometry`'s own record, stamped on the
- * geometry instance — so a bend survives a presenter swap and is caught when
- * a scene deforms the default plane through a mesh ref (Slider does). A
- * receipt that the helper laid the plane flat vouches for the version it
- * wrote; any later write is a writer this library cannot vouch for. An
- * authored geometry is one this library cannot vouch for however flat it
- * happens to be, and an authored raycast is a scene's own hit policy, which
- * the browser cannot be told to honor. Every answer is conservative: the
- * cost of a wrong "no" is the relay, which already works.
- */
-export function presentsUnitPlane(
-  mesh: THREE.Mesh,
-  authoredGeometry: boolean,
-  authoredRaycast: boolean,
-): boolean {
-  if (authoredGeometry || authoredRaycast) return false
-  const geometry = mesh.geometry
-  if (!geometry || !geometry.getAttribute('position')) return false
-  const owned = planes.get(geometry)
-  const position = geometry.getAttribute('position')
-  const uv = geometry.getAttribute('uv')
-  const receipt = deformReceipt(geometry)
-  const version = positionVersion(position)
-  const bent = receipt !== null && !receipt.flat
-  const positionsVouched = owned?.positionVersion === version || (receipt?.flat === true && receipt.version === version)
-  return owned !== undefined && !bent && positionsVouched && owned.position === position &&
-    owned.uv === uv && owned.uvVersion === positionVersion(uv) &&
-    owned.index === geometry.index && owned.indexVersion === geometry.index?.version &&
-    owned.start === geometry.drawRange.start && owned.count === geometry.drawRange.count
-}
 
 /** Does the material take hits from both faces? */
 export function materialIsDoubleSided(mesh: THREE.Mesh): boolean {
@@ -234,6 +176,7 @@ export function createSurfaceRoute(): SurfaceRouteController {
   const pressesForScene = new Set<number>()
   // The pointer whose covered tap went to the scene, until the click it makes.
   let tapForScene: number | null = null
+  let clickForScene: Event | null = null
   const token = Symbol()
   let route: PointerRoute = 'page'
   let rig: NativePointerRig | null = null
@@ -427,14 +370,20 @@ export function createSurfaceRoute(): SurfaceRouteController {
   // Preventing a touch press does not cancel the click its tap produces. Only
   // that click is swallowed: a keyboard or assistive-technology click has
   // detail 0, and Chrome dispatches a pointer's click as a PointerEvent
-  // carrying that pointer's id.
+  // carrying that pointer's id. The document swallows it, because the relay
+  // presses the scene's content from the same click at window capture.
   const onClick = (event: MouseEvent) => {
     if (!event.isTrusted || event.detail === 0) return
     uncoverAtGestureEnd(event)
     if (tapForScene === null) return
     if (event instanceof PointerEvent && event.pointerId !== tapForScene) return
     tapForScene = null
-    if (!insideRig(event.target)) return
+    if (insideRig(event.target)) clickForScene = event
+  }
+
+  const swallowClickForScene = (event: MouseEvent) => {
+    if (event !== clickForScene) return
+    clickForScene = null
     event.preventDefault()
     event.stopImmediatePropagation()
   }
@@ -445,12 +394,15 @@ export function createSurfaceRoute(): SurfaceRouteController {
     if (on) {
       for (const type of POINTER_TYPES) window.addEventListener(type, onPointer, true)
       window.addEventListener('click', onClick, true)
+      document.addEventListener('click', swallowClickForScene, true)
     } else {
       for (const type of POINTER_TYPES) window.removeEventListener(type, onPointer, true)
       window.removeEventListener('click', onClick, true)
+      document.removeEventListener('click', swallowClickForScene, true)
       obstructed = false
       pressesForScene.clear()
       tapForScene = null
+      clickForScene = null
     }
   }
 

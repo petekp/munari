@@ -8,6 +8,7 @@ import { _roots, context, createRoot as createCanvasRoot, type RootState } from 
 import * as THREE from 'three'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { CanvasPointerGate } from './CanvasPointerGate'
+import { TAP_CLICK_WITHIN_MS } from './tapWait'
 
 const mounted: Array<{ root: Root; container: HTMLElement; canvas: HTMLCanvasElement }> = []
 const realElementFromPoint = document.elementFromPoint
@@ -146,6 +147,50 @@ describe('CanvasPointerGate', () => {
     // Subsequent click after the window was consumed passes through.
     pageTarget.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, clientX: 102, clientY: 101 }))
     expect(pageClicks).toBe(1)
+  })
+
+  describe('after a touch on a target lifts', () => {
+    const touch = (type: string, clientX = 100) => {
+      document.body.dispatchEvent(new PointerEvent(type, {
+        bubbles: true, cancelable: true, clientX, clientY: 100, buttons: type === 'pointerup' ? 0 : 1, pointerId: 7, pointerType: 'touch',
+      }))
+    }
+
+    it('keeps the canvas touchable until the click of the tap', async () => {
+      const { canvas } = mountGate()
+      touch('pointerdown')
+      touch('pointerup')
+      await Promise.resolve()
+      expect(canvas.style.pointerEvents).toBe('auto')
+
+      const click = new PointerEvent('click', { bubbles: true, cancelable: true, clientX: 100, clientY: 100, detail: 1 })
+      Object.defineProperty(click, 'isTrusted', { value: true })
+      canvas.dispatchEvent(click)
+      expect(canvas.style.pointerEvents).toBe('none')
+    })
+
+    it('clears the canvas when no click comes', async () => {
+      vi.useFakeTimers()
+      try {
+        const { canvas } = mountGate()
+        touch('pointerdown')
+        touch('pointerup')
+        await Promise.resolve()
+        vi.advanceTimersByTime(TAP_CLICK_WITHIN_MS)
+        expect(canvas.style.pointerEvents).toBe('none')
+      } finally {
+        vi.useRealTimers()
+      }
+    })
+
+    it('clears the canvas at once when the finger slid', async () => {
+      const { canvas } = mountGate()
+      touch('pointerdown')
+      touch('pointermove', 118)
+      touch('pointerup')
+      await Promise.resolve()
+      expect(canvas.style.pointerEvents).toBe('none')
+    })
   })
 
   it('yields cold presses to page chrome painted above the canvas', () => {

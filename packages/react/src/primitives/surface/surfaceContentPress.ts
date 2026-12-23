@@ -4,7 +4,9 @@
 // The law: while a press that began on the live root is down, a lift does not
 // move the root ahead of the crossing, and a landing does not hand the content
 // back to the page. Both wait for the release and for the click it produces
-// (decisions.md #133). A release that produces no click ends one task later.
+// (decisions.md #133). A mouse release that produces no click ends one task later.
+// A touch's click comes later than that, so a touch that could be a tap waits up
+// to TAP_CLICK_WITHIN_MS for it.
 //
 // A press counts when it is trusted, which is one on the page copy or on the
 // native route's host, or when the relay dispatched it from a press on the
@@ -38,7 +40,8 @@
 // this module only says whether that has to wait, and calls back once it can go.
 
 import { useCallback, useLayoutEffect, useRef } from 'react'
-import { isRelayed, type CrossingState } from '@munari/core'
+import { isRelayed, lastPointerPlace, type CrossingState } from '@munari/core'
+import { TAP_CLICK_WITHIN_MS, followTap } from '../tapWait'
 import { useLatest } from '../useLatest'
 
 interface LandingHolder {
@@ -51,47 +54,104 @@ export interface ContentPress {
   readonly stop: () => void
 }
 
+interface HeldPress {
+  readonly target: EventTarget | null
+  /** Follows a touch that could still be a tap; null for any other press. */
+  readonly couldTap: ReturnType<typeof followTap> | null
+}
+
+/** A released press whose click has not come yet. */
+interface DueClick {
+  readonly press: HeldPress
+  readonly timer: number
+}
+
+/** A press on the page is trusted. A relayed one carries the parked content's coordinates, and its real event passed the window just before it. */
+function heldPress(e: PointerEvent): HeldPress {
+  const { target } = e
+  if (e.pointerType !== 'touch' || !e.isPrimary || e.button !== 0) return { target, couldTap: null }
+  if (e.isTrusted) return { target, couldTap: followTap(e) }
+  const place = lastPointerPlace()
+  return { target, couldTap: place && followTap({ clientX: place.x, clientY: place.y }) }
+}
+
+const overlaps = (a: EventTarget | null, b: EventTarget | null) =>
+  a instanceof Node && b instanceof Node && (a.contains(b) || b.contains(a))
+
 export function watchContentPress(root: HTMLElement, released?: () => void): ContentPress {
   const doc = root.ownerDocument
   const win = doc.defaultView ?? window
-  const down = new Set<number>()
-  // Released presses whose click has not come yet, each with its own release's token.
-  const clickDue = new Map<number, symbol>()
+  const down = new Map<number, HeldPress>()
+  const clickDue = new Map<number, DueClick>()
   const subscriptions = new AbortController()
   const options = { capture: true, signal: subscriptions.signal }
   const pressing = () => down.size > 0 || clickDue.size > 0
-  const end = (pointerId: number, clickMayFollow: boolean) => {
-    if (!down.delete(pointerId)) return
-    const release = Symbol()
-    if (clickMayFollow) clickDue.set(pointerId, release)
-    win.setTimeout(() => {
-      if (subscriptions.signal.aborted) return
-      if (clickDue.get(pointerId) === release) clickDue.delete(pointerId)
-      if (!pressing()) released?.()
-    }, 0)
+  const finish = () => {
+    if (!subscriptions.signal.aborted && !pressing()) released?.()
+  }
+  const forgetClick = (pointerId: number) => {
+    win.clearTimeout(clickDue.get(pointerId)?.timer)
+    return clickDue.delete(pointerId)
+  }
+  const waitForClick = (pointerId: number, press: HeldPress, withinMs: number) => {
+    forgetClick(pointerId)
+    const timer = win.setTimeout(() => {
+      clickDue.delete(pointerId)
+      finish()
+    }, withinMs)
+    clickDue.set(pointerId, { press, timer })
+  }
+  const endWithoutClick = (pointerId: number) => {
+    if (down.delete(pointerId)) win.setTimeout(finish, 0)
   }
   const endAll = () => {
-    for (const pointerId of [...down]) end(pointerId, false)
+    for (const pointerId of [...down.keys()]) endWithoutClick(pointerId)
+  }
+  // The real release starts a tap's wait. The relayed one follows it, and says
+  // when the finger lifted off the element it pressed.
+  const release = (e: PointerEvent) => {
+    const press = down.get(e.pointerId)
+    if (press) {
+      down.delete(e.pointerId)
+      const isTap = e.isTrusted && press.couldTap?.(e) === true
+      waitForClick(e.pointerId, press, isTap ? TAP_CLICK_WITHIN_MS : 0)
+      return
+    }
+    const due = clickDue.get(e.pointerId)
+    if (due?.press.couldTap && !overlaps(due.press.target, e.target)) waitForClick(e.pointerId, due.press, 0)
+  }
+  // On iOS the second click of a double tap does not carry its touch's pointerId,
+  // and older Safari sends none, so a click no press owns ends every touch's wait.
+  const endAtClick = (e: MouseEvent) => {
+    const owned = e instanceof PointerEvent && clickDue.has(e.pointerId) ? [e.pointerId] : null
+    const ended = owned ?? [...clickDue].filter(([, { press }]) => press.couldTap).map(([pointerId]) => pointerId)
+    for (const pointerId of ended) forgetClick(pointerId)
+    if (ended.length > 0) win.setTimeout(finish, 0)
   }
   const isUserInput = (e: PointerEvent) => e.isTrusted || isRelayed(e)
   root.addEventListener('pointerdown', (e) => {
     if (!isUserInput(e)) return
-    clickDue.delete(e.pointerId)
-    down.add(e.pointerId)
+    forgetClick(e.pointerId)
+    down.set(e.pointerId, heldPress(e))
   }, options)
   // The pointer gates stop a claimed pointer's events at the document, so the
   // listeners that end a press sit on the window, which hears them first.
   win.addEventListener('pointerup', (e) => {
-    if (isUserInput(e)) end(e.pointerId, true)
+    if (isUserInput(e)) release(e)
   }, options)
   win.addEventListener('click', (e) => {
-    if (e.isTrusted && e instanceof PointerEvent) clickDue.delete(e.pointerId)
+    if (e.isTrusted) endAtClick(e)
   }, options)
   win.addEventListener('pointercancel', (e) => {
-    if (isUserInput(e)) end(e.pointerId, false)
+    if (!isUserInput(e)) return
+    const due = clickDue.get(e.pointerId)
+    if (due) waitForClick(e.pointerId, due.press, 0)
+    endWithoutClick(e.pointerId)
   }, options)
   win.addEventListener('pointermove', (e) => {
-    if (e.isTrusted && e.buttons === 0) end(e.pointerId, false)
+    if (!e.isTrusted) return
+    if (e.buttons === 0) endWithoutClick(e.pointerId)
+    else down.get(e.pointerId)?.couldTap?.(e)
   }, options)
   win.addEventListener('blur', (e) => {
     if (e.target === win) endAll()
@@ -104,7 +164,7 @@ export function watchContentPress(root: HTMLElement, released?: () => void): Con
     stop: () => {
       subscriptions.abort()
       down.clear()
-      clickDue.clear()
+      for (const pointerId of [...clickDue.keys()]) forgetClick(pointerId)
     },
   }
 }

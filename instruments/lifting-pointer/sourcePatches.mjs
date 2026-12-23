@@ -24,7 +24,7 @@ export const sourcePatches = [
         when: (context) => context.fault === 'press-ignores-landing',
       },
       {
-        marker: 'if (e.isTrusted && e instanceof PointerEvent) clickDue.delete(e.pointerId)',
+        marker: 'if (e.isTrusted) endAtClick(e)',
         replacement: '',
         when: (context) => context.fault === 'press-outlasts-click',
       },

@@ -6,7 +6,7 @@
 
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { forwardPointer, trackPointerPlace } from '@munari/core'
-import { SIBLING_BOX, TRIGGER_BOX, box, installForwardFixture, pointerSample, realPointer, root, sibling, trigger, uvOf } from './forwardFixture'
+import { SIBLING_BOX, TRIGGER_BOX, box, installForwardFixture, pointerSample, realClick, realPointer, root, sibling, trigger, uvOf } from './forwardFixture'
 
 installForwardFixture()
 
@@ -34,6 +34,7 @@ function press({ on = TRIGGER_BOX, releasedOn = on, at = 0, x = 0, button = 0 }:
   forwardPointer(root, from.u, from.v, 'down', sample)
   realPointer('pointerup', { at: at + 50, x, button, pointerType })
   forwardPointer(root, to.u, to.v, 'up', sample)
+  if (pointerType === 'touch') realClick()
 }
 const lastHeard = () => heard.filter((entry) => entry.startsWith('click') || entry.startsWith('dblclick')).slice(-2)
 

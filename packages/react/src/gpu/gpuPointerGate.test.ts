@@ -398,7 +398,7 @@ describe('WebGPU pointer gate & reparent handoff', () => {
     const event = (type: string, buttons: number) => {
       const sample = new PointerEvent(type, {
         bubbles: true, cancelable: true, pointerType: 'touch', clientX: 400, clientY: 300, button: 0, buttons,
-        pointerId: 1, isPrimary: true,
+        pointerId: 1, isPrimary: true, detail: type === 'click' ? 1 : 0,
       })
       Object.defineProperty(sample, 'isTrusted', { value: true })
       return sample

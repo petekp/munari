@@ -126,6 +126,13 @@ export function realPointer(type: 'pointerdown' | 'pointermove' | 'pointerup' | 
   document.dispatchEvent(event)
 }
 
+/** The browser's own click, which ends a real tap. */
+export function realClick({ on = document.body, ...init }: PointerEventInit & { on?: Element } = {}) {
+  const click = trusted(new PointerEvent('click', { bubbles: true, cancelable: true, pointerId: 1, pointerType: 'touch', detail: 1, ...init }))
+  on.dispatchEvent(click)
+  return click
+}
+
 // Everything dispatched in tests is synthetic; the arbiter under test keys on
 // `isTrusted`, so trusted events are relayed by shadowing the getter.
 export function trusted<E extends Event>(e: E): E {

@@ -3,9 +3,16 @@ import { useLatest } from './useLatest'
 import { useThree } from '@react-three/fiber'
 import * as THREE from 'three'
 import { isRelayed } from '@munari/core'
+import { TAP_CLICK_WITHIN_MS, followTap } from './tapWait'
 
 export interface CanvasPointerGateProps {
   isTarget: (object: THREE.Object3D) => boolean
+}
+
+interface Claim {
+  readonly down: PointerEvent
+  /** Follows a touch that could still be a tap; null for a mouse or a pen. */
+  readonly couldTap: ReturnType<typeof followTap> | null
 }
 
 const gateRechecks = new WeakMap<HTMLCanvasElement, () => void>()
@@ -49,6 +56,11 @@ export function recheckCanvasGate(canvas: HTMLCanvasElement): void {
  *   press; a click within 8 px of the contact point is swallowed while
  *   the window is open. The window expires (1 s) so a later, unrelated
  *   click at the same spot is not eaten.
+ * - `tapsDue`: after a tap on a target the canvas stays touchable until the
+ *   browser's click. iOS sends no click when the element under the finger
+ *   changes at the release, and the relay presses the content from inside
+ *   that click: 0 of 18 taps got one without this, 15 of 15 with it (iOS
+ *   26.2 Simulator, 2026-12-22, decisions.md #139).
  *
  * Relayed events (`isRelayed`) and this gate's own clones (`routed`) pass
  * untouched — the gate must not re-route what the relay already routed.
@@ -65,11 +77,14 @@ export function CanvasPointerGate({ isTarget }: CanvasPointerGateProps) {
     const priorPointerEvents = canvas.style.pointerEvents
     const raycaster = new THREE.Raycaster()
     const ndc = new THREE.Vector2()
-    const claims = new Map<number, PointerEvent>()
+    const claims = new Map<number, Claim>()
     const routed = new WeakSet<Event>()
     let cachedTargets: THREE.Object3D[] = []
     let clearTargetCacheFrame = 0
     let suppressedClick: { x: number; y: number; until: number } | null = null
+
+    let tapsDue = 0
+    let tapLimit = 0
 
     let lastArm: PointerEvent | null = null
     let recheckFrame = 0
@@ -210,8 +225,28 @@ export function CanvasPointerGate({ isTarget }: CanvasPointerGateProps) {
       events.handlers?.onPointerLeave?.(event)
     }
 
+    const stopTapWait = () => {
+      window.clearTimeout(tapLimit)
+      tapsDue = 0
+    }
+
+    const endTapWait = () => {
+      stopTapWait()
+      if (claims.size === 0) setSolid(false)
+    }
+
+    const waitForTap = () => {
+      window.clearTimeout(tapLimit)
+      tapsDue++
+      tapLimit = window.setTimeout(endTapWait, TAP_CLICK_WITHIN_MS)
+    }
+
     const finishClaim = (pointerId: number, sample?: PointerEvent) => {
+      const claim = claims.get(pointerId)
       claims.delete(pointerId)
+      const releasedOnTarget = sample !== undefined && hitsTarget(sample)
+      const couldTap = sample?.type === 'pointerup' && claim?.couldTap?.(sample) === true
+      if (releasedOnTarget && couldTap) waitForTap()
       if (claims.size !== 0) return
       // The claim is over, not the hover. Dropping r3f's hover here relayed
       // a pointerout that stripped the parked copy's twins under a still
@@ -220,9 +255,10 @@ export function CanvasPointerGate({ isTarget }: CanvasPointerGateProps) {
       // still over a target mesh keeps the canvas solid and replays one buttonless
       // move so hover is re-derived at the release point.
       // A touch has no hover to keep the canvas armed for: armed, it took the
-      // next tap's pointerdown from a control beneath it (2026-12-05).
-      if (sample && hitsTarget(sample)) {
-        setSolid(sample.pointerType !== 'touch')
+      // next tap's pointerdown from a control beneath it (2026-12-05). It stays
+      // armed only until its own click.
+      if (releasedOnTarget) {
+        setSolid(sample.pointerType !== 'touch' || tapsDue > 0)
         routeThroughR3f(sample, 'pointermove')
         return
       }
@@ -231,8 +267,9 @@ export function CanvasPointerGate({ isTarget }: CanvasPointerGateProps) {
     }
 
     const cancelClaims = () => {
-      for (const [, sample] of claims) routeThroughR3f(sample, 'pointercancel')
+      for (const { down } of claims.values()) routeThroughR3f(down, 'pointercancel')
       claims.clear()
+      stopTapWait()
       clearR3fHover()
       setSolid(false)
     }
@@ -245,6 +282,7 @@ export function CanvasPointerGate({ isTarget }: CanvasPointerGateProps) {
         return
       }
       if (event.buttons !== 0 && event.type === 'pointermove') return
+      if (event.pointerType !== 'touch') stopTapWait()
       setSolid(hitsTarget(event))
     }
 
@@ -257,7 +295,10 @@ export function CanvasPointerGate({ isTarget }: CanvasPointerGateProps) {
         if (claims.size === 0) clearR3fHover(event)
         return
       }
-      claims.set(event.pointerId, event)
+      claims.set(event.pointerId, {
+        down: event,
+        couldTap: event.pointerType === 'touch' ? followTap(event) : null,
+      })
       setSolid(true)
       suppressedClick = {
         x: event.clientX,
@@ -276,6 +317,7 @@ export function CanvasPointerGate({ isTarget }: CanvasPointerGateProps) {
     const onClaimed = (event: PointerEvent) => {
       if (isRelayed(event) || routed.has(event) || !claims.has(event.pointerId)) return
       setSolid(true)
+      claims.get(event.pointerId)?.couldTap?.(event)
       // Once claimed, R3F receives one coordinate-correct event regardless
       // of the browser's current hit target. This also keeps a release that
       // occurs off the canvas from stranding the Surface's active pointer.
@@ -297,6 +339,10 @@ export function CanvasPointerGate({ isTarget }: CanvasPointerGateProps) {
       // (measured 2026-08-25: the crystal scene's uncorrected press relayed
       // pointerup and mouseup into the key, then lost the click).
       if (isRelayed(event)) return
+      if (event.isTrusted && tapsDue > 0) {
+        tapsDue--
+        if (tapsDue === 0) endTapWait()
+      }
       const pending = suppressedClick
       if (!pending || performance.now() > pending.until) {
         suppressedClick = null

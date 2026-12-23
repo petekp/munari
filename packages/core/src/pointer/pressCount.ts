@@ -21,7 +21,7 @@ const REPEAT_WITHIN_PX = 5
 // again after three.
 const TAP_REPEAT_WITHIN_MS = 400
 const TAP_REPEAT_WITHIN_PX = 20
-const TAP_SLIDES_WITHIN_PX = 15
+export const TAP_SLIDES_WITHIN_PX = 15
 const TAPS_COUNTED = 3
 
 interface CountedPress {
@@ -73,9 +73,9 @@ export function noteEnd(event: PointerEvent) {
   if (!last.hasSlid) last.upAt = event.timeStamp
 }
 
-/** The count of the real press a relayed one retells: 2 for the second press of a double click. A press no real pointer made counts as 1. */
-export function takePressCount(pointerId: number): number {
-  if (!last?.isOpen || last.pointerId !== pointerId) return 1
+/** The count of the real press a relayed one retells: 2 for the second press of a double click. Null when no real pointer made it. */
+export function takePressCount(pointerId: number): number | null {
+  if (!last?.isOpen || last.pointerId !== pointerId) return null
   last.isOpen = false
   return last.count
 }

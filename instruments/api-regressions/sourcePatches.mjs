@@ -18,10 +18,10 @@ const when = (fault) => (context) => context.fault === fault
 
 export const sourcePatches = [{
   probe: 'api-regressions',
-  file: 'packages/core/src/pointer/forwardEvents.ts',
+  file: 'packages/core/src/pointer/pressMouse.ts',
   edits: [{
-    marker: '    if (press.count === 2) relay(',
-    replacement: '    if (press.count === 0) relay(',
+    marker: '  if (press.count === 2) relay(',
+    replacement: '  if (press.count === 0) relay(',
     when: when('no-dblclick'),
   }],
 }, {

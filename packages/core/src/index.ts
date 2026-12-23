@@ -125,10 +125,10 @@ export {
   deepestElementAt,
   forwardPointer,
   notePointerModality,
-  nudgeSelect,
   trackFocusModality,
   type ForwardResult,
 } from './pointer/forwardEvents'
+export { nudgeSelect } from './pointer/pressMouse'
 export { bridgeHover } from './pointer/landingBridge'
 export { silenceHoverMove, surfaceCursorAt } from './pointer/hoverMirror'
 export { clearPointerState, guardPointerCapture, trackDrag } from './pointer/surfaceDrag'

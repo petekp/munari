@@ -17,6 +17,7 @@ import {
   type PointerMirror,
   type RelayedPress,
   clearSeededActive,
+  lastPointerPlace,
   mirrorOf,
   refCounted,
 } from './pointerMirror'
@@ -32,9 +33,11 @@ import {
   inSurfaceDrag,
   notePointerAt,
 } from './surfaceDrag'
-import { clickFocusingLabel, focusableFrom, focusPressed, holdFocusAgainstRealMousedown } from './pressDefaults'
+import { focusableFrom, holdFocusAgainstRealMousedown } from './pressDefaults'
 import { takePressCount } from './pressCount'
+import { changePressedSelect, relayClick, relayMousedown, relayTap } from './pressMouse'
 import { loadPressText, tellPressText } from './pressText'
+import { keepTap } from './tapClick'
 
 /**
  * Deepest descendant of `root` that accepts the pointer at (x, y) — or null,
@@ -224,8 +227,8 @@ function forwardCancel(
 
 /**
  * The mouse events a real pointer sends around a release. A mouse ends the
- * press it began. A touch sends none until it lifts, and then sends both, only
- * for a tap; a prevented `pointerdown` sends neither.
+ * press it began. A touch a script made sends both once it lifts, only for a tap;
+ * a real one leaves them to `keepRealTap`. A prevented `pointerdown` sends neither.
  */
 function relayMouseRelease(
   root: HTMLElement,
@@ -237,7 +240,7 @@ function relayMouseRelease(
   if (press?.pointerPrevented) return
   if (press?.touch) {
     if (!tapped) return
-    relayMousedown(root, press, init)
+    relayMousedown(root, press, init, deepestElementAt)
   }
   relay(target, new MouseEvent('mouseup', { ...init, detail: press?.count }))
 }
@@ -253,20 +256,14 @@ function forwardRelease(
   if (press) modality = 'pointer'
   endSurfaceDrag(pointer.pointerId)
   relay(target, new PointerEvent('pointerup', init))
-  const clickTarget = press?.button === 0 && pointer.button === 0
+  const clicksNow = press?.button === 0 && pointer.button === 0 && !press.awaitsClick
+  const clickTarget = clicksNow
     ? chainOf(root, target).find((element) => element.contains(press.target))
     : undefined
   relayMouseRelease(root, press, target, init, clickTarget !== undefined)
-  if (press && clickTarget) {
-    const counted = { ...init, detail: press.count }
-    const click = new MouseEvent('click', counted)
-    clickFocusingLabel(clickTarget, () => relay(clickTarget, click))
-    if (press.count === 2) relay(clickTarget, new MouseEvent('dblclick', counted))
-  }
+  if (press && clickTarget) relayClick(press, clickTarget, init)
   clearActive(root, mirror)
-  // The page opens the picker at the down, so a select disabled then stays shut.
-  const pickerOpens = press?.enabledSelect && !press.pointerPrevented && !press.mousedownPrevented
-  if (clickTarget instanceof HTMLSelectElement && pickerOpens) nudgeSelect(clickTarget)
+  if (press && clickTarget) changePressedSelect(press, clickTarget)
   // Departures deferred during the drag unwind now — the order a real
   // capture ends in: the up reaches its target first, then the boundary
   // events fire.
@@ -274,11 +271,43 @@ function forwardRelease(
   return press !== null && focusableFrom(press.target) === document.activeElement
 }
 
-function relayMousedown(root: HTMLElement, press: RelayedPress, init: PointerEventInit & MouseEventInit) {
-  press.mousedownPrevented = !relay(press.target, new MouseEvent('mousedown', { ...init, detail: press.count }))
-  if (press.mousedownPrevented) return
-  focusPressed(press.target)
-  if (press.button === 0) tellPressText('down', press, init, { root, focused: document.activeElement, relay, deepestElementAt })
+/**
+ * Leaves the mouse events of a real touch to the browser's own click. The
+ * content is hit-tested again when that comes, as Chrome does for a tap. Only a
+ * press a real pointer made gets one: a script that calls `forwardPointer`, or
+ * dispatches its events on the canvas, has its click sent at the release.
+ */
+function keepRealTap(root: HTMLElement, press: RelayedPress | null, pointer: ForwardPointerSample, u: number, v: number) {
+  if (!press?.awaitsClick || press.button !== 0 || pointer.button !== 0) return
+  keepTap({
+    pointerId: pointer.pointerId,
+    root,
+    place: lastPointerPlace(),
+    send: () => {
+      const { x, y } = pointIn(root, u, v)
+      const target = deepestElementAt(root, x, y)
+      if (!target) return
+      modality = 'pointer'
+      relayTap(root, press, target, pointerInit(pointer, x, y), deepestElementAt)
+    },
+  })
+}
+
+function pressOn(target: Element, { pointerId, button, pointerType }: ForwardPointerSample): RelayedPress {
+  const realCount = takePressCount(pointerId)
+  const touch = pointerType === 'touch'
+  return {
+    target,
+    pointerId,
+    button,
+    count: realCount ?? 1,
+    touch,
+    awaitsClick: touch && realCount !== null,
+    pointerPrevented: false,
+    mousedownPrevented: false,
+    // Read before the handlers: a select enabled during the press stays shut.
+    enabledSelect: target.closest('select:not(:disabled)') !== null,
+  }
 }
 
 /** The down of a press: its events, and the focus and caret its `mousedown` moves. */
@@ -290,7 +319,7 @@ function forwardDown(
   holdFocusAgainstRealMousedown()
   press.pointerPrevented = !relay(press.target, new PointerEvent('pointerdown', init))
   if (press.pointerPrevented || press.touch) return
-  relayMousedown(root, press, init)
+  relayMousedown(root, press, init, deepestElementAt)
 }
 
 /**
@@ -326,6 +355,11 @@ function forwardHeld(
   clearPointerState(root)
   flushPendingClears()
   return { target: held, focused: false }
+}
+
+function pointIn(root: HTMLElement, u: number, v: number) {
+  const rect = root.getBoundingClientRect()
+  return { x: rect.left + u * rect.width, y: rect.top + (1 - v) * rect.height }
 }
 
 /**
@@ -367,9 +401,7 @@ export function forwardPointer(
     !inSurfaceDrag(pointer.pointerId)
   )
     return null
-  const rect = root.getBoundingClientRect()
-  const x = rect.left + u * rect.width
-  const y = rect.top + (1 - v) * rect.height
+  const { x, y } = pointIn(root, u, v)
   const target = deepestElementAt(root, x, y)
   const mirror = mirrorOf(root)
   if (
@@ -418,43 +450,13 @@ export function forwardPointer(
     updateHover(root, target, init)
     clearSeededActive(root)
     swapChainAttr(root, null, target, ACTIVE_ATTR)
-    const press: RelayedPress = {
-      target,
-      pointerId: pointer.pointerId,
-      button: pointer.button,
-      count: takePressCount(pointer.pointerId),
-      touch: pointer.pointerType === 'touch',
-      pointerPrevented: false,
-      mousedownPrevented: false,
-      // Read before the handlers: a select enabled during the press stays shut.
-      enabledSelect: target.closest('select:not(:disabled)') !== null,
-    }
-    mirror.active = press
-    forwardDown(root, press, init)
+    mirror.active = pressOn(target, pointer)
+    forwardDown(root, mirror.active, init)
   } else {
+    const press = mirror.active
     focused = forwardRelease(root, mirror, target, init, pointer)
+    keepRealTap(root, press, pointer, u, v)
   }
 
   return { target, focused }
-}
-
-/**
- * Checkboxes/radios toggle via real activation behavior on click; synthetic
- * clicks handle them, but selects need help: a synthetic click can't open a
- * native dropdown picker. Instead we cycle the value — good enough to prove
- * state flows; a real library would render its own popover surface.
- */
-export function nudgeSelect(el: HTMLSelectElement) {
-  if (el.disabled || el.matches(':disabled') || el.options.length === 0) return
-  const count = el.options.length
-  const current = el.selectedIndex
-  for (let offset = 1; offset <= count; offset++) {
-    const index = (Math.max(0, current) + offset) % count
-    const option = el.options[index]
-    if (!option || option.disabled || option.matches(':disabled')) continue
-    if (index === current) return
-    el.selectedIndex = index
-    relay(el, new Event('change', { bubbles: true }))
-    return
-  }
 }

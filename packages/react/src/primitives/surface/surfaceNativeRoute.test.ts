@@ -23,12 +23,11 @@ import { deformSurfaceGeometry } from './surfaceDeform'
 import { registerHostSpace } from './surfaceHostSpace'
 import {
   createSurfaceRoute,
-  registerSurfacePlane,
   materialIsDoubleSided,
-  presentsUnitPlane,
   type SurfaceRouteRelayDuties,
   type SurfaceRouteStep,
 } from './surfaceNativeRoute'
+import { presentsUnitPlane, registerSurfacePlane } from './surfacePlane'
 
 const CONTENT_W = 320
 const CONTENT_H = 200

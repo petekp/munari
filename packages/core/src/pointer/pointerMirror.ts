@@ -9,6 +9,7 @@
 // relayed events against those mirrors.
 
 import { noteEnd, noteMove, notePress } from './pressCount'
+import { forgetTaps, noteLaterPress, sendTap, stopAnsweredClick } from './tapClick'
 import { ACTIVE_ATTR, HOVER_ATTR, swapChainAttr } from './twins'
 
 /**
@@ -42,6 +43,8 @@ export interface RelayedPress {
   count: number
   /** A touch sends its mouse events after it lifts. */
   touch: boolean
+  /** A real touch, whose mouse events wait for the browser's own click. */
+  awaitsClick: boolean
   /** A handler prevented `pointerdown`, which withholds the press's mouse events. */
   pointerPrevented: boolean
   /** A handler prevented `mousedown`, which keeps focus and a `<select>`'s value. */
@@ -185,8 +188,10 @@ export const trackPointerPlace: () => () => void = refCounted(() => {
   const onPoint = (e: PointerEvent) => {
     if (!e.isTrusted) return
     pointerPlace = { x: e.clientX, y: e.clientY, sample: pointerSampleOf(e) }
-    if (e.type === 'pointerdown') notePress(e)
-    else if (e.type === 'pointerup') noteEnd(e)
+    if (e.type === 'pointerdown') {
+      noteLaterPress(e)
+      notePress(e)
+    } else if (e.type === 'pointerup') noteEnd(e)
     else noteMove(e)
   }
   // A pointerout with no relatedTarget is the pointer leaving the
@@ -207,12 +212,17 @@ export const trackPointerPlace: () => () => void = refCounted(() => {
   window.addEventListener('pointerup', onPoint, true)
   window.addEventListener('pointercancel', onCancel, true)
   window.addEventListener('pointerout', onOut, true)
+  window.addEventListener('click', sendTap, true)
+  document.addEventListener('click', stopAnsweredClick, true)
   return () => {
     window.removeEventListener('pointermove', onPoint, true)
     window.removeEventListener('pointerdown', onPoint, true)
     window.removeEventListener('pointerup', onPoint, true)
     window.removeEventListener('pointercancel', onCancel, true)
     window.removeEventListener('pointerout', onOut, true)
+    window.removeEventListener('click', sendTap, true)
+    document.removeEventListener('click', stopAnsweredClick, true)
+    forgetTaps()
     pointerPlace = null
   }
 })

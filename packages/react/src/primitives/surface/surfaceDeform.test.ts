@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import * as THREE from 'three'
 import { deformSurfaceGeometry } from './surfaceDeform'
-import { presentsUnitPlane, registerSurfacePlane } from './surfaceNativeRoute'
+import { presentsUnitPlane, registerSurfacePlane } from './surfacePlane'
 
 const W = 300
 const H = 352

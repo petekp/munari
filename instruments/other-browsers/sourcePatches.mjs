@@ -16,7 +16,7 @@ export const sourcePatches = [
   },
   {
     probe: 'other-browsers',
-    file: 'packages/core/src/pointer/forwardEvents.ts',
+    file: 'packages/core/src/pointer/pressMouse.ts',
     edits: [
       {
         marker: 'clickFocusingLabel(clickTarget, () => relay(clickTarget, click))',

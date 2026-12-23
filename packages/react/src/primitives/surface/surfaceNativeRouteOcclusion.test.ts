@@ -6,10 +6,10 @@ import { surfaceHitRegion } from './surfaceHitRegion'
 import { markSurfaceMesh } from './surfaceOcclusion'
 import {
   createSurfaceRoute,
-  registerSurfacePlane,
   type SurfaceRouteRelayDuties,
   type SurfaceRouteStep,
 } from './surfaceNativeRoute'
+import { registerSurfacePlane } from './surfacePlane'
 
 const CONTENT_W = 320
 const CONTENT_H = 200
