@@ -26,6 +26,8 @@
 //   structure   list | rows     puts the Surface among siblings in place of the form: `list` wraps the second
 //                               item of an ordered list, which holds a nested list, whose outside marker and
 //                               the numbers after it the page draws; `rows` wraps the second of four rows striped by their position
+//   styledById  1               shows a card whose rules name only ids, a control's name and a label's for,
+//                               which a copy drops (decisions.md #144)
 // `handoffFixture.animate(false)` removes the bar's animation and `animate(true)` restores it, so a
 // probe can lift the same content with and without an animation in one page (probe:lift-latency).
 
@@ -58,6 +60,18 @@ const motion = params.get('motion') === '1'
 const live = params.get('live') === '1'
 const ancestorShift = Number(params.get('shift') ?? '0')
 const structure = params.get('structure')
+const styledById = params.get('styledById') === '1'
+const idCss = !styledById ? '' : `
+  #form { width: 340px; box-sizing: border-box; padding: 14px 16px; border: 2px solid #b35900; background: #fff4e0; color: #123; font-family: Georgia, serif; }
+  #title { margin: 0 0 8px; font-size: 22px; line-height: 28px; color: #b00020; }
+  #form button { display: block; width: 200px; height: 44px; margin: 8px 0; border: 0; font-size: 16px; background: #1d6fe0; color: #fff; }
+  label[for="city"] { display: block; margin-bottom: 6px; color: #0a7a35; }
+  input[name="city"] { display: block; box-sizing: border-box; width: 240px; height: 36px; border: 3px solid #7a0a6a; font-size: 15px; background: #fdf; color: #307; }
+  #note { margin: 8px 0; padding: 6px; background: #dff0ff; }
+  #note::before { content: 'Note: '; color: #b00020; }
+  #form li:not(#active) { color: #999; }
+  .hf-flagged:has(#flag) { background: #cfc; }
+`
 if (structure !== null && structure !== 'list' && structure !== 'rows') throw new Error(`Unknown structure ${structure}`)
 const canvasId = 'handoff-fidelity'
 
@@ -86,10 +100,21 @@ const css = `
   .hf-list li { padding: 4px 0; }
   .hf-rows { width: 340px; font: 15px/1.4 sans-serif; color: #111; }
   .hf-row { padding: 6px 10px; }
+  ${idCss}
   .hf-rows > :nth-child(even) .hf-row, .hf-rows > .hf-row:nth-child(even) { background: #dfe8f7; }
 `
 
-const form = (
+const form = styledById ? (
+  <div id="form">
+    <h3 id="title">City card</h3>
+    <label htmlFor="city">City</label>
+    <input name="city" id="city" defaultValue="Lisbon" autoComplete="off" />
+    <button type="button">Save</button>
+    <p id="note">Styled by the page.</p>
+    <ul><li id="active">Active</li><li>Other</li></ul>
+    <div className="hf-flagged"><i id="flag">Flagged</i></div>
+  </div>
+) : (
   <div className="hf-form" id="form">
     <label htmlFor="email">Email address</label>
     <input id="email" type="email" autoComplete="off" defaultValue="ada@example.com" />

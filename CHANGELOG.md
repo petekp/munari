@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+### Fixed
+
+- Content styled by `id`, or by a control's `name`, looks the same in the scene
+  and through a lift and a landing as on the page. Rules such as `#card button`
+  and `input[name="city"]` used to miss the scene's copy. While such content is
+  mounted, Munari adds selectors to those rules in memory, so DevTools shows them
+  longer. A stylesheet from another origin needs CORS headers, and development
+  warns when one has none.
+
 ## 0.9.0 — 2026-12-23
 
 **A press on text in the scene places the caret, and dragging or double-clicking

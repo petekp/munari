@@ -113,6 +113,8 @@ export const fixtureLayouts = [
   // that the page counts renumbers the items after it. rows wraps one of four
   // rows striped by their position among the list's children, so the scene
   // must draw the row under the same ancestors the page does.
+  // styled-id styles the content only by id, name and for (decisions.md #144).
+  { name: 'styled-id', query: { styledById: '1' }, steps: fixtureSteps.filter(step => step.name === 'plain') },
   { name: 'list', query: { structure: 'list' }, include: ['#list'], steps: fixtureSteps.filter(step => step.name === 'plain') },
   { name: 'rows', query: { structure: 'rows' }, include: ['#list'], steps: fixtureSteps.filter(step => step.name === 'plain') },
 ]

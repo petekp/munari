@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { afterEach, expect, test } from 'vitest'
-import { createVisualCopy } from './domSnapshot'
+import { createVisualCopy } from './visualCopy'
 import { buildElementCopy } from './elementCopy'
 import { installCopy } from './installCopy'
 import { installHeldCopy, snapshotPageContent } from './surface/surfacePageSnapshot'

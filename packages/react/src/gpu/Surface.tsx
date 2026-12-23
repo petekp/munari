@@ -7,6 +7,7 @@
 import { useCallback, useMemo, useRef, useState } from 'react'
 import { useRevealMember } from './surfaceRevealContext'
 import { renderSurfacePortal } from './surfacePortal'
+import { holdCopiedNames } from '../primitives/copiedNameHold'
 import { usePageTargetAttachment } from '../primitives/pageTarget'
 import { observeElementSize } from '../primitives/surface/untransformedBox'
 import { finishBody } from '../primitives/surface/surfaceBody'
@@ -262,6 +263,21 @@ export function useSurfaceView<TUniforms = Record<string, never>>({
     drewInSceneRef.current = drawInScene
     if (drawModeChanged) surface.restartFromPage()
   }, [surface, drawInScene])
+
+  // At mount, so the code that styles a copy by id and name has loaded before a lift needs it.
+  useIsoEffect(() => {
+    if (copy || !exclusive || !liveRoot) return
+    const names = holdCopiedNames(liveRoot, () => {
+      if (captureRoot) surface.engine?.syncLiftingSnapshot(liveRoot, captureRoot, surface.hold, surface.source)
+      surface.requestPresentation()
+    })
+    surface.hold.names = names
+    names.update()
+    return () => {
+      surface.hold.names = null
+      names.release()
+    }
+  }, [surface, copy, exclusive, liveRoot, captureRoot])
 
   useIsoEffect(() => {
     surface.requestPresentation()

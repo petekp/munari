@@ -104,7 +104,7 @@ describe('/gpu Surface texture handle', () => {
       configurable: true,
       value(this: Element, options?: { subtree?: boolean }) {
         const elements = options?.subtree ? [this, ...this.querySelectorAll('*')] : [this]
-        return elements.some(element => element.id === 'moving-bar') ? [slide] : []
+        return elements.some(element => element.className === 'moving-bar') ? [slide] : []
       },
     })
     Object.defineProperty(document, 'timeline', { configurable: true, value: timeline })
@@ -128,7 +128,7 @@ describe('/gpu Surface texture handle', () => {
       root.render(createElement(
         Surface,
         { canvasId, size: [200, 120], drawInScene: false, refresh: 'live', inScene, textureRef: texture },
-        createElement('div', null, createElement('span', { id: 'moving-bar' })),
+        createElement('div', null, createElement('span', { className: 'moving-bar' })),
       ))
     })
     try {

@@ -23,6 +23,7 @@ import { dockCaptureHost, matchingRuntime } from './surface/surfaceCaptureDock'
 import { useCopyCounterBalance } from './surface/useCopyCounterBalance'
 import { useViewCallbacks } from './surface/surfaceViewCallbacks'
 import { usePageTargetAttachment } from './pageTarget'
+import type { CopiedNameHold } from './copiedNameHold'
 import { useCaptureSupport } from './surface/surfaceSupport'
 import {
   SurfaceContentContext,
@@ -38,7 +39,7 @@ import { surfaceChromeElement } from './surface/surfaceChromeElement'
 import { markSourceRoot } from './surface/surfaceElementParts'
 import { validateSurfaceSize } from './surface/surfaceSize'
 import { watchSurfacePlacement } from './surface/surfacePlacement'
-import { watchPageCopyChanges } from './surface/pageCopyChanges'
+import { usePageCopySync } from './surface/usePageCopySync'
 import { claimSourcePointer, releaseSourcePointer } from './surface/surfacePointerOwnership'
 import { registerHostSpace, hostSpace, boxInHostSpace } from './surface/surfaceHostSpace'
 import { SurfaceElement } from './surface/SurfaceElement'
@@ -47,7 +48,7 @@ import { rideTransform, slotMagnification } from './surface/surfaceRideBox'
 import { moveRetained } from './retainedMove'
 import { useContentPress } from './surface/surfaceContentPress'
 import { useLiveNodeRecheck } from './surface/surfaceLiveNodeRecheck'
-import { installHeldCopy, prepareLiveCapture, rebuildPlaceholder, type PlaceholderCopy, snapshotPageContent as snapshot, sourceNeedsLiveNode, unsupportedSnapshot, liveRootRelocation } from './surface/surfacePageSnapshot'
+import { installHeldCopy, prepareLiveCapture, type PlaceholderCopy, snapshotPageContent as snapshot, sourceNeedsLiveNode, unsupportedSnapshot, liveRootRelocation } from './surface/surfacePageSnapshot'
 import { readSurfaceDevicePixelRatio } from './surface/surfaceDevicePixelRatio'
 import type { SurfaceRefusalCode } from './surface/surfaceStatus'
 
@@ -55,13 +56,13 @@ function SurfaceRoot({ inScene, surface, canvasId, name, finish, loading = 'eage
   const own = useSurfaceHandle(name)
   const handle = surface ?? own
   const browserSupported = useCaptureSupport()
-  const [reason, reportSupport] = usePartRefusals()
+  const [reason, reportSupport, preparing] = usePartRefusals()
   const lazy = loading === 'lazy'
   // Latched: a lazy Surface that has started preparing keeps what it built.
   const [near, setNear] = useState(false)
   const reportNear = useCallback(() => setNear(true), [])
   const deferred = lazy && !near
-  const canEnter = inScene && !deferred && browserSupported && !reason
+  const canEnter = inScene && !deferred && browserSupported && !reason && !preparing
   const callbacks = useViewCallbacks(controls)
   const context = useMemo(() => ({ handle, canEnter, lazy, reportSupport, reportNear }), [handle, canEnter, lazy, reportSupport, reportNear])
   useSurfaceLoading(surfaceStoreOf(handle), { inScene, deferred, browserSupported, reason })
@@ -78,7 +79,9 @@ function SurfaceHTML({ children, part: partId = DEFAULT_PART, size, resolution, 
   const store = surfaceStoreOf(handle)
   useDeclarePagePresentation(controllerActive, store)
   const [reason, setReason] = useState<SurfaceRefusalCode | null>(null)
-  const blocked = usePartSupport(root.reportSupport, partId, live, liveFallback, reason)
+  // The page keeps the content until its rules can style the copy a lift shows.
+  const [preparing, setPreparing] = useState(false)
+  const blocked = usePartSupport(root.reportSupport, partId, live, liveFallback, reason, preparing)
   const [captureRoot,setCaptureRoot] = useState<HTMLElement|null>(null)
   const [liveRoot,setLiveRoot] = useState<HTMLElement|null>(null)
   useLayoutEffect(()=>{const root=markSourceRoot(document.createElement(Tag));root.style.display='block';setCaptureRoot(root)},[Tag])
@@ -103,6 +106,7 @@ function SurfaceHTML({ children, part: partId = DEFAULT_PART, size, resolution, 
   // What the capture root already holds, so an unchanged rebuild is dropped
   // before it reaches the source (`snapshot`).
   const heldKey = useRef<string | null>(null)
+  const names = useRef<CopiedNameHold | null>(null)
   const refreshContentRef = useRef<(() => void) | null>(null)
   const refreshContent = useCallback(() => refreshContentRef.current?.(), [])
   const pageDensityKey = -1 // Scene LOD keys are nonnegative; the retained page has one owner.
@@ -190,6 +194,7 @@ function SurfaceHTML({ children, part: partId = DEFAULT_PART, size, resolution, 
     if (captured) captureRoot.removeAttribute('aria-hidden')
     else captureRoot.setAttribute('aria-hidden', 'true')
     if (relocation === 'entering') {
+      names.current?.update()
       placeholder.current = prepareLiveCapture(liveRoot, holder, captureRoot)
       // Explicit, not left to the source's own observer: a source that is
       // not live follows only what the user did to the content, and the
@@ -238,34 +243,7 @@ function SurfaceHTML({ children, part: partId = DEFAULT_PART, size, resolution, 
     sync()
     return () => { unsubscribe(); stop?.() }
   }, [page, desired, store, moveRef, pageContent, marker])
-  useLayoutEffect(() => {
-    if (!page || !liveRoot || !captureRoot) return
-    const sync = (force: boolean, scrolled = false) => {
-      const unsupported = unsupportedSnapshot(liveRoot)
-      setReason(unsupported)
-      if (liveRoot.parentElement === page) {
-        const held = snapshot(liveRoot, unsupported)
-        if (!force && held.key === heldKey.current) return
-        heldKey.current = held.key
-        // A source that is not `live` declines a paint unless one is owed
-        // (htmlInCanvas.ts onpaint), so installing the copy does not
-        // capture it; useSurfaceRefresh() or input does.
-        installHeldCopy(liveRoot, captureRoot, held)
-      } else if (placeholder.current && !scrolled) placeholder.current = rebuildPlaceholder(liveRoot, placeholder.current, unsupported, force)
-    }
-    // The key describes the copy installed in the previous capture root. A
-    // remount under `<Activity>` builds a new, empty root, so install again.
-    heldKey.current = null
-    const changed = (scrolled?: boolean) => sync(false, scrolled)
-    const refreshed = () => sync(true)
-    refreshContentRef.current = refreshed
-    changed()
-    const stopWatching = watchPageCopyChanges(liveRoot, changed)
-    return () => {
-      if (refreshContentRef.current === refreshed) refreshContentRef.current = null
-      stopWatching()
-    }
-  }, [page, liveRoot, captureRoot])
+  usePageCopySync({ page, liveRoot, captureRoot, placeholder, heldKey, refreshContentRef, names, setReason, setPreparing })
   const releaseContent = useCallback(() => {
     const holder = pageRef.current
     if (holder) returnToHolder(holder)

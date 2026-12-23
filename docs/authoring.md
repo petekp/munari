@@ -252,14 +252,25 @@ for masks first. Utility frameworks reach for masks in ordinary places
 layer rather than per component — `apps/lab/src/shadcn.css` shows the
 shape of that.
 
-## Style content by class, not by id
+## Which rules by id or name miss the scene
 
 Some pictures of a Surface come from a copy of its content. So that the copy
 cannot act on the live page, Munari removes every `id` from it and empties
-`for`, `form` and a control's `name`. A rule such as `#card { width: 400px }` or
-`input[name="city"]` then misses the copy, which can draw at the wrong size or
-cut off. Use a class or a `data-` attribute in every rule that styles the
-content.
+`for`, `form` and a control's `name`. It then extends the page's own rules to
+match the copy, so `#card { width: 400px }` and `input[name="city"]` style the
+scene as they style the page (decisions.md #144). Use a class where a rule
+cannot be extended:
+
+- in a stylesheet from another origin served without CORS headers, which the
+  page cannot read. In development Munari warns once for each, with its
+  address. One with only font rules needs no change
+- in a test for an empty name, such as `[name=""]`, which every control in the
+  copy passes
+
+A rule that a script adds to a stylesheet with `insertRule()` or
+`replaceSync()` reaches the copy when the content is next copied, on its next
+change or lift. One inserted inside an existing `@media` or `@layer` block can
+miss it.
 
 ## Pointer and focus state needs attribute twins
 
@@ -305,9 +316,7 @@ settings. Set `style.pointerEvents` for an explicit override.
 
 A page-to-scene Surface stays on the page if a control has an explicit
 `form` attribute, belongs to a form outside the Surface, or is a named radio
-outside any form. Copies empty the `name` of controls, `details`, `a`, `img`,
-`form` and `map`, so style them by class: `input[name="email"]` misses the
-copy.
+outside any form.
 
 This complete form can lift with its Surface.
 

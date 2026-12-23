@@ -80,8 +80,10 @@ export function exclusiveContentRefusal(
     state.video?.cancel()
     return videoRefusal
   }
-  if (state.video) return state.video.refusal(pageHeld, pageHeld ? slotCaptureScale(props) : 1)
-  if (kind === 'plain') return null
+  // The page keeps showing the content until its rules can style the copy a lift shows.
+  const unstyled = pageHeld && state.names?.update() ? 'preparing' : null
+  if (state.video) return state.video.refusal(pageHeld, pageHeld ? slotCaptureScale(props) : 1) ?? unstyled
+  if (kind === 'plain') return unstyled
   return state.videoLoadFailed ? 'video-preparation-unavailable' : 'preparing'
 }
 

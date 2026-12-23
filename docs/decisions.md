@@ -2,7 +2,7 @@
 
 The rules that govern Munari today, by area. A measured rule keeps the number that justifies it. Terms follow [CONTEXT.md](../CONTEXT.md).
 
-Code cites a rule as `decisions.md #N`, and this index maps it to its file. Numbers are never reused. A new decision takes the next free number, #144, in its area's file, and a row here.
+Code cites a rule as `decisions.md #N`, and this index maps it to its file. Numbers are never reused. A new decision takes the next free number, #145, in its area's file, and a row here.
 
 Changing a rule needs evidence and changes to its owning tests (#2). Browser facts live in [platform.md](platform.md).
 
@@ -87,13 +87,13 @@ Changing a rule needs evidence and changes to its owning tests (#2). Browser fac
 | <a id="37"></a>[#37](decisions/project.md#37) | A kernel law needs a caller, and a declared part needs a presenter |
 | <a id="38"></a>[#38](decisions/project.md#38) | Agent tooling uses the existing owners and states its limits |
 | <a id="39"></a>[#39](decisions/input.md#39) | One pure law picks the pointer route, and one pose feeds both routes |
-| <a id="40"></a>#40 | Retired: removed; replaced by the current Surface API in #43, with its wait warning in #42 |
+| <a id="40"></a>#40 | Retired: replaced by the Surface API in #43; its wait warning is in #42 |
 | <a id="41"></a>#41 | Retired: merged into [#43](decisions/surface.md#43); its postcard budgets live in `instruments/api-all-demos/README.md` |
 | <a id="42"></a>[#42](decisions/surface.md#42) | Placement, renderer loss and routing follow the actual canvas and source |
 | <a id="43"></a>[#43](decisions/surface.md#43) | Surface is one live HTML component with explicit parts |
 | <a id="44"></a>[#44](decisions/density.md#44) | Native text clarity is the default |
 | <a id="45"></a>[#45](decisions/surface.md#45) | Retained content keeps React ownership and clips like the page |
-| <a id="46"></a>#46 | Retired: removed; it recorded an open question and decided nothing |
+| <a id="46"></a>#46 | Retired: removed |
 | <a id="47"></a>#47 | Retired: merged into [#43](decisions/surface.md#43) |
 | <a id="48"></a>[#48](decisions/capture.md#48) | Resize invalidation, lit sampling and release velocity |
 | <a id="49"></a>#49 | Retired: removed; `AGENTS.md` and `docs/README.md` state its rule |
@@ -106,7 +106,7 @@ Changing a rule needs evidence and changes to its owning tests (#2). Browser fac
 | <a id="56"></a>[#56](decisions/lab.md#56) | The headline demonstrates HTML, 3D and shaders |
 | <a id="57"></a>[#57](decisions/lab.md#57) | The Light demo reveals together and falls back to native after four visible seconds |
 | <a id="58"></a>#58 | Retired: merged into [#57](decisions/lab.md#57) |
-| <a id="59"></a>#59 | Retired: removed; demos no longer render inside the site document (#75) |
+| <a id="59"></a>#59 | Retired: demos no longer render inside the site document (#75) |
 | <a id="60"></a>[#60](decisions/capture-pacing.md#60) | Capture is an engine, and the binding never asks which one |
 | <a id="61"></a>[#61](decisions/handoff.md#61) | A handoff works without `moveBefore` |
 | <a id="62"></a>[#62](decisions/capture-pacing.md#62) | snapDOM pays for fonts once and paces a live source by a period |
@@ -154,7 +154,7 @@ Changing a rule needs evidence and changes to its owning tests (#2). Browser fac
 | <a id="104"></a>[#104](decisions/fidelity-tolerances.md#104) | gate:handoff-fidelity accepts two levels on rotated or scaled content a case names |
 | <a id="105"></a>[#105](decisions/capture.md#105) | gate:input-regions accepts one level where the field sits in a translucent group |
 | <a id="106"></a>[#106](decisions/fidelity-allowances.md#106) | gate:handoff-fidelity allows one pixel on genie's snapDOM landing at DPR 2 |
-| <a id="107"></a>#107 | Retired: removed; the discard floor of [#119](decisions/capture.md#119) took the one-level difference it allowed to 0 px |
+| <a id="107"></a>#107 | Retired: the discard floor of [#119](decisions/capture.md#119) took its difference to 0 px |
 | <a id="108"></a>[#108](decisions/reveal.md#108) | A section's Surfaces enter on one frame, and a keyed section can keep what it replaces |
 | <a id="109"></a>[#109](decisions/surface-mesh.md#109) | A `/gpu` Surface's segments can place their cuts, and a rebuilt plane keeps the scene's shape |
 | <a id="110"></a>[#110](decisions/fidelity.md#110) | A `/gpu` lifting copy shows a text field's selection as Chrome paints it |
@@ -191,3 +191,4 @@ Changing a rule needs evidence and changes to its owning tests (#2). Browser fac
 | <a id="141"></a>[#141](decisions/caret.md#141) | A relayed press selects the text a real press selects |
 | <a id="142"></a>[#142](decisions/caret.md#142) | A relayed press carries the count of the real press |
 | <a id="143"></a>[#143](decisions/capture.md#143) | A refreshed copy is updated in place |
+| <a id="144"></a>[#144](decisions/capture.md#144) | The page's rules by id and name also match a copy |

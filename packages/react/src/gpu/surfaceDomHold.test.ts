@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { makeCrossingTestCapture } from './surfaceCrossingTestEngine'
-import { reparentLiveDom } from './surfaceDomHold'
+import { reparentLiveDom, syncLiftingSnapshot } from './surfaceDomHold'
 import { createSurfaceHoldState } from './surfaceResources'
 
 const animationsOf = new WeakMap<Element, FakeAnimation[]>()
@@ -139,5 +139,29 @@ describe('the /gpu lifting copy selection', () => {
     const { drawn, copy } = liftSelected(false)
     expect(copy?.textContent).toBe('Selected words')
     expect(drawn).toEqual([])
+  })
+})
+
+describe('the /gpu lifting copy while the rules that style it load', () => {
+  it('keeps the copy in use until they have loaded, then takes the new content', () => {
+    const pageNode = document.createElement('div')
+    const captureRoot = document.createElement('div')
+    const liveNode = document.createElement('p')
+    liveNode.textContent = 'Styled by class'
+    pageNode.append(liveNode)
+    document.body.append(pageNode, captureRoot)
+    const state = createSurfaceHoldState()
+    let loading = false
+    state.names = { update: () => loading, release() {} }
+    reparentLiveDom(liveNode, pageNode, captureRoot, true, { page: true, gl: true }, true, state, null, { live: false, shownReadAt: null })
+
+    loading = true
+    liveNode.textContent = 'Styled by id'
+    syncLiftingSnapshot(liveNode, captureRoot, state, null)
+    expect(captureRoot.textContent).toBe('Styled by class')
+
+    loading = false
+    syncLiftingSnapshot(liveNode, captureRoot, state, null)
+    expect(captureRoot.textContent).toBe('Styled by id')
   })
 })

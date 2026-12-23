@@ -23,7 +23,7 @@
 // time; this module owns where the content is and the animations it paused.
 
 import { crossingDraws, holdMotion, releaseMotion, rewindMotion, setSurfaceHeld, type CrossingPhase, type DomTextureSource } from '@munari/core'
-import { createVisualCopy, snapshotSubtreeKind } from '../primitives/domSnapshot'
+import { buildVisualCopy, snapshotSubtreeKind } from '../primitives/domSnapshot'
 import { moveRetained } from '../primitives/retainedMove'
 import { watchContentPress } from '../primitives/surface/surfaceContentPress'
 import type { GpuHost } from './host'
@@ -147,7 +147,9 @@ function installLiftingSnapshot(
 ): void {
   const kind = snapshotSubtreeKind(liveNode)
   if (kind !== 'plain' && (kind !== 'video' || !state.video)) return
-  const copy = state.video ? state.video.copy(source) : createVisualCopy(liveNode)
+  // While the rules' code loads, the copy on show is right and a new one would not be.
+  if (state.names?.update() && state.captureSnapshot) return
+  const copy = state.video ? state.video.copy(source) : buildVisualCopy(liveNode)
   if (!copy || copy.refused !== undefined) return
   const installed = copy.installIn(captureRoot)
   if (!state.video && source?.drawsBrowserPaint) mirrorSelectionOnCopy(liveNode, installed)

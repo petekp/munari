@@ -107,3 +107,32 @@ An updated copy must paint like a fresh one. A fresh copy has no earlier style t
 Two alternatives failed on the iOS 26.2 Simulator. An `inert` copy still lost the click, 0 of 5. A `visibility: hidden` copy captured blank, and a child with `visibility: visible` still lost the click.
 
 What this leaves: a control that newly appears during a tap still costs that tap its click, which WebKit does without Munari too. The page's hidden placeholder, rebuilt while the scene holds the content, is still replaced whole. `/gpu` copies and a physical iPhone were not measured.
+
+<a id="144"></a>
+
+## #144 — The page's rules by id and name also match a copy
+
+A copy drops every `id`, `for` and `form`, and a control's `name`, so that it cannot act on the live page. The page's rules that name those values then missed it. On an id-styled form the lift differed from the page on 413,003 px and the landing on 260,896, and the line below the form moved 102 px (m2, Chrome 159, DPR 2, 2026-12-23).
+
+The copy keeps each dropped value in `data-munari-id`, `-name`, `-for` or `-form`. While a Surface holds content with such a value, Munari extends the page's rules that name it, in memory: `#card button` becomes `#card button, :where([data-munari-id=card]):not(#card) button`. The added selector has the author's specificity, so the cascade keeps its order. An attribute test is matched in place, as `:is([name="city"],[data-munari-name="city"])`. Rules that match a pattern of values, such as `[id^=card-]`, are extended too. DevTools and `selectorText` show the longer selectors.
+
+One registry on the document counts the holders, so two Surfaces, or two copies of the library, extend a rule once. It holds shadow roots and stylesheets weakly. When the last holder that needs a rule unmounts, the rule gets its own selector back, unless the page changed it since. That waits a microtask, so Strict Mode's second mount finds the rules as they were. The limits of an `@scope` rule cannot be written, so such a rule is replaced once, in place, and stays extended.
+
+The code loads through `import()` when a Surface mounts with such a value, and the page keeps the content until it has. A copy already in use is not rebuilt until then, so an id that arrives during a lift does not leave it unstyled. Content without one reads no stylesheet and requests nothing, as before. At 0 and 100 ms of network latency the first scene frame came no later than on the base commit, within the spread of the runs (root 458 and 472 ms, `/gpu` 88 and 412 ms). With that one file held back 1.5 s, the scene took over at 1.6 s, on both bindings, and the page showed the content until then. An id added after the mount is picked up before the next lift, even one asked for at once (88 ms on root and 70 ms on `/gpu`, against 86 and 64 without names). If the load fails, the Surface lifts with the copy those rules miss.
+
+`createVisualCopy` returns its copy at once, so it imports the code statically, and an app that calls it pays 2,376 B gzip more. Each copy's node holds its own rules, and a `FinalizationRegistry` releases them once the node is collected (Chrome 159, WebKit 27.2 and Firefox 162). `installIn` moves the hold to the node that stays.
+
+Costs on m2, 2026-12-23, in ms:
+
+| | 80 id rules, 120 elements | 1,000, 120 | 1,000, 600 | 4,000, 600 |
+|---|---|---|---|---|
+| Restyle of the whole page with a copy mounted, before | 1.9 | 2.4 | 4.6 | 7.9 |
+| The same, with extended rules | 2.2 | 6.5 | 21.1 | 68.8 |
+
+Extending the rules takes 2 ms of script once at 80 id rules, 9 at 1,000 and 20 at 4,000. A value the content gains later reads again only the rules of the stylesheets that name it. Reading them all took 0.5 ms for each generated id at 3,000 class rules, and 2.3 ms with 4,000 id rules more; now it takes under 0.1. The code is 2.3 KB gzip, deferred.
+
+Rejected: writing computed styles on the copy took 66 ms for 120 elements and went stale on a theme change. Writing only the lost declarations took 75 ms a copy at 1,000 id rules. A second stylesheet for copies took 88 ms and could not express `:not(#card)`. Fixing the copy at the page's measured size left the content inside it wrong.
+
+What this leaves: a stylesheet from another origin without CORS headers cannot be read, and development warns once for each. `[name=""]` matches every control in a copy. A rule a script adds reaches the copy at the next copy. One swapped without changing the sheet's rule count or last rule, or inserted inside an existing `@media`, is missed until the sheet changes. A rule that looks into a copy from outside it, such as `.preview:has(#card)`, matches the box around the copy as it matches the box around the original.
+
+The `styled-id` steps of `gate:handoff-fidelity` accept no difference, on both bindings and engines at DPR 1 and 2.

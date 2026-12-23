@@ -24,6 +24,7 @@
 // Nothing here imports React or Three.
 
 import { ACTIVE_ATTR, HOVER_ATTR, matchMotionPairs, restoreScroll } from '@munari/core'
+import { keepCopiedNames, nameReachesPage } from './copiedNames'
 import { implicitScopeRules } from './copyStyleRules'
 import type { ScrollOffsets } from './retainedMove'
 import { copyKindOf, type CopyKind } from './copyContentKind'
@@ -85,22 +86,6 @@ export function isInlineHandler(element: Element, name: string): boolean {
 const HANDLERS_WITHOUT_PROPERTY = new Set(['onfocusin', 'onfocusout'])
 // The same in SVG alone: animation events, and the outermost `svg`'s document events.
 const SVG_ONLY_HANDLERS = new Set(['onbegin', 'onend', 'onrepeat', 'onunload', 'onzoom'])
-
-/**
- * A copy's radio joins the live group of the same name and unchecks the live
- * one when inserted; an open `details` copy closes or closes the live one in
- * an exclusive accordion; a control inside a live form submits its name and
- * value with it; an `a` name earlier in the document takes the live one's
- * fragment link, and a `map` name its `usemap` images; and a `form`, `img`,
- * `iframe`, `embed` or `object` name adds a document named property beside
- * the live element's (HTML, "named access on the Document object"). An empty
- * name joins nothing.
- */
-function nameReachesPage(element: Element): boolean {
-  return element.hasAttribute('name') && NAMES_THAT_REACH_THE_PAGE.has(element.localName)
-}
-
-const NAMES_THAT_REACH_THE_PAGE = new Set(['a', 'map', 'button', 'details', 'embed', 'fieldset', 'form', 'iframe', 'img', 'input', 'object', 'output', 'select', 'textarea'])
 
 /** Mirror live `:hover`/`:active`/`:focus-visible` pseudo-classes onto twin attrs. */
 export function copyPseudoTwins(original: Element, target: Element): void {
@@ -230,26 +215,8 @@ export type VisualCopy =
       readonly refused: 'unsupported-content' | 'video-unsupported'
     }
 
-/**
- * An inert copy of `root` that paints like it: field values, checked and
- * selected state, scroll offsets, 2D canvas bitmaps and
- * :hover/:active/:focus-visible twins (as `data-hover`, `data-active` and
- * `data-focus-visible`). It has no ids, runs no inline handler, takes no
- * autofocus, and joins no live radio group, accordion, form submission or
- * document named property.
- *
- * A copied `style` keeps only its implicitly scoped `@scope` rules, so the
- * copy relies on the live sheet for the rest: insert it while the original
- * stays connected in the same document tree. A copied `link`, `base`, `meta`
- * or `script` does nothing. A linked stylesheet's implicitly scoped rules
- * move into a `style` in its place, unless the sheet comes from another origin.
- *
- * snapDOM's own clone of the live node is outside this function: see
- * decision #61 for the inline `onload` it can still run.
- *
- * Content a copy cannot hold is refused unless `replace` stands in for it.
- */
-export function createVisualCopy(root: HTMLElement, { replace }: VisualCopyOptions = {}): VisualCopy {
+/** `createVisualCopy` (visualCopy.ts), for a binding that holds the page's rules itself (copiedNames.ts). */
+export function buildVisualCopy(root: HTMLElement, { replace }: VisualCopyOptions = {}): VisualCopy {
   // The copy steps test elements against this window's classes.
   // Node's getter: a form's control can be named ownerDocument.
   if (Object.getOwnPropertyDescriptor(Node.prototype, 'ownerDocument')?.get?.call(root) !== document) throw new Error('createVisualCopy: the root must belong to this document')
@@ -266,6 +233,7 @@ export function createVisualCopy(root: HTMLElement, { replace }: VisualCopyOptio
   const copyOf = (original: Element): Element | null => {
     // SAFETY: cloning an element yields an element.
     const copy = original.cloneNode(false) as Element
+    keepCopiedNames(copy)
     // At once: a refused copy is dropped before its state pass, and its image still loads.
     detachCopy(copy)
     if (original instanceof HTMLTemplateElement && copy instanceof HTMLTemplateElement) {
@@ -341,6 +309,7 @@ function deepCopy(root: Element, pairs: CopyPairs): Node {
 
 /** Everything one copied element keeps and sheds (module preamble), for every binding's copy. */
 export function copyElementState(original: Element, target: Element, scrolls: ScrollOffsets): void {
+  keepCopiedNames(target)
   detachCopy(target)
   if (original.localName === 'style') target.textContent = implicitScopeRules(original)
   else if (original.localName === 'link') {
