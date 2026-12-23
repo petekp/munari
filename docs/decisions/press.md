@@ -96,6 +96,7 @@ The conformance cases "a disabled control" (`tests/conformance/pointer/forwardPr
 ## #139 — A relayed press moves focus when and where a real press does
 
 A press the relay delivers moves focus at the same moment, to the same element and with the same events around it as the same press on the page. Before this, the relay focused at the release, ignored `preventDefault`, and left a label's control unfocused.
+
 The page's behaviour, measured with trusted input on an M2 MacBook Pro in headless Chrome 159, 21 Dec 2026:
 
 - A mouse or a pen sends `mousedown` at contact, and focus moves there, after its listeners. It goes to the nearest focusable element, or nowhere, which blurs.
@@ -106,8 +107,8 @@ The page's behaviour, measured with trusted input on an M2 MacBook Pro in headle
 
 The relay sends all of a touch's mouse events at the release, except when the touch landed during a scroll. The browser gives no click to a tap that only stops a scroll, so the relay then sends the events from the browser's click on the canvas. Before that, a tap that stopped a flick clicked in the scene and not on the page (31 of 32, Linux Chrome 159). `packages/core/src/pointer/tapClick.ts` matches the two by `pointerId`, or by place when iOS gives another id. Scripted events and direct `forwardPointer` calls never wait.
 
-A scroll is running from its first `scroll` event until `scrollend`, in the page or in any scroller inside it. All 78 taps that Linux Chrome 159 dropped landed in that time. One with no event for 300 ms counts as over.
-iOS drops the click when the element under the finger changes at the release, so `CanvasPointerGate` keeps the canvas touchable until it, or for 500 ms.
+A scroll is running from its first `scroll` event until `scrollend`, in the page or in any scroller inside it. One with no event for 300 ms counts as over.
+iOS drops the click when the element under the finger changes at the release, so `CanvasPointerGate` keeps the canvas touchable until it, or for 150 ms. A page control pressed in that time clicks but hears no `pointerdown`.
 
 `forwardPointer` sends the events and `packages/core/src/pointer/pressDefaults.ts` does what the browser does by itself. The renderer canvas still receives the trusted `mousedown` of the same gesture, whose default action would move focus off the content, so the relay cancels it, and any a second mouse button sends, until the next primary pointer goes down. That `mousedown` also gives an iframe the keyboard, so the relay calls `window.focus()` when the document lacks focus. Both bindings take all of this from the kernel. What the press then selects is [#141](caret.md#141). A press also blurs a field at the down, so `packages/core/src/paint/inputWindow.ts` ends a gesture only on the window's own `blur`.
 
@@ -121,7 +122,7 @@ These limits hold:
 - A touch that moves and is released on the content it pressed still clicks and focuses. The page's slop rule is not applied here.
 - A tap still clicks when it stops a scroll the relay cannot hear, in the page around an iframe or in a shadow tree.
 - On iOS, a tap during a scroll loses its click when a tap on another control follows within about 35 ms (17 of 17, on the page 4 of 16).
-- A tap during a scroll is lost if an element covers the canvas before the browser's click, or if the page prevents the canvas's `touchstart` or `touchend`.
+- A tap during a scroll is lost if the page prevents the canvas's `touchstart` or `touchend`, or on iOS if an element covers the canvas at the release.
 - Firefox, Safari on a Mac, and physical touch and pen hardware are unmeasured.
 
 The conformance cases in `forwardPressFocus.test.ts` and `forwardTap.test.ts` check the rule. The `press-focus` case of `probe:api-regressions` presses each control on the page and again in the scene, by mouse and by emulated touch, on snapDOM and on HTML-in-canvas held to the relay, and requires the same events in the same order, the same focused element and the same focus ring.

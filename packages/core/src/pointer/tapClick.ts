@@ -9,13 +9,14 @@
 //
 // The fault: the relay clicked at every release over the pressed content. A tap
 // that stops a flick is no tap, and Chrome gives it no click on the page, but the
-// same tap in the scene pressed the button under it 8 times in 8 (Linux Chrome,
+// same tap in the scene pressed the button under it 31 times in 32 (Linux Chrome,
 // 2026-12-22, decisions.md #139).
 //
 // The click is matched by its pointer first. On iOS the second click of a double
 // tap carries pointerId 1 and not the touch's own, so a click no tap owns goes to
-// the last one beside it (iOS 26.2 Simulator, 2026-12-22). A swallowed tap gives
-// no signal, so it stays here until the click of a later touch.
+// the last one beside it (iOS 26.2 Simulator, 2026-12-22). Once another press has
+// followed the tap, such a click may be that press's own, so it sends nothing. A
+// swallowed tap gives no signal, so it stays here until the click of a later press.
 //
 // Ownership: trackPointerPlace hears the trusted events and calls this module at
 // window capture, before a pointer gate can stop them. forwardEvents.ts decides
@@ -32,8 +33,8 @@ interface Tap {
 }
 
 interface WaitingTap extends Tap {
-  /** The pointers pressed since the release, and whether each is a touch. */
-  readonly laterPresses: Map<number, boolean>
+  /** The pointers pressed since the release. */
+  readonly laterPresses: Set<number>
 }
 
 let waiting: WaitingTap[] = []
@@ -41,30 +42,29 @@ const answered = new WeakSet<Event>()
 
 /** Keeps a tap whose finger has lifted. */
 export function keepTap(tap: Tap) {
-  waiting = [...waiting.filter(({ root }) => root.isConnected), { ...tap, laterPresses: new Map() }]
+  waiting = [...waiting.filter(({ root }) => root.isConnected), { ...tap, laterPresses: new Set() }]
 }
 
 /** Notes a trusted press, whose click is its own and not an earlier tap's. */
-export function noteLaterPress({ pointerId, pointerType }: PointerEvent) {
-  for (const tap of waiting) tap.laterPresses.set(pointerId, pointerType === 'touch')
+export function noteLaterPress({ pointerId }: PointerEvent) {
+  for (const tap of waiting) tap.laterPresses.add(pointerId)
 }
 
-function clickedBeside({ place, laterPresses }: WaitingTap, click: MouseEvent, pointerId: number | null): boolean {
-  // Older Safari sends a click with no pointerId, which could be a mouse's.
-  const isAnothers = pointerId === null ? [...laterPresses.values()].includes(false) : laterPresses.has(pointerId)
-  return !isAnothers && place !== null && Math.hypot(click.clientX - place.x, click.clientY - place.y) <= TAP_SLIDES_WITHIN_PX
+function clickedBeside({ place, laterPresses }: WaitingTap, click: MouseEvent): boolean {
+  return laterPresses.size === 0 && place !== null && Math.hypot(click.clientX - place.x, click.clientY - place.y) <= TAP_SLIDES_WITHIN_PX
 }
 
 /** Sends the tap that a trusted click belongs to. Clicks come in order, so earlier taps still waiting were swallowed. */
 export function sendTap(click: MouseEvent) {
   // A key or an assistive technology clicks with a detail of 0.
   if (!click.isTrusted || click.detail === 0 || waiting.length === 0) return
+  // Older Safari sends a click with no pointerId.
   const pointerId = click instanceof PointerEvent ? click.pointerId : null
   const own = waiting.filter((tap) => tap.pointerId === pointerId && !tap.laterPresses.has(tap.pointerId))
-  const beside = waiting.filter((tap) => clickedBeside(tap, click, pointerId))
+  const beside = waiting.filter((tap) => clickedBeside(tap, click))
   const tap = own.at(-1) ?? beside.at(-1)
   if (!tap) {
-    waiting = waiting.filter(({ laterPresses }) => pointerId === null || laterPresses.get(pointerId) !== true)
+    waiting = waiting.filter(({ laterPresses }) => pointerId === null || !laterPresses.has(pointerId))
     return
   }
   waiting = waiting.slice(waiting.indexOf(tap) + 1)

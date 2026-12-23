@@ -2,7 +2,7 @@
 
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { forwardPointer, trackPointerPlace } from '@munari/core'
-import { SIBLING_BOX, TRIGGER_BOX, box, installForwardFixture, pointerSample, realClick, realPointer, realScroll, root, sibling, trigger, uvOf } from './forwardFixture'
+import { SIBLING_BOX, TRIGGER_BOX, box, installForwardFixture, pointerSample, realClick, realPointer, realScroll, root, sibling, trigger, trusted, uvOf } from './forwardFixture'
 
 installForwardFixture()
 
@@ -95,6 +95,13 @@ describe('a real tap that landed during a scroll', () => {
     expect(heard).toEqual(['mousedown', 'mouseup', 'click', 'dblclick'])
   })
 
+  it('presses at a click that names no pointer, as in older Safari', () => {
+    tap()
+    document.body.dispatchEvent(trusted(new MouseEvent('click', { bubbles: true, cancelable: true, detail: 1 })))
+
+    expect(heard).toEqual(['pointerup', 'mousedown', 'focus', 'mouseup', 'click'])
+  })
+
   it('presses the element that is under the finger when the click arrives', () => {
     const pressed = clicksOn(trigger)
     const moved = clicksOn(sibling)
@@ -160,6 +167,16 @@ describe('a click that is not the waiting tap\'s', () => {
       realPointer('pointerdown', { at: 900, pointerId: 9, pointerType: 'touch' })
       realPointer('pointerup', { at: 950, pointerId: 9, pointerType: 'touch' })
       realClick({ pointerId: 9 })
+    }],
+    ['another finger tapped beside it, and its click names no pointer', () => {
+      realPointer('pointerdown', { at: 900, pointerId: 9, pointerType: 'touch' })
+      realPointer('pointerup', { at: 950, pointerId: 9, pointerType: 'touch' })
+      document.body.dispatchEvent(trusted(new MouseEvent('click', { bubbles: true, cancelable: true, detail: 1 })))
+    }],
+    ['another finger tapped beside it, and its click names a pointer of its own', () => {
+      realPointer('pointerdown', { at: 900, pointerId: 9, pointerType: 'touch' })
+      realPointer('pointerup', { at: 950, pointerId: 9, pointerType: 'touch' })
+      realClick({ pointerId: 1 })
     }],
     ['a key pressed a button beside it', () => realClick({ pointerId: -1, pointerType: '', detail: 0 })],
     ['a click landed elsewhere', () => realClick({ pointerId: 1, clientX: 40 })],

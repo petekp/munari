@@ -9,7 +9,7 @@ import * as THREE from 'three'
 import { trackPointerPlace } from '@munari/core'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { CanvasPointerGate } from './CanvasPointerGate'
-import { TAP_CLICK_WITHIN_MS } from './tapWait'
+import { CANVAS_KEPT_FOR_TAP_MS } from './tapWait'
 
 const mounted: Array<{ root: Root; container: HTMLElement; canvas: HTMLCanvasElement }> = []
 const realElementFromPoint = document.elementFromPoint
@@ -158,7 +158,7 @@ describe('CanvasPointerGate', () => {
     const scroll = () => document.dispatchEvent(trusted(new Event('scroll')))
     const touch = (type: string, clientX = 100) => {
       document.body.dispatchEvent(trusted(new PointerEvent(type, {
-        bubbles: true, cancelable: true, clientX, clientY: 100, buttons: type === 'pointerup' ? 0 : 1, pointerId: 7, pointerType: 'touch',
+        bubbles: true, cancelable: true, clientX, clientY: 100, buttons: type === 'pointerup' ? 0 : 1, pointerId: 7, pointerType: 'touch', isPrimary: true,
       })))
     }
     let stopPlace: () => void
@@ -185,7 +185,7 @@ describe('CanvasPointerGate', () => {
         touch('pointerdown')
         touch('pointerup')
         await Promise.resolve()
-        vi.advanceTimersByTime(TAP_CLICK_WITHIN_MS)
+        vi.advanceTimersByTime(CANVAS_KEPT_FOR_TAP_MS)
         expect(canvas.style.pointerEvents).toBe('none')
       } finally {
         vi.useRealTimers()
@@ -196,6 +196,19 @@ describe('CanvasPointerGate', () => {
       const { canvas } = mountGate()
       touch('pointerdown')
       touch('pointerup')
+      await Promise.resolve()
+      expect(canvas.style.pointerEvents).toBe('none')
+    })
+
+    it('clears the canvas at once after a press a script sends', async () => {
+      const { canvas } = mountGate()
+      scroll()
+      touch('pointerdown')
+      touch('pointercancel')
+      await Promise.resolve()
+      for (const type of ['pointerdown', 'pointerup']) {
+        document.body.dispatchEvent(new PointerEvent(type, { bubbles: true, cancelable: true, clientX: 100, clientY: 100, isPrimary: true, pointerId: 8, pointerType: 'touch' }))
+      }
       await Promise.resolve()
       expect(canvas.style.pointerEvents).toBe('none')
     })

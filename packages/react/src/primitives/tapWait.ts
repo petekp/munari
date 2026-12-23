@@ -9,7 +9,7 @@
 // neither does a touch that landed with no scroll running.
 //
 // Ownership: surfaceContentPress.ts holds a lift or a landing for this long, and
-// CanvasPointerGate.tsx keeps the canvas touchable.
+// CanvasPointerGate.tsx keeps the canvas touchable for a shorter one.
 
 /**
  * The click came 35 to 65 ms after the release in the iOS 26.2 Simulator, 2 to
@@ -17,6 +17,15 @@
  * double-tap zoom, which holds the first tap back (2026-12-22).
  */
 export const TAP_CLICK_WITHIN_MS = 500
+
+/**
+ * How long the canvas stays touchable for a tap's click. On iOS that click came at
+ * most 65 ms after the release, also on a page that allows double-tap zoom (iOS 26.2
+ * Simulator, 2026-12-23), and Chrome sends one even after the canvas clears. Until the
+ * canvas clears, a page control under it gets no pointerdown, though it still clicks
+ * (Linux Chrome 159, 0 of 10), so this is shorter than the wait above.
+ */
+export const CANVAS_KEPT_FOR_TAP_MS = 150
 
 // As in the kernel's pressCount.ts: Chrome counts a finger that slid 18 px as no tap.
 const TAP_SLIDES_WITHIN_PX = 15

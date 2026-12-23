@@ -3,7 +3,7 @@ import { useLatest } from './useLatest'
 import { useThree } from '@react-three/fiber'
 import * as THREE from 'three'
 import { isRelayed, lastPointerPlace } from '@munari/core'
-import { TAP_CLICK_WITHIN_MS, followTap } from './tapWait'
+import { CANVAS_KEPT_FOR_TAP_MS, followTap } from './tapWait'
 
 export interface CanvasPointerGateProps {
   isTarget: (object: THREE.Object3D) => boolean
@@ -42,7 +42,7 @@ export function recheckCanvasGate(canvas: HTMLCanvasElement): void {
  * It also gives a cold touch or pen contact one route into R3F before the
  * browser has had a pointer move with which to arm the canvas.
  *
- * Three guards, each a paid-for interaction contract:
+ * Four guards, each a paid-for interaction contract:
  * - `claims`: from a pointerdown on a target mesh until its release, every event
  *   of that pointerId is retargeted through the canvas, so a drag that
  *   leaves the canvas cannot strand the Surface's active pointer
@@ -57,10 +57,11 @@ export function recheckCanvasGate(canvas: HTMLCanvasElement): void {
  *   the window is open. The window expires (1 s) so a later, unrelated
  *   click at the same spot is not eaten.
  * - `tapsDue`: after a tap that landed during a scroll, the canvas stays
- *   touchable until the browser's click. iOS sends no click when the element under the finger
- *   changes at the release, and the relay presses the content from inside
- *   that click: 0 of 18 taps got one without this, 15 of 15 with it (iOS
- *   26.2 Simulator, 2026-12-22, decisions.md #139).
+ *   touchable until the browser's click, or for a moment when none comes.
+ *   iOS sends no click when the element under the finger changes at the
+ *   release, and the relay presses the content from inside that click
+ *   (decisions.md #139). 0 of 18 taps got one without this, 15 of 15 with
+ *   it (iOS 26.2 Simulator, 2026-12-22).
  *
  * Relayed events (`isRelayed`) and this gate's own clones (`routed`) pass
  * untouched — the gate must not re-route what the relay already routed.
@@ -238,7 +239,7 @@ export function CanvasPointerGate({ isTarget }: CanvasPointerGateProps) {
     const waitForTap = () => {
       window.clearTimeout(tapLimit)
       tapsDue++
-      tapLimit = window.setTimeout(endTapWait, TAP_CLICK_WITHIN_MS)
+      tapLimit = window.setTimeout(endTapWait, CANVAS_KEPT_FOR_TAP_MS)
     }
 
     const finishClaim = (pointerId: number, sample?: PointerEvent) => {
@@ -295,10 +296,8 @@ export function CanvasPointerGate({ isTarget }: CanvasPointerGateProps) {
         if (claims.size === 0) clearR3fHover(event)
         return
       }
-      claims.set(event.pointerId, {
-        down: event,
-        couldTap: lastPointerPlace()?.touchedDuringScroll ? followTap(event) : null,
-      })
+      const waitsForClick = event.isTrusted && event.isPrimary && lastPointerPlace()?.touchedDuringScroll === true
+      claims.set(event.pointerId, { down: event, couldTap: waitsForClick ? followTap(event) : null })
       setSolid(true)
       suppressedClick = {
         x: event.clientX,
