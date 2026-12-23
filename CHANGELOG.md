@@ -29,6 +29,10 @@
   `-webkit-user-select: none` on the content, or call `preventDefault()` on its
   `mousedown`.
 
+### Fixed
+
+- On Three.js, a tap right after a slide could be lost on a busy page.
+
 ## 0.8.1 — 2026-12-22
 
 **A `Surface` mounts again in Firefox 160 and older, which includes the current

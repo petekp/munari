@@ -786,12 +786,13 @@ export function SurfacePresenter({
 
   const uvOf = capture.uvOf
 
+  const mayPress = useSurfacePressRelease(pressedRef, elementRef, endPress, controls)
+
   // Munari's relay runs FIRST, then the caller's handler. The relay is what
   // makes the event mean anything at the DOM — a caller handler that ran
   // first would see a press the source has not yet heard about.
   const handleDown = (e: ThreeEvent<PointerEvent>) => {
-    const active = pressedRef.current
-    if (active && active.pointerId !== e.nativeEvent.pointerId) return
+    if (!mayPress(e.nativeEvent.pointerId)) return
     e.stopPropagation()
     // Every pointer that reaches a texture arrives as a native event whose
     // target is the <canvas> — outside every portaled layer in the
@@ -882,8 +883,6 @@ export function SurfacePresenter({
     gl.domElement.style.cursor = ''
     onPointerOut?.(e)
   }
-
-  useSurfacePressRelease(pressedRef, elementRef, endPress, controls)
 
   // The edge bursts (decisions.md #33). crossingPointer routes the NEXT
   // event; it says nothing about state either side holds ACROSS the flip,
