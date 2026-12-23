@@ -1,4 +1,4 @@
-// Home seam — one live form beside "Munari is additive": flat on the page left
+// Home seam — one live form beside the intro: flat on the page left
 // of a seam the visitor drags, curled into the scene right of it.
 //
 // The scene takes the form while the seam is anywhere over it or within
