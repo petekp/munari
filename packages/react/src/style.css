@@ -116,6 +116,37 @@
   }
 }
 
+/* A copy is updated in place (decisions.md #143). A fresh copy shows its new
+ * values at once, so an updated one must not transition to them. */
+@layer munari {
+  [data-munari-copy],
+  [data-munari-copy] *,
+  [data-munari-copy] ::before,
+  [data-munari-copy] ::after,
+  [data-munari-copy]::before,
+  [data-munari-copy]::after,
+  [data-munari-copy] ::placeholder,
+  [data-munari-copy] ::marker,
+  [data-munari-copy] ::file-selector-button {
+    transition: none !important;
+  }
+
+  /* Apart, because a browser drops a whole rule over one selector it does not know. */
+  [data-munari-copy] ::details-content {
+    transition: none !important;
+  }
+
+  [data-munari-copy] ::-webkit-slider-thumb,
+  [data-munari-copy] ::-webkit-slider-runnable-track {
+    transition: none !important;
+  }
+
+  [data-munari-copy] ::-moz-range-thumb,
+  [data-munari-copy] ::-moz-range-track {
+    transition: none !important;
+  }
+}
+
 /* A renderer-only overlay can pass hits through its wrapper. */
 @layer munari {
   :where([data-munari-gpu-pass-through]) {

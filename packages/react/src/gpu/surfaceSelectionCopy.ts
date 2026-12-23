@@ -40,7 +40,8 @@
 // Ownership: surfaceDomHold installs and removes the copy; this module maps
 // the ranges onto it, measures and draws the line boxes, and owns each
 // document's registered highlight and its style. A range whose copy has left
-// the document paints nothing, and the next copy prunes it.
+// the document paints nothing, and the next copy prunes it, along with the
+// ranges an earlier selection left in a copy that was updated in place.
 
 import { drawFieldSelection } from './surfaceFieldSelection'
 
@@ -345,7 +346,7 @@ export function mirrorSelectionOnCopy(live: HTMLElement, copy: HTMLElement): voi
   const highlight = highlightOf.get(doc)
   if (highlight) {
     for (const range of [...highlight]) {
-      if (!range.startContainer.isConnected) highlight.delete(range)
+      if (!range.startContainer.isConnected || copy.contains(range.startContainer)) highlight.delete(range)
     }
   }
   drawFieldSelection(live, copy)

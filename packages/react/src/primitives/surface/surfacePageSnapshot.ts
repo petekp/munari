@@ -18,6 +18,7 @@
 
 import { matchMotion, seedActiveFromPage, seedHoverFromPage } from '@munari/core'
 import { applyCopyScrolls, copyElementState, snapshotSubtreeKind } from '../domSnapshot'
+import { installCopy } from '../installCopy'
 import type { SurfaceRefusalCode } from './surfaceStatus'
 import { moveRetained, type ScrollOffsets } from '../retainedMove'
 
@@ -88,9 +89,9 @@ export function snapshotPageContent(
 
 /** Installs a snapshot as the copy the capture root holds while the page holds the live node. */
 export function installHeldCopy(liveRoot: HTMLElement, captureRoot: HTMLElement, held: PageSnapshot): void {
-  captureRoot.replaceChildren(held.node)
-  applyCopyScrolls(held.scrolls)
-  matchMotion(liveRoot, held.node)
+  const installed = installCopy(captureRoot, held.node, held)
+  applyCopyScrolls(installed.scrolls)
+  matchMotion(liveRoot, installed.node)
 }
 
 /**

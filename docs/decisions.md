@@ -1,10 +1,10 @@
 # munari decisions
 
-Numbered rules that govern Munari today, grouped by area. A measured rule keeps the number that justifies it. Git history keeps earlier versions and evidence. Terms follow the glossary in [CONTEXT.md](../CONTEXT.md).
+The rules that govern Munari today, by area. A measured rule keeps the number that justifies it. Terms follow [CONTEXT.md](../CONTEXT.md).
 
-Code cites a rule as `decisions.md #N`, and this index maps the number to its file. A number is never reused. A new decision takes the next free number, #143, in the file for its area, and a row here.
+Code cites a rule as `decisions.md #N`, and this index maps it to its file. Numbers are never reused. A new decision takes the next free number, #144, in its area's file, and a row here.
 
-Changing a rule needs evidence and matching changes to its owning tests (#2). Browser facts live in [platform.md](platform.md).
+Changing a rule needs evidence and changes to its owning tests (#2). Browser facts live in [platform.md](platform.md).
 
 | Area | File |
 |---|---|
@@ -190,3 +190,4 @@ Changing a rule needs evidence and matching changes to its owning tests (#2). Br
 | <a id="140"></a>[#140](decisions/caret.md#140) | A source that rasterizes a copy draws the caret on its store |
 | <a id="141"></a>[#141](decisions/caret.md#141) | A relayed press selects the text a real press selects |
 | <a id="142"></a>[#142](decisions/caret.md#142) | A relayed press carries the count of the real press |
+| <a id="143"></a>[#143](decisions/capture.md#143) | A refreshed copy is updated in place |

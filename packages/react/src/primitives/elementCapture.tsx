@@ -12,6 +12,7 @@ import {
   type CaptureConnection, type CaptureHandle,
 } from './capture'
 import { applyCopyScrolls } from './domSnapshot'
+import { installCopy } from './installCopy'
 import { followElementCopy } from './elementCopyFollow'
 import { copyFootprint, footprintRect, type CopyFootprint } from './elementFootprint'
 import type { SurfaceResolution, SurfaceSize } from './surface/surfaceSourceRuntime'
@@ -93,14 +94,14 @@ export function useElementCapture(options: ElementCaptureOptions = {}): ElementC
       exclude,
       following: () => liveRef.current ? 'live' : 'input',
       onCopy(copied) {
-        wrapper.replaceChildren(copied.root)
+        const installed = installCopy(wrapper, copied.root, copied)
         wrapper.style.width = `${copied.size[0]}px`
         wrapper.style.height = `${copied.size[1]}px`
         const box = copyFootprint(copied, window.devicePixelRatio || 1)
         if (!connection) connection = connectCapture(capture, wrapper, copied.size, { box, resolution: resolutionRef.current, onError: error => errorRef.current?.(error) })
         else connection.setSize(copied.size, box)
         footprint.current = box
-        applyCopyScrolls(copied.scrolls)
+        applyCopyScrolls(installed.scrolls)
         activeConnection.current = connection
         connection.repaintCopy()
         lastReportedError = ''

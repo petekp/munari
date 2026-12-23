@@ -27,6 +27,7 @@ import { ACTIVE_ATTR, HOVER_ATTR, matchMotionPairs, restoreScroll } from '@munar
 import { implicitScopeRules } from './copyStyleRules'
 import type { ScrollOffsets } from './retainedMove'
 import { copyKindOf, type CopyKind } from './copyContentKind'
+import { installCopy } from './installCopy'
 
 export { elementCaptureRefusal } from './copyContentKind'
 
@@ -196,7 +197,22 @@ export type VisualCopy =
        * controls would join that form's elements.
        */
       readonly node: HTMLElement
-      /** Call once `node` is in the document: restores scroll offsets and matches running CSS animations to the original's. */
+      /**
+       * Shows the copy in `parent`, in place of what `parent` holds, with its
+       * scroll offsets and the original's animation poses. Use it for a copy
+       * you refresh: a copy an earlier call put there is updated, so its
+       * elements stay the same nodes, and iOS keeps the click of a tap that
+       * caused the refresh. An element `replace` returned goes in as it is.
+       * Returns the copy that `parent` now shows. `node` is used up: do not
+       * insert it as well.
+       */
+      installIn(parent: Element): HTMLElement
+      /**
+       * Use this for a copy that something else inserts, such as a capture
+       * transition's snapshot. Call it once `node` is in the document:
+       * restores scroll offsets and matches running CSS animations to the
+       * original's.
+       */
       attached(): void
       readonly refused?: undefined
     }
@@ -296,6 +312,12 @@ export function createVisualCopy(root: HTMLElement, { replace }: VisualCopyOptio
   node.inert = true
   return {
     node,
+    installIn(parent) {
+      const installed = installCopy(parent, node, { scrolls, standIns: standIns.keys() })
+      applyCopyScrolls(installed.scrolls)
+      matchMotionPairs(pairs.map(([original, copied]) => [original, installed.shownBy(copied)]))
+      return installed.node
+    },
     attached() {
       applyCopyScrolls(scrolls)
       matchMotionPairs(pairs)

@@ -91,3 +91,19 @@ Every Surface shader discards a fragment only below `ALPHA_DISCARD_FLOOR`, half 
 The floors used to be separate literals: 0.004 in the library's plane, pad and finish materials and most compiled materials, 0.002 in the shadow and silhouette passes and three lab materials, and 0.001 in the logo. Alpha 1/255 is 0.0039, so 0.004 discarded pixels the page stores at one level. With custom materials drawing the pad on `/gpu` (#97), gpu-studio's flight, note and card-selection handoffs differed by exactly one level on 7,316 px at DPR 1 and 29,372 px at DPR 2, on both engines and in both directions, all on fully covered pixels (m2, 2026-12-08 and 2026-12-11). The gate accepted that difference until every floor was lowered to 0.002, which took all 24 rows to 0 px (m2, 2026-12-11).
 
 The fault `discard-floor` raises the floor to 0.004 and must fail every handoff of the three steps. `interior-shade` must fail them too. Each failed all 24, on both engines, device scales and directions (m2, 2026-12-11).
+
+<a id="143"></a>
+
+## #143 — A refreshed copy is updated in place
+
+Munari keeps an inert copy of a Surface's or a captured element's content in the page, and refreshes it on hover, press, focus and every content change. A refresh writes the differences onto the copy already there (`installCopy.ts`). It keeps as many children of each element as it can without reordering them, matched by tag, so a control stays when content is added or removed around it. A refresh used to replace the whole copy. That added clickable elements to the page during a tap, and iOS WebKit then sends no click ([platform.md #56](../platform/webkit.md#item-56)).
+
+This covers every copy that is refreshed: a Surface's capture and its `/gpu` lifting copy, `useElementCapture`, `ElementSurface`, and a copy an app refreshes with `VisualCopy.installIn(parent)`. `attached()` stays for a copy something else inserts once, such as a `useCaptureTransition` snapshot.
+
+Two kinds of node are always replaced: a canvas, whose bitmap a comparison of the DOM cannot see, and an element from the caller's `replace`, which can hold listeners. The controls around them stay.
+
+An updated copy must paint like a fresh one. A fresh copy has no earlier style to transition from, so `style.css` turns CSS transitions off inside `[data-munari-copy]`. Without that stylesheet, a capture can show a copy part-way through a transition. An author's `transition` marked `!important` still runs when it is inline, or in a cascade layer declared before `munari`. A kept animation may be paused by a hold that has ended, or may run while its original is paused, so `matchMotion` sets its play state as well as its time (#66). It also starts a kept animation over when the original plays it again, and cancels one left paused after the original has ended. Inline styles are written through `element.style`, because a content security policy without `'unsafe-inline'` ignores a `style` attribute that a script sets.
+
+Two alternatives failed on the iOS 26.2 Simulator. An `inert` copy still lost the click, 0 of 5. A `visibility: hidden` copy captured blank, and a child with `visibility: visible` still lost the click.
+
+What this leaves: a control that newly appears during a tap still costs that tap its click, which WebKit does without Munari too. The page's hidden placeholder, rebuilt while the scene holds the content, is still replaced whole. `/gpu` copies and a physical iPhone were not measured.

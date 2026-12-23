@@ -185,21 +185,50 @@ export function matchMotionPairs(pairs: Iterable<readonly [Element, Element | un
   for (const [original, copy] of pairs) {
     if (!copy || !('getAnimations' in original)) continue
     const sources = original.getAnimations()
-    if (sources.length === 0) continue
-    const targets = new Map<string, Animation[]>()
-    for (const target of copy.getAnimations()) {
-      const key = motionKey(target)
-      if (key === undefined) continue
-      const same = targets.get(key)
-      if (same) same.push(target)
-      else targets.set(key, [target])
+    let targets = animationsByName(copy)
+    if (sources.some((source) => 'animationName' in source && !targets.has(motionKey(source) ?? ''))) {
+      restartAnimations(copy)
+      targets = animationsByName(copy)
     }
     for (const source of sources) {
       const key = motionKey(source)
       const target = key === undefined ? undefined : targets.get(key)?.shift()
       if (target) matchAnimation(source, target)
     }
+    // Paused to match an animation that has since ended.
+    for (const left of targets.values()) for (const target of left) if (target.playState === 'paused') target.cancel()
   }
+}
+
+function animationsByName(element: Element): Map<string, Animation[]> {
+  const found = new Map<string, Animation[]>()
+  for (const animation of element.getAnimations()) {
+    const key = motionKey(animation)
+    if (key === undefined) continue
+    const same = found.get(key)
+    if (same) same.push(animation)
+    else found.set(key, [animation])
+  }
+  return found
+}
+
+/**
+ * Starts a kept copy's CSS animations over. One that ended is gone from
+ * `getAnimations()`, and CSS starts it again only when its name changes, so
+ * the copy of an original that plays it again has none to match.
+ */
+function restartAnimations(copy: Element): void {
+  if (!(copy instanceof HTMLElement || copy instanceof SVGElement)) return
+  const { style } = copy
+  const had = copy.hasAttribute('style')
+  const [name, priority] = [style.getPropertyValue('animation-name'), style.getPropertyPriority('animation-name')]
+  style.setProperty('animation-name', 'none', 'important')
+  // Reading the animations applies the style, which drops the old ones.
+  copy.getAnimations()
+  if (name) style.setProperty('animation-name', name, priority)
+  else style.removeProperty('animation-name')
+  // Chrome 159 leaves an empty attribute unless something reads it first.
+  if (!had && copy.hasAttribute('style')) copy.removeAttribute('style')
 }
 
 function matchAnimation(source: Animation, target: Animation): void {
@@ -209,13 +238,19 @@ function matchAnimation(source: Animation, target: Animation): void {
   // whose play is still pending is applied a frame late: measured 2026-12-05
   // by gate:handoff-fidelity, Genie's capture copy ran 1,783 ms against the
   // page's 1,800 ms when a lift held them.
-  if ((source.playState === 'running' || source.pending) && source.startTime !== null && source.timeline === target.timeline) {
-    target.startTime = source.startTime
-  } else if (source.currentTime === null || Number.isFinite(source.currentTime)) {
-    // Scroll-driven CSS timelines expose non-numeric percentage progress and throw on assignment.
+  const inStep = (source.playState === 'running' || source.pending) && source.startTime !== null && source.timeline === target.timeline
+  if (inStep) target.startTime = source.startTime
+  // Scroll-driven CSS timelines expose non-numeric percentage progress and throw on assignment.
+  else if (source.currentTime !== null && Number.isFinite(source.currentTime)) {
+    // Paused first: a time set on a running animation moves on from there until its pause lands.
+    target.pause()
     target.currentTime = source.currentTime
   }
-  if (source.playState !== 'paused') return
+  if (source.playState !== 'paused') {
+    // Also a copy kept from an earlier hold, which paused it and no longer owes it a release.
+    if (target.playState === 'paused') unpauseAtPose(target)
+    return
+  }
   target.pause()
   const copies = copiesOf.get(source)
   if (copies && !copiesOf.has(target)) {

@@ -169,6 +169,14 @@ describe('holdMotion and releaseMotion', () => {
     expect(original.playState).toBe('running')
     expect(copy.playState).toBe('running')
   })
+
+  it('runs a kept copy on at its original\'s pose when the hold that paused it is over', () => {
+    const original = fakeAnimation({ name: 'pulse', playState: 'running', currentTime: 900 })
+    const copy = fakeAnimation({ name: 'pulse', playState: 'paused', currentTime: 400 })
+    matchMotion(rootWith(original), rootWith(copy))
+    expect(copy.currentTime).toBe(900)
+    expect(copy.playState).toBe('running')
+  })
 })
 
 describe('rewindMotion', () => {

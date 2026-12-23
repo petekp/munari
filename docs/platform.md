@@ -26,7 +26,7 @@ topic's file with the next free number, and add it to the list.
 - [`texElementImage2D`](platform/texture-upload.md): items 14–16.
 - [Hit-testing and geometry of canvas children](platform/hit-testing.md): items 18–21, 33 and 36.
 - [snapDOM](platform/snapdom.md): items 22–28, 34, 43 and 48.
-- [Safari and WebKit](platform/webkit.md): items 29–31.
+- [Safari and WebKit](platform/webkit.md): items 29–31 and 56.
 - [Chrome faults](platform/chrome-faults.md): items 13, 35, 38, 39, 46, 47 and 49–51.
 - [Chrome's GPU raster](platform/gpu-raster.md): item 52.
 - [2D canvas uploads into WebGPU](platform/canvas-upload.md): item 53.
@@ -66,6 +66,7 @@ topic's file with the next free number, and add it to the list.
 - [29](platform/webkit.md#item-29). WebKit lacks `moveBefore`, returns undefined `overflowClipMargin`, and throws on an unknown ResizeObserver box
 - [30](platform/webkit.md#item-30). snapDOM's `toCanvas` resamples in WebKit; drawing its SVG directly does not
 - [31](platform/webkit.md#item-31). Safari's frame-rate ceiling, and snapDOM's WebKit font pass
+- [56](platform/webkit.md#item-56). iOS WebKit sends no click for a tap during which a clickable element appears
 - [32](platform/capture.md#item-32). Native capture needs the canvas opt-in and a drawable source root
 - [33](platform/hit-testing.md#item-33). Chrome 154–156 hit-test canvas children only after `updateElementGeometry`
 - [34](platform/snapdom.md#item-34). Neither engine taints its canvas; cross-origin content is left out

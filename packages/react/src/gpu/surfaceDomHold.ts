@@ -149,10 +149,9 @@ function installLiftingSnapshot(
   if (kind !== 'plain' && (kind !== 'video' || !state.video)) return
   const copy = state.video ? state.video.copy(source) : createVisualCopy(liveNode)
   if (!copy || copy.refused !== undefined) return
-  captureRoot.replaceChildren(copy.node)
-  copy.attached()
-  if (!state.video && source?.drawsBrowserPaint) mirrorSelectionOnCopy(liveNode, copy.node)
-  state.captureSnapshot = copy.node
+  const installed = copy.installIn(captureRoot)
+  if (!state.video && source?.drawsBrowserPaint) mirrorSelectionOnCopy(liveNode, installed)
+  state.captureSnapshot = installed
   source?.repaint({ immediate: true })
 }
 

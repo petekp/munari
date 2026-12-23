@@ -23,6 +23,9 @@
   measure text the browser keeps out of reach inside the field.
   `withPrivateElement()` lays out any element the same way, where no script,
   style rule or observer of the page reaches it.
+- `createVisualCopy()` returns a copy with `installIn(parent)`. It updates the
+  copy `parent` already shows, so use it for a copy you refresh. `attached()`
+  stays for a copy something else inserts.
 
 ### Changed
 
@@ -39,6 +42,10 @@
 ### Fixed
 
 - On Three.js, a tap right after a slide could be lost on a busy page.
+- On an iPhone or iPad, a tap on content in a `Surface` on the page, or in an
+  element captured with `useElementCapture`, clicks. Before, it could do
+  nothing, because Munari replaced its hidden copy of the content during the
+  tap. Munari now updates that copy in place.
 
 ## 0.8.1 — 2026-12-22
 

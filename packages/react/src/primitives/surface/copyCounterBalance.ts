@@ -111,7 +111,8 @@ export function followCopyCounters(dock: HTMLElement, captureRoot: HTMLElement, 
   place()
   // The dock too: a host docked after the copy was installed needs its balance.
   const observer = new MutationObserver(sync)
-  observer.observe(captureRoot, { childList: true })
+  // The copy is updated in place (installCopy.ts), so any change inside it can change its steps.
+  observer.observe(captureRoot, { childList: true, subtree: true, attributes: true, characterData: true })
   observer.observe(dock, { childList: true })
   return () => { observer.disconnect(); balance.remove() }
 }

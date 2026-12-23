@@ -22,14 +22,14 @@ function copyViewport(page:HTMLElement,width:number,height:number){
     return blank
   }})
   if(visual.refused!==undefined)return null
-  // The copy is pinned to the viewport below, so it skips attached() and the page's scroll offset.
   const clone=visual.node
   const images=[...page.querySelectorAll('img')].filter(image=>!image.closest(`${OMIT},canvas,video`))
   clone.querySelectorAll('img').forEach((copy,index)=>{
     const original=images[index]
     if(original){copy.loading='eager';copy.src=original.currentSrc||original.src}
   })
-  clone.style.cssText=`position:relative;inset:auto;width:${width}px;height:${height}px;overflow:hidden;margin:0;pointer-events:none;`
+  // Clipped, not hidden: a box that cannot scroll leaves out the page's own scroll offset, which .light-inner's place below carries.
+  clone.style.cssText=`position:relative;inset:auto;width:${width}px;height:${height}px;overflow:clip;margin:0;pointer-events:none;`
   const inner=clone.querySelector<HTMLElement>('.light-inner')
   const original=page.querySelector<HTMLElement>('.light-inner')
   if(inner&&original){
@@ -37,7 +37,7 @@ function copyViewport(page:HTMLElement,width:number,height:number){
     inner.style.position='absolute';inner.style.left=`${r.left-base.left}px`;inner.style.top=`${r.top-base.top}px`
     inner.style.margin='0';inner.style.width=`${original.offsetWidth}px`;inner.style.maxWidth='none';inner.style.boxSizing='border-box'
   }
-  return clone
+  return visual
 }
 
 export function createLampBackdrop(page:HTMLElement,wake:()=>void,flyer:LightFlyerStore){
@@ -77,7 +77,7 @@ export function createLampBackdrop(page:HTMLElement,wake:()=>void,flyer:LightFly
     const copy=copyViewport(page,width,height)
     // A page the copy refuses leaves the lamp without a backdrop, as a failed capture does.
     if(!copy){values.pageReady.value=0;captureFailed=true;waitingPaint=false;wake();return}
-    wrapper.replaceChildren(copy)
+    copy.installIn(wrapper)
     if(!source){
       source=createDomTextureSource(wrapper,width,height,{label:'light-lamp-backdrop',scale:lampPixelRatio(),onError:()=>{values.pageReady.value=0;captureFailed=true;waitingPaint=false;wake()}})
       texture=new THREE.CanvasTexture(source.canvas);texture.colorSpace=THREE.NoColorSpace;texture.premultiplyAlpha=true

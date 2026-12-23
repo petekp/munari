@@ -223,9 +223,13 @@ still copy into their own targets. The lab's copy pass lives in
 The package has no default snapshot, because each effect needs different CSS
 context. Each builds its own on `createVisualCopy(element, { replace })`, which
 `/advanced` and `/gpu` export. It returns an inert copy that carries field values,
-canvas bitmaps and the :hover, :active and :focus-visible twins, and an
-`attached()` that restores scroll offsets and animation poses once the copy is in
-the document. The copy has no ids, inline handlers or names that join a
+canvas bitmaps and the :hover, :active and :focus-visible twins, and two ways to
+finish it. `attached()` restores scroll offsets and animation poses once something
+else has inserted the copy, as the hook inserts a transition's snapshot.
+`installIn(parent)` is for a copy the app refreshes. It updates the copy `parent`
+already shows, restores the same state and returns the element that stays in the
+page, so a refresh during a tap on iOS does not cost the tap its click
+([decision #143](decisions/capture.md#143)). The copy has no ids, inline handlers or names that join a
 live radio group, accordion or form submission. When snapDOM is the capture engine, it clones the live content itself, and an image's inline `onload` can still run once in that clone before Munari strips it, when the content also holds a blank canvas (decision #61, [zumerlab/snapdom#621](https://github.com/zumerlab/snapdom/issues/621)). A copied `<style>` keeps only its
 implicitly scoped `@scope` rules, so the rest of the copy's styling comes from the
 live stylesheet, which must stay connected while the copy is shown. It refuses an iframe, object,

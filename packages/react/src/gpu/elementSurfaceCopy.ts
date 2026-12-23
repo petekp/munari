@@ -34,6 +34,7 @@
 import type { RefObject } from 'react'
 import { stopMotionAt, type StoppedMotion } from '@munari/core'
 import { applyCopyScrolls } from '../primitives/domSnapshot'
+import { installCopy } from '../primitives/installCopy'
 import { createCopyDrawWait } from '../primitives/copyDrawWait'
 import { followElementCopy, type ElementCopyFollow, type ElementCopyFollowing } from '../primitives/elementCopyFollow'
 import { elementPlacementRefusal, type ElementPlacementRefusal } from '../primitives/elementPlacement'
@@ -136,7 +137,7 @@ export function startElementSurfaceCopy<T>(params: ElementSurfaceCopyParams<T>):
     },
     onCopy(copied) {
       const [width, height] = copied.size
-      wrapper.replaceChildren(copied.root)
+      const installed = installCopy(wrapper, copied.root, copied)
       wrapper.style.width = `${width}px`
       wrapper.style.height = `${height}px`
       captureRoot.style.width = `${width}px`
@@ -149,7 +150,7 @@ export function startElementSurfaceCopy<T>(params: ElementSurfaceCopyParams<T>):
       copyWait.land(firstRead)
       source?.setSize(width, height)
       onBox(footprint.width, footprint.height)
-      applyCopyScrolls(copied.scrolls)
+      applyCopyScrolls(installed.scrolls)
       copyState = null
       askPlacement()
       publish()
