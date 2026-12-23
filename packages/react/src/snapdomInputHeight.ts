@@ -18,8 +18,8 @@
 // computedStyleMap, Firefox, keeps snapDOM's clone unchanged.
 //
 // Ownership: this module owns an input's height in the clone and never
-// touches the live DOM. Fields pair by ordinal for the reason
-// snapdomFieldPseudoElements.ts gives.
+// touches the live DOM. Inputs pair by ordinal: snapDOM adds nodes to the
+// clone, so the two trees are not parallel, but it adds no input.
 
 import type { SnapdomPlugin } from '@zumer/snapdom'
 
@@ -46,8 +46,8 @@ export function restoreAutoInputHeights(root: Element, clone: Element): Element[
 }
 
 /**
- * The snapDOM plugin wrapper. `pure` for the reason
- * fieldPseudoElementPlugin gives: the same live tree gives the same clone.
+ * The snapDOM plugin wrapper. `pure` because the same live tree gives the same
+ * clone, which keeps snapDOM's repeat-capture memo.
  */
 export function autoInputHeightPlugin(announce?: (code: string, message: string) => void): SnapdomPlugin {
   return {

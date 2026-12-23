@@ -27,8 +27,9 @@ This gate runs them once per engine in a browser and judges:
   states. The fixture holds one of everything a structural clone cannot
   inherit, because a subtree that needs nothing rebuilt proves nothing about
   the engine that rebuilds it:
-  - a `::placeholder` and an `appearance: none` checkbox wearing a
-    `:checked::after` tick, the two things snapDOM drops upstream
+  - a `::placeholder` ruled from outside the captured root, whose type Munari
+    puts back into a snapDOM capture, and an `appearance: none` checkbox
+    wearing a `:checked::after` tick
     ([platform #24](../../docs/platform.md)),
   - a headline set in a face declared by a stylesheet on **another origin**,
   - a 3px inset outline and a 7px inset shadow on the fixture's root, which

@@ -121,14 +121,9 @@ content root still sizes itself, twins still carry hover and active state,
 the mutation economy is still the mutation economy, and its rules on
 the content root's own opacity and transform hold either way. The table at the top of this page lists what differs.
 
-Everything else matches. A form field's `::after` and `::placeholder` are
-absent from a snapDOM clone upstream ([platform #24](platform.md)) and Munari
-puts them back, so an `appearance: none` checkbox keeps its tick and a
-placeholder keeps its `text-transform` and tracking. The one rule that shim
-cannot follow: **a field's `::before`/`::after` has to be absolutely
-positioned.** A pseudo-element cannot be measured, so its box is only
-recoverable from `left`/`top` against the field's padding box; a statically
-positioned one is skipped and the library says so once in the console.
+Everything else matches. snapDOM copies only a `::placeholder`'s color and
+opacity, and Munari writes its type back, so it keeps its `text-transform` and
+tracking ([platform #24](platform.md)).
 
 The row on content that changes on its own is the one to decide per Surface. snapDOM pays tens of
 milliseconds of main thread for every capture, so it follows only what it can

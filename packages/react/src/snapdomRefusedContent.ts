@@ -14,12 +14,9 @@
 // 4 of 17 runs.
 //
 // The element's place in the clone keeps its box styles and holds none of
-// its content. snapDOM shallow-clones two kinds of element before this hook
-// runs: one that is itself `display: none`, and one wholly outside a clip.
-// Its `exclude` predicates run before both, but they switch off the cache
-// that answers an unchanged capture: 0.3 ms became 15 ms for 1,200 elements
-// (headless Chrome 159, 2026-12-21). Both gaps are reported upstream as
-// https://github.com/zumerlab/snapdom/issues/629.
+// its content. snapDOM's `exclude` predicates would refuse it too, but they
+// switch off the cache that answers an unchanged capture: 0.3 ms became 15 ms
+// for 1,200 elements (headless Chrome 159, 2026-12-21).
 //
 // Ownership: copyContentKind.ts decides what a copy refuses; snapdom.ts
 // installs this plugin.

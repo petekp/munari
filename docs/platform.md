@@ -58,7 +58,7 @@ topic's file with the next free number, and add it to the list.
 - [21](platform/hit-testing.md#item-21). Hit-testing clips to the canvas's transformed box, and canvas transforms are paint-free
 - [22](platform/snapdom.md#item-22). snapDOM freezes a compositor-only animation; HTML-in-canvas captures it live
 - [23](platform/snapdom.md#item-23). snapDOM reproduces flat fills exactly, and a real page to within glyph antialiasing
-- [24](platform/snapdom.md#item-24). snapDOM drops a form field's `::after` and `::placeholder`
+- [24](platform/snapdom.md#item-24). snapDOM draws a field's `::before` and `::after` from 3.11.1, not its `::placeholder` type
 - [25](platform/snapdom.md#item-25). snapDOM's `width`/`height` stretch the element; `drawElementImage` keeps the canvas's ratio
 - [26](platform/snapdom.md#item-26). A snapDOM capture can place a block 2px off, even with `reconcile: true`
 - [27](platform/snapdom.md#item-27). A drag re-captures for reasons that are not content

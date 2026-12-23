@@ -144,7 +144,7 @@ export const diagnosticsPatches = [
     const clip = rect ? regionClip(rect, cpuStorage) : undefined`,
       },
       {
-        marker: `    const eligible = cpuEligible && boundedPaint && field !== null && rect !== undefined && paint.untransformed && placeholderSupported
+        marker: `    const eligible = cpuEligible && boundedPaint && field !== null && rect !== undefined && paint.untransformed
       && supportsGeometry(box, sx, sy) && document.fonts.status === 'loaded'
       && !root.getAnimations({ subtree: true }).some((animation) => animation.playState === 'running')`,
         replacement: `    let perfEligibilityReason='eligible'
@@ -154,7 +154,6 @@ export const diagnosticsPatches = [
       && perfReject(field !== null,'no-focused-text-input',reject)
       && perfReject(rect !== undefined,'no-field-rect',reject)
       && perfReject(paint.untransformed,'transformed',reject)
-      && perfReject(placeholderSupported,'placeholder',reject)
       && perfReject(supportsGeometry(box, sx, sy),'geometry',reject)
       && perfReject(document.fonts.status === 'loaded','fonts-loading',reject)
       && perfReject(!root.getAnimations({ subtree: true }).some((animation) => animation.playState === 'running'),'running-animation',reject)

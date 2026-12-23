@@ -44,7 +44,7 @@ Help me set up Munari (`@petepetrash/munari`) in this project and build my first
   TypeScript. When importing only `@petepetrash/munari/gpu`, none of these are
   required.
 - **Optional peer (for non-Chromium / fallback capture):** `@zumer/snapdom`
-  ^3.10.1 for `@petepetrash/munari/snapdom`.
+  ^3.11.1 for `@petepetrash/munari/snapdom`.
 - **Rendering:**
   - `@petepetrash/munari/gpu` renders directly to WebGPU via native pipelines
     and AOT-compiled `MaterialManifest`s (`@petepetrash/munari-cli`), with zero

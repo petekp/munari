@@ -100,6 +100,10 @@ function cardMarkup(): string {
  * drawn at sizes a glyph-level difference cannot hide in.
  */
 const FIELD_BOX: readonly [number, number] = [240, 200]
+// Outside the captured root, as a page stylesheet is: a rule inside the root is
+// cloned with it and would hide a capture that loses the placeholder's type.
+document.head.insertAdjacentHTML('beforeend',
+  '<style>.gate-note::placeholder{color:#6ad6a0;letter-spacing:.34em;text-transform:uppercase;font-size:9px}</style>')
 function fieldMarkup(): string {
   return `<div style="box-sizing:border-box;width:${FIELD_BOX[0]}px;height:${FIELD_BOX[1]}px;
     background:#101014;padding:12px;font:14px/1.4 monospace;color:#e8e8e8;
@@ -111,9 +115,7 @@ function fieldMarkup(): string {
       .gate-box:checked::after{content:'';position:absolute;left:6px;top:1px;width:6px;height:12px;
         border:solid #101014;border-width:0 3px 3px 0;transform:rotate(43deg)}
       .gate-note{display:block;margin-top:12px;width:200px;background:transparent;border:0;
-        border-bottom:1px solid #555;color:#e8e8e8;font:14px monospace}
-      .gate-note::placeholder{color:#6ad6a0;letter-spacing:.34em;text-transform:uppercase;font-size:9px}
-      .gate-mark{display:block;margin-top:14px;width:48px;height:48px}
+        border-bottom:1px solid #555;color:#e8e8e8;font:14px monospace}      .gate-mark{display:block;margin-top:14px;width:48px;height:48px}
     </style>
     <p class="gate-guest">Rag</p>
     <input class="gate-box" type="checkbox" checked>

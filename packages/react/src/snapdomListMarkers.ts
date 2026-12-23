@@ -11,7 +11,9 @@
 // the capture root and its parent is the list. A Surface's capture root is its
 // parking frame, so the item is a descendant. On 3.10.1 without this plugin
 // the same handoffs still differ on 70 px at DPR 1 and 229 px at DPR 2 (M2,
-// Chrome 159, 2026-12-13).
+// Chrome 159, 2026-12-13). 3.11.1 still needs it: without the plugin
+// fixture/list differs on 71 px at DPR 1 and 191 px at DPR 2 (M2, Chrome 159,
+// 2026-12-23).
 //
 // The law: each copied list item gets `counter-set: list-item N`, where N is
 // the value the page's list-item counter holds at the original, counted as

@@ -10,7 +10,6 @@ import { createFullBackgroundCache } from './snapdomFullBackground'
 import { hasOnlyInsetShadows } from './snapdomInsetShadows'
 import { UnsupportedRegionCaptureError, type CaptureRegionOptions } from './snapdomRegionContract'
 import { KEY_HOLDS_CONTROL_STATE, readRegionMutations } from './snapdomRegionMutations'
-import { clippedPlaceholdersAnchored } from './snapdomClippedPlaceholders'
 import { clipFitsRoot, CPU_REGION_PADDING, regionClip } from './snapdomRegionClip'
 import { generatedPseudos } from './primitives/generatedContent'
 
@@ -214,10 +213,9 @@ export function createInputRegionRasterizer(
     const key = JSON.stringify([sx, sy, root.offsetWidth, root.offsetHeight, box.x, box.y, box.width, box.height,
       scrollX, scrollY, rect?.x, rect?.y, rect?.width, rect?.height, styles(root, rootStyle), ancestorStyles, controlState(field)])
     const clip = rect ? regionClip(rect, cpuStorage) : undefined
-    const placeholderSupported = clip !== undefined && clippedPlaceholdersAnchored(root, clip)
     const boundedPaint = fieldPaintIsPlain(field) && paint.boundedPaint
     const cpuEligible = !cpuStorage || supportsCpuField(field, rect, clip, box)
-    const eligible = cpuEligible && boundedPaint && field !== null && rect !== undefined && paint.untransformed && placeholderSupported
+    const eligible = cpuEligible && boundedPaint && field !== null && rect !== undefined && paint.untransformed
       && supportsGeometry(box, sx, sy) && document.fonts.status === 'loaded'
       && !root.getAnimations({ subtree: true }).some((animation) => animation.playState === 'running')
     return { key, box, rect, clip, eligible, scrollX, scrollY, width: Math.max(1, Math.round(root.offsetWidth * sx)), height: Math.max(1, Math.round(root.offsetHeight * sy)) }

@@ -62,7 +62,8 @@ const FIDELITY_TOLERANCE = 4
 //
 //   rest    — whole-number density, so the two engines land on the same
 //             grid and there is no floor at all. 0 blocks differ; with the
-//             field pseudo-element shim removed, 7 (worst 156).
+//             field's pseudo-elements left out of the copy, 7 (worst 156).
+//             Measured before the placeholder's rule moved to `<head>`.
 //   carried — 2.4x across and 0.957x down, neither a whole number, so every
 //             glyph edge falls between samples and a residue is expected.
 //             Block mean 2.00 (worst 48); with the rasterizer answering at

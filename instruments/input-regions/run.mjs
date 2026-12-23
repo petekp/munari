@@ -426,7 +426,7 @@ try{
  await page.evaluate(()=>{const {form,input,source}=window.regionProof;input.id='duplicate-region-id';const near=document.createElement('input');near.id=input.id;near.placeholder='Nearby';near.dataset.munariAnchor='nearby';const a=form.getBoundingClientRect(),b=input.getBoundingClientRect();Object.assign(near.style,{position:'absolute',left:(b.right-a.left+2)+'px',top:(b.top-a.top)+'px',width:'22px',height:'39px'});form.append(near);window.regionProof.near=near;source.repaint({immediate:true})});await compare('neighbor')
  await page.keyboard.type('d');await compare('duplicate-id-unique-anchors',true)
  await page.evaluate(()=>{const {near,source}=window.regionProof;near.removeAttribute('id');near.removeAttribute('data-munari-anchor');source.repaint({immediate:true})});await compare('anonymous-neighbor')
- await page.keyboard.type('a');const anonymous=await compare('anonymous-neighbor-typing');assert.ok(fullCaptureOnly(anonymous),'anonymous: must take only full captures')
+ await page.keyboard.type('a');await compare('anonymous-neighbor-typing',true)
  await page.evaluate(()=>{window.regionProof.near.remove();window.regionProof.source.repaint({immediate:true})});await compare('neighbor-removed')
  await page.evaluate(()=>{const {form,source}=window.regionProof;form.style.background='transparent';form.style.boxShadow='none';source.repaint({immediate:true})});await compare('transparent-background')
  await page.keyboard.type('t');await compare('transparent-background-typing',true)

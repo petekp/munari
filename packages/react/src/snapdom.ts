@@ -38,12 +38,12 @@ import type { createInputRegionRasterizer } from './snapdomInputRegions'
 import { UnsupportedRegionCaptureError, type CaptureRegionOptions } from './snapdomRegionContract'
 import { snapdom, type CaptureMeta } from '@zumer/snapdom'
 import { retainNormalizedSvg } from './snapdomInputSvg'
-import { fieldPseudoElementPlugin } from './snapdomFieldPseudoElements'
 import { inlineHandlersPlugin } from './snapdomInlineHandlers'
 import { refusedContentPlugin } from './snapdomRefusedContent'
 import { copyPseudoRulesPlugin } from './snapdomCopyRules'
 import { autoInputHeightPlugin } from './snapdomInputHeight'
 import { listMarkerPlugin } from './snapdomListMarkers'
+import { placeholderPlugin } from './snapdomPlaceholders'
 import { fontEmbedPlugin, warmCaptureFonts } from './snapdomFonts'
 import {
   createRasterizedSource,
@@ -87,7 +87,6 @@ function announce(code: string, message: string): void {
   console.warn(`[munari] snapDOM capture degraded (${code}): ${message}`)
 }
 
-const fieldPlugin = fieldPseudoElementPlugin(announce)
 // Module constants so the same identities reach snapDOM on every call: a
 // fresh options object per capture changes the signature its repeat-capture
 // memo is keyed on.
@@ -100,7 +99,7 @@ const fontPlugin = fontEmbedPlugin((href) => {
   )
 })
 const inputHeightPlugin = autoInputHeightPlugin(announce)
-const capturePlugins = [refusedContentPlugin, inlineHandlersPlugin, copyPseudoRulesPlugin, fontPlugin, fieldPlugin, inputHeightPlugin, listMarkerPlugin]
+const capturePlugins = [refusedContentPlugin, inlineHandlersPlugin, copyPseudoRulesPlugin, fontPlugin, placeholderPlugin, inputHeightPlugin, listMarkerPlugin]
 
 let selectionPlugin: typeof import('./snapdomSelection').selectionPlugin | null = null
 

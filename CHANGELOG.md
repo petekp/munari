@@ -29,6 +29,8 @@
 
 ### Changed
 
+- snapDOM capture needs `@zumer/snapdom` 3.11.1 or a later 3.x release.
+  Update it together with Munari.
 - Dragging a Surface by its text now also selects that text, as the page does.
   To drag without selecting, set `user-select: none` and
   `-webkit-user-select: none` on the content, or call `preventDefault()` on its
@@ -41,6 +43,16 @@
 
 ### Fixed
 
+- snapDOM 3.11.1, which a new install already gets, broke two things in 0.8.1.
+  A field's absolutely positioned `::before` or `::after` drew twice, so a
+  translucent one looked darker. With `isolatedTextInputs`, a Surface that also held a scrolled
+  textarea with a placeholder stopped updating after the first letter typed, and
+  reported `a clipped placeholder needs a unique id or data-munari-anchor`.
+- With snapDOM 3.11.1, a capture no longer holds the text of a field or
+  element that `-webkit-text-security` masks. With 3.11.0 and earlier, the
+  picture or its SVG did.
+- With snapDOM, a scrolled textarea or text field shows its scrolled text in the
+  scene, and a field's statically positioned `::before` or `::after` draws.
 - On Three.js, a tap right after a slide could be lost on a busy page.
 - On an iPhone or iPad, a tap on content in a `Surface` on the page, or in an
   element captured with `useElementCapture`, clicks. Before, it could do
