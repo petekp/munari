@@ -266,6 +266,25 @@ describe('conformance suite table', () => {
   })
 })
 
+describe('browser check index', () => {
+  it('gives each check folder one line that names all of its scripts', () => {
+    const index = readFileSync(join(ROOT, 'instruments/probes.md'), 'utf8')
+    const listed = [...index.matchAll(/^- \[([^\]]+)\]\(.*$/gm)].map(([line, folder]) => ({
+      folder,
+      scripts: [...line.matchAll(/`((?:gate|probe):[^`]+)`/g)].map((match) => match[1]).sort(),
+    }))
+    const checks = Object.entries(rootPkg.scripts).filter(([name]) => /^(?:gate|probe):/.test(name))
+    const onDisk = readdirSync(join(ROOT, 'instruments'), { withFileTypes: true })
+      .filter((entry) => entry.isDirectory())
+      .map(({ name: folder }) => ({
+        folder,
+        scripts: checks.filter(([, command]) => command.includes(`instruments/${folder}/`)).map(([name]) => name).sort(),
+      }))
+      .sort((a, b) => (a.folder < b.folder ? -1 : 1))
+    expect(listed).toEqual(onDisk)
+  })
+})
+
 // ── guide examples ─────────────────────────────────────────────────────────
 
 const GUIDES_WITH_EXAMPLES = [
