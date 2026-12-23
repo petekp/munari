@@ -2,7 +2,7 @@ import { useEffect } from 'react'
 import { useLatest } from './useLatest'
 import { useThree } from '@react-three/fiber'
 import * as THREE from 'three'
-import { isRelayed } from '@munari/core'
+import { isRelayed, lastPointerPlace } from '@munari/core'
 import { TAP_CLICK_WITHIN_MS, followTap } from './tapWait'
 
 export interface CanvasPointerGateProps {
@@ -11,7 +11,7 @@ export interface CanvasPointerGateProps {
 
 interface Claim {
   readonly down: PointerEvent
-  /** Follows a touch that could still be a tap; null for a mouse or a pen. */
+  /** Follows a touch whose tap waits for the browser's click; null for any other press. */
   readonly couldTap: ReturnType<typeof followTap> | null
 }
 
@@ -56,8 +56,8 @@ export function recheckCanvasGate(canvas: HTMLCanvasElement): void {
  *   press; a click within 8 px of the contact point is swallowed while
  *   the window is open. The window expires (1 s) so a later, unrelated
  *   click at the same spot is not eaten.
- * - `tapsDue`: after a tap on a target the canvas stays touchable until the
- *   browser's click. iOS sends no click when the element under the finger
+ * - `tapsDue`: after a tap that landed during a scroll, the canvas stays
+ *   touchable until the browser's click. iOS sends no click when the element under the finger
  *   changes at the release, and the relay presses the content from inside
  *   that click: 0 of 18 taps got one without this, 15 of 15 with it (iOS
  *   26.2 Simulator, 2026-12-22, decisions.md #139).
@@ -255,8 +255,8 @@ export function CanvasPointerGate({ isTarget }: CanvasPointerGateProps) {
       // still over a target mesh keeps the canvas solid and replays one buttonless
       // move so hover is re-derived at the release point.
       // A touch has no hover to keep the canvas armed for: armed, it took the
-      // next tap's pointerdown from a control beneath it (2026-12-05). It stays
-      // armed only until its own click.
+      // next tap's pointerdown from a control beneath it (2026-12-05). One that
+      // waits for its own click stays armed until then.
       if (releasedOnTarget) {
         setSolid(sample.pointerType !== 'touch' || tapsDue > 0)
         routeThroughR3f(sample, 'pointermove')
@@ -297,7 +297,7 @@ export function CanvasPointerGate({ isTarget }: CanvasPointerGateProps) {
       }
       claims.set(event.pointerId, {
         down: event,
-        couldTap: event.pointerType === 'touch' ? followTap(event) : null,
+        couldTap: lastPointerPlace()?.touchedDuringScroll ? followTap(event) : null,
       })
       setSolid(true)
       suppressedClick = {

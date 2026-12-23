@@ -227,8 +227,9 @@ function forwardCancel(
 
 /**
  * The mouse events a real pointer sends around a release. A mouse ends the
- * press it began. A touch a script made sends both once it lifts, only for a tap;
- * a real one leaves them to `keepRealTap`. A prevented `pointerdown` sends neither.
+ * press it began. A touch sends both once it lifts, only for a tap. One that
+ * landed during a scroll leaves them to `keepRealTap`. A prevented `pointerdown`
+ * sends neither.
  */
 function relayMouseRelease(
   root: HTMLElement,
@@ -272,7 +273,8 @@ function forwardRelease(
 }
 
 /**
- * Leaves the mouse events of a real touch to the browser's own click. The
+ * Leaves the mouse events of a touch that landed during a scroll to the browser's
+ * own click, because the browser drops a tap that only stops the scroll. The
  * content is hit-tested again when that comes, as Chrome does for a tap. Only a
  * press a real pointer made gets one: a script that calls `forwardPointer`, or
  * dispatches its events on the canvas, has its click sent at the release.
@@ -302,7 +304,7 @@ function pressOn(target: Element, { pointerId, button, pointerType }: ForwardPoi
     button,
     count: realCount ?? 1,
     touch,
-    awaitsClick: touch && realCount !== null,
+    awaitsClick: realCount !== null && lastPointerPlace()?.touchedDuringScroll === true,
     pointerPrevented: false,
     mousedownPrevented: false,
     // Read before the handlers: a select enabled during the press stays shut.

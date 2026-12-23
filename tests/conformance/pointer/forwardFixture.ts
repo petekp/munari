@@ -126,6 +126,13 @@ export function realPointer(type: 'pointerdown' | 'pointermove' | 'pointerup' | 
   document.dispatchEvent(event)
 }
 
+/** What the browser sends while something scrolls, and once it stops. */
+export function realScroll(type: 'scroll' | 'scrollend', at: number, target: EventTarget = document) {
+  const event = trusted(new Event(type))
+  Object.defineProperty(event, 'timeStamp', { value: at })
+  target.dispatchEvent(event)
+}
+
 /** The browser's own click, which ends a real tap. */
 export function realClick({ on = document.body, ...init }: PointerEventInit & { on?: Element } = {}) {
   const click = trusted(new PointerEvent('click', { bubbles: true, cancelable: true, pointerId: 1, pointerType: 'touch', detail: 1, ...init }))

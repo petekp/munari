@@ -2,7 +2,7 @@
 
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { forwardPointer, trackPointerPlace } from '@munari/core'
-import { SIBLING_BOX, TRIGGER_BOX, box, installForwardFixture, pointerSample, realClick, realPointer, root, sibling, trigger, uvOf } from './forwardFixture'
+import { SIBLING_BOX, TRIGGER_BOX, box, installForwardFixture, pointerSample, realClick, realPointer, realScroll, root, sibling, trigger, uvOf } from './forwardFixture'
 
 installForwardFixture()
 
@@ -41,7 +41,9 @@ beforeEach(() => {
 })
 afterEach(() => stop())
 
-describe('a real tap on Surface content', () => {
+describe('a real tap that landed during a scroll', () => {
+  beforeEach(() => realScroll('scroll', -20))
+
   it('sends its mouse events, focus and click inside the click the browser sends', () => {
     tap()
     expect(heard).toEqual(['pointerup'])
@@ -62,6 +64,15 @@ describe('a real tap on Surface content', () => {
     expect([swallowed.count, next.count]).toEqual([0, 1])
   })
 
+  it('sends a tap that lands after the scroll has ended at its release', () => {
+    const next = clicksOn(sibling)
+    tap({ pointerId: 7 })
+    realScroll('scrollend', 60)
+    tap({ pointerId: 8, on: SIBLING_BOX, at: 100 })
+
+    expect(next.count).toBe(1)
+  })
+
   it('presses two buttons tapped before the first click arrives', () => {
     const first = clicksOn(trigger)
     const second = clicksOn(sibling)
@@ -76,6 +87,7 @@ describe('a real tap on Surface content', () => {
   it('double clicks when the second click carries another pointer, as on iOS', () => {
     tap({ pointerId: 7 })
     realClick({ pointerId: 7 })
+    realScroll('scroll', 190)
     tap({ pointerId: 8, at: 200 })
     heard = []
     realClick({ pointerId: 1, pointerType: 'mouse', detail: 2 })
@@ -107,7 +119,37 @@ describe('a real tap on Surface content', () => {
   })
 })
 
+describe('a real tap with no scroll running', () => {
+  const scroller = document.createElement('div')
+  it.each<[string, () => void]>([
+    ['nothing scrolled', () => {}],
+    ['the scroll ended', () => {
+      realScroll('scroll', -20)
+      realScroll('scrollend', -10)
+    }],
+    ['a scroller stopped sending events long before', () => realScroll('scroll', -1000)],
+  ])('sends everything at the release: %s', (_, scroll) => {
+    scroll()
+    tap()
+    expect(heard).toEqual(['pointerup', 'mousedown', 'focus', 'mouseup', 'click'])
+
+    realClick({ pointerId: 7 })
+    expect(heard.filter((type) => type === 'click')).toEqual(['click'])
+  })
+
+  it('waits while one scroller still runs after another has ended', () => {
+    root.append(scroller)
+    realScroll('scroll', -20)
+    realScroll('scroll', -20, scroller)
+    realScroll('scrollend', -10, scroller)
+    tap()
+    expect(heard).toEqual(['pointerup'])
+  })
+})
+
 describe('a click that is not the waiting tap\'s', () => {
+  beforeEach(() => realScroll('scroll', -20))
+
   it.each([
     ['a mouse pressed beside it afterwards', () => {
       realPointer('pointerdown', { at: 900, pointerId: 1 })
@@ -131,6 +173,7 @@ describe('a click that is not the waiting tap\'s', () => {
 })
 
 it('stops the browser\'s click on content that has just heard the same one, and leaves the next', () => {
+  realScroll('scroll', -20)
   const clicks = clicksOn(trigger)
   tap()
   const answered = realClick({ on: trigger, pointerId: 7 })
@@ -142,6 +185,7 @@ it('stops the browser\'s click on content that has just heard the same one, and 
 })
 
 it('presses nothing in content that has unmounted', () => {
+  realScroll('scroll', -20)
   const clicks = clicksOn(trigger)
   tap()
   root.remove()

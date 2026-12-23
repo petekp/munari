@@ -1,9 +1,11 @@
-// Tap click — keeps a tap on Surface content until the browser's own click says
-// it was one.
+// Tap click — keeps a tap that landed during a scroll until the browser's own click
+// says it was one.
 //
-// The law: the browser decides which touches are taps, and it says so with a
-// trusted click after the release. The relay sends a touch's mouse events, focus
-// and click from inside that click, and sends nothing when none comes.
+// The law: a touch that lands during a scroll may only stop it, and the browser
+// decides which. It says so with a trusted click after the release. The relay sends
+// the touch's mouse events, focus and click from inside that click, and sends nothing
+// when none comes. runningScroll.ts says which touches these are. Every other touch
+// sends at its release.
 //
 // The fault: the relay clicked at every release over the pressed content. A tap
 // that stops a flick is no tap, and Chrome gives it no click on the page, but the

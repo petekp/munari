@@ -5,8 +5,9 @@
 // move the root ahead of the crossing, and a landing does not hand the content
 // back to the page. Both wait for the release and for the click it produces
 // (decisions.md #133). A mouse release that produces no click ends one task later.
-// A touch's click comes later than that, so a touch that could be a tap waits up
-// to TAP_CLICK_WITHIN_MS for it.
+// So does a touch's, unless the touch landed during a scroll. The relay then presses
+// the content from the browser's click, so that touch waits up to TAP_CLICK_WITHIN_MS
+// for it.
 //
 // A press counts when it is trusted, which is one on the page copy or on the
 // native route's host, or when the relay dispatched it from a press on the
@@ -56,7 +57,7 @@ export interface ContentPress {
 
 interface HeldPress {
   readonly target: EventTarget | null
-  /** Follows a touch that could still be a tap; null for any other press. */
+  /** Follows a touch whose tap waits for the browser's click; null for any other press. */
   readonly couldTap: ReturnType<typeof followTap> | null
 }
 
@@ -69,10 +70,10 @@ interface DueClick {
 /** A press on the page is trusted. A relayed one carries the parked content's coordinates, and its real event passed the window just before it. */
 function heldPress(e: PointerEvent): HeldPress {
   const { target } = e
-  if (e.pointerType !== 'touch' || !e.isPrimary || e.button !== 0) return { target, couldTap: null }
-  if (e.isTrusted) return { target, couldTap: followTap(e) }
   const place = lastPointerPlace()
-  return { target, couldTap: place && followTap({ clientX: place.x, clientY: place.y }) }
+  const waitsForClick = place?.touchedDuringScroll === true && e.isPrimary && e.button === 0
+  if (!waitsForClick) return { target, couldTap: null }
+  return { target, couldTap: followTap(e.isTrusted ? e : { clientX: place.x, clientY: place.y }) }
 }
 
 const overlaps = (a: EventTarget | null, b: EventTarget | null) =>

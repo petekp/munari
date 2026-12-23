@@ -6,7 +6,8 @@ import { createRoot, type Root } from 'react-dom/client'
 import { flushSync } from 'react-dom'
 import { _roots, context, createRoot as createCanvasRoot, type RootState } from '@react-three/fiber'
 import * as THREE from 'three'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { trackPointerPlace } from '@munari/core'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { CanvasPointerGate } from './CanvasPointerGate'
 import { TAP_CLICK_WITHIN_MS } from './tapWait'
 
@@ -150,22 +151,29 @@ describe('CanvasPointerGate', () => {
   })
 
   describe('after a touch on a target lifts', () => {
-    const touch = (type: string, clientX = 100) => {
-      document.body.dispatchEvent(new PointerEvent(type, {
-        bubbles: true, cancelable: true, clientX, clientY: 100, buttons: type === 'pointerup' ? 0 : 1, pointerId: 7, pointerType: 'touch',
-      }))
+    const trusted = <T extends Event>(event: T): T => {
+      Object.defineProperty(event, 'isTrusted', { value: true })
+      return event
     }
+    const scroll = () => document.dispatchEvent(trusted(new Event('scroll')))
+    const touch = (type: string, clientX = 100) => {
+      document.body.dispatchEvent(trusted(new PointerEvent(type, {
+        bubbles: true, cancelable: true, clientX, clientY: 100, buttons: type === 'pointerup' ? 0 : 1, pointerId: 7, pointerType: 'touch',
+      })))
+    }
+    let stopPlace: () => void
+    beforeEach(() => { stopPlace = trackPointerPlace() })
+    afterEach(() => stopPlace())
 
-    it('keeps the canvas touchable until the click of the tap', async () => {
+    it('keeps the canvas touchable until the click of a tap that landed during a scroll', async () => {
       const { canvas } = mountGate()
+      scroll()
       touch('pointerdown')
       touch('pointerup')
       await Promise.resolve()
       expect(canvas.style.pointerEvents).toBe('auto')
 
-      const click = new PointerEvent('click', { bubbles: true, cancelable: true, clientX: 100, clientY: 100, detail: 1 })
-      Object.defineProperty(click, 'isTrusted', { value: true })
-      canvas.dispatchEvent(click)
+      canvas.dispatchEvent(trusted(new PointerEvent('click', { bubbles: true, cancelable: true, clientX: 100, clientY: 100, detail: 1 })))
       expect(canvas.style.pointerEvents).toBe('none')
     })
 
@@ -173,6 +181,7 @@ describe('CanvasPointerGate', () => {
       vi.useFakeTimers()
       try {
         const { canvas } = mountGate()
+        scroll()
         touch('pointerdown')
         touch('pointerup')
         await Promise.resolve()
@@ -183,8 +192,17 @@ describe('CanvasPointerGate', () => {
       }
     })
 
+    it('clears the canvas at once when nothing scrolled', async () => {
+      const { canvas } = mountGate()
+      touch('pointerdown')
+      touch('pointerup')
+      await Promise.resolve()
+      expect(canvas.style.pointerEvents).toBe('none')
+    })
+
     it('clears the canvas at once when the finger slid', async () => {
       const { canvas } = mountGate()
+      scroll()
       touch('pointerdown')
       touch('pointermove', 118)
       touch('pointerup')

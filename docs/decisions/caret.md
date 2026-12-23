@@ -134,7 +134,7 @@ What the page does, measured with a mouse and emulated touch on an M2 in headles
 These limits hold:
 
 - Mouse presses repeat within 500 ms and less than 5 px. Chrome on Linux allows 2 px and counts to three. macOS and Windows use the person's own setting, which a page cannot read.
-- A press made by calling `forwardPointer` counts as 1 when no real pointer is behind it, or when no Surface or `trackPointerPlace()` is tracking the pointer. It sends its click at the release, and a real touch waits for the browser's ([#139](press.md#139)).
+- A press made by calling `forwardPointer` counts as 1 when no real pointer is behind it, or when no Surface or `trackPointerPlace()` is tracking the pointer. It sends its click at the release, even during a scroll ([#139](press.md#139)).
 - The relay sends the `click` and the `dblclick` in one step. React state that the `click` handler sets may not have rendered when the `dblclick` handler runs. The page's order there is unmeasured.
 - The renderer canvas still gets its own `dblclick`, which a mesh's `onDoubleClick` needs. A listener on the document hears both. `isRelayed` tells them apart.
 - A label's `click` carries the count, and the `click` the browser then sends to its control has `detail` 0. On the page that one carries the count too.

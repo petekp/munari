@@ -25,9 +25,11 @@ interface Press {
   pointerType?: string
   slidesTo?: number
   releasedOn?: Element
+  scrolling?: boolean
 }
 
-function pressContent({ pointerType = 'touch', slidesTo = 0, releasedOn = button }: Press = {}) {
+function pressContent({ pointerType = 'touch', slidesTo = 0, releasedOn = button, scrolling = true }: Press = {}) {
+  if (scrolling) document.dispatchEvent(trusted(new Event('scroll')))
   real('pointerdown', { pointerType })
   relay(button, sample('pointerdown', { pointerType, clientX: 900 }))
   if (slidesTo) real('pointermove', { pointerType, clientX: slidesTo })
@@ -52,7 +54,7 @@ afterEach(() => {
   vi.useRealTimers()
 })
 
-it('holds a landing for the click of a tap, and lets it go at that click', () => {
+it('holds a landing for the click of a tap that landed during a scroll, and lets it go at that click', () => {
   pressContent()
   vi.advanceTimersByTime(300)
   expect(press.pressing()).toBe(true)
@@ -76,6 +78,7 @@ it.each<[string, () => Press]>([
   ['a finger that slid away and came back', () => ({ slidesTo: 40 })],
   ['a finger that lifted off the element it pressed', () => ({ releasedOn: root.lastElementChild ?? root })],
   ['a mouse', () => ({ pointerType: 'mouse' })],
+  ['a touch that landed with no scroll running', () => ({ scrolling: false })],
 ])('does not delay a landing for %s', (_, how) => {
   pressContent(how())
   vi.advanceTimersByTime(0)

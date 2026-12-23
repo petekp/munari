@@ -1,11 +1,12 @@
 // Tap wait — how long to keep a Surface able to hear a tap after the finger lifts,
 // and which releases to do it for.
 //
-// The law: the browser sends a tap's click some time after the release, and the
-// relay presses the content from inside it (decisions.md #139). Until then the
-// content, and the canvas that heard the press, stay as they are. A tap the
-// browser swallows sends no signal, so the wait has a limit. A finger that slid is
-// no tap and waits for nothing.
+// The law: a touch that lands during a scroll may only stop it. The browser sends its
+// click some time after the release, or never, and the relay presses the content from
+// inside that click (decisions.md #139). Until then the content, and the canvas that
+// heard the press, stay as they are. A tap the browser swallows sends no signal, so
+// the wait has a limit. A finger that slid is no tap and waits for nothing, and
+// neither does a touch that landed with no scroll running.
 //
 // Ownership: surfaceContentPress.ts holds a lift or a landing for this long, and
 // CanvasPointerGate.tsx keeps the canvas touchable.

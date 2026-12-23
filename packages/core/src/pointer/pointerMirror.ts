@@ -9,6 +9,7 @@
 // relayed events against those mirrors.
 
 import { noteEnd, noteMove, notePress } from './pressCount'
+import { forgetScrolls, isScrollingAt, noteScroll, noteScrollEnd } from './runningScroll'
 import { forgetTaps, noteLaterPress, sendTap, stopAnsweredClick } from './tapClick'
 import { ACTIVE_ATTR, HOVER_ATTR, swapChainAttr } from './twins'
 
@@ -43,7 +44,7 @@ export interface RelayedPress {
   count: number
   /** A touch sends its mouse events after it lifts. */
   touch: boolean
-  /** A real touch, whose mouse events wait for the browser's own click. */
+  /** A real touch that landed during a scroll, whose mouse events wait for the browser's own click. */
   awaitsClick: boolean
   /** A handler prevented `pointerdown`, which withholds the press's mouse events. */
   pointerPrevented: boolean
@@ -168,9 +169,12 @@ export interface PointerPlace {
   readonly x: number
   readonly y: number
   readonly sample: ForwardPointerSample
+  /** The last press was a touch that landed during a scroll, so the browser may drop its tap. */
+  readonly touchedDuringScroll: boolean
 }
 
 let pointerPlace: PointerPlace | null = null
+let touchedDuringScroll = false
 
 /**
  * Reference-counted window-capture record of the pointer's last trusted
@@ -187,7 +191,8 @@ let pointerPlace: PointerPlace | null = null
 export const trackPointerPlace: () => () => void = refCounted(() => {
   const onPoint = (e: PointerEvent) => {
     if (!e.isTrusted) return
-    pointerPlace = { x: e.clientX, y: e.clientY, sample: pointerSampleOf(e) }
+    if (e.type === 'pointerdown') touchedDuringScroll = e.pointerType === 'touch' && isScrollingAt(e)
+    pointerPlace = { x: e.clientX, y: e.clientY, sample: pointerSampleOf(e), touchedDuringScroll }
     if (e.type === 'pointerdown') {
       noteLaterPress(e)
       notePress(e)
@@ -212,6 +217,8 @@ export const trackPointerPlace: () => () => void = refCounted(() => {
   window.addEventListener('pointerup', onPoint, true)
   window.addEventListener('pointercancel', onCancel, true)
   window.addEventListener('pointerout', onOut, true)
+  window.addEventListener('scroll', noteScroll, { capture: true, passive: true })
+  window.addEventListener('scrollend', noteScrollEnd, true)
   window.addEventListener('click', sendTap, true)
   document.addEventListener('click', stopAnsweredClick, true)
   return () => {
@@ -220,10 +227,14 @@ export const trackPointerPlace: () => () => void = refCounted(() => {
     window.removeEventListener('pointerup', onPoint, true)
     window.removeEventListener('pointercancel', onCancel, true)
     window.removeEventListener('pointerout', onOut, true)
+    window.removeEventListener('scroll', noteScroll, true)
+    window.removeEventListener('scrollend', noteScrollEnd, true)
     window.removeEventListener('click', sendTap, true)
     document.removeEventListener('click', stopAnsweredClick, true)
     forgetTaps()
+    forgetScrolls()
     pointerPlace = null
+    touchedDuringScroll = false
   }
 })
 
