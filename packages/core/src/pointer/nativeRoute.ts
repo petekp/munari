@@ -7,8 +7,9 @@
 // child goes `visibility: visible` and is otherwise untouched — identity
 // transform, its own layout box. The host keeps `pointer-events: none`
 // while the child keeps `auto`. What comes back is a trusted click, a real
-// `:hover` that self-paints into the capture, real focus, a real caret and
-// real selection — none of which a synthetic dispatch can produce.
+// `:hover` that self-paints into the capture, `:focus-visible`, and the
+// browser's own caret and selection. A synthetic dispatch gives none of them;
+// the relay places its caret and selection itself (decisions.md #141).
 //
 // The host's own pixels stay hidden throughout, and the rig does not write
 // that: only the engine knows which CSS property hides a host without
@@ -88,15 +89,29 @@ export function nativeRideStyle(matrix3d: string, zIndex: number): SurfaceRideSt
  * and worth knowing: page chrome that sits above the renderer canvas with a
  * TALLER z-index than anything on that chain keeps its hits inside the
  * projected quad, and the pointer never reaches the content there.
+ *
+ * `tallest` carries the walk between elements that share ancestors, so each
+ * ancestor's style is read once. Pass the same map only while nothing on the
+ * page can change, such as within one frame's reads.
  */
-export function zIndexAbove(el: Element): number {
-  let highest = 0
+export function zIndexAbove(el: Element, tallest = new Map<Element, number>()): number {
   const doc = el.ownerDocument
   const view = doc.defaultView
   if (!view) return 1
+  const chain: Element[] = []
+  let highest = 0
   for (let node: Element | null = el; node && node !== doc.documentElement; node = node.parentElement) {
+    const known = tallest.get(node)
+    if (known !== undefined) {
+      highest = known
+      break
+    }
+    chain.push(node)
+  }
+  for (const node of chain.reverse()) {
     const parsed = Number.parseInt(view.getComputedStyle(node).zIndex, 10)
     if (Number.isFinite(parsed) && parsed > highest) highest = parsed
+    tallest.set(node, highest)
   }
   return highest + 1
 }

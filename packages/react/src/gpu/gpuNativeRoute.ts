@@ -2,6 +2,16 @@
 // `routeFor` / `pointerRouteHandoff` over WebGPU's zero-to-one projection
 // and manages `NativePointerRig` lifting/parking for `pointerRoute="auto"`.
 //
+// The law: each frame reads the page for every Surface before it writes any
+// host. A write dirties style, so a read after it makes Chrome recalculate
+// style at once. Until 23 Dec 2026 each Surface read and then wrote, and 12
+// riding cards recalculated style 12 times a frame (probe:native-route-cost).
+// Two writes change what a later Surface reads: a route change, whose events
+// reach page code, and moving a host that contains the later one's. Such a
+// Surface reads again. Surfaces step in document order, because React registers
+// an inner Surface before the outer one, and its host would trail by a frame.
+// Nothing read is kept for the next frame.
+//
 // Ownership: imported only behind `gpuPointerGate` -> `gpuEngine`, keeping
 // `routeFor` and `createNativePointerRig` out of initial `/gpu` bundles.
 
@@ -33,6 +43,9 @@ interface NativeRouteSlot {
   // Set when a lift finds the renderer canvas over the content; cleared when
   // the Surface returns to the page, which is when the stacking can change.
   covered: boolean
+  /** The block the host is fixed to, read this frame; null when the Surface cannot ride. */
+  space: DOMMatrix | null
+  zIndex: number
   readonly pose: SurfacePose
   readonly unitModel: Float32Array<ArrayBuffer>
 }
@@ -104,6 +117,15 @@ function placeMarker(slot: NativeRouteSlot, hostEl: HTMLElement): DOMMatrix | nu
   return markerSpace(marker)
 }
 
+/** Puts a host before the hosts inside it, and a Surface without one last. */
+function byDocumentOrder(a: RegisteredSurface, b: RegisteredSurface): number {
+  const first = a.sourceHost()
+  const second = b.sourceHost()
+  if (!first || !second) return Number(!first) - Number(!second)
+  if (first === second) return 0
+  return first.compareDocumentPosition(second) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1
+}
+
 /**
  * `canvasGated`: the pointer gate keeps the canvas clear (`pointerMode="surfaces"`).
  * It never arms over a Surface on the native route, so lifted content takes
@@ -152,6 +174,8 @@ export function createGpuNativeRouteManager(
       rootEl: null,
       marker: null,
       covered: false,
+      space: null,
+      zIndex: 1,
       pose: createSurfacePose(),
       unitModel: new Float32Array(16),
     }
@@ -160,35 +184,50 @@ export function createGpuNativeRouteManager(
   }
 
   /** Ride the frame's pose; true when this lift left the renderer canvas over the content. */
-  const ride = (slot: NativeRouteSlot, surface: RegisteredSurface, hostEl: HTMLElement, rootEl: HTMLElement, space: DOMMatrix, lifting: boolean) => {
+  const ride = (slot: NativeRouteSlot, hostEl: HTMLElement, rootEl: HTMLElement, space: DOMMatrix, lifting: boolean) => {
     const rig = ensureRig(slot, hostEl, rootEl)
-    const pageEl = surface.pageEl()
-    const z = Math.max(zIndexAbove(canvas), pageEl ? zIndexAbove(pageEl) : 1)
-    rig.ride(nativeRideStyle(inHostSpace(space, slot.pose.matrix), z))
-    if (lifting) slot.covered = !canvasGated && rendererCoversHost(hostEl, space, z, canvas)
+    rig.ride(nativeRideStyle(inHostSpace(space, slot.pose.matrix), slot.zIndex))
+    if (lifting) slot.covered = !canvasGated && rendererCoversHost(hostEl, space, slot.zIndex, canvas)
     return lifting && slot.covered
   }
 
-  /** The block the host is fixed to, measured only for a pose that could ride: the probe reads force layout. */
-  const rideableSpace = (surface: RegisteredSurface, slot: NativeRouteSlot, hostEl: HTMLElement): DOMMatrix | null => {
+  /** Read the page only for a Surface that could ride: the reads force style and layout. */
+  const readPlacement = (surface: RegisteredSurface, tallestZIndex: Map<Element, number>) => {
+    const slot = slotFor(surface)
+    slot.space = null
+    const hostEl = surface.sourceHost()
+    const mayRide = captureEngine().native && surface.pointerRoute() === 'auto' && surface.hears() &&
+      surface.exclusive() && surface.pointerEvents() !== 'none'
+    if (!mayRide || !hostEl || !surface.element()) return
     const pose = measurePose(surface, slot, gpuHost.viewport, canvas.ownerDocument.defaultView)
-    return pose.planar && pose.facing && pose.onScreen ? placeMarker(slot, hostEl) : null
+    if (!pose.planar || !pose.facing || !pose.onScreen) return
+    slot.space = placeMarker(slot, hostEl)
+    const pageEl = surface.pageEl()
+    slot.zIndex = Math.max(zIndexAbove(canvas, tallestZIndex), pageEl ? zIndexAbove(pageEl, tallestZIndex) : 1)
   }
 
-  const stepSurface = (surface: RegisteredSurface, step: NativeRouteStep) => {
+  const isInsideRidingHost = (surface: RegisteredSurface) => {
+    const hostEl = surface.sourceHost()
+    if (!hostEl) return false
+    for (const outer of slots.values()) {
+      if (outer.route === 'native' && outer.hostEl !== hostEl && outer.hostEl?.contains(hostEl)) return true
+    }
+    return false
+  }
+
+  /** Returns whether the Surface changed route. */
+  const stepSurface = (surface: RegisteredSurface, step: NativeRouteStep): boolean => {
     const slot = slotFor(surface)
 
-    const request = surface.pointerRoute()
-    const hearing = surface.hears()
     const hostEl = surface.sourceHost()
     const rootEl = surface.element()
-    const space = hearing && hostEl && rootEl && request === 'auto' ? rideableSpace(surface, slot, hostEl) : null
+    const { space } = slot
     const rideable = space !== null
 
     const next = routeFor({
-      request,
+      request: surface.pointerRoute(),
       capable: captureEngine().native,
-      hearing,
+      hearing: surface.hears(),
       exclusiveSource: surface.exclusive() && surface.pointerEvents() !== 'none',
       planar: rideable,
       facing: rideable,
@@ -199,13 +238,14 @@ export function createGpuNativeRouteManager(
     const handoff = pointerRouteHandoff(slot.route, next)
     if (handoff.closeRelay) duties.closeRelay(surface)
     if (handoff.park) slot.rig?.park()
-    const covered = next === 'native' && hostEl && rootEl && space ? ride(slot, surface, hostEl, rootEl, space, handoff.lift) : false
+    const covered = next === 'native' && hostEl && rootEl && space ? ride(slot, hostEl, rootEl, space, handoff.lift) : false
     if (handoff.rearmRelay) duties.rearmRelay(surface)
     if (handoff.bridgePage) duties.bridgePage(surface)
     slot.route = next
     if (next === 'page') slot.covered = false
     if (handoff.moved) step.invalidateHit()
     if (covered) stepSurface(surface, step)
+    return handoff.moved
   }
 
   return {
@@ -218,7 +258,14 @@ export function createGpuNativeRouteManager(
           slots.delete(id)
         }
       }
-      for (const surface of internal.surfaces.values()) stepSurface(surface, step)
+      const tallestZIndex = new Map<Element, number>()
+      for (const surface of internal.surfaces.values()) readPlacement(surface, tallestZIndex)
+      let routeChanged = false
+      for (const surface of [...internal.surfaces.values()].sort(byDocumentOrder)) {
+        const pageMovedSinceRead = routeChanged || isInsideRidingHost(surface)
+        if (pageMovedSinceRead) readPlacement(surface, new Map())
+        if (stepSurface(surface, step)) routeChanged = true
+      }
     },
     relays(surface) {
       const slot = slots.get(surface.id)

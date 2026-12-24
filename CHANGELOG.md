@@ -20,6 +20,12 @@
   list could land one row off.
 - On both bindings, content with `pointerRoute="auto"` kept `data-active` after
   a tab switch during a press. It now clears.
+- On `/gpu`, a page with several moving Surfaces does less main-thread work. Each
+  Surface with `pointerRoute="auto"` used to make Chrome recalculate style again
+  in every frame. While they move, they now share one recalculation.
+- On `/gpu`, a Surface inside another moving Surface took its pointer input one
+  frame late, where it stood in the frame before. It now takes it where it is
+  drawn.
 
 ## 0.9.0 — 2026-12-23
 

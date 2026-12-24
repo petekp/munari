@@ -81,6 +81,7 @@
     "gate:other-browsers": "node instruments/other-browsers/run.mjs",
     "gate:native-pointer": "node instruments/native-pointer/run.mjs && node instruments/native-pointer/run.mjs --scrolled",
     "probe:native-cursor": "node instruments/native-cursor/run.mjs",
+    "probe:native-route-cost": "node instruments/native-route-cost/run.mjs",
     "gate:chrome-over-canvas": "node instruments/chrome-over-canvas/run.mjs",
     "gate:knobs-resize": "node instruments/knobs-resize/run.mjs",
     "probe:knobs-hz": "node instruments/knobs-hz/run.mjs",

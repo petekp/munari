@@ -85,6 +85,7 @@ list the ones CI runs. Several runners share the
 - [materials-entry](materials-entry/README.md): Every page frame of the switch to gpu-studio's materials tab. `probe:materials-entry`
 - [native-cursor](native-cursor/README.md): Chrome applies the CSS `cursor` of content the native pointer route lifted. `probe:native-cursor`
 - [native-pointer](native-pointer/README.md): The native pointer route, and the scene meshes that park it. `gate:native-pointer`
+- [native-route-cost](native-route-cost/README.md): What moving cards on the `/gpu` native pointer route cost the main thread. `probe:native-route-cost`
 - [newest-dependencies](newest-dependencies/README.md): Runs the install check and browser checks daily on newly released dependencies.
 - [no-gpu](no-gpu/README.md): Every public demo opens in a Chrome with no GPU. `gate:no-gpu`
 - [other-browsers](other-browsers/README.md): A Surface mounts, lifts, clicks and lands in Firefox and WebKit. `gate:other-browsers`
