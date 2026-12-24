@@ -37,6 +37,7 @@ import { focusableFrom, holdFocusAgainstRealMousedown } from './pressDefaults'
 import { takePressCount } from './pressCount'
 import { relayClick, relayMousedown, relayTap } from './pressMouse'
 import { loadPressText, tellPressText } from './pressText'
+import { placePickersBy, releasePickerKey, standForPickerKey, type DrawnCentreOf } from './selectPicker'
 import { keepTap } from './tapClick'
 
 /**
@@ -155,7 +156,9 @@ const onModalityKeydown = (e: KeyboardEvent) => {
   // so every keydown heard here is the user's.
   // Modifier chords are how pointer users invoke shortcuts mid-gesture; the
   // browser's heuristic ignores them and so do we.
-  if (!isModifier(e.key)) modality = 'keyboard'
+  if (isModifier(e.key)) return
+  modality = 'keyboard'
+  standForPickerKey(e)
 }
 const onModalityFocusIn = (e: FocusEvent) => {
   const el = e.target
@@ -169,18 +172,37 @@ const onModalityFocusIn = (e: FocusEvent) => {
 const onModalityFocusOut = (e: FocusEvent) => {
   const el = e.target
   if (el instanceof HTMLElement) el.removeAttribute(POINTER_FOCUS_ATTR)
+  releasePickerKey()
 }
 
-export const trackFocusModality: () => () => void = refCounted(() => {
+const listenForFocus = refCounted(() => {
   document.addEventListener('keydown', onModalityKeydown, true)
+  document.addEventListener('keyup', releasePickerKey, true)
   document.addEventListener('focusin', onModalityFocusIn)
   document.addEventListener('focusout', onModalityFocusOut)
   return () => {
     document.removeEventListener('keydown', onModalityKeydown, true)
+    document.removeEventListener('keyup', releasePickerKey, true)
     document.removeEventListener('focusin', onModalityFocusIn)
     document.removeEventListener('focusout', onModalityFocusOut)
+    releasePickerKey()
   }
 })
+
+/**
+ * Follow the user's keys and focus until the returned function runs.
+ * `drawnCentreOf` says where the caller draws an element's centre, in client
+ * px, so a key opens a parked select's picker there. Without it the picker
+ * opens at the parked place.
+ */
+export function trackFocusModality(drawnCentreOf?: DrawnCentreOf): () => void {
+  const stopListening = listenForFocus()
+  const stopPlacing = drawnCentreOf && placePickersBy(drawnCentreOf)
+  return () => {
+    stopPlacing?.()
+    stopListening()
+  }
+}
 
 /**
  * Declare that the user's last interaction was a pointer press, for a route

@@ -8,10 +8,11 @@
 
 import { deepestElementAt, surfaceRadiusSd } from '@munari/core'
 import type { SurfaceDepth } from './surfacePipelineDepth'
-import { rayFromNdc, raycastIndexedMesh, transformPoint, type Mat4, type Ray, type RayHit } from './math'
+import { mat4Multiply, rayFromNdc, raycastIndexedMesh, transformPoint, type Mat4, type Ray, type RayHit } from './math'
 import { hostInternals, type GpuHost, type RegisteredSurface } from './host'
 import type { GpuRenderer } from './gpuGeometry'
 import { previousMeshesFor, type HitMesh } from './previousMesh'
+import { drawnCentreOn } from '../primitives/surface/drawnCentre'
 
 type SubmittedDraws = Map<string, SurfaceDepth | undefined>
 
@@ -176,6 +177,18 @@ export function raycastSurfaces(host: GpuHost, clientX: number, clientY: number)
     painted = { surface, hit }
   }
   return painted
+}
+
+/** Where the user sees the centre of `element` in `sourceHost`, or null when no Surface of this canvas draws that host. */
+export function drawnCentreOf(host: GpuHost, element: Element, sourceHost: HTMLElement): { x: number; y: number } | null {
+  if (!host.canvas) return null
+  for (const surface of hostInternals.get(host)?.surfaces.values() ?? []) {
+    const root = surface.element()
+    if (!root || surface.sourceHost() !== sourceHost) continue
+    const mesh = hitMeshOf(host.renderer, surface)
+    return mesh && drawnCentreOn(mesh, mat4Multiply(host.viewport.viewProj, mesh.worldMat), host.canvas, root, element)
+  }
+  return null
 }
 
 export function hasContentHitMask(host: GpuHost): boolean {

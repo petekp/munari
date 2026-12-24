@@ -103,7 +103,7 @@ list the ones CI runs. Several runners share the
 - [review-notes-occlusion](review-notes-occlusion/README.md): A mesh in front of a note keeps real clicks off it, and what that costs. `probe:review-notes-occlusion`
 - [ride-glyph](ride-glyph/README.md): A fixed box under a translated ancestor draws text unlike the page, with no Munari code. `probe:ride-glyph`
 - [scene-density](scene-density/README.md): Genie and Flight follow a change of device pixel ratio. `probe:scene-density`
-- [select-picker](select-picker/README.md): A relayed press on a `<select>` opens the browser's picker where the scene draws the select, and leaves its value alone. `probe:select-picker`
+- [select-picker](select-picker/README.md): A relayed press or a key on a `<select>` opens the browser's picker where the scene draws the select, and leaves its value alone. `probe:select-picker`
 - [selection-copy](selection-copy/README.md): The selection a `/gpu` lifting copy draws matches Chrome's own. `probe:selection-copy`
 - [shader-compile](shader-compile/README.md): Every lab shader compiles and links. `gate:shaders`
 - [shadow-mask](shadow-mask/README.md): The silhouette shadow's mask covers a rounded corner correctly. `probe:shadow-mask`

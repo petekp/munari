@@ -1,4 +1,4 @@
-// select-picker — what a relayed press on a `<select>` does, on both bindings
+// select-picker — what a relayed press or a key on a `<select>` does, on both bindings
 // (decisions.md #139).
 //
 // Each case loads one layout (selectCard.tsx) in one binding and one capture
@@ -7,6 +7,9 @@
 // delivered the press. Its value must stay, no `change` may fire, and the
 // covered card's select must hear nothing. The picker must open, which the
 // probe reads from `:open`, with the select standing where the scene draws it.
+//
+// The key cases open the picker by the space bar instead, after a press has
+// focused the select, and after Tab has focused it with no press.
 //
 // Chrome on Linux moves an open picker with its select, and closes it when the
 // select goes off screen. So the select must still stand there, with the picker
@@ -37,7 +40,7 @@ const SOURCE = path.join(REPO, 'packages')
 const cases = ['gpu', 'three'].flatMap(binding =>
   ['overlap', 'bent'].flatMap(layout =>
     ['html-in-canvas', 'snapdom'].flatMap(engine =>
-      ['mouse', 'tap'].map(input => ({ binding, layout, engine, input, name: `${binding} ${layout} ${engine} ${input}` })))))
+      ['mouse', 'tap', 'key-after-press', 'key-after-tab'].map(input => ({ binding, layout, engine, input, name: `${binding} ${layout} ${engine} ${input}` })))))
   .filter(({ name }) => ONLY.test(name))
 if (cases.length === 0) throw new Error(`select-picker: ONLY=${process.env.ONLY} matches no case`)
 
@@ -72,6 +75,31 @@ const drawFrames = (page, count) => page.evaluate(count => new Promise((resolve)
 }), count)
 const read = (page, card) => page.evaluate(card => window.selectPicker.read(card), card)
 
+/** Opens the picker by one press, and reads where the select stood at the call. */
+async function openByPress(page, input, press, expect) {
+  if (input === 'tap') await page.touchscreen.tap(press.x, press.y)
+  else await page.mouse.click(press.x, press.y)
+  await drawFrames(page, 2)
+  const pressed = await read(page, 'front')
+  const downs = pressed.heard.filter(({ type }) => type === 'mousedown')
+  expect(downs.length === 1 && !downs[0].isTrusted, `the relay delivered no press: ${JSON.stringify(downs)}`)
+  return pressed.pickerCalls
+}
+
+/** Opens the picker by the space bar, and reads where the select stood once it was open. */
+async function openByKey(page, input, press) {
+  if (input === 'key-after-press') {
+    await page.mouse.click(press.x, press.y)
+    await drawFrames(page, FRAMES_WHILE_OPEN)
+    if (KEEPS_PICKER) await page.keyboard.press('Escape')
+    await drawFrames(page, FRAMES_WHILE_OPEN)
+  } else await page.keyboard.press('Tab')
+  const { pickersSeen: earlier } = await read(page, 'front')
+  await page.keyboard.press('Space')
+  await drawFrames(page, FRAMES_WHILE_OPEN)
+  return (await read(page, 'front')).pickersSeen.slice(earlier.length)
+}
+
 async function problemsOf(page, { binding, layout, engine, input }) {
   const problems = []
   const expect = (holds, message) => { if (!holds) problems.push(message) }
@@ -85,19 +113,14 @@ async function problemsOf(page, { binding, layout, engine, input }) {
   const drawn = await page.evaluate(() => window.selectPicker.drawnAt())
   const isAtDrawnPlace = ({ x, y }) => Math.hypot(x - drawn.x, y - drawn.y) <= PLACE_TOLERANCE_PX
   const press = { x: drawn.x + 30, y: drawn.y + 4 }
-  if (input === 'tap') await page.touchscreen.tap(press.x, press.y)
-  else await page.mouse.click(press.x, press.y)
-  await drawFrames(page, 2)
-
-  const pressed = await read(page, 'front')
-  const downs = pressed.heard.filter(({ type }) => type === 'mousedown')
-  expect(downs.length === 1 && !downs[0].isTrusted, `the relay delivered no press: ${JSON.stringify(downs)}`)
-  expect(pressed.value === 'one' && !pressed.heard.some(({ type }) => type === 'change'), `the press changed the value to ${pressed.value}`)
-  expect(pressed.isFocused, 'the select has no focus')
-  const [call, ...laterCalls] = pressed.pickerCalls
-  expect(call?.isOpen, 'no picker opened')
-  expect(laterCalls.length === 0, `the press opened ${laterCalls.length + 1} pickers`)
-  if (call) expect(isAtDrawnPlace(call), `the picker opened at a select standing at ${Math.round(call.x)}, ${Math.round(call.y)}, drawn at ${drawn.x}, ${drawn.y}`)
+  const pickers = input.startsWith('key') ? await openByKey(page, input, press) : await openByPress(page, input, press, expect)
+  const opened = await read(page, 'front')
+  expect(opened.value === 'one' && !opened.heard.some(({ type }) => type === 'change'), `opening the picker changed the value to ${opened.value}`)
+  expect(opened.isFocused, 'the select has no focus')
+  const [picker, ...laterPickers] = pickers
+  expect(picker?.isOpen, 'no picker opened')
+  expect(laterPickers.length === 0, `${laterPickers.length + 1} pickers opened`)
+  if (picker) expect(isAtDrawnPlace(picker), `the picker opened at a select standing at ${Math.round(picker.x)}, ${Math.round(picker.y)}, drawn at ${drawn.x}, ${drawn.y}`)
 
   if (KEEPS_PICKER) {
     await page.evaluate(() => window.selectPicker.restyle())

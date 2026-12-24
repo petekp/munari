@@ -51,10 +51,6 @@ import {
   selectLodTier,
   silenceHoverMove,
   surfaceCursorAt,
-  trackDrag,
-  trackFocusModality,
-  trackPointerPlace,
-  trackWheel,
   type ForwardPointerSample,
   type SurfacePartId,
 } from '@munari/core'
@@ -73,6 +69,7 @@ import { holdSurfaceTouch, pressWithTouchAllowance, type SurfaceTouchHold } from
 import { useSurfacePressRelease } from './surfacePressRelease'
 import { useSurfacePointerCapture } from './surfacePointerCapture'
 import { meshArrivalUv, pageArrivalUv, pointerOf } from './surfaceArrival'
+import { useSurfaceInputTracking } from './surfaceInputTracking'
 import { suspendCameraControls } from '../cameraControls'
 import { recheckCanvasGate } from '../CanvasPointerGate'
 import { useLatest } from '../useLatest'
@@ -328,12 +325,7 @@ export function SurfacePresenter({
     return () => store.setPresenterMaterialFailed(presenterKey, false)
   }, [store, presenterKey, materialFailed])
 
-  // Document-level pointer machinery, reference-counted across every
-  // Surface on the page — one set of listeners however many presenters.
-  useEffect(() => trackFocusModality(), [])
-  useEffect(() => trackWheel(), [])
-  useEffect(() => trackDrag(), [])
-  useEffect(() => trackPointerPlace(), [])
+  useSurfaceInputTracking(runtime, meshRef, get)
   useEffect(() => {
     if (pointerEvents === 'none') return
     const hold = holdSurfaceTouch(gl.domElement)

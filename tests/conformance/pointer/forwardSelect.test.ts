@@ -1,6 +1,13 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { PARKED_HOST_ATTRIBUTE, createNativePointerRig, forwardPointer, nativeRideStyle, trackPointerPlace } from '@munari/core'
+import {
+  PARKED_HOST_ATTRIBUTE,
+  createNativePointerRig,
+  forwardPointer,
+  nativeRideStyle,
+  trackFocusModality,
+  trackPointerPlace,
+} from '@munari/core'
 import { pointerSample, realClick, realPointer, realScroll, trusted } from './forwardFixture'
 
 const SELECT = { left: 20, top: 40, width: 100, height: 20 }
@@ -29,6 +36,10 @@ const rectIn = (left: number, top: number, width: number, height: number) => () 
 const pressedPoint = () => {
   const at = hostAt()
   return { x: at.x + PRESS.x * dockScale, y: at.y + PRESS.y * dockScale }
+}
+const centre = () => {
+  const { left, top, width, height } = select.getBoundingClientRect()
+  return { x: left + width / 2, y: top + height / 2 }
 }
 const nextFrame = () => new Promise((done) => requestAnimationFrame(done))
 
@@ -143,6 +154,136 @@ describe('when a relayed press opens the picker of a select', () => {
 
     expect(document.activeElement).toBe(select)
     expect([host.style.left, host.style.translate]).toEqual(['-100000px', ''])
+  })
+})
+
+describe('when a key could open the picker of a focused select', () => {
+  const AT_DRAWN = { x: 400, y: 250 }
+  const AT_PARKED = { x: -99930, y: 50 }
+  let drawnAt = AT_DRAWN
+  let release: () => void
+  let isDrawn: (host: HTMLElement) => boolean
+
+  const keyOn = (target: HTMLElement, type: 'keydown' | 'keyup', key: string, isTrusted = true) => {
+    const event = new KeyboardEvent(type, { key, bubbles: true })
+    target.dispatchEvent(isTrusted ? trusted(event) : event)
+  }
+  const key = (type: 'keydown' | 'keyup', name = ' ') => keyOn(select, type, name)
+
+  beforeEach(() => {
+    drawnAt = AT_DRAWN
+    isDrawn = (asked) => asked === host
+    release = trackFocusModality((_, asked) => (isDrawn(asked) ? drawnAt : null))
+    select.focus()
+  })
+  afterEach(() => release())
+
+  it('stands the select where it is drawn by the end of the keydown, until the picker closes', async () => {
+    key('keydown')
+    expect(centre()).toEqual(AT_DRAWN)
+
+    isPickerOpen = true
+    key('keyup')
+    await nextFrame()
+    await nextFrame()
+    expect(centre()).toEqual(AT_DRAWN)
+
+    isPickerOpen = false
+    await nextFrame()
+    await nextFrame()
+    expect(centre()).toEqual(AT_PARKED)
+  })
+
+  it('holds a key that opens nothing until it lifts', async () => {
+    key('keydown', 'ArrowDown')
+    await nextFrame()
+    await nextFrame()
+    expect(centre()).toEqual(AT_DRAWN)
+
+    key('keyup', 'ArrowDown')
+    await nextFrame()
+    await nextFrame()
+    expect(centre()).toEqual(AT_PARKED)
+  })
+
+  it('parks again when the focus leaves with the key still down', async () => {
+    key('keydown', 'Tab')
+    select.blur()
+    await nextFrame()
+    await nextFrame()
+    expect(centre()).toEqual(AT_PARKED)
+  })
+
+  it('parks again when a picker that kept the keyup closes', async () => {
+    key('keydown')
+    isPickerOpen = true
+    await nextFrame()
+    await nextFrame()
+    isPickerOpen = false
+    await nextFrame()
+    await nextFrame()
+    expect(centre()).toEqual(AT_PARKED)
+  })
+
+  it('stays put through the repeats of a held key', () => {
+    key('keydown', 'ArrowDown')
+    drawnAt = { x: 120, y: 90 }
+    select.dispatchEvent(trusted(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true, repeat: true })))
+    expect(centre()).toEqual(AT_DRAWN)
+  })
+
+  it('stands on the mesh nearest the pointer when several draw the select', () => {
+    const second = { x: 700, y: 400 }
+    const releaseSecond = trackFocusModality(() => second)
+    realPointer('pointerdown', { at: 0, clientX: 690, clientY: 390 })
+    key('keydown')
+    expect(centre()).toEqual(second)
+    releaseSecond()
+  })
+
+  it('parks again when the last binding stops listening with the key down', async () => {
+    key('keydown')
+    release()
+    await nextFrame()
+    await nextFrame()
+    expect(centre()).toEqual(AT_PARKED)
+  })
+
+  it('follows a card that moved since the last key', () => {
+    key('keydown')
+    key('keyup')
+    drawnAt = { x: 120, y: 90 }
+    key('keydown')
+    expect(centre()).toEqual(drawnAt)
+  })
+
+  it.each<[string, () => void]>([
+    ['is a modifier', () => key('keydown', 'Shift')],
+    ['comes from a script', () => keyOn(select, 'keydown', ' ', false)],
+    ['goes to another control', () => {
+      const field = root.appendChild(document.createElement('input'))
+      field.focus()
+      keyOn(field, 'keydown', ' ')
+    }],
+    ['finds the select drawn nowhere', () => {
+      isDrawn = () => false
+      key('keydown')
+    }],
+  ])('leaves the select parked when the key %s', (_, press) => {
+    press()
+    expect(centre()).toEqual(AT_PARKED)
+  })
+
+  it('leaves the select under a riding host, and stands it again once parked', () => {
+    const rig = createNativePointerRig(host, root, document.createElement('canvas'))
+    rig.ride(nativeRideStyle('matrix3d(1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1)', 1))
+    key('keydown')
+    expect([host.style.left, host.style.translate]).toEqual(['0px', ''])
+
+    rig.park()
+    expect(centre()).toEqual(AT_PARKED)
+    key('keydown')
+    expect(centre()).toEqual(AT_DRAWN)
   })
 })
 

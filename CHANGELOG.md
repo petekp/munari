@@ -40,6 +40,10 @@
   opens the browser's own picker over the select, and only the user's choice
   changes the value. Safari gives pages no way to open one, so there the press
   focuses the select and leaves its value alone.
+- A focused `<select>` in the scene now opens its picker from the keyboard over
+  the select, in Chrome and in Safari's engine. The picker used to open in the
+  wrong place, or with snapDOM not at all. If you call `trackFocusModality` from
+  `/advanced`, pass it a function that says where you draw an element's centre.
 - `copyBehind` is now right in three cases where it was wrong. An
   `ElementSurface` that left the scene as a new copy finished kept reporting it
   after coming back, with the current copy on screen. An `ElementSurface` on the

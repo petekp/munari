@@ -40,7 +40,7 @@
 import { notePointerModality } from './forwardEvents'
 import { onPressLost } from './lostPress'
 import { isRelayed } from './relay'
-import { endPickerStand } from './selectPicker'
+import { stopPickerStands } from './selectPicker'
 import { ACTIVE_ATTR, HOVER_ATTR, swapChainAttr } from './twins'
 
 /**
@@ -176,6 +176,7 @@ export function createNativePointerRig(
   cursorTarget: HTMLElement,
 ): NativePointerRig {
   let restore: RideRestore | null = null
+  let allowPickerStands: (() => void) | null = null
   let written: SurfaceRideStyle | null = null
   let hovered: Element | null = null
   let active: { target: Element; pointerId: number } | null = null
@@ -280,7 +281,7 @@ export function createNativePointerRig(
     riding: () => restore !== null,
     ride: (style) => {
       if (!restore) {
-        endPickerStand(host)
+        allowPickerStands = stopPickerStands(host)
         restore = {
           hostLeft: host.style.left,
           hostZIndex: host.style.zIndex,
@@ -320,6 +321,7 @@ export function createNativePointerRig(
       root.style.visibility = restore.rootVisibility
       restore = null
       written = null
+      allowPickerStands?.()
     },
   }
 }

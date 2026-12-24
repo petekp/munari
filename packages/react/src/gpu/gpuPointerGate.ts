@@ -33,7 +33,7 @@ import {
 import type { RayHit } from './math'
 import { hostInternals, type GpuHost, type RegisteredSurface } from './host'
 import { createGpuNativeRouteManager } from './gpuNativeRoute'
-import { hasContentHitMask, raycastSurfaces, type SurfaceHitResult } from './gpuSurfaceHit'
+import { drawnCentreOf, hasContentHitMask, raycastSurfaces, type SurfaceHitResult } from './gpuSurfaceHit'
 
 interface Claim {
   readonly surface: RegisteredSurface
@@ -107,7 +107,7 @@ export function installPointerGate(
 ): GpuPointerGateHandle {
   const stopDrag = trackDrag()
   const stopWheel = trackWheel()
-  const stopFocus = trackFocusModality()
+  const stopFocus = trackFocusModality((element, sourceHost) => drawnCentreOf(host, element, sourceHost))
   const stopPlace = trackPointerPlace()
 
   const claims = new Map<number, Claim>()

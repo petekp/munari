@@ -40,6 +40,7 @@ interface PickerCall {
 
 const inScene = new Set<string>()
 const pickerCalls: PickerCall[] = []
+const pickersSeen: PickerCall[] = []
 const heard: { card: string; type: string; isTrusted: boolean }[] = []
 
 function selectOf(card: string): HTMLSelectElement {
@@ -77,6 +78,7 @@ const fixture = {
       isHeldInPlace: heldInPlace(select),
       heard: heard.filter(event => event.card === card),
       pickerCalls: pickerCalls.filter(call => call.card === card),
+      pickersSeen: pickersSeen.filter(seen => seen.card === card),
     }
   },
   /** A change that makes Munari capture and draw the card again. */
@@ -108,6 +110,15 @@ function listen(card: string, select: HTMLSelectElement | null) {
   for (const type of ['mousedown', 'input', 'change']) {
     select.addEventListener(type, event => heard.push({ card, type, isTrusted: event.isTrusted }), { signal: stop.signal })
   }
+  let wasOpen = false
+  const watch = () => {
+    if (stop.signal.aborted) return
+    const isOpen = select.matches(':open')
+    if (isOpen && !wasOpen) pickersSeen.push({ card, isOpen, ...centreOf(select) })
+    wasOpen = isOpen
+    requestAnimationFrame(watch)
+  }
+  watch()
   return () => stop.abort()
 }
 
