@@ -6,7 +6,6 @@ import {
   forwardPointer,
   forwardWheel,
   isRelayed,
-  nudgeSelect,
 } from '@munari/core'
 import {
   uvOf,
@@ -77,21 +76,6 @@ describe('provenance: every retelling is branded, and keeps bubbling', () => {
       expect(h.relayed, `${h.type} left the library unbranded`).toBe(true)
       expect(h.trusted).toBe(false)
     }
-  })
-
-  it('a select nudge brands its change event too', () => {
-    const select = document.createElement('select')
-    for (const v of ['a', 'b']) {
-      const o = document.createElement('option')
-      o.value = v
-      select.append(o)
-    }
-    root.append(select)
-    const doc = heardAtDocument()
-    nudgeSelect(select)
-    expect(select.value).toBe('b')
-    doc.done()
-    expect(doc.heard).toEqual([{ type: 'change', relayed: true, trusted: false }])
   })
 
   it('the non-bubbling half stays non-bubbling', () => {

@@ -1,10 +1,10 @@
 # munari decisions
 
-The rules that govern Munari today, by area. A measured rule keeps the number that justifies it. Terms follow [CONTEXT.md](../CONTEXT.md).
+The rules that govern Munari today, by area. A measured rule keeps the number that justifies it.
 
 Code cites a rule as `decisions.md #N`, and this index maps it to its file. Numbers are never reused. A new decision takes the next free number, #146, in its area's file, and a row here.
 
-Changing a rule needs evidence and changes to its owning tests (#2). Browser facts live in [platform.md](platform.md).
+Changing a rule needs evidence and changes to its owning tests (#2).
 
 | Area | File |
 |---|---|
@@ -35,6 +35,7 @@ Changing a rule needs evidence and changes to its owning tests (#2). Browser fac
 | Pointer input | [decisions/input.md](decisions/input.md) |
 | Pointer input where Surfaces overlap | [decisions/overlap.md](decisions/overlap.md) |
 | Presses and touches | [decisions/press.md](decisions/press.md) |
+| Presses on a select | [decisions/select.md](decisions/select.md) |
 | Renderer and materials | [decisions/renderer.md](decisions/renderer.md) |
 | The `/gpu` runtime | [decisions/gpu.md](decisions/gpu.md) |
 | Queued GPU work | [decisions/gpu-pacing.md](decisions/gpu-pacing.md) |

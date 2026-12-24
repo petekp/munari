@@ -18,7 +18,7 @@ Until 24 Dec 2026 the three.js native route skipped other Surfaces. The covered 
 
 ### A press Chrome aimed at the covered host
 
-Chrome can aim a press at a lifted host before Munari samples the pointer there, as with a tap. If that host belongs to a covered Surface, Munari parks it and relays the gesture to the front one. The relay can focus a text input. Native caret placement and actions that require trusted input depend on Chrome aiming the press at the front Surface's lifted host. A relayed press steps a `<select>` to its next option, because Chrome opens a picker only for a trusted press.
+Chrome can aim a press at a lifted host before Munari samples the pointer there, as with a tap. If that host belongs to a covered Surface, Munari parks it and relays the gesture to the front one. The relay can focus a text input. Native caret placement and actions that require trusted input depend on Chrome aiming the press at the front Surface's lifted host. A relayed press on a `<select>` opens its picker through `showPicker` ([#139](select.md)).
 
 On three.js every Surface riding at that point relays the gesture and then rides again. A touch drag makes no click, so there the next tap ends the relay. After a tap the covered Surface rides again too, because a lifted finger is over nothing.
 

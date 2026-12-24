@@ -10,7 +10,6 @@ import {
   hasMirroredActive,
   hasMirroredHover,
   HOVER_ATTR,
-  nudgeSelect,
   seedActiveFromPage,
   seedHoverFromPage,
   trackDrag,
@@ -106,29 +105,6 @@ describe('forwardEvents edge cases', () => {
     firstStepForA!(16)
     expect(awayPositionsOnA[0]?.[0]).toBeLessThan(0)
     expect(awayPositionsOnA[0]?.[1]).toBeLessThan(0)
-  })
-
-  it('skips disabled options and refuses disabled or empty <select> elements in nudgeSelect', () => {
-    const disabledSelect = document.createElement('select')
-    disabledSelect.disabled = true
-    disabledSelect.innerHTML = '<option>a</option><option>b</option>'
-    let changes = 0
-    disabledSelect.addEventListener('change', () => changes++)
-    nudgeSelect(disabledSelect)
-    expect(disabledSelect.selectedIndex).toBe(0)
-    expect(changes).toBe(0)
-
-    const emptySelect = document.createElement('select')
-    emptySelect.addEventListener('change', () => changes++)
-    nudgeSelect(emptySelect)
-    expect(changes).toBe(0)
-
-    const withDisabledOption = document.createElement('select')
-    withDisabledOption.innerHTML = '<option>first</option><option disabled>second</option><option>third</option>'
-    withDisabledOption.addEventListener('change', () => changes++)
-    nudgeSelect(withDisabledOption)
-    expect(withDisabledOption.selectedIndex).toBe(2)
-    expect(changes).toBe(1)
   })
 
   it('blurs an active input when clicking a disabled button or contenteditable="false" block', () => {

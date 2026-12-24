@@ -112,18 +112,6 @@ describe('a real tap that landed during a scroll', () => {
 
     expect([pressed.count, moved.count]).toEqual([0, 1])
   })
-
-  it('changes a select at the click', () => {
-    const select = document.createElement('select')
-    select.innerHTML = '<option>one</option><option>two</option>'
-    root.append(select)
-    box(select, 20, 320, 120, 360)
-    tap({ on: [20, 320, 120, 360] })
-    expect(select.selectedIndex).toBe(0)
-
-    realClick({ pointerId: 7 })
-    expect(select.selectedIndex).toBe(1)
-  })
 })
 
 describe('a real tap with no scroll running', () => {

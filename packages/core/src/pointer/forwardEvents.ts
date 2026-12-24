@@ -35,7 +35,7 @@ import {
 } from './surfaceDrag'
 import { focusableFrom, holdFocusAgainstRealMousedown } from './pressDefaults'
 import { takePressCount } from './pressCount'
-import { changePressedSelect, relayClick, relayMousedown, relayTap } from './pressMouse'
+import { relayClick, relayMousedown, relayTap } from './pressMouse'
 import { loadPressText, tellPressText } from './pressText'
 import { keepTap } from './tapClick'
 
@@ -255,6 +255,7 @@ function forwardRelease(
 ): boolean {
   const press = mirror.active
   if (press) modality = 'pointer'
+  if (press?.place) press.place = lastPointerPlace() ?? press.place
   endSurfaceDrag(pointer.pointerId)
   relay(target, new PointerEvent('pointerup', init))
   const clicksNow = press?.button === 0 && pointer.button === 0 && !press.awaitsClick
@@ -264,7 +265,6 @@ function forwardRelease(
   relayMouseRelease(root, press, target, init, clickTarget !== undefined)
   if (press && clickTarget) relayClick(press, clickTarget, init)
   clearActive(root, mirror)
-  if (press && clickTarget) changePressedSelect(press, clickTarget)
   // Departures deferred during the drag unwind now — the order a real
   // capture ends in: the up reaches its target first, then the boundary
   // events fire.
@@ -284,7 +284,7 @@ function keepRealTap(root: HTMLElement, press: RelayedPress | null, pointer: For
   keepTap({
     pointerId: pointer.pointerId,
     root,
-    place: lastPointerPlace(),
+    place: press.place,
     send: () => {
       const { x, y } = pointIn(root, u, v)
       const target = deepestElementAt(root, x, y)
@@ -303,6 +303,7 @@ function pressOn(target: Element, { pointerId, button, pointerType }: ForwardPoi
     pointerId,
     button,
     count: realCount ?? 1,
+    place: realCount === null ? null : lastPointerPlace(),
     touch,
     awaitsClick: realCount !== null && lastPointerPlace()?.touchedDuringScroll === true,
     pointerPrevented: false,

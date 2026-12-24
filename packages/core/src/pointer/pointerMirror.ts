@@ -42,15 +42,17 @@ export interface RelayedPress {
   button: number
   /** How many presses in a row this is. */
   count: number
+  /** Where the user's pointer was at the down, then at the release. Null for a script's call of `forwardPointer`. */
+  place: PointerPlace | null
   /** A touch sends its mouse events after it lifts. */
   touch: boolean
   /** A real touch that landed during a scroll, whose mouse events wait for the browser's own click. */
   awaitsClick: boolean
   /** A handler prevented `pointerdown`, which withholds the press's mouse events. */
   pointerPrevented: boolean
-  /** A handler prevented `mousedown`, which keeps focus and a `<select>`'s value. */
+  /** A handler prevented `mousedown`, which keeps focus and leaves a `<select>` shut. */
   mousedownPrevented: boolean
-  /** A `<select>` that was enabled at the down, so the release may change it. */
+  /** A `<select>` that was enabled at the down, so the press may open its picker. */
   enabledSelect: boolean
 }
 

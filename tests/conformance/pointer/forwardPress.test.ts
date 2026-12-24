@@ -154,28 +154,6 @@ describe('pointer release activation', () => {
     expect(trigger.hasAttribute('data-active')).toBe(false)
   })
 
-  it.each([
-    { name: 'a primary press on the select', startsOnSelect: true, button: 0, value: 'second', changes: 1 },
-    { name: 'a secondary press on the select', startsOnSelect: true, button: 2, value: 'first', changes: 0 },
-    { name: 'a press on a sibling', startsOnSelect: false, button: 0, value: 'first', changes: 0 },
-  ])('updates a synthetic select only for admitted activation: $name', ({ startsOnSelect, button, value, changes }) => {
-    const select = document.createElement('select')
-    select.innerHTML = '<option value="first">First</option><option value="second">Second</option>'
-    root.append(select)
-    box(select, ...SIBLING_BOX)
-    const overSelect = uvOf(...SIBLING_BOX)
-    const sample = pointerSample({ button, buttons: button === 2 ? 2 : 1 })
-    const pressAt = startsOnSelect ? overSelect : at
-    let heard = 0
-    select.addEventListener('change', () => heard++)
-
-    forwardPointer(root, pressAt.u, pressAt.v, 'down', sample)
-    forwardPointer(root, overSelect.u, overSelect.v, 'up', { ...sample, buttons: 0 })
-
-    expect(select.value).toBe(value)
-    expect(heard).toBe(changes)
-  })
-
   it('releases without inventing a click or changing focus when no press was forwarded', () => {
     let clicks = 0
     trigger.addEventListener('click', () => clicks++)
@@ -426,20 +404,6 @@ describe('a disabled control', () => {
 
     expect(rootHeard()).toEqual(['pointerdown', 'pointerup', 'mouseup', 'click'])
     expect(document.activeElement).toBe(document.body)
-  })
-
-  it('keeps a select shut when it was disabled at the press', () => {
-    const select = document.createElement('select')
-    select.innerHTML = '<option value="a">a</option><option value="b">b</option>'
-    select.disabled = true
-    root.append(select)
-    box(select, 20, 200, 120, 240)
-
-    press([20, 200, 120, 240], () => {
-      select.disabled = false
-    })
-
-    expect(select.value).toBe('a')
   })
 
   it('leaves a disabled checkbox unchecked', () => {

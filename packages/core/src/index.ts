@@ -128,7 +128,6 @@ export {
   trackFocusModality,
   type ForwardResult,
 } from './pointer/forwardEvents'
-export { nudgeSelect } from './pointer/pressMouse'
 export { onPressLost } from './pointer/lostPress'
 export { bridgeHover } from './pointer/landingBridge'
 export { silenceHoverMove, surfaceCursorAt } from './pointer/hoverMirror'

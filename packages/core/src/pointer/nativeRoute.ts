@@ -40,6 +40,7 @@
 import { notePointerModality } from './forwardEvents'
 import { onPressLost } from './lostPress'
 import { isRelayed } from './relay'
+import { endPickerStand } from './selectPicker'
 import { ACTIVE_ATTR, HOVER_ATTR, swapChainAttr } from './twins'
 
 /**
@@ -279,6 +280,7 @@ export function createNativePointerRig(
     riding: () => restore !== null,
     ride: (style) => {
       if (!restore) {
+        endPickerStand(host)
         restore = {
           hostLeft: host.style.left,
           hostZIndex: host.style.zIndex,

@@ -84,20 +84,6 @@ describe('where and when a relayed press moves focus', () => {
   })
 })
 
-it('keeps a select unchanged when its mousedown is prevented', () => {
-  const select = document.createElement('select')
-  select.innerHTML = '<option>one</option><option>two</option>'
-  select.addEventListener('mousedown', (event) => event.preventDefault())
-  root.append(select)
-  box(select, 20, 320, 120, 360)
-  const point = uvOf(20, 320, 120, 360)
-
-  forwardPointer(root, point.u, point.v, 'down')
-  forwardPointer(root, point.u, point.v, 'up')
-
-  expect(select.selectedIndex).toBe(0)
-})
-
 describe('a press on a label', () => {
   let label: HTMLLabelElement
   let field: HTMLInputElement

@@ -80,7 +80,7 @@ Chrome's rule, measured with a mouse on an M2 MacBook Pro in headless Chrome 159
 - The state counts when each event is sent, so a control disabled during a press hears no `mouseup` or `click`.
 - A press focuses at the down, so a press on a disabled control does not focus it, even if it is enabled before the release. A label's click is the exception and focuses its control.
 
-`relay` (`packages/core/src/pointer/relay.ts`) sends no `mousedown`, `mouseup`, `click` or `dblclick` from a disabled control or its content. A select disabled at the down is not advanced at the release. A control disabled during the press loses focus as it does on the page, because the browser drops it. Focus that a click handler moves is left alone.
+`relay` (`packages/core/src/pointer/relay.ts`) sends no `mousedown`, `mouseup`, `click` or `dblclick` from a disabled control or its content. A control disabled during the press loses focus as it does on the page, because the browser drops it. Focus that a click handler moves is left alone.
 
 These limits hold:
 
@@ -110,20 +110,19 @@ The relay sends all of a touch's mouse events at the release, except when the to
 A scroll is running from its first `scroll` event until `scrollend`, in the page or in any scroller inside it. One with no event for 300 ms counts as over.
 iOS drops the click when the element under the finger changes at the release, so `CanvasPointerGate` keeps the canvas touchable until it, or for 150 ms. A page control pressed in that time clicks but hears no `pointerdown`.
 
-`forwardPointer` sends the events and `packages/core/src/pointer/pressDefaults.ts` does what the browser does by itself. The renderer canvas still receives the trusted `mousedown` of the same gesture, whose default action would move focus off the content, so the relay cancels it, and any a second mouse button sends, until the next primary pointer goes down. That `mousedown` also gives an iframe the keyboard, so the relay calls `window.focus()` when the document lacks focus. Both bindings take all of this from the kernel. What the press then selects is [#141](caret.md#141). A press also blurs a field at the down, so `packages/core/src/paint/inputWindow.ts` ends a gesture only on the window's own `blur`.
+`forwardPointer` sends the events and `packages/core/src/pointer/pressDefaults.ts` does what the browser does by itself. The renderer canvas still receives the trusted `mousedown` of the same gesture, whose default action would move focus off the content, so the relay cancels it, and any a second mouse button sends, until the next primary pointer goes down. That `mousedown` also gives an iframe the keyboard, so the relay calls `window.focus()` when the document lacks focus. Both bindings take all of this from the kernel. What the press then selects is [#141](caret.md#141), and what it does to a select is in [select.md](select.md). A press also blurs a field at the down, so `packages/core/src/paint/inputWindow.ts` ends a gesture only on the window's own `blur`.
 
 These limits hold:
 
 - A second finger's press sends mouse events and moves focus, unlike on the page.
 - The relay's focusable elements are a selector, so `<video controls>`, an SVG element and a few invalid attribute values differ from the page.
 - A relayed click in a `<FocusScene>` group can still move focus into that group after a prevented `mousedown`.
-- A native `<select>` picker sends a second `pointerup` and `mouseup` on the page. The relay opens no picker.
 - A prevented `pointerdown` does not stop the relay's `mousemove` during that press.
 - A touch that moves and is released on the content it pressed still clicks and focuses. The page's slop rule is not applied here.
 - A tap still clicks when it stops a scroll the relay cannot hear, in the page around an iframe or in a shadow tree.
 - On iOS, a tap during a scroll loses its click when a tap on another control follows within about 35 ms (17 of 17, on the page 4 of 16).
 - A tap during a scroll is lost if the page prevents the canvas's `touchstart` or `touchend`, or on iOS if an element covers the canvas at the release.
 - iOS 27.3 sends no events for a tap that stops a flick (10 of 10).
-- Unmeasured: Firefox, Mac Safari, pens.
+- Unmeasured: pens, the Safari app on macOS, and all of these in Firefox except the picker.
 
 The conformance cases in `forwardPressFocus.test.ts` and `forwardTap.test.ts` check the rule. The `press-focus` case of `probe:api-regressions` presses each control on the page and again in the scene, by mouse and by emulated touch, on snapDOM and on HTML-in-canvas held to the relay, and requires the same events in the same order, the same focused element and the same focus ring.
