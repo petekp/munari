@@ -20,6 +20,7 @@ import assert from 'node:assert/strict'
 import path from 'node:path'
 import { createServer } from 'vite'
 import { launchChrome, requireChrome } from '../findChrome.mjs'
+import { intervalText, mean } from '../meanInterval.mjs'
 import { sourcePatchPlugin } from '../sourcePatches.mjs'
 import { WEBGPU_CHROME_ARGS } from '../webgpuChrome.mjs'
 import { sourcePatches } from './sourcePatches.mjs'
@@ -31,14 +32,6 @@ const FAULT = process.env.FAULT === '1'
 const FRAMES = 120
 const CARDS = 12
 const MAX_RECALCS = 1.5
-
-const mean = values => values.reduce((sum, value) => sum + value, 0) / values.length
-function interval(values) {
-  const center = mean(values)
-  const variance = values.reduce((sum, value) => sum + (value - center) ** 2, 0) / (values.length - 1)
-  const half = 1.96 * Math.sqrt(variance / values.length)
-  return `${center.toFixed(3)} (95 % interval ${(center - half).toFixed(3)} to ${(center + half).toFixed(3)})`
-}
 
 const server = await createServer({
   root: import.meta.dirname,
@@ -108,9 +101,9 @@ const saved = shipped.map((block, index) => older[index].taskMs - block.taskMs)
 const recalcs = Math.max(...shipped.map(block => block.recalcs))
 const olderRecalcs = mean(older.map(block => block.recalcs))
 console.log(`${CARDS} moving cards on the native route, ${shipped.length} pairs of ${FRAMES} frames, main-thread ms per frame`)
-console.log(`  read all, then write: ${interval(shipped.map(block => block.taskMs))}`)
-console.log(`  read and write each:  ${interval(older.map(block => block.taskMs))}`)
-console.log(`  saved:                ${interval(saved)}, which is ${(mean(saved) * 60).toFixed(1)} ms per second at 60 frames a second`)
+console.log(`  read all, then write: ${intervalText(shipped.map(block => block.taskMs))}`)
+console.log(`  read and write each:  ${intervalText(older.map(block => block.taskMs))}`)
+console.log(`  saved:                ${intervalText(saved)}, which is ${(mean(saved) * 60).toFixed(1)} ms per second at 60 frames a second`)
 console.log(`  style recalculations per frame: ${recalcs.toFixed(2)} at most, against ${olderRecalcs.toFixed(2)}`)
 assert.ok(recalcs <= MAX_RECALCS, `a frame recalculated style ${recalcs.toFixed(2)} times, expected at most ${MAX_RECALCS}`)
 assert.ok(olderRecalcs > CARDS - 1, `the older order recalculated style ${olderRecalcs.toFixed(2)} times a frame, expected once per card (${CARDS})`)

@@ -51,6 +51,7 @@ import { fileURLToPath } from 'node:url'
 import { createServer } from 'vite'
 import { findChrome, launchChrome } from '../findChrome.mjs'
 import { flightReady, waitForFlightBoardAtRest } from '../flightBoard.mjs'
+import { meanInterval } from '../meanInterval.mjs'
 import { WEBGPU_CHROME_ARGS } from '../webgpuChrome.mjs'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
@@ -62,24 +63,6 @@ const CARDS = { 1: ['c1'], 4: ['c1', 'c2', 'c5', 'c6'] }
 // not overlap, so the trial measured something else.
 const MIN_FRAMES = 20
 const LONG_GAP_MS = 50
-// Two-sided 95% Student t quantiles for 1 to 30 degrees of freedom; above 30
-// the Cornish-Fisher expansion around the normal quantile is within 0.001.
-const T95 = [12.706, 4.303, 3.182, 2.776, 2.571, 2.447, 2.365, 2.306, 2.262, 2.228, 2.201, 2.179, 2.16, 2.145, 2.131,
-  2.12, 2.11, 2.101, 2.093, 2.086, 2.08, 2.074, 2.069, 2.064, 2.06, 2.056, 2.052, 2.048, 2.045, 2.042]
-function t95(df) {
-  if (df <= T95.length) return T95[df - 1]
-  const z = 1.959964
-  return z + (z ** 3 + z) / (4 * df) + (5 * z ** 5 + 16 * z ** 3 + 3 * z) / (96 * df ** 2)
-}
-
-function interval(values) {
-  const n = values.length
-  const mean = values.reduce((sum, v) => sum + v, 0) / n
-  const sd = Math.sqrt(values.reduce((sum, v) => sum + (v - mean) ** 2, 0) / (n - 1))
-  const half = t95(n - 1) * sd / Math.sqrt(n)
-  return { mean, low: mean - half, high: mean + half }
-}
-
 const quantile = (values, q) => {
   const sorted = [...values].sort((a, b) => a - b)
   return sorted[Math.min(sorted.length - 1, Math.round(q * (sorted.length - 1)))]
@@ -190,9 +173,9 @@ try {
 }
 
 for (const count of [1, 4]) {
-  const callback = interval(results[count].map((result) => result.callbackMs))
-  const longest = interval(results[count].map((result) => result.maxCallbackMs))
-  const task = interval(results[count].map((result) => result.taskMsPerFrame))
+  const callback = meanInterval(results[count].map((result) => result.callbackMs))
+  const longest = meanInterval(results[count].map((result) => result.maxCallbackMs))
+  const task = meanInterval(results[count].map((result) => result.taskMsPerFrame))
   const p95 = results[count].map((result) => result.intervalP95).filter((ms) => ms !== null)
   const longGaps = results[count].reduce((sum, result) => sum + result.longGaps, 0)
   console.log(`${count} card(s) in the air, ${results[count].length} trials: ` +
@@ -201,7 +184,7 @@ for (const count of [1, 4]) {
     `main thread ${task.mean.toFixed(2)} ms per rendered frame over the whole crumple (95% ${task.low.toFixed(2)} to ${task.high.toFixed(2)}), ` +
     `frame interval p95 ${p95.length ? Math.max(...p95).toFixed(1) : 'n/a'} ms in the worst trial, ${longGaps} gaps over ${LONG_GAP_MS} ms`)
 }
-const added = (key) => interval(results[4].map((result, i) => result[key] - results[1][i][key]))
+const added = (key) => meanInterval(results[4].map((result, i) => result[key] - results[1][i][key]))
 const callbackAdded = added('callbackMs')
 const taskAdded = added('taskMsPerFrame')
 const longestAdded = added('maxCallbackMs')

@@ -4,8 +4,7 @@ import { act, createElement, Fragment, useLayoutEffect } from 'react'
 import { createRoot } from 'react-dom/client'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { installPointerGate } from './gpuPointerGate'
-import { makeTestSurface } from './gpuTestDoubles'
-import { getOrCreateGpuHost } from './host'
+import { makeTestSurface, stubView, trusted } from './gpuTestDoubles'
 
 vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
 
@@ -15,11 +14,7 @@ afterEach(() => {
 })
 
 function sceneBeside(id: string, content: HTMLElement) {
-  const host = getOrCreateGpuHost(id)
-  host.viewport.proj.set([1 / 400, 0, 0, 0, 0, 1 / 300, 0, 0, 0, 0, -1, 0, 0, 0, 0, 1])
-  const canvas = document.createElement('canvas')
-  canvas.getBoundingClientRect = () => new DOMRect(0, 0, 800, 600)
-  host.canvas = canvas
+  const { host, canvas } = stubView(id)
   const button = document.createElement('button')
   button.getBoundingClientRect = content.getBoundingClientRect = () => new DOMRect(0, 0, 100, 100)
   content.append(button)
@@ -36,12 +31,10 @@ function sceneBeside(id: string, content: HTMLElement) {
 }
 
 function point(type: string, buttons: number) {
-  const event = new PointerEvent(type, {
+  document.dispatchEvent(trusted(new PointerEvent(type, {
     bubbles: true, cancelable: true, pointerType: 'mouse', clientX: 400, clientY: 300, button: 0, buttons,
     pointerId: 1, isPrimary: true,
-  })
-  Object.defineProperty(event, 'isTrusted', { value: true })
-  document.dispatchEvent(event)
+  })))
 }
 
 describe('a /gpu press whose release never comes', () => {

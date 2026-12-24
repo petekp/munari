@@ -17,7 +17,7 @@ import { useLayoutEffect, type RefObject } from 'react'
 import { holdCopiedNames, type CopiedNameHold } from '../copiedNameHold'
 import { watchPageCopyChanges } from './pageCopyChanges'
 import { installHeldCopy, rebuildPlaceholder, snapshotPageContent, unsupportedSnapshot, type PlaceholderCopy } from './surfacePageSnapshot'
-import type { SurfaceRefusalCode } from './surfaceStatus'
+import type { PartReport } from './surfaceHtmlSupport'
 
 interface PageCopySync {
   readonly page: HTMLElement | null
@@ -29,20 +29,20 @@ interface PageCopySync {
   readonly refreshContentRef: RefObject<(() => void) | null>
   /** Holds the page's rules for the content while it is mounted. */
   readonly names: RefObject<CopiedNameHold | null>
-  setReason(reason: SurfaceRefusalCode | null): void
-  setPreparing(preparing: boolean): void
+  setReport(report: PartReport): void
 }
 
-export function usePageCopySync({ page, liveRoot, captureRoot, placeholder, heldKey, refreshContentRef, names, setReason, setPreparing }: PageCopySync): void {
+export function usePageCopySync({ page, liveRoot, captureRoot, placeholder, heldKey, refreshContentRef, names, setReport }: PageCopySync): void {
   useLayoutEffect(() => {
     if (!page || !liveRoot || !captureRoot) return
     const hold = holdCopiedNames(liveRoot, () => changed())
     names.current = hold
     const sync = (force: boolean, scrolled = false) => {
       const unsupported = unsupportedSnapshot(liveRoot)
-      setReason(unsupported)
       const loading = hold.update()
-      setPreparing(loading && liveRoot.parentElement === page)
+      // The page keeps the content until its rules can style the copy a lift shows.
+      const preparing = loading && liveRoot.parentElement === page
+      setReport(unsupported ?? (preparing ? 'preparing' : null))
       if (liveRoot.parentElement === page) {
         const held = snapshotPageContent(liveRoot, unsupported)
         if (!force && held.key === heldKey.current) return
@@ -67,5 +67,5 @@ export function usePageCopySync({ page, liveRoot, captureRoot, placeholder, held
       if (names.current === hold) names.current = null
       hold.release()
     }
-  }, [page, liveRoot, captureRoot, placeholder, heldKey, refreshContentRef, names, setReason, setPreparing])
+  }, [page, liveRoot, captureRoot, placeholder, heldKey, refreshContentRef, names, setReport])
 }

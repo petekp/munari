@@ -82,7 +82,7 @@ if (baseCommit === null || head === null) {
 const measured = await measureEntries(repo)
 if (options['sizes-out']) {
   mkdirSync(dirname(options['sizes-out']), { recursive: true })
-  const saved = { commit: head, platform: process.platform, node: process.versions.node, zlib: process.versions.zlib, sizes: measured }
+  const saved = { commit: head, node: process.versions.node, zlib: process.versions.zlib, sizes: measured }
   writeFileSync(options['sizes-out'], `${JSON.stringify(saved, null, 2)}\n`)
 }
 

@@ -17,9 +17,8 @@
 // hears; this hook closes the rest.
 
 import { useCallback, useEffect, useRef, type RefObject } from 'react'
-import { forwardPointer, pointerSampleOf, releasedSample, type ForwardPointerSample } from '@munari/core'
+import { forwardPointer, onPressLost, pointerSampleOf, releasedSample, type ForwardPointerSample } from '@munari/core'
 import type { CameraControls } from '../cameraControls'
-import { onPressLost } from '../lostPress'
 
 /** Returns whether a pointer may press the content: one other pointer still down refuses it, and a press that has ended does not. */
 export function useSurfacePressRelease(

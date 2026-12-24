@@ -16,6 +16,7 @@ import {
   hasMirroredHover,
   isRelayed,
   lastPointerPlace,
+  onPressLost,
   pointerSampleOf,
   relay,
   releasedSample,
@@ -33,7 +34,6 @@ import type { RayHit } from './math'
 import { hostInternals, type GpuHost, type RegisteredSurface } from './host'
 import { createGpuNativeRouteManager } from './gpuNativeRoute'
 import { hasContentHitMask, raycastSurfaces, type SurfaceHitResult } from './gpuSurfaceHit'
-import { onPressLost } from '../primitives/lostPress'
 
 interface Claim {
   readonly surface: RegisteredSurface
@@ -299,19 +299,21 @@ export function installPointerGate(
     let sampledHit: SurfaceHitResult | null = null
     let canShareHit: boolean | undefined
     let routeChanged = false
+    const takesPointer = (surface: RegisteredSurface, hit: SurfaceHitResult | null) =>
+      !hit || (hit.surface === surface && surface !== underPage)
     nativeRoutes.stepAll({
       isUnobstructed(surface) {
         for (const claimed of claims.values()) if (claimed.surface === surface) return false
         const place = lastPointerPlace()
         if (!place) return true
-        if (sampledPlace === place) return !sampledHit || (sampledHit.surface === surface && surface !== underPage)
+        if (sampledPlace === place) return takesPointer(surface, sampledHit)
         const hit = hitAtPointer(place.x, place.y)
         canShareHit ??= !hasContentHitMask(host)
         if (canShareHit) {
           sampledPlace = place
           sampledHit = hit
         }
-        return !hit || (hit.surface === surface && surface !== underPage)
+        return takesPointer(surface, hit)
       },
       invalidateHit() {
         routeChanged = true

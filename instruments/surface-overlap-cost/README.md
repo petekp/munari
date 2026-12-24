@@ -15,10 +15,10 @@ on minus off. GPU and compositor time are not in them.
 
 | Cards | Pointer | Change | 95% interval |
 | --- | --- | --- | --- |
-| Side by side | At rest | +0.06 | -0.02 to 0.13 |
-| Side by side | Moving | +0.04 | -0.05 to 0.13 |
-| Stacked | At rest | +0.32 | 0.24 to 0.40 |
-| Stacked | Moving | -0.08 | -0.17 to 0.00 |
+| Side by side | At rest | +0.04 | -0.04 to 0.13 |
+| Side by side | Moving | +0.04 | -0.09 to 0.16 |
+| Stacked | At rest | -0.21 | -0.35 to -0.07 |
+| Stacked | Moving | -0.55 | -0.67 to -0.43 |
 
-With the question on, eleven of the twelve stacked cards are parked, which offsets
-part of its cost.
+With the question on, eleven of the twelve stacked cards are parked, which saves
+more than the question costs.

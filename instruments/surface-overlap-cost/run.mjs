@@ -21,6 +21,7 @@ import assert from 'node:assert/strict'
 import path from 'node:path'
 import { createServer } from 'vite'
 import { launchChrome, requireChrome } from '../findChrome.mjs'
+import { intervalText, mean } from '../meanInterval.mjs'
 import { sourcePatchPlugin } from '../sourcePatches.mjs'
 import { WEBGPU_CHROME_ARGS } from '../webgpuChrome.mjs'
 import { sourcePatches } from './sourcePatches.mjs'
@@ -37,14 +38,6 @@ const CASES = [
   { layout: 'stacked', pointer: 'rests', at: { x: 400, y: 250 }, riding: 1 },
   { layout: 'stacked', pointer: 'moves', at: { x: 400, y: 250 }, riding: 1 },
 ]
-
-const mean = values => values.reduce((sum, value) => sum + value, 0) / values.length
-function interval(values) {
-  const center = mean(values)
-  const variance = values.reduce((sum, value) => sum + (value - center) ** 2, 0) / (values.length - 1)
-  const half = 1.96 * Math.sqrt(variance / values.length)
-  return `${center.toFixed(3)} (95 % interval ${(center - half).toFixed(3)} to ${(center + half).toFixed(3)})`
-}
 
 const server = await createServer({
   root: import.meta.dirname,
@@ -142,9 +135,9 @@ try {
 for (const { testCase, shipped, ignoring } of results) {
   const added = shipped.map((block, index) => block.taskMs - ignoring[index].taskMs)
   console.log(`${testCase.layout}, pointer ${testCase.pointer}: ${shipped.length} pairs of ${FRAMES} frames, ${mean(shipped.map(block => block.moves)).toFixed(1)} moves a frame, main-thread ms per frame`)
-  console.log(`  asks:       ${interval(shipped.map(block => block.taskMs))}, ${shipped[0].riding} riding`)
-  console.log(`  never asks: ${interval(ignoring.map(block => block.taskMs))}, ${ignoring[0].riding} riding`)
-  console.log(`  added:      ${interval(added)}`)
+  console.log(`  asks:       ${intervalText(shipped.map(block => block.taskMs))}, ${shipped[0].riding} riding`)
+  console.log(`  never asks: ${intervalText(ignoring.map(block => block.taskMs))}, ${ignoring[0].riding} riding`)
+  console.log(`  added:      ${intervalText(added)}`)
 }
 for (const { testCase, shipped } of results) {
   for (const { riding } of shipped) assert.equal(riding, testCase.riding, `${testCase.layout}: ${riding} cards ride under a pointer that ${testCase.pointer}, expected ${testCase.riding}`)

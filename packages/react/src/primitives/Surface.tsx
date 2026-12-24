@@ -31,6 +31,7 @@ import {
   usePartRefusals,
   usePartSupport,
   useSurfaceHtmlContext,
+  type PartReport,
   type SceneSurfaceHTMLProps,
   type SurfaceHTMLProps,
 } from './surface/surfaceHtmlSupport'
@@ -50,7 +51,6 @@ import { useContentPress } from './surface/surfaceContentPress'
 import { useLiveNodeRecheck } from './surface/surfaceLiveNodeRecheck'
 import { installHeldCopy, prepareLiveCapture, type PlaceholderCopy, snapshotPageContent as snapshot, sourceNeedsLiveNode, unsupportedSnapshot, liveRootRelocation } from './surface/surfacePageSnapshot'
 import { readSurfaceDevicePixelRatio } from './surface/surfaceDevicePixelRatio'
-import type { SurfaceRefusalCode } from './surface/surfaceStatus'
 
 function SurfaceRoot({ inScene, surface, canvasId, name, finish, loading = 'eager', children, ...controls }: SurfaceRootProps) {
   const own = useSurfaceHandle(name)
@@ -78,10 +78,8 @@ function SurfaceHTML({ children, part: partId = DEFAULT_PART, size, resolution, 
   const handle = root.handle
   const store = surfaceStoreOf(handle)
   useDeclarePagePresentation(controllerActive, store)
-  const [reason, setReason] = useState<SurfaceRefusalCode | null>(null)
-  // The page keeps the content until its rules can style the copy a lift shows.
-  const [preparing, setPreparing] = useState(false)
-  const blocked = usePartSupport(root.reportSupport, partId, live, liveFallback, reason, preparing)
+  const [report, setReport] = useState<PartReport>(null)
+  const blocked = usePartSupport(root.reportSupport, partId, live, liveFallback, report)
   const [captureRoot,setCaptureRoot] = useState<HTMLElement|null>(null)
   const [liveRoot,setLiveRoot] = useState<HTMLElement|null>(null)
   useLayoutEffect(()=>{const root=markSourceRoot(document.createElement(Tag));root.style.display='block';setCaptureRoot(root)},[Tag])
@@ -243,7 +241,7 @@ function SurfaceHTML({ children, part: partId = DEFAULT_PART, size, resolution, 
     sync()
     return () => { unsubscribe(); stop?.() }
   }, [page, desired, store, moveRef, pageContent, marker])
-  usePageCopySync({ page, liveRoot, captureRoot, placeholder, heldKey, refreshContentRef, names, setReason, setPreparing })
+  usePageCopySync({ page, liveRoot, captureRoot, placeholder, heldKey, refreshContentRef, names, setReport })
   const releaseContent = useCallback(() => {
     const holder = pageRef.current
     if (holder) returnToHolder(holder)

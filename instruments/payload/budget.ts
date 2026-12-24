@@ -38,7 +38,6 @@ export type Sizes = Record<string, EntrySizes>
 /** The sizes one gate run measured, as run.mjs saves them for later runs to compare against. */
 export interface SavedSizes {
   commit: string
-  platform: string
   node: string
   zlib: string
   sizes: Sizes
@@ -49,7 +48,6 @@ export interface SavedSizes {
 type StoredEntries = Readonly<Record<string, Readonly<Partial<Record<Load, number>>> | null>> | null | undefined
 interface StoredSavedSizes {
   readonly commit?: string
-  readonly platform?: string
   readonly node?: string
   readonly zlib?: string
   readonly sizes?: StoredEntries
@@ -78,14 +76,14 @@ export function parseCeilings(text: string): Sizes {
 /** A saved sizes file's text; throws naming what is missing. */
 export function parseSavedSizes(text: string): SavedSizes {
   const stored: StoredSavedSizes | null = JSON.parse(text)
-  const field = (name: 'commit' | 'platform' | 'node' | 'zlib'): string => {
+  const field = (name: 'commit' | 'node' | 'zlib'): string => {
     const value = stored?.[name]
     if (!value) throw new Error(`payload: the saved sizes name no ${name}`)
     return value
   }
   const sizes = parseEntrySizes(stored?.sizes, 'the saved sizes')
   if (Object.keys(sizes).length === 0) throw new Error('payload: the saved sizes hold no entry')
-  return { commit: field('commit'), platform: field('platform'), node: field('node'), zlib: field('zlib'), sizes }
+  return { commit: field('commit'), node: field('node'), zlib: field('zlib'), sizes }
 }
 
 /** Why saved sizes cannot serve as the base `commit` for a run on Node `runningNode`, or null when they can. */

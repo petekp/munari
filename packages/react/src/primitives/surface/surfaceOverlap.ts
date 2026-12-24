@@ -15,10 +15,11 @@
 // rode, and with the front card earlier in the page the covered card took the
 // hover and the press (M2, headless Chrome 159, 23 Dec 2026).
 //
-// Ownership: SurfaceMesh registers its mesh. The native route asks who stands in
+// Ownership: useSurfacePointerRegion registers each mesh. The native route asks who stands in
 // front, and a relaying Surface's raycast asks whether that one rides.
 
 import * as THREE from 'three'
+import { isShown } from './surfaceCulling'
 import { isCloser, onPointerLayers, sceneRoot } from './surfaceOcclusion'
 
 export interface OverlappingSurface {
@@ -69,35 +70,32 @@ export function relayPressAt(mesh: THREE.Object3D, raycaster: THREE.Raycaster, p
   }
 }
 
-function isShown(object: THREE.Object3D): boolean {
-  for (let node: THREE.Object3D | null = object; node; node = node.parent) if (!node.visible) return false
-  return true
-}
-
-/** The nearest Surface that takes `raycaster`'s ray strictly nearer than `distance`, in the scene `mesh` belongs to. */
-export function surfaceInFront(
+/** Does another Surface in `mesh`'s scene take `raycaster`'s ray strictly nearer than `distance`? */
+export function isBehindSurface(
   mesh: THREE.Object3D,
   raycaster: THREE.Raycaster,
   distance: number,
   counts: (surface: OverlappingSurface) => boolean = () => true,
-): OverlappingSurface | null {
-  if (overlapping.size < 2) return null
+): boolean {
+  if (overlapping.size < 2) return false
   const ownHost = overlapping.get(mesh)?.host()
   const scene = sceneRoot(mesh)
-  let front: OverlappingSurface | null = null
-  let nearest = Infinity
-  for (const [other, surface] of overlapping) {
-    if (other === mesh || !counts(surface) || sceneRoot(other) !== scene) continue
-    if (!isShown(other) || !onPointerLayers(mesh, other)) continue
-    const standsInside = ownHost?.contains(surface.host()) === true
-    if (standsInside) continue
-    const hits: THREE.Intersection[] = []
-    surface.takesRay.call(other, raycaster, hits)
-    for (const hit of hits) {
-      if (hit.distance >= nearest || !isCloser(hit.distance, distance) || surface.root()?.closest('[inert]')) continue
-      front = surface
-      nearest = hit.distance
+  const { far } = raycaster
+  // A hit region walks the scene for each hit it finds, so a Surface behind
+  // this one must miss.
+  raycaster.far = Math.min(far, distance)
+  try {
+    for (const [other, surface] of overlapping) {
+      if (other === mesh || !counts(surface) || sceneRoot(other) !== scene) continue
+      if (!isShown(other) || !onPointerLayers(mesh, other)) continue
+      const standsInside = ownHost?.contains(surface.host()) === true
+      if (standsInside) continue
+      const hits: THREE.Intersection[] = []
+      surface.takesRay.call(other, raycaster, hits)
+      if (hits.some((hit) => isCloser(hit.distance, distance)) && !surface.root()?.closest('[inert]')) return true
     }
+    return false
+  } finally {
+    raycaster.far = far
   }
-  return front
 }

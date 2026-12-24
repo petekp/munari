@@ -1,19 +1,10 @@
 // @vitest-environment happy-dom
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { setCaptureEngine, type CaptureEngine } from '@munari/core'
-import { getOrCreateGpuHost, type RegisteredSurface } from './host'
+import { setCaptureEngine } from '@munari/core'
+import type { RegisteredSurface } from './host'
 import { createGpuNativeRouteManager } from './gpuNativeRoute'
-import { makeTestSurface } from './gpuTestDoubles'
-
-const nativeCapture: CaptureEngine = {
-  name: 'html-in-canvas',
-  native: true,
-  honorsSurfaceLive: true,
-  available: () => true,
-  refusal: 'unused',
-  createSource: () => { throw new Error('unused') },
-}
+import { makeTestSurface, nativeCapture, stubView } from './gpuTestDoubles'
 
 const step = { isUnobstructed: () => true, invalidateHit: () => {} }
 const duties = { closeRelay: () => {}, rearmRelay: () => {}, bridgePage: () => {} }
@@ -44,11 +35,8 @@ afterEach(() => {
 })
 
 function scene(id: string) {
-  const host = getOrCreateGpuHost(id)
-  Object.assign(host.viewport, { width: 800, height: 600 })
-  host.viewport.proj.set([1 / 400, 0, 0, 0, 0, 1 / 300, 0, 0, 0, 0, -1, 0, 0, 0, 0, 1])
+  const { host, canvas } = stubView(id)
   const page = element(document.body)
-  const canvas = document.createElement('canvas')
   canvas.style.zIndex = '3'
   page.append(canvas)
   const routes = createGpuNativeRouteManager(host, canvas, duties, true)

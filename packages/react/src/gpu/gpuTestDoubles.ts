@@ -1,7 +1,7 @@
 import type { CaptureEngine } from '@munari/core'
 import type { CachedPipelines, GpuRenderer } from './gpuGeometry'
 import type { GpuMaterial, GpuPassReceipt } from './gpuDrawTypes'
-import type { RegisteredSurface } from './host'
+import { getOrCreateGpuHost, type RegisteredSurface } from './host'
 import type { MaterialManifest } from './manifest'
 
 export function asGpu<T>(partial: Partial<T>): T {
@@ -20,6 +20,21 @@ export const nativeCapture: CaptureEngine = {
   available: () => true,
   refusal: 'unused',
   createSource: () => { throw new Error('unused') },
+}
+
+export function stubView(id: string) {
+  const host = getOrCreateGpuHost(id)
+  Object.assign(host.viewport, { width: 800, height: 600 })
+  host.viewport.proj.set([1 / 400, 0, 0, 0, 0, 1 / 300, 0, 0, 0, 0, -1, 0, 0, 0, 0, 1])
+  const canvas = document.createElement('canvas')
+  canvas.getBoundingClientRect = () => new DOMRect(0, 0, 800, 600)
+  host.canvas = canvas
+  return { host, canvas }
+}
+
+export function trusted<E extends Event>(event: E): E {
+  Object.defineProperty(event, 'isTrusted', { value: true })
+  return event
 }
 
 interface StubRendererOptions {

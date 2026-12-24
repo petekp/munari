@@ -58,7 +58,7 @@ export type SceneSurfaceHTMLProps = {
  * page must keep showing it, or null. `reason` in the status stays null for
  * 'preparing', so the Surface reads as waiting.
  */
-type PartReport = SurfaceRefusalCode | 'preparing' | null
+export type PartReport = SurfaceRefusalCode | 'preparing' | null
 
 export const SurfaceContentContext = createContext<{
   handle: SurfaceHandle
@@ -95,17 +95,15 @@ export function usePartSupport(
   partId: SurfacePartId,
   live: boolean | undefined,
   liveFallback: SurfaceLiveFallback | undefined,
-  reason: SurfaceRefusalCode | null,
-  preparing: boolean,
+  contentReport: PartReport,
 ): boolean {
   const liveBlocked = Boolean(live) && liveFallback === 'page' && !captureEngine().honorsSurfaceLive
-  const effectiveReason = liveBlocked ? 'live-fallback' : reason
-  const report = effectiveReason ?? (preparing ? 'preparing' : null)
+  const report = liveBlocked ? 'live-fallback' : contentReport
   useLayoutEffect(() => {
     reportSupport(partId, report)
     return () => reportSupport(partId, undefined)
   }, [reportSupport, partId, report])
-  return Boolean(effectiveReason)
+  return report !== null && report !== 'preparing'
 }
 
 export function useDeclarePagePresentation(active: boolean | undefined, store: ReturnType<typeof surfaceStoreOf>): void {

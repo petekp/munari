@@ -2,8 +2,7 @@ import { useEffect } from 'react'
 import { useLatest } from './useLatest'
 import { useThree } from '@react-three/fiber'
 import * as THREE from 'three'
-import { isRelayed, lastPointerPlace } from '@munari/core'
-import { onPressLost } from './lostPress'
+import { isRelayed, lastPointerPlace, onPressLost } from '@munari/core'
 import { CANVAS_KEPT_FOR_TAP_MS, followTap } from './tapWait'
 
 export interface CanvasPointerGateProps {

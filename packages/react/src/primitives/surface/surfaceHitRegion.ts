@@ -19,7 +19,7 @@ import * as THREE from 'three'
 import { deepestElementAt, surfaceRadiusSd } from '@munari/core'
 import type { SurfacePointerEvents } from './SurfaceMesh'
 import { sceneMeshCovers } from './surfaceOcclusion'
-import { surfaceInFront, type OverlappingSurface } from './surfaceOverlap'
+import { isBehindSurface, type OverlappingSurface } from './surfaceOverlap'
 
 /** The presenter state the hit region reads at each ray. */
 export interface SurfaceHitRegionState {
@@ -59,7 +59,7 @@ export function surfaceHitRegion(state: SurfaceHitRegionState): THREE.Object3D['
     if (state.riding()) return
     const hits: THREE.Intersection[] = []
     takesRay.call(this, raycaster, hits)
-    for (const hit of hits) if (!surfaceInFront(this, raycaster, hit.distance, rides)) intersects.push(hit)
+    for (const hit of hits) if (!isBehindSurface(this, raycaster, hit.distance, rides)) intersects.push(hit)
   }
 }
 

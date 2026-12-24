@@ -14,15 +14,13 @@ if (!releases.length) throw new Error('NEWEST_RELEASES names no release')
 
 // spawnSync keeps a check's output only to read it: a dependency of a
 // dependency can be listed and not yet served, which only the install sees.
-let notServed = false
-function passes(check, env = {}) {
+function outcomeOf(check, env = {}) {
   const attempt = spawnSync('node', ['instruments/ci/attempts.mjs', '--minutes', '15', '--', 'npm', 'run', check], {
     cwd: root, encoding: 'utf8', maxBuffer: 256 * 1024 * 1024, env: { ...process.env, ...env },
   })
   process.stdout.write(attempt.stdout + attempt.stderr)
-  if (attempt.status === 0) return true
-  notServed = /npm error code (E404|ETARGET)/.test(attempt.stdout + attempt.stderr)
-  return false
+  if (attempt.status === 0) return 'passed'
+  return /npm error code (E404|ETARGET)/.test(attempt.stdout + attempt.stderr) ? 'not served' : 'failed'
 }
 
 const must = (command, args) => {
@@ -66,14 +64,12 @@ const { accepted, refused } = installNewest()
 const failures = refused.length ? [{ check: 'npm install', releases: refused }] : []
 if (accepted.length) {
   must('npm', ['run', 'build'])
-  let failed = CHECKS.filter((check) => {
-    if (passes(check, check === 'gate:consumer' ? { CONSUMER_SMOKE_VERSIONS: 'newest' } : {})) return false
-    return !notServed
-  })
+  const failed = CHECKS.filter((check) =>
+    outcomeOf(check, check === 'gate:consumer' ? { CONSUMER_SMOKE_VERSIONS: 'newest' } : {}) === 'failed')
   if (failed.length) {
     must('npm', ['ci', '--no-audit', '--no-fund'])
     must('npm', ['run', 'build'])
-    const broken = failed.filter((check) => !passes(check))
+    const broken = failed.filter((check) => outcomeOf(check) !== 'passed')
     if (broken.length) throw new Error(`${broken.join(', ')} also fails on the lockfile's versions`)
     failures.push(...failed.map((check) => ({ check, releases: accepted })))
   }

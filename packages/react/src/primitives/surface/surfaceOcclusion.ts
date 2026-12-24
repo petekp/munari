@@ -20,10 +20,11 @@
 // spout focused the note wrapped behind it (review-notes, 23 Nov 2026). The
 // native route had no occlusion check at all.
 //
-// Ownership: SurfaceMesh marks its mesh and asks `sceneMeshCovers` from its
-// raycast, which every relay consumer (the gate, R3F delivery, the arrival
-// move) goes through. The native route controller asks it for the pointer's
-// point. The scene owns which props opt out.
+// Ownership: useSurfacePointerRegion marks each Surface mesh. Its hit region
+// (surfaceHitRegion.ts) asks `sceneMeshCovers`, and every relay consumer (the
+// gate, R3F delivery, the arrival move) goes through that raycast. The native
+// route asks it for the pointer's point (surfacePointerReading.ts). The scene
+// owns which props opt out.
 
 import * as THREE from 'three'
 import { lastPointerPlace } from '@munari/core'

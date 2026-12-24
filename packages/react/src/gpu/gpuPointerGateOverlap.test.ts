@@ -3,8 +3,7 @@ import { HOVER_ATTR, setCaptureEngine } from '@munari/core'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { installPointerGate } from './gpuPointerGate'
 import { surfaceDrawOrderFor } from './gpuSurfaceHit'
-import { boxAtStyleOffsets, makeTestSurface, nativeCapture, stubRenderer } from './gpuTestDoubles'
-import { getOrCreateGpuHost } from './host'
+import { boxAtStyleOffsets, makeTestSurface, nativeCapture, stubRenderer, stubView, trusted } from './gpuTestDoubles'
 
 afterEach(() => {
   setCaptureEngine(null)
@@ -15,15 +14,9 @@ afterEach(() => {
 function overlappingButtons(id: string, coveredRoute: 'auto' | 'relay' = 'auto') {
   setCaptureEngine(nativeCapture)
   vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(boxAtStyleOffsets)
-  const host = getOrCreateGpuHost(id)
+  const { host, canvas } = stubView(id)
   const { renderer } = stubRenderer()
   host.renderer = renderer
-  host.viewport.width = 800
-  host.viewport.height = 600
-  host.viewport.proj.set([1 / 400, 0, 0, 0, 0, 1 / 300, 0, 0, 0, 0, -1, 0, 0, 0, 0, 1])
-  const canvas = document.createElement('canvas')
-  canvas.getBoundingClientRect = () => new DOMRect(0, 0, 800, 600)
-  host.canvas = canvas
   document.body.append(canvas)
 
   const clicks: string[] = []
@@ -54,11 +47,9 @@ function overlappingButtons(id: string, coveredRoute: 'auto' | 'relay' = 'auto')
   Object.assign(document, { elementsFromPoint: () => [covered.button, canvas, top.button] })
   const gate = installPointerGate(host, canvas, 'surfaces')
   const event = (type: string, buttons: number, pointerType: string, clientX = 400) => {
-    const sample = new PointerEvent(type, {
+    return trusted(new PointerEvent(type, {
       bubbles: true, cancelable: true, pointerType, clientX, clientY: 300, button: 0, buttons, pointerId: 1, isPrimary: true,
-    })
-    Object.defineProperty(sample, 'isTrusted', { value: true })
-    return sample
+    }))
   }
   const remove = () => {
     top.unregister()

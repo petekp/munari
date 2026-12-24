@@ -343,7 +343,8 @@ export function createSurfaceRoute(): SurfaceRouteController {
     const wasRelaying = underPage || relayedPress !== null
     relayedPress = null
     if (underPage && !reading.takes()) underPage = false
-    const changed = reading.covered !== obstructed || wasRelaying !== underPage
+    const hasRelayEnded = wasRelaying && !underPage
+    const changed = reading.covered !== obstructed || hasRelayEnded
     obstructed = reading.covered
     if (changed) apply(input, duties, null)
     if (!insideRig(event.target) && isUnderPage(reading)) relayUnderPage(input, duties)
@@ -379,10 +380,11 @@ export function createSurfaceRoute(): SurfaceRouteController {
 
   const onRelease = (event: PointerEvent) => {
     if (pressesForScene.delete(event.pointerId) && insideRig(event.target)) handToScene(event)
+    if (event.type !== 'pointercancel') return
     // A cancelled tap makes no click, so the next click is not its own.
-    if (event.type === 'pointercancel' && tapForScene === event.pointerId) tapForScene = null
-    if (event.type === 'pointercancel' && relayedPress === event.pointerId) relayedPress = null
-    if (event.type === 'pointercancel') uncoverAtGestureEnd(event)
+    if (tapForScene === event.pointerId) tapForScene = null
+    if (relayedPress === event.pointerId) relayedPress = null
+    uncoverAtGestureEnd(event)
   }
 
   // A touch leaves no pointer place for the next frame to read once it lifts,
@@ -395,7 +397,7 @@ export function createSurfaceRoute(): SurfaceRouteController {
     if (!latest || !obstructed || pressesForScene.size > 0) return
     const reading = readPointerAt(latest.input, raycaster, event.clientX, event.clientY)
     // A lifted finger is over nothing, so its next tap here can be native.
-    const hasFingerLeft = reading.front !== null && event instanceof PointerEvent && event.pointerType === 'touch'
+    const hasFingerLeft = reading.behindSurface && event instanceof PointerEvent && event.pointerType === 'touch'
     if (!reading.covered || hasFingerLeft) obstructed = false
   }
 

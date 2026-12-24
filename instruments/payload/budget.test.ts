@@ -77,7 +77,7 @@ describe('ceilings and saved sizes', () => {
     expect(() => parseCeilings('{"surface":{"loaded":-1,"deferred":0}}')).toThrow(/loaded size of whole bytes for surface/)
   })
 
-  const saved = parseSavedSizes(JSON.stringify({ commit: 'abc', platform: 'linux', node: '24.24.0', zlib: '1.4', sizes: { surface: { loaded: 1, deferred: 2 } } }))
+  const saved = parseSavedSizes(JSON.stringify({ commit: 'abc', node: '24.24.0', zlib: '1.4', sizes: { surface: { loaded: 1, deferred: 2 } } }))
 
   it('serves saved sizes for their own commit on the same Node major', () => {
     expect(savedSizesProblem(saved, 'abc', '24.1.0')).toBeNull()
@@ -89,8 +89,8 @@ describe('ceilings and saved sizes', () => {
   })
 
   it('refuses a saved sizes file without its commit or with no sizes', () => {
-    expect(() => parseSavedSizes('{"platform":"linux","node":"24","zlib":"1","sizes":{"surface":{"loaded":1,"deferred":2}}}')).toThrow(/no commit/)
-    expect(() => parseSavedSizes('{"commit":"abc","platform":"linux","node":"24","zlib":"1"}')).toThrow(/not an object of entries/)
-    expect(() => parseSavedSizes('{"commit":"abc","platform":"linux","node":"24","zlib":"1","sizes":{}}')).toThrow(/hold no entry/)
+    expect(() => parseSavedSizes('{"node":"24","zlib":"1","sizes":{"surface":{"loaded":1,"deferred":2}}}')).toThrow(/no commit/)
+    expect(() => parseSavedSizes('{"commit":"abc","node":"24","zlib":"1"}')).toThrow(/not an object of entries/)
+    expect(() => parseSavedSizes('{"commit":"abc","node":"24","zlib":"1","sizes":{}}')).toThrow(/hold no entry/)
   })
 })

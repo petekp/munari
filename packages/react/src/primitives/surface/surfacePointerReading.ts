@@ -6,15 +6,15 @@
 
 import * as THREE from 'three'
 import { sceneMeshCovers } from './surfaceOcclusion'
-import { surfaceInFront, takesRay, type OverlappingSurface } from './surfaceOverlap'
+import { isBehindSurface, takesRay } from './surfaceOverlap'
 
 /** What stands at the pointer, from one Surface's side. */
 export interface PointerReading {
   readonly x: number
   readonly y: number
   readonly covered: boolean
-  /** The nearer Surface that takes the pointer, null when none does. */
-  readonly front: OverlappingSurface | null
+  /** Is what covers it another Surface? */
+  readonly behindSurface: boolean
   /** Does this Surface's own hit region take the pointer? */
   readonly takes: () => boolean
 }
@@ -26,7 +26,7 @@ export interface PointedSurface {
   readonly glCanvas: HTMLCanvasElement
 }
 
-const offSurface = (x: number, y: number): PointerReading => ({ x, y, covered: false, front: null, takes: () => false })
+const offSurface = (x: number, y: number): PointerReading => ({ x, y, covered: false, behindSurface: false, takes: () => false })
 
 /**
  * Does a nearer Surface or scene mesh cover `input.mesh` at viewport point
@@ -46,7 +46,7 @@ export function readPointerAt(input: PointedSurface, raycaster: THREE.Raycaster,
   THREE.Mesh.prototype.raycast.call(input.mesh, raycaster, hits)
   if (hits.length === 0) return offSurface(x, y)
   const nearest = Math.min(...hits.map((hit) => hit.distance))
-  const front = surfaceInFront(input.mesh, raycaster, nearest)
-  const covered = front !== null || sceneMeshCovers(input.mesh, raycaster, nearest)
-  return { x, y, covered, front, takes: () => !covered && takesRay(input.mesh, raycaster) }
+  const behindSurface = isBehindSurface(input.mesh, raycaster, nearest)
+  const covered = behindSurface || sceneMeshCovers(input.mesh, raycaster, nearest)
+  return { x, y, covered, behindSurface, takes: () => !covered && takesRay(input.mesh, raycaster) }
 }
