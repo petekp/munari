@@ -44,7 +44,8 @@ export interface SurfaceDeformWrite {
 /**
  * Write `place`'s answer into `positions` (xyz per vertex, centred, y up)
  * for each vertex's `uvs` pair (u left to right, v bottom to top over a
- * `size` box).
+ * `size` box). `beforeWrite` runs once, before the first position that
+ * changes is written.
  */
 export function deformPlanePositions(
   positions: Float32Array,
@@ -52,6 +53,7 @@ export function deformPlanePositions(
   vertexCount: number,
   size: readonly [number, number],
   place: SurfaceDeformPlace,
+  beforeWrite?: () => void,
 ): SurfaceDeformWrite {
   const [w, h] = size
   let moved = false
@@ -65,6 +67,7 @@ export function deformPlanePositions(
     const localY = Math.fround(h / 2 - p.y)
     const localZ = Math.fround(z)
     if (positions[i * 3] !== localX || positions[i * 3 + 1] !== localY || positions[i * 3 + 2] !== localZ) {
+      if (!moved) beforeWrite?.()
       moved = true
       positions[i * 3] = localX
       positions[i * 3 + 1] = localY

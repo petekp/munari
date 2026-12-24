@@ -15,6 +15,7 @@ import { computeScrollWindow, type CanvasScrollState } from './scrollWindow'
 import { hostInternals, type GpuHost, type RegisteredSurface, type SurfaceFrame } from './host'
 import { FRAME_KEY_BRIGHTNESS, resolveFrameContext } from './gpuGeometry'
 import { surfaceDrawOrderFor } from './gpuSurfaceHit'
+import { previousMeshesFor } from './previousMesh'
 import { recordPageHolds } from './surfaceLanding'
 import type { GpuRenderer } from './webgpu'
 
@@ -141,9 +142,11 @@ export function tickSurfaces(frame: SurfaceFrame, surfaces: readonly RegisteredS
 
 export function drawSurfaceFrame(
   host: GpuHost, renderer: GpuRenderer, dtMs: number, nowMs: number, frameTail: Float32Array<ArrayBuffer>,
+  canvasMoved = false, onSettled = () => {},
 ): boolean {
   const internal = hostInternals.get(host)
   const drawOrder = surfaceDrawOrderFor(renderer)
+  const previousMeshes = previousMeshesFor(renderer)
   const frame: SurfaceFrame = {
     dtMs, elapsedMs: host.elapsedMs, nowMs, viewport: host.viewport, items: [], surfaceDrawOrder: drawOrder.begin(), drewColor: new Set(), usesViewport: false, usesKeyLight: false,
   }
@@ -151,6 +154,7 @@ export function drawSurfaceFrame(
     const surfaces = [...internal.surfaces.values()]
     const rects = surfaces.map(surface => surface.placeEl()?.getBoundingClientRect() ?? null)
     const holds = [...internal.pageHolds].map(hold => ({ hold, rect: hold.pageEl()?.getBoundingClientRect() ?? null, section: hold.section() }))
+    previousMeshes.beginDraw({ canvasMoved, viewport: frame.viewport, framePending: internal.framePending, onSettled }, surfaces)
     tickSurfaces(frame, surfaces, rects)
     // An `onFrame` can end the renderer, as a synchronous unmount of its
     // canvas does; the frame then has nowhere to go.
@@ -165,6 +169,7 @@ export function drawSurfaceFrame(
   renderer.render(frame.items, uniforms, () => internal?.frameSubmitted())
   drawOrder.commit()
   if (internal) {
+    previousMeshes.endDraw(internal.surfaces, frame.surfaceDrawOrder.keys())
     const shown = new Set<string>()
     for (const item of frame.items) if (item.owner !== undefined) shown.add(item.owner)
     for (const surface of internal.surfaces.values()) {

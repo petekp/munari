@@ -146,6 +146,8 @@ export function SurfaceCanvas({
       })
     }
 
+    const syncHover = () => gate?.syncHover()
+
     const renderFrame = (explicitDtMs?: number): boolean => {
       if (explicitDtMs === undefined) scheduled = false
       if (disposed || !renderer || !loadedEngine) return false
@@ -158,12 +160,12 @@ export function SurfaceCanvas({
           : loadedEngine.frameStepMs(now - prevTime, resumesFromIdle)
       if (explicitDtMs === undefined) prevTime = now
       host.elapsedMs += dtMs
-      syncViewport(true)
+      const canvasMoved = syncViewport(true)
       internal?.beginRenderFrame(now)
       try {
-        scroll.redrawOnMove = loadedEngine.drawSurfaceFrame(host, renderer, dtMs, now, frameTail)
+        scroll.redrawOnMove = loadedEngine.drawSurfaceFrame(host, renderer, dtMs, now, frameTail, canvasMoved, syncHover)
         host.renderCount += 1
-        gate?.syncHover()
+        syncHover()
       } finally {
         internal?.endRenderFrame()
       }
@@ -244,7 +246,7 @@ export function SurfaceCanvas({
     // moves with the canvas, so a canvas that moved with no draw re-places it.
     const followCanvas = () => {
       if (syncViewport(false)) schedule()
-      else gate?.syncHover()
+      else syncHover()
     }
     window.addEventListener('resize', onResize, { passive: true })
     window.addEventListener('scroll', onScroll, { passive: true, capture: true })

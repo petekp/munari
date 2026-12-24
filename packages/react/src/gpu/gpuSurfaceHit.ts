@@ -1,6 +1,7 @@
 // The Surface under a client point — eye-ray projection, rounded-corner and
 // content pointer masks, and the depth test of the draws the renderer
-// submitted (decisions.md #33).
+// submitted (decisions.md #33). While a Surface moves, its mesh is the one on
+// screen, which `previousMesh.ts` keeps.
 //
 // Ownership: this module reads poses, meshes and draw order. It writes nothing
 // on the page and holds no pointer state; `gpuPointerGate.ts` does.
@@ -9,7 +10,8 @@ import { deepestElementAt, surfaceRadiusSd } from '@munari/core'
 import type { SurfaceDepth } from './surfacePipelineDepth'
 import { rayFromNdc, raycastIndexedMesh, transformPoint, type Mat4, type Ray, type RayHit } from './math'
 import { hostInternals, type GpuHost, type RegisteredSurface } from './host'
-import type { GpuGeometry, GpuRenderer } from './gpuGeometry'
+import type { GpuRenderer } from './gpuGeometry'
+import { previousMeshesFor, type HitMesh } from './previousMesh'
 
 type SubmittedDraws = Map<string, SurfaceDepth | undefined>
 
@@ -106,11 +108,11 @@ function rayDistanceToPlane(ray: Ray, model: Mat4, localZ: number): number | nul
 }
 
 function surfaceRayDistance(
-  ray: Ray, surface: RegisteredSurface, geometry: GpuGeometry, model: Mat4, hit: RayHit,
+  ray: Ray, { bounds, deformed, worldMat }: HitMesh, hit: RayHit,
 ): number {
-  if (geometry.bounds.minZ !== geometry.bounds.maxZ || surface.deformed()) return hit.distance
+  if (bounds.minZ !== bounds.maxZ || deformed) return hit.distance
   // Coplanar triangles can reconstruct different distances through separate inverse matrices.
-  return rayDistanceToPlane(ray, model, geometry.bounds.minZ) ?? hit.distance
+  return rayDistanceToPlane(ray, worldMat, bounds.minZ) ?? hit.distance
 }
 
 function projectedDepth(viewProj: Mat4, ray: Ray, distance: number): number {
@@ -133,6 +135,16 @@ function passesDepthTest(depth: number, storedDepth: number, test: boolean): boo
   return inClipVolume && (!test || depth <= storedDepth || sameRenderedDepth(depth, storedDepth))
 }
 
+function hitMeshOf(renderer: GpuRenderer | null, surface: RegisteredSurface): HitMesh | null {
+  const onScreen = renderer && previousMeshesFor(renderer).onScreen(surface.id)
+  if (onScreen) return onScreen
+  const geometry = surface.geometry()
+  if (!geometry) return null
+  const { positions, uvs, indices, bounds } = geometry
+  return { positions, uvs, indices, bounds, deformed: surface.deformed(), worldMat: surface.worldMat(), invWorldMat: surface.invWorldMat() }
+}
+
+/** The Surface under a client point, each where the frame on screen shows it (previousMesh.ts). */
 export function raycastSurfaces(host: GpuHost, clientX: number, clientY: number): SurfaceHitResult | null {
   const internal = hostInternals.get(host)
   const ray = scenePointerRay(host, clientX, clientY)
@@ -144,19 +156,10 @@ export function raycastSurfaces(host: GpuHost, clientX: number, clientY: number)
   for (const id of draws?.keys() ?? internal.surfaces.keys()) {
     const surface = internal.surfaces.get(id)
     if (!surface?.hears() || surface.pointerEvents() === 'none') continue
-    const geo = surface.geometry()
-    if (!geo) continue
-    const worldMat = surface.worldMat()
-    const hit = raycastIndexedMesh(
-      ray.origin,
-      ray.dir,
-      worldMat,
-      surface.invWorldMat(),
-      geo.positions,
-      geo.uvs,
-      geo.indices,
-      geo.bounds,
-    )
+    const mesh = hitMeshOf(host.renderer, surface)
+    if (!mesh) continue
+    const { worldMat, invWorldMat, positions, uvs, indices, bounds } = mesh
+    const hit = raycastIndexedMesh(ray.origin, ray.dir, worldMat, invWorldMat, positions, uvs, indices, bounds)
     if (!hit || !hitPassesSurfaceMask(surface, hit)) continue
     if (!draws) {
       if (hit.distance < nearestDistance) {
@@ -165,7 +168,7 @@ export function raycastSurfaces(host: GpuHost, clientX: number, clientY: number)
       }
       continue
     }
-    const distance = surfaceRayDistance(ray, surface, geo, worldMat, hit)
+    const distance = surfaceRayDistance(ray, mesh, hit)
     const depth = projectedDepth(host.viewport.viewProj, ray, distance)
     const state = draws.get(id)
     if (!passesDepthTest(depth, storedDepth, state?.depthTest ?? true)) continue

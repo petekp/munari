@@ -31,6 +31,7 @@ import { landingAfterPress } from '../primitives/surface/surfaceContentPress'
 import type { SurfaceRuntime } from './surfaceRuntimeTypes'
 import type { SurfaceMaterialPresentation } from './surfaceMaterialSlot'
 import { extraAttributesFit } from './surfacePlane'
+import { previousMeshesFor } from './previousMesh'
 import type { HostInternal, SurfaceFrame, ViewportState } from './host'
 import type { CanvasViewport } from '../primitives/surface/canvasViewport'
 import type { GpuEngine } from './gpuEngine'
@@ -154,7 +155,10 @@ function updateSurfacePose<TUniforms>(
     },
     deform: (place) => {
       surface.gpu.planeShape.place = place
-      tick.engine.deformGpuGeometry(geo, size, place)
+      const { renderer } = surface.inputs.host
+      tick.engine.deformGpuGeometry(geo, size, place, () => {
+        if (renderer) previousMeshesFor(renderer).beforeWrite(surface.id)
+      })
     },
     setExtraAttribute: (slot, data) => {
       surface.gpu.planeShape.extra.set(slot, { data, vertexCount: geo.vertexCount })

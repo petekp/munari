@@ -207,8 +207,10 @@ export function createPlaneGeometry(
   return geo
 }
 
-export function deformGpuGeometry(geo: GpuGeometry, size: readonly [number, number], place: SurfaceDeformPlace): void {
-  if (deformPlanePositions(geo.positions, geo.uvs, geo.vertexCount, size, place).moved) geo.updatePositions()
+export function deformGpuGeometry(
+  geo: GpuGeometry, size: readonly [number, number], place: SurfaceDeformPlace, beforeWrite?: () => void,
+): void {
+  if (deformPlanePositions(geo.positions, geo.uvs, geo.vertexCount, size, place, beforeWrite).moved) geo.updatePositions()
 }
 
 /** What a scene last placed on a Surface's plane, kept so a new plane starts in that shape. */

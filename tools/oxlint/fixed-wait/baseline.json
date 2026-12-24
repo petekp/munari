@@ -106,7 +106,7 @@
   "instruments/gpu-flight-handoff/flightCycle.mjs": 2,
   "instruments/gpu-flight-handoff/held-input.mjs": 1,
   "instruments/gpu-flight-handoff/run.mjs": 4,
-  "instruments/gpu-hit-frame/run.mjs": 3,
+  "instruments/gpu-hit-frame/run.mjs": 2,
   "instruments/gpu-mobile-touch/coldStart.mjs": 2,
   "instruments/gpu-mobile-touch/graphics/comparisonArm.tsx": 2,
   "instruments/gpu-mobile-touch/run.mjs": 4,

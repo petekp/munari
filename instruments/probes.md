@@ -47,7 +47,7 @@ list the ones CI runs. Several runners share the
 - [gpu-film](gpu-film/run.mjs): Filmstrips of Flight, Genie and Materials show no snap and no flicker after landing. `gate:gpu-film`
 - [gpu-finish-parity](gpu-finish-parity/run.mjs): three.js and `/gpu` finishes side by side under both light rigs. `probe:finish-parity`
 - [gpu-flight-handoff](gpu-flight-handoff/README.md): Flight's liftoff and landing on both engines, held input over video, and Surface status. `gate:gpu-flight-handoff`, `probe:surface-status`
-- [gpu-hit-frame](gpu-hit-frame/README.md): Whether a click on a moving `/gpu` Surface hits a frame that is not on screen yet. `probe:gpu-hit-frame`
+- [gpu-hit-frame](gpu-hit-frame/README.md): A press on a moving `/gpu` Surface hits the mesh of the frame on screen. `probe:gpu-hit-frame`
 - [gpu-mobile-touch](gpu-mobile-touch/README.md): The first tap after a fresh load, and touch scrolling across live video cards.
 - [gpu-oracle](gpu-oracle/run.mjs): Each compiled material manifest draws one correct frame on a real GPU device. `gate:oracle`
 - [gpu-pad](gpu-pad/README.md): A padded `/gpu` card draws its outline and shadow, at rest, bent and in transition, and its cost. `probe:gpu-pad`, `probe:gpu-pad-transitions`, `probe:chrome-measure-cost`
