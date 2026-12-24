@@ -33,6 +33,15 @@ it('keeps a wait through a landing while it does not count, so the copy is still
   expect(wait.behind).toBe(false)
 })
 
+it('reports a change only while the scene has the copy', () => {
+  const gate = { counts: false }
+  const wait = createCopyDrawWait(() => gate.counts)
+  wait.follow(true)
+  expect(wait.behind).toBe(false)
+  gate.counts = true
+  expect(wait.behind).toBe(true)
+})
+
 type Step = { readonly name: string; readonly apply: (wait: CopyDrawWait, gate: { counts: boolean }) => void }
 const STEPS: readonly Step[] = [
   { name: 'behind', apply: (wait) => wait.follow(true) },

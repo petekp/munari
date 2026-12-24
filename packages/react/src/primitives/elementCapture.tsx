@@ -129,6 +129,7 @@ export function useElementCapture(options: ElementCaptureOptions = {}): ElementC
       activeConnection.current = null
       footprint.current = null
       if (!connection) setCaptureUnavailable(capture, 'waiting')
+      setCaptureCopyBehind(capture, false)
     }
   }, [capture, element, exclude, errorRef, resolutionRef, liveRef])
   useLayoutEffect(() => activeConnection.current?.setResolution(resolutionRef.current), [resolutionKey, resolutionRef])

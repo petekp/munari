@@ -180,6 +180,8 @@ export interface SurfaceCopyState {
   readonly behind: boolean
   store: readonly [number, number] | null
   readonly boxes: ContentBoxHistory<ShownCopy>
+  /** Called as a new source starts: it has painted no older copy. */
+  clearDrawWait(): void
   /**
    * The wrapper the copy lands in. It is inert, so selection and find-in-page
    * reach the element and not its copy as well, except

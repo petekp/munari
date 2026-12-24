@@ -15,8 +15,8 @@
 // turned down waits, and while a build admitted after it runs: the copy on
 // hand is behind the page then, so a canvas that comes ready does not lift
 // the refusal onto it. Whether the copy is behind follows copyDrawWait.ts:
-// the copy reaches the scene only through the repaint a landing asks for,
-// and a wait counts only while the Surface is in the scene.
+// the copy reaches the scene only through the repaint a landing asks for, and
+// it can be behind only from the ask for the scene until the page shows again.
 //
 // The fault (2026-12-14, m2 headless Chrome): a canvas coming ready rebuilt
 // the copy. An ElementSurface that mounts with its canvas builds its first
@@ -67,7 +67,7 @@ export function startElementSurfaceCopy<T>(params: ElementSurfaceCopyParams<T>):
   const { host } = surface.inputs
   let stopped: { read: number; readonly motion: StoppedMotion } | null = null
   const uploadedRead = () => surface.gpu.tex?.uploadedRead() ?? -1
-  const copyWait = createCopyDrawWait(() => surface.inScene)
+  const copyWait = createCopyDrawWait(() => surface.inScene || surface.presentation() === 'scene')
   const wrapper = document.createElement('div')
   wrapper.style.cssText = 'display:block;position:relative;margin:0;padding:0;border:0;'
   // The element holds its text for selection and find-in-page; the hold
@@ -78,6 +78,7 @@ export function startElementSurfaceCopy<T>(params: ElementSurfaceCopyParams<T>):
     get behind() {
       return copyWait.behind
     },
+    clearDrawWait: copyWait.clear,
     motionStop() {
       const read = uploadedRead()
       const shown = refresh() === 'live' ? null : copy.boxes.at(read)

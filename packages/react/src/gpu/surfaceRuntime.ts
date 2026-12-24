@@ -189,6 +189,7 @@ export function createSurfaceRuntime<T>(id: string, inputs: SurfaceRenderInputs<
     surface.gpu.upload.lastPaint = -1
     surface.gpu.upload.extraUploads = 0
     surface.copy?.boxes.restart()
+    surface.copy?.clearDrawWait()
     const drawOnce = () => {
       const wake = host.claimWork()
       queueMicrotask(wake)

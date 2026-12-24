@@ -2,10 +2,11 @@
 // Capture attachment follows the DOM node's lifetime without taking the original node.
 import { act, Component, createElement, StrictMode, useLayoutEffect, type ReactNode } from 'react'
 import { context as threeRootContext, type RootStore } from '@react-three/fiber'
+import { flushSync } from 'react-dom'
 import { createRoot } from 'react-dom/client'
 import { afterEach, expect, it, vi } from 'vitest'
 import { CaptureContent, useElementCapture, type ElementCapture } from './elementCapture'
-import { createCapture, inspectCapture } from './capture'
+import { connectCapture, createCapture, inspectCapture, setCaptureCopyBehind, setCaptureUnavailable, subscribeCaptureFrames, type CaptureStatus } from './capture'
 
 afterEach(() => { vi.unstubAllGlobals(); document.body.innerHTML = '' })
 
@@ -65,4 +66,75 @@ it('refuses to render CaptureContent inside a react-three-fiber tree', async () 
   expect(caught?.message).toContain('must be placed in the page tree')
   await act(async () => root.unmount())
   vi.restoreAllMocks()
+})
+
+function stubCanvasPaint() {
+  const canvases = new Set<HTMLCanvasElement & { onpaint: (() => void) | null }>()
+  const context = { setTransform() {}, clearRect() {}, drawImage() {}, drawElementImage() {} }
+  vi.stubGlobal('CanvasRenderingContext2D', class { drawElementImage() {} })
+  Object.assign(HTMLCanvasElement.prototype, {
+    getContext: (id: string) => (id === '2d' ? context : null),
+    requestPaint(this: HTMLCanvasElement & { onpaint: (() => void) | null }) { canvases.add(this) }, onpaint: null, layoutSubtree: false,
+  })
+  const paint = (handle: ElementCapture | ReturnType<typeof createCapture>) => {
+    for (const canvas of canvases) canvas.onpaint?.()
+    const texture = inspectCapture(handle).frame?.texture
+    texture?.onUpdate?.(texture)
+  }
+  return (handle: ElementCapture | ReturnType<typeof createCapture>, copyBehind: boolean) => vi.waitFor(() => {
+    paint(handle)
+    expect(inspectCapture(handle).status).toEqual({ status: 'ready', copyBehind })
+  }, { timeout: 4000, interval: 5 })
+}
+
+it('still reports a copy behind when it connects after a failed build and the page has changed again', async () => {
+  const shows = stubCanvasPaint()
+  const capture = createCapture()
+  setCaptureUnavailable(capture, 'error', 'build failed')
+  setCaptureCopyBehind(capture, true)
+  const connection = connectCapture(capture, document.createElement('div'), [120, 40])
+  try {
+    connection.repaintCopy()
+    await shows(capture, true)
+    connection.repaintCopy()
+    setCaptureCopyBehind(capture, false)
+    await shows(capture, false)
+  } finally { connection.dispose() }
+})
+
+it('starts the next element with no copy behind when the one before left with a change uncopied', async () => {
+  const shows = stubCanvasPaint()
+  let latest: ElementCapture | undefined
+  function Fixture() {
+    const capture = useElementCapture()
+    useLayoutEffect(() => { latest = capture })
+    return null
+  }
+  const column = document.createElement('div')
+  const card = () => {
+    const element = document.createElement('div')
+    element.getBoundingClientRect = () => new DOMRect(10, 10, 120, 40)
+    column.append(element)
+    return element
+  }
+  const container = document.createElement('div')
+  document.body.append(column, container)
+  const root = createRoot(container)
+  try {
+    root.render(createElement(Fixture))
+    await vi.waitFor(() => { expect(latest).toBeDefined() })
+    if (!latest) throw new Error('The capture did not mount')
+    const capture = latest
+    capture.ref(card())
+    await shows(capture, false)
+    column.className = 'dark'
+    await Promise.resolve()
+    expect(inspectCapture(capture).status.copyBehind).toBe(true)
+    flushSync(() => { capture.ref(card()) })
+    const reported: CaptureStatus[] = []
+    const stop = subscribeCaptureFrames(capture, () => { reported.push(inspectCapture(capture).status) })
+    await shows(capture, false)
+    stop()
+    expect(reported.filter((status) => status.copyBehind)).toEqual([])
+  } finally { root.unmount() }
 })
