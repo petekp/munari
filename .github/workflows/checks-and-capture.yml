@@ -196,7 +196,6 @@ jobs:
   # probe:lift-cover's fixture and its stresses and faults (decisions.md #111). It runs
   # beside gpu-gates under the same SwiftShader Vulkan, so its runs do not lengthen that job.
   lift-cover:
-    needs: checks
     runs-on: ubuntu-latest
     timeout-minutes: 18
     env:
@@ -268,24 +267,26 @@ jobs:
 
   # The lift-cover cases the lift-cover job leaves out, each stress with the fault that must
   # show its case (decisions.md #111): the three.js fixture's, the reveal and video cases, and
-  # the glass stalled past the landing bound. Three runners beside lift-cover keep each
-  # group shorter than that job. A group runs every case before it fails, so one red step
-  # names each case that failed. A case written name@dprs runs at those device pixel ratios
-  # only: on this runner the reveal-signal page submits every 400 to 500 ms at DPR 2 (run
-  # 48977502355), so the glass lands before the section can open over it and
-  # reveal-signal-unseen has no frame to show its case in; at DPR 1 it shows landed-first in
-  # every switch. Its cases run once.
+  # the glass stalled past the landing bound. Four runners beside lift-cover, two of them
+  # for the three.js fixture's cases, keep each group shorter than that job. A group runs
+  # every case before it fails, so one red step names each case that failed. A case written
+  # name@dprs runs at those device pixel ratios only: on this runner the reveal-signal page
+  # submits every 400 to 500 ms at DPR 2 (run 48977502355), so the glass lands before the
+  # section can open over it and reveal-signal-unseen has no frame to show its case in; at
+  # DPR 1 it shows landed-first in every switch. Its cases run once.
   lift-cover-cases:
-    needs: checks
     runs-on: ubuntu-latest
     timeout-minutes: 29
     strategy:
       fail-fast: false
       matrix:
         include:
-          - group: root
+          - group: root-1
             binding: root
-            faults: root-late-front root-late-front-unseen root-suspended-front root-suspended-front-unseen root-split root-split-unseen root-slow-finish root-slow-finish-unseen root-removal-unseen root-frame-removal-unseen root-unplaced-density root-paint-draw-density root-removal-unseen-undrawn root-unpresented-held root-runtime-kept root-return-undrawn root-settle-skipped root-held-undrawn root-retarget-undrawn root-retarget-unplaced
+            faults: root-split root-split-unseen root-slow-finish root-slow-finish-unseen root-removal-unseen root-frame-removal-unseen root-unplaced-density root-paint-draw-density root-removal-unseen-undrawn root-unpresented-held
+          - group: root-2
+            binding: root
+            faults: root-late-front root-late-front-unseen root-suspended-front root-suspended-front-unseen root-runtime-kept root-return-undrawn root-settle-skipped root-held-undrawn root-retarget-undrawn root-retarget-unplaced
           - group: reveal
             binding: gpu
             faults: reveal-video-glass reveal-video-glass-unseen failed-finish-video-glass failed-finish-video-glass-holds fold-video-glass fold-video-glass-unseen reveal-signal reveal-signal-unseen@1
