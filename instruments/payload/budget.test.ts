@@ -79,14 +79,13 @@ describe('ceilings and saved sizes', () => {
 
   const saved = parseSavedSizes(JSON.stringify({ commit: 'abc', platform: 'linux', node: '24.24.0', zlib: '1.4', sizes: { surface: { loaded: 1, deferred: 2 } } }))
 
-  it('serves saved sizes for their own commit on the same Node major and platform', () => {
-    expect(savedSizesProblem(saved, 'abc', '24.1.0', 'linux')).toBeNull()
+  it('serves saved sizes for their own commit on the same Node major', () => {
+    expect(savedSizesProblem(saved, 'abc', '24.1.0')).toBeNull()
   })
 
-  it('refuses saved sizes for another commit, Node major or platform', () => {
-    expect(savedSizesProblem(saved, 'def', '24.24.0', 'linux')).toMatch(/belong to abc, not def/)
-    expect(savedSizesProblem(saved, 'abc', '25.0.0', 'linux')).toMatch(/Node 24\.24\.0/)
-    expect(savedSizesProblem(saved, 'abc', '24.24.0', 'darwin')).toMatch(/measured on linux/)
+  it('refuses saved sizes for another commit or Node major', () => {
+    expect(savedSizesProblem(saved, 'def', '24.24.0')).toMatch(/belong to abc, not def/)
+    expect(savedSizesProblem(saved, 'abc', '25.0.0')).toMatch(/Node 24\.24\.0/)
   })
 
   it('refuses a saved sizes file without its commit or with no sizes', () => {

@@ -33,13 +33,20 @@ describe('payload node parity', () => {
     expect(ciPayloadNodeMajor(real)).toBeGreaterThanOrEqual(24)
   })
 
-  it('accepts a Node of the same major and names the fix for any other', () => {
-    expect(nodeParityProblem('24.22.3', '1.3.2.1', 24)).toBeNull()
-    expect(nodeParityProblem('25.5.0', '1.2.12', 24)).toMatch(/Node 25\.5\.0 \(zlib 1\.2\.12\).*Node 24.*node@24/)
+  it('accepts a Node of the same major with its own zlib', () => {
+    expect(nodeParityProblem({ version: '24.22.3', zlib: '1.3.2.1', sharedZlib: false }, 24)).toBeNull()
+  })
+
+  it('refuses another major and names the fix', () => {
+    expect(nodeParityProblem({ version: '25.5.0', zlib: '1.3.1', sharedZlib: false }, 24)).toMatch(/Node 25\.5\.0 with zlib 1\.3\.1.*Node 24.*node@24/)
+  })
+
+  it("refuses the same major built against the system's zlib and names the fix", () => {
+    expect(nodeParityProblem({ version: '24.24.0', zlib: '1.2.12', sharedZlib: true }, 24)).toMatch(/Node 24\.24\.0 with the system's zlib 1\.2\.12.*node@24/)
   })
 
   it('fails when the workflow version cannot be read', () => {
     expect(ciPayloadNodeMajor('jobs: {}')).toBeNull()
-    expect(nodeParityProblem('24.0.0', '1', null)).toMatch(/could not read/)
+    expect(nodeParityProblem({ version: '24.0.0', zlib: '1', sharedZlib: false }, null)).toMatch(/could not read/)
   })
 })

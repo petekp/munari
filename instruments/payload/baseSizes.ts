@@ -3,14 +3,12 @@
 // The law: the base's sizes come from one of two sources. CI reads the
 // artifact `payload-sizes-<sha>` that the payload-budget job saved when it
 // measured that commit. Otherwise the gate checks out the base in a temporary
-// worktree, installs and builds it, and measures it on the same machine as
-// HEAD. It never judges growth without a base: when no source gives sizes,
-// the gate fails.
+// worktree, installs and builds it, and measures it. It never judges growth
+// without a base: when no source gives sizes, the gate fails.
 //
-// Saved sizes serve only for their own commit, Node major and platform. The
-// same source measured from 20 B under to 30 B over on macOS what it measured
-// on Linux in CI (c10776ce, 2026-12-20), with the same Node major and zlib
-// and the cause unknown, so a local run builds its base rather than read CI's.
+// Saved sizes serve only for their own commit and Node major. They serve a run
+// on a Mac too: with the zlib inside Node, which nodeParity.ts requires, macOS
+// gives CI's bytes for every size (three commits, 2026-12-23).
 //
 // Ownership: the payload-budget job in checks-and-capture.yml saves each
 // run's sizes; this module finds a base's sizes; budget.ts judges them.
@@ -104,7 +102,7 @@ function readSavedSizes(text: string) {
 }
 
 /** The base's sizes as the payload-budget job saved them, through the GitHub CLI. */
-function savedSizes(repo: string, commit: string, runningNode: string, runningPlatform: string): BaseSizes {
+function savedSizes(repo: string, commit: string, runningNode: string): BaseSizes {
   const name = savedSizesName(commit)
   const listed = run('gh', ['api', `repos/{owner}/{repo}/actions/artifacts?name=${name}&per_page=20`], { cwd: repo })
   if (!listed.ok) return { found: false, problem: `could not list saved sizes: ${listed.problem}` }
@@ -123,7 +121,7 @@ function savedSizes(repo: string, commit: string, runningNode: string, runningPl
     if (!unpacked.ok) return { found: false, problem: `could not unpack ${name} from run ${runId}: ${unpacked.problem}` }
     const saved = readSavedSizes(unpacked.stdout)
     if ('unreadable' in saved) return { found: false, problem: `${name} from run ${runId} does not parse: ${saved.unreadable}` }
-    const problem = savedSizesProblem(saved, commit, runningNode, runningPlatform)
+    const problem = savedSizesProblem(saved, commit, runningNode)
     if (problem) return { found: false, problem: `${name} from run ${runId} does not serve: ${problem}` }
     return { found: true, sizes: saved.sizes, source: 'saved', description: `saved by CI run ${runId} on Node ${saved.node}` }
   } finally {
@@ -154,18 +152,13 @@ async function builtSizes(repo: string, commit: string): Promise<BaseSizes> {
   }
 }
 
-/**
- * Where a run takes the base's sizes from: `built` builds the base here,
- * `saved` reads only what a CI run saved, and `saved-or-built` builds when no
- * saved sizes serve.
- */
-export type BaseSource = 'built' | 'saved' | 'saved-or-built'
-export const BASE_SOURCES: readonly BaseSource[] = ['built', 'saved', 'saved-or-built']
+/** Where a run takes the base's sizes from: `saved` reads only what a CI run saved, and `saved-or-built` builds the base when no saved sizes serve. */
+export type BaseSource = 'saved' | 'saved-or-built'
+export const BASE_SOURCES: readonly BaseSource[] = ['saved', 'saved-or-built']
 
 /** The sizes of the base commit, from `source`. */
-export async function baseSizes(repo: string, commit: string, runningNode: string, runningPlatform: string, source: BaseSource): Promise<BaseSizes> {
-  if (source === 'built') return builtSizes(repo, commit)
-  const saved = savedSizes(repo, commit, runningNode, runningPlatform)
+export async function baseSizes(repo: string, commit: string, runningNode: string, source: BaseSource): Promise<BaseSizes> {
+  const saved = savedSizes(repo, commit, runningNode)
   if (saved.found || source === 'saved') return saved
   console.log(`payload: no saved sizes serve for the base ${commit.slice(0, 10)} (${saved.problem}), so this run builds it`)
   const built = await builtSizes(repo, commit)

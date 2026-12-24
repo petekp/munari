@@ -56,14 +56,12 @@ Run without `--base`, the gate compares with the merge base of `HEAD` and
 Fetch `origin/main` first. Pass `--base <commit>` to compare with another
 commit. Growth lines count only once they are committed.
 
-A local run builds its base on the same machine, by default
-(`--base-sizes built`). The same source, on Node 24 with the same zlib,
-measures differently on a laptop and in CI. At c10776ce (2026-12-20), macOS
-measured from 20 B under to 30 B over CI's Linux sizes, and the cause is
-unknown. Read against CI's saved sizes, that gap would show as growth or
-saving, and could move a size across the 512 B allowance.
-CI passes `--base-sizes saved-or-built`. `--base-sizes saved` reads only
-saved sizes, and fails when none serve.
+A local run finds its base the same way (`--base-sizes saved-or-built`, the
+default), so it needs `gh` signed in to read the saved sizes. A Mac gives CI's
+bytes: at c10776ce, 9f7891b5 and 903bd630, every size matched CI's Linux run
+(2026-12-23). Install from the lockfile with `npm ci` first, because another
+version of a dependency changes the sizes. `--base-sizes saved` reads only saved
+sizes, and fails when none serve.
 
 ## Ceilings
 
@@ -120,11 +118,13 @@ locally.
 
 ## Node version
 
-The gate refuses to run on a Node major other than the one the `payload-budget` job
-of `checks-and-capture.yml` sets up (Node 24). gzip output depends on the zlib in Node: at one commit
-Node 25 read 172 B lower on the two dynamic driver entries and 1,441 B lower on `surface`
-than CI does, and a budget that passed there failed in CI. Where the default Node is
-another major, run `npx -y -p node@24 npm run gate:payload`; `.nvmrc` names the version.
+The gate runs only on the Node major the `payload-budget` job of
+`checks-and-capture.yml` sets up (Node 24), and only with the zlib that ships
+inside Node, because gzip output depends on the zlib. Homebrew builds its Node
+against the system's zlib, which on macOS is 1.2.12. At 9f7891b5, Homebrew's Node
+24 read `surface` 1,753 B lower loaded and 361 B higher deferred than CI
+(2026-12-23). Where the default Node is another major or comes from Homebrew, run
+`npx -y -p node@24 npm run gate:payload`.
 
 The sizes are gzip over the tsdown output staged by `stage-manifest.mjs`, with
 the Vite, `three`, `@react-three/fiber` and snapDOM versions in the lockfile.

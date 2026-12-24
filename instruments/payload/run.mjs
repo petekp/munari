@@ -12,12 +12,10 @@
 //                 of HEAD and origin/main. CI passes the main commit a pull
 //                 request's merge commit sits on, or the main commit a push
 //                 replaced.
-//   --base-sizes  where the base's sizes come from (baseSizes.ts): `built`,
-//                 the default, builds the base on this machine; `saved` reads
-//                 only sizes a CI run saved; `saved-or-built` builds when none
-//                 serve. Gzip bytes of the same source differ between CI and
-//                 a laptop by tens of bytes (README), so only CI reads saved
-//                 sizes. CI also runs `saved` against HEAD after saving HEAD's
+//   --base-sizes  where the base's sizes come from (baseSizes.ts):
+//                 `saved-or-built`, the default, reads the sizes a CI run
+//                 saved and builds the base when none serve; `saved` never
+//                 builds. CI runs `saved` against HEAD after saving HEAD's
 //                 sizes, so a broken lookup fails there and does not leave
 //                 every run building its base unnoticed.
 //   --sizes-out   writes the measured sizes there, for CI to save under
@@ -39,7 +37,7 @@ import { ciPayloadNodeMajor, nodeParityProblem } from './nodeParity.ts'
 
 const here = fileURLToPath(new URL('.', import.meta.url))
 const repo = join(here, '..', '..')
-const { values: options } = parseArgs({ options: { base: { type: 'string' }, 'base-sizes': { type: 'string', default: 'built' }, 'sizes-out': { type: 'string' } } })
+const { values: options } = parseArgs({ options: { base: { type: 'string' }, 'base-sizes': { type: 'string', default: 'saved-or-built' }, 'sizes-out': { type: 'string' } } })
 const baseSource = BASE_SOURCES.find((source) => source === options['base-sizes'])
 if (baseSource === undefined) {
   console.error(`payload: --base-sizes must be one of ${BASE_SOURCES.join(', ')}`)
@@ -47,7 +45,10 @@ if (baseSource === undefined) {
 }
 
 const workflow = readFileSync(join(repo, '.github', 'workflows', 'checks-and-capture.yml'), 'utf8')
-const parityProblem = nodeParityProblem(process.versions.node, process.versions.zlib, ciPayloadNodeMajor(workflow))
+const parityProblem = nodeParityProblem(
+  { version: process.versions.node, zlib: process.versions.zlib, sharedZlib: process.config.variables.node_shared_zlib },
+  ciPayloadNodeMajor(workflow),
+)
 if (parityProblem) {
   console.error(parityProblem)
   process.exit(1)
@@ -85,7 +86,7 @@ if (options['sizes-out']) {
   writeFileSync(options['sizes-out'], `${JSON.stringify(saved, null, 2)}\n`)
 }
 
-const base = await baseSizes(repo, baseCommit, process.versions.node, process.platform, baseSource)
+const base = await baseSizes(repo, baseCommit, process.versions.node, baseSource)
 const growth = parseGrowthLines(messagesSince(repo, baseCommit), names)
 
 const cases = []
