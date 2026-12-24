@@ -5,6 +5,7 @@
 import { spawnSync } from 'node:child_process'
 import { appendFileSync, readFileSync } from 'node:fs'
 import path from 'node:path'
+import { largestInstallable } from './install.mjs'
 import { CHECKS } from './report.mjs'
 
 const root = path.resolve(import.meta.dirname, '..', '..')
@@ -28,19 +29,20 @@ const must = (command, args) => {
   if (spawnSync(command, args, { cwd: root, stdio: 'inherit' }).status !== 0) throw new Error(`${command} ${args.join(' ')} failed`)
 }
 
-// One release at a time, so one that npm refuses leaves the others tested.
-// Each install names every accepted release: --no-save forgets earlier ones.
+// --no-save forgets earlier --no-save installs, so each try names every release
+// it wants. A refused try leaves node_modules as it was.
+function install(wanted) {
+  const specs = wanted.map((r) => `${r.name}@${r.to}`)
+  const npm = spawnSync('npm', ['install', '--no-save', '--no-audit', '--no-fund', ...specs], { cwd: root, encoding: 'utf8' })
+  process.stdout.write(npm.stdout + npm.stderr)
+  if (npm.status === 0) return 'installed'
+  if (/ERESOLVE/.test(npm.stderr)) return 'refused'
+  if (/E404|ETARGET/.test(npm.stderr)) return 'not served'
+  throw new Error('npm install could not finish')
+}
+
 function installNewest() {
-  const accepted = []
-  const refused = []
-  for (const release of releases) {
-    const specs = [...accepted, release].map((r) => `${r.name}@${r.to}`)
-    const install = spawnSync('npm', ['install', '--no-save', '--no-audit', '--no-fund', ...specs], { cwd: root, encoding: 'utf8' })
-    process.stdout.write(install.stdout + install.stderr)
-    if (install.status === 0) accepted.push(release)
-    else if (/ERESOLVE/.test(install.stderr)) refused.push(release)
-    else if (!/E404|ETARGET/.test(install.stderr)) throw new Error('npm install could not finish')
-  }
+  const { accepted, refused } = largestInstallable(releases, install)
   for (const { name, to } of accepted) {
     const installed = JSON.parse(readFileSync(path.join(root, 'node_modules', name, 'package.json'), 'utf8')).version
     if (installed !== to) throw new Error(`npm installed ${name}@${installed} instead of ${to}`)

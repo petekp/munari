@@ -5,7 +5,7 @@ CI installs the versions `package-lock.json` holds, so a release cannot fail a p
 ## What a run does
 
 1. `plan.mjs` compares each dependency of the two published packages with the lockfile. It looks only inside the range the package declares. With nothing newer, the run ends here. A version whose tarball answers 404 waits for the next run.
-2. `run.mjs` installs the newer versions over `npm ci`, builds, and runs the checks below. A release npm refuses to install is reported and left out.
+2. `run.mjs` installs the newer versions over `npm ci`, builds, and runs the checks below. It installs all the newer releases together. When npm refuses that, it keeps the largest set npm accepts, and reports the rest.
 3. A failed check runs again on the lockfile's versions. It counts against the release only when it passes there.
 4. `report.mjs` opens one issue for the failures, or comments on the open one. A check's failure is not posted again while the releases already posted for it are still newest. Only issues and comments the workflow wrote count.
 

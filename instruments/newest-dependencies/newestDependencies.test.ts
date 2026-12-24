@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { largestInstallable } from './install.mjs'
 import { newerReleases } from './plan.mjs'
 import { action, TITLE, validated } from './report.mjs'
 
@@ -16,6 +17,15 @@ describe('newest dependencies', () => {
   it('takes the highest newer version, and none that the registry does not serve yet', async () => {
     expect(await plan(true)).toEqual([release])
     expect(await plan(false)).toEqual([])
+  })
+
+  it('keeps releases that only install together, and leaves out one that never does', () => {
+    const [react, dom, broken] = ['react', 'react-dom', 'broken'].map((name) => ({ name, from: '19.0.0', to: '20.0.0' }))
+    if (!react || !dom || !broken) throw new Error('three releases')
+    const install = (wanted: (typeof react)[]) =>
+      wanted.includes(broken) || wanted.includes(react) !== wanted.includes(dom) ? 'refused' : 'installed'
+    expect(largestInstallable([react, dom], install)).toEqual({ accepted: [react, dom], refused: [] })
+    expect(largestInstallable([react, broken, dom], install)).toEqual({ accepted: [react, dom], refused: [broken] })
   })
 
   it('posts a failure once, and a new one into the open issue', () => {
