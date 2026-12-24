@@ -201,6 +201,12 @@ async function checkPlacement(browser, helper, baseUrl, { engine, dpr, offsets =
  * A form that grows to a fractional height in the scene covers the page's
  * pixels once still, and the page slot has the form's new size, so content
  * below the slot does not move at landing.
+ *
+ * The form's new height is read as layout, which no transform changes. On the
+ * native route the lifted form is scaled to its store, so its bounding box
+ * goes from 111.5 to 112 px within 26 to 44 ms of the change and stays there.
+ * A wait for a fractional bounding box passed only when its first read came
+ * sooner, and timed out in CI run 51503817337 (2026-12-24).
  */
 async function checkResizeInScene(browser, helper, baseUrl, engine) {
   const name = `${engine} @1x, resized in the scene`
@@ -209,12 +215,17 @@ async function checkResizeInScene(browser, helper, baseUrl, engine) {
     assert.equal(before.formHeight % 1, 0, `${name}: the form starts at ${before.formHeight} px, not a whole height`)
     await enterScene(page, true)
     await waitForFidelityFrameAfter(page, `${name} settle`, async () => {
-      await page.evaluate((note) => window.captureFidelityProof.setNote(note), FRACTIONAL_NOTE[1])
-      await page.waitForFunction(() => document.getElementById('form').getBoundingClientRect().height % 1 !== 0, { timeout: 5_000 })
+      const layoutHeight = await page.evaluate((note) => {
+        window.captureFidelityProof.setNote(note)
+        return Number.parseFloat(getComputedStyle(document.getElementById('form')).height)
+      }, FRACTIONAL_NOTE[1])
+      const grewToFraction = layoutHeight > before.formHeight && layoutHeight % 1 !== 0
+      assert.ok(grewToFraction, `${name}: the form went from ${before.formHeight} to ${layoutHeight} px, not to a taller fractional height`)
       await new Promise((resolve) => setTimeout(resolve, SETTLE_WAIT_MS))
     }, () => window.captureFidelityProof.settled())
-    // In the scene the live form is parked off screen, so its field is
-    // located from the page. It sits above the note and does not move.
+    // In the scene the live form is parked off screen, or lifted over the
+    // canvas and scaled to its store, so its field is located from the page.
+    // It sits above the note and does not move.
     const geometry = { ...(await measure(page)), input: before.input }
     const clip = clipOf(geometry)
     const scenePng = await page.screenshot({ encoding: 'base64', clip, captureBeyondViewport: false })
@@ -228,7 +239,7 @@ async function checkResizeInScene(browser, helper, baseUrl, engine) {
     assert.ok(Math.abs(inScene.ring - onPage.ring) <= RING_SHARE * onPage.ring, `${name}: the scene's ring has ${inScene.ring} dark pixels against ${onPage.ring} on the page`)
     assert.equal(inScene.differing, 0, `${name}: ${inScene.differing} of ${inScene.pixels} pixels differ between the page and the scene's copy`)
     assert.deepEqual(errors, [], `${name} capture fidelity errors: ${errors.join('; ')}`)
-    return { formHeight: geometry.formHeight, pageRing: onPage.ring, sceneRing: inScene.ring, differing: inScene.differing }
+    return { formHeight: landed.formHeight, pageRing: onPage.ring, sceneRing: inScene.ring, differing: inScene.differing }
   } finally {
     await page.close()
   }
