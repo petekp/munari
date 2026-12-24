@@ -230,6 +230,7 @@ describe('WebGPU pointer gate & reparent handoff', () => {
       const unregister = host.registerSurface(makeTestSurface({
         id,
         element: () => root,
+        sourceHost: () => root,
         pointerEvents: () => pointerEvents,
         worldMat: () => world,
         invWorldMat: () => inverse,
@@ -251,10 +252,10 @@ describe('WebGPU pointer gate & reparent handoff', () => {
       prepareDraw(...ids)
       drawOrder.commit()
     }
-    const hover = () => {
-      const move = new PointerEvent('pointermove', { clientX: 200, clientY: 150, pointerId: 1, pointerType: 'mouse' })
-      Object.defineProperty(move, 'isTrusted', { value: true })
-      document.dispatchEvent(move)
+    const hover = (target: Node = document, isTrusted = true) => {
+      const move = new PointerEvent('pointermove', { clientX: 200, clientY: 150, pointerId: 1, pointerType: 'mouse', bubbles: true })
+      Object.defineProperty(move, 'isTrusted', { value: isTrusted })
+      target.dispatchEvent(move)
       return [front.button, rear.button].map((button) => button.hasAttribute(HOVER_ATTR))
     }
     try {
@@ -283,6 +284,14 @@ describe('WebGPU pointer gate & reparent handoff', () => {
       front.button.style.pointerEvents = ''
       draw('rear')
       expect(hover()).toEqual([false, true])
+      vi.mocked(document.elementFromPoint).mockReturnValue(front.button)
+      expect(hover()).toEqual([false, false])
+      vi.mocked(document.elementFromPoint).mockReturnValue(rear.button)
+      expect(hover()).toEqual([false, true])
+      vi.mocked(document.elementFromPoint).mockReturnValue(canvas)
+      draw('rear', 'front')
+      expect(hover(document, false)).toEqual([false, true])
+      expect(hover(canvas, false)).toEqual([true, false])
     } finally {
       front.unregister()
       rear.unregister()

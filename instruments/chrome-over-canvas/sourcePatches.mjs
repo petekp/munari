@@ -3,7 +3,7 @@
 // marker against its file.
 
 const THREE_RULE = 'const canvasIsTopmost = (event: PointerEvent) => {'
-const GPU_RULE = 'function canvasIsTopmostAt(canvas: HTMLCanvasElement, x: number, y: number): boolean {'
+const GPU_RULE = 'function canvasIsTopmostAt(canvas: HTMLCanvasElement, surface: RegisteredSurface, x: number, y: number): boolean {'
 
 export const sourcePatches = [
   {

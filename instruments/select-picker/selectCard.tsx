@@ -6,12 +6,16 @@
 // slot is a stacking context, so the later card's content stands above the
 // front one's and the front card relays (decisions.md #145). `?layout=bent`
 // bends one card sideways, so its select is drawn BEND px right of its box.
-// `?engine=snapdom` captures with snapDOM.
+// `?engine=snapdom` captures with snapDOM. `?slides` draws every frame, so
+// `slideTo` moves the bent card at once.
 import type { ReactNode } from 'react'
 import { enableSnapdomCapture } from '@petepetrash/munari/snapdom'
 
 const query = new URLSearchParams(location.search)
 export const bent = query.get('layout') === 'bent'
+export const slides = query.has('slides')
+/** One flat card, which three.js moves by its mesh and not by its vertices. */
+export const carried = query.get('layout') === 'carried'
 if (query.get('engine') === 'snapdom') enableSnapdomCapture({ always: true })
 
 export const VIEW = { width: 800, height: 500 }
@@ -25,10 +29,13 @@ export interface CardPlace {
   readonly top: number
 }
 const front: CardPlace = { name: 'front', left: 200, top: 140 }
-export const cards: readonly CardPlace[] = bent ? [front] : [front, { name: 'covered', left: 220, top: 150 }]
+export const cards: readonly CardPlace[] = bent || carried ? [front] : [front, { name: 'covered', left: 220, top: 150 }]
+
+let slide = 0
+export const slideOf = () => slide
 
 export function bend(x: number, y: number) {
-  return { x: x + BEND * Math.sin((Math.PI * y) / CARD.height), y, z: 0 }
+  return { x: x + slide + BEND * Math.sin((Math.PI * y) / CARD.height), y, z: 0 }
 }
 
 interface PickerCall {
@@ -65,7 +72,7 @@ const fixture = {
   isReady: () => inScene.size === cards.length,
   /** The centre of the front card's select, where the scene draws it. */
   drawnAt: () => ({
-    x: front.left + SELECT.left + SELECT.width / 2 + (bent ? BEND : 0),
+    x: front.left + SELECT.left + SELECT.width / 2 + slide + (bent ? BEND : 0),
     y: front.top + SELECT.top + SELECT.height / 2,
   }),
   read(card: string) {
@@ -74,6 +81,7 @@ const fixture = {
       value: select.value,
       isOpen: select.matches(':open'),
       isFocused: document.activeElement === select,
+      isHovered: select.hasAttribute('data-hover'),
       ...centreOf(select),
       isHeldInPlace: heldInPlace(select),
       heard: heard.filter(event => event.card === card),
@@ -81,6 +89,8 @@ const fixture = {
       pickersSeen: pickersSeen.filter(seen => seen.card === card),
     }
   },
+  /** Draws the bent or carried card this many px right of its place. */
+  slideTo: (x: number) => { slide = x },
   /** A change that makes Munari capture and draw the card again. */
   restyle: () => {
     const content = selectOf('front').parentElement
@@ -103,7 +113,7 @@ function listen(card: string, select: HTMLSelectElement | null) {
   if (!select) return
   const stop = new AbortController()
   // Headless Chrome on macOS closes the picker within a frame, so what it did is read at the call.
-  select.showPicker = () => {
+  if ('showPicker' in select) select.showPicker = () => {
     HTMLSelectElement.prototype.showPicker.call(select)
     pickerCalls.push({ card, isOpen: select.matches(':open'), ...centreOf(select) })
   }

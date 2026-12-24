@@ -17,11 +17,24 @@
 // picker closes. Headless Chrome on macOS closes the picker by itself within a
 // frame, so there the probe skips this part and says so. HEADED=1 runs it.
 //
-// FAULT=1 puts the content back as soon as the picker opens. It must fail,
-// and only a run that checks the open picker can see it.
+// WEBKIT=1 runs the mouse cases with snapDOM in Playwright's WebKit, where a page
+// cannot open the picker. There the select has to stand under the mouse before
+// the press, so each case hovers first and reads the select's place then. It
+// also checks that the card keeps its hover, that the content hears no trusted
+// press, and that the select goes back once the mouse leaves it. Two cases move
+// the card under a still mouse, one by its vertices and one by its mesh, and the
+// picker must open where the card moved to. Two more bring part of the page over
+// the select, by moving the mouse and by scrolling, and that part must get the
+// click. Headless WebKit closes no picker, so what happens at the close is not
+// checked.
 //
-// Limits: emulated touch. The probe does not see the picker's own window.
+// FAULT=1 puts the content back as soon as the picker opens. It must fail,
+// and only a run that checks the open picker can see it. With WEBKIT=1 it keeps
+// the mouse events from the canvas, and must fail there too.
+//
+// Limits: emulated touch, and WebKit is not the Safari app. The probe does not see the picker's own window.
 import path from 'node:path'
+import { webkit } from 'playwright-core'
 import { createServer } from 'vite'
 import { launchChrome, requireChrome } from '../findChrome.mjs'
 import { sourcePatchPlugin } from '../sourcePatches.mjs'
@@ -34,14 +47,17 @@ const ONLY = new RegExp(process.env.ONLY ?? '')
 const PLACE_TOLERANCE_PX = 2
 const FRAMES_WHILE_OPEN = 20
 const HEADED = process.env.HEADED === '1'
+const WEBKIT = process.env.WEBKIT === '1'
 const KEEPS_PICKER = HEADED || process.platform !== 'darwin'
 const SOURCE = path.join(REPO, 'packages')
 
-const cases = ['gpu', 'three'].flatMap(binding =>
+const chromeCases = ['gpu', 'three'].flatMap(binding =>
   ['overlap', 'bent'].flatMap(layout =>
     ['html-in-canvas', 'snapdom'].flatMap(engine =>
       ['mouse', 'tap', 'key-after-press', 'key-after-tab'].map(input => ({ binding, layout, engine, input, name: `${binding} ${layout} ${engine} ${input}` })))))
-  .filter(({ name }) => ONLY.test(name))
+const webkitCases = ['gpu', 'three'].flatMap(binding =>
+  ['overlap', 'bent', 'moved', ...(binding === 'three' ? ['carried'] : []), 'covered', 'scrolled'].map(layout => ({ binding, layout, name: `webkit ${binding} ${layout}` })))
+const cases = (WEBKIT ? webkitCases : chromeCases).filter(({ name }) => ONLY.test(name))
 if (cases.length === 0) throw new Error(`select-picker: ONLY=${process.env.ONLY} matches no case`)
 
 const server = await createServer({
@@ -63,11 +79,13 @@ const server = await createServer({
   plugins: FAULT ? [sourcePatchPlugin('select-picker', sourcePatches)] : [],
 })
 await server.listen()
-const browser = await launchChrome({
-  executablePath: requireChrome(),
-  headless: !HEADED,
-  args: [...WEBGPU_CHROME_ARGS, '--enable-features=CanvasDrawElement', '--ignore-gpu-blocklist', '--disable-backgrounding-occluded-windows', '--disable-renderer-backgrounding'],
-})
+const browser = WEBKIT
+  ? await webkit.launch({ headless: !HEADED })
+  : await launchChrome({
+    executablePath: requireChrome(),
+    headless: !HEADED,
+    args: [...WEBGPU_CHROME_ARGS, '--enable-features=CanvasDrawElement', '--ignore-gpu-blocklist', '--disable-backgrounding-occluded-windows', '--disable-renderer-backgrounding'],
+  })
 
 const drawFrames = (page, count) => page.evaluate(count => new Promise((resolve) => {
   const step = left => (left === 0 ? resolve() : requestAnimationFrame(() => step(left - 1)))
@@ -143,11 +161,86 @@ async function problemsOf(page, { binding, layout, engine, input }) {
   return problems
 }
 
+/** Hovers and presses in WebKit, where only the browser's own press opens a picker. */
+async function webkitProblemsOf(page, { binding, layout }) {
+  const problems = []
+  const expect = (holds, message) => { if (!holds) problems.push(message) }
+  page.on('pageerror', error => problems.push(String(error)))
+  await page.setViewportSize({ width: 800, height: 500 })
+  const file = binding === 'gpu' ? 'index.html' : 'three.html'
+  const query = { moved: 'layout=bent&slides', covered: 'layout=overlap', scrolled: 'layout=overlap' }[layout] ?? `layout=${layout}`
+  await page.goto(`http://127.0.0.1:${server.httpServer.address().port}/${file}?${query}&engine=snapdom`)
+  await page.waitForFunction(() => window.selectPicker?.isReady(), undefined, { timeout: 30_000 })
+  await drawFrames(page, FRAMES_WHILE_OPEN)
+
+  const isAt = ({ x, y }, place) => Math.hypot(x - place.x, y - place.y) <= PLACE_TOLERANCE_PX
+  let drawn = await page.evaluate(() => window.selectPicker.drawnAt())
+  const mouse = { x: drawn.x + 30, y: drawn.y + 4 }
+  const hover = async () => {
+    // The three.js gate arms its canvas at the first move, and the canvas hears the next.
+    await page.mouse.move(mouse.x - 1, mouse.y)
+    await page.mouse.move(mouse.x, mouse.y)
+    await page.waitForFunction(() => window.selectPicker.read('front').isHeldInPlace, undefined, { timeout: 5_000 })
+  }
+  await hover()
+  const hovered = await read(page, 'front')
+  expect(isAt(hovered, drawn), `the hovered select stands at ${Math.round(hovered.x)}, ${Math.round(hovered.y)}, drawn at ${drawn.x}, ${drawn.y}`)
+  expect(hovered.isHovered, 'the card lost its hover')
+
+  await page.mouse.move(790, 490)
+  await drawFrames(page, FRAMES_WHILE_OPEN)
+  const left = await read(page, 'front')
+  expect(!left.isHeldInPlace && !left.isHovered, 'the select stayed after the mouse left it')
+
+  await hover()
+  if (layout === 'covered' || layout === 'scrolled') {
+    await page.evaluate(({ isBar, left, top }) => {
+      const cover = Object.assign(document.createElement('div'), { id: 'cover', onclick: () => { cover.dataset.clicked = '' } })
+      const canvas = document.querySelector('canvas')
+      cover.style.cssText = isBar
+        ? `position:absolute;left:${left}px;top:${top}px;width:60px;height:40px;z-index:${canvas ? getComputedStyle(canvas).zIndex : 'auto'}`
+        : 'height:1500px'
+      document.body.append(cover)
+    }, { isBar: layout === 'covered', left: mouse.x + 10, top: mouse.y - 20 })
+    await drawFrames(page, FRAMES_WHILE_OPEN)
+    if (layout === 'covered') await page.mouse.move(mouse.x + 20, mouse.y)
+    else await page.mouse.wheel(0, 450)
+    await page.waitForFunction(() => !window.selectPicker.read('front').isHeldInPlace, undefined, { timeout: 5_000 })
+    await drawFrames(page, FRAMES_WHILE_OPEN)
+    await page.mouse.down()
+    await page.mouse.up()
+    await drawFrames(page, FRAMES_WHILE_OPEN)
+    const covered = await read(page, 'front')
+    expect(await page.evaluate(() => 'clicked' in document.getElementById('cover').dataset), 'the page over the select heard no click')
+    expect(!covered.isOpen && !covered.isHovered && !covered.heard.some(({ type }) => type === 'mousedown'), `the covered select took the mouse: ${JSON.stringify(covered)}`)
+    return problems
+  }
+  if (layout === 'moved' || layout === 'carried') {
+    await page.evaluate(() => window.selectPicker.slideTo(30))
+    drawn = await page.evaluate(() => window.selectPicker.drawnAt())
+    await drawFrames(page, FRAMES_WHILE_OPEN)
+  }
+  await page.mouse.down()
+  await page.mouse.up()
+  await drawFrames(page, FRAMES_WHILE_OPEN)
+  const pressed = await read(page, 'front')
+  const downs = pressed.heard.filter(({ type }) => type === 'mousedown')
+  expect(downs.length === 1 && !downs[0].isTrusted, `the content heard other than one relayed press: ${JSON.stringify(downs)}`)
+  expect(pressed.isOpen, 'no picker opened')
+  expect(isAt(pressed, drawn), `the picker opened at a select standing at ${Math.round(pressed.x)}, ${Math.round(pressed.y)}, drawn at ${drawn.x}, ${drawn.y}`)
+  expect(pressed.value === 'one' && !pressed.heard.some(({ type }) => type === 'change'), `opening the picker changed the value to ${pressed.value}`)
+  if (layout === 'overlap') {
+    const covered = await read(page, 'covered')
+    expect(covered.heard.length === 0 && !covered.isOpen, `the covered select took the press: ${JSON.stringify(covered)}`)
+  }
+  return problems
+}
+
 let failed = 0
 try {
   for (const testCase of cases) {
     const page = await browser.newPage()
-    const problems = await problemsOf(page, testCase).catch(error => [String(error)])
+    const problems = await (WEBKIT ? webkitProblemsOf : problemsOf)(page, testCase).catch(error => [String(error)])
     await page.close()
     if (problems.length) failed++
     console.log(`${problems.length ? 'FAIL' : 'pass'}  ${testCase.name}`)
@@ -157,6 +250,6 @@ try {
   await browser.close()
   await server.close()
 }
-if (!KEEPS_PICKER) console.log('select-picker: headless Chrome on macOS keeps no picker open, so what holds while one is open was not checked')
+if (!WEBKIT && !KEEPS_PICKER) console.log('select-picker: headless Chrome on macOS keeps no picker open, so what holds while one is open was not checked')
 console.log(`select-picker: ${cases.length - failed} of ${cases.length} cases passed`)
 process.exitCode = failed ? 1 : 0

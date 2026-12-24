@@ -51,7 +51,7 @@ function underDisabledControl(target: EventTarget): boolean {
 
 /**
  * Dispatch `ev` on `target` as the surface protocol's own retelling. Every
- * synthetic event the library emits must leave through here — it is what
+ * synthetic event the library sends to content must leave through here — it is what
  * makes `isRelayed` a complete answer. Returns `dispatchEvent`'s verdict
  * (false when a handler called `preventDefault` on a cancelable event).
  *
@@ -72,6 +72,17 @@ export function relay(target: EventTarget, ev: Event): boolean {
   const branded = ev as Brandable
   branded[RELAYED] = true
   return target.dispatchEvent(ev)
+}
+
+/**
+ * Dispatch a copy of the user's own event on the renderer canvas, when a
+ * `<select>` standing in front of it took the original (selectUnderMouse.ts).
+ * It keeps its screen coordinates and carries no brand, so a listener that skips
+ * relays still hears the user. The original stops at window capture, where only
+ * a listener added before the select last stood there hears both.
+ */
+export function resend(canvas: EventTarget, copy: Event): boolean {
+  return canvas.dispatchEvent(copy)
 }
 
 /**

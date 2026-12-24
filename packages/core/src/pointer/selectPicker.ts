@@ -24,9 +24,11 @@
 // while the native rig rides it (nativeRoute.ts).
 
 import { PARKED_HOST_ATTRIBUTE } from '../paint/parking'
-import { lastPointerPlace } from './pointerMirror'
+import { zIndexAbove } from './nativeRoute'
+import { type PointerMirror, lastPointerPlace } from './pointerMirror'
+import { resend } from './relay'
 
-interface ClientPoint {
+export interface ClientPoint {
   readonly x: number
   readonly y: number
 }
@@ -58,7 +60,7 @@ export function placePickersBy(drawnCentreOf: DrawnCentreOf): () => void {
 
 // Firefox 135 has showPicker and no `:open`. Its picker stays where it opened
 // when the host goes back at once (measured 2026-12-24).
-function isOpen(select: HTMLSelectElement): boolean {
+export function isOpen(select: HTMLSelectElement): boolean {
   return CSS.supports('selector(:open)') && select.matches(':open')
 }
 
@@ -86,14 +88,15 @@ function translateBy(host: HTMLElement, x: number, y: number): string | null {
 }
 
 /** Stand `host` where its client point `from` lands on `to`, until the returned function runs. */
-function stand(host: HTMLElement, from: ClientPoint, to: ClientPoint): () => void {
+export function stand(host: HTMLElement, from: ClientPoint, to: ClientPoint, zIndex?: number): () => void {
   const pressed = host.getBoundingClientRect()
   standing.get(host)?.()
-  const { left, translate } = host.style
+  const { left, translate, zIndex: parkedZIndex } = host.style
   const putBack = () => {
     standing.delete(host)
     host.style.left = left
     host.style.translate = translate
+    host.style.zIndex = parkedZIndex
   }
   standing.set(host, putBack)
   // The hit test takes a host whose `left` is 0 where it stands (paintStack.ts).
@@ -102,6 +105,7 @@ function stand(host: HTMLElement, from: ClientPoint, to: ClientPoint): () => voi
   const origin = host.getBoundingClientRect()
   const moved = translateBy(host, pressed.left + to.x - from.x - origin.left, pressed.top + to.y - from.y - origin.top)
   host.style.translate = moved ?? translate
+  if (zIndex !== undefined) host.style.zIndex = String(zIndex)
   return putBack
 }
 
@@ -124,6 +128,32 @@ function putBackOnceClosed(host: HTMLElement, select: HTMLSelectElement, putBack
 function standableHostOf(select: HTMLSelectElement): HTMLElement | null {
   const host = select.closest<HTMLElement>(`[${PARKED_HOST_ATTRIBUTE}]`)
   return host && !ridden.has(host) ? host : null
+}
+
+/** Whether `putBack` still answers for where `host` stands. */
+export const isStandingBy = (host: HTMLElement, putBack: () => void) => standing.get(host) === putBack
+
+let standUnderMouse: typeof import('./selectUnderMouse').standUnderMouse | null = null
+let isLoading = false
+
+/** Has the select a mouse hovers take the browser's own press, where the page cannot open its picker. */
+export function catchPressOn(target: Element, mirror: PointerMirror) {
+  if (!(target instanceof HTMLSelectElement) || 'showPicker' in target) return
+  const place = lastPointerPlace()
+  const host = standableHostOf(target)
+  if (!host || !place || place.sample.pointerType === 'touch') return
+  if (standUnderMouse) standUnderMouse({ mirror, host, select: target }, place, { stand, isStandingBy, isOpen, resend, zIndexAbove, lastPointerPlace })
+  else if (!isLoading) {
+    isLoading = true
+    import('./selectUnderMouse').then((module) => {
+      ({ standUnderMouse } = module)
+      catchPressOn(target, mirror)
+    }, (cause) => {
+      // As in pressText.ts, the next press lets it try again.
+      window.addEventListener('pointerdown', () => { isLoading = false }, { capture: true, once: true })
+      globalThis.reportError(cause)
+    })
+  }
 }
 
 /** Several meshes can draw one host. This takes the one nearest the pointer, and the first when no pointer has moved. */

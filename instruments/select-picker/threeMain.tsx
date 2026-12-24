@@ -2,21 +2,23 @@
 import { useRef } from 'react'
 import { createRoot } from 'react-dom/client'
 import { useFrame } from '@react-three/fiber'
-import type { PlaneGeometry } from 'three'
+import type { Group, PlaneGeometry } from 'three'
 import { Surface, SurfaceCanvas, deformSurfaceGeometry } from '@petepetrash/munari'
-import { CARD, CardContent, CardSlot, VIEW, bend, bent, cards, notePresentation, type CardPlace } from './selectCard'
+import { CARD, CardContent, CardSlot, VIEW, bend, bent, cards, carried, notePresentation, slideOf, type CardPlace } from './selectCard'
 
 const CANVAS_ID = 'select-picker'
 
 function CardMesh({ place }: { place: CardPlace }) {
+  const x = place.left + CARD.width / 2 - VIEW.width / 2
   const geometry = useRef<PlaneGeometry>(null)
+  const group = useRef<Group>(null)
   useFrame(() => {
+    if (carried && group.current) group.current.position.x = x + slideOf()
     if (bent && geometry.current) deformSurfaceGeometry(geometry.current, [CARD.width, CARD.height], bend)
   })
-  const x = place.left + CARD.width / 2 - VIEW.width / 2
   const y = VIEW.height / 2 - place.top - CARD.height / 2
   return (
-    <group position={[x, y, place.name === 'front' ? 40 : 0]}>
+    <group ref={group} position={[x, y, place.name === 'front' ? 40 : 0]}>
       <Surface.Mesh placement="manual" geometry={<planeGeometry ref={geometry} args={[CARD.width, CARD.height, 1, 24]} />} />
     </group>
   )

@@ -92,13 +92,18 @@ function updateCanvasCursor(
 // hover arms the canvas between presses; a press holds it through its claim.
 const canHover = (sample: { readonly pointerType: string }): boolean => sample.pointerType !== 'touch'
 
-function canvasIsTopmostAt(canvas: HTMLCanvasElement, x: number, y: number): boolean {
+// A `<select>` of the surface can stand in front of the canvas, over the place
+// it is drawn (selectUnderMouse.ts). That point still counts as the canvas's.
+function canvasIsTopmostAt(canvas: HTMLCanvasElement, surface: RegisteredSurface, x: number, y: number): boolean {
   const prev = canvas.style.pointerEvents
   canvas.style.pointerEvents = 'auto'
   const top = document.elementFromPoint(x, y)
   canvas.style.pointerEvents = prev
-  return top instanceof Node && canvas.contains(top)
+  return top instanceof Node && (canvas.contains(top) || hostTakes(surface, top))
 }
+
+const hostTakes = (surface: RegisteredSurface, target: EventTarget | null): boolean =>
+  target instanceof Node && surface.sourceHost()?.contains(target) === true
 
 export function installPointerGate(
   host: GpuHost,
@@ -201,7 +206,7 @@ export function installPointerGate(
       const el = surface.element()
       if (!place || place.sample.buttons !== 0 || !canHover(place.sample) || !el) return
       const hitResult = raycastSurfaces(host, place.x, place.y)
-      if (hitResult?.surface !== surface || !canvasIsTopmostAt(canvas, place.x, place.y)) return
+      if (hitResult?.surface !== surface || !canvasIsTopmostAt(canvas, surface, place.x, place.y)) return
       setSolid(true)
       hovered = surface
       lastHover = { surface, u: hitResult.hit.u, v: hitResult.hit.v }
@@ -219,8 +224,6 @@ export function installPointerGate(
     if (claims.size === 0 && result?.surface !== underPage) underPage = null
     return result
   }
-  const hostTakes = (surface: RegisteredSurface, target: EventTarget | null): boolean =>
-    target instanceof Node && surface.sourceHost()?.contains(target) === true
   const relayUnderPage = (surface: RegisteredSurface, x: number, y: number, sample: { readonly pointerType: string }): boolean => {
     if (!nativeRoutes.relayUnderPage(surface, x, y)) return false
     if (canHover(sample)) underPage = surface
@@ -270,8 +273,13 @@ export function installPointerGate(
     }
   }
 
+  // Where a page cannot open a `<select>`'s picker, the select stands under the
+  // mouse and the canvas gets untrusted copies of its events (selectUnderMouse.ts).
+  const getsCopies = !('showPicker' in HTMLSelectElement.prototype)
+  const isUsers = (e: Event) => e.isTrusted || (getsCopies && e.target === canvas && !isRelayed(e))
+
   const onMove = (e: PointerEvent) => {
-    if (!e.isTrusted) return
+    if (!isUsers(e)) return
     const claimed = claims.get(e.pointerId)?.surface
     const relayedUnderPage = underPage
     const pointed = hitAtPointer(e.clientX, e.clientY)
@@ -290,7 +298,7 @@ export function installPointerGate(
       e.stopImmediatePropagation()
       return
     }
-    const topmostHit = hitResult && canvasIsTopmostAt(canvas, e.clientX, e.clientY) ? hitResult : null
+    const topmostHit = hitResult && canvasIsTopmostAt(canvas, hitResult.surface, e.clientX, e.clientY) ? hitResult : null
     applyHoverHit(topmostHit, pointerSampleOf(e), true)
   }
 
@@ -335,19 +343,19 @@ export function installPointerGate(
       if (pointed) relayUnderPage(pointed.surface, place.x, place.y, place.sample)
     }
     const hitResult = relayHit(place.x, place.y)
-    const topmostHit = hitResult && canvasIsTopmostAt(canvas, place.x, place.y) ? hitResult : null
+    const topmostHit = hitResult && canvasIsTopmostAt(canvas, hitResult.surface, place.x, place.y) ? hitResult : null
     applyHoverHit(topmostHit, place.sample, false)
   }
 
   const onDown = (e: PointerEvent) => {
-    if (!e.isTrusted) return
+    if (!isUsers(e)) return
     const hitResult = raycastSurfaces(host, e.clientX, e.clientY)
     const isUnderPage = hitResult !== null && !hostTakes(hitResult.surface, e.target) &&
       relayUnderPage(hitResult.surface, e.clientX, e.clientY, e)
     const aimedAtCoveredHost = hitResult !== null && nativeRoutes.relayCoveredPress(e.target, hitResult.surface)
     const coveredNativeTarget = isUnderPage || aimedAtCoveredHost
     const hearsRelay = hitResult !== null && (coveredNativeTarget || (
-      nativeRoutes.relays(hitResult.surface) && canvasIsTopmostAt(canvas, e.clientX, e.clientY)
+      nativeRoutes.relays(hitResult.surface) && canvasIsTopmostAt(canvas, hitResult.surface, e.clientX, e.clientY)
     ))
     if (!hearsRelay) {
       // The page keeps a tapped element's :hover until the next press lands
@@ -370,7 +378,7 @@ export function installPointerGate(
   }
 
   const onUpOrCancel = (e: PointerEvent) => {
-    if (!e.isTrusted) return
+    if (!isUsers(e)) return
     const claimed = claims.get(e.pointerId)?.surface
     if (!claimed) return
     claims.delete(e.pointerId)
@@ -393,7 +401,7 @@ export function installPointerGate(
   }
 
   const onClick = (e: MouseEvent) => {
-    if (isRelayed(e) || !e.isTrusted || !suppressedClick) return
+    if (!isUsers(e) || !suppressedClick) return
     if (performance.now() > suppressedClick.until) {
       suppressedClick = null
       return
@@ -406,10 +414,10 @@ export function installPointerGate(
   }
 
   const onWheel = (e: WheelEvent) => {
-    if (!e.isTrusted) return
+    if (!isUsers(e)) return
     const hitResult = relayHit(e.clientX, e.clientY)
     const el = hitResult?.surface.element()
-    if (!hitResult || !el || !canvasIsTopmostAt(canvas, e.clientX, e.clientY)) return
+    if (!hitResult || !el || !canvasIsTopmostAt(canvas, hitResult.surface, e.clientX, e.clientY)) return
     const r = el.getBoundingClientRect()
     const x = r.left + hitResult.hit.u * r.width
     const y = r.top + (1 - hitResult.hit.v) * r.height

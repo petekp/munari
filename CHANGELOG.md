@@ -38,8 +38,8 @@
   with no picker shown. It happened wherever Munari relays the press, as on a
   bent card, with snapDOM and on a tap where two cards overlap. The press now
   opens the browser's own picker over the select, and only the user's choice
-  changes the value. Safari gives pages no way to open one, so there the press
-  focuses the select and leaves its value alone.
+  changes the value. In Safari this works with a mouse. A tap there focuses the
+  select and leaves its value alone.
 - A focused `<select>` in the scene now opens its picker from the keyboard over
   the select, in Chrome and in Safari's engine. The picker used to open in the
   wrong place, or with snapDOM not at all. If you call `trackFocusModality` from

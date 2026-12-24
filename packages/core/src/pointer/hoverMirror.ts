@@ -14,6 +14,7 @@
 import { type ForwardPointerSample, type PointerMirror, clearSeededActive, hoverRoots, mirrorOf } from './pointerMirror'
 import { tellPressText } from './pressText'
 import { relay } from './relay'
+import { catchPressOn } from './selectPicker'
 import { ACTIVE_ATTR, HOVER_ATTR, chainOf, swapChainAttr } from './twins'
 
 export function pointerInit(
@@ -143,6 +144,14 @@ export function updateHover(
   swapChainAttr(root, m.hovered, target, HOVER_ATTR)
   crossBoundary(root, m.hovered, target, init)
   m.hovered = target
+}
+
+/** A move over `target`: the boundaries it crossed, then the move itself. */
+export function relayMove(root: HTMLElement, target: Element, mirror: PointerMirror, init: PointerEventInit & MouseEventInit) {
+  updateHover(root, target, init)
+  relayPair(target, 'move', init)
+  tellPressText('move', mirror.active, init)
+  catchPressOn(target, mirror)
 }
 
 /**

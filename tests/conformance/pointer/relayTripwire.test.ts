@@ -1,4 +1,4 @@
-// Synthetic event dispatch belongs to relay.ts so every emitted event is branded.
+// Synthetic event dispatch belongs to relay.ts so every event sent to content is branded.
 import { readFileSync, readdirSync, statSync } from 'node:fs'
 import { dirname, join, relative, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'

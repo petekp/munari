@@ -1,12 +1,12 @@
 // The /gpu page of the select-picker probe.
 import { createRoot } from 'react-dom/client'
 import { Surface, SurfaceCanvas } from '@petepetrash/munari/gpu'
-import { CARD, CardContent, CardSlot, VIEW, bend, bent, cards, notePresentation } from './selectCard'
+import { CARD, CardContent, CardSlot, VIEW, bend, bent, cards, notePresentation, slides } from './selectCard'
 
 const root = document.getElementById('root')
 if (!root) throw new Error('select-picker: the page has no #root')
 createRoot(root).render(
-  <SurfaceCanvas softwareRendering="allow" style={{ position: 'relative', ...VIEW }}>
+  <SurfaceCanvas softwareRendering="allow" frameloop={slides ? 'always' : 'demand'} style={{ position: 'relative', ...VIEW }}>
     {cards.map(place => (
       <CardSlot key={place.name} place={place}>
         <Surface

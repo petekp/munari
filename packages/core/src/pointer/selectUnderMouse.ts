@@ -1,0 +1,192 @@
+// Select under the mouse — the real `<select>` standing under a hovering mouse,
+// where only the browser's own press can open its picker.
+//
+// The law: the select gets the browser's press, and everything else still
+// goes the relay's way. Safari has no showPicker on a select, and opens the
+// picker by itself for a press the select gets from the user. It chooses the
+// element before the page hears `pointerdown`, so the select has to stand there
+// first. Moved at `pointerdown`, it opened nothing (measured 2026-12-24,
+// WebKit 27.2, decisions.md #139).
+//
+// A select in front of the canvas also takes the mouse from it. Left at that,
+// the card lost its hover and stopped following the pointer (measured
+// 2026-12-24, WebKit 27.2). So the content hears none of the browser's mouse
+// events. The canvas gets a copy of each it would have heard, and the relay
+// answers it as it would without the select.
+//
+// The select stands only where the canvas is what the user sees. Without that
+// check, on three.js, it covered a control drawn over the canvas and took its
+// clicks (measured 2026-12-24, WebKit 27.2).
+//
+// Ownership: selectPicker.ts says when a select needs this, moves its host and
+// puts it back. The relay decides what is hovered and pressed, and this module
+// reads that from the mirror. Chrome and Firefox never load this file, so it
+// imports types alone and gets its functions as arguments. Imported, they made
+// the bundler split code every page loads, which cost lazyCanvas 800 B (gzip,
+// 2026-12-24).
+
+import type { zIndexAbove } from './nativeRoute'
+import type { PointerMirror, PointerPlace, lastPointerPlace } from './pointerMirror'
+import type { resend } from './relay'
+import type { ClientPoint, isOpen, isStandingBy, stand } from './selectPicker'
+
+interface Hovered {
+  readonly mirror: PointerMirror
+  readonly host: HTMLElement
+  readonly select: HTMLSelectElement
+}
+
+interface Tools {
+  readonly stand: typeof stand
+  readonly isStandingBy: typeof isStandingBy
+  readonly isOpen: typeof isOpen
+  readonly resend: typeof resend
+  readonly zIndexAbove: typeof zIndexAbove
+  readonly lastPointerPlace: typeof lastPointerPlace
+}
+
+interface Stand extends Hovered {
+  readonly tools: Tools
+  /** The renderer canvas, which the mouse would be over without the select. */
+  readonly canvas: Element
+  readonly zIndex: number
+  readonly listening: AbortController
+  putBack: () => void
+  /** The canvas prevented the press, so the browser would have sent it no mouse event until the release. */
+  isMouseWithheld: boolean
+}
+
+/** A bent mesh gives a slightly different point at each move. Less than this shows no difference. */
+const PLACE_TOLERANCE_PX = 0.5
+
+let current: Stand | null = null
+
+const holds = (parent: Element, target: EventTarget | null) => target instanceof Node && parent.contains(target)
+const isStanding = ({ tools, host, putBack }: Stand) => tools.isStandingBy(host, putBack)
+const opensPickers = (select: HTMLSelectElement) => !select.multiple && select.size <= 1 && !select.matches(':disabled')
+
+function copyOf(event: MouseEvent): MouseEvent {
+  if (event instanceof WheelEvent) return new WheelEvent(event.type, event)
+  return event instanceof PointerEvent ? new PointerEvent(event.type, event) : new MouseEvent(event.type, event)
+}
+
+/** Whether the canvas is what the user sees at `place`, behind the host. */
+const isCanvasSeenAt = ({ canvas, host }: Pick<Stand, 'canvas' | 'host'>, { x, y }: ClientPoint) =>
+  document.elementsFromPoint(x, y).find((element) => !host.contains(element)) === canvas
+
+/** The mouse left the select for something other than the canvas, and the canvas has not heard it leave. */
+function tellCanvasOfLeaving({ canvas, tools }: Stand, event: MouseEvent) {
+  tools.resend(canvas, copyOf(event))
+  const { clientX, clientY, relatedTarget } = event
+  const init = { clientX, clientY, relatedTarget }
+  for (let left: Element | null = canvas; left && !holds(left, relatedTarget); left = left.parentElement) {
+    tools.resend(left, event instanceof PointerEvent
+      ? new PointerEvent('pointerleave', { ...init, pointerId: event.pointerId, pointerType: event.pointerType, isPrimary: event.isPrimary })
+      : new MouseEvent('mouseleave', init))
+  }
+}
+
+/** Whether the open press is one that opens the picker on the page: enabled, with the main button, and prevented by nobody. */
+function isPickerPress({ mirror, select }: Stand, event: MouseEvent): boolean {
+  const press = mirror.active
+  const isPrevented = press?.pointerPrevented || press?.mousedownPrevented
+  return event.button === 0 && press?.button === 0 && press.enabledSelect && !isPrevented && select.contains(press.target) && opensPickers(select)
+}
+
+function onBoundary(event: MouseEvent) {
+  if (!current || !event.isTrusted) return
+  const { host, canvas, listening } = current
+  const isLeaving = /out$|leave$/.test(event.type)
+  if (holds(host, event.target)) {
+    event.stopImmediatePropagation()
+    const isStillOverCard = holds(host, event.relatedTarget) || holds(canvas, event.relatedTarget)
+    if (event.type.endsWith('out') && !isStillOverCard) tellCanvasOfLeaving(current, event)
+    return
+  }
+  const leavesCanvasForHost = isLeaving && holds(host, event.relatedTarget) && event.target instanceof Element && event.target.contains(canvas)
+  if (leavesCanvasForHost) event.stopImmediatePropagation()
+  else if (event.type === 'mouseover' && !isStanding(current)) {
+    listening.abort()
+    current = null
+  }
+}
+
+function onMouse(event: MouseEvent) {
+  if (!current || !event.isTrusted || !holds(current.host, event.target)) return
+  event.stopImmediatePropagation()
+  if (event.type === 'mousedown' && !isPickerPress(current, event)) event.preventDefault()
+  const continuesPress = current.mirror.active !== null && event.type !== 'pointerdown'
+  const isCanvasTarget = continuesPress || isCanvasSeenAt(current, { x: event.clientX, y: event.clientY })
+  // The /gpu gate ends its hover at a move that lands on something else. three.js
+  // relays that move, and would stand the select there again if it had gone back.
+  if (isCanvasTarget || event.type === 'pointermove') sendToCanvas(current, event)
+  if (!isCanvasTarget && isStanding(current) && !current.tools.isOpen(current.select)) current.putBack()
+}
+
+function sendToCanvas(standing: Stand, event: MouseEvent) {
+  const { mirror, host, select, canvas, zIndex, tools } = standing
+  if (event.type === 'pointermove' && event.buttons === 0) standing.isMouseWithheld = false
+  if (standing.isMouseWithheld && /^mouse/.test(event.type)) return
+  const copy = copyOf(event)
+  // The three.js gate takes a press only where its canvas is in front.
+  host.style.zIndex = '-1'
+  tools.resend(canvas, copy)
+  if (isStanding(standing)) host.style.zIndex = String(zIndex)
+  if (event.type === 'pointerdown') {
+    standing.isMouseWithheld = copy.defaultPrevented
+    // three.js relays no move for a card that its mesh carried under a still mouse.
+    if (isStanding(standing) && holds(select, mirror.active?.target ?? null)) align(standing, { x: event.clientX, y: event.clientY })
+  } else if (copy.defaultPrevented && event.type !== 'mousedown') event.preventDefault()
+}
+
+function listen(): AbortController {
+  const listening = new AbortController()
+  const options = { capture: true, passive: false, signal: listening.signal }
+  for (const type of ['pointerover', 'pointerenter', 'pointerout', 'pointerleave', 'mouseover', 'mouseenter', 'mouseout', 'mouseleave'] as const) {
+    window.addEventListener(type, onBoundary, options)
+  }
+  for (const type of ['pointermove', 'pointerdown', 'pointerup', 'pointercancel', 'mousemove', 'mousedown', 'mouseup', 'click', 'dblclick', 'auxclick', 'contextmenu', 'wheel'] as const) {
+    window.addEventListener(type, onMouse, options)
+  }
+  return listening
+}
+
+/** Moves the host until the content's point under the mouse is where the mouse is. */
+function align(standing: Stand, place: ClientPoint) {
+  const { mirror, host, zIndex, tools } = standing
+  const isAligned = isStanding(standing) && Math.hypot(mirror.at.x - place.x, mirror.at.y - place.y) < PLACE_TOLERANCE_PX
+  if (isAligned) return
+  standing.putBack = tools.stand(host, mirror.at, place, zIndex)
+  mirror.at = { x: place.x, y: place.y }
+}
+
+function letGoOnceLeft(standing: Stand) {
+  if (!isStanding(standing)) return
+  const { mirror, select, tools } = standing
+  const place = tools.lastPointerPlace()
+  const isHovered = place !== null && holds(select, mirror.hovered) && isCanvasSeenAt(standing, place)
+  const isNeeded = tools.isOpen(select) || (isHovered && opensPickers(select))
+  if (isNeeded) requestAnimationFrame(() => letGoOnceLeft(standing))
+  else standing.putBack()
+}
+
+/** Stands `select` under the mouse that hovers it, until the mouse leaves it and its picker is closed. */
+export function standUnderMouse(hovered: Hovered, place: PointerPlace, tools: Tools) {
+  const { mirror, host, select } = hovered
+  const isHovering = place.sample.buttons === 0 && holds(select, mirror.hovered)
+  if (!isHovering || !opensPickers(select) || tools.isOpen(select)) return
+  if (current && isStanding(current)) {
+    if (current.select === select) {
+      align(current, place)
+      return
+    }
+    if (tools.isOpen(current.select)) return
+    current.putBack()
+  }
+  const canvas = document.elementsFromPoint(place.x, place.y).find((element) => !host.contains(element))
+  if (!(canvas instanceof HTMLCanvasElement)) return
+  current?.listening.abort()
+  current = { ...hovered, tools, canvas, zIndex: tools.zIndexAbove(canvas), listening: listen(), putBack: () => {}, isMouseWithheld: false }
+  align(current, place)
+  letGoOnceLeft(current)
+}

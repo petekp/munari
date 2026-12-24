@@ -24,7 +24,7 @@ import {
 import { paintStackAt } from './paintStack'
 import { relay } from './relay'
 import { ACTIVE_ATTR, chainOf, swapChainAttr } from './twins'
-import { clearActive, pointerInit, relayPair, updateHover } from './hoverMirror'
+import { clearActive, pointerInit, relayMove, relayPair, updateHover } from './hoverMirror'
 import {
   beginSurfaceDrag,
   clearPointerState,
@@ -461,9 +461,7 @@ export function forwardPointer(
 
   let focused = false
   if (kind === 'move') {
-    updateHover(root, target, init)
-    relayPair(target, 'move', init)
-    tellPressText('move', mirror.active, init)
+    relayMove(root, target, mirror, init)
   } else if (kind === 'down') {
     // The press is the interaction the modality mirror cares about — declared
     // BEFORE dispatch, because a consumer may focus synchronously from its
