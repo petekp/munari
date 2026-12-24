@@ -110,6 +110,7 @@ list the ones CI runs. Several runners share the
 - [slider-drag](slider-drag/README.md): A slider drag under a lens that travels with it. `gate:slider-drag`
 - [stress-page](stress-page/README.md): Every section of the lab's stress page, on both capture engines. `gate:stress-page`
 - [surface-frames](surface-frames/run.mjs): Real lab routes with capture and screen faults injected.
+- [surface-overlap-cost](surface-overlap-cost/README.md): What it costs a three.js Surface to ask which overlapping Surface takes the pointer. `probe:surface-overlap-cost`
 - [surface-parts](surface-textures/README.md): A Surface recovers from duplicate parts. `probe:surface-parts`
 - [surface-textures](surface-textures/README.md): Regressions in capture growth, color and detail. `probe:surface-textures`
 - [texture-uploads](texture-uploads/README.md): The GPU uploads each changed image costs, and the pixels shown after. `probe:texture-uploads`

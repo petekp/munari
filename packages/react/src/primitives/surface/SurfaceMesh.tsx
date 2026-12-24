@@ -44,7 +44,6 @@ import {
   clearPointerState,
   forwardPointer,
   lastPointerPlace,
-  type PointerPlace,
   pointerSampleOf,
   presentationRoute,
   rectIsMeasurable,
@@ -67,13 +66,13 @@ import { matchedSurfaceDensity } from './surfacePixelDensity'
 import { drawBeforePaint, drawsBeforePaint } from '../canvasFrame'
 import { watchSurfacePlacement } from './surfacePlacement'
 import { registerSurfacePlane, createSurfaceRoute, type SurfaceRouteRelayDuties } from './surfaceNativeRoute'
-import { markSurfaceMesh, pointerIsWhereR3fHeardIt } from './surfaceOcclusion'
-import { surfaceHitRegion } from './surfaceHitRegion'
+import { pointerIsWhereR3fHeardIt } from './surfaceOcclusion'
+import { useSurfacePointerRegion } from './useSurfacePointerRegion'
 import { holdParkedPointer } from './surfacePointerOwnership'
 import { holdSurfaceTouch, pressWithTouchAllowance, type SurfaceTouchHold } from './surfaceTouchAction'
 import { useSurfacePressRelease } from './surfacePressRelease'
 import { useSurfacePointerCapture } from './surfacePointerCapture'
-import { meshArrivalUv, pageArrivalUv } from './surfaceArrival'
+import { meshArrivalUv, pageArrivalUv, pointerOf } from './surfaceArrival'
 import { suspendCameraControls } from '../cameraControls'
 import { recheckCanvasGate } from '../CanvasPointerGate'
 import { useLatest } from '../useLatest'
@@ -124,10 +123,6 @@ interface SurfaceLodState { tier:number; proposed:number; agree:number; frame:nu
 let lodKeySeq = 0
 let lodPhaseSeq = 0
 let presenterSeq = 0
-
-function pointerOf(place: PointerPlace | null) {
-  return place ? { x: place.x, y: place.y, buttons: place.sample.buttons } : null
-}
 
 export function useSurfaceLodPhase() {
   const phase = useRef<number | null>(null)
@@ -300,11 +295,6 @@ export function SurfacePresenter({
     return routeCtl.registerSource(runtime.source.host)
   }, [routeCtl, runtime, pointerEvents])
 
-  const pointerEventsRef = useLatest(pointerEvents)
-  const storeRef = useLatest(store)
-  const widthRef = useLatest(width)
-  const heightRef = useLatest(height)
-  const authoredRaycastRef = useLatest(authoredRaycast)
   // Callbacks a slotted material runs before each draw (`beforeDraw`).
   const beforeDraws = useRef(new Set<() => void>())
 
@@ -337,10 +327,6 @@ export function SurfacePresenter({
     store.setPresenterMaterialFailed(presenterKey, true)
     return () => store.setPresenterMaterialFailed(presenterKey, false)
   }, [store, presenterKey, materialFailed])
-  useLayoutEffect(() => {
-    if (!mountedMesh) return
-    return markSurfaceMesh(mountedMesh, get)
-  }, [mountedMesh, get])
 
   // Document-level pointer machinery, reference-counted across every
   // Surface on the page — one set of listeners however many presenters.
@@ -370,24 +356,16 @@ export function SurfacePresenter({
   const elementRef = useLatest<HTMLElement | null>(runtime?.element ?? null)
   const { radii: radiiRef, uniforms: radiusUniforms, cut } = useSurfaceMeshRadius(radius, width, height, chrome, alpha, materialRef)
 
-  // Installed unconditionally and reading refs, never swapped for
-  // `undefined`: r3f assigns props onto the instance, and handing back
-  // undefined leaves the last function attached rather than restoring the
-  // class default — the mesh would stay permanently un-hittable.
-  const raycast = useMemo(
-    () =>
-      surfaceHitRegion({
-        hears: () => storeRef.current.canvasHearsPointer(),
-        riding: () => routeCtl.riding(),
-        authoredRaycast: () => authoredRaycastRef.current,
-        pointerEvents: () => pointerEventsRef.current,
-        element: () => elementRef.current,
-        radii: () => radiiRef.current,
-        size: () => [widthRef.current, heightRef.current],
-      }),
-    // Stable identities — this memo never re-runs.
-    [storeRef, pointerEventsRef, widthRef, heightRef, authoredRaycastRef, routeCtl, radiiRef, elementRef],
-  )
+  const raycast = useSurfacePointerRegion(mountedMesh, routeCtl, get, {
+    hears: () => store.canvasHearsPointer(),
+    authoredRaycast,
+    pointerEvents,
+    runtime,
+    radii: () => radiiRef.current,
+    width,
+    height,
+    canvas: gl.domElement,
+  })
 
   // A presenter that takes input keeps its source's parked root hittable
   // (`surfacePointerOwnership.ts` covers `'content'`).

@@ -30,6 +30,10 @@
   behind it. This needed a wrapper with its own stacking context, such as one
   with a `transform`, around the covered card. The front card now gets the hover,
   the click and the focus.
+- On three.js, a click on the front of two overlapping cards could go to the card
+  behind it, along with the hover and the focus. This happened when the covered
+  card came later in the DOM. The nearer card now gets them. One that lets the
+  pointer through, for example with `pointerEvents="none"`, still does.
 - `copyBehind` is now right in three cases where it was wrong. An
   `ElementSurface` that left the scene as a new copy finished kept reporting it
   after coming back, with the current copy on screen. An `ElementSurface` on the

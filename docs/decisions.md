@@ -2,7 +2,7 @@
 
 The rules that govern Munari today, by area. A measured rule keeps the number that justifies it. Terms follow [CONTEXT.md](../CONTEXT.md).
 
-Code cites a rule as `decisions.md #N`, and this index maps it to its file. Numbers are never reused. A new decision takes the next free number, #145, in its area's file, and a row here.
+Code cites a rule as `decisions.md #N`, and this index maps it to its file. Numbers are never reused. A new decision takes the next free number, #146, in its area's file, and a row here.
 
 Changing a rule needs evidence and changes to its owning tests (#2). Browser facts live in [platform.md](platform.md).
 
@@ -10,38 +10,39 @@ Changing a rule needs evidence and changes to its owning tests (#2). Browser fac
 |---|---|
 | Project, packaging and tests | [decisions/project.md](decisions/project.md) |
 | Capture and paint | [decisions/capture.md](decisions/capture.md) |
-| Capture engines, snapDOM's pacing and what a texture follows | [decisions/capture-pacing.md](decisions/capture-pacing.md) |
+| Capture engines and pacing | [decisions/capture-pacing.md](decisions/capture-pacing.md) |
 | Element copy | [decisions/element-copy.md](decisions/element-copy.md) |
-| Hiding an element while the scene draws its copy | [decisions/element-hold.md](decisions/element-hold.md) |
-| The measurements behind the element hold | [decisions/element-hold-evidence.md](decisions/element-hold-evidence.md) |
+| Hiding an element behind its copy | [decisions/element-hold.md](decisions/element-hold.md) |
+| Element hold measurements | [decisions/element-hold-evidence.md](decisions/element-hold-evidence.md) |
 | When an element's copy is behind | [decisions/element-copy-behind.md](decisions/element-copy-behind.md) |
 | Density and the pixel grid | [decisions/density.md](decisions/density.md) |
 | Surface API and presentation evidence | [decisions/surface.md](decisions/surface.md) |
 | Surface status | [decisions/status.md](decisions/status.md) |
 | Surface anchors | [decisions/anchors.md](decisions/anchors.md) |
 | When a SurfaceCanvas draws | [decisions/canvas-frames.md](decisions/canvas-frames.md) |
-| Removing a Surface from its canvas | [decisions/surface-removal.md](decisions/surface-removal.md) |
+| Removing a Surface | [decisions/surface-removal.md](decisions/surface-removal.md) |
 | Surface chrome: radii, outlines and shadows | [decisions/chrome.md](decisions/chrome.md) |
-| The capture pad around a Surface root's outer chrome | [decisions/chrome-pad.md](decisions/chrome-pad.md) |
+| The capture pad around outer chrome | [decisions/chrome-pad.md](decisions/chrome-pad.md) |
 | Surface shadows on `/gpu` | [decisions/shadows.md](decisions/shadows.md) |
 | A Surface's capture in other draws | [decisions/sampled-surfaces.md](decisions/sampled-surfaces.md) |
 | Handoffs between page and canvas | [decisions/handoff.md](decisions/handoff.md) |
-| Motion while a canvas holds the content | [decisions/motion.md](decisions/motion.md) |
-| What a handoff keeps identical on screen | [decisions/fidelity.md](decisions/fidelity.md) |
-| Caret and selection in a scene | [decisions/caret.md](decisions/caret.md) |
+| Motion in the canvas | [decisions/motion.md](decisions/motion.md) |
+| Handoff fidelity | [decisions/fidelity.md](decisions/fidelity.md) |
+| Caret and selection | [decisions/caret.md](decisions/caret.md) |
 | Differences gate:handoff-fidelity accepts | [decisions/fidelity-tolerances.md](decisions/fidelity-tolerances.md) |
 | Differences probe:selection-copy accepts | [decisions/selection-copy-tolerances.md](decisions/selection-copy-tolerances.md) |
 | Rows gate:handoff-fidelity allows | [decisions/fidelity-allowances.md](decisions/fidelity-allowances.md) |
 | Pointer input | [decisions/input.md](decisions/input.md) |
-| Presses and touches on Surface content | [decisions/press.md](decisions/press.md) |
+| Pointer input where Surfaces overlap | [decisions/overlap.md](decisions/overlap.md) |
+| Presses and touches | [decisions/press.md](decisions/press.md) |
 | Renderer and materials | [decisions/renderer.md](decisions/renderer.md) |
 | The `/gpu` runtime | [decisions/gpu.md](decisions/gpu.md) |
-| GPU work a canvas queues | [decisions/gpu-pacing.md](decisions/gpu-pacing.md) |
+| Queued GPU work | [decisions/gpu-pacing.md](decisions/gpu-pacing.md) |
 | Surface meshes on `/gpu` | [decisions/surface-mesh.md](decisions/surface-mesh.md) |
 | Section reveals on `/gpu` | [decisions/reveal.md](decisions/reveal.md) |
 | Landing order of overlapping Surfaces | [decisions/landing.md](decisions/landing.md) |
-| Landing order on the /gpu binding | [decisions/landing-gpu.md](decisions/landing-gpu.md) |
-| Landing order on the three.js binding | [decisions/landing-three.md](decisions/landing-three.md) |
+| Landing order on `/gpu` | [decisions/landing-gpu.md](decisions/landing-gpu.md) |
+| Landing order on three.js | [decisions/landing-three.md](decisions/landing-three.md) |
 | Pipeline builds | [decisions/pipelines.md](decisions/pipelines.md) |
 | Baked environments | [decisions/environment.md](decisions/environment.md) |
 | Lab and demos | [decisions/lab.md](decisions/lab.md) |
@@ -192,3 +193,4 @@ Changing a rule needs evidence and changes to its owning tests (#2). Browser fac
 | <a id="142"></a>[#142](decisions/caret.md#142) | A relayed press carries the count of the real press |
 | <a id="143"></a>[#143](decisions/capture.md#143) | A refreshed copy is updated in place |
 | <a id="144"></a>[#144](decisions/capture.md#144) | The page's rules by id and name also match a copy |
+| <a id="145"></a>[#145](decisions/overlap.md#145) | Where Surfaces overlap, the front one takes the pointer |

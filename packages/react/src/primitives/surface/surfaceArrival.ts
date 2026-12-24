@@ -11,7 +11,7 @@
 // re-arms hover with one forwarded move at the answer.
 
 import * as THREE from 'three'
-import { rectIsMeasurable } from '@munari/core'
+import { rectIsMeasurable, type PointerPlace } from '@munari/core'
 
 interface ClientPoint {
   x: number
@@ -22,6 +22,11 @@ interface ClientPoint {
 export interface ArrivalUv {
   u: number
   v: number
+}
+
+/** What the native route reads of the pointer's last trusted place. */
+export function pointerOf(place: PointerPlace | null) {
+  return place ? { x: place.x, y: place.y, buttons: place.sample.buttons } : null
 }
 
 /** The uv of `place` on a match-dom Surface's page box, or null off the box. */

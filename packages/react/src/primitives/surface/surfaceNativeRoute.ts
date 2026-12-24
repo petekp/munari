@@ -43,12 +43,14 @@ import {
   type PointerRouteRequest,
   type SurfacePose,
 } from '@munari/core'
-import { presentsUnitPlane } from './surfacePlane'
-import { sceneMeshCovers } from './surfaceOcclusion'
+import { materialIsDoubleSided, presentsUnitPlane } from './surfacePlane'
+import { pageCoversHost } from './pageCoversHost'
+import { insideRidingHost, noteRouteMove, relayPressAt, routeMoves } from './surfaceOverlap'
+import { readPointerAt, type PointerReading } from './surfacePointerReading'
 import { hostSpace, inHostSpace } from './surfaceHostSpace'
 import { claimSourcePointer, releaseSourcePointer, registerSourcePointerPresenter, sourceHasOnePointerPose } from './surfacePointerOwnership'
 
-export { registerSurfacePlane } from './surfacePlane'
+export { materialIsDoubleSided, registerSurfacePlane } from './surfacePlane'
 
 /** Everything one frame's verdict is read from. */
 export interface SurfaceRouteStep {
@@ -92,18 +94,13 @@ export interface SurfaceRouteController {
   route: () => PointerRoute
   /** True while the parked host is lifted over the renderer canvas. */
   riding: () => boolean
+  /** Relay one press that the browser aimed at another Surface's host. */
+  relayPress: (pointerId: number) => void
   /** Bring everything down, for teardown. Consults no law. */
   release: () => void
 }
 
 const POINTER_TYPES = ['pointermove', 'pointerdown', 'pointerup', 'pointercancel'] as const
-
-/** Does the material take hits from both faces? */
-export function materialIsDoubleSided(mesh: THREE.Mesh): boolean {
-  const material = mesh.material
-  if (Array.isArray(material)) return material.some((one) => one.side !== THREE.FrontSide)
-  return material.side !== THREE.FrontSide
-}
 
 /**
  * Measure the geometric conditions: project the pose, then judge facing and
@@ -146,32 +143,17 @@ function couldRide(
     conditions.planar && conditions.exclusiveSource && hasRig
 }
 
-/**
- * Does a nearer scene mesh cover `input.mesh` at viewport point (x, y)? The
- * Surface's own plane answers first, so a pointer anywhere else costs one
- * quad intersect and no scene walk.
- */
-function coveredAt(input: SurfaceRouteStep, raycaster: THREE.Raycaster, x: number, y: number): boolean {
-  const rect = input.glCanvas.getBoundingClientRect()
-  if (rect.width <= 0 || rect.height <= 0 || x < rect.left || x > rect.right || y < rect.top || y > rect.bottom) return false
-  input.camera.updateMatrixWorld()
-  input.mesh.updateWorldMatrix(true, false)
-  raycaster.setFromCamera(
-    new THREE.Vector2(((x - rect.left) / rect.width) * 2 - 1, -((y - rect.top) / rect.height) * 2 + 1),
-    input.camera,
-  )
-  const hits: THREE.Intersection[] = []
-  THREE.Mesh.prototype.raycast.call(input.mesh, raycaster, hits)
-  if (hits.length === 0) return false
-  const nearest = Math.min(...hits.map((hit) => hit.distance))
-  return sceneMeshCovers(input.mesh, raycaster, nearest)
-}
-
 export function createSurfaceRoute(): SurfaceRouteController {
   const pose = createSurfacePose()
   const raycaster = new THREE.Raycaster()
   let obstructed = false
   let covered = false
+  // The page covers the lifted host at the pointer, until the pointer leaves.
+  let underPage = false
+  // The press the browser aimed elsewhere, until its click, its cancel or the
+  // next buttonless move.
+  let relayedPress: number | null = null
+  let checkedAtMove = 0
   let listening = false
   const pressesForScene = new Set<number>()
   // The pointer whose covered tap went to the scene, until the click it makes.
@@ -222,6 +204,11 @@ export function createSurfaceRoute(): SurfaceRouteController {
     }),
     route: () => route,
     riding: () => rig?.riding() === true,
+    relayPress: (pointerId) => {
+      if (!latest || !rig?.riding()) return
+      relayedPress = pointerId
+      apply(latest.input, latest.duties, null)
+    },
     release: () => {
       listen(false)
       rig?.park()
@@ -253,7 +240,7 @@ export function createSurfaceRoute(): SurfaceRouteController {
     const space = eligible ? hostSpace(input.host) : null
     const measured = space ? measurePose(input, pose) : { facing: false, onScreen: false }
     listen(eligible)
-    if (eligible && pointer && pointer.buttons === 0) obstructed = coveredAt(input, raycaster, pointer.x, pointer.y)
+    const reading = eligible ? readRestingPointer(input, pointer) : null
 
     const next = routeFor({
       request: input.request,
@@ -263,7 +250,7 @@ export function createSurfaceRoute(): SurfaceRouteController {
       planar,
       facing: measured.facing,
       onScreen: measured.onScreen,
-      unobstructed: !obstructed && !covered,
+      unobstructed: isUnobstructed(),
     })
     const handoff = pointerRouteHandoff(route, next)
     route = next
@@ -284,8 +271,27 @@ export function createSurfaceRoute(): SurfaceRouteController {
       live.ride(nativeRideStyle(inHostSpace(space, pose.matrix), zIndex))
       if (handoff.lift) covered = !canvasIsGated(input.glCanvas) && rendererCoversHost(rigHost, space, zIndex, input.glCanvas)
       if (handoff.lift && covered) return apply(input, duties, pointer)
+      // Any lift or park can change what stands above this host, and a
+      // pointer at rest sends no event to ask from.
+      if (reading && routesMoved() && isUnderPage(reading)) return relayUnderPage(input, duties)
     }
     return handoff
+  }
+
+  function readRestingPointer(input: SurfaceRouteStep, pointer: SurfaceRouteStep['pointer']): PointerReading | null {
+    if (pointer?.buttons !== 0) return null
+    const reading = readPointerAt(input, raycaster, pointer.x, pointer.y)
+    obstructed = reading.covered
+    if (underPage && !reading.takes()) underPage = false
+    return reading
+  }
+
+  const isUnobstructed = () => !obstructed && !covered && !underPage && relayedPress === null
+
+  function routesMoved(): boolean {
+    const moved = checkedAtMove !== routeMoves()
+    checkedAtMove = routeMoves()
+    return moved
   }
 
   // The law's field order IS the call order: the outgoing route finishes
@@ -299,8 +305,20 @@ export function createSurfaceRoute(): SurfaceRouteController {
       releaseClaim()
     }
     if (handoff.lift) zIndex = zIndexAbove(canvas)
-    if (handoff.rearmRelay) duties.rearmRelay()
+    if (handoff.lift || handoff.park) noteRouteMove()
+    // The pointer over a covered Surface belongs to what covers it.
+    if (handoff.rearmRelay && !obstructed) duties.rearmRelay()
     if (handoff.bridgePage) duties.bridgePage()
+  }
+
+  function isUnderPage(reading: PointerReading): boolean {
+    if (!rig?.riding() || !rigHost || !latest || !reading.takes()) return false
+    return canvasIsGated(latest.input.glCanvas) && pageCoversHost(latest.input.glCanvas, rigHost, reading.x, reading.y, insideRidingHost)
+  }
+
+  function relayUnderPage(input: SurfaceRouteStep, duties: SurfaceRouteRelayDuties): PointerRouteHandoff {
+    underPage = true
+    return apply(input, duties, null)
   }
 
   // A pointer that crosses onto a mesh in front of the lifted canvas must
@@ -315,24 +333,45 @@ export function createSurfaceRoute(): SurfaceRouteController {
       return
     }
     const pressing = event.type === 'pointerdown'
-    if (pressing && tapForScene === event.pointerId) tapForScene = null
     if (event.buttons !== 0 && !pressing) return
     const { input, duties } = latest
-    const covered = coveredAt(input, raycaster, event.clientX, event.clientY)
-    if (covered === obstructed) return
-    // A press may park the lifted canvas but never lift it. The browser has
-    // already aimed the press at the renderer canvas, and lifting now would
-    // hide the Surface from the relay that must deliver it.
-    if (pressing && !covered) return
-    const wasRiding = rig?.riding() === true
-    const host = rigHost
-    obstructed = covered
-    apply(input, duties, null)
-    if (!pressing || !covered || !wasRiding || !insideRig(event.target, host)) return
+    const reading = readPointerAt(input, raycaster, event.clientX, event.clientY)
+    if (pressing) {
+      onPress(event, reading)
+      return
+    }
+    const wasRelaying = underPage || relayedPress !== null
+    relayedPress = null
+    if (underPage && !reading.takes()) underPage = false
+    const changed = reading.covered !== obstructed || wasRelaying !== underPage
+    obstructed = reading.covered
+    if (changed) apply(input, duties, null)
+    if (!insideRig(event.target) && isUnderPage(reading)) relayUnderPage(input, duties)
+  }
+
+  // A press may park the lifted canvas but never lift it. The browser has
+  // already aimed the press at the renderer canvas, and lifting now would
+  // hide the Surface from the relay that must deliver it.
+  const onPress = (event: PointerEvent, reading: PointerReading) => {
+    if (!latest) return
+    if (tapForScene === event.pointerId) tapForScene = null
+    // A primary touch means no finger was down, so an earlier relayed press
+    // that made no click is over. This one's click ends the relay instead.
+    const isFirstFinger = event.isPrimary && event.pointerType === 'touch'
+    if (isFirstFinger && relayedPress !== null) relayedPress = event.pointerId
+    if (!reading.covered) {
+      if (!insideRig(event.target) && isUnderPage(reading)) controller.relayPress(event.pointerId)
+      return
+    }
+    if (obstructed || !rig?.riding() || !insideRig(event.target)) return
+    obstructed = true
+    apply(latest.input, latest.duties, null)
     // A contact with no move before it, such as a touch, was hit-tested
-    // against the lifted canvas. The HTML behind the mesh must not see the
-    // press, its release, its compatibility mouse events or the click a tap
-    // makes from them, so the scene gets the press and its release instead.
+    // against the lifted canvas. The covered HTML must not see the press, its
+    // release, its compatibility mouse events or the click a tap makes from
+    // them, so the scene gets the press and its release instead. Every other
+    // Surface riding here relays too, or it would take the rest of the gesture.
+    relayPressAt(latest.input.mesh, raycaster, event.pointerId)
     pressesForScene.add(event.pointerId)
     tapForScene = event.pointerId
     handToScene(event)
@@ -342,6 +381,7 @@ export function createSurfaceRoute(): SurfaceRouteController {
     if (pressesForScene.delete(event.pointerId) && insideRig(event.target)) handToScene(event)
     // A cancelled tap makes no click, so the next click is not its own.
     if (event.type === 'pointercancel' && tapForScene === event.pointerId) tapForScene = null
+    if (event.type === 'pointercancel' && relayedPress === event.pointerId) relayedPress = null
     if (event.type === 'pointercancel') uncoverAtGestureEnd(event)
   }
 
@@ -353,11 +393,14 @@ export function createSurfaceRoute(): SurfaceRouteController {
   // A press still handed to the scene keeps the canvas parked.
   const uncoverAtGestureEnd = (event: MouseEvent) => {
     if (!latest || !obstructed || pressesForScene.size > 0) return
-    if (!coveredAt(latest.input, raycaster, event.clientX, event.clientY)) obstructed = false
+    const reading = readPointerAt(latest.input, raycaster, event.clientX, event.clientY)
+    // A lifted finger is over nothing, so its next tap here can be native.
+    const hasFingerLeft = reading.front !== null && event instanceof PointerEvent && event.pointerType === 'touch'
+    if (!reading.covered || hasFingerLeft) obstructed = false
   }
 
-  const insideRig = (target: EventTarget | null, host = rigHost): target is Element =>
-    target instanceof Element && host?.contains(target) === true
+  const insideRig = (target: EventTarget | null): target is Element =>
+    target instanceof Element && rigHost?.contains(target) === true
 
   const handToScene = (event: PointerEvent) => {
     if (!latest || !(event.target instanceof Element)) return
@@ -375,6 +418,7 @@ export function createSurfaceRoute(): SurfaceRouteController {
   const onClick = (event: MouseEvent) => {
     if (!event.isTrusted || event.detail === 0) return
     uncoverAtGestureEnd(event)
+    if (!(event instanceof PointerEvent) || event.pointerId === relayedPress) relayedPress = null
     if (tapForScene === null) return
     if (event instanceof PointerEvent && event.pointerId !== tapForScene) return
     tapForScene = null
@@ -400,6 +444,8 @@ export function createSurfaceRoute(): SurfaceRouteController {
       window.removeEventListener('click', onClick, true)
       document.removeEventListener('click', swallowClickForScene, true)
       obstructed = false
+      underPage = false
+      relayedPress = null
       pressesForScene.clear()
       tapForScene = null
       clickForScene = null

@@ -177,6 +177,7 @@ describe('a scene mesh in front of the Surface', () => {
       element: () => root,
       radii: () => [0, 0, 0, 0],
       size: () => [CONTENT_W, CONTENT_H],
+      canvas: () => glCanvas,
     })
     expect(route.step(step({ pointer: CENTER }), duties).to).toBe('relay')
     const relayHits: number[] = []

@@ -72,3 +72,10 @@ export function presentsUnitPlane(
     owned.index === geometry.index && owned.indexVersion === geometry.index?.version &&
     owned.start === geometry.drawRange.start && owned.count === geometry.drawRange.count
 }
+
+/** Does the material take hits from both faces? */
+export function materialIsDoubleSided(mesh: THREE.Mesh): boolean {
+  const material = mesh.material
+  if (Array.isArray(material)) return material.some((one) => one.side !== THREE.FrontSide)
+  return material.side !== THREE.FrontSide
+}

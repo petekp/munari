@@ -35,7 +35,7 @@ export interface OcclusionCanvas {
 
 const surfaces = new WeakMap<THREE.Object3D, () => OcclusionCanvas>()
 
-/** Count `mesh` as a Surface: it never blocks, and its descendants never block it. */
+/** Count `mesh` as a Surface: `surfaceOverlap.ts` ranks it, and its descendants never block it. */
 export function markSurfaceMesh(mesh: THREE.Object3D, canvas: () => OcclusionCanvas): () => void {
   surfaces.set(mesh, canvas)
   return () => {
@@ -56,6 +56,17 @@ const TIE = 1e-4
 // view turns the ray by about 2e-4 rad. 1e-9 accepts the first and never the
 // second.
 const SAME_RAY = 1e-9
+
+/** Is a hit at `distance` strictly nearer than one at `than`, beyond a tie? */
+export function isCloser(distance: number, than: number): boolean {
+  return distance < than * (1 - TIE)
+}
+
+/** Is `object` on the pointer layers of the canvas that `surface` draws in? */
+export function onPointerLayers(surface: THREE.Object3D, object: THREE.Object3D): boolean {
+  const canvas = surfaces.get(surface)?.()
+  return !canvas || canvas.raycaster.layers.test(object.layers)
+}
 
 interface Blocker {
   readonly distance: number
@@ -155,7 +166,7 @@ function collect(object: THREE.Object3D, raycaster: THREE.Raycaster, out: Blocke
   for (const child of object.children) collect(child, raycaster, out)
 }
 
-function sceneRoot(object: THREE.Object3D): THREE.Object3D {
+export function sceneRoot(object: THREE.Object3D): THREE.Object3D {
   let root = object
   while (root.parent) root = root.parent
   return root
