@@ -23,7 +23,7 @@ an ancestor transitions. `GPT_FAULT=static-reach`, `shrink-hold`, `overshoot`
 and `custom` each break one part of the reach, which must fail those cases.
 Its method and limits open `transitions.mjs`, and
 `transitionFaults.mjs` lists each `GPT_FAULT`. CI runs it in the
-knobs-pad-input-regions job, then runs its `reverse-still` fault on snapDOM.
+knobs-pad job, then runs its `reverse-still` fault on snapDOM.
 
 `npm run probe:chrome-measure-cost` prices `measureSurfaceChrome` on a card
 at rest, during a box-shadow transition, an overshooting one, and a

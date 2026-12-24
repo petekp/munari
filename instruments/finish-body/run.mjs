@@ -27,7 +27,7 @@
 // cards, or a lit body that drifts toward the ground color without matching it.
 //
 // Ownership: the lab's finish-demo scene owns the page; this probe owns the
-// recording and its judgment. CI runs it in the gpu-gates job (README.md).
+// recording and its judgment. CI runs it in the gpu-bake job (README.md).
 import { fileURLToPath } from 'node:url'
 import path from 'node:path'
 
