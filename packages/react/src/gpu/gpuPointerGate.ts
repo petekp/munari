@@ -17,6 +17,7 @@ import {
   isRelayed,
   lastPointerPlace,
   pointerSampleOf,
+  relay,
   releasedSample,
   seedActiveFromPage,
   seedHoverFromPage,
@@ -37,6 +38,8 @@ import { onPressLost } from '../primitives/lostPress'
 interface Claim {
   readonly surface: RegisteredSurface
   readonly down: ForwardPointerSample
+  /** The element that heard the `pointerdown`. */
+  pressed: Element | null
 }
 
 export interface GpuPointerGateHandle {
@@ -127,7 +130,7 @@ export function installPointerGate(
     sample: ForwardPointerSample,
   ) => {
     const el = surface.element()
-    if (el) forwardPointer(el, u, v, kind, sample)
+    return el ? forwardPointer(el, u, v, kind, sample) : null
   }
 
   const clearOtherSeededHovers = (keepSurface: RegisteredSurface | null) => {
@@ -164,6 +167,18 @@ export function installPointerGate(
     claims.clear()
     for (const { surface, down } of lost) cancelRelayedPress(surface, releasedSample(down))
     clearHoveredSurface()
+  }
+
+  // A canvas ends inside React's commit, when React's handlers hear no event, so the content hears the cancel just
+  // after it. By then the content is back on the page, and that return has cleared its twins.
+  const cancelClaimsAfterCommit = () => {
+    const lost = [...claims.values()]
+    claims.clear()
+    queueMicrotask(() => {
+      for (const { pressed, down } of lost) {
+        if (pressed) relay(pressed, new PointerEvent('pointercancel', { ...releasedSample(down), bubbles: true }))
+      }
+    })
   }
 
   const nativeRoutes = createGpuNativeRouteManager(host, canvas, {
@@ -311,13 +326,14 @@ export function installPointerGate(
     if (coveredNativeTarget && e.target instanceof Element && e.target.hasPointerCapture(e.pointerId)) {
       e.target.releasePointerCapture(e.pointerId)
     }
-    claims.set(e.pointerId, { surface: hitResult.surface, down: pointerSampleOf(e) })
+    const claim: Claim = { surface: hitResult.surface, down: pointerSampleOf(e), pressed: null }
+    claims.set(e.pointerId, claim)
     setSolid(true)
     suppressedClick = { x: e.clientX, y: e.clientY, until: performance.now() + 1000 }
     e.preventDefault()
     e.stopImmediatePropagation()
     hovered = hitResult.surface
-    deliverSample(hitResult.surface, hitResult.hit.u, hitResult.hit.v, 'down', pointerSampleOf(e))
+    claim.pressed = deliverSample(claim.surface, hitResult.hit.u, hitResult.hit.v, 'down', claim.down)?.target ?? null
     updateCanvasCursor(canvas, hitResult)
   }
 
@@ -383,6 +399,7 @@ export function installPointerGate(
     syncHover,
     dispose() {
       stopLost()
+      cancelClaimsAfterCommit()
       nativeRoutes.dispose()
       document.removeEventListener('pointermove', onMove, true)
       document.removeEventListener('pointerdown', onDown, true)

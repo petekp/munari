@@ -13,7 +13,7 @@
 - On `/gpu`, switching tabs during a press on content with
   `pointerRoute="relay"` left the content pressed, and the next click on the page
   beneath the canvas was lost. The content now gets a `pointercancel`, as on
-  three.js.
+  three.js. It gets one too when the canvas unmounts during the press.
 - On both bindings, content with `pointerRoute="auto"` kept `data-active` after
   a tab switch during a press. It now clears.
 
