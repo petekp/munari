@@ -3,6 +3,7 @@ import { useLatest } from './useLatest'
 import { useThree } from '@react-three/fiber'
 import * as THREE from 'three'
 import { isRelayed, lastPointerPlace } from '@munari/core'
+import { onPressLost } from './lostPress'
 import { CANVAS_KEPT_FOR_TAP_MS, followTap } from './tapWait'
 
 export interface CanvasPointerGateProps {
@@ -353,10 +354,6 @@ export function CanvasPointerGate({ isTarget }: CanvasPointerGateProps) {
       suppressedClick = null
     }
 
-    const onVisibility = () => {
-      if (document.visibilityState === 'hidden') cancelClaims()
-    }
-
     document.addEventListener('pointerover', arm, true)
     document.addEventListener('pointermove', arm, true)
     document.addEventListener('pointerdown', onDown, true)
@@ -364,8 +361,7 @@ export function CanvasPointerGate({ isTarget }: CanvasPointerGateProps) {
     document.addEventListener('pointerup', onClaimed, true)
     document.addEventListener('pointercancel', onClaimed, true)
     document.addEventListener('click', onClick, true)
-    document.addEventListener('visibilitychange', onVisibility)
-    window.addEventListener('blur', cancelClaims)
+    const stopLost = onPressLost(cancelClaims)
     return () => {
       document.removeEventListener('pointerover', arm, true)
       document.removeEventListener('pointermove', arm, true)
@@ -374,8 +370,7 @@ export function CanvasPointerGate({ isTarget }: CanvasPointerGateProps) {
       document.removeEventListener('pointerup', onClaimed, true)
       document.removeEventListener('pointercancel', onClaimed, true)
       document.removeEventListener('click', onClick, true)
-      document.removeEventListener('visibilitychange', onVisibility)
-      window.removeEventListener('blur', cancelClaims)
+      stopLost()
       if (clearTargetCacheFrame) cancelAnimationFrame(clearTargetCacheFrame)
       cancelClaims()
       canvas.style.pointerEvents = priorPointerEvents

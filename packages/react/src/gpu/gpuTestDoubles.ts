@@ -1,5 +1,6 @@
 import type { CachedPipelines, GpuRenderer } from './gpuGeometry'
 import type { GpuMaterial, GpuPassReceipt } from './gpuDrawTypes'
+import type { RegisteredSurface } from './host'
 import type { MaterialManifest } from './manifest'
 
 export function asGpu<T>(partial: Partial<T>): T {
@@ -249,4 +250,52 @@ export function makeWatchedVideo(width = 640, height = 360): WatchedVideo {
 export function drawOnce(mat: GpuMaterial) {
   const pipeline = mat.pipelineFor(true)
   return { pipeline, groups: mat.extraBindGroups?.() ?? [] }
+}
+export function makeTestSurface(
+  overrides: Partial<RegisteredSurface> & { readonly element: () => HTMLElement },
+): RegisteredSurface {
+  const identity = () => new Float32Array([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1])
+  const stubBuf = asGpu<GPUBuffer>({})
+  const stubGeo = {
+    positions: new Float32Array([-50, -50, 0, 50, -50, 0, 50, 50, 0, -50, 50, 0]),
+    uvs: new Float32Array([0, 0, 1, 0, 1, 1, 0, 1]),
+    indices: new Uint32Array([0, 1, 2, 0, 2, 3]),
+    vertexCount: 4,
+    indexCount: 6,
+    posBuffer: stubBuf,
+    uvBuffer: stubBuf,
+    indexBuffer: stubBuf,
+    extraBuffers: new Map(),
+    bounds: { minX: -50, minY: -50, minZ: 0, maxX: 50, maxY: 50, maxZ: 0 },
+    deformed: false,
+    positionsVersion: 0,
+    updatePositions() {},
+    setExtraAttribute() {},
+    dispose() {},
+  }
+  return {
+    id: 's1',
+    pointerEvents: () => 'geometry',
+    pointerRoute: () => 'relay',
+    exclusive: () => true,
+    deformed: () => false,
+    hears: () => true,
+    observesKeyLight: () => false,
+    sourceHost: () => null,
+    captureRoot: overrides.element,
+    pageEl: () => null,
+    placeEl: () => null,
+    size: () => [100, 100],
+    radii: () => [0, 0, 0, 0],
+    geometry: () => stubGeo,
+    worldMat: identity,
+    invWorldMat: identity,
+    onRendererLost() {},
+    drawsInScene: () => false,
+    hasSamplers: () => false,
+    submitted() {},
+    upload: () => null,
+    tick: () => null,
+    ...overrides,
+  }
 }

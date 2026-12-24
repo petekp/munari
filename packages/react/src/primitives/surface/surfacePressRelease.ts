@@ -19,6 +19,7 @@
 import { useCallback, useEffect, useRef, type RefObject } from 'react'
 import { forwardPointer, pointerSampleOf, releasedSample, type ForwardPointerSample } from '@munari/core'
 import type { CameraControls } from '../cameraControls'
+import { onPressLost } from '../lostPress'
 
 /** Returns whether a pointer may press the content: one other pointer still down refuses it, and a press that has ended does not. */
 export function useSurfacePressRelease(
@@ -61,19 +62,13 @@ export function useSurfacePressRelease(
       closeEndedRef.current = closeEnded
       pendingEnd = window.setTimeout(closeEnded, 0)
     }
-    const onBlur = () => cancelActive()
-    const onVisibility = () => {
-      if (document.visibilityState === 'hidden') cancelActive()
-    }
     document.addEventListener('pointerup', onEnd, true)
     document.addEventListener('pointercancel', onEnd, true)
-    window.addEventListener('blur', onBlur)
-    document.addEventListener('visibilitychange', onVisibility)
+    const stopLost = onPressLost(() => cancelActive())
     return () => {
       document.removeEventListener('pointerup', onEnd, true)
       document.removeEventListener('pointercancel', onEnd, true)
-      window.removeEventListener('blur', onBlur)
-      document.removeEventListener('visibilitychange', onVisibility)
+      stopLost()
       if (pendingEnd) window.clearTimeout(pendingEnd)
       closeEndedRef.current = null
       cancelActive()

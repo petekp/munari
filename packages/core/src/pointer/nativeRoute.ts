@@ -227,6 +227,18 @@ export function createNativePointerRig(
     active = null
   }
 
+  // The window can lose focus, or the page be hidden, while the button is down.
+  // The release then lands elsewhere. Chrome drops `:active` on a tab switch and
+  // sends no pointercancel, and the twin outlived it (Chrome 159, 2026-12-23).
+  const onLost = () => {
+    if (!active) return
+    swapChainAttr(root, active.target, null, ACTIVE_ATTR)
+    active = null
+  }
+  const onVisibility = () => {
+    if (root.ownerDocument.visibilityState === 'hidden') onLost()
+  }
+
   const listen = (on: boolean) => {
     const doc = root.ownerDocument
     if (on) {
@@ -238,6 +250,8 @@ export function createNativePointerRig(
       // over the page never fires pointerup on the root at all.
       doc.addEventListener('pointerup', onRelease, true)
       doc.addEventListener('pointercancel', onRelease, true)
+      doc.addEventListener('visibilitychange', onVisibility)
+      doc.defaultView?.addEventListener('blur', onLost)
       return
     }
     root.removeEventListener('pointerover', onOver)
@@ -245,6 +259,8 @@ export function createNativePointerRig(
     root.removeEventListener('pointerdown', onDown)
     doc.removeEventListener('pointerup', onRelease, true)
     doc.removeEventListener('pointercancel', onRelease, true)
+    doc.removeEventListener('visibilitychange', onVisibility)
+    doc.defaultView?.removeEventListener('blur', onLost)
   }
 
   return {

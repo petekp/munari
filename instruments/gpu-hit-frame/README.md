@@ -3,7 +3,7 @@
 Probe: whether a click on a moving `/gpu` Surface hits the mesh of a frame
 that is not on screen yet. `npm run probe:gpu-hit-frame`.
 
-The pointer gate (`packages/react/src/gpu/gpuPointerGate.ts`) raycasts the
+The pointer gate (`packages/react/src/gpu/gpuSurfaceHit.ts`) raycasts the
 CPU mesh that the latest `onFrame` deformed. A canvas may keep two
 submitted frames unfinished on the GPU (decisions.md #116), so during motion
 a press can land on geometry one or two frames ahead of the pixels.

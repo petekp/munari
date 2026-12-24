@@ -14,7 +14,7 @@ import { mat4FromPositionEulerScale, mat4Invert, mat4Multiply, mat4PerspectiveZe
 import { computeScrollWindow, type CanvasScrollState } from './scrollWindow'
 import { hostInternals, type GpuHost, type RegisteredSurface, type SurfaceFrame } from './host'
 import { FRAME_KEY_BRIGHTNESS, resolveFrameContext } from './gpuGeometry'
-import { surfaceDrawOrderFor } from './gpuPointerGate'
+import { surfaceDrawOrderFor } from './gpuSurfaceHit'
 import { recordPageHolds } from './surfaceLanding'
 import type { GpuRenderer } from './webgpu'
 

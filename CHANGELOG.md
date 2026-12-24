@@ -10,6 +10,12 @@
   mounted, Munari adds selectors to those rules in memory, so DevTools shows them
   longer. A stylesheet from another origin needs CORS headers, and development
   warns when one has none.
+- On `/gpu`, switching tabs during a press on content with
+  `pointerRoute="relay"` left the content pressed, and the next click on the page
+  beneath the canvas was lost. The content now gets a `pointercancel`, as on
+  three.js.
+- On both bindings, content with `pointerRoute="auto"` kept `data-active` after
+  a tab switch during a press. It now clears.
 
 ## 0.9.0 — 2026-12-23
 

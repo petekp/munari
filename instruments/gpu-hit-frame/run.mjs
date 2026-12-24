@@ -1,7 +1,7 @@
 // gpu-hit-frame probe — whether a /gpu click hits the mesh of a frame that is
 // not on screen yet.
 //
-// The law under test: the pointer gate (gpuPointerGate.ts) raycasts the CPU
+// The law under test: the pointer gate (gpuSurfaceHit.ts) raycasts the CPU
 // mesh that the latest onFrame deformed, while a canvas may keep up to two
 // submitted frames unfinished on the GPU (decisions.md #116). During motion a
 // press can then land on geometry one or two frames ahead of the pixels.
@@ -41,7 +41,7 @@
 //
 // Ownership: this file drives and records. gpu-studio's handle owns the lens
 // state and the row a lens draws at a client y (fisheyeRowAt). The gate's
-// hit testing is gpuPointerGate.ts; this probe reads it and changes nothing.
+// hit testing is gpuSurfaceHit.ts; this probe reads it and changes nothing.
 //
 // Run: npm run probe:gpu-hit-frame. TRIALS (default 100) per CPU throttle
 // rate; THROTTLES (default "1,4"); HIT_FRAME_OUT writes every trial as JSON,

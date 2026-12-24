@@ -52,7 +52,7 @@ five things that work today:
 4. Hit testing. `surfaceHitRegion.ts` checks the corner distance only when
    the Surface is rounded. A square Surface with a grown plane would accept
    hits outside the element and relay points outside its rect. `/gpu` checks
-   the 0–1 bounds first (`gpuPointerGate.ts`), and Three does not.
+   the 0–1 bounds first (`gpuSurfaceHit.ts`), and Three does not.
 5. Output space. Material paths end in raw Three output, in
    `premultipliedOutput` or in `encodedOutput` after the finish's roll-off.
    One compositing formula gives different edge pixels in each, and chrome
