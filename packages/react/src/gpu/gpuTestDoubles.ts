@@ -1,3 +1,4 @@
+import type { CaptureEngine } from '@munari/core'
 import type { CachedPipelines, GpuRenderer } from './gpuGeometry'
 import type { GpuMaterial, GpuPassReceipt } from './gpuDrawTypes'
 import type { RegisteredSurface } from './host'
@@ -6,6 +7,19 @@ import type { MaterialManifest } from './manifest'
 export function asGpu<T>(partial: Partial<T>): T {
   // SAFETY: test double implements only the WebGPU members exercised by the dynamic texture and video copy tests.
   return partial as T
+}
+
+export function boxAtStyleOffsets(this: HTMLElement): DOMRect {
+  return new DOMRect(Number.parseFloat(this.style.left) || 0, Number.parseFloat(this.style.top) || 0, 0, 0)
+}
+
+export const nativeCapture: CaptureEngine = {
+  name: 'html-in-canvas',
+  native: true,
+  honorsSurfaceLive: true,
+  available: () => true,
+  refusal: 'unused',
+  createSource: () => { throw new Error('unused') },
 }
 
 interface StubRendererOptions {

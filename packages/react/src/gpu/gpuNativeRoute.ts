@@ -65,6 +65,8 @@ export interface GpuNativeRouteManager {
   readonly stepAll: (step: NativeRouteStep) => void
   readonly relays: (surface: RegisteredSurface) => boolean
   readonly relayCoveredPress: (target: EventTarget | null, surface: RegisteredSurface) => boolean
+  /** Relays a lifted Surface whose host the page covers at a client point; false when it already has the pointer. */
+  readonly relayUnderPage: (surface: RegisteredSurface, x: number, y: number) => boolean
   readonly dispose: () => void
 }
 
@@ -183,6 +185,18 @@ export function createGpuNativeRouteManager(
     return slot
   }
 
+  // The host cannot leave the stacking context its slot makes, so a later
+  // slot's content can take the pointer from a Surface drawn in front of it.
+  // The canvas, when armed, takes the pointer from both. Page chrome above the
+  // canvas keeps it, and so does a point the lifted host does not reach.
+  const pageCoversHost = (hostEl: HTMLElement, x: number, y: number): boolean => {
+    const standing = canvas.style.pointerEvents
+    canvas.style.pointerEvents = 'auto'
+    const [first, second, ...below] = canvas.ownerDocument.elementsFromPoint(x, y)
+    canvas.style.pointerEvents = standing
+    return first === canvas && second !== undefined && !hostEl.contains(second) && below.some((el) => hostEl.contains(el))
+  }
+
   /** Ride the frame's pose; true when this lift left the renderer canvas over the content. */
   const ride = (slot: NativeRouteSlot, hostEl: HTMLElement, rootEl: HTMLElement, space: DOMMatrix, lifting: boolean) => {
     const rig = ensureRig(slot, hostEl, rootEl)
@@ -282,6 +296,12 @@ export function createGpuNativeRouteManager(
         return true
       }
       return false
+    },
+    relayUnderPage(surface, x, y) {
+      const slot = slots.get(surface.id)
+      if (slot?.route !== 'native' || !slot.hostEl || !pageCoversHost(slot.hostEl, x, y)) return false
+      parkForRelay(slot)
+      return true
     },
     dispose() {
       for (const slot of slots.values()) teardownSlot(slot)

@@ -113,6 +113,8 @@ export function installPointerGate(
   const claims = new Map<number, Claim>()
   let hovered: RegisteredSurface | null = null
   let lastHover: { readonly surface: RegisteredSurface; readonly u: number; readonly v: number } | null = null
+  // The Surface that relays because the page covers its lifted host at the pointer, until the pointer leaves it.
+  let underPage: RegisteredSurface | null = null
   let suppressedClick: { readonly x: number; readonly y: number; readonly until: number } | null = null
 
   const setSolid = (solid: boolean) => {
@@ -212,6 +214,18 @@ export function installPointerGate(
       if (pageNode && place && place.sample.buttons === 0) bridgeHover(pageNode, place.x, place.y)
     },
   }, pointerMode === 'surfaces')
+  const hitAtPointer = (x: number, y: number) => {
+    const result = raycastSurfaces(host, x, y)
+    if (claims.size === 0 && result?.surface !== underPage) underPage = null
+    return result
+  }
+  const hostTakes = (surface: RegisteredSurface, target: EventTarget | null): boolean =>
+    target instanceof Node && surface.sourceHost()?.contains(target) === true
+  const relayUnderPage = (surface: RegisteredSurface, x: number, y: number, sample: { readonly pointerType: string }): boolean => {
+    if (!nativeRoutes.relayUnderPage(surface, x, y)) return false
+    if (canHover(sample)) underPage = surface
+    return true
+  }
   const relayHit = (x: number, y: number) => {
     const result = raycastSurfaces(host, x, y)
     return result && nativeRoutes.relays(result.surface) ? result : null
@@ -259,7 +273,13 @@ export function installPointerGate(
   const onMove = (e: PointerEvent) => {
     if (!e.isTrusted) return
     const claimed = claims.get(e.pointerId)?.surface
-    const hitResult = relayHit(e.clientX, e.clientY)
+    const relayedUnderPage = underPage
+    const pointed = hitAtPointer(e.clientX, e.clientY)
+    const hasLeftUnderPage = relayedUnderPage !== null && underPage === null
+    if (hasLeftUnderPage) syncHover()
+    const mayHover = !claimed && e.buttons === 0 && canHover(e)
+    if (pointed && mayHover && !hostTakes(pointed.surface, e.target)) relayUnderPage(pointed.surface, e.clientX, e.clientY, e)
+    const hitResult = pointed && nativeRoutes.relays(pointed.surface) ? pointed : null
     if (claimed) {
       setSolid(true)
       if (hitResult && hitResult.surface === claimed) {
@@ -278,21 +298,23 @@ export function installPointerGate(
     let sampledPlace: PointerPlace | null = null
     let sampledHit: SurfaceHitResult | null = null
     let canShareHit: boolean | undefined
+    let routeChanged = false
     nativeRoutes.stepAll({
       isUnobstructed(surface) {
         for (const claimed of claims.values()) if (claimed.surface === surface) return false
         const place = lastPointerPlace()
         if (!place) return true
-        if (sampledPlace === place) return !sampledHit || sampledHit.surface === surface
-        const hit = raycastSurfaces(host, place.x, place.y)
+        if (sampledPlace === place) return !sampledHit || (sampledHit.surface === surface && surface !== underPage)
+        const hit = hitAtPointer(place.x, place.y)
         canShareHit ??= !hasContentHitMask(host)
         if (canShareHit) {
           sampledPlace = place
           sampledHit = hit
         }
-        return !hit || hit.surface === surface
+        return !hit || (hit.surface === surface && surface !== underPage)
       },
       invalidateHit() {
+        routeChanged = true
         sampledPlace = null
         canShareHit = undefined
       },
@@ -305,6 +327,11 @@ export function installPointerGate(
       applyHoverHit(null, place.sample, false)
       return
     }
+    const mayHover = place.sample.buttons === 0 && canHover(place.sample)
+    if (routeChanged && mayHover) {
+      const pointed = hitAtPointer(place.x, place.y)
+      if (pointed) relayUnderPage(pointed.surface, place.x, place.y, place.sample)
+    }
     const hitResult = relayHit(place.x, place.y)
     const topmostHit = hitResult && canvasIsTopmostAt(canvas, place.x, place.y) ? hitResult : null
     applyHoverHit(topmostHit, place.sample, false)
@@ -313,7 +340,10 @@ export function installPointerGate(
   const onDown = (e: PointerEvent) => {
     if (!e.isTrusted) return
     const hitResult = raycastSurfaces(host, e.clientX, e.clientY)
-    const coveredNativeTarget = hitResult !== null && nativeRoutes.relayCoveredPress(e.target, hitResult.surface)
+    const isUnderPage = hitResult !== null && !hostTakes(hitResult.surface, e.target) &&
+      relayUnderPage(hitResult.surface, e.clientX, e.clientY, e)
+    const aimedAtCoveredHost = hitResult !== null && nativeRoutes.relayCoveredPress(e.target, hitResult.surface)
+    const coveredNativeTarget = isUnderPage || aimedAtCoveredHost
     const hearsRelay = hitResult !== null && (coveredNativeTarget || (
       nativeRoutes.relays(hitResult.surface) && canvasIsTopmostAt(canvas, e.clientX, e.clientY)
     ))
