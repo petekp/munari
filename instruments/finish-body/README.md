@@ -46,4 +46,4 @@ types into a field, and checks each result in the DOM.
 
 The band covers one edge of one card, so text and other cards are not judged.
 `FINISH_BODY_ENGINES=auto` or `snapdom` runs one engine. CI runs this probe
-in the `gpu-gates` job.
+in the `gpu-bake` job.

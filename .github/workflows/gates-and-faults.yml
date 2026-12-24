@@ -29,6 +29,7 @@ concurrency:
 # runs come near it.
 env:
   PINNED_CHROME_VERSION: 159.0.8154.107
+  STRICT_CAPABILITY: '1'
 
 jobs:
   # Browser gates are sequential on purpose. Each launches a real Chrome;
@@ -40,16 +41,17 @@ jobs:
   browser-gates:
     runs-on: ubuntu-latest
     timeout-minutes: 41
-    env:
-      STRICT_CAPABILITY: '1'
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - &checkout
+        uses: actions/checkout@v4
+      - &setup-node
+        uses: actions/setup-node@v4
         with:
           node-version: 24
           cache: npm
       - run: npm ci
-      - name: Install the pinned Chrome
+      - &pinned-chrome
+        name: Install the pinned Chrome
         id: setup
         uses: ./.github/actions/pinned-chrome
       - name: gate:frame-surface
@@ -97,35 +99,11 @@ jobs:
       - name: gate:fault -- chrome-over-canvas gpu-canvas-always-topmost
         if: *after-setup
         run: node instruments/ci/attempts.mjs --once --minutes 10 -- npm run gate:fault -- chrome-over-canvas gpu-canvas-always-topmost
-      - name: gate:shaders
-        if: *after-setup
-        run: node instruments/ci/attempts.mjs -- npm run gate:shaders
       - name: probe:api-composition-check (placed-parts)
         if: *after-setup
         run: node instruments/ci/attempts.mjs --name "probe:api-composition-check API_CASES=placed-parts" -- npm run probe:api-composition-check
         env:
           API_CASES: placed-parts
-      - name: gate:stress-page
-        if: *after-setup
-        run: node instruments/ci/attempts.mjs --minutes 10 -- npm run gate:stress-page
-      - name: gate:fault -- stress-page landing-keeps-scene
-        if: *after-setup
-        run: node instruments/ci/attempts.mjs --once --minutes 10 -- npm run gate:fault -- stress-page landing-keeps-scene
-      - name: gate:fault -- stress-page extra-attributes-replace-plane
-        if: *after-setup
-        run: node instruments/ci/attempts.mjs --once --minutes 10 -- npm run gate:fault -- stress-page extra-attributes-replace-plane
-      - name: gate:fault -- stress-page finish-version-bump
-        if: *after-setup
-        run: node instruments/ci/attempts.mjs --once --minutes 10 -- npm run gate:fault -- stress-page finish-version-bump
-      - name: gate:fault -- stress-page unset-attribute-draws
-        if: *after-setup
-        run: node instruments/ci/attempts.mjs --once --minutes 10 -- npm run gate:fault -- stress-page unset-attribute-draws
-      - name: gate:fault -- stress-page short-attribute-draws
-        if: *after-setup
-        run: node instruments/ci/attempts.mjs --once --minutes 10 -- npm run gate:fault -- stress-page short-attribute-draws
-      - name: gate:fault -- stress-page frame-left-undrawn
-        if: *after-setup
-        run: node instruments/ci/attempts.mjs --once --minutes 10 -- npm run gate:fault -- stress-page frame-left-undrawn
       # Launches its own Chrome with --disable-features=CanvasDrawElement.
       # It can share this job because each gate launches a fresh browser.
       # Last because it walks five scenes.
@@ -164,27 +142,53 @@ jobs:
           if-no-files-found: ignore
           retention-days: 14
 
+  browser-pages:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - *checkout
+      - *setup-node
+      - run: npm ci
+      - *pinned-chrome
+      - name: gate:shaders
+        if: *after-setup
+        run: node instruments/ci/attempts.mjs -- npm run gate:shaders
+      - name: gate:stress-page
+        if: *after-setup
+        run: node instruments/ci/attempts.mjs --minutes 10 -- npm run gate:stress-page
+      - name: gate:fault -- stress-page landing-keeps-scene
+        if: *after-setup
+        run: node instruments/ci/attempts.mjs --once --minutes 10 -- npm run gate:fault -- stress-page landing-keeps-scene
+      - name: gate:fault -- stress-page extra-attributes-replace-plane
+        if: *after-setup
+        run: node instruments/ci/attempts.mjs --once --minutes 10 -- npm run gate:fault -- stress-page extra-attributes-replace-plane
+      - name: gate:fault -- stress-page finish-version-bump
+        if: *after-setup
+        run: node instruments/ci/attempts.mjs --once --minutes 10 -- npm run gate:fault -- stress-page finish-version-bump
+      - name: gate:fault -- stress-page unset-attribute-draws
+        if: *after-setup
+        run: node instruments/ci/attempts.mjs --once --minutes 10 -- npm run gate:fault -- stress-page unset-attribute-draws
+      - name: gate:fault -- stress-page short-attribute-draws
+        if: *after-setup
+        run: node instruments/ci/attempts.mjs --once --minutes 10 -- npm run gate:fault -- stress-page short-attribute-draws
+      - name: gate:fault -- stress-page frame-left-undrawn
+        if: *after-setup
+        run: node instruments/ci/attempts.mjs --once --minutes 10 -- npm run gate:fault -- stress-page frame-left-undrawn
+      - *upload-gate-results
+
   # gate:genie-duplicate records the genie restore and a title-bar drag with
   # BeginFrame control, as gate:genie-shadow does. It gets its own runner
   # beside browser-gates, so it does not lengthen that job.
-  # The runner then runs three of gpu-gates' gates under a deliberate fault
-  # each must catch (instruments/README.md), here so they do not lengthen
-  # gpu-gates.
+  # The runner then runs a fault each of three checks that run in other jobs
+  # (instruments/README.md), here so they do not lengthen those jobs.
   genie-duplicate:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
-    env:
-      STRICT_CAPABILITY: '1'
+    timeout-minutes: 25
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 24
-          cache: npm
+      - *checkout
+      - *setup-node
       - run: npm ci
-      - name: Install the pinned Chrome
-        id: setup
-        uses: ./.github/actions/pinned-chrome
+      - *pinned-chrome
       - name: gate:genie-duplicate
         if: *after-setup
         run: node instruments/ci/attempts.mjs -- npm run gate:genie-duplicate
@@ -194,6 +198,9 @@ jobs:
       - name: gate:fault -- finish-body missing-last
         if: *after-setup
         run: node instruments/ci/attempts.mjs --once --minutes 10 -- npm run gate:fault -- finish-body missing-last
+      - name: gate:input-regions
+        if: *after-setup
+        run: node instruments/ci/attempts.mjs -- npm run gate:input-regions
       - run: npm run build
         id: build
         if: *after-setup
@@ -204,22 +211,15 @@ jobs:
 
   # probe:api-regressions runs in three Chrome profiles: HTML-in-canvas,
   # snapDOM, and no capture engine. gate:lab-interactions runs only its Flight
-  # part here, and gpu-gates runs the rest (lab-interactions/parts.mjs).
+  # part here, and gpu-lab runs the rest (lab-interactions/parts.mjs).
   api-regressions:
     runs-on: ubuntu-latest
     timeout-minutes: 22
-    env:
-      STRICT_CAPABILITY: '1'
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 24
-          cache: npm
+      - *checkout
+      - *setup-node
       - run: npm ci
-      - name: Install the pinned Chrome
-        id: setup
-        uses: ./.github/actions/pinned-chrome
+      - *pinned-chrome
       - name: probe:api-regressions
         run: node instruments/ci/attempts.mjs --minutes 10 -- npm run probe:api-regressions
       - name: gate:fault -- api-regressions svg-window-handlers
@@ -262,25 +262,17 @@ jobs:
           LAB_PART: flight
       - *upload-gate-results
 
-  # The Knobs resize sweep, then the GPU pad transitions, one of their
-  # deliberate faults (instruments/README.md) and the input regions, on a
-  # runner of their own that starts with the others. Knobs runs first, on a
-  # fresh runner.
-  knobs-pad-input-regions:
+  # The Knobs resize sweep, then the GPU pad transitions and one of their
+  # deliberate faults (instruments/README.md), on a runner of their own that
+  # starts with the others. Knobs runs first, on a fresh runner.
+  knobs-pad:
     runs-on: ubuntu-latest
     timeout-minutes: 30
-    env:
-      STRICT_CAPABILITY: '1'
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 24
-          cache: npm
+      - *checkout
+      - *setup-node
       - run: npm ci
-      - name: Install the pinned Chrome
-        id: setup
-        uses: ./.github/actions/pinned-chrome
+      - *pinned-chrome
       - name: gate:knobs-resize
         if: *after-setup
         run: node instruments/ci/attempts.mjs -- npm run gate:knobs-resize
@@ -290,31 +282,21 @@ jobs:
       - name: gate:fault -- gpu-pad-transitions reverse-still
         if: *after-setup
         run: node instruments/ci/attempts.mjs --once --minutes 10 -- npm run gate:fault -- gpu-pad-transitions reverse-still
-      - name: gate:input-regions
-        if: *after-setup
-        run: node instruments/ci/attempts.mjs -- npm run gate:input-regions
       - *upload-gate-results
 
-  # Every gate:gpu fault and every tweak panel fault, in two shards. Each
+  # Every gate:gpu fault and every tweak panel fault, in four shards. Each
   # shard runner runs each fault once and records it.
   gpu-faults:
     runs-on: ubuntu-latest
     timeout-minutes: 32
     strategy:
       matrix:
-        shard: [1/2, 2/2]
-    env:
-      STRICT_CAPABILITY: '1'
+        shard: [1/4, 2/4, 3/4, 4/4]
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 24
-          cache: npm
+      - *checkout
+      - *setup-node
       - run: npm ci
-      - name: Install the pinned Chrome
-        id: setup
-        uses: ./.github/actions/pinned-chrome
+      - *pinned-chrome
       - name: gate:gpu-faults ${{ matrix.shard }}
         run: npm run gate:gpu-faults -- ${{ matrix.shard }}
         timeout-minutes: 25
@@ -327,19 +309,12 @@ jobs:
   gpu-gates:
     runs-on: ubuntu-latest
     timeout-minutes: 57
-    env:
-      STRICT_CAPABILITY: '1'
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 24
-          cache: npm
+      - *checkout
+      - *setup-node
       - run: npm ci
       - run: npm run build
-      - name: Install the pinned Chrome
-        id: setup
-        uses: ./.github/actions/pinned-chrome
+      - *pinned-chrome
       - name: gate:gpu
         if: *after-setup
         run: node instruments/ci/attempts.mjs -- npm run gate:gpu
@@ -352,9 +327,6 @@ jobs:
       - name: gate:gpu-wave2
         if: *after-setup
         run: node instruments/ci/attempts.mjs -- npm run gate:gpu-wave2
-      - name: gate:gpu-wave3
-        if: *after-setup
-        run: node instruments/ci/attempts.mjs -- npm run gate:gpu-wave3
       - name: gate:gpu-film
         if: *after-setup
         run: node instruments/ci/attempts.mjs -- npm run gate:gpu-film
@@ -364,14 +336,17 @@ jobs:
       - name: probe:hold-object-keys
         if: *after-setup
         run: node instruments/ci/attempts.mjs -- npm run probe:hold-object-keys
-      - name: gate:gpu-scroll-sync
-        if: *after-setup
-        run: node instruments/ci/attempts.mjs -- npm run gate:gpu-scroll-sync
-      - name: gate:lab-interactions (rest)
-        if: *after-setup
-        run: node instruments/ci/attempts.mjs --name "gate:lab-interactions LAB_PART=rest" -- npm run gate:lab-interactions
-        env:
-          LAB_PART: rest
+      - *upload-gate-results
+
+  gpu-bake:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - *checkout
+      - *setup-node
+      - run: npm ci
+      - run: npm run build
+      - *pinned-chrome
       - name: probe:finish-body
         if: *after-setup
         run: node instruments/ci/attempts.mjs -- npm run probe:finish-body
@@ -384,6 +359,28 @@ jobs:
       - name: gate:fault -- environment-bake unpaced
         if: *after-setup
         run: node instruments/ci/attempts.mjs --once --minutes 10 -- npm run gate:fault -- environment-bake unpaced
+      - *upload-gate-results
+
+  gpu-lab:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - *checkout
+      - *setup-node
+      - run: npm ci
+      - run: npm run build
+      - *pinned-chrome
+      - name: gate:gpu-wave3
+        if: *after-setup
+        run: node instruments/ci/attempts.mjs -- npm run gate:gpu-wave3
+      - name: gate:gpu-scroll-sync
+        if: *after-setup
+        run: node instruments/ci/attempts.mjs -- npm run gate:gpu-scroll-sync
+      - name: gate:lab-interactions (rest)
+        if: *after-setup
+        run: node instruments/ci/attempts.mjs --name "gate:lab-interactions LAB_PART=rest" -- npm run gate:lab-interactions
+        env:
+          LAB_PART: rest
       - name: gate:consumer
         if: *after-setup
         run: node instruments/ci/attempts.mjs -- npm run gate:consumer
@@ -396,7 +393,7 @@ jobs:
   # passing. It merges the jobs' gate results into one results.json.
   required:
     name: gates-and-faults result
-    needs: [browser-gates, genie-duplicate, api-regressions, knobs-pad-input-regions, gpu-faults, gpu-gates]
+    needs: [browser-gates, browser-pages, genie-duplicate, api-regressions, knobs-pad, gpu-faults, gpu-gates, gpu-bake, gpu-lab]
     if: ${{ always() }}
     runs-on: ubuntu-latest
     timeout-minutes: 10

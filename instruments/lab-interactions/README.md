@@ -16,7 +16,7 @@ mouse and a finger. `LAB_FAULT=<name>` serves the lab with one of those
 behaviors broken (`sourcePatches.mjs`), and `npm run gate:fault --
 lab-interactions <name>` passes only when the case `faults.mjs` names catches
 it. CI runs one fault per card behavior; the CI workflows name them. It also runs
-every tweak panel fault, half on each `gpu-faults` runner
+every tweak panel fault, a quarter on each `gpu-faults` runner
 (`tweakPanelFaultShard.mjs`). Each Flight step
 reports as one case named for its function in `flight.mjs`. Flight liftoff,
 landing and the crumple shadow belong to `gate:gpu-flight-handoff`. It also

@@ -84,6 +84,28 @@ describe('reading a workflow', () => {
   })
 })
 
+const aliased = `jobs:
+  first:
+    steps:
+      - &chrome
+        uses: ./.github/actions/pinned-chrome
+      - run: echo first
+  second:
+    steps:
+      - *chrome
+`
+
+describe('step aliases', () => {
+  it('reads an aliased step as the step it anchors', () => {
+    expect(workflowJobs(aliased).get('second')).toBe('    steps:\n      - uses: ./.github/actions/pinned-chrome\n')
+    expect(chromeJobsThatMaySkip(aliased)).toEqual(['first', 'second'])
+  })
+
+  it('fails on an alias that no step anchors', () => {
+    expect(() => workflowJobs(aliased.replace('&chrome', '&other'))).toThrow('step alias *chrome has no anchored step')
+  })
+})
+
 describe('the checks a workflow runs', () => {
   const checks = `jobs:
   gates:
@@ -125,6 +147,12 @@ describe('the checks a workflow runs', () => {
   it('names a Chrome job whose checks may skip when a capability is missing', () => {
     expect(chromeJobsThatMaySkip(checks)).toEqual([])
     expect(chromeJobsThatMaySkip(checks.replace("      STRICT_CAPABILITY: '1'\n", ''))).toEqual(['gates'])
+  })
+
+  it("reads the setting from the workflow's env, with the job's value winning", () => {
+    const shared = `env:\n  STRICT_CAPABILITY: '1'\n${checks.replace("      STRICT_CAPABILITY: '1'\n", '')}`
+    expect(chromeJobsThatMaySkip(shared)).toEqual([])
+    expect(chromeJobsThatMaySkip(shared.replace("      DPRS: '1,2'\n", "      STRICT_CAPABILITY: '0'\n"))).toEqual(['gates'])
   })
 })
 

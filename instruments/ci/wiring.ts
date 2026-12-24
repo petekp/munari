@@ -71,10 +71,22 @@ function jobSteps(body: string): string[] {
   return body.split(/^(?= {6}- )/m).filter((step) => step.startsWith('      - '))
 }
 
+/** The workflow with each `- *name` step alias replaced by the step `&name` anchors, so a check that reads a job's text sees every step the job runs. */
+function expandStepAliases(workflow: string): string {
+  const anchored = new Map(
+    [...workflow.matchAll(/^ {6}- &([\w-]+)(?: *\n {8}| +)(.*\n(?:(?: {8,}.*)?\n)*)/gm)].map((match) => [match[1] ?? '', `      - ${match[2] ?? ''}`]),
+  )
+  return workflow.replace(/^ {6}- \*([\w-]+) *\n/gm, (_, name: string) => {
+    const step = anchored.get(name)
+    if (step === undefined) throw new Error(`step alias *${name} has no anchored step`)
+    return step
+  })
+}
+
 /** Each top-level job of a workflow, by id, with the indented text under it. */
 export function workflowJobs(workflow: string): Map<string, string> {
   const jobs = new Map<string, string>()
-  const section = workflow.split(/^jobs:\n/m)[1] ?? ''
+  const section = expandStepAliases(workflow).split(/^jobs:\n/m)[1] ?? ''
   for (const match of section.matchAll(/^ {2}([A-Za-z0-9_-]+):\n((?:(?: {4,}.*| *#.*)?\n)*)/gm)) {
     jobs.set(match[1] ?? '', match[2] ?? '')
   }
@@ -173,9 +185,12 @@ export function checksRun(workflow: string): string[] {
   )
 }
 
-/** Jobs that install the pinned Chrome without STRICT_CAPABILITY, so a check that lacks a capability skips and passes. */
+/** Jobs that install the pinned Chrome without STRICT_CAPABILITY from the workflow's `env` or their own, so a check that lacks a capability skips and passes. */
 export function chromeJobsThatMaySkip(workflow: string): string[] {
-  return [...workflowJobs(workflow)].filter(([, job]) => job.includes('uses: ./.github/actions/pinned-chrome') && envSettings(job, 4).STRICT_CAPABILITY !== '1').map(([id]) => id)
+  const shared = envSettings(workflow, 0)
+  return [...workflowJobs(workflow)]
+    .filter(([, job]) => job.includes('uses: ./.github/actions/pinned-chrome') && { ...shared, ...envSettings(job, 4) }.STRICT_CAPABILITY !== '1')
+    .map(([id]) => id)
 }
 
 /** Gate scripts that no workflow runs and the local-only list does not name, and local-only entries that are stale. */

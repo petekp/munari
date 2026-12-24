@@ -63,7 +63,7 @@ one it used and why.
   The page draws a frame only when the gate sends a BeginFrame, and each
   BeginFrame returns the screenshot of that frame. The gate sends three
   BeginFrames per wheel step. Set `CHROME_HEADLESS_SHELL` to the shell's
-  executable; without it the gate fails. In CI, a `gpu-gates` step installs
+  executable; without it the gate fails. In CI, a `gpu-lab` step installs
   the shell for the runner's Chrome version.
 - On macOS it records with the screencast, because Chrome 159 refuses BeginFrame
   control there.
