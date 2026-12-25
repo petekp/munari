@@ -31,28 +31,14 @@ import {
 } from './gpuGeometry'
 import { frameBindGroups, PREMULTIPLIED_BLEND } from './surfaceDrawState'
 import type { GpuDrawItem, GpuMaterial, SurfaceVertexStage } from './gpuDrawTypes'
-import type { ShadowApartTerms } from './surfaceShadowApart'
-import { GPU_BUFFER_USAGE_COPY_DST, GPU_BUFFER_USAGE_UNIFORM, GPU_COLOR_WRITE_ALL, GPU_SHADER_STAGE_FRAGMENT } from './gpuConstants'
-import { createUniformWriter } from './gpuUniformWriter'
+import { GPU_COLOR_WRITE_ALL } from './gpuConstants'
+import { createShadowTerms, shadowTermsLayout, shadowTermsWgsl, type ShadowApartTerms } from './surfaceShadowTerms'
 
-const PAD_WGSL = DEFAULT_UNLIT_SURFACE_WGSL + /* wgsl */ `
-struct PadTerms {
-  weight: f32,
-  twinShare: vec2f,
-  twinOrigin: vec2f,
-};
-
-@group(3) @binding(0) var<uniform> terms: PadTerms;
-@group(3) @binding(1) var twinSamp: sampler;
-@group(3) @binding(2) var shadowedTex: texture_2d<f32>;
-@group(3) @binding(3) var unshadowedTex: texture_2d<f32>;
-
+const PAD_WGSL = DEFAULT_UNLIT_SURFACE_WGSL + shadowTermsWgsl(3) + /* wgsl */ `
 @fragment
 fn fsPad(@location(0) uv: vec2f) -> @location(0) vec4f {
   let p = samplePlane(tex, samp, uv, frame._r1.zw, frame.paintOrigin.xy);
-  let shadow = samplePlane(shadowedTex, twinSamp, uv, terms.twinShare, terms.twinOrigin)
-    - samplePlane(unshadowedTex, twinSamp, uv, terms.twinShare, terms.twinOrigin);
-  let raster = max(p - (1.0 - terms.weight) * shadow, vec4f(0.0));
+  let raster = max(p - (1.0 - apart.weight) * twinShadow(uv), vec4f(0.0));
   let onBox = all(uv >= vec2f(0.0)) && all(uv <= vec2f(1.0));
   let content = select(vec4f(0.0), applyCornerMask(p, surfaceRadiusMask(uv, frame.size, frame.radii)), onBox);
   let c = max(raster - content, vec4f(0.0)) / max(1.0 - content.a, 1e-4);
@@ -63,34 +49,15 @@ fn fsPad(@location(0) uv: vec2f) -> @location(0) vec4f {
 }
 `
 
-const TERMS_BYTES = 32
+const modules = new WeakMap<GPUDevice, GPUShaderModule>()
 
-interface PadDevice {
-  readonly module: GPUShaderModule
-  readonly termsLayout: GPUBindGroupLayout
-}
-
-const padDevices = new WeakMap<GPUDevice, PadDevice>()
-
-function padDevice(device: GPUDevice): PadDevice {
-  let entry = padDevices.get(device)
-  if (!entry) {
-    const visibility = GPU_SHADER_STAGE_FRAGMENT
-    entry = {
-      module: device.createShaderModule({ label: 'munari-surface-pad', code: PAD_WGSL }),
-      termsLayout: device.createBindGroupLayout({
-        label: 'munari-surface-pad-terms',
-        entries: [
-          { binding: 0, visibility, buffer: { type: 'uniform' } },
-          { binding: 1, visibility, sampler: { type: 'filtering' } },
-          { binding: 2, visibility, texture: { sampleType: 'float' } },
-          { binding: 3, visibility, texture: { sampleType: 'float' } },
-        ],
-      }),
-    }
-    padDevices.set(device, entry)
+function padModule(device: GPUDevice): GPUShaderModule {
+  let module = modules.get(device)
+  if (!module) {
+    module = device.createShaderModule({ label: 'munari-surface-pad', code: PAD_WGSL })
+    modules.set(device, module)
   }
-  return entry
+  return module
 }
 
 type PadPipelines = { readonly color: GPURenderPipeline; readonly warm: GPURenderPipeline }
@@ -113,18 +80,15 @@ export interface SurfacePad {
 /** `settled` runs when a pipeline beside a card finishes building or fails. */
 export function createSurfacePad(renderer: GpuRenderer, settled: () => void): SurfacePad {
   const { device } = renderer
-  const { module, termsLayout } = padDevice(device)
+  const module = padModule(device)
   const built = new Map<string, PadPipelines | null>()
-  const termsBuffer = device.createBuffer({ label: 'munari-surface-pad-terms', size: TERMS_BYTES, usage: GPU_BUFFER_USAGE_UNIFORM | GPU_BUFFER_USAGE_COPY_DST })
-  const termsUniforms = createUniformWriter(device, termsBuffer, new Float32Array(TERMS_BYTES / 4))
-  let group: GPUBindGroup | null = null
-  let groupViews: readonly [GPUTextureView, GPUTextureView, GPUSampler] | null = null
+  const shadowTerms = createShadowTerms(device, 'munari-surface-pad-terms')
   let disposed = false
 
   const build = (stage: SurfaceVertexStage) => {
     const bindGroupLayouts = [...stage.bindGroupLayouts]
     while (bindGroupLayouts.length < 3) bindGroupLayouts.push(renderer.emptyBindGroupLayout)
-    bindGroupLayouts.push(termsLayout)
+    bindGroupLayouts.push(shadowTermsLayout(device))
     const layout = device.createPipelineLayout({ label: 'munari-surface-pad', bindGroupLayouts })
     const make = (colorWrite: boolean) =>
       stage.pipeline(
@@ -163,21 +127,6 @@ export function createSurfacePad(renderer: GpuRenderer, settled: () => void): Su
   const bindFrame = frameBindGroups(renderer)
   let drawn: { card: GpuMaterial; pipes: PadPipelines; group: GPUBindGroup; material: GpuMaterial } | null = null
 
-  const bind = (views: readonly [GPUTextureView, GPUTextureView, GPUSampler]) => {
-    if (group && groupViews && views.every((view, i) => view === groupViews?.[i])) return group
-    groupViews = views
-    group = device.createBindGroup({
-      layout: termsLayout,
-      entries: [
-        { binding: 0, resource: { buffer: termsBuffer, size: TERMS_BYTES } },
-        { binding: 1, resource: views[2] },
-        { binding: 2, resource: views[0] },
-        { binding: 3, resource: views[1] },
-      ],
-    })
-    return group
-  }
-
   return {
     drawsUnder(card) {
       const pipes = pipelinesFor(card)
@@ -186,11 +135,9 @@ export function createSurfacePad(renderer: GpuRenderer, settled: () => void): Su
     item(card, raw, terms) {
       const pipes = pipelinesFor(card.material)
       if (!pipes || !raw) return null
-      termsUniforms.data[0] = terms?.weight ?? 1
-      termsUniforms.data.set(terms?.twinShare ?? [1, 1], 2)
-      termsUniforms.data.set(terms?.twinOrigin ?? [0, 0], 4)
-      termsUniforms.flush()
-      const termsGroup = bind(terms ? [terms.shadowed, terms.unshadowed, terms.sampler] : [raw, raw, card.sampler])
+      const termsGroup = shadowTerms.bind(
+        terms ?? { weight: 1, twinShare: [1, 1], twinOrigin: [0, 0], shadowed: raw, unshadowed: raw, sampler: card.sampler },
+      )
       const cardMaterial = card.material
       if (drawn?.card !== cardMaterial || drawn.pipes !== pipes || drawn.group !== termsGroup) {
         drawn = {
@@ -213,8 +160,7 @@ export function createSurfacePad(renderer: GpuRenderer, settled: () => void): Su
     },
     dispose() {
       disposed = true
-      termsBuffer.destroy()
-      group = null
+      shadowTerms.dispose()
       drawn = null
     },
   }

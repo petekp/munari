@@ -1,7 +1,8 @@
 // @vitest-environment happy-dom
 import { afterEach, expect, it, vi } from 'vitest'
 import { asGpu, stubRenderer } from './gpuTestDoubles'
-import { createShadowApart, type ShadowApartTerms } from './surfaceShadowApart'
+import { createShadowApart } from './surfaceShadowApart'
+import type { ShadowApartTerms } from './surfaceShadowTerms'
 
 afterEach(() => {
   for (const key of ['layoutSubtree', 'onpaint', 'requestPaint']) Reflect.deleteProperty(HTMLCanvasElement.prototype, key)
