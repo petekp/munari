@@ -9,8 +9,15 @@ function trusted<E extends Event>(event: E): E {
 }
 
 const move = () => window.dispatchEvent(trusted(new PointerEvent('pointermove', { pointerId: 1 })))
-const press = () => window.dispatchEvent(trusted(new PointerEvent('pointerdown', { pointerId: 1 })))
-const lift = () => window.dispatchEvent(trusted(new PointerEvent('pointerup', { pointerId: 1 })))
+const press = (pointerId = 1) => window.dispatchEvent(trusted(new PointerEvent('pointerdown', { pointerId, button: 0, buttons: 1 })))
+const lift = (pointerId = 1) => window.dispatchEvent(trusted(new PointerEvent('pointerup', { pointerId })))
+const mouse = (type: string, button: number, buttons: number) =>
+  window.dispatchEvent(trusted(new PointerEvent(type, { pointerId: 1, pointerType: 'mouse', button, buttons })))
+const hidePage = () => {
+  const visibility = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden')
+  document.dispatchEvent(new Event('visibilitychange'))
+  visibility.mockRestore()
+}
 
 class FixedQuery extends EventTarget implements MediaQueryList {
   onchange = null
@@ -99,6 +106,97 @@ describe('a rest clock', () => {
     expect(clock.rate()).toBe(1)
     lift()
     vi.advanceTimersByTime(1001)
+    expect(clock.active()).toBe(false)
+    stop()
+  })
+
+  it.each([
+    { name: 'a right press opened the context menu', pressButton: () => mouse('pointerdown', 2, 2), end: () => {
+      window.dispatchEvent(trusted(new MouseEvent('contextmenu', { button: 2, buttons: 2 })))
+      mouse('pointermove', -1, 0)
+    } },
+    { name: 'a press opened a list in Safari', pressButton: () => mouse('pointerdown', 0, 1), end: () => mouse('pointermove', -1, 0) },
+    { name: 'the window lost focus', pressButton: () => press(), end: () => window.dispatchEvent(new Event('blur')) },
+    { name: 'the page was hidden', pressButton: () => press(), end: hidePage },
+  ])('rests with no further press after $name', ({ pressButton, end }) => {
+    const clock = createRestClock({ restAfter: 1000, fadeOut: 0 })
+    const stop = clock.subscribe(() => {})
+    pressButton()
+    vi.advanceTimersByTime(5000)
+    expect(clock.active()).toBe(true)
+    end()
+    vi.advanceTimersByTime(1001)
+    expect(clock.active()).toBe(false)
+    stop()
+  })
+
+  it('counts a press Safari sends without a pointerdown', () => {
+    const clock = createRestClock({ restAfter: 1000, fadeOut: 0 })
+    const stop = clock.subscribe(() => {})
+    mouse('pointermove', -1, 0)
+    mouse('pointermove', 0, 1)
+    vi.advanceTimersByTime(5000)
+    expect(clock.active()).toBe(true)
+    mouse('pointerup', 0, 0)
+    vi.advanceTimersByTime(1001)
+    expect(clock.active()).toBe(false)
+    stop()
+  })
+
+  it('does not count a press whose first move shows no button held', () => {
+    const clock = createRestClock({ restAfter: 1000, fadeOut: 0 })
+    const stop = clock.subscribe(() => {})
+    mouse('pointermove', -1, 0)
+    mouse('pointermove', 0, 0)
+    vi.advanceTimersByTime(1001)
+    expect(clock.active()).toBe(false)
+    stop()
+  })
+
+  it('rests after a cancel that still shows a button held', () => {
+    const clock = createRestClock({ restAfter: 1000, fadeOut: 0 })
+    const stop = clock.subscribe(() => {})
+    press()
+    window.dispatchEvent(trusted(new PointerEvent('pointercancel', { pointerId: 1, buttons: 1 })))
+    vi.advanceTimersByTime(1001)
+    expect(clock.active()).toBe(false)
+    stop()
+  })
+
+  it('counts a held press again at its next move after a blur', () => {
+    const clock = createRestClock({ restAfter: 1000, fadeOut: 0 })
+    const stop = clock.subscribe(() => {})
+    mouse('pointerdown', 0, 1)
+    window.dispatchEvent(new Event('blur'))
+    mouse('pointermove', -1, 1)
+    vi.advanceTimersByTime(5000)
+    expect(clock.active()).toBe(true)
+    stop()
+  })
+
+  it('stays awake for a second finger when the first lifts or a mouse hovers', () => {
+    const clock = createRestClock({ restAfter: 1000, fadeOut: 0 })
+    const stop = clock.subscribe(() => {})
+    press(2)
+    press(3)
+    lift(2)
+    mouse('pointermove', -1, 0)
+    vi.advanceTimersByTime(5000)
+    expect(clock.active()).toBe(true)
+    lift(3)
+    vi.advanceTimersByTime(1001)
+    expect(clock.active()).toBe(false)
+    stop()
+  })
+
+  it.each([
+    { name: 'a blur', lose: () => window.dispatchEvent(new Event('blur')) },
+    { name: 'a hidden page', lose: hidePage },
+  ])('stays at rest through $name with nothing pressed', ({ lose }) => {
+    const clock = createRestClock({ restAfter: 1000, fadeOut: 0 })
+    const stop = clock.subscribe(() => {})
+    vi.advanceTimersByTime(2000)
+    lose()
     expect(clock.active()).toBe(false)
     stop()
   })

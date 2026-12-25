@@ -3,7 +3,8 @@
 //
 // The law: a press ends when the window loses focus or the page is hidden.
 // The release can then land in another window or tab, and no pointer event
-// reports it.
+// reports it. On macOS the browser's context menu takes the release of the press
+// that opened it. That press ends at the first event that shows its button is up.
 //
 // The fault: the /gpu gate listened only for pointercancel, which Chrome does
 // not send here. After a tab switch during a mouse press, the content kept
@@ -15,12 +16,19 @@
 // `mousedown` (platform.md #57). A press on the scene then did nothing (measured
 // 2026-12-24, Safari 27.3.1). The canvas gets the `pointerdown` from here.
 //
-// A move with no button held does not end a press. Safari sends one 1 to 9 ms
-// before the `pointerup` of a fast click, and ending the press there lost 24 of 100
-// clicks (measured 2026-12-24, Safari 27.3.1).
+// A move with no button held does not end any other press. Safari sends one 1 to
+// 9 ms before the `pointerup` of a fast click, and ending the press there lost 24 of
+// 100 clicks (measured 2026-12-24, Safari 27.3.1).
 //
-// Ownership: each caller cancels its own presses. Both bindings' relays and the
-// native rig (nativeRoute.ts) listen through this. On three.js the host bridge
+// Left open after the context menu closed, the press lost the next click on the page.
+// In Safari the canvas still had the pointer captured. In Chrome on /gpu the gate's
+// claim kept the canvas in front of the page (measured 2026-12-24, Safari 27.3.1 and
+// Chrome 159). A page that prevents `contextmenu` shows no menu and gets the release,
+// so its press stays open. Only later is it known that nobody prevented the event.
+//
+// Ownership: each caller cancels its own presses. Both bindings' relays, the native
+// rig (nativeRoute.ts), a dial's drag (use1DOF.ts) and the rest clock (restClock.ts)
+// listen through this. On three.js the host bridge
 // names its canvas, and on /gpu the pointer gate does. A press that opens a list
 // ends where it opens it (selectUnderMouse.ts).
 
@@ -54,10 +62,10 @@ export function startsPress(event: MouseEvent): boolean {
 }
 
 /**
- * Calls `lost` when `doc`'s window loses focus or its page is hidden, until the
- * returned function is called. `canvas` gets the `pointerdown` the browser leaves
- * out of a press on it, before a document listener added later hears the move that
- * stands for it. Only one caller may name a canvas.
+ * Calls `lost` when `doc`'s window loses focus, its page is hidden or the context
+ * menu took a release, until the returned function is called. `canvas` gets the
+ * `pointerdown` the browser leaves out of a press on it, before a document listener
+ * added later hears the move that stands for it. Only one caller may name a canvas.
  */
 export function onPressLost(lost: () => void, doc: Document = document, canvas?: HTMLCanvasElement): () => void {
   const listening = new AbortController()
@@ -67,6 +75,21 @@ export function onPressLost(lost: () => void, doc: Document = document, canvas?:
   doc.addEventListener('visibilitychange', () => {
     if (doc.visibilityState === 'hidden') lost()
   }, { signal })
+  // At the window, because the pointer gates stop a claimed press's events at the document.
+  let menu: MouseEvent | null = null
+  view?.addEventListener('contextmenu', (event) => {
+    if (event.isTrusted) menu = event.buttons === 0 ? null : event
+  }, { capture: true, signal })
+  const endAfterMenu = (event: PointerEvent) => {
+    const isStillHeld = event.type === 'pointermove' && event.buttons !== 0
+    if (!menu || !event.isTrusted || event.pointerType === 'touch' || isStillHeld) return
+    const tookRelease = !menu.defaultPrevented && (event.type === 'pointermove' || event.type === 'pointerdown')
+    menu = null
+    if (tookRelease) lost()
+  }
+  for (const type of ['pointermove', 'pointerdown', 'pointerup', 'pointercancel'] as const) {
+    view?.addEventListener(type, endAfterMenu, { capture: true, signal })
+  }
   if (!canvas) return () => listening.abort()
   view?.addEventListener('pointerdown', startsPress, { capture: true, signal })
   view?.addEventListener('pointermove', startsPress, { capture: true, signal })

@@ -7,7 +7,7 @@ afterEach(() => {
   document.body.replaceChildren()
 })
 
-it.each(['the window losing focus', 'the page being hidden'])('the native route drops data-active on %s and keeps data-hover', (cause) => {
+function pressButton() {
   const host = document.createElement('canvas')
   const root = document.createElement('div')
   const button = document.createElement('button')
@@ -20,6 +20,11 @@ it.each(['the window losing focus', 'the page being hidden'])('the native route 
   button.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, pointerId: 1, buttons: 1 }))
   const stamped = (attr: string) => [root, button].map((el) => el.hasAttribute(attr))
   expect(stamped(ACTIVE_ATTR)).toEqual([true, true])
+  return { rig, button, stamped }
+}
+
+it.each(['the window losing focus', 'the page being hidden'])('the native route drops data-active on %s and keeps data-hover', (cause) => {
+  const { rig, stamped } = pressButton()
 
   if (cause === 'the window losing focus') window.dispatchEvent(new Event('blur'))
   else {
@@ -29,5 +34,29 @@ it.each(['the window losing focus', 'the page being hidden'])('the native route 
 
   expect(stamped(ACTIVE_ATTR)).toEqual([false, false])
   expect(stamped(HOVER_ATTR)).toEqual([true, true])
+  rig.park()
+})
+
+it.each([
+  { when: 'a right press opened the context menu', buttons: 2, stays: false },
+  { when: 'a Ctrl+click opened the context menu', buttons: 1, stays: false },
+  { when: 'the canvas got a copy of the context menu event', buttons: 2, isCopied: true, stays: false },
+  { when: 'the next event is a press on the page', buttons: 2, next: 'pointerdown', held: 1, stays: false },
+  { when: 'the page prevented the context menu', buttons: 2, isPrevented: true, stays: true },
+  { when: 'the button is still down after the context menu event', buttons: 2, held: 2, stays: true },
+  { when: 'the context menu came with no button held', buttons: 0, stays: true },
+])('data-active after the next event, when $when: $stays', ({ buttons, isPrevented = false, isCopied = false, next = 'pointermove', held = 0, stays }) => {
+  const { rig, button, stamped } = pressButton()
+  const send = (target: Element, event: MouseEvent) => {
+    Object.defineProperty(event, 'isTrusted', { value: true })
+    target.dispatchEvent(event)
+  }
+  button.addEventListener('contextmenu', (event) => { if (isPrevented) event.preventDefault() })
+
+  send(button, new MouseEvent('contextmenu', { bubbles: true, cancelable: true, buttons }))
+  if (isCopied) button.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, buttons }))
+  expect(stamped(ACTIVE_ATTR)).toEqual([true, true])
+  send(document.body, new PointerEvent(next, { bubbles: true, pointerId: 1, pointerType: 'mouse', button: next === 'pointerdown' ? 0 : -1, buttons: held }))
+  expect(stamped(ACTIVE_ATTR)).toEqual([stays, stays])
   rig.park()
 })

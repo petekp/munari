@@ -88,6 +88,31 @@ describe('a /gpu press whose release never comes', () => {
     }
   })
 
+  it.each([
+    { name: 'ends a press whose release the context menu took', isPrevented: false, isReleased: false, expected: ['pointerdown', 'pointercancel'], pointerEvents: 'none' },
+    { name: 'keeps a right-button drag when the page prevents the context menu', isPrevented: true, isReleased: true, expected: ['pointerdown', 'pointermove', 'pointerup'], pointerEvents: 'auto' },
+    { name: 'gives the content its release when no context menu took it', isPrevented: false, isReleased: true, expected: ['pointerdown', 'pointermove', 'pointerup'], pointerEvents: 'auto' },
+  ])('$name', ({ name, isPrevented, isReleased, expected, pointerEvents }) => {
+    const { host, canvas, button, release } = sceneBeside(`gpu-pointer-gate-lost-press ${name}`, document.createElement('div'))
+    const heard: string[] = []
+    for (const type of ['pointerdown', 'pointermove', 'pointerup', 'pointercancel']) button.addEventListener(type, ({ target }) => { if (target === button && heard.at(-1) !== type) heard.push(type) })
+    canvas.addEventListener('contextmenu', (event) => { if (isPrevented) event.preventDefault() })
+    const gate = installPointerGate(host, canvas, 'surfaces')
+
+    try {
+      point('pointerdown', 2, { button: 2 })
+      canvas.dispatchEvent(trusted(new PointerEvent('contextmenu', { bubbles: true, cancelable: true, button: 2, buttons: 2 })))
+      if (isReleased) point('pointermove', 2, { button: -1 })
+      else point('pointermove', 0, { button: -1, clientX: 900 })
+      expect(canvas.style.pointerEvents).toBe(pointerEvents)
+      if (isReleased) point('pointerup', 0, { button: 2 })
+      expect(heard.slice(0, expected.length)).toEqual(expected)
+    } finally {
+      gate.dispose()
+      release()
+    }
+  })
+
   it.each([['slow', 1], ['fast', 0]])('hears a %s press after a list on the page has closed, though Safari sends no pointerdown', (_, buttons) => {
     const { host, canvas, button, release } = sceneBeside(`gpu-pointer-gate-lost-press list ${buttons}`, document.createElement('div'))
     const heard: string[] = []

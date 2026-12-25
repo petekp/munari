@@ -44,11 +44,11 @@ function control(controls = new CameraControls()) {
     setPointerCapture(pointerId: number) { captured.add(pointerId) },
     releasePointerCapture(pointerId: number) { captured.delete(pointerId) },
   })
-  const event = (q: number, timeStamp: number, pointerId = 1): ThreeEvent<PointerEvent> => {
-    const input: Pick<ThreeEvent<PointerEvent>, 'eventObject' | 'ray' | 'stopPropagation' | 'target' | 'pointerId' | 'timeStamp'> = {
+  const event = (q: number, timeStamp: number, pointerId = 1, button = 0, buttons = 1): ThreeEvent<PointerEvent> => {
+    const input: Pick<ThreeEvent<PointerEvent>, 'eventObject' | 'ray' | 'stopPropagation' | 'target' | 'pointerId' | 'timeStamp' | 'button' | 'buttons'> = {
       eventObject: object,
       ray: new THREE.Ray(new THREE.Vector3(q, 0, 1), new THREE.Vector3(0, 0, -1)),
-      stopPropagation() {}, target, pointerId, timeStamp,
+      stopPropagation() {}, target, pointerId, timeStamp, button, buttons,
     }
     // SAFETY: the handlers read only the ray, object, target and event fields above.
     return input as ThreeEvent<PointerEvent>
@@ -57,8 +57,9 @@ function control(controls = new CameraControls()) {
     ...instance,
     controls,
     captured,
-    down: (q: number, time: number, pointerId = 1) => instance.bind.onPointerDown(event(q, time, pointerId)),
+    down: (q: number, time: number, pointerId = 1, button = 0) => instance.bind.onPointerDown(event(q, time, pointerId, button)),
     move: (q: number, time: number, pointerId = 1) => instance.bind.onPointerMove(event(q, time, pointerId)),
+    hover: (q: number, time: number) => instance.bind.onPointerMove(event(q, time, 1, -1, 0)),
     up: (q: number, time: number, pointerId = 1) => instance.bind.onPointerUp(event(q, time, pointerId)),
     cancel: (q: number, time: number, pointerId = 1) => instance.bind.onPointerCancel?.(event(q, time, pointerId)),
     unmount() { flushSync(() => root.unmount()) },
@@ -135,6 +136,55 @@ describe('pointer capture', () => {
     dial.down(0, 32, 2)
     dial.cancel(5, 48, 2)
     expect(dial.captured.size).toBe(0)
+  })
+})
+
+describe('a drag whose release never comes', () => {
+  const trusted = (event: Event) => Object.defineProperty(event, 'isTrusted', { value: true })
+  const closeMenu = () => {
+    window.dispatchEvent(trusted(new MouseEvent('contextmenu', { button: 0, buttons: 1, ctrlKey: true })))
+    window.dispatchEvent(trusted(new PointerEvent('pointermove', { pointerType: 'mouse', button: -1, buttons: 0 })))
+  }
+  const hidePage = () => {
+    const visibility = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden')
+    document.dispatchEvent(new Event('visibilitychange'))
+    visibility.mockRestore()
+  }
+  it.each([
+    { name: 'the context menu takes the release', lose: closeMenu },
+    { name: 'the window loses focus', lose: () => window.dispatchEvent(new Event('blur')) },
+    { name: 'the page is hidden', lose: hidePage },
+  ])('ends and settles in the nearest detent when $name', ({ lose }) => {
+    const dial = control()
+    const start = performance.now()
+    dial.down(0, start)
+    dial.move(0.25, start + 10)
+    dial.move(0.5, start + 20)
+    lose()
+    expect(dial.captured.size).toBe(0)
+    expect(dial.controls.enabled).toBe(true)
+    dial.move(1.5, start + 30)
+    expect(dial.body.current.q).toBe(0.5)
+    dial.frames(600)
+    expect(dial.body.current.q).toBeCloseTo(Math.PI / 4, 8)
+  })
+
+  it('ends at a move with no button held', () => {
+    const dial = control()
+    dial.down(0, 0)
+    dial.move(0.5, 10)
+    dial.hover(1.5, 20)
+    expect(dial.body.current.q).toBe(0.5)
+    expect(dial.captured.size).toBe(0)
+    expect(dial.controls.enabled).toBe(true)
+  })
+
+  it.each([{ name: 'middle', button: 1 }, { name: 'right', button: 2 }])('does not start from the $name button', ({ button }) => {
+    const dial = control()
+    dial.down(0, 0, 1, button)
+    dial.move(1, 10)
+    expect(dial.body.current.q).toBe(0)
+    expect(dial.controls.enabled).toBe(true)
   })
 })
 

@@ -237,6 +237,28 @@ describe('CanvasPointerGate', () => {
     expect(routedDowns).toBe(0)
   })
 
+  it.each([
+    ['gives the page back once the context menu took the release of a press', false, 'none', ['pointerdown', 'pointercancel']],
+    ['keeps a right-button drag when the page prevents the context menu', true, 'auto', ['pointerdown', 'pointermove']],
+  ])('%s', (_, isPrevented, pointerEvents, expected) => {
+    const { canvas } = mountGate()
+    const seen: string[] = []
+    for (const type of ['pointerdown', 'pointermove', 'pointercancel']) canvas.addEventListener(type, () => seen.push(type))
+    canvas.addEventListener('contextmenu', (event) => { if (isPrevented) event.preventDefault() })
+    const send = (target: Element, event: MouseEvent) => {
+      Object.defineProperty(event, 'isTrusted', { value: true })
+      target.dispatchEvent(event)
+    }
+    const point = (type: string, buttons: number, at: number) =>
+      new PointerEvent(type, { bubbles: true, cancelable: true, clientX: at, clientY: at, button: type === 'pointerdown' ? 2 : -1, buttons, pointerId: 1, pointerType: 'mouse', isPrimary: true })
+
+    send(document.body, point('pointerdown', 2, 100))
+    send(canvas, new MouseEvent('contextmenu', { bubbles: true, cancelable: true, button: 2, buttons: 2 }))
+    send(document.body, point('pointermove', isPrevented ? 2 : 0, 5))
+    expect(canvas.style.pointerEvents).toBe(pointerEvents)
+    expect(seen).toEqual(expected)
+  })
+
   it('restores gl.domElement pointerEvents when unmounted so pointerMode="scene" receives input again', () => {
     const { canvas, render } = mountGate()
 

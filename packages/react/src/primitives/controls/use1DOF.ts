@@ -9,11 +9,15 @@
 // - Gesture velocity is tracked (lerp-smoothed) and handed to the field on
 //   release — flicks are real momentum, not synthesized animation.
 // - Camera controls are disabled for the duration of a drag.
+// - Only the main button turns a control, as on a range input. A right-button
+//   drag that starts on the control reaches the camera controls.
+// - A drag ends where its release may never come (lostPress.ts). The control
+//   stops there with no momentum, and its field settles it.
 
 import { useEffect, useMemo, useRef } from 'react'
 import * as THREE from 'three'
 import { useThree, type ThreeEvent } from '@react-three/fiber'
-import { step, type Body1D, type Field } from '@munari/core'
+import { onPressLost, step, type Body1D, type Field } from '@munari/core'
 import { useLatest } from '../useLatest'
 import { useCanvasFrame } from '../canvasFrame'
 import { suspendCameraControls } from '../cameraControls'
@@ -61,6 +65,7 @@ export function use1DOF(opts: Use1DOFOptions) {
   // disabled, not a crash.
   const controls = useThree((s) => s.controls as { enabled?: boolean } | null)
   const invalidate = useThree((s) => s.invalidate)
+  const canvas = useThree((s) => s.gl.domElement)
   const body = useRef<Body1D>({ q: opts.initialQ ?? 0, v: 0 })
   // Latest options in a ref so handlers/useFrame never see stale closures.
   const optsRef = useLatest(opts)
@@ -98,7 +103,8 @@ export function use1DOF(opts: Use1DOFOptions) {
   const bind = useMemo(
     () => ({
       onPointerDown: (e: ThreeEvent<PointerEvent>) => {
-        if (drag.current.active) return
+        const isMainButton = e.button === 0
+        if (drag.current.active || !isMainButton) return
         e.stopPropagation()
         const obj = e.eventObject
         plane.current.setFromNormalAndCoplanarPoint(
@@ -122,6 +128,10 @@ export function use1DOF(opts: Use1DOFOptions) {
         const d = drag.current
         if (!d.active || d.pointerId !== e.pointerId) return
         e.stopPropagation()
+        if (e.buttons === 0) {
+          endDrag(e)
+          return
+        }
         const raw = rawQ(e)
         if (raw === null) return
         const b = body.current
@@ -144,10 +154,10 @@ export function use1DOF(opts: Use1DOFOptions) {
     [controls, invalidate],
   )
 
-  const endDrag = (e: ThreeEvent<PointerEvent>) => {
+  const endDrag = ({ pointerId, timeStamp }: Pick<PointerEvent, 'pointerId' | 'timeStamp'>) => {
     const d = drag.current
-    if (!d.active || d.pointerId !== e.pointerId) return
-    body.current.v = velocityAfterPause(body.current.v, e.timeStamp - d.lastT, d.sampleMs)
+    if (!d.active || d.pointerId !== pointerId) return
+    body.current.v = velocityAfterPause(body.current.v, timeStamp - d.lastT, d.sampleMs)
     d.active = false
     d.pointerId = null
     releaseCapture.current?.()
@@ -156,6 +166,14 @@ export function use1DOF(opts: Use1DOFOptions) {
     resumeControls.current = null
     disturb()
   }
+
+  const endLostDrag = useLatest(() => {
+    const { pointerId } = drag.current
+    if (pointerId === null) return
+    endDrag({ pointerId, timeStamp: performance.now() })
+    body.current.v = 0
+  })
+  useEffect(() => onPressLost(() => endLostDrag.current(), canvas.ownerDocument), [canvas, endLostDrag])
 
   /** Kick the body (a toggle tap, a scripted nudge). */
   const impulse = (dv: number) => {

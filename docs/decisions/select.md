@@ -24,7 +24,6 @@ These limits hold:
 
 - In Safari, a select in the scene hears a `pointercancel` after the `mousedown` that opens its list. A select on the page hears nothing there. On three.js it also hears the mouse leave and come back at that moment.
 - In Safari on three.js, a mouse that reaches the select in one move and presses without a second one gets no list. The canvas starts to take the mouse only after that first move. The next press opens the list.
-- In Safari, a right press on the scene opens the context menu, which takes the release too. The next click on the page is then lost. A plain page with a canvas that captured the pointer loses it as well.
 - In Safari a tap opens nothing, and neither does a mouse press made before the code above has loaded. The select takes focus and keeps its value. In WebKit 27.2 the keyboard then opens its list.
 - In Safari, while the mouse is over a select, page listeners hear untrusted copies of its mouse events, aimed at the canvas. A listener that skips untrusted events misses them. A `window` listener in the capture phase, added before the mouse came to that select, hears the browser's event and the copy. On `/gpu`, a light with `follow: 'pointer'` stays still while the mouse is over a select.
 - The picker opens at the select's own size, level with its page box. On a scaled or turned card it lines up with the drawn select only at the pressed point, or at the select's centre for a key.

@@ -1,10 +1,10 @@
 # munari decisions
 
-The rules that govern Munari today, by area. A measured rule keeps the number that justifies it.
+Munari's current rules, by area. A measured rule keeps the number that justifies it.
 
-Code cites a rule as `decisions.md #N`, and this index maps it to its file. Numbers are never reused. A new decision takes the next free number, #146, in its area's file, and a row here.
+Code cites a rule as `decisions.md #N`, and this index names its file. A new decision takes the next free number, #146, and a row here. Numbers are never reused.
 
-Changing a rule needs evidence and changes to its owning tests (#2).
+Changing a rule needs evidence and changes to its tests (#2).
 
 | Area | File |
 |---|---|
@@ -33,7 +33,8 @@ Changing a rule needs evidence and changes to its owning tests (#2).
 | Differences probe:selection-copy accepts | [decisions/selection-copy-tolerances.md](decisions/selection-copy-tolerances.md) |
 | Rows gate:handoff-fidelity allows | [decisions/fidelity-allowances.md](decisions/fidelity-allowances.md) |
 | Pointer input | [decisions/input.md](decisions/input.md) |
-| Pointer input where Surfaces overlap | [decisions/overlap.md](decisions/overlap.md) |
+| Overlapping Surfaces | [decisions/overlap.md](decisions/overlap.md) |
+| Lost releases | [decisions/lost-release.md](decisions/lost-release.md) |
 | Presses and touches | [decisions/press.md](decisions/press.md) |
 | Presses on a select | [decisions/select.md](decisions/select.md) |
 | Renderer and materials | [decisions/renderer.md](decisions/renderer.md) |
@@ -67,7 +68,7 @@ Changing a rule needs evidence and changes to its owning tests (#2).
 | <a id="15"></a>[#15](decisions/density.md#15) | The backing store is cut exact at rest and floats inside a density band while its box keeps moving |
 | <a id="16"></a>#16 | Retired with the passage scene |
 | <a id="17"></a>#17 | Retired with the passage scene |
-| <a id="18"></a>#18 | Retired with the passage scene, and its library lessons live in #5 and #14 |
+| <a id="18"></a>#18 | Retired with the passage scene. #5 and #14 keep its lessons |
 | <a id="19"></a>#19 | Retired with the passage scene |
 | <a id="20"></a>#20 | Retired: merged into [#22](decisions/density.md#22) |
 | <a id="21"></a>[#21](decisions/density.md#21) | The kernel owns the density laws, and no store exceeds the texture limit |

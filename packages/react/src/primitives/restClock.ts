@@ -13,6 +13,15 @@
 // Under prefers-reduced-motion the rate stays 0 unless the app asks to play,
 // and the drawing window still follows input.
 //
+// A pointer keeps the clock awake while its latest event shows a button held. Its
+// press and its release can both go missing. The macOS context menu takes the
+// release, and Safari sends none for a press that opens a select's list. A move with
+// no button held follows both. Left counted, that press kept a canvas drawing 180
+// frames every 3 s after the menu closed, where it now draws 0 (2026-12-25, Safari
+// 27.3.1 and Chrome 159). Safari sends no `pointerdown` for the press after a list.
+// Reading every move is safe here and not in lostPress.ts, because no click
+// depends on it.
+//
 // The fault it answers: with frameloop "always", Knobs at rest cost 936 to
 // 1054 GPU ms/s and Glass 705 to 748 on m2, because their ambient motion
 // never stopped. Following this clock took both to 0 (2026-12-03, three
@@ -21,6 +30,8 @@
 // Ownership: this module owns the rate, the input listeners and the rest
 // timer. useRestClock owns a canvas's work claim. Each scene owns which of its
 // motions read this time and which keep wall time.
+
+import { onPressLost } from '@munari/core'
 
 /** How a rest clock rests. */
 export interface RestClockOptions {
@@ -61,7 +72,6 @@ const DEFAULT_FADE_IN_MS = 300
 const STEP_FADE_MS = 1e-3
 
 const INPUT_EVENTS = ['pointerdown', 'pointermove', 'pointerup', 'pointercancel', 'wheel', 'keydown'] as const
-const RELEASE_EVENTS = ['blur', 'visibilitychange'] as const
 const REDUCED_MOTION_QUERY = '(prefers-reduced-motion: reduce)'
 
 interface RatePlan {
@@ -173,15 +183,16 @@ export function createRestClock(options: RestClockOptions = {}): RestClock {
   const onInput = (event: Event) => {
     if (!event.isTrusted) return
     if (event instanceof PointerEvent) {
-      if (event.type === 'pointerdown') pressed.add(event.pointerId)
-      if (event.type === 'pointerup' || event.type === 'pointercancel') pressed.delete(event.pointerId)
+      // Firefox shows a button held on a touch's pointercancel.
+      const isHeld = event.buttons !== 0 && event.type !== 'pointercancel'
+      if (isHeld) pressed.add(event.pointerId)
+      else pressed.delete(event.pointerId)
     }
     input(performance.now())
   }
 
-  // A press released outside the window sends no pointerup.
-  const onRelease = () => {
-    if (pressed.size === 0 || (document.visibilityState === 'visible' && document.hasFocus())) return
+  const onLost = () => {
+    if (pressed.size === 0) return
     pressed.clear()
     input(performance.now())
   }
@@ -194,11 +205,11 @@ export function createRestClock(options: RestClockOptions = {}): RestClock {
     if (startsAtRest) settle(now, held)
     else replan(now, plan ? rateOf(plan, now) : 1, held)
     for (const type of INPUT_EVENTS) window.addEventListener(type, onInput, { capture: true, passive: true })
-    for (const type of RELEASE_EVENTS) window.addEventListener(type, onRelease, { capture: true, passive: true })
+    const stopLost = onPressLost(onLost)
     reduced.addEventListener('change', onReducedChange)
     return () => {
       for (const type of INPUT_EVENTS) window.removeEventListener(type, onInput, { capture: true })
-      for (const type of RELEASE_EVENTS) window.removeEventListener(type, onRelease, { capture: true })
+      stopLost()
       reduced.removeEventListener('change', onReducedChange)
       if (timer !== null) clearTimeout(timer)
       timer = null

@@ -44,6 +44,22 @@
   the select, in Chrome and in Safari's engine. The picker used to open in the
   wrong place, or with snapDOM not at all. If you call `trackFocusModality` from
   `/advanced`, pass it a function that says where you draw an element's centre.
+- A click on the page did nothing when it came after a right press or a Ctrl+click
+  on content in the scene had opened the browser's context menu. This happened in
+  Safari on three.js and in Chrome on `/gpu`. The click now works, and the content
+  gets a `pointercancel` once the menu has closed. If your page prevents
+  `contextmenu`, a right-button drag still gets every move and its release. In
+  Safari on three.js, a right press during a left or middle drag still loses the
+  next click on the page.
+- A `Dial` kept turning with no button held after a right press or a Ctrl+click on
+  it opened the context menu. It now stops and settles in the nearest
+  detent. It also stops when the window loses focus or the page is hidden during a
+  drag.
+- Only the main mouse button turns a `Dial`, as on a range input. A middle or right
+  drag that starts on it now reaches your camera controls.
+- A canvas that follows a clock from `createRestClock` kept drawing every frame
+  after the context menu opened, and in Safari after a `<select>` closed its list. It
+  drew until the next press ended. It now rests.
 - In Safari on a Mac, the first press on the scene after a `<select>` on the page
   closed its list did nothing. It now works.
 - `copyBehind` is now right in three cases where it was wrong. An
