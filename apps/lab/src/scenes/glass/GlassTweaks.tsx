@@ -15,7 +15,7 @@
 // learns that a slider moved, it just reads a different number next frame.
 
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { TuningGroup, TuningPanel, TuningSlider } from '@/components/TuningPanel'
+import { TuningGroup, TuningPanel, TuningSlider, copyKnobValues } from '@/components/TuningPanel'
 import {
   GLASS_KNOB_GROUPS,
   glassTuning,
@@ -101,9 +101,7 @@ export function GlassTweakPanel() {
       card: sdfPanelParams('glass-card'),
       pill: sdfPanelParams('glass-pill'),
     }
-    // eslint-disable-next-line no-console
-    console.log(JSON.stringify(out, null, 2))
-    void navigator.clipboard?.writeText(JSON.stringify(out, null, 2)).catch(() => {})
+    copyKnobValues(JSON.stringify(out, null, 2))
   }, [])
 
   return (

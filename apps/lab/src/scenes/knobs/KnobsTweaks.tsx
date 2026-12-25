@@ -9,55 +9,22 @@
 // right rail, and a tuning surface must not stand on the pixels it is
 // tuning.
 
-import { useCallback, useState } from 'react'
-import { TuningGroup, TuningPanel, TuningSlider } from '@/components/TuningPanel'
+import { useCallback } from 'react'
+import { BagSlider, TuningGroup, TuningPanel, copyKnobValues } from '@/components/TuningPanel'
 import {
   KNOBS_TUNING_GROUPS,
   applyKnobsTuning,
   bumpTuningRev,
   dumpKnobsTuning,
   knobsTuning,
-  type KnobsTuningDef,
 } from './knobsTuning'
-
-function Row({ knob }: { knob: KnobsTuningDef }) {
-  // Seeded from the live bag, so the panel shows the truth even when
-  // the console has been poking the same values.
-  const [value, setValue] = useState(() => knobsTuning[knob.key])
-
-  const onInput = useCallback(
-    (nextValue: number) => {
-      setValue(nextValue)
-      knobsTuning[knob.key] = nextValue
-      applyKnobsTuning()
-      // Geometry knobs can't be dripped — vertex counts change — so
-      // they announce a re-machine.
-      if (knob.rebuild) bumpTuningRev()
-    },
-    [knob],
-  )
-
-  return (
-    <TuningSlider
-      label={knob.label}
-      min={knob.min}
-      max={knob.max}
-      step={knob.step}
-      value={value}
-      onValueChange={onInput}
-    />
-  )
-}
 
 export function KnobsTweakPanel() {
   // A tuning session is worth nothing if it cannot leave the browser:
   // paste-ready values for baking back into the constants and the
   // var() defaults they mirror.
   const dump = useCallback(() => {
-    const out = dumpKnobsTuning()
-    // eslint-disable-next-line no-console
-    console.log(out)
-    void navigator.clipboard?.writeText(out).catch(() => {})
+    copyKnobValues(dumpKnobsTuning())
   }, [])
 
   return (
@@ -65,7 +32,17 @@ export function KnobsTweakPanel() {
       {KNOBS_TUNING_GROUPS.map((g) => (
         <TuningGroup key={g.title} title={g.title} initialState="open">
           {g.knobs.map((k) => (
-            <Row key={k.key} knob={k} />
+            <BagSlider
+              key={k.key}
+              bag={knobsTuning}
+              knob={k}
+              onChange={() => {
+                applyKnobsTuning()
+                // Geometry knobs can't be dripped — vertex counts change — so
+                // they announce a re-machine.
+                if (k.rebuild) bumpTuningRev()
+              }}
+            />
           ))}
         </TuningGroup>
       ))}

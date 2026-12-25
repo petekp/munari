@@ -9,35 +9,9 @@
 // number, because it changes what the scene LISTENS to rather than what it
 // draws. `p` is the control and this box reports it — see Crystal.tsx.
 
-import { useCallback, useState } from 'react'
-import { TuningGroup, TuningPanel, TuningSlider } from '@/components/TuningPanel'
-import { CRYSTAL_GROUPS, crystalTuning, type CrystalKnobDef } from './crystalTuning'
-
-function Row({ knob }: { knob: CrystalKnobDef }) {
-  // Seeded from the live bag, so the panel shows the truth even when the
-  // console has been poking the same values.
-  const [value, setValue] = useState<number>(() => crystalTuning[knob.key])
-
-  const onInput = useCallback(
-    (nextValue: number) => {
-      setValue(nextValue)
-      const writable: Record<string, number> = crystalTuning
-      writable[knob.key] = nextValue
-    },
-    [knob],
-  )
-
-  return (
-    <TuningSlider
-      label={knob.label}
-      min={knob.min}
-      max={knob.max}
-      step={knob.step}
-      value={value}
-      onValueChange={onInput}
-    />
-  )
-}
+import { useCallback } from 'react'
+import { BagSlider, TuningGroup, TuningPanel, copyKnobValues } from '@/components/TuningPanel'
+import { CRYSTAL_GROUPS, crystalTuning } from './crystalTuning'
 
 export function CrystalTweaks({
   parked,
@@ -47,10 +21,7 @@ export function CrystalTweaks({
   onParked: (next: boolean) => void
 }) {
   const dump = useCallback(() => {
-    const out = JSON.stringify({ crystal: crystalTuning }, null, 2)
-    // eslint-disable-next-line no-console
-    console.log(out)
-    void navigator.clipboard?.writeText(out).catch(() => {})
+    copyKnobValues(JSON.stringify({ crystal: crystalTuning }, null, 2))
   }, [])
 
   return (
@@ -67,7 +38,7 @@ export function CrystalTweaks({
       {CRYSTAL_GROUPS.map((g) => (
         <TuningGroup key={g.title} title={g.title} initialState={g.title === 'optics' ? 'open' : 'closed'}>
           {g.knobs.map((k) => (
-            <Row key={k.key} knob={k} />
+            <BagSlider key={k.key} bag={crystalTuning} knob={k} />
           ))}
         </TuningGroup>
       ))}

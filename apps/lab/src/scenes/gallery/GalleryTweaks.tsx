@@ -9,43 +9,13 @@
 // Scrub while dragging: relief is zero at both ends of the crossing, so a
 // slider moved with the scrub parked at 0 or 1 appears to do nothing at all.
 
-import { useCallback, useState } from 'react'
-import { TuningGroup, TuningPanel, TuningSlider } from '@/components/TuningPanel'
-import type { RefractionKnobDef } from '../refraction/refractionTuning'
+import { useCallback } from 'react'
+import { BagSlider, TuningGroup, TuningPanel, copyKnobValues } from '@/components/TuningPanel'
 import { GALLERY_GROUPS, galleryTuning } from './galleryTuning'
-
-function Row({ knob }: { knob: RefractionKnobDef<typeof galleryTuning> }) {
-  // Seeded from the live bag, so the panel shows the truth even when the
-  // console has been poking the same values.
-  const [value, setValue] = useState<number>(() => galleryTuning[knob.key])
-
-  const onInput = useCallback(
-    (nextValue: number) => {
-      setValue(nextValue)
-      const writable: Record<string, number> = galleryTuning
-      writable[knob.key] = nextValue
-    },
-    [knob],
-  )
-
-  return (
-    <TuningSlider
-      label={knob.label}
-      min={knob.min}
-      max={knob.max}
-      step={knob.step}
-      value={value}
-      onValueChange={onInput}
-    />
-  )
-}
 
 export function GalleryTweaks() {
   const dump = useCallback(() => {
-    const out = JSON.stringify({ gallery: galleryTuning }, null, 2)
-    // eslint-disable-next-line no-console
-    console.log(out)
-    void navigator.clipboard?.writeText(out).catch(() => {})
+    copyKnobValues(JSON.stringify({ gallery: galleryTuning }, null, 2))
   }, [])
 
   return (
@@ -57,7 +27,7 @@ export function GalleryTweaks() {
           initialState={g.title === 'aperture' ? 'open' : 'closed'}
         >
           {g.knobs.map((k) => (
-            <Row key={k.key} knob={k} />
+            <BagSlider key={k.key} bag={galleryTuning} knob={k} />
           ))}
         </TuningGroup>
       ))}

@@ -1,7 +1,7 @@
 // Light bounce tweak panel — updates the mutable tuning ref and wakes WebGPU.
 
 import { useCallback, useState } from 'react'
-import { TuningGroup, TuningPanel, TuningSlider } from '@/components/TuningPanel'
+import { TuningGroup, TuningPanel, TuningSlider, copyKnobValues } from '@/components/TuningPanel'
 import { BOUNCE_KNOB_GROUPS, type BounceKnob, type MutableBounceTuning } from './frontierBounceTuning'
 
 function Row({
@@ -44,10 +44,7 @@ export function FrontierBounceTweaks({
   readonly onChange: () => void
 }) {
   const copy = useCallback(() => {
-    const out = JSON.stringify({ bounce: tuningRef.current }, null, 2)
-    // eslint-disable-next-line no-console
-    console.log(out)
-    void navigator.clipboard?.writeText(out).catch(() => {})
+    copyKnobValues(JSON.stringify({ bounce: tuningRef.current }, null, 2))
   }, [tuningRef])
 
   return (

@@ -47,7 +47,7 @@ import {
 } from './logoScene'
 import { letterTransform, logoMotionProgram, type LogoMotionSample } from './logoMotion'
 import { Button, Slider } from '@/components/system'
-import { TuningGroup, TuningPanel } from '@/components/TuningPanel'
+import { TuningGroup, TuningPanel, copyKnobValues } from '@/components/TuningPanel'
 import { SLIDERS } from './logoSliders'
 import { TEXT_SCALE_MIN, TEXT_SCALE_STEP, useTextScaleMax } from './logoTextFit'
 import './logo.css'
@@ -296,11 +296,7 @@ export function LogoApp() {
 
   const setKnob = (key: keyof LogoKnobs, value: number) =>
     setKnobs((k) => ({ ...k, [key]: value }))
-  const copyKnobs = () => {
-    const json = JSON.stringify(knobs, null, 2)
-    console.log(json)
-    void navigator.clipboard?.writeText(json).catch(() => {})
-  }
+  const copyKnobs = () => copyKnobValues(JSON.stringify(knobs, null, 2))
 
   return (
     <div className="logo-page">

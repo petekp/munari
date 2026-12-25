@@ -1,10 +1,12 @@
 // Lab tuning panel — shared DOM chrome around scene-owned live knobs.
 //
 // The panel stays outside the canvas so it remains a trustworthy instrument
-// while a scene moves. Scenes still own every read, write, and side effect;
-// this module owns only the shell, disclosure, and slider markup, drawn
-// with the system's panel and slider (components/system). Position lives in
-// tuningPanel.css, which docks the open panel as a bottom sheet on phones.
+// while a scene moves. Scenes still own their tuned values and every side
+// effect; this module owns the shell, disclosure, and slider markup, the
+// slider that reads and writes a plain bag of numbers, and the copy to the
+// clipboard. It draws with the system's panel and slider (components/system).
+// Position lives in tuningPanel.css, which docks the open panel as a bottom
+// sheet on phones.
 
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Button, CHEVRON, Panel, Slider, TextButton } from './system'
@@ -100,4 +102,38 @@ interface TuningSliderProps {
 
 export function TuningSlider({ label, min, max, step, value, onValueChange }: TuningSliderProps) {
   return <Slider label={sentenceCase(label)} min={min} max={max} step={step} value={value} onChange={onValueChange} />
+}
+
+interface BagSliderProps<K extends string> {
+  bag: Record<K, number>
+  knob: { key: K; label: string; min: number; max: number; step: number }
+  /** Runs after the bag holds the new value. */
+  onChange?: () => void
+}
+
+export function BagSlider<K extends string>({ bag, knob, onChange }: BagSliderProps<K>) {
+  // Seeded from the live bag, so the panel shows the truth even when the
+  // console has been poking the same values.
+  const [value, setValue] = useState<number>(() => bag[knob.key])
+
+  return (
+    <TuningSlider
+      label={knob.label}
+      min={knob.min}
+      max={knob.max}
+      step={knob.step}
+      value={value}
+      onValueChange={(next) => {
+        setValue(next)
+        bag[knob.key] = next
+        onChange?.()
+      }}
+    />
+  )
+}
+
+/** Copies a scene's tuned values, and logs them for a page the clipboard refuses. */
+export function copyKnobValues(text: string) {
+  console.log(text)
+  void navigator.clipboard?.writeText(text).catch(() => {})
 }
