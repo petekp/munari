@@ -15,7 +15,7 @@
 import { createSurfaceLight, type SurfaceFinish, type SurfaceLighting } from '@petepetrash/munari/gpu'
 import { finishes, type FinishPreset } from './recipe/finishes'
 
-export type FinishId = FinishPreset
+export type FinishId = Exclude<FinishPreset, `glass-${string}`>
 export type TextLighting = 'lit' | 'unlit'
 
 export const FINISH_ORDER: readonly { readonly id: FinishId; readonly label: string }[] = [
@@ -125,6 +125,28 @@ export const pointerLight = createSurfaceLight({ follow: 'pointer' })
 export function windowSize() {
   // oxlint-disable-next-line lab-scenes/no-window-size -- a client-space light, dragged by a fixed handle, spans the window, not the canvas
   return { width: window.innerWidth, height: window.innerHeight }
+}
+
+/** Stand the dragged key at viewport fractions, kept inside the window. */
+export function moveKeyLight(x: number, y: number): void {
+  studio.keyX = Math.min(Math.max(x, 0), 1)
+  studio.keyY = Math.min(Math.max(y, 0), 1)
+  const { width, height } = windowSize()
+  keyLight.set({ x: studio.keyX * width, y: studio.keyY * height })
+}
+
+// The arrow-key step for a draggable key light handle, as a fraction of viewport.
+const KEY_STEP = 0.02
+
+/** An arrow key's step for the light handle, or null for any other key. */
+export function keyDelta(key: string): readonly [number, number] | null {
+  switch (key) {
+    case 'ArrowLeft': return [-KEY_STEP, 0]
+    case 'ArrowRight': return [KEY_STEP, 0]
+    case 'ArrowUp': return [0, -KEY_STEP]
+    case 'ArrowDown': return [0, KEY_STEP]
+    default: return null
+  }
 }
 
 /** Stand the key where the studio says, in the rig's kind. */

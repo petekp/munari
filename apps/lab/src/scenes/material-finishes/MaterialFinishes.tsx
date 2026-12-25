@@ -16,7 +16,7 @@
 // `follow: 'pointer'`, so the light moves with the mouse and no React render
 // runs; under reduced motion it rests where the dragged light stood.
 
-import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react'
+import { useEffect, useMemo, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from 'react'
 import { SurfaceCanvas, supportsCapture, type SurfaceFinish } from '@petepetrash/munari/gpu'
 import { Button, Select, Status, Tag } from '../../components/system'
 import { useReadyAfterFonts } from '../../components/siteOpening'
@@ -25,7 +25,9 @@ import { sceneUrl } from '../../captureMode'
 import { MaterialFinishesCompare } from './MaterialFinishesCompare'
 import { MaterialFinishesGlass } from './MaterialFinishesGlass'
 import { familyOf, familyOfFinish } from './materialFinishesFamilies'
-import { FinishCard, usePointerTracker } from './MaterialFinishesSurface'
+import { MaterialFinishesLightHandle } from './MaterialFinishesLightHandle'
+import { usePointerTracker } from './materialFinishesPointerTilt'
+import { FinishCard } from './MaterialFinishesSurface'
 import { MaterialFinishesTweaks } from './MaterialFinishesTweaks'
 import { materialTextStyle, resolveMaterialTextTheme } from './materialFinishesThemes'
 import {
@@ -33,16 +35,15 @@ import {
   FINISH_ORDER,
   isFinishId,
   isLightRig,
-  keyLight,
   LIGHT_RIGS,
   lightingOf,
   liveFinish,
+  moveKeyLight,
   placeKey,
   startStudio,
   studio,
   subscribeFinishTuning,
   tuningVersion,
-  windowSize,
   type CardTilt,
   type FinishId,
   type LightRig,
@@ -53,17 +54,6 @@ import './materialFinishes.css'
 // One sweep crosses the cards in this many ms, slow enough to watch a
 // highlight travel.
 const SWEEP_MS = 3600
-const KEY_STEP = 0.02
-
-function keyDelta(key: string): readonly [number, number] | null {
-  switch (key) {
-    case 'ArrowLeft': return [-KEY_STEP, 0]
-    case 'ArrowRight': return [KEY_STEP, 0]
-    case 'ArrowUp': return [0, -KEY_STEP]
-    case 'ArrowDown': return [0, KEY_STEP]
-    default: return null
-  }
-}
 
 interface SceneParams {
   readonly finish: FinishId
@@ -284,7 +274,6 @@ function MaterialFinishesScene({ onReady }: { readonly onReady?: () => void }) {
   const followsPointer = follow === 'pointer'
   const [inScene, setInScene] = useState(true)
   const [sweeping, setSweeping] = useState(false)
-  const handleRef = useRef<HTMLButtonElement>(null)
 
   useSyncExternalStore(subscribeFinishTuning, tuningVersion)
   const live = liveFinish()
@@ -292,31 +281,14 @@ function MaterialFinishesScene({ onReady }: { readonly onReady?: () => void }) {
   // Read each render: a tweak to the rim or the environment re-renders the page.
   const lighting = lightingOf(followsPointer)
 
-  // The handle follows the key, and the key keeps its place in the viewport
-  // when the window resizes.
+  // The key keeps its place in the viewport when the window resizes.
   useEffect(() => {
-    const release = keyLight.subscribe(({ x, y }) => {
-      const handle = handleRef.current
-      if (!handle || x === null || y === null) return
-      handle.style.left = `${x}px`
-      handle.style.top = `${y}px`
-    })
     const resize = () => placeKey(rig)
     window.addEventListener('resize', resize, { passive: true })
-    return () => {
-      release()
-      window.removeEventListener('resize', resize)
-    }
+    return () => window.removeEventListener('resize', resize)
   }, [rig])
 
   useReadyAfterFonts(onReady)
-
-  const moveLight = useCallback((x: number, y: number) => {
-    studio.keyX = Math.min(Math.max(x, 0), 1)
-    studio.keyY = Math.min(Math.max(y, 0), 1)
-    const { width, height } = windowSize()
-    keyLight.set({ x: studio.keyX * width, y: studio.keyY * height })
-  }, [])
 
   useEffect(() => {
     if (!sweeping) return
@@ -324,11 +296,11 @@ function MaterialFinishesScene({ onReady }: { readonly onReady?: () => void }) {
     let frame = requestAnimationFrame(function step(now) {
       const t = ((now - start) % SWEEP_MS) / SWEEP_MS
       // A cosine ease out and back, so the light dwells at each end.
-      moveLight(0.08 + 0.84 * (0.5 - 0.5 * Math.cos(t * 2 * Math.PI)), studio.keyY)
+      moveKeyLight(0.08 + 0.84 * (0.5 - 0.5 * Math.cos(t * 2 * Math.PI)), studio.keyY)
       frame = requestAnimationFrame(step)
     })
     return () => cancelAnimationFrame(frame)
-  }, [sweeping, moveLight])
+  }, [sweeping])
 
   const current: SceneParams = { finish, text, light: rig, tilt, follow }
   const selectFinish = (next: FinishId) => {
@@ -355,23 +327,6 @@ function MaterialFinishesScene({ onReady }: { readonly onReady?: () => void }) {
     placeKey(rig)
     if (next === 'pointer') setSweeping(false)
     writeParams({ ...current, follow: next })
-  }
-
-  const onHandlePointerDown = (event: PointerEvent<HTMLButtonElement>) => {
-    if (event.button !== 0) return
-    event.currentTarget.setPointerCapture(event.pointerId)
-    setSweeping(false)
-  }
-  const onHandlePointerMove = (event: PointerEvent<HTMLButtonElement>) => {
-    if (!event.currentTarget.hasPointerCapture(event.pointerId)) return
-    const { width, height } = windowSize()
-    moveLight(event.clientX / width, event.clientY / height)
-  }
-  const onHandleKeyDown = (event: KeyboardEvent<HTMLButtonElement>) => {
-    const delta = keyDelta(event.key)
-    if (!delta) return
-    event.preventDefault()
-    moveLight(studio.keyX + delta[0], studio.keyY + delta[1])
   }
 
   const showsScene = supported && inScene
@@ -425,20 +380,7 @@ function MaterialFinishesScene({ onReady }: { readonly onReady?: () => void }) {
         ) : cards}
       </div>
 
-      {supported && !followsPointer && (
-        <button
-          ref={handleRef}
-          type="button"
-          className="mf-light-handle"
-          style={{ left: `${studio.keyX * 100}%`, top: `${studio.keyY * 100}%` }}
-          aria-label="Studio light. Drag or use the arrow keys to move it over the cards."
-          onPointerDown={onHandlePointerDown}
-          onPointerMove={onHandlePointerMove}
-          onKeyDown={onHandleKeyDown}
-        >
-          <span className="mf-light-dot" aria-hidden />
-        </button>
-      )}
+      {supported && !followsPointer && <MaterialFinishesLightHandle onGrab={() => setSweeping(false)} />}
 
       {showChrome && !compact && <footer className="mf-hud">{actions}</footer>}
 

@@ -6,7 +6,7 @@ function channel(value: number): number {
   return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4
 }
 
-function luminance(hex: string): number {
+export function luminance(hex: string): number {
   const digits = hex.replace('#', '')
   const full = digits.length === 3 ? [...digits].map((d) => d + d).join('') : digits
   const n = Number.parseInt(full, 16)

@@ -13,7 +13,6 @@
 
 import {
   createContext,
-  useCallback,
   useContext,
   useEffect,
   useId,
@@ -28,55 +27,24 @@ import {
   Surface,
   SurfaceCanvas,
   getGpuHostStats,
-  requestGpuFrame,
   supportsCapture,
   type GpuHostStats,
   type LightPosition,
-  type SurfaceFrameContext,
   type SurfaceLight,
 } from '@petepetrash/munari/gpu'
-import { useLatest } from '../../lib/useLatest'
 
 declare global {
   interface Window {
     __finishDemoStats?: () => GpuHostStats
   }
 }
-import { createPointerTiltBehavior } from '../../behaviors/compose'
-import { SPRING_SNAPPY } from '../../behaviors/spring'
 import { bodyOf, inkStyle } from './finishDemoFinishes'
 import { CANVAS_PROPS, cardProps, keyLight, POINTER_LIGHTING, type BenchCard, type PageSetup } from './finishDemoRecipe'
 import { useReadyAfterFonts } from '../../components/siteOpening'
+import { usePointerTilt, usePointerTracker } from '../material-finishes/materialFinishesPointerTilt'
+import { keyDelta } from '../material-finishes/materialFinishesTuning'
 import '../material-finishes/materialFinishes.css'
 import './finishDemo.css'
-
-// The arrow-key step for the draggable key light handle, as a fraction of viewport.
-const KEY_STEP = 0.02
-// Six-degree max tilt matching the original bench reach.
-const MAX_TILT_RAD = (6 * Math.PI) / 180
-const TILT_REACH_PX = 420
-const REDUCED_MOTION = '(prefers-reduced-motion: reduce)'
-
-interface PagePointerState {
-  position: { readonly x: number; readonly y: number } | null
-}
-
-const pagePointer: PagePointerState = { position: null }
-
-function keyDelta(key: string): readonly [number, number] | null {
-  switch (key) {
-    case 'ArrowLeft':
-      return [-KEY_STEP, 0]
-    case 'ArrowRight':
-      return [KEY_STEP, 0]
-    case 'ArrowUp':
-      return [0, -KEY_STEP]
-    case 'ArrowDown':
-      return [0, KEY_STEP]
-    default:
-      return null
-  }
-}
 
 /** Stand the key over a client point, kept inside the viewport. */
 export function moveKey(x: number, y: number): void {
@@ -171,32 +139,7 @@ export function FinishStage({ ground, className, pageHtml, followsPointer, tilts
   }, [canvasId])
   useReadyAfterFonts(onReady)
 
-  useEffect(() => {
-    if (!tilts) {
-      pagePointer.position = null
-      requestGpuFrame(canvasId)
-      return
-    }
-    const reduced = window.matchMedia?.(REDUCED_MOTION)
-    const update = (pos: PagePointerState['position']) => {
-      pagePointer.position = reduced?.matches ? null : pos
-      requestGpuFrame(canvasId)
-    }
-    const onMove = (event: globalThis.PointerEvent) => {
-      if (!event.isTrusted) return
-      update({ x: event.clientX, y: event.clientY })
-    }
-    const onLeave = () => update(null)
-    window.addEventListener('pointermove', onMove, { passive: true })
-    document.documentElement.addEventListener('pointerleave', onLeave)
-    reduced?.addEventListener('change', onLeave)
-    return () => {
-      window.removeEventListener('pointermove', onMove)
-      document.documentElement.removeEventListener('pointerleave', onLeave)
-      reduced?.removeEventListener('change', onLeave)
-      pagePointer.position = null
-    }
-  }, [tilts, canvasId])
+  usePointerTracker(canvasId, tilts, { trustedOnly: true })
 
   const inScene = supported && !pageHtml
 
@@ -231,32 +174,7 @@ export function FinishedCard({ card, page, children }: FinishedCardProps) {
   const canvasId = useStageCanvas()
   const props = cardProps(card, page)
   const ink = inkStyle(bodyOf(card.finish))
-  const tilt = useMemo(() => createPointerTiltBehavior(MAX_TILT_RAD, SPRING_SNAPPY), [])
-  const tiltsRef = useLatest(page.tilt === 'pointer')
-
-  useEffect(() => {
-    if (page.tilt !== 'pointer') {
-      tilt.reset()
-      requestGpuFrame(canvasId)
-    }
-  }, [page.tilt, tilt, canvasId])
-
-  const onFrame = useCallback(
-    (ctx: SurfaceFrameContext) => {
-      const ptr = tiltsRef.current ? pagePointer.position : null
-      if (ptr && ctx.pageRect) {
-        const cx = ctx.pageRect.left + ctx.pageRect.width / 2
-        const cy = ctx.pageRect.top + ctx.pageRect.height / 2
-        const nx = Math.max(-1, Math.min(1, (ptr.x - cx) / TILT_REACH_PX))
-        const ny = Math.max(-1, Math.min(1, (cy - ptr.y) / TILT_REACH_PX))
-        tilt.setPointer(nx, ny)
-      } else {
-        tilt.reset()
-      }
-      return tilt.behavior(ctx)
-    },
-    [tilt, tiltsRef],
-  )
+  const onFrame = usePointerTilt(canvasId, page.tilt === 'pointer')
 
   return (
     <Surface canvasId={canvasId} inScene={props.inScene} finish={props.finish} onFrame={onFrame}>

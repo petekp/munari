@@ -3,9 +3,9 @@
 // across every preset (including bright foils and mid-tone ceramics/rubbers).
 
 import type { CSSProperties } from 'react'
-import { finishes, type FinishPreset } from './recipe/finishes'
-
-export type MaterialFinishTextId = FinishPreset
+import { luminance } from '../style/styleContrastLaw'
+import type { FinishId } from './materialFinishesTuning'
+import { finishes } from './recipe/finishes'
 
 export interface MaterialTextTheme {
   readonly ink: string
@@ -207,74 +207,10 @@ export const MATERIAL_TEXT_THEMES = {
     titleTracking: '-0.02em',
     labelTracking: '0.06em',
   },
-  'glass-clear': {
-    ink: '#101618',
-    quiet: '#334044',
-    solidBg: '#101618',
-    onSolid: '#eef4f1',
-    border: 'rgba(16, 22, 24, 0.38)',
-    inputBg: 'rgba(255, 255, 255, 0.36)',
-    textShadow: 'none',
-    titleTracking: '-0.02em',
-    labelTracking: '0.07em',
-  },
-  'glass-cobalt': {
-    ink: '#f4f7ff',
-    quiet: 'rgba(232, 240, 255, 0.82)',
-    solidBg: '#f4f7ff',
-    onSolid: '#1a3875',
-    border: 'rgba(232, 240, 255, 0.44)',
-    inputBg: 'rgba(16, 36, 84, 0.28)',
-    textShadow: '0 1px 2px rgba(10, 22, 56, 0.35)',
-    titleTracking: '-0.02em',
-    labelTracking: '0.07em',
-  },
-  'glass-frosted': {
-    ink: '#111418',
-    quiet: '#353c46',
-    solidBg: '#111418',
-    onSolid: '#f2f4f6',
-    border: 'rgba(17, 20, 24, 0.38)',
-    inputBg: 'rgba(255, 255, 255, 0.40)',
-    textShadow: 'none',
-    titleTracking: '-0.02em',
-    labelTracking: '0.07em',
-  },
-  'glass-crystal': {
-    ink: '#12131a',
-    quiet: '#373a48',
-    solidBg: '#12131a',
-    onSolid: '#f7f7fa',
-    border: 'rgba(18, 19, 26, 0.40)',
-    inputBg: 'rgba(255, 255, 255, 0.42)',
-    textShadow: 'none',
-    titleTracking: '-0.02em',
-    labelTracking: '0.07em',
-  },
-} as const satisfies Record<MaterialFinishTextId, MaterialTextTheme>
-
-function parseHexRgb(hex: string): readonly [number, number, number] | null {
-  const clean = hex.trim().replace(/^#/, '')
-  const full =
-    clean.length === 3
-      ? `${clean[0]}${clean[0]}${clean[1]}${clean[1]}${clean[2]}${clean[2]}`
-      : clean
-  if (full.length !== 6) return null
-  const n = Number.parseInt(full, 16)
-  if (!Number.isFinite(n)) return null
-  return [(n >> 16) & 255, (n >> 8) & 255, n & 255]
-}
-
-function relativeLuminance(rgb: readonly [number, number, number]): number {
-  const linear = (channel: number) => {
-    const s = channel / 255
-    return s <= 0.04045 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4
-  }
-  return 0.2126 * linear(rgb[0]) + 0.7152 * linear(rgb[1]) + 0.0722 * linear(rgb[2])
-}
+} as const satisfies Record<FinishId, MaterialTextTheme>
 
 export function resolveMaterialTextTheme(
-  finishId: MaterialFinishTextId,
+  finishId: FinishId,
   currentColor?: string | null,
 ): MaterialTextTheme {
   const base = MATERIAL_TEXT_THEMES[finishId]
@@ -282,9 +218,7 @@ export function resolveMaterialTextTheme(
   if (!currentColor || !presetColor || currentColor.toLowerCase() === presetColor.toLowerCase()) {
     return base
   }
-  const rgb = parseHexRgb(currentColor)
-  if (!rgb) return base
-  const darkSurface = relativeLuminance(rgb) < 0.179
+  const darkSurface = luminance(currentColor) < 0.179
   if (darkSurface) {
     return {
       ...base,

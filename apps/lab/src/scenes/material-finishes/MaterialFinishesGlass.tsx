@@ -10,9 +10,9 @@
 // and the page behind the canvas is never bent.
 //
 // Ownership: `@petepetrash/munari/gpu` builds and lights the glass; this
-// module owns the backdrop, the cards, and the light handle.
+// module owns the backdrop and the cards.
 
-import { useEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent } from 'react'
+import { useEffect, useState, type CSSProperties } from 'react'
 import {
   Surface,
   SurfaceCanvas,
@@ -23,7 +23,8 @@ import {
   type SurfacePresentation,
 } from '@petepetrash/munari/gpu'
 import { finishes, inks, type FinishPreset } from './recipe/finishes'
-import { keyLight, lightingOf, startStudio, studio, windowSize } from './materialFinishesTuning'
+import { MaterialFinishesLightHandle } from './MaterialFinishesLightHandle'
+import { lightingOf, startStudio } from './materialFinishesTuning'
 import { useReadyAfterFonts } from '../../components/siteOpening'
 
 interface GlassLook {
@@ -44,7 +45,6 @@ const GLASS_LOOKS: readonly GlassLook[] = [
   { preset: 'glass-crystal', label: 'Crystal, violet', tint: '#b7a3ea', ink: '#15181c' },
 ]
 
-const KEY_STEP = 0.02
 const MAX_BENCH_CARDS = 12
 
 function isPreset(value: string | null): value is FinishPreset {
@@ -118,16 +118,6 @@ declare global {
   }
 }
 
-function keyDelta(key: string): readonly [number, number] | null {
-  switch (key) {
-    case 'ArrowLeft': return [-KEY_STEP, 0]
-    case 'ArrowRight': return [KEY_STEP, 0]
-    case 'ArrowUp': return [0, -KEY_STEP]
-    case 'ArrowDown': return [0, KEY_STEP]
-    default: return null
-  }
-}
-
 const CANVAS_ID = 'material-finishes-glass'
 
 export function MaterialFinishesGlass({ onReady }: { readonly onReady?: () => void }) {
@@ -138,17 +128,6 @@ export function MaterialFinishesGlass({ onReady }: { readonly onReady?: () => vo
     return readCards()
   })
   const bare = new URLSearchParams(window.location.search).has('bare')
-  const handleRef = useRef<HTMLButtonElement>(null)
-
-  useEffect(() => {
-    const release = keyLight.subscribe(({ x, y }) => {
-      const handle = handleRef.current
-      if (!handle || x === null || y === null) return
-      handle.style.left = `${x}px`
-      handle.style.top = `${y}px`
-    })
-    return release
-  }, [])
 
   useEffect(() => {
     return () => {
@@ -176,27 +155,6 @@ export function MaterialFinishesGlass({ onReady }: { readonly onReady?: () => vo
     }
   }
 
-  const moveLight = (x: number, y: number) => {
-    studio.keyX = Math.min(Math.max(x, 0), 1)
-    studio.keyY = Math.min(Math.max(y, 0), 1)
-    const { width, height } = windowSize()
-    keyLight.set({ x: studio.keyX * width, y: studio.keyY * height })
-  }
-  const onHandlePointerDown = (event: PointerEvent<HTMLButtonElement>) => {
-    if (event.button === 0) event.currentTarget.setPointerCapture(event.pointerId)
-  }
-  const onHandlePointerMove = (event: PointerEvent<HTMLButtonElement>) => {
-    if (!event.currentTarget.hasPointerCapture(event.pointerId)) return
-    const { width, height } = windowSize()
-    moveLight(event.clientX / width, event.clientY / height)
-  }
-  const onHandleKeyDown = (event: KeyboardEvent<HTMLButtonElement>) => {
-    const delta = keyDelta(event.key)
-    if (!delta) return
-    event.preventDefault()
-    moveLight(studio.keyX + delta[0], studio.keyY + delta[1])
-  }
-
   return (
     <div className="mfg-page" data-bare={bare || undefined}>
       {supported && (
@@ -216,20 +174,7 @@ export function MaterialFinishesGlass({ onReady }: { readonly onReady?: () => vo
           <GlassCard key={index} canvasId={canvasId} inScene={supported} card={card} index={index} />
         ))}
       </main>
-      {supported && (
-        <button
-          ref={handleRef}
-          type="button"
-          className="mf-light-handle"
-          style={{ left: `${studio.keyX * 100}%`, top: `${studio.keyY * 100}%` }}
-          aria-label="Studio light. Drag or use the arrow keys to move it over the cards."
-          onPointerDown={onHandlePointerDown}
-          onPointerMove={onHandlePointerMove}
-          onKeyDown={onHandleKeyDown}
-        >
-          <span className="mf-light-dot" aria-hidden />
-        </button>
-      )}
+      {supported && <MaterialFinishesLightHandle />}
     </div>
   )
 }
