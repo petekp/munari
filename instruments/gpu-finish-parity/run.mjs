@@ -8,6 +8,7 @@ import { mkdirSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import { openLab } from '../labGate.mjs'
 import { watchPageErrors } from '../pageErrors.mjs'
+import { servePages } from '../fixturePage.mjs'
 
 const here = import.meta.dirname
 
@@ -167,26 +168,10 @@ mkdirSync(outDir, { recursive: true })
 const { server, baseUrl, browser } = await openLab({
   server: { fs: { strict: false } },
   plugins: [
-    {
-      name: 'munari-finish-parity-html',
-      configureServer(srv) {
-        for (const [route, file] of [
-          ['/__parity-three.html', 'ThreeParity.tsx'],
-          ['/__parity-gpu.html', 'GpuParity.tsx'],
-        ]) {
-          srv.middlewares.use(route, async (req, res, next) => {
-            try {
-              const html = await srv.transformIndexHtml(req.originalUrl || route, makeHarnessHtml(file))
-              res.statusCode = 200
-              res.setHeader('Content-Type', 'text/html')
-              res.end(html)
-            } catch (err) {
-              next(err)
-            }
-          })
-        }
-      },
-    },
+    servePages('munari-finish-parity-html', {
+      '/__parity-three.html': makeHarnessHtml('ThreeParity.tsx'),
+      '/__parity-gpu.html': makeHarnessHtml('GpuParity.tsx'),
+    }),
   ],
 })
 

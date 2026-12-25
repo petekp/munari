@@ -5,6 +5,7 @@
 import assert from 'node:assert/strict'
 import path from 'node:path'
 import { assertCanvasSettles, waitForCanvasCondition, waitForCanvasFrameAfter, waitForCanvasSettle } from '../gpuSettle.mjs'
+import { servePages } from '../fixturePage.mjs'
 
 const FLIGHT_HEADER_TEXT = '.gpu-flight-header span'
 // The renderer's canvas is the SurfaceCanvas wrapper's own child. Three
@@ -94,18 +95,5 @@ export function assertStudioIdle(page, label, request) {
 /** Serves each route's fixture module, beside this file, as a page from the lab's Vite server. */
 export function fixturePagePlugin(name, routes, background = '#fff') {
   const html = (file) => `<!doctype html><link rel="icon" href="data:,"><body style="margin:0;background:${background}"><div id="root"></div><script type="module" src="/@fs/${path.join(import.meta.dirname, file)}"></script></body>`
-  return {
-    name,
-    configureServer(srv) {
-      for (const [route, file] of Object.entries(routes)) srv.middlewares.use(route, async (req, res, next) => {
-        try {
-          const page = await srv.transformIndexHtml(req.originalUrl || route, html(file))
-          res.setHeader('Content-Type', 'text/html')
-          res.end(page)
-        } catch (err) {
-          next(err)
-        }
-      })
-    },
-  }
+  return servePages(name, Object.fromEntries(Object.entries(routes).map(([route, file]) => [route, html(file)])))
 }

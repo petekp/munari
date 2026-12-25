@@ -9,13 +9,11 @@ import { CAPTURE_CHROME_ARGS } from '../webgpuChrome.mjs'
 import { launchChrome, requireChrome } from '../findChrome.mjs'
 import { checkPaintedFields } from './paintedFields.mjs'
 import { checkCanvasOverlay } from './canvasPointer.mjs'
+import { sourceAliases } from '../sourceAliases.mjs'
 const repo=process.env.API_SOURCE_ROOT??path.resolve(import.meta.dirname,'../..')
 const output=process.env.API_PROOF_OUTPUT??path.join(tmpdir(),'munari-api/native-pointer')
 await mkdir(output,{recursive:true})
-const aliases={'@petepetrash/munari/style.css':path.join(repo,'packages/react/src/style.css'),'@munari/core':path.join(repo,'packages/core/src/index.ts')}
-aliases['@petepetrash/munari/gpu']=path.join(repo,'packages/react/src/gpu.ts')
-aliases['@petepetrash/munari']=path.join(repo,'packages/react/src/index.ts')
-const server=await createServer({configFile:false,cacheDir:path.join(output,'.vite'),root:import.meta.dirname,esbuild:{jsx:'automatic'},server:{host:'127.0.0.1',port:0,fs:{allow:[repo,path.resolve(import.meta.dirname,'../..')]}},resolve:{alias:aliases},logLevel:'warn'})
+const server=await createServer({configFile:false,cacheDir:path.join(output,'.vite'),root:import.meta.dirname,esbuild:{jsx:'automatic'},server:{host:'127.0.0.1',port:0,fs:{allow:[repo,path.resolve(import.meta.dirname,'../..')]}},resolve:{alias:sourceAliases(repo)},logLevel:'warn'})
 await server.listen()
 const browser=await launchChrome({defaultViewport:null,executablePath:requireChrome(),headless:process.env.HEADED!=='1',args:CAPTURE_CHROME_ARGS})
 const errors=[],rows=[]

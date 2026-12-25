@@ -30,6 +30,7 @@ import { armHardDeadline } from '../hardDeadline.mjs'
 import { sourcePatchPlugin } from '../sourcePatches.mjs'
 import { faultGate } from './faults.mjs'
 import { sourcePatches } from './sourcePatches.mjs'
+import { sourceAliases } from '../sourceAliases.mjs'
 
 // Headless Firefox gets no WebGL 2 context on a Linux machine with no GPU, and
 // Firefox with a window gets Mesa's software one (hosted runner, 2026-12-22;
@@ -275,15 +276,7 @@ try {
     root: here,
     logLevel: 'warn',
     plugins: [sourcePatchPlugin('other-browsers', sourcePatches, () => ({ fault }))],
-    resolve: {
-      alias: {
-        '@petepetrash/munari/style.css': path.join(repoRoot, 'packages', 'react', 'src', 'style.css'),
-        '@munari/core': path.join(repoRoot, 'packages', 'core', 'src', 'index.ts'),
-        '@petepetrash/munari/snapdom': path.join(repoRoot, 'packages', 'react', 'src', 'snapdom.ts'),
-        '@petepetrash/munari/gpu': path.join(repoRoot, 'packages', 'react', 'src', 'gpu.ts'),
-        '@petepetrash/munari': path.join(repoRoot, 'packages', 'react', 'src', 'index.ts'),
-      },
-    },
+    resolve: { alias: sourceAliases(repoRoot) },
     server: { host: '127.0.0.1', port: 0, fs: { allow: [repoRoot] } },
   })
   await server.listen()

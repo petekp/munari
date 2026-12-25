@@ -52,6 +52,7 @@ import path from 'node:path'
 import { createServer } from 'vite'
 import { launchChrome, requireChrome } from '../findChrome.mjs'
 import { WEBGPU_CHROME_ARGS } from '../webgpuChrome.mjs'
+import { servePages } from '../fixturePage.mjs'
 
 const here = import.meta.dirname
 const labRoot = path.resolve(here, '../../apps/lab')
@@ -74,19 +75,7 @@ const REDRAWS = 120
 const WARM_REDRAWS = 8
 
 const fixtureHtml = `<!doctype html><link rel="icon" href="data:,"><div id="root"></div><script type="module" src="/@fs/${path.join(here, 'fixture.tsx')}"></script>`
-const fixturePlugin = {
-  name: 'pad-mesh-fixture',
-  configureServer(srv) {
-    srv.middlewares.use('/__pad-mesh.html', async (req, res, next) => {
-      try {
-        res.setHeader('Content-Type', 'text/html')
-        res.end(await srv.transformIndexHtml(req.originalUrl, fixtureHtml))
-      } catch (err) {
-        next(err)
-      }
-    })
-  },
-}
+const fixturePlugin = servePages('pad-mesh-fixture', { '/__pad-mesh.html': fixtureHtml })
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
 const median = (values) => {

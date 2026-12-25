@@ -28,6 +28,7 @@ import path from 'node:path'
 import { createServer } from 'vite'
 import { launchChrome, requireChrome } from '../findChrome.mjs'
 import { WEBGPU_CHROME_ARGS } from '../webgpuChrome.mjs'
+import { servePages } from '../fixturePage.mjs'
 
 const ROOT = path.resolve(import.meta.dirname, '..', '..')
 const only = new RegExp(process.env.FINISH_CORNERS_ONLY ?? '.')
@@ -41,19 +42,7 @@ const MAX_SPREAD = 0.06
 const MIN_ARC_PIXELS = 8
 
 const FIXTURE_HTML = `<!doctype html><link rel="icon" href="data:,"><body><div id="root"></div><script type="module" src="/@fs/${path.join(import.meta.dirname, 'fixture.tsx')}"></script></body>`
-const fixturePlugin = {
-  name: 'finish-corners-fixture',
-  configureServer(server) {
-    server.middlewares.use('/__finish-corners.html', async (request, response, next) => {
-      try {
-        response.setHeader('Content-Type', 'text/html')
-        response.end(await server.transformIndexHtml(request.originalUrl || '/__finish-corners.html', FIXTURE_HTML))
-      } catch (error) {
-        next(error)
-      }
-    })
-  },
-}
+const fixturePlugin = servePages('finish-corners-fixture', { '/__finish-corners.html': FIXTURE_HTML })
 
 const server = await createServer({ root: path.join(ROOT, 'apps', 'lab'), logLevel: 'warn', server: { port: 0 }, plugins: [fixturePlugin] })
 await server.listen()

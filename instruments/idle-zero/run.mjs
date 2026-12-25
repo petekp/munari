@@ -21,6 +21,7 @@ import { sourcePatchPlugin } from '../sourcePatches.mjs'
 import { faults, sourcePatches } from './sourcePatches.mjs'
 import { armHardDeadline } from '../hardDeadline.mjs'
 import { collectPageErrors } from '../pageErrors.mjs'
+import { sourceAliases } from '../sourceAliases.mjs'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 const repoRoot = path.resolve(here, '..', '..')
@@ -87,13 +88,7 @@ try {
     root: here,
     logLevel: 'warn',
     plugins: [serveFault],
-    resolve: {
-      alias: {
-        '@munari/core': path.join(repoRoot, 'packages', 'core', 'src', 'index.ts'),
-        '@petepetrash/munari/style.css': path.join(repoRoot, 'packages', 'react', 'src', 'style.css'),
-        '@petepetrash/munari': path.join(repoRoot, 'packages', 'react', 'src', 'index.ts'),
-      },
-    },
+    resolve: { alias: sourceAliases(repoRoot) },
     server: { port: 0 },
   })
   await server.listen()

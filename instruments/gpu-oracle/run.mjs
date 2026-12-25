@@ -9,6 +9,7 @@ import { createServer } from 'vite'
 import { WEBGPU_CHROME_ARGS } from '../webgpuChrome.mjs'
 import { findChrome, launchChrome } from '../findChrome.mjs'
 import { watchPageErrors } from '../pageErrors.mjs'
+import { servePages } from '../fixturePage.mjs'
 
 const here = import.meta.dirname
 const repoRoot = path.resolve(here, '..', '..')
@@ -220,21 +221,7 @@ const server = await createServer({
   logLevel: 'silent',
   server: { host: '127.0.0.1', port: 0, strictPort: false, fs: { strict: false } },
   plugins: [
-    {
-      name: 'munari-gpu-oracle-html',
-      configureServer(srv) {
-        srv.middlewares.use('/__oracle.html', async (req, res, next) => {
-          try {
-            const html = await srv.transformIndexHtml(req.originalUrl || '/__oracle.html', ORACLE_HTML)
-            res.statusCode = 200
-            res.setHeader('Content-Type', 'text/html')
-            res.end(html)
-          } catch (err) {
-            next(err)
-          }
-        })
-      },
-    },
+    servePages('munari-gpu-oracle-html', { '/__oracle.html': ORACLE_HTML }),
   ],
 })
 await server.listen()

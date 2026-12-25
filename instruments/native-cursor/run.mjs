@@ -33,6 +33,7 @@ import { createServer } from 'vite'
 import { CAPTURE_CHROME_ARGS } from '../webgpuChrome.mjs'
 import { findChrome, launchChrome } from '../findChrome.mjs'
 import { hasDrawElementImage, skipRun } from '../capability.mjs'
+import { sourceAliases } from '../sourceAliases.mjs'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 const repoRoot = path.resolve(here, '..', '..')
@@ -81,14 +82,7 @@ try {
     configFile: false,
     root: instrumentsRoot,
     logLevel: 'warn',
-    resolve: {
-      alias: {
-        '@munari/core': path.join(repoRoot, 'packages', 'core', 'src', 'index.ts'),
-        '@petepetrash/munari/advanced': path.join(repoRoot, 'packages', 'react', 'src', 'advanced.ts'),
-        '@petepetrash/munari/gpu': path.join(repoRoot, 'packages', 'react', 'src', 'gpu.ts'),
-        '@petepetrash/munari': path.join(repoRoot, 'packages', 'react', 'src', 'index.ts'),
-      },
-    },
+    resolve: { alias: sourceAliases(repoRoot) },
     server: { host: '127.0.0.1', port: 0, fs: { allow: [repoRoot] } },
   })
   await server.listen()

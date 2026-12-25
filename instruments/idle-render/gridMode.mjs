@@ -16,20 +16,13 @@ import path from 'node:path'
 import { here, repoRoot, ROUNDS, SETTLE_MS, WINDOW_MS, HEADLESS, sleep } from './probeConfig.mjs'
 import { transformed, startServer } from './idleModeTransform.mjs'
 import { readAll, totalFrames, launch, openPage, processCpu, mainThread } from './pageProbe.mjs'
+import { sourceAliases } from '../sourceAliases.mjs'
 
 const fixtureState = (page) => page.evaluate(() => ({ slots: window.__grid.slots(), hidden: window.__grid.hidden(), offset: window.__grid.offset(), mountMs: window.__grid.mountMs(), firstFrameMs: window.__grid.firstFrameMs() }))
 
 export async function gridMode() {
-  const source = path.join(repoRoot, 'packages', 'react', 'src')
   const { server, url } = await startServer(path.join(here, 'grid'), {
-    resolve: {
-      alias: {
-        '@munari/core': path.join(repoRoot, 'packages', 'core', 'src', 'index.ts'),
-        '@petepetrash/munari/style.css': path.join(source, 'style.css'),
-        '@petepetrash/munari/gpu': path.join(source, 'gpu.ts'),
-        '@petepetrash/munari': path.join(source, 'index.ts'),
-      },
-    },
+    resolve: { alias: sourceAliases(repoRoot) },
   })
   const browser = await launch()
   const browserSession = await browser.target().createCDPSession()

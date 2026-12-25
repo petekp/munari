@@ -23,6 +23,7 @@ import { faultGate } from './faults.mjs'
 import { clickBeforeNextFrame, clickBeforeNextFrameFailure, landingPressFailure, pressAcrossLanding, steadyClicksFailure } from './landingPress.mjs'
 import { armHardDeadline } from '../hardDeadline.mjs'
 import { collectPageErrors } from '../pageErrors.mjs'
+import { sourceAliases } from '../sourceAliases.mjs'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 const repoRoot = path.resolve(here, '..', '..')
@@ -63,16 +64,7 @@ try {
     root: here,
     logLevel: 'warn',
     plugins: [sourcePatchPlugin('lifting-pointer', sourcePatches, () => ({ fault }))],
-    resolve: {
-      alias: {
-        '@petepetrash/munari/style.css': path.join(repoRoot, 'packages', 'react', 'src', 'style.css'),
-        '@munari/core': path.join(repoRoot, 'packages', 'core', 'src', 'index.ts'),
-        '@petepetrash/munari/snapdom': path.join(repoRoot, 'packages', 'react', 'src', 'snapdom.ts'),
-        '@petepetrash/munari/advanced': path.join(repoRoot, 'packages', 'react', 'src', 'advanced.ts'),
-        '@petepetrash/munari/gpu': path.join(repoRoot, 'packages', 'react', 'src', 'gpu.ts'),
-        '@petepetrash/munari': path.join(repoRoot, 'packages', 'react', 'src', 'index.ts'),
-      },
-    },
+    resolve: { alias: sourceAliases(repoRoot) },
     server: { host: '127.0.0.1', port: 0, fs: { allow: [repoRoot, here] } },
   })
   await server.listen()

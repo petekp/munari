@@ -53,6 +53,7 @@ import path from 'node:path'
 import { createServer } from 'vite'
 import { launchChrome, requireChrome } from '../findChrome.mjs'
 import { WEBGPU_CHROME_ARGS } from '../webgpuChrome.mjs'
+import { servePages } from '../fixturePage.mjs'
 
 const here = import.meta.dirname
 const labRoot = path.resolve(here, '../../apps/lab')
@@ -70,19 +71,7 @@ const WARM_FRAMES = 10
 const GROUPS = ['rendererMain', 'compositor', 'raster', 'gpuProcess']
 
 const fixtureHtml = `<!doctype html><link rel="icon" href="data:,"><div id="root"></div><script type="module" src="/@fs/${path.join(here, 'fixture.tsx')}"></script>`
-const fixturePlugin = {
-  name: 'page-layer-cost-fixture',
-  configureServer(srv) {
-    srv.middlewares.use('/__page-layer-cost.html', async (req, res, next) => {
-      try {
-        res.setHeader('Content-Type', 'text/html')
-        res.end(await srv.transformIndexHtml(req.originalUrl, fixtureHtml))
-      } catch (err) {
-        next(err)
-      }
-    })
-  },
-}
+const fixturePlugin = servePages('page-layer-cost-fixture', { '/__page-layer-cost.html': fixtureHtml })
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
 const median = (values) => {

@@ -6,16 +6,11 @@ import path from 'node:path'
 import { here, repoRoot, HEADLESS, sleep } from './probeConfig.mjs'
 import { transformed, startServer } from './idleModeTransform.mjs'
 import { readAll, totalFrames, launch, openPage } from './pageProbe.mjs'
+import { sourceAliases } from '../sourceAliases.mjs'
 
 export async function fixtureMode() {
   const { server, url } = await startServer(path.join(here, 'fixture'), {
-    resolve: {
-      alias: {
-        '@munari/core': path.join(repoRoot, 'packages', 'core', 'src', 'index.ts'),
-        '@petepetrash/munari/style.css': path.join(repoRoot, 'packages', 'react', 'src', 'style.css'),
-        '@petepetrash/munari': path.join(repoRoot, 'packages', 'react', 'src', 'index.ts'),
-      },
-    },
+    resolve: { alias: sourceAliases(repoRoot) },
   })
   const browser = await launch()
   const rows = []

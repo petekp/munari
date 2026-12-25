@@ -23,6 +23,7 @@ import path from 'node:path'
 import { here, repoRoot, ROUNDS, SETTLE_MS, WINDOW_MS, HEADLESS, sleep, only } from './probeConfig.mjs'
 import { transformed, startServer } from './idleModeTransform.mjs'
 import { readAll, totalFrames, launch, openPage, profileTop, processCpu, mainThread } from './pageProbe.mjs'
+import { sourceAliases } from '../sourceAliases.mjs'
 
 const PROFILE_MS = Number(process.env.PROFILE_MS ?? 3000)
 const STATES = [
@@ -63,16 +64,8 @@ async function measure(page, session, browserSession, hover, ms) {
 }
 
 export async function frameMode() {
-  const source = path.join(repoRoot, 'packages', 'react', 'src')
   const { server, url } = await startServer(path.join(here, 'grid'), {
-    resolve: {
-      alias: {
-        '@munari/core': path.join(repoRoot, 'packages', 'core', 'src', 'index.ts'),
-        '@petepetrash/munari/style.css': path.join(source, 'style.css'),
-        '@petepetrash/munari/gpu': path.join(source, 'gpu.ts'),
-        '@petepetrash/munari': path.join(source, 'index.ts'),
-      },
-    },
+    resolve: { alias: sourceAliases(repoRoot) },
   })
   const browser = await launch()
   const browserSession = await browser.target().createCDPSession()

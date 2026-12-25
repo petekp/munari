@@ -42,6 +42,7 @@ import { launchChrome, requireChrome } from '../findChrome.mjs'
 import { sourcePatchPlugin } from '../sourcePatches.mjs'
 import { CAPTURE_CHROME_ARGS } from '../webgpuChrome.mjs'
 import { sourcePatches } from './sourcePatches.mjs'
+import { sourceAliases } from '../sourceAliases.mjs'
 
 const REPO = path.resolve(import.meta.dirname, '..', '..')
 const FAULT = process.env.FAULT === '1'
@@ -51,7 +52,6 @@ const FRAMES_WHILE_OPEN = 20
 const HEADED = process.env.HEADED === '1'
 const WEBKIT = process.env.WEBKIT === '1'
 const KEEPS_PICKER = HEADED || process.platform !== 'darwin'
-const SOURCE = path.join(REPO, 'packages')
 
 const chromeCases = ['gpu', 'three'].flatMap(binding =>
   ['overlap', 'bent'].flatMap(layout =>
@@ -67,14 +67,7 @@ const server = await createServer({
   configFile: false,
   logLevel: 'warn',
   esbuild: { jsx: 'automatic' },
-  resolve: {
-    alias: {
-      '@munari/core': path.join(SOURCE, 'core/src/index.ts'),
-      '@petepetrash/munari/snapdom': path.join(SOURCE, 'react/src/snapdom.ts'),
-      '@petepetrash/munari/gpu': path.join(SOURCE, 'react/src/gpu.ts'),
-      '@petepetrash/munari': path.join(SOURCE, 'react/src/index.ts'),
-    },
-  },
+  resolve: { alias: sourceAliases(REPO) },
   // Vite scans no linked package, and one it finds late reloads the page mid-case.
   optimizeDeps: { include: ['react', 'react-dom', 'react-dom/client', 'react/jsx-dev-runtime', '@react-three/fiber', 'three', 'three/tsl', 'three/webgpu', '@zumer/snapdom'] },
   server: { host: '127.0.0.1', port: 0, fs: { allow: [REPO] } },
