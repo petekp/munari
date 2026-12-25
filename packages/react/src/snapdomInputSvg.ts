@@ -4,6 +4,7 @@
 // at 4×–6× CPU slowdown in the 2026-10-13 profile (decisions.md #62).
 // The region rasterizer owns invalidation; core owns publication.
 
+import { SURFACE_ANCHOR_ATTRIBUTE } from '@munari/core'
 import { declaredFontRanges, type Ranges } from './snapdomDeclaredFaces'
 import { inputFontsEmbedded } from './snapdomFonts'
 
@@ -68,8 +69,8 @@ export function createInputSvgTemplate(
   const document = normalizedImages.get(image) ?? parseInputSvg(image.src)
   if (!document) return null
   const inputs = Array.from(document.getElementsByTagNameNS('http://www.w3.org/1999/xhtml', 'input'))
-  const anchor = field.getAttribute('data-munari-anchor')
-  const anchored = anchor ? inputs.filter((input) => input.getAttribute('data-munari-anchor') === anchor) : []
+  const anchor = field.getAttribute(SURFACE_ANCHOR_ATTRIBUTE)
+  const anchored = anchor ? inputs.filter((input) => input.getAttribute(SURFACE_ANCHOR_ATTRIBUTE) === anchor) : []
   const identified = field.id ? inputs.filter((input) => input.id === field.id) : []
   const matches = anchored.length === 1 ? anchored : identified
   const input = matches[0]

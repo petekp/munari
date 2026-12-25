@@ -13,7 +13,7 @@
 // The fault: a canvas fixed over a page draws a copy of an element in a
 // scroller it does not move with 66 px behind it on a fast fling, because
 // the compositor scrolls the page before the frame reads the rect
-// (platform.md #86). A rotated element's client rect is its bounding box,
+// (decisions.md #86). A rotated element's client rect is its bounding box,
 // so a copy placed from it draws at the wrong size.
 //
 // Ownership: the /gpu ElementSurface asks this before each copy it builds

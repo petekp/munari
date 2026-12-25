@@ -20,6 +20,8 @@ export interface Demo {
   instruction: string
   /** The demo lays itself out for a phone-width window, so a narrow home stage frames it at the stage's own width. */
   phoneLayout?: true
+  /** `npm run thumbs` skips this demo, because left alone it shows nothing to capture. Its thumbnail is a frame picked by hand. */
+  thumbnailByHand?: true
 }
 
 export const DEMOS = [
@@ -43,6 +45,7 @@ export const DEMOS = [
     id: 'selection', title: 'Selection',
     headline: 'Glass made from a text selection',
     instruction: 'Select a few words, then extend the selection across several lines.',
+    thumbnailByHand: true,
   },
   {
     id: 'marble-hand', title: 'Chrome hand',

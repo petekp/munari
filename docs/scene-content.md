@@ -21,7 +21,7 @@ its own meshes or logic:
 in this example. The first draws HTML; the second supplies the physical controls
 and their motion; the third supplies ordinary R3F lights. Munari's `Surface.Mesh`
 draws the captured HTML and provides its texture, named anchors, and input mapping.
-See the complete [Controls caller](https://github.com/petekp/munari/blob/v0.4.1/apps/lab/src/scenes/controls/Controls.tsx).
+See the complete [Controls caller](../apps/lab/src/scenes/controls/Controls.tsx).
 
 `Surface.Scene` retains custom children through preparation, reversal, and return.
 It contributes to the shared canvas rather than creating another renderer. Declare
@@ -32,8 +32,8 @@ Use `placement="manual"` and normal R3F geometry/transforms for scene-owned plac
 For several pieces of HTML that must transfer together, give each `Surface.HTML`
 a distinct `part` name and select that part on its mesh. `sampledParts` records
 additional sources sampled by a material. A manual pointer proxy cannot claim
-those draw receipts. [Knobs](https://github.com/petekp/munari/blob/v0.4.1/apps/lab/src/scenes/knobs/Knobs.tsx) and
-[Logo](https://github.com/petekp/munari/blob/v0.4.1/apps/lab/src/scenes/logo/Logo.tsx) show coordinated parts and anchors.
+those draw receipts. [Knobs](../apps/lab/src/scenes/knobs/Knobs.tsx) and
+[Logo](../apps/lab/src/scenes/logo/Logo.tsx) show coordinated parts and anchors.
 
 ## Follow a drag on `window` in the capture phase
 
@@ -69,7 +69,7 @@ color:
   finish with a `transmission` layer does this for you (decision #80).
 
 Opaque materials need neither. Custom materials are TSL node materials, because
-the renderer does not accept GLSL. [Decision #72](https://github.com/petekp/munari/blob/v0.4.1/docs/decisions.md) has the
+the renderer does not accept GLSL. [Decision #72](decisions.md) has the
 measurements.
 
 ### A custom material on Surface.Mesh

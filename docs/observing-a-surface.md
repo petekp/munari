@@ -60,7 +60,7 @@ and world-matrix updates, before each render pass, with the actual camera and re
 target. It may run several times per animation frame. Advance physics in the frame
 step; update shadows or other companions here. `canvasMayDraw` permits the upcoming
 draw and is separate from an accepted presentation receipt.
-[Postcard](https://github.com/petekp/munari/blob/v0.4.1/apps/lab/src/scenes/postcard/PostcardMesh.tsx) demonstrates this boundary.
+[Postcard](../apps/lab/src/scenes/postcard/PostcardMesh.tsx) demonstrates this boundary.
 
 ## Reveal a section when its materials are ready
 

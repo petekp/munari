@@ -1,5 +1,5 @@
 // Canonical documentation link, release-tag, and npm-script integrity check.
-import { spawnSync } from 'node:child_process'
+import { execFileSync, spawnSync } from 'node:child_process'
 import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -98,10 +98,9 @@ function checkBlobTarget(rel: string, rawTarget: string): string[] {
   const slash = rest.indexOf('/')
   const ref = slash >= 0 ? rest.slice(0, slash) : rest
   const repoPath = slash >= 0 ? rest.slice(slash + 1) : ''
-  const isPublishedFile = rel === 'README.md' || rel === 'llms.txt'
   const isReleaseOrMain = ref === `v${reactPkg.version}` || ref === 'main'
-  if (isPublishedFile && !isReleaseOrMain) {
-    errors.push(`${rel}: expected tag v${reactPkg.version} or main, got ${rawTarget}`)
+  if (!isReleaseOrMain) {
+    errors.push(`${rel}: expected a relative path, tag v${reactPkg.version} or main, got ${rawTarget}`)
   }
   if (repoPath && !existsSync(join(ROOT, repoPath))) {
     errors.push(`${rel}: missing blob target ${repoPath} in ${rawTarget}`)
@@ -245,6 +244,37 @@ describe('decision ledger index', () => {
       }
     }
     expect(unindexed).toEqual([])
+  })
+})
+
+describe('rule citations', () => {
+  it('cites only decision and platform numbers that exist', () => {
+    const anchorsIn = (index: string, folder: string, anchor: RegExp): Set<number> => {
+      const files = [index, ...readdirSync(join(ROOT, folder)).filter((name) => name.endsWith('.md')).map((name) => `${folder}/${name}`)]
+      return new Set(files.flatMap((file) => [...readFileSync(join(ROOT, file), 'utf8').matchAll(anchor)].map((match) => Number(match[1]))))
+    }
+    const existing = {
+      decisions: anchorsIn('docs/decisions.md', 'docs/decisions', /<a id="(\d+)"><\/a>/g),
+      platform: anchorsIn('docs/platform.md', 'docs/platform', /<a id="item-(\d+)"><\/a>/g),
+    }
+    expect(existing.decisions.size).toBeGreaterThan(100)
+    expect(existing.platform.size).toBeGreaterThan(50)
+
+    const sources = execFileSync('git', ['ls-files', '--cached', '--others', '--exclude-standard', 'packages', 'registry', 'apps/lab', 'instruments', 'tools', 'docs', 'AGENTS.md'], { cwd: ROOT, encoding: 'utf8' })
+      .split('\n')
+      .filter((file) => /\.(?:tsx?|mjs|css|md)$/.test(file) && !file.startsWith('docs/spikes/') && existsSync(join(ROOT, file)))
+    const missing: string[] = []
+    let cited = 0
+    for (const file of sources) {
+      for (const [, document, numbers] of readFileSync(join(ROOT, file), 'utf8').matchAll(/\b(decisions|platform)\.md`?\s*(#\d+(?:(?:,| and| or)\s*#\d+)*)/g)) {
+        for (const [, number] of (numbers ?? '').matchAll(/#(\d+)/g)) {
+          cited += 1
+          if (!existing[document === 'platform' ? 'platform' : 'decisions'].has(Number(number))) missing.push(`${file}: ${document}.md has no #${number}`)
+        }
+      }
+    }
+    expect(cited).toBeGreaterThan(1000)
+    expect(missing).toEqual([])
   })
 })
 

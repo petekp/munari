@@ -1,9 +1,9 @@
 // Thumbnail capture — regenerates the example thumbnails.
 //
-// The overview's demo index (src/scenes/home/) and the gallery
-// (src/scenes/gallery/Gallery.tsx) show public/thumbs/<scene>.jpg for each
-// advertised scene. Those images are captures of the real scenes, so they
-// go stale when a scene's look changes; this script re-takes them.
+// The overview's demo index (src/scenes/home/) shows public/thumbs/<scene>.jpg
+// for each demo in the catalog (src/components/sceneCatalog.ts). Those images
+// are captures of the real scenes, so they go stale when a scene's look
+// changes; this script re-takes them.
 // Localhost has no origin-trial token, so the Chrome it launches carries
 // the CanvasDrawElement flag — same policy as tools/runLab.mjs.
 //
@@ -15,14 +15,14 @@ import path from 'node:path'
 import puppeteer from 'puppeteer-core'
 import { createServer } from 'vite'
 import { findChrome } from '../../../instruments/findChrome.mjs'
+import { DEMOS } from '../src/components/sceneCatalog.ts'
 
 const labRoot = path.resolve(import.meta.dirname, '..')
 const outDir = path.join(labRoot, 'public', 'thumbs')
 
-// `selection` is missing on purpose: its bead only exists while a drag is
-// held, and a scene loaded and left alone shows a bare paragraph. Its
-// thumb is a hand-picked frame — re-take it by hand, not by adding it here.
-const SCENES = ['flight', 'genie', 'knobs', 'logo', 'marble-hand', 'plume', 'review-notes', 'tear-planner', 'cutaway-prototype']
+/** @type {readonly import('../src/components/sceneCatalog.ts').Demo[]} */
+const demos = DEMOS
+const SCENES = demos.filter((demo) => !demo.thumbnailByHand).map((demo) => demo.id)
 // 1280×720 keeps the example cards sharp on dense displays, and the
 // capture itself crops nothing (the scenes are viewport-sized pages).
 // Review notes' seed notes land on the teapot after the scene arrives.

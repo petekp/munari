@@ -51,7 +51,7 @@ Some content has no faithful copy. `useCaptureStatus(capture)` then reports
 | `content-too-large` | More than 1,900 elements, which take about a second to copy. |
 | `no-single-box` | An inline element, which can break across lines, or a `display: contents` element, which has no box. Capture an element around it. |
 | `unsupported-content` | Embedded documents, media, canvases, custom elements and shadow roots. Exclude them with `exclude`. |
-`CaptureContent` requires explicit dimensions for either input. [Veil](https://github.com/petekp/munari/blob/v0.4.1/apps/lab/src/scenes/veil/Veil.tsx) is a complete element-capture caller.
+`CaptureContent` requires explicit dimensions for either input. [Veil](../apps/lab/src/scenes/veil/Veil.tsx) is a complete element-capture caller.
 
 `CaptureContent` children are HTML, so `CaptureContent` with children belongs
 in the page tree. Inside `SurfaceCanvas` it throws. There, pass a built element

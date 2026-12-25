@@ -3,7 +3,7 @@
 Use `usePageTarget()` when the same content must return to different React layout
 parents. Render `ref={target.ref}` on the current slot and pass `target` to
 `Surface.HTML`; the content itself stays at one stable React position.
-[Flight](https://github.com/petekp/munari/blob/v0.4.1/apps/lab/src/scenes/flight/Flight.tsx) uses one target and Root per card.
+[Flight](../apps/lab/src/scenes/flight/Flight.tsx) uses one target and Root per card.
 Ordinary handoffs in a fixed slot need no target.
 Keyed target lists can be prepended, reordered and removed without moving React's
 own list anchors. Server-rendered targeted HTML hydrates the original node.
