@@ -34,15 +34,13 @@ export interface NavRect {
   depth?: number
 }
 
-export interface NavWeights {
-  /** Penalty per px of displacement orthogonal to the direction. The spec's
-   *  30/2 split encodes row-dominant text layout; a spatial workspace isn't
-   *  one, so the default is symmetric. */
-  orthogonal?: number
-  /** Bonus (scaled by 0..1 aligned fraction) for candidates sharing the
-   *  origin's cross-axis band. */
-  alignment?: number
-}
+/** Penalty per px of displacement orthogonal to the direction. The spec's
+ *  30/2 split encodes row-dominant text layout; a spatial workspace isn't
+ *  one, so the penalty is symmetric. */
+const ORTHOGONAL_WEIGHT = 2
+/** Bonus (scaled by 0..1 aligned fraction) for candidates sharing the
+ *  origin's cross-axis band. */
+const ALIGNMENT_WEIGHT = 5
 
 // Per-direction rect algebra. `main` is the axis of travel, `cross` the
 // other; `sign` +1 for down/right. All four directions reduce to one code
@@ -128,7 +126,8 @@ function isOutsider(origin: Rect, c: Rect, dir: Dir): boolean {
 /**
  * The outsider distance function — spatnav's structure, retuned constants:
  *
- *   distance = euclidean + orthogonalDisplacement·Wo − alignedFraction·Wa
+ *   distance = euclidean + orthogonalDisplacement·ORTHOGONAL_WEIGHT
+ *            − alignedFraction·ALIGNMENT_WEIGHT
  *
  * euclidean is the gap between closest points (pure axis gap when the
  * cross-axis ranges overlap). orthogonalDisplacement is how far the
@@ -143,15 +142,8 @@ function isOutsider(origin: Rect, c: Rect, dir: Dir): boolean {
  * omitted: the regime split guarantees outsiders share zero area with the
  * origin, so the term is structurally 0 here.
  */
-function outsiderDistance(
-  origin: Rect,
-  c: Rect,
-  dir: Dir,
-  weights?: NavWeights,
-): number {
+function outsiderDistance(origin: Rect, c: Rect, dir: Dir): number {
   const v = isVertical(dir)
-  const wOrtho = weights?.orthogonal ?? 2
-  const wAlign = weights?.alignment ?? 5
   const gap =
     dir === 'down' || dir === 'right'
       ? mainStart(c, v) - (mainStart(origin, v) + mainSize(origin, v))
@@ -165,7 +157,7 @@ function outsiderDistance(
   )
   const aligned =
     crossOverlap / Math.max(Math.min(crossSize(origin, v), crossSize(c, v)), 1e-9)
-  return Math.hypot(gap, od) + od * wOrtho - aligned * wAlign
+  return Math.hypot(gap, od) + od * ORTHOGONAL_WEIGHT - aligned * ALIGNMENT_WEIGHT
 }
 
 /**
@@ -173,8 +165,8 @@ function outsiderDistance(
  * within the winning regime. Insiders (rect overlaps the origin's, leading
  * edge at-or-past the origin's in the direction, centroid inside the
  * direction cone) take absolute precedence — rank by edge progress plus
- * centroid orthogonality (od·Wo — projection bloat makes whole
- * neighborhoods "insiders" at the arc's edge, and raw progress then hands
+ * centroid orthogonality (od·ORTHOGONAL_WEIGHT — projection bloat makes
+ * whole neighborhoods "insiders" at the arc's edge, and raw progress then hands
  * the pick to whichever row leans nearest; true stacks pay no penalty
  * because a contained candidate's centroid is inside the band by
  * definition). Ties by depth (painting order — nearer is on top and wins),
@@ -189,17 +181,15 @@ export function directionalPick(
   origin: Rect,
   candidates: readonly NavRect[],
   dir: Dir,
-  weights?: NavWeights,
 ): string | null {
   const v = isVertical(dir)
-  const wOrtho = weights?.orthogonal ?? 2
   let insider: { c: NavRect; score: number } | null = null
   let outsider: { c: NavRect; dist: number } | null = null
   for (const c of candidates) {
     if (rectsOverlap(origin, c)) {
       const progress = edgeProgress(origin, c, dir)
       if (progress < 0 || !insiderCone(origin, c, dir)) continue
-      const score = progress + centroidOd(origin, c, v) * wOrtho
+      const score = progress + centroidOd(origin, c, v) * ORTHOGONAL_WEIGHT
       if (
         !insider ||
         score < insider.score ||
@@ -211,7 +201,7 @@ export function directionalPick(
       continue
     }
     if (!isOutsider(origin, c, dir)) continue
-    const dist = outsiderDistance(origin, c, dir, weights)
+    const dist = outsiderDistance(origin, c, dir)
     if (!outsider || dist < outsider.dist) outsider = { c, dist }
   }
   return (insider ?? outsider)?.c.id ?? null

@@ -218,35 +218,31 @@ export function FocusScene({
       return { level: 'page' }
     }
 
-    /** Position one proxy at its object's projected rect. No rect (behind
+    /** Position proxies at their objects' projected rects. No rect (behind
      *  camera, no volume): keep the last position — a focused proxy must
-     *  never become unreachable or display:none (docs/focus.md). */
-    const positionProxy = (
-      proxy: HTMLElement,
-      object: THREE.Object3D | null,
-      readCanvasBox: () => DOMRect = () => gl.domElement.getBoundingClientRect(),
-    ) => {
-      if (!object) return
-      const rect = screenRect(object, camera, gl.domElement)
-      if (!rect) return
-      const canvasBox = readCanvasBox()
-      proxy.style.left = `${canvasBox.left + rect.x}px`
-      proxy.style.top = `${canvasBox.top + rect.y}px`
-      // Floor the box: zero-area focusables are a flagged a11y anti-pattern.
-      proxy.style.width = `${Math.max(rect.w, 12)}px`
-      proxy.style.height = `${Math.max(rect.h, 12)}px`
+     *  never become unreachable or display:none (docs/focus.md).
+     *  Measures every leaf before writing any: screenRect reads the canvas
+     *  size, so a write in between would force a layout per leaf. Proxies
+     *  are position:fixed, so writing them cannot move the canvas. */
+    const positionProxies = (leaves: MemberData[]) => {
+      const placements = leaves.flatMap(({ root, object }) => {
+        const rect = object && screenRect(object, camera, gl.domElement)
+        return rect ? [{ root, rect }] : []
+      })
+      if (placements.length === 0) return
+      const canvasBox = gl.domElement.getBoundingClientRect()
+      for (const { root, rect } of placements) {
+        root.style.left = `${canvasBox.left + rect.x}px`
+        root.style.top = `${canvasBox.top + rect.y}px`
+        // Floor the box: zero-area focusables are a flagged a11y anti-pattern.
+        root.style.width = `${Math.max(rect.w, 12)}px`
+        root.style.height = `${Math.max(rect.h, 12)}px`
+      }
     }
 
-    // Proxies are position:fixed, so writing them cannot move the canvas:
-    // one box read serves the whole pass instead of a layout flush per leaf.
     const syncProxyRects = () => {
-      let canvasBox: DOMRect | undefined
-      const readCanvasBox = () => (canvasBox ??= gl.domElement.getBoundingClientRect())
-      for (const { id } of tree.groups()) {
-        for (const m of tree.members(id)) {
-          if (m.kind === 'leaf') positionProxy(m.data.root, m.data.object, readCanvasBox)
-        }
-      }
+      const members = tree.groups().flatMap(({ id }) => tree.members(id))
+      positionProxies(members.filter((m) => m.kind === 'leaf').map((m) => m.data))
     }
 
     const groupObject = (id: string): THREE.Object3D | null =>
@@ -461,22 +457,22 @@ export function FocusScene({
       maybeReframe(loc, cause)
     }
 
-    const focusEl = (el: HTMLElement, cause: FocusCause) => {
+    const focusEl = (el: HTMLElement, cause: FocusCause): boolean => {
       // Already focused: .focus() would fire no focusin, leaving the cause
       // armed for the next unrelated one. Nothing to do.
-      if (document.activeElement === el) return
+      if (document.activeElement === el) return true
       pendingCauseRef.current = cause
       el.focus({ preventScroll: true })
       // If focus didn't actually move (unfocusable target), don't leave a
       // stale cause armed for the next unrelated focusin.
-      if (document.activeElement !== el) pendingCauseRef.current = null
+      const landed = document.activeElement === el
+      if (!landed) pendingCauseRef.current = null
+      return landed
     }
 
     const focusUnit = (groupId: string, cause: FocusCause): boolean => {
       const root = unitElement(groupId)
-      if (!root) return false
-      focusEl(root, cause)
-      return document.activeElement === root
+      return root ? focusEl(root, cause) : false
     }
 
     // A remembered interior element is valid if it's still operable AND
@@ -521,11 +517,7 @@ export function FocusScene({
       cause: FocusCause,
     ): boolean => {
       const target = interiorEdge(groupId, direction)
-      if (target) {
-        focusEl(target, cause)
-        return document.activeElement === target
-      }
-      return focusUnit(groupId, cause)
+      return target ? focusEl(target, cause) : focusUnit(groupId, cause)
     }
 
     const step = (ring: string[], from: string | null, dir: 1 | -1): string | null => {
@@ -847,14 +839,15 @@ export function FocusScene({
         proxy.addEventListener('blur', onBlur)
         proxyLayer.appendChild(proxy)
 
+        const data: MemberData = { root: proxy, object: entry.object }
         const id = memberId(groupId, 'leaf', leafSeq.current++, entry.label)
         tree.registerMember(groupId, {
           id,
           kind: 'leaf',
           order: entry.order,
-          data: { root: proxy, object: entry.object },
+          data,
         })
-        positionProxy(proxy, entry.object)
+        positionProxies([data])
 
         return {
           setAria(patch) {
