@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { PARKED_HOST_ATTRIBUTE, clearPointerState, forwardPointer, isRelayed, pointerSampleOf, trackPointerPlace } from '@munari/core'
+import { PARKED_HOST_ATTRIBUTE, clearPointerState, forwardPointer, isRelayed, trackPointerPlace } from '@munari/core'
 import { trusted } from './forwardFixture'
 
 interface Point {
@@ -72,7 +72,7 @@ function mouse(act: 'move' | 'down' | 'up', at: Point, init: PointerEventInit = 
     }
   }
   under = target
-  const button = { button: 0, buttons: act === 'down' ? 1 : 0, ...init }
+  const button = { button: act === 'move' ? -1 : 0, buttons: act === 'down' ? 1 : 0, ...init }
   dispatch(`pointer${act}`, target, at, button)
   return dispatch(`mouse${act}`, target, at, button)
 }
@@ -111,24 +111,26 @@ beforeEach(() => {
   const matches = select.matches.bind(select)
   vi.spyOn(select, 'matches').mockImplementation((selector: string) => (selector === ':open' ? isPickerOpen : matches(selector)))
 
-  const relay = (kind: 'move' | 'down' | 'up') => (event: PointerEvent) => {
+  const relay = (kind: 'move' | 'down' | 'up' | 'cancel') => (event: PointerEvent) => {
     canvasHeard.push(event.type)
     const u = (event.clientX - card.x) / CARD.width
     const v = 1 - (event.clientY - card.y) / CARD.height
     if (u < 0 || u > 1 || v < 0 || v > 1) clearPointerState(root)
-    else forwardPointer(root, u, v, kind, pointerSampleOf(event))
+    else forwardPointer(root, u, v, kind, event)
     if (kind === 'down') event.preventDefault()
   }
   canvas.addEventListener('pointermove', relay('move'))
   canvas.addEventListener('pointerdown', relay('down'))
   canvas.addEventListener('pointerup', relay('up'))
+  canvas.addEventListener('pointercancel', relay('cancel'))
+  canvas.addEventListener('pointercancel', () => clearPointerState(root))
   for (const type of ['mousedown', 'mouseup']) canvas.addEventListener(type, () => canvasHeard.push(type))
   canvas.addEventListener('pointerout', (event) => canvasHeard.push(event.type))
   wrapper.addEventListener('pointerleave', (event) => {
     canvasHeard.push(event.type)
     clearPointerState(root)
   })
-  for (const type of ['pointermove', 'pointerdown', 'mousedown', 'pointerup', 'mouseup']) {
+  for (const type of ['pointermove', 'pointerdown', 'mousedown', 'pointerup', 'mouseup', 'pointercancel']) {
     select.addEventListener(type, (event) => contentHeard.push({ type, isRelayed: isRelayed(event) }))
   }
 })
@@ -154,15 +156,16 @@ describe('when a mouse hovers a select whose picker the page cannot open', () =>
     expect(styles()).toEqual(PARKED)
   })
 
-  it('leaves the browser its own press, and sends the content the relayed one alone', async () => {
+  it('leaves the browser its own press, and ends the relayed one as the picker opens', async () => {
     await hover()
     const mousedown = mouse('down', ON_SELECT)
-    mouse('up', ON_SELECT)
 
     expect(mousedown.defaultPrevented).toBe(false)
     expect(document.activeElement).toBe(select)
     expect(contentHeard.every((event) => event.isRelayed)).toBe(true)
-    expect(contentHeard.map(({ type }) => type).filter((type) => type !== 'pointermove')).toEqual(['pointerdown', 'mousedown', 'pointerup', 'mouseup'])
+    expect(contentHeard.map(({ type }) => type).filter((type) => type !== 'pointermove')).toEqual(['pointerdown', 'mousedown', 'pointercancel'])
+    expect(select.hasAttribute('data-active')).toBe(false)
+    expect(select.hasAttribute('data-hover')).toBe(true)
   })
 
   it('keeps the card hearing the mouse, with no departure', async () => {
@@ -200,6 +203,33 @@ describe('when a mouse hovers a select whose picker the page cannot open', () =>
     expect(styles()).toEqual(PARKED)
   })
 
+  it('opens again for the next press when the picker took the release, and the browser leaves out its pointerdown', async () => {
+    await hover()
+    mouse('down', ON_SELECT)
+    mouse('move', ON_SELECT)
+    contentHeard = []
+    dispatch('pointermove', topmostAt(ON_SELECT), ON_SELECT, { button: 0, buttons: 1 })
+    const mousedown = dispatch('mousedown', topmostAt(ON_SELECT), ON_SELECT, { button: 0, buttons: 1 })
+
+    expect(mousedown.defaultPrevented).toBe(false)
+    expect(contentHeard.map(({ type }) => type)).toEqual(['pointerdown', 'mousedown', 'pointercancel', 'pointermove'])
+  })
+
+  it.each([
+    ['ends the pointer capture when the press opens the picker', 0, null],
+    ['keeps the pointer capture of a press that opens none', 2, 1],
+  ])('%s', async (_, button, expected) => {
+    let captured: number | null = null
+    canvas.addEventListener('pointerdown', (event) => { captured = event.pointerId })
+    canvas.hasPointerCapture = (pointerId) => captured === pointerId
+    canvas.releasePointerCapture = () => { captured = null }
+    await hover()
+    dispatch('pointerdown', select, ON_SELECT, { button, buttons: button === 0 ? 1 : 2 })
+    expect(captured).toBe(1)
+    dispatch('mousedown', select, ON_SELECT, { button, buttons: button === 0 ? 1 : 2 })
+    expect(captured).toBe(expected)
+  })
+
   it('follows a card that moves under the mouse', async () => {
     await hover()
     card = { x: 280, y: 195 }
@@ -223,9 +253,8 @@ describe('when a mouse hovers a select whose picker the page cannot open', () =>
     await hover()
     canvasHeard = []
     mouse('down', ON_SELECT)
-    mouse('up', ON_SELECT)
 
-    expect(canvasHeard).toEqual(['pointerdown', 'pointerup'])
+    expect(canvasHeard).toEqual(['pointerdown', 'pointercancel', 'pointermove'])
   })
 
   it.each(['div', 'canvas'])('parks when the mouse moves onto a %s drawn over the canvas', async (tag) => {

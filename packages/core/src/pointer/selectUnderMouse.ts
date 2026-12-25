@@ -25,6 +25,7 @@
 // the bundler split code every page loads, which cost lazyCanvas 800 B (gzip,
 // 2026-12-24).
 
+import type { startsPress } from './lostPress'
 import type { zIndexAbove } from './nativeRoute'
 import type { PointerMirror, PointerPlace, lastPointerPlace } from './pointerMirror'
 import type { resend } from './relay'
@@ -43,6 +44,7 @@ interface Tools {
   readonly resend: typeof resend
   readonly zIndexAbove: typeof zIndexAbove
   readonly lastPointerPlace: typeof lastPointerPlace
+  readonly startsPress: typeof startsPress
 }
 
 interface Stand extends Hovered {
@@ -114,25 +116,42 @@ function onBoundary(event: MouseEvent) {
 function onMouse(event: MouseEvent) {
   if (!current || !event.isTrusted || !holds(current.host, event.target)) return
   event.stopImmediatePropagation()
-  if (event.type === 'mousedown' && !isPickerPress(current, event)) event.preventDefault()
-  const continuesPress = current.mirror.active !== null && event.type !== 'pointerdown'
+  const opensPicker = event.type === 'mousedown' && isPickerPress(current, event)
+  if (event.type === 'mousedown' && !opensPicker) event.preventDefault()
+  const copy = current.tools.startsPress(event) ? new PointerEvent('pointerdown', event) : copyOf(event)
+  const continuesPress = current.mirror.active !== null && copy.type !== 'pointerdown'
   const isCanvasTarget = continuesPress || isCanvasSeenAt(current, { x: event.clientX, y: event.clientY })
   // The /gpu gate ends its hover at a move that lands on something else. three.js
   // relays that move, and would stand the select there again if it had gone back.
-  if (isCanvasTarget || event.type === 'pointermove') sendToCanvas(current, event)
+  if (isCanvasTarget || copy.type === 'pointermove') sendToCanvas(current, event, copy)
+  if (opensPicker) endPress(current, event)
   if (!isCanvasTarget && isStanding(current) && !current.tools.isOpen(current.select)) current.putBack()
 }
 
-function sendToCanvas(standing: Stand, event: MouseEvent) {
+/**
+ * Ends the press on the canvas once it opens the picker, which takes the release.
+ * Without this the next click anywhere on the page was lost: the canvas still held
+ * the press, and three.js had captured the pointer (measured 2026-12-24, Safari 27.3.1).
+ * R3F answers a pointercancel by ending the hover, so a move follows it.
+ */
+function endPress({ canvas, tools }: Stand, { clientX, clientY }: MouseEvent) {
+  const sample = tools.lastPointerPlace()?.sample
+  if (!sample) return
+  if (canvas.hasPointerCapture(sample.pointerId)) canvas.releasePointerCapture(sample.pointerId)
+  const released = { ...sample, buttons: 0, pressure: 0, bubbles: true, clientX, clientY }
+  tools.resend(canvas, new PointerEvent('pointercancel', { ...released, button: 0 }))
+  tools.resend(canvas, new PointerEvent('pointermove', { ...released, button: -1 }))
+}
+
+function sendToCanvas(standing: Stand, event: MouseEvent, copy: MouseEvent) {
   const { mirror, host, select, canvas, zIndex, tools } = standing
   if (event.type === 'pointermove' && event.buttons === 0) standing.isMouseWithheld = false
   if (standing.isMouseWithheld && /^mouse/.test(event.type)) return
-  const copy = copyOf(event)
   // The three.js gate takes a press only where its canvas is in front.
   host.style.zIndex = '-1'
   tools.resend(canvas, copy)
   if (isStanding(standing)) host.style.zIndex = String(zIndex)
-  if (event.type === 'pointerdown') {
+  if (copy.type === 'pointerdown') {
     standing.isMouseWithheld = copy.defaultPrevented
     // three.js relays no move for a card that its mesh carried under a still mouse.
     if (isStanding(standing) && holds(select, mirror.active?.target ?? null)) align(standing, { x: event.clientX, y: event.clientY })

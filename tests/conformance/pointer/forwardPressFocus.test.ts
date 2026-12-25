@@ -5,7 +5,7 @@
 // the page; probe:api-regressions repeats that comparison in Chrome.
 
 import { beforeEach, describe, expect, it } from 'vitest'
-import { forwardPointer, type ForwardPointerSample } from '@munari/core'
+import { forwardPointer, trackPointerPlace, type ForwardPointerSample } from '@munari/core'
 import {
   TRIGGER_BOX,
   box,
@@ -63,6 +63,26 @@ describe('where and when a relayed press moves focus', () => {
 
     expect(document.activeElement).toBe(sibling)
     expect(heard).toEqual(['pointerdown', 'pointerup', 'click'])
+  })
+
+  it.each([
+    ['pointerdown', -1],
+    ['pointermove', 0],
+  ])('leaves the next press on the page its own focus when the browser announces it by %s', (type, button) => {
+    const press = { bubbles: true, cancelable: true, pointerId: 1, pointerType: 'mouse', isPrimary: true, buttons: 1 }
+    const stop = trackPointerPlace()
+    document.body.dispatchEvent(trusted(new PointerEvent('pointerdown', press)))
+    down()
+    const own = trusted(new MouseEvent('mousedown', press))
+    document.body.dispatchEvent(own)
+    expect(own.defaultPrevented).toBe(true)
+
+    document.body.dispatchEvent(trusted(new PointerEvent('pointermove', { ...press, button: -1, buttons: 0 })))
+    document.body.dispatchEvent(trusted(new PointerEvent(type, { ...press, button })))
+    const next = trusted(new MouseEvent('mousedown', press))
+    document.body.dispatchEvent(next)
+    expect(next.defaultPrevented).toBe(false)
+    stop()
   })
 
   it('sends a touch its mouse events and focus after it lifts', () => {

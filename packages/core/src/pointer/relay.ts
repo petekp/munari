@@ -76,10 +76,11 @@ export function relay(target: EventTarget, ev: Event): boolean {
 
 /**
  * Dispatch a copy of the user's own event on the renderer canvas, when a
- * `<select>` standing in front of it took the original (selectUnderMouse.ts).
- * It keeps its screen coordinates and carries no brand, so a listener that skips
- * relays still hears the user. The original stops at window capture, where only
- * a listener added before the select last stood there hears both.
+ * `<select>` standing in front of it took the original (selectUnderMouse.ts) or
+ * the browser left it out (lostPress.ts). It keeps its screen coordinates and
+ * carries no brand, so a listener that skips relays still hears the user. An
+ * original the select took stops at window capture, where only a listener added
+ * before the select last stood there hears both.
  */
 export function resend(canvas: EventTarget, copy: Event): boolean {
   return canvas.dispatchEvent(copy)

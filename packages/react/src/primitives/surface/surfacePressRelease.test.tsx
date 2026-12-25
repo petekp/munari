@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 
-import type { ForwardPointerSample } from '@munari/core'
+import { forwardPointer, type ForwardPointerSample } from '@munari/core'
 import { createElement, useRef, type RefObject } from 'react'
 import { flushSync } from 'react-dom'
 import { createRoot } from 'react-dom/client'
@@ -12,11 +12,16 @@ function press(pointerId = 1): ForwardPointerSample {
 }
 
 let unmount = () => {}
-afterEach(() => unmount())
+afterEach(() => {
+  unmount()
+  document.body.replaceChildren()
+})
 
 function mountWatcher() {
   const rendered: Array<{ pressedRef: RefObject<ForwardPointerSample | null>; mayPress: (pointerId: number) => boolean }> = []
   const content = document.createElement('div')
+  content.getBoundingClientRect = () => new DOMRect(0, 0, 100, 100)
+  document.body.append(content)
   function Watcher() {
     const pressedRef = useRef<ForwardPointerSample | null>(null)
     const elementRef = useRef<HTMLElement | null>(content)
@@ -29,7 +34,7 @@ function mountWatcher() {
   unmount = () => flushSync(() => root.unmount())
   const watcher = rendered.at(-1)
   if (!watcher) throw new Error('the watcher never rendered')
-  return watcher
+  return { ...watcher, content }
 }
 
 const release = () => document.dispatchEvent(new PointerEvent('pointerup', { pointerId: 1, bubbles: true }))
@@ -42,6 +47,17 @@ describe('useSurfacePressRelease', () => {
     release()
     await nextTask()
     expect(pressedRef.current).toBeNull()
+  })
+
+  it('closes a cancelled press at once, with one pointercancel for the content', () => {
+    const { pressedRef, content } = mountWatcher()
+    const cancels: Event[] = []
+    content.addEventListener('pointercancel', (event) => cancels.push(event))
+    forwardPointer(content, 0.5, 0.5, 'down', press())
+    pressedRef.current = press()
+    document.dispatchEvent(new PointerEvent('pointercancel', { pointerId: 1, bubbles: true }))
+    expect(pressedRef.current).toBeNull()
+    expect(cancels).toHaveLength(1)
   })
 
   it('leaves a new press by the same pointer open when the last release ends before its timer', async () => {

@@ -9,6 +9,8 @@
 //
 // Ownership: forwardEvents.ts dispatches the press and decides when these run.
 
+import { startsPress } from './lostPress'
+
 const FOCUSABLE =
   'input:not(:disabled), textarea:not(:disabled), select:not(:disabled), button:not(:disabled), a[href], summary, [tabindex]:not(:disabled), [contenteditable]:not([contenteditable="false"])'
 
@@ -45,9 +47,11 @@ export function holdFocusAgainstRealMousedown() {
   window.addEventListener('mousedown', (event) => {
     if (event.isTrusted) event.preventDefault()
   }, options)
-  window.addEventListener('pointerdown', (event) => {
-    if (event.isTrusted && event.isPrimary) listening.abort()
-  }, options)
+  const endAtPress = (event: PointerEvent) => {
+    if (event.isTrusted && event.isPrimary && startsPress(event)) listening.abort()
+  }
+  window.addEventListener('pointerdown', endAtPress, options)
+  window.addEventListener('pointermove', endAtPress, options)
 }
 
 /**

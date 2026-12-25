@@ -22,7 +22,8 @@ the mouse before the press. `WEBKIT=1` checks that in Playwright's WebKit, with
 snapDOM and the mouse. It needs `npx playwright-core install webkit` once. More
 cases move the card under a still mouse, and bring part of the page over the
 select, which must then get the click. Headless WebKit closes no picker, so what
-happens at the close is not checked, and neither is the Safari app.
+happens at the close is not checked. The Safari app was measured apart from
+this probe (decisions/select.md).
 
 `FAULT=1` puts the content back while the picker is open. It must fail
 wherever that part runs. With `WEBKIT=1` it keeps the mouse events from the

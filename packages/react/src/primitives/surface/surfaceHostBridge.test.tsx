@@ -56,6 +56,34 @@ async function mountBridge(host: SurfaceHost) {
   return { renderer, rerender: (next: SurfaceHost) => act(async () => root.render(bridge(next))) }
 }
 
+it('gives the canvas the pointerdown Safari leaves out after a select has closed its list', async () => {
+  await mountBridge(createSurfaceHost())
+  const heard: string[] = []
+  const [canvas] = canvases
+  if (!canvas) throw new Error('no canvas')
+  for (const type of ['pointerdown', 'pointermove']) canvas.addEventListener(type, ({ isTrusted }) => heard.push(`${type} from ${isTrusted ? 'the browser' : 'Munari'}`))
+  const send = (type: string, target: Element, button: number, buttons: number) => {
+    const event = new PointerEvent(type, { bubbles: true, pointerId: 1, pointerType: 'mouse', isPrimary: true, button, buttons })
+    Object.defineProperty(event, 'isTrusted', { value: true })
+    target.dispatchEvent(event)
+  }
+
+  send('pointerdown', document.body, 0, 1)
+  send('pointermove', document.body, -1, 0)
+  send('pointermove', canvas, 0, 1)
+  expect(heard).toEqual(['pointerdown from Munari', 'pointermove from the browser'])
+
+  heard.length = 0
+  send('pointermove', canvas, 2, 3)
+  send('pointermove', canvas, 2, 1)
+  send('pointerup', canvas, 0, 0)
+  send('pointermove', canvas, 0, 1)
+  send('pointermove', canvas, -1, 0)
+  send('pointermove', canvas, 2, 3)
+  send('pointermove', canvas, 2, 1)
+  expect(heard).toEqual(Array(6).fill('pointermove from the browser'))
+})
+
 it('keeps one compiler for the renderer when the canvas host changes', async () => {
   const { renderer, rerender } = await mountBridge(createSurfaceHost())
   const compiler = surfaceCompilerOf(renderer)

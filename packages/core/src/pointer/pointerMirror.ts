@@ -8,6 +8,7 @@
 // sampling, and page-to-capture twin seeding; `forwardEvents.ts` dispatches
 // relayed events against those mirrors.
 
+import { startsPress } from './lostPress'
 import { noteEnd, noteMove, notePress } from './pressCount'
 import { forgetScrolls, isScrollingAt, noteScroll, noteScrollEnd } from './runningScroll'
 import { forgetTaps, noteLaterPress, sendTap, stopAnsweredClick } from './tapClick'
@@ -195,7 +196,7 @@ export const trackPointerPlace: () => () => void = refCounted(() => {
     if (!e.isTrusted) return
     if (e.type === 'pointerdown') touchedDuringScroll = e.pointerType === 'touch' && isScrollingAt(e)
     pointerPlace = { x: e.clientX, y: e.clientY, sample: pointerSampleOf(e), touchedDuringScroll }
-    if (e.type === 'pointerdown') {
+    if (startsPress(e)) {
       noteLaterPress(e)
       notePress(e)
     } else if (e.type === 'pointerup') noteEnd(e)

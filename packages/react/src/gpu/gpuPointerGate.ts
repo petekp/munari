@@ -427,13 +427,14 @@ export function installPointerGate(
     }
   }
 
+  // Before `onMove`, which drops the hover for a move with a button held and no claimed press.
+  const stopLost = onPressLost(cancelClaims, document, canvas)
   document.addEventListener('pointermove', onMove, { capture: true, passive: false })
   document.addEventListener('pointerdown', onDown, { capture: true, passive: false })
   document.addEventListener('pointerup', onUpOrCancel, { capture: true, passive: false })
   document.addEventListener('pointercancel', onUpOrCancel, { capture: true, passive: false })
   document.addEventListener('click', onClick, true)
   document.addEventListener('wheel', onWheel, { capture: true, passive: false })
-  const stopLost = onPressLost(cancelClaims)
 
   return {
     syncHover,

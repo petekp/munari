@@ -12,6 +12,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef } from 'react'
 import { addAfterEffect, useThree, type CanvasProps } from '@react-three/fiber'
 import { NoToneMapping, type Camera, type Object3D } from 'three'
 import { DirectRenderPipeline, WebGPURenderer } from 'three/webgpu'
+import { onPressLost } from '@munari/core'
 import type { SurfaceHost } from './surfaceHostRegistry'
 import { useSurfaceCanvasDensity } from './surfacePixelDensity'
 import { useCanvasFrame } from '../canvasFrame'
@@ -67,6 +68,8 @@ export function SurfaceHostBridge({
   }, [invalidate])
   useSurfaceCanvasDensity(gl.domElement, canvasPixelRatio, displaySized, onDisplayScale, onPlacement)
 
+  // The meshes and the pointer gate cancel their own lost presses.
+  useEffect(() => onPressLost(() => {}, document, gl.domElement), [gl])
 
   useEffect(() => {
     const runtime = {

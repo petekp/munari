@@ -30,10 +30,10 @@ function sceneBeside(id: string, content: HTMLElement) {
   }
 }
 
-function point(type: string, buttons: number) {
-  document.dispatchEvent(trusted(new PointerEvent(type, {
+function point(type: string, buttons: number, { target = document, ...init }: PointerEventInit & { target?: EventTarget } = {}) {
+  target.dispatchEvent(trusted(new PointerEvent(type, {
     bubbles: true, cancelable: true, pointerType: 'mouse', clientX: 400, clientY: 300, button: 0, buttons,
-    pointerId: 1, isPrimary: true,
+    pointerId: 1, isPrimary: true, ...init,
   })))
 }
 
@@ -65,6 +65,41 @@ describe('a /gpu press whose release never comes', () => {
 
       point('pointerup', 0)
       expect(heard).toEqual(['pointerdown', 'pointercancel'])
+    } finally {
+      gate.dispose()
+      release()
+    }
+  })
+
+  it('clicks when Safari sends a move with no button held before the release', () => {
+    const { host, canvas, button, release } = sceneBeside('gpu-pointer-gate-lost-press fast', document.createElement('div'))
+    const heard: string[] = []
+    for (const type of ['pointerdown', 'pointerup', 'pointercancel', 'click']) button.addEventListener(type, () => heard.push(type))
+    const gate = installPointerGate(host, canvas, 'surfaces')
+
+    try {
+      point('pointerdown', 1)
+      point('pointermove', 0, { button: -1 })
+      point('pointerup', 0)
+      expect(heard).toEqual(['pointerdown', 'pointerup', 'click'])
+    } finally {
+      gate.dispose()
+      release()
+    }
+  })
+
+  it.each([['slow', 1], ['fast', 0]])('hears a %s press after a list on the page has closed, though Safari sends no pointerdown', (_, buttons) => {
+    const { host, canvas, button, release } = sceneBeside(`gpu-pointer-gate-lost-press list ${buttons}`, document.createElement('div'))
+    const heard: string[] = []
+    for (const type of ['pointerout', 'pointerdown', 'pointerup', 'pointercancel', 'click']) button.addEventListener(type, () => heard.push(type))
+    const gate = installPointerGate(host, canvas, 'surfaces')
+
+    try {
+      point('pointerdown', 1, { target: window })
+      point('pointermove', 0, { target: canvas, button: -1 })
+      point('pointermove', buttons, { target: canvas })
+      point('pointerup', 0, { target: canvas })
+      expect(heard).toEqual(['pointerdown', 'pointerup', 'click'])
     } finally {
       gate.dispose()
       release()

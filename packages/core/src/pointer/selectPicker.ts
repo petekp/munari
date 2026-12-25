@@ -24,6 +24,7 @@
 // while the native rig rides it (nativeRoute.ts).
 
 import { PARKED_HOST_ATTRIBUTE } from '../paint/parking'
+import { startsPress } from './lostPress'
 import { zIndexAbove } from './nativeRoute'
 import { type PointerMirror, lastPointerPlace } from './pointerMirror'
 import { resend } from './relay'
@@ -142,7 +143,7 @@ export function catchPressOn(target: Element, mirror: PointerMirror) {
   const place = lastPointerPlace()
   const host = standableHostOf(target)
   if (!host || !place || place.sample.pointerType === 'touch') return
-  if (standUnderMouse) standUnderMouse({ mirror, host, select: target }, place, { stand, isStandingBy, isOpen, resend, zIndexAbove, lastPointerPlace })
+  if (standUnderMouse) standUnderMouse({ mirror, host, select: target }, place, { stand, isStandingBy, isOpen, resend, zIndexAbove, lastPointerPlace, startsPress })
   else if (!isLoading) {
     isLoading = true
     import('./selectUnderMouse').then((module) => {

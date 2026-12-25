@@ -21,16 +21,18 @@ interface Press {
   at?: number
   x?: number
   button?: number
+  announcedBy?: 'pointerdown' | 'pointermove'
 }
 
 let heard: string[]
 let stop: () => void
 
-function press({ on = TRIGGER_BOX, releasedOn = on, at = 0, x = 0, button = 0 }: Press, pointerType = 'mouse') {
+function press({ on = TRIGGER_BOX, releasedOn = on, at = 0, x = 0, button = 0, announcedBy = 'pointerdown' }: Press, pointerType = 'mouse') {
   const sample = pointerSample({ button, pointerType })
   const from = uvOf(...on)
   const to = uvOf(...releasedOn)
-  realPointer('pointerdown', { at, x, button, pointerType })
+  realPointer('pointermove', { at, x, button: -1, buttons: 0, pointerType })
+  realPointer(announcedBy, { at, x, button, buttons: 1, pointerType })
   forwardPointer(root, from.u, from.v, 'down', sample)
   realPointer('pointerup', { at: at + 50, x, button, pointerType })
   forwardPointer(root, to.u, to.v, 'up', sample)
@@ -71,6 +73,13 @@ describe('the count of a relayed press', () => {
     press(second)
 
     expect(lastHeard()).toEqual(['click 1 trigger', 'click 1 trigger'])
+  })
+
+  it('goes on from a first press that Safari announces by pointermove', () => {
+    press({ announcedBy: 'pointermove' })
+    press({ at: 200 })
+
+    expect(lastHeard()).toEqual(['click 2 trigger', 'dblclick 2 trigger'])
   })
 
   it('goes on when the second press lands on another element', () => {
