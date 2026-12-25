@@ -59,17 +59,19 @@ export function installPageReads(page) {
       }
       window.__frames[tag] = { lum, x0, x1, y0, y1, rw, w, h, ch, dpr }
     }
+    // Pixel row 0 is the BOTTOM of the canvas; every read below is in CSS px
+    // from the top, so the flip happens once, here.
+    const at = (f, x, y) => {
+      const gx = Math.min(f.w - 1, Math.max(0, Math.round(x * f.dpr)))
+      const gy = Math.min(f.h - 1, Math.max(0, Math.round((f.ch - y) * f.dpr)))
+      return f.lum[(gy - f.y0) * f.rw + (gx - f.x0)]
+    }
     // How much brighter and darker one frame is than another over a window,
     // in luminance. Used against a knob that changes ONE term, so the
     // difference IS that term and nothing has to be masked off.
     window.__gain = (hx, hy, win) => {
       const A = window.__frames.on
       const B = window.__frames.off
-      const at = (f, x, y) => {
-        const gx = Math.min(f.w - 1, Math.max(0, Math.round(x * f.dpr)))
-        const gy = Math.min(f.h - 1, Math.max(0, Math.round((f.ch - y) * f.dpr)))
-        return f.lum[(gy - f.y0) * f.rw + (gx - f.x0)]
-      }
       let up = 0
       let down = 0
       let peak = 0
@@ -83,16 +85,9 @@ export function installPageReads(page) {
       }
       return { up, down, peak: Math.round(peak) }
     }
-    // Pixel row 0 is the BOTTOM of the canvas; every read below is in CSS px
-    // from the top, so the flip happens once, here.
     window.__diff = (hx, hy, win, step, tipR) => {
       const A = window.__frames.on
       const B = window.__frames.off
-      const at = (f, x, y) => {
-        const gx = Math.min(f.w - 1, Math.max(0, Math.round(x * f.dpr)))
-        const gy = Math.min(f.h - 1, Math.max(0, Math.round((f.ch - y) * f.dpr)))
-        return f.lum[(gy - f.y0) * f.rw + (gx - f.x0)]
-      }
       // The highlighted key is DARKER than its neighbours: the pad is lit
       // paper and the aimed-at key fills near-black. So a pixel that darkens
       // between the two frames is one the correction moved the highlight ON

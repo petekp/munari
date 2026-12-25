@@ -2,15 +2,20 @@
 // on the native path: overriding a Move, carry keys, a still press, and when
 // an open Move closes. checkDegradedFlight in degradedFlight.mjs runs them.
 
+const columnOrder = page => page.$$eval('[data-col]', columns => columns.map(column => [...column.querySelectorAll('[data-card]')].map(card => card.dataset.card)))
+
+export async function reloadFlight(page) {
+  await page.reload({ waitUntil: 'load' })
+  await page.waitForFunction(() => document.querySelectorAll('.l14-slot').length === 8)
+}
+
 // An open Move closes when the press that found it open ends, after the
 // release has been handled: a carry dropped then lands in the slot the hand
 // saw, before the panel's height left. A press that found Move closed does
 // not close it once a key opens it.
 export async function checkFlightMoveDismissal({ page, settle, note }) {
-  const order = () => page.$$eval('[data-col]', columns => columns.map(column => [...column.querySelectorAll('[data-card]')].map(card => card.dataset.card)))
-  const queue = async () => (await order())[0]
-  await page.reload({ waitUntil: 'load' })
-  await page.waitForFunction(() => document.querySelectorAll('.l14-slot').length === 8)
+  const queue = async () => (await columnOrder(page))[0]
+  await reloadFlight(page)
   await page.evaluate(() => document.fonts.ready)
   await page.click('.l14-card[data-card="c1"] .l14-move summary')
   await page.waitForSelector('.l14-card[data-card="c1"] .l14-move[open]')
@@ -44,8 +49,7 @@ export async function checkFlightMoveDismissal({ page, settle, note }) {
   if (JSON.stringify(beforeRelease) === JSON.stringify(before)) note(`flight: a carry over the upper part of c2 never moved c4 (${JSON.stringify(before)}, carrying ${carrying}, pointer at ${JSON.stringify(target)}), so a drop with Move open was not checked`)
   else if (JSON.stringify(after) !== JSON.stringify(beforeRelease)) note(`flight: releasing a carry with Move open dropped it somewhere the hand did not see (${JSON.stringify(beforeRelease)} became ${JSON.stringify(after)})`)
 
-  await page.reload({ waitUntil: 'load' })
-  await page.waitForFunction(() => document.querySelectorAll('.l14-slot').length === 8)
+  await reloadFlight(page)
   await page.focus('.l14-card[data-card="c1"] .l14-move summary')
   const pressAt = await page.$eval('.l14-card[data-card="c2"] h3', element => {
     const box = element.getBoundingClientRect()
@@ -67,10 +71,8 @@ export async function checkFlightMoveDismissal({ page, settle, note }) {
 // A press that never travels the 6 px drag distance moves no card, even
 // slowly and even when it drifts into the next column's drop zone.
 export async function checkFlightStillPress({ page, settle, note }) {
-  await page.reload({ waitUntil: 'load' })
-  await page.waitForFunction(() => document.querySelectorAll('.l14-slot').length === 8)
-  const order = () => page.$$eval('[data-col]', columns => columns.map(column => [...column.querySelectorAll('[data-card]')].map(card => card.dataset.card)))
-  const before = await order()
+  await reloadFlight(page)
+  const before = await columnOrder(page)
   const press = await page.$eval('[data-col="today"] .l14-card', element => {
     const box = element.getBoundingClientRect()
     return { x: box.left + 2, y: box.top + box.height / 2 }
@@ -86,7 +88,7 @@ export async function checkFlightStillPress({ page, settle, note }) {
     return Boolean(document.querySelector('.l14-carrying')) && queue !== undefined && x <= queue.right + 24
   }, press.x - 5)
   await page.mouse.up()
-  const after = await order()
+  const after = await columnOrder(page)
   if (!exercised) note('flight: the still press did not carry a card to a point Queue would take, so the 6 px rule was not checked')
   else if (JSON.stringify(after) !== JSON.stringify(before)) note(`flight: a press that moved 5 px reordered the board (${JSON.stringify(before)} became ${JSON.stringify(after)})`)
   await settle('flight')
@@ -95,9 +97,7 @@ export async function checkFlightStillPress({ page, settle, note }) {
 // While the hand carries a card, a key delete is refused and Escape lets go,
 // as both are for a card in flight.
 export async function checkFlightCarryKeys({ page, settle, note }) {
-  await page.reload({ waitUntil: 'load' })
-  await page.waitForFunction(() => document.querySelectorAll('.l14-slot').length === 8)
-  const order = () => page.$$eval('[data-col]', columns => columns.map(column => [...column.querySelectorAll('[data-card]')].map(card => card.dataset.card)))
+  await reloadFlight(page)
   const grabAt = await page.$eval('.l14-card[data-card="c1"] h3', element => {
     const box = element.getBoundingClientRect()
     return { x: box.left + 20, y: box.top + 20 }
@@ -127,11 +127,11 @@ export async function checkFlightCarryKeys({ page, settle, note }) {
     return
   }
   await page.keyboard.press('Escape')
-  const atEscape = await order()
+  const atEscape = await columnOrder(page)
   const carrying = Boolean(await page.$('.l14-card.l14-carrying'))
   await page.mouse.move(grabAt.x + 650, grabAt.y + 100, { steps: 5 })
   await page.mouse.up()
-  const afterPointer = await order()
+  const afterPointer = await columnOrder(page)
   if (carrying) note('flight: Escape did not end the carry')
   if (JSON.stringify(atEscape) !== JSON.stringify(afterPointer)) note(`flight: the pointer kept moving the card after Escape (${JSON.stringify(atEscape)} became ${JSON.stringify(afterPointer)})`)
   await settle('flight')
@@ -139,8 +139,7 @@ export async function checkFlightCarryKeys({ page, settle, note }) {
 
 export async function checkFlightMoveOverride({ page, settle, note }) {
   for (const requestedCard of ['c1', 'c2']) {
-    await page.reload({ waitUntil: 'load' })
-    await page.waitForFunction(() => document.querySelectorAll('.l14-slot').length === 8)
+    await reloadFlight(page)
     await page.evaluate(() => document.fonts.ready)
     for (let tab = 0; tab < 12; tab++) {
       await page.keyboard.press('Tab')
@@ -168,10 +167,10 @@ export async function checkFlightMoveOverride({ page, settle, note }) {
       return Math.hypot(card.left - slot.left, card.top - slot.top) < 1
     })
     if (!resting) note(`flight: Move for ${requestedCard} left the native carry under the pointer`)
-    const committed = await page.$$eval('[data-col]', columns => columns.map(column => [...column.querySelectorAll('[data-card]')].map(card => card.dataset.card)))
+    const committed = await columnOrder(page)
     await page.mouse.move(grabAt.x + 50, grabAt.y + 20, { steps: 3 })
     await page.mouse.up()
-    const afterPointer = await page.$$eval('[data-col]', columns => columns.map(column => [...column.querySelectorAll('[data-card]')].map(card => card.dataset.card)))
+    const afterPointer = await columnOrder(page)
     if (JSON.stringify(committed) !== JSON.stringify(afterPointer)) note(`flight: pointer movement overrode Move for ${requestedCard}`)
   }
   await settle('flight')

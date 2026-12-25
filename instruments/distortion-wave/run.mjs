@@ -5,11 +5,9 @@ import { mkdir, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { compareWaveImages as compare } from './images.mjs'
 import { WEBGPU_CHROME_ARGS } from '../webgpuChrome.mjs'
-import { HTML_IN_CANVAS_ENGINE, SNAPDOM_ENGINE } from '../captureEngineNames.ts'
 import { findChrome, launchChrome } from '../findChrome.mjs'
-import { waitForWaveCanvas } from './waveCanvas.mjs'
+import { gotoWave, waitForWaveEngine, WAVE_URL } from './waveCanvas.mjs'
 
-const base = process.env.WAVE_URL ?? 'http://127.0.0.1:5188/'
 const output = path.resolve(process.env.WAVE_OUTPUT ?? 'instruments/distortion-wave/out')
 const chrome = findChrome()
 assert(chrome, 'Set CHROME_PATH to an installed Chrome executable')
@@ -19,22 +17,13 @@ const wait = ms => new Promise(resolve => setTimeout(resolve, ms))
 await mkdir(output, { recursive: true })
 
 async function openPage(browser, mode) {
-  await browser.defaultBrowserContext().overridePermissions(new URL(base).origin, ['clipboard-read', 'clipboard-sanitized-write'])
+  await browser.defaultBrowserContext().overridePermissions(new URL(WAVE_URL).origin, ['clipboard-read', 'clipboard-sanitized-write'])
   const page = await browser.newPage()
   const errors = []
   page.on('pageerror', error => errors.push(String(error)))
-  await page.setViewport({ width: 895, height: 774, deviceScaleFactor: 2 })
-  const url = new URL(base)
-  const query = new URLSearchParams({ scene: 'distortion-wave', framed: '' })
-  if (mode === 'snapdom') query.set('capture', 'snapdom')
-  else if (mode === 'disabled') query.set('capture', 'none')
-  url.search = query
-  await page.goto(url.href, { waitUntil: 'networkidle0' })
+  await gotoWave(page, mode)
   await page.waitForSelector('.wave-like')
-  if (mode !== 'disabled') {
-    await waitForWaveCanvas(page)
-    assert.equal(await page.evaluate(() => window.__munari.engine()), mode === 'native' ? HTML_IN_CANVAS_ENGINE : SNAPDOM_ENGINE)
-  }
+  if (mode !== 'disabled') await waitForWaveEngine(page, mode)
   await page.mouse.move(5, 5)
   return { page, errors }
 }

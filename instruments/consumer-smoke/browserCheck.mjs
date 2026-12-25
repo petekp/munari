@@ -25,6 +25,8 @@ const MIME = {
 
 const chromePath = findChrome()
 
+const ENHANCED_ARGS = [...WEBGPU_CHROME_ARGS, '--enable-features=CanvasDrawElement', '--ignore-gpu-blocklist']
+
 function serveDist(distDir) {
   return new Promise((resolvePromise, reject) => {
     const server = createServer((req, res) => {
@@ -63,6 +65,18 @@ async function openPage(browser, url) {
   return { page, errors }
 }
 
+async function withPage({ dist, args, pagePath = '' }, run) {
+  assert.ok(chromePath, 'Chrome executable is required for consumer browser smoke')
+  const srv = await serveDist(dist)
+  const browser = await launchChrome({ executablePath: chromePath, headless: true, args })
+  try {
+    return await run(await openPage(browser, `${srv.url}${pagePath}`))
+  } finally {
+    await browser.close()
+    await srv.close()
+  }
+}
+
 async function countNonBackgroundPixels(page, rect) {
   const b64 = await page.screenshot({ encoding: 'base64', clip: rect, captureBeyondViewport: false })
   return page.evaluate(async (imgB64) => {
@@ -89,19 +103,7 @@ async function countNonBackgroundPixels(page, rect) {
 }
 
 async function runS1Enhanced(s1Dist) {
-  assert.ok(chromePath, 'Chrome executable is required for consumer browser smoke')
-  const srv = await serveDist(s1Dist)
-  const browser = await launchChrome({
-    executablePath: chromePath,
-    headless: true,
-    args: [
-      ...WEBGPU_CHROME_ARGS,
-      '--enable-features=CanvasDrawElement',
-      '--ignore-gpu-blocklist',
-    ],
-  })
-  try {
-    const { page, errors } = await openPage(browser, srv.url)
+  return withPage({ dist: s1Dist, args: ENHANCED_ARGS }, async ({ page, errors }) => {
     await page.waitForFunction(() => Boolean(window.__consumerProbe), { timeout: 10_000 })
     const cap = await page.evaluate(() => window.__consumerProbe.supportsCapture())
     if (process.env.STRICT_CAPABILITY === '1') {
@@ -160,24 +162,11 @@ async function runS1Enhanced(s1Dist) {
     assert.equal(stepRes.settle.settled, true, `manual canvas settle failed: ${JSON.stringify(stepRes)}`)
     assert.equal(errors.length, 0, `Browser errors in S1 enhanced: ${errors.join('; ')}`)
     return { cap, scenePixels, stepRes }
-  } finally {
-    await browser.close()
-    await srv.close()
-  }
+  })
 }
 
 async function runS1Degraded(s1Dist) {
-  assert.ok(chromePath, 'Chrome executable is required')
-  const srv = await serveDist(s1Dist)
-  const browser = await launchChrome({
-    executablePath: chromePath,
-    headless: true,
-    args: [
-      '--disable-features=CanvasDrawElement,WebGPUService',
-    ],
-  })
-  try {
-    const { page, errors } = await openPage(browser, srv.url)
+  return withPage({ dist: s1Dist, args: ['--disable-features=CanvasDrawElement,WebGPUService'] }, async ({ page, errors }) => {
     await page.waitForFunction(() => Boolean(window.__consumerProbe), { timeout: 10_000 })
     assert.equal(await page.evaluate(() => window.__consumerProbe.supportsCapture()), false)
     assert.equal(await page.$eval('[data-testid="hook-supported"]', (el) => el.textContent), 'no')
@@ -189,26 +178,11 @@ async function runS1Degraded(s1Dist) {
     assert.equal(await page.$eval('[data-testid="card-input"]', (el) => el.value), 'native-ok')
     assert.equal(errors.length, 0, `Browser errors in S1 degraded: ${errors.join('; ')}`)
     return { degradedOk: true }
-  } finally {
-    await browser.close()
-    await srv.close()
-  }
+  })
 }
 
 async function runS5Snapdom(s5Dist) {
-  assert.ok(chromePath, 'Chrome executable is required')
-  const srv = await serveDist(s5Dist)
-  const browser = await launchChrome({
-    executablePath: chromePath,
-    headless: true,
-    args: [
-      ...WEBGPU_CHROME_ARGS,
-      '--disable-features=CanvasDrawElement',
-      '--ignore-gpu-blocklist',
-    ],
-  })
-  try {
-    const { page, errors } = await openPage(browser, srv.url)
+  return withPage({ dist: s5Dist, args: [...WEBGPU_CHROME_ARGS, '--disable-features=CanvasDrawElement', '--ignore-gpu-blocklist'] }, async ({ page, errors }) => {
     await page.waitForFunction(() => Boolean(window.__snapProbe), { timeout: 10_000 })
     assert.equal(await page.evaluate(() => window.__snapProbe.supportsCapture()), true, 'enableSnapdomCapture() must report supported')
     await page.click('[data-testid="card-input"]')
@@ -222,26 +196,11 @@ async function runS5Snapdom(s5Dist) {
     assert.equal(await page.$eval('[data-testid="card-input"]', (el) => el.value), 'snap-ok')
     assert.equal(errors.length, 0, `Browser errors in S5 snapDOM: ${errors.join('; ')}`)
     return { pixels }
-  } finally {
-    await browser.close()
-    await srv.close()
-  }
+  })
 }
 
 async function runS1Hydration(s1Dist) {
-  assert.ok(chromePath, 'Chrome executable is required for hydration check')
-  const srv = await serveDist(s1Dist)
-  const browser = await launchChrome({
-    executablePath: chromePath,
-    headless: true,
-    args: [
-      ...WEBGPU_CHROME_ARGS,
-      '--enable-features=CanvasDrawElement',
-      '--ignore-gpu-blocklist',
-    ],
-  })
-  try {
-    const { page, errors } = await openPage(browser, `${srv.url}/ssr.html`)
+  return withPage({ dist: s1Dist, args: ENHANCED_ARGS, pagePath: '/ssr.html' }, async ({ page, errors }) => {
     await page.waitForFunction(() => Boolean(window.__consumerProbe), { timeout: 10_000 })
     const hydrationErrors = await page.evaluate(() => window.__hydrationErrors ?? [])
     assert.equal(hydrationErrors.length, 0, `Hydration recoverable errors: ${hydrationErrors.join('; ')}`)
@@ -265,10 +224,7 @@ async function runS1Hydration(s1Dist) {
     await page.waitForFunction(() => window.__consumerProbe.getPresentation() === 'page', { timeout: 15_000 })
     assert.equal(errors.length, 0, `Browser errors in S1 hydration: ${errors.join('; ')}`)
     return { hydratedOk: true }
-  } finally {
-    await browser.close()
-    await srv.close()
-  }
+  })
 }
 
 // The S4 card's lacquer body, #8c1022, lit: red well above green and blue.
@@ -293,15 +249,7 @@ function countLacquerPixels(page, rect) {
 // the scene draws the card, clicks it back through the scene, checks the live
 // button is the same element, and lifts it again with a click at its page place.
 async function runS4Three(s4Dist) {
-  assert.ok(chromePath, 'Chrome executable is required')
-  const srv = await serveDist(s4Dist)
-  const browser = await launchChrome({
-    executablePath: chromePath,
-    headless: true,
-    args: [...WEBGPU_CHROME_ARGS, '--enable-features=CanvasDrawElement', '--ignore-gpu-blocklist'],
-  })
-  try {
-    const { page, errors } = await openPage(browser, srv.url)
+  return withPage({ dist: s4Dist, args: ENHANCED_ARGS }, async ({ page, errors }) => {
     // The root binding keeps a structural copy of the content, marked
     // data-munari-snapshot: in its capture root while the card is on the page,
     // and hidden on the page while the card is in the scene (decisions.md #63).
@@ -343,10 +291,7 @@ async function runS4Three(s4Dist) {
     })
     assert.equal(errors.length, 0, `Browser errors in S4 Three: ${errors.join('; ')}`)
     return { supported: true, scenePixels }
-  } finally {
-    await browser.close()
-    await srv.close()
-  }
+  })
 }
 
 export async function runBrowserChecks({ s1Dist, s4Dist, s5Dist }, stage) {

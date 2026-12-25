@@ -45,6 +45,32 @@ export function writeViteScaffold(dir, title) {
 `,
     'utf8',
   )
+  writeFileSync(
+    path.join(dir, 'src/main.tsx'),
+    `import { StrictMode } from 'react'
+import { createRoot, hydrateRoot } from 'react-dom/client'
+import { App } from './App'
+
+const rootEl = document.getElementById('root')!
+const tree = (
+  <StrictMode>
+    <App />
+  </StrictMode>
+)
+if (rootEl.childElementCount > 0) {
+  const errs: string[] = []
+  ;(window as unknown as { __hydrationErrors?: string[] }).__hydrationErrors = errs
+  hydrateRoot(rootEl, tree, {
+    onRecoverableError(err) {
+      errs.push(String(err))
+    },
+  })
+} else {
+  createRoot(rootEl).render(tree)
+}
+`,
+    'utf8',
+  )
 }
 
 export function writeS1App(dir) {
@@ -230,32 +256,6 @@ export function App() {
 `,
     'utf8',
   )
-  writeFileSync(
-    path.join(dir, 'src/main.tsx'),
-    `import { StrictMode } from 'react'
-import { createRoot, hydrateRoot } from 'react-dom/client'
-import { App } from './App'
-
-const rootEl = document.getElementById('root')!
-const tree = (
-  <StrictMode>
-    <App />
-  </StrictMode>
-)
-if (rootEl.childElementCount > 0) {
-  const errs: string[] = []
-  ;(window as unknown as { __hydrationErrors?: string[] }).__hydrationErrors = errs
-  hydrateRoot(rootEl, tree, {
-    onRecoverableError(err) {
-      errs.push(String(err))
-    },
-  })
-} else {
-  createRoot(rootEl).render(tree)
-}
-`,
-    'utf8',
-  )
 }
 
 export function writeNodenextProbe(dir) {
@@ -328,32 +328,6 @@ export function App() {
       </div>
     </main>
   )
-}
-`,
-    'utf8',
-  )
-  writeFileSync(
-    path.join(dir, 'src/main.tsx'),
-    `import { StrictMode } from 'react'
-import { createRoot, hydrateRoot } from 'react-dom/client'
-import { App } from './App'
-
-const rootEl = document.getElementById('root')!
-const tree = (
-  <StrictMode>
-    <App />
-  </StrictMode>
-)
-if (rootEl.childElementCount > 0) {
-  const errs: string[] = []
-  ;(window as unknown as { __hydrationErrors?: string[] }).__hydrationErrors = errs
-  hydrateRoot(rootEl, tree, {
-    onRecoverableError(err) {
-      errs.push(String(err))
-    },
-  })
-} else {
-  createRoot(rootEl).render(tree)
 }
 `,
     'utf8',
@@ -469,32 +443,6 @@ export function App() {
       <SurfaceCanvas id="snap" frameloop="demand" pointerMode="surfaces" softwareRendering="allow" style={{ position: 'fixed', inset: 0, pointerEvents: 'none' }} />
     </div>
   )
-}
-`,
-    'utf8',
-  )
-  writeFileSync(
-    path.join(dir, 'src/main.tsx'),
-    `import { StrictMode } from 'react'
-import { createRoot, hydrateRoot } from 'react-dom/client'
-import { App } from './App'
-
-const rootEl = document.getElementById('root')!
-const tree = (
-  <StrictMode>
-    <App />
-  </StrictMode>
-)
-if (rootEl.childElementCount > 0) {
-  const errs: string[] = []
-  ;(window as unknown as { __hydrationErrors?: string[] }).__hydrationErrors = errs
-  hydrateRoot(rootEl, tree, {
-    onRecoverableError(err) {
-      errs.push(String(err))
-    },
-  })
-} else {
-  createRoot(rootEl).render(tree)
 }
 `,
     'utf8',

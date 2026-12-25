@@ -6,9 +6,8 @@ import { mkdir, writeFile } from 'node:fs/promises'
 import { WEBGPU_CHROME_ARGS } from '../webgpuChrome.mjs'
 import { createScreencastRecorder, scoreScreencast } from '../screencastRecording.ts'
 import { requirePageFrameCoverage } from '../screencastCoverage.ts'
-import { HTML_IN_CANVAS_ENGINE } from '../captureEngineNames.ts'
 import { launchChrome, requireChrome } from '../findChrome.mjs'
-import { waitForWaveCanvas } from './waveCanvas.mjs'
+import { gotoWave, waitForWaveEngine } from './waveCanvas.mjs'
 
 const output = path.resolve(process.env.WAVE_OUTPUT ?? 'instruments/distortion-wave/out')
 await mkdir(output, { recursive: true })
@@ -19,7 +18,6 @@ try {
     const page = await browser.newPage()
     let recorder
     try {
-      await page.setViewport({ width: 895, height: 774, deviceScaleFactor: 2 })
       await page.evaluateOnNewDocument(() => {
         window.wavePipelines = { phase: 'startup', events: [] }
         for (const name of ['createRenderPipeline', 'createRenderPipelineAsync']) {
@@ -33,11 +31,8 @@ try {
           if (event.target.closest('.wave-like')) window.wavePipelines.phase = 'first-click'
         }, true)
       })
-      const url = new URL(process.env.WAVE_URL ?? 'http://127.0.0.1:5188/')
-      url.search = new URLSearchParams({ scene: 'distortion-wave', framed: '' })
-      await page.goto(url.href, { waitUntil: 'networkidle0' })
-      await waitForWaveCanvas(page)
-      assert.equal(await page.evaluate(() => window.__munari.engine()), HTML_IN_CANVAS_ENGINE)
+      await gotoWave(page, 'native')
+      await waitForWaveEngine(page, 'native')
       await page.select('select', '3600')
       if (hidden) await page.$eval('.wave-overlay', element => { element.style.visibility = 'hidden' })
       const rect = await page.$eval('.wave-like', element => {

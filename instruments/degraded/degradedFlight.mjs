@@ -1,7 +1,7 @@
 // Flight degraded-fallback check: board reorder, keyboard Move, drag drift, and delete.
 
 import { waitForFlightBoardAtRest } from '../flightBoard.mjs'
-import { checkFlightCarryKeys, checkFlightMoveDismissal, checkFlightMoveOverride, checkFlightStillPress } from './degradedFlightMove.mjs'
+import { checkFlightCarryKeys, checkFlightMoveDismissal, checkFlightMoveOverride, checkFlightStillPress, reloadFlight } from './degradedFlightMove.mjs'
 
 export async function checkDegradedFlight({ go, currentPage, centre, dragSteps, settle, sleep, note }) {
   await go('flight', '.l14-card')
@@ -165,8 +165,7 @@ export async function checkDegradedFlight({ go, currentPage, centre, dragSteps, 
 // board has room to scroll and the hand reaches the edge over Queue's upper
 // cards, where c1 still has later places to take.
 async function checkFlightEdgeScroll({ page, settle, note }) {
-  await page.reload({ waitUntil: 'load' })
-  await page.waitForFunction(() => document.querySelectorAll('.l14-slot').length === 8)
+  await reloadFlight(page)
   await page.setViewport({ width: 1200, height: 360, deviceScaleFactor: 1 })
   try {
     await waitForFlightBoardAtRest(page)

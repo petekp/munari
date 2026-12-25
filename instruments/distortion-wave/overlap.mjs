@@ -5,9 +5,8 @@ import { mkdir, writeFile } from 'node:fs/promises'
 import { WEBGPU_CHROME_ARGS } from '../webgpuChrome.mjs'
 import { createScreencastRecorder, scoreScreencast } from '../screencastRecording.ts'
 import { requirePageFrameCoverage } from '../screencastCoverage.ts'
-import { HTML_IN_CANVAS_ENGINE, SNAPDOM_ENGINE } from '../captureEngineNames.ts'
 import { launchChrome, requireChrome } from '../findChrome.mjs'
-import { waitForWaveCanvas } from './waveCanvas.mjs'
+import { gotoWave, waitForWaveEngine } from './waveCanvas.mjs'
 
 const output = path.resolve(process.env.WAVE_OUTPUT ?? 'instruments/distortion-wave/out')
 await mkdir(output, { recursive: true })
@@ -21,13 +20,8 @@ page.on('pageerror', error => errors.push(String(error)))
 page.on('console', message => { if (message.type() === 'error' && !message.text().includes('404 (Not Found)')) errors.push(message.text()) })
 let recorder
 try {
-  await page.setViewport({ width: 895, height: 774, deviceScaleFactor: 2 })
-  const url = new URL(process.env.WAVE_URL ?? 'http://127.0.0.1:5188/')
-  url.search = new URLSearchParams({ scene: 'distortion-wave', framed: '' })
-  if (mode === 'snapdom') url.searchParams.set('capture', 'snapdom')
-  await page.goto(url.href, { waitUntil: 'networkidle0' })
-  await waitForWaveCanvas(page)
-  assert.equal(await page.evaluate(() => window.__munari.engine()), mode === 'native' ? HTML_IN_CANVAS_ENGINE : SNAPDOM_ENGINE)
+  await gotoWave(page, mode)
+  await waitForWaveEngine(page, mode)
   await page.$eval('.wave-color-player', element => element.scrollIntoView({ block: 'center' }))
   await page.hover('[aria-label="Orchid"]')
   const rect = await page.$eval('.wave-color-player', element => { const r = element.getBoundingClientRect(); return { x: r.x, y: r.y, w: r.width, h: r.height } })
