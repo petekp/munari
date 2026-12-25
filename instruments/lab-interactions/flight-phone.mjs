@@ -3,6 +3,7 @@
 // the ✕ shows with a finger-sized hit area.
 
 import { waitForFlightBoardAtRest, waitForFloatAtRest } from '../flightBoard.mjs'
+import { centerOf } from './flight-aim.mjs'
 
 // An iPhone 14's viewport, the width where Today ran off the right edge. The
 // page loads at that size, so its first layout is the phone's.
@@ -150,10 +151,7 @@ export async function swipeWhileFloatingLandsOnly(ctx) {
   await openOnPhone(ctx)
   const cdp = await ctx.page.createCDPSession()
   const touch = (type, touchPoints) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints })
-  const title = await ctx.page.$eval('.l14-card[data-card="c1"] h3', (element) => {
-    const box = element.getBoundingClientRect()
-    return { x: box.x + box.width / 2, y: box.y + box.height / 2 }
-  })
+  const title = await centerOf(ctx.page, '.l14-card[data-card="c1"] h3')
   await touch('touchStart', [{ id: 0, ...title }])
   await touch('touchEnd', [])
   if (!await waitForFloatAtRest(ctx.page)) {
@@ -186,10 +184,7 @@ export async function swipeWhileFloatingLandsOnly(ctx) {
 export async function phoneEdgeScroll(ctx) {
   await openOnPhone(ctx)
   await waitForFlightBoardAtRest(ctx.page)
-  const from = await ctx.page.$eval('.l14-card[data-card="c1"] h3', (element) => {
-    const box = element.getBoundingClientRect()
-    return { x: box.x + box.width / 2, y: box.y + box.height / 2 }
-  })
+  const from = await centerOf(ctx.page, '.l14-card[data-card="c1"] h3')
   const edge = 844 - 12
   const cdp = await ctx.page.createCDPSession()
   const touch = (type, y) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ id: 0, x: from.x, y }] })

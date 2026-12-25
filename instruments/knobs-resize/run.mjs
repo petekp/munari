@@ -205,47 +205,32 @@ try {
       const box = mesh.geometry.boundingBox
       if (!box) return null
       const hostRect = host.getBoundingClientRect()
-      const markerRect = marker.getBoundingClientRect()
-      const u = (markerRect.left + markerRect.width / 2 - hostRect.left) / hostRect.width
-      const v = (markerRect.top + markerRect.height / 2 - hostRect.top) / hostRect.height
-      const point = mesh.position.clone().set(
-        box.min.x + (box.max.x - box.min.x) * u,
-        box.max.y - (box.max.y - box.min.y) * v,
-        0,
-      )
-      mesh.localToWorld(point).project(window.__r3f.camera)
-      const canvas = window.__r3f.gl.domElement.getBoundingClientRect()
-      // Projected here, after the drawn frame's callbacks have placed it.
-      const huePoint = hue.getWorldPosition(hue.position.clone()).project(window.__r3f.camera)
-      const glMarker = {
-        x: canvas.left + ((huePoint.x + 1) / 2) * canvas.width,
-        y: canvas.top + ((1 - huePoint.y) / 2) * canvas.height,
-      }
-      const expected = {
+      const { camera, gl } = window.__r3f
+      const canvas = gl.domElement.getBoundingClientRect()
+      const onScreen = (point) => ({
         x: canvas.left + ((point.x + 1) / 2) * canvas.width,
         y: canvas.top + ((1 - point.y) / 2) * canvas.height,
+      })
+      const onSlab = (element) => {
+        const rect = element.getBoundingClientRect()
+        const u = (rect.left + rect.width / 2 - hostRect.left) / hostRect.width
+        const v = (rect.top + rect.height / 2 - hostRect.top) / hostRect.height
+        const point = mesh.position.clone().set(
+          box.min.x + (box.max.x - box.min.x) * u,
+          box.max.y - (box.max.y - box.min.y) * v,
+          0,
+        )
+        return onScreen(mesh.localToWorld(point).project(camera))
       }
-      const readoutRect = readoutSource.getBoundingClientRect()
-      const readoutU = (readoutRect.left + readoutRect.width / 2 - hostRect.left) / hostRect.width
-      const readoutV = (readoutRect.top + readoutRect.height / 2 - hostRect.top) / hostRect.height
-      const readoutPoint = mesh.position.clone().set(
-        box.min.x + (box.max.x - box.min.x) * readoutU,
-        box.max.y - (box.max.y - box.min.y) * readoutV,
-        0,
-      )
-      mesh.localToWorld(readoutPoint).project(window.__r3f.camera)
-      const actualReadout = readout.getWorldPosition(readout.position.clone()).project(window.__r3f.camera)
+      // Projected here, after the drawn frame's callbacks have placed it.
+      const drawnAt = (object) => onScreen(object.getWorldPosition(object.position.clone()).project(camera))
+      const distance = (a, b) => Math.hypot(a.x - b.x, a.y - b.y)
       return {
         width: hostRect.width,
         height: hostRect.height,
         geometry: { width: mesh.geometry.parameters.width, height: mesh.geometry.parameters.height },
-        markerError: Math.hypot(expected.x - glMarker.x, expected.y - glMarker.y),
-        readoutError: Math.hypot(
-          canvas.left + ((readoutPoint.x + 1) / 2) * canvas.width -
-            (canvas.left + ((actualReadout.x + 1) / 2) * canvas.width),
-          canvas.top + ((1 - readoutPoint.y) / 2) * canvas.height -
-            (canvas.top + ((1 - actualReadout.y) / 2) * canvas.height),
-        ),
+        markerError: distance(onSlab(marker), drawnAt(hue)),
+        readoutError: distance(onSlab(readoutSource), drawnAt(readout)),
       }
     })
 

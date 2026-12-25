@@ -4,6 +4,7 @@
 // data-card and window.__flight).
 
 import { waitForFlightBoardAtRest, waitForFloatAtRest } from '../flightBoard.mjs'
+import { centerOf } from './flight-aim.mjs'
 
 // A second finger pressed on a card that the first finger holds must not take
 // it: the hand is the pointer that pressed.
@@ -12,10 +13,7 @@ export async function secondFingerOnHeldCard(ctx) {
   await go('flight', { hasTouch: true })
   await waitForFlightBoardAtRest(ctx.page)
   const cdp = await ctx.page.createCDPSession()
-  const title = await ctx.page.$eval('.l14-card[data-card="c1"] h3', (element) => {
-    const box = element.getBoundingClientRect()
-    return { x: box.x + box.width / 2, y: box.y + box.height / 2 }
-  })
+  const title = await centerOf(ctx.page, '.l14-card[data-card="c1"] h3')
   const first = { id: 0, x: title.x, y: title.y }
   const touch = (type, touchPoints) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints })
   await touch('touchStart', [first])
@@ -100,12 +98,8 @@ export async function moveUnderSecondFinger(ctx) {
   }
   const cdp = await ctx.page.createCDPSession()
   const touch = (type, touchPoints) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints })
-  const centre = (selector) => ctx.page.$eval(selector, (element) => {
-    const box = element.getBoundingClientRect()
-    return { x: box.x + box.width / 2, y: box.y + box.height / 2 }
-  })
-  const title = await centre('.l14-card[data-card="c2"] h3')
-  const heading = await centre('.l14-col h2')
+  const title = await centerOf(ctx.page, '.l14-card[data-card="c2"] h3')
+  const heading = await centerOf(ctx.page, '.l14-col h2')
   const first = { id: 0, ...title }
   const second = { id: 1, ...heading }
   await ctx.page.evaluate(() => {
@@ -168,10 +162,7 @@ export async function touchRegrabFloating(ctx) {
   await waitForFlightBoardAtRest(ctx.page)
   const cdp = await ctx.page.createCDPSession()
   const touch = (type, touchPoints) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints })
-  const title = await ctx.page.$eval('.l14-card[data-card="c1"] h3', (element) => {
-    const box = element.getBoundingClientRect()
-    return { x: box.x + box.width / 2, y: box.y + box.height / 2 }
-  })
+  const title = await centerOf(ctx.page, '.l14-card[data-card="c1"] h3')
   await touch('touchStart', [{ id: 0, ...title }])
   await touch('touchEnd', [])
   if (!await waitForFloatAtRest(ctx.page)) {

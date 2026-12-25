@@ -19,6 +19,8 @@ export const onDesk = (win) => {
   return tile?.dataset.filled === 'false' && slot !== null && !slot.dataset.away
 }
 
+export const geniePrewarmed = () => ['ready', 'off'].includes(document.querySelector('.gen-page')?.dataset.geniePrewarm)
+
 export const lampSelector = (win) => `.gen-slot[data-win="${win}"] .gen-lamp[data-role="minimize"]`
 export const nextFrame = (page) => page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => resolve())))
 
@@ -31,10 +33,7 @@ export async function centre(page, selector) {
 
 export async function openGenie(ctx, viewport) {
   await ctx.go('genie', { hasTouch: true, viewport: { deviceScaleFactor: 1, ...viewport } })
-  const ready = await ctx.page.waitForFunction(
-    () => ['ready', 'off'].includes(document.querySelector('.gen-page')?.dataset.geniePrewarm),
-    { timeout: 30_000 },
-  ).then(() => true, () => false)
+  const ready = await ctx.page.waitForFunction(geniePrewarmed, { timeout: 30_000 }).then(() => true, () => false)
   if (!ready) {
     ctx.problems.push('genie never finished building its pipelines')
     return false

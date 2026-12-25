@@ -13,6 +13,8 @@
 // clock. The demo frame is answered with a page that only
 // announces it is ready, because the bar never depends on the demo.
 
+import { answerDemoFrames } from './demoFrames.mjs'
+
 // After the wordmark first draws, observers and the resize it triggers may
 // ask for a frame or two before it settles.
 const SETTLE_MS = 500
@@ -20,8 +22,6 @@ const SETTLE_MS = 500
 const QUIET_MS = 2000
 const AWAKE_MS = 1000
 const READY_TIMEOUT_MS = 30_000
-// siteOpening.ts keeps the shell inert under its cover until the frame says this.
-const READY_FRAME = "<!doctype html><script>parent.postMessage('munari-lab:page-ready', location.origin)</script>"
 
 function countWordmarkFrames() {
   window.__wordmarkFrames = 0
@@ -38,12 +38,7 @@ export async function walkBarWordmark({ server, browser, port }) {
   const page = await browser.newPage()
   try {
     await page.setViewport({ width: 1440, height: 900, deviceScaleFactor: 2 })
-    await page.setRequestInterception(true)
-    page.on('request', (request) => {
-      const demoFrame = request.isNavigationRequest() && request.frame() !== page.mainFrame()
-      if (demoFrame) request.respond({ status: 200, contentType: 'text/html', body: READY_FRAME })
-      else request.continue()
-    })
+    await answerDemoFrames(page)
     await page.evaluateOnNewDocument(countWordmarkFrames)
     await page.goto(`http://localhost:${port}/?scene=${DEMOS[0].id}`, { waitUntil: 'load' })
     const drawn = await page.waitForSelector('.site-bar-logo .munari-logo[data-ready]', { timeout: READY_TIMEOUT_MS }).then(() => true, () => false)

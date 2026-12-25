@@ -3,6 +3,7 @@
 // own markers (.l14-*, data-col, data-card and window.__flight).
 
 import { waitForFlightBoardAtRest } from '../flightBoard.mjs'
+import { centerOf } from './flight-aim.mjs'
 
 export async function moveWithKeyboard(ctx) {
   const { go, problems } = ctx
@@ -103,10 +104,7 @@ export async function grabWithMoveOpen(ctx) {
   const closedHeight = await ctx.page.$eval('.l14-card[data-card="c1"]', (element) => element.getBoundingClientRect().height)
   await ctx.page.click('.l14-card[data-card="c1"] .l14-move summary')
   await ctx.page.waitForSelector('.l14-card[data-card="c1"] .l14-move[open]')
-  const title = await ctx.page.$eval('.l14-card[data-card="c1"] h3', (element) => {
-    const box = element.getBoundingClientRect()
-    return { x: box.x + box.width / 2, y: box.y + box.height / 2 }
-  })
+  const title = await centerOf(ctx.page, '.l14-card[data-card="c1"] h3')
   await ctx.page.mouse.move(title.x, title.y)
   await ctx.page.mouse.down()
   await ctx.page.waitForFunction(() => window.__flight?.flight.current, { timeout: 5_000 }).catch(() => {})

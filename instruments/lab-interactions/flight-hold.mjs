@@ -136,16 +136,23 @@ function waitForSiteReveal(page) {
   return page.waitForFunction(() => !document.getElementById('site-opening'), { timeout: 30_000 })
 }
 
+// Loads the open Flight page inside the site shell and waits until its board takes a press.
+async function openInShell(page) {
+  const shell = new URL(page.url())
+  shell.searchParams.delete('bare')
+  await page.goto(shell.href, { waitUntil: 'load' })
+  const frameElement = await page.waitForSelector('iframe.site-frame')
+  const frame = await frameElement.contentFrame()
+  await frame.waitForFunction(flightReady, { timeout: 30_000 })
+  await waitForFlightBoardAtRest(frame)
+  await waitForSiteReveal(page)
+  return { frameElement, frame }
+}
+
 export async function landFloatFromShell(ctx) {
   const { go, problems } = ctx
   await go('flight')
-  const shell = new URL(ctx.page.url())
-  shell.searchParams.delete('bare')
-  await ctx.page.goto(shell.href, { waitUntil: 'load' })
-  const frame = await (await ctx.page.waitForSelector('iframe.site-frame')).contentFrame()
-  await frame.waitForFunction(flightReady, { timeout: 30_000 })
-  await waitForFlightBoardAtRest(frame)
-  await waitForSiteReveal(ctx.page)
+  const { frame } = await openInShell(ctx.page)
   const heading = await frame.$('.l14-card[data-card="c1"] h3')
   const box = await heading.boundingBox()
   await ctx.page.mouse.click(box.x + box.width / 2, box.y + box.height / 2)
@@ -163,14 +170,7 @@ export async function landFloatFromShell(ctx) {
 export async function releaseTouchAboveFrame(ctx) {
   const { go, problems } = ctx
   await go('flight', { hasTouch: true })
-  const shell = new URL(ctx.page.url())
-  shell.searchParams.delete('bare')
-  await ctx.page.goto(shell.href, { waitUntil: 'load' })
-  const frameElement = await ctx.page.waitForSelector('iframe.site-frame')
-  const frame = await frameElement.contentFrame()
-  await frame.waitForFunction(flightReady, { timeout: 30_000 })
-  await waitForFlightBoardAtRest(frame)
-  await waitForSiteReveal(ctx.page)
+  const { frameElement, frame } = await openInShell(ctx.page)
   const frameBox = await frameElement.boundingBox()
   const button = await (await frame.$('.l14-card[data-card="c1"] .l14-del')).boundingBox()
   const start = { x: button.x + button.width / 2, y: button.y + button.height / 2 }

@@ -16,7 +16,7 @@
 // CLAIM_PX, not at the release. The verdict reads only where the window
 // ends, so a correct claim passes for any split.
 
-import { centre, docked, DRAG_STEPS, lampSelector, nextFrame, onDesk } from './genie-page.mjs'
+import { centre, docked, DRAG_STEPS, geniePrewarmed, lampSelector, nextFrame, onDesk } from './genie-page.mjs'
 
 export const GENIE_BURST_DRAGS = 'genie burst drags'
 export const GENIE_SETTLE_FOCUS = 'genie settle focus'
@@ -30,6 +30,22 @@ const LONG_TASK_MS = 400
 
 const settled = (page, check) =>
   page.waitForFunction(check, { timeout: 4000, polling: 'raf' }, WIN).then(() => true, () => false)
+
+// Opens Genie and docks WIN from its lamp. False after recording why it could not.
+async function openDocked(ctx, unchecked) {
+  await ctx.go('genie', { viewport: { width: 1200, height: 820, deviceScaleFactor: 1 } })
+  const { page, problems } = ctx
+  const ready = await page.waitForFunction(geniePrewarmed, { timeout: 30_000 }).then(() => true, () => false)
+  if (!ready) {
+    problems.push(`genie never finished building its pipelines, so ${unchecked}`)
+    return false
+  }
+  const lamp = await centre(page, lampSelector(WIN))
+  await page.mouse.click(lamp.x, lamp.y)
+  if (await settled(page, docked)) return true
+  problems.push(`genie: ${WIN} did not dock from its lamp, so ${unchecked}`)
+  return false
+}
 
 // Sends the whole drag during a long task and describes how the page
 // received it, for the failure message.
@@ -56,14 +72,8 @@ async function burst(page, from, dy) {
 }
 
 export async function checkBurstDrags(ctx) {
-  const { problems } = ctx
-  await ctx.go('genie', { viewport: { width: 1200, height: 820, deviceScaleFactor: 1 } })
-  const { page } = ctx
-  const ready = await page.waitForFunction(() => ['ready', 'off'].includes(document.querySelector('.gen-page')?.dataset.geniePrewarm), { timeout: 30_000 }).then(() => true, () => false)
-  if (!ready) return problems.push('genie never finished building its pipelines, so its burst drags were not checked')
-  const lamp = await centre(page, lampSelector(WIN))
-  await page.mouse.click(lamp.x, lamp.y)
-  if (!(await settled(page, docked))) return problems.push(`genie: ${WIN} did not dock from its lamp, so its burst drags were not checked`)
+  if (!(await openDocked(ctx, 'its burst drags were not checked'))) return
+  const { page, problems } = ctx
 
   const flick = await burst(page, await centre(page, `.gen-tile[data-win="${WIN}"]`), -1)
   if (!(await settled(page, onDesk))) {
@@ -116,14 +126,8 @@ async function grab(page, from, dy) {
 }
 
 export async function checkSettleFocus(ctx) {
-  const { problems } = ctx
-  await ctx.go('genie', { viewport: { width: 1200, height: 820, deviceScaleFactor: 1 } })
-  const { page } = ctx
-  const ready = await page.waitForFunction(() => ['ready', 'off'].includes(document.querySelector('.gen-page')?.dataset.geniePrewarm), { timeout: 30_000 }).then(() => true, () => false)
-  if (!ready) return problems.push('genie never finished building its pipelines, so focus at a settle was not checked')
-  const lamp = await centre(page, lampSelector(WIN))
-  await page.mouse.click(lamp.x, lamp.y)
-  if (!(await settled(page, docked))) return problems.push(`genie: ${WIN} did not dock from its lamp, so focus at a settle was not checked`)
+  if (!(await openDocked(ctx, 'focus at a settle was not checked'))) return
+  const { page, problems } = ctx
 
   const tile = await centre(page, `.gen-tile[data-win="${WIN}"]`)
   await grab(page, tile, -GRAB_PX)

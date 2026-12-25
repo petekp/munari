@@ -8,6 +8,7 @@
 // and opens its own page, so any of them runs alone.
 
 import { waitForFlightBoardAtRest } from '../flightBoard.mjs'
+import { centerOf } from './flight-aim.mjs'
 import { grabWithMoveOpen, moveWithKeyboard } from './flight-move.mjs'
 import { dropBeforeHold, landFloatFromShell, pointerFocusRing, releaseTouchAboveFrame, restWhileFloating } from './flight-hold.mjs'
 import { moveUnderSecondFinger, secondFingerOnHeldCard, tapBelowOpenMove, touchRegrabFloating } from './flight-touch.mjs'
@@ -40,10 +41,7 @@ async function erase(ctx, nextCount) {
 async function slideOffKeepsCard(ctx) {
   const { page, problems } = ctx
   await waitForFlightBoardAtRest(page)
-  const deletion = await page.$eval('.l14-card[data-card="c1"] .l14-del', (element) => {
-    const box = element.getBoundingClientRect()
-    return { x: box.x + box.width / 2, y: box.y + box.height / 2 }
-  })
+  const deletion = await centerOf(page, '.l14-card[data-card="c1"] .l14-del')
   await page.mouse.move(deletion.x, deletion.y)
   const pressedAt = Date.now()
   await page.mouse.down()
@@ -82,10 +80,7 @@ async function escapeOverMovePanel(ctx) {
   await page.focus(`.l14-card[data-card="${other}"] .l14-move summary`)
   await page.keyboard.press('Enter')
   const open = await page.waitForFunction((id) => document.querySelector(`.l14-card[data-card="${id}"] .l14-move`)?.open, { timeout: 2_000 }, other).then(() => true, () => false)
-  const deletion = await page.$eval('.l14-card[data-card="c1"] .l14-del', (element) => {
-    const box = element.getBoundingClientRect()
-    return { x: box.x + box.width / 2, y: box.y + box.height / 2 }
-  })
+  const deletion = await centerOf(page, '.l14-card[data-card="c1"] .l14-del')
   await page.mouse.move(deletion.x, deletion.y)
   await page.mouse.down()
   const crushing = await page.waitForFunction(() => (window.__flight?.flights.get('c1')?.crumpleT ?? 0) > 0.1, { timeout: 2_000 }).then(() => true, () => false)
@@ -133,10 +128,7 @@ async function keyboardDeleteFocus(ctx) {
     const when = pressDuringCrumple ? ` after a press on c3's ${pressDuringCrumple} during the crumple` : ''
     await go('flight')
     await waitForFlightBoardAtRest(ctx.page)
-    const pressAt = pressDuringCrumple && await ctx.page.$eval(`.l14-card[data-card="c3"] ${pressDuringCrumple}`, (element) => {
-      const box = element.getBoundingClientRect()
-      return { x: box.x + box.width / 2, y: box.y + box.height / 2 }
-    })
+    const pressAt = pressDuringCrumple && await centerOf(ctx.page, `.l14-card[data-card="c3"] ${pressDuringCrumple}`)
     await ctx.page.$eval('.l14-card[data-card="c1"] .l14-del', (element) => element.focus())
     await ctx.page.keyboard.press('Enter')
     const crumpled = await ctx.page.waitForFunction(() => window.__flight?.flights.get('c1')?.mode === 'crumple', { timeout: 5_000 }).then(() => true, () => false)
@@ -175,10 +167,7 @@ async function keyboardDeleteOfHeldCard(ctx) {
   const { go, problems } = ctx
   await go('flight')
   await waitForFlightBoardAtRest(ctx.page)
-  const title = await ctx.page.$eval('.l14-card[data-card="c1"] h3', (element) => {
-    const box = element.getBoundingClientRect()
-    return { x: box.x + box.width / 2, y: box.y + box.height / 2 }
-  })
+  const title = await centerOf(ctx.page, '.l14-card[data-card="c1"] h3')
   await ctx.page.mouse.move(title.x, title.y)
   await ctx.page.mouse.down()
   await ctx.page.mouse.move(title.x + 4, title.y + 30, { steps: 4 })

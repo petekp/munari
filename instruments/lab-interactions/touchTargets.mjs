@@ -20,6 +20,8 @@
 // where a tap cannot reach them (m2, 2026-12-16). Style's nav now wraps, and
 // the other three headers shrink their wordmark on phones under 360 px.
 
+import { answerDemoFrames } from './demoFrames.mjs'
+
 const MIN_TARGET_PX = 44
 // Hit extents are walked outward from a control's centre in steps this size.
 const STEP_PX = 0.5
@@ -28,8 +30,6 @@ const STEP_PX = 0.5
 // a link 8 px below another reached 4 px into it (m2, 2026-12-15).
 const OWN_BOX_FRACTIONS = [0.05, 0.25, 0.5, 0.75, 0.95]
 const OWN_BOX_POINTS = OWN_BOX_FRACTIONS.length ** 2
-// siteOpening.ts keeps the shell inert under its cover until the frame says this.
-const READY_FRAME = "<!doctype html><script>parent.postMessage('munari-lab:page-ready', location.origin)</script>"
 const TABLET = { width: 1024, height: 768, deviceScaleFactor: 2, isMobile: true, hasTouch: true }
 const PHONE = { width: 390, height: 844, deviceScaleFactor: 3, isMobile: true, hasTouch: true }
 // The narrowest phone the lab supports.
@@ -82,12 +82,7 @@ export async function walkTouchTargets({ browser, server, port }) {
   const problems = []
   const page = await browser.newPage()
   try {
-    await page.setRequestInterception(true)
-    page.on('request', (request) => {
-      const demoFrame = request.isNavigationRequest() && request.frame() !== page.mainFrame()
-      if (demoFrame) request.respond({ status: 200, contentType: 'text/html', body: READY_FRAME })
-      else request.continue()
-    })
+    await answerDemoFrames(page)
     // Views of one scene share a page load and resize between them; a page
     // load costs 2 to 3 s on CI's software renderer, and the gate has a
     // 300 s deadline.

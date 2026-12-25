@@ -18,6 +18,7 @@ import path from 'node:path'
 import { flightReady } from '../flightBoard.mjs'
 import { walkFlight } from './flight.mjs'
 import { walkGenie } from './genie.mjs'
+import { geniePrewarmed } from './genie-page.mjs'
 import { checkBurstDrags, checkSettleFocus, GENIE_BURST_DRAGS, GENIE_SETTLE_FOCUS } from './genie-flick.mjs'
 import { walkKnobs } from './knobs-pointer.mjs'
 import { explode, glass, logo, optics, tweaks, workspace } from './other-scenes.mjs'
@@ -141,7 +142,7 @@ try {
     knobs: () => Boolean(window.__r3f?.scene?.children?.length),
     optics: () => Boolean(window.__r3f?.scene?.getObjectByName('optics-rail-loupe')),
     // Genie's windows are page DOM; the scene is up once its prewarm settles.
-    genie: () => ['ready', 'off'].includes(document.querySelector('.gen-page')?.dataset.geniePrewarm),
+    genie: geniePrewarmed,
     flight: flightReady,
     // Logo runs its own canvas and hangs nothing on window.
     logo: () => Boolean(document.querySelector('.logo-word')?.getAttribute('data-phase') && document.querySelector('button[data-renderer="gl"]')),

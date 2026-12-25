@@ -9,6 +9,8 @@
 // frame is answered with a page that only announces it is ready, which lifts
 // the site's opening cover.
 
+import { answerDemoFrames } from './demoFrames.mjs'
+
 // One 44 px control row, two 13 px lines at 1.35 (35.1 px), 8 px padding and
 // the 1 px rule: 88.1 px. A third line adds 17.55 px.
 const PHONE_HEADER_MAX_PX = 89
@@ -21,19 +23,11 @@ const PHONES = [
   { width: 320, height: 568 },
 ]
 
-// siteOpening.ts keeps the shell inert under its cover until the frame says this.
-const READY_FRAME = "<!doctype html><script>parent.postMessage('munari-lab:page-ready', location.origin)</script>"
-
 export async function walkPhoneHeader({ browser, server, port, problems }) {
   const { DEMOS } = await server.ssrLoadModule('/src/components/sceneCatalog.ts')
   const page = await browser.newPage()
   try {
-    await page.setRequestInterception(true)
-    page.on('request', (request) => {
-      const demoFrame = request.isNavigationRequest() && request.frame() !== page.mainFrame()
-      if (demoFrame) request.respond({ status: 200, contentType: 'text/html', body: READY_FRAME })
-      else request.continue()
-    })
+    await answerDemoFrames(page)
     for (const { width, height } of PHONES) {
       const viewport = `${width}x${height}`
       await page.setViewport({ width, height, deviceScaleFactor: 2, isMobile: true, hasTouch: true })

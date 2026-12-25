@@ -11,18 +11,16 @@ export async function drainCalls(page,settled){await settled();await page.evalua
 
 export async function checkInk(page,compare,settled){
  const inkOnSource=()=>page.evaluate(async()=>{
-  const {source,form,input}=window.regionProof,{canvas}=source,frame=form.parentElement
-  const image=await window.regionProofFull(frame,canvas.width/frame.offsetWidth,canvas.height/frame.offsetHeight)
-  const ref=document.createElement('canvas');ref.width=canvas.width;ref.height=canvas.height
-  const context=ref.getContext('2d',{willReadFrequently:canvas.getContext('2d').getContextAttributes().willReadFrequently});context.drawImage(image,0,0,image.width,image.height)
-  const drawn=window.regionProofSourcePixels(canvas),clean=context.getImageData(0,0,ref.width,ref.height).data
+  const {source,form,input}=window.regionProof,{canvas}=source
+  const {pixels:clean,width}=await window.regionProofReadStylePixels()
+  const drawn=window.regionProofSourcePixels(canvas)
   const a=form.getBoundingClientRect(),b=input.getBoundingClientRect(),scale=canvas.width/a.width
   const inField=(x,y)=>x>=(b.left-a.left)*scale&&x<(b.right-a.left)*scale&&y>=(b.top-a.top)*scale&&y<(b.bottom-a.top)*scale
   let inside=0,outside=0
   for(let i=0;i<drawn.length;i+=4){
    if([0,1,2,3].every(channel=>drawn[i+channel]===clean[i+channel]))continue
    const at=i/4
-   if(inField(at%ref.width,Math.floor(at/ref.width)))inside++;else outside++
+   if(inField(at%width,Math.floor(at/width)))inside++;else outside++
   }
   return {inside,outside,calls:window.regionProofCalls.splice(0)}
  })
