@@ -1,8 +1,7 @@
-// PNG pixels — decode Chrome's screenshots and encode comparison images
-// without a dependency. Handles 8-bit RGB and RGBA, non-interlaced, which is
+// PNG pixels — decode Chrome's screenshots without a dependency. Handles 8-bit RGB and RGBA, non-interlaced, which is
 // what Chrome's screenshot writes.
 
-import { deflateSync, inflateSync } from 'node:zlib'
+import { inflateSync } from 'node:zlib'
 
 const SIGNATURE = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10])
 
@@ -68,35 +67,4 @@ export function decodePng(buffer) {
     previous = current
   }
   return { width, height, data: out }
-}
-
-const CRC_TABLE = Array.from({ length: 256 }, (_, n) => {
-  let c = n
-  for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1
-  return c >>> 0
-})
-function crc32(bytes) {
-  let c = 0xffffffff
-  for (const byte of bytes) c = CRC_TABLE[(c ^ byte) & 255] ^ (c >>> 8)
-  return (c ^ 0xffffffff) >>> 0
-}
-function chunk(type, body) {
-  const length = Buffer.alloc(4)
-  length.writeUInt32BE(body.length)
-  const typed = Buffer.concat([Buffer.from(type, 'latin1'), body])
-  const crc = Buffer.alloc(4)
-  crc.writeUInt32BE(crc32(typed))
-  return Buffer.concat([length, typed, crc])
-}
-
-/** An RGBA image as a PNG. */
-export function encodePng({ width, height, data }) {
-  const header = Buffer.alloc(13)
-  header.writeUInt32BE(width, 0)
-  header.writeUInt32BE(height, 4)
-  header[8] = 8
-  header[9] = 6
-  const raw = Buffer.alloc(height * (width * 4 + 1))
-  for (let y = 0; y < height; y++) Buffer.from(data.buffer, data.byteOffset + y * width * 4, width * 4).copy(raw, y * (width * 4 + 1) + 1)
-  return Buffer.concat([SIGNATURE, chunk('IHDR', header), chunk('IDAT', deflateSync(raw)), chunk('IEND', Buffer.alloc(0))])
 }

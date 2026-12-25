@@ -224,7 +224,6 @@
   "instruments/plume/run.mjs": 1,
   "instruments/postcard-paper/edges.mjs": 3,
   "instruments/quality/levels.mjs": 2,
-  "instruments/quality/run.mjs": 5,
   "instruments/recordPageFrames.mjs": 2,
   "instruments/refraction-arriving/run.mjs": 8,
   "instruments/resize-sharpness/run.mjs": 4,

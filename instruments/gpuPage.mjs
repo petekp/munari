@@ -14,16 +14,6 @@
 // page-side script can rebuild it from `.toString()`.
 
 /**
- * Node side. Each page slot's box under `scope`, in device pixels at `scale`: where
- * the scene draws each card.
- */
-export async function slotBoxes(page, scale, scope, count) {
-  const slots = await page.evaluate(readPageSlots, scope, count)
-  if (slots === null) throw new Error('no page slots under ' + scope)
-  return slots.map((box) => ({ x: Math.round(box.x * scale), y: Math.round(box.y * scale), width: Math.round(box.width * scale), height: Math.round(box.height * scale) }))
-}
-
-/**
  * Page side. The page slots under `scope` and whether the scene presents each.
  *
  * Returns `null` while nothing matches `scope`, so a poll can wait for the page

@@ -97,7 +97,7 @@ list the ones CI runs. Several runners share the
 - [placeholder-rebuild](placeholder-rebuild/run.mjs): What page copies cost while the page holds the cards. `probe:placeholder-rebuild`
 - [plume](plume/README.md): Plume's text, input and flow on the real route. `gate:plume`, `gate:plume-flow`
 - [postcard-paper](postcard-paper/README.md): The postcard's edge, paper and shadow. `probe:postcard-paper`, `probe:postcard-edges`, `probe:postcard-paper-shadows`
-- [quality](quality/run.mjs): The `quality` prop's levels, measured. `probe:quality-levels`
+- [quality](quality/levels.mjs): The `quality` prop's levels, measured. `probe:quality-levels`
 - [refraction-arriving](refraction-arriving/run.mjs): Refraction's arriving document is live and ends alone on the sheet. `gate:refraction-arriving`
 - [resize-sharpness](resize-sharpness/run.mjs): Every page frame after a Surface grows half a pixel stays sharp. `probe:resize-sharpness`
 - [review-notes-occlusion](review-notes-occlusion/run.mjs): A mesh in front of a note keeps real clicks off it, and what that costs. `probe:review-notes-occlusion`
