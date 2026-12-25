@@ -14,7 +14,7 @@ export const diagnosticsPatches = [
       {
         marker: '    anyUpload = true',
         replacement: `    anyUpload = true
-    window.__munariPerf.record('uploadArmed', {sourceId:source.sourceId,read:pendingUploadRead,generation:pendingUploadGeneration,version:texture.version,width:source.canvas.width,height:source.canvas.height})`,
+    window.__munariPerf.record('uploadArmed', {sourceId:source.sourceId,read:pendingUploadPaint?.read??-1,generation:pendingUploadPaint?.frame.generation??-1,version:texture.version,width:source.canvas.width,height:source.canvas.height})`,
       },
     ]),
   },
@@ -254,7 +254,7 @@ export const diagnosticsPatches = [
       },
       {
         marker: '    let waiting = true',
-        replacement: `    window.__munariPerf.record('captureAdmissionWait',{sourceId:body.sourceId,read:body.nextRead(),requestedMs:quietOwed,periodOwed,immediate,lastFinishedAt,lastStartedAt})
+        replacement: `    window.__munariPerf.record('captureAdmissionWait',{sourceId:body.sourceId,read:body.nextRead(),requestedMs:dueAt-now,changeOwed,selectionOwed,immediate,lastFinishedAt,lastStartedAt})
     let waiting = true`,
       },
       {

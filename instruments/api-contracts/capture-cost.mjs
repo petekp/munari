@@ -12,40 +12,7 @@ import { launchChrome, requireChrome } from '../findChrome.mjs'
 const root=path.resolve(import.meta.dirname,'../..')
 const output=path.resolve(process.env.API_PROOF_OUTPUT??path.join(tmpdir(),'munari-api/capture-cost'))
 await mkdir(output,{recursive:true})
-const patches=sourcePatchPlugin('capture-cost-observer',sourcePatches.filter(patch=>patch.probe==='capture-cost'))
-// An element copy builds in slices across frames; what blocks a frame is one slice, so each slice is a measured copy.
-const measuredCopies={'/elementCopy.ts':'buildElementCopy','/surfacePageSnapshot.ts':'snapshotPageContent','/copyCounterBalance.ts':'copyCounterSteps'}
-const instrumentation={...patches,transform(source,id){
- const patched=patches.transform(source,id)
- const suffix=Object.keys(measuredCopies).find(file=>id.split('?')[0].endsWith(file))
- if(patched===null||suffix===undefined)return patched
- const name=measuredCopies[suffix],renamed=`${name}Measured`
- // The counter read follows each copy the capture root holds, in the same task, so it adds to that copy's block.
- if(name==='copyCounterSteps')return patched+`
- export function ${name}(...args: Parameters<typeof ${renamed}>) {
-   const started=performance.now();
-   try{return ${renamed}(...args)} finally {
-     (window.__captureCost ??= []).push({kind:'counters',ms:performance.now()-started,nodes:args[0].querySelectorAll('*').length+1});
-   }
- }
- `
- if(name==='snapshotPageContent')return patched+`
- export function ${name}(...args: Parameters<typeof ${renamed}>) {
-   const started=performance.now();
-   try{return ${renamed}(...args)} finally {
-     (window.__captureCost ??= []).push({kind:'snapshot',ms:performance.now()-started,nodes:args[0].querySelectorAll('*').length+1});
-   }
- }
- `
- return patched+`
- export async function ${name}(...args: Parameters<typeof ${renamed}>) {
-   const slices=(window.__captureSlices=[]);
-   try{return await ${renamed}(...args)} finally {
-     (window.__captureCost ??= []).push({kind:'copy',ms:Math.max(0,...slices),slices:slices.length,nodes:args[0].querySelectorAll('*').length+1});
-   }
- }
- `
-}}
+const instrumentation=sourcePatchPlugin('capture-cost-observer',sourcePatches.filter(patch=>patch.probe==='capture-cost'))
 const lab=await createServer({root:path.join(root,'apps/lab'),cacheDir:path.join(output,'.vite-lab'),server:{host:'127.0.0.1',port:0},plugins:[instrumentation],logLevel:'warn'})
 const whole=await createServer({configFile:false,root:path.join(root,'instruments/api-composition'),cacheDir:path.join(output,'.vite-whole'),server:{host:'127.0.0.1',port:0},esbuild:{jsx:'automatic'},plugins:[instrumentation],logLevel:'warn'})
 await lab.listen();await whole.listen()

@@ -1,4 +1,5 @@
-import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs'
+import { spawnSync } from 'node:child_process'
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, relative } from 'node:path'
 import { pathToFileURL } from 'node:url'
@@ -57,6 +58,33 @@ async function currentText(patch: SourcePatch) {
   const source = readFileSync(path, 'utf8')
   if (!patch.served) return source
   return (await transformWithOxc(source, path, DEV_SERVER_TRANSFORM)).code
+}
+
+interface NamedSource { readonly label: string; readonly path: string; readonly code: string }
+
+const UNKNOWN_NAME = /\b(source\d+)\.\w+\(\d+,\d+\): error TS(?:2304|2552|18004): .*?'([^']+)'/gm
+
+async function unknownNames(sources: readonly NamedSource[]): Promise<Map<string, Set<string>>> {
+  const dir = mkdtempSync(join(tmpdir(), 'munari-patched-names-'))
+  try {
+    await Promise.all(sources.map(async ({ path, code }, index) => {
+      const { code: runtime } = await transformWithOxc(code, path)
+      writeFileSync(join(dir, `source${index}.js`), `${runtime}\nexport {}\n`)
+    }))
+    writeFileSync(join(dir, 'tsconfig.json'), JSON.stringify({
+      compilerOptions: { noEmit: true, noResolve: true, allowJs: true, checkJs: true, strict: false, target: 'esnext', module: 'esnext', moduleResolution: 'bundler', lib: ['esnext', 'dom', 'dom.iterable'], types: [] },
+      include: ['source*'],
+    }))
+    const { stdout } = spawnSync(join(REPO, 'node_modules/.bin/tsc'), ['-p', dir, '--pretty', 'false'], { cwd: dir, encoding: 'utf8', maxBuffer: 256 * 1024 * 1024 })
+    const names = new Map(sources.map(({ label }) => [label, new Set<string>()]))
+    for (const [, file, name] of stdout.matchAll(UNKNOWN_NAME)) {
+      const source = sources[Number((file ?? '').slice('source'.length))]
+      if (source && name) names.get(source.label)?.add(name)
+    }
+    return names
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
 }
 
 describe('probe source patches', () => {
@@ -126,6 +154,39 @@ describe('probe source patches', () => {
     }
     expect(failures).toEqual([])
   })
+
+  it('uses no name in a patched file that nothing there declares', async () => {
+    const sources: NamedSource[] = []
+    for (const { patches, faults } of await declaredPatches()) {
+      for (const [index, patch] of patches.entries()) {
+        const path = patchPath(patch)
+        const text = await currentText(patch)
+        if (text === null || isCSSRequest(path)) continue
+        const label = `${patch.probe} ${patch.file} (patch ${index})`
+        sources.push({ label: `${label} unpatched`, path, code: text })
+        if (!patch.prefixFor) sources.push({ label: `${label} every edit on`, path, code: patchProblems(patch, text, importedModules, { ignoreWhen: true }).text })
+        const seen = new Set<string>()
+        for (const fault of faults) {
+          const { text: code } = patchProblems(patch, text, { ...importedModules, fault }, { ignoreWhen: false })
+          if (code === text || seen.has(code)) continue
+          seen.add(code)
+          sources.push({ label: `${label} fault ${fault}`, path, code })
+        }
+      }
+    }
+    const planted = 'planted'
+    sources.push({ label: planted, path: 'planted.ts', code: 'export const read: MissingType = goneFromTheLibrary' })
+    const names = await unknownNames(sources)
+    expect([...(names.get(planted) ?? [])]).toEqual(['goneFromTheLibrary'])
+
+    const failures: string[] = []
+    for (const { label } of sources) {
+      if (label === planted || label.endsWith(' unpatched')) continue
+      const before = names.get(label.replace(/\) .*$/, ') unpatched'))
+      for (const name of names.get(label) ?? []) if (!before?.has(name)) failures.push(`${label}: nothing declares ${name}`)
+    }
+    expect(failures).toEqual([])
+  }, PACKAGE_BUILD_TIMEOUT_MS)
 
   it('transforms only the files it declares and leaves every other file alone', () => {
     const patch: SourcePatch = { probe: 'fixture', file: 'src/a.ts', edits: [{ marker: 'one', replacement: 'two' }] }

@@ -25,7 +25,7 @@ export const gpuPatches = [
       {
         marker: 'texture.onUpdate = () => {',
         replacement: `texture.onUpdate = () => {
-    window.__munariGpuDiagnostics.onUpload(source.canvas, {sourceId:source.sourceId,read:pendingUploadRead,generation:pendingUploadGeneration,version:texture?.version,width:source.canvas.width,height:source.canvas.height});`,
+    window.__munariGpuDiagnostics.onUpload(source.canvas, {sourceId:source.sourceId,read:pendingUploadPaint?.read??-1,generation:pendingUploadPaint?.frame.generation??-1,version:texture?.version,width:source.canvas.width,height:source.canvas.height});`,
       },
     ],
   },
