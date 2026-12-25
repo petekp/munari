@@ -8,7 +8,11 @@ Since Chrome 156, reading a GPU canvas with `getImageData` shifts its later tran
 
 ## Faults
 
-Set one to 1 with the storage shown, and the gate must fail:
+Set one to 1 with the storage shown, and the check must fail. The npm script sets the storage itself, so run the file:
+
+```sh
+REGION_STORAGE=cpu REGION_FREEZE_STYLES=1 node instruments/input-regions/run.mjs
+```
 
 | Setting | Storage | What it breaks |
 | --- | --- | --- |
@@ -24,7 +28,7 @@ Set one to 1 with the storage shown, and the gate must fail:
 | `REGION_KEEP_CARET` | gpu | Leaves the caret in the capture |
 | `REGION_KEEP_SELECTION` | gpu | Leaves the selection in the capture |
 
-`REGION_UNRECORDED_CASE=blur-typing` must also fail, and CI runs it. `REGION_UNKNOWN_VIEWPORT=1` and `REGION_NO_SCHEDULER=1` are short runs that must pass by falling back to full captures and to timers.
+`REGION_UNRECORDED_CASE=blur-typing` must also fail, and CI runs it. Two more settings need `cpu` storage and must pass. `REGION_UNKNOWN_VIEWPORT=1` is a short run that falls back to full captures. `REGION_NO_SCHEDULER=1` falls back to timers.
 
 ## Limits
 

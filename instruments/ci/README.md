@@ -19,7 +19,7 @@ Green means that every run left a result, not that every run passed, so read the
 
 A new gate or fault check needs 30 clean runs here, from at least 10 jobs started at 3 separate times, with every fault caught.
 
-1. Add the check to the list in `repeat-gate.yml` in the pull request that adds it. `repeatGate.test.ts` fails when the list and CI differ.
+1. Add the check to the list in `repeat-gate.yml` in the pull request that adds it. `repeatGate.test.ts` fails when the list and CI differ. The list leaves out the payload and packed-package checks and `gate:gpu-faults`.
 2. Start the workflow three times with a count of 10, each after the last has finished.
 3. Do the same for each new fault check. It passes a run when its gate caught the fault.
 4. List the run ids and counts in the pull request. After one failed or missing run, find the cause, fix it, and collect 30 new runs.

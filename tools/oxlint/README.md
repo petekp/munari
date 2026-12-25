@@ -35,7 +35,9 @@ A wait that must last a set time takes a comment with its reason, on its line or
 await sleep(500)
 ```
 
-`baseline.json` holds the number of fixed waits each file already had. More fails, and so does fewer: lower the number, or delete the entry at 0. Never raise one. A renamed file takes its entry with it. A count cannot tell one wait from another, so swapping one for another passes.
+`baseline.json` holds the number of fixed waits each file already had. More fails, and so does fewer: lower the number, or delete the entry at 0. Never raise one. A renamed file takes its entry with it, and `fixedWaitPlugin.test.ts` fails on an entry whose file is gone. A count cannot tell one wait from another, so swapping one for another passes.
+
+It allows a timer that is an entry of `Promise.race`, and the pause of a poll: a loop whose header asks about the page, or whose body returns or breaks on such an answer within two statements of the wait. It wrongly counts a timer kept in a variable before it is raced, and the `setTimeout(0)` turns in the unit tests under `instruments/`.
 
 It misses a helper imported under a name it does not know, a wait inside a string, and a condition that never comes true used as a sleep. `rules/no-new-fixed-wait.ts` lists the names it knows.
 
@@ -75,7 +77,7 @@ Setting a ref once is allowed as `if (ref.current == null) ref.current = …` or
 
 ## surface-texture
 
-`no-store-read` rejects a read of a Surface's capture that skips the texture's `repeat` and `offset`: `texture(capture, uv)`, `textureLoad`, `textureSize`, and `.load()` or `.size()` of the map node. Those reads show the space around the box and shrink the content (decisions.md #97). Use `surface.map.sample(uv)`, and take the size from the Surface's `size` node. It does not follow a capture through a parameter, an object or another module.
+`no-store-read` rejects a read of a Surface's capture that skips the texture's `repeat` and `offset`: `texture(capture, uv)`, `textureLoad`, `textureSize`, and `.load()` or `.size()` of the map node. Those reads show the space around the box and shrink the content (decisions.md #99). Use `surface.map.sample(uv)`, and take the size from the Surface's `size` node. It follows a parameter typed `SurfaceNodes`, but not a capture passed in another way, through an object or from another module.
 
 ## tsl
 

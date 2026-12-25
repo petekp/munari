@@ -14,7 +14,7 @@ Chrome picks among lifted hosts by page order, not by depth. So a covered Surfac
 
 On three.js (`surfaceOverlap.ts`), distances within the 1e-4 tie of #78 park neither, so two `match-dom` Surfaces keep the page's order. The front Surface's own hit region answers, so `pointerEvents="none"`, a hole in `'content'`, a rounded corner, a declining raycast, an `inert` root and a hidden Surface let the pointer through. A Surface whose host stands inside this one's host on the page never covers it.
 
-`probe:surface-overlap-cost` measures the cost per frame. With 11 of 12 cards parked, main-thread time per frame changed by 0.04 ms side by side, and fell by 0.21 to 0.55 ms stacked (m2, headless Chrome 159, DPR 2, 2026-12-24).
+`probe:surface-overlap-cost` measures the cost per frame. Side by side, where no card parks, asking changed main-thread time per frame by 0.04 ms, which is within the noise. Stacked, where 11 of 12 cards park, it saved 0.21 to 0.55 ms (m2, headless Chrome 159, DPR 2, 2026-12-24).
 
 ### A press Chrome aimed at the covered host
 

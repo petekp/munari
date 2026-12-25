@@ -15,7 +15,8 @@
 // Install the browsers once with npx --no -- playwright-core install firefox webkit
 // (add --with-deps on Linux).
 //
-// Limits: it says nothing about sharpness, placement or timing. The run with
+// Limits: it says nothing about sharpness, placement or timing, and misses an
+// error raised after a page has unmounted, and library warnings. The run with
 // Typed OM off stands in for Firefox 160 and older; it is not that browser.
 import { spawnSync } from 'node:child_process'
 import { createRequire } from 'node:module'

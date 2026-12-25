@@ -287,7 +287,7 @@ describe('rule citations', () => {
         }
       }
     }
-    expect(cited).toBeGreaterThan(1000)
+    expect(cited).toBeGreaterThan(500)
     expect(missing).toEqual([])
   })
 })

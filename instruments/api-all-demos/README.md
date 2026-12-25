@@ -26,10 +26,10 @@ These checks drive the public API and the real lab routes. They need Google Chro
 
 - `API_CASES` runs a comma-separated list of cases. An unknown name fails.
 - `API_ENGINES` narrows `probe:api-regressions` to some of `html-in-canvas`, `snapdom` and `null`.
-- `API_PROOF_OUTPUT` sets the output folder. The default is `munari-api/evidence` in the system temp folder.
-- `API_SOURCE_ROOT` serves another checkout, to compare with an older revision.
+- `API_PROOF_OUTPUT` sets the output folder. The default is a folder in `munari-api/`, in the system temp folder.
+- `API_SOURCE_ROOT` makes `probe:api-regressions` and `probe:api-native-pointer` serve another checkout, to compare with an older revision.
 - `API_LAB_URL` and `API_COMPOSITION_URL` use a server that is already running. Postcard's scroll and form checks refuse `API_LAB_URL`, because they serve a patched lab.
-- `HEADED=1` shows Chrome at the display's own density. `TEST_DPR` emulates another density; use it headless.
+- `HEADED=1` shows Chrome at the display's own density, in most checks. `TEST_DPR` emulates another density; use it headless. `probe:sharpness` always opens a window unless `TEST_DPR` is set.
 - `QUALITY_LAYOUT=inset|scaled` and `QUALITY_CAMERA=orthographic` change the fixture of `probe:sharpness`.
 - `POSTCARD_CYCLES` sets the lift count, and `POSTCARD_TRACE=1` saves a trace, which slows the page.
 
@@ -42,7 +42,8 @@ Each of these must fail:
 - `POSTCARD_CANVAS=fixed` on the scroll script, which drifts 12 px
 - `API_CASES=logo ROUTE_FORCE_HOME=1` for `probe:api-routes`
 - `API_CASES=sampled-parts API_INVERT_SAMPLES=1` for `probe:api-composition-check`
-- `QUALITY_NEGATIVE=1` for `probe:sharpness`
+
+`QUALITY_NEGATIVE=1` turns off pixel alignment in `probe:sharpness`. That run passes only if the edges fall below 0.9 of native strength.
 
 ## Limits
 

@@ -1,4 +1,6 @@
 // Companion pose/camera/target evidence across two passes of every renderer frame.
+// Fails when a matrix traversal takes over 1 ms at p95 or 4 ms at most.
+// MATRIX_NODES=256 measures a larger scene.
 import assert from 'node:assert/strict'
 import {mkdir,writeFile} from 'node:fs/promises'
 import path from 'node:path'

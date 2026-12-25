@@ -33,7 +33,7 @@
 // the mouse events from the canvas, and must fail there too.
 //
 // Limits: emulated touch, and WebKit is not the Safari app. The probe does not see the picker's own window.
-// ONLY=<regular expression> picks cases by name. WEBKIT=1 also runs WebKit, after
+// ONLY=<regular expression> picks cases by name. WEBKIT=1 runs WebKit instead of Chrome, after
 // npx playwright-core install webkit.
 import path from 'node:path'
 import { webkit } from 'playwright-core'

@@ -1,6 +1,6 @@
 # Lab interactions
 
-`npm run gate:lab-interactions` uses the public lab routes with a real pointer, touch and keyboard. Each case is one function, named for what it checks, and `parts.mjs` lists them all.
+`npm run gate:lab-interactions` uses the public lab routes with a real pointer, touch and keyboard. `parts.mjs` lists the cases. `other scenes` is one case for Workspace, Glass, Optics, Explode, Logo and Genie.
 
 - `LAB_PART=flight` runs the Flight cases and `LAB_PART=rest` the others. CI runs each on its own machine.
 - `npm run gate:fault -- lab-interactions <fault>` breaks one behavior (`sourcePatches.mjs`). It passes only when the case `faults.mjs` names catches it. CI runs five of the Flight faults and every tweak panel fault. `ci/localOnly.ts` lists the rest.

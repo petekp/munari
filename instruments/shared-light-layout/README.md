@@ -7,7 +7,7 @@ Run `npm run build -w @petepetrash/munari`, then start the server from this fold
 | Command | What it checks |
 | --- | --- |
 | `node serve.mjs` | Serves the page |
-| `node run.mjs <origin> <folder> [engine] [--raised]` | Frame times and the light's response |
+| `node run.mjs <origin> <folder> [engine [--raised]]` | Frame times and the light's response |
 | `node report.mjs <result.json>` | Prints a saved result |
 | `node contrast.mjs <origin> <folder>` | Text contrast |
 | `node overlap.mjs <origin> <out.json>` | Clicks where cards overlap |
@@ -22,7 +22,7 @@ Run `npm run build -w @petepetrash/munari`, then start the server from this fold
 
 On a phone, serve the page over HTTPS that the phone trusts. Open `/?run=1`, `/?check=scroll-light&engine=snapdom` or `/?check=material-cost&mode=opaque&rig=softbox&engine=snapdom`, and keep it in front until it says Saved. For a startup trace, start the server with `MUNARI_STARTUP_PROFILE=1` and add `&startup=trace&runId=<id>`.
 
-The controls that must fail are a click on the wrong card, cards moved by 16 px, and cards revealed one by one.
+Three checks run their own control each time, and fail if they miss it: a card without a finish in `run.mjs`, a card moved by 16 px in `scrollAlignment.mjs`, and cards revealed one by one in `sectionReveal.mjs`. `overlap.mjs` has none.
 
 ## Limits
 

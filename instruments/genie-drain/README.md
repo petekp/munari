@@ -13,7 +13,7 @@
 
 `gate:genie-film` and `gate:genie-film-context` run only by hand.
 
-Every check records each page frame. A recording that misses one is made again, up to three times, and then the check fails. On Linux, `gate:genie-shadow` needs `CHROME_HEADLESS_SHELL`.
+Every check but `gate:genie-film-reorder` records each page frame. A recording that misses one is made again, up to three times, and then the check fails. `gate:genie-restore-flash` allows three times `ROUNDS` recordings in all. On Linux, the film, duplicate and shadow checks need `CHROME_HEADLESS_SHELL`.
 
 The context check uses 4x because at 6x all 6 recordings missed a frame (m2, 2026-12-12).
 

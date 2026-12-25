@@ -6,6 +6,10 @@
 // or flight drag (2026-08-23). Each scene must complete its native gestures
 // and finish with an empty error console.
 //
+// DEGRADED_RENDERER=1 leaves DOM capture on and refuses WebGPU adapters and
+// WebGL 2 contexts instead. Tear Planner, Flight, Genie and Knobs must
+// still finish their native gestures. CI runs both.
+//
 // DEGRADED_FAULT=<name> serves the named fault from sourcePatches.mjs, runs
 // only the check it breaks, and passes when that check fails with the failure
 // the fault declares. A fault whose check refuses the renderer needs

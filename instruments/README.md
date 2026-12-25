@@ -32,7 +32,7 @@ In CI a gate step runs through `ci/attempts.mjs`: a failed attempt runs once mor
 
 `SurfaceCanvas` draws with WebGPU when the browser offers an adapter, and with WebGL 2 otherwise. Runners that draw a scene launch Chrome with the flags in `webgpuChrome.mjs`. On Linux those flags render in software through SwiftShader, because Linux Chrome without them loses the WebGPU device on the first canvas frame.
 
-`MUNARI_BACKEND=webgl2` checks the fallback: Chrome then offers no adapter. `light`, `heading-edges`, `postcard-paper`, `postcard-edges` and `postcard-paper-shadows` fail when another backend starts. `frame-surface` runs both backends itself and fails under this setting. `knobs-hz` prints the backend. The other runners do not check it.
+`MUNARI_BACKEND=webgl2` checks the fallback: Chrome then offers no adapter. `plume`, `light`, `heading-edges`, `postcard-paper`, `postcard-edges` and `postcard-paper-shadows` fail when another backend starts. `frame-surface` runs both backends itself and fails under this setting. `knobs-hz` prints the backend. Checks that measure WebGPU itself, such as `capture-upload-stall`, cannot run with it. If a check's guide says nothing about the backend, do not assume which one ran.
 
 ## House rules
 

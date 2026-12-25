@@ -17,7 +17,8 @@
 // 49-67 ms of it blocking (m2, Chrome 159, 5 rounds, 2026-12-16). It fails
 // when turning Extrude on runs any node build or leaves the letters skipping
 // depth. Frame gaps and Long Animation Frames are reported, not judged: they
-// belong to the machine.
+// belong to the machine. The gate's code coverage lengthens them: before the
+// fix, the press gap was 233-250 ms under the gate.
 //
 // The first load also moves the lifted word's canvas 23,37 px by a transform,
 // which raises no resize or scroll, and fails when the drawn letters move

@@ -14,7 +14,7 @@ Run the whole gate on the M2 before landing a change to handoffs. Only a hardwar
 - `HANDOFF_FIDELITY_SHARD=<k>/<n>` runs every nth recording, starting at the kth.
 - `HANDOFF_FIDELITY_OUT=<folder>` sets where `report.json` and the images of failing handoffs go.
 - `HANDOFF_FIDELITY_CPU_THROTTLE=<rate>` slows the page, on macOS only. It makes work that lands a frame late do so every time.
-- `HANDOFF_FIDELITY_PREVIOUS=<report.json>` names the report to compare with. The default is this checkout's last run without a fault, in the system temp folder. A handoff that passed there and fails now, or is missing, fails the run. `/dev/null` compares with none.
+- `HANDOFF_FIDELITY_PREVIOUS=<report.json>` names the report to compare with. The default is this checkout's baseline in the system temp folder, which each run without a fault updates. A handoff that passed there and fails now, or is missing, fails the run, and stays listed until it passes again. `/dev/null` compares with none.
 - `STRICT_CAPABILITY=1` fails a native case when Chrome lacks HTML-in-canvas.
 
 ## Faults
