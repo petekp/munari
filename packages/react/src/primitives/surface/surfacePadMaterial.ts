@@ -17,8 +17,7 @@
 //
 // The fault it carries: the two meshes rasterize their shared edge
 // separately, so under motion a translucent apron seams there (dashed gaps,
-// shadow edges; outer-chrome spike round 8b). Accepted for custom and finish
-// materials (docs/outer-chrome-proposal.md).
+// shadow edges). Accepted for custom and finish materials (decisions.md #97).
 //
 // Ownership: surfaceSlotMaterial.tsx mounts the pad mesh, orders it after
 // the content and holds the first draw; this module builds its material.

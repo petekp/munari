@@ -390,7 +390,7 @@ function useHardwareAssets() {
     // at zero environment because the wrap put the artwork behind the
     // viewer, and a camera-facing disc mirrors nothing else. With the
     // room honest, the compensation goes and the material can say what
-    // it is (docs/spikes/knobs-lighting.md).
+    // it is.
     const capMat = new THREE.MeshStandardMaterial({
       color: 0xc4c7cb,
       metalness: 0.35,

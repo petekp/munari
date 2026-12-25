@@ -157,7 +157,7 @@ describe('canonical documentation integrity', () => {
     const scriptPattern = /\bnpm run ([a-z0-9:-]+)(?:\s+-w\s+(@[a-z0-9/-]+))?/g
 
     for (const rel of canonicalDocs()) {
-      if (rel === 'docs/decisions.md' || rel === 'docs/agent-system-plan.md') continue
+      if (rel === 'docs/decisions.md') continue
       const text = readFileSync(join(ROOT, rel), 'utf8')
       for (const match of text.matchAll(scriptPattern)) {
         const script = match[1] ?? ''
@@ -277,7 +277,7 @@ describe('rule citations', () => {
 
     const sources = execFileSync('git', ['ls-files', '--cached', '--others', '--exclude-standard', 'packages', 'registry', 'apps/lab', 'instruments', 'tools', 'docs', 'AGENTS.md'], { cwd: ROOT, encoding: 'utf8' })
       .split('\n')
-      .filter((file) => /\.(?:tsx?|mjs|css|md)$/.test(file) && !file.startsWith('docs/spikes/') && existsSync(join(ROOT, file)))
+      .filter((file) => /\.(?:tsx?|mjs|css|md)$/.test(file) && existsSync(join(ROOT, file)))
     const missing: string[] = []
     let cited = 0
     for (const file of sources) {

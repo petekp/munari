@@ -8,7 +8,7 @@
 // That recheck catches a wait added by a commit's passive effects
 // (decision #57). Time never finishes a load: once `late.afterMs` has passed
 // in frame time or in visible real time, the boundary sends one notice and
-// keeps waiting (docs/loading/decisions.md D3). A late boundary holds its
+// keeps waiting (decisions.md #82). A late boundary holds its
 // notice until each nested boundary still loading with a `late` of its own has
 // sent one, and sends it in a later frame. Each timed its deadline from its own mount: Postcard's
 // 4 s native fallback sits inside the lab's 4 s reveal, which mounts first and
@@ -42,8 +42,7 @@
 // probe:light-opening, Postcard's code delayed 5 s and its shadow worker
 // stalled) the reveal marked the page ready at 4.6 s, 0.7 s before that code
 // arrived. With `holdLate` on the fallback the mark came 4.1 s after the code
-// arrived, once Postcard's native fallback had built. The measurement is in
-// docs/loading/decisions.md D3.
+// arrived, once Postcard's native fallback had built.
 //
 // Ownership: this module owns membership, the check and the callbacks. Each
 // entry derives its status on read from state its owner keeps: a Surface's

@@ -10,7 +10,7 @@ A drawn root's outline and outer box-shadow must stay inside its border box wher
 
 In development `warnOutlineOutside` warns once per element when an element that fills the root paints its outline outside its box, that is, when outline width plus offset is above 0. It runs only where the path draws no pad. A `/gpu` Surface checks when it sets the pad for a material, a Surface.Mesh part when its declared presenters draw none, and `useElementCapture` when it starts. Each call sits behind the literal `process.env.NODE_ENV !== 'production'`, which a production bundle replaces and drops. `tests/conformance/chrome/surfaceChrome.test.ts` checks that measuring warns about nothing, and that the warning fires once for an outset outline and not for an inset one. An outer box-shadow gets no warning, because `/gpu` draws it when `shadow` is set.
 
-This rule is interim. It ends when every path draws outer chrome, as [the outer chrome proposal](../outer-chrome-proposal.md) plans.
+This rule is interim. It ends when every path draws outer chrome.
 
 <a id="118"></a>
 

@@ -3,7 +3,7 @@
 // content. A page in the top window reveals the site itself; a framed demo
 // marks its document ready and tells the page that frames it, which reveals
 // the frame then. The frame's load event came 0.4-0.6 s in, while scenes
-// were still building for 1.6-3.3 s (docs/loading/measurements.md).
+// were still building for 1.6-3.3 s (m2, 2026-11-26).
 //
 // A document is ready only once its text has its faces. index.html preloads
 // only the faces every first paint uses, so a scene's own faces start when its

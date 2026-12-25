@@ -380,6 +380,5 @@ failed upload (platform.md #34).
 - `docs/platform.md` — the measurements these rules come from
 - `docs/focus.md` — focus units, traversal, and directional navigation
 - `docs/decisions.md` — why each rule is shaped the way it is
-- `docs/paint-generation.md` — keeping texture attachments on one paint generation
 - `docs/retained-html.md` — how a Surface keeps its one HTML instance and who
   owns each capture source

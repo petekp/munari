@@ -69,9 +69,8 @@ export type FinishPreset =
   | 'glass-crystal'
 
 // Crimson car paint. open_pbr_carpaint: coat 1 at roughness 0.02 over a
-// base whose IOR equals the coat's. Orange peel within the catalog's
-// 0–0.05 coat-normal range. The gradient fill shows the top-to-bottom
-// falloff of a glossy panel.
+// base whose IOR equals the coat's. Orange peel by eye. The gradient fill
+// shows the top-to-bottom falloff of a glossy panel.
 export const lacquerCrimson: Readonly<SurfaceFinish> = {
   color: '#8c1022',
   roughness: 0.3,
@@ -250,9 +249,9 @@ export const paperColdPress: Readonly<SurfaceFinish> = {
   },
 }
 
-// Soft-touch rubber is roughness 0.7 to 0.9 with specularIntensity 0.3 to
-// 0.6 (docs/materials-research-catalog.md §1; tire rubber 0.7 on
-// physicallybased.info). A molded part has a thick rounded edge.
+// Soft-touch rubber is matte with a faint, broad highlight. Roughness and
+// specularIntensity are by eye; physicallybased.info gives tire rubber
+// roughness 0.7. A molded part has a thick rounded edge.
 export const rubberBlack: Readonly<SurfaceFinish> = {
   color: '#2a2b2e',
   roughness: 0.95,

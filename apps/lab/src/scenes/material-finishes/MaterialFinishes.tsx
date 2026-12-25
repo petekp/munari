@@ -1,4 +1,4 @@
-// Material finishes prototype — seventeen physical finishes on Surfaces holding
+// Material finishes prototype — physical finishes on Surfaces holding
 // real UI cards, each with its text lit with the body or laid over it unlit,
 // under a choice of studio light rigs, flat or tilting toward the pointer
 // (?scene=material-finishes&finish=<id>&text=lit|unlit
@@ -6,7 +6,7 @@
 // &compare=<family id> the page shows the presets of one material side by
 // side instead.
 //
-// This is shortlist item 1 of docs/materials-research.md §5. A flat card
+// A flat card
 // under an orthographic view shows a coat, sheen or anisotropic highlight as
 // one even tint, so the key light stands a few hundred CSS px over the
 // cards, dragged or swept across them under a perspective camera. The

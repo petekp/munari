@@ -23,12 +23,12 @@ not measured, and neither is pixel identity: the workspace page did not hold
 still for a screenshot comparison.
 
 `LAB_URL` defaults to `http://127.0.0.1:5179`; `ROUNDS` sets the frame
-rounds (default 3). Results are in [build.md](../../docs/quality/build.md).
+rounds (default 3). Decision #83 states the results.
 
 ## run.mjs
 
 Measures what each candidate quality setting costs and how it changes the
-picture, for the [quality levels proposal](../../docs/quality/README.md).
+picture.
 
 None of the settings is public yet. `hooks.mjs apply` patches a
 measurement checkout so the page can set each one through

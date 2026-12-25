@@ -9,7 +9,7 @@
 // geometry, the same refraction, over a 1× raster — and the difference is
 // the whole demonstration. It measured 2.96× on stripes and 3.34× on
 // text, against a total-variation control that stayed at 0.99×
-// (docs/spikes/optics-loupe.md).
+// (Chrome 150, 2026-08-11).
 //
 // The sheet is SIX Surfaces, not one. That is forced: a Surface carries
 // one resolution tier, so detail under the glass and cheapness beside it

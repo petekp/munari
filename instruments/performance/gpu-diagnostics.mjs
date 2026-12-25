@@ -1,6 +1,6 @@
 // GPU queue diagnostics — source/read attribution across texture submission.
 // Queue completion includes earlier submitted work and callback scheduling,
-// not visible presentation (docs/performance-diagnosis.md). Controls
+// not visible presentation. Controls
 // submission took 1.2 ms median at 6× on 2026-10-14; capture took far longer.
 // This module owns checkpoints; the performance observer owns phase bounds.
 import { sourcePatchPlugin } from '../sourcePatches.mjs'

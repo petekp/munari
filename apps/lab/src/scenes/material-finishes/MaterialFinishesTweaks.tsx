@@ -46,7 +46,7 @@ const LAYER_START = {
 } as const satisfies { readonly [L in Layer]: NonNullable<FinishValues[L]> }
 
 // Slider ranges span three's valid range for each property, so a knob can
-// leave a finish's catalog range (docs/materials-research-catalog.md §1).
+// leave the range a finish was tuned within.
 const BASE_KNOBS: readonly Knob<BaseNumber>[] = [
   { key: 'roughness', label: 'roughness', min: 0, max: 1, step: 0.01 },
   { key: 'metalness', label: 'metalness', min: 0, max: 1, step: 0.01 },

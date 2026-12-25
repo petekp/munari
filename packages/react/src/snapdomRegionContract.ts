@@ -4,7 +4,7 @@
 // and the engine throws it when a clipped capture's SVG has a shape the
 // rasterizer cannot crop. This module sits beneath both so the engine can load
 // the rasterizer on first use: a module imported both statically and
-// dynamically stays in the static graph (docs/opt-in-dx-proposal.md, Step 1).
+// dynamically stays in the static graph.
 
 import type { RasterizeOptions } from '@munari/core'
 

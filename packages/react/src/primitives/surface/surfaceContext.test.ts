@@ -6,7 +6,7 @@
 // crossing and nothing composited still rasterizes, uploads and versions
 // one texture, so a material may sample content the page shows nowhere —
 // which is what lets one shader mix two live captures. Measured
-// 2026-08-22 (docs/spikes/cross-surface-sampling.md): a presented-nowhere
+// 2026-08-22: a presented-nowhere
 // Surface held `texture.version` climbing 175 → 318 over 1.2s under both
 // frameloop modes.
 //

@@ -6,7 +6,7 @@
  * one hue, one meaning, applied as area rather than as trim. That
  * black-cluster-on-grey-body relationship is the whole language; it is where
  * the contrast comes from, and it is the thing a pale-panels-on-a-pale-bench
- * pass loses. (Sticker sheet: docs/spikes/design-language.html.)
+ * pass loses.
  *
  * ── why the tokens live on `:root` and not on a scene ──
  *

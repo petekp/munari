@@ -40,5 +40,5 @@ and re-enters the canvas. The same retained element must contain the edited valu
 
 What it deliberately does not judge: the OS cursor. `probe:native-cursor`
 measures that on this page.
-The pose-hold paint economy (0 paints/frame, platform.md #21)
-is pinned by the cover-clip spike and not re-measured here.
+It does not measure the paints a held pose costs either; platform.md #21
+records 0 per frame.

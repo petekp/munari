@@ -157,7 +157,7 @@ function Card({ value, onChange, surface }: { value: string; onChange: (value: s
       }}
     >
       {/* The :hover rule travels with the content so a real browser hover
-          self-paints into the capture (matrix3d-hit.md: paints 2→4). */}
+          self-paints into the capture (measured 2026-09-02: paints 2→4). */}
       <style>{`button#btn:hover { background: #2da44e; color: #fff; }`}</style>
       <button
         id="btn"
@@ -233,7 +233,7 @@ function App() {
           surface={surface}
           pointerRoute={route}
           placement={tilt ? 'manual' : 'match-dom'}
-          // ~30°/12°, the matrix3d-hit spike's measured pose. Manual
+          // ~30°/12°, a pose platform.md #19 measured. Manual
           // placement, because match-dom drives the quaternion per frame.
           rotation={tilt ? [-0.21, 0.52, 0] : [0, 0, 0]}
           position={[0, 0, 0]}

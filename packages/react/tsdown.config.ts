@@ -45,7 +45,7 @@ const useClientDirective = {
 //    bundler keeps only the modules its imports reach. With each entry
 //    bundled into one file, an app importing only `encodedOutput` shipped
 //    224.7 kB gzip; unbundled it ships about 129.8 kB
-//    (instruments/payload/, docs/opt-in-dx-proposal.md Step 1). The kernel
+//    (instruments/payload/). The kernel
 //    still travels inside the package (#1): `alwaysBundle` keeps it in the
 //    output, now as nested modules.
 export default defineConfig({

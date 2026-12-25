@@ -4,8 +4,7 @@
 `@petepetrash/munari`. The root entry draws through three.js and React Three
 Fiber; [decision #43](decisions/surface.md#43) states its Surface API. The
 `/gpu` entry draws with WebGPU directly; [decision #84](decisions/gpu.md#84)
-states its runtime. Use the [operating guide](agent-workflow.md) for a task and
-the [delivery plan](agent-system-plan.md) for proposed tools.
+states its runtime. Use the [operating guide](agent-workflow.md) for a task.
 
 ## Purpose
 
@@ -154,9 +153,6 @@ entry reads it with `useSurfaceStatus()`, and `/gpu` delivers it to
 `page | scene | null`; motion destinations are `page | scene`. Raw progress is
 shared by handles, drivers, and advanced frame reads; an eased read is named
 explicitly. These observations do not expose the private registration ledgers.
-The explanation view in [the plan](agent-system-plan.md#p3-bounded-read-only-explanation)
-does not exist yet.
-
 Receipt access depends on the layer. On the root entry, ordinary `Surface` callbacks report
 semantic lifecycle state through `onPresentationChange`, `onReady` and
 `onMotionComplete`; they do not expose paint receipts. `FrameSurface` exposes
@@ -188,8 +184,7 @@ the output; shader discard, depth, and occlusion still need scene evidence.
 The final output mesh stays outside `BundleGroup`. Cached bundle execution
 omits the mesh callbacks needed to confirm each presentation.
 
-Read [one paint generation](paint-generation.md)
-and decisions #24–27 in [the ledger](decisions.md) before changing these seams.
+Read decisions #24–27 and #136 in [the ledger](decisions.md) before changing these seams.
 
 ## Agent control and evidence form one loop
 
@@ -221,7 +216,6 @@ condition. Put the result in the existing owner:
 | HTML limitation | [Authoring rule](authoring.md), linked to the measurement |
 | Scene policy or artistic tuning | Scene or registry, with its local tests and visible checks |
 | Constraint that governs current code | A numbered rule in [the ledger](decisions.md) |
-| Work that does not exist yet | [Delivery plan](agent-system-plan.md), with an acceptance condition |
 
 A reusable lesson must help a later agent find the owner, reproduce the claim,
 or avoid a known failure. Update the existing rule before adding another

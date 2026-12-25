@@ -230,8 +230,7 @@ export function useSurfaceTextureFor(caller: string): THREE.Texture {
  * is mounted in — is a statement about the material slot, not about the
  * runtime. A source rasterizes, uploads, and versions its texture with ZERO
  * presenters registered: no crossing, no mesh, no DOM presentation, nothing
- * composited anywhere (decisions.md #36). Measured 2026-08-22
- * (docs/spikes/cross-surface-sampling.md):
+ * composited anywhere (decisions.md #36). Measured 2026-08-22:
  * a source capture with no presenter held `texture.version` climbing
  * 175 → 318 over 1.2s, under
  * `frameloop="demand"` as well as `"always"`, while a static control held

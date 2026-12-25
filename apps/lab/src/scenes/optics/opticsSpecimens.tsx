@@ -334,7 +334,7 @@ export function Ledger() {
       <p className="opt-ledger-note">
         Gradient energy is the sharpness signal; total variation is the control, and it is supposed
         to read 1.00× — blurring an edge spreads the same excursion over more pixels. Both bands
-        were captured at identical on-screen size. Figures from docs/spikes/optics-loupe.md.
+        were captured at identical on-screen size.
       </p>
     </div>
   )

@@ -1,7 +1,7 @@
 // Raster flush diagnostic — an extra CPU readback before source composition.
 // It moves queued paint work; it does not remove it. The 2026-10-14 Controls
-// probe moved 154.7 ms into readback while preserving all four screenshots
-// (docs/performance-diagnosis.md). This plugin owns only the served experiment.
+// probe moved 154.7 ms into readback while preserving all four screenshots.
+// This plugin owns only the served experiment.
 import { sourcePatchPlugin } from '../sourcePatches.mjs'
 import { fullCacheFlushPatches } from './sourcePatches.mjs'
 

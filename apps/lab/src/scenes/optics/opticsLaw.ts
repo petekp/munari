@@ -7,7 +7,7 @@
 // refracts the POINTER ray with the same six lines to decide which element
 // a click reaches. Neither inverts the other — that is why they agree.
 // Measured at 0.35–0.68 px across the whole aperture, below the measuring
-// chart's own quantisation (docs/spikes/optics-loupe.md).
+// chart's own quantisation (Chrome 150, 2026-08-11).
 //
 // If you change the math here, change the TSL in the same commit.
 //

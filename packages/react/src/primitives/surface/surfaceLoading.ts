@@ -17,8 +17,8 @@ import type { SurfaceStore } from './surfaceHandle'
 import type { SurfaceRefusalCode } from './surfaceStatus'
 
 // A lazy Surface starts preparing this far outside the viewport: the margin
-// CSS Containment suggests for `content-visibility: auto` (docs/loading/
-// decisions.md D6). No measurement here sizes it.
+// CSS Containment suggests for `content-visibility: auto`. No measurement
+// here sizes it.
 const LAZY_ROOT_MARGIN = '50%'
 
 export interface SurfaceLoadingFacts {

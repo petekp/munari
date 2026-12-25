@@ -16,9 +16,7 @@ canonical example, and smallest decisive check. Read the
 Current APIs come from the published entries and their types. The README is
 the usage guide; numbered decisions state the current constraints.
 Superseded proposals and completed plans are available in Git history.
-[The agent-system plan](docs/agent-system-plan.md) is unbuilt work except
-where a status and acceptance evidence say otherwise. Do not infer runtime
-features or authority from a plan.
+Do not infer runtime features or authority from a plan.
 
 Do not use, install, or run Smithers. No new orchestrator is a prerequisite
 for working in this repo.
@@ -272,6 +270,5 @@ the build) while a stray publish at the root can't ship raw source.
   `npm run build -w @petepetrash/munari` builds `packages/react`.
 - `registry/` is not a workspace — it typechecks through its own
   tsconfig (a deliberately different dialect; its comment says why).
-- `docs/spikes/` are dated measurements, never plans.
 - `.claude/` is gitignored: nothing placed there reaches another
   clone. Tracked agent guidance is this file and the per-area READMEs.

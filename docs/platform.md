@@ -1,7 +1,7 @@
 # The platform, as measured
 
 These are dated measurements of the platform under each capture engine.
-Items 1–21, 32, 33, 36, 37 and 45 measure Chrome's HTML-in-canvas capability: the
+Items 1–21, 32, 33, 36, 37, 45 and 58 measure Chrome's HTML-in-canvas capability: the
 library's default capture path uses `drawElementImage`; items 14–16 measure
 `texElementImage2D`, an alternative that Chrome 158 removed. Items 22–31, 43 and 48 measure
 snapDOM, the optional second engine. Items 34, 40, 41, 42 and 44 measure both engines. Recheck
@@ -11,8 +11,8 @@ depends on them.
 The items are split by topic into the files below. Each file holds one table
 with the columns `#`, "What the platform does" and "Evidence". The claim
 opens with its finding in bold and ends with its measurement date and builds
-in parentheses. The evidence gives the numbers and the instrument or spike
-note that produced them. Notes that read several items together follow the
+in parentheses. The evidence gives the numbers and, where one was kept, the instrument
+that produced them. Notes that read several items together follow the
 table. Each row's number carries an `item-N` anchor, so
 `platform/capture.md#item-12` links to one item.
 
@@ -22,7 +22,7 @@ topic's file with the next free number, and add it to the list.
 
 ## Files
 
-- [HTML-in-canvas capture](platform/capture.md): items 1–12, 17, 32, 37, 40–42, 44 and 45, and the baseline conditions of items 1–12.
+- [HTML-in-canvas capture](platform/capture.md): items 1–12, 17, 32, 37, 40–42, 44, 45 and 58, and the baseline conditions of items 1–12.
 - [`texElementImage2D`](platform/texture-upload.md): items 14–16.
 - [Hit-testing and geometry of canvas children](platform/hit-testing.md): items 18–21, 33 and 36.
 - [snapDOM](platform/snapdom.md): items 22–28, 34, 43 and 48.
@@ -92,3 +92,4 @@ topic's file with the next free number, and add it to the list.
 - [53](platform/canvas-upload.md#item-53). No one 2D canvas storage uploads into WebGPU cheaply on both a software and a hardware adapter
 - [54](platform/gpu-timers.md#item-54). Chrome's GPU timers measure GPU time on a hardware and a software adapter only inside the passes that do the work; completion signals read later
 - [55](platform/native-replay-pitch.md#item-55). A native replay lands at the device scale when the canvas's device-pixel snap spans its store on both axes, and at store ÷ CSS size otherwise
+- [58](platform/capture.md#item-58). HTML-in-canvas does not capture popovers, modal dialogs or select pickers

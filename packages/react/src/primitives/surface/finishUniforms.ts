@@ -30,8 +30,9 @@ import { createKeySheenUniforms, type KeySheenUniforms } from './finishKeyLight'
 import type { FinishPhysicalMaterial } from './finishLightingModel'
 import type { FinishValues, SurfaceDetailKind } from './surfaceFinish'
 
-// Film defaults when a finish has none: KHR_materials_iridescence's IOR
-// 1.3 and 400 nm thickest film (docs/materials-research-catalog.md §1).
+// Film defaults when a finish has none, from glTF's
+// KHR_materials_iridescence: IOR 1.3, and 400 nm, the top of its default
+// thickness range.
 const FILM_IOR = 1.3
 const FILM_THICKNESS_NM = 400
 const FILM_SCALE_PX = 200

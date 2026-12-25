@@ -11,7 +11,7 @@
 // therefore mirror a dark room, which is what is behind the viewer.
 // Painting the artwork there instead was a measured bug — the knob faces
 // took the picture's magenta, and which magenta depended on where the
-// slab stood (docs/spikes/knobs-lighting.md). The room is repainted and
+// slab stood. The room is repainted and
 // baked whenever the picture changes, at most ROOM_BAKES_PER_SECOND; a
 // still picture — power down, no knob moving — costs nothing.
 //

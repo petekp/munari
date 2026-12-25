@@ -3,7 +3,7 @@
 //
 // The law: a scene is revealed once everything in it has loaded, or at the
 // late notice on its page presentation, and lifts to the scene when that is
-// ready (docs/loading/decisions.md D3).
+// ready (decisions.md #82).
 //
 // Ownership: <Loading> reports; siteOpening.ts reveals.
 
@@ -13,8 +13,8 @@ import { revealScene } from './siteOpening'
 export { DemoFrame } from './DemoFrame'
 
 // A scene that is still loading this long is revealed on its page
-// presentation, and lifts to the scene when that is ready (docs/loading/
-// decisions.md D3). The same limit as Light's graphics (decision #57).
+// presentation, and lifts to the scene when that is ready (decisions.md
+// #82). The same limit as Light's graphics (decision #57).
 const REVEAL_LATE_MS = 4000
 const revealLoaded = () => revealScene('loaded')
 const revealLate = () => revealScene('late')

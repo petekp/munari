@@ -91,6 +91,12 @@ behind `surfaceSceneLookup.tsx`, that first page measured 529.0 kB of the
 `Surface.tsx` measures 519.5 kB; that fault was run on 2026-11-25 and the check
 failed on `lazyCanvas`.
 
+Do not alias `three` to `three/webgpu` to shrink these sizes. R3F imports bare
+`three` and passes all of it to `extend`, so an app ships three's
+`WebGLRenderer` too. `three/webgpu` exports no `WebGLRenderer`, so a global alias
+breaks builds that use drei, and an alias for R3F alone breaks a plain `<Canvas>`
+at run time.
+
 `dynamicDriver` and `dynamicVideo` call `createDynamicManifestDriver` with a 2D slot and
 with a `video-copy` slot. The video draw code (`videoDrawCoordinator` and `videoCopy`)
 loads through a dynamic `import()` when a material with a video slot is created, so

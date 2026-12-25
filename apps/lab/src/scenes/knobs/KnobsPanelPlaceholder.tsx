@@ -2,7 +2,7 @@
 // SceneSurface is shown.
 //
 // The law: a SceneSurface has no page presentation, so on a cold load the
-// panel was absent until 1.66 s (docs/loading/decisions.md D2). The
+// panel was absent until 1.66 s (m2, 2026-11-26; decisions.md #82). The
 // placeholder stands at the box the scene opens the panel at, with the
 // captured root's own look. The scene measures that box from the laid-out
 // panel (openingWidth in knobsDock); the placeholder has no panel to lay

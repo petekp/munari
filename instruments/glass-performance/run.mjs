@@ -1,7 +1,7 @@
 // Glass performance — per-pass GPU and CPU measurements in the real scene.
 // Timestamp coverage must be complete; queue wait and presentation stay outside it.
-// At DPR 2, Glass used four full-screen passes in the 2026-10-14 probe
-// (docs/performance-diagnosis.md). Served instrumentation owns measurement only.
+// At DPR 2, Glass used four full-screen passes in the 2026-10-14 probe.
+// Served instrumentation owns measurement only.
 // A fixed-image capture counts only canvas draws that held nothing back
 // (completeDraw.ts), so a pass whose pipelines are still building is never read.
 // Glass draws on demand, so a pending capture asks for each frame it waits on,

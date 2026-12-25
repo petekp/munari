@@ -14,8 +14,7 @@
 // happened to stand, because the slab's yaw steers which part of the
 // wrap each normal samples. Nulling `scene.environment` for one frame
 // at the left station dropped the face's magenta excess from 29 to 3,
-// and restoring it brought all 29 back — the whole defect, in one term
-// (docs/spikes/knobs-lighting.md).
+// and restoring it brought all 29 back — the whole defect, in one term.
 //
 // So this module owns the geometry, and the suite pins one law: every
 // point of the art plane lands in the art's own hemisphere, and nothing

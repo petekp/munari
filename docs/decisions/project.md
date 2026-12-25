@@ -82,7 +82,7 @@ The part ledger is such a gap. A Surface with a declared part and no registered 
 
 Agent-facing work uses the same content, control and evidence owners as consumer code. An agent requests application intent, then checks the relevant receipts and the visible result. There is no second mutable state and no setter that can fake readiness or a hold. Scene tuning stays scene policy. A new observation is a bounded, read-only view that claims no work and retains no sources by default.
 
-`docs/system-model.md` names ownership and evidence. `docs/agent-workflow.md` routes a task to its control and check. `docs/agent-system-plan.md` is unbuilt except where a stage records its status. A pilot that adds state, idle work or required reading without an observed benefit is removed (#37).
+`docs/system-model.md` names ownership and evidence. `docs/agent-workflow.md` routes a task to its control and check. A pilot that adds state, idle work or required reading without an observed benefit is removed (#37).
 
 <a id="112"></a>
 

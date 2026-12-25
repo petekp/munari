@@ -10,7 +10,7 @@ import { parseBoxShadow } from '@petepetrash/munari/advanced'
 // several times, each time with a different feature left switched on — and
 // then place the results at different depths.
 //
-// The mechanism, every step measured in docs/spikes/exploded-paint.md:
+// The mechanism, every step measured in Chrome 150 (2026-08-03):
 //
 //     clone → padded wrapper → neutralizing stylesheet → Surface
 //

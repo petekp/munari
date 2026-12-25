@@ -1,7 +1,7 @@
 // Capture diagnosis summary — source/read joins across input and upload.
 // Nested stages are retained separately; an upload callback is not presentation.
-// The 2026-10-14 Controls probe separated capture overlap from policy wait
-// (docs/performance-diagnosis.md). This reader owns attribution, not collection.
+// The 2026-10-14 Controls probe separated capture overlap from policy wait.
+// This reader owns attribution, not collection.
 import assert from 'node:assert/strict'
 import {readFileSync,writeFileSync} from 'node:fs'
 const input=process.argv[2]

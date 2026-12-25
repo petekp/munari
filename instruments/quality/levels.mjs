@@ -61,7 +61,7 @@ async function openPage(context, url) {
   const page = await context.newPage()
   const errors = []
   page.on('pageerror', (error) => errors.push(String(error)))
-  // The lab serves one missing resource on every load (docs/quality/measurements.md).
+  // The lab serves one missing resource on every load.
   page.on('console', (message) => {
     if (message.type() === 'error' && !message.text().startsWith('Failed to load resource: the server responded with a status of 404')) errors.push(message.text())
   })

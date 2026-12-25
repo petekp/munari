@@ -9,7 +9,7 @@ import type { CaptureRegionOptions } from './snapdomRegionContract'
 
 type RegionClip = NonNullable<CaptureRegionOptions['clip']>
 
-// 4 CSS px focus-ring margin (docs/performance-diagnosis.md).
+// 4 CSS px holds a 2 px focus outline at a 2 px offset.
 const REGION_PADDING = 4
 // CPU capture includes one extra CSS pixel beyond the measured focus ring (decisions.md #62).
 export const CPU_REGION_PADDING = REGION_PADDING + 1

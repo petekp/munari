@@ -3,8 +3,7 @@
 //
 // The law: a first visit must not stop frames, show an incomplete scene, or
 // shift layout. This probe measures all three on a built lab, so a change to
-// how Munari loads is compared on the same scenes, browsers and engines as
-// docs/loading/measurements.md (2026-11-26, f844db5).
+// how Munari loads is compared on the same scenes, browsers and engines.
 //
 // Each of PROFILES fresh profiles loads a page LOADS times in one browser
 // process: the first load is cold, later ones warm (HTTP cache and the GPU

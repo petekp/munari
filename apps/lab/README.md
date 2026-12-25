@@ -9,8 +9,7 @@ import package internals. `tests/boundary.test.ts` checks this boundary.
 
 Start with the [task-to-owner guide](../../docs/agent-workflow.md) and
 [authoring rules](../../docs/authoring.md). The [system model](../../docs/system-model.md)
-explains renderer ownership and evidence. The [agent-system plan](../../docs/agent-system-plan.md)
-contains unbuilt work; it is not an API reference.
+explains renderer ownership and evidence.
 
 ## Routes and examples
 

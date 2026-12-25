@@ -7,9 +7,6 @@ output. Preserve both distinctions when resolving a conflict.
 | Need | Canonical home | Status |
 |---|---|---|
 | Evaluate Munari against raw HTML-in-canvas | [Why Munari](why-munari.md) | Current overview with JSX examples and lab links |
-| Make payload opt-in by effect class | [Payload optimization research](payload-optimization-research.md) | Measured bundle breakdown and proposed opt-in tiers; unbuilt |
-| Design opt-in payload | [Opt-in payload proposal](opt-in-dx-proposal.md) | Per-module build and budget check (built); R3F 10 migration, lazy canvas recipe, and rollout (unbuilt) |
-| Choose what `quality` levels trade | [Quality levels](quality/README.md) | Measured costs, the accepted proposal, and the build's measurements; built as [decision #83](decisions/capture.md#83) |
 | Set up and use the package | [Root README](../README.md), public entry types | Current usage |
 | Use the `/gpu` runtime: Surface options, dynamic and video textures, the CLI | [The `/gpu` runtime](gpu-runtime.md) | Current usage |
 | Choose a capture engine or enable snapDOM | [Capture engines](capture-engines.md) | Current usage |
@@ -28,15 +25,9 @@ output. Preserve both distinctions when resolving a conflict.
 | Animate an app update behind a capture | [Element capture](element-capture.md#run-an-update-behind-a-capture), [capture transitions](transition-api.md), [decision #77](decisions/handoff.md#77) | Built; the effect hook is provisional |
 | Find the owner, control and relevant check | [Agent operating guide](agent-workflow.md) | Current workflow |
 | Understand how the abstractions fit | [System model](system-model.md), [glossary](../CONTEXT.md) | Current model and constraints |
-| Improve the public React authoring interface | [React API improvement plan](react-api-improvement-plan.md) | Superseded (pointer to current guides & Git history) |
 | WebGPU renderer, TSL materials, and fallback | [Decision #69](decisions/renderer.md#69) (with #70–#74) | Shipped in v0.4.0 (`WebGPURenderer` + TSL node materials, WebGL 2 fallback) |
 | Show a `/gpu` Surface's capture in another material | [Decision #95](decisions/sampled-surfaces.md#95), the `textureRef` and `drawInScene` prop types | Built |
-| GPU runtime (`/gpu`), registry behaviors & agent roadmap | [Decision #84](decisions/gpu.md#84), [GPU roadmap](gpu-roadmap.md) | Shipped in 0.6.0 (`@petepetrash/munari/gpu`, `@petepetrash/munari-cli`, 14 registry presets) |
-| Build the next agent-facing capability | [Agent system plan](agent-system-plan.md) | Work in progress; unbuilt stages are explicit |
-| Diagnose capture and GPU costs | [Performance diagnosis](performance-diagnosis.md) | Baseline diagnosis and implemented capture optimizations (direct decode, background reuse, style cache) |
-| Add automatic canvas refresh without idle polling | [Automatic canvas refresh spec](automatic-canvas-refresh-spec.md) | Proposed, unbuilt; browser and pixel-lifetime gates are explicit |
-| Report when components first show complete content on load | [Loading spec](loading-spec.md) | Partly built; [decision #82](decisions/surface.md#82) states what shipped |
-| Make effects load without the user noticing | [Loading proposal](loading/README.md) | Built 2026-11-26; decisions #81 and #82 state the behavior, measurements from 2026-11-26 |
+| GPU runtime (`/gpu`) and registry behaviors | [Decision #84](decisions/gpu.md#84) | Shipped in 0.6.0 (`@petepetrash/munari/gpu`, `@petepetrash/munari-cli`, 14 registry presets) |
 | Add snapDOM as a second capture engine | [Decision #60](decisions/capture-pacing.md#60) (with #61–#64) | Shipped 2026-09-10; completed plan archived in Git history |
 | Read release notes for 0.8.x | [0.8 changelog](changelog-0.8.md) | Released history; later releases are in [CHANGELOG.md](../CHANGELOG.md) |
 | Read release notes for 0.7.x | [0.7 changelog](changelog-0.7.md) | Released history; later releases are in [CHANGELOG.md](../CHANGELOG.md) |
@@ -51,7 +42,6 @@ output. Preserve both distinctions when resolving a conflict.
 | Implement focus and spatial navigation | [Focus](focus.md) | Contract, implemented in the binding |
 | Check a kernel law | [Conformance suites](../tests/conformance/README.md) | Intended behavior with scoped evidence |
 | Find an implemented example | [Demo source map](../ALL-DEMO-API.md) | Current source links; verification belongs to each instrument |
-| Audit 12-demo effects, shaders & presets | [Demo effects & shaders catalog](demo-effects-catalog.md) | Working catalog of all 12 keep-forward demos; preset rollout proposed, unbuilt |
 | Understand the retained-HTML cutover | [Decision #43](decisions/surface.md#43), with #42, #44, #45 and #48 | Current API, behavior, sharpness and naming rules |
 
 Code comments cite `decisions.md #N` and `platform.md #N`; numbering never
@@ -60,20 +50,9 @@ history keeps the earlier text. A new measurement records its conditions and pro
 silently changing a threshold. If code, a contract and a browser result
 disagree, record the conflict and run the smallest discriminating check.
 
-Keep usage in the current guide, reasoning in the decision, and unbuilt work
-in the plan. Link these homes rather than maintaining several versions of the
-same rule. Package-local availability remains a separate concern; the
-[packaging stage](agent-system-plan.md#p1-version-local-package-guidance) is not
-implemented by adding repository documents.
+Keep usage in the current guide and reasoning in the decision. Link these homes
+rather than maintaining several versions of the same rule. Adding a repository
+document does not ship it in the package.
 
-Superseded API proposals and completed hardening plans were removed from the
-working tree after their decisions and executable checks were retained. Git
-history contains those records when the design process itself is the subject.
-They are not additional API guides.
-
-## spikes/
-
-One-off measurement write-ups, kept for their numbers. Each records
-the measurement, the Chrome version, and the date. They are not plans;
-some predate designs that later changed shape. `design-language.html`
-is a visual reference sheet for the lab; open it in a browser.
+Finished plans, proposals and research notes are deleted once their rules have
+moved to a decision or a guide. Git history keeps them.

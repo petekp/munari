@@ -8,8 +8,6 @@ Use the [task-to-owner guide](../docs/agent-workflow.md#route-the-task-to-its-ow
 to choose the smallest decisive check. `package.json` owns available commands;
 the workflows in `.github/workflows/` own CI membership. Keep GPU runs serial and read
 each result: a successful capability skip leaves that behavior untested.
-The [common evidence envelope](../docs/agent-system-plan.md#evidence) is a
-proposed addition to these probes, not a format they all produce today.
 
 ## Gates and probes
 

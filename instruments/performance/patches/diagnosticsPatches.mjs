@@ -3,7 +3,7 @@ import { probe, diagnosticsOn, gated } from './patchHelpers.mjs'
 
 // ── capture diagnostics ─────────────────────────────────────────────
 // Source/read timing and reuse decisions. Controls exceeded a 50 ms frame-p95
-// diagnostic threshold at 6× on 2026-10-14 (docs/performance-diagnosis.md).
+// diagnostic threshold at 6× on 2026-10-14.
 // The observer owns collection.
 
 export const diagnosticsPatches = [

@@ -18,8 +18,7 @@
 // happy-dom has no compositor and no real cascade, so what is testable here
 // is the geometry and the generated CSS. The ink itself — zero
 // cross-contamination between plates, 107 differing px of 120 000 on
-// recomposite — was measured in a browser and lives in
-// docs/spikes/exploded-paint.md.
+// recomposite — was measured in Chrome 150 (2026-08-03).
 
 import { beforeEach, describe, expect, it } from 'vitest'
 

@@ -3,8 +3,7 @@
 **Status: current workflow, 2026-09-07.** The retained-HTML API is implemented;
 [decision #43](decisions/surface.md#43) states the current Surface API. Public types and the
 README describe this checkout's API.
-The [agent-system plan](agent-system-plan.md) contains unbuilt work. Read only
-the route that fits the task; the [system model](system-model.md) explains the
+Read only the route that fits the task; the [system model](system-model.md) explains the
 ownership and evidence behind it.
 
 ## Establish the working context
@@ -17,8 +16,7 @@ In an installed package, start with its README, `llms.txt`, skill, `index.d.ts`,
 `advanced.d.ts`, and `snapdom.d.ts`. The current staging script does not ship the full repository
 docs or registry. If a required document is missing, obtain source matched to
 that release or report the gap. A link to GitHub `main` does not establish a
-version match. [P1](agent-system-plan.md#p1-version-local-package-guidance)
-plans to close this gap; it is not fixed by this guide.
+version match.
 
 Choose the [presentation relationship](system-model.md#choose-the-presentation-relationship-first)
 before copying code. Keep content and gestures native where the requested
