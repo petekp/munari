@@ -176,15 +176,14 @@ const onModalityFocusOut = (e: FocusEvent) => {
 }
 
 const listenForFocus = refCounted(() => {
-  document.addEventListener('keydown', onModalityKeydown, true)
-  document.addEventListener('keyup', releasePickerKey, true)
-  document.addEventListener('focusin', onModalityFocusIn)
-  document.addEventListener('focusout', onModalityFocusOut)
+  const listening = new AbortController()
+  const { signal } = listening
+  document.addEventListener('keydown', onModalityKeydown, { capture: true, signal })
+  document.addEventListener('keyup', releasePickerKey, { capture: true, signal })
+  document.addEventListener('focusin', onModalityFocusIn, { signal })
+  document.addEventListener('focusout', onModalityFocusOut, { signal })
   return () => {
-    document.removeEventListener('keydown', onModalityKeydown, true)
-    document.removeEventListener('keyup', releasePickerKey, true)
-    document.removeEventListener('focusin', onModalityFocusIn)
-    document.removeEventListener('focusout', onModalityFocusOut)
+    listening.abort()
     releasePickerKey()
   }
 })

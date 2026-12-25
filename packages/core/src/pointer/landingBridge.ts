@@ -30,13 +30,11 @@ export function bridgeHover(root: HTMLElement, x: number, y: number): void {
   const chain = chainOf(root, target)
   for (const el of chain) el.setAttribute(HOVER_ATTR, '')
   const doc = root.ownerDocument
+  const listening = new AbortController()
+  const options = { capture: true, signal: listening.signal }
   const lift = () => {
     bridges.delete(root)
-    doc.removeEventListener('pointermove', onContact, true)
-    doc.removeEventListener('pointerover', onContact, true)
-    doc.removeEventListener('pointerdown', onContact, true)
-    doc.removeEventListener('mousemove', onContact, true)
-    doc.removeEventListener('pointerout', onOut, true)
+    listening.abort()
     for (const el of chain) el.removeAttribute(HOVER_ATTR)
   }
   const onContact = (e: Event) => {
@@ -61,12 +59,12 @@ export function bridgeHover(root: HTMLElement, x: number, y: number): void {
     if (e.isTrusted && e.relatedTarget === null) lift()
   }
   bridges.set(root, lift)
-  doc.addEventListener('pointermove', onContact, true)
-  doc.addEventListener('pointerover', onContact, true)
-  doc.addEventListener('pointerdown', onContact, true)
+  doc.addEventListener('pointermove', onContact, options)
+  doc.addEventListener('pointerover', onContact, options)
+  doc.addEventListener('pointerdown', onContact, options)
   // Chrome re-hit-tests a still pointer after a hit-affecting style change
   // with a fake MOUSE move, never a pointer event — without this listener a
   // still landing keeps the twin past the browser's own re-hover.
-  doc.addEventListener('mousemove', onContact, true)
-  doc.addEventListener('pointerout', onOut, true)
+  doc.addEventListener('mousemove', onContact, options)
+  doc.addEventListener('pointerout', onOut, options)
 }

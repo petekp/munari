@@ -89,17 +89,15 @@ export const trackDrag: () => () => void = refCounted(() => {
     surfaceDragPointerIds.clear()
     queueMicrotask(flushPendingClears)
   }
-  document.addEventListener('pointermove', onMove, { capture: true, passive: false })
-  document.addEventListener('pointerup', onEnd, true)
-  document.addEventListener('pointercancel', onEnd, true)
-  document.addEventListener('dragstart', onLostAll, true)
-  window.addEventListener('blur', onLostAll)
+  const listening = new AbortController()
+  const { signal } = listening
+  document.addEventListener('pointermove', onMove, { capture: true, passive: false, signal })
+  document.addEventListener('pointerup', onEnd, { capture: true, signal })
+  document.addEventListener('pointercancel', onEnd, { capture: true, signal })
+  document.addEventListener('dragstart', onLostAll, { capture: true, signal })
+  window.addEventListener('blur', onLostAll, { signal })
   return () => {
-    document.removeEventListener('pointermove', onMove, { capture: true })
-    document.removeEventListener('pointerup', onEnd, true)
-    document.removeEventListener('pointercancel', onEnd, true)
-    document.removeEventListener('dragstart', onLostAll, true)
-    window.removeEventListener('blur', onLostAll)
+    listening.abort()
     surfaceDragPointerIds.clear()
     flushPendingClears()
   }

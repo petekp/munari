@@ -181,10 +181,13 @@ export function createNativePointerRig(
   let hovered: Element | null = null
   let active: { target: Element; pointerId: number } | null = null
 
-  const clearTwins = () => {
-    if (hovered) swapChainAttr(root, hovered, null, HOVER_ATTR)
-    if (active) swapChainAttr(root, active.target, null, ACTIVE_ATTR)
-    hovered = null
+  const setHover = (next: Element | null) => {
+    swapChainAttr(root, hovered, next, HOVER_ATTR)
+    hovered = next
+  }
+  const releaseActive = () => {
+    if (!active) return
+    swapChainAttr(root, active.target, null, ACTIVE_ATTR)
     active = null
   }
 
@@ -196,8 +199,7 @@ export function createNativePointerRig(
     if (isRelayed(e)) return
     const target = e.target
     if (!(target instanceof Element)) return
-    swapChainAttr(root, hovered, target, HOVER_ATTR)
-    hovered = target
+    setHover(target)
   }
 
   // Chrome moves `:hover` after a layout change without dispatching
@@ -214,8 +216,7 @@ export function createNativePointerRig(
         child = child.firstElementChild
       } else child = child.nextElementSibling
     }
-    swapChainAttr(root, hovered, deepest, HOVER_ATTR)
-    hovered = deepest
+    setHover(deepest)
   }
 
   const onOut = (e: Event) => {
@@ -225,8 +226,7 @@ export function createNativePointerRig(
     // long enough for a CSS transition on a card to restart mid-hover.
     const related = e instanceof PointerEvent ? e.relatedTarget : null
     if (related instanceof Node && root.contains(related)) return
-    swapChainAttr(root, hovered, null, HOVER_ATTR)
-    hovered = null
+    setHover(null)
   }
 
   const onDown = (e: PointerEvent) => {
@@ -240,42 +240,30 @@ export function createNativePointerRig(
 
   const onRelease = (e: PointerEvent) => {
     if (isRelayed(e)) return
-    if (!active || active.pointerId !== e.pointerId) return
-    swapChainAttr(root, active.target, null, ACTIVE_ATTR)
-    active = null
+    if (active?.pointerId === e.pointerId) releaseActive()
   }
 
-  // Chrome drops `:active` on a tab switch and sends no pointercancel, and the
-  // twin outlived it (Chrome 159, 2026-12-23).
-  const onLost = () => {
-    if (!active) return
-    swapChainAttr(root, active.target, null, ACTIVE_ATTR)
-    active = null
-  }
-  let stopLost: (() => void) | null = null
-
-  const listen = (on: boolean) => {
+  const listen = () => {
     const doc = root.ownerDocument
-    if (on) {
-      root.addEventListener('pointerover', onOver)
-      root.addEventListener('pointerout', onOut)
-      root.addEventListener('pointerdown', onDown)
-      // The release is heard at the document because `:active` ends wherever
-      // the button comes up — a press that drags off the content and lifts
-      // over the page never fires pointerup on the root at all.
-      doc.addEventListener('pointerup', onRelease, true)
-      doc.addEventListener('pointercancel', onRelease, true)
-      stopLost = onPressLost(onLost, doc)
-      return
+    const listening = new AbortController()
+    const { signal } = listening
+    root.addEventListener('pointerover', onOver, { signal })
+    root.addEventListener('pointerout', onOut, { signal })
+    root.addEventListener('pointerdown', onDown, { signal })
+    // The release is heard at the document because `:active` ends wherever
+    // the button comes up — a press that drags off the content and lifts
+    // over the page never fires pointerup on the root at all.
+    doc.addEventListener('pointerup', onRelease, { capture: true, signal })
+    doc.addEventListener('pointercancel', onRelease, { capture: true, signal })
+    // Chrome drops `:active` on a tab switch and sends no pointercancel, and the
+    // twin outlived it (Chrome 159, 2026-12-23).
+    const stopLost = onPressLost(releaseActive, doc)
+    return () => {
+      listening.abort()
+      stopLost()
     }
-    root.removeEventListener('pointerover', onOver)
-    root.removeEventListener('pointerout', onOut)
-    root.removeEventListener('pointerdown', onDown)
-    doc.removeEventListener('pointerup', onRelease, true)
-    doc.removeEventListener('pointercancel', onRelease, true)
-    stopLost?.()
-    stopLost = null
   }
+  let stopListening: (() => void) | null = null
 
   return {
     riding: () => restore !== null,
@@ -288,7 +276,7 @@ export function createNativePointerRig(
           hostTransform: host.style.transform,
           rootVisibility: root.style.visibility,
         }
-        listen(true)
+        stopListening = listen()
         cursorTarget.style.cursor = ''
         host.style.left = '0px'
       }
@@ -313,8 +301,9 @@ export function createNativePointerRig(
       // user last saw it — dropping the transform first would move it, then
       // unhover it, and the capture would carry one frame of the panel back
       // at rest still wearing its hover.
-      clearTwins()
-      listen(false)
+      setHover(null)
+      releaseActive()
+      stopListening?.()
       host.style.left = restore.hostLeft
       host.style.zIndex = restore.hostZIndex
       host.style.transform = restore.hostTransform

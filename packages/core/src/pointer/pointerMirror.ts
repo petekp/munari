@@ -212,28 +212,22 @@ export const trackPointerPlace: () => () => void = refCounted(() => {
   const onCancel = (e: PointerEvent) => {
     if (e.isTrusted) noteEnd(e)
   }
+  const listening = new AbortController()
+  const options = { capture: true, signal: listening.signal }
   // pointerup included: a lift triggered on release flips the hold with
   // the DOWN as the newest sample otherwise, and its buttons:1 made the
   // arrival burst read a finished press as still open (2026-08-20).
-  window.addEventListener('pointermove', onPoint, true)
-  window.addEventListener('pointerdown', onPoint, true)
-  window.addEventListener('pointerup', onPoint, true)
-  window.addEventListener('pointercancel', onCancel, true)
-  window.addEventListener('pointerout', onOut, true)
-  window.addEventListener('scroll', noteScroll, { capture: true, passive: true })
-  window.addEventListener('scrollend', noteScrollEnd, true)
-  window.addEventListener('click', sendTap, true)
-  document.addEventListener('click', stopAnsweredClick, true)
+  window.addEventListener('pointermove', onPoint, options)
+  window.addEventListener('pointerdown', onPoint, options)
+  window.addEventListener('pointerup', onPoint, options)
+  window.addEventListener('pointercancel', onCancel, options)
+  window.addEventListener('pointerout', onOut, options)
+  window.addEventListener('scroll', noteScroll, { ...options, passive: true })
+  window.addEventListener('scrollend', noteScrollEnd, options)
+  window.addEventListener('click', sendTap, options)
+  document.addEventListener('click', stopAnsweredClick, options)
   return () => {
-    window.removeEventListener('pointermove', onPoint, true)
-    window.removeEventListener('pointerdown', onPoint, true)
-    window.removeEventListener('pointerup', onPoint, true)
-    window.removeEventListener('pointercancel', onCancel, true)
-    window.removeEventListener('pointerout', onOut, true)
-    window.removeEventListener('scroll', noteScroll, true)
-    window.removeEventListener('scrollend', noteScrollEnd, true)
-    window.removeEventListener('click', sendTap, true)
-    document.removeEventListener('click', stopAnsweredClick, true)
+    listening.abort()
     forgetTaps()
     forgetScrolls()
     pointerPlace = null
@@ -268,14 +262,12 @@ function ensureSeededReleaseListeners(doc: Document): void {
     if (!e.isTrusted) return
     for (const root of [...seededActiveRoots]) clearSeededActive(root)
   }
-  doc.addEventListener('pointerup', onReleaseAll, true)
-  doc.addEventListener('pointercancel', onReleaseAll, true)
-  window.addEventListener('blur', onReleaseAll)
-  seededReleaseStop = () => {
-    doc.removeEventListener('pointerup', onReleaseAll, true)
-    doc.removeEventListener('pointercancel', onReleaseAll, true)
-    window.removeEventListener('blur', onReleaseAll)
-  }
+  const listening = new AbortController()
+  const { signal } = listening
+  doc.addEventListener('pointerup', onReleaseAll, { capture: true, signal })
+  doc.addEventListener('pointercancel', onReleaseAll, { capture: true, signal })
+  window.addEventListener('blur', onReleaseAll, { signal })
+  seededReleaseStop = () => listening.abort()
 }
 
 function deepestPseudoMatch(root: HTMLElement, pseudo: ':hover' | ':active'): Element | null {
