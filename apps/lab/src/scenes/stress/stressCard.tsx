@@ -11,6 +11,7 @@
 // card owns the records.
 
 import { useEffect, useRef, useState } from 'react'
+import { drewColor, type CanvasRead } from './stressPixels'
 
 /** Six to a row of the 661 px stage, so the 32 cards of pressure 8 fit in MIN_WINDOW_HEIGHT. */
 export const CARD_WIDTH = 100
@@ -91,4 +92,33 @@ export function retentionFaults(records: readonly CardRecord[], fields: readonly
     else if (record.field.value !== cardNote(index)) faults.push(`card ${index} note "${record.field.value}"`)
   })
   return faults
+}
+
+/**
+ * Which cards' color blocks `read` did not find in `expected`, one per box in
+ * card order. `noun` and `missing` are the section's words for a card and for
+ * a box it lacks.
+ */
+export function blockFaults(
+  read: CanvasRead, boxes: readonly (DOMRect | null | undefined)[], expected: CardColor, noun = 'card', missing = 'cell',
+): string[] {
+  const other: CardColor = expected === 'before' ? 'after' : 'before'
+  return boxes.flatMap((box, index) => {
+    if (!box) return [`${noun} ${index} has no ${missing}`]
+    const pixel = read(box.left + box.width / 2, box.top + BLOCK_CENTER_Y)
+    return drewColor(pixel, CARD_COLORS[expected], CARD_COLORS[other]) ? [] : [`${noun} ${index} drew rgba(${pixel.join(', ')})`]
+  })
+}
+
+/** Which cards' color blocks are not inside the box `boxOf` gives for them; `outside` words that fault. */
+export function landingFaults(
+  records: readonly CardRecord[], boxOf: (index: number) => DOMRect | null | undefined, outside = 'content sits outside its cell',
+): string[] {
+  return records.flatMap((record, index) => {
+    const box = boxOf(index)
+    const block = record.block?.getBoundingClientRect()
+    if (!box || !block || block.width === 0) return [`card ${index} has no page box`]
+    const inside = block.left >= box.left - 1 && block.right <= box.right + 1 && block.top >= box.top - 1 && block.bottom <= box.bottom + 1
+    return inside ? [] : [`card ${index} ${outside}`]
+  })
 }

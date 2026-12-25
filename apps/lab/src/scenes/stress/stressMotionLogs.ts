@@ -36,30 +36,6 @@ export function createLogs(count: number): Logs {
   }
 }
 
-export function sampleReaders(logs: Logs): () => void {
-  let running = true
-  const tick = () => {
-    if (!running) return
-    logs.progress.forEach((reader, index) => {
-      const seen = logs.seen[index]
-      if (!reader || !seen) return
-      const value = reader.get()
-      seen.min = Math.min(seen.min, value)
-      seen.max = Math.max(seen.max, value)
-    })
-    logs.motion.forEach((reader, index) => {
-      const seen = logs.motionSeen[index]
-      if (!reader || !seen) return
-      const value = reader.get()
-      seen.min = Math.min(seen.min, value)
-      seen.max = Math.max(seen.max, value)
-    })
-    requestAnimationFrame(tick)
-  }
-  requestAnimationFrame(tick)
-  return () => { running = false }
-}
-
 export interface CarriedLog {
   applied: number | null
   applyCount: number

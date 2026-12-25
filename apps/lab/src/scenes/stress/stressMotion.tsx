@@ -29,7 +29,7 @@ import { useMemo, useRef, useState } from 'react'
 import { createRestClock, SurfaceCanvas } from '@petepetrash/munari'
 import { createRestClock as createGpuRestClock, getGpuHostStats, SurfaceCanvas as GpuSurfaceCanvas } from '@petepetrash/munari/gpu'
 import { createCardRecords } from './stressCard'
-import { useStressScript, type StressSectionProps } from './stressHarness'
+import { sampleRanges, useStressScript, type StressSectionProps } from './stressHarness'
 import {
   CarriedCell, CarriedReader, ClockFollower, FrameStepReader, GpuClockFollower, MotionCell, SceneProbe,
 } from './stressMotionCells'
@@ -38,7 +38,7 @@ import {
   CARDS_PER_PRESSURE, FADE_IN_MS, FADE_OUT_MS, GPU_ID, READY_LIMIT_MS, REST_AFTER_MS, ROOT_ID,
 } from './stressMotionConstants'
 import { measureCarried, measureFrameSteps, measureGpuClaim } from './stressMotionFrameChecks'
-import { createCarriedLog, createLogs, sampleReaders, type Rig, type SceneApi, type StepLog } from './stressMotionLogs'
+import { createCarriedLog, createLogs, type Rig, type SceneApi, type StepLog } from './stressMotionLogs'
 import { pauseMidRamp, reverseAndSettle } from './stressMotionRampChecks'
 
 export const CHECKS = [
@@ -77,7 +77,7 @@ export default function MotionSection({ ctx, finish }: StressSectionProps) {
     const api = sceneApi.current
     if (!up || !api) return
     const rig: Rig = { ctx, count, logs, setRequests }
-    const stopSampling = sampleReaders(logs)
+    const stopSampling = sampleRanges([[logs.progress, logs.seen], [logs.motion, logs.motionSeen]])
     await pauseMidRamp(rig)
     await reverseAndSettle(rig)
     stopSampling()

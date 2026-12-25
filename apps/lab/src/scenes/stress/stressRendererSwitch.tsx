@@ -25,7 +25,7 @@ import {
   usePageTarget as useGpuPageTarget,
 } from '@petepetrash/munari/gpu'
 import {
-  BLOCK_CENTER_Y, CARD_COLORS, CARD_HEIGHT, CARD_WIDTH, createCardRecords, retentionFaults, StressCard, typeNotes,
+  BLOCK_CENTER_Y, CARD_COLORS, CARD_HEIGHT, CARD_WIDTH, createCardRecords, landingFaults, retentionFaults, StressCard, typeNotes,
   type CardColor, type CardRecord,
 } from './stressCard'
 import { checkFaults } from './stressFaults'
@@ -186,17 +186,6 @@ function colorFaults(rig: Rig, rotation: number, count: number, expected: CardCo
   }).flatMap((fault) => (fault ? [fault] : []))).then((faults) => faults ?? [`${label}: no frame to read`])
 }
 
-function landingFaults(rig: Rig, records: readonly CardRecord[], rotation: number): string[] {
-  const count = records.length
-  return records.flatMap((record, card) => {
-    const slot = slotOf(rig, card, rotation, count)
-    const block = record.block?.getBoundingClientRect()
-    if (!slot || !block || block.width === 0) return [`card ${card} has no page box`]
-    const inside = block.left >= slot.left - 1 && block.right <= slot.right + 1 && block.top >= slot.top - 1 && block.bottom <= slot.bottom + 1
-    return inside ? [] : [`card ${card} sits outside its slot`]
-  })
-}
-
 interface Findings {
   readonly mounted: string[]
   readonly reached: string[]
@@ -270,7 +259,7 @@ export default function RendererSwitchSection({ ctx, finish }: StressSectionProp
     }
     finalRig.setRequested(false)
     const landed = await ctx.until(() => Array.from({ length: count }, (_, card) => finalRig.presentations.current[card]).every((value) => value === 'page'), SETTLE_LIMIT_MS)
-    const faults = landed ? landingFaults(finalRig, records, rotationRef.value) : [`Surfaces never landed: ${finalRig.presentations.current.map((value) => value ?? 'null').join(',')}`]
+    const faults = landed ? landingFaults(records, (card) => slotOf(finalRig, card, rotationRef.value, count), 'sits outside its slot') : [`Surfaces never landed: ${finalRig.presentations.current.map((value) => value ?? 'null').join(',')}`]
     checkFaults(ctx, 'the content lands in its page cell after the last switch', faults, `${count} cards sit in their cells`)
   })
 

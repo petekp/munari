@@ -111,6 +111,31 @@ export function nextFrame(): Promise<number> {
   return new Promise((resolve) => requestAnimationFrame(resolve))
 }
 
+type RangedReaders = readonly [
+  readers: readonly ({ get(): number } | null)[],
+  seen: readonly { min: number; max: number }[],
+]
+
+/** Each frame until stopped, widens `seen[i]` to hold what `readers[i]` reads. */
+export function sampleRanges(groups: readonly RangedReaders[]): () => void {
+  let running = true
+  const tick = () => {
+    if (!running) return
+    for (const [readers, ranges] of groups) {
+      readers.forEach((reader, index) => {
+        const seen = ranges[index]
+        if (!reader || !seen) return
+        const value = reader.get()
+        seen.min = Math.min(seen.min, value)
+        seen.max = Math.max(seen.max, value)
+      })
+    }
+    requestAnimationFrame(tick)
+  }
+  requestAnimationFrame(tick)
+  return () => { running = false }
+}
+
 /** Records the gaps between animation frames until stopped. */
 export function recordFrames(): () => StressFrameRecord {
   const gaps: number[] = []

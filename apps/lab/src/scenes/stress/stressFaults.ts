@@ -8,6 +8,7 @@
 // Ownership: sections collect faults; this module owns the pass rule and the
 // detail's length.
 
+import type { SurfaceStatus } from '@petepetrash/munari/gpu'
 import type { StressContext } from './stressHarness'
 
 // Faults a detail lists: enough to show the pattern across cards, few enough
@@ -22,4 +23,16 @@ export function checkFaults(ctx: StressContext, name: string, faults: readonly s
 /** Makes check `name` from a predicate; the failing detail is built only when it fails. */
 export function checkOutcome(ctx: StressContext, name: string, pass: boolean, passDetail: string, failDetail: () => string): void {
   ctx.check(name, pass, pass ? passDetail : failDetail())
+}
+
+/** The first few `/gpu` statuses `failing` picks, for a failing check's detail. */
+export function describeStatuses(
+  statuses: readonly (SurfaceStatus | null)[], failing: (status: SurfaceStatus | null) => boolean, noun: 'card' | 'element',
+): string {
+  return statuses
+    .map((status, index) => ({ index, status }))
+    .filter(({ status }) => failing(status))
+    .slice(0, FAULTS_SHOWN)
+    .map(({ index, status }) => `${noun} ${index}: ${status ? `${status.presentation ?? 'null'}${status.isTransitioning ? ' moving' : ''}${status.copyBehind ? ' behind' : ''} ${status.waitingFor ?? status.reason ?? ''}` : 'no status'}`)
+    .join('; ')
 }

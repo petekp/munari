@@ -17,11 +17,10 @@ import {
   getGpuHostStats, requestGpuFrame, Surface, SurfaceCanvas, type SurfaceStatus,
 } from '@petepetrash/munari/gpu'
 import { composeBehaviors, createLiftBehavior, createPointerTiltBehavior } from '../../behaviors/compose'
-import { BLOCK_CENTER_Y, CARD_COLORS, CARD_HEIGHT, CARD_WIDTH, createCardRecords, StressCard, type CardColor } from './stressCard'
+import { blockFaults, CARD_HEIGHT, CARD_WIDTH, createCardRecords, StressCard, type CardColor } from './stressCard'
 import { checkFaults } from './stressFaults'
 import { drawAndRead } from './stressGpuFrame'
 import { useStressScript, type StressSectionProps } from './stressHarness'
-import { drewColor } from './stressPixels'
 
 const CANVAS_ID = 'stress-behaviors'
 // Cards per pressure step: 2 at pressure 1, 16 at the cap of 8.
@@ -122,12 +121,9 @@ export default function BehaviorsSection({ ctx, finish }: StressSectionProps) {
     const canvas = canvasHost.current?.querySelector('canvas')
     let read = null
     for (let step = 0; step < TILT_STEPS && canvas; step++) read = await drawAndRead(CANVAS_ID, canvas)
-    const wrong = read ? records.flatMap((_, index) => {
-      const box = cells.current[index]?.getBoundingClientRect()
-      if (!box) return [`card ${index} has no cell`]
-      const pixel = read(box.left + box.width / 2, box.top + BLOCK_CENTER_Y)
-      return drewColor(pixel, CARD_COLORS.after, CARD_COLORS.before) ? [] : [`card ${index} drew rgba(${pixel.join(', ')})`]
-    }) : ['no manual frame drew']
+    const wrong = read
+      ? blockFaults(read, records.map((_, index) => cells.current[index]?.getBoundingClientRect()), 'after')
+      : ['no manual frame drew']
     checkFaults(ctx, 'a tilted copy shows the color set during the tilt', wrong, `${count} tilted cards read back as the new color`)
 
     setFrameloop('demand')

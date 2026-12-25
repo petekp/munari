@@ -5,16 +5,17 @@
 
 import { cameraDistance as gpuCameraDistance, getCanvasViewport as getGpuCanvasViewport, requestGpuFrame } from '@petepetrash/munari/gpu'
 import { ARRANGEMENTS, GPU_ID, SETTLE_LIMIT_MS, viewportFault } from './stressMappingBase'
+import { afterStep } from './stressGpuFrame'
 import { snapFault } from './stressMappingEdges'
 import { gpuLaws, lawFaults } from './stressMappingLaw'
 import { checkEdges, rapidRefits, refitCount, type GpuFaults, type Rig, type RootFaults } from './stressMappingRig'
-import { drawAndSnapshotGpu, stepGpu } from './stressScenePixels'
+import { drawAndSnapshotGpu } from './stressScenePixels'
 
 export async function measureGpuArrangement(rig: Rig, arrangementIndex: number, faults: GpuFaults): Promise<void> {
   const arrangement = rig.refit(arrangementIndex)
   if (!arrangement) return
   await rig.ctx.frames(2)
-  await stepGpu(GPU_ID)
+  await afterStep(GPU_ID, () => true)
   const fitted = await rig.ctx.until(() => rig.canvasFitFault() === null, SETTLE_LIMIT_MS)
   const label = `arrangement ${arrangementIndex}`
   const viewport = getGpuCanvasViewport(GPU_ID)

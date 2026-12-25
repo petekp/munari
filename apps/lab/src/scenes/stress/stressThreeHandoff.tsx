@@ -23,11 +23,11 @@ import {
   type SurfaceHandle, type SurfacePresentation, type SurfaceProgress, type SurfaceStatus,
 } from '@petepetrash/munari'
 import {
-  BLOCK_CENTER_Y, CARD_COLORS, CARD_HEIGHT, CARD_WIDTH, createCardRecords, retentionFaults, StressCard, typeNotes,
+  BLOCK_CENTER_Y, CARD_COLORS, CARD_HEIGHT, CARD_WIDTH, createCardRecords, landingFaults, retentionFaults, StressCard, typeNotes,
   type CardColor, type CardRecord,
 } from './stressCard'
 import { checkFaults } from './stressFaults'
-import { useStressScript, type StressContext, type StressSectionProps } from './stressHarness'
+import { sampleRanges, useStressScript, type StressContext, type StressSectionProps } from './stressHarness'
 import { drewColor, type CanvasRead } from './stressPixels'
 import { sampleRendered } from './stressThreeFrame'
 
@@ -144,16 +144,6 @@ function frameFaults(frames: readonly FrameLog[]): string[] {
   })
 }
 
-function landingFaults(records: readonly CardRecord[], cells: readonly (HTMLDivElement | null)[]): string[] {
-  return records.flatMap((record, index) => {
-    const cell = cells[index]?.getBoundingClientRect()
-    const block = record.block?.getBoundingClientRect()
-    if (!cell || !block || block.width === 0) return [`card ${index} has no page box`]
-    const inside = block.left >= cell.left - 1 && block.right <= cell.right + 1 && block.top >= cell.top - 1 && block.bottom <= cell.bottom + 1
-    return inside ? [] : [`card ${index} content sits outside its cell`]
-  })
-}
-
 function progressFaults(logs: Logs, count: number): string[] {
   const faults: string[] = []
   for (let index = 0; index < count; index++) {
@@ -167,23 +157,6 @@ function progressFaults(logs: Logs, count: number): string[] {
     if (end > PROGRESS_END) faults.push(`card ${index} ends at ${end.toFixed(2)}`)
   }
   return faults
-}
-
-function sampleProgress(logs: Logs): () => void {
-  let running = true
-  const tick = () => {
-    if (!running) return
-    logs.progress.forEach((reader, index) => {
-      const seen = logs.progressSeen[index]
-      if (!reader || !seen) return
-      const value = reader.get()
-      seen.min = Math.min(seen.min, value)
-      seen.max = Math.max(seen.max, value)
-    })
-    requestAnimationFrame(tick)
-  }
-  requestAnimationFrame(tick)
-  return () => { running = false }
 }
 
 function contractFault(status: SurfaceStatus): string | null {
@@ -286,7 +259,7 @@ export default function ThreeHandoffSection({ ctx, finish }: StressSectionProps)
       ctx.check('every Surface reaches the scene after alternating requests', false, `no Surface showed its page before the requests: ${logs.statuses.map((log) => describeStatus(log.at(-1))).slice(0, 6).join('; ')}`)
       return
     }
-    const stopSampling = sampleProgress(logs)
+    const stopSampling = sampleRanges([[logs.progress, logs.progressSeen]])
     typeNotes(records)
     const fields = records.map((record) => record.field)
     const shownFrom = logs.presentations.map((log) => log.length)
@@ -317,7 +290,7 @@ export default function ThreeHandoffSection({ ctx, finish }: StressSectionProps)
 
     setRequests(Array.from({ length: count }, () => false))
     const returned = await ctx.until(() => logs.statuses.every((log) => log.at(-1)?.presentation === 'page' && !log.at(-1)?.isTransitioning), SETTLE_LIMIT_MS)
-    const landing = returned ? landingFaults(records, cells.current) : [`statuses ${logs.statuses.map((log) => log.at(-1)?.presentation ?? 'null').join(',')}`]
+    const landing = returned ? landingFaults(records, (index) => cells.current[index]?.getBoundingClientRect()) : [`statuses ${logs.statuses.map((log) => log.at(-1)?.presentation ?? 'null').join(',')}`]
     checkFaults(ctx, 'every Surface lands back on the page', landing, 'every status reports page and every card sits in its cell')
 
     await ctx.frames(2)

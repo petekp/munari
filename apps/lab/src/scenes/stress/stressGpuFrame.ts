@@ -19,12 +19,17 @@ import { nextFrame } from './stressHarness'
 // drains within a few display frames on any GPU the gates run on.
 const STEP_ATTEMPTS = 30
 
-/** Draws one frame of the manual canvas `canvasId` and returns a reader of it, or null if it never drew. */
-export async function drawAndRead(canvasId: string, canvas: HTMLCanvasElement): Promise<CanvasRead | null> {
+/** Draws one frame of the manual canvas `canvasId` and calls `read` in the same task; null if it never drew. */
+export async function afterStep<T>(canvasId: string, read: () => T): Promise<T | null> {
   for (let attempt = 0; attempt < STEP_ATTEMPTS; attempt++) {
     const step = stepGpuFrame(canvasId)
-    if (step.stepped) return snapshotCanvas(canvas)
+    if (step.stepped) return read()
     await nextFrame()
   }
   return null
+}
+
+/** Draws one frame of the manual canvas `canvasId` and returns a reader of it, or null if it never drew. */
+export function drawAndRead(canvasId: string, canvas: HTMLCanvasElement): Promise<CanvasRead | null> {
+  return afterStep(canvasId, () => snapshotCanvas(canvas))
 }

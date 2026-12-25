@@ -22,13 +22,12 @@ import {
   type SurfacePresentation, type SurfaceStatus,
 } from '@petepetrash/munari/gpu'
 import {
-  BLOCK_CENTER_Y, CARD_COLORS, CARD_HEIGHT, CARD_WIDTH, cardNote, createCardRecords, retentionFaults, StressCard, typeNotes,
+  blockFaults, CARD_HEIGHT, CARD_WIDTH, cardNote, createCardRecords, retentionFaults, StressCard, typeNotes,
   type CardColor,
 } from './stressCard'
-import { checkFaults, checkOutcome } from './stressFaults'
+import { checkFaults, checkOutcome, describeStatuses } from './stressFaults'
 import { drawAndRead } from './stressGpuFrame'
 import { useStressScript, type StressSectionProps } from './stressHarness'
-import { drewColor } from './stressPixels'
 
 const CANVAS_ID = 'stress-element-surface'
 // Cards per pressure step: 4 at pressure 1 and 32 at the cap of 8, as many
@@ -83,15 +82,6 @@ function isHeld(state: HeldState): boolean {
 
 function isReleased(state: HeldState): boolean {
   return state.visibility === '' && state.opacity === '' && !state.inert && state.ariaHidden === null && state.marker === null
-}
-
-function describeStatuses(statuses: readonly (SurfaceStatus | null)[], failing: (status: SurfaceStatus | null) => boolean): string {
-  return statuses
-    .map((status, index) => ({ index, status }))
-    .filter(({ status }) => failing(status))
-    .slice(0, 6)
-    .map(({ index, status }) => `element ${index}: ${status ? `${status.presentation ?? 'null'}${status.isTransitioning ? ' moving' : ''}${status.copyBehind ? ' behind' : ''} ${status.waitingFor ?? status.reason ?? ''}` : 'no status'}`)
-    .join('; ')
 }
 
 interface CellProps {
@@ -150,10 +140,10 @@ async function toggleRapidly({ ctx, count, setRequests, setColor }: Rig) {
 async function checkSettled({ ctx, count, records, statuses }: Rig) {
   const inScene = await ctx.until(() => statuses.current.every((status) => status?.presentation === 'scene'), SETTLE_LIMIT_MS)
   checkOutcome(ctx, 'every ElementSurface reaches the scene after rapid lifts and returns', inScene,
-    `${count} statuses report scene after the flips`, () => describeStatuses(statuses.current, (status) => status?.presentation !== 'scene'))
+    `${count} statuses report scene after the flips`, () => describeStatuses(statuses.current, (status) => status?.presentation !== 'scene', 'element'))
   const caughtUp = await ctx.until(() => statuses.current.every((status) => status?.presentation === 'scene' && !status.copyBehind), SETTLE_LIMIT_MS)
   checkOutcome(ctx, 'no copy stays behind its element once the content stops changing', caughtUp,
-    `${count} statuses report copyBehind false`, () => describeStatuses(statuses.current, (status) => status?.copyBehind !== false))
+    `${count} statuses report copyBehind false`, () => describeStatuses(statuses.current, (status) => status?.copyBehind !== false, 'element'))
   const lost = retentionFaults(records, records.map((record) => record.field))
   checkFaults(ctx, 'content keeps its mount, field node and typed note through every lift', lost, `${count} cards`)
 }
@@ -179,13 +169,7 @@ async function checkDrawnColor({ ctx, count, elements, canvasHost, setFrameloop 
   const read = canvas ? await drawAndRead(CANVAS_ID, canvas) : null
   ctx.check('a manual step draws a frame to read', read !== null, read ? 'stepGpuFrame drew' : 'no frame drawn')
   if (!read) return
-  const wrong: string[] = []
-  elements.current.forEach((element, index) => {
-    const box = element?.getBoundingClientRect()
-    if (!box) return void wrong.push(`element ${index} has no box`)
-    const pixel = read(box.left + box.width / 2, box.top + BLOCK_CENTER_Y)
-    if (!drewColor(pixel, CARD_COLORS.after, CARD_COLORS.before)) wrong.push(`element ${index} drew rgba(${pixel.join(', ')})`)
-  })
+  const wrong = blockFaults(read, elements.current.map((element) => element?.getBoundingClientRect()), 'after', 'element', 'box')
   checkFaults(ctx, 'every drawn copy shows the color the element ended on', wrong, `${count} copies read back as the final color`)
 }
 
@@ -200,7 +184,7 @@ async function checkLanding({ ctx, count, elements, presentations, statuses, set
     'exclusive elements report page, others null, no element holds a hold',
     () => (returned
       ? `held elements ${stillHeld.join(', ') || 'none'}; null while exclusive ${nullWhileExclusive.join(', ') || 'none'}`
-      : describeStatuses(statuses.current, (status) => status?.presentation === 'scene' || status?.isTransitioning === true)))
+      : describeStatuses(statuses.current, (status) => status?.presentation === 'scene' || status?.isTransitioning === true, 'element')))
   const stats = getGpuHostStats(CANVAS_ID)
   ctx.check('the canvas holds no work once landed', stats.workClaims === 0, `work claims ${stats.workClaims}, ${stats.renderCount} renders`)
 }

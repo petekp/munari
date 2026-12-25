@@ -13,7 +13,7 @@
 // Ownership: sections choose when to read; this module owns the copy and the
 // map from page device pixels to the canvas's buffer.
 
-import { stepGpuFrame } from '@petepetrash/munari/gpu'
+import { afterStep } from './stressGpuFrame'
 import { nextFrame } from './stressHarness'
 
 const readback = document.createElement('canvas')
@@ -105,26 +105,9 @@ export async function drawAndSnapshotRoot(
   return frame
 }
 
-// Steps a reader tries before it gives up: a canvas holding two frames drains
-// within a few display frames on any GPU the gates run on (decisions.md #116).
-const STEP_ATTEMPTS = 30
-
-/** Draws one frame of the manual `/gpu` canvas `canvasId`; false if it never drew. */
-export async function stepGpu(canvasId: string): Promise<boolean> {
-  for (let attempt = 0; attempt < STEP_ATTEMPTS; attempt++) {
-    if (stepGpuFrame(canvasId).stepped) return true
-    await nextFrame()
-  }
-  return false
-}
-
 /** Draws one frame of the manual `/gpu` canvas `canvasId` and copies it; null if it never drew. */
-export async function drawAndSnapshotGpu(canvasId: string, canvas: HTMLCanvasElement): Promise<DeviceFrame | null> {
-  for (let attempt = 0; attempt < STEP_ATTEMPTS; attempt++) {
-    if (stepGpuFrame(canvasId).stepped) return snapshotDevice(canvas)
-    await nextFrame()
-  }
-  return null
+export function drawAndSnapshotGpu(canvasId: string, canvas: HTMLCanvasElement): Promise<DeviceFrame | null> {
+  return afterStep(canvasId, () => snapshotDevice(canvas))
 }
 
 /** Counts `renderer.render` calls until stopped, without reading any pixels. */

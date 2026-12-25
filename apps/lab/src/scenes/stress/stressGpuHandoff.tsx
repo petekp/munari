@@ -19,12 +19,12 @@ import {
   type SurfaceFrameContext, type SurfacePresentation, type SurfaceStatus,
 } from '@petepetrash/munari/gpu'
 import {
-  BLOCK_CENTER_Y, CARD_COLORS, CARD_HEIGHT, CARD_WIDTH, createCardRecords, retentionFaults, StressCard, typeNotes,
+  blockFaults, CARD_HEIGHT, CARD_WIDTH, createCardRecords, retentionFaults, StressCard, typeNotes,
   type CardColor,
 } from './stressCard'
+import { describeStatuses } from './stressFaults'
 import { drawAndRead } from './stressGpuFrame'
 import { useStressScript, type StressSectionProps } from './stressHarness'
-import { drewColor } from './stressPixels'
 
 const CANVAS_ID = 'stress-gpu-handoff'
 // Cards per pressure step: 4 at pressure 1 and 32 at the cap of 8, enough
@@ -59,15 +59,6 @@ export const CHECKS = [
 
 function isExclusive(index: number): boolean {
   return index % 2 === 0
-}
-
-function describeStatuses(statuses: readonly (SurfaceStatus | null)[], failing: (status: SurfaceStatus | null) => boolean): string {
-  return statuses
-    .map((status, index) => ({ index, status }))
-    .filter(({ status }) => failing(status))
-    .slice(0, 6)
-    .map(({ index, status }) => `card ${index}: ${status ? `${status.presentation ?? 'null'}${status.isTransitioning ? ' moving' : ''} ${status.waitingFor ?? status.reason ?? ''}` : 'no status'}`)
-    .join('; ')
 }
 
 export default function GpuHandoffSection({ ctx, finish }: StressSectionProps) {
@@ -105,11 +96,11 @@ export default function GpuHandoffSection({ ctx, finish }: StressSectionProps) {
     const inScene = await ctx.until(() => statuses.current.every((status) => status?.presentation === 'scene'), SETTLE_LIMIT_MS)
     ctx.check('every Surface reaches the scene after alternating requests', inScene, inScene
       ? `${count} statuses report scene after ${toggles} frames of flips`
-      : describeStatuses(statuses.current, (status) => status?.presentation !== 'scene'))
+      : describeStatuses(statuses.current, (status) => status?.presentation !== 'scene', 'card'))
     const stopped = await ctx.until(() => statuses.current.every((status) => status?.presentation === 'scene' && !status.isTransitioning), TRANSITION_END_LIMIT_MS)
     ctx.check('isTransitioning ends once every Surface is in the scene', stopped, stopped
       ? `${count} statuses report not moving`
-      : describeStatuses(statuses.current, (status) => Boolean(status?.isTransitioning)))
+      : describeStatuses(statuses.current, (status) => Boolean(status?.isTransitioning), 'card'))
 
     const nullWhileExclusive = presentations.current.flatMap((log, index) => (isExclusive(index) && log.includes(null) ? [index] : []))
     ctx.check('an exclusive Surface never reports a null presentation', nullWhileExclusive.length === 0, nullWhileExclusive.length === 0 ? `${count / 2} exclusive cards` : `cards ${nullWhileExclusive.join(', ')}`)
@@ -129,15 +120,7 @@ export default function GpuHandoffSection({ ctx, finish }: StressSectionProps) {
     const read = canvas ? await drawAndRead(CANVAS_ID, canvas) : null
     ctx.check('a manual step draws a frame to read', read !== null, read ? 'stepGpuFrame drew' : 'no frame drawn')
     if (read) {
-      const wrong: string[] = []
-      records.forEach((_, index) => {
-        const box = cells.current[index]?.getBoundingClientRect()
-        if (!box) return void wrong.push(`card ${index} has no cell`)
-        const x = box.left + box.width / 2
-        const y = box.top + BLOCK_CENTER_Y
-        const pixel = read(x, y)
-        if (!drewColor(pixel, CARD_COLORS.after, CARD_COLORS.before)) wrong.push(`card ${index} drew rgba(${pixel.join(', ')})`)
-      })
+      const wrong = blockFaults(read, records.map((_, index) => cells.current[index]?.getBoundingClientRect()), 'after')
       ctx.check('every drawn copy shows the color set after its lift began', wrong.length === 0, wrong.length === 0 ? `${count} cards read back as the new color` : wrong.slice(0, 6).join('; '))
     }
     const manualSettle = settleGpuFrames(CANVAS_ID, { maxSteps: SETTLE_STEPS })

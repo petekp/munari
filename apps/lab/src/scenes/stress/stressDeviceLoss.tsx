@@ -27,13 +27,12 @@ import {
   type SurfaceFrameContext, type SurfacePresentation, type SurfaceStatus,
 } from '@petepetrash/munari/gpu'
 import {
-  BLOCK_CENTER_Y, CARD_COLORS, CARD_HEIGHT, CARD_WIDTH, cardNote, createCardRecords, StressCard, typeNotes,
+  blockFaults, CARD_HEIGHT, CARD_WIDTH, cardNote, createCardRecords, StressCard, typeNotes,
   type CardColor, type CardRecord,
 } from './stressCard'
 import { checkFaults, checkOutcome } from './stressFaults'
 import { drawAndRead } from './stressGpuFrame'
 import { useStressScript, type StressSectionProps } from './stressHarness'
-import { drewColor } from './stressPixels'
 
 const CANVAS_ID = 'stress-device-loss'
 // Cards per pressure step: 2 at pressure 1 and 16 at the cap of 8; the loss
@@ -114,21 +113,15 @@ const inSceneNow = ({ statuses }: Rig) => statuses.current.every((status) => sta
 const everyAt = ({ statuses }: Rig, presentation: (index: number) => SurfacePresentation) =>
   statuses.current.every((status, index) => status?.presentation === presentation(index) && !status.isTransitioning)
 
-async function readColor(rig: Rig, expected: CardColor, other: CardColor): Promise<string[]> {
+async function readColor(rig: Rig, expected: CardColor): Promise<string[]> {
   const { ctx, records, cells, canvasHost, setFrameloop } = rig
   setFrameloop('manual')
   await ctx.frames(2)
   const canvas = canvasHost.current?.querySelector('canvas')
   const read = canvas ? await drawAndRead(CANVAS_ID, canvas) : null
-  const wrong: string[] = read ? [] : ['no frame drawn']
-  if (read) {
-    records.forEach((_, index) => {
-      const box = cells.current[index]?.getBoundingClientRect()
-      if (!box) return void wrong.push(`card ${index} has no cell`)
-      const pixel = read(box.left + box.width / 2, box.top + BLOCK_CENTER_Y)
-      if (!drewColor(pixel, CARD_COLORS[expected], CARD_COLORS[other])) wrong.push(`card ${index} drew rgba(${pixel.join(', ')})`)
-    })
-  }
+  const wrong = read
+    ? blockFaults(read, records.map((_, index) => cells.current[index]?.getBoundingClientRect()), expected)
+    : ['no frame drawn']
   setFrameloop('demand')
   return wrong
 }
@@ -144,7 +137,7 @@ async function lossMidLift(rig: Rig): Promise<SpacedLoss> {
   const replaced = await ctx.until(() => readyCount.current === 2, RECOVERY_LIMIT_MS)
   const scene = await ctx.until(() => inSceneNow(rig), SCENE_LIMIT_MS)
   const kept = retentionReport(records, fields, 'after loss A')
-  const color = scene ? await readColor(rig, 'after', 'before') : ['not in the scene']
+  const color = scene ? await readColor(rig, 'after') : ['not in the scene']
   return { at, simulated, seen, replaced, scene, kept, color, landed: null }
 }
 
@@ -165,7 +158,7 @@ async function lossMidLanding(rig: Rig, lastLossAt: number): Promise<SpacedLoss>
   setRequests(true)
   const scene = await ctx.until(() => inSceneNow(rig), SCENE_LIMIT_MS)
   const kept = retentionReport(records, fields, 'after loss B')
-  const color = scene ? await readColor(rig, 'before', 'after') : ['not in the scene']
+  const color = scene ? await readColor(rig, 'before') : ['not in the scene']
   return { at, simulated, seen, replaced, scene, kept, color, landed }
 }
 
