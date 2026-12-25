@@ -356,7 +356,7 @@ export function getTuningRev(): number {
   return rev
 }
 
-export interface KnobsTuningDef {
+interface KnobsTuningDef {
   key: keyof KnobsTuningValues
   label: string
   min: number

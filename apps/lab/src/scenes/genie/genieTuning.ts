@@ -56,7 +56,7 @@ export function dumpGenieKnobs(): string {
   return JSON.stringify({ genieTuning }, null, 2)
 }
 
-export interface GenieKnobDef {
+interface GenieKnobDef {
   key: keyof GenieKnobValues
   label: string
   min: number

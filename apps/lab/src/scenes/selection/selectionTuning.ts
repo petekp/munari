@@ -6,7 +6,7 @@
 // approximated by the next reader, so each one that is not obvious says
 // why it is what it is.
 
-export interface SelectionKnobDef<B> {
+interface SelectionKnobDef<B> {
   key: keyof B & string
   label: string
   min: number

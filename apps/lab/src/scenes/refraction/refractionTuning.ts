@@ -28,7 +28,7 @@ export const DISPLACEMENT_FLOOR_PX = 2
 
 // ── the live bag ───────────────────────────────────────────────────────
 
-export interface RefractionKnobDef<B> {
+interface RefractionKnobDef<B> {
   key: keyof B & string
   label: string
   min: number

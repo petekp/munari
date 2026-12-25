@@ -103,7 +103,7 @@ export const deleteTuning = {
   peelShade: 0.6,
 }
 
-export interface CandidateKnobDef<B> {
+interface CandidateKnobDef<B> {
   key: keyof B & string
   label: string
   min: number

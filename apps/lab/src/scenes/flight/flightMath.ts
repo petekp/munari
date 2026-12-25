@@ -166,10 +166,6 @@ export class Quat {
     return this
   }
 
-  clone(): Quat {
-    return new Quat(this.x, this.y, this.z, this.w)
-  }
-
   invert(): this {
     this.x = -this.x
     this.y = -this.y

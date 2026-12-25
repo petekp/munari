@@ -13,7 +13,7 @@
 // can be turned up to hide a mistake in another.
 
 /** One slider. `key` names a number in the bag below and nothing else. */
-export interface CrystalKnobDef {
+interface CrystalKnobDef {
   key: keyof CrystalTuning & string
   label: string
   min: number
