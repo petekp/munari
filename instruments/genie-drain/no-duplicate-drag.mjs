@@ -99,6 +99,18 @@ const quadratoRect = (page) =>
     document.querySelector('.gen-slot[data-win="quadrato"] .gen-window').getBoundingClientRect().toJSON(),
   )
 
+const minimizeQuadrato = async (page) => {
+  await page.evaluate(() =>
+    document
+      .querySelector('.gen-slot[data-win="quadrato"] .gen-lamp[data-role="minimize"]')
+      .dispatchEvent(new MouseEvent('click', { bubbles: true })),
+  )
+  await page.waitForFunction(
+    () => document.querySelector('.gen-tile[data-win="quadrato"]').dataset.filled === 'true',
+    { timeout: 15_000 },
+  )
+}
+
 /** A recorder page with quadrato minimized alone on the desk, its resting rectangle, and the errors the page reports. */
 async function openScene(port) {
   const opened = await recorder.openPage(browser)
@@ -123,15 +135,7 @@ async function openScene(port) {
     })
     const restRect = await quadratoRect(page)
     requireClearOfClock({ y: restRect.top }, 'the resting window')
-    await page.evaluate(() =>
-      document
-        .querySelector('.gen-slot[data-win="quadrato"] .gen-lamp[data-role="minimize"]')
-        .dispatchEvent(new MouseEvent('click', { bubbles: true })),
-    )
-    await page.waitForFunction(
-      () => document.querySelector('.gen-tile[data-win="quadrato"]').dataset.filled === 'true',
-      { timeout: 15_000 },
-    )
+    await minimizeQuadrato(page)
     return { opened, errors, cdp, restRect }
   } catch (error) {
     await opened.close()
@@ -241,15 +245,7 @@ try {
     { timeout: 15_000 },
   )
   await sleep(500)
-  await page.evaluate(() =>
-    document
-      .querySelector('.gen-slot[data-win="quadrato"] .gen-lamp[data-role="minimize"]')
-      .dispatchEvent(new MouseEvent('click', { bubbles: true })),
-  )
-  await page.waitForFunction(
-    () => document.querySelector('.gen-tile[data-win="quadrato"]').dataset.filled === 'true',
-    { timeout: 15_000 },
-  )
+  await minimizeQuadrato(page)
   await page.evaluate(() => {
     const slot = document.querySelector('.gen-slot[data-win="quadrato"]')
     // Retained HTML keeps inert visual snapshots with the same CSS classes.

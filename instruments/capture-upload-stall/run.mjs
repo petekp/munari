@@ -48,6 +48,7 @@ import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { createServer } from 'vite'
 import { launchChrome, requireChrome } from '../findChrome.mjs'
+import { landed, pressableLamp, tilePoint } from '../genie-first-flight/genieControls.mjs'
 import { sourcePatchPlugin } from '../sourcePatches.mjs'
 import { CAPTURE_CHROME_ARGS } from '../webgpuChrome.mjs'
 import { sourcePatches } from './sourcePatches.mjs'
@@ -160,42 +161,6 @@ const INSTALL_SYNTHETIC = ({ width, height }) => {
       }),
     )
 }
-
-async function lampPoint(page, win) {
-  return page.evaluate((w) => {
-    const lamp = document.querySelector(`.gen-slot[data-win="${w}"] .gen-lamp[data-role="minimize"]`)
-    if (!lamp) return null
-    const r = lamp.getBoundingClientRect()
-    const x = r.x + r.width / 2
-    const y = r.y + r.height / 2
-    return lamp.contains(document.elementFromPoint(x, y)) ? { x, y } : null
-  }, win)
-}
-
-async function pressableLamp(page, win) {
-  const point = await lampPoint(page, win)
-  if (point) return point
-  await page.$eval(`.gen-slot[data-win="${win}"]`, (el) => {
-    el.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, pointerId: 9 }))
-    window.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, pointerId: 9 }))
-  })
-  await sleep(1200)
-  const raised = await lampPoint(page, win)
-  assert.ok(raised, `the minimize lamp of ${win} stays covered after raising it`)
-  return raised
-}
-
-async function tilePoint(page, win) {
-  return page.$eval(`.gen-tile[data-win="${win}"]`, (el) => {
-    const r = el.getBoundingClientRect()
-    return { x: r.x + r.width / 2, y: r.y + r.height / 2 }
-  })
-}
-
-const landed = (kind, win) =>
-  kind === 'minimize'
-    ? `document.querySelector('.gen-tile[data-win="${win}"]')?.dataset.filled === 'true'`
-    : `document.querySelector('.gen-tile[data-win="${win}"]')?.dataset.filled === 'false' && !document.querySelector('.gen-slot[data-win="${win}"]')?.dataset.away`
 
 async function fly(page, kind, win) {
   const point = kind === 'minimize' ? await pressableLamp(page, win) : await tilePoint(page, win)

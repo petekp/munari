@@ -21,6 +21,7 @@ const median = (xs) => {
   return s.length ? s[Math.floor(s.length / 2)] : NaN
 }
 export const round = (x) => Math.round(x * 10) / 10
+export const roundAll = (values) => Object.fromEntries(Object.entries(values).map(([k, v]) => [k, round(v)]))
 
 export function summarize(flight) {
   const { pressAt, landedAt, log } = flight
@@ -97,24 +98,31 @@ export function loadSummary(log, settledAt) {
   }
 }
 
-export function traceSummary(flight) {
-  const events = JSON.parse(Buffer.from(flight.trace).toString('utf8')).traceEvents
-  const mark = events.find((e) => e.name === flight.mark && (e.cat ?? '').includes('blink.user_timing'))
-  assert.ok(mark, `trace has no mark ${flight.mark}`)
+// A trace's events, and the span from its user-timing mark to page time pageTo.
+// pageFrom is the page time at the mark, and `at` maps a page time onto the
+// trace's clock.
+export function traceWindow(trace, markName, pageFrom, pageTo) {
+  const events = JSON.parse(Buffer.from(trace).toString('utf8')).traceEvents
+  const mark = events.find((e) => e.name === markName && (e.cat ?? '').includes('blink.user_timing'))
+  assert.ok(mark, `trace has no mark ${markName}`)
   // The mark carries both clocks: trace microseconds and page milliseconds.
-  const offset = mark.ts - flight.pressAt * 1000
-  const window = { from: mark.ts, to: (flight.landedAt + TAIL_MS) * 1000 + offset }
+  const offset = mark.ts - pageFrom * 1000
+  const at = (pageMs) => pageMs * 1000 + offset
+  return { events, mark, at, window: { from: mark.ts, to: at(pageTo) } }
+}
+
+export function traceSummary(flight) {
+  const { events, mark, window } = traceWindow(flight.trace, flight.mark, flight.pressAt, flight.landedAt + TAIL_MS)
   const names = threadNames(events)
   const mainTid = [...names].find(([k, n]) => n === 'CrRendererMain' && k.startsWith(`${mark.pid}:`))?.[0].split(':')[1]
   assert.ok(mainTid, 'trace has no renderer main thread for the page')
   const main = mainThreadBreakdown(events, mark.pid, Number(mainTid), window)
   const sampled = Object.values(main.owners).reduce((a, b) => a + b, 0)
   assert.ok(sampled > 0, `${flight.mark}: no CPU samples on the page's main thread`)
-  const r = (o) => Object.fromEntries(Object.entries(o).map(([k, v]) => [k, round(v)]))
   const gpu = gpuProcessBreakdown(events, window)
   return {
-    main: { ...r(main.owners), ...r(main.phases), busyMs: round(main.busyMs), longestTaskMs: round(main.longestTaskMs) },
+    main: { ...roundAll(main.owners), ...roundAll(main.phases), busyMs: round(main.busyMs), longestTaskMs: round(main.longestTaskMs) },
     topFunctions: main.topFunctions.map((f) => `${f.name} ${round(f.ms)}ms`),
-    gpu: { syncCompile: r(gpu.sync), asyncCompile: r(gpu.async), mainBusyMs: round(gpu.mainBusyMs), mainLongestTaskMs: round(gpu.mainLongestTaskMs), mainLongestTaskInside: gpu.mainLongestTaskInside.slice(0, 8) },
+    gpu: { syncCompile: roundAll(gpu.sync), asyncCompile: roundAll(gpu.async), mainBusyMs: round(gpu.mainBusyMs), mainLongestTaskMs: round(gpu.mainLongestTaskMs), mainLongestTaskInside: gpu.mainLongestTaskInside.slice(0, 8) },
   }
 }

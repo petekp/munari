@@ -74,6 +74,7 @@ import { createServer } from 'vite'
 import { sourcePatchPlugin } from '../sourcePatches.mjs'
 import { CAPTURE_CHROME_ARGS } from '../webgpuChrome.mjs'
 import { compileCheck, tracedReplay } from './compileCheck.mjs'
+import { lampPoint, landed, pressableLamp, tilePoint } from './genieControls.mjs'
 import { sourcePatches } from './sourcePatches.mjs'
 import { loadSummary, round, summarize, TAIL_MS, traceSummary } from './flightSummary.mjs'
 import { INSTALL } from './pageInstall.mjs'
@@ -118,43 +119,6 @@ const TRACE_CATEGORIES = [
 const observeRenderer = sourcePatchPlugin('genie-first-flight-renderer', sourcePatches)
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
-
-async function lampPoint(page, win) {
-  return page.evaluate((w) => {
-    const lamp = document.querySelector(`.gen-slot[data-win="${w}"] .gen-lamp[data-role="minimize"]`)
-    if (!lamp) return null
-    const r = lamp.getBoundingClientRect()
-    const x = r.x + r.width / 2
-    const y = r.y + r.height / 2
-    return lamp.contains(document.elementFromPoint(x, y)) ? { x, y } : null
-  }, win)
-}
-
-async function tilePoint(page, win) {
-  return page.$eval(`.gen-tile[data-win="${win}"]`, (el) => {
-    const r = el.getBoundingClientRect()
-    return { x: r.x + r.width / 2, y: r.y + r.height / 2 }
-  })
-}
-
-/** A lamp under another window cannot be pressed; raise its window first. */
-async function pressableLamp(page, win) {
-  const point = await lampPoint(page, win)
-  if (point) return point
-  await page.$eval(`.gen-slot[data-win="${win}"]`, (el) => {
-    el.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, pointerId: 9 }))
-    window.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, pointerId: 9 }))
-  })
-  await sleep(1200)
-  const raised = await lampPoint(page, win)
-  assert.ok(raised, `the minimize lamp of ${win} stays covered after raising it`)
-  return raised
-}
-
-const landed = (kind, win) =>
-  kind === 'minimize'
-    ? `document.querySelector('.gen-tile[data-win="${win}"]')?.dataset.filled === 'true'`
-    : `document.querySelector('.gen-tile[data-win="${win}"]')?.dataset.filled === 'false' && !document.querySelector('.gen-slot[data-win="${win}"]')?.dataset.away`
 
 async function fly(page, { kind, win, mark, traced }) {
   const point = kind === 'minimize' ? await pressableLamp(page, win) : await tilePoint(page, win)

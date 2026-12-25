@@ -324,6 +324,10 @@ try {
     throw new Error('GENIE_FILM_FAULT=hole-at-wall hid the overlay in no frame of the kept minimize:0 recording')
   }
 
+  const frozenBecame = (phase, next) =>
+    evidence.changes.some(
+      (change) => change.phase === phase && change.name === 'data-genie-film-frozen' && change.next === next,
+    )
   const cycleRows = []
   for (const cycle of cycles) {
     const downTrace = evidence.trace.filter((row) => row.phase === cycle.downPhase)
@@ -349,33 +353,10 @@ try {
     const badVisual = boundaryFrames.filter(
       (frame) => !Number.isFinite(frame.sourceError) || !Number.isFinite(frame.dark) || frame.sourceError > visualErrorMax || frame.dark > SCREEN_DARK_MAX,
     )
-    const phaseChanges = evidence.changes.filter(
-      (change) => change.phase === cycle.downPhase || change.phase === cycle.upPhase,
-    )
-    const frozeDown = phaseChanges.some(
-      (change) =>
-        change.phase === cycle.downPhase &&
-        change.name === 'data-genie-film-frozen' &&
-        change.next === 'true',
-    )
-    const resumedDown = phaseChanges.some(
-      (change) =>
-        change.phase === cycle.downPhase &&
-        change.name === 'data-genie-film-frozen' &&
-        change.next === 'false',
-    )
-    const frozeUp = phaseChanges.some(
-      (change) =>
-        change.phase === cycle.upPhase &&
-        change.name === 'data-genie-film-frozen' &&
-        change.next === 'true',
-    )
-    const resumedUp = phaseChanges.some(
-      (change) =>
-        change.phase === cycle.upPhase &&
-        change.name === 'data-genie-film-frozen' &&
-        change.next === 'false',
-    )
+    const frozeDown = frozenBecame(cycle.downPhase, 'true')
+    const resumedDown = frozenBecame(cycle.downPhase, 'false')
+    const frozeUp = frozenBecame(cycle.upPhase, 'true')
+    const resumedUp = frozenBecame(cycle.upPhase, 'false')
     const downProtocol = checkProtocol(evidence.probes, cycle.downPhase, 'minimizing', 1)
     const upProtocol = checkProtocol(evidence.probes, cycle.upPhase, 'restoring', 0)
     const maxError = boundaryFrames.length

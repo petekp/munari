@@ -15,8 +15,7 @@
 // three keeps one mipmap pipeline per texture format for the renderer's life,
 // so a flight before it would have built that pipeline already.
 
-import assert from 'node:assert/strict'
-import { round } from './flightSummary.mjs'
+import { round, roundAll, traceWindow } from './flightSummary.mjs'
 import { gpuProcessBreakdown } from './traceBreakdown.ts'
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
@@ -94,21 +93,12 @@ const COMPILE_CHECK = async (frameCount) => {
   return { start, compiled, end, calls, renders, drawn, firstDrawAt }
 }
 
-function traceWindow(trace, markName, pageFrom, pageTo) {
-  const events = JSON.parse(Buffer.from(trace).toString('utf8')).traceEvents
-  const mark = events.find((e) => e.name === markName && (e.cat ?? '').includes('blink.user_timing'))
-  assert.ok(mark, `trace has no mark ${markName}`)
-  const offset = mark.ts - pageFrom * 1000
-  return { events, at: (pageMs) => pageMs * 1000 + offset, window: { from: mark.ts, to: pageTo * 1000 + offset } }
-}
-
 function gpuSummary(events, window) {
   const gpu = gpuProcessBreakdown(events, window)
-  const r = (o) => Object.fromEntries(Object.entries(o).map(([k, v]) => [k, round(v)]))
   return {
-    syncCompile: r(gpu.sync),
+    syncCompile: roundAll(gpu.sync),
     syncThreads: gpu.syncThreads,
-    asyncCompile: r(gpu.async),
+    asyncCompile: roundAll(gpu.async),
     asyncThreads: gpu.asyncThreads,
     mainLongestTaskMs: round(gpu.mainLongestTaskMs),
     mainLongestTaskInside: gpu.mainLongestTaskInside.slice(0, 6),
