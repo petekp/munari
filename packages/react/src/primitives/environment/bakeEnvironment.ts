@@ -75,14 +75,9 @@ export async function bakeEnvironment(
     throw error
   }
   baker.freeGenerator()
-  let disposed = false
   return {
     texture: baker.atlas.texture,
     faceSize,
-    dispose() {
-      if (disposed) return
-      disposed = true
-      baker.dispose()
-    },
+    dispose: () => baker.dispose(),
   }
 }

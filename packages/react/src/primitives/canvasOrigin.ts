@@ -97,10 +97,8 @@ function copies(copy: () => void): boolean {
 // than their origin. The readback then answers for them.
 function gpuCopies(canvas: HTMLCanvasElement, copy: () => void): boolean {
   try {
-    copy()
-    return true
-  } catch (error) {
-    if (error instanceof DOMException && error.name === 'SecurityError') return false
+    return copies(copy)
+  } catch {
     return canvasIsOriginClean(canvas)
   }
 }

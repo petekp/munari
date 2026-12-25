@@ -179,9 +179,6 @@ function nodeFor(stage: TextureStage, source: TextureSource): TextureNode | Cube
 
 export interface EnvironmentBaker {
   readonly atlas: THREE.RenderTarget
-  readonly faceSize: EnvironmentFaceSize
-  /** Whether the atlas has a depth attachment: a scene source's has, a texture source's has not. */
-  readonly depth: boolean
   /** The key of a bake of `source` now: what it would build pipelines for. */
   keyOf(source: EnvironmentSource, blurRadians: number): string
   /** Whether `key`'s pipelines are built, or the baker bakes without waiting. Counts a new key toward the bypass. */
@@ -207,7 +204,6 @@ export function createEnvironmentBaker(renderer: WebGPURenderer, faceSize: Envir
   const built = new Set<string>()
   const origin = new THREE.Vector3()
   let newKeysInARow = 0
-  let bypassing = false
 
   // Cleared once as a render target before anything samples it, to black:
   // the canvas's clear colour would light the scene with it until the bake.
@@ -268,8 +264,6 @@ export function createEnvironmentBaker(renderer: WebGPURenderer, faceSize: Envir
 
   return {
     atlas,
-    faceSize,
-    depth,
     get building() {
       return building
     },
@@ -283,16 +277,10 @@ export function createEnvironmentBaker(renderer: WebGPURenderer, faceSize: Envir
     ready(key) {
       if (built.has(key)) {
         newKeysInARow = 0
-        bypassing = false
-        return true
-      }
-      if (bypassing) {
-        remember(key)
         return true
       }
       newKeysInARow++
       if (newKeysInARow < NEW_KEYS_BEFORE_BYPASS) return false
-      bypassing = true
       remember(key)
       return true
     },

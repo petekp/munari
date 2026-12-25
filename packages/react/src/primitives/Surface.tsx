@@ -182,8 +182,8 @@ function SurfaceHTML({ children, part: partId = DEFAULT_PART, size, resolution, 
     // more thing that can be wrong.
     const warm = store.holdsPage()
     const captured = store.canPrepareCanvas() &&
-      (!warm || (desired && !unsupportedSnapshot(liveRoot) && sourceNeedsLiveNode(liveRoot))) &&
-      ownRuntime !== null
+      ownRuntime !== null &&
+      (!warm || (desired && sourceNeedsLiveNode(liveRoot) && !unsupportedSnapshot(liveRoot)))
     const relocation = liveRootRelocation(liveRoot, holder, captureRoot, captured)
     // A lost renderer leaves the page empty, so its return never waits.
     const pageShows = captured || warmPlace.current
