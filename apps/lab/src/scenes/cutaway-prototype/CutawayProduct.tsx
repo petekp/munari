@@ -39,36 +39,25 @@ import {
 
 const noRaycast = () => {}
 
-/** Reverse a closed shell's winding and normals so its front faces look inward. */
-function inverted(geometry: THREE.BufferGeometry): THREE.BufferGeometry {
-  const flipped = geometry
-  const index = flipped.index
-  if (index) {
-    for (let i = 0; i < index.count; i += 3) {
-      const b = index.getX(i + 1)
-      index.setX(i + 1, index.getX(i + 2))
-      index.setX(i + 2, b)
-    }
-  } else {
-    const position = flipped.getAttribute('position')
-    const normal = flipped.getAttribute('normal')
-    const uvs = flipped.getAttribute('uv')
-    for (let i = 0; i < position.count; i += 3) {
-      for (const attribute of [position, normal, uvs]) {
-        if (!attribute) continue
-        for (let c = 0; c < attribute.itemSize; c++) {
-          const a = attribute.getComponent(i + 1, c)
-          attribute.setComponent(i + 1, c, attribute.getComponent(i + 2, c))
-          attribute.setComponent(i + 2, c, a)
-        }
+/** Reverse a closed, non-indexed shell's winding and normals so its front faces look inward. */
+function inverted(geometry: RoundedBoxGeometry): THREE.BufferGeometry {
+  const position = geometry.getAttribute('position')
+  const normal = geometry.getAttribute('normal')
+  const uvs = geometry.getAttribute('uv')
+  for (let i = 0; i < position.count; i += 3) {
+    for (const attribute of [position, normal, uvs]) {
+      if (!attribute) continue
+      for (let c = 0; c < attribute.itemSize; c++) {
+        const a = attribute.getComponent(i + 1, c)
+        attribute.setComponent(i + 1, c, attribute.getComponent(i + 2, c))
+        attribute.setComponent(i + 2, c, a)
       }
     }
   }
-  const normal = flipped.getAttribute('normal')
   for (let i = 0; i < normal.count; i++) {
     normal.setXYZ(i, -normal.getX(i), -normal.getY(i), -normal.getZ(i))
   }
-  return flipped
+  return geometry
 }
 
 function lensGeometry(element: LensElement): THREE.LatheGeometry {
