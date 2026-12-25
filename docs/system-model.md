@@ -1,228 +1,80 @@
 # System model
 
-**Status: current model, 2026-12-11.** Munari has two bindings, both in
-`@petepetrash/munari`. The root entry draws through three.js and React Three
-Fiber; [decision #43](decisions/surface.md#43) states its Surface API. The
-`/gpu` entry draws with WebGPU directly; [decision #84](decisions/gpu.md#84)
-states its runtime. Use the [operating guide](agent-workflow.md) for a task.
+What owns each kind of state in Munari, and what each signal proves. Read it when you do not know which part to change, or whether an observation is enough. The [glossary](../CONTEXT.md) defines the terms, and the [agent guide](agent-workflow.md) says where to start on a task.
 
-## Purpose
+The DOM keeps the content and its interaction. Munari decides which renderer shows it at each moment.
 
-An author supplies live content and a visual intent. Munari coordinates the
-renderer handoff while the DOM retains content and interaction. An agent
-needs to identify the owner of a change, use that owner's control, and obtain
-evidence for the result. The same rule applies to a human author.
+## Two bindings over one core
 
-The useful unit of work is a verified change to an experience. A passing
-script, a new parameter, or a rendered mesh supplies only part of that proof.
-The [glossary](../CONTEXT.md) fixes the terms used below.
-
-## The linked abstractions
-
-Read this stack from intent toward pixels. Read evidence back toward intent.
-These are levels of reasoning, not new packages or a proposed dependency tree.
-
-```text
-User intent and constraints
-    ↓ choose the outcome, allowed changes, and required proof
-Application or recipe
-    ↓ owns content state, scene policy, gestures, and native fallback
-Surface declaration
-    ↓ binds content identity, parts, presentations, and requested destination
-Handoff protocol and renderer binding
-    ↓ coordinate sources, presenters, work claims, and qualified receipts
-Browser layout → capture → texture upload → draw → eligible presentation
-    ↑ observations tied to the same source, lifetime, and frame
-Tests and browser gates → measured limits → decisions and reusable recipes
-    ↺ reduce uncertainty in the next task
-```
-
-Evidence crosses the stack. It is not a final testing layer detached from
-implementation. Each behavior needs an owner and a way to observe that owner.
-A later frame cannot repair the evidence for an earlier handoff.
-
-## Two bindings over one kernel
-
-Both bindings keep the DOM as the retained model and run the same kernel laws
-from `@munari/core`: the crossing, readiness, presentation evidence, density
-and the pixel grid. They differ in what draws the scene.
+Both entries run the same rules from `@munari/core`. They differ in what draws the scene.
 
 | Question | Root entry, `@petepetrash/munari` | `/gpu` entry, `@petepetrash/munari/gpu` |
 |---|---|---|
-| What renders the scene? | three.js `WebGPURenderer` inside a React Three Fiber canvas ([#69](decisions/renderer.md#69), [#72](decisions/renderer.md#72)) | Munari's own WebGPU pass loop (`gpu/webgpu.ts`) |
-| What else can the scene hold? | Any three.js object beside the Surfaces | Surfaces only |
-| What draws a Surface? | `Surface.Mesh` with a node material or a finish ([#71](decisions/renderer.md#71), [#79](decisions/renderer.md#79)) | The Surface's plane, with the unlit default, a finish, or a compiled Material Manifest ([#84](decisions/gpu.md#84)) |
-| How is the content declared? | A `Surface` with explicit parts: `Surface.HTML`, `Surface.Mesh`, `Surface.Scene` ([#43](decisions/surface.md#43)) | One `Surface` element around one retained tree |
-| What does an app install besides React? | `three` and `@react-three/fiber` as peers ([#1](decisions/project.md#1)) | Nothing |
+| What renders the scene? | three.js `WebGPURenderer` in a React Three Fiber canvas ([#69](decisions/renderer.md#69), [#72](decisions/renderer.md#72)) | Munari's own WebGPU passes (`gpu/webgpu.ts`) |
+| What else can the scene hold? | Any three.js object | Surfaces only |
+| What draws a Surface? | `Surface.Mesh` with a node material or a finish ([#71](decisions/renderer.md#71), [#79](decisions/renderer.md#79)) | The Surface's own plane, unlit, with a finish or with a compiled material ([#84](decisions/gpu.md#84)) |
+| How is content declared? | `Surface` with `Surface.HTML`, `Surface.Mesh` and `Surface.Scene` ([#43](decisions/surface.md#43)) | One `Surface` element around one tree |
+| What does an app install besides React? | `three` and `@react-three/fiber` ([#1](decisions/project.md#1)) | Nothing |
 | How does an app read status? | `useSurfaceStatus()` | `onStatusChange` |
 
-Both entries share the status model ([#117](decisions/status.md#117)), the
-canvas host registry that resolves a `canvasId`
-(`primitives/surface/canvasHostRegistry.ts`), page targets, lights and
-finishes. Rules that only one binding follows say so in their decision entry.
+Both share the status type ([#117](decisions/status.md#117)), the registry that resolves a `canvasId`, page targets, lights and finishes. On both, overlapping Surfaces that cross together land together ([#111](decisions/landing.md#111)).
 
 ## One owner for each kind of state
 
-| Owner | Owns | Boundary |
+| Owner | Owns | Does not |
 |---|---|---|
-| Application and recipe | Content state, `inScene` request, visual treatment, gesture outcome, scene tuning | Does not declare a draw successful or force renderer release |
-| Surface identity | A stable reference across independent trees | Does not own DOM, GPU resources, or public protocol-writing commands |
-| Surface declaration | Controller claim, source and part registration, `inScene` and callbacks | Does not own a scene's material or artistic policy |
-| Source runtime | Capture, texture, painted dimensions, density, measured chrome | Does not own application state or a visible presenter |
-| Presenter: `Surface.Mesh` on the root entry, the Surface's plane and material slot on `/gpu` | Mesh, material, placement, hit region, draw evidence | Does not own the source or decide the crossing law |
-| Canvas host: `SurfaceCanvas` on either entry | Shared renderer boundary, registration, pending work and final presentation | Does not replace content state or scene motion policy |
-| Core laws | Coordinate, paint, pointer, transfer, measurement, and physical-control contracts | Do not absorb a demo's visual settings |
-| Instrument | A scoped measurement and its limits | Cannot grant itself permission to change the law to make a check pass |
+| App or recipe | Content state, the `inScene` request, gestures, look and tuning | Say that a draw succeeded, or force a release |
+| Surface identity (`useSurfaceHandle`, `createSurface`) | A stable reference across separate trees | Own DOM or GPU resources |
+| Surface declaration | Its parts, its request and its callbacks | Own the scene's material |
+| Source | The capture, its texture, painted size, density and measured outline, shadow and corners | Own app state or what is visible |
+| Presenter: `Surface.Mesh`, or the `/gpu` Surface's plane | Mesh, material, placement, hit region and draw evidence | Own the source, or decide when the hold moves |
+| Canvas host: `SurfaceCanvas` | The renderer, registration, pending work and the final presentation | Own content or scene motion |
+| Core | The rules for coordinates, paint, pointer, handoff, measurement and physical controls | Hold a demo's settings |
+| Instrument | One measurement and its limits | Change a rule to make a check pass |
 
-The code homes remain those in [AGENTS.md](../AGENTS.md#shape): core has zero
-runtime dependencies and is bundled into `@petepetrash/munari`; that package
-and `@petepetrash/munari-cli`, the registry CLI and material compiler, are
-the published packages ([#1](decisions/project.md#1)); recipes stay copyable;
-the lab consumes public entries. No agent-specific renderer, state store, or
-command bus sits beside these owners.
+Where the code lives:
 
-Root entry source anchors: [handle and state](../packages/react/src/primitives/surface/surfaceHandle.ts),
-[public declaration](../packages/react/src/primitives/Surface.tsx),
-[source runtime](../packages/react/src/primitives/surface/surfaceSourceRuntime.ts),
-[presenter](../packages/react/src/primitives/surface/SurfaceMesh.tsx), and
-[host](../packages/react/src/primitives/surface/surfaceHostRegistry.ts).
-
-`/gpu` source anchors: [public declaration](../packages/react/src/gpu/Surface.tsx),
-[crossing and resource state](../packages/react/src/gpu/surfaceRuntime.ts),
-[per-frame draw and evidence](../packages/react/src/gpu/surfaceTick.ts),
-[canvas](../packages/react/src/gpu/SurfaceCanvas.tsx), and
-[host](../packages/react/src/gpu/host.ts).
-
-On the root entry, `Surface.HTML` retains one React/DOM instance and reserves its page layout while
-its pixels appear in the scene. Page targets move that retained instance between
-layout parents without remounting it. `Surface.Scene` retains custom scene children
-through preparation, reversal, return, and cleanup. It does not own the shared
-`SurfaceCanvas` lifetime. Multiple hosts need distinct IDs and explicit page-side
-associations; scene-side declarations belong to their enclosing host.
-
-State, progress, and driver hooks read the nearest Surface identity or an explicit
-handle. A mesh with `presentation="manual"` supplies input mapping while an advanced
-manual presenter owns its final draw evidence. It must cover every declared part
-and report the actual compositor draw. `sampledParts` is draw coverage, separate
-from the count of interactive scene poses sharing a source.
-
-On `/gpu`, a `Surface` retains one DOM tree and draws it on its own plane.
-`target` moves that tree between layout parents without remounting it. A
-`/gpu` `SurfaceCanvas` that wraps scrolling content draws a window of the page,
-and Surfaces near that window stay resident ([#86](decisions/canvas-frames.md#86)).
-`SurfaceReveal` brings a section's Surfaces in on one frame
-([#108](decisions/reveal.md#108)), and overlapping Surfaces that cross
-together land together ([#111](decisions/landing.md#111)).
+- Root: [handle and state](../packages/react/src/primitives/surface/surfaceHandle.ts), [declaration](../packages/react/src/primitives/Surface.tsx), [source](../packages/react/src/primitives/surface/surfaceSourceRuntime.ts), [presenter](../packages/react/src/primitives/surface/SurfaceMesh.tsx), [host](../packages/react/src/primitives/surface/surfaceHostRegistry.ts).
+- `/gpu`: [declaration](../packages/react/src/gpu/Surface.tsx), [crossing and resources](../packages/react/src/gpu/surfaceRuntime.ts), [per-frame draw and evidence](../packages/react/src/gpu/surfaceTick.ts), [canvas](../packages/react/src/gpu/SurfaceCanvas.tsx), [host](../packages/react/src/gpu/host.ts).
 
 ## Choose the presentation relationship first
 
-| Intent | Relationship | Entry | Main consequence |
-|---|---|---|---|
-| Move page content into the scene and back | Exclusive | Both | Request `inScene={false}` or `true`; keep the outgoing hold until the protocol accepts the incoming evidence |
-| Show the page and a mesh version together | Twin | Root | Use `useElementCapture` on the native element and render its captured frames; native HTML keeps keyboard and accessibility ownership |
-| Present content only within the scene | Resident | Root | Use `SceneSurface`; keep a real source for content and input |
-| Sample page content in a reflection or another material | Source-only | Root | Use `useElementCapture` or `CaptureContent`; capture readiness is independent of a Surface handoff |
-| Hand content to the scene and let another material draw it | Lent texture | `/gpu` | Pass `textureRef` and `drawInScene={false}`; a color-writing draw that samples the texture proves the lift ([#95](decisions/sampled-surfaces.md#95)) |
-| Use pixels produced by a caller-owned canvas | Frame source | Root, through `/advanced` | Publish complete frames and distinguish upload/draw from presentation |
-
-A resident has no page handoff delay or protocol frame loop. It still needs
-presenter proof for readiness and separate evidence for actual presentation.
-
-Marble Hand illustrates the fourth relationship: native page content supplies
-reflections while a hand and shadow draw over it. Plume keeps native editing
-outside its captured ink. Neither requires turning the visible page into a
-scene-rendered replica. See their contracts in [the lab guide](../apps/lab/README.md).
-
-## Keep the observable facts separate
-
-| Question | Current read or signal | What it does not prove |
+| Intent | Entry | Use |
 |---|---|---|
-| Can this browser capture DOM? | `useCaptureSupport()`, `supportsCapture()` | Permission to act, successful capture, or correct appearance |
-| What did the app request? | `SurfaceStatus.requestedInScene` / `inScene` | Current renderer hold |
-| Which declared presentations hold the content? | `SurfaceStatus.presentation`, `onPresentationChange` | Material quality or correct occlusion |
-| Why is a requested scene not shown? | `SurfaceStatus.reason` (a refusal) or `waitingFor` (a wait that ends on its own) | That the wait will end soon |
-| Have required presenters made eligible first draws? | `SurfaceStatus.sceneReady`; `onReady` on the root entry | That a color-writing frame reached the presentation boundary |
-| How far has motion moved? | `progress`, `onMotionComplete` on the root entry | Presentation proof or completed teardown |
-| Which pixels and boxes belong together? | Paint, frame and presentation receipts; painted size and anchors | That a live layout measurement matches an older texture |
-| Is capture doing work? | `paintStats()` deltas from `/advanced` | Total GPU cost, visual quality, or input correctness |
+| Move page content into the scene and back | Both | A `Surface` with `inScene`. The page keeps the hold until the scene proves its draw |
+| Draw a page element's copy where it stands | `/gpu` | `ElementSurface` ([#124](decisions/element-copy.md#124)) |
+| Show the page and a mesh version together | Root | `useElementCapture` on the element, which keeps its keyboard and accessibility |
+| Show content only in the scene | Root | `SceneSurface` |
+| Use page content in a reflection or another material | Root | `useElementCapture` or `CaptureContent` |
+| Let another material draw a Surface's content | `/gpu` | `textureRef` with `drawInScene={false}` ([#95](decisions/sampled-surfaces.md#95)) |
+| Use pixels from a canvas the app draws | Root, `/advanced` | `FrameSurface`, publishing complete frames |
 
-`SurfaceStatus` reports `requestedInScene`, `presentation`, `sceneReady`,
-`supported`, `engine`, `reason`, `waitingFor`, and `isTransitioning`. The root
-entry reads it with `useSurfaceStatus()`, and `/gpu` delivers it to
-`onStatusChange`. `SurfacePresentation` is
-`page | scene | null`; motion destinations are `page | scene`. Raw progress is
-shared by handles, drivers, and advanced frame reads; an eased read is named
-explicitly. These observations do not expose the private registration ledgers.
-Receipt access depends on the layer. On the root entry, ordinary `Surface` callbacks report
-semantic lifecycle state through `onPresentationChange`, `onReady` and
-`onMotionComplete`; they do not expose paint receipts. `FrameSurface` exposes
-`onFrameDrawn` and `onPresented`. Lower-level DOM sources expose `currentPaint()`
-and `subscribePaint()`. Use the existing painted-size and anchor hooks for
-ordinary DOM-aligned scene work. On `/gpu`, each pass returns a receipt, and
-`surfacePassEvidence.ts` counts it only for the current registration's
-uploaded capture. The public reads are `onPresentationChange` and
-`onStatusChange`; neither `onFrame` nor `textureRef` exposes a receipt.
+## What each signal proves
 
-The evidence chain has five different boundaries:
+| Question | Read | What it does not prove |
+|---|---|---|
+| Can this browser capture DOM? | `useCaptureSupport()`, `supportsCapture()` | That a capture succeeded or looks right |
+| What did the app ask for? | `SurfaceStatus.requestedInScene` | Who holds the content |
+| Who shows the content? | `SurfaceStatus.presentation`, `onPresentationChange` | Material quality or occlusion |
+| Why is it not in the scene? | `reason` (a refusal) or `waitingFor` (a wait that needs no change from the app) | That the wait ends soon |
+| Has every part made its first draw? | `sceneReady`, and `onReady` on the root entry | That color reached the screen |
+| How far has it moved? | `progress`, and `onMotionComplete` on the root entry | Presentation or cleanup |
+| Which pixels and boxes belong together? | Receipts, painted size and anchors ([#136](decisions/anchors.md#136)) | That the live layout matches an older texture |
+| Is capture doing work? | Changes in `paintStats()` | GPU cost, looks or input |
 
-1. The browser lays out the live content.
-2. A successful paint supplies a raster and an immutable paint receipt.
-3. The renderer uploads a particular source generation.
-4. A presenter draws that uploaded generation.
-5. A qualified color-writing presentation meets the transfer requirement.
+A page's content reaches the user in five steps: the browser lays it out, a paint captures it, the renderer uploads that capture, a presenter draws it, and the draw reaches the screen with color. Each step needs its own proof, and a later frame cannot stand in for an earlier one. Only the last step releases the other presenter ([#25](decisions/surface.md#25)), so a warm-up or cube-map draw never does.
 
-On the root entry, anchor measurements form a separate transaction. The binding stamps them
-against a successful paint and commits them when their source and generation
-match the presenter's drawn pixels.
+Read #24 to #27 and #136 in [the decisions](decisions.md) before you change how a hold moves.
 
-A write-free warm-up can establish readiness. A cube-map draw can update a
-reflection. Neither alone releases a native page hold. The root binding can also
-close an offscreen path when a compositor's final output names the contributing
-render targets through `useSurfaceOutput` from `/advanced`. An unrelated screen
-render cannot confirm those targets. The compositor owns their contribution to
-the output; shader discard, depth, and occlusion still need scene evidence.
-The final output mesh stays outside `BundleGroup`. Cached bundle execution
-omits the mesh callbacks needed to confirm each presentation.
+## Where a lesson goes
 
-Read decisions #24–27 and #136 in [the ledger](decisions.md) before changing these seams.
-
-## Agent control and evidence form one loop
-
-For a change, name the desired result, the state owner, the allowed action,
-and the observation that will confirm it. Use a small counterexample to show
-that the observation can fail. Keep the action and proof linked through the
-same target and source lifetime.
-
-For example, changing Plume type size requires new letter shapes and
-paint-matched anchors. A slider value proves the request. Matching native and
-capture styles prove layout agreement. A browser sample of the released ink
-tests the visual result. Reset must preserve the native text. The
-[Plume gate](../instruments/plume/run.mjs) checks these different claims.
-
-An agent should read existing state through public observations or an
-explicit instrument. It must not call private protocol writers to produce a
-desired status. Capability and user authorization remain separate questions.
-
-## Retain the smallest useful lesson
-
-Preserve a failure as a reproducible claim, with its scope and invalidation
-condition. Put the result in the existing owner:
-
-| Finding | Durable home |
+| Finding | Home |
 |---|---|
-| Browser behavior and its conditions | [Platform measurements](platform.md), with a runnable instrument |
-| General coordination law | [Conformance contract](../tests/conformance/README.md) and core implementation |
-| Binding lifecycle behavior, on either entry | Test beside the binding module |
-| HTML limitation | [Authoring rule](authoring.md), linked to the measurement |
-| Scene policy or artistic tuning | Scene or registry, with its local tests and visible checks |
-| Constraint that governs current code | A numbered rule in [the ledger](decisions.md) |
+| Browser behavior and its conditions | [Platform](platform.md), with a script that measures it |
+| A general rule of the core | [Conformance suites](../tests/conformance/README.md) and core |
+| A binding's lifecycle | A test beside its module |
+| A limit on captured HTML | [Authoring](authoring.md), linked to the measurement |
+| Scene behavior or tuning | The scene or registry folder, with its tests |
+| A constraint on current code | A numbered [decision](decisions.md) |
 
-A reusable lesson must help a later agent find the owner, reproduce the claim,
-or avoid a known failure. Update the existing rule before adding another
-summary. Retain dated evidence from older revisions and browsers, but do not
-reuse it as current proof without checking its applicability. Keep raw logs
-and screenshots as scoped artifacts, not mandatory context for every task.
-
-Decisions #32 and #37 also permit removal: tests alone do not justify an
-unused abstraction. Better accumulated knowledge can mean fewer modules and
-less prose to load.
+Change the existing rule before you add another page. An old measurement is not proof for a new browser or revision.

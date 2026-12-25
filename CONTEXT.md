@@ -1,152 +1,73 @@
-# Munari
+# Munari glossary
 
-Munari unifies retained HTML, Three.js scenes, and shaders.
-This glossary names the content, its renderer holds, and the evidence for a
-handoff.
+The terms the docs, code and issues use. Each has one meaning.
 
-## Language
+## Content and ownership
 
-### Content and ownership
+**Retained content**: The live DOM content, with its state and input, which stays the same while another renderer draws it. A captured image is one picture of it.
 
-**Retained content**:
-The live content, state, and interaction that remain meaningful while its
-pixels change renderer. A captured image is one rendering of that content.
-_Avoid_: Rebuilt renderer UI.
+**Surface**: One piece of retained content with a stable identity. It can have named parts. Do not call a mesh, a texture or a canvas a Surface.
 
-**Surface**:
-One logical piece of retained content, with a stable identity and optional
-presentations. A Surface can contain named parts.
-_Avoid_: Mesh, texture, canvas when referring to the whole Surface.
+**Part**: One named source within a Surface, and what draws it. An exclusive Surface hands off all its declared parts together.
 
-**Part**:
-One named source and its presenters within a Surface. The Surface's exclusive
-handoff includes its complete declared part set.
+**Source**: The content that supplies pixels. A source can feed another material without being shown itself.
 
-**Source**:
-The content that supplies pixels to a Surface. A source can serve another
-material without having its own visible presentation.
+**Presentation**: One renderer's version of the content. Having one does not mean the user can see it.
 
-**Presentation**:
-A renderer's representation of the content. Its existence does not establish
-that the user can see it.
+**Presenter**: What draws a Surface's content and reports that it did.
 
-**Presenter**:
-A participant that draws a Surface's content and supplies draw evidence.
+**Page presentation**: The content as ordinary DOM. It owns layout, accessibility, focus and the browser's own input.
 
-**Page presentation**:
-The native DOM representation of retained content. It owns layout,
-accessibility, focus, and the browser's ordinary input path.
+**Scene presentation**: The content drawn in the scene. It owns geometry, material and placement, and does not own the source.
 
-**Scene presentation**:
-A scene representation of retained content. It owns scene geometry, material,
-placement, and its draw evidence; it does not own the source.
+**Scene boundary**: `Surface.Scene`, which keeps a Surface's custom scene children alive through preparation, reversal, return and cleanup. It does not keep the canvas alive.
 
-**Scene boundary**:
-The lifecycle boundary for one Surface's custom scene contribution. It keeps
-that contribution alive through preparation, reversal, return, and cleanup.
-The boundary cannot retain the caller-owned scene host.
+**Canvas host**: The `SurfaceCanvas` that Surfaces share. It outlives any one Surface.
 
-**Scene host**:
-The shared renderer boundary used by Surface presentations. Its lifetime is
-independent of any one Surface or scene contribution, and its owner keeps it
-alive while those resources need it.
+**Renderer hold**: The right to show an exclusive Surface and receive its input at a given moment. A request, progress or readiness is not a hold.
 
-**Renderer hold**:
-The authority to show and receive input for an exclusive Surface at a given
-point in its handoff.
-_Avoid_: Request, progress, or readiness as substitutes for the hold.
+**Destination**: The renderer the app asks for. It differs from the hold while a handoff waits or moves.
 
-**Destination**:
-The renderer endpoint the application requests. It can differ from the
-current hold while the handoff waits for evidence or motion.
+**Handoff**: The move of a hold from one renderer to the other. The outgoing renderer keeps showing the content until the incoming one has proved its draw.
 
-**Handoff**:
-The guarded transfer of a renderer hold. The outgoing renderer retains its
-duty until the incoming path meets the transfer contract.
+**Release**: The end of a presenter's duty to show or receive input. Cleanup and the last clearing draw can come later.
 
-**Release**:
-The end of a presenter's duty to show or receive input for content. Resource
-removal and the final clearing draw can finish after that boundary.
+## Kinds of relationship
 
-### Public relationships
+**Exclusive Surface**: A Surface whose page and scene presentations take turns, with one hold between them.
 
-**Exclusive Surface**:
-A Surface whose page and scene presentations exchange one renderer hold.
+**SceneSurface**: HTML written for a scene, with no place on the page.
 
-**SceneSurface**:
-HTML authored for a scene, with no native page destination. Its captures still
-need preparation and actual draw evidence, but it has no page handoff delay.
+**Element capture**: A copy of a page element, kept beside it, whose picture is a texture for scene code. The copy is made without writing to the element, which stays on the page.
 
-**Element capture**:
-A native element remains in place while its visual state supplies a texture to
-scene code. It is also the way to show native HTML and a scene version together.
-The texture shows a copy of the element that the library keeps beside it,
-built without writing to the element.
+**ElementSurface**: The `/gpu` component that draws such a copy where the element stands. By default it is exclusive: the element keeps its layout but is hidden and inert while the scene draws the copy. With `exclusive={false}` the element stays visible and interactive.
 
-**ElementSurface**:
-The `/gpu` component that draws an element's kept copy in the element's place
-through a material. The element stays on the page, visible and interactive;
-the canvas draws over it. It is not exclusive: no renderer hold moves.
+**Element footprint**: The device pixels an element paints: its border box rounded out to whole device pixels.
 
-**Element footprint**:
-The device pixels an element paints: its border box rounded out to whole
-device pixels. An ElementSurface's plane is the footprint, because the page
-paints an edge that ends partway through a pixel into that whole pixel.
+**Placement refusal**: A status code that says the canvas cannot draw the copy where the page draws the element: `placement-scroll`, `placement-transform` or `placement-effect`.
 
-**Placement refusal**:
-An ElementSurface status code saying the canvas cannot draw the copy where the
-page draws the element: `placement-scroll`, `placement-transform` or
-`placement-effect`.
+**Capture content**: React content written only to be captured, or a detached element. It has frames and readiness, and no hold.
 
-**Capture content**:
-Separately authored React content or a detached element owned by a capture
-identity. A capture has frames and readiness, without a Surface renderer hold.
+**Capture transition**: An app update that waits behind a capture of the content it changes. The canvas draws the cover, the update runs, and the live page shows when the effect ends. No hold moves.
 
-**Capture transition**:
-One app update that waits behind a capture of the content it changes. The page
-keeps the live content; the canvas draws the cover, the update runs, and the
-live page shows when the effect ends. No renderer hold moves.
+**Cover**: The canvas draw of the captured old state, over the element. Its first draw to the screen lets the update run.
 
-**Cover**:
-The canvas draw of a capture of the outgoing state, over the target element. Its
-first draw to the screen releases the transition's update.
+**Page target**: The layout slot where a retained component's page content belongs. It can change without remounting the component.
 
-**Page target**:
-The changing layout slot for a retained HTML component. The component stays at
-one React position; the target ref names where its page content belongs.
+## Evidence and motion
 
-### Evidence and motion
+**Progress**: How far a Surface has moved between page and scene, from 0 to 1. It does not say who holds the content.
 
-**Progress**:
-The amount of a Surface's motion between its page and scene destinations.
-The public raw value is 0..1, shared by handles and drivers. An eased value is
-explicitly named. Neither establishes a renderer hold.
+**Paint generation**: One successful capture of a source. The number means nothing for another source.
 
-**Paint generation**:
-One successful captured version of a source. A generation has meaning with
-its source identity and lifetime, not as a number shared across sources.
+**Paint-matched anchor**: A named region measured in the same paint that supplies its pixels.
 
-**Paint-matched anchor**:
-A named content region measured with the successful paint that supplies its
-pixels. A current layout box beside an older raster is not paint-matched.
+**Loading boundary**: A `<Loading>` element and what it waits for. It has loaded once every entry is complete.
 
-**Loading boundary**:
-A `<Loading>` element and the entries inside it: Surfaces, canvases, app
-waits and nested boundaries. It loads once every entry is complete.
-_Avoid_: Readiness, which covers one Surface's presenters.
+**Readiness**: Every declared part has a presenter that made its first eligible draw. It does not prove that anything reached the screen.
 
-**Readiness**:
-Evidence that the declared parts have presenters and their first eligible
-draws. Readiness alone does not establish screen presentation.
+**Presentation receipt**: Proof that a particular draw met a particular requirement. It says nothing about how the result looks.
 
-**Presentation receipt**:
-Evidence that a draw met a particular presentation requirement. It does not
-prove the visual quality of arbitrary material, occlusion, or scene policy.
+**Perceptual floor**: A measured minimum below which a correct effect cannot be seen or felt.
 
-**Perceptual floor**:
-A measured minimum below which a correct mechanism cannot be seen or felt
-under the stated viewing and gesture conditions.
-
-**Browser gate**:
-A runnable check of a named browser behavior with an explicit failure limit.
-A capability skip is an untested path, not a passing behavior check.
+**Browser gate**: A script that checks one browser behavior against a stated limit. A run that skips has checked nothing.

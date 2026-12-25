@@ -1,63 +1,34 @@
 # Developing munari
 
-## Repo shape
+[AGENTS.md](../AGENTS.md) has the repo layout and the working rules. [decisions.md](decisions.md) has the numbered design rules.
 
-| path | what it is |
-| --- | --- |
-| `packages/core` | the renderer-agnostic core; no dependencies, bundled into the package |
-| `packages/react` | the `@petepetrash/munari` package: React/three components over core |
-| `registry/` | source you copy into your project (nothing published) |
-| `apps/lab` | the demo and development app |
-| `instruments/` | browser probes and CI gates |
-| `tests/conformance/` | the test suites that define core's behavior |
-
-Dependencies point one way: apps depend on `packages/react`, which
-depends on `packages/core`. `tests/boundary.test.ts` checks the actual
-imports.
-
-See [AGENTS.md](../AGENTS.md) for the working rules, [docs/decisions.md](decisions.md)
-for the numbered design decisions, [docs/platform.md](platform.md) for what
-the platform is measured to do, [docs/authoring.md](authoring.md) for how
-to write markup a Surface can draw, and [docs/focus.md](focus.md) for the
-focus and spatial-navigation contract.
-
-## Development
+You need Node 24, npm 11 and Chrome 157 or later.
 
 ```sh
 npm ci
-npm run lab              # Vite + a compatible local Chrome
-npm run dev              # Vite only
+npm run lab         # Vite, and a separate Chrome that opens the lab
+npm run dev         # Vite only
 npm run typecheck
 npm test
 npm run lint
-npm run gate:idle-zero   # browser gate: idle Surfaces cost 0 paints/s
+npm run knip        # unused files
 ```
 
-[package.json](../package.json) lists available gate commands;
-[the CI workflows](https://github.com/petekp/munari/blob/main/.github/workflows) select the gates run on each push.
-[The instrument guide](../instruments/README.md) gives each check's scope and
-limits. Run GPU gates in series. A capability skip is not a passing behavior
-check; use `STRICT_CAPABILITY=1` where HTML-in-canvas must be present.
+`npm run lab` stops the server when that Chrome quits. `CHROME_PATH` picks another Chrome.
 
-The repo uses Node 24 and npm 11. The local launcher (`npm run lab`) starts Vite, opens an
-isolated Chrome, and stops the server when you close that Chrome window.
-Set `CHROME_PATH` if Chrome is installed somewhere unusual. The launcher still
-passes `--enable-features=CanvasDrawElement`; Chrome 157 and later do not need
-that flag. To use your existing browser, run `npm run dev` to start only Vite,
-then open its URL in Chrome 157 or later.
+[probes.md](../instruments/probes.md) lists the browser checks. Run them one at a time. [The instruments guide](../instruments/README.md) explains gates, probes and skips. The [workflows](https://github.com/petekp/munari/blob/main/.github/workflows) choose what CI runs on a pull request and on `main`.
 
-`npm run build` stages the package with core bundled in and peers left
-external. The staged package includes the canonical root README, license,
-changelog, `llms.txt`, and Munari skill. To use a checkout's API in another
-project, run the build and install the staged `packages/react/dist` directory
-in that project.
+## Use a checkout in another project
 
-Releases publish from CI. Set both packages' `version` to the release, land
-that on main, and push a `v<version>` tag on that commit once its
-required checks are green. `.github/workflows/release.yml` checks the tag,
-the versions and the checks, builds, and publishes `@petepetrash/munari` and
-`@petepetrash/munari-cli` with provenance through npm trusted publishing. To
-inspect what it will publish, run:
+`npm run build` stages the packages in `packages/react/dist` and `packages/cli/dist`. Install `packages/react/dist` in that project.
+
+## Release
+
+1. Set the `version` of both packages, and update the version in `llms.txt` and in the docs' release links. `tests/docsIntegrity.test.ts` checks them.
+2. Land that on `main` and wait for its required checks.
+3. Push a `v<version>` tag on that commit.
+
+`.github/workflows/release.yml` checks the tag, the versions and the checks. Then it builds, and publishes `@petepetrash/munari` and `@petepetrash/munari-cli` with provenance through npm trusted publishing. To see what it would publish:
 
 ```sh
 npm run build

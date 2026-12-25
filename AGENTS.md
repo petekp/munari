@@ -1,7 +1,7 @@
 # munari — working rules
 
-Munari combines retained HTML, Three.js scenes, and shaders through Chrome's
-HTML-in-canvas capability. The DOM owns content and interaction; the binding
+Munari draws retained HTML with shaders, in Three.js scenes or directly in
+WebGPU. It captures the HTML with Chrome's HTML-in-canvas or with snapDOM. The DOM owns content and interaction; the binding
 coordinates which renderer displays it. A handoff must preserve the original
 content, its input state, and the evidence for each displayed frame.
 
@@ -59,11 +59,11 @@ four bars:
 - `packages/cli` (`@petepetrash/munari-cli`) — the second published
   package: the `munari` registry CLI and the ahead-of-time compiler for
   `/gpu` Material Manifests.
-- `registry/` — copyable behaviors (shadcn model, nothing published):
-  tuned constants and perceptual-floor tests travel with the code.
+- `registry/` — copyable behaviors (shadcn model; `packages/cli` ships
+  copies of the cataloged ones): tuned constants and perceptual-floor tests travel with the code.
 - `apps/lab` — a consumer. Imports **only** the published entries
   `@petepetrash/munari` (curated), `@petepetrash/munari/advanced`
-  (the whole kernel, plus `FrameSurface`), `@petepetrash/munari/gpu`,
+  (the whole kernel and the lower-level renderer APIs), `@petepetrash/munari/gpu`,
   `@petepetrash/munari/snapdom`, `@petepetrash/munari/style.css` and
   `@petepetrash/munari-cli/author`, exactly as an outside
   project would. When a scene wants something unexported, export it —
@@ -75,8 +75,8 @@ four bars:
 - `tools/oxlint/` — the local lint plugins, one folder each, that
   `npm run lint` enforces as hard errors.
 
-`tests/boundary.test.ts` enforces every seam above. Each area's README
-carries its local rules; `docs/README.md` indexes what is canon.
+`tests/boundary.test.ts` enforces the import seams above. An area with its own
+rules keeps them in its README; `docs/README.md` indexes what is canon.
 
 ## Performance and weight
 
@@ -271,4 +271,5 @@ the build) while a stray publish at the root can't ship raw source.
 - `registry/` is not a workspace — it typechecks through its own
   tsconfig (a deliberately different dialect; its comment says why).
 - `.claude/` is gitignored: nothing placed there reaches another
-  clone. Tracked agent guidance is this file and the per-area READMEs.
+  clone. Tracked agent guidance is this file, the per-area READMEs, and the
+  skills in `.agents/skills/munari/` and `packages/cli/`, which ship with the packages.
