@@ -19,6 +19,7 @@ import {
   fisheyeScale,
   fisheyeSlope,
 } from '../fisheye/fisheyeLaw'
+import { lensAttributes, type LensAttributes } from '../fisheye/fisheyeLensAttributes'
 import { fisheyeLensManifest } from './materials/fisheyeLens.material.gen'
 
 export const FISHEYE_SIZE: readonly [number, number] = [360, 652]
@@ -68,8 +69,7 @@ export function FisheyePanel({ canvasId, onPresChange, focusRowRef, focusPinnedR
   const [filter, setFilter] = useState('')
   const [clickedRow, setClickedRow] = useState<number | null>(null)
   const [doneClicks, setDoneClicks] = useState(0)
-  const slopeRef = useRef<Float32Array<ArrayBuffer> | null>(null)
-  const lensRef = useRef<Float32Array<ArrayBuffer> | null>(null)
+  const lensRef = useRef<LensAttributes | null>(null)
 
   const filtered = useMemo(() => {
     const q = filter.trim().toLowerCase()
@@ -102,15 +102,7 @@ export function FisheyePanel({ canvasId, onPresChange, focusRowRef, focusPinnedR
       const amp = ampSpring.get().value
       fisheyeRef.current = { pose: ctx.basePose, focusDomY, amp, focusRow: activeRow, resting: !fActive && !aActive }
 
-      const vCount = ctx.geometry.vertexCount
-      let slopes = slopeRef.current
-      let lenses = lensRef.current
-      if (!slopes || !lenses || slopes.length !== vCount) {
-        slopes = new Float32Array(vCount)
-        lenses = new Float32Array(vCount)
-        slopeRef.current = slopes
-        lensRef.current = lenses
-      }
+      const { slopes, lenses } = lensAttributes(lensRef, ctx.geometry.vertexCount)
       const [w, h] = FISHEYE_SIZE
       // deform() visits a row's vertices in turn, so the terms that depend
       // on the row alone are computed once per row.

@@ -218,9 +218,6 @@ function WorkPanel({
     }
   })
 
-  const onHandleMove = (e: ThreeEvent<PointerEvent>) =>
-    moveHandle(e.nativeEvent.clientX, e.nativeEvent.clientY)
-
   return (
     <group
       position={slot.position}
@@ -274,8 +271,6 @@ function WorkPanel({
         <mesh
           position={[0, H3 / 2 + 0.09, 0]}
           onPointerDown={onHandleDown}
-          onPointerMove={onHandleMove}
-          onPointerUp={finishHandle}
           onPointerOver={() => {
             setHover(true)
             document.body.style.cursor = 'grab'

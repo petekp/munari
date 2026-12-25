@@ -246,10 +246,6 @@ function useTarget(
   return target
 }
 
-const tmpInvProjView = new THREE.Matrix4()
-const tmpProjView = new THREE.Matrix4()
-const tmpPanelInv = new THREE.Matrix4()
-const tmpRot = new THREE.Matrix3()
 const tmpPos = new THREE.Vector3()
 
 /** Fills the ripple uniform slots newest-first and returns how many it used.
@@ -472,10 +468,8 @@ export function GlassSdfCompositor({
     panels.sort((a, b) => a.depth - b.depth)
 
     const u = values
-    tmpProjView.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)
-    tmpInvProjView.multiplyMatrices(camera.matrixWorld, camera.projectionMatrixInverse)
-    u.projView.value.copy(tmpProjView)
-    u.invProjView.value.copy(tmpInvProjView)
+    u.projView.value.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)
+    u.invProjView.value.multiplyMatrices(camera.matrixWorld, camera.projectionMatrixInverse)
     u.view.value.copy(camera.matrixWorldInverse)
     u.camPos.value.setFromMatrixPosition(camera.matrixWorld)
     // SAFETY: the depth reconstruction below is perspective math — it is
@@ -494,10 +488,8 @@ export function GlassSdfCompositor({
     const sampledFrames: GlassSample[] = []
     for (const p of panels) {
       const g = p.group.current!
-      tmpPanelInv.copy(g.matrixWorld).invert()
-      tmpRot.setFromMatrix4(g.matrixWorld)
-      u.panelInv.value.copy(tmpPanelInv)
-      u.panelRot.value.copy(tmpRot)
+      u.panelInv.value.copy(g.matrixWorld).invert()
+      u.panelRot.value.setFromMatrix4(g.matrixWorld)
       u.half.value.copy(p.half)
       u.hasBase.value = p.hasBase ? 1 : 0
       u.inkRect.value.copy(p.inkRect)

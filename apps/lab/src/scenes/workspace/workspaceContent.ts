@@ -319,6 +319,19 @@ function emailPanel(): PanelSpec {
   }
 }
 
+/** One button of `group` stays selected: the last one pressed. Returns the removal. */
+function pickOne(group: HTMLElement, choice: string): () => void {
+  const pick = (e: Event) => {
+    if (!(e.target instanceof Element)) return
+    const btn = e.target.closest(choice)
+    if (!btn) return
+    group.querySelectorAll(choice).forEach((b) => b.removeAttribute('data-selected'))
+    btn.setAttribute('data-selected', '1')
+  }
+  group.addEventListener('click', pick)
+  return () => group.removeEventListener('click', pick)
+}
+
 function deployPanel(): PanelSpec {
   const body = `
     <div class="row" data-envs>
@@ -337,13 +350,6 @@ function deployPanel(): PanelSpec {
       const status = root.querySelector<HTMLElement>('[data-deploy-status]')!
       const ver = root.querySelector<HTMLInputElement>('[data-ver]')!
       let timer = 0
-      const onEnv = (e: Event) => {
-        if (!(e.target instanceof Element)) return
-        const btn = e.target.closest('[data-env]')
-        if (!btn) return
-        root.querySelectorAll('[data-env]').forEach((b) => b.removeAttribute('data-selected'))
-        btn.setAttribute('data-selected', '1')
-      }
       const onDeploy = () => {
         const env = root.querySelector('[data-env][data-selected]')!.getAttribute('data-env')
         status.textContent = `deploying v${ver.value} → ${env}…`
@@ -357,10 +363,10 @@ function deployPanel(): PanelSpec {
       }
       const envs = root.querySelector<HTMLElement>('[data-envs]')!
       const deploy = root.querySelector<HTMLElement>('[data-deploy]')!
-      envs.addEventListener('click', onEnv)
+      const releaseEnvs = pickOne(envs, '[data-env]')
       deploy.addEventListener('click', onDeploy)
       return () => {
-        envs.removeEventListener('click', onEnv)
+        releaseEnvs()
         deploy.removeEventListener('click', onDeploy)
         window.clearTimeout(timer)
       }
@@ -391,15 +397,7 @@ function synthPanel(): PanelSpec {
     dial: { label: 'Cutoff', detents: 8, initialDetent: 3, values: CUTOFFS },
     feed: (root) => {
       const waves = root.querySelector<HTMLElement>('[data-waves]')!
-      const onWave = (e: Event) => {
-        if (!(e.target instanceof Element)) return
-        const btn = e.target.closest('[data-wave]')
-        if (!btn) return
-        root.querySelectorAll('[data-wave]').forEach((b) => b.removeAttribute('data-selected'))
-        btn.setAttribute('data-selected', '1')
-      }
-      waves.addEventListener('click', onWave)
-      return () => waves.removeEventListener('click', onWave)
+      return pickOne(waves, '[data-wave]')
     },
   }
 }

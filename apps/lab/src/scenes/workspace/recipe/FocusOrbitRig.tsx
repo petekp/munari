@@ -60,6 +60,20 @@ interface OrbitLike extends OrbitLimits, THREE.EventDispatcher<OrbitEvents> {
   update: () => void
 }
 
+/** The rendered view's direction, as a new vector the caller may rotate, and
+ *  its distance held to the controls' limits. controls.target carries the LIVE
+ *  aim even mid-tween (the frame loop syncs it every frame), so a fast Tab
+ *  re-aims from the rendered view, and the radius clamp guards mid-flight
+ *  distances the lerp path can produce. */
+function liveAim(controls: OrbitLike, camPos: THREE.Vector3) {
+  const dist = THREE.MathUtils.clamp(
+    controls.target.distanceTo(camPos),
+    controls.minDistance ?? 0,
+    controls.maxDistance ?? Infinity,
+  )
+  return { d: controls.target.clone().sub(camPos).normalize(), dist }
+}
+
 export type MotionMode = 'animated' | 'instant' | 'auto'
 
 export interface FocusRigApi {
@@ -285,15 +299,7 @@ export function FocusOrbitRig({
     if (!(camera instanceof THREE.PerspectiveCamera)) return
     const camPos = camera.position
     const panelPos = new THREE.Vector3().setFromMatrixPosition(req.object.matrixWorld)
-    // controls.target carries the LIVE aim even mid-tween (useFrame syncs it
-    // every frame), so a fast Tab re-aims from the rendered view, and the
-    // radius clamp guards mid-flight distances the lerp path can produce.
-    const dist = THREE.MathUtils.clamp(
-      controls.target.distanceTo(camPos),
-      controls.minDistance ?? 0,
-      controls.maxDistance ?? Infinity,
-    )
-    const d = controls.target.clone().sub(camPos).normalize()
+    const { d, dist } = liveAim(controls, camPos)
     const dStar = panelPos.clone().sub(camPos).normalize()
     const fovRad = THREE.MathUtils.degToRad(camera.fov)
     const hFov = Math.atan(Math.tan(fovRad / 2) * (req.viewport.w / req.viewport.h))
@@ -332,12 +338,7 @@ export function FocusOrbitRig({
     nudge: ({ dir }) => {
       if (!controls) return
       const camPos = camera.position
-      const dist = THREE.MathUtils.clamp(
-        controls.target.distanceTo(camPos),
-        controls.minDistance ?? 0,
-        controls.maxDistance ?? Infinity,
-      )
-      const d = controls.target.clone().sub(camPos).normalize()
+      const { d, dist } = liveAim(controls, camPos)
       if (dir === 'left' || dir === 'right') {
         // Positive yaw about +Y turns the view leftward (counter-clockwise
         // seen from above).

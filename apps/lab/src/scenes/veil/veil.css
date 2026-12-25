@@ -84,13 +84,6 @@
   color: var(--ink);
 }
 
-.veil-article a {
-  color: var(--ink);
-  text-decoration: underline;
-  text-decoration-color: var(--signal);
-  text-underline-offset: 2px;
-}
-
 /* A specimen block: hard edges, fine hairlines, tabular figures — the
  * content that shows a bad blur first, placed where the band will
  * catch it as it scrolls. */

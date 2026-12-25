@@ -26,6 +26,7 @@ import {
   fisheyeSource,
 } from './fisheyeLaw'
 import { fisheyeLensManifest } from '../gpu-studio/materials/fisheyeLens.material.gen'
+import { lensAttributes, type LensAttributes } from './fisheyeLensAttributes'
 import './fisheye.css'
 
 const CANVAS_ID = 'munari-fisheye'
@@ -198,8 +199,7 @@ export function FisheyeApp() {
   const clicks = useRef<FisheyeClickRecord[]>([])
   const acts = useRef<FisheyeActRecord[]>([])
   const presRef = useRef<SurfacePresentation>('page')
-  const slopeRef = useRef<Float32Array<ArrayBuffer> | null>(null)
-  const lensRef = useRef<Float32Array<ArrayBuffer> | null>(null)
+  const lensRef = useRef<LensAttributes | null>(null)
 
   useEffect(() => {
     const move = (e: PointerEvent) => {
@@ -310,15 +310,7 @@ export function FisheyeApp() {
       if (Math.abs(d.amp - d.ampTarget) < 1e-3) d.amp = d.ampTarget
     }
 
-    const vCount = ctx.geometry.vertexCount
-    let slopes = slopeRef.current
-    let lenses = lensRef.current
-    if (!slopes || !lenses || slopes.length !== vCount) {
-      slopes = new Float32Array(vCount)
-      lenses = new Float32Array(vCount)
-      slopeRef.current = slopes
-      lensRef.current = lenses
-    }
+    const { slopes, lenses } = lensAttributes(lensRef, ctx.geometry.vertexCount)
 
     const P = FISHEYE_DEFAULTS
     // deform() visits a row's vertices in turn, so the terms that depend

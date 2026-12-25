@@ -2,20 +2,6 @@
 
 import type { CanvasViewport, SurfacePose } from '@petepetrash/munari/gpu'
 
-export function domMatchPose(rect: DOMRect, viewport: CanvasViewport): SurfacePose {
-  return {
-    x: rect.left - viewport.left + rect.width / 2 - viewport.width / 2,
-    y: viewport.height / 2 - (rect.top - viewport.top + rect.height / 2),
-    z: 0,
-    rx: 0,
-    ry: 0,
-    rz: 0,
-    sx: 1,
-    sy: 1,
-    sz: 1,
-  }
-}
-
 export interface ScreenPoint {
   readonly x: number
   readonly y: number

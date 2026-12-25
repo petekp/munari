@@ -38,7 +38,6 @@ export function GeniePanel({ canvasId, onPresChange, debugRef, toggleRef }: Geni
   const [minimized, setMinimized] = useState(false)
   const [note, setNote] = useState('Funnel stays live DOM')
   const [pinned, setPinned] = useState(true)
-  const deskRef = useRef<HTMLDivElement>(null)
   const dockRef = useRef<HTMLButtonElement>(null)
   const spring = useMemo(() => createSpring(0, GENIE_SPRING), [])
   const progressRef = useRef(0)
@@ -132,7 +131,7 @@ export function GeniePanel({ canvasId, onPresChange, debugRef, toggleRef }: Geni
         <span data-testid="genie-state">{minimized ? 'minimized' : 'open'}</span>
       </div>
 
-      <div ref={deskRef} className="gpu-genie-desk">
+      <div className="gpu-genie-desk">
         <Surface
           canvasId={canvasId}
           inScene

@@ -14,7 +14,7 @@ import {
   type SurfaceFrameContext,
 } from '@petepetrash/munari/gpu'
 import { veilBandManifest, type VeilBandUniforms } from './veilBand.material.gen'
-import { VEIL_DEFAULTS, veilReturn, veilStrip } from './veilLaw'
+import { VEIL_DEFAULTS, veilReturn } from './veilLaw'
 import './veil.css'
 
 const CANVAS_ID = 'veil'
@@ -190,7 +190,6 @@ export function VeilApp() {
         band: [0, BAND_H, VEIL_DEFAULTS.maxRadius, VEIL_DEFAULTS.curve],
         params: [ty, dpr, VEIL_DEFAULTS.fade, gate],
       })
-      void veilStrip
       return performance.now() - lastScrollRef.current < GLIDE_MS || gate < 1
     },
     [syncSlabTransform],
