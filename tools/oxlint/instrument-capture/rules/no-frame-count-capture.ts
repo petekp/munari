@@ -1,6 +1,7 @@
 import { defineRule } from "@oxlint/plugins";
-import type { ESTree, Scope, SourceCode, Variable } from "@oxlint/plugins";
+import type { ESTree, SourceCode, Variable } from "@oxlint/plugins";
 
+import { resolveVariable } from "../../shared/scope.ts";
 import { methodName } from "../shared/browser-call.ts";
 
 // A counter named for frames: frames, drawFrames, captureFrames. A singular
@@ -63,14 +64,6 @@ function gatesControlFlow(node: AnyNode): boolean {
     child = ancestor;
   }
   return false;
-}
-
-function resolveVariable(sourceCode: SourceCode, identifier: ESTree.IdentifierReference): Variable | null {
-  for (let scope: Scope | null = sourceCode.getScope(identifier); scope !== null; scope = scope.upper) {
-    const variable = scope.set.get(identifier.name);
-    if (variable !== undefined) return variable;
-  }
-  return null;
 }
 
 /** Whether `node` is a fixed number: a numeric literal, or a `const` bound to one. */

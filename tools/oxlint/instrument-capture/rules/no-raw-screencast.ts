@@ -1,7 +1,6 @@
-import { existsSync, realpathSync } from "node:fs";
-import path from "node:path";
-
 import { defineRule } from "@oxlint/plugins";
+
+import { repoRelativePath } from "../../shared/paths.ts";
 
 const VERIFIED_RECORDER = "the verified recorder itself";
 
@@ -10,14 +9,6 @@ export const RAW_SCREENCAST_ALLOWED: ReadonlyMap<string, string> = new Map([
   ["instruments/screencastRecording.ts", VERIFIED_RECORDER],
   ["instruments/light-opening/run.mjs", "records a loading page, where the clock strip cannot be trusted yet"],
 ]);
-
-// npm run lint runs oxlint from the repo root. Both paths are resolved, because
-// macOS reports a temporary file under /var and the working directory under /private/var.
-function repoRelativePath(filename: string): string {
-  if (!path.isAbsolute(filename)) return filename.replaceAll("\\", "/");
-  const real = existsSync(filename) ? realpathSync(filename) : filename;
-  return path.relative(realpathSync(process.cwd()), real).replaceAll("\\", "/");
-}
 
 function namesScreencastStart(argument: unknown): boolean {
   if (typeof argument !== "object" || argument === null || !("type" in argument)) return false;

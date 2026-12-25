@@ -51,9 +51,7 @@ object; there is no `"off"` entry.
   dynamic dispatch behind a named interface.
 - **`no-runtime-typeof`**: every `typeof` expression. A `typeof`
   check narrows a value without establishing what it is; parse input
-  where it enters the program, then branch on the parsed value. (The
-  rule has an opt-in escape for user-defined type guards; this repo
-  does not enable it.)
+  where it enters the program, then branch on the parsed value.
 - **`no-unknown-parameters`**: a parameter resolving to `unknown`
   (directly, via a union member, or through a top-level alias). Accept a
   named type; run the parser before the call. Carve-out: a parameter

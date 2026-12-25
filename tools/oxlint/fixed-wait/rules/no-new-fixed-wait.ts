@@ -1,11 +1,13 @@
 // The fixed-wait rule — a new sleep, or a new wait for a set number of frames,
 // fails lint in a browser check.
 
-import { existsSync, readFileSync, realpathSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import path from "node:path";
 
 import { defineRule } from "@oxlint/plugins";
 import type { ESTree } from "@oxlint/plugins";
+
+import { repoRelativePath } from "../../shared/paths.ts";
 
 type AnyNode = ESTree.Node;
 type CallNode = ESTree.CallExpression;
@@ -27,12 +29,6 @@ const WAIT_NAMES = new Set(["sleep", "delay", "frames", "nextFrame", "nextPaint"
 const POLL_REACH = 2;
 
 const HOLD_COMMENT = /^\s*fixed-wait:(.*)$/s;
-
-function repoRelativePath(filename: string): string {
-  if (!path.isAbsolute(filename)) return filename.replaceAll("\\", "/");
-  const real = existsSync(filename) ? realpathSync(filename) : filename;
-  return path.relative(realpathSync(process.cwd()), real).replaceAll("\\", "/");
-}
 
 function isFunction(node: AnyNode): node is FunctionNode {
   return node.type === "FunctionDeclaration" || node.type === "FunctionExpression" || node.type === "ArrowFunctionExpression";

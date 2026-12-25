@@ -247,8 +247,7 @@ function lineNumberAt(source, index) {
 	return source.slice(0, index).split('\n').length
 }
 
-export function findContainCalls(content) {
-	const stripped = stripCodeComments(content)
+function findContainCalls(stripped) {
 	const calls = []
 	for (const [kind, pattern] of [
 		['absent', absenceMatcherPattern],
