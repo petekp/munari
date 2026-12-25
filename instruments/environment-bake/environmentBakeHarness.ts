@@ -13,7 +13,7 @@
 import * as THREE from 'three'
 import { MeshStandardNodeMaterial, WebGPURenderer } from 'three/webgpu'
 
-export const SIZE = 128
+const SIZE = 128
 
 export interface EnvironmentBakeRecord {
   mode: string
@@ -31,7 +31,6 @@ declare global {
     __envPipelines: { kind: 'blocking' | 'async'; frame: number; label?: string }[]
     __envFrame: number
     __envPipelinesBuilding: number
-    __envLastPipelineSettled: number
     __environmentBake: EnvironmentBakeRecord
   }
 }

@@ -65,14 +65,13 @@ function room(): Room {
   return { scene, mover: mixed, unseen }
 }
 
-function solidCube(color: ColorName): THREE.CubeTexture {
-  const [r, g, b] = COLORS[color]
-  const faces = Array.from({ length: 6 }, () => {
+function colorCube(faceStyles: readonly string[]): THREE.CubeTexture {
+  const faces = faceStyles.map((style) => {
     const canvas = document.createElement('canvas')
     canvas.width = canvas.height = 4
     const context = canvas.getContext('2d')
     if (!context) throw new Error('2d context unavailable')
-    context.fillStyle = `rgb(${r}, ${g}, ${b})`
+    context.fillStyle = style
     context.fillRect(0, 0, 4, 4)
     return canvas
   })
@@ -80,6 +79,11 @@ function solidCube(color: ColorName): THREE.CubeTexture {
   cube.colorSpace = THREE.SRGBColorSpace
   cube.needsUpdate = true
   return cube
+}
+
+function solidCube(color: ColorName): THREE.CubeTexture {
+  const [r, g, b] = COLORS[color]
+  return colorCube(Array.from({ length: 6 }, () => `rgb(${r}, ${g}, ${b})`))
 }
 
 export function Pipelines({ record, variant, loaded }: { record: EnvironmentBakeRecord; variant: string; loaded: () => number | null }) {
@@ -162,19 +166,7 @@ const REFLECTS_POSITIVE_X: readonly [number, number] = [77, 64]
 const REFLECTS_NEGATIVE_X: readonly [number, number] = [51, 64]
 
 function sidedCube(): THREE.CubeTexture {
-  const faces = ['#ff0000', '#00ff00', '#000000', '#000000', '#000000', '#000000'].map((color) => {
-    const canvas = document.createElement('canvas')
-    canvas.width = canvas.height = 4
-    const context = canvas.getContext('2d')
-    if (!context) throw new Error('2d context unavailable')
-    context.fillStyle = color
-    context.fillRect(0, 0, 4, 4)
-    return canvas
-  })
-  const cube = new THREE.CubeTexture(faces)
-  cube.colorSpace = THREE.SRGBColorSpace
-  cube.needsUpdate = true
-  return cube
+  return colorCube(['#ff0000', '#00ff00', '#000000', '#000000', '#000000', '#000000'])
 }
 
 function sidedRoom(): THREE.Scene {

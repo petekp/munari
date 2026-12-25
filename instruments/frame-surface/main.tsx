@@ -16,7 +16,7 @@
 // each hold period under a fresh surface epoch, with no stale receipt and
 // no clear or wrong-color frame in between, and no receipt after B8 when
 // another renderer uploads its texture (./README.md has the full claim list).
-import { useCallback, useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react'
+import { useCallback, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react'
 import { createRoot } from 'react-dom/client'
 import { useFrame, useThree } from '@react-three/fiber'
 import * as THREE from 'three'
@@ -435,19 +435,9 @@ function scheduleResult(): void {
           entry.receiptRgbError !== null &&
           entry.receiptRgbError <= 1,
       )
-      const expectedGenerations = [0, 2, 0, 2, 4, 6, 8]
-      const expectedSourceIds = [
-        firstSourceId,
-        firstSourceId,
-        secondSourceId,
-        secondSourceId,
-        secondSourceId,
-        secondSourceId,
-        secondSourceId,
-      ]
       const traceMatches =
-        sameTrace(generations, expectedGenerations) &&
-        sameTrace(receiptSourceIds, expectedSourceIds)
+        sameTrace(generations, EXPECTED_RECEIPTS.map((expected) => expected.generation)) &&
+        sameTrace(receiptSourceIds, EXPECTED_RECEIPTS.map((expected) => expected.sourceId))
 
       settled = true
       const evidence = {
@@ -955,110 +945,58 @@ window.__frameSurfaceGate = {
   }),
 }
 
+function GateCanvas({ id, toneMapping, children }: { id: string; toneMapping?: THREE.ToneMapping | undefined; children: ReactNode }) {
+  return (
+    <SurfaceCanvas
+      id={id}
+      frameloop="demand"
+      dpr={1}
+      orthographic
+      camera={{
+        position: [0, 0, 1],
+        left: -2,
+        right: 2,
+        top: 0.5,
+        bottom: -0.5,
+        near: 0.1,
+        far: 10,
+      }}
+      softwareRendering="allow"
+      gl={{ alpha: false, antialias: false, forceWebGL: requestedBackend === 'webgl2' }}
+      onCreated={({ gl }) => {
+        gl.outputColorSpace = THREE.SRGBColorSpace
+        gl.setClearColor(0x000000, 1)
+        if (toneMapping !== undefined) gl.toneMapping = toneMapping
+      }}
+    >
+      {children}
+    </SurfaceCanvas>
+  )
+}
+
 createRoot(document.getElementById('root')!).render(
   <div id="stages">
     <div id="presentation-stage">
-      <SurfaceCanvas
-        id="presentation"
-        frameloop="demand"
-        dpr={1}
-        orthographic
-        camera={{
-          position: [0, 0, 1],
-          left: -2,
-          right: 2,
-          top: 0.5,
-          bottom: -0.5,
-          near: 0.1,
-          far: 10,
-        }}
-        softwareRendering="allow"
-        gl={{ alpha: false, antialias: false, forceWebGL: requestedBackend === 'webgl2' }}
-        onCreated={({ gl }) => {
-          gl.outputColorSpace = THREE.SRGBColorSpace
-          gl.setClearColor(0x000000, 1)
-        }}
-      >
+      <GateCanvas id="presentation">
         <PresentationFenceScene />
-      </SurfaceCanvas>
+      </GateCanvas>
     </div>
     <div id="tainted-stage">
-      <SurfaceCanvas
-        id="tainted"
-        frameloop="demand"
-        dpr={1}
-        orthographic
-        camera={{
-          position: [0, 0, 1],
-          left: -2,
-          right: 2,
-          top: 0.5,
-          bottom: -0.5,
-          near: 0.1,
-          far: 10,
-        }}
-        softwareRendering="allow"
-        gl={{ alpha: false, antialias: false, forceWebGL: requestedBackend === 'webgl2' }}
-        onCreated={({ gl }) => {
-          gl.outputColorSpace = THREE.SRGBColorSpace
-          gl.setClearColor(0x000000, 1)
-        }}
-      >
+      <GateCanvas id="tainted">
         <SampleAfterRender />
         <TaintedSourceScene onComplete={completeTaintedSource} />
-      </SurfaceCanvas>
+      </GateCanvas>
     </div>
     <div id="resize-stage">
-      <SurfaceCanvas
-        id="resize"
-        frameloop="demand"
-        dpr={1}
-        orthographic
-        camera={{
-          position: [0, 0, 1],
-          left: -2,
-          right: 2,
-          top: 0.5,
-          bottom: -0.5,
-          near: 0.1,
-          far: 10,
-        }}
-        softwareRendering="allow"
-        gl={{ alpha: false, antialias: false, forceWebGL: requestedBackend === 'webgl2' }}
-        onCreated={({ gl }) => {
-          gl.outputColorSpace = THREE.SRGBColorSpace
-          gl.setClearColor(0x000000, 1)
-        }}
-      >
+      <GateCanvas id="resize">
         <SampleAfterRender />
         <BackingStoreResizeScene />
-      </SurfaceCanvas>
+      </GateCanvas>
     </div>
     <div id="stage">
-      <SurfaceCanvas
-        id="main"
-        frameloop="demand"
-        dpr={1}
-        orthographic
-        camera={{
-          position: [0, 0, 1],
-          left: -2,
-          right: 2,
-          top: 0.5,
-          bottom: -0.5,
-          near: 0.1,
-          far: 10,
-        }}
-        softwareRendering="allow"
-        gl={{ alpha: false, antialias: false, forceWebGL: requestedBackend === 'webgl2' }}
-        onCreated={({ gl }) => {
-          gl.outputColorSpace = THREE.SRGBColorSpace
-          gl.setClearColor(0x000000, 1)
-          if (rendererToneMappingFault) gl.toneMapping = THREE.ACESFilmicToneMapping
-        }}
-      >
+      <GateCanvas id="main" toneMapping={rendererToneMappingFault ? THREE.ACESFilmicToneMapping : undefined}>
         <GateScene />
-      </SurfaceCanvas>
+      </GateCanvas>
     </div>
   </div>,
 )

@@ -9,6 +9,8 @@ import * as THREE from 'three'
 import { Loading, SurfaceCanvas } from '@petepetrash/munari'
 import { FrameSurface, createCanvasFrameSource, useSurfaceOutput, type PresentationReceipt, type PresentationRequirement } from '@petepetrash/munari/advanced'
 
+import { backendOf } from './frameSurfaceHelpers'
+
 const query = new URLSearchParams(location.search)
 const mode = query.get('mode') ?? 'direct'
 const requestedBackend = query.get('backend') ?? 'webgpu'
@@ -159,8 +161,7 @@ function Scene() {
   }, [target, output])
   useFrame(({ gl, scene, camera }) => {
     if (!(gl instanceof WebGPURenderer)) throw new Error('SurfaceCanvas did not supply WebGPURenderer')
-    if ('isWebGPUBackend' in gl.backend && gl.backend.isWebGPUBackend === true) backend = 'webgpu'
-    else if ('isWebGLBackend' in gl.backend && gl.backend.isWebGLBackend === true) backend = 'webgl2'
+    backend = backendOf(gl) ?? backend
     if (samples.length >= 4) return
     frames++
     if (!armed) {

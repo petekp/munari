@@ -17,14 +17,10 @@
     }
     const background = GPUDevice.prototype.createRenderPipelineAsync
     window.__envPipelinesBuilding = 0
-    window.__envLastPipelineSettled = -1
     GPUDevice.prototype.createRenderPipelineAsync = function (descriptor) {
       window.__envPipelines.push({ kind: 'async', frame: window.__envFrame, label: descriptor.label })
       window.__envPipelinesBuilding++
-      const settle = () => {
-        window.__envPipelinesBuilding--
-        window.__envLastPipelineSettled = performance.now()
-      }
+      const settle = () => { window.__envPipelinesBuilding-- }
       const built = background.call(this, descriptor)
       built.then(settle, settle)
       return built

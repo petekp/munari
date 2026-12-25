@@ -26,6 +26,8 @@ import { WebGPURenderer } from 'three/webgpu'
 import { Loading, SurfaceCanvas } from '@petepetrash/munari'
 import { FrameSurface, createCanvasFrameSource, type FrameDrawReceipt, type PresentationReceipt } from '@petepetrash/munari/advanced'
 
+import { backendOf } from './frameSurfaceHelpers'
+
 const requestedBackend = new URLSearchParams(location.search).get('backend') ?? 'webgpu'
 // Frames still drawn once the new source shows, so a late receipt is seen.
 const FRAMES_AFTER_NEW = 5
@@ -75,8 +77,7 @@ function Scene() {
   const [armed, setArmed] = useState(false)
   useFrame(({ gl, scene, camera }) => {
     if (!(gl instanceof WebGPURenderer)) throw new Error('SurfaceCanvas did not supply WebGPURenderer')
-    if ('isWebGPUBackend' in gl.backend && gl.backend.isWebGPUBackend === true) backend = 'webgpu'
-    else if ('isWebGLBackend' in gl.backend && gl.backend.isWebGLBackend === true) backend = 'webgl2'
+    backend = backendOf(gl) ?? backend
     if (complete) return
     if (!armed) {
       gl.render(scene, camera)
