@@ -27,7 +27,7 @@ const markers = {
   rain: '.rain-page', 'distortion-wave': '.wave-page', wordmark: '.wordmark-page', style: '.style-page .m-display', why: '.why-page .m-display', architecture: '.arch-page .arch-layer[aria-pressed="true"]', 'frontier-prototype': '.frontier-page', 'cutaway-prototype': '.cw-page', 'material-finishes': '.mf-cards', 'finish-demo': '.fd-grid .fd-card--settings',
   light: '.light-page[data-page-ready="true"] .light-masthead-title',
   postcard: '.light-page[data-page-ready="true"] .postcard-hero-holder',
-  'review-notes': '.rn-page', 'tear-planner': '.tp-stage', 'gpu-studio': '.gpu-studio-stage',
+  'review-notes': '.rn-page', 'tear-planner': '.tp-stage', 'gpu-studio': '.gpu-studio-stage', stress: '.stress-page',
 }
 for (const scene of routes) assert.ok(markers[scene], `Add an actual-content marker for new route ${scene}`)
 
