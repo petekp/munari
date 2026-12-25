@@ -29,12 +29,14 @@ import { chainOf } from './twins'
 // through — over a panel with nothing scrollable, the room itself is the
 // next scroll container, exactly like scroll chaining reaching the page.
 
-/** Can `el` still scroll in the direction of `delta` on `axis`? */
-function canScroll(el: Element, axis: 'x' | 'y', delta: number): boolean {
-  if (delta === 0) return false
-  const cs = getComputedStyle(el)
+function isScrollContainer(cs: CSSStyleDeclaration, axis: 'x' | 'y'): boolean {
   const overflow = axis === 'y' ? cs.overflowY : cs.overflowX
-  if (overflow !== 'auto' && overflow !== 'scroll') return false
+  return overflow === 'auto' || overflow === 'scroll'
+}
+
+/** Can `el` still scroll in the direction of `delta` on `axis`? */
+function canScroll(el: Element, cs: CSSStyleDeclaration, axis: 'x' | 'y', delta: number): boolean {
+  if (delta === 0 || !isScrollContainer(cs, axis)) return false
   const max =
     axis === 'y' ? el.scrollHeight - el.clientHeight : el.scrollWidth - el.clientWidth
   if (max <= 0) return false
@@ -43,11 +45,9 @@ function canScroll(el: Element, axis: 'x' | 'y', delta: number): boolean {
   return delta > 0 ? pos < max - 0.5 : pos > 0.5
 }
 
-/** Is `el` a scroll container on `axis` whose overscroll must not chain? */
-function overscrollStops(el: Element, axis: 'x' | 'y'): boolean {
-  const cs = getComputedStyle(el)
-  const overflow = axis === 'y' ? cs.overflowY : cs.overflowX
-  if (overflow !== 'auto' && overflow !== 'scroll') return false
+/** Is this the style of a scroll container on `axis` whose overscroll must not chain? */
+function overscrollStops(cs: CSSStyleDeclaration, axis: 'x' | 'y'): boolean {
+  if (!isScrollContainer(cs, axis)) return false
   const behavior =
     (axis === 'y' ? cs.overscrollBehaviorY : cs.overscrollBehaviorX) ||
     cs.overscrollBehavior
@@ -94,8 +94,9 @@ export function forwardWheel(
   // stops the chain cold, consuming nothing — the chat log at its bottom must
   // not become a camera zoom.
   for (const el of chainOf(root, target)) {
-    const x2 = canScroll(el, 'x', dx)
-    const y2 = canScroll(el, 'y', dy)
+    const cs = getComputedStyle(el)
+    const x2 = canScroll(el, cs, 'x', dx)
+    const y2 = canScroll(el, cs, 'y', dy)
     if (x2 || y2) {
       // Direct mutation, not scrollBy: user scrolling is exempt from CSS
       // scroll-behavior, so instant is the faithful semantics — and it costs
@@ -104,7 +105,7 @@ export function forwardWheel(
       if (y2) el.scrollTop += dy
       return true
     }
-    if ((dx !== 0 && overscrollStops(el, 'x')) || (dy !== 0 && overscrollStops(el, 'y')))
+    if ((dx !== 0 && overscrollStops(cs, 'x')) || (dy !== 0 && overscrollStops(cs, 'y')))
       return true
   }
   return false
