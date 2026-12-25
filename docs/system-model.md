@@ -43,9 +43,9 @@ Where the code lives:
 |---|---|---|
 | Move page content into the scene and back | Both | A `Surface` with `inScene`. The page keeps the hold until the scene proves its draw |
 | Draw a page element's copy where it stands | `/gpu` | `ElementSurface` ([#124](decisions/element-copy.md#124)) |
-| Show the page and a mesh version together | Root | `useElementCapture` on the element, which keeps its keyboard and accessibility |
-| Show content only in the scene | Root | `SceneSurface` |
-| Use page content in a reflection or another material | Root | `useElementCapture` or `CaptureContent` |
+| Show the page and a scene copy together | Both | `useElementCapture` on the element, or `ElementSurface exclusive={false}` on `/gpu`. The element keeps its keyboard and accessibility |
+| Show content only in the scene | Both | `SceneSurface`, or a `/gpu` `Surface` with `exclusive={false}` |
+| Use page content in a reflection or another material | Both | `useElementCapture` or `CaptureContent`, or `useGpuDomTexture` on `/gpu` |
 | Let another material draw a Surface's content | `/gpu` | `textureRef` with `drawInScene={false}` ([#95](decisions/sampled-surfaces.md#95)) |
 | Use pixels from a canvas the app draws | Root, `/advanced` | `FrameSurface`, publishing complete frames |
 
@@ -60,7 +60,9 @@ Where the code lives:
 | Has every part made its first draw? | `sceneReady`, and `onReady` on the root entry | That color reached the screen |
 | How far has it moved? | `progress`, and `onMotionComplete` on the root entry | Presentation or cleanup |
 | Which pixels and boxes belong together? | Receipts, painted size and anchors ([#136](decisions/anchors.md#136)) | That the live layout matches an older texture |
-| Is capture doing work? | Changes in `paintStats()` | GPU cost, looks or input |
+| Is capture doing work? | Changes in `paintStats()`, from `/advanced` or `/gpu` | GPU cost, looks or input |
+
+`FrameSurface` reports receipts through `onFrameDrawn` and `onPresented`. A DOM source from `/advanced` has `currentPaint()` and `subscribePaint()`. `onFrame` and `textureRef` give no receipt.
 
 A page's content reaches the user in five steps: the browser lays it out, a paint captures it, the renderer uploads that capture, a presenter draws it, and the draw reaches the screen with color. Each step needs its own proof, and a later frame cannot stand in for an earlier one. Only the last step releases the other presenter ([#25](decisions/surface.md#25)), so a warm-up or cube-map draw never does.
 

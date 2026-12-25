@@ -24,11 +24,11 @@ npm run knip        # unused files
 
 ## Release
 
-1. Set the `version` of both packages, and update the version in `llms.txt` and in the docs' release links. `tests/docsIntegrity.test.ts` checks them.
+1. Set the `version` of both packages, refresh `package-lock.json`, write the `CHANGELOG.md` entry, and update the version in `llms.txt` and in the docs' release links. `tests/docsIntegrity.test.ts` checks `llms.txt` and the links against `packages/react`. Only the release workflow checks the CLI's version.
 2. Land that on `main` and wait for its required checks.
 3. Push a `v<version>` tag on that commit.
 
-`.github/workflows/release.yml` checks the tag, the versions and the checks. Then it builds, and publishes `@petepetrash/munari` and `@petepetrash/munari-cli` with provenance through npm trusted publishing. To see what it would publish:
+`.github/workflows/release.yml` checks the tag, the versions and the checks. Then it builds, installs both packages in a fresh project (`gate:consumer:pack`), and publishes `@petepetrash/munari` and `@petepetrash/munari-cli` with provenance through npm trusted publishing. To see what it would publish:
 
 ```sh
 npm run build

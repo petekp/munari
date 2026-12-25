@@ -13,18 +13,18 @@ First choose the [presentation relationship](system-model.md#choose-the-presenta
 | First Surface | [README](../README.md#your-first-surface), [exports](../packages/react/src/index.ts), [typed examples](../tests/surfaceTypes.tsx) | `inScene` and callbacks on `Surface`. Trees apart from it use `useSurfaceHandle()` or `createSurface()` | Typecheck the app, then try the gesture and the native fallback |
 | Move content between page and scene | [Handoff rules](../tests/conformance/transfer/crossing.test.ts) | `inScene` asks. `presentation` and `onPresentationChange` confirm | `probe:api-composition-check`, `gate:dom-surface-demand` for updates, `gate:lifting-pointer` for input |
 | `/gpu` Surface | [`/gpu` guide](gpu-runtime.md), [exports](../packages/react/src/gpu.ts) | One `Surface` in a `SurfaceCanvas`, read through `onStatusChange` | `gate:gpu` |
-| Compiled `/gpu` material | [CLI guide](../packages/cli/README.md) | A Material Manifest compiled by `munari` | `gate:oracle` |
+| Compiled `/gpu` material | [CLI guide](../packages/cli/README.md) | A Material Manifest compiled by `munari` | `npm run gate:oracle -- <path to the .material.gen.ts>`. With no path it checks only the registry's materials |
 | three.js material | [Material nodes](../packages/react/src/primitives/surface/surfaceMaterials.tsx) | `useSurfaceNodes()` or `useSurfaceTexture()` in `<Surface.Mesh material={...}>`, or `useSurfaceTextureOf(handle)` outside it | `gate:shaders`, then the scene's own check |
-| Reflect or copy a page element | [Element capture](element-capture.md), [Marble Hand](../apps/lab/src/scenes/marble-hand/MarbleHand.tsx) | `useElementCapture()`, or `ElementSurface` on `/gpu` | `probe:element-capture` |
+| Reflect or copy a page element | [Element capture](element-capture.md), [Marble Hand](../apps/lab/src/scenes/marble-hand/MarbleHand.tsx) | `useElementCapture()`, or `ElementSurface` on `/gpu` | `probe:element-capture` for the copy, `gate:gpu` for `ElementSurface` |
 | Objects that follow the layout | [Anchors](../packages/react/src/primitives/surface/SurfaceAnchor.tsx), [Knobs](../apps/lab/src/scenes/knobs/Knobs.tsx) | Named anchors from the same paint | `gate:knobs-resize` |
-| Bend a Surface | [Deformation](../packages/react/src/primitives/surface/surfaceDeform.ts), [decision #35](decisions.md#35) | Move the geometry through the deform prop, so the pointer hits what is drawn | `gate:fisheye-pointer` or `gate:crystal-pointer` |
+| Bend a Surface | [Deformation](../packages/react/src/primitives/surface/surfaceDeform.ts), [decision #35](decisions.md#35) | Move vertices with `deformSurfaceGeometry()` in the frame loop, or `ctx.deform()` in `onFrame` on `/gpu` | `gate:stress-page` for three.js, `gate:fisheye-pointer` for `/gpu` |
 | Pixels from the app's own canvas | [FrameSurface](../packages/react/src/primitives/FrameSurface.tsx) | Publish complete frames | `gate:frame-surface` |
 | Physical controls and focus | [Dial](../packages/react/src/primitives/controls/Dial.tsx), [focus](focus.md) | The control's own state. The scene owns the camera | Their unit tests, then keyboard and pointer in the browser |
 | Tune Plume or Marble Hand | [Plume](../apps/lab/src/scenes/plume/plumeTuning.ts), [Marble Hand](../apps/lab/src/scenes/marble-hand/marbleHandTuning.ts) | The existing panel | `gate:plume` or `gate:marble-hand` |
 | Blurry HTML | [Sharpness](sharpness.md), [pixel grid](../packages/core/src/mapping/pixelGrid.ts) | Capture density and pixel position | `probe:sharpness`, `probe:postcard-sharpness` |
 | Capture engines | [Capture engines](capture-engines.md) | `enableSnapdomCapture()` | `gate:capture-engines` |
-| Loading | [Loading guide](loading-boundaries.md) | `<Loading>` | `probe:loading-matrix` |
-| Idle cost or leaks | [Paint counts](../packages/core/src/paint/paintStats.ts) | Compare `paintStats()` before and after | `gate:idle-zero` |
+| Loading | [Loading guide](loading-boundaries.md) | `<Loading>` | `loading.test.tsx`, then `gate:stress-page`. `probe:loading-matrix` measures load cost |
+| Idle cost or leaks | [Paint counts](../packages/core/src/paint/paintStats.ts) | Compare `paintStats()` before and after | `gate:idle-zero` for cost at rest, `probe:api-lifecycle` for release after unmount |
 
 [probes.md](../instruments/probes.md) lists every check.
 
@@ -44,7 +44,7 @@ Open the real `?scene=` route. `?bare` can remove the content under test. Read [
 |---|---|
 | No capture support | The native result. The enhanced path stays untested |
 | `sceneReady` is false | `reason` and `waitingFor`, then a declared part with no presenter |
-| `sceneReady` is true and the handoff waits | Whether the draws write color to the screen, and whether every part has drawn |
+| `sceneReady` is true and the handoff waits | Whether every part's draw writes color to the screen. Then whether an overlapping Surface ([#111](decisions/landing.md#111)) or a `SurfaceReveal` ([#108](decisions/reveal.md#108)) holds it back |
 | The texture changes and the picture does not | The material that reads it, the frame drawn, and the pixels on the canvas |
 | Anchors are right at rest and jump during a resize | The paint and the placement in the same frame |
 | The pointer misses a visible control | Coordinates, geometry, and who holds the input |

@@ -221,7 +221,8 @@ it out, then a type or lint rule, then a test, then a line here.
 | A lab scene measures its own space, not the window | `lab-scenes/no-window-size` |
 | A registry copy matches its lab reference | `tests/registry/` |
 | A page downloads only the code it uses | `gate:payload` |
-| Unused files, exports and dependencies are deleted | `knip` |
+| Unused files are deleted | `knip` |
+| Unused exports and dependencies are deleted | Review |
 | Links, npm scripts and version numbers in docs are current | `tests/docsIntegrity.test.ts` |
 | Code loaded on demand in `packages/react` goes through `lib/lazyModule.ts` | Review |
 | Code that follows a press also ends it when the browser sends no release | Review |
