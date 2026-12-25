@@ -2,34 +2,32 @@
 
 What a press or a key does to a `<select>` in the scene, part of [#139](press.md#139).
 
-A relayed press never changes a select's value by itself. Where the browser allows it, the press opens the browser's own picker over the select the user sees, and the user's choice sends the browser's own `input` and `change`. Before this, the relay stepped the value to the next option. A tap on the front of two overlapping cards then changed a choice nobody made (Chrome 159, 24 Dec 2026).
+A relayed press never changes a select's value by itself. It opens the browser's own picker over the select the user sees, and the user's choice sends the browser's own `input` and `change`. As on the page, a prevented `pointerdown` or `mousedown` or a disabled select opens none. The picker opens at a mouse's down and once a touch lifts. A press made by calling `forwardPointer` opens none, because nothing says where the user sees the select.
 
-On the page a select opens its picker at the `mousedown`, so a prevented `pointerdown` or `mousedown` opens none, and a disabled select opens none. The relay follows this: it opens the picker at a mouse's down and once a touch lifts, after focus moves. A select enabled during the press stays shut. A press sent by calling `forwardPointer` opens none, because nothing says where the user sees the select.
+The browser opens a picker at the select's own box, and parked content sits elsewhere. So `selectPicker.ts` moves the parked host until the pressed point lies under the pointer, calls `showPicker()`, and keeps the host there until the picker closes.
 
-The browser opens a picker at the select's own box, and parked content rests somewhere else. So `packages/core/src/pointer/selectPicker.ts` moves the parked host until the pressed point lies under the user's pointer, calls `showPicker()`, and keeps the host there until the picker closes. Chrome on Linux moves an open picker with its select, and closes it once the select is off screen (Chrome 158). Chrome on macOS and Firefox 162 leave it where it opened.
+## Safari
 
-Safari has no `showPicker` on a select (WebKit 27.2 and iOS 26.2). It opens the picker only for a press the select itself gets from the user, and it picks the pressed element before the page hears `pointerdown`. So there `packages/core/src/pointer/selectUnderMouse.ts` moves the parked host under a mouse that hovers a select, before any press. The host then takes the mouse events from the canvas. Left at that, the card lost its hover and stopped following the mouse (WebKit 27.2, 24 Dec 2026). So the content hears none of those events. The canvas gets a copy of each it would have heard, and the relay answers it as usual. The browser's own `mousedown` keeps its default action only when the relayed press would open the picker: on an enabled select, with the main button, and prevented by nobody. The host goes back once the mouse leaves the select and the picker is closed. It also goes back when the canvas is no longer what the user sees at the mouse. Without that check, on three.js, it took the clicks of a control drawn over the canvas (WebKit 27.2, 24 Dec 2026).
+Safari has no `showPicker` on a select (WebKit 27.2), and opens the picker only for a press the select itself gets from the user. So `selectUnderMouse.ts` moves the parked host under a mouse that hovers a select, before any press. The host then takes the browser's mouse events, and the canvas gets a copy of each for the relay. The browser's own `mousedown` keeps its default action only when the relayed press would open the picker. The host goes back once the mouse leaves and the picker is closed, or when the canvas is no longer what the user sees at the mouse.
 
-Safari's list also takes the release of the press that opens it ([platform.md item 57](../platform/webkit.md#item-57)). So that press ends on the canvas at the `mousedown` that opens the list. The canvas loses its pointer capture and gets a `pointercancel`, then a move with no button held, which keeps the hover. No timer and no later event takes part. If no list opens after all, the content gets no click from that press. A drag or a press on anything else never ends this way. Before this, the canvas kept the press, and the next click anywhere on the page was lost, after each way of closing the list: 0 of 160 heard, on three.js in both pointer modes (Safari 27.3.1, 24 Dec 2026).
+Safari's list takes the release of the press that opens it ([platform.md item 57](../platform/webkit.md#item-57)). So that press ends on the canvas at the `mousedown`, with a `pointercancel` and then a move with no button held. Otherwise the next click on the page is lost.
 
-This code loads at the first mouse move over a select, only where `showPicker` is missing. In WebKit 27.2 moving the host took 0.07 ms, at most once per mouse move, and added no capture. A page that followed a moving card for 4 s kept its 17 ms median frame.
+This code loads at the first mouse move over a select, only where `showPicker` is missing.
 
-A focused select also opens its picker from the keyboard, with no script. Which keys do so differs. Space opens it in Chrome and in Safari's engine, Enter only in Chrome on Linux, and ArrowDown on macOS but not on Linux. So Munari keeps no list of keys and leaves the key's default action to the browser. At each `keydown` on a parked select it moves the host until the select's centre lies where the scene draws it. Chrome 158 on Linux, Chrome 159 on macOS and WebKit 27.2 all place the picker after that. So does Firefox 151, checked on three.js with snapDOM only. The host goes back once the picker closes, or once the key lifts or the focus moves with no picker open. Before this, HTML-in-canvas opened the picker at the parked place, and snapDOM opened none (Chrome 158).
+## Keyboard
 
-The place comes from the mesh on screen, at the select's own point of the content. The last pressed point would be wrong once the card moves, and Tab leaves none. When several meshes draw one select, the mesh nearest the pointer counts. Each binding answers through the argument of `trackFocusModality`. Content the native route has lifted already stands where it is drawn, so it stays there.
+Which keys open a picker differs by browser and system, so Munari keeps no list and leaves the default action alone. At each `keydown` on a parked select, it moves the host so the select's centre lies where the scene draws it, and the browser places the picker there. The host goes back once the picker closes, or once the key lifts or the focus moves with no picker open. When several meshes draw one select, the one nearest the pointer counts.
 
-A key that opens nothing changes nothing the user sees. With snapDOM it adds no capture. With HTML-in-canvas a key on a parked select costs one more paint of that content, or none when the key changes the value (Chrome 158). A key anywhere else costs one type check.
+## Limits
 
-These limits hold:
+- On a scaled or turned card, the picker lines up only at the pressed point, or at the select's centre for a key.
+- A picker with `appearance: base-select` closes at the release of the press that opened it.
+- A press on an option of a listbox focuses the select and chooses nothing.
+- On macOS, a native picker sends a second `pointerup` and `mouseup` after the click. The canvas gets them, and the content does not.
+- In Safari, a tap opens nothing, and neither does a mouse press made before the code has loaded. The select takes focus, and the keyboard opens its list.
+- In Safari on three.js, a mouse that reaches the select in one move and presses gets no list. The next press opens it.
+- In Safari, page listeners hear untrusted copies of the mouse events over a select, aimed at the canvas. On `/gpu`, a light with `follow: 'pointer'` stays still meanwhile.
+- In Safari, a select hears a `pointercancel` after the `mousedown` that opens its list.
+- Windows, Android, and a select under an ancestor with `perspective` are unmeasured.
 
-- In Safari, a select in the scene hears a `pointercancel` after the `mousedown` that opens its list. A select on the page hears nothing there. On three.js it also hears the mouse leave and come back at that moment.
-- In Safari on three.js, a mouse that reaches the select in one move and presses without a second one gets no list. The canvas starts to take the mouse only after that first move. The next press opens the list.
-- In Safari a tap opens nothing, and neither does a mouse press made before the code above has loaded. The select takes focus and keeps its value. In WebKit 27.2 the keyboard then opens its list.
-- In Safari, while the mouse is over a select, page listeners hear untrusted copies of its mouse events, aimed at the canvas. A listener that skips untrusted events misses them. A `window` listener in the capture phase, added before the mouse came to that select, hears the browser's event and the copy. On `/gpu`, a light with `follow: 'pointer'` stays still while the mouse is over a select.
-- The picker opens at the select's own size, level with its page box. On a scaled or turned card it lines up with the drawn select only at the pressed point, or at the select's centre for a key.
-- A picker styled with `appearance: base-select` closes at the release of the press that opened it (Chrome 158 on Linux).
-- A press on an option of a listbox, a select with `multiple` or a `size` above 1, focuses the select and chooses nothing.
-- On macOS, a native picker sends the page's select a second `pointerup` and `mouseup` after the click. In the scene the canvas gets them, and the relay sends none to the content (Chrome 159).
-- Unmeasured: Chrome on Windows and Android, a select under an ancestor with `perspective`, and `/gpu` in the Safari app on macOS. The Mac that measured Safari ran macOS 15.7.7, where Safari 27.3.1 has no WebGPU.
-
-`forwardSelect.test.ts` checks the rule. `probe:select-picker` presses a select by mouse and by emulated touch on overlapping and bent cards, on both bindings and both engines, and opens its picker by the space bar, after a press and after Tab. Its `FAULT=1` puts the host back while the picker is open, and fails on Linux. `selectUnderMouse.test.ts` checks the rule for Safari, and the probe checks it in WebKit with `WEBKIT=1`. There `FAULT=1` keeps the copies from the canvas, and must fail.
+`forwardSelect.test.ts`, `selectUnderMouse.test.ts` and `probe:select-picker` check this. The probe runs WebKit with `WEBKIT=1`.

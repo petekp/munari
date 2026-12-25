@@ -16,8 +16,8 @@ case on that pair in every switch, and no case it does not declare. The
 land without waiting. The `stalled-glass` stress lifts the glass for 8 s, and
 the card below must wait its own 2 s bound, however long the glass has lifted.
 `slow-stalled-glass` does the same at about 4 frames a second, where the bound
-must still be timed in ms (decisions.md #114). decisions.md #111 lists every
-stress and fault. Both modes print the landing law's time per submission and
+must still be timed in ms (decisions.md #114). `faults.mjs` and
+`rootFaults.mjs` list every stress and fault. Both modes print the landing law's time per submission and
 how long each Surface it withheld waited. Coverage is the card quad's bounding
 box; shadows, pads, aprons and deformed meshes are not counted. A Surface that
 submitted nothing is ranked where its card would sort at rest, and a tie is

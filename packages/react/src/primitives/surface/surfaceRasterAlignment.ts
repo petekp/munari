@@ -9,7 +9,7 @@ interface Rectangle { left:number; top:number; width:number; height:number }
 interface PassHistory { screen:Rectangle|null; targets:WeakMap<RenderTarget,Rectangle> }
 interface GeometryRecord { position:BufferAttribute|InterleavedBufferAttribute; uv:BufferAttribute|InterleavedBufferAttribute; version:number; uvVersion:number; flat:boolean }
 const geometryRecords = new WeakMap<PlaneGeometry,GeometryRecord>()
-const PRECISION = 1e-4 // Projected-pixel roundoff, below the phase budget in decision #44.
+const PRECISION = 1e-4 // Projected-pixel roundoff.
 function flatPlane(mesh:Mesh):PlaneGeometry|null {
  const geometry=mesh.geometry
  if(!(geometry instanceof PlaneGeometry))return null

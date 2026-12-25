@@ -13,8 +13,6 @@ Changing a rule needs evidence and changes to its tests (#2).
 | Capture engines and pacing | [decisions/capture-pacing.md](decisions/capture-pacing.md) |
 | Element copy | [decisions/element-copy.md](decisions/element-copy.md) |
 | Hiding an element behind its copy | [decisions/element-hold.md](decisions/element-hold.md) |
-| Element hold measurements | [decisions/element-hold-evidence.md](decisions/element-hold-evidence.md) |
-| When an element's copy is behind | [decisions/element-copy-behind.md](decisions/element-copy-behind.md) |
 | Density and the pixel grid | [decisions/density.md](decisions/density.md) |
 | Surface API and presentation evidence | [decisions/surface.md](decisions/surface.md) |
 | Surface status | [decisions/status.md](decisions/status.md) |
@@ -30,8 +28,6 @@ Changing a rule needs evidence and changes to its tests (#2).
 | Handoff fidelity | [decisions/fidelity.md](decisions/fidelity.md) |
 | Caret and selection | [decisions/caret.md](decisions/caret.md) |
 | Differences gate:handoff-fidelity accepts | [decisions/fidelity-tolerances.md](decisions/fidelity-tolerances.md) |
-| Differences probe:selection-copy accepts | [decisions/selection-copy-tolerances.md](decisions/selection-copy-tolerances.md) |
-| Rows gate:handoff-fidelity allows | [decisions/fidelity-allowances.md](decisions/fidelity-allowances.md) |
 | Pointer input | [decisions/input.md](decisions/input.md) |
 | Overlapping Surfaces | [decisions/overlap.md](decisions/overlap.md) |
 | Lost releases | [decisions/lost-release.md](decisions/lost-release.md) |
@@ -43,8 +39,6 @@ Changing a rule needs evidence and changes to its tests (#2).
 | Surface meshes on `/gpu` | [decisions/surface-mesh.md](decisions/surface-mesh.md) |
 | Section reveals on `/gpu` | [decisions/reveal.md](decisions/reveal.md) |
 | Landing order of overlapping Surfaces | [decisions/landing.md](decisions/landing.md) |
-| Landing order on `/gpu` | [decisions/landing-gpu.md](decisions/landing-gpu.md) |
-| Landing order on three.js | [decisions/landing-three.md](decisions/landing-three.md) |
 | Pipeline builds | [decisions/pipelines.md](decisions/pipelines.md) |
 | Baked environments | [decisions/environment.md](decisions/environment.md) |
 | Lab and demos | [decisions/lab.md](decisions/lab.md) |
@@ -76,20 +70,20 @@ Changing a rule needs evidence and changes to its tests (#2).
 | <a id="23"></a>[#23](decisions/lab.md#23) | Tokens a lifted Surface reads live on `:root` |
 | <a id="24"></a>[#24](decisions/surface.md#24) | A frame counts as presented only when a receipt names it |
 | <a id="25"></a>[#25](decisions/surface.md#25) | A draw releases a presenter only if it reached the screen with color |
-| <a id="26"></a>[#26](decisions/surface.md#26) | Unmounting the last Surface forces one more render |
+| <a id="26"></a>[#26](decisions/surface.md#26) | A removed Surface asks the canvas for one more draw |
 | <a id="27"></a>[#27](decisions/handoff.md#27) | A handoff never doubles or drops translucent pixels |
-| <a id="28"></a>[#28](decisions/handoff.md#28) | The crossing is a four-phase kernel law |
-| <a id="29"></a>[#29](decisions/handoff.md#29) | Presentation is exclusive, and drawing is inclusive |
-| <a id="30"></a>[#30](decisions/handoff.md#30) | Carried motion crosses mid-flight |
-| <a id="31"></a>[#31](decisions/handoff.md#31) | Hold, handoff and lift are the vocabulary, and choreography is a function of progress |
+| <a id="28"></a>[#28](decisions/handoff.md#28) | The crossing is a four-phase law in core |
+| <a id="29"></a>[#29](decisions/handoff.md#29) | One side is seen in every phase, and more than one may draw |
+| <a id="30"></a>[#30](decisions/handoff.md#30) | Carried motion runs through a crossing |
+| <a id="31"></a>[#31](decisions/handoff.md#31) | Hold, handoff and lift are the words, and a transition is a function of progress |
 | <a id="32"></a>[#32](decisions/project.md#32) | A law with one consumer lives with that consumer |
-| <a id="33"></a>[#33](decisions/input.md#33) | Input follows the eye |
+| <a id="33"></a>[#33](decisions/input.md#33) | The side the user sees takes the pointer |
 | <a id="34"></a>#34 | Retired: never assigned |
-| <a id="35"></a>[#35](decisions/input.md#35) | Bend a Surface by moving vertices, never in the vertex shader |
+| <a id="35"></a>[#35](decisions/input.md#35) | Bend a Surface by moving vertices, not in the vertex shader |
 | <a id="36"></a>[#36](decisions/capture.md#36) | Another material can sample a Surface that has only a source |
 | <a id="37"></a>[#37](decisions/project.md#37) | A kernel law needs a caller, and a declared part needs a presenter |
 | <a id="38"></a>[#38](decisions/project.md#38) | Agent tooling uses the existing owners and states its limits |
-| <a id="39"></a>[#39](decisions/input.md#39) | One pure law picks the pointer route, and one pose feeds both routes |
+| <a id="39"></a>[#39](decisions/input.md#39) | One law picks the pointer route, and one pose feeds both routes |
 | <a id="40"></a>#40 | Retired: replaced by the Surface API in #43; its wait warning is in #42 |
 | <a id="41"></a>#41 | Retired: merged into [#43](decisions/surface.md#43); its postcard budgets live in `instruments/api-all-demos/README.md` |
 | <a id="42"></a>[#42](decisions/surface.md#42) | Placement, renderer loss and routing follow the actual canvas and source |
@@ -111,9 +105,9 @@ Changing a rule needs evidence and changes to its tests (#2).
 | <a id="58"></a>#58 | Retired: merged into [#57](decisions/lab.md#57) |
 | <a id="59"></a>#59 | Retired: demos no longer render inside the site document (#75) |
 | <a id="60"></a>[#60](decisions/capture-pacing.md#60) | Capture is an engine, and the binding never asks which one |
-| <a id="61"></a>[#61](decisions/handoff.md#61) | A handoff works without `moveBefore` |
+| <a id="61"></a>[#61](decisions/handoff.md#61) | A handoff works without `moveBefore`, and a copy cannot act on the page |
 | <a id="62"></a>[#62](decisions/capture-pacing.md#62) | snapDOM pays for fonts once and paces a live source by a period |
-| <a id="63"></a>[#63](decisions/handoff.md#63) | Preparation borrows the live node only for a caret |
+| <a id="63"></a>[#63](decisions/handoff.md#63) | Preparation borrows the live node only for a caret or a selection |
 | <a id="64"></a>[#64](decisions/capture-pacing.md#64) | What a texture follows, and where `live` applies |
 | <a id="65"></a>[#65](decisions/handoff.md#65) | A lift releases the page only onto pixels read after the lift began |
 | <a id="66"></a>[#66](decisions/motion.md#66) | Declarative motion stands still while a canvas holds the content |
@@ -130,39 +124,39 @@ Changing a rule needs evidence and changes to its tests (#2).
 | <a id="77"></a>[#77](decisions/handoff.md#77) | A capture transition applies each update once, behind its cover, within a bound |
 | <a id="78"></a>[#78](decisions/input.md#78) | A nearer scene mesh takes the pointer from the Surface behind it |
 | <a id="79"></a>[#79](decisions/renderer.md#79) | A finish is data on the Surface, and the canvas lights it |
-| <a id="80"></a>[#80](decisions/renderer.md#80) | A glass finish samples the canvas once per render, decoded |
+| <a id="80"></a>[#80](decisions/renderer.md#80) | A glass finish samples one copy of the canvas, decoded |
 | <a id="81"></a>[#81](decisions/pipelines.md#81) | A SurfaceCanvas draws nothing whose pipelines are not built |
 | <a id="82"></a>[#82](decisions/surface.md#82) | `<Loading>` reports when a scene is complete, and time is only a notice |
 | <a id="83"></a>[#83](decisions/capture.md#83) | `quality` scales the native pixel ratio, and `dpr` clamps after it |
-| <a id="84"></a>[#84](decisions/gpu.md#84) | `@petepetrash/munari/gpu`, Material Manifests, and `munari` CLI |
-| <a id="85"></a>[#85](decisions/gpu.md#85) | Per-draw external video bindings (`importExternalTexture`) in `/gpu` |
+| <a id="84"></a>[#84](decisions/gpu.md#84) | `@petepetrash/munari/gpu` draws with WebGPU and needs no three.js |
+| <a id="85"></a>[#85](decisions/gpu.md#85) | A `/gpu` material samples video through a slot |
 | <a id="86"></a>[#86](decisions/canvas-frames.md#86) | The `/gpu` SurfaceCanvas draws a window of the page, and Surfaces near it stay resident |
 | <a id="87"></a>[#87](decisions/canvas-frames.md#87) | A SurfaceCanvas draws only when something asks for a frame |
 | <a id="88"></a>[#88](decisions/canvas-frames.md#88) | Ambient motion rests after a pause without input |
 | <a id="89"></a>[#89](decisions/fidelity.md#89) | The page paints a held Surface's text the way its copy does |
 | <a id="90"></a>[#90](decisions/chrome.md#90) | A Surface root paints only inside its border box where no material draws the pad |
 | <a id="91"></a>[#91](decisions/caret.md#91) | A snapDOM copy shows the page's selection |
-| <a id="92"></a>[#92](decisions/fidelity-tolerances.md#92) | gate:handoff-fidelity accepts one shade on a rounded edge's antialiasing |
-| <a id="93"></a>[#93](decisions/fidelity-tolerances.md#93) | gate:handoff-fidelity accepts one shade on content Chrome moves into a focused field's caret layer |
-| <a id="94"></a>[#94](decisions/handoff.md#94) | gate:gpu-flight-handoff measures at an emulated device scale until its recorder keeps every frame |
+| <a id="92"></a>[#92](decisions/fidelity-tolerances.md#92) | `gate:handoff-fidelity` accepts one level on a rounded edge's antialiasing |
+| <a id="93"></a>[#93](decisions/fidelity-tolerances.md#93) | `gate:handoff-fidelity` accepts one level on content Chrome moves into a focused field's caret layer |
+| <a id="94"></a>[#94](decisions/handoff.md#94) | `gate:gpu-flight-handoff` measures at an emulated device scale |
 | <a id="95"></a>[#95](decisions/sampled-surfaces.md#95) | A Surface lends its capture through `textureRef` and can draw nothing in the scene |
-| <a id="96"></a>[#96](decisions/fidelity.md#96) | A lifting copy that HTML-in-canvas draws shows the selection as Chrome paints it |
+| <a id="96"></a>[#96](decisions/fidelity.md#96) | A `/gpu` lifting copy shows the selection as Chrome paints it |
 | <a id="97"></a>[#97](decisions/chrome-pad.md#97) | A capture pads for the root's outer chrome only where a presenter draws the pad |
-| <a id="98"></a>[#98](decisions/fidelity-tolerances.md#98) | gate:handoff-fidelity accepts up to four levels on a selected line's first and last device column |
+| <a id="98"></a>[#98](decisions/fidelity-tolerances.md#98) | `gate:handoff-fidelity` accepts four levels on a selected line's first and last device column |
 | <a id="99"></a>[#99](decisions/renderer.md#99) | A material reads a capture through its texture node's transform |
-| <a id="100"></a>[#100](decisions/fidelity-tolerances.md#100) | gate:handoff-fidelity accepts one shade on a scaled image a case names |
-| <a id="101"></a>[#101](decisions/fidelity-tolerances.md#101) | gate:handoff-fidelity accepts the clock's rounding on content a linear translation moves |
+| <a id="100"></a>[#100](decisions/fidelity-tolerances.md#100) | `gate:handoff-fidelity` accepts one level on a scaled image a case names |
+| <a id="101"></a>[#101](decisions/fidelity-tolerances.md#101) | `gate:handoff-fidelity` accepts the clock's rounding on content a linear translation moves |
 | <a id="102"></a>[#102](decisions/gpu.md#102) | A `/gpu` Surface stacks by `renderOrder` |
 | <a id="103"></a>[#103](decisions/shadows.md#103) | A `/gpu` Surface fades its CSS shadow with altitude only when `shadow` sets `fadeCssShadow` |
-| <a id="104"></a>[#104](decisions/fidelity-tolerances.md#104) | gate:handoff-fidelity accepts two levels on rotated or scaled content a case names |
+| <a id="104"></a>[#104](decisions/fidelity-tolerances.md#104) | `gate:handoff-fidelity` accepts two levels on rotated or scaled content a case names |
 | <a id="105"></a>[#105](decisions/capture.md#105) | gate:input-regions accepts one level where the field sits in a translucent group |
-| <a id="106"></a>[#106](decisions/fidelity-allowances.md#106) | gate:handoff-fidelity allows one pixel on genie's snapDOM landing at DPR 2 |
+| <a id="106"></a>[#106](decisions/fidelity-tolerances.md#106) | `gate:handoff-fidelity` accepts one pixel on Genie's snapDOM landing at device scale 2 |
 | <a id="107"></a>#107 | Retired: the discard floor of [#119](decisions/capture.md#119) took its difference to 0 px |
 | <a id="108"></a>[#108](decisions/reveal.md#108) | A section's Surfaces enter on one frame, and a keyed section can keep what it replaces |
-| <a id="109"></a>[#109](decisions/surface-mesh.md#109) | A `/gpu` Surface's segments can place their cuts, and a rebuilt plane keeps the scene's shape |
+| <a id="109"></a>[#109](decisions/surface-mesh.md#109) | A `/gpu` Surface's segments can place their cuts |
 | <a id="110"></a>[#110](decisions/fidelity.md#110) | A `/gpu` lifting copy shows a text field's selection as Chrome paints it |
 | <a id="111"></a>[#111](decisions/landing.md#111) | Overlapping Surfaces that cross together land together |
-| <a id="112"></a>[#112](decisions/project.md#112) | gate:handoff-fidelity judges only recordings on a software adapter |
+| <a id="112"></a>[#112](decisions/project.md#112) | `gate:handoff-fidelity` judges only recordings on a software adapter |
 | <a id="113"></a>[#113](decisions/fidelity.md#113) | The page slot stands on the device grid under a translated ancestor |
 | <a id="114"></a>[#114](decisions/motion.md#114) | Animations step by the time between frames, capped only after an idle canvas |
 | <a id="115"></a>[#115](decisions/fidelity.md#115) | An upright logo letter crosses with no pixel changed |
@@ -170,9 +164,9 @@ Changing a rule needs evidence and changes to its tests (#2).
 | <a id="117"></a>[#117](decisions/status.md#117) | Both entries report one SurfaceStatus |
 | <a id="118"></a>[#118](decisions/chrome.md#118) | A corner the capture carries is drawn with the capture's own coverage |
 | <a id="119"></a>[#119](decisions/capture.md#119) | Surface shaders discard only alpha an 8-bit target stores as zero |
-| <a id="120"></a>[#120](decisions/selection-copy-tolerances.md#120) | probe:selection-copy accepts the glyph ink Chrome's own highlight painting clips |
+| <a id="120"></a>[#120](decisions/fidelity-tolerances.md#120) | `probe:selection-copy` accepts the glyph ink Chrome's highlight painting clips |
 | <a id="121"></a>[#121](decisions/density.md#121) | A client point maps onto the scene from the canvas's own rect |
-| <a id="122"></a>[#122](decisions/landing-three.md#122) | The three.js binding runs the landing law in its canvas draw |
+| <a id="122"></a>[#122](decisions/landing.md#122) | The three.js binding runs the landing law in its canvas draw |
 | <a id="123"></a>[#123](decisions/element-copy.md#123) | Element capture draws a copy laid out at the element's sub-pixel phase |
 | <a id="124"></a>[#124](decisions/element-copy.md#124) | ElementSurface draws an element's copy on a /gpu canvas, placed by the element |
 | <a id="125"></a>[#125](decisions/element-hold.md#125) | An exclusive ElementSurface hides its element while the scene draws the copy |
@@ -181,9 +175,9 @@ Changing a rule needs evidence and changes to its tests (#2).
 | <a id="128"></a>[#128](decisions/surface.md#128) | A Surface adds one element to its parent, and a copy of its content counts for nothing |
 | <a id="129"></a>[#129](decisions/density.md#129) | A Surface's capture scale is a public read, and only a pose placed for the draw proposes one |
 | <a id="130"></a>[#130](decisions/status.md#130) | A page reads the browser's refusal of its Surfaces in one place |
-| <a id="131"></a>[#131](decisions/press.md#131) | A touch on Surface content keeps that content's touch-action |
+| <a id="131"></a>[#131](decisions/press.md#131) | A touch on Surface content keeps that content's `touch-action` |
 | <a id="132"></a>[#132](decisions/press.md#132) | A press on Surface content hears its pointer until release |
-| <a id="133"></a>[#133](decisions/press.md#133) | A press on Surface content holds a lift's early move and the end of a landing |
+| <a id="133"></a>[#133](decisions/press.md#133) | A press on Surface content holds the content in place until its click |
 | <a id="134"></a>[#134](decisions/pipelines.md#134) | A texture released on a SurfaceCanvas is freed once the canvas cannot draw it |
 | <a id="135"></a>[#135](decisions/environment.md#135) | One claim decides a scene's environment, and a bake never draws a pipeline it has not built |
 | <a id="136"></a>[#136](decisions/anchors.md#136) | A paint measures its anchors when it reads the DOM, and a consumer reads them with that paint's size |

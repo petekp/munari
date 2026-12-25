@@ -1,87 +1,85 @@
-# Decisions: the differences gate:handoff-fidelity accepts
+# Decisions: the differences the fidelity checks accept
 
-Where Chrome's own paint leaves no way for the page and the scene's copy to match, gate:handoff-fidelity accepts a bounded difference on pixels it finds from the page's geometry. Each exception names its bound, how the gate finds its pixels, and the deliberate fault that must still fail. The rules the library follows to keep a handoff identical are in [fidelity.md](fidelity.md). Code cites each rule as `decisions.md #N`; the [index](../decisions.md) maps every number to its file.
+Where Chrome's own paint leaves no way for the page and the scene's copy to match, `gate:handoff-fidelity` and `probe:selection-copy` accept a bounded difference. [fidelity.md](fidelity.md) has the rules that keep a handoff identical. Code cites each rule as `decisions.md #N`; the [index](../decisions.md) maps every number to its file.
+
+Everywhere else the tolerance is zero. Pete accepted each bound for the content named here, so raising one or adding content needs his yes and a new measurement.
+
+The gate finds its excepted pixels from the page's own geometry, read at each hold change, and never from where the frames differ. Content the scene took keeps the box it had on the page. The report counts the excepted pixels. `pixelJudge.test.ts` checks the bounds, and each rule names the deliberate faults that must still fail. All measurements are from Chrome 159 on macOS on an Apple M2.
 
 <a id="92"></a>
 
-## #92 — gate:handoff-fidelity accepts one shade on a rounded edge's antialiasing
+## #92 — One level on a rounded edge's antialiasing
 
-A handoff may change a pixel by one level per channel where the arc of a rounded edge inside a Surface passes through or near that pixel. Pete accepted one shade on antialiased rounded edges, including the corners of buttons, inputs and focus rings, on 2026-12-06. Everywhere else the gate keeps zero tolerance, and on those pixels a change of two levels or more still fails.
+A pixel may change by one level per channel where the arc of a rounded edge inside a Surface passes within 0.485 device px of it. The page and the scene antialias an arc one level apart, even for a plain card with no outline or shadow.
 
-The page and the scene antialias a rounded edge differently, and no capture path closes the last level. Measured 2026-12-05 on an Apple M2 in Chrome 159:
+The edges come from the page's CSS: border box, inner border edge, both outline edges, and each box-shadow without blur. The gate does not ask the library, so a library that masks other corners still fails. Straight edges and transformed elements get no exception. 0.485 px is the farthest Chrome's antialiasing reached from the ideal arc in `probe:arc-reach` (2026-12-06).
 
-- A rounded card with no outline or shadow, drawn by the default material's code in a standalone page, differed from the page by one level on 56 antialiased edge pixels at DPR 1 and 40 at DPR 2. With an outline or shadow drawn too, rounded antialiased pixels still differed by one level, on 0 to 296 px per case. So chrome does not cause it: the page and the scene antialias the arc one level apart (handoff-residuals report, round 7; probe in `instruments/outer-chrome-spike/` on branch `outer-chrome-spike`).
-- In gate:handoff-fidelity, `scene/controls` differed by one level on 21 px at DPR 1 and 9 px at DPR 2, on both engines, at fa0a85cf.
-
-The gate finds these pixels from geometry, never from where the frames differ. At each hold change it reads the page's own CSS for each Surface holder and every element inside it. Each rounded element contributes its border box, its inner border edge, both edges of its outline, and each box-shadow drawn without blur. It does not ask the library, so a library that masks other corners still fails. A transformed element gets no exception. A device pixel is on the ramp when, inside a corner's quadrant, its square comes within 0.485 device px of that corner's ideal arc. Straight edges are not covered.
-
-The 0.485 px is the farthest Chrome's antialiasing reached past or short of the ideal arc in `npm run probe:arc-reach`. The probe draws black fills, 1 px borders and 2 px outlines on white at radii 4, 12 and 28 px and quarter-pixel offsets, at DPR 1 and 2 (Chrome 159, Apple M2, 2026-12-06). Outward reach was 0.449 to 0.480 px and inward reach 0 to 0.485 px. Without the widening, `scene/controls` at DPR 2 shaded a pixel whose square lies 0.03 device px outside the arc of its 28.015 px corner, and the gate failed it. The report counts the excepted pixels. Two deliberate faults guard the scope: `corner-shade` moves the pixels the scene draws partly covered by two levels and `interior-shade` moves its fully covered pixels by one, and the gate must fail both. Each fault moves a channel toward the middle of its range, darker at or above half its alpha and lighter below. The home page's seam form has a #000 border, so at DPR 2 its partly covered pixels are black, and a darkening fault left all four DPR 2 handoffs at 0 px (m2, 2026-12-07). The faults also rewrite compiled materials where a manifest becomes a shader module, so a scene that draws with one is judged on its own steps.
-
-A corner the capture carries has no shade to accept: every mask site draws it with the capture's own coverage (#118).
+Faults: `corner-shade` and `interior-shade`.
 
 <a id="93"></a>
 
-## #93 — gate:handoff-fidelity accepts one shade on content Chrome moves into a focused field's caret layer
+## #93 — One level on content Chrome moves into a focused field's caret layer
 
-While a text field has focus, a handoff may change a pixel by one level per channel on content Chrome paints into the caret's overlap layer. Pete accepted that one shade on 2026-12-06. Everywhere else, including the focused field's own interior, the gate keeps zero tolerance, and on those pixels a change of two levels or more still fails.
+While a text field has focus, content painted after it may change by one level per channel. Chrome gives the caret its own compositor layer and moves later content into an overlap layer, whose edges can come out one level apart (platform.md #42). A capture has no such layer.
 
-Chrome gives a focused field's caret its own compositor layer and moves the content painted after it into an overlap layer, whose antialiased edges can come out one level apart from the same page unfocused (platform.md #42). A capture is painted without compositor layers, so neither engine's scene copy has that layer. In gate:handoff-fidelity at cfe2749d, before this exception, the native focus handoffs of the `offset-half` layout at DPR 2 failed by 1 px at delta 1.
+The gate excepts the field's focus ring and the ink box of every element after the field in tree order, inside the field's nearest stacking context. The field's own interior and canvas content get no exception. The boxes can be wider than Chrome's layer. When a hold blurs the field, as an exclusive `ElementSurface`'s does (#125), the boxes from the frame before stand.
 
-The gate finds these pixels from geometry, never from where the frames differ. At each hold change, while a text field has focus, it records the field's focus ring and the ink box (border box plus outline and box-shadow reach) of every element after the field in tree order inside the field's nearest stacking context. Content inside a canvas is left out, since Chrome composites a canvas as its own layer. A field the library moved into the scene keeps the boxes it had on the page. A hold that blurs the field, as an exclusive ElementSurface's does (#125), keeps the boxes measured at the page frame before the blur, since that frame still showed the caret's layer.
-
-Chrome's own layer tree was compared with the rule (Chrome 159, Apple M2, DPR 2, 2026-12-06). On three bare pages and on both fixture entries, the union of the recorded boxes contained the overlap layer's bounding rectangle, except for the field's interior. The field's interior is inside the layer's bounds but is not excepted, so any shade the layer gives it still fails. In the fixture the layer's bounds were 54 to 366 by 75.5 to 209 CSS px: the email field's ring, the name field, the save button and the note. The line below the Surface lies outside the field's stacking context and stayed out of the layer. The comparison covers bounding rectangles only, not which pixels the layer draws.
-
-The boxes can be wider than the layer. A block's box spans its full width while its ink may not: on a bare page the layer ended at 213.5 CSS px and the rule reached 780. A later positioned box far from the field stayed in the page's own layer but is recorded. Tree order stands in for paint order, so a positioned field or out-of-order positioned content can make the boxes wider or narrower than the layer; narrower only adds failures.
-
-On the `whole` layout the recorded boxes cover 19,740 device px at DPR 1 and 79,149 at DPR 2, and each focus handoff had 0 or 1 px excepted. The report counts the excepted pixels. Two deliberate faults guard the scope. `caret-shade` moves the scene's fully covered pixels by two levels, and the gate must fail the focus step on the content after the field. `interior-shade` moves them by one level, and the gate must fail the focus step on pixels outside that content and off any corner ramp. On the snapDOM focus steps that already fail clean, on an unrelated pixel, neither fault can be judged.
+Faults: `caret-shade` and `interior-shade`.
 
 <a id="98"></a>
 
-## #98 — gate:handoff-fidelity accepts up to four levels on a selected line's first and last device column
+## #98 — Four levels on a selected line's first and last device column
 
-A handoff may change a pixel by up to four levels per channel where the pixel lies in the first or last selected device column of a selected line. Pete accepted that on 2026-12-07. Everywhere else the gate keeps zero tolerance, and on those columns a change of five levels or more still fails.
+A pixel in the first or last selected device column of a line may change by up to four levels per channel, the largest gap measured (2026-12-07). The `/gpu` lifting copy matches Chrome's selection except at that edge (#96), and no DOM change in the copy is known to close the gap.
 
-The /gpu lifting copy draws the selection as Chrome paints it (#96) except at the selection's edge. In gate:handoff-fidelity at d3c8b80f, every native DPR 1 selection lift on the fixture failed by 2 px at 3 levels. The pixels sat in the column that holds the selection's first edge, inside the font box: column 87 for an edge at 87.375 device px on the `whole` layout (Chrome 159 on an Apple M2, 2026-12-07). probe:selection-copy found the same class at the first or last selected column in 7 of 48 cases, at 3 or 4 levels. In the six it compared with a page that has no selection, native and the copy both changed those pixels by 73 to 177 levels and landed 3 or 4 apart. No DOM change in the copy is known to close the gap.
+The columns come from the selection's client rects, over the rows of the font box. The strips above and below it, and the column that ends a continued line, get no exception. `probe:selection-copy` applies the same rule (`selectionEdge.ts`).
 
-The gate finds these columns from geometry, never from where the frames differ. At each hold change it records the document selection's Range client rects inside the Surface holders, and selected content the scene took keeps the rects it had on the page. Rects whose vertical centres fall inside each other's height form one line. A line's edge columns are the device column its left edge falls in and the one its right edge falls in, over the rows of its rects. The rects cover the selected characters' font box. So the strips Chrome paints above and below the font box, and the column that ends a line the selection continues past, get no exception. probe:selection-copy applies the same rule to its native selection (`selectionEdge.ts`).
-
-Four levels is the largest gap measured: 3 in the gate and 3 or 4 in the probe. The report counts the excepted pixels. `pixelJudge.test.ts` fails five levels on an edge column and two levels beside it. The deliberate fault `selection-edge` draws the lifting copy's line boxes one device pixel right of native, and the gate must still fail the native /gpu selection lifts.
+Fault: `selection-edge`.
 
 <a id="100"></a>
 
-## #100 — gate:handoff-fidelity accepts one shade on a scaled image a case names
+## #100 — One level on a scaled image a case names
 
-A handoff may change a pixel by one level per channel on an image that a case names in `scaled`, while the image draws at a size other than its natural size. Pete accepted one shade on the gallery's photographs on 2026-12-07. Only the gallery case names images. Everywhere else the gate keeps zero tolerance, and on those images a change of two levels or more still fails.
+An image that a case names in `scaled` may change by one level per channel while it draws at another size than its natural one. Chrome resamples a scaled image once for the page and again for the capture. At natural size every gallery handoff matched. Only the gallery's photographs are named, and only with `object-fit: cover` or `fill`.
 
-Chrome resamples a scaled image once when it composites the page and again when it rasters the capture, and the two results land one level apart on some pixels. A gallery card's 1280 by 720 photograph covers a 432 by 513 CSS px box, a scale of 0.71 at DPR 1 and 1.43 at DPR 2. In gate:handoff-fidelity at cab1768a, 14 of the gallery's 16 handoffs failed at delta 1: 35, 35 and 7 px at DPR 1, and 6, 61, 61 and 64 px at DPR 2, with the same pixels on both engines (m2, Chrome 159). With the photograph drawn at its natural size (`object-fit: none`), all 16 passed. The scene draws its texture exactly, so the difference lies between Chrome's two resamplings. No independent reference says which one is right.
-
-The gate finds these pixels from geometry, never from where the frames differ. At each hold change it records the content box of each image the case's selectors match inside a Surface holder, when `object-fit` is `cover` or `fill` and the image's scale in device pixels is not 1 (`pageInk.ts`). An image the scene took keeps the box it had on the page. The box is a bounding rectangle, so a rotated image's box is wider than the image.
-
-With the exception, all 16 gallery handoffs pass, on both engines and both scales. The report counts the excepted pixels. `pixelJudge.test.ts` fails two levels on a scaled image and one level beside it. Two deliberate faults guard the scope. `image-shade` moves the scene's fully covered pixels two levels, and must fail each gallery crossing on the photograph. `interior-shade` moves them one level, and must fail each crossing off it. Both did, on all 16 handoffs (m2, 2026-12-07). The shade faults now enter at `encodedOutput`, where every root-binding material lands its color, so they reach the gallery's refraction material. Moved there, `corner-shade`, `interior-shade` and `caret-shade` still failed every root fixture handoff they name, each of which passed clean.
+Faults: `image-shade` and `interior-shade`.
 
 <a id="101"></a>
 
-## #101 — gate:handoff-fidelity accepts the clock's rounding on content a linear translation moves
+## #101 — The clock's rounding on content a linear translation moves
 
-A handoff may change a pixel of moving content by as many levels as the content's speed times 0.1 ms can move an edge. Pete sized the tolerance to the clock on 2026-12-07. It applies only to content that a running animation translates at a constant speed. Everywhere else the gate keeps zero tolerance, and a pose one frame ahead or behind still fails.
+Content that a running animation translates at a constant speed may change by as many levels as 0.1 ms of its travel can move an edge. Declarative motion is paused and rewound by `document.timeline` readings (#66), which Chrome rounds to 0.1 ms on a page without cross-origin isolation. A pose one frame ahead or behind still fails.
 
-The library pauses and rewinds declarative motion by `document.timeline` readings (#66), and Chrome coarsens them to 0.1 ms on a page without cross-origin isolation. Over 40 frames, every `document.timeline` and `performance.now` reading fell on that grid (m2, Chrome 159, 2026-12-07). Content moving at v CSS px per ms can therefore land up to v × 0.1 CSS px from the pose the page showed. An edge pixel then changes by at most that offset in device px times 255 levels. On `fixture/*/motion` and `fixture/*/motion-live`, a 60 px bar sliding at 205 CSS px/s, 8 of 32 handoffs failed at 6b31f7f2 by one or two levels, on 48 px at DPR 1 and 96 px at DPR 2: the bar's two edge columns over its 24 rows (m2, Chrome 159). The bound there is 6 levels at DPR 1 and 11 at DPR 2. One 60 Hz frame moves the bar 3.4 CSS px, which changes its edge pixels by up to 221 levels.
+An animation counts only when its timing and keyframes are linear and every keyframe is a pure translation in px. One that does not count leaves its target with no exception. The area is the target's ink box, swept one 60 Hz frame each way (`movingInk.ts`).
 
-The gate finds these pixels from the page, never from where the frames differ. At each hold change it reads every running or paused animation whose target is inside a Surface holder (`movingInk.ts`). An animation counts only when its timing and each keyframe are linear and every keyframe is a pure translation in px, through `transform` or `translate`. The speed is the fastest keyframe segment's travel over its share of the duration, times the playback rate, summed over the target's animations. One animation that does not count leaves its target with no exception. The masked area is the target's ink box and its descendants', swept along the motion by one 60 Hz frame of travel each way, since the page frame compared can show the pose one frame from the one read at the change. Content the scene took keeps the box it had on the page.
-
-With the exception, all 32 motion handoffs pass on both entries, both engines and both scales. The report counts the excepted pixels and the level bound. `pixelJudge.test.ts` fails one level past the bound on moving content and one level beside it. The deliberate fault `motion-frame` lands moving content one 60 Hz frame behind the capture the scene last showed. Motion lands one of two ways, and the fault breaks both. `live` content on html-in-canvas runs in the scene and rewinds to the read of the capture the scene last drew; the fault rewinds it a frame further. Held content resumes from its pause; the fault resumes it a frame back. snapDOM does not honor `live` (`honorsSurfaceLive: false`), so its `motion-live` content is held through the scene like `motion` content and lands by resuming. The fault failed all 16 landings on both entries, both engines and both scales, at 221 levels on 192 to 768 moving px, and each passed clean (m2, 2026-12-07).
+Fault: `motion-frame`.
 
 <a id="104"></a>
 
-## #104 — gate:handoff-fidelity accepts two levels on rotated or scaled content a case names
+## #104 — Two levels on rotated or scaled content a case names
 
-A handoff may change a pixel by up to two levels per channel on content that a case names in `transformed`, while the content or an ancestor rotates or scales. Pete accepted two levels, named per case, for text on 2026-12-08, and for any content a case names on 2026-12-09. Two cases name content: the logo its six `.logo-letter` spans, and the postcard its `.postcard-stamp`. Everywhere else the gate keeps zero tolerance, and on named content a change of three levels or more still fails.
+Content that a case names in `transformed` may change by up to two levels per channel while it or an ancestor rotates or scales. Chrome rasterizes the transformed content once for the page and again for the capture, and nothing independent says which is right. The logo names its letters, and the postcard its stamp. The boxes are bounding rectangles, so a one- or two-level change anywhere inside them passes.
 
-The logo draws each letter rotated and scaled (`letterTransform`). Chrome rasterizes the transformed glyphs once when it composites the page and again when it rasters the capture, and the two land a few levels apart inside each letter's box. Before the exception, all 8 logo handoffs failed at delta 2 or 3 (gate:handoff-fidelity at 392518a1, m2, Chrome 159). The gate freezes the page's frame timestamps from each press (`holdMarker.ts`), so the letters keep their idle float pose through the swap and that pose is still compared. None of the differing pixels lay outside a letter's box. No independent reference says which raster is right.
+The logo's two lifts at device scale 2 still fail on some runs, at 3 or 4 levels on up to 16 px (2026-12-08).
 
-The gate finds these pixels from geometry, never from where the frames differ. At each page frame and hold change it records the bounding box of each element the case's selectors match, while the element contains a Surface holder or sits in one, and while it or an ancestor has a scale, a rotation or a transform other than a translation (`pageInk.ts`). Each logo letter contains its own page root, and the postcard's stamp sits in the card's holder. The boxes are bounding rectangles, wider than the rotated letters: together they cover about 72% of the logo's compared region, while 1 to 2% of the box pixels differed in clean runs. A one- or two-level change anywhere in the boxes now passes.
+Faults: `transformed-shade` and `logo-dodge`.
 
-With the exception, the logo case still fails intermittently. In two clean runs, 6 of 8 handoffs passed each time. The two lifts at DPR 2, one per engine, failed at delta 3 on 1 to 16 px inside the letters' boxes, from the second scene frame on; the first scene frame stayed within two levels. In three more runs under faults that act on landings, the same lifts failed in one, at delta 3 and 4, and passed in two. Two levels leave these lifts red. The excepted pixels in clean runs, 893 to 983 at DPR 1 and 1,841 to 2,120 at DPR 2, match the counts that failed before the exception.
-The postcard's stamp is a box with a dashed outline and a glyph, rotated 3 degrees. Once the light's idle drift read the frame timestamp (87bcc14c), the postcard's only failing pixels lay on the stamp's dashed outline. The snapDOM lift at DPR 2 failed on 6 px and its landing on 4 px, at delta 1 in the blue channel (m2). A rotated box rasterizes twice as rotated text does.
+<a id="106"></a>
 
-`pixelJudge.test.ts` fails three levels on transformed content and one level beside it. Two deliberate faults guard the exception (m2, 2026-12-08). `transformed-shade` moves the scene's fully covered pixels three levels. It failed all 8 logo handoffs on the letters, on about 1,960 px at DPR 1 and 9,700 px at DPR 2. The run cannot report it caught while the two DPR 2 lifts fail clean, so its result is read from report.json. It also judges the postcard's lift, whose material skips `encodedOutput`, so the shades patch it directly. `logo-dodge` lets the pointer dodge chase a lean the crossing already scaled, so the letters land still leaning. It failed all 4 landings at delta 5 to 13 on 13 to 125 px, each of which passed clean. Reverting the landing fix in `crossing.ts` (cb15249a) is not kept as a fault: over two runs it failed 3 of 8 landings at delta 4 to 11, and the other 5 matched clean runs, so the broken landing does not show on every recording.
+## #106 — One pixel on Genie's snapDOM landing at device scale 2
+
+On the snapDOM engine at device scale 2, the second landing of Genie's minimize step may differ at one pixel by up to 19 levels. Chrome rasters that pixel of a pattern stroke differently when snapDOM's SVG is decoded as an image (platform.md #48).
+
+This allowance is not found from geometry. The case declares it in `allowed` (`cases.mjs`), with the engine, the scale, the landing, the pixel count and the levels, and `allowance.ts` judges it. The first landing is left out because it draws no window.
+
+`allowance.test.ts` fails a second pixel, a twentieth level and the first landing. Fault: `interior-shade`.
+
+<a id="120"></a>
+
+## #120 — `probe:selection-copy` accepts the glyph ink Chrome's highlight painting clips
+
+The lifting copy paints the selection with a Custom Highlight (#96). Chrome clips the glyph ink in each text fragment a highlight touches, and a document selection does not (platform.md #50). So the copy can lose ink that native selection keeps.
+
+The probe accepts a pixel only when native shows it exactly as the unselected content does, and the copy shows it exactly as Chrome paints that content under a highlight with no style. It takes both screenshots itself. A case may have one such pixel per unit of device scale, each off by at most 16 levels, the most the clip changed on 2026-12-11.
+
+The case `mono-from-line-2` selects from the second line, so no highlight touches the first line and its ink must match native. Faults: `copy-clip` and `no-highlight-clip`.

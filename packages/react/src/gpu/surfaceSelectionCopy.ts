@@ -30,7 +30,7 @@
 // 0.25 px, rounding from the page drew the copy's line boxes one device pixel
 // off native, 15 px at DPR 1 and 84 px at DPR 2 at 76 levels (2026-12-10).
 // Each layer is a solid SVG, because a linear-gradient dithers 178 against
-// 179. probe:selection-copy compares the result with native selection; decisions.md #96 holds its numbers.
+// 179. probe:selection-copy compares the result with native selection.
 //
 // A copy draws the selection only where its source shows the browser's own
 // paint (`DomTextureSource.drawsBrowserPaint`). A rasterizing source draws the
