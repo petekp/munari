@@ -25,6 +25,7 @@ import {
 } from '@petepetrash/munari'
 import { useBakedEnvironment } from '@petepetrash/munari/advanced'
 import { CaptureEngineStatus } from '../../components/CaptureEngineStatus'
+import { useReadyAfterFonts } from '../../components/siteOpening'
 import { loadEnvironmentMap } from '../../lib/environmentMap'
 import { cutDepthAt, projectOntoSheet, stationIndexAt, type CutStation } from './cutawayDepthLaw'
 import {
@@ -231,15 +232,7 @@ export function CutawayPrototypeApp({ onReady }: { readonly onReady?: () => void
     return () => observer.disconnect()
   }, [onScroll])
 
-  useEffect(() => {
-    let alive = true
-    void (document.fonts?.ready ?? Promise.resolve()).then(() => {
-      if (alive) requestAnimationFrame(() => onReady?.())
-    })
-    return () => {
-      alive = false
-    }
-  }, [onReady])
+  useReadyAfterFonts(onReady)
 
   // A wheel anywhere on the stage reads the sheet, so the whole camera is the scroll control.
   const onStageWheel = useCallback((event: WheelEvent<HTMLDivElement>) => {

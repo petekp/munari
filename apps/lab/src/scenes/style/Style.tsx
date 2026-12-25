@@ -1,9 +1,10 @@
 // Style guide — live specimens of components/system/system.css over site tokens.
 // States at rest use the same `[data-hover]` and `[data-active]` twins a Surface receives.
-import { useEffect, useState, type ReactNode } from 'react'
+import { useState, type ReactNode } from 'react'
 import { MunariLogo } from '../../components/MunariLogo'
 import { Bar, Button, Check, CopyBlock, Dial, Field, Input, Notice, Panel, PanelSection, Plate, Radio, Select, Slider, StageCaption, Status, Tag, TextArea, TextButton, Toggle, UnitInput, Window, type PointerState } from '../../components/system'
 import { DEMOS, GUIDE_URL, plateNumber, SOURCE_ROOT } from '../../components/sceneCatalog'
+import { useReadyAfterFonts } from '../../components/siteOpening'
 import { sceneUrl } from '../../captureMode'
 import { contrastRatio } from './styleContrastLaw'
 import './style.css'
@@ -58,11 +59,7 @@ const TYPE_STEPS = [
 const SPACE = [['s1', 4], ['s2', 8], ['s3', 12], ['s4', 16], ['s5', 24], ['s6', 32], ['s7', 48], ['s8', 64], ['s9', 96]] as const
 
 export function StyleApp({ onReady }: StyleProps) {
-  useEffect(() => {
-    let alive = true
-    void document.fonts.ready.then(() => { if (alive) requestAnimationFrame(() => onReady?.()) })
-    return () => { alive = false }
-  }, [onReady])
+  useReadyAfterFonts(onReady)
 
   return (
     <div className="style-page">

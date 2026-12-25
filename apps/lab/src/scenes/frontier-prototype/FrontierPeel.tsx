@@ -40,8 +40,8 @@ import {
   FrontierPixelCamera,
   retainActiveSurface,
   stageBoxOf,
-  useReducedMotion,
 } from './frontierStage'
+import { useReducedMotion } from '../../lib/useReducedMotion'
 
 const noRaycast = () => {}
 

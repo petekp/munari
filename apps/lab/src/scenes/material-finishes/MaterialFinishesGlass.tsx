@@ -24,6 +24,7 @@ import {
 } from '@petepetrash/munari/gpu'
 import { finishes, inks, type FinishPreset } from './recipe/finishes'
 import { keyLight, lightingOf, startStudio, studio, windowSize } from './materialFinishesTuning'
+import { useReadyAfterFonts } from '../../components/siteOpening'
 
 interface GlassLook {
   readonly preset: FinishPreset
@@ -155,15 +156,7 @@ export function MaterialFinishesGlass({ onReady }: { readonly onReady?: () => vo
     }
   }, [])
 
-  useEffect(() => {
-    let alive = true
-    void (document.fonts?.ready ?? Promise.resolve()).then(() => {
-      if (alive) requestAnimationFrame(() => onReady?.())
-    })
-    return () => {
-      alive = false
-    }
-  }, [onReady])
+  useReadyAfterFonts(onReady)
 
   const handleReady = (renderer: GpuRenderer) => {
     const device = renderer.device

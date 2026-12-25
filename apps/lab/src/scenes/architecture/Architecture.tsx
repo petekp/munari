@@ -9,11 +9,12 @@
 // Ownership: App.tsx mounts ArchitectureApp at `?scene=architecture`;
 // architectureLayers.ts holds the hand-written layer prose.
 
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import exportMap from 'virtual:munari-export-map'
 import { AgentPromptButton } from '../../components/AgentPromptButton'
 import { MunariLogo } from '../../components/MunariLogo'
 import { demoFor, GUIDE_URL, SOURCE_REF, SOURCE_ROOT, type DemoId } from '../../components/sceneCatalog'
+import { useReadyAfterFonts } from '../../components/siteOpening'
 import { sceneUrl } from '../../captureMode'
 import type { PublicEntry, PublicExport } from './architectureExportMap'
 import { ARCHITECTURE_LAYERS, entriesExporting, type ArchitectureLayer, type ArchitectureLayerId } from './architectureLayers'
@@ -243,16 +244,7 @@ export function ArchitectureApp({ onReady }: { onReady?: () => void }) {
   const [selected, setSelected] = useState<ArchitectureLayer>(layerFromUrl)
   const position = ARCHITECTURE_LAYERS.findIndex((layer) => layer.id === selected.id) + 1
 
-  useEffect(() => {
-    let alive = true
-    const ready = document.fonts?.ready ?? Promise.resolve()
-    void ready.then(() => {
-      if (alive) requestAnimationFrame(() => onReady?.())
-    })
-    return () => {
-      alive = false
-    }
-  }, [onReady])
+  useReadyAfterFonts(onReady)
 
   return (
     <div className="arch-page">

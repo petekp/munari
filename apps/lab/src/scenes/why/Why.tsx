@@ -8,12 +8,13 @@
 // `whySnippets.ts`, `whyDiagrams.tsx`, and `whyStage.tsx` supply the copy,
 // specimens, and single-active demo frame.
 
-import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react'
+import { useId, useRef, useState, type KeyboardEvent } from 'react'
 import { AgentPromptButton } from '../../components/AgentPromptButton'
 import { CaptureEngineStatus } from '../../components/CaptureEngineStatus'
 import { MunariLogo } from '../../components/MunariLogo'
 import { CopyBlock, Tag } from '../../components/system'
 import { GUIDE_URL, SOURCE_ROOT } from '../../components/sceneCatalog'
+import { useReadyAfterFonts } from '../../components/siteOpening'
 import { sceneUrl } from '../../captureMode'
 import {
   COMPARISON_ROWS,
@@ -252,16 +253,7 @@ function WalkthroughSection({
 export function WhyApp({ onReady }: WhyProps) {
   const [activeDemoId, setActiveDemoId] = useState<string | null>(null)
 
-  useEffect(() => {
-    let alive = true
-    const ready = document.fonts?.ready ?? Promise.resolve()
-    void ready.then(() => {
-      if (alive) requestAnimationFrame(() => onReady?.())
-    })
-    return () => {
-      alive = false
-    }
-  }, [onReady])
+  useReadyAfterFonts(onReady)
 
   return (
     <div className="why-page">

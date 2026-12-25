@@ -19,6 +19,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react'
 import { SurfaceCanvas, supportsCapture, type SurfaceFinish } from '@petepetrash/munari/gpu'
 import { Button, Select, Status, Tag } from '../../components/system'
+import { useReadyAfterFonts } from '../../components/siteOpening'
 import { showChrome } from '../../bareMode'
 import { sceneUrl } from '../../captureMode'
 import { MaterialFinishesCompare } from './MaterialFinishesCompare'
@@ -308,15 +309,7 @@ function MaterialFinishesScene({ onReady }: { readonly onReady?: () => void }) {
     }
   }, [rig])
 
-  useEffect(() => {
-    let alive = true
-    void (document.fonts?.ready ?? Promise.resolve()).then(() => {
-      if (alive) requestAnimationFrame(() => onReady?.())
-    })
-    return () => {
-      alive = false
-    }
-  }, [onReady])
+  useReadyAfterFonts(onReady)
 
   const moveLight = useCallback((x: number, y: number) => {
     studio.keyX = Math.min(Math.max(x, 0), 1)

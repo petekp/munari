@@ -7,6 +7,7 @@
 import { lazy, Suspense, useCallback, useEffect, useState } from 'react'
 import { CaptureEngineStatus } from '../../components/CaptureEngineStatus'
 import { Bar, Status } from '../../components/system'
+import { useReadyAfterFonts } from '../../components/siteOpening'
 import { sceneUrl } from '../../captureMode'
 import './frontierPrototype.css'
 import { FrontierBounce } from './FrontierBounce'
@@ -169,16 +170,7 @@ function DesktopSwitcherStrip({
 export function FrontierPrototypeApp({ onReady }: { readonly onReady?: () => void }) {
   const [variant, setVariant] = useState<FrontierVariantId>(readVariant)
 
-  useEffect(() => {
-    let alive = true
-    const ready = document.fonts?.ready ?? Promise.resolve()
-    void ready.then(() => {
-      if (alive) requestAnimationFrame(() => onReady?.())
-    })
-    return () => {
-      alive = false
-    }
-  }, [onReady])
+  useReadyAfterFonts(onReady)
 
   useEffect(() => {
     const onPop = () => {

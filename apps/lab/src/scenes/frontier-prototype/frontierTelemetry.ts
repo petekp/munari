@@ -1,7 +1,5 @@
-// Pure frontier telemetry, reduced-motion hook, and CSS-stage box helpers —
+// Pure frontier telemetry and CSS-stage box helpers —
 // split from `frontierStage.tsx` so `@petepetrash/munari/gpu` variants import zero Three.js.
-
-import { useEffect, useState } from 'react'
 
 export type FrontierVariantId = 'cmdk' | 'letterpress' | 'peel' | 'patchbay' | 'bounce'
 
@@ -33,20 +31,6 @@ export function stageBoxOf(el: HTMLElement | null, canvasEl: HTMLElement | null)
     stageW: c.width,
     stageH: c.height,
   }
-}
-
-export function useReducedMotion(): boolean {
-  const [reduced, setReduced] = useState(
-    () => 'matchMedia' in globalThis && globalThis.matchMedia('(prefers-reduced-motion: reduce)').matches,
-  )
-  useEffect(() => {
-    const mq = window.matchMedia('(prefers-reduced-motion: reduce)')
-    setReduced(mq.matches)
-    const onChange = () => setReduced(mq.matches)
-    mq.addEventListener('change', onChange)
-    return () => mq.removeEventListener('change', onChange)
-  }, [])
-  return reduced
 }
 
 export interface FrontierTelemetry {

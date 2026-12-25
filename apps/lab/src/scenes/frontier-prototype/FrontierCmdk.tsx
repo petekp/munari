@@ -53,8 +53,8 @@ import {
   FrontierCanvasTelemetry,
   FrontierPixelCamera,
   retainActiveSurface,
-  useReducedMotion,
 } from './frontierStage'
+import { useReducedMotion } from '../../lib/useReducedMotion'
 import './frontierCmdk.css'
 
 const noRaycast = () => {}

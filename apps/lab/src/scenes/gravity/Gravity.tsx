@@ -16,6 +16,7 @@ import * as THREE from 'three'
 import { DirectRenderPipeline, WebGPURenderer, type MeshBasicNodeMaterial } from 'three/webgpu'
 import { useCaptureSupport } from '@petepetrash/munari'
 import { useLatest } from '../../lib/useLatest'
+import { useReducedMotion } from '../../lib/useReducedMotion'
 import { frameStepMs, takeRendererFrames, type RendererFrames } from '@petepetrash/munari/advanced'
 import { createNativeWordMaterial } from './gravityNodes'
 import { GravitySurfaces } from './gravitySurfaces'
@@ -130,22 +131,6 @@ function disposeWordMesh(word: WordMesh): void {
 
 function clampLaunchSpeed(value: number): number {
   return Math.max(-MAX_LAUNCH_SPEED, Math.min(MAX_LAUNCH_SPEED, value))
-}
-
-/** Local copy of the same reduced-motion hook every scene keeps beside
- *  itself — see plume/Plume.tsx for the twin. */
-function useReducedMotion(): boolean {
-  const [reduced, setReduced] = useState(
-    () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false,
-  )
-  useEffect(() => {
-    const query = window.matchMedia?.('(prefers-reduced-motion: reduce)')
-    if (!query) return
-    const change = () => setReduced(query.matches)
-    query.addEventListener('change', change)
-    return () => query.removeEventListener('change', change)
-  }, [])
-  return reduced
 }
 
 export function GravityApp() {

@@ -6,7 +6,7 @@ import { SceneNav } from './components/SceneNav'
 import { BROWSER_GUIDE, DEMOS, demoFor, type DemoId } from './components/sceneCatalog'
 import { SceneBoundary } from './components/SceneBoundary'
 import { DemoFrame } from './components/DemoFrame'
-import { announcePageReady, revealSite } from './components/siteOpening'
+import { announcePageReady, revealSite, useReadyAfterFonts } from './components/siteOpening'
 import { sceneUrl } from './captureMode'
 import { DEMO_PAGES } from './demoPages'
 import type { LabEngineLabel } from './lib/devGlobals'
@@ -218,13 +218,7 @@ const ZERO_THREE_PAGE_SCENES = new Set<SceneId>([
 ])
 
 function GpuPageReady() {
-  useEffect(() => {
-    let alive = true
-    void (document.fonts?.ready ?? Promise.resolve()).then(() => {
-      if (alive) requestAnimationFrame(() => announcePageReady())
-    })
-    return () => { alive = false }
-  }, [])
+  useReadyAfterFonts(announcePageReady)
   return null
 }
 

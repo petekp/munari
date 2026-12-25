@@ -41,7 +41,7 @@ import {
 import { BouncePaneSurface } from './FrontierBouncePresenter'
 import { FrontierBounceTweaks } from './FrontierBounceTweaks'
 import { bounceTuningFor, type BounceFinishId, type MutableBounceTuning } from './frontierBounceTuning'
-import { useReducedMotion } from './frontierTelemetry'
+import { useReducedMotion } from '../../lib/useReducedMotion'
 import './frontierBounce.css'
 
 const CANVAS_ID = 'frontier-bounce'

@@ -48,6 +48,20 @@ function markPageReady() {
   else window.parent.postMessage(PAGE_READY_MESSAGE, location.origin)
 }
 
+/** Call `onReady` one frame after this document's fonts have loaded. */
+export function useReadyAfterFonts(onReady?: () => void) {
+  useEffect(() => {
+    let alive = true
+    const ready = document.fonts?.ready ?? Promise.resolve()
+    void ready.then(() => {
+      if (alive) requestAnimationFrame(() => onReady?.())
+    })
+    return () => {
+      alive = false
+    }
+  }, [onReady])
+}
+
 /** Run `ready` each time the page in `frame` announces it is ready. */
 export function useFramePageReady(frame: RefObject<HTMLIFrameElement | null>, ready: () => void) {
   const onReady = useEffectEvent(ready)

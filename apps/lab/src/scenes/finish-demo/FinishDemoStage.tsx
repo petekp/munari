@@ -46,6 +46,7 @@ import { createPointerTiltBehavior } from '../../behaviors/compose'
 import { SPRING_SNAPPY } from '../../behaviors/spring'
 import { bodyOf, inkStyle } from './finishDemoFinishes'
 import { CANVAS_PROPS, cardProps, keyLight, POINTER_LIGHTING, type BenchCard, type PageSetup } from './finishDemoRecipe'
+import { useReadyAfterFonts } from '../../components/siteOpening'
 import '../material-finishes/materialFinishes.css'
 import './finishDemo.css'
 
@@ -168,15 +169,7 @@ export function FinishStage({ ground, className, pageHtml, followsPointer, tilts
       delete window.__finishDemoStats
     }
   }, [canvasId])
-  useEffect(() => {
-    let alive = true
-    void (document.fonts?.ready ?? Promise.resolve()).then(() => {
-      if (alive) requestAnimationFrame(() => onReady?.())
-    })
-    return () => {
-      alive = false
-    }
-  }, [onReady])
+  useReadyAfterFonts(onReady)
 
   useEffect(() => {
     if (!tilts) {

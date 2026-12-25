@@ -1,10 +1,10 @@
-// Frontier prototype stage — 1:1 CSS-pixel perspective camera, reduced-motion hook,
+// Frontier prototype stage — 1:1 CSS-pixel perspective camera,
 // paper placeholder texture, and demand-driven GPU telemetry.
 //
 // The law: z = 0 matches the canvas's CSS pixel plane (`cameraDistance(height, FOV)`),
 // with `camera.near = 0.1` so `placement="match-dom"` (distance 1.0) never clips.
 
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef } from 'react'
 import { useFrame, useThree } from '@react-three/fiber'
 import * as THREE from 'three'
 import { cameraDistance } from '@petepetrash/munari/advanced'
@@ -49,20 +49,6 @@ export function createPaperPlaceholderTexture(): THREE.DataTexture {
   tex.colorSpace = THREE.NoColorSpace
   tex.needsUpdate = true
   return tex
-}
-
-export function useReducedMotion(): boolean {
-  const [reduced, setReduced] = useState(
-    () => 'matchMedia' in globalThis && globalThis.matchMedia('(prefers-reduced-motion: reduce)').matches,
-  )
-  useEffect(() => {
-    const mq = window.matchMedia('(prefers-reduced-motion: reduce)')
-    setReduced(mq.matches)
-    const onChange = () => setReduced(mq.matches)
-    mq.addEventListener('change', onChange)
-    return () => mq.removeEventListener('change', onChange)
-  }, [])
-  return reduced
 }
 
 export interface FrontierTelemetry {

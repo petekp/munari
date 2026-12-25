@@ -5,26 +5,13 @@
 // static magazine page — and nothing about their content. Swap every word
 // below for different words and the rain does not need to change.
 //
-// Ownership: this component owns the native layout and the reduced-motion
-// query. RainField owns the canvas and the physics; rainLaw owns the water.
+// Ownership: this component owns the native layout and reads the motion
+// preference. RainField owns the canvas and the physics; rainLaw owns the water.
 
-import { useEffect, useRef, useState } from 'react'
+import { useRef } from 'react'
+import { useReducedMotion } from '../../lib/useReducedMotion'
 import { RainField } from './rainField'
 import './rain.css'
-
-function useReducedMotion(): boolean {
-  const [reduced, setReduced] = useState(
-    () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false,
-  )
-  useEffect(() => {
-    const query = window.matchMedia?.('(prefers-reduced-motion: reduce)')
-    if (!query) return
-    const change = () => setReduced(query.matches)
-    query.addEventListener('change', change)
-    return () => query.removeEventListener('change', change)
-  }, [])
-  return reduced
-}
 
 export function RainApp() {
   const articleRef = useRef<HTMLElement>(null)

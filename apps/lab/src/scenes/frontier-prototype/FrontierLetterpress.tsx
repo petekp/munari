@@ -29,8 +29,8 @@ import {
   createPaperPlaceholderTexture,
   retainActiveSurface,
   stageBoxOf,
-  useReducedMotion,
 } from './frontierStage'
+import { useReducedMotion } from '../../lib/useReducedMotion'
 
 interface FinishMeta {
   readonly id: PressFinishId
