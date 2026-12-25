@@ -16,7 +16,7 @@ import { copyFileSync, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { build, preview } from 'vite'
-import { WEBGPU_CHROME_ARGS } from '../webgpuChrome.mjs'
+import { CAPTURE_CHROME_ARGS } from '../webgpuChrome.mjs'
 import { launchChrome, requireChrome } from '../findChrome.mjs'
 
 const here = import.meta.dirname
@@ -85,14 +85,7 @@ async function serve(name, dist, delayedChunk) {
 const browser = await launchChrome({
   executablePath: requireChrome(),
   headless: true,
-  args: [
-    ...WEBGPU_CHROME_ARGS,
-    '--enable-features=CanvasDrawElement',
-    '--ignore-gpu-blocklist',
-    '--autoplay-policy=no-user-gesture-required',
-    '--disable-backgrounding-occluded-windows',
-    '--disable-renderer-backgrounding',
-  ],
+  args: [...CAPTURE_CHROME_ARGS, '--ignore-gpu-blocklist', '--autoplay-policy=no-user-gesture-required'],
 })
 
 async function load(target, slot) {

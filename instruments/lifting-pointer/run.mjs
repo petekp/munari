@@ -13,7 +13,7 @@ import { fileURLToPath } from 'node:url'
 import path from 'node:path'
 
 import { createServer } from 'vite'
-import { WEBGPU_CHROME_ARGS } from '../webgpuChrome.mjs'
+import { CAPTURE_CHROME_ARGS } from '../webgpuChrome.mjs'
 import { findChrome, launchChrome } from '../findChrome.mjs'
 import { hasDrawElementImage, skipRun } from '../capability.mjs'
 import { writeFaultReport } from '../faultReport.mjs'
@@ -53,15 +53,7 @@ try {
   browser = await launchChrome({
     executablePath: chromePath,
     headless: true,
-    args: [
-      ...WEBGPU_CHROME_ARGS,
-      '--enable-features=CanvasDrawElement',
-      '--enable-unsafe-swiftshader',
-      // The idle-zero pair: a throttled renderer would stretch the lifting
-      // window and misdate every click relative to the phase timeline.
-      '--disable-backgrounding-occluded-windows',
-      '--disable-renderer-backgrounding',
-    ],
+    args: [...CAPTURE_CHROME_ARGS, '--enable-unsafe-swiftshader'],
   })
   const capable = await hasDrawElementImage(browser)
   if (!capable && !snapdom) skip(`Chrome at ${chromePath} has no drawElementImage`)

@@ -33,7 +33,7 @@
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { INSTALL } from './recorder.mjs'
-import { WEBGPU_CHROME_ARGS } from '../webgpuChrome.mjs'
+import { CAPTURE_CHROME_ARGS } from '../webgpuChrome.mjs'
 import { launchChrome, requireChrome } from '../findChrome.mjs'
 
 const BROWSER_PATHS = {
@@ -238,8 +238,7 @@ const outFile = path.join(OUT, (TRACE ? 'trace-' : 'runs-') + Date.now() + '.jso
 for (const browserName of BROWSERS) for (const scene of SCENES) for (const engine of ENGINES) for (let profile = 0; profile < PROFILES; profile++) {
   const userDataDir = await mkdtemp(path.join(OUT, 'profile-'))
   const nonce = 1 + Math.floor(Math.random() * 2 ** 31)
-  const args = [...WEBGPU_CHROME_ARGS, '--enable-features=CanvasDrawElement', '--disable-renderer-backgrounding', '--disable-backgrounding-occluded-windows']
-  const browser = await launchChrome({ executablePath: BROWSER_PATHS[browserName], headless: true, userDataDir, args, protocolTimeout: 120000 })
+  const browser = await launchChrome({ executablePath: BROWSER_PATHS[browserName], headless: true, userDataDir, args: CAPTURE_CHROME_ARGS, protocolTimeout: 120000 })
   try {
     const version = await browser.version()
     for (let load = 0; load < LOADS; load++) {

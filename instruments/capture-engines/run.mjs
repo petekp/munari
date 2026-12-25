@@ -16,7 +16,7 @@ import { fileURLToPath } from 'node:url'
 import path from 'node:path'
 
 import { createServer } from 'vite'
-import { WEBGPU_CHROME_ARGS } from '../webgpuChrome.mjs'
+import { CAPTURE_CHROME_ARGS } from '../webgpuChrome.mjs'
 import { findChrome, launchChrome } from '../findChrome.mjs'
 import { collectPageErrors } from '../pageErrors.mjs'
 
@@ -37,15 +37,6 @@ function skip(reason) {
 
 const chromePath = findChrome()
 if (!chromePath) skip('no Chrome executable found (set CHROME_PATH)')
-
-const LAUNCH_ARGS = [
-  ...WEBGPU_CHROME_ARGS,
-  '--enable-features=CanvasDrawElement',
-  // A backgrounded renderer stops compositing, and a gate that reads "no
-  // paints" must never let throttling manufacture that result.
-  '--disable-backgrounding-occluded-windows',
-  '--disable-renderer-backgrounding',
-]
 
 // Per-channel slack against the CSS colors. snapDOM rasterizes through an
 // SVG image, so a flat fill sampled well inside its half is exact on both
@@ -257,7 +248,7 @@ function judge(name, r) {
 }
 
 try {
-  browser = await launchChrome({ executablePath: chromePath, headless: true, args: LAUNCH_ARGS })
+  browser = await launchChrome({ executablePath: chromePath, headless: true, args: CAPTURE_CHROME_ARGS })
 
   server = await createServer({
     configFile: false,

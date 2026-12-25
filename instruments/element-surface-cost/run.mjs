@@ -29,7 +29,7 @@ import { createServer } from 'vite'
 import { HTML_IN_CANVAS_ENGINE } from '../captureEngineNames.ts'
 import { findChrome, launchChrome } from '../findChrome.mjs'
 import { elementSurfaceFixturePlugin, openElementSurface, waitForElementSurface } from '../gpu-runtime/elementSurfaceCheck.mjs'
-import { WEBGPU_CHROME_ARGS } from '../webgpuChrome.mjs'
+import { CAPTURE_CHROME_ARGS } from '../webgpuChrome.mjs'
 
 const ROOT = path.resolve(import.meta.dirname, '../..')
 const labRoot = path.join(ROOT, 'apps', 'lab')
@@ -176,7 +176,7 @@ async function frameCost(browser, baseUrl) {
 const server = await createServer({ configFile: path.join(labRoot, 'vite.config.ts'), root: labRoot, logLevel: 'silent', server: { host: '127.0.0.1', port: 0 }, plugins: [elementSurfaceFixturePlugin] })
 await server.listen()
 const baseUrl = `http://127.0.0.1:${server.httpServer.address().port}`
-const browser = await launchChrome({ executablePath: findChrome(), headless: true, args: [...WEBGPU_CHROME_ARGS, '--enable-features=CanvasDrawElement', '--ignore-gpu-blocklist', '--disable-backgrounding-occluded-windows', '--disable-renderer-backgrounding'] })
+const browser = await launchChrome({ executablePath: findChrome(), headless: true, args: [...CAPTURE_CHROME_ARGS, '--ignore-gpu-blocklist'] })
 try {
   const firstFrameResult = await firstFrame(browser, baseUrl)
   console.log(JSON.stringify({ engine, firstFrame: firstFrameResult }))

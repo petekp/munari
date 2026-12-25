@@ -54,7 +54,7 @@ import { mkdir, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { createServer } from 'vite'
 import { setChromeViewport } from '../chromeViewport.mjs'
-import { WEBGPU_CHROME_ARGS } from '../webgpuChrome.mjs'
+import { CAPTURE_CHROME_ARGS } from '../webgpuChrome.mjs'
 import { launchChrome, requireChrome } from '../findChrome.mjs'
 import { platformRecorder } from '../handoff-fidelity/recorders.mjs'
 import { CLOCK_CLEAR_Y, recordPageFrames, recordWithRetries, requireClearOfClock } from '../recordPageFrames.mjs'
@@ -154,11 +154,10 @@ if (!url) {
   url = `http://127.0.0.1:${server.httpServer.address().port}`
 }
 await mkdir(output, { recursive: true })
-const chromeArgs = [...WEBGPU_CHROME_ARGS, '--enable-features=CanvasDrawElement', '--disable-backgrounding-occluded-windows', '--disable-renderer-backgrounding']
 const recorder = recordPixels ? platformRecorder() : null
 const browser = recorder
-  ? await recorder.launch(chromeArgs)
-  : await launchChrome({ defaultViewport: null, executablePath: requireChrome(), headless: process.env.HEADED !== '1', args: chromeArgs })
+  ? await recorder.launch(CAPTURE_CHROME_ARGS)
+  : await launchChrome({ defaultViewport: null, executablePath: requireChrome(), headless: process.env.HEADED !== '1', args: CAPTURE_CHROME_ARGS })
 
 // Installs the in-page frame record: one entry per animation frame with the
 // card's box and the page layer's visibility, and one hold per visibility change.

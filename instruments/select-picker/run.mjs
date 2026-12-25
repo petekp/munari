@@ -40,7 +40,7 @@ import { webkit } from 'playwright-core'
 import { createServer } from 'vite'
 import { launchChrome, requireChrome } from '../findChrome.mjs'
 import { sourcePatchPlugin } from '../sourcePatches.mjs'
-import { WEBGPU_CHROME_ARGS } from '../webgpuChrome.mjs'
+import { CAPTURE_CHROME_ARGS } from '../webgpuChrome.mjs'
 import { sourcePatches } from './sourcePatches.mjs'
 
 const REPO = path.resolve(import.meta.dirname, '..', '..')
@@ -86,7 +86,7 @@ const browser = WEBKIT
   : await launchChrome({
     executablePath: requireChrome(),
     headless: !HEADED,
-    args: [...WEBGPU_CHROME_ARGS, '--enable-features=CanvasDrawElement', '--ignore-gpu-blocklist', '--disable-backgrounding-occluded-windows', '--disable-renderer-backgrounding'],
+    args: [...CAPTURE_CHROME_ARGS, '--ignore-gpu-blocklist'],
   })
 
 const drawFrames = (page, count) => page.evaluate(count => new Promise((resolve) => {

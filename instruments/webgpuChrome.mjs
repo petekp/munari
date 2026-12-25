@@ -24,3 +24,15 @@ export const WEBGPU_CHROME_ARGS =
           ? ['--enable-features=Vulkan', '--use-vulkan=swiftshader', '--use-angle=swiftshader']
           : []),
       ]
+
+/**
+ * The flags a runner that captures DOM content launches with. The last two keep
+ * a backgrounded renderer compositing: throttled, it could report no paints or
+ * stretch a timed window.
+ */
+export const CAPTURE_CHROME_ARGS = [
+  ...WEBGPU_CHROME_ARGS,
+  '--enable-features=CanvasDrawElement',
+  '--disable-backgrounding-occluded-windows',
+  '--disable-renderer-backgrounding',
+]

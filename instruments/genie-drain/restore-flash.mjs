@@ -33,7 +33,7 @@ import path from 'node:path'
 
 import { createServer } from 'vite'
 import { createScreencastRecorder, scoreScreencast } from '../screencastRecording.ts'
-import { WEBGPU_CHROME_ARGS } from '../webgpuChrome.mjs'
+import { CAPTURE_CHROME_ARGS } from '../webgpuChrome.mjs'
 import { HTML_IN_CANVAS_ENGINE, SNAPDOM_ENGINE } from '../captureEngineNames.ts'
 import { findChrome, launchChrome } from '../findChrome.mjs'
 import { coverageGap } from './arrivalCoverage.mjs'
@@ -81,13 +81,7 @@ try {
   browser = await launchChrome({
     executablePath: CHROME,
     headless: !HEADED,
-    args: [
-      ...WEBGPU_CHROME_ARGS,
-      '--enable-unsafe-swiftshader',
-      '--enable-features=CanvasDrawElement',
-      '--disable-backgrounding-occluded-windows',
-      '--disable-renderer-backgrounding',
-    ],
+    args: [...CAPTURE_CHROME_ARGS, '--enable-unsafe-swiftshader'],
   })
   server = await createServer({ root: labRoot, logLevel: 'warn', server: { port: 0 } })
   await server.listen()

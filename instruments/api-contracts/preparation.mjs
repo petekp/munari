@@ -36,7 +36,7 @@ import { mkdir, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { tmpdir } from 'node:os'
 import { setChromeViewport } from '../chromeViewport.mjs'
-import { WEBGPU_CHROME_ARGS } from '../webgpuChrome.mjs'
+import { CAPTURE_CHROME_ARGS } from '../webgpuChrome.mjs'
 import { platformRecorder } from '../handoff-fidelity/recorders.mjs'
 import { recordPageFrames, recordWithRetries, requireClearOfClock } from '../recordPageFrames.mjs'
 
@@ -55,7 +55,7 @@ const FRAMES_AFTER = 4
 const SAVED_IMAGES = 8
 
 const recorder = platformRecorder()
-const browser = await recorder.launch([...WEBGPU_CHROME_ARGS, '--enable-features=CanvasDrawElement', '--disable-renderer-backgrounding', '--disable-backgrounding-occluded-windows'])
+const browser = await recorder.launch(CAPTURE_CHROME_ARGS)
 
 // Runs in the page: serialized, so it reads no module scope. Keeps the clip of every
 // image, and once all are in measures each image after the request against the last

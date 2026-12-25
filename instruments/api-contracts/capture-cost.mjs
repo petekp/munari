@@ -7,7 +7,7 @@ import {tmpdir} from 'node:os'
 import {createServer} from 'vite'
 import { sourcePatchPlugin } from '../sourcePatches.mjs'
 import { sourcePatches } from './sourcePatches.mjs'
-import { WEBGPU_CHROME_ARGS } from '../webgpuChrome.mjs'
+import { CAPTURE_CHROME_ARGS } from '../webgpuChrome.mjs'
 import { launchChrome, requireChrome } from '../findChrome.mjs'
 const root=path.resolve(import.meta.dirname,'../..')
 const output=path.resolve(process.env.API_PROOF_OUTPUT??path.join(tmpdir(),'munari-api/capture-cost'))
@@ -16,7 +16,7 @@ const instrumentation=sourcePatchPlugin('capture-cost-observer',sourcePatches.fi
 const lab=await createServer({root:path.join(root,'apps/lab'),cacheDir:path.join(output,'.vite-lab'),server:{host:'127.0.0.1',port:0},plugins:[instrumentation],logLevel:'warn'})
 const whole=await createServer({configFile:false,root:path.join(root,'instruments/api-composition'),cacheDir:path.join(output,'.vite-whole'),server:{host:'127.0.0.1',port:0},esbuild:{jsx:'automatic'},plugins:[instrumentation],logLevel:'warn'})
 await lab.listen();await whole.listen()
-const browser=await launchChrome({defaultViewport:null,executablePath:requireChrome(),headless:process.env.HEADED!=='1',args:[...WEBGPU_CHROME_ARGS,'--enable-features=CanvasDrawElement','--disable-renderer-backgrounding','--disable-backgrounding-occluded-windows']})
+const browser=await launchChrome({defaultViewport:null,executablePath:requireChrome(),headless:process.env.HEADED!=='1',args:CAPTURE_CHROME_ARGS})
 const rows=[]
 try {
  for(const scenario of ['controls','html','body']){

@@ -20,7 +20,7 @@ import { createServer } from 'vite'
 import { IncompleteScreencastError, requirePageFrameSpan } from '../screencastCoverage.ts'
 import { scoreScreencast } from '../screencastRecording.ts'
 import { waitForCanvasSettle } from '../gpuSettle.mjs'
-import { WEBGPU_CHROME_ARGS } from '../webgpuChrome.mjs'
+import { CAPTURE_CHROME_ARGS } from '../webgpuChrome.mjs'
 import { sourcePatchPlugin } from '../sourcePatches.mjs'
 import { platformScrollRecorder } from './scrollRecorders.mjs'
 import { sourcePatches } from './sourcePatches.mjs'
@@ -267,13 +267,7 @@ const baseUrl = `http://127.0.0.1:${address.port}`
 
 // A browser that fails to launch must still close the server, or node keeps running.
 const browser = await recorder
-  .launch([
-    ...WEBGPU_CHROME_ARGS,
-    '--enable-features=CanvasDrawElement',
-    '--ignore-gpu-blocklist',
-    '--disable-backgrounding-occluded-windows',
-    '--disable-renderer-backgrounding',
-  ])
+  .launch([...CAPTURE_CHROME_ARGS, '--ignore-gpu-blocklist'])
   .catch(async (error) => {
     await server.close()
     throw error

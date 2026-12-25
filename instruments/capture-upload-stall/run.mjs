@@ -49,7 +49,7 @@ import path from 'node:path'
 import { createServer } from 'vite'
 import { launchChrome, requireChrome } from '../findChrome.mjs'
 import { sourcePatchPlugin } from '../sourcePatches.mjs'
-import { WEBGPU_CHROME_ARGS } from '../webgpuChrome.mjs'
+import { CAPTURE_CHROME_ARGS } from '../webgpuChrome.mjs'
 import { sourcePatches } from './sourcePatches.mjs'
 import { frameGapAround, sampleProblems, sizeOf, storageProblems, summarize } from './uploadStall.ts'
 
@@ -294,7 +294,7 @@ try {
   browser = await launchChrome({
     executablePath: requireChrome(),
     headless: true,
-    args: [...WEBGPU_CHROME_ARGS, '--enable-features=CanvasDrawElement', '--disable-renderer-backgrounding', '--disable-backgrounding-occluded-windows'],
+    args: CAPTURE_CHROME_ARGS,
   })
   const chrome = await browser.version()
   const loads = []

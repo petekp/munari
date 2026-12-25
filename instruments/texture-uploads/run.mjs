@@ -29,7 +29,7 @@ import { fileURLToPath } from 'node:url'
 import path from 'node:path'
 
 import { createServer } from 'vite'
-import { WEBGPU_CHROME_ARGS } from '../webgpuChrome.mjs'
+import { CAPTURE_CHROME_ARGS } from '../webgpuChrome.mjs'
 import { findChrome, launchChrome } from '../findChrome.mjs'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
@@ -117,13 +117,7 @@ try {
   browser = await launchChrome({
     executablePath: chromePath,
     headless: true,
-    args: [
-      ...WEBGPU_CHROME_ARGS,
-      '--enable-features=CanvasDrawElement',
-      '--enable-unsafe-swiftshader',
-      '--disable-backgrounding-occluded-windows',
-      '--disable-renderer-backgrounding',
-    ],
+    args: [...CAPTURE_CHROME_ARGS, '--enable-unsafe-swiftshader'],
   })
 
   // Decodes each screenshot, so the page under test is not touched to read it.

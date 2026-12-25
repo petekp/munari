@@ -72,7 +72,7 @@ import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { createServer } from 'vite'
 import { sourcePatchPlugin } from '../sourcePatches.mjs'
-import { WEBGPU_CHROME_ARGS } from '../webgpuChrome.mjs'
+import { CAPTURE_CHROME_ARGS } from '../webgpuChrome.mjs'
 import { compileCheck, tracedReplay } from './compileCheck.mjs'
 import { sourcePatches } from './sourcePatches.mjs'
 import { loadSummary, round, summarize, TAIL_MS, traceSummary } from './flightSummary.mjs'
@@ -242,7 +242,7 @@ try {
         executablePath: CHROME,
         headless: true,
         userDataDir: profile,
-        args: [...WEBGPU_CHROME_ARGS, '--enable-features=CanvasDrawElement', '--disable-renderer-backgrounding', '--disable-backgrounding-occluded-windows'],
+        args: CAPTURE_CHROME_ARGS,
       })
       try {
         for (let load = 0; load < LOADS; load++) {

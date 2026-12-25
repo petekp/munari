@@ -15,7 +15,7 @@ import { fileURLToPath } from 'node:url'
 import path from 'node:path'
 
 import { createServer } from 'vite'
-import { WEBGPU_CHROME_ARGS } from '../webgpuChrome.mjs'
+import { CAPTURE_CHROME_ARGS } from '../webgpuChrome.mjs'
 import { findChrome, launchChrome } from '../findChrome.mjs'
 import { sourcePatchPlugin } from '../sourcePatches.mjs'
 import { faults, sourcePatches } from './sourcePatches.mjs'
@@ -41,16 +41,6 @@ function skip(reason) {
 const chromePath = findChrome()
 if (!chromePath) skip('no Chrome executable found (set CHROME_PATH)')
 
-const LAUNCH_ARGS = [
-  ...WEBGPU_CHROME_ARGS,
-  '--enable-features=CanvasDrawElement',
-  // The known-good pair: a backgrounded renderer stops
-  // compositing, and a gate that measures "no paints" must never let
-  // throttling manufacture that result for the wrong reason.
-  '--disable-backgrounding-occluded-windows',
-  '--disable-renderer-backgrounding',
-]
-
 // IDLE_ZERO_FAULT serves the placement observer, the renderer frame step or
 // Surface.Prewarm with one part broken (sourcePatches.mjs); the run must fail.
 const fault = process.env.IDLE_ZERO_FAULT
@@ -68,7 +58,7 @@ async function probeCapability(browser) {
 }
 
 async function launch(headless) {
-  return launchChrome({ executablePath: chromePath, headless, args: LAUNCH_ARGS })
+  return launchChrome({ executablePath: chromePath, headless, args: CAPTURE_CHROME_ARGS })
 }
 
 let server

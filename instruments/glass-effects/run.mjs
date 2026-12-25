@@ -16,7 +16,7 @@ import { mkdir, mkdtemp, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { createServer } from 'vite'
-import { WEBGPU_CHROME_ARGS } from '../webgpuChrome.mjs'
+import { CAPTURE_CHROME_ARGS } from '../webgpuChrome.mjs'
 import { findChrome, launchChrome } from '../findChrome.mjs'
 import { sourcePatchPlugin } from '../sourcePatches.mjs'
 import { sourcePatches } from './sourcePatches.mjs'
@@ -187,7 +187,7 @@ const deadline = setTimeout(() => {
 try {
   server = await createServer({root: path.join(repo, 'apps/lab'), cacheDir: path.join(output, '.vite'), plugins: [observer], logLevel: 'warn', server: {host: '127.0.0.1', port: 0}})
   await server.listen()
-  browser = await launchChrome({executablePath: chrome, headless: process.env.HEADED !== '1', args: [...WEBGPU_CHROME_ARGS,'--enable-features=CanvasDrawElement', '--disable-backgrounding-occluded-windows', '--disable-renderer-backgrounding']})
+  browser = await launchChrome({executablePath: chrome, headless: process.env.HEADED !== '1', args: CAPTURE_CHROME_ARGS})
   const page = await browser.newPage()
   collectPageErrors(page, errors)
   const capable = await page.evaluate(() => {

@@ -20,7 +20,7 @@ import { fileURLToPath } from 'node:url'
 import path from 'node:path'
 
 import { createServer } from 'vite'
-import { WEBGPU_CHROME_ARGS } from '../webgpuChrome.mjs'
+import { CAPTURE_CHROME_ARGS } from '../webgpuChrome.mjs'
 import { findChrome, launchChrome } from '../findChrome.mjs'
 import { hasDrawElementImage, skipRun } from '../capability.mjs'
 import { failureOf, writeFaultReport } from '../faultReport.mjs'
@@ -185,13 +185,7 @@ try {
   browser = await launchChrome({
     executablePath: chromePath,
     headless: true,
-    args: [
-      ...WEBGPU_CHROME_ARGS,
-      '--enable-features=CanvasDrawElement',
-      '--enable-unsafe-swiftshader',
-      '--disable-backgrounding-occluded-windows',
-      '--disable-renderer-backgrounding',
-    ],
+    args: [...CAPTURE_CHROME_ARGS, '--enable-unsafe-swiftshader'],
   })
   const capable = await hasDrawElementImage(browser)
   if (!capable) {

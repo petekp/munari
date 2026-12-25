@@ -33,7 +33,7 @@
 
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { WEBGPU_CHROME_ARGS } from '../webgpuChrome.mjs'
+import { CAPTURE_CHROME_ARGS } from '../webgpuChrome.mjs'
 import { decodePng, encodePng } from './png.mjs'
 import { launchChrome, requireChrome } from '../findChrome.mjs'
 import { readPageSlots, slotBoxes } from '../gpuPage.mjs'
@@ -47,7 +47,6 @@ if (!OUT) throw new Error('Set OUT to an output directory')
 mkdirSync(OUT, { recursive: true })
 const only = (name, list) => (process.env[name] ? list.filter((item) => process.env[name].split(',').includes(item.id ?? item)) : list)
 
-const ARGS = [...WEBGPU_CHROME_ARGS, '--enable-features=CanvasDrawElement', '--disable-backgrounding-occluded-windows', '--disable-renderer-backgrounding']
 const SCALE = Number(process.env.SCALE ?? 2)
 const TILT = process.env.TILT === 'pointer' ? 'pointer' : 'none'
 const TILT_POINT = { x: 1300, y: 120 }
@@ -151,7 +150,7 @@ function pageInit(quality, slotsSource) {
 }
 
 async function launch() {
-  return launchChrome({ executablePath: CHROME, headless: true, defaultViewport: null, protocolTimeout: 180_000, args: ARGS })
+  return launchChrome({ executablePath: CHROME, headless: true, defaultViewport: null, protocolTimeout: 180_000, args: CAPTURE_CHROME_ARGS })
 }
 
 async function openPage(context, url, quality) {

@@ -52,7 +52,7 @@ import { createServer } from 'vite'
 import { findChrome, launchChrome } from '../findChrome.mjs'
 import { flightReady, waitForFlightBoardAtRest } from '../flightBoard.mjs'
 import { meanInterval } from '../meanInterval.mjs'
-import { WEBGPU_CHROME_ARGS } from '../webgpuChrome.mjs'
+import { CAPTURE_CHROME_ARGS } from '../webgpuChrome.mjs'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 const labRoot = path.resolve(here, '..', '..', 'apps', 'lab')
@@ -106,7 +106,7 @@ const base = `http://127.0.0.1:${server.httpServer.address().port}`
 const browser = await launchChrome({
   executablePath: chrome,
   headless: true,
-  args: [...WEBGPU_CHROME_ARGS, '--enable-features=CanvasDrawElement', '--disable-backgrounding-occluded-windows', '--disable-renderer-backgrounding'],
+  args: CAPTURE_CHROME_ARGS,
 })
 
 async function trial(count) {

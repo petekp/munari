@@ -38,7 +38,7 @@ import {createServer} from 'vite'
 import {setChromeViewport} from '../chromeViewport.mjs'
 import {observeLightingDraw,measureLightingDraw} from '../light/gpu.mjs'
 import {installPaperReader,installPostcardCapture,observePostcardRenderer,paperMetrics,controlPoint,silhouetteMetrics} from './metrics.mjs'
-import { WEBGPU_CHROME_ARGS } from '../webgpuChrome.mjs'
+import { CAPTURE_CHROME_ARGS } from '../webgpuChrome.mjs'
 import { platformRecorder } from '../handoff-fidelity/recorders.mjs'
 import { recordPageFrames, recordWithRetries } from '../recordPageFrames.mjs'
 
@@ -60,7 +60,7 @@ const observer={name:'paper-observer',enforce:'pre',transform(code,id){
 const server=await createServer({root:path.resolve(import.meta.dirname,'../../apps/lab'),plugins:[observer],cacheDir:path.join(output,'.vite'),logLevel:'warn',server:{host:'127.0.0.1',port:0}})
 await server.listen()
 const recorder=platformRecorder()
-const browser=await recorder.launch([...WEBGPU_CHROME_ARGS,'--enable-features=CanvasDrawElement','--disable-backgrounding-occluded-windows','--disable-renderer-backgrounding'])
+const browser=await recorder.launch(CAPTURE_CHROME_ARGS)
 
 // Runs in the page: serialized, so it reads no module scope. Names the page
 // time of the frame each image shows.

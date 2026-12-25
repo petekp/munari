@@ -50,7 +50,7 @@ import path from 'node:path'
 import {tmpdir} from 'node:os'
 import {setTimeout as delay} from 'node:timers/promises'
 import {build, preview} from 'vite'
-import {WEBGPU_CHROME_ARGS} from '../webgpuChrome.mjs'
+import {CAPTURE_CHROME_ARGS} from '../webgpuChrome.mjs'
 import {launchChrome, requireChrome} from '../findChrome.mjs'
 import {HTML_IN_CANVAS_ENGINE, reportedEngine} from '../captureEngineNames.ts'
 import {sceneFiles, throttleNetwork} from './requestControls.mjs'
@@ -91,7 +91,7 @@ async function measure(arm, {name, scene, fontDelayMs = 0}) {
   const entry = '/' + manifest[scenes[scene]].file
   const others = Object.entries(scenes).filter(([name]) => name !== scene).map(([, key]) => '/' + manifest[key].file)
   const browser = await launchChrome({executablePath: requireChrome(), headless: true, defaultViewport: {width: 1440, height: 900}, timeout: 30_000, protocolTimeout: OPEN_TIMEOUT_MS,
-    args: [...WEBGPU_CHROME_ARGS, '--enable-features=CanvasDrawElement', '--disable-backgrounding-occluded-windows', '--disable-renderer-backgrounding']})
+    args: CAPTURE_CHROME_ARGS})
   try {
     const page = await browser.newPage(), errors = [], requests = []
     page.setDefaultTimeout(OPEN_TIMEOUT_MS)

@@ -5,7 +5,7 @@ import {mkdir,writeFile} from 'node:fs/promises'
 import {tmpdir} from 'node:os'
 import path from 'node:path'
 import {createServer} from 'vite'
-import { WEBGPU_CHROME_ARGS } from '../webgpuChrome.mjs'
+import { CAPTURE_CHROME_ARGS } from '../webgpuChrome.mjs'
 import { findChrome, launchChrome } from '../findChrome.mjs'
 
 const output=process.env.API_PROOF_OUTPUT ?? path.join(tmpdir(),'munari-api','instance')
@@ -14,7 +14,7 @@ if(!chrome)throw new Error('Chrome is required; set CHROME_PATH')
 await mkdir(output,{recursive:true})
 const server=await createServer({configFile:false,root:import.meta.dirname,server:{host:'127.0.0.1',port:0,fs:{allow:[path.resolve(import.meta.dirname,'../..')]}},esbuild:{jsx:'automatic'},logLevel:'warn'})
 await server.listen()
-const browser=await launchChrome({defaultViewport:null,executablePath:chrome,headless:process.env.HEADED!=='1',args:[...WEBGPU_CHROME_ARGS,'--enable-features=CanvasDrawElement','--disable-renderer-backgrounding','--disable-backgrounding-occluded-windows']})
+const browser=await launchChrome({defaultViewport:null,executablePath:chrome,headless:process.env.HEADED!=='1',args:CAPTURE_CHROME_ARGS})
 const rows=[]
 try {
   for(const layout of ['fullscreen','inset','scaled'])for(const camera of ['perspective','orthographic']){

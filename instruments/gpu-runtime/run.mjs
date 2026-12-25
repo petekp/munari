@@ -22,7 +22,7 @@ import { mkdirSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import { createServer } from 'vite'
 import { openGatePage } from '../gpuGatePage.mjs'
-import { WEBGPU_CHROME_ARGS } from '../webgpuChrome.mjs'
+import { CAPTURE_CHROME_ARGS } from '../webgpuChrome.mjs'
 import {
   checkNoNativeCaptureNoSnapdom,
   checkNoNativeCaptureWithSnapdom,
@@ -55,17 +55,11 @@ if (fault) assertFaultNamesCases(fault, faults[fault])
 const only = new RegExp(process.env.GPU_RUNTIME_ONLY ?? '')
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
 
-async function launchGateChrome(extraArgs = WEBGPU_CHROME_ARGS) {
+async function launchGateChrome() {
   return launchChrome({
     executablePath: chromePath,
     headless: true,
-    args: [
-      ...extraArgs,
-      '--enable-features=CanvasDrawElement',
-      '--ignore-gpu-blocklist',
-      '--disable-backgrounding-occluded-windows',
-      '--disable-renderer-backgrounding',
-    ],
+    args: [...CAPTURE_CHROME_ARGS, '--ignore-gpu-blocklist'],
   })
 }
 

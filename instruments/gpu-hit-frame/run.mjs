@@ -44,7 +44,7 @@ import path from 'node:path'
 import { createServer } from 'vite'
 import { assertEngine } from '../captureEngineNames.ts'
 import { openGatePage } from '../gpuGatePage.mjs'
-import { WEBGPU_CHROME_ARGS } from '../webgpuChrome.mjs'
+import { CAPTURE_CHROME_ARGS } from '../webgpuChrome.mjs'
 import { findChrome, launchChrome } from '../findChrome.mjs'
 import { waitForStudio, waitForStudioIdle } from '../gpu-runtime/helpers.mjs'
 
@@ -236,13 +236,7 @@ async function measure() {
     browser = await launchChrome({
       executablePath: chromePath,
       headless: true,
-      args: [
-        ...WEBGPU_CHROME_ARGS,
-        '--enable-features=CanvasDrawElement',
-        '--ignore-gpu-blocklist',
-        '--disable-backgrounding-occluded-windows',
-        '--disable-renderer-backgrounding',
-      ],
+      args: [...CAPTURE_CHROME_ARGS, '--ignore-gpu-blocklist'],
     })
     server = await createServer({ root: labRoot, logLevel: 'warn', server: { port: 0 } })
     await server.listen()

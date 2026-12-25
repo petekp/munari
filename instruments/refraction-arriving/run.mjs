@@ -43,7 +43,7 @@
 // which is exactly the state the scene was in when the report came in.
 import path from 'node:path'
 import { createServer } from 'vite'
-import { WEBGPU_CHROME_ARGS } from '../webgpuChrome.mjs'
+import { CAPTURE_CHROME_ARGS } from '../webgpuChrome.mjs'
 import { findChrome, launchChrome } from '../findChrome.mjs'
 import { hasDrawElementImage, skipRun } from '../capability.mjs'
 import { readPageSlots } from '../gpuPage.mjs'
@@ -139,12 +139,7 @@ try {
   browser = await launchChrome({
     executablePath: CHROME,
     headless: true,
-    args: [
-      ...WEBGPU_CHROME_ARGS,
-      '--enable-features=CanvasDrawElement',
-      '--disable-backgrounding-occluded-windows',
-      '--disable-renderer-backgrounding',
-    ],
+    args: CAPTURE_CHROME_ARGS,
   })
 
   const capable = await hasDrawElementImage(browser)

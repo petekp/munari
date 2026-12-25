@@ -20,7 +20,7 @@ import assert from 'node:assert/strict'
 import { existsSync } from 'node:fs'
 import path from 'node:path'
 import { createServer } from 'vite'
-import { WEBGPU_CHROME_ARGS } from '../webgpuChrome.mjs'
+import { CAPTURE_CHROME_ARGS } from '../webgpuChrome.mjs'
 import { launchChrome, requireChrome } from '../findChrome.mjs'
 import { sourcePatchPlugin } from '../sourcePatches.mjs'
 import { sourcePatches } from './sourcePatches.mjs'
@@ -200,14 +200,7 @@ const VARIANTS = [
 const browser = await launchChrome({
   executablePath: requireChrome(),
   headless: true,
-  args: [
-    ...WEBGPU_CHROME_ARGS,
-    '--enable-features=CanvasDrawElement',
-    '--ignore-gpu-blocklist',
-    '--autoplay-policy=no-user-gesture-required',
-    '--disable-backgrounding-occluded-windows',
-    '--disable-renderer-backgrounding',
-  ],
+  args: [...CAPTURE_CHROME_ARGS, '--ignore-gpu-blocklist', '--autoplay-policy=no-user-gesture-required'],
 })
 
 function median(values) {

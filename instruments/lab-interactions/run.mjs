@@ -27,7 +27,7 @@ import { walkBarWordmark } from './barWordmark.mjs'
 import { walkTweakPanel } from './tweakPanel.mjs'
 import { createServer } from 'vite'
 import { waitForSurfaceInput } from '../surfaceInput.mjs'
-import { WEBGPU_CHROME_ARGS } from '../webgpuChrome.mjs'
+import { CAPTURE_CHROME_ARGS } from '../webgpuChrome.mjs'
 import { findChrome, launchChrome } from '../findChrome.mjs'
 import { hasDrawElementImage, skipRun } from '../capability.mjs'
 import { writeFaultReport } from '../faultReport.mjs'
@@ -104,12 +104,7 @@ try {
   browser = await launchChrome({
     executablePath: chromePath,
     headless: true,
-    args: [
-      ...WEBGPU_CHROME_ARGS,
-      '--enable-features=CanvasDrawElement',
-      '--disable-backgrounding-occluded-windows',
-      '--disable-renderer-backgrounding',
-    ],
+    args: CAPTURE_CHROME_ARGS,
   })
   const capable = await hasDrawElementImage(browser)
   if (!capable) skip(`Chrome at ${chromePath} has no drawElementImage`)

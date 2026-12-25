@@ -9,7 +9,7 @@ import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { createServer } from 'vite'
 import { setChromeViewport } from '../chromeViewport.mjs'
-import { WEBGPU_CHROME_ARGS } from '../webgpuChrome.mjs'
+import { CAPTURE_CHROME_ARGS } from '../webgpuChrome.mjs'
 import { findChrome, launchChrome } from '../findChrome.mjs'
 import { collectPageErrors, collectRequestErrors } from '../pageErrors.mjs'
 
@@ -146,7 +146,7 @@ try {
   await server.listen()
   const url = `http://127.0.0.1:${server.httpServer.address().port}`
   browser = await launchChrome({ executablePath: chrome, headless: !headed, defaultViewport: null,
-    args: [...WEBGPU_CHROME_ARGS,'--enable-features=CanvasDrawElement', '--disable-backgrounding-occluded-windows', '--disable-renderer-backgrounding'] })
+    args: CAPTURE_CHROME_ARGS })
   for (const { name, route, check } of checks.filter(check => selected.has(check.name))) {
     const page = await browser.newPage()
     const errors = collectPageErrors(page)

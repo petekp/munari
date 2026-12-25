@@ -32,7 +32,7 @@
 
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { WEBGPU_CHROME_ARGS } from '../webgpuChrome.mjs'
+import { CAPTURE_CHROME_ARGS } from '../webgpuChrome.mjs'
 import { launchChrome, requireChrome } from '../findChrome.mjs'
 
 const MODE = process.env.MODE
@@ -45,7 +45,6 @@ mkdirSync(OUT, { recursive: true })
 
 const SCALE = 2
 const VIEWPORT = { width: 1440, height: 900, deviceScaleFactor: SCALE }
-const ARGS = [...WEBGPU_CHROME_ARGS, '--enable-features=CanvasDrawElement', '--disable-backgrounding-occluded-windows', '--disable-renderer-backgrounding']
 // The workspace canvas sets dpr={[1, 2]}: the level's share of the device scale, between 1 and 2.
 const RATIO = { high: 2, medium: 1.5, low: 1 }
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
@@ -58,7 +57,7 @@ const withQuality = (url, quality) => (quality ? url + '&quality=' + quality : u
 const workspaceUrl = (origin, quality) => withQuality(origin + '/?scene=workspace&framed', quality)
 const workspaceReady = () => document.querySelector('[data-munari-surface^="workspace-"]') !== null && window.__r3f?.gl?.backend?.device !== undefined
 
-const launch = () => launchChrome({ executablePath: CHROME, headless: true, defaultViewport: null, protocolTimeout: 180_000, args: ARGS })
+const launch = () => launchChrome({ executablePath: CHROME, headless: true, defaultViewport: null, protocolTimeout: 180_000, args: CAPTURE_CHROME_ARGS })
 
 async function openPage(context, url) {
   const page = await context.newPage()

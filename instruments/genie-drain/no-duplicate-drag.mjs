@@ -33,7 +33,7 @@ import { fileURLToPath } from 'node:url'
 import path from 'node:path'
 
 import { createServer } from 'vite'
-import { WEBGPU_CHROME_ARGS } from '../webgpuChrome.mjs'
+import { CAPTURE_CHROME_ARGS } from '../webgpuChrome.mjs'
 import { isHtmlInCanvasActive } from '../captureEngineNames.ts'
 import { setChromeViewport } from '../chromeViewport.mjs'
 import { platformRecorder } from '../handoff-fidelity/recorders.mjs'
@@ -199,12 +199,7 @@ async function recordRestoreAndDrag(port) {
 }
 
 try {
-  browser = await recorder.launch([
-    ...WEBGPU_CHROME_ARGS,
-    '--enable-features=CanvasDrawElement',
-    '--disable-backgrounding-occluded-windows',
-    '--disable-renderer-backgrounding',
-  ])
+  browser = await recorder.launch(CAPTURE_CHROME_ARGS)
   server = await createServer({ root: labRoot, logLevel: 'warn', server: { port: 0 } })
   await server.listen()
   const port = server.config.server.port ?? server.httpServer.address().port

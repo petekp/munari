@@ -22,7 +22,7 @@ import { createServer } from 'vite'
 import { launchChrome, requireChrome } from '../findChrome.mjs'
 import { intervalText, mean } from '../meanInterval.mjs'
 import { sourcePatchPlugin } from '../sourcePatches.mjs'
-import { WEBGPU_CHROME_ARGS } from '../webgpuChrome.mjs'
+import { CAPTURE_CHROME_ARGS } from '../webgpuChrome.mjs'
 import { sourcePatches } from './sourcePatches.mjs'
 
 const REPO = path.resolve(import.meta.dirname, '..', '..')
@@ -46,7 +46,7 @@ await server.listen()
 const browser = await launchChrome({
   executablePath: requireChrome(),
   headless: true,
-  args: [...WEBGPU_CHROME_ARGS, '--enable-features=CanvasDrawElement', '--ignore-gpu-blocklist', '--disable-backgrounding-occluded-windows', '--disable-renderer-backgrounding'],
+  args: [...CAPTURE_CHROME_ARGS, '--ignore-gpu-blocklist'],
 })
 
 async function measure(page, cdp, olderOrder) {

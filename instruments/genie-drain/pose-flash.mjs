@@ -19,7 +19,7 @@ import path from 'node:path'
 import {createServer} from 'vite'
 import {IncompleteScreencastError,requireConsecutivePageFrames,requirePageFrameCoverage} from '../screencastCoverage.ts'
 import {createScreencastRecorder,scoreScreencast} from '../screencastRecording.ts'
-import { WEBGPU_CHROME_ARGS } from '../webgpuChrome.mjs'
+import { CAPTURE_CHROME_ARGS } from '../webgpuChrome.mjs'
 import { assertEngine } from '../captureEngineNames.ts'
 import { findChrome, launchChrome } from '../findChrome.mjs'
 import { sourcePatchPlugin } from '../sourcePatches.mjs'
@@ -52,7 +52,7 @@ try{
  await mkdir(output,{recursive:true})
  server=await createServer({root:path.join(root,'apps/lab'),plugins:[inspect],cacheDir:path.join(output,'.vite'),server:{host:'127.0.0.1',port:0,fs:{allow:[root]}},logLevel:'warn'})
  await server.listen()
- browser=await launchChrome({executablePath:chrome,headless:process.env.HEADED!=='1',args:[...WEBGPU_CHROME_ARGS,'--enable-unsafe-swiftshader','--enable-features=CanvasDrawElement','--disable-backgrounding-occluded-windows','--disable-renderer-backgrounding']})
+ browser=await launchChrome({executablePath:chrome,headless:process.env.HEADED!=='1',args:[...CAPTURE_CHROME_ARGS, '--enable-unsafe-swiftshader']})
  for(let round=0;round<rounds;round++)for(const mode of modes)for(const win of windows)for(const control of ['current','stale','blank','late-blank','scrolled']){
   for(let attempt=0;attempt<3;attempt++){
   const name=`${mode}-${win}-${control}${rounds>1?`-${round+1}`:''}`,directory=path.join(output,name,`recording-${attempt+1}`),page=await browser.newPage(),errors=collectPageErrors(page)

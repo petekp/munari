@@ -33,7 +33,7 @@
 import { fileURLToPath } from 'node:url'
 import path from 'node:path'
 import { createServer } from 'vite'
-import { WEBGPU_CHROME_ARGS } from '../webgpuChrome.mjs'
+import { CAPTURE_CHROME_ARGS } from '../webgpuChrome.mjs'
 import { findChrome, launchChrome } from '../findChrome.mjs'
 import { hasDrawElementImage } from '../capability.mjs'
 import { openGatePage } from '../gpuGatePage.mjs'
@@ -102,12 +102,7 @@ try {
   browser = await launchChrome({
     executablePath: chromePath,
     headless: true,
-    args: [
-      ...WEBGPU_CHROME_ARGS,
-      '--enable-features=CanvasDrawElement',
-      '--disable-backgrounding-occluded-windows',
-      '--disable-renderer-backgrounding',
-    ],
+    args: CAPTURE_CHROME_ARGS,
   })
   const capable = await hasDrawElementImage(browser)
 

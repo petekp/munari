@@ -5,14 +5,14 @@ import path from 'node:path'
 import { tmpdir } from 'node:os'
 import { createServer } from 'vite'
 import { setChromeViewport } from '../chromeViewport.mjs'
-import { WEBGPU_CHROME_ARGS } from '../webgpuChrome.mjs'
+import { CAPTURE_CHROME_ARGS } from '../webgpuChrome.mjs'
 import { launchChrome, requireChrome } from '../findChrome.mjs'
 
 const output = path.resolve(process.env.API_PROOF_OUTPUT ?? path.join(tmpdir(), 'munari-api/surface-parts'))
 await mkdir(output, { recursive:true })
 const server = await createServer({ configFile:false, root:import.meta.dirname, cacheDir:path.join(output,'.vite'), server:{ host:'127.0.0.1', port:0, fs:{ allow:[path.resolve(import.meta.dirname,'../..')] } }, esbuild:{ jsx:'automatic' }, logLevel:'warn' })
 await server.listen()
-const browser = await launchChrome({ executablePath:requireChrome(), headless:process.env.HEADED !== '1', defaultViewport:null, args:[...WEBGPU_CHROME_ARGS,'--enable-features=CanvasDrawElement','--disable-backgrounding-occluded-windows','--disable-renderer-backgrounding'] })
+const browser = await launchChrome({ executablePath:requireChrome(), headless:process.env.HEADED !== '1', defaultViewport:null, args:CAPTURE_CHROME_ARGS })
 const results = []
 try {
   for (const wiring of ['scene','page']) for (const strict of [false,true]) for (const removed of ['first','last']) {

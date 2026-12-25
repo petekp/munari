@@ -37,7 +37,7 @@ import path from 'node:path'
 import { createServer } from 'vite'
 import { IncompleteScreencastError } from '../screencastCoverage.ts'
 import { scoreScreencast } from '../screencastRecording.ts'
-import { WEBGPU_CHROME_ARGS } from '../webgpuChrome.mjs'
+import { CAPTURE_CHROME_ARGS } from '../webgpuChrome.mjs'
 import { HTML_IN_CANVAS_ENGINE, SNAPDOM_ENGINE } from '../captureEngineNames.ts'
 import { platformFinishRecorder } from './finishRecorders.mjs'
 import { failureOf, writeFaultReport } from '../faultReport.mjs'
@@ -286,12 +286,7 @@ async function runCase(port, engine, testCase) {
 // ── run ────────────────────────────────────────────────────────────────
 
 try {
-  browser = await RECORDER.launch([
-    ...WEBGPU_CHROME_ARGS,
-    '--enable-features=CanvasDrawElement',
-    '--disable-backgrounding-occluded-windows',
-    '--disable-renderer-backgrounding',
-  ], HEADED)
+  browser = await RECORDER.launch(CAPTURE_CHROME_ARGS, HEADED)
   console.log(`finish-body: recording with ${RECORDER.name}`)
   server = await createServer({ root: labRoot, logLevel: 'warn', server: { port: 0 } })
   await server.listen()

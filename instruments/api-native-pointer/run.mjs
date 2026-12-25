@@ -5,7 +5,7 @@ import {mkdir,writeFile} from 'node:fs/promises'
 import path from 'node:path'
 import {tmpdir} from 'node:os'
 import {createServer} from 'vite'
-import { WEBGPU_CHROME_ARGS } from '../webgpuChrome.mjs'
+import { CAPTURE_CHROME_ARGS } from '../webgpuChrome.mjs'
 import { launchChrome, requireChrome } from '../findChrome.mjs'
 import { checkPaintedFields } from './paintedFields.mjs'
 import { checkCanvasOverlay } from './canvasPointer.mjs'
@@ -17,7 +17,7 @@ aliases['@petepetrash/munari/gpu']=path.join(repo,'packages/react/src/gpu.ts')
 aliases['@petepetrash/munari']=path.join(repo,'packages/react/src/index.ts')
 const server=await createServer({configFile:false,cacheDir:path.join(output,'.vite'),root:import.meta.dirname,esbuild:{jsx:'automatic'},server:{host:'127.0.0.1',port:0,fs:{allow:[repo,path.resolve(import.meta.dirname,'../..')]}},resolve:{alias:aliases},logLevel:'warn'})
 await server.listen()
-const browser=await launchChrome({defaultViewport:null,executablePath:requireChrome(),headless:process.env.HEADED!=='1',args:[...WEBGPU_CHROME_ARGS,'--enable-features=CanvasDrawElement','--disable-renderer-backgrounding','--disable-backgrounding-occluded-windows']})
+const browser=await launchChrome({defaultViewport:null,executablePath:requireChrome(),headless:process.env.HEADED!=='1',args:CAPTURE_CHROME_ARGS})
 const errors=[],rows=[]
 
 async function readInsetTextbox(session, boundary) {
