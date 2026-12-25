@@ -13,9 +13,10 @@
 // previous capture and applied its update under an uncovered card (#60).
 //
 // Ownership: the harness judges; this section owns the fixture. The cover is
-// a reduced copy of Postcard's stamp (`PostcardStamp.tsx`): it copies each
-// borrowed frame into an atlas, because a frame's texture is reused after
-// `copy` returns, and draws it over the card's page box.
+// a reduced form of Postcard's stamp (`PostcardStamp.tsx`) and shares its wipe
+// resources (`lib/captureWipe.ts`): it copies each borrowed frame into the
+// atlas, because a frame's texture is reused after `copy` returns, and draws
+// it over the card's page box.
 
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useFrame, useThree } from '@react-three/fiber'
@@ -24,10 +25,9 @@ import {
   createVisualCopy, useCaptureTransitionEffect,
   type CaptureTransitionRun, type CaptureTransitionSnapshot,
 } from '@petepetrash/munari/advanced'
-import { HalfFloatType, PlaneGeometry, RenderTarget, Vector4, type Mesh } from 'three'
-import { MeshBasicNodeMaterial, WebGPURenderer } from 'three/webgpu'
-import { mix, positionGeometry, smoothstep, texture, uniform, uv, vec2, vec4 } from 'three/tsl'
-import { createCaptureCopy } from '../../lib/captureCopy'
+import type { Mesh } from 'three'
+import { WebGPURenderer } from 'three/webgpu'
+import { createCaptureWipe } from '../../lib/captureWipe'
 import {
   BLOCK_CENTER_Y, CARD_COLORS, CARD_HEIGHT, CARD_WIDTH, createCardRecords, retentionFaults, StressCard, typeNotes,
   type CardColor, type CardRecord,
@@ -102,24 +102,6 @@ function snapshotOf(card: HTMLElement, rig: CoverRig): CaptureTransitionSnapshot
   return { element, size: [CARD_WIDTH, CARD_HEIGHT] }
 }
 
-function coverResources() {
-  const atlas = new RenderTarget(1, 1, { type: HalfFloatType, depthBuffer: false })
-  const copy = createCaptureCopy()
-  const geometry = new PlaneGeometry()
-  const material = new MeshBasicNodeMaterial({ depthWrite: false, depthTest: false, toneMapped: false })
-  const rect = uniform(new Vector4())
-  const progress = uniform(0)
-  const inset = uniform(0.25)
-  const map = texture(atlas.texture)
-  const tile = vec2(uv().x.mul(0.5).clamp(inset, inset.oneMinus().sub(0.5)), uv().y)
-  const before = map.sample(tile)
-  const after = map.sample(tile.add(vec2(0.5, 0)))
-  const edge = progress.mul(1.2).sub(uv().x)
-  material.outputNode = mix(before, after, smoothstep(0.02, 0.16, edge))
-  material.vertexNode = vec4(positionGeometry.xy.mul(rect.zw).add(rect.xy), 0.5, 1)
-  return { atlas, copy, geometry, material, rect, progress, inset }
-}
-
 const ignoreRaycast = () => {}
 
 interface ActiveCover {
@@ -131,17 +113,12 @@ interface ActiveCover {
 function Cover({ transition, rig }: { transition: CaptureTransition; rig: CoverRig }) {
   const gl = useThree((state) => state.gl)
   const invalidate = useThree((state) => state.invalidate)
-  const [resources] = useState(coverResources)
+  const [resources] = useState(createCaptureWipe)
   const mesh = useRef<Mesh>(null)
   const active = useRef<ActiveCover | null>(null)
   if (!(gl instanceof WebGPURenderer)) throw new Error('The cover requires SurfaceCanvas')
 
-  useEffect(() => () => {
-    resources.atlas.dispose()
-    resources.copy.dispose()
-    resources.geometry.dispose()
-    resources.material.dispose()
-  }, [resources])
+  useEffect(() => () => resources.dispose(), [resources])
 
   const { cover } = useCaptureTransitionEffect(transition, {
     accept: ({ target: card }): CaptureTransitionRun | 'wait' | 'skip' => {

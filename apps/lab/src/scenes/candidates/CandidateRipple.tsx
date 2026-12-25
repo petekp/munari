@@ -32,7 +32,7 @@ import {
   type RippleField,
 } from './candidateRippleNodes'
 import { useSceneClockRuns } from '../../lib/sceneClock'
-import { CANDIDATES_CANVAS_ID, PlaceAtBox, useNodeMaterial, type ClientBox } from './candidateStage'
+import { CANDIDATES_CANVAS_ID, PlaceAtBox, useMeasuredHolder, useNodeMaterial, type ClientBox } from './candidateStage'
 import { rippleTuning } from './candidateTuning'
 
 // The press's tuned numbers live in rippleTuning; the committed defaults
@@ -183,19 +183,7 @@ export function RippleTarget({ name, content }: { name: string; content: React.R
   // a half-pixel CSS position IS a whole device pixel, and rounding it to
   // whole CSS px moved the mesh a full device pixel off the DOM it lands
   // back into: the 1px jump at the swap.
-  useLayoutEffect(() => {
-    const el = holder.current
-    if (!el) return
-    const measure = () => {
-      const r = el.getBoundingClientRect()
-      if (r.width > 0) setSize([Math.ceil(r.width), Math.ceil(r.height)])
-    }
-    void document.fonts.ready.then(measure)
-    measure()
-    const ro = new ResizeObserver(measure)
-    ro.observe(el)
-    return () => ro.disconnect()
-  }, [])
+  useMeasuredHolder(holder, (_el, r) => setSize([Math.ceil(r.width), Math.ceil(r.height)]))
 
   const fire = useCallback(
     (clientX: number, clientY: number) => {

@@ -6,7 +6,7 @@
 // lifted page. A slot tomorrow already holds pushes the carried task to the
 // next free slot below. Tearing today off writes the derived sheet down.
 
-export const SLOT_COUNT = 7
+const SLOT_COUNT = 7
 
 export interface Task {
   readonly id: string

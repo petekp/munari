@@ -120,6 +120,30 @@ export function PlaceAtBox({ box }: { box: ClientBox }) {
   return <object3D ref={anchor} />
 }
 
+/**
+ * Hands `onRect` the holder's box before paint, again once fonts are ready,
+ * and on every resize. A holder with no width yet reports nothing.
+ */
+export function useMeasuredHolder(
+  holder: { readonly current: HTMLElement | null },
+  onRect: (el: HTMLElement, rect: DOMRect) => void,
+) {
+  const latest = useLatest(onRect)
+  useLayoutEffect(() => {
+    const el = holder.current
+    if (!el) return
+    const measure = () => {
+      const rect = el.getBoundingClientRect()
+      if (rect.width > 0) latest.current(el, rect)
+    }
+    void document.fonts.ready.then(measure)
+    measure()
+    const ro = new ResizeObserver(measure)
+    ro.observe(el)
+    return () => ro.disconnect()
+  }, [holder, latest])
+}
+
 // ── node materials ──────────────────────────────────────────────────────
 
 /**

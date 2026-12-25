@@ -10,7 +10,7 @@
 export const PAD_CITY = { name: 'Edinburgh', latitude: 55.9533, longitude: -3.1883, latitudeLabel: '55°57′ N', utcOffsetHours: 0 } as const
 
 /** The first sheet on the pad. */
-export const FIRST_DAY = Date.UTC(2026, 10, 23)
+const FIRST_DAY = Date.UTC(2026, 10, 23)
 
 const DAY_MS = 86_400_000
 const SYNODIC_DAYS = 29.530588853
@@ -57,10 +57,6 @@ export function sheetFor(offset: number): Sheet {
     daylight: duration(sun.set - sun.rise),
     moon: moonPhase(time + 12 * 3_600_000),
   }
-}
-
-export function weekdayShort(offset: number): string {
-  return sheetFor(offset).weekday.slice(0, 3)
 }
 
 function isoWeek(time: number): number {

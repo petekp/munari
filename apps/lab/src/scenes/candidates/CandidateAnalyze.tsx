@@ -22,7 +22,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react
 import { useThree } from '@react-three/fiber'
 import { Surface, useSurfaceChrome, useSurfaceHandle, useSurfaceNodes, useCanvasFrame } from '@petepetrash/munari'
 import { createPrismMaterial } from './candidatePrismNodes'
-import { CANDIDATES_CANVAS_ID, clientBoxOf, PlaceAtBox, useNodeMaterial, type ClientBox } from './candidateStage'
+import { CANDIDATES_CANVAS_ID, clientBoxOf, PlaceAtBox, useMeasuredHolder, useNodeMaterial, type ClientBox } from './candidateStage'
 import { analyzeTuning } from './candidateTuning'
 
 const BLOCKS = [
@@ -120,22 +120,10 @@ function AnalyzedBlock({
   const [size, setSize] = useState<[number, number] | null>(null)
   const [box, setBox] = useState<ClientBox | null>(null)
 
-  useLayoutEffect(() => {
-    const el = holder.current
-    if (!el) return
-    const measure = () => {
-      const r = el.getBoundingClientRect()
-      if (r.width > 0) {
-        setSize([r.width, r.height])
-        setBox(clientBoxOf(el))
-      }
-    }
-    void document.fonts.ready.then(measure)
-    measure()
-    const ro = new ResizeObserver(measure)
-    ro.observe(el)
-    return () => ro.disconnect()
-  }, [])
+  useMeasuredHolder(holder, (el, r) => {
+    setSize([r.width, r.height])
+    setBox(clientBoxOf(el))
+  })
 
   useEffect(() => {
     if (active) setInScene(true)

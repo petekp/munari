@@ -44,6 +44,7 @@ import { createShatterMaterial } from './candidateShatterNodes'
 import {
   CANDIDATES_CANVAS_ID,
   PhaseDrive,
+  useMeasuredHolder,
   useNodeMaterial,
   usePhase,
   clientBoxOf,
@@ -248,22 +249,10 @@ function DeleteRow({
   // The row's box at the moment it was clicked, which is where it travels from.
   const [launch, setLaunch] = useState<ClientBox | null>(null)
 
-  useLayoutEffect(() => {
-    const el = holder.current
-    if (!el) return
-    const measure = () => {
-      const r = el.getBoundingClientRect()
-      if (r.width > 0) {
-        setSize([r.width, r.height])
-        setBox(clientBoxOf(el))
-      }
-    }
-    void document.fonts.ready.then(measure)
-    measure()
-    const ro = new ResizeObserver(measure)
-    ro.observe(el)
-    return () => ro.disconnect()
-  }, [])
+  useMeasuredHolder(holder, (el, r) => {
+    setSize([r.width, r.height])
+    setBox(clientBoxOf(el))
+  })
 
   const kill = useCallback(
     (e: React.MouseEvent) => {

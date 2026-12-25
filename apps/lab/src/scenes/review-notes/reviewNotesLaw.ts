@@ -193,19 +193,16 @@ function peelLift(released: number): number {
   return rolled + pulled * 0.25
 }
 
-/** Where content point (x, y) of a W×H note stands when wrapped at `anchor`, in teapot space. */
-export function wrappedPoint(x: number, y: number, w: number, h: number, anchor: BodyAnchor, out: THREE.Vector3, lift = PAPER_LIFT): THREE.Vector3 {
-  const row = bodyAt(anchor.s - (y - h / 2))
+/** `lift` off the body's `row` at `theta`, in teapot space. */
+function pointOnRow(row: BodyRow, theta: number, lift: number, out: THREE.Vector3): THREE.Vector3 {
   const radius = row.r + row.nr * lift
-  const theta = anchor.theta + (x - w / 2) / row.r
   return out.set(Math.sin(theta) * radius, row.y + row.ny * lift, Math.cos(theta) * radius)
 }
 
-/** Outward normal of the body under content point (x, y), in teapot space. */
-export function wrappedNormal(x: number, y: number, w: number, h: number, anchor: BodyAnchor, out: THREE.Vector3): THREE.Vector3 {
+/** Where content point (x, y) of a W×H note stands when wrapped at `anchor`, in teapot space. */
+export function wrappedPoint(x: number, y: number, w: number, h: number, anchor: BodyAnchor, out: THREE.Vector3, lift = PAPER_LIFT): THREE.Vector3 {
   const row = bodyAt(anchor.s - (y - h / 2))
-  const theta = anchor.theta + (x - w / 2) / row.r
-  return out.set(Math.sin(theta) * row.nr, row.ny, Math.cos(theta) * row.nr).normalize()
+  return pointOnRow(row, anchor.theta + (x - w / 2) / row.r, lift, out)
 }
 
 // ── peeling ───────────────────────────────────────────────────────────
@@ -221,11 +218,13 @@ function peelOrder(x: number, y: number, w: number, h: number): number {
  * away from the glaze about the peel front, the way tape lifts.
  */
 export function peeledPoint(x: number, y: number, w: number, h: number, anchor: BodyAnchor, progress: number, out: THREE.Vector3): THREE.Vector3 {
-  wrappedPoint(x, y, w, h, anchor, out)
+  const row = bodyAt(anchor.s - (y - h / 2))
+  const theta = anchor.theta + (x - w / 2) / row.r
+  pointOnRow(row, theta, PAPER_LIFT, out)
   const front = progress * 1.25
   const behind = front - peelOrder(x, y, w, h)
   if (behind <= 0) return out
-  const n = wrappedNormal(x, y, w, h, anchor, _p)
+  const n = _p.set(Math.sin(theta) * row.nr, row.ny, Math.cos(theta) * row.nr).normalize()
   // Arc length already released behind the front, in px of paper.
   const released = behind * Math.hypot(w, h) * 0.55
   return out.addScaledVector(n, peelLift(released))
