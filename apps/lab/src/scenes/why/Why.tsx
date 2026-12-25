@@ -13,18 +13,18 @@ import { AgentPromptButton } from '../../components/AgentPromptButton'
 import { CaptureEngineStatus } from '../../components/CaptureEngineStatus'
 import { MunariLogo } from '../../components/MunariLogo'
 import { CopyBlock, Tag } from '../../components/system'
-import { GUIDE_URL, SOURCE_ROOT } from '../../components/sceneCatalog'
+import { GUIDE_URL, INSTALL_SNIPPET, SOURCE_ROOT } from '../../components/sceneCatalog'
 import { useReadyAfterFonts } from '../../components/siteOpening'
 import { sceneUrl } from '../../captureMode'
 import {
   COMPARISON_ROWS,
   DECISION_CARDS,
-  INSTALL_SNIPPET,
   LIFECYCLE_MODES,
   PARADIGM_CARDS,
   TRADEOFFS,
   UNLOCK_ITEMS,
   WHY_SECTIONS,
+  type DecisionCard,
   type WhySectionItem,
 } from './whyData'
 import { WhyDiagram } from './whyDiagrams'
@@ -54,23 +54,29 @@ function BrowserEnvironmentBar() {
   )
 }
 
+function DecisionGrid({ cards }: { readonly cards: readonly DecisionCard[] }) {
+  return (
+    <div className="why-decisions">
+      {cards.map((card, idx) => (
+        <div key={card.title} className={`why-decision${idx === 2 ? ' why-decision-active' : ''}`}>
+          <div>
+            <Tag>{card.tag}</Tag>
+          </div>
+          <h3 className="m-heading">{card.title}</h3>
+          <b className="m-label">{card.verdict}</b>
+          <p className="m-ui m-quiet">{card.detail}</p>
+        </div>
+      ))}
+    </div>
+  )
+}
+
 function ParadigmSection() {
   return (
     <section id="paradigm" className="m-section" aria-labelledby="paradigm-heading">
       <h2 id="paradigm-heading">Selective DOM promotion</h2>
       <div className="why-paradigm-body">
-        <div className="why-decisions">
-          {PARADIGM_CARDS.map((card, idx) => (
-            <div key={card.title} className={`why-decision${idx === 2 ? ' why-decision-active' : ''}`}>
-              <div>
-                <Tag>{card.tag}</Tag>
-              </div>
-              <h3 className="m-heading">{card.title}</h3>
-              <b className="m-label">{card.verdict}</b>
-              <p className="m-ui m-quiet">{card.detail}</p>
-            </div>
-          ))}
-        </div>
+        <DecisionGrid cards={PARADIGM_CARDS} />
 
         <div className="why-modes">
           {LIFECYCLE_MODES.map((mode) => (
@@ -318,18 +324,7 @@ export function WhyApp({ onReady }: WhyProps) {
 
         <section id="choose" className="m-section" aria-labelledby="choose-heading">
           <h2 id="choose-heading">Choose the right tool</h2>
-          <div className="why-decisions">
-            {DECISION_CARDS.map((card, idx) => (
-              <div key={card.title} className={`why-decision${idx === 2 ? ' why-decision-active' : ''}`}>
-                <div>
-                  <Tag>{card.tag}</Tag>
-                </div>
-                <h3 className="m-heading">{card.title}</h3>
-                <b className="m-label">{card.verdict}</b>
-                <p className="m-ui m-quiet">{card.detail}</p>
-              </div>
-            ))}
-          </div>
+          <DecisionGrid cards={DECISION_CARDS} />
         </section>
 
         {WHY_SECTIONS.map((item) => (

@@ -21,9 +21,8 @@ const HANDOFF_STEPS = [
 
 function HandoffTimelineDiagram() {
   const [frame, setFrame] = useState(1)
-  const diyBlank = frame === 1 || frame === 2
-  const diyLit = frame >= 3
-  const munariLit = frame >= 3
+  const preparing = frame === 1 || frame === 2
+  const lit = frame >= 3
 
   return (
     <div className="why-specimen">
@@ -41,22 +40,22 @@ function HandoffTimelineDiagram() {
         <div className="why-box">
           <div className="why-box-head">
             <span className="m-label">DIY React toggle + appendChild</span>
-            <Tag>{diyBlank ? '0 px drawn' : diyLit ? 'State lost' : 'Page DOM'}</Tag>
+            <Tag>{preparing ? '0 px drawn' : lit ? 'State lost' : 'Page DOM'}</Tag>
           </div>
-          <div className="why-stage-canvas" data-blank={diyBlank || undefined}>
-            {diyBlank ? (
+          <div className="why-stage-canvas" data-blank={preparing || undefined}>
+            {preparing ? (
               <div className="why-blank-flash">
                 <b className="m-label">Blank flash</b>
                 <span className="m-small m-quiet">DOM hidden before async shader compile finished</span>
               </div>
             ) : (
-              <div className="why-mock-card" data-lit={diyLit || undefined}>
+              <div className="why-mock-card" data-lit={lit || undefined}>
                 <div className="why-mock-input">
                   <span>Quarterly notes</span>
-                  {!diyLit && <i className="why-mock-selection" aria-hidden />}
+                  {!lit && <i className="why-mock-selection" aria-hidden />}
                 </div>
                 <div className="why-mock-scroll m-readout">
-                  {diyLit ? 'activeElement: body · scrollTop: 0 px' : 'activeElement: input [0..9] · scrollTop: 120 px'}
+                  {lit ? 'activeElement: body · scrollTop: 0 px' : 'activeElement: input [0..9] · scrollTop: 120 px'}
                 </div>
               </div>
             )}
@@ -66,16 +65,16 @@ function HandoffTimelineDiagram() {
         <div className="why-box">
           <div className="why-box-head">
             <span className="m-label">Munari &lt;Surface&gt;</span>
-            <Tag>{munariLit ? 'Lit 3D · state intact' : 'Page holds pixels'}</Tag>
+            <Tag>{lit ? 'Lit 3D · state intact' : 'Page holds pixels'}</Tag>
           </div>
           <div className="why-stage-canvas">
-            <div className="why-mock-card" data-lit={munariLit || undefined}>
+            <div className="why-mock-card" data-lit={lit || undefined}>
               <div className="why-mock-input">
                 <span>Quarterly notes</span>
                 <i className="why-mock-selection" aria-hidden />
               </div>
               <div className="why-mock-scroll m-readout">
-                {frame === 1 || frame === 2
+                {preparing
                   ? 'GPU warming behind page · caret [0..9] · scrollTop: 120 px'
                   : 'activeElement: input [0..9] · scrollTop: 120 px'}
               </div>
@@ -217,7 +216,7 @@ function AnchorSyncDiagram() {
           <div className="why-anchor-stage">
             <div className="why-anchor-panel" style={{ width: `${Math.round((uploadedWidth / 400) * 100)}%` }}>
               <span className="why-bezel why-bezel--lag" style={{ transform: `translateX(${(width - uploadedWidth) * 0.45}px)` }} />
-              <span className="why-html-cta" data-halo={!premult || true}>Save changes</span>
+              <span className="why-html-cta" data-halo>Save changes</span>
             </div>
           </div>
         </div>

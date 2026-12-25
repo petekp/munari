@@ -9,6 +9,9 @@ export const SOURCE_ROOT = 'https://github.com/petekp/munari'
 export const SOURCE_REF = 'main'
 export const GUIDE_URL = `${SOURCE_ROOT}/blob/${SOURCE_REF}/README.md#your-first-surface`
 export const BROWSER_GUIDE = 'https://developer.chrome.com/blog/html-in-canvas-origin-trial'
+// README's install: `three` pinned exactly, because npm writes a caret range
+// that accepts the next minor, and Three changes its WebGPU API between minors.
+export const INSTALL_SNIPPET = 'npm install @petepetrash/munari @react-three/fiber\nnpm install three@0.186.1 --save-exact'
 
 export interface Demo {
   /** The `?scene=` value and the folder under apps/lab/src/scenes. */

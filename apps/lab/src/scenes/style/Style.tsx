@@ -3,7 +3,7 @@
 import { useState, type ReactNode } from 'react'
 import { MunariLogo } from '../../components/MunariLogo'
 import { Bar, Button, Check, CopyBlock, Dial, Field, Input, Notice, Panel, PanelSection, Plate, Radio, Select, Slider, StageCaption, Status, Tag, TextArea, TextButton, Toggle, UnitInput, Window, type PointerState } from '../../components/system'
-import { DEMOS, GUIDE_URL, plateNumber, SOURCE_ROOT } from '../../components/sceneCatalog'
+import { DEMOS, GUIDE_URL, INSTALL_SNIPPET, plateNumber, SOURCE_ROOT } from '../../components/sceneCatalog'
 import { useReadyAfterFonts } from '../../components/siteOpening'
 import { sceneUrl } from '../../captureMode'
 import { contrastRatio } from './styleContrastLaw'
@@ -216,7 +216,7 @@ export function StyleApp({ onReady }: StyleProps) {
             <State label="Disabled"><TextButton disabled>Next</TextButton></State>
           </States>
           <States title="Copy block" note="Code that runs as typed. The button confirms for 1.6s.">
-            <State label="Live" wide><CopyBlock text={'npm install @petepetrash/munari @react-three/fiber\nnpm install three@0.186.1 --save-exact'} /></State>
+            <State label="Live" wide><CopyBlock text={INSTALL_SNIPPET} /></State>
           </States>
         </Section>
 

@@ -5,9 +5,6 @@
 //
 // Ownership: imported by `whyData.ts`; rendered inside `CopyBlock` in `Why.tsx`.
 
-export const INSTALL_SNIPPET =
-  'npm install @petepetrash/munari @react-three/fiber\nnpm install three@0.186.1 --save-exact'
-
 export const HANDOFF_SNIPPET = `function LitCardHandoff() {
   const canvasId = useId()
   const supported = useCaptureSupport()

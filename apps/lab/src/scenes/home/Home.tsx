@@ -5,17 +5,13 @@ import { useEffect, useRef, useState } from 'react'
 import { AgentPromptButton } from '../../components/AgentPromptButton'
 import { MunariLogo } from '../../components/MunariLogo'
 import '../../components/system'
-import { DEMOS, GUIDE_URL, SOURCE_ROOT, BROWSER_GUIDE, type Demo } from '../../components/sceneCatalog'
+import { DEMOS, GUIDE_URL, SOURCE_ROOT, BROWSER_GUIDE, INSTALL_SNIPPET, type Demo } from '../../components/sceneCatalog'
 import { HomeSeam } from './HomeSeam'
 import { HomeStage } from './HomeStage'
 import { sceneUrl } from '../../captureMode'
 import './home.css'
 
 interface HomeProps { onReady?: () => void }
-
-// README's install: `three` pinned exactly, because npm writes a caret range
-// that accepts the next minor, and Three changes its WebGPU API between minors.
-const INSTALL = 'npm install @petepetrash/munari @react-three/fiber\nnpm install three@0.186.1 --save-exact'
 
 export function HomeApp({ onReady }: HomeProps) {
   const [ready, setReady] = useState(false)
@@ -102,7 +98,7 @@ export function HomeApp({ onReady }: HomeProps) {
 
         <section className="home-start" aria-labelledby="home-start-title">
           <h2 id="home-start-title">Get started</h2>
-          <CopyLine text={INSTALL} />
+          <CopyLine text={INSTALL_SNIPPET} />
           <p>
             Follow <a href={GUIDE_URL} target="_blank" rel="noreferrer">the guide</a> to put your first component in a scene, or read <a href={sceneUrl('why')}>Why Munari</a> for how selective DOM promotion works.
             Chrome 157 and later draw live elements directly with <a href={BROWSER_GUIDE} target="_blank" rel="noreferrer">HTML-in-canvas</a>; Safari, Firefox, and iOS run the same components through snapDOM.

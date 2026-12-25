@@ -35,6 +35,7 @@ const SWEEP_OVERSHOOT_PX = 36
 const KEY_STEP_PX = 12
 // Room for the curled side, which projects past the form's page box toward the viewer.
 const CANVAS_OVERHANG = { position: 'absolute', inset: '-40px -72px' } as const
+const FORM_SHADOW = { opacity: 0.16, blur: 14, elevationScale: 0.35 } as const
 const LIGHT_HEIGHT_PX = 520
 const SPECULAR = 0.55
 
@@ -209,7 +210,7 @@ export function HomeSeam() {
             inScene={inScene}
             material={homeSeamCurlManifest}
             segments={SEAM_MESH_SEGMENTS}
-            shadow={{ opacity: 0.16, blur: 14, elevationScale: 0.35 }}
+            shadow={FORM_SHADOW}
             onFrame={onFrame}
             onPresentationChange={setPresentation}
           >

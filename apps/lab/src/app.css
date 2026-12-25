@@ -126,21 +126,6 @@ body,
  * components/SceneNav.tsx, styled in the tuning panel's Tailwind idiom
  * rather than here. */
 
-.hint {
-  margin: 12px 0 0;
-  font-size: 12px;
-  line-height: 1.5;
-  color: rgba(242, 240, 234, 0.55);
-}
-
-.hint code {
-  font: 500 11px/1 var(--data);
-  color: var(--screen-ink);
-  background: var(--screen-hi);
-  padding: 2px 5px;
-  border-radius: 2px;
-}
-
 /* Text for screen readers only: out of view, still in the accessibility tree. */
 .sr-only {
   position: absolute;

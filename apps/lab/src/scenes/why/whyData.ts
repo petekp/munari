@@ -13,12 +13,9 @@ import {
   CURVED_INPUT_SNIPPET,
   ELEMENT_CAPTURE_SNIPPET,
   HANDOFF_SNIPPET,
-  INSTALL_SNIPPET,
   SNAPDOM_SNIPPET,
   SPATIAL_BOARD_SNIPPET,
 } from './whySnippets'
-
-export { INSTALL_SNIPPET }
 
 export type DiagramKind = 'handoff' | 'curve' | 'anchor' | 'resize' | 'capture' | 'engines'
 
@@ -30,13 +27,6 @@ export interface RelatedSceneLink {
 export interface PromotedDemoLink {
   readonly id: DemoId
   readonly label: string
-}
-
-export interface ParadigmCard {
-  readonly tag: string
-  readonly title: string
-  readonly verdict: string
-  readonly detail: string
 }
 
 export interface LifecycleMode {
@@ -90,7 +80,7 @@ export interface ComparisonRow {
   readonly munari: string
 }
 
-export const PARADIGM_CARDS: readonly ParadigmCard[] = [
+export const PARADIGM_CARDS: readonly DecisionCard[] = [
   {
     tag: '0% idle GPU',
     title: 'Standard HTML & CSS',

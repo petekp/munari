@@ -15,29 +15,6 @@ import { lazyPage } from './lib/lazyPage'
 // Shared Three.js/R3F room stage and loader loaded lazily so `/gpu` pages fetch zero Three.js.
 const ThreeRoomStage = lazy(() => import('./ThreeRoomStage').then(m => ({ default: m.ThreeRoomStage })))
 const ThreePageLoading = lazy(() => import('./components/ThreePageLoading').then(m => ({ default: m.ThreePageLoading })))
-const FisheyeApp = lazyPage(() => import('./scenes/fisheye/Fisheye'), 'FisheyeApp')
-const SliderApp = lazyPage(() => import('./scenes/slider/Slider'), 'SliderApp')
-const VeilApp = lazyPage(() => import('./scenes/veil/Veil'), 'VeilApp')
-const OpticsApp = lazyPage(() => import('./scenes/optics/Optics'), 'OpticsApp')
-const CandidatesApp = lazyPage(() => import('./scenes/candidates/Candidates'), 'CandidatesApp')
-const RefractionApp = lazyPage(() => import('./scenes/refraction/Refraction'), 'RefractionApp')
-const GalleryApp = lazyPage(() => import('./scenes/gallery/Gallery'), 'GalleryApp')
-const CrystalApp = lazyPage(() => import('./scenes/crystal/Crystal'), 'CrystalApp')
-const ControlsApp = lazyPage(() => import('./scenes/controls/Controls'), 'ControlsApp')
-const GravityApp = lazyPage(() => import('./scenes/gravity/Gravity'), 'GravityApp')
-const LightApp = lazyPage(() => import('./scenes/light/Light'), 'LightApp')
-const CutawayPrototypeApp = lazyPage(() => import('./scenes/cutaway-prototype/CutawayPrototype'), 'CutawayPrototypeApp')
-const DistortionWaveApp = lazyPage(() => import('./scenes/distortion-wave/DistortionWave'), 'DistortionWaveApp')
-const RainApp = lazyPage(() => import('./scenes/rain/Rain'), 'RainApp')
-const StyleApp = lazyPage(() => import('./scenes/style/Style'), 'StyleApp')
-const WhyApp = lazyPage(() => import('./scenes/why/Why'), 'WhyApp')
-const ArchitectureApp = lazyPage(() => import('./scenes/architecture/Architecture'), 'ArchitectureApp')
-const MaterialFinishesApp = lazyPage(() => import('./scenes/material-finishes/MaterialFinishes'), 'MaterialFinishesApp')
-const FinishDemoApp = lazyPage(() => import('./scenes/finish-demo/FinishDemo'), 'FinishDemoApp')
-const FrontierPrototypeApp = lazyPage(() => import('./scenes/frontier-prototype/FrontierPrototype'), 'FrontierPrototypeApp')
-const WordmarkApp = lazyPage(() => import('./scenes/wordmark/Wordmark'), 'WordmarkApp')
-const GpuStudioApp = lazyPage(() => import('./scenes/gpu-studio/GpuStudio'), 'GpuStudioApp')
-const StressApp = lazyPage(() => import('./scenes/stress/Stress'), 'StressApp')
 
 // The promoted scene roster is decisions.md #75. URL-only studies stay beside
 // it without claiming promotion: the candidates bench, refraction, gallery,
@@ -88,10 +65,8 @@ function isSceneId(value: string | null): value is SceneId {
   return value !== null && SCENE_IDS.has(value)
 }
 
-const DEMO_IDS = new Set<string>(DEMOS.map((demo) => demo.id))
-
 function isDemoId(scene: SceneId): scene is DemoId {
-  return DEMO_IDS.has(scene)
+  return scene in DEMO_PAGES
 }
 
 function readScene(): SceneId {
@@ -103,29 +78,29 @@ function readScene(): SceneId {
 
 
 const PAGE_SCENES = {
-  fisheye: FisheyeApp,
-  slider: SliderApp,
-  veil: VeilApp,
-  optics: OpticsApp,
-  refraction: RefractionApp,
-  gallery: GalleryApp,
-  crystal: CrystalApp,
-  controls: ControlsApp,
-  wordmark: WordmarkApp,
-  style: StyleApp,
-  why: WhyApp,
-  architecture: ArchitectureApp,
-  'material-finishes': MaterialFinishesApp,
-  'finish-demo': FinishDemoApp,
-  'frontier-prototype': FrontierPrototypeApp,
-  candidates: CandidatesApp,
-  gravity: GravityApp,
-  light: LightApp,
-  'cutaway-prototype': CutawayPrototypeApp,
-  rain: RainApp,
-  'distortion-wave': DistortionWaveApp,
-  'gpu-studio': GpuStudioApp,
-  stress: StressApp,
+  fisheye: lazyPage(() => import('./scenes/fisheye/Fisheye'), 'FisheyeApp'),
+  slider: lazyPage(() => import('./scenes/slider/Slider'), 'SliderApp'),
+  veil: lazyPage(() => import('./scenes/veil/Veil'), 'VeilApp'),
+  optics: lazyPage(() => import('./scenes/optics/Optics'), 'OpticsApp'),
+  refraction: lazyPage(() => import('./scenes/refraction/Refraction'), 'RefractionApp'),
+  gallery: lazyPage(() => import('./scenes/gallery/Gallery'), 'GalleryApp'),
+  crystal: lazyPage(() => import('./scenes/crystal/Crystal'), 'CrystalApp'),
+  controls: lazyPage(() => import('./scenes/controls/Controls'), 'ControlsApp'),
+  wordmark: lazyPage(() => import('./scenes/wordmark/Wordmark'), 'WordmarkApp'),
+  style: lazyPage(() => import('./scenes/style/Style'), 'StyleApp'),
+  why: lazyPage(() => import('./scenes/why/Why'), 'WhyApp'),
+  architecture: lazyPage(() => import('./scenes/architecture/Architecture'), 'ArchitectureApp'),
+  'material-finishes': lazyPage(() => import('./scenes/material-finishes/MaterialFinishes'), 'MaterialFinishesApp'),
+  'finish-demo': lazyPage(() => import('./scenes/finish-demo/FinishDemo'), 'FinishDemoApp'),
+  'frontier-prototype': lazyPage(() => import('./scenes/frontier-prototype/FrontierPrototype'), 'FrontierPrototypeApp'),
+  candidates: lazyPage(() => import('./scenes/candidates/Candidates'), 'CandidatesApp'),
+  gravity: lazyPage(() => import('./scenes/gravity/Gravity'), 'GravityApp'),
+  light: lazyPage(() => import('./scenes/light/Light'), 'LightApp'),
+  'cutaway-prototype': lazyPage(() => import('./scenes/cutaway-prototype/CutawayPrototype'), 'CutawayPrototypeApp'),
+  rain: lazyPage(() => import('./scenes/rain/Rain'), 'RainApp'),
+  'distortion-wave': lazyPage(() => import('./scenes/distortion-wave/DistortionWave'), 'DistortionWaveApp'),
+  'gpu-studio': lazyPage(() => import('./scenes/gpu-studio/GpuStudio'), 'GpuStudioApp'),
+  stress: lazyPage(() => import('./scenes/stress/Stress'), 'StressApp'),
 } as const
 
 /**
@@ -160,26 +135,15 @@ const SITE_TITLES = {
   'finish-demo': 'Finishes in use · Munari',
   'frontier-prototype': 'Frontier prototypes · Munari',
 } as const
-const SITE_LAZY_PAGES = {
-  style: StyleApp,
-  why: WhyApp,
-  architecture: ArchitectureApp,
-  'material-finishes': MaterialFinishesApp,
-  'finish-demo': FinishDemoApp,
-  'frontier-prototype': FrontierPrototypeApp,
-} as const
 const OMITS_NOTICE = new Set<SceneId>(['home', 'why', 'architecture', 'material-finishes', 'finish-demo', 'frontier-prototype', 'postcard', 'gpu-studio', 'stress'])
 const EXPLAINS_MISSING_CAPTURE = new Set<SceneId>(['marble-hand', 'plume'])
 
-function isSitePage(scene: SceneId): boolean {
+function isSitePage(scene: SceneId): scene is keyof typeof SITE_TITLES {
   return scene in SITE_TITLES
 }
 
 function sceneDocumentTitle(scene: SceneId): string {
-  if (scene in SITE_TITLES) {
-    // SAFETY: `in` narrows `scene` to a key of `SITE_TITLES`.
-    return SITE_TITLES[scene as keyof typeof SITE_TITLES]
-  }
+  if (isSitePage(scene)) return SITE_TITLES[scene]
   return `${demoFor(scene)?.title ?? scene} · Munari`
 }
 
@@ -189,12 +153,9 @@ function omitsTrialNotice(scene: SceneId): boolean {
 
 function renderSitePage(scene: SceneId) {
   if (scene === 'home') return <HomeApp onReady={revealSite} />
-  if (scene in SITE_LAZY_PAGES) {
-    // SAFETY: `in` narrows `scene` to a key of `SITE_LAZY_PAGES`.
-    const Page = SITE_LAZY_PAGES[scene as keyof typeof SITE_LAZY_PAGES]
-    return <Suspense fallback={null}><Page onReady={revealSite} /></Suspense>
-  }
-  return null
+  if (!isSitePage(scene)) return null
+  const Page = PAGE_SCENES[scene]
+  return <Suspense fallback={null}><Page onReady={revealSite} /></Suspense>
 }
 
 const ZERO_THREE_PAGE_SCENES = new Set<SceneId>([
