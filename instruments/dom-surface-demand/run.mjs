@@ -9,6 +9,7 @@ import path from 'node:path'
 import { createServer } from 'vite'
 import { WEBGPU_CHROME_ARGS } from '../webgpuChrome.mjs'
 import { findChrome, launchChrome } from '../findChrome.mjs'
+import { hasDrawElementImage } from '../capability.mjs'
 import { sourcePatchPlugin } from '../sourcePatches.mjs'
 import { sourcePatches } from './sourcePatches.mjs'
 import { armHardDeadline } from '../hardDeadline.mjs'
@@ -52,9 +53,7 @@ try {
       ...WEBGPU_CHROME_ARGS,
       '--enable-unsafe-swiftshader','--enable-features=CanvasDrawElement', '--disable-backgrounding-occluded-windows', '--disable-renderer-backgrounding'],
   })
-  const probe = await browser.newPage()
-  const capable = await probe.evaluate(() => 'drawElementImage' in document.createElement('canvas').getContext('2d'))
-  await probe.close()
+  const capable = await hasDrawElementImage(browser)
   if (!capable) skip(`Chrome at ${chromePath} has no drawElementImage`)
 
   server = await createServer({ root: labRoot, cacheDir: path.join(output, '.vite'), plugins: [holdTargetUploads], logLevel: 'warn', server: { host: '127.0.0.1', port: 0 } })

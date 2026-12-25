@@ -22,6 +22,7 @@ import path from 'node:path'
 import { createServer } from 'vite'
 import { WEBGPU_CHROME_ARGS } from '../webgpuChrome.mjs'
 import { findChrome, launchChrome } from '../findChrome.mjs'
+import { hasDrawElementImage, skipRun } from '../capability.mjs'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 const repoRoot = path.resolve(here, '..', '..')
@@ -29,14 +30,9 @@ const labRoot = path.join(repoRoot, 'apps', 'lab')
 
 const chromePath = findChrome()
 
-const strict = process.env.STRICT_CAPABILITY === '1'
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
 
-function skip(reason) {
-  const msg = `fisheye-pointer gate SKIPPED: ${reason}`
-  console.warn(process.env.GITHUB_ACTIONS ? `::warning::${msg}` : msg)
-  process.exit(strict ? 1 : 0)
-}
+const skip = (reason) => skipRun('fisheye-pointer gate', reason)
 
 if (!chromePath) skip('no Chrome executable found (set CHROME_PATH)')
 
@@ -70,11 +66,7 @@ try {
       '--disable-renderer-backgrounding',
     ],
   })
-  const cap = await browser.newPage()
-  const capable = await cap.evaluate(
-    () => 'drawElementImage' in document.createElement('canvas').getContext('2d'),
-  )
-  await cap.close()
+  const capable = await hasDrawElementImage(browser)
   if (!capable) skip(`Chrome at ${chromePath} has no drawElementImage`)
 
   server = await createServer({ root: labRoot, logLevel: 'warn', server: { port: 0 } })

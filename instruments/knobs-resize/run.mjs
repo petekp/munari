@@ -17,6 +17,7 @@ import { createServer } from 'vite'
 import { waitForSurfaceInput } from '../surfaceInput.mjs'
 import { WEBGPU_CHROME_ARGS } from '../webgpuChrome.mjs'
 import { findChrome, launchChrome } from '../findChrome.mjs'
+import { hasDrawElementImage, skipRun } from '../capability.mjs'
 import { installCanvasDrawClock } from '../canvasDraw.mjs'
 import { anchorPoint, checkCarry, checkPhone, checkShortWindow } from './panel-frame.mjs'
 import { checkShadeHoles } from './shade-holes.mjs'
@@ -26,18 +27,13 @@ const here = path.dirname(fileURLToPath(import.meta.url))
 const repoRoot = path.resolve(here, '..', '..')
 const labRoot = path.join(repoRoot, 'apps', 'lab')
 const chromePath = findChrome()
-const strict = process.env.STRICT_CAPABILITY === '1'
 const captureParam = process.env.KNOBS_RESIZE_CAPTURE ? `&capture=${process.env.KNOBS_RESIZE_CAPTURE}` : ''
 const MAX_MARKER_ERROR = 24 // px; physical marker depth accounts for the resting offset
 // px; how far the grip may stand from the hand dragging it. A grip on the
 // berth edge stands still, so it misses by the hand's whole travel, up to 240.
 const MAX_GRIP_LAG = 12
 
-function skip(reason) {
-  const message = `knobs-resize gate SKIPPED: ${reason}`
-  console.warn(process.env.GITHUB_ACTIONS ? `::warning::${message}` : message)
-  process.exit(strict ? 1 : 0)
-}
+const skip = (reason) => skipRun('knobs-resize gate', reason)
 
 if (!chromePath) skip('no Chrome executable found (set CHROME_PATH)')
 
@@ -173,11 +169,7 @@ try {
       '--disable-renderer-backgrounding',
     ],
   })
-  const capability = await browser.newPage()
-  const capable = await capability.evaluate(
-    () => 'drawElementImage' in document.createElement('canvas').getContext('2d'),
-  )
-  await capability.close()
+  const capable = await hasDrawElementImage(browser)
   if (!capable) {
     await browser.close()
     browser = null

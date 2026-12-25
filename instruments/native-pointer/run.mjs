@@ -27,22 +27,18 @@ import path from 'node:path'
 import { createServer } from 'vite'
 import { WEBGPU_CHROME_ARGS } from '../webgpuChrome.mjs'
 import { findChrome, launchChrome } from '../findChrome.mjs'
+import { hasDrawElementImage, skipRun } from '../capability.mjs'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 const repoRoot = path.resolve(here, '..', '..')
 
 const chromePath = findChrome()
 
-const strict = process.env.STRICT_CAPABILITY === '1'
 // `--scrolled` runs the same laws with the Surface in a scrolled page.
 const query = process.argv.includes('--scrolled') ? 'scroll=240' : ''
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
 
-function skip(reason) {
-  const msg = `native-pointer gate SKIPPED: ${reason}`
-  console.warn(process.env.GITHUB_ACTIONS ? `::warning::${msg}` : msg)
-  process.exit(strict ? 1 : 0)
-}
+const skip = (reason) => skipRun('native-pointer gate', reason)
 
 if (!chromePath) skip('no Chrome executable found (set CHROME_PATH)')
 
@@ -67,11 +63,7 @@ try {
       '--disable-renderer-backgrounding',
     ],
   })
-  const cap = await browser.newPage()
-  const capable = await cap.evaluate(
-    () => 'drawElementImage' in document.createElement('canvas').getContext('2d'),
-  )
-  await cap.close()
+  const capable = await hasDrawElementImage(browser)
   if (!capable) {
     await browser.close()
     browser = null

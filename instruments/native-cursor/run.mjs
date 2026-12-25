@@ -32,24 +32,20 @@ import path from 'node:path'
 import { createServer } from 'vite'
 import { WEBGPU_CHROME_ARGS } from '../webgpuChrome.mjs'
 import { findChrome, launchChrome } from '../findChrome.mjs'
+import { hasDrawElementImage, skipRun } from '../capability.mjs'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 const repoRoot = path.resolve(here, '..', '..')
 const instrumentsRoot = path.join(here, '..')
 
 const chromePath = findChrome()
-const strict = process.env.STRICT_CAPABILITY === '1'
 const fault = process.env.FAULT === '1'
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
 // Long enough for a move's hit test, the cursor update and its message to land.
 const SETTLE_MS = 200
 const WIDGET_HOST = 'blink.mojom.WidgetHost'
 
-function skip(reason) {
-  const msg = `native-cursor probe SKIPPED: ${reason}`
-  console.warn(process.env.GITHUB_ACTIONS ? `::warning::${msg}` : msg)
-  process.exit(strict ? 1 : 0)
-}
+const skip = (reason) => skipRun('native-cursor probe', reason)
 
 if (!chromePath) skip('no Chrome executable found (set CHROME_PATH)')
 
@@ -81,11 +77,7 @@ try {
       '--disable-renderer-backgrounding',
     ],
   })
-  const cap = await browser.newPage()
-  const capable = await cap.evaluate(
-    () => 'drawElementImage' in document.createElement('canvas').getContext('2d'),
-  )
-  await cap.close()
+  const capable = await hasDrawElementImage(browser)
   if (!capable) {
     await browser.close()
     browser = null

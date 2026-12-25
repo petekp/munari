@@ -35,6 +35,7 @@ import path from 'node:path'
 import { createServer } from 'vite'
 import { WEBGPU_CHROME_ARGS } from '../webgpuChrome.mjs'
 import { findChrome, launchChrome } from '../findChrome.mjs'
+import { hasDrawElementImage } from '../capability.mjs'
 import { openGatePage } from '../gpuGatePage.mjs'
 import { writeFaultReport } from '../faultReport.mjs'
 import { sourcePatchPlugin } from '../sourcePatches.mjs'
@@ -108,9 +109,7 @@ try {
       '--disable-renderer-backgrounding',
     ],
   })
-  const probe = await browser.newPage()
-  const capable = await probe.evaluate(() => 'drawElementImage' in document.createElement('canvas').getContext('2d'))
-  await probe.close()
+  const capable = await hasDrawElementImage(browser)
 
   const served = sourcePatchPlugin('stress-fault', sourcePatches, () => ({ fault }))
   server = await createServer({ root: labRoot, logLevel: 'warn', server: { port: 0 }, plugins: [served] })

@@ -38,6 +38,7 @@ import path from 'node:path'
 import { createServer } from 'vite'
 import { failureOf, writeFaultReport } from '../faultReport.mjs'
 import { findChrome, launchChrome } from '../findChrome.mjs'
+import { skipRun } from '../capability.mjs'
 import { decodePng } from '../quality/png.mjs'
 import { sourcePatchPlugin } from '../sourcePatches.mjs'
 import { faults, sourcePatches } from './sourcePatches.mjs'
@@ -45,7 +46,6 @@ import { armHardDeadline } from '../hardDeadline.mjs'
 
 const repoRoot = path.resolve(import.meta.dirname, '..', '..')
 const labRoot = path.join(repoRoot, 'apps', 'lab')
-const strict = process.env.STRICT_CAPABILITY === '1'
 const fault = process.env.NO_GPU_FAULT || null
 if (fault && !faults[fault]) throw new Error(`NO_GPU_FAULT=${fault} names no fault; known: ${Object.keys(faults).join(', ')}`)
 
@@ -91,11 +91,7 @@ const RENDERER_CONTROLS = {
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
 
-function skip(reason) {
-  const message = `no-gpu gate SKIPPED: ${reason}`
-  console.warn(process.env.GITHUB_ACTIONS ? `::warning::${message}` : message)
-  process.exit(strict ? 1 : 0)
-}
+const skip = (reason) => skipRun('no-gpu gate', reason)
 
 const chromePath = findChrome()
 if (!chromePath) skip('no Chrome executable found (set CHROME_PATH)')

@@ -22,6 +22,7 @@ import path from 'node:path'
 import { createServer } from 'vite'
 import { WEBGPU_CHROME_ARGS } from '../webgpuChrome.mjs'
 import { findChrome, launchChrome } from '../findChrome.mjs'
+import { hasDrawElementImage, skipRun } from '../capability.mjs'
 import { failureOf, writeFaultReport } from '../faultReport.mjs'
 import { sourcePatchPlugin } from '../sourcePatches.mjs'
 import { sourcePatches } from './sourcePatches.mjs'
@@ -30,7 +31,6 @@ import { faultGate } from './faults.mjs'
 const here = path.dirname(fileURLToPath(import.meta.url))
 const repoRoot = path.resolve(here, '..', '..')
 const chromePath = findChrome()
-const strict = process.env.STRICT_CAPABILITY === '1'
 const fault = process.env.CHROME_OVER_CANVAS_FAULT || null
 const faultNames = Object.values(faultGate.faults).map((declared) => declared.env.CHROME_OVER_CANVAS_FAULT)
 if (fault && !faultNames.includes(fault)) throw new Error(`CHROME_OVER_CANVAS_FAULT must be one of ${faultNames.join(', ')}, not ${fault}`)
@@ -42,11 +42,7 @@ const CLICK_MS = 2_000
 const MOUSE_PRESS = ['pointerdown', 'mousedown', 'pointerup', 'mouseup', 'click']
 const TOUCH_PRESS = ['pointerdown', 'pointerup', 'mousedown', 'mouseup', 'click']
 
-function skip(reason) {
-  const message = `chrome-over-canvas gate SKIPPED: ${reason}`
-  console.warn(process.env.GITHUB_ACTIONS ? `::warning::${message}` : message)
-  process.exit(strict ? 1 : 0)
-}
+const skip = (reason) => skipRun('chrome-over-canvas gate', reason)
 
 /** The inputs a case can send, each at a point, and the events a button hears from it. */
 const INPUTS = {
@@ -200,9 +196,7 @@ try {
       '--disable-renderer-backgrounding',
     ],
   })
-  const probe = await browser.newPage()
-  const capable = await probe.evaluate(() => 'drawElementImage' in document.createElement('canvas').getContext('2d'))
-  await probe.close()
+  const capable = await hasDrawElementImage(browser)
   if (!capable) {
     await browser.close()
     skip(`Chrome at ${chromePath} has no drawElementImage`)

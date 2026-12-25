@@ -25,13 +25,13 @@ import { BROWSER_REFUSAL_SCENES, checkBrowserRefusalNotice, checkRendererFallbac
 import { sourcePatchPlugin } from '../sourcePatches.mjs'
 import { faults, sourcePatches } from './sourcePatches.mjs'
 import { findChrome, launchChrome } from '../findChrome.mjs'
+import { hasDrawElementImage, skipRun } from '../capability.mjs'
 import { armHardDeadline } from '../hardDeadline.mjs'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 const repoRoot = path.resolve(here, '..', '..')
 const labRoot = path.join(repoRoot, 'apps', 'lab')
 const chromePath = findChrome()
-const strict = process.env.STRICT_CAPABILITY === '1'
 const rendererUnavailable = process.env.DEGRADED_RENDERER === '1'
 const fault = process.env.DEGRADED_FAULT || null
 if (fault && !faults[fault]) throw new Error(`DEGRADED_FAULT=${fault} names no fault; known: ${Object.keys(faults).join(', ')}`)
@@ -39,11 +39,7 @@ if (fault && faults[fault].renderer !== rendererUnavailable) throw new Error(`DE
 const rendererStartRefusal = 'RendererStartError: [munari] SurfaceCanvas could not start WebGPU or its WebGL 2 fallback'
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
 
-function skip(reason) {
-  const message = `degraded gate SKIPPED: ${reason}`
-  console.warn(process.env.GITHUB_ACTIONS ? `::warning::${message}` : message)
-  process.exit(strict ? 1 : 0)
-}
+const skip = (reason) => skipRun('degraded gate', reason)
 
 if (!chromePath) skip('no Chrome executable found (set CHROME_PATH)')
 
@@ -164,11 +160,7 @@ try {
   }
 
   {
-    const probe = await browser.newPage()
-    const capable = await probe.evaluate(
-      () => 'drawElementImage' in document.createElement('canvas').getContext('2d'),
-    )
-    await probe.close()
+    const capable = await hasDrawElementImage(browser)
     if (capable !== rendererUnavailable) {
       await browser.close()
       browser = null

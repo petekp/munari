@@ -15,6 +15,7 @@ import path from 'node:path'
 import { createServer } from 'vite'
 import { WEBGPU_CHROME_ARGS } from '../webgpuChrome.mjs'
 import { findChrome, launchChrome } from '../findChrome.mjs'
+import { hasDrawElementImage, skipRun } from '../capability.mjs'
 import { writeFaultReport } from '../faultReport.mjs'
 import { sourcePatchPlugin } from '../sourcePatches.mjs'
 import { sourcePatches } from './sourcePatches.mjs'
@@ -27,7 +28,6 @@ const repoRoot = path.resolve(here, '..', '..')
 
 const chromePath = findChrome()
 
-const strict = process.env.STRICT_CAPABILITY === '1'
 // `--snapdom-scrolled` runs the same laws on the snapDOM engine in a
 // scrolled page, where its parked host rests off the viewport.
 // snapDOM needs no drawElementImage, so that run does not require it.
@@ -38,11 +38,7 @@ const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
 const fault = process.env.LIFT_PRESS_FAULT || null
 if (fault && !Object.hasOwn(faultGate.faults, fault)) throw new Error(`LIFT_PRESS_FAULT must be one of ${Object.keys(faultGate.faults).join(', ')}, not ${fault}`)
 
-function skip(reason) {
-  const msg = `lifting-pointer gate SKIPPED: ${reason}`
-  console.warn(process.env.GITHUB_ACTIONS ? `::warning::${msg}` : msg)
-  process.exit(strict ? 1 : 0)
-}
+const skip = (reason) => skipRun('lifting-pointer gate', reason)
 
 if (!chromePath) skip('no Chrome executable found (set CHROME_PATH)')
 
@@ -66,11 +62,7 @@ try {
       '--disable-renderer-backgrounding',
     ],
   })
-  const cap = await browser.newPage()
-  const capable = await cap.evaluate(
-    () => 'drawElementImage' in document.createElement('canvas').getContext('2d'),
-  )
-  await cap.close()
+  const capable = await hasDrawElementImage(browser)
   if (!capable && !snapdom) skip(`Chrome at ${chromePath} has no drawElementImage`)
 
   server = await createServer({

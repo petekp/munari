@@ -19,17 +19,13 @@ import zlib from 'node:zlib'
 
 import { createServer } from 'vite'
 import { findChrome, launchChrome } from '../findChrome.mjs'
+import { skipRun } from '../capability.mjs'
 
 const here = import.meta.dirname
 const repoRoot = path.resolve(here, '..', '..')
 const chromePath = findChrome()
-const strict = process.env.STRICT_CAPABILITY === '1'
 
-function skip(reason) {
-  const message = `capture-origin probe SKIPPED: ${reason}`
-  console.warn(process.env.GITHUB_ACTIONS ? `::warning::${message}` : message)
-  process.exit(strict ? 1 : 0)
-}
+const skip = (reason) => skipRun('capture-origin probe', reason)
 
 if (!chromePath) skip('no Chrome executable found (set CHROME_PATH)')
 

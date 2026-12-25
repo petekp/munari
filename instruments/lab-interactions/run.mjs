@@ -29,6 +29,7 @@ import { createServer } from 'vite'
 import { waitForSurfaceInput } from '../surfaceInput.mjs'
 import { WEBGPU_CHROME_ARGS } from '../webgpuChrome.mjs'
 import { findChrome, launchChrome } from '../findChrome.mjs'
+import { hasDrawElementImage, skipRun } from '../capability.mjs'
 import { writeFaultReport } from '../faultReport.mjs'
 import { sourcePatchPlugin } from '../sourcePatches.mjs'
 import { faults, sourcePatches } from './sourcePatches.mjs'
@@ -40,17 +41,12 @@ const here = path.dirname(fileURLToPath(import.meta.url))
 const repoRoot = path.resolve(here, '..', '..')
 const labRoot = path.join(repoRoot, 'apps', 'lab')
 const chromePath = findChrome()
-const strict = process.env.STRICT_CAPABILITY === '1'
 // The tweak panel is shared, so one scene's fields carry the Undo checks.
 // Plume's footer line is empty at rest; Marble Hand's shows a hint that
 // Reset's shorter message replaces.
 const TWEAK_PANEL_SCENES = [{ scene: 'plume', undo: true, hint: false }, { scene: 'marble-hand', undo: false, hint: true }]
 
-function skip(reason) {
-  const message = `lab-interactions gate SKIPPED: ${reason}`
-  console.warn(process.env.GITHUB_ACTIONS ? `::warning::${message}` : message)
-  process.exit(strict ? 1 : 0)
-}
+const skip = (reason) => skipRun('lab-interactions gate', reason)
 
 // LAB_FAULT=<name> serves the lab with one behavior broken
 // (sourcePatches.mjs), and the fault report says which steps caught it.
@@ -114,11 +110,7 @@ try {
       '--disable-renderer-backgrounding',
     ],
   })
-  const probe = await browser.newPage()
-  const capable = await probe.evaluate(
-    () => 'drawElementImage' in document.createElement('canvas').getContext('2d'),
-  )
-  await probe.close()
+  const capable = await hasDrawElementImage(browser)
   if (!capable) skip(`Chrome at ${chromePath} has no drawElementImage`)
 
   server = await createServer({ root: labRoot, logLevel: 'warn', server: { port: 0 }, plugins: [labFault] })

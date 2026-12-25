@@ -87,20 +87,16 @@ import path from 'node:path'
 import { createServer } from 'vite'
 import { WEBGPU_CHROME_ARGS } from '../webgpuChrome.mjs'
 import { findChrome, launchChrome } from '../findChrome.mjs'
+import { hasDrawElementImage, skipRun } from '../capability.mjs'
 import { installPageReads } from './crystalPageReads.mjs'
 
 const ROOT = path.resolve(import.meta.dirname, '..', '..')
 const labRoot = path.join(ROOT, 'apps', 'lab')
 const CHROME = findChrome()
 
-const strict = process.env.STRICT_CAPABILITY === '1'
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
 
-function skip(reason) {
-  const msg = `crystal-pointer gate SKIPPED: ${reason}`
-  console.warn(process.env.GITHUB_ACTIONS ? `::warning::${msg}` : msg)
-  process.exit(strict ? 1 : 0)
-}
+const skip = (reason) => skipRun('crystal-pointer gate', reason)
 
 if (!CHROME) skip('no Chrome executable found (set CHROME_PATH)')
 
@@ -220,11 +216,7 @@ try {
     ],
   })
 
-  const probe = await browser.newPage()
-  const capable = await probe.evaluate(
-    () => 'drawElementImage' in document.createElement('canvas').getContext('2d'),
-  )
-  await probe.close()
+  const capable = await hasDrawElementImage(browser)
   if (!capable) {
     await browser.close()
     browser = null

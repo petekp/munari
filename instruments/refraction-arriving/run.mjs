@@ -45,6 +45,7 @@ import path from 'node:path'
 import { createServer } from 'vite'
 import { WEBGPU_CHROME_ARGS } from '../webgpuChrome.mjs'
 import { findChrome, launchChrome } from '../findChrome.mjs'
+import { hasDrawElementImage, skipRun } from '../capability.mjs'
 import { readPageSlots } from '../gpuPage.mjs'
 import { arrivingPaints, carets, clockRegion, documents, holderBox, installPaintLedger, plantBeacon, reduceInPage, removeBeacon } from './pageReaders.mjs'
 
@@ -52,7 +53,6 @@ const ROOT = path.resolve(import.meta.dirname, '..', '..')
 const labRoot = path.join(ROOT, 'apps', 'lab')
 const CHROME = findChrome()
 
-const strict = process.env.STRICT_CAPABILITY === '1'
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
 
 // The first scrub lifts both documents into the scene. Until the lift ends the
@@ -63,11 +63,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
 // a scene that never presents still fails at this limit.
 const LIFT_LIMIT_MS = 5000
 
-function skip(reason) {
-  const msg = `refraction-arriving gate SKIPPED: ${reason}`
-  console.warn(process.env.GITHUB_ACTIONS ? `::warning::${msg}` : msg)
-  process.exit(strict ? 1 : 0)
-}
+const skip = (reason) => skipRun('refraction-arriving gate', reason)
 
 if (!CHROME) skip('no Chrome executable found (set CHROME_PATH)')
 
@@ -150,11 +146,7 @@ try {
     ],
   })
 
-  const probe = await browser.newPage()
-  const capable = await probe.evaluate(
-    () => 'drawElementImage' in document.createElement('canvas').getContext('2d'),
-  )
-  await probe.close()
+  const capable = await hasDrawElementImage(browser)
   if (!capable) {
     await browser.close()
     browser = null
