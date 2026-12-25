@@ -37,7 +37,6 @@ interface GeniePanelProps {
 export function GeniePanel({ canvasId, onPresChange, debugRef, toggleRef }: GeniePanelProps) {
   const [minimized, setMinimized] = useState(false)
   const [note, setNote] = useState('Funnel stays live DOM')
-  const [pinned, setPinned] = useState(true)
   const dockRef = useRef<HTMLButtonElement>(null)
   const spring = useMemo(() => createSpring(0, GENIE_SPRING), [])
   const progressRef = useRef(0)
@@ -160,15 +159,6 @@ export function GeniePanel({ canvasId, onPresChange, debugRef, toggleRef }: Geni
               onChange={(e) => setNote(e.target.value)}
               aria-label="Genie window note"
             />
-            <label className="gpu-genie-check">
-              <input
-                data-testid="genie-pin"
-                type="checkbox"
-                checked={pinned}
-                onChange={(e) => setPinned(e.target.checked)}
-              />
-              <span>Keep dock target live</span>
-            </label>
           </div>
         </Surface>
 

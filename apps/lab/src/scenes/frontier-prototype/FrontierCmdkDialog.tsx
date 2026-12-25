@@ -10,7 +10,6 @@ export interface CommandItem {
   readonly icon: CmdIconKind
   readonly label: string
   readonly meta: string
-  readonly keyGlyph: string
 }
 
 export const CMDK_COMMANDS: readonly CommandItem[] = [
@@ -19,35 +18,30 @@ export const CMDK_COMMANDS: readonly CommandItem[] = [
     icon: 'prism',
     label: 'Switch lens to Flint Prism',
     meta: 'n = 1.68 dispersion',
-    keyGlyph: 'P',
   },
   {
     id: 'lens-smoked',
     icon: 'quartz',
     label: 'Switch lens to Smoked Quartz',
     meta: 'Dark glass',
-    keyGlyph: 'D',
   },
   {
     id: 'toggle-ground',
     icon: 'folio',
     label: 'Switch between dark and light page',
     meta: 'Rim takes its color',
-    keyGlyph: 'G',
   },
   {
     id: 'sweep-lamp',
     icon: 'sun',
     label: 'Sweep the light across the rim',
     meta: 'Moving highlight',
-    keyGlyph: 'L',
   },
   {
     id: 'insert-note',
     icon: 'note',
     label: 'Add a note to the page below',
     meta: 'Edits the HTML',
-    keyGlyph: 'N',
   },
 ]
 
@@ -235,10 +229,6 @@ export function FrontierCmdkDialog({
                     {engaged && <span className="cmdk-active-pip" aria-hidden="true" />}
                     <span>{item.meta}</span>
                   </span>
-                  <kbd className="cmdk-kbd">
-                    <span>⌘</span>
-                    <span>{item.keyGlyph}</span>
-                  </kbd>
                 </li>
               )
             })

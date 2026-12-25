@@ -9,7 +9,7 @@ import { useFrame, useThree } from '@react-three/fiber'
 import * as THREE from 'three'
 import { SurfaceCanvas } from '@petepetrash/munari'
 import { cameraDistance } from '@petepetrash/munari/advanced'
-import type { FrontierTelemetry } from './frontierTelemetry'
+import { frontierTelemetry, notifyFrontierHud } from './frontierTelemetry'
 
 export const FRONTIER_FOV = 42
 const MAX_DPR = 2
@@ -44,28 +44,6 @@ export function stageBoxOf(el: HTMLElement | null, canvasEl: HTMLElement | null)
   }
 }
 
-export const frontierTelemetry: FrontierTelemetry = {
-  rendersTotal: 0,
-  rendersLastSecond: 0,
-  lastFrameMs: 0,
-  activeSurfaces: 0,
-  dpr: 1,
-}
-
-type HudListener = () => void
-const hudListeners = new Set<HudListener>()
-
-export function subscribeFrontierHud(fn: HudListener): () => void {
-  hudListeners.add(fn)
-  return () => {
-    hudListeners.delete(fn)
-  }
-}
-
-export function notifyFrontierHud(): void {
-  for (const fn of hudListeners) fn()
-}
-
 export function retainActiveSurface(): () => void {
   frontierTelemetry.activeSurfaces += 1
   notifyFrontierHud()
@@ -76,13 +54,6 @@ export function retainActiveSurface(): () => void {
     frontierTelemetry.activeSurfaces = Math.max(0, frontierTelemetry.activeSurfaces - 1)
     notifyFrontierHud()
   }
-}
-
-export function resetFrontierFrameCounters(): void {
-  frontierTelemetry.rendersTotal = 0
-  frontierTelemetry.rendersLastSecond = 0
-  frontierTelemetry.lastFrameMs = 0
-  notifyFrontierHud()
 }
 
 function FrontierPixelCamera() {

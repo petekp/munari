@@ -101,16 +101,18 @@ function isEditableTarget(target: EventTarget | null): boolean {
   )
 }
 
-function FrontierTelemetryReadout() {
+function FrontierTelemetryReadout({ countsFrames }: { readonly countsFrames: boolean }) {
   const [, setTick] = useState(0)
   useEffect(() => subscribeFrontierHud(() => setTick((n) => n + 1)), [])
   const active = frontierTelemetry.rendersLastSecond > 0
   return (
     <span className="frontier-bar-telemetry">
       <CaptureEngineStatus />
-      <Status status={active ? 'fallback' : 'live'}>
-        {active ? `${frontierTelemetry.rendersLastSecond} f/s` : '0 fps'}
-      </Status>
+      {countsFrames && (
+        <Status status={active ? 'fallback' : 'live'}>
+          {active ? `${frontierTelemetry.rendersLastSecond} f/s` : '0 fps'}
+        </Status>
+      )}
     </span>
   )
 }
@@ -219,7 +221,7 @@ export function FrontierPrototypeApp({ onReady }: { readonly onReady?: () => voi
                 </button>
               ))}
             </span>
-            <FrontierTelemetryReadout />
+            <FrontierTelemetryReadout countsFrames={variant !== 'bounce'} />
           </>
         }
       />
