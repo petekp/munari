@@ -6,10 +6,15 @@
 # A tag publishes only a commit that is on main, whose four required checks
 # (checks-and-capture result, gates-and-faults result, plume result,
 # demo-controls result) succeeded, and whose two package versions both equal
-# the tag. The job then builds both packages, checks the packed tarballs
-# install in a fresh project, and publishes each staged dist folder. A version
-# npm already has is skipped, so a run that failed between the two publishes
-# can be run again.
+# the tag.
+#
+# The build job holds a read-only token. It builds both packages, checks they
+# install in a fresh project, and packs them. The publish job alone can publish.
+# It checks out no code, installs no dependency and runs no package script. The
+# build still decides what the packed files hold, including the publishConfig
+# that npm reads as its own settings when it publishes them. A version npm
+# already has is skipped, so a run that failed between the two publishes can be
+# run again.
 name: release
 
 on:
@@ -23,24 +28,22 @@ concurrency:
 
 permissions:
   contents: read
-  checks: read
-  id-token: write
 
 jobs:
-  publish:
+  build:
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    permissions:
+      contents: read
+      checks: read
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           fetch-depth: 0
-      - uses: actions/setup-node@v4
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 24
-          cache: npm
-          registry-url: https://registry.npmjs.org
-      # Trusted publishing needs npm 11.5.1 or later.
-      - run: npm install -g npm@^11.5.1
       - name: The tag names a commit on main, with matching versions and green required checks
         env:
           GH_TOKEN: ${{ github.token }}
@@ -60,23 +63,53 @@ jobs:
       - run: npm run build
       - name: gate:consumer:pack
         run: node instruments/ci/attempts.mjs -- npm run gate:consumer:pack
-      - name: Publish both packages
+      - name: Pack both packages
         run: |
           set -eu
-          for dir in packages/react/dist packages/cli/dist; do
-            name=$(node -p "require('./$dir/package.json').name")
-            version=$(node -p "require('./$dir/package.json').version")
-            if npm view "$name@$version" version >/dev/null 2>&1; then
-              echo "$name@$version is already on npm; skipping it."
-            else
-              npm publish "$dir" --provenance --access public
-            fi
-          done
+          mkdir "$RUNNER_TEMP/packages"
+          npm pack ./packages/react/dist ./packages/cli/dist --ignore-scripts --pack-destination "$RUNNER_TEMP/packages"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: packages
+          path: ${{ runner.temp }}/packages
+          if-no-files-found: error
+          overwrite: true
+          retention-days: 14
       - name: Upload the gate results
         if: ${{ always() }}
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: gate-results-${{ github.job }}-attempt-${{ github.run_attempt }}
           path: ${{ runner.temp }}/gate-results
           if-no-files-found: ignore
           retention-days: 14
+
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: packages
+          path: ${{ runner.temp }}/packages
+      # Trusted publishing needs npm 11.5.1 or later, which Node 24 has had since 24.5.
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 24
+          registry-url: https://registry.npmjs.org
+      - name: Publish both packages
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          set -eu
+          version=${TAG#v}
+          for name in munari munari-cli; do
+            if npm view "@petepetrash/$name@$version" version >/dev/null 2>&1; then
+              echo "@petepetrash/$name@$version is already on npm; skipping it."
+            else
+              npm publish "$RUNNER_TEMP/packages/petepetrash-$name-$version.tgz" --ignore-scripts --provenance --access public
+            fi
+          done
