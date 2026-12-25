@@ -126,7 +126,7 @@ export function SurfaceHostBridge({
     watchDroppedTail.current?.(host.deferredPresentations())
     host.discardFrameTail()
     const dtMs = delta * 1000
-    for (const tick of [...host.ticks()]) {
+    for (const tick of host.ticks()) {
       try {
         tick(dtMs)
       } catch (error) {

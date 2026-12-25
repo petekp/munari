@@ -39,39 +39,15 @@ export type {
   SurfaceCanvasId,
   SurfaceHost,
   SurfaceHostRuntime,
-  SurfacePresenterEntry,
-  SurfaceSourceEntry,
 } from './surfaceHostTypes'
 
 // The empty tuples are shared so an empty host returns a stable array identity
 // (`useSyncExternalStore` compares snapshots by reference).
 const NO_SOURCES: readonly SurfaceSourceEntry[] = Object.freeze([])
 const NO_PRESENTERS: readonly SurfacePresenterEntry[] = Object.freeze([])
-const NO_OBJECTS: readonly Object3D[] = Object.freeze([])
 
 function createHost(id: SurfaceCanvasId | undefined): SurfaceHost {
-  const sourceMap = new Map<string, SurfaceSourceEntry>()
-  const presenterMap = new Map<string, SurfacePresenterEntry>()
-  const sourceListeners = new Set<() => void>()
-  const presenterListeners = new Set<() => void>()
   const runtimeListeners = new Set<() => void>()
-  const tickSet = new Set<(dtMs: number) => void>()
-  const beforeDraw = new Set<(scene: Object3D, camera: Camera, target: RenderTarget | null) => void>()
-  const rasterListeners = new Set<RasterListener>()
-  let rasterSnapshot: readonly RasterListener[] = []
-  const objectSet = new Set<Object3D>()
-  let objectSnapshot: readonly Object3D[] = NO_OBJECTS
-  const landingSet = new Set<MeshLanding>()
-  let landingSnapshot: readonly MeshLanding[] = []
-  const pageHoldSet = new Set<SurfacePageHold>()
-  let pageHoldSnapshot: readonly SurfacePageHold[] = []
-  let sourceSnapshot: readonly SurfaceSourceEntry[] = NO_SOURCES
-  let presenterSnapshot: readonly SurfacePresenterEntry[] = NO_PRESENTERS
-  // Snapshotted rather than iterated live: a tick may unregister itself (a
-  // source disposing on its own error path), and mutating a Set mid-`for`
-  // silently skips the next entry — which reads as one panel out of many
-  // that simply stops capturing.
-  let tickSnapshot: readonly ((dtMs: number) => void)[] = []
   let claims = 0
   let rendererLost = false
   let unavailableReason: SurfaceRefusalCode | null = null
@@ -82,10 +58,76 @@ function createHost(id: SurfaceCanvasId | undefined): SurfaceHost {
 
   const reclaim = () => surfaceCanvasHosts.retain(host)
   const retireIfIdle = () => surfaceCanvasHosts.retireWhenIdle(host)
+
+  const keyedRegistry = <E extends { readonly key: string }>(empty: readonly E[]) => {
+    const entries = new Map<string, E>()
+    const listeners = new Set<() => void>()
+    let snapshot = empty
+    const publish = () => {
+      snapshot = entries.size === 0 ? empty : Array.from(entries.values())
+      for (const listener of listeners) listener()
+    }
+    return {
+      register(entry: E) {
+        reclaim()
+        entries.set(entry.key, entry)
+        publish()
+        return () => {
+          // Identity-checked so an old entry's release never deletes its replacement.
+          if (entries.get(entry.key) !== entry) return
+          entries.delete(entry.key)
+          publish()
+          retireIfIdle()
+        }
+      },
+      read: () => snapshot,
+      subscribe(listener: () => void) {
+        reclaim()
+        listeners.add(listener)
+        return () => {
+          listeners.delete(listener)
+          retireIfIdle()
+        }
+      },
+      size: () => entries.size + listeners.size,
+    }
+  }
+
+  // Snapshotted rather than iterated live: a tick may unregister itself (a
+  // source disposing on its own error path), and mutating a Set mid-`for`
+  // silently skips the next entry — which reads as one panel out of many
+  // that simply stops capturing.
+  const snapshotSet = <T>() => {
+    const members = new Set<T>()
+    let snapshot: readonly T[] = []
+    return {
+      add(member: T) {
+        reclaim()
+        members.add(member)
+        snapshot = Array.from(members)
+        return () => {
+          if (!members.delete(member)) return
+          snapshot = Array.from(members)
+          retireIfIdle()
+        }
+      },
+      read: () => snapshot,
+    }
+  }
+
+  const sources = keyedRegistry(NO_SOURCES)
+  const presenters = keyedRegistry(NO_PRESENTERS)
+  const ticks = snapshotSet<(dtMs: number) => void>()
+  const beforeDraws = snapshotSet<(scene: Object3D, camera: Camera, target: RenderTarget | null) => void>()
+  const rasters = snapshotSet<RasterListener>()
+  const objects = snapshotSet<Object3D>()
+  const landings = snapshotSet<MeshLanding>()
+  const pageHolds = snapshotSet<SurfacePageHold>()
+
   const idle = () =>
     claims === 0 && deferred.length === 0 &&
-    sourceMap.size + presenterMap.size + sourceListeners.size + presenterListeners.size +
-    runtimeListeners.size + tickSet.size + beforeDraw.size + rasterListeners.size + objectSet.size + landingSet.size + pageHoldSet.size === 0
+    sources.size() + presenters.size() + runtimeListeners.size + ticks.read().length + beforeDraws.read().length +
+    rasters.read().length + objects.read().length + landings.read().length + pageHolds.read().length === 0
 
   const host: SurfaceHost = {
     id,
@@ -118,123 +160,31 @@ function createHost(id: SurfaceCanvasId | undefined): SurfaceHost {
     },
     rendererLost: () => rendererLost,
     notifyLifecycle() { for (const listener of runtimeListeners) listener() },
-    registerSource(entry) {
-      reclaim()
-      sourceMap.set(entry.key, entry)
-      sourceSnapshot = Array.from(sourceMap.values())
-      for (const listener of sourceListeners) listener()
-      return () => {
-        // Identity-checked so an old entry's release never deletes its replacement.
-        if (sourceMap.get(entry.key) !== entry) return
-        sourceMap.delete(entry.key)
-        sourceSnapshot = sourceMap.size === 0 ? NO_SOURCES : Array.from(sourceMap.values())
-        for (const listener of sourceListeners) listener()
-        retireIfIdle()
-      }
-    },
-    sources: () => sourceSnapshot,
-    subscribeSources(listener) {
-      reclaim()
-      sourceListeners.add(listener)
-      return () => {
-        sourceListeners.delete(listener)
-        retireIfIdle()
-      }
-    },
-    registerPresenter(entry) {
-      reclaim()
-      presenterMap.set(entry.key, entry)
-      presenterSnapshot = Array.from(presenterMap.values())
-      for (const listener of presenterListeners) listener()
-      return () => {
-        if (presenterMap.get(entry.key) !== entry) return
-        presenterMap.delete(entry.key)
-        presenterSnapshot =
-          presenterMap.size === 0 ? NO_PRESENTERS : Array.from(presenterMap.values())
-        for (const listener of presenterListeners) listener()
-        retireIfIdle()
-      }
-    },
-    presenters: () => presenterSnapshot,
-    subscribePresenters(listener) {
-      reclaim()
-      presenterListeners.add(listener)
-      return () => {
-        presenterListeners.delete(listener)
-        retireIfIdle()
-      }
-    },
-    registerTick(tick) {
-      reclaim()
-      tickSet.add(tick)
-      tickSnapshot = Array.from(tickSet)
-      return () => {
-        if (!tickSet.delete(tick)) return
-        tickSnapshot = Array.from(tickSet)
-        retireIfIdle()
-      }
-    },
-    ticks: () => tickSnapshot,
-    registerBeforeDraw(listener) {
-      reclaim()
-      beforeDraw.add(listener)
-      return () => {
-        beforeDraw.delete(listener)
-        retireIfIdle()
-      }
-    },
-    registerRaster(listener) {
-      reclaim()
-      rasterListeners.add(listener)
-      rasterSnapshot = Array.from(rasterListeners)
-      return () => {
-        if (!rasterListeners.delete(listener)) return
-        rasterSnapshot = Array.from(rasterListeners)
-        retireIfIdle()
-      }
-    },
-    hasRaster:()=>rasterListeners.size>0,
+    registerSource: sources.register,
+    sources: sources.read,
+    subscribeSources: sources.subscribe,
+    registerPresenter: presenters.register,
+    presenters: presenters.read,
+    subscribePresenters: presenters.subscribe,
+    registerTick: ticks.add,
+    ticks: ticks.read,
+    registerBeforeDraw: beforeDraws.add,
+    registerRaster: rasters.add,
+    hasRaster: () => rasters.read().length > 0,
     prepareRaster(scene,camera,target){
       const releases:(()=>void)[]=[]
-      try {for(const listener of rasterSnapshot){const release=listener(scene,camera,target);if(release)releases.push(release)}}
+      try {for(const listener of rasters.read()){const release=listener(scene,camera,target);if(release)releases.push(release)}}
       catch(error){for(const release of releases.reverse())release();throw error}
       return()=>{for(const release of releases.reverse())release()}
     },
-    hasBeforeDraw: () => beforeDraw.size > 0,
-    beforeDraw(scene, camera, target = null) { for (const listener of [...beforeDraw]) listener(scene, camera, target) },
-    registerObject(object) {
-      reclaim()
-      objectSet.add(object)
-      objectSnapshot = Array.from(objectSet)
-      return () => {
-        if (!objectSet.delete(object)) return
-        objectSnapshot = objectSet.size === 0 ? NO_OBJECTS : Array.from(objectSet)
-        retireIfIdle()
-      }
-    },
-    objects: () => objectSnapshot,
-    registerLanding(landing) {
-      reclaim()
-      landingSet.add(landing)
-      landingSnapshot = Array.from(landingSet)
-      return () => {
-        if (!landingSet.delete(landing)) return
-        landingSnapshot = Array.from(landingSet)
-        retireIfIdle()
-      }
-    },
-    landings: () => landingSnapshot,
-    registerPageHold(hold) {
-      reclaim()
-      pageHoldSet.add(hold)
-      pageHoldSnapshot = Array.from(pageHoldSet)
-      return () => {
-        if (!pageHoldSet.delete(hold)) return
-        pageHoldSnapshot = Array.from(pageHoldSet)
-        retireIfIdle()
-      }
-    },
-    pageHolds: () => pageHoldSnapshot,
+    hasBeforeDraw: () => beforeDraws.read().length > 0,
+    beforeDraw(scene, camera, target = null) { for (const listener of beforeDraws.read()) listener(scene, camera, target) },
+    registerObject: objects.add,
+    objects: objects.read,
+    registerLanding: landings.add,
+    landings: landings.read,
+    registerPageHold: pageHolds.add,
+    pageHolds: pageHolds.read,
     claimWork() {
       reclaim()
       claims += 1
@@ -322,10 +272,6 @@ export type SurfaceHostMount = CanvasHostMount<SurfaceHost>
 /** Mark a host as backed by a live Canvas (`createCanvasHostRegistry` states the law). */
 export function mountSurfaceHost(candidate: SurfaceHost): SurfaceHostMount {
   return surfaceCanvasHosts.mount(candidate)
-}
-
-export function mountedSurfaceHosts(): readonly SurfaceHost[] {
-  return surfaceCanvasHosts.mounted()
 }
 
 /** The host a page-side declaration should register with; null is the ambiguity fault. */
