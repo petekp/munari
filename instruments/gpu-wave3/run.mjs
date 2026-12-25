@@ -8,16 +8,9 @@
 
 import assert from 'node:assert/strict'
 import path from 'node:path'
-import { createServer } from 'vite'
-import { WEBGPU_CHROME_ARGS } from '../webgpuChrome.mjs'
 
 const here = import.meta.dirname
 const repoRoot = path.resolve(here, '..', '..')
-const labRoot = path.join(repoRoot, 'apps', 'lab')
-
-const chromePath = findChrome()
-
-assert.ok(chromePath, 'Chrome executable is required (set CHROME_PATH)')
 
 const fault = process.env.GPU_WAVE3_FAULT || null
 if (fault && !Object.hasOwn(faults, fault)) throw new Error(`Unknown fault ${fault}; known: ${Object.keys(faults).join(', ')}`)
@@ -28,7 +21,7 @@ import { checkCandidateCopy } from './candidateCopy.mjs'
 import { checkSelectionOnOffsetCanvas } from './selectionOffset.mjs'
 import { checkSelectionCoversEveryLine, checkSelectionCoversEveryLineWhenNarrow, checkSelectionFollowsTheText, checkSelectionLayout } from './selectionCoverage.mjs'
 import { checkDistortionWave, checkRefraction } from './wave3e.mjs'
-import { findChrome, launchChrome } from '../findChrome.mjs'
+import { openLab } from '../labGate.mjs'
 import { sourcePatchPlugin } from '../sourcePatches.mjs'
 import { faults, sourcePatches } from './sourcePatches.mjs'
 import { waitForFlightBoardAtRest } from '../flightBoard.mjs'
@@ -367,26 +360,11 @@ let browser
 const deadline = armHardDeadline(import.meta.url, () => browser?.process()?.kill('SIGKILL'))
 
 try {
-  server = await createServer({
-    root: labRoot,
-    configFile: path.join(labRoot, 'vite.config.ts'),
-    server: { host: '127.0.0.1', port: 0, fs: { allow: [repoRoot] } },
-    logLevel: 'silent',
+  let baseUrl
+  ;({ server, baseUrl, browser } = await openLab({
+    server: { fs: { allow: [repoRoot] } },
     plugins: [sourcePatchPlugin('gpu-wave3', sourcePatches, () => ({ fault }))],
-  })
-  await server.listen()
-  const baseUrl = `http://127.0.0.1:${server.httpServer.address().port}`
-  browser = await launchChrome({
-    executablePath: chromePath,
-    headless: true,
-    args: [
-      ...WEBGPU_CHROME_ARGS,
-      '--enable-features=CanvasDrawElement',
-      '--ignore-gpu-blocklist',
-      '--disable-backgrounding-occluded-windows',
-      '--disable-renderer-backgrounding',
-    ],
-  })
+  }))
 
   if (fault) {
     const declared = faults[fault]

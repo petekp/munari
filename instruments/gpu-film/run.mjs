@@ -6,21 +6,12 @@
 import assert from 'node:assert/strict'
 import { mkdirSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
-import { createServer } from 'vite'
-import { WEBGPU_CHROME_ARGS } from '../webgpuChrome.mjs'
 import { computeRegionDiff, verifyTransitionSequence } from './filmHelpers.mjs'
 import { openGatePage } from '../gpuGatePage.mjs'
-import { findChrome, launchChrome } from '../findChrome.mjs'
+import { openLab } from '../labGate.mjs'
 
-const here = import.meta.dirname
-const repoRoot = path.resolve(here, '..', '..')
-const labRoot = path.join(repoRoot, 'apps', 'lab')
 const DPR = 2
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
-
-const chromePath = findChrome()
-
-assert.ok(chromePath, 'Chrome executable is required (set CHROME_PATH)')
 
 function parseOutDir(argv) {
   for (let i = 0; i < argv.length; i++) {
@@ -265,27 +256,7 @@ async function runMaterialsSweepFilm(browser, baseUrl, outDir) {
 const outDir = parseOutDir(process.argv.slice(2))
 mkdirSync(outDir, { recursive: true })
 
-const server = await createServer({
-  configFile: path.join(labRoot, 'vite.config.ts'),
-  root: labRoot,
-  logLevel: 'silent',
-  server: { host: '127.0.0.1', port: 0, strictPort: false },
-})
-await server.listen()
-const address = server.httpServer.address()
-const baseUrl = `http://127.0.0.1:${address && 'port' in address ? address.port : 0}`
-
-const browser = await launchChrome({
-  executablePath: chromePath,
-  headless: true,
-  args: [
-    ...WEBGPU_CHROME_ARGS,
-    '--enable-features=CanvasDrawElement',
-    '--ignore-gpu-blocklist',
-    '--disable-backgrounding-occluded-windows',
-    '--disable-renderer-backgrounding',
-  ],
-})
+const { server, baseUrl, browser } = await openLab()
 
 try {
   const flight = await runFlightFilm(browser, baseUrl, outDir)

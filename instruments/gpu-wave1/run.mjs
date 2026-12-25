@@ -7,20 +7,10 @@
 import assert from 'node:assert/strict'
 import { mkdirSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
-import { createServer } from 'vite'
-import { WEBGPU_CHROME_ARGS } from '../webgpuChrome.mjs'
-import { findChrome, launchChrome } from '../findChrome.mjs'
+import { openLab } from '../labGate.mjs'
 import { openGatePage } from '../gpuGatePage.mjs'
 import { assertCanvasSettles, waitForCanvasCondition, waitForCanvasFrameAfter } from '../gpuSettle.mjs'
 import { waitForFrameAfter } from '../gpu-runtime/helpers.mjs'
-
-const here = import.meta.dirname
-const repoRoot = path.resolve(here, '..', '..')
-const labRoot = path.join(repoRoot, 'apps', 'lab')
-
-const chromePath = findChrome()
-
-assert.ok(chromePath, 'Chrome executable is required (set CHROME_PATH)')
 
 const DPR = 2
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
@@ -331,27 +321,7 @@ async function checkFlightLandingAndIdle(browser, baseUrl) {
   }
 }
 
-const server = await createServer({
-  configFile: path.join(labRoot, 'vite.config.ts'),
-  root: labRoot,
-  logLevel: 'silent',
-  server: { host: '127.0.0.1', port: 0, strictPort: false },
-})
-await server.listen()
-const address = server.httpServer.address()
-const baseUrl = `http://127.0.0.1:${address && 'port' in address ? address.port : 0}`
-
-const browser = await launchChrome({
-  executablePath: chromePath,
-  headless: true,
-  args: [
-    ...WEBGPU_CHROME_ARGS,
-    '--enable-features=CanvasDrawElement',
-    '--ignore-gpu-blocklist',
-    '--disable-backgrounding-occluded-windows',
-    '--disable-renderer-backgrounding',
-  ],
-})
+const { server, baseUrl, browser } = await openLab()
 
 try {
   const finishDemo = await checkFinishDemo(browser, baseUrl)

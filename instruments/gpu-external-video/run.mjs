@@ -7,19 +7,13 @@
 import assert from 'node:assert/strict'
 import { existsSync } from 'node:fs'
 import path from 'node:path'
-import { createServer } from 'vite'
-import { WEBGPU_CHROME_ARGS } from '../webgpuChrome.mjs'
-import { findChrome, launchChrome } from '../findChrome.mjs'
+import { openLab } from '../labGate.mjs'
 import { watchPageErrors } from '../pageErrors.mjs'
 
 const here = import.meta.dirname
 const repoRoot = path.resolve(here, '..', '..')
-const labRoot = path.join(repoRoot, 'apps', 'lab')
 const filmFsPath = path.join(repoRoot, 'apps', 'lab', 'src', 'scenes', 'genie', 'film.mp4')
 
-const chromePath = findChrome()
-
-assert.ok(chromePath, 'Chrome executable is required (set CHROME_PATH)')
 assert.ok(existsSync(filmFsPath), `Missing film asset at ${filmFsPath}`)
 
 const DPR = 1
@@ -120,10 +114,8 @@ function maxDeltaAcrossGrids(a, b) {
   return { maxDiff, meanDiff: Number((meanSum / (a.length * 3)).toFixed(2)) }
 }
 
-const server = await createServer({
-  root: labRoot,
-  logLevel: 'silent',
-  server: { host: '127.0.0.1', port: 0, fs: { allow: [repoRoot] } },
+const { server, baseUrl, browser } = await openLab({
+  server: { fs: { allow: [repoRoot] } },
   plugins: [
     {
       name: 'ext-video-probe-html',
@@ -146,23 +138,7 @@ const server = await createServer({
     },
   ],
 })
-
-await server.listen()
-const port = server.httpServer.address().port
-const baseUrl = `http://127.0.0.1:${port}`
 const filmParam = encodeURIComponent(`/@fs/${filmFsPath}`)
-
-const browser = await launchChrome({
-  executablePath: chromePath,
-  headless: true,
-  args: [
-    ...WEBGPU_CHROME_ARGS,
-    '--enable-features=CanvasDrawElement',
-    '--ignore-gpu-blocklist',
-    '--disable-backgrounding-occluded-windows',
-    '--disable-renderer-backgrounding',
-  ],
-})
 
 try {
   const page = await browser.newPage()
