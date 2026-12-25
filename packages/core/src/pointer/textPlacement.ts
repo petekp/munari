@@ -162,12 +162,17 @@ function textAfter(node: Text, limit: Element): Text | null {
 }
 
 function wordPlaces(run: readonly Text[], { node, offset }: TextPoint): Span<Place> {
-  const starts = run.map((_, index) => run.slice(0, index).reduce((length, { data }) => length + data.length, 0))
-  const startOf = (text: Text) => starts[run.indexOf(text)] ?? 0
-  const [start, end] = wordAround(run.map(({ data }) => data).join(''), startOf(node) + offset)
-  const first = run.filter((text) => startOf(text) <= start).at(-1) ?? node
-  const last = run.find((text) => startOf(text) + text.data.length >= end) ?? node
-  return [[first, start - startOf(first)], [last, end - startOf(last)]]
+  let length = 0
+  const placed = run.map((text) => {
+    const start = length
+    length += text.data.length
+    return { text, start }
+  })
+  const pressed = placed.find(({ text }) => text === node) ?? { text: node, start: 0 }
+  const [from, to] = wordAround(run.map(({ data }) => data).join(''), pressed.start + offset)
+  const first = placed.filter(({ start }) => start <= from).at(-1) ?? pressed
+  const last = placed.find(({ text, start }) => start + text.data.length >= to) ?? pressed
+  return [[first.text, from - first.start], [last.text, to - last.start]]
 }
 
 function paragraphPlaces(run: readonly Text[], block: Element, limit: Element): Span<Place> | null {
