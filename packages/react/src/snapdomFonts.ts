@@ -233,8 +233,9 @@ export async function inputFontsEmbedded(field: HTMLInputElement, svg: XMLDocume
         const style = rule.style
         const family = unquote(style.getPropertyValue('font-family').trim())
         if (!families.has(family.toLowerCase())) continue
+        const rangeText = style.getPropertyValue('unicode-range')
+        if (!intersects(rangeText ? parseRanges(rangeText) : null, points)) continue
         const face = faceDeclaration(rule, family)
-        if (!intersects(face.ranges, points)) continue
         const src = style.getPropertyValue('src')
         const url = firstUrl(src, base)
         if (!url || /\blocal\s*\(/i.test(src)) return false
