@@ -11,10 +11,9 @@
 # The build job holds a read-only token. It builds both packages, checks they
 # install in a fresh project, and packs them. The publish job alone can publish.
 # It checks out no code, installs no dependency and runs no package script. The
-# build still decides what the packed files hold, including the publishConfig
-# that npm reads as its own settings when it publishes them. A version npm
-# already has is skipped, so a run that failed between the two publishes can be
-# run again.
+# build still decides what the packed files hold, so the publish job first checks
+# each file's name, version and publish settings. A version npm already has is
+# skipped, so a run that failed between the two publishes can be run again.
 name: release
 
 on:
@@ -100,6 +99,31 @@ jobs:
         with:
           node-version: 24
           registry-url: https://registry.npmjs.org
+      # npm takes a packed file's publishConfig as its own settings, so a tampered
+      # one could send the publish credential through another server. This reads
+      # each file with the reader npm publishes with.
+      - name: Each packed file holds the package, version and publish settings we expect
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          cat > "$RUNNER_TEMP/check-packages.cjs" <<'EOF'
+          const [npm, packages, version] = process.argv.slice(2)
+          const pacote = require(`${npm}/node_modules/pacote`)
+          async function main() {
+            for (const name of ['munari', 'munari-cli']) {
+              const file = `${packages}/petepetrash-${name}-${version}.tgz`
+              const found = await pacote.manifest(`file:${file}`, { fullMetadata: true, fullReadJson: true })
+              const actual = JSON.stringify([found.name, found.version, found.publishConfig])
+              const expected = JSON.stringify([`@petepetrash/${name}`, version, { access: 'public' }])
+              if (actual !== expected) throw new Error(`${file} holds ${actual}, not ${expected}`)
+            }
+          }
+          main().catch((error) => {
+            console.error(`::error::${error.message}`)
+            process.exit(1)
+          })
+          EOF
+          node "$RUNNER_TEMP/check-packages.cjs" "$(npm root -g)/npm" "$RUNNER_TEMP/packages" "${TAG#v}"
       - name: Publish both packages
         env:
           TAG: ${{ github.ref_name }}
