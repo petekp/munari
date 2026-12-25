@@ -29,6 +29,8 @@ import {
   type RainStreakValues,
 } from './rainNodes'
 import {
+  RAIN_FIXED_DT,
+  RAIN_MAX_DROPS,
   RAIN_SPLASH_LIFE_S,
   createRainWorld,
   makeRainRng,
@@ -68,7 +70,6 @@ const RAIN_WATER_COLUMN_WIDTH_PX = 1.6
 // specular dot are single-pixel detail that blurs below native resolution,
 // and the eye stops resolving further gain above it.
 const RAIN_PIXEL_RATIO_CAP = 2
-const RAIN_MAX_INSTANCES = 400
 
 const RAIN_STREAK_COUNT = 30
 const RAIN_STREAK_ANGLE = 0.24
@@ -78,7 +79,6 @@ const RAIN_STREAK_WIDTH_PX = 1.1
 // A held tab or a debugger pause must not turn into one giant physics leap
 // on return — cap the wall-clock step fed to the fixed-dt accumulator.
 const RAIN_MAX_FRAME_DT = 0.1
-const RAIN_STEP_DT = 1 / 60
 
 /** The canvas's client-space top-left, where the field's own origin sits. */
 interface CanvasOrigin {
@@ -120,7 +120,7 @@ function writeDropInstances(
   fadeAttr: THREE.InstancedBufferAttribute,
   drops: readonly RainDrop[],
 ): void {
-  const count = Math.min(drops.length, RAIN_MAX_INSTANCES)
+  const count = Math.min(drops.length, RAIN_MAX_DROPS)
   for (let i = 0; i < count; i++) {
     const drop = drops[i]
     if (!drop) continue
@@ -203,12 +203,12 @@ function buildField(canvas: HTMLCanvasElement, rng: RainRng): FieldResources {
   const camera = new THREE.OrthographicCamera(0, 1, 0, 1, -1000, 1000)
 
   const dropGeometry = new THREE.PlaneGeometry(1, 1)
-  const dropMesh = new THREE.InstancedMesh(dropGeometry, createRainDropMaterial(), RAIN_MAX_INSTANCES)
+  const dropMesh = new THREE.InstancedMesh(dropGeometry, createRainDropMaterial(), RAIN_MAX_DROPS)
   dropMesh.frustumCulled = false
   dropMesh.count = 0
   dropMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage)
-  const dropSit = new THREE.InstancedBufferAttribute(new Float32Array(RAIN_MAX_INSTANCES), 1)
-  const dropFade = new THREE.InstancedBufferAttribute(new Float32Array(RAIN_MAX_INSTANCES), 1)
+  const dropSit = new THREE.InstancedBufferAttribute(new Float32Array(RAIN_MAX_DROPS), 1)
+  const dropFade = new THREE.InstancedBufferAttribute(new Float32Array(RAIN_MAX_DROPS), 1)
   dropSit.setUsage(THREE.DynamicDrawUsage)
   dropFade.setUsage(THREE.DynamicDrawUsage)
   dropGeometry.setAttribute('aSit', dropSit)
@@ -269,16 +269,20 @@ function createFieldState(): FieldState {
   }
 }
 
+function settleDew(state: FieldState): void {
+  state.world = {
+    drops: staticDew(state.ledges, state.rng),
+    spawnDue: 0,
+    h1Water: staticDewWater(state.h1Terrain, state.rng),
+  }
+  state.draw()
+}
+
 // Rain while motion is allowed, a still dew otherwise.
 function applyMotion(state: FieldState): void {
   if (state.reducedMotion) {
     state.stop()
-    state.world = {
-      drops: staticDew(state.ledges, state.rng),
-      spawnDue: 0,
-      h1Water: staticDewWater(state.h1Terrain, state.rng),
-    }
-    state.draw()
+    settleDew(state)
   } else {
     state.world = createRainWorld()
     state.start()
@@ -320,14 +324,7 @@ export function RainField({ articleRef, reducedMotion }: {
       const origin = canvas.getBoundingClientRect()
       state.ledges = article ? measureLedges(article, origin) : []
       state.h1Terrain = article ? measureH1Terrain(article, origin) : null
-      if (state.reducedMotion) {
-        state.world = {
-          drops: staticDew(state.ledges, state.rng),
-          spawnDue: 0,
-          h1Water: staticDewWater(state.h1Terrain, state.rng),
-        }
-        state.draw()
-      }
+      if (state.reducedMotion) settleDew(state)
     }
 
     const draw = () => {
@@ -344,9 +341,9 @@ export function RainField({ articleRef, reducedMotion }: {
       lastFrameTime = now
       streakClock += dt
       accumulator += dt
-      while (accumulator >= RAIN_STEP_DT) {
+      while (accumulator >= RAIN_FIXED_DT) {
         state.world = stepRainWorld(state.world, state.ledges, state.viewport, state.rng, state.h1Terrain)
-        accumulator -= RAIN_STEP_DT
+        accumulator -= RAIN_FIXED_DT
       }
       draw()
     }

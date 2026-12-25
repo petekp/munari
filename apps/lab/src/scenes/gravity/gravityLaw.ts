@@ -62,6 +62,10 @@ export const SLEEP_DELAY = 0.15 // s under threshold before a body sleeps
 export const SUBSTEP_DT = 1 / 120 // s, fixed step for the collision solver
 export const COLLISION_PASSES = 4 // relaxation passes per substep, keeps piles from sinking
 export const FLOOR_MARGIN = 8 // px above the viewport bottom, spec'd
+// A flick faster than this reads as a throw, not a nudge — clamped so a
+// fast mouse move can't launch a word off the top of the screen.
+const MAX_LAUNCH_SPEED = 1400 // px/s
+const SPAWN_TORQUE = 2.5 // rad/s, full width of the random spin range on release
 const REST_EPS = 0.5 // px, "touching the floor" tolerance
 
 /** A box collapses to one circle for body-body collision: mostly the box's
@@ -106,6 +110,40 @@ export function spawnBody(
     held: false,
     sleepTimer: 0,
   }
+}
+
+/** The pointer's last position and time (ms), with its smoothed velocity in px/s. */
+export interface PointerSample {
+  x: number
+  y: number
+  vx: number
+  vy: number
+  t: number
+}
+
+export function trackPointer(sample: PointerSample, x: number, y: number, now: number): void {
+  const dt = (now - sample.t) / 1000
+  if (dt > 0 && dt < 0.2) {
+    const vx = (x - sample.x) / dt
+    const vy = (y - sample.y) / dt
+    sample.vx = sample.vx * 0.7 + vx * 0.3
+    sample.vy = sample.vy * 0.7 + vy * 0.3
+  }
+  sample.x = x
+  sample.y = y
+  sample.t = now
+}
+
+function clampLaunchSpeed(value: number): number {
+  return Math.max(-MAX_LAUNCH_SPEED, Math.min(MAX_LAUNCH_SPEED, value))
+}
+
+/** Lets a held body go: caps its throw and spins it by `roll`, a number in [0, 1). */
+export function releaseBody(body: GravityBody, roll: number): void {
+  body.held = false
+  body.vx = clampLaunchSpeed(body.vx)
+  body.vy = clampLaunchSpeed(body.vy)
+  body.angularVelocity = (roll - 0.5) * SPAWN_TORQUE
 }
 
 function integrate(body: GravityBody, dt: number): void {

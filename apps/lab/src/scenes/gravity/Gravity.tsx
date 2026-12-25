@@ -25,9 +25,11 @@ import {
   boundsFromViewport,
   clampToBounds,
   hitTestBody,
+  releaseBody,
   settleInstant,
   spawnBody,
   stepWorld,
+  trackPointer,
   type GravityBody,
   type GravityBounds,
 } from './gravityLaw'
@@ -44,10 +46,6 @@ const WORDS = POEM.split(' ')
 // texture larger than any screen will show at these font sizes.
 const TEXTURE_PIXEL_RATIO = Math.min(window.devicePixelRatio || 1, 2)
 const CANVAS_PIXEL_RATIO = 2
-// A flick faster than this reads as a throw, not a nudge — clamped so a
-// fast mouse move can't launch a word off the top of the screen.
-const MAX_LAUNCH_SPEED = 1400 // px/s
-const SPAWN_TORQUE = 2.5 // rad/s, half-range of the random spin on release
 
 const HIDDEN_STYLE: React.CSSProperties = { display: 'none' }
 
@@ -129,10 +127,6 @@ function disposeWordMesh(word: WordMesh): void {
   word.texture.dispose()
 }
 
-function clampLaunchSpeed(value: number): number {
-  return Math.max(-MAX_LAUNCH_SPEED, Math.min(MAX_LAUNCH_SPEED, value))
-}
-
 export function GravityApp() {
   const supported = useCaptureSupport()
   return supported ? <GravitySurfaces words={WORDS} /> : <GravityNativeApp />
@@ -164,17 +158,7 @@ function GravityNativeApp() {
   useEffect(() => {
     const onMove = (event: MouseEvent) => {
       const p = pointerRef.current
-      const now = performance.now()
-      const dt = (now - p.t) / 1000
-      if (dt > 0 && dt < 0.2) {
-        const vx = (event.clientX - p.x) / dt
-        const vy = (event.clientY - p.y) / dt
-        p.vx = p.vx * 0.7 + vx * 0.3
-        p.vy = p.vy * 0.7 + vy * 0.3
-      }
-      p.x = event.clientX
-      p.y = event.clientY
-      p.t = now
+      trackPointer(p, event.clientX, event.clientY, performance.now())
 
       const drag = dragRef.current
       if (drag) {
@@ -195,10 +179,7 @@ function GravityNativeApp() {
       dragRef.current = null
       const body = state.bodies.find((candidate) => candidate.id === drag.id)
       if (body) {
-        body.held = false
-        body.vx = clampLaunchSpeed(body.vx)
-        body.vy = clampLaunchSpeed(body.vy)
-        body.angularVelocity = (Math.random() - 0.5) * SPAWN_TORQUE
+        releaseBody(body, Math.random())
         state.wake()
       }
     }

@@ -438,12 +438,12 @@ export function stepRainWorld(
 ): RainWorld {
   const dt = RAIN_FIXED_DT
   let h1Water: WaterField | null = null
-  let h1SpillAccum: number[] | null = null
+  let h1SpillAccum: readonly number[] | null = null
   if (h1Terrain) {
     h1Water = world.h1Water && world.h1Water.terrain === h1Terrain ? world.h1Water : createWaterField(h1Terrain)
     h1SpillAccum =
       world.h1SpillAccum && world.h1SpillAccum.length === h1Terrain.topInk.length
-        ? world.h1SpillAccum.slice()
+        ? world.h1SpillAccum
         : h1Terrain.topInk.map(() => 0)
   }
 

@@ -5,7 +5,7 @@ import { useFrame } from '@react-three/fiber'
 import type { Group } from 'three'
 import { Surface, SurfaceCanvas, getCanvasViewport, useSurfaceDriver, useSurfaceNodes, type SurfacePresentation } from '@petepetrash/munari'
 import { createSurfaceWordMaterial } from './gravityNodes'
-import { boundsFromViewport, hitTestBody, settleInstant, spawnBody } from './gravityLaw'
+import { boundsFromViewport, hitTestBody, releaseBody, settleInstant, spawnBody, trackPointer } from './gravityLaw'
 import { GravityWorld, type GravitySceneState, type WordFlight } from './gravityWorld'
 
 const CANVAS_ID = 'gravity'
@@ -55,12 +55,7 @@ export function GravitySurfaces({ words }: { words: readonly string[] }) {
     const down = () => { justPulled.current = null }
     const move = (event: MouseEvent) => {
       const p = pointer.current
-      const now = performance.now(), dt = (now - p.t) / 1000
-      if (dt > 0 && dt < 0.2) {
-        p.vx = p.vx * 0.7 + (event.clientX - p.x) / dt * 0.3
-        p.vy = p.vy * 0.7 + (event.clientY - p.y) / dt * 0.3
-      }
-      p.x = event.clientX; p.y = event.clientY; p.t = now
+      trackPointer(p, event.clientX, event.clientY, performance.now())
       const flight = state.held === null ? null : state.flights.get(state.held)
       if (!flight) return
       const origin = flight.clientSpace ? CLIENT_ORIGIN : getCanvasViewport(CANVAS_ID)
@@ -73,11 +68,7 @@ export function GravitySurfaces({ words }: { words: readonly string[] }) {
       const flight = state.held === null ? null : state.flights.get(state.held)
       state.held = null
       if (!flight) return
-      flight.body.held = false
-      // Same throw limits as the native renderer in Gravity.tsx.
-      flight.body.vx = Math.max(-1400, Math.min(1400, flight.body.vx))
-      flight.body.vy = Math.max(-1400, Math.min(1400, flight.body.vy))
-      flight.body.angularVelocity = (Math.random() - 0.5) * 2.5
+      releaseBody(flight.body, Math.random())
       state.wake()
     }
     const click = (event: MouseEvent) => {
