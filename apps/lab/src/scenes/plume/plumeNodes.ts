@@ -51,30 +51,22 @@ import {
   vec4,
 } from 'three/tsl'
 import { decodeSurfaceColor, encodedOutput } from '@petepetrash/munari'
-import { plumeTuning } from './plumeTuning'
+import { plumeTuning, type PlumeNumberKey } from './plumeTuning'
+
+/** The tuning fields that each feed the uniform of the same name, unscaled. */
+export const TUNING_UNIFORMS = [
+  'rise', 'spread', 'depth', 'turbulence', 'billow', 'shading', 'depthFog', 'turbulenceSpeed', 'draftStrength',
+  'particleSize', 'sizeVariation', 'particleGrowth', 'particleOpacity', 'particleSoftness', 'lifetimeVariation',
+  'sparkAmount', 'tint',
+] as const satisfies readonly PlumeNumberKey[]
+
+type TuningUniforms = { readonly [Key in (typeof TUNING_UNIFORMS)[number]]: UniformNode<'float', number> }
 
 /** The cloud's live values, written by Plume.tsx. */
-export interface PlumeValues {
+export interface PlumeValues extends TuningUniforms {
   readonly time: UniformNode<'float', number>
   readonly duration: UniformNode<'float', number>
   readonly stagger: UniformNode<'float', number>
-  readonly rise: UniformNode<'float', number>
-  readonly spread: UniformNode<'float', number>
-  readonly depth: UniformNode<'float', number>
-  readonly turbulence: UniformNode<'float', number>
-  readonly billow: UniformNode<'float', number>
-  readonly shading: UniformNode<'float', number>
-  readonly depthFog: UniformNode<'float', number>
-  readonly turbulenceSpeed: UniformNode<'float', number>
-  readonly draftStrength: UniformNode<'float', number>
-  readonly particleSize: UniformNode<'float', number>
-  readonly sizeVariation: UniformNode<'float', number>
-  readonly particleGrowth: UniformNode<'float', number>
-  readonly particleOpacity: UniformNode<'float', number>
-  readonly particleSoftness: UniformNode<'float', number>
-  readonly lifetimeVariation: UniformNode<'float', number>
-  readonly sparkAmount: UniformNode<'float', number>
-  readonly tint: UniformNode<'float', number>
   readonly wisps: UniformNode<'float', number>
   readonly draftOn: UniformNode<'float', number>
   readonly draft: UniformNode<'vec2', THREE.Vector2>

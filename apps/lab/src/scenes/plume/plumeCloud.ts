@@ -114,6 +114,14 @@ function createPage(corner: THREE.BufferAttribute, index: THREE.BufferAttribute)
   return { mesh, home, ink, seed, release }
 }
 
+/** Visits each page a slot span reaches, with the span's part of it in that page's own slots. */
+function eachPage(span: RingSpan, visit: (page: number, from: number, to: number) => void) {
+  for (let page = Math.floor(span.start / PAGE_SLOTS); page * PAGE_SLOTS < span.end; page++) {
+    const first = page * PAGE_SLOTS
+    visit(page, Math.max(span.start, first) - first, Math.min(span.end, first + PAGE_SLOTS) - first)
+  }
+}
+
 // Seeds hash a grain's home on a quarter-pixel lattice, so a Restore of the
 // same text in the same place replays the same smoke.
 function seedOf(x: number, y: number, salt: number): number {
@@ -195,23 +203,18 @@ export function createPlumePool() {
     const highest = new Array<number>(PAGE_COUNT).fill(0)
     for (const flight of flights) {
       if (!flight.slots) continue
-      for (let page = Math.floor(flight.slots.start / PAGE_SLOTS); page * PAGE_SLOTS < flight.slots.end; page++) {
-        const top = Math.min(flight.slots.end, (page + 1) * PAGE_SLOTS) - page * PAGE_SLOTS
-        highest[page] = Math.max(highest[page] ?? 0, top)
-      }
+      eachPage(flight.slots, (page, _, to) => { highest[page] = Math.max(highest[page] ?? 0, to) })
     }
     pages.forEach((page, number) => { page.mesh.geometry.instanceCount = highest[number] ?? 0 })
   }
 
   const kill = (slots: RingSpan) => {
-    for (let page = Math.floor(slots.start / PAGE_SLOTS); page * PAGE_SLOTS < slots.end; page++) {
+    eachPage(slots, (page, from, to) => {
       const target = pages[page]
-      if (!target) continue
-      const from = Math.max(slots.start, page * PAGE_SLOTS) - page * PAGE_SLOTS
-      const to = Math.min(slots.end, (page + 1) * PAGE_SLOTS) - page * PAGE_SLOTS
+      if (!target) return
       target.release.array.fill(DEAD, from, to)
       touch(target.release, from, to - from)
-    }
+    })
   }
 
   const retire = (predicate: (flight: PlumeFlight) => boolean) => {
@@ -261,13 +264,11 @@ export function createPlumePool() {
         page.release.array[at] = release.clock
       }
     }
-    for (let page = Math.floor(slots.start / PAGE_SLOTS); page * PAGE_SLOTS < slots.end; page++) {
+    eachPage(slots, (page, from, to) => {
       const target = pages[page]
-      if (!target) continue
-      const from = Math.max(slots.start, page * PAGE_SLOTS) - page * PAGE_SLOTS
-      const count = Math.min(slots.end, (page + 1) * PAGE_SLOTS) - page * PAGE_SLOTS - from
-      for (const buffer of [target.home, target.ink, target.seed, target.release]) touch(buffer, from, count)
-    }
+      if (!target) return
+      for (const buffer of [target.home, target.ink, target.seed, target.release]) touch(buffer, from, to - from)
+    })
   }
 
   return {

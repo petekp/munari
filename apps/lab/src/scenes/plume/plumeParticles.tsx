@@ -26,7 +26,7 @@ import { screenToPlane } from '@petepetrash/munari/advanced'
 import { UNIT_CAP, captureTexelGrid, storeGrid } from './plumeAtlas'
 import { GRAIN_CAP, createPlumePool, type PlumePool } from './plumeCloud'
 import type { TimedUnit } from './plumeLaw'
-import { createPlumeMaterial, createPlumeValues, type PlumeValues } from './plumeNodes'
+import { TUNING_UNIFORMS, createPlumeMaterial, createPlumeValues, type PlumeValues } from './plumeNodes'
 import { cellGrid, inkRect, pickReleases, sameCentredRect, type Rect } from './plumePoolLaw'
 import type { PlumeEffects, PlumeTuning } from './plumeTuning'
 
@@ -146,23 +146,7 @@ function PlumeCloud({ rig, capture, box, units, released: releases, due, clearCo
   useLayoutEffect(() => {
     values.duration.value = durationMs / 1000
     values.stagger.value = tuning.staggerMs / 1000
-    values.rise.value = tuning.rise
-    values.spread.value = tuning.spread
-    values.depth.value = tuning.depth
-    values.turbulence.value = tuning.turbulence
-    values.billow.value = tuning.billow
-    values.shading.value = tuning.shading
-    values.depthFog.value = tuning.depthFog
-    values.turbulenceSpeed.value = tuning.turbulenceSpeed
-    values.draftStrength.value = tuning.draftStrength
-    values.particleSize.value = tuning.particleSize
-    values.sizeVariation.value = tuning.sizeVariation
-    values.particleGrowth.value = tuning.particleGrowth
-    values.particleOpacity.value = tuning.particleOpacity
-    values.particleSoftness.value = tuning.particleSoftness
-    values.lifetimeVariation.value = tuning.lifetimeVariation
-    values.sparkAmount.value = tuning.sparkAmount
-    values.tint.value = tuning.tint
+    for (const key of TUNING_UNIFORMS) values[key].value = tuning[key]
     values.wisps.value = effects.wisps ? 1 : 0
     values.draftOn.value = effects.draft ? 1 : 0
     values.embers.value = effects.embers ? 1 : 0
@@ -194,15 +178,13 @@ function PlumeCloud({ rig, capture, box, units, released: releases, due, clearCo
       pool.prepare(gl, frame.texture, invalidate)) {
       const anchors = frame.anchors
       const { units: current, releases: page, pitch } = latest.current
-      const canvas = gl.domElement.getBoundingClientRect()
-      const grid = storeGrid(captureTexelGrid(frame.texture, frame.width, frame.height), gl.getPixelRatio(),
-        box.left + box.width / 2 - frame.width / 2 - canvas.left, box.top + box.height / 2 - frame.height / 2 - canvas.top)
-      const shown = mirror.getBoundingClientRect()
+      let shown: DOMRect | undefined
       const rects = new Map<string, Rect | null>()
       const plan = pickReleases(current, now, (id) => sent.current.get(id) ?? page.get(id)?.releaseAt, (unit, index) => {
         const anchor = anchors[unit.id]
         const span = mirror.querySelector<HTMLElement>(`[data-plume-unit="${unit.id}"]`)
         if (!anchor || !span) return null
+        shown ??= mirror.getBoundingClientRect()
         const live = span.getBoundingClientRect()
         const place = { x: live.left - shown.left, y: live.top - shown.top, width: live.width, height: live.height }
         if (!sameCentredRect(anchor, frame, place, shown, LAYOUT_TOLERANCE)) return null
@@ -215,6 +197,9 @@ function PlumeCloud({ rig, capture, box, units, released: releases, due, clearCo
         return cols * rows
       }, GRAIN_CAP, UNIT_CAP)
       if (plan.picks.length > 0) {
+        const canvas = gl.domElement.getBoundingClientRect()
+        const grid = storeGrid(captureTexelGrid(frame.texture, frame.width, frame.height), gl.getPixelRatio(),
+          box.left + box.width / 2 - frame.width / 2 - canvas.left, box.top + box.height / 2 - frame.height / 2 - canvas.top)
         const released = new Map<string, Release>()
         for (const { unit } of plan.picks) {
           const outcome = pool.release({ unitId: unit.id, releaseAt: unit.releaseAt, clock: values.time.value,
@@ -234,6 +219,8 @@ function PlumeCloud({ rig, capture, box, units, released: releases, due, clearCo
     }
 
     const alive = pool.alive()
+    // The canvas draws on demand, so smoke in the air asks for its next frame.
+    if (alive) invalidate()
     if (alive !== inFlight.current) {
       inFlight.current = alive
       latest.current.onInFlight(alive)

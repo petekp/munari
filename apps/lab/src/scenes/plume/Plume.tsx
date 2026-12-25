@@ -36,7 +36,6 @@ import { showChrome } from '../../bareMode'
 import { PixelPerfect } from '../../lib/PixelPerfect'
 import { PlumeCopy, type PlumeStyle } from './plumeCopy'
 import { useKeyboardFocus } from './plumeFocus'
-import { PlumeFrames } from './plumeFrames'
 import { useStageBox, useTimeline } from './plumeStage'
 import {
   OPEN_HOLD,
@@ -446,7 +445,6 @@ export function PlumeApp() {
             }}
           >
             <PixelPerfect fov={FOV} />
-            <PlumeFrames active={inFlight} />
             <PlumeParticles capture={inkCapture} box={box} units={ledger.units} released={released} due={due} clearCount={clearCount}
               sheet={sheet} durationMs={durationMs} effects={effects} tuning={tuning} draft={draft}
               onRelease={noteReleases} onInFlight={setInFlight} />
