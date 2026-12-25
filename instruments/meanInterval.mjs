@@ -12,6 +12,7 @@ function t95(df) {
   if (df <= T95.length) return T95[df - 1]
   const z = 1.959964
   return z + (z ** 3 + z) / (4 * df) + (5 * z ** 5 + 16 * z ** 3 + 3 * z) / (96 * df ** 2)
+    + (3 * z ** 7 + 19 * z ** 5 + 17 * z ** 3 - 15 * z) / (384 * df ** 3)
 }
 
 export const mean = values => values.reduce((sum, value) => sum + value, 0) / values.length
