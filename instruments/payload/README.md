@@ -33,7 +33,8 @@ compared with those.
 
 The ceiling check compares each size with its ceiling in `budgets.json`. A
 size over its ceiling fails, whatever the growth lines say. Raising a ceiling
-is a hand edit of `budgets.json`, and needs the owner's yes.
+is a hand edit of `budgets.json` with a measured reason, and a rise of more
+than 10 KB needs the owner's yes.
 
 ## The base
 

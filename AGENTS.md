@@ -91,7 +91,8 @@ layout shift while something loads. Every change is judged on this as well as on
   `npm run gate:payload`, and states the gzip delta. A growth over the
   gate's allowance needs a `payload-growth:` line in the commit message
   with the measured reason (`instruments/payload/README.md`). A ceiling in
-  `instruments/payload/budgets.json` grows only with the owner's yes.
+  `instruments/payload/budgets.json` may rise for a measured reason; a rise
+  of more than 10 KB needs the owner's yes.
 - A change to rendering states its frame cost and its first-frame cost,
   measured with a probe in `instruments/` (`instruments/probes.md` says
   what each one measures). Where no probe measures the cost, add one
@@ -203,6 +204,30 @@ keeps how they changed. It does not replace the public types.
   what that obliges anyone authoring content for a Surface is
   `docs/authoring.md` (content root sizes itself, no opacity/transform on
   that root, no `mask-image` in the subtree, hover/active twins).
+
+## Rules and what enforces them
+
+These mistakes happened more than once. When one gets past its check, or a
+new one repeats, fix it at the highest level that works: a design that rules
+it out, then a type or lint rule, then a test, then a line here.
+`tests/docsIntegrity.test.ts` fails when an enforcer named here is gone.
+
+| Rule | Enforced by |
+| --- | --- |
+| Import only across the seams under Shape | `tests/boundary.test.ts` |
+| A probe's source patch matches text and names that exist | `instruments/sourcePatches.test.ts` |
+| A check proves it can fail, and CI runs its faults or a reason says why not | `instruments/ci/wiring.test.ts` |
+| A probe waits for an event, not a fixed time | `fixed-wait/no-new-fixed-wait` |
+| A type assertion says why it holds | `anti-slop/require-safety-comment-for-type-assertion` |
+| A component does not write a ref while it renders | `react-render/no-ref-write` |
+| A lab scene measures its own space, not the window | `lab-scenes/no-window-size` |
+| A registry copy matches its lab reference | `tests/registry/` |
+| A page downloads only the code it uses | `gate:payload` |
+| Unused files, exports and dependencies are deleted | `knip` |
+| Links, npm scripts and version numbers in docs are current | `tests/docsIntegrity.test.ts` |
+| Code loaded on demand in `packages/react` goes through `lib/lazyModule.ts` | Review |
+| Code that follows a press also ends it when the browser sends no release | Review |
+| `:hover`, `:active` and `:focus-visible` styles have their capture twins | Review |
 
 ## Verifying changes
 

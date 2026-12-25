@@ -198,6 +198,21 @@ describe('canonical documentation integrity', () => {
   })
 })
 
+type LintRules = Record<string, string | [string, ...object[]]>
+
+describe("the rule table in AGENTS.md", () => {
+  it('names only enforcers that exist and run', () => {
+    const section = readFileSync(join(ROOT, 'AGENTS.md'), 'utf8').split('## Rules and what enforces them\n')[1]?.split('\n## ')[0] ?? ''
+    const { rules, overrides }: { rules: LintRules; overrides: { rules?: LintRules }[] } = JSON.parse(readFileSync(join(ROOT, '.oxlintrc.json'), 'utf8'))
+    const lintRules = new Set([rules, ...overrides.map((override) => override.rules ?? {})].flatMap((set) => Object.keys(set).filter((name) => [set[name]].flat()[0] === 'error')))
+    const rows = [...section.matchAll(/^\| (?!Rule |---)(.+) \| (.+) \|$/gm)].map((match) => ({ rule: match[1] ?? '', enforcer: match[2] ?? '' }))
+    const exists = (name: string) => existsSync(join(ROOT, name)) || name in rootPkg.scripts || lintRules.has(name)
+    const missing = rows.filter(({ enforcer }) => enforcer !== 'Review' && !exists(enforcer.match(/^`([^`]+)`$/)?.[1] ?? ''))
+    expect(rows.length).toBeGreaterThan(10)
+    expect(missing).toEqual([])
+  })
+})
+
 describe('decision ledger index', () => {
   const ledger = readFileSync(join(ROOT, 'docs/decisions.md'), 'utf8')
   const areaFiles = readdirSync(join(ROOT, 'docs/decisions')).filter((name) => name.endsWith('.md'))
