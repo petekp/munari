@@ -3,7 +3,8 @@
 // local-only entry explains, a job its workflow's required job does not wait
 // on, a required job whose verdict can be ignored, a job with no time limit,
 // a shard set with a gap, a gate step that runs without the retry record, a
-// fault check that retries, and a Chrome job that may skip instead of fail.
+// fault check that retries, a Chrome job that may skip instead of fail, and a
+// check whose planted-fault setting nothing sets, or that has none.
 // It also names each check a workflow runs, with its settings, which
 // repeatGate.test.ts compares with repeat-gate.yml's list. Only the commands of `run:` steps count as running something: a comment or
 // a step name that mentions a gate runs nothing.
@@ -24,12 +25,16 @@
 // renamed or added job dropped out of what main required (CI wiring report,
 // 2026-12-19). Until 2026-12-23 only `gate:*` script names were compared, so
 // removing the probe:environment-bake step, or one of the two gate:degraded
-// steps, passed.
+// steps, passed. Until 2026-12-25 only faults declared in a faultGates.mjs
+// module were compared, so 10 settings that checks read for themselves, such
+// as HOME_STAGE_FAULT, ran nowhere unreported.
 //
 // Ownership: the workflows own what runs where; localOnly.ts owns why the
 // rest does not run; each gate's faults module owns its faults. This module
 // only reads them; the YAML parsing covers the shapes these workflows use,
 // two-space indentation included.
+
+import { posix } from 'node:path'
 
 /** The name of the job in each workflow that waits on every other job. */
 export const REQUIRED_JOB = 'required'
@@ -216,6 +221,55 @@ export function faultWiringProblems(declared: readonly string[], scheduled: Read
     if (scheduled.has(fault)) problems.push(`local-only fault ${fault} is scheduled`)
     if (reason.trim().length < 20) problems.push(`local-only fault ${fault} gives no reason`)
   }
+  return problems
+}
+
+/** The `*FAULT` environment settings read by `entry` or by anything it imports with a relative path. */
+export function faultSettingsRead(entry: string, sourceOf: (file: string) => string): string[] {
+  const visited = new Set<string>()
+  const settings = new Set<string>()
+  const visit = (file: string) => {
+    if (visited.has(file)) return
+    visited.add(file)
+    const source = sourceOf(file)
+    for (const [, setting = ''] of source.matchAll(/process\.env\.(\w*FAULT)\b/g)) settings.add(setting)
+    for (const [, target = ''] of source.matchAll(/(?:from|import)\s*\(?\s*['"](\.[^'"]+\.(?:mjs|js|ts))['"]/g)) visit(posix.join(posix.dirname(file), target))
+  }
+  visit(entry)
+  return [...settings].sort()
+}
+
+interface CheckFaults {
+  /** The planted-fault settings the check reads. */
+  readonly reads: readonly string[]
+  /** The settings its declared faults set, or null when it declares no faults. */
+  readonly declares: ReadonlySet<string> | null
+}
+
+/** Planted-fault settings that no declared fault sets, checks with no planted fault at all, and stale entries for either. */
+export function faultSettingProblems(
+  checks: ReadonlyMap<string, CheckFaults>,
+  localOnly: Readonly<Record<string, string>>,
+  withoutFault: readonly string[],
+): string[] {
+  const problems: string[] = []
+  const unset = new Set<string>()
+  const bare = new Set<string>()
+  for (const [check, { reads, declares }] of checks) {
+    if (!declares && reads.length === 0) bare.add(check)
+    for (const setting of reads) if (!declares?.has(setting)) unset.add(`${check} ${setting}`)
+  }
+  for (const setting of unset) {
+    if (!Object.hasOwn(localOnly, setting)) problems.push(`no declared fault sets ${setting}: declare its faults in a module that faultGates.mjs lists, or give the reason in localOnlyFaultSettings`)
+  }
+  for (const [setting, reason] of Object.entries(localOnly)) {
+    if (!unset.has(setting)) problems.push(`localOnlyFaultSettings names ${setting}, which a declared fault sets or no check reads`)
+    if (reason.trim().length < 20) problems.push(`localOnlyFaultSettings gives no reason for ${setting}`)
+  }
+  for (const check of bare) {
+    if (!withoutFault.includes(check)) problems.push(`${check} has no planted fault to prove it can fail: declare one in a module that faultGates.mjs lists`)
+  }
+  for (const check of withoutFault) if (!bare.has(check)) problems.push(`checksWithNoPlantedFault names ${check}, which has a planted fault or is no check`)
   return problems
 }
 

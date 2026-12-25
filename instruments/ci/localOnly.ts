@@ -3,7 +3,8 @@
 //
 // The law: a gate script or declared fault is in a workflow or in this list,
 // never neither and never both (wiring.test.ts). Taking one out of CI means
-// adding its entry here with a reason a reader can check.
+// adding its entry here with a reason a reader can check. A check that reads
+// a planted-fault setting of its own declares those faults, or is listed here.
 //
 // The fault: on 2026-12-19, 15 gate scripts and 2 lift-cover faults ran in no
 // workflow, and nothing recorded why (CI wiring report, 2026-12-19). A gate
@@ -111,3 +112,57 @@ export const localOnlyFaults = {
     ].map((fault) => [`lab-interactions ${fault}`, LAB_FAULT_UNSCHEDULED]),
   ),
 } satisfies Readonly<Record<string, string>>
+
+const JUDGES_ITSELF =
+  'CI runs this check without the setting. The check judges its own fault run instead of declaring its faults for gate:fault, so no workflow step names them.'
+
+const GATE_IS_LOCAL = 'No workflow runs the gate itself, for the reason in localOnlyGates.'
+
+/** Planted-fault settings that no declared fault sets, as `<check> <SETTING>`. */
+export const localOnlyFaultSettings = {
+  'gate:gpu CAPTURE_FIDELITY_FAULT': JUDGES_ITSELF,
+  'gate:gpu-wave3 GPU_WAVE3_FAULT': JUDGES_ITSELF,
+  'gate:gpu-flight-handoff FLIGHT_HANDOFF_FAULT': JUDGES_ITSELF,
+  'gate:genie-duplicate GENIE_DUPLICATE_FAULT': JUDGES_ITSELF,
+  'gate:genie-shadow GENIE_SHADOW_FAULT': JUDGES_ITSELF,
+  'gate:idle-zero IDLE_ZERO_FAULT': JUDGES_ITSELF,
+  'gate:degraded DEGRADED_FAULT': JUDGES_ITSELF,
+  'gate:home-stage HOME_STAGE_FAULT': JUDGES_ITSELF,
+  'gate:handoff-fidelity HANDOFF_FIDELITY_FAULT': JUDGES_ITSELF,
+  'gate:genie-film GENIE_FILM_FAULT': GATE_IS_LOCAL,
+  'gate:genie-film-context GENIE_FILM_FAULT': GATE_IS_LOCAL,
+} satisfies Readonly<Record<string, string>>
+
+/**
+ * Checks with neither declared faults nor a `*FAULT` setting on 2026-12-25.
+ * Some prove themselves another way, such as a control case in every run.
+ * The list only shrinks: a new check declares a fault.
+ */
+export const checksWithNoPlantedFault: readonly string[] = [
+  'gate:fisheye-pointer',
+  'gate:slider-drag',
+  'gate:gpu-film',
+  'gate:gpu-wave1',
+  'gate:gpu-wave2',
+  'gate:gpu-scroll-sync',
+  'gate:oracle',
+  'gate:glass-effects',
+  'gate:logo-first-press',
+  'gate:genie-film-reorder',
+  'gate:genie-restore-flash',
+  'gate:genie-pose-flash',
+  'gate:capture-engines',
+  'gate:shaders',
+  'gate:dom-surface-demand',
+  'gate:native-pointer',
+  'gate:knobs-resize',
+  'gate:refraction-arriving',
+  'gate:gallery-pointer',
+  'gate:crystal-pointer',
+  'gate:marble-hand',
+  'gate:paired-capture',
+  'gate:plume',
+  'gate:plume-flow',
+  'probe:hold-object-keys',
+  'probe:api-composition-check',
+]

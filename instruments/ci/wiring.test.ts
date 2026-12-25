@@ -1,15 +1,17 @@
 import { describe, expect, it } from 'vitest'
 import { readFileSync, readdirSync } from 'node:fs'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { faultGates } from '../faultGates.mjs'
 import { faults as liftCoverFaults } from '../lift-cover/faults.mjs'
 import { liftCoverFaultsInWorkflow } from '../lift-cover/ciFaultPairs.ts'
 import { tweakPanelFaults } from '../lab-interactions/tweakPanelPatches.mjs'
-import { localOnlyFaults, localOnlyGates } from './localOnly.ts'
+import { checksWithNoPlantedFault, localOnlyFaults, localOnlyFaultSettings, localOnlyGates } from './localOnly.ts'
 import {
   checkLabel,
   checksRun,
   chromeJobsThatMaySkip,
+  faultSettingProblems,
+  faultSettingsRead,
   faultWiringProblems,
   faultsRun,
   gateScriptsRun,
@@ -35,7 +37,9 @@ const ciWorkflows = new Map<string, string>(
 )
 const workflowTexts = [...ciWorkflows.values()]
 const gatesAndFaults = ciWorkflows.get('gates-and-faults.yml') ?? ''
-const scripts = [...readFileSync(join(root, 'package.json'), 'utf8').matchAll(/^ {4}"(gate:[^"]+)":/gm)].map((match) => match[1] ?? '')
+const { scripts: packageScripts }: { scripts: Record<string, string> } = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'))
+const scripts = Object.keys(packageScripts).filter((name) => name.startsWith('gate:'))
+const faultRunners = ['gate:fault', 'gate:gpu-faults']
 
 const workflow = `name: example
 jobs:
@@ -219,6 +223,44 @@ describe('faults', () => {
   })
 })
 
+describe('planted-fault settings', () => {
+  const sources = new Map([
+    ['checks/run.mjs', "import { fault } from './lib/fault.mjs'\nconst late = await import('../late.mjs')\nimport { join } from 'node:path'\n"],
+    ['checks/lib/fault.mjs', "import '../run.mjs'\nexport const fault = process.env.ALPHA_FAULT || null\n"],
+    ['late.mjs', 'const report = process.env.FAULT_REPORT\nconst fault = process.env.FAULT\n'],
+  ])
+  const sourceOf = (file: string) => sources.get(file) ?? ''
+  const reason = 'a reason long enough to read'
+
+  it('reads the settings of an entry and of everything it imports', () => {
+    expect(faultSettingsRead('checks/run.mjs', sourceOf)).toEqual(['ALPHA_FAULT', 'FAULT'])
+  })
+
+  it('names a setting no declared fault sets and a check with no planted fault', () => {
+    const checks = new Map([
+      ['gate:alpha', { reads: ['ALPHA_FAULT', 'OTHER_FAULT'], declares: new Set(['ALPHA_FAULT']) }],
+      ['gate:beta', { reads: ['BETA_FAULT'], declares: null }],
+      ['gate:gamma', { reads: [], declares: new Set<string>() }],
+      ['gate:delta', { reads: [], declares: null }],
+    ])
+    expect(faultSettingProblems(checks, {}, [])).toEqual([
+      'no declared fault sets gate:alpha OTHER_FAULT: declare its faults in a module that faultGates.mjs lists, or give the reason in localOnlyFaultSettings',
+      'no declared fault sets gate:beta BETA_FAULT: declare its faults in a module that faultGates.mjs lists, or give the reason in localOnlyFaultSettings',
+      'gate:delta has no planted fault to prove it can fail: declare one in a module that faultGates.mjs lists',
+    ])
+    expect(faultSettingProblems(checks, { 'gate:alpha OTHER_FAULT': reason, 'gate:beta BETA_FAULT': reason }, ['gate:delta'])).toEqual([])
+  })
+
+  it('names a stale entry and one with no reason', () => {
+    const checks = new Map([['gate:alpha', { reads: ['ALPHA_FAULT'], declares: new Set(['ALPHA_FAULT']) }]])
+    expect(faultSettingProblems(checks, { 'gate:alpha ALPHA_FAULT': 'later' }, ['gate:alpha'])).toEqual([
+      'localOnlyFaultSettings names gate:alpha ALPHA_FAULT, which a declared fault sets or no check reads',
+      'localOnlyFaultSettings gives no reason for gate:alpha ALPHA_FAULT',
+      'checksWithNoPlantedFault names gate:alpha, which has a planted fault or is no check',
+    ])
+  })
+})
+
 describe('shards', () => {
   it('passes a matrix that holds every shard and a step that passes it on', () => {
     expect(shardProblems(workflow, 'shards', 'shard', 'node runner.mjs')).toEqual([])
@@ -314,6 +356,32 @@ describe("this repo's CI wiring", () => {
       ...Object.keys(tweakPanelFaults).map((fault) => `lab-interactions ${fault}`),
     ])
     expect(faultWiringProblems(declared, scheduled, localOnlyFaults)).toEqual([])
+  })
+
+  it('sets every planted-fault setting a check reads from a declared fault, and plants one in every check', async () => {
+    const declaredIn = new Map([
+      ['instruments/gpu-runtime', new Set(['GPU_RUNTIME_FAULT'])],
+      ['instruments/lift-cover', new Set(['FAULT'])],
+    ])
+    for (const load of Object.values(faultGates)) {
+      const { faultGate } = await load()
+      const folder = dirname(faultGate.script)
+      const settings = declaredIn.get(folder) ?? new Set<string>()
+      for (const fault of Object.values(faultGate.faults)) for (const setting of Object.keys(fault.env ?? {})) settings.add(setting)
+      declaredIn.set(folder, settings)
+    }
+    const probesRun = new Set(workflowTexts.flatMap((text) => runCommands(text)).flatMap((command) => command.match(/(?<=npm run )probe:[\w-]+/g) ?? []))
+    const checks = new Map(
+      Object.entries(packageScripts)
+        .filter(([name]) => (name.startsWith('gate:') && !faultRunners.includes(name)) || probesRun.has(name))
+        .map(([name, command]) => {
+          const entries = [...command.matchAll(/instruments\/[\w./-]+\.mjs/g)].map(([entry]) => entry)
+          expect(entries, `${name} runs no file under instruments/`).not.toEqual([])
+          const reads = entries.flatMap((entry) => faultSettingsRead(entry, (file) => readFileSync(join(root, file), 'utf8')))
+          return [name, { reads: [...new Set(reads)], declares: declaredIn.get(dirname(entries[0] ?? '')) ?? null }] as const
+        }),
+    )
+    expect(faultSettingProblems(checks, localOnlyFaultSettings, checksWithNoPlantedFault)).toEqual([])
   })
 
   it('runs every shard of the gate:gpu faults and the tweak panel faults', () => {

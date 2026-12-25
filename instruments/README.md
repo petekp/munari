@@ -39,7 +39,8 @@ CI runs some gates and probes, not all. The workflows in `.github/workflows/`
 are the list; `rg -Io 'npm run [a-z0-9:-]+' .github/workflows | sort -u` prints
 it. Every gate script and declared fault CI does not run is in
 `ci/localOnly.ts` with the reason, and `ci/wiring.test.ts` fails when one is
-in neither. A gate CI does not run, such as `gate:native-pointer`, runs only
+in neither. It also fails when a check reads a `*FAULT` setting that no declared
+fault sets, or a new check has no planted fault. A gate CI does not run, such as `gate:native-pointer`, runs only
 when someone runs it, so run it yourself before a change to the behavior it
 checks lands. The task-to-owner guide names the gate for each area.
 
