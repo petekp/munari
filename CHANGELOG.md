@@ -1,6 +1,10 @@
 # Changelog
 
-## Unreleased
+## 0.10.0 — 2026-12-25
+
+**A press on a `<select>` in the scene opens the browser's own picker, and a press
+on overlapping cards reaches the front one.** If you use `/advanced`, read the
+notes on `trackFocusModality` and `nudgeSelect` below.
 
 ### Fixed
 

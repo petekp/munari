@@ -42,7 +42,7 @@ Help me set up Munari (`@petepetrash/munari`) in this project and build my first
 - Chrome 157 or later, which has the
   [HTML-in-canvas API](https://developer.chrome.com/blog/html-in-canvas) on by
   default. Other browsers show the page HTML, unless you add
-  [snapDOM](https://github.com/petekp/munari/blob/v0.9.0/docs/capture-engines.md)
+  [snapDOM](https://github.com/petekp/munari/blob/v0.10.0/docs/capture-engines.md)
   (`@zumer/snapdom` ^3.11.1).
 
 Pick one entry point:
@@ -128,10 +128,10 @@ the default on `/gpu`. Here the default is `"scene"`, which takes the pointer ov
 the whole canvas and blocks the page beneath.
 
 If "Show in scene" stays disabled, the browser cannot capture HTML. Use Chrome 157
-or later, or add [snapDOM](https://github.com/petekp/munari/blob/v0.9.0/docs/capture-engines.md).
+or later, or add [snapDOM](https://github.com/petekp/munari/blob/v0.10.0/docs/capture-engines.md).
 On a machine with only a software GPU the button works, but the card stays on the
 page. Inside a Surface, `useSurfaceStatus()` reports why it is not in the scene.
-To read it from outside, see [Observe and animate a Surface](https://github.com/petekp/munari/blob/v0.9.0/docs/observing-a-surface.md).
+To read it from outside, see [Observe and animate a Surface](https://github.com/petekp/munari/blob/v0.10.0/docs/observing-a-surface.md).
 
 ### The same idea on `/gpu`
 
@@ -193,7 +193,7 @@ function LacquerCard({ canvasId, inScene }: { canvasId: string; inScene: boolean
 
 Munari sets `--munari-body` to the finish's color on the page and to
 `transparent` in the scene, where the material draws the color. Set the text color
-in your own CSS. The [finishes recipe](https://github.com/petekp/munari/blob/v0.9.0/registry/finishes/README.md)
+in your own CSS. The [finishes recipe](https://github.com/petekp/munari/blob/v0.10.0/registry/finishes/README.md)
 has 21 presets to copy, such as lacquer, velvet, paper and glass.
 
 ## Animate the scene
@@ -235,16 +235,16 @@ animate in the Surface's `onFrame`, which keeps frames coming while it returns
 
 ## Guides
 
-- [`/gpu` runtime](https://github.com/petekp/munari/blob/v0.9.0/docs/gpu-runtime.md) covers its Surface options, `ElementSurface`, and dynamic and video textures.
-- [Capture engines](https://github.com/petekp/munari/blob/v0.9.0/docs/capture-engines.md) compares HTML-in-canvas with snapDOM and covers refresh and `live`.
-- [Authoring rules](https://github.com/petekp/munari/blob/v0.9.0/docs/authoring.md) list the CSS that captured content can and cannot use.
-- [Custom scene content](https://github.com/petekp/munari/blob/v0.9.0/docs/scene-content.md) covers `SceneSurface`, custom materials, `Surface.Prewarm`, compositors and renderer settings.
-- [Element capture](https://github.com/petekp/munari/blob/v0.9.0/docs/element-capture.md) covers drawing a copy of an element that stays on the page, and transitions between two states.
-- [Observe and animate a Surface](https://github.com/petekp/munari/blob/v0.9.0/docs/observing-a-surface.md) covers status, progress, drivers and section reveals.
-- [Page layouts and canvases](https://github.com/petekp/munari/blob/v0.9.0/docs/page-layouts-and-canvases.md) covers scrolling panels, several canvases, and content that moves between layouts.
-- [Know when a scene has loaded](https://github.com/petekp/munari/blob/v0.9.0/docs/loading-boundaries.md) covers `<Loading>`.
-- [Sharpness](https://github.com/petekp/munari/blob/v0.9.0/docs/sharpness.md) covers pixel ratio, capture density and `quality`.
-- [When effects are unavailable](https://github.com/petekp/munari/blob/v0.9.0/docs/native-fallback.md) covers the page fallback and every status code.
-- [Next.js, testing and troubleshooting](https://github.com/petekp/munari/blob/v0.9.0/docs/testing-and-troubleshooting.md)
-- [Demo source map](https://github.com/petekp/munari/blob/v0.9.0/ALL-DEMO-API.md) links each demo to its code.
-- [Development](https://github.com/petekp/munari/blob/v0.9.0/docs/development.md) covers working on this repository: setup, checks and releases.
+- [`/gpu` runtime](https://github.com/petekp/munari/blob/v0.10.0/docs/gpu-runtime.md) covers its Surface options, `ElementSurface`, and dynamic and video textures.
+- [Capture engines](https://github.com/petekp/munari/blob/v0.10.0/docs/capture-engines.md) compares HTML-in-canvas with snapDOM and covers refresh and `live`.
+- [Authoring rules](https://github.com/petekp/munari/blob/v0.10.0/docs/authoring.md) list the CSS that captured content can and cannot use.
+- [Custom scene content](https://github.com/petekp/munari/blob/v0.10.0/docs/scene-content.md) covers `SceneSurface`, custom materials, `Surface.Prewarm`, compositors and renderer settings.
+- [Element capture](https://github.com/petekp/munari/blob/v0.10.0/docs/element-capture.md) covers drawing a copy of an element that stays on the page, and transitions between two states.
+- [Observe and animate a Surface](https://github.com/petekp/munari/blob/v0.10.0/docs/observing-a-surface.md) covers status, progress, drivers and section reveals.
+- [Page layouts and canvases](https://github.com/petekp/munari/blob/v0.10.0/docs/page-layouts-and-canvases.md) covers scrolling panels, several canvases, and content that moves between layouts.
+- [Know when a scene has loaded](https://github.com/petekp/munari/blob/v0.10.0/docs/loading-boundaries.md) covers `<Loading>`.
+- [Sharpness](https://github.com/petekp/munari/blob/v0.10.0/docs/sharpness.md) covers pixel ratio, capture density and `quality`.
+- [When effects are unavailable](https://github.com/petekp/munari/blob/v0.10.0/docs/native-fallback.md) covers the page fallback and every status code.
+- [Next.js, testing and troubleshooting](https://github.com/petekp/munari/blob/v0.10.0/docs/testing-and-troubleshooting.md)
+- [Demo source map](https://github.com/petekp/munari/blob/v0.10.0/ALL-DEMO-API.md) links each demo to its code.
+- [Development](https://github.com/petekp/munari/blob/v0.10.0/docs/development.md) covers working on this repository: setup, checks and releases.

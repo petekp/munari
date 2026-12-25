@@ -40,21 +40,21 @@ Help me set up Munari (`@petepetrash/munari`) in this project and build my first
 
 The `/gpu` rules are in `SKILL.md` of `@petepetrash/munari-cli`.
 
-## Guides (v0.9.0)
+## Guides (v0.10.0)
 
-- [`/gpu` runtime](https://github.com/petekp/munari/blob/v0.9.0/docs/gpu-runtime.md)
-- [Capture engines](https://github.com/petekp/munari/blob/v0.9.0/docs/capture-engines.md)
-- [Authoring rules for captured HTML and CSS](https://github.com/petekp/munari/blob/v0.9.0/docs/authoring.md)
-- [Custom scene content](https://github.com/petekp/munari/blob/v0.9.0/docs/scene-content.md)
-- [Page layouts and canvases](https://github.com/petekp/munari/blob/v0.9.0/docs/page-layouts-and-canvases.md)
-- [Demo source map](https://github.com/petekp/munari/blob/v0.9.0/ALL-DEMO-API.md)
-- [Copyable recipes](https://github.com/petekp/munari/blob/v0.9.0/registry/README.md)
-- [All documents](https://github.com/petekp/munari/blob/v0.9.0/docs/README.md)
+- [`/gpu` runtime](https://github.com/petekp/munari/blob/v0.10.0/docs/gpu-runtime.md)
+- [Capture engines](https://github.com/petekp/munari/blob/v0.10.0/docs/capture-engines.md)
+- [Authoring rules for captured HTML and CSS](https://github.com/petekp/munari/blob/v0.10.0/docs/authoring.md)
+- [Custom scene content](https://github.com/petekp/munari/blob/v0.10.0/docs/scene-content.md)
+- [Page layouts and canvases](https://github.com/petekp/munari/blob/v0.10.0/docs/page-layouts-and-canvases.md)
+- [Demo source map](https://github.com/petekp/munari/blob/v0.10.0/ALL-DEMO-API.md)
+- [Copyable recipes](https://github.com/petekp/munari/blob/v0.10.0/registry/README.md)
+- [All documents](https://github.com/petekp/munari/blob/v0.10.0/docs/README.md)
 
-## Working on Munari itself (v0.9.0)
+## Working on Munari itself (v0.10.0)
 
-- [Which file and check own a change](https://github.com/petekp/munari/blob/v0.9.0/docs/agent-workflow.md)
-- [System model](https://github.com/petekp/munari/blob/v0.9.0/docs/system-model.md)
-- [Shared terms](https://github.com/petekp/munari/blob/v0.9.0/CONTEXT.md)
-- [Decisions](https://github.com/petekp/munari/blob/v0.9.0/docs/decisions.md)
-- [Browser measurements](https://github.com/petekp/munari/blob/v0.9.0/docs/platform.md)
+- [Which file and check own a change](https://github.com/petekp/munari/blob/v0.10.0/docs/agent-workflow.md)
+- [System model](https://github.com/petekp/munari/blob/v0.10.0/docs/system-model.md)
+- [Shared terms](https://github.com/petekp/munari/blob/v0.10.0/CONTEXT.md)
+- [Decisions](https://github.com/petekp/munari/blob/v0.10.0/docs/decisions.md)
+- [Browser measurements](https://github.com/petekp/munari/blob/v0.10.0/docs/platform.md)

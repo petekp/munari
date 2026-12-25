@@ -132,7 +132,7 @@ export function Demo() {
 - `createDynamicManifestDriver` binds a DOM, data or video texture. For a video, use `kind: 'video-copy'` when the
   shader reads it more than once per pixel, and `kind: 'external-texture'` otherwise.
 
-The [`/gpu` guide](https://github.com/petekp/munari/blob/v0.9.0/docs/gpu-runtime.md) covers the rest.
+The [`/gpu` guide](https://github.com/petekp/munari/blob/v0.10.0/docs/gpu-runtime.md) covers the rest.
 
 ## Step frames in a test
 
