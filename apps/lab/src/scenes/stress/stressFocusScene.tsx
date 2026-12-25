@@ -37,9 +37,8 @@ function Recorder({ log }: { log: FocusLog }) {
   useEffect(() => {
     log.focusUnit = scene ? (groupId) => scene.focusUnit(groupId) : null
     log.camera = () => camera.position.x
-    log.invalidate = invalidate
-    return () => { log.focusUnit = null; log.camera = null; log.invalidate = null }
-  }, [log, scene, camera, invalidate])
+    return () => { log.focusUnit = null; log.camera = null }
+  }, [log, scene, camera])
   return null
 }
 

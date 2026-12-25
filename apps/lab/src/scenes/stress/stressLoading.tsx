@@ -21,6 +21,7 @@ import {
   type LoadingReport, type LoadingStatus,
 } from '@petepetrash/munari'
 import { useStressScript, type StressSectionProps } from './stressHarness'
+import { seededRandom } from './stressRandom'
 
 const CANVAS_ID = 'stress-loading'
 const WAITS_PER_PRESSURE = 8
@@ -65,18 +66,8 @@ interface Plan {
 
 type WaitValue = boolean | Error | 'gone'
 
-function random(seed: number): () => number {
-  let state = seed
-  return () => {
-    state = (state + 0x6d2b79f5) | 0
-    let value = Math.imul(state ^ (state >>> 15), 1 | state)
-    value = (value + Math.imul(value ^ (value >>> 7), 61 | value)) ^ value
-    return ((value ^ (value >>> 14)) >>> 0) / 4294967296
-  }
-}
-
 function planWaits(count: number): Plan[] {
-  const next = random(SEED)
+  const next = seededRandom(SEED)
   return Array.from({ length: count }, (_, index) => {
     const fate: Fate = index % ABANDON_EVERY === ABANDON_EVERY - 1 ? 'abandon' : index % REJECT_EVERY === 0 ? 'reject' : 'resolve'
     const endMs = index === 1 ? SLOWEST_END_MS : FIRST_END_MS + next() * (LAST_END_MS - FIRST_END_MS)
@@ -85,7 +76,7 @@ function planWaits(count: number): Plan[] {
 }
 
 function planSuspense(count: number): Plan[] {
-  const next = random(SEED ^ 0xffff)
+  const next = seededRandom(SEED ^ 0xffff)
   return Array.from({ length: count }, (_, index) => ({
     label: `suspense-${index}`,
     fate: 'resolve' as const,

@@ -153,15 +153,16 @@ function abortedBakeReason(renderer: WebGPURenderer): Promise<Error | null> {
 async function checkOwnRenderer(ctx: StressSectionProps['ctx']): Promise<void> {
   const renderer = new WebGPURenderer({ antialias: false })
   const sources: THREE.Texture[] = []
+  const refusesFrames = () => {
+    try {
+      takeRendererFrames(renderer)
+      return false
+    } catch {
+      return true
+    }
+  }
   try {
-    const refusedUninitialized = (() => {
-      try {
-        takeRendererFrames(renderer)
-        return false
-      } catch {
-        return true
-      }
-    })()
+    const refusedUninitialized = refusesFrames()
     await renderer.init()
 
     const source = equirect(SOURCE_COLORS[1])
@@ -187,14 +188,7 @@ async function checkOwnRenderer(ctx: StressSectionProps['ctx']): Promise<void> {
       reasonIsAbort ? 'rejected with the signal\'s own reason' : reason === null ? 'it resolved' : `rejected with ${String(reason)}`)
 
     const frames = takeRendererFrames(renderer)
-    const second = (() => {
-      try {
-        takeRendererFrames(renderer)
-        return false
-      } catch {
-        return true
-      }
-    })()
+    const second = refusesFrames()
     if (!frames) {
       ctx.check('takeRendererFrames refuses an uninitialized renderer and a second take, and steps the frame', false,
         'it returned null: this three has no loop of the shape the module expects')

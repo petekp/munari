@@ -22,6 +22,7 @@ import { aluminumBlue, glassFrosted, lacquerCrimson, velvetMidnight } from '../m
 import { CARD_COLORS, CARD_HEIGHT, CARD_WIDTH, rgb } from './stressCard'
 import { checkOutcome } from './stressFaults'
 import { useStressScript, type StressSectionProps } from './stressHarness'
+import { seededRandom } from './stressRandom'
 
 const CANVAS_ID = 'stress-reveal'
 // Members per pressure step at the start of a group: 3 at pressure 1 and 24 at the cap of 8.
@@ -57,17 +58,6 @@ export const CHECKS = [
   'a key change while a content waits discards the waiting content',
   'a content with no member opens on the next submission',
 ] as const
-
-/** A small deterministic generator, so a failing order replays from its seed. */
-function createRandom(seed: number): () => number {
-  let state = seed
-  return () => {
-    state = (state + 0x6d2b79f5) | 0
-    let t = Math.imul(state ^ (state >>> 15), 1 | state)
-    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296
-  }
-}
 
 // Each member draws with one of these, so its first color draw waits on a
 // different pipeline: a plain card, a coat, a sheen, anisotropy and a glass
@@ -278,7 +268,7 @@ export default function RevealSection({ ctx, finish }: StressSectionProps) {
   // empty content would submit once with the section holding no member, and
   // the section would open before any member existed (surfaceRevealSection.ts).
   const [world] = useState(() => {
-    const random = createRandom(SEED)
+    const random = seededRandom(SEED)
     const first = Array.from({ length: MEMBERS_PER_PRESSURE * ctx.pressure }, (_, id) => newMember(random, id, true))
     return { random, first }
   })

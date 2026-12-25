@@ -88,24 +88,13 @@ export async function measureMidFadeWake(ctx: StressContext, clock: RestClock): 
     : `fading ${fading}, rate ${rateBefore.toFixed(3)} to ${rateAfter.toFixed(3)}, time ${timeBefore.toFixed(4)} to ${timeAfter.toFixed(4)}, active ${stillActive}, risen ${risen.toFixed(3)}`)
 }
 
-async function drawnWhileWoken(ctx: StressContext, clock: RestClock, api: SceneApi): Promise<{ renders: number; frames: number }> {
+/** Counts the canvas's renders over `ms` of animation frames. */
+async function rendersOver(ctx: StressContext, api: SceneApi, ms: number, beforeFrame: () => void = () => {}): Promise<{ renders: number; frames: number }> {
   const counter = countRenders(api.renderer)
   let frames = 0
-  const end = performance.now() + WAKE_WINDOW_MS
+  const end = performance.now() + ms
   while (performance.now() < end && !ctx.signal.aborted) {
-    clock.wake()
-    await ctx.frames(1)
-    frames += 1
-  }
-  counter.stop()
-  return { renders: counter.count(), frames }
-}
-
-async function rendersWhileQuiet(ctx: StressContext, api: SceneApi): Promise<{ renders: number; frames: number }> {
-  const counter = countRenders(api.renderer)
-  const start = performance.now()
-  let frames = 0
-  while (performance.now() < start + QUIET_WINDOW_MS && !ctx.signal.aborted) {
+    beforeFrame()
     await ctx.frames(1)
     frames += 1
   }
@@ -116,10 +105,10 @@ async function rendersWhileQuiet(ctx: StressContext, api: SceneApi): Promise<{ r
 export async function measureCanvasDraws(ctx: StressContext, clock: RestClock, api: SceneApi): Promise<void> {
   await untilRest(ctx, clock)
   await ctx.sleep(QUIET_MARGIN_MS)
-  const woken = await drawnWhileWoken(ctx, clock, api)
+  const woken = await rendersOver(ctx, api, WAKE_WINDOW_MS, () => clock.wake())
   const rested = await untilRest(ctx, clock)
   await ctx.sleep(QUIET_MARGIN_MS)
-  const quiet = await rendersWhileQuiet(ctx, api)
+  const quiet = await rendersOver(ctx, api, QUIET_WINDOW_MS)
   const everyFrame = woken.frames > 0 && woken.renders >= woken.frames * DRAWN_FRAME_SHARE
   const held = everyFrame && rested && quiet.renders === 0 && quiet.frames > 0
   ctx.check('the canvas draws every frame while the clock is active and none once it rests', held, held

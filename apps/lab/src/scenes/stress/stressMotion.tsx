@@ -66,7 +66,6 @@ export default function MotionSection({ ctx, finish }: StressSectionProps) {
   const clock = useMemo(() => createRestClock({ restAfter: REST_AFTER_MS, fadeOut: FADE_OUT_MS, fadeIn: FADE_IN_MS }), [])
   const gpuClock = useMemo(() => createGpuRestClock({ restAfter: REST_AFTER_MS, fadeOut: FADE_OUT_MS, fadeIn: FADE_IN_MS }), [])
   const sceneApi = useRef<SceneApi | null>(null)
-  const requestedRef = useRef<readonly boolean[]>(Array.from({ length: count }, () => false))
   const carriedStatus = useRef<string | null>(null)
   const [requests, setRequests] = useState<readonly boolean[]>(() => Array.from({ length: count }, () => false))
   const [carriedRequested, setCarriedRequested] = useState(false)
@@ -77,10 +76,7 @@ export default function MotionSection({ ctx, finish }: StressSectionProps) {
     ctx.check('canvas ready', up, up ? 'the canvas drew and every card shows its page' : `no canvas frame or page presentation in ${READY_LIMIT_MS} ms`)
     const api = sceneApi.current
     if (!up || !api) return
-    const rig: Rig = {
-      ctx, count, logs, requested: requestedRef,
-      setRequests: (next) => { requestedRef.current = next; setRequests(next) },
-    }
+    const rig: Rig = { ctx, count, logs, setRequests }
     const stopSampling = sampleReaders(logs)
     await pauseMidRamp(rig)
     await reverseAndSettle(rig)

@@ -22,7 +22,7 @@
   "apps/lab/src/scenes/stress/stressMaterialsGpuRig.ts": 1,
   "apps/lab/src/scenes/stress/stressMaterialsThreeOwnRenderer.ts": 2,
   "apps/lab/src/scenes/stress/stressMaterialsThreePhases.ts": 2,
-  "apps/lab/src/scenes/stress/stressMotionClockChecks.ts": 7,
+  "apps/lab/src/scenes/stress/stressMotionClockChecks.ts": 6,
   "apps/lab/src/scenes/stress/stressMotionFrameChecks.ts": 8,
   "apps/lab/src/scenes/stress/stressMotionRampChecks.ts": 2,
   "apps/lab/src/scenes/stress/stressPointer.tsx": 7,

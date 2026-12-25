@@ -113,15 +113,13 @@ interface FrameProbe {
   colour: Colour | null
   revision: number | null
   revisions: number[]
-  frames: number
 }
 
 function newProbe(): FrameProbe {
-  return { colour: null, revision: null, revisions: [], frames: 0 }
+  return { colour: null, revision: null, revisions: [] }
 }
 
 function noteTexture(probe: FrameProbe, texture: Texture | null, revision: number | null) {
-  probe.frames += 1
   probe.colour = texture ? sampleTexture(texture) : probe.colour
   if (revision !== null && revision !== probe.revision) {
     probe.revision = revision

@@ -67,9 +67,7 @@ interface Renderer {
 
 interface FrameLog {
   draws: number
-  sceneDraws: number
   mayDrawSceneDraws: number
-  minProgress: number
   maxProgress: number
 }
 
@@ -87,7 +85,7 @@ function createLogs(count: number): Logs {
     presentations: Array.from({ length: count }, () => []),
     progress: Array.from({ length: count }, () => null),
     progressSeen: Array.from({ length: count }, () => ({ min: 1, max: 0 })),
-    frames: Array.from({ length: count }, () => ({ draws: 0, sceneDraws: 0, mayDrawSceneDraws: 0, minProgress: 1, maxProgress: 0 })),
+    frames: Array.from({ length: count }, () => ({ draws: 0, mayDrawSceneDraws: 0, maxProgress: 0 })),
   }
 }
 
@@ -220,12 +218,8 @@ function MeshProbe({ index, logs }: { index: number; logs: Logs }) {
     const log = logs.frames[index]
     if (!log) return
     log.draws += 1
-    log.minProgress = Math.min(log.minProgress, frame.progress)
     log.maxProgress = Math.max(log.maxProgress, frame.progress)
-    if (frame.presentation === 'scene') {
-      log.sceneDraws += 1
-      if (frame.canvasMayDraw) log.mayDrawSceneDraws += 1
-    }
+    if (frame.presentation === 'scene' && frame.canvasMayDraw) log.mayDrawSceneDraws += 1
   })
   return null
 }

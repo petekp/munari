@@ -83,7 +83,6 @@ function placeBox(index: number, step: number, count: number) {
 
 interface Readings {
   set: SurfaceAnchorSet<string> | null
-  sets: number
   chrome: SurfaceChromeState | null
   anchored: Map<string, { width: number; height: number }>
   status: SurfaceStatus | null
@@ -95,7 +94,6 @@ function SetReader({ names, readings }: { names: readonly string[]; readings: Re
   const chrome = useSurfaceChrome()
   useLayoutEffect(() => {
     readings.set = set
-    readings.sets += 1
   }, [readings, set])
   useLayoutEffect(() => {
     readings.chrome = chrome
@@ -151,7 +149,7 @@ export default function AnchorsSection({ ctx, finish }: StressSectionProps) {
   const [twin, setTwin] = useState(false)
   const [look, setLook] = useState<LookName>('round')
   const readings = useRef<Readings>({
-    set: null, sets: 0, chrome: null, anchored: new Map(), status: null, refresh: () => {},
+    set: null, chrome: null, anchored: new Map(), status: null, refresh: () => {},
   }).current
   const status = useSurfaceStatus(surface)
   readings.status = status

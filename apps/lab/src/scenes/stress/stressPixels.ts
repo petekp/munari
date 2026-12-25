@@ -42,9 +42,3 @@ export function colorDistance(a: readonly number[], b: readonly number[]): numbe
 export function drewColor(read: readonly number[], expected: readonly number[], other: readonly number[]): boolean {
   return (read[3] ?? 0) === 255 && colorDistance(read, expected) < colorDistance(read, other)
 }
-
-/** The client center of an element's box. */
-export function centerOf(element: Element) {
-  const rect = element.getBoundingClientRect()
-  return { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 }
-}

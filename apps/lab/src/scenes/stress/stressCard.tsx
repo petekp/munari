@@ -36,11 +36,10 @@ export interface CardRecord {
   presses: number
   field: HTMLInputElement | null
   block: HTMLElement | null
-  button: HTMLButtonElement | null
 }
 
 export function createCardRecords(count: number): CardRecord[] {
-  return Array.from({ length: count }, () => ({ instances: new Set<object>(), presses: 0, field: null, block: null, button: null }))
+  return Array.from({ length: count }, () => ({ instances: new Set<object>(), presses: 0, field: null, block: null }))
 }
 
 export function rgb([r, g, b]: readonly number[]): string {
@@ -50,20 +49,18 @@ export function rgb([r, g, b]: readonly number[]): string {
 export function StressCard({ index, color, record }: { index: number; color: CardColor; record: CardRecord }) {
   const field = useRef<HTMLInputElement>(null)
   const block = useRef<HTMLDivElement>(null)
-  const button = useRef<HTMLButtonElement>(null)
   const [presses, setPresses] = useState(0)
   const [instance] = useState(() => ({}))
   useEffect(() => {
     record.instances.add(instance)
     record.field = field.current
     record.block = block.current
-    record.button = button.current
   }, [record, instance])
   return (
     <div className="stress-card" style={{ width: CARD_WIDTH, height: CARD_HEIGHT }} data-stress-card={index}>
       <div ref={block} className="stress-card-block" style={{ background: rgb(CARD_COLORS[color]) }} />
       <input ref={field} className="stress-card-field" aria-label={`Card ${index} note`} name={`note-${index}`} type="text" autoComplete="off" defaultValue="" />
-      <button ref={button} type="button" className="stress-card-button" onClick={() => { record.presses += 1; setPresses((value) => value + 1) }}>
+      <button type="button" className="stress-card-button" onClick={() => { record.presses += 1; setPresses((value) => value + 1) }}>
         Pressed {presses}
       </button>
     </div>

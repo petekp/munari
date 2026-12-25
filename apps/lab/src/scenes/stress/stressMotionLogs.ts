@@ -2,7 +2,6 @@
 //
 // Owns the per-card drive log, the carried-motion log, the frame-step log and the rigs that hand them to the checks.
 
-import type { RefObject } from 'react'
 import type { SurfaceProgress, SurfaceStatus } from '@petepetrash/munari'
 import type { StressContext } from './stressHarness'
 import type { RestClock } from '@petepetrash/munari'
@@ -89,7 +88,6 @@ export interface Rig {
   readonly count: number
   readonly logs: Logs
   readonly setRequests: (requests: readonly boolean[]) => void
-  readonly requested: RefObject<readonly boolean[]>
 }
 
 export interface CarriedRig {

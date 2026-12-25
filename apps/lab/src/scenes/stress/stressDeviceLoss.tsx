@@ -101,7 +101,6 @@ interface SpacedLoss {
 }
 
 interface GuardedLoss {
-  readonly at: number
   readonly sinceLast: number
   readonly inScene: boolean
   readonly simulated: boolean
@@ -179,7 +178,7 @@ async function lossInsideGuardWindow(rig: Rig, lastLossAt: number): Promise<Guar
   const unavailable = await ctx.until(() => statuses.current.every((status) => status?.reason === 'renderer-unavailable'), RECOVERY_LIMIT_MS)
   await ctx.frames(5)
   const stillUnavailable = statuses.current.every((status) => status?.reason === 'renderer-unavailable' && status.presentation !== 'scene')
-  return { at: performance.now(), sinceLast, inScene, simulated, seen, unavailable, stillUnavailable, notReplaced: readyCount.current === 3 }
+  return { sinceLast, inScene, simulated, seen, unavailable, stillUnavailable, notReplaced: readyCount.current === 3 }
 }
 
 function listLossFaults(snapshots: readonly LossSnapshot[], cards: (snapshot: LossSnapshot) => readonly number[]): string[] {

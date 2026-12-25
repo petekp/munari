@@ -51,13 +51,12 @@ export interface FocusLog {
   focusUnit: ((groupId: string) => boolean) | null
   tweenTarget: number | null
   camera: (() => number) | null
-  invalidate: (() => void) | null
 }
 
 export function createLog(): FocusLog {
   return {
     events: [], requests: [], nudges: [], asked: [], mode: 'record', allowedDirections: new Set(), focusUnit: null,
-    tweenTarget: null, camera: null, invalidate: null,
+    tweenTarget: null, camera: null,
   }
 }
 

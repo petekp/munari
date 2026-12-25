@@ -7,7 +7,6 @@ import { activeGroup, press, startAt, stepIn } from './stressFocusKeys'
 
 interface WalkResult {
   readonly faults: string[]
-  readonly presses: number
   readonly visited: Set<string>
 }
 
@@ -23,7 +22,6 @@ async function walkRing(rig: Rig, sign: 1 | -1): Promise<WalkResult> {
   const visited = new Set<string>()
   const total = ring.length * LAPS + 1
   let expected = ring[0] ?? ''
-  const startEvents = log.events.length
   let sent = 0
   while (sent < total && !ctx.signal.aborted) {
     const burst = Math.min(BURST, total - sent)
@@ -44,7 +42,7 @@ async function walkRing(rig: Rig, sign: 1 | -1): Promise<WalkResult> {
     }
     await ctx.frames(1)
   }
-  return { faults: faults.slice(0, 4), presses: sent + (log.events.length - startEvents - sent), visited }
+  return { faults: faults.slice(0, 4), visited }
 }
 
 export async function checkTabForward(rig: Rig): Promise<void> {
