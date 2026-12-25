@@ -197,16 +197,29 @@ function filledContours(rings: GlyphRing[], constrain = false): GlyphRing[] {
 }
 
 function bevelForOutline(rings: GlyphRing[], wanted: number) {
+  const maximumMiter = Math.SQRT2;
+  const worldPerPixel = 2 / (GRID - 1);
   const edges = rings.flatMap((ring, ringIndex) =>
-    ring.points.map((a, index) => ({
-      a,
-      b: ring.points[(index + 1) % ring.points.length],
-      ringIndex,
-      index,
-      count: ring.points.length,
-    })),
+    ring.points.map((a, index) => {
+      const b = ring.points[(index + 1) % ring.points.length];
+      return {
+        a,
+        b,
+        ringIndex,
+        index,
+        count: ring.points.length,
+        minX: Math.min(a[0], b[0]),
+        maxX: Math.max(a[0], b[0]),
+        minY: Math.min(a[1], b[1]),
+        maxY: Math.max(a[1], b[1]),
+      };
+    }),
   );
-  let clearanceSquared = Infinity;
+  // A wider clearance cannot lower `wanted`. The padding keeps rounding in the
+  // final Math.min from returning less than `wanted` when no edges are closer.
+  const widest =
+    ((wanted * maximumMiter) / (worldPerPixel * 0.45)) * 1.000001;
+  let clearanceSquared = widest ** 2;
   for (let i = 0; i < edges.length; i++) {
     const a = edges[i];
     clearanceSquared = Math.min(
@@ -220,6 +233,9 @@ function bevelForOutline(rings: GlyphRing[], wanted: number) {
         (Math.abs(a.index - b.index) === 1 ||
           Math.abs(a.index - b.index) === a.count - 1);
       if (adjacent) continue;
+      const gapX = Math.max(0, a.minX - b.maxX, b.minX - a.maxX);
+      const gapY = Math.max(0, a.minY - b.maxY, b.minY - a.maxY);
+      if (gapX * gapX + gapY * gapY >= clearanceSquared) continue;
       clearanceSquared = Math.min(
         clearanceSquared,
         squaredDistanceToSegment(a.a, b.a, b.b),
@@ -229,15 +245,17 @@ function bevelForOutline(rings: GlyphRing[], wanted: number) {
       );
     }
   }
-  const maximumMiter = Math.SQRT2;
-  const worldPerPixel = 2 / (GRID - 1);
   return Math.min(
     wanted,
     (Math.sqrt(clearanceSquared) * worldPerPixel * 0.45) / maximumMiter,
   );
 }
 
-export function meshFromRings(rings: GlyphRing[], depth = 0.25, bevel = 0.035) {
+export function meshFromRings(
+  rings: GlyphRing[],
+  depth = 0.25,
+  bevel = 0.035,
+): BufferGeometry {
   bevel = bevelForOutline(rings, bevel);
   const shapes = new Map<number, Shape>();
   const write = (path: Path, points: Point[]) => {
@@ -264,7 +282,7 @@ export function meshFromRings(rings: GlyphRing[], depth = 0.25, bevel = 0.035) {
   if (!shapes.size) {
     const empty = new BufferGeometry();
     empty.setAttribute("position", new Float32BufferAttribute([], 3));
-    return { geometry: empty, components: 0, holes: 0, rings };
+    return empty;
   }
   const geometry = new ExtrudeGeometry([...shapes.values()], {
     depth,
@@ -277,15 +295,7 @@ export function meshFromRings(rings: GlyphRing[], depth = 0.25, bevel = 0.035) {
   });
   geometry.translate(0, 0, -depth / 2);
   geometry.computeBoundingBox();
-  return {
-    geometry,
-    components: shapes.size,
-    holes: rings.filter(
-      (r) => r.depth % 2 === 1 && Math.abs(ringArea(r.points)) >= 0.04,
-    ).length,
-    rings,
-    bevel,
-  };
+  return geometry;
 }
 
 function perimeter(points: Point[]) {

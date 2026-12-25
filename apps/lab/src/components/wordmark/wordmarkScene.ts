@@ -295,7 +295,7 @@ export function mountWordmark(
       const rings = interpolateContours(letter.morph, progress);
       if (letter.character === "i" && !dottedIParts(rings))
         throw new Error("The i needs its dot");
-      const { geometry } = meshFromRings(rings, finish.depth, finish.bevel);
+      const geometry = meshFromRings(rings, finish.depth, finish.bevel);
       const positions = geometry.getAttribute("position");
       const valid =
         positions.count > 0 && positions.array.every(Number.isFinite);
@@ -529,25 +529,13 @@ export function mountWordmark(
       visible = entries.some((entry) => entry.isIntersecting);
       visibilityChanged();
     });
+    const listeners = new AbortController();
+    const { signal } = listeners;
     cleanup.push(() => {
       cancelAnimationFrame(pending);
       resizeObserver.disconnect();
       intersectionObserver.disconnect();
-      host.removeEventListener("pointermove", movePointer);
-      host.removeEventListener("pointerleave", clearPointer);
-      host.removeEventListener("pointerdown", clearPointer);
-      document.removeEventListener("visibilitychange", visibilityChanged);
-      window.removeEventListener("resize", resize);
-      window.removeEventListener("blur", clearPointer);
-      reduced.removeEventListener("change", visibilityChanged);
-      renderer.domElement.removeEventListener(
-        "webglcontextlost",
-        contextFailed,
-      );
-      renderer.domElement.removeEventListener(
-        "webglcontextrestored",
-        contextRestored,
-      );
+      listeners.abort();
     });
     cleanup.push(
       restClock.subscribe(() => {
@@ -556,17 +544,22 @@ export function mountWordmark(
     );
     resizeObserver.observe(host);
     intersectionObserver.observe(host);
-    host.addEventListener("pointermove", movePointer);
-    host.addEventListener("pointerleave", clearPointer);
-    host.addEventListener("pointerdown", clearPointer);
-    document.addEventListener("visibilitychange", visibilityChanged);
-    window.addEventListener("resize", resize);
-    window.addEventListener("blur", clearPointer);
-    reduced.addEventListener("change", visibilityChanged);
-    renderer.domElement.addEventListener("webglcontextlost", contextFailed);
+    host.addEventListener("pointermove", movePointer, { signal });
+    host.addEventListener("pointerleave", clearPointer, { signal });
+    host.addEventListener("pointerdown", clearPointer, { signal });
+    document.addEventListener("visibilitychange", visibilityChanged, {
+      signal,
+    });
+    window.addEventListener("resize", resize, { signal });
+    window.addEventListener("blur", clearPointer, { signal });
+    reduced.addEventListener("change", visibilityChanged, { signal });
+    renderer.domElement.addEventListener("webglcontextlost", contextFailed, {
+      signal,
+    });
     renderer.domElement.addEventListener(
       "webglcontextrestored",
       contextRestored,
+      { signal },
     );
     resize();
 
