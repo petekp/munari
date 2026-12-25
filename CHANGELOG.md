@@ -65,6 +65,11 @@
   drew until the next press ended. It now rests.
 - In Safari on a Mac, the first press on the scene after a `<select>` on the page
   closed its list did nothing. It now works.
+- On three.js, the scene could be stretched by up to one row or column of pixels,
+  which blurred its text slightly. This happened at most canvas sizes on an iPhone
+  with a 3x screen, with `quality="medium"` on a 2x screen, and in Chrome on pages
+  zoomed to 110%. At 125% display scaling it was one size in five. The canvas now
+  fits its pixels. In Chrome a few sizes are still stretched on a zoomed page.
 - `copyBehind` is now right in three cases where it was wrong. An
   `ElementSurface` that left the scene as a new copy finished kept reporting it
   after coming back, with the current copy on screen. An `ElementSurface` on the

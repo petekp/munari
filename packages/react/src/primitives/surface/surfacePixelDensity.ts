@@ -5,6 +5,7 @@
 import { useEffect } from 'react'
 import type { CanvasProps } from '@react-three/fiber'
 import { watchSurfacePlacement } from './surfacePlacement'
+import { useSurfaceDevicePixelRatio } from './surfaceDevicePixelRatio'
 import { layoutScale } from '../../lib/layoutScale'
 import type { RectLike } from '@munari/core'
 import type { SurfaceSize } from './surfaceSourceRuntime'
@@ -92,13 +93,29 @@ export function counterSurfaceCanvasScale(canvas:HTMLCanvasElement) {
 // one the canvas draws at, not the screen's: at quality medium on a device
 // scale 2 screen it is 1.5, and a box rounded to half pixels, 700.5 px tall,
 // drew 1,050 rows over 1,050.75 (probe:quality-levels MODE=box, 2026-12-06).
+// Layout then truncates the box to a 64th: of a CSS px in WebKit, of a device px
+// in Chrome. A box rounded to a size with no exact 64th, such as 299.667 px at 3
+// in WebKit, fell short of its last row and three dropped it. WebKit stretched
+// 66% of sizes from 300 to 1500 px at 3, and Chrome 67% at quality medium on a
+// device scale 2 screen and 20% at device scale 1.25 (m2, Chrome 159 with
+// --force-device-scale-factor, WebKit 27.2, 2026-12-25). Such a box takes one
+// more step and covers its rows. A ratio whose pixels are whole 64ths, such as
+// 1 or 2, stays exact. A page zoomed to a ratio Chrome holds as a rounded float,
+// such as 1.1, still loses a row at up to 1.2% of sizes, and at 9% of them at 0.67.
 // The box stays inside its parent, which keeps it from clipping. A browser
 // without CSS round() rejects the value and keeps R3F's 100%.
 
+/** The step layout truncates a box to, in CSS px in WebKit and in device px in Chrome. */
+const LAYOUT_STEP = 1 / 64
+
 /** Size R3F's canvas box, the canvas's parent, to whole pixels of the canvas. */
-export function snapSurfaceCanvasBox(box: HTMLElement, canvasPixelRatio: number): () => void {
+export function snapSurfaceCanvasBox(box: HTMLElement, canvasPixelRatio: number, devicePixelRatio: number): () => void {
   const { width, height } = box.style
-  const whole = `round(down, 100%, ${1 / canvasPixelRatio}px)`
+  const canvasPixel = 1 / canvasPixelRatio
+  const layoutKeepsCanvasPixels = [1, devicePixelRatio].every((scale) => Number.isInteger(canvasPixel * scale / LAYOUT_STEP))
+  const largestLayoutStep = LAYOUT_STEP / Math.min(1, devicePixelRatio)
+  const spare = layoutKeepsCanvasPixels ? 0 : largestLayoutStep
+  const whole = `min(100%, calc(round(down, 100% * ${canvasPixelRatio}, 1px) / ${canvasPixelRatio} + ${spare}px))`
   box.style.width = whole
   box.style.height = whole
   return () => {
@@ -121,8 +138,9 @@ export function useSurfaceCanvasDensity(canvas: HTMLCanvasElement, canvasPixelRa
     const stop=watchSurfacePlacement([() => canvas.parentElement], () => { update(); onPlacement() })
     return()=>{stop();counter.dispose()}
   }, [canvas, onDisplayScale, displaySized, onPlacement])
+  const devicePixelRatio = useSurfaceDevicePixelRatio()
   useEffect(() => {
     const box = canvas.parentElement
-    return box ? snapSurfaceCanvasBox(box, canvasPixelRatio) : undefined
-  }, [canvas, canvasPixelRatio])
+    return box ? snapSurfaceCanvasBox(box, canvasPixelRatio, devicePixelRatio) : undefined
+  }, [canvas, canvasPixelRatio, devicePixelRatio])
 }
