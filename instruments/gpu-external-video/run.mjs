@@ -10,6 +10,7 @@ import path from 'node:path'
 import { createServer } from 'vite'
 import { WEBGPU_CHROME_ARGS } from '../webgpuChrome.mjs'
 import { findChrome, launchChrome } from '../findChrome.mjs'
+import { watchPageErrors } from '../pageErrors.mjs'
 
 const here = import.meta.dirname
 const repoRoot = path.resolve(here, '..', '..')
@@ -165,11 +166,7 @@ const browser = await launchChrome({
 
 try {
   const page = await browser.newPage()
-  const errors = []
-  page.on('pageerror', (e) => errors.push(`pageerror: ${String(e)}`))
-  page.on('console', (msg) => {
-    if (msg.type() === 'error') errors.push(`console.error: ${msg.text()}`)
-  })
+  const errors = watchPageErrors(page)
   await page.setViewport({ width: 800, height: 460, deviceScaleFactor: DPR })
   await page.goto(`${baseUrl}/__ext-video-probe__.html?film=${filmParam}`, { waitUntil: 'load' })
   await page.waitForFunction(() => Boolean(window.__extVideoProbe?.getStats().ready), { timeout: 15_000 })

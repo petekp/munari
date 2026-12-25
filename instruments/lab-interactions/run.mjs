@@ -36,6 +36,7 @@ import { faults, sourcePatches } from './sourcePatches.mjs'
 import { faultGate } from './faults.mjs'
 import { BAR_WORDMARK, labCases, labParts, OTHER_SCENES, partOf, TOUCH_TARGETS, TWEAK_PANEL } from './parts.mjs'
 import { armHardDeadline } from '../hardDeadline.mjs'
+import { collectPageErrors, collectRequestErrors } from '../pageErrors.mjs'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 const repoRoot = path.resolve(here, '..', '..')
@@ -154,14 +155,8 @@ try {
     await page?.close()
     page = await browser.newPage()
     await page.setViewport({ ...viewport, hasTouch })
-    page.on('pageerror', (error) => errors.push(String(error)))
-    page.on('response', response => { if (response.status() >= 400 && new URL(response.url()).pathname !== '/favicon.ico') errors.push(`HTTP ${response.status()} ${response.url()}`) })
-    page.on('requestfailed', request => { if (new URL(request.url()).pathname !== '/favicon.ico') errors.push(`${request.failure()?.errorText} ${request.url()}`) })
-    page.on('console', (message) => {
-      if (message.type() === 'error' && !message.text().startsWith('Failed to load resource:')) {
-        errors.push(message.text())
-      }
-    })
+    collectPageErrors(page, errors)
+    collectRequestErrors(page, errors)
     await page.goto(`http://localhost:${port}/?scene=${scene}&${framed ? 'framed' : 'bare'}`, { waitUntil: 'load' })
     await page.waitForSelector({ flight: '.l14-card', logo: '.logo-word', genie: '.gen-page' }[scene] ?? 'canvas[data-engine]', { timeout: 20_000 })
     if (!(await settle(ready[scene], 30_000))) problems.push(`${scene} never finished mounting`)

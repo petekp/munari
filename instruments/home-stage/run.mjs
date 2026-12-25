@@ -43,6 +43,7 @@ import { sourcePatchPlugin } from '../sourcePatches.mjs'
 import { WEBGPU_CHROME_ARGS } from '../webgpuChrome.mjs'
 import { faults, sourcePatches } from './sourcePatches.mjs'
 import { armHardDeadline } from '../hardDeadline.mjs'
+import { collectPageErrors } from '../pageErrors.mjs'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 const labRoot = path.resolve(here, '..', '..', 'apps', 'lab')
@@ -92,11 +93,7 @@ try {
 
   for (const phone of PHONES) {
     const page = await browser.newPage()
-    const errors = []
-    page.on('pageerror', (error) => errors.push(String(error)))
-    page.on('console', (message) => {
-      if (message.type() === 'error' && !message.text().startsWith('Failed to load resource:')) errors.push(message.text())
-    })
+    const errors = collectPageErrors(page)
     await page.setViewport(phone)
     await page.goto(`${origin}/?scene=home`, { waitUntil: 'load' })
     await page.waitForSelector('.home-index button')

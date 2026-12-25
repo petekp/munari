@@ -28,6 +28,7 @@ import { judge } from './environmentBakeVerdicts.mjs'
 import { servedFault } from './faults.mjs'
 import { sourcePatches } from './sourcePatches.mjs'
 import { armHardDeadline } from '../hardDeadline.mjs'
+import { collectPageErrors } from '../pageErrors.mjs'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 const repoRoot = path.resolve(here, '..', '..')
@@ -110,11 +111,7 @@ try {
       continue
     }
     const page = await browser.newPage()
-    const problems = []
-    page.on('pageerror', (error) => problems.push(String(error)))
-    page.on('console', (message) => {
-      if (message.type() === 'error' && !/Failed to load resource/.test(message.text())) problems.push(message.text())
-    })
+    const problems = collectPageErrors(page)
     await page.setViewport({ width: 400, height: 200, deviceScaleFactor: 1 })
     const query = new URLSearchParams({ mode: name, variant, nonce: String(1 + Math.floor(Math.random() * 999_999)) })
     try {

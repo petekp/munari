@@ -46,6 +46,7 @@ import { ownNodes } from './ownNodes.mjs'
 import { INPUT_DEADLINE_MS, SCENE_INPUT } from './sceneInput.mjs'
 import { sourcePatches } from './sourcePatches.mjs'
 import { armHardDeadline } from '../hardDeadline.mjs'
+import { collectPageErrors } from '../pageErrors.mjs'
 
 const ROOT = path.resolve(import.meta.dirname, '..', '..')
 const labRoot = path.join(ROOT, 'apps', 'lab')
@@ -234,12 +235,7 @@ try {
 
   const page = await browser.newPage()
   page.setDefaultTimeout(INPUT_DEADLINE_MS)
-  const errors = []
-  page.on('pageerror', error => errors.push(String(error)))
-  page.on('console', message => {
-    if (message.type() === 'error' && !message.text().startsWith('Failed to load resource'))
-      errors.push(message.text())
-  })
+  const errors = collectPageErrors(page)
   const capable = await page.evaluate(() => 'drawElementImage' in document.createElement('canvas').getContext('2d'))
   if (!capable) {
     await browser.close()

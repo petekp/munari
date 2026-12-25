@@ -16,6 +16,7 @@
 
 import assert from 'node:assert/strict'
 import { waitForCanvasCondition, waitForCanvasFrameAfter } from '../gpuSettle.mjs'
+import { watchPageErrors } from '../pageErrors.mjs'
 
 const readStats = (page) => () => page.evaluate(() => window.canvasUnmountProof.stats())
 
@@ -24,11 +25,7 @@ export async function checkSurfaceUnmount(browser, baseUrl, dpr) {
   for (const engine of ['native', 'snapdom']) {
     const page = await browser.newPage()
     await page.setViewport({ width: 800, height: 600, deviceScaleFactor: dpr })
-    const errors = []
-    page.on('pageerror', (err) => errors.push(`pageerror: ${String(err)}`))
-    page.on('console', (msg) => {
-      if (msg.type() === 'error') errors.push(`console.error: ${msg.text()}`)
-    })
+    const errors = watchPageErrors(page)
     try {
       await page.goto(`${baseUrl}/__canvas-unmount.html?engine=${engine}`, { waitUntil: 'load' })
       await page.waitForFunction(() => window.canvasUnmountProof?.ready, { timeout: 20_000 })

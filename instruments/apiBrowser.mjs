@@ -7,6 +7,7 @@ import { createServer } from 'vite'
 import { setChromeViewport } from './chromeViewport.mjs'
 import { WEBGPU_CHROME_ARGS } from './webgpuChrome.mjs'
 import { findChrome, launchChrome } from './findChrome.mjs'
+import { collectPageErrors } from './pageErrors.mjs'
 
 const repo = path.resolve(import.meta.dirname, '..')
 
@@ -65,11 +66,7 @@ export async function runBrowserCases(cases, output) {
       page.setDefaultTimeout(15_000)
       page.setDefaultNavigationTimeout(30_000)
       await setChromeViewport(page, { width: 1280, height: 900 })
-      const errors = []
-      page.on('pageerror', error => errors.push(String(error)))
-      page.on('console', message => {
-        if (message.type() === 'error' && !message.text().startsWith('Failed to load resource:')) errors.push(message.text())
-      })
+      const errors = collectPageErrors(page)
       const detail = await Promise.race([
         entry.run(page),
         new Promise((_, reject) => { timer = setTimeout(() => reject(new Error(`${entry.id} exceeded 60 seconds`)), 60_000) }),

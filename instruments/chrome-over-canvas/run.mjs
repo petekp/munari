@@ -27,6 +27,7 @@ import { failureOf, writeFaultReport } from '../faultReport.mjs'
 import { sourcePatchPlugin } from '../sourcePatches.mjs'
 import { sourcePatches } from './sourcePatches.mjs'
 import { faultGate } from './faults.mjs'
+import { collectPageErrors } from '../pageErrors.mjs'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 const repoRoot = path.resolve(here, '..', '..')
@@ -84,11 +85,7 @@ const CASES = [
 
 async function withPage(browser, url, input, run) {
   const page = await browser.newPage()
-  const errors = []
-  page.on('pageerror', (error) => errors.push(String(error)))
-  page.on('console', (message) => {
-    if (message.type() === 'error' && !message.text().startsWith('Failed to load resource')) errors.push(message.text())
-  })
+  const errors = collectPageErrors(page)
   try {
     await page.setViewport({ width: 800, height: 600, hasTouch: input === 'touch' })
     await page.goto(url, { waitUntil: 'load' })

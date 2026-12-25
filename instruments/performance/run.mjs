@@ -13,6 +13,7 @@ import { fullCacheFlushDiagnostic } from './raster-flush-diagnostic.mjs'
 import { productionBuildProof } from './production-build-proof.mjs'
 import { WEBGPU_CHROME_ARGS } from '../webgpuChrome.mjs'
 import { launchChrome, requireChrome } from '../findChrome.mjs'
+import { collectPageErrors, collectRequestErrors } from '../pageErrors.mjs'
 
 const buildMode = process.env.PERF_BUILD_MODE ?? 'development'
 assert.ok(['development','production'].includes(buildMode), 'PERF_BUILD_MODE must be development or production')
@@ -250,11 +251,8 @@ async function trial(server,version,engine,rate,index) {
   const errors=[]
   try {
     page=await browser.newPage()
-    page.on('pageerror',error=>errors.push(String(error)))
-    const favicon=url=>new URL(url).pathname==='/favicon.ico'
-    page.on('response',response=>{if(response.status()>=400&&!favicon(response.url()))errors.push(`HTTP ${response.status()} ${response.url()}`)})
-    page.on('requestfailed',request=>{if(!favicon(request.url()))errors.push(`${request.failure()?.errorText} ${request.url()}`)})
-    page.on('console',message=>{if(message.type()==='error'&&!message.text().startsWith('Failed to load resource:'))errors.push(message.text())})
+    collectPageErrors(page, errors)
+    collectRequestErrors(page, errors)
     const cdp=await page.createCDPSession()
     await cdp.send('Performance.enable')
     await cdp.send('Emulation.setCPUThrottlingRate',{rate})

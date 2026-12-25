@@ -9,6 +9,7 @@ import path from 'node:path'
 import { createServer } from 'vite'
 import { WEBGPU_CHROME_ARGS } from '../webgpuChrome.mjs'
 import { findChrome, launchChrome } from '../findChrome.mjs'
+import { watchPageErrors } from '../pageErrors.mjs'
 
 const here = import.meta.dirname
 const repoRoot = path.resolve(here, '..', '..')
@@ -147,11 +148,7 @@ async function captureHarness(browser, url) {
     if (req.url().endsWith('/favicon.ico')) void req.respond({ status: 204, body: '' })
     else void req.continue()
   })
-  const errors = []
-  page.on('pageerror', (err) => errors.push(`pageerror: ${String(err)}`))
-  page.on('console', (msg) => {
-    if (msg.type() === 'error') errors.push(`console.error: ${msg.text()}`)
-  })
+  const errors = watchPageErrors(page)
 
   try {
     await page.goto(url, { waitUntil: 'load' })

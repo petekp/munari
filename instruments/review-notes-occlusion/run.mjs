@@ -50,6 +50,7 @@ import { frameCost, pairedCost } from './cost.mjs'
 import { hook } from './pageHook.mjs'
 import { stillPointer } from './stillPointer.mjs'
 import { faults, sourcePatches } from './sourcePatches.mjs'
+import { collectPageErrors } from '../pageErrors.mjs'
 
 const chromePath = findChrome()
 if (!chromePath) throw new Error('no Chrome executable found (set CHROME_PATH)')
@@ -78,8 +79,7 @@ async function run(engine) {
   const out = { browser: await browser.version(), engineInUse: null, angles: [], cost: null, errors: [] }
   try {
     const page = await browser.newPage()
-    page.on('pageerror', e => out.errors.push(String(e)))
-    page.on('console', m => { if (m.type() === 'error' && !m.text().startsWith('Failed to load resource:')) out.errors.push(m.text()) })
+    collectPageErrors(page, out.errors)
     await setChromeViewport(page, { width: 1280, height: 900 })
     await page.evaluateOnNewDocument(hook, fault)
     await page.goto(server.url + '/?scene=review-notes&framed' + (engine === 'snapdom' ? '&capture=snapdom' : ''), { waitUntil: 'load' })

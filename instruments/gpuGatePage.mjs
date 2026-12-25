@@ -17,6 +17,7 @@
 // Ownership: this module opens and observes the page. Each gate owns what it waits for and asserts.
 
 import { HTML_IN_CANVAS_ENGINE, reportedEngine } from './captureEngineNames.ts'
+import { watchPageErrors } from './pageErrors.mjs'
 
 const strictCapability = process.env.STRICT_CAPABILITY === '1'
 
@@ -35,18 +36,10 @@ export async function openGatePage(browser, url, { width = 1280, height = 900, d
   const page = await browser.newPage()
   await page.setViewport({ width, height, deviceScaleFactor })
   const threeUrls = []
-  const errors = []
-  const record = (message) => {
-    errors.push(message)
-    onError?.(message)
-  }
   page.on('request', (request) => {
     if (THREE_URL_RE.test(request.url())) threeUrls.push(request.url())
   })
-  page.on('pageerror', (error) => record(`pageerror: ${String(error)}`))
-  page.on('console', (message) => {
-    if (message.type() === 'error') record(`console.error: ${message.text()}`)
-  })
+  const errors = watchPageErrors(page, [], onError)
   await page.goto(url, { waitUntil: 'load' })
   if (strictCapability && nativeCapture) await requireHtmlInCanvas(page)
   return { page, threeUrls, errors }

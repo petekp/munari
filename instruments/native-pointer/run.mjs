@@ -28,6 +28,7 @@ import { createServer } from 'vite'
 import { WEBGPU_CHROME_ARGS } from '../webgpuChrome.mjs'
 import { findChrome, launchChrome } from '../findChrome.mjs'
 import { hasDrawElementImage, skipRun } from '../capability.mjs'
+import { collectPageErrors } from '../pageErrors.mjs'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 const repoRoot = path.resolve(here, '..', '..')
@@ -87,12 +88,7 @@ try {
   const port = server.config.server.port ?? server.httpServer.address().port
 
   const page = await browser.newPage()
-  const pageProblems = []
-  page.on('pageerror', (err) => pageProblems.push(String(err)))
-  page.on('console', (m) => {
-    if (m.type() === 'error' && !/Failed to load resource/.test(m.text()))
-      pageProblems.push(m.text())
-  })
+  const pageProblems = collectPageErrors(page)
 
   await page.goto(`http://127.0.0.1:${port}/?${query}`, { waitUntil: 'load' })
   await page.waitForFunction(() => window.__nativePointer?.ready === true, { timeout: 15_000 })

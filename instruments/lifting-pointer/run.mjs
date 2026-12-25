@@ -22,6 +22,7 @@ import { sourcePatches } from './sourcePatches.mjs'
 import { faultGate } from './faults.mjs'
 import { clickBeforeNextFrame, clickBeforeNextFrameFailure, landingPressFailure, pressAcrossLanding, steadyClicksFailure } from './landingPress.mjs'
 import { armHardDeadline } from '../hardDeadline.mjs'
+import { collectPageErrors } from '../pageErrors.mjs'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 const repoRoot = path.resolve(here, '..', '..')
@@ -86,12 +87,7 @@ try {
   const port = server.config.server.port ?? server.httpServer.address().port
 
   const page = await browser.newPage()
-  const pageProblems = []
-  page.on('pageerror', (err) => pageProblems.push(String(err)))
-  page.on('console', (m) => {
-    if (m.type() === 'error' && !/Failed to load resource/.test(m.text()))
-      pageProblems.push(m.text())
-  })
+  const pageProblems = collectPageErrors(page)
 
   // An initially selected Surface must tolerate the separate R3F root's
   // first commit; it cannot require the user to mount the canvas earlier.

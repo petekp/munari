@@ -28,6 +28,7 @@ import { hideOtherWindows } from './hideOtherWindows.mjs'
 import { includeCleanupFailure } from './cleanupFailure.mjs'
 import { checkScrollMidFlight, letDocumentScroll, pressMinimize } from './scrollMidFlight.mjs'
 import { armHardDeadline } from '../hardDeadline.mjs'
+import { collectPageErrors } from '../pageErrors.mjs'
 const root=path.resolve(import.meta.dirname,'../..')
 const output=process.env.POSE_OUTPUT??path.join(tmpdir(),'munari-genie-pose')
 const rounds=Number(process.env.ROUNDS??1)
@@ -54,10 +55,8 @@ try{
  browser=await launchChrome({executablePath:chrome,headless:process.env.HEADED!=='1',args:[...WEBGPU_CHROME_ARGS,'--enable-unsafe-swiftshader','--enable-features=CanvasDrawElement','--disable-backgrounding-occluded-windows','--disable-renderer-backgrounding']})
  for(let round=0;round<rounds;round++)for(const mode of modes)for(const win of windows)for(const control of ['current','stale','blank','late-blank','scrolled']){
   for(let attempt=0;attempt<3;attempt++){
-  const name=`${mode}-${win}-${control}${rounds>1?`-${round+1}`:''}`,directory=path.join(output,name,`recording-${attempt+1}`),page=await browser.newPage(),errors=[]
+  const name=`${mode}-${win}-${control}${rounds>1?`-${round+1}`:''}`,directory=path.join(output,name,`recording-${attempt+1}`),page=await browser.newPage(),errors=collectPageErrors(page)
   let observation=null,retry=false,recorder,attemptFailure=null,result
-  page.on('pageerror',error=>errors.push(String(error)))
-  page.on('console',message=>{if(message.type()==='error'&&!message.text().startsWith('Failed to load resource:'))errors.push(message.text())})
   try{
    await mkdir(directory,{recursive:true})
    await page.setViewport({width:1100,height:800,deviceScaleFactor:1})

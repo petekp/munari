@@ -72,6 +72,7 @@ import { pageCopyHideMs, watchPageCopyHide } from './pageCopyHide.mjs'
 import { reverseHandoffProblems } from './reverseHandoff.mjs'
 import { createStripScorer, measureShadowStrip, TRANSFER_LUMA_TOLERANCE } from './shadowStrip.mjs'
 import { armHardDeadline } from '../hardDeadline.mjs'
+import { collectPageErrors } from '../pageErrors.mjs'
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..')
 const labRoot = path.join(repoRoot, 'apps', 'lab')
@@ -116,13 +117,7 @@ const recorder = platformRecorder()
 async function openScene(port) {
   const opened = await recorder.openPage(browser)
   const { page } = opened
-  const errors = []
-  page.on('pageerror', (error) => errors.push(String(error)))
-  page.on('console', (message) => {
-    if (message.type() === 'error' && !message.text().startsWith('Failed to load resource:')) {
-      errors.push(message.text())
-    }
-  })
+  const errors = collectPageErrors(page)
   try {
     await setChromeViewport(page, { width: 1100, height: 800, deviceScaleFactor: 1 })
     await page.goto(`http://localhost:${port}/?scene=genie&framed`, { waitUntil: 'load' })

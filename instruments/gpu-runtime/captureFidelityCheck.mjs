@@ -26,6 +26,7 @@
 import assert from 'node:assert/strict'
 import { waitForCanvasCondition, waitForCanvasFrameAfter } from '../gpuSettle.mjs'
 import { fixturePagePlugin } from './helpers.mjs'
+import { watchPageErrors } from '../pageErrors.mjs'
 
 // Each page holds the same form; the root page holds it in the root binding.
 export const captureFidelityFixturePlugin = fixturePagePlugin('gpu-runtime-capture-fidelity', {
@@ -75,11 +76,7 @@ export async function openFixture(browser, baseUrl, dpr, query, route = GPU_FIXT
 }
 
 export async function loadFixture(page, baseUrl, query, route, { focus = true } = {}) {
-  const errors = []
-  page.on('pageerror', (err) => errors.push(`pageerror: ${String(err)}`))
-  page.on('console', (msg) => {
-    if (msg.type() === 'error') errors.push(`console.error: ${msg.text()}`)
-  })
+  const errors = watchPageErrors(page)
   await page.goto(`${baseUrl}${route}?${query}`, { waitUntil: 'load' })
   await page.waitForFunction(() => window.captureFidelityProof?.ready, { timeout: 20_000 })
   if (focus) {

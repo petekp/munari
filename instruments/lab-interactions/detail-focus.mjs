@@ -10,6 +10,7 @@ import { setChromeViewport } from '../chromeViewport.mjs'
 import { WEBGPU_CHROME_ARGS } from '../webgpuChrome.mjs'
 import { findChrome, launchChrome } from '../findChrome.mjs'
 import { afterRootFrame, installCanvasDrawClock } from '../canvasDraw.mjs'
+import { collectPageErrors, collectRequestErrors } from '../pageErrors.mjs'
 
 const sourceRoot = path.resolve(process.env.DETAIL_SOURCE_ROOT ?? path.join(path.dirname(fileURLToPath(import.meta.url)), '../..'))
 const output = path.resolve(process.env.DETAIL_OUTPUT ?? path.join(tmpdir(), 'munari-detail-focus'))
@@ -211,12 +212,9 @@ try {
   ]) {
     if (!selected.has(number)) continue
     const page = await browser.newPage()
-    const errors = []
     await page.evaluateOnNewDocument(installCanvasDrawClock)
-    page.on('pageerror', error => errors.push(String(error)))
-    page.on('response', response => { if (response.status() >= 400 && new URL(response.url()).pathname !== '/favicon.ico') errors.push(`HTTP ${response.status()} ${response.url()}`) })
-    page.on('requestfailed', request => { if (new URL(request.url()).pathname !== '/favicon.ico') errors.push(`${request.failure()?.errorText} ${request.url()}`) })
-    page.on('console', message => { if (message.type() === 'error' && !message.text().startsWith('Failed to load resource:')) errors.push(message.text()) })
+    const errors = collectPageErrors(page)
+    collectRequestErrors(page, errors)
     try {
       const dpr = await setChromeViewport(page, { width: 1200, height: 900 })
       assert.ok(await page.evaluate(() => 'drawElementImage' in CanvasRenderingContext2D.prototype), 'CanvasDrawElement capability is required')

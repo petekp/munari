@@ -22,6 +22,7 @@ import { installCanvasDrawClock } from '../canvasDraw.mjs'
 import { anchorPoint, checkCarry, checkPhone, checkShortWindow } from './panel-frame.mjs'
 import { checkShadeHoles } from './shade-holes.mjs'
 import { armHardDeadline } from '../hardDeadline.mjs'
+import { collectPageErrors } from '../pageErrors.mjs'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 const repoRoot = path.resolve(here, '..', '..')
@@ -181,11 +182,7 @@ try {
   const port = server.config.server.port ?? server.httpServer.address().port
   const page = await browser.newPage()
   await page.setViewport({ width: 1200, height: 820, deviceScaleFactor: 1 })
-  page.on('pageerror', (error) => errors.push(String(error)))
-  page.on('console', message => {
-    if (message.type() === 'error' && !message.text().startsWith('Failed to load resource'))
-      errors.push(message.text())
-  })
+  collectPageErrors(page, errors)
 
   await page.evaluateOnNewDocument(installCanvasDrawClock)
   await page.goto(`http://localhost:${port}/?scene=knobs&probe=knobs-resize&bare${captureParam}`, {

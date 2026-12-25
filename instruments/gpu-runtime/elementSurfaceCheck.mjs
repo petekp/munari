@@ -17,6 +17,7 @@ import { waitForCanvasCondition, waitForCanvasFrameAfter } from '../gpuSettle.mj
 import { CHANNEL_DELTA, FRACTIONAL_NOTE, score } from './captureFidelityCheck.mjs'
 import { fixturePagePlugin } from './helpers.mjs'
 import { HTML_IN_CANVAS_ENGINE, SNAPDOM_ENGINE } from '../captureEngineNames.ts'
+import { watchPageErrors } from '../pageErrors.mjs'
 
 const ENGINE_NAMES = { native: HTML_IN_CANVAS_ENGINE, snapdom: SNAPDOM_ENGINE }
 
@@ -32,11 +33,7 @@ export async function openElementSurface(browser, baseUrl, dpr, query, { beforeL
   await page.bringToFront()
   await page.setViewport({ width: 800, height: 600, deviceScaleFactor: dpr })
   if (beforeLoad) await beforeLoad(page)
-  const errors = []
-  page.on('pageerror', (err) => errors.push(`pageerror: ${String(err)}`))
-  page.on('console', (msg) => {
-    if (msg.type() === 'error') errors.push(`console.error: ${msg.text()}`)
-  })
+  const errors = watchPageErrors(page)
   await page.goto(`${baseUrl}${ELEMENT_SURFACE_FIXTURE}?${query}`, { waitUntil: 'load' })
   await page.waitForFunction(() => window.elementSurfaceProof?.ready, { timeout: 20_000 })
   return { page, errors }

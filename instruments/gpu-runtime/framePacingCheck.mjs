@@ -27,6 +27,7 @@
 import assert from 'node:assert/strict'
 import { failureOf, REPORT_CASES } from '../faultReport.mjs'
 import { servedFramePacingFault } from './framePacingFaults.mjs'
+import { watchPageErrors } from '../pageErrors.mjs'
 
 const SLOW_GPU_MS = 150
 const DRAWING_MS = 1500
@@ -127,11 +128,7 @@ export async function checkFramePacing(browser, baseUrl) {
 async function checkBinding(browser, baseUrl, { name: binding, page: fixture, slow }) {
   const page = await browser.newPage()
   await page.setViewport({ width: 800, height: 600, deviceScaleFactor: 1 })
-  const errors = []
-  page.on('pageerror', (err) => errors.push(`pageerror: ${String(err)}`))
-  page.on('console', (msg) => {
-    if (msg.type() === 'error') errors.push(`console.error: ${msg.text()}`)
-  })
+  const errors = watchPageErrors(page)
   try {
     await page.evaluateOnNewDocument(slow, servedFramePacingFault())
     await page.goto(`${baseUrl}/__frame-step.html?binding=${fixture}`, { waitUntil: 'load' })

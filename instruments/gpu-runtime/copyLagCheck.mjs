@@ -43,6 +43,7 @@
 import assert from 'node:assert/strict'
 import { CAPTURE_FIXTURE } from './captureFidelityCheck.mjs'
 import { attachDrawnCopy, clipAround, openElementSurface } from './elementSurfaceCheck.mjs'
+import { watchPageErrors } from '../pageErrors.mjs'
 
 // The change raises the status in its own task, and the first build after a
 // churned change starts over at the next frame's change, a few frames in; 30
@@ -198,9 +199,7 @@ async function checkSurfaceLag(browser, baseUrl, { engine, dpr, once }) {
 async function checkCaptureLag(browser, baseUrl, { engine, dpr, once }) {
   const name = `lag capture ${engine}${once ? ' once' : ''} @${dpr}x`
   const page = await browser.newPage()
-  const errors = []
-  page.on('pageerror', (err) => errors.push(`pageerror: ${String(err)}`))
-  page.on('console', (msg) => { if (msg.type() === 'error') errors.push(`console.error: ${msg.text()}`) })
+  const errors = watchPageErrors(page)
   try {
     await page.bringToFront()
     await page.setViewport({ width: 800, height: 600, deviceScaleFactor: dpr })

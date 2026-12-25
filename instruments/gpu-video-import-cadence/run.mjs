@@ -24,6 +24,7 @@ import { WEBGPU_CHROME_ARGS } from '../webgpuChrome.mjs'
 import { launchChrome, requireChrome } from '../findChrome.mjs'
 import { sourcePatchPlugin } from '../sourcePatches.mjs'
 import { sourcePatches } from './sourcePatches.mjs'
+import { watchPageErrors } from '../pageErrors.mjs'
 
 const here = import.meta.dirname
 const repoRoot = path.resolve(here, '..', '..')
@@ -89,21 +90,12 @@ async function startServer(faults = []) {
   return { server, baseUrl: `http://127.0.0.1:${server.httpServer.address().port}` }
 }
 
-function watchErrors(page) {
-  const errors = []
-  page.on('pageerror', (e) => errors.push(`pageerror: ${String(e)}`))
-  page.on('console', (msg) => {
-    if (msg.type() === 'error') errors.push(`console.error: ${msg.text()}`)
-  })
-  return errors
-}
-
 const GAP = 16
 
 async function openFixture(browser, { slot, taps = 1, faults = [], cards = CARDS, cardW = 240, cardH = 135, filter = 'linear', shadow = 'none' }) {
   const { server, baseUrl } = await startServer(faults)
   const page = await browser.newPage()
-  const errors = watchErrors(page)
+  const errors = watchPageErrors(page)
   const columns = Math.min(3, cards)
   const width = Math.max(800, GAP + columns * (cardW + GAP))
   const height = Math.max(460, GAP + Math.ceil(cards / columns) * (cardH + GAP))
@@ -172,7 +164,7 @@ async function runRawPage(browser, route, resultName) {
   const { server, baseUrl } = await startServer()
   try {
     const page = await browser.newPage()
-    const errors = watchErrors(page)
+    const errors = watchPageErrors(page)
     const film = encodeURIComponent(`/@fs/${filmFsPath}`)
     await page.goto(`${baseUrl}${route}?film=${film}`, { waitUntil: 'load' })
     const result = await page.evaluate((name) => window[name], resultName)

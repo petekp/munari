@@ -10,6 +10,7 @@
 
 import assert from 'node:assert/strict'
 import { fixturePagePlugin } from './helpers.mjs'
+import { watchPageErrors } from '../pageErrors.mjs'
 
 export const frameStepFixturePlugin = fixturePagePlugin('gpu-runtime-frame-step', { '/__frame-step.html': 'frameStepFixture.tsx' })
 
@@ -31,11 +32,7 @@ export async function checkFrameStep(browser, baseUrl) {
   for (const binding of ['gpu', 'three']) {
     const page = await browser.newPage()
     await page.setViewport({ width: 800, height: 600, deviceScaleFactor: 1 })
-    const errors = []
-    page.on('pageerror', (err) => errors.push(`pageerror: ${String(err)}`))
-    page.on('console', (msg) => {
-      if (msg.type() === 'error') errors.push(`console.error: ${msg.text()}`)
-    })
+    const errors = watchPageErrors(page)
     try {
       await page.goto(`${baseUrl}/__frame-step.html?binding=${binding}`, { waitUntil: 'load' })
       await page.waitForFunction(() => window.frameStepProof?.ready && window.frameStepProof.presentations.at(-1) === 'scene', { timeout: 20_000 })

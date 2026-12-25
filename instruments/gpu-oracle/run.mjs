@@ -8,6 +8,7 @@ import path from 'node:path'
 import { createServer } from 'vite'
 import { WEBGPU_CHROME_ARGS } from '../webgpuChrome.mjs'
 import { findChrome, launchChrome } from '../findChrome.mjs'
+import { watchPageErrors } from '../pageErrors.mjs'
 
 const here = import.meta.dirname
 const repoRoot = path.resolve(here, '..', '..')
@@ -253,11 +254,7 @@ const browser = await launchChrome({
 try {
   const page = await browser.newPage()
   await page.setViewport({ width: 256, height: 256, deviceScaleFactor: 1 })
-  const pageErrors = []
-  page.on('pageerror', (err) => pageErrors.push(`pageerror: ${String(err)}`))
-  page.on('console', (msg) => {
-    if (msg.type() === 'error') pageErrors.push(`console.error: ${msg.text()}`)
-  })
+  const pageErrors = watchPageErrors(page)
 
   await page.goto(`${baseUrl}/__oracle.html`, { waitUntil: 'load' })
   await page.waitForFunction(() => Boolean(window.__oracleReady), { timeout: 20_000 })

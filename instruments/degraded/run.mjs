@@ -27,6 +27,7 @@ import { faults, sourcePatches } from './sourcePatches.mjs'
 import { findChrome, launchChrome } from '../findChrome.mjs'
 import { hasDrawElementImage, skipRun } from '../capability.mjs'
 import { armHardDeadline } from '../hardDeadline.mjs'
+import { collectRequestErrors } from '../pageErrors.mjs'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 const repoRoot = path.resolve(here, '..', '..')
@@ -93,8 +94,7 @@ try {
       } else errors.push(text)
     }
     page.on('pageerror', (error) => recordError(String(error)))
-    page.on('response', response => { if (response.status() >= 400 && new URL(response.url()).pathname !== '/favicon.ico') errors.push(`HTTP ${response.status()} ${response.url()}`) })
-    page.on('requestfailed', request => { if (new URL(request.url()).pathname !== '/favicon.ico') errors.push(`${request.failure()?.errorText} ${request.url()}`) })
+    collectRequestErrors(page, errors)
     page.on('console', (message) => {
       const text = message.text()
       if (message.type() !== 'error') return

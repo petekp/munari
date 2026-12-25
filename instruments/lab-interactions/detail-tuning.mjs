@@ -15,6 +15,7 @@ import { launchChrome, requireChrome } from '../findChrome.mjs'
 import { sourcePatchPlugin } from '../sourcePatches.mjs'
 import { sourcePatches } from './sourcePatches.mjs'
 import { afterRootFrame, installCanvasDrawClock } from '../canvasDraw.mjs'
+import { collectPageErrors, collectRequestErrors } from '../pageErrors.mjs'
 
 const root=path.resolve(import.meta.dirname,'../..')
 const output=path.resolve(process.env.API_PROOF_OUTPUT??path.join(tmpdir(),'munari-api/detail-tuning'))
@@ -48,11 +49,9 @@ try {
   browser=await launchChrome({executablePath:requireChrome(),headless:process.env.HEADED!=='1',defaultViewport:null,args:[...WEBGPU_CHROME_ARGS,'--enable-features=CanvasDrawElement','--disable-backgrounding-occluded-windows','--disable-renderer-backgrounding']})
   for(const scene of ['gallery','glass','crystal']) {
     const page=await browser.newPage(),errors=[]
-    page.on('pageerror',error=>errors.push(String(error)))
+    collectPageErrors(page, errors)
+    collectRequestErrors(page, errors)
     await page.evaluateOnNewDocument(installCanvasDrawClock)
-    page.on('response', response => { if (response.status() >= 400 && new URL(response.url()).pathname !== '/favicon.ico') errors.push(`HTTP ${response.status()} ${response.url()}`) })
-    page.on('requestfailed', request => { if (new URL(request.url()).pathname !== '/favicon.ico') errors.push(`${request.failure()?.errorText} ${request.url()}`) })
-    page.on('console', message => { if (message.type() === 'error' && !message.text().startsWith('Failed to load resource:')) errors.push(message.text()) })
     await page.evaluateOnNewDocument(()=>{const real=window.setInterval;window.setInterval=(callback,delay,...rest)=>delay===100?0:real(callback,delay,...rest)})
     await setChromeViewport(page,{width:1200,height:900})
     try {

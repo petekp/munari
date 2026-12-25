@@ -20,6 +20,7 @@ import { WEBGPU_CHROME_ARGS } from '../webgpuChrome.mjs'
 import { findChrome, launchChrome } from '../findChrome.mjs'
 import { sourcePatchPlugin } from '../sourcePatches.mjs'
 import { sourcePatches } from './sourcePatches.mjs'
+import { collectPageErrors } from '../pageErrors.mjs'
 
 const repo = path.resolve(process.env.MUNARI_SOURCE_ROOT ?? path.join(import.meta.dirname, '../..'))
 const output = path.resolve(process.env.GLASS_EFFECTS_OUTPUT ?? await mkdtemp(path.join(tmpdir(), 'munari-glass-effects-')))
@@ -188,8 +189,7 @@ try {
   await server.listen()
   browser = await launchChrome({executablePath: chrome, headless: process.env.HEADED !== '1', args: [...WEBGPU_CHROME_ARGS,'--enable-features=CanvasDrawElement', '--disable-backgrounding-occluded-windows', '--disable-renderer-backgrounding']})
   const page = await browser.newPage()
-  page.on('pageerror', error => errors.push(String(error)))
-  page.on('console', message => { if (message.type() === 'error' && !message.text().startsWith('Failed to load resource')) errors.push(message.text()) })
+  collectPageErrors(page, errors)
   const capable = await page.evaluate(() => {
     const context = document.createElement('canvas').getContext('2d')
     return context !== null && 'drawElementImage' in context

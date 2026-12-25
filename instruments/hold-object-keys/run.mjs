@@ -19,6 +19,7 @@ import { createServer } from 'vite'
 import { WEBGPU_CHROME_ARGS } from '../webgpuChrome.mjs'
 import { findChrome, launchChrome } from '../findChrome.mjs'
 import { armHardDeadline } from '../hardDeadline.mjs'
+import { collectPageErrors } from '../pageErrors.mjs'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 const repoRoot = path.resolve(here, '..', '..')
@@ -73,11 +74,7 @@ try {
 
   for (const mode of modes) {
     const page = await browser.newPage()
-    const problems = []
-    page.on('pageerror', (error) => problems.push(String(error)))
-    page.on('console', (message) => {
-      if (message.type() === 'error' && !/Failed to load resource/.test(message.text())) problems.push(message.text())
-    })
+    const problems = collectPageErrors(page)
     await page.setViewport({ width: 256, height: 256, deviceScaleFactor: 1 })
     await page.goto(`${url}?mode=${mode}&nonce=${1 + Math.floor(Math.random() * 999_999)}`, { waitUntil: 'load' })
     try {

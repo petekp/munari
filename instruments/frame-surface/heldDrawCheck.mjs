@@ -8,15 +8,12 @@
 // browser and collects the verdicts.
 
 import assert from 'node:assert/strict'
+import { collectPageErrors } from '../pageErrors.mjs'
 
 /** The reason the held-draw case failed on `backend`, or null when it passed. */
 export async function heldDrawProblem(browser, url, backend) {
   const page = await browser.newPage()
-  const problems = []
-  page.on('pageerror', error => problems.push(String(error)))
-  page.on('console', message => {
-    if (message.type() === 'error' && !/Failed to load resource/.test(message.text())) problems.push(message.text())
-  })
+  const problems = collectPageErrors(page)
   try {
     await page.setViewport({ width: 256, height: 256, deviceScaleFactor: 1 })
     await page.goto(`${url}held-draw.html?backend=${backend}`, { waitUntil: 'load' })

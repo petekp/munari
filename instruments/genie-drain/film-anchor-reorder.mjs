@@ -3,6 +3,7 @@ import { createServer } from 'vite'
 import { WEBGPU_CHROME_ARGS } from '../webgpuChrome.mjs'
 import { findChrome, launchChrome } from '../findChrome.mjs'
 import { armHardDeadline } from '../hardDeadline.mjs'
+import { collectPageErrors } from '../pageErrors.mjs'
 
 const chromePath = findChrome()
 if (!chromePath) throw new Error('film-anchor-reorder: Chrome was not found; set CHROME_PATH')
@@ -27,13 +28,7 @@ try {
   await server.listen()
   const port = server.config.server.port ?? server.httpServer.address().port
   const page = await browser.newPage()
-  const errors = []
-  page.on('pageerror', (error) => errors.push(String(error)))
-  page.on('console', (message) => {
-    if (message.type() === 'error' && !message.text().startsWith('Failed to load resource:')) {
-      errors.push(message.text())
-    }
-  })
+  const errors = collectPageErrors(page)
   await page.setViewport({ width: 1100, height: 800, deviceScaleFactor: 1 })
   await page.goto(
     `http://localhost:${port}/?scene=genie&probe=genie-film-reorder&framed`,

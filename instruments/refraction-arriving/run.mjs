@@ -48,6 +48,7 @@ import { findChrome, launchChrome } from '../findChrome.mjs'
 import { hasDrawElementImage, skipRun } from '../capability.mjs'
 import { readPageSlots } from '../gpuPage.mjs'
 import { arrivingPaints, carets, clockRegion, documents, holderBox, installPaintLedger, plantBeacon, reduceInPage, removeBeacon } from './pageReaders.mjs'
+import { collectPageErrors } from '../pageErrors.mjs'
 
 const ROOT = path.resolve(import.meta.dirname, '..', '..')
 const labRoot = path.join(ROOT, 'apps', 'lab')
@@ -157,14 +158,8 @@ try {
   await server.listen()
   const port = server.config.server.port ?? server.httpServer.address().port
 
-  const errors = []
   const page = await browser.newPage()
-  page.on('pageerror', (e) => errors.push(String(e)))
-  page.on('console', (m) => {
-    if (m.type() === 'error' && !m.text().startsWith('Failed to load resource')) {
-      errors.push(m.text())
-    }
-  })
+  const errors = collectPageErrors(page)
   await page.evaluateOnNewDocument(installPaintLedger)
   await page.setViewport({ width: 1280, height: 860, deviceScaleFactor: 1 })
   await page.goto(`http://localhost:${port}/?scene=refraction&bare`, { waitUntil: 'load' })

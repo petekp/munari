@@ -4,6 +4,7 @@
 
 import assert from 'node:assert/strict'
 import { fixturePagePlugin } from './helpers.mjs'
+import { watchPageErrors } from '../pageErrors.mjs'
 
 const BACKGROUND = '#0b0d10'
 export const removalSitesFixturePlugin = fixturePagePlugin('gpu-runtime-removal-sites', { '/__removal-sites.html': 'removalSitesFixture.tsx' }, BACKGROUND)
@@ -42,10 +43,7 @@ export async function cardShown(page, slotId) {
 export async function openFixture(browser, baseUrl, query, dpr, errors) {
   const page = await browser.newPage()
   await page.setViewport({ width: 800, height: 400, deviceScaleFactor: dpr })
-  page.on('pageerror', (err) => errors.push(`pageerror: ${String(err)}`))
-  page.on('console', (msg) => {
-    if (msg.type() === 'error') errors.push(`console.error: ${msg.text()}`)
-  })
+  watchPageErrors(page, errors)
   await page.goto(`${baseUrl}/__removal-sites.html?${query}`, { waitUntil: 'load' })
   await page.waitForFunction(() => window.removalSitesProof?.ready, { timeout: 20_000 })
   return page

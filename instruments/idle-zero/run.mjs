@@ -20,6 +20,7 @@ import { findChrome, launchChrome } from '../findChrome.mjs'
 import { sourcePatchPlugin } from '../sourcePatches.mjs'
 import { faults, sourcePatches } from './sourcePatches.mjs'
 import { armHardDeadline } from '../hardDeadline.mjs'
+import { collectPageErrors } from '../pageErrors.mjs'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 const repoRoot = path.resolve(here, '..', '..')
@@ -110,13 +111,7 @@ try {
 
   const run = async (recurringPaint) => {
     const page = await browser.newPage()
-    const errors = []
-    page.on('pageerror', error => errors.push(String(error)))
-    page.on('console', message => {
-      if (message.type() === 'error' && !message.text().startsWith('Failed to load resource:')) {
-        errors.push(message.text())
-      }
-    })
+    const errors = collectPageErrors(page)
     try {
       await page.goto(`http://localhost:${port}/?n=12`, { waitUntil: 'load' })
       await page.waitForFunction(() => window.__idleZero?.ready === true, { timeout: 15_000 })
@@ -155,17 +150,6 @@ try {
   console.log('idle-zero: sources PASSED: frozen and live idle paints stayed zero; recurring live paints failed the same oracle.')
 
   const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
-  const collectErrors = (page) => {
-    const errors = []
-    page.on('pageerror', error => errors.push(String(error)))
-    page.on('console', message => {
-      if (message.type() === 'error' && !message.text().startsWith('Failed to load resource:')) {
-        errors.push(message.text())
-      }
-    })
-    return errors
-  }
-
   // The placement observer cannot hold a box that overflow clips above and
   // below, so that page keeps sampling every frame; every other case must rest.
   const POLLS_AT_REST = new Set(['clip: clipped above and below, sheet moves 0.25px'])
@@ -173,7 +157,7 @@ try {
   const sameRect = (a, b) => a !== null && a.left === b.left && a.top === b.top && a.width === b.width && a.height === b.height
   const runPlacement = async (dpr) => {
     const page = await browser.newPage()
-    const errors = collectErrors(page)
+    const errors = collectPageErrors(page)
     const viewport = { width: 1280, height: 800, deviceScaleFactor: dpr }
     try {
       await page.setViewport(viewport)
@@ -223,7 +207,7 @@ try {
   const RESIZED = { width: 1000, height: 700 }
   const runCanvas = async (frameloop) => {
     const page = await browser.newPage()
-    const errors = collectErrors(page)
+    const errors = collectPageErrors(page)
     try {
       await page.setViewport({ width: 1280, height: 800 })
       await page.evaluateOnNewDocument(() => {

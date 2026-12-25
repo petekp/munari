@@ -23,6 +23,7 @@ import { createServer } from 'vite'
 import { WEBGPU_CHROME_ARGS } from '../webgpuChrome.mjs'
 import { findChrome, launchChrome } from '../findChrome.mjs'
 import { hasDrawElementImage, skipRun } from '../capability.mjs'
+import { collectPageErrors } from '../pageErrors.mjs'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 const repoRoot = path.resolve(here, '..', '..')
@@ -75,12 +76,7 @@ try {
 
   const page = await browser.newPage()
   await page.setViewport({ width: 1200, height: 860, deviceScaleFactor: 1 })
-  const pageProblems = []
-  page.on('pageerror', (err) => pageProblems.push(String(err)))
-  page.on('console', (m) => {
-    if (m.type() === 'error' && !/Failed to load resource/.test(m.text()))
-      pageProblems.push(m.text())
-  })
+  const pageProblems = collectPageErrors(page)
 
   await page.goto(`http://localhost:${port}/?scene=fisheye&bare`, { waitUntil: 'load' })
   await page.waitForFunction(() => window.__fisheye?.ready === true, { timeout: 20_000 })
