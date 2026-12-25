@@ -1,11 +1,7 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import path from 'node:path'
-
-function median(values) {
-  const sorted = [...values].sort((a, b) => a - b)
-  return (sorted[Math.floor((sorted.length - 1) / 2)] + sorted[Math.floor(sorted.length / 2)]) / 2
-}
+import { median } from '../meanInterval.mjs'
 
 function pairedMedian(differences) {
   assert.ok(differences.length > 0 && differences.length <= 6, 'Expected three cold blocks or six phone blocks')

@@ -1,12 +1,8 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
+import { median } from '../meanInterval.mjs'
 import { scoreStops } from './lightResponse.ts'
 
-function median(values) {
-  if (!values.length) return null
-  const sorted = [...values].sort((a, b) => a - b)
-  return (sorted[Math.floor((sorted.length - 1) / 2)] + sorted[Math.floor(sorted.length / 2)]) / 2
-}
 function p95(values) {
   const sorted = [...values].sort((a, b) => a - b)
   return sorted[Math.ceil(sorted.length * 0.95) - 1] ?? null
@@ -19,11 +15,11 @@ function timing(t) {
     block: t.block,
     mode: t.mode,
     frames: t.intervals.length,
-    medianMs: median(t.intervals),
+    medianMs: t.intervals.length ? median(t.intervals) : null,
     p95Ms: p95(t.intervals),
     maxMs: Math.max(...t.intervals),
     over50: t.intervals.filter((ms) => ms > 50).length,
-    gpuMedianMs: median(t.gpu.values),
+    gpuMedianMs: t.gpu.values.length ? median(t.gpu.values) : null,
     gpuP95Ms: p95(t.gpu.values),
     gpuSamples: t.gpu.values.length,
     timestamps: t.gpu.resolved,

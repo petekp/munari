@@ -60,6 +60,7 @@ import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
 import { mkdirSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
+import { median } from '../meanInterval.mjs'
 import { BOX, openPadPage, PAD_PAGE, REGION } from './padPage.mjs'
 
 const PAIRS = Number(process.env.GP_PAIRS ?? '4')
@@ -85,11 +86,6 @@ const REDRAWS = 120
 const WARM_REDRAWS = 8
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
-const median = (values) => {
-  const sorted = [...values].sort((a, b) => a - b)
-  const mid = sorted.length / 2
-  return sorted.length % 2 ? sorted[Math.floor(mid)] : (sorted[mid - 1] + sorted[mid]) / 2
-}
 const round = (value) => Math.round(value * 1000) / 1000
 
 const { server, origin, browser } = await openPadPage('gpu-pad-fixture', DPR)

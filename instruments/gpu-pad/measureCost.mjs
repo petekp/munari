@@ -35,6 +35,7 @@
 //   CM_ROUNDS=12 CM_CALLS=400 CM_RESTARTS=60 CM_FRAMES=60
 
 import assert from 'node:assert/strict'
+import { median } from '../meanInterval.mjs'
 import { MEASURE_PAGE, openPadPage } from './padPage.mjs'
 
 const ROUNDS = Number(process.env.CM_ROUNDS ?? 12)
@@ -42,12 +43,6 @@ const CALLS = Number(process.env.CM_CALLS ?? 400)
 const RESTARTS = Number(process.env.CM_RESTARTS ?? 60)
 const FRAMES = Number(process.env.CM_FRAMES ?? 60)
 const BOOTSTRAP = 4000
-
-const median = (values) => {
-  const sorted = [...values].sort((a, b) => a - b)
-  const mid = sorted.length / 2
-  return sorted.length % 2 ? sorted[Math.floor(mid)] : (sorted[mid - 1] + sorted[mid]) / 2
-}
 
 // A seeded generator, so a rerun of the same samples prints the same interval.
 function random(seed) {

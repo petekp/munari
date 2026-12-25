@@ -42,6 +42,7 @@ import { launchChrome, requireChrome } from '../findChrome.mjs'
 import { sourcePatchPlugin } from '../sourcePatches.mjs'
 import { WEBGPU_CHROME_ARGS } from '../webgpuChrome.mjs'
 import { handoffFixturePlugin } from '../handoff-fidelity/fixturePlugin.mjs'
+import { median } from '../meanInterval.mjs'
 import { faults, sourcePatches } from './sourcePatches.mjs'
 
 const ROOT = path.resolve(import.meta.dirname, '../..')
@@ -60,12 +61,6 @@ const strict = process.env.STRICT_CAPABILITY === '1'
 const fault = process.env.LL_FAULT || null
 if (fault && !Object.hasOwn(faults, fault)) throw new Error(`Unknown fault ${fault}; known: ${Object.keys(faults).join(', ')}`)
 assert.ok(Number.isInteger(PAIRS) && PAIRS >= 3, 'LL_PAIRS must be an integer of at least 3: one warm pair and two measured')
-
-const median = values => {
-  const sorted = [...values].sort((a, b) => a - b)
-  const middle = sorted.length >> 1
-  return sorted.length % 2 ? sorted[middle] : (sorted[middle - 1] + sorted[middle]) / 2
-}
 
 // Runs in the page. Requests from a frame callback and counts frame callbacks until the report.
 function timeCrossing(inScene) {

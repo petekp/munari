@@ -18,6 +18,8 @@ import path from 'node:path'
 import { build, preview } from 'vite'
 import { CAPTURE_CHROME_ARGS } from '../webgpuChrome.mjs'
 import { launchChrome, requireChrome } from '../findChrome.mjs'
+import { bootstrapMedian } from '../bootstrapMedian.mjs'
+import { median } from '../meanInterval.mjs'
 
 const here = import.meta.dirname
 const repoRoot = path.resolve(here, '..', '..')
@@ -27,7 +29,6 @@ assert.ok(existsSync(filmFsPath), `Missing film asset at ${filmFsPath}`)
 const strict = process.env.STRICT_CAPABILITY === '1'
 const ROUNDS = Number(process.env.ROUNDS ?? '15')
 const DELAY_MS = Number(process.env.DELAY_MS ?? '100')
-const BOOTSTRAP_RESAMPLES = 20_000
 const AFTER_DIST = path.resolve(process.env.AFTER_DIST ?? path.join(repoRoot, 'packages', 'react', 'dist'))
 const BEFORE_DIST = process.env.BEFORE_DIST ? path.resolve(process.env.BEFORE_DIST) : null
 const SLOTS = ['copy', 'external']
@@ -110,26 +111,6 @@ async function load(target, slot) {
   }
 }
 
-function median(values) {
-  const sorted = [...values].sort((a, b) => a - b)
-  const mid = Math.floor(sorted.length / 2)
-  return sorted.length % 2 === 1 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2
-}
-
-function bootstrapMedian(diffs) {
-  let seed = 12345
-  const next = () => (seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648
-  const medians = []
-  for (let i = 0; i < BOOTSTRAP_RESAMPLES; i++) medians.push(median(diffs.map(() => diffs[Math.floor(next() * diffs.length)])))
-  medians.sort((a, b) => a - b)
-  const round = (n) => Number(n.toFixed(2))
-  return {
-    pairs: diffs.length,
-    median: round(median(diffs)),
-    ci95: [round(medians[Math.floor(BOOTSTRAP_RESAMPLES * 0.025)]), round(medians[Math.floor(BOOTSTRAP_RESAMPLES * 0.975)])],
-  }
-}
-
 const summarize = (samples) => {
   const round = (n) => Number(n.toFixed(1))
   return {
@@ -157,7 +138,7 @@ try {
       for (const name of order) samples[name].push(await load(targets[name], slot))
     }
     const entry = Object.fromEntries(names.map((name) => [name, summarize(samples[name])]))
-    const gapDifference = (from, to) => bootstrapMedian(samples[to].map((s, i) => s.gap - samples[from][i].gap))
+    const gapDifference = (from, to) => bootstrapMedian(samples[to].map((s, i) => s.gap - samples[from][i].gap), 2)
     if (BEFORE_DIST) entry.afterMinusBeforeGapMs = gapDifference('before', 'after')
     entry.delayedMinusAfterGapMs = gapDifference('after', 'afterDelayed')
     assert.ok(

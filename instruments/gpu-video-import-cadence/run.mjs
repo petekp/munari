@@ -25,6 +25,8 @@ import { launchChrome, requireChrome } from '../findChrome.mjs'
 import { sourcePatchPlugin } from '../sourcePatches.mjs'
 import { sourcePatches } from './sourcePatches.mjs'
 import { watchPageErrors } from '../pageErrors.mjs'
+import { bootstrapMedian } from '../bootstrapMedian.mjs'
+import { median } from '../meanInterval.mjs'
 
 const here = import.meta.dirname
 const repoRoot = path.resolve(here, '..', '..')
@@ -35,7 +37,6 @@ assert.ok(existsSync(filmFsPath), `Missing film asset at ${filmFsPath}`)
 const strict = process.env.STRICT_CAPABILITY === '1'
 const CARDS = Number(process.env.CARDS ?? '6')
 const PAIRED_ROUNDS = Number(process.env.PAIRED_ROUNDS ?? '9')
-const BOOTSTRAP_RESAMPLES = 20_000
 const WARMUP_MS = 1000
 const MEASURE_MS = 3000
 const PAUSED_MS = 600
@@ -203,31 +204,6 @@ const browser = await launchChrome({
   args: [...CAPTURE_CHROME_ARGS, '--ignore-gpu-blocklist', '--autoplay-policy=no-user-gesture-required'],
 })
 
-function median(values) {
-  const sorted = [...values].sort((a, b) => a - b)
-  const mid = Math.floor(sorted.length / 2)
-  return sorted.length % 2 === 1 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2
-}
-
-// Percentile bootstrap of the median paired difference, with a fixed seed so a
-// run's interval can be recomputed from its printed rounds.
-function bootstrapMedian(diffs) {
-  let seed = 12345
-  const next = () => (seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648
-  const medians = []
-  for (let i = 0; i < BOOTSTRAP_RESAMPLES; i++) {
-    medians.push(median(diffs.map(() => diffs[Math.floor(next() * diffs.length)])))
-  }
-  medians.sort((a, b) => a - b)
-  const round = (n) => Number(n.toFixed(4))
-  return {
-    pairs: diffs.length,
-    median: round(median(diffs)),
-    ci95: [round(medians[Math.floor(BOOTSTRAP_RESAMPLES * 0.025)]), round(medians[Math.floor(BOOTSTRAP_RESAMPLES * 0.975)])],
-    positive: diffs.filter((d) => d > 0).length,
-  }
-}
-
 try {
   const rounds = []
   for (let round = 0; round < PAIRED_ROUNDS; round++) {
@@ -247,8 +223,10 @@ try {
   const scaledParity = await measureParity(browser, 'scaled', [])
   const tapCost = await runRawPage(browser, '/__tap-cost__.html', '__tapCost')
   const expiry = await runRawPage(browser, '/__external-expiry__.html', '__externalExpiry')
-  const cpuSaved = (phase) =>
-    bootstrapMedian(rounds.map((r) => r.externalRebuildFault[phase].renderCpuMs.mean - r.external[phase].renderCpuMs.mean))
+  const cpuSaved = (phase) => {
+    const diffs = rounds.map((r) => r.externalRebuildFault[phase].renderCpuMs.mean - r.external[phase].renderCpuMs.mean)
+    return { ...bootstrapMedian(diffs, 4), positive: diffs.filter((d) => d > 0).length }
+  }
   const medianOver = (name, pick) => Number(median(rounds.map((r) => pick(r[name]))).toFixed(4))
   const gpuPassP50 = (name) => medianOver(name, (run) => run.playing.gpuPassMs.p50)
   const gpuPassMs = {

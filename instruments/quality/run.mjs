@@ -37,6 +37,7 @@ import { CAPTURE_CHROME_ARGS } from '../webgpuChrome.mjs'
 import { decodePng, encodePng } from './png.mjs'
 import { launchChrome, requireChrome } from '../findChrome.mjs'
 import { readPageSlots, slotBoxes } from '../gpuPage.mjs'
+import { median } from '../meanInterval.mjs'
 
 const MODE = process.env.MODE
 const LAB_URL = process.env.LAB_URL ?? 'http://127.0.0.1:5183'
@@ -52,11 +53,6 @@ const TILT = process.env.TILT === 'pointer' ? 'pointer' : 'none'
 const TILT_POINT = { x: 1300, y: 120 }
 const VIEWPORT = { width: 1440, height: 900, deviceScaleFactor: SCALE }
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
-const median = (values) => {
-  const sorted = [...values].sort((a, b) => a - b)
-  const middle = sorted.length >> 1
-  return sorted.length % 2 ? sorted[middle] : (sorted[middle - 1] + sorted[middle]) / 2
-}
 
 // ── configurations ─────────────────────────────────────────────────────
 

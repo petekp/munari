@@ -54,6 +54,7 @@ import { createServer } from 'vite'
 import { launchChrome, requireChrome } from '../findChrome.mjs'
 import { WEBGPU_CHROME_ARGS } from '../webgpuChrome.mjs'
 import { servePages } from '../fixturePage.mjs'
+import { median } from '../meanInterval.mjs'
 
 const here = import.meta.dirname
 const labRoot = path.resolve(here, '../../apps/lab')
@@ -74,11 +75,6 @@ const fixtureHtml = `<!doctype html><link rel="icon" href="data:,"><div id="root
 const fixturePlugin = servePages('page-layer-cost-fixture', { '/__page-layer-cost.html': fixtureHtml })
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
-const median = (values) => {
-  const sorted = [...values].sort((a, b) => a - b)
-  const mid = sorted.length / 2
-  return sorted.length % 2 ? sorted[Math.floor(mid)] : (sorted[mid - 1] + sorted[mid]) / 2
-}
 const quantile = (values, q) => [...values].sort((a, b) => a - b)[Math.min(values.length - 1, Math.floor(values.length * q))]
 const round = (value) => Math.round(value * 1000) / 1000
 const sum = (values) => values.reduce((total, value) => total + value, 0)

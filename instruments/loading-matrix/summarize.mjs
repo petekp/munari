@@ -15,6 +15,7 @@
 //
 // Ownership: arithmetic only; run.mjs owns what each record holds.
 import { readFileSync } from 'node:fs'
+import { meanInterval, median } from '../meanInterval.mjs'
 
 const paired = process.argv[2] === '--paired'
 const [beforeFile, afterFile] = process.argv.slice(paired ? 3 : 2)
@@ -41,11 +42,6 @@ export function metrics(record) {
   }
 }
 
-const median = (values) => {
-  const sorted = values.toSorted((a, b) => a - b)
-  const middle = (sorted.length - 1) / 2
-  return (sorted[Math.floor(middle)] + sorted[Math.ceil(middle)]) / 2
-}
 const format = (value) => (Number.isInteger(value) ? String(value) : value.toFixed(3))
 function cell(values) {
   const present = values.filter((value) => value !== null && value !== undefined)
@@ -63,21 +59,10 @@ function group(records) {
   return groups
 }
 
-// Two-sided 95% Student t quantiles for 1–30 degrees of freedom. Past 30 the
-// Cornish-Fisher expansion around z = 1.959964 is within 0.001 of the table.
-const T95 = [12.706, 4.303, 3.182, 2.776, 2.571, 2.447, 2.365, 2.306, 2.262, 2.228, 2.201, 2.179, 2.16, 2.145, 2.131, 2.12, 2.11, 2.101, 2.093, 2.086, 2.08, 2.074, 2.069, 2.064, 2.06, 2.056, 2.052, 2.048, 2.045, 2.042]
-export function t95(degrees) {
-  if (degrees <= T95.length) return T95[degrees - 1]
-  const z = 1.959964
-  return z + (z ** 3 + z) / (4 * degrees) + (5 * z ** 5 + 16 * z ** 3 + 3 * z) / (96 * degrees ** 2) + (3 * z ** 7 + 19 * z ** 5 + 17 * z ** 3 - 15 * z) / (384 * degrees ** 3)
-}
-export function pairedDifference(before, after) {
+function pairedDifference(before, after) {
   const n = Math.min(before.length, after.length)
   const differences = Array.from({ length: n }, (_, index) => after[index] - before[index])
-  const mean = sum(differences) / n
-  const variance = sum(differences.map((value) => (value - mean) ** 2)) / (n - 1)
-  const half = t95(n - 1) * Math.sqrt(variance / n)
-  return { n, mean, low: mean - half, high: mean + half }
+  return meanInterval(differences)
 }
 
 if (paired) {
