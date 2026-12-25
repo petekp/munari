@@ -57,7 +57,7 @@ describe('insiders (overlapping rects — the projected-3D regime)', () => {
     // cone-passing right-insiders: calendar (row below, progress 278.5),
     // doc-19 (row above, progress 291.8), errors (level, progress 297.9).
     // Pure minimal-progress picks calendar — the browser walk dropped a row.
-    // Ranked by progress + centroid-outside-band·Wo, the level neighbor
+    // Ranked by progress + centroid-outside-band·ORTHOGONAL_WEIGHT, the level neighbor
     // wins: errors' centroid sits inside synth's band (penalty 0) while
     // calendar's sits 121px below and doc-19's 151px above. True stacks are
     // untouched: a contained candidate's centroid is inside the band by
