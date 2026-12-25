@@ -610,13 +610,13 @@ export function SurfacePresenter({
 
   const rasterRef=useLatest({runtime,width,height,resolution})
   useEffect(()=>presenterHost?.registerRaster((drawScene,drawCamera,target)=>{
-    const mesh=meshRef.current,{runtime,width,height,resolution}=rasterRef.current
+    const mesh=meshRef.current,lod=lodRef.current,{runtime,width,height,resolution}=rasterRef.current
     if(!mesh||!runtime||!surfaceBelongsToScene(mesh,drawScene))return null
     // Align the main image, including equally sized composer targets. A reduced
     // intermediate target has its own authored sampling policy.
     const size=gl.getDrawingBufferSize(_drawingSize)
     const framePlaced=!drawsBeforePaint(get)
-    if(framePlaced)lodRef.current.aligned=false
+    if(framePlaced)lod.aligned=false
     if(target&&(target.width!==size.x||target.height!==size.y)){
       rasterAlignment.rememberPose(mesh)
       if(drawCamera===camera)stepRouteRef.current()
@@ -628,18 +628,19 @@ export function SurfacePresenter({
     if(!paint||!drawnByOneMaterial||placedMesh.current!==mesh){rasterAlignment.rememberPose(mesh);if(drawCamera===camera)stepRouteRef.current();return null}
     const release=rasterAlignment.prepare({mesh,camera:drawCamera,target,...drawViewport(gl,target),
       sourceWidth:width,sourceHeight:height,textureWidth:paint.boxStore[0],textureHeight:paint.boxStore[1],
+      requestSettledDraw:invalidate,
       requestDensity(x,y){
         if(resolution!=='auto'||!framePlaced)return
-        lodRef.current.aligned=true
-        const current=runtime.source.rasterScale()
-        if(Math.abs(x-current[0])*width<1&&Math.abs(y-current[1])*height<1)return
-        lodRef.current.tier=Math.max(x,y);lodRef.current.proposed=lodRef.current.tier;lodRef.current.agree=0
+        lod.aligned=true
+        const [scaleX,scaleY]=runtime.source.rasterScale()
+        if(Math.abs(x-scaleX)*width<1&&Math.abs(y-scaleY)*height<1)return
+        lod.tier=lod.proposed=Math.max(x,y);lod.agree=0
         runtime.proposeRaster(lodKey,[x,y])
       },
     })
     if(drawCamera===camera)stepRouteRef.current()
     return release
-  }),[presenterHost,gl,get,camera,rasterRef,rasterAlignment,lodKey,stepRouteRef,additionalParts])
+  }),[presenterHost,gl,get,camera,rasterRef,rasterAlignment,lodKey,stepRouteRef,additionalParts,invalidate])
 
   useFrame(() => {
     const mesh = meshRef.current

@@ -34,6 +34,9 @@
   behind it, along with the hover and the focus. This happened when the covered
   card came later in the DOM. The nearer card now gets them. One that lets the
   pointer through, for example with `pointerEvents="none"`, still does.
+- On three.js, content could stay blurry after it moved or changed size, or after
+  its window moved from a 1x to a 2x screen. It stayed blurry until something else
+  made the canvas draw.
 - A press on a `<select>` in the scene could change its value to the next option,
   with no picker shown. It happened wherever Munari relays the press, as on a
   bent card, with snapDOM and on a tap where two cards overlap. The press now

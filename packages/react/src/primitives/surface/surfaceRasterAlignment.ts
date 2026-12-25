@@ -2,6 +2,11 @@
 // Density alone did not fix the 0.75-pixel phase error measured on September 6:
 // edge energy was 0.755 of native HTML, and a grid-aligned draw restored 1.000.
 // Only rendered matrices change. Scene transforms and physics remain the caller's.
+// A Surface that moved since the last draw is drawn where it is, unaligned and at
+// its old density, so it needs a draw after it stops. A demand canvas gave it none:
+// after a change from scale 1 to 2 a 320 px form kept 320 texels (gate:gpu), and
+// after its canvas shrank by 0.02 px at scale 3, 28,859 pixels of the form differed
+// from the page (m2, Chrome 159, 2026-12-25). Such a draw asks for another.
 import { pixelGridSnap } from '@munari/core'
 import { Camera, Matrix4, Mesh, PlaneGeometry, Vector3, Vector4, type BufferAttribute, type InterleavedBufferAttribute, type RenderTarget } from 'three'
 
@@ -44,6 +49,8 @@ export interface SurfaceRasterInput {
  sourceWidth:number; sourceHeight:number
  textureWidth:number; textureHeight:number
  requestDensity:(x:number,y:number)=>void
+ /** Called by a draw that found the Surface moved, so one more follows when it stops. */
+ requestSettledDraw:()=>void
 }
 /** The part of a renderer that says where its draw lands on the page. */
 export interface DrawingRenderer { domElement:HTMLCanvasElement; getPixelRatio():number; getViewport(target:Vector4):Vector4 }
@@ -81,7 +88,7 @@ export function createSurfaceRasterAlignment() {
    if(!passes){passes={screen:null,targets:new WeakMap()};history.set(camera,passes)}
    const previous=target?passes.targets.get(target):passes.screen
    if(target)passes.targets.set(target,box);else passes.screen=box
-   if(previous&&!sameRectangle(previous,box))return null
+   if(previous&&!sameRectangle(previous,box)){input.requestSettledDraw();return null}
    const mx=box.width/sw,my=box.height/sh
    input.requestDensity(mx,my)
    // An explicit pin or a shared larger presenter can supply a different pitch.

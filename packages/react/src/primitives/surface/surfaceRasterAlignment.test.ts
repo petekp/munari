@@ -6,7 +6,7 @@ function fixture(){
  const scene=new Scene(),mesh=new Mesh(new PlaneGeometry(100,50)),child=new Group()
  child.position.x=10;mesh.add(child);mesh.position.set(200.25,300.25,0);scene.add(mesh);scene.updateMatrixWorld()
  const camera=new OrthographicCamera(0,1000,1000,0,0.1,100);camera.position.z=10;camera.updateMatrixWorld()
- const input={mesh,camera,target:null,viewportWidth:1000,viewportHeight:1000,viewportLeft:0,viewportTop:0,sourceWidth:100,sourceHeight:50,textureWidth:100,textureHeight:50,requestDensity:()=>{}}
+ const input={mesh,camera,target:null,viewportWidth:1000,viewportHeight:1000,viewportLeft:0,viewportTop:0,sourceWidth:100,sourceHeight:50,textureWidth:100,textureHeight:50,requestDensity:()=>{},requestSettledDraw:()=>{}}
  return {scene,mesh,child,input}
 }
 it('corrects only the drawn matrix, keeps children aligned, and restores normal updates',()=>{
@@ -28,6 +28,18 @@ it('does not quantize a moving pose or stretch an oversupplied image to fake 1:1
  expect(raster.prepare(input)).toBeNull()
  expect(mesh.matrixWorld.elements[12]).toBeCloseTo(200.35)
  expect(raster.prepare({...input,textureWidth:200,textureHeight:100})).toBeNull()
+})
+it('asks for another draw after a move, and for none once the Surface is still',()=>{
+ const {scene,mesh,input}=fixture(),raster=createSurfaceRasterAlignment()
+ let asked=0
+ const draw=()=>{raster.prepare({...input,requestSettledDraw:()=>{asked++}})?.();scene.updateMatrixWorld()}
+ draw();draw()
+ expect(asked).toBe(0)
+ mesh.position.x+=0.02;scene.updateMatrixWorld()
+ draw()
+ expect(asked).toBe(1)
+ draw();draw()
+ expect(asked).toBe(1)
 })
 it('declines a planar geometry whose UV mapping was warped',()=>{
  const {mesh,input}=fixture(),uv=mesh.geometry.getAttribute('uv')
