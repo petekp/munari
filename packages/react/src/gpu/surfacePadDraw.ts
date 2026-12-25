@@ -27,10 +27,9 @@
 import { ALPHA_DISCARD_FLOOR } from '@munari/core'
 import {
   DEFAULT_UNLIT_SURFACE_WGSL,
-  frameBindGroups,
-  PREMULTIPLIED_BLEND,
   type GpuRenderer,
 } from './gpuGeometry'
+import { frameBindGroups, PREMULTIPLIED_BLEND } from './surfaceDrawState'
 import type { GpuDrawItem, GpuMaterial, SurfaceVertexStage } from './gpuDrawTypes'
 import type { ShadowApartTerms } from './surfaceShadowApart'
 import { GPU_BUFFER_USAGE_COPY_DST, GPU_BUFFER_USAGE_UNIFORM, GPU_COLOR_WRITE_ALL, GPU_SHADER_STAGE_FRAGMENT } from './gpuConstants'

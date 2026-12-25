@@ -2,7 +2,7 @@
 // Both shaders load with the deformed shadow; analytic shadows use their own pass.
 
 import { ALPHA_DISCARD_FLOOR } from '@munari/core'
-import { FRAME_UNIFORMS_WGSL } from './surfaceFrameWgsl'
+import { FRAME_UNIFORMS_WGSL } from './surfaceDrawState'
 
 export const BLUR_WGSL = /* wgsl */ `
 struct BlurParams {

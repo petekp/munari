@@ -46,11 +46,11 @@ import { buildGroup1Entries, importExternalVideoTexture } from './slotBinding'
 import type { VideoDrawCoordinator } from './videoDrawCoordinator'
 import {
   createGpuSurfaceTexture,
-  frameBindGroups,
   rendererCanvases,
   type GpuRenderer,
   type GpuSurfaceTexture,
 } from './gpuGeometry'
+import { frameBindGroups } from './surfaceDrawState'
 import {
   withManifestUniforms,
   type ManifestUniformBuffer,

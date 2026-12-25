@@ -14,18 +14,17 @@ import type { GpuTimestampTimer } from './gpuTiming'
 import { isFallbackGpuAdapter } from '../primitives/surface/surfaceSupport'
 import { type Mat4 } from './math'
 import {
-  FRAME_UNIFORM_BYTES,
   rendererCanvases,
   type CachedPipelines,
   type GpuFrameContext,
   type GpuRenderer,
 } from './gpuGeometry'
+import { FRAME_UNIFORM_BYTES } from './surfaceDrawState'
 import type { GpuDrawItem, GpuPassReceipt } from './gpuDrawTypes'
 import { GPU_BUFFER_USAGE_COPY_DST, GPU_BUFFER_USAGE_UNIFORM, GPU_SHADER_STAGE_FRAGMENT, GPU_SHADER_STAGE_VERTEX, GPU_TEXTURE_USAGE_COPY_SRC, GPU_TEXTURE_USAGE_RENDER_ATTACHMENT, GPU_TEXTURE_USAGE_TEXTURE_BINDING } from './gpuConstants'
 
 export {
   DEFAULT_UNLIT_SURFACE_WGSL,
-  FRAME_UNIFORM_BYTES,
   SURFACE_WGSL_COMMON,
   createGpuSurfaceTexture,
   resolveFrameContext,
@@ -38,6 +37,7 @@ export {
   type StaticTexturePayload,
   type StaticTextureResource,
 } from './gpuGeometry'
+export { FRAME_UNIFORM_BYTES } from './surfaceDrawState'
 export type { GpuDrawItem, GpuMaterial, GpuMaterialFactory, GpuPassReceipt } from './gpuDrawTypes'
 export { createPlaneGeometry, deformGpuGeometry, type GpuGeometry } from './surfacePlane'
 

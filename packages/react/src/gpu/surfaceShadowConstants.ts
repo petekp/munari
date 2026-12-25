@@ -3,7 +3,7 @@
 
 import { ALPHA_DISCARD_FLOOR } from '@munari/core'
 import type { GpuMaterial, ShadowMaskDraw } from './gpuDrawTypes'
-import { FRAME_UNIFORMS_WGSL } from './surfaceFrameWgsl'
+import { FRAME_UNIFORMS_WGSL } from './surfaceDrawState'
 import { SURFACE_RADIUS_MASK_WGSL } from './surfaceRadiusWgsl'
 
 export const SHADOW_Z = -0.5

@@ -18,21 +18,12 @@ import {
   isSurfaceLight,
   type SurfaceLighting,
 } from '../primitives/surface/surfaceLight'
-import { FRAME_UNIFORMS_WGSL } from './surfaceFrameWgsl'
+import { FRAME_UNIFORMS_WGSL } from './surfaceDrawState'
 import { SURFACE_RADIUS_MASK_WGSL } from './surfaceRadiusWgsl'
 import type { SurfaceContentBox } from '../primitives/surface/surfaceContentBoxes'
 import { GPU_TEXTURE_USAGE_COPY_DST, GPU_TEXTURE_USAGE_RENDER_ATTACHMENT, GPU_TEXTURE_USAGE_TEXTURE_BINDING } from './gpuConstants'
 
-// The authored frame (`SurfaceFrameUniforms`, packages/cli/src/author.ts) is
-// 272 B, so one ring stride is 512 B.
-export const FRAME_UNIFORM_BYTES = 272
 export const FRAME_KEY_BRIGHTNESS = 7
-
-/** Premultiplied source over the page: the blend of every draw that lands Surface or shadow color (decisions.md #5). */
-export const PREMULTIPLIED_BLEND: GPUBlendState = {
-  color: { srcFactor: 'one', dstFactor: 'one-minus-src-alpha', operation: 'add' },
-  alpha: { srcFactor: 'one', dstFactor: 'one-minus-src-alpha', operation: 'add' },
-}
 
 /** The canvas each renderer draws. `createGpuRenderer` fills it. */
 export const rendererCanvases = new WeakMap<GpuRenderer, HTMLCanvasElement>()
@@ -336,26 +327,6 @@ export function createGpuSurfaceTexture(renderer: GpuRenderer): GpuSurfaceTextur
 }
 
 export type { GpuGeometry } from './surfacePlane'
-
-/** The frame bind group of a draw that samples `view` through `sampler`, built again only when either or the renderer's frame buffer changes. */
-export function frameBindGroups(renderer: GpuRenderer): (view: GPUTextureView, sampler: GPUSampler) => GPUBindGroup {
-  let group: GPUBindGroup | null = null
-  let key: readonly [GPUTextureView, GPUSampler, GPUBuffer] | null = null
-  return (view, sampler) => {
-    const buffer = renderer.frameUniformBuffer
-    if (group && key?.[0] === view && key[1] === sampler && key[2] === buffer) return group
-    key = [view, sampler, buffer]
-    group = renderer.device.createBindGroup({
-      layout: renderer.surfaceBindGroupLayout,
-      entries: [
-        { binding: 0, resource: { buffer, size: FRAME_UNIFORM_BYTES } },
-        { binding: 1, resource: sampler },
-        { binding: 2, resource: view },
-      ],
-    })
-    return group
-  }
-}
 
 export interface CachedPipelines {
   readonly color: GPURenderPipeline

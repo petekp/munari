@@ -34,7 +34,7 @@ import {
   type GpuRenderer,
 } from './webgpu'
 import type { SurfacePose } from './surfaceDom'
-import { frameBindGroups, PREMULTIPLIED_BLEND } from './gpuGeometry'
+import { frameBindGroups, PREMULTIPLIED_BLEND } from './surfaceDrawState'
 import { PLANE_VERTEX_BUFFERS } from './surfacePlane'
 import { lazyModule } from '../lib/lazyModule'
 import { GPU_BUFFER_USAGE_COPY_DST, GPU_BUFFER_USAGE_UNIFORM, GPU_COLOR_WRITE_ALL } from './gpuConstants'

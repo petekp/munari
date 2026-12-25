@@ -30,7 +30,6 @@ import {
 } from './surfaceShadowConstants'
 import {
   createPlaneGeometry,
-  FRAME_UNIFORM_BYTES,
   type GpuDrawItem,
   type GpuGeometry,
   type GpuMaterial,
@@ -40,7 +39,7 @@ import {
 import { GPU_BUFFER_USAGE_COPY_DST, GPU_BUFFER_USAGE_UNIFORM, GPU_COLOR_WRITE_ALL, GPU_SHADER_STAGE_FRAGMENT, GPU_TEXTURE_USAGE_RENDER_ATTACHMENT, GPU_TEXTURE_USAGE_TEXTURE_BINDING } from './gpuConstants'
 import { createUniformWriter } from './gpuUniformWriter'
 import { buildPlanarShadowMatrix, computeCropBounds, writeOrthoZeroToOne } from './surfaceSilhouetteProjection'
-import { frameBindGroups, PREMULTIPLIED_BLEND } from './gpuGeometry'
+import { FRAME_UNIFORM_BYTES, frameBindGroups, PREMULTIPLIED_BLEND } from './surfaceDrawState'
 import { bindExtraAttributes, extraAttributesFit, PLANE_VERTEX_BUFFERS, type ExtraAttribute } from './surfacePlane'
 
 const MASK_SIZE = 128

@@ -21,7 +21,7 @@ import {
   type StaticTexturePayload,
 } from './webgpu'
 import type { SurfaceVertexStage } from './gpuDrawTypes'
-import { frameBindGroups, PREMULTIPLIED_BLEND } from './gpuGeometry'
+import { frameBindGroups, PREMULTIPLIED_BLEND } from './surfaceDrawState'
 import { attributesKey, manifestVertexLayout } from './manifestVertexLayout'
 import { GPU_BUFFER_USAGE_COPY_DST, GPU_BUFFER_USAGE_UNIFORM, GPU_COLOR_WRITE_ALL } from './gpuConstants'
 

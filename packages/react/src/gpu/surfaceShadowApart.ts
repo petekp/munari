@@ -44,11 +44,10 @@ import { ALPHA_DISCARD_FLOOR, createDomTextureSource, setParkedHittable, type Do
 import {
   createGpuSurfaceTexture,
   DEFAULT_UNLIT_SURFACE_WGSL,
-  frameBindGroups,
-  PREMULTIPLIED_BLEND,
   type GpuRenderer,
   type GpuSurfaceTexture,
 } from './gpuGeometry'
+import { frameBindGroups, PREMULTIPLIED_BLEND } from './surfaceDrawState'
 import type { GpuMaterial } from './gpuDrawTypes'
 import { recordedVertexStage, recordPipelineMeta, unlitSurfaceManifest } from './manifest'
 import { manifestVertexLayout } from './manifestVertexLayout'
