@@ -8,6 +8,8 @@
 // after its canvas shrank by 0.02 px at scale 3, 28,859 pixels of the form differed
 // from the page (m2, Chrome 159, 2026-12-25). Such a draw asks for another.
 import { pixelGridSnap } from '@munari/core'
+import { texelsMapToPixels } from '../../lib/texelsMapToPixels'
+import type { SurfaceSize } from './surfaceSourceRuntime'
 import { Camera, Matrix4, Mesh, PlaneGeometry, Vector3, Vector4, type BufferAttribute, type InterleavedBufferAttribute, type RenderTarget } from 'three'
 
 interface Rectangle { left:number; top:number; width:number; height:number }
@@ -65,6 +67,10 @@ export function drawViewport(gl:DrawingRenderer,target:RenderTarget|null):Pick<S
  // image lands at the canvas's corner on the page.
  return {viewportWidth:viewport.z,viewportHeight:viewport.w,viewportLeft:corner.left*ratio,viewportTop:corner.top*ratio}
 }
+/** Whether a store cut at `scale` already holds the texels a draw at `density` asks for. */
+export function storeFitsDensity([scaleX,scaleY]:SurfaceSize,[densityX,densityY]:SurfaceSize,[width,height]:SurfaceSize):boolean {
+ return texelsMapToPixels(scaleX*width,densityX*width,width)&&texelsMapToPixels(scaleY*height,densityY*height,height)
+}
 export function createSurfaceRasterAlignment() {
  const history=new WeakMap<Camera,PassHistory>()
  const matrix=new Matrix4(),local=new Matrix4(),centre=new Vector3(),destination=new Vector3()
@@ -93,7 +99,7 @@ export function createSurfaceRasterAlignment() {
    input.requestDensity(mx,my)
    // An explicit pin or a shared larger presenter can supply a different pitch.
    // Do not resize the object to make that texture pretend to be a 1:1 image.
-   if(Math.abs(input.textureWidth-box.width)>1||Math.abs(input.textureHeight-box.height)>1)return null
+   if(!texelsMapToPixels(input.textureWidth,box.width,sw)||!texelsMapToPixels(input.textureHeight,box.height,sh))return null
    const x=(box.left+box.width/2-vw/2)/mx,y=(vh/2-box.top-box.height/2)/my
    // `textureWidth`/`textureHeight` ARE the store's texel count, and the
    // pitch is theirs to set — the guard above only decides whether this

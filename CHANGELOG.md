@@ -37,6 +37,8 @@
 - On three.js, content could stay blurry after it moved or changed size, or after
   its window moved from a 1x to a 2x screen. It stayed blurry until something else
   made the canvas draw.
+- On three.js in Chrome on a 3x screen, content in the scene could be squeezed by
+  one row of pixels, which blurred it.
 - A press on a `<select>` in the scene could change its value to the next option,
   with no picker shown. It happened wherever Munari relays the press, as on a
   bent card, with snapDOM and on a tap where two cards overlap. The press now

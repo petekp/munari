@@ -27,6 +27,7 @@ import type { SurfaceContentBox } from '../primitives/surface/surfaceContentBoxe
 import type { GpuSurfaceTexture } from './gpuGeometry'
 import type { ViewportState } from './host'
 import type { SurfacePose } from './surfaceDom'
+import { texelsMapToPixels } from '../lib/texelsMapToPixels'
 
 /** What the pixel-grid snap reads from a viewport and from a capture store. */
 type SnapViewport = Pick<ViewportState, 'left' | 'top' | 'width' | 'height' | 'dpr' | 'cameraZ'>
@@ -93,18 +94,6 @@ export function snapSurfacePose(
 }
 
 /**
- * Whether a store's texels land one to one on the device pixels a pose
- * covers. A source cuts an exact store by rounding the box to a whole CSS px
- * and then the store to a whole texel, so an exact store differs from the
- * footprint by at most (density + 1) / 2 device px, density being device
- * px per CSS px of the box.
- */
-function mapsTexelsToDevicePixels(texels: number, footprint: number, cssSize: number): boolean {
-  const density = footprint / Math.max(1, cssSize)
-  return Math.abs(texels - footprint) <= (density + 1) / 2
-}
-
-/**
  * The pose with the pixel-grid snap (decisions.md #22) applied, when it is
  * flat and its store maps texels one to one onto device pixels at its depth
  * and scale; otherwise the pose unchanged.
@@ -125,8 +114,8 @@ export function applyPixelSnap(
   const box = [size[0] * Math.abs(scaleX), size[1] * Math.abs(scaleY)] as const
   const dpr = viewport.dpr || 1
   const [texelsX, texelsY] = src.boxStore()
-  const direct = mapsTexelsToDevicePixels(texelsX, box[0] * mag * dpr, size[0])
-    && mapsTexelsToDevicePixels(texelsY, box[1] * mag * dpr, size[1])
+  const direct = texelsMapToPixels(texelsX, box[0] * mag * dpr, size[0])
+    && texelsMapToPixels(texelsY, box[1] * mag * dpr, size[1])
   if (!direct) return pose
   const snap = snapSurfacePose(pose.x, pose.y, box, viewport, src, mag)
   return {

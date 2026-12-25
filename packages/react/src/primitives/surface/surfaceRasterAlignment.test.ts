@@ -1,7 +1,7 @@
 // A render correction sharpens the image without changing a scene's trajectory.
 import { expect, it } from 'vitest'
 import { Group, Mesh, OrthographicCamera, PlaneGeometry, Scene, Vector3 } from 'three'
-import { createSurfaceRasterAlignment } from './surfaceRasterAlignment'
+import { createSurfaceRasterAlignment, storeFitsDensity } from './surfaceRasterAlignment'
 function fixture(){
  const scene=new Scene(),mesh=new Mesh(new PlaneGeometry(100,50)),child=new Group()
  child.position.x=10;mesh.add(child);mesh.position.set(200.25,300.25,0);scene.add(mesh);scene.updateMatrixWorld()
@@ -28,6 +28,13 @@ it('does not quantize a moving pose or stretch an oversupplied image to fake 1:1
  expect(raster.prepare(input)).toBeNull()
  expect(mesh.matrixWorld.elements[12]).toBeCloseTo(200.35)
  expect(raster.prepare({...input,textureWidth:200,textureHeight:100})).toBeNull()
+})
+it('keeps a store cut from a box rounded to a whole CSS pixel at device scale 3',()=>{
+ const {scene,mesh,input}=fixture()
+ mesh.scale.set(3,640.98/50,1);scene.updateMatrixWorld()
+ expect(createSurfaceRasterAlignment().prepare({...input,sourceHeight:214,textureWidth:300,textureHeight:642})).not.toBeNull()
+ expect(storeFitsDensity([3,3],[3,640.98/214],[100,214])).toBe(true)
+ expect(storeFitsDensity([1,1],[3,3],[100,214])).toBe(false)
 })
 it('asks for another draw after a move, and for none once the Surface is still',()=>{
  const {scene,mesh,input}=fixture(),raster=createSurfaceRasterAlignment()

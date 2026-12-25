@@ -57,7 +57,7 @@ import {
 import { MeshBasicNodeMaterial } from 'three/webgpu'
 import { FocusGroupContext } from '../focusContext'
 import { SurfaceAnchorContext, useSurfaceAnchorScope } from './surfaceAnchorScope'
-import { createSurfaceRasterAlignment, drawViewport } from './surfaceRasterAlignment'
+import { createSurfaceRasterAlignment, drawViewport, storeFitsDensity } from './surfaceRasterAlignment'
 import { matchedSurfaceDensity } from './surfacePixelDensity'
 import { drawBeforePaint, drawsBeforePaint } from '../canvasFrame'
 import { watchSurfacePlacement } from './surfacePlacement'
@@ -632,8 +632,7 @@ export function SurfacePresenter({
       requestDensity(x,y){
         if(resolution!=='auto'||!framePlaced)return
         lod.aligned=true
-        const [scaleX,scaleY]=runtime.source.rasterScale()
-        if(Math.abs(x-scaleX)*width<1&&Math.abs(y-scaleY)*height<1)return
+        if(storeFitsDensity(runtime.source.rasterScale(),[x,y],[width,height]))return
         lod.tier=lod.proposed=Math.max(x,y);lod.agree=0
         runtime.proposeRaster(lodKey,[x,y])
       },
