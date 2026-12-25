@@ -22,7 +22,6 @@ import * as THREE from 'three'
 import { texture } from 'three/tsl'
 import {
   Surface,
-  SurfaceCanvas,
   useCaptureFrame,
   useElementCapture,
   useSurfaceNodes,
@@ -50,8 +49,7 @@ import {
   type CmdkUniforms,
 } from './frontierCmdkNodes'
 import {
-  FrontierCanvasTelemetry,
-  FrontierPixelCamera,
+  FrontierOverlayCanvas,
   retainActiveSurface,
 } from './frontierStage'
 import { useReducedMotion } from '../../lib/useReducedMotion'
@@ -535,18 +533,7 @@ export function FrontierCmdk() {
         </div>
 
         {supported && (
-          <SurfaceCanvas
-            softwareRendering="allow"
-            id={canvasId}
-            frameloop="demand"
-            pointerMode="surfaces"
-            gl={{ alpha: true, antialias: true, depth: false }}
-            onCreated={({ gl }) => gl.setClearAlpha(0)}
-            className="frontier-overlay-canvas"
-          >
-            <FrontierPixelCamera />
-            <FrontierCanvasTelemetry />
-          </SurfaceCanvas>
+          <FrontierOverlayCanvas id={canvasId} />
         )}
       </div>
     </div>

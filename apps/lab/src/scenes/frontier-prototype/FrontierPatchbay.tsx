@@ -6,7 +6,6 @@ import { useThree } from '@react-three/fiber'
 import * as THREE from 'three'
 import {
   Surface,
-  SurfaceCanvas,
   useSurfaceAnchorSet,
   type SurfaceAnchorSet,
   useSurfaceStatus,
@@ -32,8 +31,7 @@ import {
 } from './frontierPatchbayNodes'
 import { stepCordPlugs, type CordSprings } from './frontierPatchbayLaw'
 import {
-  FrontierCanvasTelemetry,
-  FrontierPixelCamera,
+  FrontierOverlayCanvas,
   retainActiveSurface,
   stageBoxOf,
 } from './frontierStage'
@@ -310,43 +308,6 @@ function PatchbayHardwareChildren({
   )
 }
 
-function PatchbayMeshWithSync({
-  fallbackSize,
-  patches,
-  visible,
-  pluckNonce,
-  pulseRef,
-  reducedMotion,
-}: {
-  readonly fallbackSize: readonly [number, number]
-  readonly patches: readonly PatchView[]
-  readonly visible: boolean
-  readonly pluckNonce: number
-  readonly pulseRef: { readonly current: number }
-  readonly reducedMotion: boolean
-}) {
-  const [w, h] = fallbackSize
-
-  return (
-    <Surface.Mesh
-      alpha="opaque"
-      placement="manual"
-      pointerRoute="relay"
-      renderOrder={1}
-      geometry={<planeGeometry args={[w, h]} />}
-    >
-      <PatchbayHardwareChildren
-        fallbackSize={fallbackSize}
-        patches={patches}
-        visible={visible}
-        pluckNonce={pluckNonce}
-        pulseRef={pulseRef}
-        reducedMotion={reducedMotion}
-      />
-    </Surface.Mesh>
-  )
-}
-
 function PatchbaySceneRig({
   slotRef,
   boardSize,
@@ -407,14 +368,22 @@ function PatchbaySceneRig({
 
   return (
     <group ref={groupRef}>
-      <PatchbayMeshWithSync
-        fallbackSize={boardSize}
-        patches={patches}
-        visible={status.presentation === 'scene'}
-        pluckNonce={pluckNonce}
-        pulseRef={pulseRef}
-        reducedMotion={reducedMotion}
-      />
+      <Surface.Mesh
+        alpha="opaque"
+        placement="manual"
+        pointerRoute="relay"
+        renderOrder={1}
+        geometry={<planeGeometry args={[boardSize[0], boardSize[1]]} />}
+      >
+        <PatchbayHardwareChildren
+          fallbackSize={boardSize}
+          patches={patches}
+          visible={status.presentation === 'scene'}
+          pluckNonce={pluckNonce}
+          pulseRef={pulseRef}
+          reducedMotion={reducedMotion}
+        />
+      </Surface.Mesh>
     </group>
   )
 }
@@ -547,18 +516,7 @@ export function FrontierPatchbay() {
         </div>
 
         {supported && (
-          <SurfaceCanvas
-            softwareRendering="allow"
-            id={canvasId}
-            frameloop="demand"
-            pointerMode="surfaces"
-            gl={{ alpha: true, antialias: true, depth: true }}
-            onCreated={({ gl }) => gl.setClearAlpha(0)}
-            className="frontier-overlay-canvas"
-          >
-            <FrontierPixelCamera />
-            <FrontierCanvasTelemetry />
-          </SurfaceCanvas>
+          <FrontierOverlayCanvas id={canvasId} depth />
         )}
       </div>
     </div>

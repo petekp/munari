@@ -120,6 +120,37 @@ function NavGlyph({ kind }: { readonly kind: NavItem['icon'] }) {
   )
 }
 
+function NavList({
+  items,
+  activeFolder,
+  onSelectFolder,
+}: {
+  readonly items: readonly NavItem[]
+  readonly activeFolder: string
+  readonly onSelectFolder: (folderId: string, linked?: BounceSpecimenId) => void
+}) {
+  return (
+    <ul className="fb-nav-list">
+      {items.map((item) => {
+        const current = item.id === activeFolder
+        return (
+          <li key={item.id}>
+            <button
+              type="button"
+              className="fb-nav-btn"
+              aria-current={current ? 'page' : undefined}
+              onClick={() => onSelectFolder(item.id, item.linkedSpecimen)}
+            >
+              <NavGlyph kind={item.icon} />
+              <span className="fb-nav-label">{item.label}</span>
+            </button>
+          </li>
+        )
+      })}
+    </ul>
+  )
+}
+
 export function BounceNavSidebar({
   supported,
   size,
@@ -146,44 +177,10 @@ export function BounceNavSidebar({
       </div>
 
       <nav className="fb-nav" aria-label="Finder navigation">
-        <ul className="fb-nav-list">
-          {topItems.map((item) => {
-            const current = item.id === activeFolder
-            return (
-              <li key={item.id}>
-                <button
-                  type="button"
-                  className="fb-nav-btn"
-                  aria-current={current ? 'page' : undefined}
-                  onClick={() => onSelectFolder(item.id, item.linkedSpecimen)}
-                >
-                  <NavGlyph kind={item.icon} />
-                  <span className="fb-nav-label">{item.label}</span>
-                </button>
-              </li>
-            )
-          })}
-        </ul>
+        <NavList items={topItems} activeFolder={activeFolder} onSelectFolder={onSelectFolder} />
 
         <div className="fb-nav-heading">Favorites</div>
-        <ul className="fb-nav-list">
-          {favItems.map((item) => {
-            const current = item.id === activeFolder
-            return (
-              <li key={item.id}>
-                <button
-                  type="button"
-                  className="fb-nav-btn"
-                  aria-current={current ? 'page' : undefined}
-                  onClick={() => onSelectFolder(item.id, item.linkedSpecimen)}
-                >
-                  <NavGlyph kind={item.icon} />
-                  <span className="fb-nav-label">{item.label}</span>
-                </button>
-              </li>
-            )
-          })}
-        </ul>
+        <NavList items={favItems} activeFolder={activeFolder} onSelectFolder={onSelectFolder} />
       </nav>
     </div>
   )

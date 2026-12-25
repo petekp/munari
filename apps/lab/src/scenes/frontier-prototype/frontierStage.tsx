@@ -1,12 +1,13 @@
 // Frontier prototype stage — 1:1 CSS-pixel perspective camera,
-// stage boxes, and demand-driven GPU telemetry.
+// stage boxes, the overlay canvas, and demand-driven GPU telemetry.
 //
 // The law: z = 0 matches the canvas's CSS pixel plane (`cameraDistance(height, FOV)`),
 // with `camera.near = 0.1` so `placement="match-dom"` (distance 1.0) never clips.
 
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, type ReactNode } from 'react'
 import { useFrame, useThree } from '@react-three/fiber'
 import * as THREE from 'three'
+import { SurfaceCanvas } from '@petepetrash/munari'
 import { cameraDistance } from '@petepetrash/munari/advanced'
 import type { FrontierTelemetry } from './frontierTelemetry'
 
@@ -83,7 +84,7 @@ export function resetFrontierFrameCounters(): void {
   notifyFrontierHud()
 }
 
-export function FrontierPixelCamera({ maxDpr = 2 }: { readonly maxDpr?: number }) {
+function FrontierPixelCamera({ maxDpr = 2 }: { readonly maxDpr?: number }) {
   // SAFETY: SurfaceCanvas creates a PerspectiveCamera unless `orthographic` is requested.
   const camera = useThree((s) => s.camera) as THREE.PerspectiveCamera
   const size = useThree((s) => s.size)
@@ -117,7 +118,7 @@ export function FrontierPixelCamera({ maxDpr = 2 }: { readonly maxDpr?: number }
   return null
 }
 
-export function FrontierCanvasTelemetry() {
+function FrontierCanvasTelemetry() {
   const gl = useThree((s) => s.gl)
   const stampsRef = useRef<number[]>([])
   const idleTimerRef = useRef<number | null>(null)
@@ -160,4 +161,34 @@ export function FrontierCanvasTelemetry() {
   })
 
   return null
+}
+
+export function FrontierOverlayCanvas({
+  id,
+  className = 'frontier-overlay-canvas',
+  antialias = true,
+  depth = false,
+  children,
+}: {
+  readonly id: string
+  readonly className?: string
+  readonly antialias?: boolean
+  readonly depth?: boolean
+  readonly children?: ReactNode
+}) {
+  return (
+    <SurfaceCanvas
+      softwareRendering="allow"
+      id={id}
+      frameloop="demand"
+      pointerMode="surfaces"
+      gl={{ alpha: true, antialias, depth }}
+      onCreated={({ gl }) => gl.setClearAlpha(0)}
+      className={className}
+    >
+      <FrontierPixelCamera />
+      <FrontierCanvasTelemetry />
+      {children}
+    </SurfaceCanvas>
+  )
 }

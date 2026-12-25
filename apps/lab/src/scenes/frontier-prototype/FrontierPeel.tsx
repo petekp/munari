@@ -19,7 +19,6 @@ import { useThree } from '@react-three/fiber'
 import * as THREE from 'three'
 import {
   Surface,
-  SurfaceCanvas,
   deformSurfaceGeometry,
   useSurfaceNodes,
   useSurfaceStatus,
@@ -36,8 +35,7 @@ import {
   type PeelUniforms,
 } from './frontierPeelNodes'
 import {
-  FrontierCanvasTelemetry,
-  FrontierPixelCamera,
+  FrontierOverlayCanvas,
   retainActiveSurface,
   stageBoxOf,
 } from './frontierStage'
@@ -489,18 +487,7 @@ export function FrontierPeel() {
         </div>
 
         {supported && (
-          <SurfaceCanvas
-            softwareRendering="allow"
-            id={canvasId}
-            frameloop="demand"
-            pointerMode="surfaces"
-            gl={{ alpha: true, antialias: true, depth: true }}
-            onCreated={({ gl }) => gl.setClearAlpha(0)}
-            className="frontier-overlay-canvas"
-          >
-            <FrontierPixelCamera />
-            <FrontierCanvasTelemetry />
-          </SurfaceCanvas>
+          <FrontierOverlayCanvas id={canvasId} depth />
         )}
       </div>
     </div>

@@ -9,7 +9,6 @@ import { useThree } from '@react-three/fiber'
 import * as THREE from 'three'
 import { texture } from 'three/tsl'
 import {
-  SurfaceCanvas,
   useCaptureFrame,
   useElementCapture,
   useCaptureSupport,
@@ -24,8 +23,7 @@ import {
   type PressFinishId,
 } from './frontierLetterpressNodes'
 import {
-  FrontierCanvasTelemetry,
-  FrontierPixelCamera,
+  FrontierOverlayCanvas,
   retainActiveSurface,
   stageBoxOf,
 } from './frontierStage'
@@ -266,17 +264,11 @@ export function FrontierLetterpress() {
         </div>
 
         {supported && (
-          <SurfaceCanvas
-            softwareRendering="allow"
+          <FrontierOverlayCanvas
             id={canvasId}
-            frameloop="demand"
-            pointerMode="surfaces"
-            gl={{ alpha: true, antialias: false, depth: false }}
-            onCreated={({ gl }) => gl.setClearAlpha(0)}
             className="frontier-overlay-canvas frontier-overlay-canvas--passthrough"
+            antialias={false}
           >
-            <FrontierPixelCamera />
-            <FrontierCanvasTelemetry />
             <LetterpressOverlayMesh
               capture={pressCapture}
               sheetRef={sheetRef}
@@ -286,7 +278,7 @@ export function FrontierLetterpress() {
               introSweepRef={introSweepRef}
               wakeRef={wakeRef}
             />
-          </SurfaceCanvas>
+          </FrontierOverlayCanvas>
         )}
 
         <div className="frontier-press-hint m-small">
