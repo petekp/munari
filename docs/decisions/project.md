@@ -52,9 +52,9 @@ The focus and spatial-navigation parts (`FocusScene`, `FocusGroup`, `focusTree`,
 
 <a id="10"></a>
 
-## #10 — `registry/flight-card` is documentation until a second consumer exists
+## #10 — The flight card stays in the lab until a second consumer exists
 
-`registry/flight-card` ships a README. The card's physics and density code stay in `apps/lab/src/scenes/flight` with their tests, because a reusable component needs a second consumer to size it. Its bend shader ships on its own as the material `flight-card`. A claim in a registry README is enforced only when a test in `tests/registry/` reads it.
+The card's physics and density code stay in `apps/lab/src/scenes/flight` with their tests, because a reusable component needs a second consumer to size it. Its bend shader ships on its own as the material `flight-card`. A claim in a registry README is enforced only when a test in `tests/registry/` reads it.
 
 <a id="11"></a>
 

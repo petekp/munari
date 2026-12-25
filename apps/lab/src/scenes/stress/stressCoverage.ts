@@ -137,6 +137,5 @@ export const STRESS_REGISTRY = {
 export const STRESS_REGISTRY_UNCOVERED = {
   'registry/materials: tiltShadow, vignette': 'the lab keeps no copy of either, and the lab imports registry code only through its welded copies',
   'registry/focus-orbit': 'a camera policy built on the public focus API rather than a feature of it; the focus section checks that API, and the Workspace scene runs the rig',
-  'registry/flight-card': 'a README with no code to render',
   'registry/materials: veilBand': 'its vertex stage covers the whole canvas, so in the canvas the stress cells share, a cell drawn after it that draws nothing still reads as drawn; the Veil scene draws it on a canvas of its own',
 } as const satisfies Readonly<Record<string, string>>

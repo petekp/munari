@@ -54,7 +54,7 @@ Changing a rule needs evidence and changes to its tests (#2).
 | <a id="7"></a>[#7](decisions/project.md#7) | The kernel grows only when a consumer needs it, and sets no globals |
 | <a id="8"></a>#8 | Retired: the gesture types moved into Flight (#32) |
 | <a id="9"></a>[#9](decisions/project.md#9) | Focus ships as imported API |
-| <a id="10"></a>[#10](decisions/project.md#10) | `registry/flight-card` is documentation until a second consumer exists |
+| <a id="10"></a>[#10](decisions/project.md#10) | The flight card stays in the lab until a second consumer exists |
 | <a id="11"></a>[#11](decisions/project.md#11) | The published package is staged, with the kernel bundled inside |
 | <a id="12"></a>[#12](decisions/capture.md#12) | The capability check runs before a source is built |
 | <a id="13"></a>[#13](decisions/capture.md#13) | A source adopts an unparented element and returns it on dispose |

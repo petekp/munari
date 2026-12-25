@@ -52,6 +52,8 @@ const displace = tgpu.fn([SurfaceVertexIn], SurfaceVertexOut)((input) => {
     const at = input.uv
     const j = crumpleHash(at.add(seed))
     const lt = std.smoothstep(j * 0.42, 1.0, crush)
+    // Vertices in one cell fold together, so the card creases in chunks. Separate per-vertex
+    // directions look like confetti.
     const gridScale = d.vec2f(6.0, 3.0)
     const cell = std.floor(at.mul(gridScale)).div(gridScale)
     const cellDir = d.vec3f(
@@ -92,6 +94,7 @@ const shade = tgpu.fn([SurfaceFragmentIn], d.vec4f)((ctx) => {
 
   const sl = std.max(std.dot(std.normalize(ctx.localNormal), L), d.f32(1e-4))
   const flexBand = std.pow(sl, d.f32(6.0)) - std.pow(lz, d.f32(6.0))
+  // Multiply the bend's shading in: added light clips on a white card.
   const flexed = glossed.mul(std.min(1.0, flex * flexBand + 1.0))
 
   // Compute screen derivatives outside conditionals so WGSL derivative uniformity holds.

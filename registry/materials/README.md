@@ -1,14 +1,14 @@
-# registry/materials
+# Materials
 
-Ownable TypeGPU materials compiled ahead of time via `munari compile` into
-zero-dependency `*.material.gen.ts` manifests for `@petepetrash/munari/gpu`.
-
-Install any preset into your own project with:
+Material presets for `@petepetrash/munari/gpu`, written in TypeGPU. Add one to your app by
+name:
 
 ```sh
 npx munari init
-npx munari add flight-card foil glass-refract
+npx munari list
+npx munari add foil
 ```
 
-Edit the copied `*.material.ts` source freely and re-run `npx munari compile`
-(or `npx munari check` in CI) to regenerate its static WGSL + DataView packer.
+You get the source, `foil.material.ts`, and the compiled `foil.material.gen.ts` that you
+pass to a Surface. After you edit the source, run `npx munari compile`. The
+[CLI README](https://github.com/petekp/munari/blob/main/packages/cli/README.md) has the rest.

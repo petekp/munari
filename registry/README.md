@@ -1,29 +1,26 @@
-# registry
+# Registry
 
-Copyable scene behavior and implementation notes. Nothing here is published
-to npm. Each entry states which files to copy and which tests pin its behavior.
+Code you copy into your own app and edit. It is not a package you import. The `munari` CLI
+carries a copy and adds an entry to your app:
 
-- **glass/**: a screen-space glass compositor and its shader. Copy the two
-  files listed in its README.
-- **focus-orbit/**: Workspace camera policy and cylindrical layout. Copy all
-  three files; Munari's public focus API still owns focus semantics.
-- **finishes/**: tuned finishes for `Surface.Root`'s `finish`, with a
-  suggested text color for each. Copy `finishes.ts`.
-- **flight-card/**: implementation notes for the Flight scene. A standalone
-  copyable component has not been extracted. Its physics and tests live beside
-  the scene under `apps/lab/src/scenes/flight`.
+```sh
+npm install --save-dev @petepetrash/munari-cli
+npx munari init
+npx munari add glass
+```
 
-Registry code imports `@petepetrash/munari` or `/advanced`, plus the declared
-React/Three peers. `/advanced` exposes supported lower-level renderer and
-evidence mechanisms; it is not a renderer abstraction.
+| Entry | What it is |
+| --- | --- |
+| [`materials/`](materials/README.md) | material presets for `/gpu`, each added by its own name |
+| `behaviors` | springs, and `onFrame` helpers for `/gpu` Surfaces, such as a lift and a pointer tilt |
+| [`finishes`](finishes/README.md) | tuned values for the `finish` prop, with text colors |
+| [`glass`](glass/README.md) | glass panels for the Three.js entry |
+| [`focus-orbit`](focus-orbit/README.md) | a camera rig for `FocusScene` on the Three.js entry |
 
-For DOM-aligned attachments, use `Surface.Anchor` or `useSurfaceAnchorSet`.
-For manual paint-receipt work, each receipt carries its paint's `anchors`, and
-the `/advanced` entry exports `surfaceAnchorSet` to pick a required set from
-one. Their canonical implementation is in the core mapping layer, covered by
-its conformance tests.
+Registry code imports only the published entries of `@petepetrash/munari` and
+`@petepetrash/munari-cli`, their peer dependencies and, in materials, `typegpu`.
 
-Copyable glass, focus-orbit and finishes files stay byte-identical to their lab
-references. `tests/registry/*Pack.test.ts` enforces this; edit both copies in
-the same change. `registry/tsconfig.json` checks the files in the consumer
-compiler configuration.
+## Working on it in this repository
+
+Most files have a twin in `apps/lab` that must stay byte-identical. The tests in
+`tests/registry/` fail when the two differ, so edit both in one change.
