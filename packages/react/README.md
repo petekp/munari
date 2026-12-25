@@ -1,8 +1,5 @@
-# @petepetrash/munari
+# packages/react
 
-The [root README](../../README.md) is the canonical consumer guide for
-`@petepetrash/munari`. The package build copies that exact file into the
-npm artifact, so setup and examples have one source of truth.
-
-Implementation rules for this directory remain in the root
-[AGENTS.md](../../AGENTS.md).
+The source of `@petepetrash/munari`. The build copies the root
+[README](../../README.md) into the npm package, so edit the usage guide there.
+[AGENTS.md](../../AGENTS.md) has the rules for this code.

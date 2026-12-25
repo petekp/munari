@@ -1,40 +1,42 @@
 # @petepetrash/munari-cli
 
-CLI and ahead-of-time TypeGPU-to-WGSL compiler for `@petepetrash/munari/gpu`.
+The `munari` command copies shader presets into your project and compiles your own
+shaders for [`@petepetrash/munari/gpu`](https://github.com/petekp/munari#readme).
 
-Install as a dev dependency alongside `@petepetrash/munari`:
+You write a shader in TypeScript with [TypeGPU](https://docs.swmansion.com/TypeGPU/),
+in a `*.material.ts` file. The compiler writes a `*.material.gen.ts` file beside
+it that holds the finished WGSL, so TypeGPU never reaches your production bundle.
 
 ```sh
 npm install @petepetrash/munari
-npm install -D @petepetrash/munari-cli
+npm install --save-dev @petepetrash/munari-cli
+npx munari init
+npx munari add foil
 ```
 
-`@petepetrash/munari-cli` compiles TypeGPU `*.material.ts` shaders at build time into zero-dependency `*.material.gen.ts` manifests with static WGSL and typed `DataView` uniform packers, keeping TypeGPU out of your production bundle.
+It needs Node 22.18 or later. [SKILL.md](SKILL.md) shows how to write a material.
 
 ## Commands
 
-- `munari init` — create `munari.json` configuring where copied materials and registry helpers live.
-- `munari list [--json]` — list the 14 GPU material presets (`flight-card`, `fisheye-lens`, `foil`, `vignette`, `bleed-glow`, `tilt-shadow`, `glass-refract`, `lacquer-ltc`, `finish-opaque`, `finish-layered`, `finish-transmissive`, `veil-band`, `selection-bead`, `suck-copy`) and registry tools (`finishes`, `behaviors`, `glass`, `focus-orbit`).
-- `munari add <names...> [--dir <path>] [--no-source]` — copy owned `*.material.ts` + compiled `*.material.gen.ts` (or compiled manifests only with `--no-source`) into your project.
-- `munari compile [files...]` — compile TypeGPU `*.material.ts` sources into standalone `*.material.gen.ts` manifests and verify every uniform packer byte-for-byte against `typed-binary`.
-- `munari check [files...] [--deep]` — fast content-hash check (`check`) or full WGSL/uniform bytecode re-verification (`check --deep`). Both fail a material that reads `surfaceLayout.$.tex` other than through `sampleSurface` or a sample whose coordinate is `surfaceTextureUv(uv)`.
-- `munari info [--json]` — inspect compiler ABI, configured paths, and local `*.material.ts` status.
+- `munari init` creates `munari.json`, which says where copied files go.
+- `munari list [--json]` lists the shader presets and the other files you can copy.
+- `munari add <names...> [--dir <path>] [--no-source]` copies presets into your project. `--no-source` copies only the compiled file.
+- `munari compile [files...]` compiles `*.material.ts` files.
+- `munari check [files...] [--deep]` fails when a compiled file is missing, was edited by hand, or does not match its source and compiler version. `--deep` compiles again and compares the result.
+- `munari info [--json]` shows the CLI version, your configured paths and the state of each local material.
 
-With no file arguments, `compile` and `check` search the current folder and its subfolders for `*.material.ts`, as `info` always does. The search always skips `node_modules`. In a Git work tree it also skips what Git ignores. Outside one, or without Git, it skips `dist` and `.git`. A file you name is used even if Git ignores it.
+Without file names, `compile` and `check` search the current folder and its
+subfolders for `*.material.ts`. The search skips `node_modules` and, in a Git
+repository, everything Git ignores. Elsewhere it skips `dist` and `.git`. A file
+you name is always used.
 
-Under strict non-hoisted package managers (`pnpm`), `munari compile` and `munari check --deep` resolve `typegpu` from the CLI automatically; if you edit `*.material.ts` files in TypeScript, either install `typegpu` as a dev dependency for IDE typechecking or add manifests with `--no-source`.
+## TypeScript
 
-## TypeScript requirements
+Keep `"skipLibCheck": true`, because the type declarations of `typegpu` 0.12.12
+have errors of their own. With pnpm, also install `typegpu` as a dev dependency if
+you edit `*.material.ts` files, so the editor can find its types.
 
-To type-check `*.material.ts` files or the authoring helpers with `"skipLibCheck": false`:
+## Imports for materials
 
-- Use TypeScript 5.8 or newer. The published types reference the `esnext.float16` lib, so you don't add it to `lib` yourself.
-- On TypeScript 5.x, install `@webgpu/types` and add it to `compilerOptions.types`.
-- On TypeScript 6 and newer, the `dom` lib supplies the WebGPU types. Leave `@webgpu/types` out, or its declarations clash with `dom`.
-
-`typegpu` 0.12.12 still has 8 errors in its own declarations under this setting ([TypeGPU#3605](https://github.com/software-mansion/TypeGPU/issues/3605)). The fix is merged but not yet released, so keep `"skipLibCheck": true` until it is.
-
-## Authoring helpers
-
-- `@petepetrash/munari-cli/author` — `defineManifestMaterial`, `defineGpuMaterial`, `composeShades`, `surfaceLayout`, `backdropLayout`, `createMaterialUniformLayout`, `createLtcMaterialLayout`, `sampleSurfaceLinear`, `surfaceRadiusMask`, `surfaceCornerMask`, `applyCornerMask`, `srgbEotf`, `srgbOetf`, and LTC softbox helpers.
-- `@petepetrash/munari-cli/finish-author` — shared TypeGPU PBR finish lighting (`finishNeutralToneMap`, studio environment, LTC softbox, and DOM composite helpers).
+- `@petepetrash/munari-cli/author` has `defineGpuMaterial`, `defineManifestMaterial`, and the functions that read the captured HTML and what is drawn behind it.
+- `@petepetrash/munari-cli/finish-author` has the lighting that Munari's own finishes use.

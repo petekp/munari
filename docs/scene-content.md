@@ -35,6 +35,29 @@ additional sources sampled by a material. A manual pointer proxy cannot claim
 those draw receipts. [Knobs](../apps/lab/src/scenes/knobs/Knobs.tsx) and
 [Logo](../apps/lab/src/scenes/logo/Logo.tsx) show coordinated parts and anchors.
 
+## Map a pointer into the scene
+
+The scene's origin is the centre of its canvas. `getCanvasViewport(canvasId)` reads
+where the canvas is on the page now, and `screenToPlane` maps a client point onto a
+plane at the z you give:
+
+```tsx
+import { SurfaceCanvas, getCanvasViewport, screenToPlane } from '@petepetrash/munari'
+import { Vector3 } from 'three'
+
+<SurfaceCanvas id="stage" orthographic camera={{ zoom: 1, position: [0, 0, 500] }} />
+
+function onPointerMove(event: PointerEvent) {
+  const viewport = getCanvasViewport('stage')
+  if (!viewport) return // no canvas with that id, or it has no renderer yet
+  marker.position.copy(screenToPlane(event.clientX, event.clientY, viewport, 0, new Vector3()))
+}
+```
+
+The mapping needs a camera on the z axis that looks down it and shows one world unit
+per CSS pixel at z = 0. An orthographic camera with `zoom: 1` does. A perspective
+camera does at `z = viewport.cameraZ`; R3F's default camera is much closer.
+
 ## Follow a drag on `window` in the capture phase
 
 With `pointerMode="surfaces"`, a press on a Surface mesh belongs to the canvas

@@ -10,23 +10,21 @@
 
 export const AGENT_PROMPT = `Help me set up Munari (\`@petepetrash/munari\`) in this project and build my first working interaction.
 
-1. Inspect the repo first (silently): check \`package.json\`, package manager, React version (\`>= 19\` required), bundler/SSR setup, and whether \`three\` is already installed. If React is \`< 19\` or absent, flag that before installing anything.
-2. Clarify only what's missing: if I already described what I want, proceed directly to setup. Otherwise ask 2–3 short questions:
-   - What UI element or effect I want (e.g., card tilt/lift, glass/foil/physical finish, custom shader, or HTML inside a 3D scene).
-   - Whether I need Safari/Firefox capture now (snapDOM) or prefer Chrome 157+ native HTML-in-canvas with graceful native-HTML fallback.
-3. Choose the smallest matching entry point and explain the trade-off calmly in one line:
-   - Default to \`@petepetrash/munari/gpu\` (~28 kB gzip over React, zero Three.js) for UI shaders, starter presets, finishes, 3D card tilt/lift/bend, cast shadows, and pointer lights.
-   - Use \`@petepetrash/munari\` (root, ~570 kB gzip with Three.js + R3F — easily lazy-loaded per route with \`React.lazy\`, and already paid for if \`three\` is installed) when I want a 3D room/models, OrbitControls, or WebGL 2 fallback.
-   - Stay on \`/gpu\` or the root entry; leave \`@petepetrash/munari/advanced\` for custom renderer integrations.
-4. Install and configure using the project's package manager:
-   - \`/gpu\` path: install \`@petepetrash/munari\` and dev dep \`@petepetrash/munari-cli\` (Node >= 22.18). Run \`npx munari init\`, \`npx munari list\`, and \`npx munari info\`, and read \`node_modules/@petepetrash/munari-cli/SKILL.md\` + \`node_modules/@petepetrash/munari/gpu.d.ts\` before coding. Vendor a starter preset (\`npx munari add <name>\`) or author a \`*.material.ts\` shader and compile it (\`npx munari compile\`).
-   - Three.js path: install \`@petepetrash/munari\`, \`@react-three/fiber\`, \`three@0.186.1\` (exact pin), and \`@types/three\`; read \`node_modules/@petepetrash/munari/index.d.ts\` and \`node_modules/@petepetrash/munari/.agents/skills/munari/SKILL.md\`.
-   - Cross-browser capture (if requested): install \`@zumer/snapdom\` and call \`enableSnapdomCapture()\` from \`@petepetrash/munari/snapdom\` once before mount.
-   - Import \`@petepetrash/munari/style.css\` once.
-5. Wire one real interactive component (or a clean demo route if I prefer a sandbox — always using real Munari \`<SurfaceCanvas>\` + \`<Surface>\`, never CSS approximations):
-   - Give \`SurfaceCanvas\`'s parent and the captured content root explicit sizes, set \`pointerMode="surfaces"\` on overlays, and pair \`:hover\`/\`:active\` CSS with \`[data-hover]\`/\`[data-active]\`. Use \`useCaptureSupport()\` (SSR-safe) to check capture capability. Start gestures that require the scene after \`onPresentationChange\` reports \`'scene'\`.
-   - Rely on Munari's built-in fallbacks instead of manual GPU capability probes: \`<SurfaceCanvas>\` stays on plain DOM on software GPUs by default (\`softwareRendering="page"\`), and animated or \`<video>\` cards can pass \`live liveFallback="page"\` on \`<Surface>\` (\`refresh="live" liveFallback="page"\` on the \`/gpu\` Surface) to stay native when an engine cannot follow live frames (snapDOM) while keeping effects in Chrome HTML-in-canvas.
-   - For scrolling \`/gpu\` content, wrap native headings and material cards together in \`<SurfaceCanvas>\`. If a panel scrolls independently, put that wrapper inside the element with \`overflow: auto\`. Keep the default \`exclusive={true}\` when a scene replaces a page card.
-   - Munari manages which Surfaces keep GPU resources. Load visible videos first. If distant videos delay the renderer, defer their sources and check when each clip first plays as it enters view.
-   - Wrap Three.js routes in \`React.lazy\` unless they are the main landing view.
-6. Verify with the project's typecheck/build (plus \`npx munari check --deep\` for compiled shaders), then summarize what you installed, which entry point you chose, how to preview it, and one easy visual tweak to try next.`
+1. Inspect the repo first: \`package.json\`, the package manager, the React version (19 or later is required), the bundler and SSR setup, and whether \`three\` is already installed. If React is older or absent, tell me before installing anything.
+2. If I already described what I want, go straight to setup. Otherwise ask me 2 or 3 short questions:
+   - Which UI element or effect I want, such as a card that tilts and lifts, a glass or foil finish, a custom shader, or HTML inside a 3D scene.
+   - Whether the effect must run in Safari and Firefox now, which needs snapDOM, or only in Chrome 157 and later. Other browsers then show the same HTML on the page.
+3. Choose the smallest entry point that fits, and explain the trade-off in one line:
+   - Default to \`@petepetrash/munari/gpu\` (about 88 kB gzip with React, plus 48 kB once WebGPU starts, no Three.js) for UI shaders, presets, finishes, card tilt, lift and bend, cast shadows, and pointer lights.
+   - Use \`@petepetrash/munari\` (about 576 kB gzip with React, mostly Three.js) for 3D models, a 3D room, OrbitControls, or a WebGL 2 fallback. Load it with \`React.lazy\` unless it is the main landing view.
+   - Stay on those two; leave \`@petepetrash/munari/advanced\` for custom renderer integrations.
+4. Install with the project's package manager, and import \`@petepetrash/munari/style.css\` once:
+   - \`/gpu\`: install \`@petepetrash/munari\`, and \`@petepetrash/munari-cli\` as a dev dependency (Node 22.18 or later). Read \`node_modules/@petepetrash/munari-cli/SKILL.md\` before coding. Run \`npx munari init\` and \`npx munari list\`, then copy in a preset with \`npx munari add <name>\`, or write a \`*.material.ts\` shader and run \`npx munari compile\`.
+   - Three.js: install \`@petepetrash/munari\`, \`@react-three/fiber\` and \`three@~0.186.1\`, and \`@types/three@~0.186.0\` as a dev dependency. Read \`node_modules/@petepetrash/munari/.agents/skills/munari/SKILL.md\` before coding.
+   - snapDOM, if I asked for Safari or Firefox: install \`@zumer/snapdom\` and call \`enableSnapdomCapture()\` from \`@petepetrash/munari/snapdom\` once, before the first Surface mounts.
+5. Wire up one real component, or a demo route if I prefer. Use \`<SurfaceCanvas>\` and \`<Surface>\`, never a CSS imitation:
+   - Give the parent of \`SurfaceCanvas\` and the root of the captured content explicit sizes. Set \`pointerMode="surfaces"\` on a canvas that overlays the page. Pair each \`:hover\` and \`:active\` rule with \`[data-hover]\` and \`[data-active]\`.
+   - Rely on the built-in fallbacks instead of probing the GPU. The content stays on the page when the browser cannot capture it or has only a software GPU. For animated or \`<video>\` content, pass \`live liveFallback="page"\` (\`refresh="live" liveFallback="page"\` on \`/gpu\`), which keeps it on the page under snapDOM.
+   - Start a gesture that needs the scene only after \`onPresentationChange\` reports \`'scene'\`.
+   - For scrolling \`/gpu\` content, wrap the headings and the cards together in \`<SurfaceCanvas>\`. If a panel scrolls on its own, put that wrapper inside the element with \`overflow: auto\`.
+6. Run the project's typecheck and build, and \`npx munari check --deep\` if you compiled shaders. Then tell me what you installed, which entry point you chose, how to preview it, and one easy visual change to try next.`

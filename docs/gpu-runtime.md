@@ -1,7 +1,7 @@
 # The `/gpu` runtime
 
 `@petepetrash/munari/gpu` draws Surfaces with WebGPU directly, without Three.js.
-Install it as the [README](../README.md#zero-three-webgpu-gpu--petepetrashmunari-cli) shows.
+Install it as the [README](../README.md#install) shows.
 
 Use `@petepetrash/munari/gpu` when your effects live on a WebGPU overlay
 without a Three.js scene graph:
@@ -14,6 +14,11 @@ import '@petepetrash/munari/style.css'
 
 For a scrolling panel, put `<SurfaceCanvas>` inside the element with `overflow: auto`
 and wrap the headings and material cards together.
+
+The canvas covers the viewport and `overscan` px around it, 320 by default. A
+Surface that follows its page slot gets its GPU resources within 640 px of the
+viewport and gives them up beyond 960 px. `overscan={-1}` turns both off
+([decision #86](decisions/canvas-frames.md#86)).
 
 `SurfaceCanvas.onReady` reports renderer startup. Use `Surface.onPresentationChange`
 to observe a handoff. `Surface.onStatusChange` also reports why a requested
