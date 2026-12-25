@@ -34,7 +34,8 @@ import {
   type GpuRenderer,
 } from './webgpu'
 import type { SurfacePose } from './surfaceDom'
-import { frameBindGroups } from './gpuGeometry'
+import { frameBindGroups, PREMULTIPLIED_BLEND } from './gpuGeometry'
+import { PLANE_VERTEX_BUFFERS } from './surfacePlane'
 import { lazyModule } from '../lib/lazyModule'
 import { GPU_BUFFER_USAGE_COPY_DST, GPU_BUFFER_USAGE_UNIFORM, GPU_COLOR_WRITE_ALL } from './gpuConstants'
 
@@ -304,10 +305,7 @@ export function createGpuSurfaceShadow(
         vertex: {
           module,
           entryPoint: 'vsMain',
-          buffers: [
-            { arrayStride: 12, attributes: [{ shaderLocation: 0, offset: 0, format: 'float32x3' }] },
-            { arrayStride: 8, attributes: [{ shaderLocation: 1, offset: 0, format: 'float32x2' }] },
-          ],
+          buffers: [...PLANE_VERTEX_BUFFERS],
         },
         fragment: {
           module,
@@ -316,10 +314,7 @@ export function createGpuSurfaceShadow(
             {
               format: renderer.format,
               writeMask: GPU_COLOR_WRITE_ALL,
-              blend: {
-                color: { srcFactor: 'one', dstFactor: 'one-minus-src-alpha', operation: 'add' },
-                alpha: { srcFactor: 'one', dstFactor: 'one-minus-src-alpha', operation: 'add' },
-              },
+              blend: PREMULTIPLIED_BLEND,
             },
           ],
         },

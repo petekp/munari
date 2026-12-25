@@ -28,6 +28,7 @@ import { ALPHA_DISCARD_FLOOR } from '@munari/core'
 import {
   DEFAULT_UNLIT_SURFACE_WGSL,
   frameBindGroups,
+  PREMULTIPLIED_BLEND,
   type GpuRenderer,
 } from './gpuGeometry'
 import type { GpuDrawItem, GpuMaterial, SurfaceVertexStage } from './gpuDrawTypes'
@@ -64,10 +65,6 @@ fn fsPad(@location(0) uv: vec2f) -> @location(0) vec4f {
 `
 
 const TERMS_BYTES = 32
-const BLEND: GPUBlendState = {
-  color: { srcFactor: 'one', dstFactor: 'one-minus-src-alpha', operation: 'add' },
-  alpha: { srcFactor: 'one', dstFactor: 'one-minus-src-alpha', operation: 'add' },
-}
 
 interface PadDevice {
   readonly module: GPUShaderModule
@@ -133,7 +130,7 @@ export function createSurfacePad(renderer: GpuRenderer, settled: () => void): Su
     const make = (colorWrite: boolean) =>
       stage.pipeline(
         layout,
-        { module, entryPoint: 'fsPad', targets: [{ format: renderer.format, writeMask: colorWrite ? GPU_COLOR_WRITE_ALL : 0, blend: BLEND }] },
+        { module, entryPoint: 'fsPad', targets: [{ format: renderer.format, writeMask: colorWrite ? GPU_COLOR_WRITE_ALL : 0, blend: PREMULTIPLIED_BLEND }] },
         colorWrite,
         `munari-surface-pad-${colorWrite ? 'color' : 'warm'}`,
       )

@@ -40,7 +40,8 @@ import {
 import { GPU_BUFFER_USAGE_COPY_DST, GPU_BUFFER_USAGE_UNIFORM, GPU_COLOR_WRITE_ALL, GPU_SHADER_STAGE_FRAGMENT, GPU_TEXTURE_USAGE_RENDER_ATTACHMENT, GPU_TEXTURE_USAGE_TEXTURE_BINDING } from './gpuConstants'
 import { createUniformWriter } from './gpuUniformWriter'
 import { buildPlanarShadowMatrix, computeCropBounds, writeOrthoZeroToOne } from './surfaceSilhouetteProjection'
-import { bindExtraAttributes, extraAttributesFit, type ExtraAttribute } from './surfacePlane'
+import { frameBindGroups, PREMULTIPLIED_BLEND } from './gpuGeometry'
+import { bindExtraAttributes, extraAttributesFit, PLANE_VERTEX_BUFFERS, type ExtraAttribute } from './surfacePlane'
 
 const MASK_SIZE = 128
 
@@ -94,11 +95,11 @@ function createKeptMask() {
   }
 }
 
-
 /** The extra attributes the card's own vertex stage reads in the mask: none for the fallback mask. */
 function maskExtraAttributes(cardMaterial: GpuMaterial): readonly ExtraAttribute[] | undefined {
   return shaderShadowMask(cardMaterial) ? cardMaterial.extraAttributes : undefined
 }
+
 export function createSilhouetteShadow(renderer: GpuRenderer, invalidate: () => void = () => {}): SilhouetteShadowHandle {
   const { device } = renderer
   let disposed = false
@@ -156,16 +157,6 @@ export function createSilhouetteShadow(renderer: GpuRenderer, invalidate: () => 
     layout: renderer.customBindGroupLayout,
     entries: [{ binding: 0, resource: { buffer: compUniformBuf } }],
   })
-  const createCompositeSurfaceGroup = (frameBuffer: GPUBuffer) => device.createBindGroup({
-    layout: renderer.surfaceBindGroupLayout,
-    entries: [
-      { binding: 0, resource: { buffer: frameBuffer, size: FRAME_UNIFORM_BYTES } },
-      { binding: 1, resource: linearSamp },
-      { binding: 2, resource: viewA },
-    ],
-  })
-  let compFrameBuffer = renderer.frameUniformBuffer
-  let compSurfaceGroup = createCompositeSurfaceGroup(compFrameBuffer)
   const compExtras = [compCustomGroup] as const
 
   let cachedMaskBg: GPUBindGroup | null = null
@@ -176,123 +167,82 @@ export function createSilhouetteShadow(renderer: GpuRenderer, invalidate: () => 
   const planarMat = new Float32Array(16)
   const orthoMat = new Float32Array(16)
   const planarWorld = new Float32Array(16)
+  const maskMvp = new Float32Array(16)
   const compColor = createUniformWriter(device, compUniformBuf, new Float32Array(4))
   const blurH = createUniformWriter(device, blurHUniformBuf, new Float32Array([1, 0, 0, 0]))
   const blurV = createUniformWriter(device, blurVUniformBuf, new Float32Array([0, 1, 0, 0]))
   const compBox = [NaN, NaN, NaN, NaN]
   const shadowWorld = mat4Identity()
 
-  const ensureFallbackMaskPipe = (): GPURenderPipeline | null => {
-    if (fallbackMaskPipe) return fallbackMaskPipe
-    if (fallbackRequested || failed) return null
-    fallbackRequested = true
+  const requestPipeline = (
+    key: string,
+    describe: () => GPURenderPipelineDescriptor,
+    keep: (pipeline: GPURenderPipeline) => void,
+  ) => {
     void renderer
-      .getOrCreatePipelines('munari:silhouette-fallback-mask', async () => {
-        const vMod = device.createShaderModule({ label: 'munari-mask-fallback-vert', code: SHADOW_MASK_FALLBACK_VERT_WGSL })
-        const fMod = device.createShaderModule({ label: 'munari-mask-fallback-frag', code: SHADOW_MASK_FRAG_WGSL })
-        const pipe = await device.createRenderPipelineAsync({
-          label: 'munari-silhouette-fallback-mask',
-          layout: device.createPipelineLayout({ bindGroupLayouts: [renderer.surfaceBindGroupLayout] }),
-          vertex: {
-            module: vMod,
-            entryPoint: 'vsShadowMask',
-            buffers: [
-              { arrayStride: 12, attributes: [{ shaderLocation: 0, offset: 0, format: 'float32x3' }] },
-              { arrayStride: 8, attributes: [{ shaderLocation: 1, offset: 0, format: 'float32x2' }] },
-            ],
-          },
-          fragment: { module: fMod, entryPoint: 'fsShadowMask', targets: [SHADOW_MASK_TARGET] },
-          primitive: { topology: 'triangle-list', cullMode: 'none' },
-        })
+      .getOrCreatePipelines(key, async () => {
+        const pipe = await device.createRenderPipelineAsync(describe())
         return { color: pipe, warm: pipe }
       })
       .then(
-        (p) => {
-          if (!disposed) {
-            fallbackMaskPipe = p.color
-            invalidate()
-          }
+        ({ color }) => {
+          if (disposed) return
+          keep(color)
+          invalidate()
         },
         () => {
           failed = true
           if (!disposed) invalidate()
         },
       )
+  }
+
+  const ensureFallbackMaskPipe = (): GPURenderPipeline | null => {
+    if (fallbackMaskPipe) return fallbackMaskPipe
+    if (fallbackRequested || failed) return null
+    fallbackRequested = true
+    requestPipeline('munari:silhouette-fallback-mask', () => {
+      const vMod = device.createShaderModule({ label: 'munari-mask-fallback-vert', code: SHADOW_MASK_FALLBACK_VERT_WGSL })
+      const fMod = device.createShaderModule({ label: 'munari-mask-fallback-frag', code: SHADOW_MASK_FRAG_WGSL })
+      return {
+        label: 'munari-silhouette-fallback-mask',
+        layout: device.createPipelineLayout({ bindGroupLayouts: [renderer.surfaceBindGroupLayout] }),
+        vertex: { module: vMod, entryPoint: 'vsShadowMask', buffers: [...PLANE_VERTEX_BUFFERS] },
+        fragment: { module: fMod, entryPoint: 'fsShadowMask', targets: [SHADOW_MASK_TARGET] },
+        primitive: { topology: 'triangle-list', cullMode: 'none' },
+      }
+    }, (pipeline) => { fallbackMaskPipe = pipeline })
     return null
   }
 
-  void renderer
-    .getOrCreatePipelines('munari:silhouette-blur', async () => {
-      const mod = device.createShaderModule({ label: 'munari-silhouette-blur', code: BLUR_WGSL })
-      const pipe = await device.createRenderPipelineAsync({
-        label: 'munari-silhouette-blur',
-        layout: device.createPipelineLayout({ bindGroupLayouts: [blurLayout] }),
-        vertex: { module: mod, entryPoint: 'vsBlur' },
-        fragment: { module: mod, entryPoint: 'fsBlur', targets: [{ format: 'r8unorm' }] },
-        primitive: { topology: 'triangle-list', cullMode: 'none' },
-      })
-      return { color: pipe, warm: pipe }
-    })
-    .then(
-      (p) => {
-        if (!disposed) {
-          blurPipe = p.color
-          invalidate()
-        }
-      },
-      () => {
-        failed = true
-        if (!disposed) invalidate()
-      },
-    )
+  requestPipeline('munari:silhouette-blur', () => {
+    const mod = device.createShaderModule({ label: 'munari-silhouette-blur', code: BLUR_WGSL })
+    return {
+      label: 'munari-silhouette-blur',
+      layout: device.createPipelineLayout({ bindGroupLayouts: [blurLayout] }),
+      vertex: { module: mod, entryPoint: 'vsBlur' },
+      fragment: { module: mod, entryPoint: 'fsBlur', targets: [{ format: 'r8unorm' }] },
+      primitive: { topology: 'triangle-list', cullMode: 'none' },
+    }
+  }, (pipeline) => { blurPipe = pipeline })
 
-  void renderer
-    .getOrCreatePipelines('munari:silhouette-comp', async () => {
-      const mod = device.createShaderModule({ label: 'munari-silhouette-comp', code: COMPOSITE_WGSL })
-      const pipe = await device.createRenderPipelineAsync({
-        label: 'munari-silhouette-comp',
-        layout: device.createPipelineLayout({
-          bindGroupLayouts: [renderer.surfaceBindGroupLayout, renderer.customBindGroupLayout],
-        }),
-        vertex: {
-          module: mod,
-          entryPoint: 'vsComp',
-          buffers: [
-            { arrayStride: 12, attributes: [{ shaderLocation: 0, offset: 0, format: 'float32x3' }] },
-            { arrayStride: 8, attributes: [{ shaderLocation: 1, offset: 0, format: 'float32x2' }] },
-          ],
-        },
-        fragment: {
-          module: mod,
-          entryPoint: 'fsComp',
-          targets: [
-            {
-              format: renderer.format,
-              writeMask: GPU_COLOR_WRITE_ALL,
-              blend: {
-                color: { srcFactor: 'one', dstFactor: 'one-minus-src-alpha', operation: 'add' },
-                alpha: { srcFactor: 'one', dstFactor: 'one-minus-src-alpha', operation: 'add' },
-              },
-            },
-          ],
-        },
-        primitive: { topology: 'triangle-list', cullMode: 'none' },
-        depthStencil: { format: 'depth24plus', depthWriteEnabled: false, depthCompare: 'less-equal' },
-      })
-      return { color: pipe, warm: pipe }
-    })
-    .then(
-      (p) => {
-        if (!disposed) {
-          compPipe = p.color
-          invalidate()
-        }
+  requestPipeline('munari:silhouette-comp', () => {
+    const mod = device.createShaderModule({ label: 'munari-silhouette-comp', code: COMPOSITE_WGSL })
+    return {
+      label: 'munari-silhouette-comp',
+      layout: device.createPipelineLayout({
+        bindGroupLayouts: [renderer.surfaceBindGroupLayout, renderer.customBindGroupLayout],
+      }),
+      vertex: { module: mod, entryPoint: 'vsComp', buffers: [...PLANE_VERTEX_BUFFERS] },
+      fragment: {
+        module: mod,
+        entryPoint: 'fsComp',
+        targets: [{ format: renderer.format, writeMask: GPU_COLOR_WRITE_ALL, blend: PREMULTIPLIED_BLEND }],
       },
-      () => {
-        failed = true
-        if (!disposed) invalidate()
-      },
-    )
+      primitive: { topology: 'triangle-list', cullMode: 'none' },
+      depthStencil: { format: 'depth24plus', depthWriteEnabled: false, depthCompare: 'less-equal' },
+    }
+  }, (pipeline) => { compPipe = pipeline })
 
   const compMaterial: GpuMaterial = {
     ready: Promise.resolve(),
@@ -301,14 +251,7 @@ export function createSilhouetteShadow(renderer: GpuRenderer, invalidate: () => 
     needsBackdrop: false,
     writeCustomUniforms() {},
     updateFrameUniforms() {},
-    ensureBindGroup() {
-      const frameBuffer = renderer.frameUniformBuffer
-      if (compFrameBuffer !== frameBuffer) {
-        compSurfaceGroup = createCompositeSurfaceGroup(frameBuffer)
-        compFrameBuffer = frameBuffer
-      }
-      return compSurfaceGroup
-    },
+    ensureBindGroup: frameBindGroups(renderer),
     extraBindGroups: () => compExtras,
     pipelineFor: (cw) => (cw ? compPipe : null),
     dispose() {},
@@ -342,7 +285,7 @@ export function createSilhouetteShadow(renderer: GpuRenderer, invalidate: () => 
       buildPlanarShadowMatrix(params.light, planarMat)
       writeOrthoZeroToOne(minX, maxX, minY, maxY, orthoMat)
       mat4Multiply(planarMat, params.worldMat, planarWorld)
-      const maskMvp = mat4Multiply(orthoMat, planarWorld)
+      mat4Multiply(orthoMat, planarWorld, maskMvp)
 
       maskFrameData.fill(0)
       maskFrameData.set(maskMvp, 0)

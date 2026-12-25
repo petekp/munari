@@ -45,6 +45,7 @@ import {
   createGpuSurfaceTexture,
   DEFAULT_UNLIT_SURFACE_WGSL,
   frameBindGroups,
+  PREMULTIPLIED_BLEND,
   type GpuRenderer,
   type GpuSurfaceTexture,
 } from './gpuGeometry'
@@ -82,10 +83,6 @@ fn fsShadowApart(@location(0) uv: vec2f) -> @location(0) vec4f {
 
 const TERMS_BYTES = 32
 const PIPELINE_KEY_PREFIX = 'shadow-apart'
-const BLEND: GPUBlendState = {
-  color: { srcFactor: 'one', dstFactor: 'one-minus-src-alpha', operation: 'add' },
-  alpha: { srcFactor: 'one', dstFactor: 'one-minus-src-alpha', operation: 'add' },
-}
 
 interface ShadowApartDevice {
   readonly module: GPUShaderModule
@@ -152,7 +149,7 @@ function createShadowApartMaterial(renderer: GpuRenderer): ShadowApartMaterial {
           label: `munari-shadow-apart-${colorWrite ? 'color' : 'warm'}`,
           layout,
           vertex,
-          fragment: { module, entryPoint: 'fsShadowApart', targets: [{ format, writeMask: colorWrite ? GPU_COLOR_WRITE_ALL : 0, blend: BLEND }] },
+          fragment: { module, entryPoint: 'fsShadowApart', targets: [{ format, writeMask: colorWrite ? GPU_COLOR_WRITE_ALL : 0, blend: PREMULTIPLIED_BLEND }] },
           primitive: { topology: 'triangle-list', cullMode: manifest.cullMode },
         })
       const [color, warm] = await Promise.all([make(true), make(false)])

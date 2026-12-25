@@ -18,6 +18,7 @@ import {
   isSurfaceLight,
   type SurfaceLighting,
 } from '../primitives/surface/surfaceLight'
+import { FRAME_UNIFORMS_WGSL } from './surfaceFrameWgsl'
 import { SURFACE_RADIUS_MASK_WGSL } from './surfaceRadiusWgsl'
 import type { SurfaceContentBox } from '../primitives/surface/surfaceContentBoxes'
 import { GPU_TEXTURE_USAGE_COPY_DST, GPU_TEXTURE_USAGE_RENDER_ATTACHMENT, GPU_TEXTURE_USAGE_TEXTURE_BINDING } from './gpuConstants'
@@ -26,6 +27,12 @@ import { GPU_TEXTURE_USAGE_COPY_DST, GPU_TEXTURE_USAGE_RENDER_ATTACHMENT, GPU_TE
 // 272 B, so one ring stride is 512 B.
 export const FRAME_UNIFORM_BYTES = 272
 export const FRAME_KEY_BRIGHTNESS = 7
+
+/** Premultiplied source over the page: the blend of every draw that lands Surface or shadow color (decisions.md #5). */
+export const PREMULTIPLIED_BLEND: GPUBlendState = {
+  color: { srcFactor: 'one', dstFactor: 'one-minus-src-alpha', operation: 'add' },
+  alpha: { srcFactor: 'one', dstFactor: 'one-minus-src-alpha', operation: 'add' },
+}
 
 /** The canvas each renderer draws. `createGpuRenderer` fills it. */
 export const rendererCanvases = new WeakMap<GpuRenderer, HTMLCanvasElement>()
@@ -169,24 +176,7 @@ fn applyCornerMask(color: vec4f, mask: f32) -> vec4f {
 
 export const DEFAULT_UNLIT_SURFACE_WGSL =
   SURFACE_WGSL_COMMON +
-  /* wgsl */ `
-struct FrameUniforms {
-  mvp: mat4x4f,
-  modelWorld: mat4x4f,
-  size: vec2f,
-  viewport: vec2f,
-  radii: vec4f,
-  camera: vec4f,
-  keyPos: vec4f,
-  keySize: vec4f,
-  rimDir: vec4f,
-  uvRect: vec4f,
-  // x: 1 while deformed. y: 1 where the capture carries its rounded corners in alpha.
-  // zw: the box's share of the texture (GpuDrawItem.surfaceShare).
-  _r1: vec4f,
-  paintOrigin: vec4f,
-};
-
+  /* wgsl */ `${FRAME_UNIFORMS_WGSL}
 @group(0) @binding(0) var<uniform> frame: FrameUniforms;
 @group(0) @binding(1) var samp: sampler;
 @group(0) @binding(2) var tex: texture_2d<f32>;

@@ -144,6 +144,12 @@ export function bindExtraAttributes(
   for (const { location } of attributes) pass.setVertexBuffer(buffer++, geometry.extraBuffers.get(location - 2) ?? null)
 }
 
+/** The vertex buffers `createPlaneGeometry` fills: position at `@location(0)`, uv at `@location(1)`. */
+export const PLANE_VERTEX_BUFFERS: readonly GPUVertexBufferLayout[] = [
+  { arrayStride: 12, attributes: [{ shaderLocation: 0, offset: 0, format: 'float32x3' }] },
+  { arrayStride: 8, attributes: [{ shaderLocation: 1, offset: 0, format: 'float32x2' }] },
+]
+
 export function createPlaneGeometry(
   device: GPUDevice,
   width: number,

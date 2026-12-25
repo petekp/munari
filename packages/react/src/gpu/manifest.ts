@@ -21,7 +21,7 @@ import {
   type StaticTexturePayload,
 } from './webgpu'
 import type { SurfaceVertexStage } from './gpuDrawTypes'
-import { frameBindGroups } from './gpuGeometry'
+import { frameBindGroups, PREMULTIPLIED_BLEND } from './gpuGeometry'
 import { attributesKey, manifestVertexLayout } from './manifestVertexLayout'
 import { GPU_BUFFER_USAGE_COPY_DST, GPU_BUFFER_USAGE_UNIFORM, GPU_COLOR_WRITE_ALL } from './gpuConstants'
 
@@ -253,10 +253,7 @@ export function compileManifestPipelines<TValues>(
           {
             format,
             writeMask: colorWrite ? GPU_COLOR_WRITE_ALL : 0,
-            blend: {
-              color: { srcFactor: 'one', dstFactor: 'one-minus-src-alpha', operation: 'add' },
-              alpha: { srcFactor: 'one', dstFactor: 'one-minus-src-alpha', operation: 'add' },
-            },
+            blend: PREMULTIPLIED_BLEND,
           },
         ]
         const fragment: GPUFragmentState = manifest.fragmentEntry

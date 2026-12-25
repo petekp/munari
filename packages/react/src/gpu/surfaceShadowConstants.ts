@@ -3,6 +3,7 @@
 
 import { ALPHA_DISCARD_FLOOR } from '@munari/core'
 import type { GpuMaterial, ShadowMaskDraw } from './gpuDrawTypes'
+import { FRAME_UNIFORMS_WGSL } from './surfaceFrameWgsl'
 import { SURFACE_RADIUS_MASK_WGSL } from './surfaceRadiusWgsl'
 
 export const SHADOW_Z = -0.5
@@ -16,22 +17,6 @@ export const SHADOW_UNIFORM_BYTES = 208
 export function shaderShadowMask(material: GpuMaterial | null | undefined): ShadowMaskDraw | undefined {
   return material?.deformsVertices ? material.shadowMask : undefined
 }
-
-export const FRAME_UNIFORMS_WGSL = /* wgsl */ `
-struct FrameUniforms {
-  mvp: mat4x4f,
-  modelWorld: mat4x4f,
-  size: vec2f,
-  viewport: vec2f,
-  radii: vec4f,
-  camera: vec4f,
-  keyPos: vec4f,
-  keySize: vec4f,
-  rimDir: vec4f,
-  uvRect: vec4f,
-  _r1: vec4f,
-};
-`
 
 // The silhouette mask is the union of the card's coverage: each texel keeps the
 // largest. Written without a blend, the last fragment won, so where a crumpled
