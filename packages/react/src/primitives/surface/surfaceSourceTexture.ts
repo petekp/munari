@@ -18,8 +18,10 @@ import type { DomPaintReceipt } from '@munari/core'
 // (≤0.5) keep mipmaps, because there a panel is small or oblique and
 // anisotropy needs a chain to select from. A PINNED tier oversupplies at
 // range by construction, so it always gets one.
+export const keepsMipmaps = (tier: number, pinned: boolean): boolean => pinned || tier <= 0.5
+
 export function applyFilterPolicy(tex: THREE.Texture, tier: number, pinned: boolean) {
-  const mips = pinned || tier <= 0.5
+  const mips = keepsMipmaps(tier, pinned)
   if (tex.generateMipmaps !== mips) {
     tex.generateMipmaps = mips
     tex.minFilter = mips ? THREE.LinearMipmapLinearFilter : THREE.LinearFilter

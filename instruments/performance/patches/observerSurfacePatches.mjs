@@ -225,13 +225,13 @@ function hostSpace(...args: Parameters<typeof measuredHostSpace>) {
       },
       { marker: 'source.dispose()', replacement: 'window.__munariPerf.sources.delete(source.sourceId); source.dispose()' },
       {
-        marker: 'const unsubscribePaint = source.subscribePaint((receipt) => onPainted?.(receipt))',
+        marker: 'const pad = createSourcePad(source,',
         replacement: `window.__munariPerf.sources.set(source.sourceId, {source,texture:()=>texture,uploadedRead:()=>uploadedPaint?.read??-1});
   window.__munariPerf.paintStats = paintStats;
-  const unsubscribePaint = source.subscribePaint((receipt) => {
+  source.subscribePaint((receipt) => {
     window.__munariPerf.record('capture', {sourceId:source.sourceId,read:receipt.read,generation:receipt.frame.generation,width:receipt.storeSize[0],height:receipt.storeSize[1],changesDuringPaint:receipt.changesDuringPaint});
-    onPainted?.(receipt);
-  })`,
+  });
+  const pad = createSourcePad(source,`,
       },
     ],
   },

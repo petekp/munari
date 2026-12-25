@@ -46,7 +46,7 @@ import { boxUvRect, createContentBoxHistory, type SurfaceContentBox } from './su
 import type { SurfaceFinish } from './surfaceFinish'
 import { adoptPicture, leavePicture, type TextureAllocation } from './surfaceLeftPicture'
 import { createSourcePad } from './surfaceSourcePad'
-import { applyFilterPolicy, createDomSurfaceTexture } from './surfaceSourceTexture'
+import { applyFilterPolicy, createDomSurfaceTexture, keepsMipmaps } from './surfaceSourceTexture'
 
 export { paintFillsStore } from './surfaceSourceTexture'
 
@@ -100,7 +100,6 @@ export interface SurfaceSourceOptions {
   live?: boolean
   pixelRatio: number
   onError(error: Error): void
-  onPainted?(receipt: DomPaintReceipt): void
   onChrome?(chrome: SurfaceChrome): void
   /** The authored content root whose radius and shadows describe the surface. */
   chromeElement?(): HTMLElement
@@ -157,12 +156,7 @@ export function createSurfaceSourceRuntime(
 ): SurfaceSourceRuntime {
   let { size, resolution } = options
   let {pixelRatio}=options
-  const { label, content, live = false, onError, onPainted, onUploaded, onChrome, chromeElement, drawsPad } = options
-
-  const ladderFor = (r: SurfaceResolution, w: number, h: number) => {
-    const ladder = Array.isArray(r) ? tiersInRange(DEFAULT_TIERS, r[0], r[1]) : DEFAULT_TIERS
-    return clampTiers(ladder, w, h)
-  }
+  const { label, content, live = false, onError, onUploaded, onChrome, chromeElement, drawsPad } = options
 
   // `'max'` and fixed numbers resolve to a single pinned scale; null means
   // dynamic. A number is clamped to the long-edge guard — with a warning,
@@ -189,7 +183,7 @@ export function createSurfaceSourceRuntime(
 
   // With no presenter asking, 'auto' is the exact device scale (decisions.md #44).
   const unaskedScale = () =>
-    resolution === 'auto' ? clampScale(pixelRatio, size[0], size[1]) : seedTier(ladderFor(resolution, size[0], size[1]), pixelRatio)
+    resolution === 'auto' ? clampScale(pixelRatio, size[0], size[1]) : seedTier(surfaceTierLadder(resolution, size[0], size[1]), pixelRatio)
 
   const source = createDomTextureSource(content, size[0], size[1], {
     label,
@@ -223,8 +217,6 @@ export function createSurfaceSourceRuntime(
   let uploadedRetouches = -1
   let pendingUploadPaint: DomPaintReceipt | null = null
   let uploadedPaint: DomPaintReceipt | null = null
-  let pendingUploadReadAt: number | null = null
-  let uploadedReadAt: number | null = null
   // The placement of the pixels the texture holds or is about to receive,
   // taken when an upload is armed: the store can change before that upload.
   let shownPlacement: PaintPlacement = source.paintPlacement()
@@ -235,12 +227,9 @@ export function createSurfaceSourceRuntime(
 
   texture.onUpdate = () => {
     uploadedPaint = pendingUploadPaint
-    uploadedReadAt = pendingUploadReadAt
     uploadedRetouches = armedRetouches
     onUploaded?.()
   }
-
-  const unsubscribePaint = source.subscribePaint((receipt) => onPainted?.(receipt))
 
   const pad = createSourcePad(source, { chromeElement, drawsPad, onChrome, uploaded: () => anyUpload, uploadedRead: () => uploadedPaint?.read ?? -1 })
   let chromeDue = false
@@ -253,7 +242,7 @@ export function createSurfaceSourceRuntime(
     // upload. Invalidate storage at that mutation too: waiting for the next
     // frame rejects a growing upload and leaves old pixels on screen (decision #48).
     const store = { width: source.canvas.width, height: source.canvas.height }
-    const mips = pinned !== null || source.scale() <= 0.5
+    const mips = keepsMipmaps(source.scale(), pinned !== null)
     if (!alloc) {
       alloc = { ...store, mips }
     } else if (uploadNeedsRealloc(alloc, store) || alloc.mips !== mips) {
@@ -263,7 +252,6 @@ export function createSurfaceSourceRuntime(
       // The capture carries its previous complete raster across a resize.
       // Upload that carried image even if auto paint was otherwise idle.
       pendingUploadPaint = source.currentPaint()
-      pendingUploadReadAt = source.currentPaint()?.readAt ?? null
       shownPlacement = source.paintPlacement()
       armedRetouches = retouchCount()
       if (source.painted()) texture.source.dataReady = true
@@ -281,20 +269,17 @@ export function createSurfaceSourceRuntime(
   // next microtask; the first frame() publishes the chrome.
   pad.refresh()
 
-  const upload = (shownReadAt: number | null) => {
+  const uploadPaint = () => {
     if (!source.painted() || !texture) return
     shownPlacement = source.paintPlacement()
     pendingUploadPaint = source.currentPaint()
     armedRetouches = retouchCount()
     syncStorage()
-    pendingUploadReadAt = shownReadAt
     texture.source.dataReady = true
     texture.needsUpdate = true
     anyUpload = true
     carrying = false
   }
-
-  const uploadPaint = () => upload(source.currentPaint()?.readAt ?? null)
 
   const applyTier = () => {
     if (pinned !== null) {
@@ -304,7 +289,7 @@ export function createSurfaceSourceRuntime(
     }
     let x=0,y=0
     for(const proposal of proposals.values()){x=Math.max(x,proposal[0]);y=Math.max(y,proposal[1])}
-    const ladder=ladderFor(resolution,size[0],size[1])
+    const ladder=surfaceTierLadder(resolution,size[0],size[1])
     if(!proposals.size)x=y=unaskedScale()
     if(Array.isArray(resolution)){
       x=Math.min(ladder[ladder.length-1]!,Math.max(ladder[0]!,x))
@@ -322,7 +307,7 @@ export function createSurfaceSourceRuntime(
     uploadedPaint: () => uploadedPaint,
     uploadedGeneration: () => uploadedPaint?.frame.generation ?? -1,
     uploadedRead: () => uploadedPaint?.read ?? -1,
-    uploadedReadAt: () => uploadedReadAt,
+    uploadedReadAt: () => uploadedPaint?.readAt ?? null,
     nextRead: () => source.nextRead(),
     currentPaint: () => source.currentPaint(),
     repaint: (options) => source.repaint(options),
@@ -431,7 +416,6 @@ export function createSurfaceSourceRuntime(
     dispose() {
       if (disposed) return
       disposed = true
-      unsubscribePaint()
       unsubscribeRecut()
       if (texture) {
         texture.onUpdate = null
