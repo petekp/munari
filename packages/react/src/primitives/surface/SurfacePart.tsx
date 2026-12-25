@@ -16,6 +16,7 @@
 
 import { useEffect } from 'react'
 import type { SurfaceChrome, SurfacePartId } from '@munari/core'
+import { retain } from './retain'
 import { useSurfaceRoot } from './surfaceContext'
 import { SurfaceSourceHost } from './surfaceSourceHost'
 import type { SurfaceResolution, SurfaceSize } from './surfaceSourceRuntime'
@@ -63,7 +64,7 @@ export function SurfacePart({ name, children, ...rest }: SurfacePartProps) {
       declared.set(store, map)
     }
     const live = map
-    live.set(name, (live.get(name) ?? 0) + 1)
+    const release = retain(live, name)
     queueMicrotask(() => {
       if ((live.get(name) ?? 0) > 1) {
         store.reportError(
@@ -74,11 +75,7 @@ export function SurfacePart({ name, children, ...rest }: SurfacePartProps) {
         )
       }
     })
-    return () => {
-      const remaining = (live.get(name) ?? 1) - 1
-      if (remaining <= 0) live.delete(name)
-      else live.set(name, remaining)
-    }
+    return release
   }, [store, name, root.controllerActive])
 
   if (!root.controllerActive) return null

@@ -18,7 +18,7 @@ import { useMemo, useSyncExternalStore } from 'react'
 import type { SurfacePartId } from '@munari/core'
 import type { SurfaceHandle } from './surfaceHandle'
 import { DEFAULT_PART } from './surfaceContext'
-import { useSurfaceStoreOf } from './useSurfaceDriver'
+import { useRequiredSurfaceStore } from './surfaceStoreHooks'
 import type { SurfaceCaptureScale } from './surfaceCaptureScaleTypes'
 
 export type { SurfaceCaptureScale }
@@ -42,8 +42,7 @@ export function useSurfaceCaptureScale(
   surface?: SurfaceHandle,
   part: SurfacePartId = DEFAULT_PART,
 ): SurfaceCaptureScale | null {
-  const store = useSurfaceStoreOf(surface)
-  if (!store) throw new Error('useSurfaceCaptureScale needs a Surface handle or an enclosing Surface.')
+  const store = useRequiredSurfaceStore('useSurfaceCaptureScale', surface)
   const read = useMemo(() => {
     let snapshot: SurfaceCaptureScale | null = null
     const getSnapshot = () => {

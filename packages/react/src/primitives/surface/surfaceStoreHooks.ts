@@ -1,13 +1,31 @@
 // Surface store hooks — the React readers of one Surface's store: refresh,
 // status, freeze, driver and motion. Each takes a handle or the enclosing
-// Surface, and throws when it has neither.
-import { useMemo, useSyncExternalStore } from 'react'
-import { type SurfaceHandle } from './surfaceHandle'
+// Surface. All but the driver throw when they have neither.
+//
+// The law: a driver decides HOW the crossing moves, never whether the page
+// may let go. The lift gate and the exact-zero landing are the protocol's;
+// the shape of the motion between them is the scene's,
+// which is what lets a card fly on real physics instead of a duration
+// somebody guessed.
+//
+// Ownership: useSurfaceDriver owns the driver's installation and its removal.
+// The step function is read through a ref, so a scene may pass a fresh closure
+// every render — reinstalling per render would restart the motion every commit.
+
+import { use, useEffect, useMemo, useSyncExternalStore } from 'react'
+import { useLatest } from '../useLatest'
+import { SurfaceHandleContext } from './surfaceContext'
+import { surfaceStoreOf, type SurfaceHandle, type SurfaceStore } from './surfaceHandle'
 import { rootSurfaceStatus, type SurfaceStatus, type SurfaceViewDestination } from './surfaceStatus'
-import { useSurfaceDriver as useSurfaceDriverBinding, useSurfaceStoreOf } from './useSurfaceDriver'
 import { useCaptureSupport } from './surfaceSupport'
 
-function useRequiredSurfaceStore(hook: string, surface?: SurfaceHandle) {
+/** The explicit handle's store, else the enclosing Surface's, else null. */
+function useSurfaceStoreOf(surface?: SurfaceHandle): SurfaceStore | null {
+  const context = use(SurfaceHandleContext)
+  return surface ? surfaceStoreOf(surface) : (context?.store ?? null)
+}
+
+export function useRequiredSurfaceStore(hook: string, surface?: SurfaceHandle) {
   const store = useSurfaceStoreOf(surface)
   if (!store) throw new Error(`${hook} needs a Surface handle or an enclosing Surface.`)
   return store
@@ -35,8 +53,21 @@ export interface SurfaceDriverFrame { readonly dtMs: number; readonly progress: 
 export type SurfaceDriverStep = (frame: SurfaceDriverFrame) => number
 export interface SurfaceMotionFrame { readonly dtMs:number; readonly position:number; readonly target:0|1; readonly scenePresented:boolean }
 
+/**
+ * Drive the enclosing Surface's ramp, or pass an explicit handle second.
+ * Passing `null` gives the ramp back to the built-in step.
+ */
 export function useSurfaceDriver(step: SurfaceDriverStep | null, surface?: SurfaceHandle) {
-  useSurfaceDriverBinding(step === null ? null : frame => step({ ...frame, target: frame.target === 'canvas' ? 'scene' : 'page' }), surface)
+  const store = useSurfaceStoreOf(surface)
+  const stepRef = useLatest(step)
+  const driving = step !== null
+
+  useEffect(() => {
+    if (!store || !driving) return
+    store.drive((frame) =>
+      stepRef.current?.({ ...frame, target: frame.target === 'canvas' ? 'scene' : 'page' }) ?? frame.progress)
+    return () => store.drive(null)
+  }, [store, driving, stepRef])
 }
 
 export function useSurfaceMotion(step: (frame: SurfaceMotionFrame) => number, surface?: SurfaceHandle) {

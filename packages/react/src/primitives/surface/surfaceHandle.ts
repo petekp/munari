@@ -71,8 +71,6 @@ import type {
 export type {
   SurfaceControls,
   SurfaceDestination,
-  SurfaceDriverFrame,
-  SurfaceDriverStep,
   SurfaceHandle,
   SurfacePresentation,
   SurfaceProgress,

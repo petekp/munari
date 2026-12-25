@@ -38,6 +38,7 @@ import {
   type SurfaceRootValue,
   type SurfaceWiring,
 } from './surfaceContext'
+import { ambiguousCanvasMessage, conflictingCanvasMessage } from './canvasHostRegistry'
 import { surfaceCanvasHosts, type SurfaceCanvasId, type SurfaceHost } from './surfaceHostRegistry'
 import { usePageCanvasHost } from './usePageCanvasHost'
 import { useSurfaceHostContext } from './surfaceHostContext'
@@ -249,17 +250,11 @@ function useResolvedHost(
   useEffect(() => {
     if (!canControl()) return
     if (conflict) {
-      store.reportError(new Error(`Surface canvasId="${canvasId}" conflicts with its enclosing <SurfaceCanvas${contextHost?.id ? ` id="${contextHost.id}"` : ''}>. A scene declaration belongs to its enclosing canvas.`))
+      store.reportError(new Error(conflictingCanvasMessage(canvasId, contextHost?.id)))
       return
     }
     if (wiring === 'canvas' || resolved) return
-    store.reportError(
-      new Error(
-        `Surface${store.name ? ` "${store.name}"` : ''} found several <SurfaceCanvas> ` +
-          'hosts and no way to choose. Give each canvas an `id` and name one with ' +
-          '`<Surface canvasId="…">`.',
-      ),
-    )
+    store.reportError(new Error(ambiguousCanvasMessage(store.name)))
   }, [wiring, resolved, store, conflict, canvasId, contextHost, canControl])
   return resolved
 }

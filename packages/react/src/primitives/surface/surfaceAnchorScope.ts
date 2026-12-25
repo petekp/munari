@@ -32,6 +32,7 @@
 
 import { createContext, use, useMemo, useRef } from 'react'
 import type { DomPaintReceipt } from '@munari/core'
+import { retain } from './retain'
 
 export interface SurfaceAnchorScope {
   /** Declare a key the transaction must contain. The return forgets it. */
@@ -65,15 +66,9 @@ export function useSurfaceAnchorScope(): SurfaceAnchorScope {
     }
     return {
       require(name) {
-        const map = required.current
-        map.set(name, (map.get(name) ?? 0) + 1)
+        const release = retain(required.current, name, commit)
         commit()
-        return () => {
-          const live = (map.get(name) ?? 1) - 1
-          if (live <= 0) map.delete(name)
-          else map.set(name, live)
-          commit()
-        }
+        return release
       },
       paint: () => committed.current,
       subscribe(listener) {
