@@ -541,19 +541,13 @@ export function ControlsApp() {
   const supported = useCaptureSupport()
   const surface = useSurfaceHandle('controls-board')
   const status = useSurfaceStatus(surface)
-  const state = { supported: status.supported, presented: status.presentation, isChanging: status.isTransitioning }
   controlsProof.status = status
   const [requestedInScene, setRequestedInScene] = useState(false)
   controlsProof.request = setRequestedInScene
 
   const toggleScene = useCallback(() => {
-    if (!state.supported) return
-    if (requestedInScene) {
-      setRequestedInScene(false)
-    } else {
-      setRequestedInScene(true)
-    }
-  }, [state.supported, requestedInScene])
+    if (status.supported) setRequestedInScene(!requestedInScene)
+  }, [status.supported, requestedInScene])
 
   const pageBoard = <ControlBoard />
 
@@ -590,8 +584,8 @@ export function ControlsApp() {
           <ModeControl
             supported={status.supported}
             requestedInScene={requestedInScene}
-            presented={state.presented}
-            changing={state.isChanging || (state.presented === 'scene' && !requestedInScene)}
+            presented={status.presentation}
+            changing={status.isTransitioning || (status.presentation === 'scene' && !requestedInScene)}
             onToggle={toggleScene}
           />
         </aside>

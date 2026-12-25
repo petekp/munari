@@ -2,12 +2,7 @@
 // the box-filtered ink texture and signed outward/inward grassfire spread maps
 // matching `refractionLaw.ts` and `refractionNodes.ts` without Three.js.
 
-import { spreadDecay, spreadPasses } from './refractionLaw'
-
-const sizeInTexels = (px: number, stageW: number, stageH: number) => ({
-  w: Math.max(4, Math.round(stageW / px)),
-  h: Math.max(4, Math.round(stageH / px)),
-})
+import { sizeInTexels, spreadDecay, spreadPasses } from './refractionLaw'
 
 export type RefractionFormKind = 'square' | 'circle' | 'grid'
 
@@ -190,24 +185,6 @@ function sampleRasterBilinear(buf: Float32Array, rw: number, rh: number, u: numb
   return (a * (1 - fx) + b * fx) * (1 - fy) + (c * (1 - fx) + d * fx) * fy
 }
 
-function sampleBilinearGrid(grid: Float32Array, w: number, h: number, u: number, v: number): number {
-  const cu = Math.max(0, Math.min(1, u))
-  const cv = Math.max(0, Math.min(1, v))
-  const x = Math.max(0, Math.min(w - 1, cu * w - 0.5))
-  const y = Math.max(0, Math.min(h - 1, cv * h - 0.5))
-  const x0 = Math.floor(x)
-  const y0 = Math.floor(y)
-  const x1 = Math.min(w - 1, x0 + 1)
-  const y1 = Math.min(h - 1, y0 + 1)
-  const fx = x - x0
-  const fy = y - y0
-  const a = grid[y0 * w + x0]!
-  const b = grid[y0 * w + x1]!
-  const c = grid[y1 * w + x0]!
-  const d = grid[y1 * w + x1]!
-  return (a * (1 - fx) + b * fx) * (1 - fy) + (c * (1 - fx) + d * fx) * fy
-}
-
 function runGrassfire(
   ink: Float32Array,
   iw: number,
@@ -241,7 +218,7 @@ function runGrassfire(
           for (let j = 0; j < 5; j++) {
             const tx = (j - 2) * 0.5
             const ty = (i - 2) * 0.5
-            const raw = sampleBilinearGrid(src, srcW, srcH, u + tx * stepX * 2, v + ty * stepY * 2)
+            const raw = sampleRasterBilinear(src, srcW, srcH, u + tx * stepX * 2, v + ty * stepY * 2)
             const h = Math.max(0, Math.min(1, (raw - passFloor) * passScale))
             const val = passInvert ? 1 - h : h
             const cand = val - decay * Math.hypot(tx, ty)

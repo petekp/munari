@@ -35,7 +35,7 @@ import { useLatest } from '../../lib/useLatest'
 import { useFrame, useThree } from '@react-three/fiber'
 import * as THREE from 'three'
 import { WebGPURenderer } from 'three/webgpu'
-import { apertureField, roundedCoord, signedSpread, spreadDecay, spreadPasses } from './refractionLaw'
+import { apertureField, roundedCoord, signedSpread, sizeInTexels, spreadDecay, spreadPasses } from './refractionLaw'
 import { createFieldPass, createSpreadPass } from './refractionFieldNodes'
 import { readTargetRows } from '../../lib/passTargets'
 
@@ -62,12 +62,6 @@ export interface FieldConfig {
   apertureGamma: number
   frontRounding: number
 }
-
-/** A field's own size in texels, for a given CSS px per texel. */
-const sizeInTexels = (px: number, stageW: number, stageH: number) => ({
-  w: Math.max(4, Math.round(stageW / px)),
-  h: Math.max(4, Math.round(stageH / px)),
-})
 
 export interface InkField {
   /** The ink field the front's ink term samples. */

@@ -10,19 +10,12 @@ import {
   useGpuWaveTransition,
 } from './distortionWaveEffect'
 import { WaveExamples, type WaveAction } from './distortionWaveExamples'
-import { WAVE_PALETTES, type WavePalette } from './distortionWavePalettes'
+import { WAVE_PALETTES, isWavePalette, type WavePalette } from './distortionWavePalettes'
 import './distortionWave.css'
 
 function controlPalette(trigger: HTMLElement): WavePalette {
   const value = trigger.dataset.wavePalette
-  if (
-    value === 'Ocean' ||
-    value === 'Ember' ||
-    value === 'Mint' ||
-    value === 'Gold'
-  )
-    return value
-  return 'Aurora'
+  return isWavePalette(value) ? value : 'Aurora'
 }
 
 export function DistortionWaveApp() {
@@ -60,7 +53,6 @@ export function DistortionWaveApp() {
       buildupDuration: Number(target?.dataset.waveBuildupDuration ?? 0),
       buildupDisplacement: Number(target?.dataset.waveBuildupDisplacement ?? 0),
       local: target === source,
-      intensity: 1,
       x:
         (pointer ? native.clientX : rect.left + rect.width / 2) -
         targetRect.left,
@@ -107,14 +99,7 @@ export function DistortionWaveApp() {
                 value={palette}
                 onChange={(event) => {
                   const value = event.target.value
-                  const validPalette =
-                    value === 'Auto' ||
-                    value === 'Aurora' ||
-                    value === 'Ocean' ||
-                    value === 'Mint' ||
-                    value === 'Ember' ||
-                    value === 'Gold'
-                  if (validPalette) setPalette(value)
+                  if (value === 'Auto' || isWavePalette(value)) setPalette(value)
                 }}
               >
                 <option value="Auto">Per control</option>

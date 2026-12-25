@@ -33,9 +33,7 @@ export const controlsTuning = Object.freeze({
   shadowOpacity: 0.18,
   porcelain: '#e9e0ce',
   porcelainEdge: '#d7cbb4',
-  cobalt: '#2148bd',
   cobaltEdge: '#142a75',
-  brass: '#b38b4c',
   brassEdge: '#745529',
   shadow: '#3d2d22',
 })

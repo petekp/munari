@@ -50,7 +50,6 @@ export interface WaveOptions extends WaveTiming {
   local: boolean
   x: number
   y: number
-  intensity: number
   palette: WavePalette
 }
 
@@ -336,11 +335,11 @@ function stepWaveUniforms(
       motionA: [
         wave.motion.scale,
         wave.motion.ring ? 1 : 0,
-        wave.motion.amplitude * wave.options.intensity,
+        wave.motion.amplitude,
         wave.motion.lensWidth,
       ] as const,
       motionB: [
-        wave.motion.aberration * wave.options.intensity,
+        wave.motion.aberration,
         wave.motion.lead,
         wave.motion.tail,
         wave.motion.rimWidth,

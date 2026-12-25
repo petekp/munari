@@ -175,6 +175,11 @@ export function spreadDecay(passes: number): number {
   return 1 / Math.max(1, passes)
 }
 
+/** A field's own size in texels, for a given CSS px per texel. */
+export function sizeInTexels(px: number, stageW: number, stageH: number) {
+  return { w: Math.max(4, Math.round(stageW / px)), h: Math.max(4, Math.round(stageH / px)) }
+}
+
 /**
  * Where the aperture front stands at one transmission, in field units.
  *

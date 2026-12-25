@@ -34,7 +34,7 @@
 // is `refractionMaterial.tsx`, shape is `refractionLaw.ts`, numbers are
 // `galleryTuning.ts`.
 
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useLayoutEffect, useMemo, useRef, useState } from 'react'
 import * as THREE from 'three'
 import { WebGPURenderer } from 'three/webgpu'
 import {
@@ -243,17 +243,6 @@ export function GalleryApp() {
     return () => {
       ro.disconnect()
       window.removeEventListener('resize', measure)
-    }
-  }, [])
-
-  // Decoded once, up front. An <img> whose src has just changed paints on
-  // whatever frame the decode finishes, and a crossing that started in the
-  // meantime would read a blank card for its first frames — visible as the
-  // drop opening over nothing.
-  useEffect(() => {
-    for (const item of ITEMS) {
-      const img = new Image()
-      img.src = `/thumbs/${item.id}.jpg`
     }
   }, [])
 

@@ -5,7 +5,6 @@ import { parseCssColorLinear } from './distortionWavePalettes'
 
 export interface WaveSnapshot {
   element: HTMLElement
-  size: readonly [number, number]
   bounds: DOMRect
   background: readonly [number, number, number]
 }
@@ -93,7 +92,6 @@ export function createWaveSnapshot(target: HTMLElement): WaveSnapshot | null {
   root.append(branch)
   return {
     element: root,
-    size: [width, height],
     bounds: new DOMRect(left, top, width, height),
     background: parseCssColorLinear(background),
   }

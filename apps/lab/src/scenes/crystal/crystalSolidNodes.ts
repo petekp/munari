@@ -33,7 +33,7 @@ import {
   vec3,
   vec4,
 } from 'three/tsl'
-import { ARROW } from './crystalLaw'
+import { ARROW, GRAD_EPS } from './crystalLaw'
 import type { CrystalValues } from './crystalValues'
 
 // ── the shape ──────────────────────────────────────────────────────────
@@ -114,11 +114,11 @@ export function solidOf(v: CrystalValues) {
     return max(max(d2, hotDrop.negate().sub(q.z)), max(max(crown, pavilion), table))
   })
 
-  // GRAD_EPS in crystalLaw.ts. Analytic would be exact but jumps direction
-  // across the medial axis between two edges, and the two copies agreeing
-  // matters more here than either one being exact.
+  // A central difference, as crystalLaw.ts takes it. Analytic would be exact
+  // but jumps direction across the medial axis between two edges, and the two
+  // copies agreeing matters more here than either one being exact.
   const normalAt = Fn(([q]: [Vec3]) => {
-    const e = 0.5
+    const e = GRAD_EPS
     const n = vec3(
       sdCrystal(q.add(vec3(e, 0, 0))).sub(sdCrystal(q.sub(vec3(e, 0, 0)))),
       sdCrystal(q.add(vec3(0, e, 0))).sub(sdCrystal(q.sub(vec3(0, e, 0)))),

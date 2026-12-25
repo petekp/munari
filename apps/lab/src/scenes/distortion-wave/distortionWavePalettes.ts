@@ -13,11 +13,15 @@ export const WAVE_PALETTES = {
 
 export type WavePalette = keyof typeof WAVE_PALETTES
 
+export function isWavePalette(value: string | undefined): value is WavePalette {
+  return value !== undefined && Object.hasOwn(WAVE_PALETTES, value)
+}
+
 function srgbToLinear(c: number): number {
   return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4
 }
 
-export function hexToLinearRgb(hex: string): readonly [number, number, number] {
+function hexToLinearRgb(hex: string): readonly [number, number, number] {
   const clean = hex.startsWith('#') ? hex.slice(1) : hex
   const full =
     clean.length === 3

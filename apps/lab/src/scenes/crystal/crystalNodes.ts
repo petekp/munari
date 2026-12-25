@@ -63,6 +63,7 @@ import {
   vec4,
 } from 'three/tsl'
 import { applyCornerMask, decodeSurfaceColor, encodeSurfaceColor, encodedOutput, type SurfaceNodes } from '@petepetrash/munari'
+import { MARCH_EPS, MARCH_STEPS, MAX_BOUNCES, WEIGHT_FLOOR } from './crystalLaw'
 import { solidOf, type Vec2, type Vec3, type Vec4 } from './crystalSolidNodes'
 import type { CrystalValues } from './crystalValues'
 
@@ -158,9 +159,9 @@ export function createCrystalMaterial(surface: SurfaceNodes, v: CrystalValues): 
       // value can never pass through the surface it is measuring.
       const hit = bool(false).toVar()
       const limit = float(2).mul(br).add(length(o.sub(bc)))
-      Loop(96, () => {
+      Loop(MARCH_STEPS, () => {
         const sd = sdCrystal(o.add(d.mul(s))).toVar()
-        If(sd.lessThan(0.15), () => {
+        If(sd.lessThan(MARCH_EPS), () => {
           hit.assign(true)
           Break()
         })
@@ -182,15 +183,15 @@ export function createCrystalMaterial(surface: SurfaceNodes, v: CrystalValues): 
           const tint = vec3(1).toVar()
           const pos = p0.toVar()
 
-          Loop(4, () => {
+          Loop(MAX_BOUNCES, () => {
             // Out from inside: the field is negative in here, so the step is its
             // magnitude. Started clear of the face it just left, or the first step
             // is zero and the march never moves.
-            const u = float(0.15 * 4).toVar()
+            const u = float(MARCH_EPS * 4).toVar()
             const out = bool(false).toVar()
-            Loop(96, () => {
+            Loop(MARCH_STEPS, () => {
               const sd = sdCrystal(pos.add(ray.mul(u))).toVar()
-              If(sd.greaterThan(-0.15), () => {
+              If(sd.greaterThan(-MARCH_EPS), () => {
                 out.assign(true)
                 Break()
               })
@@ -234,7 +235,7 @@ export function createCrystalMaterial(surface: SurfaceNodes, v: CrystalValues): 
             })
 
             tint.mulAssign(back)
-            If(max(tint.r, max(tint.g, tint.b)).lessThan(0.02), () => {
+            If(max(tint.r, max(tint.g, tint.b)).lessThan(WEIGHT_FLOOR), () => {
               Break()
             })
             ray.assign(reflect(ray, n1))
