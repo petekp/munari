@@ -6,8 +6,8 @@
 // not depend on the frame rate.
 //
 // The fault: the scene capped the frame step at 1/30 s instead (decisions.md
-// #87), which ran the follower slow below 30 frames a second. Without the
-// cap, one 100 ms step (decisions.md #114) would throw the mass off the
+// #114), which ran the follower slow below 30 frames a second. Without the
+// cap, one 100 ms step would throw the mass off the
 // screen: the tuned follower diverges past a 23 ms step (2026-12-11).
 //
 // Ownership: the follower's state and step. Its gains are `crystalTuning.ts`;

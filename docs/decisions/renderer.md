@@ -59,7 +59,7 @@ A lab scene with its own `WebGPURenderer` restarts through `useRendererReplaceme
 - Changing a value writes a uniform and rebuilds nothing. Static frames write no buffers.
 - Adding or removing a layer, or changing the relief kind, the side or the environment kind, rebuilds that Surface's material once. The old one draws until the new one is ready.
 - A `Surface.Mesh` given a `material` wears that material instead.
-- A finish blends premultiplied (#5) and follows the mesh's `transparent`. An opaque mesh writes depth and does not blend.
+- On three.js a finish follows the mesh's `transparent`: an opaque mesh writes depth and does not blend, because blending there lightened Optics' 1 px outlines by about 33/255. On `/gpu` a finish always blends premultiplied (#5) and writes no depth.
 - On `/gpu`, an opaque finish follows the drawn triangles, so a fold turns its lighting and its grain.
 
 ### Light
@@ -76,7 +76,7 @@ A finish with a `color` sets `--munari-body` to that color on the page element a
 
 ### Loading
 
-A page downloads only the finish code it shows. The base, lights and bakes are one chunk. Film, sheen, scatter, crackle, transmission and each relief kind are one each. A finish's first frame waits for its code and its environment, and the card keeps its current presentation meanwhile. A `SceneSurface` has none, so it draws nothing until then. A Surface whose shadow module is unavailable casts no shadow.
+A page downloads only the finish code it shows. On three.js, the base, lights and bakes are one chunk, and film, sheen, scatter, crackle, transmission and each relief kind are one each. `/gpu` loads one of three compiled manifests: opaque, layered or transmissive. A finish's first frame waits for its code and its environment, and the card keeps its current presentation meanwhile. A `SceneSurface` has none, so it draws nothing until then. A Surface whose shadow module is unavailable casts no shadow.
 
 `probe:finish-body`, `finishLoader.test.tsx` and `gate:payload` check this. [`gpu-finish-parity`](../../instruments/gpu-finish-parity/fold/README.md) checks folds, and [`shared-light-layout`](../../instruments/shared-light-layout/README.md) scrolling and the lighting requests.
 

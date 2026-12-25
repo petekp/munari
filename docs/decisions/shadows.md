@@ -20,4 +20,4 @@ When the chrome changes, the plane keeps its previous paint until the twins hold
 - A shadow layer whose colour `measureSurfaceChrome` cannot read stays.
 - A faded card with a custom material keeps a trace of the shadow in its antialiased corners, because the card's own draw cuts them from the store.
 
-`surfaceShadow.test.ts`, `surfaceShadowApart.test.ts` and `probe:gpu-pad-transitions` check this. `probe:gpu-pad` checks the pixels by hand, with the `shadow-weight` fault.
+`surfaceShadow.test.ts`, `surfaceShadowApart.test.ts` and `probe:gpu-pad-transitions`, with its `shadow-weight` fault, check this. `probe:gpu-pad` checks the pixels by hand.

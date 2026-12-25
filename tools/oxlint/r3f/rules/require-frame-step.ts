@@ -4,7 +4,7 @@
 // (decisions.md #114), which `useCanvasFrame` passes as its delta. R3F's own
 // delta carries the whole idle gap on the first frame after a pause, and
 // capping it at 1/30 s on every frame ran motion in slow motion below 30
-// frames a second (decisions.md #87).
+// frames a second (decisions.md #114).
 //
 // Ownership: `useCanvasFrame` is the one reader of R3F's delta, under a
 // disable directive.

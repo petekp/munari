@@ -27,5 +27,4 @@ at the device scale and whose CSS size is the box, the exact size, or up to
 1% larger, and into canvases cut at densities 1.5 and 2. It prints the pixels
 each device-scale canvas differs from the page on, a fit of bar positions
 against CSS x, and where the last bars land off the device scale. It asserts
-nothing. platform.md #55 records the result beside a fractional box at
-device scale 1 that `gate:gpu` measured, where the law differs.
+nothing. platform.md #55 records the result.

@@ -22,7 +22,7 @@ A Surface keeps its last usable material and texture together while a replacemen
 
 An exclusive Surface keeps iframes, objects, embeds, audio, custom elements and open shadow roots on the page, because a copy cannot hold their documents or state.
 
-On the native engine, a playing video crosses with an image of its current frame, encoded and decoded before the canvas uses it. The player moves once the scene draws. A video stays on the page when it has native controls, showing text tracks, encrypted media or frames the page cannot read, or when the browser cannot move it without losing state.
+On the native engine, a video with a decoded frame, playing or paused, crosses with an image of its current frame, encoded and decoded before the canvas uses it. The player moves once the scene draws. A video stays on the page when it has native controls, showing text tracks, encrypted media or frames the page cannot read, or when the browser cannot move it without losing state.
 
 ### Status
 

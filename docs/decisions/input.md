@@ -16,9 +16,9 @@ At a change of side, the side that loses cancels its relayed press and clears it
 
 ### Which draw `/gpu` hits
 
-A draw moves the mesh before the browser shows that draw. So until the next animation frame, a relayed hit reads the mesh and pose of the frame before (`previousMesh.ts`). Reading the latest mesh made presses miss moving rows. Three cases still use the latest frame: a flat Surface on the native route, the order in which Surfaces overlap, and a mesh whose canvas moved or resized with the draw or whose scene writes `geometry.positions` without `deform()`.
+A draw moves the mesh before the browser shows that draw. So until the next animation frame, a relayed hit reads the mesh and pose of the frame before (`previousMesh.ts`). Reading the latest mesh made presses miss moving rows. Three cases still use the latest frame: a flat Surface on the native route, the order in which Surfaces overlap, and a mesh whose canvas moved or resized with the draw, or that is in its first moving frame when the scene writes `geometry.positions` without `deform()`.
 
-The last eligible color draw that passes the depth test at the pointer takes the input, in the order submitted, including the backdrop pass. A draw changes the stored depth only if its pipeline writes depth. Two ordinary unlit Surfaces never write it, so the later draw takes input across the whole overlap. The hit is geometric: it reads no pixels and evaluates no shader alpha, discard or fragment depth. Input masks and `pointerEvents="none"` let the pointer through.
+The last eligible color draw that passes the depth test at the pointer takes the input, in the order submitted, including the backdrop pass. A draw changes the stored depth only if its pipeline writes depth. A pipeline Munari did not build counts as testing and writing depth. Two ordinary unlit Surfaces never write it, so the later draw takes input across the whole overlap. The hit is geometric: it reads no pixels and evaluates no shader alpha, discard or fragment depth. Input masks and `pointerEvents="none"` let the pointer through.
 
 `gate:lifting-pointer`, `gate:gpu`, `probe:gpu-hit-frame` and `previousMesh.test.ts` check this. `gate:fisheye-pointer` checks moving geometry and is run by hand.
 

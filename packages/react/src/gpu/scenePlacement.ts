@@ -8,7 +8,7 @@
 // that moved together with its slots leaves the drawing right but the native
 // route's host behind: that host is fixed to the viewport, while the drawn
 // content moves with the canvas. Re-placing the host needs no draw, so a
-// scroll stays draw-free (decisions/surface.md #86).
+// scroll stays draw-free (decisions/canvas-frames.md #86).
 //
 // The fault, measured 2026-12-10 on m2 (Chrome 159, a /gpu Surface on its
 // default pointer route): after an 80 px layout shift above the canvas, no

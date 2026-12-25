@@ -47,7 +47,7 @@ Limits:
 Chrome sends no click when the pressed element moves in the document before the release. So two steps of a crossing wait for a press on the content to end:
 
 - A lift's early move of focused or selected content into the capture root. `/gpu` does not apply this half.
-- The end of a landing, on both bindings. The user goes on seeing the scene, and `onPresentationChange('page')` comes after the release.
+- The end of a landing, on both bindings. The user goes on seeing the scene, and `onPresentationChange('page')` comes after the release. If the app asks for the scene again during the press, the Surface returns to the scene and the press still clicks.
 
 `surfaceContentPress.ts` tracks the presses. A press ends when the browser's own click reaches the window. A release that makes no click ends it one task later. That later task is not the rule for every press, because Chrome runs input ahead of timers, and fast clicks then kept cards in the scene for seconds. A touch that landed during a scroll waits up to 500 ms for its click. A press whose release never comes ends on a trusted move with no button, a `pointercancel`, a lost window focus or a hidden page.
 
@@ -61,7 +61,7 @@ Two presses still lose their click: one held through the end of a lift, and one 
 
 ## #138 — A relayed press on a disabled control reaches what a real press reaches
 
-A disabled control and its ancestors hear pointer events, hover events and `wheel`, but no `mousedown`, `mouseup`, `click` or `dblclick`. A control counts as disabled when it matches `:disabled` and is not a `fieldset`. The state is read as each event is sent. A label's click still focuses its control.
+A disabled control and its ancestors hear pointer events, hover events and `wheel`, but no `mousedown`, `mouseup`, `click` or `dblclick`. A control counts as disabled when it matches `:disabled` and is not a `fieldset`. `aria-disabled` does not count, and neither does a control in the first `legend` of a disabled fieldset. The state is read as each event is sent. A press on a disabled control never focuses it, even if it is enabled before the release. A label's click still focuses its control.
 
 Limits:
 
@@ -84,7 +84,7 @@ Focus moves at the same moment, to the same element and with the same events as 
 
 A tap that only stops a scroll gets no click from the browser. So for a touch that landed during a scroll, the relay waits for the browser's own click on the canvas (`tapClick.ts`). A scroll counts as over at `scrollend`, or after 300 ms with no scroll event. iOS drops the click when the element under the finger changes at the release, so the canvas stays touchable until the click, or for 150 ms.
 
-The canvas still gets the gesture's trusted `mousedown`, whose default action would move focus off the content, so the relay cancels it. That `mousedown` also gives an iframe the keyboard, so the relay calls `window.focus()` when the document lacks focus.
+On three.js, the canvas still gets the gesture's trusted `mousedown`, whose default action would move focus off the content, so the relay cancels it. That `mousedown` also gives an iframe the keyboard, so the relay calls `window.focus()` when the document lacks focus.
 
 [select.md](select.md) says what a press does to a select, and #141 what it does to text.
 
@@ -96,6 +96,8 @@ Limits:
 - A touch that moves and lifts on the content it pressed still clicks.
 - A tap still clicks when it stops a scroll the relay cannot hear, around an iframe or in a shadow tree.
 - A tap during a scroll is lost if the page prevents the canvas's `touchstart` or `touchend`. On iOS it is also lost when a tap on another control follows within about 35 ms.
+- A relayed click in a `<FocusScene>` group can still move focus into that group after a prevented `mousedown`.
+- iOS 27.3 sends no events for a tap that stops a flick.
 - Pens are unmeasured, and so is Firefox except for the select's picker.
 
 `forwardPressFocus.test.ts`, `forwardTap.test.ts` and the `press-focus` case of `probe:api-regressions` check this.

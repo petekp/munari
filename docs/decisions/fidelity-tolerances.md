@@ -2,9 +2,9 @@
 
 Where Chrome's own paint leaves no way for the page and the scene's copy to match, `gate:handoff-fidelity` and `probe:selection-copy` accept a bounded difference. [fidelity.md](fidelity.md) has the rules that keep a handoff identical. Code cites each rule as `decisions.md #N`; the [index](../decisions.md) maps every number to its file.
 
-Everywhere else the tolerance is zero. Pete accepted each bound for the content named here, so raising one or adding content needs his yes and a new measurement.
+Everywhere else the tolerance is zero. Pete accepted each of the gate's bounds, #92 to #106, for the content named here. Raising one or adding content needs his yes and a new measurement.
 
-The gate finds its excepted pixels from the page's own geometry, read at each hold change, and never from where the frames differ. Content the scene took keeps the box it had on the page. The report counts the excepted pixels. `pixelJudge.test.ts` checks the bounds, and each rule names the deliberate faults that must still fail. All measurements are from Chrome 159 on macOS on an Apple M2.
+The gate finds its excepted pixels from the page's own geometry, read at each hold change, and never from where the frames differ. Content the scene took keeps the box it had on the page. The report counts the excepted pixels. `pixelJudge.test.ts` checks the bounds of #92 to #104 and `allowance.test.ts` that of #106. Each rule names the deliberate faults that must still fail. All measurements are from Chrome 159 on macOS on an Apple M2.
 
 <a id="92"></a>
 

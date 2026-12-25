@@ -6,7 +6,7 @@ How a held press ends when no `pointerup` or `pointercancel` comes for it, part 
 - On macOS, the browser's context menu takes the release of the right press or Ctrl+click that opened it. The press ends at the next event that shows no button held, usually as the menu closes. If the page called `preventDefault()` on the `contextmenu`, no menu opened and the release still comes, so the press stays open.
 - In Safari, a select's list takes the release of the press that opened it. That press ends in `selectUnderMouse.ts` ([select.md](select.md)).
 
-Apart from the context menu, never end a press at a move with no button held. Safari sends one just before the `pointerup` of a fast click, and ending the press there lost 24 of 100 clicks.
+Apart from the context menu, `onPressLost` never ends a press at a move with no button held. Safari sends one just before the `pointerup` of a fast click, and ending the press there lost 24 of 100 clicks.
 
 In Safari on macOS, the press after a list closes comes with no `pointerdown` ([platform.md item 57](../platform/webkit.md#item-57)). `startsPress` recognises the `pointermove` that stands for it, and `onPressLost` sends the renderer canvas an untrusted `pointerdown`. The click count and the focus rules use the same test.
 

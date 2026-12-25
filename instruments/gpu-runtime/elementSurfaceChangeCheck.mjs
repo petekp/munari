@@ -1,6 +1,6 @@
 // ElementSurface element change check — an ElementSurface pointed at another
 // element, or at none, after a frame's draw leaves the scene in the paint that
-// gives the page its first element back (decisions/canvas-frames.md #126).
+// gives the page its first element back (decisions/surface-removal.md #126).
 //
 // ElementSurface starts a new Surface for each element, so the change
 // unmounts the first element's Surface: its hold gives the form back in the

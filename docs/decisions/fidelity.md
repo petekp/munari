@@ -54,7 +54,7 @@ Edges round to device pixels from the origin of the nearest box with `will-chang
 
 The mirror runs when a lift starts with a selection and on each content change while lifting. It took a median 2.9 ms and at most 12.5 ms (m2, Chrome 159, 2026-12-07).
 
-`probe:selection-copy` compares the copy with native selection. #98 and #120 bound what still differs.
+A transformed ancestor without `will-change` is unmeasured, because its text already differs from native. `probe:selection-copy` compares the copy with native selection. #98 and #120 bound what still differs.
 
 <a id="110"></a>
 

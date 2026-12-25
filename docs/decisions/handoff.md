@@ -48,7 +48,7 @@ Motion whose source of truth lives outside both renderers keeps running through 
 
 A renderer holds the pixels. A handoff moves the hold, at the two swaps. The trip from page to scene and back is a lift, with the phases `page`, `lifting`, `gl` and `landing`.
 
-A scene scripts a transition as pure functions of the lift's progress, never as timelines. The handle has `progress.between(start, end)`, a clamped linear window, and `progress.pulse(start, end)`, a bell over the same window for effects that exist only during the lift. Core exports the same functions as `crossingRange` and `crossingCurve`. Progress is eased, so each effect is zero, with zero velocity, at both swaps (`choreography.test.ts`).
+A scene scripts a transition as pure functions of the lift's progress, never as timelines. The handle has `progress.between(start, end)`, a clamped linear window, and `progress.pulse(start, end)`, a bell over the same window for effects that exist only during the lift. Core exports the same functions as `crossingRange` and `crossingCurve`, which take a start and a distance, not an end. Progress is eased, so each effect is zero, with zero velocity, at both swaps (`choreography.test.ts`).
 
 <a id="61"></a>
 

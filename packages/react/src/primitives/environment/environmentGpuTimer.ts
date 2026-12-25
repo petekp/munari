@@ -24,7 +24,7 @@
 //
 // A page without a timer (no `timestamp-query`, no
 // `EXT_disjoint_timer_query_webgl2`, or three's own timer running) gets
-// none, and its live bakes are not paced by GPU time (platform.md #54).
+// none, and its live bakes are not paced by GPU time (decisions.md #135).
 //
 // Ownership: environmentSession.ts times each live bake and disposes the
 // timer with the session.

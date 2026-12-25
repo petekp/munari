@@ -54,7 +54,7 @@ Native text stays until the enhanced frame is ready, and returns if the renderer
 
 The demo appears once fonts have settled and the shadow, headline and lamp have each drawn for the current layout. A second check one frame later catches a layout change in between. There is no minimum wait.
 
-If graphics are not ready after 4 s of visible time (`GRAPHICS_DEADLINE_MS`), the page shows native content for the visit and disposes the effects. The deadline pauses while the document is hidden. Software rendering cannot meet 4 s, so checks pass a longer one in `?lampDeadlineMs=`. The lab's own late notice (#82) starts before the scene's code loads, so it comes first.
+If graphics are not ready after 4 s of visible time (`GRAPHICS_DEADLINE_MS`), the page shows native content for the visit and disposes the effects. The deadline pauses while the document is hidden. Software rendering cannot meet 4 s, so checks pass a longer one in `?lampDeadlineMs=`. The lab's own 4 s start before the scene's code loads, so they pass first. If the code arrives in time, the lab's notice still waits for the page's and comes a frame after it (#82).
 
 The headline's distance transform crops to the painted bounds plus one pixel for antialiasing and the 256 CSS px range. `instruments/light-opening/mask-fidelity.mjs` compares it with the full-size result, and `probe:light-opening` checks the reveal.
 

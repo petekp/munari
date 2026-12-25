@@ -22,7 +22,7 @@ Chrome can aim a press at a lifted host before Munari samples the pointer there,
 
 ### A front host under page content
 
-A lifted host cannot leave a stacking context that its slot makes, so a later slot's content can stack above it. That content includes the covered Surface's parked copy. There the front Surface relays until the pointer leaves it, and the canvas takes the pointer (`pageCoversHost.ts`). A page element above the canvas keeps the pointer.
+A lifted host cannot leave a stacking context that its slot makes, so a later slot's content can stack above it. That content includes the covered Surface's parked copy. There the front Surface relays until the pointer leaves it, and the canvas takes the pointer (`pageCoversHost.ts`). When the pointer leaves, `/gpu` updates the routes at once, because an idle scene has no next draw to wait for. A page element above the canvas keeps the pointer.
 
 Taking `pointer-events` off the covered content was rejected. It would hand the pointer to that content's slot, and hide `pointerEvents="content"` content from the raycast that decides when to restore it.
 

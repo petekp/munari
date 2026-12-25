@@ -8,9 +8,9 @@ Rules for what a Surface reports about its presentation and why. Code cites each
 
 The root and `/gpu` entries export the same `SurfaceStatus`, `SurfacePresentation` and codes, and build a status through one function (`primitives/surface/surfaceStatus.ts`).
 
-- `supported` is false exactly when `reason` names a refusal: a state the author or the browser has to change. A refused Surface keeps its page.
+- `supported` is false exactly when `reason` names a refusal: a state the author or the browser has to change. A refused Surface with a page slot stays on the page.
 - `waitingFor` names a wait only while a supported Surface asked into the scene still shows its page. A refusal outranks a wait.
-- `presentation` is `'scene'`, `'page'`, or `null` for a Surface with no page slot. `onPresentationChange` and a `/gpu` frame's `presentation` report the same value.
+- `presentation` is `'scene'` once the scene holds the Surface. Otherwise it is `'page'`, or `null` for a Surface with no page slot. `onPresentationChange` and a `/gpu` frame's `presentation` report the same value.
 - Codes are bare strings. `formatSurfaceStatusReason` holds the English.
 
 The root entry checks content at mount. `/gpu` checks it once the Surface is asked into the scene, so its content refusals appear with the request.

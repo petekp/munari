@@ -12,7 +12,7 @@ A Surface holds its GPU resources from `wake = max(2 × overscan, 640)` px of th
 
 The default distances are not measured choices. `gate:gpu-scroll-sync` shows only that they work on its fixture.
 
-The bands widen nested scrollers through IntersectionObserver `scrollMargin`. `rootMargin` widens only the viewport, so where `scrollMargin` is missing, a Surface in a nested scroller wakes late. Passing both doubles the band.
+The bands widen nested scrollers through IntersectionObserver `scrollMargin`. `rootMargin` widens only the viewport, so where `scrollMargin` is missing, a Surface in a nested scroller wakes late. Passing both doubles the band. Horizontal nested scrollers are unmeasured.
 
 An offscreen Surface releases its capture even when a control inside it has focus. The browser can scroll to reveal a focused control as it moves, so the binding restores the scroll offsets.
 
@@ -58,4 +58,4 @@ On `/gpu`, a claim taken or ended before the frame submits its draws asks for no
 
 The capture wait of a lifting Surface drawn nowhere (#65) reads the frame's clock. With the wall clock it could end between two steps of one frame and leave the Surface lifting with no frame asked for.
 
-`gate:gpu-scroll-sync` fails when a scroll of plain Surfaces draws more than 2 frames after it ends.
+`gate:gpu-scroll-sync` fails when a scroll of plain Surfaces draws more than 2 frames in all, counted from before the scroll until the canvas settles.

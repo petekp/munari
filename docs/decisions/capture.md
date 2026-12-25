@@ -90,11 +90,11 @@ Every Surface shader discards a fragment only below `ALPHA_DISCARD_FLOOR`, half 
 
 Munari keeps an inert copy of captured content in the page, and refreshes it on hover, press, focus and every content change. A refresh writes the differences onto the copy already there (`installCopy.ts`), and matches children by tag so a control stays when content is added around it. Replacing the copy would add clickable elements during a tap, and iOS WebKit then sends no click ([platform.md #56](../platform/webkit.md#item-56)). An `inert` copy loses the click too, and a `visibility: hidden` one captures blank.
 
-This covers a Surface's capture and its `/gpu` lifting copy, `useElementCapture`, `ElementSurface`, and `VisualCopy.installIn(parent)`. `attached()` is for a copy something else inserts once, such as a `useCaptureTransition` snapshot. A canvas, whose bitmap a DOM comparison cannot see, and an element from the caller's `replace` are always replaced.
+This covers a Surface's capture and its `/gpu` lifting copy, `useElementCapture`, `ElementSurface`, and `VisualCopy.installIn(parent)`. `attached()` is for a copy something else inserts once, such as a `useCaptureTransition` snapshot. A canvas, whose bitmap a DOM comparison cannot see, and an element from the caller's `replace` are always replaced. So is the page's hidden placeholder, when it is rebuilt while the scene holds the content.
 
 An updated copy must paint like a fresh one:
 
-- `style.css` turns CSS transitions off inside `[data-munari-copy]`. Without that stylesheet a capture can show a copy part-way through one. An author's inline `transition` marked `!important` still runs.
+- `style.css` turns CSS transitions off inside `[data-munari-copy]`. Without that stylesheet a capture can show a copy part-way through one. An author's `transition` marked `!important` still runs when it is inline or in a cascade layer declared before `munari`.
 - `matchMotion` sets a kept animation's play state as well as its time (#66).
 - Inline styles go through `element.style`, because a content security policy without `'unsafe-inline'` ignores a `style` attribute that a script sets.
 
@@ -112,6 +112,6 @@ The code loads through `import()` when a Surface mounts with such a value, and t
 
 Extended rules make a restyle of the whole page slower: 1.9 to 2.2 ms at 80 id rules and 120 elements, and 4.6 to 21.1 ms at 1,000 rules and 600 elements (m2, Chrome 159, 2026-12-23).
 
-Rejected: writing computed styles onto the copy was slow and went stale on a theme change, and a second stylesheet for copies could not express `:not(#card)`.
+Rejected: writing computed styles onto the copy was slow and went stale on a theme change, and a second stylesheet for copies could not express `:not(#card)`. Writing only the lost declarations took 75 ms a copy at 1,000 id rules. Fixing the copy at the page's measured size left the content inside it wrong.
 
 A stylesheet from another origin without CORS headers cannot be read, and development warns once for each. A rule a script adds reaches the copy at the next copy. `copiedNameRules.test.ts` and the `styled-id` steps of `gate:handoff-fidelity` check this.

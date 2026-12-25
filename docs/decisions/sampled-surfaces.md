@@ -20,7 +20,7 @@ A `kind: 'surface-texture'` slot takes the ref, and its `boxUniform` writes `box
 
 The page may hand its content over only after a submitted frame shows it. A Surface that draws nothing is presented by the draws that sample it: the renderer records which draw is being bound when `getView` is called, and gives that draw's receipt to the sampled Surface. A write-free draw proves the texture can be drawn, and a color-writing draw while the Surface is in `gl` releases the page. With no draw that samples it, the page keeps the content. A Surface that draws itself only lends its texture.
 
-A draw that wrote color while sampling an uploaded capture is a sampler. A sampler leaves in a submitted frame where it is unmounted, no longer presented, no longer drawn in the scene, or draws color without sampling. A culled sampler, one held back by the landing law or a reveal, and a frame never submitted change nothing. When the last sampler leaves, the Surface returns to the page and lifts again.
+A draw that wrote color while sampling an uploaded capture is a sampler. A sampler leaves in a submitted frame where it is unmounted, no longer presented, no longer drawn in the scene, or draws color without sampling. A culled sampler, one held back by the landing law or a reveal, and a frame never submitted change nothing. When the last sampler leaves, the Surface returns to the page and lifts again. A crossing that comes to rest at the page drops its samplers, so the next lift counts only draws that sample it.
 
 A `drawInScene` change starts the crossing again from the page, at the start of the canvas's next frame so the page and that frame's draw land in one paint. The Surface gives up its material when turned off.
 

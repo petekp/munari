@@ -52,7 +52,7 @@ No caret shows under a perspective tilt on the page, or in an `ElementSurface` o
 
 A relayed press places the caret. A drag, a repeated press or Shift selects text as the page does in that browser. Two presses take a word and three a line or paragraph, and a drag after them grows by the same unit. On the native route the browser does this itself.
 
-`textPoint.ts` finds the character from the layout: the nearest line of the text's client rectangles, then the nearest character on it. A field's text is laid out in the private root of #140, which is held for the whole press. A prevented `pointerdown`, `mousedown` or `selectstart` selects nothing, and `user-select` is honored. The code loads when a pointer first comes over relayed content. A press made before it arrives is placed when it does.
+`textPoint.ts` finds the character from the layout: the nearest line of the text's client rectangles, then the nearest character on it. A field's text is laid out in the private root of #140, which is held for the whole press. A prevented `pointerdown`, `mousedown` or `selectstart` selects nothing, and `user-select` is honored. A press in a text field sends no `selectstart`. The code loads when a pointer first comes over relayed content. A press made before it arrives is placed when it does.
 
 The relay follows the browser it runs in:
 
@@ -70,6 +70,7 @@ Limits:
 - A field that scrolls does not scroll during a drag. On `/gpu` a drag stops at the Surface's edge (#132).
 - A right press selects no word, and a double press on a disabled field selects nothing.
 - A number or email field takes focus and no caret position.
+- In Firefox a double press on a space selects the space.
 - Windows, physical touch and pens are unmeasured.
 
 `forwardPressText.test.ts` and the `press-text` case of `probe:api-regressions` check this, with the faults `press-places-nothing` and `drag-changes-page`.

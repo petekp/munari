@@ -17,7 +17,7 @@ Surfaces that do not block each other land on the same submission. An opaque upp
 
 The binding answers, for each pair, which one ends on top. One rank per Surface cannot say this for two Surfaces that cross in depth. The law uses each card's box projected to the canvas and cut where it reaches behind the camera, and compares only the parts inside the window, because a cover outside it hides nothing.
 
-Candidates in one group land together or not at all, and the bound belongs to the group. The clocks run only while every member could land.
+Candidates in one group land together or not at all, and the bound belongs to the group. While a member cannot land, every member's clock starts again. A Surface on its own keeps its clock through a submission on which it cannot draw.
 
 ### The 2 s bound
 
