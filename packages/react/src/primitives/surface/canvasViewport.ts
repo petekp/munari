@@ -18,11 +18,10 @@
 import { cameraDistance, type CameraViewport } from '@munari/core'
 
 /**
- * A canvas's client rect, its backing pixels per CSS pixel, and the camera
- * distance that makes z = 0 that rect pixel for pixel. Pass it to
- * `screenToPlane` to map a pointer event's client point into the scene.
- * The rect is the canvas's box on screen, so it assumes no rotated or skewed
- * ancestor. `cameraZ` is infinite for an orthographic camera.
+ * A canvas's client rect, its pixel ratio, and the camera distance at which one
+ * unit at z = 0 is one CSS px. Pass it to `screenToPlane` to map a client point
+ * into the scene. It assumes no rotated or skewed ancestor. `cameraZ` is
+ * infinite for an orthographic camera.
  */
 export interface CanvasViewport extends CameraViewport {
   readonly dpr: number

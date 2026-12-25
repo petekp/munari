@@ -23,23 +23,21 @@ import { useSurfacePart } from './surfaceContext'
 import { SceneAnchorGroup } from './surfaceSceneLookup'
 
 export interface SurfaceAnchorProps {
-  /** The `data-munari-anchor` value this stands on. */
+  /** The `data-munari-anchor` value of the element to sit on. */
   name: string
-  /** Lifted off the surface along its normal, in local units. */
+  /** Distance off the Surface along its normal, in local units. */
   offset?: number
   children?: React.ReactNode
 }
 
-/** What an anchored child needs to size itself against its box. */
+/** The size and place of an anchored element. */
 export interface SurfaceAnchorBox {
-  /** The anchor's captured CSS size — physical, and stable under resize. */
+  /** The element's CSS size in the capture, in CSS px. */
   readonly cssWidth: number
   readonly cssHeight: number
   /**
-   * Where the box sits in the painted texture. Its spans, `uMax - uMin` and
-   * `vMax - vMin`, are the box's size on the default 1×1 plane; other
-   * geometry converts them itself. A child that samples the live capture at
-   * its own box — an emitter standing over an LED readout — reads the rect.
+   * Where the box sits in the texture. The box's size on the default 1×1
+   * plane is `uMax - uMin` by `vMax - vMin`.
    */
   readonly uv: SourceUvRect
 }
@@ -47,10 +45,8 @@ export interface SurfaceAnchorBox {
 export const SurfaceAnchorBoxContext = createContext<SurfaceAnchorBox | null>(null)
 
 /**
- * The box this anchor stands on. `cssWidth`/`cssHeight` are the captured CSS
- * dimensions — physical, so a control keeps its real size when the panel it
- * is on resizes — and `uv` is the box in the painted texture, whose spans
- * size geometry built on the default 1×1 plane.
+ * The box of the element this `Surface.Anchor` sits on. Use `cssWidth` and
+ * `cssHeight` for a size in CSS px, and `uv` for its share of the texture.
  */
 export function useSurfaceAnchorBox(): SurfaceAnchorBox | null {
   return use(SurfaceAnchorBoxContext)
@@ -86,18 +82,10 @@ export function SurfaceAnchor({ name, offset = 0, children }: SurfaceAnchorProps
 }
 
 /**
- * Every listed anchor at once, with the painted size they are measured in,
- * or null while any of them is missing.
- *
- * The same transaction `<Surface.Anchor>` reads, for the consumer that
- * cannot be one group per box: a single geometry cut around several boxes,
- * or a page-side scroller that has to know where a control landed. The
- * anchors and the size come from one paint drawn on this mesh, so
- * converting a uv to CSS px with them never mixes two paints. That paint is
- * the last drawn one that was not `unmeasured`: a paint read under a tilt
- * cannot place the boxes, so while a tilted Surface repaints, the set and its
- * `paintedSize` stay those of an earlier paint. Null is "that paint does not
- * hold the whole set, or its content is invalid", not "no anchors".
+ * Every listed anchor and the painted size, all from one capture, or null while
+ * any of them is missing. Use it for one geometry cut around several boxes.
+ * While a tilted Surface repaints, the boxes and the size stay those of an
+ * earlier capture.
  */
 export function useSurfaceAnchorSet<K extends string>(
   names: readonly K[],

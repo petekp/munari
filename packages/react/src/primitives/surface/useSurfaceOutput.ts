@@ -13,10 +13,11 @@ export interface SurfaceOutputHandlers {
 }
 
 /**
- * Attach both handlers to the final compositor mesh inside SurfaceCanvas, outside BundleGroup.
- * Its single authored material must include each target's captured draw in the output.
- * Preserve those pixels through intermediate passes. Shader overwrite, discard,
- * occlusion, and writes outside the renderer's observed draws remain caller-owned.
+ * Handlers for the mesh that draws your render passes to the canvas, so a
+ * Surface knows it is on screen. Spread both on one mesh inside
+ * `SurfaceCanvas`, outside any `BundleGroup`. Its single material must show the
+ * draw of every target. Munari cannot see a shader that discards or covers
+ * those pixels.
  */
 export function useSurfaceOutput(targets: readonly RenderTarget[]): SurfaceOutputHandlers {
   const host = useSurfaceHostContext()

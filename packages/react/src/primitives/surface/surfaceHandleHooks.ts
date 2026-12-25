@@ -9,11 +9,9 @@ import { SurfaceHandleContext } from './surfaceContext'
 import type { SurfaceHandle, SurfaceProgress, SurfaceStore } from './surfaceHandleTypes'
 
 /**
- * Create explicit identity for separated wiring.
- *
- * The returned handle is stable for the component's lifetime, and `name` is
- * read once at creation: it names the handle rather than describing its
- * state. Pass the handle to the `<Surface>` that owns its view and callbacks.
+ * Creates a handle that links a `<Surface>` with a mesh or hook elsewhere in
+ * the tree. It stays the same for the life of the component, and `name` is read
+ * once.
  */
 export function useSurfaceHandle(name?: string): SurfaceHandle {
   return useSurfaceStore(name).handle
@@ -30,7 +28,7 @@ export function useSurfaceStore(name?: string): SurfaceStore {
   return store
 }
 
-/** The excursion, for a presenter or a custom material. */
+/** The Surface's progress from 0 (page) to 1 (scene), for your own mesh or material. */
 export function useSurfaceProgress(handle?: SurfaceHandle): SurfaceProgress {
   const context = use(SurfaceHandleContext)
   const selected = handle ?? context?.handle

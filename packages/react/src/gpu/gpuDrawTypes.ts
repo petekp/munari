@@ -16,7 +16,7 @@ export interface SurfaceVertexStage {
   readonly pipeline: (layout: GPUPipelineLayout, fragment: GPUFragmentState, colorWrite: boolean, label: string) => Promise<GPURenderPipeline>
 }
 
-/** The silhouette shadow's mask draw of a material's own vertex stage. */
+/** Draws the outline of a material's moved vertices, which the cast shadow is built from. */
 export interface ShadowMaskDraw {
   /** The vertex stage drawing coverage into the mask; null until it compiles, then `onReady` runs. */
   readonly pipeline: (onReady?: () => void) => GPURenderPipeline | null
@@ -38,15 +38,13 @@ export interface GpuMaterial {
   readonly needsBackdrop?: boolean
   readonly deformsVertices?: boolean
   /**
-   * Whether the shader reads the frame's `keyPos`, which moves when the page
-   * scrolls the canvas. Undefined counts as true, so a Surface drawing a
-   * custom material that leaves it out redraws on each scroll of a windowed canvas.
+   * Whether the shader reads `keyPos`, which moves when the page scrolls the
+   * canvas. Undefined counts as true, so the canvas redraws on such a scroll.
    */
   readonly readsKeyLightPosition?: boolean
   /**
-   * Whether the shader reads the key light, which a `createSurfaceLight()`
-   * move changes. Undefined counts as true, so a Surface drawing a custom
-   * material that leaves it out redraws on each move of the key light.
+   * Whether the shader reads the key light. Undefined counts as true, so the
+   * canvas redraws whenever a `createSurfaceLight()` light moves.
    */
   readonly readsKeyLight?: boolean
   /**
@@ -61,7 +59,10 @@ export interface GpuMaterial {
   readonly ensureBindGroup: (view: GPUTextureView, sampler: GPUSampler) => GPUBindGroup | null
   readonly extraBindGroups?: () => readonly GPUBindGroup[]
   readonly pipelineFor: (colorWrite: boolean) => GPURenderPipeline | null
-  /** Present on a material whose shader moves its vertices, so the silhouette shadow's mask runs that shader. */
+  /**
+   * Draws this material's vertex shader into the shadow mask. The shadow uses
+   * it only when `deformsVertices` is true.
+   */
   readonly shadowMask?: ShadowMaskDraw
   /**
    * The material's vertex stage, so another draw can place the same vertices: undefined until
@@ -103,10 +104,9 @@ export interface GpuDrawItem {
   readonly cornersCarried?: boolean
   readonly uvRect?: readonly [number, number, number, number]
   /**
-   * The box's share of the texture on each axis, the frame's `_r1.zw`: the
-   * box's CSS size times the uploaded paint's pitch over the uploaded store.
-   * 1 while the paint fills the box; it differs while the paint lags a
-   * resize, which shows the paint at its own size (decisions.md #15).
+   * The share of the texture the Surface's box covers on each axis. It differs
+   * from 1 when the texture has a pad, or while a paint lags a resize
+   * (decisions.md #15).
    */
   readonly surfaceShare?: readonly [number, number]
   /**

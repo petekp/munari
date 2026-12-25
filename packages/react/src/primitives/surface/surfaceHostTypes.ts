@@ -21,7 +21,7 @@ export interface SurfacePageHold {
   readonly parts: () => readonly SurfacePartPublication[]
 }
 
-/** A Canvas host's public name. One unnamed host needs no id. */
+/** A `SurfaceCanvas`'s name. A page with one canvas needs none. */
 export type SurfaceCanvasId = string
 
 /** One Canvas-declared source waiting for a react-dom portal to fill it. */

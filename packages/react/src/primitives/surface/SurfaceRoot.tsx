@@ -63,14 +63,10 @@ interface SurfaceControlledProps extends SurfaceControls {
   children?: React.ReactNode
 }
 
-/**
- * Who names this Surface: this root (`name`), or the handle it was handed
- * (`surface`). Never both — a handle is already named, and a second name
- * beside it is one nothing reads.
- */
+/** A name for this Surface, or a handle that already has one. Never both. */
 export type SurfaceIdentityProps =
   | {
-      /** Separated wiring: present a handle another tree already declared. */
+      /** A handle created elsewhere, for this Surface to use. */
       surface: SurfaceHandle
       name?: never
     }

@@ -28,7 +28,8 @@ One drawn at twice that size needs twice the scale.
 
 - When the scale is lower, check the `resolution` prop, the canvas's `dpr` and the limit of
   4096 pixels on a texture's edge.
-- When the scale is right and the Surface is still soft, the cause is the draw: a pose off
+- When the scale has just risen, the old capture shows enlarged until the next one is ready.
+- When the scale stays right and the Surface is still soft, the cause is the draw: a pose off
   the pixel grid, or a material that filters the texture.
 
 ## Trading sharpness for frame time

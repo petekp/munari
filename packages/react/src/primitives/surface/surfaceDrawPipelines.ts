@@ -146,18 +146,11 @@ interface RehearsalOutput {
 }
 
 /**
- * Build ahead, asynchronously, every pipeline `draw` would build: `draw`
- * runs once with each of the renderer's renders replaced by a
- * `compileAsync` of each visible object under the same target, with frustum
- * culling off, and its clears skipped. Resolves once those builds finish, so
- * `draw` run again for real builds nothing that blocks. Rejects with the
- * first build's failure, once every build has settled. `draw` must be repeatable, as a PMREM bake on
- * the same generator is. The builds read the dry run's render targets after
- * it returns, so dispose what it made only once this resolves. three reads
- * the output settings when it builds, after the dry run, so the renderer
- * keeps those of the dry run's last screen render until this resolves; draw
- * nothing to the screen meanwhile. Nothing is built ahead on the WebGL 2
- * fallback.
+ * Builds every pipeline `draw` needs without blocking, and resolves when they
+ * are ready. It runs `draw` once without drawing, so `draw` must be safe to
+ * repeat. Until it resolves, dispose nothing `draw` made and draw nothing to
+ * the screen. Rejects with the first failed build. On the WebGL 2 fallback it
+ * builds nothing.
  */
 export async function prebuildPipelines(renderer: WebGPURenderer, draw: () => void): Promise<void> {
   await renderer.init()
@@ -236,10 +229,10 @@ function drawKey(renderer: WebGPURenderer, scene: THREE.Object3D): string {
 
 export interface DrawPipelineWait {
   /**
-   * Run one frame's draws. Inside it, a render of a scene whose pipelines
-   * are not built is skipped, so the canvas or target keeps what it last
-   * showed, and the builds start. True when no render was skipped: a
-   * skipped render leaves a WebGPU canvas with no texture to read this frame.
+   * Runs one frame's draws. Inside it, a render of a scene whose pipelines are
+   * not built is skipped, and the builds start. Returns true when no render was
+   * skipped. After a skipped one, a WebGPU canvas has no picture to read this
+   * frame.
    */
   draw(render: () => void): boolean
   /** Renders the last frame skipped, and builds still running. */
@@ -248,12 +241,10 @@ export interface DrawPipelineWait {
 }
 
 /**
- * Skip, on a renderer outside SurfaceCanvas, each render whose
- * pipelines are not built until they are, so no frame waits on a blocking
- * build. A scene's render is skipped whole, which suits a renderer whose
- * scenes change seldom; SurfaceCanvas holds objects one by one instead.
- * `invalidate` runs when a build finishes. Renders outside `draw`, such as
- * a bake whose result is kept, are never skipped.
+ * Skips a scene's render until its pipelines are built, on a renderer outside
+ * `SurfaceCanvas`. `invalidate` runs when a build finishes. A scene that keeps
+ * changing draws at once, and can block a frame, as can one whose build failed.
+ * Renders outside `draw` are never skipped.
  */
 export function waitForDrawPipelines(renderer: WebGPURenderer, invalidate: () => void): DrawPipelineWait {
   interface SceneDraw {

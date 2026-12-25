@@ -23,7 +23,10 @@
 export type SurfaceViewPresentation = 'page' | 'scene' | null
 export type SurfaceViewDestination = 'page' | 'scene'
 
-/** A state the author has to change before the Surface can reach the scene. */
+/**
+ * Why the Surface cannot reach the scene: the browser, the GPU, the content or
+ * the code does not allow it.
+ */
 export type SurfaceRefusalCode =
   | 'capture-unavailable'
   | 'adapter-unavailable'
@@ -65,18 +68,14 @@ interface SurfaceStatusFacts {
   readonly isTransitioning: boolean
   /**
    * The capture engine in use: `'html-in-canvas'` unless the app installed
-   * another one, and `null` when the installed engine cannot run here
-   * (`reason` is then `'capture-unavailable'`). Here so a demo can badge
-   * which machinery is running and documentation can attach limits to a
-   * name: the engines are not supersets of each other, and a consumer
-   * comparing them has no other way to tell which answered.
+   * another one. Null when it cannot run here; `reason` is then
+   * `'capture-unavailable'`.
    */
   readonly engine: string | null
   /**
-   * True while the scene draws a copy of an element that is older than the
-   * element, because the element changed before a newer copy finished. The
-   * scene keeps the last finished copy, and the next finished copy clears it.
-   * Only an ElementSurface draws a copy of an element.
+   * True while the scene shows an older copy of the element, because the
+   * element changed before a newer copy finished. Only an `ElementSurface`
+   * reports it, so it is always false on the root entry.
    */
   readonly copyBehind: boolean
 }

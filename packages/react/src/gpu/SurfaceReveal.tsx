@@ -37,12 +37,16 @@ interface SurfaceRevealBaseProps extends Omit<HTMLAttributes<HTMLDivElement>, 's
 
 interface RevealOnce {
   readonly keepPrevious?: false
-  /** A new value starts a new reveal for new content, which mounts as a `key` change would. */
+  /** A new value reveals new content, which mounts as it would under a new `key`. */
   readonly contentKey?: Key
 }
 
 interface RevealKeepingPrevious {
-  /** Keeps the content shown under the previous `contentKey` on screen, inert, until the new content appears. */
+  /**
+   * Keeps the previous content on screen, inert, until the new content appears.
+   * It is not kept when it holds focus, when it appeared with an enclosing
+   * `SurfaceReveal`, when `maxWaitMs` is 0, or outside a GPU canvas.
+   */
   readonly keepPrevious: true
   readonly contentKey: Key
 }

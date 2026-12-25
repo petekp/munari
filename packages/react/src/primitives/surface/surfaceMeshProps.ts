@@ -16,12 +16,9 @@ export type SurfaceRadius =
 
 export type SurfacePointerEvents = 'geometry' | 'content' | 'none'
 
-/**
- * The pointer props are restated rather than inherited. R3F wraps its mesh
- * props in `Readonly<…>`, which on a function type yields an object with no
- * call signature — the handler arrives typed but cannot be invoked, and the
- * relay below has to call it after forwarding to the DOM.
- */
+// Restated, not inherited: R3F wraps its mesh props in `Readonly<…>`, which
+// removes a function's call signature, and the relay has to call the handler.
+/** A pointer event handler on `Surface.Mesh`. */
 type SurfacePointerHandler = (event: ThreeEvent<PointerEvent>) => void
 
 interface SurfaceMeshBaseProps
@@ -49,11 +46,11 @@ interface SurfaceMeshBaseProps
   onPointerCancel?: SurfacePointerHandler
   onPointerMove?: SurfacePointerHandler
   onPointerOut?: SurfacePointerHandler
-  /** Scene-specific geometry mapping before Munari applies its hit policy. */
+  /** Your own raycast, for custom geometry. `pointerEvents` still filters its hits. */
   raycast?: THREE.Object3D['raycast']
-  /** Separated wiring: the handle whose source this presents. */
+  /** The handle of the Surface to draw, when this mesh is outside that `<Surface>`. */
   surface?: SurfaceHandle
-  /** Which part of a multi-part Surface. Omitted for a single-source root. */
+  /** Which part to draw, for a Surface with several. */
   part?: SurfacePartId
   placement?: 'match-dom' | 'manual'
   geometry?: React.ReactElement
@@ -68,18 +65,17 @@ interface SurfaceMeshBaseProps
   radius?: SurfaceRadius
   /**
    * `'source'` (default) blends the capture's own alpha. `'opaque'` draws a
-   * solid slab that writes depth.
+   * solid mesh that writes depth. A `material` of your own sets `transparent`
+   * and `depthWrite` itself.
    */
   alpha?: 'opaque' | 'source'
   pointerEvents?: SurfacePointerEvents
   /**
-   * `'auto'` (default) lets the browser deliver the pointer to the drawn
-   * element itself while the presented pose is a flat quad it can hit-test
-   * (decisions.md #39): real caret placement, real drag-selection, clicks
-   * that pass `isTrusted`. `'relay'` keeps every pointer event synthetic.
-   * While the browser owns the pointer this mesh is not a pointer target, so
-   * the scene-level `onPointer*` props below do not fire — a Surface that
-   * needs them keeps `'relay'`.
+   * How pointer input reaches the content. `'auto'` (default) lets the browser
+   * hit-test the real element while the mesh is a flat quad (decisions.md #39).
+   * Otherwise Munari finds the point on the mesh and sends the event to the
+   * content, as `'relay'` always does. This mesh's `onPointer*` props fire only
+   * for the second, so a Surface that needs them passes `'relay'`.
    */
   pointerRoute?: PointerRouteRequest
   ref?: React.Ref<THREE.Mesh>

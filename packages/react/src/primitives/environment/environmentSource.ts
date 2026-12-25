@@ -27,10 +27,9 @@ export type EnvironmentFaceSize = 16 | 32 | 64 | 128 | 256
 
 export interface EnvironmentBakeOptions {
   /**
-   * Face size of the sharpest level, the atlas's capacity. With three's
-   * filter it also sets the blur of each level. The sharpest roughness it
-   * serves before reading level 0: 16: 0.21, 32: 0.152, 64: 0.108,
-   * 128: 0.076, 256: 0.054. Default 256.
+   * Face size of the sharpest level. A material smoother than this roughness
+   * reflects no more detail: 0.21 at 16, 0.152 at 32, 0.108 at 64, 0.076 at
+   * 128, 0.054 at 256. Default 256.
    */
   readonly faceSize?: EnvironmentFaceSize
   /**

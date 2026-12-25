@@ -73,17 +73,19 @@ export interface FrameSurfaceProps
   html?: never
   frame: FrameSource
   /**
-   * The handoff this mesh participates in, when it represents a Surface.
-   * While the page copy is the presented one the
-   * mesh declines every ray — input follows the eye (decisions.md #33) —
-   * exactly as `<Surface.Mesh>` does. An authored `raycast` prop wins.
+   * The Surface this mesh shows, when it stands for one. While the page shows
+   * the content, the mesh takes no pointer input (decisions.md #33). Your own
+   * `raycast` prop wins.
    */
   surface?: SurfaceHandle
   children: React.ReactNode
   onFrameDrawn?: (receipt: FrameDrawReceipt) => void
-  /** Optional proof requested by a presentation-authority transfer. */
+  /**
+   * Which frame must reach the screen before `onPresented` runs, when this mesh
+   * takes over from the page.
+   */
   presentation?: PresentationRequirement
-  /** Fires only after an eligible output draw satisfies `presentation`. */
+  /** Runs once a frame that matches `presentation` is drawn to the canvas. */
   onPresented?: (receipt: PresentationReceipt) => void
   mirrorU?: boolean
   side?: THREE.Side
@@ -92,20 +94,17 @@ export interface FrameSurfaceProps
   /** Used only by `material="standard"`. */
   metalness?: number
   /**
-   * Honor source alpha with a built-in material. The material multiplies its
-   * straight-alpha color by alpha and blends premultiplied. Any premultiplied
-   * frame source must use `material="none"`, even when this is false: its RGB
-   * is already weighted by alpha. Mask the full vec4, set
-   * `premultipliedAlpha: true`, and return the color through
-   * `premultipliedOutput` (decisions.md #72).
+   * Blend by the alpha of the source, for straight-alpha color and a built-in
+   * material. A premultiplied source needs `material="none"`, whether or not
+   * this is set. Then mask the whole vec4, set `premultipliedAlpha: true`, and
+   * return the color through `premultipliedOutput` (decisions.md #72).
    */
   transparent?: boolean
   /**
-   * `unlit` (default) preserves source color and bypasses tone mapping.
-   * `standard` deliberately applies scene lighting. `none` lets children
-   * supply a custom material through `/advanced`'s `useFrameTexture()`;
-   * that material must sample the texture, because receipts follow the
-   * upload before each draw, not what the material reads (decisions.md #24).
+   * `unlit` (default) shows the source color without tone mapping. `standard`
+   * lights it with the scene. `none` takes a material of your own, which must
+   * sample `useFrameTexture()` from `/advanced`: Munari counts the frame as
+   * shown without checking that it does (decisions.md #24).
    */
   material?: 'unlit' | 'standard' | 'none'
 }
@@ -126,13 +125,7 @@ export function assertFrameMaterialSupported(
   )
 }
 
-/**
- * A caller-owned canvas as a Surface material source.
- *
- * Exported from `/advanced`, separately from the retained-HTML Surface API.
- * This implementation owns only the Three texture. It never reparents or disposes the source canvas,
- * and it exposes frame receipts rather than renderer hooks.
- */
+/** Draws a canvas you own as a mesh in the scene. It never moves or disposes the source canvas. */
 export function FrameSurface({
   frame,
   surface,

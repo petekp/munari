@@ -40,13 +40,9 @@ export function warnCaptureUnavailableOnce(): void {
 }
 
 /**
- * Can a Surface capture its DOM for the scene in this browser?
- *
- * Safe anywhere, including Node — every engine's `available()` answers
- * `false` rather than throwing when there is no DOM at all.
- *
- * For events, effects and diagnostics. Branching a RENDER on this is a
- * hydration mismatch on any server-rendered page; use the hook.
+ * Whether this browser can capture HTML for the scene. Safe to call in Node,
+ * where it is `false`. Use it in events and effects. To decide what to render,
+ * use `useCaptureSupport()`, which does not break hydration.
  */
 export function supportsCapture(): boolean {
   return captureAvailable()
@@ -61,21 +57,18 @@ const subscribe = () => () => {}
 const unsupported = () => false
 
 /**
- * The render-safe reading: `false` on the server and through hydration,
- * then the real answer.
- *
- * A capability cannot change under a mounted page — an engine installed
- * after a Surface mounts does not reach it (`setCaptureEngine`) — so this
- * never updates more than once.
+ * Whether this browser can capture HTML for the scene, safe to render from:
+ * `false` on the server and through hydration, then the real answer. It changes
+ * at most once.
  */
 export function useCaptureSupport(): boolean {
   return useSyncExternalStore(subscribe, supportsCapture, unsupported)
 }
 
-/** What `Surface` uses to decide what to do when `live` runs on a non-following engine. */
+/** What a `live` Surface does on an engine that cannot follow every paint. */
 export type SurfaceLiveFallback = 'freeze' | 'page'
 
-/** What `SurfaceCanvas` does on a software/fallback GPU adapter. */
+/** What a canvas does when only a software GPU is available. */
 export type SurfaceSoftwareRendering = 'page' | 'allow'
 
 /** The English for 'live-fallback'. */

@@ -280,13 +280,11 @@ export function resolveSurfaceHost(id?: SurfaceCanvasId): SurfaceHost | null {
 }
 
 /**
- * The `canvasId` canvas's client rect as it stands now, its renderer's pixel
- * ratio and the calibrated distance for its camera. With no `canvasId`, the
- * only mounted canvas. Null while that canvas has no working renderer or no
- * area, when the name matches no mounted canvas or several, and for a camera
- * that is neither perspective nor orthographic. A pointer handler maps a
- * client point into the scene with `screenToPlane` and this viewport, which
- * holds for a camera at (0, 0, cameraZ) looking down −z.
+ * The canvas's client rect now, its pixel ratio and its camera distance. Pass
+ * it to `screenToPlane` to map a client point into the scene, with a camera at
+ * (0, 0, cameraZ) looking down −z. With no `canvasId` it reads the only mounted
+ * canvas. Null while the canvas has no renderer or no area, when no canvas or
+ * several match, and for a camera that is neither perspective nor orthographic.
  */
 export function getCanvasViewport(canvasId?: SurfaceCanvasId): CanvasViewport | null {
   const host = surfaceCanvasHosts.live(canvasId)

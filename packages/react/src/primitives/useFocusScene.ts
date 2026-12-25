@@ -19,8 +19,10 @@ import {
   type ReframeFulfiller,
 } from './focusContext'
 
-/** The scene api for imperative integration — chiefly syncProxyRects() at
- *  camera tween-settle / drag-end. Null outside a FocusScene. */
+/**
+ * Moves focus from your own code, and moves the invisible sliders after the
+ * camera or a dial stops (`syncProxyRects()`). Null outside a `FocusScene`.
+ */
 export function useFocusScene(): {
   focusUnit(groupId: string): boolean
   syncProxyRects(): void
@@ -28,30 +30,33 @@ export function useFocusScene(): {
   return use(FocusSceneContext)
 }
 
-/** Subscribe to scene-level focus events (e.g. Escape-at-scene → camera
- *  home). No-op outside a FocusScene. */
+/**
+ * Calls you when focus changes in the scene, and on Escape at the scene, which
+ * moves no focus: a camera can go home on it. Does nothing outside a
+ * `FocusScene`.
+ */
 export function useFocusSceneEvents(handler: (e: FocusSceneEvent) => void) {
   const scene = use(FocusSceneContext)
   const ref = useLatest(handler)
   useEffect(() => scene?.subscribe((e) => ref.current(e)), [scene, ref])
 }
 
-/** Claim reframe fulfillment for the app's camera rig (docs/focus.md
- *  "Reframe bridge"). While ANY fulfiller is registered the built-in bare-
- *  camera truck stands down — the rig owns visibility however it wants,
- *  including ignoring 'descend' requests its approach ride already covers.
- *  No-op outside a FocusScene. */
+/**
+ * Your camera brings a focused object into view, in place of the built-in
+ * camera move. You may ignore a request. Does nothing outside a `FocusScene`
+ * (docs/focus.md "Reframe bridge").
+ */
 export function useFocusReframe(fulfiller: ReframeFulfiller) {
   const scene = use(FocusSceneContext)
   const ref = useLatest(fulfiller)
   useEffect(() => scene?.registerReframeFulfiller((req) => ref.current(req)), [scene, ref])
 }
 
-/** Claim the no-candidate ladder's view motion (docs/focus.md "Directional
- *  navigation"): `canMove` is the camera-bounds predicate, `nudge` the one-
- *  increment view move. This nudge requires a registered policy; separate
- *  focus reframing can use the built-in bare-camera fallback. No-op
- *  outside a FocusScene. */
+/**
+ * Moves the view when an arrow key finds no group that way: `canMove` says
+ * whether it can, and `nudge` moves it one step. Does nothing outside a
+ * `FocusScene` (docs/focus.md "No-candidate ladder").
+ */
 export function useFocusNavPolicy(policy: NavPolicy) {
   const scene = use(FocusSceneContext)
   const ref = useLatest(policy)

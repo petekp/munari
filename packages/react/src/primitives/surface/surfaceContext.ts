@@ -179,23 +179,16 @@ export function useSurfacePart(component: string): SurfacePartValue {
 }
 
 /**
- * The Surface texture, for a custom material.
+ * The Surface's texture, for a custom material on its `Surface.Mesh`. Never
+ * null there. It holds premultiplied, sRGB-encoded color (decisions.md #5),
+ * which a stock Three material draws too bright. Sample it in a node material
+ * and return the sample through `encodedOutput`, or decode it with
+ * `decodeSurfaceColor` for linear maths and return that through
+ * `premultipliedOutput`.
  *
- * Never null in that position: `Surface.Mesh` mounts a custom material
- * only after a configured texture exists, so the material's first render
- * already samples real pixels rather than binding null and waiting for a
- * re-render that a memoized material may never take.
- *
- * The texture holds premultiplied color in the page's sRGB encoding
- * (decisions.md #5). A stock Three material reads it as linear and draws it
- * too bright. Sample it in a node material and return the sample through
- * `encodedOutput`, or pass it through `decodeSurfaceColor` for linear
- * maths and return that through `premultipliedOutput`.
- *
- * Its `repeat` and `offset` select the Surface's border box inside the
- * store, which can hold a pad for the root's outer chrome (decisions.md #97).
- * `texture(tex)` and its `.sample(uv)` apply them, so uv 0..1 is the box.
- * `texture(tex, uv)` skips them and samples the whole store.
+ * The texture can be larger than the Surface's box (decisions.md #97).
+ * `texture(tex)` and its `.sample(uv)` select the box, so UV 0..1 covers it.
+ * `texture(tex, uv)` samples the whole texture.
  */
 export function useSurfaceTexture(): THREE.Texture {
   return useSurfaceTextureFor('useSurfaceTexture()')
@@ -224,31 +217,14 @@ export function useSurfaceTextureFor(caller: string): THREE.Texture {
 }
 
 /**
- * ANOTHER Surface's texture, named by handle rather than by position.
+ * Another Surface's texture, by handle, so one material can mix two captures.
+ * Null until that Surface's source mounts. To capture content that is not a
+ * Surface, use `useElementCapture` or `CaptureContent`.
  *
- * The law `useSurfaceTexture` implies — a material reaches the Surface it
- * is mounted in — is a statement about the material slot, not about the
- * runtime. A source rasterizes, uploads, and versions its texture with ZERO
- * presenters registered: no crossing, no mesh, no DOM presentation, nothing
- * composited anywhere (decisions.md #36). Measured 2026-08-22:
- * a source capture with no presenter held `texture.version` climbing
- * 175 → 318 over 1.2s, under
- * `frameloop="demand"` as well as `"always"`, while a static control held
- * exactly still. That is what lets one material mix two live captures —
- * the second texture supplies pixels independently of the first presenter.
- * For a separate capture without a Surface handoff, use useElementCapture
- * or CaptureContent instead of declaring a Surface without presentations.
- *
- * Null, unlike `useSurfaceTexture`, and the difference is load-bearing. In
- * the material slot the texture is guaranteed because Munari mounts the
- * material after it exists; a handle names content whose source may mount
- * later, never, or in another tree entirely. A TSL `texture()` node cannot
- * hold `null`, so a node material binds a stand-in texture of its own and
- * swaps this one in when it answers, behind a uniform `has` flag. The
- * stand-in must be a texture no other node in the material starts on: three
- * 0.186 gives texture nodes that start on one texture a single binding,
- * which reads the first node built, so a later swap never reaches the GPU. Do not defer the material's own mount instead: a memoized
- * material may never take that back.
+ * A TSL `texture()` node cannot hold null. Start it on a stand-in texture, swap
+ * this one in when it arrives, and mark the change with a `has` uniform. Give
+ * each node its own stand-in: three 0.186 binds nodes that start on one texture
+ * together, so a later swap on one of them never reaches the GPU.
  */
 export function useSurfaceTextureOf(
   handle: SurfaceHandle,
@@ -267,18 +243,14 @@ export function useSurfaceTextureOf(
 }
 
 /**
- * The container Munari renders this part's source content into.
- *
- * Null until the source exists. A scene that has to write on the captured
- * DOM directly — a CSS custom property the content sizes itself from, a
- * class that lasts one gesture — reaches it here rather than through a
- * query for the parked element.
+ * The element that holds this part's content. Null until the content mounts.
+ * Write to it for a direct change, such as a CSS custom property.
  */
 export function useSurfaceSourceRoot(): HTMLElement | null {
   return useSurfacePart('useSurfaceSourceRoot').captureRoot
 }
 
-/** What a child can learn about the skin it is drawn on. */
+/** The Surface root's corner radii and box shadows, with its CSS size. */
 export interface SurfaceChromeState {
   chrome: SurfaceChrome | null
   width: number
@@ -286,10 +258,10 @@ export interface SurfaceChromeState {
 }
 
 /**
- * The measured DOM chrome (corner radii, outer box-shadow layers) and the
- * CSS box it was measured in. Null chrome means no measurement has landed
- * yet, not "no chrome" — an outer shadow paints OUTSIDE the layout box, so
- * the rasterizer never captures it and a scene that wants it renders it.
+ * The Surface root's corner radii and outer box shadows, with its CSS size.
+ * `chrome` is null until they are measured. A flat `Surface.Mesh` with
+ * `alpha="source"` draws the outer shadows itself, unless its material cuts the
+ * corners. Any other mesh leaves them out.
  */
 export function useSurfaceChrome(): SurfaceChromeState {
   const part = useSurfacePart('useSurfaceChrome')

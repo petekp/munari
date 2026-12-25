@@ -50,14 +50,19 @@ import { applyFilterPolicy, createDomSurfaceTexture, keepsMipmaps } from './surf
 
 export { paintFillsStore } from './surfaceSourceTexture'
 
-/** Texture density policy, shaped like r3f's `dpr`. */
+/**
+ * Texture pixels per CSS px. `'auto'` (default) follows the size a Surface is
+ * drawn at, and the display's pixel ratio for an element or content capture.
+ * `'max'` is the highest step, up to 6, that keeps the texture's edges within
+ * 4096 px. A number fixes it, and `[min, max]` bounds it.
+ */
 export type SurfaceResolution =
   | 'auto'
   | 'max'
   | number
   | readonly [min: number, max: number]
 
-/** Source CSS pixels. */
+/** `[width, height]` of the content, in CSS px. */
 export type SurfaceSize = readonly [width: number, height: number]
 
 /**

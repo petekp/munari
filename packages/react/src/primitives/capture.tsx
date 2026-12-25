@@ -15,16 +15,12 @@ import { useLatest } from './useLatest'
 export interface CaptureFrame {
   readonly sourceId:number; readonly generation:number; readonly revision:number
   readonly texture:Texture
-  /**
-   * The captured content's box in CSS px. The texture's uv rect selects it,
-   * so uv 0..1 spans the box even where the store around it is larger.
-   */
+  /** The content's CSS size. UV 0..1 covers this box, even when the texture is larger. */
   readonly width:number; readonly height:number
   /**
-   * Each `data-munari-anchor` box in CSS pixels from the frame's top left, by
-   * name, measured when this frame's paint read the DOM. `null` means that
-   * paint could not place the boxes or the content yields no set; the paint
-   * receipt's `anchors` says which. An empty map means it names no anchors.
+   * Each `data-munari-anchor` box in CSS px from the frame's top left, by name,
+   * measured with this frame's pixels. `null` means the boxes could not be
+   * measured. An empty map means there are no anchors.
    */
   readonly anchors:Readonly<Record<string,Readonly<{x:number;y:number;width:number;height:number}>>>|null
 }
@@ -33,11 +29,9 @@ export type CaptureStatus = {
   /** Why the capture is 'unsupported', as the code a Surface reports (decisions.md #117). */
   readonly code?:SurfaceRefusalCode
   /**
-   * True while the frame shows a copy of the element that is older than the
-   * element, because the element changed before a newer copy finished. The
-   * frame keeps the last finished copy, and the first frame that shows a
-   * paint of the next finished copy clears it.
-   * Only `useElementCapture` reports it, and only while 'ready'.
+   * True while the frame shows an older copy of the element, because the
+   * element changed before a newer copy finished. Only `useElementCapture`
+   * reports it.
    */
   readonly copyBehind:boolean
 }

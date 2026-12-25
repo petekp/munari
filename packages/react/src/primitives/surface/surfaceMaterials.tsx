@@ -48,27 +48,22 @@ export function useMaterialSlot(caller: string): SurfaceMaterialValue {
 /** What a custom `<Surface.Mesh material={…}>` node material builds from. */
 export interface SurfaceNodes {
   /**
-   * The live capture: premultiplied, in the page's sRGB encoding
-   * (decisions.md #5). Return it through `encodedOutput`, or decode it with
-   * `decodeSurfaceColor` before mixing it with linear light. The node keeps
-   * its identity when a resize replaces the texture, so a material built once
-   * keeps sampling the current capture.
-   *
-   * `map.sample(uv)` reads the Surface's border box at uv 0..1. The store
-   * can hold a pad around the box for the root's outer chrome, and the
-   * texture's `repeat` and `offset` select the box inside it (decisions.md
-   * #97). A node built as `texture(map.value, uv)` skips that transform and
-   * samples the whole store.
+   * The live capture: premultiplied and sRGB-encoded (decisions.md #5). Return
+   * it through `encodedOutput`, or decode it with `decodeSurfaceColor` before
+   * you mix it with linear light. The node stays the same when a resize
+   * replaces the texture. `map.sample(uv)` reads the Surface's box at UV 0..1.
+   * A node built as `texture(map.value, uv)` samples the whole texture, which
+   * can be larger than the box (decisions.md #97).
    */
   readonly map: TextureNode
-  /** The presenter's corner radii in source CSS px: tl, tr, br, bl. */
+  /** The corner radii in CSS px: top-left, top-right, bottom-right, bottom-left. */
   readonly radii: UniformNode<'vec4', THREE.Vector4>
-  /** The source's CSS size. */
+  /** The content's CSS size. */
   readonly size: UniformNode<'vec2', THREE.Vector2>
   /**
-   * Corner coverage, 1 inside and 0 outside, at `coordinates`: the mesh UV by
-   * default. Where the capture carries its rounded corners, its own alpha
-   * there counts as covered too. Apply it with `applyCornerMask`.
+   * Corner coverage at `coordinates`, the mesh UV by default: 1 inside, 0
+   * outside. Where the captured element rounded its own corners, the capture's
+   * alpha counts too. Apply it with `applyCornerMask`.
    */
   radiusMask(coordinates?: Node<'vec2'>): Node<'float'>
 }

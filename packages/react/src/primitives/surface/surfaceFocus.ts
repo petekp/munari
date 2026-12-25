@@ -15,7 +15,10 @@
 // Ownership: this module owns the key that names the same element in both
 // copies and the transfer between them. It owns no React state and no store.
 
-/** An authored name for an element, honored over its structural position. */
+/**
+ * Names an element, so focus finds it in the other copy of the content. Without
+ * a name, Munari matches elements by position.
+ */
 export const SURFACE_FOCUS_ATTRIBUTE = 'data-munari-focus'
 
 /**

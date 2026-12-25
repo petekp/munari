@@ -721,13 +721,8 @@ export function createSurfaceStore(name?: string): SurfaceStore {
 }
 
 /**
- * Create a Surface identity outside React.
- *
- * The handle is a name and a progress reader, nothing else. What it is
- * DOING — which renderer should hold it, how long the motion takes, who
- * hears about it — belongs to the `<Surface>` that declares it. The bare
- * name is what says so: there is no field here for a caller to put a view
- * in, so one Surface cannot be driven from two declarations.
+ * Creates a Surface handle outside React. `name` labels it in messages. Pass
+ * the handle to the `<Surface>` that controls it.
  */
 export function createSurface(name?: string): SurfaceHandle {
   return createSurfaceStore(name).handle

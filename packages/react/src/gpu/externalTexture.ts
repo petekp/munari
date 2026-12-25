@@ -65,15 +65,15 @@ export interface DynamicVideoCopySlot {
 
 export type DynamicVideoSlot = DynamicExternalTextureSlot | DynamicVideoCopySlot
 
-/** A slot as the bind code sees it: a `surface-texture` slot binds as a `texture-2d` slot that reads its texture. */
+/** A texture slot after setup, where a `surface-texture` slot has become a `texture-2d` slot. */
 export type DynamicBoundSlot = DynamicTexture2DSlot | DynamicVideoSlot
 
 /**
- * Binds another Surface's capture, lent through its `textureRef`, as WGSL
- * `texture_2d<f32>`. The capture can hold more than the Surface's box, so
+ * Binds another Surface's capture, from its `textureRef`, as WGSL
+ * `texture_2d<f32>`. The capture can be larger than the Surface's box, so
  * `boxUniform` names a 4-float custom uniform that receives
- * `SurfaceTexture.boxRect()` at each bind, or the field's initial value before
- * the first upload. The driver owns that field: its `writeUniforms` values leave it out.
+ * `SurfaceTexture.boxRect()`. The driver writes that field: leave it out of
+ * `writeUniforms`. It keeps its initial value until the first upload.
  */
 export interface DynamicSurfaceTextureSlot<TBoxField extends string = string> {
   readonly kind: 'surface-texture'

@@ -109,7 +109,11 @@ export interface SurfaceFrameContext<TUniforms = never> {
   readonly viewport: CanvasViewport
   /** The page slot's client rect. Reading it redraws the canvas on scroll, as `viewport.left` does. */
   readonly pageRect: DOMRect | null
-  /** The pose that draws the Surface over its page slot, measured from the canvas, so a scroll that moves both leaves it unchanged. */
+  /**
+   * The pose that draws the Surface over its page slot, measured from the
+   * canvas, so a scroll that moves both leaves it unchanged. With
+   * `placement="manual"` it is the identity pose: use `matchDomPose` instead.
+   */
   readonly basePose: SurfacePose
   readonly pose: SurfacePose
   setPose(pose: SurfacePose): void
@@ -145,49 +149,54 @@ export interface SurfaceProps<TUniforms = Record<string, never>> {
    */
   readonly resolution?: 'auto' | 'max' | number
   /**
-   * Capture update policy:
-   * - `'auto'` (default): repaints on user input, layout, and DOM mutations inside the Surface (animations stay frozen).
-   * - `'manual'`: repaints only on user input inside the Surface or `refreshKey` changes.
-   * - `'live'`: follows every compositor paint when the capture engine honors `live`; controlled by `liveFallback` otherwise.
+   * What the capture follows.
+   * - `'auto'` (default): the user's input, layout and every DOM change inside
+   *   the Surface. Animations stay frozen.
+   * - `'manual'`: skips DOM changes. It still repaints on input, focus, scroll,
+   *   image and font loads, resizes, the start and end of transitions and
+   *   animations, and `refreshKey`.
+   * - `'live'`: every paint, on an engine that can follow them; `liveFallback`
+   *   says what happens on others.
    */
   readonly refresh?: SurfaceRefreshMode
   /**
-   * What happens when `refresh="live"` runs on an engine whose `honorsSurfaceLive` is `false` (snapDOM):
-   * - `'freeze'` (default): stay in the GPU scene using quiet mutation captures.
-   * - `'page'`: stay on native page DOM so animations/videos keep running without reduced-rate capture artifacts.
+   * What `refresh="live"` does on an engine that cannot follow every paint
+   * (snapDOM).
+   * - `'freeze'` (default): draw in the scene, repainting on input and DOM
+   *   changes. CSS animations and video do not play.
+   * - `'page'`: keep the content on the page, where they do.
    */
   readonly liveFallback?: SurfaceLiveFallback
-  /** Triggers an immediate capture repaint for DOM-invisible changes or `'manual'` Surfaces. */
+  /**
+   * A new value captures again. Use it for a change the DOM does not show, such
+   * as a canvas draw, or under `refresh="manual"`.
+   */
   readonly refreshKey?: unknown
   readonly pointerEvents?: 'geometry' | 'content' | 'none'
   /**
-   * How pointer input reaches the content. `'auto'`, the default, lets the browser
+   * How pointer input reaches the content. `'auto'` (default) lets the browser
    * hit-test the real element while the Surface is flat, undeformed and
-   * unobstructed, and relays otherwise. `'relay'` always relays (decisions.md #39).
+   * unobstructed. Otherwise Munari finds the point on the drawn Surface and
+   * sends the event to the content, as `'relay'` always does (decisions.md
+   * #39).
    */
   readonly pointerRoute?: 'relay' | 'auto'
   readonly placement?: 'match-dom' | 'manual'
   /**
-   * Stacks this Surface among the others on its canvas, as three.js `renderOrder` does:
-   * a higher value draws later, on top, and pointer input follows the draw order.
-   * Equal values draw farther `z` first, then in the order the Surfaces
-   * registered. A Surface's shadows draw just under its own card. A Surface
-   * that samples the backdrop, such as a glass finish, draws in a later pass,
-   * so no value lifts another Surface above it. Non-finite values count as 0.
-   * Defaults to `0` (decisions.md #102).
+   * Stacks this Surface among the others on its canvas: a higher value draws
+   * later, on top, and pointer input follows. Equal values draw farther `z`
+   * first, then in the order the Surfaces registered, with every shadow under
+   * every card. A Surface that samples the backdrop, such as a glass finish,
+   * draws in a later pass, so no value lifts another Surface above it.
+   * Non-finite values count as 0. Defaults to `0` (decisions.md #102).
    */
   readonly renderOrder?: number
   /**
-   * The mesh's columns and rows. `deform` places only the vertices: the GPU
-   * fills each triangle between its three corners in a straight line, so a
-   * bend that is not affine across a cell is drawn off by up to its
-   * curvature times the cell's size. Size them to the bend.
-   *
-   * Each axis is a count of equal cells, or the cuts between cells as
-   * fractions of the box side, strictly rising between 0 and 1, measured
-   * from the left and top edges as content px are (`uv.y` runs the other
-   * way). A count n builds the same mesh as its cuts k/n. Cuts put short
-   * cells only where a bend is tight. Defaults to `[1, 1]`.
+   * The mesh's columns and rows, for `deform`. The GPU draws straight lines
+   * between vertices, so use more cells where the bend is tight. Each axis is a
+   * count of equal cells, or the cuts between cells as fractions of the box
+   * side, strictly rising between 0 and 1 from the left and top edges. Defaults
+   * to `[1, 1]`.
    */
   readonly segments?: readonly [columns: SurfaceSegmentAxis, rows: SurfaceSegmentAxis]
   readonly pixelSnap?: boolean
@@ -201,12 +210,9 @@ export interface SurfaceProps<TUniforms = Record<string, never>> {
   /** Receives this Surface's capture texture, so another material can sample it. */
   readonly textureRef?: Ref<SurfaceTexture | null>
   /**
-   * `false` draws nothing in the scene: no plane, shadow or material, and
-   * `onFrame` does not run. The Surface still holds, lifts and lands its
-   * content. Draws that sample `textureRef` present it: a sampling draw proves
-   * the lift, and the page gives up the content when a color-writing sampling
-   * draw completes. With no such draw the content stays on the page.
-   * Defaults to `true`.
+   * `false` draws nothing in the scene, and `onFrame` does not run. The page
+   * keeps showing the content until another material draws this `textureRef` on
+   * the canvas. Defaults to `true`.
    */
   readonly drawInScene?: boolean
   readonly onPresentationChange?: (presentation: SurfaceViewPresentation) => void

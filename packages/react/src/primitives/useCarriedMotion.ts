@@ -45,8 +45,11 @@ import { useLatest } from './useLatest'
 import type { RestClock } from './restClock'
 
 export interface CarriedMotion<T> {
-  /** This frame's value — every reader in the frame sees the same
-   *  number. Read it inside useFrame for the mesh side. */
+  /**
+   * This frame's value, the same for every reader in the frame. Reading it in
+   * `useFrame` does not make the canvas draw: call `invalidate()` while it
+   * moves, or `useRestClock` with the clock it runs on.
+   */
   sample: () => T
 }
 

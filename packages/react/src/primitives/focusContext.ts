@@ -37,10 +37,10 @@ export interface FocusSceneEvent {
   level: FocusLevel
   groupId?: string
   cause: FocusCause
-  /** The registered focus object for `groupId` (FocusGroup objectRef, else
-   *  the first member object) — resolved at emit time so camera rigs can
-   *  fulfill the descend/release grammar without keeping their own
-   *  id→object map. Absent for scene/page-level events. */
+  /**
+   * The object for `groupId`: its `objectRef`, or else its first member. A
+   * camera rig can move to it. Absent for scene and page events.
+   */
   object?: THREE.Object3D | null
 }
 
@@ -57,11 +57,17 @@ export interface ReframeRequest {
   groupId: string
   /** The scene object whose projection triggered the request. */
   object: THREE.Object3D
-  /** Projected rect in canvas CSS px; null = entirely behind the camera. */
+  /**
+   * The projected rect in canvas CSS px. Null when the object is behind the
+   * camera or has no geometry.
+   */
   rect: { x: number; y: number; w: number; h: number } | null
   viewport: Viewport
-  /** 'descend' is the commitment gesture (center-stage it); every other
-   *  cause wants the MINIMAL correction (scrollIntoView block:'nearest'). */
+  /**
+   * Why the object needs to be in view. Centre it for `'descend'`, when the
+   * reader committed to the group. For any other cause, move only as far as
+   * needed.
+   */
   cause: FocusCause
   level: FocusLevel
 }
@@ -84,8 +90,10 @@ export interface NudgeRequest {
 }
 
 export interface NavPolicy {
-  /** Can the view move any further in this direction? (For orbit rigs: yaw
-   *  is unbounded, pitch has the polar band — see viewPitchRoom.) */
+  /**
+   * Whether the view can move further this way. An orbit camera, for example,
+   * cannot pitch past its limits.
+   */
   canMove(dir: Dir): boolean
   /** Move the view one increment in the direction. Never moves focus. */
   nudge(req: NudgeRequest): void

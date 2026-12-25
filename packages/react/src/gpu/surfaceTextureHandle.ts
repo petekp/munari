@@ -17,31 +17,26 @@ import type { SurfaceCaptureScale } from '../primitives/surface/surfaceCaptureSc
 /** A Surface's capture texture, for a material that is not the Surface's own to sample. */
 export interface SurfaceTexture {
   /**
-   * The capture on `renderer`, in the stored sRGB encoding a Surface's own
-   * material samples, or null before its first upload. A draw that samples it
-   * calls this each frame, which is how a Surface with `drawInScene={false}`
-   * learns that a draw shows it. A color draw by the same Surface without the
-   * call tells it that the draw no longer shows it.
+   * The capture on `renderer`, sRGB-encoded. Null before the first upload, and
+   * for another canvas's renderer. Call it for every draw that shows the
+   * capture: that is how a Surface with `drawInScene={false}` knows it is on
+   * screen.
    */
   readonly getView: (renderer: GpuRenderer) => GPUTextureView | null
   /** Whether the capture has uploaded, so `getView` returns a view. */
   readonly ready: () => boolean
   /**
-   * Where the Surface's box lies in that texture, in fractions of the texture
-   * from its top-left corner: `[left, top, width, height]`. The texture can
-   * hold more than the box: a pad for ink outside it, or a paint at an earlier
-   * size. A draw samples box point `uv` (top-left origin) at
-   * `[left + uv.x * width, top + uv.y * height]`. Null before the first upload.
+   * Where the Surface's box lies in the texture, as fractions from its top-left
+   * corner: `[left, top, width, height]`. The texture can be larger than the
+   * box. Sample box point `uv` (top-left origin) at `[left + uv.x * width, top
+   * + uv.y * height]`. Null before the first upload.
    */
   readonly boxRect: () => readonly [number, number, number, number] | null
   /**
-   * The scale the capture is rasterized at: texture texels per CSS pixel of the
-   * Surface's box, on each axis. Null until the Surface has a source. Sharp
-   * content needs it to equal the canvas pixels one CSS pixel covers where the
-   * Surface is drawn: the canvas's pixel ratio for a Surface drawn 1:1.
-   * Lower means the draw enlarges the capture and softens it. It changes when
-   * the store is cut again, and after a rise the texture holds the old capture
-   * enlarged until the next capture lands. Read it in `onFrame`, not in render.
+   * Texture pixels per CSS pixel on each axis, or null before the capture
+   * starts. Text is sharp when this equals the canvas pixels one CSS pixel
+   * covers where the Surface is drawn; lower is softer. Read it in `onFrame`,
+   * not in render.
    */
   readonly captureScale: () => SurfaceCaptureScale | null
 }

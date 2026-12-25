@@ -365,7 +365,10 @@ export interface GpuRenderer {
   lastGpuPassMs?(): number | null
   /** Frames submitted whose GPU work has not finished. */
   framesInFlight(): number
-  /** Runs `fn` once, when the GPU finishes a submitted frame. The returned function cancels it. */
+  /**
+   * Runs `fn` once, the next time the GPU finishes any submitted frame, which
+   * can be one submitted before this call. The returned function cancels it.
+   */
   onFrameComplete(fn: () => void): () => void
   /** Runs `fn` when the renderer is disposed. The returned function cancels it, for an owner that goes first. */
   onDispose(fn: () => void): () => void

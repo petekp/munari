@@ -413,7 +413,10 @@ export function LoadingPending({ label, holdLate = false }: { readonly label: st
 const OUTSIDE: LoadingStatus = { status: 'waiting', entries: [] }
 const noSubscription = () => () => {}
 
-/** The nearest boundary's status: a stable snapshot, new only when an entry changed. */
+/**
+ * The nearest boundary's status. The snapshot is stable: a new one comes when
+ * an entry's kind, label or state changes, and when the boundary loads.
+ */
 export function useLoadingStatus(): LoadingStatus {
   const boundary = use(LoadingContext)
   if (!boundary) warnOutside('useLoadingStatus')

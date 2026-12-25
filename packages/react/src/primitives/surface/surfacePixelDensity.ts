@@ -11,12 +11,16 @@ import type { SurfaceSize } from './surfaceSourceRuntime'
 
 // ── quality ─────────────────────────────────────────────────────────────
 
-/** A canvas quality level. Each draws a fixed share of the native pixel ratio. */
+/** A canvas quality level: a share of the screen's pixel ratio. */
 export type SurfaceQualityLevel = 'high' | 'medium' | 'low'
 
-/** Quality set field by field. A field left out takes `high`'s value. */
+/** Quality set field by field. A field left out takes the value of `'high'`. */
 export interface SurfaceQualitySettings {
-  /** The fraction of the native pixel ratio the canvas draws at, in (0, 1]. */
+  /**
+   * The share of the screen's pixel ratio the canvas draws at, in (0, 1]. It
+   * never goes below one pixel per CSS pixel unless the screen has fewer. `dpr`
+   * can clamp or replace it.
+   */
   readonly renderScale?: number
 }
 

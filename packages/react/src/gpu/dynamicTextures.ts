@@ -108,8 +108,9 @@ function readsLightInput(manifestReads: boolean | undefined, fallbackReads: bool
 }
 
 /**
- * Builds a dynamic `@group(1)` ManifestDriver that rebinds runtime views, per-draw external video imports and per-frame video copies.
- * A `surface-texture` slot's `boxUniform` leaves the driver's values: the driver writes that field itself.
+ * Draws a Material Manifest whose textures change while the page runs. The
+ * driver fills the `boxUniform` of each `surface-texture` slot, so leave that
+ * field out of the values you write.
  */
 export function createDynamicManifestDriver<TValues, TBoxField extends SurfaceBoxField<TValues> = never>(
   manifest: MaterialManifest<TValues>,
@@ -266,8 +267,7 @@ export interface GpuDomTextureHandle {
   readonly dockRef: (el: HTMLDivElement | null) => void
   /**
    * The newest finished paint, uploaded for `renderer`. After `size` changes,
-   * this stays the paint at the previous size until a capture at the new size
-   * finishes, so a consumer drawing at the new size stretches it until then.
+   * this is the paint at the old size until a capture at the new size finishes.
    */
   readonly getView: (renderer: GpuRenderer) => GPUTextureView | null
   readonly ready: () => boolean
@@ -281,14 +281,17 @@ export interface UseGpuDomTextureOptions {
   readonly mipmaps?: boolean
   readonly format?: 'rgba8unorm-srgb' | 'rgba8unorm'
   /**
-   * The texture has new pixels, so a canvas that draws on demand owes a frame.
-   * Called for each finished paint. A snapDOM capture also calls it when the
-   * text caret moves or blinks, with no new paint.
+   * Called when the texture has new pixels, so a canvas that draws on demand
+   * can ask for a frame. snapDOM also calls it when the text caret moves or
+   * blinks.
    */
   readonly onPaint?: () => void
 }
 
-/** Captures an offscreen React DOM subtree into a GPU texture synced per GpuRenderer. */
+/**
+ * Captures React content, rendered offscreen through `portal`, into a GPU
+ * texture for each renderer that asks.
+ */
 export function useGpuDomTexture({
   size,
   resolution = 1,

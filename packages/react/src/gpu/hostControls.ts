@@ -16,9 +16,8 @@ export interface GpuHostStats {
   readonly workClaims: number
   readonly elapsedMs: number
   /**
-   * A frame was asked for and is not drawn yet. It can wait for the GPU to
-   * finish earlier frames (decisions.md #116), so a canvas with no work
-   * claims and an unchanged render count is idle only when this is false.
+   * A frame was asked for and is not drawn yet. The canvas is idle only when
+   * this is false and it has no work claims (decisions.md #116).
    */
   readonly framePending: boolean
 }
@@ -44,7 +43,7 @@ const hostCounters = (host: GpuHost | undefined) => ({
   workClaims: host?.workClaims() ?? 0,
 })
 
-/** Frame and work counters for a mounted `@petepetrash/munari/gpu` host. */
+/** Frame and work counters for a mounted `/gpu` canvas. */
 export function getGpuHostStats(canvasId = ''): GpuHostStats {
   const host = gpuCanvasHosts.named(canvasId)
   return {
@@ -54,14 +53,10 @@ export function getGpuHostStats(canvasId = ''): GpuHostStats {
 }
 
 /**
- * The `canvasId` canvas's client rect as it stands now, its device pixel
- * ratio and its camera distance. With no `canvasId`, the only mounted canvas.
- * Null while that canvas has no renderer or no area, or when the name matches
- * no mounted canvas or several. A pointer
- * handler maps a client point into that canvas's scene with `screenToPlane`
- * and this viewport, as `onFrame` does with `ctx.viewport`. The rect is read
- * from the canvas element, which the scroll window translates, so a canvas
- * that moved since its last draw is read where it stands.
+ * The canvas's client rect now, its device pixel ratio and its camera distance.
+ * Pass it to `screenToPlane` to map a client point into the scene. With no
+ * `canvasId` it reads the only mounted canvas. Null while the canvas has no
+ * renderer or no area, or when no canvas or several match.
  */
 export function getCanvasViewport(canvasId = ''): CanvasViewport | null {
   const host = gpuCanvasHosts.live(canvasId)

@@ -17,29 +17,30 @@ export type SurfaceHTMLProps = {
   part?: SurfacePartId
   resolution?: SurfaceResolution
   /**
-   * Follow unsolicited DOM/CSS changes — an animation, clock, video, or external
-   * prop update after mount. Without `live`, both engines follow user input,
-   * layout, fonts, images, transition ends, and `useSurfaceRefresh()`, and
-   * freeze CSS/Web Animations while in the scene (see `onFreezeChange`). With
-   * `live`, HTML-in-canvas accepts every compositor paint once the canvas has
-   * first presented the content, and freezes it until then (decisions.md #67).
-   * snapDOM ignores
-   * `live`, because each of its captures is a full raster. Default `false`.
+   * Follow changes the user did not make, such as an animation, a clock, a
+   * video or new props. Default `false`: the capture follows user input,
+   * layout, fonts, images, the end of transitions, and `useSurfaceRefresh()`,
+   * and animations freeze in the scene (see `onFreezeChange`). snapDOM ignores
+   * `live`: see `liveFallback`.
    */
   live?: boolean
   /**
-   * What happens when `live` is set on an engine whose `honorsSurfaceLive` is `false` (snapDOM):
-   * - `'freeze'` (default): stay in the scene using quiet mutation captures (decisions.md #64).
-   * - `'page'`: stay on native page DOM so animations/videos keep running natively.
+   * What `live` does on an engine that cannot follow every paint (snapDOM).
+   * - `'freeze'` (default): draw in the scene. A change the user did not make
+   *   may not show until `useSurfaceRefresh()` (decisions.md #64).
+   * - `'page'`: keep the content on the page, where animations and video play.
    */
   liveFallback?: SurfaceLiveFallback
   onChrome?: (chrome: SurfaceChrome) => void
   target?: PageTarget
   /** Class of the Surface element, the one element this part adds to its parent (decisions.md #128). */
   pageClassName?: string
-  /** Use a span for content in a paragraph. The source remains one unbroken box. */
+  /** Use `span` for content inside a paragraph. It captures as one box. */
   as?: 'div' | 'span'
-  /** Reflow removes the page slot only after a proven canvas draw. */
+  /**
+   * `'preserve'` (default) keeps the element's space on the page. `'reflow'`
+   * removes it once the scene has drawn the content.
+   */
   layout?: 'preserve' | 'reflow'
   /** Style of the Surface element; `hidden` takes it out of the parent's layout. */
   pageStyle?: Omit<CSSProperties, 'visibility' | 'pointerEvents' | 'display' | 'willChange' | 'translate'> & CustomProperties

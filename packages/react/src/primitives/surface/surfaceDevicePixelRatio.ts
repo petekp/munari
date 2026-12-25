@@ -20,12 +20,10 @@ export function subscribeSurfaceDevicePixelRatio(listener:()=>void):()=>void {
  return()=>{listeners.delete(listener);if(!listeners.size){stop?.();stop=null}}
 }
 /**
- * The window's device pixel ratio, kept current: the calling component
- * re-renders when the ratio changes, as when the window moves to a display
- * of another density or the page zoom changes. Pass it wherever a scene
- * sizes a raster or a texture from the display, such as a Surface's
- * `resolution`, so the scene follows the display without waiting for an
- * unrelated re-render. Returns 1 during server rendering.
+ * The window's device pixel ratio. The component renders again when it changes,
+ * as on a zoom or a move to another display. Use it to size your own textures:
+ * a Surface's `resolution="auto"` already follows the display. Returns 1 on the
+ * server.
  */
 export function useSurfaceDevicePixelRatio():number {
  return useSyncExternalStore(subscribeSurfaceDevicePixelRatio,readSurfaceDevicePixelRatio,()=>1)

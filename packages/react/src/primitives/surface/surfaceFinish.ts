@@ -22,16 +22,15 @@
 import { createContext, useState } from 'react'
 
 /**
- * The relief a finish carries below its edge. Each kind compiles its own
- * noise, so changing kind rebuilds the material.
- * - `orange-peel`: the coat ripples of a sprayed lacquer, in the coat.
- * - `brushed`: grooves along x from a brushed sheet.
- * - `pile`: velvet pile laid in patches, with fiber grain.
- * - `glaze`: the slow waviness of a fired glaze, in the coat.
+ * The relief a finish carries. A change of kind builds a new material.
+ * - `orange-peel`: the ripples of a sprayed lacquer. Needs `coat`.
+ * - `brushed`: grooves along x, as on brushed metal.
+ * - `pile`: velvet pile in patches.
+ * - `glaze`: the slow waviness of a fired glaze. Needs `coat`.
  * - `crumple`: the flat facets of crumpled foil.
- * - `fiber`: paper fibers and the sheet's tooth; the fibers also tint the body.
- * - `dots`: raised dots molded into a rubber grip.
- * - `honeycomb`: hexagonal cells embossed into a beeswax sheet.
+ * - `fiber`: paper fibers and tooth. The fibers also tint the body.
+ * - `dots`: raised dots, as on a rubber grip.
+ * - `honeycomb`: hexagonal cells pressed into the sheet.
  */
 export type SurfaceDetailKind = 'orange-peel' | 'brushed' | 'pile' | 'glaze' | 'crumple' | 'fiber' | 'dots' | 'honeycomb'
 
@@ -53,27 +52,32 @@ export interface FinishValues {
   anisotropy: { amount: number; rotation: number } | null
   /** A thin film over the base: `thickness` is the thickest film in nm, `variation` how far it thins as a fraction of that, `scale` its pattern's feature size in CSS px. */
   film: { amount: number; ior: number; thickness: number; variation: number; scale: number } | null
-  /** Share of the key's diffuse light that scatters under the surface, 0 to 1. */
+  /**
+   * How much of the studio key's light scatters under the surface, 0 to 1.
+   * Draws nothing under `lighting="none"` or an orthographic camera.
+   */
   scatter: { amount: number } | null
   /**
-   * Glass: `amount` of the body's light passes through, 0 to 1, showing what
-   * the canvas drew behind the Surface, bent by the face and frosted by
-   * `roughness`. `color` is the tint white takes through the flat face of a
-   * slab `thickness` CSS px deep, and a longer path deepens it. `dispersion`
-   * is 20 / Abbe number, 0 for none (KHR_materials_dispersion). The glass
-   * shows only what the canvas drew before it, so it draws after what it
-   * covers: a higher `renderOrder` on its mesh, or nearer the camera.
-   * Give glass a `color`: with `color: null`, reflections show only where
-   * the capture paints.
+   * Glass. `amount`, 0 to 1, is how much of the light passes through, showing
+   * what the canvas drew behind the Surface. `roughness` blurs it. `color`
+   * tints light that passes straight through, and tints a slanted path more, as
+   * at a rounded edge. `thickness`, in CSS px, sets how far the glass bends
+   * what is behind it. `dispersion` is 20 / Abbe number, 0 for none. Draw glass
+   * after what it covers: give its mesh a higher `renderOrder`, or put it
+   * nearer the camera. Give it a `color` in the finish too, or reflections show
+   * only where the content paints.
    */
   transmission: { amount: number; thickness: number; dispersion: number } | null
   /** A rounded edge `width` CSS px wide; `rimColor` (sRGB hex) is the body at the rim, null keeps `color`. */
   edge: { width: number; rimColor: string | null }
-  /** Surface relief: `scale` is its feature size in CSS px, `depth` the steepest slope it adds. */
+  /**
+   * Surface relief: `scale` is the size of its features in CSS px, and `depth`
+   * scales how steep they are.
+   */
   detail: { kind: SurfaceDetailKind; scale: number; depth: number } | null
   /** A crackle network darkening the body by `amount`, cells `scale` CSS px across. */
   crackle: { amount: number; scale: number } | null
-  /** How much of the lit color is emitted rather than lit, so the content keeps its brightness under a dim light. */
+  /** Adds the body color, times this, as light of its own on top of the lighting. */
   emissiveIntensity: number
   /** What the finish reflects besides the lights: one even tone, or a fill that brightens toward the top. */
   environment: 'even' | 'gradient'
@@ -81,11 +85,10 @@ export interface FinishValues {
   lightGain: number
   side: 'front' | 'double'
   /**
-   * How the page copy stands in for the lit body while the scene prepares:
-   * `image` is CSS background-image layers over the body color, `shadow` a
-   * box-shadow. Munari writes them as `--munari-body-image` and
-   * `--munari-body-shadow` on the page copy and `none` in the capture.
-   * Read only when `color` is set.
+   * What the page copy paints to resemble the lit body: `image` is CSS
+   * background-image layers over the body color, and `shadow` a box-shadow.
+   * Your CSS reads them as `--munari-body-image` and `--munari-body-shadow`. In
+   * the capture both are `none`. Read only when `color` is set.
    */
   pageLook: { image: string; shadow: string } | null
 }

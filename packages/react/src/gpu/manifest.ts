@@ -119,17 +119,15 @@ export interface MaterialManifest<TValues = Record<string, never>> {
   readonly animated?: boolean
   readonly deformsVertices?: boolean
   /**
-   * Whether the WGSL reads the frame's `keyPos`, the key light's position
-   * relative to the canvas, which changes when the page scrolls the canvas.
-   * `munari compile` records it. A manifest that leaves it out counts as
-   * reading it, so its Surface redraws on each scroll of a windowed canvas.
+   * Whether the shader reads `keyPos`, which moves when the page scrolls the
+   * canvas. `munari compile` records it. When absent it counts as true, so the
+   * canvas redraws on such a scroll.
    */
   readonly readsKeyLightPosition?: boolean
   /**
-   * Whether the WGSL reads the key light, the frame's `keyPos` or `keySize`,
-   * which a `createSurfaceLight()` move changes. `munari compile` records it.
-   * A manifest that leaves it out counts as reading it, so its Surface
-   * redraws on each move of the canvas's key light.
+   * Whether the shader reads the key light. `munari compile` records it. When
+   * absent it counts as true, so the canvas redraws whenever a
+   * `createSurfaceLight()` light moves.
    */
   readonly readsKeyLight?: boolean
 }

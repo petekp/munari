@@ -20,16 +20,14 @@ import { useLatest } from './useLatest'
 
 export interface ElementCaptureOptions {
   resolution?: SurfaceResolution
-  /** Subtrees deliberately omitted from the captured image. */
+  /** A CSS selector for subtrees to leave out of the captured image. */
   exclude?: string
   /**
-   * Follow what the element does on its own — see `SurfaceHTMLProps.live`.
-   * Off (the default), the copy is rebuilt when the user acts on the element
-   * and its DOM answers, when its layout, stylesheets, fonts or images
-   * change, when a transition or animation ends, and on `refresh()`. On,
-   * every mutation and every running animation is followed, frame by frame.
-   * Unlike a Surface's `live`, this one also holds on snapDOM, which
-   * re-captures at most about four times a second.
+   * Follow every change and running animation of the element. Off by default:
+   * the copy is rebuilt when the user acts on the element and its DOM answers,
+   * when its layout, stylesheets, fonts or images change, when a transition or
+   * animation ends, and on `refresh()`. snapDOM follows it too, at most about
+   * four times a second.
    */
   live?: boolean
   onError?: (error: Error) => void
@@ -39,16 +37,14 @@ export interface ElementCapture extends CaptureHandle {
   /** Attach to the native element. Passing null releases its captured source. */
   ref(element: HTMLElement | null): void
   /**
-   * Rebuild the copy now. Unless `live`, a change nobody made on the
-   * element — new props, data arriving, a control elsewhere on the page —
-   * looks like an animation and is not followed; call this from whatever
-   * makes that change. Usable directly as an event handler.
+   * Asks for a new copy of the element. The old copy shows until the new one is
+   * ready. Without `live`, call it after a change the user did not make on the
+   * element, such as new props or data. It works directly as an event handler.
    */
   refresh(): void
   /**
-   * The viewport rect the frame shows: the attached element's current client
-   * rect, carried out to the frame's footprint once a copy has landed. Null
-   * when no element is attached.
+   * The element's viewport rect, rounded out to whole device pixels once a copy
+   * exists. Null when no element is attached.
    */
   getBounds(): DOMRect | null
 }
@@ -145,12 +141,18 @@ export function useElementCapture(options: ElementCaptureOptions = {}): ElementC
 
 export type CaptureContentProps = {
   capture: CaptureHandle; size: SurfaceSize; resolution?: SurfaceResolution
-  /** See `ElementCaptureOptions.live`. */
+  /**
+   * Follow changes the content makes itself, such as animations. snapDOM
+   * follows them too, at most about four times a second. Default false.
+   */
   live?: boolean
   onError?: (error: Error) => void
 } & ({ children: ReactNode; element?: never } | { element: HTMLElement | null; children?: never })
 
-/** Authored capture content can be React markup or an already-built detached element. */
+/**
+ * Captures content that never shows on the page: React children, or a detached
+ * element you built.
+ */
 export function CaptureContent({ children, element, capture, size, resolution = 'auto', live = false, onError }: CaptureContentProps) {
   // Inside a Canvas the children portal below would be reconciled by react-three-fiber,
   // which fails on the first `<div>` with "Div is not part of the THREE namespace".

@@ -172,9 +172,9 @@ function releaseTracker(get: () => RootState, tracker: CanvasFrameTracker): void
 }
 
 /**
- * `useFrame` with the canvas's frame step as `delta`, in seconds: the time
- * since the previous drawn frame, up to 0.1 s, and at most 1/30 s on the first
- * frame after the canvas was idle (decisions.md #114).
+ * `useFrame` with a safe `delta`, in seconds: the time since the last drawn
+ * frame, at most 0.1, and at most 1/30 on the first frame after the canvas was
+ * idle (decisions.md #114).
  */
 export function useCanvasFrame(callback: RenderCallback, renderPriority = 0): void {
   const get = useThree((state) => state.get)

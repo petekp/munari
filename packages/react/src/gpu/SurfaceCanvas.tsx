@@ -39,12 +39,18 @@ export interface SurfaceCanvasProps {
   readonly frameloop?: 'demand' | 'always' | 'manual'
   readonly pointerMode?: 'scene' | 'surfaces'
   readonly fov?: number
+  /**
+   * In long content, how many CSS px past the viewport the canvas draws on each
+   * side. Default 320. Surfaces far outside it give up their GPU resources.
+   * `-1` makes the canvas cover all of its content and keeps every Surface.
+   */
   readonly overscan?: number
   readonly lighting?: SurfaceLighting
   /**
-   * What this canvas does when the GPU adapter is software/fallback (e.g. SwiftShader):
-   * - `'page'` (default): keep every Surface on retained page HTML without loading the GPU engine.
-   * - `'allow'`: run WebGPU anyway (for software CI runners and tests).
+   * What this canvas does when the browser offers only a software GPU adapter,
+   * such as SwiftShader.
+   * - `'page'` (default): keep every Surface on the page, and load no GPU code.
+   * - `'allow'`: draw with it, for CI and tests.
    */
   readonly softwareRendering?: SurfaceSoftwareRendering
   readonly style?: CSSProperties

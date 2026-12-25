@@ -41,23 +41,16 @@ function holdRulesFor(node: Element, root: Node, values: readonly string[]): voi
 }
 
 /**
- * An inert copy of `root` that paints like it: field values, checked and
- * selected state, scroll offsets, 2D canvas bitmaps and
- * :hover/:active/:focus-visible twins (as `data-hover`, `data-active` and
- * `data-focus-visible`). It has no ids, runs no inline handler, takes no
- * autofocus, and joins no live radio group, accordion, form submission or
- * document named property. The page's rules that name an id, or a control's
- * `name`, still style it: see decision #144 for the stylesheets they cannot reach.
+ * An inert copy of `root` that looks like it: field values, checked and
+ * selected state, scroll offsets, 2D canvas pixels, and hover, active and focus
+ * styles (as `data-hover`, `data-active` and `data-focus-visible`). It has no
+ * ids, runs no inline handler, takes no autofocus, and takes no part in a form
+ * submission, radio group or accordion.
  *
- * A copied `style` keeps only its implicitly scoped `@scope` rules, so the
- * copy relies on the live sheet for the rest: insert it while the original
- * stays connected in the same document tree. A copied `link`, `base`, `meta`
- * or `script` does nothing. A linked stylesheet's implicitly scoped rules
- * move into a `style` in its place, unless the sheet comes from another origin.
- *
- * snapDOM's own clone of the live node is outside this function: see
- * decision #61 for the inline `onload` it can still run.
- *
+ * The page's rules that name an id or a control's `name` still style it, with
+ * the exceptions in decision #144. Insert the copy while the original is
+ * connected in the same document, because it relies on the live styles, and
+ * outside any form, because its controls would join that form's `elements`.
  * Content a copy cannot hold is refused unless `replace` stands in for it.
  */
 export function createVisualCopy(root: HTMLElement, options?: VisualCopyOptions): VisualCopy {

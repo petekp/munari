@@ -54,7 +54,7 @@ interface RendererLoop {
   setContext(context: FrameContext | null): void
 }
 
-/** A renderer's frame step, taken off three's animation-frame loop. */
+/** Runs a renderer's frame step, in place of three's own loop. */
 export interface RendererFrames {
   /**
    * Advances the renderer's frame: frame id, TSL `time`, per-frame info, and
@@ -63,7 +63,7 @@ export interface RendererFrames {
    * rest is the whole rest.
    */
   step(): void
-  /** Ends the take and restarts three's own loop. Call it before disposing the renderer. */
+  /** Restarts three's own loop. Call it before you dispose the renderer. */
   release(): void
 }
 

@@ -31,8 +31,8 @@ export function encodedOutput(encoded: Node<'vec4'>): Node<'vec4'> {
 }
 
 /**
- * The `outputNode` for premultiplied linear color: it lands with the value
- * the page would composite.
+ * The `outputNode` for premultiplied linear color. It encodes the color as the
+ * page would show it.
  */
 export function premultipliedOutput(color: Node<'vec4'>): Node<'vec4'> {
   return encodedOutput(encodeSurfaceColor(color))

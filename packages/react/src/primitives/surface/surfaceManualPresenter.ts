@@ -23,45 +23,43 @@ import { DEFAULT_PART } from './surfaceContext'
 import { surfaceStoreOf, type SurfaceHandle } from './surfaceHandle'
 
 
-/** A scene-owned presenter of one Surface. */
+/**
+ * Lets your own drawing code, in place of `Surface.Mesh`, tell a Surface when
+ * it has drawn the content.
+ */
 export interface SurfaceManualPresenter {
   /**
-   * Join the readiness ledger. The Surface cannot release its page copy
-   * until this presenter has presented; the returned release leaves the
-   * ledger, which is what an unmount mid-crossing owes it. `part` names
-   * the part this presenter covers — omitted, the single-source root's
-   * own part. When a lifted part is left with no registered presenter, the
-   * page takes the Surface back in a microtask, or sooner when a canvas draws
-   * before the paint. Register a replacement in the same synchronous code as
-   * the release, as one commit's layout effects do; a microtask is too late.
+   * Announces your presenter. The page copy stays until `present()`. Call the
+   * returned function on unmount. `part` names the part you draw; omit it for a
+   * Surface with one. When a part in the scene loses its last presenter, the
+   * page shows the Surface again at once. To replace one, register the new
+   * presenter in the same synchronous code as the release.
    */
   register(part?: SurfacePartId): () => void
   /**
-   * Stage one: this presenter drew the uploaded pixels once. A write-free
-   * warm-up counts — it is what opens the lift gate.
+   * Call once you have drawn the uploaded pixels, even without writing color.
+   * The move to the scene waits for it.
    */
   prove(): void
-  /** Stage two: this presenter wrote color where it will be composited. */
+  /** Call when you have drawn the content where the reader will see it. */
   present(): void
-  /** May this presenter's pixels be SEEN this frame? */
+  /** Whether your pixels may be seen this frame. */
   canvasPresents(): boolean
   /**
-   * May this presenter receive pointer input this frame? Input follows
-   * the eye (decisions.md #33): a scene-owned mesh that raycasts while this
-   * is false routes clicks to the parked copy the viewer cannot see. Gate
-   * the mesh's `raycast` on this, the way `<Surface.Mesh>` gates its own.
+   * Whether your mesh may take pointer input this frame. Return no hits from
+   * its `raycast` while this is false, or clicks reach content the reader
+   * cannot see (decisions.md #33).
    */
   hearsPointer(): boolean
-  /** Does the page copy still hold the pixels? */
+  /** Whether the page copy is still the one on screen. */
   holdsPage(): boolean
 }
 
 /**
- * A scene-owned presenter for `handle`, named by `key`.
- *
- * The key is the ledger entry: one per presenter instance, stable for its
- * lifetime. Two live presenters sharing a key are one entry, and the
- * Surface releases the page when the first of them draws.
+ * The manual presenter for a Surface handle. It is a plain function, not a
+ * hook: memoize it in a component. Give each presenter its own `key`, the same
+ * for its whole life. Two that share a key count as one, and the page copy goes
+ * when the first of them draws.
  */
 export function surfaceManualPresenter(
   handle: SurfaceHandle,

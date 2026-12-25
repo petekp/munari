@@ -11,7 +11,10 @@ export interface SurfaceFrameState {
   readonly requestedInScene: boolean
   readonly targetInScene: boolean
   readonly presentation: SurfaceViewPresentation
-  /** Permission for this draw, distinct from a previously accepted presentation. */
+  /**
+   * True when the canvas's pixels may be seen this frame. `presentation` says
+   * what was already shown.
+   */
   readonly canvasMayDraw: boolean
   readonly progress: number
 }
@@ -50,7 +53,10 @@ export function createSurfaceFrameChannel() {
 }
 export const SurfaceFrameContext = createContext<ReturnType<typeof createSurfaceFrameChannel> | null>(null)
 
-/** Update a mesh's companions synchronously before its scene is drawn. */
+/**
+ * Runs a callback before each render pass that draws the enclosing
+ * `Surface.Mesh`, to move objects that follow it.
+ */
 export function useSurfaceBeforeRender(callback: (frame: SurfaceRenderFrame) => void) {
   const channel = use(SurfaceFrameContext)
   if (!channel) throw new Error('useSurfaceBeforeRender belongs inside Surface.Mesh.')

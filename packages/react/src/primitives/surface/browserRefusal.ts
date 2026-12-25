@@ -143,16 +143,11 @@ function subscribe(listener: () => void): () => void {
 const readAnswer = (): SurfaceBrowserRefusal | null => (listeners.size === 0 ? firstBrowserRefusal() : answer)
 
 /**
- * The refusal that the visitor's browser causes for a mounted Surface or
- * SurfaceCanvas on this page, from either entry, such as
- * `'adapter-unavailable'` where WebGPU has no adapter or
- * `'renderer-unavailable'` where a three.js SurfaceCanvas could start neither
- * WebGPU nor WebGL 2, or null while the browser refuses none. When Surfaces are
- * refused for different reasons, the most basic one wins: capture before the
- * adapter, the adapter before the renderer. A refusal the page causes, such as
- * `'table-part'` or `'material-unavailable'`, does not count; each Surface's
- * own reason stays on its status (`useSurfaceStatus()` on the root entry,
- * `onStatusChange` on `/gpu`).
+ * Why this browser cannot draw a mounted Surface or `SurfaceCanvas`, or null
+ * when it can or neither is mounted. For example, `'adapter-unavailable'` means
+ * WebGPU has no adapter. When Surfaces differ, it gives the most basic reason:
+ * capture, then the adapter, then the renderer. A refusal that the page's own
+ * content or code causes does not count: read it from that Surface's status.
  */
 export function useSurfaceBrowserRefusal(): SurfaceBrowserRefusal | null {
   return useSyncExternalStore(subscribe, readAnswer, () => null)

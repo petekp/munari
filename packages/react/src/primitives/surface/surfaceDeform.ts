@@ -56,17 +56,11 @@ export interface DeformReceipt {
 const receipts = new WeakMap<THREE.BufferGeometry, DeformReceipt>()
 
 /**
- * Move a Surface geometry's vertices to `place`'s answer, per frame, and
- * return whether any vertex moved. A call that moves none leaves the
- * position attribute's `version` unchanged, so derived work, such as
- * normals, can skip it.
- *
- * `place` receives each vertex's content position (px, origin top-left,
- * y down) and its index, and returns where that content point stands in
- * the same coordinates. Call it from a frame loop with the current
- * deformation; an identity `place` restores the flat plane. The
- * geometry must carry plain (non-interleaved) `position` and `uv`
- * attributes — every geometry a Surface presents does.
+ * Moves a Surface geometry's vertices to where `place` puts them, and returns
+ * whether any moved. `place` receives each vertex's content position (px from
+ * the top left, y down) and its index, and returns its new position in the same
+ * coordinates. Call it from a frame loop. A `place` that returns its input
+ * restores the flat plane.
  */
 export function deformSurfaceGeometry(
   geometry: THREE.BufferGeometry,

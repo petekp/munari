@@ -32,13 +32,10 @@ import type { SurfaceProps } from './surfaceDom'
 export type ElementSurfaceProps<TUniforms = Record<string, never>> = Omit<SurfaceProps<TUniforms>,
   'children' | 'target' | 'size' | 'pointerEvents' | 'pointerRoute' | 'liveFallback'> & {
   /**
-   * The element to draw. The Surface draws a kept copy of it where the page
-   * draws it. With `exclusive` (the default) the copy replaces the element
-   * while the scene draws it: the element keeps its layout but is hidden,
-   * inert and hidden from assistive technology, and gets its own visibility,
-   * inert, aria-hidden and focus back when the Surface lands. With
-   * `exclusive={false}` the element stays visible and keeps its input. Each
-   * new element starts a new Surface.
+   * The element to draw. While the scene draws the copy, the element keeps its
+   * layout but is hidden, inert and out of the accessibility tree. It gets its
+   * own state and focus back when the Surface lands. With `exclusive={false}`
+   * it stays visible and keeps its input. A new element starts a new Surface.
    */
   readonly element: HTMLElement | null
   /** Subtrees left out of the copy, as a CSS selector. */
@@ -57,12 +54,10 @@ function keyOf(element: HTMLElement): number {
 }
 
 /**
- * Draws a kept copy of `element` in the scene, at the element's place on the
- * page. Takes a Surface's props except those about its own content: the
- * plane is the element's border box rounded out to whole device pixels,
- * input stays with the element, `exclusive` says whether the copy replaces
- * the element while the scene draws it, and
- * `refresh` says what the copy follows of what the element does on its own.
+ * Draws a copy of `element` in the scene, at the element's place on the page.
+ * It takes a Surface's props except those about its own content. `refresh` says
+ * which of the element's own changes the copy follows. The plane, and `size` in
+ * `onFrame`, is the element's border box rounded out to whole device pixels.
  */
 export function ElementSurface<TUniforms = Record<string, never>>({ element, exclusive = true, ...props }: ElementSurfaceProps<TUniforms>) {
   if (!element) return null

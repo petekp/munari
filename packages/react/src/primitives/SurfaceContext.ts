@@ -14,10 +14,10 @@ export interface SurfaceContextValue {
 export const SurfaceContext = createContext<SurfaceContextValue | null>(null)
 
 /**
- * The FrameSurface texture, exported as useFrameTexture from `/advanced`.
- * A child of `<FrameSurface material="none">` reads null until the frame
- * runtime is ready. The frame mesh stays suppressed during that setup
- * gap, then its child receives the configured texture on a re-render.
+ * The texture of the enclosing `<FrameSurface material="none">`, exported from
+ * `/advanced` as `useFrameTexture`. Null on the first render, until Munari has
+ * made the texture; the mesh is not drawn until then. It does not wait for your
+ * first `publish()`.
  */
 export function useSurfaceTexture(): THREE.CanvasTexture | null {
   const ctx = use(SurfaceContext)

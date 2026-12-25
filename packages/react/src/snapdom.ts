@@ -55,18 +55,14 @@ import {
 
 export interface SnapdomCaptureOptions {
   /**
-   * Install snapDOM even where HTML-in-canvas is available.
-   *
-   * Off by default: with both present, the native engine is faster on every
-   * measure, and is the only one that can hand the browser a hit-testable
-   * host. Turn it on to compare the two in one browser — which
-   * is what the parity gates do.
+   * Use snapDOM even where HTML-in-canvas is available, to compare the two in
+   * one browser. Off by default.
    */
   always?: boolean
   /**
-   * Selector for text inputs whose value edits affect only their border box.
-   * Call refresh() for external paint changes without DOM or browser signals.
-   * Layout, focus, style and other content changes use a full capture.
+   * A selector for `<input type="text">` fields where typing captures only the
+   * field's own box. Call the function from `useSurfaceRefresh()` after a paint
+   * change the browser does not signal.
    */
   isolatedTextInputs?: string
 }
@@ -286,7 +282,7 @@ const rasterize = async (
   return image
 }
 
-/** The snapDOM engine, for a consumer installing it directly. */
+/** The snapDOM engine, to install yourself with `setCaptureEngine`. */
 export const snapdomCaptureEngine: CaptureEngine = {
   name: 'snapdom',
   // A plain container, not a canvas. Whether a div at `opacity: 0` wearing a
@@ -313,15 +309,9 @@ export const snapdomCaptureEngine: CaptureEngine = {
 }
 
 /**
- * Install snapDOM as this app's capture engine.
- *
- * Call it once, at the app entry, before anything mounts — a Surface that
- * already built its source keeps the engine it was made with.
- *
- * With no options this prefers HTML-in-canvas wherever it exists and falls
- * back to snapDOM everywhere else, which is the rule an app almost always
- * wants: the same code runs in every browser and takes the faster engine
- * where the browser has one.
+ * Uses HTML-in-canvas where the browser has it, and snapDOM everywhere else.
+ * Call it once at the app entry, before anything mounts: a Surface keeps the
+ * engine it was made with.
  */
 export function enableSnapdomCapture(options: SnapdomCaptureOptions = {}): void {
   const selector = options.isolatedTextInputs

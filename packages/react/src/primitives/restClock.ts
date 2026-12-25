@@ -33,7 +33,6 @@
 
 import { onPressLost } from '@munari/core'
 
-/** How a rest clock rests. */
 export interface RestClockOptions {
   /** Milliseconds without input before ambient motion starts to slow. Default 5000. Infinity never rests. */
   restAfter?: number

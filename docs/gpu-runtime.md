@@ -23,7 +23,9 @@ stacking and several canvases.
 ## How a Surface looks
 
 - `finish` gives it a lit physical material. `material` takes a manifest you compiled
-  with the [CLI](../packages/cli/README.md), and `uniforms` sets its values.
+  with the [CLI](../packages/cli/README.md), and `uniforms` sets its values. When a
+  material's vertex stage moves vertices, pointer input still lands on the flat plane. Bend
+  with `ctx.deform` instead when the content takes input.
 - `shadow` casts a shadow. `shadow={{ fadeCssShadow: true }}` also fades the CSS
   box-shadow out as the card rises.
 - `bleed` widens the drawn area past the content box, in CSS px.

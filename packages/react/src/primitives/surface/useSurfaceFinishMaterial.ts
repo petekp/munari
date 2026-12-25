@@ -14,13 +14,11 @@ import type { FinishPhysicalMaterial } from './finishLightingModel'
 import { useFinishMaterial, type SurfaceFinishMaterialInputs } from './SurfaceFinishMaterial'
 
 /**
- * The finish material for the Surface.Mesh this runs in, for a material
- * that bends or turns the finish's normal or changes its body color. Null
- * when neither `inputs.finish` nor the Surface names a finish.
- *
- * `normal` and `bodyColor` build the shader, so a new function builds a new
- * material: pass functions that keep their identity, defined at module scope
- * or memoized.
+ * The finish material of the `Surface.Mesh` this runs in, for a material that
+ * bends the finish's normal or changes its body color. Null when no finish is
+ * named, and until the finish can draw. `normal` and `bodyColor` build the
+ * shader, so define them at module scope or memoize them: a new function builds
+ * a new material.
  */
 export function useSurfaceFinishMaterial(inputs: SurfaceFinishMaterialInputs = {}): FinishPhysicalMaterial | null {
   return useFinishMaterial(useFinishSources('useSurfaceFinishMaterial()'), inputs).material

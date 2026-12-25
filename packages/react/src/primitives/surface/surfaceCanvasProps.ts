@@ -12,13 +12,8 @@ import type { SurfaceSoftwareRendering } from './surfaceSupport'
 import type { SurfaceLighting } from './surfaceLight'
 
 /**
- * Canvas style, minus the fields the host reserves.
- *
- * These three are not stylistic preferences here — they are the mechanism
- * the warm-up law forbids using per-Surface, and the mechanism the pointer
- * gate drives. A caller who sets them is describing a Surface-level
- * behavior in a Canvas-level place, and the type says so rather than
- * letting the two fight at runtime.
+ * Canvas style without `opacity`, `visibility` and `pointerEvents`, which
+ * `SurfaceCanvas` sets itself.
  */
 export type SurfaceCanvasStyle = Omit<
   CSSProperties,
@@ -32,15 +27,15 @@ export const RESERVED_STYLE = ['opacity', 'visibility', 'pointerEvents'] as cons
 
 export interface SurfaceCanvasProps
   extends Omit<CanvasProps, 'children' | 'fallback' | 'style' | 'gl' | 'flat' | 'shadows'> {
-  /** Names this host for a page-side `Surface canvasId={…}`. */
+  /** A name for a Surface outside the canvas to pass as `canvasId`. */
   id?: SurfaceCanvasId
   /**
    * When the canvas draws. Default `'demand'`: a frame runs only after
    * something calls R3F's `invalidate()`. Captures, Surface motion, lights,
-   * resizes and handoffs request their own frames. An animation in `useFrame`
-   * calls `invalidate()` while it moves and clamps `delta`, because the
-   * first frame after a pause carries the whole pause. `'always'` draws on
-   * every display refresh, for a scene that never stops moving.
+   * resizes and handoffs ask for their own frames. For your own animation, call
+   * `invalidate()` while it moves, and take the time step from
+   * `useCanvasFrame`, because `useFrame`'s first `delta` after a pause covers
+   * the whole pause. `'always'` draws on every display refresh.
    */
   frameloop?: CanvasProps['frameloop']
   /**
@@ -51,8 +46,8 @@ export interface SurfaceCanvasProps
   children?: ReactNode
   style?: SurfaceCanvasStyle
   /**
-   * `scene` keeps ordinary R3F input over the full canvas. `surfaces` makes
-   * an overlay canvas transparent except over registered Surface meshes.
+   * `scene` (default) takes pointer input over the whole canvas. `surfaces`
+   * takes it only over Surface meshes and lets the rest reach the page.
    */
   pointerMode?: 'scene' | 'surfaces'
   /**
@@ -60,13 +55,13 @@ export interface SurfaceCanvasProps
    * `PCFSoftShadowMap`, so `true` means `PCFShadowMap`.
    */
   shadows?: Exclude<CanvasProps['shadows'], 'soft'>
-  /** Shown instead of the scene when the renderer cannot be created or is lost. */
+  /** Shown while the renderer starts, and when it cannot be created or is lost. */
   fallback?: ReactNode
   /**
-   * Called when the GPU is lost, after every Surface on this Canvas has
-   * returned to the page. Scene state tied to the lost renderer ends here:
-   * the Canvas then remounts its children on a new renderer, unless the
-   * lost one was itself a replacement created under 10 s earlier.
+   * Called when the GPU is lost and the Surfaces have been sent back to the
+   * page. The canvas then remounts its children on a new renderer, so state
+   * tied to the old one is gone. It does not try again when the lost renderer
+   * was itself a replacement less than 10 s old.
    */
   onRendererLost?: () => void
   /**
@@ -77,20 +72,19 @@ export interface SurfaceCanvasProps
    */
   lighting?: SurfaceLighting
   /**
-   * How many pixels the canvas draws, as a share of the screen's native pixel
-   * ratio: `'high'` 1 (the default), `'medium'` 0.75, `'low'` 0.5, or
-   * `{ renderScale }` in (0, 1]. The canvas never draws below one pixel per
-   * CSS pixel unless the screen itself has fewer. A `dpr` range then clamps
-   * the result, and a numeric `dpr` replaces it. A change resizes the drawing
-   * buffer without remounting. `'auto'` captures that match the canvas
-   * follow the new ratio; one placed in perspective follows once the scene
-   * has drawn about 20 frames.
+   * How many pixels the canvas draws, as a share of the screen's pixel ratio:
+   * `'high'` 1 (the default), `'medium'` 0.75, `'low'` 0.5, or `{ renderScale
+   * }` in (0, 1]. It never goes below one pixel per CSS pixel unless the screen
+   * has fewer. A `dpr` range then clamps the result, and a numeric `dpr`
+   * replaces it. A change does not remount the canvas.
    */
   quality?: SurfaceQuality
   /**
-   * What this canvas does when only a software/fallback GPU is available (e.g. SwiftShader):
-   * - `'page'` (default): keep every Surface on retained page HTML without starting a software renderer.
-   * - `'allow'`: start the renderer anyway (for software CI runners and tests).
+   * What this canvas does when only a software GPU, such as SwiftShader, is
+   * available.
+   * - `'page'` (default): keep every Surface on the page, and start no
+   *   renderer.
+   * - `'allow'`: start the renderer, for CI and tests.
    */
   softwareRendering?: SurfaceSoftwareRendering
 }

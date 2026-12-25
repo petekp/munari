@@ -327,16 +327,12 @@ function unsupportedRendererMessage(renderer: string): string {
 }
 
 /**
- * Draws a capture transition. Provisional: its shape may change in any
- * release. Call it in the effect component inside a `SurfaceCanvas`, and
- * spread `cover` on the mesh that draws every run. The cover-draw check reads
- * `WebGPURenderer`'s draw counters, which a plain `WebGLRenderer` counts
- * differently, so under another canvas every run times out and applies its
- * update with no effect. Development builds warn once per hook when that happens.
- *
- * Pass the same `transition` handle on every render. The hook binds the first
- * handle it receives and ignores later ones, so create it once, in a component
- * that outlives the effect, with `useCaptureTransition()`.
+ * Draws a capture transition. Provisional: its shape may change in any release.
+ * Call it in a component inside a `SurfaceCanvas`, and spread `cover` on the
+ * mesh that draws every run. In another canvas with a plain `WebGLRenderer`,
+ * every run times out and applies its update with no effect. The hook keeps the
+ * first `transition` it receives, so create that once with
+ * `useCaptureTransition()`, in a component that outlives the effect.
  */
 export function useCaptureTransitionEffect<Options>(
   transition: CaptureTransition<Options>,

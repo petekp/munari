@@ -11,15 +11,11 @@ export type SurfacePresentation = 'page' | 'canvas' | 'none'
 /** Private motion endpoints; the public wrapper calls canvas "scene". */
 export type SurfaceDestination = 'page' | 'canvas'
 
-/**
- * The excursion, 0 at the page and 1 in the scene. Read inside a
- * frame loop. Raw progress, an explicit eased read, interval ramps and
- * interval pulses are separate operations.
- */
+/** How far the content is from the page (0) to the scene (1). Read it in a frame loop. */
 export interface SurfaceProgress {
-  /** Raw 0..1 motion, shared with driver input and frame reads. */
+  /** The progress before easing, 0 to 1. */
   get(): number
-  /** The built-in eased curve, explicitly separate from the raw motion. */
+  /** The progress along the built-in easing curve. */
   eased(): number
   between(start: number, end: number): number
   pulse(start: number, end: number): number

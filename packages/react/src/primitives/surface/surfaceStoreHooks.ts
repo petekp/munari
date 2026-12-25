@@ -31,7 +31,10 @@ export function useRequiredSurfaceStore(hook: string, surface?: SurfaceHandle) {
   return store
 }
 
-/** Request fresh captures from the enclosing Surface, or from the given handle. */
+/**
+ * Returns a function that captures the enclosing Surface again, or the one
+ * whose handle you pass.
+ */
 export function useSurfaceRefresh(surface?: SurfaceHandle): () => void {
   return useRequiredSurfaceStore('useSurfaceRefresh', surface).refresh
 }
@@ -43,7 +46,7 @@ export function useSurfaceStatus(surface?: SurfaceHandle): SurfaceStatus {
   return useMemo(() => rootSurfaceStatus(snapshot, browserSupported), [snapshot, browserSupported])
 }
 
-/** Is the Surface's content frozen for the scene? The `onFreezeChange` signal, as React state. */
+/** Whether the Surface's content is frozen for the scene: `onFreezeChange` as React state. */
 export function useFreezeSurface(surface?: SurfaceHandle): boolean {
   const store = useRequiredSurfaceStore('useFreezeSurface', surface)
   return useSyncExternalStore(store.subscribeFreeze, store.isFrozen, store.isFrozen)
@@ -54,8 +57,9 @@ export type SurfaceDriverStep = (frame: SurfaceDriverFrame) => number
 export interface SurfaceMotionFrame { readonly dtMs:number; readonly position:number; readonly target:0|1; readonly scenePresented:boolean }
 
 /**
- * Drive the enclosing Surface's ramp, or pass an explicit handle second.
- * Passing `null` gives the ramp back to the built-in step.
+ * Replaces the built-in animation of the enclosing Surface, or of the handle
+ * you pass: `step` returns each frame's progress, 0 (page) to 1 (scene). `null`
+ * restores it.
  */
 export function useSurfaceDriver(step: SurfaceDriverStep | null, surface?: SurfaceHandle) {
   const store = useSurfaceStoreOf(surface)

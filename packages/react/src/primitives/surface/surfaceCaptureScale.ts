@@ -24,19 +24,13 @@ import type { SurfaceCaptureScale } from './surfaceCaptureScaleTypes'
 export type { SurfaceCaptureScale }
 
 /**
- * The scale a Surface part's capture is rasterized at: how many texture
- * texels cover one CSS pixel of its content, on each axis. Null until the
- * part has a source.
- *
- * Sharp content needs this to equal the canvas pixels one CSS pixel covers
- * where the mesh is drawn: the canvas's pixel ratio for a Surface drawn 1:1
- * over its page box, which is `useSurfaceDevicePixelRatio()` at the default
- * `quality`. Lower means the scene enlarges the capture and softens it. When
- * it matches and the Surface still looks soft, the blur comes from the draw,
- * such as a pose off the pixel grid. After a rise, the texture holds the old
- * capture enlarged until the next capture lands.
- *
- * Reads the enclosing Surface without a handle, and throws with neither.
+ * Texture pixels per CSS pixel of a Surface part's content, on each axis. Null
+ * until the part has a source. Text is sharp when this equals the canvas pixels
+ * one CSS pixel covers where the mesh is drawn; lower is softer. For a Surface
+ * drawn 1:1 over its page box, that is `useSurfaceDevicePixelRatio()` at the
+ * default `quality`. When it matches and the Surface still looks soft, the pose
+ * is probably off the pixel grid. Without a handle it reads the enclosing
+ * Surface, and throws outside one.
  */
 export function useSurfaceCaptureScale(
   surface?: SurfaceHandle,

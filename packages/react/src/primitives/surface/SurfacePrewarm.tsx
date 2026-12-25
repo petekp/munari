@@ -45,17 +45,17 @@ import { DeferredFinishMaterial } from './finishLoader'
 
 export interface SurfacePrewarmProps {
   /**
-   * Meshes wearing the materials later presenters will draw with, on
-   * geometry with the same attributes. They are never drawn.
+   * Meshes with the materials that later Surfaces will use, on geometry with
+   * the same attributes. They are never drawn.
    */
   children?: ReactNode
-  /** The `alpha` of the Surface.Mesh presenters these stand for. */
+  /** The `alpha` of the `Surface.Mesh` these stand for. */
   alpha?: 'opaque' | 'source'
   /** Called once, when every pipeline is built. */
   onReady?: () => void
   /**
-   * Finishes later Surfaces will wear on this canvas, each built on a plane
-   * with the canvas's lighting, so their first draws build nothing.
+   * Finishes later Surfaces will wear on this canvas. Their first draws compile
+   * no new pipeline, though each mesh still builds its own material.
    */
   finishes?: readonly SurfaceFinish[]
 }

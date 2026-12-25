@@ -14,12 +14,11 @@ export interface SurfaceControls {
   onPresentationChange?: (presentation: SurfaceViewPresentation) => void
   onMotionComplete?: (destination: SurfaceViewDestination) => void
   /**
-   * Fired with `true` at the lift's first frame, before the capture, and with
-   * `false` when the page holds the content again, including after an
-   * abandoned lift. Content whose every part is `live` thaws at the canvas's
-   * first presentation instead. CSS and Web Animations motion freezes on its
-   * own; stop a custom animation-frame loop, timer or video here
-   * (decisions.md #67). `useFreezeSurface` reads the same state.
+   * Called with `true` when the content freezes for the scene, and with `false`
+   * when it runs again, on the page or because every part is `live` and the
+   * scene has shown it. CSS and Web Animations freeze on their own. Stop your
+   * own animation loop, timer or video here (decisions.md #67).
+   * `useFreezeSurface` reads the same state.
    */
   onFreezeChange?: (frozen: boolean) => void
   onReady?: () => void
@@ -30,19 +29,17 @@ export type SurfaceRootProps = SurfaceControls & SurfaceIdentityProps & {
   inScene: boolean
   canvasId?: string
   /**
-   * The physical finish the Surface's mesh wears in the scene, lit by its
-   * SurfaceCanvas's `lighting`. A finish with a `color` paints the body:
-   * Munari writes it as `--munari-body` on the page copy and `transparent`
-   * in the capture, so content styled `background: var(--munari-body, …)`
-   * shows the color on the page and the lit body in the scene. A
-   * Surface.Mesh with its own `material` ignores the finish.
+   * The finish the Surface's mesh wears in the scene, lit by the canvas's
+   * `lighting`. When it has a `color`, style the content `background:
+   * var(--munari-body)`: that is the color on the page, and clear in the
+   * capture so the lit body shows. A `Surface.Mesh` with its own `material`
+   * ignores the finish.
    */
   finish?: SurfaceFinish
   /**
-   * When the Surface prepares its scene presentation. `'eager'` (default)
-   * prepares at mount. `'lazy'` waits until its page presentation comes
-   * within half a viewport of the viewport, and until then does not hold an
-   * enclosing `<Loading>`, as a lazy image does not hold the page's `load`.
+   * When the Surface prepares for the scene. `'eager'` (default) does it at
+   * mount. `'lazy'` waits until the content comes within half a viewport of the
+   * screen, and does not hold an enclosing `<Loading>` before then.
    */
   loading?: 'eager' | 'lazy'
   children: ReactNode
@@ -56,9 +53,10 @@ export type SurfaceProps = SurfaceRootProps & {
   /** See `SurfaceHTMLProps.live`. */
   live?: boolean
   /**
-   * What happens when `live` is set on an engine whose `honorsSurfaceLive` is `false` (snapDOM):
-   * - `'freeze'` (default): stay in the scene using quiet mutation captures (decisions.md #64).
-   * - `'page'`: stay on native page DOM so animations/videos keep running natively.
+   * What `live` does on an engine that cannot follow every paint (snapDOM).
+   * - `'freeze'` (default): draw in the scene. A change the user did not make
+   *   may not show until `useSurfaceRefresh()` (decisions.md #64).
+   * - `'page'`: keep the content on the page, where animations and video play.
    */
   liveFallback?: SurfaceLiveFallback
 }
@@ -66,7 +64,10 @@ export type SurfaceProps = SurfaceRootProps & {
 export type SceneSurfaceRootProps = SurfaceControls & SurfaceIdentityProps & {
   children: ReactNode
   canvasId?: string
-  /** The finish the mesh wears; see `SurfaceRootProps.finish`. Scene-only content paints its own body. */
+  /**
+   * The finish the mesh wears; see `SurfaceRootProps.finish`. This content
+   * never shows on the page, so it paints its own body.
+   */
   finish?: SurfaceFinish
 }
 

@@ -166,10 +166,10 @@ export function snapshotSubtreeKind(root: Element): 'plain' | 'video' | 'opaque'
 
 export interface VisualCopyOptions {
   /**
-   * Called once for each element below the root, in document order, skipping
-   * the subtrees it replaces. Return a new element to stand in for that
-   * element and its subtree, `null` to leave it out, or `undefined` to copy
-   * it. The returned element is moved into the copy as it is, unchecked.
+   * Called for each element below the root, in document order. Return a new
+   * element to stand in for that element and its subtree, `null` to leave it
+   * out, or `undefined` to copy it. Munari moves a returned element into the
+   * copy unchecked.
    */
   readonly replace?: (original: Element) => Element | null | undefined
 }
@@ -183,13 +183,11 @@ export type VisualCopy =
        */
       readonly node: HTMLElement
       /**
-       * Shows the copy in `parent`, in place of what `parent` holds, with its
-       * scroll offsets and the original's animation poses. Use it for a copy
-       * you refresh: a copy an earlier call put there is updated, so its
-       * elements stay the same nodes, and iOS keeps the click of a tap that
-       * caused the refresh. An element `replace` returned goes in as it is.
-       * Returns the copy that `parent` now shows. `node` is used up: do not
-       * insert it as well.
+       * Shows the copy in `parent`, replacing what it holds, with its scroll
+       * offsets and the original's animation poses. Use it for a copy you
+       * refresh: it updates the copy an earlier call put there, so the elements
+       * stay the same nodes. Returns the copy `parent` now shows. Do not insert
+       * `node` as well.
        */
       installIn(parent: Element): HTMLElement
       /**

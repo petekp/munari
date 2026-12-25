@@ -123,11 +123,15 @@ function createProxyLayer(): HTMLDivElement {
 export interface FocusSceneProps {
   children: ReactNode
   onFocusChange?: (e: FocusSceneEvent) => void
-  /** Group the first Tab into the scene selects. Default: entryPick — the
-   *  nearest fully-visible unit to the viewport center. */
+  /**
+   * The group the first Tab into the scene selects. Default: the fully visible
+   * group nearest the centre of the viewport, or else the most visible one.
+   */
   initialFocus?: string
-  /** Inset (CSS px) the reframe correction aims inside — scroll-margin's
-   *  analog. */
+  /**
+   * CSS px the built-in camera move leaves around a focused object. A handler
+   * from `useFocusReframe` does not read it.
+   */
   reframeMargin?: number
 }
 
@@ -992,17 +996,16 @@ export function FocusScene({
 // --------------------------------------------------------------------------
 
 /**
- * Declares one logical group in the scene ring. Tab reaches its real
- * controls directly; a read-only group contributes its unit root as one
- * stop. Surfaces auto-register as composite members via FocusGroupContext,
- * and scene-drawn leaf controls (such as Dial) join through proxies. Renders
- * no scene object.
+ * Groups the Surfaces and Dials inside it into one Tab section and one stop for
+ * the arrow keys. A group with no control is one Tab stop. It draws nothing.
  */
 export interface FocusGroupProps {
   id: string
   label?: string
-  /** Authored scene-ring position (docs/focus.md "Ordering"). Ordered groups
-   *  ignore camera geometry; omit to fall back to projected reading order. */
+  /**
+   * Place in the Tab order. Groups with an `order` come first, lowest first.
+   * The rest follow in reading order on screen.
+   */
   order?: number
   objectRef?: RefObject<THREE.Object3D | null>
   onStateChange?: (state: GroupFocusState, cause: FocusCause) => void

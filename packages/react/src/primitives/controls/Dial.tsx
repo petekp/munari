@@ -22,9 +22,9 @@ export interface DialProps extends Omit<ThreeElements['group'], 'children'> {
   friction?: number
   initialDetent?: number
   radius?: number
-  /** ARIA name when this dial joins a FocusGroup as a leaf member. */
+  /** The accessible name of this dial inside a `FocusGroup`. */
   focusLabel?: string
-  /** Human-readable value for AT (aria-valuetext), by detent index. */
+  /** The text a screen reader says for a detent, by index (`aria-valuetext`). */
   valueText?: (index: number) => string
   onDetent?: (index: number) => void
 }
