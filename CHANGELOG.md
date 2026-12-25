@@ -70,6 +70,9 @@
   with a 3x screen, with `quality="medium"` on a 2x screen, and in Chrome on pages
   zoomed to 110%. At 125% display scaling it was one size in five. The canvas now
   fits its pixels. In Chrome a few sizes are still stretched on a zoomed page.
+- A component that calls `useCaptureFrame` no longer renders again each time the
+  copy falls behind its element or catches up. It renders again only when the
+  capture becomes ready, stops being ready or fails.
 - `copyBehind` is now right in three cases where it was wrong. An
   `ElementSurface` that left the scene as a new copy finished kept reporting it
   after coming back, with the current copy on screen. An `ElementSurface` on the

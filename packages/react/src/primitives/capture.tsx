@@ -1,6 +1,6 @@
 // Capture sources — one owner publishes frames borrowed by any number of renderers.
 // Source disposal clears the frame before any consumer can reuse its texture.
-import { useLayoutEffect, useMemo, useRef, useSyncExternalStore } from 'react'
+import { useCallback, useLayoutEffect, useMemo, useRef, useSyncExternalStore } from 'react'
 import { useThree } from '@react-three/fiber'
 import { captureAvailable, warnOutlineOutside, type DomPaintReceipt } from '@munari/core'
 import type { Texture } from 'three'
@@ -65,7 +65,8 @@ export function useCaptureFrame(handle:CaptureHandle) {
   const invalidate=useThree(state=>state.invalidate)
   const canvas=useThree(state=>state.gl.domElement)
   useLayoutEffect(()=>{canvas.dataset.apiCaptureConsumer=''},[canvas])
-  useCaptureStatus(handle)
+  // Renders again when a frame can appear or go away. A copyBehind flip only repaints, so it reads the status name alone.
+  useSyncExternalStore(useCallback((listener:()=>void)=>{model.statusListeners.add(listener);return()=>model.statusListeners.delete(listener)},[model]),()=>model.status.status,()=>model.status.status)
   useLayoutEffect(()=>subscribeCaptureFrames(handle,invalidate),[handle,invalidate])
   return useMemo(()=>({get:()=>model.frame}),[model])
 }

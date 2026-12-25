@@ -1,7 +1,7 @@
 import { inspectCapture } from '@petepetrash/munari/advanced'
 // Whole-document capture uses an explicit source and excludes its own preview.
 import { createRoot } from 'react-dom/client'
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { memo, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useFrame, useThree } from '@react-three/fiber'
 import * as THREE from 'three'
 import { MeshBasicNodeMaterial, type Node } from 'three/webgpu'
@@ -24,7 +24,7 @@ function captureMaterial(first: THREE.Texture) {
   material.outputNode = encodedOutput(node.sample(uv()) as Node<'vec4'>)
   return {node, material}
 }
-function Preview({ capture }: { capture: CaptureHandle }) {
+const Preview = memo(function Preview({ capture }: { capture: CaptureHandle }) {
   const frames = useCaptureFrame(capture)
   const mesh = useRef<THREE.Mesh>(null)
   const kit = useRef<{node: ReturnType<typeof texture>; material: MeshBasicNodeMaterial} | null>(null)
@@ -52,7 +52,7 @@ function Preview({ capture }: { capture: CaptureHandle }) {
     record.sample = {width:frame.width,height:frame.height,sourceId:frame.sourceId,top:read(Math.floor(size.x * 0.9), Math.floor(size.y * 0.9)),bottom:read(Math.floor(size.x * 0.9), Math.floor(size.y * 0.1))}
   }), [gl])
   return <mesh ref={mesh} visible={false} onAfterRender={() => { drewCapture.current = true }} scale={[viewport.width / 2, viewport.height / 2, 1]}><planeGeometry args={[2,2]}/></mesh>
-}
+})
 function App() {
   const [kind, setKind] = useState<'html' | 'body'>('html')
   const [count, setCount] = useState(0)
