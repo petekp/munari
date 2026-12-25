@@ -103,4 +103,4 @@ engine cannot follow live updates (`snapDOM`).
 
 Scene-only visuals (`SceneSurface`) need their own fallback. Keep the content-root
 sizing, paint, mask, and hover rules in
-[authoring](https://github.com/petekp/munari/blob/v0.9.0/docs/authoring.md).
+[authoring](authoring.md).
