@@ -151,9 +151,25 @@ export function GenieGestures({ api, renderer }: { api: RefObject<GestureApi>; r
       }
       hold()
     }
-    const endGrip = (id: number) => {
+    // Takes hold of a sheet already in the air. False when the window has none.
+    const catchSheet = (e: PointerEvent, win: WinId): boolean => {
+      const a = api.current.airOf(win)
+      if (!a) return false
+      api.current.raise(win)
+      a.drive.mode = 'grab'
+      a.drive.grabT = a.drive.t
+      beginGrip(
+        e,
+        win,
+        a.drive,
+        genieWarp(0.5, 0.5, a.drive.t, a.f.params).y,
+        api.current.dirOf(win) === 'minimizing' ? 1 : 0,
+      )
+      return true
+    }
+    const endHold = (el: HTMLElement | undefined, id: number) => {
       try {
-        renderer.current?.gl.domElement.releasePointerCapture(id)
+        el?.releasePointerCapture(id)
       } catch {
         /* already released */
       }
@@ -175,20 +191,7 @@ export function GenieGestures({ api, renderer }: { api: RefObject<GestureApi>; r
           // means: catch. Arming a window-move instead would drag the page
           // copy while the flight's pose stays frozen — two copies of one
           // window disagreeing at the swap.
-          const a = api.current.airOf(win)
-          if (a) {
-            api.current.raise(win)
-            a.drive.mode = 'grab'
-            a.drive.grabT = a.drive.t
-            beginGrip(
-              e,
-              win,
-              a.drive,
-              genieWarp(0.5, 0.5, a.drive.t, a.f.params).y,
-              api.current.dirOf(win) === 'minimizing' ? 1 : 0,
-            )
-            return
-          }
+          if (catchSheet(e, win)) return
           gest.current = {
             kind: 'armed-window',
             id: e.pointerId,
@@ -222,20 +225,9 @@ export function GenieGestures({ api, renderer }: { api: RefObject<GestureApi>; r
       if (!hit?.uv || 1 - hit.uv.y >= TITLEBAR_V) return
       const win = hit.object.userData.win
       if (!api.current.isWinId(win)) return
-      const a = api.current.airOf(win)
-      if (!a) return
       // Catching a sheet is picking it up: it comes to the front, the
       // same as pressing any window would.
-      api.current.raise(win)
-      a.drive.mode = 'grab'
-      a.drive.grabT = a.drive.t
-      beginGrip(
-        e,
-        win,
-        a.drive,
-        genieWarp(0.5, 0.5, a.drive.t, a.f.params).y,
-        api.current.dirOf(win) === 'minimizing' ? 1 : 0,
-      )
+      catchSheet(e, win)
     }
 
     // A titlebar drag does nothing until it has travelled CLAIM_PX.
@@ -341,12 +333,15 @@ export function GenieGestures({ api, renderer }: { api: RefObject<GestureApi>; r
       api.current.moveTo(g.win, at.x, at.y)
     }
 
+    const releaseToSpring = (drive: DriveBox, target: 0 | 1) => {
+      drive.target = target
+      drive.v = clamp(drive.v, -DRIVE_DEFAULTS.vMax, DRIVE_DEFAULTS.vMax)
+      drive.mode = 'spring'
+    }
+
     const commitGrab = (win: WinId, v: number) => {
       const a = api.current.airOf(win)
-      if (!a) return
-      a.drive.target = driveCommit(a.drive.t, v, DRIVE_DEFAULTS)
-      a.drive.v = clamp(a.drive.v, -DRIVE_DEFAULTS.vMax, DRIVE_DEFAULTS.vMax)
-      a.drive.mode = 'spring'
+      if (a) releaseToSpring(a.drive, driveCommit(a.drive.t, v, DRIVE_DEFAULTS))
     }
 
     const onUp = (e: PointerEvent) => {
@@ -360,17 +355,12 @@ export function GenieGestures({ api, renderer }: { api: RefObject<GestureApi>; r
         return
       }
       if (g.kind === 'move') {
-        try {
-          g.el.releasePointerCapture(g.id)
-        } catch {
-          /* already released */
-        }
-        release()
+        endHold(g.el, g.id)
         settleMove(g)
         return
       }
       if (g.kind === 'grab') {
-        endGrip(g.id)
+        endHold(renderer.current?.gl.domElement, g.id)
         const a = api.current.airOf(g.win)
         if (!a) return
         Object.assign(a.drive, driveReleaseState(a.drive, e.timeStamp))
@@ -388,7 +378,7 @@ export function GenieGestures({ api, renderer }: { api: RefObject<GestureApi>; r
         return
       }
       if (g.kind === 'grab') {
-        endGrip(g.id)
+        endHold(renderer.current?.gl.domElement, g.id)
         commitGrab(g.win, 0)
       }
     }
@@ -409,12 +399,7 @@ export function GenieGestures({ api, renderer }: { api: RefObject<GestureApi>; r
       // restore was aimed from, or the window the snap-back put there.
       swallowNextClick(g.id)
       if (g.kind === 'move') {
-        try {
-          g.el.releasePointerCapture(g.id)
-        } catch {
-          /* already released */
-        }
-        release()
+        endHold(g.el, g.id)
         g.el.style.setProperty('--dx', `${g.before.x}px`)
         g.el.style.setProperty('--dy', `${g.before.y}px`)
         const desk = api.current.desk()
@@ -422,13 +407,9 @@ export function GenieGestures({ api, renderer }: { api: RefObject<GestureApi>; r
         return
       }
       if (g.kind === 'grab') {
-        endGrip(g.id)
+        endHold(renderer.current?.gl.domElement, g.id)
         const a = api.current.airOf(g.win)
-        if (a) {
-          a.drive.target = g.home
-          a.drive.v = clamp(a.drive.v, -DRIVE_DEFAULTS.vMax, DRIVE_DEFAULTS.vMax)
-          a.drive.mode = 'spring'
-        }
+        if (a) releaseToSpring(a.drive, g.home)
       }
     }
 

@@ -891,11 +891,7 @@ export function GenieApp() {
   // it. Under load it opens — which is why rest-blink.mjs ran at 1/6 CPU.
   // That probe was removed on 2026-08-15; anything hunting this gap again
   // has to squeeze the main thread the same way.
-  const [shown, setShown] = useState<Partial<Record<WinId, boolean>>>({})
-  // The exact frozen film generation has crossed both the texture upload
-  // and mesh traversal. This opens the pixel gate, but does not release
-  // the page canvas; `shown` waits for the separate presentation receipt.
-  const [framed, setFramed] = useState<Partial<Record<WinId, boolean>>>({})
+  const [filmShown, setFilmShown] = useState(false)
   // Which bays are still ringing. The one React-visible piece of ring
   // state, because it is what the frameloop expression needs — a ring
   // outlives its landing, so "something is moving" is wider than
@@ -1125,8 +1121,7 @@ export function GenieApp() {
     // reading does not blink out of focus each time you dock another.
     if (to === 'restoring') raise(id)
     handKeyboardOver(id, to)
-    setShown((s) => ({ ...s, [id]: false }))
-    setFramed((f) => ({ ...f, [id]: false }))
+    if (id === FILM_WIN) setFilmShown(false)
     setAir((a) => ({ ...a, [id]: { direction: to, requestedPresentation: 'scene' } }))
     return true
   }
@@ -1178,16 +1173,7 @@ export function GenieApp() {
       delete next[id]
       return next
     })
-    setShown((s) => {
-      const next = { ...s }
-      delete next[id]
-      return next
-    })
-    setFramed((f) => {
-      const next = { ...f }
-      delete next[id]
-      return next
-    })
+    if (id === FILM_WIN) setFilmShown(false)
     if (id === FILM_WIN && resumeFrame) {
       // Keep the transfer pixels fixed through the reveal commit. The
       // token guard makes this callback harmless if another transfer has
@@ -1236,7 +1222,7 @@ export function GenieApp() {
   const onPresentedView = (id: WinId, view: SurfacePresentation) => {
     if (view === 'scene') {
       winRefs.current[id]?.setAttribute('data-away', 'true')
-      setShown((s) => (s[id] ? s : { ...s, [id]: true }))
+      if (id === FILM_WIN) setFilmShown(true)
       const film = flights.current.get(id)?.f.film
       const receipt = filmShowReceipt.current
       if (film && receipt) {
@@ -1271,7 +1257,6 @@ export function GenieApp() {
       const film = flights.current.get(win)?.f.film
       if (!film || film.token !== token || !frameCovers(receipt, film.required)) return
       probeFilm({ type: 'accept', token, receipt })
-      setFramed((f) => (f[win] ? f : { ...f, [win]: true }))
     },
     [],
   )
@@ -1324,8 +1309,7 @@ export function GenieApp() {
     filmShowReceipt.current = null
     for (const id of ids) surfaces.current.delete(id)
     setAir({})
-    setShown({})
-    setFramed({})
+    setFilmShown(false)
     const nextDocked = dockedRef.current.filter((id) => !ids.has(id))
     dockedRef.current = nextDocked
     setDocked(nextDocked)
@@ -1372,8 +1356,7 @@ export function GenieApp() {
       data-genie-prewarm={PREWARM_OFF ? 'off' : prewarmed ? 'ready' : 'building'}
       data-degraded={canAnimate ? undefined : 'true'}
       data-genie-film-direction={air[FILM_WIN]?.direction}
-      data-genie-film-framed={framed[FILM_WIN] ? 'true' : 'false'}
-      data-genie-film-shown={shown[FILM_WIN] ? 'true' : 'false'}
+      data-genie-film-shown={filmShown ? 'true' : 'false'}
     >
       {/* This is the only media clock. It stays connected while either
           canvas owns the visible pixels, and rests with Genie

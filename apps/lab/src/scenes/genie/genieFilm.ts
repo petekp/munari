@@ -111,7 +111,6 @@ export function createGenieFilmController(
 
   let callbackId: number | null = null
   let videoEpoch = 0
-  let listenersInstalled = false
   let disposed = false
   let frozen = false
   let lastFrame: FrameId | null = null
@@ -231,29 +230,12 @@ export function createGenieFilmController(
     })
   }
 
-  const onVideoReady = () => {
-    schedule()
-  }
-
-  const installVideoListeners = () => {
-    if (!video || listenersInstalled) return
-    video.addEventListener('loadeddata', onVideoReady)
-    video.addEventListener('playing', onVideoReady)
-    listenersInstalled = true
-  }
-
-  const removeVideoListeners = () => {
-    if (!video || !listenersInstalled) return
-    video.removeEventListener('loadeddata', onVideoReady)
-    video.removeEventListener('playing', onVideoReady)
-    listenersInstalled = false
-  }
-
   const stopVideoPump = () => {
     videoEpoch += 1
     const pendingId = callbackId
     callbackId = null
-    removeVideoListeners()
+    video?.removeEventListener('loadeddata', schedule)
+    video?.removeEventListener('playing', schedule)
     if (pendingId !== null && video) video.cancelVideoFrameCallback(pendingId)
   }
 
@@ -389,7 +371,8 @@ export function createGenieFilmController(
       setAttached(nextVideo, true)
       if (wasDetached) {
         stopResting = followRest(nextVideo)
-        installVideoListeners()
+        nextVideo.addEventListener('loadeddata', schedule)
+        nextVideo.addEventListener('playing', schedule)
         if (canvasAttachments.size > 0 && !frozen) {
           tryPublishDrawnPixels(lastMetadata)
         }
