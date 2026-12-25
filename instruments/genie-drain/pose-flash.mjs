@@ -10,15 +10,14 @@
 // Recording runs until the page has made its first scene draw and the next
 // one, plus time for the screencast to deliver them. On hosted WebGPU runners
 // the first scene image arrived 274-565ms after its draw (4 runs, 2026-10-09),
-// so a fixed 450ms after the press recorded only that image. The judged
-// interval comes from the recorded images, so a longer recording judges no more.
+// so a fixed 450ms after the press recorded only that image.
 // This gate does not measure natural motion, freeze timing or performance.
 import assert from 'node:assert/strict'
 import {mkdir,writeFile} from 'node:fs/promises'
 import {tmpdir} from 'node:os'
 import path from 'node:path'
 import {createServer} from 'vite'
-import {IncompleteScreencastError,requirePageFrameCoverage} from '../screencastCoverage.ts'
+import {IncompleteScreencastError,requireConsecutivePageFrames,requirePageFrameCoverage} from '../screencastCoverage.ts'
 import {createScreencastRecorder,scoreScreencast} from '../screencastRecording.ts'
 import { WEBGPU_CHROME_ARGS } from '../webgpuChrome.mjs'
 import { assertEngine } from '../captureEngineNames.ts'
@@ -167,7 +166,6 @@ try{
      if(referenceImage.width!==1100||referenceImage.height!==800)throw Error('Reference viewport changed')
      const native=crop(referenceImage),total=width*height,background=[native[0],native[1],native[2]],delta=(a,i,b,j)=>Math.abs(a[i]-b[j])+Math.abs(a[i+1]-b[j+1])+Math.abs(a[i+2]-b[j+2])
      let nativeInk=0;for(let i=0;i<native.length;i+=4)if(Math.abs(native[i]-background[0])+Math.abs(native[i+1]-background[1])+Math.abs(native[i+2]-background[2])>40)nativeInk++
-     // Both directions retain missing ink as evidence, unlike an excluded edge band.
      const mismatch=(a,b)=>{let count=0;for(let y=0;y<height;y++)for(let x=0;x<width;x++){const i=(y*width+x)*4;let best=Infinity;for(let dy=-1;dy<=1;dy++)for(let dx=-1;dx<=1;dx++){const nx=Math.max(0,Math.min(width-1,x+dx)),ny=Math.max(0,Math.min(height-1,y+dy));best=Math.min(best,delta(a,i,b,(ny*width+nx)*4))}if(best>40)count++}return 100*count/total}
      const byId=new Map(draws.map(draw=>[draw.id,draw]))
      let presented=false
@@ -202,7 +200,9 @@ try{
    assert.ok(firstDraw,'A direct scene presentation must be observed')
    assert.ok(scored.summary.nativeInk>scored.summary.total*.01,'Reference ink must exceed the failure budget so a blank figure cannot pass')
    assert.ok(sceneRows.length,'No scene compositor frame was captured')
-   // Slow renderers may need no interception; the first recorded image is the proof.
+   // A skipped page frame may have shown the first draw, so record again.
+   const first=scored.rows.findIndex(row=>row.value!==null)
+   requireConsecutivePageFrames(clock.slice(Math.max(0,first-1),first+1).map(row=>row.pageFrame))
    assert.equal(sceneRows[0].draw.id,firstDraw.id,'The first direct scene draw must be captured and judged')
    assert.equal(observed.length,frames.filter(frame=>frame.t>=start&&frame.t<=end).length,'Every recorded image in the interval must be scored')
    assert.ok(observed.every(row=>row.draw.posePinned),'The native pose must remain pinned')

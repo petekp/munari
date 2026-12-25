@@ -103,8 +103,9 @@ speed a loaded renderer drew only 4 frames in the flight, so a scroll after the
 second left 2 of the 3 draws the control needs.
 
 The first actual scene draw must be recorded. Its framebuffer is held for 40 ms
-to make it observable. A slow renderer may need no intercepted draw; the captured
-first draw ID remains the required evidence.
+to make it observable. When the recording skipped a page frame just before its
+first scene image, that frame may have shown the first draw, so the case is
+recorded again. When every page frame was recorded, a missing first draw fails.
 Observation lasts at least 80 ms from the first recorded scene image and through
 a later image naming a second distinct known draw marker. A suppressed color
 write still counts as a draw marker for the later-blank control. If no second
