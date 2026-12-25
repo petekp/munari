@@ -127,14 +127,13 @@ export function resolveRadii(
  * Not exported — purely an internal step of `measureSurfaceChrome`, a
  * visibility trim, not a behavior change.
  */
-function readRadii(el: HTMLElement): [number, number, number, number] {
-  const cs = getComputedStyle(el)
+function readRadii(el: HTMLElement, style: CSSStyleDeclaration): [number, number, number, number] {
   return resolveRadii(
     [
-      cs.borderTopLeftRadius,
-      cs.borderTopRightRadius,
-      cs.borderBottomRightRadius,
-      cs.borderBottomLeftRadius,
+      style.borderTopLeftRadius,
+      style.borderTopRightRadius,
+      style.borderBottomRightRadius,
+      style.borderBottomLeftRadius,
     ],
     el.offsetWidth,
     el.offsetHeight,
@@ -184,7 +183,7 @@ export function measureSurfaceChrome(root: HTMLElement, previous?: SurfaceChrome
   const chain = [...sameSizeChain(root)].map((el) => ({ el, style: getComputedStyle(el) }))
   const animated = animationReach(chain)
   for (const { el, style } of chain) {
-    const r = readRadii(el)
+    const r = readRadii(el, style)
     if (!radii && r.some(Boolean)) {
       radii = r
       cornersCarried = !paintedAbove

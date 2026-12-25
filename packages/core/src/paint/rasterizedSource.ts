@@ -70,6 +70,7 @@ import {
   type DomTextureSourceOptions,
   type PaintReason,
 } from './domTextureSource'
+import { sharedSourceMembers } from './sharedSourceMembers'
 import { CAPTURE_GAP_MS, HOVER_SETTLE_MS, LIVE_PERIOD_MS, selectionDueAt } from './capturePacing'
 
 export type { CaptureClock } from './captureClock'
@@ -399,10 +400,8 @@ export function createRasterizedSource(
   request()
 
   return {
-    sourceId: body.sourceId,
-    canvas,
+    ...sharedSourceMembers(body),
     host,
-    element,
     // `run` draws the finished image and counts the paint in one task.
     drawTrailsPaint: false,
     drawsBrowserPaint: false,
@@ -440,26 +439,10 @@ export function createRasterizedSource(
         stopFollowing()
       }
     },
-    scale: body.scale,
-    rasterScale: body.rasterScale,
-    size: body.size,
-    paintedSize: body.paintedSize,
-    currentPaint: body.currentPaint,
-    nextRead: body.nextRead,
-    subscribePaint: body.subscribePaint,
-    subscribeRecut: body.subscribeRecut,
-    boxStore: body.boxStore,
-    paintPlacement: body.paintPlacement,
-    setScale: body.setScale,
-    setRasterScale: body.setRasterScale,
-    setSize: body.setSize,
     setPad: (next) => {
       outset = next
       return body.setPad(next)
     },
-    resettle: body.resettle,
-    painted: body.painted,
-    paintCount: body.paintCount,
     dispose: () => {
       if (disposed) return
       disposed = true

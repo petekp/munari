@@ -35,6 +35,7 @@ import {
   type DomTextureSource,
   type DomTextureSourceOptions,
 } from './domTextureSource'
+import { sharedSourceMembers } from './sharedSourceMembers'
 import { createInputWindow } from './inputWindow'
 import type { CaptureEngine } from './captureEngine'
 
@@ -101,10 +102,6 @@ function createHtmlInCanvasSource(
   // `parentNode`, so nothing here is visible to the page if this throws.
   const element = adoptContent(content)
 
-  // Late-bound because the shared body is what creates the canvas, and it
-  // takes the paint request as a constructor argument — the first re-cut it
-  // could run happens long after this line.
-  let trial: TrialCanvas | null = null
   let disposed = false
   let live = options.live === true
   // The compositor decides WHEN to paint; `live` decides whether this engine
@@ -125,7 +122,7 @@ function createHtmlInCanvasSource(
   const requestPaint = () => {
     if (disposed) return
     owed = true
-    trial?.requestPaint()
+    canvas.requestPaint()
   }
   // Must stay in-document AND on-screen to get paint records — off-screen
   // (left:-10000px) canvases are skipped by the compositor and never paint.
@@ -146,7 +143,6 @@ function createHtmlInCanvasSource(
   // that reports through onError, and `available()` is the gate that ran
   // ahead of construction.
   const canvas = body.canvas as TrialCanvas
-  trial = canvas
   // Chrome 156 renamed the opt-in to `content="drawable"`; 155 and earlier
   // know only `layoutSubtree`. Setting both covers every trial build, and
   // whichever name a build lacks is inert there (platform.md #32).
@@ -226,10 +222,8 @@ function createHtmlInCanvasSource(
   requestPaint()
 
   return {
-    sourceId: body.sourceId,
-    canvas,
+    ...sharedSourceMembers(body),
     host: canvas,
-    element,
     drawTrailsPaint: true,
     drawsBrowserPaint: true,
     setHostPainted: (painted) => {
@@ -249,27 +243,9 @@ function createHtmlInCanvasSource(
       if (live) requestPaint()
     },
     hearInput: input.hear,
-    scale: body.scale,
-    rasterScale: body.rasterScale,
-    size: body.size,
-    paintedSize: body.paintedSize,
-    currentPaint: body.currentPaint,
-    nextRead: body.nextRead,
-    subscribePaint: body.subscribePaint,
-    subscribeRecut: body.subscribeRecut,
-    boxStore: body.boxStore,
-    paintPlacement: body.paintPlacement,
-    setScale: body.setScale,
-    setRasterScale: body.setRasterScale,
-    setSize: body.setSize,
-    setPad: body.setPad,
-    resettle: body.resettle,
-    painted: body.painted,
-    paintCount: body.paintCount,
     dispose: () => {
       if (disposed) return
       disposed = true
-      trial = null
       canvas.onpaint = null
       listeners.abort()
       stopHearingElement()

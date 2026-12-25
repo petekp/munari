@@ -82,7 +82,7 @@ function createSelectionStyles(view: Window, shape: SelectionShape) {
     return line
   }
   const systemOf = remembered((colorScheme: string) => systemColors(view, colorScheme))
-  return remembered((element: Element) => {
+  const styleOf = remembered((element: Element) => {
     const style = view.getComputedStyle(element)
     const selected = view.getComputedStyle(element, '::selection')
     const authored = !TRANSPARENT.test(selected.backgroundColor) && selected.backgroundColor !== style.backgroundColor
@@ -93,6 +93,7 @@ function createSelectionStyles(view: Window, shape: SelectionShape) {
     const background = system?.backgroundColor ?? selected.backgroundColor
     return { background: shape === 'filled' ? seeThrough(background) : background, text: recolors ? selected.color : systemText, line }
   })
+  return { lineOf, styleOf }
 }
 
 type SelectionStyles = ReturnType<typeof createSelectionStyles>
@@ -161,12 +162,12 @@ function readField({ field, start, end, goesOn }: FieldRange, view: Window & typ
   const style = view.getComputedStyle(field)
   if (start >= end || !isHorizontal(style)) return null
   const frame = local(field.getBoundingClientRect(), field)
-  const { background: color } = styles(field)
+  const { background: color } = styles.styleOf(field)
   const around = paddingBox(frame, style)
   return withFieldText(field, style, frame, field.value, ({ text, shift, content, shown }) => {
     const node = text.firstChild
     if (!node) return null
-    const line = measureTextLine(view.document, view.getComputedStyle(text))
+    const line = styles.lineOf(view.getComputedStyle(text))
     const place = (rect: DOMRect) => ({ x: rect.left + shift[0], y: rect.top + shift[1], width: rect.width, height: rect.height })
     const lines = linesOf(runsOf(rectsOf(node, start, end), field.value[end - 1] === '\n', place, { color, line, keepsSpaces: true }))
     const last = lines.at(-1)
@@ -193,7 +194,7 @@ function lineExtents(block: HTMLElement, view: Window, shape: SelectionShape, lo
       return isInlineBox(text, style.display) && blockOf(text, view) === block ? [inlineBox(text, style, local)] : []
     }
     if (!(text instanceof Text) || text.data.trim() === '' || blockOf(text, view) !== block) return []
-    return rectsOf(text, 0, text.length).map((rect) => ({ box: local(rect), line: styles(parent).line }))
+    return rectsOf(text, 0, text.length).map((rect) => ({ box: local(rect), line: styles.styleOf(parent).line }))
   })
   return ({ runs }: Line) => {
     const all = beside.filter(({ box }) => runs.some((run) => besideOnLine(run.box, box)))
@@ -244,7 +245,7 @@ function readRange(root: HTMLElement, range: Range, view: Window & typeof global
     const rects = node instanceof Text ? rectsOf(node, start, end) : [...node.getClientRects()]
     if (rects.length === 0) return
     lastOf.set(block, node)
-    const { background: color, text, line } = styles(parent)
+    const { background: color, text, line } = styles.styleOf(parent)
     const keepsSpaces = KEEPS_SPACES.test(style.whiteSpace)
     const breaks = node instanceof HTMLBRElement || (keepsSpaces && node.data[end - 1] === '\n')
     add(block, runsOf(rects, breaks, local, { color, line, keepsSpaces }))
