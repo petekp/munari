@@ -5,8 +5,10 @@
 // what a late-loading slot would lengthen. With BEFORE_DIST set to another built
 // package, the two builds alternate load by load and the report adds the paired
 // difference of that gap with a seeded percentile-bootstrap 95% interval. A chunk
-// that the server holds back for DELAY_MS must lengthen the gap by about that much,
-// which shows the probe sees a late chunk.
+// that the server holds back for DELAY_MS must lengthen the gap by at least half of
+// that, which shows the probe sees a late chunk. The page builds its device and
+// pipelines during the first 55 to 75 ms of the wait, so that part does not show, and
+// a delay of 100 ms lengthens the gap by only 36 to 45 ms (m2, 2026-12-25).
 // Run with `STRICT_CAPABILITY=1 node instruments/gpu-video-first-frame/run.mjs` after
 // `npm run build`.
 // Limits: a local server, one 600 × 396 H.264 clip and headless Chrome at 60 Hz.
@@ -28,7 +30,7 @@ assert.ok(existsSync(filmFsPath), `Missing film asset at ${filmFsPath}`)
 
 const strict = process.env.STRICT_CAPABILITY === '1'
 const ROUNDS = Number(process.env.ROUNDS ?? '15')
-const DELAY_MS = Number(process.env.DELAY_MS ?? '100')
+const DELAY_MS = Number(process.env.DELAY_MS ?? '400')
 const AFTER_DIST = path.resolve(process.env.AFTER_DIST ?? path.join(repoRoot, 'packages', 'react', 'dist'))
 const BEFORE_DIST = process.env.BEFORE_DIST ? path.resolve(process.env.BEFORE_DIST) : null
 const SLOTS = ['copy', 'external']

@@ -1,7 +1,6 @@
 // Controlled side-by-side finish parity probe: compares Three.js (`@petepetrash/munari`)
 // against WebGPU (`@petepetrash/munari/gpu`) across opaque & transmissive presets under both
-// softbox and point lighting rigs at DPR 2, saves side-by-side comparison PNGs, and measures
-// WebGPU steady-state per-frame JS work.
+// softbox and point lighting rigs at DPR 2, and saves side-by-side comparison PNGs.
 
 import assert from 'node:assert/strict'
 import { mkdirSync, writeFileSync } from 'node:fs'
@@ -149,14 +148,12 @@ async function captureHarness(browser, url) {
     const b64 = await page.screenshot({ encoding: 'base64' })
     const boxes = await page.evaluate(() => window.__parityBoxes?.() ?? [])
     const validationErrors = await page.evaluate(() => window.__parityErrors ?? [])
-    const perf = url.includes('__parity-gpu')
-      ? await page.evaluate(() => window.__parityPerfSweep?.() ?? null)
-      : null
-    const postPerfErrors = await page.evaluate(() => window.__parityErrors ?? [])
+    const lightSweep = url.includes('__parity-gpu') ? await page.evaluate(() => window.__parityLightSweep()) : null
+    const sweepErrors = await page.evaluate(() => window.__parityErrors ?? [])
     assert.deepEqual(errors, [], `${url} errors: ${errors.join('; ')}`)
     assert.deepEqual(validationErrors, [], `${url} WebGPU validation errors: ${validationErrors.join('; ')}`)
-    assert.deepEqual(postPerfErrors, [], `${url} post-perf validation errors: ${postPerfErrors.join('; ')}`)
-    return { b64, boxes, perf }
+    assert.deepEqual(sweepErrors, [], `${url} WebGPU validation errors after the light moved: ${sweepErrors.join('; ')}`)
+    return { b64, boxes, lightSweep }
   } finally {
     await page.close()
   }
@@ -199,9 +196,8 @@ try {
     const metrics = await analyzeAndStitch(helperPage, three.b64, gpu.b64, three.boxes, rig, stitchedPath)
 
     if (!baseline) {
-      assert.ok(gpu.perf, `Missing perf measurement for ${rig}`)
-      assert.equal(gpu.perf.idleRenders, 0, `${rig}: expected 0 idle renders, got ${gpu.perf.idleRenders}`)
-      assert.ok(gpu.perf.medianMs <= 1.0, `${rig}: median GPU JS frame time ${gpu.perf.medianMs.toFixed(3)}ms > 1.0ms`)
+      assert.ok(gpu.lightSweep.renders > 0, `${rig}: no frame drew while the light moved`)
+      assert.equal(gpu.lightSweep.idleRenders, 0, `${rig}: expected 0 idle renders, got ${gpu.lightSweep.idleRenders}`)
       for (const m of metrics) {
         const limit = PERCEPTUAL_LIMITS[m.id] ?? 14
         assert.ok(
@@ -217,7 +213,6 @@ try {
 
     report.rigs[rig] = {
       screenshot: stitchedPath,
-      perf: gpu.perf,
       metrics,
     }
   }

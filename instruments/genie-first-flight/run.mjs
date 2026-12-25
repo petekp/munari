@@ -11,7 +11,7 @@
 // distinct pipeline is compiled again from unique source with
 // createRenderPipelineAsync, so its own cold compile time is known, labelled by
 // the flight that first built it. Traced browsers keep tracing through that
-// replay (compileCheck.mjs). Per load it records what the load itself spends:
+// replay (tracedReplay.mjs). Per load it records what the load itself spends:
 // how long the prewarm builds, the long frame gaps after the scene mounts, and
 // each blocking pipeline build, three's mipmap pass among them.
 //
@@ -49,9 +49,7 @@
 //
 // Environment: ENGINES (html-in-canvas,snapdom), SHADERS (cached,fresh),
 // PREWARM (on,off), BROWSERS (2), LOADS (2), KEEP_TRACES=1 to save each flight's trace,
-// COMPILE_CHECK=1 for one more load per browser with no flights that runs
-// compileCheck.mjs's compileAsync check, and FIRST_FLIGHT_OUTPUT for the
-// summary and traces.
+// and FIRST_FLIGHT_OUTPUT for the summary and traces.
 //
 // Limits: headless Chrome with a 60 Hz frame clock, a 1280x860 viewport at
 // DPR 2, the Vite dev server (React development build), and a lamp press
@@ -73,7 +71,7 @@ import path from 'node:path'
 import { createServer } from 'vite'
 import { sourcePatchPlugin } from '../sourcePatches.mjs'
 import { CAPTURE_CHROME_ARGS } from '../webgpuChrome.mjs'
-import { compileCheck, tracedReplay } from './compileCheck.mjs'
+import { tracedReplay } from './tracedReplay.mjs'
 import { lampPoint, landed, pressableLamp, tilePoint } from './genieControls.mjs'
 import { sourcePatches } from './sourcePatches.mjs'
 import { loadSummary, round, summarize, TAIL_MS, traceSummary } from './flightSummary.mjs'
@@ -86,8 +84,6 @@ const ENGINES = (process.env.ENGINES ?? 'html-in-canvas,snapdom').split(',')
 const BROWSERS = Number(process.env.BROWSERS ?? 2)
 const LOADS = Number(process.env.LOADS ?? 2)
 const KEEP_TRACES = process.env.KEEP_TRACES === '1'
-// One extra load per browser with no flights, for compileCheck.mjs.
-const COMPILE_CHECK = process.env.COMPILE_CHECK === '1'
 // cached: shader sources as this machine's GPU caches already hold them.
 // fresh: each load's sources are unique, which is a first visit, or the first
 // load after a shader changed.
@@ -182,7 +178,6 @@ async function openGenie(browser, { engine, shaders, prewarm, base }) {
 
 let server
 const results = []
-const checks = []
 const deadline = setTimeout(() => {
   console.error('genie-first-flight: hard 15 min deadline hit')
   process.exit(1)
@@ -247,14 +242,6 @@ try {
           results.push({ engine, shaders, prewarm, browser: b, load, traced, env, flights, replay, replayTrace: replayRun.summary })
           await page.close()
         }
-        if (COMPILE_CHECK) {
-          const { page, errors, env } = await openGenie(browser, { engine, shaders, prewarm, base })
-          const check = await compileCheck(page, { traced, categories: TRACE_CATEGORIES, leadMs: TRACE_LEAD_MS })
-          console.log(JSON.stringify({ engine, shaders, prewarm, browser: b, compileCheck: check }))
-          assert.deepEqual(errors, [], 'page errors during the compile check')
-          checks.push({ engine, shaders, prewarm, browser: b, traced, env, ...check })
-          await page.close()
-        }
       } finally {
         await browser.close()
         await rm(profile, { recursive: true, force: true })
@@ -262,7 +249,6 @@ try {
     }
   }
   await writeFile(path.join(OUTPUT, 'summary.json'), JSON.stringify(results, null, 2))
-  if (checks.length) await writeFile(path.join(OUTPUT, 'compile-checks.json'), JSON.stringify(checks, null, 2))
   console.log(`genie-first-flight: ${results.length} loads; summary at ${path.join(OUTPUT, 'summary.json')}`)
 } catch (error) {
   console.error('genie-first-flight FAILED:', error)

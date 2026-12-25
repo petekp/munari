@@ -159,9 +159,18 @@ try {
     const listener = (event) => { if (event.layers) layers = event.layers }
     pageCdp.on('LayerTree.layerTreeDidChange', listener)
     await pageCdp.send('LayerTree.enable')
+    // Chrome 159 reports the layers at the next paint, not when the domain is enabled.
+    // The mark that causes it stays until the report is read, so every report counts it.
+    await page.evaluate(() => {
+      const mark = document.createElement('i')
+      mark.id = 'layer-report-mark'
+      mark.style.cssText = 'position:absolute;top:0;left:0;width:1px;height:1px;background:#000'
+      document.body.append(mark)
+    })
     for (let wait = 0; layers === null && wait < 40; wait++) await sleep(50)
     await pageCdp.send('LayerTree.disable')
     pageCdp.off('LayerTree.layerTreeDidChange', listener)
+    await page.evaluate(() => document.getElementById('layer-report-mark').remove())
     assert.notEqual(layers, null, 'LayerTree reported no layers')
     // A layer that draws content is backed by tiles: its area bounds their size.
     return { layers: layers.length, drawnAreaPx: sum(layers.filter((layer) => layer.drawsContent).map((layer) => layer.width * layer.height)) }

@@ -119,16 +119,18 @@ const cases = [
     assert.equal(refused.status.presentation, 'page'); assert.equal(refused.status.supported, false)
     return { preparing, action, returned, scaled, refused, input: 'browser typing and trusted submit; programmatic renderer requests' }
   } },
-  { id: 'native-controls', native: true, async run(page) {
+  { id: 'snapdom-controls', native: true, async run(page) {
     await controls(page, true)
-    await fill(page, '[data-api-live] [data-control-proof]', 'native fallback')
-    await page.evaluate(() => window.__apiControls.request(true))
-    await page.waitForFunction(() => window.__apiControls.status.requestedInScene)
-    const result = await state(page)
-    assert.ok(result.same); assert.equal(result.value, 'native fallback')
-    assert.equal(result.status.presentation, 'page'); assert.equal(result.status.supported, false)
+    await fill(page, '[data-api-live] [data-control-proof]', 'snapDOM capture')
+    await page.evaluate(() => window.__apiControls.request(true)); await settled(page, 'scene')
+    const entered = await state(page)
+    assert.ok(entered.same); assert.equal(entered.value, 'snapDOM capture')
+    assert.equal(entered.status.engine, 'snapdom'); assert.equal(entered.status.supported, true)
     assert.equal(await page.$$eval('canvas', elements => elements.filter(element => element.layoutSubtree).length), 0)
-    return result
+    await page.evaluate(() => window.__apiControls.request(false)); await settled(page, 'page')
+    const returned = await state(page)
+    assert.ok(returned.same); assert.equal(returned.value, 'snapDOM capture')
+    return { entered, returned }
   } },
   { id: 'shared-capture', async run(page) {
     await page.goto(capture.url, { waitUntil: 'load' }); await capability(page, true)

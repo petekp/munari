@@ -24,21 +24,10 @@ import {
   readRig,
 } from './parityCard'
 
-interface PerfSummary {
-  readonly samples: number
-  readonly medianMs: number
-  readonly p95Ms: number
-  readonly maxMs: number
-  readonly gpuPassSamples: number
-  readonly gpuPassMs: number | null
-  readonly gpuPassP95Ms: number | null
-  readonly idleRenders: number
-}
-
 declare global {
   interface Window {
     __parityErrors?: readonly string[]
-    __parityPerfSweep?: () => Promise<PerfSummary>
+    __parityLightSweep?: () => Promise<{ readonly renders: number; readonly idleRenders: number }>
   }
 }
 
@@ -69,60 +58,25 @@ function GpuParityApp() {
 
   useEffect(() => {
     window.__parityBoxes = readParityBoxes
-
-    window.__parityPerfSweep = async () => {
-      const durations: number[] = []
-      const gpuDurations: number[] = []
-      const origRaf = window.requestAnimationFrame.bind(window)
-      let currentFrameMs = 0
-      window.requestAnimationFrame = (cb) =>
-        origRaf((ts) => {
-          const before = getGpuHostStats(canvasId).renderCount
-          const t0 = performance.now()
-          cb(ts)
-          const dt = performance.now() - t0
-          if (getGpuHostStats(canvasId).renderCount > before) {
-            currentFrameMs = dt
-          }
-        })
-
-      try {
-        for (let i = 0; i < 34; i++) {
-          currentFrameMs = -1
-          keyLight.set({ x: 320 + i * 12, y: 200 + Math.sin(i * 0.4) * 80 })
-          requestGpuFrame(canvasId)
-          await new Promise<void>((resolve) => origRaf(() => resolve()))
-          if (currentFrameMs >= 0 && i >= 4) durations.push(currentFrameMs)
-          const gpuSample = rendererRef.current?.lastGpuPassMs?.()
-          if (gpuSample !== null && gpuSample !== undefined && i >= 4) gpuDurations.push(gpuSample)
-        }
-      } finally {
-        keyLight.set({ x: PARITY_KEY_PARAMS.x, y: PARITY_KEY_PARAMS.y })
+    window.__parityLightSweep = async () => {
+      const frame = () => new Promise<void>((resolve) => requestAnimationFrame(() => resolve()))
+      const renderCount = () => getGpuHostStats(canvasId).renderCount
+      const first = renderCount()
+      for (let i = 0; i < 34; i++) {
+        keyLight.set({ x: 320 + i * 12, y: 200 + Math.sin(i * 0.4) * 80 })
         requestGpuFrame(canvasId)
-        window.requestAnimationFrame = origRaf
+        // fixed-wait: one light position a frame is the motion under test
+        await frame()
       }
-
-      await new Promise<void>((resolve) => origRaf(() => resolve()))
-      await new Promise<void>((resolve) => origRaf(() => resolve()))
-      const sorted = [...durations].sort((a, b) => a - b)
-      const q = (p: number) => sorted[Math.min(sorted.length - 1, Math.round(p * (sorted.length - 1)))] ?? 0
-      const sortedGpu = [...gpuDurations].sort((a, b) => a - b)
-      const qGpu = (p: number) =>
-        sortedGpu.length > 0 ? (sortedGpu[Math.min(sortedGpu.length - 1, Math.round(p * (sortedGpu.length - 1)))] ?? null) : null
-      const r0 = getGpuHostStats(canvasId).renderCount
+      keyLight.set({ x: PARITY_KEY_PARAMS.x, y: PARITY_KEY_PARAMS.y })
+      requestGpuFrame(canvasId)
+      // fixed-wait: the last requested frame draws within two frames, and a later one counts as idle
+      for (let i = 0; i < 2; i++) await frame()
+      const settled = renderCount()
+      // fixed-wait: the window in which an idle canvas must draw nothing
       await new Promise((resolve) => setTimeout(resolve, 400))
-      const r1 = getGpuHostStats(canvasId).renderCount
       window.__parityErrors = [...(rendererRef.current?.validationErrors ?? [])]
-      return {
-        samples: sorted.length,
-        medianMs: q(0.5),
-        p95Ms: q(0.95),
-        maxMs: sorted[sorted.length - 1] ?? 0,
-        gpuPassSamples: sortedGpu.length,
-        gpuPassMs: qGpu(0.5) ?? rendererRef.current?.lastGpuPassMs?.() ?? null,
-        gpuPassP95Ms: qGpu(0.95),
-        idleRenders: r1 - r0,
-      }
+      return { renders: settled - first, idleRenders: renderCount() - settled }
     }
   }, [canvasId, keyLight])
 

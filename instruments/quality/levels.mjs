@@ -132,16 +132,21 @@ async function frameMode() {
 // draws at, or three's floor(size × ratio) rows stretch over a fractional
 // height and the scene resamples. The parent is set to a size whose half
 // pixels are not whole canvas pixels at 1.5, so a box rounded to device
-// pixels (0.5 px at device scale 2) fails at medium. Device scale 1 at high
+// pixels (0.5 px at device scale 2) fails at medium. 1000 is also exact at 1.5,
+// so a second parent is 1439 px wide, whose box at 1.5 is no whole 64th of a px: a
+// box that layout truncates there loses its last column. Device scale 1 at high
 // is the native 1:1 case. Each row also fails when the box leaves its parent.
-const BOX_PARENT = { width: 1000.5, height: 700.5 }
+const BOX_PARENTS = [{ width: 1000.5, height: 700.5 }, { width: 1439, height: 899 }]
+// The box may be one layout step, 1/64 px, larger than its canvas pixels, and
+// exact where a canvas pixel is a whole number of those steps.
+const spareFor = (ratio) => (Number.isInteger(64 / ratio) ? 0 : ratio / 64) + 1e-3
 async function boxMode() {
   const cases = [
     { level: 'high', scale: 1, ratio: 1 },
     { level: 'high', scale: 2, ratio: 2 },
     { level: 'medium', scale: 2, ratio: 1.5 },
     { level: 'low', scale: 2, ratio: 1 },
-  ]
+  ].flatMap((c) => BOX_PARENTS.map((size) => ({ ...c, size })))
   const browser = await launch()
   const rows = []
   const failures = []
@@ -162,14 +167,15 @@ async function boxMode() {
           await new Promise((resolve) => setTimeout(resolve, 1500))
           const boxRect = box.getBoundingClientRect()
           const parentRect = parent.getBoundingClientRect()
-          return { box: [boxRect.width, boxRect.height], parent: [parentRect.width, parentRect.height], canvas: [canvas.width, canvas.height] }
-        }, sceneCanvas.toString(), BOX_PARENT)
+          return { box: [boxRect.width, boxRect.height], parent: [parentRect.width, parentRect.height], canvas: [canvas.width, canvas.height], transform: canvas.style.transform }
+        }, sceneCanvas.toString(), c.size)
         const covered = read.box.map((side) => side * c.ratio)
         const row = { ...c, ...read, covered }
         rows.push(row)
         const name = c.level + ' at device scale ' + c.scale
         console.log(name + ': box ' + read.box.join('x') + ' in ' + read.parent.join('x') + ', canvas ' + read.canvas.join('x') + ' over ' + covered.map((v) => +v.toFixed(3)).join('x'))
-        if (read.canvas.some((rows, axis) => Math.abs(rows - covered[axis]) > 1e-3)) failures.push(name + ': canvas ' + read.canvas.join('x') + ' stretched over ' + covered.join('x') + ' canvas pixels')
+        if (read.canvas.some((rows, axis) => rows > covered[axis] + 1e-3 || covered[axis] - rows > spareFor(c.ratio))) failures.push(name + ': canvas ' + read.canvas.join('x') + ' stretched over ' + covered.join('x') + ' canvas pixels')
+        if (read.transform !== '') failures.push(name + ': nothing scales the page, but the canvas got transform ' + read.transform)
         if (read.box.some((side, axis) => side > read.parent[axis] + 1e-3)) failures.push(name + ': box ' + read.box.join('x') + ' leaves its parent ' + read.parent.join('x'))
       } finally {
         await context.close()
