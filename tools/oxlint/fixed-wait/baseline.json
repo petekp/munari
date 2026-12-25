@@ -168,7 +168,7 @@
   "instruments/knobs-resize/run.mjs": 1,
   "instruments/knobs-resize/shade-holes.mjs": 5,
   "instruments/lab-interactions/barWordmark.mjs": 2,
-  "instruments/lab-interactions/detail-motion.mjs": 3,
+  "instruments/lab-interactions/detail-motion.mjs": 2,
   "instruments/lab-interactions/detail-tuning.mjs": 7,
   "instruments/lab-interactions/flight-airborne.mjs": 6,
   "instruments/lab-interactions/flight-flick.mjs": 1,

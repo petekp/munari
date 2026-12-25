@@ -25,7 +25,6 @@ const GalleryApp = lazyPage(() => import('./scenes/gallery/Gallery'), 'GalleryAp
 const CrystalApp = lazyPage(() => import('./scenes/crystal/Crystal'), 'CrystalApp')
 const ControlsApp = lazyPage(() => import('./scenes/controls/Controls'), 'ControlsApp')
 const GravityApp = lazyPage(() => import('./scenes/gravity/Gravity'), 'GravityApp')
-const LampApp = lazyPage(() => import('./scenes/lamp/Lamp'), 'LampApp')
 const LightApp = lazyPage(() => import('./scenes/light/Light'), 'LightApp')
 const CutawayPrototypeApp = lazyPage(() => import('./scenes/cutaway-prototype/CutawayPrototype'), 'CutawayPrototypeApp')
 const DistortionWaveApp = lazyPage(() => import('./scenes/distortion-wave/DistortionWave'), 'DistortionWaveApp')
@@ -33,12 +32,9 @@ const RainApp = lazyPage(() => import('./scenes/rain/Rain'), 'RainApp')
 const StyleApp = lazyPage(() => import('./scenes/style/Style'), 'StyleApp')
 const WhyApp = lazyPage(() => import('./scenes/why/Why'), 'WhyApp')
 const ArchitectureApp = lazyPage(() => import('./scenes/architecture/Architecture'), 'ArchitectureApp')
-const PolymerPrototypeApp = lazyPage(() => import('./scenes/polymer-prototype/PolymerPrototype'), 'PolymerPrototypeApp')
 const MaterialFinishesApp = lazyPage(() => import('./scenes/material-finishes/MaterialFinishes'), 'MaterialFinishesApp')
 const FinishDemoApp = lazyPage(() => import('./scenes/finish-demo/FinishDemo'), 'FinishDemoApp')
 const FrontierPrototypeApp = lazyPage(() => import('./scenes/frontier-prototype/FrontierPrototype'), 'FrontierPrototypeApp')
-const BeyondPrototypeApp = lazyPage(() => import('./scenes/beyond-prototype/BeyondPrototype'), 'BeyondPrototypeApp')
-const SignaturePrototypeApp = lazyPage(() => import('./scenes/signature-prototype/SignaturePrototype'), 'SignaturePrototypeApp')
 const WordmarkApp = lazyPage(() => import('./scenes/wordmark/Wordmark'), 'WordmarkApp')
 const GpuStudioApp = lazyPage(() => import('./scenes/gpu-studio/GpuStudio'), 'GpuStudioApp')
 const StressApp = lazyPage(() => import('./scenes/stress/Stress'), 'StressApp')
@@ -63,7 +59,6 @@ const LAB_SCENES = [
   'crystal',
   'controls',
   'gravity',
-  'lamp',
   'light',
   'cutaway-prototype',
   'rain',
@@ -72,12 +67,9 @@ const LAB_SCENES = [
   'style',
   'why',
   'architecture',
-  'polymer-prototype',
   'material-finishes',
   'finish-demo',
   'frontier-prototype',
-  'beyond-prototype',
-  'signature-prototype',
   'gpu-studio',
   'stress',
 ] as const
@@ -123,15 +115,11 @@ const PAGE_SCENES = {
   style: StyleApp,
   why: WhyApp,
   architecture: ArchitectureApp,
-  'polymer-prototype': PolymerPrototypeApp,
   'material-finishes': MaterialFinishesApp,
   'finish-demo': FinishDemoApp,
   'frontier-prototype': FrontierPrototypeApp,
-  'beyond-prototype': BeyondPrototypeApp,
-  'signature-prototype': SignaturePrototypeApp,
   candidates: CandidatesApp,
   gravity: GravityApp,
-  lamp: LampApp,
   light: LightApp,
   'cutaway-prototype': CutawayPrototypeApp,
   rain: RainApp,
@@ -168,25 +156,19 @@ const SITE_TITLES = {
   style: 'Style guide · Munari',
   why: 'Why Munari · Munari',
   architecture: 'Architecture · Munari',
-  'polymer-prototype': 'Polymer prototype · Munari',
   'material-finishes': 'Material finishes · Munari',
   'finish-demo': 'Finishes in use · Munari',
   'frontier-prototype': 'Frontier prototypes · Munari',
-  'beyond-prototype': 'Beyond flat UI · Munari',
-  'signature-prototype': 'Signature prototypes · Munari',
 } as const
 const SITE_LAZY_PAGES = {
   style: StyleApp,
   why: WhyApp,
   architecture: ArchitectureApp,
-  'polymer-prototype': PolymerPrototypeApp,
   'material-finishes': MaterialFinishesApp,
   'finish-demo': FinishDemoApp,
   'frontier-prototype': FrontierPrototypeApp,
-  'beyond-prototype': BeyondPrototypeApp,
-  'signature-prototype': SignaturePrototypeApp,
 } as const
-const OMITS_NOTICE = new Set<SceneId>(['home', 'why', 'architecture', 'polymer-prototype', 'material-finishes', 'finish-demo', 'frontier-prototype', 'beyond-prototype', 'signature-prototype', 'postcard', 'gpu-studio', 'stress'])
+const OMITS_NOTICE = new Set<SceneId>(['home', 'why', 'architecture', 'material-finishes', 'finish-demo', 'frontier-prototype', 'postcard', 'gpu-studio', 'stress'])
 const EXPLAINS_MISSING_CAPTURE = new Set<SceneId>(['marble-hand', 'plume'])
 
 function isSitePage(scene: SceneId): boolean {
@@ -220,9 +202,6 @@ const ZERO_THREE_PAGE_SCENES = new Set<SceneId>([
   'style',
   'why',
   'architecture',
-  'polymer-prototype',
-  'beyond-prototype',
-  'signature-prototype',
   'frontier-prototype',
   'material-finishes',
   'finish-demo',

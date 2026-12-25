@@ -4,7 +4,7 @@
 // The law: a WebGPURenderer that loses its device or context never draws
 // again, on WebGPU and on the WebGL 2 fallback (decisions.md #73). Main's
 // WebGLRenderer restored itself after `webglcontextrestored`, so Home,
-// Lamp, Marble hand's background and Gravity's overlay came back on their
+// Marble hand's background and Gravity's overlay came back on their
 // own; ported, each stayed on its degraded fallback until a remount. The
 // restart needs a new canvas too: a WebGL 2 canvas whose context was lost
 // hands back the same lost context.

@@ -17,10 +17,10 @@ They do not change CI membership.
   and wheel during a tween, panel pose after hover/focus, and orbit proxy
   placement after damping. Explicit resynchronization may correct at most
   1 CSS px. `DETAIL_CASES=35,40,52,55` selects cases; `DETAIL_OUTPUT` selects output.
-- `npm run probe:detail-motion`: early Unroll cancellation, mouse and keyboard
-  Genie restoration with its focus rules, and Lamp's first post-release pose.
+- `npm run probe:detail-motion`: early Unroll cancellation, and mouse and
+  keyboard Genie restoration with its focus rules.
   Genie spring composition is checked numerically by the scene tests.
-  `DETAIL_MOTION_CASES` selects `unroll,genie,lamp`; `DETAIL_MOTION_OUTPUT`
+  `DETAIL_MOTION_CASES` selects `unroll,genie`; `DETAIL_MOTION_OUTPUT`
   selects output.
 - `npm run probe:detail-tuning`: actual Refraction/Gallery slider changes must
   reach the same mounted GPU targets and pointer field. Also checks Glass's

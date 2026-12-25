@@ -64,7 +64,7 @@ list the ones CI runs. Several runners share the
 - [home-stage](home-stage/README.md): How the home page frames each demo on a phone. `gate:home-stage`
 - [idle-render](idle-render/README.md): What a `SurfaceCanvas` page costs while nobody uses it. `probe:idle-render`
 - [idle-zero](idle-zero/README.md): Quiet Surfaces paint nothing and an idle canvas draws nothing. `gate:idle-zero`
-- [ink-masks](ink-masks/README.md): The canvas ink behind Light's and the lamp's shadows matches the native heading. `probe:ink-masks`
+- [ink-masks](ink-masks/README.md): The canvas ink behind Light's shadow matches the native heading. `probe:ink-masks`
 - [input-regions](input-regions/README.md): Cached Controls captures equal fresh full captures, pixel for pixel. `gate:input-regions`
 - [knobs-hz](knobs-hz/README.md): Knobs throughput at a fixed viewport. `probe:knobs-hz`
 - [knobs-resize](knobs-resize/README.md): Knobs hardware stays on the live layout through each resize step. `gate:knobs-resize`

@@ -20,7 +20,7 @@
 //   the same way: a 256 × 128 canvas at face size 64.
 // - room-0.04, room-0.01, map-1024: each remaining scene's call to three
 //   before its move to bakeEnvironment, against the bake it makes now.
-//   Light, Lamp and Polymer blurred three's RoomEnvironment by 0.04; the
+//   Light blurred three's RoomEnvironment by 0.04; the
 //   finish rig blurred its studio by 0.01, here the same room; Workspace
 //   and the cutaway baked a 1024 × 512 half-float equirect. The room cases
 //   draw three's faces as the bake does (withReaderFaces), so they judge
@@ -268,7 +268,7 @@ async function consumers(context: Context) {
       if (!atlas) throw new Error('three made no atlas')
       return atlas
     }, blurRadians)
-    // The call Lamp and Light made before, unchanged: reported, since the bake corrects its face edges.
+    // The call Light made before, unchanged: reported, since the bake corrects its face edges.
     await compare(context, `room-${blurRadians}-three`, { kind: 'scene', scene: studio }, 256, (pmrem) => pmrem.fromScene(studio, blurRadians), blurRadians, false)
   }
   studio.dispose()

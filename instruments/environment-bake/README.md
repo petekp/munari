@@ -24,7 +24,7 @@ under D65 (`instruments/colorDifference.mjs`).
   - texture bakes from an equirect, an equirect in UV mapping, a cube
     texture and a cube render target, against three's texture path;
   - three lab scenes' old calls to three against the bakes they make now:
-    the room blurred by 0.04 (Light, Lamp, Polymer) and by 0.01 (the finish
+    the room blurred by 0.04 (Light) and by 0.01 (the finish
     rig), with three's faces drawn as the bake draws them so that only the
     blur is judged, and a 1024 × 512 half-float equirect (Workspace, the
     cutaway). The room calls are also logged exactly as the scenes made

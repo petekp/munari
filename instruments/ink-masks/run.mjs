@@ -1,5 +1,5 @@
-// Canvas-drawn ink masks against the native text they stand for: the Light headline's
-// distance-field source (lightRelief.ts) and the lamp headline's sharp channel (lampMask.ts).
+// Canvas-drawn ink mask against the native text it stands for: the Light headline's
+// distance-field source (lightRelief.ts).
 // Canvas text takes its optical size and variation settings from the canvas element's computed
 // style, so a mask drawn on a detached canvas drew Bodoni Moda with heavier hairlines than the
 // page's own text: alpha sum 1.17x and edge energy 1.45x native (2026-12-01, Light headline).
@@ -24,17 +24,6 @@ const cases=[
       const title=document.querySelector('.light-masthead-title')
       const mask=buildInkMask(document.documentElement,[...title.children])
       return mask&&{alpha:mask.alpha,width:mask.width,height:mask.height,rect:mask.rect}
-    }},
-  {name:'lamp',url:'/?scene=lamp&framed',heading:'.lamp-headline',ready:'.lamp-headline',
-    build:async()=>{
-      const {buildHeadlineMask}=await import('/src/scenes/lamp/lampMask.ts')
-      const lines=[...document.querySelectorAll('.lamp-headline > span')]
-      const mask=buildHeadlineMask(lines)
-      if(!mask)return null
-      const {width,height}=mask.canvas,data=mask.canvas.getContext('2d').getImageData(0,0,width,height).data
-      const alpha=new Uint8Array(width*height)
-      for(let i=0;i<alpha.length;i++)alpha[i]=data[i*4]
-      return {alpha,width,height,rect:mask.rect}
     }},
 ]
 const server=await createServer({root:path.resolve(import.meta.dirname,'../../apps/lab'),cacheDir:path.join(output,'.vite'),logLevel:'warn',server:{host:'127.0.0.1',port:0}})

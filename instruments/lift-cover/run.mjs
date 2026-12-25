@@ -77,7 +77,7 @@ const SURVEY = [
 ]
 const ROOT_SURVEY = [
   'genie', 'plume', 'marble-hand', 'knobs', 'postcard', 'logo', 'review-notes', 'cutaway-prototype',
-  'glass', 'optics', 'gallery', 'crystal', 'controls', 'gravity', 'polymer-prototype', 'beyond-prototype',
+  'glass', 'optics', 'gallery', 'crystal', 'controls', 'gravity',
 ]
 const SCENES = process.env.SCENES ? process.env.SCENES.split(',').filter(Boolean) : BINDING === 'root' ? ROOT_SURVEY : SURVEY
 if (MODE === 'survey' && SCENES.length === 0) throw new Error(`SCENES=${process.env.SCENES} selects no scene`)

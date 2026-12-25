@@ -140,12 +140,11 @@ Open questions:
 
 The concepts avoid ideas the lab already shows:
 
-- glass lenses over a page (Crystal, Optics, Fisheye, Slider, Selection and the X-Ray loupe)
-- lighting a page (Light and Lamp) and casting shadows from a live card (the Sundial prototype)
+- glass lenses over a page (Crystal, Optics, Fisheye, Slider and Selection)
+- lighting a page (Light)
 - falling words (Gravity) and text turning to particles (Plume)
 - peeling and crumpling cards (Flight, Frontier's Peel and the Candidates peel)
 - deleting a row (the Candidates delete study)
-- folding and pleating (the dieline and concertina prototypes)
 - a ring of panels around the viewer (Workspace)
 
 ## Vercel's UI SDK

@@ -1,9 +1,7 @@
 import { readdirSync, readFileSync } from 'node:fs'
 import { join, relative } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { MESH_TOLERANCE_PX, largestMeshGap, largestTriangleGap, type MeshPlace } from './meshGap'
-import { DIELINE_H, DIELINE_W, createDielineCrossGeometry, foldDielinePoint } from '../scenes/beyond-prototype/beyondDielineLaw'
-import { CONCERTINA_H, CONCERTINA_W, createConcertinaGeometry, foldConcertinaPoint } from '../scenes/signature-prototype/signatureConcertinaLaw'
+import { MESH_TOLERANCE_PX, largestMeshGap, type MeshPlace } from './meshGap'
 import { evaluatePeelPoint, peelMeshSegments, peelRadiusPx } from '../scenes/frontier-prototype/frontierPeelLaw'
 import { GENIE_DEFAULTS, genieMeshSegments, genieWarp } from '../scenes/genie/genieLaw'
 import { GENIE_KNOB_GROUPS, genieTuning } from '../scenes/genie/genieTuning'
@@ -25,7 +23,6 @@ if (!loopKnob) throw new Error('the genie tweaks have no loopRadius knob')
 const LOOP_RADIUS_LIMITS = [loopKnob.min, -loopKnob.step, loopKnob.step, loopKnob.max]
 
 const MESH_SIZING = {
-  'scenes/beyond-prototype/BeyondDieline.tsx': 'createDielineCrossGeometry',
   'scenes/fisheye/Fisheye.tsx': 'fisheyeMeshSegments',
   'scenes/genie/genieSheetDeform.ts': 'genieMeshSegments',
   'scenes/frontier-prototype/FrontierPeel.tsx': 'peelMeshSegments',
@@ -34,7 +31,6 @@ const MESH_SIZING = {
   'scenes/home/HomeSeam.tsx': 'SEAM_MESH_SEGMENTS',
   'scenes/postcard/PostcardMesh.tsx': 'PAPER_COLUMNS',
   'scenes/review-notes/ReviewNotesNoteMesh.tsx': 'NOTE_MESH_SEGMENTS',
-  'scenes/signature-prototype/SignatureConcertina.tsx': 'createConcertinaGeometry',
   'scenes/slider/Slider.tsx': 'fisheyeMeshSegments',
   'scenes/tear-planner/TearPlanner.tsx': 'tearSheetMeshSegments',
 } satisfies Record<string, string>
@@ -61,35 +57,6 @@ function sourceFiles(dir: string): string[] {
 
 function worstGap(size: readonly [number, number], segments: readonly [SurfaceSegmentAxis, SurfaceSegmentAxis], poses: readonly MeshPlace[]): number {
   return Math.max(...poses.map((place) => largestMeshGap(size, segments, place)))
-}
-
-function largestRigidStretch(geometry: THREE.BufferGeometry, size: readonly [number, number], place: MeshPlace): number {
-  const uv = geometry.getAttribute('uv')
-  const index = geometry.getIndex()
-  if (!uv || !index) throw new Error('largestRigidStretch: the geometry needs uv and an index')
-  const content = (v: number) => new THREE.Vector3(uv.getX(v) * size[0], (1 - uv.getY(v)) * size[1], 0)
-  const placed = (v: number) => {
-    const p = content(v)
-    const q = place(p.x, p.y, v)
-    return new THREE.Vector3(q.x, q.y, q.z ?? 0)
-  }
-  let largest = 0
-  for (let t = 0; t + 2 < index.count; t += 3) {
-    const corners = [index.getX(t), index.getX(t + 1), index.getX(t + 2)]
-    for (const [a = 0, b = 0] of [[corners[0], corners[1]], [corners[1], corners[2]], [corners[2], corners[0]]]) {
-      largest = Math.max(largest, Math.abs(placed(a).distanceTo(placed(b)) - content(a).distanceTo(content(b))))
-    }
-  }
-  return largest
-}
-
-function geometryGap(geometry: THREE.BufferGeometry, size: readonly [number, number], place: MeshPlace): number {
-  const uv = geometry.getAttribute('uv')
-  const index = geometry.getIndex()
-  if (!uv || !index) throw new Error('geometryGap: the geometry needs uv and an index')
-  const corners: number[] = []
-  for (let v = 0; v < uv.count; v++) corners.push(uv.getX(v) * size[0], (1 - uv.getY(v)) * size[1])
-  return largestTriangleGap(corners, index.array, place)
 }
 
 describe('every mesh a scene deforms', () => {
@@ -198,12 +165,6 @@ describe('each scene law stays within the mesh tolerance at its mesh', { timeout
       })
     }
     expect(worstGap([NOTE_W, NOTE_H], NOTE_MESH_SEGMENTS, poses)).toBeLessThanOrEqual(MESH_TOLERANCE_PX)
-  })
-
-  it('the dieline, and the concertina, whose law places only panel corners', () => {
-    expect(geometryGap(createDielineCrossGeometry(), [DIELINE_W, DIELINE_H], (x, y, v) => foldDielinePoint(x, y, 0.86, v))).toBeLessThanOrEqual(MESH_TOLERANCE_PX)
-    const pleats = [0, 0.86, 0.86, 0.86, 0.86, 0]
-    expect(largestRigidStretch(createConcertinaGeometry(), [CONCERTINA_W, CONCERTINA_H], (x, y, v) => foldConcertinaPoint(x, y, pleats, v))).toBeLessThanOrEqual(MESH_TOLERANCE_PX)
   })
 })
 

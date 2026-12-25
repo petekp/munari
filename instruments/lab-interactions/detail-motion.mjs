@@ -1,6 +1,6 @@
 // Detail motion regressions on the real lab routes. Withholding scene draws
 // makes Unroll's preparation cancellation reproducible without replacing
-// capture or presentation code. Genie focus and Lamp release use native input.
+// capture or presentation code. Genie focus uses native input.
 // Exact spring/normal laws are covered by the adjacent numerical scene tests.
 
 import assert from 'node:assert/strict'
@@ -15,7 +15,7 @@ import { findChrome, launchChrome } from '../findChrome.mjs'
 const repoRoot = path.resolve(import.meta.dirname, '../..')
 const labRoot = path.join(repoRoot, 'apps/lab')
 const output = path.resolve(process.env.DETAIL_MOTION_OUTPUT ?? path.join(tmpdir(), 'munari-detail-motion'))
-const selected = new Set((process.env.DETAIL_MOTION_CASES ?? 'unroll,genie,lamp').split(','))
+const selected = new Set((process.env.DETAIL_MOTION_CASES ?? 'unroll,genie').split(','))
 const headed = process.env.HEADED === '1'
 const chrome = findChrome()
 assert.ok(chrome, 'Chrome is required (set CHROME_PATH)')
@@ -132,46 +132,9 @@ async function checkGenie(page) {
     unmeasured: ['The flight still uses the clock path; genieDrive.test.ts covers spring trajectories.'] }
 }
 
-async function checkLamp(page) {
-  await page.waitForSelector('.lamp-fixture')
-  await page.waitForFunction(() => document.querySelector('.lamp-fixture')?.style.transform)
-  const handle = await page.$('.lamp-fixture')
-  const bounds = await handle.boundingBox()
-  assert.ok(bounds, 'The lamp handle has no visible bounds')
-  await page.mouse.move(bounds.x + bounds.width / 2, bounds.y + bounds.height / 2)
-  await page.mouse.down()
-  assert.ok(await page.$eval('.lamp-fixture', element => element.classList.contains('is-dragging')), 'The real pointer press must acquire the lamp')
-  await page.mouse.move(520, 460, { steps: 8 })
-  await frames(page)
-  await page.evaluate(() => {
-    const element = document.querySelector('.lamp-fixture')
-    const point = () => { const matrix = new DOMMatrix(element.style.transform); return { x: matrix.m41, y: matrix.m42 } }
-    const record = { before: null, releasedAt: null, first: null }
-    window.__detailLamp = record
-    element.addEventListener('pointerup', () => { record.before = point(); record.releasedAt = performance.now() }, { capture: true, once: true })
-    const observer = new MutationObserver(() => {
-      if (record.releasedAt === null || record.first) return
-      record.first = { ...point(), elapsed: performance.now() - record.releasedAt }
-      observer.disconnect()
-    })
-    observer.observe(element, { attributes: true, attributeFilter: ['style'] })
-  })
-  await page.mouse.up()
-  await page.waitForFunction(() => window.__detailLamp?.first, { timeout: 2_000 })
-  const release = await page.evaluate(() => window.__detailLamp)
-  assert.ok(release.before && Number.isFinite(release.releasedAt), 'The lamp must receive the pointer release')
-  const distance = Math.hypot(release.first.x - release.before.x, release.first.y - release.before.y)
-  assert.ok(release.first.elapsed < 500, 'The first post-release frame was not observed promptly')
-  assert.ok(distance < 1 + release.first.elapsed * 0.02, `Lamp jumped ${distance.toFixed(2)}px on release`)
-  assert.ok(await page.$eval('.lamp-fixture', element => !element.classList.contains('is-dragging')), 'Release must finish the lamp drag')
-  await shot(page, '57-lamp-released')
-  return { issues: [57], release, distance }
-}
-
 const checks = [
   { name: 'unroll', route: '?scene=candidates&candidate=unroll', check: checkUnroll },
   { name: 'genie', route: '?scene=genie', check: checkGenie },
-  { name: 'lamp', route: '?scene=lamp', check: checkLamp },
 ]
 assert.ok([...selected].every(name => checks.some(check => check.name === name)), 'Unknown DETAIL_MOTION_CASES entry')
 const deadline = setTimeout(() => { console.error('Detail motion check exceeded 180 seconds'); process.exit(1) }, 180_000)
@@ -197,7 +160,7 @@ try {
       await page.emulateMediaFeatures([{ name: 'prefers-reduced-motion', value: 'no-preference' }])
       await page.goto(url + '/' + route + '&framed', { waitUntil: 'domcontentloaded' })
       const capable = await page.evaluate(() => 'drawElementImage' in CanvasRenderingContext2D.prototype)
-      if (!capable && name !== 'lamp') {
+      if (!capable) {
         results.push({ name, skipped: 'HTML-in-canvas unavailable' })
         if (process.env.STRICT_CAPABILITY === '1') process.exitCode = 1
         continue

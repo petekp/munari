@@ -17,7 +17,7 @@
 // round's value per arm, and the mean paired difference only as a
 // direction; it claims no interval.
 //
-// Usage: BASE=<checkout> OUT=<dir> [ROUNDS=3] [SCENES=knobs,lamp] node instruments/environment-bake/scenes.mjs
+// Usage: BASE=<checkout> OUT=<dir> [ROUNDS=3] [SCENES=knobs,light] node instruments/environment-bake/scenes.mjs
 // BASE needs its own node_modules (an APFS clone of this checkout's works);
 // its lab is served by its own Vite config.
 
@@ -36,7 +36,7 @@ const WINDOW_MS = 5000
 const REST_SETTLE_MS = 8000
 const VIEWPORT = { width: 1440, height: 900, deviceScaleFactor: 2 }
 
-const ALL_SCENES = ['workspace', 'knobs', 'marble-hand', 'light', 'lamp', 'polymer-prototype', 'cutaway-prototype', 'material-finishes']
+const ALL_SCENES = ['workspace', 'knobs', 'marble-hand', 'light', 'cutaway-prototype', 'material-finishes']
 const SCENES = process.env.SCENES ? process.env.SCENES.split(',') : ALL_SCENES
 
 // Installed in every frame before it loads. Bytes per texel by format; a

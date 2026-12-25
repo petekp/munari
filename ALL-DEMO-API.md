@@ -34,7 +34,6 @@ lists each check, its commands, and the guide to its method and limits.
 | `marble-hand` | [Marble Hand](apps/lab/src/scenes/marble-hand/MarbleHand.tsx), [page capture](apps/lab/src/scenes/marble-hand/marbleHandPageCapture.tsx) | CaptureContent supplies page reflections while native content remains visible |
 | `plume` | [Plume](apps/lab/src/scenes/plume/Plume.tsx) | CaptureContent supplies letter images and anchors while editing stays native |
 | `gravity` | [Gravity](apps/lab/src/scenes/gravity/Gravity.tsx), [word Surfaces](apps/lab/src/scenes/gravity/gravitySurfaces.tsx) | Inline Surface.HTML with layout reflow, physics, and restoration to its paragraph |
-| `lamp` | [Lamp](apps/lab/src/scenes/lamp/Lamp.tsx) | Native HTML and separate lighting canvases; no Surface handoff |
 | `rain` | [Rain](apps/lab/src/scenes/rain/Rain.tsx) | Native page geometry driving an independent canvas effect; no Surface handoff |
 | `distortion-wave` | [DistortionWave](apps/lab/src/scenes/distortion-wave/DistortionWave.tsx) | Outgoing and incoming `CaptureContent` snapshots revealing native state changes along traveling shader waves |
 | `wordmark` | [Wordmark](apps/lab/src/scenes/wordmark/Wordmark.tsx), [MunariLogo](apps/lab/src/components/MunariLogo.tsx) | Independently morphing 3D letter meshes and reusable site wordmark |
@@ -60,7 +59,7 @@ Use `?scene=candidates&candidate=<study>`; add `&framed` for a direct browser pr
 Start with the [first Surface example](README.md#your-first-surface) for setup,
 Flight for changing page parents, Controls for DOM-aligned hardware, Selection for
 native element capture, and Plume for authored capture content. Genie and Glass
-exercise advanced frame/presentation ownership. Lamp and Rain show cases where
+exercise advanced frame/presentation ownership. Rain shows a case where
 ordinary HTML and canvas rendering are sufficient.
 
 The [API/browser checks](instruments/api-all-demos/README.md) cover composition,
