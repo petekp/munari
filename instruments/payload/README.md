@@ -94,8 +94,8 @@ failed on `lazyCanvas`.
 Do not alias `three` to `three/webgpu` to shrink these sizes. R3F imports bare
 `three` and passes all of it to `extend`, so an app ships three's
 `WebGLRenderer` too. `three/webgpu` exports no `WebGLRenderer`, so a global alias
-breaks builds that use drei, and an alias for R3F alone breaks a plain `<Canvas>`
-at run time.
+breaks builds that use drei, and an alias for R3F alone breaks a `<Canvas>`
+without a `gl` factory at run time.
 
 `dynamicDriver` and `dynamicVideo` call `createDynamicManifestDriver` with a 2D slot and
 with a `video-copy` slot. The video draw code (`videoDrawCoordinator` and `videoCopy`)

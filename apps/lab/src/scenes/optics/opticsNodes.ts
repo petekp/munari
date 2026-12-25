@@ -258,8 +258,7 @@ export function createLensMaterial(v: LensValues): MeshBasicNodeMaterial {
     const edge = faceEdge(p)
     Discard(edge.greaterThan(0))
 
-    // Under a perspective eye the incident ray is per-fragment. This one
-    // line is the whole difference from the orthographic spike.
+    // Under a perspective eye the incident ray is per-fragment.
     const I = positionWorld.sub(v.camPos).normalize()
 
     const n = lensNormal(p, v.curvature)

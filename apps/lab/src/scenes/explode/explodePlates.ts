@@ -169,8 +169,8 @@ export interface ExplodeOptions {
  *
  * The floor keeps a plate with no outside ink from having a border box that
  * ends exactly on its own antialiasing. The ceiling is a texture-memory
- * guard: bleed enters the Surface's size squared, and the spike measured a
- * padded wrapper already costing 2.2× the texels of a bare capture.
+ * guard: bleed enters the Surface's size squared, and a padded
+ * wrapper was measured at 2.2× the texels of a bare capture.
  */
 export function measureBleed(subject: Element, floor = 4, ceiling = 160): number {
   const cs = getComputedStyle(subject)
@@ -248,7 +248,7 @@ export function explodePaint(subject: HTMLElement, options: ExplodeOptions = {})
  * where an unscoped `*` would restyle the whole page — and applied to the
  * wrapper AND its descendants, because an inherited value loses to a
  * descendant's own declaration (a `<span>` with its own `color` leaked
- * through a root-only neutralization in the spike).
+ * through a root-only neutralization).
  */
 export function suppressionSheet(
   token: string,

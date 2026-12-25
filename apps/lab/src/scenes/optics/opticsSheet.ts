@@ -1,7 +1,7 @@
 // The proofing sheet: what is laid out on the bench, and where.
 //
 // Six specimens, each its OWN Surface. That is the load-bearing decision
-// of the whole scene and it comes straight from the spike: a Surface has
+// of the whole scene: a Surface has
 // one resolution tier, so a page that wants detail only under the glass
 // has to be several pages. Authoring the sheet as blocks is what lets an
 // instrument sharpen the two it covers and leave the other four cheap.

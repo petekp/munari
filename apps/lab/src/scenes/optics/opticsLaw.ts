@@ -111,8 +111,7 @@ export function inAperture(lx: number, ly: number, spec: LensSpec): boolean {
  * caller adds the lens centre. `incident` is the unit direction of the
  * arriving ray, pointing at the page (negative z). Under an orthographic
  * eye that is (0, 0, −1) everywhere; under this scene's perspective camera
- * it changes per fragment, which is the only thing the shader computes
- * that the spike did not.
+ * it changes per fragment.
  *
  * Null means the ray misses: outside the aperture, or reflected.
  */

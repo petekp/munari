@@ -74,11 +74,12 @@ A draw that shows nothing issues no draw or presentation receipt. `FrameSurface`
 
 An entry shown on its page presentation, and an unavailable one, carries `reason`: the `SurfaceRefusalCode` that ruled the scene out, the same code `SurfaceStatus.reason` reports (status.md). A Surface not asked into the scene has a null reason. A `SurfaceCanvas` that could not start is unavailable: `'software-rendering'` if it skipped a software renderer, else `'renderer-unavailable'`. The boundary carries no English. An app writes its own wording or calls `formatSurfaceStatusReason`, and only the public entries import that table, so a page that never calls it does not ship its 0.7 kB gzip (`tests/boundary.test.ts`).
 
-Time never finishes a load. A boundary past `late.afterMs` of frame or visible real time calls `late.onLate` once, after nested notices, and keeps waiting; the app decides what a late load shows. The library has no Suspense integration and no timer. The boundary does not wait for web fonts. An app that needs its final faces adds a `useLoadingWait` on `document.fonts.ready`.
+Time never finishes a load. A boundary past `late.afterMs` of frame or visible real time calls `late.onLate` once, in a later frame than any nested notice, and keeps waiting; the app decides what a late load shows. The lab reveals a scene when it has loaded or at a 4 s late notice. The library has no Suspense integration and no timer. The boundary does not wait for web fonts. An app that needs its final faces adds a `useLoadingWait` on `document.fonts.ready`.
 
 `<Surface loading="lazy">` prepares its scene presentation only once its page presentation comes within half a viewport of the viewport. Until then its entry is `deferred` and does not hold the boundary, as a lazy image does not hold the page's `load`. The default, `eager`, prepares at mount.
 
 The page presentation is the first frame and stays until the lift. A finish can carry a `pageLook`: CSS background-image layers and a box-shadow that Munari writes as `--munari-body-image` and `--munari-body-shadow` on the page copy, and as `none` in the capture. A `SceneSurface` has no page presentation (#43), so the app places its own placeholder until the boundary loads.
+
 <a id="128"></a>
 
 ## #128 — A Surface adds one element to its parent, and a copy of its content counts for nothing

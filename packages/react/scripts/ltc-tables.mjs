@@ -1,6 +1,9 @@
 // Packs the six half-float channels sampled by the softbox light (decision #79).
 // Adjacent rows have similar slopes. Store the change in vertical difference
 // along each row, one channel at a time, as signed variable-length integers.
+// The module holds base64 text because every bundler emits that with no asset
+// configuration. A binary file is smaller, but each consumer's bundler would
+// have to emit it.
 
 import { writeFileSync } from 'node:fs'
 import { gzipSync } from 'node:zlib'
