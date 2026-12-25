@@ -20,6 +20,7 @@ import * as THREE from 'three'
 import { cameraDistance, createSurface, Surface, SurfaceCanvas, useSurfaceStatus, useCaptureSupport, type SurfaceHandle } from '@petepetrash/munari'
 import { readSurfaceFrameState } from '@petepetrash/munari/advanced'
 import { DemoHost } from '../../components/DemoHost'
+import { KeepDomFocus } from '../../lib/KeepDomFocus'
 import { useLatest } from '../../lib/useLatest'
 import { BodyFinder, Stand, Teapot, StudioLights } from './ReviewNotesTeapot'
 import { ReviewNoteMesh } from './ReviewNotesNoteMesh'
@@ -33,17 +34,6 @@ const FOV = 30
 
 export function ReviewNotesApp() {
   return <DemoHost className="rn-host"><ReviewNotesPage /></DemoHost>
-}
-
-function KeepDomFocus() {
-  const gl = useThree(s => s.gl)
-  useEffect(() => {
-    const el = gl.domElement
-    const noSteal = (event: MouseEvent) => event.preventDefault()
-    el.addEventListener('mousedown', noSteal)
-    return () => el.removeEventListener('mousedown', noSteal)
-  }, [gl])
-  return null
 }
 
 /** A camera at the distance where one world unit is one CSS px at z = 0,

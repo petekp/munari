@@ -54,7 +54,8 @@ import { GalleryTweaks } from './GalleryTweaks'
 import { galleryRestClock } from './galleryRest'
 import { useTenthSecond } from '../../lib/restingTenthSecond'
 import { galleryTuning as tune, GALLERY_REF_H, GALLERY_REF_W } from './galleryTuning'
-import { FOV, GALLERY_CANVAS_ID, PixelPerfect, StageGroup } from './GalleryCamera'
+import { FOV, GALLERY_CANVAS_ID, StageGroup } from './GalleryCamera'
+import { PixelPerfect } from '../../lib/PixelPerfect'
 import './gallery.css'
 
 // ── the items ──────────────────────────────────────────────────────────
@@ -405,7 +406,7 @@ export function GalleryApp() {
           if (state.gl instanceof WebGPURenderer) renderer.current = state.gl
         }}
       >
-        <PixelPerfect />
+        <PixelPerfect fov={FOV} />
         {/* The gallery controls this custom subtree from its interaction
             state; each declared mesh manages its own presenter lifetime. */}
         <Surface.Scene surface={surface}>

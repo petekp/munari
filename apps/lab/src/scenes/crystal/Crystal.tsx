@@ -36,8 +36,8 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode }
 import { useThree } from '@react-three/fiber'
 import * as THREE from 'three'
 import { SceneSurface, SurfaceCanvas, useRestClock, useSurfaceHandle } from '@petepetrash/munari'
-import { cameraDistance } from '@petepetrash/munari/advanced'
 import { showChrome } from '../../bareMode'
+import { PixelPerfect } from '../../lib/PixelPerfect'
 import { CrystalTweaks } from './CrystalTweaks'
 import { CRYSTAL_CANVAS_ID, CrystalMaterial, type CrystalDrive } from './crystalMaterial'
 import { bendAt, tipScreenPoint, REST_FRAME, type CrystalFrame } from './crystalLaw'
@@ -104,25 +104,6 @@ function Pad({ parked }: { parked: boolean }) {
       </div>
     </div>
   )
-}
-
-// ── the camera: 1 world unit = 1 CSS px ────────────────────────────────
-
-function PixelPerfect() {
-  // SAFETY: r3f types the store's camera as the base class and hands back a
-  // PerspectiveCamera unless the Canvas asks for `orthographic`, which this
-  // one does not — fitting the frustum to the viewport is what makes a CSS
-  // pixel a world unit, and orthographic has no fov to fit.
-  const camera = useThree((s) => s.camera) as THREE.PerspectiveCamera
-  const size = useThree((s) => s.size)
-  useEffect(() => {
-    camera.fov = FOV
-    camera.position.set(0, 0, cameraDistance(size.height, FOV))
-    camera.near = 1
-    camera.far = camera.position.z * 3
-    camera.updateProjectionMatrix()
-  }, [camera, size.height])
-  return null
 }
 
 // The sheet covers its canvas, so its size and its origin are the canvas's own.
@@ -305,7 +286,7 @@ export function CrystalApp() {
           window.__r3f = state
         }}
       >
-        <PixelPerfect />
+        <PixelPerfect fov={FOV} />
         <CrystalSheet
           page={page}
           source={source}

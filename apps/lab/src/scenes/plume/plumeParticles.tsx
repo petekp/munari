@@ -1,5 +1,5 @@
-// Plume particles — the GPU side of the field: the camera, the grain pool's
-// lifetime, and the frame loop that releases due units into it.
+// Plume particles — the GPU side of the field: the grain pool's lifetime, and
+// the frame loop that releases due units into it.
 //
 // The law: a unit is released from a capture only when that capture's anchor
 // for it sits where the mirror shows it now, and the mirror hides the unit in
@@ -22,13 +22,13 @@ import {
   getCanvasViewport,
   type CaptureHandle,
 } from '@petepetrash/munari'
-import { cameraDistance, screenToPlane } from '@petepetrash/munari/advanced'
+import { screenToPlane } from '@petepetrash/munari/advanced'
 import { UNIT_CAP, captureTexelGrid, storeGrid } from './plumeAtlas'
 import { GRAIN_CAP, createPlumePool, type PlumePool } from './plumeCloud'
 import type { TimedUnit } from './plumeLaw'
 import { createPlumeMaterial, createPlumeValues, type PlumeValues } from './plumeNodes'
 import { cellGrid, inkRect, pickReleases, sameCentredRect, type Rect } from './plumePoolLaw'
-import { FOV, type PlumeEffects, type PlumeTuning } from './plumeTuning'
+import type { PlumeEffects, PlumeTuning } from './plumeTuning'
 
 export interface StageBox {
   readonly width: number
@@ -38,21 +38,6 @@ export interface StageBox {
 }
 
 export const PLUME_CANVAS_ID = 'plume'
-
-export function PlumeCamera() {
-  // SAFETY: Plume's SurfaceCanvas receives a perspective camera. r3f exposes
-  // the common Camera base, so the authored camera kind is narrowed here.
-  const camera = useThree((state) => state.camera) as THREE.PerspectiveCamera
-  const size = useThree((state) => state.size)
-  useEffect(() => {
-    camera.fov = FOV
-    camera.position.set(0, 0, cameraDistance(size.height, FOV))
-    camera.near = 1
-    camera.far = camera.position.z * 3
-    camera.updateProjectionMatrix()
-  }, [camera, size.height])
-  return null
-}
 
 /** One unit released into the pool: the clock its smoke and its DOM fade share. */
 export interface Release {

@@ -1,26 +1,15 @@
 // The postcard owns its handoff state so it cannot rerender the rest of the site.
 // A section-positioned canvas shares the page's compositor scroll transform.
-import { useEffect, useId, useMemo, useRef, useState } from 'react'
-import { useThree } from '@react-three/fiber'
+import { useId, useMemo, useRef, useState } from 'react'
 import { Surface, SurfaceCanvas, useCaptureTransition, useSurfaceHandle } from '@petepetrash/munari'
 import { PostcardForm } from './PostcardForm'
 import { PostcardStamp } from './PostcardStamp'
 import { PostcardMesh, PixelPerfect } from './PostcardMesh'
 import { createPaperInteraction } from '../light/lightPaperLaw'
 import type { LightFlyerStore } from '../light/lightFlyer'
+import { KeepDomFocus } from '../../lib/KeepDomFocus'
 
 const FOV = 42
-
-function KeepDomFocus() {
-  const gl = useThree((s) => s.gl)
-  useEffect(() => {
-    const el = gl.domElement
-    const noSteal = (event: MouseEvent) => event.preventDefault()
-    el.addEventListener('mousedown', noSteal)
-    return () => el.removeEventListener('mousedown', noSteal)
-  }, [gl])
-  return null
-}
 
 export function PostcardStage({ supported, effectsEnabled, flyer, viewportRef }: { supported: boolean; effectsEnabled: boolean; flyer: LightFlyerStore; viewportRef: React.RefObject<HTMLDivElement | null> }) {
   const canvasId = useId()

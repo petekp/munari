@@ -1,14 +1,14 @@
 // Shared Three.js room canvas for lab scenes that need the 3D WebGPU room —
 // lazily loaded by `App.tsx` so `@petepetrash/munari/gpu` pages never fetch Three/R3F.
 
-import { lazy, Suspense, useEffect, type ReactNode } from 'react'
-import { useThree } from '@react-three/fiber'
+import { lazy, Suspense, type ReactNode } from 'react'
 import { OrbitControls } from '@react-three/drei'
 import { ContactShadows } from './lib/ContactShadows'
 import { FocusScene, LoadingPending, SurfaceCanvas } from '@petepetrash/munari'
 import { useBakedEnvironment } from '@petepetrash/munari/advanced'
 import { SceneLoading } from './components/SceneLoading'
 import { useEnvironmentMap } from './lib/environmentMap'
+import { KeepDomFocus } from './lib/KeepDomFocus'
 import { readLabQuality } from './lib/labQuality'
 import { SurfaceProviderProbe } from './lib/surfaceProvider'
 
@@ -21,17 +21,6 @@ const Glass = lazy(() => import('./scenes/glass/Glass').then((m) => ({ default: 
 const GlassTweakPanel = lazy(() => import('./scenes/glass/GlassTweaks').then((m) => ({ default: m.GlassTweakPanel })))
 const Explode = lazy(() => import('./scenes/explode/Explode').then((m) => ({ default: m.Explode })))
 const ExplodeHud = lazy(() => import('./scenes/explode/Explode').then((m) => ({ default: m.ExplodeHud })))
-
-function KeepDomFocus() {
-  const gl = useThree((s) => s.gl)
-  useEffect(() => {
-    const el = gl.domElement
-    const noSteal = (e: MouseEvent) => e.preventDefault()
-    el.addEventListener('mousedown', noSteal)
-    return () => el.removeEventListener('mousedown', noSteal)
-  }, [gl])
-  return null
-}
 
 // Only Workspace draws lit materials; Glass and Explode draw unlit ones, so
 // they neither fetch the map nor wait for it. The map is baked before the
