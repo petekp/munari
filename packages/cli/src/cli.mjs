@@ -11,7 +11,7 @@ import { spawnSync } from 'node:child_process'
 import { copyFileSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { rewriteManifestImport } from './checkFast.mjs'
+import { checkMaterialFileFast, getCompilerAbi, rewriteManifestImport } from './checkFast.mjs'
 
 const DEFAULT_CONFIG = {
   materialsDir: 'src/materials',
@@ -273,30 +273,21 @@ async function runCheck(args) {
   if (files.length === 0) throw new Error('No *.material.ts files found.')
 
   const manifestImport = flags.manifestImport || cfg.manifestImport
+  const checkFile = flags.deep ? (await import('./compiler.mjs')).checkMaterialFile : checkMaterialFileFast
   const checked = []
-  if (flags.deep) {
-    const { checkMaterialFile } = await import('./compiler.mjs')
-    for (const absPath of files) {
-      const res = await checkMaterialFile(absPath, { manifestImport })
-      checked.push({ name: res.name, outPath: path.relative(cwd, res.outPath), ok: res.ok, reason: res.reason })
-    }
-  } else {
-    const { checkMaterialFileFast } = await import('./checkFast.mjs')
-    for (const absPath of files) {
-      const res = checkMaterialFileFast(absPath, { manifestImport })
-      checked.push({ name: res.name, outPath: path.relative(cwd, res.outPath), ok: res.ok, reason: res.reason })
-    }
+  for (const absPath of files) {
+    const res = await checkFile(absPath, { manifestImport })
+    checked.push({ name: res.name, outPath: path.relative(cwd, res.outPath), ok: res.ok, reason: res.reason })
   }
   console.log(JSON.stringify({ checked }, null, 2))
   if (checked.some((c) => !c.ok)) process.exitCode = 1
 }
 
-async function runInfo(args) {
+function runInfo(args) {
   const cwd = process.cwd()
   const cfg = loadConfig(cwd)
   const { flags } = parseFlags(args)
   const pkg = JSON.parse(readFileSync(path.resolve(import.meta.dirname, '..', 'package.json'), 'utf8'))
-  const { getCompilerAbi, checkMaterialFileFast } = await import('./checkFast.mjs')
   const files = findMaterialFiles(cwd)
   const localMaterials = files.map((absPath) => {
     const res = checkMaterialFileFast(absPath, { manifestImport: flags.manifestImport || cfg.manifestImport })
@@ -395,7 +386,7 @@ export async function runCli(argv) {
     return
   }
   if (command === 'info') {
-    await runInfo(rest)
+    runInfo(rest)
     return
   }
   throw new Error(`Unknown command "${command}". Run \`munari --help\`.`)

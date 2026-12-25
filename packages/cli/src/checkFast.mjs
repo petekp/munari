@@ -119,37 +119,34 @@ export function unmappedSurfaceReadFailure(absPath, srcText, outPath) {
   }
 }
 
-export function checkMaterialFileFast(absPath, options = {}) {
+export function resolveManifestImport(absPath, options) {
   const rawImport = options?.manifestImport
   if (rawImport !== undefined && (rawImport === null || rawImport.constructor !== String || rawImport.trim() === '')) {
     throw new Error(`${absPath}: options.manifestImport must be a non-empty string`)
   }
-  const manifestImport = rawImport ?? '@petepetrash/munari/gpu'
+  return rawImport ?? '@petepetrash/munari/gpu'
+}
+
+export function checkMaterialFileFast(absPath, options = {}) {
+  const manifestImport = resolveManifestImport(absPath, options)
   const outPath = absPath.replace(/\.material\.ts$/, '.material.gen.ts')
   const srcText = readFileSync(absPath, 'utf8')
   const unmapped = unmappedSurfaceReadFailure(absPath, srcText, outPath)
   if (unmapped) return unmapped
+  const failed = (reason) => ({ name: path.basename(absPath, '.material.ts'), outPath, ok: false, reason })
   let genText = ''
   try {
     genText = readFileSync(outPath, 'utf8')
   } catch {
-    return { name: path.basename(absPath, '.material.ts'), outPath, ok: false, reason: 'missing' }
+    return failed('missing')
   }
 
   const firstNl = genText.indexOf('\n')
   const secondNl = firstNl >= 0 ? genText.indexOf('\n', firstNl + 1) : -1
-  if (secondNl < 0) {
-    return { name: path.basename(absPath, '.material.ts'), outPath, ok: false, reason: 'stale' }
-  }
-  const hashLine = genText.slice(firstNl + 1, secondNl)
+  const hashLine = secondNl >= 0 ? genText.slice(firstNl + 1, secondNl) : ''
   const bodyMatch = /^\/\/ munari-body-sha256: ([0-9a-f]{64})$/.exec(hashLine)
-  if (!bodyMatch) {
-    return { name: path.basename(absPath, '.material.ts'), outPath, ok: false, reason: 'stale' }
-  }
-  const actualBodyHash = sha256Hex(genText.slice(secondNl + 1))
-  if (actualBodyHash !== bodyMatch[1]) {
-    return { name: path.basename(absPath, '.material.ts'), outPath, ok: false, reason: 'stale' }
-  }
+  const bodyIsIntact = bodyMatch !== null && sha256Hex(genText.slice(secondNl + 1)) === bodyMatch[1]
+  if (!bodyIsIntact) return failed('stale')
 
   const nameMatch = /\bname:\s*"([^"]+)"/.exec(genText)
   const srcMatch = /\bsourceHash:\s*"([0-9a-f]{64})"/.exec(genText)

@@ -13,7 +13,7 @@ import path from 'node:path'
 import { pathToFileURL } from 'node:url'
 import tgpu from 'typegpu'
 import * as d from 'typegpu/data'
-import { computeMaterialSourceHash, formatManifestFile, unmappedSurfaceReadFailure } from './checkFast.mjs'
+import { computeMaterialSourceHash, formatManifestFile, resolveManifestImport, unmappedSurfaceReadFailure } from './checkFast.mjs'
 
 const VERTEX_ATTR_SPECS = {
   f32: { format: 'float32', stride: 4, makeLayout: () => tgpu.vertexLayout((n) => d.arrayOf(d.f32, n)) },
@@ -301,14 +301,6 @@ function formatStaticTexturesField(staticSpecs) {
     })
     .join('\n')
   return `\n  staticTextures: [\n${rows}\n  ],`
-}
-
-function resolveManifestImport(absPath, options) {
-  const rawImport = options?.manifestImport
-  if (rawImport !== undefined && (rawImport === null || rawImport.constructor !== String || rawImport.trim() === '')) {
-    throw new Error(`${absPath}: options.manifestImport must be a non-empty string`)
-  }
-  return rawImport ?? '@petepetrash/munari/gpu'
 }
 
 function formatUniformSection(root, writes, uniforms, aliasName) {
