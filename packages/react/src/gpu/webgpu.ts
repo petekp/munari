@@ -170,7 +170,7 @@ export async function createGpuRenderer(
     requiredLimits: { maxTextureDimension2D },
   })
   const gpuTimer = hasTimestampQuery
-    ? (await import('./gpuTiming')).createGpuTimestampTimer(device, true)
+    ? (await import('./gpuTiming')).createGpuTimestampTimer(device)
     : NOOP_GPU_TIMER
   const validationErrors: string[] = []
   const pushValidationError = (msg: string) => {

@@ -17,7 +17,7 @@ import {
   createCanvasHostRegistry,
   type CanvasHostMount,
 } from '../primitives/surface/canvasHostRegistry'
-import type { Mat4 } from './math'
+import { mat4Identity, type Mat4 } from './math'
 import type { GpuEngine } from './gpuEngine'
 import type { ProximityTracker } from './proximity'
 import { DEFAULT_OVERSCAN_PX, isElementNearViewport, resolveProximityMargins } from './overscan'
@@ -105,7 +105,6 @@ export interface GpuHost {
   workClaims(): number
   invalidate(): void
   onReady(listener: () => void): () => void
-  getRenderCount(): number
 }
 
 export type GpuRendererFallback = 'adapter-unavailable' | 'renderer-unavailable' | 'software-rendering'
@@ -169,15 +168,6 @@ export interface HostInternal {
 
 export const hostInternals = new WeakMap<GpuHost, HostInternal>()
 
-function createIdentityMat4(): Mat4 {
-  const m = new Float32Array(16)
-  m[0] = 1
-  m[5] = 1
-  m[10] = 1
-  m[15] = 1
-  return m
-}
-
 function createHost(id = ''): GpuHost {
   const surfaces = new Map<string, RegisteredSurface>()
   const readyListeners = new Set<() => void>()
@@ -206,10 +196,10 @@ function createHost(id = ''): GpuHost {
     dpr: 1,
     fov: 42,
     cameraZ: 1000,
-    proj: createIdentityMat4(),
-    view: createIdentityMat4(),
-    viewProj: createIdentityMat4(),
-    invViewProj: createIdentityMat4(),
+    proj: mat4Identity(),
+    view: mat4Identity(),
+    viewProj: mat4Identity(),
+    invViewProj: mat4Identity(),
   }
 
   const host: GpuHost = {
@@ -261,7 +251,6 @@ function createHost(id = ''): GpuHost {
         gpuCanvasHosts.retireWhenIdle(host)
       }
     },
-    getRenderCount: () => host.renderCount,
   }
 
   const rebuildTracker = () => {

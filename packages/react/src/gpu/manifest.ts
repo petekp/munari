@@ -340,6 +340,13 @@ export function compileManifestPipelines<TValues>(
   }
 }
 
+/** The pipeline cache key of a manifest program: two materials share a pipeline only when every part here matches. */
+export function manifestPipelineKey<TValues>(
+  manifest: MaterialManifest<TValues>, hasUniforms: boolean, bindingsKey: string, format: GPUTextureFormat,
+): string {
+  return `${manifest.name}|${manifest.vertexEntry ?? ''}|${manifest.fragmentEntry ?? ''}|${manifest.cullMode}|${String(manifest.depthWrite)}|${String(manifest.depthTest)}|${hasUniforms}|${bindingsKey}|${Boolean(manifest.needsBackdrop)}|${attributesKey(manifest.attributes)}|${format}|${manifest.wgsl}`
+}
+
 function buildManifestMaterial<TValues>(
   renderer: GpuRenderer, manifest: MaterialManifest<TValues>, uniforms: ManifestUniformBuffer<TValues> | null,
 ): ManifestMaterial<TValues> {
@@ -351,8 +358,7 @@ function buildManifestMaterial<TValues>(
   const staticKey = staticSpecs
     .map((s) => `${s.cacheKey}@${s.textureBinding}:${s.samplerBinding ?? ''}`)
     .join(';')
-  const attrKey = attributesKey(manifest.attributes)
-  const cacheKey = `${manifest.name}|${manifest.vertexEntry ?? ''}|${manifest.fragmentEntry ?? ''}|${manifest.cullMode}|${String(manifest.depthWrite)}|${String(manifest.depthTest)}|${Boolean(customBuffer)}|${staticKey}|${Boolean(manifest.needsBackdrop)}|${attrKey}|${format}|${manifest.wgsl}`
+  const cacheKey = manifestPipelineKey(manifest, Boolean(customBuffer), staticKey, format)
 
   let built = false
   let disposed = false
@@ -443,37 +449,35 @@ export function manifestDriverMeta(manifest: ManifestMetaSource): ManifestDriver
   }
 }
 
-export function registerManifestDriverMeta<TValues>(
-  driver: ManifestDriver<TValues>,
-  manifest: ManifestMetaSource,
-): ManifestDriver<TValues> {
-  manifestDriverMetaMap.set(driver.factory, manifestDriverMeta(manifest))
-  return driver
-}
-
 export function getManifestDriverMeta(factory: GpuMaterialFactory): ManifestDriverMeta | undefined {
   return manifestDriverMetaMap.get(factory)
 }
 
-export function createManifestDriver<TValues>(
-  manifest: MaterialManifest<TValues>,
+/** A driver over `create`, which finds each material's writer again and records what a fallback must match. */
+export function manifestDriver<TValues>(
+  manifest: ManifestMetaSource,
+  create: (renderer: GpuRenderer) => ManifestMaterial<TValues>,
 ): ManifestDriver<TValues> {
   const writers = new WeakMap<GpuMaterial, (values: TValues) => void>()
   const factory: GpuMaterialFactory = {
     sampleViewFormat: manifest.sampleViewFormat,
     create: (renderer) => {
-      const mat = createManifestMaterial(renderer, manifest)
+      const mat = create(renderer)
       writers.set(mat, mat.setUniforms)
       return mat
     },
   }
-  return registerManifestDriverMeta(
-    {
-      factory,
-      writeUniforms(material, values) {
-        writers.get(material)?.(values)
-      },
+  manifestDriverMetaMap.set(factory, manifestDriverMeta(manifest))
+  return {
+    factory,
+    writeUniforms(material, values) {
+      writers.get(material)?.(values)
     },
-    manifest,
-  )
+  }
+}
+
+export function createManifestDriver<TValues>(
+  manifest: MaterialManifest<TValues>,
+): ManifestDriver<TValues> {
+  return manifestDriver(manifest, (renderer) => createManifestMaterial(renderer, manifest))
 }

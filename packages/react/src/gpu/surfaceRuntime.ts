@@ -19,7 +19,7 @@ import {
 } from '@munari/core'
 import { finishBody } from '../primitives/surface/surfaceBody'
 import { slotCaptureScale, syncCaptureScale } from './surfaceCaptureScale'
-import { hostInternals, type GpuHost, type HostInternal, type PageHold, type RegisteredSurface } from './host'
+import { hostInternals, type GpuHost, type HostInternal, type PageHold, type RegisteredSurface, type SurfaceFrame } from './host'
 import { mat4Identity } from './math'
 import { dockSourceHost } from './surfaceDom'
 import { createLandingWait } from './landingWait'
@@ -92,6 +92,12 @@ export function createSurfaceRuntime<T>(id: string, inputs: SurfaceRenderInputs<
 
   const registration = (host: GpuHost, captureRoot: HTMLDivElement, internal: HostInternal | undefined, acquiredEpoch: number): RegisteredSurface => {
     const g = surface.gpu
+    const tickOn = (frame: SurfaceFrame, preReadRect?: DOMRect | null) => {
+      const source = surface.source
+      const engine = internal?.engine
+      if (!source || !host.renderer || !engine || !internal) return null
+      return { frame, preReadRect, source, surface, lighting: host.lighting, acquiredEpoch, engine, internal }
+    }
     return {
       id,
       pointerEvents: () => surface.props.pointerEvents,
@@ -140,20 +146,14 @@ export function createSurfaceRuntime<T>(id: string, inputs: SurfaceRenderInputs<
       },
       upload(frame) {
         restartIfAsked()
-        const source = surface.source
-        const engine = internal?.engine
-        if (!source || !host.renderer || !engine || !internal) return null
-        return engine.uploadSurfaceCapture({ frame, source, surface, lighting: host.lighting, acquiredEpoch, engine, internal })
+        const tick = tickOn(frame)
+        return tick && tick.engine.uploadSurfaceCapture(tick)
       },
       tick(frame, capture, preReadRect) {
         restartIfAsked()
-        const source = surface.source
-        const engine = internal?.engine
-        if (!source || !host.renderer || !engine || !internal) {
-          surface.setFrameClaim(false)
-          return
-        }
-        engine.advanceAndTickSurface({ frame, preReadRect, source, surface, lighting: host.lighting, acquiredEpoch, engine, internal }, capture)
+        const tick = tickOn(frame, preReadRect)
+        if (tick) tick.engine.advanceAndTickSurface(tick, capture)
+        else surface.setFrameClaim(false)
       },
     }
   }

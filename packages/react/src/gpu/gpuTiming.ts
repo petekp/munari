@@ -18,18 +18,8 @@ import { GPU_BUFFER_USAGE_COPY_DST, GPU_BUFFER_USAGE_COPY_SRC, GPU_BUFFER_USAGE_
 const TIMESTAMP_BUF_USAGE = GPU_BUFFER_USAGE_MAP_READ | GPU_BUFFER_USAGE_COPY_DST
 const QUERY_RESOLVE_USAGE = GPU_BUFFER_USAGE_QUERY_RESOLVE | GPU_BUFFER_USAGE_COPY_SRC
 
-/** Creates an optional non-blocking 2-slot timestamp-query timer for GPU pass duration. */
-export function createGpuTimestampTimer(device: GPUDevice, enabled: boolean): GpuTimestampTimer {
-  if (!enabled) {
-    return {
-      pass1Writes: () => undefined,
-      pass2Writes: () => undefined,
-      resolve() {},
-      readAfterSubmit() {},
-      lastMs: () => null,
-      dispose() {},
-    }
-  }
+/** Creates a non-blocking 2-slot timestamp-query timer for GPU pass duration. */
+export function createGpuTimestampTimer(device: GPUDevice): GpuTimestampTimer {
   const querySet = device.createQuerySet({ type: 'timestamp', count: 2 })
   const resolveBuf = device.createBuffer({ size: 16, usage: QUERY_RESOLVE_USAGE })
   const readBufs = [

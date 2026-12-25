@@ -206,7 +206,7 @@ function RevealContent({ id, contents, host, parent, waits, replaced, wait, onOp
       section.cancel()
     }
   }, [section, waits, wait])
-  const scope = useMemo<RevealScope | null>(() => (host ? { member: section.member, waiting: section.waiting } : null), [host, section])
+  const scope = host ? section : null
   return (
     <SurfaceRevealContext value={parent ?? scope}>
       <div ref={el} data-munari-reveal-content="" data-munari-reveal={waits ? '' : undefined} inert={inert || undefined} className={className} style={cellStyle(style, replaced !== null)}>

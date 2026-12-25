@@ -51,14 +51,15 @@ import {
   type GpuRenderer,
   type GpuSurfaceTexture,
 } from './gpuGeometry'
-import type { GpuMaterial, GpuMaterialFactory } from './gpuDrawTypes'
 import {
   withManifestUniforms,
   type ManifestUniformBuffer,
   compileManifestPipelines,
   manifestDriverMeta,
-  registerManifestDriverMeta,
+  manifestDriver,
+  manifestPipelineKey,
   type ManifestDriver,
+  type ManifestMaterial,
   type MaterialManifest,
 } from './manifest'
 import { manifestVertexLayout } from './manifestVertexLayout'
@@ -115,7 +116,6 @@ export function createDynamicManifestDriver<TValues, TBoxField extends SurfaceBo
   slotSpecs: readonly DynamicTextureSlot<TBoxField>[],
   options?: CreateDynamicManifestDriverOptions<TValues>,
 ): ManifestDriver<DynamicDriverValues<TValues, TBoxField>> {
-  const writers = new WeakMap<GpuMaterial, (values: DynamicDriverValues<TValues, TBoxField>) => void>()
   const slots = slotSpecs.map(boundSlot)
   const boxes = surfaceBoxBindings(manifest, slotSpecs)
   const hasVideoSlots = slots.some(isVideoSlot)
@@ -124,7 +124,9 @@ export function createDynamicManifestDriver<TValues, TBoxField extends SurfaceBo
   const fallbackDriver = resolveFallbackDriver(manifest, hasVideoSlots, options?.fallback)
   const primaryMeta = manifestDriverMeta(manifest)
 
-  function buildMaterial(renderer: GpuRenderer, uniforms: ManifestUniformBuffer<TValues> | null): GpuMaterial {
+  function buildMaterial(
+    renderer: GpuRenderer, uniforms: ManifestUniformBuffer<TValues> | null,
+  ): ManifestMaterial<DynamicDriverValues<TValues, TBoxField>> {
     const { device, format } = renderer
     const dynCache = getDynamicCache(renderer)
     const { extraAttributes } = manifestVertexLayout(manifest)
@@ -141,8 +143,7 @@ export function createDynamicManifestDriver<TValues, TBoxField extends SurfaceBo
       )
 
       const slotKey = slots.map(slotSignature).join(';')
-      const attrKey = primaryMeta.attributesKey
-      const cacheKey = `dyn|${manifest.name}|${manifest.vertexEntry ?? ''}|${manifest.fragmentEntry ?? ''}|${manifest.cullMode}|${String(manifest.depthWrite)}|${String(manifest.depthTest)}|${Boolean(customBuffer)}|${slotKey}|${Boolean(manifest.needsBackdrop)}|${attrKey}|${format}|${manifest.wgsl}`
+      const cacheKey = `dyn|${manifestPipelineKey(manifest, Boolean(customBuffer), slotKey, format)}`
 
       let built = false
       let disposed = false
@@ -201,7 +202,7 @@ export function createDynamicManifestDriver<TValues, TBoxField extends SurfaceBo
         return slots2D ? extraBindGroups2D(slots2D) : (videoCoordinator?.consumeExtraBindGroups() ?? [])
       }
 
-      const mat: GpuMaterial & { setUniforms(values: DynamicDriverValues<TValues, TBoxField>): void } = {
+      const mat: ManifestMaterial<DynamicDriverValues<TValues, TBoxField>> = {
         ready,
         isReady: () => built && (!fallbackMat || fallbackMat.isReady()),
         usesDynamicFrameOffset: true,
@@ -248,7 +249,6 @@ export function createDynamicManifestDriver<TValues, TBoxField extends SurfaceBo
           videoCoordinator?.clear()
         },
       }
-      writers.set(mat, boxWriter.write)
       return mat
     } catch (error) {
       void fallbackMat?.ready.catch(() => {})
@@ -257,17 +257,8 @@ export function createDynamicManifestDriver<TValues, TBoxField extends SurfaceBo
     }
   }
 
-  const factory: GpuMaterialFactory = {
-    sampleViewFormat: manifest.sampleViewFormat,
-    create: renderer => withManifestUniforms(renderer.device, manifest.customUniforms, uniforms => buildMaterial(renderer, uniforms)),
-  }
-  const driver: ManifestDriver<DynamicDriverValues<TValues, TBoxField>> = {
-    factory,
-    writeUniforms(material, values) {
-      writers.get(material)?.(values)
-    },
-  }
-  return registerManifestDriverMeta(driver, manifest)
+  return manifestDriver(manifest, (renderer) =>
+    withManifestUniforms(renderer.device, manifest.customUniforms, (uniforms) => buildMaterial(renderer, uniforms)))
 }
 
 export interface GpuDomTextureHandle {

@@ -38,13 +38,17 @@ export interface GpuSettleResult {
   readonly workClaims: number
 }
 
+const hostCounters = (host: GpuHost | undefined) => ({
+  renderCount: host?.renderCount ?? 0,
+  elapsedMs: host?.elapsedMs ?? 0,
+  workClaims: host?.workClaims() ?? 0,
+})
+
 /** Frame and work counters for a mounted `@petepetrash/munari/gpu` host. */
 export function getGpuHostStats(canvasId = ''): GpuHostStats {
   const host = gpuCanvasHosts.named(canvasId)
   return {
-    renderCount: host?.renderCount ?? 0,
-    workClaims: host?.workClaims() ?? 0,
-    elapsedMs: host?.elapsedMs ?? 0,
+    ...hostCounters(host),
     framePending: host ? (hostInternals.get(host)?.framePending() ?? false) : false,
   }
 }
@@ -90,9 +94,7 @@ function buildSettleResult(steps: number, settled: boolean, host?: GpuHost): Gpu
   return {
     steps,
     settled,
-    renderCount: host?.renderCount ?? 0,
-    elapsedMs: host?.elapsedMs ?? 0,
-    workClaims: host?.workClaims() ?? 0,
+    ...hostCounters(host),
   }
 }
 
@@ -103,9 +105,7 @@ export function stepGpuFrame(canvasId = '', dtMs = 1000 / 60): GpuStepResult {
   const stepped = Boolean(internal?.manualStepper?.(finiteNonNegative(dtMs, 0)))
   return {
     stepped,
-    renderCount: host?.renderCount ?? 0,
-    elapsedMs: host?.elapsedMs ?? 0,
-    workClaims: host?.workClaims() ?? 0,
+    ...hostCounters(host),
   }
 }
 

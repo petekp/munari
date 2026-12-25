@@ -54,6 +54,12 @@ function submittedSurfaceDrawOrder(renderer: GpuRenderer | null) {
   return renderer ? rendererDrawOrders.get(renderer)?.submitted : null
 }
 
+/** The client point of a hit on the element its Surface draws: v runs up the mesh, y down the page. */
+export function clientPointOn(el: HTMLElement, hit: RayHit) {
+  const r = el.getBoundingClientRect()
+  return { x: r.left + hit.u * r.width, y: r.top + (1 - hit.v) * r.height }
+}
+
 export function hitPassesSurfaceMask(surface: RegisteredSurface, hit: RayHit): boolean {
   if (hit.u < 0 || hit.u > 1 || hit.v < 0 || hit.v > 1) return false
   const radii = surface.radii()
@@ -64,10 +70,8 @@ export function hitPassesSurfaceMask(surface: RegisteredSurface, hit: RayHit): b
   if (surface.pointerEvents() === 'content') {
     const el = surface.element()
     if (el) {
-      const r = el.getBoundingClientRect()
-      const dx = r.left + hit.u * r.width
-      const dy = r.top + (1 - hit.v) * r.height
-      const target = deepestElementAt(el, dx, dy)
+      const { x, y } = clientPointOn(el, hit)
+      const target = deepestElementAt(el, x, y)
       if (!target || getComputedStyle(target).pointerEvents === 'none') return false
     }
   }

@@ -21,7 +21,7 @@
 
 import { hostInternals, type GpuHost } from './host'
 import type { GpuDrawItem } from './gpuDrawTypes'
-import type { RevealMember, RevealSection } from './surfaceRevealContext'
+import type { RevealMember, RevealScope, RevealSection } from './surfaceRevealContext'
 import type { FrameDrawItems } from './webgpuDraws'
 
 interface MemberState {
@@ -33,9 +33,7 @@ interface MemberState {
   end: number
 }
 
-export interface RevealSectionHandle {
-  member(host: GpuHost): RevealMember | undefined
-  waiting(): boolean
+export interface RevealSectionHandle extends RevealScope {
   observe(el: HTMLElement): () => void
   /** Opens now, outside a submission: for a section with no canvas to wait for. */
   open(): void

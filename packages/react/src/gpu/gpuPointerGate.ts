@@ -33,7 +33,7 @@ import {
 import type { RayHit } from './math'
 import { hostInternals, type GpuHost, type RegisteredSurface } from './host'
 import { createGpuNativeRouteManager } from './gpuNativeRoute'
-import { drawnCentreOf, hasContentHitMask, raycastSurfaces, type SurfaceHitResult } from './gpuSurfaceHit'
+import { clientPointOn, drawnCentreOf, hasContentHitMask, raycastSurfaces, type SurfaceHitResult } from './gpuSurfaceHit'
 
 interface Claim {
   readonly surface: RegisteredSurface
@@ -76,12 +76,8 @@ function updateCanvasCursor(
     canvas.style.cursor = ''
     return
   }
-  const r = el.getBoundingClientRect()
-  const target = deepestElementAt(
-    el,
-    r.left + hitResult.hit.u * r.width,
-    r.top + (1 - hitResult.hit.v) * r.height,
-  )
+  const { x, y } = clientPointOn(el, hitResult.hit)
+  const target = deepestElementAt(el, x, y)
   canvas.style.cursor = target ? surfaceCursorAt(target) : ''
 }
 
@@ -418,9 +414,7 @@ export function installPointerGate(
     const hitResult = relayHit(e.clientX, e.clientY)
     const el = hitResult?.surface.element()
     if (!hitResult || !el || !canvasIsTopmostAt(canvas, hitResult.surface, e.clientX, e.clientY)) return
-    const r = el.getBoundingClientRect()
-    const x = r.left + hitResult.hit.u * r.width
-    const y = r.top + (1 - hitResult.hit.v) * r.height
+    const { x, y } = clientPointOn(el, hitResult.hit)
     if (forwardWheel(el, x, y, { deltaX: e.deltaX, deltaY: e.deltaY, deltaMode: e.deltaMode })) {
       e.preventDefault()
       e.stopImmediatePropagation()

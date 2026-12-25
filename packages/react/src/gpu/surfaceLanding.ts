@@ -90,22 +90,20 @@ export function landingPageBox(rect: DOMRect | null, viewport: ViewportState): L
 export function landingShown(box: LandingRect | null, viewport: ViewportState): LandingRect | null {
   if (!box) return null
   const { shown } = viewport
-  const clipped = {
-    left: Math.max(shown.left, box.left),
-    top: Math.max(shown.top, box.top),
-    right: Math.min(shown.right, box.right),
-    bottom: Math.min(shown.bottom, box.bottom),
-  }
-  return clipped.right > clipped.left && clipped.bottom > clipped.top ? clipped : null
+  return clipTo(box, shown)
 }
 
 // Only the canvas can hide a page copy or show a draw, so each box is clipped to it.
 function onCanvas(box: LandingRect, viewport: ViewportState): LandingRect | null {
+  return clipTo(box, { left: 0, top: 0, right: viewport.width, bottom: viewport.height })
+}
+
+function clipTo(box: LandingRect, bounds: LandingRect): LandingRect | null {
   const clipped = {
-    left: Math.max(0, box.left),
-    top: Math.max(0, box.top),
-    right: Math.min(viewport.width, box.right),
-    bottom: Math.min(viewport.height, box.bottom),
+    left: Math.max(bounds.left, box.left),
+    top: Math.max(bounds.top, box.top),
+    right: Math.min(bounds.right, box.right),
+    bottom: Math.min(bounds.bottom, box.bottom),
   }
   return clipped.right > clipped.left && clipped.bottom > clipped.top ? clipped : null
 }
