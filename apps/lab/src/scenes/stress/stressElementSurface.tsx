@@ -140,10 +140,10 @@ async function toggleRapidly({ ctx, count, setRequests, setColor }: Rig) {
 async function checkSettled({ ctx, count, records, statuses }: Rig) {
   const inScene = await ctx.until(() => statuses.current.every((status) => status?.presentation === 'scene'), SETTLE_LIMIT_MS)
   checkOutcome(ctx, 'every ElementSurface reaches the scene after rapid lifts and returns', inScene,
-    `${count} statuses report scene after the flips`, () => describeStatuses(statuses.current, (status) => status?.presentation !== 'scene', 'element'))
+    `${count} statuses report scene after the flips`, () => describeStatuses(statuses.current, (status) => status?.presentation !== 'scene', 'element', { showCopyBehind: true }))
   const caughtUp = await ctx.until(() => statuses.current.every((status) => status?.presentation === 'scene' && !status.copyBehind), SETTLE_LIMIT_MS)
   checkOutcome(ctx, 'no copy stays behind its element once the content stops changing', caughtUp,
-    `${count} statuses report copyBehind false`, () => describeStatuses(statuses.current, (status) => status?.copyBehind !== false, 'element'))
+    `${count} statuses report copyBehind false`, () => describeStatuses(statuses.current, (status) => status?.copyBehind !== false, 'element', { showCopyBehind: true }))
   const lost = retentionFaults(records, records.map((record) => record.field))
   checkFaults(ctx, 'content keeps its mount, field node and typed note through every lift', lost, `${count} cards`)
 }
@@ -184,7 +184,7 @@ async function checkLanding({ ctx, count, elements, presentations, statuses, set
     'exclusive elements report page, others null, no element holds a hold',
     () => (returned
       ? `held elements ${stillHeld.join(', ') || 'none'}; null while exclusive ${nullWhileExclusive.join(', ') || 'none'}`
-      : describeStatuses(statuses.current, (status) => status?.presentation === 'scene' || status?.isTransitioning === true, 'element')))
+      : describeStatuses(statuses.current, (status) => status?.presentation === 'scene' || status?.isTransitioning === true, 'element', { showCopyBehind: true })))
   const stats = getGpuHostStats(CANVAS_ID)
   ctx.check('the canvas holds no work once landed', stats.workClaims === 0, `work claims ${stats.workClaims}, ${stats.renderCount} renders`)
 }

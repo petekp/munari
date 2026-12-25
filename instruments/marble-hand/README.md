@@ -26,9 +26,9 @@ hand. It then tests the native tweak panel: opening it parks the preview, live d
 typed-value precision, copied values, reset, hold-press, and close/reopen.
 Editing the panel must leave the preview still and add no theme-button clicks.
 Click accounting is owned by the probe; the page has no contact counter.
-With page lights disabled, recoloring the native H1's ink must update the
-PMREM source signature and change opaque hand pixels in the overlay
-framebuffer.
+With page lights disabled, recoloring the native H1's ink must reach the
+page copy, advance the environment's generation and capture revision, and
+change opaque hand pixels in the overlay framebuffer.
 This isolates the reflection term from the page's direct colored light.
 The decisive full-page clause hides only the native H1: its actual captured
 ink must disappear, the capture must advance, and opaque hand pixels must

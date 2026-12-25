@@ -25,14 +25,18 @@ export function checkOutcome(ctx: StressContext, name: string, pass: boolean, pa
   ctx.check(name, pass, pass ? passDetail : failDetail())
 }
 
-/** The first few `/gpu` statuses `failing` picks, for a failing check's detail. */
+/**
+ * The first few `/gpu` statuses `failing` picks, for a failing check's detail.
+ * `showCopyBehind` also marks each status whose copy is stale.
+ */
 export function describeStatuses(
   statuses: readonly (SurfaceStatus | null)[], failing: (status: SurfaceStatus | null) => boolean, noun: 'card' | 'element',
+  { showCopyBehind = false }: { readonly showCopyBehind?: boolean } = {},
 ): string {
   return statuses
     .map((status, index) => ({ index, status }))
     .filter(({ status }) => failing(status))
     .slice(0, FAULTS_SHOWN)
-    .map(({ index, status }) => `${noun} ${index}: ${status ? `${status.presentation ?? 'null'}${status.isTransitioning ? ' moving' : ''}${status.copyBehind ? ' behind' : ''} ${status.waitingFor ?? status.reason ?? ''}` : 'no status'}`)
+    .map(({ index, status }) => `${noun} ${index}: ${status ? `${status.presentation ?? 'null'}${status.isTransitioning ? ' moving' : ''}${showCopyBehind && status.copyBehind ? ' behind' : ''} ${status.waitingFor ?? status.reason ?? ''}` : 'no status'}`)
     .join('; ')
 }

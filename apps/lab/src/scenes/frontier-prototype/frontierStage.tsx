@@ -12,6 +12,7 @@ import { cameraDistance } from '@petepetrash/munari/advanced'
 import type { FrontierTelemetry } from './frontierTelemetry'
 
 export const FRONTIER_FOV = 42
+const MAX_DPR = 2
 
 export interface StageBox {
   readonly x: number
@@ -84,7 +85,7 @@ export function resetFrontierFrameCounters(): void {
   notifyFrontierHud()
 }
 
-function FrontierPixelCamera({ maxDpr = 2 }: { readonly maxDpr?: number }) {
+function FrontierPixelCamera() {
   // SAFETY: SurfaceCanvas creates a PerspectiveCamera unless `orthographic` is requested.
   const camera = useThree((s) => s.camera) as THREE.PerspectiveCamera
   const size = useThree((s) => s.size)
@@ -104,7 +105,7 @@ function FrontierPixelCamera({ maxDpr = 2 }: { readonly maxDpr?: number }) {
 
   useEffect(() => {
     const updateDpr = () => {
-      const want = Math.min(maxDpr, Math.max(1, window.devicePixelRatio || 1))
+      const want = Math.min(MAX_DPR, Math.max(1, window.devicePixelRatio || 1))
       if (Math.abs(want - dpr) > 1e-3) {
         setDpr(want)
         invalidate()
@@ -113,7 +114,7 @@ function FrontierPixelCamera({ maxDpr = 2 }: { readonly maxDpr?: number }) {
     updateDpr()
     window.addEventListener('resize', updateDpr, { passive: true })
     return () => window.removeEventListener('resize', updateDpr)
-  }, [dpr, maxDpr, setDpr, invalidate])
+  }, [dpr, setDpr, invalidate])
 
   return null
 }
