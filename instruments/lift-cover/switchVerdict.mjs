@@ -62,7 +62,7 @@ function timingFailures(label, spec, waits, frameMs) {
   return failures.map((failure) => `${failure}; its waits: ${listWaits(waits)}`)
 }
 
-function caseFailures(label, fault, spec, instances, times, endT, pair = PAIR) {
+function caseFailures(label, fault, spec, instances, times, endT, pair) {
   const caseId = spec?.caseId ?? null
   const totals = caseTotals(coverEpisodes(instances, times, endT))
   const beforeBound = caseTotals(coverEpisodes(instances.filter((i) => !coverWaitedOut(i, LANDING_WAIT_MS)), times, endT))
@@ -80,6 +80,22 @@ function caseFailures(label, fault, spec, instances, times, endT, pair = PAIR) {
   return { failures, atBound: boundEpisodes.reduce((sum, episode) => sum + episode.frames, 0) }
 }
 
+// One switch's cover totals, the log line they open and the failures both fixtures report.
+function judgePair(pair, { label, fault, spec, landed, landing, result }) {
+  const instances = result.instances.filter((i) => i.hiddenLabel.startsWith(pair.hidden) && i.coverLabel.startsWith(pair.cover))
+  const episodes = coverEpisodes(instances, result.times, result.endT)
+  const totals = caseTotals(episodes)
+  const frameMs = medianInterval(result.times)
+  const cases = caseFailures(label, fault, spec, instances, result.times, result.endT, pair)
+  const summary = `${label}: ${result.frames} submissions, median ${frameMs.toFixed(0)} ms apart; ` + COVER_CASES.map((c) => `${c} ${totals[c].episodes}/${totals[c].frames}f`).join(', ')
+  const failures = []
+  if (result.frames === 0) failures.push(`${label}: the recorder saw no submissions`)
+  if (!landed) failures.push(`${label}: ${landing.join(' and ')} had not drawn color ${LAND_DEADLINE_MS} ms past the switch time, so the switch checked nothing`)
+  const unranked = result.unranked.filter((name) => name.startsWith(pair.hidden) && name.includes(`under ${pair.cover}`))
+  if (unranked.length) failures.push(`${label}: ${unranked.length} covers of the pair could not be ranked`)
+  return { episodes, frameMs, cases, summary, failures }
+}
+
 // The root fixture's pair: Front Card sits above Back Card on the page and in the scene.
 export const ROOT_PAIR = { hidden: 'Front Card', cover: 'Back Card' }
 
@@ -92,20 +108,9 @@ export const ROOT_PAIR = { hidden: 'Front Card', cover: 'Back Card' }
  */
 export function judgeRootSwitch({ label, fault, landed, result }) {
   const spec = fault ? faults[fault] : null
-  const instances = result.instances.filter((i) => i.hiddenLabel.startsWith(ROOT_PAIR.hidden) && i.coverLabel.startsWith(ROOT_PAIR.cover))
-  const episodes = coverEpisodes(instances, result.times, result.endT)
-  const totals = caseTotals(episodes)
-  const frameMs = medianInterval(result.times)
-  const cases = caseFailures(label, fault, spec, instances, result.times, result.endT, ROOT_PAIR)
-  const line = `${label}: ${result.frames} submissions, median ${frameMs.toFixed(0)} ms apart; ` + COVER_CASES.map((c) => `${c} ${totals[c].episodes}/${totals[c].frames}f`).join(', ') +
-    (cases.atBound ? `; ${cases.atBound} submissions covered after ${ROOT_PAIR.cover} waited out the bound` : '')
-  const failures = []
-  if (result.frames === 0) failures.push(`${label}: the recorder saw no submissions`)
-  if (!landed) failures.push(`${label}: ${Object.values(ROOT_PAIR).join(' and ')} had not drawn color ${LAND_DEADLINE_MS} ms past the switch time, so the switch checked nothing`)
-  const unranked = result.unranked.filter((pair) => pair.startsWith(ROOT_PAIR.hidden) && pair.includes(`under ${ROOT_PAIR.cover}`))
-  if (unranked.length) failures.push(`${label}: ${unranked.length} covers of the pair could not be ranked`)
-  failures.push(...cases.failures)
-  return { line, episodes, failures }
+  const { episodes, cases, summary, failures } = judgePair(ROOT_PAIR, { label, fault, spec, landed, landing: Object.values(ROOT_PAIR), result })
+  const line = summary + (cases.atBound ? `; ${cases.atBound} submissions covered after ${ROOT_PAIR.cover} waited out the bound` : '')
+  return { line, episodes, failures: [...failures, ...cases.failures] }
 }
 
 // The root fixture's Split Card, one Surface with two parts. Under a fault that declares
@@ -132,20 +137,10 @@ export function judgeRootSplit({ label, fault, result, pixels }) {
 }
 
 export function judgeSwitch({ label, fault, spec, landed, result }) {
-  const instances = result.instances.filter((i) => i.hiddenLabel.startsWith(PAIR.hidden) && i.coverLabel.startsWith(PAIR.cover))
-  const episodes = coverEpisodes(instances, result.times, result.endT)
-  const totals = caseTotals(episodes)
+  const { episodes, frameMs, cases, summary, failures } = judgePair(PAIR, { label, fault, spec, landed, landing: mustLand(spec?.caseId ?? null), result })
   const waits = result.waits.filter((w) => w.label.startsWith(PAIR.cover))
-  const frameMs = medianInterval(result.times)
-  const cases = caseFailures(label, fault, spec, instances, result.times, result.endT)
-  const line = `${label}: ${result.frames} submissions, median ${frameMs.toFixed(0)} ms apart; ` + COVER_CASES.map((c) => `${c} ${totals[c].episodes}/${totals[c].frames}f`).join(', ') +
+  const line = summary +
     `; ${PAIR.cover} waited at most ${Math.max(0, ...waits.map((w) => w.ms)).toFixed(0)} ms, withheld ${Math.max(0, ...waits.map((w) => w.heldMs)).toFixed(0)} ms into it` +
     (cases.atBound ? `; ${cases.atBound} submissions covered after it waited out the bound` : '')
-  const failures = []
-  if (result.frames === 0) failures.push(`${label}: the recorder saw no submissions`)
-  if (!landed) failures.push(`${label}: ${mustLand(spec?.caseId ?? null).join(' and ')} had not drawn color ${LAND_DEADLINE_MS} ms past the switch time, so the switch checked nothing`)
-  const unranked = result.unranked.filter((pair) => pair.startsWith(PAIR.hidden) && pair.includes(`under ${PAIR.cover}`))
-  if (unranked.length) failures.push(`${label}: ${unranked.length} covers of the pair could not be ranked`)
-  failures.push(...timingFailures(label, spec, waits, frameMs), ...cases.failures)
-  return { line, episodes, failures }
+  return { line, episodes, failures: [...failures, ...timingFailures(label, spec, waits, frameMs), ...cases.failures] }
 }

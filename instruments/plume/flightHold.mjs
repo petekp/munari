@@ -55,11 +55,11 @@ export function installFlightHold() {
   }
 }
 
-export function holdFlights(page) {
+function holdFlights(page) {
   return page.evaluate(() => window.__plumeHoldFlights())
 }
 
-export function letGoFlights(page) {
+function letGoFlights(page) {
   return page.evaluate(() => window.__plumeLetGoFlights())
 }
 

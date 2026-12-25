@@ -49,8 +49,7 @@ const VIEWPORT = { width: 1440, height: 900, deviceScaleFactor: SCALE }
 // The workspace canvas sets dpr={[1, 2]}: the level's share of the device scale, between 1 and 2.
 const RATIO = { high: 2, medium: 1.5, low: 1 }
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
-const withQuality = (url, quality) => (quality ? url + '&quality=' + quality : url)
-const workspaceUrl = (origin, quality) => withQuality(origin + '/?scene=workspace&framed', quality)
+const workspaceUrl = (origin, level) => origin + '/?scene=workspace&framed&quality=' + level
 const workspaceReady = () => document.querySelector('[data-munari-surface^="workspace-"]') !== null && window.__r3f?.gl?.backend?.device !== undefined
 
 const launch = () => launchChrome({ executablePath: CHROME, headless: true, defaultViewport: null, protocolTimeout: 180_000, args: CAPTURE_CHROME_ARGS })
@@ -75,27 +74,21 @@ function sceneCanvas() {
 
 // ── frame ──────────────────────────────────────────────────────────────
 
+async function benchWorkspace() {
+  const state = window.__r3f
+  const device = state.gl.backend.device
+  const results = []
+  for (let batch = 0; batch < 6; batch++) {
+    await device.queue.onSubmittedWorkDone()
+    const start = performance.now()
+    for (let frame = 0; frame < 30; frame++) state.advance(performance.now())
+    await device.queue.onSubmittedWorkDone()
+    results.push((performance.now() - start) / 30)
+  }
+  return results
+}
+
 async function frameMode() {
-  const scenes = [
-    {
-      id: 'workspace',
-      url: workspaceUrl,
-      ready: workspaceReady,
-      bench: async () => {
-        const state = window.__r3f
-        const device = state.gl.backend.device
-        const results = []
-        for (let batch = 0; batch < 6; batch++) {
-          await device.queue.onSubmittedWorkDone()
-          const start = performance.now()
-          for (let frame = 0; frame < 30; frame++) state.advance(performance.now())
-          await device.queue.onSubmittedWorkDone()
-          results.push((performance.now() - start) / 30)
-        }
-        return results
-      },
-    },
-  ]
   const levels = ['high', 'medium', 'low']
   const browser = await launch()
   const rows = []
@@ -103,32 +96,28 @@ async function frameMode() {
     for (let round = 0; round < ROUNDS; round++) {
       // Rotate the order each round, so no level always loads first.
       const order = levels.map((_, index) => levels[(index + round) % levels.length])
-      for (const scene of scenes) {
-        for (const level of order) {
-          const context = await browser.createBrowserContext()
-          try {
-            const { page, errors } = await openPage(context, scene.url(LAB_URL, level))
-            await page.waitForFunction(scene.ready, { timeout: 60_000 })
-            await sleep(3000)
-            const batches = await page.evaluate(scene.bench)
-            const canvas = await page.evaluate((source) => { const c = new Function('return (' + source + ')()')(); return [c.width, c.height] }, sceneCanvas.toString())
-            if (canvas[0] !== Math.round(VIEWPORT.width * RATIO[level])) throw new Error(scene.id + ' at ' + level + ' drew a ' + canvas[0] + ' px wide canvas, expected ' + Math.round(VIEWPORT.width * RATIO[level]))
-            const row = { round, scene: scene.id, level, ms: median(batches), batches, canvas, errors }
-            rows.push(row)
-            console.log(round + ' ' + scene.id + ' ' + level + ' ' + row.ms.toFixed(3) + ' ms  ' + canvas.join('x') + (errors.length ? '  errors=' + errors.length : ''))
-          } finally {
-            await context.close()
-          }
+      for (const level of order) {
+        const context = await browser.createBrowserContext()
+        try {
+          const { page, errors } = await openPage(context, workspaceUrl(LAB_URL, level))
+          await page.waitForFunction(workspaceReady, { timeout: 60_000 })
+          await sleep(3000)
+          const batches = await page.evaluate(benchWorkspace)
+          const canvas = await page.evaluate((source) => { const c = new Function('return (' + source + ')()')(); return [c.width, c.height] }, sceneCanvas.toString())
+          if (canvas[0] !== Math.round(VIEWPORT.width * RATIO[level])) throw new Error('workspace at ' + level + ' drew a ' + canvas[0] + ' px wide canvas, expected ' + Math.round(VIEWPORT.width * RATIO[level]))
+          const row = { round, scene: 'workspace', level, ms: median(batches), batches, canvas, errors }
+          rows.push(row)
+          console.log(round + ' workspace ' + level + ' ' + row.ms.toFixed(3) + ' ms  ' + canvas.join('x') + (errors.length ? '  errors=' + errors.length : ''))
+        } finally {
+          await context.close()
         }
       }
     }
     const summary = []
-    for (const scene of scenes) {
-      const high = median(rows.filter((row) => row.scene === scene.id && row.level === 'high').map((row) => row.ms))
-      for (const level of levels) {
-        const values = rows.filter((row) => row.scene === scene.id && row.level === level).map((row) => row.ms)
-        summary.push({ scene: scene.id, level, ms: median(values), min: Math.min(...values), max: Math.max(...values), ofHigh: median(values) / high })
-      }
+    const high = median(rows.filter((row) => row.level === 'high').map((row) => row.ms))
+    for (const level of levels) {
+      const values = rows.filter((row) => row.level === level).map((row) => row.ms)
+      summary.push({ scene: 'workspace', level, ms: median(values), min: Math.min(...values), max: Math.max(...values), ofHigh: median(values) / high })
     }
     console.table(summary)
     return { chrome: await browser.version(), rows, summary }

@@ -157,10 +157,8 @@ const INSTALL = () => {
       return device
     }
   }
-  const classes = [
-    'WebGL2RenderingContext' in globalThis ? WebGL2RenderingContext : null,
-  ].filter(Boolean)
-  for (const C of classes) {
+  const C = globalThis.WebGL2RenderingContext
+  if (C) {
     const shaderSource = C.prototype.shaderSource
     C.prototype.shaderSource = function (sh, src) {
       sh.__src = src

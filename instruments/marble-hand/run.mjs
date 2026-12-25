@@ -356,8 +356,10 @@ function requireAuthoredPanelNumbers(values, label) {
   }
 }
 
-function readPanelScene(page) {
-  return page.evaluate(() => {
+// Installed before the page loads, so the wait and its failure message read
+// one set of values.
+function installPanelSceneReader() {
+  window.__marblePanelScene = () => {
     const scene = window.__r3f?.scene
     const hand = scene?.getObjectByName('marble-hand-sculpture')
     const group = scene?.getObjectByName('marble-hand-pointer')
@@ -386,7 +388,11 @@ function readPanelScene(page) {
       pageLightTotal: pageLights.reduce((sum, light) => sum + light.intensity, 0),
       height: group.position.z,
     }
-  })
+  }
+}
+
+function readPanelScene(page) {
+  return page.evaluate(() => window.__marblePanelScene())
 }
 
 async function observeThemeClicks(page) {
@@ -673,35 +679,9 @@ async function setPanelNumber(page, key, value, displayed = value) {
 async function waitForPanelScene(page, expected, label) {
   try {
     await page.waitForFunction((expected) => {
-      const scene = window.__r3f?.scene
-      const hand = scene?.getObjectByName('marble-hand-sculpture')
-      const group = scene?.getObjectByName('marble-hand-pointer')
-      const key = scene?.getObjectByName('marble-hand-key-light')
-      const ambient = scene?.children.find((object) => object.type === 'AmbientLight')
-      const pageLights = ['waves', 'tide', 'prism']
-        .map((id) => scene?.getObjectByName(`marble-hand-page-light-${id}`))
-      if (!hand?.material || !group || !key || pageLights.some((light) => !light)) return false
-      const actual = {
-        baseRotation: group.rotation.z,
-        sculptureRoll: hand.rotation.x,
-        sculpturePitch: hand.rotation.y,
-        scale: group.scale.x,
-        scaleY: group.scale.y,
-        scaleZ: group.scale.z,
-        roughness: hand.material.roughness,
-        envMapIntensity: hand.material.envMapIntensity,
-        keyIntensity: key.intensity,
-        ambientIntensity: ambient?.intensity,
-        lightX: key.position.x,
-        lightY: key.position.y,
-        lightZ: key.position.z,
-        exposure: window.__r3f.gl.toneMappingExposure,
-        shadowIntensity: key.shadow.intensity,
-        shadowRadius: key.shadow.radius,
-        pageLightTotal: pageLights.reduce((sum, light) => sum + light.intensity, 0),
-        height: group.position.z,
-      }
-      return Object.entries(expected).every(([name, value]) => Math.abs(actual[name] - value) < 0.001)
+      const actual = window.__marblePanelScene()
+      return actual !== null &&
+        Object.entries(expected).every(([name, value]) => Math.abs(actual[name] - value) < 0.001)
     }, { timeout: 8_000 }, expected)
   } catch {
     throw new Error(`${label}: live scene ${JSON.stringify(await readPanelScene(page))} did not reach ${JSON.stringify(expected)}`)
@@ -1442,24 +1422,7 @@ async function verifyChromeMode(page, savedSettings) {
     `Chrome controls did not show authored defaults: ${JSON.stringify(chromeFields)}`)
 
     after = await captureMaterialFrame(page)
-    const pixels = await page.evaluate((before, after) => {
-      if (before.width !== after.width || before.height !== after.height) throw new Error('material sample resized')
-      let opaquePixels = 0
-      let changedPixels = 0
-      let maxDelta = 0
-      for (let offset = 0; offset < before.pixels.length; offset += 4) {
-        if (before.pixels[offset + 3] < 250 || after.pixels[offset + 3] < 250) continue
-        const delta = Math.max(
-          Math.abs(before.pixels[offset] - after.pixels[offset]),
-          Math.abs(before.pixels[offset + 1] - after.pixels[offset + 1]),
-          Math.abs(before.pixels[offset + 2] - after.pixels[offset + 2]),
-        )
-        opaquePixels++
-        maxDelta = Math.max(maxDelta, delta)
-        if (delta >= 4) changedPixels++
-      }
-      return { opaquePixels, changedPixels, maxDelta }
-    }, before, after)
+    const pixels = await compareHandFrames(page, before, after, 'material sample resized')
     requireThat(pixels.opaquePixels > 100 && pixels.changedPixels >= 100 && pixels.maxDelta >= 8,
       `Chrome material switch did not visibly change the hand: ${JSON.stringify(pixels)}`)
 
@@ -1602,6 +1565,7 @@ async function verifyPanel(port) {
       ['clipboard-read', 'clipboard-write', 'clipboard-sanitized-write'])
     await page.evaluateOnNewDocument(installShaderProbes)
     await page.evaluateOnNewDocument(installCanvasDrawClock)
+    await page.evaluateOnNewDocument(installPanelSceneReader)
     await page.goto(`${origin}/?scene=marble-hand&framed`, { waitUntil: 'domcontentloaded' })
     await page.waitForSelector('.mh-app[data-live]', { timeout: 30_000 })
     // The public page embeds this route. A visitor arrives to a closed panel

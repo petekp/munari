@@ -3,9 +3,9 @@
 // Pixels below alpha 250 in either sample are not counted: the shadow and
 // the clear canvas are not evidence of the hand or the page's type.
 
-export function compareHandFrames(page, before, after) {
-  return page.evaluate((before, after) => {
-    if (before.width !== after.width || before.height !== after.height) throw new Error('hand sample resized')
+export function compareHandFrames(page, before, after, resized = 'hand sample resized') {
+  return page.evaluate((before, after, resized) => {
+    if (before.width !== after.width || before.height !== after.height) throw new Error(resized)
     let opaquePixels = 0
     let changedPixels = 0
     let maxDelta = 0
@@ -21,7 +21,7 @@ export function compareHandFrames(page, before, after) {
       if (delta >= 4) changedPixels++
     }
     return { opaquePixels, changedPixels, maxDelta }
-  }, before, after)
+  }, before, after, resized)
 }
 
 // The largest channel difference between two computed `rgb()` colours.

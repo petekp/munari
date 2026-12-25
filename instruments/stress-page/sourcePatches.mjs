@@ -40,15 +40,9 @@
 //
 // sourcePatches.test.ts checks each marker against its file.
 
-export const faults = {
-  'landing-keeps-scene': 'a /gpu landing never hands the page its hold back',
-  'extra-attributes-replace-plane': 'a /gpu draw binds extra attributes its material does not declare over position and uv',
-  'finish-version-bump': 'a finish moves the version of the material it is replacing',
-  'unset-attribute-draws': 'a /gpu draw whose material reads an extra attribute the scene never set draws anyway',
-  'short-attribute-draws': 'a /gpu draw whose material reads an extra attribute set one vertex short draws anyway',
-  'three-loss-before-page': 'a three.js canvas calls onRendererLost before its Surfaces return to the page',
-  'frame-left-undrawn': 'a /gpu canvas lets a frame pass before each draw though the GPU has caught up',
-}
+import { faultGate } from './faults.mjs'
+
+export const faults = faultGate.faults
 
 export const sourcePatches = [
   {

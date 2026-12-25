@@ -1,7 +1,7 @@
 // Plume gate reflow clause — smoke already in flight stays where it left
 // when later typing reflows the text. run.mjs types the first word.
 import { inFlightCentroid } from './cloudProbe.mjs'
-import { holdFlights, letGoFlights } from './flightHold.mjs'
+import { whileHeld } from './flightHold.mjs'
 import { requireThat } from './session.mjs'
 
 // Smoke in flight, measured 2026-12-15 on the M2: typing more on the same
@@ -13,13 +13,8 @@ import { requireThat } from './session.mjs'
 const REFLOW_LIMIT = 1
 
 // The caller has typed one word and waited for it to leave for the pool.
-export async function verifyReflow(page) {
-  await holdFlights(page)
-  try {
-    return await measureReflow(page)
-  } finally {
-    await letGoFlights(page)
-  }
+export function verifyReflow(page) {
+  return whileHeld(page, () => measureReflow(page))
 }
 
 async function measureReflow(page) {

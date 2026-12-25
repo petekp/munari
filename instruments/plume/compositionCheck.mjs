@@ -18,6 +18,7 @@
 // that caret, a candidate "Xome" over a selected, evaporated "Some" left
 // "ome" as untouched text, still evaporated, while it was being composed.
 
+import { pressHistory } from './nativeField.mjs'
 import { requireThat } from './session.mjs'
 
 const COMPOSED = 'か'
@@ -69,10 +70,7 @@ export async function verifyComposition(instance, url, openPage, inputSelector) 
   // would give that word a fresh clock, which undo cannot take back.
   await session.send('Input.insertText', { text: ' X' })
   await page.evaluate((selector) => document.querySelector(selector).setSelectionRange(0, 0), inputSelector)
-  for (const type of ['keyDown', 'keyUp']) {
-    await session.send('Input.dispatchKeyEvent', { type, key: 'z', code: 'KeyZ', windowsVirtualKeyCode: 90,
-      modifiers: 4, commands: type === 'keyDown' ? ['undo'] : [] })
-  }
+  await pressHistory(page, 'undo')
   const undone = { value: await fieldText(), units: await units() }
   requireThat(undone.value === kept.value, `undo did not restore the text: ${JSON.stringify(undone.value)}`)
   requireThat(JSON.stringify(undone.units.map(([id]) => id)) === JSON.stringify(kept.units.map(([id]) => id)) &&

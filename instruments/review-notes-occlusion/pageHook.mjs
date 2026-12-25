@@ -68,7 +68,6 @@ export const hook = (fault) => {
   }
   window.__occ = {
     ready: () => notes().length === 2 && state() !== null && meshProto() !== null,
-    notes: () => notes().length,
     coverOptOut(x, y, on) {
       const hits = hitsAt(x, y), mara = window.__occMara, onMara = hits.find(h => h.object === mara)
       const blocker = onMara && hits.find(h => h.distance < onMara.distance && !h.own)
@@ -112,7 +111,6 @@ export const hook = (fault) => {
       state().invalidate()
     },
     meterRead() { const m = { ...window.__occMeter }; window.__occMeter = { calls: 0, ms: 0 }; return m },
-    renders: () => state().gl.info.render.calls,
     bodyOptOut(on) {
       const body = teapotBody(), proto = meshProto()
       if (on) body.raycast = () => {}
@@ -143,7 +141,6 @@ export const hook = (fault) => {
       const withRegion = (() => { const t = performance.now(); for (const r of rays) { s.raycaster.ray.copy(r); mara.raycast(s.raycaster, region); region.length = 0; } return (performance.now() - t) / n * 1000 })()
       return { plainUs: Math.round(plain * 10) / 10, hitRegionUs: Math.round(withRegion * 10) / 10, perMesh: perMesh.sort((a, b) => b.us - a.us).slice(0, 8) }
     },
-    top: (x, y) => hitsAt(x, y).slice(0, 3).map(h => ({ note: notes().indexOf(h.object), own: h.own, d: Math.round(h.distance), type: h.object.geometry?.type, uv: h.uv ? [h.uv.x.toFixed(2), h.uv.y.toFixed(2)] : null })),
     mark(index) { window.__occMara = notes()[index] },
     centerOf: index => project(notes()[index], 0.5, 0.55),
     project: (u, v) => project(window.__occMara, u, v),

@@ -31,14 +31,12 @@ import { LAMP_DEADLINE_MS } from '../lampDeadline.mjs'
 import { sourcePatchPlugin } from '../sourcePatches.mjs'
 import { sourcePatches, WAIT_MS } from './sourcePatches.mjs'
 
-const scenes = {
-  postcard: {
-    target: '[data-api-live] .postcard-card',
-    trigger: '[data-api-live] .postcard-msg button',
-    canvas: 'canvas[data-api-capture-consumer]',
-    changed: () => !!document.querySelector('[data-api-live] .postcard-postmark'),
-    done: 1000,
-  },
+const postcard = {
+  target: '[data-api-live] .postcard-card',
+  trigger: '[data-api-live] .postcard-msg button',
+  canvas: 'canvas[data-api-capture-consumer]',
+  changed: () => !!document.querySelector('[data-api-live] .postcard-postmark'),
+  done: 1000,
 }
 
 const ROOT = path.resolve(import.meta.dirname, '..', '..')
@@ -123,8 +121,7 @@ await server.listen()
 const labUrl = server.resolvedUrls?.local[0]
 assert(labUrl, 'Vite did not start')
 
-async function handoff(browser, scene, engine, fault, reducedMotion = false) {
-  const target = scenes[scene]
+async function handoff(browser, engine, fault, reducedMotion = false) {
   const page = await browser.newPage()
   const errors = []
   page.on('pageerror', error => errors.push(String(error)))
@@ -167,26 +164,24 @@ async function handoff(browser, scene, engine, fault, reducedMotion = false) {
       window.handoff.blocked = 'capture-before'
     }, staleGpu, fault)
     const url = new URL(labUrl)
-    url.search = new URLSearchParams({ scene, framed: '', lampDeadlineMs: String(LAMP_DEADLINE_MS) })
+    url.search = new URLSearchParams({ scene: 'postcard', framed: '', lampDeadlineMs: String(LAMP_DEADLINE_MS) })
     if (engine === 'snapdom') url.searchParams.set('capture', 'snapdom')
     await page.goto(url.href, { waitUntil: 'networkidle0' })
-    await page.waitForSelector(target.canvas)
+    await page.waitForSelector(postcard.canvas)
     // A blinking caret differs between the covered and the live screenshot of a focused input.
     await page.addStyleTag({ content: '* { caret-color: transparent !important }' })
     await installDrawLog(page)
     assert.equal(await page.evaluate(() => window.__munari.engine()), engine === 'native' ? HTML_IN_CANVAS_ENGINE : SNAPDOM_ENGINE)
-    if (scene === 'postcard') {
-      await page.waitForSelector('.light-page[data-page-ready]')
-      assert(await page.$('[data-api-live] .postcard-addr input'), 'The postcard page opened without its live form: the lamp fell back to page content')
-      await page.$eval('.light-host', host => { host.style.visibility = 'hidden' })
-      await page.type('[data-api-live] .postcard-addr input', 'Ada')
-    }
-    await page.$eval(target.trigger, button => button.scrollIntoView({ block: 'center' }))
-    await page.hover(target.trigger)
+    await page.waitForSelector('.light-page[data-page-ready]')
+    assert(await page.$('[data-api-live] .postcard-addr input'), 'The postcard page opened without its live form: the lamp fell back to page content')
+    await page.$eval('.light-host', host => { host.style.visibility = 'hidden' })
+    await page.type('[data-api-live] .postcard-addr input', 'Ada')
+    await page.$eval(postcard.trigger, button => button.scrollIntoView({ block: 'center' }))
+    await page.hover(postcard.trigger)
     // Match the initial focus styling across the reference and both draw paths.
-    await page.$eval(target.trigger, button => button.focus())
+    await page.$eval(postcard.trigger, button => button.focus())
     await settle(page)
-    const region = await page.$eval(target.target, element => {
+    const region = await page.$eval(postcard.target, element => {
       const rect = element.getBoundingClientRect()
       return {
         x: Math.ceil(rect.x + rect.width * 0.04),
@@ -195,22 +190,20 @@ async function handoff(browser, scene, engine, fault, reducedMotion = false) {
         height: Math.floor(rect.height * 0.9),
       }
     })
-    assert(region.x >= 0 && region.y >= 0 && region.y + region.height <= 850, `${scene}: sample must be visible`)
-    if (scene === 'postcard') {
-      assert(await page.$eval(target.target, card => card.getBoundingClientRect().width < card.offsetWidth),
-        'The probe must exercise a scaled postcard')
-    }
+    assert(region.x >= 0 && region.y >= 0 && region.y + region.height <= 850, 'postcard: sample must be visible')
+    assert(await page.$eval(postcard.target, card => card.getBoundingClientRect().width < card.offsetWidth),
+      'The probe must exercise a scaled postcard')
     await page.evaluate(() => {
       window.handoff.time = performance.now()
       Object.defineProperty(performance, 'now', { value: () => window.handoff.time })
     })
     const before = await page.screenshot()
-    await page.click(target.trigger)
+    await page.click(postcard.trigger)
     if (staleGpu) {
       await page.waitForFunction(() => window.handoff.uploads > 0)
       await settle(page)
       const held = await page.screenshot()
-      const early = await page.evaluate(target.changed)
+      const early = await page.evaluate(postcard.changed)
       const copies = await page.evaluate(() => window.handoff.copies)
       const verifyUpload = () => {
         assert(!early && copies.length === 0, 'Outgoing upload must precede the copy and DOM update')
@@ -223,7 +216,7 @@ async function handoff(browser, scene, engine, fault, reducedMotion = false) {
       verifyUpload()
       assert.equal(await distance(page, held, before, region), 0)
       await page.evaluate(() => { window.handoff.blocked = 'capture-after' })
-      await page.waitForFunction(target.changed)
+      await page.waitForFunction(postcard.changed)
       await page.waitForFunction(() => window.handoff.lastBlocked === 'capture-after')
       await settle(page)
       const outgoing = await page.screenshot()
@@ -249,10 +242,10 @@ async function handoff(browser, scene, engine, fault, reducedMotion = false) {
     await settle(page)
     if (!staleGpu) {
       const blocked = await page.screenshot()
-      const committedBehindBlockedDraw = await page.evaluate(target.changed)
+      const committedBehindBlockedDraw = await page.evaluate(postcard.changed)
       const blockedMismatch = await distance(page, blocked, before, region)
       const verifyBlocked = () => assert(!committedBehindBlockedDraw && blockedMismatch === 0,
-        `${scene}: early commit before the outgoing draw (DOM changed: ${committedBehindBlockedDraw}, pixel error: ${blockedMismatch})`)
+        `postcard: early commit before the outgoing draw (DOM changed: ${committedBehindBlockedDraw}, pixel error: ${blockedMismatch})`)
       if (fault) {
         assert(committedBehindBlockedDraw && blockedMismatch > 0)
         assert.equal(await page.evaluate(() => window.handoff.draws), 0)
@@ -263,64 +256,57 @@ async function handoff(browser, scene, engine, fault, reducedMotion = false) {
       verifyBlocked()
       await page.evaluate(() => { window.handoff.draw = true })
     }
-    await page.waitForFunction(target.changed)
+    await page.waitForFunction(postcard.changed)
     await page.waitForFunction(() => window.handoff.copies.includes('after'))
     assert.deepEqual(await page.evaluate(() => window.handoff.copies), ['before', 'after'])
     assert(await page.evaluate(() => window.handoff.draws > 0))
     await settle(page)
     const held = await page.screenshot()
-    let capturedIncoming
-    if (scene === 'postcard') {
-      await page.evaluate(() => { window.handoff.time += 310 })
-      await page.$eval(target.target, card => { card.style.visibility = 'hidden' })
-      await settle(page)
-      capturedIncoming = await page.screenshot()
-      await page.$eval(target.target, card => { card.style.visibility = '' })
-    }
-    await page.evaluate(done => { window.handoff.time += done }, target.done)
+    await page.evaluate(() => { window.handoff.time += 310 })
+    await page.$eval(postcard.target, card => { card.style.visibility = 'hidden' })
+    await settle(page)
+    const capturedIncoming = await page.screenshot()
+    await page.$eval(postcard.target, card => { card.style.visibility = '' })
+    await page.evaluate(done => { window.handoff.time += done }, postcard.done)
     await settle(page)
     const after = await page.screenshot()
     const change = await distance(page, before, after, region)
     const heldBefore = await distance(page, held, before, region)
     const heldAfter = await distance(page, held, after, region)
     assert(change > 0 && heldBefore < heldAfter,
-      `${scene}: outgoing pixels must cover the committed DOM (change ${change}, held vs before ${heldBefore}, held vs after ${heldAfter})`)
-    if (capturedIncoming) {
-      const stampRegion = await page.$eval('[data-api-live] .postcard-postmark', mark => {
-        const rect = mark.getBoundingClientRect()
-        return { x: Math.ceil(rect.left), y: Math.ceil(rect.top), width: Math.floor(rect.width), height: Math.floor(rect.height) }
-      })
-      const incomingAfter = await distance(page, capturedIncoming, after, stampRegion)
-      const incomingBefore = await distance(page, capturedIncoming, before, stampRegion)
-      assert(incomingAfter < incomingBefore,
-        `Postcard must reveal the incoming stamp with the live card hidden (${incomingAfter} vs ${incomingBefore})`)
-    }
-    await page.$eval(target.canvas, canvas => { canvas.style.visibility = 'hidden' })
+      `postcard: outgoing pixels must cover the committed DOM (change ${change}, held vs before ${heldBefore}, held vs after ${heldAfter})`)
+    const stampRegion = await page.$eval('[data-api-live] .postcard-postmark', mark => {
+      const rect = mark.getBoundingClientRect()
+      return { x: Math.ceil(rect.left), y: Math.ceil(rect.top), width: Math.floor(rect.width), height: Math.floor(rect.height) }
+    })
+    const incomingAfter = await distance(page, capturedIncoming, after, stampRegion)
+    const incomingBefore = await distance(page, capturedIncoming, before, stampRegion)
+    assert(incomingAfter < incomingBefore,
+      `Postcard must reveal the incoming stamp with the live card hidden (${incomingAfter} vs ${incomingBefore})`)
+    await page.$eval(postcard.canvas, canvas => { canvas.style.visibility = 'hidden' })
     await settle(page)
     assert.equal(await distance(page, after, await page.screenshot(), region), 0,
-      `${scene}: end of the effect must match the live page`)
-    await page.$eval(target.canvas, canvas => { canvas.style.visibility = '' })
-    if (scene === 'postcard') {
-      await page.evaluate(() => {
-        const input = document.querySelector('[data-api-live] .postcard-addr input')
-        input.focus()
-        input.setSelectionRange(input.value.length, input.value.length)
-        document.querySelector('[data-api-live] .postcard-msg button').click()
-      })
-      await page.waitForFunction(() => document.querySelectorAll('[data-api-live] .postcard-postmark').length === 2)
-      assert(await page.$eval('[data-api-live] .postcard-addr input', input => input === document.activeElement))
-      await page.keyboard.type(' Lovelace')
-      await page.waitForFunction(() => document.querySelector('[data-api-live] .postcard-line').textContent === 'For Ada Lovelace, with love.')
-      await settle(page)
-      const typed = await page.screenshot()
-      await page.$eval(target.canvas, canvas => { canvas.style.visibility = 'hidden' })
-      await settle(page)
-      assert.equal(await distance(page, typed, await page.screenshot(), region), 0, 'Typing must release the captured form')
-    }
+      'postcard: end of the effect must match the live page')
+    await page.$eval(postcard.canvas, canvas => { canvas.style.visibility = '' })
+    await page.evaluate(() => {
+      const input = document.querySelector('[data-api-live] .postcard-addr input')
+      input.focus()
+      input.setSelectionRange(input.value.length, input.value.length)
+      document.querySelector('[data-api-live] .postcard-msg button').click()
+    })
+    await page.waitForFunction(() => document.querySelectorAll('[data-api-live] .postcard-postmark').length === 2)
+    assert(await page.$eval('[data-api-live] .postcard-addr input', input => input === document.activeElement))
+    await page.keyboard.type(' Lovelace')
+    await page.waitForFunction(() => document.querySelector('[data-api-live] .postcard-line').textContent === 'For Ada Lovelace, with love.')
+    await settle(page)
+    const typed = await page.screenshot()
+    await page.$eval(postcard.canvas, canvas => { canvas.style.visibility = 'hidden' })
+    await settle(page)
+    assert.equal(await distance(page, typed, await page.screenshot(), region), 0, 'Typing must release the captured form')
     assert.deepEqual(errors, [])
     return 'both captures, held and settled pixels, no early commit'
   } catch (error) {
-    console.error(scene, engine, fault, reducedMotion, errors, await page.evaluate(() => ({
+    console.error('postcard', engine, fault, reducedMotion, errors, await page.evaluate(() => ({
       status: (({ draw, fault, copies, draws, blocked, uploads, requested, failure, last, lastBlocked, canvasDraws, lastDrawComplete }) =>
         ({ draw, fault, copies, draws, blocked, uploads, requested, failure, last, lastBlocked, canvasDraws, lastDrawComplete }))(window.handoff),
       pageReady: document.querySelector('.light-page')?.dataset.pageReady ?? null,
@@ -343,16 +329,14 @@ for (const engine of engines.length ? engines : ['native', 'snapdom']) {
     args: [...WEBGPU_CHROME_ARGS, ...(engine === 'native' ? ['--enable-features=CanvasDrawElement'] : [])],
   })
   try {
-    for (const scene of Object.keys(scenes)) {
-      const result = await handoff(browser, scene, engine, false)
-      console.log(`${engine} ${scene}: ${result}`)
-      const faults = staleGpu ? ['capture-before', 'capture-after'] : [true]
-      for (const fault of faults) {
-        const caught = await handoff(browser, scene, engine, fault)
-        console.log(`${engine} ${scene}: ${caught}`)
-      }
-      if (scene === 'postcard') console.log(`${engine} ${scene} reduced motion: ${await handoff(browser, scene, engine, false, true)}`)
+    const result = await handoff(browser, engine, false)
+    console.log(`${engine} postcard: ${result}`)
+    const faults = staleGpu ? ['capture-before', 'capture-after'] : [true]
+    for (const fault of faults) {
+      const caught = await handoff(browser, engine, fault)
+      console.log(`${engine} postcard: ${caught}`)
     }
+    console.log(`${engine} postcard reduced motion: ${await handoff(browser, engine, false, true)}`)
   } finally {
     await browser.close()
   }
