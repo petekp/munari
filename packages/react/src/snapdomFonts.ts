@@ -46,13 +46,12 @@ import { warmFaces, type EmbeddedFace } from './snapdomFontWarmup'
 import { authorPseudoSelectors, matchesAny, type Pseudo } from './primitives/elementCopyStyle'
 import { generatedPseudos } from './primitives/generatedContent'
 import {
-  CARRIED_DESCRIPTORS,
   declaredFaces,
+  faceDeclaration,
   firstUrl,
   fontFaceSelection,
   isImport,
   parseRanges,
-  selectionKey,
   unquote,
   type DeclaredFace,
   type Ranges,
@@ -234,20 +233,13 @@ export async function inputFontsEmbedded(field: HTMLInputElement, svg: XMLDocume
         const style = rule.style
         const family = unquote(style.getPropertyValue('font-family').trim())
         if (!families.has(family.toLowerCase())) continue
-        const rangeText = style.getPropertyValue('unicode-range')
-        const ranges = rangeText ? parseRanges(rangeText) : null
-        if (!intersects(ranges, points)) continue
+        const face = faceDeclaration(rule, family)
+        if (!intersects(face.ranges, points)) continue
         const src = style.getPropertyValue('src')
         const url = firstUrl(src, base)
         if (!url || /\blocal\s*\(/i.test(src)) return false
-        const descriptors = CARRIED_DESCRIPTORS.map((name) => {
-          const value = style.getPropertyValue(name)
-          return value ? `${name}:${value};` : ''
-        }).join('')
-        const selection = selectionKey(family, style.getPropertyValue('font-style'), style.getPropertyValue('font-weight'),
-          style.getPropertyValue('font-stretch'), rangeText)
-        faces.push({ family, descriptors, url, ranges, selection })
-        declaredCounts.set(selection, (declaredCounts.get(selection) ?? 0) + 1)
+        faces.push({ ...face, url })
+        declaredCounts.set(face.selection, (declaredCounts.get(face.selection) ?? 0) + 1)
       }
       return true
     }

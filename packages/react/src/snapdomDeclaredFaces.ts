@@ -31,7 +31,7 @@ export interface DeclaredFace {
 }
 
 /** What selects a face: family, style, weight, stretch and coverage, comparable between a declaration and its `FontFace`. */
-export function selectionKey(family: string, style: string, weight: string, stretch: string, ranges: string): string {
+function selectionKey(family: string, style: string, weight: string, stretch: string, ranges: string): string {
   return JSON.stringify([unquote(family.trim()).toLowerCase(), style || 'normal', weight || 'normal', stretch || 'normal',
     parseRanges(ranges || 'U+0-10FFFF')])
 }
@@ -39,7 +39,7 @@ export function selectionKey(family: string, style: string, weight: string, stre
 export const fontFaceSelection = (face: FontFace) => selectionKey(face.family, face.style, face.weight, face.stretch, face.unicodeRange)
 
 /** Descriptors that change how a face is SELECTED or rendered, so must survive. */
-export const CARRIED_DESCRIPTORS = [
+const CARRIED_DESCRIPTORS = [
   'font-style',
   'font-weight',
   'font-stretch',
@@ -147,6 +147,19 @@ export function isImport(rule: CSSRule): rule is CSSImportRule {
   return 'styleSheet' in rule
 }
 
+/** What a declaration selects and carries, without the URL it points at. */
+export function faceDeclaration(rule: CSSFontFaceRule, family: string): Omit<DeclaredFace, 'url'> {
+  const style = rule.style
+  const descriptors = CARRIED_DESCRIPTORS.map((name) => {
+    const value = style.getPropertyValue(name)
+    return value ? `${name}:${value};` : ''
+  }).join('')
+  const rangeText = style.getPropertyValue('unicode-range')
+  const selection = selectionKey(family, style.getPropertyValue('font-style'), style.getPropertyValue('font-weight'),
+    style.getPropertyValue('font-stretch'), rangeText)
+  return { family, descriptors, ranges: rangeText ? parseRanges(rangeText) : null, selection }
+}
+
 /** The faces in one rule list, following `@import` into the sheets it loaded. */
 async function readRules(
   rules: CSSRuleList,
@@ -165,14 +178,7 @@ async function readRules(
     const family = unquote(style.getPropertyValue('font-family').trim())
     const url = firstUrl(style.getPropertyValue('src'), base)
     if (!family || !url) continue
-    const descriptors = CARRIED_DESCRIPTORS.map((name) => {
-      const value = style.getPropertyValue(name)
-      return value ? `${name}:${value};` : ''
-    }).join('')
-    const rangeText = style.getPropertyValue('unicode-range')
-    const selection = selectionKey(family, style.getPropertyValue('font-style'), style.getPropertyValue('font-weight'),
-      style.getPropertyValue('font-stretch'), rangeText)
-    faces.push({ family, descriptors, url, ranges: rangeText ? parseRanges(rangeText) : null, selection })
+    faces.push({ ...faceDeclaration(rule, family), url })
   }
   return faces
 }

@@ -47,13 +47,14 @@ const coveredAscii = (ranges: readonly Ranges[], value: string) => {
   return characters
 }
 
-const parseInputSvg = (url: string) => {
+/** The root of an SVG data URL as snapDOM writes it, or null for any other URL. */
+export const parseSvgRoot = (url: string) => {
   const comma = url.indexOf(',')
   const header = url.slice(0, comma)
   if (comma < 0 || !header.startsWith('data:image/svg+xml') || header.includes(';base64')) return null
   try {
-    const document = new DOMParser().parseFromString(decodeURIComponent(url.slice(comma + 1)), 'image/svg+xml')
-    return document.documentElement instanceof SVGSVGElement ? document : null
+    const root = new DOMParser().parseFromString(decodeURIComponent(url.slice(comma + 1)), 'image/svg+xml').documentElement
+    return root instanceof SVGSVGElement ? root : null
   } catch {
     return null
   }
@@ -66,7 +67,7 @@ export function createInputSvgTemplate(
   scroll: readonly [number, number],
 ) {
   if (!printableAscii(value)) return null
-  const document = normalizedImages.get(image) ?? parseInputSvg(image.src)
+  const document = normalizedImages.get(image) ?? parseSvgRoot(image.src)?.ownerDocument
   if (!document) return null
   const inputs = Array.from(document.getElementsByTagNameNS('http://www.w3.org/1999/xhtml', 'input'))
   const anchor = field.getAttribute(SURFACE_ANCHOR_ATTRIBUTE)

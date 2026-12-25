@@ -37,7 +37,7 @@
 import type { createInputRegionRasterizer } from './snapdomInputRegions'
 import { UnsupportedRegionCaptureError, type CaptureRegionOptions } from './snapdomRegionContract'
 import { snapdom, type CaptureMeta } from '@zumer/snapdom'
-import { retainNormalizedSvg } from './snapdomInputSvg'
+import { parseSvgRoot, retainNormalizedSvg } from './snapdomInputSvg'
 import { inlineHandlersPlugin } from './snapdomInlineHandlers'
 import { refusedContentPlugin } from './snapdomRefusedContent'
 import { copyPseudoRulesPlugin } from './snapdomCopyRules'
@@ -107,18 +107,6 @@ const drawingSelections = (run: ElementRasterizer): ElementRasterizer => Object.
   loadSelection: async () => { selectionPlugin = (await import('./snapdomSelection')).selectionPlugin },
 })
 
-const parseRegionSvg = (url: string) => {
-  const comma = url.indexOf(',')
-  const header = url.slice(0, comma)
-  if (comma < 0 || !header.startsWith('data:image/svg+xml') || header.includes(';base64')) return null
-  try {
-    const root = new DOMParser().parseFromString(decodeURIComponent(url.slice(comma + 1)), 'image/svg+xml').documentElement
-    return root instanceof SVGSVGElement ? root : null
-  } catch {
-    return null
-  }
-}
-
 const regionSvgElements = (svg: SVGSVGElement) => {
   const foreignObjects = svg.querySelectorAll('foreignObject')
   const foreign = foreignObjects[0]
@@ -152,7 +140,7 @@ const normalizeRegionLayout = (
   layout: { width: number; height: number },
   meta: Readonly<CaptureMeta>,
 ) => {
-  const svg = parseRegionSvg(url)
+  const svg = parseSvgRoot(url)
   const elements = svg ? regionSvgElements(svg) : null
   const clip = meta?.clip
   if (!svg || !elements || !clip) throw new UnsupportedRegionCaptureError('munari: clipped SVG structure is unsupported')

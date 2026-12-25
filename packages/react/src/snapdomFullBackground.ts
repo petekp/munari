@@ -4,6 +4,7 @@
 // the region rasterizer owns publication and this cache's lifetime.
 
 import { captureContext, captureMemoryChosen } from '@munari/core'
+import { parseSvgRoot } from './snapdomInputSvg'
 
 const HTML_NAMESPACE = 'http://www.w3.org/1999/xhtml'
 const SVG_NAMESPACE = 'http://www.w3.org/2000/svg'
@@ -34,13 +35,6 @@ function ordinary(value: string, expected: string): boolean {
 
 function inlineStyle(element: Element): CSSStyleDeclaration | null {
   return element instanceof HTMLElement || element instanceof SVGElement ? element.style : null
-}
-
-function parseSvg(url: string): XMLDocument | null {
-  const comma = url.indexOf(',')
-  if (comma < 0 || !url.startsWith('data:image/svg+xml') || url.slice(0, comma).includes(';base64')) return null
-  const parsed = new DOMParser().parseFromString(decodeURIComponent(url.slice(comma + 1)), 'image/svg+xml')
-  return parsed.documentElement instanceof SVGSVGElement ? parsed : null
 }
 
 function retainedContentRoot(root: HTMLElement): HTMLElement {
@@ -270,9 +264,10 @@ function backgroundSizeSupported(width: number, height: number): boolean {
 function splitCapture(url: string, root: HTMLElement): { background: string; foreground: string; key: string; cssWidth: number; cssHeight: number } | null {
   const content = retainedContentRoot(root)
   if (!CONTAINERS.has(content.localName) || !('CSSStyleSheet' in globalThis)) return null
-  const background = parseSvg(url)
-  const svg = background?.documentElement
-  if (!background || !(svg instanceof SVGSVGElement) || background.querySelectorAll('foreignObject').length !== 1) return null
+  const svg = parseSvgRoot(url)
+  if (!svg) return null
+  const background = svg.ownerDocument
+  if (background.querySelectorAll('foreignObject').length !== 1) return null
   const retained = capturedRoot(background, content)
   const chain = retained ? retainedChain(retained, background) : null
   if (!retained || !chain) return null

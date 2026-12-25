@@ -306,8 +306,8 @@ export const sourcePatches = [
         when: context => context.legacyViewport === true,
       },
       {
-        marker: "const root = new DOMParser().parseFromString(decodeURIComponent(url.slice(comma + 1)), 'image/svg+xml').documentElement",
-        replacement: "const root = new DOMParser().parseFromString(decodeURIComponent(url.slice(comma + 1)), 'image/svg+xml').documentElement; if(window.regionProofUnknownViewport)root.querySelector('foreignObject')?.remove()",
+        marker: 'const svg = parseSvgRoot(url)',
+        replacement: "const svg = parseSvgRoot(url); if(window.regionProofUnknownViewport)svg?.querySelector('foreignObject')?.remove()",
       },
       {
         marker: '  const capture = await snapdom(element, {',

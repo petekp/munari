@@ -40,7 +40,7 @@ export const observerSurfacePatches = [
   }
   const content = perfSplitStage('fullBackgroundContentRootSync',()=>retainedContentRoot(root))`,
         },
-        { marker: 'parseSvg(url)', replacement: "perfSplitStage('fullBackgroundParseSvgSync',()=>parseSvg(url))" },
+        { marker: 'parseSvgRoot(url)', replacement: "perfSplitStage('fullBackgroundParseSvgSync',()=>parseSvgRoot(url))" },
         {
           marker: 'capturedRoot(background, content)',
           replacement: "perfSplitStage('fullBackgroundRootLookupSync',()=>capturedRoot(background, content))",

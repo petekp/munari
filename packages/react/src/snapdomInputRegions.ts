@@ -10,7 +10,7 @@ import { createFullBackgroundCache } from './snapdomFullBackground'
 import { hasOnlyInsetShadows } from './snapdomInsetShadows'
 import { UnsupportedRegionCaptureError, type CaptureRegionOptions } from './snapdomRegionContract'
 import { KEY_HOLDS_CONTROL_STATE, readRegionMutations } from './snapdomRegionMutations'
-import { clipFitsRoot, CPU_REGION_PADDING, regionClip } from './snapdomRegionClip'
+import { clipFitsRoot, CPU_REGION_PADDING, fieldPixels, regionClip } from './snapdomRegionClip'
 import { generatedPseudos } from './primitives/generatedContent'
 
 interface SerializedStyle {
@@ -266,10 +266,7 @@ export function createInputRegionRasterizer(
     if (clip && state.rect) {
       const x = Math.round((clip.x - state.box.x - state.scrollX) * sx)
       const y = Math.round((clip.y - state.box.y - state.scrollY) * sy)
-      const left = (Math.floor(state.rect.x + state.scrollX) - state.box.x - state.scrollX) * sx
-      const top = (Math.floor(state.rect.y + state.scrollY) - state.box.y - state.scrollY) * sy
-      const width = (Math.ceil(state.rect.right + state.scrollX) - Math.floor(state.rect.x + state.scrollX)) * sx
-      const height = (Math.ceil(state.rect.bottom + state.scrollY) - Math.floor(state.rect.y + state.scrollY)) * sy
+      const { left, top, width, height } = fieldPixels(state.rect, state.box, state, sx, sy)
       regionCanvas ??= document.createElement('canvas')
       const bufferWidth = Math.min(state.width, Math.max(1, x + image.width))
       const bufferHeight = Math.min(state.height, Math.max(1, y + image.height))

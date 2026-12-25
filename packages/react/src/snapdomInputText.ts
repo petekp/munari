@@ -6,6 +6,7 @@
 // its snapshot, and core owns publication.
 
 import { captureContext } from '@munari/core'
+import { fieldPixels, type FieldPixels } from './snapdomRegionClip'
 
 export interface InputTextSnapshot {
   canReuse(field: HTMLInputElement, value: string, scroll: readonly [number, number]): boolean
@@ -41,13 +42,6 @@ interface TextPaint {
   readonly contentHeight: number
   readonly fieldTop: number
   readonly fieldHeight: number
-}
-
-interface FieldPixels {
-  readonly left: number
-  readonly top: number
-  readonly width: number
-  readonly height: number
 }
 
 type TextGeometry = Pick<TextPaint, 'textX' | 'contentTop' | 'contentWidth' | 'contentHeight' | 'fieldTop' | 'fieldHeight'>
@@ -353,12 +347,7 @@ export async function prepareInputTextPainter(options: InputTextPainterOptions):
   const document = field.ownerDocument
   const view = document.defaultView
   if (!view || !document.body || target.ownerDocument !== document) return null
-  const pixels = {
-    left: (Math.floor(fieldBox.x + view.scrollX) - rootBox.x - view.scrollX) * scaleX,
-    top: (Math.floor(fieldBox.y + view.scrollY) - rootBox.y - view.scrollY) * scaleY,
-    width: (Math.ceil(fieldBox.right + view.scrollX) - Math.floor(fieldBox.x + view.scrollX)) * scaleX,
-    height: (Math.ceil(fieldBox.bottom + view.scrollY) - Math.floor(fieldBox.y + view.scrollY)) * scaleY,
-  }
+  const pixels = fieldPixels(fieldBox, rootBox, view, scaleX, scaleY)
   if (!fieldPixelsFit(pixels, target)) return null
   const clipX = Math.round((clip.x - rootBox.x - view.scrollX) * scaleX)
   const clipY = Math.round((clip.y - rootBox.y - view.scrollY) * scaleY)
