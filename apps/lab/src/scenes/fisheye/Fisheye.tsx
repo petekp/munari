@@ -364,10 +364,9 @@ export function FisheyeApp() {
           <div className="fisheye-caption">
             <h2>fisheye</h2>
             <p>
-              A 28-row queue set too small to read, under a glass lens that magnifies uniformly —
-              text gets bigger, never taller. Every row stays live DOM: filter it, mark rows done,
-              click through the bulge. The lens bends the mesh's vertices, so the hand and the eye
-              always agree.
+              A 28-row queue set too small to read, under a glass lens that magnifies text evenly, so
+              letters never stretch. Every row stays live HTML: filter it, mark rows done, click
+              through the bulge. The lens bends the mesh, so a click lands on the row you see.
             </p>
           </div>
           <div ref={holderRef} className="fisheye-holder">

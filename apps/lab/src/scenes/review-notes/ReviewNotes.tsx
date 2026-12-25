@@ -282,7 +282,7 @@ function ReviewNotesPage() {
         </ol>
         <p className="rn-hint">
           {supported
-            ? 'Drag your note onto the teapot by its header, or press Enter on the header. Drag the wheel to turn it. Click a note’s place here to turn the wheel to it. Tick Resolved to peel a note off.'
+            ? 'Drag your note onto the teapot by its header, or Tab to the dots in its header and press Enter. Drag the wheel to turn it. Click a note’s “On the teapot” card to turn the wheel to it. Tick Resolved to peel a note off.'
             : 'This browser cannot draw HTML into the scene, so the notes stay in the thread.'}
         </p>
       </aside>

@@ -41,7 +41,7 @@ export const NOTES: readonly NoteSpec[] = [
   },
   {
     id: 'draft', author: 'You', initials: 'YO', time: 'now',
-    text: '', placeholder: 'Write a note, then drag it onto the teapot by its header.',
+    text: '', placeholder: 'Write a note',
     mention: '@Mara Ilves', pinAt: null, delay: 0,
   },
 ]

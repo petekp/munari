@@ -230,8 +230,8 @@ export function BounceTopToolbar({
             ›
           </button>
         </div>
-        <span className="fb-path" title={`/Users/petepetrash/${activeFolder}`}>
-          /Users/petepetrash/<b>{activeFolder}</b>
+        <span className="fb-path" title={`~/${activeFolder}`}>
+          ~/<b>{activeFolder}</b>
         </span>
       </div>
 
@@ -252,6 +252,7 @@ export function BounceTopToolbar({
         <button
           type="button"
           className="fb-boost-btn"
+          aria-label={`Light bounce ${boosted ? '1.45×' : '1.0×'}`}
           aria-pressed={boosted}
           onClick={onToggleBoost}
         >
@@ -372,10 +373,10 @@ export function BounceInspectorPane({
         </div>
       </div>
 
-      <div className="fb-insp-actions" role="group" aria-label="Snap emitter pose">
+      <div className="fb-insp-actions" role="group" aria-label="Place the light source">
         <button type="button" className="fb-act-btn" onClick={() => onPosePreset('hug-nav')}>
           <span className="fb-act-ring" aria-hidden="true">←</span>
-          <span>Hug Nav</span>
+          <span>Left</span>
         </button>
         <button type="button" className="fb-act-btn" onClick={() => onPosePreset('center')}>
           <span className="fb-act-ring" aria-hidden="true">◎</span>
@@ -383,7 +384,7 @@ export function BounceInspectorPane({
         </button>
         <button type="button" className="fb-act-btn" onClick={() => onPosePreset('hug-inspector')}>
           <span className="fb-act-ring" aria-hidden="true">→</span>
-          <span>Hug Insp</span>
+          <span>Right</span>
         </button>
       </div>
     </div>
@@ -424,11 +425,11 @@ export function BounceEmitterSpecimen({
         background: `radial-gradient(circle at 50% 28%, ${synthHue.accent} 0%, ${synthHue.hex} 54%, ${synthHue.deepHex} 100%)`,
       }}
     >
-      <div className="fb-synth-kicker">LIVE NATIVE HTML EMITTER · DRAG OR CLICK</div>
+      <div className="fb-synth-kicker">LIVE HTML · DRAG OR CLICK</div>
       <input
         type="text"
         className="fb-synth-input"
-        aria-label="Live emitter headline"
+        aria-label="Headline on the light source"
         value={synthNote}
         onChange={(e) => onChangeSynthNote(e.target.value)}
       />

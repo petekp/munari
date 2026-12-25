@@ -4,7 +4,8 @@
 //
 // Ownership: imported by `whyData.ts`; rendered inside `CopyBlock` in `Why.tsx`.
 
-export const HANDOFF_SNIPPET = `function LitCardHandoff() {
+export const HANDOFF_SNIPPET = `// NoteCard is your component.
+function LitCardHandoff() {
   const canvasId = useId()
   const supported = useCaptureSupport()
   const [inScene, setInScene] = useState(false)
@@ -41,12 +42,14 @@ export const HANDOFF_SNIPPET = `function LitCardHandoff() {
 export const CURVED_INPUT_SNIPPET = `// Pair hover selectors so bent and fallback surfaces match:
 // .wave-btn:hover, .wave-btn[data-hover] { background: #000; color: #fff; }
 
+// Render it inside Surface.Scene.
 function CurvedSheet({ width, height }: { width: number; height: number }) {
   const geoRef = useRef<THREE.PlaneGeometry>(null)
 
-  useFrame(({ clock }) => {
+  useCanvasFrame(({ clock, invalidate }) => {
     const geometry = geoRef.current
     if (!geometry) return
+    invalidate()
     const t = clock.getElapsedTime()
     deformSurfaceGeometry(geometry, [width, height], (x, y) => ({
       x,
@@ -105,10 +108,10 @@ export const SPATIAL_BOARD_SNIPPET = `export function SpatialBoard() {
               <SceneSurface.HTML size={[320, 200]}>
                 <div style={{ width: 320, height: 200, padding: 16, background: '#fff' }}>
                   <h3>Latency</h3>
-                  <p>Tab or click to approach; 3D objects occlude this panel in depth.</p>
+                  <p>Tab to focus this panel. Meshes in front of it hide it.</p>
                 </div>
               </SceneSurface.HTML>
-              <SceneSurface.Mesh />
+              <SceneSurface.Mesh scale={[1.6, 1, 1]} />
             </SceneSurface.Root>
           </FocusGroup>
         </group>
@@ -117,7 +120,9 @@ export const SPATIAL_BOARD_SNIPPET = `export function SpatialBoard() {
   )
 }`
 
-export const ELEMENT_CAPTURE_SNIPPET = `export function PageWithLens() {
+export const ELEMENT_CAPTURE_SNIPPET = `// MagnifyingBand is your scene component. It reads the texture
+// with useCaptureFrame(capture).
+export function PageWithLens() {
   const capture = useElementCapture()
   return (
     <div style={{ position: 'relative' }}>
@@ -140,7 +145,7 @@ export const ELEMENT_CAPTURE_SNIPPET = `export function PageWithLens() {
 
 export const SNAPDOM_SNIPPET = `import { enableSnapdomCapture } from '@petepetrash/munari/snapdom'
 
-// Keep native HTML-in-canvas on Chrome 157+; fall back to snapDOM elsewhere.
+// Uses HTML-in-canvas where the browser has it, and snapDOM elsewhere.
 enableSnapdomCapture({
   isolatedTextInputs: 'input[data-munari-capture-region]',
 })`

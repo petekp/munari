@@ -285,9 +285,9 @@ export default function App() {
       <details className="trial-notice">
         <summary>Standard HTML mode</summary>
         <p className="hint">
-          This browser doesn’t have HTML-in-canvas available. The page content
-          still works, but this example’s 3D interaction needs the experimental API.{' '}
-          <a href={BROWSER_GUIDE} target="_blank" rel="noreferrer">See Chrome’s setup guide.</a>
+          This browser can’t capture HTML, so this example shows its plain page.
+          The page still works. Chrome 157 and later can.{' '}
+          <a href={BROWSER_GUIDE} target="_blank" rel="noreferrer">Read about HTML-in-canvas.</a>
         </p>
       </details>
     ) : showsRefusalNotice ? (
@@ -295,8 +295,8 @@ export default function App() {
         <summary>Effect unavailable</summary>
         <p className="hint">
           This browser couldn’t draw this example’s effect, so you’re seeing the
-          plain page. It still works; only the effect is missing.{' '}
-          <a href={BROWSER_GUIDE} target="_blank" rel="noreferrer">See Chrome’s setup guide.</a>
+          plain page, which still works.{' '}
+          <a href={BROWSER_GUIDE} target="_blank" rel="noreferrer">Read about HTML-in-canvas.</a>
         </p>
       </details>
     ) : null

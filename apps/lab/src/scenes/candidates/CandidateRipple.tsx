@@ -353,7 +353,7 @@ export function CandidateRipple() {
         <RippleTarget
           name="ripple-segment"
           content={
-            <div className="cand-segment" role="group">
+            <div className="cand-segment" role="group" aria-label="Power mode">
               {['eco', 'balanced', 'full'].map((m) => (
                 <button
                   key={m}
@@ -372,7 +372,7 @@ export function CandidateRipple() {
         />
 
         <footer className="cand-readout">
-          <span>presses that survived the handoff</span>
+          <span>presses received</span>
           <strong>{presses}</strong>
         </footer>
       </section>

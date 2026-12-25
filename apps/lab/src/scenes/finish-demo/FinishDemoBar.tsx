@@ -15,4 +15,4 @@ export function DemoBar({ inScene }: { readonly inScene: boolean }) {
 }
 
 /** Where the code on this page comes from. */
-export const CODE_NOTE = 'The finishes are the presets in registry/finishes: copy that file and edit any value. RecaptureOnStyle is the material finishes scene’s.'
+export const CODE_NOTE = 'The finishes are the presets in registry/finishes. Copy that file and edit any value.'

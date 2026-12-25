@@ -455,17 +455,17 @@ export function FrontierPatchbay() {
             variant={columns === 'wide' ? 'solid' : 'outline'}
             onClick={() => setColumns((c) => (c === 'wide' ? 'split' : 'wide'))}
           >
-            {columns === 'wide' ? 'Wide chassis' : 'Compact reflow'}
+            {columns === 'wide' ? 'Wide layout' : 'Compact layout'}
           </Button>
           <Button
             compact
             variant={expandedNotes ? 'solid' : 'outline'}
             onClick={() => setExpandedNotes((v) => !v)}
           >
-            {expandedNotes ? 'Compact notes' : 'Expand inline prose'}
+            {expandedNotes ? 'Shorter notes' : 'Longer notes'}
           </Button>
           <Button compact variant="outline" onClick={rotateRouting}>
-            Cross-rotate cords
+            Rotate cords
           </Button>
           <Button compact variant="outline" onClick={() => setPluckNonce((n) => n + 1)}>
             Pluck cords

@@ -50,10 +50,10 @@ export const ARCHITECTURE_LAYERS = [
   {
     id: 'capture',
     title: 'Capture',
-    summary: 'A capture engine turns the live element into pixels, one paint generation at a time.',
+    summary: 'A capture engine turns the live element into an image, and makes a new one when the content changes.',
     detail: [
       'HTML-in-canvas is the default engine where Chrome provides it. snapDOM runs only after the app calls enableSnapdomCapture().',
-      'Each successful capture is a paint generation: a raster whose receipt records its painted size and stored size. Anchors measured with that paint stay matched to its pixels.',
+      'Each capture is an image with its painted size and stored size. Anchors measured with that capture stay matched to its pixels.',
       'useElementCapture and CaptureContent capture with no handoff. A native element that stays in place, or separately authored content, supplies frames to scene code.',
     ],
     api: ['useCaptureSupport', 'supportsCapture', 'enableSnapdomCapture', 'useSurfaceRefresh', 'useElementCapture', 'CaptureContent'],
@@ -63,7 +63,7 @@ export const ARCHITECTURE_LAYERS = [
       { label: 'Element capture', path: 'docs/element-capture.md' },
     ],
     demos: ['selection', 'marble-hand'],
-    handsOn: 'paint generation',
+    handsOn: 'captured image',
   },
   {
     id: 'scene',
@@ -71,7 +71,7 @@ export const ARCHITECTURE_LAYERS = [
     summary: 'SurfaceCanvas: the shared R3F renderer, camera and scene that Surfaces draw into.',
     detail: [
       'SurfaceCanvas renders with Three’s WebGPURenderer and falls back to WebGL 2. Neither accepts GLSL, so materials are TSL node materials.',
-      'Each paint generation is uploaded as a texture on this canvas’s renderer. A mesh presenter stands where the HTML stood and supplies the evidence for each draw.',
+      'Each captured image is uploaded as a texture on this canvas’s renderer. A mesh stands where the HTML stood and reports each draw.',
       'Several Surfaces can share one canvas, matched by its id, while their HTML stays in different parts of the page.',
     ],
     api: ['SurfaceCanvas', 'useSurfaceBeforeRender'],
@@ -104,17 +104,17 @@ export const ARCHITECTURE_LAYERS = [
     ],
     guides: [{ label: 'Materials on a SurfaceCanvas', path: 'docs/scene-content.md', anchor: 'materials-on-a-surfacecanvas' }],
     demos: ['tear-planner', 'genie'],
-    handsOn: 'draw and its presentation receipt',
+    handsOn: 'confirmed draw on screen',
   },
   {
     id: 'handoff',
     title: 'Surface and handoff',
-    summary: 'One identity for the content, and the renderer hold that moves between page and scene.',
+    summary: 'One piece of content, shown by the page or by the scene.',
     detail: [
-      'Setting inScene requests a destination. The page keeps the renderer hold until the scene draw earns a presentation receipt, so the content never disappears between renderers.',
+      'Setting inScene asks for a move. The page keeps showing the content until the scene has drawn it on screen, so the content never disappears in between.',
       'Progress is the motion between page and scene, from 0 to 1. A driver moves it by hand, for a drag or a gesture.',
       'useSurfaceStatus reports what was requested, which presentation holds the content and whether the scene is ready.',
-      'Focus moves with the hold. SURFACE_FOCUS_ATTRIBUTE names an element so focus finds the same element in the other copy.',
+      'Focus moves with the content. SURFACE_FOCUS_ATTRIBUTE names an element so focus finds the same element in the other copy.',
     ],
     api: ['createSurface', 'useSurfaceHandle', 'useSurfaceStatus', 'useSurfaceProgress', 'useSurfaceDriver', 'useSurfaceMotion', 'SURFACE_FOCUS_ATTRIBUTE'],
     code: ['packages/react/src/primitives/surface/surfaceHandle.ts', 'packages/core/src/transfer'],

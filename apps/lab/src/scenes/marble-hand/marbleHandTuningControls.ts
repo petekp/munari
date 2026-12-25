@@ -137,7 +137,7 @@ export const MARBLE_HAND_GROUPS: readonly MarbleHandControlGroup[] = [
   },
   {
     title: 'Pinch',
-    description: 'Thumb and index close together while text is selected.',
+    description: 'Thumb and index close together while you press on text or drag to select it.',
     controls: [
       { key: 'pinchIndexRad', label: 'Index reach', min: 0, max: 45, step: 0.5, degrees: true },
       { key: 'pinchThumbRad', label: 'Thumb reach', min: 0, max: 45, step: 0.5, degrees: true },

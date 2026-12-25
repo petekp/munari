@@ -79,10 +79,10 @@ const ITEMS: readonly Item[] = [
     eyebrow: 'drag',
     title: 'Flight',
     blurb:
-      'A card is dragged off the page, flies through the scene, and ' +
-      'lands back into layout. The same element the whole way — nothing is ' +
-      'cloned and nothing is screenshotted.',
-    cta: 'Open the bench',
+      'You drag a card off the page, it flies through the scene, and it ' +
+      'lands back in the layout. It is the same element the whole way, and it ' +
+      'keeps its state.',
+    cta: 'Open Flight',
   },
   {
     id: 'genie',
@@ -99,8 +99,8 @@ const ITEMS: readonly Item[] = [
     eyebrow: 'controls',
     title: 'Knobs',
     blurb:
-      'A rail of dials and switches, each one a real form control the ' +
-      'browser owns. You drag the glass and the input underneath receives ' +
+      'A rail of dials and switches, each one a focusable control ' +
+      'in the page. You drag a knob and the element underneath receives ' +
       'the drag.',
     cta: 'Turn the dials',
   },
@@ -119,10 +119,10 @@ const ITEMS: readonly Item[] = [
     eyebrow: 'sketch',
     title: 'Logo',
     blurb:
-      'An animated wordmark whose letters can be picked up one at a time. ' +
-      'The type stays type — selectable, and still laid out by the ' +
-      'browser — while it is in the air.',
-    cta: 'Pick up a letter',
+      'An animated wordmark whose letters lean away from your pointer and ' +
+      'ripple when you tap them. The type stays type, laid out by the ' +
+      'browser.',
+    cta: 'Tap a letter',
   },
 ]
 
@@ -324,8 +324,8 @@ export function GalleryApp() {
           Five items, one sheet. A drop of glass spreads out of the item you
           are leaving, and the item you are arriving at is what you see
           inside it. On HTML-in-canvas both are live layouts the whole way
-          across, with clocks that agree. On either engine, the moment a
-          crossing lands you can click the link on the card.
+          across, with clocks that agree. When the change finishes, you can
+          click the link on the card.
         </p>
       </div>
 
@@ -359,7 +359,7 @@ export function GalleryApp() {
             value={p}
             disabled={running || pending}
             onChange={(e) => onScrub(Number(e.target.value))}
-            aria-label="crossing position"
+            aria-label="transition progress"
           />
           <span className="gallery-readout">{p.toFixed(2)}</span>
           <button

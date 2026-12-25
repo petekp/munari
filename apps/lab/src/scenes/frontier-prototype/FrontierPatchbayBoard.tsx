@@ -57,7 +57,7 @@ export function FrontierPatchbayBoard({
       <section className="frontier-patch-bank" aria-label="DOM signal sources">
         <div className="frontier-patch-bank-head">
           <span className="m-label">Bank A · Live DOM outputs</span>
-          <span className="m-small m-quiet">Frame-locked UVs</span>
+          <span className="m-small m-quiet">Cords follow the layout</span>
         </div>
 
         <div className="frontier-patch-row">
@@ -65,7 +65,7 @@ export function FrontierPatchbayBoard({
             <b>J1 · Glyph &amp; silhouette alpha</b>
             <p className="m-small m-quiet">
               Reads <code>surfaceNodes.alpha</code> from the compositor paint.
-              {expandedNotes && ' Drives Sobel heightfields and edge masks without extra DOM passes.'}
+              {expandedNotes && ' Gives shaders the shape of the letters, for relief and edges.'}
             </p>
           </div>
           <button
@@ -84,8 +84,8 @@ export function FrontierPatchbayBoard({
           <div>
             <b>J2 · In-place article capture</b>
             <p className="m-small m-quiet">
-              Mirrors native prose via <code>useElementCapture()</code>.
-              {expandedNotes && ' Keeps native scrolling and selection intact underneath glass.'}
+              Copies the article with <code>useElementCapture()</code>.
+              {expandedNotes && ' You can still scroll and select it under the glass.'}
             </p>
           </div>
           <button
@@ -102,17 +102,17 @@ export function FrontierPatchbayBoard({
 
         <div className="frontier-patch-row">
           <div>
-            <b>J3 · Anchor transaction</b>
+            <b>J3 · Anchor boxes</b>
             <p className="m-small m-quiet">
-              Commits <code>Surface.Anchor</code> boxes with the uploaded texture.
-              {expandedNotes && ' Eliminates 1-frame ResizeObserver lead during responsive reflow.'}
+              Updates <code>Surface.Anchor</code> boxes with the texture.
+              {expandedNotes && ' The cords stay on their jacks while the layout changes.'}
             </p>
           </div>
           <button
             type="button"
             className="frontier-port-btn"
             aria-pressed={armedSource === 'port:anchor-uv'}
-            aria-label="Arm J3 Anchor transaction output port"
+            aria-label="Arm J3 Anchor boxes output port"
             onClick={() => onArmSource('port:anchor-uv')}
           >
             <span>Out</span>
@@ -124,7 +124,7 @@ export function FrontierPatchbayBoard({
       <section className="frontier-patch-bank" aria-label="WebGPU shader stages">
         <div className="frontier-patch-bank-head">
           <span className="m-label">Bank B · TSL shader stages</span>
-          <span className="m-small m-quiet">0 fps when settled</span>
+          <span className="m-small m-quiet">No frames at rest</span>
         </div>
 
         <div className="frontier-patch-row frontier-patch-row--target">
@@ -146,7 +146,7 @@ export function FrontierPatchbayBoard({
             </div>
             <p className="m-small m-quiet">
               Computes rounded-box &amp; Sobel normals in one pass.
-              {expandedNotes && ' Zero shadow maps or multi-pass blur pyramids required.'}
+              {expandedNotes && ' Needs no shadow map and no blur passes.'}
             </p>
           </div>
         </div>

@@ -213,7 +213,7 @@ function ControlBoard() {
             />
             <span>
               <strong>Signal on completion</strong>
-              <small>A real checkbox under the porcelain.</small>
+              <small>A real checkbox under the 3D cap.</small>
             </span>
           </label>
 
@@ -504,7 +504,7 @@ function ModeControl({
   onToggle: () => void
 }) {
   const status = !supported
-    ? 'ordinary DOM fallback'
+    ? '3D is unavailable here'
     : changing
       ? requestedInScene
         ? 'giving the pixels depth'
@@ -574,7 +574,7 @@ export function ControlsApp() {
 
       <main className="controls-layout">
         <aside className="controls-intro">
-          <span className="controls-kicker">candidate / controls</span>
+          <span className="controls-kicker">controls study</span>
           <h1>What if HTML controls had weight?</h1>
           <p>
             Type, drag, select and Tab through the form. The state never leaves the DOM.

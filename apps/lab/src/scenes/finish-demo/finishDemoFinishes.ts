@@ -34,7 +34,7 @@ export interface DemoFinishGroup {
   readonly finishes: readonly DemoFinish[]
 }
 
-const UNGROUPED_LABEL = 'Settled finishes'
+const UNGROUPED_LABEL = 'Other finishes'
 
 /** DEMO_FINISHES grouped by material family, in FINISH_ORDER's order of first appearance. */
 export const DEMO_FINISH_GROUPS: readonly DemoFinishGroup[] = (() => {

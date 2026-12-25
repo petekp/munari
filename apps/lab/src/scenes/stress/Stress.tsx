@@ -307,7 +307,7 @@ export function StressApp() {
             <span data-stress-engine={engine}><Status status={engineStatus.status}>{engineStatus.label}</Status></span>
           </div>
           <p className="m-ui m-quiet">{fits
-            ? 'Each test runs one part of Munari harder than an app would, in the stage beside this list.'
+            ? 'Each test runs one part of Munari harder than an app would, in the stage on this page.'
             : `Make this window at least ${MIN_WINDOW_HEIGHT} px tall to run the tests. Cards below its edge never draw.`}</p>
           <form className="stress-controls" onSubmit={(event) => { event.preventDefault(); void runAll(pressure) }}>
             <Slider className="stress-pressure" label="Pressure" min={MIN_PRESSURE} max={MAX_PRESSURE} value={pressure} disabled={running} onChange={(next) => setPressure(clampPressure(next))} />

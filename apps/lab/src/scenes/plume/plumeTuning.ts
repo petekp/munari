@@ -243,7 +243,7 @@ export const PLUME_GROUPS: readonly PlumeControlGroup[] = [
   {
     key: 'motion',
     title: 'Motion',
-    description: 'Change the air in flight.',
+    description: 'Change how the particles move.',
     controls: [
       { key: 'rise', label: 'Rise', min: 0, max: 600, step: 1, unit: 'px' },
       { key: 'spread', label: 'Spread', min: 0, max: 300, step: 1, unit: 'px' },
@@ -260,7 +260,7 @@ export const PLUME_GROUPS: readonly PlumeControlGroup[] = [
   {
     key: 'color',
     title: 'Color & ghost',
-    description: 'Particles keep the ink colour they were captured from until Tint moves them.',
+    description: 'Particles keep the text color until you raise Tint.',
     colors: [
       { key: 'inkColor', label: 'Ink' },
       { key: 'backgroundColor', label: 'Background' },

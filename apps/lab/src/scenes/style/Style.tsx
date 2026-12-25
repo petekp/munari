@@ -189,8 +189,7 @@ export function StyleApp({ onReady }: StyleProps) {
             <tbody>
               <tr><td className="m-readout">0ms</td><td>Hover, press, toggle. Controls switch like hardware.</td></tr>
               <tr><td className="m-readout">120ms</td><td>A slider thumb widening, a chevron turning.</td></tr>
-              <tr><td className="m-readout">200ms</td><td>A demo fading in over its stage color.</td></tr>
-              <tr><td className="m-readout">320ms</td><td>A panel opening.</td></tr>
+              <tr><td className="m-readout">200ms</td><td>A demo fading in.</td></tr>
             </tbody>
           </table>
           <p className="m-body m-quiet style-note">One easing, <code className="m-code">cubic-bezier(0.2, 0, 0, 1)</code>. Springs belong to the scene. Layout, text and rules never move, and reduced motion sets every duration to zero.</p>
@@ -221,7 +220,7 @@ export function StyleApp({ onReady }: StyleProps) {
         </Section>
 
         <Section id="plates" title="Plates and stage">
-          <p className="m-body m-quiet style-note">A demo in the index is a plate: a numbered image with its name and one line. The numbers follow the catalog's order.</p>
+          <p className="m-body m-quiet style-note">A plate shows a demo: an image with its number, its name and one line.</p>
           <div className="style-plates">
             <PlateSpecimen index={0} state="Default" />
             <PlateSpecimen index={1} state="Hover" pointerState="hover" />
@@ -299,7 +298,7 @@ export function StyleApp({ onReady }: StyleProps) {
             <State label="Browser"><Tag>Chrome 155</Tag></State>
           </States>
           <div className="style-notices">
-            <Notice title="Needs Chrome." action={<TextButton>Dismiss</TextButton>}>Other browsers draw this demo through snapDOM.</Notice>
+            <Notice title="Using snapDOM." action={<TextButton>Dismiss</TextButton>}>Chrome 157 and later draw this demo without it.</Notice>
             <Notice title="Error:" kind="error">The scene lost its GPU device. Reload the page to draw it again.</Notice>
           </div>
         </Section>
@@ -310,7 +309,7 @@ export function StyleApp({ onReady }: StyleProps) {
             <thead><tr><th className="m-label">Write</th><th className="m-label">Not</th></tr></thead>
             <tbody>
               <tr><td>Buttons still click, fields still take typing, and text still selects.</td><td className="m-quiet">Experience seamless, delightful interactivity.</td></tr>
-              <tr><td>Needs Chrome. Other browsers use snapDOM.</td><td className="m-quiet">Oops! Your browser isn’t supported yet.</td></tr>
+              <tr><td>Chrome draws live HTML. Other browsers use snapDOM.</td><td className="m-quiet">Oops! Your browser isn’t supported yet.</td></tr>
               <tr><td>Drag the bulb to move the light.</td><td className="m-quiet">Unleash the power of real-time lighting.</td></tr>
             </tbody>
           </table>

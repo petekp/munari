@@ -13,10 +13,10 @@ import type { DiagramKind } from './whyData'
 
 const HANDOFF_STEPS = [
   'Frame 0 · Resting in page flow',
-  'Frame 1 · inScene = true (WebGPU pipeline compiling)',
-  'Frame 2 · Texture uploaded, off-screen pass running',
-  'Frame 3 · First color-writing screen draw lands',
-  'Frame 4 · Settled in lit 3D',
+  'Frame 1 · inScene = true, shader compiling',
+  'Frame 2 · Texture uploaded, nothing on screen yet',
+  'Frame 3 · First frame of the scene on screen',
+  'Frame 4 · Settled in 3D',
 ] as const
 
 function HandoffTimelineDiagram() {
@@ -39,14 +39,14 @@ function HandoffTimelineDiagram() {
       <div className="why-compare-boxes">
         <div className="why-box">
           <div className="why-box-head">
-            <span className="m-label">DIY React toggle + appendChild</span>
-            <Tag>{preparing ? '0 px drawn' : lit ? 'State lost' : 'Page DOM'}</Tag>
+            <span className="m-label">React toggle and appendChild</span>
+            <Tag>{preparing ? 'Nothing drawn' : lit ? 'State lost' : 'On the page'}</Tag>
           </div>
           <div className="why-stage-canvas" data-blank={preparing || undefined}>
             {preparing ? (
               <div className="why-blank-flash">
                 <b className="m-label">Blank flash</b>
-                <span className="m-small m-quiet">DOM hidden before async shader compile finished</span>
+                <span className="m-small m-quiet">The HTML was hidden before the shader compiled</span>
               </div>
             ) : (
               <div className="why-mock-card" data-lit={lit || undefined}>
@@ -65,7 +65,7 @@ function HandoffTimelineDiagram() {
         <div className="why-box">
           <div className="why-box-head">
             <span className="m-label">Munari &lt;Surface&gt;</span>
-            <Tag>{lit ? 'Lit 3D · state intact' : 'Page holds pixels'}</Tag>
+            <Tag>{lit ? 'In 3D · state kept' : 'On the page'}</Tag>
           </div>
           <div className="why-stage-canvas">
             <div className="why-mock-card" data-lit={lit || undefined}>
@@ -75,7 +75,7 @@ function HandoffTimelineDiagram() {
               </div>
               <div className="why-mock-scroll m-readout">
                 {preparing
-                  ? 'GPU warming behind page · caret [0..9] · scrollTop: 120 px'
+                  ? 'Shader compiling · input [0..9] · scrollTop: 120 px'
                   : 'activeElement: input [0..9] · scrollTop: 120 px'}
               </div>
             </div>
@@ -86,7 +86,7 @@ function HandoffTimelineDiagram() {
   )
 }
 
-const WAVE_ROWS = ['M-101  Pointer relay twin', 'M-102  Idle-zero demand loop', 'M-103  Premultiplied sRGB', 'M-104  Anchor frame lock', 'M-105  Hysteresis resize', 'M-106  WebKit font cache'] as const
+const WAVE_ROWS = ['M-101  Hover on bent rows', 'M-102  Stop drawing at rest', 'M-103  Clean text edges', 'M-104  Anchor positions', 'M-105  Resize without blanks', 'M-106  Safari fonts'] as const
 
 function CurvedHitTestDiagram() {
   const [bend, setBend] = useState(44)
@@ -108,10 +108,10 @@ function CurvedHitTestDiagram() {
     <div className="why-specimen">
       <div className="why-specimen-controls">
         <div className="why-slider-wrap">
-          <Slider label="Mesh wave bend" min={0} max={56} step={4} unit="px" value={bend} onChange={setBend} />
+          <Slider label="Bend" min={0} max={56} step={4} unit="px" value={bend} onChange={setBend} />
         </div>
         <Status status={bend === 0 ? 'live' : 'fallback'}>
-          {bend === 0 ? 'Route: native (matrix3d, isTrusted: true)' : 'Route: relay (UV raycast + [data-hover])'}
+          {bend === 0 ? 'Flat: the browser finds the row' : 'Bent: Munari finds the row'}
         </Status>
       </div>
 
@@ -120,7 +120,7 @@ function CurvedHitTestDiagram() {
           className="why-wave-svg"
           viewBox="0 0 420 196"
           role="img"
-          aria-label="Curved mesh hit-test comparison. Move pointer across rows to compare flat hit box against deformed vertex raycast."
+          aria-label="Six rows on a bent mesh. Move the pointer across them to see which row a flat hit area picks and which row Munari picks."
           onMouseMove={onMoveSvg}
         >
           {WAVE_ROWS.map((label, idx) => {
@@ -167,18 +167,18 @@ function CurvedHitTestDiagram() {
 
         <dl className="why-readout-list m-ui">
           <div>
-            <dt className="m-small m-quiet">Pointer target on bent pixels</dt>
+            <dt className="m-small m-quiet">Row under the pointer</dt>
             <dd className="m-readout">{WAVE_ROWS[cursorRow]}</dd>
           </div>
           <div>
-            <dt className="m-small m-quiet">DIY vertex-shader hit (flat plane)</dt>
+            <dt className="m-small m-quiet">Bent in a vertex shader</dt>
             <dd className="m-readout">
-              {missPx === 0 ? '0 px error (plane is flat)' : `Off by ${missPx} px · hits ${WAVE_ROWS[flatHitRow]?.slice(0, 5)}`}
+              {missPx === 0 ? 'Right row, because the mesh is flat' : `Off by ${missPx} px · hits ${WAVE_ROWS[flatHitRow]?.slice(0, 5)}`}
             </dd>
           </div>
           <div>
-            <dt className="m-small m-quiet">Munari deformSurfaceGeometry</dt>
-            <dd className="m-readout">0 px error · hits {WAVE_ROWS[cursorRow]?.slice(0, 5)}</dd>
+            <dt className="m-small m-quiet">Bent with deformSurfaceGeometry</dt>
+            <dd className="m-readout">Hits {WAVE_ROWS[cursorRow]?.slice(0, 5)}</dd>
           </div>
         </dl>
       </div>
@@ -202,7 +202,7 @@ function AnchorSyncDiagram() {
     <div className="why-specimen">
       <div className="why-specimen-controls">
         <div className="why-slider-wrap">
-          <Slider label="Scrub responsive width" min={220} max={400} step={12} unit="px" value={width} onChange={setWidth} />
+          <Slider label="Panel width" min={220} max={400} step={12} unit="px" value={width} onChange={setWidth} />
         </div>
         <Toggle label="premultipliedOutput" checked={premult} onChange={setPremult} />
       </div>
@@ -210,8 +210,8 @@ function AnchorSyncDiagram() {
       <div className="why-compare-boxes">
         <div className="why-box">
           <div className="why-box-head">
-            <span className="m-label">DIY getBoundingClientRect + stock material</span>
-            <Tag>{drift > 0 ? `Bezel leads by ${drift} px` : 'Dark alpha halo'}</Tag>
+            <span className="m-label">getBoundingClientRect and a stock material</span>
+            <Tag>{drift > 0 ? `Bezel leads by ${drift} px` : 'Dark edges'}</Tag>
           </div>
           <div className="why-anchor-stage">
             <div className="why-anchor-panel" style={{ width: `${Math.round((uploadedWidth / 400) * 100)}%` }}>
@@ -223,8 +223,8 @@ function AnchorSyncDiagram() {
 
         <div className="why-box">
           <div className="why-box-head">
-            <span className="m-label">Munari &lt;Surface.Anchor&gt; + premultipliedOutput</span>
-            <Tag>0 px drift · 0/255 sRGB</Tag>
+            <span className="m-label">&lt;Surface.Anchor&gt; and premultipliedOutput</span>
+            <Tag>No drift</Tag>
           </div>
           <div className="why-anchor-stage">
             <div className="why-anchor-panel" style={{ width: `${Math.round((uploadedWidth / 400) * 100)}%` }}>
@@ -252,15 +252,15 @@ function ResizeFilmstripDiagram() {
         <div className="why-slider-wrap">
           <Slider label="Camera distance" min={1.5} max={5.5} step={0.5} unit="m" value={distance} onChange={setDistance} />
         </div>
-        <Tag>Active LOD tier: {lodTier}</Tag>
-        <Tag>At rest: 0 fps · 0 paints/s</Tag>
+        <Tag>Capture resolution: {lodTier}</Tag>
+        <Tag>At rest: no frames</Tag>
       </div>
 
       <div className="why-filmstrips">
         <div className="why-film-row">
           <div className="why-film-meta">
-            <span className="m-label">DIY canvas.width resize per frame</span>
-            <span className="m-readout m-quiet">2 / 40 frames painted · 38 blank · 120 fps idle</span>
+            <span className="m-label">canvas.width set on every frame</span>
+            <span className="m-readout m-quiet">2 of 40 frames painted</span>
           </div>
           <div className="why-film-cells" role="img" aria-label="38 of 40 frames blank when resizing canvas.width every frame">
             {RESIZE_FRAMES.map((i) => (
@@ -271,10 +271,10 @@ function ResizeFilmstripDiagram() {
 
         <div className="why-film-row">
           <div className="why-film-meta">
-            <span className="m-label">Munari hysteresis band + frameloop=&quot;demand&quot;</span>
-            <span className="m-readout m-quiet">40 / 40 frames painted · 4 store cuts · 0 fps idle</span>
+            <span className="m-label">Munari</span>
+            <span className="m-readout m-quiet">Every frame painted · blue: canvas resized</span>
           </div>
-          <div className="why-film-cells" role="img" aria-label="All 40 frames painted with 4 backing-store cuts across the resize">
+          <div className="why-film-cells" role="img" aria-label="All 40 frames painted across the resize">
             {RESIZE_FRAMES.map((i) => (
               <span
                 key={i}
@@ -303,20 +303,20 @@ function ElementCaptureDiagram() {
     <div className="why-specimen">
       <div className="why-specimen-controls">
         <div className="why-slider-wrap">
-          <Slider label="3D glass band position" min={12} max={88} step={2} unit="%" value={lensX} onChange={setLensX} />
+          <Slider label="Glass position" min={12} max={88} step={2} unit="%" value={lensX} onChange={setLensX} />
         </div>
-        <Tag>Selected chars: {selectedChars}</Tag>
-        <Tag>React re-renders: 0</Tag>
+        <Tag>Selected characters: {selectedChars}</Tag>
+        <Tag>New capture: no React render</Tag>
       </div>
 
       <div className="why-lens-demo" onMouseUp={readSelection} onKeyUp={readSelection}>
         <p className="m-body">
-          Drag across any words in this native paragraph to select them, then slide the glass band. With{' '}
-          <code className="m-code">useElementCapture()</code>, the article never enters a canvas: scrolling and text
-          selection stay native while the shader samples a mirrored GPU texture in <code className="m-code">useFrame</code>.
+          Select any words in this paragraph, then slide the glass. With{' '}
+          <code className="m-code">useElementCapture()</code>, an article stays in the page. You scroll
+          and select it as usual, and the shader reads a texture of it in <code className="m-code">useFrame</code>.
         </p>
         <div className="why-lens-band" style={{ left: `${lensX}%` }} aria-hidden>
-          <span>1.33x TSL sample</span>
+          <span>1.33x</span>
         </div>
       </div>
     </div>
@@ -332,23 +332,23 @@ function EngineMetricsDiagram() {
           <Status status="live">Chrome 157+</Status>
         </div>
         <dl className="why-metrics m-ui">
-          <div><dt className="m-quiet">Input to texture (dpr 2)</dt><dd className="m-readout">12 ms</dd></div>
-          <div><dt className="m-quiet">Text caret &amp; selection</dt><dd className="m-readout">Painted live</dd></div>
-          <div><dt className="m-quiet">Sub-pixel CSS borders</dt><dd className="m-readout">Exact</dd></div>
-          <div><dt className="m-quiet">Pointer route &quot;auto&quot;</dt><dd className="m-readout">Native matrix3d</dd></div>
+          <div><dt className="m-quiet">Typing to texture (Knobs panel, pixel ratio 2)</dt><dd className="m-readout">12 ms</dd></div>
+          <div><dt className="m-quiet">Caret and selection</dt><dd className="m-readout">The browser’s own</dd></div>
+          <div><dt className="m-quiet">Fractional borders</dt><dd className="m-readout">Exact</dd></div>
+          <div><dt className="m-quiet">Clicks on a flat Surface</dt><dd className="m-readout">The browser’s own</dd></div>
         </dl>
       </div>
 
       <div className="why-box">
         <div className="why-box-head">
-          <span className="m-label">snapDOM fallback</span>
+          <span className="m-label">snapDOM (you turn it on)</span>
           <Status status="fallback">Safari · Firefox · iOS</Status>
         </div>
         <dl className="why-metrics m-ui">
-          <div><dt className="m-quiet">Quiet input to texture</dt><dd className="m-readout">37 ms</dd></div>
-          <div><dt className="m-quiet">Safari font pass (cached)</dt><dd className="m-readout">14 ms (was 137 ms)</dd></div>
-          <div><dt className="m-quiet">Live animation cap</dt><dd className="m-readout">~4 fps</dd></div>
-          <div><dt className="m-quiet">Pointer route</dt><dd className="m-readout">UV relay</dd></div>
+          <div><dt className="m-quiet">Typing to texture (Knobs panel, pixel ratio 2)</dt><dd className="m-readout">37 ms</dd></div>
+          <div><dt className="m-quiet">Caret and selection</dt><dd className="m-readout">Drawn by Munari</dd></div>
+          <div><dt className="m-quiet">Fractional borders</dt><dd className="m-readout">Whole pixels</dd></div>
+          <div><dt className="m-quiet">Clicks on a flat Surface</dt><dd className="m-readout">Sent by Munari</dd></div>
         </dl>
       </div>
     </div>

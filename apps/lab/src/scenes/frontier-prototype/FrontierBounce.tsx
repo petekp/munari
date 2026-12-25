@@ -80,7 +80,7 @@ export function FrontierBounce() {
   const [finish, setFinish] = useState<BounceFinishId>('satin')
   const [boosted, setBoosted] = useState(false)
   const [synthHueId, setSynthHueId] = useState<SynthHueId>('cyan')
-  const [synthNote, setSynthNote] = useState('Live DOM illuminates adjacent chrome')
+  const [synthNote, setSynthNote] = useState('Live HTML lights the glass beside it')
   const [gaps, setGaps] = useState<BounceSeamGaps>({ leftPx: 88, topPx: 68, rightPx: 88 })
   const [emitterDims, setEmitterDims] = useState<readonly [number, number]>([516, 360])
 
@@ -385,7 +385,7 @@ export function FrontierBounce() {
                 ref={emitterWrapRef}
                 tabIndex={0}
                 role="group"
-                aria-label="Draggable light emitter specimen. Use arrow keys to move toward glass panes, Home or 0 to center"
+                aria-label="Draggable light source. Use arrow keys to move it toward the glass panes, Home or 0 to center it"
                 className={`fb-emitter-card${painting ? ' fb-emitter-card--painting' : ''}`}
                 style={painting ? { aspectRatio: String(painting.aspect) } : undefined}
                 onDoubleClick={() => snapPose('center')}

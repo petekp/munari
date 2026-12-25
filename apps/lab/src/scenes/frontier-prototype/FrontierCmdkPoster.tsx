@@ -51,28 +51,28 @@ export function FrontierCmdkPoster({
             Refractive glass over a live document.
           </h2>
           <p className="cmdk-editorial-sub">
-            Slide the command palette across the color blocks above. Its 16 px convex crystal
-            meniscus bends and disperses the page in CSS-pixel Snell space while its frosted
-            well diffuses high-frequency ink via hardware trilinear mipmaps.
+            Slide the command palette across the color blocks above. Its curved rim bends the
+            page and splits its colors, and its frosted center blurs the text behind it, so
+            the commands stay easy to read.
           </p>
         </div>
 
         <div className="cmdk-editorial-cols">
           <section className="cmdk-editorial-col">
-            <h3>Meniscus &amp; Borrowed Edge</h3>
+            <h3>The rim</h3>
             <p>
-              Real optical glass has no white sticker outline. Near the perimeter, grazing
-              Fresnel reflections borrow the exact hue of whatever stands beside the rim while
-              transmitted light concentrates into a 1.5 px piped hairline.
+              The glass has no drawn outline. Near its edge, it reflects the colors of whatever
+              stands beside it, and the light that passes through gathers into a thin bright
+              line.
             </p>
           </section>
 
           <section className="cmdk-editorial-col">
-            <h3>Native Page Underneath</h3>
+            <h3>The page underneath</h3>
             <p>
-              Everything in this folio remains ordinary selectable HTML. Drag to highlight
-              these sentences, scroll the sheet, or press Enter in the palette to append live
-              notes directly underneath the lens.
+              Everything on this page is ordinary HTML. Select these sentences, scroll the sheet,
+              or choose “Add a note to the page below” in the palette to put a note under the
+              lens.
             </p>
           </section>
         </div>

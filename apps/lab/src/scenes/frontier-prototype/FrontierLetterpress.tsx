@@ -250,14 +250,14 @@ export function FrontierLetterpress() {
               </h2>
 
               <p className="frontier-press-body">
-                Click the stamped headline above to type directly into 24k gold foil, or drag across this paragraph to
-                test real browser selection and copy. A two-scale Sobel heightfield indents surrounding cotton fibers
-                while keeping body copy in dense, high-contrast carbon ink.
+                Click the stamped headline above to type in gold foil, or drag across this paragraph to select and copy
+                it. The shader presses the headline into the paper and leaves this text in plain dark ink, so it stays
+                easy to read.
               </p>
 
               <div className="frontier-press-foot frontier-foil-zone">
                 <span>Bruno Munari · Edition 014 / 100</span>
-                <span>In-place DOM · 0 fps when still</span>
+                <span>Live HTML · No frames at rest</span>
               </div>
             </div>
           </div>
@@ -282,7 +282,7 @@ export function FrontierLetterpress() {
         )}
 
         <div className="frontier-press-hint m-small">
-          <Tag>Click headline to edit live · Drag across prose to test native selection · Move cursor to sweep light</Tag>
+          <Tag>Click the headline to edit it · Drag across the text to select it · Move the pointer to move the light</Tag>
         </div>
       </div>
     </div>

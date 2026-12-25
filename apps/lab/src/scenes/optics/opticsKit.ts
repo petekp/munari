@@ -110,7 +110,7 @@ export const KIT: readonly Instrument[] = [
   {
     id: 'scope',
     name: 'paint scope',
-    claim: 'reads the paint ledger, and disturbs nothing',
+    claim: 'shows how often each part repaints, without causing repaints',
     aperture: 100,
     // Flat, so the cap bound does not apply and the height is free; this one
     // parks between the other two so the rail does not read as an accident.

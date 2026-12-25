@@ -311,7 +311,7 @@ const ROWS: Array<[string, string, string]> = [
 export function Ledger() {
   return (
     <div className="opt-ledger">
-      <h3>Measured on this bench</h3>
+      <h3>Measured in an earlier optics prototype</h3>
       <p className="opt-ledger-sub">Chrome 150 · dpr 1 · CanvasDrawElement</p>
       <table>
         <thead>

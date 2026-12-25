@@ -340,7 +340,7 @@ export function FrontierCmdk() {
       } else if (cmd.id === 'insert-note') {
         setNotes((prev) => [
           ...prev.slice(-2),
-          `Note #${prev.length + 1} appended to native DOM — refracted live at 0 fps idle.`,
+          `Note ${prev.length + 1}, added to the HTML under the glass.`,
         ])
         refreshBg()
       }

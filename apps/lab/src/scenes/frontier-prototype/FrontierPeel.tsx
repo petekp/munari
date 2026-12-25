@@ -368,7 +368,7 @@ export function FrontierPeel() {
               </pre>
 
               <p className="frontier-peel-back-note">
-                Live DOM backplate · Click <b>Step dB</b> or <b>Copy JSX</b> right through the peeled corner.
+                Live HTML · Click <b>Step dB</b> or <b>Copy JSX</b> through the peeled corner.
               </p>
             </div>
           </div>
@@ -450,7 +450,7 @@ export function FrontierPeel() {
                     </div>
 
                     <div className="frontier-peel-field">
-                      <span className="m-label">Anodized bus</span>
+                      <span className="m-label">Accent color</span>
                       <div className="frontier-peel-accents" role="group" aria-label="Accent color">
                         {(['cobalt', 'coral', 'emerald'] as const).map((key) => (
                           <button

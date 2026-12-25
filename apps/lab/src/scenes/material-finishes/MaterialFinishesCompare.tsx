@@ -41,7 +41,7 @@ export function MaterialFinishesCompare({ family, onReady }: { readonly family: 
           ))}
         </nav>
         <p className="mf-compare-note">
-          {text === 'lit' ? 'Lit text' : 'Unlit text'} under the {light} rig. Each frame is live: drag its light, or open it full size.
+          {text === 'lit' ? 'Lit text' : 'Unlit text'} under the {light} light. Each frame is live: drag its light, or open it full size.
         </p>
       </header>
       <div className="mf-compare-grid">

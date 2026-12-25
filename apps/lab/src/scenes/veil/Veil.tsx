@@ -52,15 +52,13 @@ function VeilSheet() {
           own tests; the shader is its twin.
         </p>
         <p>
-          The part worth noticing is what did not change. This page is still a
-          page. The text under the veil can be selected, the links can be
-          clicked, and scrolling is the browser's own scrolling — the blur
-          band never takes a pointer event. Scrolling does not even repaint
-          the capture: the texture is the whole article, and the band just
-          shifts where it reads.
+          This page is still a page. You can select the text under the veil, and
+          scrolling is the browser's own. The blur band never takes a pointer
+          event. Scrolling does not repaint the capture, because the texture
+          holds the whole article and the band only shifts where it reads.
         </p>
         <div className="veil-specimen">
-          <h3>specimen — hairlines and figures</h3>
+          <h3>specimen: hairlines and figures</h3>
           <table>
             <tbody>
               <tr>
@@ -93,17 +91,14 @@ function VeilSheet() {
           the band.
         </p>
         <p>
-          Apple has shipped this gradient for years — the notification shade,
-          the now-playing screen, the dock's shelf all dissolve their content
-          progressively rather than behind one flat pane. That whole family of
-          material behavior was native-only. The point of this scene is that
-          the ingredient it needed was never the shader; it was a way to hand
-          a shader the page's own paint and keep the page alive underneath.
+          Apple has shipped this gradient for years. The notification shade, the
+          now-playing screen and the dock's shelf all dissolve their content
+          progressively. On the web, what was missing was a way to hand a
+          shader the page's own paint and keep the page working underneath.
         </p>
         <p>
-          The last lines of this article will spend the longest inside the
-          veil, which is the point at which a demo becomes furniture: read to
-          the end, and the end arrives through the blur.
+          The last lines of this article spend the longest inside the veil. Read
+          to the end, and the end arrives through the blur.
         </p>
       </article>
     </div>

@@ -78,8 +78,8 @@ try {
         assert.deepEqual(states,[null,'true','true','true',null])
         result={states}
       } else {
-        await page.waitForSelector('input[aria-label="crossing position"]')
-        await setRange(page,'input[aria-label="crossing position"]',.5)
+        await page.waitForSelector('input[aria-label="transition progress"]')
+        await setRange(page,'input[aria-label="transition progress"]',.5)
         await page.waitForFunction(()=>{const rig=window.__inkFieldProof?.rig;return rig&&rig.fieldPass.source.value!==rig.target.texture})
         await page.evaluate(()=>document.fonts.ready)
         await afterRootFrame(page)

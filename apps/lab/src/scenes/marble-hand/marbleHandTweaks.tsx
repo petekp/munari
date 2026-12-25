@@ -195,9 +195,9 @@ export function MarbleHandTweaks({
         <>
           {!ready ? (
             unavailable ? (
-              <Notice title="Preview unavailable." kind="error">Reload to try again. The native page still works.</Notice>
+              <Notice title="Preview unavailable." kind="error">Reload to try again. The page still works without the hand.</Notice>
             ) : (
-              <Notice title="Hand loading.">The native page and browser pointer are ready.</Notice>
+              <Notice title="Hand loading.">You can use the page while the hand loads.</Notice>
             )
           ) : null}
           <section className="mh-background-controls" aria-label="Background controls">

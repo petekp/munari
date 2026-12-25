@@ -134,7 +134,7 @@ export function ExplodeHud() {
         <div className="paint-specimen">munari</div>
       </div>
       <p className="specimen-caption">
-        live element — never cloned out of the page, never restyled
+        live element; the plates are restyled copies of it
       </p>
       <dl className="specimen-facts">
         <div>
@@ -146,7 +146,7 @@ export function ExplodeHud() {
           <dd>{plates.length || '—'}</dd>
         </div>
         <div>
-          <dt>bleed</dt>
+          <dt>paint overflow</dt>
           <dd>{subject ? `${measureBleed(subject)}px` : '—'}</dd>
         </div>
       </dl>

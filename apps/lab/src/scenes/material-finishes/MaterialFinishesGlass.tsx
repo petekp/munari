@@ -102,7 +102,7 @@ function Backdrop({ canvasId, inScene }: { readonly canvasId: string; readonly i
         <span className="mfg-disc mfg-disc--b" />
         <span className="mfg-disc mfg-disc--c" />
         <p className="mfg-poster mfg-poster--a">HTML, 3D, and Shaders, Unified.</p>
-        <p className="mfg-poster mfg-poster--b">Retained text keeps its focus and its input.</p>
+        <p className="mfg-poster mfg-poster--b">Text keeps its focus and its input.</p>
         <p className="mfg-poster mfg-poster--c">0123456789 — ABCDEFGHIJKLM</p>
       </div>
     </Surface>

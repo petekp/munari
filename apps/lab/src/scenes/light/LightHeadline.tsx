@@ -17,7 +17,7 @@ export function LightHeadline({ mastheadRef, headingRef, lineRefs, lightHeight, 
       <div className="light-masthead-details">
         <p className="light-masthead-copy">
           {degraded
-            ? 'The headline is selectable HTML. The lamp could not start in this browser, so the page shows without its light.'
+            ? 'The headline is selectable HTML. The lamp did not start, so the page shows without its light.'
             : 'The headline is selectable HTML. A lamp above the page casts its shadows, and the bulb’s glass bends the live page behind it.'}
         </p>
         {!degraded && (

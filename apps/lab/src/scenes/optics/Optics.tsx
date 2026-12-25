@@ -1016,11 +1016,11 @@ export function OpticsApp() {
               <dd>{reading.range ? `${reading.range[0].toFixed(2)}–${reading.range[1].toFixed(2)}×` : '—'}</dd>
             </>
           ) : null}
-          <dt>reading</dt>
+          <dt>area read</dt>
           <dd>{reading ? `${Math.round(reading.span)} px` : '—'}</dd>
           <dt>page scale</dt>
           <dd data-warn={scale < 0.999 ? '' : undefined}>{scale.toFixed(2)}×</dd>
-          <dt>pinned</dt>
+          <dt>sharpened</dt>
           <dd>
             {inst && pinning && reading
               ? `${pinnedCount}/${SPECIMENS.length} at ${reading.tier}×`
@@ -1038,7 +1038,7 @@ export function OpticsApp() {
           <span>
             re-raster under the glass
             <small>
-              off, the glass magnifies a 1× raster — the same optics over a screenshot.
+              off, the glass magnifies a 1× picture of the page.
             </small>
           </span>
         </label>
@@ -1046,8 +1046,8 @@ export function OpticsApp() {
 
       {showChrome && (
         <div className="opt-footer">
-          take a piece of glass off the rack · drag the rim to move it, twist the knurled collar to
-          change its power · the free sheet resizes by its corners, and sets its power on the track
+          take a piece of glass off the rail · drag the rim to move it, twist the knurled collar to
+          set its power or time window · the free sheet resizes by its corners, and sets its power on the track
           along its bottom edge · the calculator still works through the glass · drop it back in its
           cradle, or press esc
         </div>

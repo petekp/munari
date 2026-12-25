@@ -93,6 +93,7 @@ function Pad({ parked }: { parked: boolean }) {
                 type="button"
                 className="crystal-key"
                 data-key={ch === ' ' ? 'SPACE' : ch}
+                aria-label={ch === ' ' ? 'Space' : ch === '⌫' ? 'Backspace' : undefined}
                 style={{ width: KEY_PX, height: KEY_PX }}
                 onClick={() => press(ch === ' ' ? ' ' : ch)}
               >
@@ -306,12 +307,12 @@ export function CrystalApp() {
         <h2>crystal</h2>
         <p>
           The pointer is a solid lump of cut glass floating over the page, and
-          the page under it is still a page — the clock runs, the keys take
+          the page under it is still a page. The clock runs, the keys take
           clicks, and the glass casts a shadow and a caustic onto both. What
           you see through the arrow has been displaced by up to 180 pixels, so
           where you click and where you look are two different places.
-          Munari&rsquo;s relay is handed the same ray the shader drew with,
-          which is what makes the key under the tip the key that answers.
+          This demo bends your click the same way the glass bends what you
+          see, so the key you see under the tip is the key that answers.
         </p>
         <label className="crystal-switch">
           <input
@@ -320,7 +321,7 @@ export function CrystalApp() {
             checked={corrected}
             onChange={(e) => setCorrected(e.target.checked)}
           />
-          <span>click follows the eye</span>
+          <span>click what you see through the glass</span>
         </label>
       </div>
 

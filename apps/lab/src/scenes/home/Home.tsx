@@ -82,16 +82,16 @@ export function HomeApp({ onReady }: HomeProps) {
           <h2 id="home-facts-title">What it does</h2>
           <dl>
             <div>
-              <dt>Crosses CSS’s flat-box limits</dt>
-              <dd>Cast shared scene light across separate components, refract live text through glass, or bend and curl interactive forms with WebGPU shaders.</dd>
+              <dt>Light, glass and curves on HTML</dt>
+              <dd>Light separate components from one source, refract live text through glass, or bend and curl a form with WebGPU shaders.</dd>
             </div>
             <div>
               <dt>Keeps the real DOM working</dt>
-              <dd>Clicks, typing, focus, scroll, and text selection reach the live React elements—even across curved or lit geometry.</dd>
+              <dd>Clicks, typing, focus, scrolling and text selection reach the live React elements, on curved and lit geometry too.</dd>
             </div>
             <div>
-              <dt>Promotes on demand, sleeps at 0 fps</dt>
-              <dd>Components stay in ordinary page layout, enter 3D without blank frames or lost state, and drop to 0 fps at rest across Chrome, Safari, and Firefox.</dd>
+              <dt>Draws only when something changes</dt>
+              <dd>Components stay in the page layout, enter 3D without a blank frame or lost state, and stop drawing at rest.</dd>
             </div>
           </dl>
         </section>
@@ -100,8 +100,8 @@ export function HomeApp({ onReady }: HomeProps) {
           <h2 id="home-start-title">Get started</h2>
           <CopyLine text={INSTALL_SNIPPET} />
           <p>
-            Follow <a href={GUIDE_URL} target="_blank" rel="noreferrer">the guide</a> to put your first component in a scene, or read <a href={sceneUrl('why')}>Why Munari</a> for how selective DOM promotion works.
-            Chrome 157 and later draw live elements directly with <a href={BROWSER_GUIDE} target="_blank" rel="noreferrer">HTML-in-canvas</a>; Safari, Firefox, and iOS run the same components through snapDOM.
+            Follow <a href={GUIDE_URL} target="_blank" rel="noreferrer">the guide</a> to put your first component in a scene, or read <a href={sceneUrl('why')}>Why Munari</a> for how it compares with CSS and full-canvas WebGL.
+            Chrome 157 and later draw live elements directly with <a href={BROWSER_GUIDE} target="_blank" rel="noreferrer">HTML-in-canvas</a>. Safari, Firefox and iOS run the same components once you turn snapDOM on.
           </p>
         </section>
       </main>

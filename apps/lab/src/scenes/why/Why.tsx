@@ -1,4 +1,4 @@
-// Why Munari page — interactive visual walkthrough of selective DOM promotion and Munari's guarantees.
+// Why Munari page — a walkthrough of what Munari does, beside what breaks when you build it yourself.
 //
 // The law: every claim pairs an interactive specimen showing what breaks in
 // DIY code with an on-demand live lab demo and the minimal JSX that implements it.
@@ -47,7 +47,7 @@ function BrowserEnvironmentBar() {
     <div className="why-live-env m-ui" aria-label="Detected browser capabilities">
       <CaptureEngineStatus />
       <Tag>HTML-in-canvas: {hasNativeCanvas ? 'enabled' : 'absent'}</Tag>
-      <Tag>Element.moveBefore: {hasMoveBefore ? 'supported' : 'insertBefore restore'}</Tag>
+      <Tag>Element.moveBefore: {hasMoveBefore ? 'supported' : 'missing'}</Tag>
       <Tag>Renderer: {hasWebGpu ? 'WebGPU' : 'WebGL 2'}</Tag>
     </div>
   )
@@ -73,7 +73,7 @@ function DecisionGrid({ cards }: { readonly cards: readonly DecisionCard[] }) {
 function ParadigmSection() {
   return (
     <section id="paradigm" className="m-section" aria-labelledby="paradigm-heading">
-      <h2 id="paradigm-heading">Selective DOM promotion</h2>
+      <h2 id="paradigm-heading">HTML first, 3D where you need it</h2>
       <div className="why-paradigm-body">
         <DecisionGrid cards={PARADIGM_CARDS} />
 
@@ -210,7 +210,7 @@ function WalkthroughSection({
               tabIndex={tab === 'diagram' ? 0 : -1}
               onClick={() => setTab('diagram')}
             >
-              Interactive specimen
+              Diagram
             </button>
             <button
               ref={codeTabRef}
@@ -222,7 +222,7 @@ function WalkthroughSection({
               tabIndex={tab === 'code' ? 0 : -1}
               onClick={() => setTab('code')}
             >
-              JSX snippet
+              Code
             </button>
           </div>
 
@@ -290,13 +290,13 @@ export function WhyApp({ onReady }: WhyProps) {
           <h1 className="m-display">Why Munari</h1>
           <p className="m-lead">
             Native-grade lighting, optics, and physical motion on real DOM components—without turning your website
-            into a full-canvas app. Your page stays ordinary HTML; Munari promotes only the components or transitions
-            that cross CSS&rsquo;s limits. It is additive. You build each component once in HTML and CSS, and it stays plain HTML wherever effects can&rsquo;t run.
+            into a full-canvas app. Your page stays ordinary HTML, and Munari draws only the components you choose.
+            You build each component once in HTML and CSS, and it stays plain HTML wherever effects can&rsquo;t run.
           </p>
           <BrowserEnvironmentBar />
           <nav aria-label="Contents" className="why-contents m-ui">
             <a className="m-link m-link--nav" href="#paradigm">
-              Selective promotion
+              HTML first
             </a>
             <a className="m-link m-link--nav" href="#unlocks">
               What it unlocks
@@ -337,7 +337,7 @@ export function WhyApp({ onReady }: WhyProps) {
         ))}
 
         <section id="tradeoffs" className="m-section" aria-labelledby="tradeoffs-heading">
-          <h2 id="tradeoffs-heading">Trade-offs &amp; limits</h2>
+          <h2 id="tradeoffs-heading">Trade-offs</h2>
           <div className="why-tradeoffs">
             {TRADEOFFS.map((entry) => (
               <div key={entry.title} className="why-tradeoff">
@@ -353,13 +353,13 @@ export function WhyApp({ onReady }: WhyProps) {
           <div tabIndex={0} role="region" aria-labelledby="compare-heading" className="why-table-wrap">
             <table className="why-table m-ui">
               <caption className="sr-only">
-                Comparison of CSS 3D and Drei Html, DIY HTML-in-canvas, and Munari
+                Comparison of CSS 3D and Drei Html, raw HTML-in-canvas, and Munari
               </caption>
               <thead>
                 <tr>
                   <th scope="col">Requirement</th>
                   <th scope="col">CSS 3D / Drei &lt;Html&gt;</th>
-                  <th scope="col">DIY html-in-canvas</th>
+                  <th scope="col">Raw HTML-in-canvas</th>
                   <th scope="col">Munari</th>
                 </tr>
               </thead>
@@ -382,8 +382,8 @@ export function WhyApp({ onReady }: WhyProps) {
           <div className="why-start">
             <CopyBlock text={INSTALL_SNIPPET} />
             <p className="m-ui m-quiet">
-              Pin <code className="m-code">three</code> with <code className="m-code">--save-exact</code> so npm
-              keeps the validated <code className="m-code">0.186.x</code> WebGPU range. Read the{' '}
+              Pin <code className="m-code">three</code> with <code className="m-code">--save-exact</code>, because Munari
+              needs <code className="m-code">0.186.x</code>. Read the{' '}
               <a className="m-link" href={GUIDE_URL} target="_blank" rel="noreferrer">
                 setup guide
               </a>{' '}

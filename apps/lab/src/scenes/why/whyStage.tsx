@@ -156,7 +156,7 @@ export function WhyLiveStage({
       <Ruler />
       {relatedScenes.length > 0 && (
         <div className="why-related m-small m-quiet">
-          <span>More scenes for this capability:</span>
+          <span>More scenes like this:</span>
           {relatedScenes.map((scene) => (
             <a key={scene.id} className="m-link" href={sceneUrl(scene.id)}>
               {scene.label}

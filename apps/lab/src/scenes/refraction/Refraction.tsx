@@ -324,12 +324,9 @@ export function RefractionApp() {
             Two documents, one sheet. A drop of glass spreads out of the
             leaving page&rsquo;s own ink, and the page you are arriving at is
             what you see inside it — bent at the meniscus, straight through
-            the middle. While the drop is open the arriving page is drawn
-            nowhere: no mesh, no DOM presenter, and the shader reads its
-            texture by handle. Land the crossing and it becomes ordinary DOM
-            you can select. Park the scrub anywhere in between and both
-            clocks keep running, because both captures are still live
-            layouts.
+            the middle. While the drop is open, the arriving page is visible
+            only inside it. When the transition finishes, it is ordinary HTML
+            you can select.
           </p>
           <div className="refraction-drive">
             <div className="refraction-row">
@@ -343,7 +340,7 @@ export function RefractionApp() {
                 value={t}
                 disabled={running}
                 onChange={(e) => onScrub(Number(e.target.value))}
-                aria-label="crossing position"
+                aria-label="transition progress"
               />
               <span className="refraction-readout">{t.toFixed(2)}</span>
             </div>

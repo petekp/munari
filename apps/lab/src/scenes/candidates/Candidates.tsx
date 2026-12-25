@@ -13,11 +13,11 @@ const CandidatesThreeBench = lazy(() =>
 )
 
 const CANDIDATES = [
-  { id: 'ripple', label: 'Ripple', blurb: 'a press, spent in the material' },
-  { id: 'billow', label: 'Billow', blurb: 'the same press, one button alone' },
+  { id: 'ripple', label: 'Ripple', blurb: 'a press that ripples through a control' },
+  { id: 'billow', label: 'Billow', blurb: 'the same press on one button' },
   { id: 'unroll', label: 'Unroll', blurb: 'a menu wound on a roll' },
   { id: 'dissolve', label: 'Dissolve', blurb: 'a card as its own pixels' },
-  { id: 'analyze', label: 'Analyze', blurb: 'what the reader is holding' },
+  { id: 'analyze', label: 'Analyze', blurb: 'the paragraph being read turns to glass' },
   { id: 'copy', label: 'Copy', blurb: 'the copy goes to the cursor' },
   { id: 'delete', label: 'Delete', blurb: 'melt, shatter, peel' },
 ] as const
