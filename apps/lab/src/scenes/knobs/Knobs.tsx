@@ -110,7 +110,7 @@ import {
   slabOcclusion,
 } from './knobsLaw'
 import { artClock } from './knobsArtClock'
-import { panelCommands, panelDrag, panelResize } from './knobsGestures'
+import { endPanelDrag, endPanelResize, panelCommands, panelDrag, panelResize } from './knobsGestures'
 import {
   type PanelMotion,
   type PanelViewportState,
@@ -767,6 +767,29 @@ function FaceShade({ rect }: { rect: RailRect }) {
   return <mesh name="knobs-face-shade" ref={attachShade} material={mat} position={[0, 0, 0.06]} raycast={noRaycast} />
 }
 
+/** The readout windows and dial rings, lit through one material. */
+function CaptureEmitters() {
+  // ONE material for every window and ring. They are identical — the same
+  // map, the same settings — and differ only in where they sample, which
+  // is geometry. Building one apiece cost a shader program per window on
+  // every width a drag passed through: 213 ms of compile per second of
+  // dragging, the largest single cost in the gesture (cap-probe34).
+  const material = useSharedCaptureMaterial(useSurfaceTexture())
+
+  // The emission dial. THREE.Color carries components past 1 without
+  // complaint, so >1 overdrives the authored paint and <1 dims it.
+  useFrame(() => {
+    material.color.setScalar(knobsTuning.lcdEmit)
+  })
+
+  return (
+    <>
+      <ReadoutWindows material={material} />
+      <DialRings material={material} />
+    </>
+  )
+}
+
 /**
  * The LCD windows, re-rendered as pure emitters. The captured face is lit
  * shaded content — every authored pixel multiplies the room's light — and a
@@ -781,21 +804,7 @@ function FaceShade({ rect }: { rect: RailRect }) {
  * consulted. Children of the Surface mesh, so they ride the rig's tilt and
  * read the capture through the package's own custom-material seam.
  */
-function ReadoutWindows() {
-  const texture = useSurfaceTexture()
-  // ONE material for every window. They are identical — the same map,
-  // the same settings — and differ only in where they sample, which is
-  // geometry. Building one apiece cost a shader program per window on
-  // every width a drag passed through: 213 ms of compile per second of
-  // dragging, the largest single cost in the gesture (cap-probe34).
-  const material = useSharedCaptureMaterial(texture)
-
-  // The emission dial. THREE.Color carries components past 1 without
-  // complaint, so >1 overdrives the authored paint and <1 dims it.
-  useFrame(() => {
-    material.color.setScalar(knobsTuning.lcdEmit)
-  })
-
+function ReadoutWindows({ material }: { material: THREE.Material }) {
   return (
     <>
       {KNOBS_ROTARY.map((def) => (
@@ -847,19 +856,7 @@ function ReadoutWindow({ name, anchor, material }: { name: string; anchor: strin
  * dial box: the notches sit at translateY(-29px) of a 66px dial in
  * knobs.css, i.e. from (w/2 - 9) to the dial's own edge.
  */
-function DialRings() {
-  const texture = useSurfaceTexture()
-  // Same two economies as the windows above, for the same measured
-  // reasons: one shared material, and an annulus cut once per diameter.
-  // A rotary is 66px on every panel width — hardware re-lays-out, it
-  // does not scale — so in practice this is cut once and then only
-  // ever re-aimed.
-  const material = useSharedCaptureMaterial(texture)
-
-  useFrame(() => {
-    material.color.setScalar(knobsTuning.lcdEmit)
-  })
-
+function DialRings({ material }: { material: THREE.Material }) {
   return (
     <>
       {KNOBS_ROTARY.map((def) => (
@@ -875,6 +872,9 @@ function DialRings() {
 function DialRing({ name, anchor, material }: { name: string; anchor: string; material: THREE.Material }) {
   const box = useSurfaceAnchorBox()
   const w = box?.cssWidth ?? 0
+  // Cut once per diameter. A rotary is 66px on every panel width —
+  // hardware re-lays-out, it does not scale — so in practice this is cut
+  // once and then only ever re-aimed.
   const geometry = useMemo(
     () => (w > 0 ? new THREE.RingGeometry(w / 2 - 9, w / 2 + 0.5, 48) : null),
     [w],
@@ -1046,8 +1046,7 @@ function PanelRig({
 
   useEffect(() => {
     const finishCarry = () => {
-      panelDrag.active = false
-      panelDrag.pointerId = null
+      endPanelDrag()
       motion.current.grab = null
     }
     kick.current = (dir: number) => {
@@ -1141,16 +1140,6 @@ function PanelRig({
       if (panelCommands.restore === restore) panelCommands.restore = null
     }
   }, [rect.worldX, rect.worldY, viewport])
-
-  // A resize re-berths a panel the user has not carried; settlePanel
-  // moves a carried one by the berth's shift.
-  useEffect(() => {
-    const m = motion.current
-    if (!m.carried) {
-      m.target.x = rect.worldX
-      m.target.y = rect.worldY
-    }
-  }, [rect])
 
   useCanvasFrame((_, dt) => {
     const m = motion.current
@@ -1383,8 +1372,7 @@ function PanelStage({
             <PanelSourceRoot onHost={onHost} />
             <LiveKnobsAnchorContext value={liveAnchors}>
               <PanelAnchorReport onAnchors={onAnchors} />
-              <ReadoutWindows />
-              <DialRings />
+              <CaptureEmitters />
               <FaceShade rect={rect} />
               <ReadoutLamps />
               {KNOBS_ROTARY.map((def) => (
@@ -1563,10 +1551,7 @@ export function KnobsApp() {
   const resizingNow = useRef<((on: boolean) => void) | null>(null)
 
   const finishResize = useCallback(() => {
-    panelResize.active = false
-    panelResize.pointerId = null
-    panelResize.startX = Number.NaN
-    panelResize.startW = 0
+    endPanelResize()
     resizingNow.current?.(false)
   }, [])
 

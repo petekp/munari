@@ -18,6 +18,11 @@ export interface PanelDrag {
  *  coordinates live on the panel — the very thing the gesture moves. */
 export const panelDrag: PanelDrag = { active: false, pointerId: null }
 
+export function endPanelDrag() {
+  panelDrag.active = false
+  panelDrag.pointerId = null
+}
+
 /** Live bag for the resize gesture, split the same way and for the same
  *  reason: the corner grip is captured DOM, and its coordinates live on
  *  the panel whose width the gesture is changing. The grip arms this and
@@ -38,6 +43,13 @@ export const panelResize: PanelResize = {
   pointerId: null,
   startX: Number.NaN,
   startW: 0,
+}
+
+export function endPanelResize() {
+  panelResize.active = false
+  panelResize.pointerId = null
+  panelResize.startX = Number.NaN
+  panelResize.startW = 0
 }
 
 /** Every command the scene lends to the DOM. Null means the scene is not

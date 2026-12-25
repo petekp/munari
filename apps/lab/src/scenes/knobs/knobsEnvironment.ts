@@ -179,23 +179,14 @@ export function projectViewportOutline(
 ): EnvPixel[] {
   const hw = viewportW / 2
   const hh = viewportH / 2
-  const corners: [number, number][] = [
-    [-hw, hh],
-    [hw, hh],
-    [hw, -hh],
-    [-hw, -hh],
-  ]
-  const cuts = Math.max(1, Math.floor(steps))
-  const out: EnvPixel[] = []
-  for (let i = 0; i < 4; i++) {
-    const [ax, ay] = corners[i]
-    const [bx, by] = corners[(i + 1) % 4]
-    for (let s = 0; s < cuts; s++) {
-      const t = s / cuts
-      out.push(artPixel(ax + (bx - ax) * t, ay + (by - ay) * t, depth, W, H))
-    }
-  }
-  return out
+  return projectArtPolygon(
+    [[-hw, -hh], [hw, -hh], [hw, hh], [-hw, hh]],
+    { scale: 1, centerY: 0 },
+    depth,
+    W,
+    H,
+    steps,
+  )
 }
 
 /** The bounding box of a projected path, for laying a gradient along

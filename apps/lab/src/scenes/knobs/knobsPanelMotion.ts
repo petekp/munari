@@ -125,11 +125,10 @@ export function settlePanel(
     // its berth. Same rule the walls already keep: the hand is not a
     // bounce, and it is not a glide either.
     //
-    // The berth comes from `rect` here, not from the effect below
-    // that mirrors it: the effect runs a commit later, and during a
-    // drag every commit is a frame of lag. Zeroing the velocity is
-    // not tidiness — `leanY`/`leanX` read it, so a nonzero one would
-    // tilt the slab as if it were being flown across the glass.
+    // The berth comes from `rect` here, in this frame: during a drag a
+    // commit later is a frame of lag. Zeroing the velocity is not
+    // tidiness — `leanY`/`leanX` read it, so a nonzero one would tilt
+    // the slab as if it were being flown across the glass.
     if (!view.overflowX) {
       m.target.x = rect.worldX
       pose.x.x = rect.worldX

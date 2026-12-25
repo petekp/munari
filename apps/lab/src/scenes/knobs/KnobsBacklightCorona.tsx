@@ -14,9 +14,10 @@
 import { useEffect, useMemo } from 'react'
 import { useFrame, useThree } from '@react-three/fiber'
 import * as THREE from 'three'
-import { artClock } from './knobsArtClock'
+import { artClock, artPictureKey } from './knobsArtClock'
 import { FACE_Z, noRaycast } from './knobsDimensions'
 import { artHeight } from './knobsDock'
+import { parseArtPoints } from './knobsEnvironment'
 import { BEZEL_LIP, PANEL_RADIUS } from './knobsGeometry'
 import { generateArt, knobsValues } from './knobsLaw'
 import { createCoronaMaterial, createCoronaValues } from './knobsNodes'
@@ -94,7 +95,7 @@ export function BacklightCorona({ rect, backlight }: { rect: RailRect; backlight
     const { width: vw, height: vh } = state.size
     // The art's box: the whole window, or the room above a panel under it.
     const artH = artHeight(vw, vh, rect.h)
-    const key = `${vw}x${vh}x${artH}|${artClock.drift}|${v.hue}|${v.palette}|${v.chroma}|${v.layers}|${v.complexity}|${v.spread}|${v.mirror}`
+    const key = `${vw}x${vh}x${artH}|${artPictureKey(v, artClock.drift)}`
     if (key !== assets.key) {
       assets.key = key
       const { ctx } = assets
@@ -124,8 +125,7 @@ export function BacklightCorona({ rect, backlight }: { rect: RailRect; backlight
         ctx.globalAlpha = layer.opacity
         ctx.fillStyle = layer.fill
         ctx.beginPath()
-        layer.points.split(' ').forEach((pair, i) => {
-          const [x, y] = pair.split(',').map(Number)
+        parseArtPoints(layer.points).forEach(([x, y], i) => {
           const cx = (vw / 2 + x * scale) * sx
           const cy = (artH / 2 + y * scale) * sy
           if (i === 0) ctx.moveTo(cx, cy)

@@ -3,7 +3,7 @@
 import { useLayoutEffect, useRef, type RefObject } from 'react'
 import { KnobsPanel } from './KnobsPanel'
 import { artHeight, openingWidth, panelUnderArt } from './knobsDock'
-import { panelCommands, panelDrag, panelResize } from './knobsGestures'
+import { endPanelDrag, endPanelResize, panelCommands, panelDrag, panelResize } from './knobsGestures'
 import { resizeWidth } from './knobsResize'
 import './knobsNativePanel.css'
 
@@ -104,15 +104,8 @@ function useDegradedPanelGestures(host: RefObject<HTMLDivElement | null>) {
     panelCommands.resizeTo = resizeTo
 
     const endCarry = () => {
-      panelDrag.active = false
-      panelDrag.pointerId = null
+      endPanelDrag()
       carry = null
-    }
-    const endResize = () => {
-      panelResize.active = false
-      panelResize.pointerId = null
-      panelResize.startX = Number.NaN
-      panelResize.startW = 0
     }
 
     const onMove = (event: PointerEvent) => {
@@ -128,7 +121,7 @@ function useDegradedPanelGestures(host: RefObject<HTMLDivElement | null>) {
         }
       }
       if (panelResize.active && panelResize.pointerId === event.pointerId) {
-        if ((event.buttons & 1) === 0) endResize()
+        if ((event.buttons & 1) === 0) endPanelResize()
         else {
           if (Number.isNaN(panelResize.startX)) panelResize.startX = event.clientX
           width = resizeWidth(panelResize.startW, event.clientX - panelResize.startX)
@@ -153,11 +146,11 @@ function useDegradedPanelGestures(host: RefObject<HTMLDivElement | null>) {
     }
     const onUp = (event: PointerEvent) => {
       if (panelDrag.pointerId === event.pointerId) endCarry()
-      if (panelResize.pointerId === event.pointerId) endResize()
+      if (panelResize.pointerId === event.pointerId) endPanelResize()
     }
     const onBlur = () => {
       endCarry()
-      endResize()
+      endPanelResize()
     }
 
     window.addEventListener('pointerdown', onDown)
@@ -178,7 +171,7 @@ function useDegradedPanelGestures(host: RefObject<HTMLDivElement | null>) {
       if (panelCommands.restore === restore) panelCommands.restore = null
       if (panelCommands.resizeTo === resizeTo) panelCommands.resizeTo = null
       endCarry()
-      endResize()
+      endPanelResize()
     }
   }, [host])
 }

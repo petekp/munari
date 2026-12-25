@@ -15,6 +15,12 @@ import type { KnobsValues } from './knobsLaw'
  *  the artwork kills the room. */
 export const artClock = { drift: 0, lit: 1 }
 
+/** Every input `generateArt` reads, as one key: a renderer of the picture
+ *  redraws when it changes. */
+export function artPictureKey(values: KnobsValues, drift: number): string {
+  return `${drift}|${values.hue}|${values.palette}|${values.chroma}|${values.layers}|${values.complexity}|${values.spread}|${values.mirror}`
+}
+
 /**
  * The art's drift after `dtSeconds` more of the rest clock at `rate`.
  *

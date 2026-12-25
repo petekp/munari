@@ -22,7 +22,7 @@ import { useMemo, useState, type RefObject } from 'react'
 import { useFrame, useThree } from '@react-three/fiber'
 import * as THREE from 'three'
 import { useBakedEnvironment } from '@petepetrash/munari/advanced'
-import { artClock } from './knobsArtClock'
+import { artClock, artPictureKey } from './knobsArtClock'
 import { artHeight } from './knobsDock'
 import {
   artPlacement,
@@ -115,8 +115,7 @@ interface RoomSize {
 }
 
 function roomKey(size: RoomSize, artH: number): string {
-  const v = knobsValues
-  return `${artClock.drift}|${artClock.lit.toFixed(2)}|${v.hue}|${v.palette}|${v.chroma}|${v.layers}|${v.complexity}|${v.spread}|${v.mirror}|${size.width}x${size.height}x${artH}|${knobsTuning.envArt}|${knobsTuning.envRoom}|${knobsTuning.envSky}`
+  return `${artPictureKey(knobsValues, artClock.drift)}|${artClock.lit.toFixed(2)}|${size.width}x${size.height}x${artH}|${knobsTuning.envArt}|${knobsTuning.envRoom}|${knobsTuning.envSky}`
 }
 
 function paintRoom(rig: EnvRig, size: RoomSize, artH: number, field: Float32Array): void {

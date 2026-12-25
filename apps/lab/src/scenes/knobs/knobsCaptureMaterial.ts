@@ -6,9 +6,9 @@
 // multiplies by the material colour, so the `lcdEmit` gain that Knobs.tsx
 // writes into that colour scales linear colour, not encoded values.
 //
-// Ownership: Knobs.tsx (ReadoutWindows and DialRings) owns the geometry and
-// sets the gain each frame; this module owns the program and when it
-// recompiles.
+// Ownership: CaptureEmitters in Knobs.tsx sets the gain each frame, and its
+// windows and rings own the geometry; this module owns the program and when
+// it recompiles.
 
 import { useEffect, useLayoutEffect, useMemo } from 'react'
 import type * as THREE from 'three'
