@@ -15,6 +15,7 @@ import type { WebGPURenderer } from 'three/webgpu'
 import { isDevelopmentRuntime } from '../../lib/developmentRuntime'
 import { type OutputSettings, createOutputRest } from './surfaceOutputRest'
 import { CHURN_CHANGES, CHURN_WINDOW_MS } from './surfaceHold'
+import { type DrawnObject, isDrawnObject } from './surfaceCompileBuild'
 import { bakeObjectKey } from './surfacePipelineKey'
 import { buildWithBuildsInFlight, warnWhilePending } from './surfacePipelineBuilds'
 
@@ -55,9 +56,9 @@ function compileForDraw(renderer: WebGPURenderer, scene: THREE.Object3D, camera:
  */
 function compileEachForDraw(renderer: WebGPURenderer, scene: THREE.Object3D, camera: THREE.Camera, culled = true): Promise<void> {
   if (!(scene instanceof THREE.Scene)) return culled ? compileForDraw(renderer, scene, camera) : withoutCulling(scene, () => compileForDraw(renderer, scene, camera))
-  const objects: (THREE.Mesh | THREE.Points | THREE.Line | THREE.Sprite)[] = []
+  const objects: DrawnObject[] = []
   scene.traverseVisible((object) => {
-    if ((object instanceof THREE.Mesh || object instanceof THREE.Points || object instanceof THREE.Line || object instanceof THREE.Sprite) && object.layers.test(camera.layers)) objects.push(object)
+    if (isDrawnObject(object) && object.layers.test(camera.layers)) objects.push(object)
   })
   const builds: Promise<void>[] = []
   const { background, backgroundNode } = scene
@@ -107,6 +108,16 @@ function withoutCulling<T>(object: THREE.Object3D, compile: () => T): T {
   }
 }
 
+/** The visible lights and drawn objects of `scene` in traversal order, each object as `objectKey` names it. */
+function sceneObjectsKey(scene: THREE.Object3D, objectKey: (object: DrawnObject, materials: readonly THREE.Material[]) => string): string {
+  let key = ''
+  scene.traverseVisible((object) => {
+    if (object instanceof THREE.Light) key += ` l${object.id}${object.castShadow ? 's' : ''}`
+    else if (isDrawnObject(object)) key += ` ${objectKey(object, Array.isArray(object.material) ? object.material : [object.material])}`
+  })
+  return key
+}
+
 /**
  * What a render of `scene` into `target` would build node graphs for, as one
  * string. A PMREM bake draws each level with its own mesh and material, whose
@@ -126,17 +137,8 @@ export function bakeRenderKey(renderer: WebGPURenderer, scene: THREE.Object3D, t
     if (scene.backgroundNode) key += ` n${scene.backgroundNode.id}`
     else key += scene.background ? (scene.background instanceof THREE.Texture ? scene.background.uuid : 'b') : '-'
   }
-  scene.traverseVisible((object) => {
-    if (object instanceof THREE.Light) {
-      key += ` l${object.id}${object.castShadow ? 's' : ''}`
-      return
-    }
-    if (!(object instanceof THREE.Mesh || object instanceof THREE.Points || object instanceof THREE.Line || object instanceof THREE.Sprite)) return
-    const materials: THREE.Material[] = Array.isArray(object.material) ? object.material : [object.material]
-    // three neither draws nor compiles a hidden material, so one shown later needs a key of its own.
-    key += ` ${materials.map((material) => (material.visible ? bakeObjectKey(object, material) : '-')).join(';')}`
-  })
-  return key
+  // three neither draws nor compiles a hidden material, so one shown later needs a key of its own.
+  return key + sceneObjectsKey(scene, (object, materials) => materials.map((material) => (material.visible ? bakeObjectKey(object, material) : '-')).join(';'))
 }
 
 interface RehearsalOutput {
@@ -229,16 +231,7 @@ function drawKey(renderer: WebGPURenderer, scene: THREE.Object3D): string {
   let key = target ? `${target.texture.format}.${target.texture.type}.${target.samples}.${target.depthBuffer}` : 'screen'
   key += ` ${renderer.toneMapping} ${renderer.outputColorSpace}`
   if (scene instanceof THREE.Scene) key += ` ${scene.environment?.uuid ?? '-'} ${scene.fog ? scene.fog.constructor.name : '-'}`
-  scene.traverseVisible((object) => {
-    if (object instanceof THREE.Light) {
-      key += ` l${object.id}${object.castShadow ? 's' : ''}`
-      return
-    }
-    if (!(object instanceof THREE.Mesh || object instanceof THREE.Points || object instanceof THREE.Line || object instanceof THREE.Sprite)) return
-    const materials: THREE.Material[] = Array.isArray(object.material) ? object.material : [object.material]
-    key += ` ${object.id}/${object.geometry.id}:${materials.map((material) => material.uuid + '.' + material.version).join(',')}`
-  })
-  return key
+  return key + sceneObjectsKey(scene, (object, materials) => `${object.id}/${object.geometry.id}:${materials.map((material) => material.uuid + '.' + material.version).join(',')}`)
 }
 
 export interface DrawPipelineWait {

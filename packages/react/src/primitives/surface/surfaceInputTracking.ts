@@ -15,6 +15,7 @@ import * as THREE from 'three'
 import { trackDrag, trackFocusModality, trackPointerPlace, trackWheel } from '@munari/core'
 import { useLatest } from '../useLatest'
 import { drawnCentreOn } from './drawnCentre'
+import { isShown } from './surfaceCulling'
 import type { SurfaceSourceRuntime } from './surfaceSourceRuntime'
 
 /** Where the user sees the centre of `element` on the mesh that draws `root`, or null when the mesh is hidden. */
@@ -25,8 +26,7 @@ export function meshDrawnCentre(
   canvas: HTMLCanvasElement,
   camera: THREE.Camera,
 ): { x: number; y: number } | null {
-  if (!mesh) return null
-  for (let object: THREE.Object3D | null = mesh; object; object = object.parent) if (!object.visible) return null
+  if (!mesh || !isShown(mesh)) return null
   const position = mesh.geometry.getAttribute('position')
   const uv = mesh.geometry.getAttribute('uv')
   if (!position || !uv) return null

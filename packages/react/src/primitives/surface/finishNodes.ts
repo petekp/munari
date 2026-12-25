@@ -197,13 +197,7 @@ export interface FinishMaterialInputs extends FinishShadingInputs {
  * bend. Right is the mesh's x axis, normalized because the plane's scale
  * sizes it, and up completes the frame.
  */
-interface MeshAxes {
-  readonly right: Node<'vec3'>
-  readonly up: Node<'vec3'>
-  readonly out: Node<'vec3'>
-}
-
-function meshFrame(): MeshAxes {
+function meshFrame(): CardAxes {
   const out = normalize(normalView)
   const right = normalize(modelViewMatrix.mul(vec4(1, 0, 0, 0)).xyz)
   return { right, up: normalize(cross(out, right)), out }

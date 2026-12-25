@@ -24,8 +24,6 @@ function attributeVersion(attribute: GeometryAttribute): number {
 }
 
 export interface SurfaceAnchorGroupProps {
-  u: number
-  v: number
   offset: number
   rect: SourceUvRect
   children?: React.ReactNode
@@ -38,7 +36,9 @@ export interface SurfaceAnchorGroupProps {
  * the geometry lives on the mesh above, and there is no other way to reach
  * it that does not make every caller pass a ref down.
  */
-export function SurfaceAnchorGroup({ u, v, offset, rect, children }: SurfaceAnchorGroupProps) {
+export function SurfaceAnchorGroup({ offset, rect, children }: SurfaceAnchorGroupProps) {
+  const u = (rect.uMin + rect.uMax) / 2
+  const v = (rect.vMin + rect.vMax) / 2
   const [group, setGroup] = useState<THREE.Group | null>(null)
   // UVs and triangle indices can move an anchor without changing positions.
   // Replaced attributes can also restart at the same upload version.

@@ -133,20 +133,8 @@ export function finishLayersOf(finish: FinishValues, facesCamera: boolean): Fini
 }
 
 export function sameFinishLayers(a: FinishLayers, b: FinishLayers): boolean {
-  return (
-    a.body === b.body &&
-    a.detail === b.detail &&
-    a.coat === b.coat &&
-    a.sheen === b.sheen &&
-    a.anisotropy === b.anisotropy &&
-    a.crackle === b.crackle &&
-    a.film === b.film &&
-    a.scatter === b.scatter &&
-    a.transmission === b.transmission &&
-    a.frame === b.frame &&
-    a.side === b.side &&
-    a.environment === b.environment
-  )
+  // SAFETY: both come from finishLayersOf, so their own keys are exactly FinishLayers' keys.
+  return (Object.keys(a) as (keyof FinishLayers)[]).every((key) => a[key] === b[key])
 }
 
 /** Write a finish's values. No write moves the material's version; layers changing need a new material. */

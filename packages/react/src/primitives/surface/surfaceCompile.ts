@@ -74,7 +74,7 @@
 import * as THREE from 'three'
 import type { WebGPURenderer } from 'three/webgpu'
 import { surfaceBelongsToScene } from './surfaceFrame'
-import { passMaterials, type Drawable, drawableOf, crossings } from './surfaceCompileBuild'
+import { passMaterials, type Drawable, drawableOf, isDrawnObject, crossings } from './surfaceCompileBuild'
 import { pipelineKey, materialPipelineKey, withObjectAndScene, sharedKey, crossingKey, sceneKey, objectStateKey } from './surfacePipelineKey'
 import { createOutputRest } from './surfaceOutputRest'
 import type { SurfaceCompilation, SurfaceCompiler, CompilationRecord, QueuedCompilation } from './surfaceCompilerTypes'
@@ -97,7 +97,7 @@ const sceneHasDrawable = (scene: THREE.Scene, camera: THREE.Camera) => {
   let found = false
   scene.traverseVisible((object) => {
     if (found || !object.layers.test(camera.layers)) return
-    if (!(object instanceof THREE.Mesh || object instanceof THREE.Points || object instanceof THREE.Line || object instanceof THREE.Sprite)) return
+    if (!isDrawnObject(object)) return
     const materials: readonly THREE.Material[] = Array.isArray(object.material) ? object.material : [object.material]
     found = materials.some((material) => material.visible)
   })

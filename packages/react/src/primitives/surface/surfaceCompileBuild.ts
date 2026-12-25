@@ -77,11 +77,17 @@ export function crossings(clones: readonly THREE.Material[]): { readonly built: 
   )
 }
 
+/** An object of a class three draws, whose material can be an array. */
+export type DrawnObject = THREE.Mesh | THREE.Points | THREE.Line | THREE.Sprite
+
+export const isDrawnObject = (object: THREE.Object3D): object is DrawnObject =>
+  object instanceof THREE.Mesh || object instanceof THREE.Points || object instanceof THREE.Line || object instanceof THREE.Sprite
+
 /** An object three draws with one material. */
 export type Drawable = THREE.Object3D & { material: THREE.Material }
 
 export function drawableOf(object: THREE.Object3D): Drawable | null {
-  if (!(object instanceof THREE.Mesh || object instanceof THREE.Points || object instanceof THREE.Line || object instanceof THREE.Sprite)) return null
+  if (!isDrawnObject(object)) return null
   // A batched mesh keys its pipeline by its own data textures, which a
   // stand-in would not share.
   if (object instanceof THREE.BatchedMesh) return null

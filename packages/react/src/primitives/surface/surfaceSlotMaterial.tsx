@@ -41,7 +41,7 @@ function movesVertices(material: THREE.Material): boolean {
 
 function firstMaterial(object: THREE.Object3D | null | undefined): THREE.Material | null {
   if (!(object instanceof THREE.Mesh)) return null
-  const [material] = [object.material].flat()
+  const material: unknown = Array.isArray(object.material) ? object.material[0] : object.material
   return material instanceof THREE.Material ? material : null
 }
 

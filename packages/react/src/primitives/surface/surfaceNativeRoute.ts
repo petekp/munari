@@ -170,7 +170,8 @@ export function createSurfaceRoute(): SurfaceRouteController {
   let zIndex = 1
   let latest: { input: SurfaceRouteStep; duties: SurfaceRouteRelayDuties } | null = null
 
-  const releaseClaim = () => {
+  const parkRig = () => {
+    rig?.park()
     releaseSourcePointer(rigHost, token)
   }
 
@@ -180,16 +181,14 @@ export function createSurfaceRoute(): SurfaceRouteController {
     cursor: HTMLElement,
   ): NativePointerRig | null => {
     if (!host || !root) {
-      rig?.park()
-      releaseClaim()
+      parkRig()
       rig = null
       return null
     }
     if (rig && host === rigHost && root === rigRoot && cursor === rigCursor) return rig
     // A source swap while riding would otherwise leave the previous host
     // lifted over the scene with nobody holding its restore values.
-    rig?.park()
-    releaseClaim()
+    parkRig()
     zIndex = zIndexAbove(cursor)
     rig = createNativePointerRig(host, root, cursor)
     rigHost = host
@@ -211,8 +210,7 @@ export function createSurfaceRoute(): SurfaceRouteController {
     },
     release: () => {
       listen(false)
-      rig?.park()
-      releaseClaim()
+      parkRig()
       route = 'page'
       covered = false
       latest = null
@@ -300,10 +298,7 @@ export function createSurfaceRoute(): SurfaceRouteController {
   function moveRoute(handoff: PointerRouteHandoff, canvas: HTMLCanvasElement, duties: SurfaceRouteRelayDuties) {
     if (!handoff.moved) return
     if (handoff.closeRelay) duties.closeRelay()
-    if (handoff.park) {
-      rig?.park()
-      releaseClaim()
-    }
+    if (handoff.park) parkRig()
     if (handoff.lift) zIndex = zIndexAbove(canvas)
     if (handoff.lift || handoff.park) noteRouteMove()
     // The pointer over a covered Surface belongs to what covers it.

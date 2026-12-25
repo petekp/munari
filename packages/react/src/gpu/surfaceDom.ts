@@ -24,7 +24,7 @@ import type { CanvasViewport } from '../primitives/surface/canvasViewport'
 import type { PageTarget } from '../primitives/pageTarget'
 import { markSourceRoot } from '../primitives/surface/surfaceElementParts'
 import { insertRetained } from '../primitives/retainedMove'
-import { pageBodyStyle, type SurfaceBody } from '../primitives/surface/surfaceBody'
+import { pageSlotStyle, type SurfaceBody } from '../primitives/surface/surfaceBody'
 import type { SurfaceFinish } from '../primitives/surface/surfaceFinish'
 import type { SurfaceLiveFallback } from '../primitives/surface/surfaceSupport'
 import type { ManifestMaterial, MaterialManifest } from './manifest'
@@ -452,17 +452,12 @@ export function buildSurfaceSlotStyle(
   size: readonly [number, number] | undefined,
   body: SurfaceBody,
 ): CSSProperties & Record<string, string | number | undefined> {
-  const base: CSSProperties & Record<string, string | number | undefined> = {
+  return {
     width: size ? size[0] : undefined,
     height: size ? size[1] : undefined,
     position: 'relative',
-    // The page paints the slot's text with grayscale antialiasing, as the
-    // canvas copy does; without a layer, Chrome on Linux paints it with LCD
-    // subpixel antialiasing, and every handoff switched the text's
-    // antialiasing (decisions.md #89).
-    willChange: 'transform',
+    ...pageSlotStyle(body),
   }
-  return { ...base, ...pageBodyStyle(body) }
 }
 
 export function liveRootStyle(size: readonly [number, number] | undefined) {

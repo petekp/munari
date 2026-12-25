@@ -55,7 +55,14 @@ export function writeBodyProperties(element: HTMLElement, body: SurfaceBody, onP
   return changed
 }
 
-/** The page copy's body properties as style entries, leaving out the unset ones. */
-export function pageBodyStyle(body: SurfaceBody): CustomProperties {
-  return Object.fromEntries(Object.entries(bodyProperties(body, true)).filter(([, value]) => value !== ''))
+/** The page slot's style: the body properties that are set, and the slot's text layer. */
+export function pageSlotStyle(body: SurfaceBody): CustomProperties & { readonly willChange: 'transform' } {
+  return {
+    ...Object.fromEntries(Object.entries(bodyProperties(body, true)).filter(([, value]) => value !== '')),
+    // The page paints the slot's text with grayscale antialiasing, as the
+    // canvas copy does; without a layer, Chrome on Linux paints it with LCD
+    // subpixel antialiasing, and every handoff switched the text's
+    // antialiasing (decisions.md #89).
+    willChange: 'transform',
+  }
 }

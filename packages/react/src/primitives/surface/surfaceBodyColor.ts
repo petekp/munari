@@ -17,14 +17,8 @@
 
 import { use, useCallback, useLayoutEffect, useMemo, useRef } from 'react'
 import { SurfaceFinishContext } from './surfaceFinish'
-import { pageBodyStyle, writeBodyProperties, type SurfaceBody } from './surfaceBody'
+import { pageSlotStyle, writeBodyProperties, type SurfaceBody } from './surfaceBody'
 import type { SurfaceSourceRuntime } from './surfaceSourceRuntime'
-
-// The page paints the slot's text with grayscale antialiasing, as the canvas
-// copy does; without a layer, Chrome on Linux paints it with LCD
-// subpixel antialiasing, and every handoff switched the text's antialiasing
-// (decisions.md #89).
-const PAGE_TEXT_LAYER = { willChange: 'transform' } as const
 
 function writeCaptureBody(captureRoot: HTMLElement, body: SurfaceBody, shownAsPage: boolean, runtime: SurfaceSourceRuntime | null): void {
   if (writeBodyProperties(captureRoot, body, shownAsPage)) runtime?.source.repaint()
@@ -32,7 +26,7 @@ function writeCaptureBody(captureRoot: HTMLElement, body: SurfaceBody, shownAsPa
 
 export interface BodyColor {
   /** The page slot's style: the finish's color and its text layer. It renders on the server. */
-  readonly style: ReturnType<typeof pageBodyStyle> & { readonly willChange: 'transform' }
+  readonly style: ReturnType<typeof pageSlotStyle>
   /** Say whether the capture root stands in the page copy's place. */
   readonly asPage: (shown: boolean) => void
 }
@@ -57,6 +51,6 @@ export function useBodyColor(captureRoot: HTMLElement | null, runtime: SurfaceSo
     },
     [captureRoot, body, runtime],
   )
-  const style = useMemo(() => ({ ...pageBodyStyle(body), ...PAGE_TEXT_LAYER }), [body])
+  const style = useMemo(() => pageSlotStyle(body), [body])
   return { style, asPage }
 }

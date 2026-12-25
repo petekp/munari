@@ -77,19 +77,9 @@ export function SurfaceAnchor({ name, offset = 0, children }: SurfaceAnchorProps
     return scope.subscribe(read)
   }, [scope, name])
 
-  const placed = useMemo(() => {
-    if (!box) return null
-    return { u: (box.uMin + box.uMax) / 2, v: (box.vMin + box.vMax) / 2 }
-  }, [box])
-
-  if (!box || !placed) return null
+  if (!box) return null
   return (
-    <SceneAnchorGroup
-      u={placed.u}
-      v={placed.v}
-      offset={offset}
-      rect={box}
-    >
+    <SceneAnchorGroup offset={offset} rect={box}>
       {children}
     </SceneAnchorGroup>
   )

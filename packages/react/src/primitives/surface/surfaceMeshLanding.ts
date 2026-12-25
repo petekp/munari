@@ -24,6 +24,7 @@ import { MeshPhysicalNodeMaterial, NodeMaterial } from 'three/webgpu'
 import { LANDING_WAIT_MS, landingGroupUnready, landingWithheld, projectedCover, type ClipCorner, type LandingCandidate, type LandingRect } from '@munari/core'
 import { surfaceBelongsToScene } from './surfaceFrame'
 import { markedReadsBackdrop } from './surfaceBackdropReaders'
+import { isShown } from './surfaceCulling'
 import { useLatest } from '../useLatest'
 import { pageBoxOf, type SurfacePartPublication } from './surfaceSourceRuntime'
 import type { SurfaceStore } from './surfaceHandle'
@@ -83,9 +84,7 @@ const drawnTransparent = (materials: readonly Material[]): boolean => materials.
 // After the compiler's hold, a mesh it held back carries an invisible material. Three
 // also skips a mesh outside the camera's frustum (Renderer._projectObject, r186).
 function drawsOnThisDraw(mesh: Mesh, camera: Camera, frustum: Frustum): boolean {
-  for (let object: Object3D | null = mesh; object; object = object.parent) {
-    if (!object.visible) return false
-  }
+  if (!isShown(mesh)) return false
   const inView = !mesh.frustumCulled || frustum.intersectsObject(mesh)
   return inView && mesh.layers.test(camera.layers) && materialsOf(mesh).some(material => material.visible)
 }
