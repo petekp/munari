@@ -4,7 +4,7 @@
 // The law: a refusal is reported whenever it is known, at rest too, in this
 // order: capture, renderer, residency, content, material. Residency's refusal
 // is `liveFallback` holding the Surface on the page, which outranks a content
-// refusal on both bindings (docs/observing-a-surface.md). A wait is named only
+// refusal on both bindings. A wait is named only
 // while the Surface is asked into the scene and still shows its page.
 
 import { useCallback, useMemo, useRef } from 'react'

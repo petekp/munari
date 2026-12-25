@@ -1,7 +1,6 @@
 // Why Munari JSX snippets — copyable code specimens paired with each walkthrough section.
 //
-// The law: every snippet compiles against `@petepetrash/munari` and matches the
-// examples in `docs/why-munari.md`.
+// The law: every snippet uses the published API as `@petepetrash/munari` exports it.
 //
 // Ownership: imported by `whyData.ts`; rendered inside `CopyBlock` in `Why.tsx`.
 

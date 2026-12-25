@@ -1,384 +1,173 @@
 # Authoring for a Surface
 
-A Surface draws a live DOM subtree. What you write is ordinary
-markup — real layout, real focus, real text selection — and almost all
-of it needs no special knowledge. This page is the short list of places
-where the second renderer is visible, and what each one costs if you
-ignore it.
-
-Every rule here is a *measured* platform property, not a style
-preference. `docs/platform.md` holds the measurements; this page holds
-what to do about them.
-
-## Which engine, and what it adds
-
-The two capture engines differ in what changes they follow, what they paint
-and how exactly they match the page.
-[Capture engines](capture-engines.md#which-engine-and-what-it-adds) lists each
-difference and what it asks of your content.
+A Surface draws ordinary HTML, with its real layout, focus and text selection. This page
+lists the rules for markup that the scene also has to draw. The two capture engines
+differ in a few of them: see
+[Which engine, and what it adds](capture-engines.md#which-engine-and-what-it-adds).
 
 ## The content root declares its own pixel size
 
-An element is rasterized at its **own layout box**. A container whose
-children are all `position: fixed` — every portal target, so every
-floating layer — has nothing in flow to size it, measures zero, and
-draws an empty rectangle with clean paint events and no error.
+The root is captured at its own layout box. A root with nothing in flow, such as a
+container whose children are all `position: fixed`, measures zero and draws blank, with
+no error.
 
 ```html
 <div style="width:400px;height:300px">…</div>
 ```
 
-Measure with `offsetWidth`/`offsetHeight` if you measure at all. Never
-`getBoundingClientRect()`: the rect includes any entrance transform and
-bakes it into the texture.
+If you measure the root, use `offsetWidth` and `offsetHeight`.
+`getBoundingClientRect()` includes any transform on it.
 
 ## Never animate the content root's own opacity or transform
 
-The root's transform does not enter its captured pixels, even though
-restyling that transform can trigger another paint. A compositor-animated
-root opacity can leave a stale captured state until an unrelated repaint;
-a static `opacity: 0` is captured as transparent. Keep both properties stable
-on the root and animate a descendant or the scene mesh instead.
+The root's transform is not in its capture, and an animated opacity on the root can
+leave an old capture on screen. Animate a descendant, or move the mesh
+([platform #4](platform/capture.md#item-4), [#20](platform/hit-testing.md#item-20)).
 
-On **descendants** both animate correctly. They cost one paint and one
-upload per frame, which is a real budget (see the mutation economy
-below), so for whole-panel motion prefer moving the mesh.
-
-`platform.md` items 4 and 20 distinguish compositor animation from static
-opacity and transform restyles.
+An animated descendant costs one paint and one upload per frame. To move a whole panel,
+move the mesh.
 
 ## The content root's outer ink
 
-A root's outline and outer box-shadow paint outside its border box. The
-capture pads its store to hold that ink wherever a material draws the pad
-([decision #97](decisions.md#97)). Two kinds of Surface draw it:
+An outline or an outer box-shadow on the root paints outside its box. Two kinds of
+Surface draw it in the scene:
 
-- A Surface.Mesh that blends (`alpha="source"`, the default), stays flat and
-  cuts no corners. That holds for the default material, a custom material
-  and a finish. A finish lights its corner band, so that band differs from
-  the page by the lighting.
-- A `/gpu` Surface drawn in the scene whose capture carries its rounded
-  corners. The default material's plane draws the pad itself. A custom
-  material or a finish draws the box, and a second draw lays the pad under
-  it through the material's own vertex stage. Either way a bent card bends
-  its outline and shadow with it. Outside the box the picture matches the
-  page, so a material's shading changes only the box. A custom vertex stage must pass the
-  plane's uv at `@location(0)` for the pad to land in place.
+- a flat `Surface.Mesh` with `alpha="source"` (the default) that cuts no corners
+- a `/gpu` Surface, unless its material binds a video or shares no vertex stage, or the
+  root's rounded corners belong to an inner element under one that paints
 
-There an outset outline or an outer shadow on the root shows in the scene as
-on the page, to within one shade.
+These do not, so the outline or shadow disappears at the lift:
 
-Every other path draws the box alone
-([decision #90](decisions/chrome.md#90)). On these paths the capture holds the
-border box and nothing outside it
-([platform #9](platform/capture.md#item-9)). An outline or outer shadow on
-the root then shows on the page and is missing in the scene, and every
-handoff shows the difference. These paths draw no pad:
+- `useElementCapture`
+- a `Surface.Mesh` with `alpha="opaque"`, with a radius of its own, with a material that
+  moves vertices, or with your own geometry
 
-- A `/gpu` Surface whose material binds a video or shares no vertex stage,
-  or one whose rounded root has an element above it that paints inside the
-  box. Its `shadow` prop draws the root's outer
-  shadow from the computed layers, and nothing draws the outline.
-- `useElementCapture`.
-- A Surface.Mesh with `alpha="opaque"`.
-- A Surface.Mesh that cuts its corners. It cuts them when its radius is
-  authored above 0, or when the root is rounded and an element above it
-  paints inside the box.
-- A material that moves its vertices (`positionNode`).
-- A slab or authored geometry.
+There, inset the outline with `outline-offset: -1px` and leave the shadow off the root.
+A descendant may carry either, if it stays inside the root's box. In development Munari
+warns about an outline that will be cut off, except where a `Surface.Mesh` material moves
+vertices. It does not warn about a shadow.
 
-On these paths, keep the root's ink inside its box:
-
-- Inset a root outline: `outline: 1px solid …; outline-offset: -1px`. In
-  development the library warns once for each element on these paths whose
-  outline paints outside its box.
-- Give the root no outer `box-shadow`, or on `/gpu` pass the `shadow`
-  prop, which draws it. The library does not warn about one.
-
-Descendants may carry an outline or a shadow on any path, as long as the ink
-stays inside the root's box.
-
-A lifted `/gpu` card keeps its CSS shadow beside the cast shadow that its
-`shadow` prop draws. To fade the CSS shadow out as the card rises, pass
-`shadow={{ fadeCssShadow: true }}`. On a card that draws the box, this
-fades the layers the `shadow` prop draws. On a card that draws its pad, it
-captures the shadow and the outline a second time, each on its own, and
-keeps the outline ([decision #103](decisions/shadows.md#103)). A custom
-material or a finish cuts its corners from the capture with the shadow still
-in it, so a trace of the shadow stays in its antialiased corners.
+On `/gpu`, the `shadow` prop casts a shadow, and `shadow={{ fadeCssShadow: true }}` fades
+the CSS shadow out as the card rises. Decisions [#90](decisions/chrome.md#90) and
+[#97](decisions/chrome-pad.md#97) have the full rules.
 
 ## A Surface adds one element to its parent
 
-An exclusive Surface adds one element where you declare it, its Surface
-element, marked `data-munari-surface-element` on both bindings. The
-page slot fills it.
-`pageClassName` and `pageStyle` style it, so a part's grid or flex
-placement applies in the parent's layout. `.grid > *` and `:nth-child`
-match it, and it counts as one sibling whichever side shows the
-content. A `hidden` part's Surface element becomes `display: contents`
-([#128](decisions/surface.md#128)).
-
-While the scene shows the content, the Surface's element is
-`visibility: hidden`, and with `layout="reflow"` also
-`display: contents`. A border or background you give it hides with it,
-and is not in the scene's copy.
+A Surface adds one element where you declare it, marked `data-munari-surface-element`.
+Rules such as `.grid > *` and `:nth-child` count it. Style it with `pageClassName` and
+`pageStyle`, for example to place it in a grid. It is hidden while the scene shows the
+content, with any border or background you gave it.
 
 ## The page slot is a layer
 
-The element a Surface keeps on the page, its page slot, carries
-`will-change: transform` in both bindings
-([decision #89](decisions/fidelity.md#89)). The layer makes Chrome paint the
-slot's text the way the canvas copy paints it. It also changes two layout
-rules for everything inside the slot:
+The element that holds the content on the page has `will-change: transform`, so text
+looks the same before and after a handoff. This has three effects:
 
-- The slot is a stacking context. A descendant's `z-index` orders it only
-  among the slot's other content; it cannot lift the descendant above page
-  elements outside the slot.
-- The slot is the containing block for `position: fixed` descendants. A
-  fixed element inside a Surface is placed against the slot's box and moves
-  with it, not with the viewport. Render a modal, toast or tooltip meant for
-  the viewport through a portal outside the Surface.
+- A descendant's `z-index` cannot lift it above page elements outside the Surface.
+- A `position: fixed` descendant is placed against the Surface, not the viewport. Render
+  a modal, toast or tooltip through a portal outside the Surface.
+- An inline slot, `Surface.HTML as="span"`, is one box in the line and does not wrap.
 
-An inline slot (`Surface.HTML as="span"`) is an `inline-block`, because
-Chrome gives an inline box no layer. The rule is in
-`@petepetrash/munari/style.css`. Its content sits in the line as one box
-and never wraps across lines.
+An `ElementSurface` draws over an element you own and does not add the layer. Put
+`will-change: transform` on that element yourself. Without it, text can change its
+antialiasing when the Surface draws over it ([platform #41](platform/capture.md#item-41)),
+and so can edges ([platform #52](platform/gpu-raster.md#item-52)). The same three
+effects then apply to the element, and each layer takes memory.
 
-The slot also carries a `translate` of under one device pixel when the
-Surface sits under a transform that translates it by a fraction of one.
-The offset puts the layer on the device pixel grid the scene draws on
-([decision #113](decisions/fidelity.md#113)). The slot's content can sit up
-to half a device pixel from where layout alone puts it. A transform that
-rotates, scales or skews gets no offset, and its handoffs are not
-pixel-identical.
+## Popovers, modal dialogs and select pickers
 
-An `ElementSurface` draws over an element you own, and the library never
-writes a layer or an offset to it. Whether the element gets a layer is your
-choice. With `will-change: transform` on the element, Chrome on Linux and
-Windows paints its text the way the scene's copy paints it, so the text looks
-the same before and after the Surface draws it. Without the layer, Chrome
-there paints the text with LCD antialiasing, which a canvas copy cannot
-reproduce, and the text loses its colour fringes when the Surface draws over
-it ([platform #41](platform/capture.md#item-41)). The layer also keeps other
-content from changing the element's edges. Chrome draws the page in tiles.
-Without the layer, a dashed border, an SVG shape or a border side in another
-color can share a tile with the element. On macOS it then changes the
-element's antialiased edges on the page but not in the copy
-([platform #52](platform/gpu-raster.md#item-52)). Which elements share a
-tile depends on the window height and the element's place in the page. The
-layer works while the element fits in one of the layer's own tiles. For an
-element wider than half the viewport, a tile is about a quarter of the
-viewport tall. A Surface's page slot already has the layer. The layer costs
-what the
-page slot's does: the two layout rules above apply to the element, and each
-layer takes memory. An element with a layer keeps its place at a fractional
-position, because the copy lays out where the layer paints it
-([#123](decisions/element-copy.md#123)).
-
-An exclusive `ElementSurface`, the default, hides its element while the
-scene draws the copy. It writes `visibility: hidden` and
-`opacity: 0` inline, both `!important`, sets `inert` and
-`aria-hidden="true"`, and marks the element `data-munari-held`. The opacity
-hides a descendant styled `visibility: visible`, except one in the top layer,
-such as an open modal `<dialog>` or a popover. When the Surface lands it
-gives back the inline visibility, opacity, inert and aria-hidden the
-element had, and keeps any of them your code wrote during the hold. A
-`visibility` or `opacity` transition on the element is finished when the
-hold starts, so it cannot show the element under the copy. A CSS animation on
-the element keeps running under the copy, so the landing shows its current
-pose ([#125](decisions/element-hold.md#125)).
-
-The layer costs little on a page with a few Surfaces and grows with their
-count. `npm run probe:page-layer-cost` measures it, and
-[#89](decisions/fidelity.md#89) has the numbers.
+HTML-in-canvas does not capture what the browser draws in its top layer: an open popover,
+a modal `<dialog>` or the picker of a `<select>`. The browser draws it flat on the page,
+above the canvas. A menu that must appear in the scene has to be an ordinary positioned
+element ([platform #58](platform/capture.md#item-58)).
 
 ## Motion in the content is frozen for you
 
-If page content moves on its own — a float, a shimmer, anything
-decorative that runs while the user does nothing — the two sides of a
-crossing have to agree about where it is at the swap frame.
+While the scene has the content, Munari pauses every CSS animation, CSS transition and
+Web Animation in it, and resumes them where they stopped. A `live` Surface pauses them
+only until the scene's first frame.
 
-**The library holds declarative motion for you** (decisions.md #66). While a
-canvas has the content, every CSS animation, CSS transition and Web Animation
-in the subtree is paused, and on the return it resumes where it stopped, not
-where it would have got to. So a self-animating subtree neither steps
-backwards at the lift nor jumps forward at the return, and you do not have to
-think about it. A `live` source pauses until the scene's first frame and
-returns at the scene's last pose.
+Munari cannot pause a clock you run yourself, such as a `requestAnimationFrame` loop.
+Stop it on `onFreezeChange(frozen)`, or read `useFreezeSurface()`.
+`onPresentationChange` is too late, because it fires after the capture. Do not start
+motion from `onFreezeChange`: the page and the capture could disagree. `/gpu` has no
+freeze signal, so such a clock runs on through the capture
+([decision #67](decisions/motion.md#67)).
 
-**What the library cannot hold is a clock it does not own** — a
-`requestAnimationFrame` loop writing styles, or a playing `<video>`. Neither
-has a timeline the platform exposes. If your content runs its own clock, stop
-it on `onFreezeChange(frozen)`, or read `useFreezeSurface()` as React state.
-Both turn on the same frames the library pauses its CSS, starting before the
-capture. `onPresentationChange` is too late for this: it turns after the
-capture, so a clock stopped there runs into the picture. Genie's `scheda`
-window is the worked example: its bounce simulation stops on
-`useFreezeSurface`. The `/gpu` entry has no freeze signal yet (decisions.md
-#67), so a clock in `/gpu` content runs on through the capture.
-
-Nothing waits for motion to finish, and there is no dwell to size
-(decisions.md #68). The page lets go as soon as the scene has drawn a capture
-taken after the lift, and that capture shows the frozen pose. So do not start
-motion because a crossing began, such as easing an amplitude to zero on
-`onFreezeChange`: the hold has already paused what was running, and a
-transition started after it is not held, so the page and the capture can
-disagree about its pose.
-
-There is a second way, for motion that should never stop: **carry it**
-(`useCarriedMotion`, decisions.md #30). A carried motion's clock lives
-in JS instead of the compositor — the page writes the carrier's
-per-frame sample to a style, the mesh reads the same sample, and the
-two sides agree in every frame by construction. A carried motion is not
-frozen, and it crosses the threshold mid-flight with position and velocity
-intact. Carry any motion the scene draws for itself instead of reading it
-from the capture: the logo's letters hop on a carrier because each mesh
-places itself from its letter's pose. The trade is honest: the motion rides
-the main thread, giving up the compositor's immunity to jank, so carrying is
-a per-motion declaration. Its canvas draws while it moves: share a rest
-clock between `useCarriedMotion`'s `clock` and `useRestClock`, or set
-`frameloop="always"` (decisions.md #87, #88).
+For motion that must not stop, use `useCarriedMotion` from
+`@petepetrash/munari/advanced`. Your page style and your mesh read the same value each
+frame, so the two agree. It runs on the main thread, and its canvas has to draw while it
+moves: share a clock between its `clock` option and `useRestClock`, or set
+`frameloop="always"`.
 
 ## No `mask-image` anywhere in a drawn subtree
 
-A mask on **any** descendant of a drawn element blacks out the entire
-capture — the panel rasterizes solid black except independently
-composited descendants, with clean paint events and no error. Even a
-mask computed to a fully opaque no-op gradient does it.
-
-A Surface rendering black-except-a-few-widgets means grep the subtree
-for masks first. Utility frameworks reach for masks in ordinary places
-(scroll fades are the common one), so neutralize them at the framework
-layer rather than per component — `apps/lab/src/shadcn.css` shows the
-shape of that.
+A mask on any descendant turns the whole capture black, with no error. If a Surface
+draws black, look for a mask first. CSS frameworks use them for scroll fades.
+`apps/lab/src/shadcn.css` shows how to switch them off in one place.
 
 ## Which rules by id or name miss the scene
 
-Some pictures of a Surface come from a copy of its content. So that the copy
-cannot act on the live page, Munari removes every `id` from it and empties
-`for`, `form` and a control's `name`. It then extends the page's own rules to
-match the copy, so `#card { width: 400px }` and `input[name="city"]` style the
-scene as they style the page (decisions.md #144). Use a class where a rule
-cannot be extended:
+The scene can draw a copy of the content. Munari removes `id`, `for`, `form` and control
+names from the copy and extends your CSS rules to match it, so `#card` and
+`input[name="city"]` still work. Use a class where a rule cannot be extended:
 
-- in a stylesheet from another origin served without CORS headers, which the
-  page cannot read. In development Munari warns once for each, with its
-  address. One with only font rules needs no change
-- in a test for an empty name, such as `[name=""]`, which every control in the
-  copy passes
-
-A rule that a script adds to a stylesheet with `insertRule()` or
-`replaceSync()` reaches the copy when the content is next copied, on its next
-change or lift. One inserted inside an existing `@media` or `@layer` block can
-miss it.
+- in a stylesheet from another origin without CORS headers. Munari warns about each one
+  in development
+- in a rule that tests for an empty name, such as `[name=""]`
+- in a rule a script inserts into an existing `@media` or `@layer` block
 
 ## Pointer and focus state needs attribute twins
 
-Real hit-testing never reaches a parked subtree, so `Surface` mirrors
-pointer state onto elements as `[data-hover]` and `[data-active]`. Any
-`:hover` or `:active` rule meant to work through a texture must match
-them too. `:focus-visible` is the reverse: the browser judges it from
-trusted events only, so focus after a forwarded click reads as
-keyboard unless your rules exclude `[data-pointer-focus]` (the
-library hides the browser's ring there). A `/gpu` Surface shows
-an unfocused copy for one frame as it lifts, so a ring must also match
-`[data-focus-visible]`.
+When Munari relays input, real `:hover` and `:active` do not reach the content. Munari
+sets `[data-hover]` and `[data-active]` instead, so write both:
 
-`packages/react/src/style.css` states what the library asks of your
-CSS, with the two-line Tailwind form for each. It is the authority.
+```css
+.save:hover, .save[data-hover] { background: #000; }
+```
+
+A focus ring needs two more. Match `[data-focus-visible]`, which the copy carries for
+the frame a `/gpu` Surface lifts. Exclude `[data-pointer-focus]`, which marks focus that
+came from a relayed click. `packages/react/src/style.css` has the full list, with the
+Tailwind form of each.
 
 ## `cursor` belongs on the content, not on the canvas
 
-The canvas wears whatever cursor your content computes under the
-pointer: on every forwarded move the relay reads the hover target's
-computed `cursor` and writes it onto the canvas as an inline style, so a
-lifted `cursor: pointer` control still shows a hand.
-
-That inline style beats any rule you wrote for the canvas. Selectors
-rooted outside the content do not reach it either — the source host is a
-child of the canvas element, so a rule scoped to your page wrapper never
-matches the parked subtree at all.
-
-So state the cursor you want inside the captured tree. A scene replacing
-the OS pointer with a drawn one needs `cursor: none` on the content root
-and its descendants; without it a plain `<button>` in the content
-resolves to `default` and the arrow comes back over exactly the elements
-the pointer is aimed at.
-
-## WebGPU overlays and layout containers
-
-With `pointerMode="surfaces"`, a `/gpu` `SurfaceCanvas` beside the page
-content lets clicks through the gaps between Surfaces. A canvas that wraps
-HTML or text keeps ordinary hit-testing, text selection and inherited pointer
-settings. Set `style.pointerEvents` for an explicit override.
+Munari copies the cursor of the element under the pointer onto the canvas, over any
+cursor rule you wrote for the canvas. Set `cursor` inside the content. If your scene
+draws its own pointer, set `cursor: none` on the root and its descendants.
 
 ## Keep forms and their controls together
 
-A page-to-scene Surface stays on the page if a control has an explicit
-`form` attribute, belongs to a form outside the Surface, or is a named radio
-outside any form.
+A Surface stays on the page if a control in it has a `form` attribute, belongs to a form
+outside the Surface, or is a named radio outside any form. Put the whole `<form>` inside
+the Surface. [Status codes](native-fallback.md) lists the other content that stays on
+the page.
 
-This complete form can lift with its Surface.
+## Focus and state styles: paint properties only
 
-```html
-<form>
-  <fieldset>
-    <legend>Finish</legend>
-    <label><input type="radio" name="finish" value="matte" checked> Matte</label>
-    <label><input type="radio" name="finish" value="gloss"> Gloss</label>
-  </fieldset>
-</form>
-```
-
-## Window listeners that follow a press need `capture: true`
-
-With `pointerMode="surfaces"`, from a press on a Surface until its release, the
-canvas pointer gate stops the browser's `pointermove`, `pointerup` and
-`pointercancel` in the document's capture phase and sends R3F an untrusted
-copy. A `window` pointer listener that must hear the browser's own events
-while the canvas is armed adds itself with `{ capture: true }`
-([custom scene content](scene-content.md)).
-
-## Focus and state chrome: paint properties only
-
-`FocusScene` stamps `[data-focus='unit' | 'interior']` and
-`[data-engaged]` on a unit's root. Style them with outline, colour and
-shadow — never border, padding, or anything else that changes layout. A
-layout change relayouts the whole subtree on every focus move, and on a
-vacated flight slot a 1.5px border marched the page 2px at every
-liftoff.
-
-Same rule for any transient pulse: transition `background-color`, not
-size.
+`FocusScene` sets `[data-focus]` and `[data-engaged]` on a unit's root. Style them with
+outline, color and shadow. A border or padding changes the layout on every focus move.
+Do the same for any short pulse.
 
 ## The mutation economy
 
-A quiescent Surface costs nothing. Every paint inside it costs an upload, and
-with snapDOM a whole capture, so write changes in bursts and then go quiet.
-[The mutation economy](mutation-economy.md) has the costs and limits.
+A Surface whose content does not change costs nothing. Every paint inside it costs an
+upload, and on snapDOM a whole new capture. Write changes in one batch, then stop.
+
+In the scene, a root-entry Surface follows the user's input and layout, not a change your
+code makes. After one, call the function `useSurfaceRefresh()` returns. A `/gpu` Surface
+follows every DOM change unless `refresh="manual"`.
+[Capture engines](capture-engines.md#when-a-capture-updates) says what each engine follows.
+
+A focused text field is never idle, because its caret paints twice a second.
 
 ## Cross-origin content needs CORS to appear in the scene
 
-A Surface's 3D copy draws only what the page is allowed to read. An image,
-CSS background or iframe from another origin without CORS is left out of the
-capture, while the page still shows it. HTML-in-canvas leaves a transparent
-hole there. snapDOM draws a gray placeholder for an image or iframe and nothing
-for a background.
+The scene draws only what the page may read. Anything else is missing from the scene,
+with no error ([platform #34](platform/snapdom.md#item-34)).
 
-- Serve a cross-origin image with `Access-Control-Allow-Origin`, and give its
-  `<img>` the `crossorigin` attribute. Both engines then draw it.
-- Host CSS backgrounds on the page's origin. HTML-in-canvas leaves out a
-  cross-origin background even when the server sends CORS headers.
-- A cross-origin iframe never appears in the copy.
-
-Neither engine taints its canvas, so missing content raises no error and no
-failed upload (platform.md #34).
-
-## Where the rest lives
-
-- `packages/react/src/style.css` — the CSS contract, both directions
-- `docs/platform.md` — the measurements these rules come from
-- `docs/focus.md` — focus units, traversal, and directional navigation
-- `docs/decisions.md` — why each rule is shaped the way it is
-- `docs/retained-html.md` — how a Surface keeps its one HTML instance and who
-  owns each capture source
+- Serve a cross-origin image with `Access-Control-Allow-Origin`, and give its `<img>` the
+  `crossorigin` attribute.
+- Host CSS background images on the page's own origin.
+- A cross-origin iframe never appears.

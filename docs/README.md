@@ -9,22 +9,18 @@ Start with the page that answers your question. Each rule has one home. Usage is
 | Set up and use the package | [Root README](../README.md) |
 | Evaluate Munari against raw HTML-in-canvas | [Why Munari](why-munari.md) |
 | Use the `/gpu` runtime and its CLI | [The `/gpu` runtime](gpu-runtime.md) |
-| Write HTML that captures correctly | [Authoring](authoring.md), [retained HTML](retained-html.md) |
+| Write HTML that captures correctly, and keep a Surface that changes often cheap | [Authoring](authoring.md) |
 | Choose a capture engine or enable snapDOM | [Capture engines](capture-engines.md) |
-| Add custom scene content, materials and prewarming | [Custom scene content](scene-content.md) |
-| Draw Surfaces through a custom compositor | [Custom compositor output](compositor-output.md) |
-| Put HTML in a scene with no page slot | [HTML that belongs in a scene](scene-surface.md) |
+| Add scene content, materials, prewarming, a compositor, or HTML with no place on the page | [Custom scene content](scene-content.md) |
 | Read Surface status, progress and drivers | [Observe and animate a Surface](observing-a-surface.md) |
 | Return content to different page layouts or use several canvases | [Page layouts and canvases](page-layouts-and-canvases.md) |
 | Capture a page element that stays native | [Element capture](element-capture.md) |
-| Animate an app update behind a capture | [Capture transitions](transition-api.md) |
+| Animate an app update behind a capture | [Element capture](element-capture.md#run-an-update-behind-a-capture) |
 | Know when a scene has loaded, and hold a reveal while code loads | [Know when a scene has loaded](loading-boundaries.md) |
-| Handle a browser with no capture engine | [When enhanced rendering is unavailable](native-fallback.md) |
-| Use Munari with Next.js or server rendering | [Next.js and server rendering](nextjs.md) |
+| Handle a browser with no capture engine | [When effects are unavailable](native-fallback.md) |
 | Check capture sharpness and density | [Sharpness](sharpness.md) |
-| Keep a Surface that changes often cheap | [The mutation economy](mutation-economy.md) |
 | Implement focus and spatial navigation | [Focus](focus.md) |
-| Test Surface content or read console output | [Testing and troubleshooting](testing-and-troubleshooting.md) |
+| Use Munari with Next.js, test Surface content, or read console output | [Next.js, testing and troubleshooting](testing-and-troubleshooting.md) |
 | Find an example | [Demo source map](../ALL-DEMO-API.md) |
 | See what a release changed | [CHANGELOG](../CHANGELOG.md), then [0.8](changelog-0.8.md), [0.7](changelog-0.7.md), [0.6](changelog-0.6.md), [0.5](changelog-0.5.md), [0.4 and earlier](changelog-0.4-and-earlier.md) |
 

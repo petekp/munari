@@ -1,33 +1,23 @@
 # Observe and animate a Surface
 
-| Read | Meaning |
+## Read the status
+
+`useSurfaceStatus()` reads a root-entry Surface's status. On `/gpu`, pass
+`onStatusChange` to the `Surface`. Both give the same fields:
+
+| Field | Meaning |
 |---|---|
-| `useSurfaceStatus().requestedInScene` | The author's boolean intent, including fallback |
-| `presentation` | Accepted `page` or `scene` hold; `null` if none exists |
-| `sceneReady` | Required sources and preparation draws are ready |
-| `isTransitioning` | The handoff is progressing or awaiting preparation |
-| `supported`, `reason` | Whether the Surface can reach the scene; `reason` is the refusal code when it cannot, such as `'capture-unavailable'`, and null otherwise |
-| `waitingFor` | While a supported Surface asked into the scene still shows its page: `'canvas-missing'`, `'offscreen'` or `'preparing'`; null otherwise |
-| `engine` | `'html-in-canvas'` or `'snapdom'`; `null` when no engine can run |
-| `copyBehind` | An ElementSurface's element changed before a newer copy of it finished, so the scene still draws the last finished copy; false once the scene draws the next copy, and always false for a Surface |
-| `useFreezeSurface()` | Content is frozen for the scene (any part without `live`, every part on snapDOM, and a `live` part until the scene's first frame); stop your own clocks |
-| `useSurfaceCaptureScale()` | Texels per CSS pixel the capture is cut at, `[x, y]`; the device scale for a Surface drawn 1:1. See [Finding why a Surface looks soft](sharpness.md#finding-why-a-surface-looks-soft) |
-| `useSurfaceProgress().get()` | Raw 0..1 motion, identical to driver input |
-| `useSurfaceProgress().eased()` | The explicitly eased version of that motion |
+| `requestedInScene` | What you passed as `inScene` |
+| `presentation` | What the reader sees: `'page'`, `'scene'`, or `null` for neither |
+| `sceneReady` | The scene can draw the Surface |
+| `isTransitioning` | A handoff is running or preparing |
+| `supported`, `reason` | `reason` is the [code](native-fallback.md#status-codes) for why the Surface cannot reach the scene, or `null` when it can |
+| `waitingFor` | What a Surface asked into the scene is still waiting for, or `null` |
+| `engine` | `'html-in-canvas'`, `'snapdom'`, or `null` when no engine can run |
+| `copyBehind` | The scene shows an older copy of the element. Only an `ElementSurface` reports it |
 
-When no engine can run, `supported` is `false` and `reason` is
-`'capture-unavailable'`. See [Requirements](../README.md#requirements) for browser support and
-[Capture engines](capture-engines.md) to enable snapDOM. A skipped software GPU
-(`softwareRendering="page"` on `SurfaceCanvas`) reports `'software-rendering'`,
-and a live Surface held on the page (`liveFallback="page"` under snapDOM)
-reports `'live-fallback'`. Those refusals take precedence over a content
-refusal such as `'unsupported-content'`, which appears only when the engine and
-renderer can run. `formatSurfaceStatusReason(code)` turns any code into an
-English sentence for display.
-
-`useSurfaceStatus()` without a handle reads the nearest enclosing Surface, so it
-throws in the component that renders the `Surface`. That component creates the
-handle and passes it down:
+Without a handle, the hook reads the Surface around it, so it throws in the component
+that renders the `Surface`. That component creates a handle and passes it down:
 
 ```tsx
 import { Surface, formatSurfaceStatusReason, useSurfaceHandle, useSurfaceStatus, useSurfaceTextureOf } from '@petepetrash/munari'
@@ -45,26 +35,33 @@ function Card({ inScene }: { inScene: boolean }) {
 }
 ```
 
-`useSurfaceHandle()` creates a new identity. It does not return the enclosing
-Surface's, so call it once in the owner and pass the handle to `Surface`.
-Children of the `Surface` can call the same hooks with no handle.
+`useSurfaceHandle()` makes a new handle on each call site. Call it once, in the owner.
 
-`onPresentationChange` uses `page | scene | null`; `onMotionComplete` and a driver's
-string target use `page | scene`. `useSurfaceDriver(step, handle?)` supplies a raw
-progress value. `useSurfaceMotion(step, handle?)` supplies `position`, a numeric
-0/1 target, and `scenePresented`. The protocol still decides when the page releases.
-Without a handle, these hooks read the nearest Surface identity.
+These root-entry hooks take the same optional handle:
 
-`useSurfaceBeforeRender` belongs inside `Surface.Mesh`. It runs after pose writers
-and world-matrix updates, before each render pass, with the actual camera and render
-target. It may run several times per animation frame. Advance physics in the frame
-step; update shadows or other companions here. `canvasMayDraw` permits the upcoming
-draw and is separate from an accepted presentation receipt.
-[Postcard](../apps/lab/src/scenes/postcard/PostcardMesh.tsx) demonstrates this boundary.
+- `useFreezeSurface()` is `true` while the content is frozen for the scene. Stop your own
+  clocks then.
+- `useSurfaceProgress()` returns the handoff's progress. `.get()` is the raw 0 to 1 value,
+  and `.eased()` is the eased one.
+- `useSurfaceCaptureScale()` returns the
+  [capture's scale](sharpness.md#finding-why-a-surface-looks-soft).
+
+## Drive the motion yourself
+
+On the root entry, `useSurfaceDriver(step, handle?)` lets your function supply the progress on each frame.
+`useSurfaceMotion(step, handle?)` adds the position, a target of 0 or 1, and whether the
+scene is showing. Munari still decides when the page copy hides.
+
+To update something from a Surface's final pose, such as its shadow, call
+`useSurfaceBeforeRender` inside `Surface.Mesh`. It runs before each render pass, which can
+be several times a frame, so do not advance physics in it.
+[Postcard](../apps/lab/src/scenes/postcard/PostcardMesh.tsx) is an example.
 
 ## Reveal a section when its materials are ready
 
-On `/gpu`, wrap the controls that should first appear together in `SurfaceReveal`. Sibling sections share one canvas and light. Each section waits for its own visible Surfaces. Its HTML stays mounted and keeps its place while the materials prepare.
+On `/gpu`, `SurfaceReveal` shows a group of controls together once their materials can
+draw. The HTML keeps its place while it waits. Focus reveals the section at once, and so
+does `maxWaitMs`, 1500 by default.
 
 ```tsx
 import { Surface, SurfaceCanvas, SurfaceReveal } from '@petepetrash/munari/gpu'
@@ -81,9 +78,9 @@ import '@petepetrash/munari/style.css'
 </SurfaceCanvas>
 ```
 
-Focus reveals the section immediately. A control that needs to stay native can appear as HTML alongside its finished neighbors. If preparation stalls, the section shows available content after `maxWaitMs` (default 1500). Without JavaScript the server-rendered HTML is available. Before hydration, a focused section stays visible while it has focus. After hydration, revealing a section is permanent for that mount. Later controls and finishes load normally. Keep the controls inside their section; a Surface whose page target is mounted elsewhere releases the wait.
-
-A section that swaps its content, such as a tab panel, takes the new content's key as `contentKey`. Each new key starts a new reveal. Add `keepPrevious` to keep the old panel on screen, inert, until the new one appears, instead of a blank wait. Set `maxWaitMs={0}` to show the new HTML at once, with each Surface showing its page look until it can draw.
+For a section that swaps its content, such as a tab panel, pass the new content's key as
+`contentKey`. Add `keepPrevious` to keep the old panel on screen until the new one is
+ready. With `maxWaitMs={0}` the new HTML shows at once.
 
 ```tsx
 <SurfaceReveal contentKey={tab} keepPrevious>
@@ -91,11 +88,6 @@ A section that swaps its content, such as a tab panel, takes the new content's k
 </SurfaceReveal>
 ```
 
-The section is a one-cell grid that holds the old and the new content in the same box. `className` and `style` place the section among its siblings, and its `style` takes no `display`. `contentClassName` and `contentStyle` lay out the children, as if they were on a `div` that holds them. A replaced content keeps the layout it was shown with.
-
-```tsx
-<SurfaceReveal className="toolbar" contentStyle={{ display: 'flex', gap: 8 }}>
-  <Surface>…</Surface>
-  <Surface>…</Surface>
-</SurfaceReveal>
-```
+`className` and `style` place the section among its siblings. `contentClassName` and
+`contentStyle` lay out its children. `style` takes no `display`, because the section is a
+grid that holds the old and new content in one cell.

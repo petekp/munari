@@ -169,8 +169,8 @@ export function createFocusTree<T>(): FocusTree<T> {
         .filter((m) => m.order !== undefined)
         .sort((a, b) => (a.order! - b.order!) || (a.seq - b.seq))
       // Unordered default: composites before leaves, registration order
-      // within each kind. This is docs/focus.md's interior contract ("the
-      // Surface's own tabbables ... then satellite leaves") made immune to
+      // within each kind. This is docs/focus.md's rule that
+      // Surfaces come before Dials within a group, made immune to
       // mount timing — composites register LATE (their source element is
       // created async), so raw seq would put every satellite ahead of its
       // panel. Explicit `order` remains the author's escape hatch.
@@ -315,8 +315,8 @@ export function sceneRing(
 }
 
 // ---------------------------------------------------------------------------
-// Focus-visibility geometry. The invariant these serve (docs/focus.md,
-// ratified 2026-07-30): focus must never land outside the frame. The DOM's
+// Focus-visibility geometry. The invariant these serve (docs/focus.md
+// "Reframe bridge"): focus must never land outside the frame. The DOM's
 // focus() carries an implicit scroll-into-view obligation; rebuilding focus
 // outside the scroll model means rebuilding the obligation — detection is
 // pure and lives here, fulfillment (camera motion) belongs to the app's rig.

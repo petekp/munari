@@ -6,7 +6,7 @@
 // rests (#123), and takes a change nobody asked for only when asked (#64). A
 // Surface that is not live is frozen from the lift: the scene shows the content
 // as lifted until a refresh asks again (#67), and its source root takes CSS the
-// content reads (decisions.md #12's source root, docs/scene-surface.md).
+// content reads (decisions.md #12's source root, docs/scene-content.md).
 //
 // The fault this section hunts: a capture that stops at an intermediate colour
 // because a copy in flight was dropped when newer content arrived, a revision

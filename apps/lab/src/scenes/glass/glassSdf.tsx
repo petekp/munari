@@ -423,7 +423,7 @@ export function GlassSdfCompositor({
 
   // The wall's Surface draws into sceneFbo, and a draw into a target presents
   // only when the screen draw that carries its pixels closes it
-  // (docs/compositor-output.md). The glass passes refract sceneFbo into the
+  // (docs/scene-content.md). The glass passes refract sceneFbo into the
   // composite the blit draws.
   const output = useSurfaceOutput([sceneFbo])
   useLayoutEffect(() => {

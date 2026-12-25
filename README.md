@@ -238,16 +238,13 @@ animate in the Surface's `onFrame`, which keeps frames coming while it returns
 - [`/gpu` runtime](https://github.com/petekp/munari/blob/v0.9.0/docs/gpu-runtime.md) covers its Surface options, `ElementSurface`, and dynamic and video textures.
 - [Capture engines](https://github.com/petekp/munari/blob/v0.9.0/docs/capture-engines.md) compares HTML-in-canvas with snapDOM and covers refresh and `live`.
 - [Authoring rules](https://github.com/petekp/munari/blob/v0.9.0/docs/authoring.md) list the CSS that captured content can and cannot use.
-- [Custom scene content](https://github.com/petekp/munari/blob/v0.9.0/docs/scene-content.md) covers `Surface.Root`, custom materials, `Surface.Prewarm` and renderer settings.
-- [HTML that belongs in a scene](https://github.com/petekp/munari/blob/v0.9.0/docs/scene-surface.md) covers `SceneSurface`.
+- [Custom scene content](https://github.com/petekp/munari/blob/v0.9.0/docs/scene-content.md) covers `SceneSurface`, custom materials, `Surface.Prewarm`, compositors and renderer settings.
 - [Element capture](https://github.com/petekp/munari/blob/v0.9.0/docs/element-capture.md) covers drawing a copy of an element that stays on the page, and transitions between two states.
 - [Observe and animate a Surface](https://github.com/petekp/munari/blob/v0.9.0/docs/observing-a-surface.md) covers status, progress, drivers and section reveals.
 - [Page layouts and canvases](https://github.com/petekp/munari/blob/v0.9.0/docs/page-layouts-and-canvases.md) covers scrolling panels, several canvases, and content that moves between layouts.
 - [Know when a scene has loaded](https://github.com/petekp/munari/blob/v0.9.0/docs/loading-boundaries.md) covers `<Loading>`.
 - [Sharpness](https://github.com/petekp/munari/blob/v0.9.0/docs/sharpness.md) covers pixel ratio, capture density and `quality`.
-- [When effects are unavailable](https://github.com/petekp/munari/blob/v0.9.0/docs/native-fallback.md) covers the page fallback.
-- [Next.js and server rendering](https://github.com/petekp/munari/blob/v0.9.0/docs/nextjs.md)
-- [Testing and troubleshooting](https://github.com/petekp/munari/blob/v0.9.0/docs/testing-and-troubleshooting.md)
-- [Custom compositor output](https://github.com/petekp/munari/blob/v0.9.0/docs/compositor-output.md) covers drawing Surfaces into render targets.
+- [When effects are unavailable](https://github.com/petekp/munari/blob/v0.9.0/docs/native-fallback.md) covers the page fallback and every status code.
+- [Next.js, testing and troubleshooting](https://github.com/petekp/munari/blob/v0.9.0/docs/testing-and-troubleshooting.md)
 - [Demo source map](https://github.com/petekp/munari/blob/v0.9.0/ALL-DEMO-API.md) links each demo to its code.
 - [Development](https://github.com/petekp/munari/blob/v0.9.0/docs/development.md) covers working on this repository: setup, checks and releases.

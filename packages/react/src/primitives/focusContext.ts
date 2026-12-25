@@ -44,7 +44,7 @@ export interface FocusSceneEvent {
   object?: THREE.Object3D | null
 }
 
-// Reframe bridge (docs/focus.md, ratified 2026-07-30). The DOM's focus()
+// Reframe bridge (docs/focus.md "Reframe bridge"). The DOM's focus()
 // carries an implicit obligation — the scroll container brings the focused
 // element into view. Our preventScroll:true suppresses the page's fulfillment
 // (correct: panels aren't in page flow) so the obligation transfers to the

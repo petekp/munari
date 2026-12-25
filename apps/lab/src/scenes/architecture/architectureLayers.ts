@@ -42,7 +42,7 @@ export const ARCHITECTURE_LAYERS = [
     code: ['packages/react/src/primitives/Surface.tsx', 'packages/react/src/primitives/pageTarget.ts'],
     guides: [
       { label: 'Your first Surface', path: 'README.md', anchor: 'your-first-surface' },
-      { label: 'HTML that belongs in a scene', path: 'docs/scene-surface.md' },
+      { label: 'HTML with no place on the page', path: 'docs/scene-content.md', anchor: 'html-with-no-place-on-the-page' },
     ],
     demos: ['flight', 'logo'],
     handsOn: 'live element',

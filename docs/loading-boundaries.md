@@ -7,16 +7,19 @@ entry, `@petepetrash/munari`. On `/gpu`, wrap each section in
 
 ## What the boundary waits for
 
-`onLoaded` runs once per mount, from a page animation frame, when every entry
-inside the boundary is complete:
+`onLoaded` runs once per mount, when everything inside the boundary is complete:
 
-- Each `Surface` is shown in the scene or settled on its page presentation.
+- Each `Surface` is shown in the scene or has settled on the page.
+- Each `SceneSurface` is drawn.
 - Each `SurfaceCanvas` has drawn a frame with every object's pipelines built.
-  A `Surface.Prewarm` building ahead is not waited on. A canvas
-  draws no object until that object's pipelines are built, so an object can
-  appear a frame or more after it mounts.
+- Each environment from `useBakedEnvironment`, in `/advanced`, is baked.
 - Each nested `<Loading>` has loaded, unless it is `independent`.
-- Each app wait is done.
+- Each wait of your own is done.
+
+Content that mounts after `onLoaded` is not counted, so mount it first and cover it.
+
+The boundary does not wait for web fonts. If text must not change font after the reveal,
+add a wait of your own.
 
 ```tsx
 import { Loading, Surface, SurfaceCanvas, useLoadingWait } from '@petepetrash/munari'
@@ -36,9 +39,10 @@ function Model({ ready }: { ready: boolean }) {
 </Loading>
 ```
 
-A `Surface` with `loading="lazy"` prepares its scene presentation only when
-its page copy comes within half a viewport of the viewport. It does not hold
-the boundary until then.
+Content outside the camera's view never draws, so it holds the boundary. Give such a
+`Surface` `loading="lazy"`: it prepares when it comes within half a viewport of the
+screen, and does not hold the boundary before that. Wrap a `SceneSurface` in
+`<Loading independent>`.
 
 ## Waits of your own
 
@@ -58,29 +62,18 @@ mounted. Use it as a Suspense fallback, whose subtree cannot keep state:
 ## When loading takes too long
 
 Time never finishes a load. Once `late.afterMs` has passed, the boundary calls
-`onLate` once and keeps waiting. It counts frame time and visible real time and
-uses whichever is larger. A hidden tab adds no time. A slow device still gets
-its notice at the stated time. A negative or non-finite `afterMs` sends no
-notice.
+`onLate` once and keeps waiting. Use the notice to show the page or fall back to
+native content. `onLoaded` still runs if everything loads later. Time in a hidden tab
+does not count.
 
-Use the notice to change course, such as revealing the page presentation or
-falling back to native content. `onLoaded` still runs if everything loads
-later.
-
-A nested boundary often has a deadline of its own. An outer boundary that is late
-waits for each nested boundary that is still loading and has its own `late`.
-Each nested boundary calls its `onLate` at its own `afterMs`. Then the outer
-boundary calls its own, in a later frame. So an outer reveal never reacts to a
-page that an inner fallback is about to change.
+An outer boundary sends its notice only after each nested boundary that is still
+loading and has its own `late` has sent one.
 
 ### Hold the notice while content's code loads
 
-A nested boundary that has not mounted yet holds nothing. Suppose a Suspense
-fallback stands in for content that brings its own `<Loading late>`. The outer
-deadline can pass before that content's code arrives, and the outer notice
-fires on a page with nothing in it yet.
-
-Pass `holdLate` to the Suspense fallback's wait to prevent this:
+Lazy content that brings its own `<Loading late>` holds nothing until its code
+arrives, so the outer notice can fire first. Pass `holdLate` to the Suspense
+fallback's wait to prevent this:
 
 ```tsx
 <Loading late={{ afterMs: 4000, onLate: reveal }} onLoaded={reveal}>
@@ -90,20 +83,13 @@ Pass `holdLate` to the Suspense fallback's wait to prevent this:
 </Loading>
 ```
 
-While the fallback is mounted, each enclosing boundary's notice waits. After
-the fallback unmounts, the notice waits one more frame. That lets the content
-that replaces it mount its own boundary from a passive effect. The content's
-deadline counts from its own mount. `useLoadingWait(label, state, { holdLate:
-true })` holds the same way while `state` is `false`; an `Error` ends the hold.
+While the fallback is mounted, each enclosing boundary's notice waits. The content's
+own deadline counts from its mount. `useLoadingWait(label, state, { holdLate: true })`
+holds the same way while `state` is `false`.
 
-`holdLate` is off by default. Leave it off for a wait that a late notice
-itself ends, such as a page that waits for its effects and falls back to native
-content at its own deadline. A hold there would make the notice wait for itself.
-
-A hold has no deadline of its own. Code that never arrives holds the enclosing
-notice until the fallback unmounts, for example when an error boundary
-replaces it. A held notice costs no frame. The boundary checks again only when
-what holds it settles or leaves.
+Leave `holdLate` off for a wait that a late notice itself ends, or the notice waits for
+itself. Code that never arrives holds the notice until the fallback unmounts, so put an
+error boundary around it.
 
 ## Read what the boundary is waiting for
 
@@ -113,4 +99,5 @@ page presentation carries `reason`, the same refusal code as
 `useSurfaceStatus().reason`, or null when it was not asked into the scene.
 `formatSurfaceStatusReason(reason)` turns a code into an English sentence.
 
-In development, a boundary that has waited 10 s logs what it is waiting for.
+In development, a boundary still waiting after 10 s logs what it is waiting for,
+unless it sent a late notice first.

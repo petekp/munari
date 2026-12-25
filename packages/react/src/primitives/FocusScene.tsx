@@ -110,8 +110,8 @@ const ARROW_DIRS = new Map<string, Dir>([
 
 const ROUTED_KEYS = new Set(['Tab', 'Enter', 'F2', 'Escape', ...ARROW_DIRS.keys()])
 
-/** ONE portal layer for every proxy (docs/focus.md: never a React root per
- *  proxy — that's react-three-a11y's crash class). Plain imperative DOM:
+/** ONE portal layer for every proxy, never a React root per proxy (that's
+ *  react-three-a11y's crash class). Plain imperative DOM:
  *  we're inside the r3f reconciler, where a react-dom portal can't reach.
  *  Children are position:fixed, so the layer itself has no geometry. */
 function createProxyLayer(): HTMLDivElement {
@@ -220,7 +220,7 @@ export function FocusScene({
 
     /** Position proxies at their objects' projected rects. No rect (behind
      *  camera, no volume): keep the last position — a focused proxy must
-     *  never become unreachable or display:none (docs/focus.md).
+     *  never become unreachable or display:none.
      *  Measures every leaf before writing any: screenRect reads the canvas
      *  size, so a write in between would force a layout per leaf. Proxies
      *  are position:fixed, so writing them cannot move the canvas. */
@@ -291,7 +291,7 @@ export function FocusScene({
       return entryPick(rects, viewport())
     }
 
-    // ENGAGED — the altitude latch (docs/focus.md, ratified 2026-07-30):
+    // ENGAGED — the altitude latch (docs/focus.md "The model"):
     // descend is a commitment the camera physically enacts, so while a group
     // is engaged, Tab traverses its members and WRAPS — the group is modal,
     // Escape is the release. The latch lives in the document as a stamp on
@@ -664,7 +664,7 @@ export function FocusScene({
     /**
      * Inside a composite member the browser owns traversal; the manager owns
      * every member boundary (composite edges, both sides of a leaf proxy).
-     * Identity checks, not press counting (docs/focus.md tab hygiene) —
+     * Identity checks, not press counting (docs/focus.md "Tab model") —
      * interiorBoundary is the vitest-pinned decision. Enter/F2 here are the
      * DOM's business.
      */
@@ -689,7 +689,7 @@ export function FocusScene({
       if (!(active instanceof HTMLElement)) return
       const sign = e.shiftKey ? -1 : 1
       const action = interiorBoundary(memberSequences(groupId), active, sign)
-      if (action.type === 'native') return // native Tab walks the subtree (probe 1)
+      if (action.type === 'native') return // native Tab walks the subtree
       e.preventDefault()
       if (action.type === 'move') focusEl(action.to, 'interior')
       else exitInterior(groupId, action.type === 'exit' ? 1 : -1)
@@ -798,7 +798,7 @@ export function FocusScene({
       },
       registerLeaf(groupId, entry) {
         const proxy = document.createElement('div')
-        // Probe 5: an opacity:0 fixed element with tabindex=0 is reachable
+        // An opacity:0 fixed element with tabindex=0 is reachable
         // and receives arrows. Never display:none / visibility:hidden /
         // inert / zero-area — every one makes the proxy unreachable.
         // pointer-events:none: hit-testable invisible elements are
@@ -819,7 +819,7 @@ export function FocusScene({
 
         // Native-semantics key contract (APG slider): all four arrows,
         // Up/Right increase; Home/End are mandatory absolute jumps.
-        // preventDefault keeps arrows from scrolling the page (probe 6).
+        // preventDefault keeps arrows from scrolling the page.
         const onKeydown = (e: KeyboardEvent) => {
           let action: LeafKeyAction | null = null
           if (e.key === 'ArrowUp' || e.key === 'ArrowRight') action = { type: 'step', dir: 1 }
@@ -940,7 +940,7 @@ export function FocusScene({
       if (pendingCauseRef.current === null) bundle.enterFromPage()
     }
     el.addEventListener('focus', enterFromPage)
-    // The proxy layer mounts adjacent to the canvas (docs/focus.md). Leaf
+    // The proxy layer mounts adjacent to the canvas. Leaf
     // registrations from child effects ran before this parent effect and
     // appended into the (detached) layer — insertion carries them along.
     el.insertAdjacentElement('afterend', bundle.proxyLayer)

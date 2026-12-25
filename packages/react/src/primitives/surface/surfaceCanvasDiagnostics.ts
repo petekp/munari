@@ -10,7 +10,7 @@
 //
 // A Surface drawn into a render target presents only when the screen draw
 // that carries the target's pixels closes it with useSurfaceOutput
-// (docs/compositor-output.md). Each frame starts by dropping what the last one
+// (docs/scene-content.md). Each frame starts by dropping what the last one
 // left open, silently, because a post-processed frame's last draw is known
 // only as it runs. Glass drew its wall into a render target that its
 // compositor sampled but never closed: 166 of 167 frames dropped the wall's

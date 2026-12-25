@@ -1,34 +1,54 @@
-# Testing and troubleshooting
+# Next.js, testing and troubleshooting
 
-## DOM shape and testing
+## Next.js and server rendering
 
-A Surface can put two copies of its content in the DOM. One is live. The other
-is `inert` and `aria-hidden`:
+A server component can import `Surface` and `SurfaceCanvas`. The page's HTML renders on the
+server and hydrates in place. The canvas starts in the browser. A component of yours that
+calls a hook still needs `'use client'`.
 
-- While the Surface is in the scene, an inert copy stays at the page position to
-  hold layout, and the live content sits inside the canvas.
-- In page mode, a hidden `data-munari-source-host` element in a parked canvas
-  also holds an inert copy.
+`useCaptureSupport()` is `false` on the server and in the first client render, so markup
+that depends on it matches. It reports the browser after that.
 
-`document.querySelector('[data-testid="count"]')` can return the inert copy, and
-`querySelectorAll('input')` can return two elements. Role-based queries, such as
-Testing Library's `getByRole`, skip `aria-hidden` content and find the live one.
-For a CSS selector, exclude the copy:
+Turn on [snapDOM](capture-engines.md#turn-on-snapdom) in a client module that loads before
+the first `Surface` mounts. The call is safe during a server render:
+
+```tsx
+'use client'
+import { enableSnapdomCapture } from '@petepetrash/munari/snapdom'
+import { Example } from './Example'
+
+enableSnapdomCapture()
+
+export function ExampleWithSnapdom() {
+  return <Example />
+}
+```
+
+## Find the live content in a test
+
+A root-entry Surface can put two copies of its content in the DOM. One is live. The other
+is `inert` and `aria-hidden`, and holds the layout or feeds the capture. Role queries,
+such as Testing Library's `getByRole`, find the live one. With a CSS selector, leave out the
+copy:
 
 ```ts
 const live = [...document.querySelectorAll('[data-testid="count"]')]
   .filter(element => !element.closest('[inert]'))
 ```
 
+Under `/gpu`, a `Surface` moves its one live node into the canvas and leaves an empty box of
+the same size on the page.
+
+## Draw in headless CI
+
+A headless browser often has only a software GPU, and Surfaces stay on the page there.
+Pass `softwareRendering="allow"` to `SurfaceCanvas` in a test that has to draw.
+
 ## Known console output
 
-- `THREE.Clock: This module has been deprecated. Please use THREE.Timer instead.`
-  comes from `@react-three/fiber` 9.8.1, which constructs a `THREE.Clock`.
-  Munari does not. It is harmless.
-- Where the browser has no WebGPU adapter, Three logs that WebGPU is not
-  available and that it runs under the WebGL 2 backend, with a few related
-  warnings. These are Three's own messages for the fallback.
-- Headless CI browsers running SwiftShader expose a software/fallback GPU
-  adapter. Under default `softwareRendering="page"`, `SurfaceCanvas` keeps content
-  on native HTML; pass `softwareRendering="allow"` on `<SurfaceCanvas>` in test
-  fixtures that should exercise WebGPU/WebGL rendering on SwiftShader.
+These root-entry messages come from its dependencies and are harmless:
+
+- `THREE.Clock: This module has been deprecated. Please use THREE.Timer instead.` comes
+  from `@react-three/fiber`.
+- Where the browser has no WebGPU adapter, Three warns that it is using its WebGL 2
+  backend.

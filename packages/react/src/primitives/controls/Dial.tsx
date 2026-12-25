@@ -70,7 +70,7 @@ export function Dial({
         lastIndex.current = idx
         onDetent?.(idx)
         // Announce per detent CROSSING (a handful of writes/s at most, and
-        // proxy mutations are paint-free — probe 6), never per physics
+        // proxy mutations are paint-free), never per physics
         // frame. Waiting for full settle alone reads ~2.7s late: the kick's
         // ringdown must decay below the strict rest threshold first.
         leaf.current?.setAria({ now: idx, valuetext: valueText?.(idx) })
@@ -143,7 +143,7 @@ export function Dial({
         <mesh rotation={[Math.PI / 2, 0, 0]} castShadow>
           <cylinderGeometry args={[radius, radius + 0.04, 0.22, 48]} />
           {/* Focus-as-light: leaf focus is mesh-level treatment, mirroring
-              the unit glow grammar (docs/focus.md "Focus indication"). */}
+              the unit glow grammar (docs/focus.md "Surface markup and focus indication"). */}
           <meshStandardMaterial
             color="#1e293b"
             roughness={0.35}

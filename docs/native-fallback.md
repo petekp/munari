@@ -1,29 +1,38 @@
-# When enhanced rendering is unavailable
+# When effects are unavailable
 
-A `Surface` keeps its HTML native while its renderer is unavailable or preparing.
-Use `supportsCapture()` or `useCaptureSupport()` to check capture capability.
-Use `onPresentationChange` to choose the action's native or scene path from the
-current presentation. If the first gesture itself requests the scene, use
-renderer readiness to decide whether to start it. The root Three.js
-`SurfaceCanvas` reports renderer startup with `onCreated`. The `/gpu` canvas
-reports it with `onReady`. Keep the action available on the page while the
-renderer is unavailable or starting.
+A `Surface` shows its HTML on the page while the renderer is starting, and stays there when
+the effect cannot run. The content works the same either way.
 
-Pass `onStatusChange` to a `/gpu` `Surface`, or read `useSurfaceStatus` on the
-root entry, to observe its requested and actual presentation. Both entries
-report the same `SurfaceStatus`. The `/gpu` callback reports an initial status
-and then each change, even while the same presentation holds the content.
-A Surface with `exclusive={false}` reports `presentation: null` until the scene
-draws it.
+- `supportsCapture()` and `useCaptureSupport()` say whether the browser can capture HTML.
+- `onCreated` on the root `SurfaceCanvas`, and `onReady` on the `/gpu` one, run when the
+  renderer has started. Use them when a gesture itself starts the effect.
+- `onPresentationChange` says whether the reader sees the page or the scene.
+- A `SceneSurface` has no page content to fall back to, so give it a
+  [fallback of your own](scene-content.md#html-with-no-place-on-the-page).
 
-A status names at most one code. `reason` is a refusal: the Surface stays on the
-page until the author or the browser changes something, and `supported` is
-then `false`. `waitingFor` is a wait: a supported Surface asked into the scene
-still shows its page and will move without any change. A refusal outranks a
-wait, and a deliberate page request or an accepted scene presentation has both
-set to `null`. Import `formatSurfaceStatusReason(code)` from either entry to
-display the explanation. Adding a previously absent `/gpu` callback reports
-the current status. Replacing an enabled callback reports the next change.
+## Tell the reader
+
+`useSurfaceBrowserRefusal()` returns the code for why this browser cannot draw the page's
+effects, or `null`. It ignores refusals that the page's own content causes. Both entries
+export it.
+
+```tsx
+import { formatSurfaceStatusReason, useSurfaceBrowserRefusal } from '@petepetrash/munari'
+
+function EffectsNotice() {
+  const refusal = useSurfaceBrowserRefusal()
+  return <p role="status">{refusal ? formatSurfaceStatusReason(refusal) : null}</p>
+}
+```
+
+Keep the live region mounted and change its text. Screen readers often skip a region that
+mounts with its text already in it.
+
+## Status codes
+
+A [Surface's status](observing-a-surface.md#read-the-status) names at most one code.
+`waitingFor` ends on its own. `reason` is a refusal, and the Surface stays on the page until
+something changes. `formatSurfaceStatusReason(code)` turns either into a sentence.
 
 ```tsx
 import { Surface, formatSurfaceStatusReason } from '@petepetrash/munari/gpu'
@@ -36,35 +45,11 @@ import { Surface, formatSurfaceStatusReason } from '@petepetrash/munari/gpu'
 </Surface>
 ```
 
-To tell a visitor that a page's effects cannot draw in this browser, read
-`useSurfaceBrowserRefusal()` anywhere on the page. Both the root entry and
-`/gpu` export it. It returns a refusal that the browser causes for any
-mounted Surface or three.js `SurfaceCanvas`:
-`capture-unavailable`, `adapter-unavailable`, `renderer-unavailable`,
-`software-rendering`, `video-capture-engine` or `video-move-unavailable`. When
-Surfaces are refused for different reasons, the first in that list wins. It
-returns `null` while the browser refuses none. A refusal the page itself
-causes, such as `table-part` or a material that failed to load
-(`material-unavailable`), does not count, so the notice never blames the
-browser for the page's own fault. No Surface needs a status callback for this.
-
-Keep a live region mounted and change its text, because screen readers often
-skip a region that mounts with its text already in it.
-
-```tsx
-import { formatSurfaceStatusReason, useSurfaceBrowserRefusal } from '@petepetrash/munari'
-
-function EffectsNotice() {
-  const refusal = useSurfaceBrowserRefusal()
-  return <p role="status">{refusal ? formatSurfaceStatusReason(refusal) : null}</p>
-}
-```
-
-| Wait code (`waitingFor`) | What the Surface is doing |
+| `waitingFor` | The Surface is waiting for |
 | --- | --- |
-| `canvas-missing` | Waiting for a mounted `SurfaceCanvas` for the canvas ID or inherited host. |
-| `preparing` | Waiting for the renderer, capture, or first accepted scene frame. |
-| `offscreen` | Outside the canvas capture area (`/gpu`). |
+| `canvas-missing` | a `SurfaceCanvas` with its `canvasId` to mount |
+| `preparing` | the renderer, the capture or the first frame |
+| `offscreen` | the reader to scroll it near the viewport (`/gpu`) |
 
 | Refusal code (`reason`) | Why the Surface stays on the page |
 | --- | --- |
@@ -90,17 +75,7 @@ function EffectsNotice() {
 | `video-frame-unavailable` | The decoded frame could not be prepared for capture. |
 | `video-preparation-unavailable` | The video preparation code could not load. |
 
-The `/gpu` entry checks content only once the Surface is asked into the scene,
-so a content refusal there appears with the request. Capture, renderer and
-material refusals appear at rest on both entries.
-
-`<SurfaceCanvas>` skips software/fallback GPUs cleanly under its default
-`softwareRendering="page"`, leaving every `Surface` in retained HTML without
-loading effects or stalling frames (and tearing down any child capture sources).
-On animated or `<video>` Surfaces, pass `liveFallback="page"` alongside `live`
-(or `refresh="live"` on `/gpu`) so they stay on the native page when the capture
-engine cannot follow live updates (`snapDOM`).
-
-Scene-only visuals (`SceneSurface`) need their own fallback. Keep the content-root
-sizing, paint, mask, and hover rules in
-[authoring](authoring.md).
+On `/gpu`, a refusal that the content causes appears once the Surface is asked into the
+scene. [Element capture](element-capture.md#content-that-cannot-be-captured) and
+[ElementSurface](gpu-runtime.md#elementsurface) list the codes for an element that cannot be
+captured or placed.

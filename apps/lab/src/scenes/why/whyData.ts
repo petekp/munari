@@ -1,8 +1,7 @@
 // Why Munari data — structured copy, paradigm comparison, capability cards, and walkthrough entries.
 //
-// The law: every metric and capability on the visual walkthrough page matches
-// `docs/why-munari.md` and `docs/platform.md`, so the site page and repository
-// guide never contradict each other.
+// The law: every metric on the page matches the measurement in `docs/platform.md`
+// or the decision that records it.
 //
 // Ownership: this module holds static copy and types; `whySnippets.ts` holds
 // copyable JSX blocks; `Why.tsx`, `whyDiagrams.tsx`, and `whyStage.tsx` render them.
