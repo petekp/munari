@@ -116,4 +116,3 @@ list the ones CI runs. Several runners share the
 - [surface-textures](surface-textures/README.md): Regressions in capture growth, color and detail. `probe:surface-textures`
 - [texture-uploads](texture-uploads/README.md): The GPU uploads each changed image costs, and the pixels shown after. `probe:texture-uploads`
 - [webgpu-integration](webgpu-integration/README.md): Native command observation and renderer cleanup. A diagnostic, not a gate.
-- [webgpu-micro-probe](webgpu-micro-probe/run.mjs): The WebGPU-only renderer's early feasibility checks.

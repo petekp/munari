@@ -244,8 +244,5 @@
   "instruments/surface-frames/run.mjs": 1,
   "instruments/surface-textures/main.tsx": 2,
   "instruments/texture-uploads/run.mjs": 2,
-  "instruments/webgpu-integration/main.js": 1,
-  "instruments/webgpu-micro-probe/probeClaims.ts": 8,
-  "instruments/webgpu-micro-probe/sliceChecks.mjs": 13,
-  "instruments/webgpu-micro-probe/substrateChecks.mjs": 5
+  "instruments/webgpu-integration/main.js": 1
 }

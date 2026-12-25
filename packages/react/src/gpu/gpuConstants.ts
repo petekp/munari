@@ -5,7 +5,7 @@
 // this module. The `GPUBufferUsage` family of globals exists only where the
 // browser exposes WebGPU, and the runtime's unit tests drive it with stub
 // devices where it does not. Copies of these tables had spread to five runtime
-// modules and six micro-probe modules by 2026-12-11.
+// modules and six probe modules by 2026-12-11.
 //
 // Ownership: values fixed by the WebGPU specification; this module holds the
 // repo's only copy (tests/gpuRuntimeBoundary.test.ts).

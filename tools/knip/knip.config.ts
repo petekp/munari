@@ -40,11 +40,8 @@ const config: KnipConfig = {
         'instruments/**/*.mjs',
         'instruments/**/*.html',
         ...pageModules('instruments'),
-        // Built by name: `${name}.js` in payload/run.mjs and `${name}.tsx` in measurePayload.mjs.
+        // Built by name: `${name}.js` in payload/run.mjs.
         'instruments/payload/entries/**/*.js',
-        'instruments/webgpu-micro-probe/payload-entries/*.tsx',
-        // Sources `munari compile` reads to write the .material.gen.ts modules the pages import.
-        'instruments/**/*.material.ts',
         // Copied into an app by hand, so their importers live outside this repository (registry/README.md).
         'registry/**/*.{ts,tsx}',
         // The compile-only API check, which the root tsconfig includes and no runner imports.
