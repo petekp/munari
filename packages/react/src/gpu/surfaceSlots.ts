@@ -13,7 +13,7 @@ import { materialRefusal } from './surfaceStatus'
 import type { SurfaceMaterialPresentation } from './surfaceMaterialSlot'
 import type { GpuMaterial, GpuMaterialFactory, GpuRenderer, GpuSurfaceTexture } from './webgpu'
 import type { SurfacePad } from './surfacePadDraw'
-import { lazyModule } from './lazyModule'
+import { lazyModule } from '../lib/lazyModule'
 import { repad } from './surfacePadHold'
 
 interface SlotEnvironment<TUniforms> {
@@ -127,8 +127,8 @@ function cutsCorners(chrome: SurfaceChrome): boolean {
   return !chrome.cornersCarried && chrome.radii.some((r) => r > 0)
 }
 
-const loadShadowApart = lazyModule(() => import('./surfaceShadowApart'), 'shadow capture')
-const loadPadDraw = lazyModule(() => import('./surfacePadDraw'), 'pad draw')
+const loadShadowApart = lazyModule(() => import('./surfaceShadowApart'), 'the shadow capture code could not load, so a Surface draws its shadow with its content.')
+const loadPadDraw = lazyModule(() => import('./surfacePadDraw'), 'the pad draw code could not load, so a material that draws the box alone leaves out the shadow and outline around it.')
 
 // lazyModule runs each distinct wake once per load, so a Surface passes the same
 // wake on every call: a closure made per call resynced and redrew it once for

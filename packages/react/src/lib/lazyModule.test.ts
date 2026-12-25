@@ -74,4 +74,42 @@ describe('lazyModule', () => {
     await settle()
     expect(load).toHaveBeenCalledTimes(3)
   })
+
+  it('loads again for a caller that asked once during the wait, and tells it', async () => {
+    vi.useFakeTimers()
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    const mod = { name: 'finish' }
+    const load = vi.fn<() => Promise<typeof mod>>()
+      .mockRejectedValueOnce(new Error('chunk fetch failed'))
+      .mockResolvedValueOnce(mod)
+    const get = lazyModule(load, 'test')
+    get(() => {})
+    await vi.advanceTimersByTimeAsync(500)
+    const wake = vi.fn()
+    expect(get(wake)).toBeNull()
+    await vi.advanceTimersByTimeAsync(499)
+    expect(load).toHaveBeenCalledTimes(1)
+    await vi.advanceTimersByTimeAsync(1)
+    expect(load).toHaveBeenCalledTimes(2)
+    expect(wake).toHaveBeenCalledTimes(1)
+    expect(get(wake)).toBe(mod)
+  })
+
+  it('publishes each change of state to its subscribers', async () => {
+    vi.useFakeTimers()
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    const mod = { name: 'finish' }
+    const load = vi.fn<() => Promise<typeof mod>>()
+      .mockRejectedValueOnce(new Error('chunk fetch failed'))
+      .mockResolvedValueOnce(mod)
+    const get = lazyModule(load, 'test')
+    const seen: unknown[] = []
+    const unsubscribe = get.subscribe(() => seen.push(get.state()))
+    get(() => {})
+    await vi.advanceTimersByTimeAsync(0)
+    get(() => {})
+    await vi.advanceTimersByTimeAsync(1000)
+    expect(seen).toEqual(['unavailable', null, mod])
+    unsubscribe()
+  })
 })

@@ -35,7 +35,7 @@ import {
 } from './webgpu'
 import type { SurfacePose } from './surfaceDom'
 import { frameBindGroups } from './gpuGeometry'
-import { lazyModule } from './lazyModule'
+import { lazyModule } from '../lib/lazyModule'
 import { GPU_BUFFER_USAGE_COPY_DST, GPU_BUFFER_USAGE_UNIFORM, GPU_COLOR_WRITE_ALL } from './gpuConstants'
 
 export interface SurfaceShadowOptions {
@@ -107,7 +107,7 @@ export function cssShadowWeight(altitude: number, fades: boolean): number {
   return fades ? 1 - elevationFade(altitude) : 1
 }
 
-const loadSilhouette = lazyModule(() => import('./surfaceSilhouetteShadow'), 'silhouette shadow')
+const loadSilhouette = lazyModule(() => import('./surfaceSilhouetteShadow'), 'the silhouette shadow code could not load, so a cut-out Surface casts no shadow.')
 
 function hexToSrgb(hex: string): readonly [number, number, number] {
   const raw = hex.startsWith('#') ? hex.slice(1).trim() : hex.trim()

@@ -33,11 +33,13 @@
 // finishRig.tsx, the material SurfaceFinishMaterial.tsx, and each layer's
 // code finishLayerCode.ts.
 
-import { createContext, use, useEffect, useLayoutEffect, useMemo, useSyncExternalStore, type ReactNode } from 'react'
+import { createContext, use, useEffect, useLayoutEffect, useMemo, type ReactNode } from 'react'
 import { useThree } from '@react-three/fiber'
 import { MeshBasicMaterial } from 'three'
 import { WebGPURenderer } from 'three/webgpu'
 
+import { lazyModule } from '../../lib/lazyModule'
+import { useLazyModule, useLazyModuleState } from '../../lib/useLazyModule'
 import { bakeEnvironment } from '../environment/bakeEnvironment'
 import type { FinishRig } from './finishRig'
 import type { FinishSources } from './SurfaceFinishMaterial'
@@ -52,39 +54,11 @@ import { useMaterialSlot } from './surfaceMaterials'
 
 type FinishCode = typeof import('./SurfaceFinishMaterial') & typeof import('./finishRig')
 
-type FinishCodeState = FinishCode | 'unavailable' | null
-
-let finishCode: FinishCodeState = null
-let request: Promise<void> | null = null
-const listeners = new Set<() => void>()
-
-function publishFinishCode(state: FinishCodeState): void {
-  finishCode = state
-  for (const listener of [...listeners]) listener()
-}
-
-/** Start loading the finish code, once per page; after a failure, the next finish to mount asks again. */
-export function loadFinishCode(): void {
-  if (request) return
-  if (finishCode === 'unavailable') publishFinishCode(null)
-  request = Promise.all([import('./SurfaceFinishMaterial'), import('./finishRig')]).then(
-    ([material, rig]) => publishFinishCode({ ...material, ...rig }),
-    (error) => {
-      request = null
-      publishFinishCode('unavailable')
-      console.error('[munari] the finish code could not load, so Surfaces with a finish keep their page look.', error)
-    },
-  )
-}
-
-function subscribe(listener: () => void): () => void {
-  listeners.add(listener)
-  return () => listeners.delete(listener)
-}
-
-function useFinishCodeState(): FinishCodeState {
-  return useSyncExternalStore(subscribe, () => finishCode, () => null)
-}
+/** The finish code, loaded once per page. */
+const finishCode = lazyModule<FinishCode>(
+  () => Promise.all([import('./SurfaceFinishMaterial'), import('./finishRig')]).then(([material, rig]) => ({ ...material, ...rig })),
+  'the finish code could not load, so Surfaces with a finish keep their page look.',
+)
 
 /**
  * What the mesh wears until its finish material exists: a material that draws
@@ -118,7 +92,7 @@ export function useFinishSources(caller: string): FinishSources {
   const { rig, loading } = useFinishRig()
   // Imported straight from /advanced, the finish material still waits for
   // the canvas's rig, which is built once the finish code has loaded.
-  useEffect(loadFinishCode, [])
+  useEffect(() => { finishCode(() => {}) }, [])
   return { slot, capture, frames, rig, loading, invalidate }
 }
 
@@ -139,8 +113,7 @@ function FinishMaterial({ code, finish }: FinishMaterialProps) {
  * compile until it arrives.
  */
 export function DeferredFinishMaterial({ finish }: { readonly finish?: SurfaceFinish }) {
-  const code = useFinishCodeState()
-  useEffect(loadFinishCode, [])
+  const code = useLazyModule(finishCode)
   return code === null || code === 'unavailable' ? <FinishStandIn finish={finish} failed={code === 'unavailable'} /> : <FinishMaterial code={code} finish={finish} />
 }
 
@@ -164,7 +137,7 @@ export function useFinishRig(): FinishRigSlot {
 export function FinishRigProvider({ lighting, children }: { readonly lighting: SurfaceLighting; readonly children: ReactNode }) {
   const gl = useThree((state) => state.gl)
   const invalidate = useThree((state) => state.invalidate)
-  const codeState = useFinishCodeState()
+  const codeState = useLazyModuleState(finishCode)
   const code = codeState === 'unavailable' ? null : codeState
   const studioLit = lighting !== 'none'
   const lightsFinishes = studioLit && gl instanceof WebGPURenderer

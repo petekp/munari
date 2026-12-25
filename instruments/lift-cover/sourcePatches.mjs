@@ -70,8 +70,8 @@ export const sourcePatches = [
     probe: 'lift-cover',
     file: 'packages/react/src/primitives/surface/finishLoader.tsx',
     edits: [{
-      marker: "  request = Promise.all([import('./SurfaceFinishMaterial'), import('./finishRig')]).then(\n",
-      replacement: "  request = (globalThis as any).__liftCoverFinishGate().then(() => Promise.all([import('./SurfaceFinishMaterial'), import('./finishRig')])).then(\n",
+      marker: "  () => Promise.all([import('./SurfaceFinishMaterial'), import('./finishRig')]).then(",
+      replacement: "  () => (globalThis as any).__liftCoverFinishGate().then(() => Promise.all([import('./SurfaceFinishMaterial'), import('./finishRig')])).then(",
       when: ({ fault }) => ROOT_SLOW_FINISH_FAULTS.includes(fault),
     }, {
       marker: '  return <primitive object={material} attach="material" />\n',
@@ -211,10 +211,10 @@ export const sourcePatches = [
     probe: 'lift-cover',
     file: 'packages/react/src/gpu/surfaceModuleLoaders.ts',
     edits: [{
-      marker: "  finishLoadPromise ??= import('./finishLookup').then(\n",
+      marker: "lazyModule<FinishModule>(() => import('./finishLookup'),",
       replacementFor: ({ fault }) => faults[fault]?.failedFinish
-        ? "  finishLoadPromise ??= Promise.reject(new Error('lift-cover failed-finish')).then(\n"
-        : "  finishLoadPromise ??= (globalThis as any).__liftCoverFinishGate().then(() => import('./finishLookup')).then(\n",
+        ? "lazyModule<FinishModule>(() => Promise.reject(new Error('lift-cover failed-finish')),"
+        : "lazyModule<FinishModule>(() => (globalThis as any).__liftCoverFinishGate().then(() => import('./finishLookup')),",
       when: ({ fault }) => SLOW_FINISH_FAULTS.includes(fault) || Boolean(faults[fault]?.failedFinish),
     }],
   },

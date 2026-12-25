@@ -7,10 +7,11 @@
 // content on the page until it is not: a lift that went ahead would show the
 // unstyled copy. Each binding asks at mount, before a lift can be asked for.
 //
-// Ownership: this module owns the load. Each binding owns what waits for it.
+// Ownership: lib/lazyModule.ts owns the load. Each binding owns what waits for it.
 
 import { captureAvailable } from '@munari/core'
 import { isDevelopmentRuntime } from '../lib/developmentRuntime'
+import { lazyModule } from '../lib/lazyModule'
 import { namesIn } from './copiedNames'
 
 export interface CopiedNameHold {
@@ -20,47 +21,30 @@ export interface CopiedNameHold {
 }
 
 type NameRules = typeof import('./copiedNameRules')
-let rules: NameRules | null = null
-let loading: Promise<void> | null = null
-
-function loadRules(): Promise<void> {
-  loading ??= import('./copiedNameRules').then((module) => { rules = module }, (error) => {
-    loading = null
-    if (isDevelopmentRuntime()) console.error('[munari] the code that styles copies by id and name could not load, so rules that name one do not reach a Surface\'s copy.', error)
-  })
-  return loading
-}
+const nameRules = lazyModule<NameRules>(() => import('./copiedNameRules'), 'the code that styles copies by id and name could not load, so rules that name one do not reach a Surface\'s copy.')
 
 /**
  * Holds the page's rules for the values in `live`. `settled` runs once a load
- * that `update` reported ends. After a failed load this hold stops waiting, so
- * its Surface still lifts, with copies those rules miss.
+ * that `update` reported ends, and again if a later retry loads the code. A
+ * failed load stops the wait, so the Surface still lifts, with copies those
+ * rules miss.
  */
 export function holdCopiedNames(live: Element, settled: () => void): CopiedNameHold {
   let held: ReturnType<NameRules['holdNames']> | null = null
-  let wait: 'none' | 'loading' | 'failed' = 'none'
   let released = false
-  const update = (): boolean => {
-    if (released || !captureAvailable()) return false
-    const values = namesIn(live)
-    if (!held && values.length === 0) return false
-    if (rules) {
+  // The binding updates the hold again before it copies.
+  const wake = () => { if (!released) settled() }
+  return {
+    update() {
+      if (released || !captureAvailable()) return false
+      const values = namesIn(live)
+      if (!held && values.length === 0) return false
+      const rules = nameRules(wake)
+      if (!rules) return !nameRules.failed()
       held ??= rules.holdNames(isDevelopmentRuntime())
       held.update(live.getRootNode(), values)
       return false
-    }
-    if (wait === 'none') {
-      wait = 'loading'
-      void loadRules().then(() => {
-        wait = rules ? 'none' : 'failed'
-        // The binding updates the hold again before it copies.
-        if (!released) settled()
-      })
-    }
-    return wait === 'loading'
-  }
-  return {
-    update,
+    },
     release() {
       released = true
       held?.release()
