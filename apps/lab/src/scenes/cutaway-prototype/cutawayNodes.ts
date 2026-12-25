@@ -58,16 +58,10 @@ import {
   STUDIO_WINDOW,
   TOP_PLATE_Y,
 } from './cutawayModel'
-
-function blankTexture(): THREE.DataTexture {
-  const tex = new THREE.DataTexture(new Uint8Array([0, 0, 0, 255]), 1, 1, THREE.RGBAFormat)
-  tex.colorSpace = THREE.NoColorSpace
-  tex.needsUpdate = true
-  return tex
-}
+import { solidTexture } from '../../lib/solidTexture'
 
 export function createCutawayUniforms() {
-  const blank = blankTexture()
+  const blank = solidTexture([0, 0, 0, 255])
   return {
     blank,
     sectionZ: uniform(15),

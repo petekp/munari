@@ -55,17 +55,15 @@ import {
   retainActiveSurface,
 } from './frontierStage'
 import { useReducedMotion } from '../../lib/useReducedMotion'
+import { solidTexture } from '../../lib/solidTexture'
 import './frontierCmdk.css'
 
 const noRaycast = () => {}
 
 function createMipmapPlaceholder(): THREE.DataTexture {
-  const data = new Uint8Array([246, 244, 238, 255])
-  const tex = new THREE.DataTexture(data, 1, 1, THREE.RGBAFormat)
-  tex.colorSpace = THREE.NoColorSpace
+  const tex = solidTexture([246, 244, 238, 255])
   tex.generateMipmaps = true
   tex.minFilter = THREE.LinearMipmapLinearFilter
-  tex.needsUpdate = true
   return tex
 }
 

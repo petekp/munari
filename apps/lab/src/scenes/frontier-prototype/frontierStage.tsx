@@ -1,5 +1,5 @@
 // Frontier prototype stage — 1:1 CSS-pixel perspective camera,
-// paper placeholder texture, and demand-driven GPU telemetry.
+// stage boxes, and demand-driven GPU telemetry.
 //
 // The law: z = 0 matches the canvas's CSS pixel plane (`cameraDistance(height, FOV)`),
 // with `camera.near = 0.1` so `placement="match-dom"` (distance 1.0) never clips.
@@ -8,10 +8,9 @@ import { useEffect, useRef } from 'react'
 import { useFrame, useThree } from '@react-three/fiber'
 import * as THREE from 'three'
 import { cameraDistance } from '@petepetrash/munari/advanced'
+import type { FrontierTelemetry } from './frontierTelemetry'
 
 export const FRONTIER_FOV = 42
-
-export type FrontierVariantId = 'cmdk' | 'letterpress' | 'peel' | 'patchbay' | 'bounce'
 
 export interface StageBox {
   readonly x: number
@@ -41,22 +40,6 @@ export function stageBoxOf(el: HTMLElement | null, canvasEl: HTMLElement | null)
     stageW: c.width,
     stageH: c.height,
   }
-}
-
-export function createPaperPlaceholderTexture(): THREE.DataTexture {
-  const data = new Uint8Array([248, 246, 241, 255])
-  const tex = new THREE.DataTexture(data, 1, 1, THREE.RGBAFormat)
-  tex.colorSpace = THREE.NoColorSpace
-  tex.needsUpdate = true
-  return tex
-}
-
-export interface FrontierTelemetry {
-  rendersTotal: number
-  rendersLastSecond: number
-  lastFrameMs: number
-  activeSurfaces: number
-  dpr: number
 }
 
 export const frontierTelemetry: FrontierTelemetry = {

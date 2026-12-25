@@ -26,11 +26,11 @@ import {
 import {
   FrontierCanvasTelemetry,
   FrontierPixelCamera,
-  createPaperPlaceholderTexture,
   retainActiveSurface,
   stageBoxOf,
 } from './frontierStage'
 import { useReducedMotion } from '../../lib/useReducedMotion'
+import { solidTexture } from '../../lib/solidTexture'
 
 interface FinishMeta {
   readonly id: PressFinishId
@@ -66,7 +66,7 @@ function LetterpressOverlayMesh({
   const invalidate = useThree((s) => s.invalidate)
   const meshRef = useRef<THREE.Mesh>(null)
 
-  const [blank] = useState(createPaperPlaceholderTexture)
+  const [blank] = useState(() => solidTexture([248, 246, 241, 255]))
   const [glyphMap] = useState(() => texture(blank))
   const uniforms = useMemo(createLetterpressUniforms, [])
   const material = useMemo(() => createLetterpressMaterial(glyphMap, uniforms), [glyphMap, uniforms])
