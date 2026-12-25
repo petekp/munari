@@ -90,8 +90,6 @@ async function runMode(browser, baseUrl, mode) {
     return {
       width: r.width,
       height: r.height,
-      cssH: c.style.height,
-      transform: c.style.transform,
       activeSources: stats.activeSources,
     }
   })
@@ -115,14 +113,12 @@ async function runMode(browser, baseUrl, mode) {
     const c = [...document.querySelectorAll('canvas')].find((el) => el.style.zIndex === '10')
     const r = c.getBoundingClientRect()
     window.__scrollProbeWatch.running = false
-    const stats = window.__scrollProbeStats()
     const scroller = document.querySelector('[data-scroll-root]')
     return {
       scrollY: scroller ? scroller.scrollTop : window.scrollY,
       canvasHeight: r.height,
       transform: c.style.transform,
       barePopInFrames: window.__scrollProbeWatch.barePopInFrames,
-      labelsBeforeReversal: stats.labels,
     }
   })
 

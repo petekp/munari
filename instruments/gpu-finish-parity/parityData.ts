@@ -24,12 +24,6 @@ export const PARITY_PRESETS: readonly FinishPreset[] = [...OPAQUE_PRESETS, ...GL
 export const PARITY_FINISHES: Readonly<Record<FinishPreset, SurfaceFinish>> = finishes
 export const PARITY_INKS = inks
 
-export const PARITY_VIEWPORT = {
-  width: 1100,
-  height: 760,
-  dpr: 2,
-} as const
-
 export const PARITY_KEY_PARAMS = {
   x: 520,
   y: 240,
@@ -150,7 +144,6 @@ html, body, #root {
 
 export function cardMarkupCopy(preset: FinishPreset) {
   return {
-    label: preset,
     title: preset
       .split('-')
       .map((part) => part.charAt(0).toUpperCase() + part.slice(1))

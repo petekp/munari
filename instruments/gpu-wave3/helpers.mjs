@@ -1,10 +1,28 @@
 // Shared browser harness helpers for `gate:gpu-wave3`.
 
 import assert from 'node:assert/strict'
+import { openGatePage } from '../gpuGatePage.mjs'
 import { assertCanvasSettles, waitForCanvasCondition, waitForCanvasFrameAfter } from '../gpuSettle.mjs'
 
 export const DPR = 2
 export const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
+
+/**
+ * Runs `run` on a new gate page at `url`, fails if the page requested Three.js
+ * or raised an error, and closes the page. `scene` and `errorsLabel` name the
+ * scene in those failures.
+ */
+export async function withThreeFreeScene(browser, url, scene, run, { errorsLabel = `${scene} wave3 errors` } = {}) {
+  const { page, threeUrls, errors } = await openGatePage(browser, url)
+  try {
+    const result = await run(page)
+    assert.deepEqual(threeUrls, [], `${scene} unexpectedly requested Three.js: ${threeUrls.join(', ')}`)
+    assert.deepEqual(errors, [], `${errorsLabel}: ${errors.join('; ')}`)
+    return { ...result, zeroThreeModules: true }
+  } finally {
+    await page.close()
+  }
+}
 
 const gpuStatsReader = (page, canvasId) => () => page.evaluate((id) => window.__munari?.gpuStats?.(id), canvasId)
 

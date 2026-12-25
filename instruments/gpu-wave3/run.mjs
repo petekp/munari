@@ -15,8 +15,7 @@ const repoRoot = path.resolve(here, '..', '..')
 const fault = process.env.GPU_WAVE3_FAULT || null
 if (fault && !Object.hasOwn(faults, fault)) throw new Error(`Unknown fault ${fault}; known: ${Object.keys(faults).join(', ')}`)
 
-import { openGatePage } from '../gpuGatePage.mjs'
-import { DPR, assertZeroIdle, clickSlotTarget, sampleSlotTargetInsetRgb, sleep, waitForGpuCanvas, waitForGpuFrameAfter } from './helpers.mjs'
+import { DPR, assertZeroIdle, clickSlotTarget, sampleSlotTargetInsetRgb, sleep, waitForGpuCanvas, waitForGpuFrameAfter, withThreeFreeScene } from './helpers.mjs'
 import { checkCandidateCopy } from './candidateCopy.mjs'
 import { checkSelectionOnOffsetCanvas } from './selectionOffset.mjs'
 import { checkSelectionCoversEveryLine, checkSelectionCoversEveryLineWhenNarrow, checkSelectionFollowsTheText, checkSelectionLayout } from './selectionCoverage.mjs'
@@ -99,8 +98,7 @@ async function verifyFinishSwitch(page, baseUrl, label, queryExtra = '') {
 }
 
 async function checkMaterialFinishes(browser, baseUrl) {
-  const { page, threeUrls, errors } = await openGatePage(browser, `${baseUrl}/?scene=material-finishes&bare=1`)
-  try {
+  return withThreeFreeScene(browser, `${baseUrl}/?scene=material-finishes&bare=1`, 'material-finishes', async (page) => {
     await waitForGpuCanvas(
       page,
       'material-finishes',
@@ -128,8 +126,6 @@ async function checkMaterialFinishes(browser, baseUrl) {
     const idleNativeSwitch = await verifyFinishSwitch(page, baseUrl, 'MaterialFinishes native')
     const idleSnapdomSwitch = await verifyFinishSwitch(page, baseUrl, 'MaterialFinishes snapdom', '&capture=snapdom')
 
-    assert.deepEqual(threeUrls, [], `material-finishes unexpectedly requested Three.js: ${threeUrls.join(', ')}`)
-    assert.deepEqual(errors, [], `material-finishes wave3 errors: ${errors.join('; ')}`)
     return {
       cardsInScene: true,
       bagText,
@@ -138,16 +134,12 @@ async function checkMaterialFinishes(browser, baseUrl) {
       idleAfter,
       idleNativeSwitch,
       idleSnapdomSwitch,
-      zeroThreeModules: true,
     }
-  } finally {
-    await page.close()
-  }
+  })
 }
 
 async function checkMaterialFinishesGlass(browser, baseUrl) {
-  const { page, threeUrls, errors } = await openGatePage(browser, `${baseUrl}/?scene=material-finishes&compare=glass&bare=1`)
-  try {
+  return withThreeFreeScene(browser, `${baseUrl}/?scene=material-finishes&compare=glass&bare=1`, 'material-finishes compare=glass', async (page) => {
     await waitForGpuCanvas(
       page,
       'material-finishes-glass',
@@ -165,17 +157,12 @@ async function checkMaterialFinishesGlass(browser, baseUrl) {
     const btnText = await page.$eval('[data-glass-card="0"] .mfg-button', (el) => el.textContent)
     assert.equal(btnText, 'Saved 1', `Expected glass card save click -> Saved 1, got ${btnText}`)
 
-    assert.deepEqual(threeUrls, [], `material-finishes compare=glass unexpectedly requested Three.js: ${threeUrls.join(', ')}`)
-    assert.deepEqual(errors, [], `material-finishes compare=glass errors: ${errors.join('; ')}`)
-    return { glassCards: 8, btnText, idleInitial, zeroThreeModules: true }
-  } finally {
-    await page.close()
-  }
+    return { glassCards: 8, btnText, idleInitial }
+  }, { errorsLabel: 'material-finishes compare=glass errors' })
 }
 
 async function checkSelection(browser, baseUrl) {
-  const { page, threeUrls, errors } = await openGatePage(browser, `${baseUrl}/?scene=selection&bare=1`)
-  try {
+  return withThreeFreeScene(browser, `${baseUrl}/?scene=selection&bare=1`, 'selection', async (page) => {
     await page.waitForSelector('.sel-prose p', { timeout: 10_000 })
     await sleep(200)
     const fromPt = await page.evaluate(() => {
@@ -204,17 +191,12 @@ async function checkSelection(browser, baseUrl) {
     const followsText = await checkSelectionFollowsTheText(page)
     const layout = await checkSelectionLayout(page)
     const narrowCoverage = await checkSelectionCoversEveryLineWhenNarrow(page, coverage.lines)
-    assert.deepEqual(threeUrls, [], `selection unexpectedly requested Three.js: ${threeUrls.join(', ')}`)
-    assert.deepEqual(errors, [], `selection wave3 errors: ${errors.join('; ')}`)
-    return { selectedLen, idleSelected, idleCleared, offsetCanvas, coverage, followsText, layout, narrowCoverage, zeroThreeModules: true }
-  } finally {
-    await page.close()
-  }
+    return { selectedLen, idleSelected, idleCleared, offsetCanvas, coverage, followsText, layout, narrowCoverage }
+  })
 }
 
 async function checkVeil(browser, baseUrl) {
-  const { page, threeUrls, errors } = await openGatePage(browser, `${baseUrl}/?scene=veil&bare=1`)
-  try {
+  return withThreeFreeScene(browser, `${baseUrl}/?scene=veil&bare=1`, 'veil', async (page) => {
     await page.waitForSelector('.veil-slab', { timeout: 10_000 })
     const initialIdle = await assertZeroIdle(page, 'Veil initial', 'veil')
 
@@ -225,17 +207,12 @@ async function checkVeil(browser, baseUrl) {
     const slabTransform = await page.$eval('.veil-slab', (el) => el.style.transform)
     assert.ok(slabTransform.includes('translate3d'), `Expected slab transform after scroll, got ${slabTransform}`)
 
-    assert.deepEqual(threeUrls, [], `veil unexpectedly requested Three.js: ${threeUrls.join(', ')}`)
-    assert.deepEqual(errors, [], `veil wave3 errors: ${errors.join('; ')}`)
-    return { slabTransform, initialIdle, scrolledIdle, zeroThreeModules: true }
-  } finally {
-    await page.close()
-  }
+    return { slabTransform, initialIdle, scrolledIdle }
+  })
 }
 
 async function checkFlight(browser, baseUrl) {
-  const { page, threeUrls, errors } = await openGatePage(browser, `${baseUrl}/?scene=flight&bare=1`)
-  try {
+  return withThreeFreeScene(browser, `${baseUrl}/?scene=flight&bare=1`, 'flight', async (page) => {
     await page.waitForSelector('.l14-card[data-card="c1"]', { timeout: 10_000 })
     await assertZeroIdle(page, 'Flight at rest', 'flight')
 
@@ -281,20 +258,12 @@ async function checkFlight(browser, baseUrl) {
       () => !window.__flight && document.querySelectorAll('.l14-slot').length === 7,
     )
 
-    assert.deepEqual(threeUrls, [], `flight unexpectedly requested Three.js: ${threeUrls.join(', ')}`)
-    assert.deepEqual(errors, [], `flight wave3 errors: ${errors.join('; ')}`)
-    return { movedToToday, remainingSlots: 7, idleAfterDrop, zeroThreeModules: true }
-  } finally {
-    await page.close()
-  }
+    return { movedToToday, remainingSlots: 7, idleAfterDrop }
+  })
 }
 
 async function checkFrontierBounce(browser, baseUrl) {
-  const { page, threeUrls, errors } = await openGatePage(
-    browser,
-    `${baseUrl}/?scene=frontier-prototype&variant=bounce&bare=1`,
-  )
-  try {
+  return withThreeFreeScene(browser, `${baseUrl}/?scene=frontier-prototype&variant=bounce&bare=1`, 'frontier-bounce', async (page) => {
     await waitForGpuCanvas(
       page,
       'frontier-bounce',
@@ -347,12 +316,8 @@ async function checkFrontierBounce(browser, baseUrl) {
       )
     })
 
-    assert.deepEqual(threeUrls, [], `frontier-bounce unexpectedly requested Three.js: ${threeUrls.join(', ')}`)
-    assert.deepEqual(errors, [], `frontier-bounce wave3 errors: ${errors.join('; ')}`)
-    return { panesInScene: 3, bounceSamples, idleInitial, idleAfterFinish, zeroThreeModules: true }
-  } finally {
-    await page.close()
-  }
+    return { panesInScene: 3, bounceSamples, idleInitial, idleAfterFinish }
+  })
 }
 
 let server

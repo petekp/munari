@@ -3,7 +3,7 @@
 import { createGpuDataTexture, type GpuRenderer } from '@petepetrash/munari/gpu'
 import { CROP_DEFAULT, type VideoCropUniforms } from './externalVideoManifests'
 
-export const params = new URLSearchParams(window.location.search)
+const params = new URLSearchParams(window.location.search)
 export const filmUrl = params.get('film') ?? ''
 export const altFilmUrl = params.get('altFilm') ?? filmUrl
 
@@ -28,7 +28,6 @@ export interface ProbeState {
   crop: VideoCropUniforms
   activeSource: 'A' | 'B' | 'null' | 'unready'
   forceFlipY: boolean
-  rightMode: 'coexist' | 'reflection'
   videoA: HTMLVideoElement | null
   videoB: HTMLVideoElement | null
   unreadyVideo: HTMLVideoElement | null
@@ -45,7 +44,6 @@ export const probeState: ProbeState = {
   crop: CROP_DEFAULT,
   activeSource: 'A',
   forceFlipY: false,
-  rightMode: 'coexist',
   videoA: null,
   videoB: null,
   unreadyVideo: null,
@@ -57,7 +55,7 @@ export const probeState: ProbeState = {
   atlasSampler: null,
 }
 
-export function createSolidTexture(r: number, g: number, b: number, a = 255) {
+function createSolidTexture(r: number, g: number, b: number, a = 255) {
   const tex = createGpuDataTexture('rgba8unorm')
   tex.update(2, 2, new Uint8Array([r, g, b, a, r, g, b, a, r, g, b, a, r, g, b, a]))
   return tex
@@ -66,7 +64,7 @@ export function createSolidTexture(r: number, g: number, b: number, a = 255) {
 export const orangePosterTex = createSolidTexture(232, 93, 4)
 export const tealPosterTex = createSolidTexture(14, 165, 233)
 export const greenCoexistTex = createSolidTexture(16, 185, 129)
-export const instrumentedDevices = new WeakSet<GPUDevice>()
+const instrumentedDevices = new WeakSet<GPUDevice>()
 
 export function instrumentDevice(device: GPUDevice) {
   if (instrumentedDevices.has(device)) return

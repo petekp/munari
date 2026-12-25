@@ -45,12 +45,10 @@ Object.assign(window, {
   __scrollProbeStats() {
     const vh = window.innerHeight
     const held = document.querySelectorAll<HTMLElement>(HELD_SELECTOR)
-    let visibleCards = 0
     let visibleBareDom = 0
     for (const node of held) {
       const r = node.getBoundingClientRect()
       if (r.bottom <= 0 || r.top >= vh) continue
-      visibleCards++
       if (getComputedStyle(node).visibility !== 'hidden') visibleBareDom++
     }
     const active = paintStats()
@@ -60,7 +58,6 @@ Object.assign(window, {
       heldNodes: held.length,
       elementStatuses: elementStatuses.slice(0, 4),
       firstHidden: held[0] ? getComputedStyle(held[0]).visibility === 'hidden' : false,
-      visibleCards,
       visibleBareDom,
     }
   },

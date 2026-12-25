@@ -18,7 +18,6 @@
 // deliberate fault of the frame pacing check (framePacingFaults.mjs).
 
 import assert from 'node:assert/strict'
-import { mkdirSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import { createServer } from 'vite'
 import { openGatePage } from '../gpuGatePage.mjs'
@@ -126,12 +125,6 @@ async function checkFlight(browser, baseUrl) {
       bgLuma - shadowLuma > 8,
       `Expected non-background grounded shadow outside lifted card (bg=${JSON.stringify(bgPx)}, shadow=${JSON.stringify(shadowPx)})`,
     )
-    if (process.env.M3_DEMO_DIR) {
-      mkdirSync(process.env.M3_DEMO_DIR, { recursive: true })
-      const flightShot = await page.screenshot({ encoding: 'base64' })
-      writeFileSync(path.join(process.env.M3_DEMO_DIR, 'gpu-studio-flight.png'), Buffer.from(flightShot, 'base64'))
-    }
-
     // 1. Rounded-corner hit rejection (2px, 2px sits outside 16px border radius).
     const cornerPt = await page.evaluate(() => {
       window.__cornerCardClicks = 0
@@ -238,12 +231,6 @@ async function checkFisheye(browser, baseUrl) {
       },
     )
 
-    if (process.env.M3_DEMO_DIR) {
-      mkdirSync(process.env.M3_DEMO_DIR, { recursive: true })
-      const fishShot = await page.screenshot({ encoding: 'base64' })
-      writeFileSync(path.join(process.env.M3_DEMO_DIR, 'gpu-studio-fisheye.png'), Buffer.from(fishShot, 'base64'))
-    }
-
     const rowPt = await page.evaluate(() => window.__gpuStudio?.fisheyePoint(9, 'row'))
     assert.ok(rowPt, 'Missing fisheye row point')
     await page.mouse.click(rowPt.x, rowPt.y)
@@ -320,11 +307,6 @@ async function checkMaterialsAndBackdrop(browser, baseUrl) {
       bleedPx.b > bleedPx.r + 10,
       `Expected in-plane blue optical halo outside bleed card edge, got ${JSON.stringify(bleedPx)}`,
     )
-    if (process.env.M3_DEMO_DIR) {
-      mkdirSync(process.env.M3_DEMO_DIR, { recursive: true })
-      const matShot = await page.screenshot({ encoding: 'base64' })
-      writeFileSync(path.join(process.env.M3_DEMO_DIR, 'gpu-studio-materials.png'), Buffer.from(matShot, 'base64'))
-    }
     assert.deepEqual(errors, [], `Materials errors: ${errors.join('; ')}`)
     return { bodyColors, orangePx, refractedPx, bleedPx }
   } finally {

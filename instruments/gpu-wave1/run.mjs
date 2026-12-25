@@ -5,12 +5,10 @@
 // and real pointer hover over Fisheye without test hooks.
 
 import assert from 'node:assert/strict'
-import { mkdirSync, writeFileSync } from 'node:fs'
-import path from 'node:path'
 import { openLab } from '../labGate.mjs'
 import { openGatePage } from '../gpuGatePage.mjs'
 import { assertCanvasSettles, waitForCanvasCondition, waitForCanvasFrameAfter } from '../gpuSettle.mjs'
-import { waitForFrameAfter } from '../gpu-runtime/helpers.mjs'
+import { waitForFrameAfter, waitForStudio } from '../gpu-runtime/helpers.mjs'
 
 const DPR = 2
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
@@ -20,10 +18,6 @@ async function readStats(page, source) {
     (src) => (src === 'finishDemo' ? window.__finishDemoStats?.() : window.__gpuStudio?.stats?.()),
     source,
   )
-}
-
-function waitForStudio(page, label, condition, args = []) {
-  return waitForCanvasCondition(page, () => readStats(page, 'gpuStudio'), label, condition, { args })
 }
 
 function waitForFinishDemo(page, label, condition, args = []) {
@@ -36,6 +30,28 @@ function waitForFinishDemoFrameAfter(page, label, request) {
 
 async function assertZeroIdle(page, source, label) {
   return assertCanvasSettles(page, () => readStats(page, source), label, { budgetMs: 2500, idleMs: 400 })
+}
+
+// Where a click on the drawn page slot reaches `targetSelector`: its place inside
+// the capture root, laid onto the slot. `domY` is its middle within that root.
+function slotPoint(page, slotSelector, targetSelector) {
+  return page.evaluate(
+    (slotSel, targetSel) => {
+      const slot = document.querySelector(slotSel)
+      const target = document.querySelector(targetSel)
+      if (!slot || !target) return null
+      const sr = slot.getBoundingClientRect()
+      const ur = (target.closest('.ui-root') ?? slot).getBoundingClientRect()
+      const tr = target.getBoundingClientRect()
+      return {
+        x: sr.left + (tr.left - ur.left) + tr.width / 2,
+        y: sr.top + (tr.top - ur.top) + tr.height / 2,
+        domY: tr.top - ur.top + tr.height / 2,
+      }
+    },
+    slotSelector,
+    targetSelector,
+  )
 }
 
 async function checkFinishDemo(browser, baseUrl) {
@@ -90,16 +106,7 @@ async function checkFinishDemo(browser, baseUrl) {
     )
 
     // Click retained product button through WebGPU Surface raycaster (offset from its capture root onto its grid slot).
-    const bagPt = await page.evaluate(() => {
-      const card = document.querySelector('[data-context="product"]')
-      const slot = card?.querySelector('[data-gpu-page-slot]')
-      const btn = card?.querySelector('button')
-      if (!slot || !btn) return null
-      const sr = slot.getBoundingClientRect()
-      const ur = (btn.closest('.ui-root') ?? slot).getBoundingClientRect()
-      const br = btn.getBoundingClientRect()
-      return { x: sr.left + (br.left - ur.left) + br.width / 2, y: sr.top + (br.top - ur.top) + br.height / 2 }
-    })
+    const bagPt = await slotPoint(page, '[data-context="product"] [data-gpu-page-slot]', '[data-context="product"] button')
     assert.ok(bagPt, 'Missing Product card button')
     await page.mouse.move(bagPt.x, bagPt.y)
     await sleep(40)
@@ -155,12 +162,6 @@ async function checkFinishDemo(browser, baseUrl) {
     await waitForFinishDemoFrameAfter(page, 'Finish demo tilt move', () => page.mouse.move(640, 420, { steps: 6 }))
     const tiltIdleRenders = await assertZeroIdle(page, 'finishDemo', 'FinishDemo tilt')
 
-    if (process.env.M4_DEMO_DIR) {
-      mkdirSync(process.env.M4_DEMO_DIR, { recursive: true })
-      const shot = await page.screenshot({ encoding: 'base64' })
-      writeFileSync(path.join(process.env.M4_DEMO_DIR, 'finish-demo.png'), Buffer.from(shot, 'base64'))
-    }
-
     assert.deepEqual(threeUrls, [], `finish-demo unexpectedly requested Three.js modules: ${threeUrls.join(', ')}`)
     assert.deepEqual(errors, [], `finish-demo errors: ${errors.join('; ')}`)
     return { cardsInScene: 4, bagText, keyMoved: true, tiltIdleRenders, zeroThreeModules: true }
@@ -181,27 +182,13 @@ async function checkGenieAndRealHover(browser, baseUrl) {
     assert.equal(beforeNote, 'Funnel stays live DOM!')
 
     // Trigger minimize from retained DOM button inside the warping sheet.
-    const minPt = await page.evaluate(() => {
-      const slot = document.querySelector('.gpu-genie-desk [data-gpu-page-slot]')
-      const btn = document.querySelector('[data-testid="genie-minimize-btn"]')
-      if (!slot || !btn) return null
-      const sr = slot.getBoundingClientRect()
-      const ur = (btn.closest('.ui-root') ?? slot).getBoundingClientRect()
-      const br = btn.getBoundingClientRect()
-      return { x: sr.left + (br.left - ur.left) + br.width / 2, y: sr.top + (br.top - ur.top) + br.height / 2 }
-    })
+    const minPt = await slotPoint(page, '.gpu-genie-desk [data-gpu-page-slot]', '[data-testid="genie-minimize-btn"]')
     assert.ok(minPt, 'Missing genie-minimize-btn')
     await page.mouse.move(minPt.x, minPt.y)
     await sleep(40)
     await page.mouse.click(minPt.x, minPt.y)
 
     await waitForStudio(page, 'Genie start', () => (window.__gpuStudio?.genieState()?.progress ?? 0) > 0.2)
-    if (process.env.M4_DEMO_DIR) {
-      await sleep(120)
-      mkdirSync(process.env.M4_DEMO_DIR, { recursive: true })
-      const shot = await page.screenshot({ encoding: 'base64' })
-      writeFileSync(path.join(process.env.M4_DEMO_DIR, 'gpu-studio-genie.png'), Buffer.from(shot, 'base64'))
-    }
     await waitForStudio(page, 'Genie minimize', () => {
       const s = window.__gpuStudio?.genieState()
       const stats = window.__gpuStudio?.stats()
@@ -225,19 +212,7 @@ async function checkGenieAndRealHover(browser, baseUrl) {
       await page.waitForFunction(() => Boolean(document.querySelector('[data-testid="fisheye-row-10"]')), { timeout: 10_000 })
     }, () => (window.__gpuStudio?.stats().workClaims ?? 1) === 0)
     await sleep(100)
-    const hoverPt = await page.evaluate(() => {
-      const slot = document.querySelector('.gpu-fisheye-wrap [data-gpu-page-slot]')
-      const el = document.querySelector('[data-testid="fisheye-row-10"]')
-      if (!slot || !el) return null
-      const sr = slot.getBoundingClientRect()
-      const ur = (el.closest('.ui-root') ?? slot).getBoundingClientRect()
-      const rr = el.getBoundingClientRect()
-      return {
-        x: sr.left + (rr.left - ur.left) + rr.width / 2,
-        y: sr.top + (rr.top - ur.top) + rr.height / 2,
-        domY: rr.top - ur.top + rr.height / 2,
-      }
-    })
+    const hoverPt = await slotPoint(page, '.gpu-fisheye-wrap [data-gpu-page-slot]', '[data-testid="fisheye-row-10"]')
     assert.ok(hoverPt, 'Missing slotted fisheye-row-10')
     await waitForFrameAfter(
       page,
@@ -297,7 +272,7 @@ async function checkFlightLandingAndIdle(browser, baseUrl) {
         const renderCount = window.__gpuStudio?.stats().renderCount ?? before
         return (renderCount > before || presentation === 'page') && { presentation, renderCount }
       },
-      [beforeLand],
+      { args: [beforeLand] },
     )
     assert.ok(midLand.renderCount > beforeLand, 'Flight landing did not render transition frames')
     assert.equal(midLand.presentation, 'scene', 'Flight snapped straight to page instead of descending smoothly')

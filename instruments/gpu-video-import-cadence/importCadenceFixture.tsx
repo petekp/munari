@@ -375,7 +375,6 @@ Object.assign(window, {
     pauseAll: () => videos.forEach((v) => v.pause()),
     pauseAllAt,
     comparePairs,
-    playAll: () => Promise.all(videos.map((v) => v.play())),
   },
 })
 

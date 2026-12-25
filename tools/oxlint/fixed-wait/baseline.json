@@ -139,7 +139,7 @@
   "instruments/gpu-video-import-cadence/externalExpiryPage.ts": 2,
   "instruments/gpu-video-import-cadence/run.mjs": 6,
   "instruments/gpu-video-import-cadence/tapCostPage.ts": 3,
-  "instruments/gpu-wave1/run.mjs": 7,
+  "instruments/gpu-wave1/run.mjs": 6,
   "instruments/gpu-wave3/candidateCopy.mjs": 1,
   "instruments/gpu-wave3/run.mjs": 5,
   "instruments/gpu-wave3/wave3e.mjs": 1,

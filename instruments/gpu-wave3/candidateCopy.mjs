@@ -4,12 +4,10 @@
 // holder gets back its own visibility, inert and aria-hidden.
 
 import assert from 'node:assert/strict'
-import { openGatePage } from '../gpuGatePage.mjs'
-import { assertZeroIdle, sleep, waitForGpuCanvas } from './helpers.mjs'
+import { assertZeroIdle, sleep, waitForGpuCanvas, withThreeFreeScene } from './helpers.mjs'
 
 export async function checkCandidateCopy(browser, baseUrl) {
-  const { page, threeUrls, errors } = await openGatePage(browser, `${baseUrl}/?scene=candidates&candidate=copy&bare=1`)
-  try {
+  return withThreeFreeScene(browser, `${baseUrl}/?scene=candidates&candidate=copy&bare=1`, 'candidates&candidate=copy', async (page) => {
     await page.waitForSelector('.cand-code-bar .cand-btn', { timeout: 10_000 })
     await sleep(150)
 
@@ -36,10 +34,6 @@ export async function checkCandidateCopy(browser, baseUrl) {
     assert.ok(hintText?.includes('Copied 1 time'), `Expected Copied 1 time, got ${hintText}`)
 
     const idleAfter = await assertZeroIdle(page, 'CandidateCopy settled', 'candidate-copy')
-    assert.deepEqual(threeUrls, [], `candidates&candidate=copy unexpectedly requested Three.js: ${threeUrls.join(', ')}`)
-    assert.deepEqual(errors, [], `candidates&candidate=copy errors: ${errors.join('; ')}`)
-    return { copied: 1, codeBlocks, idleAfter, zeroThreeModules: true }
-  } finally {
-    await page.close()
-  }
+    return { copied: 1, codeBlocks, idleAfter }
+  }, { errorsLabel: 'candidates&candidate=copy errors' })
 }

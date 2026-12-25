@@ -35,9 +35,6 @@ struct Frame {
   viewport: vec2f,
   radii: vec4f,
 };
-struct Crop {
-  rect: vec4f,
-};
 struct VertexOutput {
   @builtin(position) position: vec4f,
   @location(0) uv: vec2f,
@@ -47,6 +44,13 @@ struct VertexOutput {
 fn vsMain(@location(0) position: vec3f, @location(1) uv: vec2f) -> VertexOutput {
   return VertexOutput(frame.mvp * vec4f(position, 1.0), uv);
 }
+`
+
+const CROP_WGSL = `
+struct Crop {
+  rect: vec4f,
+};
+@group(1) @binding(0) var<uniform> crop: Crop;
 fn croppedVideoUv(uv: vec2f, rect: vec4f) -> vec2f {
   let topDown = vec2f(uv.x, 1.0 - uv.y);
   return mix(rect.xy, rect.zw, topDown);
@@ -57,8 +61,7 @@ export const externalVideoManifest: MaterialManifest<VideoCropUniforms> = {
   ...unlitSurfaceManifest,
   name: 'probe-external-video',
   customUniforms: cropUniformSpec,
-  wgsl: `${FRAME_STRUCT_WGSL}
-@group(1) @binding(0) var<uniform> crop: Crop;
+  wgsl: `${FRAME_STRUCT_WGSL}${CROP_WGSL}
 @group(1) @binding(4) var mediaSampler: sampler;
 @group(1) @binding(5) var videoTex: texture_external;
 
@@ -74,8 +77,7 @@ export const copyVideoManifest: MaterialManifest<VideoCropUniforms> = {
   ...unlitSurfaceManifest,
   name: 'probe-copy-video',
   customUniforms: cropUniformSpec,
-  wgsl: `${FRAME_STRUCT_WGSL}
-@group(1) @binding(0) var<uniform> crop: Crop;
+  wgsl: `${FRAME_STRUCT_WGSL}${CROP_WGSL}
 @group(1) @binding(4) var mediaSampler: sampler;
 @group(1) @binding(5) var videoTex: texture_2d<f32>;
 
@@ -91,8 +93,7 @@ export const posterFallbackManifest: MaterialManifest<VideoCropUniforms> = {
   ...unlitSurfaceManifest,
   name: 'probe-poster-fallback',
   customUniforms: cropUniformSpec,
-  wgsl: `${FRAME_STRUCT_WGSL}
-@group(1) @binding(0) var<uniform> crop: Crop;
+  wgsl: `${FRAME_STRUCT_WGSL}${CROP_WGSL}
 @group(1) @binding(3) var posterTex: texture_2d<f32>;
 @group(1) @binding(4) var mediaSampler: sampler;
 
@@ -116,32 +117,15 @@ export const blendedPosterVideoManifest: MaterialManifest<BlendUniforms> = {
       view.setFloat32(base + 4, v.posterOpacity, true)
     },
   },
-  wgsl: `
-struct Frame {
-  mvp: mat4x4f,
-  modelWorld: mat4x4f,
-  size: vec2f,
-  viewport: vec2f,
-  radii: vec4f,
-};
+  wgsl: `${FRAME_STRUCT_WGSL}
 struct Blend {
   videoOpacity: f32,
   posterOpacity: f32,
 };
-struct VertexOutput {
-  @builtin(position) position: vec4f,
-  @location(0) uv: vec2f,
-};
-@group(0) @binding(0) var<uniform> frame: Frame;
 @group(1) @binding(0) var<uniform> blend: Blend;
 @group(1) @binding(3) var posterTex: texture_2d<f32>;
 @group(1) @binding(4) var mediaSampler: sampler;
 @group(1) @binding(5) var videoTex: texture_external;
-
-@vertex
-fn vsMain(@location(0) position: vec3f, @location(1) uv: vec2f) -> VertexOutput {
-  return VertexOutput(frame.mvp * vec4f(position, 1.0), uv);
-}
 
 @fragment
 fn fsMain(input: VertexOutput) -> @location(0) vec4f {
@@ -159,26 +143,9 @@ fn fsMain(input: VertexOutput) -> @location(0) vec4f {
 export const atlasReaderManifest: MaterialManifest = {
   ...unlitSurfaceManifest,
   name: 'probe-atlas-reader',
-  wgsl: `
-struct Frame {
-  mvp: mat4x4f,
-  modelWorld: mat4x4f,
-  size: vec2f,
-  viewport: vec2f,
-  radii: vec4f,
-};
-struct VertexOutput {
-  @builtin(position) position: vec4f,
-  @location(0) uv: vec2f,
-};
-@group(0) @binding(0) var<uniform> frame: Frame;
+  wgsl: `${FRAME_STRUCT_WGSL}
 @group(1) @binding(1) var atlasTex: texture_2d<f32>;
 @group(1) @binding(2) var atlasSampler: sampler;
-
-@vertex
-fn vsMain(@location(0) position: vec3f, @location(1) uv: vec2f) -> VertexOutput {
-  return VertexOutput(frame.mvp * vec4f(position, 1.0), uv);
-}
 
 @fragment
 fn fsMain(input: VertexOutput) -> @location(0) vec4f {

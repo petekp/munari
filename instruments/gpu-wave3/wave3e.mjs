@@ -1,8 +1,7 @@
 // Wave 3E checks (`Distortion Wave` and `Refraction`) for `gate:gpu-wave3`.
 
 import assert from 'node:assert/strict'
-import { openGatePage } from '../gpuGatePage.mjs'
-import { DPR, assertZeroIdle, sleep, waitForGpuCanvas, waitForGpuFrameAfter } from './helpers.mjs'
+import { DPR, assertZeroIdle, sleep, waitForGpuCanvas, waitForGpuFrameAfter, withThreeFreeScene } from './helpers.mjs'
 
 // ── page clock ─────────────────────────────────────────────
 // The wave reads `performance.now()`, so a sleep cannot choose the frame a
@@ -169,8 +168,7 @@ async function sampleSubpixelBottomEdgeDeltas(page, selector, expectedBg) {
 }
 
 export async function checkDistortionWave(browser, baseUrl) {
-  const { page, threeUrls, errors } = await openGatePage(browser, `${baseUrl}/?scene=distortion-wave&bare=1`)
-  try {
+  return withThreeFreeScene(browser, `${baseUrl}/?scene=distortion-wave&bare=1`, 'distortion-wave', async (page) => {
     await waitForGpuCanvas(page, 'distortion-wave', 'DistortionWave first frame', () => {
       const s = window.__munari?.gpuStats?.('distortion-wave')
       return Boolean(s && s.renderCount > 0)
@@ -269,8 +267,6 @@ export async function checkDistortionWave(browser, baseUrl) {
     const idleAfterTheme = await assertZeroIdle(page, 'DistortionWave after theme', 'distortion-wave')
     const finalRenders = await page.evaluate(() => window.__munari.gpuStats('distortion-wave').renderCount)
 
-    assert.deepEqual(threeUrls, [], `distortion-wave unexpectedly requested Three.js: ${threeUrls.join(', ')}`)
-    assert.deepEqual(errors, [], `distortion-wave wave3 errors: ${errors.join('; ')}`)
     return {
       swatchName: 'Papaya',
       theme: 'light',
@@ -280,16 +276,12 @@ export async function checkDistortionWave(browser, baseUrl) {
       idleInitial,
       idleAfterSwatch,
       idleAfterTheme,
-      zeroThreeModules: true,
     }
-  } finally {
-    await page.close()
-  }
+  })
 }
 
 export async function checkRefraction(browser, baseUrl) {
-  const { page, threeUrls, errors } = await openGatePage(browser, `${baseUrl}/?scene=refraction&bare=1`)
-  try {
+  return withThreeFreeScene(browser, `${baseUrl}/?scene=refraction&bare=1`, 'refraction', async (page) => {
     await waitForGpuCanvas(page, 'refraction', 'Refraction first frame', () => {
       const s = window.__munari?.gpuStats?.('refraction')
       return Boolean(s && s.renderCount > 0 && document.querySelector('.refraction-doc[data-doc="I"]'))
@@ -336,16 +328,11 @@ export async function checkRefraction(browser, baseUrl) {
     })
     const idleAfterLand = await assertZeroIdle(page, 'Refraction landed t=1', 'refraction')
 
-    assert.deepEqual(threeUrls, [], `refraction unexpectedly requested Three.js: ${threeUrls.join(', ')}`)
-    assert.deepEqual(errors, [], `refraction wave3 errors: ${errors.join('; ')}`)
     return {
       liftedFrames: midCrossingRenders - beforeLiftRenders,
       landedTitle: 'Il cerchio',
       idleInitial,
       idleAfterLand,
-      zeroThreeModules: true,
     }
-  } finally {
-    await page.close()
-  }
+  })
 }

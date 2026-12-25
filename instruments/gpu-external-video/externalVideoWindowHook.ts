@@ -19,8 +19,6 @@ export function installProbeHook(
           isFallbackAdapter: r?.isFallbackAdapter ?? null,
           validationErrors: r ? [...r.validationErrors] : [],
           counters: { ...counters },
-          videoAReadyState: vA.readyState,
-          videoBReadyState: vB.readyState,
         }
       },
       resetCounters() {
@@ -138,13 +136,7 @@ export function installProbeHook(
       },
       async showReflectionPass() {
         setRightMode('reflection')
-        probeState.rightMode = 'reflection'
         return await runScheduledReflectionPass()
-      },
-      showCoexistCard() {
-        setRightMode('coexist')
-        probeState.rightMode = 'coexist'
-        requestGpuFrame('ext-video')
       },
     },
   })

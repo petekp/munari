@@ -101,19 +101,6 @@ function compareGrids(a, b) {
   return { maxDiff, meanDiff: Number((sumDiff / (a.length * 3)).toFixed(2)) }
 }
 
-function maxDeltaAcrossGrids(a, b) {
-  let maxDiff = 0
-  let meanSum = 0
-  for (let i = 0; i < a.length; i++) {
-    for (let ch = 0; ch < 3; ch++) {
-      const d = Math.abs(a[i][ch] - b[i][ch])
-      if (d > maxDiff) maxDiff = d
-      meanSum += d
-    }
-  }
-  return { maxDiff, meanDiff: Number((meanSum / (a.length * 3)).toFixed(2)) }
-}
-
 const { server, baseUrl, browser } = await openLab({
   server: { fs: { allow: [repoRoot] } },
   plugins: [
@@ -161,7 +148,7 @@ try {
   const playShot1 = await sampleBoxGrid(page, EXT_BOX)
   await sleep(450)
   const playShot2 = await sampleBoxGrid(page, EXT_BOX)
-  const playDiff = maxDeltaAcrossGrids(playShot1, playShot2)
+  const playDiff = compareGrids(playShot1, playShot2)
   const playStats = await page.evaluate(() => window.__extVideoProbe.getStats())
   assert.equal(playStats.counters.videoCopyCalls, 0, `expected 0 app video copies during playback, got ${playStats.counters.videoCopyCalls}`)
   assert.ok(playStats.counters.externalImportCalls > 0, 'expected importExternalTexture calls during playback')
@@ -229,7 +216,7 @@ try {
   await page.evaluate(() => window.__extVideoProbe.setSourceMode('B', 3.2))
   await sleep(140)
   const frameB = await sampleBoxGrid(page, EXT_BOX)
-  const swapDiff = maxDeltaAcrossGrids(frameA, frameB)
+  const swapDiff = compareGrids(frameA, frameB)
   assert.ok(swapDiff.maxDiff >= 15, `expected video source swap to change rendered frame, got maxDiff=${swapDiff.maxDiff}`)
 
   // Clearing src drops into the #e85d04 poster fallback, then reloading recovers exact parity at t=2.0s.
