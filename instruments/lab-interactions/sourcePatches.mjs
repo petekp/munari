@@ -211,9 +211,9 @@ export const sourcePatches = [
     probe: 'lab-interactions',
     file: 'apps/lab/src/scenes/flight/flightGestures.ts',
     edits: [
-      { marker: "  window.addEventListener('keydown', onKey, true)\n", replacement: "  window.addEventListener('keydown', onKey)\n", when: when('escape-misses-move-panel') },
+      { marker: "  window.addEventListener('keydown', onKey, capture)\n", replacement: "  window.addEventListener('keydown', onKey, { signal })\n", when: when('escape-misses-move-panel') },
       { marker: "  return hasDragged(flight) ? 'keep' : 'click'\n", replacement: "  return 'keep'\n", when: when('refused-press-kept') },
-      { marker: "  scene.addEventListener('pointerdown', onScenePress, true)\n", replacement: '', when: when('outside-press-acts') },
+      { marker: "  scene.addEventListener('pointerdown', onScenePress, capture)\n", replacement: '', when: when('outside-press-acts') },
       { marker: '    if (!dismissed) return\n', replacement: '    return\n', when: when('outside-click-acts') },
       { marker: '    const drop = aimTarget(f)\n', replacement: '    const drop = dropTarget(f.px, f.py, f.id)\n', when: when('flick-ignored') },
       { marker: '      if (!released || (!wadFormed(f.crumpleT) && hasDragged(f))) {\n', replacement: '      if (!released) {\n', when: when('slide-off-deletes') },

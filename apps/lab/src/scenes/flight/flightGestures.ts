@@ -147,6 +147,11 @@ export function crumpleEndOnPage(flight: GestureFlight): 'delete' | 'click' | 'k
   return hasDragged(flight) ? 'keep' : 'click'
 }
 
+/** The random tumble of a wad that leaves with no throw to spin it. */
+export function lazyTumble(spin: Vec3): void {
+  spin.set((Math.random() - 0.5) * 2.0, (Math.random() - 0.5) * 2.0, (Math.random() - 0.5) * 5.0)
+}
+
 /** A still press, or a tap, leaves the card in its slot: only a drag drops it elsewhere. */
 export function hasDragged(flight: GestureFlight): boolean {
   return flight.farthest >= FLIGHT_TAP_DISTANCE
@@ -257,13 +262,7 @@ export function attachFlightGestures<Col extends string, F extends GestureFlight
       f.plate.v.add(f.handVel)
       tossSpin(f.plate.v.x, f.plate.v.y, f.spin)
       f.spin.z += (Math.random() - 0.5) * 3
-      if (f.spin.length() < 0.6) {
-        f.spin.set(
-          (Math.random() - 0.5) * 2.0,
-          (Math.random() - 0.5) * 2.0,
-          (Math.random() - 0.5) * 5.0,
-        )
-      }
+      if (f.spin.length() < 0.6) lazyTumble(f.spin)
       return
     }
 
@@ -403,48 +402,32 @@ export function attachFlightGestures<Col extends string, F extends GestureFlight
   const cancelTap = (event: Event) => {
     if (event.isTrusted) cancelTapIntent?.()
   }
-  window.addEventListener('pointerdown', onPress, true)
+  const listening = new AbortController()
+  const { signal } = listening
+  const capture = { capture: true, signal }
+  window.addEventListener('pointerdown', onPress, capture)
   // The gate stops a release it claims at document capture.
-  window.addEventListener('pointerup', onPressEnd, true)
-  window.addEventListener('pointercancel', onPressEnd, true)
-  window.addEventListener('pointerdown', focusScene, true)
-  window.addEventListener('pointerdown', onRelayedPress, true)
-  window.addEventListener('click', onClick, true)
-  window.addEventListener('pointerup', onDismissedRelease, true)
-  window.addEventListener('pointercancel', onDismissedRelease, true)
-  window.addEventListener('blur', endDismissal)
-  scene.addEventListener('pointerdown', onScenePress, true)
-  window.addEventListener('pointerdown', cancelTap, true)
-  window.addEventListener('pointercancel', cancelTap, true)
-  window.addEventListener('keydown', cancelTap, true)
-  window.addEventListener('wheel', cancelTap, true)
-  window.addEventListener('blur', cancelTap)
-  window.addEventListener('pointermove', onMove, true)
-  window.addEventListener('pointerup', onUp, true)
-  window.addEventListener('pointercancel', onUp, true)
-  window.addEventListener('lostpointercapture', onLostCapture, true)
-  window.addEventListener('keydown', onKey, true)
+  window.addEventListener('pointerup', onPressEnd, capture)
+  window.addEventListener('pointercancel', onPressEnd, capture)
+  window.addEventListener('pointerdown', focusScene, capture)
+  window.addEventListener('pointerdown', onRelayedPress, capture)
+  window.addEventListener('click', onClick, capture)
+  window.addEventListener('pointerup', onDismissedRelease, capture)
+  window.addEventListener('pointercancel', onDismissedRelease, capture)
+  window.addEventListener('blur', endDismissal, { signal })
+  scene.addEventListener('pointerdown', onScenePress, capture)
+  window.addEventListener('pointerdown', cancelTap, capture)
+  window.addEventListener('pointercancel', cancelTap, capture)
+  window.addEventListener('keydown', cancelTap, capture)
+  window.addEventListener('wheel', cancelTap, capture)
+  window.addEventListener('blur', cancelTap, { signal })
+  window.addEventListener('pointermove', onMove, capture)
+  window.addEventListener('pointerup', onUp, capture)
+  window.addEventListener('pointercancel', onUp, capture)
+  window.addEventListener('lostpointercapture', onLostCapture, capture)
+  window.addEventListener('keydown', onKey, capture)
   return () => {
-    window.removeEventListener('pointerdown', onPress, true)
-    window.removeEventListener('pointerup', onPressEnd, true)
-    window.removeEventListener('pointercancel', onPressEnd, true)
-    window.removeEventListener('pointerdown', focusScene, true)
-    window.removeEventListener('pointerdown', onRelayedPress, true)
-    window.removeEventListener('click', onClick, true)
-    window.removeEventListener('pointerup', onDismissedRelease, true)
-    window.removeEventListener('pointercancel', onDismissedRelease, true)
-    window.removeEventListener('blur', endDismissal)
+    listening.abort()
     endDismissal()
-    scene.removeEventListener('pointerdown', onScenePress, true)
-    window.removeEventListener('pointerdown', cancelTap, true)
-    window.removeEventListener('pointercancel', cancelTap, true)
-    window.removeEventListener('keydown', cancelTap, true)
-    window.removeEventListener('wheel', cancelTap, true)
-    window.removeEventListener('blur', cancelTap)
-    window.removeEventListener('pointermove', onMove, true)
-    window.removeEventListener('pointerup', onUp, true)
-    window.removeEventListener('pointercancel', onUp, true)
-    window.removeEventListener('lostpointercapture', onLostCapture, true)
-    window.removeEventListener('keydown', onKey, true)
   }
 }

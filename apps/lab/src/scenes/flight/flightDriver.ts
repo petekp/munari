@@ -8,7 +8,7 @@ import { planeScale, planeToScreen, screenToPlane, type CameraViewport, type Sur
 import type { FlightCardAeroUniforms } from './flightCard.material.gen'
 import { densityScheduleStep } from './flightDensityLaw'
 import type { ColId } from './FlightCardBody'
-import { hasDragged, type PendingDrop } from './flightGestures'
+import { hasDragged, lazyTumble, type PendingDrop } from './flightGestures'
 import { Quat, Vec3, quatToEulerZyx } from './flightMath'
 import { CRUMPLE_CRUSH_T, CRUMPLE_RISE_T, crumplePhase, wadFormed, wadOffscreen } from './flightCrumpleLaw'
 import {
@@ -168,7 +168,7 @@ const _releaseRaw = new Vec3()
 const _poseQuat = new Quat()
 const _home = new Vec3()
 
-function releasePlaneZ(f: Flight): number {
+function handPlaneZ(f: Flight): number {
   const e = 1 - Math.pow(1 - f.lift, 3)
   return (f.mode === 'crumple' ? CRUMPLE_Z : LIFT_Z) * e
 }
@@ -187,11 +187,7 @@ export function createCrumpleFlight(
   f.crumpleHeld = Boolean(press)
   if (!press) {
     f.hold.set(0, 0, 0)
-    f.spin.set(
-      (Math.random() - 0.5) * 2.0,
-      (Math.random() - 0.5) * 2.0,
-      (Math.random() - 0.5) * 5.0,
-    )
+    lazyTumble(f.spin)
   }
   f.wadAt.copy(f.hold)
   return f
@@ -237,6 +233,14 @@ function liftAt(z: number, plane: number): number {
   return 1 - Math.cbrt(1 - eased)
 }
 
+// Puts the hand where the grip on the airborne card is on screen.
+function aimHandAtGrip(f: Flight, viewport: CameraViewport): void {
+  _pressWorld.copy(f.hold).applyQuaternion(f.plate.q).add(f.plate.p)
+  const at = planeToScreen(_pressWorld, viewport)
+  f.px = at.x
+  f.py = at.y
+}
+
 // An airborne card taken back into the hand at a point on its face, in the
 // plate's local coordinates.
 export function regrabFlight(f: Flight, localX: number, localY: number, viewport: CameraViewport, press: PressSample | null): void {
@@ -246,10 +250,7 @@ export function regrabFlight(f: Flight, localX: number, localY: number, viewport
   f.done = false
   f.handSeeded = false
   f.handVel.set(0, 0, 0)
-  _pressWorld.copy(f.hold).applyQuaternion(f.plate.q).add(f.plate.p)
-  const at = planeToScreen(_pressWorld, viewport)
-  f.px = at.x
-  f.py = at.y
+  aimHandAtGrip(f, viewport)
   resetReleaseSample(f, press)
   f.pendingDrop = null
   f.pendingMove = null
@@ -272,7 +273,7 @@ export function sampleRelease(f: Flight, e: PointerEvent, viewport: CameraViewpo
     if (e.timeStamp - f.releaseAt > HAND_STOPPED_MS) f.releaseVel.set(0, 0, 0)
     return
   }
-  const z = releasePlaneZ(f)
+  const z = handPlaneZ(f)
   screenToPlane(f.releaseX, f.releaseY, viewport, z, _releaseFrom)
   screenToPlane(e.clientX, e.clientY, viewport, z, _releaseTo)
 
@@ -294,7 +295,7 @@ export function sampleRelease(f: Flight, e: PointerEvent, viewport: CameraViewpo
  * hand's last velocity, in client px. A still release projects to itself.
  */
 export function releaseAim(f: Flight, viewport: CameraViewport) {
-  const toScreen = planeScale(viewport.cameraZ, releasePlaneZ(f)) * FLICK_PROJECTION_S
+  const toScreen = planeScale(viewport.cameraZ, handPlaneZ(f)) * FLICK_PROJECTION_S
   return { x: f.px + f.releaseVel.x * toScreen, y: f.py - f.releaseVel.y * toScreen }
 }
 
@@ -324,8 +325,7 @@ function stepCrumple(
   const ph = crumplePhase(f.crumpleT, f.crumpleHeld)
   if (f.crumpleHeld) {
     f.lift = Math.min(1, f.lift + dt / LIFT_T)
-    const e = 1 - Math.pow(1 - f.lift, 3)
-    screenToPlane(f.px, f.py, viewport, CRUMPLE_Z * e, _target)
+    screenToPlane(f.px, f.py, viewport, handPlaneZ(f), _target)
     if (firstOwnedFrame) f.prevTarget.copy(_target)
     trackHand(f, dt, _target)
     stepHeld(f.plate, dt, _target, f.hold, FLAT, f.handVel)
@@ -383,8 +383,7 @@ export function stepFlightMode(
     }
   } else if (f.mode === 'held') {
     f.lift = Math.min(1, f.lift + dt / LIFT_T)
-    const e = 1 - Math.pow(1 - f.lift, 3)
-    screenToPlane(f.px, f.py, viewport, LIFT_Z * e, _target)
+    screenToPlane(f.px, f.py, viewport, handPlaneZ(f), _target)
     if (firstOwnedFrame) f.prevTarget.copy(_target)
     trackHand(f, dt, _target)
     stepHeld(f.plate, dt, _target, f.hold, FLAT, f.handVel)
@@ -434,20 +433,13 @@ export function crumpleInFlight(
     f.crumpleHeld = true
     f.spin.set(0, 0, 0)
     f.handSeeded = false
-    _pressWorld.copy(f.hold).applyQuaternion(f.plate.q).add(f.plate.p)
-    const press = planeToScreen(_pressWorld, viewport)
-    f.px = press.x
-    f.py = press.y
+    aimHandAtGrip(f, viewport)
     f.handVel.set(0, 0, 0)
     resetReleaseSample(f, trustedPress)
     startTravel(f, trustedPress)
   } else {
     f.crumpleHeld = false
-    f.spin.set(
-      (Math.random() - 0.5) * 2.0,
-      (Math.random() - 0.5) * 2.0,
-      (Math.random() - 0.5) * 5.0,
-    )
+    lazyTumble(f.spin)
   }
   if (f.crumpleT === 0) f.wadAt.copy(f.hold)
 }
@@ -459,14 +451,13 @@ export function stepFlightFrame(params: {
   readonly wadSeed: number
   readonly aeroSm: AeroFollow
   readonly ownedLastFrame: { current: boolean }
-  readonly cardRef: { current: { position: Vec3; quaternion: Quat } | null }
   readonly slotRect: (id: string) => DOMRect | null
   readonly scrollTop: () => number
   readonly onAltitude: (hi: boolean) => void
   readonly onCrumpled: () => void
   readonly onLanded: () => void
 }): boolean {
-  const { ctx, flight: f, density, wadSeed, aeroSm, ownedLastFrame, cardRef } = params
+  const { ctx, flight: f, density, wadSeed, aeroSm, ownedLastFrame } = params
   const crossing = ctx.presentation === 'scene' ? Math.max(ADMIT, Math.min(1, f.plate.p.z / LIFT_Z)) : 0
   const firstOwnedFrame = crossing > 0 && !ownedLastFrame.current
   ownedLastFrame.current = crossing > 0
@@ -522,7 +513,6 @@ export function stepFlightFrame(params: {
 
   const [rx, ry, rz] = quatToEulerZyx(_poseQuat)
   ctx.setPose({ x: px, y: py, z: pz, rx, ry, rz, sx, sy, sz: 1 })
-  cardRef.current = { position: f.plate.p, quaternion: f.plate.q }
 
   let amp = 0
   if (crossing <= 0) {
@@ -554,7 +544,5 @@ export function stepFlightFrame(params: {
  */
 function floatAtAnchor(f: Flight, anchor: Vec3, edge: number): boolean {
   _grabPoint.copy(f.hold).applyQuaternion(f.plate.q).add(f.plate.p)
-  const q = f.plate.q
-  const tilt = 2 * Math.acos(Math.min(1, Math.abs(q.x * FLAT.x + q.y * FLAT.y + q.z * FLAT.z + q.w * FLAT.w)))
-  return _grabPoint.distanceTo(anchor) < REST_PX && tilt * edge < REST_PX
+  return _grabPoint.distanceTo(anchor) < REST_PX && f.plate.q.angleTo(FLAT) * edge < REST_PX
 }

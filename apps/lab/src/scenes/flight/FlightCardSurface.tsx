@@ -11,6 +11,7 @@ import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import {
   Surface,
   getCanvasViewport,
+  type CameraViewport,
   type PageTarget,
   type SurfaceFrameContext,
   type SurfacePresentation,
@@ -22,7 +23,6 @@ import { CardBody, type Card, type CardBodyProps, type ColId } from './FlightCar
 import { flightCardAeroManifest, type FlightCardAeroUniforms } from './flightCard.material.gen'
 import { LIFT_Z, stepFlightFrame, type Flight } from './flightDriver'
 import { densitySupply } from './flightDensityLaw'
-import { type Quat, type Vec3 } from './flightMath'
 import { type AeroFollow } from './flightPhysicsLaw'
 
 export const CANVAS_ID = 'flight'
@@ -59,7 +59,7 @@ export interface CardSurfaceProps {
   readonly onLanded: (id: string) => void
   readonly onCrumpled: (id: string) => void
   /** Runs after each frame that moved the flying card. */
-  readonly onStep: (flight: Flight) => void
+  readonly onStep: (flight: Flight, viewport: CameraViewport) => void
   readonly onPresentationChange: (id: string, next: SurfacePresentation) => void
   /** The scene refused the flying card, so its flight cannot go on there. */
   readonly onRefused: (id: string) => void
@@ -93,8 +93,6 @@ export function CardSurface({
   onPresentationChange,
   onRefused,
 }: CardSurfaceProps) {
-  const chromeRef = useRef<SurfaceFrameContext['chrome'] | null>(null)
-  const cardRef = useRef<{ position: Vec3; quaternion: Quat } | null>(null)
   const wadSeed = useMemo(() => Math.random() * 10, [])
   const aeroSmRef = useRef<AeroFollow>({ amt: 0, dirX: 1, dirY: 0 })
   const ownedLastFrame = useRef(false)
@@ -107,7 +105,7 @@ export function CardSurface({
   const id = card.id
   useLayoutEffect(() => {
     if (!isTop) return
-    window.__flight = { flight: { get current() { return flights.get(id) ?? null } }, flights, cardRef, chromeRef }
+    window.__flight = { flight: { get current() { return flights.get(id) ?? null } }, flights }
     return () => {
       delete window.__flight
     }
@@ -123,7 +121,6 @@ export function CardSurface({
 
   const handleFrame = useCallback(
     (ctx: SurfaceFrameContext<FlightCardAeroUniforms>) => {
-      chromeRef.current = ctx.chrome
       const active = flights.get(id)
       if (!active) return false
       const densityIsStale = ctx.viewport.cameraZ !== cameraZ
@@ -135,14 +132,13 @@ export function CardSurface({
         wadSeed,
         aeroSm: aeroSmRef.current,
         ownedLastFrame,
-        cardRef,
         slotRect,
         scrollTop,
         onAltitude: altitude,
         onCrumpled: crumpled,
         onLanded: landed,
       })
-      onStep(active)
+      onStep(active, ctx.viewport)
       return more || densityIsStale
     },
     [flights, id, cameraZ, density, wadSeed, slotRect, scrollTop, altitude, crumpled, landed, onStep],

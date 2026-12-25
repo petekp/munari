@@ -19,6 +19,7 @@ import {
   getCanvasViewport,
   requestGpuFrame,
   supportsCapture,
+  type CameraViewport,
   type PageTarget,
   type SurfacePresentation,
 } from '@petepetrash/munari/gpu'
@@ -497,11 +498,10 @@ export function FlightApp() {
     sendHome(f)
   }
 
-  const onFlightStep = useCallback((f: Flight) => {
+  const onFlightStep = useCallback((f: Flight, viewport: CameraViewport) => {
     const r = slotRect(f.id)
     const el = slots.current.get(f.id)
-    const viewport = getCanvasViewport(CANVAS_ID)
-    if (!r || !el || !viewport) return
+    if (!r || !el) return
     if (f.mode === 'crumple') {
       el.style.removeProperty('--l14-near')
       return

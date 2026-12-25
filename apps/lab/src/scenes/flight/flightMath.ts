@@ -6,32 +6,6 @@
 //
 // Ownership: `apps/lab/src/scenes/flight`.
 
-export class Vec2 {
-  x: number
-  y: number
-
-  constructor(x = 0, y = 0) {
-    this.x = x
-    this.y = y
-  }
-
-  set(x: number, y: number): this {
-    this.x = x
-    this.y = y
-    return this
-  }
-
-  copy(v: { readonly x: number; readonly y: number }): this {
-    this.x = v.x
-    this.y = v.y
-    return this
-  }
-
-  clone(): Vec2 {
-    return new Vec2(this.x, this.y)
-  }
-}
-
 export class Vec3 {
   x: number
   y: number
@@ -75,16 +49,6 @@ export class Vec3 {
     return this
   }
 
-  subVectors(
-    a: { readonly x: number; readonly y: number; readonly z: number },
-    b: { readonly x: number; readonly y: number; readonly z: number },
-  ): this {
-    this.x = a.x - b.x
-    this.y = a.y - b.y
-    this.z = a.z - b.z
-    return this
-  }
-
   addScaledVector(v: { readonly x: number; readonly y: number; readonly z: number }, s: number): this {
     this.x += v.x * s
     this.y += v.y * s
@@ -108,10 +72,6 @@ export class Vec3 {
 
   divideScalar(s: number): this {
     return this.multiplyScalar(1 / s)
-  }
-
-  lengthSq(): number {
-    return this.x * this.x + this.y * this.y + this.z * this.z
   }
 
   length(): number {
@@ -211,10 +171,6 @@ export class Quat {
   }
 
   invert(): this {
-    return this.conjugate()
-  }
-
-  conjugate(): this {
     this.x = -this.x
     this.y = -this.y
     this.z = -this.z
