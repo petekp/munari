@@ -68,7 +68,6 @@ interface EnvironmentState {
   texture: THREE.DataTexture
   weights: number[]
   revision: number
-  signature: number
   bakes: number
   modelKey: string
   bakeKey: string
@@ -146,7 +145,7 @@ function createEnvironmentState(): EnvironmentState {
     flat: cpuContext(FLAT_WIDTH, FLAT_HEIGHT), field, room,
     rays: marbleEnvironmentRays(ENV_WIDTH, ENV_HEIGHT),
     texture,
-    weights: MARBLE_HAND_THEMES.map(() => 0), revision: 0, signature: 0, bakes: 0,
+    weights: MARBLE_HAND_THEMES.map(() => 0), revision: 0, bakes: 0,
     modelKey: '', bakeKey: '',
     reflectionScene, pageMesh, pageMap, roomMesh, backgroundMesh,
     backgroundMaterials: new Map([['waves', backgroundMaterial]]),
@@ -298,9 +297,6 @@ export function MarbleHandEnvironment({ page, origin, tuning, capture, theme }: 
       field.pixels = flat.getImageData(0, 0, FLAT_WIDTH, FLAT_HEIGHT).data
       field.viewportWidth = viewport.width
       field.viewportHeight = viewport.height
-      let signature = 2166136261
-      for (const value of field.pixels) signature = Math.imul(signature ^ value, 16777619)
-      state.signature = signature >>> 0
       const swatches = fields.filter((item) => item.swatch !== null)
       const visibleArea = (item: PaintField) =>
         Math.max(0, Math.min(viewport.width, item.x + item.width) - Math.max(0, item.x)) *

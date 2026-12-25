@@ -41,32 +41,26 @@ interface PointerInput {
 export function useMarbleHandPointer({ parked, drive, lastPointer, wakeOverlay }: PointerInput): boolean {
   const [pointerKnown, setPointerKnown] = useState(false)
   useEffect(() => {
-    const move = (event: PointerEvent) => {
-      if (!event.isTrusted || !event.isPrimary) return
+    const track = (event: PointerEvent): boolean => {
+      if (!event.isTrusted || !event.isPrimary) return false
       lastPointer.current.x = event.clientX
       lastPointer.current.y = event.clientY
       // Un-parking puts the hand at the last pointer, so the position is
       // known even while the hand ignores it.
       setPointerKnown(event.pointerType !== 'touch')
-      if (parked || (event.target instanceof Element && event.target.closest(HAND_CONTROLS))) return
+      if (parked || (event.target instanceof Element && event.target.closest(HAND_CONTROLS))) return false
       drive.current.x = event.clientX
       drive.current.y = event.clientY
       drive.current.movedAt = event.timeStamp
-      wakeOverlay.current()
+      return true
+    }
+    const move = (event: PointerEvent) => {
+      if (track(event)) wakeOverlay.current()
     }
     const down = (event: PointerEvent) => {
-      if (!event.isTrusted || !event.isPrimary) return
-      lastPointer.current.x = event.clientX
-      lastPointer.current.y = event.clientY
-      // Un-parking puts the hand at the last pointer, so the position is
-      // known even while the hand ignores it.
-      setPointerKnown(event.pointerType !== 'touch')
-      if (parked || (event.target instanceof Element && event.target.closest(HAND_CONTROLS))) return
-      drive.current.x = event.clientX
-      drive.current.y = event.clientY
+      if (!track(event)) return
       drive.current.pressed = true
       drive.current.pinching = pressOnText(event.clientX, event.clientY)
-      drive.current.movedAt = event.timeStamp
       wakeOverlay.current()
     }
     const release = (event: Event) => {

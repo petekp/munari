@@ -12,7 +12,7 @@
 // than a crossing at rest (decisions.md #68).
 
 import type { LetterPose } from './logoLaw'
-import { SPRING_MAX_STEP_S, springStep } from './logoSpringLaw'
+import { SPRING_MAX_STEP_S, stepSpring, type Spring } from './logoSpringLaw'
 
 /** A letter's hop, in the pose's own units: em, em, degrees, scale. */
 export interface LetterHop {
@@ -26,11 +26,6 @@ export interface LogoMotionSample {
   /** The idle float, em per letter. */
   float: number[]
   hops: LetterHop[]
-}
-
-interface Spring {
-  x: number
-  v: number
 }
 
 type HopSprings = Record<keyof LetterHop, Spring>
@@ -72,9 +67,7 @@ export function logoMotionProgram({
       })
       for (const key of HOP_KEYS) {
         const spring = s[key]
-        const [x, v] = springStep(spring.x, spring.v, pose[key], dt / 1000)
-        spring.x = x
-        spring.v = v
+        stepSpring(spring, pose[key], dt / 1000)
         const atRest = Math.abs(spring.x - pose[key]) < REST[key] && Math.abs(spring.v) * SPRING_MAX_STEP_S < REST[key]
         if (atRest) {
           spring.x = pose[key]

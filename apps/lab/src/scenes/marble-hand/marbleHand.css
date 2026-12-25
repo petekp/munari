@@ -35,11 +35,6 @@
   --mh-control: rgba(255, 255, 246, 0.8);
   --mh-control-hover: #fffef0;
   --mh-control-active-ink: #fffef0;
-  --mh-acid: #e0f46d;
-  --mh-rose: #f4a9cf;
-  --mh-coral: #ff8062;
-  --mh-mint: #90d8c4;
-  --mh-blue: #8aa7ef;
   box-sizing: border-box;
   position: relative;
   isolation: isolate;

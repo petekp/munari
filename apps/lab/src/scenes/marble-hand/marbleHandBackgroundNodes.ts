@@ -57,7 +57,7 @@ type Value<T extends 'float' | 'vec2' | 'vec3'> = Node<T> | number
 
 const TAU = 6.28318530718
 
-// Palette anchors: the page's own tokens, in sRGB, converted once at the
+// Palette anchors: the page's colours, in sRGB, converted once at the
 // end of the graph. Naming them keeps every field on one poster's colour set.
 const ROSE = vec3(0.957, 0.663, 0.812)
 const ACID = vec3(0.878, 0.957, 0.427)

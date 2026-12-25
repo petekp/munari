@@ -142,6 +142,24 @@ export function raster(src: THREE.Texture | null | undefined): Raster | null {
   return { width: image.width * src.repeat.x, height: image.height * src.repeat.y }
 }
 
+/** One run of the shared blit pass, from `src` of `size` texels into `target`. */
+function hop(
+  renderer: WebGPURenderer,
+  src: THREE.Texture,
+  size: Raster,
+  encoded: 0 | 1,
+  spread: number,
+  target: THREE.RenderTarget,
+): void {
+  const { scene, camera, pass } = ensureRig(src)
+  pass.src.value = src
+  pass.srcEncoded.value = encoded
+  pass.spread.value = spread
+  pass.srcTexel.value.set(1 / size.width, 1 / size.height)
+  renderer.setRenderTarget(target)
+  renderer.render(scene, camera)
+}
+
 /** The blur pyramid of one letter. Owned by SceneLetter (sized off
  *  the capture box, remade only when the box itself reallocates) and
  *  refreshed by LetterMaterial on frames that use them. */
@@ -172,26 +190,12 @@ export class LetterFields {
   update(renderer: WebGPURenderer, src: THREE.Texture) {
     const img = raster(src)
     if (!img) return
-    const { scene, camera, pass } = ensureRig(src)
     const prev = renderer.getRenderTarget()
-    pass.src.value = src
-    pass.srcEncoded.value = 1
-    pass.spread.value = 2
-    pass.srcTexel.value.set(1 / img.width, 1 / img.height)
-    renderer.setRenderTarget(this.fine)
-    renderer.render(scene, camera)
-    pass.src.value = this.fine.texture
-    pass.srcEncoded.value = 0
-    pass.srcTexel.value.set(1 / this.fine.width, 1 / this.fine.height)
-    renderer.setRenderTarget(this.coarse)
-    renderer.render(scene, camera)
+    hop(renderer, src, img, 1, 2, this.fine)
+    hop(renderer, this.fine.texture, this.fine, 0, 2, this.coarse)
     // The last hop is a 2× stride, not 4× — spread 1 already covers
     // every source texel at that stride, and spread 2 would double-blur.
-    pass.src.value = this.coarse.texture
-    pass.spread.value = 1
-    pass.srcTexel.value.set(1 / this.coarse.width, 1 / this.coarse.height)
-    renderer.setRenderTarget(this.halo)
-    renderer.render(scene, camera)
+    hop(renderer, this.coarse.texture, this.coarse, 0, 1, this.halo)
     renderer.setRenderTarget(prev)
   }
 
@@ -233,14 +237,8 @@ export async function readAlphaField(
   // would otherwise dispose the target this one is still copying from.
   const target = makeTarget(w, h)
   try {
-    const { scene, camera, pass } = ensureRig(src)
     const prev = renderer.getRenderTarget()
-    pass.src.value = src
-    pass.srcEncoded.value = 1
-    pass.srcTexel.value.set(1 / img.width, 1 / img.height)
-    pass.spread.value = Math.max(1, img.width / w / 2)
-    renderer.setRenderTarget(target)
-    renderer.render(scene, camera)
+    hop(renderer, src, img, 1, Math.max(1, img.width / w / 2), target)
     const rows = readTargetRows(renderer, target)
     // Restored before the await: the rest of this frame must not render
     // into the readback target.
