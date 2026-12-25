@@ -33,6 +33,8 @@
 // Limits: it compares page paint, not the canvas capture, which
 // gate:handoff-fidelity covers on its own fixture. A clone placed by its rect
 // stands in for the lifting copy that surfaceDomHold installs.
+// It also selects text in fields, each with its own allowance (fieldCases.mjs).
+// SELECTION_COPY_ONLY=<regular expression> picks cases by "<name> dpr<n>".
 
 import path from 'node:path'
 import { createServer } from 'vite'

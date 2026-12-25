@@ -38,6 +38,9 @@
 // Ownership: run.mjs drives the page and records frames and uploads in it;
 // uploadStall.ts does the arithmetic and the checks; sourcePatches.mjs holds
 // the served edits.
+//
+// Compare runs of the same Chrome binary only. On Linux it measures the software
+// adapter.
 
 import assert from 'node:assert/strict'
 import { mkdir, writeFile } from 'node:fs/promises'

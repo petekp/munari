@@ -8,6 +8,8 @@
 //
 //   KNOBS_RESIZE_CAPTURE=snapdom  runs the lab with snapDOM capture
 //   (`?capture=snapdom`) instead of the native engine
+// KNOBS_RESIZE_CAPTURE=snapdom runs it on snapDOM. No fault is planted. When the
+// log says UNVERIFIED carry, the run did not check a re-cut out of a held store.
 
 import { fileURLToPath } from 'node:url'
 import path from 'node:path'

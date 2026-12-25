@@ -30,6 +30,12 @@
 //
 // Ownership: the lab owns the scenes. This runner owns its Vite server and
 // Chrome, wraps two GPUQueue methods in the page, and moves the mouse.
+//
+// Limits: headless Chrome draws at most 60 fps, so GPU time that fits in a frame
+// is unseen. Event Timing does not report pointer moves, so input delays cover
+// boundary events such as pointerover. A GPU-backed canvas defers its raster, so
+// that cost shows in the upload.
+// Compare runs of the same Chrome binary only. On Linux it measures SwiftShader.
 
 import assert from 'node:assert/strict'
 import { writeFile } from 'node:fs/promises'

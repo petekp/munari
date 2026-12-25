@@ -5,6 +5,10 @@
 //
 // Rest and scene clicks are liveness controls. Native-versus-relayed event
 // delivery is measured separately by the native-pointer gate.
+// It also presses content as a landing ends (landingPress.mjs). A failure that
+// starts "apparatus:" is a setup failure, and does not count as catching a fault.
+// The check that a click passes the inert scene to the parked copy runs only on
+// HTML-in-canvas.
 import { fileURLToPath } from 'node:url'
 import path from 'node:path'
 

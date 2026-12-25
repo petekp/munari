@@ -6,12 +6,11 @@
 // native cursor before the asset loaded. A settled centre-only check missed
 // the depth parallax, so this gate also moves to off-centre points.
 //
-// The 2026-08-31 change moved the poster's colour into a second renderer's
-// canvas inside the page. cloneNode gives a blank canvas, so the reflection
-// draws the same shader for itself; this gate's colour section now measures
-// that the two renderers share one published second rather than two CSS clocks.
+// The poster's colour is a second renderer's canvas inside the page. cloneNode
+// gives a blank canvas, so the reflection draws the same shader for itself, and
+// the colour section checks that both renderers share one clock.
 //
-// The same day added the idle tap. Its section is the only one that reads the
+// The idle tap's section is the only one that reads the
 // overlay's pixels twice with nothing touched in between: three curled fingers
 // bend in a vertex shader, so a broken patch leaves the pose, the height and
 // every projected vertex correct while the drawn stone does not move at all.
@@ -28,6 +27,7 @@
 // The visible page never enters a Surface. useElementCapture's inert copy
 // supplies full-page reflection pixels without a page presenter. A second
 // route checks tuning.
+// MARBLE_HAND_ARTIFACT_DIR sets the image folder. CI does not run this gate.
 
 import { mkdir, writeFile } from 'node:fs/promises'
 import path from 'node:path'

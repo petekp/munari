@@ -31,6 +31,8 @@
 // HOME_STAGE_SHOTS=<folder> saves one screenshot per demo and width.
 //
 // Ownership: homeStageLaw.ts sizes the frame; sourcePatches.mjs holds the faults.
+//
+// Limits: it measures layout, so a demo that fits but draws badly still passes.
 
 import { mkdirSync } from 'node:fs'
 import path from 'node:path'

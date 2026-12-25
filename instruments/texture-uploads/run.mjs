@@ -20,6 +20,8 @@
 // frameloop. It prints upload time for the caret's 2400x2000 store only. It does
 // not measure memory or a lit material's encoded view, and a flat color cannot
 // show a partly drawn image.
+// TEXTURE_UPLOADS_OUTPUT sets the results folder. Without HTML-in-canvas it
+// measures only snapDOM, and STRICT_CAPABILITY=1 makes that fail.
 import assert from 'node:assert/strict'
 import { mkdir, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'

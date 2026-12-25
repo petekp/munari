@@ -11,6 +11,12 @@
 // Cases run in order, and a browser's later cases need its earlier ones, so
 // the first failure of `mount` or `lift` ends that browser's run. A run that
 // never reached the scene is a failure, never a skip.
+//
+// Install the browsers once with npx --no -- playwright-core install firefox webkit
+// (add --with-deps on Linux).
+//
+// Limits: it says nothing about sharpness, placement or timing. The run with
+// Typed OM off stands in for Firefox 160 and older; it is not that browser.
 import { spawnSync } from 'node:child_process'
 import { createRequire } from 'node:module'
 import { readFileSync } from 'node:fs'

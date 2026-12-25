@@ -21,6 +21,8 @@
 // ELEMENT_SURFACE_COST_ENGINE=native|snapdom, ELEMENT_SURFACE_COST_LOADS=10,
 // ELEMENT_SURFACE_COST_PAIRS=6. Run on a machine with a GPU; STRICT_CAPABILITY=1
 // fails the native run unless the html-in-canvas engine drew the copy.
+//
+// Limits: one Surface on the page.
 import assert from 'node:assert/strict'
 import path from 'node:path'
 import { createServer } from 'vite'

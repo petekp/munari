@@ -231,11 +231,11 @@ it out, then a type or lint rule, then a test, then a line here.
 
 `npm test` (vitest), `npm run typecheck` (four tsc programs: root,
 `apps/lab`, `registry`, `tools`), and `npm run lint` (oxlint with the
-anti-slop rules — its README explains what each rule rejects and what
-to write instead). `package.json` owns the available commands;
+local rules — [their guide](tools/oxlint/README.md) says what each one rejects
+and what to write instead). `package.json` owns the available commands;
 the workflows in `.github/workflows/` own CI membership;
-`instruments/probes.md` lists each browser check, and the README in its folder
-owns its purpose and limits. Use the operating guide to select
+`instruments/probes.md` lists each browser check, and the opening comment of its
+runner, or its folder's README, owns its purpose and limits. Use the operating guide to select
 the relevant gate, then run the required broader checks. Keep GPU gates
 serial. Use `STRICT_CAPABILITY=1` when claiming the enhanced path passed,
 and verify the no-flag native path separately. A zero-exit skip is not a pass.

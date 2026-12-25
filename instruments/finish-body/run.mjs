@@ -27,7 +27,10 @@
 // cards, or a lit body that drifts toward the ground color without matching it.
 //
 // Ownership: the lab's finish-demo scene owns the page; this probe owns the
-// recording and its judgment. CI runs it in the gpu-bake job (README.md).
+// recording and its judgment. CI runs it in the gpu-bake job.
+//
+// FINISH_BODY_ENGINES=auto|snapdom picks the engine, and HEADED=1 shows Chrome.
+// On Linux, set CHROME_HEADLESS_SHELL to a chrome-headless-shell.
 import { fileURLToPath } from 'node:url'
 import path from 'node:path'
 

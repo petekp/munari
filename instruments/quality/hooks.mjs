@@ -5,7 +5,7 @@
 // None of these is a public setting yet, so the probe patches the lab and
 // two library constants in a measurement checkout, reads each value from
 // globalThis.__quality where the library uses it, and restores the files
-// afterwards. Never commit an applied tree (README.md).
+// afterwards. Never commit an applied tree.
 //
 //   node instruments/quality/hooks.mjs apply     # edits the files below
 //   node instruments/quality/hooks.mjs restore   # git restore, removes the bench

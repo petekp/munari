@@ -36,7 +36,7 @@ const config: KnipConfig = {
   workspaces: {
     '.': {
       entry: [
-        // Node scripts run by path, as each instrument's README says, and helpers a page imports by URL.
+        // Node scripts run by path, and helpers a page imports by URL.
         'instruments/**/*.mjs',
         'instruments/**/*.html',
         ...pageModules('instruments'),

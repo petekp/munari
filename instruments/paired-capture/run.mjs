@@ -15,6 +15,12 @@
 //
 // Postcard runs again under prefers-reduced-motion: its transition is created to
 // play (decisions.md #77), so the same captures and draw order must hold.
+//
+// native or snapdom as an argument runs one engine. STALE_GPU=1 blocks each
+// texture upload in turn and checks that the handoff waits.
+//
+// Limits: the clock is frozen, so a pass says nothing about latency. Only Postcard
+// is checked.
 import assert from 'node:assert/strict'
 import path from 'node:path'
 import { createServer } from 'vite'

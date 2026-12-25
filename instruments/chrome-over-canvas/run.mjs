@@ -14,6 +14,7 @@
 //
 // Ownership: main.tsx records what was heard, this runner sends trusted input
 // and judges it, faults.mjs says which cases each fault must fail.
+// Limits: it sends presses only, so wheel and hover over page UI are unchecked.
 import { fileURLToPath } from 'node:url'
 import path from 'node:path'
 

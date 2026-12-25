@@ -1,31 +1,11 @@
-# Detail issue regressions
+# Surface textures and scene details
 
-These local Chrome checks cover the September 2026 issue batch. They require
-HTML-in-canvas and run serially; `HEADED=1` preserves native display density.
-They do not change CI membership.
+CI runs none of these. They need HTML-in-canvas, and `HEADED=1` shows Chrome.
 
-- `npm run probe:surface-textures`: late capture growth/shrink must draw the
-  current colors with no GPU error; pinned resolution is the control. Lit
-  white, color, and emissive samples at full, half, and quarter alpha must
-  retain coverage within two 8-bit channel values, including filtered edges
-  and rounded transparent corners. `API_PROOF_OUTPUT` selects saved evidence.
-- `npm run probe:surface-parts`: recover from duplicate part names after
-  removing either host. Eight cases cover page/scene wiring and normal/Strict
-  Mode mounts, retained input identity/value, and actual red/green pixels.
-  Duplicate diagnostics remain expected; `API_PROOF_OUTPUT` selects output.
-- `npm run probe:detail-focus`: native editor Tab/recall, first camera drag
-  and wheel during a tween, panel pose after hover/focus, and orbit proxy
-  placement after damping. Explicit resynchronization may correct at most
-  1 CSS px. `DETAIL_CASES=35,40,52,55` selects cases; `DETAIL_OUTPUT` selects output.
-- `npm run probe:detail-motion`: early Unroll cancellation, and mouse and
-  keyboard Genie restoration with its focus rules.
-  Genie spring composition is checked numerically by the scene tests.
-  `DETAIL_MOTION_CASES` selects `unroll,genie`; `DETAIL_MOTION_OUTPUT`
-  selects output.
-- `npm run probe:detail-tuning`: actual Refraction/Gallery slider changes must
-  reach the same mounted GPU targets and pointer field. Also checks Glass's
-  blob-count override and Crystal's held key. The field observer exists only
-  in the instrument's served copy. `API_PROOF_OUTPUT` selects output.
+- `npm run probe:surface-textures` resizes a capture late and checks its colors, and checks that lit materials keep their transparency. `OBSERVE_ONLY=1` turns off the pixel checks.
+- `npm run probe:surface-parts` checks that a Surface recovers from duplicate part names.
+- `npm run probe:detail-focus` checks the editor's Tab order, the first camera drag, and panel poses after hover and focus. `DETAIL_CASES=35,40,52,55` picks cases.
+- `npm run probe:detail-motion` checks a cancelled Unroll and Genie's restore by mouse and keyboard. `DETAIL_MOTION_CASES=unroll,genie` picks cases.
+- `npm run probe:detail-tuning` checks that the sliders of Gallery, Glass and Crystal reach the running scene.
 
-Decision [#48](../../docs/decisions/capture.md#48) states the capture, lighting and
-release-velocity rules these checks protect.
+`API_PROOF_OUTPUT` sets the output folder of the first, second and last. `DETAIL_OUTPUT` and `DETAIL_MOTION_OUTPUT` set the others.

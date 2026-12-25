@@ -1,8 +1,6 @@
 # Kernel tests
 
-These suites check the kernel's intended behavior. The [retention and evidence
-rules](../../AGENTS.md#conformance) apply to every case. A passing stub-based
-suite does not establish browser rendering or native input behavior.
+These suites check the kernel's intended behavior. Run them with `npm test -- tests/conformance`. They use stand-ins, so a pass says nothing about browser rendering or native input. The [retention rules](../../AGENTS.md#conformance) apply to every case.
 
 | Layer | Behavior | Suites |
 |---|---|---|
@@ -27,14 +25,4 @@ Some suites test a contract shared by several modules:
 | `pointer/routeParity` | Route policy and relay behavior; native caret placement needs a browser |
 | `transfer/choreography` | `transfer/crossing.ts`: interval and pulse curves |
 
-Files needing a document declare `// @vitest-environment happy-dom`.
-Use controlled doubles for ordering and failures at real interfaces. Capture
-pixels, native selection, and compositor timing require the corresponding
-[browser instrument](../../instruments/README.md). `gate:idle-zero` measures
-idle source paints; it does not measure all renderer or GPU work.
-
-Kernel tests live here. Binding and lab tests live beside their modules.
-Registry tests verify actual copyable files. Measurement-helper tests live
-beside those helpers under `instruments/`. The [repository guide](../../AGENTS.md#where-tests-live)
-owns this layout. [Decision #2](../../docs/decisions/project.md#2)
-records the test policy.
+A file that needs a document declares `// @vitest-environment happy-dom`. `paint/captureEngines` runs the same rules against every engine. [Browser checks](../../instruments/README.md) cover capture pixels, native selection and compositor timing. [Where tests live](../../AGENTS.md#where-tests-live) says where the other tests go, and [decision #2](../../docs/decisions/project.md#2) records the test policy.

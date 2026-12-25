@@ -226,7 +226,7 @@ async function sourceSnapshot(page) {
 }
 const hostActivity=()=>({at:new Date().toISOString(),loadAverage:loadavg(),cpuTimes:cpus().map(cpu=>cpu.times)})
 // The one-minute load average counts this runner's last trial, so the gate
-// samples busy time over a second. host-load.md measures the limit.
+// samples busy time over a second. README.md has the measurement.
 const MIN_IDLE_CORES=4
 async function sampleBusyCores(intervalMs=1000) {
   const before=cpus().map(cpu=>cpu.times)

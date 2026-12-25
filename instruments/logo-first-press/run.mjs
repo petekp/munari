@@ -23,6 +23,10 @@
 // which raises no resize or scroll, and fails when the drawn letters move
 // with it: they map their page boxes through the canvas's live rect, and
 // R3F's size kept the old left and top (r2-followups, 2026-12-12).
+//
+// LOADS sets the page loads (default 2). No fault is planted. By hand, removing
+// <LogoPrewarm> or the ripple buffer's setName, or restoring needsUpdate on the
+// depth flip, made it fail (2026-12-08 and 2026-12-16).
 
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'

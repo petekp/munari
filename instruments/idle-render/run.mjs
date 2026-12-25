@@ -62,6 +62,11 @@
 // interaction it does not exercise.
 //
 //   MODE=cost OUT=<dir> node instruments/idle-render/run.mjs
+//
+// ROUNDS, SETTLE_MS, WINDOW_MS and HEADED=1 apply to every mode. cost takes PAGES (lab for every
+// scene), MODES, PROFILE=1, WAKE=1 (moves the mouse, to see ambient motion start)
+// and RAF_SITES=1 (counts callbacks by module). frame takes STATES, SHADOWS and
+// PROFILE_MS, logo takes VARIANTS, and shell takes DEMOS, VARIANTS and SERVE=build.
 
 
 import { writeFileSync } from 'node:fs'

@@ -5,6 +5,7 @@
 // page's own text: alpha sum 1.17x and edge energy 1.45x native (2026-12-01, Light headline).
 // Each case compares the real module's output with a screenshot of the same heading at device
 // pixel ratio 1, the native text drawn black on white with every other element hidden.
+// Limits: device pixel ratio 1 and this machine's text rasterization.
 import assert from 'node:assert/strict'
 import {mkdir} from 'node:fs/promises'
 import path from 'node:path'

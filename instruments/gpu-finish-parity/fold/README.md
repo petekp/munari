@@ -1,13 +1,14 @@
 # Folded finish lighting
 
-Run on hardware Chrome with HTML-in-canvas. Build the package with `npm run build`, then run:
+This probe checks that each face of a folded finish is lit like a flat sheet turned to the same angle. It needs a GPU and HTML-in-canvas.
 
 ```sh
-node instruments/gpu-finish-parity/fold/run.mjs packages/react/dist /tmp/munari-fold
+npm run build
+node instruments/gpu-finish-parity/fold/run.mjs packages/react/dist <output folder> [other dist]
 ```
 
-Each facet must match the interior of an independently rotated full sheet at the same position, under both light directions. The reference uses a rigid pose, so the texture coordinates, material relief, light and camera are shared. The probe covers simple opaque polymer, layered fiber paper, obliquely rotated brushed aluminum under a softbox, and a back-facing double-sided fold. The aluminum also twists its geometry in the plane of the sheet using a direct position-buffer update. Its grain must turn with the texture. Unfolding must recover the flat image. With a front-only finish the back-facing fold must expose the background.
+It covers opaque polymer, layered paper, brushed aluminum under a softbox, and a fold seen from behind. A face may differ by less than 1 level on average and by at most 3 at any channel. The unfolded control must differ by more than 4.
 
-The probe compares RGB values in 40 × 32 pixel interior patches. A facet may differ by less than one channel level on average and at most three at any sampled channel. At each light position the rigid controls must differ by more than four levels on average in at least one patch. This checks faceted shading at the tested poses. It excludes crease and silhouette coverage.
+With a second build as the last argument, it also compares the two builds. The flat image must be identical, and the folded ones within 1 level and 0.001 on average. It saves GPU pass times for both in `fold.json`.
 
-Pass a second staged package as the last argument to compare revisions. The full flat image must match byte for byte. Across each full rigid-reference image, channel values must stay within one 8-bit step, with a mean absolute difference under 0.001. It alternates build order over three pairs for both flat and folded opaque polymer and fiber paper. Each fresh page records navigation to the first accepted Surface callback, then sweeps the shared light after the scene settles. Raw GPU pass timestamps and draw, source-paint, and upload counts are saved in `fold.json`. These timings describe one sheet in one hardware browser. They exclude display presentation.
+It reads 40 × 32 px patches inside each face, so it does not check creases or outlines.

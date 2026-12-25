@@ -2,6 +2,7 @@
 // video bindings (`importExternalTexture`). Verifies live playback with 0 explicit
 // video copies, orientation/crop/color parity vs `copyExternalImageToTexture`,
 // source changes & fallbacks, binding-kind coexistence, and reflection pass reuse.
+// Run it with `STRICT_CAPABILITY=1 node instruments/gpu-external-video/run.mjs`.
 
 import assert from 'node:assert/strict'
 import { existsSync } from 'node:fs'

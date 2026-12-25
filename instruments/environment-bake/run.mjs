@@ -11,6 +11,10 @@
 // runs some modes; a mode's variant follows a colon. ENV_BAKE_FAULT=<name>
 // serves a deliberate fault from sourcePatches.mjs (faults.mjs lists them),
 // and FAULT_REPORT=<path> writes each mode's failures for faultRun.mjs.
+//
+// Limits: color is judged on the sphere's pixels, not in every atlas direction,
+// and a blocking build is seen only through createRenderPipeline. On SwiftShader,
+// CI included, the live-rate, live-rest, live-throw and released modes do not run.
 
 import { fileURLToPath } from 'node:url'
 import path from 'node:path'

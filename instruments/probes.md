@@ -5,114 +5,114 @@ what it checks, then its `npm run` commands. Each link leads to the method,
 faults and limits. A line with no command names a check with no npm script.
 [The instruments README](README.md) says what a gate and a probe are, and how to
 list the ones CI runs. Several runners share the
-[screencast recorder](screencastRecording.md).
+[screencast recorder](recordPageFrames.mjs).
 
-- [anchor-measure-cost](anchor-measure-cost/README.md): What the anchor measurement costs each paint when it reads the DOM. `probe:anchor-measure-cost`
+- [anchor-measure-cost](anchor-measure-cost/run.mjs): What the anchor measurement costs each paint when it reads the DOM. `probe:anchor-measure-cost`
 - [api-all-demos](api-all-demos/README.md): Public API and rendering checks on the real lab routes, starting with the postcard. `probe:postcard`, `probe:api-routes`, `probe:api-gestures`
-- [api-capture](api-all-demos/README.md#composition-controls-and-capture): Serves the capture fixture for inspection by hand. `probe:api-capture`
-- [api-composition](api-all-demos/README.md#composition-controls-and-capture): Page targets, render passes and lifecycles of composed Surfaces, and a server for the fixture. `probe:api-composition`, `probe:api-targets`, `probe:api-render-passes`, `probe:api-composition-check`
-- [api-contracts](api-all-demos/README.md#api-hardening): Capture lifetimes, preparation, capture cost, and sharpness against native text, one runner each. `probe:api-contracts`, `probe:api-preparation`, `probe:api-capture-cost`, `probe:sharpness`, `probe:postcard-sharpness`, `probe:scene-sharpness`, `probe:display-density`
+- [api-capture](api-all-demos/README.md): Serves the capture fixture for inspection by hand. `probe:api-capture`
+- [api-composition](api-all-demos/README.md): Page targets, render passes and lifecycles of composed Surfaces, and a server for the fixture. `probe:api-composition`, `probe:api-targets`, `probe:api-render-passes`, `probe:api-composition-check`
+- [api-contracts](api-all-demos/README.md): Capture lifetimes, preparation, capture cost, and sharpness against native text, one runner each. `probe:api-contracts`, `probe:api-preparation`, `probe:api-capture-cost`, `probe:sharpness`, `probe:postcard-sharpness`, `probe:scene-sharpness`, `probe:display-density`
 - [api-instance](api-instance/README.md): Scene entry, late hosts, renderer loss, unmount and native fallback keep content and focus. `probe:api-instance`, `probe:api-instance-check`, `probe:api-lifecycle`
-- [api-native-pointer](api-all-demos/README.md#api-hardening): Native and relayed clicks agree on the target of one retained source. `probe:api-native-pointer`
-- [api-regressions](api-all-demos/README.md#pr-83-follow-up-regressions): Past public-API failures, replayed with HTML-in-canvas, with snapDOM and with no capture engine. `probe:api-regressions`
-- [canvas-rect-read](canvas-rect-read/README.md): What reading a scene canvas's client rect costs once a frame. `probe:canvas-rect-read`
-- [capture-copy](capture-copy/README.md): Each warm capture canvas matches the page pixels of the same box. `probe:capture-copy`
+- [api-native-pointer](api-all-demos/README.md): Native and relayed clicks agree on the target of one retained source. `probe:api-native-pointer`
+- [api-regressions](api-all-demos/README.md): Past public-API failures, replayed with HTML-in-canvas, with snapDOM and with no capture engine. `probe:api-regressions`
+- [canvas-rect-read](canvas-rect-read/run.mjs): What reading a scene canvas's client rect costs once a frame. `probe:canvas-rect-read`
+- [capture-copy](capture-copy/run.mjs): Each warm capture canvas matches the page pixels of the same box. `probe:capture-copy`
 - [capture-engines](capture-engines/README.md): Every capture engine holds the same source laws against its real rasterizer. `gate:capture-engines`
-- [capture-origin](capture-origin/README.md): Cross-origin content cannot taint a capture canvas, and what each engine draws in its place. `probe:capture-origin`
-- [capture-upload-stall](capture-upload-stall/README.md): What uploading a capture canvas into a WebGPU texture costs, with GPU and CPU storage. `probe:capture-upload-stall`
-- [chrome-over-canvas](chrome-over-canvas/README.md): Page UI above a Surface canvas stays clickable. `gate:chrome-over-canvas`
+- [capture-origin](capture-origin/run.mjs): Cross-origin content cannot taint a capture canvas, and what each engine draws in its place. `probe:capture-origin`
+- [capture-upload-stall](capture-upload-stall/run.mjs): What uploading a capture canvas into a WebGPU texture costs, with GPU and CPU storage. `probe:capture-upload-stall`
+- [chrome-over-canvas](chrome-over-canvas/run.mjs): Page UI above a Surface canvas stays clickable. `gate:chrome-over-canvas`
 - [ci](ci/README.md): Repeats one gate many times on a branch in CI and counts the results.
 - [consumer-smoke](consumer-smoke/README.md): The packed packages install, build and run in projects outside this repo. `gate:consumer`, `gate:consumer:pack`
-- [crystal-pointer](crystal-pointer/README.md): The key seen under the crystal cursor's tip is the key the click reaches. `gate:crystal-pointer`
-- [deform-mesh-cost](deform-mesh-cost/README.md): What each CPU-deformed scene mesh spends per deform, in Node. `probe:deform-mesh-cost`
-- [degraded](degraded/README.md): Native HTML gestures still work with canvas capture disabled. `gate:degraded`
-- [demo-controls](demo-controls/README.md): Each public demo's main controls take the pointer and are reached by Tab, on desktop and phone. `gate:demo-controls`
-- [device-scale](device-scale/README.md): Where Chrome paints boxes, layers and native captures at a real device scale. `probe:device-scale`, `probe:layer-phase`, `probe:native-pitch`
+- [crystal-pointer](crystal-pointer/run.mjs): The key seen under the crystal cursor's tip is the key the click reaches. `gate:crystal-pointer`
+- [deform-mesh-cost](deform-mesh-cost/run.mjs): What each CPU-deformed scene mesh spends per deform, in Node. `probe:deform-mesh-cost`
+- [degraded](degraded/run.mjs): Native HTML gestures still work with canvas capture disabled. `gate:degraded`
+- [demo-controls](demo-controls/run.mjs): Each public demo's main controls take the pointer and are reached by Tab, on desktop and phone. `gate:demo-controls`
+- [device-scale](device-scale/run.mjs): Where Chrome paints boxes, layers and native captures at a real device scale. `probe:device-scale`, `probe:layer-phase`, `probe:native-pitch`
 - [distortion-wave](distortion-wave/README.md): The lab's distortion wave: its pixels, frame timing and interactions.
-- [dom-surface-demand](dom-surface-demand/README.md): A changed or resized panel reaches the screen on a demand renderer, then paints stop. `gate:dom-surface-demand`
-- [element-capture](element-capture/README.md): The copy `useElementCapture` draws matches the page element, or is refused. `probe:element-capture`
-- [element-surface-cost](element-surface-cost/README.md): What an `ElementSurface` costs: its first drawn frame, and main-thread time per frame. `probe:element-surface-cost`
-- [environment-bake](environment-bake/README.md): What an environment bake draws, when live bakes run, and when a source is released. `probe:environment-bake`, `probe:environment-scenes`
-- [finish-body](finish-body/README.md): No frame shows the page behind the finish demo's settings card during a handoff. `probe:finish-body`
-- [finish-corners](finish-corners/README.md): Each finish body blends its rounded corners in the page's sRGB encoding. `probe:finish-corners`
-- [fisheye-pointer](fisheye-pointer/README.md): A real press on the fisheye lens reaches the row it shows. `gate:fisheye-pointer`
-- [flight-airborne-cost](flight-airborne-cost/README.md): What a Flight frame costs with one card in the air and with four. `probe:flight-airborne-cost`
+- [dom-surface-demand](dom-surface-demand/run.mjs): A changed or resized panel reaches the screen on a demand renderer, then paints stop. `gate:dom-surface-demand`
+- [element-capture](element-capture/run.mjs): The copy `useElementCapture` draws matches the page element, or is refused. `probe:element-capture`
+- [element-surface-cost](element-surface-cost/run.mjs): What an `ElementSurface` costs: its first drawn frame, and main-thread time per frame. `probe:element-surface-cost`
+- [environment-bake](environment-bake/run.mjs): What an environment bake draws, when live bakes run, and when a source is released. `probe:environment-bake`, `probe:environment-scenes`
+- [finish-body](finish-body/run.mjs): No frame shows the page behind the finish demo's settings card during a handoff. `probe:finish-body`
+- [finish-corners](finish-corners/run.mjs): Each finish body blends its rounded corners in the page's sRGB encoding. `probe:finish-corners`
+- [fisheye-pointer](fisheye-pointer/run.mjs): A real press on the fisheye lens reaches the row it shows. `gate:fisheye-pointer`
+- [flight-airborne-cost](flight-airborne-cost/run.mjs): What a Flight frame costs with one card in the air and with four. `probe:flight-airborne-cost`
 - [frame-surface](frame-surface/README.md): A `FrameSurface` draws the generation it reports, on WebGPU and WebGL 2. `gate:frame-surface`
-- [gallery-pointer](gallery-pointer/README.md): Mid-crossing, the gallery item that hears the pointer is the one shown there. `gate:gallery-pointer`
+- [gallery-pointer](gallery-pointer/run.mjs): Mid-crossing, the gallery item that hears the pointer is the one shown there. `gate:gallery-pointer`
 - [genie-drain](genie-drain/README.md): Genie's video, film windows, shadow, drags and restore stay continuous through handoffs. `gate:genie-duplicate`, `gate:genie-film`, `gate:genie-film-context`, `probe:genie-film-soak`, `gate:genie-film-reorder`, `gate:genie-shadow`, `gate:genie-restore-flash`, `gate:genie-pose-flash`
-- [genie-first-flight](genie-first-flight/README.md): What Genie's first flights after a page load spend, and where. `probe:genie-first-flight`
-- [glass-effects](glass-effects/README.md): The Glass renderer repeats exactly, its ripple shows, and the nearer panel wins an overlap. `gate:glass-effects`
+- [genie-first-flight](genie-first-flight/run.mjs): What Genie's first flights after a page load spend, and where. `probe:genie-first-flight`
+- [glass-effects](glass-effects/run.mjs): The Glass renderer repeats exactly, its ripple shows, and the nearer panel wins an overlap. `gate:glass-effects`
 - [glass-performance](glass-performance/README.md): GPU time of each pass of the real Glass demo.
-- [gpu-external-video](gpu-external-video/README.md): `/gpu` external video bindings draw real decoded frames.
+- [gpu-external-video](gpu-external-video/run.mjs): `/gpu` external video bindings draw real decoded frames.
 - [gpu-film](gpu-film/run.mjs): Filmstrips of Flight, Genie and Materials show no snap and no flicker after landing. `gate:gpu-film`
 - [gpu-finish-parity](gpu-finish-parity/run.mjs): three.js and `/gpu` finishes side by side under both light rigs. `probe:finish-parity`
 - [gpu-flight-handoff](gpu-flight-handoff/README.md): Flight's liftoff and landing on both engines, held input over video, and Surface status. `gate:gpu-flight-handoff`, `probe:surface-status`
-- [gpu-hit-frame](gpu-hit-frame/README.md): A press on a moving `/gpu` Surface hits the mesh of the frame on screen. `probe:gpu-hit-frame`
+- [gpu-hit-frame](gpu-hit-frame/run.mjs): A press on a moving `/gpu` Surface hits the mesh of the frame on screen. `probe:gpu-hit-frame`
 - [gpu-mobile-touch](gpu-mobile-touch/README.md): The first tap after a fresh load, and touch scrolling across live video cards.
 - [gpu-oracle](gpu-oracle/run.mjs): Each compiled material manifest draws one correct frame on a real GPU device. `gate:oracle`
-- [gpu-pad](gpu-pad/README.md): A padded `/gpu` card draws its outline and shadow, at rest, bent and in transition, and its cost. `probe:gpu-pad`, `probe:gpu-pad-transitions`, `probe:chrome-measure-cost`
-- [gpu-runtime](gpu-runtime/README.md): The `/gpu` runtime's acceptance gate, its faults, and a count of queued WebGL frames. `gate:gpu`, `gate:gpu-faults`
+- [gpu-pad](gpu-pad/run.mjs): A padded `/gpu` card draws its outline and shadow, at rest, bent and in transition, and its cost. `probe:gpu-pad`, `probe:gpu-pad-transitions`, `probe:chrome-measure-cost`
+- [gpu-runtime](gpu-runtime/run.mjs): The `/gpu` runtime's acceptance gate, its faults, and a count of queued WebGL frames. `gate:gpu`, `gate:gpu-faults`
 - [gpu-scroll-sync](gpu-scroll-sync/README.md): `/gpu` scroll windowing and Surface residency. `gate:gpu-scroll-sync`
 - [gpu-shadow-probe](gpu-shadow-probe/run.mjs): `/gpu` frame cost, first frame, rounded shadow, repeat-lift latency and idle sources. `probe:gpu-shadow`
-- [gpu-video-first-frame](gpu-video-first-frame/README.md): How long a video's first picture takes to reach a `/gpu` slot.
-- [gpu-video-import-cadence](gpu-video-import-cadence/README.md): Per-frame cost of `/gpu` external and copied video slots.
+- [gpu-video-first-frame](gpu-video-first-frame/run.mjs): How long a video's first picture takes to reach a `/gpu` slot.
+- [gpu-video-import-cadence](gpu-video-import-cadence/run.mjs): Per-frame cost of `/gpu` external and copied video slots.
 - [gpu-wave1](gpu-wave1/run.mjs): Finish demo and gpu-studio load no three.js and keep their interactions. `gate:gpu-wave1`
 - [gpu-wave2](gpu-wave2/run.mjs): Slider, Fisheye and Tear planner load no three.js, keep their interactions and go idle. `gate:gpu-wave2`
 - [gpu-wave3](gpu-wave3/run.mjs): Material finishes and Candidates load no three.js, keep the DOM and go idle. `gate:gpu-wave3`
 - [handoff-fidelity](handoff-fidelity/README.md): A handoff changes no pixel the user sees. `gate:handoff-fidelity`, `probe:arc-reach`
-- [hold-object-keys](hold-object-keys/README.md): An object's own pipeline change reaches the draw without a blocking build. `probe:hold-object-keys`
-- [home-stage](home-stage/README.md): How the home page frames each demo on a phone. `gate:home-stage`
-- [idle-render](idle-render/README.md): What a `SurfaceCanvas` page costs while nobody uses it. `probe:idle-render`
+- [hold-object-keys](hold-object-keys/run.mjs): An object's own pipeline change reaches the draw without a blocking build. `probe:hold-object-keys`
+- [home-stage](home-stage/run.mjs): How the home page frames each demo on a phone. `gate:home-stage`
+- [idle-render](idle-render/run.mjs): What a `SurfaceCanvas` page costs while nobody uses it. `probe:idle-render`
 - [idle-zero](idle-zero/README.md): Quiet Surfaces paint nothing and an idle canvas draws nothing. `gate:idle-zero`
-- [ink-masks](ink-masks/README.md): The canvas ink behind Light's shadow matches the native heading. `probe:ink-masks`
+- [ink-masks](ink-masks/run.mjs): The canvas ink behind Light's shadow matches the native heading. `probe:ink-masks`
 - [input-regions](input-regions/README.md): Cached Controls captures equal fresh full captures, pixel for pixel. `gate:input-regions`
-- [knobs-hz](knobs-hz/README.md): Knobs throughput at a fixed viewport. `probe:knobs-hz`
-- [knobs-resize](knobs-resize/README.md): Knobs hardware stays on the live layout through each resize step. `gate:knobs-resize`
+- [knobs-hz](knobs-hz/run.mjs): Knobs throughput at a fixed viewport. `probe:knobs-hz`
+- [knobs-resize](knobs-resize/run.mjs): Knobs hardware stays on the live layout through each resize step. `gate:knobs-resize`
 - [lab-interactions](lab-interactions/README.md): Real pointer and keyboard use of the public lab routes. [surface-textures](surface-textures/README.md) documents the `detail-` probes. `gate:lab-interactions`, `probe:detail-focus`, `probe:detail-motion`, `probe:detail-tuning`
-- [lens-mesh-cost](lens-mesh-cost/README.md): Main-thread time the lens scenes spend while their lens sweeps. `probe:lens-mesh-cost`
-- [lift-cover](lift-cover/README.md): No Surface's page copy is covered by a card stacked below it. `probe:lift-cover`
-- [lift-latency](lift-latency/README.md): Time from a lift's request to the scene, with and without an animation in the content. `probe:lift-latency`
-- [lift-recuts](lift-recuts/README.md): How often a lift or landing resizes or repaints the capture store. `probe:lift-recuts`
-- [lifting-pointer](lifting-pointer/README.md): Input and hover follow the displayed content during a handoff. `gate:lifting-pointer`
+- [lens-mesh-cost](lens-mesh-cost/run.mjs): Main-thread time the lens scenes spend while their lens sweeps. `probe:lens-mesh-cost`
+- [lift-cover](lift-cover/run.mjs): No Surface's page copy is covered by a card stacked below it. `probe:lift-cover`
+- [lift-latency](lift-latency/run.mjs): Time from a lift's request to the scene, with and without an animation in the content. `probe:lift-latency`
+- [lift-recuts](lift-recuts/run.mjs): How often a lift or landing resizes or repaints the capture store. `probe:lift-recuts`
+- [lifting-pointer](lifting-pointer/run.mjs): Input and hover follow the displayed content during a handoff. `gate:lifting-pointer`
 - [light](light/README.md): The Light and Postcard demos: opening, light, and heading edges. `probe:light`, `probe:heading-edges`
 - [light-headline](light/README.md): Light's headline: native text, solid geometry, shader pixels and zoom. `probe:light-headline`
 - [light-lamp](light/README.md): The lamp's optics, cord and quality, alone and over a lifted postcard. `probe:light-lamp`, `probe:lamp-quality`
 - [light-opening](light/README.md): Light, Postcard and room pages reveal on time and stay put once they are ready. `probe:light-opening`, `probe:room-opening`
-- [live-bake-stall](live-bake-stall/README.md): What a live environment bake costs while the pointer moves. `probe:live-bake-stall`
-- [loading-matrix](loading-matrix/README.md): Cold and warm loads: stopped frames, time to a complete scene and layout shift. `probe:loading-matrix`
-- [logo-first-press](logo-first-press/README.md): The logo's first press of 3D builds no letter material. `gate:logo-first-press`
-- [marble-hand](marble-hand/README.md): The marble hand's index fingertip stays on the browser's hotspot. `gate:marble-hand`
-- [materials-entry](materials-entry/README.md): Every page frame of the switch to gpu-studio's materials tab. `probe:materials-entry`
-- [native-cursor](native-cursor/README.md): Chrome applies the CSS `cursor` of content the native pointer route lifted. `probe:native-cursor`
-- [native-pointer](native-pointer/README.md): The native pointer route, and the scene meshes that park it. `gate:native-pointer`
-- [native-route-cost](native-route-cost/README.md): What moving cards on the `/gpu` native pointer route cost the main thread. `probe:native-route-cost`
+- [live-bake-stall](live-bake-stall/run.mjs): What a live environment bake costs while the pointer moves. `probe:live-bake-stall`
+- [loading-matrix](loading-matrix/run.mjs): Cold and warm loads: stopped frames, time to a complete scene and layout shift. `probe:loading-matrix`
+- [logo-first-press](logo-first-press/run.mjs): The logo's first press of 3D builds no letter material. `gate:logo-first-press`
+- [marble-hand](marble-hand/run.mjs): The marble hand's index fingertip stays on the browser's hotspot. `gate:marble-hand`
+- [materials-entry](materials-entry/run.mjs): Every page frame of the switch to gpu-studio's materials tab. `probe:materials-entry`
+- [native-cursor](native-cursor/run.mjs): Chrome applies the CSS `cursor` of content the native pointer route lifted. `probe:native-cursor`
+- [native-pointer](native-pointer/run.mjs): The native pointer route, and the scene meshes that park it. `gate:native-pointer`
+- [native-route-cost](native-route-cost/run.mjs): What moving cards on the `/gpu` native pointer route cost the main thread. `probe:native-route-cost`
 - [newest-dependencies](newest-dependencies/README.md): Runs the install check and browser checks daily on newly released dependencies.
-- [no-gpu](no-gpu/README.md): Every public demo opens in a Chrome with no GPU. `gate:no-gpu`
-- [other-browsers](other-browsers/README.md): A Surface mounts, lifts, clicks and lands in Firefox and WebKit. `gate:other-browsers`
-- [pad-mesh](pad-mesh/README.md): What the pad mesh costs beside a custom material or finish, and its pixels. `probe:pad-mesh`
-- [page-layer-cost](page-layer-cost/README.md): What the layer on each Surface page slot costs. `probe:page-layer-cost`
-- [paired-capture](paired-capture/README.md): Captures of two states of one Surface stay paired. `gate:paired-capture`
+- [no-gpu](no-gpu/run.mjs): Every public demo opens in a Chrome with no GPU. `gate:no-gpu`
+- [other-browsers](other-browsers/run.mjs): A Surface mounts, lifts, clicks and lands in Firefox and WebKit. `gate:other-browsers`
+- [pad-mesh](pad-mesh/run.mjs): What the pad mesh costs beside a custom material or finish, and its pixels. `probe:pad-mesh`
+- [page-layer-cost](page-layer-cost/run.mjs): What the layer on each Surface page slot costs. `probe:page-layer-cost`
+- [paired-capture](paired-capture/run.mjs): Captures of two states of one Surface stay paired. `gate:paired-capture`
 - [payload](payload/README.md): The gzip bytes each public import costs a consumer. `gate:payload`
 - [performance](performance/README.md): The Controls lab under normal and throttled CPU.
-- [placeholder-rebuild](placeholder-rebuild/README.md): What page copies cost while the page holds the cards. `probe:placeholder-rebuild`
+- [placeholder-rebuild](placeholder-rebuild/run.mjs): What page copies cost while the page holds the cards. `probe:placeholder-rebuild`
 - [plume](plume/README.md): Plume's text, input and flow on the real route. `gate:plume`, `gate:plume-flow`
 - [postcard-paper](postcard-paper/README.md): The postcard's edge, paper and shadow. `probe:postcard-paper`, `probe:postcard-edges`, `probe:postcard-paper-shadows`
-- [quality](quality/README.md): The `quality` prop's levels, measured. `probe:quality-levels`
-- [refraction-arriving](refraction-arriving/README.md): Refraction's arriving document is live and ends alone on the sheet. `gate:refraction-arriving`
-- [resize-sharpness](resize-sharpness/README.md): Every page frame after a Surface grows half a pixel stays sharp. `probe:resize-sharpness`
-- [review-notes-occlusion](review-notes-occlusion/README.md): A mesh in front of a note keeps real clicks off it, and what that costs. `probe:review-notes-occlusion`
-- [ride-glyph](ride-glyph/README.md): A fixed box under a translated ancestor draws text unlike the page, with no Munari code. `probe:ride-glyph`
-- [scene-density](scene-density/README.md): Genie and Flight follow a change of device pixel ratio. `probe:scene-density`
-- [select-picker](select-picker/README.md): A relayed press or a key on a `<select>` opens the browser's picker where the scene draws the select, and leaves its value alone. `probe:select-picker`
-- [selection-copy](selection-copy/README.md): The selection a `/gpu` lifting copy draws matches Chrome's own. `probe:selection-copy`
-- [shader-compile](shader-compile/README.md): Every lab shader compiles and links. `gate:shaders`
-- [shadow-mask](shadow-mask/README.md): The silhouette shadow's mask covers a rounded corner correctly. `probe:shadow-mask`
+- [quality](quality/run.mjs): The `quality` prop's levels, measured. `probe:quality-levels`
+- [refraction-arriving](refraction-arriving/run.mjs): Refraction's arriving document is live and ends alone on the sheet. `gate:refraction-arriving`
+- [resize-sharpness](resize-sharpness/run.mjs): Every page frame after a Surface grows half a pixel stays sharp. `probe:resize-sharpness`
+- [review-notes-occlusion](review-notes-occlusion/run.mjs): A mesh in front of a note keeps real clicks off it, and what that costs. `probe:review-notes-occlusion`
+- [ride-glyph](ride-glyph/run.mjs): A fixed box under a translated ancestor draws text unlike the page, with no Munari code. `probe:ride-glyph`
+- [scene-density](scene-density/run.mjs): Genie and Flight follow a change of device pixel ratio. `probe:scene-density`
+- [select-picker](select-picker/run.mjs): A relayed press or a key on a `<select>` opens the browser's picker where the scene draws the select, and leaves its value alone. `probe:select-picker`
+- [selection-copy](selection-copy/run.mjs): The selection a `/gpu` lifting copy draws matches Chrome's own. `probe:selection-copy`
+- [shader-compile](shader-compile/run.mjs): Every lab shader compiles and links. `gate:shaders`
+- [shadow-mask](shadow-mask/run.mjs): The silhouette shadow's mask covers a rounded corner correctly. `probe:shadow-mask`
 - [shared-light-layout](shared-light-layout/README.md): Many finishes in one page layout under one shared light.
-- [slider-drag](slider-drag/README.md): A slider drag under a lens that travels with it. `gate:slider-drag`
-- [stress-page](stress-page/README.md): Every section of the lab's stress page, on both capture engines. `gate:stress-page`
+- [slider-drag](slider-drag/run.mjs): A slider drag under a lens that travels with it. `gate:slider-drag`
+- [stress-page](stress-page/run.mjs): Every section of the lab's stress page, on both capture engines. `gate:stress-page`
 - [surface-frames](surface-frames/run.mjs): Real lab routes with capture and screen faults injected.
-- [surface-overlap-cost](surface-overlap-cost/README.md): What it costs a three.js Surface to ask which overlapping Surface takes the pointer. `probe:surface-overlap-cost`
+- [surface-overlap-cost](surface-overlap-cost/run.mjs): What it costs a three.js Surface to ask which overlapping Surface takes the pointer. `probe:surface-overlap-cost`
 - [surface-parts](surface-textures/README.md): A Surface recovers from duplicate parts. `probe:surface-parts`
 - [surface-textures](surface-textures/README.md): Regressions in capture growth, color and detail. `probe:surface-textures`
-- [texture-uploads](texture-uploads/README.md): The GPU uploads each changed image costs, and the pixels shown after. `probe:texture-uploads`
+- [texture-uploads](texture-uploads/run.mjs): The GPU uploads each changed image costs, and the pixels shown after. `probe:texture-uploads`
 - [webgpu-integration](webgpu-integration/README.md): Native command observation and renderer cleanup. A diagnostic, not a gate.

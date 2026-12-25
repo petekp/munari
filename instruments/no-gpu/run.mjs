@@ -29,6 +29,10 @@
 // Ownership: the library reports refusals (SurfaceCanvas, SurfaceRoot,
 // browserRefusal.ts); the lab shows the notice (App.tsx) and records why a
 // scene was revealed (siteOpening.ts); this gate observes both.
+//
+// Limits: the ink share counts the whole frame, so a partly blank stage can pass.
+// Software rendering, Postcard's preview, and whether Logo's 3D sliders are
+// disabled are unchecked.
 
 import path from 'node:path'
 import { createServer } from 'vite'

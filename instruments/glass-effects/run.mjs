@@ -8,6 +8,9 @@
 // since the fixture's new backdrop builds its own pipelines. Fault 2026-12-03
 // (m2, Chrome 159): a capture three frames after setup read a canvas left
 // fully transparent in 6 of 8 runs, so the static control saw 222 on every pixel.
+//
+// Limits: ripple parameters beyond the one tested, ripple retirement, glow and
+// input. GLASS_EFFECTS_OUTPUT names the artifact folder.
 import assert from 'node:assert/strict'
 import { mkdir, mkdtemp, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'

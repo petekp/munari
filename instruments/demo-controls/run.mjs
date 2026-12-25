@@ -32,6 +32,7 @@
 // it is also the no-flag path. DEMOS=<id,...> and VIEWPORTS=<desktop,phone>
 // narrow a run. FAULT names a deliberate fault from sourcePatches.mjs, and the
 // run must then fail.
+// Limits: Tab reaching a control does not show that a key operates it.
 import { fixtureServer, evidenceDirectory } from '../apiBrowser.mjs'
 import { WEBGPU_CHROME_ARGS } from '../webgpuChrome.mjs'
 import { findChrome, launchChrome } from '../findChrome.mjs'

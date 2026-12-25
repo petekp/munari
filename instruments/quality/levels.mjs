@@ -26,6 +26,9 @@
 // measured: nothing in the lab changes the level after load.
 //
 //   LAB_URL=http://127.0.0.1:5179 OUT=<dir> MODE=frame node instruments/quality/levels.mjs
+//
+// Start the lab first, with npm run dev -w @munari/lab -- --port 5179 --strictPort.
+// ROUNDS sets the frame rounds (default 3).
 
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'

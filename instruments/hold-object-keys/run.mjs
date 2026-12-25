@@ -6,6 +6,10 @@
 // Without WebGPU the page proves nothing: it fails under
 // STRICT_CAPABILITY=1 and otherwise prints SKIP. HOLD_KEYS_OUT=<dir> writes
 // the first armed frames of each mode as PNGs.
+// HOLD_KEYS_MODES picks from mirror,geometry,instanced,sprite.
+//
+// Limits: it counts only blocking builds made inside the armed draws. The first
+// armed frames' intervals include PNG encoding.
 
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'

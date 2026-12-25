@@ -39,6 +39,11 @@
 //
 //   STRICT_CAPABILITY=1 npm run probe:pad-mesh
 //   PM_MATERIALS=custom,finish,default PM_PAIRS=6 PM_DPR=2 PM_ENGINE=native PM_SHIFT=0 PM_OFF_GRID_SHIFT=0.25 PM_OUT=<file.json>
+//
+// It fails when a pad or a custom material's box differs, the count of added draw
+// calls is wrong, or the page errors. A finish lights its body, so only its pad
+// is compared. No fault is planted. By hand, pad={false} in SurfaceMesh.tsx made
+// it fail (2026-12-07).
 
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'

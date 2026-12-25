@@ -19,6 +19,8 @@
 //
 // OS cursor appearance is measured by probe:native-cursor, not here.
 // Click receipts establish which control received input.
+// Typed input must also survive a return to the page, an edit there and a second
+// entry.
 import { fileURLToPath } from 'node:url'
 import path from 'node:path'
 

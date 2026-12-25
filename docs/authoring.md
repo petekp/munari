@@ -189,8 +189,8 @@ the element keeps running under the copy, so the landing shows its current
 pose ([#125](decisions/element-hold.md#125)).
 
 The layer costs little on a page with a few Surfaces and grows with their
-count. `npm run probe:page-layer-cost` measures it;
-[its guide](../instruments/page-layer-cost/README.md) has the numbers.
+count. `npm run probe:page-layer-cost` measures it, and
+[#89](decisions/fidelity.md#89) has the numbers.
 
 ## Motion in the content is frozen for you
 

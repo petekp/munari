@@ -13,6 +13,8 @@
 // texture is imported again (asserted) and whether an import submitted in a
 // later task without a new import fails (reported).
 // Run with `STRICT_CAPABILITY=1 node instruments/gpu-video-import-cadence/run.mjs`.
+// CARDS and PAIRED_ROUNDS size a run. Limits: one clip, no VideoFrame source and
+// headless Chrome at 60 Hz. GPU time leaves out decoding and compositing.
 
 import assert from 'node:assert/strict'
 import { existsSync } from 'node:fs'

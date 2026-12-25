@@ -1,5 +1,6 @@
 // The named Workspace panel must display its new capture on a demand renderer.
 // Other Workspace feeds can also wake that renderer; this is not an isolated wake-source test.
+// DOM_DEMAND_STALE_UPLOAD=1 holds the panel's uploads back, and the run must then fail.
 import assert from 'node:assert/strict'
 import { mkdir, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'

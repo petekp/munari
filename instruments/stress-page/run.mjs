@@ -24,6 +24,11 @@
 // section's pixel checks are unverified on a fallback (software) adapter,
 // such as SwiftShader on a hosted runner, and run in full on a hardware GPU
 // (decisions.md #112).
+//
+// npm run gate:fault -- stress-page <name> runs a fault from faults.mjs.
+//
+// Limits: device scale 1, WebGPU only, and focus keys the page sends itself. It
+// does not compare the page with the scene; gate:handoff-fidelity does.
 
 import { fileURLToPath } from 'node:url'
 import path from 'node:path'

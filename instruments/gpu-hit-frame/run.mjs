@@ -36,6 +36,8 @@
 // Run: npm run probe:gpu-hit-frame. TRIALS (default 80) per condition;
 // THROTTLES (default "1") are CPU throttle rates; HIT_FRAME_OUT writes every
 // trial as JSON, and HIT_FRAME_IN judges such a file without a browser.
+//
+// Limits: the Done button and hover are unchecked.
 
 import { readFileSync, writeFileSync } from 'node:fs'
 import path from 'node:path'

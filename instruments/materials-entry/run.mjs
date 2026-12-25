@@ -34,6 +34,8 @@
 //   FAULT=<name>                     serve a deliberate fault; runs its entry, passes only if its rule fails every switch
 //   OUT=<dir>                        where the frames of a failing recording go
 //   FRAMES=all                       also write the frames of every passing recording to OUT
+//
+// Limits: a card is judged on its page box, so one drawn outside its box is unseen.
 
 import assert from 'node:assert/strict'
 import { mkdirSync, writeFileSync } from 'node:fs'

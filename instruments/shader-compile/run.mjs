@@ -32,6 +32,8 @@
 // constructs is a program this gate does not see. A scene that builds its
 // materials only after input needs its input in SCENE_INPUT, and a material
 // that only a later input or a variant URL builds is not checked.
+// Limits: a pass says nothing about pixels, and the texture-slot check runs only
+// on WebGPU.
 
 import path from 'node:path'
 import { createServer } from 'vite'

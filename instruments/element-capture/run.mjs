@@ -23,6 +23,11 @@
 // the native path a visitor without the flag gets. ELEMENT_CAPTURE_OUT names
 // the directory for report.json and the evidence PNGs (page, capture,
 // differing pixels, side by side).
+// ELEMENT_CAPTURE_ONLY=<regular expression> picks targets.
+//
+// Limits: it compares the page viewport at 1:1, not a capture drawn through a
+// scene, and each target at one page position (platform.md #52). Headless Chrome
+// draws at 60 Hz. Build times leave out the engine's paint.
 import assert from 'node:assert/strict'
 import { mkdirSync, writeFileSync } from 'node:fs'
 import os from 'node:os'

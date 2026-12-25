@@ -9,6 +9,7 @@
 // which shows the probe sees a late chunk.
 // Run with `STRICT_CAPABILITY=1 node instruments/gpu-video-first-frame/run.mjs` after
 // `npm run build`.
+// Limits: a local server, one 600 × 396 H.264 clip and headless Chrome at 60 Hz.
 
 import assert from 'node:assert/strict'
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'

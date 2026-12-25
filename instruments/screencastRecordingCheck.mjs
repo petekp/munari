@@ -3,7 +3,7 @@
 // Full-viewport decode messages can exhaust DevTools' 100 MB buffer; eight-image
 // batches bound the payload (decisions.md #2). Closing a page hides listener and
 // object leaks, so their release is observed while it remains alive.
-// This check owns ordinary DOM fixtures; the Genie gates own rendered scene judgments.
+// Limits: DOM fixtures only. With no late image, late delivery is unverified.
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
 
