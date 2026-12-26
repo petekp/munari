@@ -199,8 +199,8 @@ has 21 presets to copy, such as lacquer, velvet, paper and glass.
 ## Light a Surface's edge
 
 `edgeLight` gives a Surface a bright line on its rounded outline and a soft glow
-around it. It works on either entry, with or without a finish or a material of your
-own. The corners come from the element's CSS `border-radius`, and the light from the
+around it. It works on either entry, over the page's own look, a finish or a material
+of your own. A card that bends gets no outer glow. The corners come from the element's CSS `border-radius`, and the light from the
 canvas's key:
 
 ```tsx
@@ -215,6 +215,14 @@ const keyLight = createSurfaceLight({ follow: 'pointer' })
 `line`, `outerGlow` and `innerGlow` set the strength of each part, from 0 for none,
 with 1 the default. `highlightLength` is the length of the bright part in CSS px, and
 `color` replaces the key's color. The light suits dark cards on a dark page.
+
+Munari reads the corners when it captures the content. If your code changes the radius
+of a card in the scene, call the function `useSurfaceRefresh()` returns. `/gpu` follows a
+change made inside the Surface by itself. After a change made outside it, such as a class on
+a parent, change its `refreshKey`.
+
+The outer glow falls only on what the canvas draws before the cards. Give anything behind
+them a lower `renderOrder` than theirs.
 
 ## Animate the scene
 

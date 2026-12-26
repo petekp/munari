@@ -40,9 +40,14 @@ export type SurfaceRootProps = SurfaceControls & SurfaceIdentityProps & {
   /**
    * Light along the content's rounded outline in the scene, from the canvas's
    * `lighting` key: a thin line, a glow inside it and a glow on what is behind.
-   * It follows the content's CSS `border-radius` and works with any material or
-   * none. `{}` is the default look. The page copy has no light, so it fades in
-   * after the lift and out before the landing.
+   * It follows the content's CSS `border-radius` as of the last capture, over
+   * the page's own look, a `finish` or your own material. `{}` is the default
+   * look. The page copy has no light, so it fades in after the lift and out
+   * before the landing.
+   *
+   * A mesh with its own `geometry`, or a material that moves its vertices, gets
+   * no outer glow. What lies behind the content shows the outer glow only when
+   * its `renderOrder` is lower. An orthographic camera gets no light.
    */
   edgeLight?: SurfaceEdgeLight
   /**

@@ -207,9 +207,14 @@ export interface SurfaceProps<TUniforms = Record<string, never>> {
   /**
    * Light along the content's rounded outline in the scene, from the canvas's
    * `lighting` key: a thin line, a glow inside it and a glow on what is behind.
-   * It follows the content's CSS `border-radius` and works with any material or
-   * none. `{}` is the default look. The page copy has no light, so it fades in
-   * after the lift and out before the landing.
+   * It follows the content's CSS `border-radius` as of the last capture, over
+   * the page's own look, a `finish` or your own material. `{}` is the default
+   * look. The page copy has no light, so it fades in after the lift and out
+   * before the landing.
+   *
+   * A bent card gets no outer glow. What lies behind the content shows the outer
+   * glow only when its `renderOrder` is lower. A material that moves its vertices
+   * and exposes no vertex stage gets no light.
    */
   readonly edgeLight?: SurfaceEdgeLight
   readonly material?: MaterialManifest<TUniforms>

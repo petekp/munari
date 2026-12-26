@@ -113,7 +113,8 @@ export function App() {
   `useSurfaceNodes()` and returns `<primitive object={m} attach="material" />`. The
   `material` prop does not apply the capture for you.
 - For light along a Surface's rounded outline, pass `edgeLight={{}}` instead of writing a
-  shader. It works over any material and reads the CSS `border-radius`.
+  shader. It reads the CSS `border-radius` from the capture, so call the function
+  `useSurfaceRefresh()` returns after code changes the radius in the scene.
 - A captured pixel is premultiplied sRGB. Pass it through `applyCornerMask`, then
   either return it with `encodedOutput`, or decode it with `decodeSurfaceColor`,
   work in linear light, and return it with `premultipliedOutput`.

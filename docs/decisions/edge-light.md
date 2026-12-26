@@ -6,7 +6,7 @@ Rules for `edgeLight`, the light from the canvas's key along a Surface's rounded
 
 ## #146 — An edge light is its own Surface property, drawn beside the card
 
-`edgeLight` gives a Surface a thin bright line on its outline and a soft glow on both sides of it. It works on both entries, over the page's own look, a finish or a developer's own material. Munari reads the corners from the element's `border-radius` and the light from the canvas's key, so there is no shader or `bleed` to write. With `lighting="none"` there is no key, and no edge light.
+`edgeLight` gives a Surface a thin bright line on its outline and a soft glow on both sides of it. It works on both entries, over the page's own look, a finish or a developer's own material, within the limits below. Munari reads the corners from the element's `border-radius` and the light from the canvas's key, so there is no shader or `bleed` to write. With `lighting="none"` there is no key, and no edge light.
 
 The light was first a field of `finish`. That gave the whole card a lit body, whose shade differed from the page's (21 against 28 of 255 on the example's cards), so the lift showed a color step. It also excluded a developer's own material.
 
@@ -29,6 +29,12 @@ Each point takes the light of the nearest point on the outline. Round a corner, 
 
 The outline comes from `cardOutline.ts` on three.js and `surfaceCardOutline` in `packages/cli/src/finishReliefAuthor.ts` on `/gpu`, which the `edge` finish also uses.
 
+### When the corners are read
+
+The corners come from the capture, so a new `border-radius` reaches the light with the next one ([#64](capture-pacing.md#64)). Until then a card in the scene and its light keep the old corners, and the new ones appear when the page takes the card back.
+
+The root entry does not follow a change the app's code makes while the card is in the scene. Call the function `useSurfaceRefresh()` returns after it. `/gpu` follows any DOM change inside the Surface. It does not see one made outside, such as an attribute on an ancestor that a CSS rule reads. Change `refreshKey` after one of those.
+
 ### Two draws beside the card
 
 The card's own draw does not change, so its face keeps its shade.
@@ -40,7 +46,9 @@ Both use a screen blend, so they only brighten what the canvas holds. Over an em
 
 ### The lift and the landing
 
-The page copy has no edge light. So the light fades in over 180 ms once the canvas shows the card, and a landing waits for it to fade out, for at most 500 ms. A `SceneSurface` has no page copy and starts lit.
+The page copy has no edge light. So the light fades in over 180 ms once the canvas shows the card, and a landing waits for it to fade out, for at most 500 ms.
+
+The light always starts from nothing. A `SceneSurface` fades in as it appears, and so does a light turned on for a card already in the scene, once its code and shaders are ready. Turning `edgeLight` off removes the light in one frame, on both renderers.
 
 ### Loading
 
@@ -64,11 +72,10 @@ A Surface without `edgeLight` adds no draw and loads none of the light's code.
 
 ### Limits
 
-- The glow of a card in the scene also falls on a neighbor that is still on the page, because the canvas is above the page.
-- A bent card, or one with its own geometry, has the line and the inner glow and no outer glow.
+- The glow of a card in the scene also falls on a neighbor that is still on the page, because the canvas is above the page. When that neighbor lifts, the glow disappears from its face in one frame. At the landing it appears again in one frame.
+- A bent card, or one with its own geometry, has the line and the inner glow and no outer glow. A flat card that starts to bend loses its outer glow in one frame, and gets it back in one frame when it is flat again.
 - A material that draws another color than the capture under the line gets an approximate strength there.
 - On three.js, an orthographic camera gets no edge light, with a warning in development.
-- On three.js, a light added to a card already in the scene appears without the fade. On `/gpu` it fades in while its code first loads.
 - On `/gpu`, a material that moves its vertices and exposes no vertex stage gets no edge light.
 - On a demand canvas, each move of the key draws a frame.
 

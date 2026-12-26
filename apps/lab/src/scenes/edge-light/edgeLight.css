@@ -42,6 +42,6 @@
   color: #f4f4f6;
 }
 
-.edge-light-grid[data-mixed] .edge-light-card[data-card='deployments'] {
+.edge-light-card[data-mixed] {
   border-radius: 4px 28px 72px 0;
 }
