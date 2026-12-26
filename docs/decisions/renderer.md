@@ -100,13 +100,13 @@ Glass is a finish's `transmission` layer, `{ amount, thickness, dispersion }`. I
 
 On both entries, a glass blends and writes no depth on any mesh. Where the canvas behind it is empty, the page shows through unbent. Each sample divides out its alpha and decodes from sRGB (#72). The page copy cannot bend anything, so paint its content with a translucent `var(--munari-body)`.
 
-On three.js, every glass samples the same `viewportTexture()`, copied at the first glass draw. So a glass sees only what drew before that, and never another glass. Draw the backdrop first, with `renderOrder` if needed. Frost is 8 taps on the full-size copy. A mipmapped copy was rejected, because three builds its mipmap pass with a blocking call. A nested blur render was rejected, because it would run before the copy it reads.
+On three.js, each canvas has its own backdrop node (`finishBackdropOf`), and every glass on that canvas samples it. A render copies the canvas once, at its first glass draw, however many cards are glass. Each target the canvas draws to has its own copy, freed with a render target or with the canvas's device. One node for the page was rejected: three keeps a copy's size where its clones share it, so a second canvas could keep a copy of the wrong size and draw nothing. One node per card was rejected, because each card would copy the canvas. So a glass sees only what drew before that, and never another glass. Draw the backdrop first, with `renderOrder` if needed. Frost is 8 taps on the full-size copy. A mipmapped copy was rejected, because three builds its mipmap pass with a blocking call. A nested blur render was rejected, because it would run before the copy it reads.
 
 On `/gpu`, materials with `needsBackdrop` draw in a second pass over a copy of the first, blurred through mip levels (`backdropBlur.ts`).
 
 `registry/glass/` is separate. It owns its render targets, so overlapping panels see each other and merge.
 
-`surfacePipelineKey.test.ts`, `finishLookup.test.ts` and `finishLoader.test.tsx` cover glass.
+`surfacePipelineKey.test.ts`, `finishBackdrop.test.ts`, `finishLookup.test.ts` and `finishLoader.test.tsx` cover glass. `finishShaderOrder.test.ts` builds each finish layer's three.js shader and fails when it reads a value before setting it.
 
 <a id="99"></a>
 

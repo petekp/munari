@@ -6,7 +6,7 @@ import ClippingContext from 'three/src/renderers/common/ClippingContext.js'
 import { describe, expect, it } from 'vitest'
 import * as THREE from 'three'
 import { ClippingGroup, LineBasicNodeMaterial, MeshBasicNodeMaterial, MeshPhysicalNodeMaterial, MeshStandardNodeMaterial, NodeFrame, SpriteNodeMaterial, WebGPUBackend, WebGPURenderer } from 'three/webgpu'
-import { finishBackdrop } from './finishBackdrop'
+import { finishBackdropOf } from './finishBackdrop'
 import { sharedKey } from './surfacePipelineKey'
 import { drawableOf, startBuild } from './surfaceCompileBuild'
 
@@ -237,20 +237,22 @@ describe('startBuild', () => {
     const compileObject = standInFor(object, material)
     const frame = new NodeFrame()
     let copies = 0
-    frame.renderer = Object.assign(Object.create(WebGPURenderer.prototype), {
+    const renderer: WebGPURenderer = Object.assign(Object.create(WebGPURenderer.prototype), {
       getRenderTarget: () => null,
       getCanvasTarget: () => null,
       getDrawingBufferSize: (size: THREE.Vector2) => size.set(64, 64),
       copyFramebufferToTexture: () => { copies += 1 },
     })
+    frame.renderer = renderer
+    const backdrop = finishBackdropOf(renderer)
     frame.renderId = 1
     frame.object = compileObject
-    frame.updateBeforeNode(finishBackdrop)
+    frame.updateBeforeNode(backdrop)
     expect(copies).toBe(0)
 
     frame.object = object
-    frame.updateBeforeNode(finishBackdrop)
-    frame.updateBeforeNode(finishBackdrop)
+    frame.updateBeforeNode(backdrop)
+    frame.updateBeforeNode(backdrop)
     expect(copies).toBe(1)
   })
 
