@@ -5,9 +5,9 @@
 // first frame it presents and none on the last. The crossing's own ramp cannot
 // carry that: with no driver it steps from 0 to 1, and a landing hands the
 // pixels back without drawing a frame at 0 (crossing.ts). So the light fades
-// on a clock of its own, and a landing waits for it to go out. A Surface the
-// canvas already presents when its light mounts, such as a SceneSurface,
-// has no page copy to match and starts lit.
+// on a clock of its own, and a landing waits for it to go out. It rises from
+// nothing wherever it starts, so a light turned on for a card already in the
+// scene fades in too.
 //
 // Ownership: each renderer steps the fade before its draw, places the key and
 // holds its own landing: SurfaceEdgeLightMeshes.tsx on three.js and
@@ -70,26 +70,25 @@ export interface EdgeFade {
 }
 
 export function createEdgeFade(): EdgeFade {
-  let level: number | null = null
+  let level = 0
   let target = 0
-  let time = 0
+  let time: number | null = null
   let waitingSince: number | null = null
   return {
     step(frame) {
       target = frame.canvasMayDraw && frame.targetInScene && frame.progress > 0 ? 1 : 0
-      if (level === null) level = target
-      else if (!frame.canvasMayDraw) level = 0
+      if (!frame.canvasMayDraw) level = 0
       else {
-        const change = Math.min(Math.max(frame.time - time, 0), LONGEST_STEP_MS) / FADE_MS
+        const change = Math.min(Math.max(frame.time - (time ?? frame.time), 0), LONGEST_STEP_MS) / FADE_MS
         level = target > level ? Math.min(target, level + change) : Math.max(target, level - change)
       }
       time = frame.time
       if (target === 1) waitingSince = null
       return level * level * (3 - 2 * level)
     },
-    moving: () => level !== null && level !== target,
+    moving: () => level !== target,
     holdsLanding(now) {
-      if (level === null || level <= 0) return false
+      if (level <= 0) return false
       waitingSince ??= now
       return now - waitingSince < LONGEST_LANDING_WAIT_MS
     },

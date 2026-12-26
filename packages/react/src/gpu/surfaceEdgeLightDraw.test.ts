@@ -2,7 +2,7 @@ import { expect, it, vi } from 'vitest'
 import type { SurfaceVertexStage } from './gpuDrawTypes'
 import { asGpu, stubRenderer } from './gpuTestDoubles'
 import { mat4Identity } from './math'
-import { createSurfaceEdgeLight, type EdgeLightFrame } from './surfaceEdgeLightDraw'
+import { createSurfaceEdgeLight, type EdgeLightFrame, type SurfaceEdgeLightDraw } from './surfaceEdgeLightDraw'
 import type { GpuDrawItem, GpuGeometry, GpuMaterial } from './webgpu'
 
 const stage = asGpu<SurfaceVertexStage>({ key: 'stage', bindGroupLayouts: [], pipeline: async () => asGpu<GPURenderPipeline>({}) })
@@ -21,6 +21,12 @@ function frameOf(material: GpuMaterial, deformed = false): EdgeLightFrame {
   }
 }
 
+function drawsOnceLit(light: SurfaceEdgeLightDraw, frame: EdgeLightFrame) {
+  let drawn = light.draws(frame)
+  for (let time = 50; time <= 200; time += 50) drawn = light.draws({ ...frame, fade: { ...frame.fade, time } })
+  return drawn
+}
+
 async function edgeLightFor(material: GpuMaterial) {
   const light = createSurfaceEdgeLight(stubRenderer().renderer, () => {})
   await vi.waitFor(() => expect(light.drawsWith(material)).toBeDefined())
@@ -29,10 +35,10 @@ async function edgeLightFor(material: GpuMaterial) {
 
 it('lights the ground under a flat card and only the face of a bent one', async () => {
   const light = await edgeLightFor(flat)
-  const straight = light.draws(frameOf(flat))
+  const straight = drawsOnceLit(light, frameOf(flat))
   expect(straight?.glow).not.toBeNull()
   expect(straight?.face).toBeDefined()
-  const bent = light.draws(frameOf(flat, true))
+  const bent = drawsOnceLit(light, frameOf(flat, true))
   expect(bent?.glow).toBeNull()
   expect(bent?.face).toBeDefined()
 })
@@ -40,28 +46,28 @@ it('lights the ground under a flat card and only the face of a bent one', async 
 it('draws nothing while the page copy still shows', async () => {
   const light = await edgeLightFor(flat)
   const frame = frameOf(flat)
-  expect(light.draws({ ...frame, fade: { ...frame.fade, canvasMayDraw: false } })).toBeNull()
+  expect(drawsOnceLit(light, { ...frame, fade: { ...frame.fade, canvasMayDraw: false } })).toBeNull()
 })
 
 it('draws nothing with the key light off', async () => {
   const light = await edgeLightFor(flat)
-  expect(light.draws({ ...frameOf(flat), key: null })).toBeNull()
+  expect(drawsOnceLit(light, { ...frameOf(flat), key: null })).toBeNull()
 })
 
 it('gives no light to a material that moves its vertices and shares no vertex stage', async () => {
   const material = asGpu<GpuMaterial>({ vertexStage: () => null, deformsVertices: true, pipelineFor: () => asGpu<GPURenderPipeline>({}) })
   const light = await edgeLightFor(material)
   expect(light.drawsWith(material)).toBe(false)
-  expect(light.draws(frameOf(material))).toBeNull()
+  expect(drawsOnceLit(light, frameOf(material))).toBeNull()
 })
 
 it('keeps the light on while the pipeline of a changed vertex stage builds', async () => {
   const light = await edgeLightFor(flat)
   const next = asGpu<SurfaceVertexStage>({ key: 'next', bindGroupLayouts: [], pipeline: () => new Promise<GPURenderPipeline>(() => {}) })
   const changed: GpuMaterial = { ...flat, vertexStage: () => next }
-  expect(light.draws(frameOf(flat))).not.toBeNull()
+  expect(drawsOnceLit(light, frameOf(flat))).not.toBeNull()
   expect(light.drawsWith(changed)).toBeUndefined()
-  let time = 0
+  let time = 200
   await vi.waitFor(() => {
     time += 16
     const frame = frameOf(changed)

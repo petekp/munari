@@ -268,6 +268,14 @@ export function EdgeLight(sources: EdgeLightSources) {
   useLayoutEffect(() => face.show(capture), [face, capture])
   useLayoutEffect(() => void face.body.value.set(body ?? '#000000'), [face, body])
 
+  // ── the two draws, built ──
+  const [faceMesh, setFaceMesh] = useState<THREE.Mesh | null>(null)
+  const [glowMesh, setGlowMesh] = useState<THREE.Mesh | null>(null)
+  const faceCompiled = useCompiled(faceMesh)
+  const glowCompiled = useCompiled(glowMesh)
+  const compiled = faceCompiled && (glow === null || glowCompiled)
+  useLayoutEffect(() => (compiled ? undefined : holdDraw()), [compiled, holdDraw])
+
   // ── before each draw ──
   useLayoutEffect(() => (isSurfaceLight(canvasKey) ? attachSurfaceLight(canvasKey, invalidate) : undefined), [canvasKey, invalidate])
   useLayoutEffect(() => holdLanding(() => fade.holdsLanding(performance.now())), [holdLanding, fade])
@@ -278,8 +286,9 @@ export function EdgeLight(sources: EdgeLightSources) {
     if (!camera.isPerspectiveCamera) warnUnlitCamera()
     const key = keyOf(canvasKey)
     const placed = camera.isPerspectiveCamera ? placeKeyLight(frame, camera, key) : null
-    // A key that cannot be placed lights nothing, so no landing waits for it.
-    const share = fade.step({ ...frame, canvasMayDraw: frame.canvasMayDraw && placed !== null })
+    // Without a placed key or built pipelines nothing shows, so the fade waits and no landing waits for it.
+    const lightMayDraw = frame.canvasMayDraw && placed !== null && compiled
+    const share = fade.step({ ...frame, canvasMayDraw: lightMayDraw })
     const values = edgeLightValues(edgeLight.current, share)
     uniforms.line.value = values.line
     uniforms.outerGlow.value = values.outerGlow
@@ -292,15 +301,14 @@ export function EdgeLight(sources: EdgeLightSources) {
     if (fade.moving()) queueMicrotask(invalidate)
   })
   useLayoutEffect(() => frames.subscribe((frame) => writeFrame.current(frame)), [frames, writeFrame])
-  // New values draw a frame under them.
-  useEffect(() => invalidate(), [invalidate, sources.edgeLight, canvasKey])
 
-  // ── the two draws ──
+  // New values, and pipelines just built, draw a frame under them.
+  useEffect(() => invalidate(), [invalidate, sources.edgeLight, canvasKey, compiled])
+
+  // ── the two draws, placed ──
   // Not a Group: three sorts by the nearest Group's render order first, and
   // the glow has to sort against the cards.
   const [anchor, setAnchor] = useState<THREE.Object3D | null>(null)
-  const [faceMesh, setFaceMesh] = useState<THREE.Mesh | null>(null)
-  const [glowMesh, setGlowMesh] = useState<THREE.Mesh | null>(null)
   useLayoutEffect(() => {
     if (!anchor) return
     const content = anchor.parent
@@ -323,10 +331,6 @@ export function EdgeLight(sources: EdgeLightSources) {
     })
     return () => release.forEach((undo) => undo())
   }, [anchor, face, glow, drawsColor])
-  const faceCompiled = useCompiled(faceMesh)
-  const glowCompiled = useCompiled(glowMesh)
-  const compiled = faceCompiled && (glow === null || glowCompiled)
-  useLayoutEffect(() => (compiled ? undefined : holdDraw()), [compiled, holdDraw])
 
   const follow = () => {
     const content = anchor?.parent

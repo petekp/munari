@@ -3,7 +3,7 @@
 // its outline with the glow just inside it.
 //
 // The law: the light is two draws beside the card's own, so the card draws
-// the same with it and without it, under any material. The face runs the
+// the same with it and without it. The face runs the
 // card material's own vertex stage, so it lands on the card's pixels and
 // bends with it. A material that shares no stage, as one that samples a
 // video, draws a flat plane, and the face draws that plane. One that moves
@@ -276,7 +276,10 @@ export function createSurfaceEdgeLight(renderer: GpuRenderer, settled: () => voi
     draws(frame) {
       const { card, key, raw, edgeLight, body } = frame
       const { pipeline, plain } = pipelines.faceNow(card.material)
-      const canvasMayDraw = frame.fade.canvasMayDraw && Boolean(pipeline) && key !== null
+      const glowPipeline = pipelines.glow()
+      // The two draws fade in together, once both are built. A glow that failed to build is null and holds nothing back.
+      const built = Boolean(pipeline) && glowPipeline !== undefined
+      const canvasMayDraw = frame.fade.canvasMayDraw && built && key !== null
       const share = fade.step({ ...frame.fade, canvasMayDraw })
       if (share <= 0 || !pipeline || !key || !raw) return null
       customUniforms.pack({
@@ -287,7 +290,6 @@ export function createSurfaceEdgeLight(renderer: GpuRenderer, settled: () => voi
         body: hexToLinearRgb(body ?? '#000000'),
       }, values, 0)
       uniforms.flush()
-      const glowPipeline = pipelines.glow()
       const flat = !card.geometry.deformed && !card.material.deformsVertices
       const beside = { ...card, view: raw, onPassComplete: undefined }
       return {

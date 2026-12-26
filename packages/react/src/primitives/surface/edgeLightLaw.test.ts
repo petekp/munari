@@ -44,7 +44,10 @@ describe('createEdgeFade', () => {
     expect(fade.holdsLanding(time + 1000)).toBe(false)
   })
 
-  it('starts lit on a Surface the canvas already presents', () => {
-    expect(createEdgeFade().step({ ...inScene, time: 0 })).toBe(1)
+  it('rises from nothing when it starts on a Surface the canvas already presents', () => {
+    const fade = createEdgeFade()
+    expect(fade.step({ ...inScene, time: 5000 })).toBe(0)
+    expect(fade.moving()).toBe(true)
+    expect(fade.step({ ...inScene, time: 5000 + FRAME_MS })).toBeGreaterThan(0)
   })
 })
