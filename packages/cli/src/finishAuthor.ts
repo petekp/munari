@@ -1,5 +1,5 @@
 // Shared TypeGPU PBR finish lighting, studio environment, LTC softbox,
-// Khronos PBR Neutral tone mapping, and DOM composite helpers matching Three.js finishRig & finishNodes.
+// the finish tone map, and DOM composite helpers matching Three.js finishRig & finishNodes.
 
 import tgpu from 'typegpu'
 import * as d from 'typegpu/data'
@@ -17,6 +17,10 @@ const VELVET_KEY_SHARPNESS_EPS = d.f32(1e-4)
 // page's ink, rounds back to it. Same as DITHER_SPAN in
 // packages/react/src/primitives/surface/finishNodes.ts.
 const DITHER_SPAN = d.f32(0.98 / 255)
+// The linear step the tone map takes off dark colors. Same as REFLECTION in
+// packages/react/src/primitives/surface/finishToneMap.ts, which says why it
+// is under Khronos's 0.04.
+const TONE_REFLECTION = d.f32(0.013)
 
 export const FinishUniforms = d.struct({
   bodyColor: d.vec4f,
@@ -85,13 +89,13 @@ export const finishDither = tgpu.fn([d.vec4f, d.vec2f], d.vec4f)((color, pixel) 
   return d.vec4f(std.max(color.xyz.add((screenNoise(pixel) - 0.5) * DITHER_SPAN), d.vec3f(0.0)), color.w)
 })
 
-/** Khronos PBR Neutral tone mapping matching Three's neutralToneMapping(c, 1.0). */
+/** The Khronos PBR Neutral curve with a smaller step off dark colors, as three.js finishes use. */
 export const finishNeutralToneMap = tgpu.fn([d.vec3f], d.vec3f)((col) => {
   'use gpu'
-  const startCompression = d.f32(0.76)
+  const startCompression = 0.8 - TONE_REFLECTION
   const desat = d.f32(0.15)
   const x = std.min(col.x, std.min(col.y, col.z))
-  const offset = std.select(d.f32(0.04), x - 6.25 * x * x, x < 0.08)
+  const offset = std.select(TONE_REFLECTION, x - (x * x) / (4.0 * TONE_REFLECTION), x < 2.0 * TONE_REFLECTION)
   const c = col.sub(offset)
   const peak = std.max(c.x, std.max(c.y, c.z))
   if (peak < startCompression) return c

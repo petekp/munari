@@ -74,6 +74,8 @@ A key with a `size` is a softbox. Both renderers share its 64 × 64 half-float t
 
 `createSurfaceLight()` holds the key's position in client CSS px, and each canvas converts it when it draws. So one handle lights several canvases, and moving it needs no React render: 0.9 ms of main-thread time against 3.8 ms for a state update at the page root (m2, 2026-11-26). A moving key, or a scroll past it, wakes a `/gpu` demand canvas only when a Surface there can show the change: a finish, a shadow, a custom material or a frame callback.
 
+A finish's lit color goes through the Khronos PBR Neutral curve with one constant changed: it takes 0.013 linear off each channel instead of 0.04. Khronos sized 0.04 for a fully white room. The studio lighting adds 0.014 to 0.019 to a matte black card (m2, 2026-12-26), so 0.04 crushed near-black colors and tinted them blue: `#15161a` showed as 9, 9, 12 and now shows as 22, 22, 24. The cost is at pure black, where a matte card reads 22, 21, 19 instead of 11, 9, 7. Taking nothing off was rejected because every dark card turned gray. `finishToneMap.ts` and `finishNeutralToneMap` in `finishAuthor.ts` hold the same constant.
+
 Each finish moves its final encoded color by up to half an 8-bit level per canvas pixel before it is stored, on both renderers. Smooth light on a dark card changes by a few levels across hundreds of pixels, and without this each level shows as a band. The noise holds still from frame to frame. Its span is 0.98 of a level, so a color already on a level, such as unlit ink, keeps it.
 
 ### Color on the page

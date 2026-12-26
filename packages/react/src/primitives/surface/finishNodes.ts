@@ -19,9 +19,8 @@
 // 156, 1440×900 at 2x), satin polymer clipped over 53% of the form card from
 // the room environment alone and 88% with the studio light at power 2.4,
 // which flattens the finish to white. A colored body's lit result goes
-// through Khronos PBR Neutral, which leaves colors under 0.76 as they are and
-// rolls off the highlights above them. Unlit text is laid over the
-// tone-mapped body untouched.
+// through finishToneMap, which rolls off the highlights. Unlit text is laid
+// over the tone-mapped body untouched.
 //
 // Lit text is printed ink, a dielectric: as the albedo of a metal body it
 // became a dark mirror, and the dark "Add to bag" pill on anodized aluminum
@@ -66,7 +65,6 @@ import {
   min,
   mix,
   modelViewMatrix,
-  neutralToneMapping,
   normalView,
   normalize,
   output,
@@ -87,6 +85,7 @@ import { applyCornerMask } from '../../lib/surfaceRadius'
 import { cardOutline } from './cardOutline'
 import { chunkCode, type FinishLayerCode } from './finishLayerCode'
 import { FinishPhysicalMaterial } from './finishLightingModel'
+import { finishToneMap } from './finishToneMap'
 import type { CardAxes, Transmitted } from './finishTransmission'
 import type { FinishLayers, FinishUniforms } from './finishUniforms'
 import { screenNoise } from './screenNoise'
@@ -116,10 +115,6 @@ const FIBER_TINT_PER_SLOPE = 2.5
 // page's ink, rounds back to it. Same as DITHER_SPAN in
 // packages/cli/src/finishAuthor.ts.
 const DITHER_SPAN = 0.98 / 255
-
-// SAFETY: three declares neutralToneMapping's layout as vec3 to vec3; its
-// published types leave the result untyped.
-const rollOff = (color: Node<'vec3'>) => neutralToneMapping(color, float(1)) as Node<'vec3'>
 
 /**
  * Premultiplied encoded color with each pixel moved by up to half an 8-bit
@@ -314,7 +309,7 @@ export function createFinishMaterial(inputs: FinishMaterialInputs, layers: Finis
     material.colorNode = vec4(albedo, 1)
     material.emissiveNode = keyEmission.add(albedo.mul(uniforms.emission))
     material.outputNode = Fn(() => {
-      const covered = applyCornerMask(encodeSurfaceColor(withGlass(rollOff(output.rgb), output.a, glass, uncovered)), cornerMask)
+      const covered = applyCornerMask(encodeSurfaceColor(withGlass(finishToneMap(output.rgb), output.a, glass, uncovered)), cornerMask)
       Discard(covered.a.lessThan(ALPHA_DISCARD_FLOOR))
       return encodedOutput(dithered(covered))
     })()
@@ -327,7 +322,7 @@ export function createFinishMaterial(inputs: FinishMaterialInputs, layers: Finis
     // The canvas stores 0..1, so what the roll-off leaves above 1 clips
     // before the composite rather than bleeding into the text's antialiased
     // edge.
-    const covered = applyCornerMask(underPage(page, rollOff(output.rgb), glass, uncovered), cornerMask)
+    const covered = applyCornerMask(underPage(page, finishToneMap(output.rgb), glass, uncovered), cornerMask)
     Discard(covered.a.lessThan(ALPHA_DISCARD_FLOOR))
     return encodedOutput(dithered(covered))
   })()
