@@ -32,8 +32,8 @@ export interface SurfaceStatusObservation {
 export type MaterialRefusal = Extract<SurfaceRefusalCode, 'material-unavailable' | 'material-attributes-missing'>
 
 /**
- * Why a Surface's material cannot draw, or null while it can. 'material-unavailable': its finish module failed to
- * load, or its material rejected, and no earlier material that is ready stands in for it. 'material-attributes-missing':
+ * Why a Surface's material cannot draw, or null while it can. 'material-unavailable': its finish's code failed
+ * to load, or its material rejected, and no earlier material that is ready stands in for it. 'material-attributes-missing':
  * its ready material reads a vertex attribute the scene's `onFrame` left unset (decisions.md #137). Such a Surface
  * claims no frames while it lifts, and never lands, so the landing law does not wait for it (decisions.md #111).
  */
@@ -41,7 +41,8 @@ export function materialRefusal(
   state: Pick<SurfaceGpuState<unknown>, 'materialSlot' | 'attributesMissing'>, finishUnavailable: boolean,
 ): MaterialRefusal | null {
   const slot = state.materialSlot
-  if ((finishUnavailable || slot?.rejected === true) && !slot?.material.isReady()) return 'material-unavailable'
+  const unavailable = finishUnavailable || slot?.rejected === true || slot?.finish?.unavailable() === true
+  if (unavailable && !slot?.material.isReady()) return 'material-unavailable'
   return slot && state.attributesMissing === slot ? 'material-attributes-missing' : null
 }
 

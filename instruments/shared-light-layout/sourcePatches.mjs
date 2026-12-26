@@ -36,13 +36,13 @@ export const sourcePatches = [
     after('rd = read;', note('upload.end', '{source:source.sourceId,generation,read}')),
   ]),
   patch(DIST + 'gpu/finishLookup.js', [
-    before(
-      'const base = await loadFinishManifest(kind);',
+    after(
+      'pending = request;',
       note('finish.request', '{request:window.materialStartup.id(request),kind}'),
     ),
-    after(
-      'const base = await loadFinishManifest(kind);',
-      note('finish.manifest', '{request:window.materialStartup.id(request),kind}'),
+    before(
+      'next = createManifestMaterial(renderer',
+      note('finish.manifest', '{request:window.materialStartup.id(request),kind:request.kind}'),
     ),
     after(
       'request.material = next;',

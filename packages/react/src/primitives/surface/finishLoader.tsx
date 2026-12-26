@@ -38,7 +38,7 @@ import { useThree } from '@react-three/fiber'
 import { MeshBasicMaterial } from 'three'
 import { WebGPURenderer } from 'three/webgpu'
 
-import { lazyModule } from '../../lib/lazyModule'
+import { keepLoading, lazyModule } from '../../lib/lazyModule'
 import { useLazyModule, useLazyModuleState } from '../../lib/useLazyModule'
 import { bakeEnvironment } from '../environment/bakeEnvironment'
 import type { FinishRig } from './finishRig'
@@ -93,7 +93,7 @@ export function useFinishSources(caller: string): FinishSources {
   const { rig, loading } = useFinishRig()
   // Imported straight from /advanced, the finish material still waits for
   // the canvas's rig, which is built once the finish code has loaded.
-  useEffect(() => { finishCode(() => {}) }, [])
+  useEffect(() => keepLoading(finishCode), [])
   return { slot, capture, frames, rig, loading, invalidate }
 }
 

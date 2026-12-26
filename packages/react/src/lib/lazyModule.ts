@@ -13,7 +13,18 @@
 // call while loading added its own wake: 50 calls with one wake ran it 50 times.
 // Until 2026-12-24 a call during the wait was dropped, so a caller that asks
 // only once was never told; and three other loaders kept their own copy of
-// this state, none of which waited between loads.
+// this state, none of which waited between loads. Until 2026-12-25 a mounted
+// component asked once, so after one failed download its card stayed plain
+// until another card that needed the code mounted. A caller that needs the
+// module for as long as it lives uses `keepLoading`.
+//
+// A module that failed stays 'unavailable' until a load succeeds. A retry that
+// reported it as loading again would make each Surface wait for it once more.
+//
+// A retry imports the same URL. Chrome 159 and WebKit 27.2 fetch a module
+// again after it failed. When the module arrived and a module it imports
+// failed, Chrome fetches that one again and WebKit does not, so there the
+// module stays unavailable until the page reloads (measured 2026-12-25).
 //
 // Ownership: this module owns each load's state and its retries. The caller
 // decides what a failure means for its paint. A React component reads it
@@ -34,9 +45,9 @@ export interface LazyModule<M> {
   (wake: () => void): M | null
   /** Whether the latest settled load failed. */
   failed(): boolean
-  /** The module, null while a load is due or running, or 'unavailable' from a failure until the next load starts. */
+  /** The module, null until the first load settles, or 'unavailable' from a failure until a load succeeds. */
   state(): LazyModuleState<M>
-  /** Runs `listener` each time `state` changes. */
+  /** Runs `listener` each time a load settles. */
   subscribe(listener: () => void): () => void
 }
 
@@ -62,7 +73,6 @@ export function lazyModule<M>(load: () => Promise<M>, failure: string): LazyModu
     if (retry !== null) clearTimeout(retry)
     retry = null
     pending = true
-    if (failed) publish()
     void load().then(
       (mod) => {
         loaded = mod
@@ -87,10 +97,20 @@ export function lazyModule<M>(load: () => Promise<M>, failure: string): LazyModu
   }
   return Object.assign(get, {
     failed: () => failed,
-    state: (): LazyModuleState<M> => loaded ?? (failed && !pending ? 'unavailable' : null),
+    state: (): LazyModuleState<M> => loaded ?? (failed ? 'unavailable' : null),
     subscribe: (listener: () => void) => {
       listeners.add(listener)
       return () => { listeners.delete(listener) }
     },
   })
+}
+
+/** Asks for `module` until it loads, again after each failure. Returns the function that stops asking. */
+export function keepLoading(module: LazyModule<unknown>): () => void {
+  let asking = true
+  const ask = () => {
+    if (asking) module(ask)
+  }
+  ask()
+  return () => { asking = false }
 }

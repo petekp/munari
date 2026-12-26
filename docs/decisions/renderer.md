@@ -78,6 +78,8 @@ A finish with a `color` sets `--munari-body` to that color on the page element a
 
 A page downloads only the finish code it shows. On three.js, the base, lights and bakes are one chunk, and film, sheen, scatter, crackle, transmission and each relief kind are one each. `/gpu` loads one of three compiled manifests: opaque, layered or transmissive. A finish's first frame waits for its code and its environment, and the card keeps its current presentation meanwhile. A `SceneSurface` has none, so it draws nothing until then. A Surface whose shadow module is unavailable casts no shadow.
 
+A mounted finish or shadow asks again for code that failed to load: after 1 s, then at intervals that double up to 60 s (`lib/lazyModule.ts`). Until a retry succeeds, the Surface keeps the look it has, reports `material-unavailable` if its finish cannot draw, and no other Surface waits for it. In Safari, code that arrives while a file it imports fails stays unavailable until the page reloads.
+
 `probe:finish-body`, `finishLoader.test.tsx` and `gate:payload` check this. [`gpu-finish-parity`](../../instruments/gpu-finish-parity/fold/README.md) checks folds, and [`shared-light-layout`](../../instruments/shared-light-layout/README.md) scrolling and the lighting requests.
 
 <a id="80"></a>

@@ -81,6 +81,7 @@ function createLoadingFinish(initial: SurfaceFinish): GpuFinishHandle {
     updateFinish,
     isReady: () => false,
     isPending: () => true,
+    unavailable: () => false,
     usesDynamicFrameOffset: false,
     writeCustomUniforms() {},
     ensureBindGroup: () => null,
@@ -128,7 +129,7 @@ function waitForReplacement<T>(displayed: MaterialView, next: SurfaceMaterialSlo
   const presenter: GpuMaterial & { setUniforms(values: T): void } = {
     ready,
     isReady: () => active.material.isReady(),
-    isPending: () => pending !== null || Boolean(active.material.isPending?.()),
+    isPending: () => (pending !== null && !pending.finish?.unavailable()) || Boolean(active.material.isPending?.()),
     get usesDynamicFrameOffset() { return active.material.usesDynamicFrameOffset },
     get needsBackdrop() { return active.material.needsBackdrop },
     get deformsVertices() { return active.material.deformsVertices },

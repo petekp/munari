@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { lazyModule } from './lazyModule'
+import { keepLoading, lazyModule } from './lazyModule'
 
 const settle = () => new Promise((resolve) => setTimeout(resolve, 0))
 
@@ -95,7 +95,29 @@ describe('lazyModule', () => {
     expect(get(wake)).toBe(mod)
   })
 
-  it('publishes each change of state to its subscribers', async () => {
+  it('keeps loading after each failure until the module loads, and stops when told', async () => {
+    vi.useFakeTimers()
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    const mod = { name: 'finish' }
+    const load = vi.fn<() => Promise<typeof mod>>()
+      .mockRejectedValueOnce(new Error('offline'))
+      .mockRejectedValueOnce(new Error('offline'))
+      .mockResolvedValue(mod)
+    const get = lazyModule(load, 'test')
+    keepLoading(get)
+    await vi.advanceTimersByTimeAsync(3000)
+    expect(get.state()).toBe(mod)
+    await vi.advanceTimersByTimeAsync(120_000)
+    expect(load).toHaveBeenCalledTimes(3)
+
+    const offline = vi.fn<() => Promise<never>>().mockRejectedValue(new Error('offline'))
+    const stop = keepLoading(lazyModule(offline, 'test'))
+    stop()
+    await vi.advanceTimersByTimeAsync(120_000)
+    expect(offline).toHaveBeenCalledTimes(1)
+  })
+
+  it('stays unavailable from a failure until a load succeeds', async () => {
     vi.useFakeTimers()
     vi.spyOn(console, 'error').mockImplementation(() => {})
     const mod = { name: 'finish' }
@@ -109,7 +131,7 @@ describe('lazyModule', () => {
     await vi.advanceTimersByTimeAsync(0)
     get(() => {})
     await vi.advanceTimersByTimeAsync(1000)
-    expect(seen).toEqual(['unavailable', null, mod])
+    expect(seen).toEqual(['unavailable', mod])
     unsubscribe()
   })
 })

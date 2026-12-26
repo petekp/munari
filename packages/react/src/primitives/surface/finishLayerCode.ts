@@ -9,77 +9,48 @@
 // code to defer. A material builds only once every chunk its layers name has
 // loaded: until then SurfaceFinishMaterial.tsx holds the first compile, or
 // keeps drawing the material it has. A chunk that fails to load makes the
-// code of every set of layers that names it 'unavailable' until a finish that
-// mounts or changes layers asks for it again.
+// code of every set of layers that names it 'unavailable' until a retry loads
+// it. A mounted finish keeps asking for the chunks it needs.
 //
 // To add a layer: put its nodes in a module that imports only three and
-// other layer modules, list it in LAYER_CHUNKS under the layer's name, name
+// other layer modules, list it in LAYERS under the layer's name, name
 // it in layerChunksOf, and read it in finishNodes.ts through chunkCode.
 //
-// Ownership: this module owns which layer code has loaded. finishNodes.ts
-// reads it.
+// Ownership: this module owns which chunks a finish needs, and lazyModule.ts
+// each chunk's load and retries. finishNodes.ts reads the code.
 
-import { useEffect, useSyncExternalStore } from 'react'
+import { useCallback, useEffect, useSyncExternalStore } from 'react'
 
+import { keepLoading, lazyModule, type LazyModule, type LazyModuleState } from '../../lib/lazyModule'
 import type { FinishLayers } from './finishUniforms'
 
-const LAYER_CHUNKS = {
-  film: () => import('./finishFilm'),
-  sheen: () => import('./finishSheen'),
-  scatter: () => import('./finishScatter'),
-  crackle: () => import('./finishCrackle'),
-  transmission: () => import('./finishTransmission'),
-  'orange-peel': () => import('./finishReliefOrangePeel'),
-  brushed: () => import('./finishReliefBrushed'),
-  pile: () => import('./finishReliefPile'),
-  glaze: () => import('./finishReliefGlaze'),
-  crumple: () => import('./finishReliefCrumple'),
-  fiber: () => import('./finishReliefFiber'),
-  dots: () => import('./finishReliefDots'),
-  honeycomb: () => import('./finishReliefHoneycomb'),
+const layerModule = <Code,>(layer: string, load: () => Promise<Code>): LazyModule<Code> =>
+  lazyModule(load, `the ${layer} finish layer could not load, so finishes that use it keep their page look.`)
+
+const LAYERS = {
+  film: layerModule('film', () => import('./finishFilm')),
+  sheen: layerModule('sheen', () => import('./finishSheen')),
+  scatter: layerModule('scatter', () => import('./finishScatter')),
+  crackle: layerModule('crackle', () => import('./finishCrackle')),
+  transmission: layerModule('transmission', () => import('./finishTransmission')),
+  'orange-peel': layerModule('orange-peel', () => import('./finishReliefOrangePeel')),
+  brushed: layerModule('brushed', () => import('./finishReliefBrushed')),
+  pile: layerModule('pile', () => import('./finishReliefPile')),
+  glaze: layerModule('glaze', () => import('./finishReliefGlaze')),
+  crumple: layerModule('crumple', () => import('./finishReliefCrumple')),
+  fiber: layerModule('fiber', () => import('./finishReliefFiber')),
+  dots: layerModule('dots', () => import('./finishReliefDots')),
+  honeycomb: layerModule('honeycomb', () => import('./finishReliefHoneycomb')),
 }
 
-type LayerChunks = typeof LAYER_CHUNKS
-type LayerChunk = keyof LayerChunks
-type ChunkCode<Chunk extends LayerChunk> = Awaited<ReturnType<LayerChunks[Chunk]>>
+type LayerChunk = keyof typeof LAYERS
+type ChunkCode<Chunk extends LayerChunk> = (typeof LAYERS)[Chunk] extends LazyModule<infer Code> ? Code : never
 
-/** The layer code loaded so far, by layer name. */
+/** The code of a finish's layers, by layer name. */
 export type FinishLayerCode = { readonly [Chunk in LayerChunk]?: ChunkCode<Chunk> }
 
-const loaded: { [Chunk in LayerChunk]?: ChunkCode<Chunk> } = {}
-const requested = new Set<LayerChunk>()
-const failed = new Set<LayerChunk>()
-const listeners = new Set<() => void>()
-
-function notify(): void {
-  for (const listener of [...listeners]) listener()
-}
 // One object per set of layers, so a material memoized on it holds.
 const completeCode = new Map<string, FinishLayerCode>()
-
-function load(chunk: LayerChunk): void {
-  if (requested.has(chunk)) return
-  requested.add(chunk)
-  if (failed.delete(chunk)) notify()
-  const request: Promise<ChunkCode<LayerChunk>> = LAYER_CHUNKS[chunk]()
-  request.then(
-    (code) => {
-      Object.assign(loaded, { [chunk]: code })
-      notify()
-    },
-    (error) => {
-      requested.delete(chunk)
-      failed.add(chunk)
-      notify()
-      console.error(`[munari] the ${chunk} finish layer could not load, so finishes that use it keep their page look.`, error)
-    },
-  )
-}
-
-function subscribe(listener: () => void): () => void {
-  listeners.add(listener)
-  return () => listeners.delete(listener)
-}
 
 function layerChunksOf(layers: FinishLayers): LayerChunk[] {
   const chunks: LayerChunk[] = []
@@ -92,28 +63,33 @@ function layerChunksOf(layers: FinishLayers): LayerChunk[] {
   return chunks
 }
 
+// SAFETY: `key` joins names from layerChunksOf, which are LayerChunks.
+const chunksIn = (key: string) => (key ? key.split(' ') : []) as LayerChunk[]
+
+function layerCodeState(key: string): LazyModuleState<FinishLayerCode> {
+  const cached = completeCode.get(key)
+  if (cached) return cached
+  const chunks = chunksIn(key)
+  const states = chunks.map((chunk) => LAYERS[chunk].state())
+  if (states.includes('unavailable')) return 'unavailable'
+  if (states.includes(null)) return null
+  const code: FinishLayerCode = Object.assign({}, ...chunks.map((chunk, index) => ({ [chunk]: states[index] })))
+  completeCode.set(key, code)
+  return code
+}
+
 /** The code `layers` compiles, null until all of it has loaded, or 'unavailable' while a chunk it needs has failed. Loads what is missing. */
-export function useFinishLayerCode(layers: FinishLayers | null): FinishLayerCode | 'unavailable' | null {
-  const chunks = layers ? layerChunksOf(layers) : []
-  const key = chunks.join(' ')
-  // Keyed on the layers, not run each render: a failure re-renders every
-  // finish that waits on it, and asking again there refetched in a loop.
+export function useFinishLayerCode(layers: FinishLayers | null): LazyModuleState<FinishLayerCode> {
+  const key = layers ? layerChunksOf(layers).join(' ') : ''
   useEffect(() => {
-    for (const chunk of key ? key.split(' ') : []) {
-      // SAFETY: `key` joins names from layerChunksOf, which are LayerChunks.
-      load(chunk as LayerChunk)
-    }
+    const stops = chunksIn(key).map((chunk) => keepLoading(LAYERS[chunk]))
+    return () => { for (const stop of stops) stop() }
   }, [key])
-  const snapshot = () => {
-    const cached = completeCode.get(key)
-    if (cached) return cached
-    if (chunks.some((chunk) => failed.has(chunk) && loaded[chunk] === undefined)) return 'unavailable'
-    if (!chunks.every((chunk) => loaded[chunk] !== undefined)) return null
-    const code: FinishLayerCode = { ...loaded }
-    completeCode.set(key, code)
-    return code
-  }
-  return useSyncExternalStore(subscribe, snapshot, () => null)
+  const subscribe = useCallback((listener: () => void) => {
+    const stops = chunksIn(key).map((chunk) => LAYERS[chunk].subscribe(listener))
+    return () => { for (const stop of stops) stop() }
+  }, [key])
+  return useSyncExternalStore(subscribe, () => layerCodeState(key), () => null)
 }
 
 /** A layer's loaded code; a layer built before its chunk landed is a bug in the caller. */

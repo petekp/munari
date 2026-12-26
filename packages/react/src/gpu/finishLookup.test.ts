@@ -4,6 +4,7 @@ import { createGpuFinishMaterial } from './finishLookup'
 import { finishLayeredManifest } from './finishes/finishLayered.gen'
 import { finishOpaqueManifest } from './finishes/finishOpaque.gen'
 import { finishTransmissiveManifest } from './finishes/finishTransmissive.gen'
+import { lazyModule } from '../lib/lazyModule'
 import { asGpu, stubRenderer } from './gpuTestDoubles'
 import type { GpuRenderer } from './webgpu'
 
@@ -111,4 +112,24 @@ it('ranks a glass finish in the backdrop pass while its first pipeline builds', 
   handle.updateFinish(glass)
   expect(handle.needsBackdrop).toBe(false)
   handle.dispose()
+})
+
+it('is unavailable while its shader cannot load, and draws once a retry loads it', async () => {
+  const error = vi.spyOn(console, 'error').mockImplementation(() => {})
+  const opaque = lazyModule(vi.fn(async () => finishOpaqueManifest).mockRejectedValueOnce(new Error('chunk fetch failed')), 'test')
+  const layered = lazyModule(async () => finishLayeredManifest, 'test')
+  const transmissive = lazyModule(async () => finishTransmissiveManifest, 'test')
+  const { renderer, build } = heldFinishBuilds()
+  const changed = vi.fn()
+  const handle = createGpuFinishMaterial(renderer, { color: '#800000' }, changed, { opaque, layered, transmissive })
+  await vi.waitFor(() => expect(handle.unavailable()).toBe(true))
+  expect(changed).toHaveBeenCalledTimes(1)
+  expect(handle.isPending?.()).toBe(false)
+  const retried = await vi.waitFor(() => build(0), { timeout: 4000 })
+  expect(handle.unavailable()).toBe(false)
+  retried.complete()
+  await handle.ready
+  expect(handle.isReady()).toBe(true)
+  handle.dispose()
+  error.mockRestore()
 })

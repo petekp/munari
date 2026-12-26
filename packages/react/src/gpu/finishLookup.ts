@@ -5,6 +5,8 @@
 // The law: uniform edits pack directly into `@group(1)` with dirty-checking so
 // static frames write zero buffers (`decisions.md #79`); variant switches keep the
 // active pipeline drawing until the replacement finishes compiling asynchronously.
+// A shader that could not load leaves the handle `unavailable`, not rejected, and
+// loads again while the handle lives. A shader that does not compile rejects.
 //
 // Ownership: `@petepetrash/munari/gpu`.
 
@@ -14,6 +16,7 @@ import {
   type SurfaceDetailKind,
   type SurfaceFinish,
 } from '../primitives/surface/surfaceFinish'
+import { lazyModule, type LazyModule } from '../lib/lazyModule'
 import { FINISH_KIND_READS_BACKDROP, selectFinishManifestKind, type FinishManifestKind } from './finishKind'
 import { hexToLinearRgb } from './linearColor'
 import { loadLtcModules } from './ltc'
@@ -39,6 +42,8 @@ export interface FinishManifestUniforms {
 
 interface FinishVariant {
   readonly key: string
+  readonly kind: FinishManifestKind
+  readonly doubleSided: boolean
   material: ManifestMaterial<FinishManifestUniforms> | null
 }
 
@@ -46,6 +51,8 @@ export interface GpuFinishHandle extends GpuMaterial {
   /** The body the displayed variant paints, which trails the requested finish until that variant is ready. */
   readonly body: SurfaceBody
   readonly updateFinish: (finish: SurfaceFinish) => void
+  /** Whether the requested variant's shader failed to load and a retry has yet to load it. */
+  readonly unavailable: () => boolean
 }
 
 const DETAIL_ID = {
@@ -118,32 +125,27 @@ function uniformsEqual(a: FinishManifestUniforms | null, b: FinishManifestUnifor
   return true
 }
 
-let lightingRequested = false
+type FinishManifest = MaterialManifest<FinishManifestUniforms>
 
-function preloadFinishLighting(): void {
-  if (lightingRequested) return
-  lightingRequested = true
-  // The normal texture load owns decoding, device allocation and errors.
-  void Promise.all([import('./staticTextures'), loadLtcModules()]).catch(() => {
-    lightingRequested = false
-  })
-}
+// The pipeline's layout waits for the softbox tables, and glass waits for the blur, so a shader loads with
+// what its compile needs, and one retry covers them all.
+const finishManifest = (load: () => Promise<FinishManifest>): LazyModule<FinishManifest> => lazyModule(
+  () => Promise.all([load(), import('./staticTextures'), loadLtcModules()]).then(([manifest]) => manifest),
+  'a finish shader could not load, so Surfaces that use it keep the look they have.',
+)
 
-function loadFinishManifest(kind: FinishManifestKind): Promise<MaterialManifest<FinishManifestUniforms>> {
-  if (kind === 'transmissive') {
-    return import('./finishes/finishTransmissive.gen').then((m) => m.finishTransmissiveManifest)
-  }
-  if (kind === 'layered') {
-    return import('./finishes/finishLayered.gen').then((m) => m.finishLayeredManifest)
-  }
-  return import('./finishes/finishOpaque.gen').then((m) => m.finishOpaqueManifest)
-}
+const FINISH_MANIFESTS = {
+  opaque: finishManifest(() => import('./finishes/finishOpaque.gen').then((m) => m.finishOpaqueManifest)),
+  layered: finishManifest(() => import('./finishes/finishLayered.gen').then((m) => m.finishLayeredManifest)),
+  transmissive: finishManifest(() => Promise.all([import('./finishes/finishTransmissive.gen'), import('./backdropBlur')]).then(([m]) => m.finishTransmissiveManifest)),
+} satisfies Record<FinishManifestKind, LazyModule<FinishManifest>>
 
 /** Creates a dynamic `GpuFinishHandle` backed by lazily compiled finish manifests. */
 export function createGpuFinishMaterial(
   renderer: GpuRenderer,
   initialFinish: SurfaceFinish,
   onVariantChange?: () => void,
+  manifests: Readonly<Record<FinishManifestKind, LazyModule<FinishManifest>>> = FINISH_MANIFESTS,
 ): GpuFinishHandle {
   let disposed = false
   let active: ManifestMaterial<FinishManifestUniforms> | null = null
@@ -169,15 +171,10 @@ export function createGpuFinishMaterial(
     obsolete?.material?.dispose()
   }
 
-  const startVariant = async (kind: FinishManifestKind, doubleSided: boolean, key: string): Promise<void> => {
-    cancelPending()
-    const request: FinishVariant = { key, material: null }
-    pending = request
+  const compileVariant = async (request: FinishVariant, base: FinishManifest): Promise<void> => {
     let next: ManifestMaterial<FinishManifestUniforms>
     try {
-      const base = await loadFinishManifest(kind)
-      if (pending !== request) return
-      next = createManifestMaterial(renderer, { ...base, cullMode: doubleSided ? 'none' : 'back' })
+      next = createManifestMaterial(renderer, { ...base, cullMode: request.doubleSided ? 'none' : 'back' })
       request.material = next
       await next.ready
       if (pending !== request) return
@@ -191,7 +188,7 @@ export function createGpuFinishMaterial(
     }
     const previous = active
     active = next
-    activeKey = key
+    activeKey = request.key
     pending = null
     uploadedUniforms = latestUniforms
     body = requestedBody
@@ -200,15 +197,32 @@ export function createGpuFinishMaterial(
     onVariantChange?.()
   }
 
-  preloadFinishLighting()
+  const startVariant = (kind: FinishManifestKind, doubleSided: boolean, key: string): void => {
+    cancelPending()
+    const request: FinishVariant = { key, kind, doubleSided, material: null }
+    pending = request
+    const compileOnceLoaded = (): boolean => {
+      const manifest = manifests[kind](loadSettled)
+      if (manifest) void compileVariant(request, manifest)
+      return manifest !== null
+    }
+    const loadSettled = () => {
+      if (pending === request && !compileOnceLoaded()) onVariantChange?.()
+    }
+    compileOnceLoaded()
+  }
+
+  const unavailable = () => pending !== null && manifests[pending.kind].failed()
+
   const initDouble = initial.side === 'double'
-  void startVariant(requestedKind, initDouble, `${requestedKind}|${String(initDouble)}`)
+  startVariant(requestedKind, initDouble, `${requestedKind}|${String(initDouble)}`)
 
   return {
     ready,
     get body() { return body },
     isReady: () => Boolean(active?.isReady()),
-    isPending: () => pending !== null,
+    isPending: () => pending !== null && !unavailable(),
+    unavailable,
     usesDynamicFrameOffset: true,
     get needsBackdrop() {
       return active ? Boolean(active.needsBackdrop) : FINISH_KIND_READS_BACKDROP[requestedKind]
@@ -232,7 +246,7 @@ export function createGpuFinishMaterial(
       latestUniforms = nextUniforms
       requestedBody = finishBody(nextResolved)
       if (nextKey !== activeKey) {
-        if (nextKey !== pending?.key) void startVariant(nextKind, nextDouble, nextKey)
+        if (nextKey !== pending?.key) startVariant(nextKind, nextDouble, nextKey)
         return
       }
       cancelPending()
