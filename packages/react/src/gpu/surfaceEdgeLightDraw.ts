@@ -1,0 +1,299 @@
+// Surface edge light draw — the two draws that light a `/gpu` card's rounded
+// outline: a glow on what is behind the card, and over the card the line on
+// its outline with the glow just inside it.
+//
+// The law: the light is two draws beside the card's own, so the card draws
+// the same with it and without it, under any material. The face runs the
+// card material's own vertex stage, so it lands on the card's pixels and
+// bends with it. A material that shares no stage, as one that samples a
+// video, draws a flat plane, and the face draws that plane. One that moves
+// its vertices and shares no stage gets no light, since nothing here can
+// follow it. The outer glow lights the ground under a flat card and stays off
+// under a bent one.
+//
+// The page copy has no edge light, so the light fades in once the page has
+// let go and out before it takes the content back (edgeLightLaw.ts).
+//
+// Ownership: `surfaceEdgeLight.ts` loads this module and keeps one per
+// Surface with an `edgeLight`; `surfaceTick.ts` puts the glow before the card
+// and the face after it. The shaders are compiled from
+// packages/cli/src/edgeLight/, twins of SurfaceEdgeLightMeshes.tsx.
+
+import { EDGE_LOOK } from '@munari/core'
+import { createEdgeFade, edgeLightValues, type EdgeFadeFrame, type SurfaceEdgeLight } from '../primitives/surface/edgeLightLaw'
+import { KEY_COLOR } from '../primitives/surface/surfaceLight'
+import { edgeLightFaceManifest } from './edgeLight/edgeLightFace.gen'
+import { edgeLightGlowManifest } from './edgeLight/edgeLightGlow.gen'
+import { GPU_BUFFER_USAGE_COPY_DST, GPU_BUFFER_USAGE_UNIFORM, GPU_SHADER_STAGE_FRAGMENT } from './gpuConstants'
+import type { GpuDrawItem, GpuMaterial } from './gpuDrawTypes'
+import { DEFAULT_UNLIT_SURFACE_WGSL, type CanvasKeyLight, type GpuRenderer } from './gpuGeometry'
+import { createUniformWriter } from './gpuUniformWriter'
+import { hexToLinearRgb } from './linearColor'
+import { transformPoint, type Mat4 } from './math'
+import { frameBindGroups } from './surfaceDrawState'
+import { createSurfacePipeline, submittedDepth } from './surfacePipelineDepth'
+import { createPlaneGeometry, PLANE_VERTEX_BUFFERS } from './surfacePlane'
+
+export interface EdgeLightFrame {
+  readonly edgeLight: SurfaceEdgeLight
+  readonly card: GpuDrawItem
+  /** The store's bytes: its `rgba8unorm` view. */
+  readonly raw: GPUTextureView | null
+  readonly fade: EdgeFadeFrame
+  readonly key: CanvasKeyLight | null
+  readonly cameraZ: number
+  readonly worldToCard: Mat4
+  /** The color the card's material draws where the capture is clear, sRGB hex; null when the capture draws all of it. */
+  readonly body: string | null
+}
+
+export interface EdgeLightDraws {
+  /** Draws before the card; null under a bent one. */
+  readonly glow: GpuDrawItem | null
+  /** Draws after the card. */
+  readonly face: GpuDrawItem
+}
+
+export interface SurfaceEdgeLightDraw {
+  /** How far the outer glow reaches past the card's box, CSS px. */
+  readonly reach: number
+  /** Whether the light can draw with `card`: undefined while a pipeline builds, false when it cannot follow the card's vertices. */
+  drawsWith(card: GpuMaterial): boolean | undefined
+  /** This frame's draws, or null while the light is out. Steps the fade, so it runs once a frame. */
+  draws(frame: EdgeLightFrame): EdgeLightDraws | null
+  /** Whether the next frame's light differs with nothing else moving. */
+  fading(): boolean
+  /** Whether a landing has to wait at `now` for the light to go out. */
+  holdsLanding(now: number): boolean
+  dispose(): void
+}
+
+// Encoded color brightens what the canvas holds, and alpha is the brightest
+// channel, so the light is valid premultiplied color over an empty canvas.
+const SCREEN_BLEND: GPUBlendState = {
+  color: { srcFactor: 'one', dstFactor: 'one-minus-src', operation: 'add' },
+  alpha: { srcFactor: 'one', dstFactor: 'one-minus-src-alpha', operation: 'add' },
+}
+// Under every card of its render order and over their shadows, which are at -1.
+const GLOW_LAYER = -0.5
+
+interface EdgeLightProgram {
+  readonly uniformLayout: GPUBindGroupLayout
+  readonly face: GPUShaderModule
+  readonly glow: GPUShaderModule
+}
+
+const programs = new WeakMap<GPUDevice, EdgeLightProgram>()
+
+function edgeLightProgram(device: GPUDevice): EdgeLightProgram {
+  let program = programs.get(device)
+  if (!program) {
+    program = {
+      uniformLayout: device.createBindGroupLayout({
+        label: 'munari-edge-light',
+        entries: [{ binding: 0, visibility: GPU_SHADER_STAGE_FRAGMENT, buffer: { type: 'uniform' } }],
+      }),
+      face: device.createShaderModule({ label: 'munari-edge-light-face', code: edgeLightFaceManifest.wgsl }),
+      glow: device.createShaderModule({ label: 'munari-edge-light-glow', code: edgeLightGlowManifest.wgsl }),
+    }
+    programs.set(device, program)
+  }
+  return program
+}
+
+/** Undefined while it builds, null when it cannot. */
+type BuiltPipeline = GPURenderPipeline | null | undefined
+
+interface FacePipeline {
+  readonly pipeline: BuiltPipeline
+  /** It draws the flat plane rather than the card material's own vertices. */
+  readonly plain: boolean
+}
+
+/** The pipelines of one renderer's edge lights, by the vertex stage they run. */
+function edgeLightPipelines(renderer: GpuRenderer, program: EdgeLightProgram, settled: () => void) {
+  const { device } = renderer
+  const built = new Map<string, GPURenderPipeline | null>()
+  const requested = new Set<string>()
+
+  const layout = (label: string, groups: readonly GPUBindGroupLayout[]) => {
+    const bindGroupLayouts = [...groups]
+    while (bindGroupLayouts.length < 3) bindGroupLayouts.push(renderer.emptyBindGroupLayout)
+    bindGroupLayouts.push(program.uniformLayout)
+    return device.createPipelineLayout({ label, bindGroupLayouts })
+  }
+  const fragment = (module: GPUShaderModule, entryPoint: string | undefined): GPUFragmentState => ({
+    module, entryPoint, targets: [{ format: renderer.format, blend: SCREEN_BLEND }],
+  })
+  const request = (key: string, build: () => Promise<GPURenderPipeline>): BuiltPipeline => {
+    if (!requested.has(key)) {
+      requested.add(key)
+      renderer
+        .getOrCreatePipelines(key, async () => {
+          const color = await build()
+          return { color, warm: color }
+        })
+        .then(
+          ({ color }) => built.set(key, color),
+          (error) => {
+            built.set(key, null)
+            if (process.env.NODE_ENV !== 'production') console.error("[munari/gpu] an edge light's pipeline failed to build. A material's vertex stage must pass the plane's uv at @location(0).", error)
+          },
+        )
+        .finally(settled)
+    }
+    return built.get(key)
+  }
+
+  const plainFace = (depthTest: boolean) => request(`edge-light-face|plain|${String(depthTest)}`, () => {
+    const vertex = device.createShaderModule({ label: 'munari-edge-light-plain', code: DEFAULT_UNLIT_SURFACE_WGSL })
+    return createSurfacePipeline(device, { depthTest, depthWrite: false }, true, {
+      label: 'munari-edge-light-plain',
+      // A card that reads the backdrop has it bound at group 2 whatever its material binds.
+      layout: layout('munari-edge-light-plain', [renderer.surfaceBindGroupLayout, renderer.emptyBindGroupLayout, renderer.backdropBindGroupLayout]),
+      vertex: { module: vertex, entryPoint: 'vsMain', buffers: [...PLANE_VERTEX_BUFFERS] },
+      fragment: fragment(program.face, edgeLightFaceManifest.fragmentEntry),
+      primitive: { topology: 'triangle-list', cullMode: 'back' },
+    })
+  })
+
+  return {
+    face(card: GpuMaterial): FacePipeline {
+      const stage = card.vertexStage ? card.vertexStage() : null
+      if (stage) {
+        const pipeline = request(`edge-light-face|${stage.key}`, () =>
+          stage.pipeline(layout('munari-edge-light-face', stage.bindGroupLayouts), fragment(program.face, edgeLightFaceManifest.fragmentEntry), true, 'munari-edge-light-face'))
+        return { pipeline, plain: false }
+      }
+      if (stage === undefined) return { pipeline: undefined, plain: false }
+      if (card.deformsVertices) return { pipeline: null, plain: true }
+      const own = card.pipelineFor(true)
+      return { pipeline: own ? plainFace(submittedDepth(own)?.depthTest ?? true) : undefined, plain: true }
+    },
+    glow: () => request('edge-light-glow', () => device.createRenderPipelineAsync({
+      label: 'munari-edge-light-glow',
+      layout: layout('munari-edge-light-glow', [renderer.surfaceBindGroupLayout]),
+      vertex: { module: program.glow, entryPoint: edgeLightGlowManifest.vertexEntry, buffers: [...PLANE_VERTEX_BUFFERS] },
+      fragment: fragment(program.glow, edgeLightGlowManifest.fragmentEntry),
+      primitive: { topology: 'triangle-list', cullMode: edgeLightGlowManifest.cullMode },
+      // Behind the plane it shares with its card, so a coplanar card drawn before it keeps its face.
+      depthStencil: { format: 'depth24plus', depthWriteEnabled: false, depthCompare: 'less-equal', depthBias: 1, depthBiasSlopeScale: 1 },
+    })),
+  }
+}
+
+/** The point under the key on the card, CSS px from its center, y down. The key hangs over the card's own depth, as it does over the page's. */
+function keyOnCard({ card, key, cameraZ, worldToCard }: EdgeLightFrame & { readonly key: CanvasKeyLight }): readonly [number, number] {
+  const depth = card.modelWorld[14] ?? 0
+  const scale = (cameraZ - depth) / cameraZ
+  const [x, y, z] = key.position
+  const [localX, localY] = transformPoint(worldToCard, x * scale, y * scale, depth + z * scale)
+  return [localX, -localY]
+}
+
+/** `settled` runs when a pipeline finishes building or fails. */
+export function createSurfaceEdgeLight(renderer: GpuRenderer, settled: () => void): SurfaceEdgeLightDraw {
+  const { device } = renderer
+  const { customUniforms } = edgeLightFaceManifest
+  if (!customUniforms) throw new Error('munari: the edge light shader declares no uniforms.')
+  const program = edgeLightProgram(device)
+  let disposed = false
+  const pipelines = edgeLightPipelines(renderer, program, () => { if (!disposed) settled() })
+  const buffer = device.createBuffer({ label: 'munari-edge-light', size: customUniforms.byteSize, usage: GPU_BUFFER_USAGE_UNIFORM | GPU_BUFFER_USAGE_COPY_DST })
+  const uniforms = createUniformWriter(device, buffer, new Float32Array(customUniforms.byteSize / 4))
+  const values = new DataView(uniforms.data.buffer)
+  const group = device.createBindGroup({ layout: program.uniformLayout, entries: [{ binding: 0, resource: { buffer } }] })
+  const plane = createPlaneGeometry(device, 2, 2)
+  const bindFace = frameBindGroups(renderer)
+  const bindGlow = frameBindGroups(renderer)
+  const fade = createEdgeFade()
+
+  let glowMaterial: { readonly pipeline: GPURenderPipeline; readonly material: GpuMaterial } | null = null
+  const glowWith = (pipeline: GPURenderPipeline): GpuMaterial => {
+    if (glowMaterial?.pipeline !== pipeline) {
+      const groups = [renderer.emptyBindGroup, renderer.emptyBindGroup, group]
+      glowMaterial = {
+        pipeline,
+        material: {
+          ready: Promise.resolve(),
+          isReady: () => true,
+          usesDynamicFrameOffset: true,
+          writeCustomUniforms() {},
+          ensureBindGroup: bindGlow,
+          extraBindGroups: () => groups,
+          pipelineFor: () => pipeline,
+          updateFrameUniforms() {},
+          dispose() {},
+        },
+      }
+    }
+    return glowMaterial.material
+  }
+
+  let faceMaterial: { readonly card: GpuMaterial; readonly pipeline: GPURenderPipeline; readonly material: GpuMaterial } | null = null
+  const faceWith = (card: GpuMaterial, pipeline: GPURenderPipeline, plain: boolean): GpuMaterial => {
+    if (faceMaterial?.card !== card || faceMaterial.pipeline !== pipeline) {
+      const plainGroups = [renderer.emptyBindGroup, renderer.dummyBackdropBindGroup, group]
+      faceMaterial = {
+        card, pipeline,
+        material: {
+          ...card,
+          isReady: () => true,
+          usesDynamicFrameOffset: true,
+          extraAttributes: plain ? undefined : card.extraAttributes,
+          ensureBindGroup: bindFace,
+          extraBindGroups: () => {
+            if (plain) return plainGroups
+            const groups = [...(card.extraBindGroups?.() ?? [])]
+            while (groups.length < 2) groups.push(renderer.emptyBindGroup)
+            groups.push(group)
+            return groups
+          },
+          pipelineFor: () => pipeline,
+        },
+      }
+    }
+    return faceMaterial.material
+  }
+
+  return {
+    reach: EDGE_LOOK.outerReach,
+    drawsWith(card) {
+      const { pipeline } = pipelines.face(card)
+      const glow = pipelines.glow()
+      if (pipeline === null) return false
+      return pipeline === undefined || glow === undefined ? undefined : true
+    },
+    draws(frame) {
+      const { card, key, raw, edgeLight, body } = frame
+      const { pipeline, plain } = pipelines.face(card.material)
+      const canvasMayDraw = frame.fade.canvasMayDraw && Boolean(pipeline) && key !== null
+      const share = fade.step({ ...frame.fade, canvasMayDraw })
+      if (share <= 0 || !pipeline || !key || !raw) return null
+      customUniforms.pack({
+        ...edgeLightValues(edgeLight, share),
+        light: keyOnCard({ ...frame, key }),
+        power: key.brightness,
+        color: hexToLinearRgb(edgeLight.color ?? KEY_COLOR),
+        body: hexToLinearRgb(body ?? '#000000'),
+      }, values, 0)
+      uniforms.flush()
+      const glowPipeline = pipelines.glow()
+      const flat = !card.geometry.deformed && !card.material.deformsVertices
+      const beside = { ...card, view: raw, onPassComplete: undefined }
+      return {
+        glow: flat && glowPipeline ? { ...beside, geometry: plane, material: glowWith(glowPipeline), layer: GLOW_LAYER } : null,
+        face: { ...beside, material: faceWith(card.material, pipeline, plain) },
+      }
+    },
+    fading: fade.moving,
+    holdsLanding: fade.holdsLanding,
+    dispose() {
+      disposed = true
+      buffer.destroy()
+      plane.dispose()
+      glowMaterial = null
+      faceMaterial = null
+    },
+  }
+}

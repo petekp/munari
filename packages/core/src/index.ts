@@ -230,6 +230,7 @@ export {
   type SurfaceOutline,
   type SurfaceChrome,
 } from './chrome/surfaceChrome'
+export { EDGE_LOOK } from './chrome/edgeLight'
 // physics — physical controls
 export {
   type Body1D,

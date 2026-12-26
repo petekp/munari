@@ -15,6 +15,7 @@ import {
   type SurfaceFinish,
 } from '../primitives/surface/surfaceFinish'
 import { FINISH_KIND_READS_BACKDROP, selectFinishManifestKind, type FinishManifestKind } from './finishKind'
+import { hexToLinearRgb } from './linearColor'
 import { loadLtcModules } from './ltc'
 import { createManifestMaterial, type ManifestMaterial, type MaterialManifest } from './manifest'
 import type { Mat4 } from './math'
@@ -57,17 +58,6 @@ const DETAIL_ID = {
   dots: 7,
   honeycomb: 8,
 } as const satisfies Record<SurfaceDetailKind, number>
-
-function hexToLinearRgb(hex: string | null): readonly [number, number, number] {
-  if (!hex) return [1, 1, 1]
-  const raw = hex.startsWith('#') ? hex.slice(1).trim() : hex.trim()
-  if (!/^([0-9a-f]{3}|[0-9a-f]{6}|[0-9a-f]{8})$/i.test(raw)) return [1, 1, 1]
-  const hex6 =
-    raw.length === 3 ? raw.replace(/(.)/g, '$1$1') : raw.length === 8 ? raw.slice(0, 6) : raw
-  const num = Number.parseInt(hex6, 16)
-  const eotf = (c: number) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4)
-  return [eotf(((num >> 16) & 255) / 255), eotf(((num >> 8) & 255) / 255), eotf((num & 255) / 255)]
-}
 
 function packSurfaceColors(resolved: FinishValues) {
   const body = hexToLinearRgb(resolved.color)

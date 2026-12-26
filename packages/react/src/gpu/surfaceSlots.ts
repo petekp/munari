@@ -12,6 +12,7 @@ import type { SurfaceRuntime } from './surfaceRuntimeTypes'
 import { materialRefusal } from './surfaceStatus'
 import type { SurfaceMaterialPresentation } from './surfaceMaterialSlot'
 import type { GpuMaterial, GpuMaterialFactory, GpuRenderer, GpuSurfaceTexture } from './webgpu'
+import { syncEdgeLight } from './surfaceEdgeLight'
 import type { SurfacePad } from './surfacePadDraw'
 import { lazyModule } from '../lib/lazyModule'
 import { repad } from './surfacePadHold'
@@ -28,15 +29,15 @@ type MaterialInputs<TUniforms> = Pick<SurfaceProps<TUniforms>, 'finish' | 'mater
 }
 
 // A key light move changes only the frame's key light, so it redraws a Surface
-// only when a draw of it reads that light: a finish, a shadow, or a custom
-// material whose shader reads it. `onFrame` is not handed the light. A material
+// only when a draw of it reads that light: a finish, an edge light, a shadow, or
+// a custom material whose shader reads it. `onFrame` is not handed the light. A material
 // still selecting draws with the light of its first frame.
 export function observesKeyLight<T>(
   state: SurfaceGpuState<T>,
-  props: Pick<SurfaceProps<T>, 'finish' | 'shadow' | 'drawInScene'>,
+  props: Pick<SurfaceProps<T>, 'finish' | 'edgeLight' | 'shadow' | 'drawInScene'>,
 ): boolean {
   if (!props.drawInScene) return false
-  if (props.finish || props.shadow || state.shadow) return true
+  if (props.finish || props.edgeLight || props.shadow || state.shadow) return true
   return presentationReadsKeyLight(state.uploadedMaterial) || presentationReadsKeyLight(state.materialSlot)
 }
 
@@ -81,6 +82,7 @@ function prepareSurfaceSlots<T>(start: SurfaceSlotStart<T>, renderer: GpuRendere
   state.shadow?.prewarmDeformed(state.materialSlot?.material ?? null, state.geo)
   state.upload.lastPaint = -1
   if (!selectsMaterial) syncSurfacePad(surface)
+  syncSurfaceEdgeLight(surface)
 }
 
 /**
@@ -140,11 +142,17 @@ function moduleWake<T>(surface: SurfaceRuntime<T>): () => void {
     wake = () => {
       if (!surface.mounted) return
       syncSurfacePad(surface)
+      syncSurfaceEdgeLight(surface)
       surface.inputs.host.invalidate()
     }
     moduleWakes.set(surface, wake)
   }
   return wake
+}
+
+/** Keeps the draws that light the card's outline while the Surface has an `edgeLight`. */
+export function syncSurfaceEdgeLight<T>(surface: SurfaceRuntime<T>): void {
+  syncEdgeLight(surface, moduleWake(surface))
 }
 
 /** Whether the pad draws under `material`: true while its module or pipelines load, false once either cannot. */
@@ -331,7 +339,7 @@ export function releaseSurfaceMaterial<TUniforms>(state: SurfaceGpuState<TUnifor
 }
 
 export function clearSurfaceGpuSlots<TUniforms>(state: SurfaceGpuState<TUniforms>, internal?: HostInternal): void {
-  const { materialSlot, uploadedMaterial, geo, tex, shadow, shadowApart, padDraw } = state
+  const { materialSlot, uploadedMaterial, geo, tex, shadow, shadowApart, padDraw, edgeLight } = state
   state.materialSlot = null
   state.attributesMissing = null
   state.uploadedMaterial = null
@@ -344,12 +352,14 @@ export function clearSurfaceGpuSlots<TUniforms>(state: SurfaceGpuState<TUniforms
   state.shadow = null
   state.shadowApart = null
   state.padDraw = null
+  state.edgeLight = null
   state.upload.lastPaint = -1
 
   const runDispose = () => {
     shadow?.dispose()
     shadowApart?.dispose()
     padDraw?.dispose()
+    edgeLight?.dispose()
     materialSlot?.release()
     uploadedMaterial?.release()
     geo?.dispose()

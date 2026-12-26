@@ -92,7 +92,8 @@ import {
   paintFillsStore,
   pageBoxOf,
 } from './surfaceSourceRuntime'
-import { finishOf, readRuntimeFacts } from './surfacePartFacts'
+import { MeshEdgeLight } from './edgeLightLoader'
+import { edgeLightOf, finishOf, readRuntimeFacts } from './surfacePartFacts'
 import {
   MATCH_DOM_DISTANCE,
   createMatchDomResult,
@@ -799,7 +800,6 @@ export function SurfacePresenter({
   // recompile — and so a custom material cannot silently wire a private copy
   // that compiles once and then never moves.
   const finish = finishOf(part)
-  const flat = geometry === undefined
   const materialSlot = useMemo<SurfaceMaterialValue>(
     () => ({
       ...radiusUniforms,
@@ -809,14 +809,15 @@ export function SurfacePresenter({
         return () => void beforeDraws.current.delete(callback)
       },
       ...holds,
-      // What handleBeforeRender decides for the mesh, for one that draws before it.
-      drawsColor: () => meshRef.current !== null && placedMesh.current === meshRef.current && store.canvasPresents() && (store.canvasHearsPointer() || paintReadyRef.current()) && !landing.drawWriteFree,
-      flat,
-      holdLanding: store.holdLanding,
       facesCamera: effectivePlacement === 'match-dom',
       finish,
     }),
-    [transparent, effectivePlacement, holds, finish, radiusUniforms, paintReadyRef, flat, store, landing],
+    [transparent, effectivePlacement, holds, finish, radiusUniforms],
+  )
+  // What handleBeforeRender decides for the mesh, for the edge light's glow, which draws before it.
+  const drawsColor = useCallback(
+    () => meshRef.current !== null && placedMesh.current === meshRef.current && store.canvasPresents() && (store.canvasHearsPointer() || paintReadyRef.current()) && !landing.drawWriteFree,
+    [store, landing, paintReadyRef],
   )
   const slotMaterial = slotMaterialOf(material, finish)
 
@@ -862,6 +863,7 @@ export function SurfacePresenter({
         ) : (
           <SlotMaterial material={slotMaterial} slot={materialSlot} pad={padMeshDrawn({ alpha, flat: geometry === undefined, radius }, chrome)} />
         )}
+        <MeshEdgeLight edgeLight={edgeLightOf(part)} worn={{ material, geometry }} finish={finish} slot={materialSlot} drawsColor={drawsColor} holdLanding={store.holdLanding} />
         {children}
       </mesh>
       </SurfaceAnchorContext>

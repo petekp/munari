@@ -20,6 +20,7 @@ import {
 } from '../primitives/surface/surfaceLight'
 import { FRAME_UNIFORMS_WGSL } from './surfaceDrawState'
 import { SURFACE_RADIUS_MASK_WGSL } from './surfaceRadiusWgsl'
+import type { CanvasViewport } from '../primitives/surface/canvasViewport'
 import type { SurfaceContentBox } from '../primitives/surface/surfaceContentBoxes'
 import { GPU_TEXTURE_USAGE_COPY_DST, GPU_TEXTURE_USAGE_RENDER_ATTACHMENT, GPU_TEXTURE_USAGE_TEXTURE_BINDING } from './gpuConstants'
 
@@ -77,18 +78,31 @@ function readLightingValues(
 
 export type ShadowLight = readonly [number, number, number]
 
-/** Resolves uniform point-key projection coords matching `resolveFrameContext`, or `null` when key is off. */
-export function resolveShadowLight(
-  viewport: { readonly left: number; readonly top: number; readonly width: number; readonly height: number },
-  lighting: SurfaceLighting,
-): ShadowLight | null {
+type CanvasBox = Pick<CanvasViewport, 'left' | 'top' | 'width' | 'height'>
+
+/** The canvas's key light: where it stands over the page plane, in the scene's world px, and its brightness. */
+export interface CanvasKeyLight {
+  readonly position: ShadowLight
+  readonly brightness: number
+}
+
+/** The key light `resolveFrameContext` gives the shaders, or `null` when it is off. */
+export function resolveKeyLight(viewport: CanvasBox, lighting: SurfaceLighting): CanvasKeyLight | null {
   const rig = readLightingValues(lighting, viewport.width, viewport.height, viewport.left, viewport.top)
   if (rig.keyBrightness <= 0) return null
-  return [
-    rig.keyX - viewport.left - viewport.width / 2,
-    viewport.height / 2 - (rig.keyY - viewport.top),
-    rig.keyZ,
-  ]
+  return {
+    position: [
+      rig.keyX - viewport.left - viewport.width / 2,
+      viewport.height / 2 - (rig.keyY - viewport.top),
+      rig.keyZ,
+    ],
+    brightness: rig.keyBrightness,
+  }
+}
+
+/** Where the key light that casts shadows stands, or `null` when it is off. */
+export function resolveShadowLight(viewport: CanvasBox, lighting: SurfaceLighting): ShadowLight | null {
+  return resolveKeyLight(viewport, lighting)?.position ?? null
 }
 
 /** Converts React `SurfaceLighting` + viewport into world-space frame uniforms once per frame. */

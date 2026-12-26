@@ -30,7 +30,7 @@ type DefaultedProps<T> = Required<Pick<SurfaceProps<T>,
 
 /** The props one render of a Surface resolved, read by its effects and the engine until the next render. */
 export type SurfaceRenderProps<T> = DefaultedProps<T> &
-  Pick<SurfaceProps<T>, 'finish' | 'uniforms' | 'onFrame' | 'onPresentationChange' | 'shadow' | 'materialFactory'> & {
+  Pick<SurfaceProps<T>, 'finish' | 'edgeLight' | 'uniforms' | 'onFrame' | 'onPresentationChange' | 'shadow' | 'materialFactory'> & {
     readonly size: readonly [number, number]
     readonly explicitSize: readonly [number, number] | undefined
     readonly finishMod: FinishModule | null

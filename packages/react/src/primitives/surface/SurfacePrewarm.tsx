@@ -113,9 +113,6 @@ export function SurfacePrewarm({ children, alpha = 'source', onReady, finishes }
       },
       // Nothing here draws.
       holdDraw: () => () => {},
-      drawsColor: () => false,
-      flat: true,
-      holdLanding: () => () => {},
       fail: () => () => {},
       // A finish is built for a page-declared Surface.Mesh, which matches its
       // DOM box unless told otherwise.

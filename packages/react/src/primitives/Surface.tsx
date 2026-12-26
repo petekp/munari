@@ -52,7 +52,7 @@ import { useLiveNodeRecheck } from './surface/surfaceLiveNodeRecheck'
 import { installHeldCopy, prepareLiveCapture, type PlaceholderCopy, snapshotPageContent as snapshot, sourceNeedsLiveNode, unsupportedSnapshot, liveRootRelocation } from './surface/surfacePageSnapshot'
 import { readSurfaceDevicePixelRatio } from './surface/surfaceDevicePixelRatio'
 
-function SurfaceRoot({ inScene, surface, canvasId, name, finish, loading = 'eager', children, ...controls }: SurfaceRootProps) {
+function SurfaceRoot({ inScene, surface, canvasId, name, finish, edgeLight, loading = 'eager', children, ...controls }: SurfaceRootProps) {
   const own = useSurfaceHandle(name)
   const handle = surface ?? own
   const browserSupported = useCaptureSupport()
@@ -67,7 +67,7 @@ function SurfaceRoot({ inScene, surface, canvasId, name, finish, loading = 'eage
   const context = useMemo(() => ({ handle, canEnter, lazy, reportSupport, reportNear }), [handle, canEnter, lazy, reportSupport, reportNear])
   useSurfaceLoading(surfaceStoreOf(handle), { inScene, deferred, browserSupported, reason })
   return <SurfaceContentContext value={context}>
-    <SurfaceController surface={handle} canvasId={canvasId} renderIn={canEnter ? 'canvas' : 'page'} authorIntent={{ requestedInScene: inScene, reason }} {...controls} {...callbacks}>
+    <SurfaceController surface={handle} canvasId={canvasId} edgeLight={edgeLight} renderIn={canEnter ? 'canvas' : 'page'} authorIntent={{ requestedInScene: inScene, reason }} {...controls} {...callbacks}>
       <SurfaceFinishContext value={finish ?? null}>{children}</SurfaceFinishContext>
     </SurfaceController>
   </SurfaceContentContext>
@@ -289,12 +289,12 @@ export const Surface = Object.assign(BasicSurface, {
 })
 
 
-function SceneSurfaceRoot({ children, name, surface, canvasId, finish, ...controls }: SceneSurfaceRootProps) {
+function SceneSurfaceRoot({ children, name, surface, canvasId, finish, edgeLight, ...controls }: SceneSurfaceRootProps) {
   const own = useSurfaceHandle(name)
   const handle = surface ?? own
   const callbacks = useViewCallbacks(controls)
   useSceneSurfaceLoading(surfaceStoreOf(handle))
-  return <SurfaceController surface={handle} canvasId={canvasId} renderIn="canvas" authorIntent={{ requestedInScene: true, reason: null }} {...controls} {...callbacks}>
+  return <SurfaceController surface={handle} canvasId={canvasId} edgeLight={edgeLight} renderIn="canvas" authorIntent={{ requestedInScene: true, reason: null }} {...controls} {...callbacks}>
     <SurfaceFinishContext value={finish ?? null}>{children}</SurfaceFinishContext>
   </SurfaceController>
 }
@@ -302,8 +302,8 @@ function SceneSurfaceHTML({ children, element, part = DEFAULT_PART, ...props }: 
   validateSurfaceSize(props.size)
   return <SurfacePart name={part} source={children} adopt={element} {...props}/>
 }
-function BasicSceneSurface({ children, size, name, live, finish }: SceneSurfaceProps) {
-  return <SceneSurfaceRoot name={name} finish={finish}>
+function BasicSceneSurface({ children, size, name, live, finish, edgeLight }: SceneSurfaceProps) {
+  return <SceneSurfaceRoot name={name} finish={finish} edgeLight={edgeLight}>
     <SceneSurfaceHTML size={size} live={live}>{children}</SceneSurfaceHTML>
     <SurfaceMesh scale={[size[0] / size[1], 1, 1]}/>
   </SceneSurfaceRoot>

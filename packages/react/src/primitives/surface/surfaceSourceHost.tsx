@@ -34,7 +34,8 @@ import { useSurfaceDevicePixelRatio } from './surfaceDevicePixelRatio'
 import { useLatest } from '../useLatest'
 import { applyScrollOffsets, readScrollOffsets, type ScrollOffsets } from '../retainedMove'
 import { transferSurfaceFocus } from './surfaceFocus'
-import { SurfaceFinishContext, useHeldFinish } from './surfaceFinish'
+import { SurfaceFinishContext } from './surfaceFinish'
+import { useHeldByValue } from './useHeldByValue'
 import { partDrawsPad, partPresented, subscribePadDrawers } from './surfacePadDraw'
 import { trackParkedPointer } from './surfacePointerOwnership'
 import {
@@ -348,7 +349,8 @@ export function SurfaceSourceHost({
   // Published to the STORE as well as the context. A presenter reached
   // through separated wiring holds only the handle — it has no ancestor
   // that ever saw this source, so context alone would leave it blank.
-  const finish = useHeldFinish(use(SurfaceFinishContext))
+  const finish = useHeldByValue(use(SurfaceFinishContext))
+  const { edgeLight } = root
   //
   // A new publication lands before the one it replaces retires, so a held
   // part keeps the pause it took at the lift. Retiring first released the
@@ -366,11 +368,12 @@ export function SurfaceSourceHost({
       pageRoot,
       pageContent,
       finish,
+      edgeLight,
       chrome,
     })
     retirePublication.current?.()
     retirePublication.current = retire
-  }, [store, id, runtime, effectiveLive, sourceWidth, sourceHeight, captureRoot, pageRoot, pageContent, finish, chrome])
+  }, [store, id, runtime, effectiveLive, sourceWidth, sourceHeight, captureRoot, pageRoot, pageContent, finish, edgeLight, chrome])
   useEffect(() => () => {
     retirePublication.current?.()
     retirePublication.current = null

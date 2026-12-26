@@ -42,5 +42,7 @@ export function recordPresentation<T>(surface: SurfaceRuntime<T>, receipt: GpuPa
   if (route === 'now' && surface.crossing.phase === 'gl' && surface.pageHeld) {
     surface.pageHeld = false
     surface.syncDomHold()
+    // The light fades in from the frame after this one.
+    if (surface.gpu.edgeLight) surface.inputs.host.invalidate()
   }
 }

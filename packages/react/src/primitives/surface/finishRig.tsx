@@ -44,7 +44,8 @@ import { lights as lightsNodeOf } from 'three/tsl'
 import { isDevelopmentRuntime } from '../../lib/developmentRuntime'
 import type { KeySheenUniforms } from './finishKeyLight'
 import type { FinishValues } from './surfaceFinish'
-import { attachSurfaceLight, isSurfaceLight, KEY_HEIGHT_PX, KEY_REST_Y, type KeyLight, type SurfaceLight, type SurfaceLighting } from './surfaceLight'
+import { keyOf, placeKeyLight } from './keyLightPlacement'
+import { attachSurfaceLight, isSurfaceLight, KEY_COLOR, KEY_HEIGHT_PX, type KeyLight, type SurfaceLight, type SurfaceLighting } from './surfaceLight'
 import type { SurfaceRenderFrame } from './surfaceFrame'
 import type { BakedEnvironment, bakeEnvironment } from '../environment/bakeEnvironment'
 
@@ -64,7 +65,6 @@ const STUDIO_RIM_ELEVATION = 15
 // A bake blur this small keeps the panels' edges, which a coat at roughness
 // 0.02 reflects. By eye, unmeasured.
 const STUDIO_BLUR = 0.01
-const KEY_COLOR = '#fffaf2'
 const RIM_COLOR = '#fff4e6'
 
 // Linear radiance. The walls set the fill under the key; the panels are
@@ -174,18 +174,6 @@ export function studioLightingOf(lighting: Exclude<SurfaceLighting, 'none'>): St
   return { key: lighting.key ?? {}, rim, environmentIntensity: lighting.environmentIntensity ?? 1 }
 }
 
-function keyOf(key: SurfaceLight | KeyLight): KeyLight {
-  if (!isSurfaceLight(key)) return key
-  const { x, y, z, brightness, size } = key.get()
-  return { x: x ?? undefined, y: y ?? undefined, z, brightness, size: size ?? undefined }
-}
-
-const _right = new THREE.Vector3()
-const _up = new THREE.Vector3()
-const _forward = new THREE.Vector3()
-const _toMesh = new THREE.Vector3()
-const _cameraPosition = new THREE.Vector3()
-const _key = new THREE.Vector3()
 const _below = new THREE.Vector3()
 
 /**
@@ -217,13 +205,8 @@ export interface FinishRig {
   ready(environment: EnvironmentKind): boolean
   /** Called when a bake or load lands or the key's kind changes. */
   subscribe(listener: () => void): () => void
-  /**
-   * Place the lights over `frame`'s mesh and write the key's own uniforms for
-   * its sheen and scatter. False when they could not be placed.
-   */
-  place(frame: SurfaceRenderFrame, key: KeySheenUniforms): boolean
-  /** The key's color, linear light, and its `brightness`. */
-  keyLight(): { readonly color: THREE.Color; readonly brightness: number }
+  /** Place the lights over `frame`'s mesh and write the key's own uniforms for its sheen and scatter. */
+  place(frame: SurfaceRenderFrame, key: KeySheenUniforms): void
 }
 
 export function createFinishRig(renderer: WebGPURenderer, invalidate: () => void, bakeScene: typeof bakeEnvironment) {
@@ -297,38 +280,25 @@ export function createFinishRig(renderer: WebGPURenderer, invalidate: () => void
       // SAFETY: SurfaceCanvas creates a PerspectiveCamera unless the scene
       // asks for an orthographic one; isPerspectiveCamera checks it below.
       const camera = frame.camera as THREE.PerspectiveCamera
-      if (!camera.isPerspectiveCamera) {
-        warnUnlitCamera()
-        return false
-      }
-      const rect = frame.canvas.getBoundingClientRect()
-      if (rect.height <= 0) return false
+      if (!camera.isPerspectiveCamera) return warnUnlitCamera()
       const key = keyOf(lighting.key)
-      camera.matrixWorld.extractBasis(_right, _up, _forward)
-      _forward.negate()
-      camera.getWorldPosition(_cameraPosition)
-      frame.mesh.getWorldPosition(_toMesh).sub(_cameraPosition)
-      const depth = _toMesh.dot(_forward)
-      const worldPerCss = (2 * depth * Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2)) / rect.height
-      const keyX = key.x ?? window.innerWidth / 2
-      const keyY = key.y ?? window.innerHeight * KEY_REST_Y
-      const x = (keyX - rect.left - rect.width / 2) * worldPerCss
-      const y = (rect.height / 2 - (keyY - rect.top)) * worldPerCss
+      const placed = placeKeyLight(frame, camera, key)
+      if (!placed) return
+      const { position, right, up, forward, worldPerCss } = placed
       const height = (key.z ?? KEY_HEIGHT_PX) * worldPerCss
       const power = STUDIO_KEY_POWER * (key.brightness ?? 1)
-      _key.copy(_cameraPosition).addScaledVector(_forward, depth - height).addScaledVector(_right, x).addScaledVector(_up, y)
 
-      point.position.copy(_key)
+      point.position.copy(position)
       point.intensity = power * height * height
       const kind = keyKind()
       if (key.size) {
         const width = Math.max(key.size[0], 1) * worldPerCss
         const tall = Math.max(key.size[1], 1) * worldPerCss
-        softbox.position.copy(_key)
+        softbox.position.copy(position)
         softbox.width = width
         softbox.height = tall
-        softbox.up.copy(_up)
-        softbox.lookAt(_below.copy(_key).addScaledVector(_forward, height))
+        softbox.up.copy(up)
+        softbox.lookAt(_below.copy(position).addScaledVector(forward, height))
         softbox.intensity = softboxLuminance(power, width, tall, height)
       }
 
@@ -336,14 +306,14 @@ export function createFinishRig(renderer: WebGPURenderer, invalidate: () => void
       // which stays at the world origin.
       const elevation = THREE.MathUtils.degToRad(lighting.rim?.elevation ?? STUDIO_RIM_ELEVATION)
       const across = Math.cos(elevation) * Math.SQRT1_2
-      rim.position.set(0, 0, 0).addScaledVector(_right, -across).addScaledVector(_up, across).addScaledVector(_forward, -Math.sin(elevation))
+      rim.position.set(0, 0, 0).addScaledVector(right, -across).addScaledVector(up, across).addScaledVector(forward, -Math.sin(elevation))
       rim.intensity = lighting.rim ? STUDIO_RIM_POWER * lighting.rim.brightness : 0
       // The renderer read world matrices before this draw began.
       point.updateMatrixWorld()
       softbox.updateMatrixWorld()
       rim.updateMatrixWorld()
 
-      uniforms.position.value.copy(_key).applyMatrix4(camera.matrixWorldInverse)
+      uniforms.position.value.copy(position).applyMatrix4(camera.matrixWorldInverse)
       // three gives a point key its sheen itself; only a softbox's is emitted.
       uniforms.radiantIntensity.value.copy(softbox.color).multiplyScalar(kind === 'softbox' ? point.intensity : 0)
       uniforms.intensity.value.copy(point.color).multiplyScalar(point.intensity)
@@ -351,9 +321,7 @@ export function createFinishRig(renderer: WebGPURenderer, invalidate: () => void
         lastKind = kind
         queueMicrotask(changed)
       }
-      return true
     },
-    keyLight: () => ({ color: point.color, brightness: keyOf(lighting.key).brightness ?? 1 }),
   }
 
   // Every move redraws a demand canvas; a change of kind also tells the

@@ -89,6 +89,7 @@ describe('duplicate source host recovery', () => {
     const rootValue: SurfaceRootValue = {
       store, handle: store.handle, host, canvasId: host.id, name: store.name,
       instanceId: 'same-root', wiring, controllerActive: true,
+      edgeLight: null,
       reportMeasuredSize() {},
       measuredSize: () => null,
       partRuntime: id => store.part(id)?.runtime ?? null,

@@ -25,7 +25,7 @@
   height: 236px;
   padding: 24px;
   border-radius: 14px;
-  background: var(--munari-body);
+  background: #1b1b1d;
 }
 
 .edge-light-card h2,

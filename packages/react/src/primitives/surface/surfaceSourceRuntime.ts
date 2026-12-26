@@ -43,6 +43,7 @@ import {
   type SurfaceChrome,
 } from '@munari/core'
 import { boxUvRect, createContentBoxHistory, type SurfaceContentBox } from './surfaceContentBoxes'
+import type { SurfaceEdgeLight } from './edgeLightLaw'
 import type { SurfaceFinish } from './surfaceFinish'
 import { adoptPicture, leavePicture, type TextureAllocation } from './surfaceLeftPicture'
 import { createSourcePad } from './surfaceSourcePad'
@@ -85,6 +86,8 @@ export interface SurfacePartPublication {
   readonly pageContent?: () => HTMLElement | null
   /** The Surface's finish, worn by every mesh of this part that brings no material. Absent: none. */
   readonly finish?: SurfaceFinish | null
+  /** The Surface's edge light, drawn round every mesh of this part. Absent: none. */
+  readonly edgeLight?: SurfaceEdgeLight | null
   /** The content root's measured radii and shadows. Absent or null: no paint has been measured yet. */
   readonly chrome?: SurfaceChrome | null
 }

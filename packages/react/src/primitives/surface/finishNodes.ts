@@ -49,7 +49,6 @@
 import { type Node, type TextureNode } from 'three/webgpu'
 import { ALPHA_DISCARD_FLOOR } from '@munari/core'
 import {
-  abs,
   clamp,
   cross,
   dFdx,
@@ -58,7 +57,6 @@ import {
   dot,
   float,
   Fn,
-  length,
   materialClearcoatRoughness,
   materialIOR,
   materialMetalness,
@@ -75,7 +73,6 @@ import {
   positionViewDirection,
   Schlick_to_F0,
   select,
-  sign,
   sqrt,
   sRGBTransferEOTF,
   sRGBTransferOETF,
@@ -87,6 +84,7 @@ import {
 
 import { encodeSurfaceColor, encodedOutput } from '../../lib/surfaceOutput'
 import { applyCornerMask } from '../../lib/surfaceRadius'
+import { cardOutline } from './cardOutline'
 import { chunkCode, type FinishLayerCode } from './finishLayerCode'
 import { FinishPhysicalMaterial } from './finishLightingModel'
 import type { CardAxes, Transmitted } from './finishTransmission'
@@ -124,41 +122,11 @@ interface EdgeProfile {
   readonly towardRim: Node<'float'>
 }
 
-/** The nearest point of a card's outline, as seen from a point on or around the card. */
-export interface CardOutline {
-  /** CSS px, negative inside. */
-  readonly distance: Node<'float'>
-  /** The unit direction out of the card there, y down. */
-  readonly outward: Node<'vec2'>
-}
-
 /**
- * The outline of a rounded-rect card of half size `half` and corner radii
- * `radii` (tl, tr, br, bl), with no corner rounder than its radius unless
- * `leastRadius` is larger. `p` is CSS px from the card's center, y down.
- */
-export function cardOutline(
-  p: Node<'vec2'>,
-  half: Node<'vec2'>,
-  radii: Node<'vec4'>,
-  leastRadius: Node<'float'>,
-): CardOutline {
-  const left = p.x.lessThan(0)
-  const top = p.y.lessThan(0)
-  const r = max(select(left, select(top, radii.x, radii.w), select(top, radii.y, radii.z)), leastRadius)
-  const q = abs(p).sub(half).add(r)
-  const outside = max(q, vec2(0, 0))
-  const outsideLength = length(outside)
-  const distance = outsideLength.add(min(max(q.x, q.y), float(0))).sub(r)
-  const inCorner = q.x.greaterThan(0).and(q.y.greaterThan(0))
-  const awayFromCenter = select(inCorner, outside.div(max(outsideLength, float(1e-4))), select(q.x.greaterThan(q.y), vec2(1, 0), vec2(0, 1)))
-  return { distance, outward: awayFromCenter.mul(sign(p)) }
-}
-
-/**
- * A rounded edge `width` px wide, falling outward from the card's outline:
+ * A rounded edge `width` px wide, falling outward from a rounded-rect
+ * card of half size `half` and corner radii `radii` (tl, tr, br, bl):
  * its slope, and how far across the edge `p` is, 0 where the flat face
- * ends and 1 at the rim.
+ * ends and 1 at the rim. `p` is CSS px from the card's center, y down.
  */
 function edgeProfile(
   p: Node<'vec2'>,
@@ -306,11 +274,6 @@ export function createFinishMaterial(inputs: FinishMaterialInputs, layers: Finis
   }
   const keyEmission = keyLight.mul(gain)
 
-  // Added after the roll-off, whose toe takes most of a dim glow on a dark body.
-  const edgeLight: Node<'vec3'> = layers.edgeLight
-    ? chunkCode(code.edgeLight, 'edgeLight').edgeLightOnCard(content, size.mul(0.5), radii, uniforms.edgeLight, cardOutline)
-    : vec3(0)
-
   if (layers.body === 'capture') {
     material.colorNode = vec4(bodyColor, page.a)
     material.emissiveNode = keyEmission.add(bodyColor.mul(uniforms.emission))
@@ -318,7 +281,7 @@ export function createFinishMaterial(inputs: FinishMaterialInputs, layers: Finis
     // adds only the corner coverage.
     material.outputNode = Fn(() => {
       // Glass fills the capture's empty area with its own coverage.
-      const covered = applyCornerMask(withGlass(layers.edgeLight ? output.rgb.add(edgeLight.mul(output.a)) : output.rgb, glass ? output.a.add(uncovered) : output.a, glass, uncovered), cornerMask)
+      const covered = applyCornerMask(withGlass(output.rgb, glass ? output.a.add(uncovered) : output.a, glass, uncovered), cornerMask)
       Discard(covered.a.lessThan(ALPHA_DISCARD_FLOOR))
       return covered
     })()
@@ -336,7 +299,7 @@ export function createFinishMaterial(inputs: FinishMaterialInputs, layers: Finis
     material.colorNode = vec4(albedo, 1)
     material.emissiveNode = keyEmission.add(albedo.mul(uniforms.emission))
     material.outputNode = Fn(() => {
-      const covered = applyCornerMask(encodeSurfaceColor(withGlass(layers.edgeLight ? rollOff(output.rgb).add(edgeLight.mul(uncovered)) : rollOff(output.rgb), output.a, glass, uncovered)), cornerMask)
+      const covered = applyCornerMask(encodeSurfaceColor(withGlass(rollOff(output.rgb), output.a, glass, uncovered)), cornerMask)
       Discard(covered.a.lessThan(ALPHA_DISCARD_FLOOR))
       return encodedOutput(covered)
     })()
@@ -349,7 +312,7 @@ export function createFinishMaterial(inputs: FinishMaterialInputs, layers: Finis
     // The canvas stores 0..1, so what the roll-off leaves above 1 clips
     // before the composite rather than bleeding into the text's antialiased
     // edge.
-    const covered = applyCornerMask(underPage(page, layers.edgeLight ? rollOff(output.rgb).add(edgeLight) : rollOff(output.rgb), glass, uncovered), cornerMask)
+    const covered = applyCornerMask(underPage(page, rollOff(output.rgb), glass, uncovered), cornerMask)
     Discard(covered.a.lessThan(ALPHA_DISCARD_FLOOR))
     return encodedOutput(covered)
   })()

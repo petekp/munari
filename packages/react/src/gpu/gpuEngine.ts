@@ -25,7 +25,7 @@ export { endScenePlacement, followCanvasMoves } from './scenePlacement'
 export { exclusiveContentRefusal, observeExclusiveContent, requestGpuCrossing } from './surfaceContent'
 export { clearCapturePointerMirror, registerPointerLifecycleBridge, syncLiftingSnapshot, syncMaterialBody, syncSurfaceDomHold } from './surfaceDomHold'
 export { frameStepMs } from '@munari/core'
-export { clearSurfaceGpuSlots, holdsPaintForChrome, needsSurfaceWorkClaim, observesKeyLight, releaseSurfaceMaterial, startSurfaceSlots, syncSurfacePad, twinsUnready, updateSurfaceGeometry, updateSurfaceMaterial, updateSurfaceShadow } from './surfaceSlots'
+export { clearSurfaceGpuSlots, holdsPaintForChrome, needsSurfaceWorkClaim, observesKeyLight, releaseSurfaceMaterial, startSurfaceSlots, syncSurfaceEdgeLight, syncSurfacePad, twinsUnready, updateSurfaceGeometry, updateSurfaceMaterial, updateSurfaceShadow } from './surfaceSlots'
 
 export function invalidateForKeyLight(host: GpuHost): void {
   const internal = hostInternals.get(host)

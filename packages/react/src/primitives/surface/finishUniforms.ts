@@ -37,9 +37,6 @@ const FILM_IOR = 1.3
 const FILM_THICKNESS_NM = 400
 const FILM_SCALE_PX = 200
 const CRACKLE_SCALE_PX = 40
-// Half of it is where the highlight falls to 1/e. Approved by eye on 524 px
-// wide cards, 2026-12-25.
-export const EDGE_HIGHLIGHT_PX = 128
 
 /** The uniforms a finish's values are written into before each draw. */
 export interface FinishUniforms {
@@ -72,22 +69,6 @@ export interface FinishUniforms {
   /** The anisotropy vector, as three's `materialAnisotropyVector`: amount times (cos, sin) of the rotation. */
   readonly anisotropy: UniformNode<'vec2', THREE.Vector2>
   readonly key: KeySheenUniforms
-  readonly edgeLight: EdgeLightUniforms
-}
-
-/** Each strength already carries how far the light has faded in. */
-export interface EdgeLightUniforms {
-  /** The key light over the card, CSS px from its center, y down. */
-  readonly light: UniformNode<'vec2', THREE.Vector2>
-  /** The key's `brightness`. */
-  readonly power: UniformNode<'float', number>
-  /** Linear light. */
-  readonly color: UniformNode<'color', THREE.Color>
-  readonly line: UniformNode<'float', number>
-  readonly outerGlow: UniformNode<'float', number>
-  readonly innerGlow: UniformNode<'float', number>
-  /** CSS px. */
-  readonly highlightLength: UniformNode<'float', number>
 }
 
 export function createFinishUniforms(): FinishUniforms {
@@ -114,15 +95,6 @@ export function createFinishUniforms(): FinishUniforms {
     sheen: uniform(new THREE.Color(0, 0, 0)),
     anisotropy: uniform(new THREE.Vector2(0, 0)),
     key: createKeySheenUniforms(),
-    edgeLight: {
-      light: uniform(new THREE.Vector2()),
-      power: uniform(0),
-      color: uniform(new THREE.Color(0, 0, 0)),
-      line: uniform(0),
-      outerGlow: uniform(0),
-      innerGlow: uniform(0),
-      highlightLength: uniform(EDGE_HIGHLIGHT_PX),
-    },
   }
 }
 
@@ -138,7 +110,6 @@ export interface FinishLayers {
   readonly film: boolean
   readonly scatter: boolean
   readonly transmission: boolean
-  readonly edgeLight: boolean
   /** `camera`: the mesh shares the camera's rotation, so the card's frame is view space; `mesh`: rotate by the mesh's model-view. */
   readonly frame: 'camera' | 'mesh'
   readonly side: FinishValues['side']
@@ -157,7 +128,6 @@ export function finishLayersOf(finish: FinishValues, facesCamera: boolean): Fini
     film: finish.film !== null,
     scatter: finish.scatter !== null,
     transmission: finish.transmission !== null,
-    edgeLight: finish.edgeLight !== null,
     side: finish.side,
     environment: finish.environment,
   }

@@ -19,7 +19,7 @@
 // Ownership: this module owns the finish's shape, its defaults and the
 // context a Root hands its mesh. SurfaceFinishMaterial builds the material.
 
-import { createContext, useState } from 'react'
+import { createContext } from 'react'
 
 /**
  * The relief a finish carries. A change of kind builds a new material.
@@ -33,20 +33,6 @@ import { createContext, useState } from 'react'
  * - `honeycomb`: hexagonal cells pressed into the sheet.
  */
 export type SurfaceDetailKind = 'orange-peel' | 'brushed' | 'pile' | 'glaze' | 'crumple' | 'fiber' | 'dots' | 'honeycomb'
-
-/** Light along a Surface's rounded outline, from the canvas's key light. Each strength is 0 for none and 1 for the default. */
-export interface SurfaceEdgeLight {
-  /** Strength of the thin bright line on the outline. */
-  readonly line?: number
-  /** Strength of the light that falls outside the outline, onto what is behind the Surface. */
-  readonly outerGlow?: number
-  /** Strength of the light just inside the outline. */
-  readonly innerGlow?: number
-  /** How long the bright part of the line is on a straight edge, in CSS px. Default 128. */
-  readonly highlightLength?: number
-  /** sRGB hex. Default: the key light's own color. */
-  readonly color?: string
-}
 
 export interface FinishValues {
   /** Body color, sRGB hex. Null: the HTML paints the body and the whole capture is lit. */
@@ -82,13 +68,6 @@ export interface FinishValues {
    * only where the content paints.
    */
   transmission: { amount: number; thickness: number; dispersion: number } | null
-  /**
-   * Light along the outline, nearest the canvas's key light, that follows the
-   * element's own `border-radius`. `{}` is the default look. The key's
-   * `brightness` scales it and `lightGain` does not. Draws nothing under
-   * `lighting="none"` or an orthographic camera.
-   */
-  edgeLight: SurfaceEdgeLight | null
   /** A rounded edge `width` CSS px wide; `rimColor` (sRGB hex) is the body at the rim, null keeps `color`. */
   edge: { width: number; rimColor: string | null }
   /**
@@ -132,7 +111,6 @@ export const NEUTRAL_FINISH: Readonly<FinishValues> = Object.freeze({
   film: null,
   scatter: null,
   transmission: null,
-  edgeLight: null,
   edge: Object.freeze({ width: 0, rimColor: null }),
   detail: null,
   crackle: null,
@@ -173,15 +151,3 @@ function withoutUndefined(finish: SurfaceFinish): SurfaceFinish {
  * handle in another tree.
  */
 export const SurfaceFinishContext = createContext<SurfaceFinish | null>(null)
-
-/**
- * The previous finish while the next one holds the same values. An inline
- * `finish={{ … }}` is a new object each render; publishing each one would
- * notify every presenter of the Surface on every render.
- */
-export function useHeldFinish(finish: SurfaceFinish | null): SurfaceFinish | null {
-  const [held, setHeld] = useState(finish)
-  const valuesChanged = held !== finish && JSON.stringify(held) !== JSON.stringify(finish)
-  if (valuesChanged) setHeld(finish)
-  return valuesChanged ? finish : held
-}

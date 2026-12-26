@@ -20,6 +20,7 @@ import { surfaceStoreOf } from './surfaceHandle'
 import type { SurfaceStore, SurfaceHandle } from './surfaceHandle'
 import type { SurfaceHost } from './surfaceHostRegistry'
 import type { SurfaceSourceRuntime, SurfaceSize } from './surfaceSourceRuntime'
+import type { SurfaceEdgeLight } from './edgeLightLaw'
 import type { SurfaceFinish } from './surfaceFinish'
 
 /** Where the root was declared — which decides what it may contain. */
@@ -49,6 +50,8 @@ export interface SurfaceRootValue {
    */
   readonly instanceId: string
   readonly wiring: SurfaceWiring
+  /** The light round every part's outline; null for none. Kept while its values are the same. */
+  readonly edgeLight: SurfaceEdgeLight | null
   /** The measured page box for a part, from its DOM presentation. */
   reportMeasuredSize(id: SurfacePartId, size: SurfaceSize | null): void
   measuredSize(id: SurfacePartId): SurfaceSize | null
@@ -126,12 +129,6 @@ export interface SurfaceMaterialValue {
    * no Surface waits for it.
    */
   readonly fail: () => () => void
-  /** Whether the presenter's draw in the canvas draw now running writes color. Ask from an `onBeforeRender`. */
-  readonly drawsColor: () => boolean
-  /** True when the mesh is the flat plane `Surface.Mesh` builds. */
-  readonly flat: boolean
-  /** Keep a landing from handing the content back to the page while `busy` answers true, until the returned release. */
-  readonly holdLanding: (busy: () => boolean) => () => void
   /** True when the mesh is placed over its DOM box (`placement="match-dom"`), so it shares the camera's rotation. */
   readonly facesCamera: boolean
   /** The Surface's finish, or null when it has none. */

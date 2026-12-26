@@ -34,14 +34,18 @@ export const finishValueNoise = tgpu.fn([d.vec2f], d.vec3f)((p) => {
   return d.vec3f(value * 2.0 - 1.0, dx * 2.0, dy * 2.0)
 })
 
-/** Quarter-round edge profile matching finishNodes.ts: returns (slopeX, slopeY, towardRim). */
-export const surfaceEdgeProfile = tgpu.fn([d.vec2f, d.vec2f, d.vec4f, d.f32], d.vec3f)((p, halfSize, radii, width) => {
+/**
+ * The nearest point of a rounded card's outline, as (distance, outwardX, outwardY): the signed distance in CSS px,
+ * negative inside, and the unit direction out of the card there. `p` is CSS px from the card's center, y down, and no
+ * corner is sharper than `leastRadius`. Its TSL twin is `cardOutline` (packages/react/src/primitives/surface/cardOutline.ts).
+ */
+export const surfaceCardOutline = tgpu.fn([d.vec2f, d.vec2f, d.vec4f, d.f32], d.vec3f)((p, halfSize, radii, leastRadius) => {
   'use gpu'
   const left = p.x < 0.0
   const top = p.y < 0.0
   const tl = std.select(radii.w, radii.x, top)
   const tr = std.select(radii.z, radii.y, top)
-  const rad = std.max(std.select(tr, tl, left), width)
+  const rad = std.max(std.select(tr, tl, left), leastRadius)
   const q = std.abs(p).sub(halfSize).add(rad)
   const outside = std.max(q, d.vec2f(0.0))
   const outLen = std.length(outside)
@@ -50,10 +54,17 @@ export const surfaceEdgeProfile = tgpu.fn([d.vec2f, d.vec2f, d.vec4f, d.f32], d.
   const axis = std.select(d.vec2f(0.0, 1.0), d.vec2f(1.0, 0.0), q.x > q.y)
   const away = std.select(axis, outside.div(std.max(outLen, d.f32(1e-4))), inCorner)
   const outward = away.mul(std.sign(p))
-  const towardRim = 1.0 - std.clamp(-dist / std.max(width, d.f32(1e-3)), d.f32(0.0), d.f32(1.0))
+  return d.vec3f(dist, outward.x, outward.y)
+})
+
+/** Quarter-round edge profile matching finishNodes.ts: returns (slopeX, slopeY, towardRim). */
+export const surfaceEdgeProfile = tgpu.fn([d.vec2f, d.vec2f, d.vec4f, d.f32], d.vec3f)((p, halfSize, radii, width) => {
+  'use gpu'
+  const outline = surfaceCardOutline(p, halfSize, radii, width)
+  const towardRim = 1.0 - std.clamp(-outline.x / std.max(width, d.f32(1e-3)), d.f32(0.0), d.f32(1.0))
   const slopeMag = towardRim / std.sqrt(std.max(1.0 - towardRim * towardRim, RIM_SLOPE_FLOOR))
   const hasEdge = width > 0.5
-  const slope = outward.mul(std.select(d.f32(0.0), slopeMag, hasEdge))
+  const slope = outline.yz.mul(std.select(d.f32(0.0), slopeMag, hasEdge))
   return d.vec3f(slope.x, slope.y, std.select(d.f32(0.0), towardRim, hasEdge))
 })
 

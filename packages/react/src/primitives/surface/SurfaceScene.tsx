@@ -47,6 +47,7 @@ export function SurfaceScene({ surface, children }: SurfaceSceneProps) {
       name: store.name,
       instanceId,
       wiring: 'canvas',
+      edgeLight: null,
       reportMeasuredSize: () => {},
       measuredSize: () => null,
       partRuntime: (id) => store.part(id)?.runtime ?? null,

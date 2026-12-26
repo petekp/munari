@@ -8,6 +8,7 @@ import type { MaterialManifest } from './manifest'
 import type { GpuSurfaceShadowHandle } from './surfaceShadow'
 import type { ShadowApart } from './surfaceShadowApart'
 import type { SurfacePad } from './surfacePadDraw'
+import type { SurfaceEdgeLightDraw } from './surfaceEdgeLightDraw'
 import type { GpuGeometry, GpuMaterialFactory, GpuSurfaceTexture } from './webgpu'
 import type { SurfaceMaterialPresentation, SurfaceMaterialSlot } from './surfaceMaterialSlot'
 import type { VideoPreparation } from './surfaceVideoSnapshot'
@@ -58,6 +59,8 @@ export interface SurfaceGpuState<TUniforms> {
   cssShadowFading: boolean
   /** The draw that shows the pad under a material that draws the box alone (decisions.md #97). */
   padDraw: SurfacePad | null
+  /** The draws that light the card's outline; null without an `edgeLight` and until their code loads. */
+  edgeLight: SurfaceEdgeLightDraw | null
   manifestCache: { material: MaterialManifest<TUniforms>; factory: GpuMaterialFactory } | null
   /** The read time of the upload this lift's last scene draw sampled; null before its first draw (decisions.md #66). */
   shownReadAt: number | null
@@ -121,6 +124,7 @@ export function createSurfaceGpuState<TUniforms>(): SurfaceGpuState<TUniforms> {
     shadowApart: null,
     cssShadowFading: false,
     padDraw: null,
+    edgeLight: null,
     manifestCache: null,
     shownReadAt: null,
     upload: { lastPaint: -1, extraUploads: 0, contentBoxes: null, chrome: EMPTY_CHROME },

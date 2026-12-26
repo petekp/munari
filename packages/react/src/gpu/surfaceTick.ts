@@ -23,7 +23,9 @@ import {
   type SurfacePose,
 } from './surfaceDom'
 import { applyStorePixelSnap, snapStorePose, storeContent } from './surfacePixelSnap'
-import { landingCover, landingPageBox, landingShown } from './surfaceLanding'
+import { culledOffCanvas, heldCover } from './surfaceCanvasCover'
+import { edgeLightDraws } from './surfaceEdgeLight'
+import { landingPageBox, landingShown } from './surfaceLanding'
 import type { RevealSection } from './surfaceRevealContext'
 import { recordPresentation, showsCurrentCapture } from './surfacePassEvidence'
 import { footprintRect } from '../primitives/elementFootprint'
@@ -35,7 +37,7 @@ import { previousMeshesFor } from './previousMesh'
 import type { HostInternal, SurfaceFrame, ViewportState } from './host'
 import type { CanvasViewport } from '../primitives/surface/canvasViewport'
 import type { GpuEngine } from './gpuEngine'
-import { captureStepCurrent, padReady, uploadSurfaceCapture, type SurfaceCaptureStep } from './surfaceUpload'
+import { besideReady, captureStepCurrent, uploadSurfaceCapture, type SurfaceCaptureStep } from './surfaceUpload'
 import type { SurfaceLighting } from '../primitives/surface/surfaceLight'
 import type {
   GpuDrawItem,
@@ -55,26 +57,6 @@ export interface SurfaceTick<T> {
   readonly acquiredEpoch: number
   readonly engine: GpuEngine
   readonly internal: HostInternal
-}
-
-function isOffscreenPose(
-  pose: SurfacePose,
-  size: readonly [number, number],
-  apron: number,
-  hasShadow: boolean,
-  viewport: ViewportState,
-): boolean {
-  if ((pose.z ?? 0) !== 0) return false
-  const halfExtent =
-    Math.hypot(size[0] * Math.abs(pose.sx ?? 1), size[1] * Math.abs(pose.sy ?? 1)) * 0.5 +
-    apron +
-    (hasShadow ? 128 : 16)
-  return (
-    pose.x + halfExtent < -viewport.width / 2 ||
-    pose.x - halfExtent > viewport.width / 2 ||
-    pose.y + halfExtent < -viewport.height / 2 ||
-    pose.y - halfExtent > viewport.height / 2
-  )
 }
 
 // The canvas's rect for an `onFrame`. Its left and top change when the page
@@ -199,23 +181,34 @@ function pageCopyRect<T>(surface: SurfaceRuntime<T>, placedRect: DOMRect | null)
   return surface.props.exclusive ? placedRect : null
 }
 
-// A Surface whose page copy still shows on the canvas keeps its draws in the frame, so it takes part in the landing law
-// and its wait clock runs on (decisions.md #111).
-function culledOffCanvas<T>(
-  surface: SurfaceRuntime<T>, pose: SurfacePose, pageRect: DOMRect | null, apron: readonly [number, number], viewport: ViewportState,
-): boolean {
-  if (surface.crossing.phase !== 'gl') return false
-  if (!isOffscreenPose(pose, surface.props.size, Math.max(...apron), Boolean(surface.gpu.shadow), viewport)) return false
-  return !(surface.pageHeld && landingPageBox(pageRect, viewport))
-}
-
-// A draw that covers none of the canvas shows nothing, so it cannot be the color draw that releases the page: it stays
-// write-free and the page copy stands in until the Surface draws where it shows (decisions.md #111).
-function heldCover<T>(surface: SurfaceRuntime<T>, mvp: Float32Array, apron: readonly [number, number], viewport: ViewportState) {
-  if (!surface.pageHeld) return { cover: null, heldOffCanvas: false }
-  const [width, height] = surface.props.size
-  const cover = landingCover(mvp, width + 2 * apron[0], height + 2 * apron[1], viewport)
-  return { cover, heldOffCanvas: cover === null }
+function pushShadow<T>(
+  tick: SurfaceTick<T>, tex: GpuSurfaceTexture, card: GpuDrawItem,
+  { material, pose, padDrawn }: { readonly material: GpuMaterial; readonly pose: SurfacePose; readonly padDrawn: boolean },
+): void {
+  const { frame, surface } = tick
+  const { shadow, upload: { chrome } } = surface.gpu
+  const { phase } = surface.crossing
+  if (!shadow || phase === 'lifting' || crossingDraws(phase).page) return
+  const { viewport } = frame
+  const shadowItems = shadow.updateDrawItem({
+    size: surface.props.size,
+    viewportSize: [viewport.width, viewport.height],
+    camera: [viewport.cameraZ, viewport.dpr, frame.elapsedMs * 0.001, frame.dtMs * 0.001],
+    radii: chrome.radii,
+    shadowLayers: padDrawn ? undefined : chrome.shadow,
+    pose,
+    light: tick.engine.resolveShadowLight(viewport, tick.lighting),
+    viewProj: viewport.viewProj,
+    view: card.view,
+    sampler: tex.sampler,
+    surfaceShare: tex.share(tick.source.size()),
+    colorWrite: card.colorWrite,
+    renderOrder: surface.props.renderOrder,
+    cardMaterial: material,
+    cardGeo: card.geometry,
+    worldMat: surface.worldMat,
+  })
+  if (shadowItems) frame.items.push(...shadowItems)
 }
 
 /** Appends the Surface's draw items; true when they write color, so the scene shows this upload. */
@@ -224,7 +217,7 @@ function appendSurfaceDraw<T>(
 ): boolean {
   const { frame, surface } = tick
   const { worldMat, invWorldMat } = surface
-  const { dtMs, elapsedMs, viewport } = frame
+  const { viewport } = frame
   const { size, renderOrder } = surface.props
   const { shadow, upload: { chrome }, geometryParameters } = surface.gpu
   const apron = geometryParameters ? [geometryParameters[4], geometryParameters[5]] as const : NO_APRON
@@ -279,34 +272,17 @@ function appendSurfaceDraw<T>(
   }
 
   const firstItem = frame.items.length
-  if (shadow && crossing.phase !== 'lifting' && !crossingDraws(crossing.phase).page) {
-    const light = tick.engine.resolveShadowLight(viewport, tick.lighting)
-    const shadowItems = shadow.updateDrawItem({
-      size,
-      viewportSize: [viewport.width, viewport.height],
-      camera: [viewport.cameraZ, viewport.dpr, elapsedMs * 0.001, dtMs * 0.001],
-      radii: chrome.radii,
-      shadowLayers: planeDrawsPad || padDraw ? undefined : chrome.shadow,
-      pose: poseToDraw,
-      light,
-      viewProj: viewport.viewProj,
-      view,
-      sampler: tex.sampler,
-      surfaceShare,
-      colorWrite,
-      renderOrder,
-      cardMaterial: mat,
-      cardGeo: geo,
-      worldMat,
-    })
-    if (shadowItems) frame.items.push(...shadowItems)
-  }
+  pushShadow(tick, tex, cardItem, { material: mat, pose: poseToDraw, padDrawn: planeDrawsPad || Boolean(padDraw) })
   const padItem = padDraw?.item(cardItem, tex.view('rgba8unorm'), shadowTerms(surface, poseToDraw.z))
   if (padItem) frame.items.push(padItem)
+  const light = edgeLightDraws(tick, cardItem, tex, shown)
+  if (light?.glow) frame.items.push(light.glow)
   frame.items.push(cardItem)
   markOwner(frame.items, firstItem, surface.id)
   const section = surface.props.member?.collect(frame.items, firstItem, cardItem)
   recordLanding(tick, { start: firstItem, section, cover, pageRect, material: mat })
+  // After the landing, which takes the last item it spans as the card.
+  if (light) frame.items.push({ ...light.face, owner: surface.id })
   return colorWrite
 }
 
@@ -378,14 +354,14 @@ function stepCrossingAtFrameStart<T>(tick: SurfaceTick<T>, mat: GpuMaterial | nu
     const shadowReady = !mat || !surface.props.shadow || Boolean(surface.gpu.shadow?.isReady()) || waitOver
     // A draw that binds a placeholder for a texture it samples shows less than the page does (decisions.md #95).
     const samplesShown = !mat || surface.gpu.samplesPending === false || waitOver
-    const warmed = readinessSettled(surface.readiness) && (mat ? mat.isReady() && padReady(surface, mat, tex) : true) && tex.uploaded() && shadowReady && samplesShown
+    const warmed = readinessSettled(surface.readiness) && (mat ? mat.isReady() && besideReady(surface, mat, tex) : true) && tex.uploaded() && shadowReady && samplesShown
     const contentCurrent = waitOver || tex.uploadedRead() >= surface.askRead
     return crossingFrame(crossing, { presented: warmed ? 1 : 0, required: 1, contentCurrent }, nowMs)
   }
   if (crossing.phase === 'gl' && firstDrawWithheld(surface)) return crossing
   if (crossing.phase === 'gl' || crossing.phase === 'landing') {
     const next = crossingFrame(crossing, { presented: 1, required: 1, contentCurrent: true }, nowMs)
-    return landingAfterPress(crossing, next, () => surface.hold.contentPress?.watch.pressing() ?? false)
+    return landingAfterPress(crossing, next, () => (surface.hold.contentPress?.watch.pressing() ?? false) || (surface.gpu.edgeLight?.holdsLanding(nowMs) ?? false))
   }
   return crossing
 }

@@ -4,6 +4,7 @@
 // Types only; `Surface.tsx` owns the behavior they configure.
 import type { ReactNode } from 'react'
 import type { SurfaceIdentityProps } from './SurfaceRoot'
+import type { SurfaceEdgeLight } from './edgeLightLaw'
 import type { SurfaceFinish } from './surfaceFinish'
 import type { SurfaceViewPresentation, SurfaceViewDestination } from './surfaceStatus'
 import type { SurfaceHandle } from './surfaceHandle'
@@ -37,6 +38,14 @@ export type SurfaceRootProps = SurfaceControls & SurfaceIdentityProps & {
    */
   finish?: SurfaceFinish
   /**
+   * Light along the content's rounded outline in the scene, from the canvas's
+   * `lighting` key: a thin line, a glow inside it and a glow on what is behind.
+   * It follows the content's CSS `border-radius` and works with any material or
+   * none. `{}` is the default look. The page copy has no light, so it fades in
+   * after the lift and out before the landing.
+   */
+  edgeLight?: SurfaceEdgeLight
+  /**
    * When the Surface prepares for the scene. `'eager'` (default) does it at
    * mount. `'lazy'` waits until the content comes within half a viewport of the
    * screen, and does not hold an enclosing `<Loading>` before then.
@@ -69,6 +78,8 @@ export type SceneSurfaceRootProps = SurfaceControls & SurfaceIdentityProps & {
    * never shows on the page, so it paints its own body.
    */
   finish?: SurfaceFinish
+  /** See `SurfaceRootProps.edgeLight`. */
+  edgeLight?: SurfaceEdgeLight
 }
 
-export interface SceneSurfaceProps { children: ReactNode; size: SurfaceSize; name?: string; live?: boolean; finish?: SurfaceFinish }
+export interface SceneSurfaceProps { children: ReactNode; size: SurfaceSize; name?: string; live?: boolean; finish?: SurfaceFinish; edgeLight?: SurfaceEdgeLight }

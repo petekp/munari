@@ -21,7 +21,7 @@ const signalClose = '          </Surface>\n        </div>\n        <div classNam
 const liftCoverReveal = "import { SurfaceReveal as LiftCoverReveal } from '@petepetrash/munari/gpu'\n"
 const glassTitle = '              <strong>Glass Refract</strong>\n'
 const glassFrame = '    const off = glassOffsetRef.current\n'
-const warmedLine = '    const warmed = readinessSettled(surface.readiness) && (mat ? mat.isReady() && padReady(surface, mat, tex) : true) && tex.uploaded() && shadowReady && samplesShown\n'
+const warmedLine = '    const warmed = readinessSettled(surface.readiness) && (mat ? mat.isReady() && besideReady(surface, mat, tex) : true) && tex.uploaded() && shadowReady && samplesShown\n'
 const offCanvasCull ='  return !(surface.pageHeld && landingPageBox(pageRect, viewport))\n'
 const liftCoverLateHook = "import { useEffect as useLiftCoverEffect, useState as useLiftCoverState } from 'react'\n" +
   'function useLiftCoverLate(ms: number) {\n' +
@@ -116,16 +116,20 @@ export const sourcePatches = [
         when: ({ fault }) => Boolean(faults[fault]?.hold || faults[fault]?.waitStallMs),
       },
       {
-        marker: offCanvasCull,
-        replacement: '  surface.landingWait.since = null\n  return true\n',
-        when: ({ fault }) => fault === 'offscreen-glass-unseen',
-      },
-      {
         marker: '  const { frame, surface } = tick\n  if (!surface.pageHeld) {\n',
         replacement: `  const { frame, surface } = tick\n  if (!surface.pageHeld || (surface.crossing.phase === 'lifting' && surface.crossing.liftStartMs !== null && performance.now() - surface.crossing.liftStartMs >= ${LANDING_WAIT_MS})) {\n`,
         when: ({ fault }) => fault === 'lift-age-release',
       },
     ],
+  },
+  {
+    probe: 'lift-cover',
+    file: 'packages/react/src/gpu/surfaceCanvasCover.ts',
+    edits: [{
+      marker: offCanvasCull,
+      replacement: '  surface.landingWait.since = null\n  return true\n',
+      when: ({ fault }) => fault === 'offscreen-glass-unseen',
+    }],
   },
   {
     probe: 'lift-cover',

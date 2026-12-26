@@ -13,6 +13,7 @@ import { observeElementSize } from '../primitives/surface/untransformedBox'
 import { finishBody } from '../primitives/surface/surfaceBody'
 import { useSurfaceDevicePixelRatio } from '../primitives/surface/surfaceDevicePixelRatio'
 import { usePageSlotDeviceGrid } from '../primitives/surface/surfacePageSlotDeviceGrid'
+import { useHeldByValue } from '../primitives/surface/useHeldByValue'
 import { useCopyCounterBalance } from '../primitives/surface/useCopyCounterBalance'
 import { materialRefusal, resolveGpuSurfaceStatus, useSurfaceStatusReporter, type SurfaceStatusObservation } from './surfaceStatus'
 import { noteBrowserRefusalChange, registerBrowserRefusal } from '../primitives/surface/browserRefusal'
@@ -77,7 +78,7 @@ export function Surface<TUniforms = Record<string, never>>(props: SurfaceProps<T
 export function useSurfaceView<TUniforms = Record<string, never>>({
   canvasId = '', inScene = true, exclusive = true, target, size, resolution = 'auto', refresh = 'auto', liveFallback = 'freeze',
   refreshKey, pointerEvents = 'geometry', pointerRoute = 'auto', placement = 'match-dom', segments = [1, 1], pixelSnap = false,
-  bleed, renderOrder: renderOrderProp, shadow: shadowProp, finish, material: materialProp, uniforms, materialFactory, onFrame, textureRef, drawInScene = true,
+  bleed, renderOrder: renderOrderProp, shadow: shadowProp, finish, edgeLight: edgeLightProp, material: materialProp, uniforms, materialFactory, onFrame, textureRef, drawInScene = true,
   onPresentationChange, onStatusChange, children,
 }: SurfaceProps<TUniforms>, copy?: SurfaceCopyBinding) {
   const host = useSurfaceGpuHost(canvasId)
@@ -96,6 +97,7 @@ export function useSurfaceView<TUniforms = Record<string, never>>({
   const [shadow, shadowMod] = useSceneShadow(shadowProp, drawInScene)
   const [bleedX, bleedY] = resolveBleed(bleed)
   const heldSegments = useSegmentsByValue(segments)
+  const edgeLight = useHeldByValue(edgeLightProp)
   const renderOrder = resolveRenderOrder(renderOrderProp)
   const [measured, setMeasured] = useState<readonly [number, number]>(() => size ?? [320, 180])
   const effectiveSize: readonly [number, number] = size ?? measured
@@ -106,7 +108,7 @@ export function useSurfaceView<TUniforms = Record<string, never>>({
     host, inScene, exclusive, placement, placeEl, refresh, liveFallback, observesStatus,
   )
   const props: SurfaceRenderProps<TUniforms> = {
-    size: effectiveSize, explicitSize: size, exclusive, finish, finishMod, finishUnavailable, uniforms, onFrame,
+    size: effectiveSize, explicitSize: size, exclusive, finish, edgeLight, finishMod, finishUnavailable, uniforms, onFrame,
     onPresentationChange, pointerEvents, pointerRoute, placement, pixelSnap, bleed: [bleedX, bleedY] as const,
     shadow, shadowMod, resolution, pageEl, placeEl, holdEl, chromeEl, dockEl, liveRoot, materialFactory, materialProp,
     effectiveLive, segments: heldSegments, member, drawInScene, renderOrder,
@@ -225,6 +227,14 @@ export function useSurfaceView<TUniforms = Record<string, never>>({
     engine.updateSurfaceShadow({ host, state: surface.gpu }, shadow, shadowMod, surface.reconcileWorkClaim)
     engine.syncSurfacePad(surface)
   }, [surface, host, shadow, shadowMod])
+
+  useIsoEffect(() => {
+    const engine = hostInternals.get(host)?.engine
+    const lit = edgeLight !== undefined || surface.gpu.edgeLight !== null
+    if (!engine || !surface.source || !lit) return
+    engine.syncSurfaceEdgeLight(surface)
+    host.invalidate()
+  }, [surface, host, edgeLight, drawInScene])
 
   const [sizeW, sizeH] = effectiveSize
   // Dropping `size` clears the page slot's own width and height, which only the hold can pin again.

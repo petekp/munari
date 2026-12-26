@@ -82,6 +82,8 @@ export type SurfaceLighting =
 // (docs/decisions/renderer.md #79).
 export const KEY_REST_Y = 0.687
 export const KEY_HEIGHT_PX = 480
+/** The key's own color, sRGB: a warm white. */
+export const KEY_COLOR = '#fffaf2'
 const DEFAULT_POINTERS: readonly PointerKind[] = ['mouse', 'pen']
 
 interface LightInternals {

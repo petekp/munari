@@ -1,21 +1,19 @@
 // Edge light — four cards whose rounded outlines catch the pointer's light
-// (?scene=edge-light). Each card wears the finish's `edgeLight` with its
-// default look; the light and its corners are the library's.
+// (?scene=edge-light). Each card has `edgeLight` with its default look;
+// the light and its corners are the library's.
 //
 // Two controls try the cases the light has to hold through: a CSS
 // `border-radius` that differs on every corner, and one card or all four
 // crossing between the page and the scene.
 
 import { useState } from 'react'
-import { Surface, SurfaceCanvas, createSurfaceLight, type SurfaceFinish, type SurfaceLighting } from '@petepetrash/munari'
+import { Surface, SurfaceCanvas, createSurfaceLight, type SurfaceEdgeLight, type SurfaceLighting } from '@petepetrash/munari'
 import { Button } from '../../components/system'
 import './edgeLight.css'
 
 const key = createSurfaceLight({ follow: 'pointer' })
 const LIGHTING: SurfaceLighting = { key }
-// A matte body, so what shows at the outline is the edge light. The gain brings
-// the lit face near the page copy's color, so lifting a card barely changes it.
-const FINISH: SurfaceFinish = { color: '#1b1b1d', roughness: 1, specularIntensity: 0, lightGain: 5.5, edgeLight: {} }
+const EDGE_LIGHT: SurfaceEdgeLight = {}
 
 const CARDS = [
   { id: 'deployments', title: 'Deployments', value: '128', note: 'this week, 3 rolled back' },
@@ -37,7 +35,7 @@ export function EdgeLightApp() {
       </nav>
       <main className="edge-light-grid" data-mixed={mixed || undefined}>
         {CARDS.map((card) => (
-          <Surface key={card.id} canvasId="edge-light" inScene={inScene && (card.id !== 'deployments' || firstInScene)} finish={FINISH}>
+          <Surface key={card.id} canvasId="edge-light" inScene={inScene && (card.id !== 'deployments' || firstInScene)} edgeLight={EDGE_LIGHT}>
             <article className="edge-light-card" data-card={card.id}>
               <h2>{card.title}</h2>
               <p className="edge-light-value">{card.value}</p>

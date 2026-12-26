@@ -64,6 +64,7 @@ export { useSurfaceNodes, type SurfaceNodes } from './primitives/surface/surface
 // ── Finishes and light ───────────────────────────────────────────────────
 // A finish is plain data on Surface.Root; the canvas lights it. The presets
 // are copyable values in registry/finishes, not exports.
+export type { SurfaceEdgeLight } from './primitives/surface/edgeLightLaw'
 export type { FinishValues, SurfaceDetailKind, SurfaceFinish } from './primitives/surface/surfaceFinish'
 export {
   createSurfaceLight,

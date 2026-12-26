@@ -26,6 +26,7 @@ import { markSourceRoot } from '../primitives/surface/surfaceElementParts'
 import { insertRetained } from '../primitives/retainedMove'
 import { pageSlotStyle, type SurfaceBody } from '../primitives/surface/surfaceBody'
 import type { SurfaceFinish } from '../primitives/surface/surfaceFinish'
+import type { SurfaceEdgeLight } from '../primitives/surface/edgeLightLaw'
 import type { SurfaceLiveFallback } from '../primitives/surface/surfaceSupport'
 import type { ManifestMaterial, MaterialManifest } from './manifest'
 import type { SurfaceSegmentAxis } from './surfacePlane'
@@ -203,6 +204,14 @@ export interface SurfaceProps<TUniforms = Record<string, never>> {
   readonly bleed?: number | readonly [number, number]
   readonly shadow?: boolean | SurfaceShadowOptions
   readonly finish?: SurfaceFinish
+  /**
+   * Light along the content's rounded outline in the scene, from the canvas's
+   * `lighting` key: a thin line, a glow inside it and a glow on what is behind.
+   * It follows the content's CSS `border-radius` and works with any material or
+   * none. `{}` is the default look. The page copy has no light, so it fades in
+   * after the lift and out before the landing.
+   */
+  readonly edgeLight?: SurfaceEdgeLight
   readonly material?: MaterialManifest<TUniforms>
   readonly uniforms?: NoInfer<TUniforms>
   readonly materialFactory?: GpuMaterialFactory

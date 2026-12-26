@@ -14,14 +14,20 @@ import { chromeEquals, measureSurfaceChrome } from '@munari/core'
 import { storeUploadsMips, syncUploadIfNeeded, uploadNewPaint } from './surfaceDom'
 import { usesUnlitSurfaceShader } from './manifest'
 import type { SurfaceRuntime } from './surfaceRuntimeTypes'
+import { edgeLightSettled } from './surfaceEdgeLight'
 import { awaitsCapture, dropPadHold, landPadHold, landPadShrink } from './surfacePadHold'
 import { retainSurfaceView, type SurfaceMaterialPresentation, type SurfaceMaterialSlot } from './surfaceMaterialSlot'
 import type { SurfaceTick } from './surfaceTick'
 import type { GpuMaterial, GpuSurfaceTexture } from './webgpu'
 
-/** A material that draws the box alone over a padded store shows only once the pad can draw under it (decisions.md #97). */
-export function padReady<T>(surface: SurfaceRuntime<T>, mat: GpuMaterial, tex: GpuSurfaceTexture): boolean {
-  return !tex.padded() || usesUnlitSurfaceShader(mat) || surface.gpu.padDraw?.drawsUnder(mat) === true
+/**
+ * A material shows only once the draws beside its card can draw with it: the pad under a material that draws the box
+ * alone over a padded store (decisions.md #97), and the Surface's edge light.
+ */
+export function besideReady<T>(surface: SurfaceRuntime<T>, mat: GpuMaterial, tex: GpuSurfaceTexture): boolean {
+  // Asked before the pad answers, so both build at once.
+  const lightSettled = edgeLightSettled(surface, mat)
+  return lightSettled && (!tex.padded() || usesUnlitSurfaceShader(mat) || surface.gpu.padDraw?.drawsUnder(mat) === true)
 }
 
 function materialForCapture<T>(
@@ -54,15 +60,15 @@ function materialForCapture<T>(
   return presentMaterial(surface, tex, slot)
 }
 
-// A material switch shows the new material once the store's pad can draw under it.
+// A material switch shows the new material once the draws beside the card can draw with it.
 function presentMaterial<T>(surface: SurfaceRuntime<T>, tex: GpuSurfaceTexture, slot: SurfaceMaterialSlot): SurfaceMaterialPresentation {
   const { gpu: state } = surface
   const previous = state.uploadedMaterial
   const shown = slot.shown
   if (shown === previous?.shown) return slot
-  const padShows = padReady(surface, shown.material, tex)
-  if (previous && !padShows) return previous
-  if (shown.material.isReady() && padShows) {
+  const besideShows = besideReady(surface, shown.material, tex)
+  if (previous && !besideShows) return previous
+  if (shown.material.isReady() && besideShows) {
     state.uploadedMaterial = retainSurfaceView(shown)
     previous?.release()
   }

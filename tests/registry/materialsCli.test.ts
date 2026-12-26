@@ -349,6 +349,7 @@ export default defineGpuMaterial({ name: 'bad-static', staticTextures: LTC_STATI
     expect(badStaticCompile.stderr).toContain('WGSL missing @group(1) @binding(2)')
 
     expect(runCli(ROOT, ['check', '--deep', 'registry/materials/lacquerLtc.material.ts']).status).toBe(0)
+    expect(runCli(ROOT, ['check', '--deep', 'packages/cli/src/edgeLight/edgeLightFace.material.ts', 'packages/cli/src/edgeLight/edgeLightGlow.material.ts']).status).toBe(0)
 
     const doubleEotfPath = join(dir, 'doubleEotf.material.ts')
     writeFileSync(

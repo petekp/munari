@@ -23,22 +23,20 @@
 // into several chunks under Vite 8, which cost more gzip than this code
 // weighs (instruments/payload, m2, 2026-11-26).
 
-import { useCallback, useEffect, useLayoutEffect, useMemo, useState, type ReactNode } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useState } from 'react'
 import { texture as textureNode, uv } from 'three/tsl'
 
 import { surfaceRadiusMask } from '../../lib/surfaceRadius'
 import { useLatest } from '../useLatest'
 import { useFinishLayerCode, type FinishLayerCode } from './finishLayerCode'
 import { useFinishRigState, type FinishRig } from './finishRig'
-import { createEdgeFade, writeEdgeLight } from './finishEdgeFade'
-import { cardOutline, createFinishMaterial, type FinishShadingInputs } from './finishNodes'
-import { createFinishUniforms, finishLayersOf, sameFinishLayers, writeFinish, type FinishLayers, type FinishUniforms } from './finishUniforms'
+import { createFinishMaterial, type FinishShadingInputs } from './finishNodes'
+import { createFinishUniforms, finishLayersOf, sameFinishLayers, writeFinish, type FinishLayers } from './finishUniforms'
 import type { FinishPhysicalMaterial } from './finishLightingModel'
 import type { SurfaceMaterialValue } from './surfaceContext'
-import { resolveFinish, type FinishValues, type SurfaceFinish } from './surfaceFinish'
+import { resolveFinish, type SurfaceFinish } from './surfaceFinish'
 import { markReadsBackdrop } from './surfaceBackdropReaders'
-import type { useSurfaceCompiled } from './surfaceCompiled'
-import type { createSurfaceFrameChannel, SurfaceRenderFrame } from './surfaceFrame'
+import type { createSurfaceFrameChannel } from './surfaceFrame'
 import * as THREE from 'three'
 
 export interface SurfaceFinishMaterialInputs extends FinishShadingInputs {
@@ -57,8 +55,6 @@ export interface FinishSources {
   /** The canvas lights its finishes, and its rig has not been built yet. */
   readonly loading: boolean
   readonly invalidate: () => void
-  /** useSurfaceCompiled, for a mesh the finish draws beside the content. */
-  readonly useCompiled: typeof useSurfaceCompiled
 }
 
 interface ShownLayers {
@@ -87,27 +83,6 @@ function shownEnvironment(rig: FinishRig | null, shown: ShownLayers | null): Sho
 export interface FinishMaterialState {
   readonly material: FinishPhysicalMaterial | null
   readonly failed: boolean
-  /** What the finish draws outside the content's box, to mount inside its mesh. */
-  readonly beside: ReactNode
-}
-
-/** The edge light of the finish that draws `drawn`: its writes before each draw, its hold on a landing and its outer glow. */
-function useEdgeLight(sources: FinishSources, uniforms: FinishUniforms, drawn: ShownLayers | null) {
-  const { slot, frames, rig, invalidate, useCompiled } = sources
-  const { size, holdLanding } = slot
-  const [fade] = useState(createEdgeFade)
-  const lit = drawn?.layers.edgeLight === true
-  useLayoutEffect(() => (lit ? holdLanding(() => fade.holdsLanding(performance.now())) : undefined), [lit, holdLanding, fade])
-  const lightEdge = useCallback((values: FinishValues, frame: SurfaceRenderFrame, placed: boolean) => {
-    if (!values.edgeLight) return
-    const key = rig && placed ? { position: uniforms.key.position.value, ...rig.keyLight() } : null
-    writeEdgeLight(uniforms.edgeLight, values.edgeLight, fade.step(frame), frame, size.value, key)
-    // A microtask, because a demand canvas counts this frame off after its draw.
-    if (fade.moving()) queueMicrotask(invalidate)
-  }, [rig, uniforms, fade, size, invalidate])
-  const EdgeGlow = lit && slot.flat && frames ? drawn.code.edgeLight?.EdgeGlow : undefined
-  const beside: ReactNode = EdgeGlow ? <EdgeGlow slot={slot} edgeLight={uniforms.edgeLight} outlineOf={cardOutline} useCompiled={useCompiled} /> : null
-  return { lightEdge, beside }
 }
 
 /** The finish material for `sources`' mesh, as useSurfaceFinishMaterial describes. */
@@ -172,18 +147,18 @@ export function useFinishMaterial(sources: FinishSources, inputs: SurfaceFinishM
     invalidate()
   })
 
-  const { lightEdge, beside } = useEdgeLight(sources, uniforms, material ? shown : null)
   useEffect(() => {
     if (!material || !frames) return
     return frames.subscribe((frame) => {
       const current = valuesRef.current
       if (!current) return
       writeFinish(material, uniforms, current)
-      const placed = rig?.place(frame, uniforms.key) ?? false
-      if (rig) material.envMapIntensity = rig.environmentIntensity()
-      lightEdge(current, frame, placed)
+      if (rig) {
+        material.envMapIntensity = rig.environmentIntensity()
+        rig.place(frame, uniforms.key)
+      }
     })
-  }, [material, frames, uniforms, rig, valuesRef, lightEdge])
+  }, [material, frames, uniforms, rig, valuesRef])
 
-  return { material, failed, beside }
+  return { material, failed }
 }

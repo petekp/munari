@@ -1,5 +1,5 @@
-// Weld check keeping internal WebGPU finish manifests byte-identical to
-// registry/materials/finish*.material.gen.ts (with internal manifestRuntime import).
+// Weld check keeping the runtime's internal WebGPU manifests byte-identical to
+// the ones compiled beside their sources (with internal manifestRuntime import).
 
 import { readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
@@ -14,19 +14,22 @@ const { rewriteManifestImport } = require('../../packages/cli/src/checkFast.mjs'
 }
 
 const ROOT = resolve(fileURLToPath(new URL('../..', import.meta.url)))
-const REGISTRY_DIR = join(ROOT, 'registry/materials')
-const GPU_FINISHES_DIR = join(ROOT, 'packages/react/src/gpu/finishes')
+const GPU_DIR = join(ROOT, 'packages/react/src/gpu')
+const WELDED = [
+  { from: 'registry/materials', to: 'finishes', names: ['finishOpaque', 'finishLayered', 'finishTransmissive'] },
+  { from: 'packages/cli/src/edgeLight', to: 'edgeLight', names: ['edgeLightFace', 'edgeLightGlow'] },
+] as const
 
-const WELDED_FINISHES = ['finishOpaque', 'finishLayered', 'finishTransmissive'] as const
-
-describe('compiled finish manifests weld', () => {
-  for (const name of WELDED_FINISHES) {
-    it(`${name}.gen.ts matches registry/${name}.material.gen.ts`, () => {
-      const regSrc = readFileSync(join(REGISTRY_DIR, `${name}.material.ts`), 'utf8')
-      const regGen = readFileSync(join(REGISTRY_DIR, `${name}.material.gen.ts`), 'utf8')
-      const expected = rewriteManifestImport(regGen, regSrc, '../manifestRuntime')
-      const actual = readFileSync(join(GPU_FINISHES_DIR, `${name}.gen.ts`), 'utf8')
-      expect(actual).toBe(expected)
-    })
+describe('compiled manifests weld', () => {
+  for (const { from, to, names } of WELDED) {
+    for (const name of names) {
+      it(`${to}/${name}.gen.ts matches ${from}/${name}.material.gen.ts`, () => {
+        const source = readFileSync(join(ROOT, from, `${name}.material.ts`), 'utf8')
+        const compiled = readFileSync(join(ROOT, from, `${name}.material.gen.ts`), 'utf8')
+        const expected = rewriteManifestImport(compiled, source, '../manifestRuntime')
+        const actual = readFileSync(join(GPU_DIR, to, `${name}.gen.ts`), 'utf8')
+        expect(actual).toBe(expected)
+      })
+    }
   }
 })
