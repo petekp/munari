@@ -14,6 +14,8 @@ A cut copies the old raster into the new store first, so no blank frame shows. T
 
 `paintPlacement` reports the box's corner, the pitch its content lies at, and its footprint, the texels cut for the box over its CSS size. A carry moves content by the pitch. Each sampler maps the box onto the footprint, to which the pixel-grid correction (#22) pins a flat pose. Mapping at the pitch instead misplaces a box with a fractional size.
 
+The box keeps its fraction, and only the store is rounded. `roundDevicePx` (`packages/core/src/mapping/devicePx.ts`) rounds each device length as the page does. Rounding the box to a whole CSS px first cut a 214.17 px form's store to 642 rows at 3x, where the page draws 643. A ResizeObserver entry is not used as a size, because Chrome rounds its lengths down to 1/64 CSS px, so `/gpu` reads the computed size when an entry arrives. The root of a snapDOM picture is cut to the store's texels (`snapdomSvgSize.ts`), not stretched to them.
+
 `captureRecut.test.ts`, `rasterizedResettle.test.ts` and `gate:knobs-resize` check this, with `probe:resize-sharpness` and `probe:native-pitch` by hand. The carry on `/gpu` is checked only through `paintPlacement`. On a slow CI runner the gate can hold no store, and it then prints UNVERIFIED ([#112](project.md#112)).
 
 <a id="21"></a>

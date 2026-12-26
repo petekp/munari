@@ -29,12 +29,12 @@ it('does not quantize a moving pose or stretch an oversupplied image to fake 1:1
  expect(mesh.matrixWorld.elements[12]).toBeCloseTo(200.35)
  expect(raster.prepare({...input,textureWidth:200,textureHeight:100})).toBeNull()
 })
-it('keeps a store cut from a box rounded to a whole CSS pixel at device scale 3',()=>{
+it('aligns a store of the nearest whole row, and asks for no other',()=>{
  const {scene,mesh,input}=fixture()
- mesh.scale.set(3,640.98/50,1);scene.updateMatrixWorld()
- expect(createSurfaceRasterAlignment().prepare({...input,sourceHeight:214,textureWidth:300,textureHeight:642})).not.toBeNull()
- expect(storeFitsDensity([3,3],[3,640.98/214],[100,214])).toBe(true)
- expect(storeFitsDensity([1,1],[3,3],[100,214])).toBe(false)
+ mesh.scale.set(3,642.55/50,1);scene.updateMatrixWorld()
+ expect(createSurfaceRasterAlignment().prepare({...input,sourceHeight:214.17,textureWidth:300,textureHeight:643})).not.toBeNull()
+ expect(storeFitsDensity([3,3],[3,642.55/214.17],[100,214.17])).toBe(true)
+ expect(storeFitsDensity([1,1],[3,3],[100,214.17])).toBe(false)
 })
 it('asks for another draw after a move, and for none once the Surface is still',()=>{
  const {scene,mesh,input}=fixture(),raster=createSurfaceRasterAlignment()

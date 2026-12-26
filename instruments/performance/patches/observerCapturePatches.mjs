@@ -77,13 +77,13 @@ const capturePlugins=[perfFirstPlugin,refusedContentPlugin,inlineHandlersPlugin,
         {
           marker: `    image.src = normalized
       ? \`data:image/svg+xml;charset=utf-8,\${encodeURIComponent(new XMLSerializer().serializeToString(normalized))}\`
-      : url
+      : sized
     await image.decode()`,
           replacement: `    const perfFreshSerializeStarted=performance.now()
     const perfFreshSvg=normalized?new XMLSerializer().serializeToString(normalized):null
     if(normalized)window.__munariPerf.stage(perfCapture,'freshSvgSerializeSync',performance.now()-perfFreshSerializeStarted)
     const perfFreshSourceStarted=performance.now()
-    image.src=perfFreshSvg===null?url:\`data:image/svg+xml;charset=utf-8,\${encodeURIComponent(perfFreshSvg)}\`
+    image.src=perfFreshSvg===null?sized:\`data:image/svg+xml;charset=utf-8,\${encodeURIComponent(perfFreshSvg)}\`
     window.__munariPerf.stage(perfCapture,'freshSvgSourceAssignSync',performance.now()-perfFreshSourceStarted)
     const perfFreshDecodeStarted=performance.now()
     const perfFreshDecoding=image.decode()

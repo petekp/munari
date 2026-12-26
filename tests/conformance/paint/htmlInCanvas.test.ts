@@ -242,14 +242,15 @@ describe('createDomTextureSource sizing', () => {
     s.dispose()
   })
 
-  it('rounds to whole pixels and never collapses to zero', () => {
+  it('keeps a fractional box, and a store of whole texels', () => {
     const s = make(360, 460)
-    // A measured content box is often fractional; a canvas dimension is not.
-    s.setSize(287.6, 121.2)
-    expect(s.size()).toEqual([288, 121])
+    s.setScale(3)
+    s.setSize(287.6, 214.17)
+    expect(s.size()).toEqual([287.6, 214.17])
+    expect([s.canvas.width, s.canvas.height]).toEqual([863, 643])
     s.setSize(0, 0)
     expect(s.size()).toEqual([1, 1])
-    expect([s.canvas.width, s.canvas.height]).toEqual([1, 1])
+    expect([s.canvas.width, s.canvas.height]).toEqual([3, 3])
     s.dispose()
   })
 })

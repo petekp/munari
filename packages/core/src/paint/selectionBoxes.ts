@@ -16,6 +16,7 @@
 // Ownership: this module works out boxes from rects it is given.
 // textSelection.ts reads the rects and the colours from the page.
 
+import { roundDevicePx } from '../mapping/devicePx'
 import type { Box, TextLine } from './fieldText'
 
 export interface SelectionBox extends Box {
@@ -125,7 +126,7 @@ export function filledBoxes(lines: readonly Line[], { shape, edges, rtl, lineExt
 
 /** Rounds each edge to the device px the browser paints it on. */
 export function onDevicePixels({ x, y, width, height }: Box, ratio: number): Box {
-  const snap = (value: number) => Math.round(value * ratio) / ratio
+  const snap = (value: number) => roundDevicePx(value * ratio) / ratio
   return { x: snap(x), y: snap(y), width: snap(x + width) - snap(x), height: snap(y + height) - snap(y) }
 }
 

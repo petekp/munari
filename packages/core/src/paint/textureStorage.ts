@@ -24,6 +24,7 @@
 // counter forever. Comparing the allocation to the store at upload
 // time has no mark to re-arm and cannot be outrun.
 
+import { roundDevicePx } from '../mapping/devicePx'
 import { MAX_TEXTURE_EDGE } from './lodTier'
 
 export interface TextureStore {
@@ -92,8 +93,8 @@ export function storeForBox(
   current: TextureStore | null,
 ): TextureStore {
   const exact = {
-    width: Math.max(1, Math.round(width * density)),
-    height: Math.max(1, Math.round(height * density)),
+    width: Math.max(1, roundDevicePx(width * density)),
+    height: Math.max(1, roundDevicePx(height * density)),
   }
   if (!current) return exact
   const dx = current.width / Math.max(1, width)

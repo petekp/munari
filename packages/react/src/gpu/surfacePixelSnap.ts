@@ -114,8 +114,8 @@ export function applyPixelSnap(
   const box = [size[0] * Math.abs(scaleX), size[1] * Math.abs(scaleY)] as const
   const dpr = viewport.dpr || 1
   const [texelsX, texelsY] = src.boxStore()
-  const direct = texelsMapToPixels(texelsX, box[0] * mag * dpr, size[0])
-    && texelsMapToPixels(texelsY, box[1] * mag * dpr, size[1])
+  const direct = texelsMapToPixels(texelsX, box[0] * mag * dpr)
+    && texelsMapToPixels(texelsY, box[1] * mag * dpr)
   if (!direct) return pose
   const snap = snapSurfacePose(pose.x, pose.y, box, viewport, src, mag)
   return {

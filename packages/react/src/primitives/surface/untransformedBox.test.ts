@@ -32,13 +32,19 @@ it('measures a box in a browser without Typed OM', () => {
   element.remove()
 })
 
-it('follows the border box size an entry reports', () => {
-  const deliver = observerDelivering({ borderBoxSize: [{ inlineSize: 80.5, blockSize: 40 }] })
+it('reports the box layout placed, not the rounded-down lengths of an entry', () => {
+  vi.stubGlobal('CSSUnitValue', undefined)
+  vi.stubGlobal('devicePixelRatio', 3)
+  const deliver = observerDelivering({ borderBoxSize: [{ inlineSize: 80.5, blockSize: 100.828125 }] })
+  const element = document.createElement('div')
+  element.style.cssText = 'box-sizing:border-box;width:80.5px;height:100.833px'
+  document.body.append(element)
   const sizes: [number, number][] = []
-  const stop = observeElementSize(document.createElement('div'), (w, h) => sizes.push([w, h]))
+  const stop = observeElementSize(element, (w, h) => sizes.push([w, h]))
   deliver()
   stop()
-  expect(sizes).toEqual([[80.5, 40]])
+  element.remove()
+  expect(sizes).toEqual([[80.5, 302.5 / 3]])
 })
 
 it('skips an entry that reports no border box size', () => {

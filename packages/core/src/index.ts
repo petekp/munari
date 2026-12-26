@@ -18,6 +18,7 @@ export {
   type PixelGridInput,
   type PixelGridSnap,
 } from './mapping/pixelGrid'
+export { roundDevicePx } from './mapping/devicePx'
 export {
   AFFINE_IDENTITY,
   affineIsMatchable,

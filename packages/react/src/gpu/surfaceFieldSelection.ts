@@ -18,7 +18,7 @@
 // rounding origin and layer helpers; this module reads the field and places
 // its boxes.
 
-import { withFieldText } from '@munari/core'
+import { roundDevicePx, withFieldText } from '@munari/core'
 import { hasNativeAppearance } from '../nativeAppearance'
 import { fragmentsOf, mapNode, measureLines, prependLayers, roundingOrigin, TRANSPARENT, type Box } from './surfaceSelectionCopy'
 
@@ -96,7 +96,7 @@ function drawField(live: HTMLElement, copy: HTMLElement, { field, start, end, co
   // Each edge rounds to device pixels from the layer's origin, as Chrome
   // rounds a selection (surfaceSelectionCopy), then becomes field-relative.
   const dpr = view.devicePixelRatio || 1
-  const snap = (v: number) => Math.round(v * dpr) / dpr
+  const snap = (v: number) => roundDevicePx(v * dpr) / dpr
   const copyFrame = target.getBoundingClientRect()
   const [shiftX, shiftY] = [copyFrame.left - frame.left, copyFrame.top - frame.top]
   const layer = roundingOrigin(target, view)

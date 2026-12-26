@@ -146,8 +146,14 @@ export function placeRaster(
   // One source texel spread over a strip: filtering it would blend in
   // whatever lies outside the source rectangle.
   ctx.imageSmoothingEnabled = false
-  if (right < width) ctx.drawImage(source, source.width - 1, 0, 1, source.height, right, y0, width - right, kh)
-  if (bottom < height) ctx.drawImage(source, 0, source.height - 1, source.width, 1, x0, bottom, kw, height - bottom)
+  // drawImage reads an image's source rectangle in its natural size, which an
+  // SVG drawn at another size does not have as its width. Read in the drawn
+  // size, the last row of a 340 x 214 SVG drawn 642 rows tall lay outside it,
+  // and the strip stayed clear (m2, 2026-12-25).
+  const [nw, nh] = source instanceof HTMLImageElement ? [source.naturalWidth, source.naturalHeight] : [source.width, source.height]
+  const texelW = nw / source.width, texelH = nh / source.height
+  if (right < width) ctx.drawImage(source, nw - texelW, 0, texelW, nh, right, y0, width - right, kh)
+  if (bottom < height) ctx.drawImage(source, 0, nh - texelH, nw, texelH, x0, bottom, kw, height - bottom)
   if (right < width && bottom < height) {
     ctx.drawImage(source, source.width - 1, source.height - 1, 1, 1, right, bottom, width - right, height - bottom)
   }

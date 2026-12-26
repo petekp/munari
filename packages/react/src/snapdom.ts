@@ -38,6 +38,7 @@ import type { createInputRegionRasterizer } from './snapdomInputRegions'
 import { UnsupportedRegionCaptureError, type CaptureRegionOptions } from './snapdomRegionContract'
 import { snapdom, type CaptureMeta } from '@zumer/snapdom'
 import { parseSvgRoot, retainNormalizedSvg } from './snapdomInputSvg'
+import { svgAtTexels } from './snapdomSvgSize'
 import { inlineHandlersPlugin } from './snapdomInlineHandlers'
 import { refusedContentPlugin } from './snapdomRefusedContent'
 import { copyPseudoRulesPlugin } from './snapdomCopyRules'
@@ -45,9 +46,11 @@ import { autoInputHeightPlugin } from './snapdomInputHeight'
 import { listMarkerPlugin } from './snapdomListMarkers'
 import { placeholderPlugin } from './snapdomPlaceholders'
 import { fontEmbedPlugin, warmCaptureFonts } from './snapdomFonts'
+import { untransformedBox } from './primitives/surface/untransformedBox'
 import {
   createRasterizedSource,
   htmlInCanvasEngine,
+  roundDevicePx,
   setCaptureEngine,
   type CaptureEngine,
   type ElementRasterizer,
@@ -206,13 +209,10 @@ const rasterize = async (
   // sized by it makes the texture resize every frame the pose moves, which
   // is a visible jitter on a card being lifted (2026-09-11).
   //
-  // The rounding in `offsetHeight` is deliberate, not tolerated: it is the
-  // same rounding `setSize` applies, so the raster covers exactly the box
-  // the backing store was cut for. Asking for the fractional box instead
-  // returns a raster one row short of the store, leaving a cleared line
-  // along the far edge (measured 2026-09-11).
+  // The raster rounds the box as the store does, so it covers the store.
   const layout = options.clip && options.retainRootLayout ? { width: element.offsetWidth, height: element.offsetHeight } : null
-  const box = { width: options.clip?.width ?? element.offsetWidth, height: options.clip?.height ?? element.offsetHeight }
+  const [layoutWidth, layoutHeight] = untransformedBox(element)
+  const box = { width: options.clip?.width ?? layoutWidth, height: options.clip?.height ?? layoutHeight }
   const capture = await snapdom(element, {
     // `snapdomFonts` supplies the faces instead. snapDOM's own pass re-derives
     // and re-embeds them on every capture, and on WebKit it also waits out a
@@ -258,13 +258,14 @@ const rasterize = async (
   // `toRaw()` is the serialized SVG on the default engine and costs nothing
   // to read; the PNG encode its docs warn about belongs to snapDOM's
   // experimental html-in-canvas engine, which this module never selects.
-  const width = Math.max(1, Math.round(box.width * scaleX))
-  const height = Math.max(1, Math.round(box.height * scaleY))
+  const width = Math.max(1, roundDevicePx(box.width * scaleX))
+  const height = Math.max(1, roundDevicePx(box.height * scaleY))
   let image = new Image()
   const url = capture.toRaw()
+  const sized = options.clip ? url : svgAtTexels(url, [width, height], [scaleX, scaleY])
   const normalized = layout ? normalizeRegionLayout(url, layout, capture.meta) : null
   if (normalized) retainNormalizedSvg(image, normalized.ownerDocument)
-  const decodeFull = !options.clip && hasUniformCaptureScale(capture.meta, width, height)
+  const decodeFull = sized === url && !options.clip && hasUniformCaptureScale(capture.meta, width, height)
     ? options.decodeFull
     : undefined
   if (decodeFull) {
@@ -272,7 +273,7 @@ const rasterize = async (
   } else {
     image.src = normalized
       ? `data:image/svg+xml;charset=utf-8,${encodeURIComponent(new XMLSerializer().serializeToString(normalized))}`
-      : url
+      : sized
     await image.decode()
   }
   // Callers use these dimensions when drawing, including a store resize

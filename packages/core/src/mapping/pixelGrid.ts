@@ -46,6 +46,8 @@
 // position on a moving Surface is just a way to make it move in
 // steps.
 
+import { roundDevicePx } from './devicePx'
+
 /** What the snap needs to know about a Surface and its display. */
 export interface PixelGridInput {
   /** Surface centre on its plane, world units (= CSS px at z = 0). */
@@ -75,13 +77,8 @@ export interface PixelGridInput {
    * The texture's real texel count, both axes — the backing store's own
    * `width`/`height`, not a number computed from `width * density`.
    *
-   * They are not the same number and the difference is a whole texel. The
-   * capture rounds its BOX to an integer before it cuts the store, so the
-   * store is `round(round(size) * density)` while the obvious guess is
-   * `round(size * density)` — and at density 2 those differ whenever the
-   * size's fraction falls in [0.25, 0.75), which is half of all fractional
-   * sizes. The band in `storeForBox` can also hold an older store forward,
-   * and then no formula recovers the count at all.
+   * They are not the same number: the band in `storeForBox` can hold an
+   * older store forward, and then no formula recovers the count.
    *
    * Getting it wrong is invisible in the obvious place and visible in the
    * worst one: the corner still lands on the grid, and the phase then ramps
@@ -104,20 +101,6 @@ export interface PixelGridSnap {
   /** Multipliers on the Surface's rendered size, ~1 ± half a texel. */
   sx: number
   sy: number
-}
-
-// Chrome places boxes in layout units of 1/64 CSS px (LayoutUnit's six
-// fractional bits), so at a whole device scale a page position is a multiple
-// of 1/64 device px. A corner computed through a camera projection arrives
-// with float error instead, and a corner exactly half a pixel off the grid
-// then rounds either way. Measured 2026-12-05 in headless Chrome 159 at 1x:
-// a root Surface half a pixel below a canvas half a pixel down drew one row
-// above the page.
-const LAYOUT_UNITS_PER_PX = 64
-
-/** Rounds a page position after putting it back on the layout-unit grid. */
-function roundLayout(v: number): number {
-  return Math.round(Math.round(v * LAYOUT_UNITS_PER_PX) / LAYOUT_UNITS_PER_PX)
 }
 
 /** `-0` is a delta a caller would otherwise have to handle. */
@@ -173,7 +156,7 @@ export function pixelGridSnap(input: PixelGridInput): PixelGridSnap {
   // The page rounds the box's corner on its own grid, and the browser draws
   // the canvas from the device pixel nearest the canvas's corner, so the
   // corner is rounded on the page and the canvas's rounding taken back off.
-  const onPage = (at: number, origin = 0) => roundLayout(origin * dpr + at) - roundLayout(origin * dpr)
+  const onPage = (at: number, origin = 0) => roundDevicePx(origin * dpr + at) - roundDevicePx(origin * dpr)
 
   return {
     dx: noNegZero((onPage(left, input.viewLeft) - left + (tw - tw / sx) / 2) / (dpr * mag)),

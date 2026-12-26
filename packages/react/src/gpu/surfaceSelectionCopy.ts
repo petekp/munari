@@ -43,6 +43,7 @@
 // the document paints nothing, and the next copy prunes it, along with the
 // ranges an earlier selection left in a copy that was updated in place.
 
+import { roundDevicePx } from '@munari/core'
 import { drawFieldSelection } from './surfaceFieldSelection'
 
 const HIGHLIGHT_NAME = 'munari-lifting-selection'
@@ -302,7 +303,7 @@ function drawLineBoxes(copy: HTMLElement, ranges: readonly Range[]): void {
   overlay.style.backgroundColor = ''
 
   const dpr = view.devicePixelRatio || 1
-  const snap = (v: number) => Math.round(v * dpr) / dpr
+  const snap = (v: number) => roundDevicePx(v * dpr) / dpr
   const under = new Map<HTMLElement, Box[]>()
   fragments.forEach((fragment, i) => {
     const [lineTop, lineBottom, space] = lines[i] ?? [0, 0, 0]

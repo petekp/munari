@@ -3,7 +3,7 @@
 // Full root clipping preserved Controls pixels in the 2026-10-13 probe; the
 // adapter owns this cache, while core owns capture scheduling and publication.
 
-import { captureContext, captureMemoryChosen, captureWritesFilter, listenForRepaintSignals, withoutRestoredWrites } from '@munari/core'
+import { captureContext, captureMemoryChosen, captureWritesFilter, listenForRepaintSignals, roundDevicePx, withoutRestoredWrites } from '@munari/core'
 import { createInputSvgTemplate } from './snapdomInputSvg'
 import { prepareInputTextPainter, type InputTextPainter } from './snapdomInputText'
 import { createFullBackgroundCache } from './snapdomFullBackground'
@@ -12,6 +12,7 @@ import { UnsupportedRegionCaptureError, type CaptureRegionOptions } from './snap
 import { KEY_HOLDS_CONTROL_STATE, readRegionMutations } from './snapdomRegionMutations'
 import { clipFitsRoot, CPU_REGION_PADDING, fieldPixels, regionClip } from './snapdomRegionClip'
 import { generatedPseudos } from './primitives/generatedContent'
+import { untransformedBox } from './primitives/surface/untransformedBox'
 
 interface SerializedStyle {
   readonly names: readonly string[]
@@ -205,12 +206,13 @@ export function createInputRegionRasterizer(
       && width + Math.max(0, offset) <= CPU_REGION_PADDING
   }
   const snapshot = (field: HTMLInputElement | null, sx: number, sy: number) => {
+    const [layoutWidth, layoutHeight] = untransformedBox(root)
     const box = root.getBoundingClientRect()
     const rect = field?.getBoundingClientRect()
     const paint = ancestorPaint(field)
     const rootStyle = paint.ancestors.find((entry) => entry.element === root)?.style ?? getComputedStyle(root)
     const ancestorStyles = paint.ancestors.filter((entry) => entry.element !== root).map((entry) => styles(entry.element, entry.style))
-    const key = JSON.stringify([sx, sy, root.offsetWidth, root.offsetHeight, box.x, box.y, box.width, box.height,
+    const key = JSON.stringify([sx, sy, layoutWidth, layoutHeight, box.x, box.y, box.width, box.height,
       scrollX, scrollY, rect?.x, rect?.y, rect?.width, rect?.height, styles(root, rootStyle), ancestorStyles, controlState(field)])
     const clip = rect ? regionClip(rect, cpuStorage) : undefined
     const boundedPaint = fieldPaintIsPlain(field) && paint.boundedPaint
@@ -218,7 +220,7 @@ export function createInputRegionRasterizer(
     const eligible = cpuEligible && boundedPaint && field !== null && rect !== undefined && paint.untransformed
       && supportsGeometry(box, sx, sy) && document.fonts.status === 'loaded'
       && !root.getAnimations({ subtree: true }).some((animation) => animation.playState === 'running')
-    return { key, box, rect, clip, eligible, scrollX, scrollY, width: Math.max(1, Math.round(root.offsetWidth * sx)), height: Math.max(1, Math.round(root.offsetHeight * sy)) }
+    return { key, box, rect, clip, eligible, scrollX, scrollY, width: Math.max(1, roundDevicePx(layoutWidth * sx)), height: Math.max(1, roundDevicePx(layoutHeight * sy)) }
   }
 
   const prepareText = (

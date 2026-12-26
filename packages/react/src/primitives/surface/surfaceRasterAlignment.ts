@@ -69,7 +69,7 @@ export function drawViewport(gl:DrawingRenderer,target:RenderTarget|null):Pick<S
 }
 /** Whether a store cut at `scale` already holds the texels a draw at `density` asks for. */
 export function storeFitsDensity([scaleX,scaleY]:SurfaceSize,[densityX,densityY]:SurfaceSize,[width,height]:SurfaceSize):boolean {
- return texelsMapToPixels(scaleX*width,densityX*width,width)&&texelsMapToPixels(scaleY*height,densityY*height,height)
+ return texelsMapToPixels(scaleX*width,densityX*width)&&texelsMapToPixels(scaleY*height,densityY*height)
 }
 export function createSurfaceRasterAlignment() {
  const history=new WeakMap<Camera,PassHistory>()
@@ -99,7 +99,7 @@ export function createSurfaceRasterAlignment() {
    input.requestDensity(mx,my)
    // An explicit pin or a shared larger presenter can supply a different pitch.
    // Do not resize the object to make that texture pretend to be a 1:1 image.
-   if(!texelsMapToPixels(input.textureWidth,box.width,sw)||!texelsMapToPixels(input.textureHeight,box.height,sh))return null
+   if(!texelsMapToPixels(input.textureWidth,box.width)||!texelsMapToPixels(input.textureHeight,box.height))return null
    const x=(box.left+box.width/2-vw/2)/mx,y=(vh/2-box.top-box.height/2)/my
    // `textureWidth`/`textureHeight` ARE the store's texel count, and the
    // pitch is theirs to set — the guard above only decides whether this

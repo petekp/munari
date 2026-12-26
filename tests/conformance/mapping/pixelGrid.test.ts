@@ -95,10 +95,8 @@ describe('the pixel-grid snap', () => {
       width: 514,
       height: 157.484375,
       mag,
-      // What the capture cut for that box: `setSize` rounds the box, THEN
-      // the store rounds the product. See the law below.
-      texelsX: Math.round(Math.round(514) * 2 * mag),
-      texelsY: Math.round(Math.round(157.484375) * 2 * mag),
+      texelsX: Math.round(514 * 2 * mag),
+      texelsY: Math.round(157.484375 * 2 * mag),
     }
 
     it('covers exactly as many device pixels as the texture has texels', () => {
@@ -110,14 +108,8 @@ describe('the pixel-grid snap', () => {
     /**
      * The count comes from the STORE, and nothing may re-derive it.
      *
-     * The capture rounds twice and the obvious guess rounds once:
-     * `setSize` rounds the box to an integer before `storeForBox` rounds
-     * `box x density`, so the store is `round(round(size) x density)` while
-     * `round(size x density)` is what a caller reaching for the nearest
-     * formula writes. At density 2 those differ by a whole texel whenever
-     * the size's fraction lands in [0.25, 0.75) — half of all fractional
-     * sizes — and the density band can hold an older store forward, where
-     * no formula recovers the count at all.
+     * The density band in `storeForBox` can hold an older store forward, and
+     * then no formula recovers the count.
      *
      * The failure is not blur. The corner still lands on the grid, so the
      * Surface looks right where anyone checks it, and the phase then ramps
@@ -130,8 +122,7 @@ describe('the pixel-grid snap', () => {
     it('takes the texel count from the store, never from the box', () => {
       const box = 157.6172
       const guess = Math.round(box * 2)
-      const store = Math.round(Math.round(box) * 2)
-      expect(store - guess).toBe(1)
+      const store = guess + 1
 
       const s = pixelGridSnap({ ...RESTING, height: box, mag: 1, texelsY: store })
       expect(box * s.sy * 2).toBeCloseTo(store, 9)

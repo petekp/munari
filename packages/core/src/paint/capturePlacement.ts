@@ -19,6 +19,7 @@
 // pad's texels and lays the host out; this module computes the pad's CSS px
 // and the placement of a fresh paint.
 
+import { roundDevicePx } from '../mapping/devicePx'
 import { replayPlacement, type PaintPlacement } from './rasterCarry'
 import type { TextureStore } from './textureStorage'
 
@@ -34,7 +35,7 @@ const deviceScale = () => globalThis.devicePixelRatio || 1
 /** The pad's CSS px on each axis: `inset` texels at the pitch the native replay will use. */
 export function capturePad({ box: [width, height], store, inset }: CaptureCut): readonly [number, number] {
   const scale = deviceScale()
-  const cutAtDeviceScale = Math.round(width * scale) === store.width && Math.round(height * scale) === store.height
+  const cutAtDeviceScale = roundDevicePx(width * scale) === store.width && roundDevicePx(height * scale) === store.height
   return cutAtDeviceScale
     ? [inset[0] / scale, inset[1] / scale]
     : [(inset[0] * width) / store.width, (inset[1] * height) / store.height]

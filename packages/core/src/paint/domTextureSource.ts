@@ -263,9 +263,6 @@ export function createCaptureCanvas(
   const lay = () => layOut(width, height, ...pad())
   lay()
 
-  // The box as measured, before rounding.
-  let measuredW = width
-  let measuredH = height
   let hasPixels = false
   let currentPaint: DomPaintReceipt | null = null
   let reads = 0
@@ -368,19 +365,13 @@ export function createCaptureCanvas(
     // — the canvas snapped back to its birth size while its CSS box stayed
     // put, and the two stayed diverged for good).
     setSize: (w, h) => {
-      const moved = w !== measuredW || h !== measuredH
-      measuredW = w
-      measuredH = h
-      const nw = Math.max(1, Math.round(w))
-      const nh = Math.max(1, Math.round(h))
-      // The store keeps its size, but the content inside it is laid out anew.
-      // Measured 2026-12-06 at device scale 2: a form grown from 187.5 to
-      // 188 px asked for no paint, and the scene kept the old bottom border a
-      // device row high, 1,356 pixels off the page at landing.
-      if (nw === width && nh === height) {
-        if (moved) requestPaint('box')
-        return false
-      }
+      // The box keeps its fraction, and the store holds as many rows as the
+      // page gives the box. Rounded to a whole CSS px first, a form 214.17 px
+      // tall got 642 rows at device scale 3, where the page draws 643, and its
+      // bottom border lost a row (gate:handoff-fidelity, m2, 2026-12-25).
+      const nw = Math.max(1, w)
+      const nh = Math.max(1, h)
+      if (nw === width && nh === height) return false
       width = nw
       height = nh
       grant()
