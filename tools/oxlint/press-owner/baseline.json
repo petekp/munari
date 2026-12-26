@@ -1,0 +1,82 @@
+{
+  "apps/lab/src/components/AgentPromptButton.tsx": {
+    "count": 1,
+    "reason": "closes a dialog at a click outside it, and follows no drag"
+  },
+  "apps/lab/src/scenes/candidates/CandidateRipple.tsx": {
+    "count": 1,
+    "reason": "tells a tap from a drag at the release, and follows no drag"
+  },
+  "apps/lab/src/scenes/controls/Controls.tsx": {
+    "count": 1,
+    "reason": "ends the press itself at the next move with no button held"
+  },
+  "apps/lab/src/scenes/finish-demo/FinishDemoStage.tsx": {
+    "count": 1,
+    "reason": "to convert with the finish pages, which other branches are changing"
+  },
+  "apps/lab/src/scenes/flight/Flight.tsx": {
+    "count": 1,
+    "reason": "another branch is changing this scene"
+  },
+  "apps/lab/src/scenes/flight/FlightCardBody.tsx": {
+    "count": 1,
+    "reason": "another branch is changing this scene"
+  },
+  "apps/lab/src/scenes/flight/flightCarry.ts": {
+    "count": 2,
+    "reason": "another branch is changing this scene"
+  },
+  "apps/lab/src/scenes/flight/flightClickCommit.ts": {
+    "count": 1,
+    "reason": "another branch is changing this scene"
+  },
+  "apps/lab/src/scenes/flight/flightGestures.ts": {
+    "count": 5,
+    "reason": "another branch is changing this scene"
+  },
+  "apps/lab/src/scenes/glass/Glass.tsx": {
+    "count": 1,
+    "reason": "ends the press look of a button, and follows no drag"
+  },
+  "apps/lab/src/scenes/gpu-studio/gpuStudioMaterials.tsx": {
+    "count": 1,
+    "reason": "another branch is changing this scene"
+  },
+  "apps/lab/src/scenes/knobs/Knobs.tsx": {
+    "count": 2,
+    "reason": "ends the press itself at the next move with no button held"
+  },
+  "apps/lab/src/scenes/knobs/KnobsNativePanel.tsx": {
+    "count": 1,
+    "reason": "ends the press itself at the next move with no button held"
+  },
+  "apps/lab/src/scenes/knobs/KnobsPanel.tsx": {
+    "count": 1,
+    "reason": "ends the press itself at the next move with no button held"
+  },
+  "apps/lab/src/scenes/material-finishes/MaterialFinishesLightHandle.tsx": {
+    "count": 1,
+    "reason": "another branch is changing this scene"
+  },
+  "apps/lab/src/scenes/postcard/PostcardMesh.tsx": {
+    "count": 1,
+    "reason": "a press sets the card’s press look, and its tilt follows the pointer with or without a press"
+  },
+  "apps/lab/src/scenes/tear-planner/tearPlannerGesture.ts": {
+    "count": 2,
+    "reason": "ends the press itself at the next move with no button held"
+  },
+  "apps/lab/src/scenes/why/whyDiagrams.tsx": {
+    "count": 1,
+    "reason": "reads the text selected so far, and follows no drag"
+  },
+  "apps/lab/src/scenes/workspace/recipe/FocusOrbitRig.tsx": {
+    "count": 1,
+    "reason": "turns the camera controls back on after a release, and follows no drag"
+  },
+  "registry/focus-orbit/FocusOrbitRig.tsx": {
+    "count": 1,
+    "reason": "turns the camera controls back on after a release, and follows no drag"
+  }
+}

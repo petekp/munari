@@ -29,7 +29,7 @@ it('has the frustum on the canvas and a word pulled before mount in canvas coord
   Object.defineProperty(canvas, 'getBoundingClientRect', { value: () => DOMRect.fromRect({ x: canvasRect.left, y: canvasRect.top, width: canvasRect.width, height: canvasRect.height }) })
   document.body.append(canvas)
   canvases.push(canvas)
-  const state: GravitySceneState = { flights: new Map(), wake: () => {}, held: null, reduced: false }
+  const state: GravitySceneState = { flights: new Map(), wake: () => {}, reduced: false }
   const body = spawnBody(0, { x: 0, y: 0, w: 40, h: 20 }, { vx: 0, vy: 0 }, 0)
   const clientX = body.x
   state.flights.set(0, { body, width: 40, height: 20, presented: false, returning: false, clientSpace: true })

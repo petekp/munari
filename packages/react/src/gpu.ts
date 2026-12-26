@@ -84,6 +84,7 @@ export {
   cameraDistance,
   captureEngine,
   carryToPlane,
+  followPress,
   paintStats,
   pixelGridSnap,
   planeScale,
@@ -91,6 +92,8 @@ export {
   screenToPlane,
   texelDemand,
   type CameraViewport,
+  type FollowedPress,
   type PixelGridInput,
   type PixelGridSnap,
+  type PressFollower,
 } from '@munari/core'

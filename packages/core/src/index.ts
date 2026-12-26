@@ -130,6 +130,7 @@ export {
   type ForwardResult,
 } from './pointer/forwardEvents'
 export { onPressLost } from './pointer/lostPress'
+export { followPress, type FollowedPress, type PressFollower } from './pointer/followPress'
 export { bridgeHover } from './pointer/landingBridge'
 export { silenceHoverMove, surfaceCursorAt } from './pointer/hoverMirror'
 export { clearPointerState, guardPointerCapture, trackDrag } from './pointer/surfaceDrag'

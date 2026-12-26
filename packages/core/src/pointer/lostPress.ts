@@ -27,9 +27,9 @@
 // so its press stays open. Only later is it known that nobody prevented the event.
 //
 // Ownership: each caller cancels its own presses. Both bindings' relays, the native
-// rig (nativeRoute.ts), a dial's drag (use1DOF.ts) and the rest clock (restClock.ts)
-// listen through this. On three.js the host bridge
-// names its canvas, and on /gpu the pointer gate does. A press that opens a list
+// rig (nativeRoute.ts), a dial's drag (use1DOF.ts), the rest clock (restClock.ts)
+// and a page's own drags (followPress.ts) listen through this. On three.js the host
+// bridge names its canvas, and on /gpu the pointer gate does. A press that opens a list
 // ends where it opens it (selectUnderMouse.ts).
 
 import { resend } from './relay'

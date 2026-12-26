@@ -3,7 +3,8 @@
 // A value is printed with its unit, and the slider and dial show it against
 // a ruler (the style guide's Principles).
 
-import { type CSSProperties, type KeyboardEvent, type PointerEvent } from 'react'
+import { useEffect, useRef, type CSSProperties, type KeyboardEvent, type PointerEvent } from 'react'
+import { followPress, type FollowedPress } from '@petepetrash/munari/gpu'
 import { pointerAttrs, type PointerState } from './pointerState'
 
 export const CHECK_MARK = <svg viewBox="0 0 12 12" aria-hidden><path d="M2.5 6.2 5 8.6l4.6-5.2" fill="none" stroke="currentColor" strokeWidth="1.6" /></svg>
@@ -154,15 +155,17 @@ export function Dial({ label, value, onChange, min = 0, max = 100, unit = '%' }:
     event.preventDefault()
     set(value + direction * (event.shiftKey ? SHIFT_STEPS : 1))
   }
+  const press = useRef<FollowedPress | null>(null)
+  useEffect(() => () => press.current?.cancel(), [])
   const onPointerDown = (event: PointerEvent<HTMLDivElement>) => {
+    if (event.button !== 0 || press.current) return
     const startY = event.clientY
     const startValue = value
-    const target = event.currentTarget
-    target.setPointerCapture(event.pointerId)
-    const move = (e: globalThis.PointerEvent) => set(startValue + ((startY - e.clientY) / DIAL_DRAG_PX) * (span / 100))
-    const end = () => { target.removeEventListener('pointermove', move); target.removeEventListener('lostpointercapture', end) }
-    target.addEventListener('pointermove', move)
-    target.addEventListener('lostpointercapture', end)
+    press.current = followPress(event.nativeEvent, {
+      move: ({ clientY }) => set(startValue + ((startY - clientY) / DIAL_DRAG_PX) * (span / 100)),
+      end: () => { press.current = null },
+    })
+    press.current.capture(event.currentTarget)
   }
   const style: DialStyle = { '--m-turn': `${-DIAL_SWEEP / 2 + ((value - min) / span) * DIAL_SWEEP}deg` }
   return (

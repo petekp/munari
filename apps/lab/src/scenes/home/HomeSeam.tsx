@@ -14,8 +14,10 @@ import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type 
 import {
   Surface,
   SurfaceCanvas,
+  followPress,
   requestGpuFrame,
   useCaptureSupport,
+  type FollowedPress,
   type SurfaceFrameContext,
   type SurfacePresentation,
 } from '@petepetrash/munari/gpu'
@@ -146,17 +148,22 @@ export function HomeSeam() {
     setGlided(true)
   }
 
+  const press = useRef<FollowedPress | null>(null)
+  useEffect(() => () => press.current?.cancel(), [])
   const onHandleDown = (event: PointerEvent<HTMLDivElement>) => {
-    if (event.button !== 0) return
+    if (event.button !== 0 || press.current) return
     event.preventDefault()
     takeOver()
-    event.currentTarget.setPointerCapture(event.pointerId)
-  }
-  const onHandleMove = (event: PointerEvent<HTMLDivElement>) => {
-    if (!event.currentTarget.hasPointerCapture(event.pointerId)) return
-    const stage = stageRef.current
-    if (!stage) return
-    setSeamX(clampSeam(event.clientX - stage.getBoundingClientRect().left))
+    press.current = followPress(event.nativeEvent, {
+      move({ clientX }) {
+        const box = stageRef.current?.getBoundingClientRect()
+        if (box) setSeamX(Math.max(0, Math.min(box.width, clientX - box.left)))
+      },
+      end() {
+        press.current = null
+      },
+    })
+    press.current.capture(event.currentTarget)
   }
   const onHandleKey = (event: KeyboardEvent<HTMLDivElement>) => {
     const delta = event.key === 'ArrowLeft' ? -KEY_STEP_PX : event.key === 'ArrowRight' ? KEY_STEP_PX : 0
@@ -250,7 +257,6 @@ export function HomeSeam() {
             style={{ transform: `translateX(${seamX}px)` }}
             onPointerDown={onHandleDown}
             onMouseDown={preventFocusSteal}
-            onPointerMove={onHandleMove}
             onKeyDown={onHandleKey}
           >
             <span className="home-seam-label home-seam-label-page">page</span>

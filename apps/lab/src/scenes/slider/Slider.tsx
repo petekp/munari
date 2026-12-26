@@ -8,11 +8,13 @@
 // displaced vertex raycasting, and demand scheduling; `sliderLens.material.gen.ts`
 // shades the lens; this file owns drive state and the trim track DOM.
 
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react'
 import {
   Surface,
   SurfaceCanvas,
+  followPress,
   requestGpuFrame,
+  type FollowedPress,
   type SurfaceFrameContext,
   type SurfacePresentation,
 } from '@petepetrash/munari/gpu'
@@ -54,7 +56,6 @@ interface SliderDrive {
   ampTarget: number
   locked: boolean
   grabbed: boolean
-  grabOffset: number | null
 }
 
 interface ProbePoint {
@@ -80,7 +81,7 @@ export interface SliderProbeApi {
   thumbPoint(): ProbePoint | null
 }
 
-function Track({ value, onGrab }: { value: number; onGrab: () => void }) {
+function Track({ value, onGrab }: { value: number; onGrab: (event: ReactPointerEvent) => void }) {
   const ticks = useMemo(() => {
     const out: { x: number; major: boolean; label?: string }[] = []
     for (let i = 0; i * MINOR_PX <= TRACK_LEN; i++) {
@@ -129,29 +130,19 @@ export function SliderApp() {
     ampTarget: 1,
     locked: false,
     grabbed: false,
-    grabOffset: null,
   })
   const valueRef = useLatest(value)
   const presRef = useRef<SurfacePresentation>('page')
   const lensRef = useRef<LensAttributes | null>(null)
+  const press = useRef<FollowedPress | null>(null)
+  useEffect(() => () => press.current?.cancel(), [])
 
   useEffect(() => {
     const move = (e: PointerEvent) => {
       if (!e.isTrusted) return
       const d = drive.current
       const r = holderRef.current?.getBoundingClientRect()
-      if (!r) return
-      if (d.grabbed) {
-        const raw = (e.clientX - r.left - TRACK_X0) * MS_PER_PX
-        if (d.grabOffset === null) d.grabOffset = valueRef.current - raw
-        const v = Math.min(RANGE_MS, Math.max(0, raw + d.grabOffset))
-        setValue(v)
-        d.focus = contentXForMs(v)
-        d.ampTarget = FISHEYE_DEFAULTS.amplitude
-        requestGpuFrame(CANVAS_ID)
-        return
-      }
-      if (d.locked) return
+      if (!r || d.grabbed || d.locked) return
       const inside =
         e.clientX >= r.left - GRACE &&
         e.clientX <= r.right + GRACE &&
@@ -161,18 +152,37 @@ export function SliderApp() {
       d.ampTarget = inside ? FISHEYE_DEFAULTS.amplitude : 1
       if (inside || d.amp !== 1) requestGpuFrame(CANVAS_ID)
     }
-    const up = (e: PointerEvent) => {
-      if (!e.isTrusted) return
-      drive.current.grabbed = false
-      requestGpuFrame(CANVAS_ID)
-    }
     window.addEventListener('pointermove', move, { capture: true })
-    window.addEventListener('pointerup', up, { capture: true })
-    return () => {
-      window.removeEventListener('pointermove', move, { capture: true })
-      window.removeEventListener('pointerup', up, { capture: true })
-    }
-  }, [valueRef])
+    return () => window.removeEventListener('pointermove', move, { capture: true })
+  }, [])
+
+  const grab = ({ nativeEvent: start }: ReactPointerEvent) => {
+    if (start.button !== 0 || press.current) return
+    const d = drive.current
+    // The press reached the thumb in the content's own coordinates, so the
+    // first move in the page's sets where the hand holds it.
+    let gripOffset: number | null = null
+    d.grabbed = true
+    press.current = followPress(start, {
+      move(event) {
+        const r = holderRef.current?.getBoundingClientRect()
+        if (!r) return
+        const raw = (event.clientX - r.left - TRACK_X0) * MS_PER_PX
+        gripOffset ??= valueRef.current - raw
+        const v = Math.min(RANGE_MS, Math.max(0, raw + gripOffset))
+        setValue(v)
+        d.focus = contentXForMs(v)
+        d.ampTarget = FISHEYE_DEFAULTS.amplitude
+        requestGpuFrame(CANVAS_ID)
+      },
+      end() {
+        press.current = null
+        d.grabbed = false
+        requestGpuFrame(CANVAS_ID)
+      },
+    })
+    requestGpuFrame(CANVAS_ID)
+  }
 
   useEffect(() => {
     if (!import.meta.env.DEV) return
@@ -277,14 +287,7 @@ export function SliderApp() {
                 presRef.current = p
               }}
             >
-              <Track
-                value={value}
-                onGrab={() => {
-                  drive.current.grabbed = true
-                  drive.current.grabOffset = null
-                  requestGpuFrame(CANVAS_ID)
-                }}
-              />
+              <Track value={value} onGrab={grab} />
             </Surface>
           </div>
         </div>

@@ -16,4 +16,6 @@ A dial's drag (`use1DOF.ts`) ends the same way. The dial keeps its place with no
 
 The rest clock (#88) may end a press at a move with no button held, because no click depends on it. It also drops its presses when the window loses focus, which happens when an iframe takes it.
 
-`nativePressLost.test.ts`, `gpuPointerGateLostPress.test.ts`, `r3fPointerCapture.test.ts`, `use1DOF.test.ts` and `restClock.test.ts` check this.
+`followPress` ends a drag in a page's own code the same way, and both entries export it. It hears the pointer at the window, because the pointer gates stop a claimed press's events at the document. A move with no button held ends the drag only when the next event is not its `pointerup`. It then ends as lost, so a release in another window leaves nothing on the pointer after the mouse comes back and moves twice. In the lab and the registry, the `press-owner` lint rule rejects a release listened for by hand.
+
+`followPress.test.ts`, `nativePressLost.test.ts`, `gpuPointerGateLostPress.test.ts`, `r3fPointerCapture.test.ts`, `use1DOF.test.ts` and `restClock.test.ts` check this.

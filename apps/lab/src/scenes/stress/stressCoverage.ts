@@ -58,6 +58,8 @@ export interface StressCoverage {
   readonly uncovered: Readonly<Record<StressEntry, Readonly<Record<string, string>>>>
 }
 
+const FOLLOW_PRESS_REASON = "a drag's own code calls it, and the page drags nothing; followPress.test.ts checks its contract and the lab's demos run it"
+
 export const STRESS_COVERAGE: StressCoverage = {
   called: {
     root: {
@@ -104,15 +106,19 @@ export const STRESS_COVERAGE: StressCoverage = {
     mapping: ['AFFINE_IDENTITY', 'affineIsMatchable', 'cameraDistance', 'carryToPlane', 'composeMatchableChain', 'deviceGridOffset', 'parseTransformMatrix', 'pixelGridSnap', 'planeScale', 'planeToScreen', 'rectIsMeasurable', 'rectToNdc', 'roundDevicePx', 'sampleUvPosition', 'screenToPlane', 'SURFACE_ANCHOR_ATTRIBUTE', 'texelDemand'],
     paint: ['ALPHA_DISCARD_FLOOR', 'captureContext', 'captureMemoryChosen', 'captureWritesFilter', 'clampScale', 'clampTiers', 'controlsUnchangedSince', 'createCanvasFrameSource', 'createDomTextureSource', 'createInputWindow', 'createRasterizedSource', 'DEFAULT_TIERS', 'DENSITY_BAND', 'detectHtmlInCanvas', 'domTextureSourceOf', 'hasRunningMotion', 'HELD_PAGE_ATTRIBUTE', 'holdMotion', 'htmlInCanvasEngine', 'INPUT_EVENTS', 'INPUT_WINDOW_MS', 'isPageHoldTransition', 'isPageHoldWrite', 'isUnderPageHold', 'listenForRepaintSignals', 'matchMotion', 'matchMotionPairs', 'MAX_TEXTURE_EDGE', 'maxTier', 'openCaptureWrites', 'pageHeldAttributes', 'pageHoldWriting', 'PARKED_HOST_ATTRIBUTE', 'readMotionPoses', 'releaseMotion', 'replayPlacement', 'restoreScroll', 'rewindMotion', 'runningAnimations', 'seedTier', 'selectLodTier', 'setCaptureEngine', 'setPageHeld', 'setParkedHittable', 'setSurfaceHeld', 'stopMotionAt', 'storeForBox', 'tiersInRange', 'UnsupportedPlatformError', 'uploadNeedsRealloc', 'withFieldText', 'withoutRestoredWrites', 'withPageHoldsLifted', 'withPrivateElement'],
     physics: ['composeFields', 'damping', 'detentField', 'hopImpulse', 'step'],
-    pointer: ['ACTIVE_ATTR', 'bridgeHover', 'clearPointerState', 'createNativePointerRig', 'createSurfacePose', 'deepestElementAt', 'forwardPointer', 'forwardWheel', 'guardPointerCapture', 'hasMirroredActive', 'hasMirroredHover', 'HOVER_ATTR', 'isRelayed', 'isRelayedEvent', 'lastPointerPlace', 'nativeRideStyle', 'notePointerModality', 'onPressLost', 'pointerRouteDuties', 'pointerRouteHandoff', 'pointerSampleOf', 'poseOnScreen', 'relay', 'releasedSample', 'rendererCoversHost', 'routeFor', 'seedActiveFromPage', 'seedHoverFromPage', 'silenceHoverMove', 'surfaceCursorAt', 'surfacePose', 'trackDrag', 'trackFocusModality', 'trackPointerPlace', 'trackWheel', 'zIndexAbove'],
+    pointer: ['ACTIVE_ATTR', 'bridgeHover', 'clearPointerState', 'createNativePointerRig', 'createSurfacePose', 'deepestElementAt', 'followPress', 'forwardPointer', 'forwardWheel', 'guardPointerCapture', 'hasMirroredActive', 'hasMirroredHover', 'HOVER_ATTR', 'isRelayed', 'isRelayedEvent', 'lastPointerPlace', 'nativeRideStyle', 'notePointerModality', 'onPressLost', 'pointerRouteDuties', 'pointerRouteHandoff', 'pointerSampleOf', 'poseOnScreen', 'relay', 'releasedSample', 'rendererCoversHost', 'routeFor', 'seedActiveFromPage', 'seedHoverFromPage', 'silenceHoverMove', 'surfaceCursorAt', 'surfacePose', 'trackDrag', 'trackFocusModality', 'trackPointerPlace', 'trackWheel', 'zIndexAbove'],
     transfer: ['captureWaitOver', 'createMotionCarrier', 'crossingAtRest', 'crossingCurve', 'crossingDraws', 'crossingDrive', 'crossingFrame', 'crossingPointer', 'crossingPresentation', 'crossingProgress', 'crossingRange', 'crossingRequest', 'CURRENT_CAPTURE_WAIT_MS', 'drawsBeforePaintWithinLimit', 'drawsWithinLimit', 'FRAME_STEP_CEILING_MS', 'frameStepMs', 'IDLE_RESUME_STEP_MS', 'LANDING_WAIT_MS', 'landingGroupUnready', 'landingWithheld', 'MAX_FRAMES_IN_FLIGHT', 'partSetEmpty', 'partSetExpect', 'partSetMissing', 'partSetRegister', 'presentationReceiptSatisfies', 'presentationRoute', 'projectedCover', 'readinessAtBirth', 'readinessPending', 'readinessProve', 'readinessReborn', 'readinessRegister', 'readinessSettled', 'readinessUnregister', 'surfaceAcquire', 'surfaceEpochCurrent', 'surfaceHolds', 'surfaceRelease', 'surfaceUnclaimed'],
   },
   uncovered: {
-    root: {},
+    root: {
+      followPress: FOLLOW_PRESS_REASON,
+    },
     advanced: {
       surfaceAnchorSet: 'the pure reader behind useSurfaceAnchorSet; the anchors section checks the same readings through the hook, so a direct call would check a second copy of them',
     },
-    gpu: {},
+    gpu: {
+      followPress: FOLLOW_PRESS_REASON,
+    },
     snapdom: {},
   },
 }

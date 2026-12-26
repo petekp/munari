@@ -14,9 +14,11 @@ import {
 import {
   SurfaceCanvas,
   createDynamicManifestDriver,
+  followPress,
   requestGpuFrame,
   supportsCapture,
   useGpuDomTexture,
+  type FollowedPress,
 } from '@petepetrash/munari/gpu'
 import { frontierBounceManifest } from './frontierBounce.material.gen'
 import {
@@ -91,7 +93,7 @@ export function FrontierBounce() {
   const laneRef = useRef<HTMLDivElement>(null)
   const emitterWrapRef = useRef<HTMLDivElement>(null)
   const offsetRef = useRef<BounceOffset>({ x: 0, y: 0 })
-  const dragStartRef = useRef<{ px: number; py: number; ox: number; oy: number } | null>(null)
+  const press = useRef<FollowedPress | null>(null)
   const glideRafRef = useRef<number>(0)
   const tuningRef = useRef<MutableBounceTuning>({ ...bounceTuningFor('satin', false) })
 
@@ -138,6 +140,7 @@ export function FrontierBounce() {
   }, [])
 
   useEffect(() => cancelGlide, [cancelGlide])
+  useEffect(() => () => press.current?.cancel(), [])
 
   const applyOffsetDom = useCallback(
     (next: BounceOffset, commitReadout: boolean) => {
@@ -239,34 +242,21 @@ export function FrontierBounce() {
   )
 
   const onEmitterPointerDown = (event: PointerEvent<HTMLDivElement>) => {
-    if (event.button !== 0) return
+    if (event.button !== 0 || press.current) return
     if (event.target instanceof Element && event.target.closest('button, input, label, a')) return
     cancelGlide()
-    event.currentTarget.setPointerCapture(event.pointerId)
-    dragStartRef.current = {
-      px: event.clientX,
-      py: event.clientY,
-      ox: offsetRef.current.x,
-      oy: offsetRef.current.y,
-    }
-  }
-
-  const onEmitterPointerMove = (event: PointerEvent<HTMLDivElement>) => {
-    const start = dragStartRef.current
-    if (!start || !event.currentTarget.hasPointerCapture(event.pointerId)) return
-    applyOffsetDom(
-      {
-        x: start.ox + (event.clientX - start.px),
-        y: start.oy + (event.clientY - start.py),
+    const { x, y } = offsetRef.current
+    const { clientX, clientY } = event
+    press.current = followPress(event.nativeEvent, {
+      move(at) {
+        applyOffsetDom({ x: x + (at.clientX - clientX), y: y + (at.clientY - clientY) }, false)
       },
-      false,
-    )
-  }
-
-  const onEmitterPointerUp = () => {
-    if (!dragStartRef.current) return
-    dragStartRef.current = null
-    applyOffsetDom(offsetRef.current, true)
+      end() {
+        press.current = null
+        applyOffsetDom(offsetRef.current, true)
+      },
+    })
+    press.current.capture(event.currentTarget)
   }
 
   const onEmitterKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
@@ -391,9 +381,6 @@ export function FrontierBounce() {
                 onDoubleClick={() => snapPose('center')}
                 onKeyDown={onEmitterKeyDown}
                 onPointerDown={onEmitterPointerDown}
-                onPointerMove={onEmitterPointerMove}
-                onPointerUp={onEmitterPointerUp}
-                onLostPointerCapture={onEmitterPointerUp}
               >
                 {emitterContent}
               </div>

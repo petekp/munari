@@ -10,14 +10,14 @@
 //
 // Ownership: this page owns each note's state and intent; the thread owns
 // the notes' content and card (ReviewNotesThread.tsx); the pointer module
-// owns each press through the window (reviewNotesPointer.ts); the board
-// carries motion to the scene (reviewNotesBoard.ts); the presenter owns each
-// pose (ReviewNotesNoteMesh.tsx); the teapot owns the wheel.
+// owns the wheel's drag (reviewNotesPointer.ts); the board carries motion to
+// the scene (reviewNotesBoard.ts); the presenter owns each pose
+// (ReviewNotesNoteMesh.tsx); the teapot owns the wheel.
 
 import { useEffect, useId, useMemo, useReducer, useRef, useState } from 'react'
 import { useFrame, useThree } from '@react-three/fiber'
 import * as THREE from 'three'
-import { cameraDistance, createSurface, Surface, SurfaceCanvas, useSurfaceStatus, useCaptureSupport, type SurfaceHandle } from '@petepetrash/munari'
+import { cameraDistance, createSurface, followPress, type FollowedPress, Surface, SurfaceCanvas, useSurfaceStatus, useCaptureSupport, type SurfaceHandle } from '@petepetrash/munari'
 import { readSurfaceFrameState } from '@petepetrash/munari/advanced'
 import { DemoHost } from '../../components/DemoHost'
 import { KeepDomFocus } from '../../lib/KeepDomFocus'
@@ -26,7 +26,7 @@ import { BodyFinder, Stand, Teapot, StudioLights } from './ReviewNotesTeapot'
 import { ReviewNoteMesh } from './ReviewNotesNoteMesh'
 import { createBoard, enterPhase, noteMotion, settleOnPage, type Board } from './reviewNotesBoard'
 import { NOTE_H, NOTE_W } from './reviewNotesLaw'
-import { focusFrame, followPointer, startWheelTurn, turnToFace } from './reviewNotesPointer'
+import { focusFrame, startWheelTurn, turnToFace } from './reviewNotesPointer'
 import { NOTES, NoteCard, bodyReadout, type NoteState } from './ReviewNotesThread'
 import './reviewNotes.css'
 
@@ -109,11 +109,11 @@ function ReviewNotesPage() {
       }
       if (holder && readSurfaceFrameState(surface).presentation === 'page') holder.style.translate = `${dx}px ${dy}px`
     }
-    followPointer(event.pointerId, drags.current, (e, cancel) => {
+    const move = (e: PointerEvent) => {
       // The scene refused the note mid-drag and sent it back to the thread.
-      if (held && motion.phase !== 'held') return cancel()
+      if (held && motion.phase !== 'held') return press.cancel()
       // Another finger or the opening pin took the note, or the scene refused it, before this press became a drag.
-      if (!held && (motion.phase !== 'page' || refusedNotes.current.has(id))) return cancel()
+      if (!held && (motion.phase !== 'page' || refusedNotes.current.has(id))) return press.cancel()
       if (!held) {
         if (Math.hypot(e.clientX - startX, e.clientY - startY) < 5) return
         held = true
@@ -123,16 +123,18 @@ function ReviewNotesPage() {
         update(id, { inScene: true })
       }
       follow(e)
-    }, (how, e) => {
+    }
+    const end = (release: PointerEvent | null) => {
+      drags.current.delete(press)
       // Not dragged far enough to lift, or a refusal or renderer loss already sent the note home.
       if (!held || motion.phase !== 'held') return
       board.wake?.()
       // The note lands where it is let go, which can differ from the last move.
-      if (how === 'release' && e) follow(e)
+      if (release) follow(release)
       const inScene = readSurfaceFrameState(surface).presentation === 'scene'
-      motion.dropAt = how === 'release' ? board.hitAt?.(board.pointer.x, board.pointer.y) ?? null : null
+      motion.dropAt = release ? board.hitAt?.(board.pointer.x, board.pointer.y) ?? null : null
       // A note still in the page waits for the scene only while a renderer can take it.
-      if (how === 'release' && (inScene || (motion.dropAt && !rendererGone.current))) {
+      if (release && (inScene || (motion.dropAt && !rendererGone.current))) {
         // A note put back on the body is open again, unless it was ticked on the way to peel off.
         if (motion.dropAt && !motion.peelOnLanding) update(id, { resolved: false })
         // The scene lands the note on the body or flies it home once it holds it.
@@ -145,7 +147,9 @@ function ReviewNotesPage() {
         if (holder) holder.style.translate = ''
         update(id, { inScene: false })
       }
-    })
+    }
+    const press = followPress(event.nativeEvent, { move, end })
+    drags.current.add(press)
   }
 
   // The grip button's path onto the body: the note flies from its slot to the free spot facing the viewer.
@@ -202,8 +206,8 @@ function ReviewNotesPage() {
   }
 
   // Drags in progress; leaving the page mid-drag cancels them so no window listener outlives it.
-  const drags = useRef(new Set<() => void>())
-  useEffect(() => () => { for (const cancel of [...drags.current]) cancel() }, [])
+  const drags = useRef(new Set<FollowedPress>())
+  useEffect(() => () => { for (const press of [...drags.current]) press.cancel() }, [])
   // A lost renderer that was not replaced takes no notes until a new one is created.
   const rendererGone = useRef(false)
   // A new renderer changes no note's state, so the grips need their own render to enable again.

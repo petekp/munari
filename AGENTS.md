@@ -225,7 +225,7 @@ it out, then a type or lint rule, then a test, then a line here.
 | Unused exports and dependencies are deleted | Review |
 | Links, npm scripts and version numbers in docs are current | `tests/docsIntegrity.test.ts` |
 | Code loaded on demand in `packages/react` goes through `lib/lazyModule.ts` | Review |
-| Code that follows a press also ends it when the browser sends no release | Review |
+| Code that follows a press also ends it when the browser sends no release | `press-owner/no-hand-followed-press` in the lab and `registry/`, Review in `packages/` |
 | `:hover`, `:active` and `:focus-visible` styles have their capture twins | Review |
 
 ## Verifying changes

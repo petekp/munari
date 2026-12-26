@@ -305,6 +305,38 @@ idle. Pass `frameloop="always"` to a canvas that never stops moving. On `/gpu`,
 animate in the Surface's `onFrame`, which keeps frames coming while it returns
 `true`.
 
+## Follow a drag
+
+The browser may never send the release of a press. The context menu, another tab or
+another window can take it, and the dragged thing then stays on the pointer.
+`followPress` ends the press in each of those cases. Both entries export it:
+
+```tsx
+import { useEffect, useRef, type PointerEvent } from 'react'
+import { followPress, type FollowedPress } from '@petepetrash/munari'
+
+function DragHandle({ onDrag }: { onDrag: (x: number, y: number) => void }) {
+  const press = useRef<FollowedPress | null>(null)
+  useEffect(() => () => press.current?.cancel(), [])
+  const onPointerDown = (event: PointerEvent<HTMLDivElement>) => {
+    if (event.button !== 0 || press.current) return
+    press.current = followPress(event.nativeEvent, {
+      move: ({ clientX, clientY }) => onDrag(clientX, clientY),
+      end: () => { press.current = null },
+    })
+    press.current.capture(event.currentTarget)
+  }
+  return <div onPointerDown={onPointerDown} style={{ touchAction: 'none' }} />
+}
+```
+
+`end` runs once. It gets the event that let go, or `null` when the press was lost or
+cancelled.
+
+Inside a Surface drawn in the scene, the `pointerdown` has the content's coordinates,
+and `move` and `end` get the page's. Measure a drag there from its first move.
+`capture` does nothing there.
+
 ## Guides
 
 - [`/gpu` runtime](https://github.com/petekp/munari/blob/v0.10.0/docs/gpu-runtime.md) covers its Surface options, `ElementSurface`, and dynamic and video textures.

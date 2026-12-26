@@ -3,7 +3,7 @@
 import { useEffect, useRef, type RefObject } from 'react'
 import type { RootState } from '@react-three/fiber'
 import * as THREE from 'three'
-import { getCanvasViewport } from '@petepetrash/munari'
+import { followPress, getCanvasViewport, type FollowedPress } from '@petepetrash/munari'
 import { closestFrom } from '../../lib/dom'
 import { DRIVE_DEFAULTS, driveCommit, driveReleaseState, type DriveBox } from './genieDrive'
 import { GENIE_CANVAS_ID } from './GenieCamera'
@@ -45,7 +45,6 @@ export interface GestureApi {
 
 interface ArmedWindow {
   kind: 'armed-window'
-  id: number
   win: WinId
   x0: number
   y0: number
@@ -57,10 +56,9 @@ interface ArmedWindow {
 type GestState =
   | { kind: 'idle' }
   | ArmedWindow
-  | { kind: 'armed-tile'; id: number; win: WinId; y0: number }
+  | { kind: 'armed-tile'; win: WinId; y0: number }
   | {
       kind: 'move'
-      id: number
       win: WinId
       el: HTMLDivElement
       x0: number
@@ -83,7 +81,6 @@ type GestState =
   // go of it should put it back on that journey rather than undo it.
   | {
       kind: 'grab'
-      id: number
       win: WinId
       handY0: number
       midY0: number
@@ -96,6 +93,8 @@ export function GenieGestures({ api, renderer }: { api: RefObject<GestureApi>; r
   const gest = useRef<GestState>({ kind: 'idle' })
 
   useEffect(() => {
+    let start: PointerEvent | null = null
+    let press: FollowedPress | null = null
     const ray = new THREE.Raycaster()
     const ndc = new THREE.Vector2()
     // The topmost sheet under the cursor, decided by the order the
@@ -141,14 +140,11 @@ export function GenieGestures({ api, renderer }: { api: RefObject<GestureApi>; r
     }
     const beginGrip = (at: PointerEvent, win: WinId, drive: DriveBox, midY0: number, home: 0 | 1, now = at) => {
       drive.grabAt = at.timeStamp
-      const grip = { kind: 'grab' as const, id: now.pointerId, win, handY0: at.clientY, midY0, home }
+      const grip = { kind: 'grab' as const, win, handY0: at.clientY, midY0, home }
       gest.current = grip
       if (now.clientY !== at.clientY) followHand(now, grip)
-      try {
-        renderer.current?.gl.domElement.setPointerCapture(now.pointerId)
-      } catch {
-        /* a pointer that already ended cannot be captured — fine */
-      }
+      const canvas = renderer.current?.gl.domElement
+      if (canvas) press?.capture(canvas)
       hold()
     }
     // Takes hold of a sheet already in the air. False when the window has none.
@@ -167,18 +163,18 @@ export function GenieGestures({ api, renderer }: { api: RefObject<GestureApi>; r
       )
       return true
     }
-    const endHold = (el: HTMLElement | undefined, id: number) => {
-      try {
-        el?.releasePointerCapture(id)
-      } catch {
-        /* already released */
-      }
-      release()
+    const onDown = (e: PointerEvent) => {
+      if (!e.isTrusted || e.button !== 0) return
+      // The last release never came, and this listener hears the new press first.
+      if (e.pointerId === start?.pointerId) press?.cancel()
+      if (gest.current.kind !== 'idle') return
+      start = e
+      press = followPress(e, { move: onMove, end: onEnd })
+      claimPress(e)
+      if (gest.current.kind === 'idle') press.cancel()
     }
 
-    const onDown = (e: PointerEvent) => {
-      if (!e.isTrusted || gest.current.kind !== 'idle') return
-
+    const claimPress = (e: PointerEvent) => {
       // The page copy's titlebar: arm, and only a real drag claims — the
       // lamps keep their clicks.
       const bar = closestFrom(e.target, '.gen-titlebar')
@@ -194,7 +190,6 @@ export function GenieGestures({ api, renderer }: { api: RefObject<GestureApi>; r
           if (catchSheet(e, win)) return
           gest.current = {
             kind: 'armed-window',
-            id: e.pointerId,
             win,
             x0: e.clientX,
             y0: e.clientY,
@@ -209,7 +204,6 @@ export function GenieGestures({ api, renderer }: { api: RefObject<GestureApi>; r
       if (tile?.dataset.filled === 'true' && api.current.isWinId(tileWin)) {
         gest.current = {
           kind: 'armed-tile',
-          id: e.pointerId,
           win: tileWin,
           y0: e.clientY,
         }
@@ -258,14 +252,13 @@ export function GenieGestures({ api, renderer }: { api: RefObject<GestureApi>; r
       const el = api.current.elOf(g.win)
       const desk = api.current.desk()
       if (!el || !desk) {
-        gest.current = { kind: 'idle' }
+        press?.cancel()
         return
       }
       const before = api.current.posOf(g.win)
       const p = holdWindow(el, before)
       gest.current = {
         kind: 'move',
-        id: g.id,
         win: g.win,
         el,
         x0: g.x0,
@@ -280,27 +273,22 @@ export function GenieGestures({ api, renderer }: { api: RefObject<GestureApi>; r
       // Captured on the WINDOW, not the canvas: the canvas is
       // pointer-events:none whenever nothing is airborne, which is
       // most of the time a window gets dragged.
-      try {
-        el.setPointerCapture(g.id)
-      } catch {
-        /* a pointer that already ended cannot be captured — fine */
-      }
+      press?.capture(el)
       hold()
     }
 
     const onMove = (e: PointerEvent) => {
-      if (!e.isTrusted) return
       const g = gest.current
 
-      if (g.kind === 'armed-window' && e.pointerId === g.id) {
+      if (g.kind === 'armed-window') {
         dragArmedWindow(e, g)
-      } else if (g.kind === 'armed-tile' && e.pointerId === g.id) {
+      } else if (g.kind === 'armed-tile') {
         const at = claimSample(e, (s) => g.y0 - s.clientY >= CLAIM_PX)
         if (at && api.current.beginGrabRestore(g.win)) {
           const a = api.current.airOf(g.win)
           if (a) beginGrip(at, g.win, a.drive, genieWarp(0.5, 0.5, 1, a.f.params).y, 1, e)
         }
-      } else if (g.kind === 'move' && e.pointerId === g.id) {
+      } else if (g.kind === 'move') {
         // Measured at each move against the desk as it is now: the desk may
         // shrink under a held window, and the old desk's bounds let the hand
         // carry it through the dock (GPT review, 2026-12-16). Kept as a range
@@ -320,7 +308,7 @@ export function GenieGestures({ api, renderer }: { api: RefObject<GestureApi>; r
         // the hand travels. React hears about it once, on release.
         g.el.style.setProperty('--dx', `${g.lx}px`)
         g.el.style.setProperty('--dy', `${g.ly}px`)
-      } else if (g.kind === 'grab' && e.pointerId === g.id) {
+      } else if (g.kind === 'grab') {
         followHand(e, g)
       }
     }
@@ -344,42 +332,19 @@ export function GenieGestures({ api, renderer }: { api: RefObject<GestureApi>; r
       if (a) releaseToSpring(a.drive, driveCommit(a.drive.t, v, DRIVE_DEFAULTS))
     }
 
-    const onUp = (e: PointerEvent) => {
-      if (!e.isTrusted) return
+    const onEnd = (letGo: PointerEvent | null) => {
       const g = gest.current
-      if (g.kind === 'idle' || e.pointerId !== g.id) return
+      if (g.kind === 'idle') return
       gest.current = { kind: 'idle' }
-      if (g.kind === 'armed-tile') {
-        // Never claimed: it was a click. The tile pours the window back.
-        api.current.clickRestore(g.win, e.shiftKey)
-        return
-      }
-      if (g.kind === 'move') {
-        endHold(g.el, g.id)
-        settleMove(g)
-        return
-      }
+      release()
+      // Never claimed: it was a click. The tile pours the window back.
+      if (g.kind === 'armed-tile' && letGo) api.current.clickRestore(g.win, letGo.shiftKey)
+      if (g.kind === 'move') settleMove(g)
       if (g.kind === 'grab') {
-        endHold(renderer.current?.gl.domElement, g.id)
         const a = api.current.airOf(g.win)
         if (!a) return
-        Object.assign(a.drive, driveReleaseState(a.drive, e.timeStamp))
-        commitGrab(g.win, a.drive.v)
-      }
-    }
-
-    const onCancel = (e: PointerEvent) => {
-      const g = gest.current
-      if (g.kind === 'idle' || e.pointerId !== g.id) return
-      gest.current = { kind: 'idle' }
-      if (g.kind === 'move') {
-        release()
-        settleMove(g)
-        return
-      }
-      if (g.kind === 'grab') {
-        endHold(renderer.current?.gl.domElement, g.id)
-        commitGrab(g.win, 0)
+        if (letGo) Object.assign(a.drive, driveReleaseState(a.drive, letGo.timeStamp))
+        commitGrab(g.win, letGo ? a.drive.v : 0)
       }
     }
 
@@ -392,14 +357,15 @@ export function GenieGestures({ api, renderer }: { api: RefObject<GestureApi>; r
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== 'Escape' || e.defaultPrevented) return
       const g = gest.current
-      if (g.kind === 'idle') return
+      if (g.kind === 'idle' || !start) return
       gest.current = { kind: 'idle' }
+      press?.cancel()
+      release()
       // Escape ends the gesture, so the pointer's release must not click
       // whatever lies under it: the lamp the press began on, the tile a
       // restore was aimed from, or the window the snap-back put there.
-      swallowNextClick(g.id)
+      swallowNextClick(start)
       if (g.kind === 'move') {
-        endHold(g.el, g.id)
         g.el.style.setProperty('--dx', `${g.before.x}px`)
         g.el.style.setProperty('--dy', `${g.before.y}px`)
         const desk = api.current.desk()
@@ -407,7 +373,6 @@ export function GenieGestures({ api, renderer }: { api: RefObject<GestureApi>; r
         return
       }
       if (g.kind === 'grab') {
-        endHold(renderer.current?.gl.domElement, g.id)
         const a = api.current.airOf(g.win)
         if (a) releaseToSpring(a.drive, g.home)
       }
@@ -422,16 +387,15 @@ export function GenieGestures({ api, renderer }: { api: RefObject<GestureApi>; r
     // (detail 0) and another finger's click pass; a double-click carries no
     // pointer, so while the swallow holds it takes any finger's.
     let stopSwallowing = () => {}
-    const swallowNextClick = (pointerId: number) => {
+    const swallowNextClick = (abandoned: PointerEvent) => {
       stopSwallowing()
+      const { pointerId } = abandoned
       let up = false
+      const untilUp = followPress(abandoned, { end: () => { up = true } })
       const swallow = (e: MouseEvent) => {
         if (e.detail === 0 || ('pointerId' in e && e.pointerId !== pointerId)) return
         e.preventDefault()
         e.stopPropagation()
-      }
-      const ended = (e: PointerEvent) => {
-        if (e.pointerId === pointerId) up = true
       }
       const pressed = (e: PointerEvent) => {
         if (up || e.pointerId === pointerId || (e.pointerType === 'touch' && e.isPrimary)) stop()
@@ -439,33 +403,25 @@ export function GenieGestures({ api, renderer }: { api: RefObject<GestureApi>; r
       const stop = () => {
         window.removeEventListener('click', swallow, true)
         window.removeEventListener('dblclick', swallow, true)
-        window.removeEventListener('pointerup', ended, true)
-        window.removeEventListener('pointercancel', ended, true)
         window.removeEventListener('pointerdown', pressed, true)
+        untilUp.cancel()
         stopSwallowing = () => {}
       }
       stopSwallowing = stop
       window.addEventListener('click', swallow, true)
       window.addEventListener('dblclick', swallow, true)
-      window.addEventListener('pointerup', ended, true)
-      window.addEventListener('pointercancel', ended, true)
       window.addEventListener('pointerdown', pressed, true)
     }
 
     window.addEventListener('pointerdown', onDown, true)
-    window.addEventListener('pointermove', onMove, true)
-    window.addEventListener('pointerup', onUp, true)
-    window.addEventListener('pointercancel', onCancel, true)
     window.addEventListener('keydown', onKey, true)
     return () => {
       window.removeEventListener('pointerdown', onDown, true)
-      window.removeEventListener('pointermove', onMove, true)
-      window.removeEventListener('pointerup', onUp, true)
-      window.removeEventListener('pointercancel', onCancel, true)
       window.removeEventListener('keydown', onKey, true)
+      gest.current = { kind: 'idle' }
+      press?.cancel()
       stopSwallowing()
-      document.body.style.cursor = ''
-      document.body.style.userSelect = ''
+      release()
     }
   }, [api, renderer])
   return null

@@ -34,6 +34,7 @@ const GPU_ENTRY = [
   'usePageTarget',
   'cameraDistance',
   'carryToPlane',
+  'followPress',
   'getCanvasViewport',
   'planeScale',
   'planeToScreen',

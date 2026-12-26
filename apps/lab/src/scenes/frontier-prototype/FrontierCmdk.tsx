@@ -22,6 +22,7 @@ import * as THREE from 'three'
 import { texture } from 'three/tsl'
 import {
   Surface,
+  followPress,
   useCaptureFrame,
   useElementCapture,
   useSurfaceNodes,
@@ -30,6 +31,7 @@ import {
   useCaptureSupport,
   type CaptureHandle,
   type ElementCapture,
+  type FollowedPress,
 } from '@petepetrash/munari'
 import { Button } from '../../components/system'
 import {
@@ -266,7 +268,11 @@ export function FrontierCmdk() {
   const dialogRef = useRef<HTMLDialogElement>(null)
   const listRef = useRef<HTMLUListElement>(null)
   const offsetRef = useRef({ x: 0, y: 0 })
-  const dragStartRef = useRef<{ px: number; py: number; ox: number; oy: number } | null>(null)
+  const press = useRef<FollowedPress | null>(null)
+  useEffect(() => () => press.current?.cancel(), [])
+  useEffect(() => {
+    if (!open) press.current?.cancel()
+  }, [open])
   const lightPosRef = useRef({ u: 0.16, v: 0.08 })
   const wakeCanvasRef = useRef<(() => void) | null>(null)
 
@@ -382,27 +388,28 @@ export function FrontierCmdk() {
   }
 
   const onGripDown = (event: PointerEvent<HTMLDivElement>) => {
-    if (event.button !== 0 || !event.nativeEvent.isTrusted) return
-    event.currentTarget.setPointerCapture(event.pointerId)
-    dragStartRef.current = {
-      px: event.clientX,
-      py: event.clientY,
-      ox: offsetRef.current.x,
-      oy: offsetRef.current.y,
-    }
+    if (event.button !== 0 || !event.nativeEvent.isTrusted || press.current) return
+    const { x, y } = offsetRef.current
+    const { clientX, clientY } = event
+    press.current = followPress(event.nativeEvent, {
+      move: (at) => moveBar(x + (at.clientX - clientX), y + (at.clientY - clientY)),
+      end() {
+        press.current = null
+      },
+    })
+    press.current.capture(event.currentTarget)
   }
 
-  const onGripMove = (event: PointerEvent<HTMLDivElement>) => {
-    const start = dragStartRef.current
+  const moveBar = (x: number, y: number) => {
     const slot = slotRef.current
     const stage = stageRef.current
     const grip = gripOverlayRef.current
-    if (!start || !slot || !stage || !event.currentTarget.hasPointerCapture(event.pointerId)) return
+    if (!slot || !stage) return
     const maxDx = Math.max(0, (stage.clientWidth - slot.offsetWidth) * 0.5 - 10)
     const minDy = -Math.max(0, slot.offsetTop - 12)
     const maxDy = Math.max(0, stage.clientHeight - slot.offsetTop - slot.offsetHeight - 12)
-    const nx = Math.max(-maxDx, Math.min(maxDx, start.ox + (event.clientX - start.px)))
-    const ny = Math.max(minDy, Math.min(maxDy, start.oy + (event.clientY - start.py)))
+    const nx = Math.max(-maxDx, Math.min(maxDx, x))
+    const ny = Math.max(minDy, Math.min(maxDy, y))
     offsetRef.current = { x: nx, y: ny }
     const tf = `translate3d(${nx}px, ${ny}px, 0)`
     slot.style.transform = tf
@@ -410,12 +417,8 @@ export function FrontierCmdk() {
     wakeCanvasRef.current?.()
   }
 
-  const onGripUp = () => {
-    dragStartRef.current = null
-  }
-
   const onStagePointerMove = (event: PointerEvent<HTMLDivElement>) => {
-    if (!event.nativeEvent.isTrusted || reducedMotion || dragStartRef.current) return
+    if (!event.nativeEvent.isTrusted || reducedMotion || press.current) return
     const stage = stageRef.current
     if (!stage) return
     const r = stage.getBoundingClientRect()
@@ -479,9 +482,6 @@ export function FrontierCmdk() {
             onPointerEnter={() => setDragHover(true)}
             onPointerLeave={() => setDragHover(false)}
             onPointerDown={onGripDown}
-            onPointerMove={onGripMove}
-            onPointerUp={onGripUp}
-            onLostPointerCapture={onGripUp}
           />
         )}
 

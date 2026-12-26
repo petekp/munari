@@ -7,6 +7,8 @@ import {
   SceneSurface,
   type GroupFocusState,
   Loading,
+  followPress,
+  type FollowedPress,
   useFocusScene,
 } from '@petepetrash/munari'
 import { paintStats } from '@petepetrash/munari/advanced'
@@ -103,23 +105,8 @@ function WorkPanel({
   const gl = useThree((s) => s.gl)
   const invalidate = useThree((s) => s.invalidate)
   const controls = useThree((s) => (hasEnabledSwitch(s.controls) ? s.controls : null))
-  const drag = useRef<{
-    active: boolean
-    pointerId: number
-    lastX: number
-    lastY: number
-    angle: number
-    radius: number
-    controls: OrbitLike | null
-  }>({
-    active: false,
-    pointerId: -1,
-    lastX: 0,
-    lastY: 0,
-    angle: 0,
-    radius: 0,
-    controls: null,
-  })
+  const press = useRef<FollowedPress | null>(null)
+  useEffect(() => () => press.current?.cancel(), [])
   const [hover, setHover] = useState(false)
   const [focus, setFocus] = useState<GroupFocusState>('none')
   const focusScene = useFocusScene()
@@ -157,66 +144,37 @@ function WorkPanel({
   // toward me" read as "fly away". Deltas keep the reference frame static
   // and behave identically at every row height. Same shape as use1DOF's
   // pointer→coordinate mapping.
+  //
+  // R3F pointer targets are scene objects, not DOM elements. The canvas holds
+  // the pointer, so the drag stays live beyond the small handle.
   const onHandleDown = (e: ThreeEvent<PointerEvent>) => {
     e.stopPropagation()
     const g = group.current
-    if (!g) return
-    gl.domElement.setPointerCapture(e.pointerId)
+    const start = e.nativeEvent
+    if (!g || start.button !== 0 || press.current) return
     if (controls) controls.enabled = false
-    const d = drag.current
-    d.active = true
-    d.pointerId = e.pointerId
-    d.controls = controls
-    d.lastX = e.nativeEvent.clientX
-    d.lastY = e.nativeEvent.clientY
-    d.angle = Math.atan2(g.position.x, -g.position.z)
-    d.radius = Math.hypot(g.position.x, g.position.z)
+    let last: { clientX: number; clientY: number } = start
+    let angle = Math.atan2(g.position.x, -g.position.z)
+    let radius = Math.hypot(g.position.x, g.position.z)
+    press.current = followPress(start, {
+      move(event) {
+        angle += (event.clientX - last.clientX) * 0.0032
+        radius = THREE.MathUtils.clamp(radius - (event.clientY - last.clientY) * 0.011, 2.2, 8.6)
+        last = event
+        g.position.x = radius * Math.sin(angle)
+        g.position.z = -radius * Math.cos(angle)
+        g.lookAt(camera.position.x, g.position.y, camera.position.z)
+        invalidate()
+      },
+      end() {
+        press.current = null
+        if (controls) controls.enabled = true
+        // The panel (and its satellite dial) came to rest somewhere new.
+        focusScene?.syncProxyRects()
+      },
+    })
+    press.current.capture(gl.domElement)
   }
-
-  const moveHandle = (clientX: number, clientY: number) => {
-    const d = drag.current
-    const g = group.current
-    if (!d.active || !g) return
-    const dx = clientX - d.lastX
-    const dy = clientY - d.lastY
-    d.lastX = clientX
-    d.lastY = clientY
-    d.angle += dx * 0.0032
-    d.radius = THREE.MathUtils.clamp(d.radius - dy * 0.011, 2.2, 8.6)
-    g.position.x = d.radius * Math.sin(d.angle)
-    g.position.z = -d.radius * Math.cos(d.angle)
-    g.lookAt(camera.position.x, g.position.y, camera.position.z)
-    invalidate()
-  }
-
-  const finishHandle = () => {
-    const d = drag.current
-    if (!d.active) return
-    d.active = false
-    if (gl.domElement.hasPointerCapture(d.pointerId)) {
-      gl.domElement.releasePointerCapture(d.pointerId)
-    }
-    d.pointerId = -1
-    if (d.controls) d.controls.enabled = true
-    d.controls = null
-    // The panel (and its satellite dial) came to rest somewhere new.
-    focusScene?.syncProxyRects()
-  }
-
-  // R3F pointer targets are scene objects, not DOM elements. Capture on the
-  // canvas so the drag remains live beyond the small handle, and restore the
-  // camera controls from native pointer-up/cancel even when the ray leaves it.
-  useEffect(() => {
-    const move = (event: PointerEvent) => moveHandle(event.clientX, event.clientY)
-    window.addEventListener('pointermove', move)
-    window.addEventListener('pointerup', finishHandle)
-    window.addEventListener('pointercancel', finishHandle)
-    return () => {
-      window.removeEventListener('pointermove', move)
-      window.removeEventListener('pointerup', finishHandle)
-      window.removeEventListener('pointercancel', finishHandle)
-    }
-  })
 
   return (
     <group

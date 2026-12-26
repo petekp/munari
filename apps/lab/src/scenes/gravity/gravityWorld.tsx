@@ -19,7 +19,6 @@ export interface WordFlight {
 export interface GravitySceneState {
   flights: Map<number, WordFlight>
   wake: () => void
-  held: number | null
   reduced: boolean
 }
 

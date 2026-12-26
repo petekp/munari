@@ -40,7 +40,7 @@ import { memo, useCallback, useEffect, useMemo, useRef, useState, type ReactNode
 import { useFrame, useThree, type ThreeEvent } from '@react-three/fiber'
 import * as THREE from 'three'
 import { WebGPURenderer } from 'three/webgpu'
-import { SceneSurface, SurfaceCanvas } from '@petepetrash/munari'
+import { SceneSurface, SurfaceCanvas, followPress, type FollowedPress } from '@petepetrash/munari'
 import { cameraDistance } from '@petepetrash/munari/advanced'
 import {
   apertureOf,
@@ -148,12 +148,7 @@ interface Hand {
   disc: Disc | null
   /** Turned angle of the collar, radians, for the mesh. */
   turn: PerInstrument
-  /**
-   * The live grip. It lives out here rather than inside `useGrab` because
-   * taking an instrument off the rail has to ARM a drag in the same
-   * gesture — picking something up and moving it is one motion of the
-   * hand, and two would be a worse instrument than a real one.
-   */
+  /** What the grip in progress moves or turns. */
   drag: Drag
   /** Has this instrument cleared its cradle yet? Guards the snap home. */
   leftCradle: boolean
@@ -558,7 +553,7 @@ interface BenchProps {
   handId: InstrumentId | null
   pinning: boolean
   pinnedKey: string
-  onTake: (id: InstrumentId, e: ThreeEvent<PointerEvent>) => void
+  onHand: (id: InstrumentId | null) => void
   onPinned: (key: string) => void
   onReading: (r: Reading) => void
 }
@@ -607,7 +602,7 @@ function Bench({
   handId,
   pinning,
   pinnedKey,
-  onTake,
+  onHand,
   onPinned,
   onReading,
 }: BenchProps) {
@@ -617,7 +612,7 @@ function Bench({
   const inst = handId ? INSTRUMENT[handId] : null
   const camera = useThree((s) => s.camera)
   const size = useThree((s) => s.size)
-  const grab = useGrab(hand, handId)
+  const { grab, take } = useGrab(hand, handId, onHand)
   // The tier the page is asked for. React state, and deliberately: it is
   // the one thing in the frame loop that MUST re-render the Surfaces, and
   // it changes only when the sheet's power crosses a rung.
@@ -772,7 +767,7 @@ function Bench({
       <group ref={kit}>
       {KIT.map((i) =>
         i.id === handId ? null : (
-          <OnRail key={i.id} inst={i} onTake={(e) => onTake(i.id, e)} />
+          <OnRail key={i.id} inst={i} onTake={(e) => take(i.id, e)} />
         ),
       )}
         {inst && (
@@ -818,22 +813,27 @@ function setTrack(h: Hand, inst: Instrument, px: number) {
  * intersection, so a drag stays exact after it has outrun the mesh it
  * started on.
  */
-function useGrab(hand: React.RefObject<Hand>, id: InstrumentId | null) {
+function useGrab(hand: React.RefObject<Hand>, id: InstrumentId | null, onHand: BenchProps['onHand']) {
   const gl = useThree((s) => s.gl)
   const camera = useThree((s) => s.camera)
   const invalidate = useThree((s) => s.invalidate)
   const caster = useMemo(() => new THREE.Raycaster(), [])
 
+  const press = useRef<FollowedPress | null>(null)
+  // Escape also lets go of it.
   useEffect(() => {
-    if (!id) return
-    const el = gl.domElement
+    if (!id) press.current?.cancel()
+  }, [id])
+  useEffect(() => () => press.current?.cancel(), [])
+
+  const follow = useCallback((id: InstrumentId, start: PointerEvent) => {
+    const h = hand.current
     const inst = INSTRUMENT[id]
     const move = (e: PointerEvent) => {
-      const h = hand.current
-      const d = h?.drag
+      const d = h.drag
       if (!d) return
       invalidate()
-      const box = el.getBoundingClientRect()
+      const box = gl.domElement.getBoundingClientRect()
       caster.setFromCamera(
         new THREE.Vector2(
           ((e.clientX - box.left) / box.width) * 2 - 1,
@@ -874,22 +874,39 @@ function useGrab(hand: React.RefObject<Hand>, id: InstrumentId | null) {
       h.collar[id] = clamp(h.collar[id] - (delta / (Math.PI * 2)) * (c.max - c.min), c.min, c.max)
       h.turn[id] += delta
     }
-    const up = () => {
-      if (hand.current) hand.current.drag = null
+    const end = (release: PointerEvent | null) => {
+      press.current = null
+      h.drag = null
+      // Dropping it home only counts once it has actually left home —
+      // otherwise a plain click on the rail takes an instrument and puts it
+      // straight back, which reads as the click having done nothing.
+      if (release && h.leftCradle && h.nearHome) onHand(null)
     }
-    el.addEventListener('pointermove', move)
-    window.addEventListener('pointerup', up)
-    return () => {
-      el.removeEventListener('pointermove', move)
-      window.removeEventListener('pointerup', up)
-    }
-  }, [camera, caster, gl, hand, id, invalidate])
+    press.current = followPress(start, { move, end })
+  }, [camera, caster, gl, hand, invalidate, onHand])
 
-  return useCallback(
+  // Taking an instrument arms the move in the same gesture, so lifting it
+  // off the rail and carrying it somewhere is one motion of the hand.
+  const take = useCallback((id: InstrumentId, e: ThreeEvent<PointerEvent>) => {
+    e.stopPropagation()
+    if (e.nativeEvent.button !== 0 || press.current) return
+    const h = hand.current
+    const p = planePoint(e.ray, INSTRUMENT[id].standoff)
+    h.x = p.x
+    h.y = p.y
+    h.drag = { kind: 'move', dx: 0, dy: 0 }
+    h.leftCradle = false
+    onHand(id)
+    follow(id, e.nativeEvent)
+  }, [follow, hand, onHand])
+
+  const grab = useCallback(
     (kind: 'move' | 'collar' | 'sheet', e: ThreeEvent<PointerEvent>) => {
       const h = hand.current
       if (!h || !id) return
       e.stopPropagation()
+      if (e.nativeEvent.button !== 0 || press.current) return
+      follow(id, e.nativeEvent)
       invalidate()
       const inst = INSTRUMENT[id]
       const p = planePoint(e.ray, inst.standoff)
@@ -919,8 +936,9 @@ function useGrab(hand: React.RefObject<Hand>, id: InstrumentId | null) {
         h.drag = { kind: 'move', dx: h.x - p.x, dy: h.y - p.y }
       }
     },
-    [hand, id, invalidate],
+    [follow, hand, id, invalidate],
   )
+  return { grab, take }
 }
 
 // ── the page ───────────────────────────────────────────────────────────
@@ -933,38 +951,14 @@ export function OpticsApp() {
   const [scale, setScale] = useState(1)
   const [reading, setReading] = useState<Reading | null>(null)
 
-  // Taking an instrument arms the move in the same gesture, so lifting it
-  // off the rail and carrying it somewhere is one motion of the hand.
-  const take = useCallback((id: InstrumentId, e: ThreeEvent<PointerEvent>) => {
-    e.stopPropagation()
-    const h = hand.current
-    const p = planePoint(e.ray, INSTRUMENT[id].standoff)
-    h.x = p.x
-    h.y = p.y
-    h.drag = { kind: 'move', dx: 0, dy: 0 }
-    h.leftCradle = false
-    setHandId(id)
-  }, [])
-
-  // Escape puts the instrument down; so does dropping it near its cradle.
+  // Escape puts the instrument down; useGrab does near its cradle.
   useEffect(() => {
     if (!handId) return
     const key = (e: KeyboardEvent) => {
       if (e.key === 'Escape') setHandId(null)
     }
-    // Dropping it home only counts once it has actually left home —
-    // otherwise a plain click on the rail takes an instrument and puts it
-    // straight back, which reads as the click having done nothing.
-    const up = () => {
-      const h = hand.current
-      if (h.leftCradle && h.nearHome) setHandId(null)
-    }
     window.addEventListener('keydown', key)
-    window.addEventListener('pointerup', up)
-    return () => {
-      window.removeEventListener('keydown', key)
-      window.removeEventListener('pointerup', up)
-    }
+    return () => window.removeEventListener('keydown', key)
   }, [handId])
 
   const inst = handId ? INSTRUMENT[handId] : null
@@ -987,7 +981,7 @@ export function OpticsApp() {
           handId={handId}
           pinning={pinning}
           pinnedKey={pinnedKey}
-          onTake={take}
+          onHand={setHandId}
           onPinned={setPinnedKey}
           onReading={setReading}
         />

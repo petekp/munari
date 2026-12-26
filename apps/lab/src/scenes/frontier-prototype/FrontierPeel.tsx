@@ -20,6 +20,8 @@ import * as THREE from 'three'
 import {
   Surface,
   deformSurfaceGeometry,
+  followPress,
+  type FollowedPress,
   useSurfaceNodes,
   useSurfaceStatus,
   useCaptureSupport,
@@ -255,14 +257,23 @@ export function FrontierPeel() {
     wakeRef.current?.()
   }, [])
 
+  const press = useRef<FollowedPress | null>(null)
+  useEffect(() => () => press.current?.cancel(), [])
   const onHandlePointerDown = (event: PointerEvent<HTMLButtonElement>) => {
-    if (event.button !== 0) return
-    event.currentTarget.setPointerCapture(event.pointerId)
+    if (event.button !== 0 || press.current) return
+    press.current = followPress(event.nativeEvent, {
+      move: peelTo,
+      end() {
+        press.current = null
+        setPeelPct(Math.round(peelTargetRef.current * 100))
+      },
+    })
+    press.current.capture(event.currentTarget)
   }
 
-  const onHandlePointerMove = (event: PointerEvent<HTMLButtonElement>) => {
+  const peelTo = (event: { clientX: number; clientY: number }) => {
     const slot = slotRef.current
-    if (!slot || !event.currentTarget.hasPointerCapture(event.pointerId)) return
+    if (!slot) return
     const r = slot.getBoundingClientRect()
     if (r.width <= 0 || r.height <= 0) return
     const dxFromRight = Math.max(0, r.right - event.clientX)
@@ -272,10 +283,6 @@ export function FrontierPeel() {
     peelTargetRef.current = pull
     angleTargetRef.current = angle
     wakeRef.current?.()
-  }
-
-  const onHandlePointerUp = () => {
-    setPeelPct(Math.round(peelTargetRef.current * 100))
   }
 
   const onHandleKeyDown = (event: KeyboardEvent<HTMLButtonElement>) => {
@@ -381,9 +388,6 @@ export function FrontierPeel() {
               className="frontier-peel-fold-grip"
               aria-label="Drag or use arrow keys to peel card"
               onPointerDown={onHandlePointerDown}
-              onPointerMove={onHandlePointerMove}
-              onPointerUp={onHandlePointerUp}
-              onLostPointerCapture={onHandlePointerUp}
               onKeyDown={onHandleKeyDown}
             >
               ⇄ Peel

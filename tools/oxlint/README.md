@@ -64,6 +64,14 @@ These run on `apps/lab/src/scenes/` and `registry/` (decisions.md #121).
 
 In test files, this rejects `.not.toContain()`, `.not.toContainText()` and `.not.toHaveTextContent()` on a phrase that no longer appears in any code. Such a check passes forever. Assert the text that should be there, or delete the check.
 
+## press-owner
+
+`no-hand-followed-press` runs on `apps/lab/` and `registry/`, except in tests. It rejects a listener or a prop for `pointerup` or `mouseup`. In a file that also handles pointer or mouse moves, it rejects `setPointerCapture` and `lostpointercapture` too. The browser may never send the release, because the context menu, another tab or another window can take it, and the drag then goes on. Follow the press with `followPress` from `@petepetrash/munari`.
+
+`baseline.json` holds how many uses each file already had, with the reason they stay. More fails, and so does fewer: lower the number, or delete the entry at 0. Never raise one. A renamed file takes its entry with it, and `pressOwnerPlugin.test.ts` fails on an entry whose file is gone.
+
+A new release handler that follows no drag, such as one that reads the selected text, takes `// oxlint-disable-next-line press-owner/no-hand-followed-press`, with the reason above it. The rule does not see an event name held in a variable or an array, or a handler set as `onpointerup =`.
+
 ## r3f
 
 - `no-global-invalidate` runs on `packages/`. It rejects the `invalidate` that `@react-three/fiber` exports, which throws when any root exists but is not configured yet (decisions.md #87). Use `state.invalidate()` or `useThree((s) => s.invalidate)`.

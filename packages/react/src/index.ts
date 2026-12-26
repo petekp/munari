@@ -31,6 +31,7 @@ export { SurfaceCanvas, type SurfaceCanvasProps } from './primitives/surface/Sur
 // names the /gpu entry exports.
 export { getCanvasViewport } from './primitives/surface/surfaceHostRegistry'
 export type { CanvasViewport } from './primitives/surface/canvasViewport'
+export { followPress, type FollowedPress, type PressFollower } from '@munari/core'
 export { cameraDistance, carryToPlane, planeScale, planeToScreen, screenToPlane, texelDemand, type CameraViewport } from '@munari/core'
 export { useCanvasFrame } from './primitives/canvasFrame'
 export type { SurfaceQuality, SurfaceQualityLevel, SurfaceQualitySettings } from './primitives/surface/surfacePixelDensity'

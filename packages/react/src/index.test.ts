@@ -37,6 +37,7 @@ const ROOT_ENTRY = [
   'planeToScreen',
   'screenToPlane',
   'texelDemand',
+  'followPress',
   'useCanvasFrame',
   'Loading',
   'LoadingPending',

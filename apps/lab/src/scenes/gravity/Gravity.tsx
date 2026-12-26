@@ -14,7 +14,7 @@
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import * as THREE from 'three'
 import { DirectRenderPipeline, WebGPURenderer, type MeshBasicNodeMaterial } from 'three/webgpu'
-import { useCaptureSupport } from '@petepetrash/munari'
+import { followPress, useCaptureSupport, type FollowedPress } from '@petepetrash/munari'
 import { useLatest } from '../../lib/useLatest'
 import { useReducedMotion } from '../../lib/useReducedMotion'
 import { frameStepMs, takeRendererFrames, type RendererFrames } from '@petepetrash/munari/advanced'
@@ -150,46 +150,22 @@ function GravityNativeApp() {
   // click immediately re-hits the just-spawned body and puts the word
   // straight back, which is untestable-by-eye but happens on every pull.
   const justPulledRef = useRef<number | null>(null)
-  const pointerRef = useRef({ x: 0, y: 0, vx: 0, vy: 0, t: 0 })
-  // The word currently riding the pointer: its body id and the grab point's
-  // offset from the body centre, so the word doesn't snap to the cursor.
-  const dragRef = useRef<{ id: number; dx: number; dy: number } | null>(null)
+  const press = useRef<FollowedPress | null>(null)
 
   useEffect(() => {
-    const onMove = (event: MouseEvent) => {
-      const p = pointerRef.current
-      trackPointer(p, event.clientX, event.clientY, performance.now())
-
-      const drag = dragRef.current
-      if (drag) {
-        const body = state.bodies.find((candidate) => candidate.id === drag.id)
-        if (body) {
-          body.x = event.clientX - drag.dx
-          body.y = event.clientY - drag.dy
-          // Velocity rides along so collisions mid-drag push with the
-          // pointer's momentum, and release inherits it for free.
-          body.vx = p.vx
-          body.vy = p.vy
-        }
-      }
+    // The press that pulled a word selects no text on its way.
+    const keepSelection = (event: MouseEvent) => {
+      if (press.current) event.preventDefault()
     }
-    const onUp = () => {
-      const drag = dragRef.current
-      if (!drag) return
-      dragRef.current = null
-      const body = state.bodies.find((candidate) => candidate.id === drag.id)
-      if (body) {
-        releaseBody(body, Math.random())
-        state.wake()
-      }
-    }
-    window.addEventListener('mousemove', onMove)
-    window.addEventListener('mouseup', onUp)
+    const forgetPull = () => { justPulledRef.current = null }
+    window.addEventListener('mousedown', keepSelection, true)
+    window.addEventListener('pointerdown', forgetPull, true)
     return () => {
-      window.removeEventListener('mousemove', onMove)
-      window.removeEventListener('mouseup', onUp)
+      press.current?.cancel()
+      window.removeEventListener('mousedown', keepSelection, true)
+      window.removeEventListener('pointerdown', forgetPull, true)
     }
-  }, [state])
+  }, [])
 
   // ── the overlay: a full-viewport canvas, owned outside React exactly
   // like marble-hand's background field — React never touches this node. ──
@@ -268,7 +244,7 @@ function GravityNativeApp() {
       state.meshes.clear()
       state.bodies = []
       state.renderer = null
-      dragRef.current = null
+      press.current?.cancel()
       canvas.remove()
       setRemoved(new Set())
       setDegraded(true)
@@ -352,8 +328,8 @@ function GravityNativeApp() {
     return () => window.removeEventListener('click', onClick)
   }, [state])
 
-  const handlePull = (index: number, event: React.MouseEvent) => {
-    if (!state.renderer || removed.has(index)) return
+  const handlePull = (index: number, event: React.PointerEvent) => {
+    if (event.button !== 0 || press.current || !state.renderer || removed.has(index)) return
     const span = wordRefs.current[index]
     if (!span) return
     const { canvas, rect } = paintWord(span)
@@ -367,10 +343,28 @@ function GravityNativeApp() {
     if (reducedMotionRef.current) {
       settleInstant(body, state.bounds, state.bodies)
     } else {
-      // The word doesn't drop yet — it rides the pointer until mouseup.
+      // The word doesn't drop yet — it rides the pointer until the press ends,
+      // held where it was grabbed.
       body.held = true
-      dragRef.current = { id: index, dx: event.clientX - body.x, dy: event.clientY - body.y }
-      event.preventDefault()
+      const dx = event.clientX - body.x
+      const dy = event.clientY - body.y
+      const hand = { x: event.clientX, y: event.clientY, vx: 0, vy: 0, t: performance.now() }
+      press.current = followPress(event.nativeEvent, {
+        move({ clientX, clientY }) {
+          trackPointer(hand, clientX, clientY, performance.now())
+          body.x = clientX - dx
+          body.y = clientY - dy
+          // Velocity rides along so collisions mid-drag push with the
+          // pointer's momentum, and release inherits it for free.
+          body.vx = hand.vx
+          body.vy = hand.vy
+        },
+        end() {
+          press.current = null
+          releaseBody(body, Math.random())
+          state.wake()
+        },
+      })
     }
     state.bodies.push(body)
     word.mesh.position.set(body.x, body.y, 0)
@@ -398,7 +392,7 @@ function GravityNativeApp() {
               }}
               className="gv-word"
               style={removed.has(index) ? HIDDEN_STYLE : undefined}
-              onMouseDown={(event) => handlePull(index, event)}
+              onPointerDown={(event) => handlePull(index, event)}
             >
               {word}
             </span>

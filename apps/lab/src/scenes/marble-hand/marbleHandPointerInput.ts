@@ -12,7 +12,8 @@
 // Ownership: MarbleHandApp owns the drive and the parked state; this hook
 // writes the drive from window input and owns the pointer-known flag.
 
-import { useEffect, useState, type RefObject } from 'react'
+import { useEffect, useRef, useState, type RefObject } from 'react'
+import { followPress, type FollowedPress } from '@petepetrash/munari'
 import { pressOnText } from './marbleHandPose'
 
 export interface PointerDrive {
@@ -40,6 +41,8 @@ interface PointerInput {
 /** Drives the hand from trusted window input; true once a mouse or pen position is known. */
 export function useMarbleHandPointer({ parked, drive, lastPointer, wakeOverlay }: PointerInput): boolean {
   const [pointerKnown, setPointerKnown] = useState(false)
+  const press = useRef<FollowedPress | null>(null)
+  useEffect(() => () => press.current?.cancel(), [])
   useEffect(() => {
     const track = (event: PointerEvent): boolean => {
       if (!event.isTrusted || !event.isPrimary) return false
@@ -59,12 +62,15 @@ export function useMarbleHandPointer({ parked, drive, lastPointer, wakeOverlay }
     }
     const down = (event: PointerEvent) => {
       if (!track(event)) return
+      // The last release never came, and this listener hears the new press first.
+      press.current?.cancel()
+      press.current = followPress(event, { end: release })
       drive.current.pressed = true
       drive.current.pinching = pressOnText(event.clientX, event.clientY)
       wakeOverlay.current()
     }
-    const release = (event: Event) => {
-      if (event instanceof PointerEvent && !event.isPrimary) return
+    const release = () => {
+      press.current = null
       drive.current.pressed = false
       drive.current.pinching = false
       drive.current.movedAt = performance.now()
@@ -81,15 +87,9 @@ export function useMarbleHandPointer({ parked, drive, lastPointer, wakeOverlay }
     document.addEventListener('selectionchange', selection)
     window.addEventListener('pointermove', move, { capture: true, passive: true })
     window.addEventListener('pointerdown', down, { capture: true, passive: true })
-    window.addEventListener('pointerup', release, { capture: true, passive: true })
-    window.addEventListener('pointercancel', release, { capture: true, passive: true })
-    window.addEventListener('blur', release)
     return () => {
       window.removeEventListener('pointermove', move, { capture: true })
       window.removeEventListener('pointerdown', down, { capture: true })
-      window.removeEventListener('pointerup', release, { capture: true })
-      window.removeEventListener('pointercancel', release, { capture: true })
-      window.removeEventListener('blur', release)
       document.removeEventListener('selectionchange', selection)
     }
   }, [parked, drive, lastPointer, wakeOverlay])
