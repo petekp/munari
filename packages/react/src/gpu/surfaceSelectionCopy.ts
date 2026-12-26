@@ -15,11 +15,14 @@
 //   Georgia's third-line strips over its second line, 1,732 px off native at
 //   DPR 1 (2026-12-07).
 // - A line the selection continues past ends in a column as wide as the
-//   font's space advance, which a `tab-size: 1` tab measures. A shaped space
-//   is 0.33 px narrower in 600-weight system-ui and missed 17 of 148 line
-//   ends by a device pixel. The column's part inside the block is a
-//   background layer too; the part past the block's border box, where a
-//   background is clipped, is a box in an overlay after the copy.
+//   font's space advance, which a tab measures. A shaped space is 0.33 px
+//   narrower in 600-weight system-ui and missed 17 of 148 line ends by a
+//   device pixel. Chrome rounds the advance down to 1/64 device px and a
+//   laid-out box up, which drew Georgia's second line end a device pixel out
+//   at DPR 1.5 (2026-12-25), so one tab measures 64 advances. The column's
+//   part inside the block is a background layer too; the part past the
+//   block's border box, where a background is clipped, is a box in an overlay
+//   after the copy.
 //
 // Chrome's selection matches edges rounded to device pixels from the origin
 // of the nearest box with `will-change: transform`, or of the page when there
@@ -29,8 +32,11 @@
 // that holds it, which stands in for the page. Under an ancestor translated by
 // 0.25 px, rounding from the page drew the copy's line boxes one device pixel
 // off native, 15 px at DPR 1 and 84 px at DPR 2 at 76 levels (2026-12-10).
-// Each layer is a solid SVG, because a linear-gradient dithers 178 against
-// 179. probe:selection-copy compares the result with native selection.
+// Each layer is an SVG, because a linear-gradient dithers 178 against 179.
+// Chrome paints no SVG background under half a CSS px on a side, which left
+// out every one-device-pixel strip and column above DPR 2, so each SVG is
+// larger than its box and fills only the box's share (2026-12-25).
+// probe:selection-copy compares the result with native selection.
 //
 // A copy draws the selection only where its source shows the browser's own
 // paint (`DomTextureSource.drawsBrowserPaint`). A rasterizing source draws the
@@ -219,29 +225,32 @@ function splitList(value: string): string[] {
   return out
 }
 
-const solid = (color: string) =>
-  `url("data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="1" height="1" preserveAspectRatio="none" viewBox="0 0 1 1"><rect width="1" height="1" fill="${color}"/></svg>`)}")`
+const share = (box: Box, spare: number) =>
+  `url("data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="1" height="1" preserveAspectRatio="none" viewBox="0 0 1 1"><rect width="${box.w / (box.w + spare)}" height="${box.h / (box.h + spare)}" fill="${box.color}" shape-rendering="crispEdges"/></svg>`)}")`
 
 const LAYER_VALUES = {
-  'background-image': (box: Box) => solid(box.color),
-  'background-size': (box: Box) => `${box.w}px ${box.h}px`,
+  'background-image': share,
+  'background-size': (box: Box, spare: number) => `${box.w + spare}px ${box.h + spare}px`,
   'background-position': (box: Box) => `${box.x}px ${box.y}px`,
   'background-repeat': () => 'no-repeat',
   'background-origin': () => 'border-box',
   'background-clip': () => 'border-box',
   'background-attachment': () => 'scroll',
   'background-blend-mode': () => 'normal',
-} satisfies Record<string, (box: Box) => string>
+} satisfies Record<string, (box: Box, spare: number) => string>
 
 /** Puts `boxes` on top of the block's own background layers, each list cycled to its layer count. */
 export function prependLayers(block: HTMLElement, boxes: readonly Box[], view: Window): void {
   const style = view.getComputedStyle(block)
+  const ratio = view.devicePixelRatio || 1
+  // At least one CSS px, in whole device px so the box's edges stay on them.
+  const spare = Math.ceil(ratio) / ratio
   // A block with no image keeps one `none` layer, so its colour still paints with its own clip and origin.
   const images = splitList(style.backgroundImage)
   for (const [property, value] of Object.entries(LAYER_VALUES)) {
     const theirs = splitList(style.getPropertyValue(property))
     const kept = images.map((_, i) => theirs[i % theirs.length])
-    block.style.setProperty(property, [...boxes.map(value), ...kept].join(', '))
+    block.style.setProperty(property, [...boxes.map((box) => value(box, spare)), ...kept].join(', '))
   }
 }
 
@@ -259,6 +268,10 @@ export function measureLines(fragments: readonly Fragment[], doc: Document): (re
     el.style.cssText = `font-size:0;line-height:0;vertical-align:${align}`
     return el
   }
+  const ratio = doc.defaultView?.devicePixelRatio || 1
+  // 64 advances in device px are one advance in 64ths of a device px. The
+  // 128th absorbs the box's float32 error.
+  const advance = (box: DOMRect) => Math.floor(box.width * ratio + 1 / 128) / 64 / ratio
   const undo: (() => void)[] = []
   const probes = [...fragments].reverse().map((fragment) => {
     // After a line's first character, so the markers stay on its line at a
@@ -268,7 +281,7 @@ export function measureLines(fragments: readonly Fragment[], doc: Document): (re
     const top = marker('top')
     const bottom = marker('bottom')
     const space = doc.createElement('span')
-    space.style.cssText = 'position:absolute;white-space:pre;text-indent:0;tab-size:1'
+    space.style.cssText = 'position:absolute;white-space:pre;text-indent:0;tab-size:64'
     space.textContent = '\t'
     tail.before(top, bottom)
     ;(fragment.text.parentElement ?? fragment.block).append(space)
@@ -281,7 +294,7 @@ export function measureLines(fragments: readonly Fragment[], doc: Document): (re
     })
     return { top, bottom, space }
   }).reverse()
-  const lines = probes.map(({ top, bottom, space }) => [top.getBoundingClientRect().top, bottom.getBoundingClientRect().bottom, space.getBoundingClientRect().width] as const)
+  const lines = probes.map(({ top, bottom, space }) => [top.getBoundingClientRect().top, bottom.getBoundingClientRect().bottom, advance(space.getBoundingClientRect())] as const)
   for (const step of undo.reverse()) step()
   return lines
 }
@@ -327,7 +340,7 @@ function drawLineBoxes(copy: HTMLElement, ranges: readonly Range[]): void {
       if (end > edge) {
         const box = doc.createElement('div')
         const x = Math.max(right, edge)
-        box.style.cssText = `position:absolute;left:${frame.left + x - origin.left}px;top:${frame.top + top - origin.top}px;width:${end - x}px;height:${bottom - top}px;background:${solid(color)} 0 0 / 100% 100%`
+        box.style.cssText = `position:absolute;left:${frame.left + x - origin.left}px;top:${frame.top + top - origin.top}px;width:${end - x}px;height:${bottom - top}px;background:${color}`
         overlay.append(box)
       }
     }

@@ -48,9 +48,9 @@ A document has one selection, anchored to the live nodes, and `cloneNode` copies
 
 - A CSS Custom Highlight over the same ranges paints the font box.
 - Background layers on each line's block paint the strips above and below it, because Chrome's selection covers the whole line box. Two empty inline spans measure that box. Inline-blocks were rejected, because they add a line-break opportunity.
-- A line the selection continues past ends in a column as wide as the font's space advance, measured with a tab at `tab-size: 1`. A shaped space is narrower in some fonts. The part of the column past the block's border box, where a background is clipped, is a box in an overlay.
+- A line the selection continues past ends in a column as wide as the font's space advance, rounded down to 1/64 device px as Chrome does. A `tab-size: 64` tab measures 64 of them, because a box that holds one rounds up. A shaped space is narrower in some fonts. The part of the column past the block's border box, where a background is clipped, is a box in an overlay.
 
-Edges round to device pixels from the origin of the nearest box with `will-change: transform`, or of the page, as Chrome's do. Rounding from the block or the nearest positioned ancestor drew edges one device pixel off. Each layer is a solid SVG, because a `linear-gradient` dithers.
+Edges round to device pixels from the origin of the nearest box with `will-change: transform`, or of the page, as Chrome's do. Rounding from the block or the nearest positioned ancestor drew edges one device pixel off. Each layer is an SVG, because a `linear-gradient` or `image()` dithers. Chrome 159 paints no SVG background under half a CSS px on a side, so the SVG is larger than its box and fills only the box's share.
 
 The mirror runs when a lift starts with a selection and on each content change while lifting. It took a median 2.9 ms and at most 12.5 ms (m2, Chrome 159, 2026-12-07).
 
