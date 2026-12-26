@@ -83,6 +83,7 @@ export function admitDraws(items: DrawList, hasBackdrop: boolean, bindDraw: Bind
   }
   return {
     bindings, withheld,
+    draws: (item: GpuDrawItem) => !withheld.has(item) && prepare(item),
     submitted() { for (const section of admitted) section.open() },
   }
 }
@@ -120,9 +121,12 @@ function landingOrder(items: DrawList) {
   return (a: number, b: number) => pass(a) - pass(b) || withinPass(a, b)
 }
 
-export function encodePrePasses(encoder: GPUCommandEncoder, items: DrawList, withheld?: ReadonlySet<GpuDrawItem>) {
+type Admission = Pick<ReturnType<typeof admitDraws>, 'withheld' | 'draws'>
+
+export function encodePrePasses(encoder: GPUCommandEncoder, items: DrawList, admission: Admission | null) {
+  const draws = admission?.draws ?? (() => true)
   for (const item of items) {
-    if (!withheld?.has(item)) item.prePass?.(encoder)
+    if (!admission?.withheld.has(item)) item.prePass?.(encoder, draws)
   }
 }
 

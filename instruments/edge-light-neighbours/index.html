@@ -1,0 +1,17 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>edge-light-neighbours — a card's glow beside cards on the page</title>
+    <link rel="icon" href="data:," />
+    <style>
+      body { margin: 0; background: #0b0b0c; }
+      main { position: absolute; left: 48px; top: 58px; display: grid; grid-template-columns: repeat(2, 240px); gap: 24px; }
+      .card { width: 240px; height: 150px; border-radius: var(--radius); background: #1b1b1d; }
+    </style>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="./main.tsx"></script>
+  </body>
+</html>

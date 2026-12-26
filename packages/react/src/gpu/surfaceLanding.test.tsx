@@ -286,6 +286,7 @@ it('withholds the edge light of a card with it once its reveal section retires',
   const internal = hostInternals.get(host)
   if (!internal) throw new Error('The host has no internals')
   host.renderer = asGpu<NonNullable<typeof host.renderer>>({})
+  host.canvas = document.createElement('canvas')
   sizeViewport(host)
   const section = createRevealSection(() => undefined, host)
   internal.setEngine({

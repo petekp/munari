@@ -1,6 +1,7 @@
 // Edge light glow — the light a card's edge throws on what is behind it,
 // drawn on a plane that reaches `EDGE_LOOK.outerReach` past the card's box.
-// The runtime hands it the plane from -1 to 1.
+// The runtime hands it the plane from -1 to 1, and the cards on the page that
+// the glow stops at (packages/react/src/primitives/surface/pageCardCuts.ts).
 
 import { EDGE_LOOK } from '@munari/core'
 import tgpu from 'typegpu'
@@ -8,8 +9,37 @@ import * as d from 'typegpu/data'
 import * as std from 'typegpu/std'
 
 import { defineManifestMaterial, srgbOetf, surfaceLayout } from '../author'
-import { screenNoise } from '../finishReliefAuthor'
+import { screenNoise, surfaceCardOutline } from '../finishReliefAuthor'
 import { brightestOf, EDGE_LIGHT_UNIFORMS_DEFAULT, edgeLightLayout, EdgeLightUniforms, edgeShine, LEVEL } from './edgeLightAuthor'
+
+/** One box a page card paints, in the target's pixels; y down. */
+const PageCardCut = d.struct({
+  /** Center, then half size. */
+  box: d.vec4f,
+  radii: d.vec4f,
+  /** Left, top, right, bottom of what overflow leaves visible. */
+  clip: d.vec4f,
+  /** x only. */
+  alpha: d.vec4f,
+})
+
+const glowLayout = tgpu
+  .bindGroupLayout({ u: { uniform: EdgeLightUniforms }, cuts: { storage: (count: number) => d.arrayOf(PageCardCut, count) } })
+  .$idx(3)
+
+/** The share of the glow the page cards leave at `at`. A box edge lies between pixels, so half a pixel each way is its antialiasing. */
+const leftByPageCards = tgpu.fn([d.vec2f], d.f32)((at) => {
+  'use gpu'
+  let left = d.f32(1.0)
+  for (const cut of glowLayout.$.cuts) {
+    const outline = surfaceCardOutline(at.sub(cut.box.xy), cut.box.zw, cut.radii, 0.0)
+    const pastClip = std.max(std.max(cut.clip.x - at.x, at.x - cut.clip.z), std.max(cut.clip.y - at.y, at.y - cut.clip.w))
+    const inBox = std.clamp(0.5 - outline.x, d.f32(0.0), d.f32(1.0))
+    const inClip = std.clamp(0.5 - pastClip, d.f32(0.0), d.f32(1.0))
+    left = left * (1.0 - inBox * inClip * cut.alpha.x)
+  }
+  return left
+})
 
 const vertex = tgpu.vertexFn({
   in: { position: d.location(0, d.vec3f), uv: d.location(1, d.vec2f) },
@@ -34,15 +64,17 @@ const fragment = tgpu.fragmentFn({ in: { pos: d.builtin.position, at: d.vec2f },
   const encoded = srgbOetf(light)
   const brightest = brightestOf(encoded)
   if (brightest < LEVEL * 0.25) std.discard()
-  const dither = (screenNoise(input.pos.xy) - 0.5) * LEVEL * std.smoothstep(d.f32(0.0), LEVEL * 2.0, brightest)
-  const alpha = std.clamp(brightest + dither, d.f32(0.0), d.f32(1.0))
+  const shown = brightest * leftByPageCards(input.pos.xy)
+  if (shown < LEVEL * 0.25) std.discard()
+  const dither = (screenNoise(input.pos.xy) - 0.5) * LEVEL * std.smoothstep(d.f32(0.0), LEVEL * 2.0, shown)
+  const alpha = std.clamp(shown + dither, d.f32(0.0), d.f32(1.0))
   return d.vec4f(encoded.mul(alpha / brightest), alpha)
 })
 
 export default defineManifestMaterial({
   name: 'edge-light-glow',
   doubleSided: true,
-  uniforms: { schema: EdgeLightUniforms, layout: edgeLightLayout, initial: EDGE_LIGHT_UNIFORMS_DEFAULT },
+  uniforms: { schema: EdgeLightUniforms, layout: glowLayout, initial: EDGE_LIGHT_UNIFORMS_DEFAULT },
   vertex,
   fragment,
 })

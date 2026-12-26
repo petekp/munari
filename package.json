@@ -151,6 +151,7 @@
     "probe:select-picker": "node instruments/select-picker/run.mjs",
     "probe:selection-copy": "node instruments/selection-copy/run.mjs",
     "probe:edge-light-cost": "node instruments/edge-light-cost/run.mjs",
+    "probe:edge-light-neighbours": "node instruments/edge-light-neighbours/run.mjs",
     "probe:element-surface-cost": "node instruments/element-surface-cost/run.mjs",
     "probe:ride-glyph": "node instruments/ride-glyph/run.mjs",
     "probe:resize-sharpness": "node instruments/resize-sharpness/run.mjs",

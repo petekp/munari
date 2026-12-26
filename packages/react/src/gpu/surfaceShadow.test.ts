@@ -267,19 +267,19 @@ it("redraws a bent card's shadow mask only after its light or positions change",
       return prePass
     })
     expect(maskPass()).toBeDefined()
-    first(encoder)
+    first(encoder, () => true)
     expect(maskPass()).toBeUndefined()
 
     const moved = { ...state, light: [-160, 108, 400] as const }
     const relit = maskPass(moved)
     expect(relit).toBeDefined()
-    relit?.(encoder)
+    relit?.(encoder, () => true)
     expect(maskPass(moved)).toBeUndefined()
 
     bend(10)
     const rebent = maskPass(moved)
     expect(rebent).toBeDefined()
-    rebent?.(encoder)
+    rebent?.(encoder, () => true)
     expect(maskPass(moved)).toBeUndefined()
   } finally {
     shadow.dispose()

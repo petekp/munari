@@ -40,10 +40,22 @@ The root entry does not follow a change the app's code makes while the card is i
 The card's own draw does not change, so its face keeps its shade.
 
 - The outer glow draws under every card of its card's render order. It lights the ground and other glows. On a neighbor's face it would cost the text contrast. It reaches 96 px past the box and fades to nothing before that, so it has no straight limit.
+  A neighbor still on the page lies under the canvas, so no draw order keeps the glow off its face. Until 2026-12-25 the glow lit that face, and left it in one frame when the neighbor lifted: from 40.5 to 27 of 255, 8 px in from a 14 px corner. The landing brought it back in one frame (three.js and `/gpu`, the M2). Now the glow stops at the outline of every card on the page that would cover it in the scene.
   The glow draws half an order before its card, and on three.js in the card's own pass, opaque or translucent. So what lies behind the cards needs a `renderOrder` at least 1 lower than theirs, or it can cover the glow. Drawing the glow later would show it over such a ground, but also on the face of a neighbor.
 - The line and the inner glow draw over the card, on the card's own geometry.
 
 Both use a screen blend, so they only brighten what the canvas holds. Over an empty canvas they lie on the page as a translucent color. A colored light there can lower the page's other channels, so the look suits dark pages.
+
+### Where the glow stops
+
+Every Surface adds its page copy to one shared list, `packages/react/src/lib/pageCards.ts`. A page without `edgeLight` does nothing else for it. When a glow is about to draw, `pageCardCuts.ts` reads what each card on the list paints, and the glow's shader draws nothing there.
+
+- A card is what it paints. The read starts at the Surface's element and goes in to the first opaque box of each branch, with its rounded corners, its opacity and any `overflow` around it. So a page slot wider than its card leaves the ground beside the card lit.
+- A card is not cut once the scene shows it, or on the frame that lifts it, because its own draw covers the glow from then on.
+- A card that contains the lit one is its ground, and stays lit. So does a card whose `renderOrder` puts it under the lit one.
+- While a glow shows, a change to what a card paints on the page draws the canvas before the browser's next paint, so a card that scrolls or restyles never shows the old cut. This covers its box, its opacity, background and corners, and the overflow around it, whether an attribute, a hover, a stylesheet that loads or an animation changed them. A rule that a script edits inside a loaded stylesheet shows at the canvas's next draw.
+
+Two other designs were rejected. A slower change of the glow on the face still shows a change. A second glow drawn above the lifted card would cost the text contrast there, which the glow is kept off a neighbor's face for.
 
 ### The lift and the landing
 
@@ -59,21 +71,39 @@ The code loads the first time a Surface on a lit canvas has an `edgeLight`, and 
 
 Measured on one Mac (the M2) in headless Chrome 159, at a device scale of 2, by `probe:edge-light-cost`.
 
-| Four lit cards add | three.js | `/gpu` |
+| The light adds | three.js | `/gpu` |
 |---|---|---|
-| Render-pass time on the GPU, each frame | 0.80 ms (0.57 without the light) | 0.77 ms (0.33 without) |
-| Main thread, each frame | 0.4 ms | about 0.1 ms |
-| From the request to lift until all four show | 61 ms, 95 % interval 54 to 68 (97 without) | under 2 ms (69 without) |
-| From navigation until cards that start in the scene show | 58 ms, 95 % interval 53 to 64 (575 without) | under 12 ms (130 without) |
-| Longest gap between animation frames in the 500 ms after the request to lift | 13 ms, 95 % interval 7 to 18 (36 without) | under 3 ms (24 without) |
+| Four cards in the scene: render-pass time on the GPU, each frame | 0.87 ms (0.53 without the light) | 0.99 ms (0.24 without) |
+| Four cards in the scene: main thread, each frame | 0.5 ms | 0.4 ms |
+| Two in the scene beside two on the page: render-pass time, each frame | 0.71 ms (0.52 without) | 0.57 ms (0.21 without) |
+| Two in the scene beside two on the page: main thread, each frame | 0.7 ms | 0.6 ms |
+| From the request to lift until all four show | 60 ms, 95 % interval 51 to 69 (86 without) | under 3 ms (68 without) |
+| From navigation until cards that start in the scene show | 63 ms, 95 % interval 58 to 69 (568 without) | under 7 ms (134 without) |
+| Longest gap between animation frames in the 500 ms after the request to lift | 21 ms, 95 % interval 11 to 31 (30 without) | under 3 ms (24 without) |
 
-"Under" bounds the average added time, not every lift. It is the upper end of the 95 % interval, rounded up. The page shows the cards while a lift waits, and the light then fades in over 180 ms. The frame rows are means over three page loads, too few to say how much they vary from load to load. The `/gpu` main-thread cost is not established and could be zero. The render-pass row leaves out copies, compositing and the GPU process's own CPU time. Its clock was not recorded and probably runs slow under so light a load, which would raise those times. The gap row misses stalls inside the GPU process. The first-frame rows leave out the time to download the light's code, and shaders that macOS kept from an earlier run may lower them.
+"Under" bounds the average added time, not every lift. It is the upper end of the 95 % interval, rounded up. The page shows the cards while a lift waits, and the light then fades in over 180 ms. The frame rows are means over twelve page loads, too few to say how much they vary from load to load. The first-frame rows come from one run of ten pairs. The render-pass rows leave out copies, compositing and the GPU process's own CPU time. The GPU's clock was not recorded and probably runs slow under so light a load, which would raise those times. The gap row misses stalls inside the GPU process. The first-frame rows leave out the time to download the light's code, and shaders that macOS kept from an earlier run may lower them.
 
-A Surface without `edgeLight` adds no draw and loads none of the light's code.
+Part of the frame cost is for stopping the glow at the cards on the page. Runs of the commit before that rule alternated with these, and the difference is what the rule adds to a frame:
+
+| The rule adds | three.js | `/gpu` |
+|---|---|---|
+| Four cards in the scene: main thread | about 0.3 ms | about 0.2 ms |
+| Four cards in the scene: render-pass time | under 0.1 ms | about 0.2 ms |
+| Two in the scene beside two on the page: main thread | about 0.4 ms | about 0.4 ms |
+| Two in the scene beside two on the page: render-pass time | about 0.3 ms | about 0.2 ms |
+
+A canvas at rest draws nothing. It only compares the styles of the page cards, when an event or a DOM change could have altered them. With two cards on the page there are two glows, not four, so those rows do not compare with the four-card ones.
+
+A Surface without `edgeLight` adds no draw and loads none of the light's code. It only adds its page copy to the shared list, once, when it mounts. That list is about 0.3 kB of the code a three.js page loads first, and 0.1 kB on `/gpu` (gzip). A page that loads `SurfaceCanvas` later loads 1.0 kB more first, mostly because its bundler splits shared code into more files.
 
 ### Limits
 
-- The glow of a card in the scene also falls on a neighbor that is still on the page, because the canvas is above the page. When that neighbor lifts, the glow disappears from its face in one frame. At the landing it appears again in one frame.
+- The glow still falls on a plain HTML card, because Munari only knows about Surfaces.
+- The glow stops at the outline of a page card even where something else on the page lies over that card, such as an open menu.
+- A page card that paints no background, such as bare text, is not cut. A translucent one keeps the part of the glow that its background lets through. A CSS `box-shadow` around a card is not cut either.
+- A background image, a picture or a canvas counts as filling its box. A rotated card is cut to its bounding box, an oval corner is treated as a round one, and the rounded corners of an `overflow` clip, `clip-path` and masks are ignored.
+- A page card that lifts into another canvas is always cut, though the scene there may not cover the glow.
+- On three.js, the `renderOrder` of a Group around a `Surface.Mesh` is not counted when its page copy is compared with a glow.
 - A bent card, or one with its own geometry, has the line and the inner glow and no outer glow. A flat card that starts to bend loses its outer glow in one frame, and gets it back in one frame when it is flat again.
 - three.js draws every opaque object before the translucent ones, whatever their `renderOrder`. So a translucent object behind an `alpha="opaque"` mesh always covers its outer glow.
 - On three.js, a key that follows the pointer starts to listen when the first finish or edge light on the canvas mounts. A light turned on later stands at the key's rest position until the pointer next moves.
@@ -82,4 +112,4 @@ A Surface without `edgeLight` adds no draw and loads none of the light's code.
 - On `/gpu`, a material that moves its vertices and exposes no vertex stage gets no edge light.
 - On a demand canvas, each move of the key draws a frame.
 
-`edgeLightLaw.test.ts`, `surfaceEdgeLightDraw.test.ts` and `finishManifestsWeld.test.ts` check the rules. `probe:edge-light-cost` measures the cost. No automated check covers the look.
+`edgeLightLaw.test.ts`, `surfaceEdgeLightDraw.test.ts`, `pageCardCuts.test.ts`, `surfacePadDraw.test.ts` and `finishManifestsWeld.test.ts` check the rules. `probe:edge-light-neighbours` checks every page frame of a lift and a landing beside a glow. `probe:edge-light-cost` measures the cost. No automated check covers the look.

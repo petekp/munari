@@ -1,6 +1,9 @@
+// @vitest-environment happy-dom
+
 import { expect, it, vi } from 'vitest'
 import type { SurfaceVertexStage } from './gpuDrawTypes'
 import { asGpu, stubRenderer } from './gpuTestDoubles'
+import { getOrCreateGpuHost } from './host'
 import { mat4Identity } from './math'
 import { createSurfaceEdgeLight, type EdgeLightFrame, type SurfaceEdgeLightDraw } from './surfaceEdgeLightDraw'
 import type { GpuDrawItem, GpuGeometry, GpuMaterial } from './webgpu'
@@ -18,6 +21,11 @@ function frameOf(material: GpuMaterial, deformed = false): EdgeLightFrame {
     cameraZ: 1000,
     worldToCard: mat4Identity(),
     body: null,
+    owner: 'lit',
+    element: null,
+    canvas: document.createElement('canvas'),
+    viewport: getOrCreateGpuHost('edge-light-test').viewport,
+    items: [],
   }
 }
 
@@ -28,7 +36,7 @@ function drawsOnceLit(light: SurfaceEdgeLightDraw, frame: EdgeLightFrame) {
 }
 
 async function edgeLightFor(material: GpuMaterial) {
-  const light = createSurfaceEdgeLight(stubRenderer().renderer, () => {})
+  const light = createSurfaceEdgeLight(stubRenderer().renderer, () => {}, () => {})
   await vi.waitFor(() => expect(light.drawsWith(material)).toBeDefined())
   return light
 }

@@ -247,6 +247,10 @@ Give whatever the canvas draws behind the cards a `renderOrder` at least 1 lower
 or it can cover their outer glow. On three.js, a translucent object behind an
 `alpha="opaque"` mesh always covers it.
 
+The glow stops at the outline of any other Surface still on the page, so that card looks the
+same when it lifts. It still falls on plain HTML cards. Where a menu lies over a Surface on the
+page, the glow stops at the Surface's outline under the menu too.
+
 ## Animate the scene
 
 The canvas draws only when something asks for a frame, so an idle page costs no

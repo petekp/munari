@@ -12,6 +12,8 @@ import { use, useEffect, useLayoutEffect, useRef } from 'react'
 import { setSurfaceHeld } from '@munari/core'
 import type { SurfaceStore } from './surfaceHandleTypes'
 import { SurfacePartContext, SurfaceRootContext } from './surfaceContext'
+import { joinPageCards } from '../../lib/pageCards'
+import { partCovers } from './surfacePadDraw'
 import { boxInHostSpace, markerSpace } from './surfaceHostSpace'
 import { usePageSlotDeviceGrid } from './surfacePageSlotDeviceGrid'
 
@@ -62,7 +64,8 @@ export function PageBinding({holdRef,page,box,marker,layout,inScene,pageContent}
   // handles in the scene, left its page hidden after the new store handed it
   // back, and a field focused through the switch lost focus on its return
   // (probe:api-regressions focus, M2, 2026-12-13).
-  const store=root.store
+  const store=root.store,host=root.host,partId=part.id
+  useLayoutEffect(()=>joinPageCards({element:page,owner:store,canvas:()=>host?.runtime?.canvas??null,covers:glowOrder=>partCovers(store,partId,glowOrder)}),[page,store,host,partId])
   useLayoutEffect(()=>()=>setSurfaceHeld(page,box,store,false),[page,box,store])
   useEffect(()=>{
     const apply=()=>{

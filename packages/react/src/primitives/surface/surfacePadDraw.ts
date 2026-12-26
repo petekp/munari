@@ -41,7 +41,7 @@ export function drawsPad({ alpha, flat, radius }: SurfacePadDrawer, chrome: Surf
   return !cutsCorners(radius, radius === 'auto' ? chrome.radii : [radius].flat(), chrome, alpha)
 }
 
-const declared = new Set<{ store: SurfaceStore; part: SurfacePartId; drawer: SurfacePadDrawer }>()
+const declared = new Set<{ store: SurfaceStore; part: SurfacePartId; drawer: SurfacePadDrawer; renderOrder: () => number }>()
 const listeners = new Set<{ store: SurfaceStore; changed: () => void }>()
 const announce = (store: SurfaceStore) => {
   for (const listener of listeners) if (listener.store === store) listener.changed()
@@ -56,17 +56,18 @@ export function useSurfacePadDrawer(store: SurfaceStore, part: SurfacePartId, ac
   const { alpha = 'source', geometry, radius = 'auto' } = props
   const flat = geometry === undefined
   const radiusRef = useLatest(radius)
+  const renderOrder = useLatest(props.renderOrder ?? 0)
   const corners = String(radius)
   useLayoutEffect(() => {
     if (!active) return
-    const entry = { store, part, drawer: { alpha, flat, radius: radiusRef.current } }
+    const entry = { store, part, drawer: { alpha, flat, radius: radiusRef.current }, renderOrder: () => renderOrder.current }
     declared.add(entry)
     announce(store)
     return () => {
       declared.delete(entry)
       announce(store)
     }
-  }, [store, part, active, alpha, flat, corners, radiusRef])
+  }, [store, part, active, alpha, flat, corners, radiusRef, renderOrder])
 }
 
 /** Does a presenter with this draw draw a pad, given `chrome` as measured? */
@@ -78,6 +79,14 @@ export function padMeshDrawn(drawer: SurfacePadDrawer, chrome: SurfaceChrome | n
 export function partPresented(store: SurfaceStore, part: SurfacePartId): boolean {
   for (const entry of declared) if (entry.store === store && entry.part === part) return true
   return false
+}
+
+/** Does a presenter of this part cover a glow drawn under the cards of `glowOrder`? An opaque one covers any, through the depth it writes. */
+export function partCovers(store: SurfaceStore, part: SurfacePartId, glowOrder: number): boolean {
+  for (const entry of declared) {
+    if (entry.store === store && entry.part === part && (entry.drawer.alpha === 'opaque' || entry.renderOrder() >= glowOrder)) return true
+  }
+  return !partPresented(store, part) && glowOrder <= 0
 }
 
 export function partDrawsPad(store: SurfaceStore, part: SurfacePartId, chrome: SurfaceChrome): boolean {

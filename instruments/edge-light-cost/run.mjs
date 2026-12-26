@@ -10,7 +10,8 @@
 // and the GPU time of every render pass (passTimer.mjs). The canvas draws every
 // frame in both, so the difference is the light's own work. On a demand canvas
 // the light also asks for a frame each time the key moves, and cards without it
-// ask for none.
+// ask for none. A second set of loads keeps two of the cards on the page, where
+// the glow of the other two reads the page and stops at them (pageCardCuts.ts).
 //
 // First frame: each load is a new browser with a new profile. `mount`
 // is the time from navigation until all four cards show in the scene, for cards
@@ -51,9 +52,10 @@ const FRAMES = 120
 const STALL_WINDOW_MS = 500
 const RENDERERS = ['three', 'gpu']
 // Where to look for the light with the key over the meeting point, and the encoded level that tells it is on:
-// the glow on the ground of 11 there, and the line on the first card's right side, whose face is 27.
+// the glow on the ground of 11 there, which two cards light to 25 and four to more, and the line on the
+// first card's right side, whose face is 27.
 const LIT_PLACES = [
-  { name: 'the outer glow', clip: { x: 598, y: 428, width: 4, height: 4 }, level: 25 },
+  { name: 'the outer glow', clip: { x: 598, y: 428, width: 4, height: 4 }, level: 18 },
   { name: 'the line', clip: { x: 582, y: 385, width: 2, height: 10 }, level: 60 },
 ]
 const LIGHT_TIMEOUT_MS = 5000
@@ -135,13 +137,13 @@ async function measureBlock(page, cdp, isLit) {
   return { taskMs: (taskAfter - taskBefore) * 1000 / frames, gpuMs: (gpuAfter.passMs - gpuBefore.passMs) / frames }
 }
 
-async function frameCost(renderer) {
+async function frameCost(renderer, stay) {
   const lit = []
   const plain = []
   for (let load = 0; load < LOADS; load++) {
     const browser = await launch()
     try {
-      const { page, errors } = await open(browser, { renderer }, installPassTimer)
+      const { page, errors } = await open(browser, { renderer, stay }, installPassTimer)
       await waitFor(page, () => window.edgeLightCost?.allInScene())
       const cdp = await page.createCDPSession()
       await cdp.send('Performance.enable')
@@ -204,10 +206,12 @@ const report = (label, lit, plain, unit) => {
 
 try {
   for (const renderer of RENDERERS) {
-    const { lit, plain } = await frameCost(renderer)
-    console.log(`${renderer}: a frame of four cards, ${lit.length} pairs of ${FRAMES} frames`)
-    report('main thread', lit.map((block) => block.taskMs), plain.map((block) => block.taskMs), 'ms')
-    report('GPU render passes', lit.map((block) => block.gpuMs), plain.map((block) => block.gpuMs), 'ms')
+    for (const stay of [0, 2]) {
+      const { lit, plain } = await frameCost(renderer, stay)
+      console.log(`${renderer}: a frame of ${stay ? 'two cards beside two on the page' : 'four cards'}, ${lit.length} pairs of ${FRAMES} frames`)
+      report('main thread', lit.map((block) => block.taskMs), plain.map((block) => block.taskMs), 'ms')
+      report('GPU render passes', lit.map((block) => block.gpuMs), plain.map((block) => block.gpuMs), 'ms')
+    }
     for (const start of ['scene', 'page']) {
       const starts = { lit: [], plain: [] }
       for (let load = 0; load < STARTS; load++) {

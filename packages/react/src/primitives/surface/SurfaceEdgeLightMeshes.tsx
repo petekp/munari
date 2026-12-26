@@ -2,195 +2,38 @@
 // outline, in the three.js scene: a bright line on it, a glow just inside it
 // and a glow on what is behind it.
 //
-// The law: every point is lit as the nearest point of the outline is, so the
-// light turns a corner with the outline. Round a corner the answer mixes the
-// two sides that meet there, each with its own fixed direction, by the
-// squares of the outward direction, which sum to 1 and turn smoothly along
-// the arc. Lit by the arc's own direction instead, one point of it faces the
-// light and draws a ray. Lit by its own position, a point outside the corner
-// falls out of both sides' light, and four cards that meet show a dark cross.
-//
-// The light is two draws beside the content's own, so it is the same over the
+// The law: the light is two draws beside the content's own, so it is the same over the
 // page's look, a finish and a developer's own material, and the face under it
 // keeps its shade. The outer glow draws before every card of its card's
 // render order, so it lights the ground and never a neighbour's face, where
-// it would cost the text contrast. The line and the inner glow draw over the
-// content, on its geometry.
-//
-// Both blend encoded color as a screen: they brighten what the canvas holds,
-// and their alpha is their brightest channel, so over an empty canvas they
-// stay valid premultiplied color on the page. Light adds in linear light,
-// which no blend of encoded color does, so the line screens by the share that
-// takes the captured color to where the linear sum would. A material that
-// draws another color under it gets the same share.
+// it would cost the text contrast. It stops at the face of a neighbour that is
+// still on the page too, which the canvas lies above (pageCardCuts.ts). The
+// line and the inner glow draw over the content, on its geometry.
 //
 // Ownership: edgeLightLoader.tsx loads this module on demand and hands it
-// what the canvas's eager code owns; `@munari/core` owns the look, which the
-// /gpu shaders (packages/cli/src/edgeLight/) read too; edgeLightLaw.ts the
-// fade; cardOutline.ts the outline; keyLightPlacement.ts where the key stands.
+// what the canvas's eager code owns; edgeLightMaterials.ts owns the shaders;
+// edgeLightLaw.ts the fade; keyLightPlacement.ts where the key stands.
 
 import { useEffect, useLayoutEffect, useMemo, useState } from 'react'
 import { useFrame, useThree } from '@react-three/fiber'
 import * as THREE from 'three'
-import { MeshBasicNodeMaterial, type Node, type UniformNode } from 'three/webgpu'
-import { Discard, exp, float, Fn, max, min, positionLocal, select, sign, smoothstep, texture as textureNode, uniform, uv, vec2, vec3, vec4 } from 'three/tsl'
+import type { MeshBasicNodeMaterial } from 'three/webgpu'
 
-import { EDGE_LOOK } from '@munari/core'
 import { isDevelopmentRuntime } from '../../lib/developmentRuntime'
 import { hexToLinearRgb } from '../../lib/linearColor'
-import { decodeSurfaceColor, encodedOutput, encodeSurfaceColor } from '../../lib/surfaceOutput'
-import { surfaceRadiusMask } from '../../lib/surfaceRadius'
 import { useLatest } from '../useLatest'
-import { cardOutline } from './cardOutline'
-import { screenNoise } from './screenNoise'
 import { createEdgeFade, edgeLightValues, type SurfaceEdgeLight } from './edgeLightLaw'
+import { createEdgeLightUniforms, createFaceMaterial, createGlowMaterial } from './edgeLightMaterials'
+import type { PageCutSources } from './edgeLightPageCuts'
 import { keyOf, placeKeyLight } from './keyLightPlacement'
 import type { SurfaceMaterialValue } from './surfaceContext'
 import type { useSurfaceCompiled } from './surfaceCompiled'
 import type { createSurfaceFrameChannel, SurfaceRenderFrame } from './surfaceFrame'
 import { attachSurfaceLight, isSurfaceLight, KEY_COLOR, type KeyLight, type SurfaceLight } from './surfaceLight'
 
-// One 8-bit level: what a dither has to spread to hide a slow glow's bands.
-const LEVEL = 1 / 255
-
-// ── the light ──────────────────────────────────────────────────────────
-
-function createUniforms() {
-  return {
-    /** The key over the card, CSS px from its center, y down. */
-    light: uniform(new THREE.Vector2()),
-    /** The key's `brightness`. */
-    power: uniform(0),
-    /** Linear light. */
-    color: uniform(new THREE.Color(0, 0, 0)),
-    line: uniform(0),
-    outerGlow: uniform(0),
-    innerGlow: uniform(0),
-    highlightLength: uniform(1),
-  }
-}
-type EdgeLightUniforms = ReturnType<typeof createUniforms>
-
-function edgeShine(at: Node<'vec2'>, half: Node<'vec2'>, radii: Node<'vec4'>, key: EdgeLightUniforms) {
-  const drawn = cardOutline(at, half, radii, float(0))
-  /** The outline with no corner sharper than the mix's. */
-  const soft = cardOutline(at, half, radii, min(float(EDGE_LOOK.leastMixRadius), min(half.x, half.y)))
-  const toOutline = select(drawn.distance.lessThan(0), soft.outward.mul(soft.distance), drawn.outward.mul(drawn.distance))
-  const toward = key.light.sub(at.sub(toOutline)).toVar()
-  const image = (along: Node<'float'>, across: Node<'float'>, facing: Node<'float'>) => {
-    const a = along.div(max(key.highlightLength.mul(0.5), float(1)))
-    const b = across.div(EDGE_LOOK.highlightReach)
-    return exp(a.mul(a).negate()).div(b.mul(b).add(1)).mul(facing.mul(0.3).add(0.7))
-  }
-  const upright = image(toward.y, toward.x, sign(soft.outward.x).mul(EDGE_LOOK.leanX)).mul(soft.outward.x.mul(soft.outward.x))
-  const level = image(toward.x, toward.y, sign(soft.outward.y).mul(EDGE_LOOK.leanY)).mul(soft.outward.y.mul(soft.outward.y))
-  const direct = key.light.sub(at)
-  const wash = float(1).div(direct.dot(direct).div(EDGE_LOOK.washReach * EDGE_LOOK.washReach).add(1))
-  return {
-    distance: drawn.distance,
-    softDistance: soft.distance,
-    /** The key's own image in the edge. */
-    highlight: upright.add(level).mul(key.power).toVar(),
-    /** The key's soft fall over the whole edge. */
-    wash: wash.mul(key.power),
-  }
-}
-
-/** The line and the inner glow, linear light. */
-function lightOnFace(at: Node<'vec2'>, half: Node<'vec2'>, radii: Node<'vec4'>, key: EdgeLightUniforms): Node<'vec3'> {
-  const { distance, softDistance, highlight, wash } = edgeShine(at, half, radii, key)
-  const onLine = float(1).sub(smoothstep(EDGE_LOOK.lineSolid, EDGE_LOOK.lineFaded, distance.add(EDGE_LOOK.lineInset).abs()))
-  const line = onLine.mul(wash.mul(EDGE_LOOK.lineWash).add(highlight.mul(EDGE_LOOK.lineHighlight)).add(key.power.mul(EDGE_LOOK.lineFloor))).mul(key.line)
-  const inside = exp(softDistance.min(0).div(EDGE_LOOK.innerFall)).mul(smoothstep(-EDGE_LOOK.leastMixRadius, -EDGE_LOOK.innerFall, softDistance))
-  return key.color.mul(line.add(inside.mul(highlight).mul(EDGE_LOOK.innerStrength).mul(key.innerGlow)))
-}
-
-// ── the two materials ──────────────────────────────────────────────────
-
-interface EdgeMaterial {
-  readonly material: MeshBasicNodeMaterial
-  /** The content's opacity in a pass it draws color in, 0 in any other. */
-  readonly shown: UniformNode<'float', number>
-}
-
-/** `depthSide` is 1 to stand toward the camera from the coplanar content and -1 to stand behind it. */
-function screenMaterial(depthSide: 1 | -1, reversedDepth: boolean): MeshBasicNodeMaterial {
-  // A reversed depth buffer, where nearer is larger, needs the opposite sign
-  // (surfacePadMaterial.ts).
-  const offset = reversedDepth ? depthSide : -depthSide
-  const material = new MeshBasicNodeMaterial({
-    transparent: true,
-    depthWrite: false,
-    blending: THREE.CustomBlending,
-    blendSrc: THREE.OneFactor,
-    blendDst: THREE.OneMinusSrcColorFactor,
-    blendSrcAlpha: THREE.OneFactor,
-    blendDstAlpha: THREE.OneMinusSrcAlphaFactor,
-    polygonOffset: true,
-    polygonOffsetFactor: offset,
-    polygonOffsetUnits: offset,
-  })
-  // An override pass's material would draw the whole plane as solid geometry.
-  material.allowOverride = false
-  return material
-}
-
-function createGlowMaterial(size: Node<'vec2'>, radii: Node<'vec4'>, key: EdgeLightUniforms, reversedDepth: boolean): EdgeMaterial {
-  const shown = uniform(0)
-  const material = screenMaterial(-1, reversedDepth)
-  const grown = size.add(EDGE_LOOK.outerReach * 2)
-  material.positionNode = vec3(positionLocal.xy.mul(grown.div(size)), positionLocal.z)
-  const plane = uv().sub(0.5).mul(grown)
-  const at = vec2(plane.x, plane.y.negate())
-  material.outputNode = Fn(() => {
-    const { distance, highlight } = edgeShine(at, size.mul(0.5), radii, key)
-    const away = max(distance, float(0))
-    const falloff = exp(away.div(-EDGE_LOOK.outerNearFall)).mul(EDGE_LOOK.outerNear).add(exp(away.div(-EDGE_LOOK.outerFarFall)).mul(EDGE_LOOK.outerFar))
-    const ends = float(1).sub(smoothstep(EDGE_LOOK.outerFadeFrom, EDGE_LOOK.outerReach, away)).mul(smoothstep(-1.5, -0.5, distance))
-    const light = key.color.mul(highlight.mul(highlight).mul(falloff).mul(ends).mul(key.outerGlow).mul(shown)).saturate()
-    const encoded = encodeSurfaceColor(vec4(light, 1)).rgb
-    const brightest = max(encoded.r, max(encoded.g, encoded.b)).toVar()
-    Discard(brightest.lessThan(LEVEL / 4))
-    const dither = screenNoise().sub(0.5).mul(LEVEL).mul(smoothstep(0, LEVEL * 2, brightest))
-    const alpha = brightest.add(dither).clamp(0, 1)
-    return encodedOutput(vec4(encoded.mul(alpha.div(brightest)), alpha))
-  })()
-  return { material, shown }
-}
-
-interface FaceMaterial extends EdgeMaterial {
-  /** Sample `capture`, which a resize replaces. */
-  show(capture: THREE.Texture): void
-  /** The color the content draws where the capture is clear. */
-  readonly body: UniformNode<'color', THREE.Color>
-}
-
-function createFaceMaterial(capture: THREE.Texture, size: Node<'vec2'>, radii: Node<'vec4'>, key: EdgeLightUniforms, reversedDepth: boolean): FaceMaterial {
-  const shown = uniform(0)
-  const body = uniform(new THREE.Color(0, 0, 0))
-  const map = textureNode(capture)
-  const material = screenMaterial(1, reversedDepth)
-  const box = uv()
-  const at = vec2(box.x.sub(0.5), float(0.5).sub(box.y)).mul(size)
-  material.outputNode = Fn(() => {
-    // Before the discard, which would leave the mask's derivatives undefined.
-    const mask = surfaceRadiusMask(box, size, radii).toVar()
-    // SAFETY: a texture sample is a vec4; three's types return a bare Node.
-    const sample = (map.sample(box) as Node<'vec4'>).toVar()
-    const light = lightOnFace(at, size.mul(0.5), radii, key).toVar()
-    const under = sample.rgb.add(encodeSurfaceColor(vec4(body, 1)).rgb.mul(sample.a.oneMinus())).min(1).toVar()
-    const lit = encodeSurfaceColor(vec4(decodeSurfaceColor(vec4(under, 1)).rgb.add(light).min(1), 1)).rgb
-    const share = lit.sub(under).div(under.oneMinus().max(LEVEL)).clamp(0, 1).mul(mask).mul(shown).toVar()
-    const brightest = max(share.r, max(share.g, share.b)).toVar()
-    Discard(brightest.lessThan(LEVEL / 4))
-    return encodedOutput(vec4(share, brightest))
-  })()
-  return { material, shown, body, show(next) { map.value = next } }
-}
-
 // ── the meshes ─────────────────────────────────────────────────────────
 
-export interface EdgeLightSources {
+export interface EdgeLightSources extends PageCutSources {
   readonly edgeLight: SurfaceEdgeLight
   /** The canvas's key light. */
   readonly canvasKey: SurfaceLight | KeyLight
@@ -205,8 +48,9 @@ export interface EdgeLightSources {
   /** Whether the content's draw in the canvas draw now running writes color. */
   readonly drawsColor: () => boolean
   readonly holdLanding: (busy: () => boolean) => () => void
-  readonly frames: ReturnType<typeof createSurfaceFrameChannel>
+  /** Asks the canvas for a frame. */
   readonly invalidate: () => void
+  readonly frames: ReturnType<typeof createSurfaceFrameChannel>
   readonly useCompiled: typeof useSurfaceCompiled
 }
 
@@ -255,16 +99,22 @@ function writeKeyOnCard(target: THREE.Vector2, key: THREE.Vector3, mesh: THREE.M
 
 /** The edge light of the `Surface.Mesh` this mounts in. */
 export function EdgeLight(sources: EdgeLightSources) {
-  const { canvasKey, slot, capture, body, custom, flat, drawsColor, holdLanding, frames, invalidate, useCompiled } = sources
+  const { canvasKey, slot, capture, body, custom, flat, drawsColor, holdLanding, frames, landing, host, invalidate, redraw, release, useCompiled } = sources
   const { size, radii, holdDraw } = slot
   const reversedDepth = useThree(({ gl }) => 'reversedDepthBuffer' in gl && gl.reversedDepthBuffer === true)
-  const [uniforms] = useState(createUniforms)
+  const [uniforms] = useState(createEdgeLightUniforms)
   const [fade] = useState(createEdgeFade)
   const [firstCapture] = useState(capture)
   const face = useMemo(() => createFaceMaterial(firstCapture, size, radii, uniforms, reversedDepth), [firstCapture, size, radii, uniforms, reversedDepth])
-  const glow = useMemo(() => (flat ? createGlowMaterial(size, radii, uniforms, reversedDepth) : null), [flat, size, radii, uniforms, reversedDepth])
+  const glow = useMemo(
+    () => (flat ? createGlowMaterial(size, radii, uniforms, reversedDepth, { landing, host, redraw, release }) : null),
+    [flat, size, radii, uniforms, reversedDepth, landing, host, redraw, release],
+  )
   useEffect(() => () => face.material.dispose(), [face])
-  useEffect(() => () => glow?.material.dispose(), [glow])
+  useEffect(() => () => {
+    glow?.material.dispose()
+    glow?.pageCuts.dispose()
+  }, [glow])
   useLayoutEffect(() => face.show(capture), [face, capture])
   useLayoutEffect(() => void face.body.value.set(body ?? '#000000'), [face, body])
 
@@ -292,6 +142,7 @@ export function EdgeLight(sources: EdgeLightSources) {
     const values = edgeLightValues(edgeLight.current, share)
     uniforms.line.value = values.line
     uniforms.outerGlow.value = values.outerGlow
+    if (values.outerGlow <= 0) glow?.pageCuts.rest()
     uniforms.innerGlow.value = values.innerGlow
     uniforms.highlightLength.value = values.highlightLength
     uniforms.power.value = key.brightness ?? 1
@@ -304,6 +155,14 @@ export function EdgeLight(sources: EdgeLightSources) {
 
   // New values, and pipelines just built, draw a frame under them.
   useEffect(() => invalidate(), [invalidate, sources.edgeLight, canvasKey, compiled])
+
+  const canvasCamera = useThree((state) => state.camera)
+  const cutGlow = useLatest((glowMesh: THREE.Mesh, content: THREE.Object3D | null, renderer: THREE.WebGLRenderer, camera: THREE.Camera) => {
+    if (!glow || !(content instanceof THREE.Mesh)) return
+    const isOn = glow.shown.value > 0 && uniforms.outerGlow.value > 0
+    if (isOn && camera === canvasCamera) glow.pageCuts.update({ renderer, camera, glow: glowMesh, content, size: size.value })
+    else glow.pageCuts.clear()
+  })
 
   // ── the two draws, placed ──
   // Not a Group: three sorts by the nearest Group's render order first, and
@@ -320,7 +179,10 @@ export function EdgeLight(sources: EdgeLightSources) {
       mesh.visible = false
       // The glow reaches past the bounds three culls by, and shows while its card is out of view.
       mesh.frustumCulled = drawn === face
-      mesh.onBeforeRender = () => { drawn.shown.value = contentStrength(content, drawsColor) }
+      mesh.onBeforeRender = (renderer, _scene, camera) => {
+        drawn.shown.value = contentStrength(content, drawsColor)
+        if (drawn === glow) cutGlow.current(mesh, content, renderer, camera)
+      }
       anchor.add(mesh)
       if (drawn === face) setFaceMesh(mesh)
       else setGlowMesh(mesh)
@@ -330,7 +192,7 @@ export function EdgeLight(sources: EdgeLightSources) {
       }
     })
     return () => release.forEach((undo) => undo())
-  }, [anchor, face, glow, drawsColor])
+  }, [anchor, face, glow, drawsColor, cutGlow])
 
   const follow = () => {
     const content = anchor?.parent

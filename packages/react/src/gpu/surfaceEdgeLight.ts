@@ -35,7 +35,7 @@ export function syncEdgeLight<T>(surface: SurfaceRuntime<T>, wake: () => void): 
     if (edgeLight) hostInternals.get(host)?.deferDispose(() => edgeLight.dispose())
     return
   }
-  if (!gpu.edgeLight && host.lighting !== 'none') gpu.edgeLight = loadDraw(wake)?.createSurfaceEdgeLight(renderer, wake) ?? null
+  if (!gpu.edgeLight && host.lighting !== 'none') gpu.edgeLight = loadDraw(wake)?.createSurfaceEdgeLight(renderer, wake, () => hostInternals.get(host)?.drawBeforePaint()) ?? null
 }
 
 /** Whether nothing about the light is still loading or building for `material`. */
@@ -49,8 +49,9 @@ export function edgeLightDraws<T>(
   tick: SurfaceTick<T>, card: GpuDrawItem, tex: GpuSurfaceTexture, shown: SurfaceMaterialPresentation['shown'],
 ): EdgeLightDraws | null {
   const { surface, frame } = tick
-  const { edgeLight } = surface.props
-  if (!edgeLight) return null
+  const { edgeLight, placeEl } = surface.props
+  const { canvas } = surface.inputs.host
+  if (!edgeLight || !canvas) return null
   // The canvas's lighting can come on under a Surface that is already in the scene.
   if (!surface.gpu.edgeLight) tick.engine.syncSurfaceEdgeLight(surface)
   const draw = surface.gpu.edgeLight
@@ -71,6 +72,11 @@ export function edgeLightDraws<T>(
     cameraZ: frame.viewport.cameraZ,
     worldToCard: surface.invWorldMat,
     body: shown.kind === 'finish' ? shown.material.body.color : null,
+    owner: surface.id,
+    element: placeEl,
+    canvas,
+    viewport: frame.viewport,
+    items: frame.items,
   })
   if (draw.fading()) surface.setFrameClaim(true)
   return draws

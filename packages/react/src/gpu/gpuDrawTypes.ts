@@ -120,7 +120,8 @@ export interface GpuDrawItem {
   readonly renderOrder?: number
   /** Orders draws that share a `renderOrder`: shadows at -1 draw before cards at 0. */
   readonly layer?: number
-  readonly prePass?: (encoder: GPUCommandEncoder) => void
+  /** Runs before the submission's passes. `draws` says whether an item of the same list will encode. */
+  readonly prePass?: (encoder: GPUCommandEncoder, draws: (item: GpuDrawItem) => boolean) => void
   readonly onPassComplete?: (receipt: GpuPassReceipt) => void
   /** The id of the Surface whose draw this is. A texture the draw samples receives it with the receipt (decisions.md #95). */
   owner?: string

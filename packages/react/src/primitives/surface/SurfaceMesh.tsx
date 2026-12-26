@@ -863,7 +863,7 @@ export function SurfacePresenter({
         ) : (
           <SlotMaterial material={slotMaterial} slot={materialSlot} pad={padMeshDrawn({ alpha, flat: geometry === undefined, radius }, chrome)} />
         )}
-        <MeshEdgeLight edgeLight={edgeLightOf(part)} worn={{ material, geometry }} finish={finish} slot={materialSlot} drawsColor={drawsColor} holdLanding={store.holdLanding} />
+        <MeshEdgeLight edgeLight={edgeLightOf(part)} worn={{ material, geometry }} finish={finish} slot={materialSlot} drawsColor={drawsColor} store={store} landing={landing} />
         {children}
       </mesh>
       </SurfaceAnchorContext>

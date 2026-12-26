@@ -18,9 +18,11 @@
 // Surface with an `edgeLight`; `surfaceTick.ts` puts the glow before the card
 // and the face after it. The shaders are compiled from
 // packages/cli/src/edgeLight/, twins of SurfaceEdgeLightMeshes.tsx.
+// `edgeLightPageCuts.ts` tells the glow which cards on the page stop it.
 
 import { EDGE_LOOK } from '@munari/core'
 import { createEdgeFade, edgeLightValues, type EdgeFadeFrame, type SurfaceEdgeLight } from '../primitives/surface/edgeLightLaw'
+import { createEdgeLightPageCuts } from './edgeLightPageCuts'
 import { edgeLightFaceManifest } from './edgeLight/edgeLightFace.gen'
 import { edgeLightGlowManifest } from './edgeLight/edgeLightGlow.gen'
 import { GPU_BUFFER_USAGE_COPY_DST, GPU_BUFFER_USAGE_UNIFORM, GPU_SHADER_STAGE_FRAGMENT } from './gpuConstants'
@@ -28,10 +30,13 @@ import type { GpuDrawItem, GpuMaterial } from './gpuDrawTypes'
 import { DEFAULT_UNLIT_SURFACE_WGSL, type CanvasKeyLight, type GpuRenderer } from './gpuGeometry'
 import { createUniformWriter } from './gpuUniformWriter'
 import { hexToLinearRgb } from '../lib/linearColor'
+import type { ViewportState } from './host'
 import { transformPoint, type Mat4 } from './math'
 import { frameBindGroups } from './surfaceDrawState'
+import { landingCover } from './surfaceLanding'
 import { createSurfacePipeline, submittedDepth } from './surfacePipelineDepth'
 import { createPlaneGeometry, PLANE_VERTEX_BUFFERS } from './surfacePlane'
+import type { DrawList } from './webgpuDraws'
 
 export interface EdgeLightFrame {
   readonly edgeLight: SurfaceEdgeLight
@@ -44,6 +49,13 @@ export interface EdgeLightFrame {
   readonly worldToCard: Mat4
   /** The color the card's material draws where the capture is clear, sRGB hex; null when the capture draws all of it. */
   readonly body: string | null
+  /** The lit Surface's id and page element. */
+  readonly owner: string
+  readonly element: Element | null
+  readonly canvas: HTMLCanvasElement
+  readonly viewport: ViewportState
+  /** The frame's draw list, complete once the frame's pre-passes run. */
+  readonly items: DrawList
 }
 
 export interface EdgeLightDraws {
@@ -78,6 +90,8 @@ const GLOW_LAYER = -0.5
 
 interface EdgeLightProgram {
   readonly uniformLayout: GPUBindGroupLayout
+  /** The uniforms, and the cuts of `edgeLightPageCuts.ts`. */
+  readonly glowLayout: GPUBindGroupLayout
   readonly face: GPUShaderModule
   readonly glow: GPUShaderModule
 }
@@ -87,11 +101,11 @@ const programs = new WeakMap<GPUDevice, EdgeLightProgram>()
 function edgeLightProgram(device: GPUDevice): EdgeLightProgram {
   let program = programs.get(device)
   if (!program) {
+    const uniforms: GPUBindGroupLayoutEntry = { binding: 0, visibility: GPU_SHADER_STAGE_FRAGMENT, buffer: { type: 'uniform' } }
+    const cuts: GPUBindGroupLayoutEntry = { binding: 1, visibility: GPU_SHADER_STAGE_FRAGMENT, buffer: { type: 'read-only-storage' } }
     program = {
-      uniformLayout: device.createBindGroupLayout({
-        label: 'munari-edge-light',
-        entries: [{ binding: 0, visibility: GPU_SHADER_STAGE_FRAGMENT, buffer: { type: 'uniform' } }],
-      }),
+      uniformLayout: device.createBindGroupLayout({ label: 'munari-edge-light', entries: [uniforms] }),
+      glowLayout: device.createBindGroupLayout({ label: 'munari-edge-light-glow', entries: [uniforms, cuts] }),
       face: device.createShaderModule({ label: 'munari-edge-light-face', code: edgeLightFaceManifest.wgsl }),
       glow: device.createShaderModule({ label: 'munari-edge-light-glow', code: edgeLightGlowManifest.wgsl }),
     }
@@ -115,10 +129,10 @@ function edgeLightPipelines(renderer: GpuRenderer, program: EdgeLightProgram, se
   const built = new Map<string, GPURenderPipeline | null>()
   const requested = new Set<string>()
 
-  const layout = (label: string, groups: readonly GPUBindGroupLayout[]) => {
+  const layout = (label: string, groups: readonly GPUBindGroupLayout[], own = program.uniformLayout) => {
     const bindGroupLayouts = [...groups]
     while (bindGroupLayouts.length < 3) bindGroupLayouts.push(renderer.emptyBindGroupLayout)
-    bindGroupLayouts.push(program.uniformLayout)
+    bindGroupLayouts.push(own)
     return device.createPipelineLayout({ label, bindGroupLayouts })
   }
   const fragment = (module: GPUShaderModule, entryPoint: string | undefined): GPUFragmentState => ({
@@ -180,7 +194,7 @@ function edgeLightPipelines(renderer: GpuRenderer, program: EdgeLightProgram, se
     },
     glow: () => request('edge-light-glow', () => device.createRenderPipelineAsync({
       label: 'munari-edge-light-glow',
-      layout: layout('munari-edge-light-glow', [renderer.surfaceBindGroupLayout]),
+      layout: layout('munari-edge-light-glow', [renderer.surfaceBindGroupLayout], program.glowLayout),
       vertex: { module: program.glow, entryPoint: edgeLightGlowManifest.vertexEntry, buffers: [...PLANE_VERTEX_BUFFERS] },
       fragment: fragment(program.glow, edgeLightGlowManifest.fragmentEntry),
       primitive: { topology: 'triangle-list', cullMode: edgeLightGlowManifest.cullMode },
@@ -199,8 +213,8 @@ function keyOnCard({ card, key, cameraZ, worldToCard }: EdgeLightFrame & { reado
   return [localX, -localY]
 }
 
-/** `settled` runs when a pipeline finishes building or fails. */
-export function createSurfaceEdgeLight(renderer: GpuRenderer, settled: () => void): SurfaceEdgeLightDraw {
+/** `settled` runs when a pipeline finishes building or fails, and `redraw` draws the canvas before the browser next paints. */
+export function createSurfaceEdgeLight(renderer: GpuRenderer, settled: () => void, redraw: () => void): SurfaceEdgeLightDraw {
   const { device } = renderer
   const { customUniforms } = edgeLightFaceManifest
   if (!customUniforms) throw new Error('munari: the edge light shader declares no uniforms.')
@@ -209,8 +223,9 @@ export function createSurfaceEdgeLight(renderer: GpuRenderer, settled: () => voi
   const pipelines = edgeLightPipelines(renderer, program, () => { if (!disposed) settled() })
   const buffer = device.createBuffer({ label: 'munari-edge-light', size: customUniforms.byteSize, usage: GPU_BUFFER_USAGE_UNIFORM | GPU_BUFFER_USAGE_COPY_DST })
   const uniforms = createUniformWriter(device, buffer, new Float32Array(customUniforms.byteSize / 4))
-  const values = new DataView(uniforms.data.buffer)
+  const uniformView = new DataView(uniforms.data.buffer)
   const group = device.createBindGroup({ layout: program.uniformLayout, entries: [{ binding: 0, resource: { buffer } }] })
+  const pageCuts = createEdgeLightPageCuts(renderer, program.glowLayout, buffer, redraw)
   const plane = createPlaneGeometry(device, 2, 2)
   const bindFace = frameBindGroups(renderer)
   const bindGlow = frameBindGroups(renderer)
@@ -219,7 +234,6 @@ export function createSurfaceEdgeLight(renderer: GpuRenderer, settled: () => voi
   let glowMaterial: { readonly pipeline: GPURenderPipeline; readonly material: GpuMaterial } | null = null
   const glowWith = (pipeline: GPURenderPipeline): GpuMaterial => {
     if (glowMaterial?.pipeline !== pipeline) {
-      const groups = [renderer.emptyBindGroup, renderer.emptyBindGroup, group]
       glowMaterial = {
         pipeline,
         material: {
@@ -228,7 +242,7 @@ export function createSurfaceEdgeLight(renderer: GpuRenderer, settled: () => voi
           usesDynamicFrameOffset: true,
           writeCustomUniforms() {},
           ensureBindGroup: bindGlow,
-          extraBindGroups: () => groups,
+          extraBindGroups: () => pageCuts.groups,
           pipelineFor: () => pipeline,
           updateFrameUniforms() {},
           dispose() {},
@@ -236,6 +250,18 @@ export function createSurfaceEdgeLight(renderer: GpuRenderer, settled: () => voi
       }
     }
     return glowMaterial.material
+  }
+
+  const glowOf = (frame: EdgeLightFrame, beside: GpuDrawItem, pipeline: GPURenderPipeline): GpuDrawItem => {
+    const { card, owner, element, canvas, viewport, items } = frame
+    const reach = () => landingCover(card.mvp, card.size[0] + EDGE_LOOK.outerReach * 2, card.size[1] + EDGE_LOOK.outerReach * 2, viewport)
+    return {
+      ...beside,
+      geometry: plane,
+      material: glowWith(pipeline),
+      layer: GLOW_LAYER,
+      prePass: (_encoder, draws) => pageCuts.update({ owner, element, renderOrder: card.renderOrder ?? 0, canvas, reach, items }, draws),
+    }
   }
 
   let faceMaterial: { readonly card: GpuMaterial; readonly pipeline: GPURenderPipeline; readonly material: GpuMaterial } | null = null
@@ -280,19 +306,23 @@ export function createSurfaceEdgeLight(renderer: GpuRenderer, settled: () => voi
       const built = Boolean(pipeline) && glowPipeline !== undefined
       const canvasMayDraw = frame.fade.canvasMayDraw && built && key !== null
       const share = fade.step({ ...frame.fade, canvasMayDraw })
-      if (share <= 0 || !pipeline || !key || !raw) return null
+      const isLit = share > 0 && pipeline && key && raw
+      const values = edgeLightValues(edgeLight, share)
+      const flat = !card.geometry.deformed && !card.material.deformsVertices
+      const hasGlow = isLit && flat && glowPipeline && values.outerGlow > 0
+      if (!hasGlow) pageCuts.rest()
+      if (!isLit) return null
       customUniforms.pack({
-        ...edgeLightValues(edgeLight, share),
+        ...values,
         light: keyOnCard({ ...frame, key }),
         power: key.brightness,
         color: hexToLinearRgb(edgeLight.color ?? key.color),
         body: hexToLinearRgb(body ?? '#000000'),
-      }, values, 0)
+      }, uniformView, 0)
       uniforms.flush()
-      const flat = !card.geometry.deformed && !card.material.deformsVertices
       const beside = { ...card, view: raw, onPassComplete: undefined }
       return {
-        glow: flat && glowPipeline ? { ...beside, geometry: plane, material: glowWith(glowPipeline), layer: GLOW_LAYER } : null,
+        glow: hasGlow ? glowOf(frame, beside, glowPipeline) : null,
         face: { ...beside, material: faceWith(card.material, pipeline, plain) },
       }
     },
@@ -300,6 +330,7 @@ export function createSurfaceEdgeLight(renderer: GpuRenderer, settled: () => voi
     holdsLanding: fade.holdsLanding,
     dispose() {
       disposed = true
+      pageCuts.dispose()
       buffer.destroy()
       plane.dispose()
       glowMaterial = null

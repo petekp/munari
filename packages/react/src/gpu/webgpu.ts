@@ -438,7 +438,7 @@ export async function createGpuRenderer(
       const colorView = colorTex.createView()
       const depthView = ensureDepth(colorTex.width, colorTex.height)
       const encoder = device.createCommandEncoder()
-      encodePrePasses(encoder, items, reveal?.withheld)
+      encodePrePasses(encoder, items, reveal)
       const runPass2 = backdropIndices.length > 0 && Boolean(blurEngine)
       const pass = encoder.beginRenderPass({
         colorAttachments: [

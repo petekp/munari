@@ -31,6 +31,7 @@ list the ones CI runs. Several runners share the
 - [distortion-wave](distortion-wave/README.md): The lab's distortion wave: its pixels, frame timing and interactions.
 - [dom-surface-demand](dom-surface-demand/run.mjs): A changed or resized panel reaches the screen on a demand renderer, then paints stop. `gate:dom-surface-demand`
 - [edge-light-cost](edge-light-cost/run.mjs): What `edgeLight` costs four cards on each renderer: a frame, and the first frame in the scene. `probe:edge-light-cost`
+- [edge-light-neighbours](edge-light-neighbours/run.mjs): A card's glow leaves the faces of its neighbors on the page level through a lift and a landing. `probe:edge-light-neighbours`
 - [element-capture](element-capture/run.mjs): The copy `useElementCapture` draws matches the page element, or is refused. `probe:element-capture`
 - [element-surface-cost](element-surface-cost/run.mjs): What an `ElementSurface` costs: its first drawn frame, and main-thread time per frame. `probe:element-surface-cost`
 - [environment-bake](environment-bake/run.mjs): What an environment bake draws, when live bakes run, and when a source is released. `probe:environment-bake`, `probe:environment-scenes`

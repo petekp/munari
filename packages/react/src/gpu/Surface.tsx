@@ -16,6 +16,7 @@ import { usePageSlotDeviceGrid } from '../primitives/surface/surfacePageSlotDevi
 import { useHeldByValue } from '../primitives/surface/useHeldByValue'
 import { useCopyCounterBalance } from '../primitives/surface/useCopyCounterBalance'
 import { materialRefusal, resolveGpuSurfaceStatus, useSurfaceStatusReporter, type SurfaceStatusObservation } from './surfaceStatus'
+import { joinPageCards } from '../lib/pageCards'
 import { noteBrowserRefusalChange, registerBrowserRefusal } from '../primitives/surface/browserRefusal'
 import { hostInternals, useSurfaceGpuHost } from './host'
 import { captureAvailable, readinessSettled, setParkedHittable } from '@munari/core'
@@ -175,6 +176,16 @@ export function useSurfaceView<TUniforms = Record<string, never>>({
   useIsoEffect(() => {
     surface.syncDomHold()
   }, [surface, holdEl, exclusive])
+
+  useIsoEffect(() => {
+    if (!placeEl) return
+    return joinPageCards({
+      element: placeEl,
+      owner: surface.id,
+      canvas: () => host.canvas,
+      covers: (glowOrder) => surface.props.renderOrder >= glowOrder || surface.gpu.materialSlot?.material.needsBackdrop === true,
+    })
+  }, [surface, host, placeEl])
 
   useIsoEffect(() => {
     if (Object.is(prevRefreshKeyRef.current, refreshKey)) return
