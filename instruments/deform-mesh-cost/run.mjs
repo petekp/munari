@@ -9,7 +9,9 @@
 // mid-flight pose, and reports the median ms per deform over REPEATS runs,
 // at rest (the same pose again, which moves no vertex) and moving (every
 // vertex shifted each call). Normals are recomputed, as the scenes do, only
-// when the deform moved the position version. It asserts nothing: it is the
+// when the deform moved the position version. `finishDirections` is the time a
+// finish adds to a moving frame to find the bend's own directions
+// (surfaceNormalLaw.ts), whether or not the scene wears one. It asserts nothing: it is the
 // measurement a mesh-density or deform change states, run on the old and new
 // tree in turn.
 //
@@ -26,10 +28,11 @@ const REPEATS = Number(process.env.REPEATS ?? 400)
 
 const vite = await createServer({ root, server: { middlewareMode: true }, appType: 'custom', logLevel: 'error' })
 const load = (p) => vite.ssrLoadModule(p)
-const [THREE, deform, plane, genie, studioGenie, tear, page, peel, paper, notes] = await Promise.all([
+const [THREE, deform, plane, normalLaw, genie, studioGenie, tear, page, peel, paper, notes] = await Promise.all([
   load('three'),
   load('/packages/react/src/primitives/surface/surfaceDeform.ts'),
   load('/packages/react/src/gpu/surfacePlane.ts'),
+  load('/packages/react/src/primitives/surface/surfaceNormalLaw.ts'),
   load('/apps/lab/src/scenes/genie/genieLaw.ts'),
   load('/apps/lab/src/scenes/gpu-studio/gpuStudioGenie.tsx'),
   load('/apps/lab/src/scenes/tear-planner/tearPlannerFoldLaw.ts'),
@@ -132,12 +135,14 @@ const results = CASES.map(({ scene, size, segments, place, normals = false }) =>
     return { x: p.x, y: p.y, z: (p.z ?? 0) + shift }
   }
   const poses = [shifted(0), shifted(0.5)]
+  const directions = normalLaw.createPlaneNormals(cells[0] + 1, cells[1] + 1)
   return {
     scene,
     cells,
     vertices: position.count,
     rest: timed(() => deformTo(place)),
     moving: timed((i) => deformTo(poses[i % 2])),
+    finishDirections: timed(() => directions.update(position.array)),
   }
 })
 console.log(JSON.stringify({ probe: 'deform-mesh-cost', repeats: REPEATS, results }, null, 2))

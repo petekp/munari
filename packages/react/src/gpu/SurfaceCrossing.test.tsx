@@ -138,6 +138,7 @@ describe('WebGPU Surface crossing & lazy lifecycle', () => {
         const item = draw()
         const pipeline = item?.material.pipelineFor(true)
         if (!item?.colorWrite || !pipeline) throw new Error('Waiting for the colored finish to draw')
+        expect(item.material.extraAttributes).toEqual([{ location: 15, stride: 16, source: 'plane' }])
         return pipeline
       })
       draw()

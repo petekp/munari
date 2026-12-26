@@ -6,10 +6,10 @@
 // keeps reporting 'scene' after its request returned it. The handoff-gpu
 // section's landing check must catch it.
 //
-// extra-attributes-replace-plane: a /gpu draw whose material declares no
-// extra vertex location binds the plane's extra attribute buffers at their
-// slot numbers (webgpuDraws.ts), so a finish on a Surface that drew
-// fisheyeLens reads them as its position and uv and draws nothing. The
+// extra-attributes-replace-plane: a /gpu draw binds a scene's extra attribute
+// buffers at their slot numbers when its material does not declare them
+// (webgpuDraws.ts), so a finish on a Surface that drew fisheyeLens reads
+// them as its position and uv and draws nothing. The
 // materials-gpu section must catch it.
 //
 // finish-version-bump: a finish writes its coat amount into three's own
@@ -89,7 +89,8 @@ export const sourcePatches = [
     edits: [
       {
         marker: '  bindExtraAttributes(pass, item.geometry, item.material.extraAttributes)\n',
-        replacement: '  if (!item.material.extraAttributes) for (const [slot, buf] of item.geometry.extraBuffers) pass.setVertexBuffer(slot, buf)\n' +
+        replacement: '  const declares = (slot: number) => item.material.extraAttributes?.some(({ location }) => location - 2 === slot)\n' +
+          '  for (const [slot, buf] of item.geometry.extraBuffers) if (slot < 2 && !declares(slot)) pass.setVertexBuffer(slot, buf)\n' +
           '  bindExtraAttributes(pass, item.geometry, item.material.extraAttributes)\n',
         when: (context) => context.fault === 'extra-attributes-replace-plane',
       },

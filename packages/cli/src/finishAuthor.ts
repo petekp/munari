@@ -48,36 +48,6 @@ export const FINISH_UNIFORMS_DEFAULT = {
   sheenTrans: [0.35, 0, 0, 0],
 } as const
 
-const FinishFrame = d.struct({ right: d.vec3f, out: d.vec3f })
-
-/** Geometric front normal and texture-U tangent of the triangle being shaded, in world space. */
-export const finishSurfaceFrame = tgpu.fn([d.vec3f, d.vec2f, d.mat4x4f, d.bool], FinishFrame)((world, uv, model, deformed) => {
-  'use gpu'
-  if (deformed) {
-    const dx = std.dpdx(world)
-    const dy = std.dpdy(world)
-    const duvX = std.dpdx(uv)
-    const duvY = std.dpdy(uv)
-    const det = duvX.x * duvY.y - duvX.y * duvY.x
-    const normal = std.cross(dx, dy)
-    const tangent = dx.mul(duvY.y).sub(dy.mul(duvX.y))
-    if (det !== 0 && std.dot(normal, normal) > 0 && std.dot(tangent, tangent) > 0) {
-      const orientation = std.sign(det)
-      // Reflections reverse triangle winding; the rigid finish keeps its authored front direction.
-      const mx = model.mul(d.vec4f(1.0, 0.0, 0.0, 0.0)).xyz
-      const my = model.mul(d.vec4f(0.0, 1.0, 0.0, 0.0)).xyz
-      const mz = model.mul(d.vec4f(0.0, 0.0, 1.0, 0.0)).xyz
-      const mirrored = std.dot(std.cross(mx, my), mz) < 0.0
-      const out = std.normalize(normal).mul(std.select(orientation, -orientation, mirrored))
-      const right = std.normalize(tangent).mul(orientation)
-      return FinishFrame({ right, out })
-    }
-  }
-  const out = std.normalize(model.mul(d.vec4f(0.0, 0.0, 1.0, 0.0)).xyz)
-  const right = std.normalize(model.mul(d.vec4f(1.0, 0.0, 0.0, 0.0)).xyz)
-  return FinishFrame({ right, out })
-})
-
 /**
  * Premultiplied encoded color with each pixel moved by up to half an 8-bit
  * level, so smooth light on a dark card does not show the levels as bands.
@@ -397,6 +367,7 @@ export const evalFinishStudioLighting = tgpu.fn(
   return direct.add(indirect)
 })
 
+export { PLANE_NORMAL_ATTRIBUTE, finishSmoothFrame, finishSurfaceFrame, finishWorldNormal } from './finishFrameAuthor'
 export { ltcMatrixFromSample, ltcUv } from './ltcAuthor'
 export {
   finishApplyThinFilm,

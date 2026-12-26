@@ -54,8 +54,9 @@ export interface SurfacePrewarmProps {
   /** Called once, when every pipeline is built. */
   onReady?: () => void
   /**
-   * Finishes later Surfaces will wear on this canvas. Their first draws compile
-   * no new pipeline, though each mesh still builds its own material.
+   * Finishes later Surfaces will wear on this canvas, on meshes of one cell.
+   * Their first draws compile no new pipeline, though each mesh still builds
+   * its own material.
    */
   finishes?: readonly SurfaceFinish[]
 }
@@ -117,6 +118,7 @@ export function SurfacePrewarm({ children, alpha = 'source', onReady, finishes }
       // A finish is built for a page-declared Surface.Mesh, which matches its
       // DOM box unless told otherwise.
       facesCamera: true,
+      mesh: null,
       finish: null,
     }),
     [alpha],

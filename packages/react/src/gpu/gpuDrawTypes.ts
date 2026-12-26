@@ -50,8 +50,9 @@ export interface GpuMaterial {
   /**
    * The attributes past uv the vertex stage reads, in the order of the
    * pipeline's vertex buffers 2, 3, …. The draw feeds each one from the extra
-   * attribute a scene set as slot `location - 2`, and encodes nothing while one
-   * is unset or holds other than one stride per vertex (decisions.md #137).
+   * attribute a scene set as slot `location - 2`, or that the plane filled, and
+   * encodes nothing while one is unset or holds other than one stride per
+   * vertex (decisions.md #137).
    * Undefined reads none.
    */
   readonly extraAttributes?: readonly ExtraAttribute[]

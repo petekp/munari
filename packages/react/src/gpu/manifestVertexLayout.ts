@@ -3,7 +3,8 @@
 //
 // The law: the plane feeds locations 0 and 1 (position, uv) and each extra
 // location from the attribute a scene set as slot `location - 2`
-// (packages/cli/src/author.ts). The pipeline's buffers follow location
+// (packages/cli/src/author.ts), or that the plane fills itself when the
+// attribute's `source` is 'plane' (planeNormals.ts). The pipeline's buffers follow location
 // order, whatever order `attributes` lists them in, because the draw binds
 // position, uv, then `extraAttributes` in that order. Until 2026-12-20 the
 // pipeline followed the list's order, so a hand-written manifest listing
@@ -43,6 +44,9 @@ function attributeFault(attributes: readonly ManifestAttribute[]): string | null
     if (!Number.isInteger(attr.location) || attr.location < 0) return `attribute "${attr.name}" has location ${attr.location}`
     if (seen.has(attr.location)) return `two attributes share location ${attr.location}`
     seen.add(attr.location)
+    if (attr.source === 'plane' && (attr.format !== 'float32x4' || attr.stride !== 16)) {
+      return `attribute "${attr.name}" holds the plane's directions, float32x4 with stride 16, not ${attr.format} with stride ${attr.stride}`
+    }
     const plane = PLANE_ATTRIBUTES[attr.location]
     if (plane && (attr.format !== plane.format || attr.stride !== plane.stride)) {
       return `location ${attr.location} is the plane's ${plane.name}, ${plane.format} with stride ${plane.stride}, not ${attr.format} with stride ${attr.stride}`
@@ -53,7 +57,7 @@ function attributeFault(attributes: readonly ManifestAttribute[]): string | null
 
 /** Names a manifest's attributes by location, so two lists in different orders name one layout. */
 export function attributesKey(attributes: readonly ManifestAttribute[]): string {
-  return [...attributes].sort((a, b) => a.location - b.location).map((a) => `${a.location}:${a.format}:${a.stride}`).join(',')
+  return [...attributes].sort((a, b) => a.location - b.location).map((a) => `${a.location}:${a.format}:${a.stride}${a.source ? `:${a.source}` : ''}`).join(',')
 }
 
 /** Lays out a manifest's vertex buffers, once per `attributes` array. */
@@ -67,7 +71,7 @@ export function manifestVertexLayout(manifest: Pick<MaterialManifest<never>, 'at
       arrayStride: attr.stride,
       attributes: [{ shaderLocation: attr.location, offset: 0, format: attr.format }],
     })),
-    extraAttributes: extras.map(({ location, stride }) => ({ location, stride })),
+    extraAttributes: extras.map(({ location, stride, source }) => (source ? { location, stride, source } : { location, stride })),
     fault,
   }
   vertexLayouts.set(manifest.attributes, layout)

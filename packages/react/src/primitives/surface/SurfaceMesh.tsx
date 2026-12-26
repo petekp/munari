@@ -796,9 +796,8 @@ export function SurfacePresenter({
   const transparent = alpha === 'source'
 
   // The caller's material is handed the presenter's own uniform objects, so
-  // a radius change reaches a spliced mask as a value write rather than as a
-  // recompile — and so a custom material cannot silently wire a private copy
-  // that compiles once and then never moves.
+  // a radius change reaches a spliced mask as a value write, not a recompile,
+  // and a custom material cannot wire a private copy that never moves.
   const finish = finishOf(part)
   const materialSlot = useMemo<SurfaceMaterialValue>(
     () => ({
@@ -810,9 +809,10 @@ export function SurfacePresenter({
       },
       ...holds,
       facesCamera: effectivePlacement === 'match-dom',
+      mesh: mountedMesh,
       finish,
     }),
-    [transparent, effectivePlacement, holds, finish, radiusUniforms],
+    [transparent, effectivePlacement, holds, mountedMesh, finish, radiusUniforms],
   )
   // What handleBeforeRender decides for the mesh, for the edge light's glow, which draws before it.
   const drawsColor = useCallback(

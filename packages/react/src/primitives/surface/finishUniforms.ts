@@ -7,7 +7,9 @@
 // (finishNodes.ts). A layer's amount is a uniform, never three's own
 // `clearcoat`, `sheen` or `anisotropy`: those setters move the version when
 // the amount crosses zero, and the side and the reflected environment
-// change the pipeline too, so they are layers. An absent layer writes the
+// change the pipeline too, so they are layers. So is whether the mesh can
+// bend, so a card of one cell runs no code for bends. Whether it is bent now
+// is a uniform, so a bend changes no pipeline. An absent layer writes the
 // amount that turns it off, so a material that still holds the layer draws
 // nothing for it.
 //
@@ -69,6 +71,8 @@ export interface FinishUniforms {
   /** The anisotropy vector, as three's `materialAnisotropyVector`: amount times (cos, sin) of the rotation. */
   readonly anisotropy: UniformNode<'vec2', THREE.Vector2>
   readonly key: KeySheenUniforms
+  /** 1 while the mesh's normals hold the directions of a bend, 0 while it is flat (finishNormals.ts). */
+  readonly bent: UniformNode<'float', number>
 }
 
 export function createFinishUniforms(): FinishUniforms {
@@ -95,6 +99,7 @@ export function createFinishUniforms(): FinishUniforms {
     sheen: uniform(new THREE.Color(0, 0, 0)),
     anisotropy: uniform(new THREE.Vector2(0, 0)),
     key: createKeySheenUniforms(),
+    bent: uniform(0),
   }
 }
 
@@ -112,13 +117,22 @@ export interface FinishLayers {
   readonly transmission: boolean
   /** `camera`: the mesh shares the camera's rotation, so the card's frame is view space; `mesh`: rotate by the mesh's model-view. */
   readonly frame: 'camera' | 'mesh'
+  /** The mesh has vertices to bend, so the finish can shade along its directions (finishNormals.ts). */
+  readonly bendable: boolean
   readonly side: FinishValues['side']
   readonly environment: FinishValues['environment']
 }
 
-export function finishLayersOf(finish: FinishValues, facesCamera: boolean): FinishLayers {
+/** What the finish reads from the mesh that wears it. */
+export interface FinishMeshPose {
+  readonly facesCamera: boolean
+  readonly bendable: boolean
+}
+
+export function finishLayersOf(finish: FinishValues, { facesCamera, bendable }: FinishMeshPose): FinishLayers {
   return {
     frame: facesCamera ? 'camera' : 'mesh',
+    bendable,
     body: finish.color === null ? 'capture' : finish.text === 'lit' ? 'lit-text' : 'unlit-text',
     detail: finish.detail?.kind ?? null,
     coat: finish.coat !== null,

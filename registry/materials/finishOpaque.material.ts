@@ -20,12 +20,14 @@ import {
   FINISH_UNIFORMS_DEFAULT,
   FinishLightParams,
   FinishUniforms,
+  PLANE_NORMAL_ATTRIBUTE,
   evalFinishStudioLighting,
   finishBaseReliefSlope,
   finishDither,
   finishFilteredRoughness,
-  finishSurfaceFrame,
   finishNeutralToneMap,
+  finishSmoothFrame,
+  finishWorldNormal,
   ltcMatrixFromSample,
   ltcUv,
   surfaceEdgeProfile,
@@ -34,17 +36,22 @@ import {
 const customLayout = createLtcMaterialLayout(FinishUniforms)
 
 const vertex = tgpu.vertexFn({
-  in: { position: d.location(0, d.vec3f), uv: d.location(1, d.vec2f) },
-  out: { pos: d.builtin.position, uv: d.vec2f, worldPos: d.vec3f },
+  in: { position: d.location(0, d.vec3f), uv: d.location(1, d.vec2f), normal: d.location(15, d.vec4f) },
+  out: { pos: d.builtin.position, uv: d.vec2f, worldPos: d.vec3f, normal: d.vec4f },
 })((input) => {
   'use gpu'
   const frame = surfaceLayout.$.frame
   const wp = frame.modelWorld.mul(d.vec4f(input.position, 1.0))
-  return { pos: frame.mvp.mul(d.vec4f(input.position, 1.0)), uv: input.uv, worldPos: wp.xyz }
+  return {
+    pos: frame.mvp.mul(d.vec4f(input.position, 1.0)),
+    uv: input.uv,
+    worldPos: wp.xyz,
+    normal: finishWorldNormal(input.normal, frame.modelWorld),
+  }
 })
 
 const fragment = tgpu.fragmentFn({
-  in: { pos: d.builtin.position, uv: d.vec2f, worldPos: d.vec3f },
+  in: { pos: d.builtin.position, uv: d.vec2f, worldPos: d.vec3f, normal: d.vec4f },
   out: d.vec4f,
 })((input) => {
   'use gpu'
@@ -60,7 +67,7 @@ const fragment = tgpu.fragmentFn({
   const relief = finishBaseReliefSlope(content, u.detail.x, u.detail.y, u.detail.z)
   const slopeFaded = relief.div(1.0 + std.dot(edgeSlope, edgeSlope))
 
-  const basis = finishSurfaceFrame(input.worldPos, input.uv, frame.modelWorld, frame._r1.x > 0.0)
+  const basis = finishSmoothFrame(input.worldPos, input.uv, frame.modelWorld, frame._r1.x > 0.0, input.normal)
   const worldRight = basis.right
   const worldOut = basis.out
   const worldUp = std.normalize(std.cross(worldOut, worldRight))
@@ -185,6 +192,7 @@ export default defineManifestMaterial({
   doubleSided: false,
   depthWrite: false,
   staticTextures: LTC_STATIC_TEXTURES,
+  extraAttributes: [PLANE_NORMAL_ATTRIBUTE],
   uniforms: {
     schema: FinishUniforms,
     layout: customLayout,

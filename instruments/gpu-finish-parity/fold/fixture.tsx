@@ -9,17 +9,10 @@ import {
   type GpuRenderer,
   type SurfaceFrameContext,
 } from '@petepetrash/munari/gpu'
-import { paperColdPress, polymerCharcoal, aluminumBlue } from '../../../registry/finishes/finishes'
+import { SHEET, VIEW, axis, curlPoint, finish, foldPoint, isMetal, segments, spin, tangentPose, type Shape } from './shapes'
 
 const params = new URLSearchParams(location.search)
-const axis = params.get('axis') === 'x' ? 'x' : 'y'
-const preset = params.get('preset')
-const brushed = { ...aluminumBlue, anisotropy: { amount: 0.9, rotation: Math.PI / 5 } }
-const surface = preset === 'paper' ? paperColdPress : preset === 'metal' ? brushed : polymerCharcoal
-const finish = { ...surface, side: params.has('frontOnly') ? ('front' as const) : ('double' as const) }
-const spin = preset === 'metal' ? Math.PI / 5 : 0
-const width = 640,
-  height = 480
+const { width, height } = VIEW
 const id = 'fold'
 const key = createSurfaceLight({ x: 60, y: height / 2, z: 240, brightness: 1 })
 const rig = { key, rim: false as const, environmentIntensity: 0.4 }
@@ -28,9 +21,10 @@ const frame = () => new Promise<number>(requestAnimationFrame)
 let renderer: GpuRenderer | null = null
 let acceptedAt: number | null = null
 let shown = false
-let shape = params.has('startFolded') ? 'fold' : 'flat',
+let shape: Shape = params.has('startFolded') ? 'fold' : 'flat',
   poseVersion = 0,
-  applied = -1
+  applied = -1,
+  along = 0
 let radians = (Number(params.get('angle') ?? 0) * Math.PI) / 180
 const softboxSize = params.has('softbox') ? ([260, 90] as const) : undefined
 function light(end: number) {
@@ -40,9 +34,9 @@ function light(end: number) {
     size: softboxSize,
   })
 }
-let verticesFolded = false
+let verticesMoved = false
 function pose(ctx: SurfaceFrameContext) {
-  const folded = shape === 'fold'
+  const moves = shape === 'fold' || shape === 'curl'
   const angle = shape === 'negative' ? -radians : shape === 'positive' ? radians : 0
   ctx.setPose({
     ...ctx.basePose,
@@ -51,21 +45,19 @@ function pose(ctx: SurfaceFrameContext) {
     ry: axis === 'y' ? angle : 0,
     rz: shape === 'negative' || shape === 'positive' ? spin : 0,
   })
+  if (shape === 'tangent') {
+    const at = tangentPose(along, radians)
+    ctx.setPose({ ...ctx.basePose, x: ctx.basePose.x + at.x, z: ctx.basePose.z + at.z, ry: at.turn })
+  }
   if (applied === poseVersion) return
   applied = poseVersion
-  if (!folded && !verticesFolded) return
-  verticesFolded = folded
-  const cosine = folded ? Math.cos(radians) : 1
-  const sine = folded ? Math.sin(radians) : 0
-  const twist = folded ? spin : 0,
-    c = Math.cos(twist),
-    s = Math.sin(twist)
+  if (!moves && !verticesMoved) return
+  verticesMoved = moves
   const place = (x: number, y: number) => {
-    const u = axis === 'y' ? x * cosine : x,
-      v = axis === 'x' ? y * cosine : y
-    return { x: u * c - v * s, y: u * s + v * c, z: axis === 'x' ? Math.abs(y) * sine : -Math.abs(x) * sine }
+    if (shape === 'fold') return foldPoint(x, y, radians)
+    return shape === 'curl' ? curlPoint(x, y, radians) : { x, y, z: 0 }
   }
-  if (preset !== 'metal') {
+  if (!isMetal) {
     const [w, h] = ctx.size
     ctx.deform((x, y) => {
       const p = place(x - w / 2, h / 2 - y)
@@ -92,8 +84,9 @@ async function draw() {
   }
   await renderer?.device.queue.onSubmittedWorkDone()
 }
-async function display(next: string, angle: number, lamp: number) {
+async function display(next: Shape, angle: number, lamp: number, at = 0) {
   shape = next
+  along = at
   radians = (angle * Math.PI) / 180
   poseVersion++
   light(lamp)
@@ -109,11 +102,11 @@ function Fixture() {
         renderer = r
       }}
     >
-      <div style={{ position: 'absolute', width: 300, height: 220, left: 170, top: 130 }}>
+      <div style={{ position: 'absolute', ...SHEET }}>
         <Surface
           finish={finish}
           inScene
-          segments={[2, 2]}
+          segments={segments}
           onFrame={pose}
           onPresentationChange={(value) => {
             shown = value === 'scene'

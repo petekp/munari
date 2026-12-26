@@ -23,6 +23,7 @@ import {
 import type { SurfaceVertexStage } from './gpuDrawTypes'
 import { frameBindGroups, PREMULTIPLIED_BLEND } from './surfaceDrawState'
 import { attributesKey, manifestVertexLayout } from './manifestVertexLayout'
+import { loadPlaneNormals } from './planeAttributes'
 import { GPU_BUFFER_USAGE_COPY_DST, GPU_BUFFER_USAGE_UNIFORM, GPU_COLOR_WRITE_ALL } from './gpuConstants'
 
 const maskFragCache = new WeakMap<GPUDevice, GPUShaderModule>()
@@ -93,6 +94,8 @@ export interface ManifestAttribute {
   readonly location: number
   readonly format: ManifestVertexFormat
   readonly stride: number
+  /** 'plane' when the Surface fills the attribute with its plane's directions; otherwise the scene sets it. */
+  readonly source?: 'plane'
 }
 
 export interface ManifestUniformSpec<TValues> {
@@ -199,7 +202,7 @@ export function createManifestMaterial<TValues>(
 
 /** A manifest program's pipelines: color, write-free warm-up and, on request, the shadow mask the silhouette shadow draws with. */
 export interface ManifestPipelines {
-  /** Settles once the color and warm-up pipelines, and the backdrop blur a backdrop material needs, exist. */
+  /** Settles once the color and warm-up pipelines exist, with the backdrop blur or the plane's directions a material reads. */
   readonly ready: Promise<void>
   readonly pipelineFor: (colorWrite: boolean) => GPURenderPipeline | null
   /** The program's vertex stage drawing coverage into the shadow mask; null until it compiles, then `onReady` runs. */
@@ -273,9 +276,12 @@ export function compileManifestPipelines<TValues>(
   const pipes = fault
     ? Promise.reject(new Error(`Material manifest "${manifest.name}": ${fault}`))
     : group1Layout instanceof Promise ? group1Layout.then(compile) : compile(group1Layout)
+  const beside: Promise<unknown>[] = []
+  if (manifest.needsBackdrop) beside.push(renderer.prepareBackdropBlur())
+  if (layout.extraAttributes.some(({ source }) => source === 'plane')) beside.push(loadPlaneNormals())
   const ready = (
-    manifest.needsBackdrop
-      ? Promise.all([pipes, renderer.prepareBackdropBlur()]).then(([compiled]) => compiled)
+    beside.length > 0
+      ? Promise.all([pipes, ...beside]).then(([compiled]) => compiled)
       : pipes
   ).then((compiled) => {
     if (disposed) return

@@ -43,6 +43,7 @@ function slotFor(finish: SurfaceFinish, transparent: boolean) {
     holdDraw: () => () => {},
     fail: counter('failures'),
     facesCamera: true,
+    mesh: null,
     finish,
   }
   return { slot, counts }

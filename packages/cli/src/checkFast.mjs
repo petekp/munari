@@ -31,7 +31,7 @@ export function getCompilerAbi(includeFinish = true) {
   }
   if (!includeFinish) return cachedBaseAbi
   if (!cachedFinishAbi) {
-    const finSrcs = ['author.ts', 'ltcAuthor.ts', 'finishAuthor.ts', 'finishReliefAuthor.ts']
+    const finSrcs = ['author.ts', 'ltcAuthor.ts', 'finishAuthor.ts', 'finishFrameAuthor.ts', 'finishReliefAuthor.ts']
       .map((f) => readFileSync(path.join(dir, f), 'utf8'))
       .join('\n')
     cachedFinishAbi = `${ABI_TAG}-${sha256Hex(`${ABI_TAG}\n${finSrcs}`).slice(0, 16)}`

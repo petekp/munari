@@ -22,6 +22,7 @@ import { hexToLinearRgb } from '../lib/linearColor'
 import { loadLtcModules } from './ltc'
 import { createManifestMaterial, type ManifestMaterial, type MaterialManifest } from './manifest'
 import type { Mat4 } from './math'
+import { loadPlaneNormals } from './planeAttributes'
 import type { GpuMaterial, GpuRenderer } from './webgpu'
 import { finishBody, type SurfaceBody } from '../primitives/surface/surfaceBody'
 
@@ -130,7 +131,7 @@ type FinishManifest = MaterialManifest<FinishManifestUniforms>
 // The pipeline's layout waits for the softbox tables, and glass waits for the blur, so a shader loads with
 // what its compile needs, and one retry covers them all.
 const finishManifest = (load: () => Promise<FinishManifest>): LazyModule<FinishManifest> => lazyModule(
-  () => Promise.all([load(), import('./staticTextures'), loadLtcModules()]).then(([manifest]) => manifest),
+  () => Promise.all([load(), import('./staticTextures'), loadLtcModules(), loadPlaneNormals()]).then(([manifest]) => manifest),
   'a finish shader could not load, so Surfaces that use it keep the look they have.',
 )
 
@@ -232,6 +233,9 @@ export function createGpuFinishMaterial(
     },
     get deformsVertices() {
       return Boolean(active?.deformsVertices)
+    },
+    get extraAttributes() {
+      return active?.extraAttributes
     },
     writeCustomUniforms() {},
     updateFrameUniforms(_m: Mat4, _w: Mat4) {},

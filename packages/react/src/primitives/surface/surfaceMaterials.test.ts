@@ -71,6 +71,7 @@ describe('useSurfaceNodes', () => {
       holdDraw: () => () => {},
       fail: () => () => {},
       facesCamera: true,
+      mesh: null,
       finish: null,
     }
     const stub: Pick<SurfaceSourceRuntime, 'texture'> = { texture }

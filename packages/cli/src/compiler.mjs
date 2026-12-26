@@ -232,7 +232,9 @@ function collectVertexAttributes(def) {
 
   for (const extra of def.extraAttributes ?? []) {
     attribs[extra.name] = extra.layout.attrib
-    manifestAttrs.push({ name: extra.name, location: extra.location, format: extra.format, stride: extra.stride })
+    const attribute = { name: extra.name, location: extra.location, format: extra.format, stride: extra.stride }
+    if (extra.source) attribute.source = extra.source
+    manifestAttrs.push(attribute)
   }
 
   manifestAttrs.sort((a, b) => a.location - b.location)

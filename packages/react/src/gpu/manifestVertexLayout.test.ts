@@ -31,6 +31,10 @@ describe('MaterialManifest vertex attributes', () => {
       { name: 'position', location: 0, format: 'float32x3', stride: 12 },
       { name: 'uv', location: 1, format: 'float32x2', stride: 12 },
     ]), /location 1 is the plane's uv/],
+    ["the plane's directions declared in a format the plane does not fill", withAttributes('narrow-normal', [
+      ...unlitSurfaceManifest.attributes,
+      { name: 'normal', location: 15, format: 'float32x3', stride: 12, source: 'plane' },
+    ]), /attribute "normal" holds the plane's directions/],
   ])('rejects a material whose manifest has %s, before compiling anything', async (_, manifest, message) => {
     const { renderer } = stubRenderer()
     let pipelinesBuilt = 0

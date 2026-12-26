@@ -20,7 +20,7 @@ A Surface builds a new plane when its size, segments or pad change, and after a 
 
 ## #137 — A manifest's vertex attributes bind by location, and a draw waits for each one it reads
 
-A Material Manifest may list its `attributes` in any order. Location 0 is the plane's position (`float32x3`, stride 12) and location 1 its uv (`float32x2`, stride 8). Each further location is slot `location − 2` of `setExtraAttribute`. A list the plane cannot feed, with a repeated or invalid location or another format at 0 or 1, rejects the material before it compiles, and the Surface reports `material-unavailable`.
+A Material Manifest may list its `attributes` in any order. Location 0 is the plane's position (`float32x3`, stride 12) and location 1 its uv (`float32x2`, stride 8). Each further location is slot `location − 2` of `setExtraAttribute`, unless its `source` is `plane`. Munari fills a `plane` attribute itself, with the plane's smooth normal and how smooth it is there (`float32x4`, stride 16). A list the plane cannot feed, with a repeated or invalid location or another format at 0 or 1, rejects the material before it compiles, and the Surface reports `material-unavailable`.
 
 A draw encodes nothing while an extra attribute its material reads is unset, or holds other than one stride per vertex. The same holds for the material's silhouette shadow. Two platform facts make this necessary:
 

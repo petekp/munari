@@ -23,7 +23,7 @@
 // into several chunks under Vite 8, which cost more gzip than this code
 // weighs (instruments/payload, m2, 2026-11-26).
 
-import { useEffect, useLayoutEffect, useMemo, useState } from 'react'
+import { useLayoutEffect, useMemo, useState } from 'react'
 import { texture as textureNode, uv } from 'three/tsl'
 
 import { surfaceRadiusMask } from '../../lib/surfaceRadius'
@@ -31,7 +31,8 @@ import { useLatest } from '../useLatest'
 import { useFinishLayerCode, type FinishLayerCode } from './finishLayerCode'
 import { useFinishRigState, type FinishRig } from './finishRig'
 import { createFinishMaterial, type FinishShadingInputs } from './finishNodes'
-import { createFinishUniforms, finishLayersOf, sameFinishLayers, writeFinish, type FinishLayers } from './finishUniforms'
+import { canBend, refreshFinishNormals } from './finishNormals'
+import { createFinishUniforms, finishLayersOf, sameFinishLayers, writeFinish, type FinishLayers, type FinishUniforms } from './finishUniforms'
 import type { FinishPhysicalMaterial } from './finishLightingModel'
 import type { SurfaceMaterialValue } from './surfaceContext'
 import { resolveFinish, type SurfaceFinish } from './surfaceFinish'
@@ -85,6 +86,28 @@ export interface FinishMaterialState {
   readonly failed: boolean
 }
 
+/**
+ * Whether `mesh` can bend, read before its first draw so that no bend changes
+ * the material. Before each draw it brings the mesh's normals up to date and
+ * writes `bent`. A frame also finds the geometry a later render brings; the
+ * answer then stays true, because each change builds a material.
+ */
+function useMeshBend(mesh: THREE.Mesh | null, frames: FinishSources['frames'], bent: FinishUniforms['bent']): boolean {
+  const [drewBendable, setDrewBendable] = useState(false)
+  useLayoutEffect(
+    () =>
+      frames?.subscribe((frame) => {
+        // Read first: a scene that has written its own normals ends the answer.
+        const bendable = canBend(frame.mesh.geometry)
+        const isBent = refreshFinishNormals(frame.mesh)
+        bent.value = isBent ? 1 : 0
+        if (bendable || isBent) setDrewBendable(true)
+      }),
+    [frames, bent],
+  )
+  return drewBendable || (mesh !== null && canBend(mesh.geometry))
+}
+
 /** The finish material for `sources`' mesh, as useSurfaceFinishMaterial describes. */
 export function useFinishMaterial(sources: FinishSources, inputs: SurfaceFinishMaterialInputs): FinishMaterialState {
   const { slot, capture, frames, rig, loading, invalidate } = sources
@@ -99,7 +122,8 @@ export function useFinishMaterial(sources: FinishSources, inputs: SurfaceFinishM
 
   const values = finish ? resolveFinish(finish) : null
   const valuesRef = useLatest(values)
-  const nextLayers = values ? finishLayersOf(values, slot.facesCamera) : null
+  const bendable = useMeshBend(slot.mesh, values === null ? null : frames, uniforms.bent)
+  const nextLayers = values ? finishLayersOf(values, { facesCamera: slot.facesCamera, bendable }) : null
   const nextCode = useFinishLayerCode(nextLayers)
   const { ready, keyKind } = useFinishRigState(rig, values?.environment ?? 'even')
   // The material changes layers once their code and the rig are ready;
@@ -147,7 +171,7 @@ export function useFinishMaterial(sources: FinishSources, inputs: SurfaceFinishM
     invalidate()
   })
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!material || !frames) return
     return frames.subscribe((frame) => {
       const current = valuesRef.current

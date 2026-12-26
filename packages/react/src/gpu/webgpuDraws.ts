@@ -8,11 +8,11 @@
 //
 // A draw binds a plane's extra attribute only at a `@location` its material
 // declares, reading the buffer a scene set as slot `location - 2`
-// (packages/cli/src/author.ts). A material that declares none, such as every
-// finish, draws from position and uv alone. The draw used to bind each extra
-// buffer at its slot number for such a material, so slots 0 and 1 replaced
-// position and uv: a finish on a Surface that had drawn fisheyeLens drew
-// nothing, and the stress page saw 0 of 21 finishes answer the key light
+// (packages/cli/src/author.ts) or the plane filled (planeNormals.ts). A
+// material that declares none draws from position and uv alone. The draw used
+// to bind each extra buffer at its slot number for such a material, so slots 0
+// and 1 replaced position and uv: a finish on a Surface that had drawn
+// fisheyeLens drew nothing, and the stress page saw 0 of 21 finishes answer the key light
 // (gate:stress-page, m2, 2026-12-20).
 //
 // A draw whose material declares a location the scene has not set encodes

@@ -117,6 +117,8 @@ export interface GpuGeometry {
 export interface ExtraAttribute {
   readonly location: number
   readonly stride: number
+  /** 'plane' when the plane fills it with its own directions (planeNormals.ts); otherwise a scene sets it. */
+  readonly source?: 'plane'
 }
 
 /**

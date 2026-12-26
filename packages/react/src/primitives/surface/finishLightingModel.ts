@@ -13,11 +13,17 @@
 // is a uniform write and reaches every lobe a light feeds. A gain of 1
 // multiplies by exactly 1.
 //
+// three adds the screen derivative of the vertex normal to both
+// roughnesses. At a crease two vertices beside each other face apart, so that
+// term dulls the flat faces there: by 0.07 across 10 px cells at a 90 degree
+// fold. A finish filters its own relief, so it takes the roughness it asked
+// for, with three's floor, while its mesh is bent. The term is 0 on a flat one.
+//
 // Ownership: this module owns the subclass and its uniform. finishNodes
 // scales the key's own sheen and scatter by the same uniform.
 
 import { MeshPhysicalNodeMaterial, PhysicalLightingModel, type Node, type NodeBuilder, type UniformNode } from 'three/webgpu'
-import { uniform } from 'three/tsl'
+import { alphaT, anisotropy, clearcoatRoughness, float, materialClearcoatRoughness, materialRoughness, roughness, uniform } from 'three/tsl'
 
 type DirectInput = Parameters<PhysicalLightingModel['direct']>[0]
 type DirectRectAreaInput = Parameters<PhysicalLightingModel['directRectArea']>[0]
@@ -53,9 +59,31 @@ class GainedLightingModel extends PhysicalLightingModel {
   }
 }
 
+/** three's floor, the base level of a 256 px cube map, and its cap. */
+function bounded(own: Node | null, fallback: Node<'float'>): Node<'float'> {
+  // SAFETY: three reads both roughness nodes as floats; its published types leave them untyped.
+  return ((own as Node<'float'> | null) ?? fallback).max(0.0525).min(1)
+}
+
+/** `whenBent` where `bent` is 1, and exactly `whenFlat` where it is 0. */
+function either(bent: Node<'float'>, whenBent: Node<'float'>, whenFlat: Node<'float'>): Node<'float'> {
+  return whenFlat.mul(float(1).sub(bent)).add(whenBent.mul(bent))
+}
+
 /** A MeshPhysicalNodeMaterial whose direct lights are scaled by `lightGain`. */
 export class FinishPhysicalMaterial extends MeshPhysicalNodeMaterial {
   readonly lightGain: UniformNode<'float', number> = uniform(1)
+  /** 1 while the mesh is bent, 0 while it is flat; null on a mesh that cannot bend. Set before the first compile. */
+  bent: Node<'float'> | null = null
+
+  override setupVariants(builder: NodeBuilder): void {
+    super.setupVariants(builder)
+    if (!this.bent) return
+    roughness.assign(either(this.bent, bounded(this.roughnessNode, materialRoughness), roughness))
+    if (this.useClearcoat) clearcoatRoughness.assign(either(this.bent, bounded(this.clearcoatRoughnessNode, materialClearcoatRoughness), clearcoatRoughness))
+    // three derives this from the roughness it has just widened.
+    if (this.useAnisotropy) alphaT.assign(anisotropy.pow2().mix(roughness.pow2(), 1))
+  }
 
   override setupLightingModel(): PhysicalLightingModel {
     return new GainedLightingModel(this.lightGain, this)

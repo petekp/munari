@@ -32,6 +32,7 @@ import { footprintRect } from '../primitives/elementFootprint'
 import { landingAfterPress } from '../primitives/surface/surfaceContentPress'
 import type { SurfaceRuntime } from './surfaceRuntimeTypes'
 import type { SurfaceMaterialPresentation } from './surfaceMaterialSlot'
+import { fillPlaneAttributes } from './planeAttributes'
 import { extraAttributesFit } from './surfacePlane'
 import { previousMeshesFor } from './previousMesh'
 import type { HostInternal, SurfaceFrame, ViewportState } from './host'
@@ -225,6 +226,7 @@ function appendSurfaceDraw<T>(
   const crossing = surface.crossing
   const ready = readinessSettled(surface.readiness)
   const { pose: poseToDraw, pageRect: placedRect } = updateSurfacePose(tick, geo, mat, crossing)
+  fillPlaneAttributes(geo, mat.extraAttributes)
   refuseUnsetAttributes(tick, geo, materialSlot)
   const pageRect = pageCopyRect(surface, placedRect)
   const shown = materialSlot.shown

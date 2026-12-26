@@ -252,7 +252,7 @@ export function assertCompatibleFallbackMaterial(
       `createDynamicManifestDriver("${primaryName}"): fallback sampleViewFormat ("${sampleFmt}") must match primary ("${primaryMeta.sampleViewFormat}")`,
     )
   }
-  const describe = (attributes: readonly ExtraAttribute[]) => attributes.map(({ location, stride }) => `${location}:${stride}`).join(',')
+  const describe = (attributes: readonly ExtraAttribute[]) => attributes.map(({ location, stride, source }) => `${location}:${stride}${source ? `:${source}` : ''}`).join(',')
   const actualExtra = describe(fallbackMat.extraAttributes ?? [])
   if (actualExtra !== describe(expectedExtra)) {
     throw new Error(

@@ -30,10 +30,8 @@
 //
 // The normal is shading only. The edge and relief bend no vertex, so the
 // pointer still maps through the mesh UV. The normal is built in the card's
-// own frame (x right, y up, z toward the viewer). A match-dom mesh shares
-// the camera's rotation, so that frame is view space and is used as it is.
-// Any other mesh turns it onto its geometry's normal and its model-view x
-// axis, so a mesh turned or bent in a 3D scene shades as it stands.
+// own frame (x right, y up, z out of the face), whose axes finishNormals.ts
+// finds for a flat, turned or bent mesh.
 //
 // A layer the finish holds compiles, and its amount is a uniform, so an
 // amount crossing zero rebuilds nothing. three compiles clear coat, sheen
@@ -49,7 +47,6 @@ import { type Node, type TextureNode } from 'three/webgpu'
 import { ALPHA_DISCARD_FLOOR } from '@munari/core'
 import {
   clamp,
-  cross,
   dFdx,
   dFdy,
   Discard,
@@ -64,9 +61,6 @@ import {
   max,
   min,
   mix,
-  modelViewMatrix,
-  negateOnBackSide,
-  normalViewGeometry,
   normalize,
   output,
   positionViewDirection,
@@ -87,7 +81,8 @@ import { cardOutline } from './cardOutline'
 import { chunkCode, type FinishLayerCode } from './finishLayerCode'
 import { FinishPhysicalMaterial } from './finishLightingModel'
 import { finishToneMap } from './finishToneMap'
-import type { CardAxes, Transmitted } from './finishTransmission'
+import { cardAxes, type CardAxes } from './finishNormals'
+import type { Transmitted } from './finishTransmission'
 import type { FinishLayers, FinishUniforms } from './finishUniforms'
 import { screenNoise } from './screenNoise'
 import type { SurfaceDetailKind } from './surfaceFinish'
@@ -189,27 +184,13 @@ export interface FinishMaterialInputs extends FinishShadingInputs {
   readonly uniforms: FinishUniforms
 }
 
-/**
- * The card's axes in view space for a mesh that does not face the camera.
- * Out is the geometry's interpolated normal, so a bent mesh shades along its
- * bend. It is not `normalView`, which three replaces with the finished normal
- * once a material sets one: the axes then held the rounded edge already, and
- * the rim of a card in a scene was up to 240 levels of 255 off the same card
- * matched to the page (m2, 2026-12-26). Right is the mesh's x axis,
- * normalized because the plane's scale sizes it, and up completes the frame.
- */
-function meshFrame(): CardAxes {
-  const out = normalize(negateOnBackSide(normalViewGeometry))
-  const right = normalize(modelViewMatrix.mul(vec4(1, 0, 0, 0)).xyz)
-  return { right, up: normalize(cross(out, right)), out }
-}
-
 /** A material wearing `layers`, whose chunks `code` holds. */
 export function createFinishMaterial(inputs: FinishMaterialInputs, layers: FinishLayers, code: FinishLayerCode): FinishPhysicalMaterial {
   const { capture, cornerMask, size, radii, uniforms } = inputs
   const { detail } = layers
   const mapNormal = inputs.normal ?? ((normal: Node<'vec3'>) => normal)
   const material = new FinishPhysicalMaterial({ transparent: true, depthWrite: false, premultipliedAlpha: true })
+  material.bent = layers.bendable ? uniforms.bent : null
   const gain = material.lightGain
   const texCoord = uv()
   // SAFETY: a texture sample is a vec4; three's types return a bare Node.
@@ -219,11 +200,11 @@ export function createFinishMaterial(inputs: FinishMaterialInputs, layers: Finis
 
   const content = vec2(texCoord.x.sub(0.5), float(0.5).sub(texCoord.y)).mul(size)
   const { slope: edge, towardRim } = edgeProfile(content, size.mul(0.5), radii, uniforms.edgeWidth)
-  const toView = layers.frame === 'camera' ? null : meshFrame()
+  const axes = cardAxes(layers, uniforms.bent)
   const cardNormal = (slope: Node<'vec2'>) => {
     // Content y runs down; the card's frame runs up.
     const inCard = normalize(vec3(slope.x, slope.y.negate(), float(1)))
-    const inView = toView ? toView.right.mul(inCard.x).add(toView.up.mul(inCard.y)).add(toView.out.mul(inCard.z)) : inCard
+    const inView = axes ? axes.right.mul(inCard.x).add(axes.up.mul(inCard.y)).add(axes.out.mul(inCard.z)) : inCard
     return normalize(mapNormal(normalize(inView)))
   }
   let withRelief = cardNormal(edge)
@@ -274,7 +255,7 @@ export function createFinishMaterial(inputs: FinishMaterialInputs, layers: Finis
     bodyColor = mix(bodyColor, clamp(filmF0, vec3(0), vec3(1)), uniforms.film)
   }
 
-  const { glass, diffuseBody } = glassBody(layers, code, { normal: baseNormal, axes: toView, content, bodyColor, uniforms })
+  const { glass, diffuseBody } = glassBody(layers, code, { normal: baseNormal, axes, content, bodyColor, uniforms })
 
   // three's softbox key gives no sheen and no scatter, so the key's share of
   // both is emitted here, scaled by the same gain as three's lights.

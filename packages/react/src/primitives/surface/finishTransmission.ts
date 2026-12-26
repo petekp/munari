@@ -67,6 +67,7 @@ import {
   vec4,
 } from 'three/tsl'
 import { finishBackdrop as backdrop } from './finishBackdrop'
+import type { CardAxes } from './finishNormals'
 
 // Taps for frost and dispersion. registry/glass tuned 8 for the same loop.
 const TAPS = 8
@@ -90,13 +91,6 @@ const ONE_TAP_BLUR_PX = 0.35
 // Spectral response of one tap, as in registry/glass.
 function spectralWeight(f: number): Node<'vec3'> {
   return max(vec3(float(1).sub(smoothstep(0, 0.62, f)), float(1).sub(abs(float(f).sub(0.5)).mul(2)), smoothstep(0.38, 1, f)), vec3(0))
-}
-
-/** The card's axes in view space: x right, y up and z out of its face. */
-export interface CardAxes {
-  readonly right: Node<'vec3'>
-  readonly up: Node<'vec3'>
-  readonly out: Node<'vec3'>
 }
 
 export interface TransmissionInputs {

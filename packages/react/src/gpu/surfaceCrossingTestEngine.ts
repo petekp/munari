@@ -53,23 +53,28 @@ export function makeCrossingTestEngine(
       view: () => asGpu<GPUTextureView>({}),
       dispose: texSpy?.dispose ?? (() => {}),
     }),
-    createPlaneGeometry: () => ({
-      positions: new Float32Array(12),
-      uvs: new Float32Array(8),
-      indices: new Uint32Array(6),
-      indexCount: 6,
-      vertexCount: 4,
-      posBuffer: stubBuffer,
-      uvBuffer: stubBuffer,
-      indexBuffer: stubBuffer,
-      extraBuffers: new Map(),
-      bounds: { minX: -100, minY: -60, minZ: 0, maxX: 100, maxY: 60, maxZ: 0 },
-      deformed: false,
-      positionsVersion: 0,
-      updatePositions() {},
-      setExtraAttribute() {},
-      dispose: geoDispose ?? (() => {}),
-    }),
+    createPlaneGeometry: () => {
+      const extraBuffers = new Map<number, GPUBuffer>()
+      return {
+        positions: new Float32Array(12),
+        uvs: new Float32Array([0, 1, 1, 1, 0, 0, 1, 0]),
+        indices: new Uint32Array(6),
+        indexCount: 6,
+        vertexCount: 4,
+        posBuffer: stubBuffer,
+        uvBuffer: stubBuffer,
+        indexBuffer: stubBuffer,
+        extraBuffers,
+        bounds: { minX: -100, minY: -60, minZ: 0, maxX: 100, maxY: 60, maxZ: 0 },
+        deformed: false,
+        positionsVersion: 0,
+        updatePositions() {},
+        setExtraAttribute(slot: number, data: Float32Array<ArrayBuffer>) {
+          extraBuffers.set(slot, asGpu<GPUBuffer>({ size: data.byteLength }))
+        },
+        dispose: geoDispose ?? (() => {}),
+      }
+    },
     selectSurfaceMaterial,
     deformGpuGeometry() {},
   }

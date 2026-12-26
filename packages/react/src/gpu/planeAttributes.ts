@@ -1,0 +1,24 @@
+// Plane attributes — the vertex attributes a material reads that Munari fills.
+//
+// The code that finds a plane's directions loads with the first material that
+// lists them, so a page without a finish downloads none of it. It stays apart
+// from surfacePlane.ts: finishLookup.ts starts the load, and importing the plane
+// there put the plane in the first download of a page that uses useSurfaceDriver
+// (1.5 kB gzip, measured 2026-12-26).
+
+import type { ExtraAttribute, GpuGeometry } from './surfacePlane'
+
+let planeNormals: typeof import('./planeNormals') | null = null
+
+/** Loads the code that fills attributes with `source: 'plane'`. A material that reads one is ready once this settles. */
+export async function loadPlaneNormals(): Promise<void> {
+  planeNormals = await import('./planeNormals')
+}
+
+/** Fills each of `attributes` that the plane supplies, as slot `location - 2`. */
+export function fillPlaneAttributes(geometry: GpuGeometry, attributes: readonly ExtraAttribute[] | undefined): void {
+  if (!attributes) return
+  for (const { location, source } of attributes) {
+    if (source === 'plane') planeNormals?.fillPlaneNormals(geometry, location - 2)
+  }
+}

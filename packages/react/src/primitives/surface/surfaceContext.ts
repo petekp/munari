@@ -131,6 +131,8 @@ export interface SurfaceMaterialValue {
   readonly fail: () => () => void
   /** True when the mesh is placed over its DOM box (`placement="match-dom"`), so it shares the camera's rotation. */
   readonly facesCamera: boolean
+  /** The mesh that wears the material, or null before it mounts. */
+  readonly mesh: THREE.Mesh | null
   /** The Surface's finish, or null when it has none. */
   readonly finish: SurfaceFinish | null
 }
