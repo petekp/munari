@@ -61,7 +61,7 @@ export default defineGpuMaterial({
 | `camera` | camera z, device pixel ratio, time in seconds, frame step in seconds |
 | `keyPos` | key light x, y, z in scene units, and brightness |
 | `keySize` | key width and height, environment intensity, rim brightness |
-| `rimDir` | rim light direction |
+| `rimDir`, `keyColor`, `rimColor` | rim light direction, and each light's color in linear rgb |
 | `uvRect` | the bleed on each side, then the whole drawn size, as fractions of the card. `[0, 0, 1, 1]` without bleed |
 
 A material that reads the time moves only while the canvas draws. Return `true` from the Surface's `onFrame`,

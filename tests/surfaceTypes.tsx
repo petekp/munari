@@ -248,6 +248,10 @@ void ExportedTypeErgonomics
 
 const pointerLight = createSurfaceLight({ follow: 'pointer', z: 480 })
 ;<SurfaceCanvas lighting={{ key: pointerLight, rim: false }} />
+;<SurfaceCanvas lighting={{ key: { color: '#ffd9a0' }, rim: { direction: 90, elevation: 20, color: '#a0c8ff' } }} />
+pointerLight.set({ color: '#ffd9a0' })
+// @ts-expect-error A direction is degrees, not a side's name.
+;<SurfaceCanvas lighting={{ rim: { direction: 'left' } }} />
 ;<SurfaceCanvas lighting="none" />
 ;<SurfaceCanvas quality="medium" />
 ;<SurfaceCanvas quality={{ renderScale: 0.6 }} dpr={[1, 2]} />

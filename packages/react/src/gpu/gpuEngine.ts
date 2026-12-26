@@ -186,6 +186,7 @@ export { advanceAndTickSurface } from './surfaceTick'
 export { uploadSurfaceCapture } from './surfaceUpload'
 export { recordSampledDraw } from './surfacePassEvidence'
 export {
+  createFrameTail,
   createGpuRenderer,
   createGpuSurfaceTexture,
   createPlaneGeometry,

@@ -42,9 +42,11 @@ import { RectAreaLightNode, WebGPURenderer, type LightsNode } from 'three/webgpu
 import { lights as lightsNodeOf } from 'three/tsl'
 
 import { isDevelopmentRuntime } from '../../lib/developmentRuntime'
+import { hexToLinearRgb } from '../../lib/linearColor'
 import type { KeySheenUniforms } from './finishKeyLight'
 import type { FinishValues } from './surfaceFinish'
 import { keyOf, placeKeyLight } from './keyLightPlacement'
+import { resolveRim, type ResolvedRim } from './rimLight'
 import { attachSurfaceLight, isSurfaceLight, KEY_COLOR, KEY_HEIGHT_PX, type KeyLight, type SurfaceLight, type SurfaceLighting } from './surfaceLight'
 import type { SurfaceRenderFrame } from './surfaceFrame'
 import type { BakedEnvironment, bakeEnvironment } from '../environment/bakeEnvironment'
@@ -57,15 +59,9 @@ import type { BakedEnvironment, bakeEnvironment } from '../environment/bakeEnvir
 const STUDIO_KEY_POWER = 1.55
 const STUDIO_RIM_POWER = 1.2
 const STUDIO_ENVIRONMENT = 1.35
-// Charlie sheen peaks where the half vector leans far from the normal, which
-// an overhead key seen from the front gives only at the rounded edges, so
-// the rim grazes the cards from the upper left this many degrees above the
-// page. By eye, unmeasured.
-const STUDIO_RIM_ELEVATION = 15
 // A bake blur this small keeps the panels' edges, which a coat at roughness
 // 0.02 reflects. By eye, unmeasured.
 const STUDIO_BLUR = 0.01
-const RIM_COLOR = '#fff4e6'
 
 // Linear radiance. The walls set the fill under the key; the panels are
 // what glossy and metal cards reflect. The behind-viewer fill is a trade:
@@ -164,14 +160,13 @@ function warnUnlitCamera(): void {
 
 interface StudioLighting {
   readonly key: SurfaceLight | KeyLight
-  readonly rim: { readonly brightness: number; readonly elevation: number } | null
+  readonly rim: ResolvedRim
   readonly environmentIntensity: number
 }
 
 export function studioLightingOf(lighting: Exclude<SurfaceLighting, 'none'>): StudioLighting {
-  if (lighting === 'studio') return { key: {}, rim: { brightness: 1, elevation: STUDIO_RIM_ELEVATION }, environmentIntensity: 1 }
-  const rim = lighting.rim === false ? null : { brightness: lighting.rim?.brightness ?? 1, elevation: lighting.rim?.elevation ?? STUDIO_RIM_ELEVATION }
-  return { key: lighting.key ?? {}, rim, environmentIntensity: lighting.environmentIntensity ?? 1 }
+  const { key = {}, environmentIntensity = 1 } = lighting === 'studio' ? {} : lighting
+  return { key, rim: resolveRim(lighting), environmentIntensity }
 }
 
 const _below = new THREE.Vector3()
@@ -212,9 +207,9 @@ export interface FinishRig {
 export function createFinishRig(renderer: WebGPURenderer, invalidate: () => void, bakeScene: typeof bakeEnvironment) {
   let lighting: StudioLighting = studioLightingOf('studio')
   let detach: (() => void) | null = null
-  const point = new THREE.PointLight(KEY_COLOR, 0, 0, 2)
-  const softbox = new THREE.RectAreaLight(KEY_COLOR, 0, 1, 1)
-  const rim = new THREE.DirectionalLight(RIM_COLOR, 0)
+  const point = new THREE.PointLight(undefined, 0, 0, 2)
+  const softbox = new THREE.RectAreaLight(undefined, 0, 1, 1)
+  const rim = new THREE.DirectionalLight(undefined, 0)
   const nodes = {
     point: lightsNodeOf([point, rim]),
     softbox: lightsNodeOf([softbox, rim]),
@@ -288,6 +283,8 @@ export function createFinishRig(renderer: WebGPURenderer, invalidate: () => void
       const height = (key.z ?? KEY_HEIGHT_PX) * worldPerCss
       const power = STUDIO_KEY_POWER * (key.brightness ?? 1)
 
+      point.color.setRGB(...hexToLinearRgb(key.color ?? KEY_COLOR))
+      softbox.color.copy(point.color)
       point.position.copy(position)
       point.intensity = power * height * height
       const kind = keyKind()
@@ -304,10 +301,10 @@ export function createFinishRig(renderer: WebGPURenderer, invalidate: () => void
 
       // A directional light shines from its position toward its target,
       // which stays at the world origin.
-      const elevation = THREE.MathUtils.degToRad(lighting.rim?.elevation ?? STUDIO_RIM_ELEVATION)
-      const across = Math.cos(elevation) * Math.SQRT1_2
-      rim.position.set(0, 0, 0).addScaledVector(right, -across).addScaledVector(up, across).addScaledVector(forward, -Math.sin(elevation))
-      rim.intensity = lighting.rim ? STUDIO_RIM_POWER * lighting.rim.brightness : 0
+      const [towardRight, towardUp, out] = lighting.rim.toward
+      rim.position.set(0, 0, 0).addScaledVector(right, towardRight).addScaledVector(up, towardUp).addScaledVector(forward, -out)
+      rim.color.setRGB(...hexToLinearRgb(lighting.rim.color))
+      rim.intensity = STUDIO_RIM_POWER * lighting.rim.brightness
       // The renderer read world matrices before this draw began.
       point.updateMatrixWorld()
       softbox.updateMatrixWorld()

@@ -288,18 +288,16 @@ const evalDirectSoftbox = tgpu.fn(
 
 /** Full direct (key point or LTC softbox + rim + sheen + scatter) & indirect studio lighting. */
 export const evalFinishStudioLighting = tgpu.fn(
-  [FinishLightParams, d.vec3f, d.vec4f, d.vec4f, d.vec4f, d.vec3f, d.mat3x3f, d.vec4f, d.mat3x3f, d.vec4f],
+  [FinishLightParams, d.vec3f, d.vec4f, d.vec4f, d.vec4f, d.vec4f, d.vec4f, d.vec3f, d.mat3x3f, d.vec4f, d.mat3x3f, d.vec4f],
   d.vec3f,
-)((p, worldPos, keyPos, keySize, rimDir, faceNormal, mInvBase, t2Base, mInvCc, t2Cc) => {
+)((p, worldPos, keyPos, keySize, rimDir, keyColor, rimColor, faceNormal, mInvBase, t2Base, mInvCc, t2Cc) => {
   'use gpu'
-  const keyRgb = d.vec3f(1.0, 0.955973, 0.887923)
-  const rimRgb = d.vec3f(1.0, 0.904661, 0.791298)
   const toKey = keyPos.xyz.sub(worldPos)
   const dist2 = std.max(std.dot(toKey, toKey), d.f32(0.01))
   const keyPower = STUDIO_KEY_POWER * keyPos.w
   const pointInt = keyPower * keyPos.z * keyPos.z
-  const pointCol = keyRgb.mul((pointInt / dist2) * p.lightGain)
-  const rimCol = rimRgb.mul(STUDIO_RIM_POWER * keySize.w * p.lightGain)
+  const pointCol = keyColor.xyz.mul((pointInt / dist2) * p.lightGain)
+  const rimCol = rimColor.xyz.mul(STUDIO_RIM_POWER * keySize.w * p.lightGain)
 
   let direct = evalDirectPunctual(p, std.normalize(rimDir.xyz), rimCol)
   if (keySize.x > 1.0) {
@@ -310,7 +308,7 @@ export const evalFinishStudioLighting = tgpu.fn(
     const sy = std.sqrt(1.0 + hy * hy)
     const cff = ((hx / sx) * std.atan(hy / sx) + (hy / sy) * std.atan(hx / sy)) / d.f32(2.0 * Math.PI)
     const softLum = keyPower / std.max(d.f32(Math.PI * 4) * cff, d.f32(1e-4))
-    const softCol = keyRgb.mul(softLum * p.lightGain)
+    const softCol = keyColor.xyz.mul(softLum * p.lightGain)
     direct = direct.add(evalDirectSoftbox(p, worldPos, softCol, keyPos.xyz, keySize.xy.mul(0.5), mInvBase, t2Base, mInvCc, t2Cc))
     const maxSheen = std.max(p.sheenCol.x, std.max(p.sheenCol.y, p.sheenCol.z))
     if (maxSheen > 0.001) {
@@ -319,7 +317,7 @@ export const evalFinishStudioLighting = tgpu.fn(
       const nl = std.clamp(std.dot(p.N, kl), d.f32(0.0), d.f32(1.0))
       const nv = std.clamp(std.dot(p.N, p.V), d.f32(0.0), d.f32(1.0))
       const nh = std.clamp(std.dot(p.N, H), d.f32(0.0), d.f32(1.0))
-      direct = direct.add(p.sheenCol.mul(charlieD(p.sheenRough, nh) * neubeltV(nv, nl) * nl).mul(keyRgb.mul((pointInt / dist2) * p.lightGain)))
+      direct = direct.add(p.sheenCol.mul(charlieD(p.sheenRough, nh) * neubeltV(nv, nl) * nl).mul(keyColor.xyz.mul((pointInt / dist2) * p.lightGain)))
     }
   } else {
     direct = direct.add(evalDirectPunctual(p, std.normalize(toKey), pointCol))
@@ -334,7 +332,7 @@ export const evalFinishStudioLighting = tgpu.fn(
     const maxC = std.max(p.bodyCol.x, std.max(p.bodyCol.y, p.bodyCol.z))
     const deep = p.bodyCol.mul(p.bodyCol).div(std.max(maxC, d.f32(1e-3)))
     const scatWeight = std.select(d.f32(1.0), p.uncovered, p.textLit > 0.5)
-    direct = direct.add(deep.mul((pointInt / dist2) * (beyond + leak) * (p.scatterAmt * p.lightGain * RECIPROCAL_PI) * scatWeight))
+    direct = direct.add(deep.mul((pointInt / dist2) * (beyond + leak) * (p.scatterAmt * p.lightGain * RECIPROCAL_PI) * scatWeight).mul(keyColor.xyz))
   }
 
   const dotNV = std.clamp(std.dot(p.N, p.V), d.f32(0.0), d.f32(1.0))

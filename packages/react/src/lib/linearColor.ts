@@ -1,7 +1,11 @@
-// Linear color — an sRGB hex as the linear light a /gpu shader adds and shades in.
+// Linear color — an sRGB hex as the linear light a shader adds and shades in.
 //
-// Ownership: the finish and edge light uniforms convert here. Both load on
-// demand, so this module imports nothing.
+// The law: a light's color converts here on both renderers, so equal strings
+// give equal light. THREE.Color.set keeps its old value for `#rrggbbaa` and
+// takes CSS names, which /gpu does not.
+//
+// Ownership: the light rigs, the /gpu finish uniforms and the edge light
+// convert here. They load on demand, so this module imports nothing.
 
 /** Linear light for `#rgb`, `#rrggbb` or `#rrggbbaa`, alpha dropped; white for null or anything else. */
 export function hexToLinearRgb(hex: string | null): readonly [number, number, number] {

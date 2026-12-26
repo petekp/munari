@@ -150,6 +150,8 @@ const fragment = tgpu.fragmentFn({
     frame.keyPos,
     frame.keySize,
     frame.rimDir,
+    frame.keyColor,
+    frame.rimColor,
     worldOut,
     ltcMatrixFromSample(t1B),
     t2B,

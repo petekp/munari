@@ -19,8 +19,10 @@
 import type { GpuRenderer } from './gpuGeometry'
 
 // The authored frame (`SurfaceFrameUniforms`, packages/cli/src/author.ts) is
-// 272 B, so one ring stride is 512 B.
-export const FRAME_UNIFORM_BYTES = 272
+// 304 B, so one ring stride is 512 B. A new field goes at the end: a material
+// compiled against a shorter frame then still reads its own fields in place,
+// and WebGPU lets a binding be longer than the struct it feeds.
+export const FRAME_UNIFORM_BYTES = 304
 
 /** Premultiplied source over the page: the blend of every draw that lands Surface or shadow color (decisions.md #5). */
 export const PREMULTIPLIED_BLEND: GPUBlendState = {
@@ -44,6 +46,9 @@ struct FrameUniforms {
   // zw: the box's share of the texture (GpuDrawItem.surfaceShare).
   _r1: vec4f,
   paintOrigin: vec4f,
+  // Linear rgb.
+  keyColor: vec4f,
+  rimColor: vec4f,
 };
 `
 

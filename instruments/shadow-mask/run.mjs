@@ -47,8 +47,8 @@ const mask = await page.evaluate(async (frag, cases) => {
   if (msgs.length) return { compileErrors: msgs }
   const results = []
   for (const c of cases) {
-    const ubuf = device.createBuffer({ size: 272, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST })
-    const u = new Float32Array(68)
+    const ubuf = device.createBuffer({ size: 304, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST })
+    const u = new Float32Array(76)
     u[32] = c.size; u[33] = c.size; u[36] = c.r; u[37] = c.r; u[38] = c.r; u[39] = c.r
     device.queue.writeBuffer(ubuf, 0, u)
     const pipe = device.createRenderPipeline({ layout: 'auto', vertex: { module: vert, entryPoint: 'vs' }, fragment: { module: fmod, entryPoint: 'fsShadowMask', targets: [{ format: 'rgba8unorm' }] }, primitive: { topology: 'triangle-list' } })

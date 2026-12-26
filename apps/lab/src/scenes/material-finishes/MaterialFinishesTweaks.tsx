@@ -23,7 +23,8 @@ import {
 
 type BaseNumber = 'roughness' | 'metalness' | 'ior' | 'specularIntensity' | 'emissiveIntensity' | 'lightGain'
 type Layer = 'coat' | 'sheen' | 'anisotropy' | 'film' | 'scatter' | 'crackle'
-type StudioNumber = Exclude<keyof StudioTuning, 'keyX' | 'keyY'>
+type StudioColor = 'keyColor' | 'rimColor'
+type StudioNumber = Exclude<keyof StudioTuning, 'keyX' | 'keyY' | StudioColor>
 
 interface Knob<Key> {
   readonly key: Key
@@ -93,6 +94,7 @@ const SOFTBOX_KNOBS: readonly Knob<StudioNumber>[] = [
 ]
 const STUDIO_KNOBS: readonly Knob<StudioNumber>[] = [
   { key: 'rimBrightness', label: 'rim brightness', min: 0, max: 5, step: 0.05 },
+  { key: 'rimDirection', label: 'rim direction (deg)', min: 0, max: 360, step: 1 },
   { key: 'rimElevation', label: 'rim elevation (deg)', min: 2, max: 60, step: 1 },
   { key: 'environmentIntensity', label: 'environment', min: 0, max: 3, step: 0.05 },
 ]
@@ -121,6 +123,11 @@ export function MaterialFinishesTweaks({ finish, rig }: { readonly finish: Finis
   const live = liveFinish()
 
   const setStudioValue = useCallback((key: StudioNumber, value: number) => {
+    studio[key] = value
+    placeKey(rig)
+    notifyFinishTuning()
+  }, [rig])
+  const setStudioColor = useCallback((key: StudioColor, value: string) => {
     studio[key] = value
     placeKey(rig)
     notifyFinishTuning()
@@ -203,6 +210,8 @@ export function MaterialFinishesTweaks({ finish, rig }: { readonly finish: Finis
         </TuningGroup>
       ))}
       <TuningGroup title="light and environment" initialState="open">
+        <ColorField label="Key light" value={studio.keyColor} onChange={(color) => setStudioColor('keyColor', color)} />
+        <ColorField label="Rim light" value={studio.rimColor} onChange={(color) => setStudioColor('rimColor', color)} />
         {studioKnobs.map((knob) => (
           <TuningSlider
             key={knob.key}

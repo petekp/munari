@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { GpuGeometry } from './gpuGeometry'
-import { drawSurfaceFrame } from './gpuEngine'
+import { createFrameTail, drawSurfaceFrame } from './gpuEngine'
 import { raycastSurfaces } from './gpuSurfaceHit'
 import { asGpu, makeTestSurface, stubRenderer } from './gpuTestDoubles'
 import { getOrCreateGpuHost, hostInternals, type SurfaceFrame } from './host'
@@ -71,7 +71,7 @@ function scene() {
   return {
     settled,
     keepMoving: () => { anotherFrameComing = true },
-    draw: (canvasMoved = false) => drawSurfaceFrame(host, renderer, 16, 16, new Float32Array(24), canvasMoved, settled),
+    draw: (canvasMoved = false) => drawSurfaceFrame(host, renderer, 16, 16, createFrameTail(), canvasMoved, settled),
     paint() {
       frameTime += 16
       for (const callback of animationFrames.splice(0)) callback(frameTime)

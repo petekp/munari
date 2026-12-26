@@ -26,6 +26,7 @@ import { GPU_BUFFER_USAGE_COPY_DST, GPU_BUFFER_USAGE_UNIFORM, GPU_SHADER_STAGE_F
 export {
   DEFAULT_UNLIT_SURFACE_WGSL,
   SURFACE_WGSL_COMMON,
+  createFrameTail,
   createGpuSurfaceTexture,
   resolveFrameContext,
   resolveShadowLight,

@@ -354,11 +354,11 @@ function readsKeyLightPosition(wgsl) {
   return /\.\s*keyPos\b/.test(stripWgslComments(wgsl))
 }
 
-// A `createSurfaceLight()` move changes the frame's `keyPos` and `keySize`, so
-// a shader that reads either redraws when the light moves
+// `createSurfaceLight()` changes the frame's `keyPos`, `keySize` and
+// `keyColor`, so a shader that reads any of them redraws when the light does
 // (MaterialManifest.readsKeyLight).
 function readsKeyLight(wgsl) {
-  return /\.\s*key(?:Pos|Size)\b/.test(stripWgslComments(wgsl))
+  return /\.\s*key(?:Pos|Size|Color)\b/.test(stripWgslComments(wgsl))
 }
 
 function stripWgslComments(wgsl) {

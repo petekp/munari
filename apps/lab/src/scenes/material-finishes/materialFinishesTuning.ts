@@ -85,10 +85,15 @@ export interface StudioTuning {
   /** CSS px above the page. */
   keyHeight: number
   keyBrightness: number
+  /** sRGB hex, as is `rimColor`. */
+  keyColor: string
   /** Softbox size, CSS px. */
   softboxWidth: number
   softboxHeight: number
   rimBrightness: number
+  rimColor: string
+  /** Where the rim comes from, in degrees clockwise from the top of the page. */
+  rimDirection: number
   /** Degrees above the page. */
   rimElevation: number
   environmentIntensity: number
@@ -106,9 +111,12 @@ const STUDIO_START: Readonly<StudioTuning> = Object.freeze({
   keyY: 0.687,
   keyHeight: 480,
   keyBrightness: 1,
+  keyColor: '#fffaf2',
   softboxWidth: 290,
   softboxHeight: 80,
   rimBrightness: 1,
+  rimColor: '#fff4e6',
+  rimDirection: 315,
   rimElevation: 15,
   environmentIntensity: 1,
 })
@@ -157,6 +165,7 @@ export function placeKey(rig: LightRig): void {
     y: studio.keyY * height,
     z: studio.keyHeight,
     brightness: studio.keyBrightness,
+    color: studio.keyColor,
     size: rig === 'softbox' ? ([studio.softboxWidth, studio.softboxHeight] as const) : undefined,
   }
   keyLight.set(key)
@@ -173,7 +182,7 @@ export function startStudio(rig: LightRig): void {
 export function lightingOf(followsPointer: boolean): SurfaceLighting {
   return {
     key: followsPointer ? pointerLight : keyLight,
-    rim: { brightness: studio.rimBrightness, elevation: studio.rimElevation },
+    rim: { brightness: studio.rimBrightness, color: studio.rimColor, direction: studio.rimDirection, elevation: studio.rimElevation },
     environmentIntensity: studio.environmentIntensity,
   }
 }

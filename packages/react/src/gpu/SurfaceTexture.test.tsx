@@ -6,7 +6,7 @@ import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { setCaptureEngine } from '@munari/core'
 import { getOrCreateGpuHost, hostInternals, type RegisteredSurface, type SurfaceFrame, type ViewportState } from './host'
-import { drawSurfaceFrame, tickSurfaces } from './gpuEngine'
+import { createFrameTail, drawSurfaceFrame, tickSurfaces } from './gpuEngine'
 import { stubRenderer } from './gpuTestDoubles'
 import { Surface, type SurfaceTexture } from './Surface'
 import { makeCrossingTestCapture, makeCrossingTestEngine } from './surfaceCrossingTestEngine'
@@ -232,7 +232,7 @@ describe('/gpu Surface texture handle', () => {
     roots.push(root)
     const draw = (elapsedMs: number) => {
       vi.spyOn(performance, 'now').mockReturnValue(elapsedMs)
-      drawSurfaceFrame(host, drawing, 16, elapsedMs, new Float32Array(24))
+      drawSurfaceFrame(host, drawing, 16, elapsedMs, createFrameTail())
     }
     const release = () => {
       host.renderer = null

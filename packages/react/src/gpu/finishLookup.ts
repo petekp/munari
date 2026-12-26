@@ -18,7 +18,7 @@ import {
 } from '../primitives/surface/surfaceFinish'
 import { lazyModule, type LazyModule } from '../lib/lazyModule'
 import { FINISH_KIND_READS_BACKDROP, selectFinishManifestKind, type FinishManifestKind } from './finishKind'
-import { hexToLinearRgb } from './linearColor'
+import { hexToLinearRgb } from '../lib/linearColor'
 import { loadLtcModules } from './ltc'
 import { createManifestMaterial, type ManifestMaterial, type MaterialManifest } from './manifest'
 import type { Mat4 } from './math'

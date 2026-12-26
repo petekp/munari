@@ -66,6 +66,10 @@ A lab scene with its own `WebGPURenderer` restarts through `useRendererReplaceme
 
 The canvas owns the lights. `lighting` on `SurfaceCanvas` places one key, one rim and one environment, for finish materials only. Under `lighting="none"` the scene's own lights light a finish. Every finish on a canvas sees the same lights, because three reads a light's uniforms once per frame. A finish that wants more or less light uses `lightGain`. The presets are tuned under the default studio lighting.
 
+The rim comes from the upper left by default, so a beveled card is brightest at its upper left corner. That is the intended look. `rim.direction` moves it, in degrees clockwise from the top of the page, as a CSS gradient's angle runs, and `rim.elevation` sets its height. Both renderers resolve the rim in `rimLight.ts`.
+
+`key.color` and `rim.color` are sRGB hex and default to two warm whites. An `edgeLight` without its own `color` takes the key's, and so does the light scattered through a finish with `scatter`. On `/gpu` both colors are in the frame uniforms, beside the lights' places, so a developer's own material can read them. Carrying them in each finish's uniforms was rejected: a developer's material could not read them there, and every Surface would write the canvas's values again. A new frame field goes at the end, so a material compiled against the shorter frame keeps drawing.
+
 A key with a `size` is a softbox. Both renderers share its 64 × 64 half-float tables. Smaller tables and a representative point with no table visibly changed glossy presets.
 
 `createSurfaceLight()` holds the key's position in client CSS px, and each canvas converts it when it draws. So one handle lights several canvases, and moving it needs no React render: 0.9 ms of main-thread time against 3.8 ms for a state update at the page root (m2, 2026-11-26). A moving key, or a scroll past it, wakes a `/gpu` demand canvas only when a Surface there can show the change: a finish, a shadow, a custom material or a frame callback.

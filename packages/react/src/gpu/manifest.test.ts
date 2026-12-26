@@ -218,8 +218,8 @@ describe('MaterialManifest runtime', () => {
     expect(computeBasePose('match-dom', asGpu<DOMRect>({ left: 340, top: 370, width: 200, height: 100 }), viewport, [200, 100])).toEqual(IDENTITY_POSE)
   })
 
-  it('uses 272B FrameUniforms with offset key coordinates, uvRect, and lazy static textures', async () => {
-    expect(FRAME_UNIFORM_BYTES).toBe(272)
+  it('uses 304B FrameUniforms with offset key coordinates, uvRect, and lazy static textures', async () => {
+    expect(FRAME_UNIFORM_BYTES).toBe(304)
 
     const frameCtx = resolveFrameContext(
       { left: 40, top: 120, width: 800, height: 600, cameraZ: 780, dpr: 2 },

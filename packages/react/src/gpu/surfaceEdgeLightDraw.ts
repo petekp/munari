@@ -21,14 +21,13 @@
 
 import { EDGE_LOOK } from '@munari/core'
 import { createEdgeFade, edgeLightValues, type EdgeFadeFrame, type SurfaceEdgeLight } from '../primitives/surface/edgeLightLaw'
-import { KEY_COLOR } from '../primitives/surface/surfaceLight'
 import { edgeLightFaceManifest } from './edgeLight/edgeLightFace.gen'
 import { edgeLightGlowManifest } from './edgeLight/edgeLightGlow.gen'
 import { GPU_BUFFER_USAGE_COPY_DST, GPU_BUFFER_USAGE_UNIFORM, GPU_SHADER_STAGE_FRAGMENT } from './gpuConstants'
 import type { GpuDrawItem, GpuMaterial } from './gpuDrawTypes'
 import { DEFAULT_UNLIT_SURFACE_WGSL, type CanvasKeyLight, type GpuRenderer } from './gpuGeometry'
 import { createUniformWriter } from './gpuUniformWriter'
-import { hexToLinearRgb } from './linearColor'
+import { hexToLinearRgb } from '../lib/linearColor'
 import { transformPoint, type Mat4 } from './math'
 import { frameBindGroups } from './surfaceDrawState'
 import { createSurfacePipeline, submittedDepth } from './surfacePipelineDepth'
@@ -286,7 +285,7 @@ export function createSurfaceEdgeLight(renderer: GpuRenderer, settled: () => voi
         ...edgeLightValues(edgeLight, share),
         light: keyOnCard({ ...frame, key }),
         power: key.brightness,
-        color: hexToLinearRgb(edgeLight.color ?? KEY_COLOR),
+        color: hexToLinearRgb(edgeLight.color ?? key.color),
         body: hexToLinearRgb(body ?? '#000000'),
       }, values, 0)
       uniforms.flush()

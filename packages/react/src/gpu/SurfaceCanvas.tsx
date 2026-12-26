@@ -131,7 +131,7 @@ export function SurfaceCanvas({
     let scheduled = false
     let prevTime = performance.now()
     let resumesFromIdle = true
-    const frameTail = new Float32Array(24)
+    let frameTail: ReturnType<GpuEngine['createFrameTail']> | null = null
     let loadedEngine: GpuEngine | null = null
     let renderer: GpuRenderer | null = null
     let gate: { readonly dispose: () => void; readonly syncHover: () => void } | null = null
@@ -156,7 +156,7 @@ export function SurfaceCanvas({
 
     const renderFrame = (explicitDtMs?: number): boolean => {
       if (explicitDtMs === undefined) scheduled = false
-      if (disposed || !renderer || !loadedEngine) return false
+      if (disposed || !renderer || !loadedEngine || !frameTail) return false
       const now = performance.now()
       const dtMs =
         explicitDtMs !== undefined
@@ -320,6 +320,7 @@ export function SurfaceCanvas({
           return
         }
         loadedEngine = engine
+        frameTail = engine.createFrameTail()
         renderer = r
         internal?.setEngine(engine)
         host.renderer = r

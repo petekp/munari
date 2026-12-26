@@ -196,6 +196,28 @@ Munari sets `--munari-body` to the finish's color on the page and to
 in your own CSS. The [finishes recipe](https://github.com/petekp/munari/blob/v0.10.0/registry/finishes/README.md)
 has 21 presets to copy, such as lacquer, velvet, paper and glass.
 
+## Aim and color the lights
+
+A canvas lights its finishes with two lights. The key stands in front of the cards. The
+rim comes from one side and brightens the edges and corners that face it. It comes from
+the upper left unless you move it, so a card with a rounded edge is brightest at its
+upper left corner.
+
+```tsx
+<SurfaceCanvas
+  lighting={{
+    key: { color: '#ffd9a0' },
+    rim: { direction: 90, elevation: 20, color: '#a0c8ff' },
+  }}
+/>
+```
+
+`direction` is where the rim comes from, in degrees clockwise from the top of the page:
+0 is the top, 90 the right, and 315, the default, the upper left. `elevation` is its height
+in degrees above the page, 15 by default. Colors are sRGB hex strings, and `rim: false`
+turns the rim off. To change the key's color without a React render, call
+`keyLight.set({ color: '#ffd9a0' })` on a light from `createSurfaceLight()`.
+
 ## Light a Surface's edge
 
 `edgeLight` gives a Surface a bright line on its rounded outline and a soft glow

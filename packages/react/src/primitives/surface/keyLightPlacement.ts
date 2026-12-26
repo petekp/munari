@@ -16,8 +16,8 @@ import { isSurfaceLight, KEY_HEIGHT_PX, KEY_REST_Y, type KeyLight, type SurfaceL
 
 export function keyOf(key: SurfaceLight | KeyLight): KeyLight {
   if (!isSurfaceLight(key)) return key
-  const { x, y, z, brightness, size } = key.get()
-  return { x: x ?? undefined, y: y ?? undefined, z, brightness, size: size ?? undefined }
+  const { x, y, size, ...rest } = key.get()
+  return { ...rest, x: x ?? undefined, y: y ?? undefined, size: size ?? undefined }
 }
 
 export interface KeyPlacement {

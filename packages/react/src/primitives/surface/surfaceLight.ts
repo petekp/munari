@@ -1,7 +1,7 @@
 // Surface light — the key light every finish on a canvas is lit by, as a
 // handle that moves it without a React render.
 //
-// The law: a handle holds plain numbers in client CSS px, the coordinates
+// The law: a handle holds its position in client CSS px, the coordinates
 // of a pointer event, so one handle lights several canvases from the same
 // point and each canvas converts it with its own camera when it draws
 // (finishRig.tsx). Creating a handle touches no window: it is safe at module
@@ -29,9 +29,11 @@ export interface KeyLight {
   brightness?: number
   /** CSS px. Omitted: a point key. Given: a softbox of that size. */
   size?: readonly [number, number]
+  /** sRGB hex. Default `#fffaf2`, a warm white. */
+  color?: string
 }
 
-/** A key's resolved position. */
+/** A key's resolved position, size and color. */
 export interface LightPosition {
   /** Null only on the server, when x was omitted. */
   x: number | null
@@ -39,10 +41,11 @@ export interface LightPosition {
   z: number
   brightness: number
   size: readonly [number, number] | null
+  color: string
 }
 
 export interface SurfaceLight {
-  /** Move the key, or its rest position when it follows the pointer. A key given as undefined returns to its default. */
+  /** Change the key: its place, or its rest position when it follows the pointer, its brightness, size or color. A value given as undefined returns to its default. */
   set(values: KeyLight): void
   get(): LightPosition
   /** Called immediately, then on each set and resize; when following, at most once per frame. */
@@ -70,8 +73,23 @@ export type SurfaceLighting =
   | 'none'
   | {
       key?: SurfaceLight | KeyLight
-      /** `brightness` is relative to the studio rim, which is 1; `elevation` is degrees above the page, default 15. */
-      rim?: { brightness?: number; elevation?: number } | false
+      /** The light from one side, which brightens the edges and corners that face it. `false` turns it off. */
+      rim?:
+        | {
+            /**
+             * Where the light comes from, in degrees clockwise from the top of
+             * the page: 0 is the top, 90 the right. Default 315, the upper
+             * left, which makes a beveled card brightest at its upper left corner.
+             */
+            direction?: number
+            /** Degrees above the page. Default 15. */
+            elevation?: number
+            /** Relative to the studio rim, which is 1. */
+            brightness?: number
+            /** sRGB hex. Default `#fff4e6`, a warm white. */
+            color?: string
+          }
+        | false
       /** Relative to the studio environment, which is 1. */
       environmentIntensity?: number
     }
@@ -114,6 +132,7 @@ function restPosition(rest: KeyLight): LightPosition {
     z: rest.z ?? KEY_HEIGHT_PX,
     brightness: rest.brightness ?? 1,
     size: rest.size ?? null,
+    color: rest.color ?? KEY_COLOR,
   }
 }
 

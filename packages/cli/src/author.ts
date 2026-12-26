@@ -7,11 +7,12 @@
 //   and exposed at runtime via `onFrame({ setExtraAttribute(slot, data) })` where `slot`
 //   is `location - 2`.
 // - `@group(0)` (`surfaceLayout`): `{ frame: SurfaceFrameUniforms, samp, tex }`.
-//   `SurfaceFrameUniforms` (`272 B`) exposes `mvp`, `modelWorld`, `size`, `viewport`,
+//   `SurfaceFrameUniforms` (`304 B`) exposes `mvp`, `modelWorld`, `size`, `viewport`,
 //   `radii`, `camera` (`[cameraZ, dpr, timeSec, dtSec]`), `keyPos`, `keySize`, `rimDir`,
 //   `uvRect`, `_r1` (x: deformed, y: the capture carries its rounded corners, zw: the box's
-//   share of the texture), and `paintOrigin` (xy: where the box starts in the texture, past the
-//   pad that holds the root's outline and shadow). `sampleSurface` applies the share and origin.
+//   share of the texture), `paintOrigin` (xy: where the box starts in the texture, past the
+//   pad that holds the root's outline and shadow), and `keyColor` and `rimColor` (the lights'
+//   linear rgb). `sampleSurface` applies the share and origin.
 // - `@group(1)` (`createMaterialUniformLayout(schema)` or `createLtcMaterialLayout(schema)`):
 //   optional custom uniforms + static LUT textures (`ltc1`, `ltc2`).
 // - `@group(2)` (`backdropLayout`): bound when `needsBackdrop: true` for transmissive passes.
@@ -62,6 +63,10 @@ export const SurfaceFrameUniforms = d.struct({
   _r1: d.vec4f,
   /** xy: the texture coordinate where the box starts, past the pad around it; 0 while the store holds the box alone. */
   paintOrigin: d.vec4f,
+  /** xyz: the key light's color, linear. */
+  keyColor: d.vec4f,
+  /** xyz: the rim light's color, linear. */
+  rimColor: d.vec4f,
 })
 
 /** Group 0 bindings supplied by `@petepetrash/munari/gpu` for every surface draw. */

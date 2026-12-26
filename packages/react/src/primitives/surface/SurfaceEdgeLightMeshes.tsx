@@ -37,6 +37,7 @@ import { Discard, exp, float, Fn, max, min, positionLocal, select, sign, smooths
 
 import { EDGE_LOOK } from '@munari/core'
 import { isDevelopmentRuntime } from '../../lib/developmentRuntime'
+import { hexToLinearRgb } from '../../lib/linearColor'
 import { decodeSurfaceColor, encodedOutput, encodeSurfaceColor } from '../../lib/surfaceOutput'
 import { surfaceRadiusMask } from '../../lib/surfaceRadius'
 import { useLatest } from '../useLatest'
@@ -294,7 +295,7 @@ export function EdgeLight(sources: EdgeLightSources) {
     uniforms.innerGlow.value = values.innerGlow
     uniforms.highlightLength.value = values.highlightLength
     uniforms.power.value = key.brightness ?? 1
-    uniforms.color.value.set(edgeLight.current.color ?? KEY_COLOR)
+    uniforms.color.value.setRGB(...hexToLinearRgb(edgeLight.current.color ?? key.color ?? KEY_COLOR))
     if (placed) writeKeyOnCard(uniforms.light.value, placed.position, frame.mesh, size.value)
     // A microtask, because a demand canvas counts this frame off after its draw.
     if (fade.moving()) queueMicrotask(invalidate)

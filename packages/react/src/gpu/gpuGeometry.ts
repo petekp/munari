@@ -12,13 +12,16 @@
 
 import type { GpuDrawItem, GpuPassReceipt } from './gpuDrawTypes'
 import { ALPHA_DISCARD_FLOOR, uploadNeedsRealloc, type DomTextureSource } from '@munari/core'
+import { hexToLinearRgb } from '../lib/linearColor'
+import { resolveRim } from '../primitives/surface/rimLight'
 import {
+  KEY_COLOR,
   KEY_HEIGHT_PX,
   KEY_REST_Y,
   isSurfaceLight,
   type SurfaceLighting,
 } from '../primitives/surface/surfaceLight'
-import { FRAME_UNIFORMS_WGSL } from './surfaceDrawState'
+import { FRAME_UNIFORM_BYTES, FRAME_UNIFORMS_WGSL } from './surfaceDrawState'
 import { SURFACE_RADIUS_MASK_WGSL } from './surfaceRadiusWgsl'
 import type { CanvasViewport } from '../primitives/surface/canvasViewport'
 import type { SurfaceContentBox } from '../primitives/surface/surfaceContentBoxes'
@@ -32,6 +35,7 @@ export const rendererCanvases = new WeakMap<GpuRenderer, HTMLCanvasElement>()
 export interface GpuFrameContext {
   readonly viewportW: number
   readonly viewportH: number
+  /** The frame's floats from `camera` to its end. The ring writes the per-draw ones over it. */
   readonly tail: Float32Array<ArrayBuffer>
 }
 
@@ -49,8 +53,7 @@ function readLightingValues(
   let keyBrightness = lighting === 'none' ? 0 : 1
   let keyW = 0
   let keyH = 0
-  let rimBrightness = lighting === 'none' ? 0 : 1
-  let rimElev = 15
+  let keyColor = KEY_COLOR
   let envIntensity = lighting === 'none' ? 0 : 1
 
   if (lighting !== 'studio' && lighting !== 'none') {
@@ -65,25 +68,23 @@ function readLightingValues(
         keyW = pos.size[0]
         keyH = pos.size[1]
       }
-    }
-    if (lighting.rim === false) rimBrightness = 0
-    else if (lighting.rim) {
-      rimBrightness = lighting.rim.brightness ?? 1
-      rimElev = lighting.rim.elevation ?? 15
+      keyColor = pos.color ?? KEY_COLOR
     }
     envIntensity = lighting.environmentIntensity ?? 1
   }
-  return { keyX, keyY, keyZ, keyBrightness, keyW, keyH, rimBrightness, rimElev, envIntensity }
+  return { keyX, keyY, keyZ, keyBrightness, keyW, keyH, keyColor, envIntensity }
 }
 
 export type ShadowLight = readonly [number, number, number]
 
 type CanvasBox = Pick<CanvasViewport, 'left' | 'top' | 'width' | 'height'>
 
-/** The canvas's key light: where it stands over the page plane, in the scene's world px, and its brightness. */
+/** The canvas's key light: where it stands over the page plane, in the scene's world px, its brightness and its color. */
 export interface CanvasKeyLight {
   readonly position: ShadowLight
   readonly brightness: number
+  /** sRGB hex. */
+  readonly color: string
 }
 
 /** The key light `resolveFrameContext` gives the shaders, or `null` when it is off. */
@@ -97,12 +98,26 @@ export function resolveKeyLight(viewport: CanvasBox, lighting: SurfaceLighting):
       rig.keyZ,
     ],
     brightness: rig.keyBrightness,
+    color: rig.keyColor,
   }
 }
 
 /** Where the key light that casts shadows stands, or `null` when it is off. */
 export function resolveShadowLight(viewport: CanvasBox, lighting: SurfaceLighting): ShadowLight | null {
   return resolveKeyLight(viewport, lighting)?.position ?? null
+}
+
+// The finishes were tuned with the lights' default colors written to six
+// digits. At full precision the defaults moved 59 of 17 million pixels by one
+// level (2026-12-26), so every light color is rounded alike.
+const LIGHT_RGB_STEPS = 1e6
+const lightRgb = (hex: string) => hexToLinearRgb(hex).map((channel) => Math.round(channel * LIGHT_RGB_STEPS) / LIGHT_RGB_STEPS)
+
+const FRAME_TAIL_START = 40
+
+/** Room for a frame context's `tail`, which each frame writes again. */
+export function createFrameTail(): Float32Array<ArrayBuffer> {
+  return new Float32Array(FRAME_UNIFORM_BYTES / 4 - FRAME_TAIL_START)
 }
 
 /** Converts React `SurfaceLighting` + viewport into world-space frame uniforms once per frame. */
@@ -118,13 +133,12 @@ export function resolveFrameContext(
   lighting: SurfaceLighting,
   elapsedMs: number,
   dtMs: number,
-  tail: Float32Array<ArrayBuffer> = new Float32Array(24),
+  tail: Float32Array<ArrayBuffer> = createFrameTail(),
 ): GpuFrameContext {
   const vw = viewport.width
   const vh = viewport.height
   const rig = readLightingValues(lighting, vw, vh, viewport.left, viewport.top)
-  const rimRad = (rig.rimElev * Math.PI) / 180
-  const across = Math.cos(rimRad) * Math.SQRT1_2
+  const rim = resolveRim(lighting)
   tail[0] = viewport.cameraZ
   tail[1] = viewport.dpr
   tail[2] = elapsedMs * 0.001
@@ -136,16 +150,15 @@ export function resolveFrameContext(
   tail[8] = rig.keyW
   tail[9] = rig.keyH
   tail[10] = rig.envIntensity
-  tail[11] = rig.rimBrightness
-  tail[12] = -across
-  tail[13] = across
-  tail[14] = Math.sin(rimRad)
+  tail[11] = rim.brightness
+  tail.set(rim.toward, 12)
   tail[15] = 0
   tail[16] = 0
   tail[17] = 0
   tail[18] = 1
   tail[19] = 1
-  tail.fill(0, 20, 24)
+  tail.set(lightRgb(rig.keyColor), 28)
+  tail.set(lightRgb(rim.color), 32)
   return { viewportW: vw, viewportH: vh, tail }
 }
 

@@ -14,7 +14,7 @@ function frameOf(material: GpuMaterial, deformed = false): EdgeLightFrame {
     card: asGpu<GpuDrawItem>({ material, geometry: asGpu<GpuGeometry>({ deformed }), modelWorld: mat4Identity(), colorWrite: true }),
     raw: asGpu<GPUTextureView>({}),
     fade: { canvasMayDraw: true, targetInScene: true, progress: 1, time: 0 },
-    key: { position: [0, 0, 480], brightness: 1 },
+    key: { position: [0, 0, 480], brightness: 1, color: '#fffaf2' },
     cameraZ: 1000,
     worldToCard: mat4Identity(),
     body: null,

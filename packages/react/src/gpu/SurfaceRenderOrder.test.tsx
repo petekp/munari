@@ -11,7 +11,7 @@ import { Surface } from './Surface'
 import type { SurfaceFrameContext } from './surfaceDom'
 import { makeCrossingTestCapture, makeCrossingTestEngine } from './surfaceCrossingTestEngine'
 import { orderDraws } from './webgpuDraws'
-import { drawSurfaceFrame, tickSurfaces } from './gpuEngine'
+import { createFrameTail, drawSurfaceFrame, tickSurfaces } from './gpuEngine'
 
 const roots: Root[] = []
 
@@ -147,7 +147,7 @@ it('submits nothing when an onFrame ends the renderer', () => {
   })
 
   try {
-    expect(drawSurfaceFrame(host, renderer, 16, 16, new Float32Array(24))).toBe(false)
+    expect(drawSurfaceFrame(host, renderer, 16, 16, createFrameTail())).toBe(false)
     expect(submissions).toBe(0)
   } finally {
     host.renderer = null

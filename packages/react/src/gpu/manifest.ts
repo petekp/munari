@@ -125,9 +125,9 @@ export interface MaterialManifest<TValues = Record<string, never>> {
    */
   readonly readsKeyLightPosition?: boolean
   /**
-   * Whether the shader reads the key light. `munari compile` records it. When
+   * Whether the shader reads the key light's place, size or color. `munari compile` records it. When
    * absent it counts as true, so the canvas redraws whenever a
-   * `createSurfaceLight()` light moves.
+   * `createSurfaceLight()` light changes.
    */
   readonly readsKeyLight?: boolean
 }
