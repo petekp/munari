@@ -118,6 +118,7 @@ export function Demo() {
 - For a panel that scrolls on its own, put the canvas inside the element with `overflow: auto`.
 - A Surface outside the canvas takes `canvasId`, matching the canvas's `id`.
 - `uniforms={{ strength: 0.5, tint: [1, 0.9, 0.8] }}` sets the material's values. A vector is an array.
+- `edgeLight={{}}` lights the card's rounded outline from the canvas's key, over any material, with no `bleed`.
 - `inScene` moves `phase` through `'page'`, `'lifting'`, `'gl'` and `'landing'`, and back to `'page'`. Start work that
   needs the scene when `onPresentationChange` reports `'scene'`.
 - `onStatusChange` says why a Surface is not in the scene: `reason` is a refusal, and `waitingFor` is a wait that ends

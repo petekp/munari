@@ -196,6 +196,26 @@ Munari sets `--munari-body` to the finish's color on the page and to
 in your own CSS. The [finishes recipe](https://github.com/petekp/munari/blob/v0.10.0/registry/finishes/README.md)
 has 21 presets to copy, such as lacquer, velvet, paper and glass.
 
+## Light a Surface's edge
+
+`edgeLight` gives a Surface a bright line on its rounded outline and a soft glow
+around it. It works on either entry, with or without a finish or a material of your
+own. The corners come from the element's CSS `border-radius`, and the light from the
+canvas's key:
+
+```tsx
+const keyLight = createSurfaceLight({ follow: 'pointer' })
+
+<SurfaceCanvas id="cards" lighting={{ key: keyLight }} style={{ position: 'fixed', inset: 0 }} />
+<Surface canvasId="cards" inScene={inScene} edgeLight={{}}>
+  <div style={{ borderRadius: 14, background: '#1b1b1d' }}>…</div>
+</Surface>
+```
+
+`line`, `outerGlow` and `innerGlow` set the strength of each part, from 0 for none,
+with 1 the default. `highlightLength` is the length of the bright part in CSS px, and
+`color` replaces the key's color. The light suits dark cards on a dark page.
+
 ## Animate the scene
 
 The canvas draws only when something asks for a frame, so an idle page costs no

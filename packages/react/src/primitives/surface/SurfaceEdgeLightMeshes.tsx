@@ -98,7 +98,7 @@ function edgeShine(at: Node<'vec2'>, half: Node<'vec2'>, radii: Node<'vec4'>, ke
 function lightOnFace(at: Node<'vec2'>, half: Node<'vec2'>, radii: Node<'vec4'>, key: EdgeLightUniforms): Node<'vec3'> {
   const { distance, softDistance, highlight, wash } = edgeShine(at, half, radii, key)
   const onLine = float(1).sub(smoothstep(EDGE_LOOK.lineSolid, EDGE_LOOK.lineFaded, distance.add(EDGE_LOOK.lineInset).abs()))
-  const line = onLine.mul(wash.mul(EDGE_LOOK.lineWash).add(highlight.mul(EDGE_LOOK.lineHighlight)).add(EDGE_LOOK.lineFloor)).mul(key.line)
+  const line = onLine.mul(wash.mul(EDGE_LOOK.lineWash).add(highlight.mul(EDGE_LOOK.lineHighlight)).add(key.power.mul(EDGE_LOOK.lineFloor))).mul(key.line)
   const inside = exp(softDistance.min(0).div(EDGE_LOOK.innerFall)).mul(smoothstep(-EDGE_LOOK.leastMixRadius, -EDGE_LOOK.innerFall, softDistance))
   return key.color.mul(line.add(inside.mul(highlight).mul(EDGE_LOOK.innerStrength).mul(key.innerGlow)))
 }
@@ -273,13 +273,14 @@ export function EdgeLight(sources: EdgeLightSources) {
   useLayoutEffect(() => holdLanding(() => fade.holdsLanding(performance.now())), [holdLanding, fade])
   const edgeLight = useLatest(sources.edgeLight)
   const writeFrame = useLatest((frame: SurfaceRenderFrame) => {
-    const share = fade.step(frame)
     // SAFETY: three's own brand, checked before a perspective-only field is read.
     const camera = frame.camera as THREE.PerspectiveCamera
     if (!camera.isPerspectiveCamera) warnUnlitCamera()
     const key = keyOf(canvasKey)
     const placed = camera.isPerspectiveCamera ? placeKeyLight(frame, camera, key) : null
-    const values = edgeLightValues(edgeLight.current, placed ? share : 0)
+    // A key that cannot be placed lights nothing, so no landing waits for it.
+    const share = fade.step({ ...frame, canvasMayDraw: frame.canvasMayDraw && placed !== null })
+    const values = edgeLightValues(edgeLight.current, share)
     uniforms.line.value = values.line
     uniforms.outerGlow.value = values.outerGlow
     uniforms.innerGlow.value = values.innerGlow
@@ -343,6 +344,8 @@ export function EdgeLight(sources: EdgeLightSources) {
       glowMesh.visible = glowCompiled && material.visible && moved === null
       // Under every card of this order and over a ground one whole order below.
       glowMesh.renderOrder = content.renderOrder - 0.5
+      // Three draws every opaque object before the first transparent one, whatever their orders.
+      if (glow) glow.material.transparent = material.transparent
     }
     for (const mesh of [faceMesh, glowMesh]) {
       const own = firstMaterial(mesh)

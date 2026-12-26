@@ -157,18 +157,27 @@ function edgeLightPipelines(renderer: GpuRenderer, program: EdgeLightProgram, se
     })
   })
 
+  const plainFaceFor = (card: GpuMaterial): BuiltPipeline => {
+    if (card.deformsVertices) return null
+    const own = card.pipelineFor(true)
+    return own ? plainFace(submittedDepth(own)?.depthTest ?? true) : undefined
+  }
+  const face = (card: GpuMaterial): FacePipeline => {
+    const stage = card.vertexStage ? card.vertexStage() : null
+    if (stage === null) return { pipeline: plainFaceFor(card), plain: true }
+    if (stage === undefined) return { pipeline: undefined, plain: false }
+    const pipeline = request(`edge-light-face|${stage.key}`, () =>
+      stage.pipeline(layout('munari-edge-light-face', stage.bindGroupLayouts), fragment(program.face, edgeLightFaceManifest.fragmentEntry), true, 'munari-edge-light-face'))
+    return { pipeline, plain: false }
+  }
+
   return {
-    face(card: GpuMaterial): FacePipeline {
-      const stage = card.vertexStage ? card.vertexStage() : null
-      if (stage) {
-        const pipeline = request(`edge-light-face|${stage.key}`, () =>
-          stage.pipeline(layout('munari-edge-light-face', stage.bindGroupLayouts), fragment(program.face, edgeLightFaceManifest.fragmentEntry), true, 'munari-edge-light-face'))
-        return { pipeline, plain: false }
-      }
-      if (stage === undefined) return { pipeline: undefined, plain: false }
-      if (card.deformsVertices) return { pipeline: null, plain: true }
-      const own = card.pipelineFor(true)
-      return { pipeline: own ? plainFace(submittedDepth(own)?.depthTest ?? true) : undefined, plain: true }
+    face,
+    /** The face to draw this frame. A finish that changes kind swaps its vertex stage while the card shows, and the plain plane stands in until the new stage's pipeline builds. */
+    faceNow(card: GpuMaterial): FacePipeline {
+      const own = face(card)
+      const standIn = plainFaceFor(card)
+      return own.pipeline === undefined && standIn ? { pipeline: standIn, plain: true } : own
     },
     glow: () => request('edge-light-glow', () => device.createRenderPipelineAsync({
       label: 'munari-edge-light-glow',
@@ -266,7 +275,7 @@ export function createSurfaceEdgeLight(renderer: GpuRenderer, settled: () => voi
     },
     draws(frame) {
       const { card, key, raw, edgeLight, body } = frame
-      const { pipeline, plain } = pipelines.face(card.material)
+      const { pipeline, plain } = pipelines.faceNow(card.material)
       const canvasMayDraw = frame.fade.canvasMayDraw && Boolean(pipeline) && key !== null
       const share = fade.step({ ...frame.fade, canvasMayDraw })
       if (share <= 0 || !pipeline || !key || !raw) return null

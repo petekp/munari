@@ -4,8 +4,9 @@
 // The law: the light belongs to the Surface and not to its material, so it is
 // kept beside the material slot and works with any. The scene shows a
 // material only once the light can draw with it, so a card never lifts dark
-// and lights up later. A load or a build that fails draws the card without
-// its light.
+// and lights up later. A canvas with `lighting="none"` has no key, so there
+// nothing loads and nothing waits. A load or a build that fails draws the card
+// without its light.
 //
 // Ownership: `surfaceSlots.ts` syncs and disposes it, `surfaceUpload.ts` waits
 // for it, and `surfaceTick.ts` places its draws. The draws are
@@ -14,6 +15,7 @@
 import { lazyModule } from '../lib/lazyModule'
 import type { GpuDrawItem } from './gpuDrawTypes'
 import { resolveKeyLight } from './gpuGeometry'
+import { hostInternals } from './host'
 import type { SurfaceMaterialPresentation } from './surfaceMaterialSlot'
 import type { EdgeLightDraws } from './surfaceEdgeLightDraw'
 import type { SurfaceRuntime } from './surfaceRuntimeTypes'
@@ -22,21 +24,23 @@ import type { GpuMaterial, GpuSurfaceTexture } from './webgpu'
 
 const loadDraw = lazyModule(() => import('./surfaceEdgeLightDraw'), 'the edge light code could not load, so Surfaces draw without their edgeLight.')
 
-/** Creates or disposes the light's draws to match the Surface's props. `wake` runs when the code or a pipeline settles. */
+/** Creates or disposes the light's draws to match the Surface's props and the canvas's lighting. `wake` runs when the code or a pipeline settles. */
 export function syncEdgeLight<T>(surface: SurfaceRuntime<T>, wake: () => void): void {
   const { gpu, props, inputs: { host } } = surface
   const { renderer } = host
   if (!props.edgeLight || !props.drawInScene || !renderer) {
-    gpu.edgeLight?.dispose()
+    const { edgeLight } = gpu
     gpu.edgeLight = null
+    // An `onFrame` can render this Surface again after its draws are queued.
+    if (edgeLight) hostInternals.get(host)?.deferDispose(() => edgeLight.dispose())
     return
   }
-  if (!gpu.edgeLight) gpu.edgeLight = loadDraw(wake)?.createSurfaceEdgeLight(renderer, wake) ?? null
+  if (!gpu.edgeLight && host.lighting !== 'none') gpu.edgeLight = loadDraw(wake)?.createSurfaceEdgeLight(renderer, wake) ?? null
 }
 
 /** Whether nothing about the light is still loading or building for `material`. */
-export function edgeLightSettled<T>({ gpu, props }: SurfaceRuntime<T>, material: GpuMaterial): boolean {
-  if (!props.edgeLight) return true
+export function edgeLightSettled<T>({ gpu, props, inputs: { host } }: SurfaceRuntime<T>, material: GpuMaterial): boolean {
+  if (!props.edgeLight || host.lighting === 'none') return true
   return gpu.edgeLight ? gpu.edgeLight.drawsWith(material) !== undefined : loadDraw.failed()
 }
 
@@ -46,8 +50,11 @@ export function edgeLightDraws<T>(
 ): EdgeLightDraws | null {
   const { surface, frame } = tick
   const { edgeLight } = surface.props
+  if (!edgeLight) return null
+  // The canvas's lighting can come on under a Surface that is already in the scene.
+  if (!surface.gpu.edgeLight) tick.engine.syncSurfaceEdgeLight(surface)
   const draw = surface.gpu.edgeLight
-  if (!edgeLight || !draw) return null
+  if (!draw) return null
   frame.usesKeyLight = true
   const draws = draw.draws({
     edgeLight,

@@ -28,6 +28,8 @@ stacking and several canvases.
   with `ctx.deform` instead when the content takes input.
 - `shadow` casts a shadow. `shadow={{ fadeCssShadow: true }}` also fades the CSS
   box-shadow out as the card rises.
+- `edgeLight` puts light along the rounded outline, from the canvas's key. It needs no
+  `bleed` ([decision #146](decisions/edge-light.md#146)).
 - `bleed` widens the drawn area past the content box, in CSS px.
 - `renderOrder` stacks Surfaces on a canvas. A higher value draws on top and takes the
   pointer first.

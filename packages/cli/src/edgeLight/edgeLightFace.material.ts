@@ -25,7 +25,7 @@ const lightOnFace = tgpu.fn([d.vec2f, d.vec2f, d.vec4f], d.vec3f)((at, half, rad
   const key = edgeLightLayout.$.u
   const shine = edgeShine(at, half, radii)
   const onLine = 1.0 - std.smoothstep(d.f32(EDGE_LOOK.lineSolid), d.f32(EDGE_LOOK.lineFaded), std.abs(shine.distance + d.f32(EDGE_LOOK.lineInset)))
-  const line = onLine * (shine.wash * d.f32(EDGE_LOOK.lineWash) + shine.highlight * d.f32(EDGE_LOOK.lineHighlight) + d.f32(EDGE_LOOK.lineFloor)) * key.line
+  const line = onLine * (shine.wash * d.f32(EDGE_LOOK.lineWash) + shine.highlight * d.f32(EDGE_LOOK.lineHighlight) + d.f32(EDGE_LOOK.lineFloor) * key.power) * key.line
   const innerFall = d.f32(EDGE_LOOK.innerFall)
   const inside = std.exp(std.min(shine.softDistance, d.f32(0.0)) / innerFall) * std.smoothstep(d.f32(-EDGE_LOOK.leastMixRadius), -innerFall, shine.softDistance)
   return key.color.mul(line + inside * shine.highlight * d.f32(EDGE_LOOK.innerStrength) * key.innerGlow)

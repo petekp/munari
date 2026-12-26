@@ -2,7 +2,7 @@
 
 Munari's current rules, by area. A measured rule keeps the number that justifies it.
 
-Code cites a rule as `decisions.md #N`, and this index names its file. A new decision takes the next free number, #146, and a row here. Numbers are never reused.
+Code cites a rule as `decisions.md #N`, and this index names its file. A new decision takes the next free number, #147, and a row here. Numbers are never reused.
 
 Changing a rule needs evidence and changes to its tests (#2).
 
@@ -21,6 +21,7 @@ Changing a rule needs evidence and changes to its tests (#2).
 | Removing a Surface | [decisions/surface-removal.md](decisions/surface-removal.md) |
 | Surface chrome: radii, outlines and shadows | [decisions/chrome.md](decisions/chrome.md) |
 | The capture pad around outer chrome | [decisions/chrome-pad.md](decisions/chrome-pad.md) |
+| A Surface's edge light | [decisions/edge-light.md](decisions/edge-light.md) |
 | Surface shadows on `/gpu` | [decisions/shadows.md](decisions/shadows.md) |
 | A Surface's capture in other draws | [decisions/sampled-surfaces.md](decisions/sampled-surfaces.md) |
 | Handoffs between page and canvas | [decisions/handoff.md](decisions/handoff.md) |
@@ -190,3 +191,4 @@ Changing a rule needs evidence and changes to its tests (#2).
 | <a id="143"></a>[#143](decisions/capture.md#143) | A refreshed copy is updated in place |
 | <a id="144"></a>[#144](decisions/capture.md#144) | The page's rules by id and name also match a copy |
 | <a id="145"></a>[#145](decisions/overlap.md#145) | Where Surfaces overlap, the front one takes the pointer |
+| <a id="146"></a>[#146](decisions/edge-light.md#146) | An edge light is its own Surface property, drawn beside the card |

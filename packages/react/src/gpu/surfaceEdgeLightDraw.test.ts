@@ -54,3 +54,17 @@ it('gives no light to a material that moves its vertices and shares no vertex st
   expect(light.drawsWith(material)).toBe(false)
   expect(light.draws(frameOf(material))).toBeNull()
 })
+
+it('keeps the light on while the pipeline of a changed vertex stage builds', async () => {
+  const light = await edgeLightFor(flat)
+  const next = asGpu<SurfaceVertexStage>({ key: 'next', bindGroupLayouts: [], pipeline: () => new Promise<GPURenderPipeline>(() => {}) })
+  const changed: GpuMaterial = { ...flat, vertexStage: () => next }
+  expect(light.draws(frameOf(flat))).not.toBeNull()
+  expect(light.drawsWith(changed)).toBeUndefined()
+  let time = 0
+  await vi.waitFor(() => {
+    time += 16
+    const frame = frameOf(changed)
+    expect(light.draws({ ...frame, fade: { ...frame.fade, time } })).not.toBeNull()
+  })
+})
