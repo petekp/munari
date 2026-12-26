@@ -222,8 +222,8 @@ export function GalleryApp() {
       if (r.width < 1 || r.height < 1) return
       setStage((prev) => {
         const next = {
-          w: Math.round(r.width),
-          h: Math.round(r.height),
+          w: r.width,
+          h: r.height,
           centerX: r.left + r.width / 2,
           centerY: r.top + r.height / 2,
         }

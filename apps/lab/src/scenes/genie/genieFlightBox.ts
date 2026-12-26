@@ -13,6 +13,7 @@
 // Ownership: Genie.tsx measures at the press and owns the flights; this
 // module reads the page and writes a box into a flight.
 
+import { paintedBox } from '../../lib/paintedBox'
 import { GENIE_DEFAULTS } from './genieLaw'
 import type { GenieFlight } from './genieFlight'
 import { centreOf, type DeskCentre } from './genieDeskCentre'
@@ -38,7 +39,8 @@ export function measureFlightBox(
   shade: [number, number] = [1, 1],
 ): FlightBox | null {
   if (!win || !bay || !desk) return null
-  const w = win.getBoundingClientRect()
+  const rect = win.getBoundingClientRect()
+  const w = paintedBox(rect)
   const slot = bay.getBoundingClientRect()
   const mouth = Number.parseFloat(getComputedStyle(bay).getPropertyValue('--gen-mouth'))
   if (!Number.isFinite(mouth) || mouth <= 0) return null
@@ -55,7 +57,7 @@ export function measureFlightBox(
       fromDeskX: clientX - centre.x,
       fromDeskY: clientY - centre.y,
       markHalf,
-      shade: inner ? [inner.width / w.width, inner.height / w.height] : shade,
+      shade: inner ? [inner.width / rect.width, inner.height / rect.height] : shade,
     },
     dock: {
       // Both read off the live centre, which stays fixed while the icon

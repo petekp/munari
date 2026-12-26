@@ -18,6 +18,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef } from 'react'
 import { useThree } from '@react-three/fiber'
 import { getCanvasViewport, useCanvasFrame } from '@petepetrash/munari'
+import { paintedBox } from '../../lib/paintedBox'
 import { useLatest } from '../../lib/useLatest'
 import { useSceneClockRuns } from '../../lib/sceneClock'
 import * as THREE from 'three'
@@ -86,7 +87,7 @@ export function clientBoxOf(el: HTMLElement | null): ClientBox | null {
   if (!el) return null
   const r = el.getBoundingClientRect()
   if (r.width === 0 && r.height === 0) return null
-  return { left: r.left, top: r.top, width: r.width, height: r.height }
+  return paintedBox(r)
 }
 
 /**
