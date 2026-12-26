@@ -9,5 +9,5 @@
   "gpuSurface": { "loaded": 88000, "deferred": 126291 },
   "lazyCanvas": { "loaded": 211500, "deferred": 416522 },
   "snapdomDefault": { "loaded": 143000, "deferred": 19800 },
-  "surface": { "loaded": 576016, "deferred": 42205 }
+  "surface": { "loaded": 577500, "deferred": 42205 }
 }
