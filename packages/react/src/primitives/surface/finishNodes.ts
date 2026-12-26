@@ -65,7 +65,8 @@ import {
   min,
   mix,
   modelViewMatrix,
-  normalView,
+  negateOnBackSide,
+  normalViewGeometry,
   normalize,
   output,
   positionViewDirection,
@@ -191,11 +192,14 @@ export interface FinishMaterialInputs extends FinishShadingInputs {
 /**
  * The card's axes in view space for a mesh that does not face the camera.
  * Out is the geometry's interpolated normal, so a bent mesh shades along its
- * bend. Right is the mesh's x axis, normalized because the plane's scale
- * sizes it, and up completes the frame.
+ * bend. It is not `normalView`, which three replaces with the finished normal
+ * once a material sets one: the axes then held the rounded edge already, and
+ * the rim of a card in a scene was up to 240 levels of 255 off the same card
+ * matched to the page (m2, 2026-12-26). Right is the mesh's x axis,
+ * normalized because the plane's scale sizes it, and up completes the frame.
  */
 function meshFrame(): CardAxes {
-  const out = normalize(normalView)
+  const out = normalize(negateOnBackSide(normalViewGeometry))
   const right = normalize(modelViewMatrix.mul(vec4(1, 0, 0, 0)).xyz)
   return { right, up: normalize(cross(out, right)), out }
 }

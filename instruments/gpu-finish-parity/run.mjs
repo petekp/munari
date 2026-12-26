@@ -1,6 +1,9 @@
 // Controlled side-by-side finish parity probe: compares Three.js (`@petepetrash/munari`)
 // against WebGPU (`@petepetrash/munari/gpu`) across opaque & transmissive presets under both
-// softbox and point lighting rigs at DPR 2, and saves side-by-side comparison PNGs.
+// softbox and point lighting rigs at DPR 2, and saves side-by-side comparison PNGs. It also
+// compares three.js cards that a scene places with the same cards matched to the page: a finish
+// must look the same in both. Those cards are flat and face the camera, so other poses are not
+// covered, and neither are the outer 2 px of each card.
 
 import assert from 'node:assert/strict'
 import { mkdirSync, writeFileSync } from 'node:fs'
@@ -26,6 +29,11 @@ const PERCEPTUAL_LIMITS = {
   'glass-frosted': 14,
 }
 
+// Of about 120,000 pixels a card, at most 8 were off by more than 1 level: the
+// brushed and frosted noise rounds differently in each pose. While a scene's
+// card had its rounded edge added twice, 297 to 42,201 were (m2, 2026-12-26).
+const POSE_PIXEL_LIMIT = 60
+
 function parseArgs(argv) {
   let outDir = '/tmp/munari-m2-parity'
   let baseline = false
@@ -47,9 +55,9 @@ function makeHarnessHtml(entryFile) {
 </html>`
 }
 
-async function analyzeAndStitch(page, threeB64, gpuB64, boxes, rigLabel, outFile) {
+async function analyzeAndStitch(page, leftB64, rightB64, boxes, titles, outFile) {
   const { metrics, stitchedB64 } = await page.evaluate(
-    async ({ a, b, rects, dpr, label }) => {
+    async ({ a, b, rects, dpr, titles }) => {
       const loadImg = (src) =>
         new Promise((resolve, reject) => {
           const img = new Image()
@@ -79,6 +87,7 @@ async function analyzeAndStitch(page, threeB64, gpuB64, boxes, rigLabel, outFile
         let sumLumaA = 0
         let sumLumaB = 0
         let maxAbsDiff = 0
+        let pixelsOff = 0
         let count = 0
 
         for (let y = y0; y < y1; y++) {
@@ -91,6 +100,7 @@ async function analyzeAndStitch(page, threeB64, gpuB64, boxes, rigLabel, outFile
             const pxMax = Math.max(dr, dg, db)
             sumDiff += pxMean
             if (pxMax > maxAbsDiff) maxAbsDiff = pxMax
+            if (pxMax > 1) pixelsOff++
             absDiffs.push(pxMean)
             sumLumaA += 0.2126 * pxA.data[idx] + 0.7152 * pxA.data[idx + 1] + 0.0722 * pxA.data[idx + 2]
             sumLumaB += 0.2126 * pxB.data[idx] + 0.7152 * pxB.data[idx + 1] + 0.0722 * pxB.data[idx + 2]
@@ -104,6 +114,7 @@ async function analyzeAndStitch(page, threeB64, gpuB64, boxes, rigLabel, outFile
           meanAbsDiff: Number((sumDiff / Math.max(1, count)).toFixed(2)),
           p95AbsDiff: Number(p95.toFixed(2)),
           maxAbsDiff,
+          pixelsOff,
           meanLumaThree: Number((sumLumaA / Math.max(1, count)).toFixed(2)),
           meanLumaGpu: Number((sumLumaB / Math.max(1, count)).toFixed(2)),
         }
@@ -119,14 +130,14 @@ async function analyzeAndStitch(page, threeB64, gpuB64, boxes, rigLabel, outFile
       ctx.fillRect(0, 0, c.width, c.height)
       ctx.fillStyle = '#f8fafc'
       ctx.font = 'bold 24px system-ui, sans-serif'
-      ctx.fillText(`Three.js Reference (${label})`, 24, 32)
-      ctx.fillText(`WebGPU Runtime (${label})`, imgA.width + gap + 24, 32)
+      ctx.fillText(titles[0], 24, 32)
+      ctx.fillText(titles[1], imgA.width + gap + 24, 32)
       ctx.drawImage(imgA, 0, header)
       ctx.drawImage(imgB, imgA.width + gap, header)
       const stitched = c.toDataURL('image/png').replace(/^data:image\/png;base64,/, '')
       return { metrics: metricsOut, stitchedB64: stitched }
     },
-    { a: threeB64, b: gpuB64, rects: boxes, dpr: DPR, label: rigLabel },
+    { a: leftB64, b: rightB64, rects: boxes, dpr: DPR, titles },
   )
   writeFileSync(outFile, Buffer.from(stitchedB64, 'base64'))
   return metrics
@@ -193,7 +204,7 @@ try {
     }
 
     const stitchedPath = path.join(outDir, `parity-${rig}.png`)
-    const metrics = await analyzeAndStitch(helperPage, three.b64, gpu.b64, three.boxes, rig, stitchedPath)
+    const metrics = await analyzeAndStitch(helperPage, three.b64, gpu.b64, three.boxes, [`Three.js Reference (${rig})`, `WebGPU Runtime (${rig})`], stitchedPath)
 
     if (!baseline) {
       assert.ok(gpu.lightSweep.renders > 0, `${rig}: no frame drew while the light moved`)
@@ -211,9 +222,22 @@ try {
       }
     }
 
+    const matched = await captureHarness(browser, `${baseUrl}/__parity-three.html?rig=${rig}&pose=page`)
+    const placed = await captureHarness(browser, `${baseUrl}/__parity-three.html?rig=${rig}&pose=scene`)
+    assert.equal(matched.boxes.length, 10, `Expected 10 cards matched to the page, got ${matched.boxes.length}`)
+    assert.deepEqual(placed.boxes, matched.boxes, 'The scene cards must cover the page cards')
+    const posePath = path.join(outDir, `pose-${rig}.png`)
+    const poseMetrics = (await analyzeAndStitch(helperPage, matched.b64, placed.b64, matched.boxes, [`Matched to the page (${rig})`, `Placed by the scene (${rig})`], posePath)).map(
+      ({ id, meanAbsDiff, maxAbsDiff, pixelsOff }) => ({ id, meanAbsDiff, maxAbsDiff, pixelsOff }),
+    )
+    const differing = poseMetrics.filter((m) => m.pixelsOff > POSE_PIXEL_LIMIT)
+    if (!baseline) assert.deepEqual(differing, [], `${rig}: a scene's card differs from the same card matched to the page`)
+
     report.rigs[rig] = {
       screenshot: stitchedPath,
       metrics,
+      poseScreenshot: posePath,
+      poseMetrics,
     }
   }
 

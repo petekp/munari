@@ -21,6 +21,13 @@ export const GLASS_PRESETS: readonly FinishPreset[] = [
 
 export const PARITY_PRESETS: readonly FinishPreset[] = [...OPAQUE_PRESETS, ...GLASS_PRESETS]
 
+/** Finishes whose crackle, film and scattering read the card's direction, drawn only to compare poses. */
+export const POSE_PRESETS: readonly FinishPreset[] = [
+  'ceramic-celadon',
+  'foil-crumpled',
+  'wax-silicone',
+]
+
 export const PARITY_FINISHES: Readonly<Record<FinishPreset, SurfaceFinish>> = finishes
 export const PARITY_INKS = inks
 

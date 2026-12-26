@@ -47,7 +47,7 @@ list the ones CI runs. Several runners share the
 - [glass-performance](glass-performance/README.md): GPU time of each pass of the real Glass demo.
 - [gpu-external-video](gpu-external-video/run.mjs): `/gpu` external video bindings draw real decoded frames.
 - [gpu-film](gpu-film/run.mjs): Filmstrips of Flight, Genie and Materials show no snap and no flicker after landing. `gate:gpu-film`
-- [gpu-finish-parity](gpu-finish-parity/run.mjs): three.js and `/gpu` finishes side by side under both light rigs. `probe:finish-parity`
+- [gpu-finish-parity](gpu-finish-parity/run.mjs): three.js and `/gpu` finishes side by side under both light rigs, and three.js cards in a scene against the same cards matched to the page. `probe:finish-parity`
 - [gpu-flight-handoff](gpu-flight-handoff/README.md): Flight's liftoff and landing on both engines, held input over video, and Surface status. `gate:gpu-flight-handoff`, `probe:surface-status`
 - [gpu-hit-frame](gpu-hit-frame/run.mjs): A press on a moving `/gpu` Surface hits the mesh of the frame on screen. `probe:gpu-hit-frame`
 - [gpu-mobile-touch](gpu-mobile-touch/README.md): The first tap after a fresh load, and touch scrolling across live video cards.

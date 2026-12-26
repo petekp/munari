@@ -88,7 +88,7 @@ A page downloads only the finish code it shows. On three.js, the base, lights an
 
 A mounted finish or shadow asks again for code that failed to load: after 1 s, then at intervals that double up to 60 s (`lib/lazyModule.ts`). Until a retry succeeds, the Surface keeps the look it has, reports `material-unavailable` if its finish cannot draw, and no other Surface waits for it. In Safari, code that arrives while a file it imports fails stays unavailable until the page reloads.
 
-`probe:finish-body`, `finishLoader.test.tsx` and `gate:payload` check this. [`gpu-finish-parity`](../../instruments/gpu-finish-parity/fold/README.md) checks folds, and [`shared-light-layout`](../../instruments/shared-light-layout/README.md) scrolling and the lighting requests.
+`probe:finish-body`, `finishLoader.test.tsx` and `gate:payload` check this. A flat card looks the same placed by a three.js scene as it does matched to the page, which `probe:finish-parity` checks. [`gpu-finish-parity`](../../instruments/gpu-finish-parity/fold/README.md) checks folds, and [`shared-light-layout`](../../instruments/shared-light-layout/README.md) scrolling and the lighting requests.
 
 <a id="80"></a>
 
