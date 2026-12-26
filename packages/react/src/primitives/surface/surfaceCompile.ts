@@ -131,7 +131,7 @@ export function createSurfaceCompiler(renderer: WebGPURenderer, requestDraw: () 
   const lookFor = (scene: THREE.Scene, camera: THREE.Camera, object: Drawable, key: string, presenter: boolean, signature: string): Look => {
     const materials = passMaterials(object.material, presenter)
     const keys = [...materials.map((material) => sharedKey(object, material, signature, false)), ...crossings(materials).map(({ built, flags }) => crossingKey(object, built, flags, signature))]
-    const look: Look = { key, objectStateKey: objectStateKey(object), signature, materials, keys, built: looks.has(keys), canStandIn: true }
+    const look: Look = { key, objectStateKey: objectStateKey(object), signature, materials, bothSides: new Map(), keys, built: looks.has(keys), canStandIn: true }
     build(scene, camera, object, materials, signature, () => {
       look.built = true
       looks.add(look)
@@ -338,7 +338,7 @@ export function createSurfaceCompiler(renderer: WebGPURenderer, requestDraw: () 
       // look for the new one is built.
       const now = performance.now()
       scenes.recordOf(built.drawnIn, now).state ??= built.scene
-      records.set(mesh, heldRecord(true, { key: built.key, objectStateKey: built.objectStateKey, signature: built.scene.signature, materials: owned.materials, keys: [], built: true, canStandIn: true }, now, -1))
+      records.set(mesh, heldRecord(true, { key: built.key, objectStateKey: built.objectStateKey, signature: built.scene.signature, materials: owned.materials, bothSides: new Map(), keys: [], built: true, canStandIn: true }, now, -1))
     },
     // What the screen is missing: objects the latest draw of each scene
     // held back or replayed from a stale bundle, and presenters not yet

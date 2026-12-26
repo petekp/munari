@@ -2,10 +2,10 @@ import { describe, expect, it, vi } from 'vitest'
 import * as THREE from 'three'
 import { BundleGroup, MeshBasicNodeMaterial, MeshStandardNodeMaterial } from 'three/webgpu'
 import { createSurfaceCompiler } from './surfaceCompile'
-import { drawn, finish, gatedRenderer, stubRenderer } from './surfaceCompileTestDoubles'
+import { drawn, finish, gatedRenderer, heldBuildsRenderer, plane, sceneWith, stubRenderer } from './surfaceCompileTestDoubles'
 import { createBuiltLooks, createBundleRecordings, type HeldObject, type Look } from './surfaceHold'
 
-const look = (keys: readonly string[]): Look => ({ key: keys.join(), objectStateKey: '', signature: '', materials: [new THREE.MeshBasicMaterial()], keys, built: false, canStandIn: true })
+const look = (keys: readonly string[]): Look => ({ key: keys.join(), objectStateKey: '', signature: '', materials: [new THREE.MeshBasicMaterial()], bothSides: new Map(), keys, built: false, canStandIn: true })
 
 describe('createBuiltLooks', () => {
   it('counts a finished look until it is released', () => {
@@ -23,6 +23,67 @@ describe('createBuiltLooks', () => {
     looks.release(released)
     looks.add(released)
     expect(looks.has(['a'])).toBe(false)
+  })
+})
+
+describe('a held object\'s last look', () => {
+  const sided = (side: THREE.Side) => new MeshBasicNodeMaterial({ transparent: true, side })
+
+  it.each([
+    ['both sides of a double-sided look', THREE.DoubleSide, THREE.DoubleSide],
+    ['both sides when the next look is single-sided', THREE.DoubleSide, THREE.FrontSide],
+    ['only the front of a look built for it', THREE.FrontSide, THREE.DoubleSide],
+  ])('draws %s', async (_, before, after) => {
+    const { renderer, finishStarted } = heldBuildsRenderer()
+    const compiler = createSurfaceCompiler(renderer, () => {})
+    const camera = new THREE.PerspectiveCamera()
+    const object = plane(sided(before))
+    const scene = sceneWith(null, object)
+    for (let build = 0; build < 4; build++) {
+      drawn(compiler, scene, camera)
+      await finishStarted()
+    }
+    const next = sided(after)
+    next.fog = false
+    object.material = next
+    const heldDraw = () => {
+      const restore = compiler.hold(scene, camera)
+      const drawnWith = object.material
+      restore()
+      return drawnWith
+    }
+    const first = heldDraw()
+    expect(first).not.toBe(next)
+    expect(first.side).toBe(before)
+    const builds = vi.spyOn(renderer, 'compileAsync')
+    expect(heldDraw()).toBe(first)
+    expect(first.side).toBe(before)
+    expect(builds).not.toHaveBeenCalled()
+  })
+
+  it('leaves the sides its unfinished builds still read', async () => {
+    const { renderer, finishStarted } = heldBuildsRenderer()
+    const compiler = createSurfaceCompiler(renderer, () => {})
+    const camera = new THREE.PerspectiveCamera()
+    const scene = sceneWith(null, plane(sided(THREE.DoubleSide)))
+    for (let build = 0; build < 4; build++) {
+      drawn(compiler, scene, camera)
+      await finishStarted()
+    }
+    const builds = vi.spyOn(renderer, 'compileAsync')
+    const object = plane(sided(THREE.DoubleSide))
+    scene.add(object)
+    drawn(compiler, scene, camera)
+    const building = builds.mock.calls.map(([standIn]) => standIn).filter((standIn) => standIn instanceof THREE.Mesh)
+    const sides = () => building.map(({ material }) => material.side)
+    expect(sides()).toEqual([THREE.BackSide, THREE.FrontSide])
+    const next = sided(THREE.FrontSide)
+    next.fog = false
+    object.material = next
+    const restore = compiler.hold(scene, camera)
+    expect(object.material.side).toBe(THREE.DoubleSide)
+    restore()
+    expect(sides()).toEqual([THREE.BackSide, THREE.FrontSide])
   })
 })
 

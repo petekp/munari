@@ -10,6 +10,7 @@
 
 import * as THREE from 'three'
 import { BundleGroup } from 'three/webgpu'
+import { flagsKey, standInClone } from './surfaceCompileBuild'
 import { objectStateKey, sceneKey } from './surfacePipelineKey'
 
 /** The scene state a draw was held against: its signature, environment, fog and lights. */
@@ -44,6 +45,12 @@ export interface Look {
   /** The scene the look was built under; drawn under another, it blocks. */
   readonly signature: string
   readonly materials: THREE.Material[]
+  /**
+   * The double-sided clones held draws use, by write flags. They stay out of
+   * `materials`, whose sides a build reads after its first await: a look whose
+   * keys another look built counts as built while its own builds still run.
+   */
+  readonly bothSides: Map<string, THREE.Material>
   /** The shared keys of every build the look needs, crossings included. */
   readonly keys: readonly string[]
   built: boolean
@@ -190,8 +197,9 @@ export const UNSEEN_MS = 10_000
 
 function disposeLook(look: Look | null): void {
   if (!look) return
-  for (const material of look.materials) material.dispose()
+  for (const material of [...look.materials, ...look.bothSides.values()]) material.dispose()
   look.materials.length = 0
+  look.bothSides.clear()
 }
 
 /**
@@ -238,9 +246,27 @@ export function createBuiltLooks(): BuiltLooks {
   }
 }
 
-/** The built clone that draws like `material` does now, for the look it stands in for. */
+/**
+ * What a built look draws in place of an object whose material is now
+ * `material`: the clone built with that material's write flags, on the look's
+ * own sides. three draws a transparent double-sided material in two passes,
+ * and the look has a clone for each. Drawn alone, the back one is culled on a
+ * card that faces the camera, so a double-sided finish vanished for the 3 to 5
+ * frames its next pipeline took to build (m2, 2026-12-26). One double-sided
+ * clone makes three draw both passes, with the pipelines the two clones built.
+ */
 export function snapshotOf(look: Look, material: THREE.Material): THREE.Material {
-  return look.materials.find((clone) => clone.colorWrite === material.colorWrite && clone.depthWrite === material.depthWrite && clone.stencilWrite === material.stencilWrite && clone.side === material.side) ?? look.materials[0] ?? NOTHING
+  const flags = flagsKey(material)
+  const passes = look.materials.filter((clone) => flagsKey(clone) === flags)
+  const [clone = look.materials[0] ?? NOTHING] = passes
+  const drawsBothSides = passes.some(({ side }) => side === THREE.BackSide) && passes.some(({ side }) => side === THREE.FrontSide)
+  if (!drawsBothSides) return clone
+  const kept = look.bothSides.get(flags)
+  if (kept) return kept
+  const twoSided = standInClone(clone)
+  twoSided.side = THREE.DoubleSide
+  look.bothSides.set(flags, twoSided)
+  return twoSided
 }
 
 /**
