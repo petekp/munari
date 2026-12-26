@@ -21,11 +21,9 @@
 // rasterized to. At dpr 2 that quantizes away every half pixel the page
 // resolves, so a `1.5px` border draws at `1px` and a rule sitting on a half
 // pixel lands a whole one off. Only LAID-OUT lengths go: type keeps its
-// fractions, and so does an SVG `stroke-width`. It is the image step rather
-// than snapDOM — the same markup inline renders the fraction correctly, in
-// every engine — so no capture option, no output resolution and no rival
-// library escapes it (platform.md #28). What it obliges an author to do is
-// in authoring.md; do not answer it here.
+// fractions, and so does an SVG `stroke-width`. snapDOM 3.11.1 avoids it in
+// Chrome with a CSS `zoom` inside the image, in Firefox only at a fractional
+// dpr, and never in Safari (platform.md #28).
 //
 // `@zumer/snapdom` is an OPTIONAL peer dependency, and this entry is the
 // only thing that imports it. A consumer who never imports this path never
