@@ -8,6 +8,7 @@ import * as d from 'typegpu/data'
 import * as std from 'typegpu/std'
 
 import { defineManifestMaterial, srgbOetf, surfaceLayout } from '../author'
+import { screenNoise } from '../finishReliefAuthor'
 import { brightestOf, EDGE_LIGHT_UNIFORMS_DEFAULT, edgeLightLayout, EdgeLightUniforms, edgeShine, LEVEL } from './edgeLightAuthor'
 
 const vertex = tgpu.vertexFn({
@@ -33,8 +34,7 @@ const fragment = tgpu.fragmentFn({ in: { pos: d.builtin.position, at: d.vec2f },
   const encoded = srgbOetf(light)
   const brightest = brightestOf(encoded)
   if (brightest < LEVEL * 0.25) std.discard()
-  const noise = std.fract(std.fract(std.dot(std.floor(input.pos.xy), d.vec2f(0.06711056, 0.00583715))) * 52.9829189)
-  const dither = (noise - 0.5) * LEVEL * std.smoothstep(d.f32(0.0), LEVEL * 2.0, brightest)
+  const dither = (screenNoise(input.pos.xy) - 0.5) * LEVEL * std.smoothstep(d.f32(0.0), LEVEL * 2.0, brightest)
   const alpha = std.clamp(brightest + dither, d.f32(0.0), d.f32(1.0))
   return d.vec4f(encoded.mul(alpha / brightest), alpha)
 })

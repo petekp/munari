@@ -22,6 +22,7 @@ import {
   FinishLightParams,
   FinishUniforms,
   evalFinishStudioLighting,
+  finishDither,
   finishFilteredRoughness,
   finishNeutralToneMap,
   ltcMatrixFromSample,
@@ -238,7 +239,7 @@ const fragment = tgpu.fragmentFn({
     const enc = srgbOetf(std.clamp(straight, d.vec3f(0.0), d.vec3f(1.0)))
     const covered = applyCornerMask(d.vec4f(enc.mul(alphaNoMask), alphaNoMask), mask)
     if (covered.w < ALPHA_DISCARD_FLOOR) std.discard()
-    return covered
+    return finishDither(covered, input.pos.xy)
   }
 
   const rolled = finishNeutralToneMap(lit)
@@ -248,7 +249,7 @@ const fragment = tgpu.fragmentFn({
     const enc = srgbOetf(std.clamp(straight, d.vec3f(0.0), d.vec3f(1.0)))
     const covered = applyCornerMask(d.vec4f(enc.mul(alphaNoMask), alphaNoMask), mask)
     if (covered.w < ALPHA_DISCARD_FLOOR) std.discard()
-    return covered
+    return finishDither(covered, input.pos.xy)
   }
 
   const coverage = 1.0 - seeThrough
@@ -257,7 +258,7 @@ const fragment = tgpu.fragmentFn({
   const outRgb = cap.rgb.add(glassEnc.mul(coverage * uncovered))
   const covered = applyCornerMask(d.vec4f(outRgb, cap.a + coverage * uncovered), mask)
   if (covered.w < ALPHA_DISCARD_FLOOR) std.discard()
-  return covered
+  return finishDither(covered, input.pos.xy)
 })
 
 export default defineManifestMaterial({

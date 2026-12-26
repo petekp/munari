@@ -4,6 +4,7 @@
 import tgpu from 'typegpu'
 import * as d from 'typegpu/data'
 import * as std from 'typegpu/std'
+import { screenNoise } from './finishReliefAuthor'
 import { ltcEvaluate } from './ltcAuthor'
 
 const RECIPROCAL_PI = d.f32(1.0 / Math.PI)
@@ -12,6 +13,10 @@ const STUDIO_KEY_POWER = d.f32(1.55)
 const STUDIO_RIM_POWER = d.f32(1.2)
 const STUDIO_ENV_GAIN = d.f32(1.35)
 const VELVET_KEY_SHARPNESS_EPS = d.f32(1e-4)
+// Just under one 8-bit level, so a color already on a level, such as the
+// page's ink, rounds back to it. Same as DITHER_SPAN in
+// packages/react/src/primitives/surface/finishNodes.ts.
+const DITHER_SPAN = d.f32(0.98 / 255)
 
 export const FinishUniforms = d.struct({
   bodyColor: d.vec4f,
@@ -67,6 +72,17 @@ export const finishSurfaceFrame = tgpu.fn([d.vec3f, d.vec2f, d.mat4x4f, d.bool],
   const out = std.normalize(model.mul(d.vec4f(0.0, 0.0, 1.0, 0.0)).xyz)
   const right = std.normalize(model.mul(d.vec4f(1.0, 0.0, 0.0, 0.0)).xyz)
   return FinishFrame({ right, out })
+})
+
+/**
+ * Premultiplied encoded color with each pixel moved by up to half an 8-bit
+ * level, so smooth light on a dark card does not show the levels as bands.
+ * Every channel moves alike, which keeps the grain gray. `pixel` is the
+ * fragment's position.
+ */
+export const finishDither = tgpu.fn([d.vec4f, d.vec2f], d.vec4f)((color, pixel) => {
+  'use gpu'
+  return d.vec4f(std.max(color.xyz.add((screenNoise(pixel) - 0.5) * DITHER_SPAN), d.vec3f(0.0)), color.w)
 })
 
 /** Khronos PBR Neutral tone mapping matching Three's neutralToneMapping(c, 1.0). */

@@ -89,6 +89,7 @@ import { chunkCode, type FinishLayerCode } from './finishLayerCode'
 import { FinishPhysicalMaterial } from './finishLightingModel'
 import type { CardAxes, Transmitted } from './finishTransmission'
 import type { FinishLayers, FinishUniforms } from './finishUniforms'
+import { screenNoise } from './screenNoise'
 import type { SurfaceDetailKind } from './surfaceFinish'
 
 // Screen-print ink dries semi-matte. By eye, unmeasured.
@@ -111,11 +112,23 @@ const FILTER_KAPPA = 0.18
 // slope: kraft's 0.04 slope moves its body color by about ±10%. By eye,
 // unmeasured.
 const FIBER_TINT_PER_SLOPE = 2.5
-
+// Just under one 8-bit level, so a color already on a level, such as the
+// page's ink, rounds back to it. Same as DITHER_SPAN in
+// packages/cli/src/finishAuthor.ts.
+const DITHER_SPAN = 0.98 / 255
 
 // SAFETY: three declares neutralToneMapping's layout as vec3 to vec3; its
 // published types leave the result untyped.
 const rollOff = (color: Node<'vec3'>) => neutralToneMapping(color, float(1)) as Node<'vec3'>
+
+/**
+ * Premultiplied encoded color with each pixel moved by up to half an 8-bit
+ * level, so smooth light on a dark card does not show the levels as bands.
+ * Every channel moves alike, which keeps the grain gray.
+ */
+function dithered(color: Node<'vec4'>): Node<'vec4'> {
+  return vec4(max(color.rgb.add(screenNoise().sub(0.5).mul(DITHER_SPAN)), vec3(0)), color.a)
+}
 
 interface EdgeProfile {
   readonly slope: Node<'vec2'>
@@ -283,7 +296,9 @@ export function createFinishMaterial(inputs: FinishMaterialInputs, layers: Finis
       // Glass fills the capture's empty area with its own coverage.
       const covered = applyCornerMask(withGlass(output.rgb, glass ? output.a.add(uncovered) : output.a, glass, uncovered), cornerMask)
       Discard(covered.a.lessThan(ALPHA_DISCARD_FLOOR))
-      return covered
+      // SAFETY: as above, vec3 to vec3.
+      const encoded = sRGBTransferOETF(covered.rgb.div(covered.a)) as Node<'vec3'>
+      return encodedOutput(dithered(vec4(encoded.mul(covered.a), covered.a)))
     })()
     return material
   }
@@ -301,7 +316,7 @@ export function createFinishMaterial(inputs: FinishMaterialInputs, layers: Finis
     material.outputNode = Fn(() => {
       const covered = applyCornerMask(encodeSurfaceColor(withGlass(rollOff(output.rgb), output.a, glass, uncovered)), cornerMask)
       Discard(covered.a.lessThan(ALPHA_DISCARD_FLOOR))
-      return encodedOutput(covered)
+      return encodedOutput(dithered(covered))
     })()
     return material
   }
@@ -314,7 +329,7 @@ export function createFinishMaterial(inputs: FinishMaterialInputs, layers: Finis
     // edge.
     const covered = applyCornerMask(underPage(page, rollOff(output.rgb), glass, uncovered), cornerMask)
     Discard(covered.a.lessThan(ALPHA_DISCARD_FLOOR))
-    return encodedOutput(covered)
+    return encodedOutput(dithered(covered))
   })()
   return material
 }

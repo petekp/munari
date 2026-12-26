@@ -12,6 +12,16 @@ const FILTER_KAPPA = d.f32(0.18)
 const CRACKLE_LINE_PX = d.f32(0.9)
 const TWO_PI = d.f32(Math.PI * 2)
 
+/**
+ * A value from 0 to 1 for the canvas pixel at `position`, for dithering smooth
+ * light: interleaved gradient noise (Jimenez, 2014). Twin of `screenNoise` in
+ * packages/react/src/primitives/surface/screenNoise.ts.
+ */
+export const screenNoise = tgpu.fn([d.vec2f], d.f32)((position) => {
+  'use gpu'
+  return std.fract(std.fract(std.dot(std.floor(position), d.vec2f(0.06711056, 0.00583715))) * 52.9829189)
+})
+
 export const finishLatticeHash = tgpu.fn([d.vec2f], d.f32)((cell) => {
   'use gpu'
   return std.fract(std.sin(std.dot(cell, d.vec2f(127.1, 311.7))) * 43758.5453)

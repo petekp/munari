@@ -33,7 +33,7 @@ import { useEffect, useLayoutEffect, useMemo, useState } from 'react'
 import { useFrame, useThree } from '@react-three/fiber'
 import * as THREE from 'three'
 import { MeshBasicNodeMaterial, type Node, type UniformNode } from 'three/webgpu'
-import { Discard, dot, exp, float, Fn, fract, max, min, positionLocal, screenCoordinate, select, sign, smoothstep, texture as textureNode, uniform, uv, vec2, vec3, vec4 } from 'three/tsl'
+import { Discard, exp, float, Fn, max, min, positionLocal, select, sign, smoothstep, texture as textureNode, uniform, uv, vec2, vec3, vec4 } from 'three/tsl'
 
 import { EDGE_LOOK } from '@munari/core'
 import { isDevelopmentRuntime } from '../../lib/developmentRuntime'
@@ -41,6 +41,7 @@ import { decodeSurfaceColor, encodedOutput, encodeSurfaceColor } from '../../lib
 import { surfaceRadiusMask } from '../../lib/surfaceRadius'
 import { useLatest } from '../useLatest'
 import { cardOutline } from './cardOutline'
+import { screenNoise } from './screenNoise'
 import { createEdgeFade, edgeLightValues, type SurfaceEdgeLight } from './edgeLightLaw'
 import { keyOf, placeKeyLight } from './keyLightPlacement'
 import type { SurfaceMaterialValue } from './surfaceContext'
@@ -149,9 +150,7 @@ function createGlowMaterial(size: Node<'vec2'>, radii: Node<'vec4'>, key: EdgeLi
     const encoded = encodeSurfaceColor(vec4(light, 1)).rgb
     const brightest = max(encoded.r, max(encoded.g, encoded.b)).toVar()
     Discard(brightest.lessThan(LEVEL / 4))
-    const pixel = screenCoordinate.xy.floor()
-    const noise = fract(fract(dot(pixel, vec2(0.06711056, 0.00583715))).mul(52.9829189))
-    const dither = noise.sub(0.5).mul(LEVEL).mul(smoothstep(0, LEVEL * 2, brightest))
+    const dither = screenNoise().sub(0.5).mul(LEVEL).mul(smoothstep(0, LEVEL * 2, brightest))
     const alpha = brightest.add(dither).clamp(0, 1)
     return encodedOutput(vec4(encoded.mul(alpha.div(brightest)), alpha))
   })()

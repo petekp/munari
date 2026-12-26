@@ -70,6 +70,8 @@ A key with a `size` is a softbox. Both renderers share its 64 × 64 half-float t
 
 `createSurfaceLight()` holds the key's position in client CSS px, and each canvas converts it when it draws. So one handle lights several canvases, and moving it needs no React render: 0.9 ms of main-thread time against 3.8 ms for a state update at the page root (m2, 2026-11-26). A moving key, or a scroll past it, wakes a `/gpu` demand canvas only when a Surface there can show the change: a finish, a shadow, a custom material or a frame callback.
 
+Each finish moves its final encoded color by up to half an 8-bit level per canvas pixel before it is stored, on both renderers. Smooth light on a dark card changes by a few levels across hundreds of pixels, and without this each level shows as a band. The noise holds still from frame to frame. Its span is 0.98 of a level, so a color already on a level, such as unlit ink, keeps it.
+
 ### Color on the page
 
 A finish with a `color` sets `--munari-body` to that color on the page element and to `transparent` on the capture root, so the same content shows a flat color on the page and a lit body in the scene. While the capture root stands in for the page copy, as it does for a focused field before a crossing, it holds the color too.

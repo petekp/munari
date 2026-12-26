@@ -23,6 +23,7 @@ import {
   evalFinishStudioLighting,
   finishApplyThinFilm,
   finishCrackleLines,
+  finishDither,
   finishFilteredRoughness,
   finishSurfaceFrame,
   finishLayeredRelief,
@@ -181,7 +182,7 @@ const fragment = tgpu.fragmentFn({
     const enc = srgbOetf(std.clamp(lit, d.vec3f(0.0), d.vec3f(1.0)))
     const covered = applyCornerMask(d.vec4f(enc.mul(cap.a), cap.a), mask)
     if (covered.w < ALPHA_DISCARD_FLOOR) std.discard()
-    return covered
+    return finishDither(covered, input.pos.xy)
   }
 
   const rolled = std.clamp(finishNeutralToneMap(lit), d.vec3f(0.0), d.vec3f(1.0))
@@ -189,12 +190,12 @@ const fragment = tgpu.fragmentFn({
   if (isLitText) {
     const covered = applyCornerMask(d.vec4f(encodedBody, 1.0), mask)
     if (covered.w < ALPHA_DISCARD_FLOOR) std.discard()
-    return covered
+    return finishDither(covered, input.pos.xy)
   }
   const composited = cap.rgb.add(encodedBody.mul(uncovered))
   const covered = applyCornerMask(d.vec4f(composited, 1.0), mask)
   if (covered.w < ALPHA_DISCARD_FLOOR) std.discard()
-  return covered
+  return finishDither(covered, input.pos.xy)
 })
 
 export default defineManifestMaterial({
