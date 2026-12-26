@@ -40,6 +40,7 @@ The root entry does not follow a change the app's code makes while the card is i
 The card's own draw does not change, so its face keeps its shade.
 
 - The outer glow draws under every card of its card's render order. It lights the ground and other glows. On a neighbor's face it would cost the text contrast. It reaches 96 px past the box and fades to nothing before that, so it has no straight limit.
+  The glow draws half an order before its card, and on three.js in the card's own pass, opaque or translucent. So what lies behind the cards needs a `renderOrder` at least 1 lower than theirs, or it can cover the glow. Drawing the glow later would show it over such a ground, but also on the face of a neighbor.
 - The line and the inner glow draw over the card, on the card's own geometry.
 
 Both use a screen blend, so they only brighten what the canvas holds. Over an empty canvas they lie on the page as a translucent color. A colored light there can lower the page's other channels, so the look suits dark pages.
@@ -74,6 +75,8 @@ A Surface without `edgeLight` adds no draw and loads none of the light's code.
 
 - The glow of a card in the scene also falls on a neighbor that is still on the page, because the canvas is above the page. When that neighbor lifts, the glow disappears from its face in one frame. At the landing it appears again in one frame.
 - A bent card, or one with its own geometry, has the line and the inner glow and no outer glow. A flat card that starts to bend loses its outer glow in one frame, and gets it back in one frame when it is flat again.
+- three.js draws every opaque object before the translucent ones, whatever their `renderOrder`. So a translucent object behind an `alpha="opaque"` mesh always covers its outer glow.
+- On three.js, a key that follows the pointer starts to listen when the first finish or edge light on the canvas mounts. A light turned on later stands at the key's rest position until the pointer next moves.
 - A material that draws another color than the capture under the line gets an approximate strength there.
 - On three.js, an orthographic camera gets no edge light, with a warning in development.
 - On `/gpu`, a material that moves its vertices and exposes no vertex stage gets no edge light.

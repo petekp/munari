@@ -221,8 +221,9 @@ of a card in the scene, call the function `useSurfaceRefresh()` returns. `/gpu` 
 change made inside the Surface by itself. After a change made outside it, such as a class on
 a parent, change its `refreshKey`.
 
-The outer glow falls only on what the canvas draws before the cards. Give anything behind
-them a lower `renderOrder` than theirs.
+Give whatever the canvas draws behind the cards a `renderOrder` at least 1 lower than theirs,
+or it can cover their outer glow. On three.js, a translucent object behind an
+`alpha="opaque"` mesh always covers it.
 
 ## Animate the scene
 

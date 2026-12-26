@@ -212,9 +212,9 @@ export interface SurfaceProps<TUniforms = Record<string, never>> {
    * look. The page copy has no light, so it fades in after the lift and out
    * before the landing.
    *
-   * A bent card gets no outer glow. What lies behind the content shows the outer
-   * glow only when its `renderOrder` is lower. A material that moves its vertices
-   * and exposes no vertex stage gets no light.
+   * A bent card gets no outer glow. A Surface behind the content needs a
+   * `renderOrder` at least 1 lower, or it covers the outer glow. A material that
+   * moves its vertices and exposes no vertex stage gets no light.
    */
   readonly edgeLight?: SurfaceEdgeLight
   readonly material?: MaterialManifest<TUniforms>

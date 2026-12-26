@@ -46,8 +46,9 @@ export type SurfaceRootProps = SurfaceControls & SurfaceIdentityProps & {
    * before the landing.
    *
    * A mesh with its own `geometry`, or a material that moves its vertices, gets
-   * no outer glow. What lies behind the content shows the outer glow only when
-   * its `renderOrder` is lower. An orthographic camera gets no light.
+   * no outer glow. Give what lies behind the content a `renderOrder` at least 1
+   * lower, or it can cover the outer glow. A translucent object behind an
+   * `alpha="opaque"` mesh always does. An orthographic camera gets no light.
    */
   edgeLight?: SurfaceEdgeLight
   /**
