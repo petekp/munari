@@ -44,6 +44,7 @@ import { bakeEnvironment } from '../environment/bakeEnvironment'
 import type { FinishRig } from './finishRig'
 import type { FinishSources } from './SurfaceFinishMaterial'
 import { markReadsBackdrop } from './surfaceBackdropReaders'
+import { useSurfaceCompiled } from './surfaceCompiled'
 import { useSurfaceTextureFor } from './surfaceContext'
 import { finishBlends, resolveFinish, type SurfaceFinish } from './surfaceFinish'
 import { SurfaceFrameContext } from './surfaceFrame'
@@ -93,7 +94,7 @@ export function useFinishSources(caller: string): FinishSources {
   // Imported straight from /advanced, the finish material still waits for
   // the canvas's rig, which is built once the finish code has loaded.
   useEffect(() => { finishCode(() => {}) }, [])
-  return { slot, capture, frames, rig, loading, invalidate }
+  return { slot, capture, frames, rig, loading, invalidate, useCompiled: useSurfaceCompiled }
 }
 
 interface FinishMaterialProps {
@@ -103,8 +104,14 @@ interface FinishMaterialProps {
 
 function FinishMaterial({ code, finish }: FinishMaterialProps) {
   const sources = useFinishSources('A finish')
-  const { material, failed } = code.useFinishMaterial(sources, finish ? { finish } : {})
-  return material ? <primitive object={material} attach="material" /> : <FinishStandIn finish={finish} failed={failed} />
+  const { material, failed, beside } = code.useFinishMaterial(sources, finish ? { finish } : {})
+  if (!material) return <FinishStandIn finish={finish} failed={failed} />
+  return (
+    <>
+      <primitive object={material} attach="material" />
+      {beside}
+    </>
+  )
 }
 
 /**

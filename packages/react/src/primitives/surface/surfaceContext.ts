@@ -126,6 +126,12 @@ export interface SurfaceMaterialValue {
    * no Surface waits for it.
    */
   readonly fail: () => () => void
+  /** Whether the presenter's draw in the canvas draw now running writes color. Ask from an `onBeforeRender`. */
+  readonly drawsColor: () => boolean
+  /** True when the mesh is the flat plane `Surface.Mesh` builds. */
+  readonly flat: boolean
+  /** Keep a landing from handing the content back to the page while `busy` answers true, until the returned release. */
+  readonly holdLanding: (busy: () => boolean) => () => void
   /** True when the mesh is placed over its DOM box (`placement="match-dom"`), so it shares the camera's rotation. */
   readonly facesCamera: boolean
   /** The Surface's finish, or null when it has none. */

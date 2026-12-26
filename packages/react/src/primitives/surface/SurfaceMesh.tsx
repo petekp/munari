@@ -40,7 +40,6 @@ import { useFrame, useThree, type ThreeEvent } from '@react-three/fiber'
 import {
   bridgeHover,
   captureEngine,
-  clampScale,
   clearPointerState,
   forwardPointer,
   lastPointerPlace,
@@ -48,7 +47,6 @@ import {
   presentationRoute,
   rectIsMeasurable,
   releasedSample,
-  selectLodTier,
   silenceHoverMove,
   surfaceCursorAt,
   type ForwardPointerSample,
@@ -58,7 +56,7 @@ import { MeshBasicNodeMaterial } from 'three/webgpu'
 import { FocusGroupContext } from '../focusContext'
 import { SurfaceAnchorContext, useSurfaceAnchorScope } from './surfaceAnchorScope'
 import { createSurfaceRasterAlignment, drawViewport, storeFitsDensity } from './surfaceRasterAlignment'
-import { matchedSurfaceDensity } from './surfacePixelDensity'
+import { useSurfaceLod } from './surfaceMeshLod'
 import { drawBeforePaint, drawsBeforePaint } from '../canvasFrame'
 import { watchSurfacePlacement } from './surfacePlacement'
 import { registerSurfacePlane, createSurfaceRoute, type SurfaceRouteRelayDuties } from './surfaceNativeRoute'
@@ -92,9 +90,7 @@ import {
 } from './surfaceWrites'
 import {
   paintFillsStore,
-  surfaceTierLadder,
   pageBoxOf,
-  type SurfaceSourceRuntime,
 } from './surfaceSourceRuntime'
 import { finishOf, readRuntimeFacts } from './surfacePartFacts'
 import {
@@ -112,28 +108,8 @@ import type { SurfaceMeshProps } from './surfaceMeshProps'
 
 export type { SurfacePointerEvents, SurfaceRadius, SurfaceMeshProps } from './surfaceMeshProps'
 
-// LOD evaluations run every Nth frame. Committed presenters use all phase
-// slots so a group of panels spreads its projection work across frames.
-const LOD_EVERY = 10
-const LOD_AGREE = 2
-interface SurfaceLodState { tier:number; proposed:number; agree:number; frame:number; source:SurfaceSourceRuntime|null; aligned:boolean }
-let lodKeySeq = 0
-let lodPhaseSeq = 0
 let presenterSeq = 0
 
-export function useSurfaceLodPhase() {
-  const phase = useRef<number | null>(null)
-  useLayoutEffect(() => {
-    // Strict Mode can discard a render and replay a committed effect. Only
-    // the first committed setup may consume this presenter's phase slot.
-    if (phase.current === null) phase.current = lodPhaseSeq++ % LOD_EVERY
-  }, [])
-  return phase
-}
-
-const _camPos = new THREE.Vector3()
-const _surfPos = new THREE.Vector3()
-const _surfScale = new THREE.Vector3()
 const _drawingSize = new THREE.Vector2()
 
 export interface PresenterProps extends Omit<SurfaceMeshProps, 'surface' | 'part'> {
@@ -224,10 +200,7 @@ export function SurfacePresenter({
     const names = JSON.parse(sampledKey) as SurfacePartId[]
     return [...new Set(names.filter(name => name !== partId))]
   }, [sampledKey, partId])
-  // Each presenter proposes independently; the source takes the maximum.
-  const lodKey = useMemo(() => lodKeySeq++, [])
-  const lodPhase = useSurfaceLodPhase()
-  const lodRef = useRef<SurfaceLodState>({ tier:0, proposed:0, agree:0, frame:0, source:null, aligned:false })
+  const { lodKey, lodRef, stepLod } = useSurfaceLod()
   // What the pass in flight is doing, written by the before hook and read
   // once by the after hook. Three hands the after hook no argument, so the
   // evidence travels here and the hook derives the route from it.
@@ -444,69 +417,6 @@ export function SurfacePresenter({
   }
   }
 
-  const updateMatchedDensity = (): boolean => {
-    if (!runtime || resolution !== 'auto' || effectivePlacement !== 'match-dom') return false
-    const page = pageBoxOf(part)
-    if (!page) return false
-    const density = matchedSurfaceDensity([width,height], page.getBoundingClientRect(), gl.domElement.getBoundingClientRect(), [gl.domElement.width,gl.domElement.height])
-    if (density <= 0) return false
-    const exact = clampScale(density,width,height)
-    const lod = lodRef.current
-    // Sub-texel roundoff must not repaint an otherwise unchanged source.
-    if (Math.abs(exact-lod.tier)*Math.max(width,height) >= 1) {
-      lod.tier = exact
-      runtime.proposeTier(lodKey,exact)
-    }
-    return true
-  }
-
-  const stepLod = (mesh: THREE.Mesh) => {
-    // Dynamic LOD: compare projected screen density — device px per CSS px
-    // — against the current tier every LOD_EVERY-th frame. `proposeTier`
-    // re-rasterizes through the normal onpaint path, so the source's upload
-    // picks it up like any other content change.
-    if (!runtime) return
-    if (resolution !== 'auto' && !Array.isArray(resolution)) return
-    const lod = lodRef.current
-    if (lod.source !== runtime) {
-      lod.source = runtime
-      lod.tier = runtime.source.scale()
-      lod.proposed = lod.tier
-      runtime.proposeTier(lodKey,lod.tier)
-    }
-    if (lod.aligned || updateMatchedDensity()) return
-    if (lod.frame++ % LOD_EVERY !== lodPhase.current) return
-    // SAFETY: three's own brand, tested before any perspective-only field
-    // is read; r3f types the store's camera as the base class.
-    const cam = camera as THREE.PerspectiveCamera
-    const geom = mesh.geometry
-    if (!cam.isPerspectiveCamera || !geom) return
-    if (!geom.boundingSphere) geom.computeBoundingSphere()
-    const sphere = geom.boundingSphere
-    if (!sphere) return
-    mesh.getWorldPosition(_surfPos)
-    mesh.getWorldScale(_surfScale)
-    cam.getWorldPosition(_camPos)
-    const dist = Math.max(_camPos.distanceTo(_surfPos), 1e-3)
-    const worldDiag = 2 * sphere.radius * Math.max(_surfScale.x, _surfScale.y, _surfScale.z)
-    const pxPerWorld = gl.domElement.height / (2 * dist * Math.tan((cam.fov * Math.PI) / 360))
-    const density = (pxPerWorld * worldDiag) / Math.hypot(width, height)
-    const ladder = surfaceTierLadder(resolution, width, height)
-    const proposal = selectLodTier(density, lod.tier, ladder)
-    if (proposal === lod.tier) {
-      lod.agree = 0
-    } else if (proposal === lod.proposed) {
-      if (++lod.agree >= LOD_AGREE) {
-        lod.tier = proposal
-        lod.agree = 0
-        runtime.proposeTier(lodKey, proposal)
-      }
-    } else {
-      lod.proposed = proposal
-      lod.agree = 1
-  }
-  }
-
   // ── the pointer route ──────────────────────────────────────────────────
   // The three relay duties are the handoff's named cleanup
   // (pointerRouteHandoff, decisions.md #39). They are the edge bursts of
@@ -639,7 +549,7 @@ export function SurfacePresenter({
     })
     if(drawCamera===camera)stepRouteRef.current()
     return release
-  }),[presenterHost,gl,get,camera,rasterRef,rasterAlignment,lodKey,stepRouteRef,additionalParts,invalidate])
+  }),[presenterHost,gl,get,camera,rasterRef,rasterAlignment,lodKey,lodRef,stepRouteRef,additionalParts,invalidate])
 
   useFrame(() => {
     const mesh = meshRef.current
@@ -649,7 +559,7 @@ export function SurfacePresenter({
     // After placement and deformation have both spoken: the route is a
     // function of where the Surface stands THIS frame.
     stepRoute()
-    stepLod(mesh)
+    stepLod(mesh, { runtime, resolution, width, height, camera, canvas: gl.domElement, page: effectivePlacement === 'match-dom' ? pageBoxOf(part) : null })
     reportView(mesh)
     placedMesh.current = mesh
   })
@@ -889,6 +799,7 @@ export function SurfacePresenter({
   // recompile — and so a custom material cannot silently wire a private copy
   // that compiles once and then never moves.
   const finish = finishOf(part)
+  const flat = geometry === undefined
   const materialSlot = useMemo<SurfaceMaterialValue>(
     () => ({
       ...radiusUniforms,
@@ -898,10 +809,14 @@ export function SurfacePresenter({
         return () => void beforeDraws.current.delete(callback)
       },
       ...holds,
+      // What handleBeforeRender decides for the mesh, for one that draws before it.
+      drawsColor: () => meshRef.current !== null && placedMesh.current === meshRef.current && store.canvasPresents() && (store.canvasHearsPointer() || paintReadyRef.current()) && !landing.drawWriteFree,
+      flat,
+      holdLanding: store.holdLanding,
       facesCamera: effectivePlacement === 'match-dom',
       finish,
     }),
-    [transparent, effectivePlacement, holds, finish, radiusUniforms],
+    [transparent, effectivePlacement, holds, finish, radiusUniforms, paintReadyRef, flat, store, landing],
   )
   const slotMaterial = slotMaterialOf(material, finish)
 

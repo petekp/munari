@@ -217,8 +217,13 @@ export interface FinishRig {
   ready(environment: EnvironmentKind): boolean
   /** Called when a bake or load lands or the key's kind changes. */
   subscribe(listener: () => void): () => void
-  /** Place the lights over `frame`'s mesh and write the key's own uniforms for its sheen and scatter. */
-  place(frame: SurfaceRenderFrame, key: KeySheenUniforms): void
+  /**
+   * Place the lights over `frame`'s mesh and write the key's own uniforms for
+   * its sheen and scatter. False when they could not be placed.
+   */
+  place(frame: SurfaceRenderFrame, key: KeySheenUniforms): boolean
+  /** The key's color, linear light, and its `brightness`. */
+  keyLight(): { readonly color: THREE.Color; readonly brightness: number }
 }
 
 export function createFinishRig(renderer: WebGPURenderer, invalidate: () => void, bakeScene: typeof bakeEnvironment) {
@@ -292,9 +297,12 @@ export function createFinishRig(renderer: WebGPURenderer, invalidate: () => void
       // SAFETY: SurfaceCanvas creates a PerspectiveCamera unless the scene
       // asks for an orthographic one; isPerspectiveCamera checks it below.
       const camera = frame.camera as THREE.PerspectiveCamera
-      if (!camera.isPerspectiveCamera) return warnUnlitCamera()
+      if (!camera.isPerspectiveCamera) {
+        warnUnlitCamera()
+        return false
+      }
       const rect = frame.canvas.getBoundingClientRect()
-      if (rect.height <= 0) return
+      if (rect.height <= 0) return false
       const key = keyOf(lighting.key)
       camera.matrixWorld.extractBasis(_right, _up, _forward)
       _forward.negate()
@@ -343,7 +351,9 @@ export function createFinishRig(renderer: WebGPURenderer, invalidate: () => void
         lastKind = kind
         queueMicrotask(changed)
       }
+      return true
     },
+    keyLight: () => ({ color: point.color, brightness: keyOf(lighting.key).brightness ?? 1 }),
   }
 
   // Every move redraws a demand canvas; a change of kind also tells the

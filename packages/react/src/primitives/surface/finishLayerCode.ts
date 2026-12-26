@@ -29,6 +29,7 @@ const LAYER_CHUNKS = {
   scatter: () => import('./finishScatter'),
   crackle: () => import('./finishCrackle'),
   transmission: () => import('./finishTransmission'),
+  edgeLight: () => import('./finishEdgeLight'),
   'orange-peel': () => import('./finishReliefOrangePeel'),
   brushed: () => import('./finishReliefBrushed'),
   pile: () => import('./finishReliefPile'),
@@ -88,6 +89,7 @@ function layerChunksOf(layers: FinishLayers): LayerChunk[] {
   if (layers.scatter) chunks.push('scatter')
   if (layers.crackle) chunks.push('crackle')
   if (layers.transmission) chunks.push('transmission')
+  if (layers.edgeLight) chunks.push('edgeLight')
   if (layers.detail !== null) chunks.push(layers.detail)
   return chunks
 }

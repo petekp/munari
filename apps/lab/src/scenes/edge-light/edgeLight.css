@@ -1,0 +1,47 @@
+.edge-light {
+  min-height: 100vh;
+  display: grid;
+  place-content: center;
+  gap: 24px;
+  background: #0b0b0c;
+  color: #e9e9ec;
+}
+
+.edge-light-controls {
+  display: flex;
+  gap: 8px;
+  justify-content: center;
+}
+
+.edge-light-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 420px);
+  gap: 32px;
+}
+
+.edge-light-card {
+  box-sizing: border-box;
+  width: 420px;
+  height: 236px;
+  padding: 24px;
+  border-radius: 14px;
+  background: var(--munari-body);
+}
+
+.edge-light-card h2,
+.edge-light-card p {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 400;
+  color: #a6a6ad;
+}
+
+.edge-light-card .edge-light-value {
+  margin: 8px 0;
+  font-size: 40px;
+  color: #f4f4f6;
+}
+
+.edge-light-grid[data-mixed] .edge-light-card[data-card='deployments'] {
+  border-radius: 4px 28px 72px 0;
+}

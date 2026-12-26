@@ -7,7 +7,7 @@ import { Fragment, StrictMode, createElement, useLayoutEffect } from 'react'
 import { createRoot } from 'react-dom/client'
 import { flushSync } from 'react-dom'
 import { describe, expect, it } from 'vitest'
-import { useSurfaceLodPhase } from './SurfaceMesh'
+import { useSurfaceLodPhase } from './surfaceMeshLod'
 
 describe('committed LOD phases', () => {
   it.each(['normal', 'strict-root', 'strict-child'] as const)('uses ten distinct slots with %s mounts', (mode) => {
