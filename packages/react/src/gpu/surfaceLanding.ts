@@ -21,9 +21,11 @@ export type LandingDraw = DrawnLanding | PageHoldLanding
 /** A Surface that draws in this submission. */
 export interface DrawnLanding {
   readonly kind: 'drawn'
-  /** The Surface's draw items, `start` to `end` in the frame's list; its card is the last. */
+  /** The Surface's draw items, `start` to `end` in the frame's list. */
   readonly start: number
   readonly end: number
+  /** The card's own draw in the frame's list, which an edge light's draw can follow. */
+  readonly card: number
   readonly cover: LandingRect | null
   readonly pageBox: LandingRect | null
   readonly wait: LandingWait
@@ -140,7 +142,7 @@ export function withholdLandings(
   const groups = new Map<RevealSection, number>()
   const groupOf = (landing: DrawnLanding) => {
     const { section } = landing
-    const card = items[landing.end - 1]
+    const card = items[landing.card]
     if (!section || !card || admissions.get(section) !== 'ready' || !section.requires(items, card)) return undefined
     if (!groups.has(section)) groups.set(section, groups.size)
     return groups.get(section)
@@ -150,7 +152,7 @@ export function withholdLandings(
     const left = landings[a]
     const right = landings[b]
     if (left?.kind !== 'drawn' || right?.kind !== 'drawn') return Number(left?.kind === 'page') - Number(right?.kind === 'page') || a - b
-    return drawsBefore(left.end - 1, right.end - 1)
+    return drawsBefore(left.card, right.card)
   })
   const rank = new Map(order.map((landing, position) => [landing, position]))
   const above = (i: number, j: number) => (rank.get(i) ?? i) > (rank.get(j) ?? j)
@@ -158,7 +160,7 @@ export function withholdLandings(
     if (landing.kind === 'page') {
       return { canLand: false, readsBackdrop: false, cover: null, pageBox: landing.pageBox, waitedMs: 0 }
     }
-    const card = items[landing.end - 1]
+    const card = items[landing.card]
     const canLand = Boolean(card?.colorWrite && !withheld.has(card) && canDraw(card))
     const group = groupOf(landing)
     return {
@@ -174,7 +176,7 @@ export function withholdLandings(
     const landing = landings[i]
     const candidate = candidates[i]
     if (landing?.kind !== 'drawn' || !candidate) return
-    const blockedElsewhere = Boolean(items[landing.end - 1]?.colorWrite) && !candidate.canLand
+    const blockedElsewhere = Boolean(items[landing.card]?.colorWrite) && !candidate.canLand
     if (!blockedElsewhere && landing.wait.held !== held) {
       landing.wait.held = held
       landing.wait.changed()

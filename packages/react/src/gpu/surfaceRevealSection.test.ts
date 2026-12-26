@@ -51,7 +51,7 @@ describe('createRevealSection', () => {
     const items: FrameDrawItems = []
     const next = content(items)
     const box = { left: 0, top: 0, right: 100, bottom: 100 }
-    items.landings = [{ kind: 'drawn', start: 0, end: 2, cover: box, pageBox: box, wait: { since: null, held: false, changed() {}, clear() {} }, section: next.deciding }]
+    items.landings = [{ kind: 'drawn', start: 0, end: 2, card: 1, cover: box, pageBox: box, wait: { since: null, held: false, changed() {}, clear() {} }, section: next.deciding }]
     const binds = new Map<GpuDrawItem, number>()
     admitDraws(items, false, (item) => {
       binds.set(item, (binds.get(item) ?? 0) + 1)
@@ -66,7 +66,7 @@ describe('createRevealSection', () => {
     const next = content(items)
     const box = { left: 0, top: 0, right: 100, bottom: 100 }
     items.landings = [
-      { kind: 'drawn', start: 0, end: 2, cover: box, pageBox: box, wait: { since: null, held: false, changed() {}, clear() {} }, section: next.deciding },
+      { kind: 'drawn', start: 0, end: 2, card: 1, cover: box, pageBox: box, wait: { since: null, held: false, changed() {}, clear() {} }, section: next.deciding },
       { kind: 'page', pageBox: box, section: undefined },
     ]
     expect(submit(items)).toEqual(new Set([next.shadow, next.card]))
@@ -89,8 +89,8 @@ describe('createRevealSection', () => {
     const box = { left: 0, top: 0, right: 100, bottom: 100 }
     const apart = { left: 200, top: 0, right: 300, bottom: 100 }
     items.landings = [
-      { kind: 'drawn', start: 0, end: 2, cover: box, pageBox: box, wait: { since: null, held: false, changed() {}, clear() {} }, section: next.deciding },
-      { kind: 'drawn', start: 2, end: 3, cover: apart, pageBox: apart, wait: { since: null, held: false, changed() {}, clear() {} }, section: outsideSection },
+      { kind: 'drawn', start: 0, end: 2, card: 1, cover: box, pageBox: box, wait: { since: null, held: false, changed() {}, clear() {} }, section: next.deciding },
+      { kind: 'drawn', start: 2, end: 3, card: 2, cover: apart, pageBox: apart, wait: { since: null, held: false, changed() {}, clear() {} }, section: outsideSection },
     ]
     expect(submit(items).has(next.card)).toBe(false)
     expect(next.opened).toEqual(['open'])
@@ -103,8 +103,8 @@ describe('createRevealSection', () => {
     const next = content(items)
     const box = { left: 0, top: 0, right: 100, bottom: 100 }
     items.landings = [
-      { kind: 'drawn', start: 0, end: 1, cover: box, pageBox: { left: 200, top: 0, right: 300, bottom: 100 }, wait: { since: null, held: false, changed() {}, clear() {} }, section: undefined },
-      { kind: 'drawn', start: 1, end: 3, cover: box, pageBox: box, wait: { since: null, held: false, changed() {}, clear() {} }, section: next.deciding },
+      { kind: 'drawn', start: 0, end: 1, card: 0, cover: box, pageBox: { left: 200, top: 0, right: 300, bottom: 100 }, wait: { since: null, held: false, changed() {}, clear() {} }, section: undefined },
+      { kind: 'drawn', start: 1, end: 3, card: 2, cover: box, pageBox: box, wait: { since: null, held: false, changed() {}, clear() {} }, section: next.deciding },
       { kind: 'page', pageBox: box, section: undefined },
     ]
     expect(submit(items)).toEqual(new Set([below, next.shadow, next.card]))
@@ -117,7 +117,7 @@ describe('createRevealSection', () => {
     next.section.release()
     const box = { left: 0, top: 0, right: 100, bottom: 100 }
     items.landings = [
-      { kind: 'drawn', start: 0, end: 2, cover: box, pageBox: box, wait: { since: null, held: false, changed() {}, clear() {} }, section: next.deciding },
+      { kind: 'drawn', start: 0, end: 2, card: 1, cover: box, pageBox: box, wait: { since: null, held: false, changed() {}, clear() {} }, section: next.deciding },
       { kind: 'page', pageBox: box, section: undefined },
     ]
     expect(submit(items)).toEqual(new Set([next.shadow, next.card]))
@@ -139,7 +139,7 @@ describe('createRevealSection', () => {
     if (!reveals) throw new Error('The host has no reveal registry')
     items.sections = new Set(reveals)
     const box = { left: 0, top: 0, right: 100, bottom: 100 }
-    items.landings = [{ kind: 'drawn', start: 0, end: 1, cover: box, pageBox: { left: 200, top: 0, right: 300, bottom: 100 }, wait: { since: null, held: false, changed() {}, clear() {} }, section: undefined }]
+    items.landings = [{ kind: 'drawn', start: 0, end: 1, card: 0, cover: box, pageBox: { left: 200, top: 0, right: 300, bottom: 100 }, wait: { since: null, held: false, changed() {}, clear() {} }, section: undefined }]
     recordPageHolds(items, [{ rect: new DOMRect(0, 0, 100, 100), section: member.deciding() }], host.viewport)
     expect(submit(items)).toEqual(new Set([below]))
     expect(opened).toEqual(['open'])

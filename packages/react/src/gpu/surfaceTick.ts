@@ -277,12 +277,12 @@ function appendSurfaceDraw<T>(
   if (padItem) frame.items.push(padItem)
   const light = edgeLightDraws(tick, cardItem, tex, shown)
   if (light?.glow) frame.items.push(light.glow)
-  frame.items.push(cardItem)
+  const card = frame.items.push(cardItem) - 1
+  if (light) frame.items.push(light.face)
+  // Every draw above belongs to the Surface, so a reveal section or a landing that withholds the card withholds them all.
   markOwner(frame.items, firstItem, surface.id)
   const section = surface.props.member?.collect(frame.items, firstItem, cardItem)
-  recordLanding(tick, { start: firstItem, section, cover, pageRect, material: mat })
-  // After the landing, which takes the last item it spans as the card.
-  if (light) frame.items.push({ ...light.face, owner: surface.id })
+  recordLanding(tick, { start: firstItem, card, section, cover, pageRect, material: mat })
   return colorWrite
 }
 
@@ -292,7 +292,7 @@ function appendSurfaceDraw<T>(
 function recordLanding<T>(
   tick: SurfaceTick<T>,
   draw: {
-    start: number; section: RevealSection | undefined; cover: LandingRect | null; pageRect: DOMRect | null; material: GpuMaterial
+    start: number; card: number; section: RevealSection | undefined; cover: LandingRect | null; pageRect: DOMRect | null; material: GpuMaterial
   },
 ): void {
   const { frame, surface } = tick
@@ -305,6 +305,7 @@ function recordLanding<T>(
     kind: 'drawn',
     start: draw.start,
     end: frame.items.length,
+    card: draw.card,
     cover: landingShown(draw.cover, frame.viewport),
     pageBox: landingShown(landingPageBox(draw.pageRect, frame.viewport), frame.viewport),
     wait: surface.landingWait,

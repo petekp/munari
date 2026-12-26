@@ -10,6 +10,7 @@ import { asGpu } from './gpuTestDoubles'
 import type { GpuDrawItem } from './webgpu'
 import { Surface } from './Surface'
 import { makeCrossingTestCapture, makeCrossingTestEngine } from './surfaceCrossingTestEngine'
+import { SurfaceRevealContext } from './surfaceRevealContext'
 import { createRevealSection } from './surfaceRevealSection'
 import { landingHarness, roots, sizeViewport, submit, unreadyMaterial } from './surfaceLandingTestHost'
 
@@ -277,6 +278,49 @@ it('lands a Surface at once when it overlaps a page hold or a lifting Surface ab
   } finally {
     lifting.host.renderer = null
     lifting.internal.setEngine(null)
+  }
+})
+
+it('withholds the edge light of a card with it once its reveal section retires', () => {
+  const host = getOrCreateGpuHost('landing-edge-light')
+  const internal = hostInternals.get(host)
+  if (!internal) throw new Error('The host has no internals')
+  host.renderer = asGpu<NonNullable<typeof host.renderer>>({})
+  sizeViewport(host)
+  const section = createRevealSection(() => undefined, host)
+  internal.setEngine({
+    ...makeCrossingTestEngine(),
+    syncSurfaceEdgeLight: (surface) => {
+      surface.gpu.edgeLight ??= {
+        reach: 0,
+        drawsWith: () => true,
+        draws: ({ card }) => ({ glow: { ...card, onPassComplete: undefined }, face: { ...card, onPassComplete: undefined } }),
+        fading: () => false,
+        holdsLanding: () => false,
+        dispose() {},
+      }
+    },
+  })
+  const container = document.createElement('div')
+  document.body.append(container)
+  const root = createRoot(container)
+  roots.push(root)
+  try {
+    flushSync(() => root.render(createElement(SurfaceRevealContext, { value: section }, createElement(Surface, {
+      canvasId: 'landing-edge-light', inScene: true, size: [200, 120], edgeLight: {},
+    }, createElement('div', null, 'card')))))
+    const [surface] = [...internal.surfaces.values()]
+    if (!surface) throw new Error('The Surface must register')
+    const rect = new DOMRect(100, 100, 200, 120)
+    let drawn: (number | false | undefined)[] = []
+    for (let frame = 1; drawn.length === 0 && frame < 12; frame++) drawn = submit(host, [[surface, rect]], frame * 16)
+    expect(drawn).toEqual([0, 0, 0])
+    section.open()
+    section.retire()
+    expect(submit(host, [[surface, rect]], 200)).toEqual([])
+  } finally {
+    host.renderer = null
+    internal.setEngine(null)
   }
 })
 
