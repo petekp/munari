@@ -12,7 +12,7 @@
 // the light also asks for a frame each time the key moves, and cards without it
 // ask for none.
 //
-// First frame: each load is a new browser, whose shader cache is empty. `mount`
+// First frame: each load is a new browser with a new profile. `mount`
 // is the time from navigation until all four cards show in the scene, for cards
 // that start there. `lift` is the time from the request until they show, for
 // cards that waited on the page, and `stall` is the longest gap between two
@@ -20,13 +20,19 @@
 //
 // The page is a production build. The run fails when a load does not show
 // the line and the outer glow, or shows either on cards without the light, when a
-// block's passes went untimed, or when the page logs an error. FAULT=1 leaves the light off throughout, so the run must fail.
+// block's passes went untimed, or when the page logs an error. FAULT=1 leaves the
+// light off throughout, so the run must fail. It stops at the first check, on
+// three.js.
 // LOADS (3), PAIRS (8) and STARTS (10) set the repeats. Needs a hardware GPU.
 //
 // Limits: one machine, headless, at a device scale of 2. The files come from
 // this machine, so `mount` and `lift` leave out the time to download the light's
-// code. The GPU slows its clock under a load this light, which raises both
-// sides of the GPU difference.
+// code. macOS may also keep Chrome's compiled shaders from an earlier run, which
+// would lower both. The GPU's clock is not recorded. It probably runs slow under
+// so light a load, which would raise both sides of the GPU difference. The pass
+// timer's own work is in both sides of the main thread's time. The frame
+// intervals treat the pairs of one load as independent, so they can be too
+// narrow.
 import assert from 'node:assert/strict'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'

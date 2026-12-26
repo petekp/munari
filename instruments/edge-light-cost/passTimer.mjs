@@ -3,8 +3,9 @@
 //
 // `installPassTimer` runs in the page before its scripts. It asks for the
 // timestamp feature on each device and gives each render pass a begin and an end
-// query. A pass that already carries its own queries cannot be timed here, so it
-// is counted in `untimed` and the caller fails.
+// query. A renderer that times its own passes when it has the feature loses its
+// queries to these. A pass past the 32 a submission can hold is counted in
+// `untimed`, and the caller fails.
 //
 // Limit: a GPU that shades tiles can overlap two passes, and the sum then counts
 // the overlap twice.
@@ -39,10 +40,6 @@ export function installPassTimer() {
   patch(GPUCommandEncoder.prototype, 'beginRenderPass', function (original, [descriptor]) {
     const device = devices.get(this)
     if (!timer.timed || !device) return original.call(this, descriptor)
-    if (descriptor.timestampWrites) {
-      timer.untimed++
-      return original.call(this, descriptor)
-    }
     let queries = open.get(this)
     if (!queries) {
       queries = { device, count: 0, set: device.createQuerySet({ type: 'timestamp', count: PASSES * 2 }) }
@@ -70,7 +67,7 @@ export function installPassTimer() {
   patch(GPUQueue.prototype, 'submit', function (original, args) {
     const batch = [...args[0]].map((commands) => recorded.get(commands)).filter(Boolean)
     original.apply(this, args)
-    if (batch.length && frame !== lastFrame) {
+    if (frame !== lastFrame) {
       lastFrame = frame
       timer.frames++
     }

@@ -46,6 +46,22 @@ The page copy has no edge light. So the light fades in over 180 ms once the canv
 
 The code loads the first time a Surface on a lit canvas has an `edgeLight`, and that Surface's first frame waits for it. If the load fails, the card draws without its light.
 
+### Cost
+
+Measured on one Mac (the M2) in headless Chrome 159, at a device scale of 2, by `probe:edge-light-cost`.
+
+| Four lit cards add | three.js | `/gpu` |
+|---|---|---|
+| Render-pass time on the GPU, each frame | 0.80 ms (0.57 without the light) | 0.77 ms (0.33 without) |
+| Main thread, each frame | 0.4 ms | about 0.1 ms |
+| From the request to lift until all four show | 61 ms, 95 % interval 54 to 68 (97 without) | under 2 ms (69 without) |
+| From navigation until cards that start in the scene show | 58 ms, 95 % interval 53 to 64 (575 without) | under 12 ms (130 without) |
+| Longest gap between animation frames in the 500 ms after the request to lift | 13 ms, 95 % interval 7 to 18 (36 without) | under 3 ms (24 without) |
+
+"Under" bounds the average added time, not every lift. It is the upper end of the 95 % interval, rounded up. The page shows the cards while a lift waits, and the light then fades in over 180 ms. The frame rows are means over three page loads, too few to say how much they vary from load to load. The render-pass row leaves out copies, compositing and the GPU process's own CPU time. Its clock was not recorded and probably runs slow under so light a load, which would raise those times. The gap row misses stalls inside the GPU process. The first-frame rows leave out the time to download the light's code, and shaders that macOS kept from an earlier run may lower them.
+
+A Surface without `edgeLight` adds no draw and loads none of the light's code.
+
 ### Limits
 
 - The glow of a card in the scene also falls on a neighbor that is still on the page, because the canvas is above the page.
