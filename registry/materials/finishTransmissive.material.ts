@@ -293,6 +293,7 @@ export default defineManifestMaterial({
       detail: [0, 24, 0.01, 0],
       crackleLight: [40, 0, 1, 1],
       sheenTrans: [0.35, 1, 14, 0],
+      grain: [1, 0],
     },
     sampleValue: {
       bodyColor: [0.046, 0.159, 0.67, 1],
@@ -305,6 +306,7 @@ export default defineManifestMaterial({
       detail: [0, 24, 0.01, 0],
       crackleLight: [40, 0, 1, 1],
       sheenTrans: [0.35, 1, 18, 0],
+      grain: [1, 0],
     },
   },
   vertex,

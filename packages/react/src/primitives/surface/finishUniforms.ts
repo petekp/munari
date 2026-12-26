@@ -30,7 +30,7 @@ import { uniform } from 'three/tsl'
 
 import { createKeySheenUniforms, type KeySheenUniforms } from './finishKeyLight'
 import type { FinishPhysicalMaterial } from './finishLightingModel'
-import type { FinishValues, SurfaceDetailKind } from './surfaceFinish'
+import { grainTurn, type FinishValues, type SurfaceDetailKind } from './surfaceFinish'
 
 // Film defaults when a finish has none, from glTF's
 // KHR_materials_iridescence: IOR 1.3, and 400 nm, the top of its default
@@ -49,6 +49,8 @@ export interface FinishUniforms {
   readonly edgeWidth: UniformNode<'float', number>
   readonly detailScale: UniformNode<'float', number>
   readonly detailDepth: UniformNode<'float', number>
+  /** (cos, sin) of the relief's turn, clockwise in content px. */
+  readonly grain: UniformNode<'vec2', THREE.Vector2>
   readonly crackle: UniformNode<'float', number>
   readonly crackleScale: UniformNode<'float', number>
   readonly film: UniformNode<'float', number>
@@ -82,6 +84,7 @@ export function createFinishUniforms(): FinishUniforms {
     edgeWidth: uniform(0),
     detailScale: uniform(1),
     detailDepth: uniform(0),
+    grain: uniform(new THREE.Vector2(1, 0)),
     crackle: uniform(0),
     crackleScale: uniform(CRACKLE_SCALE_PX),
     film: uniform(0),
@@ -108,6 +111,8 @@ export interface FinishLayers {
   /** `body`: the material paints the body color; `capture`: the capture is the body. */
   readonly body: 'lit-text' | 'unlit-text' | 'capture'
   readonly detail: SurfaceDetailKind | null
+  /** The finish gives its relief an angle. */
+  readonly turned: boolean
   readonly coat: boolean
   readonly sheen: boolean
   readonly anisotropy: boolean
@@ -135,6 +140,7 @@ export function finishLayersOf(finish: FinishValues, { facesCamera, bendable }: 
     bendable,
     body: finish.color === null ? 'capture' : finish.text === 'lit' ? 'lit-text' : 'unlit-text',
     detail: finish.detail?.kind ?? null,
+    turned: finish.detail?.angle !== undefined,
     coat: finish.coat !== null,
     sheen: finish.sheen !== null,
     anisotropy: finish.anisotropy !== null,
@@ -189,7 +195,8 @@ function writeFilm(uniforms: FinishUniforms, film: FinishValues['film']): void {
 }
 
 /** The film, relief, crackle, scatter and transmission that this module's nodes draw. */
-function writeShape(uniforms: FinishUniforms, { film, crackle, detail, edge, scatter, transmission }: FinishValues): void {
+function writeShape(uniforms: FinishUniforms, finish: FinishValues): void {
+  const { film, crackle, detail, edge, scatter, transmission } = finish
   writeFilm(uniforms, film)
   uniforms.scatter.value = scatter?.amount ?? 0
   uniforms.transmission.value = Math.min(Math.max(transmission?.amount ?? 0, 0), 1)
@@ -198,6 +205,7 @@ function writeShape(uniforms: FinishUniforms, { film, crackle, detail, edge, sca
   uniforms.edgeWidth.value = edge.width
   uniforms.detailScale.value = Math.max(detail?.scale ?? 1, 0.25)
   uniforms.detailDepth.value = detail?.depth ?? 0
+  uniforms.grain.value.set(Math.cos(grainTurn(finish)), Math.sin(grainTurn(finish)))
   uniforms.crackle.value = crackle?.amount ?? 0
   uniforms.crackleScale.value = Math.max(crackle?.scale ?? CRACKLE_SCALE_PX, 4)
 }

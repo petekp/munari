@@ -33,6 +33,8 @@ export const FinishUniforms = d.struct({
   detail: d.vec4f,
   crackleLight: d.vec4f,
   sheenTrans: d.vec4f,
+  /** (cos, sin) of the relief's turn, clockwise in content px. */
+  grain: d.vec2f,
 })
 
 export const FINISH_UNIFORMS_DEFAULT = {
@@ -46,6 +48,7 @@ export const FINISH_UNIFORMS_DEFAULT = {
   detail: [1, 18, 0.004, 0],
   crackleLight: [40, 0, 1, 1],
   sheenTrans: [0.35, 0, 0, 0],
+  grain: [1, 0],
 } as const
 
 /**
@@ -374,6 +377,8 @@ export {
   finishBaseReliefSlope,
   finishCrackleLines,
   finishFilteredRoughness,
+  finishGrainPoint,
+  finishGrainSlope,
   finishLayeredRelief,
   surfaceEdgeProfile,
 } from './finishReliefAuthor'

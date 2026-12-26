@@ -19,11 +19,33 @@
 // fold. A finish filters its own relief, so it takes the roughness it asked
 // for, with three's floor, while its mesh is bent. The term is 0 on a flat one.
 //
+// three's two anisotropy tangents take their lengths from the card's sides, so
+// on a card that is not square, turning the anisotropy vector also shears the
+// highlight. Grain at 90 degrees was off by 13.9 levels (M2, 2026-12-26). The
+// grain's turn is applied to the finished tangents instead.
+//
 // Ownership: this module owns the subclass and its uniform. finishNodes
 // scales the key's own sheen and scatter by the same uniform.
 
 import { MeshPhysicalNodeMaterial, PhysicalLightingModel, type Node, type NodeBuilder, type UniformNode } from 'three/webgpu'
-import { alphaT, anisotropy, clearcoatRoughness, float, materialClearcoatRoughness, materialRoughness, roughness, uniform } from 'three/tsl'
+import {
+  alphaT,
+  anisotropy,
+  anisotropyB,
+  anisotropyT,
+  bitangentView,
+  clearcoatRoughness,
+  cross,
+  dot,
+  float,
+  materialClearcoatRoughness,
+  materialRoughness,
+  normalView,
+  roughness,
+  sign,
+  tangentView,
+  uniform,
+} from 'three/tsl'
 
 type DirectInput = Parameters<PhysicalLightingModel['direct']>[0]
 type DirectRectAreaInput = Parameters<PhysicalLightingModel['directRectArea']>[0]
@@ -70,14 +92,30 @@ function either(bent: Node<'float'>, whenBent: Node<'float'>, whenFlat: Node<'fl
   return whenFlat.mul(float(1).sub(bent)).add(whenBent.mul(bent))
 }
 
+/** `tangent` turned about the shading normal by `grain`, (cos, sin) clockwise as the card is read. */
+function turnedTangent(tangent: Node<'vec3'>, grain: Node<'vec2'>): Node<'vec3'> {
+  const untyped: Node = bitangentView
+  // SAFETY: three builds it from vec3 nodes, as it does `tangentView`; its published types leave it untyped.
+  const bitangent = untyped as Node<'vec3'>
+  // -1 where the uv runs mirrored on screen, as on a card's back.
+  const handedness = sign(dot(cross(normalView, tangentView), bitangent))
+  return tangent.mul(grain.x).sub(cross(normalView, tangent).mul(handedness).mul(grain.y))
+}
+
 /** A MeshPhysicalNodeMaterial whose direct lights are scaled by `lightGain`. */
 export class FinishPhysicalMaterial extends MeshPhysicalNodeMaterial {
   readonly lightGain: UniformNode<'float', number> = uniform(1)
   /** 1 while the mesh is bent, 0 while it is flat; null on a mesh that cannot bend. Set before the first compile. */
   bent: Node<'float'> | null = null
+  /** (cos, sin) of the turn of the stretched highlight, clockwise; null where the finish gives no angle. Set before the first compile. */
+  grain: Node<'vec2'> | null = null
 
   override setupVariants(builder: NodeBuilder): void {
     super.setupVariants(builder)
+    if (this.grain && this.useAnisotropy) {
+      anisotropyT.assign(turnedTangent(anisotropyT, this.grain))
+      anisotropyB.assign(turnedTangent(anisotropyB, this.grain))
+    }
     if (!this.bent) return
     roughness.assign(either(this.bent, bounded(this.roughnessNode, materialRoughness), roughness))
     if (this.useClearcoat) clearcoatRoughness.assign(either(this.bent, bounded(this.clearcoatRoughnessNode, materialClearcoatRoughness), clearcoatRoughness))

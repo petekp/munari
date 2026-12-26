@@ -89,6 +89,18 @@ export const finishFilteredRoughness = tgpu.fn([d.f32, d.vec3f], d.f32)((roughne
   return std.sqrt(std.sqrt(a2))
 })
 
+/** Where content point `p` falls on relief turned by `grain`, its (cos, sin) clockwise. */
+export const finishGrainPoint = tgpu.fn([d.vec2f, d.vec2f], d.vec2f)((p, grain) => {
+  'use gpu'
+  return d.vec2f(p.x * grain.x + p.y * grain.y, p.y * grain.x - p.x * grain.y)
+})
+
+/** A slope read on the turned relief, back in content axes. */
+export const finishGrainSlope = tgpu.fn([d.vec2f, d.vec2f], d.vec2f)((slope, grain) => {
+  'use gpu'
+  return d.vec2f(slope.x * grain.x - slope.y * grain.y, slope.x * grain.y + slope.y * grain.x)
+})
+
 /** Primary relief slope kinds: 1=orange-peel, 2=brushed, 3=pile, 4=glaze, 7=dots, 8=honeycomb. */
 export const finishBaseReliefSlope = tgpu.fn([d.vec2f, d.f32, d.f32, d.f32], d.vec2f)((p, kind, scale, depth) => {
   'use gpu'

@@ -11,6 +11,7 @@
 // Ownership: `@petepetrash/munari/gpu`.
 
 import {
+  grainTurn,
   resolveFinish,
   type FinishValues,
   type SurfaceDetailKind,
@@ -26,6 +27,7 @@ import { loadPlaneNormals } from './planeAttributes'
 import type { GpuMaterial, GpuRenderer } from './webgpu'
 import { finishBody, type SurfaceBody } from '../primitives/surface/surfaceBody'
 
+type Tuple2 = readonly [number, number]
 type Tuple4 = readonly [number, number, number, number]
 
 export interface FinishManifestUniforms {
@@ -39,6 +41,7 @@ export interface FinishManifestUniforms {
   readonly detail: Tuple4
   readonly crackleLight: Tuple4
   readonly sheenTrans: Tuple4
+  readonly grain: Tuple2
 }
 
 interface FinishVariant {
@@ -94,26 +97,28 @@ function packOpticalUniforms(resolved: FinishValues) {
   return {
     pbr: [resolved.roughness, resolved.metalness, resolved.ior, resolved.specularIntensity] as const,
     coat: [coat.amount, coat.roughness, resolved.edge.width, resolved.text === 'lit' ? 1 : 0] as const,
-    anisoFilm: [aniso.amount, aniso.rotation, film.amount, film.ior] as const,
+    anisoFilm: [aniso.amount, aniso.rotation - grainTurn(resolved), film.amount, film.ior] as const,
     filmParams: [film.thickness, film.variation, film.scale, scatter ? scatter.amount : 0] as const,
     sheenTrans: [sheen ? sheen.roughness : 0.35, trans.amount, trans.thickness, trans.dispersion] as const,
   }
 }
 
-/** Packs resolved `SurfaceFinish` values into the 160 B `FinishUniforms` struct layout. */
+/** Packs resolved `SurfaceFinish` values into the `FinishUniforms` struct layout. */
 export function packFinishUniforms(resolved: FinishValues): FinishManifestUniforms {
   const { detail, crackle } = resolved
+  const turn = grainTurn(resolved)
   return {
     ...packSurfaceColors(resolved),
     ...packOpticalUniforms(resolved),
     detail: [detail ? DETAIL_ID[detail.kind] : 0, detail?.scale ?? 24, detail?.depth ?? 0.01, crackle?.amount ?? 0],
     crackleLight: [crackle?.scale ?? 40, resolved.emissiveIntensity, resolved.environment === 'gradient' ? 1 : 0, resolved.lightGain],
+    grain: [Math.cos(turn), Math.sin(turn)],
   }
 }
 
 const UNIFORM_KEYS = [
   'bodyColor', 'rimColor', 'sheenColor', 'pbr', 'coat',
-  'anisoFilm', 'filmParams', 'detail', 'crackleLight', 'sheenTrans',
+  'anisoFilm', 'filmParams', 'detail', 'crackleLight', 'sheenTrans', 'grain',
 ] as const satisfies readonly (keyof FinishManifestUniforms)[]
 
 function uniformsEqual(a: FinishManifestUniforms | null, b: FinishManifestUniforms): boolean {
@@ -121,7 +126,7 @@ function uniformsEqual(a: FinishManifestUniforms | null, b: FinishManifestUnifor
   for (const k of UNIFORM_KEYS) {
     const va = a[k]
     const vb = b[k]
-    if (va[0] !== vb[0] || va[1] !== vb[1] || va[2] !== vb[2] || va[3] !== vb[3]) return false
+    for (let i = 0; i < va.length; i++) if (va[i] !== vb[i]) return false
   }
   return true
 }

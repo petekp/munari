@@ -49,6 +49,7 @@ function pose(ctx: SurfaceFrameContext) {
     const at = tangentPose(along, radians)
     ctx.setPose({ ...ctx.basePose, x: ctx.basePose.x + at.x, z: ctx.basePose.z + at.z, ry: at.turn })
   }
+  if (shape === 'turned') ctx.setPose({ ...ctx.basePose, rz: -radians })
   if (applied === poseVersion) return
   applied = poseVersion
   if (!moves && !verticesMoved) return

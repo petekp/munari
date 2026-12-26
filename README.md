@@ -196,6 +196,23 @@ Munari sets `--munari-body` to the finish's color on the page and to
 in your own CSS. The [finishes recipe](https://github.com/petekp/munari/blob/v0.10.0/registry/finishes/README.md)
 has 21 presets to copy, such as lacquer, velvet, paper and glass.
 
+`detail` adds relief, such as brushed grooves or paper fibers. `angle` turns it, in
+degrees clockwise as CSS `rotate()` does, and the highlight of `anisotropy` turns with
+it. Brushed grooves run across the card until you turn them:
+
+```tsx
+const brushedUpright: SurfaceFinish = {
+  color: '#2f5f8a',
+  metalness: 1,
+  roughness: 0.35,
+  detail: { kind: 'brushed', scale: 1.2, depth: 0.06, angle: 90 },
+  anisotropy: { amount: 0.65, rotation: Math.PI / 2 },
+}
+```
+
+`anisotropy.rotation` is in radians, counter-clockwise, and sets which way the highlight
+stretches before `angle` turns it.
+
 ## Aim and color the lights
 
 A canvas lights its finishes with two lights. The key stands in front of the cards. The

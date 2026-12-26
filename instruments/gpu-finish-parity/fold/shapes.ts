@@ -5,8 +5,11 @@ export const VIEW = { width: 640, height: 480 }
 export const SHEET = { width: 300, height: 220, left: 170, top: 130 }
 export const CAMERA_FOV = 42
 
-/** 'negative' and 'positive' are the flat sheet turned to each face of the fold, and 'tangent' the flat sheet laid against the curl at one point. */
-export type Shape = 'flat' | 'negative' | 'positive' | 'fold' | 'curl' | 'tangent'
+/**
+ * 'negative' and 'positive' are the flat sheet turned to each face of the fold, 'tangent' the flat sheet laid against
+ * the curl at one point, and 'turned' the flat sheet turned clockwise on the page.
+ */
+export type Shape = 'flat' | 'negative' | 'positive' | 'fold' | 'curl' | 'tangent' | 'turned'
 
 const params = new URLSearchParams(location.search)
 const preset = params.get('preset')
@@ -23,8 +26,10 @@ function finishFor(name: string | null): SurfaceFinish {
 export const axis = params.get('axis') === 'x' ? 'x' : 'y'
 export const isMetal = preset === 'metal'
 export const spin = isMetal ? BRUSHED_TURN : 0
+const { detail = null, ...base } = finishFor(preset)
 export const finish: SurfaceFinish = {
-  ...finishFor(preset),
+  ...base,
+  detail: detail && params.has('grain') ? { ...detail, angle: Number(params.get('grain')) } : detail,
   side: params.has('frontOnly') ? 'front' : 'double',
 }
 const [columns = 2, rows = 2] = (params.get('segments') ?? '2x2').split('x').map(Number)

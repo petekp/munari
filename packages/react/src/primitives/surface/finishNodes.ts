@@ -159,6 +159,21 @@ function filteredRoughness(roughness: Node<'float'>, normal: Node<'vec3'>): Node
   return sqrt(sqrt(alpha2))
 }
 
+/** The turn of the finish's relief, or null where it has no angle and carries no code for one. */
+function grainOf({ turned }: FinishLayers, { grain }: FinishUniforms): Node<'vec2'> | null {
+  return turned ? grain : null
+}
+
+/** Where content point `p` falls on relief turned by `grain`, its (cos, sin) clockwise. */
+function onGrain(p: Node<'vec2'>, grain: Node<'vec2'> | null): Node<'vec2'> {
+  return grain ? vec2(p.x.mul(grain.x).add(p.y.mul(grain.y)), p.y.mul(grain.x).sub(p.x.mul(grain.y))) : p
+}
+
+/** A slope read on the turned relief, back in content axes. */
+function offGrain(slope: Node<'vec2'>, grain: Node<'vec2'> | null): Node<'vec2'> {
+  return grain ? vec2(slope.x.mul(grain.x).sub(slope.y.mul(grain.y)), slope.x.mul(grain.y).add(slope.y.mul(grain.x))) : slope
+}
+
 /** Whether a finish's relief sits in its clear coat rather than its base. */
 function reliefIsInCoat(detail: SurfaceDetailKind | null): boolean {
   return detail === 'orange-peel' || detail === 'glaze'
@@ -191,6 +206,8 @@ export function createFinishMaterial(inputs: FinishMaterialInputs, layers: Finis
   const mapNormal = inputs.normal ?? ((normal: Node<'vec3'>) => normal)
   const material = new FinishPhysicalMaterial({ transparent: true, depthWrite: false, premultipliedAlpha: true })
   material.bent = layers.bendable ? uniforms.bent : null
+  const grain = grainOf(layers, uniforms)
+  material.grain = grain
   const gain = material.lightGain
   const texCoord = uv()
   // SAFETY: a texture sample is a vec4; three's types return a bare Node.
@@ -208,8 +225,10 @@ export function createFinishMaterial(inputs: FinishMaterialInputs, layers: Finis
     return normalize(mapNormal(normalize(inView)))
   }
   let withRelief = cardNormal(edge)
+  const grainPoint = onGrain(content, grain)
   if (detail !== null) {
-    const relief = chunkCode(code[detail], detail).reliefSlope(content, uniforms.detailScale, uniforms.detailDepth)
+    const slope = chunkCode(code[detail], detail).reliefSlope(grainPoint, uniforms.detailScale, uniforms.detailDepth)
+    const relief = offGrain(slope, grain)
     // The relief is defined on the flat face. Fading it as the edge turns
     // keeps it from shifting the rim's fast-changing normal pixel to pixel.
     withRelief = cardNormal(edge.add(relief.div(float(1).add(dot(edge, edge)))))
@@ -241,7 +260,7 @@ export function createFinishMaterial(inputs: FinishMaterialInputs, layers: Finis
     bodyColor = bodyColor.mul(float(1).sub(lines.mul(uniforms.crackle)))
   }
   if (detail === 'fiber') {
-    const density = chunkCode(code.fiber, detail).fiberRelief(content, uniforms.detailScale).x
+    const density = chunkCode(code.fiber, detail).fiberRelief(grainPoint, uniforms.detailScale).x
     bodyColor = bodyColor.mul(float(1).add(density.mul(uniforms.detailDepth).mul(FIBER_TINT_PER_SLOPE)))
   }
   if (inputs.bodyColor) bodyColor = inputs.bodyColor(bodyColor)

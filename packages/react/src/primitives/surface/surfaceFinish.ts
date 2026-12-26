@@ -24,7 +24,7 @@ import { createContext } from 'react'
 /**
  * The relief a finish carries. A change of kind builds a new material.
  * - `orange-peel`: the ripples of a sprayed lacquer. Needs `coat`.
- * - `brushed`: grooves along x, as on brushed metal.
+ * - `brushed`: grooves along x, as on brushed metal. `angle` 90 runs them up and down.
  * - `pile`: velvet pile in patches.
  * - `glaze`: the slow waviness of a fired glaze. Needs `coat`.
  * - `crumple`: the flat facets of crumpled foil.
@@ -48,7 +48,7 @@ export interface FinishValues {
   coat: { amount: number; roughness: number } | null
   /** Fabric sheen; `color` is sRGB hex. */
   sheen: { amount: number; color: string; roughness: number } | null
-  /** A stretched highlight; `rotation` is radians in the Surface's UV frame. */
+  /** A stretched highlight; `rotation` is radians counter-clockwise from x, and `detail.angle` turns it further. */
   anisotropy: { amount: number; rotation: number } | null
   /** A thin film over the base: `thickness` is the thickest film in nm, `variation` how far it thins as a fraction of that, `scale` its pattern's feature size in CSS px. */
   film: { amount: number; ior: number; thickness: number; variation: number; scale: number } | null
@@ -72,9 +72,11 @@ export interface FinishValues {
   edge: { width: number; rimColor: string | null }
   /**
    * Surface relief: `scale` is the size of its features in CSS px, and `depth`
-   * scales how steep they are.
+   * scales how steep they are. `angle` turns the relief about the card's
+   * center, in degrees clockwise as CSS `rotate()` does, and turns the
+   * highlight of `anisotropy` with it. It is 0 when left out.
    */
-  detail: { kind: SurfaceDetailKind; scale: number; depth: number } | null
+  detail: { kind: SurfaceDetailKind; scale: number; depth: number; angle?: number } | null
   /** A crackle network darkening the body by `amount`, cells `scale` CSS px across. */
   crackle: { amount: number; scale: number } | null
   /** Adds the body color, times this, as light of its own on top of the lighting. */
@@ -124,6 +126,11 @@ export const NEUTRAL_FINISH: Readonly<FinishValues> = Object.freeze({
 /** Every field of a finish, the missing ones at their neutral defaults. */
 export function resolveFinish(finish: SurfaceFinish): FinishValues {
   return { ...NEUTRAL_FINISH, ...withoutUndefined(finish) }
+}
+
+/** How far a finish's relief and its stretched highlight turn, in radians clockwise. */
+export function grainTurn({ detail }: Pick<FinishValues, 'detail'>): number {
+  return ((detail?.angle ?? 0) * Math.PI) / 180
 }
 
 /**

@@ -1,6 +1,6 @@
 # Bent finish lighting
 
-This probe checks that a folded or curled finish is lit like flat sheets turned to the same angles, on `/gpu` and on three.js. It needs a GPU and HTML-in-canvas.
+This probe checks that a folded or curled finish is lit like flat sheets turned to the same angles, on `/gpu` and on three.js. It also checks that `detail.angle` turns the grain. It needs a GPU and HTML-in-canvas.
 
 ```sh
 npm run build
@@ -14,6 +14,8 @@ The curl bends a sheet of 12 cells through 120°. At seven points, a patch 3 px 
 The curled glass has roughness 0.2, so very smooth glass is not compared. A finish widens its highlight where the surface turns within a pixel, which stops it from shimmering. On three.js that takes cobalt glass, roughness 0.03, from the floor of 0.0525 to about 0.071 on this curl, and leaves the flat sheet at the floor. Their highlights then differ in width on purpose. On `/gpu` the floor is 0.1, so neither one widens. A highlight that narrow also changes too much within 3 px: with the widening off, three.js was 13.8 levels off in a patch, and at most 3 in the pixel column where the flat sheet touches the curl. The same cobalt curl drawn with four times the columns differed by at most 3.06 levels (m2, 2026-12-26).
 
 The probe also checks that a three.js card is lit by its bend from the first frame that shows it. It bends a sheet twice through the same angles, over 30 drawn frames, and compares the two frame by frame along one line of the canvas. Some sheets bend after they settle, some bend as they mount, and some mount bent. `firstBends` in `fold.json` gives the number of frames that differed, the time until the light was right, and the difference in the last of them. It fails when any frame was lit as if the card were flat, or lost the card.
+
+The grain check gives a flat sheet's relief an angle and compares its middle with the same sheet turned on the page by that angle. They must match within 0.5 of a level on average, and the angle must change the middle by more than 1.
 
 With a second build as the last argument, it also compares the two builds. The flat image must be identical. The flat sheets turned to each angle must match within 1 level, and 0.001 on average. It does not compare the folded images. A failed check does not stop the run: `fold.json` lists every failure. It saves the second build's curl and the GPU pass times for both in `fold.json`.
 

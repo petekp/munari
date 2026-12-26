@@ -26,6 +26,8 @@ import {
   finishCrackleLines,
   finishDither,
   finishFilteredRoughness,
+  finishGrainPoint,
+  finishGrainSlope,
   finishLayeredRelief,
   finishNeutralToneMap,
   finishSmoothFrame,
@@ -66,8 +68,8 @@ const fragment = tgpu.fragmentFn({
   const edge = surfaceEdgeProfile(content, frame.size.mul(0.5), frame.radii, u.coat.z)
   const edgeSlope = edge.xy
   const towardRim = edge.z
-  const reliefRes = finishLayeredRelief(content, u.detail.x, u.detail.y, u.detail.z)
-  const slopeFaded = reliefRes.yz.div(1.0 + std.dot(edgeSlope, edgeSlope))
+  const reliefRes = finishLayeredRelief(finishGrainPoint(content, u.grain), u.detail.x, u.detail.y, u.detail.z)
+  const slopeFaded = finishGrainSlope(reliefRes.yz, u.grain).div(1.0 + std.dot(edgeSlope, edgeSlope))
 
   const basis = finishSmoothFrame(input.worldPos, input.uv, frame.modelWorld, frame._r1.x > 0.0, input.normal)
   const worldRight = basis.right
@@ -228,6 +230,7 @@ export default defineManifestMaterial({
       detail: [4, 120, 0.035, 0.2],
       crackleLight: [90, 0, 1, 1],
       sheenTrans: [0.35, 0, 0, 0],
+      grain: [1, 0],
     },
     sampleValue: FINISH_UNIFORMS_DEFAULT,
   },

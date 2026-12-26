@@ -57,8 +57,9 @@ A lab scene with its own `WebGPURenderer` restarts through `useRendererReplaceme
 `finish` is plain data on `Surface.Root`, `<Surface>`, `SceneSurface.Root` and `<SceneSurface>`, so page code can build it on the server without three. A field left out takes the neutral default. A layer is present while its object is present.
 
 - Changing a value writes a uniform and rebuilds nothing. Static frames write no buffers.
-- Adding or removing a layer, or changing the relief kind, the side or the environment kind, rebuilds that Surface's material once. The old one draws until the new one is ready.
+- Adding or removing a layer, or changing the relief kind, the side or the environment kind, rebuilds that Surface's material once. On three.js, so does giving a finish its first `detail.angle`. The old one draws until the new one is ready.
 - On three.js a mesh of more than one cell wears the shader of a bent mesh from its first frame, flat or bent, so a bend rebuilds nothing. Built at the first bend, that shader left the card lit as flat for 3 to 5 frames (M2, 2026-12-26).
+- `detail.angle` turns the relief of every kind about the card's center, in degrees clockwise as CSS `rotate()` does. It turns the anisotropic highlight by the same amount, because grooves stretch the highlight. A second angle to keep in step would let the two drift apart.
 - A `Surface.Mesh` given a `material` wears that material instead.
 - On three.js a finish follows the mesh's `transparent`: an opaque mesh writes depth and does not blend, because blending there lightened Optics' 1 px outlines by about 33/255. On `/gpu` a finish always blends premultiplied (#5) and writes no depth.
 - On a bent mesh, a finish's light, grain and glass follow the bend on both renderers. Where neighbouring vertices turn together, the light blends across the triangles, so a curl's highlight is smooth. Where one vertex turns alone, it is a crease and each side keeps its own light. `surfaceNormalLaw.ts` owns the rule. It reads a grid of cells, so a three.js mesh of another shape keeps the lighting of its own normals.

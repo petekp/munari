@@ -57,6 +57,14 @@ const CURL_LIMIT = 10
 // /gpu's gloss (m2, 2026-12-26).
 const STEP_LIMIT = 3
 const CAMERA_DISTANCE = 240 / Math.tan((21 * Math.PI) / 180)
+const grains = [
+  { preset: 'metal', turn: 30 },
+  { preset: 'metal', turn: 90 },
+  { preset: 'paper', turn: 30 },
+  { page: 'three', preset: 'metal', turn: 30 },
+  { page: 'three', preset: 'metal', turn: 90 },
+  { page: 'three', preset: 'paper', turn: 30 },
+]
 const cleanup = []
 async function serve(dist) {
   const dir = await mkdtemp(path.join(tmpdir(), 'munari-fold-'))
@@ -256,6 +264,16 @@ function checkCurl({ params, points }) {
   const worst = points.reduce((a, b) => (b.error.mean > a.error.mean ? b : a))
   assert.ok(worst.error.mean < CURL_LIMIT, 'The curl is not lit like its tangent: ' + JSON.stringify({ params, worst }))
 }
+/** A flat sheet whose grain has an angle, against the same sheet without one turned by that angle. */
+async function grain(browser, url, { turn, ...params }) {
+  const shot = (query, shape) => visit(browser, url, { ...params, ...query }, async (page) => {
+    await page.evaluate(([s, a]) => window.foldCheck.display(s, a, 0.3), [shape, turn])
+    return decodePng(Buffer.from(await page.screenshot({ captureBeyondViewport: false })))
+  })
+  const angled = await shot({ grain: turn }, 'flat')
+  const roi = { x: 280, y: 200, w: 80, h: 80 }
+  return { params: { ...params, turn }, error: difference(angled, await shot({}, 'turned'), roi), control: difference(angled, await shot({}, 'flat'), roi) }
+}
 function check(row) {
   for (const { facets } of row.lights) {
     assert.ok(Math.max(...facets.map((f) => f.control.mean)) > 4, 'Rigid references did not distinguish the poses')
@@ -267,7 +285,7 @@ function check(row) {
   }
   assert.ok(row.restored.max <= 1, 'The finish changed after unfolding')
 }
-const report = { firstBends: [], cases: [], curls: [], timings: [], failures: [] }
+const report = { firstBends: [], cases: [], curls: [], grains: [], timings: [], failures: [] }
 /** Keeps a failed check for the end, so one run reports every case. */
 function judge(run) {
   try {
@@ -316,6 +334,12 @@ try {
     if (before) row.original = await curl(browser, before, test, 'before')
     judge(() => checkCurl(row.after))
     judge(() => checkSteps(row.after))
+  }
+  for (const test of grains) {
+    const row = await grain(browser, candidate, test)
+    report.grains.push(row)
+    judge(() => assert.ok(row.control.mean > 1, 'The angle did not change the grain: ' + JSON.stringify(row)))
+    judge(() => assert.ok(row.error.mean < 0.5, 'The grain is not turned like the sheet: ' + JSON.stringify(row)))
   }
   await visit(browser, candidate, { preset: 'opaque', axis: 'y', angle: 122, frontOnly: '' }, async (page) => {
     await page.evaluate(() => window.foldCheck.display('fold', 122, -1))

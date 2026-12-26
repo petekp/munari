@@ -63,7 +63,7 @@ function bendMatched(geometry: THREE.BufferGeometry) {
 function poseManual(mesh: THREE.Mesh) {
   const rigid = shape === 'negative' ? -radians : shape === 'positive' ? radians : 0
   const tangent = shape === 'tangent' ? tangentPose(along, radians) : { turn: 0, x: 0, y: 0, z: 0 }
-  mesh.rotation.set(axis === 'x' ? rigid : 0, axis === 'y' ? rigid + tangent.turn : 0, rigid === 0 ? 0 : spin)
+  mesh.rotation.set(axis === 'x' ? rigid : 0, axis === 'y' ? rigid + tangent.turn : 0, shape === 'turned' ? -radians : rigid === 0 ? 0 : spin)
   const inPlane = tangent.x * Math.cos(tangent.turn) - tangent.z * Math.sin(tangent.turn)
   const outOfPlane = tangent.x * Math.sin(tangent.turn) + tangent.z * Math.cos(tangent.turn)
   deformSurfaceGeometry(mesh.geometry, [SHEET.width, SHEET.height], (x, y) => {
