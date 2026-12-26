@@ -57,8 +57,12 @@ const config: KnipConfig = {
       entry: ['scripts/**/*.mjs'],
     },
     'packages/cli': {
-      // bin/munari.mjs passes it to `node --import` by path.
-      entry: ['src/preload.mjs'],
+      entry: [
+        // bin/munari.mjs passes it to `node --import` by path.
+        'src/preload.mjs',
+        // Material sources `munari compile` reads, and its output, which the weld test reads by path.
+        'src/**/*.material{,.gen}.ts',
+      ],
     },
   },
   // TypeScript pairs the declaration with tautological-absence.mjs by file name; nothing imports it.
