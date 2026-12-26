@@ -36,6 +36,13 @@ it('aligns a store of the nearest whole row, and asks for no other',()=>{
  expect(storeFitsDensity([3,3],[3,642.55/214.17],[100,214.17])).toBe(true)
  expect(storeFitsDensity([1,1],[3,3],[100,214.17])).toBe(false)
 })
+it('keeps a store cut from a box rounded to a whole CSS pixel at device scale 3',()=>{
+ const {scene,mesh,input}=fixture()
+ mesh.scale.set(3,640.98/50,1);scene.updateMatrixWorld()
+ expect(createSurfaceRasterAlignment().prepare({...input,sourceHeight:214,textureWidth:300,textureHeight:642})).not.toBeNull()
+ expect(storeFitsDensity([3,3],[3,640.98/214],[100,214])).toBe(true)
+ expect(storeFitsDensity([1,1],[3,3],[100,214])).toBe(false)
+})
 it('asks for another draw after a move, and for none once the Surface is still',()=>{
  const {scene,mesh,input}=fixture(),raster=createSurfaceRasterAlignment()
  let asked=0
