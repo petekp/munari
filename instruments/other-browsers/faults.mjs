@@ -10,11 +10,11 @@ export const faultGate = {
   script: 'instruments/other-browsers/run.mjs',
   faults: {
     'typed-om-assumed': {
-      about: 'names CSSUnitValue without Typed OM, which must fail the Surface in Firefox without Typed OM at mount',
+      about: 'names CSSUnitValue without Typed OM, which must fail the Surface of both entries in Firefox without Typed OM at mount',
       env: { OTHER_BROWSERS_FAULT: 'typed-om-assumed' },
-      cases: ['firefox without Typed OM mount'],
+      cases: ['firefox without Typed OM mount', 'firefox without Typed OM gpu'],
       fails: /CSSUnitValue/,
-      passes: ['firefox mount', 'firefox lift', 'firefox gpu', 'firefox without Typed OM gpu', 'webkit mount', 'webkit lift', 'webkit gpu'],
+      passes: ['firefox mount', 'firefox lift', 'firefox gpu', 'webkit mount', 'webkit lift', 'webkit gpu'],
     },
     'relay-loses-click': {
       about: 'drops the relayed click, which must leave the button in the scene uncounted in every run',
