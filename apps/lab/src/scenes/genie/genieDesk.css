@@ -5,10 +5,11 @@
  * are where the HAND has put this window, written only by the drag
  * (Genie.tsx), and `--fx`/`--fy` the desk's correction of the two
  * (genieDeskBounds.ts). They compose, so a dragged window still answers a
- * breakpoint. Each offset rounds to a whole CSS px: Chrome does not snap
+ * breakpoint. Each offset rounds to `--grid`, a length that is a whole
+ * number of device pixels (GenieCamera.tsx): Chrome does not snap
  * a transform, so a window on half a pixel paints its borders across two
  * device pixels, which no capture can match (scene/genie, DPR 1,
- * 2026-12-07: 6,208 px).
+ * 2026-12-07: 6,208 px; DPR 1.5 with a 1 px grid, 2026-12-25: 8,551 px).
  *
  * On a desk too short for the layout, `--y` gives way: the window's top
  * stays on the desk and its bottom 12px above the dock, the bottom first,
@@ -18,11 +19,11 @@
 .gen-slot {
   --half-desk: calc(var(--desk-h, 100000px) / 2);
   position: absolute;
-  left: round(50%, 1px);
-  top: round(50%, 1px);
+  left: round(50%, var(--grid));
+  top: round(50%, var(--grid));
   translate:
-    round(-50% + var(--x) + var(--dx, 0px) + var(--fx, 0px), 1px)
-    round(-50% + min(max(50% - var(--half-desk), var(--y)), var(--half-desk) - 50% - 12px) + var(--dy, 0px) + var(--fy, 0px), 1px);
+    round(-50% + var(--x) + var(--dx, 0px) + var(--fx, 0px), var(--grid))
+    round(-50% + min(max(50% - var(--half-desk), var(--y)), var(--half-desk) - 50% - 12px) + var(--dy, 0px) + var(--fy, 0px), var(--grid));
   /* It only ever receives focus programmatically, from a restore that
    * needs somewhere to put the keyboard while the window's own controls
    * are hidden. A ring around the whole window for that would be an

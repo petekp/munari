@@ -95,7 +95,8 @@ import { flightParams, measureFlightBox, retargetFlights } from './genieFlightBo
 import { deformSheets, sheetPlaneArgs } from './genieSheetDeform'
 import { GenieTweakPanel } from './GenieTweaks'
 import { GenieGestures, type Dir, type GestureApi, type WinId } from './GenieGestures'
-import { CANVAS_DPR, FOV, GENIE_CANVAS_ID, PixelPerfect, useCanvasScale } from './GenieCamera'
+import { CANVAS_DPR, FOV, GENIE_CANVAS_ID, PixelPerfect, useCanvasScale, usePlacementGrid } from './GenieCamera'
+import { windowStyle, windowZ } from './genieWindowStyle'
 import { showChrome } from '../../bareMode'
 import { FilmComposite } from './GenieFilmComposite'
 import { GenieMaterial, GeniePrewarm, PREWARM_OFF } from './GenieSheetMaterial'
@@ -156,38 +157,6 @@ interface GenieSurface {
   handle: SurfaceHandle
   film: SurfaceManualPresenter
 }
-
-/**
- * A window's inline style. React's own CSSProperties has no room for a
- * custom property, so the two the stylesheet reads are named here.
- */
-interface WindowVars extends React.CSSProperties {
-  '--dx': string
-  '--dy': string
-}
-
-/**
- * Stack order plus the drag's COMMITTED offset.
- *
- * During a drag the two offsets are written straight to the element and this
- * object holds the value from before it — which is safe only because React
- * diffs style property by property against its own last render, never
- * against the DOM, so an unchanged `--dx` here is not re-asserted over the
- * hand's.
- */
-function windowStyle(zIndex: number, at: { x: number; y: number } | undefined): WindowVars {
-  return {
-    zIndex,
-    '--dx': `${at?.x ?? 0}px`,
-    '--dy': `${at?.y ?? 0}px`,
-  }
-}
-
-
-
-/** A window's z-index from its rung in the paint order. Windows take the even
- *  numbers so the overlay can take the odd one just above any rung. */
-const windowZ = (rung: number) => 2 * (rung + 1)
 
 // ── the window ───────────────────────────────────────────────────────────
 
@@ -902,6 +871,7 @@ export function GenieApp() {
 
   const deskRef = useRef<HTMLDivElement | null>(null)
   const deskCentre = useDeskCentre(deskRef)
+  const grid = usePlacementGrid()
   const winRefs = useRef<Partial<Record<WinId, HTMLDivElement | null>>>({})
   const slotRefs = useRef<Partial<Record<WinId, HTMLButtonElement | null>>>({})
   // The live flights, by window. A ref and not state: a DriveBox is
@@ -1401,7 +1371,7 @@ export function GenieApp() {
             // Programmatic focus only — never in the tab ring, because
             // the window's own controls are what a tab should land on.
             tabIndex={-1}
-            style={windowStyle(windowZ(order.indexOf(s.id)), pos[s.id])}
+            style={windowStyle(windowZ(order.indexOf(s.id)), pos[s.id], grid)}
             onPointerDown={(e) => {
               // Everything on a window raises it except a click on its own
               // lamps, which put a background window away in place. A drag

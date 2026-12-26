@@ -17,6 +17,14 @@ export function useCanvasScale(): number {
   return Math.min(CANVAS_DPR[1], Math.max(CANVAS_DPR[0], useSurfaceDevicePixelRatio()))
 }
 
+/** The step a window's place rounds to, as a CSS length: one CSS px where that
+ *  is a whole number of device pixels, else one device pixel. At a scale of
+ *  1.5 a whole CSS px can be half a device pixel. */
+export function usePlacementGrid(): string {
+  const dpr = useSurfaceDevicePixelRatio()
+  return Number.isInteger(dpr) ? '1px' : `${1 / dpr}px`
+}
+
 export function PixelPerfect() {
   return <PixelCamera fov={FOV} />
 }

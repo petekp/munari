@@ -47,9 +47,9 @@
     /* In `top`, 100% is the desk's height; in `left`, its width. */
     --step: clamp(32px, (100% - 29px - var(--sh)) / 3, 52px);
     --last: min(max(12px, (100% - 3 * var(--step) - 5px - var(--sh)) / 2) + 3 * var(--step), 100% - 17px - var(--sh));
-    left: round(max(6px, (100% - 35px - var(--sw)) / 2) + var(--i) * 10px, 1px);
-    top: round(var(--last) - (3 - var(--i)) * var(--step), 1px);
-    translate: round(var(--dx, 0px) + var(--fx, 0px), 1px) round(var(--dy, 0px) + var(--fy, 0px), 1px);
+    left: round(max(6px, (100% - 35px - var(--sw)) / 2) + var(--i) * 10px, var(--grid));
+    top: round(var(--last) - (3 - var(--i)) * var(--step), var(--grid));
+    translate: round(var(--dx, 0px) + var(--fx, 0px), var(--grid)) round(var(--dy, 0px) + var(--fy, 0px), var(--grid));
   }
 
   .gen-slot[data-win='triangolo'] {
