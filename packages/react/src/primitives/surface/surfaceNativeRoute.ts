@@ -36,6 +36,7 @@ import {
   rendererCoversHost,
   routeFor,
   surfacePose,
+  withHandTime,
   zIndexAbove,
   type NativePointerRig,
   type PointerRoute,
@@ -404,7 +405,7 @@ export function createSurfaceRoute(): SurfaceRouteController {
     event.preventDefault()
     event.stopImmediatePropagation()
     if (event.target.hasPointerCapture(event.pointerId)) event.target.releasePointerCapture(event.pointerId)
-    latest.input.glCanvas.dispatchEvent(new PointerEvent(event.type, event))
+    latest.input.glCanvas.dispatchEvent(withHandTime(new PointerEvent(event.type, event)))
   }
 
   // Preventing a touch press does not cancel the click its tap produces. Only

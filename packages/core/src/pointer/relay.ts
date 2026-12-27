@@ -50,6 +50,23 @@ function underDisabledControl(target: EventTarget): boolean {
 }
 
 /**
+ * Gives `copy` the time of the user's event the page is handling now. The browser
+ * stamps an event Munari makes with the moment it was made. On a busy page that
+ * is long after the hand moved, so a control that reads speed from `timeStamp`
+ * saw a press at the wrong time (decisions.md #33).
+ *
+ * `window.event` is the browser's own answer to which event is being handled, so
+ * no caller passes a time along. A copy made with no user event at hand, from a
+ * timer, a frame or a React commit, keeps its own time.
+ */
+export function withHandTime<E extends Event>(copy: E): E {
+  const original = globalThis.event
+  if (!original || !(original instanceof UIEvent)) return copy
+  // React Three Fiber copies an event's enumerable fields.
+  return Object.defineProperty(copy, 'timeStamp', { value: original.timeStamp, enumerable: true, configurable: true })
+}
+
+/**
  * Dispatch `ev` on `target` as the surface protocol's own retelling. Every
  * synthetic event the library sends to content must leave through here — it is what
  * makes `isRelayed` a complete answer. Returns `dispatchEvent`'s verdict
@@ -71,7 +88,7 @@ export function relay(target: EventTarget, ev: Event): boolean {
   // library, which is the wrong blast radius for a private brand.
   const branded = ev as Brandable
   branded[RELAYED] = true
-  return target.dispatchEvent(ev)
+  return target.dispatchEvent(withHandTime(ev))
 }
 
 /**
@@ -83,7 +100,7 @@ export function relay(target: EventTarget, ev: Event): boolean {
  * before the select last stood there hears both.
  */
 export function resend(canvas: EventTarget, copy: Event): boolean {
-  return canvas.dispatchEvent(copy)
+  return canvas.dispatchEvent(withHandTime(copy))
 }
 
 /**

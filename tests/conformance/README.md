@@ -6,7 +6,7 @@ These suites check the kernel's intended behavior. Run them with `npm test -- te
 |---|---|---|
 | mapping | Coordinates, camera projection, pixel alignment, and anchors | `camera`, `densityIdentity`, `domRect`, `pixelGrid`, `surfaceAnchors`, `uvSampling` |
 | paint | Capture scheduling, frame identity, storage, paint placement, page changes, and motion and page holds | `ancestorMotion`, `capabilityProbe`, `captureEngineParking`, `captureEngines`, `captureLoss`, `captureMemory`, `capturePad`, `captureRecut`, `captureWrites`, `domTextureSourceOf`, `frameSource`, `htmlInCanvas`, `inputWindow`, `lodTier`, `motionHold`, `pageHold`, `paintCallbackSafety`, `paintStats`, `rasterizedResettle`, `replayPlacement`, `restoredWrites`, `sourceSelection`, `storeCaret`, `textureStorage` |
-| pointer | Input targets, provenance, routing, and native policy | `followPress`, `forwardEdgeCases`, `forwardEvents`, `forwardPress`, `forwardPressCount`, `forwardPressFocus`, `forwardPressText`, `forwardSelect`, `forwardTap`, `forwardWheel`, `nativePressLost`, `paintStack`, `pointerRoute`, `relayDuplication`, `relayProvenance`, `relaySynthetic`, `relayTripwire`, `routeParity`, `selectUnderMouse`, `surfaceDrag`, `surfacePose` |
+| pointer | Input targets, provenance, routing, and native policy | `followPress`, `forwardEdgeCases`, `forwardEvents`, `forwardPress`, `forwardPressCount`, `forwardPressFocus`, `forwardPressText`, `forwardSelect`, `forwardTap`, `forwardWheel`, `nativePressLost`, `paintStack`, `pointerRoute`, `relayDuplication`, `relayProvenance`, `relaySynthetic`, `relayTime`, `relayTripwire`, `routeParity`, `selectUnderMouse`, `surfaceDrag`, `surfacePose` |
 | transfer | Renderer holds, presentation evidence, landing order, and motion | `choreography`, `crossing`, `crossingDrive`, `frameStep`, `landing`, `motionCarrier`, `presentation`, `surfaceIdentity`, `surfaceReadiness` |
 | chrome | Borders, radii, and shadows measured from HTML, and how far running animations carry them | `animationReach`, `surfaceChrome` |
 | physics | Physical control behavior | `physics1D` |
@@ -21,6 +21,7 @@ Some suites test a contract shared by several modules:
 | `paint/captureEngines` | `paint/rasterizedSource.ts` and the shared capture ledger |
 | `paint/paintStats` | Capture counts, errors, and source disposal |
 | `pointer/relayDuplication` | `pointer/relay.ts`: independent event streams do not interfere |
+| `pointer/relayTime` | A relayed event carries the time of the hand's event, and its own time when there is none |
 | `pointer/relayTripwire` | Static dispatch sites remain in the relay module; actual delivery is tested separately |
 | `pointer/relaySynthetic` | Event provenance survives React's event wrapper |
 | `pointer/routeParity` | Route policy and relay behavior; native caret placement needs a browser |

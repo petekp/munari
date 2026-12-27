@@ -2,7 +2,7 @@ import { useEffect } from 'react'
 import { useLatest } from './useLatest'
 import { useThree } from '@react-three/fiber'
 import * as THREE from 'three'
-import { isRelayed, lastPointerPlace, onPressLost } from '@munari/core'
+import { isRelayed, lastPointerPlace, onPressLost, withHandTime } from '@munari/core'
 import { hearPageTouches } from './surface/surfaceTouchAction'
 import { CANVAS_KEPT_FOR_TAP_MS, followTap } from './tapWait'
 
@@ -210,7 +210,7 @@ export function CanvasPointerGate({ isTarget }: CanvasPointerGateProps) {
     }
 
     const clone = (event: PointerEvent, type = event.type) => {
-      const copy = new PointerEvent(type, {
+      const copy = withHandTime(new PointerEvent(type, {
         bubbles: true,
         cancelable: true,
         composed: true,
@@ -234,7 +234,7 @@ export function CanvasPointerGate({ isTarget }: CanvasPointerGateProps) {
         metaKey: event.metaKey,
         shiftKey: event.shiftKey,
         view: window,
-      })
+      }))
       routed.add(copy)
       return copy
     }

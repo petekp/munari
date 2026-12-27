@@ -14,6 +14,22 @@ At a change of side, the side that loses cancels its relayed press and clears it
 
 [lost-release.md](lost-release.md) says how a press ends when its release never comes.
 
+### The time a copied event carries
+
+The browser stamps an event that script makes with the moment it was made. When a page is busy, that is long after the hand moved, so a control on a Surface that reads speed from `timeStamp` got the wrong speed.
+
+Each event Munari sends from an event of the user's carries that event's `timeStamp`. `withHandTime` in `relay.ts` sets it for every kind. It reads `window.event`, the event the browser is handling now, so no caller passes a time along and a new kind of copy needs no code of its own. The time is an enumerable field of the copy, because React Three Fiber copies an event's fields with `for…in`.
+
+An event keeps its own time when no event of the user's is being handled:
+
+- a hover or departure sent from an animation frame or a React commit
+- a cancel sent after a Surface is removed or changes side, or by the timer that ends a lost press
+- any copy made while the browser handles an event inside a shadow tree, where `window.event` is undefined
+
+The press counter and the scroll clock read times from the user's events alone, so copies never mix with them.
+
+`relayTime.test.ts` checks this.
+
 ### Which draw `/gpu` hits
 
 A draw moves the mesh before the browser shows that draw. So until the next animation frame, a relayed hit reads the mesh and pose of the frame before (`previousMesh.ts`). Reading the latest mesh made presses miss moving rows. Three cases still use the latest frame: a flat Surface on the native route, the order in which Surfaces overlap, and a mesh whose canvas moved or resized with the draw, or that is in its first moving frame when the scene writes `geometry.positions` without `deform()`.

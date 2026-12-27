@@ -273,6 +273,17 @@ describe('CanvasPointerGate', () => {
     })
   })
 
+  it('gives the canvas a cold press at the time the hand made it', () => {
+    const { canvas } = mountGate()
+    const times: number[] = []
+    canvas.addEventListener('pointerdown', (event) => times.push(event.timeStamp))
+    const press = new PointerEvent('pointerdown', { bubbles: true, cancelable: true, clientX: 100, clientY: 100, buttons: 1, pointerId: 7 })
+    Object.defineProperty(press, 'timeStamp', { value: 22 })
+    vi.stubGlobal('event', press)
+    document.body.dispatchEvent(press)
+    expect(times).toEqual([22])
+  })
+
   it('yields moves and cold presses to page chrome painted above the canvas', () => {
     const overlay = document.createElement('button')
     document.body.append(overlay)

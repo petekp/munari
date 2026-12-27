@@ -112,7 +112,7 @@ export {
 } from './paint/textureStorage'
 
 // pointer — provenance + the pointer-exit protocol
-export { relay, isRelayed, isRelayedEvent, type NativeEventCarrier } from './pointer/relay'
+export { relay, isRelayed, isRelayedEvent, withHandTime, type NativeEventCarrier } from './pointer/relay'
 export { ACTIVE_ATTR, HOVER_ATTR } from './pointer/twins'
 export {
   hasMirroredActive,
