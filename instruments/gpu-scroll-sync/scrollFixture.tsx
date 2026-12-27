@@ -25,10 +25,12 @@ if (elementEntry && layout === 'fixed') Object.assign(window, { __scrollSyncPlac
 // custom material and an onFrame: `quiet` reads nothing of the canvas's
 // position, `viewport` reads `ctx.viewport.top` in onFrame, and `keylit`
 // marks the material as reading the key light position, as a manifest
-// compiled before the flag existed does.
+// compiled before the flag existed does. `raised` keeps the whole grid and
+// holds each card 60 px above the page.
 const effects = params.get('effects')
-const ROWS = effects ? 3 : 24
+const ROWS = effects && effects !== 'raised' ? 3 : 24
 const effectsMaterial: MaterialManifest<VignetteUniforms> = effects === 'keylit' ? { ...vignetteManifest, readsKeyLightPosition: true } : vignetteManifest
+const raise = (ctx: SurfaceFrameContext) => { ctx.pose.z = 60 }
 const effectsFrame = (ctx: SurfaceFrameContext<VignetteUniforms>) => {
   void ctx.pose
   if (effects === 'viewport') void ctx.viewport.top
@@ -90,6 +92,8 @@ function Card({ index, cardRef }: { readonly index: number; readonly cardRef?: (
   )
 }
 
+const surfaceEffects = effects === null || effects === 'plain' ? {} : effects === 'raised' ? { onFrame: raise } : { material: effectsMaterial, onFrame: effectsFrame }
+
 function GridRows({ onCard }: { readonly onCard: (index: number, node: HTMLDivElement | null) => void }) {
   // One callback per card for the page's life: a new ref callback each render
   // detaches the card and attaches it again, and each of those sets state.
@@ -105,7 +109,7 @@ function GridRows({ onCard }: { readonly onCard: (index: number, node: HTMLDivEl
           {elementEntry ? (
             <Card index={i} cardRef={cardRefs[i]} />
           ) : (
-            <Surface canvasId="scroll-sync" inScene {...(effects && effects !== 'plain' ? { material: effectsMaterial, onFrame: effectsFrame } : {})}>
+            <Surface canvasId="scroll-sync" inScene {...surfaceEffects}>
               <Card index={i} />
             </Surface>
           )}

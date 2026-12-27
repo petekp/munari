@@ -12,6 +12,9 @@
 // onFrame that read nothing of the canvas's position must draw no more than
 // plain Surfaces, and the two that do must draw on the scroll's steps
 // (decisions/renderer.md, scroll redraws).
+// raisedCards.mjs holds cards above the page, which must not jump against it
+// (decisions/canvas-frames.md #151). GPU_SCROLL_SYNC_FAULT plants the fault of
+// faults.mjs, and the run then makes only that case.
 // scrollRecorder.mjs says how the recording keeps every page frame.
 
 import assert from 'node:assert/strict'
@@ -19,9 +22,12 @@ import path from 'node:path'
 import { createServer } from 'vite'
 import { IncompleteScreencastError, requirePageFrameSpan } from '../screencastCoverage.ts'
 import { scoreScreencast } from '../screencastRecording.ts'
+import { failureOf, writeFaultReport } from '../faultReport.mjs'
 import { waitForCanvasSettle } from '../gpuSettle.mjs'
 import { CAPTURE_CHROME_ARGS } from '../webgpuChrome.mjs'
 import { sourcePatchPlugin } from '../sourcePatches.mjs'
+import { faultGate, RAISED_CASE } from './faults.mjs'
+import { assertCardsHold, measureRaisedCards } from './raisedCards.mjs'
 import { createScrollRecorder, PICTURE_PATH } from './scrollRecorder.mjs'
 import { sourcePatches } from './sourcePatches.mjs'
 import { createStripeLagScorer, verifyStripeFrames } from './stripeScore.ts'
@@ -33,6 +39,8 @@ const recorder = createScrollRecorder()
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
 const strict = process.env.STRICT_CAPABILITY === '1'
+const fault = process.env.GPU_SCROLL_SYNC_FAULT || null
+if (fault && !Object.hasOwn(faultGate.faults, fault)) throw new Error(`GPU_SCROLL_SYNC_FAULT must be one of ${Object.keys(faultGate.faults).join(', ')}, not ${fault}`)
 const MAX_WINDOW_LAG_PX = 3
 const MIN_FAULT_LAG_PX = 6
 
@@ -228,12 +236,34 @@ async function runModeVerified(browser, baseUrl, mode) {
   }
 }
 
+const reported = []
+async function checkRaisedCards(browser, baseUrl) {
+  const { page, close } = await recorder.openPage(browser)
+  const errors = []
+  page.on('pageerror', (e) => errors.push(`pageerror: ${String(e)}`))
+  page.on('console', (msg) => { if (msg.type() === 'error') errors.push(`console: ${msg.text()}`) })
+  await page.setViewport(VIEWPORT)
+  try {
+    const steps = await measureRaisedCards(page, `${baseUrl}/__scroll-probe__.html`, VIEWPORT.height)
+    assert.deepEqual(errors, [], `raised cards: unexpected browser errors: ${errors.join('; ')}`)
+    console.log(`gpu-scroll-sync: raised cards against the page, for each step of the scroll: ${JSON.stringify(steps)}`)
+    assertCardsHold(steps)
+    reported.push({ label: RAISED_CASE, failure: null })
+    return steps
+  } catch (error) {
+    reported.push({ label: RAISED_CASE, failure: failureOf(error) })
+    throw error
+  } finally {
+    await close()
+  }
+}
+
 const server = await createServer({
   root: labRoot,
   logLevel: 'silent',
   server: { host: '127.0.0.1', port: 0, fs: { allow: [repoRoot] } },
   plugins: [
-    sourcePatchPlugin('gpu-scroll-sync', sourcePatches),
+    sourcePatchPlugin('gpu-scroll-sync', sourcePatches, () => ({ fault })),
     {
       name: 'scroll-probe-html',
       configureServer(vite) {
@@ -269,7 +299,7 @@ const browser = await recorder
   })
 console.log(`gpu-scroll-sync: recording in ${await browser.version()}`)
 
-try {
+async function checkEveryLayout() {
   const windowed = await runModeVerified(browser, baseUrl, 'window')
   assert.ok(
     windowed.initialCanvasHeight <= 800 + 680 && windowed.endCanvasHeight <= 800 + 680,
@@ -336,8 +366,18 @@ try {
   assert.ok(scrollRedraws.viewport >= REDRAW_SCROLL_STEPS, `a scroll did not redraw on each step for an onFrame that reads ctx.viewport.top: ${scrollRedraws.viewport} frames`)
   assert.ok(scrollRedraws.keylit >= REDRAW_SCROLL_STEPS, `a scroll did not redraw on each step for a material that reads the key light position: ${scrollRedraws.keylit} frames`)
 
-  console.log(JSON.stringify({ gate: 'gpu-scroll-sync', recorder: recorder.name, windowed, nested, fixed, elementWindowed, elementNested, elementFixed, scrollRedraws }, null, 2))
+  return { windowed, nested, fixed, elementWindowed, elementNested, elementFixed, scrollRedraws }
+}
+
+try {
+  const layouts = fault ? {} : await checkEveryLayout()
+  const raised = await checkRaisedCards(browser, baseUrl)
+  console.log(JSON.stringify({ gate: 'gpu-scroll-sync', recorder: recorder.name, ...layouts, raised }, null, 2))
+} catch (error) {
+  console.error(error)
+  process.exitCode = 1
 } finally {
   await browser.close()
   await server.close()
 }
+writeFaultReport(fault, reported)

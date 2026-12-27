@@ -19,6 +19,7 @@ export const faultGates = {
   'demo-controls': () => import('./demo-controls/faults.mjs'),
   'environment-bake': () => import('./environment-bake/faults.mjs'),
   'input-regions': () => import('./input-regions/faults.mjs'),
+  'gpu-scroll-sync': () => import('./gpu-scroll-sync/faults.mjs'),
   'gpu-pad-transitions': () => import('./gpu-pad/transitionFaults.mjs'),
   'lab-interactions': () => import('./lab-interactions/faults.mjs'),
   'lifting-pointer': () => import('./lifting-pointer/faults.mjs'),

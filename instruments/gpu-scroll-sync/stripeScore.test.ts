@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { createStripeLagScorer, verifyStripeFrames } from './stripeScore.ts'
+import { cardSteps, createStripeLagScorer, verifyStripeFrames } from './stripeScore.ts'
 
 const viewport = { width: 1280, height: 800, edgeAllowance: 3 }
 const centers = [104, 280, 456, 632]
@@ -63,4 +63,26 @@ it('scores a stripe clipped by the edge margin and ignores a smaller native sliv
 
   const withSliver = [21, 197, 373, 549, 725]
   expect(verifyStripeFrames(recording(withSliver, withSliver.slice(1)), 'window', 3).frames).toBe(7)
+})
+
+const scrollOf = (offsetAt: (scrollY: number, y: number) => number) =>
+  [0, 10, 20, 30].map((scrollY) => {
+    const native = centers.map((y) => y - scrollY)
+    return { scrollY, offsets: native.map((y) => ({ y, offset: offsetAt(scrollY, y) })) }
+  })
+
+it('measures a card that jumps against the stripe beside it between two pictures', () => {
+  expect(cardSteps(scrollOf((_, y) => (y - 400) / 25), 800)).toEqual({ compared: 12, largest: 0.4, median: 0.4 })
+  expect(cardSteps(scrollOf((scrollY, y) => (y - 400) / 25 + (scrollY >= 20 ? 6 : 0)), 800).largest).toBe(5.6)
+})
+
+it('compares a card with itself while rows leave the window', () => {
+  const pictures = [0, 60].map((scrollY) => ({ scrollY, offsets: centers.map((y) => y - scrollY).filter((y) => y > 12).map((y, i) => ({ y, offset: scrollY === 0 ? i : i + 0.5 })) }))
+  expect(cardSteps(pictures, 800)).toEqual({ compared: 3, largest: 0.5, median: 0.5 })
+})
+
+it('refuses pictures that show too few cards to compare', () => {
+  expect(() => cardSteps([{ scrollY: 0, offsets: [{ y: 104, offset: 0 }] }, { scrollY: 10, offsets: [{ y: 94, offset: 0 }] }], 800))
+    .toThrow('the picture at 10 px compares 1 cards with the one before, under 2')
+  expect(() => cardSteps([], 800)).toThrow('no two pictures')
 })
