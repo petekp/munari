@@ -22,6 +22,10 @@ The clear button belongs to the browser’s shadow tree. A click relayed to the 
 
 The snapDOM copy cannot take focus. Munari gives the copy a scoped `::-webkit-search-cancel-button` rule when the live field has focus or hover. Rules from readable stylesheets can hide or restyle it. [The control probe](../../instruments/api-instance/README.md#native-form-controls) checks both the pixels and the native clear action.
 
+Chrome [paints a native hover stroke](https://github.com/chromium/chromium/blob/main/ui/native_theme/native_theme_base.cc#L953-L1012) without changing the computed border color. For the stock light and dark search fields, the detached snapDOM copy draws that rounded border and fill in its background. It keeps the input's border width so the text and clear button stay in place. Forced colors and other border styles keep their own paint.
+
+On both engines, the Three.js stylesheet isolates the native search field’s inner text container. This keeps the focused outline consistent when an empty field has a caret instead of a selection.
+
 ## Keyboard
 
 Which keys open a picker differs by browser and system, so Munari keeps no list and leaves the default action alone. At each `keydown` on a parked select, it moves the host so the select's centre lies where the scene draws it, and the browser places the picker there. The host goes back once the picker closes, or once the key lifts or the focus moves with no picker open. When several meshes draw one select, the one nearest the pointer counts.

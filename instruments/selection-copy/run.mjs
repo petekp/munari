@@ -54,6 +54,8 @@ const FONTS = {
   system: { font: '600 16px/1.4 system-ui', color: '#333' },
   inverse: { font: '14px/22px Helvetica', color: '#fff', background: '#1e1e1e' },
   dark: { css: 'color-scheme: dark; color: white; background-color: #3b3b3b', start: 0 },
+  partial: { css: 'color-scheme: dark; color: white; background-color: #3b3b3b', start: 4, exact: true },
+  opaque: { css: 'color: white; background-color: #3b3b3b', selection: 'rgb(63, 99, 139)', start: 4, exact: true },
   custom: { selection: 'rgb(255, 213, 74)' },
 }
 const PHASES = [0, 0.25, 0.5, 0.75]
@@ -288,7 +290,8 @@ try {
         const mirrored = await pixels(page, clip)
         const diff = compare(native, mirrored, edge, highlightClip)
         const clipTooWide = highlightClipTooWide(diff, dpr)
-        const fails = diff.count > 0 || clipTooWide
+        const edgeMismatch = spec.exact && (diff.excepted > 0 || diff.clipped > 0)
+        const fails = diff.count > 0 || clipTooWide || Boolean(edgeMismatch)
         results.push({ name, dpr, ...diff, fails, mirrorMs })
         console.log(`${fails ? 'FAIL' : 'ok  '} ${name} dpr${dpr}: ${diff.count} px differ (max channel delta ${diff.max})${diff.count ? ` at ${JSON.stringify(diff.at)}` : ''}; ${diff.excepted} selection edge px and ${diff.clipped} highlight clip px excepted${clipTooWide ? ` (over the bound: max delta ${diff.clippedMax})` : ''}; mirror ${mirrorMs.toFixed(2)} ms`)
         await page.close()

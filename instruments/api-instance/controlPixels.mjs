@@ -109,7 +109,29 @@ async function checkSearchButton(page, screenshot, returned, box) {
   return delta.field
 }
 
-async function measure(page, url, engine, scale, background, highlight, prepareDraft) {
+async function prepareSearch(page, state, scheme) {
+  await page.evaluate(({ state, scheme }) => {
+    const field = window.originalField
+    field.style.colorScheme = scheme
+    if (state === 'hover') field.blur()
+    if (state === 'empty') {
+      field.style.caretColor = 'transparent'
+      field.select()
+    }
+  }, { state, scheme })
+  if (state === 'empty') await page.keyboard.press('Backspace')
+  if (state === 'hover') {
+    await page.hover('[data-api-live] #uncontrolled')
+    assert.equal(await page.evaluate(() => window.originalField.matches(':hover')), true)
+  }
+  const before = await page.evaluate(() => window.readDraft())
+  assert.equal(before.same && before.onPage && !before.inHost, true)
+  assert.equal(before.focused, state !== 'hover')
+  assert.equal(before.value, state === 'empty' ? '' : 'keep this draft')
+  return before
+}
+
+async function measure(page, url, engine, scale, background, highlight, prepareDraft, state = 'selected', scheme = 'dark') {
   const search = new URL(url).searchParams.has('search')
   await page.goto(url)
   await page.waitForFunction(() => window.__statefulRenderer?.gl && window.__stateful.state?.presentation === 'page')
@@ -121,7 +143,8 @@ async function measure(page, url, engine, scale, background, highlight, prepareD
   const box = await page.evaluate(prepareForm, background)
   assert.equal(box.ratio, scale)
   assert.equal(box.radios.length, 2)
-  const { before } = await prepareDraft(page)
+  const draft = await prepareDraft(page)
+  const before = state === 'selected' ? draft.before : await prepareSearch(page, state, scheme)
   const { clip } = box
   const width = clip.width * scale, height = clip.height * scale
   const screenshot = async () => {
@@ -164,9 +187,9 @@ async function measure(page, url, engine, scale, background, highlight, prepareD
     pageToScene: differences(reference, scene, box),
     returnToPage: differences(reference, returned, box),
   }
-  const buttonPixels = search ? await checkSearchButton(page, screenshot, returned, box) : undefined
+  const buttonPixels = search && state === 'selected' ? await checkSearchButton(page, screenshot, returned, box) : undefined
   assert.deepEqual(await page.evaluate(() => window.__stateful.errors), [])
-  return { engine, scale, background: background || 'native', highlight, buttonPixels, delta, failed: Object.values(delta).some(d => d.total > 0) }
+  return { engine, scale, search, state, scheme, background: background || 'native', highlight, buttonPixels, delta, failed: Object.values(delta).some(d => d.total > 0) }
 }
 
 export async function checkControlPixels(page, url, engine, scale, prepareDraft) {
@@ -180,5 +203,10 @@ export async function checkControlPixels(page, url, engine, scale, prepareDraft)
     }
   }
   results.push(await measure(page, url + '&search', engine, scale, '', 'native', prepareDraft))
+  for (const state of ['hover', 'empty']) {
+    for (const scheme of ['light', 'dark']) {
+      results.push(await measure(page, url + '&search', engine, scale, '', 'native', prepareDraft, state, scheme))
+    }
+  }
   return results
 }

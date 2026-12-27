@@ -110,6 +110,12 @@
   :where([data-munari-surface-element] [data-munari-inset-field]) {
     filter: opacity(1);
   }
+
+  /* Chrome's caret layer can split the search outline from its background
+   * even with a transparent caret (platform.md #42). */
+  :where([data-munari-surface-element] input[type="search"][data-munari-inset-field])::-webkit-textfield-decoration-container {
+    isolation: isolate;
+  }
 }
 
 @layer munari {

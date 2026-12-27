@@ -10,7 +10,9 @@ Run `npm run probe:api-lifecycle -- --controls` with hardware WebGPU. The dark t
 
 The probe compares the whole form at 1× and 2× on both capture engines. It checks a repeated page image, the canvas used for the WebGPU upload, the settled scene and the return to the page. It reports changed pixels inside the radios, inside the field, within four CSS pixels around it and elsewhere. Every difference fails. Use `--pixels` separately to check the intervening frames during renderer loss.
 
-The search case uses a React-declared `type="search"`. It locates Chrome’s clear button by hiding it for a reference image after the return. On the page and after a second lift, the probe moves to the button once, then presses and releases without another move. Both clicks must clear the same focused input and produce trusted `pointerdown`, `input` and `search` events.
+The probe also compares unfocused hover and focused empty search fields in light and dark mode. A transparent caret keeps the blink out of the empty-field comparison. The focus outline remains visible.
+
+The selected search case uses a React-declared `type="search"`. It locates Chrome’s clear button by hiding it for a reference image after the return. On the page and after a second lift, the probe moves to the button once, then presses and releases without another move. Both clicks must clear the same focused input and produce trusted `pointerdown`, `input` and `search` events.
 
 ## Visual continuity during GPU loss
 

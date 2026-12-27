@@ -22,6 +22,7 @@
 // detached clone.
 
 import type { SnapdomPlugin } from '@zumer/snapdom'
+import { untransformedBox } from './primitives/surface/untransformedBox'
 
 const PLACEHOLDER_PROPERTIES = [
   'color',
@@ -46,6 +47,28 @@ function placeholderDeclarations(field: Element): string {
     const value = placeholder.getPropertyValue(property)
     return value && value !== own.getPropertyValue(property) ? [`${property}:${value}`] : []
   }).join(';')
+}
+
+// Chrome paints hover in NativeThemeBase::PaintTextField without changing
+// the computed border. The SVG image can't be hovered. Match Chrome's
+// half-stroke inset and crisp fill only for its stock colors.
+function copyHoverBorder(field: HTMLInputElement, copy: HTMLElement) {
+  if (!field.matches(':enabled:is(:hover,[data-hover]):not(:focus,[data-focus-visible],:autofill)')) return
+  const view = field.ownerDocument.defaultView
+  if (!view || view.matchMedia('(forced-colors: active)').matches) return
+  const style = view.getComputedStyle(field)
+  const native = style.appearance === 'auto' && style.borderStyle === 'inset' && style.borderWidth === '2px'
+    && style.borderRadius === '0px' && style.backgroundImage === 'none' && style.boxShadow === 'none'
+  if (!native) return
+  const light = style.borderColor === 'rgb(118, 118, 118)' && style.backgroundColor === 'rgb(255, 255, 255)'
+  const dark = style.borderColor === 'rgb(133, 133, 133)' && style.backgroundColor === 'rgb(59, 59, 59)'
+  if (!light && !dark) return
+  const stroke = light ? '#4f4f4f' : '#acacac'
+  const fill = light ? 'white' : '#3b3b3b'
+  const [width, height] = untransformedBox(field)
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}"><rect x=".5" y=".5" width="${width - 1}" height="${height - 1}" rx="2" fill="${fill}" stroke="${stroke}" shape-rendering="crispEdges"/></svg>`
+  copy.style.setProperty('border-color', 'transparent', 'important')
+  copy.style.setProperty('background', `transparent url("data:image/svg+xml,${encodeURIComponent(svg)}") 0 0 / 100% 100% no-repeat border-box`, 'important')
 }
 
 const CANCEL_BUTTON = '::-webkit-search-cancel-button'
@@ -94,6 +117,7 @@ export const fieldRulesPlugin: SnapdomPlugin = {
       const isField = source instanceof HTMLInputElement || source instanceof HTMLTextAreaElement
       if (!isField || !(copy instanceof HTMLElement)) continue
       if (source instanceof HTMLInputElement && source.type === 'search') {
+        copyHoverBorder(source, copy)
         const style = searchButtonStyle(source)
         if (style) {
           const token = `munari-search-${rules.length}`

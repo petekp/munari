@@ -107,7 +107,7 @@ list the ones CI runs. Several runners share the
 - [ride-glyph](ride-glyph/run.mjs): A fixed box under a translated ancestor draws text unlike the page, with no Munari code. `probe:ride-glyph`
 - [scene-density](scene-density/run.mjs): Genie and Flight follow a change of device pixel ratio. `probe:scene-density`
 - [select-picker](select-picker/run.mjs): A relayed press or a key on a `<select>` opens the browser's picker where the scene draws the select, and leaves its value alone. `probe:select-picker`
-- [selection-copy](selection-copy/run.mjs): The selection a `/gpu` lifting copy draws matches Chrome's own. `probe:selection-copy`
+- [selection-copy](selection-copy/run.mjs): The selection a `/gpu` lifting copy draws matches Chrome's own. `probe:selection-copy` The [macOS color comparison](selection-copy/nativePalette.mjs) checks whether CSS distinguishes two pairs of preferences with different native dark fills. Run `node instruments/selection-copy/nativePalette.mjs` with `CHROME_PATH` set to the build under test.
 - [shader-compile](shader-compile/run.mjs): Every lab shader compiles and links. `gate:shaders`
 - [shadow-mask](shadow-mask/run.mjs): The silhouette shadow's mask covers a rounded corner correctly. `probe:shadow-mask`
 - [shared-light-layout](shared-light-layout/README.md): Many finishes in one page layout under one shared light.

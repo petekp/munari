@@ -52,32 +52,39 @@
 import { createSelectionColorReader, roundDevicePx } from '@munari/core'
 import { drawFieldSelection } from './surfaceFieldSelection'
 
+const PREFIX_NAME = 'munari-before-selection'
 const HIGHLIGHT_NAME = 'munari-lifting-selection'
 
 // `getComputedStyle(el, '::selection')` reads transparent for the
 // browser's default selection, so the default needs the system colour.
-const HIGHLIGHT_STYLE = `::highlight(${HIGHLIGHT_NAME}) {
+const HIGHLIGHT_STYLE = `::highlight(${PREFIX_NAME}) {
+  color: transparent;
+  text-shadow: 0 0 var(--munari-prefix-color);
+}
+::highlight(${HIGHLIGHT_NAME}) {
   background-color: var(--munari-selection-background, Highlight);
   color: var(--munari-selection-color);
 }`
 
 export type SelectionColors = ReturnType<typeof createSelectionColorReader>
 
-const highlightOf = new WeakMap<Document, Highlight>()
+const highlightOf = new WeakMap<Document, { selection: Highlight; prefix: Highlight }>()
 
-function ensureHighlight(doc: Document): Highlight | null {
+function ensureHighlight(doc: Document) {
   const view = doc.defaultView
   const highlights = view?.CSS?.highlights
   if (!view || !highlights) return null
   let highlight = highlightOf.get(doc)
   if (!highlight) {
-    highlight = new Highlight()
+    highlight = { selection: new Highlight(), prefix: new Highlight() }
+    highlight.prefix.priority = -1
     const sheet = new CSSStyleSheet()
     sheet.replaceSync(HIGHLIGHT_STYLE)
     doc.adoptedStyleSheets = [...doc.adoptedStyleSheets, sheet]
     highlightOf.set(doc, highlight)
   }
-  if (highlights.get(HIGHLIGHT_NAME) !== highlight) highlights.set(HIGHLIGHT_NAME, highlight)
+  if (highlights.get(PREFIX_NAME) !== highlight.prefix) highlights.set(PREFIX_NAME, highlight.prefix)
+  if (highlights.get(HIGHLIGHT_NAME) !== highlight.selection) highlights.set(HIGHLIGHT_NAME, highlight.selection)
   return highlight
 }
 
@@ -352,8 +359,10 @@ export function mirrorSelectionOnCopy(live: HTMLElement, copy: HTMLElement): voi
   const selection = doc.getSelection()
   const highlight = highlightOf.get(doc)
   if (highlight) {
-    for (const range of [...highlight]) {
-      if (!range.startContainer.isConnected || copy.contains(range.startContainer)) highlight.delete(range)
+    for (const layer of [highlight.selection, highlight.prefix]) {
+      for (const range of [...layer]) {
+        if (!range.startContainer.isConnected || copy.contains(range.startContainer)) layer.delete(range)
+      }
     }
   }
   if (!doc.defaultView) return
@@ -373,5 +382,24 @@ export function mirrorSelectionOnCopy(live: HTMLElement, copy: HTMLElement): voi
   if (ranges.length === 0) return
   for (const range of sources) copySelectionColors(live, copy, range, colors)
   const target = ensureHighlight(doc)
-  for (const range of ranges) target?.add(range)
+  if (!target) return
+  for (const range of ranges) {
+    target.selection.add(range)
+    paintPrefix(range, target.prefix)
+  }
+}
+
+// Blink paints native selection over the preceding glyph's overhang. For a
+// Custom Highlight it paints glyphs last. A zero-offset shadow in a lower
+// highlight draws that ink first without splitting the shaped text run.
+function paintPrefix(range: Range, prefix: Highlight) {
+  const { startContainer: text, startOffset } = range
+  if (!(text instanceof Text) || startOffset === 0 || !text.parentElement) return
+  const style = text.ownerDocument.defaultView?.getComputedStyle(text.parentElement)
+  if (!style || style.textShadow !== 'none' || style.webkitTextFillColor !== style.color) return
+  text.parentElement.style.setProperty('--munari-prefix-color', style.color)
+  const before = range.cloneRange()
+  before.setEnd(text, startOffset)
+  before.setStart(text, 0)
+  prefix.add(before)
 }

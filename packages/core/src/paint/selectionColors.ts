@@ -25,7 +25,8 @@ function systemColors(view: Window, scheme: string) {
   return withPrivateElement(probe, () => {
     const { backgroundColor, color } = view.getComputedStyle(probe)
     let dark: string | undefined
-    if (backgroundColor === 'rgba(179, 215, 255, 0.8)' && !view.matchMedia('(forced-colors: active)').matches) {
+    const fixedHighlight = backgroundColor === 'rgba(179, 215, 255, 0.8)' || backgroundColor === 'rgba(63, 99, 139, 0.8)'
+    if (fixedHighlight && !view.matchMedia('(forced-colors: active)').matches) {
       probe.style.colorScheme = 'light'
       probe.style.color = 'SelectedItem'
       const rgb = darkChannels(view.getComputedStyle(probe).color)

@@ -46,7 +46,7 @@ The case runs on HTML-in-canvas only, because snapDOM draws the first letter's a
 
 A document has one selection, anchored to the live nodes, and `cloneNode` copies none of it. While the lifting copy stands in for the live content on HTML-in-canvas, `surfaceSelectionCopy.ts` draws the selection on it in three parts:
 
-- A CSS Custom Highlight over the same ranges paints the font box.
+- A CSS Custom Highlight over the same ranges paints the font box. When a selection starts inside a word, a preceding glyph can extend into the selection. Chrome paints that ink before the native selection background but after a Custom Highlight background. A lower-priority highlight paints the prefix with a zero-offset shadow to preserve that order without splitting the shaped text. Text with an existing shadow or a separate fill keeps its own paint.
 - Background layers on each line's block paint the strips above and below it, because Chrome's selection covers the whole line box. Two empty inline spans measure that box. Inline-blocks were rejected, because they add a line-break opportunity.
 - A line the selection continues past ends in a column as wide as the font's space advance, rounded down to 1/64 device px as Chrome does. A `tab-size: 64` tab measures 64 of them, because a box that holds one rounds up. A shaped space is narrower in some fonts. The part of the column past the block's border box, where a background is clipped, is a box in an overlay.
 
