@@ -180,7 +180,9 @@ const listenForFocus = refCounted(() => {
   const { signal } = listening
   document.addEventListener('keydown', onModalityKeydown, { capture: true, signal })
   document.addEventListener('keyup', releasePickerKey, { capture: true, signal })
-  document.addEventListener('focusin', onModalityFocusIn, { signal })
+  // `focus` comes before `focusin`, and the capture phase runs before any
+  // handler inside the page, so those handlers find the mark already set.
+  document.addEventListener('focus', onModalityFocusIn, { capture: true, signal })
   document.addEventListener('focusout', onModalityFocusOut, { signal })
   return () => {
     listening.abort()

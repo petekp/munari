@@ -53,6 +53,19 @@ describe('focus modality mirroring', () => {
     expect(trigger.hasAttribute('data-pointer-focus')).toBe(true)
   })
 
+  it('stamps the button before any focus handler of the page runs', () => {
+    const heard: string[] = []
+    const listening = new AbortController()
+    const note = (event: Event) => heard.push(`${event.type} ${trigger.hasAttribute('data-pointer-focus')}`)
+    root.addEventListener('focus', note, { capture: true, signal: listening.signal })
+    root.addEventListener('focusin', note, { capture: true, signal: listening.signal })
+
+    clickOn(TRIGGER_BOX)
+    listening.abort()
+
+    expect(heard).toEqual(['focus true', 'focusin true'])
+  })
+
   it('stamps a script focus that follows a forwarded press', () => {
     // The case the whole mirror exists for: Radix FocusScope autofocuses the
     // first tabbable of a popover it opened in reaction to our click. That
