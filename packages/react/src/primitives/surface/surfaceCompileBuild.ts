@@ -59,6 +59,12 @@ function passSides(material: THREE.Material): THREE.Side[] {
   return twoPass ? [THREE.BackSide, THREE.FrontSide] : [material.side]
 }
 
+/** A build of the pipeline `built`'s node build takes under other write flags. */
+export interface Crossing {
+  readonly built: THREE.Material
+  readonly flags: WriteFlags
+}
+
 /**
  * The builds that give each of `clones`' node builds a pipeline under each
  * other set of write flags of the same side. A draw that changes a
@@ -69,7 +75,7 @@ function passSides(material: THREE.Material): THREE.Side[] {
  * write-free one's render object later drew with color on, which three
  * built with the blocking call (Bench, m2, 2026-11-27).
  */
-export function crossings(clones: readonly THREE.Material[]): { readonly built: THREE.Material; readonly flags: WriteFlags }[] {
+export function crossings(clones: readonly THREE.Material[]): Crossing[] {
   return clones.flatMap((built) =>
     clones
       .filter((other) => other.side === built.side && flagsKey(other) !== flagsKey(built))
@@ -140,8 +146,12 @@ export function startBuild(renderer: WebGPURenderer, scene: THREE.Scene, camera:
   // from whatever lights that scene's last draw saw. A held draw hides the
   // lights that arrived since, so a build keyed by the real scene would be
   // for the old lights. A view of the scene of its own keeps this build's
-  // lights as they are now, and reads everything else from the scene.
+  // lights as they are now, and reads everything else from the scene. It keeps
+  // the environment and fog too: a held draw puts back the ones before for a
+  // new object's build, and three reads both again after its first await.
   const view: THREE.Scene = Object.create(scene)
+  view.environment = scene.environment
+  view.fog = scene.fog
   view.background = null
   view.backgroundNode = null
   const built = buildWithBuildsInFlight(renderer, process.env.NODE_ENV !== 'production' ? warnWhilePending(standIn, () => renderer.compileAsync(standIn, camera, view)) : () => renderer.compileAsync(standIn, camera, view))

@@ -1,8 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import * as THREE from 'three'
-import { MeshBasicNodeMaterial, MeshPhysicalNodeMaterial, MeshStandardNodeMaterial } from 'three/webgpu'
+import { MeshBasicNodeMaterial, MeshStandardNodeMaterial } from 'three/webgpu'
 import { createSurfaceCompiler } from './surfaceCompile'
-import { drawn, drawnFrame, finish, gatedRenderer, heldBuildsRenderer, plane, sceneWith, stubRenderer } from './surfaceCompileTestDoubles'
+import { drawn, drawnFrame, finish, gatedRenderer, plane, sceneWith, stubRenderer } from './surfaceCompileTestDoubles'
 
 beforeEach(() => {
   vi.stubGlobal('reportError', (error: Error) => { throw error })
@@ -118,67 +118,6 @@ describe('what a canvas reports missing', () => {
     drawn(compiler, scene, camera)
     drawn(compiler, new THREE.Scene(), camera)
     expect(compiler.holding()).toBe(1)
-  })
-
-  it('holds a churning object back while a build of another material runs, and counts it', async () => {
-    const { renderer, settle } = gatedRenderer()
-    const compiler = createSurfaceCompiler(renderer, () => {})
-    const camera = new THREE.PerspectiveCamera()
-    const scene = new THREE.Scene()
-    const basic = new MeshBasicNodeMaterial()
-    const churning = new THREE.Mesh<THREE.BufferGeometry, THREE.Material>(new THREE.PlaneGeometry(), basic)
-    const prewarmed = new THREE.Mesh(new THREE.PlaneGeometry(), new MeshPhysicalNodeMaterial())
-    prewarmed.layers.set(7)
-    scene.add(churning, prewarmed)
-    drawn(compiler, scene, camera)
-    await settle('MeshBasicNodeMaterial')
-    drawn(compiler, scene, camera)
-    basic.needsUpdate = true
-    drawn(compiler, scene, camera)
-    compiler.prewarm(prewarmed, prewarmed.material)
-    drawn(compiler, scene, camera)
-    const standard = new MeshStandardNodeMaterial()
-    churning.material = standard
-    compiler.start(scene, camera)
-    const restore = compiler.hold(scene, camera)
-    const drawnWhileBuilding = churning.material
-    restore()
-    const heldWhileBuilding = compiler.holding()
-    await settle('MeshPhysicalNodeMaterial')
-    const restoreAfter = compiler.hold(scene, camera)
-    const drawnAfter = churning.material
-    restoreAfter()
-    expect([drawnWhileBuilding === standard, heldWhileBuilding, drawnAfter === standard, compiler.holding()]).toEqual([false, 1, true, 0])
-  })
-
-  it('holds a churning object back while a prewarm crossing builds its pipeline, and counts it', async () => {
-    const { renderer, finishStarted } = heldBuildsRenderer()
-    const compiler = createSurfaceCompiler(renderer, () => {})
-    const camera = new THREE.PerspectiveCamera()
-    const scene = new THREE.Scene()
-    const presenter = new THREE.Mesh(new THREE.PlaneGeometry(), new MeshBasicNodeMaterial())
-    presenter.visible = false
-    const standard = new MeshStandardNodeMaterial()
-    const churning = new THREE.Mesh<THREE.BufferGeometry, THREE.Material>(new THREE.PlaneGeometry(), standard)
-    scene.add(presenter, churning)
-    compiler.prewarm(presenter, presenter.material)
-    drawn(compiler, scene, camera)
-    await finishStarted()
-    drawn(compiler, scene, camera)
-    standard.needsUpdate = true
-    drawn(compiler, scene, camera)
-    const basic = new MeshBasicNodeMaterial()
-    churning.material = basic
-    compiler.start(scene, camera)
-    const restore = compiler.hold(scene, camera)
-    const drawnWhileCrossing = churning.material
-    restore()
-    const heldWhileCrossing = compiler.holding()
-    await finishStarted()
-    const restoreAfter = compiler.hold(scene, camera)
-    const drawnAfter = churning.material
-    restoreAfter()
-    expect([drawnWhileCrossing === basic, heldWhileCrossing, drawnAfter === basic, compiler.holding()]).toEqual([false, 1, true, 0])
   })
 
   it('asks for no draw once disposed', async () => {

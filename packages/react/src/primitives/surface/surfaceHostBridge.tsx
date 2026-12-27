@@ -191,15 +191,14 @@ export function SurfaceHostBridge({
     }
     const render: typeof gl.render = (scene, camera) => {
       if (piping) {
-        // Queued builds start before the hold rolls the scene back, so
-        // they are built for the scene as it is.
-        compiler.start(scene, camera)
         // Only the canvas scene's own draw is held. A render nested in it,
         // such as the PMREM bake three runs from a material's updateBefore,
         // draws into a target; held, it replaced the record of the scene the
         // canvas draw is held against, and three's render list emptied under
         // the outer draw (workspace, 2026-11-26).
-        const restore = nestedRenders === 0 ? holdAndLand(scene, camera) : () => {}
+        let restore = () => {}
+        if (nestedRenders === 0) restore = holdAndLand(scene, camera)
+        else compiler.start(scene, camera)
         nestedRenders++
         try {
           return renderWithObservedClear(host, gl, original, scene, camera)

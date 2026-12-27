@@ -257,7 +257,7 @@ export function bakeObjectKey(object: THREE.Object3D, material: THREE.Material):
   return sharedKey(object, material, '', false)
 }
 
-export function sceneKey(scene: THREE.Scene, lights: readonly THREE.Light[], shadows: boolean): string {
+export function sceneKey(scene: Pick<THREE.Scene, 'environment' | 'fog'>, lights: readonly THREE.Light[], shadows: boolean): string {
   let key = (scene.environment?.uuid ?? '-') + (scene.fog ? scene.fog.constructor.name : '-') + (shadows ? 's' : '')
   for (const light of lights) key += ' ' + light.id + (light.castShadow ? 's' : '')
   return key

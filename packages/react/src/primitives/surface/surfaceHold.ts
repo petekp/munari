@@ -32,6 +32,8 @@ export function sceneStateOf(scene: THREE.Scene, shadows: boolean): SceneState {
 export interface SceneRecord {
   /** The state the scene's latest screen draw was held against; null before one, or once a release let it go. */
   state: SceneState | null
+  /** The state the scene waits to show, and when a draw first asked for it. */
+  next: { readonly signature: string; readonly askedAt: number } | null
   /** The frame of the scene's latest draw, to the screen or into a target. */
   frame: number
   seen: number
@@ -53,7 +55,15 @@ export interface Look {
   readonly bothSides: Map<string, THREE.Material>
   /** The shared keys of every build the look needs, crossings included. */
   readonly keys: readonly string[]
+  /** Another look had built them when this one was asked for. */
+  readonly isReused: boolean
   built: boolean
+  /**
+   * The looks still building of the ones asked for in the same draw, this one
+   * included. An object keeps its last look until none is left, so cards that
+   * one light change rebuilds switch in one frame.
+   */
+  readonly batch: Set<Look>
   /**
    * False once a released texture its clones sample may be freed: the look
    * keeps its pipelines in three's cache, but never draws in place of the
@@ -62,13 +72,21 @@ export interface Look {
   canStandIn: boolean
 }
 
+/** Whether `record`'s object can draw under the scene with `signature`. */
+export const isReadyFor = ({ drawn, pending }: HeldObject, signature: string): boolean =>
+  drawn?.signature === signature || (pending?.signature === signature && isReady(pending))
+
+/** Whether an object can switch to `look`: it is built, and so is every look asked for with it. */
+export const isReady = (look: Look): boolean => look.built && look.batch.size === 0
+
 export interface HeldObject {
   readonly presenter: boolean
   drawn: Look | null
   pending: Look | null
-  /** Times of recent new looks, for the churn rule. */
-  changes: number[]
-  churnUntil: number
+  /** The latest draw that asked for `pending`. */
+  pendingAsked: number
+  /** Since when the object has not drawn the newest look it had to wait for. */
+  waitingSince: number | null
   seen: number
   /** The frame of the latest draw that held the object. */
   frame: number
@@ -97,7 +115,7 @@ export function bundleOf(object: THREE.Object3D): BundleGroup | null {
 }
 
 export function heldRecord(presenter: boolean, drawn: Look | null, now: number, frame: number): HeldObject {
-  return { presenter, drawn, pending: null, changes: [], churnUntil: 0, seen: now, frame, showsLook: false, bundle: null }
+  return { presenter, drawn, pending: null, pendingAsked: now, waitingSince: null, seen: now, frame, showsLook: false, bundle: null }
 }
 
 /** The objects a bundle's recording for one camera holds, and the version it was recorded at. */
@@ -185,12 +203,16 @@ export function createHeldTally() {
 // draws the object's children.
 export const NOTHING = new THREE.MeshBasicMaterial({ visible: false })
 
-// A material whose pipeline changes this often is animating its shader, and
-// holding each version would show only old looks, so it draws as three
-// builds it for a while. By judgment, unmeasured.
-export const CHURN_CHANGES = 3
-export const CHURN_WINDOW_MS = 1000
-export const CHURN_REST_MS = 2000
+// An object that has waited this long stops starting over. It draws the look it
+// waits for before it asks for a newer one, or, when the scene's lights moved
+// on, builds the newer one without waiting for turns. Just over the time 12
+// finishes take in turns (460 ms, m5, 2026-12-26), so one quick change of mind
+// never shows the look in between.
+export const LONGEST_WAIT_MS = 500
+// A new state of the scene that has waited this long no longer waits for objects
+// that arrive later. Twice what 12 finishes take, so cards added during one
+// change show without a gap on a Mac half as fast.
+export const LONGEST_ARRIVALS_MS = 1000
 // Records of objects no draw has held for this long are released. By
 // judgment: long enough that a toggled object keeps its look.
 export const UNSEEN_MS = 10_000
@@ -234,6 +256,7 @@ export function createBuiltLooks(): BuiltLooks {
     has: (keys) => keys.every((key) => (counts.get(key) ?? 0) > 0),
     release(look) {
       if (look) released.add(look)
+      look?.batch.delete(look)
       if (look && counted.delete(look)) {
         for (const key of look.keys) {
           const left = (counts.get(key) ?? 1) - 1
@@ -277,7 +300,18 @@ export function snapshotOf(look: Look, material: THREE.Material): THREE.Material
  * built it with the blocking call (probe:hold-object-keys, m2, 2026-12-02).
  */
 export const standIn = (object: THREE.Object3D & { material: THREE.Material }, record: HeldObject | undefined, signature: string): THREE.Material =>
-  record?.drawn?.canStandIn && record.drawn.signature === signature && record.drawn.objectStateKey === objectStateKey(object) ? snapshotOf(record.drawn, object.material) : NOTHING
+  record?.drawn && canShow(record.drawn, object, signature) ? snapshotOf(record.drawn, object.material) : NOTHING
+
+/** Whether `look` can draw in place of `object` as it is now, under the scene with `signature`. */
+export const canShow = (look: Look, object: THREE.Object3D, signature: string): boolean =>
+  look.canStandIn && look.signature === signature && look.objectStateKey === objectStateKey(object)
+
+/**
+ * Whether a rolled-back scene stands as `drawn` did, so that a build in it
+ * makes pipelines for that state. A light that left since is missing from it.
+ */
+export const rollsBackWhole = (drawn: SceneState, lights: readonly THREE.Light[], shadows: boolean): boolean =>
+  sceneKey(drawn, lights.filter((light) => drawn.lights.has(light)), shadows) === drawn.signature
 
 /**
  * Put back the environment and fog of `drawn` and hide each light that

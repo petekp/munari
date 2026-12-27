@@ -7,7 +7,7 @@
   "elementSurface": { "loaded": 97800, "deferred": 145300 },
   "encodedOutput": { "loaded": 131000, "deferred": 0 },
   "gpuSurface": { "loaded": 89000, "deferred": 144400 },
-  "lazyCanvas": { "loaded": 211500, "deferred": 432900 },
+  "lazyCanvas": { "loaded": 211500, "deferred": 433400 },
   "snapdomDefault": { "loaded": 143000, "deferred": 19800 },
-  "surface": { "loaded": 578100, "deferred": 56000 }
+  "surface": { "loaded": 579600, "deferred": 56000 }
 }

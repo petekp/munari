@@ -26,11 +26,11 @@ export interface SurfaceCompiler {
   compile(mesh: THREE.Mesh, material: THREE.Material): SurfaceCompilation
   /** Build pipelines for a stand-in that is never drawn, keeping them in three's cache until released. */
   prewarm(mesh: THREE.Mesh, material: THREE.Material): SurfaceCompilation
-  /** Start every queued compilation whose mesh is in `scene`, under the renderer state of this draw. */
+  /** Start every queued compilation whose mesh is in `scene`, under the renderer state of this draw. A canvas draw's `hold` starts them itself. */
   start(scene: THREE.Object3D, camera: THREE.Camera): void
   /**
    * Hold back, for one canvas draw of `scene`, every object whose pipelines
-   * are not built, starting their builds. Returns the undo, to run after the draw.
+   * are not built, starting their builds and the queued compilations. Returns the undo, to run after the draw.
    */
   hold(scene: THREE.Object3D, camera: THREE.Camera): () => void
   /** A presenter now draws with `compilation`'s pipelines; the canvas holds its later looks. */

@@ -11,9 +11,8 @@
 // object only once its pipelines are built, and keeps the last built look
 // while a changed material builds, so a switch builds nothing with three's
 // blocking call (#81). A node material or finish change changes its mesh's
-// material once, so a calm change never reaches the canvas's churn rule,
-// which draws a material changed three times in a second with the blocking
-// call (finishUniforms.ts, surfaceMaterials.tsx).
+// material once, so the canvas builds it once (finishUniforms.ts,
+// surfaceMaterials.tsx).
 // `prebuildPipelines` builds a bake's pipelines ahead and
 // `waitForDrawPipelines` skips a draw until they exist, on a renderer
 // SurfaceCanvas does not own (#81).

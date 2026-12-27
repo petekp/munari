@@ -25,6 +25,8 @@ export interface SceneRecords {
   recordOf(scene: THREE.Scene, now: number): SceneRecord
   /** The scene was drawn now, to the screen or into a target. */
   noteDrawn(scene: THREE.Scene, now: number, toScreen: boolean): SceneRecord
+  /** How long the scene has waited to show the state `signature` names, in ms. Another state starts the wait over. */
+  waitedFor(record: SceneRecord, signature: string, now: number): number
   /** A draw of the scene included an object. */
   noteObjectsDrawn(scene: THREE.Scene): void
   drewObjects(scene: THREE.Scene): boolean
@@ -50,7 +52,7 @@ export function createSceneRecords(shadowsEnabled: () => boolean): SceneRecords 
   const recordOf = (scene: THREE.Scene, now: number): SceneRecord => {
     let record = all.get(scene)
     if (!record) {
-      record = { state: null, frame: -1, seen: now }
+      record = { state: null, next: null, frame: -1, seen: now }
       all.set(scene, record)
     }
     return record
@@ -67,6 +69,10 @@ export function createSceneRecords(shadowsEnabled: () => boolean): SceneRecords 
       record.seen = now
       if (toScreen) drewThisFrame = true
       return record
+    },
+    waitedFor(record, signature, now) {
+      if (record.next?.signature !== signature) record.next = { signature, askedAt: now }
+      return now - record.next.askedAt
     },
     noteObjectsDrawn(scene) {
       drewObjectsOnce.add(scene)

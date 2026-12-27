@@ -16,10 +16,9 @@
 // The fault, 2026-12-20 (gate:stress-page materials-three, m2): changing a
 // tile from aluminum-blue to lacquer-crimson wrote the coat, the anisotropy
 // and the still-unbaked environment into the material it replaced, then
-// set the new material's environment a frame after it first drew. Three
-// pipeline changes inside a second put the mesh under SurfaceCanvas's churn
-// rule (decisions.md #81), which drew it with three's blocking pipeline
-// build for 2 s: 3 blocking builds in 5 of 6 runs.
+// set the new material's environment a frame after it first drew. One change
+// of finish changed the pipeline three times, and SurfaceCanvas then built it
+// with three's blocking call: 3 blocking builds in 5 of 6 runs.
 //
 // Ownership: this module owns the uniforms and the writes; finishNodes.ts
 // owns the graph that reads them.

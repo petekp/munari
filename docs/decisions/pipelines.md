@@ -27,12 +27,20 @@ The canvas holds every mesh, point set, line and sprite back from a screen draw 
 - A new object draws nothing meanwhile, unless a look still in use has the same pipeline key.
 - An object whose material changed keeps its last built look.
 - An object whose own state changed, such as its attribute set or a mirrored winding, draws nothing. Its old look on the changed object would need a pipeline nobody built.
+- Objects that one draw asks to change look, such as every finish when the key light gains a size, keep their last look until all are built. Then they change in one frame.
 - A light that joins stays off until the builds it causes finish. A removed light can change the frames drawn while a replacement builds.
-- A material whose pipeline changes three times within a second draws as three builds it for the next 2 s, because holding each version would show only old looks.
 
 A cold object is missing for 13 or 14 frames (`probe:hold-object-keys`, m2, 2026-12-02). So a check that reads the canvas after a fixed number of frames can see it empty. Wait for a complete draw instead. A draw is complete, for `<Loading>` and for the probes, when the latest screen draw of each scene and camera held nothing back, replayed no stale bundle, and no built presenter waits to be shown. A running build alone does not count, because `Surface.Prewarm`'s stand-ins are never drawn.
 
 ### How it builds
+
+An object with nothing to show builds at once. The others take turns: a draw starts their builds until 2 ms have passed, which is usually one build. three makes a shader in JavaScript on the main thread, and a build cannot stop halfway. Started together, 12 cards in 10 finishes froze the page for 200 ms when their key light gained a size. In turns the longest frame is 26 ms, against 24 ms with no change, and the new look shows after about 465 ms, against about 310 ms before (m5, Chrome 159, 12 page loads each, 2026-12-26). A build starts only while its scene has the lights and environment it was asked for. It uses the camera that asked, because three takes the lights and the projection from it. Every camera that draws the scene shows the state before until each object any of them draws is built. An object that goes back to the look it draws keeps the other for 10 s, with what is built of it, so an environment that switches back and forth still gets shown. An object that leaves the scene gives up its turn, and the others stop waiting for it.
+
+A change that comes while objects wait starts their builds over. After 500 ms an object whose material keeps changing shows each look it waits for before it asks for a newer one. So a material that changes in every frame is drawn some frames late.
+
+An object that appears while a changed scene waits is built for the state on screen first, ahead of the others. It shows as soon as that is done, and then takes its turn for the new state. The switch waits for a new presenter that is already being built, which would otherwise stay blank for a second build. After 1 s an object that appears is built for the new state, because cards that kept arriving held the old state for good. It is blank until the switch, so the other builds then all start at once. A card added 100 ms after an environment change showed after about 76 ms, against about 72 ms with no change (m5, Chrome 159, 12 page loads, 2026-12-26). When a light has left, the state before cannot be built any more. All the other builds then start in one draw while an object is blank, because a short freeze is better than a longer blank.
+
+A changed scene cannot show a state between two others. If it changes again after its objects have waited 500 ms, their builds all start in that draw, and the page can freeze as it did before turns. A scene that changes faster than all its builds take keeps its old state until it rests.
 
 Builds with the same key share one build. The stand-in shares the object's own per-instance values, because one built from copies froze them. Each object is compiled with its own call: three builds a compile's objects across awaits and reads its context as it is at that moment, so compiling a whole scene at once left blocking builds. A clone's node build also gets a pipeline under every other flag set of its side, because three's WGSL for one key is not always the same text.
 
@@ -42,7 +50,7 @@ Renders into a target are not held, because a bake drawn once with something mis
 
 The canvas does not hold material arrays, `BatchedMesh` or an object in an enabled `ClippingGroup`, and it does not build shadow passes ahead.
 
-`surfaceHold.test.ts`, `surfaceCompile.test.ts`, `surfacePipelineBuilds.test.ts`, `gate:frame-surface` and `probe:hold-object-keys` check this.
+`surfaceHold.test.ts`, `surfaceLooks.test.ts`, `surfaceCompile.test.ts`, `surfacePipelineBuilds.test.ts`, `gate:frame-surface` and `probe:hold-object-keys` check this.
 
 <a id="134"></a>
 

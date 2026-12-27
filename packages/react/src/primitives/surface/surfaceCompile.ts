@@ -74,14 +74,15 @@
 import * as THREE from 'three'
 import type { WebGPURenderer } from 'three/webgpu'
 import { surfaceBelongsToScene } from './surfaceFrame'
-import { passMaterials, type Drawable, drawableOf, isDrawnObject, crossings } from './surfaceCompileBuild'
-import { pipelineKey, materialPipelineKey, withObjectAndScene, sharedKey, crossingKey, sceneKey, objectStateKey } from './surfacePipelineKey'
+import { passMaterials, type Drawable, drawableOf, isDrawnObject } from './surfaceCompileBuild'
+import { pipelineKey, materialPipelineKey, withObjectAndScene, sceneKey, objectStateKey } from './surfacePipelineKey'
 import { createOutputRest } from './surfaceOutputRest'
 import type { SurfaceCompilation, SurfaceCompiler, CompilationRecord, QueuedCompilation } from './surfaceCompilerTypes'
-import { type Look, type HeldObject, CHURN_CHANGES, CHURN_WINDOW_MS, CHURN_REST_MS, UNSEEN_MS, NOTHING, bundleOf, createBuiltLooks, createHeldTally, standIn, heldRecord, createBundleRecordings, updateMatricesFirst, skipRenderMatrixUpdate, rollBackScene } from './surfaceHold'
+import { type HeldObject, LONGEST_ARRIVALS_MS, UNSEEN_MS, NOTHING, createBuiltLooks, createHeldTally, standIn, heldRecord, createBundleRecordings, updateMatricesFirst, skipRenderMatrixUpdate, rollBackScene, rollsBackWhole, type SceneState } from './surfaceHold'
 import { createTextureReleases } from './surfaceTextureRelease'
 import { createSceneRecords } from './surfaceSceneRecords'
 import { createBuildRunner } from './surfaceCompileRunner'
+import { createObjectLooks } from './surfaceLooks'
 
 export { installSurfaceCompiler, releaseWhenUndrawn, surfaceCompilerOf, useSurfaceCompiled } from './surfaceCompiled'
 export type { SurfaceCompilation, SurfaceCompiler, TextureRelease } from './surfaceCompilerTypes'
@@ -127,18 +128,7 @@ export function createSurfaceCompiler(renderer: WebGPURenderer, requestDraw: () 
       if (held.total() > 0) invalidate()
     },
   })
-  const { build } = builds
-  const lookFor = (scene: THREE.Scene, camera: THREE.Camera, object: Drawable, key: string, presenter: boolean, signature: string): Look => {
-    const materials = passMaterials(object.material, presenter)
-    const keys = [...materials.map((material) => sharedKey(object, material, signature, false)), ...crossings(materials).map(({ built, flags }) => crossingKey(object, built, flags, signature))]
-    const look: Look = { key, objectStateKey: objectStateKey(object), signature, materials, bothSides: new Map(), keys, built: looks.has(keys), canStandIn: true }
-    build(scene, camera, object, materials, signature, () => {
-      look.built = true
-      looks.add(look)
-      invalidate()
-    })
-    return look
-  }
+  const objectLooks = createObjectLooks(builds, looks, invalidate)
   const sweep = (now: number) => {
     if (now - lastSweep < UNSEEN_MS) return
     lastSweep = now
@@ -149,50 +139,6 @@ export function createSurfaceCompiler(renderer: WebGPURenderer, requestDraw: () 
       records.delete(object)
     }
     scenes.sweep(now)
-  }
-  // A bundle replays what it recorded until its version moves, so an object
-  // in one that changes look, even to a look already built, records it
-  // again. Switched back to an environment whose looks were built, a bundle
-  // kept drawing the environment before.
-  const drawsNewLook = (object: Drawable, record: HeldObject) => {
-    release(record.drawn)
-    record.drawn = record.pending
-    record.pending = null
-    record.bundle ??= bundleOf(object)
-  }
-  // A churning object draws as three builds it, which is a blocking build,
-  // unless any build is running. three keys a pipeline by its shader code and
-  // state, so it can hand the object a pipeline that build has not finished,
-  // under another key, and skip the draw until the build ends
-  // (Renderer._renderObjectDirect asks Pipelines.isReady). So while one runs,
-  // the object draws its last built look and counts as held.
-  const drawsAsThreeBuilds = (object: Drawable, record: HeldObject, signature: string): THREE.Material | null =>
-    builds.anyRunning() ? standIn(object, record, signature) : null
-  /** Whether the object draws as it is now; otherwise what it draws instead. */
-  const consult = (object: Drawable, record: HeldObject, key: string, signature: string, scene: THREE.Scene, camera: THREE.Camera, now: number): THREE.Material | null => {
-    if (record.drawn?.key === key) {
-      release(record.pending)
-      record.pending = null
-      return null
-    }
-    if (record.pending?.key === key) {
-      if (!record.pending.built) return standIn(object, record, signature)
-      drawsNewLook(object, record)
-      return null
-    }
-    if (now < record.churnUntil) return drawsAsThreeBuilds(object, record, signature)
-    record.changes = record.changes.filter((time) => now - time < CHURN_WINDOW_MS)
-    record.changes.push(now)
-    release(record.pending)
-    record.pending = null
-    if (record.drawn && record.changes.length >= CHURN_CHANGES) {
-      record.churnUntil = now + CHURN_REST_MS
-      return drawsAsThreeBuilds(object, record, signature)
-    }
-    record.pending = lookFor(scene, camera, object, key, record.presenter, signature)
-    if (!record.pending.built) return standIn(object, record, signature)
-    drawsNewLook(object, record)
-    return null
   }
   // A prewarm's stand-in is never adopted, so it never counts as held
   // (pipelines.md, "Surface.Prewarm").
@@ -212,7 +158,8 @@ export function createSurfaceCompiler(renderer: WebGPURenderer, requestDraw: () 
       release() {
         if (released || owned.adopted) return
         released = true
-        unadopted.delete(owned)
+        // A scene may have kept its state on screen only for this one.
+        if (unadopted.delete(owned)) invalidate()
         if (queued) queue.delete(queued)
         for (const clone of materials) clone.dispose()
         materials.length = 0
@@ -221,35 +168,46 @@ export function createSurfaceCompiler(renderer: WebGPURenderer, requestDraw: () 
     compilationMaterials.set(compilation, owned)
     return compilation
   }
-  const releases = createTextureReleases({ scenes: scenes.all, records, presenterMaterials: () => [...unadopted].flatMap((owned) => owned.materials), buildingMaterials: builds.buildingMaterials, requestDraw: invalidate })
+  const releases = createTextureReleases({ scenes: scenes.all, records, presenterMaterials: () => [...unadopted].flatMap((owned) => owned.materials), runningBuilds: builds.runningBuilds, requestDraw: invalidate })
+  const noteObjects = (scene: THREE.Scene, camera: THREE.Camera) => {
+    if (!scenes.drewObjects(scene) && sceneHasDrawable(scene, camera)) scenes.noteObjectsDrawn(scene)
+  }
+  // Start the queued builds of `scene`, which stands as `state`.
+  const startQueued = (scene: THREE.Scene, camera: THREE.Camera, state: SceneState, isDue: (owned: CompilationRecord) => boolean) => {
+    for (const entry of [...queue]) {
+      if (!isDue(entry.owned) || !surfaceBelongsToScene(entry.mesh, scene)) continue
+      queue.delete(entry)
+      entry.owned.built = { drawnIn: scene, scene: state, key: withObjectAndScene(entry.owned.materialKey, entry.mesh, state.signature), objectStateKey: objectStateKey(entry.mesh) }
+      builds.build({ scene, object: entry.mesh, materials: entry.materials, signature: state.signature, resolve: entry.resolve }, camera)
+    }
+  }
+  const isPresenter = (owned: CompilationRecord) => unadopted.has(owned)
   return {
     compile: (mesh, material) => queueCompilation(mesh, material, true),
     prewarm: (mesh, material) => queueCompilation(mesh, material, false),
     start(scene, camera) {
       if (!(scene instanceof THREE.Scene)) return
-      scenes.noteDrawn(scene, performance.now(), false)
-      if (!scenes.drewObjects(scene) && sceneHasDrawable(scene, camera)) scenes.noteObjectsDrawn(scene)
+      const { state: shown } = scenes.noteDrawn(scene, performance.now(), false)
+      noteObjects(scene, camera)
       if (queue.size === 0 && builds.crossingsWaiting() === 0) return
       // A stand-in copies its object's world matrix, and a build started
       // before three's update compiled a mirrored presenter for the winding
       // it had before.
       updateMatricesFirst(scene)
-      builds.cross(scene, camera)
-      for (const entry of [...queue]) {
-        if (!surfaceBelongsToScene(entry.mesh, scene)) continue
-        queue.delete(entry)
-        const state = scenes.stateOf(scene)
-        entry.owned.built = { drawnIn: scene, scene: state, key: withObjectAndScene(entry.owned.materialKey, entry.mesh, state.signature), objectStateKey: objectStateKey(entry.mesh) }
-        build(scene, camera, entry.mesh, entry.materials, state.signature, entry.resolve)
-      }
+      const state = scenes.stateOf(scene)
+      // The ones for the state the canvas still shows start in its held draw.
+      builds.startCrossings(scene, camera, (signature) => signature === state.signature || signature !== shown?.signature)
+      startQueued(scene, camera, state, () => true)
     },
     hold(scene, camera) {
       if (!(scene instanceof THREE.Scene)) return () => {}
       const now = performance.now()
       const sceneRecord = scenes.noteDrawn(scene, now, true)
       const { frame } = scenes
+      noteObjects(scene, camera)
       updateMatricesFirst(scene)
       const drawables: Drawable[] = []
+      const drawnElsewhere: HeldObject[] = []
       const lights: THREE.Light[] = []
       scene.traverseVisible((object) => {
         if (object instanceof THREE.Light) {
@@ -257,7 +215,15 @@ export function createSurfaceCompiler(renderer: WebGPURenderer, requestDraw: () 
           return
         }
         const drawable = drawableOf(object)
-        if (drawable && drawable.material.visible && object.layers.test(camera.layers)) drawables.push(drawable)
+        if (!drawable?.material.visible) return
+        if (object.layers.test(camera.layers)) {
+          drawables.push(drawable)
+          return
+        }
+        const record = records.get(object)
+        if (!record || record.frame < frame - 1) return
+        const buildsForShown = record.pending !== null && record.pending.signature === sceneRecord.state?.signature
+        if (record.drawn || buildsForShown) drawnElsewhere.push(record)
       })
       const signature = sceneKey(scene, lights, renderer.shadowMap.enabled)
       const objectRecords = drawables.map((object) => {
@@ -281,38 +247,49 @@ export function createSurfaceCompiler(renderer: WebGPURenderer, requestDraw: () 
       // A new environment, fog or light changes every object's pipeline,
       // and a look built under the old scene blocks if drawn under the new.
       // So the draw keeps the old scene, and every object its old look,
-      // until every new look is built.
-      const sceneChanged = drawnScene !== null && drawnScene.signature !== signature && objectRecords.some((record) => record.drawn)
-      let rollback = false
-      if (sceneChanged) {
-        drawables.forEach((object, index) => {
-          const record = objectRecords[index]
-          if (!record) return
-          const key = pipelineKey(object, object.material, signature, record.presenter)
-          if (record.drawn?.key === key) return
-          if (record.pending?.key !== key) {
-            release(record.pending)
-            record.pending = lookFor(scene, camera, object, key, record.presenter, signature)
-          }
-          if (!record.pending.built) rollback = true
-        })
-      }
+      // until every new look is built. Objects only another camera draws count
+      // too: the scene has one state, and theirs would block under the new one.
+      const sceneChanged = drawnScene !== null && drawnScene.signature !== signature && (drawnElsewhere.length > 0 || objectRecords.some((record) => record.drawn))
+      const draws = drawables.flatMap((object, index) => {
+        const record = objectRecords[index]
+        return record ? [{ object, record, key: pipelineKey(object, object.material, signature, record.presenter) }] : []
+      })
+      const draw = { scene, camera, signature, now }
+      const state = { signature, environment: scene.environment, fog: scene.fog, lights: new Set(lights) }
       let restoreScene = () => {}
-      if (rollback && drawnScene) {
+      if (!sceneChanged) objectLooks.askForChanged(draws, draw)
+      const isBuildable = sceneChanged && rollsBackWhole(drawnScene, lights, renderer.shadowMap.enabled)
+      const awaitsPresenter = [...unadopted].some(({ built }) => built?.drawnIn === scene && built.scene.signature === drawnScene?.signature)
+      const isLeaving = sceneChanged && scenes.waitedFor(sceneRecord, signature, now) >= LONGEST_ARRIVALS_MS
+      const asked = sceneChanged && objectLooks.askForScene(draws, draw, { signature: drawnScene.signature, isBuildable, awaitsPresenter, isLeaving }, drawnElsewhere)
+      if (asked && asked.keepsShown) {
+        // A new presenter shows with the others, so it is built for the
+        // state they show. When a light has left, no build can be made for
+        // that state, and after LONGEST_ARRIVALS_MS none is. The rest then
+        // build at once, because a new object is blank until the last of
+        // them is built.
+        const buildsNew = !isBuildable || isLeaving
+        startQueued(scene, camera, state, (owned) => buildsNew || !isPresenter(owned))
+        const arrives = [...unadopted].some((owned) => owned.built?.drawnIn === scene)
+        builds.startCrossings(scene, camera, (built) => !isBuildable || built !== drawnScene.signature)
+        builds.takeTurn(scene, signature, buildsNew && (asked.leavesBlank || arrives))
         restoreScene = rollBackScene(scene, drawnScene, lights)
-        const drawnSignature = drawnScene.signature
-        drawables.forEach((object, index) => {
-          const record = objectRecords[index]
-          swap(object, record, standIn(object, record, drawnSignature))
-        })
+        if (isBuildable) {
+          startQueued(scene, camera, drawnScene, () => true)
+          builds.startCrossings(scene, camera, () => true)
+          builds.takeTurn(scene, drawnScene.signature, false)
+        }
+        for (const { object, record } of draws) swap(object, record, standIn(object, record, drawnScene.signature))
       } else {
-        sceneRecord.state = { signature, environment: scene.environment, fog: scene.fog, lights: new Set(lights) }
-        drawables.forEach((object, index) => {
-          const record = objectRecords[index]
-          if (!record) return
-          const instead = consult(object, record, pipelineKey(object, object.material, signature, record.presenter), signature, scene, camera, now)
+        startQueued(scene, camera, state, () => true)
+        builds.startCrossings(scene, camera, () => true)
+        builds.takeTurn(scene, signature, false)
+        sceneRecord.state = state
+        sceneRecord.next = null
+        for (const { object, record, key } of draws) {
+          const instead = objectLooks.consult(object, record, key, signature, now)
           if (instead) swap(object, record, instead)
-        })
+        }
       }
       held.record(scene, camera, swaps.length + rerecordBundles(camera, drawables, objectRecords, swaps, rest.pending() === 0), now)
       releases.recordBundles(rest.pending() === 0)
@@ -338,7 +315,7 @@ export function createSurfaceCompiler(renderer: WebGPURenderer, requestDraw: () 
       // look for the new one is built.
       const now = performance.now()
       scenes.recordOf(built.drawnIn, now).state ??= built.scene
-      records.set(mesh, heldRecord(true, { key: built.key, objectStateKey: built.objectStateKey, signature: built.scene.signature, materials: owned.materials, bothSides: new Map(), keys: [], built: true, canStandIn: true }, now, -1))
+      records.set(mesh, heldRecord(true, { key: built.key, objectStateKey: built.objectStateKey, isReused: false, signature: built.scene.signature, materials: owned.materials, bothSides: new Map(), keys: [], built: true, batch: new Set(), canStandIn: true }, now, -1))
     },
     // What the screen is missing: objects the latest draw of each scene
     // held back or replayed from a stale bundle, and presenters not yet

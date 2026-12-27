@@ -99,6 +99,25 @@ describe('a released texture', () => {
     expect([free.mock.calls.length, drawnWith.visible]).toEqual([1, false])
   })
 
+  it('stays while a build that lights an object with it runs, in a scene no longer drawn', async () => {
+    const { renderer, settle } = gatedRenderer()
+    const compiler = createSurfaceCompiler(renderer, () => {})
+    const camera = new THREE.PerspectiveCamera()
+    const released = new THREE.Texture()
+    const scene = sceneWith(released, plane())
+    const other = sceneWith(null)
+    drawnFrame(compiler, camera, scene)
+    scene.environment = null
+    const free = vi.fn()
+    compiler.releaseTexture({ texture: released, free })
+    drawnFrame(compiler, camera, other)
+    const freedWhileBuilding = free.mock.calls.length
+    await settle('MeshBasicNodeMaterial')
+    drawnFrame(compiler, camera, other)
+    drawnFrame(compiler, camera, other)
+    expect([freedWhileBuilding, free.mock.calls.length]).toEqual([0, 1])
+  })
+
   it('is not freed while a scene still shows it, and warns once in development', async () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
     const { renderer, settle } = gatedRenderer()

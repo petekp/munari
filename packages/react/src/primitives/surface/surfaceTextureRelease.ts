@@ -26,6 +26,7 @@
 import * as THREE from 'three'
 import { BundleGroup, Node } from 'three/webgpu'
 import { isDevelopmentRuntime } from '../../lib/developmentRuntime'
+import type { RunningBuild } from './surfaceCompileRunner'
 import type { TextureRelease } from './surfaceCompilerTypes'
 import type { HeldObject, Look, SceneRecord } from './surfaceHold'
 
@@ -68,8 +69,8 @@ export interface CanvasDraws {
   readonly records: ReadonlyMap<THREE.Object3D, HeldObject>
   /** The clones of presenter builds that will draw once adopted. */
   readonly presenterMaterials: () => readonly THREE.Material[]
-  /** The materials of builds still running, dropped looks' included: three binds them when the build finishes. */
-  readonly buildingMaterials: () => readonly THREE.Material[]
+  /** The builds still running, dropped looks' included: three binds what they read when the build finishes. */
+  readonly runningBuilds: () => readonly RunningBuild[]
   readonly requestDraw: () => void
 }
 
@@ -115,7 +116,7 @@ export function createTextureReleases(draws: CanvasDraws) {
       if (lookReaches(record.drawn, texture) || lookReaches(record.pending, texture)) held = true
     }
     if (draws.presenterMaterials().some((material) => materialReaches(material, texture))) held = true
-    if (draws.buildingMaterials().some((material) => materialReaches(material, texture))) held = true
+    if (draws.runningBuilds().some(({ material, environment }) => environment === texture || materialReaches(material, texture))) held = true
     return held ? 'held' : null
   }
 

@@ -11,15 +11,13 @@ import { type FinishPreset } from '../material-finishes/recipe/finishes'
 export const TILES_PER_PRESSURE = 2
 // Calm changes: each tile gets a never-built shader (a variant of its node
 // material, or the next finish) CALM_CHANGES times, CALM_PAUSE_MS apart. The
-// pause outlasts CHURN_WINDOW_MS (1000), so no tile's pipeline changes three
-// times inside one window and the canvas never falls back to the blocking
-// build it allows a churning material for 2 s (#81).
+// pause outlasts the 500 ms after which a waiting tile shows a look it no
+// longer wants (#81), so each change can land before the next one.
 export const CALM_CHANGES = 2
 export const CALM_PAUSE_MS = 1100
 // Churn switches per pressure step, one every SWITCH_EVERY_FRAMES frames: the
 // interval is shorter than the 13-14 frames one cold object takes to build
-// (#81), so a switch lands while the one before it still builds, and three
-// changes inside one second put each tile in the canvas's churn rule.
+// (#81), so a switch lands while the one before it still builds.
 export const SWITCHES_PER_PRESSURE = 6
 export const SWITCH_EVERY_FRAMES = 3
 // A variant multiplies the sample by 1 + n * VARIANT_STEP: a different shader

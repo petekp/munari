@@ -14,10 +14,15 @@ import * as THREE from 'three'
 import type { WebGPURenderer } from 'three/webgpu'
 import { isDevelopmentRuntime } from '../../lib/developmentRuntime'
 import { type OutputSettings, createOutputRest } from './surfaceOutputRest'
-import { CHURN_CHANGES, CHURN_WINDOW_MS } from './surfaceHold'
 import { type DrawnObject, isDrawnObject } from './surfaceCompileBuild'
 import { bakeObjectKey } from './surfacePipelineKey'
 import { buildWithBuildsInFlight, warnWhilePending } from './surfacePipelineBuilds'
+
+// A scene whose pipelines change this often is animating a shader. Waiting for
+// each version would never draw it, so it draws as three builds it, blocking.
+// By judgment, unmeasured.
+const CHURN_CHANGES = 3
+const CHURN_WINDOW_MS = 1000
 
 /** A compileAsync of the pipelines a render of `scene` now would build. */
 function compileForDraw(renderer: WebGPURenderer, scene: THREE.Object3D, camera: THREE.Camera, targetScene: THREE.Scene | null = null): Promise<void> {
@@ -265,7 +270,6 @@ export function waitForDrawPipelines(renderer: WebGPURenderer, invalidate: () =>
       const now = performance.now()
       const changes = (entry?.changes ?? []).filter((time) => now - time < CHURN_WINDOW_MS)
       changes.push(now)
-      // A scene that changes this often draws as it is, as a held object does.
       const churning = changes.length >= CHURN_CHANGES
       const next: SceneDraw = { key, built: churning, changes }
       draws.set(scene, next)

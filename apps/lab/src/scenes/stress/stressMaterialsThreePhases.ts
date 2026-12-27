@@ -106,8 +106,7 @@ const REPLACED_EACH_CALM: ReadonlySet<Look> = new Set<Look>(['encoded-masked', '
 // runner's software adapter that wait outlasted the 1.1 s pause: in 5 of 12
 // traced runs the new material had not drawn by the count, so the count saw
 // only the fault's version move and passed (CI run 50690414036, 2026-12-20).
-// The pause stays as the floor, so changes stay a churn window apart. A
-// change that does not land ends the calm changes, so the section reports it
+// The pause stays as the floor. A change that does not land ends the calm changes, so the section reports it
 // inside its own time limit.
 export async function calmChanges(rig: Rig, ctx: StressSectionProps['ctx'], setPhase: (phase: Phase) => void): Promise<CalmRun> {
   const replacing = Array.from({ length: rig.count }, (_, tile) => lookAt(tile, 0)).filter((look) => REPLACED_EACH_CALM.has(look)).length
