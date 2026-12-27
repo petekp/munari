@@ -7,7 +7,10 @@ import { waitForFlightBoardAtRest, waitForFloatAtRest } from '../flightBoard.mjs
 import { centerOf } from './flight-aim.mjs'
 
 // Move on a floating card flies the card home, as a release does, and opens
-// the panel once it has landed. Each frame samples the plate's altitude.
+// the panel once it has landed. Each frame samples the plate's altitude. A
+// flight takes time and is seen partway down. How many frames it draws is the
+// runner's speed: a hosted runner drew 4 during a normal 470 ms flight, and
+// this case then asked for 5 (CI run 52102575717, 2026-12-27).
 export async function moveFliesHome(ctx) {
   const { go, problems } = ctx
   await go('flight')
@@ -38,7 +41,7 @@ export async function moveFliesHome(ctx) {
     const from = airborne.find((entry) => entry.home)?.t ?? null
     return {
       ms: from === null ? 0 : (airborne.at(-1)?.t ?? from) - from,
-      descending: airborne.filter((entry) => entry.z > 5 && entry.z < 90).length,
+      partway: airborne.filter((entry) => entry.home && entry.z > 5 && entry.z < 90).map((entry) => Math.round(entry.z)),
       top: airborne[0]?.z ?? null,
       openInAir: airborne.some((entry) => entry.open),
     }
@@ -46,7 +49,7 @@ export async function moveFliesHome(ctx) {
   await ctx.page.keyboard.press('Escape')
   await waitForFlightBoardAtRest(ctx.page)
   if (flight.top === null || flight.top < 90) problems.push(`flight: c1 was not at altitude when Move was pressed (${JSON.stringify(flight)}), so its flight home was not checked`)
-  else if (flight.descending < 5 || flight.ms < 200) problems.push(`flight: Move on a floating card took it home in ${flight.ms.toFixed(0)} ms with ${flight.descending} frames on the way down, not a flight`)
+  else if (flight.partway.length === 0 || flight.ms < 200) problems.push(`flight: Move on a floating card took it home in ${flight.ms.toFixed(0)} ms, seen partway down at z ${flight.partway.join(', ') || 'none'}, not a flight`)
   if (flight.openInAir) problems.push('flight: Move on a floating card opened its panel while c1 was still in the air')
   if (!opened) problems.push('flight: Move on a floating card did not open its panel once the card landed')
 }
