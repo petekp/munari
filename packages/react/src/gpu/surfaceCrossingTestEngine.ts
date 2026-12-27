@@ -69,6 +69,7 @@ export function makeCrossingTestEngine(
         deformed: false,
         positionsVersion: 0,
         updatePositions() {},
+        drawTriangles() {},
         setExtraAttribute(slot: number, data: Float32Array<ArrayBuffer>) {
           extraBuffers.set(slot, asGpu<GPUBuffer>({ size: data.byteLength }))
         },

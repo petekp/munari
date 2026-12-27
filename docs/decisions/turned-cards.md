@@ -22,6 +22,8 @@ The sample count is part of a pipeline, so each one needs a four-sample version.
 
 The four-sample color and depth live in the GPU's tile memory where the browser has transient attachments, from Chrome 146. A canvas with glass stores its depth between its two passes. The textures are freed once the canvas has been flat for a second. A card that swings through upright gives one flat frame, and making them again for the next frame would cost a canvas with glass GPU time.
 
+Four samples cost more on a larger canvas and under a finer mesh, because a finish's shader runs for every triangle that touches a pixel. Twelve cards of 320 × 250 px at 2x cost 0.2 to 0.7 ms more a frame on an M2 Pro. The lab's materials page, a 2880 × 2906 px canvas with fine bent meshes and glass, cost 16.7 ms a drawing against 9.3 with one sample. #149 brings that to 12.6 ms while the meshes rest. A mesh that keeps bending pays in full.
+
 A shader change was set aside. The card's own soft edge stays as it was, so an edge gets a few more in-between levels than four samples have. At device scale 1 a card tilted 24° strays 0.138 px, against 0.133 px in three.js, and at scale 2 it is 0.091 px against 0.092 px.
 
 `solidFrames.test.ts` checks this.

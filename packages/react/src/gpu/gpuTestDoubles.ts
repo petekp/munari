@@ -299,6 +299,7 @@ export function makeTestSurface(
     deformed: false,
     positionsVersion: 0,
     updatePositions() {},
+    drawTriangles() {},
     setExtraAttribute() {},
     dispose() {},
   }

@@ -29,6 +29,15 @@ function createFilled(geometry: GpuGeometry, slot: number): FilledNormals {
   return created
 }
 
+/**
+ * The directions filled for this mesh, x y z and smoothness per vertex, or null
+ * while it is flat or not yet filled. The next bend writes over them.
+ */
+export function planeNormalsOf(geometry: GpuGeometry): Float32Array<ArrayBuffer> | null {
+  const held = filled.get(geometry)
+  return held?.version === geometry.positionsVersion ? held.normals.values : null
+}
+
 /** Brings extra attribute `slot` of `geometry` up to date with its positions. */
 export function fillPlaneNormals(geometry: GpuGeometry, slot: number): void {
   const held = filled.get(geometry) ?? createFilled(geometry, slot)

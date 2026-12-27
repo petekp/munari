@@ -32,6 +32,7 @@ import { footprintRect } from '../primitives/elementFootprint'
 import { landingAfterPress } from '../primitives/surface/surfaceContentPress'
 import type { SurfaceRuntime } from './surfaceRuntimeTypes'
 import type { SurfaceMaterialPresentation } from './surfaceMaterialSlot'
+import { joinCellsAtRest } from './cellsAtRest'
 import { fillPlaneAttributes } from './planeAttributes'
 import { extraAttributesFit } from './surfacePlane'
 import { previousMeshesFor } from './previousMesh'
@@ -240,6 +241,7 @@ function appendSurfaceDraw<T>(
   frame.usesViewport ||= customMaterialReadsKeyPos(shown)
   frame.usesKeyLight ||= shown.kind === 'finish' || shadow !== null
   const mvp = buildWorldAndMvp(poseToDraw, viewport.viewProj, worldMat, invWorldMat)
+  joinCellsAtRest(geo, mat, poseToDraw, mvp, viewport, frame.nowMs)
   const { cover, heldOffCanvas } = heldCover(surface, mvp, apron, viewport)
   // Stage-1 'lifting' stays write-free (`decisions.md #29`); 'gl'/'landing' write color.
   const colorWrite = ready && crossing.phase !== 'lifting' && mat.isReady() && !heldOffCanvas
