@@ -140,11 +140,12 @@ function paperFlatness(note: NoteMotion, returnProgress: number): number {
   return 0
 }
 
-export function ReviewNoteMesh({ id, surface, board, slotRef, onStuck, onReturned }: {
+export function ReviewNoteMesh({ id, surface, board, slotRef, onPress, onStuck, onReturned }: {
   id: string
   surface: SurfaceHandle
   board: Board
   slotRef: React.RefObject<HTMLElement | null>
+  onPress: (event: PointerEvent) => void
   onStuck: (anchor: BodyAnchor) => void
   onReturned: () => void
 }) {
@@ -223,6 +224,7 @@ export function ReviewNoteMesh({ id, surface, board, slotRef, onStuck, onReturne
       placement="manual"
       frustumCulled={false}
       pointerEvents={interactive ? 'geometry' : 'none'}
+      onPointerDown={event => onPress(event.nativeEvent)}
       geometry={<planeGeometry args={[NOTE_W, NOTE_H, COLUMNS, ROWS]} />}
       material={<NotePaper emission={emission} />}
     />

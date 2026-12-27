@@ -22,11 +22,12 @@ import { readSurfaceFrameState } from '@petepetrash/munari/advanced'
 import { DemoHost } from '../../components/DemoHost'
 import { KeepDomFocus } from '../../lib/KeepDomFocus'
 import { useLatest } from '../../lib/useLatest'
+import { useMediaQuery } from '../../lib/useMediaQuery'
 import { BodyFinder, Stand, Teapot, StudioLights } from './ReviewNotesTeapot'
 import { ReviewNoteMesh } from './ReviewNotesNoteMesh'
 import { createBoard, enterPhase, noteMotion, settleOnPage, type Board } from './reviewNotesBoard'
 import { NOTE_H, NOTE_W } from './reviewNotesLaw'
-import { focusFrame, startWheelTurn, turnToFace } from './reviewNotesPointer'
+import { focusFrame, startWheelTurn, startWheelTurnFromNote, turnToFace } from './reviewNotesPointer'
 import { NOTES, NoteCard, bodyReadout, type NoteState } from './ReviewNotesThread'
 import './reviewNotes.css'
 
@@ -63,6 +64,7 @@ function CameraRig() {
 function ReviewNotesPage() {
   const canvasId = useId()
   const supported = useCaptureSupport()
+  const byFinger = useMediaQuery('(pointer: coarse)')
   const board = useMemo<Board>(() => {
     const b = createBoard()
     for (const spec of NOTES) b.notes.set(spec.id, noteMotion(spec.pinAt, spec.delay))
@@ -247,20 +249,22 @@ function ReviewNotesPage() {
           {NOTES.map(spec => {
             const state = notes[spec.id]
             const surface = handleOf(handles, spec.id)
-            const card = <NoteCard spec={spec} state={state} canStick={takesNotes(spec.id) && !state.inScene} onText={text => update(spec.id, { text })} onResolved={r => resolve(spec.id, r)} onGrab={event => grab(spec.id, event)} onPlace={() => place(spec.id)} onFocus={() => faceFocused(spec.id)} />
+            const yours = spec.author === 'You'
+            const placeholder = !yours ? undefined : byFinger ? 'Write a note, then drag it onto the teapot' : 'Write a note'
+            const card = <NoteCard spec={spec} state={state} placeholder={placeholder} canStick={takesNotes(spec.id) && !state.inScene} onText={text => update(spec.id, { text })} onResolved={r => resolve(spec.id, r)} onGrab={event => grab(spec.id, event)} onPlace={() => place(spec.id)} onFocus={() => faceFocused(spec.id)} />
             return (
-              <li key={spec.id} className="rn-item">
+              <li key={spec.id} className="rn-item" data-yours={yours || undefined}>
                 <div className="rn-slot" ref={el => { if (el) slots.current.set(spec.id, el); else slots.current.delete(spec.id) }}>
                   <button
                     type="button"
                     className="rn-placeholder"
                     hidden={!state.anchor}
                     onClick={() => faceNote(spec.id)}
-                    aria-label={`Turn the wheel to ${spec.author === 'You' ? 'your' : `${spec.author}’s`} note`}
+                    aria-label={`Turn the wheel to ${yours ? 'your' : `${spec.author}’s`} note`}
                   >
                     <span className="rn-placeholder-dot" />
                     <span className="rn-placeholder-kicker">On the teapot</span>
-                    <span className="rn-placeholder-who">{spec.author === 'You' ? 'Your note' : spec.author}</span>
+                    <span className="rn-placeholder-who">{yours ? 'Your note' : spec.author}</span>
                     <span className="rn-placeholder-where">{state.anchor ? bodyReadout(state.anchor) : ''}</span>
                   </button>
                   <div className="rn-holder" ref={el => { if (el) holders.current.set(spec.id, el); else holders.current.delete(spec.id) }}>
@@ -285,9 +289,11 @@ function ReviewNotesPage() {
           })}
         </ol>
         <p className="rn-hint">
-          {supported
-            ? 'Drag your note onto the teapot by its header, or Tab to the dots in its header and press Enter. Drag the wheel to turn it. Click a note’s “On the teapot” card to turn the wheel to it. Tick Resolved to peel a note off.'
-            : 'This browser cannot draw HTML into the scene, so the notes stay in the thread.'}
+          {!supported
+            ? 'This browser cannot draw HTML into the scene, so the notes stay in the thread.'
+            : byFinger
+              ? 'Drag your note onto the teapot by its header, or tap the dots in its header. Drag the wheel to turn it. Tap a note’s “On the teapot” card to turn the wheel to it. Tick Resolved to peel a note off.'
+              : 'Drag your note onto the teapot by its header, or Tab to the dots in its header and press Enter. Drag the wheel to turn it. Click a note’s “On the teapot” card to turn the wheel to it. Tick Resolved to peel a note off.'}
         </p>
       </aside>
       <section ref={stageRef} className="rn-stage" aria-label="Teapot on a banding wheel" onPointerDown={event => startWheelTurn(event.nativeEvent, board, drags.current)}>
@@ -337,6 +343,7 @@ function ReviewNotesPage() {
                 surface={handleOf(handles, spec.id)}
                 board={board}
                 slotRef={{ get current() { return slots.current.get(spec.id) ?? null } }}
+                onPress={event => startWheelTurnFromNote(event, board, drags.current)}
                 onStuck={anchor => update(spec.id, { anchor })}
                 onReturned={() => update(spec.id, { inScene: false, anchor: null })}
               />

@@ -17,9 +17,20 @@ export function focusFrame() {
  *  A 60 Hz screen reports a moving hand every 17 ms. */
 const STOPPED_MS = 50
 
+/** A finger on a note this far from where it pressed is turning the wheel, not
+ *  tapping the text or the checkbox under it. */
+const TURNS_AFTER_PX = 8
+
+/** Turns the wheel with a finger that slides across a note on the teapot. A
+ *  mouse there selects the note's text. */
+export function startWheelTurnFromNote(event: PointerEvent, board: Board, drags: Set<FollowedPress>) {
+  if (event.pointerType === 'touch') startWheelTurn(event, board, drags, TURNS_AFTER_PX)
+}
+
 /** Turns the wheel with a drag across the stage, so what was pressed stays under
- *  the hand; a quick let-go leaves it coasting. */
-export function startWheelTurn(event: PointerEvent, board: Board, drags: Set<FollowedPress>) {
+ *  the hand; a quick let-go leaves it coasting. The turn begins `slackPx` from
+ *  the press. */
+export function startWheelTurn(event: PointerEvent, board: Board, drags: Set<FollowedPress>, slackPx = 0) {
   const spin = board.spin
   // One hand turns the wheel at a time; a second finger does not start another turn.
   if (!event.isTrusted || event.button !== 0 || spin.dragging) return
@@ -28,8 +39,16 @@ export function startWheelTurn(event: PointerEvent, board: Board, drags: Set<Fol
   spin.velocity = 0
   const turnPerPx = board.turnPerPxAt?.(event.clientX, event.clientY) ?? 0
   let lastX = event.clientX, lastT = event.timeStamp
+  let turning = slackPx === 0
   const press = followPress(event, {
     move(e) {
+      if (!turning) {
+        if (Math.abs(e.clientX - lastX) < slackPx) return
+        turning = true
+        lastX = e.clientX
+        lastT = e.timeStamp
+        return
+      }
       const d = (e.clientX - lastX) * turnPerPx
       spin.angle += d
       const dt = Math.max(1, e.timeStamp - lastT) / 1000

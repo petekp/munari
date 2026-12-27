@@ -378,3 +378,45 @@
   .rn-readout { right: 16px; top: 14px; gap: 10px; font-size: 10px; }
   .rn-readout > :nth-child(n+4) { display: none; }
 }
+
+/* On a phone the note to drag comes first in the thread, because the
+   instruction names it. Its header and checkbox take a finger across 44 px. */
+@media (max-width: 760px), (min-width: 560px) and (max-height: 480px) and (pointer: coarse) {
+  .rn-thread { overflow-y: auto; overscroll-behavior: contain; }
+  .rn-thread > *, .rn-item { flex: none; }
+  .rn-list { display: contents; }
+  .rn-item[data-yours] { order: -1; }
+
+  .rn-note { padding: 0 12px 9px 13px; }
+  .rn-note-head { min-height: 44px; }
+  .rn-grip::before { inset: -18px -12px; }
+  .rn-note-text { margin-top: 0; }
+  .rn-resolve::before { inset: -14px -12px -13px; }
+
+  /* A swipe across a note on the teapot turns the wheel. */
+  .rn-note[data-placed] { touch-action: none; }
+}
+
+/* iOS zooms the page into a field whose text is under 16 px. */
+@media (pointer: coarse) {
+  .rn-note-text:is([placeholder], :focus) { font-size: 16px; line-height: 1.3; }
+}
+
+@media (max-width: 760px) and (max-height: 537px) {
+  .rn-page { grid-template-rows: 50% 50%; }
+}
+
+/* A phone held sideways keeps the thread beside the stage, also under the
+   width that stacks them. The stand fills the stage, so its captions go. */
+@media (min-width: 560px) and (max-height: 480px) and (pointer: coarse) {
+  .rn-page { grid-template: 100% / clamp(272px, 44%, 372px) minmax(0, 1fr); }
+  .rn-stage { grid-area: 1 / 2; }
+  .rn-thread {
+    grid-area: 1 / 1;
+    padding: 20px clamp(20px, 4.7vw, 40px) 24px;
+    gap: 14px;
+    border-top: 0;
+    border-right: 1px solid var(--rn-rule);
+  }
+  .rn-statement, .rn-readout { display: none; }
+}

@@ -22,7 +22,6 @@ export interface NoteSpec {
   initials: string
   time: string
   text: string
-  placeholder?: string
   mention: string
   pinAt: BodyAnchor | null
   delay: number
@@ -41,7 +40,7 @@ export const NOTES: readonly NoteSpec[] = [
   },
   {
     id: 'draft', author: 'You', initials: 'YO', time: 'now',
-    text: '', placeholder: 'Write a note',
+    text: '',
     mention: '@Mara Ilves', pinAt: null, delay: 0,
   },
 ]
@@ -58,9 +57,10 @@ export function bodyReadout(anchor: BodyAnchor): string {
 /** The card of one note. The grip in its header is a button onto the body:
  *  pressing it (Enter, Space or a click) sticks the note, as a drag by the
  *  header does. `canStick` is false while the scene cannot take the note. */
-export function NoteCard({ spec, state, canStick, onText, onResolved, onGrab, onPlace, onFocus }: {
+export function NoteCard({ spec, state, placeholder, canStick, onText, onResolved, onGrab, onPlace, onFocus }: {
   spec: NoteSpec
   state: NoteState
+  placeholder?: string
   canStick: boolean
   onText: (text: string) => void
   onResolved: (resolved: boolean) => void
@@ -96,7 +96,7 @@ export function NoteCard({ spec, state, canStick, onText, onResolved, onGrab, on
         id={textId}
         className="rn-note-text"
         value={state.text}
-        placeholder={spec.placeholder}
+        placeholder={placeholder}
         rows={3}
         spellCheck={false}
         onChange={event => onText(event.target.value)}

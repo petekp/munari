@@ -10,6 +10,7 @@ import { useEffect, useMemo, useRef } from 'react'
 import { useFrame, useThree } from '@react-three/fiber'
 import { useCanvasFrame } from '@petepetrash/munari'
 import * as THREE from 'three'
+import { ClippingGroup } from 'three/webgpu'
 import { BODY, FOOT_PROFILE, KNOB_PROFILE, LID_PROFILE, bodyArcAtHeight, clampAnchor, freeAnchor, onBody, TEAPOT_SCALE, wrappedPoint, type BodyAnchor, type Footprint } from './reviewNotesLaw'
 import { HANDLE_CURVE, HANDLE_RADIUS, hiddenGlaze, SPOUT_CURVE, spoutRadius, taperedTube } from './reviewNotesShape'
 import type { Board } from './reviewNotesBoard'
@@ -225,13 +226,25 @@ function measureReach(swept: readonly { y: number; r: number }[], camera: THREE.
   return { left, right, up, down }
 }
 
+/** Keeps the stand off the thread, which lies left of the stage or below it:
+ *  `left` and `bottom` pass through the camera and those two stage edges. */
+function clipToStage([left, bottom]: readonly THREE.Plane[], camera: THREE.Camera, stage: DOMRect, canvas: DOMRect) {
+  // One world unit is one CSS px at z = 0 (CameraRig).
+  const x = stage.left - canvas.left - canvas.width / 2
+  const y = canvas.height / 2 - (stage.bottom - canvas.top)
+  const distance = camera.position.z
+  left.setFromNormalAndCoplanarPoint(_point.set(distance, 0, x).normalize(), camera.position)
+  bottom.setFromNormalAndCoplanarPoint(_point.set(0, distance, y).normalize(), camera.position)
+}
+
 /** Stands the teapot in the middle of the stage column, tipped toward the
  *  viewer so the lid and the wheel's degree ring read, and scaled down to
- *  fit a stage too small for it. */
+ *  fit a stage too small for it. Under MIN_FIT the stage's edge cuts it. */
 export function Stand({ stageRef, board, children }: { stageRef: React.RefObject<HTMLElement | null>; board: Board; children: React.ReactNode }) {
   const group = useRef<THREE.Group>(null)
   const profile = useRef<{ y: number; r: number }[] | null>(null)
   const reach = useRef<Reach | null>(null)
+  const clip = useMemo(() => Object.assign(new ClippingGroup(), { clippingPlanes: [new THREE.Plane(), new THREE.Plane()] }), [])
   const canvas = useThree(s => s.gl.domElement)
   const camera = useThree(s => s.camera)
   const invalidate = useThree(s => s.invalidate)
@@ -250,6 +263,7 @@ export function Stand({ stageRef, board, children }: { stageRef: React.RefObject
     const swept = profile.current
     if (!swept) return
     const r = stage.getBoundingClientRect(), c = canvas.getBoundingClientRect()
+    clipToStage(clip.clippingPlanes, camera, r, c)
     const cx = r.left + r.width / 2 - c.left - c.width / 2
     const cy = c.height / 2 - (r.top + r.height * 0.6 - c.top)
     _place.set(cx, cy - 40, 0)
@@ -277,7 +291,11 @@ export function Stand({ stageRef, board, children }: { stageRef: React.RefObject
     // The body finder raycasts later in this frame, before the render would update these.
     stand.updateMatrixWorld()
   })
-  return <group ref={group} rotation-x={0.22}>{children}</group>
+  return (
+    <group ref={group} rotation-x={0.22}>
+      <primitive object={clip}>{children}</primitive>
+    </group>
+  )
 }
 
 /** Finds the glazed body under the held note's pointer each frame. A note
