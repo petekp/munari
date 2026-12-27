@@ -75,6 +75,15 @@ describe('the release velocity of a flick', () => {
   })
 })
 
+describe('how long the hand has been down', () => {
+  it('counts from the time of the press, on a first grab and a re-grab', () => {
+    const flight = createHeldFlight('card-1', new DOMRect(100, 100, 240, 150), 150, 120, 1000, VIEWPORT)
+    expect(flight.downAt).toBe(1000)
+    regrabFlight(flight, 0, 0, VIEWPORT, { x: 150, y: 120, at: 2000 })
+    expect(flight.downAt).toBe(2000)
+  })
+})
+
 describe('a floating card taken back into the hand', () => {
   it('reads the hand on the plane the card flies on, however briefly the tap that floated it lifted', () => {
     const flight = createHeldFlight('card-1', new DOMRect(100, 100, 240, 150), 150, 120, 1000, VIEWPORT)

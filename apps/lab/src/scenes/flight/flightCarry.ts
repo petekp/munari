@@ -182,7 +182,6 @@ export function startPlainCarry({ id, event: e, carry, finishCarry, board, place
   const { clientX, clientY, pointerId } = e
   const grabX = clientX - rect.left
   const grabY = clientY - rect.top
-  const downAt = performance.now()
   const distanceFromPress = (ev: PointerEvent) => Math.hypot(ev.clientX - clientX, ev.clientY - clientY)
   let raf = 0
   e.preventDefault()
@@ -209,7 +208,7 @@ export function startPlainCarry({ id, event: e, carry, finishCarry, board, place
     if (finishCarry.current !== finish) return
     const dragged = release && (carry.current?.dragged === true || distanceFromPress(release) >= FLIGHT_TAP_DISTANCE)
     const tapped = release && !dragged && carry.current?.tapArmed === true &&
-      isFlightTap(distanceFromPress(release), performance.now() - downAt)
+      isFlightTap(distanceFromPress(release), e.timeStamp, release)
     if (release && dragged) step(release.clientX, release.clientY, id)
     finishCarry.current = null
     window.removeEventListener('lostpointercapture', onLostCapture, true)

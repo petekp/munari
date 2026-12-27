@@ -33,6 +33,7 @@ export interface GestureFlight<Col extends string = string> {
   mode: 'held' | 'float' | 'home' | 'crumple'
   px: number
   py: number
+  /** When the hand pressed, in event time (`timeStamp`). */
   downAt: number
   downX: number
   downY: number
@@ -153,8 +154,10 @@ export function hasDragged(flight: GestureFlight): boolean {
   return flight.farthest >= FLIGHT_TAP_DISTANCE
 }
 
-export function isFlightTap(distance: number, elapsedMs: number): boolean {
-  return distance < FLIGHT_TAP_DISTANCE && elapsedMs < 320
+// The two events' own times say how long the hand was down. A busy page runs
+// the handlers late, so a clock read in them made a quick tap a hold.
+export function isFlightTap(distance: number, downAt: number, release: Pick<PointerEvent, 'timeStamp'>): boolean {
+  return distance < FLIGHT_TAP_DISTANCE && release.timeStamp - downAt < 320
 }
 
 export function floatFlight(flight: GestureFlight, toLiftPlane: (anchor: Vec3) => void, scrollTop: number): void {
@@ -249,7 +252,7 @@ export function attachFlightGestures<Col extends string, F extends GestureFlight
     // usual slop for "the hand did not mean to move"; 320 ms is long enough
     // that a slow, deliberate pick-up still counts.
     // A hand that went past the slop and came back still dragged.
-    const tap = released && isFlightTap(f.farthest, performance.now() - f.downAt)
+    const tap = released && isFlightTap(f.farthest, f.downAt, e)
     if (tap && !f.floated) {
       floatFlight(f, toLiftPlane, scrollTop())
       onFloat?.(f)

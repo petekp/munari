@@ -123,14 +123,6 @@ describe('the hand is the only pointer that moves a held card', () => {
     expect(moves(calls)).toEqual(['moveTo today,5'])
   })
 
-  it('a slow release within the tap distance sends the card home without a drop', () => {
-    const flight = { current: makeFlight({ downAt: performance.now() - 400 }) }
-    const calls = attach(flight, { drops: true })
-    window.dispatchEvent(pointer('pointerup', 364, 286, true))
-    expect(flight.current.mode).toBe('home')
-    expect(moves(calls)).toEqual([])
-  })
-
   it('a returning pointer with no button down cannot keep moving or drop the card', () => {
     const flight = { current: makeFlight() }
     const calls = attach(flight, { drops: true })

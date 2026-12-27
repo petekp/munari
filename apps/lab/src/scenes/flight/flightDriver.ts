@@ -125,7 +125,7 @@ export function createHeldFlight(
     spin: new Vec3(),
     anchor: new Vec3(),
     anchorScroll: 0,
-    downAt: performance.now(),
+    downAt: timeStamp,
     downX: x,
     downY: y,
     farthest: 0,
@@ -218,7 +218,7 @@ export function resetReleaseSample(f: Flight, press: PressSample | null): void {
 // plate's projected grip sits a fraction of a pixel off the drawn card, which
 // is enough to read a 6 px slide as a tap.
 function startTravel(f: Flight, press: PressSample | null): void {
-  f.downAt = performance.now()
+  f.downAt = press ? press.at : performance.now()
   f.downX = press ? press.x : f.px
   f.downY = press ? press.y : f.py
   f.farthest = 0
