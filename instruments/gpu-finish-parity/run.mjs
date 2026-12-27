@@ -18,12 +18,18 @@ const DPR = 2
 const VIEW_W = 1100
 const VIEW_H = 760
 
+// While /gpu lit the room's diffuse light by a guess, lacquer measured 8.2, charcoal 6.6,
+// velvet 5.9 and the matte cards 16 to 22. They measure 3.7, 0.7, 0.7 and 0.4 to 1.4 (M5, 2026-12-26).
 const PERCEPTUAL_LIMITS = {
-  'lacquer-crimson': 10,
-  'polymer-charcoal': 10,
+  'lacquer-crimson': 6,
+  'polymer-charcoal': 3,
   // Softbox measures 2.73 meanAbsDiff; anisotropic point-light brushed sheen measures 10.34.
   'aluminum-blue': 12,
-  'velvet-midnight': 14,
+  'velvet-midnight': 3,
+  'paper-office': 3,
+  'paper-kraft': 3,
+  'rubber-silicone': 3,
+  'wax-candle': 3,
   'glass-clear': 14,
   'glass-cobalt': 14,
   'glass-frosted': 14,
@@ -191,8 +197,8 @@ try {
     const three = await captureHarness(browser, `${baseUrl}/__parity-three.html?rig=${rig}`)
     const gpu = await captureHarness(browser, `${baseUrl}/__parity-gpu.html?rig=${rig}`)
 
-    assert.equal(three.boxes.length, 7, `Expected 7 Three preset boxes, got ${three.boxes.length}`)
-    assert.equal(gpu.boxes.length, 7, `Expected 7 GPU preset boxes, got ${gpu.boxes.length}`)
+    assert.equal(three.boxes.length, 11, `Expected 11 Three preset boxes, got ${three.boxes.length}`)
+    assert.equal(gpu.boxes.length, 11, `Expected 11 GPU preset boxes, got ${gpu.boxes.length}`)
     for (let i = 0; i < three.boxes.length; i++) {
       const box = three.boxes[i]
       const gBox = gpu.boxes[i]
@@ -224,7 +230,7 @@ try {
 
     const matched = await captureHarness(browser, `${baseUrl}/__parity-three.html?rig=${rig}&pose=page`)
     const placed = await captureHarness(browser, `${baseUrl}/__parity-three.html?rig=${rig}&pose=scene`)
-    assert.equal(matched.boxes.length, 10, `Expected 10 cards matched to the page, got ${matched.boxes.length}`)
+    assert.equal(matched.boxes.length, 14, `Expected 14 cards matched to the page, got ${matched.boxes.length}`)
     assert.deepEqual(placed.boxes, matched.boxes, 'The scene cards must cover the page cards')
     const posePath = path.join(outDir, `pose-${rig}.png`)
     const poseMetrics = (await analyzeAndStitch(helperPage, matched.b64, placed.b64, matched.boxes, [`Matched to the page (${rig})`, `Placed by the scene (${rig})`], posePath)).map(

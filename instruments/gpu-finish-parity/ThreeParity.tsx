@@ -11,6 +11,7 @@ import {
 } from '@petepetrash/munari'
 import {
   GLASS_PRESETS,
+  MATTE_PRESETS,
   OPAQUE_PRESETS,
   PARITY_CSS,
   PARITY_KEY_PARAMS,
@@ -158,6 +159,12 @@ function ThreeParityApp() {
 
         {GLASS_PRESETS.map((preset) => (
           <ParityCard key={preset} canvasId={canvasId} preset={preset} renderOrder={1} onPresentation={markPresentation} />
+        ))}
+      </div>
+
+      <div className="parity-row">
+        {MATTE_PRESETS.map((preset) => (
+          <ParityCard key={preset} canvasId={canvasId} preset={preset} onPresentation={markPresentation} />
         ))}
       </div>
 

@@ -16,7 +16,7 @@
 //
 // Ownership: this module owns the room's shapes and radiance. finishRig.tsx
 // bakes it and disposes it. /gpu works out the same room in its shader
-// (studioEnvSample, packages/cli/src/finishAuthor.ts).
+// (studioEnvSample and studioRoomIrradiance, packages/cli/src/finishAuthor.ts).
 
 import * as THREE from 'three'
 

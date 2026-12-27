@@ -106,6 +106,18 @@ const studioEnvSample = tgpu.fn([d.vec3f, d.f32, d.f32, d.f32], d.f32)((dir, rou
   return env
 })
 
+/**
+ * The light the studio's room gives a matte face toward `n`: its radiance
+ * averaged with cosine weights, which three.js bakes. It is a fit to the room
+ * in packages/react/src/primitives/surface/studioRoom.ts, within 0.022 of the
+ * exact value. `fillPanel` is the share the panel behind the viewer adds.
+ */
+const studioRoomIrradiance = tgpu.fn([d.vec3f, d.f32, d.f32], d.f32)((n, isGrad, ownPanel) => {
+  'use gpu'
+  const fillPanel = std.select(std.mix(d.f32(0.059), d.f32(0.216), isGrad), d.f32(0.0), ownPanel > 0.5)
+  return 0.319 + n.y * (0.246 + 0.139 * n.y) + std.max(n.z, d.f32(0.0)) * fillPanel
+})
+
 const dfgApprox = tgpu.fn([d.f32, d.f32], d.vec2f)((roughness, ndotv) => {
   'use gpu'
   const r = d.vec4f(-1.0, -0.0275, -0.572, 0.022).mul(roughness).add(d.vec4f(1.0, 0.0425, 1.04, -0.04))
@@ -344,10 +356,7 @@ export const evalFinishStudioLighting = tgpu.fn(
     coatPanel = reflectedPanel(panel, roomRay(negV, p.Ncc, p.coatRough), p.mirrorRough.y)
   }
   const radiance = studioEnvSample(reflVec, p.roughness, p.envGrad, ownPanel) * envScale
-  // Without the fill panel, that part of the room is wall.
-  const backPanelIrr = std.select(std.mix(d.f32(0.6), d.f32(1.05), p.envGrad), d.f32(0.22), ownPanel > 0.5)
-  const hemiEst = d.f32(0.22) * 0.56 + backPanelIrr * 0.27 + d.f32(1.2) * 0.17
-  const irradScalar = (hemiEst + p.N.y * 0.14 + std.max(p.N.z, d.f32(0.0)) * 0.08) * envScale
+  const irradScalar = studioRoomIrradiance(p.N, p.envGrad, ownPanel) * envScale
 
   const dfg = dfgApprox(p.roughness, dotNV)
   const ess = dfg.x + dfg.y
@@ -369,7 +378,7 @@ export const evalFinishStudioLighting = tgpu.fn(
   if (maxSheenI > 0.001) {
     const sa = iblSheenBrdf(dotNV, p.sheenRough)
     const ec = 1.0 - maxSheenI * sa
-    indSheen = p.sheenCol.mul(sa * irradScalar * 0.9)
+    indSheen = p.sheenCol.mul(sa * irradScalar)
     indSpec = indSpec.mul(ec)
     indDiff = indDiff.mul(ec)
   }

@@ -11,6 +11,7 @@ import {
 } from '@petepetrash/munari/gpu'
 import {
   GLASS_PRESETS,
+  MATTE_PRESETS,
   OPAQUE_PRESETS,
   PARITY_CSS,
   PARITY_KEY_PARAMS,
@@ -146,6 +147,22 @@ function GpuParityApp() {
         </div>
 
         {GLASS_PRESETS.map((preset) => (
+          <div key={preset} className="parity-slot" data-parity-card={preset}>
+            <Surface
+              canvasId={canvasId}
+              inScene
+              size={[210, 150]}
+              finish={cardFinish(preset)}
+              onPresentationChange={(p) => markPresentation(preset, p)}
+            >
+              <ParityCardDom preset={preset} />
+            </Surface>
+          </div>
+        ))}
+      </div>
+
+      <div className="parity-row">
+        {MATTE_PRESETS.map((preset) => (
           <div key={preset} className="parity-slot" data-parity-card={preset}>
             <Surface
               canvasId={canvasId}

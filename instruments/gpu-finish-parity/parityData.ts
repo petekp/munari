@@ -19,7 +19,15 @@ export const GLASS_PRESETS: readonly FinishPreset[] = [
   'glass-frosted',
 ]
 
-export const PARITY_PRESETS: readonly FinishPreset[] = [...OPAQUE_PRESETS, ...GLASS_PRESETS]
+/** Finishes that show mostly the room's diffuse light, so they catch a room that is lit differently on one renderer. */
+export const MATTE_PRESETS: readonly FinishPreset[] = [
+  'paper-office',
+  'paper-kraft',
+  'rubber-silicone',
+  'wax-candle',
+]
+
+export const PARITY_PRESETS: readonly FinishPreset[] = [...OPAQUE_PRESETS, ...GLASS_PRESETS, ...MATTE_PRESETS]
 
 /** Finishes whose crackle, film and scattering read the card's direction, drawn only to compare poses. */
 export const POSE_PRESETS: readonly FinishPreset[] = [
