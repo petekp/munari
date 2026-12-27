@@ -488,6 +488,25 @@
     max-height: max(200px, 100dvh / 3);
     border-width: 1px 0 0;
     padding-bottom: env(safe-area-inset-bottom);
+    /* The sheet scrolls as one, so Reset and Copy come after the last control
+     * and leave their 83px to the controls. Fixed below the list, they left
+     * 69px of a 664px screen, less than one slider needs. */
+    overflow: hidden auto;
+    overscroll-behavior: contain;
+    scroll-padding-top: 48px;
+  }
+
+  .tweak-panel-header {
+    position: sticky;
+    top: 0;
+    /* Above a slider's heading, which stands at 2. */
+    z-index: 3;
+    background: var(--m-paper);
+  }
+
+  .tweak-panel-body {
+    flex: none;
+    overflow: visible;
   }
 
   .tweak-panel--bottom-right.tweak-opener {
