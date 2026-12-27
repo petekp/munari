@@ -28,6 +28,7 @@ import {
   finishGrainPoint,
   finishGrainSlope,
   finishNeutralToneMap,
+  finishPanelRoughness,
   finishSmoothFrame,
   finishWorldNormal,
   ltcMatrixFromSample,
@@ -92,6 +93,7 @@ const fragment = tgpu.fragmentFn({
   const baseRoughInput = std.select(rawRough, std.mix(rawRough, d.f32(0.5), cap.a), isLitText)
   const rBase = finishFilteredRoughness(baseRoughInput, nBase)
   const rCoat = finishFilteredRoughness(std.clamp(u.coat.y, d.f32(0.045), d.f32(1.0)), nCoat)
+  const mirrorRough = finishPanelRoughness(frame.panel, baseRoughInput, nBase, u.coat.y, nCoat)
 
   const V = std.normalize(d.vec3f(0.0, 0.0, frame.camera.x).sub(input.worldPos))
   const uvB = ltcUv(nBase, V, rBase)
@@ -138,6 +140,7 @@ const fragment = tgpu.fragmentFn({
     metalness,
     coatAmt: u.coat.x,
     coatRough: rCoat,
+    mirrorRough,
     sheenCol: u.sheenColor.rgb.mul(u.sheenColor.w),
     sheenRough: std.clamp(u.sheenTrans.x, d.f32(0.05), d.f32(1.0)),
     anisoT,
@@ -161,6 +164,7 @@ const fragment = tgpu.fragmentFn({
     frame.rimDir,
     frame.keyColor,
     frame.rimColor,
+    frame.panel,
     worldOut,
     ltcMatrixFromSample(t1B),
     t2B,

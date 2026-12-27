@@ -4,9 +4,10 @@
 // The law: a finish's values are written before every draw, so changing an
 // amount, a color or the light is a uniform write that redraws on the next
 // frame. Only a change of layers (finishUniforms.ts FinishLayers, which
-// include the side and the environment kind), of the canvas key's kind or
-// of the mesh's `transparent`, builds a new material, and a material's
-// pipeline never changes after it is made. So one finish change is one
+// include the side and the environment kind), of the canvas key's kind, of
+// whether the canvas has a reflected panel or of the mesh's `transparent`,
+// builds a new material, and a material's pipeline never changes after it is
+// made. So one finish change is one
 // pipeline change on the mesh, and SurfaceCanvas keeps drawing the material
 // before it until the new one is built (decisions.md #81). A new material
 // waits for its layers' code, the rig's bake of its environment and, for a
@@ -29,7 +30,7 @@ import { texture as textureNode, uv } from 'three/tsl'
 import { surfaceRadiusMask } from '../../lib/surfaceRadius'
 import { useLatest } from '../useLatest'
 import { useFinishLayerCode, type FinishLayerCode } from './finishLayerCode'
-import { useFinishRigState, type FinishRig } from './finishRig'
+import { useFinishRigState, type FinishRig, type Reflection } from './finishRig'
 import { createFinishMaterial, type FinishShadingInputs } from './finishNodes'
 import { canBend, refreshFinishNormals } from './finishNormals'
 import { createFinishUniforms, finishLayersOf, sameFinishLayers, writeFinish, type FinishLayers, type FinishUniforms } from './finishUniforms'
@@ -65,19 +66,25 @@ interface ShownLayers {
 
 const sideOf = (layers: FinishLayers) => (layers.side === 'double' ? THREE.DoubleSide : THREE.FrontSide)
 
+// What a finish reflects without a rig: no room and no panel.
+const UNLIT: Reflection = { environment: null, panel: null }
+
 /**
- * The environment `shown` reflects, and whether the rig has yet to bake it.
- * A material is built only with its environment, so one built while the rig
- * loads, after a lighting change or after a rebake waits, held, for the bake.
+ * The room and panel `shown` is built with, null while the rig has no room
+ * baked for it: the material waits, held. While a panel or its room is prepared
+ * this stays the last one, and so does the material: waiting for them left
+ * every card blank for a frame (screencast, m2, 2026-12-26).
  */
-interface ShownEnvironment {
-  readonly environment: THREE.Texture | null
-  readonly pending: boolean
+function shownReflection(rig: FinishRig | null, shown: ShownLayers | null): Reflection | null {
+  return rig && shown ? rig.reflection(shown.layers.environment) : UNLIT
 }
 
-function shownEnvironment(rig: FinishRig | null, shown: ShownLayers | null): ShownEnvironment {
-  if (!rig || !shown) return { environment: null, pending: false }
-  return { environment: rig.environment(shown.layers.environment), pending: !rig.ready(shown.layers.environment) }
+/** The layers to draw now: `next` once its code is in and `ready`, and the ones drawn before it until then. */
+function layersToShow(previous: ShownLayers | null, next: FinishLayers | null, code: ReturnType<typeof useFinishLayerCode>, ready: boolean): ShownLayers | null {
+  if (next === null) return null
+  const unchanged = previous !== null && sameFinishLayers(previous.layers, next)
+  if (unchanged || !ready || code === null || code === 'unavailable') return previous
+  return { layers: next, code }
 }
 
 /** The finish material, null until it can draw; `failed` once code it needs could not load. */
@@ -130,24 +137,22 @@ export function useFinishMaterial(sources: FinishSources, inputs: SurfaceFinishM
   // until then the one it has keeps drawing, with the new values written
   // into it.
   const [previous, setShown] = useState<ShownLayers | null>(null)
-  const layersHeld = previous !== null && nextLayers !== null && sameFinishLayers(previous.layers, nextLayers)
-  let shown = previous
-  if (nextLayers === null) shown = null
-  else if (!layersHeld && ready && nextCode !== null && nextCode !== 'unavailable') shown = { layers: nextLayers, code: nextCode }
+  const shown = layersToShow(previous, nextLayers, nextCode, ready && !loading)
   if (shown !== previous) setShown(shown)
   const layersPending = nextLayers !== null && shown === null
   const failed = layersPending && nextCode === 'unavailable'
-  const { environment, pending: environmentPending } = shownEnvironment(rig, shown)
+  const reflection = shownReflection(rig, shown)
   const { normal, bodyColor } = inputs
   const material = useMemo(() => {
-    if (!shown || loading || environmentPending) return null
+    if (!shown || loading || !reflection) return null
     const built = createFinishMaterial(
       { capture: captureNode, size: slot.size, radii: slot.radii, cornerMask: surfaceRadiusMask(uv(), slot.size, slot.radii).max(slot.carried.mul(captureNode.sample(uv()).a)), uniforms, normal, bodyColor },
       shown.layers,
       shown.code,
     )
     if (rig) built.lightsNode = rig.lightsNode(keyKind)
-    built.envMap = environment
+    built.reflectedPanel = reflection.panel
+    built.envMap = reflection.environment
     built.side = sideOf(shown.layers)
     // finishBlends (surfaceFinish.ts), read from the layers this material builds.
     const blends = slot.transparent || shown.layers.transmission
@@ -155,10 +160,10 @@ export function useFinishMaterial(sources: FinishSources, inputs: SurfaceFinishM
     built.depthWrite = !blends
     if (shown.layers.transmission) markReadsBackdrop(built)
     return built
-  }, [captureNode, slot.size, slot.radii, slot.carried, slot.transparent, uniforms, shown, normal, bodyColor, rig, keyKind, loading, environment, environmentPending])
+  }, [captureNode, slot.size, slot.radii, slot.carried, slot.transparent, uniforms, shown, normal, bodyColor, rig, keyKind, loading, reflection])
   useLayoutEffect(() => () => material?.dispose(), [material])
 
-  const holds = (values !== null && (loading || environmentPending)) || layersPending
+  const holds = (values !== null && (loading || !reflection)) || layersPending
   const { hold } = slot
   useLayoutEffect(() => (holds ? hold() : undefined), [holds, hold])
 

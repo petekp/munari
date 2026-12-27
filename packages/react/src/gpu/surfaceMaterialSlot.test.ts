@@ -32,7 +32,7 @@ function surface() {
   const owner = createSurfaceGpuState<number>()
   const renderer = stubRenderer().renderer
   function select(factory: GpuMaterialFactory, uniforms?: number): SurfaceMaterialSlot {
-    selectSurfaceMaterial({ owner, renderer, factory, finish: undefined, finishMod: null, uniforms, invalidate() {} })
+    selectSurfaceMaterial({ owner, renderer, factory, finish: undefined, finishMod: null, hasPanel: false, uniforms, invalidate() {} })
     if (!owner.materialSlot) throw new Error('Missing material selection')
     return owner.materialSlot
   }

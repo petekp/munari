@@ -235,6 +235,41 @@ in degrees above the page, 15 by default. Colors are sRGB hex strings, and `rim:
 turns the rim off. To change the key's color without a React render, call
 `keyLight.set({ color: '#ffd9a0' })` on a light from `createSurfaceLight()`.
 
+## Reflect a bright panel
+
+`panel` gives glossy finishes a bright rectangle to reflect, like a window beside a lacquered
+table. A lacquer shows it sharply. A satin or brushed finish shows a broad glow.
+
+```tsx
+<SurfaceCanvas
+  lighting={{
+    panel: { direction: 90, elevation: 75, width: 6, height: 50, softness: 0.5, brightness: 1, color: '#ffffff' },
+  }}
+/>
+```
+
+These are the defaults, so `panel: {}` draws the same one. `direction` works as the rim's does.
+`elevation` runs from 0 to 90, which is straight behind the viewer. The nearer it is to 90, the
+nearer a flat card shows the panel to the middle of the canvas. `width` and `height` are degrees as
+seen from the card, and `softness` runs from 0, a crisp edge, to 1.
+
+To place the panel by a point on the page, give it a light instead of a direction. A flat card then
+shows the panel at that light's position:
+
+```tsx
+const windowLight = createSurfaceLight({ follow: 'pointer' })
+
+<SurfaceCanvas lighting={{ panel: { at: windowLight } }} />
+```
+
+Sizes and places are angles, so they depend on the canvas's camera. The two entries start with different
+ones: give the three.js canvas `camera={{ fov: 42 }}` to see the panel as `/gpu` shows it by default.
+
+Without `panel`, finishes reflect a gray panel that Munari puts behind the viewer. Yours takes its
+place on that canvas, so a black lacquer is black around the window. Matte cards such as paper get
+slightly darker, because the gray panel also lit them. Text under a bright panel is hard to
+read, so keep the panel off the words or lower its `brightness`.
+
 ## Light a Surface's edge
 
 `edgeLight` gives a Surface a bright line on its rounded outline and a soft glow

@@ -13,6 +13,7 @@
 import { chromeEquals, measureSurfaceChrome } from '@munari/core'
 import { storeUploadsMips, syncUploadIfNeeded, uploadNewPaint } from './surfaceDom'
 import { usesUnlitSurfaceShader } from './manifest'
+import { panelOf } from './gpuGeometry'
 import type { SurfaceRuntime } from './surfaceRuntimeTypes'
 import { edgeLightSettled } from './surfaceEdgeLight'
 import { awaitsCapture, dropPadHold, landPadHold, landPadShrink } from './surfacePadHold'
@@ -98,6 +99,7 @@ export function uploadSurfaceCapture<T>(tick: SurfaceTick<T>): SurfaceCaptureSte
   const { surface } = tick
   const { tex, materialSlot } = surface.gpu
   const { drawInScene, resolution, chromeEl } = surface.props
+  materialSlot?.finish?.setPanel(panelOf(tick.lighting) !== undefined)
   if (!tex || !surface.gpu.geo || (drawInScene && !materialSlot)) return null
   const presentation = drawInScene && materialSlot ? materialForCapture(tick, tex, materialSlot) : null
   if (!presentation) {

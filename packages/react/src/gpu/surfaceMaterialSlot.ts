@@ -40,6 +40,8 @@ interface MaterialSelection<T> {
   readonly renderer: GpuRenderer
   readonly finish: SurfaceFinish | undefined
   readonly finishMod: FinishModule | null
+  /** Whether the canvas has a panel when a finish is first built. The upload keeps a built one in step. */
+  readonly hasPanel: boolean
   readonly factory: GpuMaterialFactory | undefined
   readonly manifestFormat?: MaterialView['format']
   readonly uniforms: T | undefined
@@ -79,6 +81,7 @@ function createLoadingFinish(initial: SurfaceFinish): GpuFinishHandle {
     get body() { return body },
     get needsBackdrop() { return needsBackdrop },
     updateFinish,
+    setPanel() {},
     isReady: () => false,
     isPending: () => true,
     unavailable: () => false,
@@ -94,10 +97,10 @@ function createLoadingFinish(initial: SurfaceFinish): GpuFinishHandle {
   return handle
 }
 
-function createSelection<T>({ renderer, finish, finishMod, factory, manifestFormat, invalidate }: MaterialSelection<T>): SurfaceMaterialSlot {
+function createSelection<T>({ renderer, finish, finishMod, hasPanel, factory, manifestFormat, invalidate }: MaterialSelection<T>): SurfaceMaterialSlot {
   if (finish) {
     if (!finishMod) return retainSurfaceView({ material: createLoadingFinish(finish), kind: 'finish', format: 'rgba8unorm' }, 'loading-finish')
-    const material = finishMod.createGpuFinishMaterial(renderer, finish, invalidate)
+    const material = finishMod.createGpuFinishMaterial(renderer, finish, hasPanel, invalidate)
     return retainSurfaceView({ material, kind: 'finish', format: 'rgba8unorm' }, 'finish')
   }
   const material = factory ? factory.create(renderer) : createManifestMaterial(renderer, unlitSurfaceManifest)

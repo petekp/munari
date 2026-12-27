@@ -44,7 +44,7 @@ it.each(['complete', 'fail'] as const)('ignores the first build of the same fini
   const front = { side: 'front', color: null } as const
   const pageLook = { image: 'linear-gradient(#fff, #000)', shadow: 'none' }
   const double = { side: 'double', color: '#804030', pageLook } as const
-  const handle = createGpuFinishMaterial(renderer, front)
+  const handle = createGpuFinishMaterial(renderer, front, false)
   const first = await build(0)
   first.complete()
   await handle.ready
@@ -67,9 +67,31 @@ it.each(['complete', 'fail'] as const)('ignores the first build of the same fini
   expect(frees).toEqual([1, 1, 1])
 })
 
+it('draws the finish it has while a pipeline for the canvas\'s new panel builds, and keeps edits made meanwhile when the panel goes', async () => {
+  const { renderer, build } = heldFinishBuilds()
+  const handle = createGpuFinishMaterial(renderer, { color: '#800000' }, false)
+  const first = await build(0)
+  first.complete()
+  await handle.ready
+  handle.setPanel(true)
+  await build(1)
+  expect(handle.isPending?.()).toBe(true)
+  expect(handle.pipelineFor(true)?.label).toBe('0')
+  handle.updateFinish({ color: '#008000' })
+  handle.setPanel(false)
+  expect(handle.isPending?.()).toBe(false)
+  expect(handle.pipelineFor(true)?.label).toBe('0')
+  expect(handle.body.color).toBe('#008000')
+  handle.setPanel(true)
+  const lit = await build(2)
+  lit.complete()
+  await vi.waitFor(() => expect(handle.pipelineFor(true)?.label).toBe('2'))
+  handle.dispose()
+})
+
 it('fulfills first readiness when the selected finish draws, even if its first request is still pending', async () => {
   const { renderer, build, frees } = heldFinishBuilds()
-  const handle = createGpuFinishMaterial(renderer, { side: 'front' })
+  const handle = createGpuFinishMaterial(renderer, { side: 'front' }, false)
   const obsolete = await build(0)
   handle.updateFinish({ side: 'double' })
   const latest = await build(1)
@@ -99,7 +121,7 @@ it('ranks a glass finish in the backdrop pass while its first pipeline builds', 
   const { renderer, build } = heldFinishBuilds()
   const opaque = { color: '#800000', roughness: 0.3 }
   const glass = { ...opaque, transmission: { amount: 1, thickness: 12, dispersion: 0 } }
-  const handle = createGpuFinishMaterial(renderer, glass)
+  const handle = createGpuFinishMaterial(renderer, glass, false)
   const glassBuild = await build(0)
   expect(handle.pipelineFor(true)).toBeNull()
   expect(handle.needsBackdrop).toBe(true)
@@ -121,7 +143,7 @@ it('is unavailable while its shader cannot load, and draws once a retry loads it
   const transmissive = lazyModule(async () => finishTransmissiveManifest, 'test')
   const { renderer, build } = heldFinishBuilds()
   const changed = vi.fn()
-  const handle = createGpuFinishMaterial(renderer, { color: '#800000' }, changed, { opaque, layered, transmissive })
+  const handle = createGpuFinishMaterial(renderer, { color: '#800000' }, false, changed, { opaque, layered, transmissive })
   await vi.waitFor(() => expect(handle.unavailable()).toBe(true))
   expect(changed).toHaveBeenCalledTimes(1)
   expect(handle.isPending?.()).toBe(false)

@@ -5,6 +5,8 @@
 // The law: uniform edits pack directly into `@group(1)` with dirty-checking so
 // static frames write zero buffers (`decisions.md #79`); variant switches keep the
 // active pipeline drawing until the replacement finishes compiling asynchronously.
+// A canvas's first panel, or losing it, is such a switch: only a canvas with a
+// panel pays for the panel's code (reflectedPanelAuthor.ts).
 // A shader that could not load leaves the handle `unavailable`, not rejected, and
 // loads again while the handle lives. A shader that does not compile rejects.
 //
@@ -48,6 +50,7 @@ interface FinishVariant {
   readonly key: string
   readonly kind: FinishManifestKind
   readonly doubleSided: boolean
+  readonly hasPanel: boolean
   material: ManifestMaterial<FinishManifestUniforms> | null
 }
 
@@ -55,6 +58,8 @@ export interface GpuFinishHandle extends GpuMaterial {
   /** The body the displayed variant paints, which trails the requested finish until that variant is ready. */
   readonly body: SurfaceBody
   readonly updateFinish: (finish: SurfaceFinish) => void
+  /** Build for a canvas with a panel of its own, or without one. */
+  readonly setPanel: (hasPanel: boolean) => void
   /** Whether the requested variant's shader failed to load and a retry has yet to load it. */
   readonly unavailable: () => boolean
 }
@@ -150,6 +155,7 @@ const FINISH_MANIFESTS = {
 export function createGpuFinishMaterial(
   renderer: GpuRenderer,
   initialFinish: SurfaceFinish,
+  initialPanel: boolean,
   onVariantChange?: () => void,
   manifests: Readonly<Record<FinishManifestKind, LazyModule<FinishManifest>>> = FINISH_MANIFESTS,
 ): GpuFinishHandle {
@@ -159,6 +165,8 @@ export function createGpuFinishMaterial(
   let activeKey = ''
   const initial = resolveFinish(initialFinish)
   let requestedKind = selectFinishManifestKind(initial)
+  let requestedDouble = initial.side === 'double'
+  let hasPanel = initialPanel
   let requestedBody = finishBody(initial)
   let body = requestedBody
   let latestUniforms = packFinishUniforms(initial)
@@ -180,7 +188,11 @@ export function createGpuFinishMaterial(
   const compileVariant = async (request: FinishVariant, base: FinishManifest): Promise<void> => {
     let next: ManifestMaterial<FinishManifestUniforms>
     try {
-      next = createManifestMaterial(renderer, { ...base, cullMode: request.doubleSided ? 'none' : 'back' })
+      next = createManifestMaterial(renderer, {
+        ...base,
+        cullMode: request.doubleSided ? 'none' : 'back',
+        constants: { finishHasPanel: request.hasPanel ? 1 : 0 },
+      })
       request.material = next
       await next.ready
       if (pending !== request) return
@@ -203,9 +215,10 @@ export function createGpuFinishMaterial(
     onVariantChange?.()
   }
 
-  const startVariant = (kind: FinishManifestKind, doubleSided: boolean, key: string): void => {
+  const startVariant = (key: string): void => {
     cancelPending()
-    const request: FinishVariant = { key, kind, doubleSided, material: null }
+    const kind = requestedKind
+    const request: FinishVariant = { key, kind, doubleSided: requestedDouble, hasPanel, material: null }
     pending = request
     const compileOnceLoaded = (): boolean => {
       const manifest = manifests[kind](loadSettled)
@@ -220,8 +233,22 @@ export function createGpuFinishMaterial(
 
   const unavailable = () => pending !== null && (manifests[pending.kind].failed() || pending.material?.unavailable?.() === true)
 
-  const initDouble = initial.side === 'double'
-  startVariant(requestedKind, initDouble, `${requestedKind}|${String(initDouble)}`)
+  /** Show what was last asked for: at once when the displayed pipeline can, else once the one that can has built. */
+  const showRequested = (): void => {
+    const key = `${requestedKind}|${String(requestedDouble)}|${String(hasPanel)}`
+    if (key !== activeKey) {
+      if (key !== pending?.key) startVariant(key)
+      return
+    }
+    cancelPending()
+    if (active && !uniformsEqual(uploadedUniforms, latestUniforms)) {
+      active.setUniforms(latestUniforms)
+      uploadedUniforms = latestUniforms
+    }
+    body = requestedBody
+  }
+
+  showRequested()
 
   return {
     ready,
@@ -247,23 +274,16 @@ export function createGpuFinishMaterial(
     updateFinish(finish: SurfaceFinish) {
       if (disposed) return
       const nextResolved = resolveFinish(finish)
-      const nextKind = selectFinishManifestKind(nextResolved)
-      requestedKind = nextKind
-      const nextDouble = nextResolved.side === 'double'
-      const nextKey = `${nextKind}|${String(nextDouble)}`
-      const nextUniforms = packFinishUniforms(nextResolved)
-      latestUniforms = nextUniforms
+      requestedKind = selectFinishManifestKind(nextResolved)
+      requestedDouble = nextResolved.side === 'double'
+      latestUniforms = packFinishUniforms(nextResolved)
       requestedBody = finishBody(nextResolved)
-      if (nextKey !== activeKey) {
-        if (nextKey !== pending?.key) startVariant(nextKind, nextDouble, nextKey)
-        return
-      }
-      cancelPending()
-      if (active && !uniformsEqual(uploadedUniforms, nextUniforms)) {
-        active.setUniforms(nextUniforms)
-        uploadedUniforms = nextUniforms
-      }
-      body = requestedBody
+      showRequested()
+    },
+    setPanel(next: boolean) {
+      if (disposed || next === hasPanel) return
+      hasPanel = next
+      showRequested()
     },
     ensureBindGroup: (view, sampler) => active?.ensureBindGroup(view, sampler) ?? null,
     extraBindGroups: () => active?.extraBindGroups?.() ?? [],

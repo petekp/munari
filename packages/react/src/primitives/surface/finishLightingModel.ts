@@ -1,5 +1,6 @@
 // Finish lighting model — three's physical lighting with the direct lights
-// scaled by one uniform, a finish's `lightGain`.
+// scaled by one uniform, a finish's `lightGain`, and the canvas's reflected
+// panel added to the room.
 //
 // The law: a finish can ask for more or less of the key and rim than the
 // studio gives every finish, without a rig of its own. Velvet put most of
@@ -24,6 +25,10 @@
 // highlight. Grain at 90 degrees was off by 13.9 levels (M2, 2026-12-26). The
 // grain's turn is applied to the finished tangents instead.
 //
+// The panel joins the light three gathered from the baked room, before three
+// reflects it, so Fresnel, a metal's tint and a film treat both alike. A
+// canvas without a panel adds no node.
+//
 // Ownership: this module owns the subclass and its uniform. finishNodes
 // scales the key's own sheen and scatter by the same uniform.
 
@@ -33,7 +38,9 @@ import {
   anisotropy,
   anisotropyB,
   anisotropyT,
+  bentNormalView,
   bitangentView,
+  clearcoatNormalView,
   clearcoatRoughness,
   cross,
   dot,
@@ -47,6 +54,8 @@ import {
   uniform,
 } from 'three/tsl'
 
+import type { FinishPanel } from './finishPanel'
+
 type DirectInput = Parameters<PhysicalLightingModel['direct']>[0]
 type DirectRectAreaInput = Parameters<PhysicalLightingModel['directRectArea']>[0]
 
@@ -56,10 +65,11 @@ function gained(lightColor: Node, gain: Node<'float'>): Node<'vec3'> {
   return (lightColor as Node<'vec3'>).mul(gain)
 }
 
-class GainedLightingModel extends PhysicalLightingModel {
+class FinishLightingModel extends PhysicalLightingModel {
   readonly #gain: Node<'float'>
+  readonly #panel: FinishPanel | null
 
-  constructor(gain: Node<'float'>, material: MeshPhysicalNodeMaterial) {
+  constructor(gain: Node<'float'>, panel: FinishPanel | null, material: MeshPhysicalNodeMaterial) {
     super(
       material.useClearcoat,
       material.useSheen,
@@ -70,6 +80,7 @@ class GainedLightingModel extends PhysicalLightingModel {
       material.useRetroreflection,
     )
     this.#gain = gain
+    this.#panel = panel
   }
 
   override direct(input: DirectInput, builder: NodeBuilder): void {
@@ -78,6 +89,21 @@ class GainedLightingModel extends PhysicalLightingModel {
 
   override directRectArea(input: DirectRectAreaInput, builder: NodeBuilder): void {
     super.directRectArea({ ...input, lightColor: gained(input.lightColor, this.#gain) }, builder)
+  }
+
+  override indirect(builder: NodeBuilder): void {
+    if (this.#panel) {
+      // SAFETY: LightingContextNode makes `radiance` a vec3 variable before the
+      // lights run; three types the builder's context as unknown.
+      const { radiance } = builder.context as { radiance: Node<'vec3'> }
+      // SAFETY: a normal is a vec3; three's types leave this one untyped.
+      const normal = this.anisotropy ? (bentNormalView as Node<'vec3'>) : normalView
+      radiance.addAssign(this.#panel.reflected(normal, roughness))
+      // SAFETY: `start` makes this a vec3 variable when the material has a coat.
+      const coat = this.clearcoatRadiance as Node<'vec3'> | null
+      coat?.addAssign(this.#panel.reflected(clearcoatNormalView, clearcoatRoughness))
+    }
+    super.indirect(builder)
   }
 }
 
@@ -102,13 +128,15 @@ function turnedTangent(tangent: Node<'vec3'>, grain: Node<'vec2'>): Node<'vec3'>
   return tangent.mul(grain.x).sub(cross(normalView, tangent).mul(handedness).mul(grain.y))
 }
 
-/** A MeshPhysicalNodeMaterial whose direct lights are scaled by `lightGain`. */
+/** A MeshPhysicalNodeMaterial whose direct lights are scaled by `lightGain`, and which reflects the canvas's panel. */
 export class FinishPhysicalMaterial extends MeshPhysicalNodeMaterial {
   readonly lightGain: UniformNode<'float', number> = uniform(1)
   /** 1 while the mesh is bent, 0 while it is flat; null on a mesh that cannot bend. Set before the first compile. */
   bent: Node<'float'> | null = null
   /** (cos, sin) of the turn of the stretched highlight, clockwise; null where the finish gives no angle. Set before the first compile. */
   grain: Node<'vec2'> | null = null
+  /** Set before the first compile; null reflects no panel. */
+  reflectedPanel: FinishPanel | null = null
 
   override setupVariants(builder: NodeBuilder): void {
     super.setupVariants(builder)
@@ -124,6 +152,13 @@ export class FinishPhysicalMaterial extends MeshPhysicalNodeMaterial {
   }
 
   override setupLightingModel(): PhysicalLightingModel {
-    return new GainedLightingModel(this.lightGain, this)
+    return new FinishLightingModel(this.lightGain, this.reflectedPanel, this)
+  }
+
+  // three keys a compiled shader by the material's nodes, and the panel is
+  // not one of them.
+  override customProgramCacheKey(): string {
+    const key = super.customProgramCacheKey()
+    return this.reflectedPanel ? `${key}-panel` : key
   }
 }

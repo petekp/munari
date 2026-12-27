@@ -8,12 +8,13 @@
 //
 // Ownership: `@petepetrash/munari/gpu`.
 
-import { cameraDistance } from '@munari/core'
+import { cameraDistance, lazyModule } from '@munari/core'
 import { layoutScale } from '../lib/layoutScale'
+import type { SurfaceLighting } from '../primitives/surface/surfaceLight'
 import { mat4FromPositionEulerScale, mat4Invert, mat4Multiply, mat4PerspectiveZeroToOne } from './math'
 import { computeScrollWindow, type CanvasScrollState } from './scrollWindow'
 import { hostInternals, type GpuHost, type RegisteredSurface, type SurfaceFrame } from './host'
-import { FRAME_KEY_BRIGHTNESS, resolveFrameContext } from './gpuGeometry'
+import { FRAME_KEY_BRIGHTNESS, panelOf, resolveFrameContext } from './gpuGeometry'
 import { surfaceDrawOrderFor } from './gpuSurfaceHit'
 import { previousMeshesFor } from './previousMesh'
 import { recordPageHolds } from './surfaceLanding'
@@ -26,6 +27,25 @@ export { exclusiveContentRefusal, observeExclusiveContent, requestGpuCrossing } 
 export { clearCapturePointerMirror, registerPointerLifecycleBridge, syncLiftingSnapshot, syncMaterialBody, syncSurfaceDomHold } from './surfaceDomHold'
 export { frameStepMs } from '@munari/core'
 export { clearSurfaceGpuSlots, holdsPaintForChrome, needsSurfaceWorkClaim, observesKeyLight, releaseSurfaceMaterial, startSurfaceSlots, syncSurfaceEdgeLight, syncSurfacePad, twinsUnready, updateSurfaceGeometry, updateSurfaceMaterial, updateSurfaceShadow } from './surfaceSlots'
+
+const panelCode = lazyModule(() => import('./framePanel'), 'the reflected panel code could not load, so finishes reflect the room without lighting.panel.')
+
+// The float in a frame's tail where its panel starts.
+const FRAME_PANEL = 36
+
+/** Settles once the code `lighting` needs has loaded or failed. A canvas draws its first frame after it, so no frame shows the room before its panel. */
+export function lightingReady(lighting: SurfaceLighting): Promise<void> {
+  return new Promise((ready) => {
+    if (!panelOf(lighting) || panelCode(ready)) ready()
+  })
+}
+
+/** Until the panel's code has loaded, the tail keeps the last frame's room. */
+function writeFramePanel(tail: Float32Array<ArrayBuffer>, host: GpuHost): void {
+  const panel = panelOf(host.lighting)
+  if (panel) panelCode(host.invalidate)?.writePanel(tail, FRAME_PANEL, host.viewport, panel)
+  else tail.fill(0, FRAME_PANEL)
+}
 
 export function invalidateForKeyLight(host: GpuHost): void {
   const internal = hostInternals.get(host)
@@ -166,6 +186,7 @@ export function drawSurfaceFrame(
     }
   }
   const uniforms = resolveFrameContext(frame.viewport, host.lighting, frame.elapsedMs, dtMs, frameTail)
+  writeFramePanel(uniforms.tail, host)
   renderer.render(frame.items, uniforms, () => internal?.frameSubmitted())
   drawOrder.commit()
   if (internal) {
@@ -179,7 +200,9 @@ export function drawSurfaceFrame(
     }
     internal.frameShows(shown)
   }
-  return frame.usesViewport || (frame.usesKeyLight && uniforms.tail[FRAME_KEY_BRIGHTNESS] !== 0)
+  // A light stands at a place on the page, so what it lights changes as the canvas moves.
+  const lightOnPage = uniforms.tail[FRAME_KEY_BRIGHTNESS] !== 0 || panelOf(host.lighting)?.at !== undefined
+  return frame.usesViewport || (frame.usesKeyLight && lightOnPage)
 }
 export { clearCaptureHover, enterCaptureHover, installPointerGate, leaveCaptureToPage } from './gpuPointerGate'
 export { advanceAndTickSurface } from './surfaceTick'

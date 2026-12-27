@@ -152,9 +152,10 @@ export function FinishRigProvider({ lighting, children }: { readonly lighting: S
   )
   useEffect(() => () => created?.dispose(), [created])
   if (created && code && lighting !== 'none') created.configure(code.studioLightingOf(lighting))
-  const key = lighting === 'none' || lighting === 'studio' ? undefined : lighting.key
+  const { key, panel } = lighting === 'none' || lighting === 'studio' ? {} : lighting
   const handle = key && isSurfaceLight(key) ? key : null
-  useEffect(() => created?.connect(), [created, handle])
+  const panelHandle = panel?.at
+  useEffect(() => created?.connect(), [created, handle, panelHandle])
   // A new `lighting` value draws a frame under it.
   useEffect(() => {
     created?.apply()

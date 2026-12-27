@@ -164,7 +164,7 @@ export function MaterialFinishesGlass({ onReady }: { readonly onReady?: () => vo
           pointerMode="surfaces"
           frameloop="demand"
           style={{ position: 'fixed', inset: 0, zIndex: 10 }}
-          lighting={lightingOf(false)}
+          lighting={lightingOf(false, 'none')}
           onReady={handleReady}
         />
       )}

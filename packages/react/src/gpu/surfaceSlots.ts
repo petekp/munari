@@ -4,6 +4,7 @@ import { captureWaitOver, crossingDraws, crossingRequest, EMPTY_CHROME, lazyModu
 import type { GpuEngine } from './gpuEngine'
 import type { GpuHost, HostInternal } from './host'
 import { createManifestDriver, usesUnlitSurfaceShader } from './manifest'
+import { panelOf } from './gpuGeometry'
 import type { SurfaceProps } from './surfaceDom'
 import type { FinishModule, ShadowModule } from './surfaceModuleLoaders'
 import type { PlaneGeometryParameters, SurfaceGpuState } from './surfaceResources'
@@ -272,7 +273,7 @@ export function updateSurfaceMaterial<TUniforms>(
   }
   engine.selectSurfaceMaterial({
     renderer, owner: state, finish: props.finish, finishMod: props.finishMod,
-    factory: resolveFactory(state, props), manifestFormat: props.materialProp?.sampleViewFormat,
+    hasPanel: panelOf(host.lighting) !== undefined, factory: resolveFactory(state, props), manifestFormat: props.materialProp?.sampleViewFormat,
     uniforms: props.uniforms, invalidate: changed,
   })
   changed()

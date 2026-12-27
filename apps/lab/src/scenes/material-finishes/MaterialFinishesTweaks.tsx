@@ -18,12 +18,13 @@ import {
   subscribeFinishTuning,
   type FinishId,
   type LightRig,
+  type PanelMode,
   type StudioTuning,
 } from './materialFinishesTuning'
 
 type BaseNumber = 'roughness' | 'metalness' | 'ior' | 'specularIntensity' | 'emissiveIntensity' | 'lightGain'
 type Layer = 'coat' | 'sheen' | 'anisotropy' | 'film' | 'scatter' | 'crackle'
-type StudioColor = 'keyColor' | 'rimColor'
+type StudioColor = 'keyColor' | 'rimColor' | 'panelColor'
 type StudioNumber = Exclude<keyof StudioTuning, 'keyX' | 'keyY' | StudioColor>
 
 interface Knob<Key> {
@@ -98,6 +99,14 @@ const STUDIO_KNOBS: readonly Knob<StudioNumber>[] = [
   { key: 'rimElevation', label: 'rim elevation (deg)', min: 2, max: 60, step: 1 },
   { key: 'environmentIntensity', label: 'environment', min: 0, max: 3, step: 0.05 },
 ]
+const PANEL_KNOBS: readonly Knob<StudioNumber>[] = [
+  { key: 'panelDirection', label: 'direction (deg)', min: 0, max: 360, step: 1 },
+  { key: 'panelElevation', label: 'elevation (deg)', min: 0, max: 90, step: 1 },
+  { key: 'panelWidth', label: 'width (deg)', min: 1, max: 120, step: 1 },
+  { key: 'panelHeight', label: 'height (deg)', min: 1, max: 120, step: 1 },
+  { key: 'panelSoftness', label: 'softness', min: 0, max: 1, step: 0.01 },
+  { key: 'panelBrightness', label: 'brightness', min: 0, max: 3, step: 0.05 },
+]
 
 function layerValue(finish: SurfaceFinish, layer: Layer, key: string): number {
   const values: Readonly<Record<string, number | string>> = finish[layer] ?? LAYER_START[layer]
@@ -117,7 +126,13 @@ function ColorField({ label, value, onChange }: { readonly label: string; readon
   )
 }
 
-export function MaterialFinishesTweaks({ finish, rig }: { readonly finish: FinishId; readonly rig: LightRig }) {
+interface MaterialFinishesTweaksProps {
+  readonly finish: FinishId
+  readonly rig: LightRig
+  readonly panel: PanelMode
+}
+
+export function MaterialFinishesTweaks({ finish, rig, panel }: MaterialFinishesTweaksProps) {
   const [, bump] = useState(0)
   useEffect(() => subscribeFinishTuning(() => bump((n) => n + 1)), [])
   const live = liveFinish()
@@ -138,8 +153,28 @@ export function MaterialFinishesTweaks({ finish, rig }: { readonly finish: Finis
   const edge = live.edge ?? { width: 0, rimColor: null }
   const studioKnobs = rig === 'softbox' ? [...KEY_KNOBS, ...SOFTBOX_KNOBS, ...STUDIO_KNOBS] : [...KEY_KNOBS, ...STUDIO_KNOBS]
 
+  const studioSliders = (knobs: readonly Knob<StudioNumber>[]) => knobs.map((knob) => (
+    <TuningSlider
+      key={knob.key}
+      label={knob.label}
+      min={knob.min}
+      max={knob.max}
+      step={knob.step}
+      value={studio[knob.key]}
+      onValueChange={(value) => setStudioValue(knob.key, value)}
+    />
+  ))
+  // The pointer places a panel that follows it.
+  const panelKnobs = panel === 'pointer' ? PANEL_KNOBS.filter((knob) => knob.key !== 'panelDirection' && knob.key !== 'panelElevation') : PANEL_KNOBS
+
   return (
     <TuningPanel title="finish tweaks" side="right" zIndex={200} onCopy={copyJson}>
+      {panel !== 'none' && (
+        <TuningGroup title="reflected panel" initialState="open">
+          <ColorField label="Panel" value={studio.panelColor} onChange={(color) => setStudioColor('panelColor', color)} />
+          {studioSliders(panelKnobs)}
+        </TuningGroup>
+      )}
       <TuningGroup title="colors" initialState="open">
         <ColorField label="Body" value={live.color ?? '#ffffff'} onChange={(color) => setLiveFinish({ ...live, color })} />
         <ColorField
@@ -212,17 +247,7 @@ export function MaterialFinishesTweaks({ finish, rig }: { readonly finish: Finis
       <TuningGroup title="light and environment" initialState="open">
         <ColorField label="Key light" value={studio.keyColor} onChange={(color) => setStudioColor('keyColor', color)} />
         <ColorField label="Rim light" value={studio.rimColor} onChange={(color) => setStudioColor('rimColor', color)} />
-        {studioKnobs.map((knob) => (
-          <TuningSlider
-            key={knob.key}
-            label={knob.label}
-            min={knob.min}
-            max={knob.max}
-            step={knob.step}
-            value={studio[knob.key]}
-            onValueChange={(value) => setStudioValue(knob.key, value)}
-          />
-        ))}
+        {studioSliders(studioKnobs)}
       </TuningGroup>
     </TuningPanel>
   )

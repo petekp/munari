@@ -78,7 +78,7 @@ export { useSurfaceDevicePixelRatio } from './primitives/surface/surfaceDevicePi
 export type { SurfaceCaptureScale } from './primitives/surface/surfaceCaptureScaleTypes'
 export type { GpuGeometry, GpuMaterial, GpuMaterialFactory, GpuRenderer } from './gpu/webgpu'
 export type { SurfaceDeformPoint } from './primitives/surface/surfaceDeformLaw'
-export { createSurfaceLight, type KeyLight, type LightPosition, type PointerKind, type SurfaceLight, type SurfaceLightOptions, type SurfaceLighting } from './primitives/surface/surfaceLight'
+export { createSurfaceLight, type KeyLight, type LightPosition, type PointerKind, type ReflectedPanel, type SurfaceLight, type SurfaceLightOptions, type SurfaceLighting } from './primitives/surface/surfaceLight'
 export type { FinishValues, SurfaceDetailKind, SurfaceFinish } from './primitives/surface/surfaceFinish'
 export {
   cameraDistance,

@@ -12,7 +12,7 @@
 // Ownership: this module holds the live values and their listeners; the
 // library owns the lights, environments and material.
 
-import { createSurfaceLight, type SurfaceFinish, type SurfaceLighting } from '@petepetrash/munari/gpu'
+import { createSurfaceLight, type ReflectedPanel, type SurfaceFinish, type SurfaceLighting } from '@petepetrash/munari/gpu'
 import { finishes, type FinishPreset } from './recipe/finishes'
 
 export type FinishId = Exclude<FinishPreset, `glass-${string}`>
@@ -78,6 +78,12 @@ export function isLightRig(value: string | null): value is LightRig {
 /** Whether each card tilts toward the pointer. */
 export type CardTilt = 'none' | 'pointer'
 
+/** Which of Munari's bindings draws the page. */
+export type CardRenderer = 'gpu' | 'three'
+
+/** Whether the cards reflect a bright panel, and whether it stands still or follows the pointer. */
+export type PanelMode = 'none' | 'still' | 'pointer'
+
 /** The studio, in SurfaceCanvas lighting units, with the key's position as viewport fractions. */
 export interface StudioTuning {
   keyX: number
@@ -97,6 +103,16 @@ export interface StudioTuning {
   /** Degrees above the page. */
   rimElevation: number
   environmentIntensity: number
+  /** Degrees clockwise from the top of the page, as `rimDirection`. */
+  panelDirection: number
+  /** Degrees above the page. */
+  panelElevation: number
+  /** Degrees across and tall, as seen from the cards. */
+  panelWidth: number
+  panelHeight: number
+  panelSoftness: number
+  panelBrightness: number
+  panelColor: string
 }
 
 // A coat's highlight lands between the key and the camera's axis: at
@@ -119,6 +135,13 @@ const STUDIO_START: Readonly<StudioTuning> = Object.freeze({
   rimDirection: 315,
   rimElevation: 15,
   environmentIntensity: 1,
+  panelDirection: 90,
+  panelElevation: 75,
+  panelWidth: 6,
+  panelHeight: 50,
+  panelSoftness: 0.5,
+  panelBrightness: 1,
+  panelColor: '#ffffff',
 })
 
 export const studio: StudioTuning = { ...STUDIO_START }
@@ -128,6 +151,9 @@ export const keyLight = createSurfaceLight()
 
 /** The key when it follows the pointer. It rests where keyLight stands, which is also where it stays under reduced motion. */
 export const pointerLight = createSurfaceLight({ follow: 'pointer' })
+
+/** Moves the reflected panel with the pointer, whichever light is the key. */
+const panelLight = createSurfaceLight({ follow: 'pointer' })
 
 /** The window's size: the key light is a client-space light and its handle is `position: fixed`, so the studio's fractions are fractions of the window. */
 export function windowSize() {
@@ -179,12 +205,25 @@ export function startStudio(rig: LightRig): void {
 }
 
 /** The canvas's lighting for the studio's current values. */
-export function lightingOf(followsPointer: boolean): SurfaceLighting {
+export function lightingOf(followsPointer: boolean, panel: PanelMode): SurfaceLighting {
   return {
     key: followsPointer ? pointerLight : keyLight,
     rim: { brightness: studio.rimBrightness, color: studio.rimColor, direction: studio.rimDirection, elevation: studio.rimElevation },
     environmentIntensity: studio.environmentIntensity,
+    panel: panelOf(panel),
   }
+}
+
+function panelOf(mode: PanelMode): ReflectedPanel | undefined {
+  if (mode === 'none') return undefined
+  const look = {
+    width: studio.panelWidth,
+    height: studio.panelHeight,
+    softness: studio.panelSoftness,
+    brightness: studio.panelBrightness,
+    color: studio.panelColor,
+  }
+  return mode === 'pointer' ? { ...look, at: panelLight } : { ...look, direction: studio.panelDirection, elevation: studio.panelElevation }
 }
 
 type Listener = () => void

@@ -19,6 +19,7 @@ import {
   KEY_HEIGHT_PX,
   KEY_REST_Y,
   isSurfaceLight,
+  type ReflectedPanel,
   type SurfaceLighting,
 } from '../primitives/surface/surfaceLight'
 import { FRAME_UNIFORM_BYTES, FRAME_UNIFORMS_WGSL } from './surfaceDrawState'
@@ -37,6 +38,11 @@ export interface GpuFrameContext {
   readonly viewportH: number
   /** The frame's floats from `camera` to its end. The ring writes the per-draw ones over it. */
   readonly tail: Float32Array<ArrayBuffer>
+}
+
+/** The panel a canvas's finishes reflect, when it has one. */
+export function panelOf(lighting: SurfaceLighting): ReflectedPanel | undefined {
+  return lighting === 'studio' || lighting === 'none' ? undefined : lighting.panel
 }
 
 function readLightingValues(

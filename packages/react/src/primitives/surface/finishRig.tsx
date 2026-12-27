@@ -18,18 +18,12 @@
 // lights at the same values; a finish on a mesh at another depth moves them
 // for every finish drawn after it in that frame (unmeasured).
 //
-// A card facing the camera reflects what is behind the viewer, in a cone
-// set by the perspective: at 1440×900 the mirror directions span about ±9°
-// in elevation and ±29° in azimuth. The studio environment is one tone on
-// every wall, with a broad panel overhead and a fill panel behind the viewer
-// covering that cone; the gradient kind brightens that fill toward its top.
-// It has no narrow strips: a rounded edge turns its normal about 10° per CSS
-// px, so a 9° strip reflected as a band under one device pixel wide and
-// aliased (m2 probe, 2026-11-25).
-//
 // The costs a finish pays before its first frame live here: one environment
 // bake per environment kind the canvas uses, after the renderer initializes, and
 // for a softbox key, the LTC tables (softboxTables.ts), loaded on first use.
+// A panel (finishPanel.ts) loads its code on first use, and its canvas bakes
+// the room without the fill panel. Finishes keep the room and panel they have
+// until both have landed, then change to them in one build.
 //
 // Ownership: this module owns the light objects, the environment bakes and
 // their placement. It loads with the finish code, and finishLoader.tsx gives
@@ -41,13 +35,15 @@ import * as THREE from 'three'
 import { RectAreaLightNode, WebGPURenderer, type LightsNode } from 'three/webgpu'
 import { lights as lightsNodeOf } from 'three/tsl'
 
+import { keepLoading, lazyModule } from '@munari/core'
 import { isDevelopmentRuntime } from '../../lib/developmentRuntime'
 import { hexToLinearRgb } from '../../lib/linearColor'
 import type { KeySheenUniforms } from './finishKeyLight'
-import type { FinishValues } from './surfaceFinish'
+import type { FinishPanel } from './finishPanel'
 import { keyOf, placeKeyLight } from './keyLightPlacement'
 import { resolveRim, type ResolvedRim } from './rimLight'
-import { attachSurfaceLight, isSurfaceLight, KEY_COLOR, KEY_HEIGHT_PX, type KeyLight, type SurfaceLight, type SurfaceLighting } from './surfaceLight'
+import { attachSurfaceLight, isSurfaceLight, KEY_COLOR, KEY_HEIGHT_PX, type KeyLight, type ReflectedPanel, type SurfaceLight, type SurfaceLighting } from './surfaceLight'
+import { disposeScene, studioScene, type EnvironmentKind, type StudioRoom } from './studioRoom'
 import type { SurfaceRenderFrame } from './surfaceFrame'
 import type { BakedEnvironment, bakeEnvironment } from '../environment/bakeEnvironment'
 
@@ -63,70 +59,9 @@ const STUDIO_ENVIRONMENT = 1.35
 // 0.02 reflects. By eye, unmeasured.
 const STUDIO_BLUR = 0.01
 
-// Linear radiance. The walls set the fill under the key; the panels are
-// what glossy and metal cards reflect. The behind-viewer fill is a trade:
-// brighter keeps dark ink legible on aluminum, darker keeps lacquer deep.
-// By eye, unmeasured.
-const WALL = 0.22
-const OVERHEAD = 1.2
-const BEHIND = 0.6
-// The gradient fill runs from FLOOR to SKY across the cards' mirror cone,
-// ±9° in elevation, which at the panel's 7 units is about ±1.1 units. A
-// coat reflects 4% of it, so the sky has to be several times the even fill
-// for the falloff to show on a dark lacquer. By eye, unmeasured.
-const GRADIENT_FLOOR = 0.12
-const GRADIENT_SKY = 2.6
-const GRADIENT_SPAN = 1.2
-
-export type EnvironmentKind = FinishValues['environment']
 export type KeyKind = 'point' | 'softbox'
 
-// ── environment ────────────────────────────────────────────────────────
-
-function panel(radiance: number, width: number, height: number, position: readonly [number, number, number]): THREE.Mesh {
-  const material = new THREE.MeshBasicMaterial({ side: THREE.DoubleSide })
-  material.color.setScalar(radiance)
-  const mesh = new THREE.Mesh(new THREE.PlaneGeometry(width, height), material)
-  mesh.position.set(...position)
-  mesh.lookAt(0, 0, 0)
-  return mesh
-}
-
-function gradientPanel(): THREE.Mesh {
-  const geometry = new THREE.PlaneGeometry(10, 4, 1, 24)
-  const position = geometry.getAttribute('position')
-  const colors = new Float32Array(position.count * 3)
-  for (let index = 0; index < position.count; index++) {
-    const t = THREE.MathUtils.smoothstep(position.getY(index), -GRADIENT_SPAN, GRADIENT_SPAN)
-    colors.fill(THREE.MathUtils.lerp(GRADIENT_FLOOR, GRADIENT_SKY, t), index * 3, index * 3 + 3)
-  }
-  geometry.setAttribute('color', new THREE.BufferAttribute(colors, 3))
-  const mesh = new THREE.Mesh(geometry, new THREE.MeshBasicMaterial({ side: THREE.DoubleSide, vertexColors: true }))
-  mesh.position.set(0, 0, 7)
-  mesh.lookAt(0, 0, 0)
-  return mesh
-}
-
-/** The studio as a scene to bake. World +z is toward the viewer, where SurfaceCanvas's camera looks from. */
-function studioScene(kind: EnvironmentKind): THREE.Scene {
-  const scene = new THREE.Scene()
-  const wallMaterial = new THREE.MeshBasicMaterial({ side: THREE.BackSide })
-  wallMaterial.color.setScalar(WALL)
-  scene.add(new THREE.Mesh(new THREE.BoxGeometry(16, 12, 16), wallMaterial))
-  // Overhead, a broad panel for the cards' top edges and the fill.
-  scene.add(panel(OVERHEAD, 10, 10, [0, 5.9, 0]))
-  // Behind the viewer, ±35° by ±16° around the view axis.
-  scene.add(kind === 'gradient' ? gradientPanel() : panel(BEHIND, 10, 4, [0, 0, 7]))
-  return scene
-}
-
-function disposeScene(scene: THREE.Scene): void {
-  scene.traverse((object) => {
-    if (!(object instanceof THREE.Mesh)) return
-    object.geometry.dispose()
-    if (object.material instanceof THREE.Material) object.material.dispose()
-  })
-}
+// ── code loaded on demand ─────────────────────────────────────────────
 
 // three's RectAreaLight needs its LTC tables, 2 × 64² half-float texels
 // (softboxTables.ts), before a softbox key compiles. Loaded once per page, on
@@ -146,6 +81,11 @@ function loadLtc(): Promise<void> {
   return ltcLoad
 }
 
+const panelCode = lazyModule(
+  () => import('./finishPanel'),
+  'the code for `lighting.panel` could not load, so finishes draw without the panel.',
+)
+
 // The key and rim stand in CSS px above the page, which needs a perspective
 // camera to place them; under any other camera only the environment lights
 // a finish.
@@ -161,12 +101,13 @@ function warnUnlitCamera(): void {
 interface StudioLighting {
   readonly key: SurfaceLight | KeyLight
   readonly rim: ResolvedRim
+  readonly panel: ReflectedPanel | null
   readonly environmentIntensity: number
 }
 
 export function studioLightingOf(lighting: Exclude<SurfaceLighting, 'none'>): StudioLighting {
-  const { key = {}, environmentIntensity = 1 } = lighting === 'studio' ? {} : lighting
-  return { key, rim: resolveRim(lighting), environmentIntensity }
+  const { key = {}, panel = null, environmentIntensity = 1 } = lighting === 'studio' ? {} : lighting
+  return { key, rim: resolveRim(lighting), panel, environmentIntensity }
 }
 
 const _below = new THREE.Vector3()
@@ -185,20 +126,27 @@ function softboxLuminance(power: number, width: number, height: number, distance
   return power / (Math.PI * 4 * cornerFormFactor)
 }
 
+/** The room and panel a finish is built with. Its identity changes only when a finish must be rebuilt. */
+export interface Reflection {
+  /** Null when the bake failed. */
+  readonly environment: THREE.Texture | null
+  readonly panel: FinishPanel | null
+}
+
 /** What a finish material reads from its canvas's rig. */
 export interface FinishRig {
   /** The key's kind now; a change rebuilds every finish on the canvas. */
   keyKind(): KeyKind
   /** The lights a finish material on this canvas is lit by. */
   lightsNode(kind: KeyKind): LightsNode
-  /** The baked environment, or null until it is. */
-  environment(kind: EnvironmentKind): THREE.Texture | null
+  /** What a finish of this environment reflects: null until its first room lands, and unchanged while a later one is prepared. */
+  reflection(environment: EnvironmentKind): Reflection | null
   environmentIntensity(): number
-  /** Start the bake this finish needs, and the softbox tables when the key is one. */
+  /** Start the bake this finish needs, the softbox tables when the key is one, and the panel's code when there is one. */
   prepare(environment: EnvironmentKind): void
-  /** Whether a finish reflecting `environment` can compile under the current key. */
+  /** Whether a card's first finish, reflecting `environment`, can compile with everything the current lighting needs. */
   ready(environment: EnvironmentKind): boolean
-  /** Called when a bake or load lands or the key's kind changes. */
+  /** Called when a bake or load lands, the key's kind changes, or the panel comes or goes. */
   subscribe(listener: () => void): () => void
   /** Place the lights over `frame`'s mesh and write the key's own uniforms for its sheen and scatter. */
   place(frame: SurfaceRenderFrame, key: KeySheenUniforms): void
@@ -215,8 +163,11 @@ export function createFinishRig(renderer: WebGPURenderer, invalidate: () => void
     softbox: lightsNodeOf([softbox, rim]),
   } satisfies Record<KeyKind, LightsNode>
   // Null after a bake that failed: the finish draws without an environment.
-  const environments = new Map<EnvironmentKind, THREE.Texture | null>()
-  const bakes = new Map<EnvironmentKind, BakedEnvironment | null>()
+  const environments = new Map<StudioRoom, THREE.Texture | null>()
+  const bakes = new Map<StudioRoom, BakedEnvironment | null>()
+  const reflections = new Map<EnvironmentKind, Reflection>()
+  // The environments the canvas's finishes have asked for.
+  const used = new Set<EnvironmentKind>()
   const listeners = new Set<() => void>()
   // Aborted and replaced by dispose, so a bake still running stops and one
   // that lands after it is dropped, and a rig whose effects run again
@@ -230,48 +181,89 @@ export function createFinishRig(renderer: WebGPURenderer, invalidate: () => void
   // The kind the finishes compile with: a softbox only once its tables are in.
   const keyKind = (): KeyKind => (wantsSoftbox() && ltcLoaded ? 'softbox' : 'point')
   let lastKind = keyKind()
+  // One set of uniforms for the rig's life, so a panel taken away and given
+  // back needs no new shader.
+  let panelNodes: FinishPanel | null = null
+  const panel = () => {
+    if (!lighting.panel) return null
+    const code = panelCode.state()
+    if (code && code !== 'unavailable') panelNodes ??= code.createFinishPanel()
+    return panelNodes
+  }
+  let hadPanel = lighting.panel !== null
+  // A panel whose code could not load leaves the room as it is without one.
+  const roomOf = (environment: EnvironmentKind): StudioRoom =>
+    lighting.panel && panelCode.state() !== 'unavailable' ? 'empty' : environment
+  const reflection = (kind: EnvironmentKind): Reflection | null => {
+    const held = reflections.get(kind) ?? null
+    const room = roomOf(kind)
+    const nodes = panel()
+    if (!environments.has(room) || (room === 'empty' && !nodes)) return held
+    const environment = environments.get(room) ?? null
+    if (held?.environment === environment && held.panel === nodes) return held
+    const next = { environment, panel: nodes }
+    reflections.set(kind, next)
+    return next
+  }
+  let stopPanelLoad: (() => void) | null = null
+  const loadPanel = () => {
+    if (!lighting.panel || stopPanelLoad) return
+    const unsubscribe = panelCode.subscribe(() => {
+      bakeRooms()
+      changed()
+    })
+    const stopAsking = keepLoading(panelCode)
+    stopPanelLoad = () => {
+      stopAsking()
+      unsubscribe()
+    }
+  }
   const loadSoftbox = () => {
     if (!wantsSoftbox() || ltcLoaded) return
     const { signal } = lifetime
     void loadLtc().then(() => !signal.aborted && changed())
   }
 
-  const bake = (kind: EnvironmentKind) => {
-    if (bakes.has(kind)) return
-    bakes.set(kind, null)
+  const bake = (room: StudioRoom) => {
+    if (bakes.has(room)) return
+    bakes.set(room, null)
     const { signal } = lifetime
-    const scene = studioScene(kind)
+    const scene = studioScene(room)
     void bakeScene(renderer, { kind: 'scene', scene }, { blurRadians: STUDIO_BLUR, signal })
       .finally(() => disposeScene(scene))
       .then((baked) => {
         if (signal.aborted) return baked.dispose()
-        bakes.set(kind, baked)
-        environments.set(kind, baked.texture)
+        bakes.set(room, baked)
+        environments.set(room, baked.texture)
         changed()
       }, (error: Error) => {
         if (signal.aborted) return
         console.error('[munari] a finish environment could not be baked, so finishes draw without it.', error)
-        environments.set(kind, null)
+        environments.set(room, null)
         changed()
       })
       .catch(reportError)
   }
+  const bakeRooms = () => used.forEach((environment) => bake(roomOf(environment)))
 
   const rig: FinishRig = {
     keyKind,
     lightsNode: (kind) => nodes[kind],
-    environment: (kind) => environments.get(kind) ?? null,
+    reflection,
     environmentIntensity: () => STUDIO_ENVIRONMENT * lighting.environmentIntensity,
     prepare(environment) {
-      bake(environment)
+      used.add(environment)
+      bakeRooms()
       loadSoftbox()
+      loadPanel()
     },
-    ready: (environment) => environments.has(environment) && (!wantsSoftbox() || ltcLoaded),
+    ready: (environment) => reflection(environment) !== null && (!wantsSoftbox() || ltcLoaded),
     subscribe(listener) {
       listeners.add(listener)
       return () => void listeners.delete(listener)
     },
     place(frame, uniforms) {
+      if (lighting.panel) panel()?.place(lighting.panel, frame)
       // SAFETY: SurfaceCanvas creates a PerspectiveCamera unless the scene
       // asks for an orthographic one; isPerspectiveCamera checks it below.
       const camera = frame.camera as THREE.PerspectiveCamera
@@ -321,20 +313,24 @@ export function createFinishRig(renderer: WebGPURenderer, invalidate: () => void
     },
   }
 
-  // Every move redraws a demand canvas; a change of kind also tells the
-  // finishes to rebuild.
-  const keyMoved = () => {
+  // Every move redraws a demand canvas; a change of the key's kind, or a
+  // panel that comes or goes, also tells the finishes to rebuild.
+  const lightingChanged = () => {
     loadSoftbox()
+    loadPanel()
+    bakeRooms()
     const kind = keyKind()
-    if (kind === lastKind) return invalidate()
+    const hasPanel = lighting.panel !== null
+    if (kind === lastKind && hasPanel === hadPanel) return invalidate()
     lastKind = kind
+    hadPanel = hasPanel
     changed()
   }
   return {
     rig,
     /**
      * Take the canvas's current `lighting`: a value write, which keeps the
-     * baked environments. Written during render, so the finishes rendering
+     * baked rooms. Written during render, so the finishes rendering
      * after it read the same key; `connect` runs the effects.
      */
     configure(next: StudioLighting) {
@@ -342,14 +338,15 @@ export function createFinishRig(renderer: WebGPURenderer, invalidate: () => void
     },
     /**
      * Run the effects of the last `configure`: load the softbox tables a key
-     * with a `size` needs, rebuild the finishes when the key's kind changed,
-     * and draw a frame. A plain key object has no handle to report a change.
+     * with a `size` needs, and the code and room a panel needs, rebuild the finishes when the
+     * key's kind changed or the panel came or went, and draw a frame. A plain key object has no handle to report a change.
      */
-    apply: keyMoved,
+    apply: lightingChanged,
     connect() {
-      const handle = isSurfaceLight(lighting.key) ? lighting.key : null
-      detach = handle ? attachSurfaceLight(handle, keyMoved) : null
-      keyMoved()
+      const handles = [isSurfaceLight(lighting.key) ? lighting.key : null, lighting.panel?.at ?? null]
+      const detachers = handles.map((handle) => handle && attachSurfaceLight(handle, lightingChanged))
+      detach = () => detachers.forEach((release) => release?.())
+      lightingChanged()
       return () => {
         detach?.()
         detach = null
@@ -360,15 +357,19 @@ export function createFinishRig(renderer: WebGPURenderer, invalidate: () => void
       lifetime = new AbortController()
       detach?.()
       detach = null
+      stopPanelLoad?.()
+      stopPanelLoad = null
       for (const target of bakes.values()) target?.dispose()
       bakes.clear()
       environments.clear()
+      reflections.clear()
+      used.clear()
       listeners.clear()
     },
   }
 }
 
-/** Re-render when the rig's readiness or key kind changes. */
+/** Re-render when the rig's readiness, key kind or reflection changes. */
 export interface FinishRigState {
   readonly ready: boolean
   readonly keyKind: KeyKind
@@ -378,10 +379,10 @@ export function useFinishRigState(rig: FinishRig | null, environment: Environmen
   const subscribe = useMemo(() => rig?.subscribe ?? (() => () => {}), [rig])
   const keyKind = useSyncExternalStore<KeyKind>(subscribe, () => rig?.keyKind() ?? 'point', () => 'point')
   const ready = useSyncExternalStore(subscribe, () => rig?.ready(environment) ?? true, () => false)
-  // A rig disposed and shown again bakes a new texture. Its identity is a
-  // snapshot too, so a bake that lands re-renders even when readiness reads
-  // the same at both renders, and the material is rebuilt with it.
-  useSyncExternalStore(subscribe, () => rig?.environment(environment) ?? null, () => null)
+  // The reflection's identity is a snapshot too, so a room or panel that lands
+  // re-renders even when readiness reads the same at both renders, and the
+  // material is rebuilt with it.
+  useSyncExternalStore(subscribe, () => rig?.reflection(environment) ?? null, () => null)
   useEffect(() => rig?.prepare(environment), [rig, environment])
   return { ready, keyKind }
 }

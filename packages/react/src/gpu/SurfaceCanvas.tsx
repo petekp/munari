@@ -110,9 +110,12 @@ export function SurfaceCanvas({
 
   useEffect(() => {
     host.invalidate()
-    if (lighting === 'studio' || lighting === 'none' || !lighting.key || !isSurfaceLight(lighting.key)) return
+    if (lighting === 'studio' || lighting === 'none') return
+    const { key, panel } = lighting
+    const handles = [key && isSurfaceLight(key) ? key : null, panel?.at ?? null]
     const internal = hostInternals.get(host)
-    return attachSurfaceLight(lighting.key, () => internal?.engine?.invalidateForKeyLight(host))
+    const detachers = handles.map((handle) => handle && attachSurfaceLight(handle, () => internal?.engine?.invalidateForKeyLight(host)))
+    return () => detachers.forEach((detach) => detach?.())
   }, [host, lighting])
 
   useIsoLayoutEffect(() => {
@@ -330,7 +333,9 @@ export function SurfaceCanvas({
           onLeaveCapture: engine.leaveCaptureToPage,
           onClearCapture: engine.clearCaptureHover,
         })
+        const lit = engine.lightingReady(host.lighting)
         const r = await engine.createGpuRenderer(canvasEl, handleLoss, adapter)
+        await lit
         if (disposed) {
           r.dispose()
           return

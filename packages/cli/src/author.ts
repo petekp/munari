@@ -11,8 +11,8 @@
 //   `radii`, `camera` (`[cameraZ, dpr, timeSec, dtSec]`), `keyPos`, `keySize`, `rimDir`,
 //   `uvRect`, `_r1` (x: deformed, y: the capture carries its rounded corners, zw: the box's
 //   share of the texture), `paintOrigin` (xy: where the box starts in the texture, past the
-//   pad that holds the root's outline and shadow), and `keyColor` and `rimColor` (the lights'
-//   linear rgb). `sampleSurface` applies the share and origin.
+//   pad that holds the root's outline and shadow), `keyColor` and `rimColor` (the lights'
+//   linear rgb), and `panel` (the panel finishes reflect). `sampleSurface` applies the share and origin.
 // - `@group(1)` (`createMaterialUniformLayout(schema)` or `createLtcMaterialLayout(schema)`):
 //   optional custom uniforms + static LUT textures (`ltc1`, `ltc2`).
 // - `@group(2)` (`backdropLayout`): bound when `needsBackdrop: true` for transmissive passes.
@@ -29,6 +29,7 @@ import tgpu, {
 import * as d from 'typegpu/data'
 import * as std from 'typegpu/std'
 import { ALPHA_DISCARD_FLOOR as CORE_ALPHA_DISCARD_FLOOR } from '@munari/core'
+import { SurfacePanelUniforms } from './reflectedPanelAuthor'
 
 /**
  * The alpha below which a Surface fragment is discarded: half an 8-bit level,
@@ -67,6 +68,7 @@ export const SurfaceFrameUniforms = d.struct({
   keyColor: d.vec4f,
   /** xyz: the rim light's color, linear. */
   rimColor: d.vec4f,
+  panel: SurfacePanelUniforms,
 })
 
 /** Group 0 bindings supplied by `@petepetrash/munari/gpu` for every surface draw. */

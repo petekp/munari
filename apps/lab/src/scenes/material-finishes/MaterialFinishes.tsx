@@ -2,7 +2,9 @@
 // real UI cards, each with its text lit with the body or laid over it unlit,
 // under a choice of studio light rigs, flat or tilting toward the pointer
 // (?scene=material-finishes&finish=<id>&text=lit|unlit
-// &light=softbox|point&tilt=none|pointer&follow=drag|pointer). With
+// &light=softbox|point&tilt=none|pointer&follow=drag|pointer
+// &renderer=gpu|three&panel=none|still|pointer). `color` starts the finish at
+// another body color and `environment` the room at another brightness. With
 // &compare=<family id> the page shows the presets of one material side by
 // side instead.
 //
@@ -16,8 +18,8 @@
 // `follow: 'pointer'`, so the light moves with the mouse and no React render
 // runs; under reduced motion it rests where the dragged light stood.
 
-import { useEffect, useMemo, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from 'react'
-import { SurfaceCanvas, supportsCapture, type SurfaceFinish } from '@petepetrash/munari/gpu'
+import { lazy, Suspense, useEffect, useMemo, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from 'react'
+import { SurfaceCanvas, supportsCapture, type SurfaceFinish, type SurfaceLighting } from '@petepetrash/munari/gpu'
 import { Button, Select, Status, Tag } from '../../components/system'
 import { useReadyAfterFonts } from '../../components/siteOpening'
 import { showChrome } from '../../bareMode'
@@ -40,13 +42,16 @@ import {
   liveFinish,
   moveKeyLight,
   placeKey,
+  setLiveFinish,
   startStudio,
   studio,
   subscribeFinishTuning,
   tuningVersion,
+  type CardRenderer,
   type CardTilt,
   type FinishId,
   type LightRig,
+  type PanelMode,
   type TextLighting,
 } from './materialFinishesTuning'
 import './materialFinishes.css'
@@ -61,6 +66,8 @@ interface SceneParams {
   readonly light: LightRig
   readonly tilt: CardTilt
   readonly follow: KeyFollow
+  readonly renderer: CardRenderer
+  readonly panel: PanelMode
 }
 
 /** Whether the key stays where it is dragged or follows the pointer. */
@@ -72,6 +79,8 @@ const FINISH_OPTIONS = FINISH_ORDER.map(item => [item.id, item.label] as const)
 const TEXT_PILLS: PillOptions<TextLighting> = [['unlit', 'Unlit text'], ['lit', 'Lit text']]
 const RIG_PILLS: PillOptions<LightRig> = LIGHT_RIGS.map((item) => [item.id, item.label] as const)
 const TILT_PILLS: PillOptions<CardTilt> = [['none', 'Flat'], ['pointer', 'Tilt to pointer']]
+const RENDERER_PILLS: PillOptions<CardRenderer> = [['gpu', 'WebGPU'], ['three', 'Three.js']]
+const PANEL_PILLS: PillOptions<PanelMode> = [['none', 'No panel'], ['still', 'Panel'], ['pointer', 'Panel follows pointer']]
 const FOLLOW_PILLS: PillOptions<KeyFollow> = [['drag', 'Drag light'], ['pointer', 'Light follows pointer']]
 
 interface PillsProps<T extends string> {
@@ -91,6 +100,16 @@ function Pills<T extends string>({ label, value, options, onSelect }: PillsProps
       ))}
     </div>
   )
+}
+
+interface TiltPillsProps {
+  readonly renderer: CardRenderer
+  readonly value: CardTilt
+  readonly onSelect: (next: CardTilt) => void
+}
+
+function TiltPills({ renderer, value, onSelect }: TiltPillsProps) {
+  return renderer === 'gpu' ? <Pills label="Tilt" value={value} options={TILT_PILLS} onSelect={onSelect} /> : null
 }
 
 interface FinishHeaderProps {
@@ -137,6 +156,21 @@ function FinishHeader({ compact, finish, selectFinish, choices, actions }: Finis
   )
 }
 
+const ThreeStage = lazy(() => import('./MaterialFinishesThree').then((module) => ({ default: module.ThreeStage })))
+
+/** The page's starting body color and room brightness, when its address names them. */
+function applyStartParams(): void {
+  const params = new URLSearchParams(window.location.search)
+  const color = params.get('color')
+  if (color && /^[0-9a-f]{6}$/i.test(color)) setLiveFinish({ ...liveFinish(), color: `#${color}` })
+  const environment = Number.parseFloat(params.get('environment') ?? '')
+  if (Number.isFinite(environment)) studio.environmentIntensity = environment
+}
+
+function readPanel(value: string | null): PanelMode {
+  return value === 'still' || value === 'pointer' ? value : 'none'
+}
+
 function readParams(): SceneParams {
   const params = new URLSearchParams(window.location.search)
   const finish = params.get('finish')
@@ -147,10 +181,12 @@ function readParams(): SceneParams {
     light: isLightRig(light) ? light : 'softbox',
     tilt: params.get('tilt') === 'pointer' ? 'pointer' : 'none',
     follow: params.get('follow') === 'pointer' ? 'pointer' : 'drag',
+    renderer: params.get('renderer') === 'three' ? 'three' : 'gpu',
+    panel: readPanel(params.get('panel')),
   }
 }
 
-function writeParams({ finish, text, light, tilt, follow }: SceneParams): void {
+function writeParams({ finish, text, light, tilt, follow, renderer, panel }: SceneParams): void {
   const params = new URLSearchParams(window.location.search)
   params.set('scene', 'material-finishes')
   params.set('finish', finish)
@@ -158,6 +194,8 @@ function writeParams({ finish, text, light, tilt, follow }: SceneParams): void {
   params.set('light', light)
   params.set('tilt', tilt)
   params.set('follow', follow)
+  params.set('renderer', renderer)
+  params.set('panel', panel)
   window.history.replaceState(null, '', `?${params.toString()}`)
 }
 
@@ -170,17 +208,18 @@ interface CardsProps {
   readonly inScene: boolean
   readonly finish: SurfaceFinish
   readonly finishId: FinishId
+  readonly renderer: CardRenderer
   readonly tilt: CardTilt
   readonly style: CSSProperties
 }
 
-function Cards({ canvasId, inScene, finish, finishId, tilt, style }: CardsProps) {
+function Cards({ canvasId, inScene, finish, finishId, renderer, tilt, style }: CardsProps) {
   const [bag, setBag] = useState(0)
   const [name, setName] = useState('Morning take, room 2')
   const [saved, setSaved] = useState<string | null>(null)
   const [gain, setGain] = useState<'low' | 'mid' | 'high'>('mid')
   // Every card on this page wears the live finish and matches its text theme.
-  const card = { canvasId, inScene, finish, finishId, tilt, style }
+  const card = { canvasId, inScene, finish, finishId, renderer, tilt, style }
 
   return (
     <main className="mf-cards">
@@ -242,6 +281,24 @@ export function MaterialFinishesApp({ onReady }: { readonly onReady?: () => void
   return <MaterialFinishesScene onReady={onReady} />
 }
 
+interface StageProps {
+  readonly canvasId: string
+  /** Null draws the page's own HTML. */
+  readonly renderer: CardRenderer | null
+  readonly lighting: SurfaceLighting
+  readonly children: ReactNode
+}
+
+function Stage({ canvasId, renderer, lighting, children }: StageProps) {
+  if (renderer === null) return children
+  if (renderer === 'three') return <Suspense><ThreeStage canvasId={canvasId} lighting={lighting}>{children}</ThreeStage></Suspense>
+  return (
+    <SurfaceCanvas softwareRendering="allow" id={canvasId} pointerMode="surfaces" frameloop="demand" style={{ minHeight: '100%', display: 'grid' }} lighting={lighting}>
+      {children}
+    </SurfaceCanvas>
+  )
+}
+
 const CANVAS_ID = 'material-finishes'
 const COMPACT_WIDTH = '(width < 48rem)'
 
@@ -264,6 +321,7 @@ function MaterialFinishesScene({ onReady }: { readonly onReady?: () => void }) {
     // Before the first render, so the light handle draws at the start.
     startStudio(params.light)
     applyFinish(params.finish)
+    applyStartParams()
     return params
   })[0]
   const [finish, setFinish] = useState<FinishId>(initial.finish)
@@ -271,6 +329,8 @@ function MaterialFinishesScene({ onReady }: { readonly onReady?: () => void }) {
   const [rig, setRig] = useState<LightRig>(initial.light)
   const [tilt, setTilt] = useState<CardTilt>(initial.tilt)
   const [follow, setFollow] = useState<KeyFollow>(initial.follow)
+  const [renderer, setRenderer] = useState<CardRenderer>(initial.renderer)
+  const [panel, setPanel] = useState<PanelMode>(initial.panel)
   const followsPointer = follow === 'pointer'
   const [inScene, setInScene] = useState(true)
   const [sweeping, setSweeping] = useState(false)
@@ -279,7 +339,7 @@ function MaterialFinishesScene({ onReady }: { readonly onReady?: () => void }) {
   const live = liveFinish()
   const worn = useMemo(() => ({ ...live, text }), [live, text])
   // Read each render: a tweak to the rim or the environment re-renders the page.
-  const lighting = lightingOf(followsPointer)
+  const lighting = lightingOf(followsPointer, panel)
 
   // The key keeps its place in the viewport when the window resizes.
   useEffect(() => {
@@ -302,7 +362,7 @@ function MaterialFinishesScene({ onReady }: { readonly onReady?: () => void }) {
     return () => cancelAnimationFrame(frame)
   }, [sweeping])
 
-  const current: SceneParams = { finish, text, light: rig, tilt, follow }
+  const current: SceneParams = { finish, text, light: rig, tilt, follow, renderer, panel }
   const selectFinish = (next: FinishId) => {
     setFinish(next)
     applyFinish(next)
@@ -329,6 +389,15 @@ function MaterialFinishesScene({ onReady }: { readonly onReady?: () => void }) {
     writeParams({ ...current, follow: next })
   }
 
+  const selectRenderer = (next: CardRenderer) => {
+    setRenderer(next)
+    writeParams({ ...current, renderer: next })
+  }
+  const selectPanel = (next: PanelMode) => {
+    setPanel(next)
+    writeParams({ ...current, panel: next })
+  }
+
   const showsScene = supported && inScene
   const family = familyOfFinish(finish)
   const cardThemeStyle = useMemo(
@@ -341,8 +410,10 @@ function MaterialFinishesScene({ onReady }: { readonly onReady?: () => void }) {
     <>
       <Pills label="Text lighting" value={text} options={TEXT_PILLS} onSelect={selectText} />
       <Pills label="Light" value={rig} options={RIG_PILLS} onSelect={selectRig} />
-      <Pills label="Tilt" value={tilt} options={TILT_PILLS} onSelect={selectTilt} />
+      <TiltPills renderer={renderer} value={tilt} onSelect={selectTilt} />
       <Pills label="Key light" value={follow} options={FOLLOW_PILLS} onSelect={selectFollow} />
+      <Pills label="Reflected panel" value={panel} options={PANEL_PILLS} onSelect={selectPanel} />
+      <Pills label="Renderer" value={renderer} options={RENDERER_PILLS} onSelect={selectRenderer} />
     </>
   )
   const actions = (
@@ -363,7 +434,7 @@ function MaterialFinishesScene({ onReady }: { readonly onReady?: () => void }) {
     </>
   )
   const cards = (
-    <Cards canvasId={canvasId} inScene={showsScene} finish={worn} finishId={finish} tilt={tilt} style={cardThemeStyle} />
+    <Cards canvasId={canvasId} inScene={showsScene} finish={worn} finishId={finish} renderer={renderer} tilt={tilt} style={cardThemeStyle} />
   )
 
   return (
@@ -373,18 +444,14 @@ function MaterialFinishesScene({ onReady }: { readonly onReady?: () => void }) {
       )}
 
       <div className="mf-stage">
-        {supported ? (
-          <SurfaceCanvas softwareRendering="allow" id={canvasId} pointerMode="surfaces" frameloop="demand" style={{ minHeight: '100%', display: 'grid' }} lighting={lighting}>
-            {cards}
-          </SurfaceCanvas>
-        ) : cards}
+        <Stage canvasId={canvasId} renderer={supported ? renderer : null} lighting={lighting}>{cards}</Stage>
       </div>
 
       {supported && !followsPointer && <MaterialFinishesLightHandle onGrab={() => setSweeping(false)} />}
 
       {showChrome && !compact && <footer className="mf-hud">{actions}</footer>}
 
-      {showChrome && <MaterialFinishesTweaks finish={finish} rig={rig} />}
+      {showChrome && <MaterialFinishesTweaks finish={finish} rig={rig} panel={panel} />}
     </div>
   )
 }

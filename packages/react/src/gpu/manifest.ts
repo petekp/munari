@@ -137,6 +137,8 @@ export interface MaterialManifest<TValues = Record<string, never>> {
    * `createSurfaceLight()` light changes.
    */
   readonly readsKeyLight?: boolean
+  /** Values for the fragment stage's WGSL `override` constants. Manifests that differ only here build a pipeline each. */
+  readonly constants?: Readonly<Record<string, number>>
 }
 
 export interface ManifestMaterial<TValues = Record<string, never>> extends GpuMaterial {
@@ -268,8 +270,8 @@ export function compileManifestPipelines<TValues>(
           },
         ]
         const fragment: GPUFragmentState = manifest.fragmentEntry
-          ? { module, entryPoint: manifest.fragmentEntry, targets }
-          : { module, targets }
+          ? { module, entryPoint: manifest.fragmentEntry, constants: manifest.constants, targets }
+          : { module, constants: manifest.constants, targets }
         return createSurfacePipeline(device, manifest, colorWrite, {
           label: `${label}-${colorWrite ? 'color' : 'warm'}`,
           layout,
@@ -353,7 +355,7 @@ export function compileManifestPipelines<TValues>(
 export function manifestPipelineKey<TValues>(
   manifest: MaterialManifest<TValues>, hasUniforms: boolean, bindingsKey: string, format: GPUTextureFormat,
 ): string {
-  return `${manifest.name}|${manifest.vertexEntry ?? ''}|${manifest.fragmentEntry ?? ''}|${manifest.cullMode}|${String(manifest.depthWrite)}|${String(manifest.depthTest)}|${hasUniforms}|${bindingsKey}|${Boolean(manifest.needsBackdrop)}|${attributesKey(manifest.attributes)}|${format}|${manifest.wgsl}`
+  return `${manifest.name}|${manifest.vertexEntry ?? ''}|${manifest.fragmentEntry ?? ''}|${manifest.cullMode}|${String(manifest.depthWrite)}|${String(manifest.depthTest)}|${hasUniforms}|${bindingsKey}|${Boolean(manifest.needsBackdrop)}|${JSON.stringify(manifest.constants ?? {})}|${attributesKey(manifest.attributes)}|${format}|${manifest.wgsl}`
 }
 
 function buildManifestMaterial<TValues>(

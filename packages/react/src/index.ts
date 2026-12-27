@@ -73,6 +73,7 @@ export {
   type LightPosition,
   type PointerKind,
   type SurfaceLight,
+  type ReflectedPanel,
   type SurfaceLighting,
   type SurfaceLightOptions,
 } from './primitives/surface/surfaceLight'

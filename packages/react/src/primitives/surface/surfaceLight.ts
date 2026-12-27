@@ -62,6 +62,51 @@ export interface SurfaceLightOptions extends KeyLight {
   reducedMotion?: 'rest' | 'follow'
 }
 
+interface PanelLook {
+  /** Degrees across, as seen from the card. Default 6. */
+  width?: number
+  /** Degrees tall, as seen from the card. Default 50. */
+  height?: number
+  /** How far the edges fade: 0 is crisp, and 1 fades from the panel's middle outward. Default 0.5. */
+  softness?: number
+  /** Relative to a panel that reads near white in a clear coat over black, which is 1. */
+  brightness?: number
+  /** sRGB hex. Default `#ffffff`. */
+  color?: string
+}
+
+/**
+ * A bright rectangle, such as a window, that finishes reflect: sharp in a
+ * lacquer, a broad glow in a satin or brushed one. It takes the place of the
+ * studio's gray panel behind the viewer, so a dark gloss is black around it. It
+ * gives no diffuse light, so matte finishes get slightly darker.
+ */
+export type ReflectedPanel = PanelLook &
+  (
+    | {
+        /** Where the panel stands, in degrees clockwise from the top of the page, as the rim's. Default 90, the right. */
+        direction?: number
+        /**
+         * Degrees above the page, 0 to 90, which is straight behind the viewer.
+         * Default 75. The nearer 90, the nearer a flat card shows the panel to
+         * the middle of the canvas.
+         */
+        elevation?: number
+        at?: undefined
+      }
+    | {
+        /**
+         * A light to stand the panel by, in place of a direction: a flat card
+         * shows the panel at the light's x and y. Only its place is used. One
+         * that follows the pointer rests at its own x and y until the pointer
+         * moves, on touch and under reduced motion.
+         */
+        at: SurfaceLight
+        direction?: undefined
+        elevation?: undefined
+      }
+  )
+
 /**
  * How a SurfaceCanvas lights the finishes on it.
  * - `studio`: the studio key and rim, and the studio environments.
@@ -90,7 +135,9 @@ export type SurfaceLighting =
             color?: string
           }
         | false
-      /** Relative to the studio environment, which is 1. */
+      /** A bright panel for glossy finishes to reflect, in place of the studio environment's gray panel behind the viewer. Omitted: the gray panel stays. */
+      panel?: ReflectedPanel
+      /** Relative to the studio environment, which is 1. It does not dim `panel`. */
       environmentIntensity?: number
     }
 
@@ -118,7 +165,7 @@ export function isSurfaceLight(value: SurfaceLight | KeyLight): value is Surface
 /** Redraw with `invalidate` whenever the light moves, until the returned release. */
 export function attachSurfaceLight(light: SurfaceLight, invalidate: () => void): () => void {
   const entry = internals.get(light)
-  if (!entry) throw new Error('munari: lighting.key is not a light from createSurfaceLight().')
+  if (!entry) throw new Error('munari: lighting.key or lighting.panel.at is not a light from createSurfaceLight().')
   return entry.attach(invalidate)
 }
 
