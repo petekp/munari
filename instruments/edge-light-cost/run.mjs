@@ -42,7 +42,7 @@ import { build, preview } from 'vite'
 import { launchChrome, requireChrome } from '../findChrome.mjs'
 import { intervalText, mean } from '../meanInterval.mjs'
 import { CAPTURE_CHROME_ARGS } from '../webgpuChrome.mjs'
-import { installPassTimer } from './passTimer.mjs'
+import { installPassTimer } from '../passTimer.mjs'
 
 const LOADS = Number(process.env.LOADS ?? '3')
 const PAIRS = Number(process.env.PAIRS ?? '8')

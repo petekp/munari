@@ -52,6 +52,7 @@ export const localOnlyFaults = {
   'finish-body no-body-change': NO_CASES,
   'finish-body no-device-loss': NO_CASES,
   'finish-body loss-unannounced': NO_CASES,
+  'finish-cost no-planted-cost': 'The probe runs by hand on a quiet Mac with a hardware GPU, and the hosted runners draw in software. Run its fault there too.',
   'consumer unrelated-failure': NO_CASES,
   'consumer missing-gen': NO_CASES,
   'gpu-pad-transitions drop-frame': NO_CASES,

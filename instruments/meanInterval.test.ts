@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { intervalText, meanInterval } from './meanInterval.mjs'
+import { intervalText, meanInterval, widerInterval } from './meanInterval.mjs'
 
 describe('meanInterval', () => {
   it('uses the t quantile of a small sample', () => {
@@ -14,6 +14,15 @@ describe('meanInterval', () => {
     const variance = (count * (count + 1)) / 12
     const { mean, high } = meanInterval(values)
     expect((high - mean) / Math.sqrt(variance / count)).toBeCloseTo(quantile, 3)
+  })
+
+  it('takes the range over page loads when loads differ by more than their groups do', () => {
+    expect(widerInterval([[1, 1.1], [3, 3.1], [5, 5.1]])).toEqual({ ...meanInterval([1.05, 3.05, 5.05]), over: 'loads' })
+  })
+
+  it('takes the range over groups when the loads agree', () => {
+    const loads = [[1, 5], [5, 1], [1, 5]]
+    expect(widerInterval(loads)).toEqual({ ...meanInterval(loads.flat()), over: 'groups' })
   })
 
   it('prints the mean before its interval', () => {

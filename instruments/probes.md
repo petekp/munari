@@ -37,6 +37,7 @@ list the ones CI runs. Several runners share the
 - [environment-bake](environment-bake/run.mjs): What an environment bake draws, when live bakes run, and when a source is released. `probe:environment-bake`, `probe:environment-scenes`
 - [finish-body](finish-body/run.mjs): No frame shows the page behind the finish demo's settings card during a handoff. `probe:finish-body`
 - [finish-corners](finish-corners/run.mjs): Each finish body blends its rounded corners in the page's sRGB encoding. `probe:finish-corners`
+- [finish-cost](finish-cost/run.mjs): What a change to finishes costs the GPU per frame against main, on each renderer. Run it by hand on a quiet Mac; it says what counts as quiet, saves each finished case, and goes on there when you run it again. `probe:finish-cost`
 - [fisheye-pointer](fisheye-pointer/run.mjs): A real press on the fisheye lens reaches the row it shows. `gate:fisheye-pointer`
 - [flight-airborne-cost](flight-airborne-cost/run.mjs): What a Flight frame costs with one card in the air and with four. `probe:flight-airborne-cost`
 - [frame-surface](frame-surface/README.md): A `FrameSurface` draws the generation it reports, on WebGPU and WebGL 2. `gate:frame-surface`

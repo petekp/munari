@@ -5,7 +5,8 @@
 // timestamp feature on each device and gives each render pass a begin and an end
 // query. A renderer that times its own passes when it has the feature loses its
 // queries to these. A pass past the 32 a submission can hold is counted in
-// `untimed`, and the caller fails.
+// `untimed`, and the caller fails. While `paused` is true, what the page submits
+// is left out of every count but `pending`.
 //
 // Limit: a GPU that shades tiles can overlap two passes, and the sum then counts
 // the overlap twice.
@@ -13,7 +14,7 @@
 export function installPassTimer() {
   const PASSES = 32
   const BYTES = PASSES * 16
-  const timer = { frames: 0, passMs: 0, passes: 0, untimed: 0, pending: 0, timed: false }
+  const timer = { frames: 0, passMs: 0, passes: 0, untimed: 0, pending: 0, timed: false, paused: false }
   window.passTimer = timer
   const open = new WeakMap()
   const recorded = new WeakMap()
@@ -46,7 +47,7 @@ export function installPassTimer() {
       open.set(this, queries)
     }
     if (queries.count === PASSES) {
-      timer.untimed++
+      if (!timer.paused) timer.untimed++
       return original.call(this, descriptor)
     }
     const at = queries.count++ * 2
@@ -66,15 +67,17 @@ export function installPassTimer() {
   })
   patch(GPUQueue.prototype, 'submit', function (original, args) {
     const batch = [...args[0]].map((commands) => recorded.get(commands)).filter(Boolean)
+    const isCounted = !timer.paused
     original.apply(this, args)
-    if (frame !== lastFrame) {
+    if (isCounted && frame !== lastFrame) {
       lastFrame = frame
       timer.frames++
     }
     for (const { passes, set, resolved, read } of batch) {
-      timer.passes += passes
+      if (isCounted) timer.passes += passes
       timer.pending++
       read.mapAsync(GPUMapMode.READ).then(() => {
+        if (!isCounted) return
         const times = new BigUint64Array(read.getMappedRange())
         for (let i = 0; i < passes; i++) timer.passMs += Number(times[i * 2 + 1] - times[i * 2]) / 1e6
       }).finally(() => {

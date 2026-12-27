@@ -30,6 +30,17 @@ export function meanInterval(values) {
   return { mean: center, low: center - half, high: center + half }
 }
 
+/**
+ * The wider of two intervals over values measured in several page loads: over
+ * the mean of each load, and over all values as if each stood alone. `over`
+ * names the one returned.
+ */
+export function widerInterval(loads) {
+  const overLoads = meanInterval(loads.map(mean))
+  const overGroups = meanInterval(loads.flat())
+  return overLoads.high - overLoads.low > overGroups.high - overGroups.low ? { ...overLoads, over: 'loads' } : { ...overGroups, over: 'groups' }
+}
+
 /** `0.319 (95 % interval 0.238 to 0.400)` */
 export function intervalText(values) {
   const { mean: center, low, high } = meanInterval(values)
