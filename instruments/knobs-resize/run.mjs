@@ -19,7 +19,8 @@ import { CAPTURE_CHROME_ARGS } from '../webgpuChrome.mjs'
 import { findChrome, launchChrome } from '../findChrome.mjs'
 import { hasDrawElementImage, skipRun } from '../capability.mjs'
 import { installCanvasDrawClock } from '../canvasDraw.mjs'
-import { anchorPoint, checkCarry, checkPhone, checkShortWindow } from './panel-frame.mjs'
+import { anchorPoint, checkCarry, checkShortWindow } from './panel-frame.mjs'
+import { checkPhone, checkShortPhone, checkSideways } from './phone-frame.mjs'
 import { checkShadeHoles } from './shade-holes.mjs'
 import { armHardDeadline } from '../hardDeadline.mjs'
 import { collectPageErrors } from '../pageErrors.mjs'
@@ -311,6 +312,27 @@ try {
   await page.reload({ waitUntil: 'load' })
   await page.waitForFunction(() => Boolean(window.__r3f?.scene), { timeout: 20_000 })
   await waitForSurfaceInput(page, 'knobs-panel-surface')
+  await checkPhone(page, problems)
+
+  // Puppeteer loads the page again itself when touch comes on. On a slow CI
+  // runner a load takes about 6 s and a wait for the panel to rest about 5 s.
+  const phone = { deviceScaleFactor: 1, isMobile: true, hasTouch: true }
+  await page.setViewport({ width: 375, height: 460, ...phone })
+  await page.waitForFunction(() => Boolean(window.__r3f?.scene), { timeout: 20_000 })
+  await waitForSurfaceInput(page, 'knobs-panel-surface')
+  await checkShortPhone(page, problems)
+
+  // The smallest sideways window leaves the panel the least room to lean.
+  await page.setViewport({ width: 667, height: 239, ...phone })
+  await page.reload({ waitUntil: 'load' })
+  await page.waitForFunction(() => Boolean(window.__r3f?.scene), { timeout: 20_000 })
+  await waitForSurfaceInput(page, 'knobs-panel-surface')
+  await checkSideways(page, problems, { leans: true })
+
+  // The same page on a larger phone, then turned upright.
+  await page.setViewport({ width: 844, height: 318, ...phone })
+  await checkSideways(page, problems, { leans: false })
+  await page.setViewport({ width: 390, height: 844, ...phone })
   await checkPhone(page, problems)
   if (errors.length) problems.push(...errors.map((error) => `page error: ${error}`))
 

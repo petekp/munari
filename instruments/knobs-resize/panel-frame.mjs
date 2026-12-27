@@ -1,13 +1,12 @@
-// Knobs panel frame — a click is not a carry, a wall stops a carry, a
-// short window opens in two columns and scrolls to every control, and a
-// phone stands the panel under the art.
+// Knobs panel frame — a click is not a carry, a wall stops a carry, and a
+// short window opens in two columns and scrolls to every control.
 //
 // run.mjs calls these on the page it opened. A press on the carry
 // handle that never moved it used to throw the panel off its rail, and a
 // carry held past the viewport's edge chattered against it. In a window
 // shorter than the panel, a wheel over the art scrolled nothing and
-// focusing the resize grip left it out of view (2026-12-15, 1366×768). On a
-// 390 px phone the panel covered the art.
+// focusing the resize grip left it out of view (2026-12-15, 1366×768).
+// phone-frame.mjs owns the same page on a phone.
 
 // Where a panel anchor is drawn on screen: its place in the parked DOM,
 // mapped through the mesh's UV box and projected by the live camera.
@@ -59,7 +58,7 @@ const settle = (page, ms) => page.evaluate((wait) => new Promise((resolve) => se
 // row within 0.05px. A fixed wait is not enough on a software-rendered
 // runner, where CI read a slab still springing to its berth as a 2.4px
 // shift (2026-12-16).
-async function restingPanel(page) {
+export async function restingPanel(page) {
   let last = await panelOnScreen(page)
   let still = 0
   for (let frame = 0; frame < 600 && still < 10; frame++) {
@@ -143,6 +142,18 @@ function panelBox(page) {
   })
 }
 
+// A wheel, then the end of the scroll it starts. The browser answers the wheel
+// before the page hears it, and a runner that draws in software takes over
+// 300 ms to the next frame, so a fixed wait read no scroll there (2026-12-27).
+async function wheelPage(page, deltaY) {
+  await page.evaluate(() => {
+    document.querySelector('.knb-page').addEventListener('scrollend', () => { window.__wheelEnded = true }, { once: true })
+  })
+  await page.mouse.wheel({ deltaY })
+  // A page that never scrolls runs into the limit, and its scrollTop says so.
+  await page.waitForFunction(() => window.__wheelEnded, { timeout: 20_000 }).catch(() => {})
+}
+
 export async function checkShortWindow(page, problems) {
   const scrollTop = () => page.evaluate(() => document.querySelector('.knb-page')?.scrollTop ?? Number.NaN)
   // Two columns are 512 px wide and 463 px tall; one column is 721.
@@ -160,8 +171,7 @@ export async function checkShortWindow(page, problems) {
   }
   await page.mouse.move(150, 240)
   const wheelTarget = await page.evaluate(() => document.elementFromPoint(150, 240)?.tagName ?? 'none')
-  await page.mouse.wheel({ deltaY: 200 })
-  await settle(page, 300)
+  await wheelPage(page, 200)
   const wheeled = await scrollTop()
   if (!(wheeled > 0)) problems.push(`a wheel over the art left the page unscrolled (scrollTop ${wheeled})`)
 
@@ -220,39 +230,5 @@ export async function checkShortWindow(page, problems) {
   if (afterMirror !== 'panel:resize') problems.push(`Tab after the last switch reached ${afterMirror}, not the resize grip`)
   console.log(
     `knobs-resize: short window overflow ${overflow}px, wheel over ${wheelTarget} scrollTop ${wheeled}, focused grip at y ${grip?.y.toFixed(0)} and handle at y ${handle?.y.toFixed(0)} of ${viewportHeight}, Tab after mirror reaches ${afterMirror}`,
-  )
-}
-
-// On a phone the panel stands under the art, as wide as the insets allow,
-// and every dial and switch is drawn inside the window below the art's box.
-export async function checkPhone(page, problems) {
-  await restingPanel(page)
-  const layout = await page.evaluate(() => {
-    const host = document.querySelector('[data-munari-surface="knobs-panel"]')
-    const box = host?.querySelector('.knb-panel')?.getBoundingClientRect()
-    const art = document.querySelector('.knb-art svg')?.getBoundingClientRect()
-    const controls = [...(host?.querySelectorAll('[data-munari-anchor^="knob:"], [data-munari-anchor^="toggle:"]') ?? [])]
-    return {
-      width: box?.width,
-      height: box?.height,
-      artHeight: art?.height,
-      names: controls.map((element) => element.getAttribute('data-munari-anchor')),
-      viewport: { width: innerWidth, height: innerHeight },
-    }
-  })
-  const { width: vw, height: vh } = layout.viewport
-  if (layout.width !== vw - 52) problems.push(`on a ${vw}px phone the panel opened ${layout.width}px wide, not ${vw - 52}`)
-  if (Math.abs(layout.artHeight - (vh - layout.height - 52)) > 1)
-    problems.push(`on a phone the art's box is ${layout.artHeight}px tall, not the ${vh - layout.height - 52}px above the panel`)
-  const outside = []
-  for (const name of layout.names) {
-    const point = await anchorPoint(page, name)
-    if (!point || point.x < 0 || point.x > vw || point.y < layout.artHeight || point.y > vh)
-      outside.push(`${name} at ${point?.x.toFixed(0)},${point?.y.toFixed(0)}`)
-  }
-  if (layout.names.length < 8) problems.push(`on a phone the panel showed ${layout.names.length} controls, not 8`)
-  if (outside.length) problems.push(`on a ${vw}×${vh} phone these controls were drawn outside the window or over the art: ${outside.join(', ')}`)
-  console.log(
-    `knobs-resize: phone ${vw}×${vh}, panel ${layout.width}×${layout.height} under ${layout.artHeight}px of art, ${layout.names.length - outside.length} of ${layout.names.length} controls in view below it`,
   )
 }

@@ -67,10 +67,7 @@ export const SLOWEST_CI_PASS_S = {
   'hold-object-keys/run.mjs': 10.2, // 50759690641; 8.1–10.2 s (n=61)
   'home-stage/run.mjs': 97.2, // 50695897785; 49–80 s (n=45) and 88–97 s (n=25)
   'idle-zero/run.mjs': 93.7, // 50657999361; 91–94 s (n=83)
-  // 50716905269; 161–200 s (n=35) and 232–300 s (n=36). Three attempts
-  // stopped at the earlier 300 s deadline; 50714972751's had finished its
-  // last check at 297.6 s, about 11 s before a passing run ends.
-  'knobs-resize/run.mjs': 299.6,
+  'knobs-resize/run.mjs': 409, // 52199088545; 213–409 s (n=30)
   'lab-interactions/run.mjs': 286.1, // LAB_PART=rest, 50751913811; 165–286 s (n=59)
   'lifting-pointer/run.mjs': 25.6, // both of gate:lifting-pointer's runs, 50665414384; 22–26 s (n=76)
   'other-browsers/run.mjs': 120, // an estimate until CI has run it

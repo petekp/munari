@@ -23,7 +23,7 @@ import { useFrame, useThree } from '@react-three/fiber'
 import * as THREE from 'three'
 import { useBakedEnvironment } from '@petepetrash/munari/advanced'
 import { artClock, artPictureKey } from './knobsArtClock'
-import { artHeight } from './knobsDock'
+import { artBox } from './knobsDock'
 import {
   artPlacement,
   type EnvPixel,
@@ -114,18 +114,18 @@ interface RoomSize {
   readonly height: number
 }
 
-function roomKey(size: RoomSize, artH: number): string {
-  return `${artPictureKey(knobsValues, artClock.drift)}|${artClock.lit.toFixed(2)}|${size.width}x${size.height}x${artH}|${knobsTuning.envArt}|${knobsTuning.envRoom}|${knobsTuning.envSky}`
+function roomKey(size: RoomSize, picture: RoomSize): string {
+  return `${artPictureKey(knobsValues, artClock.drift)}|${artClock.lit.toFixed(2)}|${size.width}x${size.height}|${picture.width}x${picture.height}|${knobsTuning.envArt}|${knobsTuning.envRoom}|${knobsTuning.envSky}`
 }
 
-function paintRoom(rig: EnvRig, size: RoomSize, artH: number, field: Float32Array): void {
+function paintRoom(rig: EnvRig, size: RoomSize, picture: RoomSize, field: Float32Array): void {
   const art = generateArt(knobsValues, artClock.drift)
   const { ctx } = rig
   const W = ENV_W
   const H = ENV_H
   // The page's own letterbox: the SVG's −100..100 box fitted into the
   // art's box. World px per art unit.
-  const placement = artPlacement(size.width, size.height, artH)
+  const placement = artPlacement(size.width, size.height, picture)
   const { scale } = placement
 
   // The picture first, alone on a clear sphere, so the room can be
@@ -189,6 +189,7 @@ function paintRoom(rig: EnvRig, size: RoomSize, artH: number, field: Float32Arra
     const halfW = size.width / 2 / scale
     const halfH = size.height / 2 / scale
     // The page's centre in art units, y down from the art's centre.
+    const pageMidX = -placement.centerX / scale
     const pageMid = placement.centerY / scale
     // Art units in, room texels out. A uniform squash of the page into
     // a square costs nothing here: it scales every area alike, so the
@@ -198,7 +199,7 @@ function paintRoom(rig: EnvRig, size: RoomSize, artH: number, field: Float32Arra
       0,
       0,
       (ROOM_SAMPLE / size.height) * scale,
-      ROOM_SAMPLE / 2,
+      ROOM_SAMPLE / 2 + (ROOM_SAMPLE / size.width) * placement.centerX,
       ROOM_SAMPLE / 2 - (ROOM_SAMPLE / size.height) * placement.centerY,
     )
     const flat = room.createLinearGradient(0, pageMid - halfH, 0, pageMid + halfH)
@@ -206,7 +207,7 @@ function paintRoom(rig: EnvRig, size: RoomSize, artH: number, field: Float32Arra
     flat.addColorStop(1, art.backdropTo)
     room.globalAlpha = Math.min(gain, 1)
     room.fillStyle = flat
-    room.fillRect(-halfW, pageMid - halfH, halfW * 2, halfH * 2)
+    room.fillRect(pageMidX - halfW, pageMid - halfH, halfW * 2, halfH * 2)
     for (const layer of art.layers) {
       const pts = parseArtPoints(layer.points)
       if (pts.length < 3) continue
@@ -259,8 +260,7 @@ export function ArtEnvironment({ viewport }: { viewport: RefObject<PanelViewport
   const size = useThree((s) => s.size)
   const gl = useThree((s) => s.gl)
   const [rig] = useState(() => createRig(gl))
-  // The art's box: the whole window, or the room above a panel under it.
-  const artH = () => artHeight(size.width, size.height, viewport.current.panelHeight)
+  const picture = () => artBox(size, { width: viewport.current.panelWidth, height: viewport.current.panelHeight })
 
   // Solid angle per flat texel. Depends on the page and the art plane's
   // depth alone, so it is built on resize, not per refresh.
@@ -274,7 +274,7 @@ export function ArtEnvironment({ viewport }: { viewport: RefObject<PanelViewport
     {
       faceSize: ENVIRONMENT_FACE_SIZE,
       live: { maxBakesPerSecond: ROOM_BAKES_PER_SECOND },
-      beforeBake: () => paintRoom(rig, size, artH(), field),
+      beforeBake: () => paintRoom(rig, size, picture(), field),
       afterBake: (texture) => {
         texture.userData.generation = ++rig.bakes
       },
@@ -283,7 +283,7 @@ export function ArtEnvironment({ viewport }: { viewport: RefObject<PanelViewport
   )
 
   useFrame(() => {
-    const key = roomKey(size, artH())
+    const key = roomKey(size, picture())
     if (key === rig.key) return
     rig.key = key
     markChanged()

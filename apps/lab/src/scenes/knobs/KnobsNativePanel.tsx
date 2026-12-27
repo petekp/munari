@@ -2,7 +2,7 @@
 
 import { useLayoutEffect, useRef, type RefObject } from 'react'
 import { KnobsPanel } from './KnobsPanel'
-import { artHeight, openingWidth, panelUnderArt } from './knobsDock'
+import { artBox, openingWidth, pageExtent, panelDock, panelPlacement } from './knobsDock'
 import { endPanelDrag, endPanelResize, panelCommands, panelDrag, panelResize } from './knobsGestures'
 import { resizeWidth } from './knobsResize'
 import './knobsNativePanel.css'
@@ -29,9 +29,8 @@ import './knobsNativePanel.css'
  * reject the relay's forwarded copies, which carry capture coordinates,
  * and here there is no relay.
  *
- * The panel opens at the scene's opening width (knobsDock) and, on a phone,
- * stands under the art the same way: most visitors run without the flag,
- * so this is the layout they see. The art's height follows the panel's.
+ * The panel opens at the scene's opening width (knobsDock) and stands where
+ * the scene stands it, and it moves with the window as the scene's does.
  *
  * No clamp to the viewport either. Carrying the panel off the edge is
  * recoverable — Home, Enter or Space on the handle calls `restore` — and a
@@ -45,19 +44,9 @@ function useDegradedPanelGestures(host: RefObject<HTMLDivElement | null>) {
     const panel = el?.querySelector('.knb-panel')
     if (!el || !scroller || !panel) return
     const page = el.closest<HTMLElement>('.knb-page')
-    const underArt = panelUnderArt(scroller.clientWidth)
-    el.toggleAttribute('data-under-art', underArt)
-    let width = openingWidth(scroller.clientWidth, scroller.clientHeight, (candidate) => {
-      el.style.setProperty('--knb-w', `${candidate}px`)
-      return panel.getBoundingClientRect().height
-    })
-    const followArt = new ResizeObserver(() => {
-      page?.style.setProperty(
-        '--knb-art-h',
-        `${artHeight(scroller.clientWidth, scroller.clientHeight, panel.getBoundingClientRect().height)}px`,
-      )
-    })
-    followArt.observe(panel)
+    let dock = panelDock(scroller.clientWidth, scroller.clientHeight)
+    let width = 0
+    let widthByHand = false
     let carryX = 0
     let carryY = 0
     // Where the hand was when the carry began, and the offset it began
@@ -94,11 +83,43 @@ function useDegradedPanelGestures(host: RefObject<HTMLDivElement | null>) {
       carry = null
       schedule()
     }
-    const resizeTo = (requested: number) => {
-      width = resizeWidth(requested, 0)
+    const setWidth = (next: number) => {
+      width = next
+      widthByHand = true
       schedule()
     }
+    const resizeTo = (requested: number) => setWidth(resizeWidth(requested, 0))
+    const layOut = () => {
+      const { clientWidth, clientHeight } = scroller
+      const next = panelDock(clientWidth, clientHeight)
+      if (next !== dock) {
+        dock = next
+        widthByHand = false
+        restore()
+      }
+      el.dataset.dock = dock
+      if (!widthByHand) {
+        width = openingWidth(clientWidth, clientHeight, (candidate) => {
+          el.style.setProperty('--knb-w', `${candidate}px`)
+          return panel.getBoundingClientRect().height
+        })
+        el.style.setProperty('--knb-w', `${width}px`)
+      }
+      const windowBox = { width: clientWidth, height: clientHeight }
+      const panelBox = { width, height: panel.getBoundingClientRect().height }
+      const art = artBox(windowBox, panelBox)
+      page?.style.setProperty('--knb-art-w', `${art.width}px`)
+      page?.style.setProperty('--knb-art-h', `${art.height}px`)
+      const belowArt = dock === 'under-art' && pageExtent(windowBox, panelBox).height > clientHeight
+      el.style.paddingTop = belowArt
+        ? `${panelPlacement({ scrollerWidth: clientWidth, scrollerHeight: clientHeight, panelWidth: width, panelHeight: panelBox.height, overflowX: false, overflowY: true }).top}px`
+        : ''
+    }
+    layOut()
     paint()
+    const followBoxes = new ResizeObserver(layOut)
+    followBoxes.observe(panel)
+    followBoxes.observe(scroller)
     panelCommands.moveBy = moveBy
     panelCommands.restore = restore
     panelCommands.resizeTo = resizeTo
@@ -124,8 +145,7 @@ function useDegradedPanelGestures(host: RefObject<HTMLDivElement | null>) {
         if ((event.buttons & 1) === 0) endPanelResize()
         else {
           if (Number.isNaN(panelResize.startX)) panelResize.startX = event.clientX
-          width = resizeWidth(panelResize.startW, event.clientX - panelResize.startX)
-          schedule()
+          setWidth(resizeWidth(panelResize.startW, event.clientX - panelResize.startX))
         }
       }
     }
@@ -159,7 +179,8 @@ function useDegradedPanelGestures(host: RefObject<HTMLDivElement | null>) {
     window.addEventListener('pointercancel', onUp)
     window.addEventListener('blur', onBlur)
     return () => {
-      followArt.disconnect()
+      followBoxes.disconnect()
+      page?.style.removeProperty('--knb-art-w')
       page?.style.removeProperty('--knb-art-h')
       if (frame) cancelAnimationFrame(frame)
       window.removeEventListener('pointerdown', onDown)

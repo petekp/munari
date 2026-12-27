@@ -7,8 +7,12 @@ import { CaptureEngineStatus } from './CaptureEngineStatus'
 import { MunariLogo } from './MunariLogo'
 import { DEMOS, demoFor, plateNumber, sourceFor } from './sceneCatalog'
 import { Bar } from './system'
+import { useMediaQuery } from '../lib/useMediaQuery'
 import { sceneUrl } from '../captureMode'
 import './siteShell.css'
+
+/** A phone held sideways, by the limits knobsDock.ts uses. */
+const SIDEWAYS_PHONE = '(min-width: 560px) and (max-height: 480px) and (pointer: coarse)'
 
 interface SceneNavProps {
   active: string
@@ -17,6 +21,7 @@ interface SceneNavProps {
 
 export function SceneNav({ active, onSelect }: SceneNavProps) {
   const demo = demoFor(active)
+  const sideways = useMediaQuery(SIDEWAYS_PHONE)
   const index = DEMOS.findIndex((entry) => entry.id === active)
   const previous = index > 0 ? DEMOS[index - 1] : undefined
   const next = index >= 0 && index < DEMOS.length - 1 ? DEMOS[index + 1] : undefined
@@ -31,7 +36,7 @@ export function SceneNav({ active, onSelect }: SceneNavProps) {
       lead={<a href={sceneUrl('home')} className="site-bar-logo m-touch-target" aria-label="Munari home"><span aria-hidden><MunariLogo start="rest" /></span></a>}
       title={demo?.title ?? active}
       titleTag="h1"
-      instruction={demo?.instruction}
+      instruction={(sideways && demo?.sidewaysInstruction) || demo?.instruction}
       compactControls={<>
         <NeighbourLink demo={previous} direction="Previous" onSelect={go} />
         <NeighbourLink demo={next} direction="Next" onSelect={go} />

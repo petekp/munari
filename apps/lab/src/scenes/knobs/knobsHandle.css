@@ -31,6 +31,20 @@
   inset: -6px 0 -3px;
 }
 
+/* A finger gets 44 px on the handle, over the title, which takes no press,
+   and 44 px on the grip, into the panel's foot. */
+@media (pointer: coarse) {
+  .knb-handle::before {
+    inset: -12px 0 -14px;
+  }
+
+  .knb-resize::before {
+    content: '';
+    position: absolute;
+    inset: -18px -18px 0 0;
+  }
+}
+
 .knb-handle:focus-visible:not([data-pointer-focus]),
 .knb-resize:focus-visible:not([data-pointer-focus]) {
   outline: 2px solid #ffd982;

@@ -9,9 +9,21 @@
 // PanelRig in Knobs.tsx owns the frame loop and the pointer listeners;
 // this module owns what one frame does to the motion record.
 
+import { useThree } from '@react-three/fiber'
+import { type RefObject, useEffect } from 'react'
 import { panelDrag, panelResize } from './knobsGestures'
-import { PANEL_GLIDE_SPRING, type SpringState, berthPinned, carryMoved, stepSpring } from './knobsPhysics'
-import { PANEL_EDGE_INSET } from './knobsResize'
+import {
+  DRAG_TILT,
+  DRAG_TILT_MAX,
+  PANEL_GLIDE_SPRING,
+  PANEL_SPRING,
+  type SpringState,
+  berthPinned,
+  carryMoved,
+  centerFacingYaw,
+  stepSpring,
+} from './knobsPhysics'
+import { panelPlacement, restingTiltShare } from './knobsDock'
 
 /** The slab's measured size. */
 export interface RailBox {
@@ -149,18 +161,58 @@ export function settlePanel(
     if (!view.overflowY) stepSpring(pose.y, m.target.y, PANEL_GLIDE_SPRING, dt)
   }
 
-  if (view.overflowX && scroller) {
-    pose.x.x =
-      PANEL_EDGE_INSET + rect.w / 2 - scroller.scrollLeft - size.width / 2
+  if (!scroller || (!view.overflowX && !view.overflowY)) return
+  const { left, top } = panelPlacement({
+    scrollerWidth: size.width,
+    scrollerHeight: size.height,
+    panelWidth: rect.w,
+    panelHeight: rect.h,
+    overflowX: view.overflowX,
+    overflowY: view.overflowY,
+  })
+  if (view.overflowX) {
+    pose.x.x = left + rect.w / 2 - scroller.scrollLeft - size.width / 2
     pose.x.v = 0
     m.target.x = pose.x.x
   }
-  if (view.overflowY && scroller) {
-    pose.y.x =
-      size.height / 2 - PANEL_EDGE_INSET - rect.h / 2 + scroller.scrollTop
+  if (view.overflowY) {
+    pose.y.x = size.height / 2 - top - rect.h / 2 + scroller.scrollTop
     pose.y.v = 0
     m.target.y = pose.y.x
   }
+}
+
+/** Asks for a frame each time the page scrolls. The canvas draws on demand once
+ *  the scene rests, and a touch the browser took for scrolling sends no more
+ *  pointer events, so a scroll longer than the rest clock's wait left the slab
+ *  143 px from its place on the page (CI runner, Chrome 159, 2026-12-27). */
+export function useFrameOnScroll(viewport: RefObject<PanelViewportState>) {
+  const invalidate = useThree((state) => state.invalidate)
+  useEffect(() => {
+    const onScroll = (event: Event) => {
+      if (event.target === viewport.current.scroller) invalidate()
+    }
+    window.addEventListener('scroll', onScroll, { capture: true, passive: true })
+    return () => window.removeEventListener('scroll', onScroll, { capture: true })
+  }, [invalidate, viewport])
+}
+
+/** Turns the slab a step toward its tilt: it faces the middle of the glass,
+ *  sways after the pointer, and leans into its own travel, all through one
+ *  spring, so a carry re-aims it instead of snapping. */
+export function swayPanel(
+  m: PanelMotion,
+  pose: PanelPose,
+  size: { readonly width: number; readonly height: number; readonly left: number; readonly top: number },
+  dt: number,
+) {
+  const lean = (speed: number) => Math.max(-DRAG_TILT_MAX, Math.min(DRAG_TILT_MAX, speed * DRAG_TILT))
+  const px = m.pointerSeen ? ((m.client.x - size.left) / size.width) * 2 - 1 : 0
+  const py = m.pointerSeen ? ((m.client.y - size.top) / size.height) * 2 - 1 : 0
+  const share = restingTiltShare(size.width, size.height)
+  const facing = centerFacingYaw(pose.x.x, size.width / 2)
+  stepSpring(m.ry, (facing + px * 0.055) * share + lean(pose.x.v), PANEL_SPRING, dt)
+  stepSpring(m.rx, -py * 0.04 * share + lean(-pose.y.v), PANEL_SPRING, dt)
 }
 
 /** Where a carry took hold: the offset from the slab's origin to the

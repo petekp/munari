@@ -82,7 +82,7 @@ import {
 import { ART_LIGHT_Z, ArtEnvironment } from './knobsArtEnvironment'
 import { KnobsPanel } from './KnobsPanel'
 import { PANEL_EDGE_INSET, nineSlice, resizeWidth } from './knobsResize'
-import { artHeight, berthCenter, openingWidth, revealScroll } from './knobsDock'
+import { artBox, berthCenter, openingWidth, pageExtent, panelDock, revealScroll, type PanelDock } from './knobsDock'
 import {
   BEZEL_LIP,
   KNOB,
@@ -118,19 +118,17 @@ import {
   type RailRect,
   carryPanel,
   settlePanel,
+  swayPanel,
+  useFrameOnScroll,
 } from './knobsPanelMotion'
 import {
   BOUNCE_TILT,
   BOUNCE_TILT_MAX,
-  DRAG_TILT,
-  DRAG_TILT_MAX,
   KNOB_SPRING,
   LEVER_SPRING,
   LEVER_THROW,
   PANEL_KICK,
   PANEL_RESTITUTION,
-  PANEL_SPRING,
-  centerFacingYaw,
   insideWalls,
   type SpringState,
   reflect,
@@ -287,6 +285,9 @@ function KnobsAnchorCorrection({ name, children }: { name: string; children: Rea
     if (!group.current || !painted || !size || size.w <= 0 || size.h <= 0) return
     const stale = faceCenter(painted.uv, size)
     const current = liveFaceCenter(layout, name, painted.uv, size)
+    // Nothing stands on a box the arrangement folded away: a panel beside
+    // the art on a sideways phone has no screws.
+    group.current.visible = (layout?.anchors.current[name] ?? painted).cssWidth > 0
     group.current.position.set(current.x - stale.x, current.y - stale.y, 0)
   })
 
@@ -1065,9 +1066,7 @@ function PanelRig({
       m.pointerSeen = true
     }
     const onMove = (e: PointerEvent) => {
-      // Forwarded synthetic moves bubble here too, carrying PANEL
-      // coordinates — the very thing this gesture displaces. Only the
-      // trusted screen pointer may steer the slab.
+      // Forwarded moves bubble here too, in PANEL coordinates.
       if (!e.isTrusted) return
       if (panelDrag.active && panelDrag.pointerId !== e.pointerId) return
       const m = motion.current
@@ -1141,6 +1140,7 @@ function PanelRig({
     }
   }, [rect.worldX, rect.worldY, viewport])
 
+  useFrameOnScroll(viewport)
   useCanvasFrame((_, dt) => {
     const m = motion.current
     const view = viewport.current
@@ -1191,18 +1191,7 @@ function PanelRig({
     if (hitX) m.ry.v += clampKick(hitX * BOUNCE_TILT)
     if (hitY) m.rx.v += clampKick(hitY * BOUNCE_TILT)
 
-    // The slab leans into its own travel — yaw from sideways speed,
-    // pitch from vertical — on top of the resting pointer-follow sway.
-    const clampTilt = (n: number) => Math.max(-DRAG_TILT_MAX, Math.min(DRAG_TILT_MAX, n))
-    const leanY = clampTilt(m.pose.x.v * DRAG_TILT)
-    const leanX = clampTilt(-m.pose.y.v * DRAG_TILT)
-    // The slab faces the middle of the glass from wherever it stands,
-    // through the sway spring, so a carry re-aims it instead of snapping.
-    const facing = centerFacingYaw(m.pose.x.x, size.width / 2)
-    const px = m.pointerSeen ? ((m.client.x - size.left) / size.width) * 2 - 1 : 0
-    const py = m.pointerSeen ? ((m.client.y - size.top) / size.height) * 2 - 1 : 0
-    stepSpring(m.ry, facing + px * 0.055 + leanY, PANEL_SPRING, dt)
-    stepSpring(m.rx, -py * 0.04 + leanX, PANEL_SPRING, dt)
+    swayPanel(m, pose, size, dt)
 
     // Publish the slab's footprint on the art plane and the luminous
     // energy behind it: the light rig occludes each glint against it, the
@@ -1448,32 +1437,6 @@ export function KnobsApp() {
     anchorMap.current = anchors
   }, [])
 
-  // The canvas and the art are fixed boxes, and a fixed box's scroll chain
-  // runs to the viewport, never to the page that scrolls behind them: in a
-  // window shorter than the panel, a wheel over either scrolled nothing
-  // (2026-12-15, 1366×768). A wheel the panel's own controls did not take
-  // arrives here unclaimed and moves the page instead.
-  useEffect(() => {
-    const onWheel = (e: WheelEvent) => {
-      const scroller = viewport.current.scroller
-      if (e.defaultPrevented || e.ctrlKey || !scroller) return
-      const overFixedBox =
-        e.target instanceof HTMLCanvasElement || (e.target instanceof Element && e.target.closest('.knb-art') !== null)
-      if (!overFixedBox || !(e.target instanceof Element) || !scroller.contains(e.target)) return
-      const line = e.deltaMode === WheelEvent.DOM_DELTA_LINE ? 16 : 1
-      const page = e.deltaMode === WheelEvent.DOM_DELTA_PAGE
-      const dx = scroller.scrollWidth > scroller.clientWidth ? (page ? e.deltaX * scroller.clientWidth : e.deltaX * line) : 0
-      const dy = scroller.scrollHeight > scroller.clientHeight ? (page ? e.deltaY * scroller.clientHeight : e.deltaY * line) : 0
-      // A wheel the page cannot use stays the browser's: a sideways swipe
-      // over a page that scrolls only down is a history gesture.
-      if (dx === 0 && dy === 0) return
-      scroller.scrollBy({ left: dx, top: dy })
-      e.preventDefault()
-    }
-    window.addEventListener('wheel', onWheel, { passive: false })
-    return () => window.removeEventListener('wheel', onWheel)
-  }, [])
-
   const syncViewport = useCallback((panelWidth: number, panelHeight: number, pinRight = false) => {
     const view = viewport.current
     view.panelWidth = panelWidth
@@ -1485,13 +1448,16 @@ export function KnobsApp() {
     const wasOverflowX = view.overflowX
     const wasOverflowY = view.overflowY
     const { clientWidth: scrollerWidth, clientHeight: scrollerHeight } = scroller
-    const extentWidth = Math.max(scrollerWidth, panelWidth + PANEL_EDGE_INSET * 2)
-    const extentHeight = Math.max(scrollerHeight, panelHeight + PANEL_EDGE_INSET * 2)
+    const page = { width: scrollerWidth, height: scrollerHeight }
+    const panel = { width: panelWidth, height: panelHeight }
+    const { width: extentWidth, height: extentHeight } = pageExtent(page, panel)
     extent.style.width = `${extentWidth}px`
     extent.style.height = `${extentHeight}px`
     view.overflowX = extentWidth > scrollerWidth
     view.overflowY = extentHeight > scrollerHeight
-    scroller.style.setProperty('--knb-art-h', `${artHeight(scrollerWidth, scrollerHeight, panelHeight)}px`)
+    const art = artBox(page, panel)
+    scroller.style.setProperty('--knb-art-w', `${art.width}px`)
+    scroller.style.setProperty('--knb-art-h', `${art.height}px`)
 
     const maxX = Math.max(0, extentWidth - scrollerWidth)
     const maxY = Math.max(0, extentHeight - scrollerHeight)
@@ -1503,10 +1469,20 @@ export function KnobsApp() {
     else scroller.scrollTop = Math.min(maxY, Math.max(0, scroller.scrollTop))
   }, [])
 
+  // The window picks the panel's width until a hand does, and picks it again
+  // when the panel moves to another place in the window. Sized once, a panel
+  // opened on a sideways phone was 174 px too wide after a turn upright.
+  const opened = useRef<{ dock: PanelDock; byHand: boolean } | null>(null)
+  const measureNow = useRef<(() => void) | null>(null)
   useEffect(() => {
     const onViewportResize = () => {
-      const view = viewport.current
-      syncViewport(view.panelWidth, view.panelHeight)
+      const { panelWidth, panelHeight, scroller } = viewport.current
+      if (!scroller) return
+      const dock = panelDock(scroller.clientWidth, scroller.clientHeight)
+      if (opened.current?.dock !== dock) panelCommands.restore?.()
+      if (opened.current?.dock !== dock || !opened.current.byHand) opened.current = null
+      syncViewport(panelWidth, panelHeight)
+      measureNow.current?.()
     }
     window.addEventListener('resize', onViewportResize)
     return () => window.removeEventListener('resize', onViewportResize)
@@ -1574,6 +1550,7 @@ export function KnobsApp() {
       pendingX = Number.NaN
       if (w === widthNow.current) return
       widthNow.current = w
+      if (opened.current) opened.current.byHand = true
       resizeNow.current?.(w)
     }
     const flushPending = () => {
@@ -1655,7 +1632,6 @@ export function KnobsApp() {
     }
     let raf = 0
     let watched: Element | null = null
-    let opened = false
     // The width the panel is being asked for. Written straight onto the
     // host so the cascade carries it — no render, no root, no props.
     el.style.setProperty('--knb-w', `${widthNow.current}px`)
@@ -1682,10 +1658,11 @@ export function KnobsApp() {
         ro.observe(root)
         watched = root
       }
-      // The window picks the opening width once, from measured heights.
       const scroller = viewport.current.scroller
-      if (!opened && scroller) {
-        opened = true
+      if (!opened.current && scroller) {
+        const dock = panelDock(scroller.clientWidth, scroller.clientHeight)
+        opened.current = { dock, byHand: false }
+        el.dataset.dock = dock
         widthNow.current = openingWidth(scroller.clientWidth, scroller.clientHeight, (width) => {
           el.style.setProperty('--knb-w', `${width}px`)
           return root.getBoundingClientRect().height
@@ -1776,6 +1753,7 @@ export function KnobsApp() {
       const width = resizeWidth(requested, 0)
       if (width === widthNow.current) return
       widthNow.current = width
+      if (opened.current) opened.current.byHand = true
       resize(width)
     }
     panelCommands.resizeTo = resizeTo
@@ -1797,8 +1775,11 @@ export function KnobsApp() {
     // this replacement path on every measured width.
     document.fonts?.addEventListener('loadingdone', remeasure)
 
+    measureNow.current = () => measure()
     raf = requestAnimationFrame(() => measure())
     hostCleanup.current = () => {
+      measureNow.current = null
+      opened.current = null
       cancelAnimationFrame(raf)
       ro.disconnect()
       resizeNow.current = null
@@ -1827,62 +1808,63 @@ export function KnobsApp() {
         viewport.current.scroller = element
       }}
     >
-      <KnobsArt />
       <div
         className="knb-scroll-extent"
-        aria-hidden
         ref={(element) => {
           viewport.current.extent = element
         }}
-      />
-
-      <KnobsPanelPlaceholder />
-
-      {/* `pointer-events` is the host's: the shared canvas is clear
-          except over a Surface mesh, and it is the host's gate that says
-          when. The rest of the overlay's box is ordinary CSS. */}
-      <SurfaceCanvas
-        softwareRendering="allow"
-        id={KNOBS_CANVAS_ID}
-        lighting="none"
-        fallback={
-          <div style={{ position: 'fixed', inset: 0, overflow: 'auto', zIndex: OVERLAY_Z }}>
-            <KnobsNativePanel />
-          </div>
-        }
-        style={{ position: 'fixed', inset: 0, zIndex: OVERLAY_Z }}
-        gl={{ alpha: true, antialias: true }}
-        // The ceiling is a tuning dial now (see RenderScale). This prop
-        // only sets the value the scene MOUNTS at; every later move goes
-        // through setDpr, so the two must read the same number.
-        dpr={[1, knobsTuning.dpr]}
-        camera={{ fov: FOV, position: [0, 0, 1000] }}
-        onCreated={(state) => {
-          state.gl.setClearAlpha(0)
-          // Browser probes inspect the live panel mesh to send an actual
-          // pointer through it. This is diagnostics only; scene behavior
-          // does not read the global.
-          window.__r3f = state
-        }}
       >
-        <PixelPerfect />
-        <RenderScale />
-        <ArtEnvironment viewport={viewport} />
-        <ArtLightRig />
-        <TuningDrip assets={assets} />
-        <KnobsAudioPan />
-        <PanelStage
-          handle={stage}
-          widthNow={widthNow}
-          assets={assets}
-          kick={kick}
-          onHost={onHost}
-          onAnchors={onAnchors}
-          probe={probeEnabled}
-          viewport={viewport}
-          liveAnchors={liveAnchors}
-        />
-      </SurfaceCanvas>
+        <div className="knb-view">
+          <KnobsArt />
+          <KnobsPanelPlaceholder />
+
+          {/* `pointer-events` is the host's: the shared canvas is clear
+              except over a Surface mesh, and it is the host's gate that says
+              when. The rest of the overlay's box is ordinary CSS. */}
+          <SurfaceCanvas
+            softwareRendering="allow"
+            id={KNOBS_CANVAS_ID}
+            lighting="none"
+            fallback={
+              <div style={{ position: 'fixed', inset: 0, overflow: 'auto', zIndex: OVERLAY_Z }}>
+                <KnobsNativePanel />
+              </div>
+            }
+            style={{ position: 'absolute', inset: 0, zIndex: OVERLAY_Z }}
+            gl={{ alpha: true, antialias: true }}
+            // The ceiling is a tuning dial now (see RenderScale). This prop
+            // only sets the value the scene MOUNTS at; every later move goes
+            // through setDpr, so the two must read the same number.
+            dpr={[1, knobsTuning.dpr]}
+            camera={{ fov: FOV, position: [0, 0, 1000] }}
+            onCreated={(state) => {
+              state.gl.setClearAlpha(0)
+              // Browser probes inspect the live panel mesh to send an actual
+              // pointer through it. This is diagnostics only; scene behavior
+              // does not read the global.
+              window.__r3f = state
+            }}
+          >
+            <PixelPerfect />
+            <RenderScale />
+            <ArtEnvironment viewport={viewport} />
+            <ArtLightRig />
+            <TuningDrip assets={assets} />
+            <KnobsAudioPan />
+            <PanelStage
+              handle={stage}
+              widthNow={widthNow}
+              assets={assets}
+              kick={kick}
+              onHost={onHost}
+              onAnchors={onAnchors}
+              probe={probeEnabled}
+              viewport={viewport}
+              liveAnchors={liveAnchors}
+            />
+          </SurfaceCanvas>
+        </div>
+      </div>
 
       {showChrome && <KnobsTweakPanel />}
     </div>
