@@ -15,29 +15,41 @@
 import { useLayoutEffect, useRef, useState } from 'react'
 import { useLoadingStatus } from '@petepetrash/munari'
 import { RAIL_W } from './knobsDimensions'
-import { TWO_COLUMN_W, panelUnderArt } from './knobsDock'
+import { openingWidth, pageExtent, panelDock, panelPlacement, sidewaysPanelHeight } from './knobsDock'
 import { PANEL_RADIUS } from './knobsGeometry'
-import { PANEL_EDGE_INSET, resizeWidth } from './knobsResize'
 
 const ONE_COLUMN_H = 721
 const TWO_COLUMN_H = 463
 const COMPACT_H = 503
 
 function openingBox(viewportWidth: number, viewportHeight: number) {
-  if (panelUnderArt(viewportWidth))
-    return { width: resizeWidth(viewportWidth - 2 * PANEL_EDGE_INSET, 0), height: COMPACT_H, underArt: true }
-  if (ONE_COLUMN_H + 2 * PANEL_EDGE_INSET > viewportHeight)
-    return { width: TWO_COLUMN_W, height: TWO_COLUMN_H, underArt: false }
-  return { width: RAIL_W, height: ONE_COLUMN_H, underArt: false }
+  const dock = panelDock(viewportWidth, viewportHeight)
+  const heightAt = (width: number) => {
+    if (dock === 'sideways') return sidewaysPanelHeight(viewportHeight)
+    if (dock === 'under-art') return COMPACT_H
+    return width === RAIL_W ? ONE_COLUMN_H : TWO_COLUMN_H
+  }
+  const width = openingWidth(viewportWidth, viewportHeight, heightAt)
+  const height = heightAt(width)
+  const overflowY = pageExtent({ width: viewportWidth, height: viewportHeight }, { width, height }).height > viewportHeight
+  const { left, top } = panelPlacement({
+    scrollerWidth: viewportWidth,
+    scrollerHeight: viewportHeight,
+    panelWidth: width,
+    panelHeight: height,
+    overflowX: false,
+    overflowY,
+  })
+  return { width, height, left, top }
 }
 
-/** Stands in the page's fixed scroller, so the scroller's box is the window
- *  the scene measures the opening from. Read before paint. */
+/** Reads the page's box, the window the scene measures the opening from,
+ *  before paint. */
 export function KnobsPanelPlaceholder() {
   const self = useRef<HTMLDivElement | null>(null)
   const [box, setBox] = useState<ReturnType<typeof openingBox> | null>(null)
   useLayoutEffect(() => {
-    const page = self.current?.parentElement
+    const page = self.current?.closest('.knb-page')
     if (page) setBox(openingBox(page.clientWidth, page.clientHeight))
   }, [])
   const loading = useLoadingStatus()
@@ -53,14 +65,9 @@ export function KnobsPanelPlaceholder() {
       ref={self}
       style={{
         position: 'fixed',
-        top: box.underArt ? 'auto' : '50%',
-        bottom: box.underArt ? PANEL_EDGE_INSET : 'auto',
-        right: PANEL_EDGE_INSET,
+        ...box,
         zIndex: 0,
-        width: box.width,
-        height: box.height,
         borderRadius: PANEL_RADIUS,
-        transform: box.underArt ? 'none' : 'translateY(-50%)',
         pointerEvents: 'none',
       }}
     />

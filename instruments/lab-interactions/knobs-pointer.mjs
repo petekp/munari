@@ -15,26 +15,28 @@ const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
 // native route (decisions.md #39), which they do not exercise.
 const notRelayed = (heard, what) => heard.press === 'relayed' ? null : `knobs: ${what} reached the dial as ${heard.press ?? 'no press'}, so the relay was not exercised`
 
-// Room to scroll in both axes. The scene's canvas is fixed over the viewport,
-// so every swipe in these cases starts on the canvas.
+// Room to scroll in both axes, in the page Knobs scrolls. The canvas sticks to
+// that page's window, so every swipe in these cases starts on the canvas.
 async function addScrollRoom(page) {
-  await page.addStyleTag({ content: 'html { overflow: auto !important; height: auto !important; } body { overflow: visible !important; height: auto !important; } body::after { content: ""; display: block; width: 4000px; height: 4000px; }' })
+  await page.addStyleTag({ content: '.knb-scroll-extent { width: 4000px !important; height: 4000px !important; }' })
 }
+
+const scrolledTo = (page) => page.$eval('.knb-page', (scroller) => [scroller.scrollLeft, scroller.scrollTop])
 
 // The scroll cases ask only whether a swipe scrolled the page, so they read
 // the position on the first frame it moves rather than after the fling.
 async function scrollAfterSwipe(page) {
-  return page.evaluate(async () => {
-    for (let frame = 0; frame < 10 && scrollX === 0 && scrollY === 0; frame++) {
+  return page.$eval('.knb-page', async (scroller) => {
+    for (let frame = 0; frame < 10 && scroller.scrollLeft === 0 && scroller.scrollTop === 0; frame++) {
       await new Promise((resolve) => requestAnimationFrame(resolve))
     }
-    return [scrollX, scrollY]
+    return [scroller.scrollLeft, scroller.scrollTop]
   })
 }
 
 // An instant scroll ends any fling still running, so no frames need to pass.
 async function resetScroll(page) {
-  await page.evaluate(() => scrollTo({ left: 0, top: 0, behavior: 'instant' }))
+  await page.$eval('.knb-page', (scroller) => scroller.scrollTo({ left: 0, top: 0, behavior: 'instant' }))
 }
 
 // Each dispatched touch event took about 1.6 s on CI's software WebGPU
@@ -121,7 +123,7 @@ export async function touchDialDragHolds(ctx) {
   await swipe(cdp, dial, 0, -96)
   await pause(100)
   const heard = await dialHeard(ctx.page)
-  const scrolled = await ctx.page.evaluate(() => [scrollX, scrollY])
+  const scrolled = await scrolledTo(ctx.page)
   await cdp.detach()
   const unexercised = notRelayed(heard, 'a touch press')
   if (unexercised) problems.push(unexercised)

@@ -224,7 +224,7 @@ try {
 
   // Phase 2: the same idle with the artwork hidden — its raster share.
   await freeRun.page.evaluate(() => {
-    const art = document.querySelector('.knb-page > .knb-art')
+    const art = document.querySelector('.knb-page .knb-art')
     if (!art) throw new Error('the native Knobs artwork is missing')
     window.__hz.art = art
     window.__hz.artVisibility = art.style.visibility

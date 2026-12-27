@@ -22,9 +22,17 @@
   margin-left: auto;
 }
 
+/* A phone held sideways stands the panel beside the art (knobsDock). */
+.knb-page-degraded[data-dock='sideways'] {
+  box-sizing: border-box;
+  min-height: 100%;
+  align-items: center;
+  padding: 6px 14px;
+}
+
 /* A phone stands the panel under the art, as the scene does (knobsDock):
    the inset all round, the panel at the foot of the window. */
-.knb-page-degraded[data-under-art] {
+.knb-page-degraded[data-dock='under-art'] {
   box-sizing: border-box;
   min-height: 100%;
   align-items: flex-end;

@@ -29,18 +29,23 @@
 
 .knb-scroll-extent {
   position: relative;
-  z-index: 0;
   width: 100%;
   height: 100%;
-  pointer-events: none;
 }
 
-/* The art is the room: full-bleed, and — via the scene's light rig and
- * environment capture — the thing every piece of metal reflects. The
- * backdrop is this element's CSS background, not a rect inside the SVG:
- * the SVG letterboxes to keep the art's aspect, and a viewBox-bound rect
- * would letterbox with it. KnobsArt repaints this gradient in step with
- * the art's own colors; the value here is only the first frame. */
+/* One window in size. Sticky, not fixed: a swipe or a wheel over a fixed box
+ * scrolls the viewport, never the page around it. */
+.knb-view {
+  position: sticky;
+  top: 0;
+  left: 0;
+  width: min(100%, 100vw);
+  height: min(100%, 100dvh);
+}
+
+/* The art is the room, full-bleed, and every piece of metal reflects it. The
+ * backdrop is a CSS background, because the SVG letterboxes. KnobsArt
+ * repaints it with the art; the value here is only the first frame. */
 .knb-art {
   position: fixed;
   inset: 0;
@@ -55,8 +60,8 @@
 
 .knb-art svg {
   display: block;
-  width: 100%;
-  /* The room above a panel under the art (knobsDock); the window otherwise. */
+  /* The room the panel leaves the art (knobsDock). */
+  width: var(--knb-art-w, 100%);
   height: var(--knb-art-h, 100%);
 }
 

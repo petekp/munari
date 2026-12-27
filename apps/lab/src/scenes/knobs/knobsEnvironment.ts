@@ -75,13 +75,23 @@ export function envPixel(uv: EnvUV, W: number, H: number): EnvPixel {
 export interface ArtPlacement {
   /** World px per art unit: the box's shorter side over 200. */
   readonly scale: number
+  /** The art's centre right of the window's centre, in world px. */
+  readonly centerX: number
   /** The art's centre above the window's centre, in world px. */
   readonly centerY: number
 }
 
-/** The art's box spans the window's width and its top `artHeight` px. */
-export function artPlacement(viewportW: number, viewportH: number, artHeight: number): ArtPlacement {
-  return { scale: Math.min(viewportW, artHeight) / 200, centerY: (viewportH - artHeight) / 2 }
+/** The art's box stands in the window's top left corner. */
+export function artPlacement(
+  viewportW: number,
+  viewportH: number,
+  art: { readonly width: number; readonly height: number },
+): ArtPlacement {
+  return {
+    scale: Math.min(art.width, art.height) / 200,
+    centerX: (art.width - viewportW) / 2,
+    centerY: (viewportH - art.height) / 2,
+  }
 }
 
 /**
@@ -153,7 +163,7 @@ export function projectArtPolygon(
     for (let s = 0; s < cuts; s++) {
       const t = s / cuts
       // SVG y runs DOWN; the world's runs up.
-      const x = (ax + (bx - ax) * t) * placement.scale
+      const x = placement.centerX + (ax + (bx - ax) * t) * placement.scale
       const y = placement.centerY - (ay + (by - ay) * t) * placement.scale
       out.push(artPixel(x, y, depth, W, H))
     }
@@ -180,7 +190,7 @@ export function projectViewportOutline(
   const hh = viewportH / 2
   return projectArtPolygon(
     [[-hw, -hh], [hw, -hh], [hw, hh], [-hw, hh]],
-    { scale: 1, centerY: 0 },
+    { scale: 1, centerX: 0, centerY: 0 },
     depth,
     W,
     H,

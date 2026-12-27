@@ -19,7 +19,7 @@ import { CAPTURE_CHROME_ARGS } from '../webgpuChrome.mjs'
 import { findChrome, launchChrome } from '../findChrome.mjs'
 import { hasDrawElementImage, skipRun } from '../capability.mjs'
 import { installCanvasDrawClock } from '../canvasDraw.mjs'
-import { anchorPoint, checkCarry, checkPhone, checkShortWindow } from './panel-frame.mjs'
+import { anchorPoint, checkCarry, checkPhone, checkShortPhone, checkShortWindow, checkSideways } from './panel-frame.mjs'
 import { checkShadeHoles } from './shade-holes.mjs'
 import { armHardDeadline } from '../hardDeadline.mjs'
 import { collectPageErrors } from '../pageErrors.mjs'
@@ -311,6 +311,22 @@ try {
   await page.reload({ waitUntil: 'load' })
   await page.waitForFunction(() => Boolean(window.__r3f?.scene), { timeout: 20_000 })
   await waitForSurfaceInput(page, 'knobs-panel-surface')
+  await checkPhone(page, problems)
+
+  const phone = { deviceScaleFactor: 1, isMobile: true, hasTouch: true }
+  for (const [size, check] of [
+    [{ width: 375, height: 460 }, checkShortPhone],
+    [{ width: 667, height: 239 }, checkSideways],
+    [{ width: 844, height: 318 }, checkSideways],
+  ]) {
+    await page.setViewport({ ...size, ...phone })
+    await page.reload({ waitUntil: 'load' })
+    await page.waitForFunction(() => Boolean(window.__r3f?.scene), { timeout: 20_000 })
+    await waitForSurfaceInput(page, 'knobs-panel-surface')
+    await check(page, problems)
+  }
+  // The same page turned upright.
+  await page.setViewport({ width: 390, height: 844, ...phone })
   await checkPhone(page, problems)
   if (errors.length) problems.push(...errors.map((error) => `page error: ${error}`))
 

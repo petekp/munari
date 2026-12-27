@@ -24,7 +24,7 @@ const VW = 1440
 const VH = 900
 /** The SVG letterbox: a −100..100 box into the shorter axis. */
 const SCALE = Math.min(VW, VH) / 200
-const CENTRED = artPlacement(VW, VH, VH)
+const CENTRED = artPlacement(VW, VH, { width: VW, height: VH })
 
 describe("the equirect mapping — three's own, so the paint lands where the shader looks", () => {
   it('puts the zenith at v = 1 and the nadir at v = 0', () => {
@@ -161,12 +161,20 @@ describe('projection — a straight edge on the plane is a curve through the roo
   })
 
   it('raises the picture with its box when a panel stands under the art', () => {
-    const phone = artPlacement(390, 844, 430)
+    const phone = artPlacement(390, 844, { width: 390, height: 430 })
     expect(phone.scale).toBeCloseTo(390 / 200, 12)
     expect(phone.centerY).toBeCloseTo(207, 12)
     const centre = artPixel(0, 207, DEPTH, W, H)
     expect(projectArtPolygon([[0, 0], [1, 0]], phone, DEPTH, W, H, 1)[0]).toEqual(centre)
     expect(centre.y).toBeLessThan(H / 2)
+  })
+
+  it('moves the picture left with its box when a panel stands beside the art', () => {
+    const phone = artPlacement(844, 318, { width: 382, height: 318 })
+    expect(phone.scale).toBeCloseTo(318 / 200, 12)
+    const centre = artPixel(191 - 422, 0, DEPTH, W, H)
+    expect(projectArtPolygon([[0, 0], [1, 0]], phone, DEPTH, W, H, 1)[0]).toEqual(centre)
+    expect(centre.x).toBeLessThan(W / 4)
   })
 
   it('declines a degenerate polygon rather than drawing a spike', () => {

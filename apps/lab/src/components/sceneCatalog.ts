@@ -21,6 +21,8 @@ export interface Demo {
   headline: string
   /** What to try first, shown beside the running demo. */
   instruction: string
+  /** Replaces `instruction` on a phone held sideways, when that layout leaves out something the other one names. */
+  sidewaysInstruction?: string
   /** The demo lays itself out for a phone-width window, so a narrow home stage frames it at the stage's own width. */
   phoneLayout?: true
   /** `npm run thumbs` skips this demo, because left alone it shows nothing to capture. Its thumbnail is a frame picked by hand. */
@@ -58,7 +60,8 @@ export const DEMOS = [
   {
     id: 'knobs', title: 'Knobs',
     headline: 'Controls with a physical form',
-    instruction: 'Turn a dial, flip the power, drag the corner to resize, drag the top edge to move.',
+    instruction: 'Drag a dial up or down, flip the power, drag the corner to resize, drag the top edge to move.',
+    sidewaysInstruction: 'Drag a dial up or down, or flip the power and mirror switches.',
   },
   {
     id: 'postcard', title: 'Postcard',

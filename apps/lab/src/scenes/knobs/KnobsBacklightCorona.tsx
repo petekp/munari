@@ -16,7 +16,7 @@ import { useFrame, useThree } from '@react-three/fiber'
 import * as THREE from 'three'
 import { artClock, artPictureKey } from './knobsArtClock'
 import { FACE_Z, noRaycast } from './knobsDimensions'
-import { artHeight } from './knobsDock'
+import { artBox } from './knobsDock'
 import { parseArtPoints } from './knobsEnvironment'
 import { BEZEL_LIP, PANEL_RADIUS } from './knobsGeometry'
 import { generateArt, knobsValues } from './knobsLaw'
@@ -93,9 +93,8 @@ export function BacklightCorona({ rect, backlight }: { rect: RailRect; backlight
     // no canvas work and no texture upload.
     const v = knobsValues
     const { width: vw, height: vh } = state.size
-    // The art's box: the whole window, or the room above a panel under it.
-    const artH = artHeight(vw, vh, rect.h)
-    const key = `${vw}x${vh}x${artH}|${artPictureKey(v, artClock.drift)}`
+    const { width: artW, height: artH } = artBox({ width: vw, height: vh }, { width: rect.w, height: rect.h })
+    const key = `${vw}x${vh}|${artW}x${artH}|${artPictureKey(v, artClock.drift)}`
     if (key !== assets.key) {
       assets.key = key
       const { ctx } = assets
@@ -118,7 +117,7 @@ export function BacklightCorona({ rect, backlight }: { rect: RailRect; backlight
       ctx.fillRect(0, 0, LEAK_W, LEAK_H)
       // The art square, centered and `meet`-scaled exactly as the
       // page's SVG maps its -100..100 viewBox into the art's box.
-      const scale = Math.min(vw, artH) / 200
+      const scale = Math.min(artW, artH) / 200
       const sx = LEAK_W / vw
       const sy = LEAK_H / vh
       for (const layer of art.layers) {
@@ -126,7 +125,7 @@ export function BacklightCorona({ rect, backlight }: { rect: RailRect; backlight
         ctx.fillStyle = layer.fill
         ctx.beginPath()
         parseArtPoints(layer.points).forEach(([x, y], i) => {
-          const cx = (vw / 2 + x * scale) * sx
+          const cx = (artW / 2 + x * scale) * sx
           const cy = (artH / 2 + y * scale) * sy
           if (i === 0) ctx.moveTo(cx, cy)
           else ctx.lineTo(cx, cy)
