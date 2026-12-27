@@ -76,3 +76,20 @@ On the native route, a click would reach the lifted HTML through a mesh drawn in
 Raycasts are kept until the ray or one of a mesh's inputs changes, so a pointer at rest over a still scene raycasts nothing. A mesh with an authored raycast, a `SkinnedMesh` and one with morph targets are raycast every time.
 
 `probe:review-notes-occlusion`, `surfaceOcclusion.test.ts` and `surfaceNativeRouteOcclusion.test.ts` check this.
+
+<a id="147"></a>
+
+## #147 — A wheel waits for script only over content the scene hovers
+
+Chrome holds a page's scroll until script has run wherever a wheel listener can cancel the wheel. A listener on the document covers the whole page, so Munari has one there only while the relay hovers a Surface (`relayedHover.ts`). It comes with the first relayed hover and goes with the last. Everywhere else a wheel scrolls the page at once, even while script is busy.
+
+While a Surface is hovered, the listener gives the wheel to its content. It cancels the wheel when the content takes it: a handler prevented it, a scroller moved, or `overscroll-behavior` stopped it. Then neither the page nor an app's camera controls act on the same wheel.
+
+- Only the first wheel of a gesture can be canceled. A gesture that began on the page stays with the page: content under it hears the wheels and nothing in the scene scrolls.
+- A relayed hover ends when its Surface leaves a still mouse, on both bindings. Three.js asks its hit region again only when the Surface's place on the screen changed and no button is held.
+- `/gpu` finds the hover again after each wheel, from a passive listener, because a page can scroll a Surface under a still mouse.
+- On the native route Chrome scrolls the real element, and Munari has no part in it.
+
+Three costs remain. A hovered Surface with nothing to scroll still makes the page wait. A mouse that moves onto a list and scrolls before the hover lands scrolls the page. Three.js does not hover a Surface that arrives under a still mouse until the next pointer event.
+
+`forwardWheel.test.ts`, `gpuPointerGateWheel.test.ts` and `surfaceRelayHover.test.ts` check this.

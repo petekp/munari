@@ -1,5 +1,6 @@
-// Lazy WebGPU pointer gate — press claims, wheel forwarding, and hover
-// bridging for Surface DOM copies. `gpuSurfaceHit.ts` finds the Surface.
+// Lazy WebGPU pointer gate — press claims and hover bridging for Surface DOM
+// copies. Core's `trackWheel` sends a wheel to the Surface hovered here.
+// `gpuSurfaceHit.ts` finds the Surface.
 //
 // The law: only loads once WebGPU initialization begins (`import('./gpuEngine')`),
 // keeping the `@munari/core` pointer forwarder out of initial SSR/fallback and
@@ -12,7 +13,6 @@ import {
   clearPointerState,
   deepestElementAt,
   forwardPointer,
-  forwardWheel,
   hasMirroredHover,
   isRelayed,
   lastPointerPlace,
@@ -409,16 +409,11 @@ export function installPointerGate(
     }
   }
 
+  // An idle canvas draws no frame to find a Surface that a scroll or the page
+  // put under a still mouse. This wheel stays with the page; the next gesture
+  // reaches the Surface. Passive, so no scroll waits for it.
   const onWheel = (e: WheelEvent) => {
-    if (!isUsers(e)) return
-    const hitResult = relayHit(e.clientX, e.clientY)
-    const el = hitResult?.surface.element()
-    if (!hitResult || !el || !canvasIsTopmostAt(canvas, hitResult.surface, e.clientX, e.clientY)) return
-    const { x, y } = clientPointOn(el, hitResult.hit)
-    if (forwardWheel(el, x, y, { deltaX: e.deltaX, deltaY: e.deltaY, deltaMode: e.deltaMode })) {
-      e.preventDefault()
-      e.stopImmediatePropagation()
-    }
+    if (isUsers(e)) syncHover()
   }
 
   // Before `onMove`, which drops the hover for a move with a button held and no claimed press.
@@ -428,7 +423,7 @@ export function installPointerGate(
   document.addEventListener('pointerup', onUpOrCancel, { capture: true, passive: false })
   document.addEventListener('pointercancel', onUpOrCancel, { capture: true, passive: false })
   document.addEventListener('click', onClick, true)
-  document.addEventListener('wheel', onWheel, { capture: true, passive: false })
+  document.addEventListener('wheel', onWheel, { capture: true, passive: true })
 
   return {
     syncHover,

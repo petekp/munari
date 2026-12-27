@@ -2,12 +2,19 @@
 // way the browser would, and the camera hears only the wheels the content
 // does not consume.
 //
+// The law: a page scroll waits for Munari's script only while the relay hovers
+// a Surface (relayedHover.ts). The browser reads the listener as a gesture
+// begins, so a gesture that began on the page stays with the page: its later
+// wheels cannot be cancelled, and content under them hears them but does not
+// scroll.
+//
 // Ownership: forwardWheel performs the scroll and returns the verdict;
 // trackWheel holds the document-capture seat that acts on it.
 
 import { deepestElementAt } from './forwardEvents'
-import { hoverRoots, mirrors, refCounted } from './pointerMirror'
+import { mirrors, refCounted } from './pointerMirror'
 import { relay } from './relay'
+import { relayedHovers, whileRelayedHover } from './relayedHover'
 import { chainOf } from './twins'
 
 // ---- wheel / scroll forwarding ------------------------------------------
@@ -57,14 +64,16 @@ function overscrollStops(cs: CSSStyleDeclaration, axis: 'x' | 'y'): boolean {
 /**
  * Forward a wheel at page point (x, y) into `root`. Returns true when the
  * surface consumed it (the camera must stand down), false when it chained
- * through to the surrounding view.
+ * through to the surrounding view. `cancelable: false` is a wheel of a
+ * gesture that already scrolls something else.
  */
 export function forwardWheel(
   root: HTMLElement,
   x: number,
   y: number,
-  wheel: { deltaX: number; deltaY: number; deltaMode?: number },
+  wheel: { deltaX: number; deltaY: number; deltaMode?: number; cancelable?: boolean },
 ): boolean {
+  const cancelable = wheel.cancelable !== false
   const target = deepestElementAt(root, x, y)
   if (!target) return false
 
@@ -78,10 +87,11 @@ export function forwardWheel(
     deltaY: wheel.deltaY,
     deltaMode: wheel.deltaMode ?? 0,
     bubbles: true,
-    cancelable: true,
+    cancelable,
     view: window,
   })
   if (!relay(target, ev)) return true
+  if (!cancelable) return false
 
   // Line/page deltas normalized to pixels before moving anything (real
   // devices send pixels; some mice send lines).
@@ -118,24 +128,25 @@ export function forwardWheel(
 // the mirrors already know whether the pointer is over a surface and where
 // its parked point is; if that surface consumes the wheel, the event is
 // stopped before OrbitControls ever hears it.
-/** Reference-counted document-capture wheel arbiter. Returns a release. */
-export const trackWheel: () => () => void = refCounted(() => {
-  const onWheel = (e: WheelEvent) => {
-    // Only wheels aimed at a canvas are ours to arbitrate — page scrolling
-    // outside the canvas stays untouched, and the synthetic wheel dispatched
-    // by forwardWheel (whose target is parked DOM, never a canvas) can't
-    // re-enter here.
-    if (!(e.target instanceof HTMLCanvasElement)) return
-    for (const rootEl of hoverRoots) {
-      const m = mirrors.get(rootEl)
-      if (!m?.hovered) continue
-      if (forwardWheel(rootEl, m.at.x, m.at.y, e)) {
-        e.preventDefault()
-        e.stopImmediatePropagation()
-        return
-      }
+function onWheel(e: WheelEvent) {
+  // Only wheels aimed at a canvas are ours to arbitrate — page scrolling
+  // outside the canvas stays untouched, and the synthetic wheel dispatched
+  // by forwardWheel (whose target is parked DOM, never a canvas) can't
+  // re-enter here.
+  if (!(e.target instanceof HTMLCanvasElement)) return
+  for (const rootEl of relayedHovers()) {
+    const m = mirrors.get(rootEl)
+    if (!m?.hovered) continue
+    if (forwardWheel(rootEl, m.at.x, m.at.y, e)) {
+      e.preventDefault()
+      e.stopImmediatePropagation()
+      return
     }
   }
+}
+
+/** Reference-counted document-capture wheel arbiter. It listens only while the relay hovers a Surface. Returns a release. */
+export const trackWheel: () => () => void = refCounted(() => whileRelayedHover(() => {
   document.addEventListener('wheel', onWheel, { capture: true, passive: false })
   return () => document.removeEventListener('wheel', onWheel, { capture: true })
-})
+}))

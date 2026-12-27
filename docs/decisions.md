@@ -2,7 +2,7 @@
 
 Munari's current rules, by area. A measured rule keeps the number that justifies it.
 
-Code cites a rule as `decisions.md #N`, and this index names its file. A new decision takes the next free number, #147, and a row here. Numbers are never reused.
+Code cites a rule as `decisions.md #N`, and this index names its file. A new decision takes the next free number, #148, and a row here. Numbers are never reused.
 
 Changing a rule needs evidence and changes to its tests (#2).
 
@@ -192,3 +192,4 @@ Changing a rule needs evidence and changes to its tests (#2).
 | <a id="144"></a>[#144](decisions/capture.md#144) | The page's rules by id and name also match a copy |
 | <a id="145"></a>[#145](decisions/overlap.md#145) | Where Surfaces overlap, the front one takes the pointer |
 | <a id="146"></a>[#146](decisions/edge-light.md#146) | An edge light is its own Surface property, drawn beside the card |
+| <a id="147"></a>[#147](decisions/input.md#147) | A wheel waits for script only over content the scene hovers |

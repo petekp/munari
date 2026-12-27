@@ -11,9 +11,10 @@
 // module owns when the relay swaps them and what it dispatches;
 // forwardEvents.ts decides which element the pointer is on.
 
-import { type ForwardPointerSample, type PointerMirror, clearSeededActive, hoverRoots, mirrorOf } from './pointerMirror'
+import { type ForwardPointerSample, type PointerMirror, clearSeededActive, mirrorOf } from './pointerMirror'
 import { tellPressText } from './pressText'
 import { relay } from './relay'
+import { noteRelayedHover } from './relayedHover'
 import { catchPressOn } from './selectPicker'
 import { ACTIVE_ATTR, HOVER_ATTR, chainOf, swapChainAttr } from './twins'
 
@@ -136,7 +137,7 @@ export function updateHover(
   init: PointerEventInit & MouseEventInit,
 ) {
   const m = mirrorOf(root)
-  hoverRoots.add(root)
+  noteRelayedHover(root)
   if (m.hovered === target) return
   // Mirror first, dispatch second: the browser has :hover applied before it
   // fires the boundary events, so a handler reading [data-hover] must see the

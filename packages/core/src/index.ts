@@ -138,6 +138,7 @@ export { bridgeHover } from './pointer/landingBridge'
 export { silenceHoverMove, surfaceCursorAt } from './pointer/hoverMirror'
 export { clearPointerState, guardPointerCapture, trackDrag } from './pointer/surfaceDrag'
 export { forwardWheel, trackWheel } from './pointer/forwardWheel'
+export { hasRelayedHover } from './pointer/relayedHover'
 // pointer — the second route, and the law that picks between them (#39)
 export {
   pointerRouteDuties,

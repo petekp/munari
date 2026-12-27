@@ -41,7 +41,6 @@ import {
   bridgeHover,
   captureEngine,
   clearPointerState,
-  forwardPointer,
   lastPointerPlace,
   pointerSampleOf,
   presentationRoute,
@@ -68,6 +67,7 @@ import { useSurfacePressRelease } from './surfacePressRelease'
 import { useSurfacePointerCapture } from './surfacePointerCapture'
 import { meshArrivalUv, pageArrivalUv, pointerOf } from './surfaceArrival'
 import { useSurfaceInputTracking } from './surfaceInputTracking'
+import { useRelayHover } from './surfaceRelayHover'
 import { suspendCameraControls } from '../cameraControls'
 import { recheckCanvasGate } from '../CanvasPointerGate'
 import { useLatest } from '../useLatest'
@@ -300,6 +300,7 @@ export function SurfacePresenter({
   }, [store, presenterKey, materialFailed])
 
   useSurfaceInputTracking(runtime, meshRef, get)
+  const hover = useRelayHover(runtime, meshRef, get)
   useEffect(() => {
     if (pointerEvents === 'none') return
     const hold = holdSurfaceTouch(gl.domElement)
@@ -309,15 +310,6 @@ export function SurfacePresenter({
       hold.dispose()
     }
   }, [gl, pointerEvents])
-
-  // A presenter that unmounts mid-hover must not leave its content's
-  // cursor on the canvas it no longer draws to.
-  useEffect(
-    () => () => {
-      gl.domElement.style.cursor = ''
-    },
-    [gl],
-  )
 
   const elementRef = useLatest<HTMLElement | null>(runtime?.element ?? null)
   const { radii: radiiRef, uniforms: radiusUniforms, cut } = useSurfaceMeshRadius(radius, width, height, chrome, alpha, materialRef)
@@ -435,7 +427,7 @@ export function SurfacePresenter({
     const el = elementRef.current
     if (!el) return
     if (active) {
-      forwardPointer(el, 0, 0, 'cancel', releasedSample(active))
+      hover.forward(el, 0, 0, 'cancel', releasedSample(active))
     }
     clearPointerState(el)
     gl.domElement.style.cursor = ''
@@ -475,7 +467,7 @@ export function SurfacePresenter({
     if (!arrival) return
     // Hover only: a press held across the flip died at the edge (its side
     // of the story), so the arrival move carries no buttons.
-    const hit = forwardPointer(el, arrival.u, arrival.v, 'move', releasedSample(place.sample))
+    const hit = hover.forward(el, arrival.u, arrival.v, 'move', releasedSample(place.sample))
     if (hit) gl.domElement.style.cursor = surfaceCursorAt(hit.target)
   }
 
@@ -512,6 +504,7 @@ export function SurfacePresenter({
       },
       relayDuties.current,
     )
+    hover.step()
   }
   const stepRouteRef = useLatest(stepRoute)
   useLayoutEffect(() => {
@@ -695,7 +688,7 @@ export function SurfacePresenter({
       pressedRef.current = pointerSampleOf(e.nativeEvent)
       resumeControls.current ??= suspendCameraControls(controls)
       const native = e.nativeEvent
-      const press = () => forwardPointer(el, uv.u, uv.v, 'down', native)
+      const press = () => hover.forward(el, uv.u, uv.v, 'down', native)
       // A pen is direct manipulation too, and touch-action governs it.
       const touch = native.pointerType !== 'mouse' ? pressWithTouchAllowance(el, press) : null
       const hit = touch ? touch.result : press()
@@ -717,7 +710,7 @@ export function SurfacePresenter({
       const uv = uvOf(e)
       const el = runtime?.element
       endPress()
-      if (el) forwardPointer(el, uv?.u ?? 0, uv?.v ?? 0, uv ? 'up' : 'cancel', e.nativeEvent)
+      if (el) hover.forward(el, uv?.u ?? 0, uv?.v ?? 0, uv ? 'up' : 'cancel', e.nativeEvent)
     }
     onPointerUp?.(e)
   }
@@ -729,7 +722,7 @@ export function SurfacePresenter({
       const uv = uvOf(e) ?? { u: 0, v: 0 }
       const el = runtime?.element
       endPress()
-      if (el) forwardPointer(el, uv.u, uv.v, 'cancel', e.nativeEvent)
+      if (el) hover.forward(el, uv.u, uv.v, 'cancel', e.nativeEvent)
     }
     onPointerCancel?.(e)
   }
@@ -742,7 +735,7 @@ export function SurfacePresenter({
     const uv = uvOf(e)
     const el = runtime?.element
     if (uv && el) {
-      const hit = forwardPointer(el, uv.u, uv.v, 'move', e.nativeEvent)
+      const hit = hover.forward(el, uv.u, uv.v, 'move', e.nativeEvent)
       // Cursor continuity: the content's cursor travels with the pixels —
       // without this the canvas showed its default arrow over a lifted
       // control whose page copy wore `cursor: pointer` (2026-08-20). A

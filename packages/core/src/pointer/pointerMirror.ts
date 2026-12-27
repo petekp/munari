@@ -112,13 +112,6 @@ export const DEFAULT_POINTER_SAMPLE: ForwardPointerSample = Object.freeze({
 
 export const mirrors = new WeakMap<HTMLElement, PointerMirror>()
 
-// Roots whose mirror is currently hovering — the set a wheel event consults
-// to find which surface (if any) is under the pointer. A WeakMap can't be
-// iterated, and the wheel arrives on the CANVAS with screen coordinates, so
-// the only way back to the parked point is through the mirrors that already
-// know it.
-export const hoverRoots = new Set<HTMLElement>()
-
 export const mirrorOf = (root: HTMLElement): PointerMirror => {
   let m = mirrors.get(root)
   if (!m) {
@@ -208,6 +201,12 @@ export const trackPointerPlace: () => () => void = refCounted(() => {
   const onOut = (e: PointerEvent) => {
     if (e.isTrusted && e.relatedTarget === null) pointerPlace = null
   }
+  // A mouse that never moved since the page loaded is first heard here. The
+  // listener is passive, so no scroll waits for it.
+  const onWheel = (e: WheelEvent) => {
+    if (!e.isTrusted) return
+    pointerPlace = { x: e.clientX, y: e.clientY, sample: { ...DEFAULT_POINTER_SAMPLE, buttons: e.buttons }, touchedDuringScroll }
+  }
   // A cancel's coordinates are not a place.
   const onCancel = (e: PointerEvent) => {
     if (e.isTrusted) noteEnd(e)
@@ -222,6 +221,7 @@ export const trackPointerPlace: () => () => void = refCounted(() => {
   window.addEventListener('pointerup', onPoint, options)
   window.addEventListener('pointercancel', onCancel, options)
   window.addEventListener('pointerout', onOut, options)
+  window.addEventListener('wheel', onWheel, { ...options, passive: true })
   window.addEventListener('scroll', noteScroll, { ...options, passive: true })
   window.addEventListener('scrollend', noteScrollEnd, options)
   window.addEventListener('click', sendTap, options)
@@ -289,7 +289,6 @@ export function seedHoverFromPage(root: HTMLElement): Element | null {
   const deepest = deepestPseudoMatch(root, ':hover')
   if (!deepest) return null
   const m = mirrorOf(root)
-  hoverRoots.add(root)
   if (m.away) {
     cancelAnimationFrame(m.away)
     m.away = 0

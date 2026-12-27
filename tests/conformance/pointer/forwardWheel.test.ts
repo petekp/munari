@@ -1,10 +1,13 @@
 // @vitest-environment happy-dom — happy-dom is a root devDependency (package.json)
 
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from 'vitest'
 import {
   clearPointerState,
   forwardPointer,
   forwardWheel,
+  lastPointerPlace,
+  seedHoverFromPage,
+  trackPointerPlace,
   trackWheel,
 } from '@munari/core'
 import {
@@ -13,6 +16,7 @@ import {
   trigger,
   TRIGGER_BOX,
   installForwardFixture,
+  trusted,
 } from './forwardFixture'
 
 installForwardFixture()
@@ -112,7 +116,10 @@ describe('the document-capture wheel arbiter', () => {
     document.body.append(canvas)
     release = trackWheel()
   })
-  afterEach(() => release())
+  afterEach(() => {
+    clearPointerState(root)
+    release()
+  })
 
   function scrollableRoot(max: number, pos = 0) {
     root.style.overflowY = 'auto'
@@ -133,11 +140,11 @@ describe('the document-capture wheel arbiter', () => {
     return state
   }
 
-  function canvasWheel(dy: number) {
+  function canvasWheel(dy: number, cancelable = true) {
     const e = new WheelEvent('wheel', {
       deltaY: dy,
       bubbles: true,
-      cancelable: true,
+      cancelable,
     })
     canvas.dispatchEvent(e)
     return e
@@ -168,6 +175,17 @@ describe('the document-capture wheel arbiter', () => {
     expect(orbitHeard).toBe(1)
   })
 
+  it('lets content hear a gesture the page is scrolling, and scrolls nothing for it', () => {
+    const state = scrollableRoot(300)
+    const at = uvOf(...TRIGGER_BOX)
+    forwardPointer(root, at.u, at.v, 'move')
+    const heard: number[] = []
+    trigger.addEventListener('wheel', (e) => heard.push(e.deltaY))
+    canvasWheel(40, false)
+    expect(heard).toEqual([40])
+    expect(state.top).toBe(0)
+  })
+
   it('ignores wheels not aimed at a canvas', () => {
     const state = scrollableRoot(300)
     const at = uvOf(...TRIGGER_BOX)
@@ -187,4 +205,74 @@ describe('the document-capture wheel arbiter', () => {
     expect(state.top).toBe(0)
     expect(e.defaultPrevented).toBe(false)
   })
+})
+
+describe('what a page scroll waits for', () => {
+  let release: () => void
+  let added: MockInstance<Document['addEventListener']>
+  let removed: MockInstance<Document['removeEventListener']>
+
+  beforeEach(() => {
+    added = vi.spyOn(document, 'addEventListener')
+    removed = vi.spyOn(document, 'removeEventListener')
+    release = trackWheel()
+  })
+  afterEach(() => {
+    clearPointerState(root)
+    release()
+    vi.restoreAllMocks()
+  })
+
+  const blockingListeners = () => {
+    const adds = added.mock.calls.filter(([type, , options]) => type === 'wheel' && !(options instanceof Object && options.passive))
+    return adds.length - removed.mock.calls.filter(([type]) => type === 'wheel').length
+  }
+  const hover = (el: HTMLElement) => {
+    const at = uvOf(...TRIGGER_BOX)
+    forwardPointer(el, at.u, at.v, 'move')
+  }
+
+  it('waits for script from the first hovered Surface to the last', () => {
+    const other = document.createElement('div')
+    const child = document.createElement('button')
+    other.append(child)
+    document.body.append(other)
+    other.getBoundingClientRect = child.getBoundingClientRect = () => root.getBoundingClientRect()
+
+    expect(blockingListeners()).toBe(0)
+    hover(root)
+    expect(blockingListeners()).toBe(1)
+    hover(other)
+    clearPointerState(root)
+    expect(blockingListeners()).toBe(1)
+    clearPointerState(other)
+    expect(blockingListeners()).toBe(0)
+  })
+
+  it('does not wait for a hover copied from the page until the relay moves over it', () => {
+    vi.spyOn(root, 'querySelectorAll').mockReturnValue(root.querySelectorAll('button'))
+    expect(seedHoverFromPage(root)).not.toBeNull()
+    expect(blockingListeners()).toBe(0)
+    hover(root)
+    expect(blockingListeners()).toBe(1)
+  })
+
+  it('stops waiting when the last tracker is released', () => {
+    hover(root)
+    release()
+    expect(blockingListeners()).toBe(0)
+  })
+})
+
+it('takes the place of a mouse that has not moved from its wheel', () => {
+  const stop = trackPointerPlace()
+  try {
+    expect(lastPointerPlace()).toBeNull()
+    const wheel = trusted(new WheelEvent('wheel', { bubbles: true, deltaY: 10 }))
+    Object.defineProperties(wheel, { clientX: { value: 30 }, clientY: { value: 40 }, buttons: { value: 0 } })
+    document.body.dispatchEvent(wheel)
+    expect(lastPointerPlace()).toMatchObject({ x: 30, y: 40, sample: { pointerType: 'mouse', buttons: 0 } })
+  } finally {
+    stop()
+  }
 })

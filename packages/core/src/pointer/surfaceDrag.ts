@@ -10,8 +10,9 @@
 // records each relayed point; trackDrag ends them from trusted releases and
 // arbitrates trusted drag moves.
 
-import { hoverRoots, mirrors, refCounted, releasedSample } from './pointerMirror'
+import { mirrors, refCounted, releasedSample } from './pointerMirror'
 import { clearActive, crossBoundary, pointerInit, relayPair } from './hoverMirror'
+import { endRelayedHover } from './relayedHover'
 import { HOVER_ATTR, swapChainAttr } from './twins'
 
 // A drag begun off every Surface belongs to the page or camera. Only IDs
@@ -183,7 +184,7 @@ export function clearPointerState(root: HTMLElement) {
     pendingClears.add(root)
     return
   }
-  hoverRoots.delete(root)
+  endRelayedHover(root)
   if (lastForward?.root === root) lastForward = null
   if (m.hovered) {
     // Leave from where the pointer actually was so Radix's grace polygon
