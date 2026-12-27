@@ -79,6 +79,7 @@ import { encodeSurfaceColor, encodedOutput } from '../../lib/surfaceOutput'
 import { applyCornerMask } from '../../lib/surfaceRadius'
 import { cardOutline } from './cardOutline'
 import { chunkCode, type FinishLayerCode } from './finishLayerCode'
+import type { KeyKind } from './finishRig'
 import { FinishPhysicalMaterial } from './finishLightingModel'
 import { finishToneMap } from './finishToneMap'
 import { cardAxes, type CardAxes } from './finishNormals'
@@ -197,6 +198,8 @@ export interface FinishMaterialInputs extends FinishShadingInputs {
   /** Corner coverage, 1 inside and 0 outside. */
   readonly cornerMask: Node<'float'>
   readonly uniforms: FinishUniforms
+  /** The key the material's lights are for. */
+  readonly keyKind: KeyKind
 }
 
 /** A material wearing `layers`, whose chunks `code` holds. */
@@ -276,10 +279,13 @@ export function createFinishMaterial(inputs: FinishMaterialInputs, layers: Finis
 
   const { glass, diffuseBody } = glassBody(layers, code, { normal: baseNormal, axes, content, bodyColor, uniforms })
 
-  // three's softbox key gives no sheen and no scatter, so the key's share of
-  // both is emitted here, scaled by the same gain as three's lights.
+  // three gives a softbox key no sheen and no key scatter, so the key's share
+  // of both is emitted here, scaled by the same gain as three's lights.
   let keyLight: Node<'vec3'> = vec3(0)
-  if (layers.sheen) keyLight = chunkCode(code.sheen, 'sheen').keySheen(baseNormal, uniforms.sheen, uniforms.key)
+  // A point key's sheen is three's own. Until 2026-12-26 every finish added this
+  // sheen and the rig blacked it out for a point key, so velvet waiting for its
+  // softbox shader drew both: its card pixels rose from sRGB 106 to 122 (m5).
+  if (layers.sheen && inputs.keyKind === 'softbox') keyLight = chunkCode(code.sheen, 'sheen').keySheen(baseNormal, uniforms.sheen, uniforms.key)
   if (layers.scatter) {
     const scatter = chunkCode(code.scatter, 'scatter').keyScatter(baseNormal, cardNormal(vec2(0, 0)), towardRim, bodyColor, uniforms.scatter, uniforms.key)
     keyLight = keyLight.add(layers.body === 'lit-text' ? scatter.mul(uncovered) : scatter)

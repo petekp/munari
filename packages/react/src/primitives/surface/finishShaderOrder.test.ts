@@ -77,7 +77,7 @@ function shadersOf(finish: SurfaceFinish, pose: FinishMeshPose, key: THREE.Light
   const canvas = Object.assign(Object.create(null), { width: 64, height: 64, style: {}, addEventListener() {}, removeEventListener() {} })
   const renderer = Object.assign(new WebGPURenderer({ canvas }), { hasFeature: () => false })
   const material = createFinishMaterial(
-    { capture: texture(new THREE.Texture()), size: uniform(new THREE.Vector2(300, 200)), radii: uniform(new THREE.Vector4()), cornerMask: uniform(1), uniforms: createFinishUniforms() },
+    { capture: texture(new THREE.Texture()), size: uniform(new THREE.Vector2(300, 200)), radii: uniform(new THREE.Vector4()), cornerMask: uniform(1), uniforms: createFinishUniforms(), keyKind: key instanceof THREE.RectAreaLight ? 'softbox' : 'point' },
     finishLayersOf(resolveFinish(finish), pose),
     code,
   )

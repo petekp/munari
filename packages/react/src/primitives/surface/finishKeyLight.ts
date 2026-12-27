@@ -20,16 +20,13 @@ import { uniform } from 'three/tsl'
  * a RectAreaLight (PhysicalLightingModel.directRectArea at r186) and the
  * scatter three has no term for. View space. `intensity` is the light's
  * color times the point key's intensity, so the irradiance under it is
- * `studio.lightPower` in every rig. `radiantIntensity` is the same, but
- * black when the key is not the softbox, whose lights three already gives
- * sheen.
+ * `studio.lightPower` in every rig.
  */
 export interface KeySheenUniforms {
   readonly position: UniformNode<'vec3', THREE.Vector3>
-  readonly radiantIntensity: UniformNode<'color', THREE.Color>
   readonly intensity: UniformNode<'color', THREE.Color>
 }
 
 export function createKeySheenUniforms(): KeySheenUniforms {
-  return { position: uniform(new THREE.Vector3()), radiantIntensity: uniform(new THREE.Color(0, 0, 0)), intensity: uniform(new THREE.Color(0, 0, 0)) }
+  return { position: uniform(new THREE.Vector3()), intensity: uniform(new THREE.Color(0, 0, 0)) }
 }

@@ -36,5 +36,5 @@ export function keySheen(normal: Node<'vec3'>, sheen: Node<'color'>, key: KeyShe
   const sin2h = max(float(1).sub(dotNH.mul(dotNH)), float(0.0078125))
   const distribution = float(2).add(inverseAlpha).mul(pow(sin2h, inverseAlpha.mul(0.5))).div(2 * Math.PI)
   const visibility = clamp(float(1).div(float(4).mul(dotNL.add(dotNV).sub(dotNL.mul(dotNV)))), float(0), float(1))
-  return sheen.mul(distribution.mul(visibility).mul(dotNL)).mul(key.radiantIntensity.div(distanceSquared))
+  return sheen.mul(distribution.mul(visibility).mul(dotNL)).mul(key.intensity.div(distanceSquared))
 }

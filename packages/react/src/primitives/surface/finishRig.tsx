@@ -218,6 +218,9 @@ export function createFinishRig(renderer: WebGPURenderer, invalidate: () => void
       unsubscribe()
     }
   }
+  // The key's latest size. A key that loses its size still lights the finishes
+  // that wait for their point-lit shader as a softbox.
+  let softboxSize: KeyLight['size']
   const loadSoftbox = () => {
     if (!wantsSoftbox() || ltcLoaded) return
     const { signal } = lifetime
@@ -280,9 +283,10 @@ export function createFinishRig(renderer: WebGPURenderer, invalidate: () => void
       point.position.copy(position)
       point.intensity = power * height * height
       const kind = keyKind()
-      if (key.size) {
-        const width = Math.max(key.size[0], 1) * worldPerCss
-        const tall = Math.max(key.size[1], 1) * worldPerCss
+      softboxSize = key.size ?? softboxSize
+      if (softboxSize) {
+        const width = Math.max(softboxSize[0], 1) * worldPerCss
+        const tall = Math.max(softboxSize[1], 1) * worldPerCss
         softbox.position.copy(position)
         softbox.width = width
         softbox.height = tall
@@ -303,8 +307,6 @@ export function createFinishRig(renderer: WebGPURenderer, invalidate: () => void
       rim.updateMatrixWorld()
 
       uniforms.position.value.copy(position).applyMatrix4(camera.matrixWorldInverse)
-      // three gives a point key its sheen itself; only a softbox's is emitted.
-      uniforms.radiantIntensity.value.copy(softbox.color).multiplyScalar(kind === 'softbox' ? point.intensity : 0)
       uniforms.intensity.value.copy(point.color).multiplyScalar(point.intensity)
       if (kind !== lastKind) {
         lastKind = kind

@@ -146,7 +146,7 @@ export function useFinishMaterial(sources: FinishSources, inputs: SurfaceFinishM
   const material = useMemo(() => {
     if (!shown || loading || !reflection) return null
     const built = createFinishMaterial(
-      { capture: captureNode, size: slot.size, radii: slot.radii, cornerMask: surfaceRadiusMask(uv(), slot.size, slot.radii).max(slot.carried.mul(captureNode.sample(uv()).a)), uniforms, normal, bodyColor },
+      { capture: captureNode, size: slot.size, radii: slot.radii, cornerMask: surfaceRadiusMask(uv(), slot.size, slot.radii).max(slot.carried.mul(captureNode.sample(uv()).a)), uniforms, keyKind, normal, bodyColor },
       shown.layers,
       shown.code,
     )
