@@ -19,6 +19,7 @@ import {
   type SurfaceFrameContext,
   type SurfacePresentation,
 } from '@petepetrash/munari/gpu'
+import { safeSides } from '../../lib/safeSides'
 import { useLatest } from '../../lib/useLatest'
 import { foldPoint, tearSheetMeshSegments } from './tearPlannerFoldLaw'
 import { tearPlannerSheetManifest, type TearPlannerSheetUniforms } from './tearPlannerSheet.material.gen'
@@ -70,7 +71,8 @@ function useSheetSize(scrollerRef: RefObject<HTMLDivElement | null>): SheetSize 
     if (!scroller) return
     const coarsePointer = matchMedia('(pointer: coarse)')
     const fit = () => {
-      const next = sheetSizeFor(scroller.offsetWidth, scroller.offsetHeight, coarsePointer.matches)
+      const { left, right } = safeSides()
+      const next = sheetSizeFor(scroller.offsetWidth - left - right, scroller.offsetHeight, coarsePointer.matches)
       setSize((size) => (size?.width === next.width && size.height === next.height ? size : next))
     }
     fit()

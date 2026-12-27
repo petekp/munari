@@ -45,12 +45,14 @@ export const DEMOS = [
     id: 'plume', title: 'Plume',
     headline: 'Words that become particles',
     instruction: 'Type anything. Each letter breaks into particles a moment after you type it.',
+    edgeToEdge: true,
   },
   {
     id: 'selection', title: 'Selection',
     headline: 'Glass made from a text selection',
     instruction: 'Select a few words, then extend the selection across several lines. With a finger, hold a word, then drag the selection’s handles.',
     phoneInstruction: 'Hold a word, then drag the selection’s handles across several lines.',
+    edgeToEdge: true,
     thumbnailByHand: true,
   },
   {
@@ -58,6 +60,7 @@ export const DEMOS = [
     headline: 'A cursor that reflects the page',
     instruction: 'Move your pointer across the page. Change the background and watch the hand’s reflection.',
     phoneInstruction: 'Drag across the page to move the hand. Change the background and watch the hand’s reflection.',
+    edgeToEdge: true,
   },
   {
     id: 'knobs', title: 'Knobs',
@@ -69,11 +72,13 @@ export const DEMOS = [
     id: 'postcard', title: 'Postcard',
     headline: 'A form printed on paper',
     instruction: 'Type your name, then lift the postcard. Add a stamp or brush a corner while it floats.',
+    edgeToEdge: true,
   },
   {
     id: 'logo', title: 'Logo',
     headline: 'Letters that move between page and 3D',
     instruction: 'Switch between HTML and 3D, then try the shape and motion controls.',
+    edgeToEdge: true,
   },
   {
     id: 'review-notes', title: 'Review notes',
@@ -84,6 +89,7 @@ export const DEMOS = [
     id: 'tear-planner', title: 'Tear-off planner',
     headline: 'A planner you tear a day from',
     instruction: 'Lift the bottom corner of today’s page. Pull through the perforation to tear the day off.',
+    edgeToEdge: true,
   },
   {
     id: 'quick-settings', title: 'Quick settings',
