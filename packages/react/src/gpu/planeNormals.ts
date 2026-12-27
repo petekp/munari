@@ -48,12 +48,17 @@ export function hasPlaneNormals(geometry: GpuGeometry): boolean {
   return !geometry.deformed || filled.get(geometry)?.version === geometry.positionsVersion
 }
 
+/** Makes the buffer of extra attribute `slot` if `geometry` has none yet, so a draw can bind it before it is filled. */
+export function ensurePlaneNormals(geometry: GpuGeometry, slot: number): FilledNormals {
+  return filled.get(geometry) ?? timeMeshWork(() => createFilled(geometry, slot))
+}
+
 /**
  * Brings extra attribute `slot` of `geometry` up to date with its positions. `inSlices` stops once the frame's
  * time for slices is spent, after at least one part, and the next call goes on from there.
  */
 export function fillPlaneNormals(geometry: GpuGeometry, slot: number, inSlices: boolean): void {
-  const held = filled.get(geometry) ?? timeMeshWork(() => createFilled(geometry, slot))
+  const held = ensurePlaneNormals(geometry, slot)
   const { normals } = held
   if (hasPlaneNormals(geometry)) return
   if (held.partsVersion !== geometry.positionsVersion) {

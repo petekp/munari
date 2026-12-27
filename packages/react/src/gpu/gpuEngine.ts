@@ -18,6 +18,7 @@ import { FRAME_KEY_BRIGHTNESS, panelOf, resolveFrameContext } from './gpuGeometr
 import { surfaceDrawOrderFor } from './gpuSurfaceHit'
 import { previousMeshesFor } from './previousMesh'
 import { recordPageHolds } from './surfaceLanding'
+import { takeWaitingNormals } from './surfaceNormals'
 import type { GpuRenderer } from './webgpu'
 
 export { selectSurfaceMaterial } from './surfaceMaterialSlot'
@@ -158,6 +159,7 @@ function isolated<T>(run: () => T): T | null {
 export function tickSurfaces(frame: SurfaceFrame, surfaces: readonly RegisteredSurface[], pageRects?: readonly (DOMRect | null)[]): void {
   const captures = surfaces.map(surface => isolated(() => surface.upload(frame)))
   surfaces.forEach((surface, index) => isolated(() => surface.tick(frame, captures[index] ?? null, pageRects?.[index])))
+  for (const fill of takeWaitingNormals()) isolated(fill)
 }
 
 export function drawSurfaceFrame(

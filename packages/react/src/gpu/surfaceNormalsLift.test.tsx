@@ -12,8 +12,9 @@ import { hasPlaneNormals } from './planeNormals'
 import { Surface } from './Surface'
 import { makeCrossingTestCapture, makeCrossingTestEngine } from './surfaceCrossingTestEngine'
 import { roots, sizeViewport, submit } from './surfaceLandingTestHost'
+import type { SurfaceFrameContext } from './surfaceDom'
 import type { ExtraAttribute } from './surfacePlane'
-import { createPlaneGeometry, deformGpuGeometry, type GpuMaterial } from './webgpu'
+import { createPlaneGeometry, deformGpuGeometry, type GpuGeometry, type GpuMaterial } from './webgpu'
 
 const FRAME_MS = 16
 const DIRECTIONS: ExtraAttribute = { location: 15, stride: 16, source: 'plane' }
@@ -57,10 +58,10 @@ function material(extraAttributes: readonly ExtraAttribute[], isReady: () => boo
   })
 }
 
-interface FrameOptions { readonly heightAt?: (frame: number) => number; readonly stepped?: boolean }
+interface FrameOptions { readonly heightAt?: (frame: number) => number; readonly stepped?: boolean; readonly beforeBend?: (order: number, context: SurfaceFrameContext) => void }
 
 /** Mounts `count` Surfaces, each bent by `bendAt` of the frame number. `run` draws frames and answers with the frame each first wrote color on. */
-async function mountBent(canvasId: string, count: number, first: GpuMaterial, bendAt: (frame: number) => number, { heightAt = () => 120, stepped = false }: FrameOptions = {}) {
+async function mountBent(canvasId: string, count: number, first: GpuMaterial, bendAt: (frame: number) => number, { heightAt = () => 120, stepped = false, beforeBend = () => {} }: FrameOptions = {}) {
   const host = getOrCreateGpuHost(canvasId)
   const internal = hostInternals.get(host)
   if (!internal) throw new Error('The host has no internals')
@@ -82,6 +83,7 @@ async function mountBent(canvasId: string, count: number, first: GpuMaterial, be
       key: i, canvasId, inScene: true, size: [200, heightAt(frame)], segments: [12, 12], renderOrder: i, materialFactory,
       onFrame: (context) => {
         const depth = bendAt(frame)
+        beforeBend(i, context)
         context.deform((x, y) => ({ x, y, z: depth * Math.sin(x / 40) }))
       },
     }, createElement('div', null, 'Sheet')))))
@@ -140,6 +142,26 @@ it('lifts Surfaces whose planes bend anew on every frame after 500 ms, one per f
     const landed = run(6)
     expect(landed).toHaveLength(2)
     expect(new Set(landed).size).toBe(2)
+  } finally {
+    done()
+  }
+})
+
+it('bends every lifting Surface of a frame before it fills the directions of one', async () => {
+  const bent: GpuGeometry[] = []
+  const wholeAtLastBend: boolean[] = []
+  const { run, done } = await mountBent('normals-after-bends', 2, material([DIRECTIONS]), (frame) => 12 + frame, {
+    beforeBend: (order, { geometry, phase }) => {
+      bent[order] = geometry
+      const [first] = bent
+      if (order === 1 && first && phase === 'lifting') wholeAtLastBend.push(hasPlaneNormals(first))
+    },
+  })
+  lookMs = 0.001
+  try {
+    expect(run(10)).toHaveLength(2)
+    expect(wholeAtLastBend).toContain(false)
+    expect(wholeAtLastBend).not.toContain(true)
   } finally {
     done()
   }
