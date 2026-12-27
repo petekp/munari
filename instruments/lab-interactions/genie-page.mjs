@@ -50,7 +50,7 @@ export async function openGenie(ctx, viewport) {
 export const PHONE = { width: 390, height: 844 }
 // Shorter still, the back window's titlebar leaves the top by design, but
 // the working window keeps its height and stays above the dock.
-export const SHORTER_PHONE = { width: 360, height: 480 }
+export const SHORTER_PHONE = { width: 360, height: 406 }
 // The phone frame a drag is shrunk to mid-drag.
 export const RESIZED_PHONE = { width: 390, height: 550 }
 export const WINDOWS = ['quadrato', 'cerchio', 'triangolo', 'scheda']

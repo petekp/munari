@@ -113,7 +113,7 @@ async function checkEscapeAfterLift(ctx) {
   if (Math.abs(after.dy - before.dy) > 0.5 || Math.abs(after.fy - before.fy) > 0.5) ctx.problems.push(`genie: Escape after a drag of the lifted window scheda left --dy ${after.dy} and --fy ${after.fy}, not ${before.dy} and ${before.fy} as before the drag`)
 }
 
-// At 360x480 a back window's titlebar sits above the desk's top by design.
+// At 360x406 a back window's titlebar sits above the desk's top by design.
 // Dragged down 20 px and back up 20 px, it must come back to where it was:
 // the drag may not take it further above the desk, but it may return.
 export async function checkBackWindowReturns(ctx) {
@@ -131,7 +131,7 @@ export async function checkBackWindowReturns(ctx) {
     })
   }, WINDOWS, SIDEWAYS_CLAIM_PX)
   if (!win) {
-    ctx.problems.push('genie: at 360x480 no back window has a titlebar above the desk that a press can reach, so its drag back was not checked')
+    ctx.problems.push('genie: at 360x406 no back window has a titlebar above the desk that a press can reach, so its drag back was not checked')
     return false
   }
   const bar = await centre(page, `.gen-slot[data-win="${win}"] .gen-title`)
@@ -147,14 +147,14 @@ export async function checkBackWindowReturns(ctx) {
       await nextFrame(page)
     }
     if (to > 0 && Math.abs((await page.evaluate(titlebarTop, win)) - start - BACK_DRAG_PX) > 1) {
-      ctx.problems.push(`genie: at 360x480 the back window ${win} did not follow a ${BACK_DRAG_PX} px drag down, so its drag back was not checked`)
+      ctx.problems.push(`genie: at 360x406 the back window ${win} did not follow a ${BACK_DRAG_PX} px drag down, so its drag back was not checked`)
       await page.mouse.up()
       return false
     }
   }
   const back = (await page.evaluate(titlebarTop, win)) - start
   await page.mouse.up()
-  if (Math.abs(back) > 1) ctx.problems.push(`genie: at 360x480 the back window ${win}, dragged ${BACK_DRAG_PX} px down and back up, stayed ${back} px from where it started`)
+  if (Math.abs(back) > 1) ctx.problems.push(`genie: at 360x406 the back window ${win}, dragged ${BACK_DRAG_PX} px down and back up, stayed ${back} px from where it started`)
   return true
 }
 const BACK_DRAG_PX = 20

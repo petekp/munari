@@ -10,16 +10,20 @@
  *   lamp's 24px square onto the window in front (lab-interactions, m2,
  *   2026-12-15). Meanwhile the working window
  *   shortens to the height its text and controls need, before anything
- *   leaves the desk: 300px at 314px wide, and 321px at 274px, where the
- *   text wraps a line more (fit walk, m2, 2026-12-15).
+ *   leaves the desk: 305px at 314px wide, and 327px at 274px, where the
+ *   text wraps a line more.
+ * - A page too short for those floors drops the working window's paragraph
+ *   and keeps its field and checkbox, the parts a visitor uses. It then
+ *   needs 190px, so all four titlebars fit on a desk of 315px. With the
+ *   paragraph they need 425px.
  * - The working window's bottom stays 12px above the desk's, whatever the
  *   height. A sheet whose bottom reaches its bay's centre cannot pour into
  *   it (genieLaw.ts), so on a desk too short for all four the back
  *   windows' titlebars leave the top first.
- * - On a desk too short for even the working window, it shortens further
- *   to keep its own titlebar on the desk, and its last controls are cut
- *   off: a window that can still be moved and minimized beats a whole form
- *   nobody can put away (640x388, GPT review, 2026-12-15). */
+ *
+ * A phone held sideways has width and no height, so the four windows stand
+ * side by side in the dock's order, where a cascade would put the back
+ * titlebars above the page. */
 @media (max-width: 660px) {
   /* The working window's size is stated on its sheet too: the airborne copy
    * lays out from the sheet, not the desk (genie.css, `.gen-sheet`).
@@ -29,17 +33,39 @@
    * what the cascade needs at its 32px step, and 17px keeps the front
    * titlebar on the desk with the bottom 12px above it. */
   .gen-desk,
-  .gen-sheet[data-win='scheda'] {
+  .gen-sheet {
     --sw: min(336px, 100vw - 46px);
-    --floor: 300px;
-    --sh: clamp(min(var(--floor), var(--desk-h) - 17px), var(--desk-h) - 125px, 340px);
+    --floor: 305px;
+    --tallest: 340px;
+    --sh: clamp(min(var(--floor), var(--desk-h) - 17px), var(--desk-h) - 125px, var(--tallest));
   }
 
   /* Under 360px the working window is under 314px wide. */
   @media (max-width: 359px) {
     .gen-desk,
-    .gen-sheet[data-win='scheda'] {
-      --floor: 322px;
+    .gen-sheet {
+      --floor: 327px;
+    }
+  }
+
+  /* The dock takes 108px of the page, so these are the heights where the
+   * desk is 125px short of a floor above. */
+  @media (max-height: 537px), (max-width: 359px) and (max-height: 559px) {
+    .gen-desk,
+    .gen-sheet {
+      --floor: 190px;
+      --tallest: 204px;
+    }
+
+    /* No taller than the working window in front of it, which stands one step
+     * lower. */
+    .gen-sheet[data-win='quadrato'],
+    .gen-sheet[data-win='cerchio'] {
+      --h: min(256px, var(--sh) + 32px);
+    }
+
+    .gen-sheet[data-win='scheda'] p {
+      display: none;
     }
   }
 
@@ -71,5 +97,119 @@
   .gen-sheet[data-win='scheda'] {
     --w: var(--sw);
     --h: var(--sh);
+  }
+}
+
+@media (min-width: 560px) and (max-height: 480px) and (pointer: coarse) {
+  /* 68px is 16px at each side and three 12px gaps; the working window is a
+   * quarter wider than the other three. 24px is 12px above the row and 7px
+   * between its 5px shade and the dock. */
+  .gen-desk,
+  .gen-sheet {
+    --cw: min(236px, (100vw - 68px) / 4.25);
+    --sh: min(256px, var(--desk-h) - 24px);
+    /* The film keeps its shape, 300 by 198 (genieFilm.ts), under a 34px
+     * titlebar and inside a 1px border, and is no taller than the others. */
+    --film: min(var(--cw), (var(--sh) - 36px) / 0.66 + 2px);
+  }
+
+  .gen-slot {
+    left: round((100% - 4.25 * var(--cw) - 36px) / 2 + var(--i) * (var(--cw) + 12px) + var(--inset, 0px), var(--grid));
+    top: round((100% - 5px - var(--sh)) / 2, var(--grid));
+    translate: round(var(--dx, 0px) + var(--fx, 0px), var(--grid)) round(var(--dy, 0px) + var(--fy, 0px), var(--grid));
+  }
+
+  .gen-slot[data-win='quadrato'] {
+    --i: 0;
+  }
+
+  .gen-slot[data-win='cerchio'] {
+    --i: 1;
+  }
+
+  .gen-slot[data-win='triangolo'] {
+    --i: 2;
+    --inset: calc((var(--cw) - var(--film)) / 2);
+  }
+
+  .gen-slot[data-win='scheda'] {
+    --i: 3;
+  }
+
+  .gen-sheet[data-win] {
+    --w: var(--cw);
+    --h: var(--sh);
+  }
+
+  .gen-sheet[data-win='triangolo'] {
+    --w: var(--film);
+    --h: calc((var(--film) - 2px) * 0.66 + 36px);
+  }
+
+  .gen-sheet[data-win='scheda'] {
+    --w: calc(var(--cw) * 1.25);
+  }
+
+  .gen-sheet[data-win='scheda'] .gen-body {
+    gap: 8px;
+    padding: 14px 8%;
+  }
+
+  .gen-sheet[data-win='scheda'] h2 {
+    font-size: clamp(14px, var(--cw) * 0.11, 20px);
+  }
+
+  .gen-sheet[data-win='scheda'] p {
+    display: none;
+  }
+
+  /* Safari's bars and the site's own leave 239px of a 390px screen, and a
+   * desk of 155px. The working window's heading, field and checkbox need
+   * 135px with these gaps. */
+  @media (max-height: 279px) {
+    .gen-desk,
+    .gen-sheet {
+      --sh: calc(var(--desk-h) - 16px);
+    }
+
+    .gen-sheet[data-win='scheda'] .gen-body {
+      gap: 4px;
+      padding-block: 5px;
+    }
+
+    .gen-sheet[data-win='scheda'] h2 {
+      font-size: 14px;
+    }
+  }
+
+  .gen-dock {
+    gap: 32px;
+    margin-bottom: 8px;
+  }
+
+  /* Beside the dock, clear of the working window's titlebar. */
+  .gen-page .tuning-opener {
+    top: auto;
+    bottom: 16px;
+  }
+}
+
+@media (max-width: 660px), (min-width: 560px) and (max-height: 480px) and (pointer: coarse) {
+  /* iOS Safari zooms the page when a field whose text is under 16px takes
+   * focus. */
+  .gen-field {
+    min-height: 44px;
+    padding-inline: 8px;
+    font-size: 16px;
+    text-overflow: ellipsis;
+  }
+
+  .gen-check::before {
+    inset: -8px 0;
+  }
+
+  /* 24px of padding and the titlebar, so the figure stays in its window. */
+  .gen-math-pattern {
+    width: min(100%, 182px, var(--h) - 60px);
   }
 }

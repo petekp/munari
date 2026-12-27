@@ -14,6 +14,13 @@
   inset: -7px;
 }
 
+/* A finger may press anywhere from the titlebar's top to its bottom. */
+@media (pointer: coarse) {
+  .gen-lamp[data-role='minimize']::after {
+    inset: -10px -7px;
+  }
+}
+
 /* The pulse that points at the minimize lamp until the first minimize.
  * It is a sibling of the capture root in .gen-slot, not part of the
  * window, so it sits on the lamp by the titlebar's own numbers: 1px
