@@ -7,7 +7,7 @@
 // Ownership: `CardSurface` and the board lighting/shadow constants live here;
 // `Flight.tsx` owns board CRUD, drag gestures, and layout.
 
-import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useLayoutEffect, useRef, useState } from 'react'
 import {
   Surface,
   getCanvasViewport,
@@ -93,7 +93,6 @@ export function CardSurface({
   onPresentationChange,
   onRefused,
 }: CardSurfaceProps) {
-  const wadSeed = useMemo(() => Math.random() * 10, [])
   const aeroSmRef = useRef<AeroFollow>({ amt: 0, dirX: 1, dirY: 0 })
   const ownedLastFrame = useRef(false)
   const dpr = useSurfaceDevicePixelRatio()
@@ -129,7 +128,6 @@ export function CardSurface({
         ctx,
         flight: active,
         density,
-        wadSeed,
         aeroSm: aeroSmRef.current,
         ownedLastFrame,
         slotRect,
@@ -141,7 +139,7 @@ export function CardSurface({
       onStep(active, ctx.viewport)
       return more || densityIsStale
     },
-    [flights, id, cameraZ, density, wadSeed, slotRect, scrollTop, altitude, crumpled, landed, onStep],
+    [flights, id, cameraZ, density, slotRect, scrollTop, altitude, crumpled, landed, onStep],
   )
 
   const handleGrabAirborne = useCallback(

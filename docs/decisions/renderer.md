@@ -42,6 +42,10 @@ Each fragment is converted as it lands on the canvas, which holds premultiplied 
 
 A renderer that loses its GPU never draws again, on WebGPU or WebGL 2. `SurfaceCanvas` then returns every Surface to the page, hides the dead canvas, shows `fallback`, calls `onRendererLost`, and remounts with a new renderer. Every Surface reports the page before `onRendererLost` runs.
 
+The GPU process can also take the capture canvas's 2D context down with it. A restored context starts transparent. Both capture engines discard the old paint receipt, request a new paint on restoration and reject a read begun before restoration.
+
+The page keeps its live content until the replacement has drawn a fresh upload for every part. If a focused field or selection then moves into the capture host, that part owes another capture of the live node. Only a draw that writes color can release the page. The [lifecycle probe](../../instruments/api-instance/README.md#visual-continuity-during-gpu-loss) checks the form's pixels through recovery.
+
 A replacement lost within 10 s (`REPEATED_LOSS_MS`) is not replaced, so a GPU that fails every frame stops after one retry. The canvas then reports `'renderer-unavailable'` to its `<Loading>`, its Surfaces and the page's browser refusal (#82, #130).
 
 A `/gpu` canvas whose engine code fails to download reports `'renderer-unavailable'` too, hides, and leaves every Surface on the page and usable. It starts by itself once a retry gets the code (#79): the status goes to `'preparing'`, and `onReady` runs when it can draw. `onRendererLost` does not run, because no renderer was lost. A canvas refused for any other reason stays refused.

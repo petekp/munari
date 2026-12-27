@@ -94,8 +94,10 @@ export const fixtureSteps = [
 // a slot size divided out of a rect then cut the resized form a row short
 // (surfaceHostSpace.ts). It records native only until the snapDOM focus and
 // selection steps match the page at that shift.
+const whole = { name: 'whole', query: { left: '1', top: '1' } }
+
 export const fixtureLayouts = [
-  { name: 'whole', query: { left: '1', top: '1' } },
+  whole,
   { name: 'offset-quarter', query: { top: '0.25' } },
   { name: 'translated-quarter', query: { shift: '0.25' } },
   { name: 'translated-inexact', query: { shift: '0.3' }, engines: ['native'] },
@@ -130,6 +132,10 @@ export const motionLayouts = [
   { name: 'motion', query: { motion: '1' }, window: 1, runOn: true, steps: motionSteps },
   { name: 'motion-live', query: { motion: '1', live: '1' }, window: 1, runOn: true, steps: motionSteps },
 ]
+
+// A plain round trip registers the root page slot before the field gains focus.
+// This case starts on a fresh page so the first lift has no prior hold.
+export const rootFocusFirst = { ...whole, name: 'focus-first', steps: fixtureSteps.filter(step => step.name === 'focus') }
 
 // An exclusive ElementSurface hides the form on the page and draws its copy.
 // A copy draws no selection highlight (decisions.md #91, #124), so the

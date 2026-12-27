@@ -32,7 +32,7 @@ import { checkDeviceLostRecovery } from './deviceLostCheck.mjs'
 import { fixturePlugins, fixtureSteps } from './fixtureChecks.mjs'
 import { failureOf, REPORT_CASES, writeFaultReport } from '../faultReport.mjs'
 import { servedFramePacingFault } from './framePacingFaults.mjs'
-import { findChrome, launchChrome } from '../findChrome.mjs'
+import { findChrome, launchPixelChrome } from '../findChrome.mjs'
 import { sourcePatchPlugin } from '../sourcePatches.mjs'
 import { assertFaultNamesCases, checkElementSurfaceHold, checkHoldFault } from './elementSurfaceHold.mjs'
 import { faults, sourcePatches } from './sourcePatches.mjs'
@@ -54,12 +54,23 @@ if (fault) assertFaultNamesCases(fault, faults[fault])
 const only = new RegExp(process.env.GPU_RUNTIME_ONLY ?? '')
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
 
-async function launchGateChrome() {
-  return launchChrome({
-    executablePath: chromePath,
-    headless: true,
-    args: [...CAPTURE_CHROME_ARGS, '--ignore-gpu-blocklist'],
-  })
+const browsers = new Map()
+
+async function browserAt(dpr) {
+  if (!browsers.has(dpr)) {
+    const browser = await launchPixelChrome(dpr, {
+      executablePath: chromePath,
+      headless: true,
+      args: [...CAPTURE_CHROME_ARGS, '--ignore-gpu-blocklist'],
+    })
+    browsers.set(dpr, browser)
+  }
+  return browsers.get(dpr)
+}
+
+async function closeBrowsers() {
+  for (const browser of browsers.values()) await browser.close()
+  browsers.clear()
 }
 
 async function openStudioPage(browser, baseUrl, tab) {
@@ -345,15 +356,14 @@ async function runSteps(steps, results) {
 async function checkAll() {
   const results = { gate: 'gpu-runtime', dpr: DPR }
   await runSteps([
-    ['flight', () => checkFlight(browser, baseUrl)],
-    ['fisheye', () => checkFisheye(browser, baseUrl)],
-    ['materials', () => checkMaterialsAndBackdrop(browser, baseUrl)],
-    ['deviceLost', async () => checkDeviceLostRecovery(await openStudioPage(browser, baseUrl, 'flight'))],
-    ...fixtureSteps.map(([name, check]) => [name, () => check(browser, baseUrl, DPR)]),
-    ['elementSurfaceHold', () => checkElementSurfaceHold(browser, chromePath, baseUrl)],
+    ['flight', async () => checkFlight(await browserAt(DPR), baseUrl)],
+    ['fisheye', async () => checkFisheye(await browserAt(DPR), baseUrl)],
+    ['materials', async () => checkMaterialsAndBackdrop(await browserAt(DPR), baseUrl)],
+    ['deviceLost', async () => checkDeviceLostRecovery(await openStudioPage(await browserAt(DPR), baseUrl, 'flight'))],
+    ...fixtureSteps.map(([name, check]) => [name, () => check(browserAt, baseUrl, DPR)]),
+    ['elementSurfaceHold', () => checkElementSurfaceHold(browserAt, chromePath, baseUrl)],
   ], results)
-  await browser.close()
-  browser = null
+  await closeBrowsers()
   const fallbackCtx = { chromePath, baseUrl, dpr: DPR, sleep }
   await runSteps([
     ['noWebGpuFallback', () => checkNoWebGpuFallback(fallbackCtx)],
@@ -364,14 +374,13 @@ async function checkAll() {
   return results
 }
 
-let browser = await launchGateChrome()
 try {
   const results = fault
-    ? { gate: 'gpu-runtime', fault, caught: await checkHoldFault(browser, chromePath, baseUrl, fault, faults[fault]) }
+    ? { gate: 'gpu-runtime', fault, caught: await checkHoldFault(browserAt, chromePath, baseUrl, fault, faults[fault]) }
     : await checkAll()
   console.log(JSON.stringify(results, null, 2))
 } finally {
-  if (browser) await browser.close()
+  await closeBrowsers()
   await server.close()
   if (!fault) writeFaultReport(FRAME_PACING_FAULT, cases)
 }

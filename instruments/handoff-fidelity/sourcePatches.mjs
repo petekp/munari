@@ -246,7 +246,7 @@ export const sourcePatches = [
       replacement: 'el.parentElement?.tagName === "" && el.parentElement?.tagName === ',
       when: context => context.fault === 'selection-origin',
     }, {
-      marker: 'drawFieldSelection(live, copy)',
+      marker: 'drawFieldSelection(live, copy, colors)',
       replacement: 'void live',
       when: context => context.fault === 'field-selection',
     }],
@@ -266,7 +266,7 @@ export const sourcePatches = [
     file: 'packages/react/src/snapdomSelection.ts',
     served: true,
     edits: [{
-      marker: 'drawBlock(copy, block)',
+      marker: 'drawBlock(target, block)',
       replacement: 'void drawBlock',
       when: context => context.fault === 'selection-undrawn',
     }],

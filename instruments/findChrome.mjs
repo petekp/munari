@@ -164,3 +164,22 @@ export async function launchChrome(options) {
     return browser
   }
 }
+
+// A viewport override can report the requested ratio even when Chrome
+// rasterizes the background at another scale. Read the launch scale first.
+export async function launchPixelChrome(deviceScaleFactor, options) {
+  const browser = await launchChrome({
+    ...options,
+    defaultViewport: null,
+    args: [...(options.args ?? []), `--force-device-scale-factor=${deviceScaleFactor}`],
+  })
+  try {
+    const [page] = await browser.pages()
+    const scale = await page.evaluate(() => window.devicePixelRatio)
+    if (scale !== deviceScaleFactor) throw new Error(`Chrome launched at ${scale}×, expected ${deviceScaleFactor}×`)
+    return browser
+  } catch (error) {
+    await browser.close()
+    throw error
+  }
+}

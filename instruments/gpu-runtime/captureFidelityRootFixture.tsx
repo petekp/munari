@@ -59,6 +59,7 @@ const proof = {
   slot: () => inline ? document.getElementById('form') : document.querySelector('.fidelity-slot'),
   stats: () => ({ renderCount: drawCount, workClaims: transitioning ? 1 : 0, elapsedMs: drawnMs, framePending: framePending() }),
   storeScales: () => paintStats().map((source) => source.scale),
+  engines: () => paintStats().map((source) => source.engine),
   settled: () => !transitioning && !framePending() && performance.now() - lastDrawAt > QUIET_MS,
   // Owes the canvas a frame and holds it, as the tracker does for the GPU.
   holdFrame(held: boolean) {

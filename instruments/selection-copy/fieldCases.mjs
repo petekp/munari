@@ -18,6 +18,7 @@
 const AUTHOR_FIELD = 'font: 15px/1.4 system-ui; color: #111; padding: 6px 10px; border: 1px solid #94a3b8; border-radius: 6px; background: #f8fafc'
 const NOTE_TEXT = 'First line of the note.\nA second line that is long enough to wrap inside the field.\nThird'
 const FIELDS = {
+  'input-dark': { tag: 'input', style: `${AUTHOR_FIELD}; color-scheme: dark; color: white; background: #3b3b3b; width: 260px`, value: 'Keep this draft', from: 5, to: 9 },
   'input-author': { tag: 'input', style: `${AUTHOR_FIELD}; width: 260px`, value: 'Morning take, room 2, second pass', from: 8, to: 20 },
   'input-normal': { tag: 'input', style: 'font: 13px system-ui; color: #161b26; padding: 8px 10px; border: 1px solid rgba(22, 27, 38, 0.22); border-radius: 8px; background: #f8fafc; width: 300px; box-sizing: border-box', value: 'Check Gate B14', from: 0, to: 14 },
   'input-centred-quarter': { tag: 'input', style: 'font: 13px system-ui; color: #161b26; padding: 8px 10px; border: 1px solid rgba(22, 27, 38, 0.22); border-radius: 8px; background: #f8fafc; width: 300px; height: 38px; box-sizing: border-box', value: 'Check Gate B14', from: 0, to: 14 },

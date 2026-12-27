@@ -1,16 +1,8 @@
 // Surface presenter — the mesh that draws one scene presentation of an HTML source.
 //
-// The law: a warming presenter DRAWS, it does not hide. Several independent
-// handoffs composite in one Canvas, so the old trick — hide the canvas
-// until the incoming pixels are proven — takes every other Surface off
-// screen with it. Instead this mesh draws with color, depth, and stencil
-// writes disabled while its handoff is still warming: the texture and the
-// shader program are warmed by a real draw, and invisible geometry cannot
-// punch a hole in the visible scene behind it. The first eligible
-// COLOR-WRITING draw into the default framebuffer is the proof, taken in
-// the post-draw callback, before the browser composites — which is what
-// lets the DOM presentation be released in the same frame without ever
-// showing a blank one.
+// A shared canvas must keep drawing its other Surfaces during warm-up.
+// Disable this mesh's color, depth and stencil writes until it is ready.
+// Only a color draw to the default framebuffer lets the page release.
 //
 // A write-free pass proves warm-up only (`warm-up` in `presentationRoute`);
 // only a color-writing pass releases the page. The before hook records the
@@ -624,7 +616,7 @@ export function SurfacePresenter({
     // texture, which is the whole question the lift gate asks. Making stage
     // one wait for color instead is a deadlock, because color is exactly
     // what the lift gate is deciding whether to allow.
-    store.prove(presenterKey, lifetime, epoch)
+    store.prove(presenterKey, lifetime, epoch, partId, additionalParts)
     // Stage two, and only stage two releases the page.
     switch (route) {
       case 'warm-up':

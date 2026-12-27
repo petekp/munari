@@ -38,7 +38,7 @@ export interface SourceSelectionOptions {
 }
 
 /** What tells one selection inside `root` from another, or null when it holds none. */
-function selectedIn(root: HTMLElement): readonly Edge[] | null {
+export function selectedIn(root: HTMLElement): readonly Edge[] | null {
   const { activeElement: active } = root.ownerDocument
   const field = (active instanceof HTMLInputElement || active instanceof HTMLTextAreaElement) && root.contains(active) ? active : null
   if (field && field.selectionStart !== field.selectionEnd) return [field, field.selectionStart, field.selectionEnd]

@@ -23,9 +23,9 @@
 // runs only the cases the fault names and requires each to fail.
 
 import assert from 'node:assert/strict'
-import { launchChrome } from '../findChrome.mjs'
+import { launchPixelChrome } from '../findChrome.mjs'
 import { WEBGPU_CHROME_ARGS } from '../webgpuChrome.mjs'
-import { CHANNEL_DELTA, score } from './captureFidelityCheck.mjs'
+import { score } from './captureFidelityCheck.mjs'
 import { attachDrawnCopy, clipAround, formGeometry, openElementSurface, waitForElementSurface } from './elementSurfaceCheck.mjs'
 import { checkEditableHold } from './elementSurfaceHoldEditable.mjs'
 import { checkHoldMotionFirstUpload } from './elementSurfaceHoldFirstUpload.mjs'
@@ -147,7 +147,7 @@ async function checkFocusRebuild(browser, baseUrl, { engine, dpr, label }) {
     await waitForElementSurface(page, `${label} rebuild`, () => window.elementSurfaceProof.settled())
     await sleep(SETTLE_WAIT_MS)
     const [rebuilt] = await score(helper, [await shot()], geometry, clip, dpr, first)
-    assert.equal(rebuilt.differing, 0, `${label}: the copy rebuilt during the hold differs from the focused copy on ${rebuilt.differing} of ${rebuilt.pixels} pixels (channel delta over ${CHANNEL_DELTA})`)
+    assert.equal(rebuilt.differing, 0, `${label}: the copy rebuilt during the hold differs from the focused copy on ${rebuilt.differing} of ${rebuilt.pixels} pixels`)
     const rebuiltReach = await sentenceReach(page)
     assert.deepEqual(rebuiltReach, { selected: 1, found: true }, `${label}: the copy rebuilt during the hold reached the form's text ${JSON.stringify(rebuiltReach)}, where it stands in for the form once`)
     assert.deepEqual(errors, [], `${label} errors: ${errors.join('; ')}`)
@@ -255,27 +255,29 @@ function runHoldCase(browser, baseUrl, options) {
   return checkHold(browser, baseUrl, options)
 }
 
-async function withNoFlagChrome(chromePath, run) {
-  const browser = await launchChrome({
-    executablePath: chromePath,
-    headless: true,
-    args: [
-      ...WEBGPU_CHROME_ARGS,
-      '--disable-features=CanvasDrawElement',
-      '--ignore-gpu-blocklist',
-      '--disable-backgrounding-occluded-windows',
-      '--disable-renderer-backgrounding',
-    ],
-  })
-  try {
-    return await run(browser)
-  } finally {
-    await browser.close()
+async function withNoFlagChrome(chromePath, cases, run) {
+  for (const dpr of new Set(cases.map(c => c.dpr))) {
+    const browser = await launchPixelChrome(dpr, {
+      executablePath: chromePath,
+      headless: true,
+      args: [
+        ...WEBGPU_CHROME_ARGS,
+        '--disable-features=CanvasDrawElement',
+        '--ignore-gpu-blocklist',
+        '--disable-backgrounding-occluded-windows',
+        '--disable-renderer-backgrounding',
+      ],
+    })
+    try {
+      for (const options of cases) if (options.dpr === dpr) await run(browser, options)
+    } finally {
+      await browser.close()
+    }
   }
 }
 
-/** The hold cases in `browser`, and the no-flag cases in a Chrome without CanvasDrawElement. */
-export async function checkElementSurfaceHold(browser, chromePath, baseUrl) {
+/** The hold cases at their launch scales, and the no-flag cases in a Chrome without CanvasDrawElement. */
+export async function checkElementSurfaceHold(browserAt, chromePath, baseUrl) {
   const results = {}
   const failures = []
   const run = async (target, options) => {
@@ -285,10 +287,8 @@ export async function checkElementSurfaceHold(browser, chromePath, baseUrl) {
       failures.push(error instanceof Error ? error.message : String(error))
     }
   }
-  for (const options of flaggedHoldCases) await run(browser, options)
-  await withNoFlagChrome(chromePath, async (noFlag) => {
-    for (const options of noFlagHoldCases) await run(noFlag, options)
-  })
+  for (const options of flaggedHoldCases) await run(await browserAt(options.dpr), options)
+  await withNoFlagChrome(chromePath, noFlagHoldCases, run)
   assert.deepEqual(failures, [], `ElementSurface hold cases failed:\n${failures.join('\n')}`)
   return results
 }
@@ -306,7 +306,7 @@ export function assertFaultNamesCases(name, fault) {
  * fails some other way, such as a page error or a timeout, does not show the
  * fault. The clean gate is what checks that the other cases pass.
  */
-export async function checkHoldFault(browser, chromePath, baseUrl, name, fault) {
+export async function checkHoldFault(browserAt, chromePath, baseUrl, name, fault) {
   assertFaultNamesCases(name, fault)
   const named = (options) => fault.cases.test(options.label)
   const outcomes = []
@@ -314,15 +314,10 @@ export async function checkHoldFault(browser, chromePath, baseUrl, name, fault) 
     const failure = await runHoldCase(target, baseUrl, options).then(() => null, (error) => (error instanceof Error ? error.message : String(error)))
     outcomes.push({ label: options.label, failure })
   }
-  for (const options of flaggedHoldCases.filter(named)) await record(browser, options)
-  const noFlagCases = noFlagHoldCases.filter(named)
-  if (noFlagCases.length) {
-    await withNoFlagChrome(chromePath, async (noFlag) => {
-      for (const options of noFlagCases) await record(noFlag, options)
-    })
-  }
+  for (const options of flaggedHoldCases.filter(named)) await record(await browserAt(options.dpr), options)
+  await withNoFlagChrome(chromePath, noFlagHoldCases.filter(named), record)
   const tracked = [...trackingCases, ...removalSitesCases].filter(named)
-  if (tracked.length) outcomes.push(...await runTrackingCases(browser, baseUrl, tracked))
+  if (tracked.length) outcomes.push(...await runTrackingCases(browserAt, baseUrl, tracked))
   const missed = outcomes.filter((outcome) => !outcome.failure).map((outcome) => outcome.label)
   const unattributed = outcomes.filter((outcome) => outcome.failure && !fault.fails.test(outcome.failure)).map((outcome) => `${outcome.label}: ${outcome.failure}`)
   assert.deepEqual(missed, [], `fault ${name} (${fault.about}) passed cases it names`)

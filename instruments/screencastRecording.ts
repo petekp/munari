@@ -47,15 +47,16 @@ interface RecordingCycle {
   onClose(): void
 }
 
-export interface ScreencastListeners {
+export interface ScreencastRecorderOptions {
+  clockPaint?: 'canvas' | 'dom'
   /** Runs in Node as each image arrives, with its base64 data. */
   onImage?(data: string): void
 }
 
-export async function createScreencastRecorder(page: Page, captureOptions: ScreencastOptions, { onImage }: ScreencastListeners = {}): Promise<ScreencastRecorder> {
+export async function createScreencastRecorder(page: Page, captureOptions: ScreencastOptions, { onImage, clockPaint = 'canvas' }: ScreencastRecorderOptions = {}): Promise<ScreencastRecorder> {
   const recordingOptions = Object.freeze({ ...captureOptions })
   if (recordingOptions.format !== 'png' && recordingOptions.format !== 'jpeg') throw new Error('Screencast encoding must be PNG or JPEG')
-  const clock = await page.evaluateHandle(installScreencastClock)
+  const clock = await page.evaluateHandle(installScreencastClock, clockPaint)
   let state: 'idle' | 'recording' | 'stopping' | 'disposed' = 'idle'
   let cycle: RecordingCycle | null = null
   let startPromise: Promise<void> | null = null

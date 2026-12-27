@@ -45,10 +45,9 @@
   -webkit-font-smoothing: antialiased;
 }
 
-/* A deleted card stays mounted only until the page owns the pixels again.
- * Hide that page copy while the off-screen wad completes the handoff. */
-.l14-slot[data-deleting] .l14-card {
-  visibility: hidden;
+/* The page reserves the slot through both handoffs while the wad is offscreen. */
+.l14-slot[inert] {
+  opacity: 0;
 }
 
 .l14 {

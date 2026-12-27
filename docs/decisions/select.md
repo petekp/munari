@@ -6,13 +6,21 @@ A relayed press never changes a select's value by itself. It opens the browser's
 
 The browser opens a picker at the select's own box, and parked content sits elsewhere. So `selectPicker.ts` moves the parked host until the pressed point lies under the pointer, calls `showPicker()`, and keeps the host there until the picker closes.
 
+With `pointerMode="surfaces"`, the browser can aim the first hover move at the page while the Three.js canvas is transparent to input. If the canvas wins the hit test, the gate sends that move through the scene and stops it from reaching the underlying page. A `pointerover` only updates hit testing. Controls above the canvas and pointers captured by the page keep their moves.
+
 ## Safari
 
 Safari has no `showPicker` on a select (WebKit 27.2), and opens the picker only for a press the select itself gets from the user. So `selectUnderMouse.ts` moves the parked host under a mouse that hovers a select, before any press. The host then takes the browser's mouse events, and the canvas gets a copy of each for the relay. The browser's own `mousedown` keeps its default action only when the relayed press would open the picker. The host goes back once the mouse leaves and the picker is closed, or when the canvas is no longer what the user sees at the mouse.
 
 Safari's list takes the release of the press that opens it ([platform.md item 57](../platform/webkit.md#item-57)). So that press ends on the canvas at the `mousedown`, with a `pointercancel` and then a move with no button held. Otherwise the next click on the page is lost.
 
-This code loads at the first mouse move over a select, only where `showPicker` is missing.
+When the live content enters capture, both bindings start loading the mouse helper for search fields and, where `showPicker` is missing, single selects. Waiting for the first hover to start loading can miss the press immediately after that move. Hover still starts the load for controls added later.
+
+## Search fields
+
+The clear button belongs to the browser’s shadow tree. A click relayed to the input misses that button. When the mouse hovers a populated, editable search field, Munari positions the live control under the pointer. The browser handles the press and click. The canvas still receives movement so it can track where the pointer goes.
+
+The snapDOM copy cannot take focus. Munari gives the copy a scoped `::-webkit-search-cancel-button` rule when the live field has focus or hover. Rules from readable stylesheets can hide or restyle it. [The control probe](../../instruments/api-instance/README.md#native-form-controls) checks both the pixels and the native clear action.
 
 ## Keyboard
 
@@ -20,12 +28,13 @@ Which keys open a picker differs by browser and system, so Munari keeps no list 
 
 ## Limits
 
+- A relayed search field needs a mouse hover before a native clear click. Touch has no such hover.
+- The snapDOM copy applies matching search-button declarations in stylesheet order. It cannot read every cross-origin sheet or reproduce the full CSS cascade.
 - On a scaled or turned card, the picker lines up only at the pressed point, or at the select's centre for a key.
 - A picker with `appearance: base-select` closes at the release of the press that opened it.
 - A press on an option of a listbox focuses the select and chooses nothing.
 - On macOS, a native picker sends a second `pointerup` and `mouseup` after the click. The canvas gets them, and the content does not.
 - In Safari, a tap opens nothing, and neither does a mouse press made before the code has loaded. The select takes focus, and the keyboard opens its list.
-- In Safari on three.js, a mouse that reaches the select in one move and presses gets no list. The next press opens it.
 - In Safari, page listeners hear untrusted copies of the mouse events over a select, aimed at the canvas. On `/gpu`, a light with `follow: 'pointer'` stays still meanwhile.
 - In Safari, a select hears a `pointercancel` after the `mousedown` that opens its list.
 - Windows, Android, and a select under an ancestor with `perspective` are unmeasured.

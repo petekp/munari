@@ -13,7 +13,8 @@
 // Ownership: this module reads. sourceSelection.ts decides when, and the
 // engine's rasterizer draws.
 
-import { measureTextLine, textStyleKey, withFieldText, withPrivateElement, type Box, type TextLine } from './fieldText'
+import { measureTextLine, textStyleKey, withFieldText, type Box, type TextLine } from './fieldText'
+import { createSelectionColorReader } from './selectionColors'
 import {
   NO_TEXT, besideOnLine, bottom, extentOf, filledBoxes, joined, linesOf, onDevicePixels, right, runsOf, seeThrough, shapeOf,
   type Line, type Run, type SelectionBox, type SelectionShape,
@@ -47,8 +48,6 @@ export interface ElementSelection {
   readonly recolored: readonly RecoloredText[]
 }
 
-const TRANSPARENT = /^(|transparent|rgba\(0, 0, 0, 0\))$/
-
 /** `read`, called once for each key. */
 function remembered<K, V>(read: (key: K) => V): (key: K) => V {
   const known = new Map<K, V>()
@@ -61,17 +60,6 @@ function remembered<K, V>(read: (key: K) => V): (key: K) => V {
   }
 }
 
-/** The colours of the browser's own highlight. */
-function systemColors(view: Window, colorScheme: string) {
-  // Only an element resolves a system colour, and in the page's colour scheme.
-  const probe = view.document.createElement('div')
-  probe.style.cssText = `display:none;color-scheme:${colorScheme};background-color:Highlight;color:HighlightText`
-  return withPrivateElement(probe, () => {
-    const { backgroundColor, color } = view.getComputedStyle(probe)
-    return { backgroundColor, color }
-  })
-}
-
 function createSelectionStyles(view: Window, shape: SelectionShape) {
   // Each measurement costs a layout, so text that shares its styles shares one.
   const measured = new Map<string, TextLine>()
@@ -81,17 +69,11 @@ function createSelectionStyles(view: Window, shape: SelectionShape) {
     measured.set(key, line)
     return line
   }
-  const systemOf = remembered((colorScheme: string) => systemColors(view, colorScheme))
+  const colors = createSelectionColorReader(view)
   const styleOf = remembered((element: Element) => {
-    const style = view.getComputedStyle(element)
-    const selected = view.getComputedStyle(element, '::selection')
-    const authored = !TRANSPARENT.test(selected.backgroundColor) && selected.backgroundColor !== style.backgroundColor
-    const system = authored ? null : systemOf(style.colorScheme)
-    const recolors = selected.color !== '' && selected.color !== style.color
-    const systemText = system && /^rgb\(/.test(system.backgroundColor) ? system.color : null
-    const line = lineOf(style)
-    const background = system?.backgroundColor ?? selected.backgroundColor
-    return { background: shape === 'filled' ? seeThrough(background) : background, text: recolors ? selected.color : systemText, line }
+    const { background, text } = colors(element)
+    const line = lineOf(view.getComputedStyle(element))
+    return { background: shape === 'filled' ? seeThrough(background) : background, text, line }
   })
   return { lineOf, styleOf }
 }
@@ -306,8 +288,12 @@ export function readTextSelection(root: HTMLElement): ElementSelection | null {
   const ranges = selection && !selection.isCollapsed ? Array.from({ length: selection.rangeCount }, (_, index) => selection.getRangeAt(index)) : []
   const inside = ranges.filter((range) => range.intersectsNode(root))
   const read = (isUpright(root, view) ? inside : []).map((range) => readRange(root, range, view, shape, local, styles))
-  const covered = inside.flatMap((range) => fieldsIn(root, range, shape).filter((field) => field !== activeElement))
-    .map((field) => ({ field, start: 0, end: field.value.length, goesOn: true }))
+  const covered = inside.flatMap(range => fieldsIn(root, range, shape)
+    .filter(field => field !== activeElement)
+    .map((field, index, fields) => ({
+      field, start: 0, end: field.value.length,
+      goesOn: index + 1 < fields.length || leavesAfter(field, field, range, view),
+    })))
   const fields = [...focused, ...covered].filter(({ field }) => sharesTransform(root, field, view)).map((field) => readField(field, view, shape, local, styles))
   const blocks = [...fields, ...read.flatMap((found) => found.blocks)].filter((block) => block !== null).filter(({ boxes }) => boxes.length > 0)
   return blocks.length > 0 ? { blocks, recolored: read.flatMap((found) => found.recolored) } : null

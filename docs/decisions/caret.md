@@ -12,13 +12,15 @@ Each browser fills a different box. Chrome fills the line box and adds a column 
 
 The boxes of one block are one background picture under its text. It is added in snapDOM's `beforeRender`, because snapDOM writes a block's own background after its `afterClone` hook and a picture added before that was lost.
 
+Adding that background directly to a native field changes its border. In the detached SVG, a second copy paints only the selected rectangles. CSS anchors align its four edges with the field underneath, which keeps its native border and focus ring. Each field in a document selection gets its own anchor. The last field adds a space only when the selection continues into the next text.
+
 A changed selection takes a full capture. A drag captures at most every 110 ms and rests after each capture for as long as it took. A selection elsewhere on the page captures nothing. The drawing code loads with the first selection, and a capture waits at most 100 ms for it.
 
 Two other ways were rejected. A CSS Custom Highlight and snapDOM's own `captureSelection` both paint only the font box.
 
 A copy does not show:
 
-- a selection in a control with the browser's own look, or in an email or number field;
+- a selection in a native field without CSS anchor positioning and masking, or in an email or number field;
 - a highlight past the edge of a block with a border, a border image or clipped overflow, or under an inline child with its own background;
 - vertical text, text under a transform inside the source, and document text in a source that is itself turned;
 - a `::selection` rule with a transparent background, which gets the browser's own color;
@@ -26,7 +28,15 @@ A copy does not show:
 - white text in a selected field in Firefox, and the fill between blocks in Safari;
 - any selection in an `ElementSurface` or `useElementCapture` copy.
 
-`gate:handoff-fidelity` compares the highlight on every step that selects text, and `gate:input-regions` checks that nothing is left in the store.
+On macOS, [Chrome paints the default selection](https://github.com/chromium/chromium/blob/main/third_party/blink/renderer/core/highlight/highlight_style_utils.cc#L183-L197) with the platform color on the page and CSS `Highlight` in a readable canvas. On Chrome 159, dark `Highlight` stayed at `rgba(179, 215, 255, 0.8)` when the Mac highlight preference changed. Light `SelectedItem` followed the preference.
+
+For that dark palette, Munari reads `SelectedItem` on a private light element. The measured custom highlights shifted each sRGB channel from the range 179–255 down by 116 at 80% opacity. Red, yellow, purple and neutral presets have separate measured values in `selectionColors.ts`. A custom color can share a preset’s light RGB and have a different dark RGB. Munari chooses the preset in that case. Forced colors keep the browser’s fill.
+
+HTML-in-canvas supplies the fill on the capture frame so descendants can override it. The page keeps its own selection. The frame uses the scheme at the start of a selection inside it. This cannot reproduce multiple default colors in one selection or a range starting outside the source.
+
+snapDOM and the [lifting copy](fidelity.md#96) read the colors directly. `createSelectionColorReader` on `/advanced` caches each scheme for one capture. An explicit `::selection` background takes precedence when it is nontransparent and differs from the element’s background.
+
+`gate:handoff-fidelity` compares the highlight on every step that selects text, and `gate:input-regions` checks that nothing is left in the store. The [lifecycle probe](../../instruments/api-instance/README.md#visual-continuity-during-gpu-loss) compares a selected native input through an ordinary handoff, GPU loss and renderer replacement.
 
 <a id="140"></a>
 

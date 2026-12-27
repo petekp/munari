@@ -1,7 +1,7 @@
 // Fixture-page checks for `gate:gpu` — each serves its own page from the
-// lab's Vite server and drives it in the gate's WebGPU browser.
+// lab's Vite server and drives it at the scale its viewport requests.
 //
-// Ownership: `run.mjs` owns the server and the browser; each check module
+// Ownership: `run.mjs` owns the server and browsers. Each check module
 // owns its fixture, its faults and its assertions.
 
 import { canvasMoveFixturePlugin, checkCanvasMove } from './canvasMoveCheck.mjs'
@@ -23,16 +23,16 @@ export const fixturePlugins = [canvasMoveFixturePlugin, canvasUnmountFixturePlug
 // Named for the key each result takes in the gate's output, which
 // GPU_RUNTIME_ONLY selects by (run.mjs).
 export const fixtureSteps = [
-  ['canvasUnmount', (browser, baseUrl, dpr) => checkCanvasUnmount(browser, baseUrl, dpr)],
-  ['surfaceUnmount', (browser, baseUrl, dpr) => checkSurfaceUnmount(browser, baseUrl, dpr)],
-  ['captureFidelity', async (browser, baseUrl) => ({ ...(await checkCaptureFidelity(browser, baseUrl)), ...(await checkHandoffRing(baseUrl)) })],
+  ['canvasUnmount', async (browserAt, baseUrl, dpr) => checkCanvasUnmount(await browserAt(dpr), baseUrl, dpr)],
+  ['surfaceUnmount', async (browserAt, baseUrl, dpr) => checkSurfaceUnmount(await browserAt(dpr), baseUrl, dpr)],
+  ['captureFidelity', async (browserAt, baseUrl) => ({ ...(await checkCaptureFidelity(browserAt, baseUrl)), ...(await checkHandoffRing(baseUrl)) })],
   ['elementSurface', checkElementSurface],
   ['elementSurfaceTracking', checkElementSurfaceTracking],
-  ['deviceScale', checkDeviceScale],
-  ['scaledAncestor', checkScaledAncestor],
-  ['touchRelease', checkTouchRelease],
-  ['canvasMove', checkCanvasMove],
+  ['deviceScale', async (browserAt, baseUrl) => checkDeviceScale(await browserAt(1), baseUrl)],
+  ['scaledAncestor', async (browserAt, baseUrl) => checkScaledAncestor(await browserAt(2), baseUrl)],
+  ['touchRelease', async (browserAt, baseUrl) => checkTouchRelease(await browserAt(1), baseUrl)],
+  ['canvasMove', async (browserAt, baseUrl) => checkCanvasMove(await browserAt(1), baseUrl)],
   ['removalSites', checkRemovalSites],
-  ['frameStep', checkFrameStep],
-  ['framePacing', checkFramePacing],
+  ['frameStep', async (browserAt, baseUrl) => checkFrameStep(await browserAt(1), baseUrl)],
+  ['framePacing', async (browserAt, baseUrl) => checkFramePacing(await browserAt(1), baseUrl)],
 ]

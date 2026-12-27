@@ -60,7 +60,7 @@ declare global {
 // still show the previous recording's strip; measured 2026-12-01 on hosted
 // SwiftShader, image 0 of a Flight landing read frame 10 of the disposed liftoff
 // clock before image 2 read frame 1 of its own, and frame 10 later named a real frame.
-export function installScreencastClock(): ScreencastClockScope {
+export function installScreencastClock(paint: 'canvas' | 'dom' = 'canvas'): ScreencastClockScope {
   if (Object.hasOwn(window, '__screencastClock')) throw new Error('A screencast clock already owns this page')
   const marker = document.createElement('div')
   marker.style.cssText = 'position:fixed;left:0;top:0;width:1px;height:1px;background:#000;z-index:2147483647;pointer-events:none'
@@ -73,17 +73,36 @@ export function installScreencastClock(): ScreencastClockScope {
   const left = 2
   const top = 10
   const preamble = [1, 0, 1, 0, 1, 1, 0, 0]
+  const bitCount = preamble.length + 24 + 8
   const checksum = (frame: number) => (frame ^ (frame >>> 8) ^ (frame >>> 16) ^ 165) & 255
-  const strip = document.createElement('canvas')
-  strip.width = 40 * cell
-  strip.height = cell
-  strip.style.cssText = `position:fixed;left:${left}px;top:${top}px;width:${strip.width}px;height:${cell}px;z-index:2147483647;pointer-events:none`
+  // A GPU process crash can clear the clock's own 2D context, even with
+  // willReadFrequently. Loss probes paint the same bits as ordinary page boxes.
+  const strip = paint === 'dom' ? document.createElement('div') : document.createElement('canvas')
+  strip.style.cssText = `position:fixed;left:${left}px;top:${top}px;width:${bitCount * cell}px;height:${cell}px;z-index:2147483647;pointer-events:none`
   strip.dataset.screencastClock = 'strip'
   const corner = document.createElement('div')
   corner.style.cssText = 'position:fixed;right:0;bottom:0;width:1px;height:1px;z-index:2147483647;pointer-events:none'
   corner.dataset.screencastClock = 'corner'
-  const ink = strip.getContext('2d')
-  if (!ink) throw new Error('The screencast clock needs a 2D context')
+  const color = (bit: number | undefined) => bit ? '#fff' : '#000'
+  let paintBits: (bits: number[]) => void
+  if (strip instanceof HTMLCanvasElement) {
+    strip.width = bitCount * cell
+    strip.height = cell
+    const ink = strip.getContext('2d')
+    if (!ink) throw new Error('The screencast clock needs a 2D context')
+    paintBits = bits => bits.forEach((bit, i) => {
+      ink.fillStyle = color(bit)
+      ink.fillRect(i * cell, 0, cell, cell)
+    })
+  } else {
+    strip.style.display = 'flex'
+    const cells = Array.from({ length: bitCount }, () => {
+      const box = strip.appendChild(document.createElement('span'))
+      box.style.cssText = `width:${cell}px;height:${cell}px;flex:none`
+      return box
+    })
+    paintBits = bits => cells.forEach((box, i) => { box.style.background = color(bits[i]) })
+  }
   const firstFrame = window.__screencastClockNextFrame ?? 1
   let frame = firstFrame - 1
   // Read from document.timeline, not the callback's argument, which a page
@@ -96,10 +115,7 @@ export function installScreencastClock(): ScreencastClockScope {
     for (let i = 0; i < 24; i++) bits.push((frame >>> i) & 1)
     const check = checksum(frame)
     for (let i = 0; i < 8; i++) bits.push((check >>> i) & 1)
-    bits.forEach((bit, i) => {
-      ink.fillStyle = bit ? '#fff' : '#000'
-      ink.fillRect(i * cell, 0, cell, cell)
-    })
+    paintBits(bits)
     corner.style.background = frame % 2 ? '#fff' : '#000'
     times.set(frame, Number(document.timeline.currentTime))
     callback = requestAnimationFrame(tick)
@@ -108,7 +124,7 @@ export function installScreencastClock(): ScreencastClockScope {
   // Returns null for an image recorded before this clock's first frame.
   const read = (context: CanvasRenderingContext2D, scaleX: number, scaleY: number): number | null => {
     const bits: number[] = []
-    for (let i = 0; i < 40; i++) {
+    for (let i = 0; i < bitCount; i++) {
       const x = Math.round((left + i * cell + cell / 2) * scaleX)
       const y = Math.round((top + cell / 2) * scaleY)
       bits.push(context.getImageData(x, y, 1, 1).data[0]! > 127 ? 1 : 0)

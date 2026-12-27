@@ -96,7 +96,7 @@ Preparation requires the page copy to be visible by computed style, so a scene t
 
 When a lift starts, the store asks each part's source for an immediate capture. Each paint carries `read`, the order in which its raster read the DOM, and the lift waits until every part has uploaded a paint read after that request. Replacing one part's source restarts the wait for that part only.
 
-`CURRENT_CAPTURE_WAIT_MS` bounds the wait at 500 ms, about ten times a usual capture, so a source that stops answering cannot hold a crossing open. The wait runs in `performance.now()` time from the lift's first drawn frame (#114).
+`CURRENT_CAPTURE_WAIT_MS` bounds an ordinary lift's wait at 500 ms, about ten times a usual capture. The wait runs in `performance.now()` time from the lift's first drawn frame (#114). A replacement Three.js renderer must draw fresh content before taking over (#73). The timeout cannot release the page onto pixels lost with the previous renderer.
 
 On `/gpu` the same bound ends the wait for the Surface's shadow module and for the textures its draw samples (#95). After it, the scene draws without the shadow, or with the slot's placeholder, until they arrive. The material's compile, the pad draw (#97), the store upload and part readiness have no bound, because without them the scene would draw nothing or the wrong content.
 
@@ -124,8 +124,10 @@ The update runs at once with no effect connected, for a target outside the docum
 
 <a id="94"></a>
 
-## #94 — `gate:gpu-flight-handoff` measures at an emulated device scale
+## #94 — Flight pixel checks match Chrome’s launch scale to the viewport
 
-The gate sets device scale 2 with `setViewport`. An emulated scale rounds a box's edges in CSS px and a real one in device px, so the gate can pass a page that a real display draws one device row differently.
+The Flight pixel checks launch a separate Chrome process for each device scale, 1× and 2×. They set `--force-device-scale-factor` at launch and use the same value in `setViewport`. Check the launch scale before applying the viewport override. A page can report the requested ratio even when Chrome started at a different scale.
 
-It stays emulated because its screencast drops frames at a real scale: 5 of 10 runs could not judge the swap (headless Chrome 159, Apple M2, 2026-12-06). JPEG frames did not help. The runs that kept every frame passed. A real scale needs a recorder that keeps every frame, such as the one `gate:handoff-fidelity` uses on Linux.
+Mismatched scales can change background pixels between screenshots of one WebGPU draw. The [crumple check](../../instruments/gpu-flight-handoff/crumple.mjs) compares the captured texture, canvas and screenshot separately. A change at any stage fails the check.
+
+At 2× the screencast can miss page frames. `gate:gpu-flight-handoff` requires a complete recording for each engine and scale. A missing frame can trigger a fresh recording under the existing retry limit. A recorded visual fault fails immediately.

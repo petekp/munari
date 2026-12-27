@@ -118,7 +118,7 @@ export interface SurfaceStore {
    * texture, which is what the lift gate is asking about. The receipt carries
    * both stamps it was earned under and is refused if either has moved on.
    */
-  prove(key: SurfacePresenterKey, lifetime: number, epoch: number): void
+  prove(key: SurfacePresenterKey, lifetime: number, epoch: number, part?: SurfacePartId, sampled?: readonly SurfacePartId[]): void
   /**
    * Stage two: one presenter wrote color where it will be composited. The
    * page copy is released the moment every presenter has, synchronously,
@@ -193,6 +193,9 @@ export interface SurfaceStore {
   subscribeRefresh(listener: () => void): () => void
   /** Why the renderer is unavailable: a refusal, 'canvas-missing' while no canvas is mounted, or null while it starts. */
   setRendererAvailable(available: boolean, unavailable?: SurfaceRefusalCode | 'canvas-missing' | null): void
+  canBorrowLiveNode(): boolean
+  /** Moving the live node into the host replaces the copy a recovery draw proved. */
+  captureLiveNode(id: SurfacePartId): void
   canPrepareCanvas(): boolean
   /** The evidence a development warning names, or null when nothing the author controls is missing. */
   preparationWait(): string | null

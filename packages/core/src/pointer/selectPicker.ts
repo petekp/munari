@@ -62,8 +62,8 @@ export function placePickersBy(drawnCentreOf: DrawnCentreOf): () => void {
 
 // Firefox 135 has showPicker and no `:open`. Its picker stays where it opened
 // when the host goes back at once (measured 2026-12-24).
-export function isOpen(select: HTMLSelectElement): boolean {
-  return CSS.supports('selector(:open)') && select.matches(':open')
+export function isOpen(control: HTMLSelectElement | HTMLInputElement): boolean {
+  return control instanceof HTMLSelectElement && CSS.supports('selector(:open)') && control.matches(':open')
 }
 
 /**
@@ -126,34 +126,40 @@ function putBackOnceClosed(host: HTMLElement, select: HTMLSelectElement, putBack
   check()
 }
 
-/** The parked host of `select`, or null when the select already stands where the user sees it. */
-function standableHostOf(select: HTMLSelectElement): HTMLElement | null {
-  const host = select.closest<HTMLElement>(`[${PARKED_HOST_ATTRIBUTE}]`)
+/** A control on the native route already stands where the user sees it. */
+function standableHostOf(control: Element): HTMLElement | null {
+  const host = control.closest<HTMLElement>(`[${PARKED_HOST_ATTRIBUTE}]`)
   return host && !ridden.has(host) ? host : null
 }
 
 /** Whether `putBack` still answers for where `host` stands. */
 export const isStandingBy = (host: HTMLElement, putBack: () => void) => standing.get(host) === putBack
 
-const selectUnderMouse = lazyModule(() => import('./selectUnderMouse'), 'the select code could not load, so a press on a select in a Surface opens no picker.')
-/** The select last hovered while its code was missing, and the mirror that hovers it. */
-let awaiting: { readonly target: HTMLSelectElement; readonly mirror: PointerMirror } | null = null
+const selectUnderMouse = lazyModule(() => import('./selectUnderMouse'), 'the mouse helper could not load, so native select pickers and search clear buttons may miss a press.')
+/** The control last hovered while its code was missing, and the mirror that hovers it. */
+let awaiting: { readonly target: HTMLSelectElement | HTMLInputElement; readonly mirror: PointerMirror } | null = null
 
-/** Once a load settles: catches the press on the select if the mouse is still over it, or asks again. */
+/** Once a load settles: catches the press on the control if the mouse is still over it, or asks again. */
 const catchAwaited = () => {
   const latest = awaiting
   awaiting = null
   if (latest && latest.mirror.hovered === latest.target) catchPressOn(latest.target, latest.mirror)
 }
 
-/** Has the select a mouse hovers take the browser's own press, where the page cannot open its picker. */
+export function prepareMouseControl() {
+  selectUnderMouse(catchAwaited)
+}
+
+/** A relayed click cannot hit a search field's native clear button. */
 export function catchPressOn(target: Element, mirror: PointerMirror) {
-  if (!(target instanceof HTMLSelectElement) || 'showPicker' in target) return
+  const search = target instanceof HTMLInputElement && target.type === 'search'
+  const picker = target instanceof HTMLSelectElement && !('showPicker' in target)
+  if (!search && !picker) return
   const place = lastPointerPlace()
   const host = standableHostOf(target)
   if (!host || !place || place.sample.pointerType === 'touch') return
   const loaded = selectUnderMouse(catchAwaited)
-  if (loaded) loaded.standUnderMouse({ mirror, host, select: target }, place, { stand, isStandingBy, isOpen, resend, zIndexAbove, lastPointerPlace, startsPress })
+  if (loaded) loaded.standUnderMouse({ mirror, host, control: target }, place, { stand, isStandingBy, isOpen, resend, zIndexAbove, lastPointerPlace, startsPress })
   else awaiting = { target, mirror }
 }
 

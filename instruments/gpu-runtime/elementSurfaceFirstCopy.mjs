@@ -24,7 +24,7 @@
 // `loss-keeps-hold` fails here too.
 
 import assert from 'node:assert/strict'
-import { CHANNEL_DELTA, score } from './captureFidelityCheck.mjs'
+import { score } from './captureFidelityCheck.mjs'
 import { clipAround, formGeometry, openElementSurface, waitForElementSurface } from './elementSurfaceCheck.mjs'
 
 const LOADS = 3
@@ -74,8 +74,8 @@ async function checkLossRedraw(page, helper, name, dpr, reference) {
   await waitForElementSurface(page, `${name} settle under the cover`, () => window.elementSurfaceProof.settled())
   const before = await shot()
   const [blank, drawn] = await score(helper, [reference.cover, before], geometry, clip, dpr, pageShot)
-  assert.ok(blank.differing >= BLANK_SHARE * blank.pixels, `${name}: the cover alone differs from the page in only ${blank.differing} of ${blank.pixels} pixels, so the case cannot tell a drawn copy from none`)
-  assert.ok(drawn.differing < BLANK_SHARE * drawn.pixels, `${name}: over the cover the canvas drew ${drawn.differing} of ${drawn.pixels} pixels unlike the page, so it did not draw the copy`)
+  assert.ok(blank.highContrast >= BLANK_SHARE * blank.pixels, `${name}: the cover alone differs from the page in only ${blank.highContrast} of ${blank.pixels} pixels, so the case cannot tell a drawn copy from none`)
+  assert.equal(drawn.differing, 0, `${name}: the initial copy differs from the page on ${drawn.differing} pixels: ${drawn.where}`)
   const copies = await copyCount(page)
   const shown = await page.evaluate(() => window.elementSurfaceProof.presentations.length)
   assert.equal(await page.evaluate(() => window.elementSurfaceProof.loseDevice()), true, `${name}: no renderer to lose`)
@@ -87,7 +87,7 @@ async function checkLossRedraw(page, helper, name, dpr, reference) {
   await waitForElementSurface(page, `${name} settle after loss`, () => window.elementSurfaceProof.settled())
   assert.equal(await copyCount(page), copies, `${name}: the renderer loss built the copy again, though the page did not change`)
   const [redrawn] = await score(helper, [await shot()], geometry, clip, dpr, before)
-  assert.equal(redrawn.differing, 0, `${name}: after the renderer loss the canvas drew ${redrawn.differing} of ${redrawn.pixels} pixels unlike before it (channel delta over ${CHANNEL_DELTA})`)
+  assert.equal(redrawn.differing, 0, `${name}: after the renderer loss the canvas drew ${redrawn.differing} of ${redrawn.pixels} pixels unlike before it`)
   return { drawnDiffering: drawn.differing, pixels: drawn.pixels }
 }
 
@@ -117,5 +117,5 @@ async function checkFirstCopy(browser, helper, baseUrl, { engine, dpr }) {
 }
 
 export const firstCopyCases = ['native', 'snapdom'].flatMap((engine) => [1, 2].map((dpr) => (
-  { label: `first-copy ${engine} @${dpr}x`, run: (browser, baseUrl, helper) => checkFirstCopy(browser, helper, baseUrl, { engine, dpr }) }
+  { label: `first-copy ${engine} @${dpr}x`, dpr, run: (browser, baseUrl, helper) => checkFirstCopy(browser, helper, baseUrl, { engine, dpr }) }
 )))

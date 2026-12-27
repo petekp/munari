@@ -13,7 +13,7 @@
 //
 // For each binding and engine it records a screencast across the resize,
 // lands, and scores the frames against a screencast frame of the landed page:
-// the ring's dark pixels and the pixels past CHANNEL_DELTA. It logs each size
+// the ring's dark pixels and every pixel with a changed RGBA value. It logs each size
 // the capture store takes and when. The first frame that differs from the
 // one before the resize may hold the old raster carried into a re-cut store
 // (#15): a paint of the older layout, so only its ring is judged, against

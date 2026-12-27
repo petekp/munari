@@ -5,10 +5,10 @@
 // changes. run.mjs records them and judges both handoffs.
 
 import { LAMP_DEADLINE_MS } from '../lampDeadline.mjs'
-import { elementLayouts, fixtureLayouts, fixtureSteps, motionLayouts, settleFrames } from './fixtureLayouts.mjs'
+import { elementLayouts, fixtureLayouts, fixtureSteps, motionLayouts, rootFocusFirst, settleFrames } from './fixtureLayouts.mjs'
 
 export function fixtureCases() {
-  const layouts = { gpu: [...fixtureLayouts, ...motionLayouts], root: [...fixtureLayouts, ...motionLayouts], element: elementLayouts }
+  const layouts = { gpu: [...fixtureLayouts, ...motionLayouts], root: [...fixtureLayouts, ...motionLayouts, rootFocusFirst], element: elementLayouts }
   return Object.entries(layouts).flatMap(([entry, entryLayouts]) => entryLayouts.map(layout => ({
     name: `fixture/${entry}/${layout.name}`,
     entry,

@@ -55,6 +55,7 @@ import { linkSurfaceStore } from './surfaceStoreOf'
 import { retain } from './retain'
 import { createSurfacePartLedger } from './surfacePartLedger'
 import { createPaintSettle } from '../paintSettle'
+import { createCaptureDemand } from './surfaceCaptureDemand'
 import { createLandingHold } from './surfaceContentPress'
 import { presentedFrom, surfaceStatus, surfaceViewPresentation, type SurfaceRefusalCode, type SurfaceStatus } from './surfaceStatus'
 import type { SurfacePartPublication } from './surfaceSourceRuntime'
@@ -123,11 +124,8 @@ export function createSurfaceStore(name?: string): SurfaceStore {
   const landingHold = createLandingHold()
   const holdListeners = listenerSet()
   const partMap = new Map<SurfacePartId, SurfacePartPublication>()
-  // The DOM read each part owes this lift: the first capture to START after
-  // the lift was asked for. A generation cannot say this — a capture already
-  // running at the ask publishes the next one with pixels from before it
-  // (decisions.md #65). Empty except while lifting.
-  const contentFloor = new Map<SurfacePartId, number>()
+  const { contentFloor, demandPart, uploadPending, uploadsCurrent } = createCaptureDemand(partMap)
+
   // Duplicate names are diagnosed, but removing one must recover the other
   // host's publication without a remount. Each publication owns its cleanup.
   const partPublications = new Map<SurfacePartId, Map<symbol, SurfacePartPublication>>()
@@ -149,6 +147,7 @@ export function createSurfaceStore(name?: string): SurfaceStore {
   // against one capability and gates reading another.
   let resolvedSupport: boolean | null = null
   const supported = () => (resolvedSupport ??= captureAvailable())
+  let recovery: 'preparing' | 'presenting' | null = null
   let rendererAvailable = true
   let rendererUnavailable: SurfaceRefusalCode | 'canvas-missing' | null = null
   const canvasUsable = () => rendererAvailable && supported()
@@ -178,14 +177,7 @@ export function createSurfaceStore(name?: string): SurfaceStore {
     contentFloor.clear()
     // Before the ask, so the capture holds the pose the hold stopped at.
     syncMotionHold()
-    for (const [id, publication] of partMap) {
-      const runtime = publication.runtime
-      if (!runtime) continue
-      contentFloor.set(id, runtime.nextRead())
-      // Immediate: the content is frozen, so a capture's pacing gap buys no
-      // correctness here and every millisecond of it is the lift waiting.
-      runtime.repaint({ immediate: true })
-    }
+    for (const id of partMap.keys()) demandPart(id)
   }
 
   const partMotion = createPartMotionHold()
@@ -227,20 +219,6 @@ export function createSurfaceStore(name?: string): SurfaceStore {
     if (callbacks.onFreezeChange) runCallback(() => callbacks.onFreezeChange?.(next))
   }
 
-  // Is every part showing content the lift would accept? Read off the
-  // UPLOADED generation, not the painted one — a paint the texture has not
-  // taken yet is not something a draw can show.
-  const contentCurrent = (nowMs: number): boolean => {
-    // Bounded, so a source that stops answering cannot hold a lift open
-    // forever. The bound is the capture's latency: a bound of 1 ms released
-    // onto the previous capture every time (decisions.md #65).
-    if (captureWaitOver(crossing, nowMs)) return true
-    for (const [id, read] of contentFloor) {
-      const runtime = partMap.get(id)?.runtime
-      if (runtime && runtime.uploadedRead() < read) return false
-    }
-    return true
-  }
 
   const isResidentCanvas = (): boolean =>
     requested === 'canvas' && (declared.get('page') ?? 0) === 0
@@ -288,10 +266,16 @@ export function createSurfaceStore(name?: string): SurfaceStore {
 
   const advanceCrossing = (before: CrossingState, dtMs: number) => {
     const nowMs = performance.now()
+    // A recovery draw proves the copy first. Lending a focused node then
+    // asks for its own read, before this frame decides whether to lift.
+    if (recovery === 'preparing' && before.phase === 'lifting' && state.ready && uploadsCurrent()) {
+      recovery = 'presenting'
+      holdListeners.emit()
+    }
     const evidence = {
       presented: readiness.proven.length,
       required: Math.max(1, readiness.registered.length + missingParts().length),
-      contentCurrent: contentCurrent(nowMs),
+      contentCurrent: (recovery === null && captureWaitOver(before, nowMs)) || uploadsCurrent(),
     }
     if (!driver) return crossingFrame(before, evidence, nowMs)
     let answer: number
@@ -391,12 +375,10 @@ export function createSurfaceStore(name?: string): SurfaceStore {
     const canvasDeclared = (declared.get('canvas') ?? 0) > 0
     if (requested === 'canvas') {
       if (!canvasDeclared) return false
-      // A presenter that has not proven cannot prove by drawing again; source
-      // and presenter changes wake us. A capture still owed is different: its
-      // wait ends at a bound read only on a drawn frame, so parking there
-      // left a lift that never uploads waiting forever
-      // (decisions.md #68).
-      if (crossing.phase === 'lifting' && !state.ready) return false
+      // Only an ordinary lift needs frames to advance its timeout. A fresh
+      // paint wakes the replacement renderer when the capture recovers.
+      const waitingForUpload = recovery !== null && !uploadsCurrent()
+      if (crossing.phase === 'lifting' && (!state.ready || waitingForUpload)) return false
       return !canvasHeld || crossing.ramp < 1
     }
     return canvasHeld || crossing.ramp > 0
@@ -414,8 +396,10 @@ export function createSurfaceStore(name?: string): SurfaceStore {
     if (next === crossing) return
     const lifting = crossing.phase === 'page' && next.phase === 'lifting'
     crossing = next
-    if (lifting) demandCurrentContent()
-    else syncMotionHold()
+    if (lifting) {
+      if (recovery) readiness = readinessReborn(readiness)
+      demandCurrentContent()
+    } else syncMotionHold()
   }
 
   // The snapshot is rebuilt only when a semantic field actually changes, so
@@ -484,6 +468,7 @@ export function createSurfaceStore(name?: string): SurfaceStore {
       const wasPagePresented = store.pagePresents()
       const wasCanvasHearing = store.canvasHearsPointer()
       requested = presentation
+      if (presentation === 'page' && recovery) recovery = 'preparing'
       notifyPolicyChange(wasPagePresented, wasCanvasHearing)
       requestCrossing(presentation)
       publish()
@@ -532,6 +517,7 @@ export function createSurfaceStore(name?: string): SurfaceStore {
       if (missingParts().length > 0) return
       for (const registered of readiness.registered) if (!presenting.has(registered)) return
       canvasHeld = true
+      recovery = null
       pageHeld = false
       for (const publication of partMap.values()) if (publication.live) holdPart(publication)
       announceFreeze()
@@ -550,13 +536,14 @@ export function createSurfaceStore(name?: string): SurfaceStore {
     subscribeHold: holdListeners.subscribe,
     isFrozen: () => frozen,
     subscribeFreeze: freezeListeners.subscribe,
-    prove(key, lifetime, epoch) {
+    prove(key, lifetime, epoch, part, sampled) {
       // A receipt is refused unless it was earned in the LIVE lifetime and
       // under the LIVE controller. The epoch check is what a deferred
       // host-tail receipt needs: it is minted during the draw and closed at
       // the end of the frame, and a Surface whose controller unmounted in
       // between must not be proven by pixels nobody speaks for any more.
-      if (!surfaceEpochCurrent(identity, epoch)) return
+      if (!rendererAvailable || !surfaceEpochCurrent(identity, epoch)) return
+      if (recovery && part !== undefined && (uploadPending(part) || sampled?.some(uploadPending))) return
       const next = readinessProve(readiness, key, lifetime)
       if (next === readiness) return
       readiness = next
@@ -645,6 +632,11 @@ export function createSurfaceStore(name?: string): SurfaceStore {
     refresh: refreshListeners.emit,
     subscribeRefresh: refreshListeners.subscribe,
     canPrepareCanvas: canvasUsable,
+    canBorrowLiveNode: () => canvasUsable() && recovery !== 'preparing',
+    captureLiveNode(id) {
+      if (recovery) demandPart(id)
+      else partMap.get(id)?.runtime?.repaint()
+    },
     preparationWait() {
       if (!store.canPrepareCanvas() || requested !== 'canvas') return null
       if ((declared.get('canvas') ?? 0) === 0 || state.ready) return null
@@ -663,8 +655,10 @@ export function createSurfaceStore(name?: string): SurfaceStore {
       rendererAvailable = available
       rendererUnavailable = nextReason
       statusSnapshot = null
-      if (!available) returnToPage()
-      else requestCrossing(requested)
+      if (!available) {
+        if (!isResidentCanvas() && crossing.phase !== 'page') recovery = 'preparing'
+        returnToPage()
+      } else requestCrossing(requested)
       publish()
       listeners.emit()
     },

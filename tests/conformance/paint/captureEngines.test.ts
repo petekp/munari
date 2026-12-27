@@ -30,10 +30,9 @@ import {
   paintStats,
   restoreScroll,
   setCaptureEngine,
-  type RasterImage,
   UnsupportedPlatformError,
 } from '@munari/core'
-import { HARNESSES, PAST_THE_GAP_MS, handCranked, installRasterContext, type EngineHarness } from './captureEngineHarnesses'
+import { deferredRaster as deferred, HARNESSES, PAST_THE_GAP_MS, handCranked, installRasterContext, type EngineHarness } from './captureEngineHarnesses'
 
 // ── the shared laws ──────────────────────────────────────────────────────
 
@@ -411,19 +410,6 @@ describe('the rasterized engine', () => {
     await drain()
     time.pass(PAST_THE_GAP_MS)
     await drain()
-  }
-
-  /** A rasterizer whose answers the test hands over one at a time. */
-  function deferred() {
-    const calls: { resolve: () => void; reject: (why: Error) => void }[] = []
-    const rasterize = () =>
-      new Promise<RasterImage>((resolve, reject) => {
-        calls.push({
-          resolve: () => resolve(document.createElement('canvas')),
-          reject,
-        })
-      })
-    return { calls, rasterize }
   }
 
   afterEach(() => {

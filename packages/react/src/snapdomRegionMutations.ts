@@ -15,7 +15,7 @@
  * The rasterizer's answer to whether the controls are unchanged, for the
  * restored writes it drops: a restored write changes nothing it caches,
  * whatever the controls did, because its cache key carries every control's
- * state (controlState in snapdomInputRegions.ts).
+ * state (readControlState).
  */
 export const KEY_HOLDS_CONTROL_STATE = () => true
 
@@ -36,4 +36,23 @@ export function readRegionMutations(
     if (record.type !== 'attributes' || record.target !== field || record.attributeName !== 'value') changed = true
   }
   return { changed, headChanged }
+}
+
+export function readControlState(root: HTMLElement, field: HTMLInputElement | null) {
+  return Array.from(root.querySelectorAll('input,textarea,select'), (control) => {
+    if (control instanceof HTMLInputElement) {
+      return [control === field ? null : control.value, control === field ? null : control.defaultValue, control.type, control.checked,
+        control.indeterminate, control.disabled, control.readOnly, control.required, control.validity.valid,
+        control.placeholder, control.matches(':placeholder-shown'), control.scrollTop, control === field ? null : control.scrollLeft]
+    }
+    if (control instanceof HTMLTextAreaElement) {
+      return [control.value, control.defaultValue, control.disabled, control.readOnly, control.required,
+        control.validity.valid, control.scrollTop, control.scrollLeft]
+    }
+    if (control instanceof HTMLSelectElement) {
+      return [control.value, control.selectedIndex, control.disabled, control.required, control.validity.valid,
+        Array.from(control.options, (option) => [option.selected, option.disabled])]
+    }
+    return null
+  })
 }

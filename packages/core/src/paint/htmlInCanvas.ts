@@ -37,7 +37,15 @@ import {
 } from './domTextureSource'
 import { sharedSourceMembers } from './sharedSourceMembers'
 import { createInputWindow } from './inputWindow'
+import { selectedIn } from './sourceSelection'
+import { lazyModule } from '../loading/lazyModule'
+import { TEXT_MODULE_WAIT_MS } from './capturePacing'
 import type { CaptureEngine } from './captureEngine'
+
+const selectionColors = lazyModule(
+  () => import('./selectionColors'),
+  'the selection colors could not load, so the highlight may differ in the scene.',
+)
 
 export interface HtmlInCanvasSupport {
   drawElementImage: boolean
@@ -119,9 +127,36 @@ function createHtmlInCanvasSource(
   // paint every time it is shown.
   let missed = false
   const input = createInputWindow(() => performance.now())
+  let colors: typeof import('./selectionColors') | null = null
+  let waited = false
+  let timeout: ReturnType<typeof setTimeout> | undefined
+  const resume = () => {
+    clearTimeout(timeout)
+    timeout = undefined
+    if (disposed) return
+    owed = true
+    canvas.requestPaint()
+  }
+  const loaded = () => {
+    if (disposed) return
+    syncSelection()
+    resume()
+  }
+  const syncSelection = () => {
+    const start = selectedIn(element)?.[0]
+    if (start && !colors) {
+      colors = selectionColors(loaded)
+      if (!colors && !waited && !selectionColors.failed()) {
+        waited = true
+        timeout = setTimeout(resume, TEXT_MODULE_WAIT_MS)
+      }
+    }
+    colors?.syncCanvasSelection(body.frame, canvas, start instanceof Node ? start : null)
+  }
   const requestPaint = () => {
     if (disposed) return
     owed = true
+    syncSelection()
     canvas.requestPaint()
   }
   // Must stay in-document AND on-screen to get paint records — off-screen
@@ -131,8 +166,10 @@ function createHtmlInCanvasSource(
   // capture stays fully alive (platform.md #20).
   // CSS size is pinned to the layout size so backing-store changes
   // (setScale) never relayout the subtree — focus/caret/selection survive.
+  const listeners = new AbortController()
   const body: CaptureCanvas = createCaptureCanvas(element, width, height, {
     ...options,
+    signal: listeners.signal,
     engine: 'html-in-canvas',
     requestPaint,
     hidden: 'visibility:hidden',
@@ -161,7 +198,7 @@ function createHtmlInCanvasSource(
   let ctx: TrialContext2D | null = null
 
   canvas.onpaint = () => {
-    if (disposed) return
+    if (disposed || timeout !== undefined) return
     // The one place this engine spends a paint. Declining leaves the canvas
     // holding the bitmap it already had, so nothing is re-uploaded and the
     // picture stays as it was — which is what `live: false` means on every
@@ -215,7 +252,6 @@ function createHtmlInCanvasSource(
     body.completePaint(body.size(), 0, completedRead)
   }
 
-  const listeners = new AbortController()
   listenForRepaintSignals(element, requestPaint, listeners.signal)
   const stopHearingElement = input.hear(element)
 
@@ -246,6 +282,7 @@ function createHtmlInCanvasSource(
     dispose: () => {
       if (disposed) return
       disposed = true
+      clearTimeout(timeout)
       canvas.onpaint = null
       listeners.abort()
       stopHearingElement()

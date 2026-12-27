@@ -9,7 +9,7 @@ import { prepareInputTextPainter, type InputTextPainter } from './snapdomInputTe
 import { createFullBackgroundCache } from './snapdomFullBackground'
 import { hasOnlyInsetShadows } from './snapdomInsetShadows'
 import { UnsupportedRegionCaptureError, type CaptureRegionOptions } from './snapdomRegionContract'
-import { KEY_HOLDS_CONTROL_STATE, readRegionMutations } from './snapdomRegionMutations'
+import { KEY_HOLDS_CONTROL_STATE, readControlState, readRegionMutations } from './snapdomRegionMutations'
 import { clipFitsRoot, CPU_REGION_PADDING, fieldPixels, regionClip } from './snapdomRegionClip'
 import { generatedPseudos } from './primitives/generatedContent'
 import { untransformedBox } from './primitives/surface/untransformedBox'
@@ -151,22 +151,7 @@ export function createInputRegionRasterizer(
     styleCache.set(element, { names, values, serialized })
     return serialized
   }
-  const controlState = (field: HTMLInputElement | null) => Array.from(root.querySelectorAll('input,textarea,select'), (control) => {
-    if (control instanceof HTMLInputElement) {
-      return [control === field ? null : control.value, control === field ? null : control.defaultValue, control.type, control.checked,
-        control.indeterminate, control.disabled, control.readOnly, control.required, control.validity.valid,
-        control.placeholder, control.matches(':placeholder-shown'), control.scrollTop, control === field ? null : control.scrollLeft]
-    }
-    if (control instanceof HTMLTextAreaElement) {
-      return [control.value, control.defaultValue, control.disabled, control.readOnly, control.required,
-        control.validity.valid, control.scrollTop, control.scrollLeft]
-    }
-    if (control instanceof HTMLSelectElement) {
-      return [control.value, control.selectedIndex, control.disabled, control.required, control.validity.valid,
-        Array.from(control.options, (option) => [option.selected, option.disabled])]
-    }
-    return null
-  })
+  const controlState = (field: HTMLInputElement | null) => readControlState(root, field)
   const ancestorPaint = (field: HTMLInputElement | null) => {
     const ancestors: Array<{ element: Element; style: CSSStyleDeclaration }> = []
     let element: Element | null = field
@@ -179,7 +164,8 @@ export function createInputRegionRasterizer(
         observer.observe(element, { attributes: true, attributeOldValue: true })
         observedAncestors.add(element)
       }
-      if (style.filter !== 'none' || style.backdropFilter !== 'none' || style.textShadow !== 'none' || style.mixBlendMode !== 'normal') boundedPaint = false
+      const filtered = style.filter !== 'none' && !(element === field && style.filter === 'opacity(1)')
+      if (filtered || style.backdropFilter !== 'none' || style.textShadow !== 'none' || style.mixBlendMode !== 'normal') boundedPaint = false
       if (style.transform !== 'none' || style.translate !== 'none' || style.rotate !== 'none' || style.scale !== 'none') untransformed = false
       element = element.parentElement
     }

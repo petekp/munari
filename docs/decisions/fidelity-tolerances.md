@@ -26,6 +26,10 @@ The gate excepts the field's focus ring and the ink box of every element after t
 
 Faults: `caret-shade` and `interior-shade`.
 
+The [form fixture](../../instruments/gpu-runtime/captureFidelityForm.tsx) in `gate:gpu` gives the input its own stacking context with `isolation: isolate`. This keeps the note below the field out of the caret's overlap layer. On Chrome 159 at 2× on the M2, focus alone changed one note pixel by one level. The same focused form with isolation matched the captured image exactly.
+
+The [form comparison](../../instruments/gpu-runtime/captureFidelityCheck.mjs) requires every decoded RGBA value to match at 1× and 2×, including the focus ring and fractional placements. The contrast check only verifies that the deliberate cover and shift are visible. The separate `gate:handoff-fidelity` fixture still exercises unisolated inputs under #93.
+
 <a id="98"></a>
 
 ## #98 — Four levels on a selected line's first and last device column

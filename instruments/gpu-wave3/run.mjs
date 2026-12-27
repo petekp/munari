@@ -327,6 +327,7 @@ const deadline = armHardDeadline(import.meta.url, () => browser?.process()?.kill
 try {
   let baseUrl
   ;({ server, baseUrl, browser } = await openLab({
+    deviceScaleFactor: DPR,
     server: { fs: { allow: [repoRoot] } },
     plugins: [sourcePatchPlugin('gpu-wave3', sourcePatches, () => ({ fault }))],
   }))

@@ -92,6 +92,45 @@ describe('installHoldMarker', () => {
     expect(scope.changes.map((change) => change.region)).toEqual([{ left: 10, top: 20, right: 110, bottom: 60 }])
   })
 
+  it('keeps the focus ring and following text but excludes the input interior on the first lift into a parked host', async () => {
+    const surface = document.createElement('div')
+    const page = document.createElement('div')
+    page.setAttribute('data-munari-page', '')
+    const form = document.createElement('form')
+    form.style.isolation = 'isolate'
+    const field = document.createElement('input')
+    field.style.outline = '2px solid black'
+    field.style.outlineOffset = '1px'
+    field.getBoundingClientRect = () => new DOMRect(30, 24, 100, 20)
+    const note = document.createElement('p')
+    note.getBoundingClientRect = () => new DOMRect(30, 64, 100, 16)
+    form.append(field, note)
+    page.append(form)
+    const host = document.createElement('div')
+    host.setAttribute('data-munari-parked', '')
+    surface.append(page, host)
+    document.body.append(surface)
+    scope = installHoldMarker({ freezeFrames: 0, exclude: [], include: [] })
+    field.focus()
+    host.append(form)
+    note.getBoundingClientRect = () => new DOMRect(-1000, -1000, 100, 16)
+    field.focus()
+    page.inert = true
+    page.setAttribute('aria-hidden', 'true')
+    page.style.visibility = 'hidden'
+    surface.setAttribute('data-munari-held', 'paint')
+    surface.style.visibility = 'hidden'
+    await expect.poll(() => scope?.changes[0]?.afterCaret).toHaveLength(5)
+    expect(document.activeElement).toBe(field)
+    expect(scope.changes[0]?.afterCaret).toEqual(expect.arrayContaining([
+      { left: 27, top: 21, right: 133, bottom: 24 },
+      { left: 27, top: 44, right: 133, bottom: 47 },
+      { left: 27, top: 24, right: 30, bottom: 44 },
+      { left: 130, top: 24, right: 133, bottom: 44 },
+      { left: 30, top: 64, right: 130, bottom: 80 },
+    ]))
+  })
+
   it('records no change when a held page root is copied into a parked capture host', async () => {
     heldPageCopy('data-munari-page')
     const host = document.createElement('div')

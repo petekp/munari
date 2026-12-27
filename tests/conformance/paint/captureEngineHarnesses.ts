@@ -2,6 +2,7 @@ import { vi } from 'vitest'
 import {
   createRasterizedSource,
   htmlInCanvasEngine,
+  type RasterImage,
   type CaptureClock,
   type CaptureEngine,
   type DomTextureSource,
@@ -190,3 +191,16 @@ export const HARNESSES: readonly [string, () => EngineHarness][] = [
   ['html-in-canvas', nativeHarness],
   ['rasterized', rasterizedHarness],
 ]
+
+/** A rasterizer whose answers the test hands over one at a time. */
+export function deferredRaster() {
+  const calls: { resolve: () => void; reject: (why: Error) => void }[] = []
+  const rasterize = () =>
+    new Promise<RasterImage>((resolve, reject) => {
+      calls.push({
+        resolve: () => resolve(document.createElement('canvas')),
+        reject,
+      })
+    })
+  return { calls, rasterize }
+}

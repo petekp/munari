@@ -234,7 +234,7 @@ async function checkTearPlannerOnPhones(browser, baseUrl) {
   return results
 }
 
-const { server, baseUrl, browser } = await openLab()
+const { server, baseUrl, browser } = await openLab({ deviceScaleFactor: DPR })
 
 try {
   const slider = await checkSlider(browser, baseUrl)

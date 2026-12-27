@@ -202,6 +202,7 @@ export const removalSitesCases = [
   ...moveContentCases,
   ...['unmount', 'stop', 'land'].flatMap((end) => ['native', 'snapdom'].flatMap((engine) => [1, 2].map((dpr) => ({
     label: `sampler ${end} ${engine} @${dpr}x`,
+    dpr,
     run: (browser, baseUrl) => checkSamplerGone(browser, baseUrl, { end, engine, dpr }),
   })))),
   ...['native', 'snapdom'].map((engine) => ({
@@ -222,8 +223,8 @@ export const removalSitesCases = [
   })),
 ]
 
-export async function checkRemovalSites(browser, baseUrl) {
-  const outcomes = await runTrackingCases(browser, baseUrl, removalSitesCases)
+export async function checkRemovalSites(browserAt, baseUrl) {
+  const outcomes = await runTrackingCases(browserAt, baseUrl, removalSitesCases)
   const failures = outcomes.filter((outcome) => outcome.failure).map((outcome) => outcome.failure)
   assert.deepEqual(failures, [], `Removal site cases failed:\n${failures.join('\n')}`)
   return Object.fromEntries(outcomes.map((outcome) => [outcome.label, outcome.result]))

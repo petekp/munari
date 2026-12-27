@@ -49,5 +49,6 @@ async function checkElementChange(browser, baseUrl, { next, engine, dpr }) {
 /** A swap to another element and a change to none, on both engines at scale 1 and 2, each a case a served fault can name. */
 export const elementChangeCases = ['other', 'none'].flatMap((next) => ['native', 'snapdom'].flatMap((engine) => [1, 2].map((dpr) => ({
   label: `element ${next === 'other' ? 'swap' : 'unset'} ${engine} @${dpr}x`,
+  dpr,
   run: (browser, baseUrl) => checkElementChange(browser, baseUrl, { next, engine, dpr }),
 }))))

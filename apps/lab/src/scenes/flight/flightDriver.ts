@@ -58,6 +58,7 @@ export interface Flight {
   hold: Vec3
   /** Where on the card the sheet balls up: the grip when the crush began from flat, kept while it unfolds so a regrab does not move it. */
   wadAt: Vec3
+  wadSeed: number
   plate: Plate
   mode: 'held' | 'float' | 'home' | 'crumple'
   crumpleT: number
@@ -94,6 +95,7 @@ export interface Flight {
   ending: boolean
   /** The card crumpled away; the board deletes it once the page holds it. */
   deleting: boolean
+  restoring: boolean
   pendingMove: PendingMove | null
   /** The card's place among the airborne cards, the last touched highest, in STACK_STEP_Z steps. */
   stackZ: number
@@ -117,6 +119,7 @@ export function createHeldFlight(
     h: rect.height,
     hold: new Vec3(x - centerX, centerY - y, 0),
     wadAt: new Vec3(),
+    wadSeed: Math.random() * 10,
     plate,
     mode: 'held',
     crumpleT: 0,
@@ -147,6 +150,7 @@ export function createHeldFlight(
     done: false,
     ending: false,
     deleting: false,
+    restoring: false,
     pendingMove: null,
     stackZ: 0,
   }
@@ -160,6 +164,7 @@ const SNAP_FULL_SPEED = 2
 const REST_PX = 0.6
 const _spinQ = new Quat()
 const _spinAxis = new Vec3()
+const _wadOffset = new Vec3()
 const _pressWorld = new Vec3()
 const _handRaw = new Vec3()
 const _releaseFrom = new Vec3()
@@ -171,26 +176,6 @@ const _home = new Vec3()
 function handPlaneZ(f: Flight): number {
   const e = 1 - Math.pow(1 - f.lift, 3)
   return (f.mode === 'crumple' ? CRUMPLE_Z : LIFT_Z) * e
-}
-
-/** A card crumpling from rest: in the hand when a press started it, else falling at once. */
-export function createCrumpleFlight(
-  id: string,
-  rect: DOMRect,
-  press: Pick<PointerEvent, 'clientX' | 'clientY' | 'timeStamp'> | undefined,
-  viewport: CameraViewport,
-): Flight {
-  const f = press
-    ? createHeldFlight(id, rect, press.clientX, press.clientY, press.timeStamp, viewport)
-    : createHeldFlight(id, rect, 0, 0, performance.now(), viewport)
-  f.mode = 'crumple'
-  f.crumpleHeld = Boolean(press)
-  if (!press) {
-    f.hold.set(0, 0, 0)
-    lazyTumble(f.spin)
-  }
-  f.wadAt.copy(f.hold)
-  return f
 }
 
 /** A trusted press: where and when the hand went down, in event time. */
@@ -246,6 +231,7 @@ function aimHandAtGrip(f: Flight, viewport: CameraViewport): void {
 export function regrabFlight(f: Flight, localX: number, localY: number, viewport: CameraViewport, press: PressSample | null): void {
   f.hold.set(localX, localY, 0)
   f.mode = 'held'
+  f.restoring = false
   f.lift = liftAt(f.plate.p.z, LIFT_Z)
   f.done = false
   f.handSeeded = false
@@ -311,6 +297,12 @@ function trackHand(f: Flight, dt: number, target: Vec3): void {
   f.prevTarget.copy(target)
 }
 
+// The shader gathers the sheet at its grip. Moving the pivot there for
+// rotation keeps a thrown wad from orbiting the former card centre.
+function wadOffset(f: Flight, crush: number): Vec3 {
+  return _wadOffset.copy(f.wadAt).applyQuaternion(f.plate.q).multiplyScalar(crush)
+}
+
 function stepCrumple(
   f: Flight,
   dt: number,
@@ -341,18 +333,34 @@ function stepCrumple(
     if (rate > 1e-6) {
       _spinAxis.copy(f.spin).multiplyScalar(1 / rate)
       _spinQ.setFromAxisAngle(_spinAxis, rate * dt)
+      f.plate.p.add(wadOffset(f, ph.crush))
       f.plate.q.premultiply(_spinQ)
+      f.plate.p.sub(wadOffset(f, ph.crush))
     }
   }
   if (!f.done && !f.crumpleHeld && f.crumpleT > CRUMPLE_RISE_T) {
-    const wm = planeScale(viewport.cameraZ, f.plate.p.z)
-    const wr = (Math.hypot(f.w, f.h) / 2 + 240) * wm
-    if (wadOffscreen(f.plate.p.x * wm, f.plate.p.y * wm, wr, viewport.width, viewport.height)) {
+    const centre = wadOffset(f, ph.crush).add(f.plate.p)
+    const wm = planeScale(viewport.cameraZ, centre.z)
+    const radius = ph.crush === 1 ? Math.min(f.w, f.h) * 0.35 : Math.hypot(f.w, f.h) / 2
+    if (wadOffscreen(centre.x * wm, centre.y * wm, (radius + 240) * wm, viewport.width, viewport.height)) {
       f.done = true
       onCrumpled()
     }
   }
   return ph.crush
+}
+
+function stepHome(f: Flight, dt: number, viewport: CameraViewport, slot: DOMRect | null, crush: number): boolean {
+  if (slot) screenToPlane(slot.left + slot.width / 2, slot.top + slot.height / 2, viewport, 0, _target)
+  else _target.set(f.plate.p.x, f.plate.p.y, 0)
+  if (f.restoring) {
+    _target.z = CRUMPLE_Z * Math.min(1, f.crumpleT / CRUMPLE_RISE_T)
+    f.plate.p.add(wadOffset(f, crush))
+    _target.addScaledVector(f.wadAt, crush)
+  }
+  stepFree(f.plate, dt, _target, FLAT)
+  if (f.restoring) f.plate.p.sub(wadOffset(f, crush))
+  return f.crumpleT === 0 && atRest(f.plate, _target)
 }
 
 export function stepFlightMode(
@@ -366,8 +374,7 @@ export function stepFlightMode(
   onCrumpled: () => void,
   onLanded: () => void,
 ): number {
-  // A crumple called off before its wad formed unfolds at the rate it
-  // crushed, in whatever mode it is now, and lands only once it is flat.
+  if (f.restoring && crossing <= 0) return crumplePhase(f.crumpleT).crush
   if (f.mode !== 'crumple') f.crumpleT = Math.max(0, f.crumpleT - dt)
   let crush = crumplePhase(f.crumpleT).crush
   if (crossing <= 0) {
@@ -395,15 +402,9 @@ export function stepFlightMode(
     stepHeld(f.plate, dt, _target, f.hold, FLAT, f.handVel)
   } else if (f.mode === 'crumple') {
     crush = stepCrumple(f, dt, viewport, firstOwnedFrame, onCrumpled)
-  } else {
-    const r = slotRect(f.id)
-    if (r) screenToPlane(r.left + r.width / 2, r.top + r.height / 2, viewport, 0, _target)
-    else _target.set(f.plate.p.x, f.plate.p.y, 0)
-    stepFree(f.plate, dt, _target, FLAT)
-    if (!f.done && f.crumpleT === 0 && atRest(f.plate, _target)) {
-      f.done = true
-      onLanded()
-    }
+  } else if (!f.done && stepHome(f, dt, viewport, slotRect(f.id), crush)) {
+    f.done = true
+    onLanded()
   }
   return crush
 }
@@ -422,6 +423,7 @@ export function crumpleInFlight(
   trustedPress: PressSample | null,
 ): void {
   f.mode = 'crumple'
+  f.restoring = false
   f.pendingDrop = null
   f.done = false
   f.lift = 1
@@ -448,7 +450,6 @@ export function stepFlightFrame(params: {
   readonly ctx: SurfaceFrameContext<FlightCardAeroUniforms>
   readonly flight: Flight
   readonly density: number
-  readonly wadSeed: number
   readonly aeroSm: AeroFollow
   readonly ownedLastFrame: { current: boolean }
   readonly slotRect: (id: string) => DOMRect | null
@@ -457,8 +458,11 @@ export function stepFlightFrame(params: {
   readonly onCrumpled: () => void
   readonly onLanded: () => void
 }): boolean {
-  const { ctx, flight: f, density, wadSeed, aeroSm, ownedLastFrame } = params
-  const crossing = ctx.presentation === 'scene' ? Math.max(ADMIT, Math.min(1, f.plate.p.z / LIFT_Z)) : 0
+  const { ctx, flight: f, density, aeroSm, ownedLastFrame } = params
+  // An offscreen draw cannot take presentation from the page. Undo starts
+  // with an empty slot, so the wad can approach the canvas before it does.
+  const entering = f.restoring && ctx.phase === 'gl'
+  const crossing = ctx.presentation === 'scene' || entering ? Math.max(ADMIT, Math.min(1, f.plate.p.z / LIFT_Z)) : 0
   const firstOwnedFrame = crossing > 0 && !ownedLastFrame.current
   ownedLastFrame.current = crossing > 0
   const dt = Math.max(ctx.dtMs, 1) / 1000
@@ -526,7 +530,7 @@ export function stepFlightFrame(params: {
   ctx.setUniforms({
     aeroPack: [aeroSm.dirX, aeroSm.dirY, amp, reach],
     aeroGrab: [grip.x, grip.y, 0.5, 2.5],
-    wad: [crush, wadSeed, Math.min(f.w, f.h) * 0.3, 0],
+    wad: [crush, f.wadSeed, Math.min(f.w, f.h) * 0.3, 0],
   })
 
   // A settled float draws the same pixels every frame: its pose is fully

@@ -219,8 +219,8 @@ async function checkCaptureLag(browser, baseUrl, { engine, dpr, once }) {
 /** Lag on both bindings and engines at scale 1 and 2, and one change at scale 1, each a case a served fault can name. */
 export const lagCases = ['native', 'snapdom'].flatMap((engine) => [
   ...[1, 2].flatMap((dpr) => [
-    { label: `lag ${engine} @${dpr}x`, run: (browser, baseUrl) => checkSurfaceLag(browser, baseUrl, { engine, dpr, once: false }) },
-    { label: `lag capture ${engine} @${dpr}x`, run: (browser, baseUrl) => checkCaptureLag(browser, baseUrl, { engine, dpr, once: false }) },
+    { label: `lag ${engine} @${dpr}x`, dpr, run: (browser, baseUrl) => checkSurfaceLag(browser, baseUrl, { engine, dpr, once: false }) },
+    { label: `lag capture ${engine} @${dpr}x`, dpr, run: (browser, baseUrl) => checkCaptureLag(browser, baseUrl, { engine, dpr, once: false }) },
   ]),
   { label: `lag ${engine} once @1x`, run: (browser, baseUrl) => checkSurfaceLag(browser, baseUrl, { engine, dpr: 1, once: true }) },
   { label: `lag capture ${engine} once @1x`, run: (browser, baseUrl) => checkCaptureLag(browser, baseUrl, { engine, dpr: 1, once: true }) },

@@ -3,7 +3,8 @@ import { describe, expect, it } from 'vitest'
 import { cameraDistance, screenToPlane } from '@petepetrash/munari/gpu'
 import { CRUMPLE_CRUSH_T } from './flightCrumpleLaw'
 import { Vec3 } from './flightMath'
-import { createCrumpleFlight, createHeldFlight, regrabFlight, releaseAim, resetReleaseSample, sampleRelease, stepFlightMode } from './flightDriver'
+import { createCrumpleFlight, reverseCrumple } from './flightCrumple'
+import { createHeldFlight, regrabFlight, releaseAim, resetReleaseSample, sampleRelease, stepFlightMode } from './flightDriver'
 
 const VIEWPORT = { left: 0, top: 0, width: 1280, height: 720, cameraX: 0, cameraY: 0, cameraZ: cameraDistance(720, 42) }
 
@@ -146,6 +147,67 @@ describe('a card sent home', () => {
 
   it('keeps flying when the scene stops drawing it in the air', () => {
     expect(step(40)).toBe(false)
+  })
+})
+
+describe('a crumpled card', () => {
+  const slot = new DOMRect(100, 100, 240, 150)
+
+  function drop() {
+    const f = createCrumpleFlight('card', slot, { clientX: 320, clientY: 110, timeStamp: 0 }, VIEWPORT)
+    f.crumpleHeld = false
+    f.crumpleT = CRUMPLE_CRUSH_T
+    f.spin.z = 4
+    return f
+  }
+
+  it('spins around the wad without pulling a vertical drop sideways', () => {
+    const f = drop()
+    const centre = () => f.wadAt.clone().applyQuaternion(f.plate.q).add(f.plate.p)
+    const start = centre()
+    for (let i = 0; i < 12; i++) {
+      stepFlightMode(f, 0.016, VIEWPORT, 1, i === 0, () => slot, () => 0, () => {}, () => {})
+      expect(centre().x).toBeCloseTo(start.x)
+    }
+    expect(centre().y).toBeLessThan(start.y)
+    expect(f.plate.q.z).not.toBe(0)
+  })
+
+  it('brings the same wad back, unfolds, then lands once in the current slot', () => {
+    const f = drop()
+    const seed = f.wadSeed
+    const grip = f.wadAt.clone()
+    let removed = false
+    let landed = 0
+    let target = slot
+    const advance = (crossing: number) => stepFlightMode(f, 0.016, VIEWPORT, crossing, false,
+      () => target, () => 0, () => { removed = true }, () => { landed++ })
+    for (let i = 0; i < 120 && !removed; i++) advance(1)
+    expect(removed).toBe(true)
+    const departureY = f.plate.p.y
+    f.ending = f.deleting = true
+    reverseCrumple(f)
+    for (let i = 0; i < 60; i++) expect(advance(0)).toBe(1)
+    expect(f.plate.p.y).toBe(departureY)
+    expect(f.plate.v.y).toBeGreaterThan(0)
+    expect(f.plate.w.z).toBeLessThan(0)
+    let crush = advance(1)
+    expect(crush).toBe(1)
+    let opened = false
+    for (let i = 0; i < 120; i++) {
+      if (i === 15) target = new DOMRect(110, 340, 240, 150)
+      const next = advance(1)
+      expect(next).toBeLessThanOrEqual(crush)
+      if (next > 0 && next < 1) opened = true
+      if (next > 0) expect(landed).toBe(0)
+      crush = next
+    }
+    expect(opened).toBe(true)
+    expect(landed).toBe(1)
+    expect(f.wadSeed).toBe(seed)
+    expect(f.wadAt).toEqual(grip)
+    const home = screenToPlane(230, 415, VIEWPORT, 0, new Vec3())
+    expect(f.plate.p.distanceTo(home)).toBeLessThan(1)
   })
 })
 

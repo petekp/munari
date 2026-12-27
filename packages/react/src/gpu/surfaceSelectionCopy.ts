@@ -49,7 +49,7 @@
 // the document paints nothing, and the next copy prunes it, along with the
 // ranges an earlier selection left in a copy that was updated in place.
 
-import { roundDevicePx } from '@munari/core'
+import { createSelectionColorReader, roundDevicePx } from '@munari/core'
 import { drawFieldSelection } from './surfaceFieldSelection'
 
 const HIGHLIGHT_NAME = 'munari-lifting-selection'
@@ -61,7 +61,7 @@ const HIGHLIGHT_STYLE = `::highlight(${HIGHLIGHT_NAME}) {
   color: var(--munari-selection-color);
 }`
 
-export const TRANSPARENT = 'rgba(0, 0, 0, 0)'
+export type SelectionColors = ReturnType<typeof createSelectionColorReader>
 
 const highlightOf = new WeakMap<Document, Highlight>()
 
@@ -120,19 +120,15 @@ function mapRange(live: HTMLElement, copy: HTMLElement, range: Range): Range | n
   return mapped
 }
 
-function copySelectionColors(live: HTMLElement, copy: HTMLElement, range: Range): void {
-  const view = live.ownerDocument.defaultView
-  if (!view) return
+function copySelectionColors(live: HTMLElement, copy: HTMLElement, range: Range, colors: SelectionColors): void {
   const walker = live.ownerDocument.createTreeWalker(live, NodeFilter.SHOW_ELEMENT)
   for (let node: Node | null = walker.currentNode; node; node = walker.nextNode()) {
     if (!(node instanceof Element) || !range.intersectsNode(node)) continue
-    const style = view.getComputedStyle(node, '::selection')
-    const background = style.backgroundColor
-    if (!background || background === TRANSPARENT) continue
     const target = mapNode(live, copy, node)
     if (!(target instanceof HTMLElement || target instanceof SVGElement)) continue
+    const { background, text } = colors(node)
     target.style.setProperty('--munari-selection-background', background)
-    target.style.setProperty('--munari-selection-color', style.color)
+    target.style.setProperty('--munari-selection-color', text)
   }
 }
 
@@ -299,7 +295,7 @@ export function measureLines(fragments: readonly Fragment[], doc: Document): (re
   return lines
 }
 
-function drawLineBoxes(copy: HTMLElement, ranges: readonly Range[]): void {
+function drawLineBoxes(copy: HTMLElement, ranges: readonly Range[], colors: SelectionColors): void {
   const doc = copy.ownerDocument
   const view = doc.defaultView
   if (!view) return
@@ -309,11 +305,9 @@ function drawLineBoxes(copy: HTMLElement, ranges: readonly Range[]): void {
   // A zero-size box at its static position is the overlay's origin, so the
   // copy's own containing blocks stay as they are.
   const overlay = doc.createElement('div')
-  overlay.style.cssText = 'position:absolute;width:0;height:0;pointer-events:none;background-color:Highlight'
+  overlay.style.cssText = 'position:absolute;width:0;height:0;pointer-events:none'
   copy.after(overlay)
   const origin = overlay.getBoundingClientRect()
-  const systemColor = view.getComputedStyle(overlay).backgroundColor
-  overlay.style.backgroundColor = ''
 
   const dpr = view.devicePixelRatio || 1
   const snap = (v: number) => roundDevicePx(v * dpr) / dpr
@@ -326,8 +320,7 @@ function drawLineBoxes(copy: HTMLElement, ranges: readonly Range[]): void {
     const layer = roundingOrigin(fragment.block, view)
     const rx = (v: number) => layer.left + snap(v - layer.left) - frame.left
     const ry = (v: number) => layer.top + snap(v - layer.top) - frame.top
-    const selected = view.getComputedStyle(fragment.text.parentElement ?? fragment.block, '::selection').backgroundColor
-    const color = selected && selected !== TRANSPARENT ? selected : systemColor
+    const { background: color } = colors(fragment.text.parentElement ?? fragment.block)
     const [left, right, top, bottom] = [rx(fragment.rect.left), rx(fragment.rect.right), ry(lineTop), ry(lineBottom)]
     const fontTop = ry(fragment.rect.top)
     const fontBottom = ry(fragment.rect.bottom)
@@ -363,7 +356,9 @@ export function mirrorSelectionOnCopy(live: HTMLElement, copy: HTMLElement): voi
       if (!range.startContainer.isConnected || copy.contains(range.startContainer)) highlight.delete(range)
     }
   }
-  drawFieldSelection(live, copy)
+  if (!doc.defaultView) return
+  const colors = createSelectionColorReader(doc.defaultView)
+  drawFieldSelection(live, copy, colors)
   if (!selection || selection.isCollapsed) return
   const sources: Range[] = []
   for (let index = 0; index < selection.rangeCount; index++) {
@@ -373,10 +368,10 @@ export function mirrorSelectionOnCopy(live: HTMLElement, copy: HTMLElement): voi
   const mapAll = () => sources.flatMap((range) => mapRange(live, copy, range) ?? [])
   // Measuring splits the copy's text nodes, which moves any range over them,
   // so the highlight maps its ranges after the copy is whole again.
-  drawLineBoxes(copy, mapAll())
+  drawLineBoxes(copy, mapAll(), colors)
   const ranges = mapAll()
   if (ranges.length === 0) return
-  for (const range of sources) copySelectionColors(live, copy, range)
+  for (const range of sources) copySelectionColors(live, copy, range, colors)
   const target = ensureHighlight(doc)
   for (const range of ranges) target?.add(range)
 }

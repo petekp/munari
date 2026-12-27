@@ -12,16 +12,14 @@
 // Resize: a spacer beside the form narrows by half a CSS pixel, so the form
 // grows with no change inside it or on an ancestor; only a ResizeObserver
 // sees it. The copy drawn after that must match a copy first built at the
-// grown size, at scale 1 and 2, and at scale 1 the page's pixels as well.
-// Emulated device scale snaps page content to CSS pixels while the copy keeps
-// device pixels, so at scale 2 the copy is held to a fresh copy, not the page.
+// grown size and the page at both scales.
 //
 // sourcePatches.mjs serves a deliberate fault for each: `idle-poll`
 // runs an animation-frame loop beside the copy follower, and `resize-unfollowed` drops the
 // copy follower's ResizeObserver.
 
 import assert from 'node:assert/strict'
-import { CHANNEL_DELTA, score } from './captureFidelityCheck.mjs'
+import { score } from './captureFidelityCheck.mjs'
 import { lagCases } from './copyLagCheck.mjs'
 import { controlStateCases } from './elementSurfaceControlState.mjs'
 import { elementChangeCases } from './elementSurfaceChangeCheck.mjs'
@@ -120,21 +118,17 @@ async function checkResize(browser, helper, baseUrl, { engine, dpr }) {
   assert.deepEqual(followed.geometry, fresh.geometry, `${name}: the grown form lies elsewhere than a form loaded grown`)
   const clip = clipAround(fresh.geometry)
   const [againstFresh] = await score(helper, [followed.copyPng], fresh.geometry, clip, dpr, fresh.copyPng)
-  assert.equal(againstFresh.differing, 0, `${name}: the copy that followed the resize differs from a copy built at the grown size on ${againstFresh.differing} of ${againstFresh.pixels} pixels (channel delta over ${CHANNEL_DELTA})`)
-  const result = { grewBy, againstFresh: againstFresh.differing }
-  if (dpr === 1) {
-    const [againstPage] = await score(helper, [followed.copyPng], fresh.geometry, clip, dpr, fresh.pagePng)
-    assert.equal(againstPage.differing, 0, `${name}: the copy that followed the resize differs from the page on ${againstPage.differing} of ${againstPage.pixels} pixels`)
-    result.againstPage = againstPage.differing
-  }
-  return result
+  assert.equal(againstFresh.differing, 0, `${name}: the copy that followed the resize differs from a copy built at the grown size on ${againstFresh.differing} of ${againstFresh.pixels} pixels`)
+  const [againstPage] = await score(helper, [followed.copyPng], fresh.geometry, clip, dpr, fresh.pagePng)
+  assert.equal(againstPage.differing, 0, `${name}: the copy that followed the resize differs from the page on ${againstPage.differing} of ${againstPage.pixels} pixels`)
+  return { grewBy, againstFresh: againstFresh.differing, againstPage: againstPage.differing }
 }
 
 /** Idle, resize, first copy, turned-down copy, lag, element changes and control state on both engines at scale 1 and 2, each a case a served fault can name. */
 export const trackingCases = [
   ...['native', 'snapdom'].flatMap((engine) => [1, 2].flatMap((dpr) => [
-    { label: `idle ${engine} @${dpr}x`, run: (browser, baseUrl) => checkIdle(browser, baseUrl, { engine, dpr }) },
-    { label: `resize ${engine} @${dpr}x`, run: (browser, baseUrl, helper) => checkResize(browser, helper, baseUrl, { engine, dpr }) },
+    { label: `idle ${engine} @${dpr}x`, dpr, run: (browser, baseUrl) => checkIdle(browser, baseUrl, { engine, dpr }) },
+    { label: `resize ${engine} @${dpr}x`, dpr, run: (browser, baseUrl, helper) => checkResize(browser, helper, baseUrl, { engine, dpr }) },
   ])),
   ...firstCopyCases,
   ...turnedDownCases,
@@ -144,11 +138,13 @@ export const trackingCases = [
 ]
 
 /** Runs `cases` with one helper page for scoring; returns each case's result or failure message. */
-export async function runTrackingCases(browser, baseUrl, cases = trackingCases) {
-  const helper = await browser.newPage()
+export async function runTrackingCases(browserAt, baseUrl, cases = trackingCases) {
+  const scoringBrowser = await browserAt(1)
+  const helper = await scoringBrowser.newPage()
   try {
     const outcomes = []
-    for (const { label, run } of cases) {
+    for (const { label, dpr = 1, run } of cases) {
+      const browser = await browserAt(dpr)
       const outcome = await run(browser, baseUrl, helper).then((result) => ({ label, result, failure: null }), (error) => ({ label, result: null, failure: error instanceof Error ? error.message : String(error) }))
       outcomes.push(outcome)
     }
@@ -158,8 +154,8 @@ export async function runTrackingCases(browser, baseUrl, cases = trackingCases) 
   }
 }
 
-export async function checkElementSurfaceTracking(browser, baseUrl) {
-  const outcomes = await runTrackingCases(browser, baseUrl)
+export async function checkElementSurfaceTracking(browserAt, baseUrl) {
+  const outcomes = await runTrackingCases(browserAt, baseUrl)
   const failures = outcomes.filter((outcome) => outcome.failure).map((outcome) => outcome.failure)
   assert.deepEqual(failures, [], `ElementSurface tracking cases failed:\n${failures.join('\n')}`)
   return Object.fromEntries(outcomes.map((outcome) => [outcome.label, outcome.result]))

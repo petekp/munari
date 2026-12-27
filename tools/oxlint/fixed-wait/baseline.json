@@ -40,7 +40,6 @@
   "instruments/api-contracts/lifecycle.mjs": 2,
   "instruments/api-contracts/postcard-sharpness.mjs": 1,
   "instruments/api-contracts/preparation.mjs": 2,
-  "instruments/api-instance/lifecycle.mjs": 1,
   "instruments/api-regressions/anchorTiltCase.mjs": 6,
   "instruments/api-regressions/clipCase.mjs": 6,
   "instruments/api-regressions/dockCase.mjs": 1,

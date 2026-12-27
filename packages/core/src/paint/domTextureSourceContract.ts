@@ -150,7 +150,8 @@ export interface DomTextureSource {
   paintPlacement: () => PaintPlacement
   /**
    * The CSS box (width, height) the subtree was laid out at when the last
-   * COMPLETED paint replayed it — `[0, 0]` before any paint has succeeded.
+   * COMPLETED paint replayed it — `[0, 0]` before the first paint or while
+   * waiting for a new one after context loss.
    * Read at completion time, not at `setSize` time, and that ordering is
    * the whole point: `size()` reports the box a consumer just asked for,
    * this reports the box the delivered raster actually holds, and the gap
@@ -163,7 +164,7 @@ export interface DomTextureSource {
    * observed as resize ghosting on 2026-08-08.
    */
   paintedSize: () => readonly [number, number]
-  /** The last successful immutable paint receipt, or null before success. */
+  /** The last successful paint receipt, or null until a paint succeeds on the current context. */
   currentPaint: () => DomPaintReceipt | null
   /**
    * The `read` of the first capture that has not started reading the DOM.

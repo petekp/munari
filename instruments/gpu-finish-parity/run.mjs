@@ -180,6 +180,7 @@ const { outDir, baseline } = parseArgs(process.argv.slice(2))
 mkdirSync(outDir, { recursive: true })
 
 const { server, baseUrl, browser } = await openLab({
+  deviceScaleFactor: DPR,
   server: { fs: { strict: false } },
   plugins: [
     servePages('munari-finish-parity-html', {

@@ -5,13 +5,13 @@
 import assert from 'node:assert/strict'
 import path from 'node:path'
 import { createServer } from 'vite'
-import { findChrome, launchChrome } from './findChrome.mjs'
+import { findChrome, launchPixelChrome } from './findChrome.mjs'
 import { CAPTURE_CHROME_ARGS } from './webgpuChrome.mjs'
 
 const labRoot = path.resolve(import.meta.dirname, '..', 'apps', 'lab')
 
 /** Serves the lab on a free loopback port and launches Chrome. `plugins` and `server` add to the lab's Vite config. */
-export async function openLab({ plugins = [], server: serverOptions = {} } = {}) {
+export async function openLab({ deviceScaleFactor, plugins = [], server: serverOptions = {} }) {
   const executablePath = findChrome()
   assert.ok(executablePath, 'Chrome executable is required (set CHROME_PATH)')
   const server = await createServer({
@@ -24,7 +24,9 @@ export async function openLab({ plugins = [], server: serverOptions = {} } = {})
   try {
     await server.listen()
     const baseUrl = `http://127.0.0.1:${server.httpServer.address().port}`
-    const browser = await launchChrome({ executablePath, headless: true, args: [...CAPTURE_CHROME_ARGS, '--ignore-gpu-blocklist'] })
+    const browser = await launchPixelChrome(deviceScaleFactor, {
+      executablePath, headless: true, args: [...CAPTURE_CHROME_ARGS, '--ignore-gpu-blocklist'],
+    })
     return { server, baseUrl, browser }
   } catch (error) {
     await server.close()

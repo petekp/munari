@@ -7,7 +7,8 @@
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import * as THREE from 'three'
 import { createRasterizedSource, setCaptureEngine, type CaptureEngine, type DomTextureSource } from '@munari/core'
-import { createSurfaceSourceRuntime, paintFillsStore } from './surfaceSourceRuntime'
+import { createSurfaceSourceRuntime } from './surfaceSourceRuntime'
+import { createSurfaceStore } from './surfaceHandle'
 
 type SourceRetouches = NonNullable<DomTextureSource['retouches']>
 
@@ -153,6 +154,74 @@ describe('uploads after one paint', () => {
   const rest = (runtime: ReturnType<typeof createSurfaceSourceRuntime>) => {
     for (let i = 0; i < 12; i++) runtime.frame()
   }
+
+  it.each(['retry', 'cancel and retry', 'reverse a landing'])('keeps the page past the timeout until the replacement draws a fresh upload on %s', (path) => {
+    let now = 0
+    vi.spyOn(performance, 'now').mockImplementation(() => now)
+    onTestFinished(() => { vi.restoreAllMocks() })
+    const runtime = createSurfaceSourceRuntime({ ...options, content: document.createElement('div') })
+    onTestFinished(() => runtime.dispose())
+    const texture = runtime.texture()
+    if (!texture) throw new Error('Missing Surface texture')
+    const store = createSurfaceStore()
+    store.acquire(1)
+    store.declarePresentation('page')
+    store.declarePresentation('canvas')
+    store.publishPart('card', { id: 'card', runtime, size: options.size, live: false, captureRoot: null, pageRoot: null })
+    store.registerPresenter('mesh')
+    const draw = () => {
+      store.prove('mesh', store.readinessLifetime(), store.epoch(), 'card')
+      store.present('mesh', store.epoch())
+    }
+    const upload = () => {
+      completePaint(runtime.source.canvas)
+      runtime.frame()
+      texture.onUpdate?.(texture)
+    }
+    store.request('canvas')
+    upload()
+    draw()
+    store.tick(16)
+    draw()
+    expect(store.getStatus().presentation).toBe('scene')
+    if (path === 'reverse a landing') store.request('page')
+    store.setRendererAvailable(false)
+    if (path === 'cancel and retry') store.request('page')
+    if (path !== 'retry') {
+      expect(store.isFrozen()).toBe(false)
+      store.request('canvas')
+    }
+    store.setRendererAvailable(true)
+    store.registerPresenter('film')
+    store.prove('film', store.readinessLifetime(), store.epoch())
+    store.tick(16)
+    now += 1000
+    texture.onUpdate?.(texture)
+    draw()
+    store.tick(16)
+    draw()
+    expect(store.getStatus().presentation).toBe('page')
+    expect(store.canBorrowLiveNode()).toBe(false)
+    expect(store.hasProtocolWork()).toBe(false)
+    store.subscribeHold(() => {
+      if (store.holdsPage() && store.canBorrowLiveNode()) store.captureLiveNode('card')
+    })
+    upload()
+    store.tick(16)
+    expect(store.canBorrowLiveNode()).toBe(false)
+    draw()
+    expect(store.getStatus().presentation).toBe('page')
+    store.tick(16)
+    expect(store.canBorrowLiveNode()).toBe(true)
+    draw()
+    expect(store.getStatus().presentation).toBe('page')
+    upload()
+    store.tick(16)
+    expect(store.getStatus().presentation).toBe('page')
+    store.present('film', store.epoch())
+    draw()
+    expect(store.getStatus().presentation).toBe('scene')
+  })
 
   it('uploads again on the next frame when the draw can trail the paint, dating both uploads by that paint', () => {
     const timeline = { currentTime: 100 }
@@ -338,14 +407,6 @@ it("pads the store for the root's outer chrome before the engine's first capture
   unasked.refreshPad()
   expect([unasked.source.canvas.width, unasked.source.canvas.height]).toEqual([200, 100])
   unasked.dispose()
-})
-
-it('presents a paint only when it fills the store as cut now, at the density asked for', () => {
-  const paint = { frame: { sourceId: 1, generation: 1 }, paintedSize: [200, 100], anchors: { status: 'measured', boxes: {} }, storeSize: [200, 100], boxStore: [200, 100], changesDuringPaint: 0, read: 1, readAt: null } as const
-  expect(paintFillsStore(paint, [1, 1], { width: 200, height: 100 })).toBe(true)
-  expect(paintFillsStore(paint, [1, 1], { width: 216, height: 116 })).toBe(false)
-  expect(paintFillsStore(paint, [2, 2], { width: 200, height: 100 })).toBe(false)
-  expect(paintFillsStore(null, [1, 1], { width: 200, height: 100 })).toBe(false)
 })
 
 it('uploads the paint captured at a new pad before a later chrome change re-cuts the store', () => {

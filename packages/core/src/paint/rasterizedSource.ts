@@ -137,9 +137,11 @@ export function createRasterizedSource(
   let cancelHoverWait: (() => void) | null = null
 
   const host = document.createElement('div')
+  const listeners = new AbortController()
   const caret = createSourceCaret(element, clock, () => body)
   const body: CaptureCanvas = createCaptureCanvas(element, width, height, {
     ...options,
+    signal: listeners.signal,
     engine,
     requestPaint: onPaintRequested,
     host,
@@ -198,7 +200,9 @@ export function createRasterizedSource(
     // at DPR 2 differed by 10,816 px against 8,609 (decisions.md #66).
     const settling = beforeReading()
     if (settling) await settling
-    if (disposed) {
+    // Keep the request pending during context loss. A discarded raster
+    // would charge the pacing gap to the first useful paint after restore.
+    if (!body.acceptsRead(body.nextRead())) {
       capturing = false
       return
     }
@@ -234,7 +238,7 @@ export function createRasterizedSource(
       // The store's storage is fixed by its first draw (domTextureSource.ts).
       await captureMemoryChosen()
       await caret.loaded()
-      if (disposed) return
+      if (!body.acceptsRead(read)) return
       // A pad set while the raster was made leaves a raster cut for the old
       // pad. Measured 2026-12-06, Chrome, dpr 1: the first padded capture drew
       // the card at the store origin, 24,722 px off the page for three frames.
@@ -374,7 +378,6 @@ export function createRasterizedSource(
     characterData: true,
     characterDataOldValue: true,
   })
-  const listeners = new AbortController()
   listenForRepaintSignals(element, (event) => {
     const isFollowed = event.type === 'selectionchange' && (rasterize.loadSelection || caret.drawn()?.onlyMoved())
     if (!isFollowed) request()

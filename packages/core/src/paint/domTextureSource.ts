@@ -107,6 +107,8 @@ export interface CaptureCanvas {
    */
   beginRead: () => number
   nextRead: () => number
+  /** An asynchronous draw must still belong to the current backing store. */
+  acceptsRead: (read: number) => boolean
   subscribePaint: (listener: (receipt: DomPaintReceipt) => void) => () => void
   subscribeRecut: (listener: () => void) => () => void
   painted: () => boolean
@@ -144,7 +146,7 @@ export interface CaptureCanvas {
     changesDuringPaint: number,
     read?: number,
     placed?: PaintPlacement,
-  ) => DomPaintReceipt
+  ) => void
   /** A failure before canvas writes can preserve the last complete raster. */
   failPaint: (cause: unknown, pixelsRetained?: boolean) => void
   dispose: () => void
@@ -173,6 +175,7 @@ export interface CaptureCanvas {
 export type PaintReason = 'box' | 'lod' | 'density' | 'rest'
 
 export interface CaptureCanvasOptions extends DomTextureSourceOptions {
+  signal: AbortSignal
   /** The engine's name, for the stats ledger. */
   engine: string
   /** Where the frame is parked; the canvas itself when the engine draws the DOM into it. */
@@ -273,6 +276,21 @@ export function createCaptureCanvas(
   const stats: PaintStats = { label, paints: 0, errors: 0, scale, engine }
   const untrack = trackPaintStats(stats)
 
+  // A restored 2D context starts transparent. An asynchronous raster can
+  // finish after restoration even though it read the DOM before the loss.
+  let firstValidRead = 0
+  const { signal } = options
+  const acceptsRead = (read: number) => !signal.aborted && read >= firstValidRead
+  canvas.addEventListener('contextlost', () => {
+    firstValidRead = Infinity
+    hasPixels = false
+    currentPaint = null
+  }, { signal })
+  canvas.addEventListener('contextrestored', () => {
+    firstValidRead = reads + 1
+    requestPaint('box')
+  }, { signal })
+
   let settle: ReturnType<typeof setTimeout> | undefined
 
   // The only place the backing store moves. A layout resize asks here and
@@ -344,6 +362,7 @@ export function createCaptureCanvas(
       return ++reads
     },
     nextRead: () => reads + 1,
+    acceptsRead,
     painted: () => hasPixels,
     paintCount: () => stats.paints,
     subscribePaint: (listener) => {
@@ -388,14 +407,14 @@ export function createCaptureCanvas(
     setScale: (k) => setDensity(k, k, true, 'density'),
     resettle: () => recut(true, 'rest'),
     completePaint: (paintedSize, changesDuringPaint, read, placed) => {
+      if (!acceptsRead(read ?? reads)) return
       hasPixels = true
-      stats.paints++
+      const generation = ++stats.paints
       // Carried pixels did not retry capture, so they cannot end a failure run.
       if (read !== undefined) {
         stats.lastError = undefined
         placement = placed ?? fresh()
       }
-      const generation = (currentPaint?.frame.generation ?? 0) + 1
       const receipt: DomPaintReceipt = Object.freeze({
         frame: Object.freeze({ sourceId, generation }),
         paintedSize: Object.freeze([paintedSize[0], paintedSize[1]] as const),
@@ -414,7 +433,6 @@ export function createCaptureCanvas(
           queueMicrotask(() => globalThis.reportError(error))
         }
       }
-      return receipt
     },
     failPaint: (cause, pixelsRetained = false) => {
       hasPixels &&= pixelsRetained

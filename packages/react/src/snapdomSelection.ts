@@ -11,8 +11,8 @@
 //
 // Only text the page draws in another colour is wrapped, in a span that sets
 // nothing but that colour. Part of a field's text cannot be wrapped and keeps
-// its own colour. A control in the browser's own look gets no highlight
-// (nativeAppearance.ts).
+// its own colour. Author backgrounds change the border of a native field,
+// so only the selected rectangles come from a second painting of it.
 //
 // Ownership: textSelection.ts in core reads the boxes. snapdom.ts loads this
 // module for the first capture with a selection. Every write lands on the
@@ -33,6 +33,27 @@ function pictureOf(boxes: SelectedBlock['boxes'], width: number, height: number,
 
 /** The value snapDOM gave the copy, whose images it has embedded, or else the page's own. */
 const backgroundOf = (copy: HTMLElement, own: CSSStyleDeclaration, property: string) => copy.style.getPropertyValue(property) || own.getPropertyValue(property)
+
+function selectionTarget(copy: HTMLElement, { element, boxes }: SelectedBlock, index: number): HTMLElement | null {
+  if (!hasNativeAppearance(element, window)) return copy
+  const field = element instanceof HTMLInputElement || element instanceof HTMLTextAreaElement
+  const anchor = `--munari-field-${index}`
+  if (!field || !CSS.supports('position-anchor', anchor)) return null
+  const layer = copy.cloneNode(true)
+  if (!(layer instanceof HTMLElement)) return null
+  layer.removeAttribute('id')
+  layer.removeAttribute('name')
+  // Only the detached SVG gets this mask. The field underneath keeps its
+  // native border and focus ring, including their partially covered pixels.
+  const mask = boxes.map(({ x, y, width, height }) =>
+    `linear-gradient(black,black) ${x}px ${y}px / ${width}px ${height}px no-repeat padding-box`).join(',')
+  layer.style.cssText += `;position:absolute;position-anchor:${anchor};inset:anchor(top) anchor(right) anchor(bottom) anchor(left);width:auto;margin:0;mask:${mask}`
+  if (!layer.style.mask) return null
+  const names = getComputedStyle(element).getPropertyValue('anchor-name')
+  copy.style.setProperty('anchor-name', names && names !== 'none' ? `${names},${anchor}` : anchor)
+  copy.after(layer)
+  return layer
+}
 
 function drawBlock(copy: HTMLElement, { element, width, height, boxes }: SelectedBlock): void {
   const own = getComputedStyle(element)
@@ -73,18 +94,18 @@ function recolor(copies: ReadonlyMap<unknown, unknown>, { recolored }: ElementSe
 
 /** Draws `selection` into one capture. Not `pure`: an unchanged tree can hold another selection. */
 export function selectionPlugin(selection: ElementSelection, announce: (code: string, message: string) => void): SnapdomPlugin {
-  const drawable = selection.blocks.filter(({ element }) => !hasNativeAppearance(element, window))
   return {
     name: 'munari-selection',
     // snapDOM 3.10.1 writes each block's own background after `afterClone`.
     beforeRender({ nodeMap }) {
       const sources = nodeMap instanceof Map ? nodeMap : new Map<unknown, unknown>()
       const copies = new Map([...sources].map(([copy, source]) => [source, copy]))
-      const unpaired = drawable.filter((block) => {
+      const unpaired = selection.blocks.filter((block, index) => {
         const copy = copies.get(block.element)
         // A lifting copy replaced during the capture is recaptured anyway.
         if (!(copy instanceof HTMLElement)) return block.element.isConnected
-        drawBlock(copy, block)
+        const target = selectionTarget(copy, block, index)
+        if (target) drawBlock(target, block)
         return false
       })
       recolor(copies, selection)

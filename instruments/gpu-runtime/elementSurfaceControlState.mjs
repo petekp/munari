@@ -29,7 +29,7 @@
 
 import assert from 'node:assert/strict'
 import { installBuildPause } from './copyBuildPause.mjs'
-import { CHANNEL_DELTA, score } from './captureFidelityCheck.mjs'
+import { score } from './captureFidelityCheck.mjs'
 import { attachDrawnCopy, clipAround, formGeometry, openElementSurface, waitForElementSurface } from './elementSurfaceCheck.mjs'
 
 // Long enough for the copy follower's next frame, a build and its upload.
@@ -116,7 +116,7 @@ async function checkCheckbox(browser, helper, baseUrl, { engine, dpr }) {
     const back = await shotOfCopy(toggled.page, `${name} toggled back`)
     assert.deepEqual(back.geometry, initial.geometry, `${name}: the form toggled back lies elsewhere than before the toggle`)
     const [againstInitial] = await score(helper, [back.png], initial.geometry, clipAround(initial.geometry), dpr, initial.png)
-    assert.equal(againstInitial.differing, 0, `${name}: the copy after the toggle back differs from the copy before the toggle on ${againstInitial.differing} of ${againstInitial.pixels} pixels (channel delta over ${CHANNEL_DELTA})`)
+    assert.equal(againstInitial.differing, 0, `${name}: the copy after the toggle back differs from the copy before the toggle on ${againstInitial.differing} of ${againstInitial.pixels} pixels`)
     assert.deepEqual(toggled.errors, [], `${name} errors: ${toggled.errors.join('; ')}`)
   } finally {
     await toggled.page.close()
@@ -131,7 +131,7 @@ async function checkCheckbox(browser, helper, baseUrl, { engine, dpr }) {
   }
   assert.deepEqual(followed.geometry, fresh.geometry, `${name}: the toggled form lies elsewhere than a form loaded checked`)
   const [againstFresh] = await score(helper, [followed.png], fresh.geometry, clipAround(fresh.geometry), dpr, fresh.png)
-  assert.equal(againstFresh.differing, 0, `${name}: the copy after the toggle differs from a copy of a page loaded checked on ${againstFresh.differing} of ${againstFresh.pixels} pixels (channel delta over ${CHANNEL_DELTA})`)
+  assert.equal(againstFresh.differing, 0, `${name}: the copy after the toggle differs from a copy of a page loaded checked on ${againstFresh.differing} of ${againstFresh.pixels} pixels`)
   return { records: toggle.records, againstFresh: againstFresh.differing }
 }
 
@@ -188,6 +188,6 @@ async function checkCheckboxMidBuild(browser, baseUrl, { engine, dpr }) {
 
 /** Both checkbox cases on both engines at scale 1 and 2, each a case a served fault can name. */
 export const controlStateCases = ['native', 'snapdom'].flatMap((engine) => [1, 2].flatMap((dpr) => [
-  { label: `checkbox ${engine} @${dpr}x`, run: (browser, baseUrl, helper) => checkCheckbox(browser, helper, baseUrl, { engine, dpr }) },
-  { label: `checkbox mid-build ${engine} @${dpr}x`, run: (browser, baseUrl) => checkCheckboxMidBuild(browser, baseUrl, { engine, dpr }) },
+  { label: `checkbox ${engine} @${dpr}x`, dpr, run: (browser, baseUrl, helper) => checkCheckbox(browser, helper, baseUrl, { engine, dpr }) },
+  { label: `checkbox mid-build ${engine} @${dpr}x`, dpr, run: (browser, baseUrl) => checkCheckboxMidBuild(browser, baseUrl, { engine, dpr }) },
 ]))

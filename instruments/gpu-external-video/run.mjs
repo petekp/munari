@@ -102,6 +102,7 @@ function compareGrids(a, b) {
 }
 
 const { server, baseUrl, browser } = await openLab({
+  deviceScaleFactor: DPR,
   server: { fs: { allow: [repoRoot] } },
   plugins: [
     {

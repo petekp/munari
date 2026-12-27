@@ -13,7 +13,7 @@ export const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
  * scene in those failures.
  */
 export async function withThreeFreeScene(browser, url, scene, run, { errorsLabel = `${scene} wave3 errors` } = {}) {
-  const { page, threeUrls, errors } = await openGatePage(browser, url)
+  const { page, threeUrls, errors } = await openGatePage(browser, url, { deviceScaleFactor: DPR })
   try {
     const result = await run(page)
     assert.deepEqual(threeUrls, [], `${scene} unexpectedly requested Three.js: ${threeUrls.join(', ')}`)

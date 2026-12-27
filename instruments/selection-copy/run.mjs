@@ -53,6 +53,7 @@ const FONTS = {
   mono: { font: '13px/1.5 monospace', color: '#222' },
   system: { font: '600 16px/1.4 system-ui', color: '#333' },
   inverse: { font: '14px/22px Helvetica', color: '#fff', background: '#1e1e1e' },
+  dark: { css: 'color-scheme: dark; color: white; background-color: #3b3b3b', start: 0 },
   custom: { selection: 'rgb(255, 213, 74)' },
 }
 const PHASES = [0, 0.25, 0.5, 0.75]

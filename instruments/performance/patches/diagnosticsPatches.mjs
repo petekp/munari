@@ -105,17 +105,12 @@ export const diagnosticsPatches = [
   const controlState`,
       },
       {
-        marker: "  const controlState = (field: HTMLInputElement | null) => Array.from(root.querySelectorAll('input,textarea,select'), (control) => {",
+        marker: '  const controlState = (field: HTMLInputElement | null) => readControlState(root, field)',
         replacement: `  const controlState = (field: HTMLInputElement | null) => {
     const started=performance.now()
-    try {return Array.from(root.querySelectorAll('input,textarea,select'), (control) => {`,
-      },
-      {
-        marker: '    return null\n  })\n  const ancestorPaint',
-        replacement: `    return null
-    })}finally{perfStage('snapshotControlStateSync',started)}
-  }
-  const ancestorPaint`,
+    try {return readControlState(root, field)}
+    finally{perfStage('snapshotControlStateSync',started)}
+  }`,
       },
       {
         marker: '  const ancestorPaint = (field: HTMLInputElement | null) => {',

@@ -42,7 +42,7 @@ import { refusedContentPlugin } from './snapdomRefusedContent'
 import { copyPseudoRulesPlugin } from './snapdomCopyRules'
 import { autoInputHeightPlugin } from './snapdomInputHeight'
 import { listMarkerPlugin } from './snapdomListMarkers'
-import { placeholderPlugin } from './snapdomPlaceholders'
+import { fieldRulesPlugin } from './snapdomFieldRules'
 import { fontEmbedPlugin, warmCaptureFonts } from './snapdomFonts'
 import { untransformedBox } from './primitives/surface/untransformedBox'
 import {
@@ -97,7 +97,7 @@ const fontPlugin = fontEmbedPlugin((href) => {
   )
 })
 const inputHeightPlugin = autoInputHeightPlugin(announce)
-const capturePlugins = [refusedContentPlugin, inlineHandlersPlugin, copyPseudoRulesPlugin, fontPlugin, placeholderPlugin, inputHeightPlugin, listMarkerPlugin]
+const capturePlugins = [refusedContentPlugin, inlineHandlersPlugin, copyPseudoRulesPlugin, fontPlugin, fieldRulesPlugin, inputHeightPlugin, listMarkerPlugin]
 
 let selectionPlugin: typeof import('./snapdomSelection').selectionPlugin | null = null
 

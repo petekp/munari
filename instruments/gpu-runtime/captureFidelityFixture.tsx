@@ -51,6 +51,7 @@ const proof = {
   slot: () => document.querySelector('[data-gpu-page-slot]'),
   stats: () => getGpuHostStats(id),
   storeScales: () => paintStats().map((source) => source.scale),
+  engines: () => paintStats().map((source) => source.engine),
   settled: () => { const stats = getGpuHostStats(id); return stats.workClaims === 0 && !stats.framePending },
 }
 Object.assign(window, { captureFidelityProof: proof })

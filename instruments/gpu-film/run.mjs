@@ -256,7 +256,7 @@ async function runMaterialsSweepFilm(browser, baseUrl, outDir) {
 const outDir = parseOutDir(process.argv.slice(2))
 mkdirSync(outDir, { recursive: true })
 
-const { server, baseUrl, browser } = await openLab()
+const { server, baseUrl, browser } = await openLab({ deviceScaleFactor: DPR })
 
 try {
   const flight = await runFlightFilm(browser, baseUrl, outDir)

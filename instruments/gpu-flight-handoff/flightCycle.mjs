@@ -26,6 +26,7 @@
 // attempts and the checks after it.
 
 import assert from 'node:assert/strict'
+import { assertEngine } from '../captureEngineNames.ts'
 import { IncompleteScreencastError } from '../screencastCoverage.ts'
 import { createScreencastRecorder, scoreScreencast } from '../screencastRecording.ts'
 import { verifyLandingSwap, verifyLiftoffSwap } from './flightHandoffScore.ts'
@@ -112,17 +113,17 @@ function installBlankLanding() {
 
 // One liftoff and landing on a fresh page. Returns the page, still open, for the
 // checks that follow the cycle.
-export async function recordCycle(browser, baseUrl, mode, query, attempt) {
+export async function recordCycle(browser, baseUrl, mode, query, attempt, deviceScaleFactor) {
   const page = await browser.newPage()
   try {
-    return await recordCycleOn(page, baseUrl, mode, query, attempt)
+    return await recordCycleOn(page, baseUrl, mode, query, attempt, deviceScaleFactor)
   } catch (error) {
     await page.close()
     throw error
   }
 }
 
-async function recordCycleOn(page, baseUrl, mode, query, attempt) {
+async function recordCycleOn(page, baseUrl, mode, query, attempt, deviceScaleFactor) {
   const errors = []
   page.on('pageerror', (e) => errors.push(`pageerror: ${String(e)}`))
   page.on('console', (msg) => {
@@ -130,13 +131,14 @@ async function recordCycleOn(page, baseUrl, mode, query, attempt) {
       errors.push(`console: ${msg.text()}`)
     }
   })
-  // An emulated device scale, not a real one: decisions.md #94.
-  await page.setViewport({ width: 1280, height: 900, deviceScaleFactor: 2 })
+  await page.setViewport({ width: 1280, height: 900, deviceScaleFactor })
   await page.goto(`${baseUrl}/?scene=flight&bare=1${query}`, { waitUntil: 'load' })
   await page.evaluate(() => document.fonts.ready)
   await page.waitForSelector('.l14-card')
   await sleep(250)
 
+  assert.equal(await page.evaluate(() => window.devicePixelRatio), deviceScaleFactor)
+  await assertEngine(page, mode === 'snapdom')
   const supportsNative = await page.evaluate(() => 'drawElementImage' in CanvasRenderingContext2D.prototype)
   if (mode === 'native' && strict) {
     assert.ok(supportsNative, 'STRICT_CAPABILITY=1 requires drawElementImage support')
@@ -333,4 +335,3 @@ async function recordCycleOn(page, baseUrl, mode, query, attempt) {
     postLand,
   }
 }
-

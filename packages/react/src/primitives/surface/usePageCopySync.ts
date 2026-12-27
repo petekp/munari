@@ -32,6 +32,18 @@ interface PageCopySync {
   setReport(report: PartReport): void
 }
 
+const INSET_FIELD = 'data-munari-inset-field'
+
+function groupInsetFields(root: HTMLElement): void {
+  const fields = root.querySelectorAll('input, textarea')
+  const changed: Element[] = []
+  for (const field of fields) {
+    const inset = getComputedStyle(field).borderStyle === 'inset'
+    if (field.hasAttribute(INSET_FIELD) !== inset) changed.push(field)
+  }
+  for (const field of changed) field.toggleAttribute(INSET_FIELD)
+}
+
 export function usePageCopySync({ page, liveRoot, captureRoot, placeholder, heldKey, refreshContentRef, names, setReport }: PageCopySync): void {
   useLayoutEffect(() => {
     if (!page || !liveRoot || !captureRoot) return
@@ -39,6 +51,7 @@ export function usePageCopySync({ page, liveRoot, captureRoot, placeholder, held
     names.current = hold
     const sync = (force: boolean, scrolled = false) => {
       const unsupported = unsupportedSnapshot(liveRoot)
+      if (!unsupported && !scrolled) groupInsetFields(liveRoot)
       const loading = hold.update()
       // The page keeps the content until its rules can style the copy a lift shows.
       const preparing = loading && liveRoot.parentElement === page
@@ -64,6 +77,7 @@ export function usePageCopySync({ page, liveRoot, captureRoot, placeholder, held
     return () => {
       if (refreshContentRef.current === refreshed) refreshContentRef.current = null
       stopWatching()
+      for (const field of liveRoot.querySelectorAll(`[${INSET_FIELD}]`)) field.removeAttribute(INSET_FIELD)
       if (names.current === hold) names.current = null
       hold.release()
     }

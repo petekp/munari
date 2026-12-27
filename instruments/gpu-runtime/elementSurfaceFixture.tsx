@@ -42,7 +42,7 @@ const offsetTop = Number(params.get('top') ?? '0')
 const ownScroller = params.get('scroller') === 'own'
 // Page height past the viewport, so the shared scroller can move the form.
 const pageHeight = Number(params.get('pageHeight') ?? '0')
-// A deliberate fault: the copy drawn one CSS pixel right of the form.
+// The comparison searches one device pixel in either direction.
 const shifted = params.get('fault') === 'shift'
 // The author's own inline visibility and aria-hidden, which the hold must give back exactly.
 const authorState = params.get('author') === '1'
@@ -233,7 +233,7 @@ const proof = {
 }
 Object.assign(window, { elementSurfaceProof: proof })
 
-const shiftRight = (ctx: SurfaceFrameContext) => ctx.setPose({ ...ctx.pose, x: ctx.pose.x + 1 })
+const shiftRight = (ctx: SurfaceFrameContext) => ctx.setPose({ ...ctx.pose, x: ctx.pose.x + 1 / ctx.viewport.dpr })
 const moveAway = (ctx: SurfaceFrameContext) => ctx.setPose({ ...ctx.pose, x: ctx.pose.x + 400 })
 
 function changeElementAfterDraw(): boolean {

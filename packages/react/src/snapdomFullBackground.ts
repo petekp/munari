@@ -86,9 +86,10 @@ function selectorSpecificity(selector: string): number | null {
 
 function requiresCombinedPaint(style: CSSStyleDeclaration): boolean {
   const zIndex = style.getPropertyValue('z-index')
+  const filter = style.getPropertyValue('filter')
   return !ordinary(style.getPropertyValue('mix-blend-mode'), 'normal')
     || !ordinary(style.getPropertyValue('backdrop-filter'), 'none')
-    || !ordinary(style.getPropertyValue('filter'), 'none')
+    || !ordinary(filter, 'none') && filter !== 'opacity(1)'
     || !ordinary(zIndex, 'auto') && !/^\+?\d+$/.test(zIndex)
 }
 
@@ -164,6 +165,7 @@ function resolvedStyle(element: Element, rules: readonly MatchedRule[]): CSSStyl
 
 function independentPaint(style: CSSStyleDeclaration): boolean {
   return ordinary(style.opacity, '1') && !requiresCombinedPaint(style)
+    && ordinary(style.getPropertyValue('filter'), 'none')
     && ordinary(style.getPropertyValue('mask-image'), 'none')
     && ordinary(style.getPropertyValue('-webkit-mask-box-image-source'), 'none')
     && ordinary(style.getPropertyValue('mask-border-source'), 'none')

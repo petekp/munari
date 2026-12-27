@@ -8,22 +8,12 @@
 // in the images to the n-th region recorded here; a recording that misses a
 // change, or shows two in one frame, cannot be matched and is refused.
 //
-// A Surface counts as held by the scene while the library hides its page
-// holder: the /gpu page slot ([data-gpu-page-slot], surfaceDom.ts), the root
-// entry's page root ([data-munari-page]), which SurfacePageBinding.tsx makes
-// hidden, inert and aria-hidden together, or the element an exclusive
-// ElementSurface hides ([data-munari-held], pageHold.ts). The placeholder copy the root entry
-// leaves on the page (surfacePageSnapshot.ts) is hidden, inert and
-// aria-hidden too, and is rebuilt whenever the held content changes. Counted
-// as a holder, each rebuild read as a hold change: a gallery card's clock
-// recorded one every 100 ms of a crossing, and a resize while held recorded
-// one mid-resize (gate:handoff-fidelity, 2026-12-07). Neither counts inside a
-// capture's parked host ([data-munari-parked], parking.ts), which holds copies
-// of page content, never a holder. The light scenes' lamp clones the whole
-// page into one, so a held postcard's page root had a copy there. Counted, the
-// copy's arrival read as a second lift, and its rebuild 233 ms into the
-// landing as a hold change compared across the card's flight: 8,542–32,156 px
-// at Δ39–59 (gate:handoff-fidelity, 2026-12-08).
+// Count page holders only. Hidden placeholders and copies inside parked
+// capture hosts also appear and disappear. Counting them registered a false
+// handoff each time a gallery card updated its clock (2026-12-07). A lamp
+// copied the page into a parked host, then rebuilt it during landing. The
+// resulting false comparison changed 8,542–32,156 pixels at Δ39–59
+// (gate:handoff-fidelity, 2026-12-08).
 //
 // The region of a change is the union of every holder's ink box: each element
 // in the holder, widened by its outline and its outer box-shadows, so a focus
@@ -245,7 +235,10 @@ export function installHoldMarker({ freezeFrames, exclude, include, scaled = [],
   const onSelection = () => void selected()
 
   const isInHolder = (field: Element) => holders().some((holder) => holder.contains(field))
-  const afterCaret = () => pageInk.afterCaret(isInHolder)
+  // The field leaves its page slot before the first hold. The surrounding
+  // Surface box also contains the parked host, so it cannot identify the slot.
+  const isInPageSlot = (field: Element) => field.closest('[data-munari-page]') !== null || isInHolder(field)
+  const afterCaret = () => pageInk.afterCaret(isInPageSlot)
   const onFocus = () => void afterCaret()
   const scaledBoxes = () => pageInk.scaled(scaled, isInHolder)
   const holdsOrIsHeld = (element: Element) => holders().some((holder) => holder.contains(element) || element.contains(holder))

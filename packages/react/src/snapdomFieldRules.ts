@@ -1,5 +1,5 @@
-// Field placeholders — a `::placeholder`'s type, put back into a snapDOM
-// capture.
+// Field pseudo-elements — placeholder type and the native search button
+// in a snapDOM capture.
 //
 // snapDOM copies a placeholder's color and opacity and nothing that shapes its
 // glyphs. A rule inside the captured root is cloned with it, so only a rule
@@ -48,8 +48,40 @@ function placeholderDeclarations(field: Element): string {
   }).join(';')
 }
 
-export const placeholderPlugin: SnapdomPlugin = {
-  name: 'munari-placeholders',
+const CANCEL_BUTTON = '::-webkit-search-cancel-button'
+
+// Chrome reports the input's own computed style for this pseudo-element.
+// A rule that hides or restyles the button must travel with the field.
+function searchButtonStyle(field: HTMLInputElement) {
+  const active = field.matches(':enabled:read-write:is(:focus,:hover,[data-focus-visible],[data-hover])')
+  let declarations = active && field.value !== '' ? 'opacity:1;' : ''
+  const root = field.getRootNode()
+  if (!(root instanceof Document || root instanceof ShadowRoot)) return declarations
+  const visit = (rules: CSSRuleList) => {
+    for (const rule of rules) {
+      if (rule instanceof CSSMediaRule && !matchMedia(rule.conditionText).matches) continue
+      if (rule instanceof CSSSupportsRule && !CSS.supports(rule.conditionText)) continue
+      if (rule instanceof CSSStyleRule && rule.selectorText.includes(CANCEL_BUTTON)) {
+        const selector = rule.selectorText.replaceAll(CANCEL_BUTTON, '').trim()
+        if (field.matches(selector || '*')) declarations += rule.style.cssText
+      }
+      if ('cssRules' in rule && rule.cssRules instanceof CSSRuleList) visit(rule.cssRules)
+    }
+  }
+  for (const sheet of [...root.styleSheets, ...root.adoptedStyleSheets]) {
+    const inactive = sheet.media.length > 0 && !matchMedia(sheet.media.mediaText).matches
+    if (sheet.disabled || inactive) continue
+    try {
+      visit(sheet.cssRules)
+    } catch {
+      // Cross-origin sheets can deny access to their rules.
+    }
+  }
+  return declarations
+}
+
+export const fieldRulesPlugin: SnapdomPlugin = {
+  name: 'munari-field-rules',
   // The same live tree gives the same rules, which keeps snapDOM's repeat-capture memo.
   pure: true,
   afterClone(context) {
@@ -60,7 +92,16 @@ export const placeholderPlugin: SnapdomPlugin = {
     const rules: string[] = []
     for (const [copy, source] of nodeMap) {
       const isField = source instanceof HTMLInputElement || source instanceof HTMLTextAreaElement
-      if (!isField || source.placeholder === '' || !(copy instanceof HTMLElement)) continue
+      if (!isField || !(copy instanceof HTMLElement)) continue
+      if (source instanceof HTMLInputElement && source.type === 'search') {
+        const style = searchButtonStyle(source)
+        if (style) {
+          const token = `munari-search-${rules.length}`
+          copy.classList.add(token)
+          rules.push(`.${token}${CANCEL_BUTTON}{${style}}`)
+        }
+      }
+      if (source.placeholder === '') continue
       const declarations = placeholderDeclarations(source)
       if (declarations === '') continue
       const token = `munari-ph-${rules.length}`

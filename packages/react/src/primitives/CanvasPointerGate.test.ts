@@ -110,6 +110,54 @@ describe('CanvasPointerGate', () => {
     expect(canvas.style.cursor).toBe('')
   })
 
+  it.each(['mouse', 'pen'])('delivers the first %s move exactly once even when pointerover already armed the canvas', pointerType => {
+    const { canvas } = mountGate()
+    const moves: string[] = []
+    const listen = (event: PointerEvent) => moves.push(
+      [event.target === canvas ? 'canvas' : 'page', event.pointerType, event.pointerId, event.clientX].join(' '),
+    )
+    const point = { bubbles: true, pointerType, pointerId: 2, clientX: 100, clientY: 100, button: -1 }
+    document.addEventListener('pointermove', listen)
+    try {
+      document.body.dispatchEvent(new PointerEvent('pointerover', point))
+      expect(moves).toEqual([])
+      document.body.dispatchEvent(new PointerEvent('pointermove', point))
+      canvas.dispatchEvent(new PointerEvent('pointermove', { ...point, clientX: 101 }))
+      document.body.dispatchEvent(new PointerEvent('pointermove', { ...point, clientX: 5 }))
+      expect(moves).toEqual([`canvas ${pointerType} 2 100`, `canvas ${pointerType} 2 101`, `page ${pointerType} 2 5`])
+    } finally {
+      document.removeEventListener('pointermove', listen)
+    }
+  })
+
+  it('sends a move aimed below two transparent canvases to the front Surface once', () => {
+    const rear = mountGate().canvas
+    const front = mountGate().canvas
+    const moves: string[] = []
+    rear.addEventListener('pointermove', () => moves.push('rear'))
+    front.addEventListener('pointermove', () => moves.push('front'))
+    document.elementFromPoint = () => [front, rear].find(canvas => canvas.style.pointerEvents === 'auto') ?? document.body
+    const hover = (at: number) => new PointerEvent('pointermove', { bubbles: true, pointerType: 'mouse', clientX: at, clientY: at, button: -1 })
+    document.body.dispatchEvent(hover(5))
+    document.body.dispatchEvent(hover(100))
+    expect(moves).toEqual(['front'])
+  })
+
+  it('leaves a page drag, a captured move and a touch with their original target', () => {
+    const { canvas } = mountGate()
+    const heard: string[] = []
+    const page = document.createElement('button')
+    document.body.append(page)
+    canvas.addEventListener('pointermove', () => heard.push('canvas'))
+    page.addEventListener('pointermove', event => heard.push(event.pointerType))
+    const point = { bubbles: true, pointerType: 'mouse', clientX: 100, clientY: 100 }
+    page.dispatchEvent(new PointerEvent('pointermove', { ...point, buttons: 1 }))
+    page.dispatchEvent(new PointerEvent('pointermove', { ...point, pointerType: 'touch' }))
+    page.hasPointerCapture = id => id === 3
+    page.dispatchEvent(new PointerEvent('pointermove', { ...point, pointerId: 3 }))
+    expect(heard).toEqual(['mouse', 'touch', 'mouse'])
+  })
+
   it('routes cold pointerdown through off-canvas release and suppresses the duplicate cold click', async () => {
     const { canvas } = mountGate()
     const seen: string[] = []
@@ -225,12 +273,17 @@ describe('CanvasPointerGate', () => {
     })
   })
 
-  it('yields cold presses to page chrome painted above the canvas', () => {
+  it('yields moves and cold presses to page chrome painted above the canvas', () => {
     const overlay = document.createElement('button')
     document.body.append(overlay)
     const { canvas } = mountGate({ topmost: () => overlay })
     let routedDowns = 0
     canvas.addEventListener('pointerdown', () => routedDowns++)
+    const moves: string[] = []
+    overlay.addEventListener('pointermove', () => moves.push('overlay'))
+    canvas.addEventListener('pointermove', () => moves.push('canvas'))
+    overlay.dispatchEvent(new PointerEvent('pointermove', { bubbles: true, clientX: 100, clientY: 100, pointerType: 'mouse' }))
+    expect(moves).toEqual(['overlay'])
 
     overlay.dispatchEvent(
       new PointerEvent('pointerdown', { bubbles: true, cancelable: true, clientX: 100, clientY: 100, buttons: 1, pointerId: 3 }),

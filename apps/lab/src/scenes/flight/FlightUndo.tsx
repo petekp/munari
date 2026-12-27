@@ -19,6 +19,8 @@
 import { useCallback, useEffect, useEffectEvent, useId, useLayoutEffect, useRef, useState, type Dispatch, type MouseEvent, type RefObject, type SetStateAction } from 'react'
 import { closestFrom } from '../../lib/dom'
 import { COLS, START, seedCards, type Card, type ColId } from './FlightCardBody'
+import type { AirborneView } from './flightAirborne'
+import type { Flight } from './flightDriver'
 import './flightUndo.css'
 
 // Long enough to read the title and reach Undo; the bar holds while in use.
@@ -26,6 +28,7 @@ export const UNDO_MS = 8000
 
 export interface DeletedCard {
   readonly card: Card
+  readonly flight?: Flight
   readonly column: ColId
   readonly position: number
   readonly nextId: string | null
@@ -111,13 +114,15 @@ const UNDO_KEY = /Mac|iPhone|iPad|iPod/.test(navigator.platform) ? 'Command Z' :
 const typingIn = 'input, textarea, select, [contenteditable]:not([contenteditable="false"])'
 
 /** Undo and Restore for the board: what Flight's delete records, and what its bar and empty board do. */
-export function useBoardUndo({ board, setCards, setBoard, snapshot, slots, announce, finishCarry }: {
+export function useBoardUndo({ board, setCards, setBoard, snapshot, slots, announce, finishCarry, views, unfold }: {
   board: Board
   setCards: Dispatch<SetStateAction<Record<string, Card>>>
   setBoard: Dispatch<SetStateAction<Record<ColId, string[]>>>
   snapshot: () => void
   slots: ReadonlyMap<string, HTMLElement>
   announce: (text: string) => void
+  views: Readonly<Record<string, AirborneView>>
+  unfold: (flight: Flight) => void
   finishCarry: RefObject<(() => void) | null>
 }) {
   const { push, pop, clear, barOpen, latest, setHeld } = useUndoStack()
@@ -126,10 +131,10 @@ export function useBoardUndo({ board, setCards, setBoard, snapshot, slots, annou
 
   // Deletes that commit together are announced together, or the last would
   // replace the others in the live region.
-  const rememberDeleted = (card: Card | undefined, before: Board, committedEarlier: ReadonlySet<string>) => {
+  const rememberDeleted = (card: Card | undefined, before: Board, committedEarlier: ReadonlySet<string>, flight?: Flight) => {
     const deleted = card ? recordDeleted(card, before, committedEarlier) : null
     if (!deleted) return
-    push(deleted)
+    push(flight ? { ...deleted, flight } : deleted)
     deletedTogether.current.push(deleted.card.title)
     announce(`${deletedTogether.current.join(', ')} deleted. ${UNDO_KEY} undoes.`)
   }
@@ -147,8 +152,9 @@ export function useBoardUndo({ board, setCards, setBoard, snapshot, slots, annou
     snapshot()
     setCards((prev) => ({ ...prev, [deleted.card.id]: deleted.card }))
     setBoard((prev) => restoreTo(prev, deleted))
+    if (deleted.flight) unfold(deleted.flight)
     announce(`${deleted.card.title} restored.`)
-    if (!fromKeyboardBar || !barOpen()) focusRestored.current = deleted.card.id
+    focusRestored.current = fromKeyboardBar && barOpen() ? null : deleted.card.id
   }
 
   const undoFromKey = useEffectEvent((e: KeyboardEvent) => {
@@ -175,8 +181,17 @@ export function useBoardUndo({ board, setCards, setBoard, snapshot, slots, annou
   // card stays the target until it does, through any commit in between.
   useLayoutEffect(() => {
     const id = focusRestored.current
-    const slot = id ? slots.get(id) : undefined
+    if (!id) return
+    const slot = slots.get(id)
     if (!slot) return
+    if (views[id]) {
+      slot.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'instant' })
+      const focusMoved = () => {
+        if (focusRestored.current === id) focusRestored.current = null
+      }
+      document.addEventListener('focusin', focusMoved, { once: true })
+      return () => document.removeEventListener('focusin', focusMoved)
+    }
     const focusDelete = () => {
       const control = slot.querySelector<HTMLElement>('.l14-del')
       if (!control) return false
@@ -191,7 +206,7 @@ export function useBoardUndo({ board, setCards, setBoard, snapshot, slots, annou
     })
     arrival.observe(slot, { childList: true, subtree: true })
     return () => arrival.disconnect()
-  }, [board, slots])
+  }, [board, slots, views])
 
   return { rememberDeleted, restoreBoard, undoBar: { latest, onUndo: (e: MouseEvent<HTMLButtonElement>) => undoDelete(e.detail === 0), setHeld } }
 }

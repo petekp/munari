@@ -3,18 +3,15 @@
 // page painted the form, and a form in a scroll container the canvas does
 // not scroll with must be refused with 'placement-scroll' (decisions.md #124).
 //
-// The deliberate fault draws the copy one CSS pixel right of the form; it
-// must lie closest to the page shifted by a device pixel and fail the
-// pixel count. The cover alone must differ from the page, so a canvas that
-// drew nothing cannot pass. Emulated device scale snaps page content to CSS
-// pixels while the copy keeps device pixels, so at scale 2 only the copy's
-// placement is compared, as in `captureFidelityCheck.mjs`.
+// The deliberate fault shifts the copy one device pixel right at either scale.
+// The cover alone must differ from the page, so a canvas that
+// drew nothing cannot pass.
 
 import assert from 'node:assert/strict'
 import { mkdirSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import { waitForCanvasCondition, waitForCanvasFrameAfter } from '../gpuSettle.mjs'
-import { CHANNEL_DELTA, FRACTIONAL_NOTE, score } from './captureFidelityCheck.mjs'
+import { FRACTIONAL_NOTE, score } from './captureFidelityCheck.mjs'
 import { fixturePagePlugin } from './helpers.mjs'
 import { HTML_IN_CANVAS_ENGINE, SNAPDOM_ENGINE } from '../captureEngineNames.ts'
 import { watchPageErrors } from '../pageErrors.mjs'
@@ -65,43 +62,7 @@ export async function attachDrawnCopy(page, label) {
   await waitForElementSurface(page, `${label} settle`, () => window.elementSurfaceProof.settled())
 }
 
-/** Where `b` differs from `a`: the bounding box in device pixels, the rows with most differing pixels, and the largest channel delta. */
-async function diffSummary(helper, a, b) {
-  return helper.evaluate(async ({ a, b, delta }) => {
-    const decode = async (b64) => {
-      const img = new Image()
-      img.src = `data:image/png;base64,${b64}`
-      await img.decode()
-      const c = document.createElement('canvas')
-      c.width = img.naturalWidth
-      c.height = img.naturalHeight
-      const ctx = c.getContext('2d')
-      ctx.drawImage(img, 0, 0)
-      return ctx.getImageData(0, 0, c.width, c.height)
-    }
-    const [pa, pb] = await Promise.all([decode(a), decode(b)])
-    const rows = new Map()
-    const box = { left: Infinity, top: Infinity, right: -Infinity, bottom: -Infinity }
-    let worst = 0
-    for (let i = 0; i < pa.data.length; i += 4) {
-      const d = Math.max(Math.abs(pa.data[i] - pb.data[i]), Math.abs(pa.data[i + 1] - pb.data[i + 1]), Math.abs(pa.data[i + 2] - pb.data[i + 2]))
-      if (d <= delta) continue
-      const p = i / 4
-      const x = p % pa.width
-      const y = Math.floor(p / pa.width)
-      worst = Math.max(worst, d)
-      rows.set(y, (rows.get(y) ?? 0) + 1)
-      box.left = Math.min(box.left, x)
-      box.top = Math.min(box.top, y)
-      box.right = Math.max(box.right, x)
-      box.bottom = Math.max(box.bottom, y)
-    }
-    const top = [...rows].sort((p, q) => q[1] - p[1]).slice(0, 8)
-    return `${pa.width}x${pa.height} image, differing box ${JSON.stringify(box)}, rows by count ${JSON.stringify(top)}, ${rows.size} rows, worst delta ${worst}`
-  }, { a, b, delta: CHANNEL_DELTA })
-}
-
-async function checkCopy(browser, helper, baseUrl, { engine, dpr, offsets = '', fault = '', everyPixel = dpr === 1 }) {
+async function checkCopy(browser, helper, baseUrl, { engine, dpr, offsets = '', fault = '' }) {
   const name = `ElementSurface ${engine} @${dpr}x${offsets}${fault ? ` fault=${fault}` : ''}`
   const { page, errors } = await openElementSurface(browser, baseUrl, dpr, `engine=${engine}&note=${FRACTIONAL_NOTE[dpr]}&attach=later${offsets}${fault ? `&fault=${fault}` : ''}`)
   try {
@@ -121,10 +82,10 @@ async function checkCopy(browser, helper, baseUrl, { engine, dpr, offsets = '', 
       const stem = name.replace(/[^a-z0-9@.=-]+/gi, '_')
       for (const [kind, png] of [['page', pagePng], ['copy', copyPng]]) writeFileSync(path.join(outDir, `${stem}-${kind}.png`), Buffer.from(png, 'base64'))
     }
-    assert.ok(cover.differing > 0.02 * cover.pixels, `${name}: the cover hides only ${cover.differing} of ${cover.pixels} pixels, so a blank canvas would pass`)
+    assert.ok(cover.highContrast > 0.02 * cover.pixels, `${name}: the cover hides only ${cover.highContrast} of ${cover.pixels} pixels, so a blank canvas would pass`)
     assert.deepEqual(errors, [], `${name} errors: ${errors.join('; ')}`)
-    const where = copy.differing > 0 ? `form at ${JSON.stringify(geometry.slot)}, clip ${JSON.stringify(clip)}, ${await diffSummary(helper, pagePng, copyPng)}` : null
-    return { differing: copy.differing, pixels: copy.pixels, offset: copy.offset, everyPixel, coverDiffering: cover.differing, where }
+    const where = copy.differing > 0 ? `form at ${JSON.stringify(geometry.slot)}, clip ${JSON.stringify(clip)}, ${copy.where}` : null
+    return { engine: drewWith, differing: copy.differing, maxDelta: copy.maxDelta, highContrast: copy.highContrast, pixels: copy.pixels, offset: copy.offset, coverDiffering: cover.highContrast, where }
   } finally {
     await page.close()
   }
@@ -134,13 +95,14 @@ async function checkPlaced(browser, helper, baseUrl, options) {
   const result = await checkCopy(browser, helper, baseUrl, options)
   const name = `ElementSurface ${options.engine} @${options.dpr}x${options.offsets ?? ''}`
   assert.deepEqual(result.offset, [0, 0], `${name}: the copy lies closest to the page shifted by ${result.offset} device pixels`)
-  if (result.everyPixel) assert.equal(result.differing, 0, `${name}: ${result.differing} of ${result.pixels} pixels differ between the page and the copy: ${result.where}`)
+  assert.equal(result.differing, 0, `${name}: ${result.differing} of ${result.pixels} pixels differ between the page and the copy: ${result.where}`)
   return result
 }
 
-async function checkShiftFault(browser, helper, baseUrl, engine) {
-  const result = await checkCopy(browser, helper, baseUrl, { engine, dpr: 1, fault: 'shift' })
-  assert.ok(result.differing > CHANNEL_DELTA && result.offset[0] !== 0, `ElementSurface ${engine}: a copy drawn a pixel right of the form passed (${result.differing} pixels differ, offset ${result.offset})`)
+async function checkShiftFault(browser, helper, baseUrl, engine, dpr) {
+  const result = await checkCopy(browser, helper, baseUrl, { engine, dpr, fault: 'shift' })
+  assert.ok(result.highContrast > 40, `ElementSurface ${engine} @${dpr}x: the shifted copy matched the page`)
+  assert.deepEqual(result.offset, [1, 0], `ElementSurface ${engine} @${dpr}x: failed to detect a one-device-pixel shift`)
   return result
 }
 
@@ -163,27 +125,30 @@ async function checkScrollRefusal(browser, baseUrl, engine) {
 }
 
 /** Placement on both engines at scale 1 and 2, the shift fault, and the scroller refusal. */
-export async function checkElementSurface(browser, baseUrl) {
-  const helper = await browser.newPage()
-  try {
-    const results = {}
-    const failures = []
-    const run = async (label, check) => {
-      try {
-        results[label] = await check()
-      } catch (error) {
-        failures.push(error instanceof Error ? error.message : String(error))
-      }
+export async function checkElementSurface(browserAt, baseUrl) {
+  const results = {}
+  const failures = []
+  const run = async (label, check) => {
+    try {
+      results[label] = await check()
+    } catch (error) {
+      failures.push(error instanceof Error ? error.message : String(error))
     }
-    for (const engine of ['native', 'snapdom']) {
-      for (const dpr of [1, 2]) await run(`${engine}@${dpr}x`, () => checkPlaced(browser, helper, baseUrl, { engine, dpr }))
-      await run(`${engine}@1x, box a quarter pixel down`, () => checkPlaced(browser, helper, baseUrl, { engine, dpr: 1, offsets: '&top=0.25', everyPixel: true }))
-      await run(`${engine} shift fault`, () => checkShiftFault(browser, helper, baseUrl, engine))
-      await run(`${engine} scroller refusal`, () => checkScrollRefusal(browser, baseUrl, engine))
-    }
-    assert.deepEqual(failures, [], `ElementSurface cases failed:\n${failures.join('\n')}`)
-    return results
-  } finally {
-    await helper.close()
   }
+  for (const dpr of [1, 2]) {
+    const browser = await browserAt(dpr)
+    const helper = await browser.newPage()
+    try {
+      for (const engine of ['native', 'snapdom']) {
+        await run(`${engine}@${dpr}x`, () => checkPlaced(browser, helper, baseUrl, { engine, dpr }))
+        await run(`${engine}@${dpr}x shift fault`, () => checkShiftFault(browser, helper, baseUrl, engine, dpr))
+        await run(`${engine}@${dpr}x, box a quarter pixel down`, () => checkPlaced(browser, helper, baseUrl, { engine, dpr, offsets: `&top=${0.25 / dpr}` }))
+        if (dpr === 1) await run(`${engine} scroller refusal`, () => checkScrollRefusal(browser, baseUrl, engine))
+      }
+    } finally {
+      await helper.close()
+    }
+  }
+  assert.deepEqual(failures, [], `ElementSurface cases failed:\n${failures.join('\n')}`)
+  return results
 }

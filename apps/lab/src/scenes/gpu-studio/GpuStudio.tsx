@@ -3,7 +3,6 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
-  Surface,
   SurfaceCanvas,
   SurfaceReveal,
   captureEngine,
@@ -19,14 +18,13 @@ import {
   type GpuSettleResult,
   type GpuStepResult,
   getCanvasViewport,
-  type SurfaceFrameContext,
   type SurfacePose,
   type SurfacePresentation,
 } from '@petepetrash/munari/gpu'
 import { useLatest } from '../../lib/useLatest'
-import { SPRING_FLIGHT, createSpring } from '../../behaviors/spring'
-import { createLiftBehavior } from '../../behaviors/compose'
-import { flightCardManifest } from './materials/flightCard.material.gen'
+import { SPRING_FLIGHT, SPRING_GENTLE } from '../../behaviors/spring'
+import { MotionSurface } from './gpuStudioMotion'
+import { embossedCard, pageInputs, paperCard } from './gpuStudioFlightMaterials'
 import { MaterialsPanel } from './gpuStudioMaterials'
 import { GeniePanel, type GenieDebugSnapshot } from './gpuStudioGenie'
 import {
@@ -49,6 +47,12 @@ type StudioTab = 'flight' | 'fisheye' | 'materials' | 'genie'
 
 const FLIGHT_SIZE: readonly [number, number] = [340, 200]
 const FLIGHT_SHADOW = { opacity: 0.34, blur: 16, elevationScale: 0.45, fadeCssShadow: true } as const
+
+const SOFT_SPRING = { ...SPRING_GENTLE, mass: 1.5 }
+const CRUISE = { x: 14, y: 10, z: 32, rx: -0.04, ry: 0.06 }
+const BANK_LEFT = { x: -14, y: -10, z: 52, rx: 0.08, ry: -0.12 }
+const SATIN = { aeroAmt: 18, gloss: 0.5 }
+const GLOSSY = { aeroAmt: -14, gloss: 0.9 }
 
 export interface GpuStudioHandle {
   readonly stats: () => GpuHostStats & { readonly paints: number }
@@ -106,88 +110,24 @@ interface FlightPanelProps {
 
 function FlightPanel({ onPresChange, flightRef }: FlightPanelProps) {
   const [lifted, setLifted] = useState(true)
-  const [inScene, setInScene] = useState(true)
+  const [banked, setBanked] = useState(false)
+  const [glossy, setGlossy] = useState(false)
+  const [soft, setSoft] = useState(false)
+  const [embossed, setEmbossed] = useState(false)
+  const [showingRelief, setShowingRelief] = useState(false)
+  const useReliefMaterial = embossed || showingRelief
+  const changingMaterial = embossed !== showingRelief
+  const shading = glossy ? GLOSSY : SATIN
+  const targets = useMemo(() => ({
+    ...shading, relief: embossed && showingRelief ? 1 : 0,
+  }), [shading, embossed, showingRelief])
   const [note, setNote] = useState('Check Gate B14')
   const [count, setCount] = useState(0)
   const [pres, setPres] = useState<SurfacePresentation>('page')
 
-  const liftedRef = useLatest(lifted)
-  const inSceneRef = useLatest(inScene)
-
-  const liftBehavior = useMemo(() => createLiftBehavior({ initialLifted: true, config: SPRING_FLIGHT }), [])
-  const aeroSpring = useMemo(() => createSpring(18, SPRING_FLIGHT), [])
-  const glossSpring = useMemo(() => createSpring(0.5, SPRING_FLIGHT), [])
-  const initialFlightUniforms = useMemo(
-    () => ({ aeroDir: [0.6, -0.8] as const, aeroAmt: 18, aeroReach: 170, gloss: 0.5 }),
-    [],
-  )
-
-  useEffect(() => {
-    if (lifted) {
-      if (!inSceneRef.current) setInScene(true)
-      liftBehavior.setLifted(true)
-      aeroSpring.setTarget(18)
-      glossSpring.setTarget(0.5)
-    } else {
-      liftBehavior.setLifted(false)
-      aeroSpring.setTarget(0)
-      glossSpring.setTarget(0)
-    }
-    requestGpuFrame(CANVAS_ID)
-  }, [lifted, liftBehavior, aeroSpring, glossSpring, inSceneRef])
-
-  const handleFrame = useMemo(
-    () => (ctx: SurfaceFrameContext<typeof initialFlightUniforms>) => {
-      if (!ctx.pageRect) return false
-      // The lift starts from the page's pixels: until the scene presents, the
-      // springs stand at rest, aimed where the panel wants them, so the first
-      // scene frame is the flat card. Stepped through the lift's preparation,
-      // the card was already raised, bent and glossed on that frame: 24,000 to
-      // 134,000 pixels off the page (gate:handoff-fidelity, 2026-12-05).
-      // flightRef reads the same rest pose, so it reports what the scene draws.
-      const clockRuns = ctx.presentation === 'scene'
-      const lifting = ctx.phase !== 'page'
-      if (!clockRuns) {
-        liftBehavior.snapLifted(false)
-        aeroSpring.snap(0)
-        glossSpring.snap(0)
-        if (liftedRef.current) {
-          liftBehavior.setLifted(true)
-          aeroSpring.setTarget(18)
-          glossSpring.setTarget(0.5)
-        }
-      }
-      const liftActive = clockRuns ? liftBehavior.behavior(ctx) : lifting
-      const aeroActive = clockRuns ? aeroSpring.step(ctx.dtMs) : lifting
-      const glossActive = clockRuns ? glossSpring.step(ctx.dtMs) : lifting
-      ctx.setUniforms({
-        aeroDir: [0.6, -0.8],
-        aeroAmt: aeroSpring.get().value,
-        aeroReach: 170,
-        gloss: glossSpring.get().value,
-      })
-      const v = liftBehavior.values()
-      flightRef.current = {
-        pose: {
-          ...ctx.basePose,
-          x: ctx.basePose.x + v.x,
-          y: ctx.basePose.y + v.y,
-          z: ctx.basePose.z + v.z,
-          rx: (ctx.basePose.rx ?? 0) + v.rx,
-          ry: (ctx.basePose.ry ?? 0) + v.ry,
-        },
-      }
-      const anyActive = liftActive || aeroActive || glossActive
-      if (!liftedRef.current && inSceneRef.current && !anyActive) {
-        queueMicrotask(() => setInScene(false))
-      }
-      return anyActive
-    },
-    [liftBehavior, aeroSpring, glossSpring, flightRef, liftedRef, inSceneRef],
-  )
-
   const handlePres = useCallback(
     (p: SurfacePresentation) => {
+      if (p !== 'scene') setShowingRelief(false)
       setPres(p)
       onPresChange(p)
     },
@@ -205,19 +145,65 @@ function FlightPanel({ onPresChange, flightRef }: FlightPanelProps) {
         >
           {lifted ? 'Land card' : 'Lift card'}
         </button>
+        <button
+          type="button"
+          data-testid="flight-pose"
+          className="gpu-studio-tab"
+          aria-pressed={banked}
+          onClick={() => setBanked(value => !value)}
+        >
+          Bank left
+        </button>
+        <button
+          type="button"
+          data-testid="flight-shader"
+          className="gpu-studio-tab"
+          aria-pressed={glossy}
+          onClick={() => setGlossy(value => !value)}
+        >
+          Reverse bend &amp; boost gloss
+        </button>
+        <button
+          type="button"
+          data-testid="flight-spring"
+          className="gpu-studio-tab"
+          aria-pressed={soft}
+          onClick={() => setSoft(value => !value)}
+        >
+          Soft spring
+        </button>
+        <button
+          type="button"
+          data-testid="flight-material"
+          className="gpu-studio-tab"
+          aria-pressed={embossed}
+          onClick={() => setEmbossed(value => !value)}
+        >
+          Embossed card
+        </button>
         <span data-testid="flight-pres">presentation: {pres}</span>
         <span data-testid="flight-count">clicks: {count}</span>
       </div>
 
-      <Surface
+      <MotionSurface
         canvasId={CANVAS_ID}
-        inScene={inScene}
+        inScene={lifted}
         size={FLIGHT_SIZE}
         segments={[12, 12]}
         shadow={FLIGHT_SHADOW}
-        material={flightCardManifest}
-        uniforms={initialFlightUniforms}
-        onFrame={handleFrame}
+        material={useReliefMaterial ? embossedCard : paperCard}
+        uniforms={pageInputs}
+        motion={{
+          type: 'spring',
+          ...(soft ? SOFT_SPRING : SPRING_FLIGHT),
+          offset: banked ? BANK_LEFT : CRUISE,
+          uniforms: targets,
+        }}
+        onMaterialDraw={changingMaterial ? (drawn, settled) => {
+          const switchAtNeutral = drawn === embossedCard && (embossed || settled('relief'))
+          if (switchAtNeutral) setShowingRelief(embossed)
+        } : undefined}
+        onFrame={({ pose }) => { flightRef.current = { pose } }}
         onPresentationChange={handlePres}
       >
         <div className="gpu-flight-card" data-testid="flight-card-root">
@@ -244,7 +230,7 @@ function FlightPanel({ onPresChange, flightRef }: FlightPanelProps) {
             </button>
           </div>
         </div>
-      </Surface>
+      </MotionSurface>
     </div>
   )
 }

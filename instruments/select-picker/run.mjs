@@ -18,8 +18,8 @@
 // frame, so there the probe skips this part and says so. HEADED=1 runs it.
 //
 // WEBKIT=1 runs the mouse cases with snapDOM in Playwright's WebKit, where a page
-// cannot open the picker. There the select has to stand under the mouse before
-// the press, so each case hovers first and reads the select's place then. It
+// cannot open the picker. The first-press case clicks immediately after a
+// single move. The other cases read the select's place during hover. The probe
 // also checks that the card keeps its hover, that the content hears no trusted
 // press, and that the select goes back once the mouse leaves it. Two cases move
 // the card under a still mouse, one by its vertices and one by its mesh, and the
@@ -48,6 +48,7 @@ const REPO = path.resolve(import.meta.dirname, '..', '..')
 const FAULT = process.env.FAULT === '1'
 const ONLY = new RegExp(process.env.ONLY ?? '')
 const PLACE_TOLERANCE_PX = 2
+const isAt = ({ x, y }, place) => Math.hypot(x - place.x, y - place.y) <= PLACE_TOLERANCE_PX
 const FRAMES_WHILE_OPEN = 20
 const HEADED = process.env.HEADED === '1'
 const WEBKIT = process.env.WEBKIT === '1'
@@ -57,8 +58,10 @@ const chromeCases = ['gpu', 'three'].flatMap(binding =>
   ['overlap', 'bent'].flatMap(layout =>
     ['html-in-canvas', 'snapdom'].flatMap(engine =>
       ['mouse', 'tap', 'key-after-press', 'key-after-tab'].map(input => ({ binding, layout, engine, input, name: `${binding} ${layout} ${engine} ${input}` })))))
-const webkitCases = ['gpu', 'three'].flatMap(binding =>
-  ['overlap', 'bent', 'moved', ...(binding === 'three' ? ['carried'] : []), 'covered', 'scrolled'].map(layout => ({ binding, layout, name: `webkit ${binding} ${layout}` })))
+const webkitCases = ['gpu', 'three'].flatMap(binding => [
+  { binding, layout: 'overlap', firstPress: true, name: `webkit ${binding} first press` },
+  ...['overlap', 'bent', 'moved', ...(binding === 'three' ? ['carried'] : []), 'covered', 'scrolled'].map(layout => ({ binding, layout, name: `webkit ${binding} ${layout}` })),
+])
 const cases = (WEBKIT ? webkitCases : chromeCases).filter(({ name }) => ONLY.test(name))
 if (cases.length === 0) throw new Error(`select-picker: ONLY=${process.env.ONLY} matches no case`)
 
@@ -157,7 +160,7 @@ async function problemsOf(page, { binding, layout, engine, input }) {
 }
 
 /** Hovers and presses in WebKit, where only the browser's own press opens a picker. */
-async function webkitProblemsOf(page, { binding, layout }) {
+async function webkitProblemsOf(page, { binding, layout, firstPress }) {
   const problems = []
   const expect = (holds, message) => { if (!holds) problems.push(message) }
   page.on('pageerror', error => problems.push(String(error)))
@@ -168,12 +171,13 @@ async function webkitProblemsOf(page, { binding, layout }) {
   await page.waitForFunction(() => window.selectPicker?.isReady(), undefined, { timeout: 30_000 })
   await drawFrames(page, FRAMES_WHILE_OPEN)
 
-  const isAt = ({ x, y }, place) => Math.hypot(x - place.x, y - place.y) <= PLACE_TOLERANCE_PX
   let drawn = await page.evaluate(() => window.selectPicker.drawnAt())
   const mouse = { x: drawn.x + 30, y: drawn.y + 4 }
+  if (firstPress) {
+    await page.mouse.move(mouse.x, mouse.y)
+    return pressInWebKit(page, layout, drawn, problems)
+  }
   const hover = async () => {
-    // The three.js gate arms its canvas at the first move, and the canvas hears the next.
-    await page.mouse.move(mouse.x - 1, mouse.y)
     await page.mouse.move(mouse.x, mouse.y)
     await page.waitForFunction(() => window.selectPicker.read('front').isHeldInPlace, undefined, { timeout: 5_000 })
   }
@@ -215,6 +219,11 @@ async function webkitProblemsOf(page, { binding, layout }) {
     drawn = await page.evaluate(() => window.selectPicker.drawnAt())
     await drawFrames(page, FRAMES_WHILE_OPEN)
   }
+  return pressInWebKit(page, layout, drawn, problems)
+}
+
+async function pressInWebKit(page, layout, drawn, problems) {
+  const expect = (holds, message) => { if (!holds) problems.push(message) }
   await page.mouse.down()
   await page.mouse.up()
   await drawFrames(page, FRAMES_WHILE_OPEN)

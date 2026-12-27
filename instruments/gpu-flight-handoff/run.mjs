@@ -14,7 +14,7 @@ import { recordWithRetries } from '../recordPageFrames.mjs'
 import { WEBGPU_CHROME_ARGS } from '../webgpuChrome.mjs'
 import { recordCycle } from './flightCycle.mjs'
 import { verifyCrumpleShadow } from './flightHandoffScore.ts'
-import { findChrome, launchChrome } from '../findChrome.mjs'
+import { findChrome, launchPixelChrome } from '../findChrome.mjs'
 
 const here = import.meta.dirname
 const repoRoot = path.resolve(here, '..', '..')
@@ -25,9 +25,9 @@ const chromePath = findChrome()
 assert.ok(chromePath, 'Chrome executable is required (set CHROME_PATH)')
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
 
-async function runMode(browser, baseUrl, mode, query) {
+async function runMode(browser, baseUrl, mode, query, deviceScaleFactor) {
   let attempt = 0
-  const { value: cycle, refusals } = await recordWithRetries(`gpu-flight-handoff ${mode}`, () => recordCycle(browser, baseUrl, mode, query, ++attempt))
+  const { value: cycle, refusals } = await recordWithRetries(`gpu-flight-handoff ${mode} @${deviceScaleFactor}x`, () => recordCycle(browser, baseUrl, mode, query, ++attempt, deviceScaleFactor))
   const { page, errors, geom, baseCardLuma, baseShadowLuma, benchLuma, sampleClipLuma, liftVerdict, landVerdict, postLand } = cycle
 
   // Pin exact z=0 GL swap parity directly (excluding post-swap Flight physics tilt).
@@ -139,17 +139,21 @@ const server = await createServer({ root: labRoot, logLevel: 'warn', server: { p
 await server.listen()
 const port = server.config.server.port ?? server.httpServer.address().port
 const baseUrl = `http://localhost:${port}`
-const browser = await launchChrome({
-  executablePath: chromePath,
-  headless: 'new',
-  args: [...WEBGPU_CHROME_ARGS, '--window-size=1280,900'],
-})
-
 try {
-  const native = await runMode(browser, baseUrl, 'native', '')
-  const snapdom = await runMode(browser, baseUrl, 'snapdom', '&capture=snapdom')
-  console.log(JSON.stringify({ gate: 'gpu-flight-handoff', native, snapdom }, null, 2))
+  for (const deviceScaleFactor of [1, 2]) {
+    const browser = await launchPixelChrome(deviceScaleFactor, {
+      executablePath: chromePath,
+      headless: 'new',
+      args: [...WEBGPU_CHROME_ARGS, '--window-size=1280,900'],
+    })
+    try {
+      const native = await runMode(browser, baseUrl, 'native', '', deviceScaleFactor)
+      const snapdom = await runMode(browser, baseUrl, 'snapdom', '&capture=snapdom', deviceScaleFactor)
+      console.log(JSON.stringify({ gate: 'gpu-flight-handoff', deviceScaleFactor, native, snapdom }, null, 2))
+    } finally {
+      await browser.close()
+    }
+  }
 } finally {
-  await browser.close()
   await server.close()
 }

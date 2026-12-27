@@ -181,7 +181,7 @@ function SurfaceHTML({ children, part: partId = DEFAULT_PART, size, resolution, 
     // substitution, and a substitution the user has no reason to want is one
     // more thing that can be wrong.
     const warm = store.holdsPage()
-    const captured = store.canPrepareCanvas() &&
+    const captured = store.canBorrowLiveNode() &&
       ownRuntime !== null &&
       (!warm || (desired && sourceNeedsLiveNode(liveRoot) && !unsupportedSnapshot(liveRoot)))
     const relocation = liveRootRelocation(liveRoot, holder, captureRoot, captured)
@@ -198,7 +198,7 @@ function SurfaceHTML({ children, part: partId = DEFAULT_PART, size, resolution, 
       // not live follows only what the user did to the content, and the
       // request that lifts a Surface usually comes from outside it. The
       // content it is about to show is the live node that just moved in.
-      ownRuntime?.source.repaint()
+      store.captureLiveNode(partId)
     } else if (relocation === 'leaving') {
       returnToHolder(holder)
       const held = snapshot(liveRoot)

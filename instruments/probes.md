@@ -48,7 +48,7 @@ list the ones CI runs. Several runners share the
 - [gpu-external-video](gpu-external-video/run.mjs): `/gpu` external video bindings draw real decoded frames.
 - [gpu-film](gpu-film/run.mjs): Filmstrips of Flight, Genie and Materials show no snap and no flicker after landing. `gate:gpu-film`
 - [gpu-finish-parity](gpu-finish-parity/run.mjs): three.js and `/gpu` finishes side by side under both light rigs, and three.js cards in a scene against the same cards matched to the page. `probe:finish-parity`
-- [gpu-flight-handoff](gpu-flight-handoff/README.md): Flight's liftoff and landing on both engines, held input over video, and Surface status. `gate:gpu-flight-handoff`, `probe:surface-status`
+- [gpu-flight-handoff](gpu-flight-handoff/README.md): Flight's liftoff, landing, crumple and Undo on both engines, held input over video, and Surface status. `gate:gpu-flight-handoff`, `probe:surface-status`
 - [gpu-hit-frame](gpu-hit-frame/run.mjs): A press on a moving `/gpu` Surface hits the mesh of the frame on screen. `probe:gpu-hit-frame`
 - [gpu-mobile-touch](gpu-mobile-touch/README.md): The first tap after a fresh load, and touch scrolling across live video cards.
 - [gpu-oracle](gpu-oracle/run.mjs): Each compiled material manifest draws one correct frame on a real GPU device. `gate:oracle`
@@ -56,6 +56,7 @@ list the ones CI runs. Several runners share the
 - [gpu-runtime](gpu-runtime/run.mjs): The `/gpu` runtime's acceptance gate, its faults, and a count of queued WebGL frames. `gate:gpu`, `gate:gpu-faults`
 - [gpu-scroll-sync](gpu-scroll-sync/README.md): `/gpu` scroll windowing and Surface residency. `gate:gpu-scroll-sync`
 - [gpu-shadow-probe](gpu-shadow-probe/run.mjs): `/gpu` frame cost, first frame, rounded shadow, repeat-lift latency and idle sources. `probe:gpu-shadow`
+- [gpu-studio-motion](gpu-studio-motion/run.mjs): GPU Studio's flight card keeps its motion and pixels continuous through interruptions, changes to the spring and material swaps.
 - [gpu-video-first-frame](gpu-video-first-frame/run.mjs): How long a video's first picture takes to reach a `/gpu` slot.
 - [gpu-video-import-cadence](gpu-video-import-cadence/run.mjs): Per-frame cost of `/gpu` external and copied video slots.
 - [gpu-wave1](gpu-wave1/run.mjs): Finish demo and gpu-studio load no three.js and keep their interactions. `gate:gpu-wave1`

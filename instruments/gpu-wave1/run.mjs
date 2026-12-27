@@ -296,7 +296,7 @@ async function checkFlightLandingAndIdle(browser, baseUrl) {
   }
 }
 
-const { server, baseUrl, browser } = await openLab()
+const { server, baseUrl, browser } = await openLab({ deviceScaleFactor: DPR })
 
 try {
   const finishDemo = await checkFinishDemo(browser, baseUrl)

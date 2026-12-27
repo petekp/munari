@@ -138,7 +138,7 @@ Code cites a rule as `decisions.md #N`, and this index names its file. A new dec
 | <a id="91"></a>[#91](decisions/caret.md#91) | A snapDOM copy shows the page's selection |
 | <a id="92"></a>[#92](decisions/fidelity-tolerances.md#92) | `gate:handoff-fidelity` accepts one level on a rounded edge's antialiasing |
 | <a id="93"></a>[#93](decisions/fidelity-tolerances.md#93) | `gate:handoff-fidelity` accepts one level on content Chrome moves into a focused field's caret layer |
-| <a id="94"></a>[#94](decisions/handoff.md#94) | `gate:gpu-flight-handoff` measures at an emulated device scale |
+| <a id="94"></a>[#94](decisions/handoff.md#94) | Flight matches Chrome’s launch scale to the viewport |
 | <a id="95"></a>[#95](decisions/sampled-surfaces.md#95) | A Surface lends its capture through `textureRef` and can draw nothing in the scene |
 | <a id="96"></a>[#96](decisions/fidelity.md#96) | A `/gpu` lifting copy shows the selection as Chrome paints it |
 | <a id="97"></a>[#97](decisions/chrome-pad.md#97) | A capture pads for the root's outer chrome only where a presenter draws the pad |

@@ -16,7 +16,32 @@ interface Claim {
   readonly couldTap: ReturnType<typeof followTap> | null
 }
 
-const gateRechecks = new WeakMap<HTMLCanvasElement, () => void>()
+const routed = new WeakSet<Event>()
+const gates = new Map<HTMLCanvasElement, {
+  recheck(): void
+  arm(event: PointerEvent): boolean
+  routeThroughR3f(event: PointerEvent): void
+}>()
+
+// Arming changes the next hit test. The browser may have aimed this move
+// at the page even if pointerover armed the canvas. All gates must finish
+// before the hit test so two overlapping canvases cannot both take the move.
+function onMove(event: PointerEvent) {
+  if (isRelayed(event) || routed.has(event)) return
+  let missed = false
+  for (const [canvas, gate] of gates) {
+    if (gate.arm(event) && event.target !== canvas) missed = true
+  }
+  if (!missed || event.pointerType === 'touch' || event.buttons !== 0) return
+  const target = event.target
+  if (target instanceof Element && target.hasPointerCapture(event.pointerId)) return
+  const top = document.elementFromPoint(event.clientX, event.clientY)
+  if (!(top instanceof HTMLCanvasElement) || (target instanceof Node && top.contains(target))) return
+  const gate = gates.get(top)
+  if (!gate) return
+  event.stopPropagation()
+  gate.routeThroughR3f(event)
+}
 
 /**
  * True while a gate keeps `canvas` clear. A riding Surface's hit region
@@ -24,7 +49,7 @@ const gateRechecks = new WeakMap<HTMLCanvasElement, () => void>()
  * wherever that content stacks.
  */
 export function canvasIsGated(canvas: HTMLCanvasElement): boolean {
-  return gateRechecks.has(canvas)
+  return gates.has(canvas)
 }
 
 /**
@@ -35,7 +60,7 @@ export function canvasIsGated(canvas: HTMLCanvasElement): boolean {
  * 29,252 presses on the stress page (hosted runner, 2026-12-21).
  */
 export function recheckCanvasGate(canvas: HTMLCanvasElement): void {
-  gateRechecks.get(canvas)?.()
+  gates.get(canvas)?.recheck()
 }
 
 /**
@@ -80,7 +105,6 @@ export function CanvasPointerGate({ isTarget }: CanvasPointerGateProps) {
     const raycaster = new THREE.Raycaster()
     const ndc = new THREE.Vector2()
     const claims = new Map<number, Claim>()
-    const routed = new WeakSet<Event>()
     let cachedTargets: THREE.Object3D[] = []
     let clearTargetCacheFrame = 0
     let suppressedClick: { x: number; y: number; until: number } | null = null
@@ -111,7 +135,6 @@ export function CanvasPointerGate({ isTarget }: CanvasPointerGateProps) {
       const isSolid = canvas.style.pointerEvents !== 'none'
       if (isSolid && claims.size === 0 && lastArm && !hitsTarget(lastArm)) setSolid(false)
     }
-    gateRechecks.set(canvas, recheck)
 
     // Matter can vanish beneath a STILL pointer — a mesh moves away or leaves
     // the scene — and with no trusted move to re-arm, the canvas stayed solid
@@ -166,7 +189,7 @@ export function CanvasPointerGate({ isTarget }: CanvasPointerGateProps) {
       return raycaster.intersectObjects(targetsThisFrame(), false).length > 0
     }
 
-    // Does the press belong to the glass, or to page chrome drawn over it?
+    // Does the pointer belong to the glass, or to page chrome drawn over it?
     // The raycast alone cannot say: it answers in scene coordinates and knows
     // nothing about what the browser paints on top at the same point. The
     // canvas is clear (`pointerEvents: none`) until a move arms it, so the
@@ -277,15 +300,17 @@ export function CanvasPointerGate({ isTarget }: CanvasPointerGateProps) {
     }
 
     const arm = (event: PointerEvent) => {
-      if (isRelayed(event) || routed.has(event)) return
+      if (isRelayed(event) || routed.has(event)) return false
       lastArm = event
       if (claims.has(event.pointerId)) {
         setSolid(true)
-        return
+        return false
       }
-      if (event.buttons !== 0 && event.type === 'pointermove') return
+      if (event.buttons !== 0 && event.type === 'pointermove') return false
       if (event.pointerType !== 'touch') stopTapWait()
-      setSolid(hitsTarget(event))
+      const hit = hitsTarget(event)
+      setSolid(hit)
+      return hit
     }
 
     const onDown = (event: PointerEvent) => {
@@ -355,7 +380,8 @@ export function CanvasPointerGate({ isTarget }: CanvasPointerGateProps) {
     }
 
     document.addEventListener('pointerover', arm, true)
-    document.addEventListener('pointermove', arm, true)
+    gates.set(canvas, { arm, routeThroughR3f, recheck })
+    document.addEventListener('pointermove', onMove, true)
     document.addEventListener('pointerdown', onDown, true)
     document.addEventListener('pointermove', onClaimed, true)
     document.addEventListener('pointerup', onClaimed, true)
@@ -365,7 +391,8 @@ export function CanvasPointerGate({ isTarget }: CanvasPointerGateProps) {
     const stopPageTouches = hearPageTouches(canvas)
     return () => {
       document.removeEventListener('pointerover', arm, true)
-      document.removeEventListener('pointermove', arm, true)
+      gates.delete(canvas)
+      if (!gates.size) document.removeEventListener('pointermove', onMove, true)
       document.removeEventListener('pointerdown', onDown, true)
       document.removeEventListener('pointermove', onClaimed, true)
       document.removeEventListener('pointerup', onClaimed, true)
@@ -376,7 +403,6 @@ export function CanvasPointerGate({ isTarget }: CanvasPointerGateProps) {
       if (clearTargetCacheFrame) cancelAnimationFrame(clearTargetCacheFrame)
       cancelClaims()
       canvas.style.pointerEvents = priorPointerEvents
-      gateRechecks.delete(canvas)
     }
   }, [camera, events, gl, scene, targetTestRef])
 

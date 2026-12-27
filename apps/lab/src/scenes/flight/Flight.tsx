@@ -15,21 +15,19 @@ import {
 import {
   SurfaceCanvas,
   carryToPlane,
-  createPageTarget,
   getCanvasViewport,
   requestGpuFrame,
   supportsCapture,
   type CameraViewport,
-  type PageTarget,
   type SurfacePresentation,
 } from '@petepetrash/munari/gpu'
 import { closestFrom } from '../../lib/dom'
+import { useReducedMotion } from '../../lib/useReducedMotion'
 import { COLS, seedCards, START, type Card, type ColId } from './FlightCardBody'
 import { CANVAS_ID, CardSurface, FLIGHT_LIGHTING } from './FlightCardSurface'
 import {
   FOV,
   LIFT_Z,
-  createCrumpleFlight,
   createHeldFlight,
   crumpleInFlight,
   nearHome,
@@ -44,6 +42,8 @@ import {
 } from './flightGestures'
 import { commitOnClick, endCrumpleOnPage } from './flightClickCommit'
 import { findAimTarget, findDropTarget, placeCarried, slotIndex, startPlainCarry, type Carry } from './flightCarry'
+import { createCrumpleFlight, reverseCrumple } from './flightCrumple'
+import { useFlightSlots } from './flightSlots'
 import { useAirborneCards } from './flightAirborne'
 import { useDeferredMove } from './flightMoveOpen'
 import { useFlightEdgeScroll } from './flightEdgeScroll'
@@ -80,42 +80,9 @@ export function FlightApp() {
   const committedDeletes = useRef(new Set<string>()).current
 
   const slots = useRef(new Map<string, HTMLLIElement>())
-  const cardTargets = useMemo(() => new Map<string, PageTarget>(), [])
-  const slotRefCallbacks = useMemo(() => new Map<string, (el: HTMLLIElement | null) => void>(), [])
-  const cardTarget = useCallback(
-    (id: string) => {
-      let target = cardTargets.get(id)
-      if (!target) {
-        target = createPageTarget()
-        cardTargets.set(id, target)
-      }
-      return target
-    },
-    [cardTargets],
-  )
-  const slotRef = useCallback(
-    (id: string) => {
-      let cb = slotRefCallbacks.get(id)
-      if (!cb) {
-        const target = cardTarget(id)
-        cb = (el: HTMLLIElement | null) => {
-          if (el) slots.current.set(id, el)
-          else slots.current.delete(id)
-          target.ref(el)
-        }
-        slotRefCallbacks.set(id, cb)
-      }
-      return cb
-    },
-    [slotRefCallbacks, cardTarget],
-  )
+  const { slotRef, slotRect, cardTarget } = useFlightSlots(slots)
   const boardEl = useRef<HTMLDivElement>(null)
   const scroller = useRef<HTMLDivElement>(null)
-
-  const slotRect = useCallback((id: string) => {
-    const el = slots.current.get(id)
-    return el ? el.getBoundingClientRect() : null
-  }, [])
 
   const scrollTop = useCallback(() => scroller.current?.scrollTop ?? 0, [])
 
@@ -281,7 +248,15 @@ export function FlightApp() {
   )
 
 
-  const { rememberDeleted, restoreBoard, undoBar } = useBoardUndo({ board, setCards, setBoard, snapshot, slots: slots.current, announce: setAnnouncement, finishCarry })
+  const reducedMotion = useReducedMotion()
+  const { rememberDeleted, restoreBoard, undoBar } = useBoardUndo({
+    board, setCards, setBoard, snapshot, slots: slots.current, announce: setAnnouncement, finishCarry, views,
+    unfold(flight) {
+      if (!canAnimate() || reducedMotion) return
+      reverseCrumple(flight)
+      lift(flight)
+    },
+  })
 
   const commitDelete = useCallback((id: string) => {
     if (committedDeletes.has(id)) return
@@ -290,9 +265,10 @@ export function FlightApp() {
     const focus = focusAfterDelete(id, focusedDeletes, boardRef.current, (other) => committedDeletes.has(other) || Boolean(flights.get(other)?.deleting || flights.get(other)?.mode === 'crumple'))
     deleteFocus.current ??= focus
     committedDeletes.add(id)
-    rememberDeleted(cardsRef.current[id], boardRef.current, committedDeletes)
-    snapshot()
     const held = flights.get(id)
+    const departure = held?.deleting && held.done ? held : undefined
+    rememberDeleted(cardsRef.current[id], boardRef.current, committedDeletes, departure)
+    snapshot()
     if (held && boardEl.current) dropHand(held, boardEl.current, flights)
     setCards((prev) => {
       const next = { ...prev }
@@ -457,14 +433,14 @@ export function FlightApp() {
   const releaseFlight = useCallback((id: string) => {
     const f = flights.get(id)
     if (!f) return
-    remove(id)
-    const board = boardEl.current
-    if (board) dropHand(f, board, flights)
     slots.current.get(id)?.style.removeProperty('--l14-near')
     if (f.deleting) {
       commitDelete(id)
       return
     }
+    remove(id)
+    const board = boardEl.current
+    if (board) dropHand(f, board, flights)
     if (f.pendingDrop) applyPendingDrop(f)
     if (f.pendingMove) applyMove(id, f.pendingMove.column, f.pendingMove.position)
   }, [flights, remove, applyMove, commitDelete, applyPendingDrop])
@@ -555,13 +531,15 @@ export function FlightApp() {
                   const loc = cardLocations.get(id)
                   const view = views[id]
                   if (!card || !loc) return null
+                  const flight = flights.get(id)
+                  const emptySlot = flight?.deleting || (flight?.restoring && view?.inScene)
                   return (
                     <li
                       className="l14-slot"
                       key={id}
                       ref={slotRef(id)}
                       data-away={view?.presented === 'scene' && view.atAltitude ? 'true' : undefined}
-                      data-deleting={flights.get(id)?.deleting ? '' : undefined}
+                      inert={emptySlot}
                       data-flying={view ? '' : undefined}
                     />
                   )

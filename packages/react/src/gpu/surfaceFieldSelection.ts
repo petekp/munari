@@ -20,7 +20,7 @@
 
 import { roundDevicePx, withFieldText } from '@munari/core'
 import { hasNativeAppearance } from '../nativeAppearance'
-import { fragmentsOf, mapNode, measureLines, prependLayers, roundingOrigin, TRANSPARENT, type Box } from './surfaceSelectionCopy'
+import { fragmentsOf, mapNode, measureLines, prependLayers, roundingOrigin, type Box, type SelectionColors } from './surfaceSelectionCopy'
 
 type TextField = HTMLInputElement | HTMLTextAreaElement
 
@@ -65,18 +65,18 @@ function selectedFields(live: HTMLElement): FieldSelection[] {
   return view ? found.filter(({ field }) => !hasNativeAppearance(field, view)) : []
 }
 
-export function drawFieldSelection(live: HTMLElement, copy: HTMLElement): void {
-  for (const selected of selectedFields(live)) drawField(live, copy, selected)
+export function drawFieldSelection(live: HTMLElement, copy: HTMLElement, colors: SelectionColors): void {
+  for (const selected of selectedFields(live)) drawField(live, copy, selected, colors(selected.field).background)
 }
 
-function drawField(live: HTMLElement, copy: HTMLElement, { field, start, end, continuesPast }: FieldSelection): void {
+function drawField(live: HTMLElement, copy: HTMLElement, { field, start, end, continuesPast }: FieldSelection, color: string): void {
   const target = mapNode(live, copy, field)
   const doc = live.ownerDocument
   const view = doc.defaultView
   if (!(target instanceof HTMLElement) || !view) return
   const style = view.getComputedStyle(field)
   const frame = field.getBoundingClientRect()
-  const { fragments, lines, shift, shown, systemColor } = withFieldText(field, style, frame, field.value, (laid) => {
+  const { fragments, lines, shift, shown } = withFieldText(field, style, frame, field.value, (laid) => {
     const node = laid.text.firstChild
     const range = doc.createRange()
     if (node) {
@@ -85,14 +85,9 @@ function drawField(live: HTMLElement, copy: HTMLElement, { field, start, end, co
     }
     const found = node ? fragmentsOf(range, view) : []
     const measured = measureLines(found, doc)
-    // The closed root starts at the light scheme, and a system colour follows the scheme.
-    laid.text.style.colorScheme = style.colorScheme
-    laid.text.style.backgroundColor = 'Highlight'
-    return { ...laid, fragments: found, lines: measured, systemColor: view.getComputedStyle(laid.text).backgroundColor }
+    return { ...laid, fragments: found, lines: measured }
   })
 
-  const selected = view.getComputedStyle(field, '::selection').backgroundColor
-  const color = selected && selected !== TRANSPARENT ? selected : systemColor
   // Each edge rounds to device pixels from the layer's origin, as Chrome
   // rounds a selection (surfaceSelectionCopy), then becomes field-relative.
   const dpr = view.devicePixelRatio || 1

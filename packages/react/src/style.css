@@ -103,6 +103,21 @@
   }
 }
 
+/* An inset input border can change the antialiasing of controls that
+ * share its raster tile (platform.md #52). An identity filter groups the
+ * field's paint in both presentations. */
+@layer munari {
+  :where([data-munari-surface-element] [data-munari-inset-field]) {
+    filter: opacity(1);
+  }
+}
+
+@layer munari {
+  :where([data-munari-selection])::selection {
+    background-color: attr(data-munari-selection type(<color>));
+  }
+}
+
 /* A Surface element (decisions.md #128) carries the author's page class and
  * style, so its page slot fills it. A hidden part's element leaves the
  * parent's layout but keeps its children, so the capture host it parks goes

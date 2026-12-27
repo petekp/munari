@@ -23,9 +23,9 @@ export const FlightAeroUniforms = d.struct({
 
 const customLayout = createMaterialUniformLayout(FlightAeroUniforms)
 
-const crumpleHash = tgpu.fn([d.vec2f], d.f32)((p2) => {
+const pleat = tgpu.fn([d.f32], d.f32)((phase) => {
   'use gpu'
-  return std.fract(std.sin(std.dot(p2, d.vec2f(127.1, 311.7))) * 43758.5453)
+  return std.abs(std.fract(phase) - 0.5) * 4 - 1
 })
 
 const displace = tgpu.fn([SurfaceVertexIn], SurfaceVertexOut)((input) => {
@@ -44,38 +44,38 @@ const displace = tgpu.fn([SurfaceVertexIn], SurfaceVertexOut)((input) => {
   const dzds = (amt * (t * 2.0 + lead * 0.9)) / reach
   const localNormal = std.normalize(d.vec3f(dir.mul(-dzds), 1.0))
 
-  let p = d.vec3f(input.position.xy, input.position.z + amt * bow)
+  const p = d.vec3f(input.position.xy, input.position.z + amt * bow)
 
-  if (crush > 0.0) {
-    const seed = u.wad.y
-    const wadR = u.wad.z
-    const at = input.uv
-    const j = crumpleHash(at.add(seed))
-    const lt = std.smoothstep(j * 0.42, 1.0, crush)
-    // Vertices in one cell fold together, so the card creases in chunks. Separate per-vertex
-    // directions look like confetti.
-    const gridScale = d.vec2f(6.0, 3.0)
-    const cell = std.floor(at.mul(gridScale)).div(gridScale)
-    const cellDir = d.vec3f(
-      crumpleHash(cell.add(seed + 1.3)) - 0.5,
-      crumpleHash(cell.add(seed + 2.7)) - 0.5,
-      crumpleHash(cell.add(seed + 4.1)) - 0.5,
-    )
-    const vertDir = d.vec3f(
-      crumpleHash(at.add(seed + 8.2)) - 0.5,
-      crumpleHash(at.add(seed + 9.6)) - 0.5,
-      crumpleHash(at.add(seed + 11.4)) - 0.5,
-    )
-    const dirn = std.normalize(std.mix(cellDir, vertDir, 0.35).add(d.vec3f(1e-4)))
-    const rr = (crumpleHash(cell.add(seed + 6.9)) * 0.65 + 0.35) * wadR
-    const wadXy = grab.add(p.xy.sub(grab).mul(0.13))
-    const wadP = d.vec3f(wadXy.x, wadXy.y, 0.0).add(dirn.mul(rr))
-    const bulge = std.sin(lt * 3.14159265) * 0.35 * wadR
-    const bulged = wadP.add(dirn.mul(bulge))
-    p = std.mix(p, bulged, lt)
-  }
+  if (crush <= 0) return SurfaceVertexOut({ position: p, localNormal })
 
-  return SurfaceVertexOut({ position: p, localNormal })
+  const seed = u.wad.y
+  const wadR = u.wad.z
+  // The capture can include a transparent apron outside the sheet. Its
+  // UVs must stay inside the square before the mapping to a disc.
+  const sheet = std.clamp(input.uv.mul(2).sub(1), d.vec2f(-1), d.vec2f(1))
+  // The wad radius follows the short edge in CSS pixels. Using it on both
+  // axes lets a wide card gather more times along its length.
+  const span = std.max(1.0, wadR * 3)
+  const paper = input.position.xy.div(span)
+  const skew = std.sin(seed * 2.3) * 0.46
+  const bend = std.abs(paper.y + paper.x * 0.27 + skew * 0.5)
+  const across = pleat(paper.x + paper.y * skew + seed + bend * 0.53 + std.sin(paper.x * 3 + seed) * 0.13)
+  const along = pleat(paper.y - paper.x * 0.44 - seed * 0.73 + across * 0.21)
+  const strength = 0.61 + 0.19 * std.sin(paper.x * 2.6 - paper.y + seed)
+  const pinch = std.max(0.0, 1 - std.abs(paper.x * 0.45 + paper.y + skew + across * 0.14) * 4)
+  const crease = across * strength + along * (1 - strength) - pinch * 0.48
+  const tuck = pleat(paper.y * 1.58 + paper.x * 1.21 + seed + along * 0.22)
+  const compressed = std.mix(crease, tuck, crush * 0.32)
+  const disc = sheet.mul(std.sqrt(d.vec2f(1).sub(sheet.yx.mul(sheet.yx).mul(0.5))))
+  const radius = std.length(disc)
+  const angle = radius * (2.52 + compressed * 0.28)
+  const spread = std.sin(angle) / std.max(radius, 0.0001)
+  const fold = d.vec3f(disc.mul(spread), std.cos(angle)).mul(wadR * (0.84 + compressed * 0.32))
+  const bundle = d.vec3f(grab, 0).add(fold)
+  const gathering = crush * (1 - crush) * 4
+  const ridge = d.vec3f(along * 0.15, across * 0.12, crease * 0.64)
+  const position = std.mix(p, bundle, crush).add(ridge.mul(gathering * wadR))
+  return SurfaceVertexOut({ position, localNormal })
 })
 
 const shade = tgpu.fn([SurfaceFragmentIn], d.vec4f)((ctx) => {
@@ -92,7 +92,7 @@ const shade = tgpu.fn([SurfaceFragmentIn], d.vec4f)((ctx) => {
   const band = std.pow(sw, d.f32(6.0)) - std.pow(lz, d.f32(6.0))
   const glossed = ctx.color.add(d.vec3f(gloss * band))
 
-  const sl = std.max(std.dot(std.normalize(ctx.localNormal), L), d.f32(1e-4))
+  const sl = std.max(std.dot(ctx.localNormal, L), d.f32(1e-4))
   const flexBand = std.pow(sl, d.f32(6.0)) - std.pow(lz, d.f32(6.0))
   // Multiply the bend's shading in: added light clips on a white card.
   const flexed = glossed.mul(std.min(1.0, flex * flexBand + 1.0))
@@ -107,11 +107,9 @@ const shade = tgpu.fn([SurfaceFragmentIn], d.vec4f)((ctx) => {
   )
   const fnSign = std.select(d.f32(-1.0), d.f32(1.0), facet.z + 1e-6 >= 0.0)
   const fnDir = facet.mul(fnSign)
-  const sf = std.max(std.dot(fnDir, L), d.f32(1e-4))
-  const facetBand = std.pow(sf, d.f32(2.0)) - std.pow(lz, d.f32(2.0))
-  const k = std.clamp(crush * 1.6, 0.0, 1.0)
-  const crumpleFactor = std.clamp(k * 1.1 * facetBand + 1.0, 0.35, 1.0)
-  const shaded = std.select(flexed, flexed.mul(crumpleFactor), crush > 0.003)
+  const light = std.max(std.dot(fnDir, L), 0.0)
+  const folded = ctx.color.mul(0.33 + 0.97 * light)
+  const shaded = std.mix(flexed, folded, std.smoothstep(0.0, 0.6, crush))
 
   return d.vec4f(shaded, ctx.alpha)
 })

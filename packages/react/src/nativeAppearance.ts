@@ -2,7 +2,8 @@
 //
 // The law: a browser drops that look once the control has a border or a
 // background of its own, so a highlight drawn as a background would change the
-// whole control. A copy of such a control is left unselected.
+// whole control. The capture path decides whether it can paint the selection
+// separately without touching that border.
 //
 // Ownership: this module only answers. The code that draws a selection on a
 // copy decides (surfaceFieldSelection.ts, snapdomSelection.ts).
