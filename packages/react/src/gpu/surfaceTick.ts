@@ -216,6 +216,11 @@ function pushShadow<T>(
   if (shadowItems) frame.items.push(...shadowItems)
 }
 
+// A custom material may paint in the margin, and a finish without a color writes no depth, so both keep the fade.
+function cutAtBox(shown: SurfaceMaterialPresentation['shown']): GpuDrawItem['cutAtBox'] {
+  return shown.kind === 'finish' && shown.material.body.color !== null ? 'card' : undefined
+}
+
 /** Appends the Surface's draw items; true when they write color, so the scene shows this upload. */
 function appendSurfaceDraw<T>(
   tick: SurfaceTick<T>, tex: GpuSurfaceTexture, geo: GpuGeometry, materialSlot: SurfaceMaterialPresentation,
@@ -230,6 +235,8 @@ function appendSurfaceDraw<T>(
   const crossing = surface.crossing
   const ready = readinessSettled(surface.readiness)
   const { pose: poseToDraw, pageRect: placedRect } = updateSurfacePose(tick, geo, mat, crossing)
+  const wasRemoved = surface.gpu.geo === null
+  if (wasRemoved) return false
   fillNormals(surface, geo, mat, frame)
   refuseUnsetAttributes(tick, geo, materialSlot)
   const pageRect = pageCopyRect(surface, placedRect)
@@ -262,8 +269,7 @@ function appendSurfaceDraw<T>(
     radii: chrome.radii,
     cornersCarried: chrome.cornersCarried && !padDraw,
     uvRect: computeBleedUvRect(size, apron),
-    // A custom material may paint in the margin, and a finish without a color writes no depth, so both keep the fade.
-    cutAtBox: shown.kind === 'finish' && shown.material.body.color !== null ? 'card' : undefined,
+    cutAtBox: cutAtBox(shown),
     surfaceShare,
     paintOrigin,
     colorWrite,

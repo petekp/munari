@@ -15,7 +15,7 @@
 import { lazyModule } from '@munari/core'
 import type { GpuDrawItem } from './gpuDrawTypes'
 import { resolveKeyLight } from './gpuGeometry'
-import { hostInternals } from './host'
+import { freeAfterFrame, hostInternals } from './host'
 import type { SurfaceMaterialPresentation } from './surfaceMaterialSlot'
 import type { EdgeLightDraws } from './surfaceEdgeLightDraw'
 import type { SurfaceRuntime } from './surfaceRuntimeTypes'
@@ -26,13 +26,12 @@ const loadDraw = lazyModule(() => import('./surfaceEdgeLightDraw'), 'the edge li
 
 /** Creates or disposes the light's draws to match the Surface's props and the canvas's lighting. `wake` runs when the code or a pipeline settles. */
 export function syncEdgeLight<T>(surface: SurfaceRuntime<T>, wake: () => void): void {
-  const { gpu, props, inputs: { host } } = surface
+  const { gpu, props, source, inputs: { host } } = surface
   const { renderer } = host
-  if (!props.edgeLight || !props.drawInScene || !renderer) {
-    const { edgeLight } = gpu
+  // Nothing frees a light made for a Surface that has given its capture back.
+  if (!props.edgeLight || !props.drawInScene || !renderer || !source) {
+    freeAfterFrame(host, gpu.edgeLight)
     gpu.edgeLight = null
-    // An `onFrame` can render this Surface again after its draws are queued.
-    if (edgeLight) hostInternals.get(host)?.deferDispose(() => edgeLight.dispose())
     return
   }
   if (!gpu.edgeLight && host.lighting !== 'none') gpu.edgeLight = loadDraw(wake)?.createSurfaceEdgeLight(renderer, wake, () => hostInternals.get(host)?.drawBeforePaint()) ?? null

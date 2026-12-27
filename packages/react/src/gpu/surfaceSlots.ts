@@ -2,7 +2,7 @@
 
 import { captureWaitOver, crossingDraws, crossingRequest, EMPTY_CHROME, lazyModule, measureSurfaceChrome, warnOutlineOutside, type CrossingState, type DomTextureSource, type SurfaceChrome } from '@munari/core'
 import type { GpuEngine } from './gpuEngine'
-import type { GpuHost, HostInternal } from './host'
+import { freeAfterFrame, type GpuHost, type HostInternal } from './host'
 import { createManifestDriver, usesUnlitSurfaceShader } from './manifest'
 import { panelOf } from './gpuGeometry'
 import type { SurfaceProps } from './surfaceDom'
@@ -168,7 +168,7 @@ function syncPadDraw<T>(surface: SurfaceRuntime<T>, needed: boolean) {
   if (!needed || !renderer) {
     // The paint the scene keeps through a pad change may need this draw.
     if (!gpu.padCapture) {
-      gpu.padDraw?.dispose()
+      freeAfterFrame(host, gpu.padDraw)
       gpu.padDraw = null
     }
     return null
@@ -193,7 +193,7 @@ function syncShadowApart<T>(surface: SurfaceRuntime<T>, chrome: SurfaceChrome, p
   if (!fades || pad === 0 || chrome.shadow.length === 0 || !renderer) {
     // The paint the scene keeps through a pad change may need these twins.
     if (!gpu.padCapture) {
-      gpu.shadowApart?.dispose()
+      freeAfterFrame(host, gpu.shadowApart)
       gpu.shadowApart = null
     }
     return false
@@ -301,7 +301,7 @@ export function updateSurfaceShadow<TUniforms>(
     reconcileWork()
   }
   if (!shadow || !shadowMod) {
-    state.shadow?.dispose()
+    freeAfterFrame(host, state.shadow)
     state.shadow = null
     changed()
   } else if (state.shadow) {
@@ -325,7 +325,7 @@ export function updateSurfaceGeometry<TUniforms>(surface: SurfaceRuntime<TUnifor
   state.geo = buildPlane(engine, renderer, surface, next)
   state.geometryParameters = next
   state.shadow?.prewarmDeformed(state.materialSlot?.material ?? null, state.geo)
-  previous.dispose()
+  freeAfterFrame(host, previous)
   host.invalidate()
 }
 

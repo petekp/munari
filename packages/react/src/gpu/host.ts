@@ -171,6 +171,18 @@ export interface HostInternal {
 
 export const hostInternals = new WeakMap<GpuHost, HostInternal>()
 
+/**
+ * Frees what a Surface stopped using, after the frame that is drawing, if any.
+ * An `onFrame` can resize or remove a Surface whose draws are already queued,
+ * and WebGPU refuses all of a frame that draws a destroyed buffer.
+ */
+export function freeAfterFrame(host: GpuHost, unused: { dispose(): void } | null): void {
+  if (!unused) return
+  const internal = hostInternals.get(host)
+  if (internal) internal.deferDispose(() => unused.dispose())
+  else unused.dispose()
+}
+
 function createHost(id = ''): GpuHost {
   const surfaces = new Map<string, RegisteredSurface>()
   const readyListeners = new Set<() => void>()
