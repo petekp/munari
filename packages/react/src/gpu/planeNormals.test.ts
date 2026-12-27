@@ -1,6 +1,6 @@
 import { afterEach, expect, it, vi } from 'vitest'
 import { asGpu } from './gpuTestDoubles'
-import { timeMeshWork } from './meshWork'
+import { takeLateLift, timeMeshWork } from './meshWork'
 import { fillPlaneNormals, hasPlaneNormals } from './planeNormals'
 import { createPlaneGeometry } from './surfacePlane'
 
@@ -122,4 +122,14 @@ it('gives a plane time in every frame beside bends that spend more than every fr
     fillPlaneNormals(geometry, SLOT, true)
   }
   expect(taken).toBeLessThan(8)
+})
+
+it('lets one late lift go per frame, also while the page timeline stands still', () => {
+  const frames = stubFrames(0.1)
+  frames.next()
+  expect([takeLateLift(), takeLateLift()]).toEqual([true, false])
+  frames.next()
+  expect([takeLateLift(), takeLateLift()]).toEqual([true, false])
+  frames.spend(110)
+  expect([takeLateLift(), takeLateLift()]).toEqual([true, false])
 })

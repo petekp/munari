@@ -11,7 +11,8 @@
 // cannot hold back the lifts beside it.
 //
 // The frame is the browser's, read from `document.timeline`. Each canvas reads
-// its own clock, so their times differ inside one frame.
+// its own clock, so their times differ inside one frame. Chrome's DevTools can
+// stop that timeline while frames go on, so a frame also ends after 100 ms.
 //
 // The fault, 2026-12-27: the materials page found a plane's directions in the
 // frame that first drew it, and every load held a frame of 8.4 to 17.7 ms of mesh
@@ -26,21 +27,27 @@ const FRAME_ALLOWANCE_MS = 4
 // At 60 Hz this finishes a plane that takes 14.7 ms, the slowest measured on
 // an M2, in 15 frames, half of the 500 ms a lift waits for its directions.
 const SLICES_AT_LEAST_MS = 1
+// Longer than any frame above 10 fps, so it ends a frame early only on a page that is already slower. Without it, one late
+// lift on a stopped timeline would keep every later one on the page for good.
+const FRAME_ENDS_AFTER_MS = 100
 
 interface Frame {
   at: CSSNumberish | null
+  startedMs: number
   spentMs: number
   /** The part of `spentMs` that went to work that can stop. */
   slicedMs: number
   lateLift: boolean
 }
 
-const frame: Frame = { at: null, spentMs: 0, slicedMs: 0, lateLift: false }
+const frame: Frame = { at: null, startedMs: 0, spentMs: 0, slicedMs: 0, lateLift: false }
 
 function currentFrame(): Frame {
   const at = document.timeline.currentTime
-  if (at !== frame.at) {
+  const nowMs = performance.now()
+  if (at !== frame.at || nowMs - frame.startedMs >= FRAME_ENDS_AFTER_MS) {
     frame.at = at
+    frame.startedMs = nowMs
     frame.spentMs = Math.min(Math.max(frame.spentMs - FRAME_ALLOWANCE_MS, 0), FRAME_ALLOWANCE_MS)
     frame.slicedMs = 0
     frame.lateLift = false
