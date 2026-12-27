@@ -7,8 +7,10 @@
   border-radius: inherit;
   transition: opacity 150ms ease;
 }
-.wave-page :is(button, label):is(:hover, [data-hover]) > .wave-highlight {
-  opacity: 0.06;
+@media (hover: hover) {
+  .wave-page :is(button, label):is(:hover, [data-hover]) > .wave-highlight {
+    opacity: 0.06;
+  }
 }
 .wave-page :is(button, label):is(:active, [data-active]) > .wave-highlight {
   opacity: 0.12;

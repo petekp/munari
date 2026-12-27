@@ -89,7 +89,7 @@ export function demoFor(id: string): Demo | undefined {
     id,
     title: 'Distortion wave',
     headline: 'A wave through native controls',
-    instruction: 'Click a control. Its next state arrives with the wave.',
+    instruction: 'Press a control. Its next state arrives with the wave.',
   }
   return DEMOS.find((demo) => demo.id === id)
 }

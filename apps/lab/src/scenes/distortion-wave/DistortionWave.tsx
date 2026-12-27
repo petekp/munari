@@ -74,6 +74,7 @@ export function DistortionWaveApp() {
           <div className="wave-workspace">
             <h1>Night studio</h1>
             <a
+              className="m-touch-target"
               href="https://codepen.io/LukyVj/pen/jEBJpLp"
               target="_blank"
               rel="noreferrer"

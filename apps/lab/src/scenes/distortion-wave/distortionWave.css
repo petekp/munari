@@ -200,3 +200,14 @@
     align-self: flex-end;
   }
 }
+@media (pointer: coarse) {
+  /* iOS zooms the page when a select with text under 16px opens. */
+  .wave-settings select {
+    height: 44px;
+    font-size: 16px;
+  }
+  .wave-theme {
+    height: 44px;
+    width: 44px;
+  }
+}
