@@ -16,7 +16,7 @@
 // in 3 attempts (2026-12-07). Before 04892320 it skipped 7 of 535. Under
 // BeginFrame control the page draws a frame only when the probe sends a
 // BeginFrame, and the BeginFrame returns that frame's screenshot, as
-// gate:gpu-scroll-sync measured (scrollRecorders.mjs). Chrome refuses
+// beginFrames.mjs measured. Chrome refuses
 // BeginFrame control on macOS, so macOS keeps the screencast.
 //
 // Each recorder owns its browser launch, its page target and its recording.
@@ -26,7 +26,7 @@ import { installScreencastClock } from '../screencastCoverage.ts'
 import { coveredSpan, pageFrameNow } from '../recordPageFrames.mjs'
 import { createScreencastRecorder } from '../screencastRecording.ts'
 import { launchChrome, requireChrome, requireHeadlessShell } from '../findChrome.mjs'
-import { createFramePump, openBeginFrameTarget, shootWhile } from '../gpu-scroll-sync/scrollRecorders.mjs'
+import { createFramePump, openBeginFrameTarget, shootWhile } from '../beginFrames.mjs'
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
 const FRAME_MS = 1000 / 60

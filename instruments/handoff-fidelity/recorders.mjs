@@ -6,7 +6,7 @@
 // recording that misses a frame. On Linux the page draws a frame only when the
 // gate sends a BeginFrame, and each BeginFrame returns that frame's screenshot;
 // the screencast missed page frames on the hosted runner's software renderer
-// (gpu-scroll-sync/scrollRecorders.mjs has the measurement). macOS Chrome
+// (gpu-scroll-sync/scrollRecorder.mjs has the measurement). macOS Chrome
 // refuses BeginFrame control, so macOS records with the screencast.
 //
 // record(drive, framesAfter, score) runs drive, records framesAfter more page
@@ -15,7 +15,7 @@
 import { installScreencastClock } from '../screencastCoverage.ts'
 import { createScreencastRecorder } from '../screencastRecording.ts'
 import { launchChrome, requireChrome, requireHeadlessShell } from '../findChrome.mjs'
-import { createFramePump, openBeginFrameTarget, shootWhile } from '../gpu-scroll-sync/scrollRecorders.mjs'
+import { createFramePump, openBeginFrameTarget, shootWhile } from '../beginFrames.mjs'
 import { pageClockNow } from './pageClock.ts'
 
 const FRAME_MS = 1000 / 60

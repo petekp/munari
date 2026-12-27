@@ -21,8 +21,8 @@ function predictor(filter, a, b, c) {
   return 0
 }
 
-/** RGBA pixels of a PNG. */
-export function decodePng(buffer) {
+/** RGBA pixels of a PNG, or of its first `rows` rows. */
+export function decodePng(buffer, { rows = Infinity } = {}) {
   if (!buffer.subarray(0, 8).equals(SIGNATURE)) throw new Error('not a PNG')
   let offset = 8
   let width = 0
@@ -46,6 +46,7 @@ export function decodePng(buffer) {
   }
   const raw = inflateSync(Buffer.concat(data))
   const stride = width * channels
+  height = Math.min(height, rows)
   const out = new Uint8Array(width * height * 4)
   let previous = new Uint8Array(stride)
   for (let y = 0; y < height; y++) {

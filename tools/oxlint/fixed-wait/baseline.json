@@ -134,7 +134,6 @@
   "instruments/gpu-runtime/touchReleaseCheck.mjs": 3,
   "instruments/gpu-runtime/webglQueue.mjs": 2,
   "instruments/gpu-scroll-sync/run.mjs": 6,
-  "instruments/gpu-scroll-sync/scrollRecorders.mjs": 2,
   "instruments/gpu-shadow-probe/run.mjs": 3,
   "instruments/gpu-video-import-cadence/externalExpiryPage.ts": 2,
   "instruments/gpu-video-import-cadence/run.mjs": 6,

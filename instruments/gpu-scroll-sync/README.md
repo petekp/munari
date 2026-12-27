@@ -4,7 +4,7 @@
 
 The control is a `position: fixed` canvas, which must show the lag on every run.
 
-A recording must hold every page frame, and is made again up to 3 times. On Linux it uses BeginFrame in chrome-headless-shell, so set `CHROME_HEADLESS_SHELL` to its path. On macOS it uses the screencast, because Chrome refuses BeginFrame there. BeginFrame needs three frames per wheel step: with one, the fixed canvas measured no lag.
+A recording must hold every page frame, and is made again up to 3 times. While the page scrolls, each page frame waits until the recorder has the picture of the one before, and Chrome keeps scrolling meanwhile. So the page is as slow as its recording, which is when a canvas falls behind. Without the wait, the Linux runner missed a page frame in 10 of 45 recordings. BeginFrame control records every frame but cannot show this lag ([beginFrames.mjs](../beginFrames.mjs)).
 
 A held Surface must keep the box that IntersectionObserver sees. Hiding it with `clip-path: inset(50%)` rebuilt a Surface on reversal in 3 of 3 runs (m2, Chrome 159, 2026-12-13).
 

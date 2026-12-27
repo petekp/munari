@@ -12,7 +12,7 @@
 // onFrame that read nothing of the canvas's position must draw no more than
 // plain Surfaces, and the two that do must draw on the scroll's steps
 // (decisions/renderer.md, scroll redraws).
-// scrollRecorders.mjs says which recorder each platform uses and why.
+// scrollRecorder.mjs says how the recording keeps every page frame.
 
 import assert from 'node:assert/strict'
 import path from 'node:path'
@@ -22,14 +22,14 @@ import { scoreScreencast } from '../screencastRecording.ts'
 import { waitForCanvasSettle } from '../gpuSettle.mjs'
 import { CAPTURE_CHROME_ARGS } from '../webgpuChrome.mjs'
 import { sourcePatchPlugin } from '../sourcePatches.mjs'
-import { platformScrollRecorder } from './scrollRecorders.mjs'
+import { createScrollRecorder, PICTURE_PATH } from './scrollRecorder.mjs'
 import { sourcePatches } from './sourcePatches.mjs'
 import { createStripeLagScorer, verifyStripeFrames } from './stripeScore.ts'
 
 const here = import.meta.dirname
 const repoRoot = path.resolve(here, '..', '..')
 const labRoot = path.join(repoRoot, 'apps', 'lab')
-const recorder = platformScrollRecorder()
+const recorder = createScrollRecorder()
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
 const strict = process.env.STRICT_CAPABILITY === '1'
@@ -186,8 +186,6 @@ const REDRAW_SETTLE_BUDGET_MS = 6000
 const PLAIN_SCROLL_FRAMES = 2
 
 async function countScrollRedraws(browser, baseUrl, effects) {
-  // The recorder's page, because under BeginFrame control a page draws only
-  // when it is sent BeginFrames, and the recorder's pump sends them.
   const recording = await recorder.openPage(browser)
   const { page } = recording
   const errors = []
@@ -239,6 +237,7 @@ const server = await createServer({
     {
       name: 'scroll-probe-html',
       configureServer(vite) {
+        vite.middlewares.use(PICTURE_PATH, recorder.answerPicture)
         vite.middlewares.use('/favicon.ico', (_req, res) => {
           res.statusCode = 204
           res.end()
@@ -268,7 +267,7 @@ const browser = await recorder
     await server.close()
     throw error
   })
-console.log(`gpu-scroll-sync: recording with ${recorder.name} in ${await browser.version()}, because ${recorder.reason}`)
+console.log(`gpu-scroll-sync: recording in ${await browser.version()}`)
 
 try {
   const windowed = await runModeVerified(browser, baseUrl, 'window')

@@ -47,7 +47,12 @@ interface RecordingCycle {
   onClose(): void
 }
 
-export async function createScreencastRecorder(page: Page, captureOptions: ScreencastOptions): Promise<ScreencastRecorder> {
+export interface ScreencastListeners {
+  /** Runs in Node as each image arrives, with its base64 data. */
+  onImage?(data: string): void
+}
+
+export async function createScreencastRecorder(page: Page, captureOptions: ScreencastOptions, { onImage }: ScreencastListeners = {}): Promise<ScreencastRecorder> {
   const recordingOptions = Object.freeze({ ...captureOptions })
   if (recordingOptions.format !== 'png' && recordingOptions.format !== 'jpeg') throw new Error('Screencast encoding must be PNG or JPEG')
   const clock = await page.evaluateHandle(installScreencastClock)
@@ -120,6 +125,7 @@ export async function createScreencastRecorder(page: Page, captureOptions: Scree
           )
           current.pending.add(pending)
           void pending.then(() => current.pending.delete(pending))
+          try { onImage?.(frame.data) } catch (cause) { failCycle(current, cause) }
         },
         onNavigation(frame) {
           if (frame === page.mainFrame()) failCycle(current, new Error('The page navigated during screencast recording'))
