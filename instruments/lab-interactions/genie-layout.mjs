@@ -2,16 +2,18 @@
 // on desks of different sizes, and what a resize does to a window.
 //
 // At 390x844 every minimize lamp is exposed and takes presses in its 24 px
-// square. A short phone, 360x533, gets the same lamp check, and every
-// window's box must end above its dock tile, because a sheet whose bottom
-// reaches its bay's centre cannot pour into it (genieLaw.ts). At 360x480 every window
-// must still end above its tile, the front two lamps must take presses at
-// the cascade's 32 px step floor, and the working window must hold all of
-// its contents, as it must at 320x533. At 375x368, a desk too short for
-// the working window's floor, and on an 844x390 landscape phone, no window
-// may reach below its tile and the front lamp must take presses. At 844x390
-// every titlebar must be on the page, and after that page turns to 360x533
-// no lamp may be covered.
+// square. The shortest frame that holds the whole cascade, 360x423, gets the
+// same lamp check, and every window's box must end above its dock tile,
+// because a sheet whose bottom reaches its bay's centre cannot pour into it
+// (genieLaw.ts). At 360x406 every window must still end above its tile, the
+// front two lamps must take presses, and the working window must hold all of
+// its contents. It must hold them at each height where it gains or loses its
+// paragraph too: 360x538 and 320x560 with it, 320x533 without. At 375x368 no
+// window may reach below its tile and the front lamp must take presses. On a
+// phone held sideways, at 844x390 and at 667x239, the windows stand side by
+// side: every titlebar must be on the page, every lamp must take presses,
+// and the working window must hold its contents. After that page turns to
+// 360x423 no lamp may be covered.
 //
 // At 375x368 and 844x390, focusing the working window's controls must not
 // scroll the window. A window dragged to the desk's bottom at 390x844 and
@@ -22,10 +24,10 @@
 // and lifted by that shrink must go back down when the page grows to
 // 390x844 again. Lifted, a drag of it let go with Escape must put back its
 // offset and lift, and held it must stay under the hand when the page loses
-// 1 px of height. At 360x480 a back window dragged down and back up must
+// 1 px of height. At 360x406 a back window dragged down and back up must
 // return to where it started.
 //
-// The page opens fresh at 360x533 and at 390x844, and resizes to every other
+// The page opens fresh at 360x423 and at 390x844, and resizes to every other
 // size, so each layout is the one a resize produces. A fresh open took 1 s
 // on the M2 (2026-12-16), and the gate has a 300 s deadline (run.mjs).
 
@@ -34,17 +36,16 @@ import { expectNone, openGenie, PHONE, setFrame, SHORTER_PHONE, sunkWindows, WIN
 
 // The shortest phone frame that holds the whole cascade: every clamp in
 // geniePhone.css is at its limit here.
-const SHORT_PHONE = { width: 360, height: 533 }
-// The narrowest phone in use, where the working window's text wraps most,
-// short enough that the window sits at its height floor.
-const NARROW_PHONE = { width: 320, height: 533 }
-// A desk too short for the working window at its 300 px floor: the public
-// site's frame on a short phone is this short. The window shortens to keep
-// its titlebar on the desk, so the front lamp still takes a press.
+const SHORT_PHONE = { width: 360, height: 423 }
+// The shortest frames that show the working window's paragraph, at the two
+// widths where its text wraps most, and one below the second.
+const PARAGRAPH_PHONES = [{ width: 360, height: 538, hasParagraph: true }, { width: 320, height: 560, hasParagraph: true }, { width: 320, height: 533, hasParagraph: false }]
+// A desk so short that the back titlebars leave its top.
 const SHORTEST_PHONE = { width: 375, height: 368 }
-// A landscape phone, in the wide layout, on a desk shorter than the working
-// window's 340 px.
-const LANDSCAPE_PHONE = { width: 844, height: 390 }
+// Phones held sideways, where the windows stand side by side: a common one,
+// and the narrowest with the height Safari's bars and the site's bar leave an
+// iPhone 16e (measured in the iOS 26.2 Simulator, 2026-12-27).
+const LANDSCAPE_PHONES = [{ width: 844, height: 390 }, { width: 667, height: 239 }]
 const coveredLamps = (windows) =>
   windows.filter((win) => {
     const lamp = document.querySelector(`.gen-slot[data-win="${win}"] .gen-lamp[data-role="minimize"]`)
@@ -54,13 +55,16 @@ const coveredLamps = (windows) =>
   })
 // A page without exactly one working window, or one whose body holds no
 // form, has lost what this check measures, and that fails too.
-const clippedControls = () => {
+// A short page hides the paragraph on purpose (geniePhone.css), so the caller
+// says whether it belongs.
+const clippedControls = (hasParagraph) => {
   // Each window's capture host keeps an inert page snapshot of it after the window itself; only the window counts.
   const working = [...document.querySelectorAll('.gen-slot[data-win="scheda"] .gen-window')].filter((win) => !win.closest('[data-munari-snapshot]'))
   if (working.length !== 1) return [`window (the page holds ${working.length})`]
   const box = working[0].getBoundingClientRect()
-  const parts = [...working[0].querySelectorAll('.gen-body > *')]
-  if (!working[0].querySelector('.gen-body input')) return ['form (the body holds none)']
+  const parts = [...working[0].querySelectorAll('.gen-body > *')].filter((part) => part.checkVisibility())
+  if (!parts.some((part) => part.matches('input') || part.querySelector('input'))) return ['form (the body shows none)']
+  if (parts.some((part) => part.tagName === 'P') !== hasParagraph) return [hasParagraph ? 'paragraph (it is hidden)' : 'form (the paragraph takes its place)']
   return parts.filter((part) => {
     const rect = part.getBoundingClientRect()
     return rect.top < box.top || rect.left < box.left || rect.bottom > box.bottom || rect.right > box.right
@@ -95,7 +99,6 @@ const offDesk = (windows) => {
   })
 }
 
-
 // Focus must not scroll a window inside its own box: the titlebar and its
 // lamp would leave the window and the pulse would stay where the lamp was.
 // A control that cannot take focus would pass by never scrolling, so it
@@ -113,30 +116,31 @@ const scrolledWindows = () => {
 
 export async function checkPhoneLayouts(ctx) {
   if (!(await openGenie(ctx, SHORT_PHONE))) return false
-  await expectNone(ctx, (w) => `at 360x533 the minimize lamp of ${w} is covered`, coveredLamps, WINDOWS)
-  await expectNone(ctx, (w) => `at 360x533, where the cascade's step is 32 px, the minimize lamp of ${w} misses a press in its 24 px square or takes one meant for a neighbouring lamp`, shortHits, WINDOWS, HIT_REACH_PX)
-  await expectNone(ctx, (w) => `at 360x533 the window ${w} reaches below the top of its dock tile`, sunkWindows, WINDOWS)
+  await expectNone(ctx, (w) => `at 360x423 the minimize lamp of ${w} is covered`, coveredLamps, WINDOWS)
+  await expectNone(ctx, (w) => `at 360x423, where the cascade's step is 32 px, the minimize lamp of ${w} misses a press in its 24 px square or takes one meant for a neighbouring lamp`, shortHits, WINDOWS, HIT_REACH_PX)
+  await expectNone(ctx, (w) => `at 360x423 the window ${w} reaches below the top of its dock tile`, sunkWindows, WINDOWS)
   await setFrame(ctx.page, SHORTER_PHONE)
-  await expectNone(ctx, (parts) => `at 360x480 the working window cuts off its ${parts}`, clippedControls)
+  await expectNone(ctx, (parts) => `at 360x406 the working window cuts off its ${parts}`, clippedControls, false)
   // Here the step is held at its 32 px floor. The two front windows' lamps
   // are still on the desk; the back two have risen off its top by design.
-  await expectNone(ctx, (w) => `at 360x480, with the cascade's step at its 32 px floor, the minimize lamp of ${w} misses a press in its 24 px square`, shortHits, ['quadrato', 'scheda'], HIT_REACH_PX)
-  await expectNone(ctx, (w) => `at 360x480 the window ${w} reaches below the top of its dock tile`, sunkWindows, WINDOWS)
-  await setFrame(ctx.page, NARROW_PHONE)
-  await expectNone(ctx, (parts) => `at 320x533 the working window cuts off its ${parts}`, clippedControls)
-  for (const [frame, size] of [[SHORTEST_PHONE, '375x368'], [LANDSCAPE_PHONE, '844x390']]) {
+  await expectNone(ctx, (w) => `at 360x406, with the cascade's step at its 32 px floor, the minimize lamp of ${w} misses a press in its 24 px square`, shortHits, ['quadrato', 'scheda'], HIT_REACH_PX)
+  await expectNone(ctx, (w) => `at 360x406 the window ${w} reaches below the top of its dock tile`, sunkWindows, WINDOWS)
+  for (const frame of PARAGRAPH_PHONES) {
+    await setFrame(ctx.page, frame)
+    await expectNone(ctx, (parts) => `at ${frame.width}x${frame.height} the working window cuts off its ${parts}`, clippedControls, frame.hasParagraph)
+  }
+  for (const [frame, lamps] of [[SHORTEST_PHONE, ['scheda']], ...LANDSCAPE_PHONES.map((phone) => [phone, WINDOWS])]) {
+    const size = `${frame.width}x${frame.height}`
     await setFrame(ctx.page, frame)
     await expectNone(ctx, (w) => `at ${size} the window ${w} reaches below the top of its dock tile`, sunkWindows, WINDOWS)
-    await expectNone(ctx, (w) => `at ${size} the minimize lamp of ${w}, the front window, misses a press in its 24 px square`, shortHits, ['scheda'], HIT_REACH_PX)
+    await expectNone(ctx, (w) => `at ${size} the minimize lamp of ${w} misses a press in its 24 px square`, shortHits, lamps, HIT_REACH_PX)
+    await expectNone(ctx, (parts) => `at ${size} the working window cuts off its ${parts}`, clippedControls, false)
     await expectNone(ctx, (w) => `at ${size} focusing the working window's controls failed: ${w}`, scrolledWindows)
+    if (lamps === WINDOWS) await expectNone(ctx, (w) => `at ${size} the titlebar of ${w} is above the desk`, offDesk, WINDOWS)
   }
-  // Here the studies tuck behind each other, as on any desk under 960 px,
-  // so a back window's lamp is covered until it is raised; each titlebar
-  // must still be on the page.
-  await expectNone(ctx, (w) => `at 844x390 the titlebar of ${w} is above the desk`, offDesk, WINDOWS)
   await setFrame(ctx.page, SHORT_PHONE)
-  await expectNone(ctx, (w) => `after 844x390 turned to 360x533 the minimize lamp of ${w} is covered`, coveredLamps, WINDOWS)
-  await expectNone(ctx, (w) => `after 844x390 turned to 360x533 the window ${w} reaches below the top of its dock tile`, sunkWindows, WINDOWS)
+  await expectNone(ctx, (w) => `after 667x239 turned to 360x423 the minimize lamp of ${w} is covered`, coveredLamps, WINDOWS)
+  await expectNone(ctx, (w) => `after 667x239 turned to 360x423 the window ${w} reaches below the top of its dock tile`, sunkWindows, WINDOWS)
   if (!(await checkDragThroughResize(ctx))) return false
   if (!(await checkRestingThroughResize(ctx))) return false
   if (!(await checkBackWindowReturns(ctx))) return false
