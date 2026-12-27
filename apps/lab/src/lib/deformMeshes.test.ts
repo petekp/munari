@@ -9,7 +9,7 @@ import { SEAM_CURL, SEAM_MESH_SEGMENTS, curlPlace } from '../scenes/home/homeSea
 import { PAPER_COLUMNS, PAPER_HEIGHT, PAPER_ROWS, PAPER_WIDTH, paperPoint } from '../scenes/light/lightPaperLaw'
 import { NOTE_H, NOTE_MESH_SEGMENTS, NOTE_W, onBody, peeledPoint, wrappedPoint } from '../scenes/review-notes/reviewNotesLaw'
 import { foldPoint, solveFold, tearSheetMeshSegments } from '../scenes/tear-planner/tearPlannerFoldLaw'
-import { COMPACT_SHEET, FULL_SHEET } from '../scenes/tear-planner/TearPlannerPage'
+import { COMPACT_SHEET, FULL_SHEET, SHORT_SHEET, wideSheet } from '../scenes/tear-planner/TearPlannerPage'
 import { GENIE_WINDOW_MESH, GENIE_WINDOW_SIZE } from '../scenes/gpu-studio/gpuStudioGenie'
 import { FISHEYE_SIZE, fisheyeRow } from '../scenes/gpu-studio/gpuStudioFisheye'
 import { FISHEYE_DEFAULTS, fisheyeSlope } from '../scenes/fisheye/fisheyeLaw'
@@ -102,6 +102,9 @@ describe('each scene law stays within the mesh tolerance at its mesh', { timeout
   it.each([
     ['full', FULL_SHEET],
     ['compact', COMPACT_SHEET],
+    ['short', SHORT_SHEET],
+    ['widest', wideSheet(932, 480)],
+    ['narrowest wide', wideSheet(560, 200)],
   ])('tear planner %s sheet, its corner pulled up and away from a 2 px pull until it tears off', (_name, sheet) => {
     const grab = [sheet.width - 2, sheet.height - 2] as const
     const poses: MeshPlace[] = []

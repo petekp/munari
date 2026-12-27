@@ -19,6 +19,46 @@ export const FULL_SHEET: SheetSize = { width: 420, height: 594 }
  * pick of 2026-12-16, from mocks measured at 390 × 844 and 360 × 640).
  */
 export const COMPACT_SHEET: SheetSize = { width: 312, height: 424 }
+/** A sheet on a phone too short for the compact one: the date and the ruled lines, without the almanac. */
+export const SHORT_SHEET: SheetSize = { width: 312, height: 300 }
+
+/** The full sheet's 452 px board with 16 px of wall either side; a narrower stage gets a phone's sheet. */
+const FULL_PAD_MIN_WIDTH = FULL_SHEET.width + 32 + 2 * 16
+/** Down to this height the compact sheet's grab corner, 556 px from the top, is on the stage. */
+const COMPACT_PAD_MIN_HEIGHT = 560
+
+/** Under this a 212 px sheet's pad, 280 px with its board and stack edge, leaves the stage. tearPlanner.css lowers the board at the same height. */
+const LOW_STAGE_BELOW = 280
+
+const clamp = (low: number, value: number, high: number) => Math.min(high, Math.max(low, value))
+
+/**
+ * The sheet for a phone held sideways, the date left of the ruled lines. Its
+ * width leaves 210 px for the readout beside the pad down to 436 px, where a
+ * line still holds 30 characters. Its height leaves 78 px for the board, the
+ * binding, the stack edge and the wall, down to seven lines of 28 px. Safari
+ * leaves an iPhone 16e a 239 px stage (iOS 26.2 Simulator, 2026-12-27); there
+ * the board is 16 px lower, the wall goes, and seven lines of 24 px keep the
+ * grab corner on the page.
+ */
+export function wideSheet(stageWidth: number, stageHeight: number): SheetSize {
+  const height = stageHeight < LOW_STAGE_BELOW ? clamp(184, stageHeight - 53, 212) : clamp(212, stageHeight - 78, 236)
+  return { width: clamp(436, stageWidth - 298, 524), height }
+}
+
+/** The sheet that fits a stage of this size. */
+export function sheetSizeFor(stageWidth: number, stageHeight: number, coarsePointer: boolean): SheetSize {
+  if (coarsePointer && stageWidth >= 560 && stageHeight <= 480) return wideSheet(stageWidth, stageHeight)
+  if (stageWidth >= FULL_PAD_MIN_WIDTH) return FULL_SHEET
+  return stageHeight >= COMPACT_PAD_MIN_HEIGHT ? COMPACT_SHEET : SHORT_SHEET
+}
+
+/** The layout tearPlanner.css draws a sheet in. */
+export function sheetLayout(size: SheetSize): 'full' | 'compact' | 'short' | 'wide' {
+  if (size === FULL_SHEET) return 'full'
+  if (size === COMPACT_SHEET) return 'compact'
+  return size === SHORT_SHEET ? 'short' : 'wide'
+}
 
 export function TearPlannerPage({
   size,

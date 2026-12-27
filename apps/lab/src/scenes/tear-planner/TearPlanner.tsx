@@ -10,7 +10,7 @@
 // physics; this file owns task state, DOM slots, and the hand's gesture on the
 // paper: hover, grab, drag and release, decided in the flat sheet's px.
 
-import { useCallback, useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react'
+import { useCallback, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type RefObject } from 'react'
 import {
   Surface,
   SurfaceCanvas,
@@ -28,11 +28,8 @@ import { useSheetGesture } from './tearPlannerGesture'
 import { PadBinding, PadReadout, isFalling, useSheetReading } from './TearPlannerReadout'
 import { PAD_CITY, sheetFor } from './tearPlannerAlmanac'
 import { EMPTY_SLOTS, SEED, carryInto, writeOnBlankLine, type Days, type Slots, type Task } from './tearPlannerTasks'
-import { COMPACT_SHEET, FULL_SHEET, GrabZone, TearPlannerPage, type SheetSize } from './TearPlannerPage'
+import { GrabZone, TearPlannerPage, sheetLayout, sheetSizeFor, type SheetSize } from './TearPlannerPage'
 import './tearPlanner.css'
-
-/** The full sheet's 452 px board with 16 px of wall either side; a narrower stage gets the compact sheet. */
-const FULL_PAD_MIN_WIDTH = FULL_SHEET.width + 32 + 2 * 16
 
 const CANVAS_ID = 'munari-tear-planner'
 /** The canvas covers the whole stage, so a window too small for the pad scrolls the stage and the canvas together. */
@@ -63,16 +60,19 @@ function updateTask(days: Days, id: string, change: (task: Task) => Task | null)
 
 /**
  * The sheet size the stage fits, or null before the stage is laid out. It
- * reads the scroller's border box, which keeps its width when a scrollbar
- * comes or goes, so the taller full pad cannot switch itself back to the
- * compact one.
+ * reads the scroller's border box, which keeps its size when a scrollbar
+ * comes or goes, so a pad cannot switch itself back to another one.
  */
 function useSheetSize(scrollerRef: RefObject<HTMLDivElement | null>): SheetSize | null {
   const [size, setSize] = useState<SheetSize | null>(null)
   useLayoutEffect(() => {
     const scroller = scrollerRef.current
     if (!scroller) return
-    const fit = () => setSize(scroller.offsetWidth < FULL_PAD_MIN_WIDTH ? COMPACT_SHEET : FULL_SHEET)
+    const coarsePointer = matchMedia('(pointer: coarse)')
+    const fit = () => {
+      const next = sheetSizeFor(scroller.offsetWidth, scroller.offsetHeight, coarsePointer.matches)
+      setSize((size) => (size?.width === next.width && size.height === next.height ? size : next))
+    }
     fit()
     const observer = new ResizeObserver(fit)
     observer.observe(scroller)
@@ -225,11 +225,24 @@ function FallingDropShadow({
   )
 }
 
+/** The sheet's size for tearPlanner.css, which draws the pad around it. */
+const sheetStyle = (size: SheetSize): CSSProperties & Record<`--${string}`, string> => ({
+  '--tp-sheet-w': `${size.width}px`,
+  '--tp-sheet-h': `${size.height}px`,
+})
+
 export function TearPlannerApp() {
   const scrollerRef = useRef<HTMLDivElement>(null)
   const size = useSheetSize(scrollerRef)
+  const layout = size ? sheetLayout(size) : undefined
   return (
-    <div ref={scrollerRef} className="tp-scroller" data-compact={size === COMPACT_SHEET || undefined}>
+    <div
+      ref={scrollerRef}
+      className="tp-scroller"
+      data-sheet={layout}
+      data-compact={layout === 'compact' || layout === 'short' || undefined}
+      style={size ? sheetStyle(size) : undefined}
+    >
       {size && <TearPlannerPad size={size} scrollerRef={scrollerRef} />}
     </div>
   )
