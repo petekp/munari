@@ -100,9 +100,11 @@ On three.js, the canvas still gets the gesture's trusted `mousedown`, whose defa
 
 [select.md](select.md) says what a press does to a select, and #141 what it does to text.
 
+One pointer presses a Surface at a time. Until that press ends, the content hears no other pointer, and a second finger on the Surface presses nothing behind it.
+
 Limits:
 
-- A second finger's press sends mouse events and moves focus, unlike on the page.
+- A second finger's press on another Surface sends mouse events and moves focus, unlike on the page.
 - Focusable elements come from a selector, so `<video controls>` and SVG elements differ.
 - A prevented `pointerdown` does not stop the relay's `mousemove`.
 - A touch that moves and lifts on the content it pressed still clicks.

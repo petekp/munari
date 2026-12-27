@@ -651,7 +651,6 @@ export function SurfacePresenter({
   // makes the event mean anything at the DOM — a caller handler that ran
   // first would see a press the source has not yet heard about.
   const handleDown = (e: ThreeEvent<PointerEvent>) => {
-    if (!mayPress(e.nativeEvent.pointerId)) return
     e.stopPropagation()
     // Every pointer that reaches a texture arrives as a native event whose
     // target is the <canvas> — outside every portaled layer in the
@@ -663,6 +662,7 @@ export function SurfacePresenter({
     // document-level move and up would strand a drag that began on empty
     // space and ended over a panel.
     e.nativeEvent.stopPropagation()
+    if (!mayPress(e.nativeEvent.pointerId)) return
     const uv = uvOf(e)
     const el = runtime?.element
     if (uv && el) {

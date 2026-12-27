@@ -291,12 +291,17 @@ describe('pointer identity and cancellation', () => {
     expect(forwardPointer(root, at.u, at.v, 'move', pen)).toBeNull()
   })
 
-  it('cancels the pressed pointer after a different pointer updates hover', () => {
+  it('hears no other pointer until the press ends', () => {
     const cancelled: number[] = []
+    const moved: number[] = []
     trigger.addEventListener('pointercancel', (event) => cancelled.push(event.pointerId))
+    sibling.addEventListener('pointermove', (event) => moved.push(event.pointerId))
+    const elsewhere = uvOf(...SIBLING_BOX)
     forwardPointer(root, at.u, at.v, 'down', pen)
-    forwardPointer(root, at.u, at.v, 'move', pointerSample())
+    forwardPointer(root, elsewhere.u, elsewhere.v, 'move', pointerSample())
 
+    expect(moved).toEqual([])
+    expect(sibling.hasAttribute('data-hover')).toBe(false)
     expect(forwardPointer(root, at.u, at.v, 'cancel', pointerSample())).toBeNull()
     expect(forwardPointer(root, at.u, at.v, 'up', pointerSample())).toBeNull()
     expect(trigger.hasAttribute('data-active')).toBe(true)

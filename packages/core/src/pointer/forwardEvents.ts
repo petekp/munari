@@ -430,12 +430,8 @@ export function forwardPointer(
   const { x, y } = pointIn(root, u, v)
   const target = deepestElementAt(root, x, y)
   const mirror = mirrorOf(root)
-  if (
-    kind !== 'move' &&
-    mirror.active &&
-    mirror.active.pointerId !== pointer.pointerId
-  )
-    return null
+  // One pointer presses the content at a time, and it hears no other until then.
+  if (mirror.active && mirror.active.pointerId !== pointer.pointerId) return null
   mirror.sample = pointer
   if (kind === 'cancel') return forwardCancel(root, mirror, pointer, target, x, y)
   // Nothing here accepts the pointer — the ray passed through clear glass.

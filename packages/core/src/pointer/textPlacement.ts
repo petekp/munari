@@ -299,12 +299,11 @@ function endHeld() {
   text?.end()
 }
 
-function follow(kind: 'down' | 'move' | 'end', press: RelayedPress, { pointerId, clientX: x = 0, clientY: y = 0, shiftKey: shift = false }: PointerEventInit = {}, page?: PressedPage) {
+function follow(kind: 'down' | 'move' | 'end', press: RelayedPress, { clientX: x = 0, clientY: y = 0, shiftKey: shift = false }: PointerEventInit = {}, page?: PressedPage) {
   if (kind === 'end') {
     if (held?.press === press) endHeld()
   } else if (kind === 'move') {
-    // Another pointer over the content hovers. Only the one that pressed drags.
-    if (held?.press === press && press.pointerId === pointerId) held.text.extend(x, y)
+    if (held?.press === press) held.text.extend(x, y)
   } else if (page) {
     endHeld()
     const isCurrent = press.target.isConnected && page.focused === document.activeElement
