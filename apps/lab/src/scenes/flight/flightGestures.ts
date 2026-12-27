@@ -4,6 +4,7 @@
 // consumed the events first (2026-09-05). This module owns the gesture;
 // CanvasPointerGate owns forwarding to the captured content.
 
+import { followPress, type FollowedPress } from '@petepetrash/munari/gpu'
 import { closestFrom } from '../../lib/dom'
 import { TAP_CLICK_WAIT_MS } from './FlightCardBody'
 import type { PressSample } from './flightDriver'
@@ -90,6 +91,7 @@ export interface GestureDeps<Col extends string, F extends GestureFlight<Col>> {
    * plane hangs the card where its pinned texture is minified forever.
    */
   toLiftPlane: (a: Vec3) => void
+  sample: (flight: F, event: PointerEvent, released: boolean) => void
   onFloat?: (flight: F) => void
   cancelTapIntent?: () => void
   /** Ask the canvas for a frame: a settled float has stopped asking for its own. */
@@ -129,12 +131,6 @@ export function dropHand(flight: GestureFlight, board: HTMLElement, flights: Rea
   if (hand !== null && board.hasPointerCapture(hand)) board.releasePointerCapture(hand)
 }
 
-/** The airborne card the pointer `pointerId` holds, if any. */
-export function heldBy<F extends GestureFlight>(flights: ReadonlyMap<string, F>, pointerId: number): F | null {
-  for (const flight of flights.values()) if (flight.pointerId === pointerId) return flight
-  return null
-}
-
 /**
  * How a crumple the scene can no longer draw ends on the page. A thrown or
  * formed wad deletes at once. A press still held on the ✕ deletes at its
@@ -172,24 +168,8 @@ export function floatFlight(flight: GestureFlight, toLiftPlane: (anchor: Vec3) =
   flight.anchorScroll = scrollTop
 }
 
-/**
- * Attach the flight gesture to `window`; returns the detach.
- *
- * Every pointer handler begins with an `isTrusted` check, and it is the whole
- * reason this file exists. The surface protocol dispatches synthetic pointer
- * events into a card's parked subtree — hover retold at PARKED-LOCAL
- * coordinates (the host is fixed at page (0,0), so "local" IS "near the
- * screen's top-left corner"), and on exit a multi-frame departure burst at
- * (−16, −16) (`AWAY_MARGIN_PX`). Those events bubble to window
- * BY DESIGN — Radix listens for them on document — and a drag that mistakes
- * them for the hand flies the card hard toward the top-left of the screen.
- * When the burst is the last thing to fire (cross the card's edge, then hold
- * the mouse still), the relayed coordinates are never corrected and the card
- * STAYS there. Measured: one short drag put 32 relayed moves on window.
- *
- * The user's hand is the only pointer with `isTrusted: true`; everything the
- * library retells is constructed, and constructed events cannot lie about it.
- */
+// A Surface relays pointer positions in its own coordinates, including a
+// departure at (-16,-16). Only followPress's trusted page samples steer a card.
 export function attachFlightGestures<Col extends string, F extends GestureFlight<Col>>({
   flights,
   presses,
@@ -200,22 +180,23 @@ export function attachFlightGestures<Col extends string, F extends GestureFlight
   snapshot,
   scrollTop,
   toLiftPlane,
+  sample,
   onFloat,
   cancelTapIntent,
   requestFrame,
   board,
-}: GestureDeps<Col, F>): () => void {
+}: GestureDeps<Col, F>) {
+  const hands = new Map<number, FollowedPress>()
   const onPress = (e: PointerEvent) => {
-    if (e.isTrusted) presses.set(e.pointerId, { x: e.clientX, y: e.clientY, at: e.timeStamp })
+    if (!e.isTrusted) return
+    hands.get(e.pointerId)?.cancel()
+    presses.set(e.pointerId, { x: e.clientX, y: e.clientY, at: e.timeStamp })
   }
   const onPressEnd = (e: PointerEvent) => {
     if (e.isTrusted) presses.delete(e.pointerId)
   }
-  // A second finger is trusted too, so a card's hand is the pointer that pressed it.
-  const onMove = (e: PointerEvent) => {
-    if (!e.isTrusted) return
-    const f = heldBy(flights, e.pointerId)
-    if (!f) return
+  const onMove = (f: F, e: PointerEvent) => {
+    sample(f, e, false)
     f.px = e.clientX
     f.py = e.clientY
     f.farthest = Math.max(f.farthest, Math.hypot(f.px - f.downX, f.py - f.downY))
@@ -228,15 +209,10 @@ export function attachFlightGestures<Col extends string, F extends GestureFlight
     }
   }
 
-  const onUp = (e: PointerEvent) => {
-    if (!e.isTrusted) return
-    const f = heldBy(flights, e.pointerId)
-    if (!f) return
+  const onEnd = (f: F, e: PointerEvent | null) => {
+    if (e) sample(f, e, true)
     dropHand(f, board, flights)
-    // Only a pointerup is the hand letting go where it is. A cancel, or the
-    // board losing its capture, is the gesture taken away: the card goes
-    // home without a tap or a new drop.
-    const released = e.type === 'pointerup'
+    const released = e !== null
     if (released) {
       f.px = e.clientX
       f.py = e.clientY
@@ -295,6 +271,26 @@ export function attachFlightGestures<Col extends string, F extends GestureFlight
     }
     snapshot()
     moveTo(drop.col, drop.index, f.id)
+  }
+
+  const grab = (flight: F, event: PointerEvent) => {
+    const { pointerId } = event
+    hands.get(pointerId)?.cancel()
+    takeHand(flight, pointerId, board)
+    const ownsCard = () => flight.pointerId === pointerId && flights.get(flight.id) === flight
+    const press = followPress(event, {
+      move(e) {
+        if (ownsCard()) onMove(flight, e)
+      },
+      end(e) {
+        hands.delete(pointerId)
+        presses.delete(pointerId)
+        if (listening.signal.aborted || !ownsCard()) return
+        onEnd(flight, e)
+        requestFrame()
+      },
+    })
+    hands.set(pointerId, press)
   }
 
   // Escape always puts it back. A floating card is a modeless state and
@@ -397,7 +393,7 @@ export function attachFlightGestures<Col extends string, F extends GestureFlight
     if (event.isTrusted && !document.hasFocus()) window.focus()
   }
   const onLostCapture = (e: PointerEvent) => {
-    if (e.target === board) onUp(e)
+    if (e.isTrusted && e.target === board) hands.get(e.pointerId)?.cancel()
   }
   const cancelTap = (event: Event) => {
     if (event.isTrusted) cancelTapIntent?.()
@@ -421,13 +417,15 @@ export function attachFlightGestures<Col extends string, F extends GestureFlight
   window.addEventListener('keydown', cancelTap, capture)
   window.addEventListener('wheel', cancelTap, capture)
   window.addEventListener('blur', cancelTap, { signal })
-  window.addEventListener('pointermove', onMove, capture)
-  window.addEventListener('pointerup', onUp, capture)
-  window.addEventListener('pointercancel', onUp, capture)
   window.addEventListener('lostpointercapture', onLostCapture, capture)
   window.addEventListener('keydown', onKey, capture)
-  return () => {
-    listening.abort()
-    endDismissal()
+  return {
+    grab,
+    detach() {
+      listening.abort()
+      for (const press of hands.values()) press.cancel()
+      presses.clear()
+      endDismissal()
+    },
   }
 }

@@ -12,6 +12,7 @@
 // the carry's listeners and the carried card's transform.
 
 import type { PointerEvent as ReactPointerEvent } from 'react'
+import { followPress } from '@petepetrash/munari/gpu'
 import { COLS, type ColId } from './FlightCardBody'
 import { FLIGHT_TAP_DISTANCE, isFlightTap, type PendingDrop, type PendingTap } from './flightGestures'
 
@@ -195,7 +196,6 @@ export function startPlainCarry({ id, event: e, carry, finishCarry, board, place
   raf = requestAnimationFrame(frame)
 
   const onMove = (ev: PointerEvent) => {
-    if (!ev.isTrusted || ev.pointerId !== pointerId) return
     const c = carry.current
     if (!c) return
     if (distanceFromPress(ev) >= FLIGHT_TAP_DISTANCE) c.dragged = true
@@ -205,13 +205,14 @@ export function startPlainCarry({ id, event: e, carry, finishCarry, board, place
     c.y = ev.clientY - grabY
     if (c.dragged) step(ev.clientX, ev.clientY, id)
   }
-  const finish = () => {
+  const onDone = (release: PointerEvent | null) => {
     if (finishCarry.current !== finish) return
+    const dragged = release && (carry.current?.dragged === true || distanceFromPress(release) >= FLIGHT_TAP_DISTANCE)
+    const tapped = release && !dragged && carry.current?.tapArmed === true &&
+      isFlightTap(distanceFromPress(release), performance.now() - downAt)
+    if (release && dragged) step(release.clientX, release.clientY, id)
     finishCarry.current = null
-    window.removeEventListener('pointermove', onMove, true)
-    window.removeEventListener('pointerup', onDone, true)
-    window.removeEventListener('pointercancel', onDone, true)
-    window.removeEventListener('lostpointercapture', onDone, true)
+    window.removeEventListener('lostpointercapture', onLostCapture, true)
     window.removeEventListener('keydown', onKey)
     if (board.hasPointerCapture(pointerId)) board.releasePointerCapture(pointerId)
     cancelAnimationFrame(raf)
@@ -219,17 +220,12 @@ export function startPlainCarry({ id, event: e, carry, finishCarry, board, place
     carry.current = null
     el?.classList.remove('l14-carrying')
     el?.style.removeProperty('transform')
-  }
-  const onDone = (ev: PointerEvent) => {
-    if (!ev.isTrusted || ev.pointerId !== pointerId) return
-    if (ev.type === 'lostpointercapture' && ev.target !== board) return
-    const released = ev.type === 'pointerup'
-    const dragged = carry.current?.dragged === true || distanceFromPress(ev) >= FLIGHT_TAP_DISTANCE
-    const tapped = released && !dragged && carry.current?.tapArmed === true &&
-      isFlightTap(distanceFromPress(ev), performance.now() - downAt)
-    if (released && dragged) step(ev.clientX, ev.clientY, id)
-    finish()
     if (tapped) onTap({ id, x: grabX, y: grabY })
+  }
+  const press = followPress(e.nativeEvent, { move: onMove, end: onDone })
+  const finish = () => press.cancel()
+  const onLostCapture = (ev: PointerEvent) => {
+    if (ev.isTrusted && ev.pointerId === pointerId && ev.target === board) finish()
   }
   // Escape lets go, as it does for a card in flight. The carry has
   // reordered the board as it moved, so the card stays where it is.
@@ -237,9 +233,6 @@ export function startPlainCarry({ id, event: e, carry, finishCarry, board, place
     if (ev.key === 'Escape') finish()
   }
   finishCarry.current = finish
-  window.addEventListener('pointermove', onMove, true)
-  window.addEventListener('pointerup', onDone, true)
-  window.addEventListener('pointercancel', onDone, true)
-  window.addEventListener('lostpointercapture', onDone, true)
+  window.addEventListener('lostpointercapture', onLostCapture, true)
   window.addEventListener('keydown', onKey)
 }

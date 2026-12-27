@@ -12,11 +12,13 @@ export const LIFT_Z = 96
 export function makeFlight(
   over: Partial<GestureFlight> = {},
 ): GestureFlight {
+  const mode = over.mode ?? 'held'
+  const pressed = mode === 'held' || (mode === 'crumple' && over.crumpleHeld === true)
   const plate = makePlate(240, 150)
   plate.p.set(300, -80, 96)
   return {
     id: 'card-1',
-    mode: 'held',
+    mode,
     px: 369,
     py: 284,
     downAt: performance.now(),
@@ -24,7 +26,7 @@ export function makeFlight(
     downY: 284,
     farthest: 0,
     floated: false,
-    pointerId: 1,
+    pointerId: pressed ? 1 : null,
     pendingDrop: null,
     crumpleHeld: false,
     crumpleT: 0,
@@ -45,8 +47,13 @@ export function makeFlight(
  * on the instance, which is also honest: only the platform can mint a trusted
  * event, and the platform is what we are standing in for.
  */
-export function pointer(type: string, x: number, y: number, trusted: boolean, pointerId = 1) {
-  const e = new PointerEvent(type, { bubbles: true, clientX: x, clientY: y, pointerId })
+export function pointer(type: string, x: number, y: number, trusted: boolean, pointerId = 1, buttons?: number) {
+  const held = type === 'pointerdown' || type === 'pointermove'
+  const e = new PointerEvent(type, {
+    bubbles: true, clientX: x, clientY: y, pointerId,
+    button: type === 'pointermove' ? -1 : 0,
+    buttons: buttons ?? (held ? 1 : 0),
+  })
   Object.defineProperty(e, 'isTrusted', { value: trusted })
   return e
 }
@@ -72,7 +79,8 @@ export function attach(
   const flights = new Map<string, GestureFlight>()
   if (flight.current) flights.set(flight.current.id, flight.current)
   for (const other of also) flights.set(other.id, other)
-  detach = attachFlightGestures({
+  const gestures = attachFlightGestures({
+    sample: () => {},
     flights,
     presses: new Map(),
     dropTarget,
@@ -85,5 +93,10 @@ export function attach(
     requestFrame: () => calls.push('frame'),
     board: document.body,
   })
+  detach = gestures.detach
+  for (const card of flights.values()) {
+    if (card.pointerId === null) continue
+    gestures.grab(card, pointer('pointerdown', card.downX, card.downY, true, card.pointerId))
+  }
   return calls
 }

@@ -15,16 +15,8 @@
     "count": 1,
     "reason": "to convert with the finish pages, which other branches are changing"
   },
-  "apps/lab/src/scenes/flight/Flight.tsx": {
-    "count": 1,
-    "reason": "another branch is changing this scene"
-  },
   "apps/lab/src/scenes/flight/FlightCardBody.tsx": {
     "count": 1,
-    "reason": "another branch is changing this scene"
-  },
-  "apps/lab/src/scenes/flight/flightCarry.ts": {
-    "count": 2,
     "reason": "another branch is changing this scene"
   },
   "apps/lab/src/scenes/flight/flightClickCommit.ts": {
@@ -32,8 +24,8 @@
     "reason": "another branch is changing this scene"
   },
   "apps/lab/src/scenes/flight/flightGestures.ts": {
-    "count": 5,
-    "reason": "another branch is changing this scene"
+    "count": 2,
+    "reason": "clears trusted press coordinates and ends outside-click suppression; followPress owns drags"
   },
   "apps/lab/src/scenes/glass/Glass.tsx": {
     "count": 1,

@@ -40,7 +40,7 @@ import {
   type PressSample,
 } from './flightDriver'
 import {
-  attachFlightGestures, capturePointer, dropHand, floatFlight, hasDragged, heldBy, takeHand, type PendingTap,
+  attachFlightGestures, capturePointer, dropHand, floatFlight, hasDragged, type PendingTap,
 } from './flightGestures'
 import { commitOnClick, endCrumpleOnPage } from './flightClickCommit'
 import { findAimTarget, findDropTarget, placeCarried, slotIndex, startPlainCarry, type Carry } from './flightCarry'
@@ -222,6 +222,11 @@ export function FlightApp() {
 
   // The trusted press a relayed press follows, by pointer: the gate cancels
   // the trusted one at the canvas, and the relay carries its own event time.
+  const grab = useRef<((flight: Flight, event: PointerEvent) => void) | null>(null)
+  const take = useCallback((flight: Flight, event: PointerEvent) => {
+    if (!grab.current) throw new Error('Flight: a grab requires a mounted board')
+    grab.current(flight, event)
+  }, [])
   const trustedPresses = useMemo(() => new Map<number, PressSample>(), [])
   const pressOf = useCallback((pointerId: number) => trustedPresses.get(pointerId) ?? null, [trustedPresses])
 
@@ -269,10 +274,10 @@ export function FlightApp() {
       }
       e.preventDefault()
       const next = createHeldFlight(id, e.currentTarget.getBoundingClientRect(), e.clientX, e.clientY, e.timeStamp, viewport)
-      takeHand(next, e.pointerId, mountedBoard())
+      take(next, e.nativeEvent)
       lift(next)
     },
-    [lift, canAnimate, carryPlainly, mountedBoard, flights],
+    [lift, canAnimate, carryPlainly, mountedBoard, flights, take],
   )
 
 
@@ -319,7 +324,7 @@ export function FlightApp() {
         // A second finger's press, or the click that follows it, must not
         // crumple the card out of the hand that holds it.
         if (f.pointerId !== null && f.pointerId !== e?.pointerId) return
-        if (e && cardEl) takeHand(f, e.pointerId, mountedBoard())
+        if (e && cardEl) take(f, e.nativeEvent)
         cancelMove(id)
         rememberFocusedDelete(focusedDeletes, id, Boolean(e))
         crumpleInFlight(f, e, cardEl, viewport, e ? pressOf(e.pointerId) : null)
@@ -333,46 +338,40 @@ export function FlightApp() {
       const r = el.getBoundingClientRect()
       if (e) e.preventDefault()
       const next = createCrumpleFlight(id, r, e, viewport)
-      if (e) takeHand(next, e.pointerId, mountedBoard())
+      if (e) take(next, e.nativeEvent)
       cancelMove(id)
       rememberFocusedDelete(focusedDeletes, id, Boolean(e))
       lift(next)
     },
-    [lift, canAnimate, commitDelete, mountedBoard, pressOf, flights, touch, patchView, cancelMove, focusedDeletes],
+    [lift, canAnimate, commitDelete, take, pressOf, flights, touch, patchView, cancelMove, focusedDeletes],
   )
 
-  const regrab = useCallback((id: string, localX: number, localY: number, pointerId: number) => {
+  const regrab = useCallback((id: string, localX: number, localY: number, event: PointerEvent) => {
+    const { pointerId } = event
     const f = flights.get(id)
     const viewport = getCanvasViewport(CANVAS_ID)
     if (!f || !viewport || f.mode === 'crumple' || f.ending) return
     if (f.pointerId !== null && f.pointerId !== pointerId) return
-    takeHand(f, pointerId, mountedBoard())
+    take(f, event)
     regrabFlight(f, localX, localY, viewport, pressOf(pointerId))
     touch(id)
     patchView(id, { dragging: true })
     requestGpuFrame(CANVAS_ID)
-  }, [mountedBoard, pressOf, flights, touch, patchView])
+  }, [take, pressOf, flights, touch, patchView])
 
   const onFloat = useCallback((f: Flight) => patchView(f.id, { dragging: false }), [patchView])
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const board = boardEl.current
     if (!board) return
-    const onReleaseSample = (event: PointerEvent) => {
-      if (!event.isTrusted) return
-      const viewport = getCanvasViewport(CANVAS_ID)
-      const f = heldBy(flights, event.pointerId)
-      if (!f || !viewport) return
-      if (f.mode !== 'held' && !(f.mode === 'crumple' && f.crumpleHeld)) return
-      sampleRelease(f, event, viewport)
-      if (event.type === 'pointerup') f.handVel.copy(f.releaseVel)
-      requestGpuFrame(CANVAS_ID)
-    }
-    // A cancel carries no position (Chrome reports 0, 0), so it is no sample.
-    window.addEventListener('pointermove', onReleaseSample, true)
-    window.addEventListener('pointerup', onReleaseSample, true)
-
-    const detach = attachFlightGestures({
+    const gestures = attachFlightGestures({
+      sample(f, event, released) {
+        const viewport = getCanvasViewport(CANVAS_ID)
+        if (!viewport) return
+        sampleRelease(f, event, viewport)
+        if (released) f.handVel.copy(f.releaseVel)
+        requestFlightFrame()
+      },
       flights,
       presses: trustedPresses,
       dropTarget,
@@ -387,10 +386,10 @@ export function FlightApp() {
       requestFrame: requestFlightFrame,
       board,
     })
+    grab.current = gestures.grab
     return () => {
-      window.removeEventListener('pointermove', onReleaseSample, true)
-      window.removeEventListener('pointerup', onReleaseSample, true)
-      detach()
+      grab.current = null
+      gestures.detach()
     }
   }, [dropTarget, aimTarget, moveTo, snapshot, scrollTop, toLiftPlane, onFloat, cancelTapIntent, flights, sceneHolds, trustedPresses])
 

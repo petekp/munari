@@ -52,7 +52,7 @@ export interface CardSurfaceProps {
   readonly onDelete: (e?: React.PointerEvent<HTMLButtonElement>) => void
   readonly onMove: (col: ColId, position: number) => void
   readonly onOpenMove: CardBodyProps['onOpenMove']
-  readonly onRegrab: (id: string, localX: number, localY: number, pointerId: number) => void
+  readonly onRegrab: (id: string, localX: number, localY: number, event: PointerEvent) => void
   /** Any press on an airborne card, a control included, puts it on top of the stack. */
   readonly onBringForward: (id: string) => void
   readonly onAltitude: (id: string, hi: boolean) => void
@@ -151,7 +151,7 @@ export function CardSurface({
       onBringForward(id)
       if (e.button !== 0 || closestFrom(e.target, '[data-nodrag]')) return
       const r = e.currentTarget.getBoundingClientRect()
-      onRegrab(id, e.clientX - r.left - active.w / 2, -(e.clientY - r.top - active.h / 2), e.pointerId)
+      onRegrab(id, e.clientX - r.left - active.w / 2, -(e.clientY - r.top - active.h / 2), e.nativeEvent)
     },
     [flights, id, onRegrab, onBringForward],
   )

@@ -131,6 +131,25 @@ describe('the hand is the only pointer that moves a held card', () => {
     expect(moves(calls)).toEqual([])
   })
 
+  it('a returning pointer with no button down cannot keep moving or drop the card', () => {
+    const flight = { current: makeFlight() }
+    const calls = attach(flight, { drops: true })
+    window.dispatchEvent(pointer('pointermove', 700, 400, true, 1, 0))
+    window.dispatchEvent(pointer('pointermove', 710, 410, true, 1, 0))
+    expect(flight.current.mode).toBe('home')
+    expect(flight.current.pointerId).toBeNull()
+    expect(moves(calls)).toEqual([])
+  })
+
+  it('losing focus cancels a held crumple without a throw', () => {
+    const flight = { current: makeFlight({ mode: 'crumple', crumpleHeld: true }) }
+    attach(flight)
+    window.dispatchEvent(new Event('blur'))
+    expect(flight.current.mode).toBe('home')
+    expect(flight.current.crumpleHeld).toBe(false)
+    expect(flight.current.tossed).toBe(false)
+  })
+
   it('the board losing the hand sends the card home without dropping it', () => {
     const flight = { current: makeFlight() }
     const calls = attach(flight, { drops: true })
