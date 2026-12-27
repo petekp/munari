@@ -129,34 +129,25 @@ function createHtmlInCanvasSource(
   const input = createInputWindow(() => performance.now())
   let colors: typeof import('./selectionColors') | null = null
   let waited = false
-  let timeout: ReturnType<typeof setTimeout> | undefined
-  const resume = () => {
-    clearTimeout(timeout)
-    timeout = undefined
-    if (disposed) return
-    owed = true
-    canvas.requestPaint()
-  }
-  const loaded = () => {
-    if (disposed) return
-    syncSelection()
-    resume()
-  }
-  const syncSelection = () => {
-    const start = selectedIn(element)?.[0]
-    if (start && !colors) {
-      colors = selectionColors(loaded)
-      if (!colors && !waited && !selectionColors.failed()) {
-        waited = true
-        timeout = setTimeout(resume, TEXT_MODULE_WAIT_MS)
-      }
+  let waiting: Promise<void> | null = null
+  const prepareColors = () => {
+    colors = selectionColors(requestPaint)
+    if (!colors && !waited && !selectionColors.failed()) {
+      waited = true
+      const limit = new Promise<void>(resolve => setTimeout(resolve, TEXT_MODULE_WAIT_MS))
+      waiting = Promise.race([selectionColors.settled(), limit]).then(() => {
+        waiting = null
+        requestPaint()
+      })
     }
-    colors?.syncCanvasSelection(body.frame, canvas, start instanceof Node ? start : null)
+    return waiting
   }
   const requestPaint = () => {
     if (disposed) return
     owed = true
-    syncSelection()
+    const start = selectedIn(element)?.[0]
+    if (start && !colors) prepareColors()
+    colors?.syncCanvasSelection(body.frame, canvas, start instanceof Node ? start : null)
     canvas.requestPaint()
   }
   // Must stay in-document AND on-screen to get paint records — off-screen
@@ -198,7 +189,7 @@ function createHtmlInCanvasSource(
   let ctx: TrialContext2D | null = null
 
   canvas.onpaint = () => {
-    if (disposed || timeout !== undefined) return
+    if (disposed || (waiting && !hostPainted)) return
     // The one place this engine spends a paint. Declining leaves the canvas
     // holding the bitmap it already had, so nothing is re-uploaded and the
     // picture stays as it was — which is what `live: false` means on every
@@ -262,6 +253,7 @@ function createHtmlInCanvasSource(
     host: canvas,
     drawTrailsPaint: true,
     drawsBrowserPaint: true,
+    prepareHostPaint: root => !colors && selectedIn(root) ? prepareColors() : null,
     setHostPainted: (painted) => {
       hostPainted = painted
       // Refresh before it is looked at, not after: a host that begins riding on
@@ -282,7 +274,6 @@ function createHtmlInCanvasSource(
     dispose: () => {
       if (disposed) return
       disposed = true
-      clearTimeout(timeout)
       canvas.onpaint = null
       listeners.abort()
       stopHearingElement()

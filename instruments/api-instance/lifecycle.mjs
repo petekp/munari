@@ -10,15 +10,17 @@ import { installLossMotion, installDeviceLoss, loseDevice, recordLossFrames, los
 import { refreshPixels } from './refreshPixels.mjs'
 import { checkControlPixels } from './controlPixels.mjs'
 import { displayRecorder } from './lossDisplay.mjs'
-const pixels = process.argv.includes('--pixels')
+const liftOnly = process.argv.includes('--lift-only')
+const pixels = liftOnly || process.argv.includes('--pixels')
 const display = process.argv.includes('--display')
 if (display && !pixels) throw new Error('--display requires --pixels')
 const controls = process.argv.includes('--controls')
 if (controls && pixels) throw new Error('Run --controls separately from --pixels')
 const comparePixels = pixels || controls
 const deviceLoss = process.argv.includes('--device-loss')
+if (deviceLoss && liftOnly) throw new Error('--lift-only cannot trigger a device loss')
 if (deviceLoss && !pixels) throw new Error('--device-loss requires --pixels')
-const reportName = controls ? 'controls' : pixels ? (deviceLoss ? 'device-loss' : 'process-loss') : 'lifecycle'
+const reportName = liftOnly ? 'lift' : controls ? 'controls' : pixels ? (deviceLoss ? 'device-loss' : 'process-loss') : 'lifecycle'
 const output=process.env.API_PROOF_OUTPUT??path.join(tmpdir(),'munari-api',display ? reportName + '-display' : reportName)
 await mkdir(output,{recursive:true})
 const screen = display ? displayRecorder(output) : null
@@ -184,7 +186,7 @@ async function checkRecovery(browser, page, engine, scale) {
  const drive = () => driveLosses(browser, page, engine, before)
  const observations = pixels ? await recordLossFrames(page, scale, unselected, async () => {
   const normal = await roundTrip(page, engine, before)
-  return {normal, ...await drive()}
+  return liftOnly ? { normal } : {normal, ...await drive()}
  }, screen, engine) : await drive()
  const edited = await replaceSelection(page)
  return {before, ...observations, edited}
@@ -302,7 +304,7 @@ try{
     await page.waitForFunction(()=>window.__stateful.state.presentation==='page')
    })
    const row=await page.evaluate(()=>({same:window.originalField===document.querySelector('[data-api-live] #uncontrolled'),count:document.querySelector('[data-api-live] #counter').textContent,errors:window.__stateful.errors,mounts:window.__stateful.mounts,unmounts:window.__stateful.unmounts}))
-   if(recovery){
+   if(recovery && !liftOnly){
     assert.equal(await page.evaluate(()=>window.__stateful.renderers),recovery.second.lift.renderers,'A repeated loss started another renderer')
    }
    assert.equal(row.same,true);assert.equal(row.count,testLoss?'Count 3':'Count 2');assert.deepEqual(row.errors,[])
@@ -313,7 +315,7 @@ try{
    rows.push({mode,capable:captureEnabled,...row,initialScene,refresh,refusal,startup,recovery,focus:focusLog,rendererErrors:errors,browser:await browser.version()})
    if (pixels) {
     const result = recovery.pixels
-    result.loss = deviceLoss ? 'device' : 'process'
+    result.loss = liftOnly ? 'none' : deviceLoss ? 'device' : 'process'
     const { display: recorded } = result
     const comparison = recorded && { ...recorded, frames: recorded.frames.length,
       trace: { ...recorded.trace, frames: recorded.trace.frames.length } }

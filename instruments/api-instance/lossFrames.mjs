@@ -64,7 +64,8 @@ export function installLossMotion() {
       field.form.style.boxShadow = 'inset 0 ' + motion.stripe + 'px ' + colors[phase]
     }
     slot.style.marginLeft = margin + x + 'px'
-    positions.set(frame, { x, phase, presentationAtFrameStart: window.__stateful.presentation })
+    const draft = window.readDraft()
+    positions.set(frame, { x, phase, presentationAtFrameStart: window.__stateful.presentation, draft })
   }
   requestAnimationFrame(move)
 }
@@ -209,7 +210,7 @@ function compareForm(unselected, { box, field, scale, start, end, travel, stripe
 
 const fails = value => value.wrongStripe > 0 || value.misplaced > 0 || value.different > 0 || value.repeated
 
-function checkControls(frames, controls, start) {
+function checkControls(frames, controls, start, afterLoss) {
   const clean = frames.filter(row => row.pageFrame >= start && row.pageFrame <= start + 3)
   if (!controls || new Set(clean.map(row => row.pageFrame)).size !== 4 || clean.some(row => fails(row.value))) {
     return 'Missing clean moving page frames for the fault checks'
@@ -222,7 +223,7 @@ function checkControls(frames, controls, start) {
     replay[clean.findIndex(row => row.pageFrame === controls.frame)] = controls[fault]
     if (replay.filter(fails).length !== 1) return 'Did not catch exactly one ' + fault + ' frame'
   }
-  if (!controls.oldContent || controls.oldContent.stamp !== 0 || !fails(controls.oldContent)) return 'Old content at the right position went undetected'
+  if (afterLoss && (!controls.oldContent || controls.oldContent.stamp !== 0 || !fails(controls.oldContent))) return 'Old content at the right position went undetected'
   try {
     requirePageFrameSpan(clean.map(row => row.pageFrame).filter(frame => frame !== controls.frame), start, start + 3)
     return 'A missing frame passed the coverage check'
@@ -277,7 +278,7 @@ async function compareDisplay(page, recording, config, chrome, driven) {
     context: { ...config, display: true }, createScorer: compareForm,
   })
   const display = inspectRecording(rows, config)
-  const losses = [driven.first.loss.pageFrame, driven.second.loss.pageFrame]
+  const losses = driven.first ? [driven.first.loss.pageFrame, driven.second.loss.pageFrame] : []
   const comparison = compareLossTrace(trace, config.start, config.end, losses, chrome, rows)
   return {
     ...display, ...summary, viewport, directory, box: config.box, travel: config.travel,
@@ -316,7 +317,7 @@ export async function recordLossFrames(page, scale, unselected, drive, screen, e
     requireClearOfClock(config.box, 'Moving form')
     await page.waitForFunction(() => window.lossMotion.positions.size >= 4)
     const driven = await drive()
-    // fixed-wait: the recording must include the page painted after the second loss.
+    // fixed-wait: include the painted page after the last return.
     const end = await pageFrameNow(page)
     const capture = await recorder.stop({ throughPageFrame: end, timeoutMs: 5000 })
     await page.evaluate(() => { window.lossMotion.running = false })
@@ -326,7 +327,7 @@ export async function recordLossFrames(page, scale, unselected, drive, screen, e
     const { rows, summary } = await scoreScreencast(page, capture, { reference, context, createScorer: compareForm })
     const pixels = inspectRecording(rows, context)
     pixels.controls = summary
-    pixels.controlError = checkControls(pixels.frames, summary, config.start)
+    pixels.controlError = checkControls(pixels.frames, summary, config.start, Boolean(driven.first))
     if (recording) pixels.display = await compareDisplay(page, recording, context, rows, driven)
     return { ...driven, pixels }
   } finally {

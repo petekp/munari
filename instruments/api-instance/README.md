@@ -14,6 +14,8 @@ The search case uses a React-declared `type="search"`. It locates Chrome’s cle
 
 ## Visual continuity during GPU loss
 
+Run `npm run probe:api-lifecycle -- --lift-only` to record just the selected form’s lift and return. It checks both engines at 1× and 2× without triggering a loss. Each numbered image includes the field state sampled at the start of that page frame. A visible change still fails even when the original field keeps focus and its selection.
+
 Run `npm run probe:api-lifecycle -- --pixels` on a Mac with hardware WebGPU. It records both crashes at 1× and 2× with each capture engine. Add `--device-loss` to keep Chrome’s compositor alive while destroying the renderer’s WebGPU devices. Three ignores intentional disposal, so this control changes the reported reason for those devices to `unknown`.
 
 The probe compares the focused input before and after selecting “this” to identify the pixels in its highlight. It records a normal lift and return with that selection before triggering either loss. The live input must keep its value, focus and backward selection throughout.

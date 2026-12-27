@@ -79,7 +79,11 @@ function SurfaceHTML({ children, part: partId = DEFAULT_PART, size, resolution, 
   const store = surfaceStoreOf(handle)
   useDeclarePagePresentation(controllerActive, store)
   const [report, setReport] = useState<PartReport>(null)
-  const blocked = usePartSupport(root.reportSupport, partId, live, liveFallback, report)
+  const [preparing, setPreparing] = useState<Promise<void> | null>(null)
+  useLayoutEffect(() => {
+    if (preparing) void preparing.then(() => setPreparing(current => current === preparing ? null : current))
+  }, [preparing])
+  const blocked = usePartSupport(root.reportSupport, partId, live, liveFallback, report ?? (preparing ? 'preparing' : null))
   const [captureRoot,setCaptureRoot] = useState<HTMLElement|null>(null)
   const [liveRoot,setLiveRoot] = useState<HTMLElement|null>(null)
   useLayoutEffect(()=>{const root=markSourceRoot(document.createElement(Tag));root.style.display='block';setCaptureRoot(root)},[Tag])
@@ -170,9 +174,7 @@ function SurfaceHTML({ children, part: partId = DEFAULT_PART, size, resolution, 
       warmClip.current?.apply()
     } else { parkWarmRig(); runtime?.proposeTier(pageDensityKey,null) }
   }
-  const move = () => {
-    const holder = pageRef.current
-    if (!holder || !captureRoot || !liveRoot) return
+  const needsLiveCapture = (element: HTMLElement, warm: boolean) => {
     // Two different moments ask for the live node. The crossing itself takes
     // it unconditionally — the page is releasing, so nothing is left to stand
     // in for it. Ahead of the crossing, while the page is still the one
@@ -180,14 +182,26 @@ function SurfaceHTML({ children, part: partId = DEFAULT_PART, size, resolution, 
     // (`sourceNeedsLiveNode`): standing the real node over the page copy is a
     // substitution, and a substitution the user has no reason to want is one
     // more thing that can be wrong.
-    const warm = store.holdsPage()
-    const captured = store.canBorrowLiveNode() &&
+    return store.canBorrowLiveNode() &&
       ownRuntime !== null &&
-      (!warm || (desired && sourceNeedsLiveNode(liveRoot) && !unsupportedSnapshot(liveRoot)))
+      (!warm || (desired && sourceNeedsLiveNode(element) && !unsupportedSnapshot(element)))
+  }
+  const move = () => {
+    const holder = pageRef.current
+    if (!holder || !captureRoot || !liveRoot) return
+    const warm = store.holdsPage()
+    const captured = needsLiveCapture(liveRoot, warm)
     const relocation = liveRootRelocation(liveRoot, holder, captureRoot, captured)
     // A lost renderer leaves the page empty, so its return never waits.
     const pageShows = captured || warmPlace.current
     if (warm && relocation && pageShows && pressing()) return
+    if (warm && relocation === 'entering') {
+      const pending = ownRuntime?.source.prepareHostPaint?.(liveRoot)
+      if (pending) {
+        setPreparing(pending)
+        return
+      }
+    }
     captureRoot.inert=!captured;body.asPage(captured&&warm)
     if (captured) captureRoot.removeAttribute('aria-hidden')
     else captureRoot.setAttribute('aria-hidden', 'true')

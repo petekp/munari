@@ -73,6 +73,8 @@ export interface DomTextureSource {
    * and `dispose()` takes it down with the host.
    */
   element: HTMLElement
+  /** While pending, keep the live root on the page. The host may still show an older copy. */
+  prepareHostPaint?(root: HTMLElement): Promise<void> | null
   /**
    * Show or hide the host's own pixels, without disturbing layout, hit
    * testing, or capture.

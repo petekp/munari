@@ -2,12 +2,46 @@
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createRasterizedSource, type DomTextureSource, type ElementRasterizer, type ElementSelection, type RasterImage } from '@munari/core'
-import { PAST_THE_GAP_MS, handCranked, installRasterContext } from './captureEngineHarnesses'
+import { HARNESSES, PAST_THE_GAP_MS, handCranked, installRasterContext } from './captureEngineHarnesses'
 
 const QUICK_CAPTURE_MS = 10
 const SLOW_CAPTURE_MS = 400
 const EDIT_WAIT_MS = 200
 const LETTER_WIDTH = 10
+
+it('keeps a visible native host painting while the first selection is being prepared', async () => {
+  const make = HARNESSES.find(([name]) => name === 'html-in-canvas')?.[1]
+  if (!make) throw new Error('Missing native paint harness')
+  const harness = make()
+  harness.install()
+  const field = document.createElement('input')
+  field.value = 'keep this draft'
+  document.body.append(field)
+  const source = harness.engine.createSource('<div></div>', 200, 60)
+  try {
+    await harness.deliver(source)
+    const previous = source.currentPaint()
+    if (!previous) throw new Error('Missing initial page copy')
+    field.focus()
+    field.setSelectionRange(5, 9, 'backward')
+    const pending = source.prepareHostPaint?.(field)
+    expect(pending).toBeInstanceOf(Promise)
+    source.element.append(field)
+    field.focus()
+    field.setSelectionRange(5, 9, 'backward')
+    source.setHostPainted(true)
+    source.repaint()
+    const next = source.nextRead()
+    await harness.deliver(source)
+    expect(source.currentPaint()?.read).toBe(next)
+    await pending
+    expect(source.prepareHostPaint?.(field)).toBeNull()
+  } finally {
+    source.dispose()
+    field.remove()
+    harness.uninstall()
+  }
+})
 
 describe('the selection on a rasterized source', () => {
   let time: ReturnType<typeof handCranked>

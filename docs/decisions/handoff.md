@@ -82,6 +82,8 @@ Every copy strips inline event handlers as each element is cloned, so a handler 
 
 Preparation runs before a handoff, while the page still shows the content. It normally captures a copy, which `snapshot` keeps equal in markup, field values, checked state, scroll and pseudo-class twins. When focus is inside the live node or a selection intersects it, preparation captures the live node instead and leaves an inert clone to hold its layout. The borrowed node shows its capture through the native input rig.
 
+On Three.js, the page keeps the live selection while the source prepares its first selection paint. The source can return a pending promise from `prepareHostPaint` before the move. HTML-in-canvas waits for the selection color reader up to the text capture budget. An already visible host keeps painting during that wait. Deferring its paint would show the previous copy without the live focus ring or highlight.
+
 A `/gpu` exclusive handoff does not borrow. The scene draws the lifting copy for the one frame in which the live node moves into the capture, so a focus ring shows on that frame only through its `[data-focus-visible]` twin (`style.css`). Borrowing at the lift was tried on the native engine and still lost the ring for a frame.
 
 The copy is inert, so only the live node takes focus, input and a place in the accessibility tree. Without that, keyboard focus reached a control on the copy that had no handler.
