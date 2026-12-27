@@ -276,14 +276,27 @@ export function MarbleHandApp() {
     setParked(next)
   }, [])
 
+  const pointerKnown = useMarbleHandPointer({ parked, drive, lastPointer, wakeOverlay })
+
+  // A mouse stays where it is on the screen when the window changes size. A
+  // hand that a finger left keeps its place on the sheet, so turning the
+  // phone cannot leave it off screen.
   useLayoutEffect(() => {
-    // oxlint-disable-next-line lab-scenes/no-window-size -- the catalogue sheet is sized to the window
-    const measure = () => setBox({ width: window.innerWidth, height: window.innerHeight })
+    const measure = () => {
+      // oxlint-disable-next-line lab-scenes/no-window-size -- the catalogue sheet is sized to the window
+      const next = { width: window.innerWidth, height: window.innerHeight }
+      if (!pointerKnown) {
+        for (const point of [drive.current, lastPointer.current]) {
+          point.x *= next.width / box.width
+          point.y *= next.height / box.height
+        }
+        wakeOverlay.current()
+      }
+      setBox(next)
+    }
     window.addEventListener('resize', measure)
     return () => window.removeEventListener('resize', measure)
-  }, [])
-
-  const pointerKnown = useMarbleHandPointer({ parked, drive, lastPointer, wakeOverlay })
+  }, [box, pointerKnown])
 
   const choose = useCallback((id: MarbleHandThemeId) => {
     setSelected(id)

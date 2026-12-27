@@ -36,6 +36,15 @@
   touch-action: pan-y pinch-zoom;
 }
 
+/* A finger that rests on the headline holds the hand there, so the hold
+   selects no word and opens no menu. */
+@media (pointer: coarse) {
+  .mh-sheet {
+    user-select: none;
+    -webkit-touch-callout: none;
+  }
+}
+
 .mh-sheet {
   --mh-ink: #17251f;
   --mh-paper: #f4a9cf;
@@ -209,4 +218,10 @@
   .mh-theme-button { min-height: 52px; }
   .mh-theme-copy { padding: 4px 7px; }
   .mh-theme-preview { min-height: 22px; }
+}
+
+/* Safari leaves a phone held sideways a page of 239 to 290px. Centred there,
+   the headline stood under the theme buttons. */
+@media (max-height: 320px) {
+  .mh-intro { align-self: end; }
 }
