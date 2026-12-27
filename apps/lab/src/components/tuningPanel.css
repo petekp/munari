@@ -15,12 +15,12 @@
 
 .tuning-opener[data-side='left'],
 .tuning-panel[data-side='left'] {
-  left: 16px;
+  left: max(16px, var(--safe-left));
 }
 
 .tuning-opener[data-side='right'],
 .tuning-panel[data-side='right'] {
-  right: 16px;
+  right: max(16px, var(--safe-right));
 }
 
 .tuning-panel {
@@ -51,6 +51,6 @@
     width: auto;
     max-height: max(200px, 100dvh / 3);
     border-width: 1px 0 0;
-    padding-bottom: env(safe-area-inset-bottom);
+    padding-bottom: var(--safe-bottom);
   }
 }

@@ -23,7 +23,7 @@ const SHELL_PARAMS = new Set(['scene', 'capture', 'framed', 'bare'])
 // links, history updates, and frames while keeping default URLs clean.
 export function sceneUrl(
   scene: string,
-  options: { framed?: boolean; bare?: boolean; capture?: CaptureMode } = {},
+  options: { framed?: boolean | 'edge'; bare?: boolean; capture?: CaptureMode } = {},
 ): string {
   const current = new URLSearchParams(window.location.search)
   const query = new URLSearchParams({ scene })
@@ -34,7 +34,7 @@ export function sceneUrl(
   }
   const capture = options.capture ?? CAPTURE_MODE
   if (capture !== 'auto') query.set('capture', capture)
-  if (options.framed) query.set('framed', '')
+  if (options.framed) query.set('framed', options.framed === 'edge' ? 'edge' : '')
   if (options.bare) query.set('bare', '')
   return `/?${query}`
 }

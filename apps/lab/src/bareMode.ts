@@ -26,6 +26,14 @@ export const FRAMED = new URLSearchParams(window.location.search).has('framed')
  *  as the home page's stage. A swipe up or down on it then belongs to that page. */
 export const EMBEDDED = BARE && FRAMED
 
+/** What this window is to the screen's edges, where a notch or a rounded
+ *  corner covers part of it: a whole `page`, a scene `frame` that reaches
+ *  them, or a frame that stands clear of them (null). Safari tells a frame
+ *  the whole screen's insets wherever the frame stands, so the shell says
+ *  which it is with `framed=edge`. app.css turns the answer into insets. */
+export const SCREEN_EDGE: 'page' | 'frame' | null =
+  !FRAMED ? 'page' : new URLSearchParams(window.location.search).get('framed') === 'edge' ? 'frame' : null
+
 /** True when the lab may draw its own chrome — the common spelling at
  *  the call sites, so a reader sees `showChrome && <Panel/>` rather than
  *  a negation to unpick. */

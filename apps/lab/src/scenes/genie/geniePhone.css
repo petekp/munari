@@ -106,7 +106,7 @@
    * between its 5px shade and the dock. */
   .gen-desk,
   .gen-sheet {
-    --cw: min(236px, (100vw - 68px) / 4.25);
+    --cw: min(236px, (100vw - 68px - var(--safe-left) - var(--safe-right)) / 4.25);
     --sh: min(256px, var(--desk-h) - 24px);
     /* The film keeps its shape, 300 by 198 (genieFilm.ts), under a 34px
      * titlebar and inside a 1px border, and is no taller than the others. */

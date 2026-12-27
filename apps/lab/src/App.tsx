@@ -1,6 +1,6 @@
 import { lazy, Suspense, useEffect, useLayoutEffect, useState } from 'react'
 import { captureEngine, getGpuHostStats, paintStats, supportsCapture, useSurfaceBrowserRefusal } from '@petepetrash/munari/gpu'
-import { showChrome, showShell } from './bareMode'
+import { SCREEN_EDGE, showChrome, showShell } from './bareMode'
 import { HomeApp } from './scenes/home/Home'
 import { SceneNav } from './components/SceneNav'
 import { BROWSER_GUIDE, DEMOS, demoFor, type DemoId } from './components/sceneCatalog'
@@ -207,6 +207,12 @@ export default function App() {
     return () => { style.setProperty('--document-background', previous) }
   }, [scene])
 
+  const isShell = showShell && !isSitePage(scene)
+  const drawsToEdge = isShell || demoFor(scene)?.edgeToEdge === true
+  useLayoutEffect(() => {
+    if (SCREEN_EDGE) document.documentElement.dataset.screenEdge = drawsToEdge ? 'frame' : SCREEN_EDGE
+  }, [drawsToEdge])
+
   useEffect(() => {
     document.title = sceneDocumentTitle(scene)
   }, [scene])
@@ -316,7 +322,9 @@ export default function App() {
     return <SceneBoundary key={scene} scene={scene}>{sitePage}</SceneBoundary>
   }
   if (showShell) {
-    const frameSrc = sceneUrl(scene, { framed: true })
+    const demo = demoFor(scene)
+    const reachesEdge = demo?.edgeToEdge === true
+    const frameSrc = sceneUrl(scene, { framed: reachesEdge ? 'edge' : true })
     return (
       <div className="site-shell">
         <a className="site-skip" href="#site-content" onClick={(event) => {
@@ -333,7 +341,7 @@ export default function App() {
           }}
         />
         <main className="site-content" id="site-content" tabIndex={-1}>
-          <DemoFrame key={frameSrc} src={frameSrc} title={`${demoFor(scene)?.title ?? scene} demo`} />
+          <DemoFrame key={frameSrc} src={frameSrc} title={`${demo?.title ?? scene} demo`} edgeToEdge={reachesEdge} />
         </main>
       </div>
     )

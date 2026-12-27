@@ -23,6 +23,8 @@ export interface Demo {
   instruction: string
   /** Replaces `instruction` on a phone, where the header has room for two lines and some demos leave out what the other one names. */
   phoneInstruction?: string
+  /** The demo draws to the sides of a phone held sideways, and keeps its words and controls inside app.css's --safe-* insets. Without it the frame stands clear of the notch. */
+  edgeToEdge?: true
   /** `npm run thumbs` skips this demo, because left alone it shows nothing to capture. Its thumbnail is a frame picked by hand. */
   thumbnailByHand?: true
 }
@@ -32,6 +34,7 @@ export const DEMOS = [
     id: 'genie', title: 'Genie',
     headline: 'A window that can bend',
     instruction: 'Minimize a window, or drag its title toward the dock. Try reversing direction before it arrives.',
+    edgeToEdge: true,
   },
   {
     id: 'flight', title: 'Flight',

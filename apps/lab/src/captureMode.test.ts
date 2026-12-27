@@ -11,6 +11,7 @@ describe('sceneUrl', () => {
   it('preserves scene-specific query parameters when framing the active scene', () => {
     window.history.replaceState(null, '', '/?scene=candidates&candidate=unroll')
     expect(sceneUrl('candidates', { framed: true })).toBe('/?scene=candidates&candidate=unroll&framed=')
+    expect(sceneUrl('candidates', { framed: 'edge' })).toBe('/?scene=candidates&candidate=unroll&framed=edge')
   })
 
   it('drops scene-specific query parameters when navigating to a different scene', () => {
