@@ -16,6 +16,9 @@ const device = asGpu<GPUDevice>({
   queue: asGpu<GPUQueue>({ writeBuffer() {} }),
 })
 
+beforeEach(() => { vi.stubGlobal('document', { timeline: { currentTime: 0 } }) })
+afterEach(() => { vi.unstubAllGlobals() })
+
 type Height = (x: number, y: number) => number
 const dome: Height = (x, y) => 60 * Math.exp(-((x - 120) ** 2 + (y - 120) ** 2) / 2400)
 const fold: Height = (x) => Math.max(0, x - 120) * 0.8
@@ -28,7 +31,7 @@ function bend(geometry: GpuGeometry, height: Height) {
     geometry.positions[i * 3 + 2] = height(x, y)
   }
   geometry.updatePositions()
-  fillPlaneNormals(geometry, SLOT)
+  fillPlaneNormals(geometry, SLOT, false)
 }
 
 const uneven = (count: number) => Array.from({ length: count }, (_, i) => ((i + 1) / (count + 1)) ** 1.4)
@@ -195,10 +198,7 @@ describe('updateJoinedCells', () => {
     vi.stubGlobal('requestIdleCallback', (run: (idle: { timeRemaining(): number }) => void) => setTimeout(() => { run({ timeRemaining: () => idleMs }) }, 0))
     idleMs = 50
   })
-  afterEach(() => {
-    vi.unstubAllGlobals()
-    vi.useRealTimers()
-  })
+  afterEach(() => { vi.useRealTimers() })
 
   function atRest(height: Height = dome, columns = 100, rows = 90) {
     const { geometry } = bentPlane(height, columns, rows)

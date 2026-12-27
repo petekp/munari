@@ -362,6 +362,7 @@ export function createSurfaceRuntime<T>(id: string, inputs: SurfaceRenderInputs<
         if (source) {
           surface.askRead = source.nextRead()
           surface.gpu.samplesPending = null
+          surface.gpu.normalsPendingSinceMs = null
           source.repaint({ immediate: true })
         }
       }

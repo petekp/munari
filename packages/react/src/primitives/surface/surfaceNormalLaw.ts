@@ -73,6 +73,10 @@ export function planeColumns(uvs: ArrayLike<number>): number {
 export interface PlaneNormals {
   /** Per vertex: the unit normal in the plane's own frame, then its smoothness, 1 on a curve and 0 at a crease. */
   readonly values: Float32Array<ArrayBuffer>
+  /** How many parts `updatePart` splits an update into: each row, each column, then each row's directions. */
+  readonly parts: number
+  /** Does one part of an update. `values` are whole once every part from 0 up has run on the same positions. */
+  updatePart(part: number, positions: ArrayLike<number>, scale?: readonly [number, number, number]): void
   /** Reads the directions of `positions` after each axis is multiplied by `scale`. */
   update(positions: ArrayLike<number>, scale?: readonly [number, number, number]): void
 }
@@ -301,9 +305,9 @@ function settleCorners(values: Float32Array, columns: number, rows: number): voi
   }
 }
 
-/** Writes the direction each pair of tangents faces, and a crease where they leave none. */
-function writeDirections(values: Float32Array, across: Float32Array, down: Float32Array): void {
-  for (let i = 0; i * 3 < across.length; i++) {
+/** Writes the direction each pair of tangents faces for vertices `first` to `end`, and a crease where they leave none. */
+function writeDirections(values: Float32Array, across: Float32Array, down: Float32Array, first: number, end: number): void {
+  for (let i = first; i < end; i++) {
     const ax = across[i * 3] ?? 0
     const ay = across[i * 3 + 1] ?? 0
     const az = across[i * 3 + 2] ?? 0
@@ -327,15 +331,24 @@ export function createPlaneNormals(columns: number, rows: number): PlaneNormals 
   const values = new Float32Array(columns * rows * 4)
   const across = new Float32Array(columns * rows * 3)
   const down = new Float32Array(columns * rows * 3)
+  const parts = rows + columns + rows
+  const updatePart = (part: number, positions: ArrayLike<number>, scale: readonly [number, number, number] = UNSCALED) => {
+    const line = lineOf(Math.max(columns, rows))
+    if (part === 0) values.fill(1)
+    if (part < rows) follow(line, positions, part * columns, 1, columns, across, values, scale)
+    else if (part < rows + columns) follow(line, positions, part - rows, columns, rows, down, values, scale)
+    else {
+      const first = (part - rows - columns) * columns
+      writeDirections(values, across, down, first, first + columns)
+    }
+    if (part === parts - 1) settleCorners(values, columns, rows)
+  }
   return {
     values,
-    update(positions, scale = UNSCALED) {
-      const line = lineOf(Math.max(columns, rows))
-      values.fill(1)
-      for (let row = 0; row < rows; row++) follow(line, positions, row * columns, 1, columns, across, values, scale)
-      for (let column = 0; column < columns; column++) follow(line, positions, column, columns, rows, down, values, scale)
-      writeDirections(values, across, down)
-      settleCorners(values, columns, rows)
+    parts,
+    updatePart,
+    update(positions, scale) {
+      for (let part = 0; part < parts; part++) updatePart(part, positions, scale)
     },
   }
 }

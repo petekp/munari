@@ -100,7 +100,9 @@ When a lift starts, the store asks each part's source for an immediate capture. 
 
 On `/gpu` the same bound ends the wait for the Surface's shadow module and for the textures its draw samples (#95). After it, the scene draws without the shadow, or with the slot's placeholder, until they arrive. The material's compile, the pad draw (#97), the store upload and part readiness have no bound, because without them the scene would draw nothing or the wrong content.
 
-`crossing.test.ts` and `captureEngines.test.ts` check this.
+A finish on a bent plane on `/gpu` reads a direction at each vertex, and the lift waits until every one is worked out. The work takes several frames, because the page still shows the Surface (#79). A Surface with `exclusive={false}` has no page copy, so it appears once they are done. This wait has its own 500 ms, counted from the first drawn frame that lacks a direction, because the shader's compile can use up the other wait. A plane that is resized or bent on every frame starts over each time. When the wait ends, its first draw in the scene works out the rest in one go. One such Surface lifts per frame.
+
+`crossing.test.ts`, `captureEngines.test.ts` and `surfaceNormalsLift.test.tsx` check this.
 
 <a id="68"></a>
 

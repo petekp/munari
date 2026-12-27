@@ -21,7 +21,7 @@ const signalClose = '          </Surface>\n        </div>\n        <div classNam
 const liftCoverReveal = "import { SurfaceReveal as LiftCoverReveal } from '@petepetrash/munari/gpu'\n"
 const glassTitle = '              <strong>Glass Refract</strong>\n'
 const glassFrame = '    const off = glassOffsetRef.current\n'
-const warmedLine = '    const warmed = readinessSettled(surface.readiness) && (mat ? mat.isReady() && besideReady(surface, mat, tex) : true) && tex.uploaded() && shadowReady && samplesShown\n'
+const warmedLine = '  const warmed = readinessSettled(surface.readiness) && (mat ? mat.isReady() && besideReady(surface, mat, tex) : true) && tex.uploaded() && shadowReady && samplesShown\n'
 const offCanvasCull ='  return !(surface.pageHeld && landingPageBox(pageRect, viewport))\n'
 const liftCoverLateHook = "import { useEffect as useLiftCoverEffect, useState as useLiftCoverState } from 'react'\n" +
   'function useLiftCoverLate(ms: number) {\n' +
@@ -107,7 +107,7 @@ export const sourcePatches = [
       {
         marker: warmedLine,
         replacement: warmedLine.replace('const warmed =', 'const liftCoverWarmed =') +
-          '    const warmed = !(globalThis as any).__liftCoverStall?.(surface.id, mat, liftCoverWarmed) && liftCoverWarmed\n',
+          '  const warmed = !(globalThis as any).__liftCoverStall?.(surface.id, mat, liftCoverWarmed) && liftCoverWarmed\n',
         when: ({ fault }) => Boolean(faults[fault]?.stall || faults[fault]?.hold?.offscreen),
       },
       {

@@ -52,6 +52,8 @@ export interface SurfaceFrame {
   readonly elapsedMs: number
   /** `performance.now()` when the frame began; waits that bound a latency are timed on it. */
   readonly nowMs: number
+  /** Whether the app stepped this frame by hand (`frameloop="manual"`), so many can run inside one browser frame. */
+  readonly stepped?: boolean
   readonly viewport: ViewportState
   readonly items: FrameDrawItems
   /** The Surfaces whose cards drew color in this submission, in the order they drew. */

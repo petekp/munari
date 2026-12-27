@@ -185,7 +185,7 @@ export function SurfaceCanvas({
       const canvasMoved = syncViewport(true)
       internal?.beginRenderFrame(now)
       try {
-        scroll.redrawOnMove = loadedEngine.drawSurfaceFrame(host, renderer, dtMs, now, frameTail, canvasMoved, syncHover)
+        scroll.redrawOnMove = loadedEngine.drawSurfaceFrame(host, renderer, dtMs, now, frameTail, canvasMoved, syncHover, explicitDtMs !== undefined)
         host.renderCount += 1
         syncHover()
       } finally {

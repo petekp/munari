@@ -33,7 +33,8 @@ import { landingAfterPress } from '../primitives/surface/surfaceContentPress'
 import type { SurfaceRuntime } from './surfaceRuntimeTypes'
 import type { SurfaceMaterialPresentation } from './surfaceMaterialSlot'
 import { joinCellsAtRest } from './cellsAtRest'
-import { fillPlaneAttributes } from './planeAttributes'
+import { timeMeshWork } from './meshWork'
+import { fillNormals, normalsReady } from './surfaceNormals'
 import { extraAttributesFit } from './surfacePlane'
 import { previousMeshesFor } from './previousMesh'
 import type { HostInternal, SurfaceFrame, ViewportState } from './host'
@@ -140,8 +141,10 @@ function updateSurfacePose<TUniforms>(
     deform: (place) => {
       surface.gpu.planeShape.place = place
       const { renderer } = surface.inputs.host
-      tick.engine.deformGpuGeometry(geo, size, place, () => {
-        if (renderer) previousMeshesFor(renderer).beforeWrite(surface.id)
+      timeMeshWork(() => {
+        tick.engine.deformGpuGeometry(geo, size, place, () => {
+          if (renderer) previousMeshesFor(renderer).beforeWrite(surface.id)
+        })
       })
     },
     setExtraAttribute: (slot, data) => {
@@ -227,7 +230,7 @@ function appendSurfaceDraw<T>(
   const crossing = surface.crossing
   const ready = readinessSettled(surface.readiness)
   const { pose: poseToDraw, pageRect: placedRect } = updateSurfacePose(tick, geo, mat, crossing)
-  fillPlaneAttributes(geo, mat.extraAttributes)
+  fillNormals(surface, geo, mat, frame)
   refuseUnsetAttributes(tick, geo, materialSlot)
   const pageRect = pageCopyRect(surface, placedRect)
   const shown = materialSlot.shown
@@ -352,20 +355,24 @@ function firstDrawWithheld<T>(surface: SurfaceTick<T>['surface']): boolean {
   return surface.landingWait.held || surface.props.member?.deciding() !== undefined
 }
 
-// A Surface drawn nowhere in the scene has no material or shadow to wait on.
+// A Surface drawn nowhere in the scene has no material, shadow or directions to wait on.
+function stepLift<T>(surface: SurfaceRuntime<T>, mat: GpuMaterial | null, tex: GpuSurfaceTexture, nowMs: number): CrossingState {
+  const { crossing } = surface
+  const waitOver = captureWaitOver(crossing, nowMs)
+  const shadowReady = !mat || !surface.props.shadow || Boolean(surface.gpu.shadow?.isReady()) || waitOver
+  // A draw that binds a placeholder for a texture it samples shows less than the page does (decisions.md #95).
+  const samplesShown = !mat || surface.gpu.samplesPending === false || waitOver
+  const warmed = readinessSettled(surface.readiness) && (mat ? mat.isReady() && besideReady(surface, mat, tex) : true) && tex.uploaded() && shadowReady && samplesShown
+  const contentCurrent = waitOver || tex.uploadedRead() >= surface.askRead
+  const presented = warmed && contentCurrent && normalsReady(surface, mat, nowMs)
+  return crossingFrame(crossing, { presented: presented ? 1 : 0, required: 1, contentCurrent }, nowMs)
+}
+
 function stepCrossingAtFrameStart<T>(tick: SurfaceTick<T>, mat: GpuMaterial | null, tex: GpuSurfaceTexture): CrossingState {
   const { surface } = tick
   const crossing = surface.crossing
   const { nowMs } = tick.frame
-  if (crossing.phase === 'lifting') {
-    const waitOver = captureWaitOver(crossing, nowMs)
-    const shadowReady = !mat || !surface.props.shadow || Boolean(surface.gpu.shadow?.isReady()) || waitOver
-    // A draw that binds a placeholder for a texture it samples shows less than the page does (decisions.md #95).
-    const samplesShown = !mat || surface.gpu.samplesPending === false || waitOver
-    const warmed = readinessSettled(surface.readiness) && (mat ? mat.isReady() && besideReady(surface, mat, tex) : true) && tex.uploaded() && shadowReady && samplesShown
-    const contentCurrent = waitOver || tex.uploadedRead() >= surface.askRead
-    return crossingFrame(crossing, { presented: warmed ? 1 : 0, required: 1, contentCurrent }, nowMs)
-  }
+  if (crossing.phase === 'lifting') return stepLift(surface, mat, tex, nowMs)
   if (crossing.phase === 'gl' && firstDrawWithheld(surface)) return crossing
   if (crossing.phase === 'gl' || crossing.phase === 'landing') {
     const next = crossingFrame(crossing, { presented: 1, required: 1, contentCurrent: true }, nowMs)

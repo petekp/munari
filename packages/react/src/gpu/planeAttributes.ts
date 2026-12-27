@@ -15,10 +15,16 @@ export async function loadPlaneNormals(): Promise<void> {
   planeNormals = await import('./planeNormals')
 }
 
-/** Fills each of `attributes` that the plane supplies, as slot `location - 2`. */
-export function fillPlaneAttributes(geometry: GpuGeometry, attributes: readonly ExtraAttribute[] | undefined): void {
+/** Fills each of `attributes` that the plane supplies, as slot `location - 2`, over several frames when `inSlices`. */
+export function fillPlaneAttributes(geometry: GpuGeometry, attributes: readonly ExtraAttribute[] | undefined, inSlices: boolean): void {
   if (!attributes) return
   for (const { location, source } of attributes) {
-    if (source === 'plane') planeNormals?.fillPlaneNormals(geometry, location - 2)
+    if (source === 'plane') planeNormals?.fillPlaneNormals(geometry, location - 2, inSlices)
   }
+}
+
+/** Whether every one of `attributes` that the plane supplies matches its present shape. */
+export function planeAttributesWhole(geometry: GpuGeometry, attributes: readonly ExtraAttribute[] | undefined): boolean {
+  const readsPlane = attributes?.some(({ source }) => source === 'plane') ?? false
+  return !readsPlane || !planeNormals || planeNormals.hasPlaneNormals(geometry)
 }

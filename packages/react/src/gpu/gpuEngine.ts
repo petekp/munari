@@ -162,13 +162,13 @@ export function tickSurfaces(frame: SurfaceFrame, surfaces: readonly RegisteredS
 
 export function drawSurfaceFrame(
   host: GpuHost, renderer: GpuRenderer, dtMs: number, nowMs: number, frameTail: Float32Array<ArrayBuffer>,
-  canvasMoved = false, onSettled = () => {},
+  canvasMoved = false, onSettled = () => {}, stepped = false,
 ): boolean {
   const internal = hostInternals.get(host)
   const drawOrder = surfaceDrawOrderFor(renderer)
   const previousMeshes = previousMeshesFor(renderer)
   const frame: SurfaceFrame = {
-    dtMs, elapsedMs: host.elapsedMs, nowMs, viewport: host.viewport, items: [], surfaceDrawOrder: drawOrder.begin(), drewColor: new Set(), usesViewport: false, usesKeyLight: false,
+    dtMs, elapsedMs: host.elapsedMs, nowMs, stepped, viewport: host.viewport, items: [], surfaceDrawOrder: drawOrder.begin(), drewColor: new Set(), usesViewport: false, usesKeyLight: false,
   }
   if (internal) {
     const surfaces = [...internal.surfaces.values()]

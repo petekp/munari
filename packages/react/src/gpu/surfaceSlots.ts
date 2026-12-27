@@ -8,11 +8,12 @@ import { panelOf } from './gpuGeometry'
 import type { SurfaceProps } from './surfaceDom'
 import type { FinishModule, ShadowModule } from './surfaceModuleLoaders'
 import type { PlaneGeometryParameters, SurfaceGpuState } from './surfaceResources'
+import { timeMeshWork } from './meshWork'
 import { reshapePlane } from './surfacePlane'
 import type { SurfaceRuntime } from './surfaceRuntimeTypes'
 import { materialRefusal } from './surfaceStatus'
 import type { SurfaceMaterialPresentation } from './surfaceMaterialSlot'
-import type { GpuMaterial, GpuMaterialFactory, GpuRenderer, GpuSurfaceTexture } from './webgpu'
+import type { GpuGeometry, GpuMaterial, GpuMaterialFactory, GpuRenderer, GpuSurfaceTexture } from './webgpu'
 import { syncEdgeLight } from './surfaceEdgeLight'
 import type { SurfacePad } from './surfacePadDraw'
 import { repad } from './surfacePadHold'
@@ -70,9 +71,8 @@ function prepareSurfaceSlots<T>(start: SurfaceSlotStart<T>, renderer: GpuRendere
     surface.reconcileWorkClaim()
   }
   state.tex = engine.createGpuSurfaceTexture(renderer)
-  state.geo = engine.createPlaneGeometry(renderer.device, ...geometry)
+  state.geo = buildPlane(engine, renderer, surface, geometry)
   state.geometryParameters = geometry
-  reshapePlane(state.geo, props.size, state.planeShape)
   const selectsMaterial = !state.materialSlot && props.drawInScene
   if (selectsMaterial) updateSurfaceMaterial({ engine, host, state }, props, surface.materialChanged)
   if (!state.shadow && props.shadow && props.shadowMod && props.drawInScene) {
@@ -242,6 +242,15 @@ function surfacePlane<T>(surface: SurfaceRuntime<T>): PlaneGeometryParameters {
   return [size[0], size[1], segments[0], segments[1], Math.max(bleed[0], padX), Math.max(bleed[1], padY)]
 }
 
+/** Builds a plane in the shape the scene last gave the Surface. */
+function buildPlane<T>(engine: GpuEngine, renderer: GpuRenderer, surface: SurfaceRuntime<T>, parameters: PlaneGeometryParameters): GpuGeometry {
+  return timeMeshWork(() => {
+    const geometry = engine.createPlaneGeometry(renderer.device, ...parameters)
+    reshapePlane(geometry, surface.props.size, surface.gpu.planeShape)
+    return geometry
+  })
+}
+
 /** The CSS px of pad around the box in the paint `tex` holds; none before its first upload. */
 function uploadedPad(tex: GpuSurfaceTexture | null, size: readonly [number, number]): readonly [number, number] {
   if (!tex?.uploaded()) return [0, 0]
@@ -313,9 +322,8 @@ export function updateSurfaceGeometry<TUniforms>(surface: SurfaceRuntime<TUnifor
   if (!engine || !renderer || !previous) return
   const next = surfacePlane(surface)
   if (state.geometryParameters?.every((value, i) => value === next[i])) return
-  state.geo = engine.createPlaneGeometry(renderer.device, ...next)
+  state.geo = buildPlane(engine, renderer, surface, next)
   state.geometryParameters = next
-  reshapePlane(state.geo, surface.props.size, state.planeShape)
   state.shadow?.prewarmDeformed(state.materialSlot?.material ?? null, state.geo)
   previous.dispose()
   host.invalidate()

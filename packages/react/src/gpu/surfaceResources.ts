@@ -52,6 +52,8 @@ export interface SurfaceGpuState<TUniforms> {
   padShrink: { readonly pad: number; readonly read: number } | null
   /** Whether this lift's last draw bound a placeholder for a texture it samples; null before its first draw. */
   samplesPending: boolean | null
+  /** Since when each frame has found the plane without its directions, on the host's frame clock; null once one finds them. */
+  normalsPendingSinceMs: number | null
   shadow: GpuSurfaceShadowHandle | null
   /** The root's CSS shadow captured apart from its outline (`fadeCssShadow`, decisions.md #103). */
   shadowApart: ShadowApart | null
@@ -119,6 +121,7 @@ export function createSurfaceGpuState<TUniforms>(): SurfaceGpuState<TUniforms> {
     padCapture: null,
     padShrink: null,
     samplesPending: null,
+    normalsPendingSinceMs: null,
     shadow: null,
     shadowApart: null,
     cssShadowFading: false,
