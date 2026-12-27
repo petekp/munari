@@ -7,7 +7,7 @@
 //   and exposed at runtime via `onFrame({ setExtraAttribute(slot, data) })` where `slot`
 //   is `location - 2`.
 // - `@group(0)` (`surfaceLayout`): `{ frame: SurfaceFrameUniforms, samp, tex }`.
-//   `SurfaceFrameUniforms` (`304 B`) exposes `mvp`, `modelWorld`, `size`, `viewport`,
+//   `SurfaceFrameUniforms` exposes `mvp`, `modelWorld`, `size`, `viewport`,
 //   `radii`, `camera` (`[cameraZ, dpr, timeSec, dtSec]`), `keyPos`, `keySize`, `rimDir`,
 //   `uvRect`, `_r1` (x: deformed, y: the capture carries its rounded corners, zw: the box's
 //   share of the texture), `paintOrigin` (xy: where the box starts in the texture, past the

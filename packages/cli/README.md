@@ -23,7 +23,7 @@ It needs Node 22.18 or later. [SKILL.md](SKILL.md) shows how to write a material
 - `munari add <names...> [--dir <path>] [--no-source]` copies presets into your project. `--no-source` copies only the compiled file.
 - `munari compile [files...]` compiles `*.material.ts` files.
 - `munari check [files...] [--deep]` fails when a compiled file is missing, was edited by hand, or does not match its source and compiler version. `--deep` compiles again and compares the result.
-- `munari info [--json]` shows the CLI version, your configured paths and the state of each local material.
+- `munari info [--json]` shows the CLI version, your configured paths and the state of each local material. `frameUniforms` gives the frame size in bytes, field order and types. For a field of type `struct`, look up its members in `structFields`.
 
 Without file names, `compile` and `check` search the current folder and its
 subfolders for `*.material.ts`. The search skips `node_modules` and, in a Git

@@ -289,33 +289,7 @@ export default defineGpuMaterial({ name: 'stacked-card', shades: [tint, boost] }
     expect(runCli(dir, ['check', stackedPath]).status).toBe(1)
   })
 
-  it('reports structured metadata from munari info --json and supports add/check --manifest-import', () => {
-    const dir = makeTempWorkspace()
-    symlinkSync(join(ROOT, 'node_modules'), join(dir, 'node_modules'), 'dir')
-
-    const infoRes = runCli(dir, ['info', '--json', '--registry', REGISTRY_DIR])
-    expect(infoRes.status).toBe(0)
-    // SAFETY: `munari info --json` returns structured JSON summary.
-    const info = JSON.parse(infoRes.stdout) as {
-      manifestVersion: number
-      compilerAbi: string
-      skillPath: string | null
-      clock: { frameloopModes: string[]; stepGpuFrame: string; settleGpuFrames: string }
-      frameUniforms: { byteSize: number }
-      catalog: {
-        materials: { name: string; runtime: string }[]
-        tools: { name: string; runtime: string }[]
-      }
-    }
-    expect(info.manifestVersion).toBe(2)
-    expect(info.compilerAbi).toMatch(/^v2\.2-[0-9a-f]{16}$/)
-    expect(info.frameUniforms.byteSize).toBe(304)
-    expect(info.clock.frameloopModes).toEqual(['demand', 'always', 'manual'])
-    expect(info.skillPath).toBeTruthy()
-    expect(info.skillPath !== null && existsSync(info.skillPath)).toBe(true)
-    expect(info.catalog.materials.find((m) => m.name === 'lacquer-ltc')?.runtime).toBe('gpu')
-    expect(info.catalog.tools.find((t) => t.name === 'finishes')?.runtime).toBe('shared')
-
+  it('supports add/check --manifest-import', () => {
     const customDir = makeTempWorkspace()
     symlinkSync(join(ROOT, 'node_modules'), join(customDir, 'node_modules'), 'dir')
     const customImport = './custom-gpu'

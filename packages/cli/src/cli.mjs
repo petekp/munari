@@ -283,7 +283,18 @@ async function runCheck(args) {
   if (checked.some((c) => !c.ok)) process.exitCode = 1
 }
 
-function runInfo(args) {
+function fieldTypes(struct) {
+  return Object.fromEntries(Object.entries(struct.propTypes).map(([name, field]) => [name, field.type]))
+}
+
+async function runInfo(args) {
+  const author = import.meta.resolve('@petepetrash/munari-cli/author')
+  if (author.endsWith('.ts')) await import('./preload.mjs')
+  const { SurfaceFrameUniforms } = await import(author)
+  const { sizeOf } = await import('typegpu/data')
+  const byteSize = sizeOf(SurfaceFrameUniforms)
+  const types = fieldTypes(SurfaceFrameUniforms)
+  const structs = Object.entries(SurfaceFrameUniforms.propTypes).filter(([, field]) => field.type === 'struct')
   const cwd = process.cwd()
   const cfg = loadConfig(cwd)
   const { flags } = parseFlags(args)
@@ -312,29 +323,15 @@ function runInfo(args) {
       settleGpuFrames: 'settleGpuFrames(canvasId, { dtMs, maxSteps }) -> settles until workClaims === 0',
     },
     frameUniforms: {
-      byteSize: 304,
-      fields: ['mvp', 'modelWorld', 'size', 'viewport', 'radii', 'camera', 'keyPos', 'keySize', 'rimDir', 'uvRect', '_r1', 'paintOrigin', 'keyColor', 'rimColor'],
-      fieldTypes: {
-        mvp: 'mat4x4f',
-        modelWorld: 'mat4x4f',
-        size: 'vec2f',
-        viewport: 'vec2f',
-        radii: 'vec4f',
-        camera: 'vec4f',
-        keyPos: 'vec4f',
-        keySize: 'vec4f',
-        rimDir: 'vec4f',
-        uvRect: 'vec4f',
-        _r1: 'vec4f',
-        paintOrigin: 'vec4f',
-        keyColor: 'vec4f',
-        rimColor: 'vec4f',
-      },
+      byteSize,
+      fields: Object.keys(types),
+      fieldTypes: types,
+      structFields: Object.fromEntries(structs.map(([name, field]) => [name, fieldTypes(field)])),
       cameraLayout: ['cameraZ', 'dpr', 'timeSec', 'dtSec'],
       radiiOrder: ['topLeft', 'topRight', 'bottomRight', 'bottomLeft'],
     },
     bindGroups: {
-      group0: 'SurfaceFrameUniforms (304B dynamic) + DOM sampler + DOM texture',
+      group0: `SurfaceFrameUniforms (${byteSize}B dynamic) + DOM sampler + DOM texture`,
       group1: 'Custom uniform struct + optional static textures (e.g. ltc1/ltc2)',
       group2: 'Backdrop sampler + texture when needsBackdrop is true',
     },
@@ -388,7 +385,7 @@ export async function runCli(argv) {
     return
   }
   if (command === 'info') {
-    runInfo(rest)
+    await runInfo(rest)
     return
   }
   throw new Error(`Unknown command "${command}". Run \`munari --help\`.`)
