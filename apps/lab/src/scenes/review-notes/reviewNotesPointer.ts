@@ -13,7 +13,12 @@ export function focusFrame() {
   if (!document.hasFocus()) window.focus()
 }
 
-/** Turns the wheel with a drag across the stage; a quick let-go leaves it coasting. */
+/** A hand still for this long before it lets go has stopped, and throws nothing.
+ *  A 60 Hz screen reports a moving hand every 17 ms. */
+const STOPPED_MS = 50
+
+/** Turns the wheel with a drag across the stage, so what was pressed stays under
+ *  the hand; a quick let-go leaves it coasting. */
 export function startWheelTurn(event: PointerEvent, board: Board, drags: Set<FollowedPress>) {
   const spin = board.spin
   // One hand turns the wheel at a time; a second finger does not start another turn.
@@ -21,10 +26,11 @@ export function startWheelTurn(event: PointerEvent, board: Board, drags: Set<Fol
   spin.target = null
   spin.dragging = true
   spin.velocity = 0
+  const turnPerPx = board.turnPerPxAt?.(event.clientX, event.clientY) ?? 0
   let lastX = event.clientX, lastT = event.timeStamp
   const press = followPress(event, {
     move(e) {
-      const d = (e.clientX - lastX) * 0.0065
+      const d = (e.clientX - lastX) * turnPerPx
       spin.angle += d
       const dt = Math.max(1, e.timeStamp - lastT) / 1000
       spin.velocity = spin.velocity * 0.6 + (d / dt) * 0.4
@@ -36,7 +42,7 @@ export function startWheelTurn(event: PointerEvent, board: Board, drags: Set<Fol
       drags.delete(press)
       spin.dragging = false
       // A cancelled turn, or a hand that stopped before letting go, leaves the wheel still.
-      if (!release || release.timeStamp - lastT > 90) spin.velocity = 0
+      if (!release || release.timeStamp - lastT > STOPPED_MS) spin.velocity = 0
       board.wake?.()
     },
   })

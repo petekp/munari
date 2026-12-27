@@ -156,6 +156,15 @@ const _ray = new THREE.Raycaster()
 const _ndc = new THREE.Vector2()
 const _inverse = new THREE.Matrix4()
 
+const widest = BODY.points.reduce((a, b) => (b.x > a.x ? b : a))
+/** The middle of the body's widest ring as it faces the viewer, in the stand's frame. */
+const BELLY = new THREE.Vector3(0, widest.y, widest.x).multiplyScalar(TEAPOT_SCALE)
+/** The neck, in the stand's frame. Nearer the axis, on the lid, a few px of a
+ *  drag would turn the pot right round. */
+const MIN_GRAB_RADIUS = BODY.points[BODY.points.length - 1].x * TEAPOT_SCALE
+/** Radians; small enough that a ring's front moves straight sideways. */
+const SMALL_TURN = 0.001
+
 /** Space kept between the stand, swept through a full turn, and the stage's edge, in CSS px. */
 const STAGE_MARGIN = 24
 /** The stand shrinks no further than this, so a note's 12.5 px text on the
@@ -308,6 +317,24 @@ export function BodyFinder({ board, noteWidth, noteHeight }: { board: Board; not
     board.frontAt = () => board.body ? free({ theta: -board.spin.angle, s: BODY.length / 2 }) : null
     return () => { board.hitAt = null; board.frontAt = null }
   }, [board, camera, size, noteWidth, noteHeight])
+  useEffect(() => {
+    const ringFrontX = (stand: THREE.Object3D, y: number, radius: number, turn: number) =>
+      new THREE.Vector3(Math.sin(turn) * radius, y, Math.cos(turn) * radius).applyMatrix4(stand.matrixWorld).project(camera).x
+    board.turnPerPxAt = (clientX, clientY) => {
+      const { turntable } = board
+      const stand = turntable?.parent
+      if (!turntable || !stand) return 0
+      const c = canvas.getBoundingClientRect()
+      _ndc.set(((clientX - c.left) / c.width) * 2 - 1, 1 - ((clientY - c.top) / c.height) * 2)
+      _ray.setFromCamera(_ndc, camera)
+      const hit = _ray.intersectObjects(turntable.children, false)[0]
+      const at = hit ? stand.worldToLocal(hit.point.clone()) : BELLY
+      const radius = Math.max(MIN_GRAB_RADIUS, Math.hypot(at.x, at.z))
+      const px = (ringFrontX(stand, at.y, radius, SMALL_TURN) - ringFrontX(stand, at.y, radius, 0)) / 2 * c.width
+      return SMALL_TURN / px
+    }
+    return () => { board.turnPerPxAt = null }
+  }, [board, camera, canvas])
   useFrame(() => {
     const held = [...board.notes.values()].some(note => note.phase === 'held')
     board.hit = held ? board.hitAt?.(board.pointer.x, board.pointer.y) ?? null : null

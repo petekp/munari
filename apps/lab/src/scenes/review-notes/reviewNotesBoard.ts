@@ -58,6 +58,10 @@ export interface Board {
   hitAt: ((x: number, y: number) => BodyAnchor | null) | null
   /** The free body spot nearest the middle of the side facing the viewer. Null until the teapot mounts. */
   frontAt: (() => BodyAnchor | null) | null
+  /** The turn, in radians, that moves what stands at client point (x, y) one px
+   *  sideways as it faces the viewer. Beside the teapot it is the belly's. Null
+   *  until the teapot mounts. */
+  turnPerPxAt: ((x: number, y: number) => number) | null
   turntable: THREE.Object3D | null
   hitTargets: THREE.Object3D[]
   /** The glaze the spout and handle hide, where no note may lie. Empty until the teapot mounts. */
@@ -80,6 +84,7 @@ export function createBoard(): Board {
     hit: null,
     hitAt: null,
     frontAt: null,
+    turnPerPxAt: null,
     turntable: null,
     hitTargets: [],
     fittings: [],

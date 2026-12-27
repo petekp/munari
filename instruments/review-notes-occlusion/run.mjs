@@ -100,7 +100,9 @@ async function run(engine) {
         if (delta > 180) delta -= 360
         if (delta < -180) delta += 360
         if (delta === 0) return now
-        const dx = -(delta * Math.PI / 180) / 0.0065
+        const turnPerPx = await page.evaluate(({ x, y }) => window.__reviewNotes.turnPerPxAt(x, y), stage)
+        // A turn too long for the page takes another round of this loop.
+        const dx = Math.max(10 - stage.x, Math.min(1270 - stage.x, -(delta * Math.PI / 180) / turnPerPx))
         await page.mouse.move(stage.x, stage.y)
         await page.mouse.down()
         await page.mouse.move(stage.x + dx, stage.y, { steps: Math.max(2, Math.ceil(Math.abs(dx) / 10)) })
