@@ -47,10 +47,6 @@
     "count": 1,
     "reason": "another branch is changing this scene"
   },
-  "apps/lab/src/scenes/postcard/PostcardMesh.tsx": {
-    "count": 1,
-    "reason": "a press sets the card’s press look, and its tilt follows the pointer with or without a press"
-  },
   "apps/lab/src/scenes/tear-planner/tearPlannerGesture.ts": {
     "count": 2,
     "reason": "ends the press itself at the next move with no button held"

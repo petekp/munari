@@ -22,6 +22,9 @@
 .postcard-hero-row .postcard-btn { width: 170px; max-width: 55%; }
 .postcard-note { min-height: 3em; margin: var(--m-s3) 0 0; color: var(--m-ink); }
 
+/* A sideways brush bends the card. An upright swipe still scrolls the page, because the card is nearly as wide as a phone.
+ * The viewport takes the touches that miss a curled corner. */
+.postcard-hero-viewport, .postcard-card { touch-action: pan-y pinch-zoom; }
 .postcard-card { position: relative; box-sizing: border-box; width: 420px; height: 270px; display: grid; grid-template-columns: 1.15fr 1fr; gap: 18px; padding: 22px; background: var(--paper); color: var(--ground); color-scheme: light; font-family: var(--body); border: 8px solid var(--paper); border-image: repeating-linear-gradient(45deg, var(--coral) 0 12px, var(--paper) 12px 24px, var(--sky) 24px 36px) 8; }
 .postcard-msg h3 { margin: 0; font-family: var(--display); font-style: italic; font-size: 36px; font-weight: 700; line-height: 1.2; color: var(--ground); }
 .postcard-msg p { margin: 0; font-size: 15px; line-height: 1.4; color: #4c4c4d; }

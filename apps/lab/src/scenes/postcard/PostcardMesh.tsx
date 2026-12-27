@@ -4,7 +4,7 @@
 import { useEffect, useMemo, useRef } from 'react'
 import { useFrame, useThree } from '@react-three/fiber'
 import * as THREE from 'three'
-import { deformSurfaceGeometry, Surface, useSurfaceBeforeRender, type SurfaceHandle, useCanvasFrame } from '@petepetrash/munari'
+import { deformSurfaceGeometry, followPress, type FollowedPress, Surface, useSurfaceBeforeRender, type SurfaceHandle, useCanvasFrame } from '@petepetrash/munari'
 import { cameraDistance, readSurfaceFrameState } from '@petepetrash/munari/advanced'
 import type { HolderRef, LandRef } from './PostcardForm'
 import { PAPER_WIDTH as HERO_W, PAPER_HEIGHT as HERO_H, PAPER_COLUMNS, PAPER_ROWS, paperPoint, stepPaperSpring, type PaperInteraction, type PaperShape } from '../light/lightPaperLaw'
@@ -241,8 +241,9 @@ export function PostcardMesh({
   // Read the pointer against a stable box. A raycast hover would flap when
   // curling geometry moves away from a stationary pointer (#51).
   useEffect(() => {
-    const move=(event:PointerEvent)=>{
-      if (!event.isTrusted || f.current.phase!=='afloat' || !holderRef.current) return
+    let press:FollowedPress|null=null
+    const aimAt=(event:PointerEvent)=>{
+      if (f.current.phase!=='afloat' || !holderRef.current) return
       const viewport=viewportRef.current?.getBoundingClientRect()
       if (!viewport || event.clientX<viewport.left || event.clientX>viewport.right || event.clientY<viewport.top || event.clientY>viewport.bottom) { aim.current.target=0; return }
       const r=holderRef.current.getBoundingClientRect(),scale=r.width/HERO_W
@@ -251,26 +252,32 @@ export function PostcardMesh({
       aim.current.y=THREE.MathUtils.clamp(y,0,HERO_H)
       aim.current.target=x>=-pad&&x<=HERO_W+pad&&y>=-pad&&y<=HERO_H+pad ? 1 : 0
     }
+    // A mouse brushes by passing over the card, a finger by pressing it. Until
+    // a press on the card ends, no other pointer brushes.
+    const hover=(event:PointerEvent)=>{if(event.isTrusted&&!press&&event.pointerType!=='touch')aimAt(event)}
     const down=(event:PointerEvent)=>{
-      move(event)
-      if (!event.isTrusted || event.button!==0 || f.current.phase!=='afloat' || !aim.current.target) return
+      if (!event.isTrusted || press || event.button!==0) return
+      aimAt(event)
+      if (f.current.phase!=='afloat' || !aim.current.target) return
+      press=followPress(event,{
+        move:aimAt,
+        end(release){
+          press=null
+          if(!release||release.pointerType==='touch')aim.current.target=0
+        },
+      })
       const {x,y}=aim.current
       const nx=(x/HERO_W-.5)*2,ny=(y/HERO_H-.5)*2
       if (Math.abs(.8*nx-.6*ny)>.95) paper.impulses++
     }
-    const up=(event:PointerEvent)=>{if(event.pointerType!=='mouse')aim.current.target=0}
-    const cancel=()=>{aim.current.target=0}
-    const leave=(event:PointerEvent)=>{if(!event.relatedTarget)aim.current.target=0}
-    window.addEventListener('pointermove',move,{capture:true,passive:true})
+    const leave=(event:PointerEvent)=>{if(!press&&!event.relatedTarget)aim.current.target=0}
+    window.addEventListener('pointermove',hover,{capture:true,passive:true})
     window.addEventListener('pointerdown',down,{capture:true,passive:true})
-    window.addEventListener('pointerup',up,{capture:true,passive:true})
-    window.addEventListener('pointercancel',cancel,{capture:true,passive:true})
     window.addEventListener('pointerout',leave,{capture:true,passive:true})
     return()=>{
-      window.removeEventListener('pointermove',move,true)
+      press?.cancel()
+      window.removeEventListener('pointermove',hover,true)
       window.removeEventListener('pointerdown',down,true)
-      window.removeEventListener('pointerup',up,true)
-      window.removeEventListener('pointercancel',cancel,true)
       window.removeEventListener('pointerout',leave,true)
     }
   },[holderRef,paper,viewportRef])
