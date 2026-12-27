@@ -183,7 +183,7 @@ export default function LoadingSection({ ctx, finish }: StressSectionProps) {
             <div ref={card} style={{ width: 220, height: 56, boxSizing: 'border-box', padding: 8, background: '#fafafa', color: '#111' }}>{CARD_TEXT}</div>
           </Surface>
           <div style={{ position: 'absolute', inset: 0, pointerEvents: 'none' }}>
-            <SurfaceCanvas id={CANVAS_ID} softwareRendering="allow" style={{ position: 'absolute', inset: 0 }} />
+            <SurfaceCanvas id={CANVAS_ID} camera={{ fov: 75 }} softwareRendering="allow" style={{ position: 'absolute', inset: 0 }} />
           </div>
         </Loading>
       ) : null}

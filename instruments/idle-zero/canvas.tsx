@@ -68,7 +68,7 @@ function App() {
     <Loading onLoaded={() => { loaded = true }}>
       <main>
         {supported && (
-          <SurfaceCanvas id={canvasId} frameloop={frameloop} softwareRendering="allow" pointerMode="surfaces" style={{ position: 'absolute', inset: 0 }}>
+          <SurfaceCanvas id={canvasId} camera={{ fov: 75 }} frameloop={frameloop} softwareRendering="allow" pointerMode="surfaces" style={{ position: 'absolute', inset: 0 }}>
             <FrameCounter />
             <Prewarm />
           </SurfaceCanvas>

@@ -320,7 +320,7 @@ function GoneCard() {
   return (
     <>
       {canvasMounted && <div className="gone-canvas">
-        <SurfaceCanvas id="lift-cover-gone" softwareRendering="allow" style={{ position: 'absolute', inset: 0, zIndex: 11 }}>
+        <SurfaceCanvas id="lift-cover-gone" camera={{ fov: 75 }} softwareRendering="allow" style={{ position: 'absolute', inset: 0, zIndex: 11 }}>
           <Surface.Scene surface={gone}>
             <Surface.Mesh surface={gone} placement="match-dom" />
           </Surface.Scene>
@@ -374,7 +374,7 @@ function App() {
   const frontMesh = <Surface.Mesh surface={front} placement="match-dom" renderOrder={1} material={physicalFront ? <PhysicalFront /> : undefined} />
   return (
     <main>
-      <SurfaceCanvas id={canvasId} softwareRendering="allow" style={{ position: 'absolute', inset: 0, zIndex: 10 }}>
+      <SurfaceCanvas id={canvasId} camera={{ fov: 75 }} softwareRendering="allow" style={{ position: 'absolute', inset: 0, zIndex: 10 }}>
         <FrameCount />
         <Surface.Scene surface={back}>
           <Surface.Mesh surface={back} placement="match-dom" renderOrder={0} />

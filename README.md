@@ -262,8 +262,8 @@ const windowLight = createSurfaceLight({ follow: 'pointer' })
 <SurfaceCanvas lighting={{ panel: { at: windowLight } }} />
 ```
 
-Sizes and places are angles, so they depend on the canvas's camera. The two entries start with different
-ones: give the three.js canvas `camera={{ fov: 42 }}` to see the panel as `/gpu` shows it by default.
+Sizes and places are angles, so they depend on the canvas's camera. Both entries start with a 42 degree
+field of view. Change it with `camera={{ fov: 50 }}` on three.js and `fov={50}` on `/gpu`.
 
 Without `panel`, finishes reflect a gray panel that Munari puts behind the viewer. Yours takes its
 place on that canvas, so a black lacquer is black around the window. Matte cards such as paper get

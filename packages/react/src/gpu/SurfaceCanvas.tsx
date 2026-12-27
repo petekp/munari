@@ -16,6 +16,7 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { drawsBeforePaintWithinLimit, drawsWithinLimit, keepLoading, lazyModule } from '@munari/core'
 import { useIsoLayoutEffect } from './surfaceDom'
+import { DEFAULT_CANVAS_FOV } from '../primitives/surface/canvasViewport'
 import { useLatest } from '../primitives/useLatest'
 import {
   attachSurfaceLight,
@@ -70,7 +71,7 @@ export function SurfaceCanvas({
   id = '',
   frameloop = 'demand',
   pointerMode = 'surfaces',
-  fov = 42,
+  fov = DEFAULT_CANVAS_FOV,
   overscan = DEFAULT_OVERSCAN_PX,
   lighting = 'studio',
   softwareRendering = 'page',

@@ -170,7 +170,7 @@ const root = document.getElementById('root')
 if (!root) throw new Error('#root missing')
 createRoot(root).render(
   <Loading onLoaded={() => { loaded = true }}>
-    <SurfaceCanvas id="hold-object-keys" frameloop="always" softwareRendering="allow" dpr={1} camera={{ position: [0, 0, 3] }} gl={{ alpha: true, antialias: false }}>
+    <SurfaceCanvas id="hold-object-keys" frameloop="always" softwareRendering="allow" dpr={1} camera={{ position: [0, 0, 3], fov: 75 }} gl={{ alpha: true, antialias: false }}>
       <Probe />
     </SurfaceCanvas>
   </Loading>,

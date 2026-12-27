@@ -14,6 +14,6 @@ export const kit: RendererKit = {
       {children}
     </Surface>
   ),
-  Canvas: () => <SurfaceCanvas id="edge-light-neighbours" lighting={LIGHTING} style={{ position: 'fixed', inset: 0 }} />,
+  Canvas: () => <SurfaceCanvas id="edge-light-neighbours" camera={{ fov: 75 }} lighting={LIGHTING} style={{ position: 'fixed', inset: 0 }} />,
   moveLight: (x, y) => key.set({ x, y }),
 }

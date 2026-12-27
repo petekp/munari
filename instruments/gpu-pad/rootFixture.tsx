@@ -85,7 +85,7 @@ function RootPadFixture() {
           <Surface.Mesh />
         </Surface.Root>
       </div>
-      <SurfaceCanvas id={CANVAS_ID} softwareRendering="allow" style={{ position: 'fixed', inset: 0 }}>
+      <SurfaceCanvas id={CANVAS_ID} camera={{ fov: 75 }} softwareRendering="allow" style={{ position: 'fixed', inset: 0 }}>
         <Renderer />
       </SurfaceCanvas>
     </>

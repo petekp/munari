@@ -46,6 +46,7 @@ import {
   mountSurfaceHost,
   type SurfaceHost,
 } from './surfaceHostRegistry'
+import { surfaceCanvasCamera } from './surfaceCanvasCamera'
 import { useSurfaceDevicePixelRatio } from './surfaceDevicePixelRatio'
 import {
   surfaceCanvasPixelRatio,
@@ -89,6 +90,8 @@ export function SurfaceCanvas({
   lighting = 'studio',
   quality = 'high',
   softwareRendering = 'page',
+  camera,
+  orthographic,
   ...canvasProps
 }: SurfaceCanvasProps) {
   const candidate = useMemo(() => createSurfaceHost(id), [id])
@@ -228,6 +231,8 @@ export function SurfaceCanvas({
         <RendererStartBoundary key={startKey} onRefused={onRefused}>
           <Canvas
             {...canvasProps}
+            camera={surfaceCanvasCamera(camera, orthographic)}
+            orthographic={orthographic}
             gl={renderer}
             shadows={fiberShadows}
             flat

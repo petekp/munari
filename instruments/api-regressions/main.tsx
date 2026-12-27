@@ -17,6 +17,7 @@ import {PressFocus,type PressFocusProbe} from './pressFocusFixture'
 import {PressText,type PressTextProbe} from './pressTextFixture'
 import {PressCount,type PressCountProbe} from './pressCountFixture'
 
+const OVERLAY={camera:{fov:75},pointerMode:'surfaces',frameloop:'demand',softwareRendering:'allow',style:{position:'fixed',inset:0}} as const
 type RowId='a'|'b'
 interface RegressionProbe {
   errors:string[]
@@ -163,7 +164,7 @@ function AnchorTilt(){
 function Focus(){
   const a=useSurfaceHandle('focus-a'),b=useSurfaceHandle('focus-b'),[changed,setChanged]=useState(false),[inScene,setInScene]=useState(false),surface=changed?b:a
   probe.status=useSurfaceStatus(surface);probe.request=setInScene;probe.swap=()=>setChanged(true);probe.activeHandle=changed?'b':'a'
-  return <><SurfaceCanvas id="focus" pointerMode="surfaces" frameloop="demand" softwareRendering="allow" style={{position:'fixed',inset:0}}/><Surface.Root surface={surface} canvasId="focus" inScene={inScene}><Surface.HTML><form style={{margin:40,width:300,height:150,background:'white'}}><label>Retained field <input id="focus-input" defaultValue="preserved focus"/></label></form></Surface.HTML><Surface.Mesh/></Surface.Root></>
+  return <><SurfaceCanvas id="focus" {...OVERLAY}/><Surface.Root surface={surface} canvasId="focus" inScene={inScene}><Surface.HTML><form style={{margin:40,width:300,height:150,background:'white'}}><label>Retained field <input id="focus-input" defaultValue="preserved focus"/></label></form></Surface.HTML><Surface.Mesh/></Surface.Root></>
 }
 
 // The page holder wears an outline that no capture carries, so any image that
@@ -173,13 +174,13 @@ function HandleSwitch(){
   const a=useSurfaceHandle('switch-a'),b=useSurfaceHandle('switch-b'),[active,setActive]=useState<RowId>('a'),[inScene,setInScene]=useState(false)
   const surface=active==='a'?a:b
   probe.status=useSurfaceStatus(surface);probe.handleStatus={a:useSurfaceStatus(a),b:useSurfaceStatus(b)};probe.request=setInScene;probe.swap=()=>setActive(value=>value==='a'?'b':'a');probe.activeHandle=active
-  return <><SurfaceCanvas id="switch" pointerMode="surfaces" frameloop="demand" softwareRendering="allow" style={{position:'fixed',inset:0}}/><div style={{position:'absolute',left:200,top:120}}><Surface.Root surface={surface} canvasId="switch" inScene={inScene}><Surface.HTML pageClassName="switch-holder" pageStyle={HOLDER_MARK}><div id="switch-content" style={{width:300,height:150,background:'white'}}>Handle switch</div></Surface.HTML><Surface.Mesh/></Surface.Root></div></>
+  return <><SurfaceCanvas id="switch" {...OVERLAY}/><div style={{position:'absolute',left:200,top:120}}><Surface.Root surface={surface} canvasId="switch" inScene={inScene}><Surface.HTML pageClassName="switch-holder" pageStyle={HOLDER_MARK}><div id="switch-content" style={{width:300,height:150,background:'white'}}>Handle switch</div></Surface.HTML><Surface.Mesh/></Surface.Root></div></>
 }
 
 function Clipping({nested,rounded,scaled,margin,border,longhand,preserve}:{nested?:boolean;rounded?:boolean;scaled?:boolean;margin?:boolean;border?:boolean;longhand?:boolean;preserve?:boolean}){
   const surface=useSurfaceHandle('clipping-regression'),[inScene,setInScene]=useState(false),[height,setHeight]=useState(180),[held,setHeld]=useState(true)
   probe.status=useSurfaceStatus(surface);probe.request=setInScene;probe.setClipHeight=setHeight;probe.releaseHold=()=>setHeld(false)
-  return <><SurfaceCanvas id="clip-canvas" frameloop="demand" pointerMode="surfaces" softwareRendering="allow" style={{position:'fixed',inset:0}}/><div id="clip-outer" style={{position:'relative',overflow:margin?'clip':'hidden',overflowClipMargin:margin?'20px':undefined,margin:40,width:320,height,background:'white',border:border?'8px solid black':undefined,padding:border?8:0,borderRadius:rounded?28:0,transform:scaled?'scale(1.2,0.85)':undefined,scale:longhand?'1.2 0.85':undefined,transformStyle:preserve?'preserve-3d':undefined,transformOrigin:'top left'}}><div id="clip-inner" style={{position:'relative',marginLeft:nested?30:0,width:nested?210:320,height:300,overflow:nested?'hidden':'visible',borderRadius:rounded&&nested?18:0}}><div style={{height:110}}/><Surface.Root surface={surface} canvasId="clip-canvas" inScene={inScene}><Surface.HTML><div id="clipped-source" style={{position:'relative',width:300,height:160,background:'rgb(230,20,20)'}}><button id="clip-inside" type="button" style={{position:'absolute',left:40,top:12}} onClick={()=>probe.insideClicks++}>Inside</button><button id="clip-outside" type="button" style={{position:'absolute',left:30,top:120}} onClick={()=>probe.outsideClicks++}>Outside</button></div></Surface.HTML><Surface.Mesh pointerRoute="auto"/><Surface.HTML part="hold" size={[1,1]}><div style={{width:1,height:1}}/></Surface.HTML>{held?null:<Surface.Mesh part="hold"/>}</Surface.Root></div></div></>
+  return <><SurfaceCanvas id="clip-canvas" {...OVERLAY}/><div id="clip-outer" style={{position:'relative',overflow:margin?'clip':'hidden',overflowClipMargin:margin?'20px':undefined,margin:40,width:320,height,background:'white',border:border?'8px solid black':undefined,padding:border?8:0,borderRadius:rounded?28:0,transform:scaled?'scale(1.2,0.85)':undefined,scale:longhand?'1.2 0.85':undefined,transformStyle:preserve?'preserve-3d':undefined,transformOrigin:'top left'}}><div id="clip-inner" style={{position:'relative',marginLeft:nested?30:0,width:nested?210:320,height:300,overflow:nested?'hidden':'visible',borderRadius:rounded&&nested?18:0}}><div style={{height:110}}/><Surface.Root surface={surface} canvasId="clip-canvas" inScene={inScene}><Surface.HTML><div id="clipped-source" style={{position:'relative',width:300,height:160,background:'rgb(230,20,20)'}}><button id="clip-inside" type="button" style={{position:'absolute',left:40,top:12}} onClick={()=>probe.insideClicks++}>Inside</button><button id="clip-outside" type="button" style={{position:'absolute',left:30,top:120}} onClick={()=>probe.outsideClicks++}>Outside</button></div></Surface.HTML><Surface.Mesh pointerRoute="auto"/><Surface.HTML part="hold" size={[1,1]}><div style={{width:1,height:1}}/></Surface.HTML>{held?null:<Surface.Mesh part="hold"/>}</Surface.Root></div></div></>
 }
 
 function Attribute(){
@@ -198,7 +199,7 @@ function Attribute(){
   },[name])
   const html=name==='svg-onresize'?'<svg width="8" height="8" onresize="void 0"></svg>':name==='closed-shadow'?'<div data-shadow-host>Shadow host</div>':name==='onclick'?'<style>.pseudo-image::before{content:"";display:inline-block;width:4px;height:4px;background-image:url(data:image/gif;base64,R0lGODlhAQABAIAAAP///wAAACH5BAEAAAAALAAAAAABAAEAAAICRAEAOw==)}</style><span class="pseudo-image"></span><button onclick="void 0">Inline handler</button><img alt="" width="8" height="8" src="data:image/gif;base64,R0lGODlhAQABAIAAAP///wAAACH5BAEAAAAALAAAAAABAAEAAAICRAEAOw==" onload="window.__inlineLoads=(window.__inlineLoads||0)+1">':`<div ${name}="hello">Ordinary attribute</div>`
   const markup=useMemo(()=>({__html:html}),[html])
-  return <><SurfaceCanvas id="attributes" pointerMode="surfaces" frameloop="demand" softwareRendering="allow" style={{position:'fixed',inset:0}}/><Surface.Root surface={surface} canvasId="attributes" inScene={true}><Surface.HTML><div style={{width:240,height:100}}><div ref={shadowHost} dangerouslySetInnerHTML={markup}/><span>{edits}</span></div></Surface.HTML><Surface.Mesh/></Surface.Root></>
+  return <><SurfaceCanvas id="attributes" {...OVERLAY}/><Surface.Root surface={surface} canvasId="attributes" inScene={true}><Surface.HTML><div style={{width:240,height:100}}><div ref={shadowHost} dangerouslySetInnerHTML={markup}/><span>{edits}</span></div></Surface.HTML><Surface.Mesh/></Surface.Root></>
 }
 // Chrome 153–157's renderer crashes when moveBefore docks two or more capture
 // canvases inside an absolutely positioned size container and a font face is

@@ -88,7 +88,7 @@ function SceneLoop() {
 function ThreeFixture() {
   return (
     <>
-      <SceneCanvas id={id} frameloop="demand" softwareRendering="allow" pointerMode="surfaces" style={{ position: 'fixed', inset: 0 }}>
+      <SceneCanvas id={id} camera={{ fov: 75 }} frameloop="demand" softwareRendering="allow" pointerMode="surfaces" style={{ position: 'fixed', inset: 0 }}>
         <SceneLoop />
       </SceneCanvas>
       <div style={{ margin: 48, width: 240 }}>

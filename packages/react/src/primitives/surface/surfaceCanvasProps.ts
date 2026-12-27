@@ -43,6 +43,12 @@ export interface SurfaceCanvasProps
    * `alpha`, `antialias`, or `forceWebGL`.
    */
   gl?: Omit<WebGPURendererParameters, 'canvas'>
+  /**
+   * Options for the camera this Canvas creates, or a camera of your own. The
+   * default is a perspective camera at `[0, 0, 5]` with a 42 degree `fov`,
+   * the angle `/gpu` starts with.
+   */
+  camera?: CanvasProps['camera']
   children?: ReactNode
   style?: SurfaceCanvasStyle
   /**

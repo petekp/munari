@@ -22,6 +22,7 @@ import type { GpuEngine } from './gpuEngine'
 import type { ProximityTracker } from './proximity'
 import { DEFAULT_OVERSCAN_PX, isElementNearViewport, resolveProximityMargins } from './overscan'
 import type { GpuGeometry, GpuRenderer } from './webgpu'
+import { DEFAULT_CANVAS_FOV } from '../primitives/surface/canvasViewport'
 import { usePageCanvasHost } from '../primitives/surface/usePageCanvasHost'
 import type { SurfaceLighting } from '../primitives/surface/surfaceLight'
 import type { RevealSection } from './surfaceRevealContext'
@@ -194,7 +195,7 @@ function createHost(id = ''): GpuHost {
     height: 1,
     shown: { left: 0, top: 0, right: 1, bottom: 1 },
     dpr: 1,
-    fov: 42,
+    fov: DEFAULT_CANVAS_FOV,
     cameraZ: 1000,
     proj: mat4Identity(),
     view: mat4Identity(),

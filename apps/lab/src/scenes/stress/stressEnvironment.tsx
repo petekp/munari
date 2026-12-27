@@ -93,7 +93,7 @@ function fill(data: Uint8Array, [r, g, b]: readonly [number, number, number]): v
   for (let at = 0; at < data.length; at += 4) data.set([r, g, b, 255], at)
 }
 
-// Tiles sit below the sphere, inside the default camera's view (z 5, 75 degrees):
+// Tiles sit below the sphere, inside the camera's view (z 5, 75 degrees):
 // 6 to a row 0.7 apart, rows 0.55 apart, at z 2 in front of the sphere.
 const TILE_COLUMNS = 6
 function tileAt(index: number): [number, number, number] {
@@ -280,6 +280,7 @@ export default function EnvironmentSection({ ctx, finish }: StressSectionProps) 
   return (
     <div ref={canvasHost}>
       <SurfaceCanvas
+        camera={{ fov: 75 }}
         frameloop="always"
         softwareRendering="allow"
         style={{ position: 'absolute', inset: 0 }}

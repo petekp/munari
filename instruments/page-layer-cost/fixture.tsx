@@ -58,7 +58,7 @@ function PageLayerCostFixture() {
     <>
       <style>{css}</style>
       <div className="plc-grid">{Array.from({ length: count }, (_, index) => <Card key={index} index={index} />)}</div>
-      <SurfaceCanvas frameloop="demand" softwareRendering="allow" gl={{ alpha: true }}
+      <SurfaceCanvas camera={{ fov: 75 }} frameloop="demand" softwareRendering="allow" gl={{ alpha: true }}
         style={{ position: 'fixed', inset: 0 }}
         onCreated={(state) => { state.gl.setClearAlpha(0); proof.ready = true }} />
     </>

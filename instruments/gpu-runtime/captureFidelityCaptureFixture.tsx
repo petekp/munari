@@ -101,7 +101,7 @@ function LagCapture() {
     <>
       <div ref={capture.ref} style={{ width: FORM_SIZE[0] }}><LagGrid id="lag" /></div>
       <div id="lag-view" style={{ width: 320, height: 240, marginTop: 20 }}>
-        <SurfaceCanvas id="lag-canvas" frameloop="demand" softwareRendering="allow" camera={{ position: [0, 0, 1] }}>
+        <SurfaceCanvas id="lag-canvas" frameloop="demand" softwareRendering="allow" camera={{ position: [0, 0, 1], fov: 75 }}>
           <LagReader capture={capture} />
         </SurfaceCanvas>
       </div>

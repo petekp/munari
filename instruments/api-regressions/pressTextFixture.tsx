@@ -28,5 +28,5 @@ export function PressText({probe}:{probe:PressTextProbe}){
     <div id="away" style={at(300,30)}/>
     <span id="ruler" style={{position:'absolute',visibility:'hidden',font:'16px/20px monospace'}}>0123456789</span>
   </div>,[])
-  return <><SurfaceCanvas id="press-text" pointerMode="surfaces" frameloop="demand" softwareRendering="allow" style={{position:'fixed',inset:0}}/><div style={{margin:40,width:320}}><Surface.Root surface={surface} canvasId="press-text" inScene={inScene}><Surface.HTML>{content}</Surface.HTML><Surface.Mesh pointerRoute="relay"/></Surface.Root></div></>
+  return <><SurfaceCanvas id="press-text" camera={{fov:75}} pointerMode="surfaces" frameloop="demand" softwareRendering="allow" style={{position:'fixed',inset:0}}/><div style={{margin:40,width:320}}><Surface.Root surface={surface} canvasId="press-text" inScene={inScene}><Surface.HTML>{content}</Surface.HTML><Surface.Mesh pointerRoute="relay"/></Surface.Root></div></>
 }

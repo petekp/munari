@@ -58,7 +58,7 @@ function RootScene() {
           <Surface.HTML><Card /></Surface.HTML>
         </Surface.Root>
       </Placed>
-      <SurfaceCanvas frameloop="demand" pointerMode="surfaces" softwareRendering="allow" gl={{ alpha: true }}
+      <SurfaceCanvas camera={{ fov: 75 }} frameloop="demand" pointerMode="surfaces" softwareRendering="allow" gl={{ alpha: true }}
         style={{ position: 'fixed', inset: 0 }} onCreated={(state) => { state.gl.setClearAlpha(0); setCreated(true) }}>
         <Surface.Scene surface={surface}><Surface.Mesh placement="match-dom" pointerRoute="relay" /></Surface.Scene>
       </SurfaceCanvas>

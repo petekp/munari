@@ -77,6 +77,7 @@ function App() {
     <main>
       {supported && (
         <SurfaceCanvas
+          camera={{ fov: 75 }}
           key={generation}
           id={canvasId}
           pointerMode="surfaces"

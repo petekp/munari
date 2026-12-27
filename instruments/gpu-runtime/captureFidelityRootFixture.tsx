@@ -107,7 +107,7 @@ function CaptureFidelityRootFixture() {
           {inline ? <div className="fidelity-line">Text before the form {html} and after it.</div> : html}
         </Surface.Root>
       </div>
-      <SurfaceCanvas frameloop="demand" pointerMode="surfaces" softwareRendering="allow" gl={{ alpha: true }}
+      <SurfaceCanvas camera={{ fov: 75 }} frameloop="demand" pointerMode="surfaces" softwareRendering="allow" gl={{ alpha: true }}
         style={canvasStyle} onCreated={(state) => { state.gl.setClearAlpha(0); proof.ready = true }}>
         <DrawClock />
         <Surface.Scene surface={surface}><Surface.Mesh placement="match-dom" /></Surface.Scene>

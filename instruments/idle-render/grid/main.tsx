@@ -46,7 +46,7 @@ async function load(): Promise<EntryParts> {
     return { Surface: (props) => <gpu.Surface {...props} {...shadowProps} />, SurfaceCanvas: (props) => <gpu.SurfaceCanvas {...props} frameloop={frameloop} /> }
   }
   const root = await import('@petepetrash/munari')
-  return { Surface: (props) => <root.Surface {...props} />, SurfaceCanvas: (props) => <root.SurfaceCanvas {...props} /> }
+  return { Surface: (props) => <root.Surface {...props} />, SurfaceCanvas: (props) => <root.SurfaceCanvas {...props} camera={{ fov: 75 }} /> }
 }
 
 function App({ parts: { Surface, SurfaceCanvas } }: { parts: EntryParts }) {

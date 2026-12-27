@@ -141,7 +141,7 @@ function Stage({ phase, binding, holders, rotation, rigRef }: StageProps) {
       })}
       <div ref={canvasHost}>
         {binding === 'three' ? (
-          <SurfaceCanvas id={THREE_CANVAS_ID} frameloop="always" pointerMode="surfaces" softwareRendering="allow"
+          <SurfaceCanvas id={THREE_CANVAS_ID} camera={{ fov: 75 }} frameloop="always" pointerMode="surfaces" softwareRendering="allow"
             style={{ position: 'fixed', inset: 0 }}
             onCreated={(state) => { renderer.current = state.gl; ready.current = true }}>
             {handles.map((handle, index) => (

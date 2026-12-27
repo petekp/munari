@@ -15,7 +15,7 @@ export const kit: RendererKit = {
     </Surface>
   ),
   Canvas: ({ onReady }) => (
-    <SurfaceCanvas id="edge-light-cost" frameloop="always" lighting={LIGHTING} onCreated={onReady} style={{ position: 'fixed', inset: 0 }} />
+    <SurfaceCanvas id="edge-light-cost" camera={{ fov: 75 }} frameloop="always" lighting={LIGHTING} onCreated={onReady} style={{ position: 'fixed', inset: 0 }} />
   ),
   moveLight: (x, y) => key.set({ x, y }),
 }

@@ -67,6 +67,7 @@ function Fixture() {
   const [width, height] = field ? [1200, 1000] : state.big ? [300, 180] : [240, 120]
   return (
     <SurfaceCanvas
+      camera={{ fov: 75 }}
       frameloop="demand"
       softwareRendering="allow"
       style={{ width: 600, height: 400 }}

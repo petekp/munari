@@ -89,7 +89,7 @@ function PadMeshFixture() {
           <Surface.Mesh material={kind === 'custom' ? <CustomMaterial /> : undefined} />
         </Surface.Root>
       </div>
-      <SurfaceCanvas id="pad-mesh" softwareRendering="allow" gl={{ trackTimestamp: true }} style={{ position: 'fixed', inset: 0 }}>
+      <SurfaceCanvas id="pad-mesh" camera={{ fov: 75 }} softwareRendering="allow" gl={{ trackTimestamp: true }} style={{ position: 'fixed', inset: 0 }}>
         <Renderer />
       </SurfaceCanvas>
     </>

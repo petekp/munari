@@ -53,7 +53,7 @@ export function EdgeLightApp() {
           </Surface>
         ))}
       </main>
-      <SurfaceCanvas id="edge-light" lighting={LIGHTING} style={{ position: 'fixed', inset: 0 }} />
+      <SurfaceCanvas id="edge-light" camera={{ fov: 75 }} lighting={LIGHTING} style={{ position: 'fixed', inset: 0 }} />
     </div>
   )
 }

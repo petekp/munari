@@ -65,7 +65,7 @@ if (mode === 'atlas') {
       loadedAt ??= performance.now()
       onLoadedRef.current()
     }}>
-      <SurfaceCanvas id="environment-bake" frameloop={demand ? 'demand' : 'always'} softwareRendering="allow" dpr={1} camera={{ position: [0, 0, 3] }} gl={{ alpha: false, antialias: false, forceWebGL: variant === 'webgl' }}>
+      <SurfaceCanvas id="environment-bake" frameloop={demand ? 'demand' : 'always'} softwareRendering="allow" dpr={1} camera={{ position: [0, 0, 3], fov: 75 }} gl={{ alpha: false, antialias: false, forceWebGL: variant === 'webgl' }}>
         {scene()}
       </SurfaceCanvas>
     </Loading>,

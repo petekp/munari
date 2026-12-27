@@ -150,7 +150,7 @@ export default function DeviceLossThreeSection({ ctx, finish }: StressSectionPro
       ))}
       <div ref={canvasHost}>
         {losable ? (
-          <SurfaceCanvas id={CANVAS_ID} frameloop="always" softwareRendering="allow"
+          <SurfaceCanvas id={CANVAS_ID} camera={{ fov: 75 }} frameloop="always" softwareRendering="allow"
             style={{ position: 'fixed', inset: 0 }}
             onCreated={() => { created.current += 1 }}
             onRendererLost={() => { losses.current.push([...presentations]) }} />

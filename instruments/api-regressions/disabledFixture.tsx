@@ -28,7 +28,7 @@ export function DisabledControls({probe}:{probe:DisabledProbe}){
     return()=>listening.abort()
   },[probe])
   const react=(name:string)=>()=>{probe.heard.push(`React click ${name}`)}
-  return <><SurfaceCanvas id="disabled" pointerMode="surfaces" frameloop="demand" softwareRendering="allow" style={{position:'fixed',inset:0}}/><div style={{margin:40,width:320}}><Surface.Root surface={surface} canvasId="disabled" inScene={inScene}><Surface.HTML><div ref={card} onClick={react('card')} style={{position:'relative',width:320,height:260,background:'white'}}>
+  return <><SurfaceCanvas id="disabled" camera={{fov:75}} pointerMode="surfaces" frameloop="demand" softwareRendering="allow" style={{position:'fixed',inset:0}}/><div style={{margin:40,width:320}}><Surface.Root surface={surface} canvasId="disabled" inScene={inScene}><Surface.HTML><div ref={card} onClick={react('card')} style={{position:'relative',width:320,height:260,background:'white'}}>
     <button id="enabled" type="button" style={at(10,10)} onClick={react('enabled')}>Enabled</button>
     <button id="aria" type="button" aria-disabled="true" style={at(160,10)} onClick={react('aria')}>Aria</button>
     <button id="react-disabled" type="button" disabled style={at(10,60)} onClick={react('react-disabled')}><span id="icon">Icon</span></button>

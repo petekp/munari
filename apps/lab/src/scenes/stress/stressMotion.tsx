@@ -100,7 +100,7 @@ export default function MotionSection({ ctx, finish }: StressSectionProps) {
             <MotionCell key={index} index={index} requested={requests[index] ?? false} record={record} logs={logs} moved={index % 2 === 1} />
           ))}
           {carriedRecord && <CarriedCell record={carriedRecord} requested={carriedRequested} log={carriedLog} clock={clock} carriedPresentation={carriedStatus} />}
-          <SurfaceCanvas id={ROOT_ID} frameloop="demand" pointerMode="surfaces" softwareRendering="allow" style={{ position: 'fixed', inset: 0 }}>
+          <SurfaceCanvas id={ROOT_ID} camera={{ fov: 75 }} frameloop="demand" pointerMode="surfaces" softwareRendering="allow" style={{ position: 'fixed', inset: 0 }}>
             <SceneProbe api={sceneApi} />
             <ClockFollower clock={clock} />
             <CarriedReader log={carriedLog} />

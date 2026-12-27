@@ -186,7 +186,7 @@ async function load(): Promise<EntryParts> {
     return { Surface: ({ live: isLive, ...props }: SurfaceProps) => <gpu.Surface {...props} refresh={isLive ? 'live' : 'auto'} />, SurfaceCanvas: (props: SurfaceCanvasProps) => <gpu.SurfaceCanvas {...props} /> }
   }
   const root = await import('@petepetrash/munari')
-  return { Surface: (props: SurfaceProps) => <root.Surface {...props} />, SurfaceCanvas: (props: SurfaceCanvasProps) => <root.SurfaceCanvas {...props} /> }
+  return { Surface: (props: SurfaceProps) => <root.Surface {...props} />, SurfaceCanvas: (props: SurfaceCanvasProps) => <root.SurfaceCanvas {...props} camera={{ fov: 75 }} /> }
 }
 
 const container = document.getElementById('root')

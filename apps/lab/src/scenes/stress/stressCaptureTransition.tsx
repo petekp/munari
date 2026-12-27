@@ -341,7 +341,7 @@ export default function CaptureTransitionSection({ ctx, finish }: StressSectionP
         {record ? <StressCard index={0} color={color} record={record} /> : null}
       </div>
       <div ref={canvasHost}>
-        <SurfaceCanvas id={CANVAS_ID} softwareRendering="allow" gl={{ alpha: true }} frameloop="always"
+        <SurfaceCanvas id={CANVAS_ID} camera={{ fov: 75 }} softwareRendering="allow" gl={{ alpha: true }} frameloop="always"
           style={{ position: 'fixed', inset: 0 }}
           onCreated={(state) => {
             state.gl.setClearAlpha(0)

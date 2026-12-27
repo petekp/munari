@@ -18,6 +18,13 @@
 import { cameraDistance, type CameraViewport } from '@munari/core'
 
 /**
+ * The vertical field of view, in degrees, a `SurfaceCanvas` starts with on
+ * both bindings, so a finish reflects the same view on either (decisions.md
+ * #79). It is the angle most lab scenes use. By eye, unmeasured.
+ */
+export const DEFAULT_CANVAS_FOV = 42
+
+/**
  * A canvas's client rect, its pixel ratio, and the camera distance at which one
  * unit at z = 0 is one CSS px. Pass it to `screenToPlane` to map a client point
  * into the scene. It assumes no rotated or skewed ancestor. `cameraZ` is

@@ -77,5 +77,5 @@ export function PressFocus({probe}:{probe:PressFocusProbe}){
     <label id="label-tab" htmlFor="tab-control" tabIndex={0} style={at(24)}>Focusable</label>
     <input id="tab-control" style={at(25)}/>
   </div>,[])
-  return <><SurfaceCanvas id="press-focus" pointerMode="surfaces" frameloop="demand" softwareRendering="allow" style={{position:'fixed',inset:0}}/><div style={{margin:40,width:320}}><Surface.Root surface={surface} canvasId="press-focus" inScene={inScene}><Surface.HTML>{content}</Surface.HTML><Surface.Mesh pointerRoute="relay"/></Surface.Root></div></>
+  return <><SurfaceCanvas id="press-focus" camera={{fov:75}} pointerMode="surfaces" frameloop="demand" softwareRendering="allow" style={{position:'fixed',inset:0}}/><div style={{margin:40,width:320}}><Surface.Root surface={surface} canvasId="press-focus" inScene={inScene}><Surface.HTML>{content}</Surface.HTML><Surface.Mesh pointerRoute="relay"/></Surface.Root></div></>
 }

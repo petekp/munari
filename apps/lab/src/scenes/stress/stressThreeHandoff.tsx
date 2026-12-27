@@ -310,7 +310,7 @@ export default function ThreeHandoffSection({ ctx, finish }: StressSectionProps)
           : <SeparatedCell key={index} {...common} handle={handle} />
       })}
       <div ref={canvasHost}>
-        <SurfaceCanvas id={CANVAS_ID} frameloop="always" pointerMode="surfaces" softwareRendering="allow"
+        <SurfaceCanvas id={CANVAS_ID} camera={{ fov: 75 }} frameloop="always" pointerMode="surfaces" softwareRendering="allow"
           style={{ position: 'fixed', inset: 0 }}
           onCreated={(state) => { renderer.current = state.gl }}>
           {separatedHandles.map((handle, index) => index % 2 === 1 ? (

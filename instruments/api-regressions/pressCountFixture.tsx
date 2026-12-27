@@ -45,7 +45,7 @@ export function PressCount({probe,binding}:{probe:PressCountProbe;binding:'three
   return <>
     {binding==='gpu'
       ?<GpuSurfaceCanvas pointerMode="surfaces" softwareRendering="allow" style={canvasStyle} onReady={()=>setHasCanvas(true)}/>
-      :<SurfaceCanvas pointerMode="surfaces" frameloop="demand" softwareRendering="allow" style={canvasStyle} onCreated={()=>setHasCanvas(true)}/>}
+      :<SurfaceCanvas camera={{ fov: 75 }} pointerMode="surfaces" frameloop="demand" softwareRendering="allow" style={canvasStyle} onCreated={()=>setHasCanvas(true)}/>}
     {hasCanvas&&<div style={{margin:40,width:320}}>
       {binding==='gpu'
         ?<GpuSurface inScene={inScene} exclusive placement="match-dom" pointerRoute="relay" onPresentationChange={present}>{content}</GpuSurface>

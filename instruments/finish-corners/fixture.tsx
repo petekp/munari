@@ -33,7 +33,7 @@ function Fixture() {
           <div id="card" style={{ width: 240, height: 160, borderRadius: 16, background: GREEN, color: '#fff', font: '15px sans-serif', padding: 24, boxSizing: 'border-box' }}>Corner</div>
         </Surface>
       </div>
-      <SurfaceCanvas id="finish-corners" softwareRendering="allow" style={{ position: 'fixed', inset: 0 }} />
+      <SurfaceCanvas id="finish-corners" camera={{ fov: 75 }} softwareRendering="allow" style={{ position: 'fixed', inset: 0 }} />
     </>
   )
 }
