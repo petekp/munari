@@ -152,12 +152,15 @@ export function HomeSeam() {
   useEffect(() => () => press.current?.cancel(), [])
   const onHandleDown = (event: PointerEvent<HTMLDivElement>) => {
     if (event.button !== 0 || press.current) return
+    const stage = stageRef.current
+    if (!stage) return
     event.preventDefault()
     takeOver()
+    const seamFromPointer = stage.getBoundingClientRect().left + seamRef.current - event.clientX
     press.current = followPress(event.nativeEvent, {
       move({ clientX }) {
-        const box = stageRef.current?.getBoundingClientRect()
-        if (box) setSeamX(Math.max(0, Math.min(box.width, clientX - box.left)))
+        const box = stage.getBoundingClientRect()
+        setSeamX(Math.max(0, Math.min(box.width, clientX + seamFromPointer - box.left)))
       },
       end() {
         press.current = null
@@ -269,7 +272,7 @@ export function HomeSeam() {
         {supported ? (
           <>
             <p>Drag the seam across the form and keep typing. Left of it the form is HTML on the page; right of it the same element curls in 3D.</p>
-            <button type="button" aria-pressed={sweeping} onMouseDown={preventFocusSteal} onClick={() => { setGlided(true); setSweeping((on) => !on) }}>
+            <button type="button" className="m-touch-target" aria-pressed={sweeping} onMouseDown={preventFocusSteal} onClick={() => { setGlided(true); setSweeping((on) => !on) }}>
               {sweeping ? 'Stop sweep' : 'Sweep the seam'}
             </button>
           </>

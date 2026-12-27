@@ -55,7 +55,7 @@
 .home-seam { margin: 0; }
 /* The grip and its labels sit above the form: over the form the canvas hears the pointer. */
 /* The curled side projects about 36 px past the form's box at rest; the padding keeps it off the caption. */
-.home-seam-stage { position: relative; display: grid; justify-items: center; padding-block: 56px 52px; touch-action: none; }
+.home-seam-stage { position: relative; display: grid; justify-items: center; padding-block: 56px 52px; }
 .home-seam-form-box { position: relative; }
 
 /* The captured content root sizes itself and paints its own background. Fixed
@@ -72,11 +72,14 @@
 
 /* The seam: a hairline down the stage, above the canvas. */
 /* Moved by transform, so following the seam is no layout shift. */
-.home-seam-handle { position: absolute; top: 0; bottom: 0; left: 0; z-index: 3; width: 24px; margin-left: -12px; cursor: ew-resize; touch-action: none; }
+.home-seam-handle { position: absolute; top: 0; bottom: 0; left: 0; z-index: 3; width: 24px; margin-left: -12px; cursor: ew-resize; touch-action: pan-y pinch-zoom; }
 .home-seam-handle::before { content: ''; position: absolute; inset-block: 0; left: 11.5px; width: 1px; background: var(--ink); }
 .home-page .home-seam-handle:focus-visible { outline: none; }
 .home-seam-handle:focus-visible .home-seam-grip { outline: 2px solid var(--ink); outline-offset: 3px; }
 .home-seam-grip { position: absolute; top: 22px; left: 4px; width: 16px; height: 16px; border-radius: 50%; background: var(--ink); }
+@media (pointer: coarse) {
+  .home-seam-grip::after { content: ''; position: absolute; inset: -14px; }
+}
 .home-seam-label { position: absolute; top: 24px; color: var(--quiet); font: 12px/1 Archivo, system-ui, sans-serif; white-space: nowrap; }
 .home-seam-label-page { right: 20px; }
 .home-seam-label-scene { left: 20px; }

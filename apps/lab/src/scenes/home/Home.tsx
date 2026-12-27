@@ -109,9 +109,9 @@ export function HomeApp({ onReady }: HomeProps) {
       <footer className="home-footer">
         <p>Named for the Italian designer Bruno Munari.</p>
         <span className="home-footer-links">
-          <a href={sceneUrl('why')}>Why Munari</a>
-          <a href={sceneUrl('style')}>Style guide</a>
-          <a href={`${SOURCE_ROOT}/issues`} target="_blank" rel="noreferrer">Feedback</a>
+          <a className="m-touch-target" href={sceneUrl('why')}>Why Munari</a>
+          <a className="m-touch-target" href={sceneUrl('style')}>Style guide</a>
+          <a className="m-touch-target" href={`${SOURCE_ROOT}/issues`} target="_blank" rel="noreferrer">Feedback</a>
         </span>
       </footer>
     </div>
@@ -128,7 +128,7 @@ function CopyLine({ text }: { text: string }) {
   return (
     <div className="home-copy">
       <code>{text}</code>
-      <button type="button" onClick={() => { void navigator.clipboard.writeText(text).then(() => setCopied(true)) }}>
+      <button type="button" className="m-touch-target" onClick={() => { void navigator.clipboard.writeText(text).then(() => setCopied(true)) }}>
         {copied ? 'Copied' : 'Copy'}
       </button>
     </div>

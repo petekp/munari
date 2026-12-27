@@ -64,7 +64,7 @@ export function HomeStage({ demo, ref }: { demo: Demo; ref?: Ref<HTMLElement> })
         <p><b>{demo.title}.</b> {demo.instruction}</p>
         <span className="home-stage-meta">
           <CaptureEngineStatus />
-          <a href={sceneUrl(demo.id)}>Open full page</a>
+          <a className="m-touch-target" href={sceneUrl(demo.id)}>Open full page</a>
         </span>
       </figcaption>
     </figure>
