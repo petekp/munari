@@ -113,6 +113,13 @@ function matchRule(rule: CSSStyleRule, chain: Element[], matched: Map<Element, M
   return keep
 }
 
+function missesChain(query: CSSMediaRule, chain: Element[]): boolean {
+  return Array.from(query.cssRules).every(rule => rule instanceof CSSMediaRule
+    ? missesChain(rule, chain)
+    : rule instanceof CSSStyleRule && rule.cssRules.length === 0 && !requiresCombinedPaint(rule.style)
+      && matchRule(rule, chain, new Map(), 0) === false)
+}
+
 function selectedRules(document: XMLDocument, root: HTMLElement, chain: Element[]): Map<Element, MatchedRule[]> | null {
   const matched = new Map<Element, MatchedRule[]>()
   for (const element of chain) matched.set(element, [])
@@ -130,6 +137,13 @@ function selectedRules(document: XMLDocument, root: HTMLElement, chain: Element[
     const retained: string[] = []
     for (const rule of sheet.cssRules) {
       if (rule instanceof CSSFontFaceRule) continue
+      // snapDOM copies the page's slider and scrollbar rules with their media
+      // query. The SVG image judges that query by its own size, not the
+      // window's, so a query is left out only when no rule in it can match.
+      if (rule instanceof CSSMediaRule) {
+        if (!missesChain(rule, chain)) return null
+        continue
+      }
       if (!(rule instanceof CSSStyleRule) || rule.cssRules.length > 0 || requiresCombinedPaint(rule.style)) return null
       const keep = matchRule(rule, chain, matched, order)
       if (keep === null) return null

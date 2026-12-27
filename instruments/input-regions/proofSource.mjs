@@ -5,6 +5,9 @@
 
 export async function installProofSource(root){
   await document.fonts.ready
+  // snapDOM copies slider rules into every capture, with their media query.
+  // Every background case then also proves that such a query keeps the reuse.
+  const thumb=document.createElement('style');thumb.textContent='@media(min-width:1px){.region-proof-absent::-webkit-slider-thumb{width:44px}}';document.head.append(thumb)
   const {createDomTextureSource}=await import(root+'/packages/react/src/advanced.ts')
   const form=document.querySelector('.controls-board');form.remove();window.regionProofCalls=[];window.regionProofErrors=[];window.regionProofPristineForm=form.cloneNode(true)
   const source=createDomTextureSource(form,760,540,{scale:2,onError:error=>window.regionProofErrors.push(String(error))})
