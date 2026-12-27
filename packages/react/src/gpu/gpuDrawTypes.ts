@@ -109,7 +109,13 @@ export interface GpuDrawItem {
   readonly radii: readonly [number, number, number, number]
   /** The capture carries the rounded corners in its own alpha (`SurfaceChrome.cornersCarried`). */
   readonly cornersCarried?: boolean
+  /** The mesh's rectangle in box uv, wider than the box where the draw covers a margin; omitted, the box. */
   readonly uvRect?: readonly [number, number, number, number]
+  /**
+   * Set where the samples of a solid frame cut a card with a margin at its box's straight edges: `card` draws the mesh
+   * without its margin, and `pad` fills what the card leaves (decisions.md #150).
+   */
+  readonly cutAtBox?: 'card' | 'pad'
   /**
    * The share of the texture the Surface's box covers on each axis. It differs
    * from 1 when the texture has a pad, or while a paint lags a resize

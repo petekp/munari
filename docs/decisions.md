@@ -2,7 +2,7 @@
 
 Munari's current rules, by area. A measured rule keeps the number that justifies it.
 
-Code cites a rule as `decisions.md #N`, and this index names its file. A new decision takes the next free number, #150, and a row here. Numbers are never reused.
+Code cites a rule as `decisions.md #N`, and this index names its file. A new decision takes the next free number, #151, and a row here. Numbers are never reused.
 
 Changing a rule needs evidence and changes to its tests (#2).
 
@@ -196,3 +196,4 @@ Changing a rule needs evidence and changes to its tests (#2).
 | <a id="147"></a>[#147](decisions/input.md#147) | A wheel waits for script only over content the scene hovers |
 | <a id="148"></a>[#148](decisions/turned-cards.md#148) | A `/gpu` canvas draws with four samples per pixel only while a card on it is turned or bent |
 | <a id="149"></a>[#149](decisions/surface-mesh.md#149) | A bent card at rest draws its small cells joined |
+| <a id="150"></a>[#150](decisions/gpu.md#150) | On `/gpu`, depth decides inside a Surface, draw order between them |

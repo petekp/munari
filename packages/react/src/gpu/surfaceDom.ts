@@ -185,11 +185,13 @@ export interface SurfaceProps<TUniforms = Record<string, never>> {
   readonly placement?: 'match-dom' | 'manual'
   /**
    * Stacks this Surface among the others on its canvas: a higher value draws
-   * later, on top, and pointer input follows. Equal values draw farther `z`
-   * first, then in the order the Surfaces registered, with every shadow under
-   * every card. A Surface that samples the backdrop, such as a glass finish,
-   * draws in a later pass, so no value lifts another Surface above it.
-   * Non-finite values count as 0. Defaults to `0` (decisions.md #102).
+   * later, on top, and pointer input follows. Equal values draw the Surface
+   * whose center is farther first, then go in the order the Surfaces
+   * registered, with every shadow under every card. The later one lies on top
+   * as a whole, so two tilted cards never cut through each other. A Surface
+   * that samples the backdrop, such as a glass finish, draws in a later pass,
+   * so no value lifts another Surface above it. Non-finite values count as 0.
+   * Defaults to `0` (decisions.md #102, #150).
    */
   readonly renderOrder?: number
   /**

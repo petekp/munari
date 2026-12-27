@@ -109,6 +109,23 @@ it('fulfills first readiness when the selected finish draws, even if its first r
   expect(frees).toEqual([1, 1, 1])
 })
 
+it('hides its own far side behind its near side only while its body fills the card', async () => {
+  const { renderer } = stubRenderer()
+  const written: (boolean | undefined)[] = []
+  Object.assign(renderer.device, {
+    createRenderPipelineAsync: async ({ depthStencil, fragment }: GPURenderPipelineDescriptor) => {
+      const [target] = [...(fragment?.targets ?? [])]
+      if (target?.writeMask !== 0) written.push(depthStencil?.depthWriteEnabled)
+      return asGpu<GPURenderPipeline>({})
+    },
+  })
+  const handle = createGpuFinishMaterial(renderer, { color: '#804030' }, false)
+  await handle.ready
+  handle.updateFinish({ color: null })
+  await vi.waitFor(() => expect(written).toEqual([true, false]))
+  handle.dispose()
+})
+
 it('names the backdrop pass each manifest kind draws in', () => {
   expect(FINISH_KIND_READS_BACKDROP).toEqual({
     opaque: Boolean(finishOpaqueManifest.needsBackdrop),

@@ -291,6 +291,7 @@ export function makeTestSurface(
     indices: new Uint32Array([0, 1, 2, 0, 2, 3]),
     vertexCount: 4,
     indexCount: 6,
+    boxIndices: { first: 0, count: 6 },
     posBuffer: stubBuf,
     uvBuffer: stubBuf,
     indexBuffer: stubBuf,

@@ -29,7 +29,10 @@ import tgpu, {
 import * as d from 'typegpu/data'
 import * as std from 'typegpu/std'
 import { ALPHA_DISCARD_FLOOR as CORE_ALPHA_DISCARD_FLOOR } from '@munari/core'
+import { applyCornerMask, cornerRadiusAt, surfaceRadiusMask } from './cornerMaskAuthor'
 import { SurfacePanelUniforms } from './reflectedPanelAuthor'
+
+export { applyCornerMask, surfaceRadiusMask }
 
 /**
  * The alpha below which a Surface fragment is discarded: half an 8-bit level,
@@ -113,11 +116,39 @@ export const surfaceTextureUv = tgpu.fn([d.vec2f], d.vec2f)((uv) => {
   return frame.paintOrigin.xy.add(d.vec2f(uv.x, 1.0 - uv.y).mul(frame._r1.zw))
 })
 
-/** Sample the DOM capture texture at surface UV `(0..1, 0..1)`; transparent outside the box. */
+const solidFrameOverride = tgpu['~unstable'].declare('override solidFrame: bool = false;')
+const solidFrame = tgpu['~unstable'].rawCodeSnippet('solidFrame', d.bool, 'constant', false)
+
+/**
+ * Whether the frame's four samples per pixel cut the card's straight edges, so
+ * the shader does not fade them. The runtime sets `solidFrame` in the
+ * pipelines of a frame that draws four samples. A card that paints in a margin
+ * around its box has no edge there, and its `uvRect` starts outside the box.
+ */
+const samplesCutEdges = tgpu.fn([], d.bool)(() => {
+  'use gpu'
+  // TypeGPU writes a declaration into the shader where a function names it.
+  // eslint-disable-next-line no-unused-expressions
+  solidFrameOverride.$
+  const apron = surfaceLayout.$.frame.uvRect.xy
+  return solidFrame.$ && apron.x === 0.0 && apron.y === 0.0
+})
+
+/**
+ * Sample the DOM capture texture at surface UV `(0..1, 0..1)`; transparent outside the box. Where the
+ * samples cut the card's edges, a pixel whose centre lies just past an edge reads the edge: an empty
+ * read there would show as a dash along a fold.
+ */
 export const sampleSurface = tgpu.fn([d.vec2f], d.vec4f)((uv) => {
   'use gpu'
-  const c = std.textureSample(surfaceLayout.$.tex, surfaceLayout.$.samp, surfaceTextureUv(uv))
-  const inside = uv.x >= 0.0 && uv.x <= 1.0 && uv.y >= 0.0 && uv.y <= 1.0
+  const cut = samplesCutEdges()
+  const reach = std.select(d.vec2f(0.0), std.fwidth(uv), cut)
+  // The edge texel's centre at the mip level read, since past it the sampler mixes in the ink beside the box.
+  const texel = d.vec2f(0.5).div(d.vec2f(std.textureDimensions(surfaceLayout.$.tex)).mul(surfaceLayout.$.frame._r1.zw))
+  const inset = std.min(std.max(texel, reach.mul(0.5)), d.vec2f(0.5))
+  const at = std.select(uv, std.clamp(uv, inset, d.vec2f(1.0).sub(inset)), cut)
+  const c = std.textureSample(surfaceLayout.$.tex, surfaceLayout.$.samp, surfaceTextureUv(at))
+  const inside = uv.x >= -reach.x && uv.x <= 1.0 + reach.x && uv.y >= -reach.y && uv.y <= 1.0 + reach.y
   return std.select(d.vec4f(0.0), c, inside)
 })
 
@@ -160,34 +191,15 @@ export const sampleBackdropLinear = tgpu.fn([d.vec2f], d.vec4f)((screenUv) => {
   return sampleBackdropLinearLod(screenUv, 0.0)
 })
 
-/** Signed-distance rounded-corner mask over logical surface `size` and CSS corner `radii`. */
-export const surfaceRadiusMask = tgpu.fn([d.vec2f, d.vec2f, d.vec4f], d.f32)((uv, size, radii) => {
+/** `surfaceRadiusMask` of this Surface, only in its rounded corners where the samples cut its straight edges. */
+export const surfaceEdgeMask = tgpu.fn([d.vec2f], d.f32)((uv) => {
   'use gpu'
-  const point = uv.sub(0.5).mul(size)
-  const left = std.select(radii.w, radii.x, point.y > 0.0)
-  const right = std.select(radii.z, radii.y, point.y > 0.0)
-  const radius = std.select(right, left, point.x < 0.0)
-  const dBox = std.abs(point).sub(size.mul(0.5)).add(d.vec2f(radius))
-  const outside = std.max(dBox, d.vec2f(0.0))
-  const dist = std.min(std.max(dBox.x, dBox.y), 0.0) + std.length(outside) - radius
-  // The edge width comes from the gradient's direction, because dpdx(dist)
-  // reads √2 at a square corner whose quad neighbours lie outside the box
-  // (packages/react/src/lib/surfaceRadius.ts).
-  const gradient = std.normalize(outside.add(std.step(dBox.yx, dBox).mul(1e-6)))
-  const folded = std.abs(point)
-  const edge = std.max(std.length(d.vec2f(std.dot(gradient, std.dpdx(folded)), std.dot(gradient, std.dpdy(folded)))), 1e-4)
-  // Coverage of one pixel: 1 at a centre half a pixel inside the edge, as the page paints it.
-  return std.clamp(0.5 - dist / edge, 0.0, 1.0)
-})
-
-/**
- * Premultiplied `color` with the corner mask applied as coverage: alpha becomes
- * min(color.a, mask). A capture of an element that rounds its own background
- * already carries the arc in alpha, so a product would cover it twice.
- */
-export const applyCornerMask = tgpu.fn([d.vec4f, d.f32], d.vec4f)((color, mask) => {
-  'use gpu'
-  return color.mul(std.min(d.f32(1.0), mask / std.max(color.w, d.f32(1e-4))))
+  const frame = surfaceLayout.$.frame
+  const mask = surfaceRadiusMask(uv, frame.size, frame.radii)
+  const point = uv.sub(0.5).mul(frame.size)
+  const intoCorner = std.abs(point).sub(frame.size.mul(0.5)).add(d.vec2f(cornerRadiusAt(point, frame.radii)))
+  const inCorner = intoCorner.x > 0.0 && intoCorner.y > 0.0
+  return std.select(mask, d.f32(1.0), samplesCutEdges() && !inCorner)
 })
 
 /**
@@ -198,7 +210,7 @@ export const applyCornerMask = tgpu.fn([d.vec4f, d.f32], d.vec4f)((color, mask) 
 export const surfaceCornerMask = tgpu.fn([d.vec2f], d.f32)((uv) => {
   'use gpu'
   const frame = surfaceLayout.$.frame
-  return std.max(surfaceRadiusMask(uv, frame.size, frame.radii), frame._r1.y * sampleSurface(uv).w)
+  return std.max(surfaceEdgeMask(uv), frame._r1.y * sampleSurface(uv).w)
 })
 
 /** Rounded-corner mask, linear-to-sRGB OETF, premultiply, and alpha discard. */

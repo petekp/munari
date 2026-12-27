@@ -9,7 +9,6 @@
 // host; `Surface.tsx` registers/unregisters surfaces; `gpuPointerGate.ts`
 // handles lazy raycasting and DOM pointer routing.
 
-import type { SurfaceDepth } from './surfacePipelineDepth'
 import { createContext, use, useEffect, useMemo } from 'react'
 import {
   ambiguousCanvasMessage,
@@ -55,7 +54,8 @@ export interface SurfaceFrame {
   readonly nowMs: number
   readonly viewport: ViewportState
   readonly items: FrameDrawItems
-  readonly surfaceDrawOrder: Map<string, SurfaceDepth | undefined>
+  /** The Surfaces whose cards drew color in this submission, in the order they drew. */
+  readonly surfaceDrawOrder: Set<string>
   /** The Surfaces whose own draw wrote color in this submission, filled as its receipts arrive. */
   readonly drewColor: Set<string>
   usesViewport: boolean

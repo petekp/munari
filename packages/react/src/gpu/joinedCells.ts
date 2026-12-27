@@ -26,7 +26,7 @@ import { planeColumns } from '../primitives/surface/surfaceNormalLaw'
 import type { ViewportState } from './host'
 import type { Aabb, Mat4 } from './math'
 import { planeNormalsOf } from './planeNormals'
-import type { GpuGeometry } from './surfacePlane'
+import type { GpuGeometry, TriangleList } from './surfacePlane'
 
 // How far a left-out vertex may lie from the triangle drawn over it, in device
 // px. WebGPU's four samples stand a quarter of a pixel apart across a pixel.
@@ -173,17 +173,33 @@ function splitAxis(grid: CellGrid, { column, row, width, height }: Cell, limits:
   return alongX > alongY ? 'x' : 'y'
 }
 
+/** Blocks of steps between the `count` lines of one axis. None crosses the edge of the box, where the texture coordinate is 0 or 1. */
+function blocksAlong(count: number, coordinate: (line: number) => number) {
+  const blocks: { first: number; steps: number; isInBox: boolean }[] = []
+  const isInside = (line: number) => coordinate(line) >= 0 && coordinate(line) <= 1
+  const isStepInBox = (line: number) => isInside(line) && isInside(line + 1)
+  let first = 0
+  for (let line = 1; line < count; line++) {
+    const isEnd = line === count - 1 || line - first === BLOCK || isStepInBox(line) !== isStepInBox(first)
+    if (!isEnd) continue
+    blocks.push({ first, steps: line - first, isInBox: isStepInBox(first) })
+    first = line
+  }
+  return blocks
+}
+
 /**
  * Joins the cells of `grid` where nothing left out strays past the tolerances:
  * its place by `tolerance` in the grid's own px, its directions by `turnShare`
  * of the angles above. Yields between short steps and returns the triangles,
- * wound as the plane's own.
+ * wound as the plane's own. No cell crosses the edge of the plane's box, and
+ * the apron's triangles come first.
  */
-export function* joinCells(grid: CellGrid, tolerance: number, turnShare: number): Generator<void, Uint32Array<ArrayBuffer>, void> {
-  const { columns, rows } = grid
+export function* joinCells(grid: CellGrid, tolerance: number, turnShare: number): Generator<void, TriangleList, void> {
+  const { columns, rows, uvs } = grid
   const turn = (degrees: number) => 1 - Math.cos((degrees * turnShare * CHECKED * Math.PI) / 180)
   const limits: Limits = { moved: tolerance * CHECKED, turned: turn(TURN_DEGREES), rowsTurned: turn(TANGENT_DEGREES) }
-  const cells: Cell[] = []
+  let cells: Cell[] = []
   const split = (cell: Cell): void => {
     const isOne = (cell.width === 1 && cell.height === 1) || drawsAsOne(grid, cell, limits)
     if (isOne) {
@@ -200,12 +216,18 @@ export function* joinCells(grid: CellGrid, tolerance: number, turnShare: number)
       split({ ...cell, row: cell.row + half, height: cell.height - half })
     }
   }
-  for (let row = 0; row < rows - 1; row += BLOCK) {
-    for (let column = 0; column < columns - 1; column += BLOCK) {
-      split({ column, row, width: Math.min(BLOCK, columns - 1 - column), height: Math.min(BLOCK, rows - 1 - row) })
+  const across = blocksAlong(columns, (i) => uvs[i * 2] ?? 0)
+  const down = blocksAlong(rows, (i) => uvs[i * columns * 2 + 1] ?? 0)
+  const apron: Cell[] = []
+  const inBox: Cell[] = []
+  for (const y of down) {
+    for (const x of across) {
+      cells = x.isInBox && y.isInBox ? inBox : apron
+      split({ column: x.first, row: y.first, width: x.steps, height: y.steps })
       yield
     }
   }
+  cells = [...apron, ...inBox]
 
   const kept = new Uint8Array(columns * rows)
   for (const { column, row, width, height } of cells) {
@@ -243,14 +265,16 @@ export function* joinCells(grid: CellGrid, tolerance: number, turnShare: number)
     }
   }
   let done = 0
+  let boxFirst = 0
   for (const { column, row, width, height } of cells) {
+    if (done === apron.length) boxFirst = count
     const topLeft = row * columns + column
     const bottomRight = topLeft + height * columns + width
     fillHalf(edge(topLeft, 1, width), edge(topLeft, columns, height))
     fillHalf(edge(bottomRight, -1, width), edge(bottomRight, -columns, height))
     if (++done % 256 === 0) yield
   }
-  return triangles.slice(0, count)
+  return { indices: triangles.slice(0, count), box: { first: boxFirst, count: count - boxFirst } }
 }
 
 // ── when a mesh joins ──────────────────────────────────────────────────
@@ -340,7 +364,7 @@ function startJoining(geometry: GpuGeometry, rest: Rest, grid: CellGrid, shown: 
     if (!step.done) return false
     rest.making = null
     rest.made = shown
-    const isWorthIt = step.value.length <= geometry.indices.length * (1 - WORTH_JOINING)
+    const isWorthIt = step.value.indices.length <= geometry.indices.length * (1 - WORTH_JOINING)
     geometry.drawTriangles(isWorthIt ? step.value : null)
     return true
   })

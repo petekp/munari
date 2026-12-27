@@ -13,7 +13,7 @@ import { makeCrossingTestCapture, makeCrossingTestEngine } from './surfaceCrossi
 
 function drawItemsAt(surface: RegisteredSurface, viewport: ViewportState, elapsedMs: number) {
   vi.spyOn(performance, 'now').mockReturnValue(elapsedMs)
-  const frame: SurfaceFrame = { dtMs: 16, elapsedMs, nowMs: elapsedMs, viewport, items: [], surfaceDrawOrder: new Map(), drewColor: new Set(), usesViewport: false, usesKeyLight: false }
+  const frame: SurfaceFrame = { dtMs: 16, elapsedMs, nowMs: elapsedMs, viewport, items: [], surfaceDrawOrder: new Set(), drewColor: new Set(), usesViewport: false, usesKeyLight: false }
   tickSurfaces(frame, [surface])
   return frame.items
 }

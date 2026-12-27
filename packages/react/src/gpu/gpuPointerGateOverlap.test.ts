@@ -40,7 +40,7 @@ function overlappingButtons(id: string, coveredRoute: 'auto' | 'relay' = 'auto')
   const drawOrder = surfaceDrawOrderFor(renderer)
   const draw = (...backToFront: readonly ('covered' | 'top')[]) => {
     const pending = drawOrder.begin()
-    for (const name of backToFront) pending.set(name, { depthTest: true, depthWrite: false })
+    for (const name of backToFront) pending.add(name)
     drawOrder.commit()
   }
   draw('covered', 'top')

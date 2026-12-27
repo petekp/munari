@@ -33,8 +33,8 @@ function bend(geometry: GpuGeometry, height: Height) {
 
 const uneven = (count: number) => Array.from({ length: count }, (_, i) => ((i + 1) / (count + 1)) ** 1.4)
 
-function bentPlane(height: Height, columns: SurfaceSegmentAxis = 100, rows: SurfaceSegmentAxis = 90) {
-  const geometry = createPlaneGeometry(device, SIDE, SIDE, columns, rows)
+function bentPlane(height: Height, columns: SurfaceSegmentAxis = 100, rows: SurfaceSegmentAxis = 90, margin = 0) {
+  const geometry = createPlaneGeometry(device, SIDE, SIDE, columns, rows, margin, margin)
   bend(geometry, height)
   const filled = geometry.positions.length / 3 * 4
   const directions = new Float32Array(filled)
@@ -46,13 +46,15 @@ function bentPlane(height: Height, columns: SurfaceSegmentAxis = 100, rows: Surf
   return { geometry, grid }
 }
 
-function joined(grid: CellGrid): number[] {
+function joinedList(grid: CellGrid) {
   const steps = joinCells(grid, TOLERANCE, 1)
   for (;;) {
     const step = steps.next()
-    if (step.done) return [...step.value]
+    if (step.done) return step.value
   }
 }
+
+const joined = (grid: CellGrid) => [...joinedList(grid).indices]
 
 function openEdges(triangles: readonly number[], { columns, rows }: CellGrid): number {
   const edges = new Map<string, number>()
@@ -132,6 +134,22 @@ describe('joinCells', () => {
     const full = { ...grid, positions: plane.positions, uvs: plane.uvs, directions: null }
     expect(openEdges(whole, full)).toBe(0)
     expect(openEdges(besideSmaller, full)).toBeGreaterThan(0)
+  })
+
+  it('joins no cell across the edge of the box, and lists the cells inside it last', () => {
+    const { grid } = bentPlane(dome, 100, 90, 12)
+    const { indices, box } = joinedList(grid)
+    expect(openEdges([...indices], grid)).toBe(0)
+    expect(box.first + box.count).toBe(indices.length)
+    let area = 0
+    for (let t = box.first; t < indices.length; t += 3) {
+      const corners = [...indices.slice(t, t + 3)].map((i) => [grid.uvs[i * 2] ?? NaN, grid.uvs[i * 2 + 1] ?? NaN] as const)
+      const [a, b, c] = corners
+      if (!a || !b || !c) throw new Error('A triangle lacks a corner')
+      for (const at of corners.flat()) expect(at >= 0 && at <= 1).toBe(true)
+      area += ((b[0] - a[0]) * (c[1] - a[1]) - (c[0] - a[0]) * (b[1] - a[1])) / 2
+    }
+    expect(area).toBeCloseTo(1, 4)
   })
 
   it('joins no cell on a crease', () => {

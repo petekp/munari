@@ -10,7 +10,7 @@
 // Ownership: `./gpuGeometry` owns geometry & surface texture primitives; this
 // module owns device creation & command submission and re-exports geometry types.
 
-import { admitDraws, bindOnce, drawBindings, encodeDrawItem, encodePrePasses, orderDraws, showsTurnableCard, type BindDraw, type DrawList, type DrawReceipt } from './webgpuDraws'
+import { admitDraws, bindOnce, depthSlices, drawBindings, encodeDrawItem, encodePrePasses, orderDraws, setDepthSlice, showsTurnableCard, type BindDraw, type DrawList, type DrawReceipt } from './webgpuDraws'
 import type { BackdropBlurEngine } from './backdropBlur'
 import type { GpuTimestampTimer } from './gpuTiming'
 import { lazyModule } from '@munari/core'
@@ -22,6 +22,7 @@ import {
   type GpuRenderer,
 } from './gpuGeometry'
 import { createFrameRing, writeFrameUniforms } from './frameUniforms'
+import { passDepth } from './surfacePipelineDepth'
 import type { GpuDrawItem, GpuPassReceipt } from './gpuDrawTypes'
 import { GPU_SHADER_STAGE_FRAGMENT, GPU_SHADER_STAGE_VERTEX, GPU_TEXTURE_USAGE_COPY_SRC, GPU_TEXTURE_USAGE_RENDER_ATTACHMENT, GPU_TEXTURE_USAGE_TEXTURE_BINDING } from './gpuConstants'
 
@@ -250,17 +251,18 @@ export async function createGpuRenderer(
   /** One sample per pixel, drawn straight into the canvas. */
   const flatPasses = ({ canvas: target, bind, hasBackdropPass }: FrameRequest): FramePasses => {
     const color = target.createView()
-    const depth = ensureDepth(target.width, target.height)
+    const depthStencilAttachment = passDepth(ensureDepth(target.width, target.height))
     return {
+      isSolid: false,
       bind,
       base: {
         colorAttachments: [{ view: color, clearValue: { r: 0, g: 0, b: 0, a: 0 }, loadOp: 'clear', storeOp: 'store' }],
-        depthStencilAttachment: { view: depth, depthClearValue: 1, depthLoadOp: 'clear', depthStoreOp: 'store' },
+        depthStencilAttachment,
       },
       backdrop: hasBackdropPass ? {
         attachments: {
           colorAttachments: [{ view: color, loadOp: 'load', storeOp: 'store' }],
-          depthStencilAttachment: { view: depth, depthLoadOp: 'load', depthStoreOp: 'store' },
+          depthStencilAttachment,
         },
         scene: target,
       } : null,
@@ -394,7 +396,6 @@ export async function createGpuRenderer(
       samplingReceipts.clear()
       pendingSamples.clear()
       frameRing.ensureCapacity(items.length)
-      items.forEach(writeFrameUniforms(frameRing, frameCtx))
       const reveal = items.sections || items.landings ? admitDraws(items, Boolean(blurEngine), bindDraw, performance.now()) : null
       const { baseIndices, backdropIndices } = orderDraws(items, reveal?.withheld)
 
@@ -407,14 +408,21 @@ export async function createGpuRenderer(
         drawn: hasBackdropPass ? [...baseIndices, ...backdropIndices] : baseIndices,
         bind: bindOnce(bindDraw, reveal?.bindings),
       }
-      const { bind, base, backdrop } = solidFrames?.passes(request) ?? flatPasses(request)
+      const { isSolid, bind, base, backdrop } = solidFrames?.passes(request) ?? flatPasses(request)
+      items.forEach(writeFrameUniforms(frameRing, frameCtx, isSolid))
       const pass = encoder.beginRenderPass({ ...base, timestampWrites: gpuTimer.pass1Writes(!backdrop) })
 
+      const slices = depthSlices(items, request.drawn, bind)
       const receipts: DrawReceipt[] = []
       const encodeDraws = (target: GPURenderPassEncoder, indices: readonly number[], backdropBg: GPUBindGroup | null) => {
+        let slice = 0
+        if (slices.count > 1) setDepthSlice(target, colorTex, slice, slices.count)
         for (const idx of indices) {
           const item = items[idx]!
-          const receipt = encodeDrawItem(target, item, idx * frameRing.stride, backdropBg, bind)
+          const next = slices.of.get(idx) ?? slice
+          if (next !== slice) setDepthSlice(target, colorTex, next, slices.count)
+          slice = next
+          const receipt = encodeDrawItem(target, item, idx * frameRing.stride, backdropBg, bind, isSolid)
           if (receipt) receipts.push({ item, receipt })
         }
       }

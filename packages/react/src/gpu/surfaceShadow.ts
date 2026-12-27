@@ -9,8 +9,8 @@
 // The law: corners project onto `z = 0` along the uniform lighting rig's point
 // key (`null` skips cast shadow when key is disabled). The shadow draws at
 // `layer: -1` with its card's `renderOrder`, so it lands before every card that
-// shares that value; `SHADOW_Z = -0.5` keeps it behind them in the depth buffer
-// without leaking 0.5 px into projection geometry. Analytic 2D Gaussian `erf` renders up to 4 CSS layers
+// shares that value and under it (decisions.md #150). `SHADOW_Z = -0.5` does not
+// leak 0.5 px into projection geometry. Analytic 2D Gaussian `erf` renders up to 4 CSS layers
 // plus the cast layer, prewarming & delegating deformed cards to `./surfaceSilhouetteShadow`.
 //
 // Ownership: `@petepetrash/munari/gpu`.

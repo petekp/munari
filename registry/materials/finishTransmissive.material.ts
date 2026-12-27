@@ -280,7 +280,7 @@ export default defineManifestMaterial({
   name: 'finish-transmissive',
   sampleViewFormat: 'rgba8unorm',
   doubleSided: false,
-  depthWrite: false,
+  depthWrite: true,
   needsBackdrop: true,
   staticTextures: LTC_STATIC_TEXTURES,
   extraAttributes: [PLANE_NORMAL_ATTRIBUTE],

@@ -7,7 +7,7 @@ import tgpu from 'typegpu'
 import * as d from 'typegpu/data'
 import * as std from 'typegpu/std'
 
-import { defineManifestMaterial, sampleSurface, srgbEotf, srgbOetf, surfaceLayout, surfaceRadiusMask } from '../author'
+import { defineManifestMaterial, sampleSurface, srgbEotf, srgbOetf, surfaceEdgeMask, surfaceLayout } from '../author'
 import { brightestOf, EDGE_LIGHT_UNIFORMS_DEFAULT, edgeLightLayout, EdgeLightUniforms, edgeShine, LEVEL } from './edgeLightAuthor'
 
 // Stands in for the card's vertex stage: the runtime pairs the fragment with
@@ -35,7 +35,7 @@ const fragment = tgpu.fragmentFn({ in: { uv: d.vec2f }, out: d.vec4f })((input) 
   'use gpu'
   const frame = surfaceLayout.$.frame
   // Before the discard, which would leave the mask's derivatives undefined.
-  const mask = surfaceRadiusMask(input.uv, frame.size, frame.radii)
+  const mask = surfaceEdgeMask(input.uv)
   const capture = sampleSurface(input.uv)
   const at = d.vec2f(input.uv.x - 0.5, 0.5 - input.uv.y).mul(frame.size)
   const light = lightOnFace(at, frame.size.mul(0.5), frame.radii)

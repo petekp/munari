@@ -51,6 +51,7 @@ interface FinishVariant {
   readonly kind: FinishManifestKind
   readonly doubleSided: boolean
   readonly hasPanel: boolean
+  readonly hasBody: boolean
   material: ManifestMaterial<FinishManifestUniforms> | null
 }
 
@@ -166,6 +167,7 @@ export function createGpuFinishMaterial(
   const initial = resolveFinish(initialFinish)
   let requestedKind = selectFinishManifestKind(initial)
   let requestedDouble = initial.side === 'double'
+  let requestedHasBody = initial.color !== null
   let hasPanel = initialPanel
   let requestedBody = finishBody(initial)
   let body = requestedBody
@@ -191,7 +193,9 @@ export function createGpuFinishMaterial(
       next = createManifestMaterial(renderer, {
         ...base,
         cullMode: request.doubleSided ? 'none' : 'back',
-        constants: { finishHasPanel: request.hasPanel ? 1 : 0 },
+        // A finish without a body leaves pixels partly clear, and depth written there would hide the rest of its own card.
+        depthWrite: request.hasBody,
+        constants: { ...base.constants, finishHasPanel: request.hasPanel ? 1 : 0 },
       })
       request.material = next
       await next.ready
@@ -218,7 +222,7 @@ export function createGpuFinishMaterial(
   const startVariant = (key: string): void => {
     cancelPending()
     const kind = requestedKind
-    const request: FinishVariant = { key, kind, doubleSided: requestedDouble, hasPanel, material: null }
+    const request: FinishVariant = { key, kind, doubleSided: requestedDouble, hasPanel, hasBody: requestedHasBody, material: null }
     pending = request
     const compileOnceLoaded = (): boolean => {
       const manifest = manifests[kind](loadSettled)
@@ -235,7 +239,7 @@ export function createGpuFinishMaterial(
 
   /** Show what was last asked for: at once when the displayed pipeline can, else once the one that can has built. */
   const showRequested = (): void => {
-    const key = `${requestedKind}|${String(requestedDouble)}|${String(hasPanel)}`
+    const key = `${requestedKind}|${String(requestedDouble)}|${String(hasPanel)}|${String(requestedHasBody)}`
     if (key !== activeKey) {
       if (key !== pending?.key) startVariant(key)
       return
@@ -276,6 +280,7 @@ export function createGpuFinishMaterial(
       const nextResolved = resolveFinish(finish)
       requestedKind = selectFinishManifestKind(nextResolved)
       requestedDouble = nextResolved.side === 'double'
+      requestedHasBody = nextResolved.color !== null
       latestUniforms = packFinishUniforms(nextResolved)
       requestedBody = finishBody(nextResolved)
       showRequested()

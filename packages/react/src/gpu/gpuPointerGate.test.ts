@@ -192,7 +192,7 @@ describe('WebGPU pointer gate & reparent handoff', () => {
     }
   })
 
-  it('relays hover to the last drawn surface on a shared tilted plane and respects real depth and pass-through', () => {
+  it('relays hover to the last drawn surface, even behind another, and respects the camera range and pass-through', () => {
     const host = getOrCreateGpuHost('gpu-pointer-gate-stacked-planes')
     const { renderer } = stubRenderer()
     const drawOrder = surfaceDrawOrderFor(renderer)
@@ -246,7 +246,7 @@ describe('WebGPU pointer gate & reparent handoff', () => {
     const gate = installPointerGate(host, canvas, 'surfaces')
     const prepareDraw = (...ids: string[]) => {
       const pendingOrder = drawOrder.begin()
-      for (const id of ids) pendingOrder.set(id, { depthTest: true, depthWrite: true })
+      for (const id of ids) pendingOrder.add(id)
     }
     const draw = (...ids: string[]) => {
       prepareDraw(...ids)
@@ -270,7 +270,11 @@ describe('WebGPU pointer gate & reparent handoff', () => {
       expect(hover()).toEqual([true, false])
       rear.pose(0.125, 43.3)
       draw('rear', 'front')
+      expect(hover()).toEqual([true, false])
+      front.pose(cameraZ)
+      draw('rear', 'front')
       expect(hover()).toEqual([false, true])
+      front.pose(0)
       rear.pose(0)
       front.setPointerEvents('content')
       front.root.style.pointerEvents = 'none'

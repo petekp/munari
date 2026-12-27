@@ -88,7 +88,7 @@ export const sourcePatches = [
       'gpuTimer.resolve(encoder);const commands=encoder.finish();window.materialStartup?.submit("begin");device.queue.submit([commands]);window.materialStartup?.submit("end");',
     ],
   ]),
-  patch(DIST + 'gpu/webgpuDraws.js', [before('pass.drawIndexed(item.geometry.indexCount);', trace + '?.encoded(item,pipe);')]),
+  patch(DIST + 'gpu/webgpuDraws.js', [before('pass.drawIndexed(count, 1, first);', trace + '?.encoded(item,pipe);')]),
   patch(DIST + 'gpu/surfaceTick.js', [before('recordPassEvidence(tick, tex, receipt);', trace + '?.receipt(tick,tex,cardItem,receipt,shown);')]),
   patch(FIXTURE + 'main.mjs', [
     before('const params = new URLSearchParams', note('entry.running')),

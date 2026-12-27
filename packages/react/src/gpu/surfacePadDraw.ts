@@ -32,14 +32,22 @@ import {
 import { frameBindGroups, PREMULTIPLIED_BLEND } from './surfaceDrawState'
 import type { GpuDrawItem, GpuMaterial, SurfaceVertexStage } from './gpuDrawTypes'
 import { GPU_COLOR_WRITE_ALL } from './gpuConstants'
+import { fragmentConstants } from './surfacePipelineDepth'
 import { createShadowTerms, shadowTermsLayout, shadowTermsWgsl, type ShadowApartTerms } from './surfaceShadowTerms'
 
 const PAD_WGSL = DEFAULT_UNLIT_SURFACE_WGSL + shadowTermsWgsl(3) + /* wgsl */ `
 @fragment
 fn fsPad(@location(0) uv: vec2f) -> @location(0) vec4f {
-  let p = samplePlane(tex, samp, uv, frame._r1.zw, frame.paintOrigin.xy);
-  let raster = max(p - (1.0 - apart.weight) * twinShadow(uv), vec4f(0.0));
-  let onBox = all(uv >= vec2f(0.0)) && all(uv <= vec2f(1.0));
+  // Where the samples cut the card, a pixel across a straight edge shows the pad in the samples the card leaves.
+  // A little under half a pixel, so an upright card on whole pixels, whose edge its samples cover in full, shows none.
+  let halfPixel = fwidth(uv) * 0.49;
+  let beside = abs(uv - 0.5) > 0.5 - halfPixel;
+  let onCut = samplesCutEdges() && any(beside) && !inCorner(uv);
+  let past = 0.5 + sign(uv - 0.5) * max(abs(uv - 0.5), 0.5 + halfPixel);
+  let at = select(uv, select(uv, past, beside), onCut);
+  let p = samplePlane(tex, samp, at, frame._r1.zw, frame.paintOrigin.xy);
+  let raster = max(p - (1.0 - apart.weight) * twinShadow(at), vec4f(0.0));
+  let onBox = all(at >= vec2f(0.0)) && all(at <= vec2f(1.0));
   let content = select(vec4f(0.0), applyCornerMask(p, surfaceRadiusMask(uv, frame.size, frame.radii)), onBox);
   let c = max(raster - content, vec4f(0.0)) / max(1.0 - content.a, 1e-4);
   if (max(max(c.a, c.r), max(c.g, c.b)) < ${ALPHA_DISCARD_FLOOR}) {
@@ -93,7 +101,7 @@ export function createSurfacePad(renderer: GpuRenderer, settled: () => void): Su
     const make = (colorWrite: boolean) =>
       stage.pipeline(
         layout,
-        { module, entryPoint: 'fsPad', targets: [{ format: renderer.format, writeMask: colorWrite ? GPU_COLOR_WRITE_ALL : 0, blend: PREMULTIPLIED_BLEND }] },
+        { module, entryPoint: 'fsPad', constants: fragmentConstants({ wgsl: PAD_WGSL }), targets: [{ format: renderer.format, writeMask: colorWrite ? GPU_COLOR_WRITE_ALL : 0, blend: PREMULTIPLIED_BLEND }] },
         colorWrite,
         `munari-surface-pad-${colorWrite ? 'color' : 'warm'}`,
       )
@@ -156,7 +164,7 @@ export function createSurfacePad(renderer: GpuRenderer, settled: () => void): Su
           },
         }
       }
-      return { ...card, view: raw, material: drawn.material, onPassComplete: undefined }
+      return { ...card, view: raw, material: drawn.material, cutAtBox: card.cutAtBox && 'pad', onPassComplete: undefined }
     },
     dispose() {
       disposed = true

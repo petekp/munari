@@ -6,7 +6,7 @@ Which of several overlapping Surfaces takes the pointer, on both bindings. Code 
 
 ## #145 — Where Surfaces overlap, the front one takes the pointer
 
-One Surface takes the hover, the press and the focus at a point, and it is the same one on the relay and on the native route (#39). On `/gpu` it is the last draw that passes the depth test there (#33). On three.js it is the nearest Surface whose hit region takes the ray. #78 covers a scene mesh in front of a Surface.
+One Surface takes the hover, the press and the focus at a point, and it is the same one on the relay and on the native route (#39). On `/gpu` it is the last draw there (#33). On three.js it is the nearest Surface whose hit region takes the ray. #78 covers a scene mesh in front of a Surface.
 
 ### A covered Surface leaves the native route
 

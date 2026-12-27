@@ -201,6 +201,8 @@ fn applyCornerMask(color: vec4f, mask: f32) -> vec4f {
 export const DEFAULT_UNLIT_SURFACE_WGSL =
   SURFACE_WGSL_COMMON +
   /* wgsl */ `${FRAME_UNIFORMS_WGSL}
+// The twin of samplesCutEdges and surfaceEdgeMask in packages/cli/src/author.ts.
+override solidFrame: bool = false;
 @group(0) @binding(0) var<uniform> frame: FrameUniforms;
 @group(0) @binding(1) var samp: sampler;
 @group(0) @binding(2) var tex: texture_2d<f32>;
@@ -226,10 +228,27 @@ fn samplePlane(t: texture_2d<f32>, s: sampler, uv: vec2f, share: vec2f, origin: 
   return select(vec4f(0.0), c, inside);
 }
 
+fn samplesCutEdges() -> bool {
+  return solidFrame && all(frame.uvRect.xy == vec2f(0.0));
+}
+
+fn inCorner(uv: vec2f) -> bool {
+  let point = (uv - 0.5) * frame.size;
+  let side = select(frame.radii.wz, frame.radii.xy, point.y > 0.0);
+  let radius = select(side.y, side.x, point.x < 0.0);
+  return all(abs(point) > frame.size * 0.5 - radius);
+}
+
+fn edgeMask(uv: vec2f) -> f32 {
+  return select(surfaceRadiusMask(uv, frame.size, frame.radii), 1.0, samplesCutEdges() && !inCorner(uv));
+}
+
 @fragment
 fn fsMain(@location(0) uv: vec2f) -> @location(0) vec4f {
-  let c = samplePlane(tex, samp, uv, frame._r1.zw, frame.paintOrigin.xy);
-  let mask = select(max(surfaceRadiusMask(uv, frame.size, frame.radii), frame._r1.y * c.a), 1.0, any(frame.paintOrigin.xy > vec2f(0.0)));
+  let nearEdge = all(abs(uv - 0.5) <= 0.5 + fwidth(uv));
+  let at = select(uv, clamp(uv, vec2f(0.0), vec2f(1.0)), samplesCutEdges() && nearEdge);
+  let c = samplePlane(tex, samp, at, frame._r1.zw, frame.paintOrigin.xy);
+  let mask = select(max(edgeMask(uv), frame._r1.y * c.a), 1.0, any(frame.paintOrigin.xy > vec2f(0.0)));
   let outCol = applyCornerMask(c, mask);
   if (outCol.a < ${ALPHA_DISCARD_FLOOR}) {
     discard;

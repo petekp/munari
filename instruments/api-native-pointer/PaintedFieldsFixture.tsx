@@ -21,6 +21,7 @@ const layers = {
   'first-writes': [depthWriter, unlit],
   'last-writes': [unlit, depthWriter],
   'both-write': [depthWriter, depthWriter],
+  raised: [{ material: writer, renderOrder: 1 }, depthWriter],
   overlay: [depthWriter, { material: overlay }, unlit],
   overwrite: [depthWriter, { material: overwriter }, unlit],
   'pass-through': [unlit, unlit],
@@ -98,8 +99,7 @@ function isScenario(value: string | null): value is keyof typeof layers {
 }
 export function PaintedFields({ params }: { params: URLSearchParams }) {
   Object.assign(window, { readPaintedFields })
-  const [writeDepth, setWriteDepth] = useState(false)
-  const scenario = writeDepth ? 'first-writes' : params.get('painted')
+  const scenario = params.get('painted')
   if (!isScenario(scenario)) throw Error('Unknown depth scenario: ' + scenario)
   const native = params.get('route') === 'auto'
   const count = layers[scenario].length
@@ -117,11 +117,6 @@ export function PaintedFields({ params }: { params: URLSearchParams }) {
           <Field key={index} index={index} scenario={scenario} native={native} />
         ))}
       </SurfaceCanvas>
-      {params.has('swap') && (
-        <button data-change-depth type="button" onClick={() => setWriteDepth((v) => !v)}>
-          Toggle depth writes
-        </button>
-      )}
     </main>
   )
 }

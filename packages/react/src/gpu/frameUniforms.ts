@@ -6,13 +6,18 @@
 // does not use the dynamic offset gets its values through
 // `updateFrameUniforms` instead.
 //
+// A bent card's nearest and farthest vertices fill the depth slice it draws in
+// (webgpuDraws.ts). The camera's near plane stands 1 px from the eye, so
+// without this one slice of 100 told a card's layers apart only in steps of
+// 5.5 px (calculated).
+//
 // Ownership: this module lays out and writes the values; webgpu.ts decides
 // which draws a frame has.
 
 import type { GpuDrawItem } from './gpuDrawTypes'
 import { GPU_BUFFER_USAGE_COPY_DST, GPU_BUFFER_USAGE_UNIFORM } from './gpuConstants'
 import type { GpuFrameContext } from './gpuGeometry'
-import type { Mat4 } from './math'
+import type { Aabb, Mat4 } from './math'
 import { FRAME_UNIFORM_BYTES } from './surfaceDrawState'
 
 const DEFAULT_UV_RECT = [0, 0, 1, 1] as const
@@ -79,13 +84,43 @@ export function createFrameRing(device: GPUDevice) {
   }
 }
 
-/** Writes one draw's values into the slot of its place in the frame. */
-export function writeFrameUniforms(frameRing: ReturnType<typeof createFrameRing>, frameCtx: GpuFrameContext) {
+// Room past the nearest and farthest vertex, in px, so that rounding clips neither.
+const DEPTH_MARGIN_PX = 0.5
+
+/** `mvp` with the depth of everything in `bounds` spread over the whole range, or `mvp` itself where part of it lies outside the camera's own range. */
+export function spreadDepth(mvp: Mat4, { minX, maxX, minY, maxY, minZ, maxZ }: Aabb): Mat4 {
+  const row = (at: number, x: number, y: number, z: number) => (mvp[at] ?? 0) * x + (mvp[at + 4] ?? 0) * y + (mvp[at + 8] ?? 0) * z + (mvp[at + 12] ?? 0)
+  let nearest = Infinity
+  let farthest = -Infinity
+  for (const x of [minX, maxX]) for (const y of [minY, maxY]) for (const z of [minZ, maxZ]) {
+    const distance = row(3, x, y, z)
+    const depth = row(2, x, y, z)
+    if (depth < 0 || depth > distance) return mvp
+    nearest = Math.min(nearest, distance)
+    farthest = Math.max(farthest, distance)
+  }
+  nearest -= DEPTH_MARGIN_PX
+  farthest += DEPTH_MARGIN_PX
+  if (nearest <= 0) return mvp
+  // Depth is linear in 1 / distance, as in the camera's own projection.
+  const scale = 1 / (1 / nearest - 1 / farthest)
+  const spread = new Float32Array(mvp)
+  for (let column = 0; column < 4; column += 1) {
+    const toDistance = mvp[column * 4 + 3] ?? 0
+    spread[column * 4 + 2] = scale * (toDistance / nearest - (column === 3 ? 1 : 0))
+  }
+  return spread
+}
+
+/** Writes one draw's values into the slot of its place in the frame. A solid frame's cut draws are told they have no margin. */
+export function writeFrameUniforms(frameRing: ReturnType<typeof createFrameRing>, frameCtx: GpuFrameContext, isSolid: boolean) {
   return (item: GpuDrawItem, index: number) => {
     if (item.material.usesDynamicFrameOffset) {
+      // A shader that moves the vertices can take them past the bounds known here.
+      const spansBounds = item.geometry.deformed && !item.material.deformsVertices
       frameRing.write(
-        index, item.mvp, item.modelWorld, item.size, item.radii, frameCtx,
-        item.uvRect ?? DEFAULT_UV_RECT, item.geometry.deformed, item.cornersCarried === true,
+        index, spansBounds ? spreadDepth(item.mvp, item.geometry.bounds) : item.mvp, item.modelWorld, item.size, item.radii, frameCtx,
+        (isSolid && item.cutAtBox ? null : item.uvRect) ?? DEFAULT_UV_RECT, item.geometry.deformed, item.cornersCarried === true,
         item.surfaceShare ?? FULL_SHARE,
         item.paintOrigin ?? NO_ORIGIN,
       )

@@ -15,7 +15,7 @@
 // Ownership: `packages/cli` generates `MaterialManifest` objects; this module
 // executes them on `GpuRenderer` and supplies `unlitSurfaceManifest` as default.
 
-import { createSurfacePipeline } from './surfacePipelineDepth'
+import { createSurfacePipeline, fragmentConstants } from './surfacePipelineDepth'
 import { SHADOW_MASK_FRAG_WGSL, SHADOW_MASK_TARGET } from './surfaceShadowConstants'
 import {
   DEFAULT_UNLIT_SURFACE_WGSL,
@@ -65,7 +65,7 @@ export function recordPipelineMeta(renderer: GpuRenderer, key: string, program: 
     key,
     bindGroupLayouts: program.bindGroupLayouts,
     pipeline: (layout, fragment, colorWrite, label) =>
-      createSurfacePipeline(device, { depthTest: manifest.depthTest, depthWrite: false }, colorWrite, {
+      createSurfacePipeline(device, { depthTest: manifest.depthTest, depthWrite: false, onCard: true }, colorWrite, {
         label, layout, fragment, vertex: program.vertex, primitive: { topology: 'triangle-list', cullMode: manifest.cullMode },
       }),
   }
@@ -269,9 +269,8 @@ export function compileManifestPipelines<TValues>(
             blend: PREMULTIPLIED_BLEND,
           },
         ]
-        const fragment: GPUFragmentState = manifest.fragmentEntry
-          ? { module, entryPoint: manifest.fragmentEntry, constants: manifest.constants, targets }
-          : { module, constants: manifest.constants, targets }
+        const { fragmentEntry: entryPoint } = manifest
+        const fragment: GPUFragmentState = { module, ...(entryPoint && { entryPoint }), constants: fragmentConstants(manifest), targets }
         return createSurfacePipeline(device, manifest, colorWrite, {
           label: `${label}-${colorWrite ? 'color' : 'warm'}`,
           layout,

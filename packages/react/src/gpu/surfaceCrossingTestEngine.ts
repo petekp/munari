@@ -60,6 +60,7 @@ export function makeCrossingTestEngine(
         uvs: new Float32Array([0, 1, 1, 1, 0, 0, 1, 0]),
         indices: new Uint32Array(6),
         indexCount: 6,
+        boxIndices: { first: 0, count: 6 },
         vertexCount: 4,
         posBuffer: stubBuffer,
         uvBuffer: stubBuffer,
@@ -163,7 +164,7 @@ export function makeCrossingTestCapture(repaint: DomTextureSource['repaint']) {
 }
 
 export function drawItemsAt(surface: RegisteredSurface, viewport: ViewportState, elapsedMs: number) {
-  const frame: SurfaceFrame = { dtMs: 16, elapsedMs, nowMs: elapsedMs, viewport, items: [], surfaceDrawOrder: new Map(), drewColor: new Set(), usesViewport: false, usesKeyLight: false }
+  const frame: SurfaceFrame = { dtMs: 16, elapsedMs, nowMs: elapsedMs, viewport, items: [], surfaceDrawOrder: new Set(), drewColor: new Set(), usesViewport: false, usesKeyLight: false }
   realGpuEngine.tickSurfaces(frame, [surface])
   return frame.items
 }

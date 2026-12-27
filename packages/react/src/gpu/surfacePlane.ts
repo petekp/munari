@@ -96,7 +96,38 @@ export function buildPlaneArrays(width: number, height: number, xs: readonly num
   return { positions, uvs, indices, vertexCount }
 }
 
+/** The intervals between `ticks` that lie within 0..`side`. The ticks ascend, so they are one run. */
+function cellsWithin(ticks: readonly number[], side: number) {
+  const from = ticks.findIndex((tick) => tick >= 0)
+  const past = ticks.findIndex((tick) => tick > side)
+  return { from, to: (past < 0 ? ticks.length : past) - 1 }
+}
+
+/** The indices of the cells inside the box, in the order `indices` holds them. */
+export function boxCells(indices: Uint32Array<ArrayBuffer>, width: number, height: number, xs: readonly number[], ys: readonly number[]): Uint32Array<ArrayBuffer> {
+  const across = cellsWithin(xs, width)
+  const down = cellsWithin(ys, height)
+  const box = new Uint32Array((across.to - across.from) * (down.to - down.from) * 6)
+  for (let row = down.from, at = 0; row < down.to; row++, at += (across.to - across.from) * 6) {
+    const start = row * (xs.length - 1)
+    box.set(indices.subarray((start + across.from) * 6, (start + across.to) * 6), at)
+  }
+  return box
+}
+
 // ── GPU plane ──────────────────────────────────────────────────────────
+
+/** Part of an index buffer: `count` indices from `first`. */
+export interface IndexRange {
+  readonly first: number
+  readonly count: number
+}
+
+/** The triangles of a plane, and which of them lie inside its box. */
+export interface TriangleList {
+  readonly indices: Uint32Array<ArrayBuffer>
+  readonly box: IndexRange
+}
 
 export interface GpuGeometry {
   readonly positions: Float32Array<ArrayBuffer>
@@ -112,6 +143,8 @@ export interface GpuGeometry {
    */
   indexBuffer: GPUBuffer
   indexCount: number
+  /** Where `indexBuffer` holds the triangles inside the box, without the apron's. */
+  boxIndices: IndexRange
   /** Each extra attribute's buffer, sized to the data last set, so its size is that data's length. */
   readonly extraBuffers: Map<number, GPUBuffer>
   bounds: Aabb
@@ -120,8 +153,8 @@ export interface GpuGeometry {
   /** Counts the writes of `positions` to `posBuffer`, so a pass that keeps its output knows when they changed. */
   positionsVersion: number
   updatePositions(): void
-  /** Draws `triangles` in place of every cell's until the positions change, or every cell's again for null. */
-  drawTriangles(triangles: Uint32Array<ArrayBuffer> | null): void
+  /** Draws `list` in place of every cell's triangles until the positions change, or every cell's again for null. */
+  drawTriangles(list: TriangleList | null): void
   setExtraAttribute(slot: number, data: Float32Array<ArrayBuffer>): void
   dispose(): void
 }
@@ -178,14 +211,18 @@ export function createPlaneGeometry(
   const ys = planeTicks(segmentCuts(rows, 'rows'), height, apronY)
   const { positions, uvs, indices, vertexCount } = buildPlaneArrays(width, height, xs, ys)
   const buffer = (bytes: number, usage: number) => device.createBuffer({ size: Math.max(4, bytes), usage: usage | GPU_BUFFER_USAGE_COPY_DST })
-  const filled = (data: Float32Array<ArrayBuffer> | Uint32Array<ArrayBuffer>, usage: number) => {
-    const buf = buffer(data.byteLength, usage)
+  const filled = (data: Float32Array<ArrayBuffer> | Uint32Array<ArrayBuffer>, usage: number, spareBytes = 0) => {
+    const buf = buffer(data.byteLength + spareBytes, usage)
     device.queue.writeBuffer(buf, 0, data)
     return buf
   }
   const posBuffer = filled(positions, GPU_BUFFER_USAGE_VERTEX)
   const uvBuffer = filled(uvs, GPU_BUFFER_USAGE_VERTEX)
-  const everyCell = filled(indices, GPU_BUFFER_USAGE_INDEX)
+  const hasApron = apronX > 0 || apronY > 0
+  const box = hasApron ? boxCells(indices, width, height, xs, ys) : null
+  const everyCell = filled(indices, GPU_BUFFER_USAGE_INDEX, box?.byteLength)
+  if (box) device.queue.writeBuffer(everyCell, indices.byteLength, box)
+  const everyCellInBox = box ? { first: indices.length, count: box.length } : { first: 0, count: indices.length }
   let isDisposed = false
 
   const extraBuffers = new Map<number, GPUBuffer>()
@@ -199,6 +236,7 @@ export function createPlaneGeometry(
     uvBuffer,
     indexBuffer: everyCell,
     indexCount: indices.length,
+    boxIndices: everyCellInBox,
     extraBuffers,
     bounds: computeAabb(positions),
     deformed: false,
@@ -213,11 +251,12 @@ export function createPlaneGeometry(
         geo.deformed = Math.abs((positions[i] ?? 0) - (flat[i] ?? 0)) > FLAT_TOLERANCE_PX
       }
     },
-    drawTriangles(triangles) {
+    drawTriangles(list) {
       if (isDisposed) return
       const before = geo.indexBuffer
-      geo.indexBuffer = triangles ? filled(triangles, GPU_BUFFER_USAGE_INDEX) : everyCell
-      geo.indexCount = (triangles ?? indices).length
+      geo.indexBuffer = list ? filled(list.indices, GPU_BUFFER_USAGE_INDEX) : everyCell
+      geo.indexCount = (list?.indices ?? indices).length
+      geo.boxIndices = list?.box ?? everyCellInBox
       if (before !== everyCell) before.destroy()
     },
     setExtraAttribute(slot, data) {

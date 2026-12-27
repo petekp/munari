@@ -196,7 +196,7 @@ export default defineManifestMaterial({
   name: 'finish-opaque',
   sampleViewFormat: 'rgba8unorm',
   doubleSided: false,
-  depthWrite: false,
+  depthWrite: true,
   staticTextures: LTC_STATIC_TEXTURES,
   extraAttributes: [PLANE_NORMAL_ATTRIBUTE],
   uniforms: {

@@ -37,6 +37,7 @@ function scene() {
   const host = getOrCreateGpuHost(`previous-mesh-${++scenes}`)
   const internal = hostInternals.get(host)
   if (!internal) throw new Error('The host has no internals')
+  host.viewport.viewProj.set([1 / 800, 0, 0, 0, 0, 1 / 600, 0, 0, 0, 0, -1 / 1000, 0, 0, 0, 0.5, 1])
   host.viewport.invViewProj.set([800, 0, 0, 0, 0, 600, 0, 0, 0, 0, -1000, 0, 0, 0, 500, 1])
   host.viewport.cameraZ = 500
   host.viewport.width = 800
@@ -59,7 +60,7 @@ function scene() {
     worldMat: () => world,
     invWorldMat: () => shiftedBy(-(world[12] ?? 0)),
     tick(frame: SurfaceFrame) {
-      frame.surfaceDrawOrder.set('card', undefined)
+      frame.surfaceDrawOrder.add('card')
       world = shiftedBy(pose)
       deformGpuGeometry(geometry, [100, 100], (x, y) => ({ x: x + bend, y }), () => previousMeshesFor(renderer).beforeWrite('card'))
       return null

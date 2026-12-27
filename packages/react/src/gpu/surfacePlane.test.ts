@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { buildPlaneArrays, planeTicks, segmentCuts } from './surfacePlane'
+import { boxCells, buildPlaneArrays, planeTicks, segmentCuts } from './surfacePlane'
 
 describe('surface plane', () => {
   it('builds the same plane from a count and from its cuts', () => {
@@ -22,6 +22,20 @@ describe('surface plane', () => {
     const steps = ticks.slice(1).map((t, i) => t - (ticks[i] ?? 0))
     expect(ticks.at(-1)).toBe(207)
     expect(steps.at(-1)).toBeCloseTo(7, 9)
+  })
+
+  it('finds every cell inside the box, and none of the apron', () => {
+    const xs = planeTicks([0.25, 0.5], 100, 8)
+    const ys = planeTicks([0.5], 60, 8)
+    const plane = buildPlaneArrays(100, 60, xs, ys)
+    const box = boxCells(plane.indices, 100, 60, xs, ys)
+    const area = Array.from({ length: box.length / 3 }, (_, triangle) => {
+      const [a, b, c] = [0, 1, 2].map((corner) => (box[triangle * 3 + corner] ?? 0) * 3).map((at) => [plane.positions[at] ?? NaN, plane.positions[at + 1] ?? NaN] as const)
+      if (!a || !b || !c) throw new Error('A triangle lacks a corner')
+      for (const [x, y] of [a, b, c]) expect(Math.abs(x) <= 50 && Math.abs(y) <= 30).toBe(true)
+      return Math.abs((b[0] - a[0]) * (c[1] - a[1]) - (c[0] - a[0]) * (b[1] - a[1])) / 2
+    })
+    expect(area.reduce((sum, one) => sum + one, 0)).toBeCloseTo(100 * 60, 3)
   })
 
   it('refuses an axis that is not a whole count or rising cuts inside the box', () => {

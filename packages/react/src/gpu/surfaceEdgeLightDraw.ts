@@ -31,10 +31,11 @@ import { DEFAULT_UNLIT_SURFACE_WGSL, type CanvasKeyLight, type GpuRenderer } fro
 import { createUniformWriter } from './gpuUniformWriter'
 import { hexToLinearRgb } from '../lib/linearColor'
 import type { ViewportState } from './host'
+import type { MaterialManifest } from './manifest'
 import { transformPoint, type Mat4 } from './math'
 import { frameBindGroups } from './surfaceDrawState'
 import { landingCover } from './surfaceLanding'
-import { createSurfacePipeline, DEPTH_TEST_ONLY, submittedDepth } from './surfacePipelineDepth'
+import { createSurfacePipeline, DEPTH_TEST_ONLY, fragmentConstants, submittedDepth } from './surfacePipelineDepth'
 import { createPlaneGeometry, PLANE_VERTEX_BUFFERS } from './surfacePlane'
 import type { DrawList } from './webgpuDraws'
 
@@ -135,8 +136,8 @@ function edgeLightPipelines(renderer: GpuRenderer, program: EdgeLightProgram, se
     bindGroupLayouts.push(own)
     return device.createPipelineLayout({ label, bindGroupLayouts })
   }
-  const fragment = (module: GPUShaderModule, entryPoint: string | undefined): GPUFragmentState => ({
-    module, entryPoint, targets: [{ format: renderer.format, blend: SCREEN_BLEND }],
+  const fragment = (module: GPUShaderModule, manifest: Pick<MaterialManifest, 'wgsl' | 'fragmentEntry' | 'constants'>): GPUFragmentState => ({
+    module, entryPoint: manifest.fragmentEntry, constants: fragmentConstants(manifest), targets: [{ format: renderer.format, blend: SCREEN_BLEND }],
   })
   const request = (key: string, build: () => Promise<GPURenderPipeline>): BuiltPipeline => {
     if (!requested.has(key)) {
@@ -160,12 +161,12 @@ function edgeLightPipelines(renderer: GpuRenderer, program: EdgeLightProgram, se
 
   const plainFace = (depthTest: boolean) => request(`edge-light-face|plain|${String(depthTest)}`, () => {
     const vertex = device.createShaderModule({ label: 'munari-edge-light-plain', code: DEFAULT_UNLIT_SURFACE_WGSL })
-    return createSurfacePipeline(device, { depthTest, depthWrite: false }, true, {
+    return createSurfacePipeline(device, { depthTest, depthWrite: false, onCard: true }, true, {
       label: 'munari-edge-light-plain',
       // A card that reads the backdrop has it bound at group 2 whatever its material binds.
       layout: layout('munari-edge-light-plain', [renderer.surfaceBindGroupLayout, renderer.emptyBindGroupLayout, renderer.backdropBindGroupLayout]),
       vertex: { module: vertex, entryPoint: 'vsMain', buffers: [...PLANE_VERTEX_BUFFERS] },
-      fragment: fragment(program.face, edgeLightFaceManifest.fragmentEntry),
+      fragment: fragment(program.face, edgeLightFaceManifest),
       primitive: { topology: 'triangle-list', cullMode: 'back' },
     })
   })
@@ -180,7 +181,7 @@ function edgeLightPipelines(renderer: GpuRenderer, program: EdgeLightProgram, se
     if (stage === null) return { pipeline: plainFaceFor(card), plain: true }
     if (stage === undefined) return { pipeline: undefined, plain: false }
     const pipeline = request(`edge-light-face|${stage.key}`, () =>
-      stage.pipeline(layout('munari-edge-light-face', stage.bindGroupLayouts), fragment(program.face, edgeLightFaceManifest.fragmentEntry), true, 'munari-edge-light-face'))
+      stage.pipeline(layout('munari-edge-light-face', stage.bindGroupLayouts), fragment(program.face, edgeLightFaceManifest), true, 'munari-edge-light-face'))
     return { pipeline, plain: false }
   }
 
@@ -192,12 +193,11 @@ function edgeLightPipelines(renderer: GpuRenderer, program: EdgeLightProgram, se
       const standIn = plainFaceFor(card)
       return own.pipeline === undefined && standIn ? { pipeline: standIn, plain: true } : own
     },
-    // The bias puts it behind the plane it shares with its card, so a coplanar card drawn before it keeps its face.
-    glow: () => request('edge-light-glow', () => createSurfacePipeline(device, { ...DEPTH_TEST_ONLY, bias: { depthBias: 1, depthBiasSlopeScale: 1 } }, true, {
+    glow: () => request('edge-light-glow', () => createSurfacePipeline(device, DEPTH_TEST_ONLY, true, {
       label: 'munari-edge-light-glow',
       layout: layout('munari-edge-light-glow', [renderer.surfaceBindGroupLayout], program.glowLayout),
       vertex: { module: program.glow, entryPoint: edgeLightGlowManifest.vertexEntry, buffers: [...PLANE_VERTEX_BUFFERS] },
-      fragment: fragment(program.glow, edgeLightGlowManifest.fragmentEntry),
+      fragment: fragment(program.glow, edgeLightGlowManifest),
       primitive: { topology: 'triangle-list', cullMode: edgeLightGlowManifest.cullMode },
     })),
   }

@@ -57,7 +57,30 @@ The video code loads with `import()` when a material with a video slot is create
 Pointer input follows the same order, because `/gpu` hit testing replays the submitted draws (#33).
 
 - A Surface whose material samples the backdrop, such as glass, draws in a second pass, so no `renderOrder` lifts a first-pass Surface above it.
-- A later draw that is strictly farther than one that wrote depth still fails the depth test. The built-in unlit and finish materials write none.
+- The depth is that of each Surface's center, and the later draw lies on top as a whole (#150). A Surface that rises past another by its own `z` therefore changes places with it in one frame. Set `renderOrder` when an app wants another order: it outranks the center's depth.
 - A Surface that leaves the scene and returns registers again, at the end of its ties. Breaking ties by DOM order was set aside, because nested Surfaces and detached hosts have no clear rank and ranking costs every frame.
 
-`SurfaceRenderOrder.test.tsx` and `surfaceShadow.test.ts` check this.
+`SurfaceRenderOrder.test.tsx`, `webgpuDraws.test.ts` and `surfaceShadow.test.ts` check this.
+
+<a id="150"></a>
+
+## #150 — On `/gpu`, depth decides inside a Surface, draw order between them
+
+A material that writes depth hides the far side of its own folded or curled card. It never hides another Surface. A Surface drawn later lies on top wherever its vertices stand, and #102 gives the order. Two Surfaces whose materials write depth therefore no longer cut through each other.
+
+Three.js cards stack the same way by default, because they are transparent and write no depth. An app that wants two shapes to pass through each other draws them in one Three.js scene, as opaque meshes.
+
+- A finish writes depth while its body has a color. With `color: null` the capture supplies the body and can leave pixels partly clear. Depth written there would hide the rest of the same card. Glass with a color writes depth too. A folded glass card therefore shows one layer of itself, or both where the farther one drew first (#80).
+- Each Surface that follows one which wrote depth draws in a nearer slice of the depth range (`setViewport`). A frame in which no draw writes depth keeps one range and sets no viewport. A card's own edge light shares its card's slice, so a fold hides it too.
+- The vertices of a bent card are spread over the whole of its slice. The camera's near plane stands 1 px from the eye, so without this one slice of 100 could tell a card's layers apart only in steps of 5.5 px (calculated). Three kinds of card keep the camera's own depth within their slice: one whose material moves its vertices, because its bounds are unknown, one that reaches outside the camera's range, and one with a hand-written `GpuMaterial` that packs its own frame data.
+- No pass reads another pass's depth, so none is stored.
+
+One depth range for the whole canvas was the rule before. A finish then wrote no depth, because it would have hidden 57 % of a menu drawn over a tilted card (M2, 2026-12-26). So a folded card showed its hidden side over its front. Clearing the depth between cards was rejected, because WebGPU clears it only at the start of a pass, and a pass for each card costs a load and a store of the canvas.
+
+### Edges in a solid frame
+
+In a frame with four samples per pixel (#148), the samples cut a card's straight edges, and the shader no longer fades them too. A faded edge writes depth for a pixel it covers only in part, and a fold then shows dashes of what lies behind it. The shader learns which frame it is in from the WGSL constant `solidFrame`, which the runtime sets where the shader declares it. A finish with a color on a card with a margin, for `bleed` or a CSS shadow, draws only the cells of its mesh inside the box, so the samples cut it too. The CSS shadow or outline beside it is a draw of its own, and it fills the samples the card leaves. Two kinds of material keep the fade and the whole mesh on such a card: a custom one, which may paint in the margin, and a finish with `color: null`, which writes no depth and would show the shadow through its edge. A material compiled by an earlier `munari` keeps the fade until it is compiled again.
+
+Two places still fade, and a pixel covered in part there still writes depth. One is a rounded corner. The other is every edge in a frame with one sample per pixel, which is what a turned card draws until its four-sample pipelines are built. A fold along either can show a line, at most a pixel wide, of what lies behind the card. Near the end of a corner's arc the samples and the fade both thin the same pixels. No notch showed there beside three.js on a card turned 5° and tilted 24°, at device scales 1 and 2 (M2, 2026-12-27).
+
+`webgpuDraws.test.ts`, `surfacePlane.test.ts`, `frameUniforms.test.ts`, `finishLookup.test.ts` and `probe:api-native-pointer` check this.

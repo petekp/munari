@@ -190,7 +190,7 @@ export function drawSurfaceFrame(
   renderer.render(frame.items, uniforms, () => internal?.frameSubmitted())
   drawOrder.commit()
   if (internal) {
-    previousMeshes.endDraw(internal.surfaces, frame.surfaceDrawOrder.keys())
+    previousMeshes.endDraw(internal.surfaces, frame.surfaceDrawOrder)
     const shown = new Set<string>()
     for (const item of frame.items) if (item.owner !== undefined) shown.add(item.owner)
     for (const surface of internal.surfaces.values()) {

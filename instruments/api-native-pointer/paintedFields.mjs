@@ -21,13 +21,14 @@ export async function checkPaintedFields(browser, origin, rows) {
       for (const [scenario, left, right] of [
         ['unlit', 1, 1],
         ['reverse', 0, 0],
-        ['first-writes', 1, 0],
+        ['first-writes', 1, 1],
         ['last-writes', 1, 1],
-        ['both-write', 1, 0],
-        ['dynamic', 1, 0],
-        ['poster', 1, 0],
-        ['overlay', 2, 1],
-        ['overwrite', 1, 2],
+        ['both-write', 1, 1],
+        ['raised', 0, 0],
+        ['dynamic', 1, 1],
+        ['poster', 1, 1],
+        ['overlay', 2, 2],
+        ['overwrite', 2, 2],
         ['pass-through', 1, 1],
       ]) {
         for (const [x, expectedPixel] of [
@@ -63,32 +64,6 @@ export async function checkPaintedFields(browser, origin, rows) {
           rows.push({ which: 'painted field takes input', scenario, route, x, rgb, painted, target, fields, adapter })
         }
       }
-    }
-    await page.goto(origin + '?painted=unlit&swap')
-    await page.waitForFunction(() => document.querySelectorAll('[data-presentation="scene"]').length === 2)
-    for (const [i, expected] of [1, 0, 1].entries()) {
-      const deadline = Date.now() + 5000
-      let image = await pixel(page, 365, 118)
-      while (image.painted !== expected && Date.now() < deadline) image = await pixel(page, 365, 118)
-      assert.equal(image.painted, expected, 'Replacement did not paint')
-      await page.touchscreen.tap(365, 118)
-      await page.keyboard.type('!')
-      const state = await page.evaluate(() => ({
-        index: Number(document.activeElement.dataset.paintedField),
-        values: window.readPaintedFields().map((f) => f.value),
-      }))
-      assert.equal(state.index, expected)
-      rows.push({ which: 'material replacement updates input', expected, image, state })
-      const edits = state.values.map((v) => v.split('!').length - 1)
-      assert.deepEqual(
-        edits,
-        [
-          [0, 1],
-          [1, 1],
-          [1, 2],
-        ][i],
-      )
-      if (i < 2) await page.click('[data-change-depth]')
     }
     assert.deepEqual(errors, [])
   } finally {

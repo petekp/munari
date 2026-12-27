@@ -24,7 +24,7 @@
 import { GPU_SHADER_STAGE_FRAGMENT, GPU_TEXTURE_USAGE_COPY_SRC, GPU_TEXTURE_USAGE_RENDER_ATTACHMENT, GPU_TEXTURE_USAGE_TEXTURE_BINDING, GPU_TEXTURE_USAGE_TRANSIENT_ATTACHMENT } from './gpuConstants'
 import type { GpuDrawItem } from './gpuDrawTypes'
 import type { Mat4 } from './math'
-import { canvasPipelinesOf, createSolidVersion, SOLID_SAMPLES } from './surfacePipelineDepth'
+import { canvasPipelinesOf, createSolidVersion, passDepth, SOLID_SAMPLES } from './surfacePipelineDepth'
 import type { BindDraw, DrawBindings } from './webgpuDraws'
 
 // WebGPU's four samples lie on an eighth-pixel grid, so an edge that strays
@@ -62,6 +62,7 @@ type PassAttachments = Pick<GPURenderPassDescriptor, 'colorAttachments' | 'depth
 
 /** How a frame draws: what its passes write, and the pipelines that fit them. */
 export interface FramePasses {
+  readonly isSolid: boolean
   readonly bind: BindDraw
   readonly base: PassAttachments
   /** The backdrop pass, or null in a frame without one. */
@@ -136,8 +137,7 @@ function createTargets(device: GPUDevice, format: GPUTextureFormat, width: numbe
   const hasTransient = 'GPUTextureUsage' in globalThis && 'TRANSIENT_ATTACHMENT' in GPUTextureUsage
   const withinPass = GPU_TEXTURE_USAGE_RENDER_ATTACHMENT | (hasTransient ? GPU_TEXTURE_USAGE_TRANSIENT_ATTACHMENT : 0)
   const color = texture(format, withinPass, SOLID_SAMPLES)
-  // The backdrop pass tests against the base pass's depth, so a frame with one stores it.
-  const depth = texture('depth24plus', sceneLayout ? GPU_TEXTURE_USAGE_RENDER_ATTACHMENT : withinPass, SOLID_SAMPLES)
+  const depth = texture('depth24plus', withinPass, SOLID_SAMPLES)
   const createScene = (layout: GPUBindGroupLayout) => {
     const resolved = texture(format, GPU_TEXTURE_USAGE_RENDER_ATTACHMENT | GPU_TEXTURE_USAGE_TEXTURE_BINDING | GPU_TEXTURE_USAGE_COPY_SRC)
     const view = resolved.createView()
@@ -306,16 +306,18 @@ export function createSolidFrames(device: GPUDevice, format: GPUTextureFormat, r
       const colorInto = (resolveTarget: GPUTextureView): GPURenderPassColorAttachment[] => [
         { view: colorView, resolveTarget, clearValue: { r: 0, g: 0, b: 0, a: 0 }, loadOp: 'clear', storeOp: 'discard' },
       ]
+      const depthAttachment = passDepth(depthView)
       return {
+        isSolid: true,
         bind: (item) => bindings.get(item) ?? null,
         base: {
           colorAttachments: colorInto(resolved?.view ?? canvasView),
-          depthStencilAttachment: { view: depthView, depthClearValue: 1, depthLoadOp: 'clear', depthStoreOp: resolved ? 'store' : 'discard' },
+          depthStencilAttachment: depthAttachment,
         },
         backdrop: scene && resolved ? {
           attachments: {
             colorAttachments: colorInto(canvasView),
-            depthStencilAttachment: { view: depthView, depthLoadOp: 'load', depthStoreOp: 'discard' },
+            depthStencilAttachment: depthAttachment,
           },
           scene: resolved.texture,
           drawScene(pass) {

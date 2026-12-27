@@ -1,20 +1,17 @@
 // The Surface under a client point — eye-ray projection, rounded-corner and
-// content pointer masks, and the depth test of the draws the renderer
-// submitted (decisions.md #33). While a Surface moves, its mesh is the one on
+// content pointer masks, and the order of the draws the renderer submitted
+// (decisions.md #33). While a Surface moves, its mesh is the one on
 // screen, which `previousMesh.ts` keeps.
 //
 // Ownership: this module reads poses, meshes and draw order. It writes nothing
 // on the page and holds no pointer state; `gpuPointerGate.ts` does.
 
 import { deepestElementAt, surfaceRadiusSd } from '@munari/core'
-import type { SurfaceDepth } from './surfacePipelineDepth'
-import { mat4Multiply, rayFromNdc, raycastIndexedMesh, transformPoint, type Mat4, type Ray, type RayHit } from './math'
+import { mat4Multiply, rayFromNdc, raycastIndexedMesh, type Mat4, type Ray, type RayHit } from './math'
 import { hostInternals, type GpuHost, type RegisteredSurface } from './host'
 import type { GpuRenderer } from './gpuGeometry'
 import { previousMeshesFor, type HitMesh } from './previousMesh'
 import { drawnCentreOn } from '../primitives/surface/drawnCentre'
-
-type SubmittedDraws = Map<string, SurfaceDepth | undefined>
 
 export interface SurfaceHitResult {
   readonly surface: RegisteredSurface
@@ -22,8 +19,9 @@ export interface SurfaceHitResult {
 }
 
 interface SurfaceDrawOrder {
-  readonly submitted: ReadonlyMap<string, SurfaceDepth | undefined> | null
-  begin(): SubmittedDraws
+  /** The Surfaces whose cards drew color in the last submission, in the order they drew. */
+  readonly submitted: ReadonlySet<string> | null
+  begin(): Set<string>
   commit(): void
 }
 
@@ -32,8 +30,8 @@ const rendererDrawOrders = new WeakMap<GpuRenderer, SurfaceDrawOrder>()
 export function surfaceDrawOrderFor(renderer: GpuRenderer): SurfaceDrawOrder {
   const existing = rendererDrawOrders.get(renderer)
   if (existing) return existing
-  let submitted: SubmittedDraws | null = null
-  let pending = new Map<string, SurfaceDepth | undefined>()
+  let submitted: Set<string> | null = null
+  let pending = new Set<string>()
   const order: SurfaceDrawOrder = {
     get submitted() { return submitted },
     begin() {
@@ -43,7 +41,7 @@ export function surfaceDrawOrderFor(renderer: GpuRenderer): SurfaceDrawOrder {
     commit() {
       const previous = submitted
       submitted = pending
-      pending = previous ?? new Map()
+      pending = previous ?? new Set()
     },
   }
   rendererDrawOrders.set(renderer, order)
@@ -94,50 +92,11 @@ function scenePointerRay(host: GpuHost, clientX: number, clientY: number) {
   })
 }
 
-function rayDistanceToPlane(ray: Ray, model: Mat4, localZ: number): number | null {
-  const xx = model[0] ?? 0, xy = model[1] ?? 0, xz = model[2] ?? 0
-  const yx = model[4] ?? 0, yy = model[5] ?? 0, yz = model[6] ?? 0
-  const normalX = xy * yz - xz * yy
-  const normalY = xz * yx - xx * yz
-  const normalZ = xx * yy - xy * yx
-  const scale = Math.max(Math.abs(normalX), Math.abs(normalY), Math.abs(normalZ))
-  if (scale === 0) return null
-  const nx = normalX / scale, ny = normalY / scale, nz = normalZ / scale
-  const alongRay = nx * ray.dir[0] + ny * ray.dir[1] + nz * ray.dir[2]
-  if (alongRay === 0) return null
-  const [x, y, z] = transformPoint(model, 0, 0, localZ)
-  const planeOffset = nx * x + ny * y + nz * z
-  const eyeOffset = nx * ray.origin[0] + ny * ray.origin[1] + nz * ray.origin[2]
-  const distance = (planeOffset - eyeOffset) / alongRay
-  return distance > 0 ? distance : null
-}
-
-function surfaceRayDistance(
-  ray: Ray, { bounds, deformed, worldMat }: HitMesh, hit: RayHit,
-): number {
-  if (bounds.minZ !== bounds.maxZ || deformed) return hit.distance
-  // Coplanar triangles can reconstruct different distances through separate inverse matrices.
-  return rayDistanceToPlane(ray, worldMat, bounds.minZ) ?? hit.distance
-}
-
-function projectedDepth(viewProj: Mat4, ray: Ray, distance: number): number {
+function isInCameraRange(viewProj: Mat4, ray: Ray, distance: number): boolean {
   const z = ray.origin[2] + ray.dir[2] * distance
   const clipZ = (viewProj[10] ?? 0) * z + (viewProj[14] ?? 0)
   const clipW = (viewProj[11] ?? 0) * z + (viewProj[15] ?? 1)
-  return clipZ / clipW
-}
-
-const MAX_DEPTH_24 = 0xffffff
-
-function sameRenderedDepth(first: number, second: number): boolean {
-  // depth24plus allows either normalized 24-bit or 32-bit float storage.
-  return Math.fround(first) === Math.fround(second)
-    && Math.round(first * MAX_DEPTH_24) === Math.round(second * MAX_DEPTH_24)
-}
-
-function passesDepthTest(depth: number, storedDepth: number, test: boolean): boolean {
-  const inClipVolume = depth >= 0 && depth <= 1
-  return inClipVolume && (!test || depth <= storedDepth || sameRenderedDepth(depth, storedDepth))
+  return clipZ >= 0 && clipZ <= clipW
 }
 
 function hitMeshOf(renderer: GpuRenderer | null, surface: RegisteredSurface): HitMesh | null {
@@ -156,9 +115,8 @@ export function raycastSurfaces(host: GpuHost, clientX: number, clientY: number)
   if (!internal || !ray) return null
   const draws = submittedSurfaceDrawOrder(host.renderer)
   let painted: SurfaceHitResult | null = null
-  let storedDepth = 1
   let nearestDistance = Infinity
-  for (const id of draws?.keys() ?? internal.surfaces.keys()) {
+  for (const id of draws ?? internal.surfaces.keys()) {
     const surface = internal.surfaces.get(id)
     if (!surface?.hears() || surface.pointerEvents() === 'none') continue
     const mesh = hitMeshOf(host.renderer, surface)
@@ -173,12 +131,7 @@ export function raycastSurfaces(host: GpuHost, clientX: number, clientY: number)
       }
       continue
     }
-    const distance = surfaceRayDistance(ray, mesh, hit)
-    const depth = projectedDepth(host.viewport.viewProj, ray, distance)
-    const state = draws.get(id)
-    if (!passesDepthTest(depth, storedDepth, state?.depthTest ?? true)) continue
-    if (state?.depthWrite !== false) storedDepth = depth
-    painted = { surface, hit }
+    if (isInCameraRange(host.viewport.viewProj, ray, hit.distance)) painted = { surface, hit }
   }
   return painted
 }

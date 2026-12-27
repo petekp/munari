@@ -24,6 +24,14 @@
 // Surface on the stress page (gate:stress-page, m2, 2026-12-19;
 // decisions.md #137).
 //
+// Depth is settled inside one Surface, and the draw order decides between
+// Surfaces (decisions.md #150). Each Surface that follows one which wrote depth
+// draws in a nearer slice of the depth range, so it lands on top wherever its
+// vertices stand, and a card's own edge light shares the card's slice. While
+// every draw shared one range, a finish could write no depth without hiding a
+// menu drawn after a tilted card: the card hid 57 % of it (m2, 2026-12-26). So
+// a folded card showed its hidden side over its front.
+//
 // Ownership: `./webgpu` owns the device, the passes and submission; this
 // module owns what each draw item encodes into a pass.
 
@@ -138,6 +146,39 @@ function landingOrder(items: DrawList) {
   return (a: number, b: number) => pass(a) - pass(b) || withinPass(a, b)
 }
 
+/** The slice of the depth range each draw lands in, counted from the farthest. */
+export interface DepthSlices {
+  readonly of: ReadonlyMap<number, number>
+  readonly count: number
+}
+
+/** Slices for the draws at `drawn`, given in the order they reach the canvas. A pipeline Munari did not build counts as writing depth. */
+export function depthSlices(items: DrawList, drawn: readonly number[], bindDraw: BindDraw): DepthSlices {
+  const of = new Map<number, number>()
+  let slice = 0
+  let wroteDepth = false
+  let owner: string | undefined
+  for (const index of drawn) {
+    const item = items[index]
+    const draw = item && bindDraw(item)
+    if (!item || !draw) continue
+    const isSameSurface = item.owner !== undefined && item.owner === owner
+    if (wroteDepth && !isSameSurface) {
+      slice += 1
+      wroteDepth = false
+    }
+    owner = item.owner
+    wroteDepth ||= submittedDepth(draw.pipe)?.depthWrite ?? true
+    of.set(index, slice)
+  }
+  return { of, count: slice + 1 }
+}
+
+/** Points a pass's later draws at `slice` of `count` equal slices of the depth range. */
+export function setDepthSlice(pass: GPURenderPassEncoder, { width, height }: GPUTexture, slice: number, count: number): void {
+  pass.setViewport(0, 0, width, height, 1 - (slice + 1) / count, 1 - slice / count)
+}
+
 type Admission = Pick<ReturnType<typeof admitDraws>, 'withheld' | 'draws'>
 
 export function encodePrePasses(encoder: GPUCommandEncoder, items: DrawList, admission: Admission | null) {
@@ -153,6 +194,7 @@ export function encodeDrawItem(
   dynamicOffset: number,
   backdropBindGroup: GPUBindGroup | null,
   bindDraw: BindDraw,
+  isSolid: boolean,
 ): GpuPassReceipt | null {
   const bindings = bindDraw(item)
   if (!bindings) return null
@@ -175,6 +217,8 @@ export function encodeDrawItem(
   pass.setVertexBuffer(1, item.geometry.uvBuffer)
   bindExtraAttributes(pass, item.geometry, item.material.extraAttributes)
   pass.setIndexBuffer(item.geometry.indexBuffer, 'uint32')
-  pass.drawIndexed(item.geometry.indexCount)
-  return { colorWritten: item.colorWrite, triangles: Math.floor(item.geometry.indexCount / 3), depth: submittedDepth(pipe) }
+  const drawsBox = isSolid && item.cutAtBox === 'card'
+  const { first, count } = drawsBox ? item.geometry.boxIndices : { first: 0, count: item.geometry.indexCount }
+  pass.drawIndexed(count, 1, first)
+  return { colorWritten: item.colorWrite, triangles: Math.floor(count / 3), depth: submittedDepth(pipe) }
 }

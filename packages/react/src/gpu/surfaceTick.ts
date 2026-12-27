@@ -259,6 +259,8 @@ function appendSurfaceDraw<T>(
     radii: chrome.radii,
     cornersCarried: chrome.cornersCarried && !padDraw,
     uvRect: computeBleedUvRect(size, apron),
+    // A custom material may paint in the margin, and a finish without a color writes no depth, so both keep the fade.
+    cutAtBox: shown.kind === 'finish' && shown.material.body.color !== null ? 'card' : undefined,
     surfaceShare,
     paintOrigin,
     colorWrite,
@@ -382,8 +384,7 @@ function markOwner(items: readonly GpuDrawItem[], start: number, owner: string):
 function recordPassEvidence<T>(tick: SurfaceTick<T>, tex: GpuSurfaceTexture, receipt: GpuPassReceipt): void {
   const { surface } = tick
   if (!showsCurrentCapture(surface, tick.acquiredEpoch, tex)) return
-  const drawOrder = tick.frame.surfaceDrawOrder
-  if (receipt.colorWritten && receipt.triangles > 0) drawOrder.set(surface.id, receipt.depth)
+  if (receipt.colorWritten && receipt.triangles > 0) tick.frame.surfaceDrawOrder.add(surface.id)
   recordPresentation(surface, receipt)
 }
 
