@@ -377,6 +377,9 @@ jobs:
       - name: gate:gpu-scroll-sync
         if: *after-setup
         run: node instruments/ci/attempts.mjs -- npm run gate:gpu-scroll-sync
+      - name: gate:fault -- gpu-scroll-sync camera-over-canvas
+        if: *after-setup
+        run: node instruments/ci/attempts.mjs --once --minutes 10 -- npm run gate:fault -- gpu-scroll-sync camera-over-canvas
       - name: gate:lab-interactions (rest)
         if: *after-setup
         run: node instruments/ci/attempts.mjs --name "gate:lab-interactions LAB_PART=rest" -- npm run gate:lab-interactions

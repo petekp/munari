@@ -144,7 +144,6 @@ export const checksWithNoPlantedFault: readonly string[] = [
   'gate:gpu-film',
   'gate:gpu-wave1',
   'gate:gpu-wave2',
-  'gate:gpu-scroll-sync',
   'gate:oracle',
   'gate:glass-effects',
   'gate:logo-first-press',

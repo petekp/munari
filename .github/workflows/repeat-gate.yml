@@ -100,6 +100,7 @@ on:
           - gate:fault -- frame-pacing three-in-flight
           - gate:fault -- frame-surface held-draw-receipts
           - gate:fault -- gpu-pad-transitions reverse-still
+          - gate:fault -- gpu-scroll-sync camera-over-canvas
           - gate:fault -- input-regions unrecorded-blur-typing
           - gate:fault -- lab-interactions flick-ignored
           - gate:fault -- lab-interactions move-snaps-home
