@@ -437,9 +437,13 @@
   min-height: 100vh;
 }
 
-.mfg-backdrop {
+.mfg-ground {
   position: fixed;
   inset: 0;
+}
+
+.mfg-backdrop {
+  position: relative;
   overflow: hidden;
   background: linear-gradient(135deg, #f7d9a8 0%, #f39a7b 38%, #7c8fe0 72%, #2f3a7a 100%);
 }

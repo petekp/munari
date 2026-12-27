@@ -7,12 +7,17 @@
 //
 // The law: a glass finish shows only what the canvas drew before it, so the
 // backdrop is a Surface mounted before the cards in the same WebGPU canvas,
-// and the page behind the canvas is never bent.
+// and the page behind the canvas is never bent. The backdrop is a Surface's
+// content root, so it needs a size of its own (docs/authoring.md). It takes the
+// size of `.mfg-ground`, which fills the same box as the canvas. With `inset: 0`
+// it took its size from its own capture canvas and stayed at 320×180 px, so the
+// glass had nothing behind it (2026-11-27 to 2026-12-27). The Surface gets the
+// size too: without it, the drawn width stayed at 1440 px in a 1600 px window.
 //
 // Ownership: `@petepetrash/munari/gpu` builds and lights the glass; this
 // module owns the backdrop and the cards.
 
-import { useEffect, useState, type CSSProperties } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type RefObject } from 'react'
 import {
   Surface,
   SurfaceCanvas,
@@ -93,10 +98,28 @@ function GlassCard({ canvasId, inScene, card, index }: { readonly canvasId: stri
   )
 }
 
-function Backdrop({ canvasId, inScene }: { readonly canvasId: string; readonly inScene: boolean }) {
+type GroundSize = readonly [width: number, height: number]
+
+/** The ground's size, which is the canvas's too. Null until the first layout, before anything paints. */
+function useGroundSize(ground: RefObject<HTMLElement | null>): GroundSize | null {
+  const [size, setSize] = useState<GroundSize | null>(null)
+  useLayoutEffect(() => {
+    const element = ground.current
+    if (!element) return
+    const measure = () => setSize([element.offsetWidth, element.offsetHeight])
+    measure()
+    const observer = new ResizeObserver(measure)
+    observer.observe(element)
+    return () => observer.disconnect()
+  }, [ground])
+  return size
+}
+
+function Backdrop({ canvasId, inScene, size }: { readonly canvasId: string; readonly inScene: boolean; readonly size: GroundSize }) {
+  const [width, height] = size
   return (
-    <Surface canvasId={canvasId} inScene={inScene} pointerEvents="none">
-      <div className="mfg-backdrop" aria-hidden>
+    <Surface canvasId={canvasId} inScene={inScene} size={size} pointerEvents="none">
+      <div className="mfg-backdrop" style={{ width, height }} aria-hidden>
         <div className="mfg-stripes" />
         <span className="mfg-disc mfg-disc--a" />
         <span className="mfg-disc mfg-disc--b" />
@@ -128,6 +151,8 @@ export function MaterialFinishesGlass({ onReady }: { readonly onReady?: () => vo
     return readCards()
   })
   const bare = new URLSearchParams(window.location.search).has('bare')
+  const ground = useRef<HTMLDivElement>(null)
+  const groundSize = useGroundSize(ground)
 
   useEffect(() => {
     return () => {
@@ -168,9 +193,11 @@ export function MaterialFinishesGlass({ onReady }: { readonly onReady?: () => vo
           onReady={handleReady}
         />
       )}
-      <Backdrop canvasId={canvasId} inScene={supported} />
+      <div ref={ground} className="mfg-ground">
+        {groundSize && <Backdrop canvasId={canvasId} inScene={supported} size={groundSize} />}
+      </div>
       <main className="mfg-grid">
-        {cards.map((card, index) => (
+        {groundSize && cards.map((card, index) => (
           <GlassCard key={index} canvasId={canvasId} inScene={supported} card={card} index={index} />
         ))}
       </main>
