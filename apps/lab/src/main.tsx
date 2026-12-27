@@ -8,6 +8,7 @@ import './shadcn.css'
 import './components/system/tokens.css'
 import './app.css'
 import App from './App'
+import { SCREEN_EDGE } from './bareMode'
 import { CAPTURE_MODE } from './captureMode'
 
 // Installed BEFORE the first render, and awaited: a Surface keeps the engine
@@ -22,6 +23,9 @@ if (CAPTURE_MODE === 'snapdom' || (CAPTURE_MODE === 'auto' && !supportsCapture()
     isolatedTextInputs: '[data-munari-capture-region]',
   })
 }
+
+// A scene measures the safe sides in its layout effects, which run before App's.
+if (SCREEN_EDGE) document.documentElement.dataset.screenEdge = SCREEN_EDGE
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

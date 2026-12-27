@@ -139,8 +139,8 @@ body,
 }
 
 :root[data-screen-edge='page'] #root {
-  position: absolute;
-  inset: 0 var(--safe-right) 0 var(--safe-left);
+  position: relative;
+  margin-inline: var(--safe-left) var(--safe-right);
 }
 
 .app {
