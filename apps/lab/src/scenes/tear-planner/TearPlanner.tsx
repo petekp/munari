@@ -116,7 +116,7 @@ function SheetSurface({
       if (ctx.pageRect) {
         const s = ctx.pageRect
         const v = ctx.viewport
-        m.view = { cx: v.left + v.width / 2 - s.left, cy: v.top + v.height / 2 - s.top, distance: v.cameraZ }
+        m.view = { cx: v.left + v.width / 2 + v.cameraX - s.left, cy: v.top + v.height / 2 - v.cameraY - s.top, distance: v.cameraZ }
       }
       const fall = top ? m.fall : null
       ctx.setPose({

@@ -132,7 +132,7 @@ window.__munariOracle = {
         colorWrite: true,
       })
       const ctx = resolveFrameContext(
-        { left: 0, top: 0, width: 256, height: 256, cameraZ: camZ, dpr: 1 },
+        { left: 0, top: 0, width: 256, height: 256, cameraX: 0, cameraY: 0, cameraZ: camZ, dpr: 1 },
         { key: keyOpt },
         0,
         0,

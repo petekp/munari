@@ -48,7 +48,7 @@ const end = params.get('end')
 // Draws the sampled capture across the plane, as stored: the canvas shows the
 // capture's encoded, premultiplied texels unchanged.
 const samplingManifest: MaterialManifest = {
-  version: 2,
+  version: 3,
   name: 'removal-sites-sampler',
   wgsl: `struct SurfaceFrameUniforms { mvp: mat4x4f, modelWorld: mat4x4f, size: vec2f, viewport: vec2f, radii: vec4f, camera: vec4f, keyPos: vec4f, keySize: vec4f, rimDir: vec4f, uvRect: vec4f, _r1: vec4f, paintOrigin: vec4f }
 @group(0) @binding(0) var<uniform> frame: SurfaceFrameUniforms;
@@ -72,6 +72,7 @@ struct VertexOut { @builtin(position) pos: vec4f, @location(0) uv: vec2f }
   animated: false,
   readsKeyLightPosition: false,
   readsKeyLight: false,
+  readsCameraPosition: false,
 }
 
 /** What the page and the canvas showed as the task that removed a presenter ended, before its paint. */

@@ -207,6 +207,8 @@ describe('MaterialManifest runtime', () => {
       shown: { left: 0, top: 0, right: 800, bottom: 600 },
       dpr: 2,
       fov: 42,
+      cameraX: 0,
+      cameraY: 0,
       cameraZ: 780,
       proj: mat4Identity(),
       view: mat4Identity(),
@@ -218,17 +220,18 @@ describe('MaterialManifest runtime', () => {
     expect(computeBasePose('match-dom', asGpu<DOMRect>({ left: 340, top: 370, width: 200, height: 100 }), viewport, [200, 100])).toEqual(IDENTITY_POSE)
   })
 
-  it('uses 368B FrameUniforms with offset key coordinates, uvRect, and lazy static textures', async () => {
-    expect(FRAME_UNIFORM_BYTES).toBe(368)
+  it('uses 384B FrameUniforms with offset key coordinates, uvRect, camera place, and lazy static textures', async () => {
+    expect(FRAME_UNIFORM_BYTES).toBe(384)
 
     const frameCtx = resolveFrameContext(
-      { left: 40, top: 120, width: 800, height: 600, cameraZ: 780, dpr: 2 },
+      { left: 40, top: 120, width: 800, height: 600, cameraX: 12, cameraY: -34, cameraZ: 780, dpr: 2 },
       { key: { x: 440, y: 420, z: 300, brightness: 1 } },
       500,
       16,
     )
     expect([...frameCtx.tail.slice(4, 8)]).toEqual([0, 0, 300, 1])
     expect([...frameCtx.tail.slice(16, 20)]).toEqual([0, 0, 1, 1])
+    expect([...frameCtx.tail.slice(52, 55)]).toEqual([12, -34, 780])
 
     const [ltc1, ltc2] = await Promise.all([loadLtcTable(1), loadLtcTable(2)])
     expect(ltc1).toMatchObject({ width: 64, height: 64, format: 'rgba16float', bytesPerRow: 512 })
@@ -243,7 +246,6 @@ describe('MaterialManifest runtime', () => {
     const { renderer, layoutEntriesLog, bindGroupEntriesLog, pipelineLayouts, samplerOptsLog } = makeFakeRenderer()
     const matA = createManifestMaterial(renderer, {
       ...unlitSurfaceManifest,
-      version: 2,
       name: 'ltc-test',
       staticTextures: [
         { name: 'ltc1', cacheKey: 'munari:ltc-1', samplerBinding: 1, textureBinding: 2, filter: 'linear', load: () => loadLtcTable(1) },
@@ -252,7 +254,6 @@ describe('MaterialManifest runtime', () => {
     })
     const matB = createManifestMaterial(renderer, {
       ...unlitSurfaceManifest,
-      version: 2,
       name: 'ltc-test-nearest',
       staticTextures: [
         { name: 'ltc1', cacheKey: 'munari:ltc-1', samplerBinding: 1, textureBinding: 2, filter: 'nearest', load: () => loadLtcTable(1) },
@@ -268,7 +269,7 @@ describe('MaterialManifest runtime', () => {
 
   it('computes exact 15-deg unit rimDir and gates prepareBackdropBlur on needsBackdrop', async () => {
     const frameCtx = resolveFrameContext(
-      { left: 0, top: 0, width: 1000, height: 600, cameraZ: 800, dpr: 2 },
+      { left: 0, top: 0, width: 1000, height: 600, cameraX: 0, cameraY: 0, cameraZ: 800, dpr: 2 },
       'studio',
       0,
       16,

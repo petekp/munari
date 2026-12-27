@@ -12,7 +12,8 @@
 //   `uvRect`, `_r1` (x: deformed, y: the capture carries its rounded corners, zw: the box's
 //   share of the texture), `paintOrigin` (xy: where the box starts in the texture, past the
 //   pad that holds the root's outline and shadow), `keyColor` and `rimColor` (the lights'
-//   linear rgb), and `panel` (the panel finishes reflect). `sampleSurface` applies the share and origin.
+//   linear rgb), `panel` (the panel finishes reflect) and `cameraPos` (where the camera
+//   stands). `sampleSurface` applies the share and origin.
 // - `@group(1)` (`createMaterialUniformLayout(schema)` or `createLtcMaterialLayout(schema)`):
 //   optional custom uniforms + static LUT textures (`ltc1`, `ltc2`).
 // - `@group(2)` (`backdropLayout`): bound when `needsBackdrop: true` for transmissive passes.
@@ -72,6 +73,11 @@ export const SurfaceFrameUniforms = d.struct({
   /** xyz: the rim light's color, linear. */
   rimColor: d.vec4f,
   panel: SurfacePanelUniforms,
+  /**
+   * xyz: where the camera stands, scene px, in the space of `worldPos`. It moves as a page longer
+   * than the window scrolls, so a direction to the viewer starts here and never at x 0, y 0.
+   */
+  cameraPos: d.vec4f,
 })
 
 /** Group 0 bindings supplied by `@petepetrash/munari/gpu` for every surface draw. */

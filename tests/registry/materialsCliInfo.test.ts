@@ -29,7 +29,7 @@ describe('munari info', { timeout: 15_000 }, () => {
         tools: { name: string; runtime: string }[]
       }
     } = JSON.parse(infoRes.stdout)
-    expect(info.manifestVersion).toBe(2)
+    expect(info.manifestVersion).toBe(3)
     expect(info.compilerAbi).toMatch(/^v2\.2-[0-9a-f]{16}$/)
     expect(info.frameUniforms.byteSize).toBe(FRAME_UNIFORM_BYTES)
     expect(info.bindGroups.group0).toContain(`${FRAME_UNIFORM_BYTES}B dynamic`)

@@ -6,7 +6,7 @@ import { attachFlightGestures, type GestureFlight } from './flightGestures'
 // The lab's calibration at the reference viewport — the tests hand the
 // gesture the same lift-plane carry the Board does.
 const CAM_Z = cameraDistance(720, 42)
-export const VIEWPORT = { left: 0, top: 0, width: 1280, height: 720, cameraZ: CAM_Z }
+export const VIEWPORT = { left: 0, top: 0, width: 1280, height: 720, cameraX: 0, cameraY: 0, cameraZ: CAM_Z }
 export const LIFT_Z = 96
 
 export function makeFlight(
@@ -89,7 +89,7 @@ export function attach(
     moveTo: (col, index) => calls.push(`moveTo ${col},${index}`),
     snapshot: () => calls.push('snapshot'),
     scrollTop: () => 0,
-    toLiftPlane: (a) => carryToPlane(a, CAM_Z, LIFT_Z),
+    toLiftPlane: (a) => carryToPlane(a, VIEWPORT, LIFT_Z),
     requestFrame: () => calls.push('frame'),
     board: document.body,
   })

@@ -313,7 +313,7 @@ async function runInfo(args) {
   const skillCandidate = path.resolve(import.meta.dirname, '..', 'SKILL.md')
   const info = {
     cliVersion: pkg.version,
-    manifestVersion: 2,
+    manifestVersion: 3,
     compilerAbi: getCompilerAbi(),
     skillPath: existsSync(skillCandidate) ? skillCandidate : null,
     config: cfg,

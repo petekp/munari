@@ -16,7 +16,7 @@ const VH = 1000
 const FOV = 42
 const CAM = cameraDistance(VH, FOV)
 const RAISED_Z = 96
-const VIEWPORT = { left: 0, top: 0, width: VW, height: VH, cameraZ: CAM }
+const VIEWPORT = { left: 0, top: 0, width: VW, height: VH, cameraX: 0, cameraY: 0, cameraZ: CAM }
 const OFFSET_VIEWPORT = { ...VIEWPORT, left: 73, top: 41 }
 
 const _v = new THREE.Vector3()
@@ -75,7 +75,7 @@ describe('screenToPlane', () => {
     ] as const) {
       const p = _v.set(x, y, z).clone()
       const before = planeToScreen(p, VIEWPORT)
-      carryToPlane(p, CAM, RAISED_Z)
+      carryToPlane(p, VIEWPORT, RAISED_Z)
       const after = planeToScreen(p, VIEWPORT)
       expect(p.z).toBe(RAISED_Z)
       expect(after.x).toBeCloseTo(before.x, 9)
@@ -133,9 +133,38 @@ describe('screenToPlane', () => {
       const drawn = planeToScreen(p, viewport)
       expect(drawn.x).toBeCloseTo(client.x, 6)
       expect(drawn.y).toBeCloseTo(client.y, 6)
-      const carried = carryToPlane(p.clone(), viewport.cameraZ, 0)
+      const carried = carryToPlane(p.clone(), viewport, 0)
       expect(carried.x).toBeCloseTo(p.x, 6)
       expect(carried.y).toBeCloseTo(p.y, 6)
+    }
+  })
+
+  it('maps through a camera that stands off the canvas center', () => {
+    const viewport = { ...OFFSET_VIEWPORT, cameraX: 130, cameraY: -260 }
+    const cam = new THREE.PerspectiveCamera(FOV, VW / VH, 1, 4000)
+    cam.position.set(viewport.cameraX, viewport.cameraY, CAM)
+    cam.setViewOffset(VW, VH, -viewport.cameraX, viewport.cameraY, VW, VH)
+    cam.updateMatrixWorld(true)
+    for (const p of [
+      new THREE.Vector3(0, 0, 0),
+      new THREE.Vector3(-420, 260, 0),
+      new THREE.Vector3(510, -330, RAISED_Z),
+      new THREE.Vector3(-90, 410, -RAISED_Z),
+    ]) {
+      const ndc = p.clone().project(cam)
+      const client = {
+        x: viewport.left + ((ndc.x + 1) / 2) * VW,
+        y: viewport.top + ((1 - ndc.y) / 2) * VH,
+      }
+      const back = screenToPlane(client.x, client.y, viewport, p.z, _v)
+      expect(back.x).toBeCloseTo(p.x, 6)
+      expect(back.y).toBeCloseTo(p.y, 6)
+      const drawn = planeToScreen(p, viewport)
+      expect(drawn.x).toBeCloseTo(client.x, 6)
+      expect(drawn.y).toBeCloseTo(client.y, 6)
+      const carried = planeToScreen(carryToPlane(p.clone(), viewport, 55), viewport)
+      expect(carried.x).toBeCloseTo(client.x, 6)
+      expect(carried.y).toBeCloseTo(client.y, 6)
     }
   })
 

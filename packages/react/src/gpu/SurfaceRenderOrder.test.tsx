@@ -97,7 +97,7 @@ it('draws the later Surfaces when an earlier onFrame throws, and reports the err
   }
 })
 
-it('marks the frame as reading the canvas position only when an onFrame reads it', () => {
+it('redraws on scroll only for a frame that reads where the canvas or its camera stands, or shows a card off the page plane', () => {
   const canvasId = 'frame-viewport-read-test'
   const host = getOrCreateGpuHost(canvasId)
   const internal = hostInternals.get(host)
@@ -121,6 +121,11 @@ it('marks the frame as reading the canvas position only when an onFrame reads it
     expect(usesViewportWith((ctx) => { void ctx.viewport.width; void ctx.basePose; void ctx.pose })).toBe(false)
     expect(usesViewportWith((ctx) => { void ctx.viewport.left })).toBe(true)
     expect(usesViewportWith((ctx) => { void ctx.viewport.top })).toBe(true)
+    expect(usesViewportWith((ctx) => { void ctx.viewport.cameraX })).toBe(true)
+    expect(usesViewportWith((ctx) => { void ctx.viewport.cameraY })).toBe(true)
+    expect(usesViewportWith((ctx) => { ctx.setPose({ ...ctx.basePose, z: 40 }) })).toBe(true)
+    expect(usesViewportWith((ctx) => { ctx.setPose({ ...ctx.basePose, ry: 0.2 }) })).toBe(true)
+    expect(usesViewportWith((ctx) => { ctx.setPose({ ...ctx.basePose, rz: 0.2 }) })).toBe(false)
     expect(usesViewportWith((ctx) => { void ctx.pageRect })).toBe(true)
     expect(usesViewportWith((ctx) => { ctx.snapPose(0, 0) })).toBe(true)
   } finally {

@@ -120,6 +120,8 @@ const LIGHT_RGB_STEPS = 1e6
 const lightRgb = (hex: string) => hexToLinearRgb(hex).map((channel) => Math.round(channel * LIGHT_RGB_STEPS) / LIGHT_RGB_STEPS)
 
 const FRAME_TAIL_START = 40
+// The float in a frame's tail where the camera's place starts, after the panel.
+const FRAME_CAMERA = 52
 
 /** Room for a frame context's `tail`, which each frame writes again. */
 export function createFrameTail(): Float32Array<ArrayBuffer> {
@@ -133,6 +135,8 @@ export function resolveFrameContext(
     readonly top: number
     readonly width: number
     readonly height: number
+    readonly cameraX: number
+    readonly cameraY: number
     readonly cameraZ: number
     readonly dpr: number
   },
@@ -165,6 +169,9 @@ export function resolveFrameContext(
   tail[19] = 1
   tail.set(lightRgb(rig.keyColor), 28)
   tail.set(lightRgb(rim.color), 32)
+  tail[FRAME_CAMERA] = viewport.cameraX
+  tail[FRAME_CAMERA + 1] = viewport.cameraY
+  tail[FRAME_CAMERA + 2] = viewport.cameraZ
   return { viewportW: vw, viewportH: vh, tail }
 }
 

@@ -19,6 +19,7 @@ const customMaterial = (readsKeyLight: boolean | undefined) => asGpu<GpuMaterial
   usesDynamicFrameOffset: true,
   readsKeyLightPosition: false,
   readsKeyLight,
+  readsCameraPosition: false,
   ensureBindGroup: () => null,
   pipelineFor: () => null,
   writeCustomUniforms() {},

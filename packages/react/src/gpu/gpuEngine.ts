@@ -11,7 +11,7 @@
 import { cameraDistance, lazyModule } from '@munari/core'
 import { layoutScale } from '../lib/layoutScale'
 import type { SurfaceLighting } from '../primitives/surface/surfaceLight'
-import { mat4FromPositionEulerScale, mat4Invert, mat4Multiply, mat4PerspectiveZeroToOne } from './math'
+import { placeCamera } from './canvasCamera'
 import { computeScrollWindow, type CanvasScrollState } from './scrollWindow'
 import { hostInternals, type GpuHost, type RegisteredSurface, type SurfaceFrame } from './host'
 import { FRAME_KEY_BRIGHTNESS, panelOf, resolveFrameContext } from './gpuGeometry'
@@ -31,8 +31,9 @@ export { clearSurfaceGpuSlots, holdsPaintForChrome, needsSurfaceWorkClaim, obser
 
 const panelCode = lazyModule(() => import('./framePanel'), 'the reflected panel code could not load, so finishes reflect the room without lighting.panel.')
 
-// The float in a frame's tail where its panel starts.
+// The floats in a frame's tail that its panel takes.
 const FRAME_PANEL = 36
+const FRAME_PANEL_END = 52
 
 /** Settles once the code `lighting` needs has loaded or failed. A canvas draws its first frame after it, so no frame shows the room before its panel. */
 export function lightingReady(lighting: SurfaceLighting): Promise<void> {
@@ -45,7 +46,7 @@ export function lightingReady(lighting: SurfaceLighting): Promise<void> {
 function writeFramePanel(tail: Float32Array<ArrayBuffer>, host: GpuHost): void {
   const panel = panelOf(host.lighting)
   if (panel) panelCode(host.invalidate)?.writePanel(tail, FRAME_PANEL, host.viewport, panel)
-  else tail.fill(0, FRAME_PANEL)
+  else tail.fill(0, FRAME_PANEL, FRAME_PANEL_END)
 }
 
 export function invalidateForKeyLight(host: GpuHost): void {
@@ -118,7 +119,6 @@ export function syncScrollViewport(params: {
     setCanvasCssSize(canvasEl, width / scaleX, height / scaleY)
     renderer?.resize(width * dpr, height * dpr)
   }
-  const camZ = cameraDistance(height, fov)
   viewport.left = wrapperRect.left + hostEl.clientLeft * scaleX + win.x
   viewport.top = wrapperRect.top + hostEl.clientTop * scaleY + win.y
   viewport.width = width
@@ -130,11 +130,8 @@ export function syncScrollViewport(params: {
   shown.bottom = Math.max(shown.top, Math.min(height, window.innerHeight - viewport.top))
   viewport.dpr = dpr
   viewport.fov = fov
-  viewport.cameraZ = camZ
-  const proj = mat4PerspectiveZeroToOne(fov, width / height, 1, camZ * 3, viewport.proj)
-  const view = mat4FromPositionEulerScale(0, 0, -camZ, 0, 0, 0, 1, 1, 1, viewport.view)
-  mat4Multiply(proj, view, viewport.viewProj)
-  mat4Invert(viewport.viewProj, viewport.invViewProj)
+  viewport.cameraZ = cameraDistance(height, fov)
+  placeCamera(viewport, wrapperRect, scroll, applyStyle)
   if (applyStyle || next.changed) return next.changed
   const internal = hostInternals.get(host)
   if (!internal?.surfaces.size) return false

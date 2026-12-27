@@ -5,7 +5,7 @@ import { CRUMPLE_CRUSH_T } from './flightCrumpleLaw'
 import { Vec3 } from './flightMath'
 import { createCrumpleFlight, createHeldFlight, regrabFlight, releaseAim, resetReleaseSample, sampleRelease, stepFlightMode } from './flightDriver'
 
-const VIEWPORT = { left: 0, top: 0, width: 1280, height: 720, cameraZ: cameraDistance(720, 42) }
+const VIEWPORT = { left: 0, top: 0, width: 1280, height: 720, cameraX: 0, cameraY: 0, cameraZ: cameraDistance(720, 42) }
 
 function move(x: number, y: number, timeStamp: number): PointerEvent {
   const event = new PointerEvent('pointermove', { clientX: x, clientY: y, pointerId: 1 })

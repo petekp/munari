@@ -232,7 +232,7 @@ export function FlightApp() {
 
   const toLiftPlane = useCallback((anchor: Vec3) => {
     const viewport = getCanvasViewport(CANVAS_ID)
-    if (viewport) carryToPlane(anchor, viewport.cameraZ, LIFT_Z)
+    if (viewport) carryToPlane(anchor, viewport, LIFT_Z)
   }, [])
 
   const lift = useCallback((next: Flight) => {

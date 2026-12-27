@@ -46,7 +46,6 @@ export interface EdgeLightFrame {
   readonly raw: GPUTextureView | null
   readonly fade: EdgeFadeFrame
   readonly key: CanvasKeyLight | null
-  readonly cameraZ: number
   readonly worldToCard: Mat4
   /** The color the card's material draws where the capture is clear, sRGB hex; null when the capture draws all of it. */
   readonly body: string | null
@@ -204,11 +203,11 @@ function edgeLightPipelines(renderer: GpuRenderer, program: EdgeLightProgram, se
 }
 
 /** The point under the key on the card, CSS px from its center, y down. The key hangs over the card's own depth, as it does over the page's. */
-function keyOnCard({ card, key, cameraZ, worldToCard }: EdgeLightFrame & { readonly key: CanvasKeyLight }): readonly [number, number] {
+function keyOnCard({ card, key, viewport: { cameraX, cameraY, cameraZ }, worldToCard }: EdgeLightFrame & { readonly key: CanvasKeyLight }): readonly [number, number] {
   const depth = card.modelWorld[14] ?? 0
   const scale = (cameraZ - depth) / cameraZ
   const [x, y, z] = key.position
-  const [localX, localY] = transformPoint(worldToCard, x * scale, y * scale, depth + z * scale)
+  const [localX, localY] = transformPoint(worldToCard, cameraX + (x - cameraX) * scale, cameraY + (y - cameraY) * scale, depth + z * scale)
   return [localX, -localY]
 }
 

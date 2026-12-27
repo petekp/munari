@@ -10,14 +10,15 @@
 
 import { resolvePanel, type PanelCanvas } from '../primitives/surface/reflectedPanel'
 import type { ReflectedPanel } from '../primitives/surface/surfaceLight'
+import type { ViewportState } from './host'
 
 /** Writes `given` into a frame's tail, from float `at`. */
 export function writePanel(
   tail: Float32Array<ArrayBuffer>,
   at: number,
-  viewport: PanelCanvas & { readonly cameraZ: number },
+  viewport: PanelCanvas & Pick<ViewportState, 'cameraX' | 'cameraY' | 'cameraZ'>,
   given: ReflectedPanel,
 ): void {
-  const panel = resolvePanel(given, viewport, viewport.cameraZ)
+  const panel = resolvePanel(given, viewport, { x: viewport.cameraX, y: viewport.cameraY, distance: viewport.cameraZ })
   tail.set([...panel.right, panel.halfWidth, ...panel.up, panel.halfHeight, ...panel.toward, 1, ...panel.radiance, panel.fade], at)
 }

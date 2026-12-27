@@ -30,7 +30,7 @@ import type { SurfacePose } from './surfaceDom'
 import { texelsMapToPixels } from '../lib/texelsMapToPixels'
 
 /** What the pixel-grid snap reads from a viewport and from a capture store. */
-type SnapViewport = Pick<ViewportState, 'left' | 'top' | 'width' | 'height' | 'dpr' | 'cameraZ'>
+type SnapViewport = Pick<ViewportState, 'left' | 'top' | 'width' | 'height' | 'dpr' | 'cameraX' | 'cameraY' | 'cameraZ'>
 type SnapStore = Pick<DomTextureSource, 'boxStore'>
 
 /** A box drawn from part of its store: the box's CSS px inside a store of `store` CSS px. */
@@ -77,9 +77,11 @@ export function snapSurfacePose(
   source: SnapStore,
   mag = 1,
 ): PixelGridSnap {
+  // pixelGridSnap magnifies about the canvas's center, and the camera about its own place.
+  const fromCenter = 1 / mag - 1
   return pixelGridSnap({
-    x,
-    y,
+    x: x + viewport.cameraX * fromCenter,
+    y: y + viewport.cameraY * fromCenter,
     width: size[0],
     height: size[1],
     mag,

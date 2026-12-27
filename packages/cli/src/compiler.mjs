@@ -363,6 +363,12 @@ function readsKeyLight(wgsl) {
   return /\.\s*key(?:Pos|Size|Color)\b/.test(stripWgslComments(wgsl))
 }
 
+// The frame's `cameraPos` moves as the page scrolls, so a shader that reads it
+// redraws on scroll (MaterialManifest.readsCameraPosition).
+function readsCameraPosition(wgsl) {
+  return /\.\s*cameraPos\b/.test(stripWgslComments(wgsl))
+}
+
 function stripWgslComments(wgsl) {
   return wgsl.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, '')
 }
@@ -414,7 +420,7 @@ export async function generateMaterialSource(absPath, options = {}) {
 ${helperPrefix}export type ${aliasName} = ${valuesTypeDef}
 
 export const ${camelName(def.name)}Manifest: MaterialManifest<${valuesTypeRef}> = {
-  version: 2,
+  version: 3,
   sourceHash: ${JSON.stringify(sourceHash)},
   name: ${JSON.stringify(def.name)},
   wgsl: ${JSON.stringify(wgsl)},
@@ -429,7 +435,8 @@ export const ${camelName(def.name)}Manifest: MaterialManifest<${valuesTypeRef}> 
   needsBackdrop: ${Boolean(def.needsBackdrop)},
   animated: ${Boolean(def.animated)},
   readsKeyLightPosition: ${readsKeyLightPosition(wgsl)},
-  readsKeyLight: ${readsKeyLight(wgsl)},${def.deformsVertices ? `\n  deformsVertices: true,` : ''}
+  readsKeyLight: ${readsKeyLight(wgsl)},
+  readsCameraPosition: ${readsCameraPosition(wgsl)},${def.deformsVertices ? `\n  deformsVertices: true,` : ''}
 }
 `
   const code = formatManifestFile(path.basename(absPath), bodyCode)

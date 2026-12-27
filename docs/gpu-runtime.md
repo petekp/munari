@@ -55,7 +55,7 @@ misses the frame.
 
 The canvas draws on demand. A Surface asks for a frame when its content, props or pose
 change. A scroll redraws the canvas only when one of its Surfaces reads its place on the
-page. Moving a light from `createSurfaceLight()` redraws it only when one reads the light.
+page, leaves the page's plane or reflects: the camera follows the window over a long page. Moving a light from `createSurfaceLight()` redraws it only when one reads the light.
 
 For motion with no end, share a clock from `createRestClock()` and call
 `useRestClock(clock)` inside the canvas. The clock starts to slow 5 s after the last

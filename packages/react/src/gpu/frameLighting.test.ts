@@ -3,7 +3,7 @@ import { createSurfaceLight } from '../primitives/surface/surfaceLight'
 import { writePanel } from './framePanel'
 import { resolveFrameContext } from './webgpu'
 
-const viewport = { left: 0, top: 0, width: 1000, height: 600, cameraZ: 800, dpr: 2 }
+const viewport = { left: 0, top: 0, width: 1000, height: 600, cameraX: 0, cameraY: 0, cameraZ: 800, dpr: 2 }
 
 it('lights finishes from the rim direction and in the colors lighting names', () => {
   const fromRight = { direction: 90, elevation: 0, color: '#00ff00' }
@@ -30,10 +30,10 @@ it('writes the panel where the finishes read it', () => {
   expect([...tail.slice(13, 16)]).toEqual([0, 0, 0])
 })
 
-it('stands a panel where a flat card shows it at the light', () => {
+it.each([[0, 0], [130, -240]])('stands a panel where a flat card shows it at the light, from a camera at %i, %i', (cameraX, cameraY) => {
   const tail = new Float32Array(16)
-  writePanel(tail, 0, viewport, { at: createSurfaceLight({ x: 900, y: 100 }) })
+  writePanel(tail, 0, { ...viewport, cameraX, cameraY }, { at: createSurfaceLight({ x: 900, y: 100 }) })
   const [right = 0, up = 0, out = 0] = tail.slice(8, 11)
-  expect((right / out) * viewport.cameraZ).toBeCloseTo(400, 3)
-  expect((up / out) * viewport.cameraZ).toBeCloseTo(200, 3)
+  expect(cameraX + (right / out) * viewport.cameraZ).toBeCloseTo(400, 3)
+  expect(cameraY + (up / out) * viewport.cameraZ).toBeCloseTo(200, 3)
 })

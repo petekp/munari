@@ -68,7 +68,6 @@ export function edgeLightDraws<T>(
       time: frame.nowMs,
     },
     key: resolveKeyLight(frame.viewport, tick.lighting),
-    cameraZ: frame.viewport.cameraZ,
     worldToCard: surface.invWorldMat,
     body: shown.kind === 'finish' ? shown.material.body.color : null,
     owner: surface.id,

@@ -38,7 +38,7 @@ const shade = tgpu.fn([SurfaceFragmentIn], d.vec4f)((ctx) => {
   const flatN = std.normalize(frame.modelWorld.mul(d.vec4f(0.0, 0.0, 1.0, 0.0)).xyz)
 
   const L = std.normalize(u.light.xyz.sub(ctx.worldPos))
-  const V = std.normalize(d.vec3f(0.0, 0.0, frame.camera.x).sub(ctx.worldPos))
+  const V = std.normalize(frame.cameraPos.xyz.sub(ctx.worldPos))
   const H = std.normalize(L.add(V))
 
   const diffuse = (0.45 + 0.55 * std.max(std.dot(n, L), d.f32(0.0))) /

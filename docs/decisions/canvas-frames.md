@@ -6,7 +6,7 @@ Rules for which part of the page a `SurfaceCanvas` draws, when it renders a fram
 
 ## #86 — The `/gpu` SurfaceCanvas draws a window of the page, and Surfaces near it stay resident
 
-A `/gpu` `SurfaceCanvas` that wraps scrolling content covers the viewport plus `overscan` on each side, 320 CSS px by default. It is absolutely positioned inside the scrolling wrapper, so it scrolls with the page and a scroll needs no draw. It moves to a new anchor once the viewport comes within half the overscan of its edge, at most 160 px. A `position: fixed` canvas was rejected, because it trailed native scrolling by 66 px in `gate:gpu-scroll-sync`.
+A `/gpu` `SurfaceCanvas` that wraps scrolling content covers the viewport plus `overscan` on each side, 320 CSS px by default. It is absolutely positioned inside the scrolling wrapper, so it scrolls with the page, and a scroll needs no draw of a card on the page's plane (#151). It moves to a new anchor once the viewport comes within half the overscan of its edge, at most 160 px. A `position: fixed` canvas was rejected, because it trailed native scrolling by 66 px in `gate:gpu-scroll-sync`.
 
 A Surface holds its GPU resources from `wake = max(2 × overscan, 640)` px of the viewport, and gives them up beyond `wake + max(overscan, 320)` px. The gap stops a reversing scroll from freeing and rebuilding the same Surfaces. A negative `overscan` turns both the window and residency off. A box with no size counts as near.
 
@@ -15,6 +15,21 @@ The default distances are not measured choices. `gate:gpu-scroll-sync` shows onl
 The bands widen nested scrollers through IntersectionObserver `scrollMargin`. `rootMargin` widens only the viewport, so where `scrollMargin` is missing, a Surface in a nested scroller wakes late. Passing both doubles the band. Horizontal nested scrollers are unmeasured.
 
 An offscreen Surface releases its capture even when a control inside it has focus. The browser can scroll to reveal a focused control as it moves, so the binding restores the scroll offsets.
+
+<a id="151"></a>
+
+## #151 — On `/gpu`, the camera stands over the window, not over the canvas
+
+A `/gpu` camera stands over the middle of the browser window, on each axis where the canvas's page box is longer than the window. At either end of that box it stops half a window from the end. Where the box fits in the window, the camera stands over the box's own middle. The two rules agree for a box exactly as long as the window. The camera's distance does not change, and a card on the page's plane draws the same from every place.
+
+The camera stood over the middle of the canvas before. A canvas on a long page moves to a new anchor about every 160 px of scroll (#86), and the camera moved with it. A card raised 60 px then jumped about 5 px. A reflection on Lacquer moved 8.7 px in one 10 px step of scroll, and moves 2.1 px now (M5, headless Chrome at device scale 2, 2026-12-27). A camera fixed over the page box would never move, but on a 5,000 px page a card raised 30 px near the top would stand 38 px from its place (calculated).
+
+- `getCanvasViewport` and `ctx.viewport` say where the camera stands: `cameraX` and `cameraY`, in CSS px from the canvas's center, y up. `screenToPlane`, `planeToScreen` and `carryToPlane` need both (#121). On three.js both are 0.
+- A card off the page's plane, or one whose material reflects, looks different after a scroll, so the canvas redraws. Until that draw, the canvas shows what the last draw's camera saw. The pointer, `getCanvasViewport` and `ctx.viewport` all use that camera until then.
+- A shader finds the camera in the frame's `cameraPos`, in the space of `worldPos`. `munari compile` records whether a shader reads it (`readsCameraPosition`). One that does not causes no redraw on a card that stays on the page's plane.
+- A material compiled before this rule took the camera to stand at x 0, y 0, and would reflect from the wrong place. The runtime refuses it, its Surface stays on the page, and the error names the material and says to run `munari compile` again. Measuring `worldPos` from the camera would have needed no new compile. It was rejected, because a custom material may compare `worldPos` with a place in the scene, and that place would then move with the scroll without any error.
+
+`canvasCamera.test.ts`, `camera.test.ts`, `frameLighting.test.ts`, `surfacePixelSnap.test.ts` and `manifest.test.ts` check this.
 
 <a id="87"></a>
 

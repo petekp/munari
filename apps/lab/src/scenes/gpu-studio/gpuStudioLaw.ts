@@ -53,7 +53,7 @@ export function projectSurfaceLocalPoint(
   const dist = Math.max(1, viewport.cameraZ - wz)
   const scale = viewport.cameraZ / dist
   return {
-    x: viewport.left + viewport.width / 2 + wx * scale,
-    y: viewport.top + viewport.height / 2 - wy * scale,
+    x: viewport.left + viewport.width / 2 + viewport.cameraX + (wx - viewport.cameraX) * scale,
+    y: viewport.top + viewport.height / 2 - viewport.cameraY - (wy - viewport.cameraY) * scale,
   }
 }

@@ -37,10 +37,11 @@ export interface CanvasViewport extends CameraViewport {
 /**
  * Reads `canvas`'s client rect now, for a camera with a vertical field of
  * view of `fovDeg` (0 for an orthographic camera). Null while the canvas has
- * no area, where no client point maps into it.
+ * no area, where no client point maps into it. It places the camera over the
+ * canvas's centre; a binding whose camera stands elsewhere writes that place in.
  */
 export function measureCanvasViewport(canvas: Element, fovDeg: number, dpr: number): CanvasViewport | null {
   const { left, top, width, height } = canvas.getBoundingClientRect()
   if (!(width > 0 && height > 0)) return null
-  return { left, top, width, height, dpr, cameraZ: cameraDistance(height, fovDeg) }
+  return { left, top, width, height, dpr, cameraX: 0, cameraY: 0, cameraZ: cameraDistance(height, fovDeg) }
 }

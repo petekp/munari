@@ -9,7 +9,6 @@ it('waits for a static texture whose download fails, and rejects one the GPU ref
   const load = vi.fn(() => loadLtcTable(1)).mockRejectedValueOnce(new Error('offline'))
   const textured = (cacheKey: string, loadTexture: typeof load): MaterialManifest => ({
     ...unlitSurfaceManifest,
-    version: 2,
     name: cacheKey,
     staticTextures: [{ name: 'table', cacheKey, textureBinding: 2, load: loadTexture }],
   })

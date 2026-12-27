@@ -67,6 +67,7 @@ export interface GpuSurfaceShadowHandle {
     readonly size: readonly [number, number]
     readonly viewportSize: readonly [number, number]
     readonly camera: readonly [number, number, number, number]
+    readonly cameraPos: readonly [number, number, number]
     readonly radii: readonly [number, number, number, number]
     readonly shadowLayers?: readonly SurfaceShadowLayer[]
     readonly pose: SurfacePose
@@ -426,7 +427,7 @@ export function createGpuSurfaceShadow(
         if (handle) {
           silhouetteItem = handle.updateDrawItem({
             cardMaterial, cardGeo, worldMat, size: params.size, viewportSize: params.viewportSize,
-            camera: params.camera, radii: params.radii, light, sigma: castSigma, color: opts.color,
+            camera: params.camera, cameraPos: params.cameraPos, radii: params.radii, light, sigma: castSigma, color: opts.color,
             alpha: castAlpha, viewProj: params.viewProj, cardView: params.view,
             cardSampler: params.sampler, surfaceShare: params.surfaceShare,
             colorWrite: params.colorWrite, renderOrder: params.renderOrder,

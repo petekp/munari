@@ -55,10 +55,10 @@ export default defineGpuMaterial({
 | Field | Value |
 |---|---|
 | `mvp`, `modelWorld` | matrices |
-| `size` | the card, in CSS px |
-| `viewport` | the canvas, in CSS px |
+| `size`, `viewport` | the card and the canvas, in CSS px |
 | `radii` | corner radii in CSS px: top left, top right, bottom right, bottom left |
 | `camera` | camera z, device pixel ratio, time in seconds, frame step in seconds |
+| `cameraPos` | camera x, y, z in scene units. Start a direction to the viewer here: x and y change as a long page scrolls |
 | `keyPos` | key light x, y, z in scene units, and brightness |
 | `keySize` | key width and height, environment intensity, rim brightness |
 | `rimDir`, `keyColor`, `rimColor` | rim light direction, and each light's color in linear rgb |

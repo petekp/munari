@@ -55,6 +55,7 @@ export interface SilhouetteShadowHandle {
     readonly size: readonly [number, number]
     readonly viewportSize: readonly [number, number]
     readonly camera: readonly [number, number, number, number]
+    readonly cameraPos: readonly [number, number, number]
     readonly radii: readonly [number, number, number, number]
     readonly light: ShadowLight
     readonly sigma: number
@@ -295,10 +296,12 @@ export function createSilhouetteShadow(renderer: GpuRenderer, invalidate: () => 
       maskFrameData[35] = params.viewportSize[1]
       maskFrameData.set(params.radii, 36)
       maskFrameData.set(params.camera, 40)
-      // Only a card's own vertex shader reads the clock in camera.zw. Writing it
-      // for the fallback mask would change the uniform every frame and redraw a
-      // mask that has not moved.
-      if (!usingManifestMask) maskFrameData.fill(0, 42, 44)
+      // Only a card's own vertex shader reads the clock in camera.zw and the
+      // camera's place. Writing them for the fallback mask would change the
+      // uniform every frame, or on every scroll, and redraw a mask that has
+      // not moved.
+      if (usingManifestMask) maskFrameData.set(params.cameraPos, 92)
+      else maskFrameData.fill(0, 42, 44)
       maskFrameData[44] = params.light[0]
       maskFrameData[45] = params.light[1]
       maskFrameData[46] = params.light[2]

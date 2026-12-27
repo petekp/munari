@@ -97,7 +97,7 @@ const fragment = tgpu.fragmentFn({
   const rCoat = finishFilteredRoughness(std.clamp(u.coat.y, d.f32(0.045), d.f32(1.0)), nCoat)
   const mirrorRough = finishPanelRoughness(frame.panel, baseRoughInput, nBase, u.coat.y, nCoat)
 
-  const V = std.normalize(d.vec3f(0.0, 0.0, frame.camera.x).sub(input.worldPos))
+  const V = std.normalize(frame.cameraPos.xyz.sub(input.worldPos))
   const dotNV = std.clamp(std.dot(nBase, V), d.f32(0.0), d.f32(1.0))
   const uvB = ltcUv(nBase, V, rBase)
   const t1B = std.textureSampleLevel(customLayout.$.ltc1, customLayout.$.ltcSamp, uvB, 0.0)

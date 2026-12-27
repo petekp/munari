@@ -8,6 +8,7 @@ describe('surface box uniforms', () => {
     const stub = stubRenderer()
     type Values = { readonly v: number; readonly box: readonly [number, number, number, number] }
     const manifest: MaterialManifest<Values> = {
+      version: 3,
       name: 'surface-box-test',
       wgsl: '@group(0) @binding(0) var<uniform> f: vec4f;',
       sampleViewFormat: 'rgba8unorm',

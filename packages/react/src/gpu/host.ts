@@ -40,6 +40,9 @@ export interface ViewportState {
   shown: { left: number; top: number; right: number; bottom: number }
   dpr: number
   fov: number
+  /** Where the camera stands from the canvas's centre, scene px, y up (`canvasCamera.ts`). */
+  cameraX: number
+  cameraY: number
   cameraZ: number
   proj: Mat4
   view: Mat4
@@ -210,6 +213,8 @@ function createHost(id = ''): GpuHost {
     shown: { left: 0, top: 0, right: 1, bottom: 1 },
     dpr: 1,
     fov: DEFAULT_CANVAS_FOV,
+    cameraX: 0,
+    cameraY: 0,
     cameraZ: 1000,
     proj: mat4Identity(),
     view: mat4Identity(),

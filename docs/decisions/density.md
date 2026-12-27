@@ -52,7 +52,7 @@ A scene that passes a numeric `resolution` reads the ratio with `useSurfaceDevic
 
 ## #121 — A client point maps onto the scene from the canvas's own rect
 
-The scene's origin is the centre of the canvas, which is the centre of the window only when the canvas covers it. `screenToPlane` and `planeToScreen` take a `CameraViewport`: the canvas's client rect and the camera distance that makes z = 0 that rect, pixel for pixel. In a `/gpu` frame it is `ctx.viewport`. A pointer handler on either binding calls `getCanvasViewport(canvasId)`, which reads the rect when called. It is `null` while the canvas has no renderer or no area, and when the name matches no canvas or several. For an orthographic camera `cameraZ` is `Infinity` and `planeScale` is 1 on every plane.
+The scene's origin is the centre of the canvas, which is the centre of the window only when the canvas covers it. `screenToPlane` and `planeToScreen` take a `CameraViewport`: the canvas's client rect, the camera distance that makes z = 0 that rect, pixel for pixel, and the camera's place over it. That place is the canvas's center, except in a `/gpu` canvas longer than the window (#151). In a `/gpu` frame it is `ctx.viewport`. A pointer handler on either binding calls `getCanvasViewport(canvasId)`, which reads the rect when called. It is `null` while the canvas has no renderer or no area, and when the name matches no canvas or several. For an orthographic camera `cameraZ` is `Infinity` and `planeScale` is 1 on every plane.
 
 A cached rect was rejected, React Three Fiber's `size.left` and `size.top` included, because it goes stale when a layout shift moves an idle canvas.
 

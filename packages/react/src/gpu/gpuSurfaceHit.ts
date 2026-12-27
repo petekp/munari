@@ -1,7 +1,7 @@
 // The Surface under a client point — eye-ray projection, rounded-corner and
 // content pointer masks, and the order of the draws the renderer submitted
-// (decisions.md #33). While a Surface moves, its mesh is the one on
-// screen, which `previousMesh.ts` keeps.
+// (decisions.md #33). While a Surface or the camera moves, both are the ones
+// on screen, which `previousMesh.ts` keeps.
 //
 // Ownership: this module reads poses, meshes and draw order. It writes nothing
 // on the page and holds no pointer state; `gpuPointerGate.ts` does.
@@ -10,7 +10,7 @@ import { deepestElementAt, surfaceRadiusSd } from '@munari/core'
 import { mat4Multiply, rayFromNdc, raycastIndexedMesh, type Mat4, type Ray, type RayHit } from './math'
 import { hostInternals, type GpuHost, type RegisteredSurface } from './host'
 import type { GpuRenderer } from './gpuGeometry'
-import { previousMeshesFor, type HitMesh } from './previousMesh'
+import { previousMeshesFor, type HitCamera, type HitMesh } from './previousMesh'
 import { drawnCentreOn } from '../primitives/surface/drawnCentre'
 
 export interface SurfaceHitResult {
@@ -76,7 +76,11 @@ export function hitPassesSurfaceMask(surface: RegisteredSurface, hit: RayHit): b
   return true
 }
 
-function scenePointerRay(host: GpuHost, clientX: number, clientY: number) {
+function hitCameraOf({ renderer, viewport }: GpuHost): HitCamera {
+  return (renderer && previousMeshesFor(renderer).cameraOnScreen()) ?? viewport
+}
+
+function scenePointerRay(host: GpuHost, camera: HitCamera, clientX: number, clientY: number) {
   const rect = host.canvas?.getBoundingClientRect()
   if (!rect || rect.width <= 0 || rect.height <= 0) return null
   if (clientX < rect.left || clientX > rect.right || clientY < rect.top || clientY > rect.bottom) {
@@ -87,8 +91,8 @@ function scenePointerRay(host: GpuHost, clientX: number, clientY: number) {
   return rayFromNdc({
     ndcX,
     ndcY,
-    camPos: [0, 0, host.viewport.cameraZ],
-    invViewProj: host.viewport.invViewProj,
+    camPos: [camera.cameraX, camera.cameraY, camera.cameraZ],
+    invViewProj: camera.invViewProj,
   })
 }
 
@@ -111,7 +115,8 @@ function hitMeshOf(renderer: GpuRenderer | null, surface: RegisteredSurface): Hi
 /** The Surface under a client point, each where the frame on screen shows it (previousMesh.ts). */
 export function raycastSurfaces(host: GpuHost, clientX: number, clientY: number): SurfaceHitResult | null {
   const internal = hostInternals.get(host)
-  const ray = scenePointerRay(host, clientX, clientY)
+  const camera = hitCameraOf(host)
+  const ray = scenePointerRay(host, camera, clientX, clientY)
   if (!internal || !ray) return null
   const draws = submittedSurfaceDrawOrder(host.renderer)
   let painted: SurfaceHitResult | null = null
@@ -131,7 +136,7 @@ export function raycastSurfaces(host: GpuHost, clientX: number, clientY: number)
       }
       continue
     }
-    if (isInCameraRange(host.viewport.viewProj, ray, hit.distance)) painted = { surface, hit }
+    if (isInCameraRange(camera.viewProj, ray, hit.distance)) painted = { surface, hit }
   }
   return painted
 }
@@ -143,7 +148,7 @@ export function drawnCentreOf(host: GpuHost, element: Element, sourceHost: HTMLE
     const root = surface.element()
     if (!root || surface.sourceHost() !== sourceHost) continue
     const mesh = hitMeshOf(host.renderer, surface)
-    return mesh && drawnCentreOn(mesh, mat4Multiply(host.viewport.viewProj, mesh.worldMat), host.canvas, root, element)
+    return mesh && drawnCentreOn(mesh, mat4Multiply(hitCameraOf(host).viewProj, mesh.worldMat), host.canvas, root, element)
   }
   return null
 }

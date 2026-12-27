@@ -82,8 +82,7 @@ const shade = tgpu.fn([SurfaceFragmentIn], d.vec4f)((ctx) => {
 
   const nLocal = std.normalize(ctx.localNormal.add(d.vec3f(bevelDir.mul(bevelT * 0.45).add(peelSlope), d.f32(0.0))))
   const n = std.normalize(frame.modelWorld.mul(d.vec4f(nLocal, 0.0)).xyz)
-  const viewPos = d.vec3f(0.0, 0.0, frame.camera.x)
-  const v = std.normalize(viewPos.sub(ctx.worldPos))
+  const v = std.normalize(frame.cameraPos.xyz.sub(ctx.worldPos))
   const ndotv = std.clamp(std.dot(n, v), d.f32(0.0), d.f32(1.0))
 
   const kw = std.select(frame.keySize.x, d.f32(420.0), frame.keySize.x <= 1.0)

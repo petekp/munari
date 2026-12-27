@@ -16,7 +16,10 @@
 // keeps one copy of them, 12 bytes each, and drops it when they stop. On the
 // fisheye's 9,156 vertices that is 110 kB and a median 2.5 µs a frame.
 //
-// Limits: only the mesh and the pose are the earlier frame's. Draw order, the
+// The camera moves with the scroll (canvasCamera.ts), so the hit test also
+// keeps the one that drew the frame on screen.
+//
+// Limits: only the mesh, the pose and the camera are the earlier frame's. Draw order, the
 // content and its pointer settings are the latest. A scene that writes
 // `geometry.positions` itself, without `deform()`, has already overwritten
 // them on its first moving frame, so that frame hits the latest mesh. A draw
@@ -40,10 +43,13 @@ export interface HitMesh {
   readonly invWorldMat: Mat4
 }
 
+/** What casting a ray, or placing a point on the canvas, needs of a camera. */
+export type HitCamera = Pick<ViewportState, 'cameraX' | 'cameraY' | 'cameraZ' | 'viewProj' | 'invViewProj'>
+
 export interface PreviousMeshDraw {
   /** The canvas moved within its page box with this draw, so an earlier mesh does not fit it. */
   readonly canvasMoved: boolean
-  readonly viewport: Pick<ViewportState, 'width' | 'cameraZ'>
+  readonly viewport: HitCamera & Pick<ViewportState, 'width'>
   readonly framePending: () => boolean
   /** Runs once a draw that moved a Surface is on screen, unless another draw is pending. */
   readonly onSettled: () => void
@@ -58,6 +64,8 @@ export interface PreviousMeshes {
   endDraw(surfaces: ReadonlyMap<string, RegisteredSurface>, shown: Iterable<string>): void
   /** The mesh on screen, or null when that is the latest one. */
   onScreen(id: string): HitMesh | null
+  /** The camera of the frame on screen, while a draw from another place waits for its paint. */
+  cameraOnScreen(): HitCamera | null
 }
 
 interface DrawnSurface {
@@ -91,16 +99,29 @@ function firstDraw(geometry: GpuGeometry): DrawnSurface {
   }
 }
 
+function createHitCamera() {
+  return { cameraX: 0, cameraY: 0, cameraZ: 0, viewProj: new Float32Array(16), invViewProj: new Float32Array(16) }
+}
+
+function copyCamera(to: ReturnType<typeof createHitCamera>, { cameraX, cameraY, cameraZ, viewProj, invViewProj }: HitCamera): void {
+  Object.assign(to, { cameraX, cameraY, cameraZ })
+  to.viewProj.set(viewProj)
+  to.invViewProj.set(invViewProj)
+}
+
 function createPreviousMeshes(): PreviousMeshes {
   const drawn = new Map<string, DrawnSurface>()
+  const lastCamera = createHitCamera()
+  const keptCamera = createHitCamera()
+  let cameraHeld = false
   let width = 0
-  let cameraZ = 0
   let drawnAt: CSSNumberish | null = null
   let awaitsPaint = false
 
   /** Returns whether the hit test moves to a newer mesh. */
   const showLatest = () => {
-    let moved = false
+    let moved = cameraHeld
+    cameraHeld = false
     for (const surface of drawn.values()) {
       moved ||= surface.held
       surface.held = false
@@ -128,9 +149,16 @@ function createPreviousMeshes(): PreviousMeshes {
       const { currentTime } = document.timeline
       if (currentTime !== drawnAt) showLatest()
       drawnAt = currentTime
-      if (next.canvasMoved || next.viewport.width !== width || next.viewport.cameraZ !== cameraZ) drawn.clear()
-      width = next.viewport.width
-      cameraZ = next.viewport.cameraZ
+      const { viewport } = next
+      if (next.canvasMoved || viewport.width !== width || viewport.cameraZ !== lastCamera.cameraZ) {
+        drawn.clear()
+        cameraHeld = false
+      } else if (!cameraHeld && (viewport.cameraX !== lastCamera.cameraX || viewport.cameraY !== lastCamera.cameraY)) {
+        copyCamera(keptCamera, lastCamera)
+        cameraHeld = true
+      }
+      width = viewport.width
+      copyCamera(lastCamera, viewport)
       for (const latest of surfaces) {
         const surface = drawn.get(latest.id)
         if (surface && !surface.held) keep(surface, latest)
@@ -177,6 +205,7 @@ function createPreviousMeshes(): PreviousMeshes {
       const surface = drawn.get(id)
       return surface?.held ? surface.kept : null
     },
+    cameraOnScreen: () => (cameraHeld ? keptCamera : null),
   }
 }
 

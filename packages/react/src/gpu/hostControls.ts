@@ -53,7 +53,7 @@ export function getGpuHostStats(canvasId = ''): GpuHostStats {
 }
 
 /**
- * The canvas's client rect now, its device pixel ratio and its camera distance.
+ * The canvas's client rect now, its device pixel ratio and its camera.
  * Pass it to `screenToPlane` to map a client point into the scene. With no
  * `canvasId` it reads the only mounted canvas. Null while the canvas has no
  * renderer or no area, or when no canvas or several match.
@@ -61,7 +61,9 @@ export function getGpuHostStats(canvasId = ''): GpuHostStats {
 export function getCanvasViewport(canvasId = ''): CanvasViewport | null {
   const host = gpuCanvasHosts.live(canvasId)
   if (!host?.renderer || !host.canvas) return null
-  return measureCanvasViewport(host.canvas, host.viewport.fov, host.viewport.dpr)
+  const { fov, dpr, cameraX, cameraY } = host.viewport
+  const measured = measureCanvasViewport(host.canvas, fov, dpr)
+  return measured && { ...measured, cameraX, cameraY }
 }
 
 /** Triggers a test device loss on a mounted `canvasId` host; returns false if none is active. */

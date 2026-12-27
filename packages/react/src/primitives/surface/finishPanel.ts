@@ -68,7 +68,8 @@ export function createFinishPanel(): FinishPanel {
       const rect = frame.canvas.getBoundingClientRect()
       // A canvas without a height has nothing to measure a light's place against.
       if (rect.height <= 0) return
-      const panel = resolvePanel(given, rect, pageDistance(frame.camera, rect.height))
+      const distance = pageDistance(frame.camera, rect.height)
+      const panel = resolvePanel(given, rect, distance === null ? null : { x: 0, y: 0, distance })
       right.value.set(...panel.right)
       up.value.set(...panel.up)
       toward.value.set(...panel.toward)

@@ -57,7 +57,7 @@ function towardOf({ direction = PANEL_DIRECTION, elevation = PANEL_ELEVATION }: 
   return [Math.sin(radians(direction)) * across, Math.cos(radians(direction)) * across, Math.sin(above)]
 }
 
-/** Toward a panel whose reflection in a flat card stands `x` right of and `y` above the canvas's center, seen from `distance`, all in one unit. */
+/** Toward a panel whose reflection in a flat card stands `x` right of and `y` above the camera's line of sight, seen from `distance`, all in one unit. */
 function towardReflectionAt(x: number, y: number, distance: number): PageVector {
   const length = Math.hypot(x, y, distance)
   return [x / length, y / length, distance / length]
@@ -71,21 +71,28 @@ export interface PanelCanvas {
   readonly height: number
 }
 
-/** Toward `panel` from `canvas`, whose camera stands `distance` CSS px in front of the page; null when its view is not a perspective one. */
-function towardIn(panel: ReflectedPanel, canvas: PanelCanvas, distance: number | null): PageVector {
+/** Where a canvas's perspective camera stands: from the canvas's center, y up, and in front of the page, in CSS px. */
+export interface PanelCamera {
+  readonly x: number
+  readonly y: number
+  readonly distance: number
+}
+
+/** Toward `panel` from `camera` over `canvas`; null when its view is not a perspective one. */
+function towardIn(panel: ReflectedPanel, canvas: PanelCanvas, camera: PanelCamera | null): PageVector {
   const light = panel.at?.get()
   // An orthographic view looks at every point along one line, so no place on
   // the page names a direction.
-  if (!light || distance === null) return towardOf(panel)
+  if (!light || camera === null) return towardOf(panel)
   const x = (light.x ?? canvas.left + canvas.width / 2) - canvas.left - canvas.width / 2
   const y = canvas.height / 2 - ((light.y ?? canvas.top + canvas.height * KEY_REST_Y) - canvas.top)
-  return towardReflectionAt(x, y, distance)
+  return towardReflectionAt(x - camera.x, y - camera.y, camera.distance)
 }
 
 /** The panel as the shaders of `canvas` read it. */
-export function resolvePanel(panel: ReflectedPanel, canvas: PanelCanvas, distance: number | null): ResolvedPanel {
+export function resolvePanel(panel: ReflectedPanel, canvas: PanelCanvas, camera: PanelCamera | null): ResolvedPanel {
   const { width = PANEL_WIDTH, height = PANEL_HEIGHT, softness = PANEL_SOFTNESS, brightness = 1, color = PANEL_COLOR } = panel
-  const toward = towardIn(panel, canvas, distance)
+  const toward = towardIn(panel, canvas, camera)
   const [x, y, out] = toward
   // The smallest turn from "toward the viewer" to the panel, which keeps a
   // panel at the side upright and has no pole above the page.

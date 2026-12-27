@@ -50,7 +50,7 @@ export function lawFaults(laws: Laws, label: string): LawFaults {
       }
       const start = laws.planeToScreen({ x: world.x, y: world.y, z }, viewport)
       const carried = { x: world.x, y: world.y, z, set(x: number, y: number, zz: number) { this.x = x; this.y = y; this.z = zz } }
-      laws.carryToPlane(carried, viewport.cameraZ, 0)
+      laws.carryToPlane(carried, viewport, 0)
       const end = laws.planeToScreen(carried, viewport)
       if (Math.abs(start.x - end.x) > MAP_EPSILON * 100 || Math.abs(start.y - end.y) > MAP_EPSILON * 100) {
         carry.push(`${label} z ${z}: carried to z 0 moved (${start.x.toFixed(3)}, ${start.y.toFixed(3)}) to (${end.x.toFixed(3)}, ${end.y.toFixed(3)})`)

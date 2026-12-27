@@ -23,6 +23,7 @@ import {
   type SurfacePose,
 } from './surfaceDom'
 import { applyStorePixelSnap, snapStorePose, storeContent } from './surfacePixelSnap'
+import { changesOnScroll } from './canvasCamera'
 import { culledOffCanvas, heldCover } from './surfaceCanvasCover'
 import { edgeLightDraws } from './surfaceEdgeLight'
 import { landingPageBox, landingShown } from './surfaceLanding'
@@ -62,10 +63,9 @@ export interface SurfaceTick<T> {
   readonly internal: HostInternal
 }
 
-// The canvas's rect for an `onFrame`. Its left and top change when the page
-// scrolls a windowed canvas, which moves the canvas without a draw, so reading
-// either marks the frame, and the canvas redraws on the next scroll. Its size,
-// pixel ratio and camera do not change on scroll.
+// The canvas's viewport for an `onFrame`. A scroll moves a windowed canvas and
+// its camera without a draw, so reading where either stands marks the frame,
+// and the canvas redraws on the next scroll.
 function canvasViewportReads(viewport: ViewportState, onPositionRead: () => void): CanvasViewport {
   return {
     get left() {
@@ -76,17 +76,19 @@ function canvasViewportReads(viewport: ViewportState, onPositionRead: () => void
       onPositionRead()
       return viewport.top
     },
+    get cameraX() {
+      onPositionRead()
+      return viewport.cameraX
+    },
+    get cameraY() {
+      onPositionRead()
+      return viewport.cameraY
+    },
     width: viewport.width,
     height: viewport.height,
     dpr: viewport.dpr,
     cameraZ: viewport.cameraZ,
   }
-}
-
-// `keyPos` is the only frame uniform a scroll changes; a custom material
-// without the compiler's flag counts as reading it.
-function customMaterialReadsKeyPos(shown: SurfaceMaterialPresentation['shown']): boolean {
-  return shown.kind === 'custom' && shown.material.readsKeyLightPosition !== false
 }
 
 function updateSurfacePose<TUniforms>(
@@ -199,6 +201,7 @@ function pushShadow<T>(
     size: surface.props.size,
     viewportSize: [viewport.width, viewport.height],
     camera: [viewport.cameraZ, viewport.dpr, frame.elapsedMs * 0.001, frame.dtMs * 0.001],
+    cameraPos: [viewport.cameraX, viewport.cameraY, viewport.cameraZ],
     radii: chrome.radii,
     shadowLayers: padDrawn ? undefined : chrome.shadow,
     pose,
@@ -248,7 +251,7 @@ function appendSurfaceDraw<T>(
   }
   const { planeDrawsPad, padDraw } = padDraws(surface, shown.kind, tex.padded())
   surface.gpu.cssShadowFading = cssShadowFades(surface, poseToDraw.z)
-  frame.usesViewport ||= customMaterialReadsKeyPos(shown)
+  frame.usesViewport ||= changesOnScroll(poseToDraw, geo, mat, shown)
   frame.usesKeyLight ||= shown.kind === 'finish' || shadow !== null
   const mvp = buildWorldAndMvp(poseToDraw, viewport.viewProj, worldMat, invWorldMat)
   joinCellsAtRest(geo, mat, poseToDraw, mvp, viewport, frame.nowMs)

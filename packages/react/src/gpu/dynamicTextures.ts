@@ -102,8 +102,8 @@ function loadVideoDrawModule(): Promise<typeof import('./videoDrawCoordinator')>
   return loading
 }
 
-/** A manifest that does not say reads the key light; a fallback material reads it only when it says so. */
-function readsLightInput(manifestReads: boolean | undefined, fallbackReads: boolean | undefined): boolean {
+/** A manifest that does not say reads the input; a fallback material reads it only when it says so. */
+function readsInput(manifestReads: boolean | undefined, fallbackReads: boolean | undefined): boolean {
   return (manifestReads ?? true) || (fallbackReads ?? false)
 }
 
@@ -215,8 +215,9 @@ export function createDynamicManifestDriver<TValues, TBoxField extends SurfaceBo
         usesDynamicFrameOffset: true,
         needsBackdrop: Boolean(manifest.needsBackdrop),
         deformsVertices: Boolean(manifest.deformsVertices),
-        readsKeyLightPosition: readsLightInput(manifest.readsKeyLightPosition, fallbackMat?.readsKeyLightPosition),
-        readsKeyLight: readsLightInput(manifest.readsKeyLight, fallbackMat?.readsKeyLight),
+        readsKeyLightPosition: readsInput(manifest.readsKeyLightPosition, fallbackMat?.readsKeyLightPosition),
+        readsKeyLight: readsInput(manifest.readsKeyLight, fallbackMat?.readsKeyLight),
+        readsCameraPosition: readsInput(manifest.readsCameraPosition, fallbackMat?.readsCameraPosition),
         extraAttributes,
         setUniforms: boxWriter.write,
         writeCustomUniforms() {},

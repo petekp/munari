@@ -1,10 +1,8 @@
 # munari decisions
 
-Munari's current rules, by area. A measured rule keeps the number that justifies it.
+Current rules, by area. A measured rule keeps the number that justifies it.
 
-Code cites a rule as `decisions.md #N`, and this index names its file. A new decision takes the next free number, #151, and a row here. Numbers are never reused.
-
-Changing a rule needs evidence and changes to its tests (#2).
+Code cites a rule as `decisions.md #N`, and this index names its file. A new decision takes the next free number, #152, and a row here. Numbers are never reused.
 
 | Area | File |
 |---|---|
@@ -20,7 +18,7 @@ Changing a rule needs evidence and changes to its tests (#2).
 | When a SurfaceCanvas draws | [decisions/canvas-frames.md](decisions/canvas-frames.md) |
 | Removing a Surface | [decisions/surface-removal.md](decisions/surface-removal.md) |
 | Surface chrome: radii, outlines and shadows | [decisions/chrome.md](decisions/chrome.md) |
-| The capture pad around outer chrome | [decisions/chrome-pad.md](decisions/chrome-pad.md) |
+| The capture pad | [decisions/chrome-pad.md](decisions/chrome-pad.md) |
 | A Surface's edge light | [decisions/edge-light.md](decisions/edge-light.md) |
 | Surface shadows on `/gpu` | [decisions/shadows.md](decisions/shadows.md) |
 | A Surface's capture in other draws | [decisions/sampled-surfaces.md](decisions/sampled-surfaces.md) |
@@ -182,7 +180,7 @@ Changing a rule needs evidence and changes to its tests (#2).
 | <a id="133"></a>[#133](decisions/press.md#133) | A press on Surface content holds the content in place until its click |
 | <a id="134"></a>[#134](decisions/pipelines.md#134) | A texture released on a SurfaceCanvas is freed once the canvas cannot draw it |
 | <a id="135"></a>[#135](decisions/environment.md#135) | One claim decides a scene's environment, and a bake never draws a pipeline it has not built |
-| <a id="136"></a>[#136](decisions/anchors.md#136) | A paint measures its anchors when it reads the DOM, and a consumer reads them with that paint's size |
+| <a id="136"></a>[#136](decisions/anchors.md#136) | A paint measures its anchors when it reads the DOM; a consumer reads them with that paint's size |
 | <a id="137"></a>[#137](decisions/surface-mesh.md#137) | A manifest's vertex attributes bind by location, and a draw waits for each one it reads |
 | <a id="138"></a>[#138](decisions/press.md#138) | A relayed press on a disabled control reaches what a real press reaches |
 | <a id="139"></a>[#139](decisions/press.md#139) | A relayed press moves focus when and where a real press does |
@@ -194,6 +192,7 @@ Changing a rule needs evidence and changes to its tests (#2).
 | <a id="145"></a>[#145](decisions/overlap.md#145) | Where Surfaces overlap, the front one takes the pointer |
 | <a id="146"></a>[#146](decisions/edge-light.md#146) | An edge light is its own Surface property, drawn beside the card |
 | <a id="147"></a>[#147](decisions/input.md#147) | A wheel waits for script only over content the scene hovers |
-| <a id="148"></a>[#148](decisions/turned-cards.md#148) | A `/gpu` canvas draws with four samples per pixel only while a card on it is turned or bent |
+| <a id="148"></a>[#148](decisions/turned-cards.md#148) | A `/gpu` canvas draws four samples per pixel only while a card is turned or bent |
 | <a id="149"></a>[#149](decisions/surface-mesh.md#149) | A bent card at rest draws its small cells joined |
 | <a id="150"></a>[#150](decisions/gpu.md#150) | On `/gpu`, depth decides inside a Surface, draw order between them |
+| <a id="151"></a>[#151](decisions/canvas-frames.md#151) | On `/gpu`, the camera stands over the window |

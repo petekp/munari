@@ -49,6 +49,11 @@ export interface GpuMaterial {
    */
   readonly readsKeyLightPosition?: boolean
   /**
+   * Whether the shader reads `cameraPos`, which moves when the page scrolls.
+   * Undefined counts as true, so the canvas redraws on such a scroll.
+   */
+  readonly readsCameraPosition?: boolean
+  /**
    * Whether the shader reads the key light. Undefined counts as true, so the
    * canvas redraws whenever a `createSurfaceLight()` light moves.
    */
