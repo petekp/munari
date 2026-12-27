@@ -167,10 +167,13 @@ async function checkTearPlanner(browser, baseUrl) {
   }
 }
 
-/** Phone screens the Tear planner pad must fit, in CSS px. */
+/** Phone screens the Tear planner pad must fit, in CSS px. The touch ones are what the site's bar leaves of a phone. */
 const PHONE_VIEWPORTS = [
   { width: 390, height: 844 },
   { width: 360, height: 640 },
+  { width: 375, height: 460, touch: true },
+  { width: 844, height: 318, touch: true },
+  { width: 667, height: 239, touch: true },
 ]
 
 async function checkTearPlannerOnPhones(browser, baseUrl) {

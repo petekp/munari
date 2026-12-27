@@ -16,6 +16,9 @@ import type { Sheet } from './tearPlannerAlmanac'
 import { countDone, type Slots } from './tearPlannerTasks'
 import { FULL_SHEET } from './TearPlannerPage'
 
+/** How much wider than the full sheet tearPlanner.css draws the strip a stub is cut from, so it spans the wide sheet. */
+const STUB_EXTRA_W = 104
+
 /**
  * A value of the sheet's reading, kept as React state. A reading changes in
  * the canvas frame, where the page turn's own state updates also run; as plain
@@ -84,9 +87,9 @@ export function PadReadout({
 
 const STUB_EDGE = (() => {
   const points = ['0 0', '100% 0']
-  for (let x = FULL_SHEET.width; x >= 0; x -= 1.1) {
+  for (let x = FULL_SHEET.width; x >= -STUB_EXTRA_W; x -= 1.1) {
     const fibre = fract(Math.sin(Math.floor(x * 0.9) * 12.9898) * 43758.5453)
-    points.push(`${x.toFixed(1)}px ${(3.2 + fibre * 3.6).toFixed(2)}px`)
+    points.push(`${(x + STUB_EXTRA_W).toFixed(1)}px ${(3.2 + fibre * 3.6).toFixed(2)}px`)
   }
   return `polygon(${points.join(', ')})`
 })()

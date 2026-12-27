@@ -32,9 +32,9 @@ export const THREE_URL_RE = /(?:^|\/)(?:three(?:[./_-]|$)|three-mesh-bvh|@react-
  * @param {{ width?: number, height?: number, deviceScaleFactor?: number, nativeCapture?: boolean, onError?: (message: string) => void }} [options]
  * @returns {Promise<{ page: import('puppeteer-core').Page, threeUrls: string[], errors: string[] }>}
  */
-export async function openGatePage(browser, url, { width = 1280, height = 900, deviceScaleFactor = 2, nativeCapture = true, onError } = {}) {
+export async function openGatePage(browser, url, { width = 1280, height = 900, deviceScaleFactor = 2, touch = false, nativeCapture = true, onError } = {}) {
   const page = await browser.newPage()
-  await page.setViewport({ width, height, deviceScaleFactor })
+  await page.setViewport({ width, height, deviceScaleFactor, isMobile: touch, hasTouch: touch })
   const threeUrls = []
   page.on('request', (request) => {
     if (THREE_URL_RE.test(request.url())) threeUrls.push(request.url())
