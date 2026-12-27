@@ -37,6 +37,15 @@
   line-height: 1;
   user-select: none;
   cursor: default;
+  touch-action: pinch-zoom;
+}
+
+/* A finger that starts on the word or this close to it moves the letters.
+ * One that starts farther away scrolls the page. */
+.logo-word::before {
+  content: '';
+  position: absolute;
+  inset: -0.5em 0;
 }
 
 /* Glyphs center in their slot on both axes (the twin does the same, so
@@ -143,6 +152,15 @@
   .logo-page {
     box-sizing: border-box;
     padding-bottom: max(200px, 100dvh / 3);
+  }
+}
+
+/* Safari leaves a phone held sideways a page as short as 239px. Centred there,
+ * the word left the switch's last 6px below the page. */
+@media (max-height: 280px) {
+  .logo-page {
+    box-sizing: border-box;
+    padding-bottom: 40px;
   }
 }
 

@@ -29,15 +29,16 @@ function onControl(e: PointerEvent): boolean {
   return e.target instanceof Element && e.target.closest('.m-panel, button, input, a') !== null
 }
 
-/** The pointer's last point, or null once it leaves the window or rests on a control. */
+/** The mouse's, pen's or first finger's last point, or null once it leaves the window or rests on a control. */
 export function useLetterPointer(): RefObject<ClientPoint | null> {
   const pointer = useRef<ClientPoint | null>(null)
   useEffect(() => {
     const move = (e: PointerEvent) => {
+      if (!e.isPrimary) return
       pointer.current = onControl(e) ? null : { x: e.clientX, y: e.clientY }
     }
-    const gone = () => {
-      pointer.current = null
+    const gone = (e: PointerEvent) => {
+      if (e.isPrimary) pointer.current = null
     }
     window.addEventListener('pointermove', move, { passive: true })
     window.addEventListener('pointerout', gone, { passive: true })
