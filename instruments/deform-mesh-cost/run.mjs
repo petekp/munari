@@ -6,17 +6,21 @@
 // shades the bend, recomputes normals, on every frame the shape moves. The
 // mesh's vertex count sets that cost. This probe loads each scene's own law
 // and mesh sizing through Vite, deforms a plane laid out as the /gpu Surface lays it out at a
-// mid-flight pose, and reports the median ms per deform over REPEATS runs,
+// mid-flight pose, and reports the first call's ms and the median ms per deform over REPEATS runs,
 // at rest (the same pose again, which moves no vertex) and moving (every
 // vertex shifted each call). Normals are recomputed, as the scenes do, only
 // when the deform moved the position version. `finishDirections` is the time a
 // finish adds to a moving frame to find the bend's own directions
-// (surfaceNormalLaw.ts), whether or not the scene wears one. It asserts nothing: it is the
+// (surfaceNormalLaw.ts), whether or not the scene wears one. `build` is the time to lay the flat
+// mesh out. A Surface builds its mesh and finds its first directions once, so
+// `firstMs` is what those two cost it. It asserts nothing: it is the
 // measurement a mesh-density or deform change states, run on the old and new
 // tree in turn.
 //
 // Limits: Node's V8, not a browser tab, so no GC pressure from the page and
-// no GPU upload; the browser cost of uploading the positions is on top.
+// no GPU upload; the browser cost of uploading the positions is on top. One
+// process runs every scene, so only the first scene's `firstMs` starts with
+// uncompiled code.
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { performance } from 'node:perf_hooks'
@@ -51,6 +55,7 @@ function tearSheet(scene, sheet) {
   const { fold } = tear.solveFold(sheet.width - 2, sheet.height - 2, sheet.width - 120, sheet.height - 160, sheet.width, sheet, true)
   return { scene, size: [sheet.width, sheet.height], segments: tear.tearSheetMeshSegments(sheet.width, sheet.height), place: (x, y) => tear.foldPoint(x, y, fold) }
 }
+const DENSE_SHEET = [420, 380]
 const peelCard = [360, 420]
 const out = new THREE.Vector3()
 const CASES = [
@@ -61,6 +66,12 @@ const CASES = [
     size: studioGenie.GENIE_WINDOW_SIZE,
     segments: studioGenie.GENIE_WINDOW_MESH,
     place: (x, y) => genie.genieWarp(x / 340, y / 220, 0.4, { ...genie.GENIE_DEFAULTS, w: 340, h: 220, dockX: 112, dockY: -230, slotHalf: 34 }),
+  },
+  {
+    scene: 'dense sheet, bent at every vertex',
+    size: DENSE_SHEET,
+    segments: [220, 200],
+    place: (x, y) => ({ x, y, z: 6 * Math.sin(x / 9) * Math.cos(y / 11) }),
   },
   tearSheet('tear planner', page.FULL_SHEET),
   tearSheet('tear planner, compact sheet', page.COMPACT_SHEET),
@@ -102,15 +113,20 @@ const CASES = [
 function surfacePlane(size, segments) {
   const columns = plane.segmentCuts(segments[0], 'columns')
   const rows = plane.segmentCuts(segments[1], 'rows')
-  const arrays = plane.buildPlaneArrays(size[0], size[1], plane.planeTicks(columns, size[0], 0), plane.planeTicks(rows, size[1], 0))
+  const lay = () => plane.buildPlaneArrays(size[0], size[1], plane.planeTicks(columns, size[0], 0), plane.planeTicks(rows, size[1], 0))
+  const build = timed(lay)
+  const arrays = lay()
   const geometry = new THREE.BufferGeometry()
   geometry.setAttribute('position', new THREE.BufferAttribute(arrays.positions, 3))
   geometry.setAttribute('uv', new THREE.BufferAttribute(arrays.uvs, 2))
   geometry.setIndex(new THREE.BufferAttribute(arrays.indices, 1))
-  return { geometry, cells: [columns.length + 1, rows.length + 1] }
+  return { geometry, cells: [columns.length + 1, rows.length + 1], build }
 }
 
 function timed(once) {
+  const first = performance.now()
+  once(0)
+  const firstMs = Number((performance.now() - first).toFixed(3))
   for (let i = 0; i < 50; i++) once(i)
   const times = []
   for (let i = 0; i < REPEATS; i++) {
@@ -119,11 +135,11 @@ function timed(once) {
     times.push(performance.now() - t0)
   }
   times.sort((a, b) => a - b)
-  return { medianMs: Number(times[Math.floor(times.length / 2)].toFixed(3)), p95Ms: Number(times[Math.floor(times.length * 0.95)].toFixed(3)) }
+  return { firstMs, medianMs: Number(times[Math.floor(times.length / 2)].toFixed(3)), p95Ms: Number(times[Math.floor(times.length * 0.95)].toFixed(3)) }
 }
 
 const results = CASES.map(({ scene, size, segments, place, normals = false }) => {
-  const { geometry, cells } = surfacePlane(size, segments)
+  const { geometry, cells, build } = surfacePlane(size, segments)
   const position = geometry.getAttribute('position')
   const deformTo = (at) => {
     const before = position.version
@@ -140,6 +156,7 @@ const results = CASES.map(({ scene, size, segments, place, normals = false }) =>
     scene,
     cells,
     vertices: position.count,
+    build,
     rest: timed(() => deformTo(place)),
     moving: timed((i) => deformTo(poses[i % 2])),
     finishDirections: timed(() => directions.update(position.array)),

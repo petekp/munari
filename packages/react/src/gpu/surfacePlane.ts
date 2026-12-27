@@ -68,22 +68,28 @@ export function buildPlaneArrays(width: number, height: number, xs: readonly num
   const safeW = Math.max(1, width)
   const safeH = Math.max(1, height)
 
-  ys.forEach((y, iy) => {
-    xs.forEach((x, ix) => {
-      const vi = iy * cols + ix
+  let vi = 0
+  for (const y of ys) {
+    for (const x of xs) {
       positions[vi * 3] = x - width / 2
       positions[vi * 3 + 1] = height / 2 - y
       uvs[vi * 2] = x / safeW
       uvs[vi * 2 + 1] = 1 - y / safeH
-    })
-  })
+      vi += 1
+    }
+  }
 
   let k = 0
   for (let iy = 0; iy + 1 < rows; iy++) {
     for (let ix = 0; ix + 1 < cols; ix++) {
       const a = iy * cols + ix
       const c = a + cols
-      indices.set([a, c, a + 1, a + 1, c, c + 1], k)
+      indices[k] = a
+      indices[k + 1] = c
+      indices[k + 2] = a + 1
+      indices[k + 3] = a + 1
+      indices[k + 4] = c
+      indices[k + 5] = c + 1
       k += 6
     }
   }
@@ -193,7 +199,10 @@ export function createPlaneGeometry(
       device.queue.writeBuffer(posBuffer, 0, positions)
       geo.positionsVersion += 1
       geo.bounds = computeAabb(positions)
-      geo.deformed = positions.some((p, i) => Math.abs(p - (flat[i] ?? 0)) > FLAT_TOLERANCE_PX)
+      geo.deformed = false
+      for (let i = 0; i < positions.length && !geo.deformed; i++) {
+        geo.deformed = Math.abs((positions[i] ?? 0) - (flat[i] ?? 0)) > FLAT_TOLERANCE_PX
+      }
     },
     setExtraAttribute(slot, data) {
       let buf = extraBuffers.get(slot)

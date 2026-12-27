@@ -146,6 +146,14 @@ describe('the directions of a bent plane', () => {
   })
 })
 
+describe('a position that is no finite number', () => {
+  it.each([NaN, Infinity, -Infinity])('%s leaves every direction finite', (broken) => {
+    const { bend } = arc(0, 240, 170)
+    const { values } = bent(even(12, 240), even(8, 160), (x, y) => x === 100 && y === -80 ? [x, y, broken] : bend(x, y))
+    expect(values.every(Number.isFinite)).toBe(true)
+  })
+})
+
 describe('planeColumns', () => {
   const grid = [0, 1, 0.4, 1, 1, 1, 0, 0, 0.4, 0, 1, 0]
 

@@ -43,7 +43,9 @@ const CORNER_FROM = 0.414
 const CORNER_FULL = 0.767
 
 function ramp(from: number, to: number, value: number): number {
-  const t = Math.min(Math.max((value - from) / (to - from), 0), 1)
+  if (value <= from) return 0
+  if (value >= to) return 1
+  const t = (value - from) / (to - from)
   return t * t * (3 - 2 * t)
 }
 
@@ -77,192 +79,263 @@ export interface PlaneNormals {
 
 const UNSCALED = [1, 1, 1] as const
 
+// These functions take the line they work on instead of closing over it. Every
+// mesh then runs the same functions, so code the browser compiled for one mesh
+// still fits the next.
+
+/** One row or column of the grid, rewritten for each. */
+interface Line {
+  /** Unit vectors between neighbouring vertices, and their lengths. */
+  readonly chords: Float64Array
+  readonly lengths: Float64Array
+  readonly turns: Float64Array
+  /** Each turn's product with itself, and with the turn at the next vertex. */
+  readonly own: Float64Array
+  readonly withNext: Float64Array
+  readonly smooth: Float64Array
+}
+
+function createLine(count: number): Line {
+  return {
+    chords: new Float64Array(count * 3),
+    lengths: new Float64Array(count),
+    turns: new Float64Array(count * 3),
+    own: new Float64Array(count),
+    withNext: new Float64Array(count),
+    smooth: new Float64Array(count),
+  }
+}
+
+/**
+ * The line every mesh works on, one after another. It is never let go: the
+ * browser throws the compiled code away once the last line that code ran on is
+ * collected, and the next mesh would run the slow way until it is compiled again.
+ */
+let working: Line | undefined
+
+function lineOf(count: number): Line {
+  if (!working || working.lengths.length < count) working = createLine(count)
+  return working
+}
+
+function measure(line: Line, positions: ArrayLike<number>, first: number, step: number, count: number, scale: readonly [number, number, number]): void {
+  const { chords, lengths, turns, own, withNext } = line
+  const [scaleX, scaleY, scaleZ] = scale
+  let at = first * 3
+  let px = positions[at] ?? 0
+  let py = positions[at + 1] ?? 0
+  let pz = positions[at + 2] ?? 0
+  // The chord and the turn before this one.
+  let ax = 0
+  let ay = 0
+  let az = 0
+  let tx = 0
+  let ty = 0
+  let tz = 0
+  for (let k = 0; k < count - 1; k++) {
+    at += step * 3
+    const qx = positions[at] ?? 0
+    const qy = positions[at + 1] ?? 0
+    const qz = positions[at + 2] ?? 0
+    const x = (qx - px) * scaleX
+    const y = (qy - py) * scaleY
+    const z = (qz - pz) * scaleZ
+    px = qx
+    py = qy
+    pz = qz
+    const length = Math.sqrt(x * x + y * y + z * z)
+    // A position that is no finite number leaves a chord with no length, so it creases its neighbours and spreads no NaN.
+    const measured = length > 0 && length < Infinity
+    const unit = measured ? 1 / length : 0
+    const bx = measured ? x * unit : 0
+    const by = measured ? y * unit : 0
+    const bz = measured ? z * unit : 0
+    chords[k * 3] = bx
+    chords[k * 3 + 1] = by
+    chords[k * 3 + 2] = bz
+    lengths[k] = measured ? length : 0
+    if (k > 0) {
+      const facing = ax * bx + ay * by + az * bz
+      const half = 1 / Math.max(1 + facing, 1e-6)
+      const ux = (ay * bz - az * by) * half
+      const uy = (az * bx - ax * bz) * half
+      const uz = (ax * by - ay * bx) * half
+      turns[k * 3] = ux
+      turns[k * 3 + 1] = uy
+      turns[k * 3 + 2] = uz
+      // Folded shut, the chords run back along each other and their cross product is 0.
+      own[k] = facing < 0 ? (1 - facing) * half : ux * ux + uy * uy + uz * uz
+      withNext[k - 1] = tx * ux + ty * uy + tz * uz
+      tx = ux
+      ty = uy
+      tz = uz
+    }
+    ax = bx
+    ay = by
+    az = bz
+  }
+  // The line's last vertex does not turn.
+  withNext[count - 2] = 0
+}
+
+/** The mean length of the two chords that meet at `k`. */
+function span({ lengths }: Line, k: number): number {
+  return ((lengths[k - 1] ?? 0) + (lengths[k] ?? 0)) / 2
+}
+
+/** `share` of `k`'s turn at vertex `j`, or that share per px where it is larger, so uneven cells on one arc count alike. */
+function sameCurve(line: Line, k: number, j: number, share: number): number {
+  return share === 0 ? 0 : share * Math.max(1, span(line, k) / span(line, j))
+}
+
+/** `sameCurve` for a vertex `j` two away from `k`, which is straight past the line's ends. */
+function farCurve(line: Line, k: number, j: number, count: number): number {
+  if (j < 1 || j > count - 2) return 0
+  const { turns, own } = line
+  const a = k * 3
+  const b = j * 3
+  const product = (turns[a] ?? 0) * (turns[b] ?? 0) + (turns[a + 1] ?? 0) * (turns[b + 1] ?? 0) + (turns[a + 2] ?? 0) * (turns[b + 2] ?? 0)
+  return ramp(SAME_CURVE_FROM, SAME_CURVE_FULL, sameCurve(line, k, j, product / (own[k] ?? 1)))
+}
+
+/** How far vertex `k`, which turns by `turned`, belongs to a curve along its line. */
+function smoothness(line: Line, k: number, count: number, turned: number, towardBefore: number, towardAfter: number): number {
+  const before = sameCurve(line, k, k - 1, towardBefore)
+  const after = sameCurve(line, k, k + 1, towardAfter)
+  let curved = ramp(SAME_CURVE_FROM, SAME_CURVE_FULL, Math.min(before, after))
+  // Past the line's last cell nothing says the plane is flat, so the vertex there may be mid-curve.
+  const starts = ramp(CURVE_START_FROM, CURVE_START_FULL, k === 1 ? after : towardAfter)
+  if (starts > curved) curved = Math.max(curved, Math.min(starts, farCurve(line, k, k + 2, count)))
+  const ends = ramp(CURVE_START_FROM, CURVE_START_FULL, k === count - 2 ? before : towardBefore)
+  if (ends > curved) curved = Math.max(curved, Math.min(ends, farCurve(line, k, k - 2, count)))
+  curved *= 1 - ramp(CORNER_FROM, CORNER_FULL, turned)
+  return 1 - (1 - curved) * ramp(CREASE_FROM, CREASE_FULL, turned)
+}
+
+/** Writes a unit vector along (x, y, z) at vertex `i` of `tangents`. */
+function writeUnit(tangents: Float32Array, i: number, x: number, y: number, z: number): void {
+  const scale = 1 / Math.max(Math.sqrt(x * x + y * y + z * z), 1e-12)
+  tangents[i * 3] = x * scale
+  tangents[i * 3 + 1] = y * scale
+  tangents[i * 3 + 2] = z * scale
+}
+
+/** A turn's product with a neighbour's as a share of its product with itself, which is `square`. A straight vertex shares nothing. */
+function shareOf(product: number | undefined, square: number): number {
+  return square > 0 && product ? product / square : 0
+}
+
+/** Writes the tangents of the line of `count` vertices from `first`, `step` apart, and lowers their smoothness to the line's. */
+function follow(line: Line, positions: ArrayLike<number>, first: number, step: number, count: number, tangents: Float32Array, values: Float32Array, scale: readonly [number, number, number]): void {
+  const { chords, lengths, own, withNext, smooth } = line
+  measure(line, positions, first, step, count, scale)
+  for (let k = 1; k < count - 1; k++) {
+    const before = lengths[k - 1] ?? 0
+    const after = lengths[k] ?? 0
+    let a = 1
+    let b = 1
+    let soft = 0
+    if (before > 0 && after > 0) {
+      const square = own[k] ?? 0
+      const towardBefore = shareOf(withNext[k - 1], square)
+      const towardAfter = shareOf(withNext[k], square)
+      const turned = Math.sqrt(square)
+      soft = turned > CREASE_FROM ? smoothness(line, k, count, turned, towardBefore, towardAfter) : 1
+      // A vertex inside an arc turns by half the arc of the cell on each
+      // side, and one where the arc meets a flat stretch by half of one. The
+      // turn left after the inner cell's share tells for the line's last cell.
+      const bentBefore = Math.min(Math.max(k === 1 ? 2 - towardAfter : 2 * towardBefore, 0), 1)
+      const bentAfter = Math.min(Math.max(k === count - 2 ? 2 - towardBefore : 2 * towardAfter, 0), 1)
+      if (bentBefore + bentAfter > 0) {
+        a = bentAfter * after
+        b = bentBefore * before
+      }
+    }
+    smooth[k] = soft
+    const c = k * 3
+    writeUnit(
+      tangents, first + k * step,
+      (chords[c - 3] ?? 0) * a + (chords[c] ?? 0) * b,
+      (chords[c - 2] ?? 0) * a + (chords[c + 1] ?? 0) * b,
+      (chords[c - 1] ?? 0) * a + (chords[c + 2] ?? 0) * b,
+    )
+  }
+  finishEnd(line, tangents, first, step, count, 0, 1, 0)
+  finishEnd(line, tangents, first, step, count, count - 1, count - 2, count - 2)
+  for (let k = 0; k < count; k++) {
+    const at = (first + k * step) * 4 + 3
+    values[at] = Math.min(values[at] ?? 1, smooth[k] ?? 1)
+  }
+}
+
+/**
+ * An end carries the curve on past its last chord. Where that chord meets a
+ * crease it cannot tell which face the end is on, so the end is only as
+ * smooth as its neighbour.
+ */
+function finishEnd(line: Line, tangents: Float32Array, first: number, step: number, count: number, end: number, inner: number, chord: number): void {
+  const { chords, lengths, smooth } = line
+  const x = chords[chord * 3] ?? 0
+  const y = chords[chord * 3 + 1] ?? 0
+  const z = chords[chord * 3 + 2] ?? 0
+  const carry = count > 2 ? (smooth[inner] ?? 0) : 0
+  smooth[end] = !((lengths[chord] ?? 0) > 0) ? 0 : count > 2 ? carry : 1
+  const at = (first + inner * step) * 3
+  const tx = tangents[at] ?? 0
+  const ty = tangents[at + 1] ?? 0
+  const tz = tangents[at + 2] ?? 0
+  const along = 2 * (tx * x + ty * y + tz * z)
+  writeUnit(
+    tangents, first + end * step,
+    x + (along * x - tx - x) * carry, y + (along * y - ty - y) * carry, z + (along * z - tz - z) * carry,
+  )
+}
+
+/** A fold through a corner of the plane turns neither line there; the vertex diagonally inside shows it. */
+function settleCorners(values: Float32Array, columns: number, rows: number): void {
+  if (columns < 3 || rows < 3) return
+  const last = columns * rows - 1
+  const corners = [[0, columns + 1], [columns - 1, 2 * columns - 2], [last - columns + 1, last - 2 * columns + 2], [last, last - columns - 1]] as const
+  for (const [corner, inside] of corners) {
+    values[corner * 4 + 3] = Math.min(values[corner * 4 + 3] ?? 0, values[inside * 4 + 3] ?? 0)
+  }
+}
+
+/** Writes the direction each pair of tangents faces, and a crease where they leave none. */
+function writeDirections(values: Float32Array, across: Float32Array, down: Float32Array): void {
+  for (let i = 0; i * 3 < across.length; i++) {
+    const ax = across[i * 3] ?? 0
+    const ay = across[i * 3 + 1] ?? 0
+    const az = across[i * 3 + 2] ?? 0
+    const dx = down[i * 3] ?? 0
+    const dy = down[i * 3 + 1] ?? 0
+    const dz = down[i * 3 + 2] ?? 0
+    const x = dy * az - dz * ay
+    const y = dz * ax - dx * az
+    const z = dx * ay - dy * ax
+    const length = Math.sqrt(x * x + y * y + z * z)
+    const faces = length > 1e-6
+    values[i * 4] = faces ? x / length : 0
+    values[i * 4 + 1] = faces ? y / length : 0
+    values[i * 4 + 2] = faces ? z / length : 1
+    if (!faces) values[i * 4 + 3] = 0
+  }
+}
+
 /** Directions for a grid of `columns` × `rows` vertices, stored row by row from the top left. */
 export function createPlaneNormals(columns: number, rows: number): PlaneNormals {
   const values = new Float32Array(columns * rows * 4)
   const across = new Float32Array(columns * rows * 3)
   const down = new Float32Array(columns * rows * 3)
-  // One line's chords, each a unit vector and a length, and the turns between
-  // them, padded by two straight vertices at each end.
-  const longest = Math.max(columns, rows)
-  const chords = new Float64Array(longest * 4)
-  const lengths = new Float64Array(longest)
-  const turns = new Float64Array((longest + 4) * 3)
-  const own = new Float64Array(longest + 4)
-  const smooth = new Float64Array(longest)
-  let [scaleX, scaleY, scaleZ]: readonly [number, number, number] = UNSCALED
-
-  /** How far vertex `j` turns the way vertex `k` does, as a share of `k`'s turn. */
-  function shared(k: number, j: number): number {
-    const a = (k + 2) * 3
-    const b = (j + 2) * 3
-    const dot = (turns[a] ?? 0) * (turns[b] ?? 0) + (turns[a + 1] ?? 0) * (turns[b + 1] ?? 0) + (turns[a + 2] ?? 0) * (turns[b + 2] ?? 0)
-    return dot === 0 ? 0 : dot / (own[k + 2] ?? 1)
-  }
-
-  /** The mean length of the two chords that meet at `k`. */
-  const span = (k: number) => ((lengths[k - 1] ?? 0) + (lengths[k] ?? 0)) / 2
-
-  /** `shared`, or the share of `k`'s turn per px where that is larger, so uneven cells on one arc count alike. */
-  function sameCurve(k: number, j: number): number {
-    const share = shared(k, j)
-    return share === 0 ? 0 : share * Math.max(1, span(k) / span(j))
-  }
-
-  /** How far vertex `k` belongs to a curve along its line. */
-  function smoothness(k: number, count: number): number {
-    const turned = Math.sqrt(own[k + 2] ?? 0)
-    if (turned <= CREASE_FROM) return 1
-    const before = sameCurve(k, k - 1)
-    const after = sameCurve(k, k + 1)
-    // Past the line's last cell nothing says the plane is flat, so the vertex there may be mid-curve.
-    const starts = Math.min(ramp(CURVE_START_FROM, CURVE_START_FULL, k === 1 ? after : shared(k, k + 1)), ramp(SAME_CURVE_FROM, SAME_CURVE_FULL, sameCurve(k, k + 2)))
-    const ends = Math.min(ramp(CURVE_START_FROM, CURVE_START_FULL, k === count - 2 ? before : shared(k, k - 1)), ramp(SAME_CURVE_FROM, SAME_CURVE_FULL, sameCurve(k, k - 2)))
-    const inside = ramp(SAME_CURVE_FROM, SAME_CURVE_FULL, Math.min(before, after))
-    const curved = Math.max(inside, starts, ends) * (1 - ramp(CORNER_FROM, CORNER_FULL, turned))
-    return 1 - (1 - curved) * ramp(CREASE_FROM, CREASE_FULL, turned)
-  }
-
-  /** Writes a unit vector along (x, y, z) at vertex `i` of `tangents`. */
-  function writeUnit(tangents: Float32Array, i: number, x: number, y: number, z: number): void {
-    const scale = 1 / Math.max(Math.sqrt(x * x + y * y + z * z), 1e-12)
-    tangents[i * 3] = x * scale
-    tangents[i * 3 + 1] = y * scale
-    tangents[i * 3 + 2] = z * scale
-  }
-
-  function measure(positions: ArrayLike<number>, first: number, step: number, count: number): void {
-    for (let k = 0; k < count - 1; k++) {
-      const a = (first + k * step) * 3
-      const b = a + step * 3
-      const x = ((positions[b] ?? 0) - (positions[a] ?? 0)) * scaleX
-      const y = ((positions[b + 1] ?? 0) - (positions[a + 1] ?? 0)) * scaleY
-      const z = ((positions[b + 2] ?? 0) - (positions[a + 2] ?? 0)) * scaleZ
-      const length = Math.sqrt(x * x + y * y + z * z)
-      const scale = length > 0 ? 1 / length : 0
-      chords[k * 4] = x * scale
-      chords[k * 4 + 1] = y * scale
-      chords[k * 4 + 2] = z * scale
-      lengths[k] = length
-    }
-    turns.fill(0, (count + 1) * 3, (count + 4) * 3)
-    for (let k = 1; k < count - 1; k++) {
-      const c = k * 4
-      const ax = chords[c - 4] ?? 0
-      const ay = chords[c - 3] ?? 0
-      const az = chords[c - 2] ?? 0
-      const bx = chords[c] ?? 0
-      const by = chords[c + 1] ?? 0
-      const bz = chords[c + 2] ?? 0
-      const facing = ax * bx + ay * by + az * bz
-      const half = 1 / Math.max(1 + facing, 1e-6)
-      const x = (ay * bz - az * by) * half
-      const y = (az * bx - ax * bz) * half
-      const z = (ax * by - ay * bx) * half
-      const at = (k + 2) * 3
-      turns[at] = x
-      turns[at + 1] = y
-      turns[at + 2] = z
-      // Folded shut, the chords run back along each other and their cross product is 0.
-      own[k + 2] = facing < 0 ? (1 - facing) * half : x * x + y * y + z * z
-    }
-  }
-
-  /** Writes the tangents of the line of `count` vertices from `first`, `step` apart, and lowers their smoothness to the line's. */
-  function follow(positions: ArrayLike<number>, first: number, step: number, count: number, tangents: Float32Array): void {
-    measure(positions, first, step, count)
-    for (let k = 1; k < count - 1; k++) {
-      const before = lengths[k - 1] ?? 0
-      const after = lengths[k] ?? 0
-      let a = 1
-      let b = 1
-      if (before > 0 && after > 0) {
-        smooth[k] = smoothness(k, count)
-        // A vertex inside an arc turns by half the arc of the cell on each
-        // side, and one where the arc meets a flat stretch by half of one. The
-        // turn left after the inner cell's share tells for the line's last cell.
-        const towardBefore = shared(k, k - 1)
-        const towardAfter = shared(k, k + 1)
-        const bentBefore = Math.min(Math.max(k === 1 ? 2 - towardAfter : 2 * towardBefore, 0), 1)
-        const bentAfter = Math.min(Math.max(k === count - 2 ? 2 - towardBefore : 2 * towardAfter, 0), 1)
-        if (bentBefore + bentAfter > 0) {
-          a = bentAfter * after
-          b = bentBefore * before
-        }
-      } else smooth[k] = 0
-      const c = k * 4
-      writeUnit(
-        tangents, first + k * step,
-        (chords[c - 4] ?? 0) * a + (chords[c] ?? 0) * b,
-        (chords[c - 3] ?? 0) * a + (chords[c + 1] ?? 0) * b,
-        (chords[c - 2] ?? 0) * a + (chords[c + 2] ?? 0) * b,
-      )
-    }
-    finishEnd(tangents, first, step, count, 0, 1, 0)
-    finishEnd(tangents, first, step, count, count - 1, count - 2, count - 2)
-    for (let k = 0; k < count; k++) {
-      const at = (first + k * step) * 4 + 3
-      values[at] = Math.min(values[at] ?? 1, smooth[k] ?? 1)
-    }
-  }
-
-  /**
-   * An end carries the curve on past its last chord. Where that chord meets a
-   * crease it cannot tell which face the end is on, so the end is only as
-   * smooth as its neighbour.
-   */
-  function finishEnd(tangents: Float32Array, first: number, step: number, count: number, end: number, inner: number, chord: number): void {
-    const x = chords[chord * 4] ?? 0
-    const y = chords[chord * 4 + 1] ?? 0
-    const z = chords[chord * 4 + 2] ?? 0
-    const carry = count > 2 ? (smooth[inner] ?? 0) : 0
-    smooth[end] = !((lengths[chord] ?? 0) > 0) ? 0 : count > 2 ? carry : 1
-    const at = (first + inner * step) * 3
-    const tx = tangents[at] ?? 0
-    const ty = tangents[at + 1] ?? 0
-    const tz = tangents[at + 2] ?? 0
-    const along = 2 * (tx * x + ty * y + tz * z)
-    writeUnit(
-      tangents, first + end * step,
-      x + (along * x - tx - x) * carry, y + (along * y - ty - y) * carry, z + (along * z - tz - z) * carry,
-    )
-  }
-
-  /** A fold through a corner of the plane turns neither line there; the vertex diagonally inside shows it. */
-  function settleCorners(): void {
-    if (columns < 3 || rows < 3) return
-    const last = columns * rows - 1
-    const corners = [[0, columns + 1], [columns - 1, 2 * columns - 2], [last - columns + 1, last - 2 * columns + 2], [last, last - columns - 1]] as const
-    for (const [corner, inside] of corners) {
-      values[corner * 4 + 3] = Math.min(values[corner * 4 + 3] ?? 0, values[inside * 4 + 3] ?? 0)
-    }
-  }
-
   return {
     values,
     update(positions, scale = UNSCALED) {
-      ;[scaleX, scaleY, scaleZ] = scale
+      const line = lineOf(Math.max(columns, rows))
       values.fill(1)
-      for (let row = 0; row < rows; row++) follow(positions, row * columns, 1, columns, across)
-      for (let column = 0; column < columns; column++) follow(positions, column, columns, rows, down)
-      for (let i = 0; i < columns * rows; i++) {
-        const ax = across[i * 3] ?? 0
-        const ay = across[i * 3 + 1] ?? 0
-        const az = across[i * 3 + 2] ?? 0
-        const dx = down[i * 3] ?? 0
-        const dy = down[i * 3 + 1] ?? 0
-        const dz = down[i * 3 + 2] ?? 0
-        const x = dy * az - dz * ay
-        const y = dz * ax - dx * az
-        const z = dx * ay - dy * ax
-        const length = Math.sqrt(x * x + y * y + z * z)
-        const faces = length > 1e-6
-        values[i * 4] = faces ? x / length : 0
-        values[i * 4 + 1] = faces ? y / length : 0
-        values[i * 4 + 2] = faces ? z / length : 1
-        if (!faces) values[i * 4 + 3] = 0
-      }
-      settleCorners()
+      for (let row = 0; row < rows; row++) follow(line, positions, row * columns, 1, columns, across, values, scale)
+      for (let column = 0; column < columns; column++) follow(line, positions, column, columns, rows, down, values, scale)
+      writeDirections(values, across, down)
+      settleCorners(values, columns, rows)
     },
   }
 }
