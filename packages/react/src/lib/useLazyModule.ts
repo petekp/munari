@@ -7,7 +7,7 @@
 // Ownership: lazyModule.ts owns the load; this hook only subscribes to it.
 
 import { useEffect, useSyncExternalStore } from 'react'
-import { keepLoading, type LazyModule, type LazyModuleState } from './lazyModule'
+import { keepLoading, type LazyModule, type LazyModuleState } from '@munari/core'
 
 /** The module's state, without asking for it. */
 export function useLazyModuleState<M>(module: LazyModule<M>): LazyModuleState<M> {

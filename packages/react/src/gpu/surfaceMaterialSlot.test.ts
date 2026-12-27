@@ -153,6 +153,24 @@ it.each(['compile', 'uniform upload'])('keeps the visible pipeline after a repla
   expect(a.disposals()).toBe(1)
 })
 
+it('asks for no frames while a replacement waits for a failed download, and shows it once it arrives', async () => {
+  const { select } = surface()
+  const a = controlledMaterial('A', true)
+  const b = controlledMaterial('B')
+  let isOffline = true
+  select(a.factory)
+  const slot = select({ create: () => Object.assign(b.material, { unavailable: () => isOffline }) })
+  const waiting = slot.material
+  expect(waiting.pipelineFor(true)?.label).toBe('A')
+  expect([waiting.isPending?.(), waiting.unavailable?.()]).toEqual([false, true])
+  isOffline = false
+  expect([waiting.isPending?.(), waiting.unavailable?.()]).toEqual([true, false])
+  b.settle()
+  await waiting.ready
+  expect(slot.material.pipelineFor(true)?.label).toBe('B')
+  slot.release()
+})
+
 it('releases a ready replacement and a material shared by Surfaces at their last use', () => {
   const first = surface()
   const second = surface()

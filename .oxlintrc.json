@@ -12,7 +12,8 @@
     { "name": "tsl", "specifier": "./tools/oxlint/tsl/index.ts" },
     { "name": "react-render", "specifier": "./tools/oxlint/react-render/index.ts" },
     { "name": "fixed-wait", "specifier": "./tools/oxlint/fixed-wait/index.ts" },
-    { "name": "press-owner", "specifier": "./tools/oxlint/press-owner/index.ts" }
+    { "name": "press-owner", "specifier": "./tools/oxlint/press-owner/index.ts" },
+    { "name": "lazy-import", "specifier": "./tools/oxlint/lazy-import/index.ts" }
   ],
   "categories": {
     "correctness": "warn"
@@ -76,6 +77,12 @@
       }
     },
     {
+      "files": ["packages/core/src/**", "packages/react/src/**"],
+      "rules": {
+        "lazy-import/no-bare-import": "error"
+      }
+    },
+    {
       "files": ["packages/**", "apps/lab/**", "registry/**"],
       "rules": {
         "r3f/require-frame-step": "error"
@@ -98,6 +105,7 @@
       "files": ["**/tests/**", "**/__tests__/**/*", "**/*.test.*", "**/*.spec.*"],
       "rules": {
         "eslint/no-restricted-imports": "off",
+        "lazy-import/no-bare-import": "off",
         "press-owner/no-hand-followed-press": "off",
         "vitest/valid-expect": ["error", { "maxArgs": 2 }],
         "vitest/no-import-node-test": "error"
@@ -125,6 +133,7 @@
     "tools/oxlint/fixed-wait/**",
     "tools/oxlint/instrument-capture/**",
     "tools/oxlint/lab-scenes/**",
+    "tools/oxlint/lazy-import/**",
     "tools/oxlint/mutation-records/**",
     "tools/oxlint/no-tautological-absence/**",
     "tools/oxlint/press-owner/**",

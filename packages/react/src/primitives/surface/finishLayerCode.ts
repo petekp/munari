@@ -21,26 +21,25 @@
 
 import { useCallback, useEffect, useSyncExternalStore } from 'react'
 
-import { keepLoading, lazyModule, type LazyModule, type LazyModuleState } from '../../lib/lazyModule'
+import { keepLoading, lazyModule, type LazyModule, type LazyModuleState } from '@munari/core'
 import type { FinishLayers } from './finishUniforms'
 
-const layerModule = <Code,>(layer: string, load: () => Promise<Code>): LazyModule<Code> =>
-  lazyModule(load, `the ${layer} finish layer could not load, so finishes that use it keep their page look.`)
+const layerFailure = (layer: string) => `the ${layer} finish layer could not load, so finishes that use it keep their page look.`
 
 const LAYERS = {
-  film: layerModule('film', () => import('./finishFilm')),
-  sheen: layerModule('sheen', () => import('./finishSheen')),
-  scatter: layerModule('scatter', () => import('./finishScatter')),
-  crackle: layerModule('crackle', () => import('./finishCrackle')),
-  transmission: layerModule('transmission', () => import('./finishTransmission')),
-  'orange-peel': layerModule('orange-peel', () => import('./finishReliefOrangePeel')),
-  brushed: layerModule('brushed', () => import('./finishReliefBrushed')),
-  pile: layerModule('pile', () => import('./finishReliefPile')),
-  glaze: layerModule('glaze', () => import('./finishReliefGlaze')),
-  crumple: layerModule('crumple', () => import('./finishReliefCrumple')),
-  fiber: layerModule('fiber', () => import('./finishReliefFiber')),
-  dots: layerModule('dots', () => import('./finishReliefDots')),
-  honeycomb: layerModule('honeycomb', () => import('./finishReliefHoneycomb')),
+  film: lazyModule(() => import('./finishFilm'), layerFailure('film')),
+  sheen: lazyModule(() => import('./finishSheen'), layerFailure('sheen')),
+  scatter: lazyModule(() => import('./finishScatter'), layerFailure('scatter')),
+  crackle: lazyModule(() => import('./finishCrackle'), layerFailure('crackle')),
+  transmission: lazyModule(() => import('./finishTransmission'), layerFailure('transmission')),
+  'orange-peel': lazyModule(() => import('./finishReliefOrangePeel'), layerFailure('orange-peel')),
+  brushed: lazyModule(() => import('./finishReliefBrushed'), layerFailure('brushed')),
+  pile: lazyModule(() => import('./finishReliefPile'), layerFailure('pile')),
+  glaze: lazyModule(() => import('./finishReliefGlaze'), layerFailure('glaze')),
+  crumple: lazyModule(() => import('./finishReliefCrumple'), layerFailure('crumple')),
+  fiber: lazyModule(() => import('./finishReliefFiber'), layerFailure('fiber')),
+  dots: lazyModule(() => import('./finishReliefDots'), layerFailure('dots')),
+  honeycomb: lazyModule(() => import('./finishReliefHoneycomb'), layerFailure('honeycomb')),
 }
 
 type LayerChunk = keyof typeof LAYERS
@@ -82,7 +81,7 @@ function layerCodeState(key: string): LazyModuleState<FinishLayerCode> {
 export function useFinishLayerCode(layers: FinishLayers | null): LazyModuleState<FinishLayerCode> {
   const key = layers ? layerChunksOf(layers).join(' ') : ''
   useEffect(() => {
-    const stops = chunksIn(key).map((chunk) => keepLoading(LAYERS[chunk]))
+    const stops = chunksIn(key).map((chunk) => keepLoading<ChunkCode<LayerChunk>>(LAYERS[chunk]))
     return () => { for (const stop of stops) stop() }
   }, [key])
   const subscribe = useCallback((listener: () => void) => {

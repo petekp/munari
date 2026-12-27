@@ -44,6 +44,8 @@ A renderer that loses its GPU never draws again, on WebGPU or WebGL 2. `SurfaceC
 
 A replacement lost within 10 s (`REPEATED_LOSS_MS`) is not replaced, so a GPU that fails every frame stops after one retry. The canvas then reports `'renderer-unavailable'` to its `<Loading>`, its Surfaces and the page's browser refusal (#82, #130).
 
+A `/gpu` canvas whose engine code fails to download reports `'renderer-unavailable'` too, hides, and leaves every Surface on the page and usable. It starts by itself once a retry gets the code (#79): the status goes to `'preparing'`, and `onReady` runs when it can draw. `onRendererLost` does not run, because no renderer was lost. A canvas refused for any other reason stays refused.
+
 Unmounting `SurfaceCanvas`, or rebuilding its renderer for a changed prop, first returns every Surface to the page in the same way.
 
 A lab scene with its own `WebGPURenderer` restarts through `useRendererReplacement`.
@@ -88,7 +90,11 @@ A finish with a `color` sets `--munari-body` to that color on the page element a
 
 A page downloads only the finish code it shows. On three.js, the base, lights and bakes are one chunk, and film, sheen, scatter, crackle, transmission and each relief kind are one each. `/gpu` loads one of three compiled manifests: opaque, layered or transmissive. A finish's first frame waits for its code and its environment, and the card keeps its current presentation meanwhile. A `SceneSurface` has none, so it draws nothing until then. A Surface whose shadow module is unavailable casts no shadow.
 
-A mounted finish or shadow asks again for code that failed to load: after 1 s, then at intervals that double up to 60 s (`lib/lazyModule.ts`). Until a retry succeeds, the Surface keeps the look it has, reports `material-unavailable` if its finish cannot draw, and no other Surface waits for it. In Safari, code that arrives while a file it imports fails stays unavailable until the page reloads.
+Everything the packages download on demand goes through one loader, the kernel's `lazyModule.ts`, and `lazy-import/no-bare-import` rejects an `import()` outside it. A failed download is tried again while something needs it: after 1 s, then at intervals that double up to 60 s. A press, new focus or a new selection tries at once. In Safari, code that arrives while a file it imports fails stays unavailable until the page reloads.
+
+Until a retry succeeds, the Surface keeps the look it has, reports `material-unavailable` if its material cannot draw, and no other Surface waits for it. A material's own code and static textures are retried the same way. A shader, layout or upload that the GPU refuses is not, because it would fail again.
+
+A failed download is passed to `reportError` once per outage, in production too, and again only after that code has loaded and failed anew. Reporting each retry was rejected: a page left offline would send an error tracker one error a minute for each part it needs.
 
 `probe:finish-body`, `finishLoader.test.tsx` and `gate:payload` check this. A flat card looks the same placed by a three.js scene as it does matched to the page, which `probe:finish-parity` checks. [`gpu-finish-parity`](../../instruments/gpu-finish-parity/fold/README.md) checks folds, and [`shared-light-layout`](../../instruments/shared-light-layout/README.md) scrolling and the lighting requests.
 

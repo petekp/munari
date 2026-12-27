@@ -1,12 +1,14 @@
 // Exclusive content — the engine checks whether it can warm a copy while
 // leaving the original subtree and its controls on the page.
 
-import { captureEngine, crossingRequest, withoutRestoredWrites, type CrossingState } from '@munari/core'
+import { captureEngine, crossingRequest, keepLoading, lazyModule, withoutRestoredWrites, type CrossingState } from '@munari/core'
 import { SVG_WINDOW_HANDLER_ATTRIBUTES } from '../primitives/copyContentKind'
 import { snapshotSubtreeKind } from '../primitives/domSnapshot'
 import { slotCaptureScale, type CaptureScaleProps } from './surfaceCaptureScale'
 import type { SurfaceHoldState } from './surfaceResources'
 import type { SurfaceStatusCode } from '../primitives/surface/surfaceStatus'
+
+const videoCode = lazyModule(() => import('./surfaceVideoSnapshot'), 'the video preparation code could not load, so a Surface with a video stays on the page.')
 
 function videoCaptureRefusal(root: HTMLElement): SurfaceStatusCode | null {
   if (!captureEngine().native) return 'video-capture-engine'
@@ -22,22 +24,20 @@ export function observeExclusiveContent(
 ): () => void {
   let cancelled = false
   let loadingVideo = false
+  let stopLoading = () => {}
+  let stopReporting = () => {}
   const contentChanged = () => {
     const canPrepareVideo = snapshotSubtreeKind(liveNode) === 'video' && videoCaptureRefusal(liveNode) === null
     if (canPrepareVideo && !loadingVideo && !state.video) {
       loadingVideo = true
       queueMicrotask(() => {
         if (cancelled) return
-        void import('./surfaceVideoSnapshot').then(({ createVideoPreparation }) => {
-          if (cancelled) return
+        stopReporting = videoCode.subscribe(update)
+        stopLoading = keepLoading(videoCode, ({ createVideoPreparation }) => {
           state.video = createVideoPreparation(liveNode, update, () => {
             state.captureSnapshot?.remove()
             state.captureSnapshot = null
           }, refreshSnapshot)
-          update()
-        }, () => {
-          if (cancelled) return
-          state.videoLoadFailed = true
           update()
         })
       })
@@ -55,10 +55,11 @@ export function observeExclusiveContent(
   contentChanged()
   return () => {
     cancelled = true
+    stopLoading()
+    stopReporting()
     observer.disconnect()
     state.video?.dispose()
     state.video = null
-    state.videoLoadFailed = false
   }
 }
 
@@ -84,7 +85,7 @@ export function exclusiveContentRefusal(
   const unstyled = pageHeld && state.names?.update() ? 'preparing' : null
   if (state.video) return state.video.refusal(pageHeld, pageHeld ? slotCaptureScale(props) : 1) ?? unstyled
   if (kind === 'plain') return unstyled
-  return state.videoLoadFailed ? 'video-preparation-unavailable' : 'preparing'
+  return videoCode.failed() ? 'video-preparation-unavailable' : 'preparing'
 }
 
 export function requestGpuCrossing(

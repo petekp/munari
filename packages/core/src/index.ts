@@ -41,6 +41,9 @@ export {
 export { sampleUvPosition, type UvSample } from './mapping/uvSampling'
 export { type Vec3Like, type Vec3Readonly } from './math/vec3'
 
+// loading — code a page downloads only when it needs it (decisions.md #79)
+export { keepLoading, lazyModule, type LazyModule, type LazyModuleState } from './loading/lazyModule'
+
 // paint — who owns the pixels + paint (texture contract = decisions.md #5)
 export {
   createCanvasFrameSource,

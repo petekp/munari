@@ -108,7 +108,7 @@ A copy drops every `id`, `for` and `form`, and a control's `name`, so that it ca
 
 One registry on the document counts the holders, and a rule gets its own selector back when the last one unmounts. An `@scope` rule's limits cannot be written, so such a rule is replaced once and stays extended.
 
-The code loads through `import()` when a Surface mounts with such a value, and the page keeps the content until it has. If the load fails, the Surface lifts without those rules. `createVisualCopy` returns its copy at once, so it imports the code statically.
+The code loads through `import()` when a Surface mounts with such a value, and the page keeps the content until it has. If the load fails, the Surface lifts without those rules until a retry gets them (#79). `createVisualCopy` returns its copy at once, so it imports the code statically.
 
 Extended rules make a restyle of the whole page slower: 1.9 to 2.2 ms at 80 id rules and 120 elements, and 4.6 to 21.1 ms at 1,000 rules and 600 elements (m2, Chrome 159, 2026-12-23).
 

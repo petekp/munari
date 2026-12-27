@@ -90,7 +90,7 @@ export {
 
 // The video draw code loads only for a material with a video slot, so a page that
 // binds 2D slots never fetches it (`decisions.md #85`). A failed load is not cached,
-// so the next material retries it.
+// so the material's retry (manifestDownloads.ts) downloads it again.
 let videoDrawModule: Promise<typeof import('./videoDrawCoordinator')> | null = null
 function loadVideoDrawModule(): Promise<typeof import('./videoDrawCoordinator')> {
   if (videoDrawModule) return videoDrawModule
@@ -151,14 +151,19 @@ export function createDynamicManifestDriver<TValues, TBoxField extends SurfaceBo
       const frameGroup = frameBindGroups(renderer)
       let cachedGroup1: GPUBindGroup | null = null
       const lastViews: (GPUTextureView | null)[] = slots.map(() => null)
-      const videoModule = hasVideoSlots ? loadVideoDrawModule() : null
+      let videoModule: typeof import('./videoDrawCoordinator') | null = null
       let videoCoordinator: VideoDrawCoordinator | null = null
 
-      const pipelines = compileManifestPipelines(renderer, manifest, { cacheKey, label: `${manifest.name}-dyn`, group1Layout })
-      const ready = Promise.all([pipelines.ready, fallbackMat?.ready, videoModule]).then(([, , video]) => {
+      const pipelines = compileManifestPipelines(renderer, manifest, {
+        cacheKey,
+        label: `${manifest.name}-dyn`,
+        group1Layout,
+        loadCode: hasVideoSlots ? async () => { videoModule = await loadVideoDrawModule() } : undefined,
+      })
+      const ready = Promise.all([pipelines.ready, fallbackMat?.ready]).then(() => {
         if (disposed) return
-        if (video) {
-          videoCoordinator = video.createVideoDrawCoordinator({
+        if (videoModule) {
+          videoCoordinator = videoModule.createVideoDrawCoordinator({
             renderer,
             slots,
             samplers,
@@ -206,6 +211,7 @@ export function createDynamicManifestDriver<TValues, TBoxField extends SurfaceBo
       const mat: ManifestMaterial<DynamicDriverValues<TValues, TBoxField>> = {
         ready,
         isReady: () => built && (!fallbackMat || fallbackMat.isReady()),
+        unavailable: () => pipelines.unavailable() || fallbackMat?.unavailable?.() === true,
         usesDynamicFrameOffset: true,
         needsBackdrop: Boolean(manifest.needsBackdrop),
         deformsVertices: Boolean(manifest.deformsVertices),

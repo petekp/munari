@@ -79,11 +79,10 @@ export interface SurfaceHoldState {
   /** The page's rules that style the lifting copy by id or name; null while the Surface makes no such copy. */
   names: CopiedNameHold | null
   video: VideoPreparation | null
-  videoLoadFailed: boolean
 }
 
 export function createSurfaceHoldState(): SurfaceHoldState {
-  return { captureSnapshot: null, heldPage: null, heldStandIn: null, heldMotion: [], contentPress: null, names: null, video: null, videoLoadFailed: false }
+  return { captureSnapshot: null, heldPage: null, heldStandIn: null, heldMotion: [], contentPress: null, names: null, video: null }
 }
 
 /** Gives the page back the node the hold hid, if any, and the box of the Surface element around it. */

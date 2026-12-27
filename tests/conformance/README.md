@@ -10,6 +10,7 @@ These suites check the kernel's intended behavior. Run them with `npm test -- te
 | transfer | Renderer holds, presentation evidence, landing order, and motion | `choreography`, `crossing`, `crossingDrive`, `frameStep`, `landing`, `motionCarrier`, `presentation`, `surfaceIdentity`, `surfaceReadiness` |
 | chrome | Borders, radii, and shadows measured from HTML, and how far running animations carry them | `animationReach`, `surfaceChrome` |
 | physics | Physical control behavior | `physics1D` |
+| loading | Code downloaded on demand, its retries and its error report | `lazyModule` |
 
 Some suites test a contract shared by several modules:
 

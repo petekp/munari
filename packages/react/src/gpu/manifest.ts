@@ -8,6 +8,10 @@
 // shared dynamic frame ring, `@group(1)` with per-instance custom uniforms, and
 // `@group(2)` when `needsBackdrop` is true.
 //
+// Code or a static texture that fails to download is tried again until it
+// arrives, and `ready` waits for it. A layout, a shader or a pipeline that
+// fails rejects `ready`, since a second try would fail the same way.
+//
 // Ownership: `packages/cli` generates `MaterialManifest` objects; this module
 // executes them on `GpuRenderer` and supplies `unlitSurfaceManifest` as default.
 
@@ -23,7 +27,7 @@ import {
 import type { SurfaceVertexStage } from './gpuDrawTypes'
 import { frameBindGroups, PREMULTIPLIED_BLEND } from './surfaceDrawState'
 import { attributesKey, manifestVertexLayout } from './manifestVertexLayout'
-import { loadPlaneNormals } from './planeAttributes'
+import { startMaterialDownloads, type MakeGroup1Layout } from './manifestDownloads'
 import { GPU_BUFFER_USAGE_COPY_DST, GPU_BUFFER_USAGE_UNIFORM, GPU_COLOR_WRITE_ALL } from './gpuConstants'
 
 const maskFragCache = new WeakMap<GPUDevice, GPUShaderModule>()
@@ -204,6 +208,8 @@ export function createManifestMaterial<TValues>(
 export interface ManifestPipelines {
   /** Settles once the color and warm-up pipelines exist, with the backdrop blur or the plane's directions a material reads. */
   readonly ready: Promise<void>
+  /** Whether a download the program needs failed and has yet to arrive. */
+  readonly unavailable: () => boolean
   readonly pipelineFor: (colorWrite: boolean) => GPURenderPipeline | null
   /** The program's vertex stage drawing coverage into the shadow mask; null until it compiles, then `onReady` runs. */
   readonly shadowMaskPipeline: (onReady?: () => void) => GPURenderPipeline | null
@@ -218,12 +224,16 @@ export interface ManifestProgramSpec {
   readonly cacheKey: string
   readonly label: string
   /** The layout bound at `@group(1)`, or null when the program binds nothing there. */
-  readonly group1Layout: GPUBindGroupLayout | null | Promise<GPUBindGroupLayout | null>
+  readonly group1Layout: GPUBindGroupLayout | null
+  /** Downloads what the `@group(1)` layout is built from, and returns the function that builds it. It replaces `group1Layout`. */
+  readonly loadGroup1Layout?: () => Promise<MakeGroup1Layout>
+  /** Downloads other code `ready` waits for. */
+  readonly loadCode?: () => Promise<void>
 }
 
 /** Compiles a manifest's pipelines once per program, for every material built from a manifest (`decisions.md #76`). */
 export function compileManifestPipelines<TValues>(
-  renderer: GpuRenderer, manifest: MaterialManifest<TValues>, { cacheKey, label, group1Layout }: ManifestProgramSpec,
+  renderer: GpuRenderer, manifest: MaterialManifest<TValues>, { cacheKey, label, group1Layout, loadGroup1Layout, loadCode }: ManifestProgramSpec,
 ): ManifestPipelines {
   const { device, format } = renderer
   const layout = manifestVertexLayout(manifest)
@@ -273,17 +283,13 @@ export function compileManifestPipelines<TValues>(
       return { color, warm }
     })
 
+  const readsPlane = layout.extraAttributes.some(({ source }) => source === 'plane')
+  const downloads = fault ? null : startMaterialDownloads({ name: manifest.name, needsBackdrop: Boolean(manifest.needsBackdrop), readsPlane, loadGroup1Layout, loadCode })
   const pipes = fault
     ? Promise.reject(new Error(`Material manifest "${manifest.name}": ${fault}`))
-    : group1Layout instanceof Promise ? group1Layout.then(compile) : compile(group1Layout)
-  const beside: Promise<unknown>[] = []
-  if (manifest.needsBackdrop) beside.push(renderer.prepareBackdropBlur())
-  if (layout.extraAttributes.some(({ source }) => source === 'plane')) beside.push(loadPlaneNormals())
-  const ready = (
-    beside.length > 0
-      ? Promise.all([pipes, ...beside]).then(([compiled]) => compiled)
-      : pipes
-  ).then((compiled) => {
+    : downloads && loadGroup1Layout ? downloads.arrived.then(({ makeLayout }) => compile(makeLayout?.() ?? null)) : compile(group1Layout)
+  const prepared = downloads?.arrived.then(() => (manifest.needsBackdrop ? renderer.prepareBackdropBlur() : undefined))
+  const ready = (prepared ? Promise.all([pipes, prepared]).then(([compiled]) => compiled) : pipes).then((compiled) => {
     if (disposed) return
     colorPipe = compiled.color
     warmPipe = compiled.warm
@@ -327,12 +333,14 @@ export function compileManifestPipelines<TValues>(
 
   return {
     ready,
+    unavailable: () => downloads?.unavailable() ?? false,
     pipelineFor: (colorWrite) => (colorWrite ? colorPipe : warmPipe),
     shadowMaskPipeline,
     shadowMaskFailed: () => shadowMaskFailed,
     vertexStage: () => (disposed ? null : recordedVertexStage(renderer, cacheKey)),
     dispose() {
       disposed = true
+      downloads?.stop()
       built = false
       colorPipe = null
       warmPipe = null
@@ -377,14 +385,16 @@ function buildManifestMaterial<TValues>(
   const pipelines = compileManifestPipelines(renderer, manifest, {
     cacheKey,
     label: manifest.name,
-    group1Layout: hasStatic
-      ? import('./staticTextures')
-          .then(({ resolveStaticGroup1 }) => resolveStaticGroup1(renderer, customBuffer, staticSpecs))
-          .then((group1) => {
+    group1Layout: customBuffer ? renderer.customBindGroupLayout : null,
+    loadGroup1Layout: hasStatic
+      ? () => import('./staticTextures')
+          .then(({ loadStaticGroup1 }) => loadStaticGroup1(renderer, customBuffer, staticSpecs))
+          .then((makeGroup1) => () => {
+            const group1 = makeGroup1()
             customBindGroup = group1.bindGroup
             return group1.layout
           })
-      : customBuffer ? renderer.customBindGroupLayout : null,
+      : undefined,
   })
   const ready = pipelines.ready.then(() => {
     if (!disposed) built = true
@@ -398,6 +408,7 @@ function buildManifestMaterial<TValues>(
   const material: ManifestMaterial<TValues> = {
     ready,
     isReady: () => built,
+    unavailable: pipelines.unavailable,
     usesDynamicFrameOffset: true,
     needsBackdrop: Boolean(manifest.needsBackdrop),
     deformsVertices: Boolean(manifest.deformsVertices),

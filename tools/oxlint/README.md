@@ -56,6 +56,14 @@ These run on `apps/lab/src/scenes/` and `registry/` (decisions.md #121).
 - `no-window-size` rejects the window's size: `innerWidth`, `innerHeight`, and `clientWidth` or `clientHeight` of the document element. A canvas need not cover the window. Use `getCanvasViewport(canvasId)`, or the rect of the element the size belongs to. Something that does cover the window takes `// oxlint-disable-next-line lab-scenes/no-window-size`, with the reason above it. It does not see an alias of `window`, `outerWidth` or `visualViewport`.
 - `no-r3f-size-offset` rejects `left` and `top` of React Three Fiber's `size`, which it measures only on a resize or a scroll. Read `getCanvasViewport(canvasId)` in a `useCanvasFrame` callback.
 
+## lazy-import
+
+`no-bare-import` runs on `packages/core/src/` and `packages/react/src/`, except in tests. It rejects an `import()` that is not written inside a `lazyModule(…)` call, because nothing then downloads that code again after a dropped connection. Write `lazyModule(() => import('./code'), '…')` with the function from `@munari/core`. Its second argument says what could not load and what the page shows without it.
+
+The rule does not check that a caller asks again. A feature that needs its code for as long as it lives uses `keepLoading`, or passes a wake that asks again.
+
+`baseline.json` holds how many other uses each file has, with the reason they stay. More fails, and so does fewer: lower the number, or delete the entry at 0. A new entry needs a reason that says what downloads the code again, or why nothing has to. A renamed file takes its entry with it, and `lazyImportPlugin.test.ts` fails on an entry whose file is gone.
+
 ## mutation-records
 
 `require-attribute-old-value` applies to a module that calls `withoutRestoredWrites`. Each `observe()` of attributes there must set `attributeOldValue: true`. Without it, an attribute that was removed looks unchanged, and the observer misses it. Write the options as an object literal, or a `const` in the same file with no spread. Call `withoutRestoredWrites` in the module that observes, because the rule does not follow records to another module.

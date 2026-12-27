@@ -15,7 +15,7 @@
 //
 // Ownership: `@petepetrash/munari/gpu`.
 
-import type { SurfaceShadowLayer } from '@munari/core'
+import { lazyModule, type SurfaceShadowLayer } from '@munari/core'
 import {
   MAX_SHADOW_LAYERS,
   SHADOW_UNIFORM_BYTES,
@@ -36,7 +36,6 @@ import {
 import type { SurfacePose } from './surfaceDom'
 import { frameBindGroups, PREMULTIPLIED_BLEND } from './surfaceDrawState'
 import { PLANE_VERTEX_BUFFERS } from './surfacePlane'
-import { lazyModule } from '../lib/lazyModule'
 import { GPU_BUFFER_USAGE_COPY_DST, GPU_BUFFER_USAGE_UNIFORM, GPU_COLOR_WRITE_ALL } from './gpuConstants'
 
 export interface SurfaceShadowOptions {

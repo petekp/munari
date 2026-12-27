@@ -47,7 +47,7 @@ export type StressEntry = (typeof STRESS_ENTRIES)[number]
  * direct contract is the conformance suite (decisions.md #2), so calling the
  * pure laws again from the page would test a second copy of them.
  */
-export type KernelLayer = 'chrome' | 'mapping' | 'paint' | 'physics' | 'pointer' | 'transfer'
+export type KernelLayer = 'chrome' | 'loading' | 'mapping' | 'paint' | 'physics' | 'pointer' | 'transfer'
 
 export interface StressCoverage {
   /** The section that calls each export, by entry. */
@@ -103,6 +103,7 @@ export const STRESS_COVERAGE: StressCoverage = {
   },
   kernel: {
     chrome: ['chromeEquals', 'EDGE_LOOK', 'EMPTY_CHROME', 'measureSurfaceChrome', 'parseBoxShadow', 'resolveRadii', 'surfaceRadiusSd', 'warnOutlineOutside'],
+    loading: ['keepLoading', 'lazyModule'],
     mapping: ['AFFINE_IDENTITY', 'affineIsMatchable', 'cameraDistance', 'carryToPlane', 'composeMatchableChain', 'deviceGridOffset', 'parseTransformMatrix', 'pixelGridSnap', 'planeScale', 'planeToScreen', 'rectIsMeasurable', 'rectToNdc', 'roundDevicePx', 'sampleUvPosition', 'screenToPlane', 'SURFACE_ANCHOR_ATTRIBUTE', 'texelDemand'],
     paint: ['ALPHA_DISCARD_FLOOR', 'captureContext', 'captureMemoryChosen', 'captureWritesFilter', 'clampScale', 'clampTiers', 'controlsUnchangedSince', 'createCanvasFrameSource', 'createDomTextureSource', 'createInputWindow', 'createRasterizedSource', 'DEFAULT_TIERS', 'DENSITY_BAND', 'detectHtmlInCanvas', 'domTextureSourceOf', 'hasRunningMotion', 'HELD_PAGE_ATTRIBUTE', 'holdMotion', 'htmlInCanvasEngine', 'INPUT_EVENTS', 'INPUT_WINDOW_MS', 'isPageHoldTransition', 'isPageHoldWrite', 'isUnderPageHold', 'listenForRepaintSignals', 'matchMotion', 'matchMotionPairs', 'MAX_TEXTURE_EDGE', 'maxTier', 'openCaptureWrites', 'pageHeldAttributes', 'pageHoldWriting', 'PARKED_HOST_ATTRIBUTE', 'readMotionPoses', 'releaseMotion', 'replayPlacement', 'restoreScroll', 'rewindMotion', 'runningAnimations', 'seedTier', 'selectLodTier', 'setCaptureEngine', 'setPageHeld', 'setParkedHittable', 'setSurfaceHeld', 'stopMotionAt', 'storeForBox', 'tiersInRange', 'UnsupportedPlatformError', 'uploadNeedsRealloc', 'withFieldText', 'withoutRestoredWrites', 'withPageHoldsLifted', 'withPrivateElement'],
     physics: ['composeFields', 'damping', 'detentField', 'hopImpulse', 'step'],

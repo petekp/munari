@@ -1,0 +1,46 @@
+{
+  "packages/react/src/gpu/dynamicTextures.ts": {
+    "count": 1,
+    "reason": "the video draw code, which the material's lazyModule in manifestDownloads.ts downloads again"
+  },
+  "packages/react/src/gpu/ltc.ts": {
+    "count": 2,
+    "reason": "the softbox tables, which the lazyModule of the finish or material that reads them downloads again"
+  },
+  "packages/react/src/gpu/manifest.ts": {
+    "count": 1,
+    "reason": "the static texture code, which the material's lazyModule in manifestDownloads.ts downloads again"
+  },
+  "packages/react/src/gpu/planeAttributes.ts": {
+    "count": 1,
+    "reason": "the plane directions, which the lazyModule of the finish or material that reads them downloads again"
+  },
+  "packages/react/src/gpu/webgpu.ts": {
+    "count": 2,
+    "reason": "the blur, whose code a glass material's lazyModule has already downloaded, and the GPU timer, which only a measurement reads"
+  },
+  "packages/react/src/primitives/surface/SurfaceCanvas.tsx": {
+    "count": 2,
+    "reason": "development warnings only, so a failed download costs a warning and no feature"
+  },
+  "packages/react/src/primitives/surface/finishRig.tsx": {
+    "count": 1,
+    "reason": "to convert once #506, which changes this loader, is on main"
+  },
+  "packages/react/src/primitives/surface/surfaceHostBridge.tsx": {
+    "count": 2,
+    "reason": "development warnings only, so a failed download costs a warning and no feature"
+  },
+  "packages/react/src/primitives/surface/surfaceSceneLookup.tsx": {
+    "count": 1,
+    "reason": "a promise React suspends on, whose failure goes to the app's error boundary, and a later mount loads again"
+  },
+  "packages/react/src/primitives/surface/surfaceTextureRelease.ts": {
+    "count": 1,
+    "reason": "development warnings only, so a failed download costs a warning and no feature"
+  },
+  "packages/react/src/snapdom.ts": {
+    "count": 1,
+    "reason": "the code that draws a selection, which the lazyModule in the kernel's sourceSelection.ts downloads again"
+  }
+}

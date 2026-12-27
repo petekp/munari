@@ -339,6 +339,8 @@ try {
       if (scenario === 'surface-status-throw') {
         assert.equal(errors.length, 1)
         assert.match(errors[0], /Held-input status callback failure/)
+      } else if (held) {
+        assert.deepEqual(errors, ['Error: munari: the WebGPU code could not load, so Surfaces stay on the page.'])
       } else assert.deepEqual(errors, [])
       console.log(`${scenario} passed`)
     } finally {

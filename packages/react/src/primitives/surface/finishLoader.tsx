@@ -38,7 +38,7 @@ import { useThree } from '@react-three/fiber'
 import { MeshBasicMaterial } from 'three'
 import { WebGPURenderer } from 'three/webgpu'
 
-import { keepLoading, lazyModule } from '../../lib/lazyModule'
+import { keepLoading, lazyModule } from '@munari/core'
 import { useLazyModule, useLazyModuleState } from '../../lib/useLazyModule'
 import { bakeEnvironment } from '../environment/bakeEnvironment'
 import type { FinishRig } from './finishRig'

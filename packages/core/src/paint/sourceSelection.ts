@@ -6,12 +6,14 @@
 // selection with load when text under the source is first selected. A load that
 // is slow or fails costs the scene its highlight and holds no capture back: past
 // `TEXT_MODULE_WAIT_MS` the source captures without one, and again once both are
-// there.
+// there. A failed load is tried again while text is selected, and at once when
+// the selection changes.
 //
 // Ownership: this module owns the listener and the load. textSelection.ts reads
 // what the page paints, rasterizedSource.ts paces the captures, and the engine
 // draws the selection into them.
 
+import { lazyModule } from '../loading/lazyModule'
 import type { CaptureClock } from './captureClock'
 import { TEXT_MODULE_WAIT_MS } from './capturePacing'
 import type { ElementSelection } from './textSelection'
@@ -57,7 +59,6 @@ export function createSourceSelection(element: HTMLElement, { roots, clock, load
   let reader: typeof import('./textSelection') | null = null
   let release: (() => void) | null = null
   let wait: Promise<void> | null = null
-  let failed = false
   let missed = false
   let disposed = false
   let captured: readonly Edge[] | null = null
@@ -70,23 +71,24 @@ export function createSourceSelection(element: HTMLElement, { roots, clock, load
     return null
   }
 
+  const code = lazyModule(
+    () => Promise.all([import('./textSelection'), loadDrawing()]).then(([module]) => module),
+    'the selection code could not load, so text selected in a scene shows no highlight.',
+  )
   const load = () => {
-    failed = false
-    const loading = Promise.all([import('./textSelection'), loadDrawing()]).then(([module]) => {
-      reader = module
-      if (missed && !disposed) changed()
-    }, (cause) => {
-      // The next change of the selection tries again.
-      failed = true
-      globalThis.reportError(cause)
-    })
-    wait = Promise.race([loading, new Promise<void>((resolve) => { clock.wait(resolve, TEXT_MODULE_WAIT_MS) })])
+    if (disposed || reader || !held()) return
+    reader = code(load)
+    if (reader) {
+      if (missed) changed()
+      return
+    }
+    wait ??= Promise.race([code.settled().then(() => {}), new Promise<void>((resolve) => { clock.wait(resolve, TEXT_MODULE_WAIT_MS) })])
   }
   const moved = () => {
     const next = held()?.edges ?? null
     const same = next === captured || (next !== null && captured?.length === next.length && next.every((edge, index) => edge === captured?.[index]))
     if (same) return
-    if (failed) wait = null
+    if (next && code.failed()) code.askNow(load)
     changed()
   }
   // A page may stop the event at the field it comes from.
@@ -94,7 +96,7 @@ export function createSourceSelection(element: HTMLElement, { roots, clock, load
 
   return {
     loaded: () => {
-      if (!wait && held()) load()
+      load()
       return reader ? null : wait
     },
     read: () => {

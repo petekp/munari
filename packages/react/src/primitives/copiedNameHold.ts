@@ -7,11 +7,10 @@
 // content on the page until it is not: a lift that went ahead would show the
 // unstyled copy. Each binding asks at mount, before a lift can be asked for.
 //
-// Ownership: lib/lazyModule.ts owns the load. Each binding owns what waits for it.
+// Ownership: the kernel's lazyModule.ts owns the load. Each binding owns what waits for it.
 
-import { captureAvailable } from '@munari/core'
+import { captureAvailable, lazyModule } from '@munari/core'
 import { isDevelopmentRuntime } from '../lib/developmentRuntime'
-import { lazyModule } from '../lib/lazyModule'
 import { namesIn } from './copiedNames'
 
 export interface CopiedNameHold {

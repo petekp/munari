@@ -5,14 +5,16 @@
 // WebGPU pipeline and texture are proven ready; on `device.lost`, every Surface
 // returns synchronously to its page presentation and the host attempts at most
 // one automatic remount unless losses recur within `REPEATED_LOSS_MS`
-// (decisions.md #73). Moving a `createSurfaceLight()` handle invalidates only
+// (decisions.md #73). An engine download that fails keeps the page and is tried
+// again until it arrives, so one dropped connection does not end the canvas.
+// Moving a `createSurfaceLight()` handle invalidates only
 // frames, without React re-renders (`decisions.md #79`).
 //
 // Ownership: this component owns the WebGPU `<canvas>` and `GpuHost`; `Surface`
 // owns its retained DOM source and GPU presenter.
 
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
-import { drawsBeforePaintWithinLimit, drawsWithinLimit } from '@munari/core'
+import { drawsBeforePaintWithinLimit, drawsWithinLimit, keepLoading, lazyModule } from '@munari/core'
 import { useIsoLayoutEffect } from './surfaceDom'
 import { useLatest } from '../primitives/useLatest'
 import {
@@ -33,6 +35,11 @@ import { GpuHostContext, createGpuHost, hostInternals, mountGpuHost, type GpuHos
 
 // Same 10s guard window as Three SurfaceCanvas (decisions.md #73).
 const REPEATED_LOSS_MS = 10_000
+
+const engineCode = lazyModule(() => import('./gpuEngine'), 'the WebGPU code could not load, so Surfaces stay on the page.')
+
+/** Why this canvas draws nothing. `'engine-missing'` reports `'renderer-unavailable'` and ends once the engine code arrives. */
+type CanvasFailure = GpuRendererFallback | 'engine-missing'
 
 export interface SurfaceCanvasProps {
   readonly id?: string
@@ -85,7 +92,7 @@ export function SurfaceCanvas({
   const wrapperRef = useRef<HTMLDivElement>(null)
   const [canvasEl, setCanvasEl] = useState<HTMLCanvasElement | null>(null)
   const [mountEpoch, setMountEpoch] = useState(0)
-  const [failure, setFailure] = useState<GpuRendererFallback | null>(null)
+  const [failure, setFailure] = useState<CanvasFailure | null>(null)
   const degraded = failure !== null && (failure !== 'software-rendering' || softwareRendering === 'page')
   const lastLossMsRef = useRef<number | null>(null)
   const cancelPendingRef = useRef<(() => void) | null>(null)
@@ -111,9 +118,14 @@ export function SurfaceCanvas({
   useIsoLayoutEffect(() => {
     if (!hostMounted) return
     const internal = hostInternals.get(host)
-    internal?.setRendererStatus(degraded ? failure : host.renderer ? 'ready' : 'preparing')
+    const refusal = failure === 'engine-missing' ? 'renderer-unavailable' : failure
+    internal?.setRendererStatus(degraded && refusal ? refusal : host.renderer ? 'ready' : 'preparing')
     return () => internal?.setRendererStatus('canvas-missing')
   }, [host, hostMounted, degraded, failure])
+
+  useEffect(() => {
+    if (failure === 'engine-missing') return keepLoading(engineCode, () => setFailure(null))
+  }, [failure])
 
   useIsoLayoutEffect(() => {
     hostInternals.get(host)?.setOverscan(overscanRef.current)
@@ -307,8 +319,12 @@ export function SurfaceCanvas({
               : 'WebGPU unavailable; staying on retained page HTML.',
           )
         }
-        const engine = await import('./gpuEngine')
+        const engine = await engineCode.settled()
         if (disposed) return
+        if (!engine) {
+          setFailure('engine-missing')
+          return
+        }
         engine.registerPointerLifecycleBridge({
           onEnterCapture: engine.enterCaptureHover,
           onLeaveCapture: engine.leaveCaptureToPage,

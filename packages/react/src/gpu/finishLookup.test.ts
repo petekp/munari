@@ -4,7 +4,7 @@ import { createGpuFinishMaterial } from './finishLookup'
 import { finishLayeredManifest } from './finishes/finishLayered.gen'
 import { finishOpaqueManifest } from './finishes/finishOpaque.gen'
 import { finishTransmissiveManifest } from './finishes/finishTransmissive.gen'
-import { lazyModule } from '../lib/lazyModule'
+import { lazyModule } from '@munari/core'
 import { asGpu, stubRenderer } from './gpuTestDoubles'
 import type { GpuRenderer } from './webgpu'
 
@@ -115,7 +115,7 @@ it('ranks a glass finish in the backdrop pass while its first pipeline builds', 
 })
 
 it('is unavailable while its shader cannot load, and draws once a retry loads it', async () => {
-  const error = vi.spyOn(console, 'error').mockImplementation(() => {})
+  vi.stubGlobal('reportError', vi.fn())
   const opaque = lazyModule(vi.fn(async () => finishOpaqueManifest).mockRejectedValueOnce(new Error('chunk fetch failed')), 'test')
   const layered = lazyModule(async () => finishLayeredManifest, 'test')
   const transmissive = lazyModule(async () => finishTransmissiveManifest, 'test')
@@ -131,5 +131,5 @@ it('is unavailable while its shader cannot load, and draws once a retry loads it
   await handle.ready
   expect(handle.isReady()).toBe(true)
   handle.dispose()
-  error.mockRestore()
+  vi.unstubAllGlobals()
 })

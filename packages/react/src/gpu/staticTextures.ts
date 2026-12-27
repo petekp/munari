@@ -3,16 +3,19 @@
 //
 // The law: static textures cache per GPUDevice keyed by `cacheKey|filter|addressMode`,
 // and cleanup hooks onto `renderer.onDispose` so device loss frees GPU textures cleanly.
+// The download and the upload are separate steps, so a failed download can be
+// tried again and an upload the GPU refuses is reported as one.
 //
 // Ownership: `@petepetrash/munari/gpu`.
 
 import type { ManifestStaticTexture } from './manifest'
-import type { GpuRenderer, StaticTextureResource } from './webgpu'
+import type { GpuRenderer, StaticTexturePayload, StaticTextureResource } from './webgpu'
 import { GPU_SHADER_STAGE_FRAGMENT, GPU_SHADER_STAGE_VERTEX, GPU_TEXTURE_USAGE_COPY_DST, GPU_TEXTURE_USAGE_TEXTURE_BINDING } from './gpuConstants'
 
 interface DeviceStaticCache {
   readonly layouts: Map<string, GPUBindGroupLayout>
-  readonly textures: Map<string, Promise<StaticTextureResource>>
+  /** Each texture's downloaded data, as the function that uploads it once. */
+  readonly textures: Map<string, Promise<() => StaticTextureResource>>
   readonly owned: GPUTexture[]
 }
 
@@ -64,38 +67,48 @@ function getOrCreateLayout(
   return layout
 }
 
-function getOrCreateStaticTex(
+function uploadStaticTexture(
+  renderer: GpuRenderer, cache: DeviceStaticCache, spec: ManifestStaticTexture, payload: StaticTexturePayload,
+): StaticTextureResource {
+  const filter = spec.filter ?? 'linear'
+  const addressMode = spec.addressMode ?? 'clamp-to-edge'
+  const texture = renderer.device.createTexture({
+    size: [payload.width, payload.height],
+    format: payload.format,
+    usage: GPU_TEXTURE_USAGE_TEXTURE_BINDING | GPU_TEXTURE_USAGE_COPY_DST,
+  })
+  renderer.device.queue.writeTexture(
+    { texture },
+    payload.data,
+    { bytesPerRow: payload.bytesPerRow, rowsPerImage: payload.height },
+    [payload.width, payload.height],
+  )
+  cache.owned.push(texture)
+  const sampler = renderer.device.createSampler({
+    magFilter: filter,
+    minFilter: filter,
+    addressModeU: addressMode,
+    addressModeV: addressMode,
+  })
+  return { texture, view: texture.createView(), sampler }
+}
+
+function loadStaticTexture(
   renderer: GpuRenderer,
   cache: DeviceStaticCache,
   spec: ManifestStaticTexture,
-): Promise<StaticTextureResource> {
-  const filter = spec.filter ?? 'linear'
-  const addressMode = spec.addressMode ?? 'clamp-to-edge'
-  const fullKey = `${spec.cacheKey}|${filter}|${addressMode}`
+): Promise<() => StaticTextureResource> {
+  const fullKey = `${spec.cacheKey}|${spec.filter ?? 'linear'}|${spec.addressMode ?? 'clamp-to-edge'}`
   let entry = cache.textures.get(fullKey)
   if (!entry) {
     entry = Promise.resolve()
       .then(spec.load)
       .then((payload) => {
-        const texture = renderer.device.createTexture({
-          size: [payload.width, payload.height],
-          format: payload.format,
-          usage: GPU_TEXTURE_USAGE_TEXTURE_BINDING | GPU_TEXTURE_USAGE_COPY_DST,
-        })
-        renderer.device.queue.writeTexture(
-          { texture },
-          payload.data,
-          { bytesPerRow: payload.bytesPerRow, rowsPerImage: payload.height },
-          [payload.width, payload.height],
-        )
-        cache.owned.push(texture)
-        const sampler = renderer.device.createSampler({
-          magFilter: filter,
-          minFilter: filter,
-          addressModeU: addressMode,
-          addressModeV: addressMode,
-        })
-        return { texture, view: texture.createView(), sampler }
+        let held: StaticTexturePayload | StaticTextureResource = payload
+        return () => {
+          if ('data' in held) held = uploadStaticTexture(renderer, cache, spec, held)
+          return held
+        }
       })
       .catch((err) => {
         cache.textures.delete(fullKey)
@@ -106,24 +119,23 @@ function getOrCreateStaticTex(
   return entry
 }
 
-/** Lazily uploads static textures and constructs `@group(1)` layout + bind group for a manifest. */
-export async function resolveStaticGroup1(
+/** Downloads a manifest's static textures, and returns the function that uploads them and builds the `@group(1)` layout and bind group. */
+export async function loadStaticGroup1(
   renderer: GpuRenderer,
   customBuffer: GPUBuffer | null,
   specs: readonly ManifestStaticTexture[],
-): Promise<{ readonly layout: GPUBindGroupLayout; readonly bindGroup: GPUBindGroup }> {
+): Promise<() => { readonly layout: GPUBindGroupLayout; readonly bindGroup: GPUBindGroup }> {
   const cache = getDeviceCache(renderer)
-  const layout = getOrCreateLayout(renderer, cache, customBuffer, specs)
-  const resources = await Promise.all(specs.map((spec) => getOrCreateStaticTex(renderer, cache, spec)))
-  const entries: GPUBindGroupEntry[] = []
-  if (customBuffer) entries.push({ binding: 0, resource: { buffer: customBuffer } })
-  for (let i = 0; i < specs.length; i++) {
-    const st = specs[i]!
-    const res = resources[i]!
-    if (st.samplerBinding !== undefined) {
-      entries.push({ binding: st.samplerBinding, resource: res.sampler })
+  const loaded = await Promise.all(specs.map(async (spec) => ({ spec, upload: await loadStaticTexture(renderer, cache, spec) })))
+  return () => {
+    const layout = getOrCreateLayout(renderer, cache, customBuffer, specs)
+    const entries: GPUBindGroupEntry[] = []
+    if (customBuffer) entries.push({ binding: 0, resource: { buffer: customBuffer } })
+    for (const { spec, upload } of loaded) {
+      const { sampler, view } = upload()
+      if (spec.samplerBinding !== undefined) entries.push({ binding: spec.samplerBinding, resource: sampler })
+      entries.push({ binding: spec.textureBinding, resource: view })
     }
-    entries.push({ binding: st.textureBinding, resource: res.view })
+    return { layout, bindGroup: renderer.device.createBindGroup({ layout, entries }) }
   }
-  return { layout, bindGroup: renderer.device.createBindGroup({ layout, entries }) }
 }

@@ -79,6 +79,7 @@ describe('the selection on a rasterized source', () => {
   afterEach(() => {
     for (const source of sources) source.dispose()
     restoreContext()
+    vi.useRealTimers()
     vi.restoreAllMocks()
     vi.unstubAllGlobals()
     document.getSelection()?.removeAllRanges()
@@ -194,6 +195,20 @@ describe('the selection on a rasterized source', () => {
     select('#inside', 0, 6)
     await settle()
     expect(selectedWidths(captured.at(-1))).toEqual([6 * LETTER_WIDTH])
+  })
+
+  it('adds the selection once the drawing code loads again, with no new selection', async () => {
+    vi.stubGlobal('reportError', vi.fn())
+    let isOnline = false
+    await mount(() => isOnline ? Promise.resolve() : Promise.reject(new Error('offline')))
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] })
+    select('#inside', 0, 5)
+    await settle()
+    expect(captured.at(-1)).toBeNull()
+    isOnline = true
+    vi.advanceTimersByTime(60_000)
+    await settle()
+    expect(selectedWidths(captured.at(-1))).toEqual([5 * LETTER_WIDTH])
   })
 
   it.each([

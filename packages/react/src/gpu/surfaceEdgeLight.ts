@@ -12,7 +12,7 @@
 // for it, and `surfaceTick.ts` places its draws. The draws are
 // `surfaceEdgeLightDraw.ts`, loaded when the first Surface has an `edgeLight`.
 
-import { lazyModule } from '../lib/lazyModule'
+import { lazyModule } from '@munari/core'
 import type { GpuDrawItem } from './gpuDrawTypes'
 import { resolveKeyLight } from './gpuGeometry'
 import { hostInternals } from './host'

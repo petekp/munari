@@ -19,7 +19,8 @@
 // back; switchVerdict.mjs says what each switch must show. Each load switches twice, cold
 // then warm, unless the fault declares fewer switches, and a fault that declares engines
 // runs only on those. Every run checks that the card quad projects onto Backdrop Signal's
-// page box within GEOMETRY_PX, and fails a page load whose page throws.
+// page box within GEOMETRY_PX, and fails a page load whose page throws. A fault that fails
+// the finish download must report it once, and nothing else.
 //
 // Environment:
 //   MODE=survey|fixture
@@ -56,6 +57,9 @@ if (BINDING !== 'gpu' && BINDING !== 'root') throw new Error(`Unknown BINDING ${
 const fault = process.env.FAULT || null
 if (fault && !Object.hasOwn(faults, fault)) throw new Error(`Unknown FAULT ${fault}; known: ${Object.keys(faults).join(', ')}`)
 const spec = fault ? faults[fault] : null
+const expectedErrors = spec?.failedFinish
+  ? ['Error: munari: the finish code could not load, so Surfaces with a finish keep their page look.']
+  : []
 if (fault && MODE !== 'fixture') throw new Error('FAULT runs in MODE=fixture')
 if (fault && !(spec.bindings ?? ['gpu']).includes(BINDING)) throw new Error(`FAULT=${fault} runs with BINDING=${(spec.bindings ?? ['gpu']).join(' or ')}`)
 const ENGINES = (process.env.ENGINES ?? 'native,snapdom').split(',')
@@ -309,7 +313,7 @@ try {
           await sleep(1500)
           await drain(page)
         }
-        if (errors.length) failures.push(`${engine} dpr${dpr} load ${load}: the page threw: ${errors.join(' | ')}`)
+        if (errors.join('\n') !== expectedErrors.join('\n')) failures.push(`${engine} dpr${dpr} load ${load}: the page threw: ${errors.join(' | ') || 'nothing'}; expected ${expectedErrors.join(' | ') || 'nothing'}`)
         const signal = geometry.filter((g) => g.label.startsWith(PAIR.cover)).map((g) => g.gap)
         if (signal.length === 0) failures.push(`${engine} dpr${dpr} load ${load}: ${PAIR.cover} never drew color`)
         else if (Math.min(...signal) > GEOMETRY_PX) failures.push(`${engine} dpr${dpr} load ${load}: the card quad misses ${PAIR.cover}'s page box by ${Math.min(...signal).toFixed(2)} px`)

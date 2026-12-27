@@ -129,7 +129,8 @@ function waitForReplacement<T>(displayed: MaterialView, next: SurfaceMaterialSlo
   const presenter: GpuMaterial & { setUniforms(values: T): void } = {
     ready,
     isReady: () => active.material.isReady(),
-    isPending: () => (pending !== null && !pending.finish?.unavailable()) || Boolean(active.material.isPending?.()),
+    isPending: () => (pending !== null && !pending.material.unavailable?.()) || Boolean(active.material.isPending?.()),
+    unavailable: () => pending?.material.unavailable?.() === true,
     get usesDynamicFrameOffset() { return active.material.usesDynamicFrameOffset },
     get needsBackdrop() { return active.material.needsBackdrop },
     get deformsVertices() { return active.material.deformsVertices },

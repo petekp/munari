@@ -160,12 +160,13 @@ export function startElementSurfaceCopy<T>(params: ElementSurfaceCopyParams<T>):
     },
     onFailure(error, copying) {
       copyWait.clear()
-      const refused = copying && error instanceof copying.ElementCopyRefused
+      const refused = copying !== null && error instanceof copying.ElementCopyRefused
       copyState = refused ? error.code : 'preparing'
       askPlacement()
       publish()
       standingRefusal = placement ? 'refused' : null
-      if (!refused && !(copying && error instanceof copying.ElementCopyUnmeasured)) reportError(error)
+      const isUnexpected = copying !== null && !refused && !(error instanceof copying.ElementCopyUnmeasured)
+      if (isUnexpected) reportError(error)
     },
     onBehind(behind) {
       copyWait.follow(behind)

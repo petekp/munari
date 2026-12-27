@@ -170,9 +170,6 @@ export async function createGpuRenderer(
     requiredFeatures: hasTimestampQuery ? ['timestamp-query'] : [],
     requiredLimits: { maxTextureDimension2D },
   })
-  const gpuTimer = hasTimestampQuery
-    ? (await import('./gpuTiming')).createGpuTimestampTimer(device)
-    : NOOP_GPU_TIMER
   const validationErrors: string[] = []
   const pushValidationError = (msg: string) => {
     if (validationErrors.length >= MAX_VALIDATION_ERRORS) validationErrors.shift()
@@ -187,6 +184,13 @@ export async function createGpuRenderer(
   const isFallbackAdapter = isFallbackGpuAdapter(adapter)
 
   let intentionallyDisposed = false
+  let gpuTimer = NOOP_GPU_TIMER
+  // Only a measurement reads the timer, so no draw waits for it, and a failed load leaves the pass time null.
+  if (hasTimestampQuery) {
+    void import('./gpuTiming').then(({ createGpuTimestampTimer }) => {
+      if (!intentionallyDisposed) gpuTimer = createGpuTimestampTimer(device)
+    }, () => {})
+  }
   void device.lost.then((lostInfo) => {
     if (!intentionallyDisposed) onDeviceLost?.(lostInfo.message || lostInfo.reason || 'device lost')
   })

@@ -56,8 +56,8 @@ import { Surface, formatSurfaceStatusReason } from '@petepetrash/munari/gpu'
 | `capture-unavailable` | The installed capture engine cannot run here. |
 | `adapter-unavailable` | WebGPU could not provide an adapter (`/gpu`). |
 | `software-rendering` | `softwareRendering="page"` skips the software adapter. |
-| `renderer-unavailable` | The scene's renderer could not start or recover. |
-| `material-unavailable` | The current material rejected preparation, or its finish's code could not load. Munari keeps trying to load that code. |
+| `renderer-unavailable` | The scene's renderer could not start or recover. When a `/gpu` canvas could not download its code, Munari keeps trying, and the canvas starts once the code arrives. |
+| `material-unavailable` | The current material rejected preparation, or code or a texture it needs could not load. Munari keeps trying to load it. |
 | `material-attributes-missing` | The current material reads a vertex attribute the scene's `onFrame` did not set with `setExtraAttribute`, or set with another length than one value per vertex (`/gpu`). |
 | `live-fallback` | Live content stays native, as requested, when the capture engine cannot follow updates. |
 | `form-explicit-association` | A control has an explicit `form` attribute. |
@@ -73,7 +73,7 @@ import { Surface, formatSurfaceStatusReason } from '@petepetrash/munari/gpu'
 | `video-source-unavailable` | The browser could not load or decode the video. |
 | `video-cross-origin` | The browser cannot read video pixels from that origin. |
 | `video-frame-unavailable` | The decoded frame could not be prepared for capture. |
-| `video-preparation-unavailable` | The video preparation code could not load. |
+| `video-preparation-unavailable` | The video preparation code could not load. Munari keeps trying to load it. |
 
 On `/gpu`, a refusal that the content causes appears once the Surface is asked into the
 scene. [Element capture](element-capture.md#content-that-cannot-be-captured) and

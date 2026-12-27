@@ -55,13 +55,20 @@
 // refusal had left behind the page, and the Surface took that blurred read
 // for a build: after a renderer loss its refusal stood until the next change.
 //
+// And the copy code was imported inside each build, so a failed download was
+// tried again only at the next change of the element. Until it loads no build
+// starts, and its arrival builds.
+//
 // Ownership: this module decides when to build. elementCopy.ts builds, and
 // each binding places the copy it is handed.
 
-import { controlsUnchangedSince, createInputWindow, hasRunningMotion, isPageHoldTransition, isUnderPageHold, isPageHoldWrite, pageHoldWriting, withoutRestoredWrites } from '@munari/core'
+import { controlsUnchangedSince, createInputWindow, hasRunningMotion, isPageHoldTransition, isUnderPageHold, isPageHoldWrite, lazyModule, pageHoldWriting, withoutRestoredWrites } from '@munari/core'
 import { FOREIGN_CAPTURE_SELECTOR } from './elementCopyContract'
 import type { CopyLooks, ElementCopy, FocusLook } from './elementCopy'
 import { parseDeclarations } from './styleDeclarations'
+
+const COPY_CODE_FAILURE = 'the element copy code could not load, so an ElementSurface keeps its element on the page.'
+const copyCode = lazyModule(() => import('./elementCopy'), COPY_CODE_FAILURE)
 
 export type ElementCopyFollowing = 'live' | 'mutations' | 'input'
 
@@ -72,7 +79,7 @@ export interface ElementCopyFollowOptions {
   /** Whether a copy may be built now: asked before a build, and before a blurred read the page changed under lands its copy. A build it turns down waits for the next change. */
   readonly admit?: () => boolean
   readonly onCopy: (copied: ElementCopy) => void
-  /** A build that failed, with the copy module when it loaded, so the error's class can be read. */
+  /** A build that failed, with the copy module, so the error's class can be read; null when that module could not load, which lazyModule.ts has reported. */
   readonly onFailure: (error: Error, copying: typeof import('./elementCopy') | null) => void
   /** Whether the copy on show is older than the element: true from a followed change until a copy built after it is shown. */
   readonly onBehind?: (behind: boolean) => void
@@ -189,21 +196,27 @@ export function followElementCopy(element: HTMLElement, options: ElementCopyFoll
     turnedDown = true
     return false
   }
+  const codeSettled = () => { if (!frame) void update() }
   const update = async () => {
     frame = 0
     if (!alive) return
     if (building) { again = true; return }
+    const copying = copyCode(codeSettled)
+    if (!copying) {
+      if (copyCode.failed()) {
+        setBehind(false)
+        onFailure(new Error(`munari: ${COPY_CODE_FAILURE}`), null)
+      }
+      return
+    }
     const { blurredRead, focusLook } = nextRead()
     if (!blurredRead && !admitted()) return
     const build = new AbortController()
     building = build
     changedSinceRead = false
-    let copying: typeof import('./elementCopy') | null = null
     buildingBlurred = blurredRead
     const dropped = () => !alive || build.signal.aborted
     try {
-      copying = await import('./elementCopy')
-      if (dropped()) return
       // A blurred read shows nothing, so its restarts leave the copy on show as current as it was.
       const copied = await copying.buildElementCopy(element, { exclude, signal: build.signal, focusLook, recordLooks: blurredRead, onRestart: blurredRead ? undefined : () => { changedSinceRead = false } })
       // Aborted after its last slice: a focus move made what it read stale.

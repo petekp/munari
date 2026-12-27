@@ -37,6 +37,7 @@
 // walk, and one signed-distance formula. It does not decide how a consumer
 // draws the result.
 
+import { keepLoading, lazyModule } from '../loading/lazyModule'
 import type { ChainAnimationReach, ChainElement } from './animationReach'
 import { parseBoxShadow, parseColor, shadowReach, type SurfaceShadowLayer } from './boxShadow'
 
@@ -228,17 +229,16 @@ function markerOverhang(el: HTMLElement, style: CSSStyleDeclaration): number {
  * or of an animation on the chain or an ancestor, which may animate a custom
  * property the chain's shadow reads. A page whose Surfaces have neither
  * never fetches it, and a card with a shadow at rest has it loaded before
- * its first hover.
+ * its first hover. A failed download is tried again until it arrives.
  */
+const animationCode = lazyModule(() => import('./animationReach'), 'the animation code could not load, so a running animation can paint outside the space a Surface keeps for it.')
 let loadedReach: ((chain: readonly ChainElement[]) => ChainAnimationReach) | null = null
 let reachRequested = false
 
 function loadAnimationReach(): void {
   if (reachRequested) return
   reachRequested = true
-  void import('./animationReach').then((module) => {
-    loadedReach = module.chainAnimationReach
-  })
+  keepLoading(animationCode, ({ chainAnimationReach }) => { loadedReach = chainAnimationReach })
 }
 
 function animationReach(chain: readonly ChainElement[]): ChainAnimationReach {

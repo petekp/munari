@@ -14,7 +14,7 @@
 import { createContext, use, useCallback, useLayoutEffect } from 'react'
 import { useThree } from '@react-three/fiber'
 
-import { lazyModule } from '../../lib/lazyModule'
+import { lazyModule } from '@munari/core'
 import { useLazyModule } from '../../lib/useLazyModule'
 import type { SurfaceEdgeLight } from './edgeLightLaw'
 import type { EdgeLightSources } from './SurfaceEdgeLightMeshes'

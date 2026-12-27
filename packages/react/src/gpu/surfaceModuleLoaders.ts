@@ -6,10 +6,10 @@
 // (`decisions.md #79`). A Surface whose shadow module is unavailable casts no
 // scene shadow, so its lift waits for none.
 //
-// Ownership: `lib/lazyModule.ts` owns each load; `Surface.tsx` asks for a
+// Ownership: the kernel's `lazyModule.ts` owns each load; `Surface.tsx` asks for a
 // module through `useFinishModule` and `useSceneShadow`.
 
-import { lazyModule, type LazyModuleState } from '../lib/lazyModule'
+import { lazyModule, type LazyModuleState } from '@munari/core'
 import { useLazyModule } from '../lib/useLazyModule'
 import type { SurfaceProps } from './surfaceDom'
 

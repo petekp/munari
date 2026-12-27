@@ -8,7 +8,7 @@ const when = name => context => context.fault === name
 
 export const copyPlacementFaults = {
   'first-copy-rebuilt': {
-    about: "the copy follower starts its first build at once, so the size observer's first report, which comes after it started, builds the unchanged element again",
+    about: "the copy follower starts its first build as the copy code arrives, so the size observer's first report, which comes after it started, builds the unchanged element again",
     cases: /^lag |^first-copy /,
     fails: /the grid's first copy was built again though nothing changed it|the unchanged form was built again/,
   },
@@ -94,7 +94,7 @@ export const copyPlacementPatches = [
       { marker: 'if (!blurredRead && !admitted()) return;', replacement: 'if (!admitted()) return;', when: when('measurement-asks-admit') },
       {
         marker: 'frame = requestAnimationFrame(() => {\n\t\tconst channel = new MessageChannel();',
-        replacement: 'void update();\n\tif (false) requestAnimationFrame(() => {\n\t\tconst channel = new MessageChannel();',
+        replacement: 'void copyCode.settled().then(() => {\n\t\tvoid update();\n\t\tresize.unobserve(element);\n\t\tresize.observe(element);\n\t});\n\tif (false) requestAnimationFrame(() => {\n\t\tconst channel = new MessageChannel();',
         when: when('first-copy-rebuilt'),
       },
     ],

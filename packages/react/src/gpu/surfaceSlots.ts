@@ -1,6 +1,6 @@
 // Ready Surface slots — updates after the lazy renderer has attached.
 
-import { captureWaitOver, crossingDraws, crossingRequest, EMPTY_CHROME, measureSurfaceChrome, warnOutlineOutside, type CrossingState, type DomTextureSource, type SurfaceChrome } from '@munari/core'
+import { captureWaitOver, crossingDraws, crossingRequest, EMPTY_CHROME, lazyModule, measureSurfaceChrome, warnOutlineOutside, type CrossingState, type DomTextureSource, type SurfaceChrome } from '@munari/core'
 import type { GpuEngine } from './gpuEngine'
 import type { GpuHost, HostInternal } from './host'
 import { createManifestDriver, usesUnlitSurfaceShader } from './manifest'
@@ -14,7 +14,6 @@ import type { SurfaceMaterialPresentation } from './surfaceMaterialSlot'
 import type { GpuMaterial, GpuMaterialFactory, GpuRenderer, GpuSurfaceTexture } from './webgpu'
 import { syncEdgeLight } from './surfaceEdgeLight'
 import type { SurfacePad } from './surfacePadDraw'
-import { lazyModule } from '../lib/lazyModule'
 import { repad } from './surfacePadHold'
 
 interface SlotEnvironment<TUniforms> {

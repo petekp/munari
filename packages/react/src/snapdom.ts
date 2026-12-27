@@ -48,6 +48,7 @@ import { untransformedBox } from './primitives/surface/untransformedBox'
 import {
   createRasterizedSource,
   htmlInCanvasEngine,
+  lazyModule,
   roundDevicePx,
   setCaptureEngine,
   type CaptureEngine,
@@ -103,6 +104,8 @@ let selectionPlugin: typeof import('./snapdomSelection').selectionPlugin | null 
 const drawingSelections = (run: ElementRasterizer): ElementRasterizer => Object.assign(run, {
   loadSelection: async () => { selectionPlugin = (await import('./snapdomSelection')).selectionPlugin },
 })
+
+const inputRegionCode = lazyModule(() => import('./snapdomInputRegions'), 'the text field code could not load, so typing in a Surface captures the whole Surface.')
 
 const regionSvgElements = (svg: SVGSVGElement) => {
   const foreignObjects = svg.querySelectorAll('foreignObject')
@@ -326,10 +329,11 @@ export function enableSnapdomCapture(options: SnapdomCaptureOptions = {}): void 
             const invalidate = refreshPending
             refreshPending = false
             if (!regions && !disposed && element.querySelector(selector)) {
-              const { createInputRegionRasterizer } = await import('./snapdomInputRegions')
+              // Without the code each capture is a whole one, and the next asks again.
+              const code = await inputRegionCode.settled()
               // The source can be disposed while the import is pending; a rasterizer
               // created now would have no owner to dispose its observers and listeners.
-              if (!disposed) regions = createInputRegionRasterizer(element, selector, rasterize)
+              if (code && !disposed) regions = code.createInputRegionRasterizer(element, selector, rasterize)
             }
             if (invalidate) regions?.invalidate()
             if (live) regions?.invalidate()

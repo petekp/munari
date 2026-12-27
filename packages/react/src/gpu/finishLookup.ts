@@ -17,7 +17,7 @@ import {
   type SurfaceDetailKind,
   type SurfaceFinish,
 } from '../primitives/surface/surfaceFinish'
-import { lazyModule, type LazyModule } from '../lib/lazyModule'
+import { lazyModule, type LazyModule } from '@munari/core'
 import { FINISH_KIND_READS_BACKDROP, selectFinishManifestKind, type FinishManifestKind } from './finishKind'
 import { hexToLinearRgb } from '../lib/linearColor'
 import { loadLtcModules } from './ltc'
@@ -133,17 +133,17 @@ function uniformsEqual(a: FinishManifestUniforms | null, b: FinishManifestUnifor
 
 type FinishManifest = MaterialManifest<FinishManifestUniforms>
 
+const SHADER_FAILURE = 'a finish shader could not load, so Surfaces that use it keep the look they have.'
+
 // The pipeline's layout waits for the softbox tables, and glass waits for the blur, so a shader loads with
 // what its compile needs, and one retry covers them all.
-const finishManifest = (load: () => Promise<FinishManifest>): LazyModule<FinishManifest> => lazyModule(
-  () => Promise.all([load(), import('./staticTextures'), loadLtcModules(), loadPlaneNormals()]).then(([manifest]) => manifest),
-  'a finish shader could not load, so Surfaces that use it keep the look they have.',
-)
+const withTables = (manifest: Promise<FinishManifest>, ...code: readonly Promise<object>[]): Promise<FinishManifest> =>
+  Promise.all([manifest, loadLtcModules(), loadPlaneNormals(), ...code]).then(([loaded]) => loaded)
 
 const FINISH_MANIFESTS = {
-  opaque: finishManifest(() => import('./finishes/finishOpaque.gen').then((m) => m.finishOpaqueManifest)),
-  layered: finishManifest(() => import('./finishes/finishLayered.gen').then((m) => m.finishLayeredManifest)),
-  transmissive: finishManifest(() => Promise.all([import('./finishes/finishTransmissive.gen'), import('./backdropBlur')]).then(([m]) => m.finishTransmissiveManifest)),
+  opaque: lazyModule(() => withTables(import('./finishes/finishOpaque.gen').then((m) => m.finishOpaqueManifest), import('./staticTextures')), SHADER_FAILURE),
+  layered: lazyModule(() => withTables(import('./finishes/finishLayered.gen').then((m) => m.finishLayeredManifest), import('./staticTextures')), SHADER_FAILURE),
+  transmissive: lazyModule(() => withTables(import('./finishes/finishTransmissive.gen').then((m) => m.finishTransmissiveManifest), import('./staticTextures'), import('./backdropBlur')), SHADER_FAILURE),
 } satisfies Record<FinishManifestKind, LazyModule<FinishManifest>>
 
 /** Creates a dynamic `GpuFinishHandle` backed by lazily compiled finish manifests. */
@@ -218,7 +218,7 @@ export function createGpuFinishMaterial(
     compileOnceLoaded()
   }
 
-  const unavailable = () => pending !== null && manifests[pending.kind].failed()
+  const unavailable = () => pending !== null && (manifests[pending.kind].failed() || pending.material?.unavailable?.() === true)
 
   const initDouble = initial.side === 'double'
   startVariant(requestedKind, initDouble, `${requestedKind}|${String(initDouble)}`)

@@ -34,6 +34,12 @@ export interface GpuMaterial {
   readonly ready: Promise<void>
   readonly isReady: () => boolean
   readonly isPending?: () => boolean
+  /**
+   * Whether the material waits for a download that failed and is being tried
+   * again. Its Surface then stays on the page and asks for no frames, and
+   * `ready` settles once the download arrives. Undefined counts as false.
+   */
+  readonly unavailable?: () => boolean
   readonly usesDynamicFrameOffset?: boolean
   readonly needsBackdrop?: boolean
   readonly deformsVertices?: boolean

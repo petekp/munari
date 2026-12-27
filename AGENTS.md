@@ -224,7 +224,8 @@ it out, then a type or lint rule, then a test, then a line here.
 | Unused files are deleted | `knip` |
 | Unused exports and dependencies are deleted | Review |
 | Links, npm scripts and version numbers in docs are current | `tests/docsIntegrity.test.ts` |
-| Code loaded on demand in `packages/react` goes through `lib/lazyModule.ts` | Review |
+| Code the packages load on demand goes through `lazyModule`, which tries a failed download again | `lazy-import/no-bare-import` |
+| A caller of `lazyModule` asks again after a failure | Review |
 | Code that follows a press also ends it when the browser sends no release | `press-owner/no-hand-followed-press` in the lab and `registry/`, Review in `packages/` |
 | `:hover`, `:active` and `:focus-visible` styles have their capture twins | Review |
 

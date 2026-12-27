@@ -23,6 +23,7 @@
 // hears the keys. Each binding says where it draws a select. No host stands
 // while the native rig rides it (nativeRoute.ts).
 
+import { lazyModule } from '../loading/lazyModule'
 import { PARKED_HOST_ATTRIBUTE } from '../paint/parking'
 import { startsPress } from './lostPress'
 import { zIndexAbove } from './nativeRoute'
@@ -134,8 +135,16 @@ function standableHostOf(select: HTMLSelectElement): HTMLElement | null {
 /** Whether `putBack` still answers for where `host` stands. */
 export const isStandingBy = (host: HTMLElement, putBack: () => void) => standing.get(host) === putBack
 
-let standUnderMouse: typeof import('./selectUnderMouse').standUnderMouse | null = null
-let isLoading = false
+const selectUnderMouse = lazyModule(() => import('./selectUnderMouse'), 'the select code could not load, so a press on a select in a Surface opens no picker.')
+/** The select last hovered while its code was missing, and the mirror that hovers it. */
+let awaiting: { readonly target: HTMLSelectElement; readonly mirror: PointerMirror } | null = null
+
+/** Once a load settles: catches the press on the select if the mouse is still over it, or asks again. */
+const catchAwaited = () => {
+  const latest = awaiting
+  awaiting = null
+  if (latest && latest.mirror.hovered === latest.target) catchPressOn(latest.target, latest.mirror)
+}
 
 /** Has the select a mouse hovers take the browser's own press, where the page cannot open its picker. */
 export function catchPressOn(target: Element, mirror: PointerMirror) {
@@ -143,18 +152,9 @@ export function catchPressOn(target: Element, mirror: PointerMirror) {
   const place = lastPointerPlace()
   const host = standableHostOf(target)
   if (!host || !place || place.sample.pointerType === 'touch') return
-  if (standUnderMouse) standUnderMouse({ mirror, host, select: target }, place, { stand, isStandingBy, isOpen, resend, zIndexAbove, lastPointerPlace, startsPress })
-  else if (!isLoading) {
-    isLoading = true
-    import('./selectUnderMouse').then((module) => {
-      ({ standUnderMouse } = module)
-      catchPressOn(target, mirror)
-    }, (cause) => {
-      // As in pressText.ts, the next press lets it try again.
-      window.addEventListener('pointerdown', () => { isLoading = false }, { capture: true, once: true })
-      globalThis.reportError(cause)
-    })
-  }
+  const loaded = selectUnderMouse(catchAwaited)
+  if (loaded) loaded.standUnderMouse({ mirror, host, select: target }, place, { stand, isStandingBy, isOpen, resend, zIndexAbove, lastPointerPlace, startsPress })
+  else awaiting = { target, mirror }
 }
 
 /** Several meshes can draw one host. This takes the one nearest the pointer, and the first when no pointer has moved. */
@@ -198,6 +198,7 @@ export function releasePickerKey() {
 export function openSelectPicker(select: HTMLSelectElement, pressed: ClientPoint, pointer: ClientPoint) {
   // Safari has no showPicker on a select (measured on WebKit 27.2 and iOS 26.2).
   const canOpen = 'showPicker' in select
+  if (!canOpen && selectUnderMouse.failed()) selectUnderMouse.askNow(catchAwaited)
   if (!canOpen || isOpen(select)) return
   const host = standableHostOf(select)
   const putBack = host && stand(host, pressed, pointer)
