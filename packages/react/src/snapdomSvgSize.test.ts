@@ -1,27 +1,39 @@
 import { expect, it } from 'vitest'
 import { svgAtTexels } from './snapdomSvgSize'
 
-const svg = (root: string) => `data:image/svg+xml;charset=utf-8,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" ${root} font-size="16px"><rect width="5" height="5"/></svg>`)}`
+const CONTENT = '<style>p{color:red}</style><div xmlns="http://www.w3.org/1999/xhtml" style="transform: initial;"><p style="left: 5px;">a</p></div>'
+const dataUrl = (text: string) => `data:image/svg+xml;charset=utf-8,${encodeURIComponent(text)}`
+const svg = (root: string, content = CONTENT) => dataUrl(`<svg xmlns="http://www.w3.org/2000/svg" ${root} font-size="16px"><foreignObject x="-1" y="0" width="342" height="214">${content}</foreignObject></svg>`)
 const whole = svg('width="340" height="214" viewBox="0 0 340 214"')
+const textOf = (url: string) => decodeURIComponent(url.split(',')[1] ?? '')
 
 it('leaves a viewport that already draws at the scale', () => {
   expect(svgAtTexels(whole, [680, 428], [2, 2])).toBe(whole)
 })
 
-it('cuts the viewport to the texels without stretching the content', () => {
-  const root = /^<svg[^>]*>/.exec(decodeURIComponent(svgAtTexels(whole, [1020, 643], [3, 3]).split(',')[1] ?? ''))?.[0]
-  const viewBox = /viewBox="([^"]*)"/.exec(root ?? '')?.[1]?.split(' ').map(Number)
-  expect(root).toContain('width="1020" height="643"')
-  expect(viewBox?.[2]).toBeCloseTo(340, 9)
-  expect((viewBox?.[3] ?? 0) * 3).toBeCloseTo(643, 9)
+it('cuts the viewport to the texels', () => {
+  const root = /^<svg[^>]*>/.exec(textOf(svgAtTexels(whole, [1020, 643], [3, 3])))?.[0]
+  expect(root).toContain('width="1020" height="643" viewBox="0 0 1020 643"')
   expect(root).toContain('font-size="16px"')
 })
 
-it('keeps the content after the root as it was', () => {
-  expect(decodeURIComponent(svgAtTexels(whole, [1020, 643], [3, 3]))).toContain('<rect width="5" height="5"/></svg>')
+it('scales the HTML and its box, on each axis', () => {
+  const text = textOf(svgAtTexels(whole, [681, 643], [2, 3]))
+  expect(text).toContain('<foreignObject x="-2" y="0" width="684" height="642">')
+  expect(text).toContain('style="transform:scale(2,3)!important;transform-origin:0 0!important;transform: initial;"')
 })
 
-it('leaves a URL whose root has no viewBox', () => {
-  const bare = svg('width="340" height="214"')
-  expect(svgAtTexels(bare, [1020, 643], [3, 3])).toBe(bare)
+it('moves the origin of a viewBox with the scale', () => {
+  expect(textOf(svgAtTexels(svg('width="340" height="214" viewBox="4 -2 340 214"'), [1020, 643], [3, 3]))).toContain('viewBox="12 -6 1020 643"')
+})
+
+it('keeps the content as it was', () => {
+  expect(textOf(svgAtTexels(whole, [1020, 643], [3, 3]))).toMatch(/<p style="left: 5px;">a<\/p><\/div><\/foreignObject><\/svg>$/)
+})
+
+it('leaves an SVG that snapDOM did not lay out', () => {
+  const noViewBox = svg('width="340" height="214"')
+  const noWrapper = svg('width="340" height="214" viewBox="0 0 340 214"', '<p>a</p>')
+  expect(svgAtTexels(noViewBox, [1020, 643], [3, 3])).toBe(noViewBox)
+  expect(svgAtTexels(noWrapper, [1020, 643], [3, 3])).toBe(noWrapper)
 })

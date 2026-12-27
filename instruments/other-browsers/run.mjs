@@ -6,7 +6,9 @@
 //
 // The fault this answers: munari 0.8.0 threw `CSSUnitValue is not defined`
 // whenever a Surface mounted in Firefox 160 or older, the ESR included (#422),
-// and every browser check ran in Chrome.
+// and every browser check ran in Chrome. The `lift` case answers a second
+// one: Safari drew the positioned content of a Surface at half size when its
+// box was not a whole number of CSS px (2026-12-27).
 //
 // Cases run in order, and a browser's later cases need its earlier ones, so
 // the first failure of `mount` or `lift` ends that browser's run. A run that
@@ -54,6 +56,8 @@ if (fault && !Object.hasOwn(faultGate.faults, fault)) throw new Error(`OTHER_BRO
 const CARD = [20, 120, 220]
 const TYPED = 'wwwwww'
 const TIMEOUT_MS = 15_000
+// Above 1, or a capture drawn at one texel per CSS px looks right.
+const DEVICE_SCALE = 2
 
 const isCard = (colour) => colour.every((channel, i) => Math.abs(channel - CARD[i]) <= 8)
 // Firefox runs twice. 160 and older, the ESR 153 among them, have no CSS Typed
@@ -77,8 +81,7 @@ async function pixelsIn(page, x, y, width, height) {
     image.src = `data:image/png;base64,${data}`
     await image.decode()
     const context = document.createElement('canvas').getContext('2d')
-    // The viewport is at device scale 1, so its px are the image's.
-    context.drawImage(image, -x, -y)
+    context.drawImage(image, -x, -y, innerWidth, innerHeight)
     const rgba = context.getImageData(0, 0, width, height).data
     return Array.from({ length: width * height }, (_, i) => [...rgba.slice(i * 4, i * 4 + 3)])
   }, { data: shot.toString('base64'), x, y, width, height })
@@ -144,7 +147,7 @@ async function runBrowser({ label: subject, type, withoutTypedOm = false }, base
   }
 
   const open = async (query, before) => {
-    const page = await browser.newPage({ viewport: { width: 800, height: 600 } })
+    const page = await browser.newPage({ viewport: { width: 800, height: 600 }, deviceScaleFactor: DEVICE_SCALE })
     page.setDefaultTimeout(TIMEOUT_MS)
     page.on('pageerror', (error) => thrown.push(String(error)))
     page.on('console', (message) => {

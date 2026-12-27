@@ -12,7 +12,8 @@ import '@petepetrash/munari/style.css'
 enableSnapdomCapture()
 
 const onGpu = new URLSearchParams(window.location.search).get('binding') === 'gpu'
-const BOX = { left: 60, top: 60, width: 320, height: 160 }
+// Not whole CSS px, so its snapDOM capture is cut to texels (snapdomSvgSize.ts).
+const BOX = { left: 60, top: 60, width: 320.4, height: 160.3 }
 
 interface Probe {
   ready: boolean

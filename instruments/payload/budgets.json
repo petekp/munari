@@ -8,6 +8,6 @@
   "encodedOutput": { "loaded": 131000, "deferred": 0 },
   "gpuSurface": { "loaded": 89000, "deferred": 149400 },
   "lazyCanvas": { "loaded": 211500, "deferred": 435000 },
-  "snapdomDefault": { "loaded": 143000, "deferred": 19800 },
+  "snapdomDefault": { "loaded": 143600, "deferred": 19800 },
   "surface": { "loaded": 581000, "deferred": 56000 }
 }
