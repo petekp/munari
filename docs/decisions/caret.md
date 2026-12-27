@@ -77,7 +77,7 @@ Limits:
 
 - A drag that ends off the text, or on unselectable text, can select more or less than on the page. In right-to-left text a drag ends at another character.
 - A shift-press in a Surface that does not hold the selection starts a new one.
-- A field that scrolls does not scroll during a drag. On `/gpu` a drag stops at the Surface's edge (#132).
+- A field that scrolls does not scroll during a drag.
 - A right press selects no word, and a double press on a disabled field selects nothing.
 - A number or email field takes focus and no caret position.
 - In Firefox a double press on a space selects the space.

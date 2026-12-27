@@ -35,11 +35,12 @@ import { hostInternals, type GpuHost, type RegisteredSurface } from './host'
 import { hearPageTouches, pressWithTouchAllowance } from '../primitives/surface/surfaceTouchAction'
 import { createGpuTouchHolds } from './gpuTouchHolds'
 import { createGpuNativeRouteManager } from './gpuNativeRoute'
-import { clientPointOn, drawnCentreOf, hasContentHitMask, raycastSurfaces, type SurfaceHitResult } from './gpuSurfaceHit'
+import { clientPointOn, drawnCentreOf, hasContentHitMask, moveHeldPlace, raycastSurfaces, type HeldPlace, type SurfaceHitResult } from './gpuSurfaceHit'
 
 interface Claim {
   readonly surface: RegisteredSurface
   readonly down: ForwardPointerSample
+  readonly place: HeldPlace
   /** The element that heard the `pointerdown`. */
   pressed: Element | null
 }
@@ -283,7 +284,7 @@ export function installPointerGate(
 
   const onMove = (e: PointerEvent) => {
     if (!isUsers(e)) return
-    const claimed = claims.get(e.pointerId)?.surface
+    const claimed = claims.get(e.pointerId)
     const relayedUnderPage = underPage
     const pointed = hitAtPointer(e.clientX, e.clientY)
     const hasLeftUnderPage = relayedUnderPage !== null && underPage === null
@@ -293,10 +294,10 @@ export function installPointerGate(
     const hitResult = pointed && nativeRoutes.relays(pointed.surface) ? pointed : null
     if (claimed) {
       setSolid(true)
-      if (hitResult && hitResult.surface === claimed) {
-        deliverSample(claimed, hitResult.hit.u, hitResult.hit.v, 'move', pointerSampleOf(e))
-        updateCanvasCursor(canvas, hitResult)
-      }
+      const { surface, place } = claimed
+      moveHeldPlace(host, surface, place, e.clientX, e.clientY)
+      deliverSample(surface, place.u, place.v, 'move', pointerSampleOf(e))
+      if (hitResult?.surface === surface) updateCanvasCursor(canvas, hitResult)
       e.preventDefault()
       e.stopImmediatePropagation()
       return
@@ -380,7 +381,8 @@ export function installPointerGate(
     if (coveredNativeTarget && e.target instanceof Element && e.target.hasPointerCapture(e.pointerId)) {
       e.target.releasePointerCapture(e.pointerId)
     }
-    const claim: Claim = { surface: hitResult.surface, down: pointerSampleOf(e), pressed: null }
+    const { u, v, triangle } = hitResult.hit
+    const claim: Claim = { surface: hitResult.surface, down: pointerSampleOf(e), place: { u, v, triangle }, pressed: null }
     claims.set(e.pointerId, claim)
     setSolid(true)
     suppressedClick = { x: e.clientX, y: e.clientY, until: performance.now() + 1000 }
@@ -393,23 +395,23 @@ export function installPointerGate(
 
   const onUpOrCancel = (e: PointerEvent) => {
     if (!isUsers(e)) return
-    const claimed = claims.get(e.pointerId)?.surface
+    const claimed = claims.get(e.pointerId)
     if (!claimed) return
+    const { surface, place } = claimed
     claims.delete(e.pointerId)
-    touches.of(claimed)?.release(e.pointerId)
-    const kind = e.type === 'pointercancel' ? 'cancel' : 'up'
-    const hitResult = relayHit(e.clientX, e.clientY)
-    const el = claimed.element()
-    if (el && hitResult && hitResult.surface === claimed) {
-      forwardPointer(el, hitResult.hit.u, hitResult.hit.v, kind, pointerSampleOf(e))
-      forwardPointer(el, hitResult.hit.u, hitResult.hit.v, 'move', releasedSample(pointerSampleOf(e)))
+    touches.of(surface)?.release(e.pointerId)
+    const isCancel = e.type === 'pointercancel'
+    const hitResult = isCancel ? null : relayHit(e.clientX, e.clientY)
+    moveHeldPlace(host, surface, place, e.clientX, e.clientY)
+    deliverSample(surface, place.u, place.v, isCancel ? 'cancel' : 'up', pointerSampleOf(e))
+    const isHeldByAnother = [...claims.values()].some((claim) => claim.surface === surface)
+    if (hitResult?.surface === surface && !isHeldByAnother) {
+      deliverSample(surface, place.u, place.v, 'move', releasedSample(pointerSampleOf(e)))
       setSolid(canHover(e))
       updateCanvasCursor(canvas, hitResult)
-    } else if (el) {
-      cancelRelayedPress(claimed, pointerSampleOf(e))
-      hovered = null
-      lastHover = null
-      setSolid(false)
+    } else if (!isHeldByAnother) {
+      hovered = surface
+      clearHoveredSurface()
     }
     e.preventDefault()
     e.stopImmediatePropagation()

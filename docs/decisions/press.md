@@ -42,15 +42,15 @@ The rule can only take behaviors away from the canvas's own `touch-action`. It h
 
 ## #132 — A press on Surface content hears its pointer until release
 
-A press that began on Surface content keeps receiving its pointer's moves and its release wherever the pointer goes, as an element with pointer capture does on the page. On three.js the binding captures the pointer through R3F (`surfacePointerCapture.ts`). A ray that misses the mesh continues on the plane of the last triangle it hit. A held move with no content under it goes to the pressed element, and a release there gives it a `pointerup` with no click. A pressed element that has left the content is cancelled.
+A press that began on Surface content keeps receiving its pointer's moves and its release wherever the pointer goes, as an element with pointer capture does on the page. On three.js the binding captures the pointer through R3F (`surfacePointerCapture.ts`). On `/gpu` the pointer gate claims it and follows it past the canvas too (`moveHeldPlace` in `gpuSurfaceHit.ts`). A ray that misses the mesh continues on the plane of the last triangle it hit. A held move with no content under it goes to the pressed element, and a release there gives it a `pointerup` with no click. A pressed element that has left the content is cancelled.
 
 Limits:
 
-- `/gpu` does not capture. Its canvas also gets no real `mousedown`, because its gate stops the presses it claims.
+- The `/gpu` canvas gets no real `mousedown`, because its gate stops the presses it claims.
 - Parked content cannot hold the real pointer, so its `hasPointerCapture` stays false.
 - Near a tilted plane's horizon, a captured place runs to large coordinates.
 
-`gate:lab-interactions` drags a dial off its slab, with the fault `surface-capture-off`. `surfacePointerCapture.test.ts` and `use1DOF.test.ts` check the rest.
+`gate:lab-interactions` drags a dial off its slab, with the fault `surface-capture-off`. `surfacePointerCapture.test.ts` and `use1DOF.test.ts` check the rest. `gpuPointerGateDrag.test.ts` checks `/gpu`, and that a cancelled press leaves no hover.
 
 <a id="133"></a>
 

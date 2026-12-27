@@ -1,0 +1,77 @@
+// @vitest-environment happy-dom
+import { HOVER_ATTR } from '@munari/core'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { installPointerGate } from './gpuPointerGate'
+import { makeTestSurface, stubView, trusted } from './gpuTestDoubles'
+
+const SURFACE_CENTRE = { clientX: 400, clientY: 300 }
+
+function pressedSurface(id: string, pointerType: string) {
+  const { host, canvas } = stubView(id)
+  host.viewport.invViewProj.set([400, 0, 0, 0, 0, 300, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1])
+  const content = document.createElement('div')
+  const button = document.createElement('button')
+  button.getBoundingClientRect = content.getBoundingClientRect = () => new DOMRect(0, 0, 100, 100)
+  content.append(button)
+  document.body.append(canvas, content)
+  vi.spyOn(document, 'elementFromPoint').mockReturnValue(canvas)
+  const unregister = host.registerSurface(makeTestSurface({ element: () => content }))
+  const gate = installPointerGate(host, canvas, 'surfaces')
+  const heard: { type: string; x: number }[] = []
+  for (const type of ['pointerdown', 'pointermove', 'pointerup', 'pointercancel', 'click']) {
+    button.addEventListener(type, (event) => {
+      if (event instanceof MouseEvent) heard.push({ type, x: Math.round(event.clientX) })
+    })
+  }
+  const send = (type: string, buttons: number, at = SURFACE_CENTRE) => {
+    document.dispatchEvent(trusted(new PointerEvent(type, {
+      bubbles: true, cancelable: true, pointerType, pointerId: 1, isPrimary: true, button: 0, buttons, ...at,
+    })))
+  }
+  send('pointerdown', 1)
+  return {
+    button, heard, send,
+    release() {
+      gate.dispose()
+      unregister()
+      host.canvas = null
+    },
+  }
+}
+
+afterEach(() => {
+  vi.restoreAllMocks()
+  document.body.replaceChildren()
+})
+
+describe('a press held on a /gpu Surface', () => {
+  it.each(['mouse', 'touch'])('follows a %s past the Surface and the canvas, and its release there clicks nothing', (pointerType) => {
+    const { button, heard, send, release } = pressedSurface(`gpu-drag ${pointerType}`, pointerType)
+    try {
+      heard.length = 0
+      send('pointermove', 1, { clientX: 500, clientY: 300 })
+      send('pointermove', 1, { clientX: 900, clientY: 300 })
+      send('pointerup', 0, { clientX: 900, clientY: 300 })
+      expect(heard).toEqual([
+        { type: 'pointermove', x: 150 },
+        { type: 'pointermove', x: 550 },
+        { type: 'pointerup', x: 550 },
+      ])
+      expect(button.hasAttribute(HOVER_ATTR)).toBe(false)
+    } finally {
+      release()
+    }
+  })
+
+  it('leaves no hover and sends no move after the browser cancels a touch', () => {
+    const { button, heard, send, release } = pressedSurface('gpu-drag cancelled', 'touch')
+    try {
+      heard.length = 0
+      send('pointercancel', 0)
+      expect(heard.map(({ type }) => type)).toEqual(['pointercancel'])
+      expect(button.hasAttribute(HOVER_ATTR)).toBe(false)
+    } finally {
+      release()
+    }
+  })
+})

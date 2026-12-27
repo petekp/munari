@@ -7,7 +7,7 @@
 // on the page and holds no pointer state; `gpuPointerGate.ts` does.
 
 import { deepestElementAt, surfaceRadiusSd } from '@munari/core'
-import { mat4Multiply, rayFromNdc, raycastIndexedMesh, type Mat4, type Ray, type RayHit } from './math'
+import { mat4Multiply, rayFromNdc, raycastIndexedMesh, uvOnTrianglePlane, type Mat4, type MeshHit, type Ray, type RayHit } from './math'
 import { hostInternals, type GpuHost, type RegisteredSurface } from './host'
 import type { GpuRenderer } from './gpuGeometry'
 import { previousMeshesFor, type HitCamera, type HitMesh } from './previousMesh'
@@ -15,7 +15,14 @@ import { drawnCentreOn } from '../primitives/surface/drawnCentre'
 
 export interface SurfaceHitResult {
   readonly surface: RegisteredSurface
-  readonly hit: RayHit
+  readonly hit: MeshHit
+}
+
+/** Where a held press last was: its newest uv, and the triangle of its newest hit. */
+export interface HeldPlace {
+  u: number
+  v: number
+  triangle: number
 }
 
 interface SurfaceDrawOrder {
@@ -80,12 +87,11 @@ function hitCameraOf({ renderer, viewport }: GpuHost): HitCamera {
   return (renderer && previousMeshesFor(renderer).cameraOnScreen()) ?? viewport
 }
 
-function scenePointerRay(host: GpuHost, camera: HitCamera, clientX: number, clientY: number) {
+function scenePointerRay(host: GpuHost, camera: HitCamera, clientX: number, clientY: number, pastCanvas = false) {
   const rect = host.canvas?.getBoundingClientRect()
   if (!rect || rect.width <= 0 || rect.height <= 0) return null
-  if (clientX < rect.left || clientX > rect.right || clientY < rect.top || clientY > rect.bottom) {
-    return null
-  }
+  const onCanvas = clientX >= rect.left && clientX <= rect.right && clientY >= rect.top && clientY <= rect.bottom
+  if (!onCanvas && !pastCanvas) return null
   const ndcX = ((clientX - rect.left) / rect.width) * 2 - 1
   const ndcY = -(((clientY - rect.top) / rect.height) * 2 - 1)
   return rayFromNdc({
@@ -139,6 +145,24 @@ export function raycastSurfaces(host: GpuHost, clientX: number, clientY: number)
     if (isInCameraRange(camera.viewProj, ray, hit.distance)) painted = { surface, hit }
   }
   return painted
+}
+
+/**
+ * Moves `place` to where a pointer that pressed `surface` is now. Past the
+ * mesh's edge it goes on along the plane of the last triangle hit, and where the
+ * ray has no place on that plane it stays (decisions.md #132).
+ */
+export function moveHeldPlace(host: GpuHost, surface: RegisteredSurface, place: HeldPlace, clientX: number, clientY: number): void {
+  const ray = scenePointerRay(host, hitCameraOf(host), clientX, clientY, true)
+  const mesh = hitMeshOf(host.renderer, surface)
+  if (!ray || !mesh) return
+  const { worldMat, invWorldMat, positions, uvs, indices, bounds } = mesh
+  const hit = raycastIndexedMesh(ray.origin, ray.dir, worldMat, invWorldMat, positions, uvs, indices, bounds)
+  if (hit) place.triangle = hit.triangle
+  const at = hit ?? uvOnTrianglePlane(ray, invWorldMat, positions, uvs, indices, place.triangle)
+  if (!at) return
+  place.u = at.u
+  place.v = at.v
 }
 
 /** Where the user sees the centre of `element` in `sourceHost`, or null when no Surface of this canvas draws that host. */

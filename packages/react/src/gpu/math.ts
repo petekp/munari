@@ -214,6 +214,11 @@ export interface RayHit {
   readonly point: Vec3
 }
 
+export interface MeshHit extends RayHit {
+  /** Where the hit triangle starts in the mesh's `indices`. */
+  readonly triangle: number
+}
+
 export interface CameraRayInput {
   readonly ndcX: number
   readonly ndcY: number
@@ -251,6 +256,7 @@ function intersectTri(
   i0: number,
   i1: number,
   i2: number,
+  pastEdges = false,
 ): TriHit | null {
   const p0x = positions[i0 * 3] ?? 0, p0y = positions[i0 * 3 + 1] ?? 0, p0z = positions[i0 * 3 + 2] ?? 0
   const e1x = (positions[i1 * 3] ?? 0) - p0x, e1y = (positions[i1 * 3 + 1] ?? 0) - p0y, e1z = (positions[i1 * 3 + 2] ?? 0) - p0z
@@ -265,16 +271,41 @@ function intersectTri(
 
   const sx = lo[0] - p0x, sy = lo[1] - p0y, sz = lo[2] - p0z
   const b1 = (sx * hx + sy * hy + sz * hz) * invDet
-  if (b1 < -1e-6 || b1 > 1 + 1e-6) return null
+  if (!pastEdges && (b1 < -1e-6 || b1 > 1 + 1e-6)) return null
 
   const qx = sy * e1z - sz * e1y
   const qy = sz * e1x - sx * e1z
   const qz = sx * e1y - sy * e1x
   const b2 = (ld[0] * qx + ld[1] * qy + ld[2] * qz) * invDet
-  if (b2 < -1e-6 || b1 + b2 > 1 + 1e-6) return null
+  if (!pastEdges && (b2 < -1e-6 || b1 + b2 > 1 + 1e-6)) return null
 
   const t = (e2x * qx + e2y * qy + e2z * qz) * invDet
   return t > 0 ? { t, b1, b2 } : null
+}
+
+function uvIn(uvs: Float32Array, i0: number, i1: number, i2: number, { b1, b2 }: TriHit) {
+  const at = (axis: number) =>
+    (1 - b1 - b2) * (uvs[i0 * 2 + axis] ?? 0) + b1 * (uvs[i1 * 2 + axis] ?? 0) + b2 * (uvs[i2 * 2 + axis] ?? 0)
+  return { u: at(0), v: at(1) }
+}
+
+/**
+ * The uv where `ray` meets the plane of one triangle, whose own uv map runs on
+ * past its edges. Null when the ray runs along the plane or away from it.
+ */
+export function uvOnTrianglePlane(
+  ray: Ray,
+  invWorldMat: Mat4,
+  positions: Float32Array,
+  uvs: Float32Array,
+  indices: Uint32Array | Uint16Array,
+  triangle: number,
+): { u: number; v: number } | null {
+  const lo = transformPoint(invWorldMat, ray.origin[0], ray.origin[1], ray.origin[2])
+  const ld = transformDir(invWorldMat, ray.dir[0], ray.dir[1], ray.dir[2])
+  const i0 = indices[triangle] ?? 0, i1 = indices[triangle + 1] ?? 0, i2 = indices[triangle + 2] ?? 0
+  const hit = intersectTri(lo, ld, positions, i0, i1, i2, true)
+  return hit && uvIn(uvs, i0, i1, i2, hit)
 }
 
 export function raycastIndexedMesh(
@@ -286,35 +317,31 @@ export function raycastIndexedMesh(
   uvs: Float32Array,
   indices: Uint32Array | Uint16Array,
   bounds: Aabb,
-): RayHit | null {
+): MeshHit | null {
   const lo = transformPoint(invWorldMat, rayOrigin[0], rayOrigin[1], rayOrigin[2])
   const ld = transformDir(invWorldMat, rayDir[0], rayDir[1], rayDir[2])
   if (!rayHitsAabb(lo[0], lo[1], lo[2], ld[0], ld[1], ld[2], bounds)) return null
 
-  let bestT = Infinity
-  let bestU = 0
-  let bestV = 0
-  let hitLocal: Vec3 | null = null
+  let best: TriHit | null = null
+  let triangle = 0
 
   for (let i = 0; i < indices.length; i += 3) {
     const i0 = indices[i] ?? 0
     const i1 = indices[i + 1] ?? 0
     const i2 = indices[i + 2] ?? 0
     const hit = intersectTri(lo, ld, positions, i0, i1, i2)
-    if (!hit || hit.t >= bestT) continue
-    const b0 = 1 - hit.b1 - hit.b2
-    bestT = hit.t
-    bestU = b0 * (uvs[i0 * 2] ?? 0) + hit.b1 * (uvs[i1 * 2] ?? 0) + hit.b2 * (uvs[i2 * 2] ?? 0)
-    bestV = b0 * (uvs[i0 * 2 + 1] ?? 0) + hit.b1 * (uvs[i1 * 2 + 1] ?? 0) + hit.b2 * (uvs[i2 * 2 + 1] ?? 0)
-    hitLocal = [lo[0] + ld[0] * hit.t, lo[1] + ld[1] * hit.t, lo[2] + ld[2] * hit.t]
+    if (!hit || hit.t >= (best?.t ?? Infinity)) continue
+    best = hit
+    triangle = i
   }
 
-  if (!hitLocal) return null
-  const worldHit = transformPoint(worldMat, hitLocal[0], hitLocal[1], hitLocal[2])
+  if (!best) return null
+  const { u, v } = uvIn(uvs, indices[triangle] ?? 0, indices[triangle + 1] ?? 0, indices[triangle + 2] ?? 0, best)
+  const worldHit = transformPoint(worldMat, lo[0] + ld[0] * best.t, lo[1] + ld[1] * best.t, lo[2] + ld[2] * best.t)
   const dist = Math.hypot(
     worldHit[0] - rayOrigin[0],
     worldHit[1] - rayOrigin[1],
     worldHit[2] - rayOrigin[2],
   )
-  return { distance: dist, u: bestU, v: bestV, point: worldHit }
+  return { distance: dist, u, v, point: worldHit, triangle }
 }
