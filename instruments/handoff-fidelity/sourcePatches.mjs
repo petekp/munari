@@ -142,7 +142,7 @@ export const sourcePatches = [
     // frame's mvp, so half a pixel down in clip space reaches them all:
     // y -= w / viewport height on each column of the matrix.
     probe: 'handoff-fidelity',
-    file: 'packages/react/src/gpu/webgpu.ts',
+    file: 'packages/react/src/gpu/frameUniforms.ts',
     served: true,
     edits: [{
       marker: 'scratch.set(mvp, 0);',

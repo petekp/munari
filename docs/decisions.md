@@ -2,7 +2,7 @@
 
 Munari's current rules, by area. A measured rule keeps the number that justifies it.
 
-Code cites a rule as `decisions.md #N`, and this index names its file. A new decision takes the next free number, #148, and a row here. Numbers are never reused.
+Code cites a rule as `decisions.md #N`, and this index names its file. A new decision takes the next free number, #149, and a row here. Numbers are never reused.
 
 Changing a rule needs evidence and changes to its tests (#2).
 
@@ -41,6 +41,7 @@ Changing a rule needs evidence and changes to its tests (#2).
 | Section reveals on `/gpu` | [decisions/reveal.md](decisions/reveal.md) |
 | Landing order of overlapping Surfaces | [decisions/landing.md](decisions/landing.md) |
 | Pipeline builds | [decisions/pipelines.md](decisions/pipelines.md) |
+| Edges of turned cards on `/gpu` | [decisions/turned-cards.md](decisions/turned-cards.md) |
 | Baked environments | [decisions/environment.md](decisions/environment.md) |
 | Lab and demos | [decisions/lab.md](decisions/lab.md) |
 
@@ -193,3 +194,4 @@ Changing a rule needs evidence and changes to its tests (#2).
 | <a id="145"></a>[#145](decisions/overlap.md#145) | Where Surfaces overlap, the front one takes the pointer |
 | <a id="146"></a>[#146](decisions/edge-light.md#146) | An edge light is its own Surface property, drawn beside the card |
 | <a id="147"></a>[#147](decisions/input.md#147) | A wheel waits for script only over content the scene hovers |
+| <a id="148"></a>[#148](decisions/turned-cards.md#148) | A `/gpu` canvas draws with four samples per pixel only while a card on it is turned or bent |

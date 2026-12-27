@@ -335,7 +335,7 @@ export function SurfaceCanvas({
           onClearCapture: engine.clearCaptureHover,
         })
         const lit = engine.lightingReady(host.lighting)
-        const r = await engine.createGpuRenderer(canvasEl, handleLoss, adapter)
+        const r = await engine.createGpuRenderer(canvasEl, handleLoss, adapter, () => host.invalidate())
         await lit
         if (disposed) {
           r.dispose()

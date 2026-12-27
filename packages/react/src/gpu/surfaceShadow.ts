@@ -35,6 +35,7 @@ import {
 } from './webgpu'
 import type { SurfacePose } from './surfaceDom'
 import { frameBindGroups, PREMULTIPLIED_BLEND } from './surfaceDrawState'
+import { createSurfacePipeline, DEPTH_TEST_ONLY } from './surfacePipelineDepth'
 import { PLANE_VERTEX_BUFFERS } from './surfacePlane'
 import { GPU_BUFFER_USAGE_COPY_DST, GPU_BUFFER_USAGE_UNIFORM, GPU_COLOR_WRITE_ALL } from './gpuConstants'
 
@@ -297,7 +298,7 @@ export function createGpuSurfaceShadow(
   const ready = renderer
     .getOrCreatePipelines('munari:surface-shadow', async () => {
       const module = renderer.device.createShaderModule({ label: 'munari-surface-shadow', code: SHADOW_WGSL })
-      const pipe = await renderer.device.createRenderPipelineAsync({
+      const pipe = await createSurfacePipeline(renderer.device, DEPTH_TEST_ONLY, true, {
         layout: renderer.device.createPipelineLayout({
           bindGroupLayouts: [renderer.surfaceBindGroupLayout, renderer.customBindGroupLayout],
         }),
@@ -318,7 +319,6 @@ export function createGpuSurfaceShadow(
           ],
         },
         primitive: { topology: 'triangle-list', cullMode: 'none' },
-        depthStencil: { format: 'depth24plus', depthWriteEnabled: false, depthCompare: 'less-equal' },
       })
       return { color: pipe, warm: pipe }
     })

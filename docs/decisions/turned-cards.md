@@ -1,0 +1,27 @@
+# Decisions: the edges of turned cards
+
+Rules for how many samples per pixel a `/gpu` canvas draws with. Code cites each rule as `decisions.md #N`; the [index](../decisions.md) maps every number to its file.
+
+<a id="148"></a>
+
+## #148 — A `/gpu` canvas draws with four samples per pixel only while a card on it is turned or bent
+
+With one sample per pixel, the edge of a turned card is a staircase: its left edge strayed 0.375 device px (RMS) from a straight line, against 0.133 px in three.js. So a frame that shows a turned card, a bent mesh or a material that moves its vertices is a solid frame. It draws with four samples per pixel and averages them into the canvas. Every other frame is a flat frame, with one sample.
+
+A canvas at rest or with upright moving cards stays flat because four samples show nothing there and cost time. A flat frame also draws the same inputs to the same pixels every time, which a multisampled pass does not promise ([platform #49](../platform/chrome-faults.md#item-49)), and a handoff compares pixels.
+
+A card counts as turned when a corner is more than 1/8 device px out of line with its neighbor. A draw that writes no color, or lies under the cards as a shadow does, does not count. All draws of one frame use the same count, because WebGPU sets it for a whole pass.
+
+### Building the second set of pipelines
+
+The sample count is part of a pipeline, so each one needs a four-sample version. The first `onFrame` or vertex-moving material that reaches the screen loads `solidFrames.ts`, which builds the versions when the page is idle, one at a time. Only those two can turn a card: the camera does not rotate, and a parent's CSS transform reaches the pose only as an upright box.
+
+- A canvas stays flat until every draw in the frame has its version. It never leaves a card out.
+- A new pipeline on a canvas that is drawing solid frames becomes ready together with its version. The shown material stays until then.
+- A pipeline with no version keeps its canvas flat, and development warns once. That is a version that failed to build, or a pipeline made outside a Material Manifest.
+
+The four-sample color and depth live in the GPU's tile memory where the browser has transient attachments, from Chrome 146. A canvas with glass stores its depth between its two passes. The textures are freed once the canvas has been flat for a second. A card that swings through upright gives one flat frame, and making them again for the next frame would cost a canvas with glass GPU time.
+
+A shader change was set aside. The card's own soft edge stays as it was, so an edge gets a few more in-between levels than four samples have. At device scale 1 a card tilted 24° strays 0.138 px, against 0.133 px in three.js, and at scale 2 it is 0.091 px against 0.092 px.
+
+`solidFrames.test.ts` checks this.

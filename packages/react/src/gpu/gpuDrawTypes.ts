@@ -123,6 +123,8 @@ export interface GpuDrawItem {
    */
   readonly paintOrigin?: readonly [number, number]
   readonly colorWrite: boolean
+  /** The Surface's scene places it each frame, so it can turn or bend. */
+  readonly canTurn?: boolean
   /** The Surface's `renderOrder`: a higher value draws later within its pass. */
   readonly renderOrder?: number
   /** Orders draws that share a `renderOrder`: shadows at -1 draw before cards at 0. */

@@ -4,24 +4,26 @@
 // The law: frame uniforms ride in a single dynamic-offset ring buffer (`512 B`
 // stride) so multiple Surfaces never clobber one another; materials setting
 // `needsBackdrop: true` draw in pass 2 over a lazy copy of pass 1 (`decisions.md #80`).
+// A frame that shows a turned or bent card draws four samples per pixel, once
+// `solidFrames.ts` has loaded and built what that takes (`decisions.md #148`).
 //
 // Ownership: `./gpuGeometry` owns geometry & surface texture primitives; this
 // module owns device creation & command submission and re-exports geometry types.
 
-import { drawBindings, encodeDrawItem, encodePrePasses, orderDraws, admitDraws, type BindDraw, type DrawList, type DrawReceipt } from './webgpuDraws'
+import { admitDraws, bindOnce, drawBindings, encodeDrawItem, encodePrePasses, orderDraws, showsTurnableCard, type BindDraw, type DrawList, type DrawReceipt } from './webgpuDraws'
 import type { BackdropBlurEngine } from './backdropBlur'
 import type { GpuTimestampTimer } from './gpuTiming'
+import { lazyModule } from '@munari/core'
 import { isFallbackGpuAdapter } from '../primitives/surface/surfaceSupport'
-import { type Mat4 } from './math'
+import type { FramePasses, FrameRequest, SolidFrames } from './solidFrames'
 import {
   rendererCanvases,
   type CachedPipelines,
-  type GpuFrameContext,
   type GpuRenderer,
 } from './gpuGeometry'
-import { FRAME_UNIFORM_BYTES } from './surfaceDrawState'
+import { createFrameRing, writeFrameUniforms } from './frameUniforms'
 import type { GpuDrawItem, GpuPassReceipt } from './gpuDrawTypes'
-import { GPU_BUFFER_USAGE_COPY_DST, GPU_BUFFER_USAGE_UNIFORM, GPU_SHADER_STAGE_FRAGMENT, GPU_SHADER_STAGE_VERTEX, GPU_TEXTURE_USAGE_COPY_SRC, GPU_TEXTURE_USAGE_RENDER_ATTACHMENT, GPU_TEXTURE_USAGE_TEXTURE_BINDING } from './gpuConstants'
+import { GPU_SHADER_STAGE_FRAGMENT, GPU_SHADER_STAGE_VERTEX, GPU_TEXTURE_USAGE_COPY_SRC, GPU_TEXTURE_USAGE_RENDER_ATTACHMENT, GPU_TEXTURE_USAGE_TEXTURE_BINDING } from './gpuConstants'
 
 export {
   DEFAULT_UNLIT_SURFACE_WGSL,
@@ -67,70 +69,7 @@ fn fsMain(@location(0) uv: vec2f) -> @location(0) vec4f {
 }
 `
 
-
-function createFrameRing(device: GPUDevice) {
-  const align = Math.max(256, device.limits.minUniformBufferOffsetAlignment || 256)
-  const stride = Math.ceil(FRAME_UNIFORM_BYTES / align) * align
-  let capacity = 32
-  let buffer = device.createBuffer({
-    size: stride * capacity,
-    usage: GPU_BUFFER_USAGE_UNIFORM | GPU_BUFFER_USAGE_COPY_DST,
-  })
-  const scratch = new Float32Array(FRAME_UNIFORM_BYTES / 4)
-
-  return {
-    stride,
-    get buffer() {
-      return buffer
-    },
-    ensureCapacity(draws: number) {
-      if (draws <= capacity) return
-      buffer.destroy()
-      capacity = Math.max(draws, capacity * 2)
-      buffer = device.createBuffer({
-        size: stride * capacity,
-        usage: GPU_BUFFER_USAGE_UNIFORM | GPU_BUFFER_USAGE_COPY_DST,
-      })
-    },
-    write(
-      slot: number,
-      mvp: Mat4,
-      modelWorld: Mat4,
-      size: readonly [number, number],
-      radii: readonly [number, number, number, number],
-      frameCtx: GpuFrameContext,
-      uvRect: readonly [number, number, number, number],
-      deformed: boolean,
-      cornersCarried: boolean,
-      surfaceShare: readonly [number, number],
-      paintOrigin: readonly [number, number],
-    ) {
-      scratch.set(mvp, 0)
-      scratch.set(modelWorld, 16)
-      scratch[32] = size[0]
-      scratch[33] = size[1]
-      scratch[34] = frameCtx.viewportW
-      scratch[35] = frameCtx.viewportH
-      scratch.set(radii, 36)
-      scratch.set(frameCtx.tail, 40)
-      scratch.set(uvRect, 56)
-      // _r1: deformed, corners carried, then the box's share of the texture; then where its paint starts.
-      scratch[60] = deformed ? 1 : 0
-      scratch[61] = cornersCarried ? 1 : 0
-      scratch[62] = surfaceShare[0]
-      scratch[63] = surfaceShare[1]
-      scratch.set(paintOrigin, 64)
-      device.queue.writeBuffer(buffer, slot * stride, scratch)
-    },
-    dispose() {
-      buffer.destroy()
-    },
-  }
-}
-
-const DEFAULT_UV_RECT = [0, 0, 1, 1] as const
-const FULL_SHARE = [1, 1] as const
-const NO_ORIGIN = [0, 0] as const
+const solidFramesCode = lazyModule(() => import('./solidFrames'), 'the code that smooths the edges of turned cards could not load, so their edges stay jagged.')
 
 const MAX_VALIDATION_ERRORS = 64
 
@@ -160,6 +99,8 @@ export async function createGpuRenderer(
   canvas: HTMLCanvasElement,
   onDeviceLost?: (reason: string) => void,
   existingAdapter?: GPUAdapter | null,
+  /** Asks for another frame when a turned card can draw with smooth edges. */
+  redraw: () => void = () => {},
 ): Promise<GpuRenderer> {
   if (!navigator.gpu) throw new Error('WebGPU is not available in this browser')
   const adapter = existingAdapter ?? (await navigator.gpu.requestAdapter())
@@ -306,6 +247,26 @@ export async function createGpuRenderer(
     return depthTex.createView()
   }
 
+  /** One sample per pixel, drawn straight into the canvas. */
+  const flatPasses = ({ canvas: target, bind, hasBackdropPass }: FrameRequest): FramePasses => {
+    const color = target.createView()
+    const depth = ensureDepth(target.width, target.height)
+    return {
+      bind,
+      base: {
+        colorAttachments: [{ view: color, clearValue: { r: 0, g: 0, b: 0, a: 0 }, loadOp: 'clear', storeOp: 'store' }],
+        depthStencilAttachment: { view: depth, depthClearValue: 1, depthLoadOp: 'clear', depthStoreOp: 'store' },
+      },
+      backdrop: hasBackdropPass ? {
+        attachments: {
+          colorAttachments: [{ view: color, loadOp: 'load', storeOp: 'store' }],
+          depthStencilAttachment: { view: depth, depthLoadOp: 'load', depthStoreOp: 'store' },
+        },
+        scene: target,
+      } : null,
+    }
+  }
+
   const pipelineCache = new Map<string, Promise<CachedPipelines>>()
   const disposeHooks: (() => void)[] = []
 
@@ -321,6 +282,17 @@ export async function createGpuRenderer(
     } finally {
       bindingItem = null
     }
+  }
+
+  let solidFrames: SolidFrames | null = null
+  // A canvas whose cards cannot turn never downloads the solid frame code.
+  const loadSolidFrames = () => {
+    if (solidFrames || intentionallyDisposed) return
+    const code = solidFramesCode(loadSolidFrames)
+    if (!code) return
+    solidFrames = code.createSolidFrames(device, format, redraw)
+    // A card that is turned already may ask for no other frame.
+    redraw()
   }
 
   let framesInFlight = 0
@@ -422,51 +394,27 @@ export async function createGpuRenderer(
       samplingReceipts.clear()
       pendingSamples.clear()
       frameRing.ensureCapacity(items.length)
-      for (let i = 0; i < items.length; i++) {
-        const item = items[i]!
-        if (item.material.usesDynamicFrameOffset) {
-          frameRing.write(
-            i, item.mvp, item.modelWorld, item.size, item.radii, frameCtx,
-            item.uvRect ?? DEFAULT_UV_RECT, item.geometry.deformed, item.cornersCarried === true,
-            item.surfaceShare ?? FULL_SHARE,
-            item.paintOrigin ?? NO_ORIGIN,
-          )
-        } else {
-          item.material.updateFrameUniforms(item.mvp, item.modelWorld, item.size, item.radii)
-        }
-      }
+      items.forEach(writeFrameUniforms(frameRing, frameCtx))
       const reveal = items.sections || items.landings ? admitDraws(items, Boolean(blurEngine), bindDraw, performance.now()) : null
       const { baseIndices, backdropIndices } = orderDraws(items, reveal?.withheld)
 
       const colorTex = context.getCurrentTexture()
-      const colorView = colorTex.createView()
-      const depthView = ensureDepth(colorTex.width, colorTex.height)
       const encoder = device.createCommandEncoder()
       encodePrePasses(encoder, items, reveal)
-      const runPass2 = backdropIndices.length > 0 && Boolean(blurEngine)
-      const pass = encoder.beginRenderPass({
-        colorAttachments: [
-          {
-            view: colorView,
-            clearValue: { r: 0, g: 0, b: 0, a: 0 },
-            loadOp: 'clear',
-            storeOp: 'store',
-          },
-        ],
-        depthStencilAttachment: {
-          view: depthView,
-          depthClearValue: 1,
-          depthLoadOp: 'clear',
-          depthStoreOp: 'store',
-        },
-        timestampWrites: gpuTimer.pass1Writes(!runPass2),
-      })
+      const hasBackdropPass = backdropIndices.length > 0 && Boolean(blurEngine)
+      const request: FrameRequest = {
+        items, canvas: colorTex, hasBackdropPass,
+        drawn: hasBackdropPass ? [...baseIndices, ...backdropIndices] : baseIndices,
+        bind: bindOnce(bindDraw, reveal?.bindings),
+      }
+      const { bind, base, backdrop } = solidFrames?.passes(request) ?? flatPasses(request)
+      const pass = encoder.beginRenderPass({ ...base, timestampWrites: gpuTimer.pass1Writes(!backdrop) })
 
       const receipts: DrawReceipt[] = []
       const encodeDraws = (target: GPURenderPassEncoder, indices: readonly number[], backdropBg: GPUBindGroup | null) => {
         for (const idx of indices) {
           const item = items[idx]!
-          const receipt = encodeDrawItem(target, item, idx * frameRing.stride, backdropBg, bindDraw, reveal?.bindings.get(item))
+          const receipt = encodeDrawItem(target, item, idx * frameRing.stride, backdropBg, bind)
           if (receipt) receipts.push({ item, receipt })
         }
       }
@@ -475,25 +423,18 @@ export async function createGpuRenderer(
 
       // Pass 2 draws all backdrop-reading surfaces against the single post-pass-1
       // snapshot cropped to the glass union rect, excluding glass behind glass.
-      if (runPass2 && blurEngine) {
+      if (backdrop && blurEngine) {
         const backdropBg = blurEngine.encode(
           encoder,
-          colorTex,
+          backdrop.scene,
           colorTex.width,
           colorTex.height,
           items,
           backdropIndices,
           frameCtx.tail[1] || 1,
         )
-        const pass2 = encoder.beginRenderPass({
-          colorAttachments: [{ view: colorView, loadOp: 'load', storeOp: 'store' }],
-          depthStencilAttachment: {
-            view: depthView,
-            depthLoadOp: 'load',
-            depthStoreOp: 'store',
-          },
-          timestampWrites: gpuTimer.pass2Writes(),
-        })
+        const pass2 = encoder.beginRenderPass({ ...backdrop.attachments, timestampWrites: gpuTimer.pass2Writes() })
+        backdrop.drawScene?.(pass2)
         encodeDraws(pass2, backdropIndices, backdropBg)
         pass2.end()
       }
@@ -513,6 +454,7 @@ export async function createGpuRenderer(
       }
       samplingReceipts.clear()
       pendingSamples.clear()
+      if (receipts.some(showsTurnableCard)) loadSolidFrames()
       reveal?.submitted()
       return receipts.length
     },
@@ -528,6 +470,7 @@ export async function createGpuRenderer(
       frameRing.dispose()
       depthTex?.destroy()
       depthTex = null
+      solidFrames?.dispose()
       blurEngine?.dispose()
       blurEngine = null
       dummyBackdropTex.destroy()

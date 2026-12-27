@@ -260,6 +260,7 @@ function appendSurfaceDraw<T>(
     surfaceShare,
     paintOrigin,
     colorWrite,
+    canTurn: surface.props.onFrame !== undefined,
     renderOrder,
     onPassComplete(receipt) {
       surface.gpu.samplesPending = receipt.samplesPending === true

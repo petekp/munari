@@ -34,7 +34,7 @@ import type { ViewportState } from './host'
 import { transformPoint, type Mat4 } from './math'
 import { frameBindGroups } from './surfaceDrawState'
 import { landingCover } from './surfaceLanding'
-import { createSurfacePipeline, submittedDepth } from './surfacePipelineDepth'
+import { createSurfacePipeline, DEPTH_TEST_ONLY, submittedDepth } from './surfacePipelineDepth'
 import { createPlaneGeometry, PLANE_VERTEX_BUFFERS } from './surfacePlane'
 import type { DrawList } from './webgpuDraws'
 
@@ -192,14 +192,13 @@ function edgeLightPipelines(renderer: GpuRenderer, program: EdgeLightProgram, se
       const standIn = plainFaceFor(card)
       return own.pipeline === undefined && standIn ? { pipeline: standIn, plain: true } : own
     },
-    glow: () => request('edge-light-glow', () => device.createRenderPipelineAsync({
+    // The bias puts it behind the plane it shares with its card, so a coplanar card drawn before it keeps its face.
+    glow: () => request('edge-light-glow', () => createSurfacePipeline(device, { ...DEPTH_TEST_ONLY, bias: { depthBias: 1, depthBiasSlopeScale: 1 } }, true, {
       label: 'munari-edge-light-glow',
       layout: layout('munari-edge-light-glow', [renderer.surfaceBindGroupLayout], program.glowLayout),
       vertex: { module: program.glow, entryPoint: edgeLightGlowManifest.vertexEntry, buffers: [...PLANE_VERTEX_BUFFERS] },
       fragment: fragment(program.glow, edgeLightGlowManifest.fragmentEntry),
       primitive: { topology: 'triangle-list', cullMode: edgeLightGlowManifest.cullMode },
-      // Behind the plane it shares with its card, so a coplanar card drawn before it keeps its face.
-      depthStencil: { format: 'depth24plus', depthWriteEnabled: false, depthCompare: 'less-equal', depthBias: 1, depthBiasSlopeScale: 1 },
     })),
   }
 }

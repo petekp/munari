@@ -40,6 +40,7 @@ import { GPU_BUFFER_USAGE_COPY_DST, GPU_BUFFER_USAGE_UNIFORM, GPU_COLOR_WRITE_AL
 import { createUniformWriter } from './gpuUniformWriter'
 import { buildPlanarShadowMatrix, computeCropBounds, writeOrthoZeroToOne } from './surfaceSilhouetteProjection'
 import { FRAME_UNIFORM_BYTES, frameBindGroups, PREMULTIPLIED_BLEND } from './surfaceDrawState'
+import { createSurfacePipeline, DEPTH_TEST_ONLY } from './surfacePipelineDepth'
 import { bindExtraAttributes, extraAttributesFit, PLANE_VERTEX_BUFFERS, type ExtraAttribute } from './surfacePlane'
 
 const MASK_SIZE = 128
@@ -175,12 +176,12 @@ export function createSilhouetteShadow(renderer: GpuRenderer, invalidate: () => 
 
   const requestPipeline = (
     key: string,
-    describe: () => GPURenderPipelineDescriptor,
+    build: () => Promise<GPURenderPipeline>,
     keep: (pipeline: GPURenderPipeline) => void,
   ) => {
     void renderer
       .getOrCreatePipelines(key, async () => {
-        const pipe = await device.createRenderPipelineAsync(describe())
+        const pipe = await build()
         return { color: pipe, warm: pipe }
       })
       .then(
@@ -203,31 +204,31 @@ export function createSilhouetteShadow(renderer: GpuRenderer, invalidate: () => 
     requestPipeline('munari:silhouette-fallback-mask', () => {
       const vMod = device.createShaderModule({ label: 'munari-mask-fallback-vert', code: SHADOW_MASK_FALLBACK_VERT_WGSL })
       const fMod = device.createShaderModule({ label: 'munari-mask-fallback-frag', code: SHADOW_MASK_FRAG_WGSL })
-      return {
+      return device.createRenderPipelineAsync({
         label: 'munari-silhouette-fallback-mask',
         layout: device.createPipelineLayout({ bindGroupLayouts: [renderer.surfaceBindGroupLayout] }),
         vertex: { module: vMod, entryPoint: 'vsShadowMask', buffers: [...PLANE_VERTEX_BUFFERS] },
         fragment: { module: fMod, entryPoint: 'fsShadowMask', targets: [SHADOW_MASK_TARGET] },
         primitive: { topology: 'triangle-list', cullMode: 'none' },
-      }
+      })
     }, (pipeline) => { fallbackMaskPipe = pipeline })
     return null
   }
 
   requestPipeline('munari:silhouette-blur', () => {
     const mod = device.createShaderModule({ label: 'munari-silhouette-blur', code: BLUR_WGSL })
-    return {
+    return device.createRenderPipelineAsync({
       label: 'munari-silhouette-blur',
       layout: device.createPipelineLayout({ bindGroupLayouts: [blurLayout] }),
       vertex: { module: mod, entryPoint: 'vsBlur' },
       fragment: { module: mod, entryPoint: 'fsBlur', targets: [{ format: 'r8unorm' }] },
       primitive: { topology: 'triangle-list', cullMode: 'none' },
-    }
+    })
   }, (pipeline) => { blurPipe = pipeline })
 
   requestPipeline('munari:silhouette-comp', () => {
     const mod = device.createShaderModule({ label: 'munari-silhouette-comp', code: COMPOSITE_WGSL })
-    return {
+    return createSurfacePipeline(device, DEPTH_TEST_ONLY, true, {
       label: 'munari-silhouette-comp',
       layout: device.createPipelineLayout({
         bindGroupLayouts: [renderer.surfaceBindGroupLayout, renderer.customBindGroupLayout],
@@ -239,8 +240,7 @@ export function createSilhouetteShadow(renderer: GpuRenderer, invalidate: () => 
         targets: [{ format: renderer.format, writeMask: GPU_COLOR_WRITE_ALL, blend: PREMULTIPLIED_BLEND }],
       },
       primitive: { topology: 'triangle-list', cullMode: 'none' },
-      depthStencil: { format: 'depth24plus', depthWriteEnabled: false, depthCompare: 'less-equal' },
-    }
+    })
   }, (pipeline) => { compPipe = pipeline })
 
   const compMaterial: GpuMaterial = {

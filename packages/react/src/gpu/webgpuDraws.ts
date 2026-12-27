@@ -51,6 +51,23 @@ export type DrawList = readonly GpuDrawItem[] & { readonly sections?: ReadonlySe
 export type BindDraw = (item: GpuDrawItem) => DrawBindings | null
 export interface DrawReceipt { readonly item: GpuDrawItem; readonly receipt: GpuPassReceipt }
 
+/** `bindDraw` run once a draw, since each run records which textures the draw samples. `prepared` holds the draws bound already. */
+export function bindOnce(bindDraw: BindDraw, prepared?: ReadonlyMap<GpuDrawItem, DrawBindings>): BindDraw {
+  const bindings = new Map<GpuDrawItem, DrawBindings | null>(prepared)
+  return (item) => {
+    const known = bindings.get(item)
+    if (known !== undefined) return known
+    const draw = bindDraw(item)
+    bindings.set(item, draw)
+    return draw
+  }
+}
+
+/** Whether a draw showed a card that can turn or bend. */
+export function showsTurnableCard({ item }: DrawReceipt): boolean {
+  return item.colorWrite && (item.canTurn === true || item.material.deformsVertices === true)
+}
+
 export function admitDraws(items: DrawList, hasBackdrop: boolean, bindDraw: BindDraw, now: number) {
   const bindings = new Map<GpuDrawItem, DrawBindings>()
   const withheld = new Set<GpuDrawItem>()
@@ -136,9 +153,8 @@ export function encodeDrawItem(
   dynamicOffset: number,
   backdropBindGroup: GPUBindGroup | null,
   bindDraw: BindDraw,
-  prepared?: DrawBindings,
 ): GpuPassReceipt | null {
-  const bindings = prepared ?? bindDraw(item)
+  const bindings = bindDraw(item)
   if (!bindings) return null
   const { pipe, bg, extras } = bindings
   pass.setPipeline(pipe)
