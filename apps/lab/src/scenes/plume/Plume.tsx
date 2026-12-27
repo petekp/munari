@@ -327,8 +327,9 @@ export function PlumeApp() {
 
   // The whole stage is the writing surface: a press on empty paper writes
   // into the field instead of moving focus to the page. The tuning panel is
-  // not paper.
-  const focusField = useCallback((event: React.PointerEvent<HTMLElement>) => {
+  // not paper. A finger writes at the click, so a swipe opens no keyboard.
+  const fingerPressed = useRef(false)
+  const focusField = useCallback((event: React.MouseEvent<HTMLElement>) => {
     const pressedChrome = event.target instanceof Element && event.target.closest(CHROME_SELECTOR) !== null
     if (pressedChrome || !field.current) return
     event.preventDefault()
@@ -373,7 +374,8 @@ export function PlumeApp() {
       style={pageStyle}
       data-degraded={!supported || undefined}
       data-afterglow={effects.afterglow || undefined}
-      onPointerDown={focusField}
+      onPointerDown={(event) => { fingerPressed.current = event.pointerType === 'touch'; if (!fingerPressed.current) focusField(event) }}
+      onClick={(event) => { if (fingerPressed.current) focusField(event) }}
     >
       <section className="plume-work" aria-label="evaporating writing surface">
         <div ref={sheet} className="plume-sheet" data-keyboard-focus={keyboardFocus || undefined}>
