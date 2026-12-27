@@ -128,7 +128,7 @@ async function checkResize(browser, helper, baseUrl, { engine, dpr }) {
 export const trackingCases = [
   ...['native', 'snapdom'].flatMap((engine) => [1, 2].flatMap((dpr) => [
     { label: `idle ${engine} @${dpr}x`, dpr, run: (browser, baseUrl) => checkIdle(browser, baseUrl, { engine, dpr }) },
-    { label: `resize ${engine} @${dpr}x`, dpr, run: (browser, baseUrl, helper) => checkResize(browser, helper, baseUrl, { engine, dpr }) },
+    { label: `resize ${engine} @${dpr}x`, dpr, comparison: 'form', run: (browser, baseUrl, helper) => checkResize(browser, helper, baseUrl, { engine, dpr }) },
   ])),
   ...firstCopyCases,
   ...turnedDownCases,
@@ -143,8 +143,8 @@ export async function runTrackingCases(browserAt, baseUrl, cases = trackingCases
   const helper = await scoringBrowser.newPage()
   try {
     const outcomes = []
-    for (const { label, dpr = 1, run } of cases) {
-      const browser = await browserAt(dpr)
+    for (const { label, dpr = 1, comparison, run } of cases) {
+      const browser = await browserAt(dpr, comparison)
       const outcome = await run(browser, baseUrl, helper).then((result) => ({ label, result, failure: null }), (error) => ({ label, result: null, failure: error instanceof Error ? error.message : String(error) }))
       outcomes.push(outcome)
     }

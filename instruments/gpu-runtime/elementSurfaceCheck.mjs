@@ -136,14 +136,14 @@ export async function checkElementSurface(browserAt, baseUrl) {
     }
   }
   for (const dpr of [1, 2]) {
-    const browser = await browserAt(dpr)
+    const browser = await browserAt(dpr, 'form')
     const helper = await browser.newPage()
     try {
       for (const engine of ['native', 'snapdom']) {
         await run(`${engine}@${dpr}x`, () => checkPlaced(browser, helper, baseUrl, { engine, dpr }))
         await run(`${engine}@${dpr}x shift fault`, () => checkShiftFault(browser, helper, baseUrl, engine, dpr))
         await run(`${engine}@${dpr}x, box a quarter pixel down`, () => checkPlaced(browser, helper, baseUrl, { engine, dpr, offsets: `&top=${0.25 / dpr}` }))
-        if (dpr === 1) await run(`${engine} scroller refusal`, () => checkScrollRefusal(browser, baseUrl, engine))
+        if (dpr === 1) await run(`${engine} scroller refusal`, async () => checkScrollRefusal(await browserAt(dpr), baseUrl, engine))
       }
     } finally {
       await helper.close()

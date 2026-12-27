@@ -295,7 +295,7 @@ async function checkRootFramePending(browser, baseUrl) {
 export async function checkCaptureFidelity(browserAt, baseUrl) {
   const placement = {}
   for (const dpr of [1, 2]) {
-    const browser = await browserAt(dpr)
+    const browser = await browserAt(dpr, 'form')
     const helper = await browser.newPage()
     try {
       for (const engine of ['native', 'snapdom']) {

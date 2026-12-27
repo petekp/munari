@@ -40,6 +40,7 @@ export function makeCrossingTestEngine(
     ...realGpuEngine,
     createGpuSurfaceTexture: () => ({
       sampler: asGpu<GPUSampler>({}),
+      pageSampler() { return this.sampler },
       syncUpload(_src: DomTextureSource, gen: number, read: number, readAt: number | null) {
         texSpy?.onUpload(gen, read, readAt)
       },

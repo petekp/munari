@@ -91,10 +91,15 @@ function canvasViewportReads(viewport: ViewportState, onPositionRead: () => void
   }
 }
 
+function atPageSize(rect: DOMRect | null, [width, height]: readonly [number, number]) {
+  return rect?.width === width && rect.height === height
+}
+
 function updateSurfacePose<TUniforms>(
-  tick: SurfaceTick<TUniforms>, geo: GpuGeometry, mat: GpuMaterial, crossing: CrossingState,
+  tick: SurfaceTick<TUniforms>, geo: GpuGeometry, slot: SurfaceMaterialPresentation, crossing: CrossingState,
 ) {
   const { frame, preReadRect, source, surface } = tick
+  const mat = slot.material
   const { dtMs, elapsedMs, viewport } = frame
   const { placement, placeEl, size, pixelSnap, onFrame } = surface.props
   const elementRect = preReadRect === undefined ? placeEl?.getBoundingClientRect() ?? null : preReadRect
@@ -159,16 +164,13 @@ function updateSurfacePose<TUniforms>(
     setCustomUniforms: (data) => mat.writeCustomUniforms(data),
   })
   surface.setFrameClaim(keepGoing === true)
-  // A match-dom pose at the page placement is where the page painted the
-  // element, and the page paints on the device grid, so that pose lands
-  // there whether or not the author set it. An authored pose that returned
-  // to the placement and went unsnapped drew gpu-studio's card half a pixel
-  // off at a y = 199.5 slot: 23,592 px against the page at DPR 1
-  // (gate:handoff-fidelity, 2026-12-05). pixelSnap decides for every other
-  // flat pose.
+  // Page placement always snaps, including an authored return to the
+  // same pose. Other flat poses follow pixelSnap (decisions.md #22).
   const pose = authored ?? initial
   const showsPagePlacement = matchesDom && coincidesWith(pose, basePose)
-  return { pose: applyStorePixelSnap(pose, pixelSnap || showsPagePlacement, size, content, viewport, source), pageRect }
+  const pageCopy = showsPagePlacement && keepGoing !== true && slot.shown.kind === 'unlit' && !geo.deformed
+    && atPageSize(pageRect, size)
+  return { pose: applyStorePixelSnap(pose, pixelSnap || showsPagePlacement, size, content, viewport, source), pageRect, pageCopy }
 }
 
 // Read after the scene's `onFrame`, the only place it sets an extra attribute. A ready material of the current selection
@@ -237,7 +239,7 @@ function appendSurfaceDraw<T>(
   const mat = materialSlot.material
   const crossing = surface.crossing
   const ready = readinessSettled(surface.readiness)
-  const { pose: poseToDraw, pageRect: placedRect } = updateSurfacePose(tick, geo, mat, crossing)
+  const { pose: poseToDraw, pageRect: placedRect, pageCopy } = updateSurfacePose(tick, geo, materialSlot, crossing)
   const wasRemoved = surface.gpu.geo === null
   if (wasRemoved) return false
   fillNormals(surface, geo, mat, frame)
@@ -265,7 +267,7 @@ function appendSurfaceDraw<T>(
     geometry: geo,
     material: planeMaterial(surface, mat, planeDrawsPad, poseToDraw.z),
     view,
-    sampler: tex.sampler,
+    sampler: pageCopy ? tex.pageSampler(poseToDraw, size, viewport, surfaceShare) : tex.sampler,
     modelWorld: worldMat,
     mvp,
     size,

@@ -48,6 +48,10 @@ Content with no faithful copy is refused with a code on `CaptureStatus.code` (#1
 
 The plane is the element's footprint: its border box rounded out to whole device pixels. The page paints a partly covered edge into the whole pixel, so a plane cut at the box loses that row. `ctx.size`, `useElementCapture`'s `frame.width` and `frame.height`, and `getBounds()` give the footprint too. The pixel snap (#22) lands the copy's store on the device grid, not the box, so the box keeps its sub-pixel phase.
 
+At rest, the default unlit plane samples a texel directly when both edges of the uploaded region line up one to one with device pixels. The check uses the final snapped pose and the origin of that upload. Scaling, turning, deformation and motion away from page placement keep linear filtering.
+
+The Linux SwiftShader form comparisons in `gate:gpu` use CPU page rasterization and disable subpixel font positioning. Chrome 159 otherwise produced different text edges on the page and in capture. These comparisons still require identical pixels. Hardware runs retain normal font positioning and rasterization.
+
 An element the canvas cannot draw in place is refused, and nothing is drawn:
 
 - `placement-scroll`: a scroll container, or a fixed or sticky box, moves one of them and not the other.

@@ -56,16 +56,22 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
 
 const browsers = new Map()
 
-async function browserAt(dpr) {
-  if (!browsers.has(dpr)) {
+async function browserAt(dpr, comparison) {
+  // Linux SwiftShader rasterizes the page and readable canvas differently.
+  // Keep the software reference separate from the ordinary rendering checks.
+  const softwareForm = comparison === 'form' && process.platform === 'linux' && CAPTURE_CHROME_ARGS.includes('--use-vulkan=swiftshader')
+  const key = softwareForm ? `form@${dpr}` : dpr
+  if (!browsers.has(key)) {
+    const args = [...CAPTURE_CHROME_ARGS, '--ignore-gpu-blocklist']
+    if (softwareForm) args.push('--disable-gpu-rasterization', '--disable-font-subpixel-positioning')
     const browser = await launchPixelChrome(dpr, {
       executablePath: chromePath,
       headless: true,
-      args: [...CAPTURE_CHROME_ARGS, '--ignore-gpu-blocklist'],
+      args,
     })
-    browsers.set(dpr, browser)
+    browsers.set(key, browser)
   }
-  return browsers.get(dpr)
+  return browsers.get(key)
 }
 
 async function closeBrowsers() {

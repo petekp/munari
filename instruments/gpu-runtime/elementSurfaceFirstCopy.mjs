@@ -117,5 +117,5 @@ async function checkFirstCopy(browser, helper, baseUrl, { engine, dpr }) {
 }
 
 export const firstCopyCases = ['native', 'snapdom'].flatMap((engine) => [1, 2].map((dpr) => (
-  { label: `first-copy ${engine} @${dpr}x`, dpr, run: (browser, baseUrl, helper) => checkFirstCopy(browser, helper, baseUrl, { engine, dpr }) }
+  { label: `first-copy ${engine} @${dpr}x`, dpr, comparison: 'form', run: (browser, baseUrl, helper) => checkFirstCopy(browser, helper, baseUrl, { engine, dpr }) }
 )))

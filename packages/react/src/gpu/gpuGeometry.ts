@@ -24,6 +24,7 @@ import {
 } from '../primitives/surface/surfaceLight'
 import { FRAME_UNIFORM_BYTES, FRAME_UNIFORMS_WGSL } from './surfaceDrawState'
 import { SURFACE_RADIUS_MASK_WGSL } from './surfaceRadiusWgsl'
+import type { SurfacePose } from './surfaceDom'
 import type { CanvasViewport } from '../primitives/surface/canvasViewport'
 import type { SurfaceContentBox } from '../primitives/surface/surfaceContentBoxes'
 import { GPU_TEXTURE_USAGE_COPY_DST, GPU_TEXTURE_USAGE_RENDER_ATTACHMENT, GPU_TEXTURE_USAGE_TEXTURE_BINDING } from './gpuConstants'
@@ -264,7 +265,20 @@ fn fsMain(@location(0) uv: vec2f) -> @location(0) vec4f {
 }
 `
 
+// At a flat page placement, one CSS pixel projects to dpr device pixels.
+// Check the uploaded region, including its offset in the store. A resize
+// can leave the previous region on screen until the next upload (#124).
+function matchesGrid(center: number, span: number, origin: number, share: number, texels: number): boolean {
+  const start = center - span / 2 - origin * texels
+  const end = start + span - share * texels
+  const pixel = Math.round(start)
+  // Allow only arithmetic roundoff in the two projected edges.
+  const error = 16 * Number.EPSILON * Math.max(1, Math.abs(center), texels)
+  return Math.abs(start - pixel) <= error && Math.abs(end - pixel) <= error
+}
+
 export interface GpuSurfaceTexture {
+  readonly pageSampler: (pose: SurfacePose, size: readonly [number, number], viewport: CanvasViewport, share: readonly [number, number]) => GPUSampler
   readonly sampler: GPUSampler
   readonly view: (format: 'rgba8unorm-srgb' | 'rgba8unorm') => GPUTextureView | null
   readonly syncUpload: (
@@ -313,6 +327,7 @@ export function createGpuSurfaceTexture(renderer: GpuRenderer): GpuSurfaceTextur
   let footprint: readonly [number, number] = [1, 1]
   let uploadedSize: readonly [number, number] = [1, 1]
   let origin: readonly [number, number] = [0, 0]
+  let nearest: GPUSampler | undefined
   let padded = false
   let content: SurfaceContentBox | null = null
 
@@ -336,6 +351,19 @@ export function createGpuSurfaceTexture(renderer: GpuRenderer): GpuSurfaceTextur
 
   return {
     sampler,
+    pageSampler(pose, size, { width, height, dpr }, share) {
+      const flat = !pose.z && !pose.rx && !pose.ry && !pose.rz
+      const w = width * dpr, h = height * dpr
+      const unscaled = Number.isInteger(w) && Number.isInteger(h) && Math.max(w, h) <= renderer.maxTextureDimension2D
+      if (!flat || !unscaled) return sampler
+      const x = (width / 2 + pose.x) * dpr
+      const y = (height / 2 - pose.y) * dpr
+      const aligned = matchesGrid(x, size[0] * (pose.sx ?? 1) * dpr, origin[0], share[0], uploadedSize[0])
+        && matchesGrid(y, size[1] * (pose.sy ?? 1) * dpr, origin[1], share[1], uploadedSize[1])
+      if (!aligned) return sampler
+      nearest ??= device.createSampler()
+      return nearest
+    },
     view: (fmt) => (fmt === 'rgba8unorm' ? rawView : srgbView),
     syncUpload(source, generation, read, shownReadAt, mips, box = null) {
       const w = source.canvas.width
