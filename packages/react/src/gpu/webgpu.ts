@@ -24,7 +24,7 @@ import {
 import { createFrameRing, writeFrameUniforms } from './frameUniforms'
 import { passDepth } from './surfacePipelineDepth'
 import type { GpuDrawItem, GpuPassReceipt } from './gpuDrawTypes'
-import { GPU_SHADER_STAGE_FRAGMENT, GPU_SHADER_STAGE_VERTEX, GPU_TEXTURE_USAGE_COPY_SRC, GPU_TEXTURE_USAGE_RENDER_ATTACHMENT, GPU_TEXTURE_USAGE_TEXTURE_BINDING } from './gpuConstants'
+import { GPU_SHADER_STAGE_FRAGMENT, GPU_SHADER_STAGE_VERTEX, GPU_TEXTURE_USAGE_RENDER_ATTACHMENT, GPU_TEXTURE_USAGE_TEXTURE_BINDING } from './gpuConstants'
 
 export {
   DEFAULT_UNLIT_SURFACE_WGSL,
@@ -145,7 +145,7 @@ export async function createGpuRenderer(
     device,
     format,
     alphaMode: 'premultiplied',
-    usage: GPU_TEXTURE_USAGE_RENDER_ATTACHMENT | GPU_TEXTURE_USAGE_COPY_SRC,
+    usage: GPU_TEXTURE_USAGE_RENDER_ATTACHMENT | GPU_TEXTURE_USAGE_TEXTURE_BINDING,
   })
 
   const vis = GPU_SHADER_STAGE_VERTEX | GPU_SHADER_STAGE_FRAGMENT

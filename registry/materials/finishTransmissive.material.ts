@@ -48,6 +48,24 @@ const spectralWeight = tgpu.fn([d.f32], d.vec3f)((f) => {
   )
 })
 
+// Enough taps for one fixed pattern. 8 had to turn from pixel to pixel to hide the gaps between them, which drew dots
+// (decisions.md #80).
+const FROST_TAPS = 16
+// The taps read the level whose texels are this share of the blur wide. With it the pattern of the taps does not show at
+// roughness 0.15 to 0.5, at 1x and 2x (by eye, 2026-12-27).
+const FROST_LEVEL_SHARE = 0.35
+
+/**
+ * How far the taps reach, so that they and the level they read blur by `blurPx` together. A disc of radius r has the
+ * variance r²/4 on each axis. A level has 0.4167 · 4^lod − 0.25 device px²: 0.75 of its texel² from each pass down to
+ * it, and 1/6 from reading between its texels.
+ */
+const frostReachPx = tgpu.fn([d.f32, d.f32], d.f32)((blurPx, lod) => {
+  'use gpu'
+  const levelVariance = 0.4167 * std.exp2(2.0 * lod) - 0.25
+  return std.sqrt(std.max(blurPx * blurPx - 4.0 * levelVariance, d.f32(0.0)))
+})
+
 const vertex = tgpu.vertexFn({
   in: { position: d.location(0, d.vec3f), uv: d.location(1, d.vec2f), normal: d.location(15, d.vec4f) },
   out: { pos: d.builtin.position, uv: d.vec2f, worldPos: d.vec3f, normal: d.vec4f },
@@ -131,7 +149,9 @@ const fragment = tgpu.fragmentFn({
   const straightPath = incident.mul(thickness / std.max(-std.dot(incident, worldOut), d.f32(0.2)))
   const halfSpread = (ior - 1.0) * 0.025 * dispersion
   const blur = rawRough * rawRough * thickness * 4.0
-  const lod = std.clamp(std.log2(std.max(blur * frame.camera.y * 0.45, d.f32(1.0))), d.f32(0.0), d.f32(4.5)) * 0.65
+  const dpr = frame.camera.y
+  const lod = std.clamp(std.log2(std.max(blur * dpr * FROST_LEVEL_SHARE, d.f32(1.0))), d.f32(0.0), d.f32(4.5))
+  const reachOfTaps = frostReachPx(blur * dpr, lod) / dpr
 
   let transLight = d.vec3f(0.0)
   let transCov = d.f32(0.0)
@@ -147,26 +167,21 @@ const fragment = tgpu.fragmentFn({
     transLight = s.rgb.mul(s.a)
     transCov = s.a
   } else {
-    const turn = std.fract(std.fract(std.dot(input.pos.xy, d.vec2f(0.06711056, 0.00583715))) * 52.9829189) * d.f32(Math.PI * 2)
-    const tc = std.cos(turn)
-    const ts = std.sin(turn)
     let sumCol = d.vec3f(0.0)
     let sumW = d.vec3f(0.0)
     let sumA = d.f32(0.0)
-    for (let i = 0; i < 8; i++) {
+    for (let i = 0; i < FROST_TAPS; i++) {
       const fi = d.f32(i)
-      const f = (fi + 0.5) / 8.0
+      const f = (fi + 0.5) / FROST_TAPS
       const radF = std.sqrt(f)
       const ang = fi * 2.39996323
-      const sx = std.cos(ang) * radF
-      const sy = std.sin(ang) * radF
-      const spiral = d.vec2f(tc * sx - ts * sy, ts * sx + tc * sy)
+      const spiral = d.vec2f(std.cos(ang), std.sin(ang)).mul(radF)
       const tapIor = std.max(ior + halfSpread * ((f - 0.5) * 2.0), d.f32(1.0001))
       const refr = std.refract(incident, nEdge, 1.0 / tapIor)
       const path = refr.mul(thickness / std.max(-std.dot(refr, worldOut), d.f32(0.2))).sub(straightPath)
       const card = d.vec2f(std.dot(path, worldRight), -std.dot(path, worldUp))
       const reach = std.max(thickness * 3.0, d.f32(1e-3))
-      const off = card.mul(std.min(d.f32(1.0), reach / std.max(std.length(card), d.f32(1e-4)))).add(spiral.mul(blur))
+      const off = card.mul(std.min(d.f32(1.0), reach / std.max(std.length(card), d.f32(1e-4)))).add(spiral.mul(reachOfTaps))
       const px = d.vec2f(cdy.y * off.x - cdy.x * off.y, cdx.x * off.y - cdx.y * off.x).div(safeDet)
       const s = sampleBackdropLinearLod(screenUv.add(udx.mul(px.x).add(udy.mul(px.y))), lod)
       const pmLin = s.rgb.mul(s.a)
@@ -176,7 +191,7 @@ const fragment = tgpu.fragmentFn({
       sumA += s.a
     }
     transLight = sumCol.div(std.max(sumW, d.vec3f(1e-4)))
-    transCov = sumA / 8.0
+    transCov = sumA / FROST_TAPS
   }
 
   const centerRefr = std.refract(incident, nEdge, 1.0 / ior)

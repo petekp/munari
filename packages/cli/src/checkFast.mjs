@@ -6,6 +6,9 @@ import { existsSync, readFileSync } from 'node:fs'
 import path from 'node:path'
 
 const ABI_TAG = 'v2.2'
+
+/** The version `munari compile` writes. packages/react/src/gpu/manifestShape.ts says when it rises, and refuses any other. */
+export const MANIFEST_VERSION = 4
 let cachedBaseAbi = null
 let cachedFinishAbi = null
 

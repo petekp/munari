@@ -2,6 +2,7 @@ import { existsSync, symlinkSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { SurfaceFrameUniforms } from '@petepetrash/munari-cli/author'
+import { MANIFEST_VERSION } from '../../packages/react/src/gpu/manifestShape'
 import { FRAME_UNIFORM_BYTES } from '../../packages/react/src/gpu/surfaceDrawState'
 import { makeTempWorkspace, REGISTRY_DIR, ROOT, runCli } from './materialsCliWorkspace'
 
@@ -29,7 +30,7 @@ describe('munari info', { timeout: 15_000 }, () => {
         tools: { name: string; runtime: string }[]
       }
     } = JSON.parse(infoRes.stdout)
-    expect(info.manifestVersion).toBe(3)
+    expect(info.manifestVersion).toBe(MANIFEST_VERSION)
     expect(info.compilerAbi).toMatch(/^v2\.2-[0-9a-f]{16}$/)
     expect(info.frameUniforms.byteSize).toBe(FRAME_UNIFORM_BYTES)
     expect(info.bindGroups.group0).toContain(`${FRAME_UNIFORM_BYTES}B dynamic`)

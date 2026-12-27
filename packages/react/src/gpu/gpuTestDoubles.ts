@@ -198,7 +198,7 @@ export function stubRenderer(options: StubRendererOptions = {}) {
 
 export function makeTestManifest(name: string, needsBackdrop = false): MaterialManifest<{ readonly v: number }> {
   return {
-    version: 3,
+    version: 4,
     name,
     wgsl: `@group(0) @binding(0) var<uniform> f: vec4f; // ${name}`,
     sampleViewFormat: 'rgba8unorm',

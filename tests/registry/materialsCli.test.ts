@@ -265,7 +265,7 @@ export default defineGpuMaterial({ name: 'stacked-card', shades: [tint, boost] }
     expect(compileRes.stderr).toBe('')
     expect(compileRes.status).toBe(0)
     const genText = readFileSync(genPath, 'utf8')
-    expect(genText).toContain('version: 3')
+    expect(genText).toContain('version: 4')
     expect(genText).toContain('// munari-body-sha256:')
     expect(genText).toContain('sourceHash:')
     expect(genText).toContain('encodeSurfaceOutput')
@@ -282,7 +282,7 @@ export default defineGpuMaterial({ name: 'stacked-card', shades: [tint, boost] }
     expect(runCli(dir, ['compile', stackedPath]).status).toBe(0)
     const genText = readFileSync(genPath, 'utf8')
 
-    writeFileSync(genPath, genText.replace('version: 3', 'version: 3 // edit'), 'utf8')
+    writeFileSync(genPath, genText.replace('version: 4', 'version: 4 // edit'), 'utf8')
     expect(runCli(dir, ['check', stackedPath]).status).toBe(1)
 
     writeFileSync(genPath, genText, 'utf8')

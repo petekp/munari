@@ -21,7 +21,7 @@
 // Ownership: webgpu.ts loads this module and encodes the passes it returns;
 // surfacePipelineDepth.ts builds the pipelines.
 
-import { GPU_SHADER_STAGE_FRAGMENT, GPU_TEXTURE_USAGE_COPY_SRC, GPU_TEXTURE_USAGE_RENDER_ATTACHMENT, GPU_TEXTURE_USAGE_TEXTURE_BINDING, GPU_TEXTURE_USAGE_TRANSIENT_ATTACHMENT } from './gpuConstants'
+import { GPU_SHADER_STAGE_FRAGMENT, GPU_TEXTURE_USAGE_RENDER_ATTACHMENT, GPU_TEXTURE_USAGE_TEXTURE_BINDING, GPU_TEXTURE_USAGE_TRANSIENT_ATTACHMENT } from './gpuConstants'
 import type { GpuDrawItem } from './gpuDrawTypes'
 import type { Mat4 } from './math'
 import { canvasPipelinesOf, createSolidVersion, passDepth, SOLID_SAMPLES } from './surfacePipelineDepth'
@@ -139,7 +139,7 @@ function createTargets(device: GPUDevice, format: GPUTextureFormat, width: numbe
   const color = texture(format, withinPass, SOLID_SAMPLES)
   const depth = texture('depth24plus', withinPass, SOLID_SAMPLES)
   const createScene = (layout: GPUBindGroupLayout) => {
-    const resolved = texture(format, GPU_TEXTURE_USAGE_RENDER_ATTACHMENT | GPU_TEXTURE_USAGE_TEXTURE_BINDING | GPU_TEXTURE_USAGE_COPY_SRC)
+    const resolved = texture(format, GPU_TEXTURE_USAGE_RENDER_ATTACHMENT | GPU_TEXTURE_USAGE_TEXTURE_BINDING)
     const view = resolved.createView()
     return { texture: resolved, view, group: device.createBindGroup({ layout, entries: [{ binding: 0, resource: view }] }) }
   }

@@ -26,10 +26,12 @@ export interface ManifestStaticTexture {
   readonly load: () => Promise<ManifestStaticTextureData> | ManifestStaticTextureData
 }
 
-// Raised when the runtime fills the frame another way than a compiled shader
-// reads it. 3: the camera stands apart from the canvas's center (decisions.md
-// #151), so a shader that takes it to be there reflects from the wrong place.
-export const MANIFEST_VERSION = 3
+// Raised when the runtime fills the frame, or the backdrop, another way than a
+// compiled shader reads it. 3: the camera stands apart from the canvas's center
+// (decisions.md #151), so a shader that takes it to be there reflects from the
+// wrong place. 4: the backdrop holds linear light (decisions.md #80), so a
+// shader that decodes it from sRGB draws glass too dark.
+export const MANIFEST_VERSION = 4
 
 export interface ManifestAttribute {
   readonly name: string

@@ -48,7 +48,7 @@ describe('dynamicTextures', () => {
     const stub = stubRenderer()
     let currentView: GPUTextureView | null = null
     const manifest: MaterialManifest<{ readonly v: number }> = {
-      version: 3,
+      version: 4,
       name: 'dyn-test',
       wgsl: '@group(0) @binding(0) var<uniform> f: vec4f;',
       sampleViewFormat: 'rgba8unorm',

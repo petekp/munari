@@ -13,7 +13,7 @@ import path from 'node:path'
 import { pathToFileURL } from 'node:url'
 import tgpu from 'typegpu'
 import * as d from 'typegpu/data'
-import { computeMaterialSourceHash, formatManifestFile, resolveManifestImport, unmappedSurfaceReadFailure } from './checkFast.mjs'
+import { MANIFEST_VERSION, computeMaterialSourceHash, formatManifestFile, resolveManifestImport, unmappedSurfaceReadFailure } from './checkFast.mjs'
 
 const VERTEX_ATTR_SPECS = {
   f32: { format: 'float32', stride: 4, makeLayout: () => tgpu.vertexLayout((n) => d.arrayOf(d.f32, n)) },
@@ -420,7 +420,7 @@ export async function generateMaterialSource(absPath, options = {}) {
 ${helperPrefix}export type ${aliasName} = ${valuesTypeDef}
 
 export const ${camelName(def.name)}Manifest: MaterialManifest<${valuesTypeRef}> = {
-  version: 3,
+  version: ${MANIFEST_VERSION},
   sourceHash: ${JSON.stringify(sourceHash)},
   name: ${JSON.stringify(def.name)},
   wgsl: ${JSON.stringify(wgsl)},

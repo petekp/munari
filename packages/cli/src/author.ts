@@ -166,32 +166,33 @@ export const sampleSurfaceLinear = tgpu.fn([d.vec2f], d.vec4f)((uv) => {
   return d.vec4f(srgbEotf(straight), pm.a)
 })
 
-/** Sample the `@group(2)` canvas backdrop snapshot at screen UV `(0..1, 0..1)` and explicit mip `lod`. */
-export const sampleBackdropLod = tgpu.fn([d.vec2f, d.f32], d.vec4f)((screenUv, lod) => {
+/** Sample the `@group(2)` canvas backdrop at screen UV `(0..1, 0..1)` and explicit mip `lod` as straight linear RGB + alpha. */
+export const sampleBackdropLinearLod = tgpu.fn([d.vec2f, d.f32], d.vec4f)((screenUv, lod) => {
   'use gpu'
-  return std.textureSampleLevel(
+  // The copy holds premultiplied linear light (backdropBlur.ts).
+  const pm = std.textureSampleLevel(
     backdropLayout.$.tex,
     backdropLayout.$.samp,
     std.clamp(screenUv, d.vec2f(0.0), d.vec2f(1.0)),
     lod,
   )
+  return d.vec4f(std.select(d.vec3f(0.0), pm.rgb.div(std.max(pm.a, 1e-4)), pm.a > 0.002), pm.a)
 })
 
-/** Sample `@group(2)` backdrop at explicit mip `lod` and decode premultiplied sRGB to linear RGB + alpha. */
-export const sampleBackdropLinearLod = tgpu.fn([d.vec2f, d.f32], d.vec4f)((screenUv, lod) => {
+/** Sample the `@group(2)` canvas backdrop at screen UV `(0..1, 0..1)` and explicit mip `lod` as premultiplied sRGB. */
+export const sampleBackdropLod = tgpu.fn([d.vec2f, d.f32], d.vec4f)((screenUv, lod) => {
   'use gpu'
-  const pm = sampleBackdropLod(screenUv, lod)
-  const straight = std.select(d.vec3f(0.0), pm.rgb.div(std.max(pm.a, 1e-4)), pm.a > 0.002)
-  return d.vec4f(srgbEotf(straight), pm.a)
+  const c = sampleBackdropLinearLod(screenUv, lod)
+  return d.vec4f(srgbOetf(c.rgb).mul(c.a), c.a)
 })
 
-/** Sample the `@group(2)` canvas backdrop snapshot at screen UV `(0..1, 0..1)`. */
+/** Sample the `@group(2)` canvas backdrop at screen UV `(0..1, 0..1)` as premultiplied sRGB. */
 export const sampleBackdrop = tgpu.fn([d.vec2f], d.vec4f)((screenUv) => {
   'use gpu'
   return sampleBackdropLod(screenUv, 0.0)
 })
 
-/** Sample `@group(2)` canvas backdrop and decode premultiplied sRGB into straight linear RGB + alpha. */
+/** Sample the `@group(2)` canvas backdrop at screen UV `(0..1, 0..1)` as straight linear RGB + alpha. */
 export const sampleBackdropLinear = tgpu.fn([d.vec2f], d.vec4f)((screenUv) => {
   'use gpu'
   return sampleBackdropLinearLod(screenUv, 0.0)

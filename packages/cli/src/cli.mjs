@@ -11,7 +11,7 @@ import { spawnSync } from 'node:child_process'
 import { copyFileSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { checkMaterialFileFast, getCompilerAbi, rewriteManifestImport } from './checkFast.mjs'
+import { MANIFEST_VERSION, checkMaterialFileFast, getCompilerAbi, rewriteManifestImport } from './checkFast.mjs'
 
 const DEFAULT_CONFIG = {
   materialsDir: 'src/materials',
@@ -313,7 +313,7 @@ async function runInfo(args) {
   const skillCandidate = path.resolve(import.meta.dirname, '..', 'SKILL.md')
   const info = {
     cliVersion: pkg.version,
-    manifestVersion: 3,
+    manifestVersion: MANIFEST_VERSION,
     compilerAbi: getCompilerAbi(),
     skillPath: existsSync(skillCandidate) ? skillCandidate : null,
     config: cfg,

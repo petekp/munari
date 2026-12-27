@@ -1,16 +1,22 @@
 // Lazy multi-level 5-tap Kawase downsample backdrop blur — imported dynamically
 // only when a `needsBackdrop: true` Surface compiles so opaque pages ship zero blur code.
 //
-// The law: canvas backdrop pixels live in premultiplied sRGB (`decisions.md #5`, `#80`),
-// so each downsample pass reads mip `i - 1` via 5 taps clamped strictly to the
-// copied crop UV subrect, decodes EOTF before weighted averaging, then re-encodes OETF
-// and premultiplies. Level views and bind groups rebuild only on resize.
+// The law: the copy holds premultiplied linear light in an sRGB texture, so the
+// GPU's own filtering averages light (`decisions.md #80`). The canvas holds
+// premultiplied sRGB (`decisions.md #5`), so a pass converts it into the first
+// level: a texture view alone would decode the color with its alpha still in it.
+// While the copy held sRGB, every read between two texels averaged encoded
+// values, and text behind Frosted glass came out too dark and too wide
+// (2026-12-27, roughness 0.5: 9.2 of 255 levels from a picture of 1,024 taps, and
+// 5.7 with light in the copy). Each further level reads the one above through 5
+// taps clamped to the copied crop. Level views and bind groups rebuild only on
+// resize.
 //
 // Ownership: `@petepetrash/munari/gpu`.
 
 import { SURFACE_WGSL_COMMON } from './gpuGeometry'
 import type { GpuDrawItem } from './gpuDrawTypes'
-import { GPU_BUFFER_USAGE_COPY_DST, GPU_BUFFER_USAGE_UNIFORM, GPU_SHADER_STAGE_FRAGMENT, GPU_TEXTURE_USAGE_COPY_DST, GPU_TEXTURE_USAGE_RENDER_ATTACHMENT, GPU_TEXTURE_USAGE_TEXTURE_BINDING } from './gpuConstants'
+import { GPU_BUFFER_USAGE_COPY_DST, GPU_BUFFER_USAGE_UNIFORM, GPU_SHADER_STAGE_FRAGMENT, GPU_TEXTURE_USAGE_RENDER_ATTACHMENT, GPU_TEXTURE_USAGE_TEXTURE_BINDING } from './gpuConstants'
 
 // Covers mip LODs 0..5 (up to ~32 CSS px radius at DPR 2) matching finishTransmissive clamp(lod, 0, 4.5).
 const MAX_BACKDROP_MIPS = 6
@@ -37,25 +43,26 @@ fn vsMain(@builtin(vertex_index) vid: u32) -> VsOut {
 @group(0) @binding(1) var tex: texture_2d<f32>;
 @group(0) @binding(2) var<uniform> cropUv: vec4f;
 
-fn samplePmLin(uv: vec2f) -> vec4f {
-  let clamped = clamp(uv, cropUv.xy, cropUv.zw);
-  let pm = textureSampleLevel(tex, samp, clamped, 0.0);
+@fragment
+fn fsCopy(@builtin(position) pos: vec4f) -> @location(0) vec4f {
+  let pm = textureLoad(tex, vec2i(pos.xy), 0);
   let straight = select(vec3f(0.0), pm.rgb / max(pm.a, 1e-4), pm.a > 0.002);
   return vec4f(srgbEotf(straight) * pm.a, pm.a);
+}
+
+fn sampleCrop(uv: vec2f) -> vec4f {
+  return textureSampleLevel(tex, samp, clamp(uv, cropUv.xy, cropUv.zw), 0.0);
 }
 
 @fragment
 fn fsMain(@location(0) uv: vec2f) -> @location(0) vec4f {
   let stepUv = vec2f(1.0) / max(vec2f(textureDimensions(tex)), vec2f(1.0));
-  let c = samplePmLin(uv) * 0.5;
-  let nw = samplePmLin(uv + vec2f(-stepUv.x, -stepUv.y)) * 0.125;
-  let ne = samplePmLin(uv + vec2f(stepUv.x, -stepUv.y)) * 0.125;
-  let sw = samplePmLin(uv + vec2f(-stepUv.x, stepUv.y)) * 0.125;
-  let se = samplePmLin(uv + vec2f(stepUv.x, stepUv.y)) * 0.125;
-  let sum = c + nw + ne + sw + se;
-  let straight = select(vec3f(0.0), sum.rgb / max(sum.a, 1e-4), sum.a > 0.002);
-  let encoded = srgbOetf(clamp(straight, vec3f(0.0), vec3f(1.0)));
-  return vec4f(encoded * sum.a, sum.a);
+  let c = sampleCrop(uv) * 0.5;
+  let nw = sampleCrop(uv + vec2f(-stepUv.x, -stepUv.y)) * 0.125;
+  let ne = sampleCrop(uv + vec2f(stepUv.x, -stepUv.y)) * 0.125;
+  let sw = sampleCrop(uv + vec2f(-stepUv.x, stepUv.y)) * 0.125;
+  let se = sampleCrop(uv + vec2f(stepUv.x, stepUv.y)) * 0.125;
+  return c + nw + ne + sw + se;
 }
 `
 
@@ -124,14 +131,15 @@ function computeBackdropCropRect(
 
 interface BlurLevel {
   readonly dstView: GPUTextureView
+  /** Reads the level above. */
   readonly bg: GPUBindGroup
-  readonly level: number
 }
 
 export interface BackdropBlurEngine {
+  /** `source`: what the canvas drew, premultiplied sRGB, readable by a shader. */
   encode(
     encoder: GPUCommandEncoder,
-    sourceTex: GPUTexture,
+    source: GPUTexture,
     width: number,
     height: number,
     items: readonly GpuDrawItem[],
@@ -141,7 +149,7 @@ export interface BackdropBlurEngine {
   dispose(): void
 }
 
-/** Builds the lazy multi-mip backdrop downsample pipeline matching canvas `format`. */
+/** Builds the lazy multi-mip backdrop downsample pipelines for a canvas of `format`. */
 export async function createBackdropBlur(
   device: GPUDevice,
   format: GPUTextureFormat,
@@ -156,13 +164,17 @@ export async function createBackdropBlur(
     ],
   })
   const module = device.createShaderModule({ label: 'munari-backdrop-blur', code: BACKDROP_BLUR_WGSL })
-  const pipeline = await device.createRenderPipelineAsync({
-    label: 'munari-backdrop-blur-pipe',
-    layout: device.createPipelineLayout({ bindGroupLayouts: [levelLayout] }),
-    vertex: { module, entryPoint: 'vsMain' },
-    fragment: { module, entryPoint: 'fsMain', targets: [{ format }] },
-    primitive: { topology: 'triangle-list' },
-  })
+  const copyFormat: GPUTextureFormat = format === 'rgba8unorm' ? 'rgba8unorm-srgb' : 'bgra8unorm-srgb'
+  const layout = device.createPipelineLayout({ bindGroupLayouts: [levelLayout] })
+  const createPass = (entryPoint: 'fsCopy' | 'fsMain') =>
+    device.createRenderPipelineAsync({
+      label: `munari-backdrop-blur-${entryPoint}`,
+      layout,
+      vertex: { module, entryPoint: 'vsMain' },
+      fragment: { module, entryPoint, targets: [{ format: copyFormat }] },
+      primitive: { topology: 'triangle-list' },
+    })
+  const [copyPipeline, downPipeline] = await Promise.all([createPass('fsCopy'), createPass('fsMain')])
   const levelSampler = device.createSampler({
     magFilter: 'linear',
     minFilter: 'linear',
@@ -174,10 +186,20 @@ export async function createBackdropBlur(
     usage: GPU_BUFFER_USAGE_UNIFORM | GPU_BUFFER_USAGE_COPY_DST,
   })
   const cropUvScratch = new Float32Array(4)
+  const readFrom = (view: GPUTextureView) =>
+    device.createBindGroup({
+      layout: levelLayout,
+      entries: [
+        { binding: 0, resource: levelSampler },
+        { binding: 1, resource: view },
+        { binding: 2, resource: { buffer: cropUvBuf } },
+      ],
+    })
 
   let tex: GPUTexture | null = null
   let curW = 0
   let curH = 0
+  let copyView: GPUTextureView | null = null
   let levels: BlurLevel[] = []
   let fullBg: GPUBindGroup | null = null
 
@@ -190,24 +212,18 @@ export async function createBackdropBlur(
     tex = device.createTexture({
       size: [safeW, safeH],
       mipLevelCount: mipCount,
-      format,
-      usage: GPU_TEXTURE_USAGE_TEXTURE_BINDING | GPU_TEXTURE_USAGE_COPY_DST | GPU_TEXTURE_USAGE_RENDER_ATTACHMENT,
+      format: copyFormat,
+      usage: GPU_TEXTURE_USAGE_TEXTURE_BINDING | GPU_TEXTURE_USAGE_RENDER_ATTACHMENT,
     })
     curW = safeW
     curH = safeH
+    copyView = tex.createView({ baseMipLevel: 0, mipLevelCount: 1 })
     levels = []
+    let above = copyView
     for (let level = 1; level < mipCount; level++) {
-      const srcView = tex.createView({ baseMipLevel: level - 1, mipLevelCount: 1 })
       const dstView = tex.createView({ baseMipLevel: level, mipLevelCount: 1 })
-      const bg = device.createBindGroup({
-        layout: levelLayout,
-        entries: [
-          { binding: 0, resource: levelSampler },
-          { binding: 1, resource: srcView },
-          { binding: 2, resource: { buffer: cropUvBuf } },
-        ],
-      })
-      levels.push({ dstView, bg, level })
+      levels.push({ dstView, bg: readFrom(above) })
+      above = dstView
     }
     fullBg = device.createBindGroup({
       layout: backdropBindGroupLayout,
@@ -219,9 +235,9 @@ export async function createBackdropBlur(
   }
 
   return {
-    encode(encoder, sourceTex, width, height, items, backdropIndices, dpr) {
+    encode(encoder, source, width, height, items, backdropIndices, dpr) {
       ensureResources(width, height)
-      if (!tex || !fullBg) throw new Error('Backdrop blur allocation failed')
+      if (!copyView || !fullBg) throw new Error('Backdrop blur allocation failed')
       const region = computeBackdropCropRect(items, backdropIndices, curW, curH, dpr)
       const minU = Math.min(1, (region.x + 0.5) / curW)
       const minV = Math.min(1, (region.y + 0.5) / curH)
@@ -231,34 +247,33 @@ export async function createBackdropBlur(
       cropUvScratch[3] = Math.max(minV, (region.y + region.h - 0.5) / curH)
       device.queue.writeBuffer(cropUvBuf, 0, cropUvScratch)
 
-      encoder.copyTextureToTexture(
-        { texture: sourceTex, origin: [region.x, region.y] },
-        { texture: tex, mipLevel: 0, origin: [region.x, region.y] },
-        [region.w, region.h],
-      )
-      for (const lvl of levels) {
-        const mipW = Math.max(1, curW >> lvl.level)
-        const mipH = Math.max(1, curH >> lvl.level)
-        const scale = 1 << lvl.level
+      const drawInto = (view: GPUTextureView, pipeline: GPURenderPipeline, bg: GPUBindGroup, scissor: CropRect) => {
+        const pass = encoder.beginRenderPass({ colorAttachments: [{ view, loadOp: 'clear', storeOp: 'store' }] })
+        pass.setPipeline(pipeline)
+        pass.setScissorRect(scissor.x, scissor.y, scissor.w, scissor.h)
+        pass.setBindGroup(0, bg)
+        pass.draw(3)
+        pass.end()
+      }
+      drawInto(copyView, copyPipeline, readFrom(source.createView()), region)
+      levels.forEach(({ dstView, bg }, index) => {
+        const level = index + 1
+        const mipW = Math.max(1, curW >> level)
+        const mipH = Math.max(1, curH >> level)
+        const scale = 1 << level
         const sx = Math.max(0, Math.floor(region.x / scale) - 1)
         const sy = Math.max(0, Math.floor(region.y / scale) - 1)
         const sw = Math.max(1, Math.min(mipW - sx, Math.ceil((region.x + region.w) / scale) + 1 - sx))
         const sh = Math.max(1, Math.min(mipH - sy, Math.ceil((region.y + region.h) / scale) + 1 - sy))
-        const pass = encoder.beginRenderPass({
-          colorAttachments: [{ view: lvl.dstView, loadOp: 'clear', storeOp: 'store' }],
-        })
-        pass.setPipeline(pipeline)
-        pass.setScissorRect(sx, sy, sw, sh)
-        pass.setBindGroup(0, lvl.bg)
-        pass.draw(3)
-        pass.end()
-      }
+        drawInto(dstView, downPipeline, bg, { x: sx, y: sy, w: sw, h: sh })
+      })
       return fullBg
     },
     dispose() {
       tex?.destroy()
       cropUvBuf.destroy()
       tex = null
+      copyView = null
       levels = []
       fullBg = null
     },
