@@ -35,7 +35,7 @@ import * as THREE from 'three'
 import { RectAreaLightNode, WebGPURenderer, type LightsNode } from 'three/webgpu'
 import { lights as lightsNodeOf } from 'three/tsl'
 
-import { keepLoading, lazyModule } from '@munari/core'
+import { keepLoading, lazyModule, type LazyModule } from '@munari/core'
 import { isDevelopmentRuntime } from '../../lib/developmentRuntime'
 import { hexToLinearRgb } from '../../lib/linearColor'
 import type { KeySheenUniforms } from './finishKeyLight'
@@ -66,20 +66,16 @@ export type KeyKind = 'point' | 'softbox'
 // three's RectAreaLight needs its LTC tables, 2 × 64² half-float texels
 // (softboxTables.ts), before a softbox key compiles. Loaded once per page, on
 // the first softbox key. A load that fails leaves the key a point light
-// rather than holding a finish that waits for it.
-let ltcLoad: Promise<void> | null = null
-let ltcLoaded = false
-let ltcFailed = false
-function loadLtc(): Promise<void> {
-  ltcLoad ??= import('./softboxTables').then(({ softboxTables }) => {
-    RectAreaLightNode.setLTC(softboxTables())
-    ltcLoaded = true
-  }).catch((error) => {
-    ltcFailed = true
-    console.error('[munari] the softbox key could not load its LTC tables, so it lights as a point key.', error)
-  })
-  return ltcLoad
-}
+// rather than holding a finish that waits for it, and the key becomes a
+// softbox once a retry loads them.
+const softboxCode = lazyModule(
+  () => import('./softboxTables').then((code) => {
+    RectAreaLightNode.setLTC(code.softboxTables())
+    return code
+  }),
+  'the softbox tables could not load, so a key light with a `size` lights finishes as a point.',
+)
+const softboxLoaded = () => softboxCode.state() !== null && !softboxCode.failed()
 
 const panelCode = lazyModule(
   () => import('./finishPanel'),
@@ -177,9 +173,9 @@ export function createFinishRig(renderer: WebGPURenderer, invalidate: () => void
     for (const listener of [...listeners]) listener()
     invalidate()
   }
-  const wantsSoftbox = () => Boolean(keyOf(lighting.key).size) && !ltcFailed
+  const wantsSoftbox = () => Boolean(keyOf(lighting.key).size) && !softboxCode.failed()
   // The kind the finishes compile with: a softbox only once its tables are in.
-  const keyKind = (): KeyKind => (wantsSoftbox() && ltcLoaded ? 'softbox' : 'point')
+  const keyKind = (): KeyKind => (wantsSoftbox() && softboxLoaded() ? 'softbox' : 'point')
   let lastKind = keyKind()
   // One set of uniforms for the rig's life, so a panel taken away and given
   // back needs no new shader.
@@ -205,26 +201,30 @@ export function createFinishRig(renderer: WebGPURenderer, invalidate: () => void
     reflections.set(kind, next)
     return next
   }
-  let stopPanelLoad: (() => void) | null = null
+  // Each code this lighting has needed, asked for until it loads or the rig is
+  // disposed, with the function that stops asking.
+  const loads = new Map<LazyModule<object>, () => void>()
+  const loadCode = (code: LazyModule<object>, settled: () => void) => {
+    if (loads.has(code)) return
+    const unsubscribe = code.subscribe(settled)
+    const stopAsking = keepLoading(code)
+    loads.set(code, () => {
+      stopAsking()
+      unsubscribe()
+    })
+  }
   const loadPanel = () => {
-    if (!lighting.panel || stopPanelLoad) return
-    const unsubscribe = panelCode.subscribe(() => {
+    if (!lighting.panel) return
+    loadCode(panelCode, () => {
       bakeRooms()
       changed()
     })
-    const stopAsking = keepLoading(panelCode)
-    stopPanelLoad = () => {
-      stopAsking()
-      unsubscribe()
-    }
   }
   // The key's latest size. A key that loses its size still lights the finishes
   // that wait for their point-lit shader as a softbox.
   let softboxSize: KeyLight['size']
   const loadSoftbox = () => {
-    if (!wantsSoftbox() || ltcLoaded) return
-    const { signal } = lifetime
-    void loadLtc().then(() => !signal.aborted && changed())
+    if (keyOf(lighting.key).size) loadCode(softboxCode, changed)
   }
 
   const bake = (room: StudioRoom) => {
@@ -260,7 +260,7 @@ export function createFinishRig(renderer: WebGPURenderer, invalidate: () => void
       loadSoftbox()
       loadPanel()
     },
-    ready: (environment) => reflection(environment) !== null && (!wantsSoftbox() || ltcLoaded),
+    ready: (environment) => reflection(environment) !== null && (!wantsSoftbox() || softboxLoaded()),
     subscribe(listener) {
       listeners.add(listener)
       return () => void listeners.delete(listener)
@@ -359,8 +359,8 @@ export function createFinishRig(renderer: WebGPURenderer, invalidate: () => void
       lifetime = new AbortController()
       detach?.()
       detach = null
-      stopPanelLoad?.()
-      stopPanelLoad = null
+      loads.forEach((stop) => stop())
+      loads.clear()
       for (const target of bakes.values()) target?.dispose()
       bakes.clear()
       environments.clear()

@@ -23,10 +23,6 @@
     "count": 2,
     "reason": "development warnings only, so a failed download costs a warning and no feature"
   },
-  "packages/react/src/primitives/surface/finishRig.tsx": {
-    "count": 1,
-    "reason": "to convert once #506, which changes this loader, is on main"
-  },
   "packages/react/src/primitives/surface/surfaceHostBridge.tsx": {
     "count": 2,
     "reason": "development warnings only, so a failed download costs a warning and no feature"

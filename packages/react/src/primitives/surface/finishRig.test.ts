@@ -1,7 +1,7 @@
 import * as THREE from 'three'
 import { describe, expect, it, vi } from 'vitest'
-import { WebGPURenderer } from 'three/webgpu'
-import { bakeEnvironment, type BakedEnvironment } from '../environment/bakeEnvironment'
+import { RectAreaLightNode, WebGPURenderer } from 'three/webgpu'
+import type { BakedEnvironment } from '../environment/bakeEnvironment'
 import { createFinishRig, studioLightingOf } from './finishRig'
 
 const renderer: WebGPURenderer = Object.create(WebGPURenderer.prototype)
@@ -19,17 +19,30 @@ function bakesByHand() {
 }
 
 describe('createFinishRig', () => {
-  it('loads the softbox when a plain key gains a size after connect', async () => {
-    const created = createFinishRig(renderer, () => {}, bakeEnvironment)
+  it('lights as a point while the softbox tables fail to load, and as the softbox once a retry loads them', async () => {
+    vi.stubGlobal('reportError', vi.fn())
+    vi.spyOn(RectAreaLightNode, 'setLTC').mockImplementationOnce(() => { throw new Error('offline') })
+    const { bake, finish } = bakesByHand()
+    const created = createFinishRig(renderer, () => {}, bake)
+    const told: string[] = []
+    created.rig.subscribe(() => told.push(created.rig.keyKind()))
     created.configure(studioLightingOf({ key: {} }))
     created.connect()
-    expect(created.rig.keyKind()).toBe('point')
+    created.rig.prepare('even')
+    finish[0]?.()
+    await vi.waitFor(() => expect(created.rig.ready('even')).toBe(true))
 
     created.configure(studioLightingOf({ key: { size: [200, 120] } }))
     created.apply()
-
-    await vi.waitFor(() => expect(created.rig.keyKind()).toBe('softbox'))
+    expect(created.rig.ready('even')).toBe(false)
+    await vi.waitFor(() => expect(created.rig.ready('even')).toBe(true))
+    expect(created.rig.keyKind()).toBe('point')
+    await vi.waitFor(() => expect(told.at(-1)).toBe('softbox'), { timeout: 4000 })
+    expect(created.rig.ready('even')).toBe(true)
+    expect(reportError).toHaveBeenCalledTimes(1)
     created.dispose()
+    vi.restoreAllMocks()
+    vi.unstubAllGlobals()
   })
 
   it('keeps what a finish reflects until a new panel has its room, and bakes nothing after that', async () => {
