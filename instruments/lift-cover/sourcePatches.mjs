@@ -28,6 +28,11 @@ const liftCoverLateHook = "import { useEffect as useLiftCoverEffect, useState as
   '  const [on, setOn] = useLiftCoverState(false)\n' +
   '  useLiftCoverEffect(() => { const t = setTimeout(() => setOn(true), ms); return () => clearTimeout(t) }, [ms])\n' +
   '  return on\n}\n'
+const liftCoverVideoHook = "import { useEffect as useLiftCoverEffect, useState as useLiftCoverState } from 'react'\n" +
+  'function useLiftCoverVideo() {\n' +
+  '  const [on, setOn] = useLiftCoverState(false)\n' +
+  '  useLiftCoverEffect(() => {\n    let mounted = true\n    void (globalThis as any).__liftCoverVideoGate().then(() => { if (mounted) setOn(true) })\n    return () => { mounted = false }\n  }, [])\n' +
+  '  return on\n}\n'
 const liftCoverFailedGlass = "import { createManifestDriver as liftCoverDriver } from '@petepetrash/munari/gpu'\n" +
   "import { glassRefractManifest as liftCoverGlassManifest } from './materials/glassRefract.material.gen'\n" +
   'const liftCoverGlass = liftCoverDriver(liftCoverGlassManifest).factory\n' +
@@ -257,6 +262,7 @@ export const sourcePatches = [
     probe: 'lift-cover',
     file: gpuStudioMaterials,
     prefixFor: ({ fault }) => (fault === 'landed-before-lift' || faults[fault]?.stall || faults[fault]?.video?.lateMs ? liftCoverLateHook : '') +
+      (faults[fault]?.hold?.video ? liftCoverVideoHook : '') +
       (FAULTS_WITH_FAILED_GLASS.includes(fault) ? liftCoverFailedGlass : '') +
       (faults[fault]?.video ? "import liftCoverFilm from '../genie/film.mp4'\n" : '') +
       (faults[fault]?.reveal ? liftCoverReveal : ''),
@@ -295,7 +301,8 @@ export const sourcePatches = [
       marker: glassTitle,
       replacementFor: ({ fault }) => {
         const lateMs = faults[fault]?.video?.lateMs
-        const src = lateMs ? `useLiftCoverLate(${lateMs}) ? liftCoverFilm : undefined` : 'liftCoverFilm'
+        const arrives = faults[fault]?.hold?.video ? 'useLiftCoverVideo()' : lateMs ? `useLiftCoverLate(${lateMs})` : null
+        const src = arrives ? `${arrives} ? liftCoverFilm : undefined` : 'liftCoverFilm'
         return glassTitle + `              <video src={${src}} muted playsInline preload="auto" style={{ width: 48, height: 27 }} />\n`
       },
       when: ({ fault }) => Boolean(faults[fault]?.video),

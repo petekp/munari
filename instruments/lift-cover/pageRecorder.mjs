@@ -46,11 +46,12 @@
 //
 // `hold` keeps the glass from landing for `ms` after the Surface named `below` first
 // could draw color, the submission its landing wait starts on. `withhold` keeps the glass
-// write-free for that time, and `finish` holds back the load of the finish module the
-// glass draws. Timing the hold from the wait's start keeps it inside the card's 2 s bound
-// however long a frame runs: on any submission where the card has waited 2 s, it has
-// waited `ms` too, so the glass is free to land on that submission. Under `finish` the
-// glass still builds its material once the module loads.
+// write-free for that time, `finish` holds back the load of the finish module the
+// glass draws, and `video` the source of the glass's video. Timed from the wait's start, a
+// hold of less than 2 s stays inside the card's 2 s bound however long a frame runs: on any
+// submission where the card has waited 2 s, it has waited `ms` too, so the glass is free to
+// land on that submission. Under `finish` the glass still builds its material once the module
+// loads, and under `video` it still prepares the video's first frame and lifts.
 // `offscreen` keeps `below` lifting until the glass's first `gl` tick, sets the glass's
 // scene pose off the canvas from that tick, and lets it land after one submission on
 // which `below` could draw. `below`'s wait therefore starts with the glass already off
@@ -121,7 +122,7 @@ export function installLiftCoverRecorder(hold, stall, waitStall) {
   if (waitStall) {
     globalThis.__liftCoverWithhold = (_id, material) => material.needsBackdrop && (stalledAt === null || submissions <= stalledAt + 1)
   } else if (hold) {
-    if ((hold.withhold || hold.finish) && !Number.isFinite(hold.ms)) throw new Error('a withhold or finish hold needs its ms')
+    if ((hold.withhold || hold.finish || hold.video) && !Number.isFinite(hold.ms)) throw new Error('a withhold, finish or video hold needs its ms')
     const held = () => belowReadyAt === null || performance.now() - belowReadyAt < hold.ms
     globalThis.__liftCoverWithhold = (id, material) => {
       if (material.needsBackdrop) return hold.withhold && held()
@@ -139,12 +140,12 @@ export function installLiftCoverRecorder(hold, stall, waitStall) {
         return true
       }
     }
-    if (hold.finish) {
-      globalThis.__liftCoverFinishGate = () => new Promise((resolve) => {
-        const check = () => (held() ? setTimeout(check, 10) : resolve())
-        check()
-      })
-    }
+    const holdEnds = () => new Promise((resolve) => {
+      const check = () => (held() ? setTimeout(check, 10) : resolve())
+      check()
+    })
+    if (hold.finish) globalThis.__liftCoverFinishGate = holdEnds
+    if (hold.video) globalThis.__liftCoverVideoGate = holdEnds
   }
 
   if (stall) {
