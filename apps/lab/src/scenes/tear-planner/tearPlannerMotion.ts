@@ -103,8 +103,8 @@ export interface SheetState {
   letGo: boolean
 }
 
-/** A sheet's motion, at rest with page `topIndex` on top. */
-export function createSheetMotion(width: number, height: number, topIndex: 0 | 1 = 0) {
+/** A sheet's motion, at rest with page `topIndex` on top and `torn` of its perforation open, 0 to 1. */
+export function createSheetMotion(width: number, height: number, { topIndex = 0, torn = 0 }: { topIndex?: 0 | 1; torn?: number } = {}) {
   const corner: Vec = { x: width - 2, y: height - 2 }
   const holesTotal = Math.floor(width / HOLE_PITCH_PX)
   const m: SheetState = {
@@ -117,7 +117,7 @@ export function createSheetMotion(width: number, height: number, topIndex: 0 | 1
     shown: { ...corner },
     shownVel: { x: 0, y: 0 },
     handVel: { x: 0, y: 0 },
-    tearFront: width,
+    tearFront: width * (1 - torn),
     fold: null,
     fall: null,
     stageHeight: 900,
