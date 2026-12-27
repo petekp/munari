@@ -243,13 +243,15 @@ function TearPlannerPad({ size, scrollerRef }: { readonly size: SheetSize; reado
   const [scenePresented, setScenePresented] = useState(false)
   const [offset, setOffset] = useState(0)
   const [topIndex, setTopIndex] = useState<0 | 1>(0)
-  // A new size starts a new motion at rest, with the same page on top.
-  const [sized, setSized] = useState(() => ({ size, motion: createSheetMotion(size.width, size.height) }))
-  let motion = sized.motion
+  // A new size starts a new motion at rest, with the same page on top and the
+  // same share of it torn. A page that was already coming off comes off at once.
+  const [sized, setSized] = useState(() => ({ size, motion: createSheetMotion(size.width, size.height), wasTurning: false }))
+  let { motion, wasTurning } = sized
   if (sized.size !== size) {
-    const resized = { size, motion: createSheetMotion(size.width, size.height, topIndex) }
-    setSized(resized)
-    motion = resized.motion
+    const { mode, tearFront, width } = motion.state
+    wasTurning = mode === 'fall' || mode === 'auto'
+    motion = createSheetMotion(size.width, size.height, { topIndex, torn: 1 - tearFront / width })
+    setSized({ size, motion, wasTurning })
   }
   const [days, setDays] = useState<Days>(SEED)
 
@@ -278,6 +280,9 @@ function TearPlannerPad({ size, scrollerRef }: { readonly size: SheetSize; reado
       motion.state.onTurn = null
     }
   }, [motion, latest])
+  useLayoutEffect(() => {
+    if (wasTurning) motion.turnPage()
+  }, [motion, wasTurning])
 
   const editToday = useCallback(
     (slot: number, text: string) => {
