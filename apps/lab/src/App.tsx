@@ -285,7 +285,7 @@ export default function App() {
   const notice =
     showsCaptureNotice ? (
       <details className="trial-notice">
-        <summary>Standard HTML mode</summary>
+        <summary className="m-touch-target">Standard HTML mode</summary>
         <p className="hint">
           This browser can’t capture HTML, so this example shows its plain page.
           The page still works. Chrome 157 and later can.{' '}
@@ -294,7 +294,7 @@ export default function App() {
       </details>
     ) : showsRefusalNotice ? (
       <details className="trial-notice" data-refusal={browserRefusal}>
-        <summary>Effect unavailable</summary>
+        <summary className="m-touch-target">Effect unavailable</summary>
         <p className="hint">
           This browser couldn’t draw this example’s effect, so you’re seeing the
           plain page, which still works.{' '}

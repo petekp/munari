@@ -1,8 +1,9 @@
 // Site component library — the parts the overview, the style guide and the
-// demos' chrome are built from. Importing it loads system.css and bar.css, so a consumer
-// never renders a component without its styles.
+// demos' chrome are built from. Importing it loads system.css, slider.css and
+// bar.css, so a consumer never renders a component without its styles.
 
 import './system.css'
+import './slider.css'
 import './bar.css'
 
 export { Button, CopyBlock, TextButton } from './actions'

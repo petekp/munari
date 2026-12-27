@@ -116,7 +116,8 @@
 .tweak-panel-body {
   min-height: 0;
   padding: var(--m-s3);
-  overflow: auto;
+  /* A slider's hit area reaches past the panel's side on a touch screen. */
+  overflow: hidden auto;
   overscroll-behavior: contain;
 }
 
@@ -386,6 +387,84 @@
 .tweak-panel .m-slider input:focus-visible ~ .m-slider-track {
   outline: 2px solid var(--m-ink);
   outline-offset: 3px;
+}
+
+/* On a touch screen every control takes taps across 44px, and a field's text
+ * is 16px, because iOS Safari zooms the page when a smaller one takes focus. */
+@media (pointer: coarse) {
+  .tweak-panel-close {
+    width: 44px;
+    height: 44px;
+  }
+
+  .tweak-group summary,
+  .tweak-select select {
+    min-height: 44px;
+  }
+
+  .tweak-value input,
+  .tweak-select select,
+  .tweak-color .tweak-hex,
+  .tweak-panel-copy-fallback textarea {
+    font-size: 16px;
+  }
+
+  .tweak-value input {
+    width: 68px;
+  }
+
+  .tweak-color .tweak-hex {
+    width: 96px;
+    height: 44px;
+  }
+
+  .tweak-color input[type='color'] {
+    width: 44px;
+    height: 44px;
+  }
+
+  /* The slider takes 44px. The number above it reaches down into the 10px of
+   * that where nothing is drawn, so both fit in 76px. */
+  .tweak-group-body {
+    gap: var(--m-s1);
+  }
+
+  .tweak-control {
+    gap: 0;
+  }
+
+  .tweak-control .m-slider-control {
+    margin-block: 10px;
+  }
+
+  .tweak-control-heading {
+    position: relative;
+    z-index: 2;
+    align-items: center;
+    min-height: 32px;
+  }
+
+  .tweak-value {
+    position: relative;
+  }
+
+  .tweak-value::after {
+    content: '';
+    position: absolute;
+    z-index: -1;
+    inset: -6px -4px -17px;
+  }
+
+  /* The footer's buttons keep their size and take taps above and below it. */
+  .tweak-panel-actions button {
+    position: relative;
+  }
+
+  .tweak-panel-actions button::after {
+    content: '';
+    position: absolute;
+    inset: -7px 0;
+  }
 }
 
 @media (max-width: 600px) {

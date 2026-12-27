@@ -63,7 +63,7 @@ export function TuningPanel({ title, side, zIndex, ground = 'paper', onCopy, chi
       data-ground={ground}
       style={{ zIndex }}
       title={sentenceCase(title)}
-      action={<TextButton ref={hide} onClick={() => switchTo(false)}>Hide</TextButton>}
+      action={<TextButton ref={hide} className="m-touch-target" onClick={() => switchTo(false)}>Hide</TextButton>}
       foot={<Button variant="outline" compact onClick={onCopy}>Copy values</Button>}
     >
       {children}

@@ -423,7 +423,7 @@ export function TweakNumberField({ id, label, min, max, step, unit, value, onCha
     <div className="tweak-control m-slider" style={style}>
       <div className="tweak-control-heading m-slider-head">
         <label htmlFor={fieldId}>{label}</label>
-        <div className="tweak-value">
+        <label className="tweak-value">
           <input
             key={fieldKey}
             type="number"
@@ -450,7 +450,7 @@ export function TweakNumberField({ id, label, min, max, step, unit, value, onCha
             {...numberAttrs}
           />
           {unit ? <span aria-hidden="true">{unit}</span> : null}
-        </div>
+        </label>
       </div>
       <span className="m-slider-control">
         <input
