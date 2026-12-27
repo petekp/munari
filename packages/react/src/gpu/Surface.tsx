@@ -332,7 +332,8 @@ export function useSurfaceView<TUniforms = Record<string, never>>({
 
   useIsoEffect(() => {
     if (surface.source) setParkedHittable(surface.source.element, pointerEvents !== 'none')
-  }, [surface, pointerEvents])
+    host.invalidate()
+  }, [host, surface, pointerEvents])
 
   const readTexture = useCallback(() => surface.gpu.tex, [surface])
   const readSize = useCallback(() => surface.source?.size() ?? null, [surface])

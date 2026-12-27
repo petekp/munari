@@ -81,6 +81,16 @@ function touchActionApplies(element: Element, display: string): boolean {
   return display !== 'inline' || REPLACED_ELEMENTS.has(element.tagName)
 }
 
+/**
+ * Whether `element` itself forbids a pan or a pinch. `touch-action` does not
+ * inherit, so content restricts touch only if one of its elements does.
+ */
+export function restrictsTouch(element: Element): boolean {
+  const style = getComputedStyle(element)
+  const allowed = parseTouchAction(style.touchAction)
+  return (allowed & MANIPULATION) !== MANIPULATION && touchActionApplies(element, style.display)
+}
+
 /** The allowance of a press on `target`, intersected up to `root`. */
 export function touchAllowanceOf(root: Element, target: Element): number {
   let allowed = TOUCH_AUTO

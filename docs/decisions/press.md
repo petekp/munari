@@ -8,23 +8,35 @@ Rules for a press or a touch that lands on Surface content. Code cites each rule
 
 The browser picks a touch's panning and zooming from the element it hit. For a relayed Surface that is the renderer canvas, with `touch-action: auto`, so a drag on a dial that declares `none` scrolled the page.
 
-On three.js, a relayed touch or pen press reads the content's allowance: the intersection of computed `touch-action` from the pressed element up to the source root, read before the content's own handlers can change it. One non-passive `touchmove` listener per canvas decides once per gesture (`touchAction.ts`, `surfaceTouchAction.ts`):
+A relayed touch or pen press reads the content's allowance: the intersection of computed `touch-action` from the pressed element up to the source root, read before the content's own handlers can change it. Both bindings share one non-passive `touchmove` listener for each canvas, which decides once per gesture (`touchAction.ts`, `surfaceTouchAction.ts`). Touch events go to the element hit at contact, so in `pointerMode="surfaces"`, where the canvas is clear at contact, the listener is on the document. Otherwise it is on the canvas. Each finger follows the allowance of its own press:
 
 - It cancels the first move the allowance forbids, and every later one until all fingers lift.
 - Where only some pans are allowed, it waits for 4 px of travel, half of Android's touch slop, so a first wobble does not decide.
 - Two fingers need `pinch-zoom`.
 
+Such a listener makes the browser ask script before every scroll it covers, wherever on the page the finger is. On an idle page that cost Safari nothing measurable and Chrome 11 ms. While 200 ms tasks ran, Safari began the scroll after up to 406 ms, against 4 ms without the listener (iOS 26.2 Simulator and headless Chrome 159, 27 Dec 2026). A listener added at `pointerdown` came too late for 3 of 3 drags in Safari during such tasks, so it must exist before the finger lands. It exists only while all of this is true:
+
+- The device has a touch screen (`any-pointer: coarse`).
+- A Surface hears presses in the scene, and its `pointerEvents` is not `none`.
+- Its content restricts touch: an element in it, or its root, has a computed `touch-action` that forbids a pan or a pinch (`contentTouchLimits.ts`).
+- What it draws is inside the window, or within a quarter of the window's height of it. The browser reports a scroll late on a busy page, so a card needs the listener a little before it arrives. The quarter is chosen, not measured.
+
+Searching the content for a restriction happens when it mounts and after its elements or attributes change, at most four times a second. On an M2 MacBook Pro at Chrome's 4x CPU slowdown the slowest search took 1.6 ms, over the 182 elements of Knobs.
+
+A gesture keeps the listener it began with until its last finger lifts. The page's own `touch-action` does not count. A `none` on `body` still lets a list with its own `overflow` scroll, so a card drawn over such a list needs the listener.
+
 The rule can only take behaviors away from the canvas's own `touch-action`. It has these limits:
 
-- `/gpu` does not apply it yet.
 - A touch that starts while the page is still flinging cannot be cancelled.
 - `double-tap-zoom` is not enforced.
 - A scroll container inside the content does not scroll from a touch. The page pans instead, if allowed.
-- In `pointerMode="surfaces"` a touch goes to the page beneath the canvas, so the listener never hears it.
-- The listener makes Chrome wait for script before it scrolls from a touch on the canvas.
-- Physical touch screens, Safari and Firefox are unmeasured.
+- A restriction that comes from a media query, or from a class outside the content, gives no sign. The next touch press on the content finds it, so one drag can scroll the page first.
+- Content in a shadow root or an iframe is not checked.
+- A pen on a device without a touch screen is not covered.
+- A page element removed while the finger that landed on it is down takes its touch events with it, so the browser keeps that gesture.
+- Physical touch screens and Firefox are unmeasured.
 
-`gate:lab-interactions` drags a Knobs dial with emulated touch, with the faults `surface-touch-action-ignored` and `surface-touch-blocks-scroll`. `touchAction.test.ts` and `surfaceTouchAction.test.ts` check the rule.
+`gate:lab-interactions` drags a Knobs dial with emulated touch, with the faults `surface-touch-action-ignored` and `surface-touch-blocks-scroll`. `touchAction.test.ts` and `surfaceTouchAction.test.ts` check the rule. `CanvasPointerGate.test.ts` and `gpuPointerGateTouchAction.test.ts` check that each binding applies it to a touch that landed on the page.
 
 <a id="132"></a>
 

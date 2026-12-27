@@ -350,8 +350,7 @@
    constant: the bottom-right corner. Each sheet carries one, under the
    canvas, because the /gpu pointer gate shows the cursor of the sheet content
    under the pointer. A second sits over the sheets, outside the Surfaces, for
-   touch: snapDOM hides a Surface's DOM, a hidden element takes no touch, and
-   /gpu does not yet apply a Surface content's touch-action to the canvas.
+   touch: snapDOM hides a Surface's DOM, and a hidden element takes no touch.
    Both stand down while a sheet falls, when nothing can be lifted. */
 .tp-grip {
   position: absolute;

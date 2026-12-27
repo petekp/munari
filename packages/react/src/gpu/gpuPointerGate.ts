@@ -32,6 +32,8 @@ import {
 } from '@munari/core'
 import type { RayHit } from './math'
 import { hostInternals, type GpuHost, type RegisteredSurface } from './host'
+import { hearPageTouches, pressWithTouchAllowance } from '../primitives/surface/surfaceTouchAction'
+import { createGpuTouchHolds } from './gpuTouchHolds'
 import { createGpuNativeRouteManager } from './gpuNativeRoute'
 import { clientPointOn, drawnCentreOf, hasContentHitMask, raycastSurfaces, type SurfaceHitResult } from './gpuSurfaceHit'
 
@@ -110,6 +112,8 @@ export function installPointerGate(
   const stopWheel = trackWheel()
   const stopFocus = trackFocusModality((element, sourceHost) => drawnCentreOf(host, element, sourceHost))
   const stopPlace = trackPointerPlace()
+  const touches = createGpuTouchHolds(host, canvas)
+  const stopPageTouches = pointerMode === 'surfaces' ? hearPageTouches(canvas) : null
 
   const claims = new Map<number, Claim>()
   let hovered: RegisteredSurface | null = null
@@ -167,6 +171,7 @@ export function installPointerGate(
     if (claims.size === 0) return
     // A handler of the cancel can blur the window again, so the claims go first.
     const lost = [...claims.values()]
+    for (const [pointerId, { surface }] of claims) touches.of(surface)?.release(pointerId)
     claims.clear()
     for (const { surface, down } of lost) cancelRelayedPress(surface, releasedSample(down))
     clearHoveredSurface()
@@ -187,7 +192,9 @@ export function installPointerGate(
   const nativeRoutes = createGpuNativeRouteManager(host, canvas, {
     closeRelay(surface) {
       for (const [pointerId, claimed] of claims) {
-        if (claimed.surface === surface) claims.delete(pointerId)
+        if (claimed.surface !== surface) continue
+        claims.delete(pointerId)
+        touches.of(surface)?.release(pointerId)
       }
       if (hovered === surface) {
         hovered = null
@@ -343,6 +350,17 @@ export function installPointerGate(
     applyHoverHit(topmostHit, place.sample, false)
   }
 
+  const pressContent = (e: PointerEvent, claim: Claim, hit: RayHit): Element | null => {
+    const press = () => deliverSample(claim.surface, hit.u, hit.v, 'down', claim.down)?.target ?? null
+    const el = claim.surface.element()
+    // A pen is direct manipulation too, and touch-action governs it.
+    if (!el || e.pointerType === 'mouse') return press()
+    const { result: pressed, allowed } = pressWithTouchAllowance(el, press)
+    const stillClaimed = claims.get(e.pointerId) === claim
+    if (pressed && stillClaimed) touches.of(claim.surface)?.press(e.pointerId, allowed, e.clientX, e.clientY)
+    return pressed
+  }
+
   const onDown = (e: PointerEvent) => {
     if (!isUsers(e)) return
     const hitResult = raycastSurfaces(host, e.clientX, e.clientY)
@@ -369,7 +387,7 @@ export function installPointerGate(
     e.preventDefault()
     e.stopImmediatePropagation()
     hovered = hitResult.surface
-    claim.pressed = deliverSample(claim.surface, hitResult.hit.u, hitResult.hit.v, 'down', claim.down)?.target ?? null
+    claim.pressed = pressContent(e, claim, hitResult.hit)
     updateCanvasCursor(canvas, hitResult)
   }
 
@@ -378,6 +396,7 @@ export function installPointerGate(
     const claimed = claims.get(e.pointerId)?.surface
     if (!claimed) return
     claims.delete(e.pointerId)
+    touches.of(claimed)?.release(e.pointerId)
     const kind = e.type === 'pointercancel' ? 'cancel' : 'up'
     const hitResult = relayHit(e.clientX, e.clientY)
     const el = claimed.element()
@@ -426,7 +445,10 @@ export function installPointerGate(
   document.addEventListener('wheel', onWheel, { capture: true, passive: true })
 
   return {
-    syncHover,
+    syncHover() {
+      touches.sync()
+      syncHover()
+    },
     dispose() {
       stopLost()
       cancelClaimsAfterCommit()
@@ -441,6 +463,8 @@ export function installPointerGate(
       stopWheel()
       stopFocus()
       stopPlace()
+      stopPageTouches?.()
+      touches.dispose()
     },
   }
 }

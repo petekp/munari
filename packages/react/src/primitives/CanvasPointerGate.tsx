@@ -3,6 +3,7 @@ import { useLatest } from './useLatest'
 import { useThree } from '@react-three/fiber'
 import * as THREE from 'three'
 import { isRelayed, lastPointerPlace, onPressLost } from '@munari/core'
+import { hearPageTouches } from './surface/surfaceTouchAction'
 import { CANVAS_KEPT_FOR_TAP_MS, followTap } from './tapWait'
 
 export interface CanvasPointerGateProps {
@@ -361,6 +362,7 @@ export function CanvasPointerGate({ isTarget }: CanvasPointerGateProps) {
     document.addEventListener('pointercancel', onClaimed, true)
     document.addEventListener('click', onClick, true)
     const stopLost = onPressLost(cancelClaims)
+    const stopPageTouches = hearPageTouches(canvas)
     return () => {
       document.removeEventListener('pointerover', arm, true)
       document.removeEventListener('pointermove', arm, true)
@@ -370,6 +372,7 @@ export function CanvasPointerGate({ isTarget }: CanvasPointerGateProps) {
       document.removeEventListener('pointercancel', onClaimed, true)
       document.removeEventListener('click', onClick, true)
       stopLost()
+      stopPageTouches()
       if (clearTargetCacheFrame) cancelAnimationFrame(clearTargetCacheFrame)
       cancelClaims()
       canvas.style.pointerEvents = priorPointerEvents

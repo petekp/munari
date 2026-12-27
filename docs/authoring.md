@@ -137,6 +137,12 @@ Munari copies the cursor of the element under the pointer onto the canvas, over 
 cursor rule you wrote for the canvas. Set `cursor` inside the content. If your scene
 draws its own pointer, set `cursor: none` on the root and its descendants.
 
+## `touch-action` belongs only on the parts people drag
+
+A touch on content the scene draws keeps the `touch-action` the content declares, as on the page. While content that blocks scrolling or pinching with `touch-action` is on screen in your scene, every touch on the page waits for the page's script before it scrolls, so set such a value only on the parts people drag. `auto` and `manipulation` block neither.
+
+Content in a shadow root or an iframe is not checked ([decisions.md #131](decisions/press.md#131)).
+
 ## Keep forms and their controls together
 
 A Surface stays on the page if a control in it has a `form` attribute, belongs to a form

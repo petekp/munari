@@ -113,8 +113,8 @@ function pageBoxIn(element: Element | null | undefined, canvasBox: DOMRect, show
   return within({ left: page.left - canvasBox.left, top: page.top - canvasBox.top, right: page.right - canvasBox.left, bottom: page.bottom - canvasBox.top }, shown)
 }
 
-// The canvas area the geometry's bounding box covers, in canvas CSS pixels.
-function coverOf(mesh: Mesh, projectScreen: Matrix4, width: number, height: number, shown: LandingRect): LandingRect | null {
+/** The area the geometry's bounding box covers through `projectScreen`, in CSS pixels of a canvas `width` by `height`. */
+export function meshCover(mesh: Mesh, projectScreen: Matrix4, width: number, height: number): LandingRect | null {
   const { geometry } = mesh
   if (!geometry.boundingBox) geometry.computeBoundingBox()
   const box = geometry.boundingBox
@@ -125,7 +125,11 @@ function coverOf(mesh: Mesh, projectScreen: Matrix4, width: number, height: numb
     const corner = new Vector4(i & 1 ? box.max.x : box.min.x, i & 2 ? box.max.y : box.min.y, i & 4 ? box.max.z : box.min.z, 1).applyMatrix4(modelViewProjection)
     corners.push([corner.x, corner.y, corner.w])
   }
-  const cover = projectedCover(corners, width, height)
+  return projectedCover(corners, width, height)
+}
+
+function coverOf(mesh: Mesh, projectScreen: Matrix4, width: number, height: number, shown: LandingRect): LandingRect | null {
+  const cover = meshCover(mesh, projectScreen, width, height)
   return cover && within(cover, shown)
 }
 

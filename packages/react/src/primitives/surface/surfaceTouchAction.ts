@@ -1,49 +1,141 @@
-// Surface touch arbiter — the renderer canvas keeps the touch-action of the
-// Surface content a finger pressed.
+// Surface touch arbiter — the page keeps the touch-action of the Surface
+// content a finger pressed.
 //
 // The browser picks a touch's panning and zooming at contact from the
-// element it hit, the renderer canvas, before any script hears the press.
-// No style written in `pointerdown` can change that gesture. What can is a
-// cancelled `touchmove`: Chrome holds a touch's first move for a
-// non-passive listener, and a cancelled one keeps the gesture off the
-// compositor. Measured on an M2 MacBook Pro in headless Chrome 159 with
-// emulated touch, 16 Dec 2026: an uncancelled 200 px swipe on the canvas
-// scrolled the page 259 px and gave one pointermove then a pointercancel; a
-// cancelled first move gave ten pointermoves, a pointerup and no scroll.
-// Chrome dispatches `pointerdown` before `touchstart`, so the relay has
-// already found the pressed element when the first move needs a verdict.
+// element it hit, before any script hears the press. For content drawn in a
+// scene that element is the renderer canvas, or whatever page element lies
+// beneath a canvas its pointer gate keeps clear. No style written in
+// `pointerdown` can change that gesture. What can is a cancelled
+// `touchmove`: Chrome holds a touch's first move for a non-passive listener,
+// and a cancelled one keeps the gesture off the compositor. Measured on an M2
+// MacBook Pro in headless Chrome 159 with emulated touch, 16 Dec 2026: an
+// uncancelled 200 px swipe on the canvas scrolled the page 259 px and gave
+// one pointermove then a pointercancel; a cancelled first move gave ten
+// pointermoves, a pointerup and no scroll. Chrome dispatches `pointerdown`
+// before `touchstart`, so the relay has already found the pressed element
+// when the touch starts, and `touchstart` pairs the touch with that press.
+//
+// Touch events go to the element hit at contact for the whole gesture, even
+// once the gate arms the canvas. So the listener is on the document while a
+// gate keeps the canvas clear, and on the canvas otherwise. It must exist
+// before the touch does: one added at `pointerdown` let 3 of 3 drags scroll in
+// Safari while 200 ms tasks ran (iOS 26.2 Simulator, 27 Dec 2026).
+//
+// The browser asks script before every scroll the listener covers, also far
+// from the canvas. Those tasks made Safari wait up to 406 ms, and 4 ms without
+// it. So a canvas has the listener only on a device with a touch screen, while
+// a Surface that takes presses is near the window and its content restricts
+// touch (decisions.md #131). One check a frame answers that for the canvas. A
+// gesture keeps the listener it began with until its last finger lifts.
 //
 // A press with no allowance recorded, such as one on empty canvas, cancels
 // nothing, so the page still scrolls under a finger that misses every
 // Surface. A touch that begins while the page is still flinging reaches
 // script uncancellable, and the browser keeps that whole gesture.
 //
-// Ownership: SurfaceMesh records each relayed touch press and its release;
-// this module owns the canvas listener, shared by every Surface mesh on one
+// Ownership: SurfaceMesh and the /gpu pointer gate record each relayed touch
+// press and its release, and each binding's gate says when touches land on the
+// page. This module owns the listeners, shared by every Surface on one
 // canvas, and the law lives in touchAction.ts beside it.
 
+import type { LandingRect } from '@munari/core'
+import { watchContentTouchLimits } from './contentTouchLimits'
 import { TOUCH_AUTO, touchAllowanceOf, touchMoveAllowed } from './touchAction'
+
+// The browser reports a scroll late on a busy page, so a card counts as near
+// before it arrives. A chosen share of the window's height, not a measured one.
+const NEAR_WINDOW = 0.25
 
 interface TouchPress {
   readonly allowed: number
   readonly x: number
   readonly y: number
+  /** The `Touch.identifier` of the finger that made this press, once its `touchstart` arrives. */
+  touch: number | null
+}
+
+/** What a presenter draws on its canvas and hears there. */
+export interface SurfaceTouchTarget {
+  /** The content a touch on the canvas would press now, or null while this presenter takes no presses. */
+  content(): Element | null
+  /** The canvas area its last drawn frame covers, in CSS pixels of a canvas `width` by `height`, or null for none. */
+  cover(width: number, height: number): LandingRect | null
+}
+
+interface TouchHolder {
+  readonly restricts: (hearing: boolean) => boolean
+  readonly cover: SurfaceTouchTarget['cover']
 }
 
 interface TouchArbiter {
+  /** Matches on a device with a touch screen. */
+  readonly touchScreen: MediaQueryList
   readonly presses: Map<number, TouchPress>
-  holders: number
-  cancelling: boolean
-  readonly dispose: () => void
+  readonly holders: Set<TouchHolder>
+  gates: number
+  /** Decides now whether this canvas's touches need the listener, and where. */
+  readonly check: () => void
+  /** The same in the next frame, once however often it is asked. */
+  readonly checkSoon: () => void
 }
+
+/** The part of `canvas` in or near the window, relative to the canvas. */
+function areaNearWindow(canvas: DOMRect): LandingRect {
+  const near = innerHeight * NEAR_WINDOW
+  return {
+    left: Math.max(0, -near - canvas.left),
+    top: Math.max(0, -near - canvas.top),
+    right: Math.min(canvas.width, innerWidth + near - canvas.left),
+    bottom: Math.min(canvas.height, innerHeight + near - canvas.top),
+  }
+}
+
+const meet = (a: LandingRect, b: LandingRect) =>
+  Math.min(a.right, b.right) > Math.max(a.left, b.left) && Math.min(a.bottom, b.bottom) > Math.max(a.top, b.top)
 
 const arbiters = new WeakMap<HTMLCanvasElement, TouchArbiter>()
 
 function createArbiter(canvas: HTMLCanvasElement): TouchArbiter {
   const presses = new Map<number, TouchPress>()
+  // The fingers of the gesture: each that pressed content, and each that landed while one was down.
+  const fingers = new Set<number>()
+  let cancelling = false
+  let heardOn: GlobalEventHandlers | null = null
+  let listening: AbortController | null = null
+  let isNeeded = false
+  let following: AbortController | null = null
+  let checkFrame = 0
+
+  const forget = () => {
+    cancelling = false
+    fingers.clear()
+    presses.clear()
+  }
+  const pressMadeBy = (touch: Touch) => {
+    let nearest: TouchPress | null = null
+    let distance = Infinity
+    for (const press of presses.values()) {
+      if (press.touch !== null) continue
+      const apart = Math.hypot(touch.clientX - press.x, touch.clientY - press.y)
+      if (apart < distance) [nearest, distance] = [press, apart]
+    }
+    return nearest
+  }
+  const onStart = (event: TouchEvent) => {
+    // An element removed under a finger takes that finger's `touchend` with it.
+    const down = new Set(Array.from(event.touches, (touch) => touch.identifier))
+    for (const finger of fingers) if (!down.has(finger)) fingers.delete(finger)
+    if (fingers.size === 0) cancelling = false
+    for (const touch of Array.from(event.changedTouches)) {
+      const press = pressMadeBy(touch)
+      if (press) press.touch = touch.identifier
+      if (press || fingers.size > 0) fingers.add(touch.identifier)
+    }
+    if (fingers.size === 0) settle()
+  }
   const onMove = (event: TouchEvent) => {
     if (!event.cancelable) return
-    if (arbiter.cancelling) {
+    if (cancelling) {
       event.preventDefault()
       return
     }
@@ -54,34 +146,106 @@ function createArbiter(canvas: HTMLCanvasElement): TouchArbiter {
         if (touchMoveAllowed(press.allowed, 0, 0, event.touches.length) === false) verdict = false
       }
     } else {
-      const finger = event.targetTouches[0]
-      const press = [...presses.values()].at(-1)
+      const finger = event.touches[0]
+      const press = finger && [...presses.values()].find(({ touch }) => touch === finger.identifier)
       if (!finger || !press) return
       verdict = touchMoveAllowed(press.allowed, finger.clientX - press.x, finger.clientY - press.y, 1)
     }
     if (verdict !== false) return
-    arbiter.cancelling = true
+    cancelling = true
     event.preventDefault()
   }
   const onEnd = (event: TouchEvent) => {
-    if (event.targetTouches.length > 0) return
-    arbiter.cancelling = false
-    presses.clear()
+    for (const { identifier } of Array.from(event.changedTouches)) {
+      fingers.delete(identifier)
+      for (const [pointerId, press] of presses) if (press.touch === identifier) presses.delete(pointerId)
+    }
+    if (fingers.size > 0) return
+    forget()
+    settle()
   }
-  canvas.addEventListener('touchmove', onMove, { passive: false })
-  canvas.addEventListener('touchend', onEnd)
-  canvas.addEventListener('touchcancel', onEnd)
+  const listenOn = (target: GlobalEventHandlers, signal: AbortSignal) => {
+    target.addEventListener('touchstart', onStart, { capture: true, passive: true, signal })
+    target.addEventListener('touchmove', onMove, { capture: true, passive: false, signal })
+    target.addEventListener('touchend', onEnd, { capture: true, passive: true, signal })
+    target.addEventListener('touchcancel', onEnd, { capture: true, passive: true, signal })
+  }
+
+  const settle = () => {
+    const target = arbiter.gates > 0 ? canvas.ownerDocument : canvas
+    const next = isNeeded ? target : null
+    if (next === heardOn || fingers.size > 0) return
+    listening?.abort()
+    heardOn = next
+    listening = next && new AbortController()
+    if (next && listening) listenOn(next, listening.signal)
+    else forget()
+  }
+  /** A scroll or a resize moves the window over a canvas that draws no frame for it. */
+  const followWindow = (shouldFollow: boolean) => {
+    if (shouldFollow === (following !== null)) return
+    following?.abort()
+    following = shouldFollow ? new AbortController() : null
+    if (!following) return
+    const { signal } = following
+    canvas.ownerDocument.addEventListener('scroll', arbiter.checkSoon, { capture: true, passive: true, signal })
+    addEventListener('resize', arbiter.checkSoon, { signal })
+  }
+
   const arbiter: TouchArbiter = {
+    touchScreen: matchMedia('(any-pointer: coarse)'),
     presses,
-    holders: 0,
-    cancelling: false,
-    dispose() {
-      canvas.removeEventListener('touchmove', onMove)
-      canvas.removeEventListener('touchend', onEnd)
-      canvas.removeEventListener('touchcancel', onEnd)
+    holders: new Set(),
+    gates: 0,
+    check() {
+      cancelAnimationFrame(checkFrame)
+      checkFrame = 0
+      const hearing = arbiter.touchScreen.matches
+      let box: DOMRect | null = null
+      let doesRestrict = false
+      isNeeded = false
+      for (const holder of arbiter.holders) {
+        if (!holder.restricts(hearing)) continue
+        doesRestrict = true
+        box ??= canvas.getBoundingClientRect()
+        const cover = holder.cover(box.width, box.height)
+        if (!cover || !meet(cover, areaNearWindow(box))) continue
+        isNeeded = true
+        break
+      }
+      followWindow(doesRestrict)
+      settle()
+    },
+    checkSoon() {
+      checkFrame ||= requestAnimationFrame(arbiter.check)
     },
   }
   return arbiter
+}
+
+function arbiterOf(canvas: HTMLCanvasElement): TouchArbiter {
+  const known = arbiters.get(canvas)
+  if (known) return known
+  const made = createArbiter(canvas)
+  arbiters.set(canvas, made)
+  return made
+}
+
+/**
+ * Says that `canvas` is clear at contact, so its touches land on the page
+ * elements beneath it. A pointer gate calls this while it is installed.
+ */
+export function hearPageTouches(canvas: HTMLCanvasElement): () => void {
+  const arbiter = arbiterOf(canvas)
+  arbiter.gates++
+  arbiter.checkSoon()
+  let disposed = false
+  return () => {
+    if (disposed) return
+    disposed = true
+    arbiter.gates--
+    arbiter.check()
+  }
 }
 
 /**
@@ -104,42 +268,52 @@ export function pressWithTouchAllowance<T>(root: HTMLElement, press: () => T) {
   }
 }
 
-/** A Surface mesh's share of its canvas's touch arbiter. */
+/** One presenter's share of its canvas's touch arbiter. */
 export interface SurfaceTouchHold {
   /** A relayed touch press on content allowing `allowed` (touchAction.ts bits), at client point (x, y). */
   press(pointerId: number, allowed: number, x: number, y: number): void
   release(pointerId: number): void
+  /** The presenter drew a frame, so what it covers or hears may have changed. */
+  drew(): void
   dispose(): void
 }
 
-export function holdSurfaceTouch(canvas: HTMLCanvasElement): SurfaceTouchHold {
-  let arbiter = arbiters.get(canvas)
-  if (!arbiter) {
-    arbiter = createArbiter(canvas)
-    arbiters.set(canvas, arbiter)
+export function holdSurfaceTouch(canvas: HTMLCanvasElement, target: SurfaceTouchTarget): SurfaceTouchHold {
+  const shared = arbiterOf(canvas)
+  const limits = watchContentTouchLimits(shared.checkSoon)
+  const holder: TouchHolder = {
+    restricts: (hearing) => limits.restricts(hearing ? target.content() : null),
+    cover: target.cover,
   }
-  const shared = arbiter
-  shared.holders++
+  shared.holders.add(holder)
+  shared.checkSoon()
+  shared.touchScreen.addEventListener('change', shared.checkSoon)
   const mine = new Set<number>()
   let disposed = false
   return {
     press(pointerId, allowed, x, y) {
+      limits.doubt()
       if (disposed || allowed === TOUCH_AUTO) return
       mine.add(pointerId)
-      shared.presses.set(pointerId, { allowed, x, y })
+      shared.presses.set(pointerId, { allowed, x, y, touch: null })
     },
     release(pointerId) {
       if (!mine.delete(pointerId)) return
       shared.presses.delete(pointerId)
+    },
+    drew() {
+      if (shared.touchScreen.matches) shared.checkSoon()
     },
     dispose() {
       if (disposed) return
       disposed = true
       for (const pointerId of mine) shared.presses.delete(pointerId)
       mine.clear()
-      if (--shared.holders > 0) return
-      shared.dispose()
-      arbiters.delete(canvas)
+      limits.restricts(null)
+      shared.holders.delete(holder)
+      if (shared.holders.size > 0) return shared.checkSoon()
+      shared.touchScreen.removeEventListener('change', shared.checkSoon)
+      shared.check()
     },
   }
 }

@@ -9,6 +9,7 @@ import * as THREE from 'three'
 import { trackPointerPlace } from '@munari/core'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { CanvasPointerGate } from './CanvasPointerGate'
+import { holdSurfaceTouch } from './surface/surfaceTouchAction'
 import { CANVAS_KEPT_FOR_TAP_MS } from './tapWait'
 
 const mounted: Array<{ root: Root; container: HTMLElement; canvas: HTMLCanvasElement }> = []
@@ -257,6 +258,39 @@ describe('CanvasPointerGate', () => {
     send(document.body, point('pointermove', isPrevented ? 2 : 0, 5))
     expect(canvas.style.pointerEvents).toBe(pointerEvents)
     expect(seen).toEqual(expected)
+  })
+
+  it('applies a pressed Surface\'s touch-action to a touch that landed on the page beneath the canvas', async () => {
+    vi.stubGlobal('matchMedia', () => Object.assign(new EventTarget(), { matches: true }))
+    const { canvas, render } = mountGate()
+    const page = document.createElement('p')
+    document.body.append(page)
+    const content = document.createElement('div')
+    content.style.touchAction = 'none'
+    document.body.append(content)
+    const hold = holdSurfaceTouch(canvas, { content: () => content, cover: () => ({ left: 0, top: 0, right: 200, bottom: 200 }) })
+    const nextFrame = () => new Promise(requestAnimationFrame)
+    await nextFrame()
+    const touch = (type: string, clientY: number) => {
+      const event = new Event(type, { bubbles: true, cancelable: true })
+      const finger = { identifier: 1, clientX: 100, clientY }
+      Object.defineProperty(event, 'touches', { value: [finger] })
+      Object.defineProperty(event, 'changedTouches', { value: [finger] })
+      page.dispatchEvent(event)
+      return event.defaultPrevented
+    }
+    const swipe = () => {
+      hold.press(1, 0, 100, 100)
+      touch('touchstart', 100)
+      const cancelled = touch('touchmove', 140)
+      hold.release(1)
+      touch('touchend', 140)
+      return cancelled
+    }
+    expect(swipe()).toBe(true)
+    render(false)
+    expect(swipe()).toBe(false)
+    hold.dispose()
   })
 
   it('restores gl.domElement pointerEvents when unmounted so pointerMode="scene" receives input again', () => {

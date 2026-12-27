@@ -62,7 +62,8 @@ import { registerSurfacePlane, createSurfaceRoute, type SurfaceRouteRelayDuties 
 import { pointerIsWhereR3fHeardIt } from './surfaceOcclusion'
 import { useSurfacePointerRegion } from './useSurfacePointerRegion'
 import { holdParkedPointer } from './surfacePointerOwnership'
-import { holdSurfaceTouch, pressWithTouchAllowance, type SurfaceTouchHold } from './surfaceTouchAction'
+import { pressWithTouchAllowance } from './surfaceTouchAction'
+import { useSurfaceTouchHold } from './useSurfaceTouchHold'
 import { useSurfacePressRelease } from './surfacePressRelease'
 import { useSurfacePointerCapture } from './surfacePointerCapture'
 import { meshArrivalUv, pageArrivalUv, pointerOf } from './surfaceArrival'
@@ -184,7 +185,8 @@ export function SurfacePresenter({
   const materialRef = useRef<MeshBasicNodeMaterial>(null)
   const pressedRef = useRef<ForwardPointerSample | null>(null)
   const resumeControls = useRef<(() => void) | null>(null)
-  const touchRef = useRef<SurfaceTouchHold | null>(null)
+  const content = () => (store.canvasHearsPointer() ? (runtime?.element ?? null) : null)
+  const touchRef = useSurfaceTouchHold({ canvas: gl.domElement, meshRef, pointerEvents, content, get })
   const capture = useSurfacePointerCapture(meshRef, pressedRef, authoredRaycast)
   const endPress = useCallback(() => {
     const pressed = pressedRef.current
@@ -193,7 +195,7 @@ export function SurfacePresenter({
     if (pressed) touchRef.current?.release(pressed.pointerId)
     resumeControls.current?.()
     resumeControls.current = null
-  }, [capture])
+  }, [capture, touchRef])
   const presenterKey = useMemo(() => `presenter-${presenterSeq++}`, [])
   const sampledKey = JSON.stringify(sampledParts)
   const additionalParts = useMemo(() => {
@@ -301,15 +303,6 @@ export function SurfacePresenter({
 
   useSurfaceInputTracking(runtime, meshRef, get)
   const hover = useRelayHover(runtime, meshRef, get)
-  useEffect(() => {
-    if (pointerEvents === 'none') return
-    const hold = holdSurfaceTouch(gl.domElement)
-    touchRef.current = hold
-    return () => {
-      touchRef.current = null
-      hold.dispose()
-    }
-  }, [gl, pointerEvents])
 
   const elementRef = useLatest<HTMLElement | null>(runtime?.element ?? null)
   const { radii: radiiRef, uniforms: radiusUniforms, cut } = useSurfaceMeshRadius(radius, width, height, chrome, alpha, materialRef)
