@@ -79,11 +79,11 @@ export function GravitySurfaces({ words }: { words: readonly string[] }) {
     const originOf = () => flight.clientSpace ? CLIENT_ORIGIN : getCanvasViewport(CANVAS_ID)
     const from = originOf() ?? CLIENT_ORIGIN
     const dx = event.clientX - from.left - body.x, dy = event.clientY - from.top - body.y
-    const hand = { x: event.clientX, y: event.clientY, vx: 0, vy: 0, t: performance.now() }
+    const hand = { x: event.clientX, y: event.clientY, vx: 0, vy: 0, t: event.timeStamp }
     body.held = true
     press.current = followPress(event.nativeEvent, {
-      move({ clientX, clientY }) {
-        trackPointer(hand, clientX, clientY, performance.now())
+      move({ clientX, clientY, timeStamp }) {
+        trackPointer(hand, clientX, clientY, timeStamp)
         const origin = originOf()
         if (!origin) return
         body.x = clientX - origin.left - dx; body.y = clientY - origin.top - dy

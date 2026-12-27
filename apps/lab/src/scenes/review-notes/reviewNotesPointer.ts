@@ -21,23 +21,22 @@ export function startWheelTurn(event: PointerEvent, board: Board, drags: Set<Fol
   spin.target = null
   spin.dragging = true
   spin.velocity = 0
-  let lastX = event.clientX, lastT = performance.now()
+  let lastX = event.clientX, lastT = event.timeStamp
   const press = followPress(event, {
     move(e) {
-      const now = performance.now()
       const d = (e.clientX - lastX) * 0.0065
       spin.angle += d
-      const dt = Math.max(1, now - lastT) / 1000
+      const dt = Math.max(1, e.timeStamp - lastT) / 1000
       spin.velocity = spin.velocity * 0.6 + (d / dt) * 0.4
       lastX = e.clientX
-      lastT = now
+      lastT = e.timeStamp
       board.wake?.()
     },
     end(release) {
       drags.delete(press)
       spin.dragging = false
       // A cancelled turn, or a hand that stopped before letting go, leaves the wheel still.
-      if (!release || performance.now() - lastT > 90) spin.velocity = 0
+      if (!release || release.timeStamp - lastT > 90) spin.velocity = 0
       board.wake?.()
     },
   })

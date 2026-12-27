@@ -17,6 +17,7 @@
 // captured subtree repaints its readouts and lamps.
 
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { followPress, type FollowedPress } from '@petepetrash/munari'
 import { PANEL_RADIUS } from './knobsGeometry'
 import { KNOB_DRAG_THROW, KNOB_FLICK_MIN, KNOB_SPIN_MIN, releaseVelocity, sampleDialSpeed, stepSpin } from './knobsPhysics'
 import { clickDetent, openAudioOnFirstGesture, thunkToggle } from './knobsAudio'
@@ -57,10 +58,12 @@ interface DialDrag {
   pointerId: number
   startY: number
   startValue: number
-  /** Velocity bookkeeping for the flick: the un-stepped value the hand
-   *  is at, when it was there, and a low-passed value-units/s estimate. */
-  lastRaw: number
-  lastT: number
+  /** When the hand last moved, in seconds, from the browser's own event.
+   *  A relayed event carries the time it was relayed. */
+  movedAt: number
+  /** The un-stepped value at the last speed sample. Null until a move. */
+  last: { raw: number; at: number } | null
+  /** Low-passed hand speed in value-units/s. */
   v: number
 }
 
@@ -78,21 +81,14 @@ const RotaryKnob = memo(function RotaryKnob({
 }: {
   def: KnobDef
   value: number
-  onDragStart: (drag: DialDrag) => void
+  onDragStart: (drag: DialDrag, press: PointerEvent) => void
   onChange: (def: KnobDef, v: number) => void
 }) {
   const onPointerDown = useCallback(
     (e: React.PointerEvent<HTMLDivElement>) => {
       if (e.button !== 0) return
-      onDragStart({
-        def,
-        pointerId: e.pointerId,
-        startY: e.clientY,
-        startValue: value,
-        lastRaw: value,
-        lastT: performance.now() / 1000,
-        v: 0,
-      })
+      const drag = { def, pointerId: e.pointerId, startY: e.clientY, startValue: value, movedAt: 0, last: null, v: 0 }
+      onDragStart(drag, e.nativeEvent)
     },
     [def, value, onDragStart],
   )
@@ -294,6 +290,7 @@ const SwitchCell = memo(function SwitchCell({
 export function KnobsPanel() {
   const [values, setValues] = useState<KnobsValues>(() => ({ ...knobsValues }))
   const dialDrag = useRef<DialDrag | null>(null)
+  const dialPress = useRef<FollowedPress | null>(null)
   const spin = useRef<{ raf: number } | null>(null)
 
   const setKnob = useCallback(<K extends keyof KnobsValues>(key: K, v: KnobsValues[K]) => {
@@ -312,7 +309,10 @@ export function KnobsPanel() {
       spin.current = null
     }
   }, [])
-  useEffect(() => stopSpin, [stopSpin])
+  useEffect(() => () => {
+    dialPress.current?.cancel()
+    stopSpin()
+  }, [stopSpin])
   useEffect(openAudioOnFirstGesture, [])
 
   /** The flick's tail: the bearing carries the grip on after the hand
@@ -355,14 +355,23 @@ export function KnobsPanel() {
   // change across renders, so a step on one dial cannot re-render the
   // other five rows through fresh callback props.
   const onKnobDragStart = useCallback(
-    (d: DialDrag) => {
+    (d: DialDrag, press: PointerEvent) => {
       // One hand turns one dial: a second contact does not take it over.
       if (dialDrag.current) return
       // A hand on the grip catches a spinning knob.
       stopSpin()
       dialDrag.current = d
+      dialPress.current = followPress(press, {
+        move(e) { d.movedAt = e.timeStamp / 1000 },
+        end(release) {
+          dialDrag.current = null
+          // Let go fast enough, the knob spins on. A cancelled turn stops.
+          const v = release ? releaseVelocity(d.v, release.timeStamp / 1000 - d.movedAt) : 0
+          if (Math.abs(v) >= KNOB_FLICK_MIN * (d.def.max - d.def.min)) startSpin(d.def, knobsValues[d.def.key], v)
+        },
+      })
     },
-    [stopSpin],
+    [startSpin, stopSpin],
   )
   const onKnobChange = useCallback(
     (def: KnobDef, v: number) => {
@@ -376,50 +385,26 @@ export function KnobsPanel() {
     [setKnob],
   )
 
-  /** A release — heard (pointerup) or inferred (a buttonless move).
-   *  Fast enough, and the hand's last velocity becomes a free spin. */
-  const releaseDial = useCallback(() => {
-    const d = dialDrag.current
-    dialDrag.current = null
-    if (!d) return
-    const v = releaseVelocity(d.v, performance.now() / 1000 - d.lastT)
-    if (Math.abs(v) >= KNOB_FLICK_MIN * (d.def.max - d.def.min)) {
-      startSpin(d.def, knobsValues[d.def.key], v)
-    }
-  }, [startSpin])
-  const endDialDrag = useCallback(
-    (e: React.PointerEvent<HTMLDivElement>) => {
-      if (dialDrag.current?.pointerId === e.pointerId) releaseDial()
-    },
-    [releaseDial],
-  )
-
   // Dial drags resolve here, at the root, where every forwarded move
-  // bubbles to regardless of which element it landed on. A move with no
-  // button held is the release we never heard (the hand let go off-panel).
+  // bubbles to regardless of which element it landed on.
   const onPointerMove = useCallback(
     (e: React.PointerEvent<HTMLDivElement>) => {
       const d = dialDrag.current
       if (!d || d.pointerId !== e.pointerId) return
-      if ((e.buttons & 1) === 0) {
-        releaseDial()
-        return
-      }
       const range = d.def.max - d.def.min
       const raw = d.startValue + ((d.startY - e.clientY) / KNOB_DRAG_THROW) * range
-      const now = performance.now() / 1000
-      const dt = now - d.lastT
-      if (dt > 0.005) {
-        // Low-passed hand speed in value-units/s, from the un-stepped
-        // value — the flick must not quantize to zero on a coarse dial.
-        d.v = sampleDialSpeed(d.v, (raw - d.lastRaw) / dt, dt)
-        d.lastRaw = raw
-        d.lastT = now
+      const { last, movedAt: at } = d
+      if (!last) d.last = { raw, at }
+      else if (at - last.at > 0.005) {
+        // Speed comes from the un-stepped value: the flick must not
+        // quantize to zero on a coarse dial.
+        d.v = sampleDialSpeed(d.v, (raw - last.raw) / (at - last.at), at - last.at)
+        d.last = { raw, at }
       }
       const stepped = Math.round(raw / d.def.step) * d.def.step
       setKnob(d.def.key, Math.min(d.def.max, Math.max(d.def.min, stepped)))
     },
-    [setKnob, releaseDial],
+    [setKnob],
   )
 
   return (
@@ -443,8 +428,6 @@ export function KnobsPanel() {
       className="knb-panel"
       style={{ borderRadius: PANEL_RADIUS }}
       onPointerMove={onPointerMove}
-      onPointerUp={endDialDrag}
-      onPointerCancel={endDialDrag}
       onFocusCapture={(event) => {
         // A control the pointer focused is already under the hand. The
         // relay marks that focus before this runs, and scrolling to it

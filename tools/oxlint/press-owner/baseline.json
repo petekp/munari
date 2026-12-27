@@ -43,10 +43,6 @@
     "count": 1,
     "reason": "ends the press itself at the next move with no button held"
   },
-  "apps/lab/src/scenes/knobs/KnobsPanel.tsx": {
-    "count": 1,
-    "reason": "ends the press itself at the next move with no button held"
-  },
   "apps/lab/src/scenes/material-finishes/MaterialFinishesLightHandle.tsx": {
     "count": 1,
     "reason": "another branch is changing this scene"

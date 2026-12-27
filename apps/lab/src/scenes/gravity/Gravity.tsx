@@ -348,10 +348,10 @@ function GravityNativeApp() {
       body.held = true
       const dx = event.clientX - body.x
       const dy = event.clientY - body.y
-      const hand = { x: event.clientX, y: event.clientY, vx: 0, vy: 0, t: performance.now() }
+      const hand = { x: event.clientX, y: event.clientY, vx: 0, vy: 0, t: event.timeStamp }
       press.current = followPress(event.nativeEvent, {
-        move({ clientX, clientY }) {
-          trackPointer(hand, clientX, clientY, performance.now())
+        move({ clientX, clientY, timeStamp }) {
+          trackPointer(hand, clientX, clientY, timeStamp)
           body.x = clientX - dx
           body.y = clientY - dy
           // Velocity rides along so collisions mid-drag push with the
