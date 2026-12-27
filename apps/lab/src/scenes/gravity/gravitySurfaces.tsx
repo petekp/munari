@@ -90,9 +90,9 @@ export function GravitySurfaces({ words }: { words: readonly string[] }) {
         body.vx = hand.vx; body.vy = hand.vy
         state.wake()
       },
-      end() {
+      end(release) {
         press.current = null
-        releaseBody(body, Math.random())
+        releaseBody(body, hand, release, Math.random())
         state.wake()
       },
     })
