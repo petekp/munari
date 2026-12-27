@@ -21,7 +21,7 @@ export interface Demo {
   headline: string
   /** What to try first, shown beside the running demo. */
   instruction: string
-  /** Replaces `instruction` on a phone, when the demo's phone layout leaves out something the other one names. */
+  /** Replaces `instruction` on a phone, where the header has room for two lines and some demos leave out what the other one names. */
   phoneInstruction?: string
   /** `npm run thumbs` skips this demo, because left alone it shows nothing to capture. Its thumbnail is a frame picked by hand. */
   thumbnailByHand?: true
@@ -46,7 +46,8 @@ export const DEMOS = [
   {
     id: 'selection', title: 'Selection',
     headline: 'Glass made from a text selection',
-    instruction: 'Select a few words, then extend the selection across several lines.',
+    instruction: 'Select a few words, then extend the selection across several lines. With a finger, hold a word, then drag the selection’s handles.',
+    phoneInstruction: 'Hold a word, then drag the selection’s handles across several lines.',
     thumbnailByHand: true,
   },
   {

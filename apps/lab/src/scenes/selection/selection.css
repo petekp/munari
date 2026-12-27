@@ -92,6 +92,14 @@
   }
 }
 
+/* The Tweaks sheet covers the bottom of the screen at this width
+ * (tuningPanel.css). The last lines scroll clear of it. */
+@media (max-width: 600px) {
+  .sel-page:has(.tuning-panel) {
+    padding-bottom: calc(max(200px, 100dvh / 3) + 24px);
+  }
+}
+
 /* The bead is the highlight. See the note in the header. */
 .sel-app[data-bead] .sel-prose ::selection,
 .sel-app[data-bead] .sel-prose::selection {

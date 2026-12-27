@@ -28,11 +28,14 @@ const STRIP_SLOTS = selectionBeadManifest.customUniforms?.initial.rects.length ?
 if (STRIP_SLOTS === 0) throw new Error('The selection-bead manifest declares no strip slots.')
 // Each strip reaches this far past its line's glyph box.
 const STRIP_PAD_PX = 2
-// Until a mouse or pen moves, the light rests this far above and left of the
-// selection's centre, where a resting mouse usually sits, so the shadow falls
-// down and right at the same length wherever the selection is. A keyboard or
-// touch selection moves no pointer to light it.
+// Until a mouse or pen moves or a finger drags a handle, the light rests this
+// far above and left of the selection's centre, where a resting mouse usually
+// sits, so the shadow falls down and right at the same length wherever the
+// selection is.
 const RESTING_LIGHT_OFFSET_PX = 220
+// A dragged handle moves a character or a word at a time. The light covers
+// each step at this time constant instead of jumping with it.
+const LIGHT_EASE_S = 0.08
 const PROSE = [
   'Anyone who uses a properly designed object feels the presence of an artist who has worked for him, bettering his living conditions and encouraging him to develop his taste and sense of beauty.',
   'The designer of today re-establishes the long-lost contact between art and the public, between living people and art as a living thing. Instead of pictures for the drawing-room, electric gadgets for the kitchen. There should be no such thing as art divorced from life.',
@@ -49,6 +52,8 @@ interface BeadState {
   cy: number
   lightX: number
   lightY: number
+  lightToX: number
+  lightToY: number
   pointerLit: boolean
   on: number
   target: number
@@ -81,6 +86,15 @@ function selectedFragments(selection: Selection, root: HTMLElement): Box[] {
   return fragments
 }
 
+/** The handle the last change moved: 'start', 'end', or null when both ends moved or neither did. */
+function movedEnd(before: Range | null, now: Range): 'start' | 'end' | null {
+  if (!before || before.collapsed || now.collapsed) return null
+  const startMoved = before.startContainer !== now.startContainer || before.startOffset !== now.startOffset
+  const endMoved = before.endContainer !== now.endContainer || before.endOffset !== now.endOffset
+  if (startMoved === endMoved) return null
+  return startMoved ? 'start' : 'end'
+}
+
 export function SelectionApp() {
   const supported = useCaptureSupport()
   const [surfaceSupported, setSurfaceSupported] = useState(false)
@@ -106,10 +120,17 @@ export function SelectionApp() {
     cy: 0,
     lightX: 0,
     lightY: 0,
+    lightToX: 0,
+    lightToY: 0,
     pointerLit: false,
     on: 0,
     target: 0,
   })
+
+  // Safari sends no pointer events while a finger drags a selection handle, so
+  // the end that moved says where the finger is.
+  const touchSelects = useRef(false)
+  const lastRange = useRef<Range | null>(null)
 
   useEffect(() => {
     // A refusal stops onFrame, so the fade-out that would end the lift never
@@ -130,7 +151,11 @@ export function SelectionApp() {
       const prose = live.current
       const sel = document.getSelection()
       const lines = sel && prose && beadCanDraw ? selectionLines(selectedFragments(sel, prose)) : []
+      const range = sel && sel.rangeCount > 0 ? sel.getRangeAt(0).cloneRange() : null
+      const handle = range && touchSelects.current ? movedEnd(lastRange.current, range) : null
+      lastRange.current = range
       if (lines.length === 0) {
+        if (touchSelects.current) b.pointerLit = false
         if (b.target === 0) return
         b.target = 0
         requestGpuFrame(CANVAS_ID)
@@ -151,9 +176,14 @@ export function SelectionApp() {
       b.len = Math.sqrt(area)
       b.cx = cx / Math.max(area, 1)
       b.cy = cy / Math.max(area, 1)
-      if (!b.pointerLit) {
-        b.lightX = b.cx - RESTING_LIGHT_OFFSET_PX
-        b.lightY = b.cy - RESTING_LIGHT_OFFSET_PX
+      const line = handle === 'start' ? lines[0] : handle === 'end' ? lines.at(-1) : undefined
+      if (line) {
+        b.pointerLit = true
+        b.lightToX = handle === 'start' ? line.left : line.left + line.width
+        b.lightToY = line.top + line.height / 2
+      } else if (!b.pointerLit) {
+        b.lightX = b.lightToX = b.cx - RESTING_LIGHT_OFFSET_PX
+        b.lightY = b.lightToY = b.cy - RESTING_LIGHT_OFFSET_PX
       }
       b.target = 1
       finishingRef.current = false
@@ -183,14 +213,19 @@ export function SelectionApp() {
       if (!el || e.pointerType === 'touch') return
       const r = el.getBoundingClientRect()
       bead.current.pointerLit = true
-      bead.current.lightX = e.clientX - r.left
-      bead.current.lightY = e.clientY - r.top
+      bead.current.lightX = bead.current.lightToX = e.clientX - r.left
+      bead.current.lightY = bead.current.lightToY = e.clientY - r.top
       if (activeRef.current || bead.current.target > 0) {
         requestGpuFrame(CANVAS_ID)
       }
     }
+    const press = (e: PointerEvent) => { touchSelects.current = e.pointerType === 'touch' }
     window.addEventListener('pointermove', move, { passive: true })
-    return () => window.removeEventListener('pointermove', move)
+    window.addEventListener('pointerdown', press, { capture: true, passive: true })
+    return () => {
+      window.removeEventListener('pointermove', move)
+      window.removeEventListener('pointerdown', press, { capture: true })
+    }
   }, [])
 
   const onFrame = useCallback(
@@ -202,6 +237,13 @@ export function SelectionApp() {
         b.on += (b.target - b.on) * k
         if (Math.abs(b.target - b.on) <= 1e-4) b.on = b.target
         if (b.target === 0 && b.on <= 1e-3) b.on = 0
+        const lightK = 1 - Math.exp(-(ctx.dtMs * 0.001) / LIGHT_EASE_S)
+        b.lightX += (b.lightToX - b.lightX) * lightK
+        b.lightY += (b.lightToY - b.lightY) * lightK
+        if (Math.hypot(b.lightToX - b.lightX, b.lightToY - b.lightY) < 0.1) {
+          b.lightX = b.lightToX
+          b.lightY = b.lightToY
+        }
       }
 
       const k2 = selectionTuning
@@ -253,7 +295,8 @@ export function SelectionApp() {
         }
         return false
       }
-      return Math.abs(b.target - b.on) > 1e-4
+      const lightMoves = b.lightX !== b.lightToX || b.lightY !== b.lightToY
+      return lightMoves || Math.abs(b.target - b.on) > 1e-4
     },
     [],
   )
