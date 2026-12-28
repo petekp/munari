@@ -1,0 +1,27 @@
+# Installs Playwright's Firefox and WebKit, at the versions the locked
+# playwright-core names, with the Ubuntu packages they need.
+#
+# The packages come from Azure's Ubuntu mirror. The whole install takes 26 to
+# 49 s, but twice (12-25 and 12-27) the mirror was so slow that the job hit its
+# 20-minute limit before any check ran. So an install that takes more than 4
+# minutes, or fails, is stopped and run once more without that mirror.
+# apt-mirrors.txt then still names Ubuntu's own servers, and apt keeps the
+# packages it already has.
+name: Install Playwright's Firefox and WebKit
+description: Playwright's Firefox and WebKit with their Ubuntu packages, tried again from another mirror when the first try is slow.
+runs:
+  using: composite
+  steps:
+    - name: Install Playwright's Firefox and WebKit
+      shell: bash
+      run: |
+        install=(npx --no -- playwright-core install --with-deps firefox webkit)
+        timeout 4m "${install[@]}" && exit 0
+        echo "::warning title=Playwright install::the first try failed or took over 4 minutes, so this job tries again without Azure's Ubuntu mirror"
+        # apt runs as root, so the time limit above cannot stop it.
+        sudo pkill -x apt-get || true
+        while pgrep -x apt-get > /dev/null; do sleep 1; done
+        sudo dpkg --configure -a
+        sudo sed -i '/azure/d' /etc/apt/apt-mirrors.txt
+        cat /etc/apt/apt-mirrors.txt
+        "${install[@]}"

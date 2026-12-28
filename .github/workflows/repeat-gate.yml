@@ -186,7 +186,7 @@ jobs:
         uses: ./.github/actions/pinned-chrome
       - name: Install Playwright's Firefox and WebKit
         if: ${{ contains(inputs.gate, 'other-browsers') }}
-        run: npx --no -- playwright-core install --with-deps firefox webkit
+        uses: ./.github/actions/playwright-browsers
       - name: Run this job's share
         run: node "$RUNNER_TEMP/repeat-gate/instruments/ci/repeatGate.mjs" run
       - name: Upload this job's results
