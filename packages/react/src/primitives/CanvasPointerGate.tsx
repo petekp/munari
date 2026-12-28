@@ -106,7 +106,6 @@ export function recheckCanvasGate(canvas: HTMLCanvasElement): void {
  */
 export function CanvasPointerGate({ isTarget }: CanvasPointerGateProps) {
   const gl = useThree((state) => state.gl)
-  const camera = useThree((state) => state.camera)
   const scene = useThree((state) => state.scene)
   const events = useThree((state) => state.events)
   const get = useThree((state) => state.get)
@@ -196,6 +195,11 @@ export function CanvasPointerGate({ isTarget }: CanvasPointerGateProps) {
         ((event.clientX - rect.left) / rect.width) * 2 - 1,
         -((event.clientY - rect.top) / rect.height) * 2 + 1,
       )
+      // Read here, because an effect that depends on the camera adds the click
+      // listener again when it changes. The listener then runs after the native
+      // route's (surfaceNativeRoute.ts), which stops the click of a tap on a
+      // control over lifted content, and the control's `onClick` never fires.
+      const { camera } = get()
       camera.updateMatrixWorld()
       scene.updateMatrixWorld()
       raycaster.setFromCamera(ndc, camera)
@@ -268,7 +272,7 @@ export function CanvasPointerGate({ isTarget }: CanvasPointerGateProps) {
     }
 
     const clickThroughR3f = (event: MouseEvent) => {
-      const copy = new PointerEvent('click', event)
+      const copy = withHandTime(new PointerEvent('click', event))
       routed.add(copy)
       canvas.dispatchEvent(copy)
     }
@@ -440,7 +444,7 @@ export function CanvasPointerGate({ isTarget }: CanvasPointerGateProps) {
       cancelClaims()
       canvas.style.pointerEvents = priorPointerEvents
     }
-  }, [camera, events, get, gl, scene, targetTestRef])
+  }, [events, get, gl, scene, targetTestRef])
 
   return null
 }

@@ -176,6 +176,29 @@ describe('a press on a control that ends with no release', () => {
 })
 
 describe('the click after a press under CanvasPointerGate', () => {
+  it('reaches a control before a document listener younger than the gate, also after the camera changes', async () => {
+    const control = <mesh position={[3, 0, 1]} onClick={hear}>{quad}</mesh>
+    const { canvas, state } = await mountScene(<>{surface(control)}<CanvasPointerGate isTarget={({ name }) => name === 'surface'} /></>)
+    const topmost = document.elementFromPoint
+    document.elementFromPoint = () => canvas
+    const listening = new AbortController()
+    document.addEventListener('click', (event) => {
+      if (event.target !== canvas) event.stopImmediatePropagation()
+    }, { capture: true, signal: listening.signal })
+    let clicks = 0
+    canvas.addEventListener('click', () => clicks++)
+    try {
+      await act(async () => state().set({ camera: state().camera.clone() }))
+      for (const type of ['pointerdown', 'pointerup', 'click']) {
+        document.body.dispatchEvent(new PointerEvent(type, { bubbles: true, cancelable: true, clientX: 80, clientY: 50, pointerId: 1, detail: type === 'click' ? 1 : 0 }))
+      }
+      expect(clicks).toBe(1)
+    } finally {
+      listening.abort()
+      document.elementFromPoint = topmost
+    }
+  })
+
   it.each([
     { place: 'a control past the edge of its Surface', clientX: 80, heard: ['canvas'] },
     { place: 'the content', clientX: 50, heard: [] },
