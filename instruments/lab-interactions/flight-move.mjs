@@ -5,6 +5,27 @@
 import { waitForFlightBoardAtRest } from '../flightBoard.mjs'
 import { centerOf } from './flight-aim.mjs'
 
+// What a moved card's Move control showed when its wait timed out. In CI run
+// 52299380840 (2026-12-28) the wait stalled for 30 s and its error named none
+// of its conditions. `frame` says whether the page still ran animation
+// frames, which waitForFunction needs to look again.
+const movedControlState = (page, id) => page.evaluate(async (id) => {
+  const control = document.querySelector(`.l14-card[data-card="${id}"] .l14-move summary`)
+  const focused = document.activeElement
+  const box = control?.getBoundingClientRect()
+  const frame = await Promise.race([
+    new Promise((resolve) => requestAnimationFrame(() => resolve('ran'))),
+    new Promise((resolve) => setTimeout(() => resolve('none in 1 s'), 1_000)),
+  ])
+  return {
+    focused: control === focused,
+    activeElement: focused && `${focused.tagName} in card ${focused.closest('[data-card]')?.getAttribute('data-card') ?? 'none'}`,
+    box: box && { top: box.top, bottom: box.bottom, windowHeight: innerHeight },
+    animations: control?.closest('.l14-slot')?.getAnimations().map((animation) => ({ playState: animation.playState, currentTime: animation.currentTime })),
+    frame,
+  }
+}, id)
+
 export async function moveWithKeyboard(ctx) {
   const { go, problems } = ctx
   await go('flight')
@@ -28,7 +49,9 @@ export async function moveWithKeyboard(ctx) {
     if (!control) return false
     const box = control.getBoundingClientRect()
     return control === document.activeElement && box.top >= 0 && box.bottom <= innerHeight && !control.closest('.l14-slot').getAnimations().some(animation => animation.playState === 'running')
-  }, {}, movedId)
+  }, {}, movedId).catch(async (cause) => {
+    throw new Error(`flight: the moved card's Move control never came to rest on screen with focus: ${JSON.stringify(await movedControlState(ctx.page, movedId))}`, { cause })
+  })
   if (!await ctx.page.$eval(`${moveSelector} .l14-move summary`, element => element === document.activeElement)) problems.push('flight: enhanced keyboard move lost focus')
   if (!await noteField.evaluate(element => element.isConnected && element.value === 'Retain this note')) problems.push('flight: enhanced keyboard move replaced or reset the note')
   const moveAnnouncement = await ctx.page.$eval('.l14 [role="status"]', element => element.textContent)
