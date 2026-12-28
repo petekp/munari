@@ -38,7 +38,7 @@ import {
 } from './fisheyeLaw'
 import { fisheyeLensManifest } from '../gpu-studio/materials/fisheyeLens.material.gen'
 import { lensAttributes, type LensAttributes } from './fisheyeLensAttributes'
-import { onDevicePixel, startStripDrag, type StripDrag } from './stripDrag'
+import { NO_LENS, onDevicePixel, startStripDrag, type StripDrag } from './stripDrag'
 import { FINGER_TRAVEL_PX } from '../../lib/fingerTravel'
 import { PHONE } from '../../lib/phoneWindow'
 import { useLatest } from '../../lib/useLatest'
@@ -282,7 +282,7 @@ export function FisheyeApp() {
       ends: [stopFor(0), stopFor(PANEL_H)],
       slopPx: FINGER_TRAVEL_PX,
       coastMs: COAST_MS,
-      lens: () => d.lens,
+      lens: () => (presRef.current === 'page' ? NO_LENS : d.lens),
       reducedMotion: () => reducedMotion.current,
       glassAt: () => holder.getBoundingClientRect().top + d.focus,
       takes: (target) => target instanceof HTMLCanvasElement || page.contains(target),

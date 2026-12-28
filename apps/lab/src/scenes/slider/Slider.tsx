@@ -39,7 +39,7 @@ import {
 } from '../fisheye/fisheyeLaw'
 import { sliderLensManifest } from './sliderLens.material.gen'
 import { lensAttributes, type LensAttributes } from '../fisheye/fisheyeLensAttributes'
-import { onDevicePixel, startStripDrag } from '../fisheye/stripDrag'
+import { NO_LENS, onDevicePixel, startStripDrag } from '../fisheye/stripDrag'
 import './slider.css'
 
 const CANVAS_ID = 'munari-slider'
@@ -256,7 +256,7 @@ export function SliderApp() {
       ends: [TRACK_X0, TRACK_X0 + TRACK_LEN],
       slopPx: 0,
       coastMs: COAST_MS,
-      lens: () => FISHEYE_DEFAULTS,
+      lens: () => (presRef.current === 'page' ? NO_LENS : FISHEYE_DEFAULTS),
       reducedMotion: () => reducedMotion.current,
       glassAt: () => holder.getBoundingClientRect().left + d.focus,
       takes: (target) => target instanceof HTMLCanvasElement || holder.contains(target),

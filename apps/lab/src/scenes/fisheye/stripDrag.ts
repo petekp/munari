@@ -9,7 +9,10 @@
 // The scene moves its page to match, draws the bend, and says what a tap means.
 
 import { followPress, type FollowedPress } from '@petepetrash/munari/gpu'
-import { fisheyeSource, type FisheyeParams } from './fisheyeLaw'
+import { FISHEYE_DEFAULTS, fisheyeSource, type FisheyeParams } from './fisheyeLaw'
+
+/** The lens of a strip that the page shows itself, before the canvas draws it and in a browser without WebGPU. */
+export const NO_LENS: FisheyeParams = { ...FISHEYE_DEFAULTS, amplitude: 1 }
 
 /** The speed a strip keeps is measured over at least the finger's last 80 ms. A slow page delivers one move in that time. */
 const SPEED_WINDOW_MS = 80
