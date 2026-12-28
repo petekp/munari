@@ -54,6 +54,13 @@
   cursor: none;
 }
 
+/* The glass bends a press away from the pointer, so a drag that carries it would
+ * select the keys it passes. */
+.crystal-page-inner {
+  -webkit-user-select: none;
+  user-select: none;
+}
+
 /* Parked, the crystal has stopped standing in for the pointer, so the real
  * one has to come back — the tweak panel is unusable without it. Stated on
  * the captured tree too, for the same reason the rule above it is: over the
