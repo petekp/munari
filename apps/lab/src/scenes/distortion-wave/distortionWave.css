@@ -210,4 +210,8 @@
     height: 44px;
     width: 44px;
   }
+  /* Above the heading, which covered part of the link's 44px. */
+  .wave-workspace a::after {
+    z-index: auto;
+  }
 }

@@ -34,6 +34,13 @@
 .postcard-addr input { width: 100%; min-width: 0; box-sizing: border-box; border: 0; border-bottom: 2px dotted #84878b; border-radius: 0; padding: 4px 0 6px; background: transparent; color: var(--ground); font-family: var(--data); font-size: 17px; box-shadow: none; }
 .postcard-addr input:focus { outline: 2px solid #ba3829; outline-offset: 3px; border-bottom-color: transparent; }
 .postcard-addr input::placeholder { color: #6c6f73; }
+/* The card is drawn at about 0.8 of its size on a phone and 0.66 at 320 px, so 44 px on the screen
+ * is up to 67 px here. A press on the label focuses the field below it. */
+@media (pointer: coarse) {
+  .postcard-addr label { margin-block: -9px; padding-block: 15px 9px; }
+  .postcard-msg button { position: relative; }
+  .postcard-msg button::after { content: ''; position: absolute; inset: -12px 0; }
+}
 .postcard-line { margin: 0; overflow-wrap: anywhere; font-family: var(--data); font-size: 12px; line-height: 1.4; color: #6c6f73; }
 .postcard-postmark { position: absolute; display: grid; place-items: center; width: 78px; height: 78px; padding: 8px; box-sizing: border-box; border: 2px solid #ba3829; border-radius: 50%; color: #ba3829; font-family: var(--label); font-size: 11px; font-weight: 700; letter-spacing: .06em; text-align: center; text-transform: uppercase; opacity: .75; pointer-events: none; }
 

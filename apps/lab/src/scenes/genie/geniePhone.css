@@ -205,7 +205,7 @@
   }
 
   .gen-check::before {
-    inset: -8px 0;
+    inset: -8px 0 -17px;
   }
 
   /* 24px of padding and the titlebar, so the figure stays in its window. */

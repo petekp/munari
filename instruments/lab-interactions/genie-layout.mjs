@@ -2,8 +2,9 @@
 // on desks of different sizes, and what a resize does to a window.
 //
 // At 390x844 every minimize lamp is exposed and takes presses in its 24 px
-// square. The shortest frame that holds the whole cascade, 360x423, gets the
-// same lamp check, and every window's box must end above its dock tile,
+// square, or in a finger's 44 px square on the front window. The shortest
+// frame that holds the whole cascade, 360x423, gets the 24 px check for
+// every lamp, and every window's box must end above its dock tile,
 // because a sheet whose bottom reaches its bay's centre cannot pour into it
 // (genieLaw.ts). At 360x406 every window must still end above its tile, the
 // front two lamps must take presses, and the working window must hold all of
@@ -70,25 +71,19 @@ const clippedControls = (hasParagraph) => {
     return rect.top < box.top || rect.left < box.left || rect.bottom > box.bottom || rect.right > box.right
   }).map((part) => part.tagName.toLowerCase())
 }
-const HIT_REACH_PX = 12
-const shortHits = (windows, reach) =>
+const HIT_REACH = { sideways: 12, up: 12, down: 12 }
+// A 44 px square. It reaches further down, because the titlebar ends 17 px above the lamp's centre.
+const FINGER_REACH = { sideways: 22, up: 17, down: 27 }
+const shortHits = (windows, reach, ownReach = {}) =>
   windows.flatMap((win) => {
+    const { sideways, up, down } = ownReach[win] ?? reach
     const lamp = document.querySelector(`.gen-slot[data-win="${win}"] .gen-lamp[data-role="minimize"]`)
     if (!lamp) return [win]
     const rect = lamp.getBoundingClientRect()
     const x = rect.x + rect.width / 2
     const y = rect.y + rect.height / 2
-    const offsets = [-reach, 0, reach].flatMap((dx) => [-reach, 0, reach].map((dy) => [dx, dy]))
-    const misses = offsets.filter(([dx, dy]) => document.elementFromPoint(x + dx, y + dy) !== lamp)
-    // The hit area must not take a press meant for the lamps beside it, even
-    // just inside the near edge of each.
-    const neighbours = [...lamp.parentElement.querySelectorAll('.gen-lamp')].filter((other) => other !== lamp)
-    const swallowed = neighbours.filter((other) => {
-      const r = other.getBoundingClientRect()
-      const nearX = r.x < rect.x ? r.right - 1 : r.left + 1
-      return document.elementFromPoint(nearX, r.y + r.height / 2) !== other
-    })
-    return misses.length > 0 || swallowed.length > 0 ? [win] : []
+    const offsets = [-sideways, 0, sideways].flatMap((dx) => [-up, 0, down].map((dy) => [dx, dy]))
+    return offsets.every(([dx, dy]) => document.elementFromPoint(x + dx, y + dy) === lamp) ? [] : [win]
   })
 
 const offDesk = (windows) => {
@@ -117,13 +112,13 @@ const scrolledWindows = () => {
 export async function checkPhoneLayouts(ctx) {
   if (!(await openGenie(ctx, SHORT_PHONE))) return false
   await expectNone(ctx, (w) => `at 360x423 the minimize lamp of ${w} is covered`, coveredLamps, WINDOWS)
-  await expectNone(ctx, (w) => `at 360x423, where the cascade's step is 32 px, the minimize lamp of ${w} misses a press in its 24 px square or takes one meant for a neighbouring lamp`, shortHits, WINDOWS, HIT_REACH_PX)
+  await expectNone(ctx, (w) => `at 360x423, where the cascade's step is 32 px, the minimize lamp of ${w} misses a press in its 24 px square`, shortHits, WINDOWS, HIT_REACH)
   await expectNone(ctx, (w) => `at 360x423 the window ${w} reaches below the top of its dock tile`, sunkWindows, WINDOWS)
   await setFrame(ctx.page, SHORTER_PHONE)
   await expectNone(ctx, (parts) => `at 360x406 the working window cuts off its ${parts}`, clippedControls, false)
   // Here the step is held at its 32 px floor. The two front windows' lamps
   // are still on the desk; the back two have risen off its top by design.
-  await expectNone(ctx, (w) => `at 360x406, with the cascade's step at its 32 px floor, the minimize lamp of ${w} misses a press in its 24 px square`, shortHits, ['quadrato', 'scheda'], HIT_REACH_PX)
+  await expectNone(ctx, (w) => `at 360x406, with the cascade's step at its 32 px floor, the minimize lamp of ${w} misses a press in its 24 px square`, shortHits, ['quadrato', 'scheda'], HIT_REACH)
   await expectNone(ctx, (w) => `at 360x406 the window ${w} reaches below the top of its dock tile`, sunkWindows, WINDOWS)
   for (const frame of PARAGRAPH_PHONES) {
     await setFrame(ctx.page, frame)
@@ -133,7 +128,7 @@ export async function checkPhoneLayouts(ctx) {
     const size = `${frame.width}x${frame.height}`
     await setFrame(ctx.page, frame)
     await expectNone(ctx, (w) => `at ${size} the window ${w} reaches below the top of its dock tile`, sunkWindows, WINDOWS)
-    await expectNone(ctx, (w) => `at ${size} the minimize lamp of ${w} misses a press in its 24 px square`, shortHits, lamps, HIT_REACH_PX)
+    await expectNone(ctx, (w) => `at ${size} the minimize lamp of ${w} misses a press in its 24 px square`, shortHits, lamps, HIT_REACH)
     await expectNone(ctx, (parts) => `at ${size} the working window cuts off its ${parts}`, clippedControls, false)
     await expectNone(ctx, (w) => `at ${size} focusing the working window's controls failed: ${w}`, scrolledWindows)
     if (lamps === WINDOWS) await expectNone(ctx, (w) => `at ${size} the titlebar of ${w} is above the desk`, offDesk, WINDOWS)
@@ -146,6 +141,6 @@ export async function checkPhoneLayouts(ctx) {
   if (!(await checkBackWindowReturns(ctx))) return false
   if (!(await openGenie(ctx, PHONE))) return false
   await expectNone(ctx, (w) => `at 390 px the minimize lamp of ${w} is covered`, coveredLamps, WINDOWS)
-  await expectNone(ctx, (w) => `the minimize lamp of ${w} misses a press in the 24 px square around its centre or takes one meant for a neighbouring lamp`, shortHits, WINDOWS, HIT_REACH_PX)
+  await expectNone(ctx, (w) => `at 390 px the minimize lamp of ${w} misses a press in its square, 44 px on the front window and 24 px on the others`, shortHits, WINDOWS, HIT_REACH, { scheda: FINGER_REACH })
   return true
 }

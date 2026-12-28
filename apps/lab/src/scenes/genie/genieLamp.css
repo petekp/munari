@@ -14,10 +14,15 @@
   inset: -7px;
 }
 
-/* A finger may press anywhere from the titlebar's top to its bottom. */
+/* A finger gets 44px each way. The lamps beside this one do nothing, and
+ * the area reaches 11px past the titlebar, over the window's body. */
 @media (pointer: coarse) {
+  .gen-lamp[data-role='minimize'] {
+    z-index: 2;
+  }
+
   .gen-lamp[data-role='minimize']::after {
-    inset: -10px -7px;
+    inset: -11px -17px -22px;
   }
 }
 
