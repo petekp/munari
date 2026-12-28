@@ -15,6 +15,11 @@
 // is handed the SAME trace the shader drew with. Turn it off with the switch
 // and the demo becomes its own counter-example: aim at G, get B.
 //
+// A finger has no hover, so the glass does not stand in for it. The glass stays
+// where it lies, a tap types the key seen at the finger, through the glass or
+// beside it, and a finger that travels carries the glass along without covering
+// the tip.
+//
 // The fault this scene exists to press on: an overlay cursor drawn in CSS
 // can be any shape you like and refracts nothing, because it has no access
 // to the pixels under it. A canvas cursor drawn over a screenshot refracts
@@ -35,7 +40,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useThree } from '@react-three/fiber'
 import * as THREE from 'three'
-import { SceneSurface, SurfaceCanvas, useRestClock, useSurfaceHandle } from '@petepetrash/munari'
+import { SceneSurface, SurfaceCanvas, followPress, useRestClock, useSurfaceHandle, type FollowedPress } from '@petepetrash/munari'
 import { showChrome } from '../../bareMode'
 import { PixelPerfect } from '../../lib/PixelPerfect'
 import { CrystalTweaks } from './CrystalTweaks'
@@ -43,6 +48,7 @@ import { CRYSTAL_CANVAS_ID, CrystalMaterial, type CrystalDrive } from './crystal
 import { bendAt, tipScreenPoint, REST_FRAME, type CrystalFrame } from './crystalLaw'
 import { crystalRestClock } from './crystalRest'
 import { useTenthSecond } from '../../lib/restingTenthSecond'
+import { FINGER_TRAVEL_PX } from '../../lib/fingerTravel'
 import { crystalTuning as tune } from './crystalTuning'
 import './crystal.css'
 
@@ -188,7 +194,8 @@ export function CrystalApp() {
   const hand = useRef({ x: seed.x, y: seed.y })
   const frame = useRef<CrystalFrame>({ ...REST_FRAME, rot: [...REST_FRAME.rot] })
   const eye = useRef<[number, number, number]>([seed.x, seed.y, 1000])
-  const policy = useRef({ corrected: true, parked: false, w: seed.x * 2, h: seed.y * 2 })
+  const policy = useRef({ corrected: true, parked: false, finger: false, w: seed.x * 2, h: seed.y * 2 })
+  const sheet = useRef<HTMLDivElement>(null)
   useLayoutEffect(() => {
     policy.current.corrected = corrected
     policy.current.parked = parked
@@ -202,21 +209,55 @@ export function CrystalApp() {
   // page, and hearing those as the hand would make the crystal chase its own
   // reflection (relay.ts — the same seam fisheye guards).
   useEffect(() => {
-    const move = (e: PointerEvent) => {
-      if (!e.isTrusted) return
-      hand.current.x = e.clientX
-      hand.current.y = e.clientY
+    let carry: FollowedPress | null = null
+    const standAt = (x: number, y: number) => {
+      hand.current.x = x
+      hand.current.y = y
       // Parked: the hand goes on moving and the drive does not, so the
       // spring settles where it was left. Nothing downstream needs telling —
       // the raycast reads the DRAWN pose, so a click under the parked glass
       // is corrected by the parked glass, and a click away from it is not
       // corrected at all, which is what `bendAt` returns off the solid.
       if (policy.current.parked) return
-      drive.current.x = e.clientX
-      drive.current.y = e.clientY
+      drive.current.x = x
+      drive.current.y = y
+    }
+    const move = (e: PointerEvent) => {
+      if (!e.isTrusted || e.pointerType === 'touch') return
+      policy.current.finger = false
+      standAt(e.clientX, e.clientY)
+    }
+    const down = (start: PointerEvent) => {
+      if (!start.isTrusted) return
+      policy.current.finger = start.pointerType === 'touch'
+      const { target } = start
+      const onSheet = target === sheet.current || (target instanceof Element && target.closest('canvas') !== null)
+      if (!policy.current.finger || !start.isPrimary || !onSheet) return
+      let from: PointerEvent | null = null
+      carry = followPress(start, {
+        move(e) {
+          if (from) {
+            const { w, h } = policy.current
+            standAt(
+              Math.min(w, Math.max(0, hand.current.x + e.clientX - from.clientX)),
+              Math.min(h, Math.max(0, hand.current.y + e.clientY - from.clientY)),
+            )
+          }
+          const travels = Math.hypot(e.clientX - start.clientX, e.clientY - start.clientY) >= FINGER_TRAVEL_PX
+          if (from || travels) from = e
+        },
+        end() {
+          carry = null
+        },
+      })
     }
     window.addEventListener('pointermove', move, { capture: true })
-    return () => window.removeEventListener('pointermove', move, { capture: true })
+    window.addEventListener('pointerdown', down, { capture: true })
+    return () => {
+      carry?.cancel()
+      window.removeEventListener('pointermove', move, { capture: true })
+      window.removeEventListener('pointerdown', down, { capture: true })
+    }
   }, [])
 
   // Let go, and the tip is back on the hand this frame rather than at the
@@ -250,10 +291,10 @@ export function CrystalApp() {
             // fragment shader makes, and the only conversion on this path.
             //
             // Following, the hotspot IS the tip, so the query goes there.
-            // Parked, the glass is a fixed lens the pointer can walk off, so
-            // the query stays on the pointer and takes the [0, 0] that comes
+            // Parked, or under a finger, the glass is a lens the pointer can
+            // be off, so the query stays on the pointer and takes the [0, 0] that comes
             // back once it is off the solid.
-            const [qx, qy] = p.parked
+            const [qx, qy] = p.parked || p.finger
               ? [hit.uv.x * p.w, (1 - hit.uv.y) * p.h]
               : tipScreenPoint(frame.current, eye.current)
             const [bx, by] = bendAt(qx, qy, frame.current, tune, eye.current)
@@ -271,7 +312,7 @@ export function CrystalApp() {
   const source = useMemo(() => <Pad parked={parked} />, [parked])
 
   return (
-    <div className="crystal-page" data-parked={parked || undefined}>
+    <div ref={sheet} className="crystal-page" data-parked={parked || undefined}>
 
 
       <SurfaceCanvas
@@ -321,7 +362,7 @@ export function CrystalApp() {
             checked={corrected}
             onChange={(e) => setCorrected(e.target.checked)}
           />
-          <span>click what you see through the glass</span>
+          <span>press what you see through the glass</span>
         </label>
       </div>
 
