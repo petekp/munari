@@ -88,10 +88,19 @@ describe('a source runtime', () => {
   })
 })
 
-it('combines raster demands per axis and restores native capture density when consumers leave',()=>{
+it('retains page density through a draw and a renewed claim, then follows the remaining presenters', async () => {
  const runtime=createSurfaceSourceRuntime({content:document.createElement('div'),size:[200,100],resolution:'auto',pixelRatio:2,onError:error=>{throw error}})
  runtime.proposeRaster(1,[2.4,1.7]);runtime.proposeRaster(2,[2,3])
  expect(runtime.source.rasterScale()).toEqual([2.4,3])
+ runtime.setPageRaster([4, 4])
+ runtime.setPageRaster(null)
+ expect(runtime.source.rasterScale()).toEqual([4, 4])
+ runtime.setPageRaster([3, 2])
+ await Promise.resolve()
+ expect(runtime.source.rasterScale()).toEqual([3, 3])
+ runtime.setPageRaster(null)
+ await Promise.resolve()
+ expect(runtime.source.rasterScale()).toEqual([2.4, 3])
  runtime.proposeRaster(2,null)
  expect(runtime.source.rasterScale()).toEqual([2.4,1.7])
  runtime.proposeRaster(1,null)

@@ -145,6 +145,7 @@ export interface SurfaceSourceRuntime {
   setResolution(resolution: SurfaceResolution): void
   setLive(live: boolean): void
   setPixelRatio(ratio:number):void
+  setPageRaster(scale: SurfaceSize | null): void
   /** One presenter's LOD demand. The runtime rasterizes for the greediest. */
   proposeTier(key: number, tier: number | null): void
   proposeRaster(key:number,scale:SurfaceSize|null):void
@@ -230,7 +231,8 @@ export function createSurfaceSourceRuntime(
   let shownPlacement: PaintPlacement = source.paintPlacement()
   const contentBoxes = createContentBoxHistory()
   let anyUpload = false
-  const proposals = new Map<number, SurfaceSize>()
+  const proposals = new Map<number | 'page', SurfaceSize>()
+  let releasingPage = false
   let disposed = false
 
   texture.onUpdate = () => {
@@ -295,10 +297,10 @@ export function createSurfaceSourceRuntime(
       syncStorage()
       return
     }
-    let x=0,y=0
+    let x = 0, y = 0
     for(const proposal of proposals.values()){x=Math.max(x,proposal[0]);y=Math.max(y,proposal[1])}
     const ladder=surfaceTierLadder(resolution,size[0],size[1])
-    if(!proposals.size)x=y=unaskedScale()
+    if (!proposals.size) x = y = unaskedScale()
     if(Array.isArray(resolution)){
       x=Math.min(ladder[ladder.length-1]!,Math.max(ladder[0]!,x))
       y=Math.min(ladder[ladder.length-1]!,Math.max(ladder[0]!,y))
@@ -349,6 +351,23 @@ export function createSurfaceSourceRuntime(
     },
     setLive(next) {
       source.setLive(next)
+    },
+    setPageRaster(scale) {
+      if (scale) {
+        releasingPage = false
+        proposals.set('page', scale)
+        applyTier()
+      } else if (proposals.has('page') && !releasingPage) {
+        // Three submits after mesh.onAfterRender. Dropping the page's
+        // density inside that callback can destroy an already bound texture.
+        releasingPage = true
+        queueMicrotask(() => {
+          if (disposed || !releasingPage) return
+          releasingPage = false
+          proposals.delete('page')
+          applyTier()
+        })
+      }
     },
     proposeTier(key, tier) {
       if (tier === null) proposals.delete(key)

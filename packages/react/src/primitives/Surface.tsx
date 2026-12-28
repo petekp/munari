@@ -111,7 +111,6 @@ function SurfaceHTML({ children, part: partId = DEFAULT_PART, size, resolution, 
   const names = useRef<CopiedNameHold | null>(null)
   const refreshContentRef = useRef<(() => void) | null>(null)
   const refreshContent = useCallback(() => refreshContentRef.current?.(), [])
-  const pageDensityKey = -1 // Scene LOD keys are nonnegative; the retained page has one owner.
   const [warmOwner] = useState(() => Symbol())
   const warmRig = useRef<NativePointerRig | null>(null)
   // Keyed on the SOURCE, which owns the host: a new source means a new host,
@@ -164,7 +163,7 @@ function SurfaceHTML({ children, part: partId = DEFAULT_PART, size, resolution, 
       const z=zIndexAbove(holder),source=runtime.source
       warmPlace.current=()=>warmRig.current?.ride(nativeRideStyle(rideTransform({space,slot,size:source.size(),density:source.rasterScale(),texels:source.boxStore(),dpr,view:[innerWidth,innerHeight]}),z))
       claimSourcePointer(sourceHost, warmOwner, parkWarmRig)
-      if(resolution===undefined||resolution==='auto')runtime.proposeRaster(pageDensityKey,[clampScale(dpr*mx,w,1),clampScale(dpr*my,1,h)])
+      if(resolution===undefined||resolution==='auto')runtime.setPageRaster([clampScale(dpr * mx, w, 1), clampScale(dpr * my, 1, h)])
       warmPlace.current()
       // The host shows its own pixels only while it rides: the captured
       // bitmap carries native selection and caret, which an inert DOM clone
@@ -172,7 +171,10 @@ function SurfaceHTML({ children, part: partId = DEFAULT_PART, size, resolution, 
       // the engine's to know, so it is asked rather than written here.
       runtime.source.setHostPainted(true)
       warmClip.current?.apply()
-    } else { parkWarmRig(); runtime?.proposeTier(pageDensityKey,null) }
+    } else {
+      parkWarmRig()
+      runtime?.setPageRaster(null)
+    }
   }
   const needsLiveCapture = (element: HTMLElement, warm: boolean) => {
     // Two different moments ask for the live node. The crossing itself takes
