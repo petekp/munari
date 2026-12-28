@@ -22,6 +22,10 @@ export const BARE = new URLSearchParams(window.location.search).has('bare')
  *  frame would render the shell again, recursively. */
 export const FRAMED = new URLSearchParams(window.location.search).has('framed')
 
+/** True when this window is a demo inside a page of the site that scrolls, such
+ *  as the home page's stage. A swipe up or down on it then belongs to that page. */
+export const EMBEDDED = BARE && FRAMED
+
 /** True when the lab may draw its own chrome — the common spelling at
  *  the call sites, so a reader sees `showChrome && <Panel/>` rather than
  *  a negation to unpick. */

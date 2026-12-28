@@ -1,19 +1,29 @@
 // homeStageFrame — the size of the home stage and of the demo frame inside it.
 //
-// A demo laid out for a desktop window renders at a fixed width and is scaled
-// down to the stage: DESKTOP_WIDTH on wide screens, PHONE_WIDTH on a stage
-// narrower than NARROW_STAGE so its text stays legible. A demo with its own
-// phone layout renders at the stage's width instead: scaled from 720 px, Flight
-// drew its two desktop columns at half size on a 390 px phone, and its stacked
-// phone layout never applied (2026-12-16). The stage is never taller than the
-// window; the frame takes the stage's height at the frame's scale.
+// On a wide stage a demo renders DESKTOP_WIDTH wide and is scaled down to the
+// stage, which is never taller than the window. On a stage narrower than
+// NARROW_STAGE it renders at its real size, in its own phone layout. Scaled from
+// 720 px, as every demo but Flight was, 16 px text read as 9 px on a 390 px phone
+// and a 44 px button gave a finger 24 px (2026-12-27).
+//
+// A narrow stage is tall, because a square one cut off Postcard's Lift button and
+// most of the Knobs panel. It always leaves PAGE_STRIP of the window to the page:
+// Flight scrolls its own board first, so a finger needs a place beside it to
+// scroll the page from.
 
-/** The narrowest width a desktop-composed demo keeps its composition at. */
+/** The narrowest width a wide stage lays a demo out at. */
 export const DESKTOP_WIDTH = 1100
-/** The width a phone-sized stage scales a desktop-composed demo down from. */
-export const PHONE_WIDTH = 720
 /** A stage narrower than this is phone-sized. */
 export const NARROW_STAGE = 560
+/** A narrow stage's share of the window, and the height at which each demo still
+ *  shows what its instruction asks for. */
+const TALL_SHARE = 0.75
+const TALL_MIN = 460
+/** A stage this narrow in an upright tablet's window was 885 px tall and half
+ *  empty (820 × 1180, 2026-12-27). */
+const TALL_MAX = 600
+/** Two 44 px targets of page. */
+const PAGE_STRIP = 88
 
 export interface StageFrame {
   readonly frameWidth: number
@@ -22,11 +32,14 @@ export interface StageFrame {
   readonly stageHeight: number
 }
 
-export function homeStageFrame(width: number, windowHeight: number, phoneLayout: boolean): StageFrame {
+export function homeStageFrame(width: number, windowHeight: number): StageFrame {
   if (width <= 0) return { frameWidth: 0, frameHeight: 0, scale: 1, stageHeight: 0 }
-  const narrow = width < NARROW_STAGE
-  const frameWidth = narrow && phoneLayout ? width : Math.max(width, narrow ? PHONE_WIDTH : DESKTOP_WIDTH)
+  if (width < NARROW_STAGE) {
+    const stageHeight = Math.round(Math.min(Math.max(windowHeight * TALL_SHARE, TALL_MIN), TALL_MAX, windowHeight - PAGE_STRIP))
+    return { frameWidth: width, frameHeight: stageHeight, scale: 1, stageHeight }
+  }
+  const frameWidth = Math.max(width, DESKTOP_WIDTH)
   const scale = width / frameWidth
-  const stageHeight = Math.round(Math.min(width * (narrow ? 1 : 0.6), windowHeight))
+  const stageHeight = Math.round(Math.min(width * 0.6, windowHeight))
   return { frameWidth, frameHeight: Math.round(stageHeight / scale), scale, stageHeight }
 }

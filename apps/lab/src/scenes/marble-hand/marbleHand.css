@@ -29,6 +29,13 @@
   touch-action: pinch-zoom;
 }
 
+/* On a page that scrolls, a sideways drag moves the hand and a swipe up or down
+   moves the page. The hand's page fills its frame, so a finger would find no
+   other place to scroll from. */
+.mh-sheet[data-embedded] {
+  touch-action: pan-y pinch-zoom;
+}
+
 .mh-sheet {
   --mh-ink: #17251f;
   --mh-paper: #f4a9cf;

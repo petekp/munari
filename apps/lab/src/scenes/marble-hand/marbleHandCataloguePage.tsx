@@ -9,6 +9,7 @@
 // Ownership: MarbleHandApp owns the selected theme, the colour motion and
 // the pointer flag; this module only renders them.
 
+import { EMBEDDED } from '../../bareMode'
 import { MarbleHandBackground } from './marbleHandBackground'
 import { MARBLE_HAND_THEMES, type MarbleHandThemeId } from './marbleHandThemes'
 import type { MarbleHandTuning } from './marbleHandTuning'
@@ -33,7 +34,7 @@ export function CataloguePage({
   onSelect: (id: MarbleHandThemeId) => void
 }) {
   return (
-    <main ref={sheetRef} className="mh-sheet" data-theme={selected} data-motion={colorMotion ? 'running' : 'paused'} data-marble-hand-pointer={pointer || undefined} style={{ width, height }}>
+    <main ref={sheetRef} className="mh-sheet" data-theme={selected} data-motion={colorMotion ? 'running' : 'paused'} data-marble-hand-pointer={pointer || undefined} data-embedded={EMBEDDED || undefined} style={{ width, height }}>
       <div className="mh-atmosphere" aria-hidden="true">
         {/* No key: remounting would drop the field's renderer on every theme. */}
         <MarbleHandBackground theme={selected} motion={colorMotion} tuning={tuning} />

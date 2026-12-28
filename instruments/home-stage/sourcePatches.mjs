@@ -4,30 +4,44 @@
 //
 // Ownership: run.mjs serves these patches and checks the fault's failure.
 
+const PHONE_WIDTHS = [390, 360]
+const TABLET_WIDTHS = [820]
+
 export const faults = {
   'phone-layout-scaled': {
-    about: 'The home stage scales every demo from 720 px, so a demo with a phone layout never gets it',
-    fails: /^flight at \d+ px: the frame is 720 px wide, not \d+, the stage width its phone layout needs$/,
+    about: 'A phone gets the tablet\'s stage, so every demo is scaled down from a desktop window',
+    fails: /^\S+ at \d+ px: the frame is \d+×\d+ px, not the \d+×\d+ px of a phone$/,
+    widths: PHONE_WIDTHS,
   },
   'phone-columns-off': {
     about: 'Flight keeps its two desktop columns at phone width, so Today runs off the frame\'s right edge',
-    fails: /^flight at \d+ px: \S+ ends at \d+ px in a \d+ px frame, so the phone layout does not fit$/,
+    fails: /^flight at \d+ px: \S+ ends at \d+ px in a \d+ px frame, so its layout does not fit$/,
+    widths: PHONE_WIDTHS,
+  },
+  'page-held': {
+    about: 'Postcard contains its overscroll, so a swipe on it never scrolls the home page',
+    fails: /^postcard at \d+ px: three swipes up on the demo did not scroll the page$/,
+    widths: PHONE_WIDTHS,
+  },
+  'hand-keeps-swipes': {
+    about: 'Chrome hand takes every drag inside a page that scrolls, as it does on a page of its own',
+    fails: /^marble-hand at \d+ px: three swipes up on the demo did not scroll the page$/,
+    widths: PHONE_WIDTHS,
   },
   'stage-unscaled': {
-    about: 'The home stage never scales its frame, so a demo composed at 720 px draws past a phone-width stage',
-    fails: /^\S+ at \d+ px: the frame draws 720 px wide on a \d+ px stage$/,
+    about: 'The home stage never scales its frame, so a demo laid out for a desktop draws past a tablet\'s stage',
+    fails: /^\S+ at \d+ px: the frame draws 1100 px wide on a \d+ px stage$/,
+    widths: TABLET_WIDTHS,
   },
   'stage-origin-centered': {
     about: 'The home stage scales its frame about the frame\'s center, so a scaled demo draws off the stage\'s left edge',
     fails: /^\S+ at \d+ px: the frame draws -?\d+ px in from the stage's left and -?\d+ px from its right$/,
-  },
-  'flight-phone-flag-off': {
-    about: 'The catalog stops marking Flight as laid out for a phone, so the stage scales Flight\'s desktop layout down',
-    fails: /^flight at \d+ px: the catalog does not mark it as laid out for a phone$/,
+    widths: TABLET_WIDTHS,
   },
   'hidden-frame-focusable': {
     about: 'The home stage hides a loading frame with opacity only, so its controls stay in the tab order',
     fails: /^\S+ at \d+ px: the frame takes focus while it is hidden$/,
+    widths: PHONE_WIDTHS,
   },
 }
 
@@ -37,7 +51,7 @@ export const sourcePatches = [
   {
     probe: 'home-stage',
     file: 'apps/lab/src/scenes/home/homeStageLaw.ts',
-    edits: [{ marker: 'narrow && phoneLayout ? width : ', replacement: '', when: when('phone-layout-scaled') }],
+    edits: [{ marker: 'if (width < NARROW_STAGE) {', replacement: 'if (width < 0) {', when: when('phone-layout-scaled') }],
   },
   {
     probe: 'home-stage',
@@ -61,7 +75,12 @@ export const sourcePatches = [
   },
   {
     probe: 'home-stage',
-    file: 'apps/lab/src/components/sceneCatalog.ts',
-    edits: [{ marker: "    instruction: 'Live HTML cards. Drag one, or hold × to crumple it.',\n    phoneLayout: true,\n", replacement: "    instruction: 'Live HTML cards. Drag one, or hold × to crumple it.',\n", when: when('flight-phone-flag-off') }],
+    file: 'apps/lab/src/scenes/postcard/Postcard.tsx',
+    edits: [{ marker: 'absolute inset-0 overflow-y-auto"', replacement: 'absolute inset-0 overflow-y-auto" style={{ overscrollBehavior: \'contain\' }}', when: when('page-held') }],
+  },
+  {
+    probe: 'home-stage',
+    file: 'apps/lab/src/scenes/marble-hand/marbleHand.css',
+    edits: [{ marker: 'touch-action: pan-y pinch-zoom;', replacement: '', when: when('hand-keeps-swipes') }],
   },
 ]
