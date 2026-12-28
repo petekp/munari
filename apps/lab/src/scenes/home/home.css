@@ -59,7 +59,7 @@
 .home-seam-form-box { position: relative; }
 
 /* The captured content root sizes itself and paints its own background. Fixed
-   line heights keep it a whole number of pixels tall (140 px). */
+   line heights keep it a whole number of pixels tall (140 px, and 196 on a phone). */
 .home-seam-form { box-sizing: border-box; width: 440px; padding: 22px 22px 18px; border: 1px solid var(--ink); border-radius: 6px; background: var(--paper); color: var(--ink); font-family: Archivo, system-ui, sans-serif; }
 .home-seam-form label { display: block; margin-bottom: 10px; font-size: 17px; line-height: 20px; font-weight: 600; }
 .home-seam-row { display: flex; gap: 8px; }
@@ -88,7 +88,12 @@
 .home-seam-caption p { max-width: 46ch; margin: 0; }
 .home-seam-caption button { flex: none; padding: 0; border: 0; background: none; color: var(--ink); font: inherit; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
 @media (max-width: 520px) {
-  .home-seam-form { width: 320px; }
+  .home-seam-form { width: min(320px, 100vw - 2 * var(--gutter)); }
+  /* Beside the button the field is too narrow for its placeholder. */
+  .home-seam-row { flex-wrap: wrap; }
+  .home-seam-row input { flex-basis: 100%; }
+  .home-seam-row :is(input, button) { height: 44px; }
+  .home-seam-row button { flex: 1; }
   .home-seam-caption { flex-direction: column; gap: 8px; }
 }
 
