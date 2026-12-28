@@ -12,6 +12,8 @@
 // its click, so steady clicks keep the content in the scene.
 // `canvas-outlives-landing` leaves the three.js canvas taking the mouse until its
 // next check; the same click on `/gpu` is its control.
+// `children-are-ornaments` lets every press through a child of a Surface, as before
+// surfaceControls.ts; the press on the HTML beside the control is its control case.
 
 export const faultGate = {
   script: 'instruments/lifting-pointer/run.mjs',
@@ -43,6 +45,13 @@ export const faultGate = {
       cases: ['click before the next frame, three.js'],
       fails: /^the click after the landing counted 0 times/,
       passes: ['rest', 'gl phase', 'click before the next frame, /gpu'],
+    },
+    'children-are-ornaments': {
+      about: 'lets every press through the 3D control on a card, which must give it to the HTML behind',
+      env: { LIFT_PRESS_FAULT: 'children-are-ornaments' },
+      cases: ['surfaces', 'scene'].flatMap((mode) => ['mouse on a control', 'finger on a control', 'finger drags a control'].map((press) => `${press}, ${mode}`)),
+      fails: /^the HTML behind the control heard/,
+      passes: ['rest', 'gl phase', 'HTML beside a control, surfaces', 'HTML beside a control, scene'],
     },
   },
 }

@@ -5,7 +5,8 @@
 //
 // Rest and scene clicks are liveness controls. Native-versus-relayed event
 // delivery is measured separately by the native-pointer gate.
-// It also presses content as a landing ends (landingPress.mjs). A failure that
+// It also presses content as a landing ends (landingPress.mjs) and a 3D control
+// that stands on a card (controlPress.mjs). A failure that
 // starts "apparatus:" is a setup failure, and does not count as catching a fault.
 // The check that a click passes the inert scene to the parked copy runs only on
 // HTML-in-canvas.
@@ -21,6 +22,7 @@ import { sourcePatchPlugin } from '../sourcePatches.mjs'
 import { sourcePatches } from './sourcePatches.mjs'
 import { faultGate } from './faults.mjs'
 import { clickBeforeNextFrame, clickBeforeNextFrameFailure, landingPressFailure, pressAcrossLanding, steadyClicksFailure } from './landingPress.mjs'
+import { controlPressFailures, pressControl } from './controlPress.mjs'
 import { armHardDeadline } from '../hardDeadline.mjs'
 import { collectPageErrors } from '../pageErrors.mjs'
 import { sourceAliases } from '../sourceAliases.mjs'
@@ -240,6 +242,13 @@ try {
     landingPresses.push({ name, seen: await pressAcrossLanding(browser, url), next: await clickBeforeNextFrame(browser, `${url}&route=relay`) })
   }
 
+  // ── a press on a 3D control beside HTML, in each pointer mode ─────────
+  const controlPresses = []
+  for (const mode of ['surfaces', 'scene']) {
+    const url = `http://127.0.0.1:${port}/control.html?mode=${mode}${snapdom ? '&engine=snapdom' : ''}`
+    controlPresses.push({ mode, seen: await pressControl(browser, url) })
+  }
+
   // ── report ────────────────────────────────────────────────────────────
   console.log(`\nlifting-pointer gate${query ? ` (${query})` : ''} — who heard the click:`)
   for (const r of results) {
@@ -254,6 +263,7 @@ try {
     console.log(`press across the landing, ${name}:`, JSON.stringify(seen))
     console.log(`click before the next frame, ${name}:`, JSON.stringify(next))
   }
+  for (const { mode, seen } of controlPresses) console.log(`press on a control, ${mode}:`, JSON.stringify(seen))
   console.log('hover during lifting:', JSON.stringify(hoverLifting))
   console.log('hover during gl:     ', JSON.stringify(hoverGl))
   console.log('presentation choices:', JSON.stringify(policies))
@@ -297,6 +307,9 @@ try {
     // Under press-ignores-landing a landing may fall inside any press, so it may
     // take a steady click too: the held press judges that rule (faults.mjs).
     if (fault !== 'press-ignores-landing') fail(`steady clicks across the landing, ${name}`, steadyClicksFailure(seen))
+  }
+  for (const { mode, seen } of controlPresses) {
+    for (const [label, failure] of Object.entries(controlPressFailures(seen))) fail(`${label}, ${mode}`, failure)
   }
   fail('lifting hover',
     !(hoverLifting.state.presentation === 'page' && hoverLifting.state.isTransitioning) ? 'the sample missed the lifting window — timing apparatus problem'
