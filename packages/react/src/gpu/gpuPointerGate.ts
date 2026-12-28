@@ -33,7 +33,7 @@ import { hearPageTouches, pressWithTouchAllowance } from '../primitives/surface/
 import { createTapWait, followLateTap } from '../primitives/tapWait'
 import { createGpuTouchHolds } from './gpuTouchHolds'
 import { createGpuNativeRouteManager } from './gpuNativeRoute'
-import { cursorForHit, drawnCentreOf, hasContentHitMask, moveHeldPlace, raycastSurfaces, type HeldPlace, type SurfaceHitResult } from './gpuSurfaceHit'
+import { cursorForHit, drawnCentreOf, hasContentHitMask, isSamePlace, moveHeldPlace, raycastSurfaces, type HeldPlace, type HoverPlace, type SurfaceHitResult } from './gpuSurfaceHit'
 
 interface Claim {
   readonly surface: RegisteredSurface
@@ -84,9 +84,11 @@ export function installPointerGate(
 
   const claims = new Map<number, Claim>()
   let hovered: RegisteredSurface | null = null
-  let lastHover: { readonly surface: RegisteredSurface; readonly u: number; readonly v: number } | null = null
+  let lastHover: HoverPlace | null = null
   // The Surface that relays because the page covers its lifted host at the pointer, until the pointer leaves it.
   let underPage: RegisteredSurface | null = null
+  /** The latest press went to a control that stands under the mouse. */
+  let hasStandingPress = false
   const pressClicks = createPressClicks()
 
   const setSolid = (solid: boolean) => {
@@ -228,15 +230,6 @@ export function installPointerGate(
     return result && nativeRoutes.relays(result.surface) ? result : null
   }
 
-  const isSameHoverHit = (topmostHit: SurfaceHitResult | null): boolean =>
-    Boolean(
-      topmostHit &&
-        hovered === topmostHit.surface &&
-        lastHover &&
-        Math.abs(lastHover.u - topmostHit.hit.u) < 1e-4 &&
-        Math.abs(lastHover.v - topmostHit.hit.v) < 1e-4,
-    )
-
   const applyHoverHit = (
     topmostHit: SurfaceHitResult | null,
     sample: ForwardPointerSample,
@@ -244,12 +237,15 @@ export function installPointerGate(
   ) => {
     // A held button with no claimed press on the canvas belongs to the page or another
     // listener: leave canvas pointer-events transparent and avoid poisoning `lastHover`.
+    // A press on a control that stands under the mouse keeps the hover that holds it there.
     if (sample.buttons !== 0) {
+      if (hasStandingPress) return
       clearHoveredSurface()
       clearOtherSeededHovers(topmostHit?.surface ?? null)
       return
     }
-    if (!force && ((!topmostHit && !hovered) || isSameHoverHit(topmostHit))) {
+    const isUnchanged = topmostHit ? hovered === topmostHit.surface && isSamePlace(lastHover, topmostHit) : !hovered
+    if (!force && isUnchanged) {
       if (!topmostHit) clearOtherSeededHovers(null)
       return
     }
@@ -364,6 +360,7 @@ export function installPointerGate(
     const coveredNativeTarget = isUnderPage || aimedAtCoveredHost
     // A control that stands under the mouse takes the browser's own press (selectUnderMouse.ts).
     const isOnStandingControl = hitResult !== null && !coveredNativeTarget && hostTakes(hitResult.surface, e.target)
+    hasStandingPress = isOnStandingControl
     const hearsRelay = hitResult !== null && !isOnStandingControl && (coveredNativeTarget || (
       nativeRoutes.relays(hitResult.surface) && canvasIsTopmostAt(canvas, hitResult.surface, e.clientX, e.clientY)
     ))

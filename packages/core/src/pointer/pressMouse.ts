@@ -1,5 +1,5 @@
 // Press mouse events — the `mousedown`, `mouseup`, `click` and `dblclick` of a
-// relayed press, and the focus, caret and select picker that come with them.
+// relayed press, and the focus, caret and pickers that come with them.
 //
 // The law: a mouse sends them as its button moves. A touch sends all of them
 // once it has lifted, and only for a tap (decisions.md #139).
@@ -12,7 +12,7 @@ import type { RelayedPress } from './pointerMirror'
 import { clickFocusingLabel, focusPressed } from './pressDefaults'
 import { isSlider, pressText, tellPressSlider } from './pressCode'
 import { relay } from './relay'
-import { openSelectPicker } from './selectPicker'
+import { type ClientPoint, isDateField, openSelectPicker, showPickerOf, whileStanding } from './selectPicker'
 
 type PressInit = PointerEventInit & MouseEventInit
 type HitTest = (root: Element, x: number, y: number) => Element | null
@@ -71,11 +71,30 @@ export function relayMouseRelease(root: HTMLElement, press: RelayedPress | null,
   tellPressSlider('end', press)
 }
 
+/**
+ * Sends a press's `click`. A tap anywhere on a date or time field also opens its picker, because
+ * no script can read where the browser draws the icon. The field stands under the pointer for the
+ * click, and for a click on its label, which the browser passes on to it.
+ */
+function sendClick(clickTarget: Element, init: PressInit, { touch, place }: RelayedPress) {
+  const send = ({ x, y }: ClientPoint) => {
+    const click = new MouseEvent('click', { ...init, clientX: x, clientY: y })
+    clickFocusingLabel(clickTarget, () => relay(clickTarget, click))
+    return !click.defaultPrevented
+  }
+  const pressed = { x: init.clientX ?? 0, y: init.clientY ?? 0 }
+  const field = clickTarget.closest('label')?.control ?? clickTarget
+  if (!isDateField(field) || !place) return send(pressed)
+  whileStanding(field, pressed, place, (at) => {
+    const isKept = send(at)
+    if (touch && isKept && field === clickTarget) showPickerOf(field)
+  })
+}
+
 /** The `click` that ends a press, and the `dblclick` that ends the second in a row. */
 export function relayClick(press: RelayedPress, clickTarget: Element, init: PressInit) {
   const counted = { ...init, detail: press.count }
-  const click = new MouseEvent('click', counted)
-  clickFocusingLabel(clickTarget, () => relay(clickTarget, click))
+  sendClick(clickTarget, counted, press)
   if (press.count === 2) relay(clickTarget, new MouseEvent('dblclick', counted))
 }
 

@@ -2,7 +2,7 @@ import { useEffect } from 'react'
 import { useLatest } from './useLatest'
 import { useThree } from '@react-three/fiber'
 import * as THREE from 'three'
-import { createPressClicks, isRelayed, onPressLost, withHandTime } from '@munari/core'
+import { HOVER_ATTR, PARKED_HOST_ATTRIBUTE, createPressClicks, isRelayed, onPressLost, withHandTime } from '@munari/core'
 import { controlAt } from './surface/surfaceHitRegion'
 import { hearPageTouches } from './surface/surfaceTouchAction'
 import { createTapWait, followLateTap } from './tapWait'
@@ -17,6 +17,7 @@ interface Claim {
   readonly couldTap: ReturnType<typeof followLateTap>
 }
 
+const HOVERED_CONTENT = `[${PARKED_HOST_ATTRIBUTE}] [${HOVER_ATTR}]`
 const routed = new WeakSet<Event>()
 const gates = new Map<HTMLCanvasElement, {
   recheck(): void
@@ -339,8 +340,11 @@ export function CanvasPointerGate({ isTarget }: CanvasPointerGateProps) {
       pressClicks.press(event, claimable)
       if (!claimable) {
         // The page keeps a tapped element's :hover until the next press lands
-        // elsewhere; a Surface's hover moves on the same press.
-        if (claims.size === 0) clearR3fHover(event)
+        // elsewhere; a Surface's hover moves on the same press. A control that
+        // stands under the mouse (selectUnderMouse.ts) is where the hover is:
+        // without it the control went back, and the next click missed it.
+        const isOnHoveredContent = event.target instanceof Element && event.target.closest(HOVERED_CONTENT) !== null
+        if (claims.size === 0 && !isOnHoveredContent) clearR3fHover(event)
         return
       }
       claims.set(event.pointerId, { down: event, couldTap: followLateTap(event) })

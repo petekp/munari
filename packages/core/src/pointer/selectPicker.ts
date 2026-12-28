@@ -1,5 +1,6 @@
-// Select picker — the browser's own list of a `<select>`, opened by a relayed
-// press or by the keyboard over the select the user sees.
+// Select picker — the browser's own picker of a `<select>` or a date or time
+// field, opened by a relayed press or by the keyboard over the control the user
+// sees.
 //
 // The law: a relayed press never changes a select's value. The browser opens a
 // picker at the select's own box, and parked content rests somewhere else, so
@@ -19,8 +20,13 @@
 // select, and closes it once a snapDOM host is back off screen (measured
 // 2026-12-24, Chrome 158).
 //
-// Ownership: pressMouse.ts says which press opens a select, and forwardEvents.ts
-// hears the keys. Each binding says where it draws a select. No host stands
+// A date or time field opens at a tap's click. For a mouse, the browser opens it from
+// its own press on the icon (selectUnderMouse.ts). Safari also opens one for a script's
+// click, at the field's own box: 100,000 px off screen until the host stood for that
+// click too (WebKit 27.2, 2026-12-27).
+//
+// Ownership: pressMouse.ts says which press opens a picker, and forwardEvents.ts
+// hears the keys. Each binding says where it draws a control. No host stands
 // while the native rig rides it (nativeRoute.ts).
 
 import { lazyModule } from '../loading/lazyModule'
@@ -39,14 +45,16 @@ export interface ClientPoint {
 /** Where the caller draws the centre of `element`, which is in the parked `host`, or null when it draws another host. */
 export type DrawnCentreOf = (element: Element, host: HTMLElement) => ClientPoint | null
 
+type PickerControl = HTMLSelectElement | HTMLInputElement
+
 const drawnCentres = new Set<DrawnCentreOf>()
 
 /** The hosts standing for a picker, each with what puts it back. */
 const standing = new WeakMap<HTMLElement, () => void>()
 /** The hosts a native rig rides, whose content already stands where it is drawn. */
 const ridden = new WeakSet<HTMLElement>()
-/** The select that heard the key now down, whose default action can still open the picker. */
-let keyedSelect: HTMLSelectElement | null = null
+/** The control that heard the key now down, whose default action can still open the picker. */
+let keyedControl: PickerControl | null = null
 
 /** Ends the stand of `host` and allows no other until the returned function runs. */
 export function stopPickerStands(host: HTMLElement): () => void {
@@ -55,7 +63,7 @@ export function stopPickerStands(host: HTMLElement): () => void {
   return () => ridden.delete(host)
 }
 
-/** Asks `drawnCentreOf` about each select a key could open, until the returned function runs. */
+/** Asks `drawnCentreOf` about each control a key could open, until the returned function runs. */
 export function placePickersBy(drawnCentreOf: DrawnCentreOf): () => void {
   drawnCentres.add(drawnCentreOf)
   return () => drawnCentres.delete(drawnCentreOf)
@@ -63,8 +71,8 @@ export function placePickersBy(drawnCentreOf: DrawnCentreOf): () => void {
 
 // Firefox 135 has showPicker and no `:open`. Its picker stays where it opened
 // when the host goes back at once (measured 2026-12-24).
-export function isOpen(control: HTMLSelectElement | HTMLInputElement): boolean {
-  return control instanceof HTMLSelectElement && CSS.supports('selector(:open)') && control.matches(':open')
+export function isOpen(control: PickerControl): boolean {
+  return CSS.supports('selector(:open)') && control.matches(':open')
 }
 
 /**
@@ -111,15 +119,15 @@ export function stand(host: HTMLElement, from: ClientPoint, to: ClientPoint, zIn
   return putBack
 }
 
-/** Runs `putBack` once no picker is open and no key can open one, or once the select leaves the host. */
-function putBackOnceClosed(host: HTMLElement, select: HTMLSelectElement, putBack: () => void) {
+/** Runs `putBack` once no picker is open and no key can open one, or once the control leaves the host. */
+function putBackOnceClosed(host: HTMLElement, control: PickerControl, putBack: () => void) {
   const check = () => {
     const isStanding = standing.get(host) === putBack
     if (!isStanding) return
-    const hasOpened = isOpen(select)
+    const hasOpened = isOpen(control)
     // From here the picker's close ends the stand, whether or not the page hears the `keyup`.
     if (hasOpened) releasePickerKey()
-    const isNeeded = (hasOpened || keyedSelect === select) && host.contains(select)
+    const isNeeded = (hasOpened || keyedControl === control) && host.contains(control)
     if (isNeeded) requestAnimationFrame(check)
     else putBack()
   }
@@ -135,9 +143,9 @@ function standableHostOf(control: Element): HTMLElement | null {
 /** Whether `putBack` still answers for where `host` stands. */
 export const isStandingBy = (host: HTMLElement, putBack: () => void) => standing.get(host) === putBack
 
-const selectUnderMouse = lazyModule(() => import('./selectUnderMouse'), 'the mouse helper could not load, so native select pickers and search clear buttons may miss a press.')
+const selectUnderMouse = lazyModule(() => import('./selectUnderMouse'), 'the mouse helper could not load, so a press may miss a select picker or a button inside a field.')
 /** The control last hovered while its code was missing, and the mirror that hovers it. */
-let awaiting: { readonly target: HTMLSelectElement | HTMLInputElement; readonly mirror: PointerMirror } | null = null
+let awaiting: { readonly target: PickerControl; readonly mirror: PointerMirror } | null = null
 
 /** Once a load settles: catches the press on the control if the mouse is still over it, or asks again. */
 const catchAwaited = () => {
@@ -146,15 +154,24 @@ const catchAwaited = () => {
   if (latest && latest.mirror.hovered === latest.target) catchPressOn(latest.target, latest.mirror)
 }
 
+const DATE_TYPES = '[type="date"],[type="time"],[type="month"],[type="week"],[type="datetime-local"]'
+const DATE_FIELD = `input:is(${DATE_TYPES}):enabled:read-write`
+export const isDateField = (element: EventTarget | null): element is HTMLInputElement => element instanceof HTMLInputElement && element.matches(DATE_FIELD)
+/** The fields in which the browser draws buttons of its own. */
+const MOUSE_FIELDS = `input:is(${DATE_TYPES},[type="number"],[type="search"])`
+
 export function prepareMouseControl() {
   selectUnderMouse(catchAwaited)
 }
 
-/** A relayed click cannot hit a search field's native clear button. */
+/** The controls whose press only the browser can make: its own buttons inside a field, and a select no script can open. */
+export const mouseControls = () => MOUSE_FIELDS + ('showPicker' in HTMLSelectElement.prototype ? '' : ',select:not([multiple])')
+
+/** A relayed click cannot hit a button the browser draws inside a field. */
 export function catchPressOn(target: Element, mirror: PointerMirror) {
-  const search = target instanceof HTMLInputElement && target.type === 'search'
-  const picker = target instanceof HTMLSelectElement && !('showPicker' in target)
-  if (!search && !picker) return
+  const isField = target instanceof HTMLInputElement && target.matches(MOUSE_FIELDS)
+  const isPicker = target instanceof HTMLSelectElement && !('showPicker' in target)
+  if (!isField && !isPicker) return
   const place = lastPointerPlace()
   const host = standableHostOf(target)
   if (!host || !place || place.sample.pointerType === 'touch') return
@@ -164,12 +181,12 @@ export function catchPressOn(target: Element, mirror: PointerMirror) {
 }
 
 /** Several meshes can draw one host. This takes the one nearest the pointer, and the first when no pointer has moved. */
-function drawnCentre(select: HTMLSelectElement, host: HTMLElement): ClientPoint | null {
+function drawnCentre(control: PickerControl, host: HTMLElement): ClientPoint | null {
   const pointer = lastPointerPlace()
   let nearest: ClientPoint | null = null
   let nearestDistance = Infinity
   for (const drawnCentreOf of drawnCentres) {
-    const centre = drawnCentreOf(select, host)
+    const centre = drawnCentreOf(control, host)
     const distance = centre && pointer ? Math.hypot(centre.x - pointer.x, centre.y - pointer.y) : 0
     if (!centre || (nearest && distance >= nearestDistance)) continue
     nearest = centre
@@ -178,13 +195,16 @@ function drawnCentre(select: HTMLSelectElement, host: HTMLElement): ClientPoint 
   return nearest
 }
 
-/** At the user's `keydown`: stands a parked select where it is drawn, in case the key opens its picker. */
+/** At the user's `keydown`: stands a parked control where it is drawn, in case the key opens its picker. */
 export function standForPickerKey({ target, isTrusted, repeat }: KeyboardEvent) {
-  if (!(target instanceof HTMLSelectElement) || !isTrusted || isOpen(target)) return
+  const opensPicker = target instanceof HTMLSelectElement || isDateField(target)
+  if (!opensPicker || !isTrusted || isOpen(target)) return
   const host = standableHostOf(target)
   if (!host) return
-  keyedSelect = target
-  if (repeat && standing.has(host)) return
+  keyedControl = target
+  const helper = selectUnderMouse.state()
+  const isUnderMouse = helper !== null && helper !== 'unavailable' && helper.isUnderMouse(target)
+  if (isUnderMouse || (repeat && standing.has(host))) return
   const drawn = drawnCentre(target, host)
   if (!drawn) return
   const { left, top, width, height } = target.getBoundingClientRect()
@@ -193,28 +213,40 @@ export function standForPickerKey({ target, isTrusted, repeat }: KeyboardEvent) 
 
 /** Once the key is up or the focus has moved, the key opens no picker. */
 export function releasePickerKey() {
-  keyedSelect = null
+  keyedControl = null
 }
 
 /**
- * Open the picker of `select`, whose content was pressed at `pressed` while the
- * user's pointer was at `pointer`. A select that cannot open keeps the focus the
- * press gave it, and its value.
+ * Runs `open`, which may open the picker of `control`, with the control standing where the user
+ * pressed it: its content was pressed at `pressed` while the user's pointer was at `pointer`.
+ * `open` gets the point where the pressed content is meanwhile.
  */
+export function whileStanding(control: PickerControl, pressed: ClientPoint, pointer: ClientPoint, open: (at: ClientPoint) => void) {
+  const host = isOpen(control) ? null : standableHostOf(control)
+  if (!host) return open(pressed)
+  const putBack = stand(host, pressed, pointer)
+  try {
+    open(pointer)
+  } finally {
+    putBackOnceClosed(host, control, putBack)
+  }
+}
+
+/** Opens the picker of `control` where it stands. A control that cannot open keeps its focus and its value. */
+export function showPickerOf(control: PickerControl) {
+  if (isOpen(control)) return
+  try {
+    control.showPicker()
+  } catch (error) {
+    // The browser refuses without a recent press of the user's, and in a cross-origin iframe.
+    if (!(error instanceof DOMException)) throw error
+  }
+}
+
+/** Opens the picker of the pressed `select`. The points are those of `whileStanding`. */
 export function openSelectPicker(select: HTMLSelectElement, pressed: ClientPoint, pointer: ClientPoint) {
   // Safari has no showPicker on a select (measured on WebKit 27.2 and iOS 26.2).
   const canOpen = 'showPicker' in select
   if (!canOpen && selectUnderMouse.failed()) selectUnderMouse.askNow(catchAwaited)
-  if (!canOpen || isOpen(select)) return
-  const host = standableHostOf(select)
-  const putBack = host && stand(host, pressed, pointer)
-  try {
-    select.showPicker()
-  } catch (error) {
-    putBack?.()
-    // The browser refuses without a recent press of the user's, and in a cross-origin iframe.
-    if (!(error instanceof DOMException)) throw error
-    return
-  }
-  if (host && putBack) putBackOnceClosed(host, select, putBack)
+  if (canOpen) whileStanding(select, pressed, pointer, () => showPickerOf(select))
 }

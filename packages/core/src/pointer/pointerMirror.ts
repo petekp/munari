@@ -12,7 +12,7 @@ import { startsPress } from './lostPress'
 import { isLatestPressOver, noteEnd, noteMove, notePress, takePressCount } from './pressCount'
 import { forgetScrolls, isScrollingAt, noteScroll, noteScrollEnd } from './runningScroll'
 import { forgetTaps, noteLaterPress, sendTap, stopAnsweredClick } from './tapClick'
-import { prepareMouseControl } from './selectPicker'
+import { mouseControls, prepareMouseControl } from './selectPicker'
 import { ACTIVE_ATTR, HOVER_ATTR, swapChainAttr, whenActiveEnds } from './twins'
 
 /**
@@ -310,9 +310,7 @@ function deepestPseudoMatch(root: HTMLElement, pseudo: ':hover' | ':active'): El
  * state or dispatch boundary events.
  */
 export function seedHoverFromPage(root: HTMLElement): Element | null {
-  const search = 'input[type="search"]'
-  const controls = 'showPicker' in HTMLSelectElement.prototype ? search : search + ',select:not([multiple])'
-  if (root.querySelector(controls)) void prepareMouseControl()
+  if (root.querySelector(mouseControls())) void prepareMouseControl()
   const deepest = deepestPseudoMatch(root, ':hover')
   if (!deepest) return null
   const m = mirrorOf(root)

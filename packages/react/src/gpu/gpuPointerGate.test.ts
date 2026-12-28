@@ -305,6 +305,8 @@ describe('WebGPU pointer gate & reparent handoff', () => {
       front.button.dispatchEvent(press)
       expect(heard.mock.calls).toEqual([[press]])
       expect(press.defaultPrevented).toBe(false)
+      gate.syncHover()
+      expect(front.button.hasAttribute(HOVER_ATTR)).toBe(true)
     } finally {
       Reflect.deleteProperty(HTMLSelectElement.prototype, 'showPicker')
       front.unregister()

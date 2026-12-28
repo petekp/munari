@@ -6,7 +6,7 @@ import { createRoot, type Root } from 'react-dom/client'
 import { flushSync } from 'react-dom'
 import { _roots, context, createRoot as createCanvasRoot, type RootState } from '@react-three/fiber'
 import * as THREE from 'three'
-import { trackPointerPlace } from '@munari/core'
+import { HOVER_ATTR, PARKED_HOST_ATTRIBUTE, trackPointerPlace } from '@munari/core'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { CanvasPointerGate } from './CanvasPointerGate'
 import { holdSurfaceTouch } from './surface/surfaceTouchAction'
@@ -141,6 +141,21 @@ describe('CanvasPointerGate', () => {
     document.body.dispatchEvent(hover(5))
     document.body.dispatchEvent(hover(100))
     expect(moves).toEqual(['front'])
+  })
+
+  it('keeps the hover for a press on hovered content that stands over the canvas, and ends it for a press elsewhere', () => {
+    const { leftEvents } = mountGate({ topmost: () => document.body })
+    const host = document.createElement('div')
+    host.setAttribute(PARKED_HOST_ATTRIBUTE, '')
+    const field = document.createElement('input')
+    field.setAttribute(HOVER_ATTR, '')
+    host.append(field)
+    document.body.append(host)
+    const press = (target: Element) => target.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, pointerType: 'mouse', clientX: 100, clientY: 100, buttons: 1 }))
+    press(field)
+    expect(leftEvents).toHaveLength(0)
+    press(document.body)
+    expect(leftEvents).toHaveLength(1)
   })
 
   it('leaves a page drag, a captured move and a touch with their original target', () => {

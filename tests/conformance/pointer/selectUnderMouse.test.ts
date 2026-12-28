@@ -316,12 +316,14 @@ describe('when a mouse hovers a select whose picker the page cannot open', () =>
   })
 })
 
-describe('when a mouse presses a filled search field', () => {
+describe('when a mouse is over a field in which the browser draws buttons', () => {
   let field: HTMLInputElement
   let isPressed: boolean
+  let isEditable: boolean
 
   beforeEach(() => {
     isPressed = false
+    isEditable = true
     field = document.createElement('input')
     field.type = 'search'
     field.value = 'a query'
@@ -329,10 +331,38 @@ describe('when a mouse presses a filled search field', () => {
     const matches = field.matches.bind(field)
     vi.spyOn(field, 'matches').mockImplementation((selector: string) => {
       if (selector === ':active') return isPressed
-      return selector === ':enabled:read-write' || matches(selector)
+      return selector === ':enabled:read-write' ? isEditable : matches(selector)
     })
     select.replaceWith(field)
     control = field
+  })
+
+  it.each<[string, string, string, boolean, boolean]>([
+    ['stands', 'an empty number field', 'number', true, true],
+    ['stands', 'an empty date field', 'date', true, true],
+    ['parks', 'a read-only number field', 'number', false, false],
+    ['parks', 'an empty search field', 'search', true, false],
+  ])('%s %s', async (_, __, type, editable, stands) => {
+    field.type = type
+    field.value = ''
+    isEditable = editable
+    await hover()
+    expect(topmostAt(ON_SELECT) === field).toBe(stands)
+  })
+
+  it('leaves a press on the field to the content when an ancestor captures the pointer', async () => {
+    const heard: string[] = []
+    for (const type of ['pointermove', 'pointerup']) root.addEventListener(type, (event) => heard.push(`${type} ${isRelayed(event)}`))
+    await hover()
+    isPressed = true
+    mouse('down', ON_SELECT)
+    heard.length = 0
+    canvasHeard = []
+    dispatch('pointermove', root, OFF_CARD, { buttons: 1 })
+    dispatch('pointerup', root, OFF_CARD)
+    isPressed = false
+    expect(heard).toEqual(['pointermove false', 'pointerup false'])
+    expect(canvasHeard).toEqual([])
   })
 
   it('keeps the field under the mouse until the release, through moves and an emptied value', async () => {

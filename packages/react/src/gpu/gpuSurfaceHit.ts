@@ -18,6 +18,13 @@ export interface SurfaceHitResult {
   readonly hit: MeshHit
 }
 
+/** Where a hover last was on a Surface. */
+export interface HoverPlace {
+  readonly surface: RegisteredSurface
+  readonly u: number
+  readonly v: number
+}
+
 /** Where a held press last was: its newest uv, and the triangle of its newest hit. */
 export interface HeldPlace {
   u: number
@@ -222,3 +229,6 @@ export function hasContentHitMask(host: GpuHost): boolean {
   }
   return false
 }
+
+export const isSamePlace = (last: HoverPlace | null, { surface, hit }: SurfaceHitResult): boolean =>
+  last !== null && last.surface === surface && Math.abs(last.u - hit.u) < 1e-4 && Math.abs(last.v - hit.v) < 1e-4

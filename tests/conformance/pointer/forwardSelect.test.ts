@@ -157,6 +157,74 @@ describe('when a relayed press opens the picker of a select', () => {
   })
 })
 
+describe('when a press lands on a date field', () => {
+  let field: HTMLInputElement
+  let heard: string[]
+
+  const press = (pointerType: string) => {
+    relayed('down', { pointerType })
+    relayed('up', { pointerType })
+  }
+
+  beforeEach(() => {
+    heard = []
+    field = document.createElement('input')
+    field.type = 'date'
+    root.prepend(field)
+    field.getBoundingClientRect = select.getBoundingClientRect
+    select.getBoundingClientRect = () => new DOMRect()
+    field.addEventListener('click', () => heard.push('click'))
+    field.showPicker = () => {
+      heard.push('picker')
+      isPickerOpen = true
+      opened.push(pressedPoint())
+    }
+    const matches = field.matches.bind(field)
+    vi.spyOn(field, 'matches').mockImplementation((selector: string) => {
+      if (selector === ':open') return isPickerOpen
+      return matches(selector.replace(':enabled:read-write', ':not([disabled],[readonly])'))
+    })
+  })
+
+  it('opens its picker after the click of a tap, with the tapped point under the finger, until it closes', async () => {
+    press('touch')
+    expect(heard).toEqual(['click', 'picker'])
+    expect(opened[0]?.x).toBeCloseTo(DRAWN.clientX)
+    expect(opened[0]?.y).toBeCloseTo(DRAWN.clientY)
+    await nextFrame()
+    expect(pressedPoint().x).toBeCloseTo(DRAWN.clientX)
+
+    isPickerOpen = false
+    await nextFrame()
+    await nextFrame()
+    expect([host.style.left, host.style.translate]).toEqual(['-100000px', ''])
+  })
+
+  it('stands under the mouse for its click, in case the browser opens the picker itself', () => {
+    let clickedAt = pressedPoint()
+    let toldAt = 0
+    field.addEventListener('click', (event) => {
+      clickedAt = pressedPoint()
+      toldAt = event.clientX
+    })
+    press('mouse')
+    expect(clickedAt.x).toBeCloseTo(DRAWN.clientX)
+    expect(toldAt).toBeCloseTo(DRAWN.clientX)
+    expect(heard).toEqual(['click'])
+    expect([host.style.left, host.style.translate]).toEqual(['-100000px', ''])
+  })
+
+  it.each<[string, () => void]>([
+    ['its click is prevented', () => field.addEventListener('click', (event) => event.preventDefault())],
+    ['it is read-only', () => { field.readOnly = true }],
+    ['it is disabled', () => { field.disabled = true }],
+  ])('opens none when %s', (_, arrange) => {
+    arrange()
+    press('touch')
+    expect(opened).toHaveLength(0)
+  })
+})
+
 describe('when a key could open the picker of a focused select', () => {
   const AT_DRAWN = { x: 400, y: 250 }
   const AT_PARKED = { x: -99930, y: 50 }
@@ -192,6 +260,18 @@ describe('when a key could open the picker of a focused select', () => {
     await nextFrame()
     await nextFrame()
     expect(centre()).toEqual(AT_PARKED)
+  })
+
+  it('stands a date field too', () => {
+    const field = document.createElement('input')
+    field.type = 'date'
+    root.append(field)
+    field.getBoundingClientRect = select.getBoundingClientRect
+    vi.spyOn(field, 'matches').mockImplementation((selector: string) => selector !== ':open')
+    field.focus()
+    keyOn(field, 'keydown', ' ')
+    expect(centre()).toEqual(AT_DRAWN)
+    keyOn(field, 'keyup', ' ')
   })
 
   it('holds a key that opens nothing until it lifts', async () => {

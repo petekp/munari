@@ -1,5 +1,6 @@
-// Native controls under the mouse — let the browser hit a search field's
-// clear button or open a select where script cannot open its picker.
+// Native controls under the mouse — let the browser hit the buttons it draws
+// inside a field, such as a search field's clear button, a number field's arrows
+// and a date field's icon, or open a select where script cannot open its picker.
 //
 // The law: the select gets the browser's press, and everything else still
 // goes the relay's way. Safari has no showPicker on a select, and opens the
@@ -11,10 +12,10 @@
 // A select in front of the canvas also takes the mouse from it. Left at that,
 // the card lost its hover and stopped following the pointer (measured
 // 2026-12-24, WebKit 27.2). The canvas gets copies of moves while a control
-// stands under the pointer. A search field keeps its trusted press and click
-// because the clear button lives inside the browser's shadow tree. It also stays
-// in place until the release: put back during the press, it kept its text when
-// the press lasted 30 ms or more (measured 2026-12-27, Chrome 159).
+// stands under the pointer. A field keeps its trusted press and click because
+// those buttons live inside the browser's shadow tree. It also stays in place
+// until the release: put back during the press, a search field kept its text
+// when the press lasted 30 ms or more (measured 2026-12-27, Chrome 159).
 //
 // The select stands only where the canvas is what the user sees. Without that
 // check, on three.js, it covered a control drawn over the canvas and took its
@@ -54,6 +55,8 @@ interface Stand extends Hovered {
   readonly zIndex: number
   readonly listening: AbortController
   putBack: () => void
+  /** The browser gave the field the press now down, or the one whose click is still to come. */
+  isFieldsPress: boolean
   /** The canvas prevented the press, so the browser would have sent it no mouse event until the release. */
   isMouseWithheld: boolean
 }
@@ -68,7 +71,7 @@ const isStanding = ({ tools, host, putBack }: Stand) => tools.isStandingBy(host,
 /** The browser holds a press on a field, and needs it in place until the release. A select's list takes that release. */
 const isFieldPressed = (control: Hovered['control']) => control instanceof HTMLInputElement && control.matches(':active')
 const needsStand = (control: Hovered['control']) => control instanceof HTMLInputElement
-  ? control.type === 'search' && control.value !== '' && control.matches(':enabled:read-write')
+  ? control.matches(':enabled:read-write') && (control.type !== 'search' || control.value !== '')
   : !control.multiple && control.size <= 1 && !control.matches(':disabled')
 
 function copyOf(event: MouseEvent): MouseEvent {
@@ -117,15 +120,27 @@ function onBoundary(event: MouseEvent) {
   }
 }
 
-function nativeSearchPress({ control }: Stand, event: MouseEvent): boolean {
-  const onField = control instanceof HTMLInputElement && event.target === control
-  const isHover = (event.type === 'pointermove' || event.type === 'mousemove') && !isFieldPressed(control)
-  return onField && !isHover && event.type !== 'wheel'
+const isOnField = ({ control }: Stand, event: MouseEvent) => control instanceof HTMLInputElement && event.target === control
+
+function noteFieldsPress(standing: Stand, event: MouseEvent) {
+  if (standing.tools.startsPress(event)) standing.isFieldsPress = isOnField(standing, event)
+  else if (event.type === 'pointermove' && event.buttons === 0) standing.isFieldsPress = false
+}
+
+/**
+ * An event the browser gives the content itself, of which the canvas hears nothing. A press that began
+ * on the field stays the content's wherever it goes, so an ancestor that captured the pointer hears it.
+ */
+function isFieldsOwn(standing: Stand, event: MouseEvent): boolean {
+  const isMove = event.type === 'pointermove' || event.type === 'mousemove'
+  const isHover = isMove && !isFieldPressed(standing.control)
+  return event.type !== 'wheel' && (standing.isFieldsPress || (isOnField(standing, event) && !isHover))
 }
 
 function onMouse(event: MouseEvent) {
-  if (!current || !event.isTrusted || !holds(current.host, event.target)) return
-  if (nativeSearchPress(current, event)) return
+  if (!current || !event.isTrusted) return
+  noteFieldsPress(current, event)
+  if (!holds(current.host, event.target) || isFieldsOwn(current, event)) return
   event.stopImmediatePropagation()
   const opensPicker = event.type === 'mousedown' && isPickerPress(current, event)
   if (event.type === 'mousedown' && !opensPicker) event.preventDefault()
@@ -206,6 +221,9 @@ function letGoOnceLeft(standing: Stand) {
   }
 }
 
+/** Whether `control` stands under the mouse now. */
+export const isUnderMouse = (control: Element) => current !== null && current.control === control && isStanding(current)
+
 /** Stands `control` under the mouse that hovers it, until the mouse leaves it and its picker is closed. */
 export function standUnderMouse(hovered: Hovered, place: PointerPlace, tools: Tools) {
   const { mirror, host, control } = hovered
@@ -222,7 +240,7 @@ export function standUnderMouse(hovered: Hovered, place: PointerPlace, tools: To
   const canvas = document.elementsFromPoint(place.x, place.y).find((element) => !host.contains(element))
   if (!(canvas instanceof HTMLCanvasElement)) return
   current?.listening.abort()
-  current = { ...hovered, tools, canvas, zIndex: tools.zIndexAbove(canvas), listening: listen(hovered.host), putBack: () => {}, isMouseWithheld: false }
+  current = { ...hovered, tools, canvas, zIndex: tools.zIndexAbove(canvas), listening: listen(hovered.host), putBack: () => {}, isFieldsPress: false, isMouseWithheld: false }
   align(current, place)
   letGoOnceLeft(current)
 }
