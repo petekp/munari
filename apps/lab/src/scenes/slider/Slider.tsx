@@ -2,7 +2,9 @@
 //
 // The pragmatic claim: a 500px track over 5,000ms sets its tick labels at 7px —
 // unreadable flat. Hovering, the lens follows the cursor; holding the thumb, it
-// rides the thumb so the magnified ruler travels with the scrub 1:1.
+// rides the thumb so the magnified ruler travels with the scrub 1:1. A finger
+// opens the lens where it presses, and the lens closes when it lifts. The thumb
+// is then drawn at its own place whenever a finger comes to press it.
 //
 // Ownership: `@petepetrash/munari/gpu` (`SurfaceCanvas` + `Surface`) owns capture,
 // displaced vertex raycasting, and demand scheduling; `sliderLens.material.gen.ts`
@@ -135,11 +137,12 @@ export function SliderApp() {
   const presRef = useRef<SurfacePresentation>('page')
   const lensRef = useRef<LensAttributes | null>(null)
   const press = useRef<FollowedPress | null>(null)
+  const pressedAtX = useRef(0)
   useEffect(() => () => press.current?.cancel(), [])
 
   useEffect(() => {
-    const move = (e: PointerEvent) => {
-      if (!e.isTrusted) return
+    let finger: FollowedPress | null = null
+    const standAt = (e: PointerEvent) => {
       const d = drive.current
       const r = holderRef.current?.getBoundingClientRect()
       if (!r || d.grabbed || d.locked) return
@@ -152,24 +155,46 @@ export function SliderApp() {
       d.ampTarget = inside ? FISHEYE_DEFAULTS.amplitude : 1
       if (inside || d.amp !== 1) requestGpuFrame(CANVAS_ID)
     }
+    const move = (e: PointerEvent) => {
+      if (e.isTrusted && e.pointerType !== 'touch') standAt(e)
+    }
+    const down = (e: PointerEvent) => {
+      if (!e.isTrusted) return
+      pressedAtX.current = e.clientX
+      if (e.pointerType !== 'touch' || !e.isPrimary) return
+      standAt(e)
+      finger = followPress(e, {
+        move: standAt,
+        end() {
+          finger = null
+          drive.current.ampTarget = 1
+          requestGpuFrame(CANVAS_ID)
+        },
+      })
+    }
     window.addEventListener('pointermove', move, { capture: true })
-    return () => window.removeEventListener('pointermove', move, { capture: true })
+    window.addEventListener('pointerdown', down, { capture: true })
+    return () => {
+      finger?.cancel()
+      window.removeEventListener('pointermove', move, { capture: true })
+      window.removeEventListener('pointerdown', down, { capture: true })
+    }
   }, [])
 
   const grab = ({ nativeEvent: start }: ReactPointerEvent) => {
     if (start.button !== 0 || press.current) return
     const d = drive.current
-    // The press reached the thumb in the content's own coordinates, so the
-    // first move in the page's sets where the hand holds it.
-    let gripOffset: number | null = null
+    // The press reached the thumb in the content's own coordinates, so where the
+    // hand holds it comes from the window's own report of the same press.
+    const msAt = (clientX: number) =>
+      (clientX - (holderRef.current?.getBoundingClientRect().left ?? 0) - TRACK_X0) * MS_PER_PX
+    const gripOffset = valueRef.current - msAt(pressedAtX.current)
     d.grabbed = true
+    d.focus = contentXForMs(valueRef.current)
+    d.ampTarget = FISHEYE_DEFAULTS.amplitude
     press.current = followPress(start, {
       move(event) {
-        const r = holderRef.current?.getBoundingClientRect()
-        if (!r) return
-        const raw = (event.clientX - r.left - TRACK_X0) * MS_PER_PX
-        gripOffset ??= valueRef.current - raw
-        const v = Math.min(RANGE_MS, Math.max(0, raw + gripOffset))
+        const v = Math.min(RANGE_MS, Math.max(0, msAt(event.clientX) + gripOffset))
         setValue(v)
         d.focus = contentXForMs(v)
         d.ampTarget = FISHEYE_DEFAULTS.amplitude

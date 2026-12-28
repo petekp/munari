@@ -58,6 +58,8 @@
   background: var(--bench-hi);
   outline: 1px solid var(--bench-lo);
   border-radius: 12px;
+  /* A finger here reads the ruler or drags the thumb. */
+  touch-action: none;
 }
 
 .lslider-rail {
@@ -118,6 +120,14 @@
   background: #fff;
   box-shadow: 0 1px 2px rgba(0, 0, 0, 0.18);
   cursor: ew-resize;
+}
+
+@media (pointer: coarse) {
+  .lslider-thumb::before {
+    content: '';
+    position: absolute;
+    inset: -11px -16px;
+  }
 }
 
 .lslider-thumb:hover,
