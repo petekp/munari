@@ -12,6 +12,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import * as THREE from 'three'
 import { useFrame, useThree, type RootState } from '@react-three/fiber'
+import { libraryFrame } from '../libraryFrame'
 import type { WebGPURenderer } from 'three/webgpu'
 import { type SurfaceCompilation, type SurfaceCompiler } from './surfaceCompile'
 import type { TextureRelease } from './surfaceCompilerTypes'
@@ -71,7 +72,7 @@ export function useSurfaceCompiled(mesh: THREE.Mesh | null, wait = true): boolea
   const pending = useRef<{ readonly mesh: THREE.Mesh; readonly material: THREE.Material; readonly version: number; readonly compilation: SurfaceCompilation; readonly compiler: SurfaceCompiler; built: boolean } | null>(null)
   const compiled = mesh !== null && compiledMesh === mesh
 
-  useFrame(() => {
+  useFrame(libraryFrame(() => {
     if (!mesh || compiled) return
     const material = mesh.material
     const current = pending.current
@@ -95,7 +96,7 @@ export function useSurfaceCompiled(mesh: THREE.Mesh | null, wait = true): boolea
       record.built = true
       setCompiledMesh(mesh)
     })
-  })
+  }))
 
   // The compiler counts an unadopted presenter as held back, so adopting
   // before the commit that shows the mesh lets a draw without it count as

@@ -16,6 +16,7 @@ import { onPressLost } from '@munari/core'
 import type { SurfaceHost } from './surfaceHostRegistry'
 import { useSurfaceCanvasDensity } from './surfacePixelDensity'
 import { useCanvasFrame } from '../canvasFrame'
+import { libraryFrame, runsAppFrames } from '../libraryFrame'
 import { measureCameraViewport } from './canvasCameraViewport'
 import { useLatest } from '../useLatest'
 import { settleFrameloop } from './settleFrameloop'
@@ -24,6 +25,7 @@ import { isDevelopmentRuntime } from '../../lib/developmentRuntime'
 import { createSurfaceCompiler, installSurfaceCompiler, type SurfaceCompiler } from './surfaceCompile'
 import { inBakeScope } from './surfaceBakeScope'
 import type { CanvasDrawReport } from './surfaceCanvasLoading'
+import { drawsInView, notePlaceRead, scrollCarries, scrolledOver, takePlaceRead, type Box } from './canvasScroll'
 import { renderWithObservedClear } from './surfaceObservedClear'
 import { authoredMaterials, withholdMeshLandings } from './surfaceMeshLanding'
 
@@ -57,15 +59,35 @@ export function SurfaceHostBridge({
   // The caller's idle mode, captured so a promotion can be undone exactly.
   const idleModeRef = useLatest(frameloop)
   const canvasPixelRatio = useThree((s) => s.viewport.dpr)
-  // A viewport read places things by where the canvas stood when it was read,
-  // so a demand canvas that moves after one draws again. /gpu does the same
-  // for a frame that used its viewport (gpuEngine.ts).
-  const viewportRead = useRef(false)
-  const onPlacement = useCallback(() => {
-    if (!viewportRead.current) return
-    viewportRead.current = false
-    invalidate()
-  }, [invalidate])
+  const inView = useRef({ missed: false })
+  const drawWhenSeen = useCallback((changed: (canvasBox: Box) => boolean) => {
+    if (drawsInView(inView.current, gl.domElement.getBoundingClientRect(), changed)) invalidate()
+  }, [gl, invalidate])
+  // What a frame placed by the canvas's place in the window, such as a light,
+  // is stale once the canvas moves. The scroll and the placement watch both
+  // report one move, so each place of the canvas is judged once.
+  const judgedAt = useRef<Box | null>(null)
+  const placeIsStale = useCallback((canvasBox: Box) => {
+    const last = judgedAt.current
+    judgedAt.current = canvasBox
+    const hasMoved = last?.left !== canvasBox.left || last.top !== canvasBox.top
+    return hasMoved && takePlaceRead(gl.domElement)
+  }, [gl])
+  const onPlacement = useCallback(() => drawWhenSeen(placeIsStale), [drawWhenSeen, placeIsStale])
+  // The rule for a scroll (decisions.md #153), as gpuEngine.ts keeps it on /gpu.
+  useEffect(() => {
+    const onScroll = ({ target }: Event) => {
+      if (host.ticks().length === 0) return
+      drawWhenSeen((canvasBox) => {
+        const mayHaveMoved = scrollCarries(target, gl.domElement) || scrolledOver(target, canvasBox)
+        if (!mayHaveMoved) return false
+        const isStale = placeIsStale(canvasBox)
+        return host.placedMoved() || isStale || runsAppFrames(get())
+      })
+    }
+    window.addEventListener('scroll', onScroll, { capture: true, passive: true })
+    return () => window.removeEventListener('scroll', onScroll, { capture: true })
+  }, [host, gl, get, drawWhenSeen, placeIsStale])
   useSurfaceCanvasDensity(gl.domElement, canvasPixelRatio, displaySized, onDisplayScale, onPlacement)
 
   // The meshes and the pointer gate cancel their own lost presses.
@@ -75,9 +97,10 @@ export function SurfaceHostBridge({
     const runtime = {
       canvas: gl.domElement,
       invalidate: () => invalidate(),
+      placeChanged: () => drawWhenSeen(() => true),
       viewport: () => {
-        viewportRead.current = true
         const { camera, gl } = get()
+        notePlaceRead(gl.domElement)
         return measureCameraViewport(gl.domElement, camera, gl.getPixelRatio())
       },
       setBusy: (busy: boolean) => {
@@ -106,7 +129,7 @@ export function SurfaceHostBridge({
       // no way to be invalidated.
       if (host.runtime === runtime) host.setRuntime(null)
     }
-  }, [host, invalidate, get, gl, idleModeRef, viewportRead])
+  }, [host, invalidate, get, gl, idleModeRef, drawWhenSeen])
 
   useEffect(() => {
     settleFrameloop(get(), host.workClaims() > 0 ? 'always' : frameloop)
@@ -120,11 +143,12 @@ export function SurfaceHostBridge({
   // One frame callback for every Surface on this host. It runs at the
   // default priority, so capture and the handoff both run before the
   // render, and a paint uploaded this frame is drawn this frame.
-  useCanvasFrame((_, delta) => {
+  useCanvasFrame(libraryFrame((_, delta) => {
     // Discard unfinished tail deferrals from the previous frame at frame start,
     // since a post-processed frame's final presenting draw is only known as it runs.
     watchDroppedTail.current?.(host.deferredPresentations())
     host.discardFrameTail()
+    inView.current.missed = false
     const dtMs = delta * 1000
     for (const tick of host.ticks()) {
       try {
@@ -136,7 +160,7 @@ export function SurfaceHostBridge({
     // Re-request the next frame inside this one so an R3F re-render re-applying
     // `frameloop="demand"` cannot stall an active crossing mid-phase.
     if (host.workClaims() > 0) invalidate()
-  })
+  }))
 
   // Pipeline builds start in the draw of the scene that holds their
   // objects, under that draw's target and output state, and every object

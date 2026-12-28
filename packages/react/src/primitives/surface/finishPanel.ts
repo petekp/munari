@@ -17,6 +17,7 @@ import * as THREE from 'three'
 import type { Node } from 'three/webgpu'
 import { dot, float, fwidth, max, mix, normalize, positionViewDirection, pow4, reflect, smoothstep, sqrt, uniform, vec2 } from 'three/tsl'
 
+import { notePlaceRead } from './canvasScroll'
 import { resolvePanel } from './reflectedPanel'
 import type { ReflectedPanel } from './surfaceLight'
 import type { SurfaceRenderFrame } from './surfaceFrame'
@@ -66,6 +67,7 @@ export function createFinishPanel(): FinishPanel {
   return {
     place(given, frame) {
       const rect = frame.canvas.getBoundingClientRect()
+      notePlaceRead(frame.canvas)
       // A canvas without a height has nothing to measure a light's place against.
       if (rect.height <= 0) return
       const distance = pageDistance(frame.camera, rect.height)

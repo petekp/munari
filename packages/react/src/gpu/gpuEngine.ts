@@ -10,9 +10,11 @@
 
 import { cameraDistance, lazyModule } from '@munari/core'
 import { layoutScale } from '../lib/layoutScale'
+import { drawsInView, scrollCarries, scrolledOver } from '../primitives/surface/canvasScroll'
 import type { SurfaceLighting } from '../primitives/surface/surfaceLight'
 import { placeCamera } from './canvasCamera'
-import { computeScrollWindow, type CanvasScrollState } from './scrollWindow'
+import { drawnPlacesMoved, recordDrawnPlaces } from './drawnPlaces'
+import { computeScrollWindow, type CanvasScrollState, type FrameShows } from './scrollWindow'
 import { hostInternals, type GpuHost, type RegisteredSurface, type SurfaceFrame } from './host'
 import { FRAME_KEY_BRIGHTNESS, panelOf, resolveFrameContext } from './gpuGeometry'
 import { surfaceDrawOrderFor } from './gpuSurfaceHit'
@@ -23,7 +25,7 @@ import type { GpuRenderer } from './webgpu'
 
 export { selectSurfaceMaterial } from './surfaceMaterialSlot'
 export { createProximityTracker } from './proximity'
-export { endScenePlacement, followCanvasMoves } from './scenePlacement'
+export { endScenePlacement, followPlacement } from './scenePlacement'
 export { exclusiveContentRefusal, observeExclusiveContent, requestGpuCrossing } from './surfaceContent'
 export { clearCapturePointerMirror, registerPointerLifecycleBridge, syncLiftingSnapshot, syncMaterialBody, syncSurfaceDomHold } from './surfaceDomHold'
 export { frameStepMs } from '@munari/core'
@@ -77,6 +79,11 @@ function setCanvasCssSize(canvasEl: HTMLCanvasElement, width: number, height: nu
   if (canvasEl.style.height !== cssHeight) canvasEl.style.height = cssHeight
 }
 
+/**
+ * Reads where the canvas stands, for a draw (`applyStyle`) or between draws. Between draws it says
+ * whether the canvas needs one: `scrolled` is the scroll event's target, and is absent for a move no scroll reported.
+ * `contentMoved` says that a card's page box moved against the canvas.
+ */
 export function syncScrollViewport(params: {
   readonly hostEl: HTMLElement
   readonly canvasEl: HTMLCanvasElement
@@ -86,13 +93,16 @@ export function syncScrollViewport(params: {
   readonly fov: number
   readonly scroll: CanvasScrollState
   readonly applyStyle: boolean
+  readonly scrolled?: EventTarget | null
+  readonly contentMoved?: boolean
 }): boolean {
-  const { hostEl, canvasEl, host, renderer, overscan, fov, scroll, applyStyle } = params
+  const { hostEl, canvasEl, host, renderer, overscan, fov, scroll, applyStyle, scrolled, contentMoved } = params
   const { viewport } = host
   const wrapperRect = hostEl.getBoundingClientRect()
   const previousBounds = scroll.lastObservedBounds ?? wrapperRect
+  const carried = scrollCarries(scrolled, canvasEl)
   // A draw can see a scroll offset before the browser delivers its scroll event.
-  if (!applyStyle || !scroll.lastObservedBounds) scroll.lastObservedBounds = wrapperRect
+  if ((!applyStyle && carried) || !scroll.lastObservedBounds) scroll.lastObservedBounds = wrapperRect
   const next = computeScrollWindow(wrapperRect, window.innerWidth, window.innerHeight, overscan, scroll.appliedWindow)
   const win = applyStyle ? next.state : scroll.appliedWindow ?? next.state
   // An ancestor's `transform: scale()` scales the canvas inside the host as well
@@ -131,13 +141,15 @@ export function syncScrollViewport(params: {
   viewport.dpr = dpr
   viewport.fov = fov
   viewport.cameraZ = cameraDistance(height, fov)
-  placeCamera(viewport, wrapperRect, scroll, applyStyle)
+  const cameraWaits = placeCamera(viewport, wrapperRect, scroll, applyStyle)
+  if (applyStyle) scroll.missed = false
   if (applyStyle || next.changed) return next.changed
-  const internal = hostInternals.get(host)
-  if (!internal?.surfaces.size) return false
-  if (!win.active) return true
   const moved = wrapperRect.left !== previousBounds.left || wrapperRect.top !== previousBounds.top
-  return moved && scroll.redrawOnMove
+  return drawsInView(scroll, wrapperRect, (canvasBox) => {
+    if (contentMoved) return true
+    const mayHaveMoved = scrolled ? carried || scrolledOver(scrolled, canvasBox) : moved
+    return mayHaveMoved && (scroll.shows.place || cameraWaits || drawnPlacesMoved(host))
+  })
 }
 
 // One Surface's failure stays its own. When an `onFrame` threw out of this
@@ -162,12 +174,12 @@ export function tickSurfaces(frame: SurfaceFrame, surfaces: readonly RegisteredS
 export function drawSurfaceFrame(
   host: GpuHost, renderer: GpuRenderer, dtMs: number, nowMs: number, frameTail: Float32Array<ArrayBuffer>,
   canvasMoved = false, onSettled = () => {}, stepped = false,
-): boolean {
+): FrameShows {
   const internal = hostInternals.get(host)
   const drawOrder = surfaceDrawOrderFor(renderer)
   const previousMeshes = previousMeshesFor(renderer)
   const frame: SurfaceFrame = {
-    dtMs, elapsedMs: host.elapsedMs, nowMs, stepped, viewport: host.viewport, items: [], surfaceDrawOrder: drawOrder.begin(), drewColor: new Set(), usesViewport: false, usesKeyLight: false,
+    dtMs, elapsedMs: host.elapsedMs, nowMs, stepped, viewport: host.viewport, items: [], surfaceDrawOrder: drawOrder.begin(), drewColor: new Set(), runsOnFrame: false, showsCamera: false, usesKeyLight: false,
   }
   if (internal) {
     const surfaces = [...internal.surfaces.values()]
@@ -177,8 +189,13 @@ export function drawSurfaceFrame(
     tickSurfaces(frame, surfaces, rects)
     // An `onFrame` can end the renderer, as a synchronous unmount of its
     // canvas does; the frame then has nowhere to go.
-    if (host.renderer !== renderer) return false
-    recordPageHolds(frame.items, holds.filter(({ hold }) => hold.holding()), frame.viewport)
+    if (host.renderer !== renderer) return { place: false, camera: false }
+    const holding = holds.filter(({ hold }) => hold.holding())
+    recordPageHolds(frame.items, holding, frame.viewport)
+    recordDrawnPlaces(host, [
+      ...surfaces.map((surface, index) => ({ element: surface.placeEl, rect: rects[index] ?? null })),
+      ...holding.map(({ hold, rect }) => ({ element: hold.pageEl, rect })),
+    ])
     if (internal.reveals.size) {
       frame.items.sections ??= new Set()
       for (const section of internal.reveals) frame.items.sections.add(section)
@@ -201,7 +218,7 @@ export function drawSurfaceFrame(
   }
   // A light stands at a place on the page, so what it lights changes as the canvas moves.
   const lightOnPage = uniforms.tail[FRAME_KEY_BRIGHTNESS] !== 0 || panelOf(host.lighting)?.at !== undefined
-  return frame.usesViewport || (frame.usesKeyLight && lightOnPage)
+  return { place: frame.runsOnFrame || (frame.usesKeyLight && lightOnPage), camera: frame.showsCamera }
 }
 export { clearCaptureHover, enterCaptureHover, leaveCaptureToPage } from './captureHover'
 export { installPointerGate } from './gpuPointerGate'

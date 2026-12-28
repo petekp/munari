@@ -11,6 +11,8 @@
 // Ownership: `@petepetrash/munari/gpu` (`SurfaceCanvas.tsx` drives this per
 // scroll/resize/frame).
 
+import type { CanvasInView } from '../primitives/surface/canvasScroll'
+
 export interface ScrollWindowState {
   readonly active: boolean
   readonly x: number
@@ -19,10 +21,18 @@ export interface ScrollWindowState {
   readonly height: number
 }
 
-export interface CanvasScrollState {
+/** What the last frame showed that changes when the canvas moves, though nothing in it moved against the canvas. */
+export interface FrameShows {
+  /** Something that depends on the canvas's place on the page: the app's own `onFrame`, or a light that stands on the page. */
+  readonly place: boolean
+  /** A card off the page's plane, or a material that reads where the camera stands. */
+  readonly camera: boolean
+}
+
+export interface CanvasScrollState extends CanvasInView {
   appliedWindow: ScrollWindowState | null
   lastObservedBounds?: Pick<DOMRectReadOnly, 'left' | 'top'>
-  redrawOnMove: boolean
+  shows: FrameShows
 }
 
 export interface ScrollWindowResult {

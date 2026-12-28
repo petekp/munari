@@ -66,6 +66,7 @@ describe('r3f require-frame-step (confirmed contracts)', () => {
     hook('useFrame(function (this: Window, _: RootState, delta: number) { sample.x += delta })'),
     hook('useFrame(function delta(_: RootState, delta: number) { sample.x += delta })'),
     hook('useFrame(useCallback((_: RootState, delta: number) => { sample.x += delta }, []))', 'import { useCallback } from "react"'),
+    hook('useFrame(libraryFrame((_: RootState, delta: number) => { sample.x += delta }))', 'import { libraryFrame } from "./libraryFrame"'),
     hook('useFrame(tick)', 'function tick(_: RootState, delta: number) { sample.x += delta }'),
     hook('const tick = useCallback((_: RootState, delta: number) => { sample.x += delta }, [])\nuseFrame(tick)', 'import { useCallback } from "react"'),
     hook('useFrame(tick)', 'import { tick } from "./tick"'),
@@ -112,9 +113,10 @@ describe('r3f require-frame-step (confirmed contracts)', () => {
           'useFrame(() => { sample.x += 1 })',
           'useFrame(tick)',
           'useFrame(useCallback(tick, []))',
+          'useFrame(libraryFrame(tick))',
           'useFrame(function (this: Window, state: RootState) { sample.x += state.clock.elapsedTime })',
         ].join('\n'),
-        'import { useCallback } from "react"\nfunction tick(state: RootState) { sample.x += state.clock.elapsedTime }',
+        'import { useCallback } from "react"\nimport { libraryFrame } from "./libraryFrame"\nfunction tick(state: RootState) { sample.x += state.clock.elapsedTime }',
       ),
     )
     expect(diagnostics).toEqual([])

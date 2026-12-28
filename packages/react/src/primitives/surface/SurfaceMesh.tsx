@@ -48,7 +48,8 @@ import { SurfaceAnchorContext, useSurfaceAnchorScope } from './surfaceAnchorScop
 import { createSurfaceRasterAlignment, drawViewport, storeFitsDensity } from './surfaceRasterAlignment'
 import { useSurfaceLod } from './surfaceMeshLod'
 import { drawBeforePaint, drawsBeforePaint } from '../canvasFrame'
-import { watchSurfacePlacement } from './surfacePlacement'
+import { libraryFrame } from '../libraryFrame'
+import { useFollowPlacement } from './useFollowPlacement'
 import { registerSurfacePlane, createSurfaceRoute, type SurfaceRouteRelayDuties } from './surfaceNativeRoute'
 import { pointerIsWhereR3fHeardIt } from './surfaceOcclusion'
 import { useSurfacePointerRegion } from './useSurfacePointerRegion'
@@ -324,22 +325,6 @@ export function SurfacePresenter({
   /** Position-attribute version as of the last frame; null until seen once. */
   const rerouteRef = useRef<number | null>(null)
 
-  useEffect(() => {
-    if (effectivePlacement !== 'match-dom') return
-    let stop: (() => void) | null = null
-    const sync = () => {
-      if (!store.holdsPage()) {
-        stop ??= watchSurfacePlacement([
-          () => pageBoxOf(part),
-          () => gl.domElement,
-        ], invalidate)
-      } else { stop?.(); stop = null }
-    }
-    const unsubscribe = store.subscribeHold(sync)
-    sync()
-    return () => { unsubscribe(); stop?.() }
-  }, [store, part, gl, invalidate, effectivePlacement])
-
   /**
    * Retell the pointer after the world moves. Events raycast the geometry as
    * it stood when they arrived, so under a per-frame deformation every relay
@@ -461,6 +446,7 @@ export function SurfacePresenter({
     hover.step()
   }
   const stepRouteRef = useLatest(stepRoute)
+  useFollowPlacement({ matches: effectivePlacement === 'match-dom', store, part, canvas: gl.domElement, host: presenterHost, invalidate, stepRoute: stepRouteRef })
   useLayoutEffect(() => {
     stepRouteRef.current()
     invalidate()
@@ -502,7 +488,7 @@ export function SurfacePresenter({
     return release
   }),[presenterHost,gl,get,camera,rasterRef,rasterAlignment,lodKey,lodRef,stepRouteRef,additionalParts,invalidate,displayGrid])
 
-  useFrame(() => {
+  useFrame(libraryFrame(() => {
     const mesh = meshRef.current
     if (!mesh) return
     const page = effectivePlacement === 'match-dom' ? pageBoxOf(part) : null
@@ -515,7 +501,7 @@ export function SurfacePresenter({
     stepLod(mesh, { runtime, resolution, width, height, camera, canvas: gl.domElement, pixelBlock: pixelBlock.current, page })
     reportView(mesh)
     placedMesh.current = mesh
-  })
+  }))
 
   // Teardown consults no law — an unmounting presenter cannot leave the
   // parked canvas lifted over a scene it is no longer part of.
@@ -561,10 +547,8 @@ export function SurfacePresenter({
   // the host's tail.
   const handleAfterRender = useCallback<THREE.Object3D['onAfterRender']>((renderer, scene, _cam, _geometry, renderedMaterial) => {
     if (drawnByOverride(scene, renderedMaterial)) return
-    // Restored FIRST, before any of the early returns below. The draw is
-    // over the moment this runs, and every path out of here — no receipt,
-    // nothing uploaded, a warm-up — must leave the material exactly as the
-    // caller authored it.
+    // Before any early return: every path out of here must leave the
+    // material exactly as the caller authored it.
     restoreAuthoredWrites(authoredRef.current)
     const observed = passRef.current
     passRef.current = null

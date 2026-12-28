@@ -23,6 +23,9 @@ const runtime = (): RecordingRuntime => {
     invalidate: () => {
       record.frames += 1
     },
+    placeChanged: () => {
+      record.frames += 1
+    },
     setBusy: (busy) => {
       record.busy.push(busy)
     },

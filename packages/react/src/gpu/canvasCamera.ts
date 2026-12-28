@@ -41,14 +41,19 @@ function alongAxis(start: number, length: number, shown: number, canvasMiddle: n
  * Stands the camera of `viewport`'s canvas over the part of its host the window shows. Until the
  * next draw, the canvas shows what the last draw's camera saw, so the camera waits for that draw.
  * After a frame that shows nothing of the camera's place, it follows the scroll at once.
+ * True when the camera waits for a draw to move.
  */
-export function placeCamera(viewport: ViewportState, host: HostBox, scroll: CanvasScrollState, drawing: boolean): void {
-  const showsCamera = scroll.appliedWindow !== null && scroll.redrawOnMove
-  if (drawing || !showsCamera) {
-    viewport.cameraX = alongAxis(host.left, host.width, window.innerWidth, viewport.left + viewport.width / 2)
-    viewport.cameraY = 0 - alongAxis(host.top, host.height, window.innerHeight, viewport.top + viewport.height / 2)
+export function placeCamera(viewport: ViewportState, host: HostBox, scroll: CanvasScrollState, drawing: boolean): boolean {
+  const cameraX = alongAxis(host.left, host.width, window.innerWidth, viewport.left + viewport.width / 2)
+  const cameraY = 0 - alongAxis(host.top, host.height, window.innerHeight, viewport.top + viewport.height / 2)
+  const waits = !drawing && scroll.appliedWindow !== null && scroll.shows.camera
+  const moved = cameraX !== viewport.cameraX || cameraY !== viewport.cameraY
+  if (!waits) {
+    viewport.cameraX = cameraX
+    viewport.cameraY = cameraY
   }
   writeCameraMatrices(viewport)
+  return waits && moved
 }
 
 /** The frame of `viewport`'s camera stays the canvas wherever the camera stands. */
@@ -63,11 +68,16 @@ function writeCameraMatrices(viewport: ViewportState): void {
 }
 
 /**
- * Whether a Surface draws differently once the page has scrolled: it leaves the page's plane, or its
- * material reads where the camera or the key light stands. Without the compiler's flag it counts as reading both.
+ * Whether a Surface looks different from another place of the camera: it leaves the page's plane, or its
+ * material reads where the camera stands. Without the compiler's flag it counts as reading it.
  */
-export function changesOnScroll(pose: SurfacePose, geometry: GpuGeometry, material: GpuMaterial, shown: SurfaceMaterialPresentation['shown']): boolean {
+export function showsCameraPlace(pose: SurfacePose, geometry: GpuGeometry, material: GpuMaterial, shown: SurfaceMaterialPresentation['shown']): boolean {
   const onPagePlane = pose.z === 0 && !pose.rx && !pose.ry && !geometry.deformed && !material.deformsVertices
   if (!onPagePlane || shown.kind === 'finish') return true
-  return shown.kind === 'custom' && (shown.material.readsCameraPosition !== false || shown.material.readsKeyLightPosition !== false)
+  return shown.kind === 'custom' && shown.material.readsCameraPosition !== false
+}
+
+/** Whether a material shows where the key light stands. Without the compiler's flag it counts as showing it. */
+export function showsKeyLight(shown: SurfaceMaterialPresentation['shown']): boolean {
+  return shown.kind === 'finish' || (shown.kind === 'custom' && shown.material.readsKeyLightPosition !== false)
 }

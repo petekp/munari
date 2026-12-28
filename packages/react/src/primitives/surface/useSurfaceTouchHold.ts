@@ -10,6 +10,7 @@ import { useEffect, useRef, type RefObject } from 'react'
 import { useFrame, useThree } from '@react-three/fiber'
 import { Box3, Matrix4, type Mesh } from 'three'
 import { captureEngine, type PointerRoute } from '@munari/core'
+import { libraryFrame } from '../libraryFrame'
 import { useLatest } from '../useLatest'
 import { followControlPresses } from './surfaceControlPress'
 import { boxCover, meshCover } from './surfaceMeshLanding'
@@ -58,6 +59,6 @@ export function useSurfaceTouchHold({ meshRef, pointerEvents, content, route }: 
       hold.dispose()
     }
   }, [canvas, meshRef, contentRef, routeRef, get])
-  useFrame(() => holdRef.current?.drew())
+  useFrame(libraryFrame(() => holdRef.current?.drew()))
   return holdRef
 }

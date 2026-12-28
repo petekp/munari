@@ -1,6 +1,7 @@
 // Companion updates run after pose changes and before the renderer draws the scene.
 // React status is for UI; frame readers consult the Surface's current controller.
 import { createContext, use, useLayoutEffect } from 'react'
+import { useFrame } from '@react-three/fiber'
 import type { Camera, Mesh, Object3D, RenderTarget } from 'three'
 import type { SurfacePartId } from '@munari/core'
 import { surfaceStoreOf, type SurfaceHandle } from './surfaceHandle'
@@ -53,6 +54,10 @@ export function createSurfaceFrameChannel() {
 }
 export const SurfaceFrameContext = createContext<ReturnType<typeof createSurfaceFrameChannel> | null>(null)
 
+// An app's callback in R3F's list, so a scroll draws this canvas as it does for
+// the app's own useFrame (decisions.md #153).
+const countAsAppCode = () => {}
+
 /**
  * Runs a callback before each render pass that draws the enclosing
  * `Surface.Mesh`, to move objects that follow it.
@@ -61,6 +66,7 @@ export function useSurfaceBeforeRender(callback: (frame: SurfaceRenderFrame) => 
   const channel = use(SurfaceFrameContext)
   if (!channel) throw new Error('useSurfaceBeforeRender belongs inside Surface.Mesh.')
   const callbackRef = useLatest(callback)
+  useFrame(countAsAppCode)
   useLayoutEffect(() => channel.subscribe(frame => callbackRef.current(frame)), [channel, callbackRef])
 }
 

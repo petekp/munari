@@ -12,7 +12,7 @@ A material that shows one document's capture inside another draw reads it from `
 - `ready()` says whether a capture has been uploaded.
 - `boxRect()` gives the box inside the texture, which also holds the pad (#97) or a paint from an earlier size (#15).
 
-A `kind: 'surface-texture'` slot takes the ref, and its `boxUniform` writes `boxRect()` whenever the bindings are built. Copying the rect in `onFrame` was rejected, because reading anything there redraws the canvas on every scroll.
+A `kind: 'surface-texture'` slot takes the ref, and its `boxUniform` writes `boxRect()` whenever the bindings are built. Copying the rect in `onFrame` was rejected, because a canvas with an `onFrame` draws on every scroll (#153).
 
 `drawInScene={false}` makes a Surface that captures, holds, lifts and lands but draws nothing. It has no material, shadow, `onFrame` or scene pointer input, and joins no `SurfaceReveal` section. A second hidden copy captured by `useGpuDomTexture` was rejected for this: the two copies were laid out a row apart, so the landing differed from the page.
 

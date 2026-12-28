@@ -1,0 +1,20 @@
+// @vitest-environment happy-dom
+import { expect, it } from 'vitest'
+import { drawnPlacesMoved, recordDrawnPlaces } from './drawnPlaces'
+import { getOrCreateGpuHost } from './host'
+
+it('sees a page box that moves against the canvas, and not one that moves with it', () => {
+  const host = getOrCreateGpuHost('drawn-places')
+  let box = new DOMRect(20, 220, 80, 60)
+  const element = document.createElement('div')
+  element.getBoundingClientRect = () => box
+  Object.assign(host.viewport, { left: 0, top: 200 })
+  recordDrawnPlaces(host, [{ element: () => element, rect: box }])
+
+  host.viewport.top = 150
+  box = new DOMRect(20, 170, 80, 60)
+  expect(drawnPlacesMoved(host)).toBe(false)
+
+  box = new DOMRect(20, 220, 80, 60)
+  expect(drawnPlacesMoved(host)).toBe(true)
+})

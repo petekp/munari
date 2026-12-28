@@ -23,7 +23,7 @@ import {
   type SurfacePose,
 } from './surfaceDom'
 import { applyStorePixelSnap, snapStorePose, storeContent } from './surfacePixelSnap'
-import { changesOnScroll } from './canvasCamera'
+import { showsCameraPlace, showsKeyLight } from './canvasCamera'
 import { culledOffCanvas, heldCover } from './surfaceCanvasCover'
 import { edgeLightDraws } from './surfaceEdgeLight'
 import { landingPageBox, landingShown } from './surfaceLanding'
@@ -63,32 +63,12 @@ export interface SurfaceTick<T> {
   readonly internal: HostInternal
 }
 
-// The canvas's viewport for an `onFrame`. A scroll moves a windowed canvas and
-// its camera without a draw, so reading where either stands marks the frame,
-// and the canvas redraws on the next scroll.
-function canvasViewportReads(viewport: ViewportState, onPositionRead: () => void): CanvasViewport {
-  return {
-    get left() {
-      onPositionRead()
-      return viewport.left
-    },
-    get top() {
-      onPositionRead()
-      return viewport.top
-    },
-    get cameraX() {
-      onPositionRead()
-      return viewport.cameraX
-    },
-    get cameraY() {
-      onPositionRead()
-      return viewport.cameraY
-    },
-    width: viewport.width,
-    height: viewport.height,
-    dpr: viewport.dpr,
-    cameraZ: viewport.cameraZ,
-  }
+function canvasViewport({ left, top, width, height, dpr, cameraX, cameraY, cameraZ }: ViewportState): CanvasViewport {
+  return { left, top, width, height, dpr, cameraX, cameraY, cameraZ }
+}
+
+function boxOf(element: Element | null | undefined): DOMRect | null {
+  return element?.getBoundingClientRect() ?? null
 }
 
 function atPageSize(rect: DOMRect | null, [width, height]: readonly [number, number]) {
@@ -102,7 +82,7 @@ function updateSurfacePose<TUniforms>(
   const mat = slot.material
   const { dtMs, elapsedMs, viewport } = frame
   const { placement, placeEl, size, pixelSnap, onFrame } = surface.props
-  const elementRect = preReadRect === undefined ? placeEl?.getBoundingClientRect() ?? null : preReadRect
+  const elementRect = preReadRect === undefined ? boxOf(placeEl) : preReadRect
   const drawn = surface.copy?.boxes.at(surface.gpu.tex?.uploadedRead() ?? -1) ?? null
   const pageRect = elementRect && drawn ? footprintRect(elementRect, drawn) : elementRect
   const content = storeContent(surface.gpu.tex, source)
@@ -114,9 +94,7 @@ function updateSurfacePose<TUniforms>(
 
   const progress = crossing.ramp
   const easedProgress = crossingProgress(progress)
-  const readsCanvasPosition = () => {
-    frame.usesViewport = true
-  }
+  if (onFrame) frame.runsOnFrame = true
   const keepGoing = onFrame?.({
     dtMs,
     elapsedMs,
@@ -128,11 +106,8 @@ function updateSurfacePose<TUniforms>(
     chrome: surface.gpu.upload.chrome,
     geometry: geo,
     material: mat,
-    viewport: canvasViewportReads(viewport, readsCanvasPosition),
-    get pageRect() {
-      readsCanvasPosition()
-      return pageRect
-    },
+    viewport: canvasViewport(viewport),
+    pageRect,
     basePose,
     get pose() {
       return authored ?? basePose
@@ -141,10 +116,7 @@ function updateSurfacePose<TUniforms>(
       authored = p
       surface.pose = p
     },
-    snapPose: (x, y, mag) => {
-      readsCanvasPosition()
-      return snapStorePose(x, y, size, content, viewport, source, mag)
-    },
+    snapPose: (x, y, mag) => snapStorePose(x, y, size, content, viewport, source, mag),
     deform: (place) => {
       surface.gpu.planeShape.place = place
       const { renderer } = surface.inputs.host
@@ -253,8 +225,8 @@ function appendSurfaceDraw<T>(
   }
   const { planeDrawsPad, padDraw } = padDraws(surface, shown.kind, tex.padded())
   surface.gpu.cssShadowFading = cssShadowFades(surface, poseToDraw.z)
-  frame.usesViewport ||= changesOnScroll(poseToDraw, geo, mat, shown)
-  frame.usesKeyLight ||= shown.kind === 'finish' || shadow !== null
+  frame.showsCamera ||= showsCameraPlace(poseToDraw, geo, mat, shown)
+  frame.usesKeyLight ||= shadow !== null || showsKeyLight(shown)
   const mvp = buildWorldAndMvp(poseToDraw, viewport.viewProj, worldMat, invWorldMat)
   joinCellsAtRest(geo, mat, poseToDraw, mvp, viewport, frame.nowMs)
   const { cover, heldOffCanvas } = heldCover(surface, mvp, apron, viewport)

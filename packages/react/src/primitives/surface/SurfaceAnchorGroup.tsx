@@ -10,6 +10,7 @@
 
 import { useMemo, useRef, useState } from 'react'
 import { useFrame } from '@react-three/fiber'
+import { libraryFrame } from '../libraryFrame'
 import * as THREE from 'three'
 import { sampleUvPosition, type SourceUvRect } from '@munari/core'
 import { SurfaceAnchorBoxContext, type SurfaceAnchorBox } from './SurfaceAnchor'
@@ -53,7 +54,7 @@ export function SurfaceAnchorGroup({ offset, rect, children }: SurfaceAnchorGrou
     v: number
     offset: number
   } | null>(null)
-  useFrame(() => {
+  useFrame(libraryFrame(() => {
     if (!group) return
     const mesh = group.parent
     if (!(mesh instanceof THREE.Mesh)) return
@@ -95,7 +96,7 @@ export function SurfaceAnchorGroup({ offset, rect, children }: SurfaceAnchorGrou
     )
     NORMAL.set(sample.nx, sample.ny, sample.nz)
     group.quaternion.setFromUnitVectors(UP, NORMAL)
-  })
+  }))
 
   const box = useMemo<SurfaceAnchorBox>(
     () => ({ cssWidth: rect.cssWidth, cssHeight: rect.cssHeight, uv: rect }),

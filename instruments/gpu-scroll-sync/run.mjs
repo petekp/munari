@@ -8,10 +8,11 @@
 // the placement refusal through a served patch, so its copies must trail.
 // The recording ends at a page frame and must show every page frame of the
 // scroll, so a recorder that skipped the worst frame cannot pass the lag check.
-// `?effects=` counts the frames a short scroll draws: a custom material and an
-// onFrame that read nothing of the canvas's position must draw no more than
-// plain Surfaces, and the two that do must draw on the scroll's steps
-// (decisions/renderer.md, scroll redraws).
+// `?effects=` counts the frames a short scroll of a long page draws: a custom
+// material that reads nothing of the canvas's place must draw no more than plain
+// Surfaces. One that reads the key light, and any onFrame, must draw on each
+// step (decisions/canvas-frames.md #153). scrollDraws.mjs checks the rest of
+// that rule on both bindings, with each part of it taken out once.
 // raisedCards.mjs holds cards above the page, which must not jump against it
 // (decisions/canvas-frames.md #151). GPU_SCROLL_SYNC_FAULT plants the fault of
 // faults.mjs, and the run then makes only that case.
@@ -28,6 +29,7 @@ import { CAPTURE_CHROME_ARGS } from '../webgpuChrome.mjs'
 import { sourcePatchPlugin } from '../sourcePatches.mjs'
 import { faultGate, RAISED_CASE } from './faults.mjs'
 import { assertCardsHold, measureRaisedCards } from './raisedCards.mjs'
+import { checkScrollDraws } from './scrollDraws.mjs'
 import { createScrollRecorder, PICTURE_PATH } from './scrollRecorder.mjs'
 import { sourcePatches } from './sourcePatches.mjs'
 import { createStripeLagScorer, verifyStripeFrames } from './stripeScore.ts'
@@ -272,16 +274,18 @@ const server = await createServer({
           res.statusCode = 204
           res.end()
         })
-        vite.middlewares.use('/__scroll-probe__.html', async (req, res, next) => {
-          try {
-            const rawHtml = `<!doctype html><html><body style="margin:0;background:#0b0d12"><div id="root"></div><script type="module" src="/@fs/${here}/scrollFixture.tsx"></script></body></html>`
-            const transformed = await vite.transformIndexHtml(req.originalUrl ?? '/__scroll-probe__.html', rawHtml)
-            res.setHeader('content-type', 'text/html')
-            res.end(transformed)
-          } catch (err) {
-            next(err)
-          }
-        })
+        for (const [url, fixture] of [['/__scroll-probe__.html', 'scrollFixture.tsx'], ['/__scroll-draws__.html', 'scrollDrawsFixture.tsx']]) {
+          vite.middlewares.use(url, async (req, res, next) => {
+            try {
+              const rawHtml = `<!doctype html><html><body style="margin:0;background:#0b0d12"><div id="root"></div><script type="module" src="/@fs/${here}/${fixture}"></script></body></html>`
+              const transformed = await vite.transformIndexHtml(req.originalUrl ?? url, rawHtml)
+              res.setHeader('content-type', 'text/html')
+              res.end(transformed)
+            } catch (err) {
+              next(err)
+            }
+          })
+        }
       },
     },
   ],
@@ -357,14 +361,15 @@ async function checkEveryLayout() {
   const scrollRedraws = {
     plain: await countScrollRedraws(browser, baseUrl, 'plain'),
     quiet: await countScrollRedraws(browser, baseUrl, 'quiet'),
-    viewport: await countScrollRedraws(browser, baseUrl, 'viewport'),
+    onframe: await countScrollRedraws(browser, baseUrl, 'onframe'),
     keylit: await countScrollRedraws(browser, baseUrl, 'keylit'),
   }
   console.log(`gpu-scroll-sync: frames drawn by a ${REDRAW_SCROLL_STEPS * REDRAW_SCROLL_STEP_PX} px scroll: ${JSON.stringify(scrollRedraws)}`)
   assert.ok(scrollRedraws.plain <= PLAIN_SCROLL_FRAMES, `a scroll of plain Surfaces drew ${scrollRedraws.plain} frames, over ${PLAIN_SCROLL_FRAMES}`)
-  assert.equal(scrollRedraws.quiet, scrollRedraws.plain, `a scroll redrew a canvas whose material and onFrame read nothing of its position: ${scrollRedraws.quiet} frames against ${scrollRedraws.plain} for plain Surfaces`)
-  assert.ok(scrollRedraws.viewport >= REDRAW_SCROLL_STEPS, `a scroll did not redraw on each step for an onFrame that reads ctx.viewport.top: ${scrollRedraws.viewport} frames`)
+  assert.equal(scrollRedraws.quiet, scrollRedraws.plain, `a scroll redrew a canvas whose material reads nothing of its place: ${scrollRedraws.quiet} frames against ${scrollRedraws.plain} for plain Surfaces`)
+  assert.ok(scrollRedraws.onframe >= REDRAW_SCROLL_STEPS, `a scroll did not redraw on each step for a Surface with an onFrame: ${scrollRedraws.onframe} frames`)
   assert.ok(scrollRedraws.keylit >= REDRAW_SCROLL_STEPS, `a scroll did not redraw on each step for a material that reads the key light position: ${scrollRedraws.keylit} frames`)
+  await checkScrollDraws(browser, baseUrl)
 
   return { windowed, nested, fixed, elementWindowed, elementNested, elementFixed, scrollRedraws }
 }

@@ -18,7 +18,7 @@ export function sizeViewport(host: GpuHost, page = new DOMRect(0, 0, 800, 600), 
   hostEl.getBoundingClientRect = () => page
   syncScrollViewport({
     hostEl, canvasEl: document.createElement('canvas'), host, renderer: null, overscan, fov: 42,
-    scroll: { appliedWindow: null, redrawOnMove: false }, applyStyle: false,
+    scroll: { appliedWindow: null, missed: false, shows: { place: false, camera: false } }, applyStyle: false,
   })
 }
 
@@ -26,7 +26,7 @@ export function submit(
   host: GpuHost, surfaces: readonly [RegisteredSurface, DOMRect][], elapsedMs: number, dtMs = 16, binds: (item: GpuDrawItem) => boolean = () => true,
   pageHolds: readonly DOMRect[] = [], stepped = false,
 ) {
-  const frame: SurfaceFrame = { dtMs, elapsedMs, nowMs: elapsedMs, stepped, viewport: host.viewport, items: [], surfaceDrawOrder: new Set(), drewColor: new Set(), usesViewport: false, usesKeyLight: false }
+  const frame: SurfaceFrame = { dtMs, elapsedMs, nowMs: elapsedMs, stepped, viewport: host.viewport, items: [], surfaceDrawOrder: new Set(), drewColor: new Set(), runsOnFrame: false, showsCamera: false, usesKeyLight: false }
   tickSurfaces(frame, surfaces.map(([surface]) => surface), surfaces.map(([, rect]) => rect))
   recordPageHolds(frame.items, pageHolds.map((rect) => ({ rect, section: undefined })), host.viewport)
   const bindings = asGpu<DrawBindings>({})

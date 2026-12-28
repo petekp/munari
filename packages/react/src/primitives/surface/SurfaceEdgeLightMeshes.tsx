@@ -16,6 +16,7 @@
 
 import { useEffect, useLayoutEffect, useMemo, useState } from 'react'
 import { useFrame, useThree } from '@react-three/fiber'
+import { libraryFrame } from '../libraryFrame'
 import * as THREE from 'three'
 import type { MeshBasicNodeMaterial } from 'three/webgpu'
 
@@ -228,6 +229,6 @@ export function EdgeLight(sources: EdgeLightSources) {
     }
   }
   useLayoutEffect(follow)
-  useFrame(follow)
+  useFrame(libraryFrame(follow))
   return <object3D ref={setAnchor} />
 }

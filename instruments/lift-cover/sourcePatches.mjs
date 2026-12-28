@@ -140,10 +140,10 @@ export const sourcePatches = [
     probe: 'lift-cover',
     file: 'packages/react/src/gpu/gpuEngine.ts',
     edits: [{
-      marker: '    recordPageHolds(frame.items, holds.filter(({ hold }) => hold.holding()), frame.viewport)\n',
+      marker: '    recordPageHolds(frame.items, holding, frame.viewport)\n',
       replacementFor: ({ fault }) => fault === 'late-video-glass-unseen'
         ? '    // lift-cover: page holds are off\n'
-        : '    recordPageHolds(frame.items, holds.filter(({ hold }) => hold.holding() && !hold.section()), frame.viewport)\n',
+        : '    recordPageHolds(frame.items, holding.filter(({ hold }) => !hold.section()), frame.viewport)\n',
       when: ({ fault }) => fault === 'late-video-glass-unseen' || fault === 'reveal-video-glass-unseen',
     }],
   },

@@ -104,12 +104,12 @@ export interface SurfaceFrameContext<TUniforms = never> {
   readonly geometry: GpuGeometry
   readonly material: GpuMaterial
   /**
-   * The canvas's client rect, pixel ratio and camera distance. A frame that
-   * reads `left` or `top` redraws whenever the page scrolls the canvas;
-   * one that reads only the size draws nothing on scroll.
+   * The canvas's client rect, pixel ratio and camera distance. A canvas that
+   * runs an `onFrame` draws while the page scrolls it, so `left` and `top`
+   * are where it stands in this frame.
    */
   readonly viewport: CanvasViewport
-  /** The page slot's client rect. Reading it redraws the canvas on scroll, as `viewport.left` does. */
+  /** The page slot's client rect in this frame. */
   readonly pageRect: DOMRect | null
   /**
    * The pose that draws the Surface over its page slot, measured from the
@@ -119,7 +119,7 @@ export interface SurfaceFrameContext<TUniforms = never> {
   readonly basePose: SurfacePose
   readonly pose: SurfacePose
   setPose(pose: SurfacePose): void
-  /** Snaps a pose to the device pixel grid, which depends on the canvas's position: calling it redraws the canvas on scroll. */
+  /** Snaps a pose to the device pixel grid, which depends on where the canvas stands. */
   snapPose(x: number, y: number, mag?: number): PixelGridSnap
   deform(place: SurfaceDeformPlace): void
   /**

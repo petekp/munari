@@ -34,6 +34,7 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import * as THREE from 'three'
 import { uniform } from 'three/tsl'
 import { useFrame, useThree } from '@react-three/fiber'
+import { libraryFrame } from '../libraryFrame'
 import { SurfaceContext, type SurfaceContextValue } from '../SurfaceContext'
 import { SurfaceMaterialContext, SurfacePrewarmContext, type SurfaceMaterialValue } from './surfaceContext'
 import { configureSurfaceMaterial } from './surfaceMaterials'
@@ -134,7 +135,7 @@ export function SurfacePrewarm({ children, alpha = 'source', onReady, finishes }
   // logo's six letters started in one frame held it for 157-194 ms
   // (instruments/logo-first-press, 2026-12-08), so each frame starts one,
   // and asks for the next frame itself because a demand canvas draws none.
-  useFrame(() => {
+  useFrame(libraryFrame(() => {
     if (!group || holds > 0) return
     if (!unstarted.current) {
       const meshes: THREE.Mesh[] = []
@@ -163,7 +164,7 @@ export function SurfacePrewarm({ children, alpha = 'source', onReady, finishes }
     void Promise.all(started.map((compilation) => compilation.ready)).then(() => {
       if (compilations.current === started) onReadyRef.current?.()
     })
-  })
+  }))
 
   useEffect(
     () => () => {

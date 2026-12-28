@@ -49,6 +49,8 @@ export interface SurfaceHostRuntime {
   /** Null for a runtime that draws to no canvas. */
   readonly canvas: HTMLCanvasElement | null
   invalidate(): void
+  /** A page box moved against the canvas. Asks for a frame, or for one once the canvas is back in the window. */
+  placeChanged(): void
   /** The canvas's client rect as it stands now, its pixel ratio and its camera's calibrated distance. */
   viewport(): CanvasViewport | null
   /** Promote to a continuous loop, or restore the caller's idle mode. */
@@ -106,6 +108,10 @@ export interface SurfaceHost {
   /** Enter a Surface's parts that have no mounted presenter in the same pass. */
   registerPageHold(hold: SurfacePageHold): () => void
   pageHolds(): readonly SurfacePageHold[]
+  /** Enter a mesh that stands on its page box. `moved` says, once for each move, that the box moved against the canvas. */
+  registerPlaced(moved: () => boolean): () => void
+  /** Whether any entered mesh's page box moved. Asks every one, so each has given its answer. */
+  placedMoved(): boolean
   /** Request continuous frames until the returned release is called. */
   claimWork(): () => void
   /** Live claims — the count the busy decision is made from. */

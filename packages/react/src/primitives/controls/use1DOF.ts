@@ -18,10 +18,11 @@
 
 import { useEffect, useMemo, useRef } from 'react'
 import * as THREE from 'three'
-import { useThree, type ThreeEvent } from '@react-three/fiber'
+import { useThree, type RenderCallback, type ThreeEvent } from '@react-three/fiber'
 import { step, type Body1D, type Field } from '@munari/core'
 import { useLatest } from '../useLatest'
 import { useCanvasFrame } from '../canvasFrame'
+import { libraryFrame } from '../libraryFrame'
 import { suspendCameraControls } from '../cameraControls'
 import { captureR3fPointer } from '../r3fPointerCapture'
 import { onPressEnd } from '../pressEnd'
@@ -182,7 +183,7 @@ export function use1DOF(opts: Use1DOFOptions) {
     disturb()
   }
 
-  useCanvasFrame((state, delta) => {
+  const stepBody: RenderCallback = (state, delta) => {
     const b = body.current
     const d = drag.current
     if (!d.active) step(b, optsRef.current.field, delta, Math.max(2, Math.ceil(delta / MAX_SUBSTEP_S)))
@@ -199,7 +200,8 @@ export function use1DOF(opts: Use1DOFOptions) {
     }
     optsRef.current.onFrame?.(b.q, b.v, d.active)
     if (!r.settled && !d.active) state.invalidate()
-  })
+  }
+  useCanvasFrame(opts.onFrame ? stepBody : libraryFrame(stepBody))
 
   return { bind, body, impulse }
 }

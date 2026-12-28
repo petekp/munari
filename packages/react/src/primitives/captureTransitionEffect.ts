@@ -22,6 +22,7 @@
 import { useLayoutEffect, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
 import { useFrame, useThree } from '@react-three/fiber'
+import { libraryFrame } from './libraryFrame'
 import type { DomPaintReceipt } from '@munari/core'
 import { WebGLRenderer, type BufferGeometry, type Camera, type Material, type Scene, type Texture } from 'three'
 import { WebGPURenderer } from 'three/webgpu'
@@ -350,7 +351,7 @@ export function useCaptureTransitionEffect<Options>(
     console.warn(unsupportedRendererMessage(gl instanceof WebGLRenderer ? 'WebGLRenderer' : 'another renderer'))
   }, [gl])
   useLayoutEffect(() => runner.connect(), [runner])
-  useFrame(() => runner.frame(gl))
+  useFrame(libraryFrame(() => runner.frame(gl)))
   return runner
 }
 

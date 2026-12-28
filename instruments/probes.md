@@ -55,7 +55,7 @@ list the ones CI runs. Several runners share the
 - [gpu-oracle](gpu-oracle/run.mjs): Each compiled material manifest draws one correct frame on a real GPU device. `gate:oracle`
 - [gpu-pad](gpu-pad/run.mjs): A padded `/gpu` card draws its outline and shadow, at rest, bent and in transition, and its cost. `probe:gpu-pad`, `probe:gpu-pad-transitions`, `probe:chrome-measure-cost`
 - [gpu-runtime](gpu-runtime/run.mjs): The `/gpu` runtime's acceptance gate, its faults, and a count of queued WebGL frames. `gate:gpu`, `gate:gpu-faults`
-- [gpu-scroll-sync](gpu-scroll-sync/README.md): `/gpu` scroll windowing and Surface residency. `gate:gpu-scroll-sync`
+- [gpu-scroll-sync](gpu-scroll-sync/README.md): `/gpu` scroll windowing and Surface residency, and which scrolls draw a canvas on either renderer. `gate:gpu-scroll-sync`
 - [gpu-shadow-probe](gpu-shadow-probe/run.mjs): `/gpu` frame cost, first frame, rounded shadow, repeat-lift latency and idle sources. `probe:gpu-shadow`
 - [gpu-studio-motion](gpu-studio-motion/run.mjs): GPU Studio's flight card keeps its motion and pixels continuous through interruptions, changes to the spring and material swaps.
 - [gpu-video-first-frame](gpu-video-first-frame/run.mjs): How long a video's first picture takes to reach a `/gpu` slot.

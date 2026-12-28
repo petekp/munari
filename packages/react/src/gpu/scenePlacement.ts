@@ -4,7 +4,8 @@
 // The law (decisions/surface.md #42): one shared frame observer reads where
 // the slot and the canvas stand, because a layout shift moves them with no
 // scroll, resize or draw to report it. A slot that moved against the canvas
-// leaves the drawn content in the wrong place, so it takes a draw. A canvas
+// leaves the drawn content in the wrong place, so it takes a draw, unless the
+// canvas stands outside the window (decisions/canvas-frames.md #153). A canvas
 // that moved together with its slots leaves the drawing right but the native
 // route's host behind: that host is fixed to the viewport, while the drawn
 // content moves with the canvas. Re-placing the host needs no draw, so a
@@ -18,8 +19,8 @@
 // shift of the slot alone left the content drawn at its old place.
 //
 // Ownership: the hold sync starts and stops each Surface's watch, and runs
-// again whenever a Surface's resources start on a canvas. The canvas
-// registers how it re-places the host (`followCanvasMoves`).
+// again whenever a Surface's resources start on a canvas. The canvas decides
+// whether to draw or to re-place the host (`followPlacement`).
 
 import { watchSurfacePlacement } from '../primitives/surface/surfacePlacement'
 import type { GpuHost } from './host'
@@ -39,23 +40,26 @@ interface SceneWatch {
 // page, and a named host outlives its canvas while a Surface beside the
 // canvas stays registered, so a host-keyed follower kept an unmounted canvas reachable
 // (m2, Chrome 159, 2026-12-10: one detached WebGPU canvas after GC).
-const followers = new WeakMap<HTMLCanvasElement, () => void>()
-const movedCanvases = new Set<HTMLCanvasElement>()
+const followers = new WeakMap<HTMLCanvasElement, (contentMoved: boolean) => void>()
+/** The canvases waiting for their follower, and whether a slot moved against each. */
+const waiting = new Map<HTMLCanvasElement, boolean>()
 const watches = new WeakMap<SurfaceHoldState, SceneWatch>()
 
-/** Sets how a canvas re-places what stands in viewport coordinates after it moved with its slots and nothing drew. */
-export function followCanvasMoves(canvas: HTMLCanvasElement, follow: () => void): void {
+/** Sets what a canvas does after it moved with its slots, or, with `contentMoved`, after a slot moved against it. */
+export function followPlacement(canvas: HTMLCanvasElement, follow: (contentMoved: boolean) => void): void {
   followers.set(canvas, follow)
 }
 
 // One microtask per moved canvas, so a follower that throws cannot skip the
 // others: a shared loop left the next canvas's host 70 px from its content.
-function followMovedCanvas(canvas: HTMLCanvasElement): void {
-  if (movedCanvases.has(canvas)) return
-  movedCanvases.add(canvas)
+function reportPlacement(canvas: HTMLCanvasElement, contentMoved: boolean): void {
+  const reported = waiting.get(canvas)
+  waiting.set(canvas, contentMoved || reported === true)
+  if (reported !== undefined) return
   queueMicrotask(() => {
-    movedCanvases.delete(canvas)
-    followers.get(canvas)?.()
+    const moved = waiting.get(canvas) === true
+    waiting.delete(canvas)
+    followers.get(canvas)?.(moved)
   })
 }
 
@@ -84,8 +88,7 @@ function watchScene(host: GpuHost, watch: SceneWatch, onEnd: () => void): () => 
     const canvasMoved = placed[0] !== before[0] || placed[1] !== before[1]
     const slotResized = placed[4] !== before[4] || placed[5] !== before[5]
     if (slotResized) watch.resized()
-    if (slotMoved) host.invalidate()
-    else if (canvasMoved && host.canvas) followMovedCanvas(host.canvas)
+    if ((slotMoved || canvasMoved) && host.canvas) reportPlacement(host.canvas, slotMoved)
   })
   return stop
 }

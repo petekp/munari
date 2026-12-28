@@ -16,7 +16,8 @@ import { propertyName, resolveVariable } from "../../shared/scope.ts";
 import { isFiberExport, isFiberNamespace } from "../shared/scope.ts";
 
 const USE_FRAME = "useFrame";
-const USE_CALLBACK = "useCallback";
+// Each returns the function it is given: React's hook, and the mark on the library's own callbacks.
+const RETURNS_ITS_CALLBACK = new Set(["useCallback", "libraryFrame"]);
 
 type FrameCallback = ESTree.ArrowFunctionExpression | ESTree.Function;
 
@@ -30,19 +31,20 @@ function isFunction(node: ESTree.Node | null | undefined): node is FrameCallback
   return node?.type === "ArrowFunctionExpression" || node?.type === "FunctionExpression" || node?.type === "FunctionDeclaration";
 }
 
-function isUseCallback(callee: ESTree.Expression): boolean {
-  if (callee.type === "Identifier") return callee.name === USE_CALLBACK;
-  return callee.type === "MemberExpression" && propertyName(callee.property, callee.computed) === USE_CALLBACK;
+function returnsItsCallback(callee: ESTree.Expression): boolean {
+  if (callee.type === "Identifier") return RETURNS_ITS_CALLBACK.has(callee.name);
+  if (callee.type !== "MemberExpression") return false;
+  return RETURNS_ITS_CALLBACK.has(propertyName(callee.property, callee.computed) ?? "");
 }
 
 /**
- * The function a useFrame call runs: a function, a useCallback of one, or a
+ * The function a useFrame call runs: a function, a useCallback or libraryFrame of one, or a
  * const or function name declared in this file for either.
  */
 function frameCallback(sourceCode: SourceCode, node: ESTree.Argument | null | undefined, seen: Set<Variable>): FrameCallback | null {
   if (isFunction(node)) return node;
   if (node?.type === "ParenthesizedExpression") return frameCallback(sourceCode, node.expression, seen);
-  if (node?.type === "CallExpression") return isUseCallback(node.callee) ? frameCallback(sourceCode, node.arguments[0], seen) : null;
+  if (node?.type === "CallExpression") return returnsItsCallback(node.callee) ? frameCallback(sourceCode, node.arguments[0], seen) : null;
   if (node?.type !== "Identifier") return null;
   const variable = resolveVariable(sourceCode, node);
   if (variable === null || seen.has(variable)) return null;

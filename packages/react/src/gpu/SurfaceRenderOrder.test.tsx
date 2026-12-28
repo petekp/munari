@@ -45,7 +45,7 @@ it('draws Surfaces in renderOrder and asks for a frame when it changes', () => {
     ))
   })
   const drawnWidths = () => {
-    const frame: SurfaceFrame = { dtMs: 16, elapsedMs: 16, nowMs: 16, viewport: host.viewport, items: [], surfaceDrawOrder: new Set(), drewColor: new Set(), usesViewport: false, usesKeyLight: false }
+    const frame: SurfaceFrame = { dtMs: 16, elapsedMs: 16, nowMs: 16, viewport: host.viewport, items: [], surfaceDrawOrder: new Set(), drewColor: new Set(), runsOnFrame: false, showsCamera: false, usesKeyLight: false }
     tickSurfaces(frame, [...internal.surfaces.values()])
     return orderDraws(frame.items).baseIndices.map((index) => frame.items[index]?.size[0])
   }
@@ -85,7 +85,7 @@ it('draws the later Surfaces when an earlier onFrame throws, and reports the err
   })
 
   try {
-    const frame: SurfaceFrame = { dtMs: 16, elapsedMs: 16, nowMs: 16, viewport: host.viewport, items: [], surfaceDrawOrder: new Set(), drewColor: new Set(), usesViewport: false, usesKeyLight: false }
+    const frame: SurfaceFrame = { dtMs: 16, elapsedMs: 16, nowMs: 16, viewport: host.viewport, items: [], surfaceDrawOrder: new Set(), drewColor: new Set(), runsOnFrame: false, showsCamera: false, usesKeyLight: false }
     tickSurfaces(frame, [...internal.surfaces.values()])
     expect(frame.items.map((item) => item.size[0])).toContain(100)
     await Promise.resolve()
@@ -97,7 +97,7 @@ it('draws the later Surfaces when an earlier onFrame throws, and reports the err
   }
 })
 
-it('redraws on scroll only for a frame that reads where the canvas or its camera stands, or shows a card off the page plane', () => {
+it('counts any onFrame as code that may follow the scroll, and a card off the page plane as one that shows the camera', () => {
   const canvasId = 'frame-viewport-read-test'
   const host = getOrCreateGpuHost(canvasId)
   const internal = hostInternals.get(host)
@@ -108,26 +108,21 @@ it('redraws on scroll only for a frame that reads where the canvas or its camera
   document.body.append(container)
   const root = createRoot(container)
   roots.push(root)
-  const usesViewportWith = (onFrame: (ctx: SurfaceFrameContext) => void) => {
+  const shownWith = (onFrame?: (ctx: SurfaceFrameContext) => void) => {
     flushSync(() => {
       root.render(createElement(Surface, { canvasId, size: [200, 120], onFrame }, createElement('div', null, 'Reads')))
     })
-    const frame: SurfaceFrame = { dtMs: 16, elapsedMs: 16, nowMs: 16, viewport: host.viewport, items: [], surfaceDrawOrder: new Set(), drewColor: new Set(), usesViewport: false, usesKeyLight: false }
+    const frame: SurfaceFrame = { dtMs: 16, elapsedMs: 16, nowMs: 16, viewport: host.viewport, items: [], surfaceDrawOrder: new Set(), drewColor: new Set(), runsOnFrame: false, showsCamera: false, usesKeyLight: false }
     tickSurfaces(frame, [...internal.surfaces.values()])
-    return frame.usesViewport
+    return { runsOnFrame: frame.runsOnFrame, showsCamera: frame.showsCamera }
   }
 
   try {
-    expect(usesViewportWith((ctx) => { void ctx.viewport.width; void ctx.basePose; void ctx.pose })).toBe(false)
-    expect(usesViewportWith((ctx) => { void ctx.viewport.left })).toBe(true)
-    expect(usesViewportWith((ctx) => { void ctx.viewport.top })).toBe(true)
-    expect(usesViewportWith((ctx) => { void ctx.viewport.cameraX })).toBe(true)
-    expect(usesViewportWith((ctx) => { void ctx.viewport.cameraY })).toBe(true)
-    expect(usesViewportWith((ctx) => { ctx.setPose({ ...ctx.basePose, z: 40 }) })).toBe(true)
-    expect(usesViewportWith((ctx) => { ctx.setPose({ ...ctx.basePose, ry: 0.2 }) })).toBe(true)
-    expect(usesViewportWith((ctx) => { ctx.setPose({ ...ctx.basePose, rz: 0.2 }) })).toBe(false)
-    expect(usesViewportWith((ctx) => { void ctx.pageRect })).toBe(true)
-    expect(usesViewportWith((ctx) => { ctx.snapPose(0, 0) })).toBe(true)
+    expect(shownWith()).toEqual({ runsOnFrame: false, showsCamera: false })
+    expect(shownWith(() => {})).toEqual({ runsOnFrame: true, showsCamera: false })
+    expect(shownWith((ctx) => { ctx.setPose({ ...ctx.basePose, rz: 0.2 }) })).toEqual({ runsOnFrame: true, showsCamera: false })
+    expect(shownWith((ctx) => { ctx.setPose({ ...ctx.basePose, z: 40 }) })).toEqual({ runsOnFrame: true, showsCamera: true })
+    expect(shownWith((ctx) => { ctx.setPose({ ...ctx.basePose, ry: 0.2 }) })).toEqual({ runsOnFrame: true, showsCamera: true })
   } finally {
     host.renderer = null
     internal.setEngine(null)
@@ -152,7 +147,7 @@ it('submits nothing when an onFrame ends the renderer', () => {
   })
 
   try {
-    expect(drawSurfaceFrame(host, renderer, 16, 16, createFrameTail())).toBe(false)
+    expect(drawSurfaceFrame(host, renderer, 16, 16, createFrameTail())).toEqual({ place: false, camera: false })
     expect(submissions).toBe(0)
   } finally {
     host.renderer = null

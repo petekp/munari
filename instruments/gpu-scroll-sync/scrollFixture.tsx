@@ -22,19 +22,16 @@ if (elementEntry && layout === 'fixed') Object.assign(window, { __scrollSyncPlac
 
 // `?effects=` puts three rows that stay resident through a short scroll on
 // the page. `plain` gives their Surfaces nothing more. The others give each a
-// custom material and an onFrame: `quiet` reads nothing of the canvas's
-// position, `viewport` reads `ctx.viewport.top` in onFrame, and `keylit`
-// marks the material as reading the key light position, as a manifest
-// compiled before the flag existed does. `raised` keeps the whole grid and
+// custom material: `quiet` one that reads nothing of the canvas's place,
+// `onframe` the same one with an onFrame that only animates, and `keylit` one
+// marked as reading the key light position, as a manifest compiled before the
+// flag existed is. `raised` keeps the whole grid and
 // holds each card 60 px above the page.
 const effects = params.get('effects')
 const ROWS = effects && effects !== 'raised' ? 3 : 24
 const effectsMaterial: MaterialManifest<VignetteUniforms> = effects === 'keylit' ? { ...vignetteManifest, readsKeyLightPosition: true } : vignetteManifest
 const raise = (ctx: SurfaceFrameContext) => { ctx.pose.z = 60 }
-const effectsFrame = (ctx: SurfaceFrameContext<VignetteUniforms>) => {
-  void ctx.pose
-  if (effects === 'viewport') void ctx.viewport.top
-}
+const animate = (ctx: SurfaceFrameContext<VignetteUniforms>) => { void ctx.elapsedMs }
 
 // What the scene stands in for on the page: a Surface's page slot, or the card an ElementSurface copies.
 /** Each ElementSurface's presentation and the reason it is not in the scene, so a wait that times out can name it. */
@@ -92,7 +89,7 @@ function Card({ index, cardRef }: { readonly index: number; readonly cardRef?: (
   )
 }
 
-const surfaceEffects = effects === null || effects === 'plain' ? {} : effects === 'raised' ? { onFrame: raise } : { material: effectsMaterial, onFrame: effectsFrame }
+const surfaceEffects = effects === null || effects === 'plain' ? {} : effects === 'raised' ? { onFrame: raise } : { material: effectsMaterial, onFrame: effects === 'onframe' ? animate : undefined }
 
 function GridRows({ onCard }: { readonly onCard: (index: number, node: HTMLDivElement | null) => void }) {
   // One callback per card for the page's life: a new ref callback each render

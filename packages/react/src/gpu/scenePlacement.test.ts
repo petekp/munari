@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { afterEach, expect, it, vi } from 'vitest'
 import { getOrCreateGpuHost } from './host'
-import { endScenePlacement, followCanvasMoves, syncScenePlacement } from './scenePlacement'
+import { endScenePlacement, followPlacement, syncScenePlacement } from './scenePlacement'
 import { createSurfaceHoldState } from './surfaceResources'
 
 afterEach(() => {
@@ -33,8 +33,8 @@ it('re-places every canvas that moved with its slots when one canvas fails to', 
   const failing = liftedOnCanvas('scene-placement-failing', page)
   const following = liftedOnCanvas('scene-placement-following', page)
   const follow = vi.fn()
-  followCanvasMoves(failing.canvas, () => { throw new Error('re-placement failed') })
-  followCanvasMoves(following.canvas, follow)
+  followPlacement(failing.canvas, () => { throw new Error('re-placement failed') })
+  followPlacement(following.canvas, follow)
   try {
     await vi.advanceTimersToNextFrame()
     vi.stubGlobal('queueMicrotask', (task: () => void) => { microtasks.push(task) })

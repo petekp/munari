@@ -11,6 +11,7 @@
 
 import * as THREE from 'three'
 
+import { notePlaceRead } from './canvasScroll'
 import type { SurfaceRenderFrame } from './surfaceFrame'
 import { isSurfaceLight, KEY_HEIGHT_PX, KEY_REST_Y, type KeyLight, type SurfaceLight } from './surfaceLight'
 
@@ -39,6 +40,7 @@ const cameraPosition = new THREE.Vector3()
 /** The key's place over `frame`'s mesh, in vectors the next call reuses; null while the canvas has no height. */
 export function placeKeyLight(frame: SurfaceRenderFrame, camera: THREE.PerspectiveCamera, key: KeyLight): KeyPlacement | null {
   const rect = frame.canvas.getBoundingClientRect()
+  notePlaceRead(frame.canvas)
   if (rect.height <= 0) return null
   camera.matrixWorld.extractBasis(right, up, forward)
   forward.negate()

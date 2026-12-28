@@ -8,6 +8,7 @@
 
 import { useLayoutEffect, useRef } from 'react'
 import { useFrame, useThree } from '@react-three/fiber'
+import { libraryFrame } from '../libraryFrame'
 import { WebGPURenderer } from 'three/webgpu'
 import { takeRendererFrames, type RendererFrames } from './rendererFrames'
 
@@ -25,6 +26,6 @@ export function SurfaceRendererFrames(): null {
       taken?.release()
     }
   }, [gl])
-  useFrame(() => frames.current?.step(), BEFORE_SCENE_CALLBACKS)
+  useFrame(libraryFrame(() => frames.current?.step()), BEFORE_SCENE_CALLBACKS)
   return null
 }

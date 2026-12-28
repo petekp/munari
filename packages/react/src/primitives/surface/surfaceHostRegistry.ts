@@ -123,11 +123,12 @@ function createHost(id: SurfaceCanvasId | undefined): SurfaceHost {
   const objects = snapshotSet<Object3D>()
   const landings = snapshotSet<MeshLanding>()
   const pageHolds = snapshotSet<SurfacePageHold>()
+  const placed = snapshotSet<() => boolean>()
 
   const idle = () =>
     claims === 0 && deferred.length === 0 &&
     sources.size() + presenters.size() + runtimeListeners.size + ticks.read().length + beforeDraws.read().length +
-    rasters.read().length + objects.read().length + landings.read().length + pageHolds.read().length === 0
+    rasters.read().length + objects.read().length + landings.read().length + pageHolds.read().length + placed.read().length === 0
 
   const host: SurfaceHost = {
     id,
@@ -185,6 +186,8 @@ function createHost(id: SurfaceCanvasId | undefined): SurfaceHost {
     landings: landings.read,
     registerPageHold: pageHolds.add,
     pageHolds: pageHolds.read,
+    registerPlaced: placed.add,
+    placedMoved: () => placed.read().filter((moved) => moved()).length > 0,
     claimWork() {
       reclaim()
       claims += 1

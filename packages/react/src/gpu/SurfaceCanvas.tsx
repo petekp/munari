@@ -152,9 +152,9 @@ export function SurfaceCanvas({
     let renderer: GpuRenderer | null = null
     let gate: { readonly dispose: () => void; readonly syncHover: () => void } | null = null
     const internal = hostInternals.get(host)
-    const scroll: CanvasScrollState = { appliedWindow: null, redrawOnMove: false }
+    const scroll: CanvasScrollState = { appliedWindow: null, missed: false, shows: { place: false, camera: false } }
 
-    const syncViewport = (applyStyle = true): boolean => {
+    const syncViewport = (applyStyle = true, scrolled?: EventTarget | null, contentMoved = false): boolean => {
       if (!loadedEngine) return false
       return loadedEngine.syncScrollViewport({
         hostEl: wrapperRef.current ?? canvasEl,
@@ -165,6 +165,8 @@ export function SurfaceCanvas({
         fov: fovRef.current,
         scroll,
         applyStyle,
+        scrolled,
+        contentMoved,
       })
     }
 
@@ -185,7 +187,7 @@ export function SurfaceCanvas({
       const canvasMoved = syncViewport(true)
       internal?.beginRenderFrame(now)
       try {
-        scroll.redrawOnMove = loadedEngine.drawSurfaceFrame(host, renderer, dtMs, now, frameTail, canvasMoved, syncHover, explicitDtMs !== undefined)
+        scroll.shows = loadedEngine.drawSurfaceFrame(host, renderer, dtMs, now, frameTail, canvasMoved, syncHover, explicitDtMs !== undefined)
         host.renderCount += 1
         syncHover()
       } finally {
@@ -261,13 +263,13 @@ export function SurfaceCanvas({
     }
     const ro = new ResizeObserver(onResize)
     ro.observe(hostEl)
-    const onScroll = () => {
-      if (syncViewport(false)) schedule()
+    const onScroll = (event: Event) => {
+      if (syncViewport(false, event.target)) schedule()
     }
     // The native route's host is fixed to the viewport, and the drawn content
     // moves with the canvas, so a canvas that moved with no draw re-places it.
-    const followCanvas = () => {
-      if (syncViewport(false)) schedule()
+    const followPlacement = (contentMoved: boolean) => {
+      if (syncViewport(false, null, contentMoved)) schedule()
       else syncHover()
     }
     window.addEventListener('resize', onResize, { passive: true })
@@ -349,7 +351,7 @@ export function SurfaceCanvas({
         host.canvas = canvasEl
         syncViewport()
         gate = engine.installPointerGate(host, canvasEl, pointerMode)
-        engine.followCanvasMoves(canvasEl, followCanvas)
+        engine.followPlacement(canvasEl, followPlacement)
         internal?.setRendererStatus('ready')
         setFailure(null)
         return r

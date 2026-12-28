@@ -10,4 +10,21 @@ A recording must hold every page frame, and is made again up to 3 times. While t
 
 A held Surface must keep the box that IntersectionObserver sees. Hiding it with `clip-path: inset(50%)` rebuilt a Surface on reversal in 3 of 3 runs (m2, Chrome 159, 2026-12-13).
 
+`scrollDraws.mjs` counts the frames that 8 small scrolls draw at rest, on `/gpu` and on three.js ([#153](../../docs/decisions/canvas-frames.md#153)). Each case then runs again with one part of the rule taken out, and the run fails unless its own check notices.
+
+| Scroll | Must draw | The part taken out |
+| --- | --- | --- |
+| A box over the canvas | each step, once, and app code sees the new offset | the box counts as not over the canvas; on `/gpu`, also one draw per event |
+| A box over a canvas longer than the window (`/gpu`) | each step | the box counts as not over the canvas |
+| A box beside the canvas | nothing | any box counts |
+| A box over a canvas with no Surface | nothing | the canvas draws without Surfaces |
+| A box over the canvas, with no app code | nothing | the scene always counts as showing its place |
+| The page, with app code in the scene | each step | app code does not count |
+| The page, with the canvas outside the window | nothing | the canvas draws out of view |
+| The page, with no app code | nothing, and the live card stays on its mesh | the scene always counts as showing its place; on three.js, also the live card stays behind |
+| The page, with a lit finish and no app code (three.js) | each step | the light's place does not count |
+| A box in a closed drawer, which then opens | nothing, then the missed frame | on three.js, the missed change is forgotten |
+
+A box step sends four scroll events more than the browser does. The three.js fixture turns off R3F's own scroll listener, which draws once after a window scroll ends.
+
 It does not test other row sizes, faster scrolling, other browsers, or a browser without IntersectionObserver `scrollMargin`.

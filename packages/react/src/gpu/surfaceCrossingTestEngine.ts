@@ -167,7 +167,7 @@ export function makeCrossingTestCapture(repaint: DomTextureSource['repaint']) {
 }
 
 export function drawItemsAt(surface: RegisteredSurface, viewport: ViewportState, elapsedMs: number) {
-  const frame: SurfaceFrame = { dtMs: 16, elapsedMs, nowMs: elapsedMs, viewport, items: [], surfaceDrawOrder: new Set(), drewColor: new Set(), usesViewport: false, usesKeyLight: false }
+  const frame: SurfaceFrame = { dtMs: 16, elapsedMs, nowMs: elapsedMs, viewport, items: [], surfaceDrawOrder: new Set(), drewColor: new Set(), runsOnFrame: false, showsCamera: false, usesKeyLight: false }
   realGpuEngine.tickSurfaces(frame, [surface])
   return frame.items
 }

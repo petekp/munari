@@ -6,6 +6,7 @@ import {
   fitSurfaceView, resolveRadii, SURFACE_ANCHOR_ATTRIBUTE, surfaceViewRegion,
   type DomPaintReceipt, type SourceUvRect,
 } from '@munari/core'
+import { placeOnCanvas, samePlace, type PlaceOnCanvas } from './canvasScroll'
 import type { SurfaceViewProps } from './surfaceViewProps'
 import { watchSurfacePlacement } from './surfacePlacement'
 
@@ -85,8 +86,7 @@ function livePoint(paint: DomPaintReceipt, root: HTMLElement, u: number, v: numb
 }
 
 export function placeView(
-  paint: DomPaintReceipt, root: HTMLElement, box: HTMLElement, bounds: DOMRectReadOnly, options: ViewOptions,
-  container: HTMLElement | null, viewport: Pick<DOMRectReadOnly, 'left' | 'right' | 'top' | 'bottom'>,
+  paint: DomPaintReceipt, root: HTMLElement, box: HTMLElement, bounds: DOMRectReadOnly, options: ViewOptions, canvas: HTMLCanvasElement,
 ) {
   const region = surfaceViewRegion(paint, options.from, options.through)
   if (!region) return null
@@ -95,7 +95,7 @@ export function placeView(
   const fit = fitSurfaceView(region, bounds.width, bounds.height, options.fit ?? 'contain')
   if (!fit) return null
   const style = getComputedStyle(box)
-  const clip = viewClip(box, container, style)
+  const clip = viewClip(box, canvas.parentElement, style)
   if (style.visibility !== 'visible' || clip.opacity === 0 || !box.checkVisibility({ opacityProperty: true })) return null
   const { width, height, uMin, vMin, uMax, vMax } = fit
   const left = bounds.left + (bounds.width - width) / 2
@@ -104,14 +104,24 @@ export function placeView(
   const x1 = Math.min(1, (clip.right - left) / width)
   const y0 = Math.max(0, (clip.top - top) / height)
   const y1 = Math.min(1, (clip.bottom - top) / height)
-  const clippedX = x1 <= x0 || left + x0 * width >= viewport.right || left + x1 * width <= viewport.left
-  const clippedY = y1 <= y0 || top + y0 * height >= viewport.bottom || top + y1 * height <= viewport.top
+  const canvasBox = canvas.getBoundingClientRect()
+  const clippedX = x1 <= x0 || left + x0 * width >= Math.min(canvasBox.right, window.innerWidth) || left + x1 * width <= Math.max(canvasBox.left, 0)
+  const clippedY = y1 <= y0 || top + y0 * height >= Math.min(canvasBox.bottom, window.innerHeight) || top + y1 * height <= Math.max(canvasBox.top, 0)
   if (clippedX || clippedY) return null
   const scale = box.offsetWidth > 0 ? bounds.width / box.offsetWidth : 1
   const radii = resolveRadii(corners(style), width / scale, height / scale)
   for (const [index, radius] of radii.entries()) radii[index] = radius * scale
   return {
     ...fit, opacity: clip.opacity, clip: [x0, 1 - y1, x1, 1 - y0] as const, radii, size: [width, height] as const,
+    place: [...placeOnCanvas(bounds, canvasBox), x0 * width, y0 * height, x1 * width, y1 * height, ...radii],
     sourcePoint: (u: number, v: number) => livePoint(paint, root, uMin + (uMax - uMin) * u, vMin + (vMax - vMin) * v),
   }
+}
+
+/** Where a view stands on the canvas with its clip and corners, in CSS px, and how opaque it is. */
+type ViewPicture = { readonly place: PlaceOnCanvas; readonly opacity: number } | null
+
+/** Whether two placements of a view put the same picture on the canvas. Null is a view that shows nothing. */
+export function samePicture(a: ViewPicture, b: ViewPicture): boolean {
+  return a && b ? a.opacity === b.opacity && samePlace(a.place, b.place) : a === b
 }

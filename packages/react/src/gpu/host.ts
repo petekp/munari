@@ -63,7 +63,9 @@ export interface SurfaceFrame {
   readonly surfaceDrawOrder: Set<string>
   /** The Surfaces whose own draw wrote color in this submission, filled as its receipts arrive. */
   readonly drewColor: Set<string>
-  usesViewport: boolean
+  /** Whether the app's own `onFrame` ran. It may place things by where the page is scrolled to, which nothing here can see. */
+  runsOnFrame: boolean
+  showsCamera: boolean
   usesKeyLight: boolean
 }
 

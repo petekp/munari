@@ -9,8 +9,6 @@
 // PanelRig in Knobs.tsx owns the frame loop and the pointer listeners;
 // this module owns what one frame does to the motion record.
 
-import { useThree } from '@react-three/fiber'
-import { type RefObject, useEffect } from 'react'
 import { panelDrag, panelResize } from './knobsGestures'
 import {
   DRAG_TILT,
@@ -185,21 +183,6 @@ export function settlePanel(
     pose.y.v = 0
     m.target.y = pose.y.x
   }
-}
-
-/** Asks for a frame each time the page scrolls. The canvas draws on demand once
- *  the scene rests, and a touch the browser took for scrolling sends no more
- *  pointer events, so a scroll longer than the rest clock's wait left the slab
- *  143 px from its place on the page (CI runner, Chrome 159, 2026-12-27). */
-export function useFrameOnScroll(viewport: RefObject<PanelViewportState>) {
-  const invalidate = useThree((state) => state.invalidate)
-  useEffect(() => {
-    const onScroll = (event: Event) => {
-      if (event.target === viewport.current.scroller) invalidate()
-    }
-    window.addEventListener('scroll', onScroll, { capture: true, passive: true })
-    return () => window.removeEventListener('scroll', onScroll, { capture: true })
-  }, [invalidate, viewport])
 }
 
 /** Turns the slab a step toward its tilt: it faces the middle of the glass,

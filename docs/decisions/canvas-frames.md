@@ -6,7 +6,7 @@ Rules for which part of the page a `SurfaceCanvas` draws, when it renders a fram
 
 ## #86 — The `/gpu` SurfaceCanvas draws a window of the page, and Surfaces near it stay resident
 
-A `/gpu` `SurfaceCanvas` that wraps scrolling content covers the viewport plus `overscan` on each side, 320 CSS px by default. It is absolutely positioned inside the scrolling wrapper, so it scrolls with the page, and a scroll needs no draw of a card on the page's plane (#151). It moves to a new anchor once the viewport comes within half the overscan of its edge, at most 160 px. A `position: fixed` canvas was rejected, because it trailed native scrolling by 66 px in `gate:gpu-scroll-sync`.
+A `/gpu` `SurfaceCanvas` that wraps scrolling content covers the viewport plus `overscan` on each side, 320 CSS px by default. It is absolutely positioned inside the scrolling wrapper, so it scrolls with the page, and a scroll needs no draw of a card on the page's plane (#153). It moves to a new anchor once the viewport comes within half the overscan of its edge, at most 160 px. A `position: fixed` canvas was rejected, because it trailed native scrolling by 66 px in `gate:gpu-scroll-sync`.
 
 A Surface holds its GPU resources from `wake = max(2 × overscan, 640)` px of the viewport, and gives them up beyond `wake + max(overscan, 320)` px. The gap stops a reversing scroll from freeing and rebuilding the same Surfaces. A negative `overscan` turns both the window and residency off. A box with no size counts as near.
 
@@ -30,6 +30,31 @@ The camera stood over the middle of the canvas before. A canvas on a long page m
 - A material compiled before this rule took the camera to stand at x 0, y 0, and would reflect from the wrong place. The runtime refuses it, its Surface stays on the page, and the error names the material and says to run `munari compile` again. Measuring `worldPos` from the camera would have needed no new compile. It was rejected, because a custom material may compare `worldPos` with a place in the scene, and that place would then move with the scroll without any error.
 
 `canvasCamera.test.ts`, `camera.test.ts`, `frameLighting.test.ts`, `surfacePixelSnap.test.ts` and `manifest.test.ts` check this.
+
+<a id="153"></a>
+
+## #153 — When a scroll draws
+
+Each `SurfaceCanvas` has one scroll listener, and both bindings follow one rule:
+
+- A canvas with no Surface draws for no scroll.
+- A scroll of the page, or of a box around or over the canvas, can change what the canvas shows. A box beside it cannot.
+- After such a scroll the canvas draws when a card's page box moved against it, or when its scene can depend on where the canvas or its content stands. App code that runs in each frame counts as depending on it, and so does a light, which stands at a fixed place in the window. On `/gpu` a card off the page's plane and a reflection count too (#151, #79).
+- A `Surface.View` draws when its picture on the canvas changed since the last frame. That includes the moment it enters or leaves the window, because a view outside it presents nothing (#152).
+- A canvas outside the window draws for no scroll. It draws once when it comes into the window.
+- However many scroll events arrive, the canvas draws at most once in a page frame.
+
+An `onFrame` counts even when it only animates. `/gpu` used to watch what an `onFrame` read from its `ctx`, and drew only for one that read its place. It could not see app code that read a scroll offset or a client rect itself: cards placed by a scrolling box inside a large canvas stood 100 px behind it. One rule that is always right was chosen over the frames it costs.
+
+On three.js, R3F keeps every frame callback of a canvas in one list. The library marks its own with `libraryFrame`, so any other callback is the app's. Counting the library's callbacks was rejected, because a dozen modules add one and a wrong count would stop an app's draws in silence. The mark fails the other way: a library callback without one draws too often, which the gate sees. `useSurfaceBeforeRender` adds an unmarked callback, so its canvas counts as one that runs app code. A `viewport()` read counts when the canvas moves, as a light does. Code that R3F does not list, such as `onBeforeRender`, calls `invalidate()` itself (#87).
+
+A canvas that skips its draw still moves the live HTML it holds under the pointer. That HTML is fixed to the window, so it would otherwise take presses where the canvas used to stand.
+
+R3F measures its canvas 50 ms after a window scroll ends, and draws once then, even outside the window. A scene can read that measurement as `size.left` and `size.top`, so the frame stays.
+
+A scrolled frame that draws costs 2.5 ms of main-thread time on the lab's Slider scene, whose `onFrame` only animates. The same scroll with that canvas outside the window costs 0.4 ms a frame (M5, headless Chrome, median of 8 runs of 60 frames, 2026-12-27). GPU time was not measured.
+
+`gate:gpu-scroll-sync` counts the frames of each case on both bindings and takes each part of the rule out once. `canvasScroll.test.ts` and `drawnPlaces.test.ts` check the boxes.
 
 <a id="87"></a>
 

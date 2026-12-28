@@ -10,7 +10,8 @@ import { createPlaneGeometry, type GpuGeometry } from './surfacePlane'
 import { freeAfterFrame, hostInternals, type RegisteredSurface, type ViewMapping } from './host'
 import { buildWorldAndMvp, matchDomPose, resolveRenderOrder } from './surfaceDom'
 import { mat4Identity } from './math'
-import { placeView, watchView, type ViewOptions } from '../primitives/surface/viewPlacement'
+import { inWindow } from '../primitives/surface/canvasScroll'
+import { placeView, samePicture, watchView, type ViewOptions } from '../primitives/surface/viewPlacement'
 import type { ViewSource } from './SurfaceView'
 
 type ViewInk = Pick<NonNullable<ReturnType<typeof placeView>>, 'opacity' | 'clip'>
@@ -67,6 +68,7 @@ export function mountView(
   let plane: GpuGeometry | null = null
   let material: ManifestMaterial<ViewInk> | null = null
   let ink = fullInk
+  let drawn: ReturnType<typeof placeView> = null
   let owner = {}
   let available = false
   let shown = false
@@ -104,6 +106,17 @@ export function mountView(
 
   const attached = () => mounted && source.mounted && source.inputs.host === host && source.inputs.captureRoot === captureRoot && source.props.liveRoot === root
   const active = () => attached() && source.presentation() === 'scene'
+  const canDraw = () => source.props.drawInScene ? active() : attached() && crossingDraws(source.crossing.phase).gl
+  // The box also moves in the window when the page carries it along with the
+  // canvas. Only a picture that differs from the last frame's takes a draw
+  // (decisions/canvas-frames.md #153).
+  const follow = () => {
+    const paint = source.gpu.tex?.uploadedPaint()
+    const { canvas } = host
+    if (!paint || !canvas || !canDraw() || !inWindow(canvas.getBoundingClientRect())) return
+    const now = placeView(paint, root, box, box.getBoundingClientRect(), options, canvas)
+    if (!samePicture(drawn, now)) internal.drawBeforePaint()
+  }
   const view: RegisteredSurface = {
     id,
     pointerEvents: () => options.pointerEvents ?? source.props.pointerEvents,
@@ -135,15 +148,14 @@ export function mountView(
       const texture = source.gpu.tex
       const paint = texture?.uploadedPaint()
       const presentsSource = !source.props.drawInScene
-      const canDraw = presentsSource ? attached() && crossingDraws(source.crossing.phase).gl : active()
-      if (!bounds || !canDraw) {
+      if (!bounds || !host.canvas || !canDraw()) {
         available = false
+        drawn = null
         return
       }
       if (!texture || !paint || !material?.isReady() || !plane) return
-      const { left, top, shown: portion } = frame.viewport
-      const viewport = { left: left + portion.left, right: left + portion.right, top: top + portion.top, bottom: top + portion.bottom }
-      const placement = placeView(paint, root, box, bounds, options, host.canvas?.parentElement ?? null, viewport)
+      const placement = placeView(paint, root, box, bounds, options, host.canvas)
+      drawn = placement
       available = placement !== null
       const sampled = texture.view('rgba8unorm')
       if (!placement || !sampled) return
@@ -157,7 +169,6 @@ export function mountView(
         ink = placement
         material.setUniforms(ink)
       }
-      frame.usesViewport = true
       frame.items.push({
         owner: id, geometry: plane, material, view: sampled, sampler: texture.sampler,
         modelWorld: world, mvp: buildWorldAndMvp(pose, frame.viewport.viewProj, world, inverse),
@@ -185,7 +196,7 @@ export function mountView(
   }
   const stop = internal.observeProximity(box, proximity)
   const unregister = host.registerSurface(view)
-  const unwatch = watchView(box, internal.drawBeforePaint, () => host.canvas?.parentElement ?? null)
+  const unwatch = watchView(box, follow, () => host.canvas?.parentElement ?? null)
   const unsubscribe = host.onReady(prepare)
   prepare()
   publish()

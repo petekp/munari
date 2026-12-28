@@ -30,6 +30,7 @@ import { useLayoutEffect, useRef } from 'react'
 import { addAfterEffect, addEffect, useFrame, useThree, type RenderCallback, type RootState } from '@react-three/fiber'
 import { WebGPURenderer } from 'three/webgpu'
 import { drawsBeforePaintWithinLimit, drawsWithinLimit, frameStepMs } from '@munari/core'
+import { isLibraryFrame, libraryFrame } from './libraryFrame'
 import { runPaintSettles } from './paintSettle'
 
 interface CanvasFrameTracker {
@@ -189,13 +190,15 @@ export function useCanvasFrame(callback: RenderCallback, renderPriority = 0): vo
       releaseTracker(get, retained)
     }
   }, [get])
-  useFrame((state, delta, frame) => {
+  const step: RenderCallback = (state, delta, frame) => {
     const current = tracker.current
     const resumesFromIdle = current?.resumesFromIdle ?? true
     if (current) current.drewThisLoop = true
     // oxlint-disable-next-line r3f/require-frame-step
     callback(state, frameStepMs(delta * 1000, resumesFromIdle) / 1000, frame)
-  }, renderPriority)
+  }
+  if (isLibraryFrame(callback)) libraryFrame(step)
+  useFrame(step, renderPriority)
 }
 
 // ── drawing before paint ─────────────────────────────────────────────────

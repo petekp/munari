@@ -83,7 +83,7 @@ A new release handler that follows no drag, such as one that reads the selected 
 ## r3f
 
 - `no-global-invalidate` runs on `packages/`. It rejects the `invalidate` that `@react-three/fiber` exports, which throws when any root exists but is not configured yet (decisions.md #87). Use `state.invalidate()` or `useThree((s) => s.invalidate)`.
-- `require-frame-step` runs on `packages/`, `apps/lab/` and `registry/`. It rejects the delta of a `useFrame` callback, which holds the whole idle gap after a pause. Use `useCanvasFrame` from `@petepetrash/munari` (decisions.md #114). A callback it cannot read, such as an imported one, is rejected too.
+- `require-frame-step` runs on `packages/`, `apps/lab/` and `registry/`. It rejects the delta of a `useFrame` callback, which holds the whole idle gap after a pause. Use `useCanvasFrame` from `@petepetrash/munari` (decisions.md #114). It looks inside `useCallback` and `libraryFrame`. A callback it cannot read, such as an imported one, is rejected too.
 
 ## react-render
 

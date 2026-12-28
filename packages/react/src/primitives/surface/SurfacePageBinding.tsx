@@ -56,7 +56,7 @@ export function PageBinding({holdRef,page,box,marker,layout,inScene,pageContent}
     const watch=()=>{const next=pageContent();if(next!==measured){if(measured)observer.unobserve(measured);measured=next;if(measured)observer.observe(measured)}read()}
     watch();const mutations=new MutationObserver(watch);mutations.observe(page,{subtree:true,childList:true})
     const subscriptions = new AbortController()
-    window.addEventListener('scroll',read,{capture:true,passive:true,signal:subscriptions.signal});window.addEventListener('resize',read,{passive:true,signal:subscriptions.signal})
+    window.addEventListener('resize',read,{passive:true,signal:subscriptions.signal})
     return()=>{observer.disconnect();mutations.disconnect();subscriptions.abort()}
   },[page,marker,setMeasuredSize,root.host,pageContent])
   // The hold lives exactly as long as this binding and its store. A

@@ -35,6 +35,7 @@ import {
 import * as THREE from 'three'
 import { useThree } from '@react-three/fiber'
 import { useCanvasFrame } from './canvasFrame'
+import { libraryFrame } from './libraryFrame'
 import {
   createFocusTree,
   createMemoryStack,
@@ -918,8 +919,7 @@ export function FocusScene({
 
   // The built-in fulfiller's consumer: a 0.32s smoothstep truck. Armed only
   // in rigless scenes — registering any app fulfiller disarms it for good.
-  // A demand canvas draws only while the truck asks for frames.
-  useCanvasFrame((state, dt) => {
+  useCanvasFrame(libraryFrame((state, dt) => {
     const tw = defaultTweenRef.current
     if (!tw) return
     tw.t = Math.min(1, tw.t + dt / 0.32)
@@ -931,7 +931,7 @@ export function FocusScene({
     } else {
       state.invalidate()
     }
-  })
+  }))
 
   useEffect(() => {
     // The canvas is the scene's single entry stop in the page tab order.

@@ -119,7 +119,6 @@ import {
   carryPanel,
   settlePanel,
   swayPanel,
-  useFrameOnScroll,
 } from './knobsPanelMotion'
 import {
   BOUNCE_TILT,
@@ -1140,7 +1139,6 @@ function PanelRig({
     }
   }, [rect.worldX, rect.worldY, viewport])
 
-  useFrameOnScroll(viewport)
   useCanvasFrame((state, dt) => {
     const m = motion.current
     const view = viewport.current

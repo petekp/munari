@@ -24,6 +24,7 @@
 
 import { useEffect, useLayoutEffect, useMemo, useState, type ReactNode } from 'react'
 import { useFrame, useThree } from '@react-three/fiber'
+import { libraryFrame } from '../libraryFrame'
 import * as THREE from 'three'
 import type { SurfaceMeshProps } from './SurfaceMesh'
 import { SurfaceMaterialContext, useSurfaceTextureFor, type SurfaceMaterialValue } from './surfaceContext'
@@ -123,7 +124,7 @@ function PadMesh({ slot }: { readonly slot: SurfaceMaterialValue }) {
     own.stencilWriteMask = 0
   }
   useLayoutEffect(follow)
-  useFrame(follow)
+  useFrame(libraryFrame(follow))
   return <object3D ref={setAnchor} />
 }
 

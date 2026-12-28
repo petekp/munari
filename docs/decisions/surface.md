@@ -38,7 +38,7 @@ Removing a Surface schedules no render by itself, so a demand canvas would keep 
 
 The binding projects client coordinates against the GL canvas's own client rectangle.
 
-One shared observer reads placements, including moves that change no size, and invalidates only what moved. It reads every frame while a box moves and rests after 4 unchanged frames. Then browser observers and scroll, resize, transition and animation events wake it. Reading every frame was rejected, because it kept Chrome producing frames on idle pages.
+One shared observer reads placements, including moves that change no size, and asks for a frame only for what moved. A canvas outside the window waits with that frame (#153). It reads every frame while a box moves and rests after 4 unchanged frames. Then browser observers and scroll, resize, transition and animation events wake it. Reading every frame was rejected, because it kept Chrome producing frames on idle pages.
 
 Two IntersectionObservers hold each sized box. Each one's root box sits a whole CSS px inside it at one corner and a px past it at the opposite corner. One root box equal to the box misses a quarter-pixel move, because Chrome truncates a fractional `rootMargin`. Two cases remain:
 
