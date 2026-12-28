@@ -323,7 +323,9 @@ try {
   await checkShortTouchWindow(page, problems)
 
   // The smallest phone each way leaves the panel the least room to lean. Each
-  // load is then turned, sideways to upright and back, on a larger phone.
+  // load is then turned, sideways to upright and back, on a larger phone. The
+  // turn waits until the canvas draws only on demand, 6 s after the last tap: a
+  // panel that asked for no frame stopped 4.7 px past the window (2026-12-28).
   for (const [smallest, turned] of [
     [{ width: 667, height: 239 }, { width: 390, height: 664 }],
     [{ width: 375, height: 456 }, { width: 844, height: 318 }],
@@ -333,6 +335,7 @@ try {
     await page.waitForFunction(() => Boolean(window.__r3f?.scene), { timeout: 20_000 })
     await waitForSurfaceInput(page, 'knobs-panel-surface')
     await checkPhone(page, problems, { leans: true })
+    await page.waitForFunction(() => window.__r3f.get().frameloop === 'demand', { timeout: 30_000 })
     await page.setViewport({ ...turned, ...touch })
     await checkPhone(page, problems, { leans: false })
   }

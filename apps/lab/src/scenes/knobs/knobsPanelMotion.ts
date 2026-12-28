@@ -122,9 +122,10 @@ export function settlePanel(
     m.target.y += dy
     pose.y.x += dy
   }
+  const berthMoved = rect.worldX !== m.berthX || rect.worldY !== m.berthY
   m.berthX = rect.worldX
   m.berthY = rect.worldY
-  if (berthPinned(panelResize.active, m.carried)) {
+  if (berthPinned(panelResize.active || berthMoved, m.carried)) {
     // A hand on the corner is not a throw. The glide spring is the
     // slab's momentum AFTER a carry; a resize has no travel to have
     // momentum about — the berth shift is bookkeeping on w/2. Run one
@@ -141,6 +142,10 @@ export function settlePanel(
     // commit later is a frame of lag. Zeroing the velocity is not
     // tidiness — `leanY`/`leanX` read it, so a nonzero one would tilt
     // the slab as if it were being flown across the glass.
+    //
+    // A window that changes size moves the berth too. A phone turned to
+    // 844×318 swung the slab up to 12.9 px past the window for 0.3 s
+    // (M5, headless Chrome, 2026-12-28).
     if (!view.overflowX) {
       m.target.x = rect.worldX
       pose.x.x = rect.worldX
@@ -199,20 +204,34 @@ export function useFrameOnScroll(viewport: RefObject<PanelViewportState>) {
 
 /** Turns the slab a step toward its tilt: it faces the middle of the glass,
  *  sways after the pointer, and leans into its own travel, all through one
- *  spring, so a carry re-aims it instead of snapping. */
+ *  spring, so a carry re-aims it instead of snapping. Says whether the slab
+ *  still moves: a canvas that draws on demand needs a frame until it stops. */
 export function swayPanel(
   m: PanelMotion,
   pose: PanelPose,
   size: { readonly width: number; readonly height: number; readonly left: number; readonly top: number },
   dt: number,
-) {
+): boolean {
   const lean = (speed: number) => Math.max(-DRAG_TILT_MAX, Math.min(DRAG_TILT_MAX, speed * DRAG_TILT))
   const px = m.pointerSeen ? ((m.client.x - size.left) / size.width) * 2 - 1 : 0
   const py = m.pointerSeen ? ((m.client.y - size.top) / size.height) * 2 - 1 : 0
   const share = restingTiltShare(size.width, size.height)
   const facing = centerFacingYaw(pose.x.x, size.width / 2)
-  stepSpring(m.ry, (facing + px * 0.055) * share + lean(pose.x.v), PANEL_SPRING, dt)
-  stepSpring(m.rx, -py * 0.04 * share + lean(-pose.y.v), PANEL_SPRING, dt)
+  const yaw = (facing + px * 0.055) * share + lean(pose.x.v)
+  const pitch = -py * 0.04 * share + lean(-pose.y.v)
+  stepSpring(m.ry, yaw, PANEL_SPRING, dt)
+  stepSpring(m.rx, pitch, PANEL_SPRING, dt)
+  return isMoving(pose.x, m.target.x, STILL_PX) || isMoving(pose.y, m.target.y, STILL_PX) || isMoving(m.ry, yaw, STILL_TILT) || isMoving(m.rx, pitch, STILL_TILT)
+}
+
+/** A slab this close to its target, and moving slower than this in a second,
+ *  stands still to the eye. The tilt moves the edge of the 434 px sideways
+ *  panel by 0.02 px. */
+const STILL_PX = 0.05
+const STILL_TILT = 1e-4
+
+function isMoving(spring: SpringState, target: number, still: number): boolean {
+  return Math.abs(target - spring.x) > still || Math.abs(spring.v) > still
 }
 
 /** Where a carry took hold: the offset from the slab's origin to the

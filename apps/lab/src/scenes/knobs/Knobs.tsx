@@ -1141,7 +1141,7 @@ function PanelRig({
   }, [rect.worldX, rect.worldY, viewport])
 
   useFrameOnScroll(viewport)
-  useCanvasFrame((_, dt) => {
+  useCanvasFrame((state, dt) => {
     const m = motion.current
     const view = viewport.current
     const size = getCanvasViewport(KNOBS_CANVAS_ID)
@@ -1155,8 +1155,6 @@ function PanelRig({
     }
     const pose = m.pose
     const pointer = screenToPlane(m.client.x, m.client.y, size, 0, pointerScene)
-    const pointerX = pointer.x
-    const pointerY = pointer.y
     if (m.overflowX && !view.overflowX) {
       m.target.x = rect.worldX
       m.pose.x.x = rect.worldX
@@ -1171,7 +1169,7 @@ function PanelRig({
     m.overflowY = view.overflowY
     const exW = (rect.w + BEZEL_LIP * 2) / 2
     const exH = (rect.h + BEZEL_LIP * 2) / 2
-    carryPanel(m, pose, view, pointerX, pointerY)
+    carryPanel(m, pose, view, pointer.x, pointer.y)
     if (!view.overflowX) m.target.x = insideWalls(m.target.x, exW, size.width / 2)
     if (!view.overflowY) m.target.y = insideWalls(m.target.y, exH, size.height / 2)
     settlePanel(m, pose, view, rect, size, dt)
@@ -1191,7 +1189,7 @@ function PanelRig({
     if (hitX) m.ry.v += clampKick(hitX * BOUNCE_TILT)
     if (hitY) m.rx.v += clampKick(hitY * BOUNCE_TILT)
 
-    swayPanel(m, pose, size, dt)
+    if (swayPanel(m, pose, size, dt)) state.invalidate()
 
     // Publish the slab's footprint on the art plane and the luminous
     // energy behind it: the light rig occludes each glint against it, the
