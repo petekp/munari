@@ -13,6 +13,7 @@ import {
   captureEngine,
   chromeEquals,
   clampScale,
+  guardPointerCapture,
   maxTier,
   measureSurfaceChrome,
   type CrossingPhase,
@@ -460,13 +461,7 @@ export function useSurfaceResidency(
 export function makeCaptureRoot(): HTMLDivElement {
   const el = document.createElement('div')
   el.className = 'ui-root'
-  el.addEventListener(
-    'gotpointercapture',
-    (e) => {
-      if (e.target instanceof Element) e.target.releasePointerCapture?.(e.pointerId)
-    },
-    true,
-  )
+  guardPointerCapture(el)
   return el
 }
 

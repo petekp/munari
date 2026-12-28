@@ -105,24 +105,6 @@ export const trackDrag: () => () => void = refCounted(() => {
 })
 
 /**
- * Parked capture content must never hold the real pointer. A consumer that calls
- * `setPointerCapture` from a parked subtree (react-resizable-panels does,
- * per forwarded move, on its separator) captures the REAL mouse — synthetic
- * events share pointerId 1 with it — and every trusted event thereafter
- * retargets to the parked element: the canvas goes silent, r3f stops
- * raycasting, and the forwarding pipeline starves itself mid-gesture.
- * Release it the moment it is granted; the consumer's `hasPointerCapture`
- * check simply re-asks next move and is refused again.
- */
-export function guardPointerCapture(host: HTMLElement): () => void {
-  const onGot = (e: PointerEvent) => {
-    if (e.target instanceof Element) e.target.releasePointerCapture?.(e.pointerId)
-  }
-  host.addEventListener('gotpointercapture', onGot, true)
-  return () => host.removeEventListener('gotpointercapture', onGot, true)
-}
-
-/**
  * How far outside the source's own rect to park the pointer on exit.
  *
  * Any positive margin is provably enough for Radix's grace area: it pads its

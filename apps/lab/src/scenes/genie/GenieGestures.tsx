@@ -327,33 +327,49 @@ export function GenieGestures({ api, renderer }: { api: RefObject<GestureApi>; r
       drive.mode = 'spring'
     }
 
-    const commitGrab = (win: WinId, v: number) => {
-      const a = api.current.airOf(win)
-      if (a) releaseToSpring(a.drive, driveCommit(a.drive.t, v, DRIVE_DEFAULTS))
+    // Puts back what the gesture moved and commits nothing. A move snaps back
+    // to the offset React still believes in, so this writes the element and no
+    // state at all, and fits it to the desk, which may have changed under the
+    // hand; a scrub hands the sheet to the spring aimed at `home`.
+    const abandon = (g: GestState) => {
+      if (g.kind === 'move') {
+        g.el.style.setProperty('--dx', `${g.before.x}px`)
+        g.el.style.setProperty('--dy', `${g.before.y}px`)
+        const desk = api.current.desk()
+        if (desk) fitWindow(g.el, desk)
+      } else if (g.kind === 'grab') {
+        const a = api.current.airOf(g.win)
+        if (a) releaseToSpring(a.drive, g.home)
+      }
     }
+
+    // The browser holds a touch on the tile it began on, so only the point says where it let go.
+    const isOverTile = (e: PointerEvent, win: WinId) =>
+      closestFrom(document.elementFromPoint(e.clientX, e.clientY), '.gen-tile')?.dataset.win === win
 
     const onEnd = (letGo: PointerEvent | null) => {
       const g = gest.current
       if (g.kind === 'idle') return
       gest.current = { kind: 'idle' }
       release()
+      if (!letGo) {
+        abandon(g)
+        return
+      }
       // Never claimed: it was a click. The tile pours the window back.
-      if (g.kind === 'armed-tile' && letGo) api.current.clickRestore(g.win, letGo.shiftKey)
+      if (g.kind === 'armed-tile' && isOverTile(letGo, g.win)) api.current.clickRestore(g.win, letGo.shiftKey)
       if (g.kind === 'move') settleMove(g)
       if (g.kind === 'grab') {
         const a = api.current.airOf(g.win)
         if (!a) return
-        if (letGo) Object.assign(a.drive, driveReleaseState(a.drive, letGo.timeStamp))
-        commitGrab(g.win, letGo ? a.drive.v : 0)
+        Object.assign(a.drive, driveReleaseState(a.drive, letGo.timeStamp))
+        releaseToSpring(a.drive, driveCommit(a.drive.t, a.drive.v, DRIVE_DEFAULTS))
       }
     }
 
-    // Escape abandons the gesture without committing it — the oldest
+    // Escape abandons the gesture, as a cancelled touch does — the oldest
     // promise a drag makes anywhere, and the reason it is safe to start
-    // one to see what happens. A move snaps back to the offset React
-    // still believes in, so the abort writes the element and no state at
-    // all, and fits it to the desk, which may have changed under the hand;
-    // a scrub hands the sheet to the spring aimed at `home`.
+    // one to see what happens.
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== 'Escape' || e.defaultPrevented) return
       const g = gest.current
@@ -365,17 +381,7 @@ export function GenieGestures({ api, renderer }: { api: RefObject<GestureApi>; r
       // whatever lies under it: the lamp the press began on, the tile a
       // restore was aimed from, or the window the snap-back put there.
       swallowNextClick(start)
-      if (g.kind === 'move') {
-        g.el.style.setProperty('--dx', `${g.before.x}px`)
-        g.el.style.setProperty('--dy', `${g.before.y}px`)
-        const desk = api.current.desk()
-        if (desk) fitWindow(g.el, desk)
-        return
-      }
-      if (g.kind === 'grab') {
-        const a = api.current.airOf(g.win)
-        if (a) releaseToSpring(a.drive, g.home)
-      }
+      abandon(g)
     }
 
     // The swallow takes that pointer's clicks and double-clicks. It ends at

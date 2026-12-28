@@ -340,7 +340,7 @@ jobs:
       - run: npm ci
       - name: Install Playwright's Firefox and WebKit
         id: setup
-        run: npx --no -- playwright-core install --with-deps firefox webkit
+        uses: ./.github/actions/playwright-browsers
       - name: gate:other-browsers
         run: node instruments/ci/attempts.mjs -- npm run gate:other-browsers
       - name: gate:fault -- other-browsers typed-om-assumed

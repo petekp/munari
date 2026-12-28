@@ -359,9 +359,9 @@ function GravityNativeApp() {
           body.vx = hand.vx
           body.vy = hand.vy
         },
-        end() {
+        end(release) {
           press.current = null
-          releaseBody(body, Math.random())
+          releaseBody(body, hand, release, Math.random())
           state.wake()
         },
       })

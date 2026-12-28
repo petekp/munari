@@ -191,20 +191,11 @@ describe('SceneBoundary cold-load curtain reveal', () => {
     Object.defineProperty(document, 'fonts', { configurable: true, value: Object.assign([], { ready: Promise.resolve() }) })
     Reflect.set(globalThis, 'IS_REACT_ACT_ENVIRONMENT', true)
     vi.spyOn(console, 'error').mockImplementation(() => {})
-    vi.spyOn(window, 'matchMedia').mockReturnValue({
-      matches: true,
-      media: '(prefers-reduced-motion: reduce)',
-      onchange: null,
-      addListener: () => {},
-      removeListener: () => {},
-      addEventListener: () => {},
-      removeEventListener: () => {},
-      dispatchEvent: () => false,
-    })
 
     document.documentElement.dataset.opening = ''
     const cover = document.createElement('div')
     cover.id = 'site-opening'
+    cover.getAnimations = () => []
     const appRoot = document.createElement('div')
     appRoot.id = 'root'
     appRoot.setAttribute('inert', '')

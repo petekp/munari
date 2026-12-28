@@ -121,13 +121,18 @@ export interface PointerSample {
   t: number
 }
 
+/** A hand still for this long has stopped: it throws nothing, and moves off again
+ *  with none of its earlier speed. A 60 Hz screen reports a moving hand every 17 ms. */
+const STOPPED_MS = 50
+
+const hasStopped = (sample: PointerSample, now: number) => now - sample.t > STOPPED_MS
+
 export function trackPointer(sample: PointerSample, x: number, y: number, now: number): void {
   const dt = (now - sample.t) / 1000
-  if (dt > 0 && dt < 0.2) {
-    const vx = (x - sample.x) / dt
-    const vy = (y - sample.y) / dt
-    sample.vx = sample.vx * 0.7 + vx * 0.3
-    sample.vy = sample.vy * 0.7 + vy * 0.3
+  if (dt > 0) {
+    const kept = hasStopped(sample, now) ? 0 : 0.7
+    sample.vx = sample.vx * kept + ((x - sample.x) / dt) * (1 - kept)
+    sample.vy = sample.vy * kept + ((y - sample.y) / dt) * (1 - kept)
   }
   sample.x = x
   sample.y = y
@@ -138,11 +143,13 @@ function clampLaunchSpeed(value: number): number {
   return Math.max(-MAX_LAUNCH_SPEED, Math.min(MAX_LAUNCH_SPEED, value))
 }
 
-/** Lets a held body go: caps its throw and spins it by `roll`, a number in [0, 1). */
-export function releaseBody(body: GravityBody, roll: number): void {
+/** Lets a held body go and spins it by `roll`, a number in [0, 1). It keeps the hand's
+ *  capped speed, unless the hand had stopped or the browser cancelled the press (`release` is null). */
+export function releaseBody(body: GravityBody, hand: PointerSample, release: { timeStamp: number } | null, roll: number): void {
+  const isThrown = release !== null && !hasStopped(hand, release.timeStamp)
   body.held = false
-  body.vx = clampLaunchSpeed(body.vx)
-  body.vy = clampLaunchSpeed(body.vy)
+  body.vx = isThrown ? clampLaunchSpeed(hand.vx) : 0
+  body.vy = isThrown ? clampLaunchSpeed(hand.vy) : 0
   body.angularVelocity = (roll - 0.5) * SPAWN_TORQUE
 }
 

@@ -18,12 +18,12 @@ export function revealSite() {
   const root = document.documentElement
   const cover = document.getElementById('site-opening')
   if (!cover || !root.hasAttribute('data-opening') || root.dataset.opening === 'revealing') return
-  const finish = () => { cover.remove(); delete root.dataset.opening }
   document.getElementById('root')?.removeAttribute('inert')
-  if (matchMedia('(prefers-reduced-motion: reduce)').matches) { finish(); return }
-  cover.addEventListener('transitionend', finish, {once: true})
-  cover.addEventListener('transitioncancel', finish, {once: true})
   root.dataset.opening = 'revealing'
+  // A reveal before the first paint can start no fade: 6 of 29 loads of the
+  // home page with cached files (m5, 2026-12-27). Reduced motion never does.
+  const fade = cover.getAnimations().map((animation) => animation.finished)
+  void Promise.allSettled(fade).then(() => { cover.remove(); delete root.dataset.opening })
 }
 
 /**
