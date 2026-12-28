@@ -2,6 +2,7 @@
 // Glass must bend actual text and images. The mirror never owns native input;
 // live canvases are sampled after their frame, and the lamp excludes itself (#52).
 import * as THREE from 'three'
+import type {WebGPURenderer} from 'three/webgpu'
 import {uniform} from 'three/tsl'
 import {captureAvailable,createDomTextureSource,createVisualCopy,PARKED_HOST_ATTRIBUTE,type DomTextureSource} from '@petepetrash/munari/advanced'
 import {type LightFlyerStore,type LightFlyer} from './lightFlyer'
@@ -40,7 +41,7 @@ function copyViewport(page:HTMLElement,width:number,height:number){
   return visual
 }
 
-export function createLampBackdrop(page:HTMLElement,wake:()=>void,flyer:LightFlyerStore){
+export function createLampBackdrop(renderer:WebGPURenderer,page:HTMLElement,wake:()=>void,flyer:LightFlyerStore){
   const values:LampBackdropValues={
     page:textureSlot(),pageReady:uniform(0),
     viewport:uniform(new THREE.Vector2(1,1)),
@@ -59,6 +60,10 @@ export function createLampBackdrop(page:HTMLElement,wake:()=>void,flyer:LightFly
     const size=`${canvas.width}:${canvas.height}`
     if(allocations.get(texture)!==size){texture.dispose();allocations.set(texture,size)}
     texture.needsUpdate=true
+    // A WebGPU canvas reads back only in the frame that drew it, and three
+    // uploads a texture when a draw next samples it. With the bulb scrolled
+    // out of view that draw came frames later, and the copy was invalid.
+    renderer.initTexture(texture)
   }
   // The installed engine, not the raw trial probe: this backdrop works under
   // any engine that can make a source, and asking the platform directly would

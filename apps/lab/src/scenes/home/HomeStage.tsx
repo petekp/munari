@@ -1,31 +1,37 @@
 // Hero stage — the chosen demo, running live in its own frame.
-// homeStageLaw.ts sizes the stage and the frame: a demo laid out for a desktop
-// window is scaled down to the stage, and one with its own phone layout fills
-// a narrow stage at its width. The stage is never taller than the window, so
-// the whole demo fits on screen; a capped frame lays the demo out at the
-// shorter height instead of cropping it. The default `auto`
-// capture policy keeps HTML-in-canvas where the browser has it and captures
-// through snapDOM everywhere else; explicit `?capture=` overrides flow through
-// to the stage frame so the caption status matches it.
+// homeStageLaw.ts sizes the stage and the frame: a wide stage scales the demo
+// down from a desktop window, and a phone-sized one shows it at its real size.
+// The stage is never taller than the window, so the whole demo fits on screen; a
+// capped frame lays the demo out at the shorter height instead of cropping it.
+// The default `auto` capture policy keeps HTML-in-canvas where the browser has it
+// and captures through snapDOM everywhere else; explicit `?capture=` overrides
+// flow through to the stage frame so the caption status matches it.
 import { useLayoutEffect, useRef, useState, type Ref } from 'react'
 import { CaptureEngineStatus } from '../../components/CaptureEngineStatus'
 import { useFramePageReady } from '../../components/siteOpening'
 import type { Demo } from '../../components/sceneCatalog'
 import { sceneUrl } from '../../captureMode'
+import { PHONE } from '../../lib/phoneWindow'
+import { useMediaQuery } from '../../lib/useMediaQuery'
 import { homeStageFrame } from './homeStageLaw'
 
+/** The window's height with Safari's bar open. `innerHeight` grows from 714 to
+ *  754 px as a scroll folds the bar (iPhone 17, iOS 26.2, 2026-12-27), so a stage
+ *  sized from it would grow and push the page under the finger. */
+// oxlint-disable-next-line lab-scenes/no-window-size -- the stage is capped to the window's height, which is the page's, not a canvas's
+const unfoldedWindowHeight = () => document.documentElement.clientHeight
+
 export function HomeStage({ demo, ref }: { demo: Demo; ref?: Ref<HTMLElement> }) {
+  const isPhone = useMediaQuery(PHONE)
   const panelRef = useRef<HTMLDivElement>(null)
   const [width, setWidth] = useState(0)
-  // oxlint-disable-next-line lab-scenes/no-window-size -- the stage is capped to the window's height, which is the page's, not a canvas's
-  const [windowHeight, setWindowHeight] = useState(() => window.innerHeight)
+  const [windowHeight, setWindowHeight] = useState(unfoldedWindowHeight)
   const [loaded, setLoaded] = useState('')
   const frame = useRef<HTMLIFrameElement>(null)
   useFramePageReady(frame, () => setLoaded(demo.id))
 
   useLayoutEffect(() => {
-    // oxlint-disable-next-line lab-scenes/no-window-size -- the stage is capped to the window's height, which is the page's, not a canvas's
-    const measure = () => setWindowHeight(window.innerHeight)
+    const measure = () => setWindowHeight(unfoldedWindowHeight())
     window.addEventListener('resize', measure)
     return () => window.removeEventListener('resize', measure)
   }, [])
@@ -39,7 +45,7 @@ export function HomeStage({ demo, ref }: { demo: Demo; ref?: Ref<HTMLElement> })
     return () => observer.disconnect()
   }, [])
 
-  const { frameWidth, frameHeight, scale, stageHeight } = homeStageFrame(width, windowHeight, demo.phoneLayout === true)
+  const { frameWidth, frameHeight, scale, stageHeight } = homeStageFrame(width, windowHeight)
 
   return (
     <figure ref={ref} className="home-stage" aria-label={`${demo.title} demo`}>
@@ -61,7 +67,7 @@ export function HomeStage({ demo, ref }: { demo: Demo; ref?: Ref<HTMLElement> })
         )}
       </div>
       <figcaption className="home-stage-caption">
-        <p><b>{demo.title}.</b> {demo.instruction}</p>
+        <p><b>{demo.title}.</b> {(isPhone && demo.phoneInstruction) || demo.instruction}</p>
         <span className="home-stage-meta">
           <CaptureEngineStatus />
           <a className="m-touch-target" href={sceneUrl(demo.id)}>Open full page</a>

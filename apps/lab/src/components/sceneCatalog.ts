@@ -23,8 +23,6 @@ export interface Demo {
   instruction: string
   /** Replaces `instruction` on a phone, when the demo's phone layout leaves out something the other one names. */
   phoneInstruction?: string
-  /** The demo lays itself out for a phone-width window, so a narrow home stage frames it at the stage's own width. */
-  phoneLayout?: true
   /** `npm run thumbs` skips this demo, because left alone it shows nothing to capture. Its thumbnail is a frame picked by hand. */
   thumbnailByHand?: true
 }
@@ -39,7 +37,6 @@ export const DEMOS = [
     id: 'flight', title: 'Flight',
     headline: 'Drag and drop with weight',
     instruction: 'Live HTML cards. Drag one, or hold × to crumple it.',
-    phoneLayout: true,
   },
   {
     id: 'plume', title: 'Plume',
@@ -56,6 +53,7 @@ export const DEMOS = [
     id: 'marble-hand', title: 'Chrome hand',
     headline: 'A cursor that reflects the page',
     instruction: 'Move your pointer across the page. Change the background and watch the hand’s reflection.',
+    phoneInstruction: 'Drag across the page to move the hand. Change the background and watch the hand’s reflection.',
   },
   {
     id: 'knobs', title: 'Knobs',

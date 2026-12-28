@@ -1,38 +1,38 @@
 // gate:home-stage — every demo the home page advertises, framed on a phone.
 //
-// The home stage scales a desktop-composed demo down from a 720 px frame and
-// frames a demo with its own phone layout at the stage's width
-// (homeStageLaw.ts). Scaled from 720 px, Flight drew its two desktop columns
-// at half size on a 390 px phone, and its stacked layout never applied
-// (2026-12-16). At 390 and 360 px this gate chooses each demo in
-// sceneCatalog.ts and requires: a catalog flag that marks exactly the demos
-// this gate knows have a phone layout, the frame width that calls for, a
-// frame drawn edge to edge on the stage, a demo with a phone layout whose
-// visible elements all end inside its frame, a demo that reports ready, a
-// frame that is inert while it is still transparent and not once it shows, and
-// no page errors, each reported under the demo or load that raised it. The
-// home page clips sideways overflow (home.css), so the gate does not measure
-// it. Flight scrolls inside a fixed board, so its document never
-// widens when a column overflows; the gate reads element edges for that
-// reason.
+// On a phone the home stage shows each demo at its real size, three quarters of
+// the window tall (homeStageLaw.ts). Scaled from 720 px, as every demo but Flight
+// was, a 44 px button gave a finger 24 px on a 390 px phone (2026-12-27). Postcard,
+// Knobs and Chrome hand kept every swipe that started on them, so the page behind
+// them did not move. On two phones this gate chooses each demo in sceneCatalog.ts
+// and requires: a frame of the stage's width and the height picked for that
+// phone, drawn edge to edge, visible elements that end inside the frame, a page
+// that a swipe up on the demo scrolls, a demo that reports ready, a frame that
+// is inert while it is still transparent and not once it shows, and no page
+// errors, each reported under the demo or load that raised it. In a tablet's
+// window it requires that a demo laid out for a desktop is scaled to the stage.
+// The home page clips sideways overflow (home.css), so the gate does not measure
+// it. Flight scrolls inside a fixed board, so its document never widens when a
+// column overflows; the gate reads element edges for that reason, and leaves out
+// what a canvas holds, which shows only where the canvas draws it.
 //
-// Each fault must fail at both widths and nothing else.
-// HOME_STAGE_FAULT=phone-layout-scaled serves a stage that scales every demo
-// from 720 px, so Flight's frame is the wrong width.
+// Each fault must fail in every window it names, and nothing else.
+// HOME_STAGE_FAULT=phone-layout-scaled gives a phone the tablet's scaled stage.
 // HOME_STAGE_FAULT=phone-columns-off serves Flight without its stacked
 // columns, so Today runs off the right edge of a frame of the right width.
-// HOME_STAGE_FAULT=stage-unscaled serves a stage that never scales its frame,
-// so a desktop-composed demo draws wider than the stage.
+// HOME_STAGE_FAULT=page-held gives Postcard's scroller its containment back.
+// HOME_STAGE_FAULT=hand-keeps-swipes drops Chrome hand's rule for a page that scrolls.
+// HOME_STAGE_FAULT=stage-unscaled serves a stage that never scales its frame.
 // HOME_STAGE_FAULT=stage-origin-centered scales the frame about its center,
 // so it draws off the stage's left edge.
-// HOME_STAGE_FAULT=flight-phone-flag-off drops Flight's catalog flag.
 // HOME_STAGE_FAULT=hidden-frame-focusable drops the frame's inert, so a
 // loading demo's controls take Tab while the frame is transparent.
 // HOME_STAGE_SHOTS=<folder> saves one screenshot per demo and width.
 //
 // Ownership: homeStageLaw.ts sizes the frame; sourcePatches.mjs holds the faults.
 //
-// Limits: it measures layout, so a demo that fits but draws badly still passes.
+// Limits: it measures layout and scrolling, so a demo that fits but draws badly
+// still passes.
 
 import { mkdirSync } from 'node:fs'
 import path from 'node:path'
@@ -47,9 +47,9 @@ import { collectPageErrors } from '../pageErrors.mjs'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 const labRoot = path.resolve(here, '..', '..', 'apps', 'lab')
-// Flight's own CSS lays it out for a phone. The gate names it rather than
-// trusting the catalog flag it checks.
-const PHONE_LAYOUT_IDS = new Set(['flight'])
+// Flight scrolls its own board first, and Review notes turns its wheel, so a
+// swipe on them does not reach the page. The stage leaves the page a strip.
+const KEEPS_SWIPES = new Set(['flight', 'review-notes'])
 const fault = process.env.HOME_STAGE_FAULT || null
 if (fault && !faults[fault]) throw new Error(`HOME_STAGE_FAULT=${fault} names no fault; known: ${Object.keys(faults).join(', ')}`)
 const shots = process.env.HOME_STAGE_SHOTS ? path.resolve(process.env.HOME_STAGE_SHOTS) : null
@@ -60,14 +60,29 @@ if (!chromePath) {
   process.exit(process.env.STRICT_CAPABILITY === '1' ? 1 : 0)
 }
 
-// An iPhone 14 and a 360 px Android phone, the two widths the stage must fit.
+// Safari's page on an iPhone 14 and on a short 360 px phone, with the stage
+// height each one gets: three quarters of the window, and at least 460 px.
 const PHONES = [
-  { width: 390, height: 844, deviceScaleFactor: 1, isMobile: true, hasTouch: true },
-  { width: 360, height: 780, deviceScaleFactor: 1, isMobile: true, hasTouch: true },
+  { width: 390, height: 664, deviceScaleFactor: 1, isMobile: true, hasTouch: true, stageHeight: 498 },
+  { width: 360, height: 548, deviceScaleFactor: 1, isMobile: true, hasTouch: true, stageHeight: 460 },
 ]
-// The width a phone-sized stage scales a desktop-composed demo from (homeStageLaw.ts).
-const PHONE_FRAME_WIDTH = 720
+const TABLET = { width: 820, height: 1180, deviceScaleFactor: 1, isMobile: true, hasTouch: true }
 const DEMO_READY_MS = 30_000
+
+// Three 120 px swipes up near the foot of the demo. The first may go to a demo
+// that scrolls a little itself. The page has moved once it is 60 px on.
+async function pageFollowsSwipes(page, phone) {
+  const before = await page.$eval('.home-page', (element) => element.scrollTop)
+  const from = { x: phone.width / 2, y: phone.stageHeight * 0.9 }
+  for (let swipe = 0; swipe < 3; swipe++) {
+    await page.touchscreen.touchStart(from.x, from.y)
+    for (let step = 1; step <= 10; step++) await page.touchscreen.touchMove(from.x, from.y - 12 * step)
+    await page.touchscreen.touchEnd()
+  }
+  return page
+    .waitForFunction((past) => document.querySelector('.home-page').scrollTop > past, { timeout: 10_000 }, before + 60)
+    .then(() => true, () => false)
+}
 
 let browser
 let server
@@ -91,14 +106,16 @@ try {
   const { DEMOS } = await server.ssrLoadModule('/src/components/sceneCatalog.ts')
   const origin = `http://localhost:${server.httpServer.address().port}`
 
-  for (const phone of PHONES) {
+  for (const phone of [...PHONES, TABLET]) {
+    const isTablet = phone === TABLET
     const page = await browser.newPage()
     const errors = collectPageErrors(page)
     await page.setViewport(phone)
     await page.goto(`${origin}/?scene=home`, { waitUntil: 'load' })
     await page.waitForSelector('.home-index button')
     for (const error of errors.splice(0)) problems.push(`home at ${phone.width} px: ${error}`)
-    for (const demo of DEMOS) {
+    // One demo shows how a tablet's stage scales them all.
+    for (const demo of isTablet ? DEMOS.slice(0, 1) : DEMOS) {
       const where = `${demo.id} at ${phone.width} px`
       // React commits the click's update in a microtask, so the read waits
       // one; a frame cannot report ready before its document loads.
@@ -128,7 +145,7 @@ try {
         if (!panel || !view || !body) return null
         const drawn = [...body.querySelectorAll('*')].filter((element) => {
           const box = element.getBoundingClientRect()
-          return box.width > 0 && box.height > 0 && view.getComputedStyle(element).visibility !== 'hidden' && !element.closest('.sr-only')
+          return box.width > 0 && box.height > 0 && view.getComputedStyle(element).visibility !== 'hidden' && !element.closest('.sr-only, canvas *')
         })
         const rightmost = drawn.reduce((best, element) => (!best || element.getBoundingClientRect().right > best.getBoundingClientRect().right ? element : best), null)
         const widest = rightmost && {
@@ -140,6 +157,7 @@ try {
         return {
           panelWidth: panel.clientWidth,
           frameWidth: frame.offsetWidth,
+          frameHeight: frame.offsetHeight,
           leftGap: Math.round(frameBox.left - panelBox.left),
           rightGap: Math.round(panelBox.right - frameBox.right),
           drawnWidth: frameBox.width,
@@ -152,20 +170,20 @@ try {
         for (const error of errors.splice(0)) problems.push(`${where}: ${error}`)
         continue
       }
-      const expectedWidth = PHONE_LAYOUT_IDS.has(demo.id) ? measured.panelWidth : PHONE_FRAME_WIDTH
-      if (Boolean(demo.phoneLayout) !== PHONE_LAYOUT_IDS.has(demo.id)) {
-        problems.push(`${where}: the catalog ${demo.phoneLayout ? 'marks' : 'does not mark'} it as laid out for a phone`)
-      } else if (measured.frameWidth !== expectedWidth) {
-        problems.push(`${where}: the frame is ${measured.frameWidth} px wide, not ${expectedWidth}${demo.phoneLayout ? ', the stage width its phone layout needs' : ''}`)
+      const picked = isTablet
+        ? measured.frameWidth > measured.panelWidth
+        : measured.frameWidth === measured.panelWidth && measured.frameHeight === phone.stageHeight
+      if (!picked) {
+        problems.push(`${where}: the frame is ${measured.frameWidth}×${measured.frameHeight} px, not ${isTablet ? `wider than the ${measured.panelWidth} px stage` : `the ${measured.panelWidth}×${phone.stageHeight} px of a phone`}`)
       }
       if (Math.abs(measured.drawnWidth - measured.panelWidth) > 1) {
         problems.push(`${where}: the frame draws ${Math.round(measured.drawnWidth)} px wide on a ${measured.panelWidth} px stage`)
       } else if (Math.abs(measured.leftGap) > 1 || Math.abs(measured.rightGap) > 1) {
         problems.push(`${where}: the frame draws ${measured.leftGap} px in from the stage's left and ${measured.rightGap} px from its right`)
       }
-      if (demo.phoneLayout && !measured.widest) problems.push(`${where}: the demo drew no elements, so its phone layout was not checked`)
-      else if (demo.phoneLayout && measured.widest.right > measured.innerWidth + 1) {
-        problems.push(`${where}: ${measured.widest.name} ends at ${measured.widest.right} px in a ${measured.innerWidth} px frame, so the phone layout does not fit`)
+      if (!measured.widest) problems.push(`${where}: the demo drew no elements, so its layout was not checked`)
+      else if (measured.widest.right > measured.innerWidth + 1) {
+        problems.push(`${where}: ${measured.widest.name} ends at ${measured.widest.right} px in a ${measured.innerWidth} px frame, so its layout does not fit`)
       }
       for (const error of errors.splice(0)) problems.push(`${where}: ${error}`)
       if (shots) {
@@ -173,6 +191,8 @@ try {
         await new Promise((resolve) => setTimeout(resolve, 300))
         await page.screenshot({ path: path.join(shots, `${demo.id}-${phone.width}.png`) })
       }
+      if (!isTablet && !KEEPS_SWIPES.has(demo.id) && !(await pageFollowsSwipes(page, phone))) problems.push(`${where}: three swipes up on the demo did not scroll the page`)
+      for (const error of errors.splice(0)) problems.push(`${where}: ${error}`)
     }
     await page.close()
   }
@@ -185,9 +205,9 @@ try {
 if (fault) {
   const caught = problems.filter((problem) => faults[fault].fails.test(problem))
   const unexpected = problems.filter((problem) => !caught.includes(problem))
-  const missed = PHONES.filter((phone) => !caught.some((problem) => problem.includes(` at ${phone.width} px: `))).map((phone) => phone.width)
+  const missed = faults[fault].widths.filter((width) => !caught.some((problem) => problem.includes(` at ${width} px: `)))
   if (missed.length || unexpected.length) {
-    console.error(`home-stage gate FAILED: the ${fault} fault must fail with its declared failure at every width and nothing else; caught: ${caught.length}; missed at: ${missed.join(', ') || 'none'} px; other problems: ${unexpected.join(' | ') || 'none'}`)
+    console.error(`home-stage gate FAILED: the ${fault} fault must fail with its declared failure at each of its widths and nothing else; caught: ${caught.length}; missed at: ${missed.join(', ') || 'none'} px; other problems: ${unexpected.join(' | ') || 'none'}`)
     process.exit(1)
   }
   console.log(`home-stage gate PASSED — the ${fault} fault failed its check (${caught.length})`)
@@ -198,4 +218,4 @@ if (problems.length) {
   for (const problem of problems) console.error(`  - ${problem}`)
   process.exit(1)
 }
-console.log('home-stage gate PASSED — every demo framed at 390 and 360 px')
+console.log('home-stage gate PASSED — every demo at its real size at 390 and 360 px, and scaled at 820 px')
