@@ -75,7 +75,7 @@ export const sourcePatches = [
   {
     probe: 'lab-interactions',
     file: 'packages/react/src/primitives/surface/surfaceTouchAction.ts',
-    edits: [{ marker: '      if (disposed || allowed === TOUCH_AUTO) return\n', replacement: '      if (disposed) return\n      allowed = 0\n', when: when('surface-touch-blocks-scroll') }],
+    edits: [{ marker: '      if (allowed !== TOUCH_AUTO) shared.presses.set(pointerId, { allowed,', replacement: '      shared.presses.set(pointerId, { allowed: 0,', when: when('surface-touch-blocks-scroll') }],
   },
   {
     probe: 'lab-interactions',

@@ -34,12 +34,18 @@
 // Surface. A touch that begins while the page is still flinging reaches
 // script uncancellable, and the browser keeps that whole gesture.
 //
+// A finger held on drawn content also makes Safari select text. The canvas has
+// none, so Safari took the text of the whole card behind it: a 1.1 s hold on a
+// lifted Postcard selected 119 letters and opened the magnifier. With
+// `user-select: none` on the canvas from the press on, it selected nothing. A
+// cancelled `selectstart` did not help (iOS 26.2 Simulator, 27 Dec 2026).
+//
 // Ownership: SurfaceMesh and the /gpu pointer gate record each relayed touch
 // press and its release, and each binding's gate says when touches land on the
 // page. This module owns the listeners, shared by every Surface on one
 // canvas, and the law lives in touchAction.ts beside it.
 
-import type { LandingRect } from '@munari/core'
+import { captureEngine, type LandingRect } from '@munari/core'
 import { watchContentTouchLimits } from './contentTouchLimits'
 import { TOUCH_AUTO, touchAllowanceOf, touchMoveAllowed } from './touchAction'
 
@@ -82,6 +88,8 @@ interface TouchArbiter {
   readonly touchScreen: MediaQueryList
   readonly presses: Map<number, TouchPress>
   readonly holders: Set<TouchHolder>
+  /** Keeps the canvas unselectable from a finger's press to its release. */
+  readonly holdText: (pointerId: number, isDown: boolean) => void
   gates: number
   /** Decides now whether this canvas's touches need the listener, and where. */
   readonly check: () => void
@@ -105,6 +113,9 @@ const meet = (a: LandingRect, b: LandingRect) =>
 
 const arbiters = new WeakMap<HTMLCanvasElement, TouchArbiter>()
 
+// Safari reads only the prefixed name, and Chrome treats it as `user-select`.
+const USER_SELECT = '-webkit-user-select'
+
 function createArbiter(canvas: HTMLCanvasElement): TouchArbiter {
   const presses = new Map<number, TouchPress>()
   // The fingers of the gesture: each that pressed content, and each that landed while one was down.
@@ -116,6 +127,18 @@ function createArbiter(canvas: HTMLCanvasElement): TouchArbiter {
   let isNeededOnPage = false
   let following: AbortController | null = null
   let checkFrame = 0
+
+  const holdingText = new Set<number>()
+  let ownUserSelect = ''
+  const holdText = (pointerId: number, isDown: boolean) => {
+    // Content drawn by HTML-in-canvas lies inside the canvas and would inherit this.
+    if (isDown && captureEngine().native) return
+    const { style } = canvas
+    if (holdingText.size === 0) ownUserSelect = style.getPropertyValue(USER_SELECT)
+    if (isDown) holdingText.add(pointerId)
+    else if (!holdingText.delete(pointerId)) return
+    style.setProperty(USER_SELECT, holdingText.size > 0 ? 'none' : ownUserSelect)
+  }
 
   const forget = () => {
     cancelling = false
@@ -207,6 +230,7 @@ function createArbiter(canvas: HTMLCanvasElement): TouchArbiter {
     touchScreen: matchMedia('(any-pointer: coarse)'),
     presses,
     holders: new Set(),
+    holdText,
     gates: 0,
     check() {
       cancelAnimationFrame(checkFrame)
@@ -309,12 +333,14 @@ export function holdSurfaceTouch(canvas: HTMLCanvasElement, target: SurfaceTouch
   return {
     press(pointerId, allowed, x, y) {
       limits.doubt()
-      if (disposed || allowed === TOUCH_AUTO) return
+      if (disposed) return
       mine.add(pointerId)
-      shared.presses.set(pointerId, { allowed, x, y, touch: null })
+      shared.holdText(pointerId, true)
+      if (allowed !== TOUCH_AUTO) shared.presses.set(pointerId, { allowed, x, y, touch: null })
     },
     release(pointerId) {
       if (!mine.delete(pointerId)) return
+      shared.holdText(pointerId, false)
       shared.presses.delete(pointerId)
     },
     drew() {
@@ -323,7 +349,10 @@ export function holdSurfaceTouch(canvas: HTMLCanvasElement, target: SurfaceTouch
     dispose() {
       if (disposed) return
       disposed = true
-      for (const pointerId of mine) shared.presses.delete(pointerId)
+      for (const pointerId of mine) {
+        shared.holdText(pointerId, false)
+        shared.presses.delete(pointerId)
+      }
       mine.clear()
       limits.restricts(null, false)
       shared.holders.delete(holder)

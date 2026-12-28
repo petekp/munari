@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 
+import { captureEngine, setCaptureEngine } from '@munari/core'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { TOUCH_AUTO, touchAllowanceOf } from './touchAction'
 import { hearPageTouches, holdSurfaceTouch, pressWithTouchAllowance } from './surfaceTouchAction'
@@ -21,6 +22,7 @@ function frame() {
 }
 
 afterEach(() => {
+  setCaptureEngine(null)
   touchScreen.matches = true
   document.body.replaceChildren()
 })
@@ -243,6 +245,26 @@ describe('Surface touch arbiter', () => {
     const third = holdRestricting(canvas)
     expect(move(canvas, 100, 180)).toBe(false)
     third.dispose()
+  })
+
+  it.each([
+    { native: false, whilePressed: 'none' },
+    { native: true, whilePressed: 'text' },
+  ])('sets the canvas to $whilePressed selection while a finger presses content, with native capture $native', ({ native, whilePressed }) => {
+    setCaptureEngine({ ...captureEngine(), native })
+    const canvas = document.createElement('canvas')
+    const written = new Map([['-webkit-user-select', 'text']])
+    Object.defineProperty(canvas, 'style', { value: {
+      getPropertyValue: (name: string) => written.get(name) ?? '',
+      setProperty: (name: string, value: string) => written.set(name, value),
+    } })
+    const hold = holdRestricting(canvas)
+    hold.press(1, TOUCH_AUTO, 100, 100)
+    hold.press(2, allowanceOf('none'), 150, 100)
+    hold.release(1)
+    expect(written.get('-webkit-user-select')).toBe(whilePressed)
+    hold.dispose()
+    expect(written.get('-webkit-user-select')).toBe('text')
   })
 
   it('forgets a disposed Surface’s presses', () => {

@@ -4,7 +4,7 @@
   "dynamicDriver": { "loaded": 101700, "deferred": 157800 },
   "dynamicVideo": { "loaded": 101700, "deferred": 157800 },
   "elementCapture": { "loaded": 102400, "deferred": 10300 },
-  "elementSurface": { "loaded": 98800, "deferred": 161300 },
+  "elementSurface": { "loaded": 98800, "deferred": 162300 },
   "encodedOutput": { "loaded": 131000, "deferred": 0 },
   "gpuSurface": { "loaded": 90700, "deferred": 165400 },
   "lazyCanvas": { "loaded": 212500, "deferred": 441300 },
