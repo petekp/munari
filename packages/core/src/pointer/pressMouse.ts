@@ -10,19 +10,40 @@
 
 import type { RelayedPress } from './pointerMirror'
 import { clickFocusingLabel, focusPressed } from './pressDefaults'
-import { tellPressText } from './pressText'
+import { isSlider, pressText, tellPressSlider } from './pressCode'
 import { relay } from './relay'
 import { openSelectPicker } from './selectPicker'
 
 type PressInit = PointerEventInit & MouseEventInit
 type HitTest = (root: Element, x: number, y: number) => Element | null
 
+/**
+ * Relays a `mousedown`. False when a handler prevented it. Safari starts its own
+ * drag for an untrusted one on a slider, and the slider then takes the real mouse
+ * until the release. So this cancels the default action after the last listener.
+ */
+function relayDown(target: Element, event: MouseEvent) {
+  if (!isSlider(target)) return relay(target, event)
+  let isCancelledHere = false
+  const cancel = () => {
+    if (event.defaultPrevented) return
+    isCancelledHere = true
+    event.preventDefault()
+  }
+  window.addEventListener('mousedown', cancel)
+  const isKept = relay(target, event)
+  window.removeEventListener('mousedown', cancel)
+  return isKept || isCancelledHere
+}
+
 export function relayMousedown(root: HTMLElement, press: RelayedPress, init: PressInit, deepestElementAt: HitTest) {
-  press.mousedownPrevented = !relay(press.target, new MouseEvent('mousedown', { ...init, detail: press.count }))
+  press.mousedownPrevented = !relayDown(press.target, new MouseEvent('mousedown', { ...init, detail: press.count }))
   if (press.mousedownPrevented) return
   focusPressed(press.target)
   if (press.button !== 0) return
-  tellPressText('down', press, init, { root, focused: document.activeElement, relay, deepestElementAt })
+  pressText.tell('down', press, init, { root, focused: document.activeElement, relay, deepestElementAt })
+  // A finger moved the slider at contact.
+  if (!press.touch) tellPressSlider('down', press, init, relay)
   openPressedSelect(press, init)
 }
 
@@ -32,6 +53,22 @@ function openPressedSelect(press: RelayedPress, init: PressInit) {
   const opens = press.enabledSelect && select?.matches(':disabled') === false
   if (!select || !press.place || !opens) return
   openSelectPicker(select, { x: init.clientX ?? 0, y: init.clientY ?? 0 }, press.place)
+}
+
+/**
+ * The mouse events a real pointer sends around a release. A mouse ends the
+ * press it began. A touch sends both once it lifts, only for a tap. One that
+ * landed during a scroll leaves them to `relayTap`. A prevented `pointerdown`
+ * sends neither. A slider's `change` follows a mouse's `mouseup`, and comes before
+ * a finger's `mousedown`.
+ */
+export function relayMouseRelease(root: HTMLElement, press: RelayedPress | null, target: Element, init: PressInit, tapped: boolean, deepestElementAt: HitTest) {
+  if (press?.touch) tellPressSlider('end', press)
+  const sendsMouse = !press?.pointerPrevented && (!press?.touch || tapped)
+  if (!sendsMouse) return
+  if (press?.touch) relayMousedown(root, press, init, deepestElementAt)
+  relay(target, new MouseEvent('mouseup', { ...init, detail: press?.count }))
+  tellPressSlider('end', press)
 }
 
 /** The `click` that ends a press, and the `dblclick` that ends the second in a row. */
@@ -50,5 +87,5 @@ export function relayTap(root: HTMLElement, press: RelayedPress, target: Element
     relay(target, new MouseEvent('mouseup', { ...init, detail: press.count }))
   }
   relayClick(press, target, init)
-  tellPressText('end', press)
+  pressText.tell('end', press)
 }

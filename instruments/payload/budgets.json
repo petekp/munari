@@ -1,13 +1,13 @@
 {
   "advancedKernel": { "loaded": 7600, "deferred": 1600 },
   "bakedEnvironment": { "loaded": 300500, "deferred": 0 },
-  "dynamicDriver": { "loaded": 101700, "deferred": 155000 },
-  "dynamicVideo": { "loaded": 101700, "deferred": 155000 },
+  "dynamicDriver": { "loaded": 101700, "deferred": 156800 },
+  "dynamicVideo": { "loaded": 101700, "deferred": 156800 },
   "elementCapture": { "loaded": 102400, "deferred": 10300 },
-  "elementSurface": { "loaded": 98800, "deferred": 160100 },
+  "elementSurface": { "loaded": 98800, "deferred": 161300 },
   "encodedOutput": { "loaded": 131000, "deferred": 0 },
-  "gpuSurface": { "loaded": 90700, "deferred": 162700 },
-  "lazyCanvas": { "loaded": 211500, "deferred": 438500 },
+  "gpuSurface": { "loaded": 90700, "deferred": 164400 },
+  "lazyCanvas": { "loaded": 212500, "deferred": 440200 },
   "snapdomDefault": { "loaded": 144000, "deferred": 21000 },
-  "surface": { "loaded": 584900, "deferred": 57700 }
+  "surface": { "loaded": 585300, "deferred": 58700 }
 }

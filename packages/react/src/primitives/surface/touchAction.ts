@@ -81,6 +81,13 @@ function touchActionApplies(element: Element, display: string): boolean {
   return display !== 'inline' || REPLACED_ELEMENTS.has(element.tagName)
 }
 
+const isVertical = ({ writingMode }: CSSStyleDeclaration) => /^(vertical|sideways)/.test(writingMode)
+
+/** Whether a finger can drag `element` as a slider. Its computed `touch-action` says nothing of it. */
+export function isDraggedSlider(element: Element): boolean {
+  return element instanceof HTMLInputElement && element.type === 'range' && !element.matches(':disabled')
+}
+
 /**
  * Whether `element` itself forbids a pan or a pinch. `touch-action` does not
  * inherit, so content restricts touch only if one of its elements does.
@@ -97,6 +104,8 @@ export function touchAllowanceOf(root: Element, target: Element): number {
   for (let element: Element | null = target; element; element = element === root ? null : element.parentElement) {
     const style = getComputedStyle(element)
     if (touchActionApplies(element, style.display)) allowed &= parseTouchAction(style.touchAction)
+    // The browser itself gives a slider the drag along it.
+    if (isDraggedSlider(element)) allowed &= (isVertical(style) ? PAN_X : PAN_Y) | TOUCH_PINCH_ZOOM
   }
   return allowed
 }

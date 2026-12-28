@@ -26,10 +26,11 @@ afterEach(() => {
 })
 
 function presenterOn(canvas: HTMLCanvasElement, content: HTMLElement) {
-  const state = { hears: true, top: 0 }
+  const state = { hears: true, isRelayed: true, top: 0 }
   document.body.append(content)
   const hold = holdSurfaceTouch(canvas, {
     content: () => (state.hears ? content : null),
+    isRelayed: () => state.isRelayed,
     cover: () => ({ left: 0, top: state.top, right: 100, bottom: state.top + 100 }),
   })
   frame()
@@ -281,6 +282,7 @@ describe('when a canvas listens for touches', () => {
     const state = { control: true }
     const hold = holdSurfaceTouch(canvas, {
       content: () => null,
+      isRelayed: () => false,
       control: () => (state.control ? finger : null),
       cover: () => ({ left: 0, top: 0, right: 100, bottom: 100 }),
     })
@@ -299,6 +301,27 @@ describe('when a canvas listens for touches', () => {
     frame()
     expect(drags(canvas)).toBe(false)
     hold.dispose()
+  })
+
+  it('listens for a slider only while its touches are relayed, and for a declared touch-action on every route', () => {
+    const content = document.createElement('div')
+    const slider = document.createElement('input')
+    slider.type = 'range'
+    content.append(slider)
+    const { hold, state, drags } = presenterOn(canvasOf(200), content)
+    expect(drags()).toBe(true)
+    state.isRelayed = false
+    hold.drew()
+    frame()
+    expect(drags()).toBe(false)
+    hold.dispose()
+
+    const declared = presenterOn(canvasOf(200), restricting())
+    declared.state.isRelayed = false
+    declared.hold.drew()
+    frame()
+    expect(declared.drags()).toBe(true)
+    declared.hold.dispose()
   })
 
   it('listens only on a device with a touch screen', () => {

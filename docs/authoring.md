@@ -139,7 +139,7 @@ draws its own pointer, set `cursor: none` on the root and its descendants.
 
 ## `touch-action` belongs only on the parts people drag
 
-A touch on content the scene draws keeps the `touch-action` the content declares, as on the page. While content that blocks scrolling or pinching with `touch-action` is on screen in your scene, every touch on the page waits for the page's script before it scrolls, so set such a value only on the parts people drag. `auto` and `manipulation` block neither.
+A touch on content the scene draws keeps the `touch-action` the content declares, as on the page. While content that blocks scrolling or pinching with `touch-action` is on screen in your scene, every touch on the page waits for the page's script before it scrolls, so set such a value only on the parts people drag. `auto` and `manipulation` block neither. An `<input type="range">` counts as such a part while Munari sends its presses itself, such as while its card is bent, drawn with snapDOM, or has `pointerRoute="relay"` ([slider.md](decisions/slider.md#touch)).
 
 Content in a shadow root or an iframe is not checked ([decisions.md #131](decisions/press.md#131)).
 

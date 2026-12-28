@@ -31,6 +31,7 @@ Never reuse a number. Keep measured limits with their evidence.
 | Lost releases | [decisions/lost-release.md](decisions/lost-release.md) |
 | Presses and touches | [decisions/press.md](decisions/press.md) |
 | Presses on a select | [decisions/select.md](decisions/select.md) |
+| Presses on a slider | [decisions/slider.md](decisions/slider.md) |
 | Renderer and materials | [decisions/renderer.md](decisions/renderer.md) |
 | The `/gpu` runtime | [decisions/gpu.md](decisions/gpu.md) |
 | Queued GPU work | [decisions/gpu-pacing.md](decisions/gpu-pacing.md) |
@@ -61,7 +62,7 @@ Never reuse a number. Keep measured limits with their evidence.
 | <a id="15"></a>[#15](decisions/density.md#15) | The backing store is cut exact at rest and floats inside a density band while its box keeps moving |
 | <a id="16"></a>#16 | Retired with the passage scene |
 | <a id="17"></a>#17 | Retired with the passage scene |
-| <a id="18"></a>#18 | Retired with the passage scene. #5 and #14 keep its lessons |
+| <a id="18"></a>#18 | Retired: its lessons are in #5 and #14 |
 | <a id="19"></a>#19 | Retired with the passage scene |
 | <a id="20"></a>#20 | Retired: merged into [#22](decisions/density.md#22) |
 | <a id="21"></a>[#21](decisions/density.md#21) | The kernel owns the density laws, and no store exceeds the texture limit |
@@ -83,7 +84,7 @@ Never reuse a number. Keep measured limits with their evidence.
 | <a id="37"></a>[#37](decisions/project.md#37) | A kernel law needs a caller, and a declared part needs a presenter |
 | <a id="38"></a>[#38](decisions/project.md#38) | Agent tooling uses the existing owners and states its limits |
 | <a id="39"></a>[#39](decisions/input.md#39) | One law picks the pointer route, and one pose feeds both routes |
-| <a id="40"></a>#40 | Retired: replaced by the Surface API in #43; its wait warning is in #42 |
+| <a id="40"></a>#40 | Retired: replaced by #43; its wait warning is in #42 |
 | <a id="41"></a>#41 | Retired: merged into [#43](decisions/surface.md#43); its postcard budgets live in `instruments/api-all-demos/README.md` |
 | <a id="42"></a>[#42](decisions/surface.md#42) | Placement, renderer loss and routing follow the actual canvas and source |
 | <a id="43"></a>[#43](decisions/surface.md#43) | Surface is one live HTML component with explicit parts |
@@ -92,7 +93,7 @@ Never reuse a number. Keep measured limits with their evidence.
 | <a id="46"></a>#46 | Retired: removed |
 | <a id="47"></a>#47 | Retired: merged into [#43](decisions/surface.md#43) |
 | <a id="48"></a>[#48](decisions/capture.md#48) | Resize invalidation, lit sampling and release velocity |
-| <a id="49"></a>#49 | Retired: removed; `AGENTS.md` and `docs/README.md` state its rule |
+| <a id="49"></a>#49 | Retired: `AGENTS.md` and `docs/README.md` state its rule |
 | <a id="50"></a>[#50](decisions/lab.md#50) | One light shades native type, controls and the postcard |
 | <a id="51"></a>[#51](decisions/lab.md#51) | Paper geometry supplies appearance, input and shadow |
 | <a id="52"></a>[#52](decisions/lab.md#52) | The lamp refracts the page through a hollow glass shell |
@@ -102,7 +103,7 @@ Never reuse a number. Keep measured limits with their evidence.
 | <a id="56"></a>[#56](decisions/lab.md#56) | The headline demonstrates HTML, 3D and shaders |
 | <a id="57"></a>[#57](decisions/lab.md#57) | The Light demo reveals together and falls back to native after four visible seconds |
 | <a id="58"></a>#58 | Retired: merged into [#57](decisions/lab.md#57) |
-| <a id="59"></a>#59 | Retired: demos no longer render inside the site document (#75) |
+| <a id="59"></a>#59 | Retired: replaced by #75 |
 | <a id="60"></a>[#60](decisions/capture-pacing.md#60) | Capture is an engine, and the binding never asks which one |
 | <a id="61"></a>[#61](decisions/handoff.md#61) | A handoff works without `moveBefore`, and a copy cannot act on the page |
 | <a id="62"></a>[#62](decisions/capture-pacing.md#62) | snapDOM pays for fonts once and paces a live source by a period |

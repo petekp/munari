@@ -11,8 +11,8 @@
 // module owns when the relay swaps them and what it dispatches;
 // forwardEvents.ts decides which element the pointer is on.
 
-import { type ForwardPointerSample, type PointerMirror, clearSeededActive, mirrorOf } from './pointerMirror'
-import { tellPressText } from './pressText'
+import { type ForwardPointerSample, type PointerMirror, type RelayedPress, clearSeededActive, mirrorOf } from './pointerMirror'
+import { pressText, tellPressSlider } from './pressCode'
 import { relay } from './relay'
 import { noteRelayedHover } from './relayedHover'
 import { catchPressOn } from './selectPicker'
@@ -52,18 +52,27 @@ export function pointerInit(
 export const clearActive = (root: HTMLElement, mirror: PointerMirror) => {
   clearSeededActive(root)
   swapChainAttr(root, mirror.active?.target ?? null, null, ACTIVE_ATTR)
-  tellPressText('end', mirror.active)
+  pressText.tell('end', mirror.active)
+  tellPressSlider('end', mirror.active)
   mirror.active = null
 }
 
-/** One pointer event and its mouse compatibility twin, pointer first. */
+/** One pointer event and its mouse compatibility twin, pointer first. False when a handler prevented the mouse event. */
 export function relayPair(
   target: Element,
   kind: 'out' | 'leave' | 'over' | 'enter' | 'move' | 'down' | 'up',
   init: PointerEventInit & MouseEventInit,
 ) {
   relay(target, new PointerEvent(`pointer${kind}`, init))
-  relay(target, new MouseEvent(`mouse${kind}`, init))
+  return relay(target, new MouseEvent(`mouse${kind}`, init))
+}
+
+/** A move to `target`, and what it does to the text or the slider that `press` holds. */
+export function relayMoveOf(press: RelayedPress | null, target: Element, init: PointerEventInit & MouseEventInit) {
+  const isPrevented = !relayPair(target, 'move', init)
+  pressText.tell('move', press, init)
+  const isKeptFromSlider = isPrevented && !press?.touch && target === press?.target
+  if (!isKeptFromSlider) tellPressSlider('move', press, init)
 }
 
 /**
@@ -152,8 +161,7 @@ export function updateHover(
 /** A move over `target`: the boundaries it crossed, then the move itself. */
 export function relayMove(root: HTMLElement, target: Element, mirror: PointerMirror, init: PointerEventInit & MouseEventInit) {
   updateHover(root, target, init)
-  relayPair(target, 'move', init)
-  tellPressText('move', mirror.active, init)
+  relayMoveOf(mirror.active, target, init)
   catchPressOn(target, mirror)
 }
 

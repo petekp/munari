@@ -65,6 +65,8 @@ export interface SurfaceTouchTarget {
    * be lifted over the canvas.
    */
   control?(): 'canvas' | 'page' | null
+  /** Whether a touch on that content now reaches it through the relay, not from the browser. */
+  isRelayed(): boolean
   /** The canvas area its last drawn frame covers, in CSS pixels of a canvas `width` by `height`, or null for none. */
   cover(width: number, height: number): LandingRect | null
 }
@@ -295,7 +297,7 @@ export function holdSurfaceTouch(canvas: HTMLCanvasElement, target: SurfaceTouch
   const shared = arbiterOf(canvas)
   const limits = watchContentTouchLimits(shared.checkSoon)
   const holder: TouchHolder = {
-    restricts: (hearing) => limits.restricts(hearing ? target.content() : null),
+    restricts: (hearing) => limits.restricts(hearing ? target.content() : null, target.isRelayed()),
     control: () => target.control?.(),
     cover: target.cover,
   }
@@ -323,7 +325,7 @@ export function holdSurfaceTouch(canvas: HTMLCanvasElement, target: SurfaceTouch
       disposed = true
       for (const pointerId of mine) shared.presses.delete(pointerId)
       mine.clear()
-      limits.restricts(null)
+      limits.restricts(null, false)
       shared.holders.delete(holder)
       if (shared.holders.size > 0) return shared.checkSoon()
       shared.touchScreen.removeEventListener('change', shared.checkSoon)

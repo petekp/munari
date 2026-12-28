@@ -34,7 +34,7 @@ export const sourcePatches = [{
   }],
 }, {
   probe: 'api-regressions',
-  file: 'packages/core/src/pointer/pressText.ts',
+  file: 'packages/core/src/pointer/pressCode.ts',
   edits: [{
     marker: '  if (!press) return\n',
     replacement: '  if (press) return\n',

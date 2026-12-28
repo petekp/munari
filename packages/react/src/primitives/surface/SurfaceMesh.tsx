@@ -80,10 +80,7 @@ import {
   restoreAuthoredWrites,
   type AuthoredWrites,
 } from './surfaceWrites'
-import {
-  paintFillsStore,
-  pageBoxOf,
-} from './surfaceSourceRuntime'
+import { paintFillsStore, pageBoxOf } from './surfaceSourceRuntime'
 import { MeshEdgeLight } from './edgeLightLoader'
 import { edgeLightOf, finishOf, readRuntimeFacts } from './surfacePartFacts'
 import { createMatchDomResult, placeOnDom } from './matchDom'
@@ -171,7 +168,7 @@ export function SurfacePresenter({
   const materialRef = useRef<MeshBasicNodeMaterial>(null)
   const pressedRef = useRef<ForwardPointerSample | null>(null)
   const content = () => (store.canvasHearsPointer() ? (runtime?.element ?? null) : null)
-  const touchRef = useSurfaceTouchHold({ canvas: gl.domElement, meshRef, pointerEvents, content, get })
+  const touchRef = useSurfaceTouchHold({ meshRef, pointerEvents, content, route: () => routeCtl.route() })
   const capture = useSurfacePointerCapture(meshRef, pressedRef, authoredRaycast)
   const endPress = useCallback(() => {
     const pressed = pressedRef.current

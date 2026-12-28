@@ -17,7 +17,7 @@ A relayed touch or pen press reads the content's allowance: the intersection of 
 Such a listener makes the browser ask script before every scroll it covers, wherever on the page the finger is. On an idle page that cost Safari nothing measurable and Chrome 11 ms. While 200 ms tasks ran, Safari began the scroll after up to 406 ms, against 4 ms without the listener (iOS 26.2 Simulator and headless Chrome 159, 27 Dec 2026). A listener added at `pointerdown` came too late for 3 of 3 drags in Safari during such tasks, so it must exist before the finger lands. It exists only while all of this is true:
 
 - The device has a touch screen (`any-pointer: coarse`).
-- A 3D control stands on a Surface, or the Surface hears presses in the scene and its content restricts touch: an element in it, or its root, has a computed `touch-action` that forbids a pan or a pinch (`contentTouchLimits.ts`). A Surface with `pointerEvents="none"` hears none.
+- A 3D control stands on a Surface, or the Surface hears presses in the scene and its content restricts touch: an element in it, or its root, has a computed `touch-action` that forbids a pan or a pinch, or is a slider that hears the relay (`contentTouchLimits.ts`, [slider.md](slider.md#touch)). A Surface with `pointerEvents="none"` hears none.
 - What the Surface draws is inside the window, or within a quarter of the window's height of it. The browser reports a scroll late on a busy page, so a card needs the listener a little before it arrives. The quarter is chosen, not measured.
 
 A 3D control on a Surface (#78) allows no pan and no zoom, because a scene object has no CSS to say otherwise. Its finger can land on content lifted over the canvas, so on HTML-in-canvas the listener is on the document while a control is near the window. A card with a control now has the listener on every route, also where its HTML restricts nothing and the browser handles its touches itself. A press on a control that ends without a release sends `onPointerCancel` to the control, then to each object between it and the Surface until one stops it (`surfaceControlPress.ts`). React Three Fiber 9.8.1 never calls that handler.
@@ -103,7 +103,7 @@ A tap that only stops a scroll gets no click from the browser. So for a touch th
 
 On three.js, the canvas still gets the gesture's trusted `mousedown`, whose default action would move focus off the content, so the relay cancels it. That `mousedown` also gives an iframe the keyboard, so the relay calls `window.focus()` when the document lacks focus.
 
-[select.md](select.md) says what a press does to a select, and #141 what it does to text.
+[select.md](select.md) says what a press does to a select, [slider.md](slider.md) what it does to a slider, and #141 what it does to text.
 
 One pointer presses a Surface at a time. Until that press ends, the content hears no other pointer, and a second finger on the Surface presses nothing behind it.
 

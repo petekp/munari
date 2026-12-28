@@ -5,7 +5,7 @@
 // browser it runs in. Two presses take a word, three a line or a paragraph, and
 // a drag after them grows by whole words or paragraphs around the first.
 //
-// Ownership: forwardEvents.ts reports presses, through pressText.ts, which loads
+// Ownership: forwardEvents.ts reports presses, through pressCode.ts, which loads
 // this module. textPoint.ts finds the position under the pointer.
 //
 // The relay's own functions come in as arguments. Importing them would move the
@@ -19,7 +19,7 @@ import type { RelayedPress } from './pointerMirror'
 import { blockAround, fieldOffsetAt, textPointIn, type TextPoint } from './textPoint'
 
 /** What a press on text hands over with its down. */
-interface PressedPage {
+export interface PressedPage {
   readonly root: HTMLElement
   /** What the press left focused. */
   readonly focused: Element | null

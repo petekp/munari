@@ -25,7 +25,7 @@ import {
 import { paintStackAt } from './paintStack'
 import { relay } from './relay'
 import { ACTIVE_ATTR, chainOf, swapChainAttr } from './twins'
-import { clearActive, pointerInit, relayMove, relayPair, updateHover } from './hoverMirror'
+import { clearActive, pointerInit, relayMove, relayMoveOf, updateHover } from './hoverMirror'
 import {
   beginSurfaceDrag,
   clearPointerState,
@@ -35,8 +35,8 @@ import {
   notePointerAt,
 } from './surfaceDrag'
 import { focusableFrom, holdFocusAgainstRealMousedown } from './pressDefaults'
-import { relayClick, relayMousedown, relayTap } from './pressMouse'
-import { loadPressText, tellPressText } from './pressText'
+import { relayClick, relayMousedown, relayMouseRelease, relayTap } from './pressMouse'
+import { loadPressSlider, pressText, tellPressSlider } from './pressCode'
 import { placePickersBy, releasePickerKey, standForPickerKey, type DrawnCentreOf } from './selectPicker'
 import { keepTap } from './tapClick'
 
@@ -248,27 +248,6 @@ function forwardCancel(
   return cancelTarget ? { target: cancelTarget, focused: false } : null
 }
 
-/**
- * The mouse events a real pointer sends around a release. A mouse ends the
- * press it began. A touch sends both once it lifts, only for a tap. One that
- * landed during a scroll leaves them to `keepRealTap`. A prevented `pointerdown`
- * sends neither.
- */
-function relayMouseRelease(
-  root: HTMLElement,
-  press: RelayedPress | null,
-  target: Element,
-  init: PointerEventInit & MouseEventInit,
-  tapped: boolean,
-) {
-  if (press?.pointerPrevented) return
-  if (press?.touch) {
-    if (!tapped) return
-    relayMousedown(root, press, init, deepestElementAt)
-  }
-  relay(target, new MouseEvent('mouseup', { ...init, detail: press?.count }))
-}
-
 function forwardRelease(
   root: HTMLElement,
   mirror: PointerMirror,
@@ -288,7 +267,7 @@ function forwardRelease(
   const clickTarget = clicksNow
     ? chainOf(root, target).find((element) => element.contains(press.target))
     : undefined
-  relayMouseRelease(root, press, recipient, init, clickTarget !== undefined)
+  relayMouseRelease(root, press, recipient, init, clickTarget !== undefined, deepestElementAt)
   if (press && clickTarget) relayClick(press, clickTarget, init)
   clearActive(root, mirror)
   // Departures deferred during the drag unwind now — the order a real
@@ -329,6 +308,7 @@ function forwardDown(
 ) {
   holdFocusAgainstRealMousedown()
   press.pointerPrevented = !relay(press.target, new PointerEvent('pointerdown', init))
+  if (press.touch) tellPressSlider('down', press, init, relay)
   if (press.pointerPrevented || press.touch) return
   relayMousedown(root, press, init, deepestElementAt)
 }
@@ -354,14 +334,13 @@ function forwardHeld(
   if (!held || !root.contains(held) || getComputedStyle(held).pointerEvents === 'none') return null
   const init = pointerInit(pointer, x, y)
   if (kind === 'move') {
-    relayPair(held, 'move', init)
-    tellPressText('move', mirror.active, init)
+    relayMoveOf(mirror.active, held, init)
     return { target: held, focused: false }
   }
   endSurfaceDrag(pointer.pointerId)
   relay(held, new PointerEvent('pointerup', init))
   // A release off the content clicks nothing, so it is no tap.
-  relayMouseRelease(root, mirror.active, held, init, false)
+  relayMouseRelease(root, mirror.active, held, init, false, deepestElementAt)
   clearActive(root, mirror)
   clearPointerState(root)
   flushPendingClears()
@@ -436,7 +415,8 @@ export function forwardPointer(
     clearPointerState(root)
     return null
   }
-  loadPressText()
+  pressText.load()
+  loadPressSlider(target)
   mirror.at = { x, y }
   notePointerAt(root, x, y)
   // The pointer is back before the departure finished sending — call it off,

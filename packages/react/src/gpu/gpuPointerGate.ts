@@ -98,7 +98,7 @@ export function installPointerGate(
   const stopWheel = trackWheel()
   const stopFocus = trackFocusModality((element, sourceHost) => drawnCentreOf(host, element, sourceHost))
   const stopPlace = trackPointerPlace()
-  const touches = createGpuTouchHolds(host, canvas)
+  const touches = createGpuTouchHolds(host, canvas, (surface) => nativeRoutes.relays(surface))
   const stopPageTouches = pointerMode === 'surfaces' ? hearPageTouches(canvas) : null
 
   const claims = new Map<number, Claim>()

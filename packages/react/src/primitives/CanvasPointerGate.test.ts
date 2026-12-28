@@ -332,7 +332,7 @@ describe('CanvasPointerGate', () => {
     const content = document.createElement('div')
     content.style.touchAction = 'none'
     document.body.append(content)
-    const hold = holdSurfaceTouch(canvas, { content: () => content, cover: () => ({ left: 0, top: 0, right: 200, bottom: 200 }) })
+    const hold = holdSurfaceTouch(canvas, { content: () => content, isRelayed: () => true, cover: () => ({ left: 0, top: 0, right: 200, bottom: 200 }) })
     const nextFrame = () => new Promise(requestAnimationFrame)
     await nextFrame()
     const touch = (type: string, clientY: number) => {

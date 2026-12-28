@@ -30,10 +30,11 @@ function surfaceCover(host: GpuHost, surface: RegisteredSurface, width: number, 
   return projectedCover(corners, width, height)
 }
 
-export function createGpuTouchHolds(host: GpuHost, canvas: HTMLCanvasElement): GpuTouchHolds {
+export function createGpuTouchHolds(host: GpuHost, canvas: HTMLCanvasElement, isRelayed: (surface: RegisteredSurface) => boolean): GpuTouchHolds {
   const holds = new Map<RegisteredSurface, SurfaceTouchHold>()
   const hold = (surface: RegisteredSurface) => holdSurfaceTouch(canvas, {
     content: () => (surface.hears() && surface.pointerEvents() !== 'none' ? surface.element() : null),
+    isRelayed: () => isRelayed(surface),
     cover: (width, height) => surfaceCover(host, surface, width, height),
   })
   const sync = () => {

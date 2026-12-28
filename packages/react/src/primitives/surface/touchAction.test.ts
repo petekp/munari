@@ -123,6 +123,23 @@ describe('touch allowance of relayed content', () => {
     expect(touchAllowanceOf(root, image)).toBe(0)
   })
 
+  it.each<[string, readonly [number, number], readonly [number, number]]>([
+    ['horizontal-tb', FINGER_RIGHT, FINGER_DOWN],
+    ['vertical-lr', FINGER_DOWN, FINGER_RIGHT],
+  ])('takes the pan along a %s slider and keeps the one across it', (writingMode, along, across) => {
+    const { root, leaf } = tree('auto', 'auto', 'auto')
+    const slider = document.createElement('input')
+    slider.type = 'range'
+    slider.style.writingMode = writingMode
+    leaf.append(slider)
+    const allowed = touchAllowanceOf(root, slider)
+    expect(touchMoveAllowed(allowed, ...along, 1)).toBe(false)
+    expect(touchMoveAllowed(allowed, ...across, 1)).toBe(true)
+    expect(touchMoveAllowed(allowed, 0, 0, 2)).toBe(true)
+    slider.disabled = true
+    expect(touchAllowanceOf(root, slider)).toBe(TOUCH_AUTO)
+  })
+
   it('waits for a few px of travel before deciding content that allows some pans', () => {
     const allowed = allowanceOf('pan-y')
     expect(touchMoveAllowed(allowed, 2, 1, 1)).toBeNull()

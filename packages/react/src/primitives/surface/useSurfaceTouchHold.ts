@@ -7,9 +7,9 @@
 // controls.
 
 import { useEffect, useRef, type RefObject } from 'react'
-import { useFrame, type RootState } from '@react-three/fiber'
+import { useFrame, useThree } from '@react-three/fiber'
 import { Box3, Matrix4, type Mesh } from 'three'
-import { captureEngine } from '@munari/core'
+import { captureEngine, type PointerRoute } from '@munari/core'
 import { useLatest } from '../useLatest'
 import { followControlPresses } from './surfaceControlPress'
 import { boxCover, meshCover } from './surfaceMeshLanding'
@@ -18,17 +18,19 @@ import { hasControl } from './surfaceOcclusion'
 import { holdSurfaceTouch, type SurfaceTouchHold } from './surfaceTouchAction'
 
 interface SurfaceTouchHoldInputs {
-  readonly canvas: HTMLCanvasElement
   readonly meshRef: RefObject<Mesh | null>
   readonly pointerEvents: SurfacePointerEvents
   /** The content this presenter relays presses to now, or null while the page or nothing takes them. */
   readonly content: () => HTMLElement | null
-  readonly get: () => RootState
+  readonly route: () => PointerRoute
 }
 
-export function useSurfaceTouchHold({ canvas, meshRef, pointerEvents, content, get }: SurfaceTouchHoldInputs): RefObject<SurfaceTouchHold | null> {
+export function useSurfaceTouchHold({ meshRef, pointerEvents, content, route }: SurfaceTouchHoldInputs): RefObject<SurfaceTouchHold | null> {
+  const canvas = useThree((state) => state.gl.domElement)
+  const get = useThree((state) => state.get)
   const holdRef = useRef<SurfaceTouchHold | null>(null)
   const contentRef = useLatest(pointerEvents === 'none' ? () => null : content)
+  const routeRef = useLatest(route)
   useEffect(() => {
     const hold = holdSurfaceTouch(canvas, {
       content: () => contentRef.current(),
@@ -37,6 +39,7 @@ export function useSurfaceTouchHold({ canvas, meshRef, pointerEvents, content, g
         if (!mesh || !hasControl(get(), mesh)) return null
         return captureEngine().native ? 'page' : 'canvas'
       },
+      isRelayed: () => routeRef.current() !== 'native',
       cover(width, height) {
         const mesh = meshRef.current
         if (!mesh) return null
@@ -54,7 +57,7 @@ export function useSurfaceTouchHold({ canvas, meshRef, pointerEvents, content, g
       holdRef.current = null
       hold.dispose()
     }
-  }, [canvas, meshRef, contentRef, get])
+  }, [canvas, meshRef, contentRef, routeRef, get])
   useFrame(() => holdRef.current?.drew())
   return holdRef
 }
