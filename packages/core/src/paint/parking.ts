@@ -31,11 +31,12 @@ export const PARKED_HOST_ATTRIBUTE = 'data-munari-parked'
  * `visibility:hidden` and a container holding live DOM `opacity:0` (see
  * `DomTextureSource.setHostPainted`).
  *
- * The host is `pointer-events: none` so real hit testing never wanders into
- * the parked subtree, but that value inherits and the forwarder's own hit
- * test reads the computed one. Left alone, every element in every Surface
- * would read as clear glass and nothing would ever be hittable — so the
- * element re-roots the cascade, and the same for `visibility`.
+ * The host is `pointer-events: none` so its own box and pad take no hit, but
+ * that value inherits and the forwarder's own hit test reads the computed
+ * one. Left alone, every element in every Surface would read as clear glass
+ * and nothing would ever be hittable — so the element re-roots the cascade,
+ * and the same for `visibility`. The engine keeps the page's own pointer out
+ * of the element (parkAway.ts).
  *
  * The frame fills the host, so a root sized in percent lays out against the
  * box, and the root's margins stay inside the frame.
@@ -70,14 +71,13 @@ export function parkFrame(element: HTMLElement, host: HTMLElement, hidden: 'opac
 }
 
 /**
- * Whether a real pointer can land in a parked element. `parkFrame` re-roots it
- * at `auto` for the forwarder's hit test, but `z-index: -1` keeps the host
- * behind the page only in the root stacking context, and a binding docks the
- * host beside its slot, which can sit in an overlay above the page. On
- * 2026-12-07 (Chrome 159, native) a click on the distortion-wave page during a
- * page-wide wave landed in the wave's parked copy. A parked element whose
- * content takes no input has no forwarder to serve, so it rests at `none`.
- * A descendant whose own CSS says `pointer-events: auto` stays hittable.
+ * Whether a parked element takes hits while its host is open. A shut host
+ * takes none whatever this says (parkAway.ts). An open one can stand above the
+ * page: `z-index: -1` keeps it behind only in the root stacking context, and a
+ * binding docks it beside its slot, which can sit in an overlay. A host also
+ * opens for a parked host inside it. So an element whose content takes no
+ * input is set to `none`. A descendant whose own CSS says
+ * `pointer-events: auto` still takes hits while the host is open.
  */
 export function setParkedHittable(element: HTMLElement, hittable: boolean) {
   element.style.pointerEvents = hittable ? 'auto' : 'none'

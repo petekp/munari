@@ -35,6 +35,7 @@ import {
   type DomTextureSource,
   type DomTextureSourceOptions,
 } from './domTextureSource'
+import { openFaces, parkTurned } from './parkAway'
 import { sharedSourceMembers } from './sharedSourceMembers'
 import { createInputWindow } from './inputWindow'
 import { selectedIn } from './sourceSelection'
@@ -171,6 +172,8 @@ function createHtmlInCanvasSource(
   // that reports through onError, and `available()` is the gate that ran
   // ahead of construction.
   const canvas = body.canvas as TrialCanvas
+  parkTurned(canvas)
+  let shutPainted: (() => void) | null = null
   // Chrome 156 renamed the opt-in to `content="drawable"`; 155 and earlier
   // know only `layoutSubtree`. Setting both covers every trial build, and
   // whichever name a build lacks is inert there (platform.md #32).
@@ -261,6 +264,8 @@ function createHtmlInCanvasSource(
       // content over the page copy it is covering. Only if a spell happened.
       if (painted && missed) requestPaint()
       canvas.style.visibility = painted ? 'visible' : 'hidden'
+      shutPainted?.()
+      shutPainted = painted ? openFaces(canvas) : null
     },
     repaint: requestPaint,
     setLive: (next) => {

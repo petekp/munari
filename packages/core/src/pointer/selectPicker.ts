@@ -24,6 +24,7 @@
 // while the native rig rides it (nativeRoute.ts).
 
 import { lazyModule } from '../loading/lazyModule'
+import { openHost } from '../paint/parkAway'
 import { PARKED_HOST_ATTRIBUTE } from '../paint/parking'
 import { startsPress } from './lostPress'
 import { zIndexAbove } from './nativeRoute'
@@ -93,16 +94,15 @@ function translateBy(host: HTMLElement, x: number, y: number): string | null {
 export function stand(host: HTMLElement, from: ClientPoint, to: ClientPoint, zIndex?: number): () => void {
   const pressed = host.getBoundingClientRect()
   standing.get(host)?.()
-  const { left, translate, zIndex: parkedZIndex } = host.style
+  const { translate, zIndex: parkedZIndex } = host.style
+  const shut = openHost(host)
   const putBack = () => {
     standing.delete(host)
-    host.style.left = left
+    shut()
     host.style.translate = translate
     host.style.zIndex = parkedZIndex
   }
   standing.set(host, putBack)
-  // The hit test takes a host whose `left` is 0 where it stands (paintStack.ts).
-  host.style.left = '0px'
   host.style.translate = '0px 0px'
   const origin = host.getBoundingClientRect()
   const moved = translateBy(host, pressed.left + to.x - from.x - origin.left, pressed.top + to.y - from.y - origin.top)

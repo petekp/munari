@@ -39,10 +39,9 @@
 //   facing   — three's default raycast refuses a back-facing hit under
 //              `FrontSide`, and the browser knows nothing of material sides,
 //              so the law refuses the same poses the relay would. Read from
-//              the projected winding rather than told to CSS: whether
-//              `backface-visibility` even governs hit-testing of an unpainted
-//              canvas child is unmeasured, and the winding is arithmetic that
-//              is already in hand.
+//              the projected winding, which is arithmetic already in hand. A
+//              hidden CSS back face would refuse them too (platform.md #60),
+//              but a ride holds its host's face open (parkAway.ts).
 //   onScreen — a parked canvas whose transformed box leaves the viewport
 //              stops receiving paint records; the compositor skips it.
 //   capable  — the whole rig is an origin-trial behaviour.

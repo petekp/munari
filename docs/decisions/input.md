@@ -71,9 +71,13 @@ The lifted canvas follows these rules:
 
 While it is in place, Chrome applies the content's own `cursor` and the library writes none. `[data-hover]` and `[data-active]` are still written on both routes, as twins for the capture.
 
+At rest, a parked host takes no real pointer, whatever its content's CSS says (`parkAway.ts`). An HTML-in-canvas host stands at the top left of the viewport, and above the page when its Surface sits in an overlay. So its hidden buttons could take clicks meant for the page. `pointer-events: none` on the root does not prevent that, because a descendant can set `auto`. The host is therefore turned away with a hidden back face, which leaves its capture, layout and focus alone ([platform #60](../platform/hit-testing.md#item-60)).
+
+It opens for one relayed hit test, for a ride, while a select's picker stands, and while the host is painted. A hidden face shuts every host inside it, so a host opens together with the parked hosts around it. One gap remains: while a card on the native route rides inside a relayed card, the outer host stays open, and its hidden content can take clicks.
+
 Each frame, `/gpu` reads the page for every candidate first and then moves the hosts, because a read after a move forces a style recalculation. A Surface reads again when an earlier one changed route in that frame, or when its host is inside another riding host. Nothing read is kept for the next frame, because a CSS animation on an ancestor sends no event.
 
-`gate:native-pointer` (run by hand), `probe:native-cursor`, `probe:native-route-cost` and `gpuNativeRoute.test.ts` check this.
+`gate:native-pointer` (run by hand), `probe:native-cursor`, `probe:native-route-cost` and `gpuNativeRoute.test.ts` check this. `gate:lifting-pointer` checks the parked host at rest.
 
 <a id="78"></a>
 

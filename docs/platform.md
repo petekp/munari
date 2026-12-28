@@ -37,6 +37,7 @@ Code and docs cite items as `platform.md #N`. Numbers never change. A new item t
 - [21](platform/hit-testing.md#item-21). Hit-testing clips to the canvas's transformed box, and canvas transforms are paint-free
 - [33](platform/hit-testing.md#item-33). Chrome 154–156 hit-test canvas children only after `updateElementGeometry`
 - [36](platform/hit-testing.md#item-36). On Chrome 157 and 158, a drawn child's `getBoundingClientRect` can be one float32 step off
+- [60](platform/hit-testing.md#item-60). A canvas turned away with a hidden back face takes no hits, and its capture goes on
 
 ## [`texElementImage2D`](platform/texture-upload.md)
 

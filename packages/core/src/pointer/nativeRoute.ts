@@ -37,6 +37,7 @@
 // and it computes no geometry of its own: the matrix arrives from
 // `surfacePose.ts` already resolved.
 
+import { openHost } from '../paint/parkAway'
 import { notePointerModality } from './forwardEvents'
 import { onPressLost } from './lostPress'
 import { isRelayed } from './relay'
@@ -56,7 +57,7 @@ export interface SurfaceRideStyle {
 
 /** What the rig found before it rode, so park puts back exactly that. */
 interface RideRestore {
-  hostLeft: string
+  shutHost: () => void
   hostZIndex: string
   hostTransform: string
   rootVisibility: string
@@ -286,14 +287,13 @@ export function createNativePointerRig(
       if (!restore) {
         allowPickerStands = stopPickerStands(host)
         restore = {
-          hostLeft: host.style.left,
+          shutHost: openHost(host),
           hostZIndex: host.style.zIndex,
           hostTransform: host.style.transform,
           rootVisibility: root.style.visibility,
         }
         stopListening = listen()
         cursorTarget.style.cursor = ''
-        host.style.left = '0px'
       }
       // Written only where the value actually moved. A Surface at rest holds
       // one pose for as long as nobody touches it, and a style write that
@@ -319,7 +319,7 @@ export function createNativePointerRig(
       setHover(null)
       releaseActive()
       stopListening?.()
-      host.style.left = restore.hostLeft
+      restore.shutHost()
       host.style.zIndex = restore.hostZIndex
       host.style.transform = restore.hostTransform
       root.style.visibility = restore.rootVisibility
