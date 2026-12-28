@@ -73,6 +73,7 @@
 /* ── the captured page ─────────────────────────────────────────────── */
 
 .crystal-page-inner {
+  --crystal-key: 48px;
   /* A finger that travels here carries the glass. */
   touch-action: none;
   width: 100%;
@@ -132,7 +133,7 @@
 
 /* 48px on a 52px pitch, against a 48px bend at the hotspot: an uncorrected
  * click lands most of a key away, and downward, so it lands in the next row.
- * Crystal.tsx carries the measurement, and KEY_PX there is the same number.
+ * Crystal.tsx carries the measurement.
  *
  * 24px bold, because the letterform is the evidence. At 16px on a lit ground
  * the strokes are thin enough that the glass smears one into the next and
@@ -140,6 +141,8 @@
 .crystal-key {
   display: grid;
   place-items: center;
+  width: var(--crystal-key);
+  height: var(--crystal-key);
   padding: 0;
   border: 1px solid var(--rule);
   background: #ffffff;
@@ -252,4 +255,74 @@
   border-radius: 3px;
   font: 10px/1 var(--data);
   color: var(--ink-mute);
+}
+
+/* ── on a phone ──────────────────────────────────────────────────────── */
+
+/* The query is PHONE in lib/phoneWindow.ts. The keys take the width and the
+ * height left beside the caption, in whole px, up to a size that shows all of
+ * them at once. A key of a fractional size does not survive a snapDOM capture
+ * (platform.md #28). */
+@media ((width < 560px) or (height <= 480px)) and (pointer: coarse) {
+  .crystal-page-inner {
+    --crystal-key: min(54px, round(down, (100vw - 52px) / 6, 1px), round(down, (100vh - 240px) / 6, 1px));
+    align-content: end;
+    gap: 14px;
+    padding-bottom: 24px;
+  }
+
+  /* As wide as the keys, whatever is typed. A long text loses its start. */
+  .crystal-readout {
+    width: 0;
+    min-width: 100%;
+  }
+
+  .crystal-typed {
+    display: flex;
+    justify-content: flex-end;
+    min-width: 0;
+    overflow: hidden;
+  }
+
+  .crystal-tick {
+    flex: none;
+  }
+
+  .crystal-chrome {
+    left: 20px;
+    top: 16px;
+    max-width: calc(100vw - 40px);
+  }
+
+  .crystal-chrome h2 {
+    margin-bottom: 4px;
+  }
+
+  /* Clear of the Tweaks button at the top right. */
+  .crystal-chrome p {
+    max-width: min(240px, 100vw - 116px);
+    margin-bottom: 6px;
+  }
+
+  .crystal-switch {
+    font-size: 11px;
+    letter-spacing: 0.06em;
+  }
+}
+
+/* PHONE held sideways: lib/phoneWindow.ts's UPRIGHT_BELOW_W and SIDEWAYS_MAX_H. */
+@media (width >= 560px) and (height <= 480px) and (pointer: coarse) {
+  .crystal-page-inner {
+    --crystal-key: min(40px, round(down, (100vw - 240px) / 9, 1px), round(down, (100vh - 130px) / 4, 1px));
+    justify-content: end;
+    padding: 0 32px 12px 0;
+  }
+
+  .crystal-chrome {
+    max-width: min(270px, 100vw - 9 * 40px - 100px);
+  }
+
+  .crystal-switch {
+    line-height: 1.4;
+  }
 }

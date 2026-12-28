@@ -43,6 +43,8 @@ import * as THREE from 'three'
 import { SceneSurface, SurfaceCanvas, followPress, useRestClock, useSurfaceHandle, type FollowedPress } from '@petepetrash/munari'
 import { showChrome } from '../../bareMode'
 import { PixelPerfect } from '../../lib/PixelPerfect'
+import { PHONE, UPRIGHT_BELOW_W } from '../../lib/phoneWindow'
+import { useMediaQuery } from '../../lib/useMediaQuery'
 import { CrystalTweaks } from './CrystalTweaks'
 import { CRYSTAL_CANVAS_ID, CrystalMaterial, type CrystalDrive } from './crystalMaterial'
 import { bendAt, tipScreenPoint, REST_FRAME, type CrystalFrame } from './crystalLaw'
@@ -61,20 +63,35 @@ const FOV = 42
 // ── the page under the glass ───────────────────────────────────────────
 
 // A real keyboard's rows, because the point is that you can aim at one
-// letter and hit the one beside it. `KEY_PX` is what makes the miss legible:
-// the bend at the hotspot is 48.1px and the pitch here is 52 including the
-// gap, so an uncorrected click lands a whole key away, and downward — a
-// different letter AND a different coloured row, not a near miss you could
-// argue about.
-const KEY_PX = 48
-const ROWS = ['1234567890-=', 'QWERTYUIOP[]', "ASDFGHJKL;'\\", 'ZXCVBNM,./ ⌫'] as const
+// letter and hit the one beside it. The key's size, 48px in crystal.css, is
+// what makes the miss legible: the bend at the hotspot is 48.1px and the pitch
+// here is 52 including the gap, so an uncorrected click lands a whole key away,
+// and downward — a different letter AND a different coloured row, not a near
+// miss you could argue about.
+//
+// Twelve keys in a row do not fit a phone. There the digits and the letters stand
+// in order, in rows that leave each key large enough for a finger.
+const PAD_ROWS = {
+  wide: ['1234567890-=', 'QWERTYUIOP[]', "ASDFGHJKL;'\\", 'ZXCVBNM,./ ⌫'],
+  upright: ['123456', '7890AB', 'CDEFGH', 'IJKLMN', 'OPQRST', 'UVWXYZ'],
+  sideways: ['123456789', '0ABCDEFGH', 'IJKLMNOPQ', 'RSTUVWXYZ'],
+} as const
+
+type PadLayout = keyof typeof PAD_ROWS
+
+function usePadLayout(): PadLayout {
+  const isPhone = useMediaQuery(PHONE)
+  const isNarrow = useMediaQuery(`(width < ${UPRIGHT_BELOW_W}px)`)
+  if (!isPhone) return 'wide'
+  return isNarrow ? 'upright' : 'sideways'
+}
 
 // `parked` reaches the captured tree as an attribute because CSS cannot get
 // there any other way: the source host is a child of the CANVAS element, so
 // no selector rooted at `.crystal-page` matches anything in here. The relay
 // mirrors whatever cursor this content computes onto the canvas, and while
 // the crystal is parked that has to be the real arrow again.
-function Pad({ parked }: { parked: boolean }) {
+function Pad({ parked, layout }: { parked: boolean; layout: PadLayout }) {
   const tick = useTenthSecond(crystalRestClock)
   const [typed, setTyped] = useState('')
   const press = (ch: string) => {
@@ -91,7 +108,7 @@ function Pad({ parked }: { parked: boolean }) {
         </span>
       </div>
       <div className="crystal-pad">
-        {ROWS.map((row, r) => (
+        {PAD_ROWS[layout].map((row, r) => (
           <div key={row} className="crystal-row" data-row={r}>
             {[...row].map((ch, i) => (
               <button
@@ -100,7 +117,6 @@ function Pad({ parked }: { parked: boolean }) {
                 className="crystal-key"
                 data-key={ch === ' ' ? 'SPACE' : ch}
                 aria-label={ch === ' ' ? 'Space' : ch === '⌫' ? 'Backspace' : undefined}
-                style={{ width: KEY_PX, height: KEY_PX }}
                 onClick={() => press(ch === ' ' ? ' ' : ch)}
               >
                 {ch === ' ' ? '␣' : ch}
@@ -157,6 +173,7 @@ function CrystalSheet({
 
 export function CrystalApp() {
   const page = useSurfaceHandle('crystal-page')
+  const layout = usePadLayout()
 
   // The hand's client point before its first move; the sheet itself is sized from its canvas.
   // oxlint-disable-next-line lab-scenes/no-window-size -- a client-space seed, not a mapping into the canvas
@@ -306,10 +323,10 @@ export function CrystalApp() {
     [],
   )
 
-  // Keyed on `parked` alone: the pose changes every frame and must never
-  // rebuild the source, but a park toggle is rare and only swaps an
-  // attribute — same component in the same position, so `typed` survives.
-  const source = useMemo(() => <Pad parked={parked} />, [parked])
+  // The pose changes every frame and must never rebuild the source. A park
+  // toggle and a turned phone are rare and keep the same component in the same
+  // position, so `typed` survives.
+  const source = useMemo(() => <Pad parked={parked} layout={layout} />, [parked, layout])
 
   return (
     <div ref={sheet} className="crystal-page" data-parked={parked || undefined}>
@@ -346,15 +363,19 @@ export function CrystalApp() {
           would be unreachable. */}
       <div className="crystal-chrome">
         <h2>crystal</h2>
-        <p>
-          The pointer is a solid lump of cut glass floating over the page, and
-          the page under it is still a page. The clock runs, the keys take
-          clicks, and the glass casts a shadow and a caustic onto both. What
-          you see through the arrow has been displaced by up to 180 pixels, so
-          where you click and where you look are two different places.
-          This demo bends your click the same way the glass bends what you
-          see, so the key you see under the tip is the key that answers.
-        </p>
+        {layout === 'wide' ? (
+          <p>
+            The pointer is a solid lump of cut glass floating over the page, and
+            the page under it is still a page. The clock runs, the keys take
+            clicks, and the glass casts a shadow and a caustic onto both. What
+            you see through the arrow has been displaced by up to 180 pixels, so
+            where you click and where you look are two different places.
+            This demo bends your click the same way the glass bends what you
+            see, so the key you see under the tip is the key that answers.
+          </p>
+        ) : (
+          <p>Drag to carry the glass. Tap a letter you see through it.</p>
+        )}
         <label className="crystal-switch">
           <input
             type="checkbox"
