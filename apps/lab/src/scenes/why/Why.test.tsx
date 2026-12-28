@@ -9,6 +9,7 @@ Reflect.set(globalThis, 'IS_REACT_ACT_ENVIRONMENT', true)
 
 afterEach(() => {
   vi.unstubAllGlobals()
+  vi.restoreAllMocks()
   document.body.innerHTML = ''
 })
 
@@ -47,6 +48,7 @@ describe('WhyApp visual walkthrough', () => {
 
   it('switches specimen/code tabs with keyboard and mounts at most one live demo iframe at a time', async () => {
     vi.stubGlobal('fetch', () => Promise.resolve(new Response('')))
+    vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(800)
     const container = document.createElement('div')
     document.body.append(container)
     const root = createRoot(container)
@@ -82,9 +84,6 @@ describe('WhyApp visual walkthrough', () => {
       expect(runPostcard).toBeDefined()
       expect(runGenie).toBeDefined()
 
-      for (const panel of container.querySelectorAll<HTMLElement>('.why-stage-panel')) {
-        Object.defineProperty(panel, 'clientWidth', { configurable: true, value: 800 })
-      }
       await act(async () => {
         runPostcard?.click()
       })

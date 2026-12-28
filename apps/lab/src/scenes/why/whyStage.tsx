@@ -5,17 +5,16 @@
 // off-screen WebGPU contexts never spin in the background.
 //
 // Ownership: `Why.tsx` owns which section's stage is active; this module owns
-// responsive scaling, engine mode (`auto` vs `snapdom`), and visibility parking.
+// engine mode (`auto` vs `snapdom`) and visibility parking. homeStageLaw.ts
+// sizes the panel and the frame.
 
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Button, Ruler, TextButton } from '../../components/system'
 import { sceneUrl, type CaptureMode } from '../../captureMode'
 import type { RelatedSceneLink } from './whyData'
+import { demoFor } from '../../components/sceneCatalog'
 import { useFramePageReady } from '../../components/siteOpening'
-
-const DESKTOP_WIDTH = 1100
-const PHONE_WIDTH = 720
-const NARROW_STAGE = 560
+import { useHomeStageFrame } from '../home/useHomeStageFrame'
 
 export interface WhyLiveStageProps {
   readonly demoId: string
@@ -42,19 +41,10 @@ export function WhyLiveStage({
 }: WhyLiveStageProps) {
   const containerRef = useRef<HTMLElement>(null)
   const panelRef = useRef<HTMLDivElement>(null)
-  const [width, setWidth] = useState(0)
+  const { width, captionForPhone, frameWidth, frameHeight, scale, stageHeight } = useHomeStageFrame(panelRef)
   const [loadedKey, setLoadedKey] = useState('')
   const frame = useRef<HTMLIFrameElement>(null)
   const [engineMode, setEngineMode] = useState<CaptureMode>('auto')
-
-  useLayoutEffect(() => {
-    const panel = panelRef.current
-    if (!panel) return
-    const observer = new ResizeObserver(() => setWidth(panel.clientWidth))
-    observer.observe(panel)
-    setWidth(panel.clientWidth)
-    return () => observer.disconnect()
-  }, [active])
 
   // Pause and park the running WebGPU iframe if the browser skips rendering
   // this off-screen section, with an IntersectionObserver fallback.
@@ -85,17 +75,12 @@ export function WhyLiveStage({
     }
   }, [active, onPark])
 
-  const narrow = width > 0 && width < NARROW_STAGE
-  const frameWidth = Math.max(width, narrow ? PHONE_WIDTH : DESKTOP_WIDTH)
-  const scale = frameWidth > 0 && width > 0 ? width / frameWidth : 1
-  const stageHeight = width > 0 ? Math.round(Math.min(width * (narrow ? 0.78 : 0.56), 540)) : 380
-  const frameHeight = Math.round(stageHeight / scale)
   const frameKey = `${demoId}:${engineMode}`
   useFramePageReady(frame, () => setLoadedKey(frameKey))
 
   return (
     <figure ref={containerRef} className="why-stage" aria-label={`${title} live demo`}>
-      <div ref={panelRef} className="m-stage why-stage-panel" style={{ height: stageHeight }}>
+      <div ref={panelRef} className="m-stage why-stage-panel" style={{ height: stageHeight || undefined }}>
         <img className="why-stage-poster" src={thumb} alt="" loading="lazy" />
         {!active && (
           <div className="why-stage-overlay">
@@ -120,7 +105,7 @@ export function WhyLiveStage({
 
       <div className="why-stage-caption">
         <p className="m-ui">
-          <b>{title}.</b> {instruction}
+          <b>{title}.</b> {(captionForPhone && demoFor(demoId)?.phoneInstruction) || instruction}
         </p>
         <div className="why-stage-actions m-ui">
           {allowEngineSwitch && (
