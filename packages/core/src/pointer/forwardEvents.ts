@@ -22,6 +22,7 @@ import {
   pressOn,
   refCounted,
 } from './pointerMirror'
+import { geometricHit } from './geometricHit'
 import { paintStackAt } from './paintStack'
 import { relay } from './relay'
 import { ACTIVE_ATTR, chainOf, swapChainAttr } from './twins'
@@ -74,11 +75,8 @@ export function deepestElementAt(root: Element, x: number, y: number): Element |
   // so the stack holds elements of every overlapping source — filtering to
   // `root` keeps our own subtree's order intact.
   //
-  // The browser can only answer inside the visual viewport (elementsFromPoint
-  // clamps), and a layoutless environment answers with nothing useful — both
-  // fall through to the walk. When the stack is real but holds nothing of
-  // this root, the walk agrees by construction (nothing hittable paints
-  // there), so falling through is also the null verdict, just derived twice.
+  // A nonempty stack with nothing from this root is a definitive miss.
+  // Outside the viewport or without a layout engine we may have no stack.
   if ('elementsFromPoint' in root.ownerDocument) {
     const stack = paintStackAt(root, x, y)
     if (stack.length > 0) {
@@ -86,17 +84,7 @@ export function deepestElementAt(root: Element, x: number, y: number): Element |
       return null
     }
   }
-  let best: Element | null = null
-  const walk = (node: Element) => {
-    const r = node.getBoundingClientRect()
-    if (r.width === 0 || r.height === 0) return
-    if (x < r.left || x > r.right || y < r.top || y > r.bottom) return
-    // Later siblings win ties, as in paint order; depth wins over breadth.
-    if (getComputedStyle(node).pointerEvents !== 'none') best = node
-    for (const child of Array.from(node.children)) walk(child)
-  }
-  walk(root)
-  return best
+  return geometricHit(root, x, y)
 }
 
 // ---- focus modality mirroring -------------------------------------------
