@@ -177,6 +177,61 @@ describe('pointer-transparent regions', () => {
     expect(deepestElementAt(root, on.x, on.y)).toBe(content)
   })
 
+  it('delivers a press to the part of a control beyond a narrow transparent parent', () => {
+    box(layer, 200, 200, 220, 260)
+    const on = uvOf(...CONTENT_BOX)
+    const clicks: (EventTarget | null)[] = []
+    content.addEventListener('click', event => clicks.push(event.target))
+    forwardPointer(root, on.u, on.v, 'down')
+    forwardPointer(root, on.u, on.v, 'up')
+    expect(clicks).toEqual([content])
+  })
+
+  it('crosses a boxless wrapper but respects a clip on the axis the point misses', () => {
+    const wrapper = document.createElement('div')
+    wrapper.style.display = 'contents'
+    layer.append(wrapper)
+    wrapper.append(content)
+    box(layer, 200, 200, 220, 260)
+    const on = uvOf(...CONTENT_BOX)
+    layer.style.overflowY = 'clip'
+    expect(deepestElementAt(root, on.x, on.y)).toBe(content)
+    layer.style.overflowX = 'clip'
+    expect(deepestElementAt(root, on.x, on.y)).toBeNull()
+  })
+
+  it('respects the containing block of an overflowing positioned child', () => {
+    box(layer, 200, 200, 220, 260)
+    layer.style.overflow = 'hidden'
+    content.style.position = 'absolute'
+    const on = uvOf(...CONTENT_BOX)
+    Object.defineProperty(content, 'offsetParent', { get: () => root })
+    expect(deepestElementAt(root, on.x, on.y)).toBe(content)
+    layer.setAttribute('inert', '')
+    expect(deepestElementAt(root, on.x, on.y)).toBeNull()
+  })
+
+  it('clips at the scaled inner edge of a bordered parent', () => {
+    layer.style.overflow = 'hidden'
+    box(layer, 200, 200, 320, 260)
+    Object.defineProperties(layer, {
+      offsetWidth: { value: 60 },
+      clientWidth: { value: 45 },
+    })
+    expect(deepestElementAt(root, 280, 230)).toBe(content)
+    expect(deepestElementAt(root, 295, 230)).toBeNull()
+  })
+
+  it.each(['hidden', 'clip', 'auto', 'scroll'])('preserves the hit behind overflow: %s', overflow => {
+    box(layer, 200, 200, 300, 220)
+    layer.style.overflow = overflow
+    const on = uvOf(...CONTENT_BOX)
+    box(trigger, ...CONTENT_BOX)
+    trigger.style.pointerEvents = 'auto'
+    expect(deepestElementAt(root, on.x, on.y)).toBe(trigger)
+    expect(deepestElementAt(root, on.x, 210)).toBe(content)
+  })
+
   it('forwards nothing at all through a clear region', () => {
     log.length = 0
 
