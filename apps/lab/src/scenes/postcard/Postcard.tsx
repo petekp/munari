@@ -50,7 +50,7 @@ function PostcardPage() {
   return (
     <Loading late={opening.late}>
     {!opening.settled && <LoadingPending label="light" />}
-    <div ref={pageRef} data-page-ready={opening.ready || undefined} className="light-page absolute inset-0 overflow-y-auto overscroll-contain">
+    <div ref={pageRef} data-page-ready={opening.ready || undefined} className="light-page absolute inset-0 overflow-y-auto">
       <main ref={innerRef} className="light-inner mx-auto max-w-[1260px]">
         <LightLamp flyer={flyer} pageRef={pageRef} innerRef={innerRef} effectsEnabled={opening.effectsEnabled} onReady={opening.onReady}>
           {({ mastheadRef }) => (

@@ -213,10 +213,7 @@ export function LightLamp({ pageRef, innerRef, children, effectsEnabled, onReady
             return
           }
           state.bulb.updateViewport?.()
-          // A skipped bulb render builds asynchronously, and three uploads
-          // the backdrop's canvas textures inside that build, after this
-          // frame. A WebGPU canvas copied then is an invalid texture.
-          const lacksLight = display?.copyInto(state.bulb.backdrop, state.bulb.drew && bulbWait.building() === 0) ?? false
+          const lacksLight = display?.copyInto(state.bulb.backdrop) ?? false
           bulbFrames?.step()
           state.bulb.drew = bulbWait.draw(() => bulbPipeline.render(state.bulb.scene, state.bulb.camera))
           // Under reduced motion no frame loop runs, so a backdrop that missed

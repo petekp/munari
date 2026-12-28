@@ -93,7 +93,7 @@ export function useLightBulbCanvas({ bulbHost, pageRef, degraded, effectsEnabled
       if (cancelled) { room.dispose(); return }
       environment = room
       pass.scene.environment = environment.texture
-      backdrop = createLampBackdrop(page, redraw, flyer)
+      backdrop = createLampBackdrop(renderer, page, redraw, flyer)
       pass.backdrop = backdrop
       bulb = createLightBulb(backdrop, renderer.coordinateSystem)
       pass.scene.add(bulb.group)

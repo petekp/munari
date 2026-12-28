@@ -72,7 +72,8 @@ export function createLampViewportUpdater(renderer:WebGPURenderer,camera:THREE.P
     const width=page.clientWidth,height=page.clientHeight,visible=readVisibleViewport()
     const x=Math.max(0,visible.left-box.left),y=Math.max(0,visible.top-box.top)
     const right=Math.min(width,visible.right-box.left),bottom=Math.min(height,visible.bottom-box.top)
-    const shown=right>x&&bottom>y
+    // Less than a device pixel would size the canvas to 0, which WebGPU rejects.
+    const shown=(right-x)*visible.pixelRatio>=1&&(bottom-y)*visible.pixelRatio>=1
     renderer.domElement.style.visibility=shown?'visible':'hidden'
     if(!shown)return
     const key=`${width},${height},${x},${y},${right},${bottom},${visible.pixelRatio}`

@@ -66,17 +66,17 @@ export function createLightDisplay(renderer:WebGPURenderer,pipeline:DirectRender
       return drew
     },
     /**
-     * Hands `target` the canvas if this frame redrew it and the target `takes`
-     * a copy now, else null, so it keeps its last copy. A WebGPU canvas reads
-     * back only in the frame that drew it, so a target that lacks the current
-     * draw makes the next draw redraw for it. Call it once after each frame's
+     * Hands `target` the canvas if this frame redrew it, else null, so it
+     * keeps its last copy. A WebGPU canvas reads back only in the frame that
+     * drew it, so a target that lacks the current draw makes the next draw
+     * redraw for it. Call it once after each frame's
      * draws, with null when nothing copies. Returns whether the target lacks
      * the current draw; nothing draws again until the caller asks.
      */
-    copyInto(target:{update(lamp:HTMLCanvasElement|null):boolean}|null|undefined,takes=true){
+    copyInto(target:{update(lamp:HTMLCanvasElement|null):boolean}|null|undefined){
       // A target that declines the copy, as the glass does while its page
       // capture is resizing, still lacks this draw.
-      if(target&&takes&&target.update(redrawn?renderer.domElement:null)&&redrawn)copied=version
+      if(target&&target.update(redrawn?renderer.domElement:null)&&redrawn)copied=version
       redrawn=false
       const lacks=Boolean(target)&&copied!==version
       if(lacks)shown=[]
