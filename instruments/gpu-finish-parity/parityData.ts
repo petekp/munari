@@ -12,6 +12,8 @@ export const OPAQUE_PRESETS: readonly FinishPreset[] = [
   'polymer-charcoal',
   'aluminum-blue',
   'velvet-midnight',
+  'lacquer-black',
+  'titanium-brushed',
 ]
 
 export const GLASS_PRESETS: readonly FinishPreset[] = [
@@ -74,9 +76,9 @@ html, body, #root {
 .parity-row {
   position: relative;
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 28px;
-  height: 150px;
+  gap: 36px 28px;
 }
 
 .parity-glass-row {

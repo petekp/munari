@@ -194,7 +194,7 @@ function LacquerCard({ canvasId, inScene }: { canvasId: string; inScene: boolean
 Munari sets `--munari-body` to the finish's color on the page and to
 `transparent` in the scene, where the material draws the color. Set the text color
 in your own CSS. The [finishes recipe](https://github.com/petekp/munari/blob/v0.10.0/registry/finishes/README.md)
-has 21 presets to copy, such as lacquer, velvet, paper and glass.
+has tuned presets to copy, such as lacquer, velvet, paper and glass.
 
 `detail` adds relief, such as brushed grooves or paper fibers. `angle` turns it, in
 degrees clockwise as CSS `rotate()` does, and the highlight of `anisotropy` turns with

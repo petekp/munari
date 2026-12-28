@@ -56,6 +56,10 @@ export const CELL_GRID = [24, 16] as const
 // by at most 0.27 (whole-cell grid, both engines, m2, 2026-12-20). Those cells
 // were 150 x 84 px; at the present size the smallest move is 0.95 (m2, 2026-12-21).
 export const KEY_RESPONSE_MARGIN = 0.5
+// The brightest channel, 0-255, below which a body is too black to answer the
+// key over its cell. lacquer-black (11) moved by 0.13 and rubber-black (46) by
+// 0.95, so this is about halfway (CI, 2026-12-27; m2, 2026-12-21).
+export const KEY_LIT_CHANNEL = 28
 export const CENTER_SAMPLE = 4
 // The cells sit 8 px apart (stress.css); a bleed this wide stays inside the
 // gap, and the outer samples read this far outside each edge to see it.

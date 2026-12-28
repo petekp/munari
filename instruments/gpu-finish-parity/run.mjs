@@ -18,13 +18,15 @@ const DPR = 2
 const VIEW_W = 1100
 const VIEW_H = 760
 
-// Levels of 255 over each card. Every finish but the two below measured at most 2.1 on average and 9 at
+// Levels of 255 over each card. Every finish but the three below measured at most 2.1 on average and 9 at
 // the 95th percentile (M5, 2026-12-27). While /gpu lit the room's diffuse light by a guess, charcoal
 // measured 6.6 on average, velvet 5.9 and the matte cards 16 to 22.
 const LIMITS = { mean: 3, p95: 12 }
 const WIDER_LIMITS = {
   // 3.1 and 5.
   'aluminum-blue': { mean: 5, p95: 12 },
+  // 5.4 and 7: three.js bakes the studio room too sharp at medium roughness, so the room it mirrors is too bright.
+  'titanium-brushed': { mean: 7, p95: 12 },
   // 7.8 and 26: three.js draws frost as dots, and /gpu draws it smooth (decisions.md #80).
   'glass-frosted': { mean: 10, p95: 32 },
 }
@@ -192,8 +194,8 @@ try {
     const three = await captureHarness(browser, `${baseUrl}/__parity-three.html?rig=${rig}`)
     const gpu = await captureHarness(browser, `${baseUrl}/__parity-gpu.html?rig=${rig}`)
 
-    assert.equal(three.boxes.length, 11, `Expected 11 Three preset boxes, got ${three.boxes.length}`)
-    assert.equal(gpu.boxes.length, 11, `Expected 11 GPU preset boxes, got ${gpu.boxes.length}`)
+    assert.equal(three.boxes.length, 13, `Expected 13 Three preset boxes, got ${three.boxes.length}`)
+    assert.equal(gpu.boxes.length, 13, `Expected 13 GPU preset boxes, got ${gpu.boxes.length}`)
     for (let i = 0; i < three.boxes.length; i++) {
       const box = three.boxes[i]
       const gBox = gpu.boxes[i]
@@ -225,7 +227,7 @@ try {
 
     const matched = await captureHarness(browser, `${baseUrl}/__parity-three.html?rig=${rig}&pose=page`)
     const placed = await captureHarness(browser, `${baseUrl}/__parity-three.html?rig=${rig}&pose=scene`)
-    assert.equal(matched.boxes.length, 14, `Expected 14 cards matched to the page, got ${matched.boxes.length}`)
+    assert.equal(matched.boxes.length, 16, `Expected 16 cards matched to the page, got ${matched.boxes.length}`)
     assert.deepEqual(placed.boxes, matched.boxes, 'The scene cards must cover the page cards')
     const posePath = path.join(outDir, `pose-${rig}.png`)
     const poseMetrics = (await analyzeAndStitch(helperPage, matched.b64, placed.b64, matched.boxes, [`Matched to the page (${rig})`, `Placed by the scene (${rig})`], posePath)).map(

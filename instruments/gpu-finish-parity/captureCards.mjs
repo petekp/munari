@@ -31,6 +31,8 @@ const LIMITS = { card: 1.5, highlight: 1.5 }
 const WIDER_LIMITS = {
   // three.js draws a brushed point highlight 2.1 levels away over the card.
   'aluminum-blue': { card: 3, highlight: 1.5 },
+  // 4.3 and 2.9: three.js bakes the studio room too sharp at medium roughness, so the room it mirrors is too bright.
+  'titanium-brushed': { card: 5.5, highlight: 4 },
   // three.js draws frost as dots, and /gpu draws it smooth (decisions.md #80): 3.3 and 4.3.
   'glass-frosted': { card: 5, highlight: 6 },
 }

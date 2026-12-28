@@ -1,4 +1,4 @@
-// Finish presets — twenty-one tuned finishes for Surface.Root's `finish`.
+// Finish presets — twenty-three tuned finishes for Surface.Root's `finish`.
 // inks.ts has the text colors that read on their bodies.
 //
 // A preset is a plain SurfaceFinish value, so a page passes it as is or
@@ -47,8 +47,10 @@ const VELVET_LIGHT_GAIN = 2.5
 
 export type FinishPreset =
   | 'lacquer-crimson'
+  | 'lacquer-black'
   | 'polymer-charcoal'
   | 'aluminum-blue'
+  | 'titanium-brushed'
   | 'velvet-midnight'
   | 'ceramic-celadon'
   | 'foil-holographic'
@@ -86,6 +88,23 @@ export const lacquerCrimson: Readonly<SurfaceFinish> = {
   },
 }
 
+// Piano lacquer: a clear coat over a black body, with a faint orange peel.
+// The coat carries the whole reflection. By eye, unmeasured.
+export const lacquerBlack: Readonly<SurfaceFinish> = {
+  color: '#0b0b0b',
+  roughness: 0.3,
+  ior: 1.5,
+  specularIntensity: 0,
+  coat: { amount: 1, roughness: 0.02 },
+  edge: { width: 6, rimColor: null },
+  detail: { kind: 'orange-peel', scale: 60, depth: 0.0018 },
+  environment: 'gradient',
+  pageLook: {
+    image: 'linear-gradient(180deg, rgb(255 255 255 / 0.22), rgb(255 255 255 / 0.05) 20%, rgb(0 0 0 / 0) 45%, rgb(0 0 0 / 0.18))',
+    shadow: 'inset 0 1px 0 rgb(255 255 255 / 0.35), inset 0 -6px 8px -4px rgb(0 0 0 / 0.35)',
+  },
+}
+
 // Charcoal satin polymer. standard_surface_plastic: one dielectric lobe at
 // roughness 0.32, no coat and no sheen. IOR 1.49 is polypropylene and PMMA
 // on physicallybased.info. A dark body lets the soft highlight stand out.
@@ -112,6 +131,23 @@ export const aluminumBlue: Readonly<SurfaceFinish> = {
   anisotropy: { amount: 0.65, rotation: Math.PI / 2 },
   edge: { width: 3, rimColor: null },
   detail: { kind: 'brushed', scale: 0.6, depth: 0.035 },
+  pageLook: {
+    image: 'repeating-linear-gradient(180deg, rgb(255 255 255 / 0.05) 0 1px, rgb(0 0 0 / 0.04) 1px 2px), linear-gradient(90deg, rgb(0 0 0 / 0.12), rgb(255 255 255 / 0.28) 50%, rgb(0 0 0 / 0.12))',
+    shadow: 'inset 0 1px 0 rgb(255 255 255 / 0.4), inset 0 -3px 4px -2px rgb(0 0 0 / 0.3)',
+  },
+}
+
+// Brushed titanium: a warm gray metal under finer, stronger brushing than
+// the aluminum's. The body is lighter than bare titanium, so dark text reads
+// on it. By eye, unmeasured.
+export const titaniumBrushed: Readonly<SurfaceFinish> = {
+  color: '#b5b1ac',
+  roughness: 0.36,
+  metalness: 1,
+  ior: 1.5,
+  anisotropy: { amount: 0.8, rotation: Math.PI / 2 },
+  edge: { width: 3, rimColor: null },
+  detail: { kind: 'brushed', scale: 0.7, depth: 0.05 },
   pageLook: {
     image: 'repeating-linear-gradient(180deg, rgb(255 255 255 / 0.05) 0 1px, rgb(0 0 0 / 0.04) 1px 2px), linear-gradient(90deg, rgb(0 0 0 / 0.12), rgb(255 255 255 / 0.28) 50%, rgb(0 0 0 / 0.12))',
     shadow: 'inset 0 1px 0 rgb(255 255 255 / 0.4), inset 0 -3px 4px -2px rgb(0 0 0 / 0.3)',
@@ -400,8 +436,10 @@ export const glassCrystal: Readonly<SurfaceFinish> = {
 
 export const finishes: Readonly<Record<FinishPreset, Readonly<SurfaceFinish>>> = /* @__PURE__ */ Object.freeze({
   'lacquer-crimson': lacquerCrimson,
+  'lacquer-black': lacquerBlack,
   'polymer-charcoal': polymerCharcoal,
   'aluminum-blue': aluminumBlue,
+  'titanium-brushed': titaniumBrushed,
   'velvet-midnight': velvetMidnight,
   'ceramic-celadon': ceramicCeladon,
   'foil-holographic': foilHolographic,

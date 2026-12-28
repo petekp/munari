@@ -6,7 +6,7 @@ import { importExternalVideoTexture, loadLtcTable, requestGpuFrame, type Surface
 import { checkFaults, checkOutcome } from './stressFaults'
 import { type StressSectionProps } from './stressHarness'
 import { colorDistance, drewColor } from './stressPixels'
-import { BLUE, CANVAS_ID, CENTER_SAMPLE, CHANGE_MARGIN, DRAW_LIMIT_MS, EXACT_COLOR_DISTANCE, FRAMES_PER_ROUND, GREEN, KEY_DIM, KEY_RESPONSE_MARGIN, LTC_FORMAT, LTC_SIZE, RED, ROUNDS_PER_PRESSURE, SCENE_LIMIT_MS, VIDEO_GREEN, VIDEO_READY_LIMIT_MS } from './stressMaterialsGpuConstants'
+import { BLUE, CANVAS_ID, CENTER_SAMPLE, CHANGE_MARGIN, DRAW_LIMIT_MS, EXACT_COLOR_DISTANCE, FRAMES_PER_ROUND, GREEN, KEY_DIM, KEY_LIT_CHANNEL, KEY_RESPONSE_MARGIN, LTC_FORMAT, LTC_SIZE, RED, ROUNDS_PER_PRESSURE, SCENE_LIMIT_MS, VIDEO_GREEN, VIDEO_READY_LIMIT_MS } from './stressMaterialsGpuConstants'
 import { DATA_CELL, DOM_CELL, DRIVER_CELL, FINISH_VARIANTS, MANIFEST_VARIANTS, UNLIT, VARIANT_CELLS, VARIANTS, SHORT_ATTRIBUTES_CELL, VIDEO_CELL, WITHHELD_ATTRIBUTES_CELL, type Variant } from './stressMaterialsGpuVariants'
 import { allInScene, centerDrawn, describe, largestMove, meanMove, readCellGrids, readCells, readCenter, readsAs, readUntil, solidTexels, startVideo, type CellSamples, type Rig, type UnlitBaseline } from './stressMaterialsGpuRig'
 
@@ -163,11 +163,17 @@ export async function checkLtcTables(ctx: StressSectionProps['ctx']) {
 }
 
 // A finish answers the key over its whole cell only through a diffuse body. A
-// metal reflects the key as one highlight, and a full transmission shows the
-// backdrop through it; either can fall outside the cell, so neither is held
-// to answering a dimmed key.
+// metal or a black gloss reflects the key as one highlight, and a full
+// transmission shows the backdrop through it; either can fall outside the
+// cell, so none of them is held to answering a dimmed key.
 function diffuseBody(finish: SurfaceFinish | undefined): boolean {
-  return (1 - (finish?.metalness ?? 0)) * (1 - (finish?.transmission?.amount ?? 0)) > 0
+  const isOpaqueNonmetal = (1 - (finish?.metalness ?? 0)) * (1 - (finish?.transmission?.amount ?? 0)) > 0
+  const isNearBlack = !!finish?.color && brightestChannel(finish.color) < KEY_LIT_CHANNEL
+  return isOpaqueNonmetal && !isNearBlack
+}
+
+function brightestChannel(hex: string): number {
+  return Math.max(...[1, 3, 5].map((at) => Number.parseInt(hex.slice(at, at + 2), 16)))
 }
 
 export async function checkKeyLight(rig: Rig) {

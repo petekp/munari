@@ -16,8 +16,10 @@ import type { FinishPreset } from './finishes'
  */
 export const inks: Readonly<Record<FinishPreset, { readonly ink: string; readonly quietInk: string }>> = /* @__PURE__ */ Object.freeze({
   'lacquer-crimson': { ink: '#f5f2ee', quietInk: '#ebdbda' },
+  'lacquer-black': { ink: '#f5f2ee', quietInk: '#9c9a98' },
   'polymer-charcoal': { ink: '#f5f2ee', quietInk: '#d3d1cf' },
   'aluminum-blue': { ink: '#15181c', quietInk: '#15181c' },
+  'titanium-brushed': { ink: '#15181c', quietInk: '#25272a' },
   'velvet-midnight': { ink: '#f5f2ee', quietInk: '#a9a9b1' },
   'ceramic-celadon': { ink: '#15181c', quietInk: '#23282a' },
   'foil-holographic': { ink: '#15181c', quietInk: '#3b3e42' },

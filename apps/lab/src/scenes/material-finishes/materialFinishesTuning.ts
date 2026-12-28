@@ -20,8 +20,10 @@ export type TextLighting = 'lit' | 'unlit'
 
 export const FINISH_ORDER: readonly { readonly id: FinishId; readonly label: string }[] = [
   { id: 'lacquer-crimson', label: 'Lacquer' },
+  { id: 'lacquer-black', label: 'Piano lacquer' },
   { id: 'polymer-charcoal', label: 'Satin polymer' },
   { id: 'aluminum-blue', label: 'Anodized aluminum' },
+  { id: 'titanium-brushed', label: 'Brushed titanium' },
   { id: 'velvet-midnight', label: 'Velvet' },
   { id: 'ceramic-celadon', label: 'Glazed ceramic' },
   { id: 'foil-holographic', label: 'Holographic foil' },

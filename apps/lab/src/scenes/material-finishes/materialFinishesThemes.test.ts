@@ -1,4 +1,4 @@
-// WCAG contrast verification for all 17 Material Finishes text & control themes.
+// WCAG contrast verification for every Material Finishes text & control themes.
 import { describe, expect, it } from 'vitest'
 import { FINISH_ORDER } from './materialFinishesTuning'
 import { finishes } from './recipe/finishes'
@@ -24,7 +24,7 @@ function contrastRatio(hexA: string, hexB: string): number {
 }
 
 describe('materialFinishesThemes', () => {
-  it('provides accessible ink and crisp solid-button contrast for all 17 finishes', () => {
+  it('provides accessible ink and crisp solid-button contrast for every finish', () => {
     for (const item of FINISH_ORDER) {
       const bodyColor = finishes[item.id].color
       expect(bodyColor).toBeTruthy()
