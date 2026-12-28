@@ -26,7 +26,7 @@
 // because only the presenter knows what press is open.
 
 import * as THREE from 'three'
-import { canvasIsGated } from '../CanvasPointerGate'
+import { canvasIsGated, canvasTakes } from '../CanvasPointerGate'
 import {
   createNativePointerRig,
   createSurfacePose,
@@ -405,7 +405,8 @@ export function createSurfaceRoute(): SurfaceRouteController {
     event.preventDefault()
     event.stopImmediatePropagation()
     if (event.target.hasPointerCapture(event.pointerId)) event.target.releasePointerCapture(event.pointerId)
-    latest.input.glCanvas.dispatchEvent(withHandTime(new PointerEvent(event.type, event)))
+    const { glCanvas } = latest.input
+    if (canvasTakes(glCanvas, event)) glCanvas.dispatchEvent(withHandTime(new PointerEvent(event.type, event)))
   }
 
   // Preventing a touch press does not cancel the click its tap produces. Only

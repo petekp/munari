@@ -159,6 +159,17 @@ describe('the document-capture drag arbiter', () => {
     expect(canvasMove({ buttons: 1 }).defaultPrevented).toBe(false)
   })
 
+  it('clicks at the release when a departure was announced during the press', async () => {
+    let clicks = 0
+    trigger.addEventListener('click', () => clicks++)
+    forwardPointer(root, at.u, at.v, 'down')
+    clearPointerState(root)
+    document.body.dispatchEvent(trusted(new PointerEvent('pointerup', { bubbles: true, pointerId: 1 })))
+    await Promise.resolve()
+    forwardPointer(root, at.u, at.v, 'up')
+    expect(clicks).toBe(1)
+  })
+
   it('defers a departure while the drag is live and unwinds it on release', async () => {
     forwardPointer(root, at.u, at.v, 'down')
     // Mid-drag, something announces the pointer left the surface. Capture

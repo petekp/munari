@@ -26,7 +26,7 @@
 
 import { useMemo, useRef, type RefObject } from 'react'
 import * as THREE from 'three'
-import type { ThreeEvent } from '@react-three/fiber'
+import type { Intersection, ThreeEvent } from '@react-three/fiber'
 import type { ForwardPointerSample } from '@munari/core'
 import { captureR3fPointer } from '../r3fPointerCapture'
 import { useLatest } from '../useLatest'
@@ -107,6 +107,16 @@ export function capturedUv(
 
 type ContentUv = { u: number; v: number }
 
+/**
+ * The Surface's own hit in `e`. R3F passes a child's event up to the Surface
+ * with the child's hit in it, whose uv is a place on the child. The event also
+ * lists every other hit along the ray. The Surface's is missing where a control
+ * covers it or a child reaches past its edge.
+ */
+function ownHit(e: ThreeEvent<PointerEvent>): Intersection | undefined {
+  return e.intersections.find((hit) => hit.object === e.eventObject)
+}
+
 /** The capture of a Surface's relayed press, as SurfaceMesh drives it. */
 export interface SurfacePointerCapture {
   /** Capture the press `e`, which reached content at `uv`, to the mesh. */
@@ -115,7 +125,7 @@ export interface SurfacePointerCapture {
   release(): void
   /** Whether a press holds its pointer now. */
   held(): boolean
-  /** The uv of `e` on the content: the captured place for the pressed pointer, else the event's own. */
+  /** The uv of `e` on the content: the captured place for the pressed pointer, else the Surface's own hit. Null where the Surface has none. */
   uvOf(e: ThreeEvent<PointerEvent>): ContentUv | null
 }
 
@@ -134,7 +144,8 @@ export function useSurfacePointerCapture(
     return {
       begin(e, uv) {
         release()
-        const face = e.face ? { a: e.face.a, b: e.face.b, c: e.face.c } : null
+        const hit = ownHit(e)?.face
+        const face = hit ? { a: hit.a, b: hit.b, c: hit.c } : null
         captureRef.current = { release: captureR3fPointer(e), last: { face, uv } }
       },
       release,
@@ -145,7 +156,8 @@ export function useSurfacePointerCapture(
         if (capture && mesh && pressedRef.current?.pointerId === e.nativeEvent.pointerId) {
           return capturedUv(mesh, e.ray, castRef.current ?? THREE.Mesh.prototype.raycast, capture.last)
         }
-        return e.uv ? { u: e.uv.x, v: e.uv.y } : null
+        const uv = ownHit(e)?.uv
+        return uv ? { u: uv.x, v: uv.y } : null
       },
     }
   }, [meshRef, pressedRef, castRef])

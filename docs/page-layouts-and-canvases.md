@@ -63,7 +63,8 @@ mesh blocks too.
 These let the pointer through:
 
 - A mesh hidden by `visible={false}` on itself, an ancestor or its material.
-- A child of the Surface's own mesh.
+- A child of the Surface's own mesh with no pointer handler. A child with one, such as
+  `onPointerDown`, takes the pointer.
 - A mesh lying exactly on the Surface, such as a coplanar decal.
 - A mesh on a layer the canvas's raycaster does not test.
 - `Points`, `Line` and `Sprite` objects.

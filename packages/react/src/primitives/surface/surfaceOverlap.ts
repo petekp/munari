@@ -62,6 +62,11 @@ export function takesRay(mesh: THREE.Object3D, raycaster: THREE.Raycaster): bool
   return hits.length > 0
 }
 
+/** Does `mesh`'s own Surface ride and take `raycaster`'s ray? */
+export function ridesAt(mesh: THREE.Object3D, raycaster: THREE.Raycaster): boolean {
+  return overlapping.get(mesh)?.riding() === true && takesRay(mesh, raycaster)
+}
+
 /** Every other Surface that rides where `raycaster` points relays one press, so none stands above the canvas that hears it. */
 export function relayPressAt(mesh: THREE.Object3D, raycaster: THREE.Raycaster, pointerId: number): void {
   const scene = sceneRoot(mesh)

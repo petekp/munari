@@ -9,10 +9,10 @@
 // `visible = false` is skipped, because three's Raycaster tests layers and
 // never visibility, and so is a hit on a material, or a material group, with
 // `visible: false`. Opacity and `colorWrite` do not count, so a fully
-// transparent mesh is a hit proxy that blocks. A Surface's own descendants are
-// skipped, so an overlay drawn as a child of its Surface does not block it;
-// and a mesh whose `raycast` is a no-op never intersects, which is how a
-// scene opts a prop out.
+// transparent mesh is a hit proxy that blocks. A Surface's own child blocks it
+// only as part of a control (surfaceControls.ts), so an overlay drawn as a
+// child does not; and a mesh whose `raycast` is a no-op never intersects,
+// which is how a scene opts a prop out.
 //
 // The fault: until 0.6.0 only meshes with R3F handlers that stopped
 // propagation could block. CanvasPointerGate raycast Surface meshes alone,
@@ -27,7 +27,10 @@
 // owns which props opt out.
 
 import * as THREE from 'three'
+import type { RootState } from '@react-three/fiber'
 import { lastPointerPlace } from '@munari/core'
+import { hearsPointer } from './surfaceControls'
+import { isShown } from './surfaceCulling'
 
 /** What the occlusion test reads from the R3F root a Surface draws in. */
 export interface OcclusionCanvas {
@@ -36,7 +39,7 @@ export interface OcclusionCanvas {
 
 const surfaces = new WeakMap<THREE.Object3D, () => OcclusionCanvas>()
 
-/** Count `mesh` as a Surface: `surfaceOverlap.ts` ranks it, and its descendants never block it. */
+/** Count `mesh` as a Surface: `surfaceOverlap.ts` ranks it, and of its descendants only controls block it. */
 export function markSurfaceMesh(mesh: THREE.Object3D, canvas: () => OcclusionCanvas): () => void {
   surfaces.set(mesh, canvas)
   return () => {
@@ -173,21 +176,25 @@ export function sceneRoot(object: THREE.Object3D): THREE.Object3D {
   return root
 }
 
-function blockersAlong(raycaster: THREE.Raycaster, surface: THREE.Object3D, limit: number): readonly Blocker[] {
-  const canvas = surfaces.get(surface)?.()
+function blockersUnder(root: THREE.Object3D, raycaster: THREE.Raycaster, layers: THREE.Layers, limit: number): readonly Blocker[] {
   walker.ray.copy(raycaster.ray)
   walker.near = raycaster.near
   walker.far = Math.min(raycaster.far, limit)
-  walker.layers.mask = canvas ? canvas.raycaster.layers.mask : raycaster.layers.mask
+  walker.layers.mask = layers.mask
   walker.camera = raycaster.camera
   walker.params = raycaster.params
   const blockers: Blocker[] = []
-  collect(sceneRoot(surface), walker, blockers)
+  collect(root, walker, blockers)
   return blockers
 }
 
-function descendsFrom(object: THREE.Object3D, ancestor: THREE.Object3D): boolean {
-  for (let node = object.parent; node; node = node.parent) if (node === ancestor) return true
+/** Does `object` descend from `surface` with no control on the way? */
+function isOrnamentOf(object: THREE.Object3D, surface: THREE.Object3D): boolean {
+  for (let node: THREE.Object3D | null = object; node; node = node.parent) {
+    if (node === surface) return true
+    const isControl = !surfaces.has(node) && hearsPointer(node)
+    if (isControl) return false
+  }
   return false
 }
 
@@ -206,12 +213,43 @@ export function pointerIsWhereR3fHeardIt(heard: { readonly clientX: number; read
 /**
  * Does a visible mesh that is not a Surface stand strictly nearer than
  * `distance` along `raycaster`'s ray, in the scene `surface` belongs to?
- * Meshes that descend from `surface` do not count.
+ * Of the meshes that descend from `surface`, only its controls count.
  */
 export function sceneMeshCovers(surface: THREE.Object3D, raycaster: THREE.Raycaster, distance: number): boolean {
   const limit = distance * (1 - TIE)
-  for (const blocker of blockersAlong(raycaster, surface, limit)) {
-    if (blocker.distance < limit && !descendsFrom(blocker.object, surface)) return true
+  const { layers } = surfaces.get(surface)?.().raycaster ?? raycaster
+  for (const blocker of blockersUnder(sceneRoot(surface), raycaster, layers, limit)) {
+    if (blocker.distance < limit && !isOrnamentOf(blocker.object, surface)) return true
   }
   return false
+}
+
+export interface ControlHit {
+  /** The Surface the control stands on. */
+  readonly surface: THREE.Object3D
+  readonly distance: number
+}
+
+function surfaceBelow(object: THREE.Object3D): THREE.Object3D | null {
+  for (let node = object.parent; node; node = node.parent) if (surfaces.has(node)) return node
+  return null
+}
+
+/**
+ * The nearest hit on a control of any Surface along `raycaster`'s ray. R3F
+ * already lists every object with a handler, so a scene without controls
+ * raycasts nothing here. A portal's objects are in the same list and answer to
+ * the portal's own camera, so only those in the canvas's scene count.
+ */
+export function nearestControl(canvas: Pick<RootState, 'raycaster' | 'internal' | 'scene'>, raycaster: THREE.Raycaster): ControlHit | null {
+  let nearest: ControlHit | null = null
+  for (const object of canvas.internal.interaction) {
+    const surface = surfaces.has(object) ? null : surfaceBelow(object)
+    const isInScene = surface !== null && sceneRoot(surface) === canvas.scene
+    if (!isInScene || !hearsPointer(object) || !isShown(object)) continue
+    for (const { distance } of blockersUnder(object, raycaster, canvas.raycaster.layers, Infinity)) {
+      if (!nearest || distance < nearest.distance) nearest = { surface, distance }
+    }
+  }
+  return nearest
 }

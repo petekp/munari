@@ -60,7 +60,7 @@ import { useSurfacePointerCapture } from './surfacePointerCapture'
 import { meshArrivalUv, pageArrivalUv, pointerOf } from './surfaceArrival'
 import { useSurfaceInputTracking } from './surfaceInputTracking'
 import { useRelayHover } from './surfaceRelayHover'
-import { suspendCameraControls } from '../cameraControls'
+import { suspendCameraControlsForPress } from '../cameraControls'
 import { recheckCanvasGate } from '../CanvasPointerGate'
 import { useLatest } from '../useLatest'
 import { SlotMaterial, slotMaterialOf } from './surfaceSlotMaterial'
@@ -170,7 +170,6 @@ export function SurfacePresenter({
   const materialFailedRef = useLatest(materialFailed)
   const materialRef = useRef<MeshBasicNodeMaterial>(null)
   const pressedRef = useRef<ForwardPointerSample | null>(null)
-  const resumeControls = useRef<(() => void) | null>(null)
   const content = () => (store.canvasHearsPointer() ? (runtime?.element ?? null) : null)
   const touchRef = useSurfaceTouchHold({ canvas: gl.domElement, meshRef, pointerEvents, content, get })
   const capture = useSurfacePointerCapture(meshRef, pressedRef, authoredRaycast)
@@ -179,8 +178,6 @@ export function SurfacePresenter({
     pressedRef.current = null
     capture.release()
     if (pressed) touchRef.current?.release(pressed.pointerId)
-    resumeControls.current?.()
-    resumeControls.current = null
   }, [capture, touchRef])
   const presenterKey = useMemo(() => `presenter-${presenterSeq++}`, [])
   const sampledKey = JSON.stringify(sampledParts)
@@ -643,6 +640,7 @@ export function SurfacePresenter({
     // space and ended over a panel.
     e.nativeEvent.stopPropagation()
     if (!mayPress(e.nativeEvent.pointerId)) return
+    suspendCameraControlsForPress(controls, e.nativeEvent.pointerId)
     const uv = uvOf(e)
     const el = runtime?.element
     if (uv && el) {
@@ -651,7 +649,6 @@ export function SurfacePresenter({
       // to nothing — the cancel would carry pointerId: undefined and be
       // refused by the relay's cancel guard, leaving the press open forever.
       pressedRef.current = pointerSampleOf(e.nativeEvent)
-      resumeControls.current ??= suspendCameraControls(controls)
       const native = e.nativeEvent
       const press = () => hover.forward(el, uv.u, uv.v, 'down', native)
       // A pen is direct manipulation too, and touch-action governs it.
@@ -693,9 +690,8 @@ export function SurfacePresenter({
   }
 
   const handleMove = (e: ThreeEvent<PointerEvent>) => {
-    // Topmost Surface under the pointer owns it (DOM semantics). Also keeps
-    // bubbled child-layer events — which carry the CHILD's UV — from being
-    // misread as coordinates on this surface.
+    // Topmost Surface under the pointer owns it (DOM semantics). An event from
+    // a control on this Surface stops here too.
     e.stopPropagation()
     const uv = uvOf(e)
     const el = runtime?.element

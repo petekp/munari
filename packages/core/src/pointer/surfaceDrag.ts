@@ -79,10 +79,13 @@ export const trackDrag: () => () => void = refCounted(() => {
   }
   // A release anywhere ends the gesture — including over the floor or off
   // the window, where no Surface handler will ever hear it to forward one.
+  // The departures wait for a task, because a trusted event runs microtasks
+  // between its listeners: flushed there, a departure ended the press before
+  // the canvas relayed its release, and the release clicked nothing.
   const onEnd = (e: PointerEvent) => {
     if (e.isTrusted && surfaceDragPointerIds.has(e.pointerId)) {
       surfaceDragPointerIds.delete(e.pointerId)
-      queueMicrotask(flushPendingClears)
+      setTimeout(flushPendingClears)
     }
   }
   const onLostAll = () => {

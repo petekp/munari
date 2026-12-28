@@ -3,6 +3,7 @@ import { useLatest } from './useLatest'
 import { useThree } from '@react-three/fiber'
 import * as THREE from 'three'
 import { isRelayed, lastPointerPlace, onPressLost, withHandTime } from '@munari/core'
+import { surfaceOfControlAt } from './surface/surfaceHitRegion'
 import { hearPageTouches } from './surface/surfaceTouchAction'
 import { CANVAS_KEPT_FOR_TAP_MS, followTap } from './tapWait'
 
@@ -21,6 +22,7 @@ const gates = new Map<HTMLCanvasElement, {
   recheck(): void
   arm(event: PointerEvent): boolean
   routeThroughR3f(event: PointerEvent): void
+  takes(event: PointerEvent): boolean
 }>()
 
 // Arming changes the next hit test. The browser may have aimed this move
@@ -53,6 +55,14 @@ export function canvasIsGated(canvas: HTMLCanvasElement): boolean {
 }
 
 /**
+ * Whether `canvas` hears `event` where it is. A gated canvas hears only a press
+ * it can claim and the rest of that press.
+ */
+export function canvasTakes(canvas: HTMLCanvasElement, event: PointerEvent): boolean {
+  return gates.get(canvas)?.takes(event) ?? true
+}
+
+/**
  * Clear `canvas` now if no Surface under the resting pointer hears it. A
  * Surface that stops hearing calls this in the frame that gives the page its
  * content, because the gate's own check may already have run in that frame. A
@@ -64,7 +74,8 @@ export function recheckCanvasGate(canvas: HTMLCanvasElement): void {
 }
 
 /**
- * Keep a full-page R3F canvas clear except over selected scene meshes.
+ * Keep a full-page R3F canvas clear except over selected scene meshes and the
+ * controls standing on a Surface (surface/surfaceControls.ts).
  * It also gives a cold touch or pen contact one route into R3F before the
  * browser has had a pointer move with which to arm the canvas.
  *
@@ -97,6 +108,7 @@ export function CanvasPointerGate({ isTarget }: CanvasPointerGateProps) {
   const camera = useThree((state) => state.camera)
   const scene = useThree((state) => state.scene)
   const events = useThree((state) => state.events)
+  const get = useThree((state) => state.get)
   const targetTestRef = useLatest(isTarget)
 
   useEffect(() => {
@@ -168,7 +180,7 @@ export function CanvasPointerGate({ isTarget }: CanvasPointerGateProps) {
       return cachedTargets
     }
 
-    const hitsTarget = (event: PointerEvent) => {
+    const aimAt = (event: MouseEvent) => {
       const rect = canvas.getBoundingClientRect()
       if (
         rect.width <= 0 ||
@@ -186,8 +198,14 @@ export function CanvasPointerGate({ isTarget }: CanvasPointerGateProps) {
       camera.updateMatrixWorld()
       scene.updateMatrixWorld()
       raycaster.setFromCamera(ndc, camera)
-      return raycaster.intersectObjects(targetsThisFrame(), false).length > 0
+      return true
     }
+
+    const hitsSurface = () => raycaster.intersectObjects(targetsThisFrame(), false).length > 0
+
+    // The controls answer from kept hits (surface/surfaceOcclusion.ts), so a pointer
+    // at rest on one with three's own raycast costs no raycast.
+    const hitsTarget = (event: PointerEvent) => aimAt(event) && (surfaceOfControlAt(get(), raycaster) !== null || hitsSurface())
 
     // Does the pointer belong to the glass, or to page chrome drawn over it?
     // The raycast alone cannot say: it answers in scene coordinates and knows
@@ -208,6 +226,8 @@ export function CanvasPointerGate({ isTarget }: CanvasPointerGateProps) {
       canvas.style.pointerEvents = held
       return top instanceof Node && canvas.contains(top)
     }
+
+    const isClaimable = (event: PointerEvent) => hitsTarget(event) && canvasIsTopmost(event)
 
     const clone = (event: PointerEvent, type = event.type) => {
       const copy = withHandTime(new PointerEvent(type, {
@@ -315,8 +335,7 @@ export function CanvasPointerGate({ isTarget }: CanvasPointerGateProps) {
 
     const onDown = (event: PointerEvent) => {
       if (isRelayed(event) || routed.has(event)) return
-      const claimable = hitsTarget(event) && canvasIsTopmost(event)
-      if (!claimable) {
+      if (!isClaimable(event)) {
         // The page keeps a tapped element's :hover until the next press lands
         // elsewhere; a Surface's hover moves on the same press.
         if (claims.size === 0) clearR3fHover(event)
@@ -379,8 +398,10 @@ export function CanvasPointerGate({ isTarget }: CanvasPointerGateProps) {
       suppressedClick = null
     }
 
+    const takes = (event: PointerEvent) => (event.type === 'pointerdown' ? isClaimable(event) : claims.has(event.pointerId))
+
     document.addEventListener('pointerover', arm, true)
-    gates.set(canvas, { arm, routeThroughR3f, recheck })
+    gates.set(canvas, { arm, routeThroughR3f, recheck, takes })
     document.addEventListener('pointermove', onMove, true)
     document.addEventListener('pointerdown', onDown, true)
     document.addEventListener('pointermove', onClaimed, true)
@@ -404,7 +425,7 @@ export function CanvasPointerGate({ isTarget }: CanvasPointerGateProps) {
       cancelClaims()
       canvas.style.pointerEvents = priorPointerEvents
     }
-  }, [camera, events, gl, scene, targetTestRef])
+  }, [camera, events, get, gl, scene, targetTestRef])
 
   return null
 }
