@@ -23,12 +23,8 @@ const VIEW_H = 760
 // measured 6.6 on average, velvet 5.9 and the matte cards 16 to 22.
 const LIMITS = { mean: 3, p95: 12 }
 const WIDER_LIMITS = {
-  // 3.1 and 5.
-  'aluminum-blue': { mean: 5, p95: 12 },
-  // 5.4 and 7: three.js bakes the studio room too sharp at medium roughness, so the room it mirrors is too bright.
-  'titanium-brushed': { mean: 7, p95: 12 },
-  // 7.8 and 26: three.js draws frost as dots, and /gpu draws it smooth (decisions.md #80).
-  'glass-frosted': { mean: 10, p95: 32 },
+  // 6.8 and 26: three.js draws frost as dots, and /gpu draws it smooth (decisions.md #80).
+  'glass-frosted': { mean: 9, p95: 32 },
 }
 
 // Of about 120,000 pixels a card, at most 8 were off by more than 1 level: the

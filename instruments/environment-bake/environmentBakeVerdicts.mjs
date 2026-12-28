@@ -7,6 +7,7 @@
 
 import { compareImages } from '../colorDifference.mjs'
 import { frameOrder, liveGpu, liveRate, liveRest, liveThrow } from './liveBakeVerdicts.mjs'
+import { lobeLight, lobeReadings, SMOOTH_ROUGHNESS } from './lobeTruth.mjs'
 import { of } from './recordEvents.mjs'
 
 // The sphere row the atlas mode renders: five discs of radius 0.45 world
@@ -24,6 +25,16 @@ const inDisc = (pixel) => {
 // The parity bar for a bake and for a scene's move onto it (decisions.md #135).
 const PARITY_MEAN = 1
 const PARITY_MAX = 2
+// How far readings may be off the lobes they stand for, where a disc is 1 and
+// the rest 0.2. At a smooth roughness a few readings on a disc's edge are always
+// off by up to 0.09, because the faces are coarse there, so their average counts.
+// The bake is at 0.009 and 0.015. With the levels below roughness 0.21 blurred
+// by 0.75 times what they need the average is 0.019, and with the one at 0.21
+// by 1.15 times it is 0.022 (M5, 2026-12-28).
+const SMOOTH_LOBE_MEAN = 0.015
+const ROUGH_LOBE_MAX = 0.03
+// The least three's own bake must be off for the case to show anything.
+const THREE_LOBE_MIN = 0.1
 
 function atlasDimensions(record) {
   const events = of(record, 'dimensions')
@@ -51,6 +62,34 @@ function atlasComparisons(record, log) {
   const events = of(record, 'compare')
   const failures = events.flatMap((event) => atlasComparison(record, event, log))
   if (events.length !== 13) failures.push(`${events.length} comparisons of 13`)
+  return failures
+}
+
+/** How far a bake's readings are off the lobes: on average at the worst smooth roughness, and at the worst rough reading. */
+function lobeError(readings, lobes) {
+  if (readings.length !== lobes.length) return { smooth: Infinity, rough: Infinity }
+  const offAt = (wanted) => lobes.flatMap(({ roughness, light }, index) => (roughness === wanted ? [Math.abs(readings[index] - light)] : []))
+  const roughest = Math.max(...SMOOTH_ROUGHNESS)
+  return {
+    smooth: Math.max(...SMOOTH_ROUGHNESS.map(offAt).filter((off) => off.length > 0).map((off) => off.reduce((sum, value) => sum + value, 0) / off.length)),
+    rough: Math.max(...lobes.flatMap(({ roughness, light }, index) => (roughness > roughest ? [Math.abs(readings[index] - light)] : []))),
+  }
+}
+
+function atlasLobes(record, log) {
+  const events = of(record, 'lobes')
+  const failures = events.flatMap((event) => {
+    const lobes = lobeReadings(event.faceSize).map(({ direction, roughness }) => ({ roughness, light: lobeLight(direction, roughness) }))
+    const bake = lobeError(JSON.parse(event.bake), lobes)
+    const three = lobeError(JSON.parse(event.three), lobes)
+    log(`lobes at face ${event.faceSize}, ${lobes.length} readings: smooth off by ${bake.smooth.toFixed(3)} on average and rough by up to ${bake.rough.toFixed(3)}, three's own bake by ${three.smooth.toFixed(3)} and ${three.rough.toFixed(3)}`)
+    const found = []
+    if (!(bake.smooth <= SMOOTH_LOBE_MEAN)) found.push(`face ${event.faceSize}: a smooth roughness is ${bake.smooth.toFixed(3)} off its lobes on average (bar ${SMOOTH_LOBE_MEAN})`)
+    if (!(bake.rough <= ROUGH_LOBE_MAX)) found.push(`face ${event.faceSize}: a rough reading is ${bake.rough.toFixed(3)} off its lobe (bar ${ROUGH_LOBE_MAX})`)
+    if (!(three.rough >= THREE_LOBE_MIN && three.rough < Infinity)) found.push(`face ${event.faceSize}: three's own bake is only ${three.rough.toFixed(3)} off, so the case shows nothing, or three blurs its levels right now and environmentLevels.ts can go`)
+    return found
+  })
+  if (events.length !== 2) failures.push(`${events.length} face sizes read of 2`)
   return failures
 }
 
@@ -96,6 +135,7 @@ function atlas(record, log) {
   return [
     ...atlasDimensions(record),
     ...atlasComparisons(record, log),
+    ...atlasLobes(record, log),
     ...atlasClearBox(record, log),
     ...atlasState(record),
     ...atlasAbort(record, log),

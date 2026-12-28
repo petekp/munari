@@ -24,9 +24,11 @@
 //   finish rig blurred its studio by 0.01, here the same room; Workspace
 //   and the cutaway baked a 1024 × 512 half-float equirect. The room cases
 //   draw three's faces as the bake does (withReaderFaces), so they judge
-//   the blur alone; the scene cases judge the faces. room-0.04-three and
+//   the blur of the scene alone; the scene cases judge the faces. room-0.04-three and
 //   room-0.01-three are the calls exactly as the scenes made them, logged
 //   without a bar: three's 90° faces differ from the reader's at the edges.
+// Each of three's atlases gets the bake's own blur per level (withLobeLevels),
+// so these cases say nothing about it. environmentBakeLobes.ts records that.
 // It also records each face size's atlas dimensions next to three's, the
 // clear-colour box renders of a texture bake and of a scene bake, the
 // renderer state around a bake and a bake that throws, and an abort while
@@ -40,7 +42,9 @@ import { CubeRenderTarget, MeshBasicNodeMaterial, MeshStandardNodeMaterial, PMRE
 import { cubeTexture, float, positionWorld, vec3 } from 'three/tsl'
 import { bakeEnvironment, type EnvironmentFaceSize, type EnvironmentSource } from '@petepetrash/munari/advanced'
 import { withReaderFaces } from '../../packages/react/src/primitives/environment/environmentBaker.ts'
+import { withLobeLevels } from '../../packages/react/src/primitives/environment/environmentLevels.ts'
 import { backendOf, fail, type EnvironmentBakeRecord } from './environmentBakeHarness'
+import { recordLobes } from './environmentBakeLobes'
 
 const WIDTH = 320
 const HEIGHT = 64
@@ -199,7 +203,7 @@ interface Context {
 async function compare(context: Context, name: string, source: EnvironmentSource, faceSize: EnvironmentFaceSize, reference: (pmrem: PMREMGenerator) => THREE.RenderTarget, blurRadians = 0, gated = true) {
   const { record, renderer, row } = context
   const generator = new PMREMGenerator(renderer)
-  const expected = reference(generator)
+  const expected = withLobeLevels(renderer, faceSize, () => reference(generator))
   generator.dispose()
   const baked = await bakeEnvironment(renderer, source, { faceSize, blurRadians })
   record.images[`${name}:three`] = renderUnder(renderer, row, expected.texture)
@@ -405,6 +409,7 @@ export async function runAtlasMode(record: EnvironmentBakeRecord, variant: strin
     await scenes(context)
     await textures(context)
     await consumers(context)
+    await recordLobes(record, renderer)
     await clearBox(context)
     await state(context)
     if (record.backend === 'webgpu') await abort(context)

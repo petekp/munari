@@ -24,6 +24,23 @@ Every asynchronous build on a renderer, the baker's and the canvas's, resolves o
 
 Inside a `SurfaceCanvas`, a bake sends its renders straight to three, past the canvas's wrappers, and restores the renderer's state.
 
+### The blur of each roughness
+
+A level of the atlas holds the lobe of the roughness three's reader looks it up at. three's own bake numbers its levels evenly from roughness 0 to 1, and its reader does not, so surfaces reflected their surroundings too sharply. `environmentLevels.ts` writes the right blur into three's own passes. The number of passes stays the same, and so does what a material reads.
+
+three stores the levels from roughness 0.21 up on 16 px faces, and reads the sharpest level as it was drawn. So a reading can be off even when every texel holds the exact lobe at its centre. The table compares that with the bake and with three's own. Each number is the worst of 400 directions, with 256 px faces. The studio's walls are 0.22 and its brightest light is 2.6 (M5, 2026-12-28).
+
+| Roughness | Room | Exact texels | Bake | three's own |
+| --- | --- | --- | --- | --- |
+| 0.05–0.08 | even | 0.039 | 0.081 | 0.120 |
+| 0.05–0.08 | gradient | 0.080 | 0.156 | 0.184 |
+| 0.09–0.35 | even | 0.050 | 0.052 | 0.148 |
+| 0.09–0.35 | gradient | 0.199 | 0.119 | 0.339 |
+| 0.4–1 | even | 0.010 | 0.015 | 0.127 |
+| 0.4–1 | gradient | 0.049 | 0.032 | 0.253 |
+
+Below 0.09 most of the error is the edge of a light that three draws without smoothing. Why the bake misses more than exact texels do at 0.26 is not known. Exact texels are not the best a 16 px face can do, because reading between two texels blurs too. The bake's blur leaves room for that, so it can be nearer.
+
 ### Live bakes
 
 A live hook bakes at most once per frame, on the first outermost render of its scene. A failed bake clears the pending change and sets no timer, and at rest nothing runs. A new `maxBakesPerSecond` moves the next deadline and asks for no bake.
@@ -38,4 +55,4 @@ A static hook bakes outside any draw and frees its generator. The hook joins onl
 
 ### Checks
 
-`probe:environment-bake` holds a bake to a mean ΔE2000 of 1.0 and a maximum of 2.0 against three's own atlas, on both backends. Its `live-gpu` modes fail when the bakes between any two starts cost more than a third of that stretch plus one burst (`gpuShare.mjs`), judged against bakes the page times itself. The faults are `whole-gpu` and `unpaced`. A pass does not prove that the share held, because the timed bakes set the unit. `environmentClaims`, `environmentPacing` and `environmentSource` have unit tests, and `probe:live-bake-stall` is run by hand.
+`probe:environment-bake` holds a bake to a mean ΔE2000 of 1.0 and a maximum of 2.0 against three's `fromScene` with the same blur per level, on both backends. It also reads a scene whose lobes are known, and fails when a reading from roughness 0.35 up is more than 0.03 off, or the average at a roughness from 0.11 to 0.305 more than 0.015. It also fails when three's own bake is less than 0.1 off, because the correction is then no longer needed. Its `live-gpu` modes fail when the bakes between any two starts cost more than a third of that stretch plus one burst (`gpuShare.mjs`), judged against bakes the page times itself. The faults are `whole-gpu` and `unpaced`. A pass does not prove that the share held, because the timed bakes set the unit. `environmentClaims`, `environmentPacing` and `environmentSource` have unit tests, and `probe:live-bake-stall` is run by hand.

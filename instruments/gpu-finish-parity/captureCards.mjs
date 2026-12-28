@@ -23,18 +23,14 @@ const RENDERERS = { three: 'ThreeCard.tsx', gpu: 'GpuCard.tsx' }
 
 /**
  * The most the two renderers may differ on average, in levels of 255, over the
- * card and over the key's reflection. Two runs on the M5 (2026-12-27) gave the
- * same gaps: up to 1.05 and 0.61, except for the finishes named here. With a
- * roughness floor of 0.1 on /gpu, lacquer measured 4.0 and 19.2.
+ * card and over the key's reflection. The gaps are up to 1.08 and 0.90, both on
+ * Celadon, except for Frosted glass (M5, 2026-12-28). With a roughness floor of
+ * 0.1 on /gpu, lacquer measured 4.0 and 19.2.
  */
 const LIMITS = { card: 1.5, highlight: 1.5 }
 const WIDER_LIMITS = {
-  // three.js draws a brushed point highlight 2.1 levels away over the card.
-  'aluminum-blue': { card: 3, highlight: 1.5 },
-  // 4.3 and 2.9: three.js bakes the studio room too sharp at medium roughness, so the room it mirrors is too bright.
-  'titanium-brushed': { card: 5.5, highlight: 4 },
-  // three.js draws frost as dots, and /gpu draws it smooth (decisions.md #80): 3.3 and 4.3.
-  'glass-frosted': { card: 5, highlight: 6 },
+  // three.js draws frost as dots, and /gpu draws it smooth (decisions.md #80): 2.4 and 3.7.
+  'glass-frosted': { card: 3.5, highlight: 5 },
 }
 
 function tooFar({ preset, light, gaps }) {

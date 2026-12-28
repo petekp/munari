@@ -48,6 +48,7 @@ import { cubeTexture, equirectUV, normalWorldGeometry, texture as textureNode } 
 import { withinBakeScope } from '../surface/surfaceBakeScope'
 import { bakeRenderKey, prebuildPipelines } from '../surface/surfaceDrawPipelines'
 import { releaseWhenUndrawn } from '../surface/surfaceCompiled'
+import { withLobeLevels } from './environmentLevels'
 import { checkSceneClip, type EnvironmentFaceSize, type EnvironmentSource } from './environmentSource'
 
 // Built keys a baker remembers, so a scene that toggles between known
@@ -249,7 +250,9 @@ export function createEnvironmentBaker(renderer: WebGPURenderer, faceSize: Envir
     const { background } = scene
     try {
       withReaderFaces(renderer, scene, faceSize, near, far, () => {
-        pmrem.fromScene(scene, blurRadians, near, far, { size: faceSize, renderTarget: atlas, position: position ?? origin })
+        withLobeLevels(renderer, faceSize, () => {
+          pmrem.fromScene(scene, blurRadians, near, far, { size: faceSize, renderTarget: atlas, position: position ?? origin })
+        })
       })
     } finally {
       scene.background = background
