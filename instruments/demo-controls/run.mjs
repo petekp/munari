@@ -40,7 +40,7 @@ import { writeFaultReport, failureOf } from '../faultReport.mjs'
 import { sourcePatchPlugin } from '../sourcePatches.mjs'
 import { waitForSurfaceInput } from '../surfaceInput.mjs'
 import { LAMP_DEADLINE_MS } from '../lampDeadline.mjs'
-import { DEMO_CONTROLS, DEMO_OPENINGS } from './controls.mjs'
+import { DEMO_CONTROLS } from './controls.mjs'
 import { faults, sourcePatches } from './sourcePatches.mjs'
 
 // WCAG 2.5.8 Target Size (Minimum), the launch bar's line 6.
@@ -56,15 +56,13 @@ const VIEWPORTS = {
 // The demo has painted. Traced on the M2 with snapDOM (2026-12-20), Genie
 // made 10 captures in its first 8 s, the first at 1.1 s, and Flight made
 // none. Holding the first capture to 3.5 to 6.5 s left both demos' results
-// unchanged. A demo whose opening moves a control declares it in
-// DEMO_OPENINGS, and the gate waits for that opening.
+// unchanged.
 const SETTLE_MS = 3000
 // How long the gate waits, after SETTLE_MS, for every listed control to be
-// shown and for the demo's opening (DEMO_OPENINGS) to finish. The gate serves
-// the lab from a Vite dev server, which transforms each module on its first
-// request: Genie, the first demo a run loads, showed none of its controls 6 s
-// after navigation and all of them on the retry (snapDOM on CI, 2026-12-20).
-// A control still missing at the limit fails as not shown.
+// shown. The gate serves the lab from a Vite dev server, which transforms each
+// module on its first request: Genie, the first demo a run loads, showed none
+// of its controls 6 s after navigation and all of them on the retry (snapDOM
+// on CI, 2026-12-20). A control still missing at the limit fails as not shown.
 const SHOWN_MS = 30000
 
 const chromePath = findChrome()
@@ -80,11 +78,9 @@ const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
 
 // ── page side ─────────────────────────────────────────────────────────────
 
-// Every selector in `sels` matches a shown element, and the demo's opening, if
-// it has one, shows its `count` elements. "Shown" is the test locate() uses.
-function settled(sels, opening) {
-  const shown = (sel) => [...document.querySelectorAll(sel)].filter((el) => el.getClientRects().length > 0).length
-  return sels.every((sel) => shown(sel) > 0) && (!opening || shown(opening.sel) >= opening.count)
+// Every selector in `sels` matches a shown element, by the test locate() uses.
+function allShown(sels) {
+  return sels.every((sel) => [...document.querySelectorAll(sel)].some((el) => el.getClientRects().length > 0))
 }
 
 function install(controls) {
@@ -103,12 +99,11 @@ function install(controls) {
   window.__demoControls = {
     // Where to point at a control: the centre of the first copy shown on the
     // page that is on top there. A Surface can keep a copy of its content on
-    // the page under another element, as Review notes keeps each note on the
-    // teapot under its place in the thread. With no copy on top, a canvas
-    // drawing the content may relay the press, so the first page copy's
-    // centre is still the place to try; with no page copy, a parked one.
-    // Both bindings mark a Surface's parked source root, so a copy inside one
-    // is parked on every capture engine.
+    // the page under another element. With no copy on top, a canvas drawing
+    // the content may relay the press, so the first page copy's centre is
+    // still the place to try; with no page copy, a parked one. Both
+    // bindings mark a Surface's parked source root, so a copy inside one is
+    // parked on every capture engine.
     locate(name) {
       const control = controls.find((c) => c.name === name)
       const shown = [...document.querySelectorAll(control.sel)].filter((el) => el.getClientRects().length > 0)
@@ -237,19 +232,14 @@ async function hitSize(page, name, x, y, bounds) {
   return { width: await axis(page, name, x, y, 1, 0, bounds), height: await axis(page, name, x, y, 0, 1, bounds) }
 }
 
-// Waits up to SHOWN_MS for every control to be shown and the demo's opening
-// to finish. Returns the problem when the opening has not finished by then; a
-// control still missing is reported where it is located.
-async function waitUntilSettled(page, demo, controls) {
-  const opening = DEMO_OPENINGS[demo] ?? null
+// Waits up to SHOWN_MS for every control to be shown. A control still missing
+// is reported where it is located.
+async function waitUntilShown(page, controls) {
   try {
-    await page.waitForFunction(settled, { timeout: SHOWN_MS, polling: 100 }, controls.map((control) => control.sel), opening)
-    return null
+    await page.waitForFunction(allShown, { timeout: SHOWN_MS, polling: 100 }, controls.map((control) => control.sel))
   } catch (error) {
     if (error?.name !== 'TimeoutError') throw error
   }
-  if (!opening || (await page.evaluate(settled, [], opening))) return null
-  return `opening: ${opening.what} not shown within ${SHOWN_MS / 1000} s`
 }
 
 async function measureDemo(browser, engine, demo, viewport) {
@@ -269,8 +259,7 @@ async function measureDemo(browser, engine, demo, viewport) {
     // the canvas with nothing relayed (CI, 2026-12-20).
     for (const mesh of new Set(controls.flatMap((control) => (control.plane ? [control.plane.mesh] : [])))) await waitForSurfaceInput(page, mesh)
     await page.evaluate(install, controls)
-    const unsettled = await waitUntilSettled(page, demo, controls)
-    if (unsettled) problems.push(unsettled)
+    await waitUntilShown(page, controls)
     const bounds = await page.evaluate(() => ({ width: innerWidth, height: innerHeight }))
     for (const control of controls) {
       const where = await page.evaluate((name) => window.__demoControls.locate(name), control.name)
@@ -280,6 +269,10 @@ async function measureDemo(browser, engine, demo, viewport) {
         centre = await page.evaluate(projectParked, control)
         if (!centre) { problems.push(`${control.name}: parked, and ${control.plane ? 'its Surface mesh could not be projected' : 'no /gpu page slot shows where it is drawn'}`); continue }
       }
+      // Chrome 159 sends a pointer at a half pixel to a box that starts at the
+      // next whole pixel, so from a half-pixel centre a 23 px box read 24
+      // (Genie's minimize lamp, 2026-12-28).
+      centre = { x: Math.round(centre.x), y: Math.round(centre.y) }
       await sleep(100)
       if ((await hitAt(page, centre.x, centre.y)) !== control.name) {
         const there = await page.evaluate(({ x, y }) => { const el = document.elementFromPoint(x, y); return el ? `${el.tagName.toLowerCase()}.${el.classList[0] ?? ''}` : 'nothing' }, centre)

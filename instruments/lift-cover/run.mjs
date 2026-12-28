@@ -80,7 +80,7 @@ const SURVEY = [
   'gpu-studio&tab=materials&entry=together', 'gpu-studio&tab=materials&entry=page', 'gpu-studio&tab=materials&entry=previous',
 ]
 const ROOT_SURVEY = [
-  'genie', 'plume', 'marble-hand', 'knobs', 'postcard', 'logo', 'review-notes', 'cutaway-prototype',
+  'genie', 'plume', 'marble-hand', 'knobs', 'postcard', 'logo', 'cutaway-prototype',
   'glass', 'optics', 'gallery', 'crystal', 'controls', 'gravity',
 ]
 const SCENES = process.env.SCENES ? process.env.SCENES.split(',').filter(Boolean) : BINDING === 'root' ? ROOT_SURVEY : SURVEY

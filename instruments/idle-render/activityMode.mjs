@@ -7,7 +7,7 @@ import { readAll, totalFrames, launch, openPage } from './pageProbe.mjs'
 import { difference, shot } from './screenshotDiff.mjs'
 
 export const SCENES = [
-  'home', 'genie', 'flight', 'light', 'plume', 'selection', 'marble-hand', 'knobs', 'postcard', 'logo', 'review-notes', 'tear-planner', 'cutaway-prototype',
+  'home', 'genie', 'flight', 'light', 'plume', 'selection', 'marble-hand', 'knobs', 'postcard', 'logo', 'tear-planner', 'cutaway-prototype',
   'workspace', 'glass', 'explode', 'fisheye', 'slider', 'veil', 'optics', 'candidates', 'refraction', 'gallery', 'crystal', 'controls', 'gravity', 'rain',
   'distortion-wave', 'wordmark', 'style', 'why', 'architecture', 'material-finishes', 'finish-demo', 'frontier-prototype',
 ]

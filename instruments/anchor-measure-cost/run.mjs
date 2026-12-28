@@ -30,7 +30,7 @@ import { WEBGPU_CHROME_ARGS } from '../webgpuChrome.mjs'
 import { sourcePatches } from './sourcePatches.mjs'
 
 const ROOT = path.resolve(import.meta.dirname, '..', '..')
-const SCENES = (process.env.ANCHOR_COST_SCENES ?? 'knobs,genie,controls,plume,review-notes,tear-planner').split(',')
+const SCENES = (process.env.ANCHOR_COST_SCENES ?? 'knobs,genie,controls,plume,tear-planner').split(',')
 const ENGINES = (process.env.ENGINES ?? 'html-in-canvas,snapdom').split(',')
 const SWEEPS = Number(process.env.SWEEPS ?? 3)
 const SETTLE_MS = 4000

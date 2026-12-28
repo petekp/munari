@@ -36,8 +36,8 @@
 // A call that moves no vertex leaves the position version where it was, so
 // nothing keyed on it reruns: the upload, the bounds reset, SurfaceMesh's
 // pointer re-route, and a scene's normals. Until 9 Dec 2026 every call bumped
-// it, and the review-notes scene at rest spent 1.8 ms more script per frame
-// (8.97 against 7.18 ms, probe:review-notes-occlusion on m2).
+// it, and a lab scene of two notes wrapped on a model spent 1.8 ms more
+// script per frame at rest (8.97 against 7.18 ms on the M2).
 
 import * as THREE from 'three'
 import { deformPlanePositions, type SurfaceDeformPlace } from './surfaceDeformLaw'

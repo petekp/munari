@@ -51,12 +51,6 @@ export const DEMO_CONTROLS = {
   logo: [
     { name: 'renderer button', sel: '.logo-renderer button' },
   ],
-  'review-notes': [
-    { name: 'stick grip', sel: 'button.rn-grip' },
-    { name: 'note text', sel: 'textarea.rn-note-text' },
-    { name: 'resolved', sel: '.rn-resolve input[type=checkbox]' },
-    { name: 'turn to note', sel: 'button.rn-placeholder' },
-  ],
   'quick-settings': [
     { name: 'search', sel: '.qs-search input' },
     { name: 'volume', sel: '.qs-level[data-level="volume"] input' },
@@ -71,15 +65,4 @@ export const DEMO_CONTROLS = {
     { name: 'task field', sel: 'input.tp-task' },
     { name: 'tear off', sel: 'button.tp-tear' },
   ],
-}
-
-// What a demo shows once its opening has finished, for a demo whose opening
-// moves a listed control. The gate waits until `count` elements matching
-// `sel` are shown before it locates any control. Review notes flies its two
-// pinned notes from the thread onto the teapot once the scene holds them, and
-// each leaves a placeholder in its place in the thread. Located before then,
-// the first note's grip leaves from under the pointer, and the move reaches
-// the empty slot (snapDOM on CI, 2026-12-20).
-export const DEMO_OPENINGS = {
-  'review-notes': { what: 'the two pinned notes on the teapot', sel: 'button.rn-placeholder:not([hidden])', count: 2 },
 }

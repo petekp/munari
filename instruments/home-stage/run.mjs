@@ -47,9 +47,9 @@ import { collectPageErrors } from '../pageErrors.mjs'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 const labRoot = path.resolve(here, '..', '..', 'apps', 'lab')
-// Flight scrolls its own board first, and Review notes turns its wheel, so a
-// swipe on them does not reach the page. The stage leaves the page a strip.
-const KEEPS_SWIPES = new Set(['flight', 'review-notes'])
+// Flight scrolls its own board first, so a swipe on it does not reach the
+// page. The stage leaves the page a strip.
+const KEEPS_SWIPES = new Set(['flight'])
 const fault = process.env.HOME_STAGE_FAULT || null
 if (fault && !faults[fault]) throw new Error(`HOME_STAGE_FAULT=${fault} names no fault; known: ${Object.keys(faults).join(', ')}`)
 const shots = process.env.HOME_STAGE_SHOTS ? path.resolve(process.env.HOME_STAGE_SHOTS) : null

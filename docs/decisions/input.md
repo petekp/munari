@@ -102,7 +102,7 @@ R3F makes `onClick` from the browser's click alone, and `pointerMode="surfaces"`
 
 Raycasts are kept until the ray or one of a mesh's inputs changes, so a pointer at rest over a still scene raycasts nothing. A mesh with an authored raycast, a `SkinnedMesh` and one with morph targets are raycast every time.
 
-`gate:lifting-pointer` presses a control with a mouse and a finger, with the fault `children-are-ornaments`. `probe:review-notes-occlusion`, `surfaceOcclusion.test.ts`, `surfaceControls.test.tsx` and `surfaceNativeRouteOcclusion.test.ts` check this.
+`gate:lifting-pointer` presses a control with a mouse and a finger, with the fault `children-are-ornaments`. `probe:surface-occlusion`, `surfaceOcclusion.test.ts`, `surfaceControls.test.tsx` and `surfaceNativeRouteOcclusion.test.ts` check this.
 
 <a id="147"></a>
 

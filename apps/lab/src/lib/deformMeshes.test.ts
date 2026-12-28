@@ -7,13 +7,11 @@ import { GENIE_DEFAULTS, genieMeshSegments, genieWarp } from '../scenes/genie/ge
 import { GENIE_KNOB_GROUPS, genieTuning } from '../scenes/genie/genieTuning'
 import { SEAM_CURL, SEAM_MESH_SEGMENTS, curlPlace } from '../scenes/home/homeSeamCurlLaw'
 import { PAPER_COLUMNS, PAPER_HEIGHT, PAPER_ROWS, PAPER_WIDTH, paperPoint } from '../scenes/light/lightPaperLaw'
-import { NOTE_H, NOTE_MESH_SEGMENTS, NOTE_W, onBody, peeledPoint, wrappedPoint } from '../scenes/review-notes/reviewNotesLaw'
 import { foldPoint, solveFold, tearSheetMeshSegments } from '../scenes/tear-planner/tearPlannerFoldLaw'
 import { COMPACT_SHEET, FULL_SHEET, SHORT_SHEET, wideSheet } from '../scenes/tear-planner/TearPlannerPage'
 import { GENIE_WINDOW_MESH, GENIE_WINDOW_SIZE } from '../scenes/gpu-studio/gpuStudioGenie'
 import { FISHEYE_SIZE, fisheyeRow } from '../scenes/gpu-studio/gpuStudioFisheye'
 import { FISHEYE_DEFAULTS, fisheyeSlope } from '../scenes/fisheye/fisheyeLaw'
-import * as THREE from 'three'
 import type { SurfaceSegmentAxis } from '@petepetrash/munari/gpu'
 
 const SRC = join(import.meta.dirname, '..')
@@ -30,7 +28,6 @@ const MESH_SIZING = {
   'scenes/gpu-studio/gpuStudioGenie.tsx': 'genieMeshSegments',
   'scenes/home/HomeSeam.tsx': 'SEAM_MESH_SEGMENTS',
   'scenes/postcard/PostcardMesh.tsx': 'PAPER_COLUMNS',
-  'scenes/review-notes/ReviewNotesNoteMesh.tsx': 'NOTE_MESH_SEGMENTS',
   'scenes/slider/Slider.tsx': 'fisheyeMeshSegments',
   'scenes/tear-planner/TearPlanner.tsx': 'tearSheetMeshSegments',
 } satisfies Record<string, string>
@@ -151,24 +148,6 @@ describe('each scene law stays within the mesh tolerance at its mesh', { timeout
       poses.push((x, y) => curlPlace(x, y, seam, SEAM_CURL.radius, SEAM_CURL.maxAngle))
     }
     expect(worstGap([w, h], SEAM_MESH_SEGMENTS, poses)).toBeLessThanOrEqual(MESH_TOLERANCE_PX)
-  })
-
-  it('a review note wrapped on the body, and peeling off it', () => {
-    const out = new THREE.Vector3()
-    const toNotePx = 1 / onBody(1)
-    const poses: MeshPlace[] = []
-    for (const s of [60, 120, 180]) for (const theta of [0, 1]) {
-      const anchor = { theta, s }
-      poses.push((x, y) => {
-        wrappedPoint(onBody(x), onBody(y), onBody(NOTE_W), onBody(NOTE_H), anchor, out)
-        return { x: out.x * toNotePx, y: out.y * toNotePx, z: out.z * toNotePx }
-      })
-      for (let k = 1; k <= 20; k++) poses.push((x, y) => {
-        peeledPoint(onBody(x), onBody(y), onBody(NOTE_W), onBody(NOTE_H), anchor, k / 20, out)
-        return { x: out.x * toNotePx, y: out.y * toNotePx, z: out.z * toNotePx }
-      })
-    }
-    expect(worstGap([NOTE_W, NOTE_H], NOTE_MESH_SEGMENTS, poses)).toBeLessThanOrEqual(MESH_TOLERANCE_PX)
   })
 })
 

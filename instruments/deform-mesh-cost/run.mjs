@@ -2,14 +2,12 @@
 // thread per deform, at the segment counts the scene declares.
 //
 // A scene that bends its Surface mesh on the CPU runs its law at every
-// vertex, writes the positions back (deformSurfaceGeometry), and, where it
-// shades the bend, recomputes normals, on every frame the shape moves. The
-// mesh's vertex count sets that cost. This probe loads each scene's own law
+// vertex and writes the positions back (deformSurfaceGeometry) on every frame
+// the shape moves. The mesh's vertex count sets that cost. This probe loads each scene's own law
 // and mesh sizing through Vite, deforms a plane laid out as the /gpu Surface lays it out at a
 // mid-flight pose, and reports the first call's ms and the median ms per deform over REPEATS runs,
 // at rest (the same pose again, which moves no vertex) and moving (every
-// vertex shifted each call). Normals are recomputed, as the scenes do, only
-// when the deform moved the position version. `finishDirections` is the time a
+// vertex shifted each call). `finishDirections` is the time a
 // finish adds to a moving frame to find the bend's own directions
 // (surfaceNormalLaw.ts), whether or not the scene wears one. `build` is the time to lay the flat
 // mesh out. A Surface builds its mesh and finds its first directions once, so
@@ -32,7 +30,7 @@ const REPEATS = Number(process.env.REPEATS ?? 400)
 
 const vite = await createServer({ root, server: { middlewareMode: true }, appType: 'custom', logLevel: 'error' })
 const load = (p) => vite.ssrLoadModule(p)
-const [THREE, deform, plane, normalLaw, genie, studioGenie, tear, page, peel, paper, notes] = await Promise.all([
+const [THREE, deform, plane, normalLaw, genie, studioGenie, tear, page, peel, paper] = await Promise.all([
   load('three'),
   load('/packages/react/src/primitives/surface/surfaceDeform.ts'),
   load('/packages/react/src/gpu/surfacePlane.ts'),
@@ -43,7 +41,6 @@ const [THREE, deform, plane, normalLaw, genie, studioGenie, tear, page, peel, pa
   load('/apps/lab/src/scenes/tear-planner/TearPlannerPage.tsx'),
   load('/apps/lab/src/scenes/frontier-prototype/frontierPeelLaw.ts'),
   load('/apps/lab/src/scenes/light/lightPaperLaw.ts'),
-  load('/apps/lab/src/scenes/review-notes/reviewNotesLaw.ts'),
 ])
 await vite.close()
 
@@ -57,7 +54,6 @@ function tearSheet(scene, sheet) {
 }
 const DENSE_SHEET = [420, 380]
 const peelCard = [360, 420]
-const out = new THREE.Vector3()
 const CASES = [
   { scene: 'genie, scheda window with loop', ...genieFlight(465, 345, -99, -424, 5, 52) },
   { scene: 'genie, quadrato window', ...genieFlight(241, 261, 205, -470, 5, 0) },
@@ -86,26 +82,6 @@ const CASES = [
     size: [paper.PAPER_WIDTH, paper.PAPER_HEIGHT],
     segments: [paper.PAPER_COLUMNS, paper.PAPER_ROWS],
     place: (x, y) => paper.paperPoint(x, y, { amount: 1, bow: 0.6, curlA: 2.85, curlB: 1.1, twist: 0.75, ripple: 1, time: 0.3 }),
-  },
-  {
-    scene: 'review note, wrapped, with normals',
-    size: [notes.NOTE_W, notes.NOTE_H],
-    segments: notes.NOTE_MESH_SEGMENTS,
-    normals: true,
-    place: (x, y) => {
-      notes.wrappedPoint(notes.onBody(x), notes.onBody(y), notes.onBody(notes.NOTE_W), notes.onBody(notes.NOTE_H), { theta: 0.5, s: 120 }, out)
-      return { x: out.x, y: out.y, z: out.z }
-    },
-  },
-  {
-    scene: 'review note, peeling, with normals',
-    size: [notes.NOTE_W, notes.NOTE_H],
-    segments: notes.NOTE_MESH_SEGMENTS,
-    normals: true,
-    place: (x, y) => {
-      notes.peeledPoint(notes.onBody(x), notes.onBody(y), notes.onBody(notes.NOTE_W), notes.onBody(notes.NOTE_H), { theta: 0.5, s: 120 }, 0.55, out)
-      return { x: out.x, y: out.y, z: out.z }
-    },
   },
 ]
 
@@ -138,14 +114,10 @@ function timed(once) {
   return { firstMs, medianMs: Number(times[Math.floor(times.length / 2)].toFixed(3)), p95Ms: Number(times[Math.floor(times.length * 0.95)].toFixed(3)) }
 }
 
-const results = CASES.map(({ scene, size, segments, place, normals = false }) => {
+const results = CASES.map(({ scene, size, segments, place }) => {
   const { geometry, cells, build } = surfacePlane(size, segments)
   const position = geometry.getAttribute('position')
-  const deformTo = (at) => {
-    const before = position.version
-    deform.deformSurfaceGeometry(geometry, size, at)
-    if (normals && position.version !== before) geometry.computeVertexNormals()
-  }
+  const deformTo = (at) => deform.deformSurfaceGeometry(geometry, size, at)
   const shifted = (shift) => (x, y, i) => {
     const p = place(x, y, i)
     return { x: p.x, y: p.y, z: (p.z ?? 0) + shift }

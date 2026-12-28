@@ -25,8 +25,7 @@ const demos = DEMOS
 const SCENES = demos.filter((demo) => !demo.thumbnailByHand).map((demo) => demo.id)
 // 1280×720 keeps the example cards sharp on dense displays, and the
 // capture itself crops nothing (the scenes are viewport-sized pages).
-// Review notes' seed notes land on the teapot after the scene arrives.
-const SETTLE_MS = { 'review-notes': 4_500 }
+const SETTLE_MS = 2_000
 const WIDTH = 1280
 const HEIGHT = 720
 
@@ -62,7 +61,7 @@ try {
     else await page.waitForSelector('canvas[data-engine]', { timeout: 20_000 })
     // Let the scene finish arriving: fonts, environment maps, and the first
     // settled frames — a capture at `load` shows an empty bench.
-    await new Promise((resolve) => setTimeout(resolve, SETTLE_MS[scene] ?? 2_000))
+    await new Promise((resolve) => setTimeout(resolve, SETTLE_MS))
     const file = path.join(outDir, `${scene}.jpg`)
     await page.screenshot({ path: file, type: 'jpeg', quality: 85 })
     console.log(`captured ${path.relative(labRoot, file)}`)

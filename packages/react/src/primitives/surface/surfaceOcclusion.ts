@@ -16,9 +16,9 @@
 //
 // The fault: until 0.6.0 only meshes with R3F handlers that stopped
 // propagation could block. CanvasPointerGate raycast Surface meshes alone,
-// and R3F delivers only to objects with handlers, so a press on a teapot's
-// spout focused the note wrapped behind it (review-notes, 23 Nov 2026). The
-// native route had no occlusion check at all.
+// and R3F delivers only to objects with handlers, so a press on a model's
+// spout focused the HTML note wrapped behind it (23 Nov 2026). The native route
+// had no occlusion check at all.
 //
 // Ownership: useSurfacePointerRegion marks each Surface mesh. Its hit region
 // (surfaceHitRegion.ts) asks `sceneMeshCovers`, and every relay consumer (the
@@ -77,7 +77,7 @@ export function onPointerLayers(surface: THREE.Object3D, object: THREE.Object3D)
 // A mesh's hits are kept with the inputs three's raycast reads, and reused
 // while the ray and all of those inputs are unchanged. A pointer at rest asks
 // along the same ray every frame (the gate's recheck, the deform replay, the
-// native route), and review notes walked its 36,864-triangle teapot body each
+// native route), and a lab scene walked a 36,864-triangle model each
 // time: 4.4 to 4.7 ms of a 7.4 to 7.9 ms script frame with nothing moving,
 // against no raycast and 2.8 to 3.0 ms kept (10 Dec 2026, decisions.md #78). A mesh
 // that moves, a pointer that moves, or a geometry, material or instance
@@ -196,9 +196,8 @@ function isOrnamentOf(object: THREE.Object3D, surface: THREE.Object3D): boolean 
 /**
  * Is the trusted pointer still where r3f last heard it? r3f's `events.update`
  * replays that event, and once the gate clears the canvas it goes stale. A
- * pointer that left a note over the spout kept hovering the note as the wheel
- * turned the spout away, and the relayed moves spun the wheel (review-notes,
- * 25 Nov 2026).
+ * pointer that left a note over a mesh in front of it kept hovering the note as
+ * that mesh turned away, and the relayed moves turned the scene (25 Nov 2026).
  */
 export function pointerIsWhereR3fHeardIt(heard: { readonly clientX: number; readonly clientY: number } | null): boolean {
   const place = lastPointerPlace()

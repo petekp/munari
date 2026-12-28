@@ -4,7 +4,7 @@
 
 import { faults } from './sourcePatches.mjs'
 
-const THREE_JS_DEMOS = ['genie', 'plume', 'marble-hand', 'knobs', 'logo', 'review-notes']
+const THREE_JS_DEMOS = ['genie', 'plume', 'marble-hand', 'knobs', 'logo']
 const GPU_DEMOS = ['flight', 'selection', 'tear-planner', 'quick-settings']
 
 export const faultGate = {
@@ -22,14 +22,14 @@ export const faultGate = {
       env: { NO_GPU_FAULT: 'canvas-refusal-unregistered' },
       cases: ['plume', 'marble-hand', 'knobs'],
       fails: /^named no reason: the notice is missing$/,
-      passes: ['flags', 'genie', 'logo', 'review-notes', ...GPU_DEMOS, 'postcard'],
+      passes: ['flags', 'genie', 'logo', ...GPU_DEMOS, 'postcard'],
     },
     'refused-canvas-covers-page': {
       about: faults['refused-canvas-covers-page'].about,
       env: { NO_GPU_FAULT: 'refused-canvas-covers-page' },
       // Logo's wordmark stacks above its canvas, so the layer
       // leaves them showing (M2, 2026-12-20).
-      cases: ['genie', 'plume', 'marble-hand', 'knobs', 'review-notes'],
+      cases: ['genie', 'plume', 'marble-hand', 'knobs'],
       fails: /^empty stage: /,
       passes: ['flags', 'logo', ...GPU_DEMOS, 'postcard'],
     },
@@ -38,7 +38,7 @@ export const faultGate = {
       env: { NO_GPU_FAULT: 'renderer-picker-shown' },
       cases: ['logo'],
       fails: /^offers a renderer that cannot start: /,
-      passes: ['flags', 'genie', 'plume', 'marble-hand', 'knobs', 'review-notes', ...GPU_DEMOS, 'postcard'],
+      passes: ['flags', 'genie', 'plume', 'marble-hand', 'knobs', ...GPU_DEMOS, 'postcard'],
     },
   },
 }

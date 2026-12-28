@@ -104,7 +104,6 @@ list the ones CI runs. Several runners share the
 - [quality](quality/levels.mjs): The `quality` prop's levels, measured. `probe:quality-levels`
 - [refraction-arriving](refraction-arriving/run.mjs): Refraction's arriving document is live and ends alone on the sheet. `gate:refraction-arriving`
 - [resize-sharpness](resize-sharpness/run.mjs): Every page frame after a Surface grows half a pixel stays sharp. `probe:resize-sharpness`
-- [review-notes-occlusion](review-notes-occlusion/run.mjs): A mesh in front of a note keeps real clicks off it, and what that costs. `probe:review-notes-occlusion`
 - [ride-glyph](ride-glyph/run.mjs): A fixed box under a translated ancestor draws text unlike the page, with no Munari code. `probe:ride-glyph`
 - [scene-density](scene-density/run.mjs): Genie and Flight follow a change of device pixel ratio. `probe:scene-density`
 - [select-picker](select-picker/run.mjs): A relayed press or a key on a `<select>` opens the browser's picker where the scene draws the select, and leaves its value alone. `probe:select-picker`
@@ -115,6 +114,7 @@ list the ones CI runs. Several runners share the
 - [slider-drag](slider-drag/run.mjs): A slider drag under a lens that travels with it. `gate:slider-drag`
 - [stress-page](stress-page/run.mjs): Every section of the lab's stress page, on both capture engines. `gate:stress-page`
 - [surface-frames](surface-frames/run.mjs): Real lab routes with capture and screen faults injected.
+- [surface-occlusion](surface-occlusion/run.mjs): A mesh in front of a bent Surface keeps real clicks off it, and what that costs. `probe:surface-occlusion`
 - [surface-overlap-cost](surface-overlap-cost/run.mjs): What it costs a three.js Surface to ask which overlapping Surface takes the pointer. `probe:surface-overlap-cost`
 - [surface-parts](surface-textures/README.md): A Surface recovers from duplicate parts. `probe:surface-parts`
 - [surface-textures](surface-textures/README.md): Regressions in capture growth, color and detail. `probe:surface-textures`
