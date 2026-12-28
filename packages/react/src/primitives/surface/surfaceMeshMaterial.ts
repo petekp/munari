@@ -60,6 +60,7 @@ export function useDefaultSurfaceMaterial(
   texture: THREE.Texture | null,
   alpha: 'opaque' | 'source',
   flat: boolean,
+  displayGrid: THREE.Vector4,
 ): MeshBasicNodeMaterial {
   const [capture] = useState(() => textureNode(new THREE.Texture()))
   // The box's share of the store on each axis, `texture.repeat` itself.
@@ -69,7 +70,10 @@ export function useDefaultSurfaceMaterial(
     const share = mix(boxShare, vec2(1, 1), cut)
     created.positionNode = vec3(positionLocal.xy.div(share), positionLocal.z)
     const at = uv().sub(0.5).div(share).add(0.5)
-    created.colorNode = capture.sample(at)
+    // A source can also feed a tilted mesh. Keep nearest sampling local to this draw.
+    const grid = uniform(displayGrid)
+    const correction = vec2(0.5).sub(at.mul(grid.xy).fract()).mul(grid.zw)
+    created.colorNode = capture.sample(at.add(correction))
     // The mask's derivatives need every fragment of a quad to run them, so
     // the pad takes full coverage through max, not a select around the mask.
     const off = at.sub(0.5).abs()
@@ -81,7 +85,7 @@ export function useDefaultSurfaceMaterial(
     })()
     created.outputNode = encodedOutput(covered)
     return created
-  }, [size, radii, cut, capture, boxShare])
+  }, [size, radii, cut, capture, boxShare, displayGrid])
   useEffect(() => () => material.dispose(), [material])
   useLayoutEffect(() => {
     if (texture) material.map = capture.value = texture

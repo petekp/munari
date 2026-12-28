@@ -16,13 +16,14 @@ import { clampScale, selectLodTier } from '@munari/core'
 
 import { matchedSurfaceDensity } from './surfacePixelDensity'
 import type { SurfaceMeshProps } from './surfaceMeshProps'
-import { surfaceTierLadder, type SurfaceSourceRuntime } from './surfaceSourceRuntime'
+import { surfaceTierLadder } from './surfaceSourceTexture'
+import type { SurfaceSourceRuntime } from './surfaceSourceRuntime'
 
 // LOD evaluations run every Nth frame. Committed presenters use all phase
 // slots so a group of panels spreads its projection work across frames.
 const LOD_EVERY = 10
 const LOD_AGREE = 2
-interface SurfaceLodState { tier: number; proposed: number; agree: number; frame: number; source: SurfaceSourceRuntime | null; aligned: boolean }
+interface SurfaceLodState { tier: number; proposed: number; agree: number; frame: number; source: SurfaceSourceRuntime | null; aligned: boolean; projected: boolean }
 let lodKeySeq = 0
 let lodPhaseSeq = 0
 
@@ -47,6 +48,7 @@ interface SurfaceLodInputs {
   readonly height: number
   readonly camera: THREE.Camera
   readonly canvas: HTMLCanvasElement
+  readonly pixelBlock: number
   /** The page box the mesh is placed over; null for a mesh the scene places. */
   readonly page: HTMLElement | null | undefined
 }
@@ -55,9 +57,9 @@ export function useSurfaceLod() {
   // Each presenter proposes independently; the source takes the maximum.
   const lodKey = useMemo(() => lodKeySeq++, [])
   const lodPhase = useSurfaceLodPhase()
-  const lodRef = useRef<SurfaceLodState>({ tier: 0, proposed: 0, agree: 0, frame: 0, source: null, aligned: false })
+  const lodRef = useRef<SurfaceLodState>({ tier: 0, proposed: 0, agree: 0, frame: 0, source: null, aligned: false, projected: false })
 
-  const stepLod = useCallback((mesh: THREE.Mesh, { runtime, resolution, width, height, camera, canvas, page }: SurfaceLodInputs) => {
+  const stepLod = useCallback((mesh: THREE.Mesh, { runtime, resolution, width, height, camera, canvas, page, pixelBlock }: SurfaceLodInputs) => {
     // Dynamic LOD: compare projected screen density — device px per CSS px
     // — against the current tier every LOD_EVERY-th frame. `proposeTier`
     // re-rasterizes through the normal onpaint path, so the source's upload
@@ -67,11 +69,14 @@ export function useSurfaceLod() {
     const lod = lodRef.current
     if (lod.source !== runtime) {
       lod.source = runtime
+      lod.projected = false
       lod.tier = runtime.source.scale()
       lod.proposed = lod.tier
       runtime.proposeTier(lodKey, lod.tier)
     }
-    if (lod.aligned) return
+    // On an oversampled canvas only the projected draw can establish the display grid.
+    const awaitingProjection = pixelBlock > 1 && !lod.projected
+    if (lod.aligned || awaitingProjection) return
     const pageDensity = resolution === 'auto' && page ? matchedSurfaceDensity([width, height], page.getBoundingClientRect(), canvas.getBoundingClientRect(), [canvas.width, canvas.height]) : 0
     if (pageDensity > 0) {
       const exact = clampScale(pageDensity, width, height)

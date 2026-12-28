@@ -18,6 +18,10 @@ The selected search case uses a React-declared `type="search"`. It locates Chrom
 
 Run `npm run probe:api-lifecycle -- --lift-only` to record just the selected form’s lift and return. It checks both engines at 1× and 2× without triggering a loss. Each numbered image includes the field state sampled at the start of that page frame. A visible change still fails even when the original field keeps focus and its selection.
 
+Add `--mixed-scale` to `--lift-only` to draw a 2× canvas on a 1× display and a 1× canvas on a 2× display. The latter uses an experimental second SurfaceCanvas over the form. It owns a separate renderer and depth buffer. The page and the scene share one form. The primary canvas keeps its requested size. The probe compares the entire form and a two CSS pixel margin on every frame.
+
+Add `--interrupt` to either lift check to reverse the lift, reverse the return and land back in the scene before releasing it. The moving form stays flat. Each recorded frame must retain the original field, focus, value and backward selection.
+
 Run `npm run probe:api-lifecycle -- --pixels` on a Mac with hardware WebGPU. It records both crashes at 1× and 2× with each capture engine. Add `--device-loss` to keep Chrome’s compositor alive while destroying the renderer’s WebGPU devices. Three ignores intentional disposal, so this control changes the reported reason for those devices to `unknown`.
 
 The probe compares the focused input before and after selecting “this” to identify the pixels in its highlight. It records a normal lift and return with that selection before triggering either loss. The live input must keep its value, focus and backward selection throughout.

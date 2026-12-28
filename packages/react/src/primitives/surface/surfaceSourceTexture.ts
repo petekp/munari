@@ -10,7 +10,8 @@
 // to upload; this module owns its format and filtering.
 
 import * as THREE from 'three'
-import type { DomPaintReceipt } from '@munari/core'
+import { clampTiers, DEFAULT_TIERS, tiersInRange, type DomPaintReceipt } from '@munari/core'
+import type { SurfaceResolution } from './surfaceSourceRuntime'
 
 // GPU mipmaps sabotage text at reading range: trilinear blends in the
 // box-filtered half-res mip whenever the footprint tips past 1:1. The tier
@@ -70,4 +71,16 @@ export function paintFillsStore(
   const [bw, bh] = paint.boxStore, [pw, ph] = paint.paintedSize
   return paint.storeSize[0] === store.width && paint.storeSize[1] === store.height &&
     Math.abs(bw - Math.round(pw * dx)) <= 1 && Math.abs(bh - Math.round(ph * dy)) <= 1
+}
+
+/** The LOD ladder a runtime would use at this size, for a presenter's proposal. */
+export function surfaceTierLadder(
+  resolution: SurfaceResolution,
+  width: number,
+  height: number,
+): readonly number[] {
+  const ladder = Array.isArray(resolution)
+    ? tiersInRange(DEFAULT_TIERS, resolution[0], resolution[1])
+    : DEFAULT_TIERS
+  return clampTiers(ladder, width, height)
 }

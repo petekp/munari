@@ -36,7 +36,6 @@ import {
   lastPointerPlace,
   pointerSampleOf,
   presentationRoute,
-  rectIsMeasurable,
   releasedSample,
   silenceHoverMove,
   surfaceCursorAt,
@@ -87,12 +86,7 @@ import {
 } from './surfaceSourceRuntime'
 import { MeshEdgeLight } from './edgeLightLoader'
 import { edgeLightOf, finishOf, readRuntimeFacts } from './surfacePartFacts'
-import {
-  MATCH_DOM_DISTANCE,
-  createMatchDomResult,
-  matchDomTransform,
-  reportUnmatchableChain,
-} from './matchDom'
+import { createMatchDomResult, placeOnDom } from './matchDom'
 import type { SurfaceStore } from './surfaceHandle'
 import { useSurfaceHostContext } from './surfaceHostContext'
 import { createSurfaceFrameChannel, readSurfaceFrameState, SurfaceFrameContext, surfaceBelongsToScene } from './surfaceFrame'
@@ -215,6 +209,8 @@ export function SurfacePresenter({
   // trading the one parked canvas back and forth every frame.
   const routeCtl = useMemo(() => createSurfaceRoute(), [])
   const rasterAlignment = useMemo(createSurfaceRasterAlignment, [])
+  const pixelBlock = useRef(1)
+  const displayGrid = useMemo(() => new THREE.Vector4(0,0,0,0), [])
 
   // The part is read from the STORE, not a context. A presenter standing in
   // a scene tree with only a handle in hand has no ancestor that ever saw
@@ -333,27 +329,6 @@ export function SurfacePresenter({
 
   /** Position-attribute version as of the last frame; null until seen once. */
   const rerouteRef = useRef<number | null>(null)
-
-  /** Stand the mesh on the page box this Surface is matched to. */
-  const placeOnDom = (mesh: THREE.Mesh) => {
-    const pageRoot = pageBoxOf(part)
-    const rect = pageRoot?.getBoundingClientRect()
-    if (pageRoot) reportUnmatchableChain(pageRoot, store.reportError)
-    const canvasRect = gl.domElement.getBoundingClientRect()
-    if (rect && rectIsMeasurable(rect) && rectIsMeasurable(canvasRect)) {
-      const match = matchDomTransform(
-        camera,
-        rect,
-        canvasRect,
-        MATCH_DOM_DISTANCE,
-        matchRef.current,
-      )
-      mesh.position.copy(match.position)
-      mesh.quaternion.copy(match.quaternion)
-      mesh.scale.copy(match.scale)
-      mesh.updateMatrixWorld()
-    }
-  }
 
   useEffect(() => {
     if (effectivePlacement !== 'match-dom') return
@@ -501,6 +476,7 @@ export function SurfacePresenter({
   useEffect(()=>presenterHost?.registerRaster((drawScene,drawCamera,target)=>{
     const mesh=meshRef.current,lod=lodRef.current,{runtime,width,height,resolution}=rasterRef.current
     if(!mesh||!runtime||!surfaceBelongsToScene(mesh,drawScene))return null
+    displayGrid.set(0,0,0,0)
     // Align the main image, including equally sized composer targets. A reduced
     // intermediate target has its own authored sampling policy.
     const size=gl.getDrawingBufferSize(_drawingSize)
@@ -515,30 +491,34 @@ export function SurfacePresenter({
     const material=mesh.material,texture=runtime.texture()
     const drawnByOneMaterial=texture&&!Array.isArray(material)&&additionalParts.length===0
     if(!paint||!drawnByOneMaterial||placedMesh.current!==mesh){rasterAlignment.rememberPose(mesh);if(drawCamera===camera)stepRouteRef.current();return null}
-    const release=rasterAlignment.prepare({mesh,camera:drawCamera,target,...drawViewport(gl,target),
+    if (framePlaced) lod.projected = true
+    const release=rasterAlignment.prepare({mesh,camera:drawCamera,target,...drawViewport(gl,target,drawCamera===camera ? pixelBlock.current : 1),
       sourceWidth:width,sourceHeight:height,textureWidth:paint.boxStore[0],textureHeight:paint.boxStore[1],
+      displayGrid,
       requestSettledDraw:invalidate,
-      requestDensity(x,y){
+      requestDensity(x,y,exact){
         if(resolution!=='auto'||!framePlaced)return
         lod.aligned=true
-        if(storeFitsDensity(runtime.source.rasterScale(),[x,y],[width,height]))return
+        if(!exact && storeFitsDensity(runtime.source.rasterScale(),[x,y],[width,height]))return
         lod.tier=lod.proposed=Math.max(x,y);lod.agree=0
         runtime.proposeRaster(lodKey,[x,y])
       },
     })
     if(drawCamera===camera)stepRouteRef.current()
     return release
-  }),[presenterHost,gl,get,camera,rasterRef,rasterAlignment,lodKey,lodRef,stepRouteRef,additionalParts,invalidate])
+  }),[presenterHost,gl,get,camera,rasterRef,rasterAlignment,lodKey,lodRef,stepRouteRef,additionalParts,invalidate,displayGrid])
 
   useFrame(() => {
     const mesh = meshRef.current
     if (!mesh) return
-    if (effectivePlacement === 'match-dom') placeOnDom(mesh)
+    const page = effectivePlacement === 'match-dom' ? pageBoxOf(part) : null
+    const autoPlane = !!presenterHost && !!runtime?.autoResolution && resolution === 'auto' && !geometry && mesh.material === materialRef.current
+    pixelBlock.current = page ? placeOnDom(mesh, page, gl.domElement, camera, matchRef.current, store.reportError, autoPlane) : 1
     rerouteAfterDeform(mesh)
     // After placement and deformation have both spoken: the route is a
     // function of where the Surface stands THIS frame.
     stepRoute()
-    stepLod(mesh, { runtime, resolution, width, height, camera, canvas: gl.domElement, page: effectivePlacement === 'match-dom' ? pageBoxOf(part) : null })
+    stepLod(mesh, { runtime, resolution, width, height, camera, canvas: gl.domElement, pixelBlock: pixelBlock.current, page })
     reportView(mesh)
     placedMesh.current = mesh
   })
@@ -641,7 +621,7 @@ export function SurfacePresenter({
     }
   }, [runtime, store, presenterKey, presenterHost, anchors, presentation, additionalParts, partId])
 
-  const defaultMaterial = useDefaultSurfaceMaterial(radiusUniforms, cut, texture, alpha, !geometry)
+  const defaultMaterial = useDefaultSurfaceMaterial(radiusUniforms, cut, texture, alpha, !geometry, displayGrid)
 
   const uvOf = capture.uvOf
 

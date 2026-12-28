@@ -7,10 +7,14 @@ import {createServer} from 'vite'
 import { WEBGPU_CHROME_ARGS } from '../webgpuChrome.mjs'
 import { launchChrome, launchPixelChrome, requireChrome } from '../findChrome.mjs'
 import { installLossMotion, installDeviceLoss, loseDevice, recordLossFrames, lossFailed } from './lossFrames.mjs'
+import { checkCanvasScale, reverseInFlight } from './handoffScale.mjs'
 import { refreshPixels } from './refreshPixels.mjs'
 import { checkControlPixels } from './controlPixels.mjs'
 import { displayRecorder } from './lossDisplay.mjs'
 const liftOnly = process.argv.includes('--lift-only')
+const mixed = process.argv.includes('--mixed-scale')
+const interrupt = process.argv.includes('--interrupt')
+if ((mixed || interrupt) && !liftOnly) throw new Error('Scale and interruption checks require --lift-only')
 const pixels = liftOnly || process.argv.includes('--pixels')
 const display = process.argv.includes('--display')
 if (display && !pixels) throw new Error('--display requires --pixels')
@@ -139,17 +143,19 @@ async function driveLosses(browser, page, engine, before) {
  assert.deepEqual(fallback.field, before, 'The repeated loss changed the focused draft')
  return {first, second, fallback}
 }
-async function roundTrip(page, engine, before) {
+async function roundTrip(page, engine, before, scale) {
  const initial = await page.metrics()
  const start = await page.evaluate(() => {
   const frame = window.__screencastClock.current()
   window.__stateful.request(true)
   return frame
  })
+ const turns = interrupt ? await reverseInFlight(page,before) : []
  await page.waitForFunction(() => {
   const {state} = window.__stateful
   return state.presentation === 'scene' && !state.isTransitioning
  })
+ if (liftOnly) await checkCanvasScale(page,scale,mixed)
  const scene = await page.evaluate(() => ({
   frame: window.__screencastClock.current(), engine: window.__stateful.state.engine, field: window.readDraft(),
  }))
@@ -171,7 +177,7 @@ async function roundTrip(page, engine, before) {
   }
   throw new Error('No frame observed the selected form in the scene')
  }, start)
- return {start, scene: scene.frame, page: landed.frame, liftMs, taskMsPerFrame}
+ return {start, scene: scene.frame, page: landed.frame, liftMs, taskMsPerFrame, turns}
 }
 async function checkRecovery(browser, page, engine, scale) {
  if (screen) {
@@ -184,12 +190,27 @@ async function checkRecovery(browser, page, engine, scale) {
  if (pixels) await page.mouse.move(0, 0)
  const {before, unselected} = await prepareDraft(page)
  const drive = () => driveLosses(browser, page, engine, before)
+ const sizes = liftOnly ? await checkCanvasScale(page,scale,mixed) : undefined
  const observations = pixels ? await recordLossFrames(page, scale, unselected, async () => {
-  const normal = await roundTrip(page, engine, before)
+  const normal = await roundTrip(page, engine, before, scale)
   return liftOnly ? { normal } : {normal, ...await drive()}
- }, screen, engine) : await drive()
+ }, screen, engine, liftOnly) : await drive()
+ if (liftOnly) {
+  assert.deepEqual(await checkCanvasScale(page,scale,mixed),sizes)
+  const [first,second] = observations.normal.turns
+  for (const {pageFrame,value} of observations.pixels.frames) {
+   const {draft,presentationAtFrameStart} = value
+   assert.ok(draft.same && draft.focused && !draft.blurred)
+   assert.equal(draft.value,before.value)
+   assert.deepEqual(draft.selection,before.selection)
+   if (first && pageFrame > first.frame && pageFrame <= second.frame) {
+    assert.equal(presentationAtFrameStart,'scene')
+    assert.ok(draft.inHost && !draft.onPage)
+   }
+  }
+ }
  const edited = await replaceSelection(page)
- return {before, ...observations, edited}
+ return {before, ...observations, edited, sizes}
 }
 try{
  const modes = comparePixels ? ['enhanced', 'snapdom'] : ['enhanced','snapdom','native','no-gpu']
@@ -238,7 +259,8 @@ try{
     assert.equal(returned.mounts,1);assert.equal(returned.unmounts,0);assert.deepEqual(returned.errors,[])
     initialScene={entered,returned};console.log(JSON.stringify({mode,initialScene}))
    }
-   const flight = testLoss ? `&loss&engine=${engine}` : ''
+   const sizing = mixed ? `&canvasScale=${3-scale}&displayLayer` : ''
+   const flight = testLoss ? `&loss&engine=${engine}${sizing}${interrupt?'&interrupt':''}` : ''
    await page.goto(`http://127.0.0.1:${server.httpServer.address().port}/surface.html?lateHost&strict${flight}`,{waitUntil:'load'})
    await page.waitForFunction(()=>document.querySelector('[data-api-live] #counter'))
    assert.equal(await page.evaluate(()=>'drawElementImage' in CanvasRenderingContext2D.prototype),captureEnabled)

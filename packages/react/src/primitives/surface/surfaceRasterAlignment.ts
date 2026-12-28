@@ -50,7 +50,9 @@ export interface SurfaceRasterInput {
  viewportLeft:number; viewportTop:number
  sourceWidth:number; sourceHeight:number
  textureWidth:number; textureHeight:number
- requestDensity:(x:number,y:number)=>void
+ pixelBlock?:number
+ displayGrid?:Vector4
+ requestDensity:(x:number,y:number,exact?:boolean)=>void
  /** Called by a draw that found the Surface moved, so one more follows when it stops. */
  requestSettledDraw:()=>void
 }
@@ -58,19 +60,32 @@ export interface SurfaceRasterInput {
 export interface DrawingRenderer { domElement:HTMLCanvasElement; getPixelRatio():number; getViewport(target:Vector4):Vector4 }
 const _viewport=new Vector4()
 /** The rectangle a draw rasterizes into, in device pixels, with its canvas's corner on the page. */
-export function drawViewport(gl:DrawingRenderer,target:RenderTarget|null):Pick<SurfaceRasterInput,'viewportWidth'|'viewportHeight'|'viewportLeft'|'viewportTop'> {
+export function drawViewport(gl:DrawingRenderer,target:RenderTarget|null,pixelBlock=1):Pick<SurfaceRasterInput,'pixelBlock'|'viewportWidth'|'viewportHeight'|'viewportLeft'|'viewportTop'> {
  const ratio=gl.getPixelRatio(),corner=gl.domElement.getBoundingClientRect()
  // What WebGLRenderer's getCurrentViewport returned; WebGPURenderer has no
  // such method. Device pixels, floored, as the draw will rasterize them.
  const viewport=target?target.viewport:gl.getViewport(_viewport).multiplyScalar(ratio).floor()
  // An equally sized target is composited onto the canvas, so either way the
  // image lands at the canvas's corner on the page.
- return {viewportWidth:viewport.z,viewportHeight:viewport.w,viewportLeft:corner.left*ratio,viewportTop:corner.top*ratio}
+ const fullCanvas = !target && viewport.x===0 && viewport.y===0 && viewport.z===gl.domElement.width && viewport.w===gl.domElement.height
+ return {pixelBlock:fullCanvas ? pixelBlock : 1,viewportWidth:viewport.z,viewportHeight:viewport.w,viewportLeft:corner.left*ratio,viewportTop:corner.top*ratio}
 }
 /** Whether a store cut at `scale` already holds the texels a draw at `density` asks for. */
 export function storeFitsDensity([scaleX,scaleY]:SurfaceSize,[densityX,densityY]:SurfaceSize,[width,height]:SurfaceSize):boolean {
  return texelsMapToPixels(scaleX*width,densityX*width,width)&&texelsMapToPixels(scaleY*height,densityY*height,height)
 }
+function sampleDisplayGrid(input: SurfaceRasterInput, box: Rectangle): boolean {
+ const {pixelBlock: block, displayGrid} = input
+ if(!block || block <= 1 || !displayGrid) return false
+ const aligned = [box.left,box.top,box.width,box.height].every(value => Math.abs(value-Math.round(value/block)*block)<PRECISION)
+ if(!aligned) return false
+ const w=Math.round(box.width/block), h=Math.round(box.height/block)
+ if(!w || !h) return false
+ input.requestDensity(w/input.sourceWidth,h/input.sourceHeight,true)
+ if(w===input.textureWidth && h===input.textureHeight) displayGrid.set(w,h,1/w,1/h)
+ return true
+}
+
 export function createSurfaceRasterAlignment() {
  const history=new WeakMap<Camera,PassHistory>()
  const matrix=new Matrix4(),local=new Matrix4(),centre=new Vector3(),destination=new Vector3()
@@ -94,6 +109,7 @@ export function createSurfaceRasterAlignment() {
    if(!passes){passes={screen:null,targets:new WeakMap()};history.set(camera,passes)}
    const previous=target?passes.targets.get(target):passes.screen
    if(target)passes.targets.set(target,box);else passes.screen=box
+   if(sampleDisplayGrid(input,box))return null
    if(previous&&!sameRectangle(previous,box)){input.requestSettledDraw();return null}
    const mx=box.width/sw,my=box.height/sh
    input.requestDensity(mx,my)

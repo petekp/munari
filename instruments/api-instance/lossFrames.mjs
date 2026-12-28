@@ -70,7 +70,7 @@ export function installLossMotion() {
   requestAnimationFrame(move)
 }
 
-function compareForm(unselected, { box, field, scale, start, end, travel, stripe, colors, display }) {
+function compareForm(unselected, { box, field, scale, start, end, travel, stripe, colors, display, compareEdges }) {
   const palette = colors.map(color => Number.parseInt(color.slice(1), 16))
   const width = box.width * scale
   const height = box.height * scale
@@ -84,6 +84,27 @@ function compareForm(unselected, { box, field, scale, start, end, travel, stripe
   let reference
   let previous
   let controls
+  let pageCrop
+
+  function changedInCrop(ctx, x) {
+    const pad = 2 * scale
+    const crop = ctx.getImageData(left+x*scale-pad, top-pad, width+2*pad, height+2*pad).data
+    if (!pageCrop) {
+      pageCrop = crop
+      const fault = crop.slice()
+      fault[((pad-1)*(width+2*pad)+pad)*4] ^= 1
+      if (countChanges(fault) !== 1) throw new Error('Missed a single pixel above the form')
+    }
+    return countChanges(crop)
+  }
+
+  function countChanges(crop) {
+    let changed = 0
+    for (let i=0; i<crop.length; i+=4) {
+      if (crop[i] !== pageCrop[i] || crop[i+1] !== pageCrop[i+1] || crop[i+2] !== pageCrop[i+2]) changed++
+    }
+    return changed
+  }
 
   function measureSelection() {
     const x0 = Math.round(field.left * scale) - left
@@ -198,6 +219,7 @@ function compareForm(unselected, { box, field, scale, start, end, travel, stripe
       if (!expected) throw new Error('No placement for page frame ' + pageFrame)
       const pixels = ctx.getImageData(left, top, stride, height).data
       const result = reference ? inspectPixels(pixels, expected) : checkPageReference(pixels, pageFrame, expected)
+      if (compareEdges && !display) result.cropChanges = changedInCrop(ctx,expected.x)
       if (!display) replayFaults(pixels, pageFrame, expected, result)
       const repeated = previous?.frame === pageFrame - 1 && result.blue > 0 &&
         pixels.every((byte, i) => previous.pixels[i] === byte)
@@ -208,7 +230,7 @@ function compareForm(unselected, { box, field, scale, start, end, travel, stripe
   }
 }
 
-const fails = value => value.wrongStripe > 0 || value.misplaced > 0 || value.different > 0 || value.repeated
+const fails = value => value.wrongStripe > 0 || value.misplaced > 0 || value.different > 0 || value.cropChanges > 0 || value.repeated
 
 function checkControls(frames, controls, start, afterLoss) {
   const clean = frames.filter(row => row.pageFrame >= start && row.pageFrame <= start + 3)
@@ -287,7 +309,7 @@ async function compareDisplay(page, recording, config, chrome, driven) {
   }
 }
 
-export async function recordLossFrames(page, scale, unselected, drive, screen, engine) {
+export async function recordLossFrames(page, scale, unselected, drive, screen, engine, compareEdges = false) {
   const recorder = await createScreencastRecorder(page, { format: 'png', everyNthFrame: 1 }, { clockPaint: 'dom' })
   let finish
   try {
@@ -322,7 +344,7 @@ export async function recordLossFrames(page, scale, unselected, drive, screen, e
     const capture = await recorder.stop({ throughPageFrame: end, timeoutMs: 5000 })
     await page.evaluate(() => { window.lossMotion.running = false })
     const recording = await finish?.()
-    const context = { ...config, scale, end }
+    const context = { ...config, scale, end, compareEdges }
     const reference = { kind: 'image', encoding: 'png', data: unselected }
     const { rows, summary } = await scoreScreencast(page, capture, { reference, context, createScorer: compareForm })
     const pixels = inspectRecording(rows, context)
