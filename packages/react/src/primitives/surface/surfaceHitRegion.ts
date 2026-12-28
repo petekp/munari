@@ -12,10 +12,10 @@
 //
 // Ownership: useSurfacePointerRegion installs the raycast, and SurfaceMesh
 // supplies its current state through the readers below. Every relay consumer
-// asks through it: CanvasPointerGate, R3F delivery and the arrival move. The
-// native route asks the same region through surfaceOverlap.ts. Where a
-// Surface declines a ray for a control standing on it, CanvasPointerGate asks
-// `controlAt` here.
+// asks through it: CanvasPointerGate, R3F delivery, the arrival move and the
+// pointer look. The native route asks the same region through
+// surfaceOverlap.ts. Where a Surface declines a ray for a control standing on
+// it, CanvasPointerGate and the pointer look ask `controlAt` here.
 
 import * as THREE from 'three'
 import type { RootState } from '@react-three/fiber'

@@ -76,7 +76,7 @@ export function onPointerLayers(surface: THREE.Object3D, object: THREE.Object3D)
 //
 // A mesh's hits are kept with the inputs three's raycast reads, and reused
 // while the ray and all of those inputs are unchanged. A pointer at rest asks
-// along the same ray every frame (the gate's recheck, the deform replay, the
+// along the same ray every frame (the pointer look, the deform replay, the
 // native route), and a lab scene walked a 36,864-triangle model each
 // time: 4.4 to 4.7 ms of a 7.4 to 7.9 ms script frame with nothing moving,
 // against no raycast and 2.8 to 3.0 ms kept (10 Dec 2026, decisions.md #78). A mesh

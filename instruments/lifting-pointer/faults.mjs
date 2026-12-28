@@ -10,8 +10,9 @@
 // any press, so it may take one of them as well as the held one.
 // `press-outlasts-click` ends a press on a timer after its release instead of on
 // its click, so steady clicks keep the content in the scene.
-// `canvas-outlives-landing` leaves the three.js canvas taking the mouse until its
-// next check; the same click on `/gpu` is its control.
+// `canvas-outlives-landing` stops every look a three.js canvas takes under a still
+// mouse (surfacePointerLook.ts), so it takes the mouse until the next pointer event;
+// the same click on `/gpu` is its control.
 // `children-are-ornaments` lets every press through a child of a Surface, as before
 // surfaceControls.ts; the press on the HTML beside the control is its control case.
 

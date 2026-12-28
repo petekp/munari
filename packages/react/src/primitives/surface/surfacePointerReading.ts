@@ -2,7 +2,8 @@
 //
 // Ownership: the native route takes a reading for each pointer event and frame
 // and decides what to do with it. `surfaceOverlap.ts` ranks the Surfaces and
-// `surfaceOcclusion.ts` finds the scene meshes.
+// `surfaceOcclusion.ts` finds the scene meshes. The gate and the pointer look
+// aim their own rays through `pointOnCanvas`.
 
 import * as THREE from 'three'
 import { sceneMeshCovers } from './surfaceOcclusion'
@@ -28,28 +29,24 @@ export interface PointedSurface {
 
 const offSurface = (x: number, y: number): PointerReading => ({ x, y, covered: false, behindSurface: false, takes: () => false })
 
+/** Viewport point (x, y) in the camera's device coordinates, or null off the canvas. */
+export function pointOnCanvas(canvas: HTMLCanvasElement, x: number, y: number): THREE.Vector2 | null {
+  const rect = canvas.getBoundingClientRect()
+  if (rect.width <= 0 || rect.height <= 0 || x < rect.left || x > rect.right || y < rect.top || y > rect.bottom) return null
+  return new THREE.Vector2(((x - rect.left) / rect.width) * 2 - 1, -((y - rect.top) / rect.height) * 2 + 1)
+}
+
 /** Aim `raycaster` at viewport point (x, y) on this frame's poses. False off the canvas. */
 export function aimAt(input: PointedSurface, raycaster: THREE.Raycaster, x: number, y: number): boolean {
-  const rect = input.glCanvas.getBoundingClientRect()
-  if (rect.width <= 0 || rect.height <= 0 || x < rect.left || x > rect.right || y < rect.top || y > rect.bottom) return false
+  const point = pointOnCanvas(input.glCanvas, x, y)
+  if (!point) return false
   input.camera.updateMatrixWorld()
   input.mesh.updateWorldMatrix(true, false)
-  raycaster.setFromCamera(
-    new THREE.Vector2(((x - rect.left) / rect.width) * 2 - 1, -((y - rect.top) / rect.height) * 2 + 1),
-    input.camera,
-  )
+  raycaster.setFromCamera(point, input.camera)
   return true
 }
 
 const nearestOf = (hits: readonly THREE.Intersection[]) => Math.min(...hits.map((hit) => hit.distance))
-
-/** Would a relayed event at viewport point (x, y) reach `input.mesh`? */
-export function relayReaches(input: PointedSurface, raycaster: THREE.Raycaster, x: number, y: number): boolean {
-  if (!aimAt(input, raycaster, x, y)) return false
-  const hits: THREE.Intersection[] = []
-  input.mesh.raycast(raycaster, hits)
-  return hits.length > 0 && !isBehindSurface(input.mesh, raycaster, nearestOf(hits))
-}
 
 /**
  * Does a nearer Surface or scene mesh cover `input.mesh` at viewport point

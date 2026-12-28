@@ -180,7 +180,7 @@ function sendToCanvas(standing: Stand, event: MouseEvent, copy: MouseEvent) {
   if (isStanding(standing)) host.style.zIndex = String(zIndex)
   if (copy.type === 'pointerdown') {
     standing.isMouseWithheld = copy.defaultPrevented
-    // three.js relays no move for a card that its mesh carried under a still mouse.
+    // The card can have moved since the canvas last heard a move.
     if (isStanding(standing) && holds(control, mirror.active?.target ?? null)) align(standing, { x: event.clientX, y: event.clientY })
   } else if (copy.defaultPrevented && event.type !== 'mousedown') event.preventDefault()
 }

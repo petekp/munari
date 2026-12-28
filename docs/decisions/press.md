@@ -72,7 +72,7 @@ Chrome sends no click when the pressed element moves in the document before the 
 
 `surfaceContentPress.ts` tracks the presses. A press ends when the browser's own click reaches the window. A release that makes no click ends it one task later. That later task is not the rule for every press, because Chrome runs input ahead of timers, and fast clicks then kept cards in the scene for seconds. A touch that landed during a scroll waits up to 500 ms for its click. A press whose release never comes ends on a trusted move with no button, a `pointercancel`, a lost window focus or a hidden page.
 
-A Surface that stops hearing the pointer rechecks the canvas's pointer gate in that frame, so a press right after a landing reaches the page.
+A Surface that stops hearing the pointer asks its canvas to look again at what is under the mouse, in that frame (`surfacePointerLook.ts`). The canvas then goes clear, so a press right after a landing reaches the page.
 
 Two presses still lose their click: one held through the end of a lift, and one held when the renderer is lost or the canvas unmounts.
 

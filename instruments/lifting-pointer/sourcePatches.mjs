@@ -32,10 +32,10 @@ export const sourcePatches = [
   },
   {
     probe: 'lifting-pointer',
-    file: 'packages/react/src/primitives/surface/SurfaceMesh.tsx',
+    file: 'packages/react/src/primitives/surface/surfacePointerLook.ts',
     edits: [
       {
-        marker: 'recheckCanvasGate(gl.domElement)',
+        marker: 'if (looks.get(canvas) === self) look()',
         replacement: '',
         when: (context) => context.fault === 'canvas-outlives-landing',
       },

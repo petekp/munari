@@ -113,10 +113,10 @@ Chrome holds a page's scroll until script has run wherever a wheel listener can 
 While a Surface is hovered, the listener gives the wheel to its content. It cancels the wheel when the content takes it: a handler prevented it, a scroller moved, or `overscroll-behavior` stopped it. Then neither the page nor an app's camera controls act on the same wheel.
 
 - Only the first wheel of a gesture can be canceled. A gesture that began on the page stays with the page: content under it hears the wheels and nothing in the scene scrolls.
-- A relayed hover ends when its Surface leaves a still mouse, on both bindings. Three.js asks its hit region again only when the Surface's place on the screen changed and no button is held.
+- A relayed hover ends when its Surface leaves a still mouse, on both bindings. A Surface that arrives under a still mouse gets its hover, and an app's `onPointerOver` hears it. Three.js looks once after each frame it draws, and when the page moves its canvas. It waits while a button is held, and starts no hover for a finger or where page content covers the canvas (`surfacePointerLook.ts`).
 - `/gpu` finds the hover again after each wheel, from a passive listener, because a page can scroll a Surface under a still mouse.
-- On the native route Chrome scrolls the real element, and Munari has no part in it.
+- On the native route Chrome scrolls the real element, and Munari has no part in it. A Surface that arrives there under a still mouse can wait for the next mouse move to get its `:hover`, as plain HTML that moves does.
 
-Three costs remain. A hovered Surface with nothing to scroll still makes the page wait. A mouse that moves onto a list and scrolls before the hover lands scrolls the page. Three.js does not hover a Surface that arrives under a still mouse until the next pointer event.
+Two costs remain. A hovered Surface with nothing to scroll still makes the page wait. A mouse that moves onto a list and scrolls before the hover lands scrolls the page.
 
-`forwardWheel.test.ts`, `gpuPointerGateWheel.test.ts` and `surfaceRelayHover.test.ts` check this.
+`forwardWheel.test.ts`, `gpuPointerGateWheel.test.ts`, `surfacePointerLook.test.tsx` and `surfaceRelayHover.test.ts` check this.

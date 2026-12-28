@@ -28,6 +28,7 @@ import type { CanvasDrawReport } from './surfaceCanvasLoading'
 import { drawsInView, notePlaceRead, scrollCarries, scrolledOver, takePlaceRead, type Box } from './canvasScroll'
 import { renderWithObservedClear } from './surfaceObservedClear'
 import { authoredMaterials, withholdMeshLandings } from './surfaceMeshLanding'
+import { createPointerLook, type PointerLook } from './surfacePointerLook'
 
 /**
  * The renderer half of the host, mounted inside the Canvas.
@@ -73,7 +74,21 @@ export function SurfaceHostBridge({
     const hasMoved = last?.left !== canvasBox.left || last.top !== canvasBox.top
     return hasMoved && takePlaceRead(gl.domElement)
   }, [gl])
-  const onPlacement = useCallback(() => drawWhenSeen(placeIsStale), [drawWhenSeen, placeIsStale])
+  const look = useRef<PointerLook | null>(null)
+  const requestLook = useCallback(() => look.current?.request(), [])
+  useEffect(() => {
+    const opened = createPointerLook(() => host.objects(), get)
+    look.current = opened
+    return () => {
+      look.current = null
+      opened.dispose()
+    }
+  }, [host, gl, get])
+  // A canvas that the page moves can bring a card under a still mouse and draw nothing.
+  const onPlacement = useCallback(() => {
+    requestLook()
+    drawWhenSeen(placeIsStale)
+  }, [requestLook, drawWhenSeen, placeIsStale])
   // The rule for a scroll (decisions.md #153), as gpuEngine.ts keeps it on /gpu.
   useEffect(() => {
     const onScroll = ({ target }: Event) => {
@@ -259,6 +274,7 @@ export function SurfaceHostBridge({
           piping = true
           try { compiler.draw(() => pipeline.render(scene, camera)) } finally { piping = false }
           drawReport.drew(compiler.holding())
+          requestLook()
         } else {
           compiler.start(scene, camera)
           renderWithObservedClear(host, gl, original, scene, camera)
@@ -277,7 +293,7 @@ export function SurfaceHostBridge({
       // whatever deferred to this tail is discarded rather than proven.
       host.discardFrameTail()
     }
-  }, [gl, host, drawReport])
+  }, [gl, host, drawReport, requestLook])
 
   // Three reports a lost WebGPU device and a lost WebGL 2 context through
   // `onDeviceLost`, and that renderer draws nothing again: it has no restore

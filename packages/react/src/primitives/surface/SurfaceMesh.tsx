@@ -60,9 +60,9 @@ import { useSurfacePressRelease } from './surfacePressRelease'
 import { useSurfacePointerCapture } from './surfacePointerCapture'
 import { meshArrivalUv, pageArrivalUv, pointerOf } from './surfaceArrival'
 import { useSurfaceInputTracking } from './surfaceInputTracking'
+import { requestLook } from './surfacePointerLook'
 import { useRelayHover } from './surfaceRelayHover'
 import { suspendCameraControlsForPress } from '../cameraControls'
-import { recheckCanvasGate } from '../CanvasPointerGate'
 import { useLatest } from '../useLatest'
 import { SlotMaterial, slotMaterialOf } from './surfaceSlotMaterial'
 import { padMeshDrawn } from './surfacePadDraw'
@@ -362,7 +362,7 @@ export function SurfacePresenter({
   const closeRelay = () => {
     const active = pressedRef.current
     endPress()
-    recheckCanvasGate(gl.domElement)
+    requestLook(gl.domElement)
     const el = elementRef.current
     if (!el) return
     if (active) {
@@ -443,7 +443,6 @@ export function SurfacePresenter({
       },
       relayDuties.current,
     )
-    hover.step()
   }
   const stepRouteRef = useLatest(stepRoute)
   useFollowPlacement({ matches: effectivePlacement === 'match-dom', store, part, canvas: gl.domElement, host: presenterHost, invalidate, stepRoute: stepRouteRef })
