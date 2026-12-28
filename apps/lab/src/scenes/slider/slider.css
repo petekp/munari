@@ -140,3 +140,79 @@
   background: var(--bench);
   border-color: var(--signal-lit);
 }
+
+/* ── on a phone ──────────────────────────────────────────────────────── */
+
+.lslider-fill-strip,
+.lslider-thumb-box {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  touch-action: none;
+}
+
+/* The query is PHONE in lib/phoneWindow.ts. The ruler is wider than the screen.
+ * Slider.tsx sets --slide, which puts the lens at the middle of the screen, and
+ * --focus, the lens's place on the ruler. */
+@media ((width < 560px) or (height <= 480px)) and (pointer: coarse) {
+  .lslider-page {
+    overflow: hidden;
+  }
+
+  .lslider-stage {
+    width: 100%;
+    min-width: 0;
+  }
+
+  .lslider-caption {
+    max-width: min(460px, 100% - 40px);
+  }
+
+  .lslider-holder {
+    position: relative;
+    transform: translateX(var(--slide));
+    touch-action: none;
+  }
+
+  /* The lens grows the ruler to 168 px tall, and near the range's ends one side
+   * of the screen has no ruler. A finger drags it from there too. */
+  .lslider-holder::before {
+    content: '';
+    position: absolute;
+    inset: -42px -50vw;
+  }
+
+  .lslider-fill-clip {
+    position: absolute;
+    top: 40px;
+    left: 30px;
+    width: calc(var(--focus) - 30px);
+    overflow: hidden;
+  }
+
+  .lslider-thumb-place {
+    position: absolute;
+    top: 22px;
+    left: calc(var(--focus) - 15px);
+  }
+}
+
+/* A phone held sideways has room for the caption, the ruler and the 42 px the lens adds above and below it. */
+@media (height <= 480px) and (pointer: coarse) {
+  .lslider-stage {
+    gap: 44px;
+    padding-bottom: 42px;
+  }
+
+  .lslider-caption {
+    max-width: calc(100% - 40px);
+  }
+
+  .lslider-caption h2 {
+    margin-bottom: 4px;
+  }
+
+  .lslider-readout {
+    margin-top: 8px;
+  }
+}

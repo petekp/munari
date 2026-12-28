@@ -6,11 +6,16 @@
 // opens the lens where it presses, and the lens closes when it lifts. The thumb
 // is then drawn at its own place whenever a finger comes to press it.
 //
+// The track is wider than a phone, so there the lens and the thumb stay at the
+// middle of the screen, and a finger drags the ruler under them. The ruler, the
+// fill and the thumb are three Surfaces then, so a drag moves drawn pixels and
+// captures nothing again.
+//
 // Ownership: `@petepetrash/munari/gpu` (`SurfaceCanvas` + `Surface`) owns capture,
 // displaced vertex raycasting, and demand scheduling; `sliderLens.material.gen.ts`
 // shades the lens; this file owns drive state and the trim track DOM.
 
-import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react'
+import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode, type RefObject } from 'react'
 import {
   Surface,
   SurfaceCanvas,
@@ -20,7 +25,10 @@ import {
   type SurfaceFrameContext,
   type SurfacePresentation,
 } from '@petepetrash/munari/gpu'
+import { PHONE } from '../../lib/phoneWindow'
 import { useLatest } from '../../lib/useLatest'
+import { useMediaQuery } from '../../lib/useMediaQuery'
+import { useReducedMotion } from '../../lib/useReducedMotion'
 import {
   FISHEYE_DEFAULTS,
   fisheyeDisplace,
@@ -31,6 +39,7 @@ import {
 } from '../fisheye/fisheyeLaw'
 import { sliderLensManifest } from './sliderLens.material.gen'
 import { lensAttributes, type LensAttributes } from '../fisheye/fisheyeLensAttributes'
+import { onDevicePixel, startStripDrag } from '../fisheye/stripDrag'
 import './slider.css'
 
 const CANVAS_ID = 'munari-slider'
@@ -46,11 +55,16 @@ const MINOR_PX = 5
 const MAJOR_EVERY = 10
 const THUMB_W = 14
 const START_MS = 2600
-const [MESH_Y, MESH_X] = fisheyeMeshSegments(PANEL_H, PANEL_W, FISHEYE_DEFAULTS)
 const GRACE = 32
 const TAU_MS = 90
+const FILL_H = 4
+/** The thumb's Surface on a phone: the thumb, its shadow and the finger's room around it. */
+const THUMB_BOX: readonly [number, number] = [30, 40]
+/** A trim point wants a short coast: a 1,000 px/s flick runs on by half a second of the range. */
+const COAST_MS = 100
 
 const contentXForMs = (ms: number) => TRACK_X0 + ms / MS_PER_PX
+const msForContentX = (x: number) => (x - TRACK_X0) * MS_PER_PX
 
 interface SliderDrive {
   focus: number
@@ -83,45 +97,129 @@ export interface SliderProbeApi {
   thumbPoint(): ProbePoint | null
 }
 
-function Track({ value, onGrab }: { value: number; onGrab: (event: ReactPointerEvent) => void }) {
-  const ticks = useMemo(() => {
-    const out: { x: number; major: boolean; label?: string }[] = []
-    for (let i = 0; i * MINOR_PX <= TRACK_LEN; i++) {
-      const major = i % MAJOR_EVERY === 0
-      const ms = i * MINOR_PX * MS_PER_PX
-      out.push({
-        x: TRACK_X0 + i * MINOR_PX,
-        major,
-        label: major ? `${(ms / 1000).toFixed(1)}s` : undefined,
-      })
-    }
-    return out
-  }, [])
-  const thumbX = contentXForMs(value)
+const TICKS = Array.from({ length: TRACK_LEN / MINOR_PX + 1 }, (_, i) => {
+  const major = i % MAJOR_EVERY === 0
+  const ms = i * MINOR_PX * MS_PER_PX
+  return { x: TRACK_X0 + i * MINOR_PX, major, label: major ? `${(ms / 1000).toFixed(1)}s` : undefined }
+})
+
+/** The track's panel. `children` lie on the rail, under the ticks. */
+const Ruler = memo(function Ruler({ children, thumb }: { children?: ReactNode; thumb?: ReactNode }) {
   return (
     <div className="lslider-panel" style={{ width: PANEL_W, height: PANEL_H }}>
       <div className="lslider-rail" style={{ left: TRACK_X0, width: TRACK_LEN }} />
-      <div className="lslider-fill" style={{ left: TRACK_X0, width: Math.max(0, thumbX - TRACK_X0) }} />
-      {ticks.map((t) => (
+      {children}
+      {TICKS.map((t) => (
         <span key={t.x} className="lslider-tick" data-major={t.major || undefined} style={{ left: t.x }} />
       ))}
-      {ticks
+      {TICKS
         .filter((t) => t.label)
         .map((t) => (
           <span key={t.x} className="lslider-label" style={{ left: t.x }}>
             {t.label}
           </span>
         ))}
-      <button
-        type="button"
-        className="lslider-thumb"
-        aria-label="trim point"
-        style={{ left: thumbX, width: THUMB_W }}
-        onPointerDown={onGrab}
-      />
+      {thumb}
     </div>
   )
+})
+
+function Thumb({ x, onGrab }: { x: number; onGrab?: (event: ReactPointerEvent) => void }) {
+  return (
+    <button
+      type="button"
+      className="lslider-thumb"
+      aria-label="trim point"
+      style={{ left: x, width: THUMB_W }}
+      onPointerDown={onGrab}
+    />
+  )
 }
+
+/** The whole track in one Surface, for a screen it fits on. */
+function Track({ value, onGrab }: { value: number; onGrab: (event: ReactPointerEvent) => void }) {
+  const thumbX = contentXForMs(value)
+  return (
+    <Ruler thumb={<Thumb x={thumbX} onGrab={onGrab} />}>
+      <div className="lslider-fill" style={{ left: TRACK_X0, width: Math.max(0, thumbX - TRACK_X0) }} />
+    </Ruler>
+  )
+}
+
+/**
+ * One Surface under the lens. Every piece bends by where it stands on the track,
+ * so pieces that overlap on the track overlap through the glass.
+ */
+function LensPiece({
+  drive,
+  size,
+  left,
+  top = 0,
+  endsAtThumb = false,
+  renderOrder,
+  beforeBend,
+  onPresentationChange,
+  children,
+}: {
+  drive: RefObject<SliderDrive>
+  size: readonly [number, number]
+  /** Where the piece's left edge stands on the track, given the lens's place. */
+  left: (focus: number) => number
+  top?: number
+  /** Draws nothing right of the lens's middle, which is where the thumb is. */
+  endsAtThumb?: boolean
+  renderOrder?: number
+  /** Runs once a frame before the piece bends. True asks for another frame. */
+  beforeBend?: (dtMs: number) => boolean
+  onPresentationChange?: (presentation: SurfacePresentation) => void
+  children: ReactNode
+}) {
+  const lensRef = useRef<LensAttributes | null>(null)
+  const [width, height] = size
+  const [across, along] = fisheyeMeshSegments(height, width, FISHEYE_DEFAULTS)
+
+  const onFrame = useCallback((ctx: SurfaceFrameContext) => {
+    const wantsFrame = beforeBend?.(ctx.dtMs) ?? false
+    const d = drive.current
+    const { slopes, lenses } = lensAttributes(lensRef, ctx.geometry.vertexCount)
+    const P = FISHEYE_DEFAULTS
+    const x0 = left(d.focus)
+    ctx.deform((domX, domY, i) => {
+      const x = endsAtThumb ? Math.min(domX + x0, d.focus) : domX + x0
+      // The lens runs along x here and along y in the fisheye scene, so the shader's slope has the opposite sign.
+      slopes[i] = -fisheyeSlope(x, d.focus, d.amp, P)
+      lenses[i] = (fisheyeScale(x, d.focus, d.amp, P) - 1) / (P.amplitude - 1)
+      const wx = fisheyeDisplace(x, d.focus, d.amp, P) - x0
+      const wy = fisheyeDisplaceX(domY + top, x, MID, d.focus, d.amp, P) - top
+      return { x: wx, y: wy, z: 0 }
+    })
+    ctx.setExtraAttribute(0, slopes)
+    ctx.setExtraAttribute(1, lenses)
+    return wantsFrame
+  }, [beforeBend, drive, endsAtThumb, left, top])
+
+  return (
+    <Surface
+      canvasId={CANVAS_ID}
+      inScene
+      size={[width, height]}
+      resolution={2 * FISHEYE_DEFAULTS.amplitude}
+      segments={[along, across]}
+      renderOrder={renderOrder}
+      material={sliderLensManifest}
+      onFrame={onFrame}
+      onPresentationChange={onPresentationChange}
+    >
+      {children}
+    </Surface>
+  )
+}
+
+const RULER_SIZE: readonly [number, number] = [PANEL_W, PANEL_H]
+const FILL_SIZE: readonly [number, number] = [TRACK_LEN, FILL_H]
+const rulerLeft = () => 0
+const fillLeft = () => TRACK_X0
+const thumbBoxLeft = (focus: number) => focus - THUMB_BOX[0] / 2
 
 export function SliderApp() {
   const [value, setValue] = useState(START_MS)
@@ -135,12 +233,53 @@ export function SliderApp() {
   })
   const valueRef = useLatest(value)
   const presRef = useRef<SurfacePresentation>('page')
-  const lensRef = useRef<LensAttributes | null>(null)
+  const isPhone = useMediaQuery(PHONE)
+  const reducedMotion = useLatest(useReducedMotion())
   const press = useRef<FollowedPress | null>(null)
   const pressedAtX = useRef(0)
   useEffect(() => () => press.current?.cancel(), [])
 
+  useLayoutEffect(() => {
+    const holder = holderRef.current
+    const d = drive.current
+    if (!isPhone || !holder) return
+    const standAt = (focus: number) => {
+      d.focus = focus
+      holder.style.setProperty('--focus', `${focus}px`)
+      holder.style.setProperty('--slide', `${onDevicePixel(PANEL_W / 2 - focus)}px`)
+      requestGpuFrame(CANVAS_ID)
+    }
+    standAt(contentXForMs(valueRef.current))
+    d.amp = d.ampTarget = FISHEYE_DEFAULTS.amplitude
+    const strip = startStripDrag(d.focus, {
+      axis: 'x',
+      ends: [TRACK_X0, TRACK_X0 + TRACK_LEN],
+      slopPx: 0,
+      coastMs: COAST_MS,
+      lens: () => FISHEYE_DEFAULTS,
+      reducedMotion: () => reducedMotion.current,
+      glassAt: () => holder.getBoundingClientRect().left + d.focus,
+      takes: (target) => target instanceof HTMLCanvasElement || holder.contains(target),
+      onMove(focus) {
+        standAt(focus)
+        setValue(msForContentX(focus))
+      },
+      onCarry(carrying) {
+        d.grabbed = carrying
+      },
+    })
+    return () => {
+      strip.end()
+      holder.style.removeProperty('--focus')
+      holder.style.removeProperty('--slide')
+      d.grabbed = false
+      d.ampTarget = 1
+      requestGpuFrame(CANVAS_ID)
+    }
+  }, [isPhone, reducedMotion, valueRef])
+
   useEffect(() => {
+    if (isPhone) return
     let finger: FollowedPress | null = null
     const standAt = (e: PointerEvent) => {
       const d = drive.current
@@ -179,7 +318,7 @@ export function SliderApp() {
       window.removeEventListener('pointermove', move, { capture: true })
       window.removeEventListener('pointerdown', down, { capture: true })
     }
-  }, [])
+  }, [isPhone])
 
   const grab = ({ nativeEvent: start }: ReactPointerEvent) => {
     if (start.button !== 0 || press.current) return
@@ -253,27 +392,12 @@ export function SliderApp() {
     }
   }, [valueRef])
 
-  const onFrame = useCallback((ctx: SurfaceFrameContext) => {
+  const openLens = useCallback((dtMs: number) => {
     const d = drive.current
-    if (!d.locked) {
-      d.amp += (d.ampTarget - d.amp) * (1 - Math.exp(-ctx.dtMs / TAU_MS))
-      if (Math.abs(d.amp - d.ampTarget) < 1e-3) d.amp = d.ampTarget
-    }
-
-    const { slopes, lenses } = lensAttributes(lensRef, ctx.geometry.vertexCount)
-
-    const P = FISHEYE_DEFAULTS
-    ctx.deform((domX, domY, i) => {
-      // The lens runs along x here and along y in the fisheye scene, so the shader's slope has the opposite sign.
-      slopes[i] = -fisheyeSlope(domX, d.focus, d.amp, P)
-      lenses[i] = (fisheyeScale(domX, d.focus, d.amp, P) - 1) / (P.amplitude - 1)
-      const wx = fisheyeDisplace(domX, d.focus, d.amp, P)
-      const wy = fisheyeDisplaceX(domY, domX, MID, d.focus, d.amp, P)
-      return { x: wx, y: wy, z: 0 }
-    })
-    ctx.setExtraAttribute(0, slopes)
-    ctx.setExtraAttribute(1, lenses)
-    return !d.locked && Math.abs(d.amp - d.ampTarget) >= 1e-3
+    if (d.locked) return false
+    d.amp += (d.ampTarget - d.amp) * (1 - Math.exp(-dtMs / TAU_MS))
+    if (Math.abs(d.amp - d.ampTarget) < 1e-3) d.amp = d.ampTarget
+    return d.amp !== d.ampTarget
   }, [])
 
   return (
@@ -289,31 +413,53 @@ export function SliderApp() {
         <div className="lslider-stage">
           <div className="lslider-caption">
             <h2>slider</h2>
-            <p>
-              A 5-second range on a 500px track sets its tick labels at 7px — unreadable flat. Hold
-              the thumb and the glass rides it: the magnified ruler travels with the scrub, readable
-              the whole way, because the magnification is uniform and the lens is anchored at the
-              thumb itself.
-            </p>
+            {isPhone ? (
+              <p>
+                Drag the ruler. It moves under the glass, so the numbers at the mark are always
+                large enough to read.
+              </p>
+            ) : (
+              <p>
+                A 5-second range on a 500px track sets its tick labels at 7px — unreadable flat. Hold
+                the thumb and the glass rides it: the magnified ruler travels with the scrub, readable
+                the whole way, because the magnification is uniform and the lens is anchored at the
+                thumb itself.
+              </p>
+            )}
             <div className="lslider-readout" data-readout>
               {Math.round(value)} ms
             </div>
           </div>
           <div ref={holderRef} className="lslider-holder">
-            <Surface
-              canvasId={CANVAS_ID}
-              inScene
-              size={[PANEL_W, PANEL_H]}
-              resolution={2 * FISHEYE_DEFAULTS.amplitude}
-              segments={[MESH_X, MESH_Y]}
-              material={sliderLensManifest}
-              onFrame={onFrame}
+            <LensPiece
+              drive={drive}
+              size={RULER_SIZE}
+              left={rulerLeft}
+              beforeBend={openLens}
               onPresentationChange={(p) => {
                 presRef.current = p
               }}
             >
-              <Track value={value} onGrab={grab} />
-            </Surface>
+              {isPhone ? <Ruler /> : <Track value={value} onGrab={grab} />}
+            </LensPiece>
+            {isPhone && (
+              <>
+                <div className="lslider-fill-clip">
+                  <LensPiece drive={drive} size={FILL_SIZE} left={fillLeft} top={MID - FILL_H / 2} endsAtThumb renderOrder={1}>
+                    <div className="lslider-fill-strip">
+                      <div className="lslider-fill" style={{ left: 0, width: TRACK_LEN }} />
+                    </div>
+                  </LensPiece>
+                </div>
+                <div className="lslider-thumb-place">
+                  <LensPiece drive={drive} size={THUMB_BOX} left={thumbBoxLeft} top={MID - THUMB_BOX[1] / 2} renderOrder={2}>
+                    <div className="lslider-thumb-box">
+                      <Thumb x={THUMB_BOX[0] / 2} />
+                    </div>
+                  </LensPiece>
+                </div>
+              </>
+            )}
           </div>
         </div>
       </div>
