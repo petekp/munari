@@ -96,18 +96,11 @@ function Postcard({
   )
 }
 
-function PostcardInstructions({ supported, lifted }: { supported: boolean; lifted: boolean }) {
-  let text = 'Add your name, then lift the postcard.'
-  if (!supported) text = 'The form works here. Play the 3D preview.'
-  else if (lifted) text = 'Brush a corner or add a stamp. Keep typing.'
-  return <p className="postcard-note m-small">{text}</p>
-}
-
 function PostcardPresentation({surface,preview}:{surface:SurfaceHandle;preview:boolean}) {
   const state = useSurfaceStatus(surface)
   const inScene = state.presentation === 'scene'
   const status = inScene && !preview ? 'live' : 'idle'
-  return <span className="postcard-status m-status" data-status={status} data-gl={inScene} aria-live="polite">
+  return <span className={`postcard-status ${preview ? 'm-status' : 'sr-only'}`} data-status={status} data-gl={inScene} aria-live="polite">
     {preview ? 'Recorded in Chrome' : state.presentation === 'scene' ? 'In the scene' : 'On the page'}
   </span>
 }
@@ -228,7 +221,6 @@ export function PostcardForm({
           )}
           <PostcardPresentation surface={surface} preview={preview} />
         </div>
-        <PostcardInstructions supported={supported} lifted={lifted} />
       </div>
     </div>
   )

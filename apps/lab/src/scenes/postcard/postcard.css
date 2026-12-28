@@ -20,7 +20,6 @@
 
 /* The action label changes at handoff; its relief box must stay the same size. */
 .postcard-hero-row .postcard-btn { width: 170px; max-width: 55%; }
-.postcard-note { min-height: 3em; margin: var(--m-s3) 0 0; color: var(--m-ink); }
 
 /* A sideways brush bends the card. An upright swipe still scrolls the page, because the card is nearly as wide as a phone.
  * The viewport takes the touches that miss a curled corner. */

@@ -178,7 +178,7 @@ function installFrameRecord() {
     const r = holder.getBoundingClientRect()
     const wall = performance.now()
     if (previousWall && wall - previousWall > 18) performance.mark('postcard-frame-gap')
-    record.frames.push({ time, gap: previous ? time - previous : 0, wall, wallGap: previousWall ? wall - previousWall : 0, x: r.x, y: r.y + scroller.scrollTop, w: r.width, h: r.height, innerHeight: document.querySelector('.light-inner').getBoundingClientRect().height, noteHeight: document.querySelector('.postcard-note').getBoundingClientRect().height, scene })
+    record.frames.push({ time, gap: previous ? time - previous : 0, wall, wallGap: previousWall ? wall - previousWall : 0, x: r.x, y: r.y + scroller.scrollTop, w: r.width, h: r.height, innerHeight: document.querySelector('.light-inner').getBoundingClientRect().height, scene })
     previous = time
     previousWall = wall
     if (record.active) record.raf = requestAnimationFrame(tick)

@@ -70,8 +70,8 @@ const TEXT_SETTLE_MS = 3000
 const LAB_CONTROLS = '.trial-notice, .tuning-opener, .tuning-panel'
 // A demo the lab omits the notice for names its own explanation, matched in
 // the frame by selector and text. Postcard's lamp fails with no GPU, so the
-// page goes native and its note says the form still works and offers a
-// recorded preview (PostcardForm.tsx).
+// page goes native and its button offers a recorded preview
+// (PostcardForm.tsx).
 // The /gpu demos have no <Loading>; the lab reveals them once fonts load
 // (App.tsx GpuPageReady), so they record no reveal cause. Every other demo
 // must record one.
@@ -80,7 +80,7 @@ const NO_LOADING_BOUNDARY = new Set(['flight', 'selection', 'tear-planner', 'qui
 // three.js SurfaceCanvas finds neither WebGPU nor WebGL 2.
 const expectedRefusal = (scene) => (NO_LOADING_BOUNDARY.has(scene) ? 'adapter-unavailable' : 'renderer-unavailable')
 const EXPLANATIONS = {
-  postcard: { selector: '.postcard-note', text: 'The form works here. Play the 3D preview.' },
+  postcard: { selector: '.postcard-btn', text: 'Play 3D preview' },
 }
 // Controls that ask for a renderer, which must not show while that renderer
 // cannot start. Logo's HTML and 3D buttons offered a 3D view that pressing
