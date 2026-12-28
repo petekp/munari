@@ -319,7 +319,10 @@ export function createFinishMaterial(inputs: FinishMaterialInputs, layers: Finis
     material.colorNode = vec4(albedo, 1)
     material.emissiveNode = keyEmission.add(albedo.mul(uniforms.emission))
     material.outputNode = Fn(() => {
-      const covered = applyCornerMask(encodeSurfaceColor(withGlass(finishToneMap(output.rgb), output.a, glass, uncovered)), cornerMask)
+      const lit = withGlass(finishToneMap(output.rgb), output.a, glass, uncovered)
+      // Glass over an empty canvas is translucent, so its light is encoded at full coverage and then weighted, as in underPage.
+      const straight = encodeSurfaceColor(vec4(lit.rgb.div(max(lit.a, float(1e-4))).saturate(), 1)).rgb
+      const covered = applyCornerMask(glass ? vec4(straight.mul(lit.a), lit.a) : encodeSurfaceColor(lit), cornerMask)
       Discard(covered.a.lessThan(ALPHA_DISCARD_FLOOR))
       return encodedOutput(dithered(covered))
     })()
