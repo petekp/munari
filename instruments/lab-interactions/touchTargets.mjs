@@ -18,7 +18,7 @@
 // At 320 px the Style page's Guide and GitHub links, and the Agent prompt
 // button on Home, Why and Architecture, sat partly past the viewport edge,
 // where a tap cannot reach them (m2, 2026-12-16). Style's nav now wraps, and
-// the other three headers shrink their wordmark on phones under 360 px.
+// the other three headers shrink their wordmark on phones under 390 px.
 
 import { answerDemoFrames } from './demoFrames.mjs'
 

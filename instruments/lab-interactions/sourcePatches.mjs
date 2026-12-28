@@ -46,7 +46,7 @@ export const faults = {
   'touch-targets-off': { about: 'nav links and touch targets keep only their own box on a touch screen, 20 to 30 px tall' },
   'touch-targets-over-neighbours': { about: 'a touch target\'s 44 px hit area draws over its neighbours, so a link takes taps on the link above it' },
   'style-header-unwrapped': { about: 'the Style page\'s header nav keeps one line, so on a 320 px phone its last links sit past the viewport edge' },
-  'narrow-header-wordmark-full': { about: 'Home\'s, Why\'s and Architecture\'s headers keep a 30 px wordmark on a 320 px phone, so the "Copy agent prompt" button ends past the viewport edge' },
+  'narrow-header-wordmark-full': { about: 'Home\'s, Why\'s and Architecture\'s headers keep a 30 px wordmark on a 320 px phone, so the "Copy agent prompt" button beside it ends past the viewport edge' },
   'bar-wordmark-starts-awake': { about: 'the site bar\'s wordmark clock starts awake, so the wordmark morphs for 6 s while a demo loads' },
   'tweaks-drops-focus': { about: 'opening or hiding a demo\'s Tweaks panel unmounts the focused button and leaves keyboard focus on the page body' },
   'contents-rows-close': { about: 'Why\'s and Style\'s contents keep rows 28 px apart on a touch screen, so each link takes taps across under 44 px' },
@@ -92,11 +92,11 @@ export const sourcePatches = [
     file: 'apps/lab/src/components/TuningPanel.tsx',
     edits: [{ marker: ';(open ? hide : toggle).current?.focus()', replacement: '', when: when('tweaks-drops-focus') }],
   },
-  ...['home/home.css', 'why/why.css', 'architecture/architecture.css'].map((file) => ({
+  {
     probe: 'lab-interactions',
-    file: `apps/lab/src/scenes/${file}`,
-    edits: [{ marker: '--wordmark-base: 26px;', replacement: '', when: when('narrow-header-wordmark-full') }],
-  })),
+    file: 'apps/lab/src/components/system/system.css',
+    edits: ['27px', '21px'].map((size) => ({ marker: `--wordmark-base: ${size};`, replacement: '', when: when('narrow-header-wordmark-full') })),
+  },
   {
     probe: 'lab-interactions',
     file: 'apps/lab/src/components/SceneNav.tsx',

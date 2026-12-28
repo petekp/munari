@@ -248,8 +248,8 @@ export function ArchitectureApp({ onReady }: { onReady?: () => void }) {
 
   return (
     <div className="arch-page">
-      <header className="arch-header">
-        <a href={sceneUrl('home')} className="arch-logo" aria-label="Munari home">
+      <header className="arch-header m-page-header">
+        <a href={sceneUrl('home')} aria-label="Munari home">
           <span aria-hidden>
             <MunariLogo />
           </span>
@@ -267,8 +267,8 @@ export function ArchitectureApp({ onReady }: { onReady?: () => void }) {
           <a className="m-link m-link--nav" href={SOURCE_ROOT} target="_blank" rel="noreferrer">
             GitHub
           </a>
-          <AgentPromptButton />
         </nav>
+        <AgentPromptButton />
       </header>
 
       <main>

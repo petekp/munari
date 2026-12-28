@@ -40,16 +40,16 @@ export function HomeApp({ onReady }: HomeProps) {
 
   return (
     <div className="home-page" data-page-ready={ready || undefined}>
-      <header className="home-header">
-        <a href={sceneUrl('home')} className="home-logo" aria-label="Munari">
+      <header className="home-header m-page-header">
+        <a href={sceneUrl('home')} aria-label="Munari">
           <span aria-hidden><MunariLogo /></span>
         </a>
         <nav aria-label="Project">
           <a className="m-touch-target" href={sceneUrl('why')}>Why Munari</a>
           <a className="m-touch-target" href={GUIDE_URL} target="_blank" rel="noreferrer">Guide</a>
           <a className="m-touch-target" href={SOURCE_ROOT} target="_blank" rel="noreferrer">GitHub</a>
-          <AgentPromptButton />
         </nav>
+        <AgentPromptButton />
       </header>
 
       <main>

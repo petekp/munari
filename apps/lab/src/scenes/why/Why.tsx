@@ -262,8 +262,8 @@ export function WhyApp({ onReady }: WhyProps) {
 
   return (
     <div className="why-page">
-      <header className="why-header">
-        <a href={sceneUrl('home')} className="why-logo" aria-label="Munari home">
+      <header className="why-header m-page-header">
+        <a href={sceneUrl('home')} aria-label="Munari home">
           <span aria-hidden>
             <MunariLogo />
           </span>
@@ -281,8 +281,8 @@ export function WhyApp({ onReady }: WhyProps) {
           <a className="m-link m-link--nav" href={SOURCE_ROOT} target="_blank" rel="noreferrer">
             GitHub
           </a>
-          <AgentPromptButton />
         </nav>
+        <AgentPromptButton />
       </header>
 
       <main>
