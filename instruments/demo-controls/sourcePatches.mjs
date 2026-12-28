@@ -9,9 +9,8 @@
 // after a jump passes this fault.
 //
 // FAULT=handle-20 shrinks the Knobs carry handle's widened hit area to 20 px
-// tall, for a mouse and for a finger. The gate must report the handle under
-// 24. It runs on the phone, the cheaper of the two Knobs cases on CI's
-// software renderer.
+// tall. The gate must report the handle under 24. It runs in the desktop
+// window, because a phone's panel has no handle.
 //
 // FAULT=untabbable takes Tear planner's Tear off button out of the Tab order.
 // The gate must report that Tab never reaches it.
@@ -55,10 +54,6 @@ export const sourcePatches = [
     edits: [{
       marker: '  inset: -6px 0 -3px;\n}',
       replacement: '  inset: -1px 0 -1px;\n}',
-      when: ({ fault }) => fault === 'handle-20',
-    }, {
-      marker: '    inset: -12px 0 -14px;\n',
-      replacement: '    inset: -1px 0 -1px;\n',
       when: ({ fault }) => fault === 'handle-20',
     }],
   },

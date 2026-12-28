@@ -12,27 +12,25 @@
 // 721 px panel hid the power switch below the 696 px frame, and two
 // columns are 463 px.
 //
-// On a short phone the panel is taller than the window, so the art keeps the
-// top of it, the panel follows, and the page scrolls. On a phone held
-// sideways the panel stands beside the art in two rows of four. It leaves out
-// its title, its handle and its grip, so every control shows without a scroll.
+// In a narrow and short window the panel is taller than the window, so the art
+// keeps the top of it, the panel follows, and the page scrolls. On a phone the
+// panel is two rows of four, under the art when the phone is upright and beside
+// it when it is sideways. It leaves out its title, its handle and its grip, so
+// every control shows without a scroll.
 //
 // Knobs.tsx owns the DOM and the scene; this module owns the arithmetic
 // both of them place the panel by.
 
+import { SIDEWAYS_MAX_H, UPRIGHT_BELOW_W } from '../../lib/phoneWindow'
 import { RAIL_W } from './knobsDimensions'
 import { PANEL_EDGE_INSET, resizeWidth } from './knobsResize'
 
-export type PanelDock = 'beside' | 'under-art' | 'sideways'
+export type PanelDock = 'beside' | 'under-art' | 'upright' | 'sideways'
 
 interface Box {
   readonly width: number
   readonly height: number
 }
-
-/** A phone held sideways: wider and shorter than any phone held upright. */
-const SIDEWAYS_MIN_W = 560
-const SIDEWAYS_MAX_H = 480
 
 /** Below this window width the panel stands under the art. Beside it,
  *  the opening panel and its insets would cover over half the window. */
@@ -47,7 +45,7 @@ const TWO_COLUMN_W = 512
  *  window: a picture this small no longer reads as the room. */
 const ART_MIN_H = 120
 
-/** The art's box on a phone too short for the panel under it: the height the
+/** The art's box in a window too short for the panel under it: the height the
  *  picture was drawn at, and never so much that no control shows below it. */
 const SCROLLED_ART_H = 300
 const SCROLLED_ART_SHARE = 0.65
@@ -64,6 +62,10 @@ export function sidewaysPanelHeight(viewportHeight: number): number {
   return Math.min(302, Math.max(226, viewportHeight - 12))
 }
 
+/** The upright panel's height: two stations of 124 px, the gap and the padding
+ *  knobsArrangements.css gives them. */
+export const UPRIGHT_PANEL_H = 270
+
 let coarsePointer: MediaQueryList | null = null
 function pressesWithFinger(): boolean {
   coarsePointer ??= matchMedia('(pointer: coarse)')
@@ -71,13 +73,20 @@ function pressesWithFinger(): boolean {
 }
 
 export function panelDock(viewportWidth: number, viewportHeight: number): PanelDock {
-  const sidewaysPhone = viewportWidth >= SIDEWAYS_MIN_W && viewportHeight <= SIDEWAYS_MAX_H && pressesWithFinger()
-  if (sidewaysPhone) return 'sideways'
+  if (pressesWithFinger()) {
+    if (viewportWidth < UPRIGHT_BELOW_W) return 'upright'
+    if (viewportHeight <= SIDEWAYS_MAX_H) return 'sideways'
+  }
   return viewportWidth < PANEL_UNDER_ART_BELOW_W ? 'under-art' : 'beside'
 }
 
+export function standsUnderArt(dock: PanelDock): boolean {
+  return dock === 'under-art' || dock === 'upright'
+}
+
 /** The room the panel keeps from the window's edges. */
-export function panelInset(dock: PanelDock): { readonly x: number; readonly y: number } {
+export function panelInset(dock: PanelDock) {
+  if (dock === 'upright') return { x: 8, y: 8 }
   return dock === 'sideways' ? { x: 14, y: 6 } : { x: PANEL_EDGE_INSET, y: PANEL_EDGE_INSET }
 }
 
@@ -86,7 +95,8 @@ export function panelInset(dock: PanelDock): { readonly x: number; readonly y: n
  *  the sideways panel's right edge past the window. About a third of it stays
  *  inside the inset. */
 export function restingTiltShare(viewportWidth: number, viewportHeight: number): number {
-  return panelDock(viewportWidth, viewportHeight) === 'sideways' ? 0.35 : 1
+  const dock = panelDock(viewportWidth, viewportHeight)
+  return dock === 'sideways' || dock === 'upright' ? 0.35 : 1
 }
 
 /** The width the panel opens at. `heightAt` lays the panel out at a
@@ -94,6 +104,7 @@ export function restingTiltShare(viewportWidth: number, viewportHeight: number):
  *  returns. */
 export function openingWidth(viewportWidth: number, viewportHeight: number, heightAt: (width: number) => number): number {
   const dock = panelDock(viewportWidth, viewportHeight)
+  if (dock === 'upright') return viewportWidth - 2 * panelInset(dock).x
   if (dock === 'under-art') return resizeWidth(viewportWidth - 2 * PANEL_EDGE_INSET, 0)
   if (dock === 'sideways')
     return Math.round(Math.min(SIDEWAYS_PANEL_MAX_W, Math.max(SIDEWAYS_PANEL_MIN_W, viewportWidth * SIDEWAYS_PANEL_SHARE)))
@@ -107,7 +118,7 @@ export function artBox(window: Box, panel: Box): Box {
   const dock = panelDock(window.width, window.height)
   if (dock === 'beside') return window
   if (dock === 'sideways') return { width: window.width - panel.width - 2 * panelInset(dock).x, height: window.height }
-  const above = window.height - panel.height - 2 * PANEL_EDGE_INSET
+  const above = window.height - panel.height - 2 * panelInset(dock).y
   if (above < 0) return { width: window.width, height: Math.round(Math.min(SCROLLED_ART_H, window.height * SCROLLED_ART_SHARE)) }
   return { width: window.width, height: above < ART_MIN_H ? window.height : above }
 }
@@ -115,7 +126,7 @@ export function artBox(window: Box, panel: Box): Box {
 /** Where a panel taller than its window starts down the page. */
 function scrolledTop(window: Box, panel: Box): number {
   const dock = panelDock(window.width, window.height)
-  return dock === 'under-art' ? artBox(window, panel).height : panelInset(dock).y
+  return standsUnderArt(dock) ? artBox(window, panel).height : panelInset(dock).y
 }
 
 /** The page's scrolled size: the window, or the panel with its insets where
@@ -148,7 +159,7 @@ export function panelPlacement(view: DockView) {
   const left = view.overflowX ? inset.x : window.width - inset.x - panel.width
   const top = view.overflowY
     ? scrolledTop(window, panel)
-    : dock === 'under-art'
+    : standsUnderArt(dock)
       ? window.height - inset.y - panel.height
       : (window.height - panel.height) / 2
   return { left, top }

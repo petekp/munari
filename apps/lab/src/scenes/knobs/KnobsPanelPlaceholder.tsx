@@ -15,7 +15,7 @@
 import { useLayoutEffect, useRef, useState } from 'react'
 import { useLoadingStatus } from '@petepetrash/munari'
 import { RAIL_W } from './knobsDimensions'
-import { openingWidth, pageExtent, panelDock, panelPlacement, sidewaysPanelHeight } from './knobsDock'
+import { openingWidth, pageExtent, panelDock, panelPlacement, sidewaysPanelHeight, UPRIGHT_PANEL_H } from './knobsDock'
 import { PANEL_RADIUS } from './knobsGeometry'
 
 const ONE_COLUMN_H = 721
@@ -25,6 +25,7 @@ const COMPACT_H = 503
 function openingBox(viewportWidth: number, viewportHeight: number) {
   const dock = panelDock(viewportWidth, viewportHeight)
   const heightAt = (width: number) => {
+    if (dock === 'upright') return UPRIGHT_PANEL_H
     if (dock === 'sideways') return sidewaysPanelHeight(viewportHeight)
     if (dock === 'under-art') return COMPACT_H
     return width === RAIL_W ? ONE_COLUMN_H : TWO_COLUMN_H

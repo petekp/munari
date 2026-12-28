@@ -30,11 +30,15 @@
   padding: 6px 14px;
 }
 
-/* A phone stands the panel under the art, as the scene does (knobsDock):
-   the inset all round, the panel at the foot of the window. */
-.knb-page-degraded[data-dock='under-art'] {
+/* A narrow window stands the panel under the art, as the scene does
+   (knobsDock): the inset all round, the panel at the foot of the window. */
+.knb-page-degraded:is([data-dock='under-art'], [data-dock='upright']) {
   box-sizing: border-box;
   min-height: 100%;
   align-items: flex-end;
   padding: 26px;
+}
+
+.knb-page-degraded[data-dock='upright'] {
+  padding: 8px;
 }

@@ -75,24 +75,25 @@
   }
 }
 
-/* Beside the art on a phone held sideways: two rows of four stations, the
- * switches among them. The title, the handle, the grip and the screws give
- * their room to the controls. A station stretches with the window up to the
- * height it was drawn at. knobsDock.ts sizes the panel by the same numbers. */
-[data-dock='sideways'] .knb-panel {
+/* On a phone: two rows of four stations, the switches among them. The title,
+ * the handle, the grip and the screws give their room to the controls. The
+ * upright panel stands under the art and the sideways one beside it, where a
+ * station stretches with the window up to the height it was drawn at.
+ * knobsDock.ts sizes the panel by the same numbers. */
+:is([data-dock='upright'], [data-dock='sideways']) .knb-panel {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 6px;
   padding: 8px;
 }
 
-[data-dock='sideways'] .knb-panel-head {
+:is([data-dock='upright'], [data-dock='sideways']) .knb-panel-head {
   display: none;
 }
 
 /* Their boxes stay, because the scene stands hardware on every anchor and
  * waits for all of them. A box with no width gets no hardware. */
-[data-dock='sideways'] :is(.knb-handle, .knb-resize, .knb-screw) {
+:is([data-dock='upright'], [data-dock='sideways']) :is(.knb-handle, .knb-resize, .knb-screw) {
   position: absolute;
   visibility: hidden;
   width: 0;
@@ -102,20 +103,55 @@
   overflow: hidden;
 }
 
-[data-dock='sideways'] :is(.knb-group, .knb-toggles) {
+:is([data-dock='upright'], [data-dock='sideways']) :is(.knb-group, .knb-toggles) {
   display: contents;
 }
 
-[data-dock='sideways'] :is(.knb-rotary, .knb-switch) {
+:is([data-dock='upright'], [data-dock='sideways']) :is(.knb-rotary, .knb-switch) {
   box-sizing: border-box;
-  min-height: clamp(122px, calc((100dvh - 34px) / 2), 140px);
+  min-height: 124px;
   align-content: center;
   row-gap: 4px;
   padding: 4px;
 }
 
-[data-dock='sideways'] .knb-dial-value {
+:is([data-dock='upright'], [data-dock='sideways']) .knb-dial-value {
   height: 28px;
+}
+
+[data-dock='sideways'] :is(.knb-rotary, .knb-switch) {
+  min-height: clamp(122px, calc((100dvh - 34px) / 2), 140px);
+}
+
+/* A station is as narrow as 67px on a 320px phone, where the panel is too
+ * narrow for the compact arrangement above, so an upright station carries its
+ * own. */
+[data-dock='upright'] .knb-rotary {
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-areas:
+    'dial'
+    'value'
+    'label';
+  justify-items: center;
+  padding-inline: 0;
+}
+
+[data-dock='upright'] .knb-dial-label {
+  grid-area: label;
+  justify-self: center;
+  text-align: center;
+}
+
+[data-dock='upright'] .knb-dial-value {
+  grid-area: value;
+  justify-self: stretch;
+  min-width: 0;
+  margin-inline: 4px;
+  padding: 0 6px;
+}
+
+[data-dock='upright'] .knb-rotary .knb-dial {
+  grid-area: dial;
 }
 
 /* Safari's bars and the site's own leave 239px of a 390px screen. The dials
@@ -142,7 +178,7 @@
   }
 }
 
-[data-dock='sideways'] .knb-switch {
+:is([data-dock='upright'], [data-dock='sideways']) .knb-switch {
   justify-content: center;
   gap: 6px;
   border-radius: 5px;
@@ -182,5 +218,18 @@
   .knb-toggles {
     flex-wrap: wrap;
     gap: 12px;
+  }
+}
+
+/* A switch draws 34px wide and takes a finger across 44. */
+@media (pointer: coarse) {
+  .knb-toggle {
+    position: relative;
+  }
+
+  .knb-toggle::before {
+    content: '';
+    position: absolute;
+    inset: 0 -5px;
   }
 }

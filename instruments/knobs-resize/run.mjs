@@ -20,7 +20,7 @@ import { findChrome, launchChrome } from '../findChrome.mjs'
 import { hasDrawElementImage, skipRun } from '../capability.mjs'
 import { installCanvasDrawClock } from '../canvasDraw.mjs'
 import { anchorPoint, checkCarry, checkShortWindow } from './panel-frame.mjs'
-import { checkPhone, checkShortPhone, checkSideways } from './phone-frame.mjs'
+import { checkNarrowWindow, checkPhone, checkShortTouchWindow } from './phone-frame.mjs'
 import { checkShadeHoles } from './shade-holes.mjs'
 import { armHardDeadline } from '../hardDeadline.mjs'
 import { collectPageErrors } from '../pageErrors.mjs'
@@ -312,28 +312,30 @@ try {
   await page.reload({ waitUntil: 'load' })
   await page.waitForFunction(() => Boolean(window.__r3f?.scene), { timeout: 20_000 })
   await waitForSurfaceInput(page, 'knobs-panel-surface')
-  await checkPhone(page, problems)
+  await checkNarrowWindow(page, problems)
 
   // Puppeteer loads the page again itself when touch comes on. On a slow CI
   // runner a load takes about 6 s and a wait for the panel to rest about 5 s.
-  const phone = { deviceScaleFactor: 1, isMobile: true, hasTouch: true }
-  await page.setViewport({ width: 375, height: 460, ...phone })
+  const touch = { deviceScaleFactor: 1, isMobile: true, hasTouch: true }
+  await page.setViewport({ width: 600, height: 500, ...touch })
   await page.waitForFunction(() => Boolean(window.__r3f?.scene), { timeout: 20_000 })
   await waitForSurfaceInput(page, 'knobs-panel-surface')
-  await checkShortPhone(page, problems)
+  await checkShortTouchWindow(page, problems)
 
-  // The smallest sideways window leaves the panel the least room to lean.
-  await page.setViewport({ width: 667, height: 239, ...phone })
-  await page.reload({ waitUntil: 'load' })
-  await page.waitForFunction(() => Boolean(window.__r3f?.scene), { timeout: 20_000 })
-  await waitForSurfaceInput(page, 'knobs-panel-surface')
-  await checkSideways(page, problems, { leans: true })
-
-  // The same page on a larger phone, then turned upright.
-  await page.setViewport({ width: 844, height: 318, ...phone })
-  await checkSideways(page, problems, { leans: false })
-  await page.setViewport({ width: 390, height: 844, ...phone })
-  await checkPhone(page, problems)
+  // The smallest phone each way leaves the panel the least room to lean. Each
+  // load is then turned, sideways to upright and back, on a larger phone.
+  for (const [smallest, turned] of [
+    [{ width: 667, height: 239 }, { width: 390, height: 664 }],
+    [{ width: 375, height: 456 }, { width: 844, height: 318 }],
+  ]) {
+    await page.setViewport({ ...smallest, ...touch })
+    await page.reload({ waitUntil: 'load' })
+    await page.waitForFunction(() => Boolean(window.__r3f?.scene), { timeout: 20_000 })
+    await waitForSurfaceInput(page, 'knobs-panel-surface')
+    await checkPhone(page, problems, { leans: true })
+    await page.setViewport({ ...turned, ...touch })
+    await checkPhone(page, problems, { leans: false })
+  }
   if (errors.length) problems.push(...errors.map((error) => `page error: ${error}`))
 
   if (problems.length) {

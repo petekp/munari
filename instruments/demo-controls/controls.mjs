@@ -8,6 +8,7 @@
 // `plane` names the Surface whose flat mesh draws it, and the gate projects
 // the control's centre through that mesh. A /gpu Surface draws its parked root
 // over its page slot, which the gate finds on its own.
+// A phone's Knobs panel leaves out its handle and its grip.
 // Selection has no control besides the shared Tweaks button; its interaction
 // is selecting text.
 //
@@ -38,8 +39,8 @@ export const DEMO_CONTROLS = {
   knobs: [
     { name: 'dial', sel: '.knb-dial[role=slider]', plane: KNOBS },
     { name: 'switch', sel: 'button.knb-toggle', plane: KNOBS },
-    { name: 'move handle', sel: 'button.knb-handle', plane: KNOBS },
-    { name: 'resize grip', sel: '.knb-resize', plane: KNOBS },
+    { name: 'move handle', sel: 'button.knb-handle', plane: KNOBS, desktopOnly: true },
+    { name: 'resize grip', sel: '.knb-resize', plane: KNOBS, desktopOnly: true },
   ],
   postcard: [
     { name: 'light handle', sel: 'button.light-handle' },

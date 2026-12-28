@@ -2,7 +2,7 @@
 
 import { useLayoutEffect, useRef, type RefObject } from 'react'
 import { KnobsPanel } from './KnobsPanel'
-import { artBox, openingWidth, pageExtent, panelDock, panelPlacement } from './knobsDock'
+import { artBox, openingWidth, pageExtent, panelDock, panelPlacement, standsUnderArt } from './knobsDock'
 import { endPanelDrag, endPanelResize, panelCommands, panelDrag, panelResize } from './knobsGestures'
 import { resizeWidth } from './knobsResize'
 import './knobsNativePanel.css'
@@ -110,7 +110,7 @@ function useDegradedPanelGestures(host: RefObject<HTMLDivElement | null>) {
       const art = artBox(windowBox, panelBox)
       page?.style.setProperty('--knb-art-w', `${art.width}px`)
       page?.style.setProperty('--knb-art-h', `${art.height}px`)
-      const belowArt = dock === 'under-art' && pageExtent(windowBox, panelBox).height > clientHeight
+      const belowArt = standsUnderArt(dock) && pageExtent(windowBox, panelBox).height > clientHeight
       el.style.paddingTop = belowArt
         ? `${panelPlacement({ scrollerWidth: clientWidth, scrollerHeight: clientHeight, panelWidth: width, panelHeight: panelBox.height, overflowX: false, overflowY: true }).top}px`
         : ''

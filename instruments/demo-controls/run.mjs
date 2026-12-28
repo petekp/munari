@@ -253,7 +253,7 @@ async function waitUntilSettled(page, demo, controls) {
 }
 
 async function measureDemo(browser, engine, demo, viewport) {
-  const controls = DEMO_CONTROLS[demo]
+  const controls = DEMO_CONTROLS[demo].filter((control) => !control.desktopOnly || viewport === 'desktop')
   const problems = []
   const page = await browser.newPage()
   const errors = []
