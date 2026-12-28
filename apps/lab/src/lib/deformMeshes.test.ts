@@ -36,6 +36,7 @@ const MESH_SIZING = {
 } satisfies Record<string, string>
 
 const NOT_MEASURED = {
+  'scenes/materials/materialsSample.tsx': 'the samples it bends are blank, with no text or line that a gap could misplace',
   'scenes/why/whySnippets.ts': 'a code sample shown as text',
   'scenes/stress/stressPointer.tsx': 'a fixed bend that checks where a press lands; the page reads one color inside the card and judges no edge',
   'scenes/candidates/suckCopy.material.ts': 'bends vertices in a GPU vertex function with no CPU law',

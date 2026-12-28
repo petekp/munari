@@ -47,6 +47,7 @@ const LAB_SCENES = [
   'material-finishes',
   'finish-demo',
   'edge-light',
+  'materials',
   'frontier-prototype',
   'gpu-studio',
   'stress',
@@ -94,6 +95,7 @@ const PAGE_SCENES = {
   'material-finishes': lazyPage(() => import('./scenes/material-finishes/MaterialFinishes'), 'MaterialFinishesApp'),
   'finish-demo': lazyPage(() => import('./scenes/finish-demo/FinishDemo'), 'FinishDemoApp'),
   'edge-light': lazyPage(() => import('./scenes/edge-light/EdgeLight'), 'EdgeLightApp'),
+  materials: lazyPage(() => import('./scenes/materials/Materials'), 'MaterialsApp'),
   'frontier-prototype': lazyPage(() => import('./scenes/frontier-prototype/FrontierPrototype'), 'FrontierPrototypeApp'),
   candidates: lazyPage(() => import('./scenes/candidates/Candidates'), 'CandidatesApp'),
   gravity: lazyPage(() => import('./scenes/gravity/Gravity'), 'GravityApp'),
@@ -135,9 +137,10 @@ const SITE_TITLES = {
   architecture: 'Architecture · Munari',
   'material-finishes': 'Material finishes · Munari',
   'finish-demo': 'Finishes in use · Munari',
+  materials: 'Materials · Munari',
   'frontier-prototype': 'Frontier prototypes · Munari',
 } as const
-const OMITS_NOTICE = new Set<SceneId>(['home', 'why', 'architecture', 'material-finishes', 'finish-demo', 'frontier-prototype', 'postcard', 'gpu-studio', 'stress'])
+const OMITS_NOTICE = new Set<SceneId>(['home', 'why', 'architecture', 'material-finishes', 'finish-demo', 'materials', 'frontier-prototype', 'postcard', 'gpu-studio', 'stress'])
 const EXPLAINS_MISSING_CAPTURE = new Set<SceneId>(['marble-hand', 'plume'])
 
 function isSitePage(scene: SceneId): scene is keyof typeof SITE_TITLES {
@@ -168,6 +171,7 @@ const ZERO_THREE_PAGE_SCENES = new Set<SceneId>([
   'frontier-prototype',
   'material-finishes',
   'finish-demo',
+  'materials',
   'gpu-studio',
   'flight',
   'selection',

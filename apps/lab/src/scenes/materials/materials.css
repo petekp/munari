@@ -1,0 +1,16 @@
+/* Materials — the page around the table. */
+
+/* The lab's document does not scroll, so the page does. */
+.materials-page {
+  container-type: size;
+  height: 100dvh;
+  overflow: hidden auto;
+  background: #cdd1d3;
+  color: #17191a;
+}
+
+.materials-page ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}

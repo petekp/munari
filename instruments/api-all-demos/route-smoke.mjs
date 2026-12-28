@@ -24,7 +24,7 @@ const markers = {
   veil: '.veil-page', knobs: '.knb-page', optics: '.opt-page', logo: '.logo-page .logo-word', selection: '.sel-prose',
   candidates: '.cand-rail', refraction: '.refraction-page', gallery: '.gallery-page', crystal: '.crystal-page',
   controls: '.controls-page', 'marble-hand': '.mh-app', plume: '.plume-page', gravity: '.gv-poem',
-  rain: '.rain-page', 'distortion-wave': '.wave-page', wordmark: '.wordmark-page', style: '.style-page .m-display', why: '.why-page .m-display', architecture: '.arch-page .arch-layer[aria-pressed="true"]', 'frontier-prototype': '.frontier-page', 'cutaway-prototype': '.cw-page', 'material-finishes': '.mf-cards', 'finish-demo': '.fd-grid .fd-card--settings',
+  rain: '.rain-page', 'distortion-wave': '.wave-page', wordmark: '.wordmark-page', style: '.style-page .m-display', why: '.why-page .m-display', architecture: '.arch-page .arch-layer[aria-pressed="true"]', 'frontier-prototype': '.frontier-page', 'cutaway-prototype': '.cw-page', 'material-finishes': '.mf-cards', 'finish-demo': '.fd-grid .fd-card--settings', materials: '.materials-page .table-item .table-name', 'edge-light': '.edge-light-grid .edge-light-card',
   light: '.light-page[data-page-ready="true"] .light-masthead-title',
   postcard: '.light-page[data-page-ready="true"] .postcard-hero-holder',
   'review-notes': '.rn-page', 'tear-planner': '.tp-stage', 'gpu-studio': '.gpu-studio-stage', stress: '.stress-page',
@@ -66,7 +66,7 @@ try {
       await page.evaluate(() => document.fonts.ready)
       const selected = await page.evaluate(async ({ scene, candidate }) => {
         const { demoFor } = await import('/src/components/sceneCatalog.ts')
-        const titles = { home: 'Munari · Live HTML in 3D', style: 'Style guide · Munari', why: 'Why Munari · Munari', architecture: 'Architecture · Munari', 'frontier-prototype': 'Frontier prototypes · Munari', 'material-finishes': 'Material finishes · Munari', 'finish-demo': 'Finishes in use · Munari' }
+        const titles = { home: 'Munari · Live HTML in 3D', style: 'Style guide · Munari', why: 'Why Munari · Munari', architecture: 'Architecture · Munari', 'frontier-prototype': 'Frontier prototypes · Munari', 'material-finishes': 'Material finishes · Munari', 'finish-demo': 'Finishes in use · Munari', materials: 'Materials · Munari' }
         const expectedTitle = titles[scene] ?? `${demoFor(scene)?.title ?? scene} · Munari`
         return {
           title: document.title, expectedTitle,

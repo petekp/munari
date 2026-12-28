@@ -1,0 +1,189 @@
+/* Sample table — a pale, cool ground, wide margins and a small book face. One
+ * unit, --u, sizes every sample, so the layout keeps its proportions. */
+
+.table {
+  --pad: clamp(20px, 4.4cqi, 96px);
+  --u: calc((100cqi - 2 * var(--pad)) / 12);
+  display: grid;
+  gap: calc(var(--u) * 0.7);
+  padding: calc(var(--pad) * 0.9) var(--pad) 96px;
+}
+
+.table-group { display: grid; gap: calc(var(--u) * 0.35) 10px; }
+
+.table-first {
+  grid-template:
+    'piano matte slick    crystal' auto
+    'piano glaze slick    crystal' auto
+    'piano glaze titanium titanium' auto
+    / 2.5fr 3.2fr 2.9fr 3.4fr;
+}
+
+/* In the next two groups a column is as wide as its widest sample, so the gaps between them are equal. */
+/* The rod's column is wider than the rod, to leave room for its name. */
+.table-second {
+  column-gap: calc(var(--u) * 0.48);
+  grid-template:
+    'letter rod lid lid velvet roll' auto
+    'letter rod key gel velvet roll' 1fr
+    / calc(var(--u) * 2.1) calc(var(--u) * 0.9) calc(var(--u) * 0.9) calc(var(--u) * 1.15) calc(var(--u) * 2.8) calc(var(--u) * 1.75);
+}
+
+.table-third {
+  column-gap: calc(var(--u) * 0.33);
+  grid-template:
+    'kraft kraft   candle foil press cobalt grip' auto
+    'touch frosted candle wax  cup   clear  grip' 1fr
+    / calc(var(--u) * 1.12) calc(var(--u) * 1.15) calc(var(--u) * 0.7) calc(var(--u) * 2.05) calc(var(--u) * 2.4) calc(var(--u) * 1.6) calc(var(--u) * 1);
+}
+
+.table-item {
+  display: grid;
+  align-content: start;
+  justify-items: start;
+  /* Grows with the samples, whose near ends hang lower in perspective. */
+  gap: max(14px, calc(var(--u) * 0.16));
+}
+
+.table-sample {
+  width: calc(var(--u) * var(--w));
+  height: calc(var(--u) * var(--h));
+  background: var(--munari-body);
+}
+
+.table-name { font: 500 clamp(15px, 1.25cqi, 22px) / 1.2 'Bodoni Moda', serif; }
+
+.table-item[data-material='lacquer-black'] { grid-area: piano; --w: 1.7; --h: 5.3; }
+.table-item[data-material='matte-sheen'] { grid-area: matte; --w: 2.5; --h: 2.3; }
+.table-item[data-material='ceramic-celadon'] { grid-area: glaze; --w: 2.45; --h: 2.45; }
+.table-item[data-material='foil-oil-slick'] { grid-area: slick; --w: 2.2; --h: 3.55; }
+.table-item[data-material='glass-crystal'] { grid-area: crystal; --w: 3.4; --h: 3.55; }
+.table-item[data-material='titanium-brushed'] { grid-area: titanium; --w: 6.3; --h: 1.15; }
+.table-item[data-material='paper-office'] { grid-area: letter; --w: 2.1; --h: 2.95; }
+.table-item[data-material='aluminum-blue'] { grid-area: rod; --w: 0.8; --h: 3.5; }
+.table-item[data-material='lacquer-crimson'] { grid-area: lid; --w: 2.35; --h: 2.35; }
+.table-item[data-material='polymer-charcoal'] { grid-area: key; --w: 0.9; --h: 0.9; }
+.table-item[data-material='wax-silicone'] { grid-area: gel; --w: 1.15; --h: 1.15; }
+.table-item[data-material='velvet-midnight'] { grid-area: velvet; --w: 2.8; --h: 3.1; }
+.table-item[data-material='foil-holographic'] { grid-area: roll; --w: 1.75; --h: 3.3; }
+.table-item[data-material='paper-kraft'] { grid-area: kraft; --w: 2.6; --h: 2; }
+.table-item[data-material='rubber-black'] { grid-area: touch; --w: 1.12; --h: 1.7; }
+.table-item[data-material='glass-frosted'] { grid-area: frosted; --w: 1.15; --h: 1.65; }
+.table-item[data-material='wax-candle'] { grid-area: candle; --w: 0.7; --h: 4.3; }
+.table-item[data-material='foil-crumpled'] { grid-area: foil; --w: 2.05; --h: 1.85; }
+.table-item[data-material='wax-beeswax'] { grid-area: wax; --w: 2.05; --h: 1.2; }
+.table-item[data-material='rubber-grip'] { grid-area: grip; --w: 1; --h: 3.9; }
+.table-item[data-material='paper-cold-press'] { grid-area: press; --w: 2.4; --h: 1.75; }
+.table-item[data-material='rubber-silicone'] { grid-area: cup; --w: 1.65; --h: 1.65; }
+.table-item[data-material='glass-cobalt'] { grid-area: cobalt; --w: 1.6; --h: 1.75; }
+.table-item[data-material='glass-clear'] { grid-area: clear; --w: 1.6; --h: 1.65; }
+
+.table-solid { overflow: clip; }
+
+.table-stack { display: grid; }
+.table-stack > * { grid-area: 1 / 1; }
+
+.table-card {
+  display: grid;
+  align-content: center;
+  box-sizing: border-box;
+  width: calc(var(--u) * var(--w));
+  height: calc(var(--u) * var(--h));
+  padding: calc(var(--u) * 0.16);
+  background: #fbfbfa;
+}
+
+/* Print for the glass to bend, tint or blur. */
+.table-card-print {
+  display: block;
+  user-select: none;
+  color: #17191a;
+  font: 500 calc(var(--u) * var(--w) * 0.245) / 0.95 'Bodoni Moda', serif;
+  letter-spacing: -0.03em;
+}
+
+.table-glass { place-self: center; }
+.table-item[data-material='glass-crystal'] .table-glass { place-self: center end; margin-inline-end: calc(var(--u) * 0.12); }
+/* The pane covers the right half of the print, so the sharp and the blurred letters show together. */
+.table-item[data-material='glass-frosted'] .table-glass { place-self: center end; margin-inline-end: calc(var(--u) * 0.08); }
+
+.table-disc, .table-pane {
+  width: calc(var(--u) * var(--w) * 0.74);
+  height: calc(var(--u) * var(--w) * 0.74);
+  background: color-mix(in srgb, var(--munari-body) 12%, transparent);
+}
+
+.table-disc { border-radius: 50%; }
+/* Wider than the finish's bevel, or the bevel folds at the corners. */
+.table-pane { border-radius: calc(var(--u) * var(--w) * 0.12); }
+.table-item[data-material='glass-frosted'] .table-pane { width: calc(var(--u) * var(--w) * 0.56); height: calc(var(--u) * var(--h) * 0.72); border-radius: 8px; }
+
+/* The name of a narrow sample runs into the gap or the page margin beside it, or it would take three lines. */
+@container (width >= 760px) or ((width >= 600px) and (height < 480px)) {
+  .table-item[data-material='aluminum-blue'] .table-name { margin-inline-end: calc(var(--u) * -0.3); }
+  .table-item[data-material='polymer-charcoal'] .table-name { margin-inline-end: calc(var(--u) * -0.25); }
+  .table-item[data-material='rubber-black'] .table-name { margin-inline-end: calc(var(--u) * -0.12); }
+  .table-item[data-material='rubber-grip'] .table-name { margin-inline-end: calc(4px - var(--pad)); }
+}
+
+/* A phone held sideways. The unit also follows the height, so each sample fits on the screen with its name. */
+@container (width >= 600px) and (height < 480px) {
+  .table {
+    --u: min((100cqi - 2 * var(--pad)) / 12, (100cqb - 56px) / 4.3);
+  }
+  .table-second, .table-third { justify-content: space-between; }
+  .table-name { font-size: 13px; }
+  .table-item[data-material='lacquer-black'] { --h: 4.3; }
+  .table-item[data-material='aluminum-blue'] .table-name { margin-inline-end: -30px; }
+  .table-item[data-material='rubber-black'] .table-name { margin-inline-end: -20px; }
+}
+
+@container (width < 600px) or ((width < 760px) and (height >= 480px)) {
+  .table { --u: calc((100cqi - 2 * var(--pad)) / 4.6); }
+  .table-first {
+    grid-template:
+      'piano matte' auto
+      'piano glaze' 1fr
+      'titanium titanium' auto
+      'slick crystal' auto
+      / 2.05fr 2.55fr;
+  }
+  .table-second {
+    column-gap: 10px;
+    grid-template:
+      'letter letter roll' auto
+      'velvet velvet velvet' auto
+      'lid lid rod' auto
+      'key gel rod' 1fr
+      / 1.5fr 1.5fr 1.6fr;
+  }
+  .table-third {
+    column-gap: 10px;
+    grid-template:
+      'kraft kraft candle' auto
+      'touch frosted candle' 1fr
+      'foil foil grip' auto
+      'wax wax grip' 1fr
+      'press press cobalt' auto
+      'cup cup clear' auto
+      / 1.5fr 1.5fr 1.6fr;
+  }
+  .table-item[data-material='titanium-brushed'] { --w: 4.6; --h: 1; }
+  .table-item[data-material='foil-oil-slick'] { --w: 1.6; --h: 2.55; }
+  .table-item[data-material='glass-crystal'] { --w: 2.5; --h: 2.55; }
+  .table-item[data-material='paper-office'] { --w: 2.1; --h: 2.9; }
+  .table-item[data-material='aluminum-blue'] { --w: 0.6; --h: 3.4; }
+  .table-item[data-material='lacquer-crimson'] { --w: 2.1; --h: 2.1; }
+  .table-item[data-material='polymer-charcoal'] { --w: 0.95; --h: 0.95; }
+  .table-item[data-material='wax-silicone'] { --w: 1.25; --h: 1.25; }
+  .table-item[data-material='velvet-midnight'] { --w: 4.6; --h: 2.7; }
+  .table-item[data-material='foil-holographic'] { --w: 1.5; --h: 2.9; }
+  .table-item[data-material='paper-kraft'] { --w: 2.6; --h: 2; }
+  .table-item[data-material='wax-candle'] { --w: 0.48; --h: 3.9; }
+  .table-item[data-material='foil-crumpled'] { --w: 2.5; --h: 2.1; }
+  .table-item[data-material='wax-beeswax'] { --w: 2.2; --h: 1.15; }
+  .table-item[data-material='rubber-grip'] { --w: 0.95; --h: 3.4; }
+  .table-item[data-material='paper-cold-press'] { --w: 2.7; --h: 1.9; }
+  .table-item[data-material='glass-cobalt'] { --w: 1.5; --h: 1.9; }
+  .table-item[data-material='glass-clear'] { --w: 1.5; --h: 1.65; }
+}
