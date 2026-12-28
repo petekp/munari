@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import * as THREE from 'three'
 import { BundleGroup, MeshBasicNodeMaterial, MeshStandardNodeMaterial } from 'three/webgpu'
 import { createSurfaceCompiler } from './surfaceCompile'
@@ -27,6 +27,13 @@ describe('createBuiltLooks', () => {
 })
 
 describe('a held object\'s last look', () => {
+  beforeEach(() => {
+    vi.spyOn(performance, 'now').mockReturnValue(0)
+  })
+  afterEach(() => {
+    vi.restoreAllMocks()
+  })
+
   const sided = (side: THREE.Side) => new MeshBasicNodeMaterial({ transparent: true, side })
 
   it.each([
