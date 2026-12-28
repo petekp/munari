@@ -804,6 +804,7 @@ export function SurfacePresenter({
         onPointerCancel={handleCancel}
         onPointerMove={handleMove}
         onPointerOut={handleOut}
+        onClick={(e) => e.stopPropagation()}
         visible={compiled && visible !== false}
         onBeforeRender={handleBeforeRender}
         onAfterRender={handleAfterRender}

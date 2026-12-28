@@ -92,7 +92,8 @@ export function recheckCanvasGate(canvas: HTMLCanvasElement): void {
  *   scene, but the browser still synthesizes a click from the same
  *   press; a click within 8 px of the contact point is swallowed while
  *   the window is open. The window expires (1 s) so a later, unrelated
- *   click at the same spot is not eaten.
+ *   click at the same spot is not eaten. R3F gets the click of a press on a
+ *   control, because it makes `onClick` from the browser's click alone.
  * - `tapsDue`: after a tap that landed during a scroll, the canvas stays
  *   touchable until the browser's click, or for a moment when none comes.
  *   iOS sends no click when the element under the finger changes at the
@@ -119,7 +120,7 @@ export function CanvasPointerGate({ isTarget }: CanvasPointerGateProps) {
     const claims = new Map<number, Claim>()
     let cachedTargets: THREE.Object3D[] = []
     let clearTargetCacheFrame = 0
-    let suppressedClick: { x: number; y: number; until: number } | null = null
+    let suppressedClick: { x: number; y: number; until: number; surfaceOfControl: THREE.Object3D | null } | null = null
 
     let tapsDue = 0
     let tapLimit = 0
@@ -207,6 +208,10 @@ export function CanvasPointerGate({ isTarget }: CanvasPointerGateProps) {
     // at rest on one with three's own raycast costs no raycast.
     const hitsTarget = (event: PointerEvent) => aimAt(event) && (surfaceOfControlAt(get(), raycaster) !== null || hitsSurface())
 
+    // A Surface declines the ray where a control stands in front of it.
+    const surfaceOfPressedControl = (event: MouseEvent) =>
+      aimAt(event) && !hitsSurface() ? surfaceOfControlAt(get(), raycaster) : null
+
     // Does the pointer belong to the glass, or to page chrome drawn over it?
     // The raycast alone cannot say: it answers in scene coordinates and knows
     // nothing about what the browser paints on top at the same point. The
@@ -261,6 +266,12 @@ export function CanvasPointerGate({ isTarget }: CanvasPointerGateProps) {
 
     const routeThroughR3f = (event: PointerEvent, type = event.type) => {
       canvas.dispatchEvent(clone(event, type))
+    }
+
+    const clickThroughR3f = (event: MouseEvent) => {
+      const copy = new PointerEvent('click', event)
+      routed.add(copy)
+      canvas.dispatchEvent(copy)
     }
 
     const clearR3fHover = (sample?: PointerEvent) => {
@@ -348,6 +359,7 @@ export function CanvasPointerGate({ isTarget }: CanvasPointerGateProps) {
         x: event.clientX,
         y: event.clientY,
         until: performance.now() + 1000,
+        surfaceOfControl: surfaceOfPressedControl(event),
       }
       if (event.target instanceof Node && canvas.contains(event.target)) return
 
@@ -382,7 +394,7 @@ export function CanvasPointerGate({ isTarget }: CanvasPointerGateProps) {
       // pressed it, so the retelling reads as the cold click and gets eaten
       // (measured 2026-08-25: the crystal scene's uncorrected press relayed
       // pointerup and mouseup into the key, then lost the click).
-      if (isRelayed(event)) return
+      if (isRelayed(event) || routed.has(event)) return
       if (event.isTrusted && tapsDue > 0) {
         tapsDue--
         if (tapsDue === 0) endTapWait()
@@ -396,6 +408,10 @@ export function CanvasPointerGate({ isTarget }: CanvasPointerGateProps) {
       event.preventDefault()
       event.stopImmediatePropagation()
       suppressedClick = null
+      // R3F clicks everything the press was over, so a control that closed its
+      // Surface would click what stood behind both.
+      const isStillOnControl = pending.surfaceOfControl !== null && surfaceOfPressedControl(event) === pending.surfaceOfControl
+      if (isStillOnControl) clickThroughR3f(event)
     }
 
     const takes = (event: PointerEvent) => (event.type === 'pointerdown' ? isClaimable(event) : claims.has(event.pointerId))

@@ -94,6 +94,8 @@ A press on a control goes to the control alone. Where the Surface declines the r
 
 A press that starts on the content stays with the content when it ends over a control. R3F still sends the control the moves and the `pointerup`, as it does to any object under a captured pointer, and no click.
 
+R3F makes `onClick` from the browser's click alone, and `pointerMode="surfaces"` keeps that click off the page after a press on a Surface or a control. After a press on a control the gate sends it to the canvas if the pointer is still over a control of that Surface, so `onClick` fires in both pointer modes. A press on the content has made its click through the relay, so the gate sends none. Under `pointerMode="scene"` the canvas hears the browser's click itself, and the Surface stops it, so nothing behind the Surface is clicked. An `onClick` on a group around the Surface hears none either, like its `onPointerDown`.
+
 Raycasts are kept until the ray or one of a mesh's inputs changes, so a pointer at rest over a still scene raycasts nothing. A mesh with an authored raycast, a `SkinnedMesh` and one with morph targets are raycast every time.
 
 `probe:review-notes-occlusion`, `surfaceOcclusion.test.ts`, `surfaceControls.test.tsx` and `surfaceNativeRouteOcclusion.test.ts` check this.

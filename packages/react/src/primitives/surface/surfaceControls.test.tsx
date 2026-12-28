@@ -4,6 +4,7 @@ import { _roots, createPortal, createRoot, extend, unmountComponentAtNode } from
 import * as THREE from 'three'
 import { WebGPURenderer } from 'three/webgpu'
 import { afterEach, describe, expect, it } from 'vitest'
+import { CanvasPointerGate } from '../CanvasPointerGate'
 import { hearsPointer } from './surfaceControls'
 import { surfaceOfControlAt } from './surfaceHitRegion'
 import { markSurfaceMesh, sceneMeshCovers } from './surfaceOcclusion'
@@ -29,11 +30,12 @@ class IdleRenderer extends WebGPURenderer {
 
 async function mountScene(scene: ReactNode) {
   const canvas = document.createElement('canvas')
+  canvas.getBoundingClientRect = () => new DOMRect(0, 0, 100, 100)
   document.body.append(canvas)
   canvases.push(canvas)
   const root = createRoot(canvas)
   await act(async () => {
-    await root.configure({ gl: new IdleRenderer({ canvas }), frameloop: 'never', size: { width: 100, height: 100, top: 0, left: 0 } })
+    await root.configure({ gl: new IdleRenderer({ canvas }), frameloop: 'never', orthographic: true, camera: { position: [0, 0, 10], zoom: 10 }, size: { width: 100, height: 100, top: 0, left: 0 } })
   })
   const render = (next: ReactNode) => act(async () => root.render(next))
   await render(scene)
@@ -49,7 +51,7 @@ async function mountScene(scene: ReactNode) {
     if (!object) throw new Error(`the scene has no ${name}`)
     return object
   }
-  return { render, state, objectAt }
+  return { canvas, render, state, objectAt }
 }
 
 const quad = (
@@ -125,5 +127,32 @@ describe('a child of a Surface', () => {
   it('takes no ray as an object of the scene', async () => {
     const { takesRay } = await rayInto(null, <mesh position-z={1} onPointerDown={hear}>{quad}</mesh>)
     expect(takesRay).toBe(false)
+  })
+})
+
+describe('the click after a press under CanvasPointerGate', () => {
+  it.each([
+    { place: 'a control past the edge of its Surface', clientX: 80, heard: ['canvas'] },
+    { place: 'the content', clientX: 50, heard: [] },
+  ])('reaches no page element, and the canvas only from a control: $place', async ({ clientX, heard }) => {
+    const control = <mesh position={[3, 0, 1]} onClick={hear}>{quad}</mesh>
+    const { canvas, state } = await mountScene(<>{surface(control)}<CanvasPointerGate isTarget={({ name }) => name === 'surface'} /></>)
+    state()
+    const page = document.createElement('button')
+    document.body.append(page)
+    const topmost = document.elementFromPoint
+    document.elementFromPoint = () => canvas
+    const clicked: string[] = []
+    page.addEventListener('click', () => clicked.push('page'))
+    canvas.addEventListener('click', () => clicked.push('canvas'))
+    try {
+      for (const type of ['pointerdown', 'pointerup', 'click']) {
+        page.dispatchEvent(new PointerEvent(type, { bubbles: true, cancelable: true, clientX, clientY: 50, pointerId: 1, detail: type === 'click' ? 1 : 0 }))
+      }
+      expect(clicked).toEqual(heard)
+    } finally {
+      document.elementFromPoint = topmost
+      page.remove()
+    }
   })
 })

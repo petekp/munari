@@ -54,6 +54,12 @@ canvas's z-index inside the wrapper, pass `style={{ isolation: 'isolate' }}`.
 on a Surface. Set `pointerRoute="relay"` and use `onPointerUp`, `onDoubleClick` or
 `onContextMenu`.
 
+A 3D button on the card is a mesh drawn as a child of `Surface.Mesh`. Its `onClick` and
+other pointer handlers work, and a press on it does not reach the HTML behind it.
+
+A Surface stops the presses and clicks on it, so `onPointerDown` and `onClick` on a group
+around `Surface.Mesh` hear none of them.
+
 ## Meshes in front of a Surface
 
 A visible mesh nearer the camera than a Surface takes the pointer wherever it covers the

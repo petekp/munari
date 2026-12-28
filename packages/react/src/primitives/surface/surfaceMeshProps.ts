@@ -39,7 +39,9 @@ interface SurfaceMeshBaseProps
     | 'onClick'
   > {
   // No onClick: CanvasPointerGate swallows the browser's click after every
-  // press on a Surface, so r3f never sees one. Use onPointerUp.
+  // press on a Surface, so r3f never sees one. Use onPointerUp. Under
+  // pointerMode="scene" r3f does, and the mesh stops it there, so nothing
+  // behind the Surface is clicked. A control on the Surface hears onClick.
   // onDoubleClick and onContextMenu are not swallowed and still fire.
   onPointerDown?: SurfacePointerHandler
   onPointerUp?: SurfacePointerHandler
