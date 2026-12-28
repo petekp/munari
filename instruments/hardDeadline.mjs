@@ -69,7 +69,7 @@ export const SLOWEST_CI_PASS_S = {
   'idle-zero/run.mjs': 93.7, // 50657999361; 91–94 s (n=83)
   'knobs-resize/run.mjs': 409, // 52199088545; 213–409 s (n=30)
   'lab-interactions/run.mjs': 286.1, // LAB_PART=rest, 50751913811; 165–286 s (n=59)
-  'lifting-pointer/run.mjs': 25.6, // both of gate:lifting-pointer's runs, 50665414384; 22–26 s (n=76)
+  'lifting-pointer/run.mjs': 54.9, // both of gate:lifting-pointer's runs, 52313739739; 46–55 s (n=30)
   'other-browsers/run.mjs': 120, // an estimate until CI has run it
   'no-gpu/run.mjs': 38.7, // gate:fault -- no-gpu start-refusal-unreported, 50657999361; 34–39 s (n=70)
   'plume/flow.mjs': 65.4, // MUNARI_BACKEND=webgl2, 50759690421; 44–65 s (n=81)
