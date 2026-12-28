@@ -1,0 +1,136 @@
+/* The candidates' bench on a phone — the studies as a row of tabs at the top, and
+ * each study at the width of the screen.
+ *
+ * The first query is PHONE in lib/phoneWindow.ts. The second is PHONE held
+ * upright and the third PHONE held sideways, by the same file's limits.
+ */
+
+@media ((width < 560px) or (height <= 480px)) and (pointer: coarse) {
+  .cand-rail {
+    inset: 0 0 auto;
+    transform: none;
+    flex-direction: row;
+    gap: 0;
+    width: auto;
+    overflow-x: auto;
+    scrollbar-width: none;
+    border-bottom: 1px solid var(--rule);
+    padding: 0 12px;
+    background: var(--bench);
+  }
+
+  .cand-rail button {
+    flex: none;
+    width: auto;
+    min-height: 48px;
+    border-left: 0;
+    border-bottom: 2px solid transparent;
+    padding: 0 12px;
+  }
+
+  .cand-rail button[data-on] {
+    border-bottom-color: var(--signal);
+  }
+
+  .cand-rail span {
+    display: none;
+  }
+
+  /* Under the tabs. */
+  .cand-app .tuning-opener {
+    top: 64px;
+  }
+
+  .cand-page {
+    grid-template-columns: minmax(0, 1fr);
+    padding: 118px 20px 20px;
+  }
+
+  .cand-page--center {
+    align-content: safe center;
+  }
+
+  /* The menu hangs below its button, so the card starts at the top. */
+  .cand-page--center:has(> .cand-card--menu) {
+    align-content: start;
+  }
+
+  .cand-card,
+  .cand-code-wrap {
+    box-sizing: border-box;
+    width: min(470px, 100%);
+  }
+
+  .cand-card--list header {
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  .cand-field {
+    width: min(264px, 100%);
+  }
+
+  .cand-code {
+    white-space: pre-wrap;
+  }
+
+  .cand-row__sub {
+    overflow: hidden;
+    line-height: 1.4;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  /* Two figures side by side, 6px apart, in whole px on a narrow screen. */
+  .cand-slots {
+    gap: 6px;
+    margin-inline: -8px;
+  }
+
+  .cand-slot {
+    width: min(180px, round(down, (100vw - 30px) / 2, 1px));
+    height: min(180px, round(down, (100vw - 30px) / 2, 1px));
+  }
+}
+
+/* Upright, the reader's findings stand above the text. Sideways they stand beside it, as on a wide screen. */
+@media (width < 560px) and (pointer: coarse) {
+  .cand-page--split {
+    grid-template-columns: minmax(0, 1fr);
+    align-content: start;
+    gap: 20px;
+  }
+
+  .cand-agent {
+    position: static;
+    order: -1;
+    border-bottom: 1px solid var(--rule);
+    border-left: 0;
+    padding: 0 0 16px;
+  }
+
+  /* Room for the three findings, so the text below holds still while it is read. */
+  .cand-findings {
+    min-height: 88px;
+  }
+}
+
+@media (width >= 560px) and (height <= 480px) and (pointer: coarse) {
+  /* At the end of the row of tabs, which scrolls clear of it. */
+  .cand-app .tuning-opener {
+    top: 3px;
+  }
+
+  .cand-rail {
+    padding-right: 110px;
+  }
+
+  .cand-page {
+    padding-top: 68px;
+  }
+
+  .cand-page--split {
+    grid-template-columns: minmax(0, 1fr) 220px;
+    gap: 32px;
+  }
+}

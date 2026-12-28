@@ -46,25 +46,28 @@ import {
 } from './candidateStage'
 import { dissolveTuning } from './candidateTuning'
 
-const CARD_W = 180
-const CARD_H = 180
+/** A figure's width and height, in px. A narrow phone's slots are smaller, and the figure takes their size. */
+const FIGURE = 180
 // Grain pitch, in px. 1.7px is a little under the figures' stroke width,
 // so an outline survives as several grains rather than dissolving into
 // one — which is what keeps the cloud readable as the figure it came from
 // for the first third of the flight. 106×106 is 11,236 grains per cloud,
 // 22,472 for the crossing, which a 2021 laptop draws in under 1ms.
-const SPEC: CloudSpec = { width: CARD_W, height: CARD_H, cols: 106, rows: 106 }
+const GRAINS = 106
+const cloudSpec = (figure: number): CloudSpec => ({ width: figure, height: figure, cols: GRAINS, rows: GRAINS })
 
 // The two figures' key colours, and what each cloud's grains travel toward.
 const COLD = '#3f7fb8'
 const WARM = '#c8663a'
 
 function CloudMaterial({
+  figure,
   phase,
   travel,
   reverse,
   flare,
 }: {
+  figure: number
   phase: React.RefObject<Phase>
   travel: number
   reverse: boolean
@@ -73,8 +76,8 @@ function CloudMaterial({
 }) {
   const surface = useSurfaceNodes()
   const { material, values } = useNodeMaterial(
-    () => createCloudMaterial(surface, grainSize(SPEC), new THREE.Vector2(1 / SPEC.cols, 1 / SPEC.rows)),
-    [surface],
+    () => createCloudMaterial(surface, grainSize(cloudSpec(figure)), new THREE.Vector2(1 / GRAINS, 1 / GRAINS)),
+    [surface, figure],
   )
   useLayoutEffect(() => {
     values.travel.value.set(travel, 0, 0)
@@ -102,8 +105,8 @@ function CloudMaterial({
   return <primitive object={material} attach="material" />
 }
 
-function CloudGeometry() {
-  const geometry = useMemo(() => buildCloud(SPEC), [])
+function CloudGeometry({ figure }: { figure: number }) {
+  const geometry = useMemo(() => buildCloud(cloudSpec(figure)), [figure])
   useEffect(() => () => geometry.dispose(), [geometry])
   return <primitive object={geometry} attach="geometry" />
 }
@@ -113,6 +116,7 @@ type Slot = 'left' | 'right'
 export function CandidateDissolve() {
   const [slot, setSlot] = useState<Slot>('left')
   const [flying, setFlying] = useState(false)
+  const [figure, setFigure] = useState(FIGURE)
   const [edits, setEdits] = useState(0)
   const supported = useCaptureSupport()
   const surface = useSurfaceHandle('dissolve')
@@ -126,8 +130,10 @@ export function CandidateDissolve() {
   // the slots themselves: the layout centers them and the gap the cloud
   // crosses is whatever the viewport made it, not a number written here.
   useLayoutEffect(() => {
-    const measure = () =>
+    const measure = () => {
+      setFigure(holders.current.left?.offsetWidth || FIGURE)
       setBoxes({ left: clientBoxOf(holders.current.left), right: clientBoxOf(holders.current.right) })
+    }
     void document.fonts.ready.then(measure)
     measure()
     window.addEventListener('resize', measure)
@@ -162,7 +168,7 @@ export function CandidateDissolve() {
   // round-joined triangle, in a 20-unit viewBox.
   const cards = {
     left: (
-      <article className="cand-shape cand-shape--cold" style={{ width: CARD_W, height: CARD_H }}>
+      <article className="cand-shape cand-shape--cold" style={{ width: figure, height: figure }}>
         <svg viewBox="0 0 20 20" aria-hidden>
           <circle className="cand-shape__base" cx="10" cy="10" r="8.8" />
           <circle className="cand-shape__line" cx="10" cy="10" r="8.8" />
@@ -175,7 +181,7 @@ export function CandidateDissolve() {
       </article>
     ),
     right: (
-      <article className="cand-shape cand-shape--warm" style={{ width: CARD_W, height: CARD_H }}>
+      <article className="cand-shape cand-shape--warm" style={{ width: figure, height: figure }}>
         <svg viewBox="0 0 20 20" aria-hidden>
           <path className="cand-shape__base" d="M10 0.9 L19.2 18.6 L0.8 18.6 Z" />
           <path className="cand-shape__line" d="M10 0.9 L19.2 18.6 L0.8 18.6 Z" />
@@ -218,7 +224,7 @@ export function CandidateDissolve() {
               className="cand-slot"
             >
               {!showsFigure && <div className="cand-slot__empty">drop</div>}
-              <Surface.HTML part={side} hidden={!holds} size={[CARD_W, CARD_H]}>
+              <Surface.HTML part={side} hidden={!holds} size={[figure, figure]}>
                     <div
                       className="cand-slot__hit"
                       onClick={showsFigure ? send : undefined}
@@ -237,9 +243,10 @@ export function CandidateDissolve() {
                       placement="manual"
                       frustumCulled={false}
                       pointerEvents="none"
-                      geometry={<CloudGeometry />}
+                      geometry={<CloudGeometry figure={figure} />}
                       material={
                         <CloudMaterial
+                          figure={figure}
                           phase={phase}
                           travel={isOrigin ? travel : -travel}
                           reverse={!isOrigin}

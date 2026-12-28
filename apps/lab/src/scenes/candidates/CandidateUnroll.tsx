@@ -161,7 +161,16 @@ export function CandidateUnroll() {
     const el = anchor.current
     if (!el) return
     const r = el.getBoundingClientRect()
-    setBox({ left: r.left, top: r.bottom + 6, width: MENU_W, height: MENU_H })
+    const page = el.closest('.cand-app')?.getBoundingClientRect() ?? r
+    const below = r.bottom + 6
+    const beside = r.right + 8
+    // A phone held sideways has no room below the trigger, and room beside it.
+    const isCutOffBelow = below + MENU_H > page.bottom
+    const fitsBeside = beside + MENU_W <= page.right
+    const at = isCutOffBelow && fitsBeside
+      ? { left: beside, top: Math.max(page.top, page.bottom - MENU_H - 8) }
+      : { left: r.left, top: below }
+    setBox({ ...at, width: MENU_W, height: MENU_H })
   }, [])
 
   useLayoutEffect(() => {

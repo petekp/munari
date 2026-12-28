@@ -3,10 +3,11 @@
 // `copy` runs directly on `@petepetrash/munari/gpu` (zero Three.js); the
 // remaining bench studies load `CandidatesThreeBench` lazily.
 
-import { lazy, Suspense, useCallback, useEffect, useState } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
 import { CandidateCopy } from './CandidateCopy'
 import { CandidateTweaks } from './CandidateTweaks'
 import './candidates.css'
+import './candidatesPhone.css'
 
 const CandidatesThreeBench = lazy(() =>
   import('./CandidatesThreeBench').then((m) => ({ default: m.CandidatesThreeBench })),
@@ -52,6 +53,12 @@ export function CandidatesApp() {
     return () => window.removeEventListener('popstate', pop)
   }, [])
 
+  // On a phone the studies are a row of tabs wider than the screen.
+  const rail = useRef<HTMLElement>(null)
+  useEffect(() => {
+    rail.current?.querySelector('[data-on]')?.scrollIntoView({ block: 'nearest', inline: 'center' })
+  }, [id])
+
   const current = CANDIDATES.find((c) => c.id === id) ?? CANDIDATES[0]
 
   return (
@@ -64,7 +71,7 @@ export function CandidatesApp() {
         </Suspense>
       )}
 
-      <nav className="cand-rail" aria-label="candidates">
+      <nav ref={rail} className="cand-rail" aria-label="candidates">
         {CANDIDATES.map((c) => (
           <button
             key={c.id}
