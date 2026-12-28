@@ -35,8 +35,9 @@ export const QUIET_MARGIN_MS = 150
 export const QUIET_WINDOW_MS = 250
 // Fraction of animation frames that must draw while the clock is active: every frame, less slack for a frame the browser skipped.
 export const DRAWN_FRAME_SHARE = 0.9
-// A carried step is a continuation while it stays within this many times the median step; a reset or a gap would exceed it.
-export const CARRIED_STEP_SPREAD = 4
+// Carried time never runs faster than real time. A wake inside a frame sets it to the wake's time, later than the frame's timestamp, so a
+// step may last from the previous frame's timestamp to the moment of its own write. A longer one, by more than rounding, is a jump.
+export const CARRIED_LEAD_MS = 1
 // The first canvas frame after idle steps at most this long (decisions.md #114): 1/30 s.
 export const IDLE_FIRST_STEP_S = 1 / 30
 // No canvas frame steps longer than this (#114): 100 ms.

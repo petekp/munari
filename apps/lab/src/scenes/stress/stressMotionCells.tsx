@@ -114,7 +114,7 @@ export function CarriedCell({ record, requested, log, clock, carriedPresentation
     log.applied = value
     log.applyCount += 1
     record.block?.style.setProperty('--carried', String(value))
-    if (log.reading) log.values.push({ value, presentation: presentationRef.current })
+    if (log.reading) log.values.push({ value, frameMs: Number(document.timeline.currentTime), writtenMs: performance.now(), presentation: presentationRef.current })
   }, { clock })
   useEffect(() => {
     log.sample = carried.sample
