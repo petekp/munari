@@ -192,7 +192,7 @@ describe('WebGPU pointer gate & reparent handoff', () => {
     }
   })
 
-  it('relays hover to the last drawn surface, even behind another, and respects the camera range and pass-through', () => {
+  it('relays hover to the last drawn surface, even behind another, and respects the camera range, pass-through and a press the browser gave the content', () => {
     const host = getOrCreateGpuHost('gpu-pointer-gate-stacked-planes')
     const { renderer } = stubRenderer()
     const drawOrder = surfaceDrawOrderFor(renderer)
@@ -241,6 +241,7 @@ describe('WebGPU pointer gate & reparent handoff', () => {
       }
     }
 
+    HTMLSelectElement.prototype.showPicker = () => {}
     const front = createSurface('front', 16)
     const rear = createSurface('rear', -8)
     const gate = installPointerGate(host, canvas, 'surfaces')
@@ -296,7 +297,16 @@ describe('WebGPU pointer gate & reparent handoff', () => {
       draw('rear', 'front')
       expect(hover(document, false)).toEqual([false, true])
       expect(hover(canvas, false)).toEqual([true, false])
+      const heard = vi.fn()
+      front.button.addEventListener('pointerdown', heard)
+      vi.mocked(document.elementFromPoint).mockReturnValue(front.button)
+      const press = new PointerEvent('pointerdown', { clientX: 200, clientY: 150, pointerId: 1, pointerType: 'mouse', bubbles: true, cancelable: true })
+      Object.defineProperty(press, 'isTrusted', { value: true })
+      front.button.dispatchEvent(press)
+      expect(heard.mock.calls).toEqual([[press]])
+      expect(press.defaultPrevented).toBe(false)
     } finally {
+      Reflect.deleteProperty(HTMLSelectElement.prototype, 'showPicker')
       front.unregister()
       rear.unregister()
       gate.dispose()

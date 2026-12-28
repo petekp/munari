@@ -10,6 +10,7 @@ import { installLossMotion, installDeviceLoss, loseDevice, recordLossFrames, los
 import { checkCanvasScale, reverseInFlight } from './handoffScale.mjs'
 import { refreshPixels } from './refreshPixels.mjs'
 import { checkControlPixels } from './controlPixels.mjs'
+import { checkSearchPress } from './searchPress.mjs'
 import { displayRecorder } from './lossDisplay.mjs'
 const liftOnly = process.argv.includes('--lift-only')
 const mixed = process.argv.includes('--mixed-scale')
@@ -228,8 +229,11 @@ try{
    const page=await browser.newPage(),errors=[];page.on('pageerror',error=>errors.push(String(error)))
    const engine = mode === 'snapdom' ? 'snapdom' : 'html-in-canvas'
    if (controls) {
-    const url = `http://127.0.0.1:${server.httpServer.address().port}/surface.html?engine=${engine}`
-    const results = await checkControlPixels(page, url, engine, scale, prepareDraft)
+    const origin = `http://127.0.0.1:${server.httpServer.address().port}`
+    const results = [
+     ...await checkSearchPress(page, `${origin}/searchPress.html`, engine),
+     ...await checkControlPixels(page, `${origin}/surface.html?engine=${engine}`, engine, scale, prepareDraft),
+    ]
     assert.deepEqual(errors, [])
     for (const row of results) {
      rows.push(row)

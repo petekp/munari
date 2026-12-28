@@ -20,6 +20,7 @@ let canvas: HTMLCanvasElement
 let host: HTMLElement
 let root: HTMLElement
 let select: HTMLSelectElement
+let control: HTMLElement
 let card: Point
 let isPickerOpen: boolean
 let under: Element | null
@@ -42,7 +43,7 @@ const contains = (element: Element, { x, y }: Point) => {
   return x >= box.left && x < box.right && y >= box.top && y < box.bottom
 }
 const elementsAt = (at: Point): Element[] => {
-  const content = contains(host, at) ? [...(contains(select, at) ? [select] : []), root, host] : []
+  const content = contains(host, at) ? [...(contains(control, at) ? [control] : []), root, host] : []
   const page = [...(bar ? [bar] : []), ...(at.x < 600 ? [canvas, wrapper] : []), document.body]
   return px(host.style.zIndex) > 0 ? [...content, ...page] : [...page, ...content]
 }
@@ -102,6 +103,7 @@ beforeEach(() => {
   select.size = 0
   select.innerHTML = '<option>one</option><option>two</option>'
   root.append(select)
+  control = select
   host.append(root)
   document.body.append(host, wrapper)
   host.getBoundingClientRect = rectIn(0, 0, CARD.width, CARD.height)
@@ -310,6 +312,44 @@ describe('when a mouse hovers a select whose picker the page cannot open', () =>
   ])('stays parked when %s', async (_, arrange, init) => {
     arrange()
     await hover(ON_SELECT, init)
+    expect(styles()).toEqual(PARKED)
+  })
+})
+
+describe('when a mouse presses a filled search field', () => {
+  let field: HTMLInputElement
+  let isPressed: boolean
+
+  beforeEach(() => {
+    isPressed = false
+    field = document.createElement('input')
+    field.type = 'search'
+    field.value = 'a query'
+    field.getBoundingClientRect = rectIn(SELECT.left, SELECT.top, SELECT.width, SELECT.height)
+    const matches = field.matches.bind(field)
+    vi.spyOn(field, 'matches').mockImplementation((selector: string) => {
+      if (selector === ':active') return isPressed
+      return selector === ':enabled:read-write' || matches(selector)
+    })
+    select.replaceWith(field)
+    control = field
+  })
+
+  it('keeps the field under the mouse until the release, through moves and an emptied value', async () => {
+    await hover()
+    expect(topmostAt(ON_SELECT)).toBe(field)
+    isPressed = true
+    mouse('down', ON_SELECT)
+    canvasHeard = []
+    field.value = ''
+    await frames()
+    mouse('move', { x: ON_SELECT.x + 1, y: ON_SELECT.y }, { buttons: 1 })
+    await frames()
+    expect(topmostAt(ON_SELECT)).toBe(field)
+    expect(canvasHeard).toEqual([])
+    mouse('up', ON_SELECT)
+    isPressed = false
+    await frames()
     expect(styles()).toEqual(PARKED)
   })
 })

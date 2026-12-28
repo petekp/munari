@@ -12,7 +12,9 @@
 // the card lost its hover and stopped following the pointer (measured
 // 2026-12-24, WebKit 27.2). The canvas gets copies of moves while a control
 // stands under the pointer. A search field keeps its trusted press and click
-// because the clear button lives inside the browser's shadow tree.
+// because the clear button lives inside the browser's shadow tree. It also stays
+// in place until the release: put back during the press, it kept its text when
+// the press lasted 30 ms or more (measured 2026-12-27, Chrome 159).
 //
 // The select stands only where the canvas is what the user sees. Without that
 // check, on three.js, it covered a control drawn over the canvas and took its
@@ -63,6 +65,8 @@ let current: Stand | null = null
 
 const holds = (parent: Element, target: EventTarget | null) => target instanceof Node && parent.contains(target)
 const isStanding = ({ tools, host, putBack }: Stand) => tools.isStandingBy(host, putBack)
+/** The browser holds a press on a field, and needs it in place until the release. A select's list takes that release. */
+const isFieldPressed = (control: Hovered['control']) => control instanceof HTMLInputElement && control.matches(':active')
 const needsStand = (control: Hovered['control']) => control instanceof HTMLInputElement
   ? control.type === 'search' && control.value !== '' && control.matches(':enabled:read-write')
   : !control.multiple && control.size <= 1 && !control.matches(':disabled')
@@ -115,7 +119,8 @@ function onBoundary(event: MouseEvent) {
 
 function nativeSearchPress({ control }: Stand, event: MouseEvent): boolean {
   const onField = control instanceof HTMLInputElement && event.target === control
-  return onField && event.type !== 'pointermove' && event.type !== 'mousemove' && event.type !== 'wheel'
+  const isHover = (event.type === 'pointermove' || event.type === 'mousemove') && !isFieldPressed(control)
+  return onField && !isHover && event.type !== 'wheel'
 }
 
 function onMouse(event: MouseEvent) {
@@ -131,7 +136,8 @@ function onMouse(event: MouseEvent) {
   // relays that move, and would stand the control there again if it had gone back.
   if (isCanvasTarget || copy.type === 'pointermove') sendToCanvas(current, event, copy)
   if (opensPicker) endPress(current, event)
-  if (!isCanvasTarget && isStanding(current) && !current.tools.isOpen(current.control)) current.putBack()
+  const isInUse = current.tools.isOpen(current.control) || isFieldPressed(current.control)
+  if (!isCanvasTarget && isStanding(current) && !isInUse) current.putBack()
 }
 
 /**
@@ -192,7 +198,7 @@ function letGoOnceLeft(standing: Stand) {
   const { mirror, control, tools, host } = standing
   const place = tools.lastPointerPlace()
   const isHovered = place !== null && holds(control, mirror.hovered) && isCanvasSeenAt(standing, place)
-  const isNeeded = isStanding(standing) && host.contains(control) && (tools.isOpen(control) || (isHovered && needsStand(control)))
+  const isNeeded = isStanding(standing) && host.contains(control) && (tools.isOpen(control) || isFieldPressed(control) || (isHovered && needsStand(control)))
   if (isNeeded) requestAnimationFrame(() => letGoOnceLeft(standing))
   else {
     host.removeEventListener('wheel', onMouse, true)

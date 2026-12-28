@@ -280,10 +280,9 @@ export function installPointerGate(
     }
   }
 
-  // Where a page cannot open a `<select>`'s picker, the select stands under the
-  // mouse and the canvas gets untrusted copies of its events (selectUnderMouse.ts).
-  const getsCopies = !('showPicker' in HTMLSelectElement.prototype)
-  const isUsers = (e: Event) => e.isTrusted || (getsCopies && e.target === canvas && !isRelayed(e))
+  // A control that stands under the mouse takes the user's events, and the canvas
+  // gets untrusted copies of them (selectUnderMouse.ts).
+  const isUsers = (e: Event) => e.isTrusted || (e.target === canvas && !isRelayed(e))
 
   const onMove = (e: PointerEvent) => {
     if (!isUsers(e)) return
@@ -373,7 +372,9 @@ export function installPointerGate(
       relayUnderPage(hitResult.surface, e.clientX, e.clientY, e)
     const aimedAtCoveredHost = hitResult !== null && nativeRoutes.relayCoveredPress(e.target, hitResult.surface)
     const coveredNativeTarget = isUnderPage || aimedAtCoveredHost
-    const hearsRelay = hitResult !== null && (coveredNativeTarget || (
+    // A control that stands under the mouse takes the browser's own press (selectUnderMouse.ts).
+    const isOnStandingControl = hitResult !== null && !coveredNativeTarget && hostTakes(hitResult.surface, e.target)
+    const hearsRelay = hitResult !== null && !isOnStandingControl && (coveredNativeTarget || (
       nativeRoutes.relays(hitResult.surface) && canvasIsTopmostAt(canvas, hitResult.surface, e.clientX, e.clientY)
     ))
     if (!hearsRelay) {
