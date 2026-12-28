@@ -20,6 +20,7 @@ import {
   pointerSampleOf,
   relay,
   releasedSample,
+  surfaceCursorAt,
   trackDrag,
   trackFocusModality,
   trackPointerPlace,
@@ -115,6 +116,13 @@ export function installPointerGate(
     return el ? forwardPointer(el, u, v, kind, sample, delivery) : null
   }
 
+  const hoverAt = ({ surface, hit: { u, v } }: SurfaceHitResult, sample: ForwardPointerSample) => {
+    hovered = surface
+    lastHover = { surface, u, v }
+    const heard = deliverSample(surface, u, v, 'move', sample)
+    canvas.style.cursor = heard ? surfaceCursorAt(heard.target) : ''
+  }
+
   const clearOtherSeededHovers = (keepSurface: RegisteredSurface | null) => {
     const internal = hostInternals.get(host)
     if (!internal) return
@@ -204,10 +212,7 @@ export function installPointerGate(
       const hitResult = raycastSurfaces(host, place.x, place.y)
       if (hitResult?.surface !== surface || !canvasIsTopmostAt(canvas, surface, place.x, place.y)) return
       setSolid(true)
-      hovered = surface
-      lastHover = { surface, u: hitResult.hit.u, v: hitResult.hit.v }
-      deliverSample(surface, hitResult.hit.u, hitResult.hit.v, 'move', releasedSample(place.sample))
-      canvas.style.cursor = cursorForHit(hitResult)
+      hoverAt(hitResult, releasedSample(place.sample))
     },
     bridgePage(surface) {
       const pageNode = surface.pageEl()
@@ -253,10 +258,7 @@ export function installPointerGate(
     clearOtherSeededHovers(topmostHit?.surface ?? null)
     if (topmostHit) {
       setSolid(staysSolid(sample))
-      hovered = topmostHit.surface
-      lastHover = { surface: topmostHit.surface, u: topmostHit.hit.u, v: topmostHit.hit.v }
-      deliverSample(topmostHit.surface, topmostHit.hit.u, topmostHit.hit.v, 'move', sample)
-      canvas.style.cursor = cursorForHit(topmostHit)
+      hoverAt(topmostHit, sample)
     } else {
       lastHover = null
       setSolid(false)

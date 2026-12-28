@@ -123,26 +123,3 @@ export const STRESS_COVERAGE: StressCoverage = {
     snapdom: {},
   },
 }
-
-/**
- * The registry modules each section renders, from the lab's byte-welded
- * reference copies (tests/registry checks the welds).
- */
-export const STRESS_REGISTRY = {
-  'materials-gpu': [
-    'registry/materials: bleedGlow, fisheyeLens, flightCard, foil, glassRefract, lacquerLtc, selectionBead, suckCopy',
-    'registry/materials: finishOpaque, finishLayered, finishTransmissive, through the finish prop',
-    'registry/finishes',
-  ],
-  'materials-three': ['registry/finishes'],
-  'glass': ['registry/glass'],
-  'motion': ['registry/behaviors: spring'],
-  'behaviors': ['registry/behaviors: compose, spring'],
-} satisfies Partial<Record<StressSectionId, readonly string[]>>
-
-/** Registry modules no section renders, with the reason. */
-export const STRESS_REGISTRY_UNCOVERED = {
-  'registry/materials: tiltShadow, vignette': 'the lab keeps no copy of either, and the lab imports registry code only through its welded copies',
-  'registry/focus-orbit': 'a camera policy built on the public focus API rather than a feature of it; the focus section checks that API, and the Workspace scene runs the rig',
-  'registry/materials: veilBand': 'its vertex stage covers the whole canvas, so in the canvas the stress cells share, a cell drawn after it that draws nothing still reads as drawn; the Veil scene draws it on a canvas of its own',
-} as const satisfies Readonly<Record<string, string>>

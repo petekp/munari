@@ -891,9 +891,6 @@ export function FocusScene({
       syncProxyRects,
     }
 
-    const debugMembers = (groupId: string) =>
-      tree.members(groupId).map((m) => ({ id: m.id, kind: m.kind }))
-
     return {
       api,
       onKeydown,
@@ -901,17 +898,12 @@ export function FocusScene({
       onFocusout,
       onClick,
       locate,
-      ringOrder,
-      entryTarget,
       enterFromPage: () => {
         const ring = ringOrder()
         const target = entryTarget(ring) ?? ring[0]
         if (target) focusInteriorEdge(target, 1, 'ring')
       },
-      isEngaged,
       proxyLayer,
-      debugMembers,
-      historySize: () => history.size(),
     }
     // The trailing refs are stable identities, not re-run triggers.
   }, [camera, gl, invalidate, tree, runtimes, subscribers, fulfillers, navPolicies, proxyLayer,
@@ -955,12 +947,6 @@ export function FocusScene({
     // Debug surface for instruments/ probes — tracks internals via `typeof debug`.
     const debug = {
       locate: bundle.locate,
-      ring: bundle.ringOrder,
-      cursor: () => cursorRef.current,
-      entry: () => bundle.entryTarget(bundle.ringOrder()),
-      engaged: (groupId: string) => bundle.isEngaged(groupId),
-      members: bundle.debugMembers,
-      historySize: bundle.historySize,
       syncProxies: bundle.api.syncProxyRects,
       proxies: () =>
         [...bundle.proxyLayer.children].map((p) => ({
