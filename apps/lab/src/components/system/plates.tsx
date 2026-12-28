@@ -103,8 +103,8 @@ export function Bar({ lead, title, titleTag: Title = 'b', instruction, links, li
 }
 
 // A link chosen in the sheet replaces the demo or opens a tab, so the sheet
-// closes with it. Buttons keep it open: Agent prompt's modal dialog lives
-// inside the sheet and would vanish with it.
+// closes with it. Buttons keep it open: "Copy agent prompt" says "Copied"
+// there, and its dialog lives inside the sheet and would vanish with it.
 function closeSheetOnLink(event: MouseEvent<HTMLElement>) {
   const sheet = event.currentTarget
   const chosenLink = event.target instanceof Element && event.target.closest('a') !== null

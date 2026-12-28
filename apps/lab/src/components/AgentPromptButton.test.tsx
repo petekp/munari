@@ -1,7 +1,4 @@
 // @vitest-environment happy-dom
-// AgentPromptButton contract — opens native `<dialog>` with closedby="any",
-// copies canonical AGENT_PROMPT, announces status outside the button (with
-// VoiceOver no-break-space deduplication), and falls back cleanly on rejection.
 
 import { act, createElement } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
@@ -51,91 +48,73 @@ afterEach(() => {
   vi.restoreAllMocks()
 })
 
-describe('AgentPromptButton', () => {
-  it('opens the native modal dialog with closedby="any" and canonical prompt', () => {
-    const { trigger, dialog, showModal } = mountButton()
+function stubClipboard(writeText: () => Promise<void>) {
+  const spy = vi.fn(writeText)
+  Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: spy } })
+  return spy
+}
 
-    expect(dialog.getAttribute('closedby')).toBe('any')
-    const labelledBy = dialog.getAttribute('aria-labelledby')
-    expect(labelledBy).toBeTruthy()
-    const heading = labelledBy ? dialog.querySelector<HTMLElement>(`#${CSS.escape(labelledBy)}`) : null
-    expect(heading?.tagName).toBe('H1')
-    expect(dialog.querySelector('code')?.textContent).toBe(AGENT_PROMPT)
+function stubExecCommand(copies: boolean) {
+  Object.defineProperty(document, 'execCommand', { configurable: true, value: vi.fn(() => copies) })
+}
 
-    act(() => {
-      trigger.click()
-    })
-    expect(showModal).toHaveBeenCalledTimes(1)
+async function press(trigger: HTMLButtonElement) {
+  await act(async () => {
+    trigger.click()
+    await Promise.resolve()
   })
+}
 
-  it('copies AGENT_PROMPT, announces outside the button without disabling, deduplicates repeats, and clears after 2s', async () => {
+describe('AgentPromptButton', () => {
+  it('copies the prompt at the first press, says so for 2 s, and announces a repeat', async () => {
     vi.useFakeTimers()
-    const writeText = vi.fn(async () => {})
-    Object.defineProperty(navigator, 'clipboard', {
-      configurable: true,
-      value: { writeText },
-    })
+    const writeText = stubClipboard(async () => {})
+    const { host, trigger, showModal } = mountButton()
+    const status = host.querySelector<HTMLElement>('[role="status"]')
+    if (!status) throw new Error('Expected a status element')
+    expect(trigger.contains(status)).toBe(false)
 
-    const { trigger, dialog } = mountButton()
-    act(() => {
-      trigger.click()
-    })
-
-    const copyButton = dialog.querySelector<HTMLButtonElement>('button.agent-prompt-copy')
-    const status = dialog.querySelector<HTMLElement>('.agent-prompt-status[role="status"]')
-    if (!copyButton || !status) throw new Error('Expected copy button and status element')
-    expect(copyButton.contains(status)).toBe(false)
-
-    await act(async () => {
-      copyButton.click()
-      await Promise.resolve()
-    })
-
+    await press(trigger)
     expect(writeText).toHaveBeenCalledWith(AGENT_PROMPT)
-    expect(copyButton.disabled).toBe(false)
+    expect(showModal).not.toHaveBeenCalled()
     expect(status.textContent).toBe('Copied')
-    expect(status.dataset.visible).toBe('true')
+    expect(trigger.hasAttribute('data-copied')).toBe(true)
 
-    await act(async () => {
-      copyButton.click()
-      await Promise.resolve()
-    })
-    expect(status.textContent).toBe('Copied\u00A0')
+    await press(trigger)
+    expect(status.textContent).toBe('Copied\xa0')
 
     act(() => {
       vi.advanceTimersByTime(2000)
     })
     expect(status.textContent).toBe('')
-    expect(status.dataset.visible).toBeUndefined()
+    expect(trigger.hasAttribute('data-copied')).toBe(false)
   })
 
-  it('announces "Copy failed" when clipboard write and execCommand fallback both fail', async () => {
-    const writeText = vi.fn(async () => {
+  it('copies without a dialog when only the older copy command works', async () => {
+    stubClipboard(async () => {
       throw new Error('denied')
     })
-    Object.defineProperty(navigator, 'clipboard', {
-      configurable: true,
-      value: { writeText },
-    })
-    const execCommand = vi.fn(() => false)
-    Object.defineProperty(document, 'execCommand', {
-      configurable: true,
-      value: execCommand,
-    })
+    stubExecCommand(true)
+    const { trigger, showModal } = mountButton()
 
-    const { dialog } = mountButton()
-    const copyButton = dialog.querySelector<HTMLButtonElement>('button.agent-prompt-copy')
-    const status = dialog.querySelector<HTMLElement>('.agent-prompt-status[role="status"]')
-    if (!copyButton || !status) throw new Error('Expected copy button and status element')
+    await press(trigger)
+    expect(showModal).not.toHaveBeenCalled()
+    expect(trigger.hasAttribute('data-copied')).toBe(true)
+  })
 
-    await act(async () => {
-      copyButton.click()
-      await Promise.resolve()
+  it('opens the dialog with the whole prompt selected when the browser refuses to copy', async () => {
+    stubClipboard(async () => {
+      throw new Error('denied')
     })
+    stubExecCommand(false)
+    const { trigger, dialog, showModal } = mountButton()
 
-    expect(writeText).toHaveBeenCalledTimes(1)
-    expect(execCommand).toHaveBeenCalledWith('copy')
-    expect(status.textContent).toBe('Copy failed')
-    expect(status.dataset.state).toBe('failed')
+    await press(trigger)
+    expect(showModal).toHaveBeenCalledTimes(1)
+    expect(trigger.hasAttribute('data-copied')).toBe(false)
+    expect(window.getSelection()?.toString().trim()).toBe(AGENT_PROMPT)
+    const describedBy = dialog.getAttribute('aria-describedby')
+    const reason = describedBy ? document.getElementById(describedBy) : null
+    expect(reason?.textContent).toContain('did not let this page copy')
   })
 })

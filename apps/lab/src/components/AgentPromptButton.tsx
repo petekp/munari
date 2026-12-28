@@ -1,16 +1,18 @@
-// Agent prompt masthead button — native top-layer `<dialog>` + Async
-// Clipboard copy control exposing the canonical Munari setup prompt across all
-// site headers (`Home`, `Why`, `Architecture`, `SceneNav`).
+// "Copy agent prompt" button — copies the canonical Munari setup prompt from
+// every site header (`Home`, `Why`, `Architecture`, `SceneNav`).
+//
+// A press copies at once. The dialog opens only when the browser refuses the
+// copy, with the prompt selected so the visitor can copy it by hand.
 //
 // Ownership: reads `AGENT_PROMPT` from `agentPrompt.ts`; styles live in
 // `agentPromptButton.css`.
 
-import { useCallback, useEffect, useId, useRef, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import { AGENT_PROMPT } from './agentPrompt'
 import './agentPromptButton.css'
 import './system'
 
-const STATUS_TIMEOUT_MS = 2000
+const COPIED_SHOWS_MS = 2000
 
 function isOutsideRect(e: PointerEvent, rect: DOMRect): boolean {
   return e.clientX < rect.left || e.clientX > rect.right || e.clientY < rect.top || e.clientY > rect.bottom
@@ -44,11 +46,12 @@ async function copyPromptText(text: string): Promise<boolean> {
 
 export function AgentPromptButton() {
   const titleId = useId()
+  const reasonId = useId()
   const dialogRef = useRef<HTMLDialogElement>(null)
+  const promptRef = useRef<HTMLPreElement>(null)
   const timerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
   const lastAnnouncementRef = useRef('')
-  const [status, setStatus] = useState('')
-  const [statusState, setStatusState] = useState<'copied' | 'failed' | undefined>(undefined)
+  const [announcement, setAnnouncement] = useState('')
 
   useEffect(() => {
     const dialog = dialogRef.current
@@ -81,68 +84,67 @@ export function AgentPromptButton() {
     }
   }, [])
 
-  const report = useCallback((ok: boolean) => {
+  const showCopied = () => {
     clearTimeout(timerRef.current)
-    let message = ok ? 'Copied' : 'Copy failed'
-    // Append a no-break space when repeating the identical message so VoiceOver re-announces.
-    if (message === lastAnnouncementRef.current) message += '\u00A0'
+    // VoiceOver stays silent when a live region is set to the text it already
+    // had, so a repeat adds a no-break space.
+    const message = lastAnnouncementRef.current === 'Copied' ? 'Copied\xa0' : 'Copied'
     lastAnnouncementRef.current = message
-    setStatusState(ok ? 'copied' : 'failed')
-    setStatus(message)
-    timerRef.current = setTimeout(() => {
-      setStatus('')
-      setStatusState(undefined)
-    }, STATUS_TIMEOUT_MS)
-  }, [])
-
-  const handleOpen = () => {
-    dialogRef.current?.showModal()
+    setAnnouncement(message)
+    timerRef.current = setTimeout(() => setAnnouncement(''), COPIED_SHOWS_MS)
   }
 
-  const handleClose = () => {
+  const offerPromptByHand = () => {
     const dialog = dialogRef.current
-    if (dialog) dialog.returnValue = ''
+    const prompt = promptRef.current
+    if (!dialog || !prompt) return
+    clearTimeout(timerRef.current)
+    setAnnouncement('')
+    if (!dialog.open) dialog.showModal()
+    prompt.focus({ preventScroll: true })
+    window.getSelection()?.selectAllChildren(prompt)
   }
 
   const handleCopy = () => {
-    void copyPromptText(AGENT_PROMPT).then((ok) => report(ok))
+    void copyPromptText(AGENT_PROMPT).then((copied) => (copied ? showCopied() : offerPromptByHand()))
   }
 
   return (
     <>
-      <button type="button" className="agent-prompt-trigger m-touch-target" onClick={handleOpen}>
-        Agent prompt
+      <button
+        type="button"
+        className="agent-prompt-trigger m-touch-target"
+        data-copied={announcement ? '' : undefined}
+        onClick={handleCopy}
+      >
+        <span className="agent-prompt-texts">
+          <span className="agent-prompt-label">Copy agent prompt</span>
+          <span className="agent-prompt-copied" aria-hidden>
+            Copied
+          </span>
+        </span>
       </button>
-      <dialog ref={dialogRef} className="agent-prompt-dialog" aria-labelledby={titleId} onClose={handleClose}>
+      <span className="sr-only" role="status">
+        {announcement}
+      </span>
+      <dialog ref={dialogRef} className="agent-prompt-dialog" aria-labelledby={titleId} aria-describedby={reasonId}>
         <div className="agent-prompt-head">
           <div>
             <h1 id={titleId} className="agent-prompt-title">
-              Start with an AI agent
+              Copy the agent prompt by hand
             </h1>
-            <p className="agent-prompt-lead">
-              Paste this into Claude Code, Cursor, Codex, or any coding agent. Add what you want to build if you already have an idea.
+            <p id={reasonId} className="agent-prompt-lead">
+              Your browser did not let this page copy the prompt. The whole prompt is selected below, so you can copy it
+              from there.
             </p>
           </div>
-          <div className="agent-prompt-actions">
-            <button type="button" className="agent-prompt-copy" autoFocus onClick={handleCopy}>
-              Copy prompt
+          <form method="dialog">
+            <button type="submit" className="agent-prompt-close">
+              Close
             </button>
-            <span
-              className="agent-prompt-status"
-              role="status"
-              data-visible={status ? 'true' : undefined}
-              data-state={statusState}
-            >
-              {status}
-            </span>
-            <form method="dialog">
-              <button type="submit" className="agent-prompt-close">
-                Close
-              </button>
-            </form>
-          </div>
+          </form>
         </div>
-        <pre className="agent-prompt-pre" tabIndex={0}>
+        <pre ref={promptRef} className="agent-prompt-pre" tabIndex={0}>
           <code>{AGENT_PROMPT}</code>
         </pre>
       </dialog>
