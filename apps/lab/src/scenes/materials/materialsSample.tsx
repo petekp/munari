@@ -1,5 +1,6 @@
 // Material sample — one Surface wearing a finish, bent into a shape, that can
-// turn toward the pointer.
+// turn toward the pointer. A finger holds it for the length of a press, and a
+// swipe that scrolls the page lets go of it.
 //
 // The law: the page's box never moves. A turn or a lift is the Surface's pose,
 // so the names around it stay put and the browser lays nothing out. The mesh
@@ -10,10 +11,12 @@
 // Ownership: `@petepetrash/munari/gpu` draws. materialsBends.ts works out the
 // bends ahead. The table owns the sizes, the shapes and the light.
 
-import { useCallback, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent, type ReactNode } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent, type ReactNode } from 'react'
 import {
   Surface,
+  followPress,
   requestGpuFrame,
+  type FollowedPress,
   type GpuGeometry,
   type SurfaceEdgeLight,
   type SurfaceFinish,
@@ -23,6 +26,7 @@ import {
 import { useLatest } from '../../lib/useLatest'
 import { useReducedMotion } from '../../lib/useReducedMotion'
 import { bendAhead, placeOn, type Bend } from './materialsBends'
+import { moveLamp } from './materialsLamp'
 import type { SampleShape } from './materialsMeshLaw'
 
 // Long enough to read as weight, short enough to follow a hand. By eye.
@@ -37,8 +41,9 @@ interface TiltState {
 
 export interface SampleTilt {
   readonly bind: {
+    readonly onPointerDown: (event: PointerEvent<HTMLElement>) => void
     readonly onPointerMove: (event: PointerEvent<HTMLElement>) => void
-    readonly onPointerLeave: () => void
+    readonly onPointerLeave: (event: PointerEvent<HTMLElement>) => void
   }
   /** Moves toward the pointer by one frame. Answers whether it is still moving. */
   readonly step: (dtMs: number) => boolean
@@ -47,26 +52,50 @@ export interface SampleTilt {
 
 const REST = { turn: [0, 0], lift: 0 } as const
 
-/** A turn of up to `most` radians toward the pointer, and a `lift` in px, while the pointer is over an element. */
+/** How far a point is from the middle of a side: -1 at its start, 1 at its end. A held finger can be past either. */
+const alongSide = (at: number, start: number, length: number) => Math.min(1, Math.max(-1, (2 * (at - start)) / length - 1))
+
+/** A turn of up to `most` radians toward the pointer, and a `lift` in px, while a mouse is over an element or a finger holds it. */
 export function useSampleTilt(canvasId: string, most: number, lift: number): SampleTilt {
   const state = useRef<TiltState>({ turn: [0, 0], lift: 0, aim: REST })
   const still = useLatest(useReducedMotion())
+  const press = useRef<FollowedPress | null>(null)
+  useEffect(() => () => press.current?.cancel(), [])
   return useMemo(() => {
     const aim = (next: TiltState['aim']) => {
       state.current.aim = next
       requestGpuFrame(canvasId)
     }
+    const turnToward = (element: HTMLElement, { clientX, clientY }: { readonly clientX: number; readonly clientY: number }) => {
+      const box = element.getBoundingClientRect()
+      aim({ turn: [most * alongSide(clientY, box.top, box.height), most * alongSide(clientX, box.left, box.width)], lift })
+    }
     return {
       state,
       bind: {
+        onPointerDown: (event) => {
+          if (still.current || event.pointerType !== 'touch' || !event.isPrimary) return
+          const element = event.currentTarget
+          const hold = (at: { readonly clientX: number; readonly clientY: number }) => {
+            turnToward(element, at)
+            moveLamp({ x: at.clientX, y: at.clientY })
+          }
+          hold(event)
+          press.current = followPress(event.nativeEvent, {
+            move: hold,
+            end: () => {
+              aim(REST)
+              moveLamp(null)
+            },
+          })
+        },
         onPointerMove: (event) => {
           if (still.current || event.pointerType === 'touch') return
-          const box = event.currentTarget.getBoundingClientRect()
-          const across = (event.clientX - box.left) / box.width - 0.5
-          const down = (event.clientY - box.top) / box.height - 0.5
-          aim({ turn: [2 * most * down, 2 * most * across], lift })
+          turnToward(event.currentTarget, event)
         },
-        onPointerLeave: () => aim(REST),
+        onPointerLeave: (event) => {
+          if (event.pointerType !== 'touch') aim(REST)
+        },
       },
       step: (dtMs) => {
         const now = state.current

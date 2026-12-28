@@ -43,6 +43,16 @@
   justify-items: start;
   /* Grows with the samples, whose near ends hang lower in perspective. */
   gap: max(14px, calc(var(--u) * 0.16));
+  /* A sideways drag turns the sample, and a swipe up or down scrolls the page. */
+  touch-action: pan-y pinch-zoom;
+}
+
+/* A finger that holds a sample selects no name and opens no menu. */
+@media (pointer: coarse) {
+  .table-item {
+    user-select: none;
+    -webkit-touch-callout: none;
+  }
 }
 
 .table-sample {

@@ -2,34 +2,32 @@
 // materials library lays them out for a client.
 //
 // The law: every sample is a solid with real sides, and its shadow falls away
-// from the lamp, which is the pointer. A sample under the pointer lifts off the
-// table and turns, so its sides and its shadow show how thick it is.
+// from the lamp, which is the pointer. A sample under a mouse or a finger lifts
+// off the table and turns, so its sides and its shadow show how thick it is.
 //
 // Glass lies on a card printed with its name, because it shows only what the
 // canvas drew behind it. The name to read is under the card, clear of the glass.
 //
 // Ownership: materialsCuts.ts gives each material its solid, and
-// materialsTable.css owns the sizes. This module owns the light and the order.
+// materialsTable.css owns the sizes. materialsLamp.ts moves the lamp. This module
+// owns the rest of the light and the order.
 
 import { useState } from 'react'
-import { SurfaceCanvas, createSurfaceLight, type SurfaceFinish, type SurfaceLighting, type SurfaceShadowOptions } from '@petepetrash/munari/gpu'
+import { SurfaceCanvas, type SurfaceFinish, type SurfaceLighting, type SurfaceShadowOptions } from '@petepetrash/munari/gpu'
 import { FINISHES, GLASS_FINISHES, nameOf, type MaterialId } from './materialsCatalog'
 import { cutOf, isGlass, type GlassId, type SolidId } from './materialsCuts'
+import { TABLE_LAMP } from './materialsLamp'
 import { Glass, Sample, useSampleTilt, type SampleTilt } from './materialsSample'
 import './materialsTable.css'
 
 const CANVAS_ID = 'materials-table'
 
-// High enough over the table that a shadow stays about as long as its sample
-// is thick. By eye.
-//
-// A pure white key and rim. The studio's own are warm, which turned the matte
-// sheen brown and the titanium khaki.
+// A pure white rim, for the same reason as the lamp's color.
 //
 // The panel is a tall window to the left. It stands still while the lamp
 // follows the pointer, so a gloss shows both. By eye.
 const LIGHTING: SurfaceLighting = {
-  key: createSurfaceLight({ follow: 'pointer', z: 560, size: [220, 110], color: '#ffffff' }),
+  key: TABLE_LAMP,
   rim: { color: '#ffffff' },
   panel: { direction: 290, elevation: 64, width: 13, height: 44, softness: 0.12, brightness: 0.9 },
 }
