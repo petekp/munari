@@ -280,7 +280,7 @@ export const WHY_SECTIONS: readonly WhySectionItem[] = [
     demoId: 'knobs',
     demoTitle: 'Knobs',
     demoThumb: '/thumbs/knobs.jpg',
-    demoInstruction: 'Turn a dial, flip the power, and drag the lower-right corner to resize the panel.',
+    demoInstruction: 'Drag a dial up or down, flip the power, and drag the lower-right corner to resize the panel.',
     relatedScenes: [
       { id: 'controls', label: 'Controls bench' },
       { id: 'crystal', label: 'Crystal TSL' },

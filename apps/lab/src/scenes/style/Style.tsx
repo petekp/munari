@@ -228,7 +228,7 @@ export function StyleApp({ onReady }: StyleProps) {
           </div>
           <div className="style-stage-sample">
             <div className="m-stage style-stage-frame"><img src="/thumbs/knobs.jpg" alt="" /></div>
-            <StageCaption title="Knobs" action={<a className="m-link" href="#plates">Open full page</a>}>Turn a dial, switch the power, and resize the panel with its corner handle.</StageCaption>
+            <StageCaption title="Knobs" action={<a className="m-link" href="#plates">Open full page</a>}>Drag a dial, switch the power, and resize the panel with its corner handle.</StageCaption>
           </div>
           <States title="Demo bar" note="Above every demo page. The wordmark sits at the left, at 26px.">
             <State label="Live" wide>
