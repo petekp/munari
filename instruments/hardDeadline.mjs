@@ -65,7 +65,7 @@ export const SLOWEST_CI_PASS_S = {
   'genie-drain/shadow-travels.mjs': 27.6, // 50657999361; 21–28 s (n=78)
   'gpu-wave3/run.mjs': 171.5, // 50717911267; 102–150 s (n=48) and 165–172 s (n=14)
   'hold-object-keys/run.mjs': 10.2, // 50759690641; 8.1–10.2 s (n=61)
-  'home-stage/run.mjs': 160, // an estimate until CI has run it
+  'home-stage/run.mjs': 137.4, // 52233513745; 87–137 s (n=37)
   'idle-zero/run.mjs': 93.7, // 50657999361; 91–94 s (n=83)
   'knobs-resize/run.mjs': 409, // 52199088545; 213–409 s (n=30)
   'lab-interactions/run.mjs': 286.1, // LAB_PART=rest, 50751913811; 165–286 s (n=59)
