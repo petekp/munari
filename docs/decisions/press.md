@@ -17,9 +17,10 @@ A relayed touch or pen press reads the content's allowance: the intersection of 
 Such a listener makes the browser ask script before every scroll it covers, wherever on the page the finger is. On an idle page that cost Safari nothing measurable and Chrome 11 ms. While 200 ms tasks ran, Safari began the scroll after up to 406 ms, against 4 ms without the listener (iOS 26.2 Simulator and headless Chrome 159, 27 Dec 2026). A listener added at `pointerdown` came too late for 3 of 3 drags in Safari during such tasks, so it must exist before the finger lands. It exists only while all of this is true:
 
 - The device has a touch screen (`any-pointer: coarse`).
-- A Surface hears presses in the scene, and its `pointerEvents` is not `none`.
-- Its content restricts touch: an element in it, or its root, has a computed `touch-action` that forbids a pan or a pinch (`contentTouchLimits.ts`).
-- What it draws is inside the window, or within a quarter of the window's height of it. The browser reports a scroll late on a busy page, so a card needs the listener a little before it arrives. The quarter is chosen, not measured.
+- A 3D control stands on a Surface, or the Surface hears presses in the scene and its content restricts touch: an element in it, or its root, has a computed `touch-action` that forbids a pan or a pinch (`contentTouchLimits.ts`). A Surface with `pointerEvents="none"` hears none.
+- What the Surface draws is inside the window, or within a quarter of the window's height of it. The browser reports a scroll late on a busy page, so a card needs the listener a little before it arrives. The quarter is chosen, not measured.
+
+A 3D control on a Surface (#78) allows no pan and no zoom, because a scene object has no CSS to say otherwise. Its finger can land on content lifted over the canvas, so on HTML-in-canvas the listener is on the document while a control is near the window. A card with a control now has the listener on every route, also where its HTML restricts nothing and the browser handles its touches itself. A press on a control that ends without a release sends `onPointerCancel` to the control, then to each object between it and the Surface until one stops it (`surfaceControlPress.ts`). React Three Fiber 9.8.1 never calls that handler.
 
 Searching the content for a restriction happens when it mounts and after its elements or attributes change, at most four times a second. On an M2 MacBook Pro at Chrome's 4x CPU slowdown the slowest search took 1.6 ms, over the 182 elements of Knobs.
 
@@ -32,11 +33,13 @@ The rule can only take behaviors away from the canvas's own `touch-action`. It h
 - A scroll container inside the content does not scroll from a touch. The page pans instead, if allowed.
 - A restriction that comes from a media query, or from a class outside the content, gives no sign. The next touch press on the content finds it, so one drag can scroll the page first.
 - Content in a shadow root or an iframe is not checked.
+- A finger that lands on a control while the page still flings scrolls the page. The control then gets its cancel.
+- A control in an R3F portal does not keep the page still.
 - A pen on a device without a touch screen is not covered.
 - A page element removed while the finger that landed on it is down takes its touch events with it, so the browser keeps that gesture.
 - Physical touch screens and Firefox are unmeasured.
 
-`gate:lab-interactions` drags a Knobs dial with emulated touch, with the faults `surface-touch-action-ignored` and `surface-touch-blocks-scroll`. `touchAction.test.ts` and `surfaceTouchAction.test.ts` check the rule. `CanvasPointerGate.test.ts` and `gpuPointerGateTouchAction.test.ts` check that each binding applies it to a touch that landed on the page.
+`gate:lab-interactions` drags a Knobs dial with emulated touch, with the faults `surface-touch-action-ignored` and `surface-touch-blocks-scroll`. `gate:lifting-pointer` drags a control. `touchAction.test.ts` and `surfaceTouchAction.test.ts` check the rule, and `surfaceControls.test.tsx` the cancel. `CanvasPointerGate.test.ts` and `gpuPointerGateTouchAction.test.ts` check that each binding applies it to a touch that landed on the page.
 
 <a id="132"></a>
 

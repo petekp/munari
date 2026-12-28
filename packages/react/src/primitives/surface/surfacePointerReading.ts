@@ -29,7 +29,7 @@ export interface PointedSurface {
 const offSurface = (x: number, y: number): PointerReading => ({ x, y, covered: false, behindSurface: false, takes: () => false })
 
 /** Aim `raycaster` at viewport point (x, y) on this frame's poses. False off the canvas. */
-function aimAt(input: PointedSurface, raycaster: THREE.Raycaster, x: number, y: number): boolean {
+export function aimAt(input: PointedSurface, raycaster: THREE.Raycaster, x: number, y: number): boolean {
   const rect = input.glCanvas.getBoundingClientRect()
   if (rect.width <= 0 || rect.height <= 0 || x < rect.left || x > rect.right || y < rect.top || y > rect.bottom) return false
   input.camera.updateMatrixWorld()

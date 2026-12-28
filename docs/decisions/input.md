@@ -90,7 +90,7 @@ A ray hit on a Surface counts only when no other visible mesh is nearer along th
 
 On the native route, a click would reach the lifted HTML through a mesh drawn in front of it. So the binding asks the same question each frame and on every trusted buttonless move and press, before the event is hit-tested, and parks the lifted canvas where it is covered. A press with no move before it, such as a touch, was already aimed at the HTML. The binding stops that press and its release, swallows the click, and hands the press and release to the renderer canvas if that canvas hears a pointer there. Under `pointerMode="surfaces"` it hears none over a mesh that is no control, so the press reaches nothing. A press never lifts the canvas again. It returns on the next frame with nothing in front and no covered press held.
 
-A press on a control goes to the control alone. Where the Surface declines the ray for one, `pointerMode="surfaces"` keeps the canvas touchable over it, past the card's edge too. R3F passes a child's event up to the Surface with a place on the child in it, so the Surface relays its own hit from the event's list. With no hit of its own it relays nothing.
+A press on a control goes to the control alone, and the page keeps still under a finger on it (#131). Where the Surface declines the ray for one, `pointerMode="surfaces"` keeps the canvas touchable over it, past the card's edge too. R3F passes a child's event up to the Surface with a place on the child in it, so the Surface relays its own hit from the event's list. With no hit of its own it relays nothing.
 
 A press that starts on the content stays with the content when it ends over a control. R3F still sends the control the moves and the `pointerup`, as it does to any object under a captured pointer, and no click.
 
@@ -98,7 +98,7 @@ R3F makes `onClick` from the browser's click alone, and `pointerMode="surfaces"`
 
 Raycasts are kept until the ray or one of a mesh's inputs changes, so a pointer at rest over a still scene raycasts nothing. A mesh with an authored raycast, a `SkinnedMesh` and one with morph targets are raycast every time.
 
-`probe:review-notes-occlusion`, `surfaceOcclusion.test.ts`, `surfaceControls.test.tsx` and `surfaceNativeRouteOcclusion.test.ts` check this.
+`gate:lifting-pointer` presses a control with a mouse and a finger, with the fault `children-are-ornaments`. `probe:review-notes-occlusion`, `surfaceOcclusion.test.ts`, `surfaceControls.test.tsx` and `surfaceNativeRouteOcclusion.test.ts` check this.
 
 <a id="147"></a>
 

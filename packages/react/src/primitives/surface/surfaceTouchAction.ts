@@ -16,8 +16,9 @@
 // when the touch starts, and `touchstart` pairs the touch with that press.
 //
 // Touch events go to the element hit at contact for the whole gesture, even
-// once the gate arms the canvas. So the listener is on the document while a
-// gate keeps the canvas clear, and on the canvas otherwise. It must exist
+// once the gate arms the canvas. A finger on a control can hit content lifted over
+// the canvas. So the listener is on the document while a gate keeps the canvas
+// clear or such a control is near, and on the canvas otherwise. It must exist
 // before the touch does: one added at `pointerdown` let 3 of 3 drags scroll in
 // Safari while 200 ms tasks ran (iOS 26.2 Simulator, 27 Dec 2026).
 //
@@ -25,7 +26,7 @@
 // from the canvas. Those tasks made Safari wait up to 406 ms, and 4 ms without
 // it. So a canvas has the listener only on a device with a touch screen, while
 // a Surface that takes presses is near the window and its content restricts
-// touch (decisions.md #131). One check a frame answers that for the canvas. A
+// touch, or a control stands on it (decisions.md #131). One check a frame answers that for the canvas. A
 // gesture keeps the listener it began with until its last finger lifts.
 //
 // A press with no allowance recorded, such as one on empty canvas, cancels
@@ -58,12 +59,19 @@ interface TouchPress {
 export interface SurfaceTouchTarget {
   /** The content a touch on the canvas would press now, or null while this presenter takes no presses. */
   content(): Element | null
+  /**
+   * Where a finger lands on a control standing on it (surfaceControls.ts), whose
+   * press the page never takes, or null for none. It is the page when content can
+   * be lifted over the canvas.
+   */
+  control?(): 'canvas' | 'page' | null
   /** The canvas area its last drawn frame covers, in CSS pixels of a canvas `width` by `height`, or null for none. */
   cover(width: number, height: number): LandingRect | null
 }
 
 interface TouchHolder {
   readonly restricts: (hearing: boolean) => boolean
+  readonly control: () => 'canvas' | 'page' | null | undefined
   readonly cover: SurfaceTouchTarget['cover']
 }
 
@@ -103,6 +111,7 @@ function createArbiter(canvas: HTMLCanvasElement): TouchArbiter {
   let heardOn: GlobalEventHandlers | null = null
   let listening: AbortController | null = null
   let isNeeded = false
+  let isNeededOnPage = false
   let following: AbortController | null = null
   let checkFrame = 0
 
@@ -172,7 +181,7 @@ function createArbiter(canvas: HTMLCanvasElement): TouchArbiter {
   }
 
   const settle = () => {
-    const target = arbiter.gates > 0 ? canvas.ownerDocument : canvas
+    const target = arbiter.gates > 0 || isNeededOnPage ? canvas.ownerDocument : canvas
     const next = isNeeded ? target : null
     if (next === heardOn || fingers.size > 0) return
     listening?.abort()
@@ -203,15 +212,19 @@ function createArbiter(canvas: HTMLCanvasElement): TouchArbiter {
       const hearing = arbiter.touchScreen.matches
       let box: DOMRect | null = null
       let doesRestrict = false
-      isNeeded = false
+      isNeeded = isNeededOnPage = false
       for (const holder of arbiter.holders) {
-        if (!holder.restricts(hearing)) continue
+        const restricts = holder.restricts(hearing)
+        const control = hearing ? holder.control() : null
+        if (!restricts && !control) continue
         doesRestrict = true
+        if (isNeeded && control !== 'page') continue
         box ??= canvas.getBoundingClientRect()
         const cover = holder.cover(box.width, box.height)
         if (!cover || !meet(cover, areaNearWindow(box))) continue
         isNeeded = true
-        break
+        isNeededOnPage = control === 'page'
+        if (isNeededOnPage) break
       }
       followWindow(doesRestrict)
       settle()
@@ -283,6 +296,7 @@ export function holdSurfaceTouch(canvas: HTMLCanvasElement, target: SurfaceTouch
   const limits = watchContentTouchLimits(shared.checkSoon)
   const holder: TouchHolder = {
     restricts: (hearing) => limits.restricts(hearing ? target.content() : null),
+    control: () => target.control?.(),
     cover: target.cover,
   }
   shared.holders.add(holder)

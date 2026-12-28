@@ -15,14 +15,14 @@
 // asks through it: CanvasPointerGate, R3F delivery and the arrival move. The
 // native route asks the same region through surfaceOverlap.ts. Where a
 // Surface declines a ray for a control standing on it, CanvasPointerGate asks
-// `surfaceOfControlAt` here.
+// `controlAt` here.
 
 import * as THREE from 'three'
 import type { RootState } from '@react-three/fiber'
 import { deepestElementAt, surfaceRadiusSd } from '@munari/core'
 import type { SurfacePointerEvents } from './SurfaceMesh'
-import { nearestControl, sceneMeshCovers } from './surfaceOcclusion'
-import { isBehindSurface, ridesAt, type OverlappingSurface } from './surfaceOverlap'
+import { nearestControl, sceneMeshCovers, type ControlHit } from './surfaceOcclusion'
+import { isBehindSurface, takesRay, type OverlappingSurface } from './surfaceOverlap'
 
 /** The presenter state the hit region reads at each ray. */
 export interface SurfaceHitRegionState {
@@ -67,16 +67,16 @@ export function surfaceHitRegion(state: SurfaceHitRegionState): THREE.Object3D['
 }
 
 /**
- * The Surface whose control takes `raycaster`'s ray, or null. A control behind a
- * lifted Surface or a nearer scene mesh takes none. A Surface that relays is
- * asked through its own raycast, so only the riding ones are asked here.
+ * The control that takes `raycaster`'s ray, or null. A control behind a
+ * nearer Surface or scene mesh takes none, and neither does one behind its own
+ * Surface.
  */
-export function surfaceOfControlAt(canvas: Pick<RootState, 'raycaster' | 'internal' | 'scene'>, raycaster: THREE.Raycaster): THREE.Object3D | null {
+export function controlAt(canvas: Pick<RootState, 'raycaster' | 'internal' | 'scene'>, raycaster: THREE.Raycaster): ControlHit | null {
   const control = nearestControl(canvas, raycaster)
   if (!control) return null
-  const { surface, distance } = control
-  const isBehindContent = ridesAt(surface, raycaster) || isBehindSurface(surface, raycaster, distance, rides)
-  return isBehindContent || sceneMeshCovers(surface, raycaster, distance) ? null : surface
+  const { surface, hit: { distance } } = control
+  const isBehindContent = takesRay(surface, raycaster) || isBehindSurface(surface, raycaster, distance)
+  return isBehindContent || sceneMeshCovers(surface, raycaster, distance) ? null : control
 }
 
 /** Where a Surface takes the pointer, whichever route delivers it. */

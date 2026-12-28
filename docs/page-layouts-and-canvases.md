@@ -55,7 +55,9 @@ on a Surface. Set `pointerRoute="relay"` and use `onPointerUp`, `onDoubleClick` 
 `onContextMenu`.
 
 A 3D button on the card is a mesh drawn as a child of `Surface.Mesh`. Its `onClick` and
-other pointer handlers work, and a press on it does not reach the HTML behind it.
+other pointer handlers work, and a press on it does not reach the HTML behind it. A finger
+that drags it does not scroll the page. When the browser takes the pointer away, it gets
+`onPointerCancel`.
 
 A Surface stops the presses and clicks on it, so `onPointerDown` and `onClick` on a group
 around `Surface.Mesh` hear none of them.

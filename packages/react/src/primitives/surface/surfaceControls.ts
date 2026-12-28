@@ -20,8 +20,13 @@ import type * as THREE from 'three'
 
 const POINTERLESS = { onWheel: true, onPointerMissed: true } satisfies Partial<Record<keyof EventHandlers, true>>
 
+/** The handlers the scene gave `object`, or null for an object R3F did not make. */
+export function handlersOf(object: THREE.Object3D): Partial<EventHandlers> | null {
+  const { __r3f: instance }: Instance<THREE.Object3D>['object'] = object
+  return instance?.handlers ?? null
+}
+
 /** Has `object` a handler of its own for a press, a move, a hover or a click? */
 export function hearsPointer(object: THREE.Object3D): boolean {
-  const { __r3f: instance }: Instance<THREE.Object3D>['object'] = object
-  return instance !== undefined && Object.keys(instance.handlers).some((name) => !(name in POINTERLESS))
+  return Object.keys(handlersOf(object) ?? {}).some((name) => !(name in POINTERLESS))
 }

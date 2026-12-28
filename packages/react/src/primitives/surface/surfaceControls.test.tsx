@@ -1,13 +1,15 @@
 // @vitest-environment happy-dom
 import { act, type ReactNode } from 'react'
-import { _roots, createPortal, createRoot, extend, unmountComponentAtNode } from '@react-three/fiber'
+import { _roots, createPortal, createRoot, extend, unmountComponentAtNode, type ThreeEvent } from '@react-three/fiber'
 import * as THREE from 'three'
 import { WebGPURenderer } from 'three/webgpu'
 import { afterEach, describe, expect, it } from 'vitest'
 import { CanvasPointerGate } from '../CanvasPointerGate'
 import { hearsPointer } from './surfaceControls'
-import { surfaceOfControlAt } from './surfaceHitRegion'
+import { followControlPresses } from './surfaceControlPress'
+import { controlAt } from './surfaceHitRegion'
 import { markSurfaceMesh, sceneMeshCovers } from './surfaceOcclusion'
+import { registerOverlap } from './surfaceOverlap'
 
 extend({ Mesh: THREE.Mesh, Group: THREE.Group, PlaneGeometry: THREE.PlaneGeometry, MeshBasicMaterial: THREE.MeshBasicMaterial })
 Reflect.set(globalThis, 'IS_REACT_ACT_ENVIRONMENT', true)
@@ -74,7 +76,7 @@ async function rayInto(children: ReactNode, beside: ReactNode = null) {
   const ray = new THREE.Raycaster(new THREE.Vector3(0, 0, SURFACE_DISTANCE), new THREE.Vector3(0, 0, -1))
   ray.camera = new THREE.PerspectiveCamera()
   const canvas = state()
-  return { coversContent: sceneMeshCovers(objectAt('surface'), ray, SURFACE_DISTANCE), takesRay: surfaceOfControlAt(canvas, ray) === objectAt('surface') }
+  return { coversContent: sceneMeshCovers(objectAt('surface'), ray, SURFACE_DISTANCE), takesRay: controlAt(canvas, ray)?.surface === objectAt('surface') }
 }
 
 describe('hearsPointer', () => {
@@ -117,16 +119,59 @@ describe('a child of a Surface', () => {
     expect(takesRay).toBe(false)
   })
 
+  it('gives the pointer to a Surface in front of it', async () => {
+    const control = <mesh position-z={1} onPointerDown={hear}>{quad}</mesh>
+    const { state, objectAt } = await mountScene(<>{surface(control)}<mesh name="front" position-z={2}>{quad}</mesh></>)
+    const front = objectAt('front')
+    const unmark = markSurfaceMesh(front, state)
+    const forget = registerOverlap(front, { takesRay: THREE.Mesh.prototype.raycast, host: () => null, root: () => null, riding: () => false, relayPress: hear })
+    const forgetCard = registerOverlap(objectAt('surface'), { takesRay: () => {}, host: () => null, root: () => null, riding: () => false, relayPress: hear })
+    const ray = new THREE.Raycaster(new THREE.Vector3(0, 0, SURFACE_DISTANCE), new THREE.Vector3(0, 0, -1))
+    try {
+      expect(controlAt(state(), ray)).toBeNull()
+      forget()
+      expect(controlAt(state(), ray)?.surface).toBe(objectAt('surface'))
+    } finally {
+      for (const end of [forget, forgetCard, unmark]) end()
+    }
+  })
+
   it('takes no ray in a portal, which has a camera of its own', async () => {
     const control = <mesh position-z={1} onPointerDown={hear}>{quad}</mesh>
     const { state } = await mountScene(createPortal(surface(control), new THREE.Scene()))
     const ray = new THREE.Raycaster(new THREE.Vector3(0, 0, SURFACE_DISTANCE), new THREE.Vector3(0, 0, -1))
-    expect(surfaceOfControlAt(state(), ray)).toBeNull()
+    expect(controlAt(state(), ray)).toBeNull()
   })
 
   it('takes no ray as an object of the scene', async () => {
     const { takesRay } = await rayInto(null, <mesh position-z={1} onPointerDown={hear}>{quad}</mesh>)
     expect(takesRay).toBe(false)
+  })
+})
+
+describe('a press on a control that ends with no release', () => {
+  it.each([
+    { stops: false, heard: ['button', 'group'] },
+    { stops: true, heard: ['button'] },
+  ])('sends one cancel up to the Surface, or to the object that stops it: $heard', async ({ stops, heard }) => {
+    const cancelled: string[] = []
+    const cancel = (event: ThreeEvent<PointerEvent>) => {
+      cancelled.push(`${event.eventObject.name} ${event.pointerId}`)
+      if (stops) event.stopPropagation()
+    }
+    const control = <group name="group" onPointerCancel={cancel}><mesh name="button" position-z={1} onPointerCancel={cancel}>{quad}</mesh></group>
+    const { canvas, state, objectAt } = await mountScene(<group onPointerCancel={cancel}>{surface(control)}</group>)
+    const card = objectAt('surface')
+    if (!(card instanceof THREE.Mesh)) throw new Error('the surface is no mesh')
+    const held = new Set<number>()
+    const hold = { press: (id: number) => { held.add(id) }, release: (id: number) => { held.delete(id) }, drew: hear, dispose: hear }
+    const stop = followControlPresses(canvas, { current: card }, state, hold)
+    canvas.dispatchEvent(new PointerEvent('pointerdown', { clientX: 50, clientY: 50, pointerId: 7, pointerType: 'touch' }))
+    expect([...held]).toEqual([7])
+    window.dispatchEvent(new Event('blur'))
+    window.dispatchEvent(new Event('blur'))
+    expect({ cancelled, held: [...held] }).toEqual({ cancelled: heard.map((name) => `${name} 7`), held: [] })
+    stop()
   })
 })
 

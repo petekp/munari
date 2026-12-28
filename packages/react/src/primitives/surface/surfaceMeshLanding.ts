@@ -19,7 +19,7 @@
 // holds a withheld Surface's ramp at its next tick.
 
 import { useEffect, useMemo, type RefObject } from 'react'
-import { Frustum, Group, Matrix4, MeshPhysicalMaterial, Sphere, Vector3, Vector4, type Camera, type Material, type Mesh, type Object3D } from 'three'
+import { Frustum, Group, Matrix4, MeshPhysicalMaterial, Sphere, Vector3, Vector4, type Box3, type Camera, type Material, type Mesh, type Object3D } from 'three'
 import { MeshPhysicalNodeMaterial, NodeMaterial } from 'three/webgpu'
 import { LANDING_WAIT_MS, landingGroupUnready, landingWithheld, projectedCover, type ClipCorner, type LandingCandidate, type LandingRect } from '@munari/core'
 import { surfaceBelongsToScene } from './surfaceFrame'
@@ -113,19 +113,21 @@ function pageBoxIn(element: Element | null | undefined, canvasBox: DOMRect, show
   return within({ left: page.left - canvasBox.left, top: page.top - canvasBox.top, right: page.right - canvasBox.left, bottom: page.bottom - canvasBox.top }, shown)
 }
 
-/** The area the geometry's bounding box covers through `projectScreen`, in CSS pixels of a canvas `width` by `height`. */
-export function meshCover(mesh: Mesh, projectScreen: Matrix4, width: number, height: number): LandingRect | null {
-  const { geometry } = mesh
-  if (!geometry.boundingBox) geometry.computeBoundingBox()
-  const box = geometry.boundingBox
-  if (!box) return null
-  const modelViewProjection = new Matrix4().multiplyMatrices(projectScreen, mesh.matrixWorld)
+/** The area `box` covers through `projection`, in CSS pixels of a canvas `width` by `height`. */
+export function boxCover(box: Box3, projection: Matrix4, width: number, height: number): LandingRect | null {
   const corners: ClipCorner[] = []
   for (let i = 0; i < 8; i++) {
-    const corner = new Vector4(i & 1 ? box.max.x : box.min.x, i & 2 ? box.max.y : box.min.y, i & 4 ? box.max.z : box.min.z, 1).applyMatrix4(modelViewProjection)
+    const corner = new Vector4(i & 1 ? box.max.x : box.min.x, i & 2 ? box.max.y : box.min.y, i & 4 ? box.max.z : box.min.z, 1).applyMatrix4(projection)
     corners.push([corner.x, corner.y, corner.w])
   }
   return projectedCover(corners, width, height)
+}
+
+/** The area the geometry's bounding box covers through `projectScreen`. */
+export function meshCover(mesh: Mesh, projectScreen: Matrix4, width: number, height: number): LandingRect | null {
+  const { geometry } = mesh
+  if (!geometry.boundingBox) geometry.computeBoundingBox()
+  return geometry.boundingBox && boxCover(geometry.boundingBox, new Matrix4().multiplyMatrices(projectScreen, mesh.matrixWorld), width, height)
 }
 
 function coverOf(mesh: Mesh, projectScreen: Matrix4, width: number, height: number, shown: LandingRect): LandingRect | null {

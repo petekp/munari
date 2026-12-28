@@ -3,7 +3,7 @@ import { useLatest } from './useLatest'
 import { useThree } from '@react-three/fiber'
 import * as THREE from 'three'
 import { isRelayed, lastPointerPlace, onPressLost, withHandTime } from '@munari/core'
-import { surfaceOfControlAt } from './surface/surfaceHitRegion'
+import { controlAt } from './surface/surfaceHitRegion'
 import { hearPageTouches } from './surface/surfaceTouchAction'
 import { CANVAS_KEPT_FOR_TAP_MS, followTap } from './tapWait'
 
@@ -205,12 +205,11 @@ export function CanvasPointerGate({ isTarget }: CanvasPointerGateProps) {
     const hitsSurface = () => raycaster.intersectObjects(targetsThisFrame(), false).length > 0
 
     // The controls answer from kept hits (surface/surfaceOcclusion.ts), so a pointer
-    // at rest on one with three's own raycast costs no raycast.
-    const hitsTarget = (event: PointerEvent) => aimAt(event) && (surfaceOfControlAt(get(), raycaster) !== null || hitsSurface())
+    // at rest on one with three's own raycast costs the Surfaces' planes alone.
+    const hitsTarget = (event: PointerEvent) => aimAt(event) && (controlAt(get(), raycaster) !== null || hitsSurface())
 
-    // A Surface declines the ray where a control stands in front of it.
     const surfaceOfPressedControl = (event: MouseEvent) =>
-      aimAt(event) && !hitsSurface() ? surfaceOfControlAt(get(), raycaster) : null
+      aimAt(event) ? (controlAt(get(), raycaster)?.surface ?? null) : null
 
     // Does the pointer belong to the glass, or to page chrome drawn over it?
     // The raycast alone cannot say: it answers in scene coordinates and knows

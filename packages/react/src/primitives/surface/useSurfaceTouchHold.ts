@@ -3,14 +3,18 @@
 //
 // Ownership: this hook says which content the presenter hears presses for and
 // what it covers, and asks for a check after each frame it draws. SurfaceMesh
-// records the presses.
+// records the presses on its content, and surfaceControlPress.ts those on its
+// controls.
 
 import { useEffect, useRef, type RefObject } from 'react'
 import { useFrame, type RootState } from '@react-three/fiber'
-import { Matrix4, type Mesh } from 'three'
+import { Box3, Matrix4, type Mesh } from 'three'
+import { captureEngine } from '@munari/core'
 import { useLatest } from '../useLatest'
-import { meshCover } from './surfaceMeshLanding'
+import { followControlPresses } from './surfaceControlPress'
+import { boxCover, meshCover } from './surfaceMeshLanding'
 import type { SurfacePointerEvents } from './surfaceMeshProps'
+import { hasControl } from './surfaceOcclusion'
 import { holdSurfaceTouch, type SurfaceTouchHold } from './surfaceTouchAction'
 
 interface SurfaceTouchHoldInputs {
@@ -24,24 +28,33 @@ interface SurfaceTouchHoldInputs {
 
 export function useSurfaceTouchHold({ canvas, meshRef, pointerEvents, content, get }: SurfaceTouchHoldInputs): RefObject<SurfaceTouchHold | null> {
   const holdRef = useRef<SurfaceTouchHold | null>(null)
-  const contentRef = useLatest(content)
+  const contentRef = useLatest(pointerEvents === 'none' ? () => null : content)
   useEffect(() => {
-    if (pointerEvents === 'none') return
     const hold = holdSurfaceTouch(canvas, {
       content: () => contentRef.current(),
+      control() {
+        const mesh = meshRef.current
+        if (!mesh || !hasControl(get(), mesh)) return null
+        return captureEngine().native ? 'page' : 'canvas'
+      },
       cover(width, height) {
         const mesh = meshRef.current
         if (!mesh) return null
         const { camera } = get()
-        return meshCover(mesh, new Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse), width, height)
+        const projectScreen = new Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)
+        // A control can stand out past the card's edge.
+        if (hasControl(get(), mesh)) return boxCover(new Box3().setFromObject(mesh), projectScreen, width, height)
+        return meshCover(mesh, projectScreen, width, height)
       },
     })
     holdRef.current = hold
+    const stopFollowing = followControlPresses(canvas, meshRef, get, hold)
     return () => {
+      stopFollowing()
       holdRef.current = null
       hold.dispose()
     }
-  }, [canvas, meshRef, pointerEvents, contentRef, get])
+  }, [canvas, meshRef, contentRef, get])
   useFrame(() => holdRef.current?.drew())
   return holdRef
 }

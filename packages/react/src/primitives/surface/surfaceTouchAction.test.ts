@@ -271,6 +271,36 @@ describe('when a canvas listens for touches', () => {
     hold.dispose()
   })
 
+  it.each([
+    { finger: 'canvas', heardOnPage: false },
+    { finger: 'page', heardOnPage: true },
+  ] as const)('listens while a control stands on content that restricts nothing, where its finger lands: the $finger', ({ finger, heardOnPage }) => {
+    const canvas = canvasOf(200)
+    const page = document.createElement('p')
+    document.body.append(page)
+    const state = { control: true }
+    const hold = holdSurfaceTouch(canvas, {
+      content: () => null,
+      control: () => (state.control ? finger : null),
+      cover: () => ({ left: 0, top: 0, right: 100, bottom: 100 }),
+    })
+    const drags = (target: HTMLElement) => {
+      hold.press(1, allowanceOf('none'), 100, 100)
+      land(target, 100, 100)
+      const cancelled = move(target, 100, 140)
+      hold.release(1)
+      lift(target)
+      return cancelled
+    }
+    frame()
+    expect([drags(canvas), drags(page)]).toEqual([true, heardOnPage])
+    state.control = false
+    hold.drew()
+    frame()
+    expect(drags(canvas)).toBe(false)
+    hold.dispose()
+  })
+
   it('listens only on a device with a touch screen', () => {
     touchScreen.matches = false
     const { hold, drags } = presenterOn(canvasOf(200), restricting())

@@ -72,11 +72,6 @@ export function onPointerLayers(surface: THREE.Object3D, object: THREE.Object3D)
   return !canvas || canvas.raycaster.layers.test(object.layers)
 }
 
-interface Blocker {
-  readonly distance: number
-  readonly object: THREE.Object3D
-}
-
 // ── Reused mesh hits ─────────────────────────────────────────────────────
 //
 // A mesh's hits are kept with the inputs three's raycast reads, and reused
@@ -162,10 +157,10 @@ function hitIsVisible(mesh: THREE.Mesh, hit: THREE.Intersection): boolean {
   return material[hit.face?.materialIndex ?? 0]?.visible === true
 }
 
-function collect(object: THREE.Object3D, raycaster: THREE.Raycaster, out: Blocker[]): void {
+function collect(object: THREE.Object3D, raycaster: THREE.Raycaster, out: THREE.Intersection[]): void {
   if (!object.visible) return
   if (!surfaces.has(object) && object instanceof THREE.Mesh && raycaster.layers.test(object.layers)) {
-    for (const hit of raycastMesh(object, raycaster)) if (hitIsVisible(object, hit)) out.push({ distance: hit.distance, object })
+    for (const hit of raycastMesh(object, raycaster)) if (hitIsVisible(object, hit)) out.push(hit)
   }
   for (const child of object.children) collect(child, raycaster, out)
 }
@@ -176,14 +171,14 @@ export function sceneRoot(object: THREE.Object3D): THREE.Object3D {
   return root
 }
 
-function blockersUnder(root: THREE.Object3D, raycaster: THREE.Raycaster, layers: THREE.Layers, limit: number): readonly Blocker[] {
+function blockersUnder(root: THREE.Object3D, raycaster: THREE.Raycaster, layers: THREE.Layers, limit: number): readonly THREE.Intersection[] {
   walker.ray.copy(raycaster.ray)
   walker.near = raycaster.near
   walker.far = Math.min(raycaster.far, limit)
   walker.layers.mask = layers.mask
   walker.camera = raycaster.camera
   walker.params = raycaster.params
-  const blockers: Blocker[] = []
+  const blockers: THREE.Intersection[] = []
   collect(root, walker, blockers)
   return blockers
 }
@@ -227,7 +222,14 @@ export function sceneMeshCovers(surface: THREE.Object3D, raycaster: THREE.Raycas
 export interface ControlHit {
   /** The Surface the control stands on. */
   readonly surface: THREE.Object3D
-  readonly distance: number
+  readonly hit: THREE.Intersection
+}
+
+/** Whether a control stands on `surface`, in the canvas's own scene. */
+export function hasControl(canvas: Pick<RootState, 'internal' | 'previousRoot'>, surface: THREE.Object3D): boolean {
+  if (canvas.previousRoot) return false
+  return canvas.internal.interaction.some((object) =>
+    !surfaces.has(object) && surfaceBelow(object) === surface && hearsPointer(object) && isShown(object))
 }
 
 function surfaceBelow(object: THREE.Object3D): THREE.Object3D | null {
@@ -247,8 +249,8 @@ export function nearestControl(canvas: Pick<RootState, 'raycaster' | 'internal' 
     const surface = surfaces.has(object) ? null : surfaceBelow(object)
     const isInScene = surface !== null && sceneRoot(surface) === canvas.scene
     if (!isInScene || !hearsPointer(object) || !isShown(object)) continue
-    for (const { distance } of blockersUnder(object, raycaster, canvas.raycaster.layers, Infinity)) {
-      if (!nearest || distance < nearest.distance) nearest = { surface, distance }
+    for (const hit of blockersUnder(object, raycaster, canvas.raycaster.layers, Infinity)) {
+      if (!nearest || hit.distance < nearest.hit.distance) nearest = { surface, hit }
     }
   }
   return nearest
