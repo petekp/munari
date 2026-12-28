@@ -1,8 +1,9 @@
 // Reflected panel, authored — `lighting.panel` as a /gpu finish reflects it.
 //
-// The law: the same formula, constants and roughness floor as
+// The law: the same formula and constants as
 // packages/react/src/primitives/surface/finishPanel.ts, which says where the
-// numbers come from, so equal options draw equal panels on both renderers.
+// numbers come from, so equal options draw equal panels on both renderers. The
+// roughness passed in has the floor from finishReliefAuthor.ts.
 //
 // The panel's code costs the GPU about 5 % of a finish's frame time even where
 // a uniform skips it (M2, 2026-12-26). So `finishHasPanel` is a WGSL override:
@@ -16,7 +17,6 @@
 import tgpu from 'typegpu'
 import * as d from 'typegpu/data'
 import * as std from 'typegpu/std'
-import { finishWidenedRoughness } from './finishReliefAuthor'
 
 /** The panel finishes reflect (`lighting.panel`), its axes in world space. */
 export const SurfacePanelUniforms = d.struct({
@@ -44,11 +44,9 @@ export const ownPanelShare = tgpu.fn([SurfacePanelUniforms], d.f32)((panel) => {
 
 const LOBE_SPREAD = d.f32(2)
 const FADE_HIDDEN = d.f32(4)
-// three's own floor (getRoughness).
-const LEAST_ROUGHNESS = d.f32(0.0525)
 
 /** The lobe's share on the lit side of an edge `x` away that fades over `fade` to each side. */
-const litShare = tgpu.fn([d.f32, d.f32, d.f32], d.f32)((x, fade, spread) => {
+export const litShare = tgpu.fn([d.f32, d.f32, d.f32], d.f32)((x, fade, spread) => {
   'use gpu'
   const near = x + fade
   const far = x - fade
@@ -67,23 +65,8 @@ export const reflectedPanel = tgpu.fn([SurfacePanelUniforms, d.vec3f, d.f32], d.
   'use gpu'
   const ahead = std.dot(ray, panel.toward.xyz)
   const onPanel = d.vec2f(std.dot(ray, panel.right.xyz), std.dot(ray, panel.up.xyz)).div(std.max(ahead, d.f32(1e-3)))
-  const rough = std.max(roughness, LEAST_ROUGHNESS)
-  const lobe = (LOBE_SPREAD * rough * rough) / (rough * rough + 1.0)
+  const lobe = (LOBE_SPREAD * roughness * roughness) / (roughness * roughness + 1.0)
   const spread = onPanel.mul(onPanel).add(1.0).mul(lobe).add(std.fwidth(onPanel).mul(0.5))
   const share = within(onPanel.x, panel.right.w, panel.light.w, spread.x) * within(onPanel.y, panel.up.w, panel.light.w, spread.y)
   return panel.light.xyz.mul(share * std.saturate(ahead * 10.0))
-})
-
-/**
- * x: the body's roughness toward the panel, y: the coat's. They leave out the
- * lights' floor of 0.1, so a panel is as sharp as on three.js. A canvas with
- * no panel skips the work.
- */
-export const finishPanelRoughness = tgpu.fn([SurfacePanelUniforms, d.f32, d.vec3f, d.f32, d.vec3f], d.vec2f)((panel, body, bodyNormal, coat, coatNormal) => {
-  'use gpu'
-  if (ownPanelShare(panel) < 0.5) return d.vec2f(0.0)
-  return d.vec2f(
-    finishWidenedRoughness(body, bodyNormal, d.f32(0.0)),
-    finishWidenedRoughness(std.saturate(coat), coatNormal, d.f32(0.0)),
-  )
 })

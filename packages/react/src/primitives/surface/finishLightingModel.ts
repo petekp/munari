@@ -20,10 +20,11 @@
 // fold. A finish filters its own relief, so it takes the roughness it asked
 // for, with three's floor, while its mesh is bent. The term is 0 on a flat one.
 //
-// three's two anisotropy tangents take their lengths from the card's sides, so
-// on a card that is not square, turning the anisotropy vector also shears the
-// highlight. Grain at 90 degrees was off by 13.9 levels (M2, 2026-12-26). The
-// grain's turn is applied to the finished tangents instead.
+// three scales both tangents by the longer one, so on a card that is not square
+// the other stays short: 0.71 long on a 210 x 150 card. A brushed highlight then
+// came out wider than it should, and it changed shape when the grain turned. A
+// finish builds its anisotropy from tangents of unit length, and turns them by
+// its rotation and then its grain.
 //
 // The panel joins the light three gathered from the baked room, before three
 // reflects it, so Fresnel, a metal's tint and a film treat both alike. A
@@ -45,13 +46,17 @@ import {
   cross,
   dot,
   float,
+  length,
   materialClearcoatRoughness,
   materialRoughness,
+  max,
   normalView,
   roughness,
+  select,
   sign,
   tangentView,
   uniform,
+  vec2,
 } from 'three/tsl'
 
 import type { FinishPanel } from './finishPanel'
@@ -118,6 +123,13 @@ function either(bent: Node<'float'>, whenBent: Node<'float'>, whenFlat: Node<'fl
   return whenFlat.mul(float(1).sub(bent)).add(whenBent.mul(bent))
 }
 
+/** `tangent` at unit length, or 0 where the uv does not vary. */
+function unitLength(tangent: Node): Node<'vec3'> {
+  // SAFETY: three builds both tangents as vec3 nodes; its published types leave the bitangent untyped.
+  const vector = tangent as Node<'vec3'>
+  return vector.div(max(length(vector), float(1e-6)))
+}
+
 /** `tangent` turned about the shading normal by `grain`, (cos, sin) clockwise as the card is read. */
 function turnedTangent(tangent: Node<'vec3'>, grain: Node<'vec2'>): Node<'vec3'> {
   const untyped: Node = bitangentView
@@ -138,12 +150,23 @@ export class FinishPhysicalMaterial extends MeshPhysicalNodeMaterial {
   /** Set before the first compile; null reflects no panel. */
   reflectedPanel: FinishPanel | null = null
 
+  #layTangents(vector: Node<'vec2'>): void {
+    const amount = length(vector)
+    const turn = select(amount.equal(0), vec2(1, 0), vector.div(amount)).toVar()
+    const along = unitLength(tangentView).toVar()
+    const across = unitLength(bitangentView).toVar()
+    anisotropyT.assign(along.mul(turn.x).add(across.mul(turn.y)))
+    anisotropyB.assign(across.mul(turn.x).sub(along.mul(turn.y)))
+    if (!this.grain) return
+    anisotropyT.assign(turnedTangent(anisotropyT, this.grain))
+    anisotropyB.assign(turnedTangent(anisotropyB, this.grain))
+  }
+
   override setupVariants(builder: NodeBuilder): void {
     super.setupVariants(builder)
-    if (this.grain && this.useAnisotropy) {
-      anisotropyT.assign(turnedTangent(anisotropyT, this.grain))
-      anisotropyB.assign(turnedTangent(anisotropyB, this.grain))
-    }
+    // SAFETY: finishNodes sets it to a vec2 uniform; three types the slot as any node.
+    const vector = this.anisotropyNode as Node<'vec2'> | null
+    if (vector) this.#layTangents(vector)
     if (!this.bent) return
     roughness.assign(either(this.bent, bounded(this.roughnessNode, materialRoughness), roughness))
     if (this.useClearcoat) clearcoatRoughness.assign(either(this.bent, bounded(this.clearcoatRoughnessNode, materialClearcoatRoughness), clearcoatRoughness))

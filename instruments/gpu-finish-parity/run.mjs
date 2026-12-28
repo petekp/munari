@@ -18,21 +18,15 @@ const DPR = 2
 const VIEW_W = 1100
 const VIEW_H = 760
 
-// While /gpu lit the room's diffuse light by a guess, lacquer measured 8.2, charcoal 6.6,
-// velvet 5.9 and the matte cards 16 to 22. They measure 3.7, 0.7, 0.7 and 0.4 to 1.4 (M5, 2026-12-26).
-const PERCEPTUAL_LIMITS = {
-  'lacquer-crimson': 6,
-  'polymer-charcoal': 3,
-  // Softbox measures 2.73 meanAbsDiff; anisotropic point-light brushed sheen measures 10.34.
-  'aluminum-blue': 12,
-  'velvet-midnight': 3,
-  'paper-office': 3,
-  'paper-kraft': 3,
-  'rubber-silicone': 3,
-  'wax-candle': 3,
-  'glass-clear': 14,
-  'glass-cobalt': 14,
-  'glass-frosted': 14,
+// Levels of 255 over each card. Every finish but the two below measured at most 2.1 on average and 9 at
+// the 95th percentile (M5, 2026-12-27). While /gpu lit the room's diffuse light by a guess, charcoal
+// measured 6.6 on average, velvet 5.9 and the matte cards 16 to 22.
+const LIMITS = { mean: 3, p95: 12 }
+const WIDER_LIMITS = {
+  // 3.1 and 5.
+  'aluminum-blue': { mean: 5, p95: 12 },
+  // 7.8 and 26: three.js draws frost as dots, and /gpu draws it smooth (decisions.md #80).
+  'glass-frosted': { mean: 10, p95: 32 },
 }
 
 // Of about 120,000 pixels a card, at most 8 were off by more than 1 level: the
@@ -217,14 +211,14 @@ try {
       assert.ok(gpu.lightSweep.renders > 0, `${rig}: no frame drew while the light moved`)
       assert.equal(gpu.lightSweep.idleRenders, 0, `${rig}: expected 0 idle renders, got ${gpu.lightSweep.idleRenders}`)
       for (const m of metrics) {
-        const limit = PERCEPTUAL_LIMITS[m.id] ?? 14
+        const limits = WIDER_LIMITS[m.id] ?? LIMITS
         assert.ok(
-          m.meanAbsDiff <= limit,
-          `${rig}/${m.id}: meanAbsDiff ${m.meanAbsDiff} exceeded ${limit} (${JSON.stringify(m)})`,
+          m.meanAbsDiff <= limits.mean,
+          `${rig}/${m.id}: meanAbsDiff ${m.meanAbsDiff} exceeded ${limits.mean} (${JSON.stringify(m)})`,
         )
         assert.ok(
-          m.p95AbsDiff <= 36,
-          `${rig}/${m.id}: p95AbsDiff ${m.p95AbsDiff} exceeded 36 (${JSON.stringify(m)})`,
+          m.p95AbsDiff <= limits.p95,
+          `${rig}/${m.id}: p95AbsDiff ${m.p95AbsDiff} exceeded ${limits.p95} (${JSON.stringify(m)})`,
         )
       }
     }

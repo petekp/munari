@@ -9,6 +9,9 @@ import * as std from 'typegpu/std'
 const RIM_SLOPE_FLOOR = d.f32(0.08)
 const FILTER_SIGMA2 = d.f32(0.25)
 const FILTER_KAPPA = d.f32(0.18)
+// A roughness of 0.0525 to the fourth power, three's own floor (getRoughness). A
+// point light's highlight is then still wider than a pixel on a flat card.
+const LEAST_ALPHA2 = d.f32(0.0525 ** 4)
 const CRACKLE_LINE_PX = d.f32(0.9)
 const TWO_PI = d.f32(Math.PI * 2)
 
@@ -78,21 +81,18 @@ export const surfaceEdgeProfile = tgpu.fn([d.vec2f, d.vec2f, d.vec4f, d.f32], d.
   return d.vec3f(slope.x, slope.y, std.select(d.f32(0.0), towardRim, hasEdge))
 })
 
-/** Specular AA roughness widening (Kaplanyan et al., HPG 2016), no smoother than `leastAlpha2`, a roughness to the fourth power. */
-export const finishWidenedRoughness = tgpu.fn([d.f32, d.vec3f, d.f32], d.f32)((roughness, normal, leastAlpha2) => {
+/**
+ * The roughness every light uses: widened where the normal turns within a pixel
+ * (Kaplanyan et al., HPG 2016), so that a highlight cannot fall between pixels.
+ */
+export const finishFilteredRoughness = tgpu.fn([d.f32, d.vec3f], d.f32)((roughness, normal) => {
   'use gpu'
   const dx = std.dpdx(normal)
   const dy = std.dpdy(normal)
   const variance = (std.dot(dx, dx) + std.dot(dy, dy)) * FILTER_SIGMA2
   const a = roughness * roughness
-  const a2 = std.clamp(a * a + std.min(variance * 2.0, FILTER_KAPPA), leastAlpha2, d.f32(1.0))
+  const a2 = std.clamp(a * a + std.min(variance * 2.0, FILTER_KAPPA), LEAST_ALPHA2, d.f32(1.0))
   return std.sqrt(std.sqrt(a2))
-})
-
-/** The roughness the lights and the room use, 0.1 or more. */
-export const finishFilteredRoughness = tgpu.fn([d.f32, d.vec3f], d.f32)((roughness, normal) => {
-  'use gpu'
-  return finishWidenedRoughness(roughness, normal, d.f32(1e-4))
 })
 
 /** Where content point `p` falls on relief turned by `grain`, its (cos, sin) clockwise. */

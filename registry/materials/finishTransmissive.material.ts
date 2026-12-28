@@ -26,7 +26,6 @@ import {
   finishDither,
   finishFilteredRoughness,
   finishNeutralToneMap,
-  finishPanelRoughness,
   finishSmoothFrame,
   finishWorldNormal,
   ltcMatrixFromSample,
@@ -114,7 +113,7 @@ const fragment = tgpu.fragmentFn({
   const nEdgeLocal = std.normalize(d.vec3f(edgeSlope.x, -edgeSlope.y, d.f32(1.0)))
   const nEdge = std.normalize(worldRight.mul(nEdgeLocal.x).add(worldUp.mul(nEdgeLocal.y)).add(worldOut.mul(nEdgeLocal.z)))
 
-  const rawRough = std.clamp(u.pbr.x, d.f32(0.045), d.f32(1.0))
+  const rawRough = u.pbr.x
   const textLit = u.coat.w > 0.5
   const hasBody = u.bodyColor.w > 0.5
   const isLitText = hasBody && textLit
@@ -122,8 +121,7 @@ const fragment = tgpu.fragmentFn({
 
   const baseRoughInput = std.select(rawRough, std.mix(rawRough, d.f32(0.5), cap.a), isLitText)
   const rBase = finishFilteredRoughness(baseRoughInput, nEdge)
-  const rCoat = finishFilteredRoughness(std.clamp(u.coat.y, d.f32(0.045), d.f32(1.0)), nEdge)
-  const mirrorRough = finishPanelRoughness(frame.panel, baseRoughInput, nEdge, u.coat.y, nEdge)
+  const rCoat = finishFilteredRoughness(u.coat.y, nEdge)
   const V = std.normalize(frame.cameraPos.xyz.sub(input.worldPos))
   const uvB = ltcUv(nEdge, V, rBase)
   const t1B = std.textureSampleLevel(customLayout.$.ltc1, customLayout.$.ltcSamp, uvB, 0.0)
@@ -231,7 +229,6 @@ const fragment = tgpu.fragmentFn({
     metalness,
     coatAmt: u.coat.x,
     coatRough: rCoat,
-    mirrorRough,
     sheenCol: d.vec3f(0.0),
     sheenRough: d.f32(0.35),
     anisoT: tRaw,

@@ -7,6 +7,7 @@ import * as std from 'typegpu/std'
 import { screenNoise } from './finishReliefAuthor'
 import { ltcEvaluate } from './ltcAuthor'
 import { ownPanelShare, reflectedPanel, SurfacePanelUniforms } from './reflectedPanelAuthor'
+import { studioEnvSample, studioRoomIrradiance } from './studioRoomAuthor'
 
 const RECIPROCAL_PI = d.f32(1.0 / Math.PI)
 // Studio light scalars & Charlie sheen denominator floor matching finishRig.tsx.
@@ -14,6 +15,12 @@ const STUDIO_KEY_POWER = d.f32(1.55)
 const STUDIO_RIM_POWER = d.f32(1.2)
 const STUDIO_ENV_GAIN = d.f32(1.35)
 const VELVET_KEY_SHARPNESS_EPS = d.f32(1e-4)
+// Only keeps a division by 0 out, where the light and the eye are both behind a
+// brushed surface. At the least roughness, 0.0525, a highlight's center is
+// 5.8e-11, so a guard of 1e-6 here would cut its peak from 42,000 to 2.4. The
+// quotient is squared, so a guard of 1e-20 passes the largest 32-bit float on a
+// rough surface, and that infinity times 0 is not a number.
+const LEAST_LOBE = d.f32(1e-16)
 // Just under one 8-bit level, so a color already on a level, such as the
 // page's ink, rounds back to it. Same as DITHER_SPAN in
 // packages/react/src/primitives/surface/finishNodes.ts.
@@ -80,49 +87,15 @@ export const finishNeutralToneMap = tgpu.fn([d.vec3f], d.vec3f)((col) => {
   return std.mix(scaled, d.vec3f(newPeak), g)
 })
 
-/** The studio's room. `ownPanel` is 1 where the canvas has a panel of its own, and the room then leaves out its fill panel. */
-const studioEnvSample = tgpu.fn([d.vec3f, d.f32, d.f32, d.f32], d.f32)((dir, roughness, isGrad, ownPanel) => {
-  'use gpu'
-  const r2 = roughness * roughness
-  const blur = 0.014 + r2 * 1.65
-  let env = d.f32(0.22)
-  if (dir.y > -0.15) {
-    const ySpan = 0.12 + r2 * 0.9
-    const skyMix = std.smoothstep(-ySpan * 0.3, 0.35 + ySpan, dir.y)
-    const tTop = 5.9 / std.max(dir.y, d.f32(0.15))
-    const gx = 1.0 - std.smoothstep(5.0 - blur * tTop, 5.0 + blur * tTop, std.abs(dir.x * tTop))
-    const gz = 1.0 - std.smoothstep(5.0 - blur * tTop, 5.0 + blur * tTop, std.abs(dir.z * tTop))
-    env = std.mix(env, d.f32(1.2), std.mix(gx * gz, skyMix * 0.65, r2))
-  }
-  if (dir.z > 0.01 && ownPanel < 0.5) {
-    const tBack = 7.0 / std.max(dir.z, d.f32(0.01))
-    const hy = dir.y * tBack
-    const bx = 1.0 - std.smoothstep(5.0 - blur * tBack, 5.0 + blur * tBack, std.abs(dir.x * tBack))
-    const by = 1.0 - std.smoothstep(2.0 - blur * tBack, 2.0 + blur * tBack, std.abs(hy))
-    const gradT = std.smoothstep(d.f32(-1.2), d.f32(1.2), hy)
-    const panelVal = std.mix(d.f32(0.6), std.mix(d.f32(0.12), d.f32(2.6), gradT), isGrad)
-    env = std.mix(env, panelVal, bx * by)
-  }
-  return env
-})
-
 /**
- * The light the studio's room gives a matte face toward `n`: its radiance
- * averaged with cosine weights, which three.js bakes. It is a fit to the room
- * in packages/react/src/primitives/surface/studioRoom.ts, within 0.022 of the
- * exact value. `fillPanel` is the share the panel behind the viewer adds.
+ * What a rough surface reflects, from the softbox table's second texel: x times
+ * its reflectance head on, plus y. x + y is the texel's own x. The table is
+ * within 1 % of the integral it stands for, and a polynomial fit was off by up
+ * to 47 % on a clear coat.
  */
-const studioRoomIrradiance = tgpu.fn([d.vec3f, d.f32, d.f32], d.f32)((n, isGrad, ownPanel) => {
+const lobeShare = tgpu.fn([d.vec4f], d.vec2f)((t2) => {
   'use gpu'
-  const fillPanel = std.select(std.mix(d.f32(0.059), d.f32(0.216), isGrad), d.f32(0.0), ownPanel > 0.5)
-  return 0.319 + n.y * (0.246 + 0.139 * n.y) + std.max(n.z, d.f32(0.0)) * fillPanel
-})
-
-const dfgApprox = tgpu.fn([d.f32, d.f32], d.vec2f)((roughness, ndotv) => {
-  'use gpu'
-  const r = d.vec4f(-1.0, -0.0275, -0.572, 0.022).mul(roughness).add(d.vec4f(1.0, 0.0425, 1.04, -0.04))
-  const a004 = std.min(r.x * r.x, std.exp2(-9.28 * ndotv)) * r.x + r.y
-  return d.vec2f(-1.04, 1.04).mul(a004).add(r.zw)
+  return d.vec2f(t2.x - t2.y, t2.y)
 })
 
 const fSchlick = tgpu.fn([d.vec3f, d.f32, d.f32], d.vec3f)((f0, f90, dotVH) => {
@@ -164,8 +137,6 @@ export const FinishLightParams = d.struct({
   metalness: d.f32,
   coatAmt: d.f32,
   coatRough: d.f32,
-  /** From finishPanelRoughness. */
-  mirrorRough: d.vec2f,
   sheenCol: d.vec3f,
   sheenRough: d.f32,
   anisoT: d.vec3f,
@@ -181,27 +152,26 @@ export const FinishLightParams = d.struct({
   textLit: d.f32,
 })
 
-const evalDirectPunctual = tgpu.fn([FinishLightParams, d.vec3f, d.vec3f], d.vec3f)((p, lightDir, lightCol) => {
+/** A point or directional light on the body, the coat and the sheen. `reflected` is the share of light the body's lobe keeps, the softbox table's. */
+const evalDirectPunctual = tgpu.fn([FinishLightParams, d.vec3f, d.vec3f, d.f32], d.vec3f)((p, lightDir, lightCol, reflected) => {
   'use gpu'
   const dotNL = std.clamp(std.dot(p.N, lightDir), d.f32(0.0), d.f32(1.0))
   const dotNV = std.clamp(std.dot(p.N, p.V), d.f32(0.0), d.f32(1.0))
   const irrad = lightCol.mul(dotNL)
-  const dfg = dfgApprox(p.roughness, dotNV)
-  const ess = std.max(dfg.x + dfg.y, d.f32(1e-4))
-  const msComp = p.f0Blended.mul(1.0 / ess - 1.0).add(1.0)
+  const msComp = p.f0Blended.mul(1.0 / reflected - 1.0).add(1.0)
 
   const H = std.normalize(lightDir.add(p.V))
   const dotNH = std.clamp(std.dot(p.N, H), d.f32(0.0), d.f32(1.0))
   const dotVH = std.clamp(std.dot(p.V, H), d.f32(0.0), d.f32(1.0))
 
-  const alphaB = std.max(p.roughness * p.roughness, d.f32(0.001))
+  const alphaB = p.roughness * p.roughness
   const alphaT = std.mix(alphaB, d.f32(1.0), p.anisoAmt * p.anisoAmt)
   const a2 = alphaT * alphaB
   const dotTH = std.dot(p.anisoT, H)
   const dotBH = std.dot(p.anisoB, H)
   const va = d.vec3f(alphaB * dotTH, alphaT * dotBH, a2 * dotNH)
   const va2 = std.dot(va, va)
-  const w2 = a2 / std.max(va2, d.f32(1e-6))
+  const w2 = a2 / std.max(va2, LEAST_LOBE)
   const dAniso = RECIPROCAL_PI * a2 * w2 * w2
   const gvA = dotNL * std.length(d.vec3f(alphaT * std.dot(p.anisoT, p.V), alphaB * std.dot(p.anisoB, p.V), dotNV))
   const glA = dotNV * std.length(d.vec3f(alphaT * std.dot(p.anisoT, lightDir), alphaB * std.dot(p.anisoB, lightDir), dotNL))
@@ -209,7 +179,7 @@ const evalDirectPunctual = tgpu.fn([FinishLightParams, d.vec3f, d.vec3f], d.vec3
 
   const aIso2 = alphaB * alphaB
   const denom = dotNH * dotNH * (aIso2 - 1.0) + 1.0
-  const dIso = aIso2 / (std.max(denom * denom, d.f32(1e-6)) * d.f32(Math.PI))
+  const dIso = aIso2 / (std.max(denom * denom, LEAST_LOBE) * d.f32(Math.PI))
   const gvI = dotNL * std.sqrt(aIso2 + (1.0 - aIso2) * dotNV * dotNV)
   const glI = dotNV * std.sqrt(aIso2 + (1.0 - aIso2) * dotNL * dotNL)
   const vIso = 0.5 / std.max(gvI + glI, VELVET_KEY_SHARPNESS_EPS)
@@ -234,10 +204,10 @@ const evalDirectPunctual = tgpu.fn([FinishLightParams, d.vec3f, d.vec3f], d.vec3
     const dotNLcc = std.clamp(std.dot(p.Ncc, lightDir), d.f32(0.0), d.f32(1.0))
     const dotNVcc = std.clamp(std.dot(p.Ncc, p.V), d.f32(0.0), d.f32(1.0))
     const dotNHcc = std.clamp(std.dot(p.Ncc, H), d.f32(0.0), d.f32(1.0))
-    const acc = std.max(p.coatRough * p.coatRough, d.f32(0.0004))
+    const acc = p.coatRough * p.coatRough
     const acc2 = acc * acc
     const denCc = dotNHcc * dotNHcc * (acc2 - 1.0) + 1.0
-    const dCc = acc2 / (std.max(denCc * denCc, d.f32(1e-6)) * d.f32(Math.PI))
+    const dCc = acc2 / (std.max(denCc * denCc, LEAST_LOBE) * d.f32(Math.PI))
     const gvCc = dotNLcc * std.sqrt(acc2 + (1.0 - acc2) * dotNVcc * dotNVcc)
     const glCc = dotNVcc * std.sqrt(acc2 + (1.0 - acc2) * dotNLcc * dotNLcc)
     const vCc = 0.5 / std.max(gvCc + glCc, VELVET_KEY_SHARPNESS_EPS)
@@ -298,7 +268,7 @@ export const evalFinishStudioLighting = tgpu.fn(
   const pointCol = keyColor.xyz.mul((pointInt / dist2) * p.lightGain)
   const rimCol = rimColor.xyz.mul(STUDIO_RIM_POWER * keySize.w * p.lightGain)
 
-  let direct = evalDirectPunctual(p, std.normalize(rimDir.xyz), rimCol)
+  let direct = evalDirectPunctual(p, std.normalize(rimDir.xyz), rimCol, t2Base.x)
   if (keySize.x > 1.0) {
     const distZ = std.max(std.abs(keyPos.z), d.f32(1.0))
     const hx = std.max(keySize.x, d.f32(1.0)) * 0.5 / distZ
@@ -319,7 +289,7 @@ export const evalFinishStudioLighting = tgpu.fn(
       direct = direct.add(p.sheenCol.mul(charlieD(p.sheenRough, nh) * neubeltV(nv, nl) * nl).mul(keyColor.xyz.mul((pointInt / dist2) * p.lightGain)))
     }
   } else {
-    direct = direct.add(evalDirectPunctual(p, std.normalize(toKey), pointCol))
+    direct = direct.add(evalDirectPunctual(p, std.normalize(toKey), pointCol, t2Base.x))
   }
 
   if (p.scatterAmt > 0.001) {
@@ -352,15 +322,14 @@ export const evalFinishStudioLighting = tgpu.fn(
   let basePanel = d.vec3f(0.0)
   let coatPanel = d.vec3f(0.0)
   if (ownPanel > 0.5) {
-    basePanel = reflectedPanel(panel, reflVec, p.mirrorRough.x)
-    coatPanel = reflectedPanel(panel, roomRay(negV, p.Ncc, p.coatRough), p.mirrorRough.y)
+    basePanel = reflectedPanel(panel, reflVec, p.roughness)
+    coatPanel = reflectedPanel(panel, roomRay(negV, p.Ncc, p.coatRough), p.coatRough)
   }
   const radiance = studioEnvSample(reflVec, p.roughness, p.envGrad, ownPanel) * envScale
   const irradScalar = studioRoomIrradiance(p.N, p.envGrad, ownPanel) * envScale
 
-  const dfg = dfgApprox(p.roughness, dotNV)
-  const ess = dfg.x + dfg.y
-  const ems = 1.0 - ess
+  const dfg = lobeShare(t2Base)
+  const ems = 1.0 - t2Base.x
   const ssDiel = p.f0Dielectric.mul(dfg.x).add(p.f90 * dfg.y)
   const ssMet = p.bodyCol.mul(dfg.x).add(dfg.y)
   const favgD = p.f0Dielectric.add(d.vec3f(1.0).sub(p.f0Dielectric).mul(0.047619))
@@ -386,7 +355,7 @@ export const evalFinishStudioLighting = tgpu.fn(
   if (p.coatAmt > 0.001) {
     const dotNVcc = std.clamp(std.dot(p.Ncc, p.V), d.f32(0.0), d.f32(1.0))
     const ccRad = studioEnvSample(roomRay(negV, p.Ncc, p.coatRough), p.coatRough, p.envGrad, ownPanel) * envScale
-    const dfgCc = dfgApprox(p.coatRough, dotNVcc)
+    const dfgCc = lobeShare(t2Cc)
     const ccEnv = d.f32(0.04 * dfgCc.x + dfgCc.y) * ccRad
     const fCcBase = fSchlick(d.vec3f(0.04), d.f32(1.0), dotNVcc)
     indirect = indirect.mul(d.vec3f(1.0).sub(fCcBase.mul(p.coatAmt))).add(d.vec3f(ccEnv * p.coatAmt)).add(coatPanel.mul((0.04 * dfgCc.x + dfgCc.y) * p.coatAmt))
@@ -406,4 +375,3 @@ export {
   finishLayeredRelief,
   surfaceEdgeProfile,
 } from './finishReliefAuthor'
-export { finishPanelRoughness } from './reflectedPanelAuthor'
