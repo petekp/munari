@@ -30,6 +30,7 @@ import { isPageHoldTransition } from './pageHold'
 import type { DomPaintReceipt } from './domPaintReceipt'
 import type { DomTextureSourceOptions } from './domTextureSourceContract'
 import { trackPaintStats, type PaintStats } from './paintStats'
+import { shutHeldFaces } from './parkAway'
 import { parkFrame } from './parking'
 import { carryRaster, type PaintPlacement } from './rasterCarry'
 import { capturePad, freshPlacement } from './capturePlacement'
@@ -266,7 +267,8 @@ export function createCaptureCanvas(
   const fresh = () => freshPlacement({ box: [width, height], store: box, inset }, padCss)
   let placement = fresh()
 
-  const { frame, lay: layOut } = parkFrame(element, options.host ?? canvas, options.hidden)
+  const host = options.host ?? canvas
+  const { frame, lay: layOut } = parkFrame(element, host, options.hidden)
   const lay = () => layOut(width, height, ...pad())
   lay()
 
@@ -459,6 +461,7 @@ export function createCaptureCanvas(
       paintSubscribers.clear()
       recutSubscribers.clear()
       untrack()
+      shutHeldFaces(host)
     },
   }
 }

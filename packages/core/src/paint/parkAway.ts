@@ -35,8 +35,14 @@ export function parkTurned(host: HTMLElement): void {
   host.style.backfaceVisibility = 'hidden'
 }
 
-/** How many holders keep each turned host's face open. A ride can start inside another's and outlast it. */
-const holders = new WeakMap<HTMLElement, number>()
+interface Hold {
+  readonly host: HTMLElement
+  /** The turned hosts it keeps open: `host` and each parked host around it. */
+  readonly turned: readonly HTMLElement[]
+}
+
+/** The holds that keep faces open now. A ride can start inside another's and outlast it. */
+const holds = new Set<Hold>()
 
 function parkedChain(host: HTMLElement): HTMLElement[] {
   const chain: HTMLElement[] = []
@@ -46,20 +52,33 @@ function parkedChain(host: HTMLElement): HTMLElement[] {
 
 const isFaceHidden = (host: HTMLElement) => host.style.backfaceVisibility === 'hidden'
 
+function showHeldFaces(hosts: readonly HTMLElement[]) {
+  for (const at of hosts) {
+    const isHeld = [...holds].some((hold) => hold.turned.includes(at))
+    if (isHeld === isFaceHidden(at)) at.style.backfaceVisibility = isHeld ? 'visible' : 'hidden'
+  }
+}
+
+function endHold(hold: Hold) {
+  holds.delete(hold)
+  showHeldFaces(hold.turned)
+}
+
 /** Open `host`'s face, and each parked host's around it, until the returned function runs. */
 export function openFaces(host: HTMLElement): () => void {
-  const turned = parkedChain(host).filter((at) => at.style.backfaceVisibility !== '')
-  for (const at of turned) {
-    holders.set(at, (holders.get(at) ?? 0) + 1)
-    if (isFaceHidden(at)) at.style.backfaceVisibility = 'visible'
-  }
-  return () => {
-    for (const at of turned.splice(0)) {
-      const left = (holders.get(at) ?? 1) - 1
-      holders.set(at, left)
-      if (left === 0) at.style.backfaceVisibility = 'hidden'
-    }
-  }
+  const hold = { host, turned: parkedChain(host).filter((at) => at.style.backfaceVisibility !== '') }
+  holds.add(hold)
+  showHeldFaces(hold.turned)
+  return () => endHold(hold)
+}
+
+/**
+ * Ends every hold taken through `host`, whose source is disposed. The parked
+ * hosts around it live on. Nobody calls `setHostPainted(false)` on a disposed
+ * source, and a ride or a picker's stand can end later.
+ */
+export function shutHeldFaces(host: HTMLElement) {
+  for (const hold of holds) if (hold.host === host) endHold(hold)
 }
 
 /** Whether the browser's hit test can reach `host` where it stands. */
