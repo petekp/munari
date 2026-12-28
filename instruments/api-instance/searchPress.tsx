@@ -1,5 +1,6 @@
 // A filled search field, a button and a number field on one card in the scene, for searchPress.mjs.
-// `?binding=gpu` draws it through /gpu instead of three.js. `?engine=snapdom` captures with snapDOM.
+// `?binding=gpu` draws it through /gpu instead of three.js, where `?route=relay` relays every press.
+// `?engine=snapdom` captures with snapDOM.
 import { createRoot } from 'react-dom/client'
 import { Surface, SurfaceCanvas } from '@petepetrash/munari'
 import { Surface as GpuSurface, SurfaceCanvas as GpuSurfaceCanvas } from '@petepetrash/munari/gpu'
@@ -60,7 +61,7 @@ if (!root) throw new Error('search press: the page has no #root')
 createRoot(root).render(query.get('binding') === 'gpu'
   ? <GpuSurfaceCanvas softwareRendering="allow" frameloop="demand" style={{ position: 'relative', ...VIEW }}>
       <div style={slot}>
-        <GpuSurface size={[CARD.width, CARD.height]} onPresentationChange={notePresentation}>{content}</GpuSurface>
+        <GpuSurface size={[CARD.width, CARD.height]} pointerRoute={query.get('route') === 'relay' ? 'relay' : 'auto'} onPresentationChange={notePresentation}>{content}</GpuSurface>
       </div>
     </GpuSurfaceCanvas>
   : <main style={{ position: 'relative', ...VIEW }}>

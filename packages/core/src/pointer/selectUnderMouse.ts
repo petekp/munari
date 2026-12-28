@@ -208,6 +208,16 @@ function align(standing: Stand, place: ClientPoint) {
   mirror.at = { x: place.x, y: place.y }
 }
 
+/**
+ * Gives a control its `:hover` under a mouse that stays still. Chrome looks for one only after a
+ * layout, and moving an html-in-canvas host causes none. Without the hover, a search field's clear
+ * button and a number field's arrows took no press on `/gpu` until the next mouse move (measured
+ * 2026-12-28, Chrome 159). The host has a `top` and a `height`, so its `bottom` moves nothing.
+ */
+function causeLayout(host: HTMLElement) {
+  host.style.bottom = host.style.bottom ? '' : '0px'
+}
+
 function letGoOnceLeft(standing: Stand) {
   if (standing !== current) return
   const { mirror, control, tools, host } = standing
@@ -242,5 +252,6 @@ export function standUnderMouse(hovered: Hovered, place: PointerPlace, tools: To
   current?.listening.abort()
   current = { ...hovered, tools, canvas, zIndex: tools.zIndexAbove(canvas), listening: listen(hovered.host), putBack: () => {}, isFieldsPress: false, isMouseWithheld: false }
   align(current, place)
+  causeLayout(host)
   letGoOnceLeft(current)
 }
