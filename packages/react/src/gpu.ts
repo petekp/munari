@@ -12,6 +12,7 @@ export {
   type SurfaceRefreshMode,
   type SurfaceTexture,
 } from './gpu/Surface'
+export type { SurfaceRootProps, SurfaceHTMLProps, SurfaceViewProps } from './gpu/SurfaceView'
 export { matchDomPose } from './gpu/surfaceDom'
 export { ElementSurface, type ElementSurfaceProps } from './gpu/ElementSurface'
 export { SurfaceReveal, type SurfaceRevealProps } from './gpu/SurfaceReveal'

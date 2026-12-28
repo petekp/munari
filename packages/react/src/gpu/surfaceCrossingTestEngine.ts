@@ -1,4 +1,4 @@
-import type { CaptureEngine, DomTextureSource } from '@munari/core'
+import type { CaptureEngine, DomPaintReceipt, DomTextureSource } from '@munari/core'
 import * as realGpuEngine from './gpuEngine'
 import { asGpu } from './gpuTestDoubles'
 import type { RegisteredSurface, SurfaceFrame, ViewportState } from './host'
@@ -41,9 +41,10 @@ export function makeCrossingTestEngine(
     createGpuSurfaceTexture: () => ({
       sampler: asGpu<GPUSampler>({}),
       pageSampler() { return this.sampler },
-      syncUpload(_src: DomTextureSource, gen: number, read: number, readAt: number | null) {
-        texSpy?.onUpload(gen, read, readAt)
+      syncUpload(_src: DomTextureSource, paint: DomPaintReceipt) {
+        texSpy?.onUpload(paint.frame.generation, paint.read, paint.readAt)
       },
+      uploadedPaint: () => null,
       uploaded: () => texSpy?.uploaded() ?? true,
       uploadedGeneration: () => texSpy?.uploadedGen() ?? 1,
       uploadedRead: () => texSpy?.uploadedRead() ?? 1,

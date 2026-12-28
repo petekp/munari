@@ -5,6 +5,7 @@
 // changes into runtime updates (decisions #27 and #29).
 
 import { useCallback, useMemo, useRef, useState } from 'react'
+import { SurfaceRoot, SurfaceView, useViewRoot, type SurfaceHTMLProps, type ViewSource } from './SurfaceView'
 import { useRevealMember } from './surfaceRevealContext'
 import { renderSurfacePortal } from './surfacePortal'
 import { holdCopiedNames } from '../primitives/copiedNameHold'
@@ -71,9 +72,16 @@ function pageNodes(copy: SurfaceCopyBinding | undefined, exclusive: boolean, pag
   return { placeEl: copy.element, holdEl: exclusive ? copy.element : null, chromeEl: copy.element }
 }
 
-export function Surface<TUniforms = Record<string, never>>(props: SurfaceProps<TUniforms>) {
+function BasicSurface<TUniforms = Record<string, never>>(props: SurfaceProps<TUniforms>) {
   return useSurfaceView(props)
 }
+
+function SurfaceHTML<TUniforms = Record<string, never>>(props: SurfaceHTMLProps<TUniforms>) {
+  const { canvasId, inScene, attach, nearby } = useViewRoot()
+  return useSurfaceView({ ...props, canvasId, inScene, pointerRoute: 'relay' }, undefined, attach, nearby)
+}
+
+export const Surface = /* @__PURE__ */ Object.assign(BasicSurface, { Root: SurfaceRoot, HTML: SurfaceHTML, View: SurfaceView })
 
 /** A Surface's whole render: its own content, or with `copy`, an element's kept copy. */
 export function useSurfaceView<TUniforms = Record<string, never>>({
@@ -81,7 +89,7 @@ export function useSurfaceView<TUniforms = Record<string, never>>({
   refreshKey, pointerEvents = 'geometry', pointerRoute = 'auto', placement = 'match-dom', segments = [1, 1], pixelSnap = false,
   bleed, renderOrder: renderOrderProp, shadow: shadowProp, finish, edgeLight: edgeLightProp, material: materialProp, uniforms, materialFactory, onFrame, textureRef, drawInScene = true,
   onPresentationChange, onStatusChange, children,
-}: SurfaceProps<TUniforms>, copy?: SurfaceCopyBinding) {
+}: SurfaceProps<TUniforms>, copy?: SurfaceCopyBinding, attach?: (source: ViewSource) => () => void, viewNearby = false) {
   const host = useSurfaceGpuHost(canvasId)
   const [pageEl, setPageEl] = useState<HTMLDivElement | null>(null)
   usePageSlotDeviceGrid(pageEl)
@@ -106,7 +114,7 @@ export function useSurfaceView<TUniforms = Record<string, never>>({
   const [member, notifyStatus] = useRevealMember(host, placeEl, onStatusChange, drawInScene)
   const observesStatus = Boolean(notifyStatus)
   const { effectiveLive, activeInScene, residencyReason } = useSurfaceResidency(
-    host, inScene, exclusive, placement, placeEl, refresh, liveFallback, observesStatus,
+    host, inScene, exclusive, placement, placeEl, refresh, liveFallback, observesStatus, viewNearby,
   )
   const props: SurfaceRenderProps<TUniforms> = {
     size: effectiveSize, explicitSize: size, exclusive, finish, edgeLight, finishMod, finishUnavailable, uniforms, onFrame,
@@ -169,6 +177,10 @@ export function useSurfaceView<TUniforms = Record<string, never>>({
   }, [surface, host])
 
   useIsoEffect(() => {
+    if (captureRoot && liveRoot) return attach?.({ runtime: surface, host, captureRoot, root: liveRoot })
+  }, [surface, captureRoot, liveRoot, host, attach])
+
+  useIsoEffect(() => {
     if (!copy || !liveRoot || !captureRoot) return
     return copy.start(surface, liveRoot, captureRoot)
   }, [copy, surface, liveRoot, captureRoot])
@@ -219,6 +231,17 @@ export function useSurfaceView<TUniforms = Record<string, never>>({
       setMeasured((cur) => (cur[0] === w && cur[1] === h ? cur : [w, h]))
     })
   }, [liveRoot, pageEl, size])
+
+  // The page slot is pinned while the HTML is in the scene. Its containing
+  // block still follows the page, even when the only draws are views.
+  useIsoEffect(() => {
+    const container = pageEl?.parentElement
+    if (!attach || size || !container) return
+    return observeElementSize(container, width => {
+      if (surface.pageHeld) return
+      setMeasured(current => current[0] === width ? current : [width, current[1]])
+    })
+  }, [surface, attach, pageEl, size])
 
   useIsoEffect(() => {
     const engine = hostInternals.get(host)?.engine

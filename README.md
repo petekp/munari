@@ -158,6 +158,16 @@ export function App() {
 }
 ```
 
+### Show a control in two places on `/gpu`
+
+Place one `Surface.HTML` and one or more `Surface.View` elements inside
+`Surface.Root`. Each view shows a region of the same capture. Both the
+original and the view take input through the same HTML control.
+
+Name a region with `data-munari-anchor="mute"` and show it elsewhere with
+`<Surface.View from="mute" />`. CSS places the view. See the
+[settings example](https://github.com/petekp/munari/blob/main/docs/observing-a-surface.md#show-a-live-control-in-two-places).
+
 ## Give a Surface a finish
 
 `finish` gives a Surface a lit physical material on either entry. It is plain

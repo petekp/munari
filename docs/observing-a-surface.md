@@ -57,6 +57,66 @@ To update something from a Surface's final pose, such as its shadow, call
 be several times a frame, so do not advance physics in it.
 [Postcard](../apps/lab/src/scenes/postcard/PostcardMesh.tsx) is an example.
 
+## Show a live control in two places
+
+A `Surface.View` can put a control from a settings page in a toolbar. The button
+below has one click handler, one focus target and one capture. Both places
+change when you press either one.
+
+```tsx
+import { useState } from 'react'
+import { Surface, SurfaceCanvas } from '@petepetrash/munari/gpu'
+import '@petepetrash/munari/style.css'
+
+export function Sound() {
+  const [muted, setMuted] = useState(false)
+  return (
+    <SurfaceCanvas>
+      <Surface.Root>
+        <Surface.HTML>
+          <section>
+            <h2>Sound</h2>
+            <button data-munari-anchor="mute" type="button" onClick={() => setMuted(!muted)}>
+              {muted ? 'Unmute' : 'Mute'}
+            </button>
+          </section>
+        </Surface.HTML>
+        <aside>
+          <Surface.View from="mute" style={{ width: 96, height: 44 }} />
+        </aside>
+      </Surface.Root>
+    </SurfaceCanvas>
+  )
+}
+```
+
+Omit `from` to show the whole surface. Add `through` to show the rectangle
+spanning two named elements. CSS places each view. It fits the whole region
+by default. Use `fit="cover"` for a centered crop or `pointerEvents="none"`
+for a preview that ignores input. Keep one `Surface.HTML` per root.
+
+The original HTML stays usable if the scene cannot draw. Views have no children
+or separate tab stops. With `drawInScene={false}` on `Surface.HTML`, only the
+views draw in the scene. When the final view leaves, the page takes over.
+
+### Move a view with CSS or an animation library
+
+On `/gpu`, `Surface.View` renders a layout div in the page. Give it a
+`className`, `style` or a React `ref`. You can also animate a parent with
+Motion or Anime.js. Munari follows the box and keeps pointer input aligned
+with the displayed region. The app controls timing.
+
+- Use translation and positive scale. Keep the view inside the canvas. A view
+  draws the source HTML before its finish or custom shader.
+- Size the div with CSS. Its default aspect ratio follows the source region
+  through `--munari-view-ratio`. Set `border-radius` or `opacity` on the div.
+- A view of a missing anchor draws nothing. The empty div still reserves its
+  place in the layout. `[data-munari-view="ready"]` marks a submitted color draw.
+- Higher `renderOrder` values draw later. Each view defaults to one above its
+  source. One pressed view keeps the drag even over another view.
+- Use the original control for keyboard access. Keep every essential action
+  available on the page in browsers without capture or WebGPU.
+
 ## Reveal a section when its materials are ready
 
 On `/gpu`, `SurfaceReveal` shows a group of controls together once their materials can

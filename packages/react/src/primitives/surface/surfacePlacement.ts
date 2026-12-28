@@ -25,7 +25,7 @@
 // held this way: a page with one keeps sampling every frame, as before.
 
 interface Box { readonly element: Element; readonly left: number; readonly top: number; readonly width: number; readonly height: number }
-interface Watch { readonly elements: readonly (() => Element | null | undefined)[]; readonly changed: () => void; readonly readClip?: () => string; clip?: string; boxes: readonly (Box | null)[] }
+interface Watch { readonly opacity: boolean; readonly elements: readonly (() => Element | null | undefined)[]; readonly changed: () => void; readonly readClip?: () => string; clip?: string; boxes: readonly (Box | null)[] }
 
 /** Unchanged frames before the observer rests. A script animation at 30 fps on a 120 Hz display moves a box every fourth frame. */
 const SETTLE_FRAMES = 4
@@ -106,8 +106,11 @@ function animating(): boolean {
       const effect = animation.effect
       if (!(effect instanceof KeyframeEffect) || !effect.target) continue
       const properties = effect.getKeyframes().flatMap(keyframe => Object.keys(keyframe)).filter(key => !['offset', 'computedOffset', 'easing', 'composite'].includes(key))
-      if (properties.every(property => PAINT_ONLY.has(property))) continue
       const target = effect.target
+      if (properties.every(property => PAINT_ONLY.has(property))) {
+        if (properties.includes('opacity') && [...watches].some(w => w.opacity && w.boxes.some(box => box && target.contains(box.element)))) return true
+        continue
+      }
       if (elements.some(element => target.contains(element))) return true
     }
   }
@@ -221,8 +224,8 @@ function rest() {
   disarm = () => { for (const dispose of disposers) dispose() }
 }
 
-export function watchSurfacePlacement(elements: Watch['elements'], changed: () => void, readClip?: () => string): () => void {
-  const watch: Watch = { elements, changed, readClip, boxes: [] }
+export function watchSurfacePlacement(elements: Watch['elements'], changed: () => void, readClip?: () => string, opacity = false): () => void {
+  const watch: Watch = { elements, changed, readClip, opacity, boxes: [] }
   watches.add(watch)
   wake(false)
   return () => {

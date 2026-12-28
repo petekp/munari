@@ -1,8 +1,7 @@
 # munari decisions
 
-Current rules, by area. A measured rule keeps the number that justifies it.
-
-Code cites a rule as `decisions.md #N`, and this index names its file. A new decision takes the next free number, #152, and a row here. Numbers are never reused.
+Code cites `decisions.md #N`. Each decision takes the next free number, #153, and a row below.
+Never reuse a number. Keep measured limits with their evidence.
 
 | Area | File |
 |---|---|
@@ -180,7 +179,7 @@ Code cites a rule as `decisions.md #N`, and this index names its file. A new dec
 | <a id="133"></a>[#133](decisions/press.md#133) | A press on Surface content holds the content in place until its click |
 | <a id="134"></a>[#134](decisions/pipelines.md#134) | A texture released on a SurfaceCanvas is freed once the canvas cannot draw it |
 | <a id="135"></a>[#135](decisions/environment.md#135) | One claim decides a scene's environment, and a bake never draws a pipeline it has not built |
-| <a id="136"></a>[#136](decisions/anchors.md#136) | A paint measures its anchors when it reads the DOM; a consumer reads them with that paint's size |
+| <a id="136"></a>[#136](decisions/anchors.md#136) | Read anchors with the paint that measured them |
 | <a id="137"></a>[#137](decisions/surface-mesh.md#137) | A manifest's vertex attributes bind by location, and a draw waits for each one it reads |
 | <a id="138"></a>[#138](decisions/press.md#138) | A relayed press on a disabled control reaches what a real press reaches |
 | <a id="139"></a>[#139](decisions/press.md#139) | A relayed press moves focus when and where a real press does |
@@ -196,3 +195,4 @@ Code cites a rule as `decisions.md #N`, and this index names its file. A new dec
 | <a id="149"></a>[#149](decisions/surface-mesh.md#149) | A bent card at rest draws its small cells joined |
 | <a id="150"></a>[#150](decisions/gpu.md#150) | On `/gpu`, depth decides inside a Surface, draw order between them |
 | <a id="151"></a>[#151](decisions/canvas-frames.md#151) | On `/gpu`, the camera stands over the window |
+| <a id="152"></a>[#152](decisions/anchors.md#152) | A view draws and hits one paint |

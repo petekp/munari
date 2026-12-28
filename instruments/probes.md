@@ -118,5 +118,6 @@ list the ones CI runs. Several runners share the
 - [surface-overlap-cost](surface-overlap-cost/run.mjs): What it costs a three.js Surface to ask which overlapping Surface takes the pointer. `probe:surface-overlap-cost`
 - [surface-parts](surface-textures/README.md): A Surface recovers from duplicate parts. `probe:surface-parts`
 - [surface-textures](surface-textures/README.md): Regressions in capture growth, color and detail. `probe:surface-textures`
+- [surface-view](surface-view/run.mjs) checks live crops, input, page fallback and the frame cost of additional views. `probe:surface-view`
 - [texture-uploads](texture-uploads/run.mjs): The GPU uploads each changed image costs, and the pixels shown after. `probe:texture-uploads`
 - [webgpu-integration](webgpu-integration/README.md): Native command observation and renderer cleanup. A diagnostic, not a gate.

@@ -38,6 +38,7 @@ export {
   type SurfaceAnchorReading,
   type SurfaceAnchorSet,
 } from './mapping/surfaceAnchors'
+export { surfaceViewRegion, fitSurfaceView } from './mapping/surfaceView'
 export { sampleUvPosition, type UvSample } from './mapping/uvSampling'
 export { type Vec3Like, type Vec3Readonly } from './math/vec3'
 

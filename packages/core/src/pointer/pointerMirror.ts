@@ -9,7 +9,7 @@
 // relayed events against those mirrors.
 
 import { startsPress } from './lostPress'
-import { noteEnd, noteMove, notePress } from './pressCount'
+import { noteEnd, noteMove, notePress, takePressCount } from './pressCount'
 import { forgetScrolls, isScrollingAt, noteScroll, noteScrollEnd } from './runningScroll'
 import { forgetTaps, noteLaterPress, sendTap, stopAnsweredClick } from './tapClick'
 import { prepareMouseControl } from './selectPicker'
@@ -58,6 +58,24 @@ export interface RelayedPress {
   enabledSelect: boolean
 }
 
+export function pressOn(target: Element, { pointerId, button, pointerType }: ForwardPointerSample): RelayedPress {
+  const realCount = takePressCount(pointerId)
+  const touch = pointerType === 'touch'
+  return {
+    target,
+    pointerId,
+    button,
+    count: realCount ?? 1,
+    place: realCount === null ? null : lastPointerPlace(),
+    touch,
+    awaitsClick: realCount !== null && lastPointerPlace()?.touchedDuringScroll === true,
+    pointerPrevented: false,
+    mousedownPrevented: false,
+    // Read before the handlers: a select enabled during the press stays shut.
+    enabledSelect: target.closest('select:not(:disabled)') !== null,
+  }
+}
+
 export interface PointerMirror {
   hovered: Element | null
   active: RelayedPress | null
@@ -76,6 +94,9 @@ export interface PointerMirror {
  * Passing no sample keeps the historic primary-mouse behavior.
  */
 export interface ForwardPointerSample {
+  /** Physical gesture coordinates stay fixed when the view under a pointer moves. */
+  readonly screenX?: number
+  readonly screenY?: number
   readonly pointerId: number
   readonly pointerType: string
   readonly isPrimary: boolean
@@ -138,6 +159,8 @@ export const mirrorOf = (root: HTMLElement): PointerMirror => {
  */
 export function pointerSampleOf(e: PointerEvent): ForwardPointerSample {
   return {
+    screenX: e.screenX,
+    screenY: e.screenY,
     pointerId: e.pointerId,
     pointerType: e.pointerType,
     isPrimary: e.isPrimary,

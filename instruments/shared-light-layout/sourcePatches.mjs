@@ -31,9 +31,9 @@ export const sourcePatches = [
   patch(DIST + 'gpu/gpuGeometry.js', [
     before(
       'device.queue.copyExternalImageToTexture({ source: source.canvas }, {',
-      note('upload.begin', '{source:source.sourceId,generation,read}'),
+      note('upload.begin', '{source:source.sourceId,generation:paint.frame.generation,read:paint.read}'),
     ),
-    after('rd = read;', note('upload.end', '{source:source.sourceId,generation,read}')),
+    after('uploadedPaint = paint;', note('upload.end', '{source:source.sourceId,generation:paint.frame.generation,read:paint.read}')),
   ]),
   patch(DIST + 'gpu/finishLookup.js', [
     after(

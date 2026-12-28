@@ -6,7 +6,7 @@
 // pins, and a stub answering every query with the same list would pass
 // whatever selector the code drifted to.
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { createRasterizedSource, surfaceAnchorSet, type DomPaintReceipt, type SourceUvRect, type SurfaceAnchorReading } from '@munari/core'
+import { createRasterizedSource, surfaceAnchorSet, fitSurfaceView, surfaceViewRegion, type DomPaintReceipt, type SourceUvRect, type SurfaceAnchorReading } from '@munari/core'
 import { handCranked, installRasterContext } from '../paint/captureEngineHarnesses'
 
 const paint = (
@@ -235,5 +235,33 @@ describe('an anchor set is one paint\'s, whole or not at all', () => {
   it('yields no set from a paint that could not place its boxes or whose content is invalid', () => {
     expect(surfaceAnchorSet(paint(UNMEASURED), [] as const)).toBeNull()
     expect(surfaceAnchorSet(paint(INVALID), [] as const)).toBeNull()
+  })
+})
+
+describe('a view of one paint', () => {
+  const a = { uMin: 0.125, uMax: 0.375, vMin: 0.75, vMax: 1, cssWidth: 50, cssHeight: 25 }
+  const b = { uMin: 0.5, uMax: 0.875, vMin: 0.25, vMax: 0.5, cssWidth: 75, cssHeight: 25 }
+  const receipt = paint(measured({ a, b }))
+
+  it('includes both endpoints in either order, measured in CSS pixels even at double density', () => {
+    const span = { uMin: 0.125, uMax: 0.875, vMin: 0.25, vMax: 1, cssWidth: 150, cssHeight: 75 }
+    expect(surfaceViewRegion(receipt, 'b', 'a')).toEqual(span)
+    expect(surfaceViewRegion(receipt, 'a', 'b')).toEqual(span)
+    expect(surfaceViewRegion(receipt, 'b')).toEqual(b)
+  })
+
+  it('never substitutes the whole surface for a missing, collapsed or unmeasured anchor', () => {
+    expect(surfaceViewRegion(receipt, 'a', 'gone')).toBeNull()
+    expect(surfaceViewRegion(receipt, 'a', 'toString')).toBeNull()
+    expect(surfaceViewRegion(paint(measured({ a, b: { ...b, cssWidth: 0 } })), 'a', 'b')).toBeNull()
+    expect(surfaceViewRegion(paint(UNMEASURED), 'b')).toBeNull()
+    expect(surfaceViewRegion(paint(INVALID))).toEqual({ uMin: 0, uMax: 1, vMin: 0, vMax: 1, cssWidth: 200, cssHeight: 100 })
+  })
+
+  it('omits letterbox space from hits and clips the visible source for cover in each direction', () => {
+    expect(fitSurfaceView(a, 120, 120, 'contain')).toEqual({ width: 120, height: 60, uMin: 0.125, uMax: 0.375, vMin: 0.75, vMax: 1 })
+    expect(fitSurfaceView(a, 120, 120, 'cover')).toEqual({ width: 120, height: 120, uMin: 0.1875, uMax: 0.3125, vMin: 0.75, vMax: 1 })
+    expect(fitSurfaceView(a, 120, 30, 'cover')).toEqual({ width: 120, height: 30, uMin: 0.125, uMax: 0.375, vMin: 0.8125, vMax: 0.9375 })
+    expect(fitSurfaceView(a, 120, 0, 'cover')).toBeNull()
   })
 })

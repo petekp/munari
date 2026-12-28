@@ -8,7 +8,7 @@
 // lifts between two presses still gets a double click.
 //
 // Ownership: trackPointerPlace reports each real press, move and release here.
-// forwardEvents.ts takes the count for a relayed press. It cannot read the
+// pointerMirror.ts takes the count for a relayed press. It cannot read the
 // browser's own count, because `/gpu` gets no real `mousedown` (decisions.md #132).
 
 // Chrome on Linux uses 500 ms and 2 px. macOS and Windows keep their limits, which

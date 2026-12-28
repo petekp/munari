@@ -83,6 +83,12 @@ export const DEMOS = [
     headline: 'A planner you tear a day from',
     instruction: 'Lift the bottom corner of today’s page. Pull through the perforation to tear the day off.',
   },
+  {
+    id: 'quick-settings', title: 'Quick settings',
+    headline: 'One control in two places',
+    instruction: 'Pin a slider, then search for another setting. Pull a result down to open its panel.',
+    phoneLayout: true,
+  },
 ] as const satisfies readonly Demo[]
 
 export type DemoId = (typeof DEMOS)[number]['id']

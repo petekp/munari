@@ -11,6 +11,13 @@
 import { rectIsMeasurable, sampleUvPosition } from '@munari/core'
 
 interface DrawnMesh {
+  readonly viewMapping?: {
+    readonly uMin: number
+    readonly uMax: number
+    readonly vMin: number
+    readonly vMax: number
+    readonly clip: readonly [number, number, number, number]
+  } | null
   readonly positions: ArrayLike<number>
   readonly uvs: ArrayLike<number>
   readonly indices: ArrayLike<number> | null
@@ -21,7 +28,7 @@ interface DrawnMesh {
  * behind the camera. `clipFromMesh` is column-major.
  */
 export function drawnCentreOn(
-  { positions, uvs, indices }: DrawnMesh,
+  { positions, uvs, indices, viewMapping }: DrawnMesh,
   clipFromMesh: ArrayLike<number>,
   canvas: Element,
   root: Element,
@@ -31,8 +38,14 @@ export function drawnCentreOn(
   const view = canvas.getBoundingClientRect()
   if (!rectIsMeasurable(content) || !rectIsMeasurable(view)) return null
   const box = element.getBoundingClientRect()
-  const u = (box.left + box.width / 2 - content.left) / content.width
-  const v = 1 - (box.top + box.height / 2 - content.top) / content.height
+  let u = (box.left + box.width / 2 - content.left) / content.width
+  let v = 1 - (box.top + box.height / 2 - content.top) / content.height
+  if (viewMapping) {
+    const { uMin, uMax, vMin, vMax, clip } = viewMapping
+    u = (u - uMin) / (uMax - uMin)
+    v = (v - vMin) / (vMax - vMin)
+    if (u < clip[0] || v < clip[1] || u > clip[2] || v > clip[3]) return null
+  }
   const at = sampleUvPosition(positions, uvs, indices, u, v)
   if (!at) return null
   const clip = (row: number) =>

@@ -57,6 +57,13 @@ export const DEMO_CONTROLS = {
     { name: 'resolved', sel: '.rn-resolve input[type=checkbox]' },
     { name: 'turn to note', sel: 'button.rn-placeholder' },
   ],
+  'quick-settings': [
+    { name: 'search', sel: '.qs-search input' },
+    { name: 'volume', sel: '.qs-level[data-level="volume"] input' },
+    { name: 'start focus', sel: '.qs-play' },
+    { name: 'wallpaper', sel: '.qs-swatches button' },
+    { name: 'reset', sel: '.qs-footer button' },
+  ],
   'tear-planner': [
     { name: 'task checkbox', sel: 'input.tp-check:not(:disabled)' },
     { name: 'task field', sel: 'input.tp-task' },

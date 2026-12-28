@@ -11,7 +11,7 @@
 // GPU geometry & surface texture wrappers; `webgpu.ts` owns the device & pass loop.
 
 import type { GpuDrawItem, GpuPassReceipt } from './gpuDrawTypes'
-import { ALPHA_DISCARD_FLOOR, uploadNeedsRealloc, type DomTextureSource } from '@munari/core'
+import { ALPHA_DISCARD_FLOOR, uploadNeedsRealloc, type DomPaintReceipt, type DomTextureSource } from '@munari/core'
 import { hexToLinearRgb } from '../lib/linearColor'
 import { resolveRim } from '../primitives/surface/rimLight'
 import {
@@ -206,7 +206,7 @@ fn applyCornerMask(color: vec4f, mask: f32) -> vec4f {
 }
 `
 
-export const DEFAULT_UNLIT_SURFACE_WGSL =
+export const SURFACE_PLANE_WGSL =
   SURFACE_WGSL_COMMON +
   /* wgsl */ `${FRAME_UNIFORMS_WGSL}
 // The twin of samplesCutEdges and surfaceEdgeMask in packages/cli/src/author.ts.
@@ -228,6 +228,9 @@ fn vsMain(@location(0) position: vec3f, @location(1) uv: vec2f) -> VsOut {
   return out;
 }
 
+`
+
+export const DEFAULT_UNLIT_SURFACE_WGSL = SURFACE_PLANE_WGSL + /* wgsl */ `
 // The box's paint, with a padded store's outer ink around it (decisions.md #15, #97).
 fn samplePlane(t: texture_2d<f32>, s: sampler, uv: vec2f, share: vec2f, origin: vec2f) -> vec4f {
   let pad = origin / share;
@@ -283,12 +286,11 @@ export interface GpuSurfaceTexture {
   readonly view: (format: 'rgba8unorm-srgb' | 'rgba8unorm') => GPUTextureView | null
   readonly syncUpload: (
     source: DomTextureSource,
-    generation: number,
-    read: number,
-    readAt: number | null,
+    paint: DomPaintReceipt,
     mips: boolean,
     box?: SurfaceContentBox | null,
   ) => void
+  readonly uploadedPaint: () => DomPaintReceipt | null
   readonly uploaded: () => boolean
   readonly uploadedGeneration: () => number
   readonly uploadedRead: () => number
@@ -320,10 +322,7 @@ export function createGpuSurfaceTexture(renderer: GpuRenderer): GpuSurfaceTextur
   let srgbView: GPUTextureView | null = null
   let rawView: GPUTextureView | null = null
   let alloc: { width: number; height: number; mips: boolean; mipCount: number } | null = null
-  let gen = -1
-  let rd = -1
-  let readAt: number | null = null
-  let anyUpload = false
+  let uploadedPaint: DomPaintReceipt | null = null
   let footprint: readonly [number, number] = [1, 1]
   let uploadedSize: readonly [number, number] = [1, 1]
   let origin: readonly [number, number] = [0, 0]
@@ -365,7 +364,7 @@ export function createGpuSurfaceTexture(renderer: GpuRenderer): GpuSurfaceTextur
       return nearest
     },
     view: (fmt) => (fmt === 'rgba8unorm' ? rawView : srgbView),
-    syncUpload(source, generation, read, shownReadAt, mips, box = null) {
+    syncUpload(source, paint, mips, box = null) {
       const w = source.canvas.width
       const h = source.canvas.height
       if (w <= 0 || h <= 0) return
@@ -381,21 +380,19 @@ export function createGpuSurfaceTexture(renderer: GpuRenderer): GpuSurfaceTextur
       if (mips && alloc && alloc.mipCount > 1) {
         renderer.generateMipmaps(texture, alloc.mipCount)
       }
-      gen = generation
-      rd = read
-      readAt = shownReadAt
+      uploadedPaint = paint
       const placed = source.paintPlacement()
       footprint = placed.footprint
       padded = placed.origin[0] > 0 || placed.origin[1] > 0
       content = box
       origin = [(placed.origin[0] + (box?.x ?? 0) * footprint[0]) / w, (placed.origin[1] + (box?.y ?? 0) * footprint[1]) / h]
       uploadedSize = [w, h]
-      anyUpload = true
     },
-    uploaded: () => anyUpload,
-    uploadedGeneration: () => gen,
-    uploadedRead: () => rd,
-    uploadedReadAt: () => readAt,
+    uploadedPaint: () => uploadedPaint,
+    uploaded: () => uploadedPaint !== null,
+    uploadedGeneration: () => uploadedPaint?.frame.generation ?? -1,
+    uploadedRead: () => uploadedPaint?.read ?? -1,
+    uploadedReadAt: () => uploadedPaint?.readAt ?? null,
     share: (size) => {
       const [width, height] = content ? [content.width, content.height] : size
       return [(width * footprint[0]) / uploadedSize[0], (height * footprint[1]) / uploadedSize[1]]
@@ -409,6 +406,7 @@ export function createGpuSurfaceTexture(renderer: GpuRenderer): GpuSurfaceTextur
       srgbView = null
       rawView = null
       alloc = null
+      uploadedPaint = null
     },
   }
 }

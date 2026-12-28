@@ -29,11 +29,12 @@
 // deform's first write, and `gpuSurfaceHit.ts` reads the result.
 
 import type { Aabb, Mat4 } from './math'
-import type { RegisteredSurface, ViewportState } from './host'
+import type { RegisteredSurface, ViewportState, ViewMapping } from './host'
 import type { GpuGeometry, GpuRenderer } from './gpuGeometry'
 
 /** What a ray needs of one Surface's mesh. */
 export interface HitMesh {
+  readonly viewMapping?: ViewMapping | null
   readonly positions: Float32Array
   readonly uvs: Float32Array
   readonly indices: Uint32Array
@@ -86,6 +87,7 @@ function keep(surface: DrawnSurface, latest: RegisteredSurface): void {
   worldMat.set(latest.worldMat())
   invWorldMat.set(latest.invWorldMat())
   surface.kept = {
+    viewMapping: latest.viewMapping?.(),
     positions: surface.positionsCopy ?? geometry.positions,
     uvs: geometry.uvs, indices: geometry.indices, bounds: geometry.bounds, deformed: latest.deformed(), worldMat, invWorldMat,
   }
@@ -194,7 +196,7 @@ function createPreviousMeshes(): PreviousMeshes {
           continue
         }
         const worldMat = latest.worldMat()
-        surface.held = !sameGeometry || reshaped || kept.worldMat.some((value, index) => value !== worldMat[index])
+        surface.held = !sameGeometry || reshaped || kept.viewMapping !== latest.viewMapping?.() || kept.worldMat.some((value, index) => value !== worldMat[index])
         if (reshaped) continue
         surface.positionsCopy = null
         if (sameGeometry) surface.kept = { ...kept, positions: geometry.positions }

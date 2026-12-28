@@ -344,7 +344,7 @@ export function uploadNewPaint(src: DomTextureSource, tex: GpuSurfaceTexture, re
     refs.lastPaint = src.paintCount()
     refs.extraUploads = src.drawTrailsPaint ? 1 : 0
     refs.retouches = retouches
-    if (paint) tex.syncUpload(src, paint.frame.generation, paint.read, paint.readAt, mips, refs.contentBoxes?.at(paint.read))
+    if (paint) tex.syncUpload(src, paint, mips, refs.contentBoxes?.at(paint.read))
     return true
   }
   // A store re-cut since its paint waits for the paint of the new cut.
@@ -353,7 +353,7 @@ export function uploadNewPaint(src: DomTextureSource, tex: GpuSurfaceTexture, re
   if (refs.extraUploads > 0 || retouched) {
     refs.extraUploads = Math.max(0, refs.extraUploads - 1)
     refs.retouches = retouches
-    if (paint) tex.syncUpload(src, paint.frame.generation, paint.read, paint.readAt, mips, refs.contentBoxes?.at(paint.read))
+    if (paint) tex.syncUpload(src, paint, mips, refs.contentBoxes?.at(paint.read))
   }
   return false
 }
@@ -415,6 +415,7 @@ export function useSurfaceResidency(
   refresh: SurfaceRefreshMode,
   liveFallback: SurfaceLiveFallback,
   observeStatus: boolean,
+  viewNearby = false,
 ) {
   const followsLive = captureEngine().honorsSurfaceLive
   const effectiveLive = refresh === 'live' && followsLive
@@ -433,7 +434,7 @@ export function useSurfaceResidency(
   const rendererRefusal = rendererFallback(rendererStatus)
   const keepsLiveOnPage = refresh === 'live' && liveFallback === 'page' && !followsLive
   const wantInScene = inScene && !rendererRefusal && !keepsLiveOnPage
-  const enabled = wantInScene && exclusive && placement === 'match-dom'
+  const enabled = wantInScene && exclusive && placement === 'match-dom' && !viewNearby
   const [near, setNear] = useState<boolean | null>(enabled ? null : true)
   useIsoLayoutEffect(() => {
     if (!enabled) {

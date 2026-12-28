@@ -26,6 +26,8 @@ export function pointerInit(
   return {
     clientX: x,
     clientY: y,
+    screenX: sample.screenX,
+    screenY: sample.screenY,
     bubbles: true,
     cancelable: true,
     pointerId: sample.pointerId,

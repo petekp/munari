@@ -67,7 +67,23 @@ export interface SurfaceFrame {
   usesKeyLight: boolean
 }
 
+export interface ViewMapping {
+  readonly clip: readonly [number, number, number, number]
+  readonly uMin: number
+  readonly uMax: number
+  readonly vMin: number
+  readonly vMax: number
+  readonly size: readonly [number, number]
+  readonly radii: [number, number, number, number]
+  /** From local mesh uv to the retained element, also for a drag beyond the mesh. */
+  readonly sourcePoint: (u: number, v: number) => { u: number; v: number } | null
+}
+
 export interface RegisteredSurface {
+  /** The crop that drew the last frame. Absent on a Surface that draws its own content. */
+  readonly viewMapping?: () => ViewMapping | null
+  /** Stable for the life of the same visible destination and named range, even between paints. */
+  readonly viewOwner?: () => object | null
   readonly id: string
   readonly pointerEvents: () => 'geometry' | 'content' | 'none'
   readonly pointerRoute: () => 'relay' | 'auto'

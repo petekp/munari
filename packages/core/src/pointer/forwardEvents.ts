@@ -19,6 +19,7 @@ import {
   clearSeededActive,
   lastPointerPlace,
   mirrorOf,
+  pressOn,
   refCounted,
 } from './pointerMirror'
 import { paintStackAt } from './paintStack'
@@ -34,7 +35,6 @@ import {
   notePointerAt,
 } from './surfaceDrag'
 import { focusableFrom, holdFocusAgainstRealMousedown } from './pressDefaults'
-import { takePressCount } from './pressCount'
 import { relayClick, relayMousedown, relayTap } from './pressMouse'
 import { loadPressText, tellPressText } from './pressText'
 import { placePickersBy, releasePickerKey, standForPickerKey, type DrawnCentreOf } from './selectPicker'
@@ -275,17 +275,20 @@ function forwardRelease(
   target: Element,
   init: PointerEventInit & MouseEventInit,
   pointer: ForwardPointerSample,
+  captured: boolean,
 ): boolean {
   const press = mirror.active
   if (press) modality = 'pointer'
   if (press?.place) press.place = lastPointerPlace() ?? press.place
   endSurfaceDrag(pointer.pointerId)
-  relay(target, new PointerEvent('pointerup', init))
+  // A drag holds the release target. A click still depends on the hit under the pointer.
+  const recipient = captured && press ? press.target : target
+  relay(recipient, new PointerEvent('pointerup', init))
   const clicksNow = press?.button === 0 && pointer.button === 0 && !press.awaitsClick
   const clickTarget = clicksNow
     ? chainOf(root, target).find((element) => element.contains(press.target))
     : undefined
-  relayMouseRelease(root, press, target, init, clickTarget !== undefined)
+  relayMouseRelease(root, press, recipient, init, clickTarget !== undefined)
   if (press && clickTarget) relayClick(press, clickTarget, init)
   clearActive(root, mirror)
   // Departures deferred during the drag unwind now — the order a real
@@ -316,24 +319,6 @@ function keepRealTap(root: HTMLElement, press: RelayedPress | null, pointer: For
       relayTap(root, press, target, pointerInit(pointer, x, y), deepestElementAt)
     },
   })
-}
-
-function pressOn(target: Element, { pointerId, button, pointerType }: ForwardPointerSample): RelayedPress {
-  const realCount = takePressCount(pointerId)
-  const touch = pointerType === 'touch'
-  return {
-    target,
-    pointerId,
-    button,
-    count: realCount ?? 1,
-    place: realCount === null ? null : lastPointerPlace(),
-    touch,
-    awaitsClick: realCount !== null && lastPointerPlace()?.touchedDuringScroll === true,
-    pointerPrevented: false,
-    mousedownPrevented: false,
-    // Read before the handlers: a select enabled during the press stays shut.
-    enabledSelect: target.closest('select:not(:disabled)') !== null,
-  }
 }
 
 /** The down of a press: its events, and the focus and caret its `mousedown` moves. */
@@ -388,6 +373,11 @@ function pointIn(root: HTMLElement, u: number, v: number) {
   return { x: rect.left + u * rect.width, y: rect.top + (1 - v) * rect.height }
 }
 
+function deliveryTarget(root: HTMLElement, x: number, y: number, kind: string, delivery?: 'held' | 'outside') {
+  if (delivery === 'outside' || (delivery === 'held' && kind === 'move')) return null
+  return deepestElementAt(root, x, y)
+}
+
 /**
  * Forward a pointer interaction to the DOM subtree rooted at `root`.
  * (u, v) are texture coordinates: u ∈ [0,1] left→right, v ∈ [0,1] bottom→top
@@ -399,6 +389,8 @@ export function forwardPointer(
   v: number,
   kind: 'down' | 'up' | 'move' | 'cancel',
   sample?: ForwardPointerSample,
+  /** A held press gets the release. Outside its view there is no click target, even over other content of the same source. */
+  delivery?: 'held' | 'outside',
 ): ForwardResult | null {
   const pointer = sample ?? {
     ...DEFAULT_POINTER_SAMPLE,
@@ -428,7 +420,7 @@ export function forwardPointer(
   )
     return null
   const { x, y } = pointIn(root, u, v)
-  const target = deepestElementAt(root, x, y)
+  const target = deliveryTarget(root, x, y, kind, delivery)
   const mirror = mirrorOf(root)
   // One pointer presses the content at a time, and it hears no other until then.
   if (mirror.active && mirror.active.pointerId !== pointer.pointerId) return null
@@ -474,7 +466,7 @@ export function forwardPointer(
     forwardDown(root, mirror.active, init)
   } else {
     const press = mirror.active
-    focused = forwardRelease(root, mirror, target, init, pointer)
+    focused = forwardRelease(root, mirror, target, init, pointer, delivery === 'held')
     keepRealTap(root, press, pointer, u, v)
   }
 

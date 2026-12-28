@@ -35,3 +35,30 @@ The native pointer route poses the parked host with the mesh's `matrix3d`. So a 
 Measuring costs one subtree query per paint, plus one rect read per anchor. Content with no anchors skips the rest.
 
 The resize and anchor-tilt cases of `probe:api-regressions` check this, with the faults `mixed-paints`, `tilt-clears-set` and `invalid-held`, and so does `surfaceAnchorScope.test.ts`. `probe:anchor-measure-cost` times it by hand.
+
+<a id="152"></a>
+
+## #152 — A view draws and hits a region of one uploaded paint
+
+On `/gpu`, one `Surface.HTML` supplies its `Surface.Root` with a retained
+tree. Each `Surface.View` places that tree, a named box, or the rectangle
+spanning two named boxes in a CSS layout slot. The view samples the
+source's texture directly. A second tree would duplicate focus, pointer
+capture, and any state the control keeps outside React.
+
+The uploaded receipt supplies both the anchors and their painted size (#136).
+The view fits that region into its box and keeps the inverse with the draw.
+A click first meets the view's clip and rounded outline. The inverse then
+places it on the original content. After reflow, a named control takes the
+same relative point within its current box. When the pointer leaves the
+view during a drag, the pressed element keeps hearing it (#132).
+Removing the view or changing its named region ends the press.
+
+The original Surface owns the handoff. A missing secondary view cannot
+hold the page. With `drawInScene={false}`, the views participate as
+samplers (#95). A hidden view or a box outside the visible canvas earns no
+presentation. The page stays available if no view can present the source.
+
+Quick settings uses a view of each matching row and can pin a second view
+of the widget inside it. `probe:surface-view` checks pixels and input at
+different scales, including the return to the page.
