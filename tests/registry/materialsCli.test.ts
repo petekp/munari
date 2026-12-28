@@ -52,6 +52,7 @@ describe('munari CLI & Materials registry', { timeout: 15_000 }, () => {
     expect(existsSync(join(dir, 'src/shaders/foil.material.ts'))).toBe(true)
     expect(existsSync(join(dir, 'src/shaders/foil.material.gen.ts'))).toBe(true)
     expect(existsSync(join(dir, 'src/recipe/finishes/finishes.ts'))).toBe(true)
+    expect(existsSync(join(dir, 'src/recipe/finishes/inks.ts'))).toBe(true)
 
     const genSource = readFileSync(join(dir, 'src/shaders/foil.material.gen.ts'), 'utf8')
     expect(genSource).toContain("from '@petepetrash/munari/gpu'")

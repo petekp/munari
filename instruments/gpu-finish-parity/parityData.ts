@@ -2,7 +2,8 @@
 // Three.js vs `@petepetrash/munari/gpu` side-by-side finish parity probe.
 
 import type { SurfaceFinish } from '@petepetrash/munari'
-import { finishes, inks, type FinishPreset } from '../../registry/finishes/finishes'
+import { finishes, type FinishPreset } from '../../registry/finishes/finishes'
+import { inks } from '../../registry/finishes/inks'
 
 export type ParityRigKind = 'softbox' | 'point'
 

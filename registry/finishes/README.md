@@ -1,7 +1,7 @@
 # Finishes
 
 Tuned values for the `finish` prop, with a text color for each. Run
-`npx munari add finishes`, or copy `finishes.ts`. It works with both entries.
+`npx munari add finishes`, or copy `finishes.ts` and `inks.ts`. They work with both entries.
 
 ```tsx
 import { lacquerCrimson } from './finishes'
@@ -27,9 +27,9 @@ scene prepares. In the canvas they are clear, because the material draws the bod
 }
 ```
 
-Your CSS sets the text color. `inks[name].ink` is the near-black or near-white with more
-contrast on the body color. `inks[name].quietInk` is softer, for labels, and keeps 7:1
-contrast wherever `ink` reaches it.
+Your CSS sets the text color, and `inks.ts` has two for each preset. `inks[name].ink` is
+the near-black or near-white with more contrast on the body color. `inks[name].quietInk`
+is softer, for labels, and keeps 7:1 contrast wherever `ink` reaches it.
 
 ## Glass
 

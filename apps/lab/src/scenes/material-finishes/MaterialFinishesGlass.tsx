@@ -27,7 +27,8 @@ import {
   type SurfaceFinish,
   type SurfacePresentation,
 } from '@petepetrash/munari/gpu'
-import { finishes, inks, type FinishPreset } from './recipe/finishes'
+import { finishes, type FinishPreset } from './recipe/finishes'
+import { inks } from './recipe/inks'
 import { MaterialFinishesLightHandle } from './MaterialFinishesLightHandle'
 import { lightingOf, startStudio } from './materialFinishesTuning'
 import { useReadyAfterFonts } from '../../components/siteOpening'

@@ -361,7 +361,8 @@ export function writeStrictGpuDtsApp(dir) {
   useCaptureSupport,
   type MaterialManifest,
 } from '@petepetrash/munari/gpu'
-import { finishes, inks } from './munari/finishes/finishes'
+import { finishes } from './munari/finishes/finishes'
+import { inks } from './munari/finishes/inks'
 import { composeBehaviors, createLiftBehavior } from './munari/behaviors/compose'
 import { foilManifest, type FoilUniforms } from './materials/foil.material.gen'
 import { lacquerLtcManifest } from './materials/lacquerLtc.material.gen'

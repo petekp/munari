@@ -10,7 +10,8 @@ import {
   type SurfaceLight,
   type SurfaceFrameContext,
 } from '@petepetrash/munari/gpu'
-import { finishes, inks, type FinishPreset } from '../../registry/finishes/finishes'
+import { finishes, type FinishPreset } from '../../registry/finishes/finishes'
+import { inks } from '../../registry/finishes/inks'
 
 export type Mode = 'native' | 'unlit' | 'opaque' | 'glass' | 'fault'
 export interface Session {
