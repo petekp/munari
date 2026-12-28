@@ -21,12 +21,12 @@ export interface FinishFamily {
 
 export const FINISH_FAMILIES: readonly FinishFamily[] = [
   {
-    id: 'thin-film-foil',
-    label: 'Thin-film foil',
+    id: 'foil',
+    label: 'Foil',
     presets: [
       { id: 'foil-holographic', intent: 'Silver foil under a film that thins in fine bands, so each card carries a rainbow that shifts as the light moves.' },
       { id: 'foil-oil-slick', intent: 'Dark gunmetal under a thick film in broad swirls of violet, teal and gold.' },
-      { id: 'foil-crumpled', intent: 'Iridescent wrapper foil crumpled into flat facets, each catching the light and the film at its own angle.' },
+      { id: 'foil-crumpled', intent: 'Bare aluminum foil crumpled into flat facets, each catching the light at its own angle.' },
     ],
   },
   {
@@ -53,7 +53,7 @@ export const FINISH_FAMILIES: readonly FinishFamily[] = [
     presets: [
       { id: 'wax-candle', intent: 'Ivory paraffin whose light leaks out pale and warm through the thin rounded edge.' },
       { id: 'wax-beeswax', intent: 'A rolled beeswax sheet embossed with honeycomb cells, glowing golden where it thins over the edge.' },
-      { id: 'wax-silicone', intent: 'Glossy translucent coral silicone, like a phone case, glowing pink through a wide edge.' },
+      { id: 'wax-silicone', intent: 'Satin translucent coral silicone, like a phone case, glowing pink through a wide edge.' },
     ],
   },
 ]

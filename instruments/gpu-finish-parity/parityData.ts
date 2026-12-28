@@ -32,7 +32,7 @@ export const PARITY_PRESETS: readonly FinishPreset[] = [...OPAQUE_PRESETS, ...GL
 /** Finishes whose crackle, film and scattering read the card's direction, drawn only to compare poses. */
 export const POSE_PRESETS: readonly FinishPreset[] = [
   'ceramic-celadon',
-  'foil-crumpled',
+  'foil-holographic',
   'wax-silicone',
 ]
 

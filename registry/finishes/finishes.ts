@@ -69,8 +69,9 @@ export type FinishPreset =
   | 'glass-crystal'
 
 // Crimson car paint. open_pbr_carpaint: coat 1 at roughness 0.02 over a
-// base whose IOR equals the coat's. Orange peel by eye. The gradient fill
-// shows the top-to-bottom falloff of a glossy panel.
+// base whose IOR equals the coat's. No orange peel, which gave the softbox's
+// image a ragged edge on a flat card. The gradient fill shows the
+// top-to-bottom falloff of a glossy panel.
 export const lacquerCrimson: Readonly<SurfaceFinish> = {
   color: '#8c1022',
   roughness: 0.3,
@@ -78,7 +79,6 @@ export const lacquerCrimson: Readonly<SurfaceFinish> = {
   specularIntensity: 0,
   coat: { amount: 1, roughness: 0.02 },
   edge: { width: 6, rimColor: null },
-  detail: { kind: 'orange-peel', scale: 18, depth: 0.004 },
   environment: 'gradient',
   pageLook: {
     image: 'linear-gradient(180deg, rgb(255 255 255 / 0.22), rgb(255 255 255 / 0.05) 20%, rgb(0 0 0 / 0) 45%, rgb(0 0 0 / 0.18))',
@@ -111,7 +111,7 @@ export const aluminumBlue: Readonly<SurfaceFinish> = {
   ior: 1.5,
   anisotropy: { amount: 0.65, rotation: Math.PI / 2 },
   edge: { width: 3, rimColor: null },
-  detail: { kind: 'brushed', scale: 1.2, depth: 0.06 },
+  detail: { kind: 'brushed', scale: 0.6, depth: 0.035 },
   pageLook: {
     image: 'repeating-linear-gradient(180deg, rgb(255 255 255 / 0.05) 0 1px, rgb(0 0 0 / 0.04) 1px 2px), linear-gradient(90deg, rgb(0 0 0 / 0.12), rgb(255 255 255 / 0.28) 50%, rgb(0 0 0 / 0.12))',
     shadow: 'inset 0 1px 0 rgb(255 255 255 / 0.4), inset 0 -3px 4px -2px rgb(0 0 0 / 0.3)',
@@ -147,14 +147,14 @@ export const velvetMidnight: Readonly<SurfaceFinish> = {
 // base reflects nothing. The glaze runs thin and pale over the rounded
 // edge, with a sparse, faint crackle.
 export const ceramicCeladon: Readonly<SurfaceFinish> = {
-  color: '#8db59a',
+  color: '#a5bba6',
   roughness: 0.5,
   ior: 1.52,
   specularIntensity: 0,
   coat: { amount: 1, roughness: 0.02 },
   edge: { width: 12, rimColor: '#e6eee2' },
-  detail: { kind: 'glaze', scale: 120, depth: 0.035 },
-  crackle: { amount: 0.2, scale: 90 },
+  detail: { kind: 'glaze', scale: 90, depth: 0.007 },
+  crackle: { amount: 0.05, scale: 44 },
   environment: 'gradient',
   pageLook: {
     image: 'linear-gradient(180deg, rgb(255 255 255 / 0.24), rgb(255 255 255 / 0.06) 20%, rgb(0 0 0 / 0) 45%, rgb(0 0 0 / 0.12))',
@@ -163,16 +163,15 @@ export const ceramicCeladon: Readonly<SurfaceFinish> = {
 }
 
 // A foil is a metal sheet under a thin film (Belcour and Barla 2017),
-// applied to the metal's reflectance for every light. The silver bodies
-// are aluminum's F0 from physicallybased.info, 0.916/0.923/0.924 linear,
-// written as sRGB. Film IOR 1.3 to 1.45 brackets KHR_materials_iridescence's
-// 1.3 default and a polymer film; thickness and pattern by eye.
+// applied to the metal's reflectance for every light. Film IOR 1.4 to 1.45
+// is a polymer film; thickness and pattern by eye. On a body as pale as bare
+// aluminum the film's colors washed out to pastel, so this one is darker.
 export const foilHolographic: Readonly<SurfaceFinish> = {
-  color: '#f5f6f6',
-  roughness: 0.18,
+  color: '#d4d6da',
+  roughness: 0.3,
   metalness: 1,
   ior: 1.5,
-  film: { amount: 1, ior: 1.45, thickness: 700, variation: 0.6, scale: 70 },
+  film: { amount: 1, ior: 1.45, thickness: 780, variation: 0.65, scale: 70 },
   edge: { width: 3, rimColor: null },
   pageLook: {
     image: 'linear-gradient(115deg, rgb(255 120 200 / 0.22), rgb(120 220 255 / 0.22) 35%, rgb(180 255 150 / 0.2) 60%, rgb(255 220 120 / 0.22) 85%)',
@@ -193,16 +192,18 @@ export const foilOilSlick: Readonly<SurfaceFinish> = {
   },
 }
 
+// Kitchen foil is bare aluminum: its F0 from physicallybased.info,
+// 0.916/0.923/0.924 linear, written as sRGB. A film painted each facet a
+// pastel, which read as wrapping paper.
 export const foilCrumpled: Readonly<SurfaceFinish> = {
   color: '#f5f6f6',
   roughness: 0.16,
   metalness: 1,
   ior: 1.5,
-  film: { amount: 1, ior: 1.35, thickness: 550, variation: 0.45, scale: 140 },
   edge: { width: 2, rimColor: null },
   detail: { kind: 'crumple', scale: 20, depth: 0.07 },
   pageLook: {
-    image: 'conic-gradient(from 30deg at 40% 45%, rgb(255 255 255 / 0.22), rgb(0 0 0 / 0.1), rgb(255 255 255 / 0.16), rgb(0 0 0 / 0.08), rgb(255 255 255 / 0.22)), linear-gradient(115deg, rgb(255 150 200 / 0.16), rgb(130 220 255 / 0.16) 50%, rgb(255 230 130 / 0.16))',
+    image: 'conic-gradient(from 30deg at 40% 45%, rgb(255 255 255 / 0.22), rgb(0 0 0 / 0.1), rgb(255 255 255 / 0.16), rgb(0 0 0 / 0.08), rgb(255 255 255 / 0.22))',
     shadow: 'inset 0 1px 0 rgb(255 255 255 / 0.5)',
   },
 }
@@ -216,7 +217,7 @@ export const paperOffice: Readonly<SurfaceFinish> = {
   ior: 1.5,
   specularIntensity: 0.35,
   edge: { width: 1, rimColor: null },
-  detail: { kind: 'fiber', scale: 3.5, depth: 0.045 },
+  detail: { kind: 'fiber', scale: 3, depth: 0.014 },
   pageLook: {
     image: 'linear-gradient(180deg, rgb(255 255 255 / 0.06), rgb(0 0 0 / 0.04))',
     shadow: 'inset 0 0 0 1px rgb(0 0 0 / 0.06)',
@@ -309,12 +310,12 @@ export const waxCandle: Readonly<SurfaceFinish> = {
 
 export const waxBeeswax: Readonly<SurfaceFinish> = {
   color: '#d99a3a',
-  roughness: 0.6,
+  roughness: 0.4,
   ior: 1.44,
   specularIntensity: 0.45,
   scatter: { amount: 0.5 },
   edge: { width: 18, rimColor: '#ecbd6a' },
-  detail: { kind: 'honeycomb', scale: 10, depth: 0.18 },
+  detail: { kind: 'honeycomb', scale: 16, depth: 0.3 },
   pageLook: {
     image: 'linear-gradient(180deg, rgb(255 255 255 / 0.12), rgb(0 0 0 / 0.08))',
     shadow: 'inset 0 0 18px rgb(236 189 106 / 0.7)',
@@ -323,10 +324,10 @@ export const waxBeeswax: Readonly<SurfaceFinish> = {
 
 export const waxSilicone: Readonly<SurfaceFinish> = {
   color: '#e2584f',
-  roughness: 0.22,
+  roughness: 0.42,
   ior: 1.41,
   specularIntensity: 1,
-  scatter: { amount: 0.8 },
+  scatter: { amount: 0.6 },
   edge: { width: 32, rimColor: '#ffb3a3' },
   pageLook: {
     image: 'linear-gradient(180deg, rgb(255 255 255 / 0.3), rgb(255 255 255 / 0.06) 25%, rgb(0 0 0 / 0) 50%, rgb(0 0 0 / 0.08))',
@@ -434,8 +435,8 @@ export const inks: Readonly<Record<FinishPreset, { readonly ink: string; readonl
   'polymer-charcoal': { ink: '#f5f2ee', quietInk: '#d3d1cf' },
   'aluminum-blue': { ink: '#15181c', quietInk: '#15181c' },
   'velvet-midnight': { ink: '#f5f2ee', quietInk: '#a9a9b1' },
-  'ceramic-celadon': { ink: '#15181c', quietInk: '#1c2124' },
-  'foil-holographic': { ink: '#15181c', quietInk: '#4f5255' },
+  'ceramic-celadon': { ink: '#15181c', quietInk: '#23282a' },
+  'foil-holographic': { ink: '#15181c', quietInk: '#3b3e42' },
   'foil-oil-slick': { ink: '#f5f2ee', quietInk: '#ebe8e5' },
   'foil-crumpled': { ink: '#15181c', quietInk: '#4f5255' },
   'paper-office': { ink: '#15181c', quietInk: '#505254' },
