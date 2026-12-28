@@ -54,6 +54,8 @@
   outline: 1px solid var(--bench-lo);
   border-radius: 10px;
   overflow: hidden;
+  /* A finger here moves the lens. */
+  touch-action: none;
 }
 
 .fisheye-head {
@@ -75,6 +77,14 @@
   padding: 5px 8px;
   width: 150px;
   outline-offset: 1px;
+}
+
+/* Safari zooms the page into a field whose type is under 16px. */
+@media (pointer: coarse) {
+  .fisheye-filter {
+    padding-block: 3px;
+    font-size: 16px;
+  }
 }
 
 .fisheye-filter::placeholder {
@@ -112,8 +122,9 @@
   background: #fff;
 }
 
-.fisheye-row:active,
-.fisheye-row[data-active] {
+/* A finger that carries the lens has left the row it pressed. */
+:where(.fisheye-panel:not([data-carrying])) .fisheye-row:active,
+:where(.fisheye-panel:not([data-carrying])) .fisheye-row[data-active] {
   background: var(--bench);
 }
 
@@ -183,6 +194,19 @@
   font: 700 9px/1 var(--body);
   opacity: 0.35;
   cursor: pointer;
+}
+
+/* As tall as its row, which is 44px under the lens. */
+@media (pointer: coarse) {
+  .fisheye-act {
+    position: relative;
+  }
+
+  .fisheye-act::before {
+    content: '';
+    position: absolute;
+    inset: -4px;
+  }
 }
 
 .fisheye-act:hover,

@@ -5,6 +5,11 @@
 // vertical scale). Vertices deform in 2D (`z = 0`) so displaced pixels match
 // WebGPU raycasting 1:1 with fake normal lighting in `fisheyeLens.material.gen.ts`.
 //
+// A mouse opens the lens before it presses. A finger arrives with its press, and
+// a lens that opened then would slide another row under it before it lifted. So
+// the lens follows a finger once it travels, and a tap brings the lens on release.
+// It stays open after that, because the rows are too small to read without it.
+//
 // Ownership: `@petepetrash/munari/gpu` (`SurfaceCanvas` + `Surface`) owns capture,
 // vertex raycasting, and demand scheduling; this file owns drive state & queue DOM.
 
@@ -12,7 +17,9 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import {
   Surface,
   SurfaceCanvas,
+  followPress,
   requestGpuFrame,
+  type FollowedPress,
   type SurfaceFrameContext,
   type SurfacePresentation,
 } from '@petepetrash/munari/gpu'
@@ -27,6 +34,7 @@ import {
 } from './fisheyeLaw'
 import { fisheyeLensManifest } from '../gpu-studio/materials/fisheyeLens.material.gen'
 import { lensAttributes, type LensAttributes } from './fisheyeLensAttributes'
+import { FINGER_TRAVEL_PX } from '../../lib/fingerTravel'
 import './fisheye.css'
 
 const CANVAS_ID = 'munari-fisheye'
@@ -126,6 +134,7 @@ function Queue({
   query,
   done,
   selected,
+  carrying,
   onQuery,
   onRow,
   onDone,
@@ -133,12 +142,13 @@ function Queue({
   query: string
   done: ReadonlySet<number>
   selected: number | null
+  carrying: boolean
   onQuery: (value: string) => void
   onRow: (row: number, instance: string) => void
   onDone: (row: number, instance: string) => void
 }) {
   return (
-    <div className="fisheye-panel" style={{ width: PANEL_W, height: PANEL_H }}>
+    <div className="fisheye-panel" data-carrying={carrying || undefined} style={{ width: PANEL_W, height: PANEL_H }}>
       <div className="fisheye-head" style={{ height: HEADER_H }}>
         <input
           className="fisheye-filter"
@@ -189,6 +199,7 @@ export function FisheyeApp() {
   const [query, setQuery] = useState('')
   const [done, setDone] = useState<ReadonlySet<number>>(new Set())
   const [selected, setSelected] = useState<number | null>(null)
+  const [carrying, setCarrying] = useState(false)
   const holderRef = useRef<HTMLDivElement>(null)
   const drive = useRef<FisheyeDrive>({
     focus: PANEL_H / 2,
@@ -202,8 +213,8 @@ export function FisheyeApp() {
   const lensRef = useRef<LensAttributes | null>(null)
 
   useEffect(() => {
-    const move = (e: PointerEvent) => {
-      if (!e.isTrusted) return
+    let finger: FollowedPress | null = null
+    const standAt = (e: PointerEvent) => {
       const d = drive.current
       if (d.locked) return
       const r = holderRef.current?.getBoundingClientRect()
@@ -217,8 +228,33 @@ export function FisheyeApp() {
       d.ampTarget = inside ? FISHEYE_DEFAULTS.amplitude : 1
       if (inside || d.amp !== 1) requestGpuFrame(CANVAS_ID)
     }
+    const move = (e: PointerEvent) => {
+      if (e.isTrusted && e.pointerType !== 'touch') standAt(e)
+    }
+    const down = (start: PointerEvent) => {
+      if (!start.isTrusted || start.pointerType !== 'touch' || !start.isPrimary) return
+      let travels = false
+      finger = followPress(start, {
+        move(e) {
+          travels ||= Math.hypot(e.clientX - start.clientX, e.clientY - start.clientY) >= FINGER_TRAVEL_PX
+          if (!travels) return
+          setCarrying(true)
+          standAt(e)
+        },
+        end(release) {
+          finger = null
+          setCarrying(false)
+          if (release) standAt(release)
+        },
+      })
+    }
     window.addEventListener('pointermove', move, { capture: true })
-    return () => window.removeEventListener('pointermove', move, { capture: true })
+    window.addEventListener('pointerdown', down, { capture: true })
+    return () => {
+      finger?.cancel()
+      window.removeEventListener('pointermove', move, { capture: true })
+      window.removeEventListener('pointerdown', down, { capture: true })
+    }
   }, [])
 
   useEffect(() => {
@@ -386,6 +422,7 @@ export function FisheyeApp() {
                 query={query}
                 done={done}
                 selected={selected}
+                carrying={carrying}
                 onQuery={setQuery}
                 onRow={onRow}
                 onDone={onDone}
