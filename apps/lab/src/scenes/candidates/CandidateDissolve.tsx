@@ -261,7 +261,7 @@ export function CandidateDissolve() {
       </div>
       </Surface.Root>
       <p className="cand-hint">
-        Click the figure. It comes apart into its own pixels, changes colour
+        Press the figure. It comes apart into its own pixels, changes colour
         on the way across, and resolves back to full resolution on the other
         side — the counter keeps counting.
       </p>

@@ -19,6 +19,8 @@
   color: var(--ink);
   font: 14px/1.5 var(--body);
   overflow: hidden;
+  /* Two quick taps press a control twice and do not zoom. */
+  touch-action: manipulation;
 }
 
 /* ── page shells ─────────────────────────────────────────────────────── */
@@ -712,4 +714,39 @@
 .cand-row__x[data-hover] {
   background: var(--signal);
   color: #fff;
+}
+
+/* ── finger sizes ────────────────────────────────────────────────────── */
+
+@media (pointer: coarse) {
+  .cand-btn,
+  .cand-input,
+  .cand-check,
+  .cand-segment button {
+    min-height: 44px;
+  }
+
+  /* Safari zooms the page into a field whose type is under 16px. */
+  .cand-input {
+    font-size: 16px;
+  }
+
+  .cand-segment button {
+    min-width: 44px;
+  }
+
+  .cand-row__x {
+    width: 44px;
+    height: 44px;
+  }
+
+  .cand-shape footer button {
+    position: relative;
+  }
+
+  .cand-shape footer button::after {
+    content: '';
+    position: absolute;
+    inset: -10px 0;
+  }
 }

@@ -178,9 +178,9 @@ export function CandidateCopy() {
         )}
       </div>
       <p className="cand-hint">
-        Copied {copies} {copies === 1 ? 'time' : 'times'}. Move the mouse while
-        it runs and the block follows the cursor, then watch it grow back in
-        place.
+        Copied {copies} {copies === 1 ? 'time' : 'times'}. Move the mouse or
+        slide a finger while it runs and the block follows, then watch it grow
+        back in place.
       </p>
     </div>
   )
