@@ -31,7 +31,7 @@
 // `handoffFixture.animate(false)` removes the bar's animation and `animate(true)` restores it, so a
 // probe can lift the same content with and without an animation in one page (probe:lift-latency).
 
-import { useLayoutEffect, useState, type FunctionComponent, type ReactNode } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type FunctionComponent, type ReactNode } from 'react'
 import { createRoot } from 'react-dom/client'
 import { enableSnapdomCapture } from '@petepetrash/munari/snapdom'
 
@@ -60,6 +60,8 @@ const motion = params.get('motion') === '1'
 const live = params.get('live') === '1'
 const ancestorShift = Number(params.get('shift') ?? '0')
 const structure = params.get('structure')
+const media = params.get('media')
+if (media !== null && media !== 'img' && media !== 'video') throw new Error(`Unknown media ${media}`)
 const styledById = params.get('styledById') === '1'
 const idCss = !styledById ? '' : `
   #form { width: 340px; box-sizing: border-box; padding: 14px 16px; border: 2px solid #b35900; background: #fff4e0; color: #123; font-family: Georgia, serif; }
@@ -127,6 +129,47 @@ const form = styledById ? (
 
 const content = shadowed ? <div className="hf-shadow">{form}</div> : form
 
+function makeDirectImgUrl(): string {
+  // Draw at 2x (480x240 for a 240x120 CSS px box) so DPR 2 renders 1:1 without
+  // Chrome's page compositor upscaling the right edge, and DPR 1 averages 2x2 identical pixels.
+  const c = document.createElement('canvas')
+  c.width = 480
+  c.height = 240
+  const ctx = c.getContext('2d')
+  if (!ctx) throw new Error('2d context unavailable')
+  ctx.fillStyle = '#e03131'
+  ctx.fillRect(0, 0, 240, 120)
+  ctx.fillStyle = '#2f9e44'
+  ctx.fillRect(240, 0, 240, 120)
+  ctx.fillStyle = '#1971c2'
+  ctx.fillRect(0, 120, 240, 120)
+  ctx.fillStyle = '#f59f00'
+  ctx.fillRect(240, 120, 240, 120)
+  return c.toDataURL('image/png')
+}
+
+const DIRECT_IMG_URL = media === 'img' ? makeDirectImgUrl() : ''
+
+function DirectVideo() {
+  const ref = useRef<HTMLVideoElement | null>(null)
+  useEffect(() => {
+    const vid = ref.current
+    if (!vid) return
+    const src = document.createElement('canvas')
+    src.width = 120
+    src.height = 80
+    const ctx = src.getContext('2d')
+    if (!ctx) return
+    ctx.fillStyle = '#e03131'
+    ctx.fillRect(0, 0, 120, 80)
+    const stream = src.captureStream(30)
+    vid.srcObject = stream
+    void vid.play().catch(() => {})
+    return () => { for (const track of stream.getTracks()) track.stop() }
+  }, [])
+  return <video ref={ref} muted playsInline autoPlay style={{ width: 120, height: 80, display: 'block' }} />
+}
+
 function Fixture({ parts }: { parts: EntryParts }) {
   const [inScene, request] = useState(false)
   fixture.request = request
@@ -137,7 +180,11 @@ function Fixture({ parts }: { parts: EntryParts }) {
     </Surface>
   )
   const held = backdrop === null ? content : <div style={{ background: backdrop }}>{content}</div>
-  const body = structure === 'list' ? (
+  const body = media === 'img' ? (
+    surface(<img id="form" src={DIRECT_IMG_URL} alt="direct" style={{ width: 240, height: 120, display: 'block' }} />)
+  ) : media === 'video' ? (
+    surface(<DirectVideo />)
+  ) : structure === 'list' ? (
     <ol className="hf-list" id="list">
       <li>Alpha, the first item</li>
       {surface(<li id="form">Beta, the item the scene takes<ul><li>its first point</li><li>its second point</li></ul></li>)}

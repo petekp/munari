@@ -78,10 +78,18 @@ export {
   type PaintStats,
 } from './paint/domTextureSource'
 export { replayPlacement, type PaintPlacement, type RasterPlacement, type ReplayCut } from './paint/rasterCarry'
-export { PARKED_HOST_ATTRIBUTE, setParkedHittable } from './paint/parking'
+export { HELD_HIT_ATTRIBUTE, PARKED_HOST_ATTRIBUTE, parkFrame, setParkedHittable } from './paint/parking'
+export { parkAway, shutHeldFaces } from './paint/parkAway'
 export { HELD_PAGE_ATTRIBUTE, isPageHoldTransition, isPageHoldWrite, isUnderPageHold, pageHeldAttributes, pageHoldWriting, setPageHeld, withPageHoldsLifted, type PageHoldOptions, type PageHoldOwner } from './paint/pageHold'
 export { setSurfaceHeld } from './paint/surfaceHold'
 export { ALPHA_DISCARD_FLOOR } from './paint/alphaDiscard'
+export { allocateSourceId } from './paint/sourceIdentity'
+export {
+  computeObjectFitPlacement,
+  parseObjectPosition,
+  type MediaFitInput,
+  type MediaPlacement,
+} from './paint/mediaFit'
 export {
   captureAvailable,
   captureEngine,

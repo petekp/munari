@@ -22,7 +22,7 @@
 // The runtime decides the phase and supplies `live` and the upload's read
 // time; this module owns where the content is and the animations it paused.
 
-import { crossingDraws, holdMotion, releaseMotion, rewindMotion, setSurfaceHeld, type CrossingPhase, type DomTextureSource } from '@munari/core'
+import { crossingDraws, HELD_HIT_ATTRIBUTE, holdMotion, releaseMotion, rewindMotion, setSurfaceHeld, type CrossingPhase, type DomTextureSource } from '@munari/core'
 import { buildVisualCopy, snapshotSubtreeKind } from '../primitives/domSnapshot'
 import { moveRetained } from '../primitives/retainedMove'
 import { watchContentPress } from '../primitives/surface/surfaceContentPress'
@@ -31,7 +31,7 @@ import { syncScenePlacement } from './scenePlacement'
 import { surfaceElementOf } from '../primitives/surface/surfaceElementParts'
 import { HTML_BODY, writeBodyProperties, type SurfaceBody } from '../primitives/surface/surfaceBody'
 import { mirrorSelectionOnCopy } from './surfaceSelectionCopy'
-import { releaseHeldPage, setHeldStandIn, type SurfaceGpuState, type SurfaceHoldState } from './surfaceResources'
+import { releaseHeldPage, restoreVideoStyle, setHeldStandIn, type SurfaceGpuState, type SurfaceHoldState } from './surfaceResources'
 
 export interface PointerLifecycleBridge {
   readonly onEnterCapture: (liveNode: HTMLElement) => void
@@ -117,7 +117,7 @@ function enterCaptureDom(
   if (pageHeld) {
     if (!state.captureSnapshot) {
       state.heldMotion.push(...holdMotion(liveNode))
-      installLiftingSnapshot(liveNode, captureRoot, state, source)
+      if (!state.directMedia) installLiftingSnapshot(liveNode, captureRoot, state, source)
     }
     return
   }
@@ -204,6 +204,77 @@ function watchScenePress(state: SurfaceHoldState, root: HTMLElement | null): voi
   state.contentPress = root && { root, watch: watchContentPress(root) }
 }
 
+function applyHeldVideoStyle(holdNode: HTMLElement, liveNode: HTMLElement | null, state: SurfaceHoldState): void {
+  releaseHeldPage(state, true)
+  const prev = state.savedVideoStyle
+  if (prev?.element === holdNode && prev.hitNode === liveNode) return
+  restoreVideoStyle(state)
+  state.savedVideoStyle = {
+    element: holdNode,
+    hitNode: liveNode,
+    opacity: holdNode.style.opacity,
+    pointerEvents: holdNode.style.pointerEvents,
+    hadHeldAttr: holdNode.hasAttribute('data-munari-held'),
+    hadHeldHitAttr: liveNode?.hasAttribute(HELD_HIT_ATTRIBUTE) ?? false,
+  }
+  holdNode.style.opacity = '0.0001'
+  holdNode.style.pointerEvents = 'none'
+  holdNode.setAttribute('data-munari-held', '')
+  liveNode?.setAttribute(HELD_HIT_ATTRIBUTE, '')
+}
+
+function updateHeldSlot(
+  holdNode: HTMLElement | null,
+  autoSizedSlot: HTMLElement | null,
+  state: SurfaceHoldState,
+  hidePage: boolean,
+  stopMotion: (() => () => void) | null,
+): void {
+  if (!hidePage || state.heldPage !== holdNode) releaseHeldPage(state)
+  if (hidePage && holdNode) {
+    setSurfaceHeld(holdNode, surfaceElementOf(holdNode), state, true, { stopMotion: stopMotion ?? undefined })
+    state.heldPage = holdNode
+  } else if (autoSizedSlot) {
+    autoSizedSlot.style.width = ''
+    autoSizedSlot.style.height = ''
+  }
+}
+
+/** Holds or releases a direct-media `<video>` in place without reparenting, keeping it accessible and hit-testable. */
+function syncDirectMediaVideoHold(
+  directMedia: NonNullable<SurfaceHoldState['directMedia']>,
+  params: {
+    readonly host: GpuHost
+    readonly phase: CrossingPhase
+    readonly pageHeld: boolean
+    readonly hidePage: boolean
+    readonly exclusive: boolean
+    readonly explicitSize: readonly [number, number] | undefined
+    readonly contentSize: readonly [number, number]
+    readonly pageNode: HTMLElement | null
+    readonly holdNode: HTMLElement | null
+    readonly liveNode: HTMLElement | null
+    readonly placeNode: HTMLElement | null
+    readonly state: SurfaceHoldState
+    readonly source: DomTextureSource | null
+    readonly stopMotion: (() => () => void) | null
+    readonly rescale: () => void
+  },
+): void {
+  const draws = crossingDraws(params.phase)
+  const autoSizedSlot = params.explicitSize ? null : params.pageNode
+  if (params.hidePage && autoSizedSlot) pinPageSlot(autoSizedSlot, params.contentSize)
+  if (params.hidePage && params.holdNode) {
+    applyHeldVideoStyle(params.holdNode, params.liveNode, params.state)
+  } else {
+    restoreVideoStyle(params.state)
+    updateHeldSlot(params.holdNode, autoSizedSlot, params.state, params.hidePage, params.stopMotion)
+  }
+  directMedia.setInScene(!params.pageHeld && params.exclusive && draws.gl)
+  setHeldStandIn(params.state, null)
+  syncScenePlacement(params.state, params.host, params.placeNode, !params.pageHeld && params.source !== null, params.rescale)
+}
+
 /** Keeps the page slot at the content's size while the content is in the capture root. */
 export function syncSurfaceDomHold(params: {
   readonly host: GpuHost
@@ -232,24 +303,22 @@ export function syncSurfaceDomHold(params: {
   const draws = crossingDraws(params.phase)
   const hidePage = Boolean(params.exclusive && !params.pageHeld)
   const autoSizedSlot = params.explicitSize ? null : params.pageNode
+  const directMedia = params.state.directMedia
+  if (directMedia?.kind === 'video') {
+    syncDirectMediaVideoHold(directMedia, { ...params, hidePage })
+    return
+  }
+  restoreVideoStyle(params.state)
   if (hidePage && autoSizedSlot) pinPageSlot(autoSizedSlot, params.contentSize)
   if (!hidePage || params.state.heldPage !== params.holdNode) releaseHeldPage(params.state)
   reparentLiveDom(
     params.liveNode, params.pageNode, params.captureRoot, params.exclusive,
     draws, params.pageHeld, params.state, params.source, params.motion,
   )
+  directMedia?.setInScene(!params.pageHeld && params.exclusive && draws.gl)
   watchScenePress(params.state, draws.gl && !params.pageHeld ? params.liveNode : null)
   // Hide & inert the held node AFTER seeding `:hover`/`:active` and moving `liveNode` out.
-  if (hidePage) {
-    if (params.holdNode) {
-      setSurfaceHeld(params.holdNode, surfaceElementOf(params.holdNode), params.state, true, { stopMotion: params.stopMotion ?? undefined })
-    }
-    params.state.heldPage = params.holdNode
-  } else if (autoSizedSlot) {
-    // The returned content must size the slot before an ancestor can anchor scrolling to it.
-    autoSizedSlot.style.width = ''
-    autoSizedSlot.style.height = ''
-  }
+  updateHeldSlot(params.holdNode, autoSizedSlot, params.state, hidePage, params.stopMotion)
   // Inside an inert ancestor, such as the page behind a modal dialog, the element was out of reach before the hold.
   const reachable = hidePage && params.holdNode !== null && !params.holdNode.parentElement?.closest('[inert]')
   setHeldStandIn(params.state, reachable ? params.standIn : null)

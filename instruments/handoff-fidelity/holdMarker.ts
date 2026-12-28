@@ -127,7 +127,8 @@ export function installHoldMarker({ freezeFrames, exclude, include, scaled = [],
       if (measured) lastRegion.set(target, measured)
     }
   })
-  const isHeld = (element: HTMLElement) => element.style.visibility === 'hidden' &&
+  const isHeld = (element: HTMLElement) =>
+    (element.style.visibility === 'hidden' || (element.style.opacity === '0.0001' && element.hasAttribute('data-munari-held'))) &&
     (element.hasAttribute('data-gpu-page-slot') || (element.inert && element.getAttribute('aria-hidden') === 'true'))
   const heldOnce = new WeakSet<HTMLElement>()
   const measured = () => {

@@ -27,6 +27,7 @@ export interface SurfaceStatusObservation {
   readonly renderer: GpuRendererStatus
   readonly materialRefusal: MaterialRefusal | null
   readonly copyBehind: boolean
+  readonly directMediaActive?: boolean
 }
 
 export type MaterialRefusal = Extract<SurfaceRefusalCode, 'material-unavailable' | 'material-attributes-missing'>
@@ -69,7 +70,8 @@ interface StatusSubscription {
 
 export function resolveGpuSurfaceStatus(observed: SurfaceStatusObservation): SurfaceStatus {
   const { requested, presentation, renderer, refusal, residency } = observed
-  const captureReady = captureAvailable()
+  const directMedia = observed.directMediaActive === true
+  const captureReady = directMedia || captureAvailable()
   const contentRefusal = refusal && !isSurfaceWaitCode(refusal) ? refusal : null
   const residencyRefusal = isSurfaceWaitCode(residency) ? null : residency
   return surfaceStatus({
@@ -77,7 +79,7 @@ export function resolveGpuSurfaceStatus(observed: SurfaceStatusObservation): Sur
     presentation,
     sceneReady: renderer === 'ready' && observed.sceneReady,
     isTransitioning: renderer === 'ready' && observed.isTransitioning,
-    engine: captureReady ? captureEngine().name : null,
+    engine: directMedia ? 'direct-media' : captureReady ? captureEngine().name : null,
     copyBehind: observed.copyBehind,
     refusal: !captureReady
       ? 'capture-unavailable'

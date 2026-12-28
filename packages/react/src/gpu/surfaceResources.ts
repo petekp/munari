@@ -1,6 +1,6 @@
 // Surface resources — renderer slots, demand claims, and deferred disposal.
 
-import { EMPTY_CHROME, setSurfaceHeld, type SurfaceChrome } from '@munari/core'
+import { EMPTY_CHROME, HELD_HIT_ATTRIBUTE, setSurfaceHeld, type SurfaceChrome } from '@munari/core'
 import type { CopiedNameHold } from '../primitives/copiedNameHold'
 import type { ContentPress } from '../primitives/surface/surfaceContentPress'
 import { surfaceElementOf } from '../primitives/surface/surfaceElementParts'
@@ -12,6 +12,7 @@ import type { SurfaceEdgeLightDraw } from './surfaceEdgeLightDraw'
 import type { GpuGeometry, GpuMaterialFactory, GpuSurfaceTexture } from './webgpu'
 import type { SurfaceMaterialPresentation, SurfaceMaterialSlot } from './surfaceMaterialSlot'
 import type { VideoPreparation } from './surfaceVideoSnapshot'
+import type { DirectMediaSource } from './directMediaSource'
 import type { PlaneShape, SurfaceSegmentAxis } from './surfacePlane'
 import type { PaintUploadState } from './surfaceDom'
 
@@ -81,15 +82,48 @@ export interface SurfaceHoldState {
   /** The page's rules that style the lifting copy by id or name; null while the Surface makes no such copy. */
   names: CopiedNameHold | null
   video: VideoPreparation | null
+  directMedia: DirectMediaSource | null
+  directMediaPending: boolean
+  savedVideoStyle: {
+    readonly element: HTMLElement
+    readonly hitNode: HTMLElement | null
+    readonly opacity: string
+    readonly pointerEvents: string
+    readonly hadHeldAttr: boolean
+    readonly hadHeldHitAttr: boolean
+  } | null
 }
 
 export function createSurfaceHoldState(): SurfaceHoldState {
-  return { captureSnapshot: null, heldPage: null, heldStandIn: null, heldMotion: [], contentPress: null, names: null, video: null }
+  return {
+    captureSnapshot: null,
+    heldPage: null,
+    heldStandIn: null,
+    heldMotion: [],
+    contentPress: null,
+    names: null,
+    video: null,
+    directMedia: null,
+    directMediaPending: false,
+    savedVideoStyle: null,
+  }
+}
+
+/** Restores inline opacity/pointer-events and hold markers saved while hiding a direct-media `<video>`. */
+export function restoreVideoStyle(state: SurfaceHoldState): void {
+  const saved = state.savedVideoStyle
+  if (!saved) return
+  state.savedVideoStyle = null
+  saved.element.style.opacity = saved.opacity
+  saved.element.style.pointerEvents = saved.pointerEvents
+  if (!saved.hadHeldAttr) saved.element.removeAttribute('data-munari-held')
+  if (saved.hitNode && !saved.hadHeldHitAttr) saved.hitNode.removeAttribute(HELD_HIT_ATTRIBUTE)
 }
 
 /** Gives the page back the node the hold hid, if any, and the box of the Surface element around it. */
-export function releaseHeldPage(state: SurfaceHoldState): void {
+export function releaseHeldPage(state: SurfaceHoldState, keepVideoStyle = false): void {
   setHeldStandIn(state, null)
+  if (!keepVideoStyle) restoreVideoStyle(state)
   const page = state.heldPage
   if (!page) return
   state.heldPage = null

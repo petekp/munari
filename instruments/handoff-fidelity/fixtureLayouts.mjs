@@ -121,6 +121,12 @@ export const fixtureLayouts = [
   { name: 'rows', query: { structure: 'rows' }, include: ['#list'], steps: fixtureSteps.filter(step => step.name === 'plain') },
 ]
 
+// Direct media layouts are `/gpu`-only (`decisions.md #154`).
+export const directMediaLayouts = [
+  { name: 'direct-img', query: { media: 'img', left: '1', top: '1' }, steps: fixtureSteps.filter(step => step.name === 'plain') },
+  { name: 'direct-video', query: { media: 'video', left: '1', top: '1' }, engines: ['snapdom'], steps: fixtureSteps.filter(step => step.name === 'plain') },
+]
+
 // A bar that slides forever, captured once or live. Its motion runs through
 // the handoff, so only the first frame after each handoff is compared, as in
 // the lab scenes below, and the frame after each landing must show the bar

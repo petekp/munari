@@ -20,7 +20,7 @@ import { materialRefusal, resolveGpuSurfaceStatus, useSurfaceStatusReporter, typ
 import { joinPageCards } from '../lib/pageCards'
 import { noteBrowserRefusalChange, registerBrowserRefusal } from '../primitives/surface/browserRefusal'
 import { hostInternals, useSurfaceGpuHost } from './host'
-import { captureAvailable, readinessSettled, setParkedHittable } from '@munari/core'
+import { readinessSettled, setParkedHittable } from '@munari/core'
 import {
   buildSurfaceSlotStyle, dockSourceHost, liveRootStyle,
   resolveBleed, resolveRenderOrder,
@@ -139,6 +139,7 @@ export function useSurfaceView<TUniforms = Record<string, never>>({
       renderer: hostInternals.get(host)?.rendererStatus ?? 'canvas-missing',
       materialRefusal: materialRefusal(surface.gpu, finishUnavailable),
       copyBehind: surface.copy?.behind ?? false,
+      directMediaActive: Boolean(surface.hold.directMedia || surface.hold.directMediaPending),
     }
   }, [surface, host, inScene, residencyReason, finishUnavailable])
   const { schedule: publishStatus, deliver: deliverStatus } = useSurfaceStatusReporter(readStatus, notifyStatus)
@@ -214,6 +215,7 @@ export function useSurfaceView<TUniforms = Record<string, never>>({
       liveRoot,
       () => !exclusive || !surface.pageHeld || surface.crossing.phase !== 'page',
       () => {
+        if (surface.hold.directMedia) return
         if (surface.hold.captureSnapshot) {
           refreshSnapshot()
         } else {
@@ -328,7 +330,7 @@ export function useSurfaceView<TUniforms = Record<string, never>>({
   }, [surface, activeInScene, exclusive, drawInScene, liveRoot, host, captureRoot, observesStatus, publishStatus, resolution, sizeW, sizeH])
 
   useIsoEffect(() => {
-    if (copy || !exclusive || !activeInScene || !liveRoot || !captureRoot || !captureAvailable()) return
+    if (copy || !exclusive || !activeInScene || !liveRoot || !captureRoot) return
     let unobserve: (() => void) | undefined
     const start = () => {
       unobserve?.()

@@ -9,6 +9,7 @@ import {
   clearPointerState,
   deepestElementAt,
   forwardPointer,
+  HELD_HIT_ATTRIBUTE,
 } from '@munari/core'
 import {
   ROOT,
@@ -111,6 +112,37 @@ describe('leaving the surface entirely', () => {
       (l) => l.type === 'pointermove' && (l.x < ROOT.left || l.y < ROOT.top),
     )
     expect(away).toHaveLength(0)
+  })
+
+  it('deepestElementAt temporarily opens pointer-events on HELD_HIT_ATTRIBUTE and restores style', () => {
+    const slot = document.createElement('div')
+    slot.style.pointerEvents = 'none'
+    const heldRoot = document.createElement('div')
+    heldRoot.setAttribute(HELD_HIT_ATTRIBUTE, '')
+    heldRoot.setAttribute('style', 'color: red')
+    const video = document.createElement('video')
+    heldRoot.append(video)
+    slot.append(heldRoot)
+    document.body.append(slot)
+    box(heldRoot, 0, 0, 100, 80)
+    box(video, 0, 0, 100, 80)
+
+    let seenPointerEvents = ''
+    const hadOwn = Object.hasOwn(document, 'elementsFromPoint')
+    const orig = document.elementsFromPoint
+    document.elementsFromPoint = () => {
+      seenPointerEvents = heldRoot.style.pointerEvents
+      return [video]
+    }
+    try {
+      expect(deepestElementAt(heldRoot, 50, 40)).toBe(video)
+      expect(seenPointerEvents).toBe('auto')
+      expect(heldRoot.getAttribute('style')).toBe('color: red')
+    } finally {
+      if (hadOwn) document.elementsFromPoint = orig
+      else Reflect.deleteProperty(document, 'elementsFromPoint')
+      slot.remove()
+    }
   })
 
   it('leaves before it moves away', async () => {

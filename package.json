@@ -32,6 +32,7 @@
     "gate:gpu-flight-handoff": "node instruments/gpu-flight-handoff/run.mjs",
     "gate:gpu-scroll-sync": "node instruments/gpu-scroll-sync/run.mjs",
     "probe:gpu-shadow": "node instruments/gpu-shadow-probe/run.mjs",
+    "probe:gpu-direct-media": "node instruments/gpu-direct-media/run.mjs",
     "film:gpu": "node instruments/gpu-film/run.mjs",
     "gate:oracle": "node instruments/gpu-oracle/run.mjs",
     "probe:finish-parity": "node instruments/gpu-finish-parity/run.mjs",

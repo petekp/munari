@@ -4,10 +4,10 @@
 // hands the Surface to the scene and back, so it makes exactly two hold
 // changes. run.mjs records them and judges both handoffs.
 
-import { elementLayouts, fixtureLayouts, fixtureSteps, motionLayouts, rootFocusFirst, settleFrames } from './fixtureLayouts.mjs'
+import { directMediaLayouts, elementLayouts, fixtureLayouts, fixtureSteps, motionLayouts, rootFocusFirst, settleFrames } from './fixtureLayouts.mjs'
 
 export function fixtureCases() {
-  const layouts = { gpu: [...fixtureLayouts, ...motionLayouts], root: [...fixtureLayouts, ...motionLayouts, rootFocusFirst], element: elementLayouts }
+  const layouts = { gpu: [...fixtureLayouts, ...motionLayouts, ...directMediaLayouts], root: [...fixtureLayouts, ...motionLayouts, rootFocusFirst], element: elementLayouts }
   return Object.entries(layouts).flatMap(([entry, entryLayouts]) => entryLayouts.map(layout => ({
     name: `fixture/${entry}/${layout.name}`,
     entry,

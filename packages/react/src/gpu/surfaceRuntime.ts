@@ -15,10 +15,11 @@
 import {
   captureAvailable, createDomTextureSource, crossingAtRest, setParkedHittable, crossingDraws, crossingPresentation, crossingRequest,
   readinessAtBirth, readinessReborn, readinessRegister, readinessUnregister,
-  surfaceAcquire, surfaceRelease, surfaceUnclaimed,
+  surfaceAcquire, surfaceRelease, surfaceUnclaimed, type DomTextureSource,
 } from '@munari/core'
 import { finishBody } from '../primitives/surface/surfaceBody'
 import { slotCaptureScale, syncCaptureScale } from './surfaceCaptureScale'
+import type { DirectMediaSlot } from './surfaceDirectMediaSlot'
 import { hostInternals, type GpuHost, type HostInternal, type PageHold, type RegisteredSurface, type SurfaceFrame } from './host'
 import { mat4Identity } from './math'
 import { dockSourceHost } from './surfaceDom'
@@ -38,8 +39,7 @@ export function createSurfaceRuntime<T>(id: string, inputs: SurfaceRenderInputs<
   // The identity epoch the current registration serves; null while no source is registered.
   let acquiredEpoch: number | null = null
   let pageHold: { readonly host: GpuHost; readonly release: () => void } | null = null
-  // A `drawInScene` change waits for the canvas's next frame to start, so the page it shows and the draw it drops or
-  // warms up land in that frame's paint, whenever the canvas draws it (decisions.md #95).
+  // A `drawInScene` change waits for the next frame start (#95).
   let restartAtFrameStart = false
 
   const restartIfAsked = () => {
@@ -71,13 +71,11 @@ export function createSurfaceRuntime<T>(id: string, inputs: SurfaceRenderInputs<
     pageHold = { host, release: () => { pageHolds.delete(hold); host.invalidate() } }
   }
 
-  // An exclusive Surface whose content is still preparing shows its page copy and will lift, so it holds its place in
-  // the landing law until it draws. One whose material refuses will never land, so it holds nothing, as its draws
-  // take no part either (decisions.md #111). Read on each submission: a material can fail, and a teardown can drop
-  // the failed one, while the content still prepares and nothing asks for presentation again.
+  // Exclusive preparing Surfaces hold their place until they draw; failed materials hold nothing (decisions.md #111).
   const holdsPageWhilePreparing = () => {
     const { props } = surface.inputs
-    return surface.pageHeld && surface.mounted && captureAvailable() &&
+    const canCapture = captureAvailable() || Boolean(surface.hold.directMedia || surface.hold.directMediaPending)
+    return surface.pageHeld && surface.mounted && canCapture &&
       materialRefusal(surface.gpu, props.finishUnavailable) === null
   }
 
@@ -158,11 +156,10 @@ export function createSurfaceRuntime<T>(id: string, inputs: SurfaceRenderInputs<
     }
   }
 
-  const ensureResources = () => {
-    const { captureRoot, host } = surface.inputs
-    if (!captureRoot || cleanup || !captureAvailable()) return
-    const internal = hostInternals.get(host)
+  let directMedia: DirectMediaSlot | null = null
+  const dmSlot = (engine: HostInternal['engine'] | undefined) => engine ? (directMedia ??= engine.createDirectMediaSlot()) : null
 
+  const attachSource = (source: DomTextureSource, host: GpuHost, captureRoot: HTMLDivElement, internal: HostInternal | undefined) => {
     const setupGpu = () => {
       const engine = internal?.engine
       if (!host.renderer || !engine || surface.gpu.tex) return
@@ -175,17 +172,11 @@ export function createSurfaceRuntime<T>(id: string, inputs: SurfaceRenderInputs<
       }
       surface.publishStatus()
     }
-
     const p0 = surface.props
-    const [storeW, storeH] = surface.copy?.store ?? p0.size
-    const source = createDomTextureSource(captureRoot, storeW, storeH, {
-      scale: slotCaptureScale(p0),
-      live: p0.effectiveLive,
-    })
     surface.source = source
-    setParkedHittable(source.element, p0.pointerEvents !== 'none')
+    const park = surface.hold.directMedia?.kind !== 'video'
     resourceHost = host
-    dockSourceHost(source, p0.dockEl)
+    if (park) { setParkedHittable(source.element, p0.pointerEvents !== 'none'); dockSourceHost(source, p0.dockEl) }
     surface.gpu.upload.lastPaint = -1
     surface.gpu.upload.extraUploads = 0
     surface.copy?.boxes.restart()
@@ -197,7 +188,7 @@ export function createSurfaceRuntime<T>(id: string, inputs: SurfaceRenderInputs<
     const unsubPaint = source.subscribePaint(drawOnce)
     const unsubRetouches = source.retouches?.subscribe(drawOnce)
     // The content stays on the page while a copy of it warms the capture root.
-    const unfollow = p0.liveRoot && source.retouches?.follow(p0.liveRoot)
+    const unfollow = !surface.hold.directMedia && p0.liveRoot && source.retouches?.follow(p0.liveRoot)
     const unsubReady = host.onReady(setupGpu)
 
     const token = tokenSeq++
@@ -212,7 +203,7 @@ export function createSurfaceRuntime<T>(id: string, inputs: SurfaceRenderInputs<
       unsubReady()
       unsubPaint()
       unsubRetouches?.()
-      unfollow?.()
+      if (unfollow) unfollow()
       releaseWorkClaim()
       surface.setFrameClaim(false)
       resourceHost = null
@@ -221,10 +212,27 @@ export function createSurfaceRuntime<T>(id: string, inputs: SurfaceRenderInputs<
       surface.engine?.clearSurfaceGpuSlots(surface.gpu, internal)
       surface.engine?.clearCapturePointerMirror(surface.props.liveRoot)
       surface.engine?.endScenePlacement(surface.hold)
+      surface.hold.directMedia = null
+      surface.hold.directMediaPending = false
       source.dispose()
       if (surface.source === source) surface.source = null
     }
     setupGpu()
+  }
+
+  const ensureResources = () => {
+    const { captureRoot, host } = surface.inputs
+    if (!captureRoot || cleanup) return
+    const internal = hostInternals.get(host)
+    if (dmSlot(internal?.engine)?.start(surface, host, captureRoot, internal, (source) => { if (!cleanup) attachSource(source, host, captureRoot, internal) })) return
+    if (!captureAvailable()) return
+    const p0 = surface.props
+    const [storeW, storeH] = surface.copy?.store ?? p0.size
+    const source = createDomTextureSource(captureRoot, storeW, storeH, {
+      scale: slotCaptureScale(p0),
+      live: p0.effectiveLive,
+    })
+    attachSource(source, host, captureRoot, internal)
   }
 
   // Moves the content where the crossing puts it and publishes the presentation.
@@ -265,6 +273,13 @@ export function createSurfaceRuntime<T>(id: string, inputs: SurfaceRenderInputs<
     if (internal) internal.deferPostRender(surface.reportPresentation)
     else surface.reportPresentation()
   }
+
+  const resolvePresentationRefusal = (engine: HostInternal['engine'] | undefined) =>
+    dmSlot(engine)?.resolveRefusal(surface, engine) ?? {
+      usesDirect: false,
+      refusal: surface.copy ? surface.copy.refusal : surface.inputs.props.exclusive ? 'preparing' as const : null,
+      directMediaRefused: false,
+    }
 
   const surface: SurfaceRuntime<T> = {
     id,
@@ -380,17 +395,14 @@ export function createSurfaceRuntime<T>(id: string, inputs: SurfaceRenderInputs<
     requestPresentation() {
       const { host, activeInScene, observesStatus, props } = surface.inputs
       const engine = hostInternals.get(host)?.engine
-      // A copy's refusal is its own: the copy module refuses what it cannot copy.
-      const refusal = surface.copy ? surface.copy.refusal : activeInScene && engine
-        ? engine.exclusiveContentRefusal(props.liveRoot, surface.hold, surface.pageHeld, props)
-        : props.exclusive ? 'preparing' : null
+      const { usesDirect, refusal, directMediaRefused } = resolvePresentationRefusal(engine)
       const captureRequested = activeInScene && refusal === null
       // A Surface asked out of the scene checks its material's attributes again on its next lift (decisions.md #137).
       if (!captureRequested) surface.gpu.attributesMissing = null
       if (observesStatus) surface.refusal = refusal
       surface.inScene = captureRequested
       syncPageHold(activeInScene && refusal === 'preparing' && props.exclusive && props.drawInScene ? host : null)
-      if (captureRequested) ensureResources()
+      if (captureRequested || (usesDirect && !surface.hold.directMedia)) ensureResources()
       const source = surface.source
       if (!source) {
         surface.publishStatus()
@@ -403,7 +415,7 @@ export function createSurfaceRuntime<T>(id: string, inputs: SurfaceRenderInputs<
         surface.enterCrossing(next)
         host.invalidate()
       }
-      releasePageResources()
+      if (!directMediaRefused) releasePageResources()
       surface.publishStatus()
     },
 
@@ -444,6 +456,8 @@ export function createSurfaceRuntime<T>(id: string, inputs: SurfaceRenderInputs<
     },
 
     teardown() {
+      directMedia?.stop()
+      surface.hold.directMediaPending = false
       surface.crossing = crossingAtRest()
       surface.enterPage()
       releaseHeldPage(surface.hold)

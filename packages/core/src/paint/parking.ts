@@ -25,6 +25,16 @@
 export const PARKED_HOST_ATTRIBUTE = 'data-munari-parked'
 
 /**
+ * Marks a held content root kept in place on the page with `pointer-events: none`
+ * on its slot (e.g. a direct-media `<video>`). `deepestElementAt` temporarily
+ * opens `pointer-events: auto` on it for one synchronous hit test and restores
+ * the exact `style` attribute before returning. Lives beside
+ * `PARKED_HOST_ATTRIBUTE` so importing the constant never pulls `forwardEvents.ts`
+ * into the initial bundle.
+ */
+export const HELD_HIT_ATTRIBUTE = 'data-munari-held-hit'
+
+/**
  * Park `element` in a frame inside `host`, and `host` in the body: fixed at
  * the viewport origin, behind the page. `hidden` is the one declaration an
  * engine chooses for keeping the host unseen — a canvas must use

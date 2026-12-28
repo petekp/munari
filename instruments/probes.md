@@ -45,6 +45,7 @@ list the ones CI runs. Several runners share the
 - [genie-first-flight](genie-first-flight/run.mjs): What Genie's first flights after a page load spend, and where. `probe:genie-first-flight`
 - [glass-effects](glass-effects/run.mjs): The Glass renderer repeats exactly, its ripple shows, and the nearer panel wins an overlap. `gate:glass-effects`
 - [glass-performance](glass-performance/README.md): GPU time of each pass of the real Glass demo.
+- [gpu-direct-media](gpu-direct-media/run.mjs) ([helpers](gpu-direct-media/helpers.mjs)): Direct media capture (`<img>`, `<video>`) pixel parity, style allowlist, live swaps/styles, WebGL2 `<canvas>` refusal, idle-zero pause, and CORS refusal with `CanvasDrawElement` disabled (and optional `--snapdom`). `probe:gpu-direct-media`
 - [gpu-external-video](gpu-external-video/run.mjs): `/gpu` external video bindings draw real decoded frames.
 - [gpu-film](gpu-film/run.mjs): Filmstrips of Flight, Genie and Materials show no snap and no flicker after landing. `gate:gpu-film`
 - [gpu-finish-parity](gpu-finish-parity/run.mjs): three.js and `/gpu` finishes side by side under both light rigs, and three.js cards in a scene against the same cards matched to the page. `probe:finish-parity`. [captureCards.mjs](gpu-finish-parity/captureCards.mjs) draws each finish alone under the key's reflection, and [sparkle](gpu-finish-parity/sparkle/README.md) checks that very smooth finishes do not blink as they tilt.

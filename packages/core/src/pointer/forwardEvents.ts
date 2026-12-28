@@ -23,6 +23,7 @@ import {
   refCounted,
 } from './pointerMirror'
 import { geometricHit } from './geometricHit'
+import { HELD_HIT_ATTRIBUTE } from '../paint/parking'
 import { paintStackAt } from './paintStack'
 import { relay } from './relay'
 import { ACTIVE_ATTR, chainOf, swapChainAttr } from './twins'
@@ -40,6 +41,17 @@ import { relayClick, relayMousedown, relayMouseRelease, relayTap } from './press
 import { loadPressSlider, pressText, tellPressSlider } from './pressCode'
 import { placePickersBy, releasePickerKey, standForPickerKey, type DrawnCentreOf } from './selectPicker'
 import { keepTap } from './tapClick'
+
+function hitTestInDocument(root: Element, x: number, y: number): Element | null {
+  if ('elementsFromPoint' in root.ownerDocument) {
+    const stack = paintStackAt(root, x, y)
+    if (stack.length > 0) {
+      for (const el of stack) if (root.contains(el)) return el
+      return null
+    }
+  }
+  return geometricHit(root, x, y)
+}
 
 /**
  * Deepest descendant of `root` that accepts the pointer at (x, y) — or null,
@@ -77,14 +89,17 @@ export function deepestElementAt(root: Element, x: number, y: number): Element |
   //
   // A nonempty stack with nothing from this root is a definitive miss.
   // Outside the viewport or without a layout engine we may have no stack.
-  if ('elementsFromPoint' in root.ownerDocument) {
-    const stack = paintStackAt(root, x, y)
-    if (stack.length > 0) {
-      for (const el of stack) if (root.contains(el)) return el
-      return null
+  if (root instanceof HTMLElement && root.hasAttribute(HELD_HIT_ATTRIBUTE)) {
+    const savedStyle = root.getAttribute('style')
+    root.style.pointerEvents = 'auto'
+    try {
+      return hitTestInDocument(root, x, y)
+    } finally {
+      if (savedStyle === null) root.removeAttribute('style')
+      else root.setAttribute('style', savedStyle)
     }
   }
-  return geometricHit(root, x, y)
+  return hitTestInDocument(root, x, y)
 }
 
 // ---- focus modality mirroring -------------------------------------------
