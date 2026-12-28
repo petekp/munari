@@ -62,6 +62,14 @@ export function surfaceCanvasDisplayScale(canvas: HTMLCanvasElement): number {
   return Math.max(1, rect.width / canvas.clientWidth, rect.height / canvas.clientHeight)
 }
 
+/** Number of backing pixels per display pixel along each axis, or 1 for ordinary filtering. */
+export function displayPixelBlock(canvas: RectLike, buffer: SurfaceSize, dpr: number): number {
+  const block = buffer[0] / (canvas.width * dpr)
+  if (!Number.isInteger(block) || block <= 1 || buffer[1] !== canvas.height * dpr * block) return 1
+  const aligned = Number.isInteger(canvas.left*dpr) && Number.isInteger(canvas.top*dpr)
+  return aligned ? block : 1
+}
+
 export function matchedSurfaceDensity(size: SurfaceSize, page: RectLike, canvas: RectLike, buffer: SurfaceSize): number {
   if (size[0] <= 0 || size[1] <= 0 || canvas.width <= 0 || canvas.height <= 0) return 0
   return Math.max(page.width / size[0] * buffer[0] / canvas.width, page.height / size[1] * buffer[1] / canvas.height)

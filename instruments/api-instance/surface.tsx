@@ -25,6 +25,9 @@ const proof: Proof = {
 }
 const query=new URLSearchParams(location.search)
 if (query.get('engine') === 'snapdom') enableSnapdomCapture({ always: true })
+const canvasScale = Number(query.get('canvasScale')) || undefined
+const displayLayer = query.has('displayLayer') && canvasScale !== undefined && canvasScale < devicePixelRatio
+const interrupt = query.has('interrupt')
 const layout=query.get('layout') ?? 'fullscreen'
 const orthographic=query.get('camera') === 'orthographic'
 function Content() {
@@ -44,7 +47,7 @@ function App() {
   const handle=useSurfaceHandle('stateful-content')
   // The default lift finishes in one frame. Give Chrome time to lose the GPU mid-lift.
   useSurfaceDriver(query.has('loss') ? ({ progress, target, dtMs }) =>
-    target === 'scene' ? Math.min(1, progress + dtMs / 1000) : 0
+    target === 'scene' ? Math.min(1, progress + dtMs / 1000) : interrupt ? Math.max(0, progress - dtMs / 1000) : 0
   : null, handle)
   proof.progress = handle.progress.get
   const [selected,setSelected]=useState(()=>query.has('initialScene'))
@@ -64,17 +67,27 @@ function App() {
     <div id="scroller" style={{height:650,overflow:'auto',width:'100%'}}>
       <div style={{height:80}} />
       <div id="stage" style={{position:'relative',width:narrow?560:680,height:460,transform:layout==='scaled'?'scale(1.2, 0.85)':undefined,transformOrigin:'top left'}}>
-        {host&&<SurfaceCanvas id="stateful" pointerMode="surfaces" frameloop="demand" softwareRendering="allow"
+        {host&&<SurfaceCanvas id="stateful" dpr={canvasScale} pointerMode="surfaces" frameloop="demand" softwareRendering="allow"
           orthographic={orthographic} camera={{position:[0,0,5],near:0.1,far:100}}
           style={{position:layout==='fullscreen'?'fixed':'absolute',inset:0,zIndex:5}}
           onRendererLost={() => proof.onLoss?.()}
           onCreated={state => {
-            proof.renderers++
-            Object.assign(window,{__statefulRenderer:state})
+            Object.assign(window,{__primaryRenderer:state})
+            if (!displayLayer) {
+              proof.renderers++
+              Object.assign(window,{__statefulRenderer:state})
+            }
           }}/>}
         <div style={{height:shifted?110:40}} />
-        <div id="slot" style={{marginLeft:24,width:440}}>
-          <Surface surface={handle} canvasId="stateful" inScene={selected} onError={error=>proof.errors.push(error.message)}
+        <div id="slot" style={{marginLeft:24,width:440,position:displayLayer?'relative':undefined}}>
+          {host && displayLayer && <SurfaceCanvas id="display-layer" pointerMode="surfaces" frameloop="demand" softwareRendering="allow"
+            style={{position:'absolute',inset:0,zIndex:6}}
+            onRendererLost={() => proof.onLoss?.()}
+            onCreated={state => {
+              proof.renderers++
+              Object.assign(window,{__statefulRenderer:state})
+            }}/>}
+          <Surface surface={handle} canvasId={displayLayer?'display-layer':'stateful'} inScene={selected} onError={error=>proof.errors.push(error.message)}
             onPresentationChange={presentation => { proof.presentation = presentation }}
             onMotionComplete={destination => { if (destination === 'scene') proof.arrivals++ }}>
             <Content/>

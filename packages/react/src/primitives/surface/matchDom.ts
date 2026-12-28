@@ -18,7 +18,9 @@
 // invisible: the Surface renders, in the wrong place, with no error.
 
 import * as THREE from 'three'
-import { composeMatchableChain, rectToNdc, type RectLike } from '@munari/core'
+import { displayPixelBlock } from './surfacePixelDensity'
+import { readSurfaceDevicePixelRatio } from './surfaceDevicePixelRatio'
+import { rectIsMeasurable, composeMatchableChain, rectToNdc, type RectLike } from '@munari/core'
 
 /** Where the plane sits relative to the camera, in world units. */
 export const MATCH_DOM_DISTANCE = 1
@@ -135,4 +137,26 @@ export function createMatchDomResult(): MatchDomResult {
     quaternion: new THREE.Quaternion(),
     scale: new THREE.Vector3(1, 1, 1),
   }
+}
+
+/** Place the plane over the page and report how many canvas pixels span one display pixel. */
+export function placeOnDom(
+  mesh: THREE.Mesh,
+  page: HTMLElement,
+  canvas: HTMLCanvasElement,
+  camera: THREE.Camera,
+  out: MatchDomResult,
+  report: (error: Error) => void,
+  autoPlane: boolean,
+): number {
+  const rect = page.getBoundingClientRect()
+  reportUnmatchableChain(page, report)
+  const canvasRect = canvas.getBoundingClientRect()
+  if (!rectIsMeasurable(rect) || !rectIsMeasurable(canvasRect)) return 1
+  const match = matchDomTransform(camera, rect, canvasRect, MATCH_DOM_DISTANCE, out)
+  mesh.position.copy(match.position)
+  mesh.quaternion.copy(match.quaternion)
+  mesh.scale.copy(match.scale)
+  mesh.updateMatrixWorld()
+  return autoPlane ? displayPixelBlock(canvasRect, [canvas.width, canvas.height], readSurfaceDevicePixelRatio()) : 1
 }

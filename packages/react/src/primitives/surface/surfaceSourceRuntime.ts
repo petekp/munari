@@ -31,11 +31,9 @@ import {
   DEFAULT_TIERS,
   MAX_TEXTURE_EDGE,
   clampScale,
-  clampTiers,
   createDomTextureSource,
   maxTier,
   seedTier,
-  tiersInRange,
   uploadNeedsRealloc,
   type DomPaintReceipt,
   type DomTextureSource,
@@ -47,7 +45,7 @@ import type { SurfaceEdgeLight } from './edgeLightLaw'
 import type { SurfaceFinish } from './surfaceFinish'
 import { adoptPicture, leavePicture, type TextureAllocation } from './surfaceLeftPicture'
 import { createSourcePad } from './surfaceSourcePad'
-import { applyFilterPolicy, createDomSurfaceTexture, keepsMipmaps } from './surfaceSourceTexture'
+import { surfaceTierLadder, applyFilterPolicy, createDomSurfaceTexture, keepsMipmaps } from './surfaceSourceTexture'
 
 export { paintFillsStore } from './surfaceSourceTexture'
 
@@ -142,6 +140,7 @@ export interface SurfaceSourceRuntime {
   setContentBox(box: SurfaceContentBox | null): void
   /** The content box of the paint that took DOM read `read`. */
   contentBoxFor(read: number): SurfaceContentBox | null
+  readonly autoResolution: boolean
   setResolution(resolution: SurfaceResolution): void
   setLive(live: boolean): void
   setPixelRatio(ratio:number):void
@@ -341,6 +340,7 @@ export function createSurfaceSourceRuntime(
     setContentBox(box) { contentBoxes.set(source.nextRead(), uploadedPaint?.read ?? -1, box) },
     contentBoxFor: read => contentBoxes.at(read),
     setPixelRatio(next){if(next===pixelRatio)return;pixelRatio=next;applyTier()},
+    get autoResolution() { return resolution === 'auto' },
     setResolution(next) {
       if (next === resolution) return
       resolution = next
@@ -375,6 +375,8 @@ export function createSurfaceSourceRuntime(
       if (pinned === null) applyTier()
     },
     proposeRaster(key,scale){
+      const previous = proposals.get(key)
+      if (scale && previous && previous[0] === scale[0] && previous[1] === scale[1]) return
       if(scale===null)proposals.delete(key);else proposals.set(key,scale)
       if(pinned===null)applyTier()
     },
@@ -456,16 +458,4 @@ export function createSurfaceSourceRuntime(
       source.dispose()
     },
   }
-}
-
-/** The LOD ladder a runtime would use at this size, for a presenter's proposal. */
-export function surfaceTierLadder(
-  resolution: SurfaceResolution,
-  width: number,
-  height: number,
-): readonly number[] {
-  const ladder = Array.isArray(resolution)
-    ? tiersInRange(DEFAULT_TIERS, resolution[0], resolution[1])
-    : DEFAULT_TIERS
-  return clampTiers(ladder, width, height)
 }
