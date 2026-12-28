@@ -7,7 +7,7 @@ import { getGpuHostStats } from '@petepetrash/munari/gpu'
 import type { StressContext } from './stressHarness'
 import { untilRest } from './stressMotionClockChecks'
 import {
-  CARRIED_STEP_SPREAD, DRAWN_FRAME_SHARE, FRAME_STEP_FRAMES, GPU_ID, IDLE_FIRST_STEP_S, LONGEST_STEP_S, QUIET_MARGIN_MS, QUIET_WINDOW_MS,
+  CARRIED_LEAD_MS, DRAWN_FRAME_SHARE, FRAME_STEP_FRAMES, GPU_ID, IDLE_FIRST_STEP_S, LONGEST_STEP_S, QUIET_MARGIN_MS, QUIET_WINDOW_MS,
   RAMP_LIMIT_MS, SETTLE_LIMIT_MS, WAKE_WINDOW_MS,
 } from './stressMotionConstants'
 import { sortWokenFrames, watchGpuFrames, wokenGpuFrames } from './stressMotionGpuFrames'
@@ -36,12 +36,16 @@ export async function measureCarried(rig: CarriedRig): Promise<void> {
   const positive = steps.filter((step) => step > 0)
   const median = [...positive].sort((a, b) => a - b)[Math.floor(positive.length / 2)] ?? 0
   const backwards = steps.filter((step) => step < 0).length
-  const jumps = steps.filter((step) => step > median * CARRIED_STEP_SPREAD)
+  const leads = log.values.slice(1).map((entry, index) => {
+    const previous = log.values[index] ?? entry
+    return (entry.value - previous.value) - (entry.writtenMs - previous.frameMs)
+  })
+  const jumps = leads.filter((lead) => lead > CARRIED_LEAD_MS)
   const crossed = phases.has('scene') && phases.size > 1
   const held = ready && unequal.length === 0 && log.pairs.length > 0 && crossed && backwards === 0 && jumps.length === 0 && positive.length > 0
   ctx.check('carried motion crosses the handoff and the mesh reads the value the page wrote', held, held
     ? `${log.pairs.length} mesh reads equal the page write; ${log.values.length} writes across ${[...phases].join(', ')} advanced by ${median.toFixed(1)} ms per frame with no jump`
-    : `${unequal.length} of ${log.pairs.length} reads differ from the write${unequal[0] ? ` (${unequal[0].applied} against ${unequal[0].sampled})` : ''}; phases ${[...phases].join(', ')}; ${backwards} backward steps, ${jumps.length} jumps over ${(median * CARRIED_STEP_SPREAD).toFixed(1)}; ready ${ready}`)
+    : `${unequal.length} of ${log.pairs.length} reads differ from the write${unequal[0] ? ` (${unequal[0].applied} against ${unequal[0].sampled})` : ''}; phases ${[...phases].join(', ')}; ${backwards} backward steps, ${jumps.length} steps longer than the time they had, by up to ${Math.max(0, ...leads).toFixed(1)} ms; ready ${ready}`)
   const rested = await untilRest(ctx, clock)
   await ctx.sleep(QUIET_MARGIN_MS)
   const writesAtRest = log.applyCount

@@ -39,7 +39,7 @@ export function createLogs(count: number): Logs {
 export interface CarriedLog {
   applied: number | null
   applyCount: number
-  readonly values: { value: number; presentation: string | null }[]
+  readonly values: { value: number; frameMs: number; writtenMs: number; presentation: string | null }[]
   readonly pairs: { applied: number | null; sampled: number }[]
   reading: boolean
   sample: (() => number) | null
