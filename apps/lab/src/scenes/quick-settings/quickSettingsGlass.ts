@@ -13,6 +13,11 @@ export interface GlassUniforms {
   readonly image: Four
   readonly panel: Four
   readonly edge: Four
+  readonly pin: Four
+  readonly lens: Four
+  readonly detail: Four
+  readonly crop: Four
+  readonly fine: Four
 }
 
 const initial: GlassUniforms = {
@@ -22,6 +27,11 @@ const initial: GlassUniforms = {
   image: [1, 0, 0, 0],
   panel: [0, 0, 0, 0],
   edge: [0, 0, 0, 0],
+  pin: [0, 0, 0, 0],
+  lens: [0, 0, 0, 0],
+  detail: [0, 0, 0, 0],
+  crop: [1, 1, 0, 0],
+  fine: [0, 0, 0, 0],
 }
 
 const wgsl = /* wgsl */ `
@@ -42,6 +52,11 @@ struct Glass {
   image: vec4f,
   panel: vec4f,
   edge: vec4f,
+  pin: vec4f,
+  lens: vec4f,
+  detail: vec4f,
+  crop: vec4f,
+  fine: vec4f,
 }
 @group(0) @binding(0) var<uniform> frame: Frame;
 @group(0) @binding(1) var wallpaperSampler: sampler;
@@ -66,7 +81,7 @@ fn gaussian(x: f32, radius: f32) -> f32 {
 }
 
 fn background(point: vec2f, lod: f32) -> vec3f {
-  let c = textureSampleLevel(wallpaper, wallpaperSampler, point / frame.size, lod).rgb;
+  let c = textureSampleLevel(wallpaper, wallpaperSampler, (point / frame.size) * glass.crop.xy + glass.crop.zw, lod).rgb;
   let grade = mix(vec3f(.94, .988, 1.), vec3f(1.14, .88, .65), glass.image.y);
   return clamp(((c-.45)*glass.image.w+.45) * grade * glass.image.x, vec3f(0.), vec3f(1.));
 }
@@ -87,13 +102,83 @@ fn front(x: f32) -> f32 {
   return glass.box.y + glass.box.w + glass.motion.x * sweep;
 }
 
+fn roundedBox(p: vec2f, halfBox: vec2f, radius: f32) -> f32 {
+  let q = abs(p) - halfBox + radius;
+  return length(max(q, vec2f(0.))) + min(max(q.x, q.y), 0.) - radius;
+}
+
+fn sheetDistance(p: vec2f) -> f32 {
+  let halfBox = vec2f(glass.box.z, front(p.x) - glass.box.y) * .5;
+  let center = glass.box.xy + halfBox;
+  return roundedBox(p - center, halfBox, min(glass.motion.w, halfBox.y));
+}
+
+fn pinDistance(p: vec2f) -> f32 {
+  return roundedBox(p - glass.pin.xy, glass.pin.zw * .5, glass.pin.w * .5);
+}
+
 fn distanceToPanel(p: vec2f) -> f32 {
-  let height = front(p.x) - glass.box.y;
-  let center = glass.box.xy + vec2f(glass.box.z, height) * .5;
-  let halfBox = vec2f(glass.box.z, height) * .5;
-  let radius = min(glass.motion.w, halfBox.y);
-  let q = abs(p - center) - halfBox + radius;
-  return min(max(q.x, q.y), 0.) + length(max(q, vec2f(0.))) - radius;
+  let sheet = sheetDistance(p);
+  if (glass.pin.w < .7) { return sheet; }
+  let pin = pinDistance(p);
+  // Restrict the smooth union to the contact point so the rest of the
+  // panel stays still when the user pulls a long slider away.
+  let neck = 4. + 32. * gaussian(p.x - glass.pin.x, 56.);
+  let weight = max(neck - abs(sheet - pin), 0.) / neck;
+  return min(sheet, pin) - neck * .25 * weight * weight;
+}
+
+fn cropPreview(uv: vec2f, offset: vec2f, extent: vec2f) -> vec3f {
+  let photo = textureSampleLevel(wallpaper, wallpaperSampler, uv, 1.2).rgb;
+  let center = glass.crop.zw + glass.crop.xy * .5;
+  let distance = roundedBox(offset - (center - .5) * 2. * extent, glass.crop.xy * extent, 5.);
+  let inset = roundedBox(offset, extent - vec2f(5.), 19.);
+  let border = max(distance, inset);
+  let image = mix(photo * (.9 * glass.image.x + .1), photo * .37, smoothstep(-.5, .5, distance));
+  return mix(image, vec3f(.995), 1. - smoothstep(.23, 1.18, abs(border)));
+}
+
+fn exposurePreview(uv: vec2f, offset: vec2f, extent: vec2f) -> vec3f {
+  let point = vec2f(glass.lens.x, frame.size.y * .44) + (uv - .5) * extent * 1.6;
+  let ratio = (.39 + .0076 * glass.detail.z) / (.39 + .0076 * glass.detail.w);
+  var c = background(point, .45) * select(1., ratio, offset.x < 0.);
+  c *= .58 + .37 * gaussian(offset.y + 2., 19.);
+  c = mix(c, vec3f(.018, .038, .059), .76 * smoothstep(1., 30., offset.y));
+
+  let spacing = 3.75 + 8.5 * glass.fine.x;
+  let local = offset.x / spacing + glass.detail.w;
+  let nearest = round(local);
+  let major = abs(nearest - round(nearest / 5.) * 5.) < .01;
+  let alpha = select(.57, .93, major) * (1. - smoothstep(.28, .49, abs(uv.x - .5)));
+  let tick = 1. - smoothstep(.25, .93, abs(local - nearest) * spacing);
+  let end = select(26., 18., major);
+  let bar = smoothstep(end - 1., end + .5, offset.y) * (1. - smoothstep(34., 35., offset.y));
+  if (nearest >= 0. && nearest <= 100.) { c += vec3f(alpha * bar * tick); }
+  c += vec3f(.53 * gaussian(offset.x, .76));
+  let center = (1. - smoothstep(.35, 1.3, abs(offset.x))) * smoothstep(8., 14., offset.y);
+  return mix(c, vec3f(1., .85, .5), center);
+}
+
+fn preview(p: vec2f, scene: vec3f) -> vec3f {
+  let phase = glass.detail.y;
+  if (phase < .001) { return scene; }
+  let extent = glass.lens.zw * .5;
+  let offset = (p - glass.lens.xy) / (.82 + .18 * phase);
+  let d = roundedBox(offset, extent, 23.);
+  if (d > 60.) { return scene; }
+  let shadow = roundedBox(offset - vec2f(0., 8.), extent, 24.);
+  let under = scene * (1. - .52 * exp(-max(0., shadow) / 12.) * phase);
+  if (d > 1.) { return under; }
+  let lip = clamp(1. + d / 8., 0., 1.);
+  let uv = offset / (2. * extent) * (1. - .17 * lip * lip) + .5;
+  var c: vec3f;
+  if (glass.detail.x > 1.5) {
+    c = cropPreview(uv, offset, extent);
+  } else {
+    c = exposurePreview(uv, offset, extent);
+  }
+  c += vec3f(.23, .26, .30) * lip * lip + .5 * gaussian(d + 1., .75) - .08 * gaussian(d + 2.3, .9);
+  return mix(under, c, phase * (1. - smoothstep(-.65, .65, d)));
 }
 
 fn edgeNormal(p: vec2f) -> vec2f {
@@ -160,7 +245,7 @@ fn movingContent(p: vec2f, lip: f32, top: f32) -> vec4f {
   let displacedEdge = distanceToPanel(p - vec2f(1., 17. + lift * 7.));
   let shadow = .23 * exp(-max(displacedEdge, 0.) / 32.) + .19 * exp(-max(d, 0.) / 7.);
   let wall = paper * (1. - shadow) + gaussian(d-3., 4.2) * (.047 + .068 * lift) * paper;
-  if (d >= 1.) { return vec4f(wall, 1.); }
+  if (d >= 1.) { return vec4f(preview(p, wall), 1.); }
 
   let edge = edgeNormal(p);
   let roll = clamp(1. + d / (22. + lift * 13.), 0., 1.);
@@ -172,11 +257,22 @@ fn movingContent(p: vec2f, lip: f32, top: f32) -> vec4f {
   let hand = gaussian(length(p-glass.hand.xy), 150.) * glass.hand.z;
   let lightFall = clamp(.44 - dot(fromCenter, vec2f(.42,.69)), 0., 1.);
   let thickness = smoothstep(71., 250., glass.box.w);
-  let cover = .48 + .24 * thickness + .26 * glass.panel.w;
+  let pinEdge = pinDistance(p);
+  let isPin = pinEdge < 0.;
+  let cover = select(.48 + .24 * thickness, .60, isPin) + .26 * glass.panel.w;
   var c = mix(veil, pigment, cover);
   c += (.04 * lightFall + .024 * hand) * (1.-light);
   c = mix(c, prism, (.04 + .76 * pow(roll, 1.76)) * (1.-glass.panel.w));
   c += reflections(p, edge, d, roll);
+  if (isPin) {
+    let overlap = 1. - smoothstep(-5., 8., sheetDistance(p));
+    let pixel = ink(p, 0.) * (1. - overlap);
+    let highlight = background(p - edge * roll * 18., 1.75);
+    c = mix(c, highlight, .08 * (1. - glass.panel.w));
+    c += vec3f(.4 * gaussian(pinEdge + 1., .9) * overlap);
+    let result = mix(pixel.rgb + (1. - pixel.a) * c, wall, smoothstep(-.56, .56, d));
+    return vec4f(preview(p, result), 1.);
+  }
   let edgeY = front(p.x) - p.y;
   let top = p.y - glass.box.y - glass.panel.x;
   let content = movingContent(p, edgeY, top);
@@ -191,7 +287,7 @@ fn movingContent(p: vec2f, lip: f32, top: f32) -> vec4f {
   let divider = gaussian(top, .63) * smoothstep(20., 64., edgeY) * (1. - smoothstep(.36, .47, abs(fromCenter.x)));
   c += vec3f(.11-.22*light) * divider;
   let color = content.rgb + (1. - content.a) * c;
-  return vec4f(mix(color, wall, smoothstep(-.56, .56, d)), 1.);
+  return vec4f(preview(p, mix(color, wall, smoothstep(-.56, .56, d))), 1.);
 }
 `
 
@@ -206,16 +302,21 @@ export const searchGlass: MaterialManifest<GlassUniforms> = {
   readsKeyLightPosition: false,
   wgsl,
   customUniforms: {
-    byteSize: 6 * BYTES_PER_VECTOR,
+    byteSize: 11 * BYTES_PER_VECTOR,
     initial,
-    pack({ box, motion, hand, image, panel, edge }, data, offset) {
-      const floats = new Float32Array(data.buffer, data.byteOffset + offset, 24)
+    pack({ box, motion, hand, image, panel, edge, pin, lens, detail, crop, fine }, data, offset) {
+      const floats = new Float32Array(data.buffer, data.byteOffset + offset, 44)
       floats.set(box)
       floats.set(motion, 4)
       floats.set(hand, 8)
       floats.set(image, 12)
       floats.set(panel, 16)
       floats.set(edge, 20)
+      floats.set(pin, 24)
+      floats.set(lens, 28)
+      floats.set(detail, 32)
+      floats.set(crop, 36)
+      floats.set(fine, 40)
     },
   },
 }

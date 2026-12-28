@@ -1,9 +1,9 @@
 // Quick settings controls — one native input for each continuous value.
-// A relayed drag uses the input's client coordinates even when its row
-// has moved to the compact panel.
+// The icon and label can lift a widget. The control keeps its own press.
 
-import { useEffect, useRef, type CSSProperties, type PointerEvent } from 'react'
-import { followPress, type FollowedPress } from '@petepetrash/munari/gpu'
+import type { CSSProperties } from 'react'
+import type { WidgetPin } from './quickSettingsPin'
+import type { AdjustmentControls } from './quickSettingsAdjust'
 import { Icon } from './SettingsIcon'
 import { accents, clock, groupFor, labels, pictures, type Preferences, type Setting } from './quickSettingsModel'
 
@@ -18,47 +18,40 @@ interface RowProps {
   select: () => void
   kept: boolean
   interactive: boolean
+  pin: WidgetPin
+  controls: AdjustmentControls
+  glass: boolean
 }
 
-function LevelControl({ id, preferences, update }: Omit<RowProps, 'id'> & { id: Level }) {
-  const press = useRef<FollowedPress | null>(null)
-  useEffect(() => () => { press.current?.cancel() }, [])
-  const value = preferences[id]
+function LevelControl({ id, preferences, update, controls }: Omit<RowProps, 'id'> & { id: Level }) {
+  const volume = id === 'volume'
+  const muted = volume && preferences.mute
+  const value = muted ? 0 : preferences[id]
   const balance = id === 'balance'
   const offset = Math.abs(value - 50) * 2
   const channel = value > 50 ? 'R' : 'L'
   const readout = balance ? offset === 0 ? 'C' : channel + offset : `${value}%`
-  const adjust = (n: number) => update({ [id]: Math.max(0, Math.min(100, Math.round(n))) })
-  const move = (event: PointerEvent<HTMLInputElement>) => {
-    if (!press.current || !(event.buttons & 1)) return
-    const rect = event.currentTarget.getBoundingClientRect()
-    if (rect.width) adjust((event.clientX - rect.left) / rect.width * 100)
+  const level: CSSProperties & { '--level': string; '--saved': string } = {
+    '--level': `${value}%`, '--saved': `${preferences.volume}%`,
   }
-  const level: CSSProperties & { '--level': string } = { '--level': `${value}%` }
-  return <div className="qs-level" data-level={id}>
-    <div className="qs-range">
+  return <div className="qs-level" data-level={id} data-muted={muted} style={level}>
+    <label className="qs-range" onPointerDown={event => controls.adjust(event, id, preferences, update)}
+      onClick={event => event.preventDefault()}>
       <input type="range" min="0" max="100" step="1" value={value} aria-label={labels[id]}
-        aria-valuetext={readout} onChange={event => adjust(event.currentTarget.valueAsNumber)}
-        onPointerDown={event => {
-          if (event.button !== 0 || !event.isPrimary) return
-          event.preventDefault()
-          event.currentTarget.focus({ preventScroll: true })
-          const gesture = followPress(event.nativeEvent, {
-            end(release) {
-              press.current = null
-              if (!release) adjust(value)
-            },
-          })
-          press.current = gesture
-          gesture.capture(event.currentTarget)
-          move(event)
-        }}
-        onPointerCancel={() => press.current?.cancel()} onPointerMove={move} />
-      <div className="qs-track" style={level}>
+        aria-valuetext={muted ? 'Muted' : readout}
+        onChange={event => {
+          const next = event.currentTarget.valueAsNumber
+          if (volume) update(next ? { volume: next, mute: false } : { mute: true })
+          else update({ [id]: next })
+        }} />
+      <span className="qs-track">
         <span /><i />
-      </div>
-    </div>
-    <span className="qs-value">{readout}</span>
+      </span>
+    </label>
+    {volume ? <button className="qs-value" type="button" aria-pressed={muted}
+      aria-label={muted ? `Restore volume to ${preferences.volume}%` : 'Mute output'}
+      onClick={() => update({ mute: !muted })}>{muted ? 'Muted' : readout}</button>
+      : <span className="qs-value">{readout}</span>}
   </div>
 }
 
@@ -115,7 +108,8 @@ function Widget(props: RowProps) {
     case 'wallpaper':
       return <div className="qs-swatches" role="group" aria-label="Wallpaper">
         {(['tide', 'peak', 'coast'] as const).map(key => <button key={key} type="button" aria-label={pictures[key].name}
-          aria-pressed={wallpaper === key} onClick={() => update({ wallpaper: key })}>
+          aria-pressed={wallpaper === key} onPointerDown={event => props.controls.reframe(event, key, wallpaper, update)}
+          onClick={event => { if (!event.detail) update({ wallpaper: key }) }}>
           <img src={pictures[key].thumbnail} alt="" draggable="false" />
           {wallpaper === key && <span><Icon name="check" /></span>}
         </button>)}
@@ -124,7 +118,7 @@ function Widget(props: RowProps) {
 }
 
 function subtitle({ id, preferences: p }: RowProps) {
-  if (id === 'volume' && p.mute) return 'Muted'
+  if (id === 'volume' && p.mute) return `${p.volume}% saved`
   if (id === 'focus' && p.focus.end !== null) return 'In progress'
   if (id === 'focus') return p.focus.paused !== null ? 'Paused' : 'Do not disturb'
   if (id === 'wallpaper') return pictures[p.wallpaper].name
@@ -135,14 +129,22 @@ function subtitle({ id, preferences: p }: RowProps) {
 
 export function SettingRow(props: RowProps) {
   const { id, preferences: p, kept, interactive } = props
-  const muted = id === 'volume' && (p.volume === 0 || p.mute)
+  const muted = id === 'volume' && p.mute
+  const { pin, glass } = props
+  const pinned = glass && pin.id === id
   const secondary = subtitle(props)
   const tile = <span className="qs-tile" data-kind={id}>
     <Icon name={muted ? 'silent' : id} level={id === 'brightness' ? p.brightness : p.volume} />
   </span>
   const label = <span className="qs-name">{labels[id]}{secondary && <span>{secondary}</span>}</span>
-  return <div className="qs-row" data-munari-anchor={id} data-kept={kept} inert={!interactive}>
-    <button className="qs-label" type="button" onClick={props.open} aria-label={`Open ${groupFor(id)} settings`}>{tile}{label}</button>
+  return <div className="qs-row" data-munari-anchor={id} data-kept={kept} inert={!interactive && !pinned}>
+    <div className="qs-label" inert={!interactive} onPointerDown={event => pin.begin(event, id)}>
+      {glass ? <button type="button" className="qs-pin-toggle" aria-pressed={pinned}
+        aria-label={`${pinned ? 'Unpin' : 'Pin'} ${labels[id]}`}
+        onClick={event => pin.click(event, () => pin.toggle(id))}>{tile}</button> : tile}
+      <button type="button" className="qs-open" aria-label={`Open ${groupFor(id)} settings`}
+        onClick={event => pin.click(event, props.open)}>{label}</button>
+    </div>
     <div className="qs-widget" data-munari-anchor={`${id}-widget`} onPointerDownCapture={props.select}
       onKeyDownCapture={event => { if (event.key !== 'Tab') props.select() }}><Widget {...props} /></div>
   </div>

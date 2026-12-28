@@ -10,30 +10,37 @@ import type { Four } from './quickSettingsGlass'
 
 export type ResultKey = Setting | 'empty'
 
-export function sheetLayout(width: number, height: number) {
-  const phone = width < 535
-  const short = height < 540
+export function sheetLayout(width: number, viewportHeight: number) {
+  const landscape = width >= 560 && viewportHeight < 400
+  const height = Math.max(landscape ? 290 : 400, viewportHeight)
+  const phone = width <= 560 || landscape
+  const short = height < 630
   const side = phone ? 12 : 17
-  const header = short ? 59 : phone ? 64 : 73
-  const available = Math.floor((height - 118) / 4)
-  const row = short ? clamp(available, 43, 61) : phone ? 70 : 74
-  const foot = short ? 25 : 32
+  const header = short ? 54 : phone ? 64 : 73
+  const foot = short ? 24 : 32
   const gap = phone ? 4 : 5
+  const pinHeight = landscape && width < 640 ? 46 : short ? 54 : phone ? 58 : 66
+  const resetSpace = short ? 38 : 54
+  const reserve = landscape ? 16 : pinHeight + resetSpace + 34
+  const room = height - header - foot - reserve
+  const row = clamp(Math.floor(room / 4) - gap, 44, phone ? 70 : 74)
   const stride = row + gap
-  const sheetWidth = Math.min(560, width - (phone ? 24 : 54))
+  const sheetWidth = landscape ? clamp(Math.floor(width / 2 + 10), 294, 470) : Math.min(560, width - (phone ? 24 : 54))
   const bodyWidth = sheetWidth - 2 * side
-  const left = Math.round((width - sheetWidth) / 2)
-  const top = Math.max(8, Math.round((height - (header + stride * 4 + foot)) * .42))
-  return { width, height, phone, side, left, top, sheetWidth, bodyWidth, header, row, gap, stride, foot }
+  const left = landscape ? Math.max(12, Math.round((width - sheetWidth * 2) / 2)) : Math.round((width - sheetWidth) / 2)
+  const fullHeight = header + stride * 4 + foot
+  const spare = height - fullHeight - (landscape ? 0 : pinHeight + resetSpace + 18)
+  const top = Math.max(8, Math.round(spare / 2))
+  return { width, height, phone, landscape, side, pinHeight, resetSpace, fullHeight, left, top, sheetWidth, bodyWidth, header, row, gap, stride, foot }
 }
 
 export type SheetLayout = ReturnType<typeof sheetLayout>
 
-function clamp(value: number, min = 0, max = 1) {
+export function clamp(value: number, min = 0, max = 1) {
   return Math.max(min, Math.min(max, value))
 }
 
-function spring(position: number) {
+export function spring(position: number) {
   return { position, velocity: 0 }
 }
 
@@ -41,7 +48,7 @@ type Spring = ReturnType<typeof spring>
 
 // Critical damping in closed form. Frame intervals can vary while a page
 // prepares its first capture. Restarting an easing curve would lose velocity.
-function approach(motion: Spring, goal: number, rate: number, dt: number, instant: boolean) {
+export function approach(motion: Spring, goal: number, rate: number, dt: number, instant: boolean) {
   const distance = motion.position - goal
   const slope = motion.velocity + rate * distance
   const decay = Math.exp(-rate * dt)
@@ -72,7 +79,7 @@ function createSheet() {
   }
 }
 
-type Sheet = ReturnType<typeof createSheet>
+export type Sheet = ReturnType<typeof createSheet>
 
 function rowPosition(id: ResultKey, rank: number, sheet: Sheet, dt: number, reduced: boolean) {
   const isNew = !sheet.positions.has(id)
@@ -275,6 +282,7 @@ export function useSearchSheet(layout: SheetLayout, matches: ResultKey[], choice
       },
       end(release) {
         press.current = null
+        if (!release) moved.current = true
         sheet.grabbing = false
         const recent = release && release.timeStamp - last < 65
         sheet.aperture.velocity = recent ? speed : 0
