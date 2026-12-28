@@ -1,9 +1,10 @@
-// Presses around a filled search field in the scene, on three.js and /gpu.
+// Presses on a filled search field and a number field in the scene, on three.js and /gpu.
 //
 // The mouse first rests on the field's clear button until the live field stands
 // under it. A quick press, and a press held for several frames while the mouse
 // moves a pixel, must each clear the field. A press on the button beside the
-// field, after the same rest, must reach that button once.
+// field, after the same rest, must reach that button once. Two presses on the
+// number field's up arrow, with no mouse move between them, must each add one.
 //
 // Limits: no press in the instant the mouse arrives, and no touch.
 import assert from 'node:assert/strict'
@@ -26,15 +27,26 @@ async function pressWith(page, press, { x, y }) {
   await drawFrames(page, 3)
 }
 
+const standsUnderMouse = (page, id, { x, y }) => page.waitForFunction((id, x, y) => document.elementFromPoint(x, y)?.id === id, { timeout: 5_000 }, id, x, y)
+  .then(() => true, () => false)
+
+async function numberProblem(page, upArrowAt) {
+  await page.mouse.move(upArrowAt.x, upArrowAt.y)
+  if (!await standsUnderMouse(page, 'number', upArrowAt)) return 'the live number field never stood under the mouse'
+  await pressWith(page, 'quick', upArrowAt)
+  await pressWith(page, 'quick', upArrowAt)
+  const value = await page.evaluate(() => document.getElementById('number').value)
+  return value === '7' ? null : `two presses on the up arrow took the number field from 5 to ${value}`
+}
+
 async function problemOf(page, url, { binding, engine, press }) {
   await page.goto(`${url}?binding=${binding}&engine=${engine}`)
   await page.waitForFunction(() => window.searchPress?.isInScene, { timeout: 30_000 })
   await drawFrames(page, 3)
-  const { clearAt, besideAt } = await page.evaluate(() => window.searchPress)
+  const { clearAt, besideAt, upArrowAt } = await page.evaluate(() => window.searchPress)
+  if (press === 'number twice') return numberProblem(page, upArrowAt)
   await page.mouse.move(clearAt.x, clearAt.y)
-  const isStanding = await page.waitForFunction(({ x, y }) => document.elementFromPoint(x, y)?.id === 'field', { timeout: 5_000 }, clearAt)
-    .then(() => true, () => false)
-  if (!isStanding) return 'the live field never stood under the mouse'
+  if (!await standsUnderMouse(page, 'field', clearAt)) return 'the live field never stood under the mouse'
   if (press === 'beside') {
     await page.mouse.move(besideAt.x, besideAt.y)
     await drawFrames(page, 3)
@@ -51,10 +63,10 @@ async function problemOf(page, url, { binding, engine, press }) {
 
 export async function checkSearchPress(page, url, engine) {
   const rows = []
-  for (const binding of ['three', 'gpu']) for (const press of ['quick', 'held', 'beside']) {
+  for (const binding of ['three', 'gpu']) for (const press of ['quick', 'held', 'beside', 'number twice']) {
     const problem = await problemOf(page, url, { binding, engine, press })
     rows.push({ check: 'search press', binding, engine, press, problem, failed: problem !== null })
   }
-  assert.equal(rows.length, 6)
+  assert.equal(rows.length, 8)
   return rows
 }

@@ -14,7 +14,7 @@ The probe also compares unfocused hover and focused empty search fields in light
 
 The selected search case uses a React-declared `type="search"`. It locates Chrome’s clear button by hiding it for a reference image after the return. On the page and after a second lift, the probe moves to the button once, then presses and releases without another move. Both clicks must clear the same focused input and produce trusted `pointerdown`, `input` and `search` events.
 
-Before those comparisons, the same command presses a filled search field on three.js and on `/gpu` (`searchPress.mjs`). The mouse rests on the clear button until the live field stands under it. A quick press, and a press held for several frames while the mouse moves, must each clear the field. A press on the button beside the field must reach that button once.
+Before those comparisons, the same command presses a filled search field on three.js and on `/gpu` (`searchPress.mjs`). The mouse rests on the clear button until the live field stands under it. A quick press, and a press held for several frames while the mouse moves, must each clear the field. A press on the button beside the field must reach that button once. Two presses on a number field's up arrow, with no mouse move between them, must each add one.
 
 ## Visual continuity during GPU loss
 
