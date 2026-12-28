@@ -225,23 +225,55 @@ describe('a foreign drag silences the forwarder', () => {
 })
 
 describe('the pointer-capture guard', () => {
-  it('releases a capture the instant it is granted, and detaches cleanly', () => {
+  function guardedContent() {
     const host = document.createElement('div')
     const child = document.createElement('div')
     host.append(child)
     document.body.append(host)
-
-    const captured = new Set([7])
+    const captured = new Set<number>()
     child.releasePointerCapture = (id) => { captured.delete(id) }
-    child.hasPointerCapture = (id) => captured.has(id)
+    const send = (type: string, pointerId: number) => new PointerEvent(type, { bubbles: true, pointerId })
+    return {
+      unguard: guardPointerCapture(host),
+      browser: (type: string, pointerId = 7) => child.dispatchEvent(trusted(send(type, pointerId))),
+      relay: (type: string, pointerId = 7) => child.dispatchEvent(send(type, pointerId)),
+      keepsCapture(pointerId = 7) {
+        captured.add(pointerId)
+        child.dispatchEvent(trusted(send('gotpointercapture', pointerId)))
+        return captured.has(pointerId)
+      },
+    }
+  }
 
-    const unguard = guardPointerCapture(host)
-    child.dispatchEvent(new PointerEvent('gotpointercapture', { bubbles: true, pointerId: 7 }))
-    expect(child.hasPointerCapture(7)).toBe(false)
+  it('gives back a capture of a press the relay made, and detaches cleanly', () => {
+    const content = guardedContent()
+    content.relay('pointerdown')
+    expect(content.keepsCapture()).toBe(false)
+    expect(content.keepsCapture()).toBe(false)
+    content.unguard()
+    expect(content.keepsCapture()).toBe(true)
+  })
 
-    unguard()
-    captured.add(7)
-    child.dispatchEvent(new PointerEvent('gotpointercapture', { bubbles: true, pointerId: 7 }))
-    expect(child.hasPointerCapture(7)).toBe(true)
+  it('leaves the content a press the browser gave it, until the release', () => {
+    const content = guardedContent()
+    content.browser('pointerdown')
+    expect(content.keepsCapture()).toBe(true)
+    expect(content.keepsCapture(8)).toBe(false)
+    content.browser('pointerup')
+    expect(content.keepsCapture()).toBe(false)
+  })
+
+  it('gives back a capture asked for after the release landed outside the content', () => {
+    const content = guardedContent()
+    content.browser('pointerdown')
+    document.body.dispatchEvent(trusted(new PointerEvent('pointerup', { bubbles: true, pointerId: 7 })))
+    expect(content.keepsCapture()).toBe(false)
+  })
+
+  it('goes by the newest press when the last release was not heard', () => {
+    const content = guardedContent()
+    content.browser('pointerdown')
+    content.relay('pointerdown')
+    expect(content.keepsCapture()).toBe(false)
   })
 })

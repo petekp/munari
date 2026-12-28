@@ -436,10 +436,6 @@ function createCaptureContainer(): HTMLElement {
   // and draws an empty rectangle, with clean paints and no error anywhere.
   node.style.width = `${DEFAULT_SIZE[0]}px`
   node.style.height = `${DEFAULT_SIZE[1]}px`
-  // A parked capture must never hold the real pointer. A drag consumer inside
-  // (react-resizable-panels calls `setPointerCapture` per move) would
-  // otherwise capture the actual mouse, and every trusted pointer event
-  // retargets to the parked element: the canvas goes silent mid-gesture.
   guardPointerCapture(node)
   return node
 }
