@@ -41,7 +41,7 @@ import { notePointerModality } from './forwardEvents'
 import { onPressLost } from './lostPress'
 import { isRelayed } from './relay'
 import { stopPickerStands } from './selectPicker'
-import { ACTIVE_ATTR, HOVER_ATTR, swapChainAttr } from './twins'
+import { ACTIVE_ATTR, chainTwin, HOVER_ATTR, whenActiveEnds } from './twins'
 
 /**
  * Every inline property the rig writes while the native route owns input,
@@ -178,16 +178,18 @@ export function createNativePointerRig(
   let restore: RideRestore | null = null
   let allowPickerStands: (() => void) | null = null
   let written: SurfaceRideStyle | null = null
+  const markHover = chainTwin(root, HOVER_ATTR)
+  const markActive = chainTwin(root, ACTIVE_ATTR)
   let hovered: Element | null = null
   let active: { target: Element; pointerId: number } | null = null
 
   const setHover = (next: Element | null) => {
-    swapChainAttr(root, hovered, next, HOVER_ATTR)
+    markHover(next)
     hovered = next
   }
   const releaseActive = () => {
     if (!active) return
-    swapChainAttr(root, active.target, null, ACTIVE_ATTR)
+    markActive(null)
     active = null
   }
 
@@ -234,13 +236,25 @@ export function createNativePointerRig(
     const target = e.target
     if (!(target instanceof Element)) return
     notePointerModality()
-    swapChainAttr(root, active?.target ?? null, target, ACTIVE_ATTR)
+    markActive(target)
     active = { target, pointerId: e.pointerId }
   }
 
   const onRelease = (e: PointerEvent) => {
     if (isRelayed(e)) return
     if (active?.pointerId === e.pointerId) releaseActive()
+  }
+
+  // A tap's target turns `:active` with the click, after its release.
+  const onClick = (e: PointerEvent) => {
+    const target = e.target
+    if (isRelayed(e) || !(target instanceof Element) || !target.matches(':active')) return
+    const shown = { target, pointerId: e.pointerId }
+    markActive(target)
+    active = shown
+    whenActiveEnds(target, () => {
+      if (active === shown) releaseActive()
+    })
   }
 
   const listen = () => {
@@ -250,6 +264,7 @@ export function createNativePointerRig(
     root.addEventListener('pointerover', onOver, { signal })
     root.addEventListener('pointerout', onOut, { signal })
     root.addEventListener('pointerdown', onDown, { signal })
+    root.addEventListener('click', onClick, { capture: true, signal })
     // The release is heard at the document because `:active` ends wherever
     // the button comes up — a press that drags off the content and lifts
     // over the page never fires pointerup on the root at all.

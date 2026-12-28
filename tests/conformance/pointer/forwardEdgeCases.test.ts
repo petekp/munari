@@ -13,6 +13,7 @@ import {
   seedActiveFromPage,
   seedHoverFromPage,
   trackDrag,
+  trackPointerPlace,
   type ForwardPointerSample,
 } from '@munari/core'
 
@@ -213,5 +214,46 @@ describe('forwardEvents edge cases', () => {
     expect(hasMirroredActive(root)).toBe(false)
     expect(card.hasAttribute(ACTIVE_ATTR)).toBe(false)
     expect(btn.hasAttribute(ACTIVE_ATTR)).toBe(false)
+  })
+
+  it('keeps a seeded press until its release, and one that was over until the browser drops :active', async () => {
+    const stop = trackPointerPlace()
+    const root = document.createElement('div')
+    const button = document.createElement('button')
+    root.append(button)
+    document.body.append(root)
+    let shownActive = true
+    const matches = button.matches.bind(button)
+    const queryAll = root.querySelectorAll.bind(root)
+    vi.spyOn(root, 'querySelectorAll').mockImplementation((selector) => queryAll(selector === ':active' ? 'button' : selector))
+    vi.spyOn(button, 'matches').mockImplementation((selector) => (selector === ':active' ? shownActive : matches(selector)))
+    const touch = (type: string) => {
+      const event = new PointerEvent(type, { pointerId: 7, pointerType: 'touch', bubbles: true })
+      Object.defineProperty(event, 'isTrusted', { value: true })
+      button.dispatchEvent(event)
+    }
+    const nextFrame = () => new Promise((resolve) => requestAnimationFrame(resolve))
+
+    try {
+      touch('pointerdown')
+      seedActiveFromPage(root)
+      shownActive = false
+      await nextFrame()
+      await nextFrame()
+      expect(button.hasAttribute(ACTIVE_ATTR)).toBe(true)
+      touch('pointerup')
+      expect(button.hasAttribute(ACTIVE_ATTR)).toBe(false)
+
+      shownActive = true
+      seedActiveFromPage(root)
+      await nextFrame()
+      expect(button.hasAttribute(ACTIVE_ATTR)).toBe(true)
+      shownActive = false
+      await nextFrame()
+      await nextFrame()
+      expect(button.hasAttribute(ACTIVE_ATTR)).toBe(false)
+    } finally {
+      stop()
+    }
   })
 })

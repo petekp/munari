@@ -35,6 +35,7 @@ interface CountedPress {
   /** Null while the press is held, and for good when it was cancelled or its finger slid. */
   upAt: number | null
   hasSlid: boolean
+  isHeld: boolean
   /** Whether a relayed press may still take the count: once, and before the release. */
   isOpen: boolean
 }
@@ -55,7 +56,7 @@ export function notePress(event: PointerEvent) {
   const touch = pointerType === 'touch'
   const before = last && repeats(last, event) ? last.count : 0
   const count = (touch ? before % TAPS_COUNTED : before) + 1
-  last = { pointerId, button, touch, x, y, downAt, count, upAt: null, hasSlid: false, isOpen: true }
+  last = { pointerId, button, touch, x, y, downAt, count, upAt: null, hasSlid: false, isHeld: true, isOpen: true }
 }
 
 /** Follows a real pointer. A finger that slides away makes no tap, even if it comes back. */
@@ -68,9 +69,15 @@ export function noteMove({ pointerId, screenX, screenY }: PointerEvent) {
 export function noteEnd(event: PointerEvent) {
   if (last?.pointerId !== event.pointerId) return
   last.isOpen = false
+  last.isHeld = false
   if (event.type === 'pointercancel') return
   noteMove(event)
   if (!last.hasSlid) last.upAt = event.timeStamp
+}
+
+/** Whether the page heard the end of its latest press. False before it heard any. */
+export function isLatestPressOver(): boolean {
+  return last?.isHeld === false
 }
 
 /** The count of the real press a relayed one retells: 2 for the second press of a double click. Null when no real pointer made it. */

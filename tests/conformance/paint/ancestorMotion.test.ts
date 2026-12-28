@@ -21,7 +21,7 @@ describe('listenForRepaintSignals above the content', () => {
     document.body.append(host)
     document.body.style.color = 'red'
     document.body.style.opacity = '0.5'
-    const heard: Event[] = []
+    const heard: unknown[] = []
     const listening = new AbortController()
     listenForRepaintSignals(content, (event) => heard.push(event), listening.signal)
 

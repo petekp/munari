@@ -57,3 +57,31 @@ export function swapChainAttr(
   for (const el of chainOf(root, prev)) if (!keep.has(el)) el.removeAttribute(attr)
   for (const el of nextChain) if (!el.hasAttribute(attr)) el.setAttribute(attr, '')
 }
+
+/**
+ * `swapChainAttr` for a root its content can leave: it clears the elements it
+ * marked, where they are now. A tap that landed a card moved the content out of
+ * the capture first, and the capture's frame kept `data-active` (2026-12-27).
+ */
+export function chainTwin(root: Element, attr: string): (next: Element | null) => void {
+  let marked: Element[] = []
+  return (next) => {
+    const chain = chainOf(root, next)
+    for (const el of marked) if (!chain.includes(el)) el.removeAttribute(attr)
+    for (const el of chain) if (!el.hasAttribute(attr)) el.setAttribute(attr, '')
+    marked = chain
+  }
+}
+
+/**
+ * Run `done` when the browser drops `:active` from `element`, looking once a frame.
+ *
+ * Chrome gives a tap's target `:active` with the click, keeps it for about 165 ms
+ * after the finger lifts, and sends no event when it ends. A picture taken in that
+ * time showed the pressed look until the content next changed (Chrome 159,
+ * 2026-12-27). A twin that ends with `:active` is a change, so it asks for a new one.
+ */
+export function whenActiveEnds(element: Element, done: () => void): void {
+  if (element.matches(':active')) requestAnimationFrame(() => whenActiveEnds(element, done))
+  else done()
+}

@@ -9,11 +9,11 @@
 // relayed events against those mirrors.
 
 import { startsPress } from './lostPress'
-import { noteEnd, noteMove, notePress, takePressCount } from './pressCount'
+import { isLatestPressOver, noteEnd, noteMove, notePress, takePressCount } from './pressCount'
 import { forgetScrolls, isScrollingAt, noteScroll, noteScrollEnd } from './runningScroll'
 import { forgetTaps, noteLaterPress, sendTap, stopAnsweredClick } from './tapClick'
 import { prepareMouseControl } from './selectPicker'
-import { ACTIVE_ATTR, HOVER_ATTR, swapChainAttr } from './twins'
+import { ACTIVE_ATTR, HOVER_ATTR, swapChainAttr, whenActiveEnds } from './twins'
 
 /**
  * One shared document-level install: the first caller installs, the last
@@ -332,7 +332,8 @@ export function seedHoverFromPage(root: HTMLElement): Element | null {
 
 /**
  * Mirror live `:active` onto `data-active` right before reparenting `root` into
- * capture. Cleared automatically on the next trusted pointer release or blur
+ * capture. Cleared automatically on the next trusted pointer release or blur, or
+ * with the page's own `:active` when the press is already over,
  * without touching `mirror.active`, so `forwardRelease` never fires a duplicate click.
  */
 export function seedActiveFromPage(root: HTMLElement): Element | null {
@@ -346,6 +347,11 @@ export function seedActiveFromPage(root: HTMLElement): Element | null {
   m.seededActive = deepest
   seededActiveRoots.add(root)
   ensureSeededReleaseListeners(root.ownerDocument)
+  if (isLatestPressOver()) {
+    whenActiveEnds(deepest, () => {
+      if (m.seededActive === deepest) clearSeededActive(root)
+    })
+  }
   return deepest
 }
 
