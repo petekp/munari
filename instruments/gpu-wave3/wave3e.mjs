@@ -2,6 +2,7 @@
 
 import assert from 'node:assert/strict'
 import { DPR, assertZeroIdle, sleep, waitForGpuCanvas, waitForGpuFrameAfter, withThreeFreeScene } from './helpers.mjs'
+import { decodePng, pixelAt } from '../quality/png.mjs'
 
 // ── page clock ─────────────────────────────────────────────
 // The wave reads `performance.now()`, so a sleep cannot choose the frame a
@@ -63,12 +64,13 @@ async function showWaveAt(page, click, waveMs) {
   await waitForWaveFrames(page, 2)
 }
 
-async function sampleMidWaveCornerDeltas(page, selector, expectedBg) {
+// `pointsFor` returns `[label, x, y]` in device px.
+async function sampleWaveDeltas(page, selector, bg, moment, pointsFor) {
   const rect = await page.evaluate((sel) => {
     const el = document.querySelector(sel)
     if (!el) return null
     const r = el.getBoundingClientRect()
-    return { left: r.left, top: r.top, width: r.width, height: r.height }
+    return { left: r.left, top: r.top, width: r.width, height: r.height, bottom: r.bottom }
   }, selector)
   assert.ok(rect && rect.width > 60 && rect.height > 60, `Missing element ${selector}`)
   // Full-page capture avoids Puppeteer `{ clip }` CDP viewport adjustments that can cancel active waves.
@@ -77,94 +79,40 @@ async function sampleMidWaveCornerDeltas(page, selector, expectedBg) {
   const claimsAfter = await page.evaluate(() => window.__munari?.gpuStats?.('distortion-wave')?.workClaims ?? 0)
   assert.ok(
     claimsBefore > 0 && claimsAfter > 0,
-    `Expected active mid-wave frame during corner check (claims ${claimsBefore} -> ${claimsAfter})`,
+    `Expected active ${moment} (claims ${claimsBefore} -> ${claimsAfter})`,
   )
-  const base64 = Buffer.from(png).toString('base64')
-  return page.evaluate(
-    async ({ b64, box, dpr, insetCss, bg }) => {
-      const img = new Image()
-      img.src = `data:image/png;base64,${b64}`
-      await img.decode()
-      const canvas = document.createElement('canvas')
-      canvas.width = img.naturalWidth
-      canvas.height = img.naturalHeight
-      const ctx = canvas.getContext('2d')
-      ctx.drawImage(img, 0, 0)
-      const { data, width } = ctx.getImageData(0, 0, canvas.width, canvas.height)
-      const x0 = Math.round((box.left + insetCss) * dpr)
-      const x1 = Math.round((box.left + box.width - insetCss) * dpr)
-      const y0 = Math.round((box.top + insetCss) * dpr)
-      const y1 = Math.round((box.top + box.height - insetCss) * dpr)
-      const pts = [
-        ['tl', x0, y0],
-        ['tr', x1, y0],
-        ['bl', x0, y1],
-        ['br', x1, y1],
-      ]
-      const corners = {}
-      let maxDelta = 0
-      for (const [name, x, y] of pts) {
-        const i = (y * width + x) * 4
-        const r = data[i]
-        const g = data[i + 1]
-        const b = data[i + 2]
-        const delta = Math.max(Math.abs(r - bg[0]), Math.abs(g - bg[1]), Math.abs(b - bg[2]))
-        if (delta > maxDelta) maxDelta = delta
-        corners[name] = { rgb: [r, g, b], delta }
-      }
-      return { maxDelta, corners }
-    },
-    { b64: base64, box: rect, dpr: DPR, insetCss: 3, bg: expectedBg },
-  )
+  const image = decodePng(Buffer.from(png))
+  const samples = []
+  let maxDelta = 0
+  for (const [label, x, y] of pointsFor(rect)) {
+    const [r, g, b] = pixelAt(image, x, y)
+    const delta = Math.max(Math.abs(r - bg[0]), Math.abs(g - bg[1]), Math.abs(b - bg[2]))
+    if (delta > maxDelta) maxDelta = delta
+    samples.push({ ...label, rgb: [r, g, b], delta })
+  }
+  return { maxDelta, samples }
 }
 
-async function sampleSubpixelBottomEdgeDeltas(page, selector, expectedBg) {
-  const rect = await page.evaluate((sel) => {
-    const el = document.querySelector(sel)
-    if (!el) return null
-    const r = el.getBoundingClientRect()
-    return { left: r.left, width: r.width, bottom: r.bottom }
-  }, selector)
-  assert.ok(rect && rect.width > 60, `Missing element ${selector}`)
-  const claimsBefore = await page.evaluate(() => window.__munari?.gpuStats?.('distortion-wave')?.workClaims ?? 0)
-  const png = await page.screenshot()
-  const claimsAfter = await page.evaluate(() => window.__munari?.gpuStats?.('distortion-wave')?.workClaims ?? 0)
-  assert.ok(
-    claimsBefore > 0 && claimsAfter > 0,
-    `Expected active buildup frame during subpixel edge check (claims ${claimsBefore} -> ${claimsAfter})`,
-  )
-  const base64 = Buffer.from(png).toString('base64')
-  return page.evaluate(
-    async ({ b64, box, dpr, bg }) => {
-      const img = new Image()
-      img.src = `data:image/png;base64,${b64}`
-      await img.decode()
-      const canvas = document.createElement('canvas')
-      canvas.width = img.naturalWidth
-      canvas.height = img.naturalHeight
-      const ctx = canvas.getContext('2d')
-      ctx.drawImage(img, 0, 0)
-      const { data, width } = ctx.getImageData(0, 0, canvas.width, canvas.height)
-      const baseRow = Math.round(box.bottom * dpr)
-      const samples = []
-      let maxDelta = 0
-      for (const xFrac of [0.5, 0.62]) {
-        const x = Math.round((box.left + box.width * xFrac) * dpr)
-        for (const dy of [0, 1, 2]) {
-          const y = baseRow + dy
-          const i = (y * width + x) * 4
-          const r = data[i]
-          const g = data[i + 1]
-          const b = data[i + 2]
-          const delta = Math.max(Math.abs(r - bg[0]), Math.abs(g - bg[1]), Math.abs(b - bg[2]))
-          if (delta > maxDelta) maxDelta = delta
-          samples.push({ xFrac, dy, y, rgb: [r, g, b], delta })
-        }
-      }
-      return { maxDelta, samples }
-    },
-    { b64: base64, box: rect, dpr: DPR, bg: expectedBg },
-  )
+const cornerPoints = (box) => {
+  const insetCss = 3
+  const x0 = Math.round((box.left + insetCss) * DPR)
+  const x1 = Math.round((box.left + box.width - insetCss) * DPR)
+  const y0 = Math.round((box.top + insetCss) * DPR)
+  const y1 = Math.round((box.top + box.height - insetCss) * DPR)
+  return [
+    [{ name: 'tl' }, x0, y0],
+    [{ name: 'tr' }, x1, y0],
+    [{ name: 'bl' }, x0, y1],
+    [{ name: 'br' }, x1, y1],
+  ]
+}
+
+const bottomEdgePoints = (box) => {
+  const baseRow = Math.round(box.bottom * DPR)
+  return [0.5, 0.62].flatMap((xFrac) => {
+    const x = Math.round((box.left + box.width * xFrac) * DPR)
+    return [0, 1, 2].map((dy) => [{ xFrac, dy, y: baseRow + dy }, x, baseRow + dy])
+  })
 }
 
 export async function checkDistortionWave(browser, baseUrl) {
@@ -178,11 +126,11 @@ export async function checkDistortionWave(browser, baseUrl) {
 
     await installPageClock(page)
     await showWaveAt(page, () => page.click('[aria-label="Papaya"]'), MID_WAVE_MS)
-    const cornerCheck = await sampleMidWaveCornerDeltas(page, '.wave-color-player', [20, 19, 30])
+    const cornerCheck = await sampleWaveDeltas(page, '.wave-color-player', [20, 19, 30], 'mid-wave frame during corner check', cornerPoints)
     await page.evaluate(() => window.__gatePageClock.release())
     assert.ok(
       cornerCheck.maxDelta <= 10,
-      `DistortionWave corner bleed beyond border-radius: ${JSON.stringify(cornerCheck.corners)}`,
+      `DistortionWave corner bleed beyond border-radius: ${JSON.stringify(cornerCheck.samples)}`,
     )
 
     await waitForGpuCanvas(
@@ -212,7 +160,7 @@ export async function checkDistortionWave(browser, baseUrl) {
     assert.ok(buildupMs > LATE_BUILDUP_MS, `Lagoon buildup ${buildupMs} ms ends before the ${LATE_BUILDUP_MS} ms sample`)
     await showWaveAt(page, () => page.click('[aria-label="Lagoon"]'), LATE_BUILDUP_MS)
     assert.equal(await page.evaluate(() => document.querySelector('.wave-color-name')?.textContent), 'Lagoon')
-    const buildupEdgeCheck = await sampleSubpixelBottomEdgeDeltas(page, '.wave-color-player', [20, 19, 30])
+    const buildupEdgeCheck = await sampleWaveDeltas(page, '.wave-color-player', [20, 19, 30], 'buildup frame during subpixel edge check', bottomEdgePoints)
     await page.evaluate(() => window.__gatePageClock.release())
     assert.ok(
       buildupEdgeCheck.maxDelta <= 10,

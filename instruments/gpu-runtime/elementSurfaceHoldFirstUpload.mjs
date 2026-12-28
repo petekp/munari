@@ -75,7 +75,6 @@ function installFirstUploadFreeze() {
  * reads the stopped bar again, and fails it the same way.
  */
 export async function checkHoldMotionFirstUpload(browser, baseUrl, { engine, dpr, label, heldStillMs }) {
-  const helper = await browser.newPage()
   const { page, errors } = await openElementSurface(browser, baseUrl, dpr, `engine=${engine}&motion=1`, {
     beforeLoad: (target) => target.evaluateOnNewDocument(installFirstUploadFreeze),
   })
@@ -147,7 +146,7 @@ export async function checkHoldMotionFirstUpload(browser, baseUrl, { engine, dpr
     }))
     assert.ok(freeze.held, `${label}: the lift's copy uploaded before the hold began, so no held motion had to follow it`)
     assert.equal(freeze.barPlayState, 'paused', `${label}: the hold left the page's bar running at the copy's first upload`)
-    const bars = await barsIn(helper, await page.screenshot({ encoding: 'base64', clip, captureBeyondViewport: false }), clip, dpr)
+    const bars = barsIn(await page.screenshot({ clip, captureBeyondViewport: false }), clip, dpr)
     assert.ok(bars.red !== null, `${label}: the scene drew no red bar in the frame of the first upload`)
     const drawnApart = loopOffset(bars.red, freeze.stoppedLeft)
     assert.ok(Math.abs(drawnApart) > BAR_SLACK_PX, `${label}: the frame of the first upload drew the bar ${drawnApart.toFixed(1)} px from where the hold stood it, so it showed the paint before the new copy`)
@@ -169,7 +168,6 @@ export async function checkHoldMotionFirstUpload(browser, baseUrl, { engine, dpr
     return { readApartPx: Number(setup.readApartPx.toFixed(1)), drawnApartPx: Number(drawnApart.toFixed(1)), followedOffPx: Number(followedOff.toFixed(1)), landedOffPx: Number(off.toFixed(1)) }
   } finally {
     await page.evaluate(() => window.firstUploadFreeze?.release()).catch(() => {})
-    await helper.close()
     await page.close()
   }
 }

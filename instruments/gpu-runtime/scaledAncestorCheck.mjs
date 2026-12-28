@@ -20,6 +20,7 @@
 
 import assert from 'node:assert/strict'
 import { GPU_FIXTURE, ROOT_FIXTURE, WHOLE_NOTE, enterScene, openFixture } from './captureFidelityCheck.mjs'
+import { decodePng } from '../quality/png.mjs'
 
 const ANCESTOR_SCALE = 0.75
 const DPR = 2
@@ -28,26 +29,17 @@ const EDGE_SLACK = 1.5
 
 /** The device-px bounding box of every pixel darker than near-white, or null. */
 async function inkBox(page) {
-  const shot = await page.screenshot({ encoding: 'base64' })
-  return page.evaluate(async (b64) => {
-    const image = new Image()
-    image.src = `data:image/png;base64,${b64}`
-    await image.decode()
-    const canvas = new OffscreenCanvas(image.width, image.height)
-    const context = canvas.getContext('2d')
-    context.drawImage(image, 0, 0)
-    const { data, width, height } = context.getImageData(0, 0, image.width, image.height)
-    let left = width, top = height, right = -1, bottom = -1
-    for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) {
-      const i = (y * width + x) * 4
-      if (data[i] > 240 && data[i + 1] > 240 && data[i + 2] > 240) continue
-      if (x < left) left = x
-      if (x > right) right = x
-      if (y < top) top = y
-      if (y > bottom) bottom = y
-    }
-    return right < 0 ? null : { left, top, right: right + 1, bottom: bottom + 1 }
-  }, shot)
+  const { data, width, height } = decodePng(Buffer.from(await page.screenshot()))
+  let left = width, top = height, right = -1, bottom = -1
+  for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) {
+    const i = (y * width + x) * 4
+    if (data[i] > 240 && data[i + 1] > 240 && data[i + 2] > 240) continue
+    if (x < left) left = x
+    if (x > right) right = x
+    if (y < top) top = y
+    if (y > bottom) bottom = y
+  }
+  return right < 0 ? null : { left, top, right: right + 1, bottom: bottom + 1 }
 }
 
 // The canvas fills the 500 vh (or 500 vw) ancestor, so its scroll window is

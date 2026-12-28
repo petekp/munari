@@ -33,6 +33,7 @@ import { checkHoldMotion } from './elementSurfaceHoldMotion.mjs'
 import { checkHoldMotionEnds } from './elementSurfaceHoldMotionEnds.mjs'
 import { checkMixedBuild } from './elementSurfaceMixedBuild.mjs'
 import { runTrackingCases, trackingCases } from './elementSurfaceTracking.mjs'
+import { decodePng } from '../quality/png.mjs'
 import { sentenceInAccessibilityTree, sentenceReach, tabIntoCopy } from './holdReach.mjs'
 import { removalSitesCases } from './removalSitesCheck.mjs'
 
@@ -158,20 +159,12 @@ async function checkFocusRebuild(browser, baseUrl, { engine, dpr, label }) {
   }
 }
 
-/** Pixels of a screenshot that are not the page's white, read in the helper page. */
-function inkedPixels(helper, png) {
-  return helper.evaluate(async (data) => {
-    const image = new Image()
-    image.src = `data:image/png;base64,${data}`
-    await image.decode()
-    const canvas = new OffscreenCanvas(image.width, image.height)
-    const ctx = canvas.getContext('2d')
-    ctx.drawImage(image, 0, 0)
-    const { data: pixels } = ctx.getImageData(0, 0, image.width, image.height)
-    let inked = 0
-    for (let i = 0; i < pixels.length; i += 4) if (Math.min(pixels[i], pixels[i + 1], pixels[i + 2]) < 245) inked++
-    return inked
-  }, png)
+/** Pixels of a screenshot that are not the page's white. */
+function inkedPixels(png) {
+  const { data: pixels } = decodePng(Buffer.from(png))
+  let inked = 0
+  for (let i = 0; i < pixels.length; i += 4) if (Math.min(pixels[i], pixels[i + 1], pixels[i + 2]) < 245) inked++
+  return inked
 }
 
 /**
@@ -179,19 +172,17 @@ function inkedPixels(helper, png) {
  * drawn 400 px away: where the form stood, the page must show nothing of it.
  */
 async function checkVisibleChild(browser, baseUrl, { engine, dpr, label }) {
-  const helper = await browser.newPage()
   const { page, errors } = await openElementSurface(browser, baseUrl, dpr, `engine=${engine}&attach=later&visibleChild=1&away=1`)
   try {
     const clip = clipAround(await formGeometry(page))
-    const before = await inkedPixels(helper, await page.screenshot({ encoding: 'base64', clip, captureBeyondViewport: false }))
+    const before = inkedPixels(await page.screenshot({ clip, captureBeyondViewport: false }))
     assert.ok(before > 0, `${label}: the form drew nothing before the hold, so the case tests nothing`)
     await attachDrawnCopy(page, label)
-    const held = await inkedPixels(helper, await page.screenshot({ encoding: 'base64', clip, captureBeyondViewport: false }))
+    const held = inkedPixels(await page.screenshot({ clip, captureBeyondViewport: false }))
     assert.equal(held, 0, `${label}: ${held} of the form's pixels still show where the held form stands (${before} before the hold)`)
     assert.deepEqual(errors, [], `${label} errors: ${errors.join('; ')}`)
     return { inkedBefore: before, inkedHeld: held }
   } finally {
-    await helper.close()
     await page.close()
   }
 }

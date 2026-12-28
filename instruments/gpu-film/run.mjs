@@ -9,6 +9,7 @@ import path from 'node:path'
 import { computeRegionDiff, verifyTransitionSequence } from './filmHelpers.mjs'
 import { openGatePage } from '../gpuGatePage.mjs'
 import { openLab } from '../labGate.mjs'
+import { decodePng } from '../quality/png.mjs'
 
 const DPR = 2
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
@@ -51,8 +52,14 @@ async function stepManual(page, totalMs, dtMs = 16) {
 }
 
 async function stitchAndAnalyze(page, frames, region, outFile) {
-  const { sw, sh, cropsB64, stitchedB64 } = await page.evaluate(
-    async ({ shots, rect, dpr }) => {
+  const images = frames.map((f) => decodePng(Buffer.from(f.b64, 'base64')))
+  const { width, height } = images[0]
+  const sx = Math.max(0, Math.round(region.left * DPR))
+  const sy = Math.max(0, Math.round(region.top * DPR))
+  const sw = Math.min(width - sx, Math.round(region.width * DPR))
+  const sh = Math.min(height - sy, Math.round(region.height * DPR))
+  const stitchedB64 = await page.evaluate(
+    async ({ shots, sx, sy, sw, sh }) => {
       const loadImg = (b64) =>
         new Promise((resolve, reject) => {
           const img = new Image()
@@ -61,25 +68,6 @@ async function stitchAndAnalyze(page, frames, region, outFile) {
           img.src = `data:image/png;base64,${b64}`
         })
       const imgs = await Promise.all(shots.map((s) => loadImg(s.b64)))
-      const sx = Math.max(0, Math.round(rect.left * dpr))
-      const sy = Math.max(0, Math.round(rect.top * dpr))
-      const sw = Math.min(imgs[0].width - sx, Math.round(rect.width * dpr))
-      const sh = Math.min(imgs[0].height - sy, Math.round(rect.height * dpr))
-
-      const readCropB64 = (img) => {
-        const c = document.createElement('canvas')
-        c.width = sw
-        c.height = sh
-        const ctx = c.getContext('2d')
-        ctx.drawImage(img, sx, sy, sw, sh, 0, 0, sw, sh)
-        const bytes = new Uint8Array(ctx.getImageData(0, 0, sw, sh).data.buffer)
-        let bin = ''
-        const chunk = 0x8000
-        for (let i = 0; i < bytes.length; i += chunk) {
-          bin += String.fromCharCode(...bytes.subarray(i, i + chunk))
-        }
-        return btoa(bin)
-      }
 
       const header = 36
       const gap = 12
@@ -96,18 +84,15 @@ async function stitchAndAnalyze(page, frames, region, outFile) {
         sctx.fillText(shots[idx].label, dx + 8, 25)
         sctx.drawImage(img, sx, sy, sw, sh, dx, header, sw, sh)
       })
-      const stitched = strip.toDataURL('image/png').replace(/^data:image\/png;base64,/, '')
-      return { sw, sh, cropsB64: imgs.map(readCropB64), stitchedB64: stitched }
+      return strip.toDataURL('image/png').replace(/^data:image\/png;base64,/, '')
     },
-    { shots: frames, rect: region, dpr: DPR },
+    { shots: frames, sx, sy, sw, sh },
   )
   writeFileSync(outFile, Buffer.from(stitchedB64, 'base64'))
-  const crops = cropsB64.map((b64) => Buffer.from(b64, 'base64'))
-  const fullBox = { left: 0, top: 0, width: sw, height: sh }
-  const adjacent = []
-  for (let i = 1; i < crops.length; i++) adjacent.push(computeRegionDiff(crops[i - 1], crops[i], sw, sh, fullBox, 1))
-  const matrix = crops.map((cA) => crops.map((cB) => computeRegionDiff(cA, cB, sw, sh, fullBox, 1)))
-  return { adjacent, endToEnd: matrix[0][crops.length - 1], frameDiff: (a, b) => matrix[a][b] }
+  const box = { left: sx, top: sy, width: sw, height: sh }
+  const frameDiff = (a, b) => computeRegionDiff(images[a].data, images[b].data, width, height, box, 1)
+  const adjacent = images.slice(1).map((_, i) => frameDiff(i, i + 1))
+  return { adjacent, endToEnd: frameDiff(0, images.length - 1), frameDiff }
 }
 
 async function runFlightFilm(browser, baseUrl, outDir) {

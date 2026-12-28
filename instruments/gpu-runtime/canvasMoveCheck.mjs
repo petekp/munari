@@ -21,7 +21,7 @@
 
 import assert from 'node:assert/strict'
 import { waitForCanvasCondition, waitForCanvasFrameAfter } from '../gpuSettle.mjs'
-import { fixturePagePlugin } from './helpers.mjs'
+import { cardShownAt, fixturePagePlugin } from './helpers.mjs'
 
 export const canvasMoveFixturePlugin = fixturePagePlugin('gpu-runtime-canvas-move', { '/__canvas-move.html': 'canvasMoveFixture.tsx' }, '#0b0d10')
 
@@ -141,23 +141,7 @@ async function clickDrawnButton(page, label, slot, offset) {
   return seen.clicks.length
 }
 
-// The card's background, inside its padding, read off the page as composited.
-// Neither the page slot nor a canvas that drew nothing shows it.
-const CARD_RGB = [0xe8, 0xe8, 0xf0]
-const CARD_LEVELS = 12
-const cardShown = async (page) => {
-  const slot = await slotBox(page)
-  const shot = await page.screenshot({ clip: { x: slot.x + 8, y: slot.y + 8, width: 1, height: 1 }, captureBeyondViewport: false, encoding: 'base64' })
-  const rgb = await page.evaluate(async (data) => {
-    const image = new Image()
-    image.src = 'data:image/png;base64,' + data
-    await image.decode()
-    const context = new OffscreenCanvas(1, 1).getContext('2d')
-    context.drawImage(image, 0, 0)
-    return [...context.getImageData(0, 0, 1, 1).data.slice(0, 3)]
-  }, shot)
-  return { rgb, shown: rgb.every((value, i) => Math.abs(value - CARD_RGB[i]) <= CARD_LEVELS) }
-}
+const cardShown = async (page) => cardShownAt(page, await slotBox(page))
 
 /**
  * A lifted Surface whose canvasId changes is drawn by its new canvas once

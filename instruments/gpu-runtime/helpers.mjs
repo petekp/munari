@@ -6,6 +6,7 @@ import assert from 'node:assert/strict'
 import path from 'node:path'
 import { assertCanvasSettles, waitForCanvasCondition, waitForCanvasFrameAfter, waitForCanvasSettle } from '../gpuSettle.mjs'
 import { servePages } from '../fixturePage.mjs'
+import { decodePng } from '../quality/png.mjs'
 
 const FLIGHT_HEADER_TEXT = '.gpu-flight-header span'
 // The renderer's canvas is the SurfaceCanvas wrapper's own child. Three
@@ -14,6 +15,10 @@ const FLIGHT_HEADER_TEXT = '.gpu-flight-header span'
 // '.gpu-studio-root canvas' made the pointer-events checks pass vacuously.
 const SCENE_CANVAS = '.gpu-studio-root > div > canvas'
 const BACKWARD_SELECTION = { kept: true, anchorOffset: 10, focusOffset: 2 }
+// The card's background, inside its padding, read off the page as composited.
+// Neither the page slot nor a canvas that drew nothing shows it.
+const CARD_RGB = [0xe8, 0xe8, 0xf0]
+const CARD_LEVELS = 12
 
 async function selectFlightHeaderBackward(page) {
   await page.evaluate((selector, { anchorOffset, focusOffset }) => {
@@ -96,4 +101,11 @@ export function assertStudioIdle(page, label, request) {
 export function fixturePagePlugin(name, routes, background = '#fff') {
   const html = (file) => `<!doctype html><link rel="icon" href="data:,"><body style="margin:0;background:${background}"><div id="root"></div><script type="module" src="/@fs/${path.join(import.meta.dirname, file)}"></script></body>`
   return servePages(name, Object.fromEntries(Object.entries(routes).map(([route, file]) => [route, html(file)])))
+}
+
+/** The composited pixel inside the padding of a card whose box starts at `x`, `y`, and whether it is the card's color. */
+export async function cardShownAt(page, { x, y }) {
+  const png = await page.screenshot({ clip: { x: x + 8, y: y + 8, width: 1, height: 1 }, captureBeyondViewport: false })
+  const rgb = [...decodePng(Buffer.from(png)).data.subarray(0, 3)]
+  return { rgb, shown: rgb.every((value, i) => Math.abs(value - CARD_RGB[i]) <= CARD_LEVELS) }
 }

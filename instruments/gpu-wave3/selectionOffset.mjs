@@ -13,6 +13,7 @@
 
 import assert from 'node:assert/strict'
 import { DPR, assertZeroIdle, waitForGpuFrameAfter } from './helpers.mjs'
+import { decodePng } from '../quality/png.mjs'
 
 // The canvas must start at least this far from the viewport origin on each
 // axis, so a pose that forgot its offset would miss the words by more than
@@ -68,7 +69,7 @@ export async function checkSelectionOnOffsetCanvas(page) {
     width: Math.ceil(words.box.right - words.box.left + pad * 2),
     height: Math.ceil(words.box.bottom - words.box.top + pad * 2),
   }
-  const grab = async () => Buffer.from(await page.screenshot({ clip, captureBeyondViewport: false })).toString('base64')
+  const grab = async () => decodePng(Buffer.from(await page.screenshot({ clip, captureBeyondViewport: false })))
   const unselected = await grab()
   const select = () => page.evaluate(() => {
     const text = document.querySelector('.sel-prose-holder .sel-prose p').firstChild
@@ -84,32 +85,18 @@ export async function checkSelectionOnOffsetCanvas(page) {
   const selected = await grab()
   await page.evaluate(() => window.getSelection()?.removeAllRanges())
 
-  const drawn = await page.evaluate(async ({ a, b, dpr }) => {
-    const decode = async (b64) => {
-      const img = new Image()
-      img.src = `data:image/png;base64,${b64}`
-      await img.decode()
-      const c = document.createElement('canvas')
-      c.width = img.naturalWidth
-      c.height = img.naturalHeight
-      const ctx = c.getContext('2d')
-      ctx.drawImage(img, 0, 0)
-      return ctx.getImageData(0, 0, c.width, c.height)
-    }
-    const [before, after] = await Promise.all([decode(a), decode(b)])
-    let changed = 0
-    let sx = 0
-    let sy = 0
-    for (let i = 0; i < before.data.length; i += 4) {
-      const d = Math.abs(after.data[i] - before.data[i]) + Math.abs(after.data[i + 1] - before.data[i + 1]) + Math.abs(after.data[i + 2] - before.data[i + 2])
-      if (d < 24) continue
-      const p = i / 4
-      changed += 1
-      sx += p % before.width
-      sy += Math.floor(p / before.width)
-    }
-    return changed === 0 ? null : { cx: sx / changed / dpr, cy: sy / changed / dpr, changed }
-  }, { a: unselected, b: selected, dpr: DPR })
+  let changed = 0
+  let sx = 0
+  let sy = 0
+  for (let i = 0; i < unselected.data.length; i += 4) {
+    const d = Math.abs(selected.data[i] - unselected.data[i]) + Math.abs(selected.data[i + 1] - unselected.data[i + 1]) + Math.abs(selected.data[i + 2] - unselected.data[i + 2])
+    if (d < 24) continue
+    const p = i / 4
+    changed += 1
+    sx += p % unselected.width
+    sy += Math.floor(p / unselected.width)
+  }
+  const drawn = changed === 0 ? null : { cx: sx / changed / DPR, cy: sy / changed / DPR, changed }
   assert.ok(drawn, 'The bead changed no pixels on the offset canvas')
   const drift = { x: clip.x + drawn.cx - words.cx, y: clip.y + drawn.cy - words.cy }
   assert.ok(

@@ -21,6 +21,7 @@ import { checkSelectionOnOffsetCanvas } from './selectionOffset.mjs'
 import { checkSelectionCoversEveryLine, checkSelectionCoversEveryLineWhenNarrow, checkSelectionFollowsTheText, checkSelectionLayout } from './selectionCoverage.mjs'
 import { checkDistortionWave, checkRefraction } from './wave3e.mjs'
 import { openLab } from '../labGate.mjs'
+import { decodePng, pixelAt } from '../quality/png.mjs'
 import { sourcePatchPlugin } from '../sourcePatches.mjs'
 import { faults, sourcePatches } from './sourcePatches.mjs'
 import { waitForFlightBoardAtRest } from '../flightBoard.mjs'
@@ -282,25 +283,12 @@ async function checkFrontierBounce(browser, baseUrl) {
       return r ? { left: r.left, top: r.top, width: r.width, height: r.height } : null
     })
     assert.ok(navRect && navRect.width > 100, 'Missing FrontierBounce left nav slot')
-    const shotB64 = Buffer.from(await page.screenshot()).toString('base64')
-    const bounceSamples = await page.evaluate(async ({ b64, r, dpr }) => {
-      const img = new Image()
-      img.src = `data:image/png;base64,${b64}`
-      await img.decode()
-      const c = document.createElement('canvas')
-      c.width = img.naturalWidth
-      c.height = img.naturalHeight
-      const ctx = c.getContext('2d')
-      ctx.drawImage(img, 0, 0)
-      const px = (x, y) => {
-        const d = ctx.getImageData(Math.round(x * dpr), Math.round(y * dpr), 1, 1).data
-        return [d[0], d[1], d[2]]
-      }
-      return {
-        edge: px(r.left + r.width - 4, r.top + r.height * 0.45),
-        interior: px(r.left + 80, r.top + r.height * 0.9),
-      }
-    }, { b64: shotB64, r: navRect, dpr: DPR })
+    const shot = decodePng(Buffer.from(await page.screenshot()))
+    const px = (x, y) => pixelAt(shot, Math.round(x * DPR), Math.round(y * DPR)).slice(0, 3)
+    const bounceSamples = {
+      edge: px(navRect.left + navRect.width - 4, navRect.top + navRect.height * 0.45),
+      interior: px(navRect.left + 80, navRect.top + navRect.height * 0.9),
+    }
     const edgeSum = bounceSamples.edge[0] + bounceSamples.edge[1] + bounceSamples.edge[2]
     const intSum = bounceSamples.interior[0] + bounceSamples.interior[1] + bounceSamples.interior[2]
     assert.ok(

@@ -7,6 +7,7 @@
 import assert from 'node:assert/strict'
 import { openLab } from '../labGate.mjs'
 import { openGatePage } from '../gpuGatePage.mjs'
+import { decodePng } from '../quality/png.mjs'
 import { assertCanvasSettles, waitForCanvasCondition, waitForCanvasFrameAfter } from '../gpuSettle.mjs'
 import { waitForFrameAfter, waitForStudio } from '../gpu-runtime/helpers.mjs'
 
@@ -81,25 +82,11 @@ async function checkFinishDemo(browser, baseUrl) {
     })
     assert.ok(lacquerPt, 'Missing Lacquer Dashboard tile slot')
     const lacquerShot = await page.screenshot({
-      encoding: 'base64',
       clip: { x: Math.round(lacquerPt.x), y: Math.round(lacquerPt.y), width: 1, height: 1 },
       captureBeyondViewport: false,
     })
-    const lacquerSample = await page.evaluate((b64) => {
-      return new Promise((resolve) => {
-        const img = new Image()
-        img.onload = () => {
-          const c = document.createElement('canvas')
-          c.width = 1
-          c.height = 1
-          const ctx = c.getContext('2d')
-          ctx.drawImage(img, 0, 0)
-          const d = ctx.getImageData(0, 0, 1, 1).data
-          resolve({ r: d[0], g: d[1], b: d[2], a: d[3] })
-        }
-        img.src = `data:image/png;base64,${b64}`
-      })
-    }, lacquerShot)
+    const [r, g, b, a] = decodePng(Buffer.from(lacquerShot)).data
+    const lacquerSample = { r, g, b, a }
     assert.ok(
       lacquerSample.r > 70 && lacquerSample.r > lacquerSample.g * 1.8 && lacquerSample.r > lacquerSample.b * 1.8,
       `Expected crimson Lacquer finish body on Dashboard tile (got ${JSON.stringify(lacquerSample)})`,

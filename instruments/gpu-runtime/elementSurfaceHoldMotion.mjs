@@ -5,6 +5,7 @@
 
 import assert from 'node:assert/strict'
 import { clipAround, formGeometry, openElementSurface } from './elementSurfaceCheck.mjs'
+import { decodePng } from '../quality/png.mjs'
 
 export const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
 
@@ -37,26 +38,19 @@ const LIFT_COPY_APART_MS = (3 * BAR_SLACK_PX * BAR_PERIOD_MS) / BAR_TRAVEL_PX
 const REFRESHED_SLACK_MS = (BAR_SLACK_PX * BAR_PERIOD_MS) / BAR_TRAVEL_PX
 
 /** The left edges, in CSS px of the page, of the fixture's red and magenta bars in a screenshot of `clip`; null for one that does not show. */
-export function barsIn(helper, png, clip, dpr) {
-  return helper.evaluate(async (data, clip, dpr) => {
-    const image = new Image()
-    image.src = `data:image/png;base64,${data}`
-    await image.decode()
-    const canvas = new OffscreenCanvas(image.width, image.height)
-    const ctx = canvas.getContext('2d')
-    ctx.drawImage(image, 0, 0)
-    const { data: pixels } = ctx.getImageData(0, 0, image.width, image.height)
-    let red = Infinity
-    let magenta = Infinity
-    for (let i = 0; i < pixels.length; i += 4) {
-      if (pixels[i] < 150 || pixels[i + 1] > 100) continue
-      const column = (i / 4) % image.width
-      if (pixels[i + 2] < 100) red = Math.min(red, column)
-      else if (pixels[i + 2] > 150) magenta = Math.min(magenta, column)
-    }
-    const left = (column) => column === Infinity ? null : clip.x + column / dpr
-    return { red: left(red), magenta: left(magenta) }
-  }, png, clip, dpr)
+export function barsIn(png, clip, dpr) {
+  const image = decodePng(Buffer.from(png))
+  const pixels = image.data
+  let red = Infinity
+  let magenta = Infinity
+  for (let i = 0; i < pixels.length; i += 4) {
+    if (pixels[i] < 150 || pixels[i + 1] > 100) continue
+    const column = (i / 4) % image.width
+    if (pixels[i + 2] < 100) red = Math.min(red, column)
+    else if (pixels[i + 2] > 150) magenta = Math.min(magenta, column)
+  }
+  const left = (column) => column === Infinity ? null : clip.x + column / dpr
+  return { red: left(red), magenta: left(magenta) }
 }
 
 /**
@@ -160,7 +154,6 @@ export function loopOffset(released, drawn) {
  * frame, until that copy is set.
  */
 export async function checkHoldMotion(browser, baseUrl, { engine, dpr, label, heldStillMs }) {
-  const helper = await browser.newPage()
   const { page, errors } = await openElementSurface(browser, baseUrl, dpr, `engine=${engine}&motion=1`)
   try {
     const clip = clipAround(await formGeometry(page))
@@ -230,7 +223,7 @@ export async function checkHoldMotion(browser, baseUrl, { engine, dpr, label, he
         .catch(() => assert.fail(`${label}: the scene or its copy kept changing through hold ${lift}`))
       const playState = await page.evaluate(() => window.elementSurfaceProof.barPlayState())
       assert.equal(playState, 'paused', `${label}: hold ${lift} left the page's bar ${playState}, so its motion ran on behind the scene's copy`)
-      const bars = await barsIn(helper, await page.screenshot({ encoding: 'base64', clip, captureBeyondViewport: false }), clip, dpr)
+      const bars = barsIn(await page.screenshot({ clip, captureBeyondViewport: false }), clip, dpr)
       assert.ok(bars.red !== null && bars.magenta !== null, `${label}: the scene drew ${bars.red === null ? 'no red' : 'no magenta'} bar during hold ${lift}`)
       const rests = await page.evaluate(() => window.elementSurfaceProof.barRests())
       const apart = (bars.red - rests.last) - (bars.magenta - rests.first)
@@ -263,7 +256,6 @@ export async function checkHoldMotion(browser, baseUrl, { engine, dpr, label, he
     assert.deepEqual(errors, [], `${label} errors: ${errors.join('; ')}`)
     return { landedOffPx: landings }
   } finally {
-    await helper.close()
     await page.close()
   }
 }

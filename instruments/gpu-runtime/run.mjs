@@ -21,6 +21,7 @@ import assert from 'node:assert/strict'
 import path from 'node:path'
 import { createServer } from 'vite'
 import { openGatePage } from '../gpuGatePage.mjs'
+import { decodePng, pixelAt } from '../quality/png.mjs'
 import { CAPTURE_CHROME_ARGS } from '../webgpuChrome.mjs'
 import {
   checkNoNativeCaptureNoSnapdom,
@@ -91,25 +92,8 @@ async function openStudioPage(browser, baseUrl, tab) {
 }
 
 async function sampleBoxCenterRgb(page, x, y) {
-  const base64 = await page.screenshot({ encoding: 'base64' })
-  return page.evaluate(
-    async ({ b64, sx, sy }) => {
-      const img = new Image()
-      img.src = `data:image/png;base64,${b64}`
-      await new Promise((resolve, reject) => {
-        img.onload = resolve
-        img.onerror = reject
-      })
-      const c = document.createElement('canvas')
-      c.width = img.width
-      c.height = img.height
-      const ctx = c.getContext('2d')
-      ctx.drawImage(img, 0, 0)
-      const d = ctx.getImageData(Math.round(sx), Math.round(sy), 1, 1).data
-      return { r: d[0], g: d[1], b: d[2], a: d[3] }
-    },
-    { b64: base64, sx: x * DPR, sy: y * DPR },
-  )
+  const [r, g, b, a] = pixelAt(decodePng(Buffer.from(await page.screenshot())), Math.round(x * DPR), Math.round(y * DPR))
+  return { r, g, b, a }
 }
 
 async function checkFlight(browser, baseUrl) {

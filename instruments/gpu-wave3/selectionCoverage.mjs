@@ -21,6 +21,7 @@
 
 import assert from 'node:assert/strict'
 import { assertZeroIdle, waitForGpuFrameAfter } from './helpers.mjs'
+import { decodePng } from '../quality/png.mjs'
 
 // The glass tints the paper behind every glyph it covers, and its rim and
 // shadow add more; a line the bead misses changes nothing.
@@ -49,38 +50,24 @@ async function grabWithoutCanvas(page, clips) {
   await page.evaluate(() => { for (const c of document.querySelectorAll('.sel-app canvas')) c.style.visibility = 'hidden' })
   try {
     const out = []
-    for (const clip of clips) out.push(await page.screenshot({ clip, encoding: 'base64', captureBeyondViewport: false }))
+    for (const clip of clips) out.push(Buffer.from(await page.screenshot({ clip, captureBeyondViewport: false })))
     return out
   } finally {
     await page.evaluate(() => { for (const c of document.querySelectorAll('.sel-app canvas')) c.style.visibility = '' })
   }
 }
 
-async function changedShares(page, pairs) {
-  return page.evaluate(async (pairs) => {
-    const decode = async (b64) => {
-      const img = new Image()
-      img.src = `data:image/png;base64,${b64}`
-      await img.decode()
-      const canvas = document.createElement('canvas')
-      canvas.width = img.naturalWidth
-      canvas.height = img.naturalHeight
-      const ctx = canvas.getContext('2d')
-      ctx.drawImage(img, 0, 0)
-      return ctx.getImageData(0, 0, canvas.width, canvas.height).data
+function changedShares(pairs) {
+  return pairs.map(([a, b]) => {
+    const before = decodePng(a).data
+    const after = decodePng(b).data
+    let changed = 0
+    for (let i = 0; i < before.length; i += 4) {
+      const delta = Math.abs(after[i] - before[i]) + Math.abs(after[i + 1] - before[i + 1]) + Math.abs(after[i + 2] - before[i + 2])
+      if (delta >= 24) changed += 1
     }
-    const out = []
-    for (const [a, b] of pairs) {
-      const [before, after] = await Promise.all([decode(a), decode(b)])
-      let changed = 0
-      for (let i = 0; i < before.length; i += 4) {
-        const delta = Math.abs(after[i] - before[i]) + Math.abs(after[i + 1] - before[i + 1]) + Math.abs(after[i + 2] - before[i + 2])
-        if (delta >= 24) changed += 1
-      }
-      out.push(changed / (before.length / 4))
-    }
-    return out
-  }, pairs)
+    return changed / (before.length / 4)
+  })
 }
 
 /** Selects from the heading into the second paragraph and requires the paper beside the first paragraph's short last line to stay clear. */
@@ -103,8 +90,8 @@ export async function checkSelectionFollowsTheText(page) {
   }, CLEAR_OF_GLASS_PX)
   assert.ok(blank.width >= 40, `The first paragraph's last line must leave blank paper for this check; it leaves ${blank.width} px`)
   const grab = async () => [
-    await page.screenshot({ clip: blank, encoding: 'base64', captureBeyondViewport: false }),
-    await page.screenshot({ clip: lastLine, encoding: 'base64', captureBeyondViewport: false }),
+    Buffer.from(await page.screenshot({ clip: blank, captureBeyondViewport: false })),
+    Buffer.from(await page.screenshot({ clip: lastLine, captureBeyondViewport: false })),
   ]
   const unselected = await grab()
   await waitForGpuFrameAfter(
@@ -123,7 +110,7 @@ export async function checkSelectionFollowsTheText(page) {
   )
   await assertZeroIdle(page, 'Selection bead from the heading into the second paragraph', 'selection')
   const selected = await grab()
-  const [blankShare, lastLineShare] = await changedShares(page, [[unselected[0], selected[0]], [unselected[1], selected[1]]])
+  const [blankShare, lastLineShare] = changedShares([[unselected[0], selected[0]], [unselected[1], selected[1]]])
   await clearSelection(page, 'Selection cleared after the cross-paragraph check')
   assert.ok(lastLineShare >= MIN_COVERED_SHARE, `The glass must cover the selected last line of the first paragraph; ${(lastLineShare * 100).toFixed(1)}% of it changed`)
   assert.ok(blankShare <= MAX_UNCOVERED_SHARE, `The glass must follow the selected text, not the paragraph's box; ${(blankShare * 100).toFixed(1)}% of the blank paper beside its last line changed`)
@@ -183,7 +170,7 @@ export async function checkSelectionCoversEveryLine(page) {
   })
   assert.ok(lines.length > 8, `The prose must run past 8 lines for this check to mean anything; it has ${lines.length}`)
   await clearSelection(page, 'Selection cleared before the select-all check')
-  const grab = (clip) => page.screenshot({ clip, encoding: 'base64', captureBeyondViewport: false })
+  const grab = async (clip) => Buffer.from(await page.screenshot({ clip, captureBeyondViewport: false }))
   const unselected = []
   for (const clip of lines) unselected.push(await grab(clip))
 
@@ -203,10 +190,10 @@ export async function checkSelectionCoversEveryLine(page) {
   const pageOnly = await grabWithoutCanvas(page, lines)
   await clearSelection(page, 'Selection cleared after the select-all check')
 
-  const highlightShares = await changedShares(page, unselected.map((a, i) => [a, pageOnly[i]]))
+  const highlightShares = changedShares(unselected.map((a, i) => [a, pageOnly[i]]))
   const highlighted = highlightShares.flatMap((share, line) => (share > MAX_UNCOVERED_SHARE ? [line + 1] : []))
   assert.deepEqual(highlighted, [], `The glass must replace the page's highlight, so the changed pixels are the glass; with the canvas hidden, lines ${highlighted.join(', ')} still show a highlight`)
-  const shares = await changedShares(page, unselected.map((a, i) => [a, selected[i]]))
+  const shares = changedShares(unselected.map((a, i) => [a, selected[i]]))
   const rounded = shares.map((share) => Number(share.toFixed(3)))
   const uncovered = rounded.flatMap((share, line) => (share < MIN_COVERED_SHARE ? [line + 1] : []))
   assert.deepEqual(uncovered, [], `Every selected line must sit under the bead; lines ${uncovered.join(', ')} changed under ${MIN_COVERED_SHARE * 100}% of their pixels (${JSON.stringify(rounded)})`)

@@ -11,6 +11,8 @@ import path from 'node:path'
 import { openLab } from '../labGate.mjs'
 import { watchPageErrors } from '../pageErrors.mjs'
 import { servePages } from '../fixturePage.mjs'
+import { computeRegionDiff } from '../gpu-film/filmHelpers.mjs'
+import { decodePng } from '../quality/png.mjs'
 
 const here = import.meta.dirname
 
@@ -53,9 +55,48 @@ function makeHarnessHtml(entryFile) {
 </html>`
 }
 
+function lumasAndPixelsOff(three, gpu, rect) {
+  const x0 = Math.max(0, Math.round(rect.left * DPR))
+  const y0 = Math.max(0, Math.round(rect.top * DPR))
+  const x1 = Math.min(three.width, Math.round((rect.left + rect.width) * DPR))
+  const y1 = Math.min(three.height, Math.round((rect.top + rect.height) * DPR))
+  let sumLumaA = 0
+  let sumLumaB = 0
+  let pixelsOff = 0
+  let count = 0
+
+  for (let y = y0; y < y1; y++) {
+    for (let x = x0; x < x1; x++) {
+      const idx = (y * three.width + x) * 4
+      const dr = Math.abs(three.data[idx] - gpu.data[idx])
+      const dg = Math.abs(three.data[idx + 1] - gpu.data[idx + 1])
+      const db = Math.abs(three.data[idx + 2] - gpu.data[idx + 2])
+      if (Math.max(dr, dg, db) > 1) pixelsOff++
+      sumLumaA += 0.2126 * three.data[idx] + 0.7152 * three.data[idx + 1] + 0.0722 * three.data[idx + 2]
+      sumLumaB += 0.2126 * gpu.data[idx] + 0.7152 * gpu.data[idx + 1] + 0.0722 * gpu.data[idx + 2]
+      count++
+    }
+  }
+  return {
+    pixelsOff,
+    meanLumaThree: Number((sumLumaA / Math.max(1, count)).toFixed(2)),
+    meanLumaGpu: Number((sumLumaB / Math.max(1, count)).toFixed(2)),
+  }
+}
+
 async function analyzeAndStitch(page, leftB64, rightB64, boxes, titles, outFile) {
-  const { metrics, stitchedB64 } = await page.evaluate(
-    async ({ a, b, rects, dpr, titles }) => {
+  const three = decodePng(Buffer.from(leftB64, 'base64'))
+  const gpu = decodePng(Buffer.from(rightB64, 'base64'))
+  const metrics = boxes.map((box) => {
+    const rect = { left: box.left + 2, top: box.top + 2, width: box.width - 4, height: box.height - 4 }
+    return {
+      id: box.id,
+      ...computeRegionDiff(three.data, gpu.data, three.width, three.height, rect, DPR),
+      ...lumasAndPixelsOff(three, gpu, rect),
+    }
+  })
+  const stitchedB64 = await page.evaluate(
+    async ({ a, b, titles }) => {
       const loadImg = (src) =>
         new Promise((resolve, reject) => {
           const img = new Image()
@@ -64,59 +105,6 @@ async function analyzeAndStitch(page, leftB64, rightB64, boxes, titles, outFile)
           img.src = `data:image/png;base64,${src}`
         })
       const [imgA, imgB] = await Promise.all([loadImg(a), loadImg(b)])
-      const readPixels = (img) => {
-        const c = document.createElement('canvas')
-        c.width = img.width
-        c.height = img.height
-        const ctx = c.getContext('2d')
-        ctx.drawImage(img, 0, 0)
-        return { width: c.width, height: c.height, data: ctx.getImageData(0, 0, c.width, c.height).data }
-      }
-      const pxA = readPixels(imgA)
-      const pxB = readPixels(imgB)
-
-      const metricsOut = rects.map((box) => {
-        const x0 = Math.max(0, Math.round((box.left + 2) * dpr))
-        const y0 = Math.max(0, Math.round((box.top + 2) * dpr))
-        const x1 = Math.min(pxA.width, Math.round((box.left + box.width - 2) * dpr))
-        const y1 = Math.min(pxA.height, Math.round((box.top + box.height - 2) * dpr))
-        const absDiffs = []
-        let sumDiff = 0
-        let sumLumaA = 0
-        let sumLumaB = 0
-        let maxAbsDiff = 0
-        let pixelsOff = 0
-        let count = 0
-
-        for (let y = y0; y < y1; y++) {
-          for (let x = x0; x < x1; x++) {
-            const idx = (y * pxA.width + x) * 4
-            const dr = Math.abs(pxA.data[idx] - pxB.data[idx])
-            const dg = Math.abs(pxA.data[idx + 1] - pxB.data[idx + 1])
-            const db = Math.abs(pxA.data[idx + 2] - pxB.data[idx + 2])
-            const pxMean = (dr + dg + db) / 3
-            const pxMax = Math.max(dr, dg, db)
-            sumDiff += pxMean
-            if (pxMax > maxAbsDiff) maxAbsDiff = pxMax
-            if (pxMax > 1) pixelsOff++
-            absDiffs.push(pxMean)
-            sumLumaA += 0.2126 * pxA.data[idx] + 0.7152 * pxA.data[idx + 1] + 0.0722 * pxA.data[idx + 2]
-            sumLumaB += 0.2126 * pxB.data[idx] + 0.7152 * pxB.data[idx + 1] + 0.0722 * pxB.data[idx + 2]
-            count++
-          }
-        }
-        absDiffs.sort((u, v) => u - v)
-        const p95 = absDiffs[Math.min(absDiffs.length - 1, Math.round(0.95 * (absDiffs.length - 1)))] ?? 0
-        return {
-          id: box.id,
-          meanAbsDiff: Number((sumDiff / Math.max(1, count)).toFixed(2)),
-          p95AbsDiff: Number(p95.toFixed(2)),
-          maxAbsDiff,
-          pixelsOff,
-          meanLumaThree: Number((sumLumaA / Math.max(1, count)).toFixed(2)),
-          meanLumaGpu: Number((sumLumaB / Math.max(1, count)).toFixed(2)),
-        }
-      })
 
       const header = 48
       const gap = 16
@@ -132,10 +120,9 @@ async function analyzeAndStitch(page, leftB64, rightB64, boxes, titles, outFile)
       ctx.fillText(titles[1], imgA.width + gap + 24, 32)
       ctx.drawImage(imgA, 0, header)
       ctx.drawImage(imgB, imgA.width + gap, header)
-      const stitched = c.toDataURL('image/png').replace(/^data:image\/png;base64,/, '')
-      return { metrics: metricsOut, stitchedB64: stitched }
+      return c.toDataURL('image/png').replace(/^data:image\/png;base64,/, '')
     },
-    { a: leftB64, b: rightB64, rects: boxes, dpr: DPR, titles },
+    { a: leftB64, b: rightB64, titles },
   )
   writeFileSync(outFile, Buffer.from(stitchedB64, 'base64'))
   return metrics

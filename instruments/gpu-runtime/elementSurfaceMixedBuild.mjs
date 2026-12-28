@@ -47,7 +47,6 @@ async function copiedAfter(page, after, shown, label) {
 }
 
 export async function checkMixedBuild(browser, baseUrl, { engine, dpr, label }) {
-  const helper = await browser.newPage()
   const { page, errors } = await openElementSurface(browser, baseUrl, dpr, `engine=${engine}&focusBars=1`)
   try {
     await holdIs(page, true, `${label} first lift`, FIRST_LIFT_WAIT_MS)
@@ -111,7 +110,7 @@ export async function checkMixedBuild(browser, baseUrl, { engine, dpr, label }) 
       proof.pausedBuild.resume()
     })
     await copiedAfter(page, heldAt, shownAtFocus, label)
-    const bars = await barsIn(helper, await page.screenshot({ encoding: 'base64', clip, captureBeyondViewport: false }), clip, dpr)
+    const bars = barsIn(await page.screenshot({ clip, captureBeyondViewport: false }), clip, dpr)
     const first = bars.magenta !== null
     const last = bars.red !== null
     assert.equal(last, first, `${label}: the scene drew the ${first ? 'first' : 'last'} focus bar without the ${first ? 'last' : 'first'}, so the copy read part of the form focused and part blurred`)
@@ -120,7 +119,6 @@ export async function checkMixedBuild(browser, baseUrl, { engine, dpr, label }) 
     assert.deepEqual(errors, [], `${label} errors: ${errors.join('; ')}`)
     return { heldMs: Math.round(heldAt - focusedAt), copiedMs: Math.round(copiedAt - focusedAt), focusBars: first }
   } finally {
-    await helper.close()
     await page.close()
   }
 }

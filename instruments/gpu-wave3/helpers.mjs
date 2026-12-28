@@ -3,6 +3,7 @@
 import assert from 'node:assert/strict'
 import { openGatePage } from '../gpuGatePage.mjs'
 import { assertCanvasSettles, waitForCanvasCondition, waitForCanvasFrameAfter } from '../gpuSettle.mjs'
+import { decodePng } from '../quality/png.mjs'
 
 export const DPR = 2
 export const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
@@ -90,28 +91,17 @@ export async function sampleSlotTargetInsetRgb(page, slotIndex, cardSelector, ta
     clip: { x: Math.floor(box.x), y: Math.floor(box.y), width: Math.ceil(box.width), height: Math.ceil(box.height) },
     captureBeyondViewport: false,
   })
-  const base64 = Buffer.from(png).toString('base64')
-  return page.evaluate(async (b64) => {
-    const img = new Image()
-    img.src = `data:image/png;base64,${b64}`
-    await img.decode()
-    const canvas = document.createElement('canvas')
-    canvas.width = img.naturalWidth
-    canvas.height = img.naturalHeight
-    const ctx = canvas.getContext('2d')
-    ctx.drawImage(img, 0, 0)
-    const { data, width, height } = ctx.getImageData(0, 0, canvas.width, canvas.height)
-    const y = Math.floor(height * 0.5)
-    const xs = [Math.max(2, Math.floor(width * 0.09)), Math.min(width - 3, Math.floor(width * 0.91))]
-    let r = 0
-    let g = 0
-    let b = 0
-    for (const x of xs) {
-      const i = (y * width + x) * 4
-      r += data[i]
-      g += data[i + 1]
-      b += data[i + 2]
-    }
-    return { r: Math.round(r / xs.length), g: Math.round(g / xs.length), b: Math.round(b / xs.length) }
-  }, base64)
+  const { data, width, height } = decodePng(Buffer.from(png))
+  const y = Math.floor(height * 0.5)
+  const xs = [Math.max(2, Math.floor(width * 0.09)), Math.min(width - 3, Math.floor(width * 0.91))]
+  let r = 0
+  let g = 0
+  let b = 0
+  for (const x of xs) {
+    const i = (y * width + x) * 4
+    r += data[i]
+    g += data[i + 1]
+    b += data[i + 2]
+  }
+  return { r: Math.round(r / xs.length), g: Math.round(g / xs.length), b: Math.round(b / xs.length) }
 }

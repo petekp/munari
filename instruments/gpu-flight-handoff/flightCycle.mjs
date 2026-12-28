@@ -27,6 +27,7 @@
 
 import assert from 'node:assert/strict'
 import { assertEngine } from '../captureEngineNames.ts'
+import { decodePng } from '../quality/png.mjs'
 import { IncompleteScreencastError } from '../screencastCoverage.ts'
 import { createScreencastRecorder, scoreScreencast } from '../screencastRecording.ts'
 import { verifyLandingSwap, verifyLiftoffSwap } from './flightHandoffScore.ts'
@@ -183,21 +184,11 @@ async function recordCycleOn(page, baseUrl, mode, query, attempt, deviceScaleFac
 
   // Measure resting baselines from live page screenshot.
   const sampleClipLuma = async (rect) => {
-    const b64 = await page.screenshot({ encoding: 'base64', clip: { x: rect.x, y: rect.y, width: rect.w, height: rect.h }, captureBeyondViewport: false })
-    return page.evaluate(async (img64) => {
-      const img = new Image()
-      img.src = `data:image/png;base64,${img64}`
-      await img.decode()
-      const c = document.createElement('canvas')
-      c.width = img.width
-      c.height = img.height
-      const ctx = c.getContext('2d')
-      ctx.drawImage(img, 0, 0)
-      const d = ctx.getImageData(0, 0, c.width, c.height).data
-      let sum = 0
-      for (let i = 0; i < d.length; i += 4) sum += 0.2126 * d[i] + 0.7152 * d[i + 1] + 0.0722 * d[i + 2]
-      return sum / (c.width * c.height)
-    }, b64)
+    const png = await page.screenshot({ clip: { x: rect.x, y: rect.y, width: rect.w, height: rect.h }, captureBeyondViewport: false })
+    const { width, height, data } = decodePng(Buffer.from(png))
+    let sum = 0
+    for (let i = 0; i < data.length; i += 4) sum += 0.2126 * data[i] + 0.7152 * data[i + 1] + 0.0722 * data[i + 2]
+    return sum / (width * height)
   }
 
   const baseCardLuma = await sampleClipLuma(geom.cardRect)

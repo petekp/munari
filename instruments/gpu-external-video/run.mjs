@@ -9,6 +9,7 @@ import { existsSync } from 'node:fs'
 import path from 'node:path'
 import { openLab } from '../labGate.mjs'
 import { watchPageErrors } from '../pageErrors.mjs'
+import { decodePng, pixelAt } from '../quality/png.mjs'
 
 const here = import.meta.dirname
 const repoRoot = path.resolve(here, '..', '..')
@@ -25,67 +26,25 @@ const COPY_BOX = { x: 368, y: 24, w: 320, h: 180 }
 const BLEND_BOX = { x: 24, y: 228, w: 320, h: 180 }
 const RIGHT_BOX = { x: 368, y: 228, w: 320, h: 180 }
 
+function readGrid(image, rect) {
+  const samples = []
+  for (let gy = 0; gy < 5; gy++) {
+    for (let gx = 0; gx < 5; gx++) {
+      const sx = Math.round(rect.x + rect.w * (0.15 + gx * 0.175))
+      const sy = Math.round(rect.y + rect.h * (0.15 + gy * 0.175))
+      samples.push(pixelAt(image, sx, sy))
+    }
+  }
+  return samples
+}
+
 async function sampleBoxGrid(page, box) {
-  const b64 = await page.screenshot({ encoding: 'base64' })
-  return page.evaluate(
-    async ({ base64, rect }) => {
-      const img = new Image()
-      img.src = `data:image/png;base64,${base64}`
-      await new Promise((resolve, reject) => {
-        img.onload = resolve
-        img.onerror = reject
-      })
-      const c = document.createElement('canvas')
-      c.width = img.width
-      c.height = img.height
-      const ctx = c.getContext('2d')
-      ctx.drawImage(img, 0, 0)
-      const samples = []
-      for (let gy = 0; gy < 5; gy++) {
-        for (let gx = 0; gx < 5; gx++) {
-          const sx = Math.round(rect.x + rect.w * (0.15 + gx * 0.175))
-          const sy = Math.round(rect.y + rect.h * (0.15 + gy * 0.175))
-          const d = ctx.getImageData(sx, sy, 1, 1).data
-          samples.push([d[0], d[1], d[2], d[3]])
-        }
-      }
-      return samples
-    },
-    { base64: b64, rect: box },
-  )
+  return readGrid(decodePng(Buffer.from(await page.screenshot())), box)
 }
 
 async function sampleCardPair(page) {
-  const b64 = await page.screenshot({ encoding: 'base64' })
-  return page.evaluate(
-    async ({ base64, extRect, copyRect }) => {
-      const img = new Image()
-      img.src = `data:image/png;base64,${base64}`
-      await new Promise((resolve, reject) => {
-        img.onload = resolve
-        img.onerror = reject
-      })
-      const c = document.createElement('canvas')
-      c.width = img.width
-      c.height = img.height
-      const ctx = c.getContext('2d')
-      ctx.drawImage(img, 0, 0)
-      const readGrid = (rect) => {
-        const out = []
-        for (let gy = 0; gy < 5; gy++) {
-          for (let gx = 0; gx < 5; gx++) {
-            const sx = Math.round(rect.x + rect.w * (0.15 + gx * 0.175))
-            const sy = Math.round(rect.y + rect.h * (0.15 + gy * 0.175))
-            const d = ctx.getImageData(sx, sy, 1, 1).data
-            out.push([d[0], d[1], d[2], d[3]])
-          }
-        }
-        return out
-      }
-      return { ext: readGrid(extRect), copy: readGrid(copyRect) }
-    },
-    { base64: b64, extRect: EXT_BOX, copyRect: COPY_BOX },
-  )
+  const image = decodePng(Buffer.from(await page.screenshot()))
+  return { ext: readGrid(image, EXT_BOX), copy: readGrid(image, COPY_BOX) }
 }
 
 function compareGrids(a, b) {

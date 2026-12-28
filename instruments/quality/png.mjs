@@ -69,3 +69,10 @@ export function decodePng(buffer, { rows = Infinity } = {}) {
   }
   return { width, height, data: out }
 }
+
+/** The RGBA of one pixel of a decoded image. A place outside the image throws, because its missing values would pass a comparison. */
+export function pixelAt({ data, width, height }, x, y) {
+  if (!(x >= 0 && x < width && y >= 0 && y < height)) throw new Error(`pixel ${x},${y} lies outside the ${width}x${height} image`)
+  const start = (y * width + x) * 4
+  return [...data.subarray(start, start + 4)]
+}

@@ -3,7 +3,7 @@
 // after a frame's draw (`removalSitesFixture.tsx` owns what each reads).
 
 import assert from 'node:assert/strict'
-import { fixturePagePlugin } from './helpers.mjs'
+import { cardShownAt, fixturePagePlugin } from './helpers.mjs'
 import { watchPageErrors } from '../pageErrors.mjs'
 
 const BACKGROUND = '#0b0d10'
@@ -11,8 +11,6 @@ export const removalSitesFixturePlugin = fixturePagePlugin('gpu-runtime-removal-
 
 // A frame drawn after the resize the case dispatches, with room for a busy runner.
 export const FRAME_WAIT_MS = 5_000
-const CARD_RGB = [0xe8, 0xe8, 0xf0]
-const CARD_LEVELS = 12
 
 export const readStats = (page) => () => page.evaluate(() => window.removalSitesProof.stats())
 
@@ -28,16 +26,7 @@ export async function cardShown(page, slotId) {
     const r = el.getBoundingClientRect()
     return { x: r.x, y: r.y }
   })
-  const shot = await page.screenshot({ clip: { x: box.x + 8, y: box.y + 8, width: 1, height: 1 }, captureBeyondViewport: false, encoding: 'base64' })
-  const rgb = await page.evaluate(async (data) => {
-    const image = new Image()
-    image.src = 'data:image/png;base64,' + data
-    await image.decode()
-    const context = new OffscreenCanvas(1, 1).getContext('2d')
-    context.drawImage(image, 0, 0)
-    return [...context.getImageData(0, 0, 1, 1).data.slice(0, 3)]
-  }, shot)
-  return { rgb, shown: rgb.every((value, i) => Math.abs(value - CARD_RGB[i]) <= CARD_LEVELS) }
+  return cardShownAt(page, box)
 }
 
 export async function openFixture(browser, baseUrl, query, dpr, errors) {
