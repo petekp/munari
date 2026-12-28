@@ -11,6 +11,11 @@
  * is legible under the lens, not without it.
  */
 
+/* On a wide screen the caption stands inside the page. */
+.fisheye-app {
+  display: contents;
+}
+
 .fisheye-page {
   position: fixed;
   inset: 0;
@@ -225,4 +230,85 @@
   background: var(--signal-lit);
   border-color: var(--signal-lit);
   color: #fff;
+}
+
+/* ── on a phone ──────────────────────────────────────────────────────── */
+
+/* The query is PHONE in lib/phoneWindow.ts. The list is taller than the screen,
+ * and Fisheye.tsx moves it to put the lens at the middle of the page's box. */
+@media ((width < 560px) or (height <= 480px)) and (pointer: coarse) {
+  .fisheye-app {
+    position: fixed;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    background: var(--bench);
+  }
+
+  .fisheye-page {
+    position: absolute;
+    overflow: hidden;
+    /* A finger beside the narrow part of the list scrolls it too. */
+    touch-action: none;
+  }
+
+  .fisheye-stage {
+    height: 0;
+  }
+
+  .fisheye-caption {
+    flex: none;
+    max-width: none;
+    padding: 8px 20px;
+  }
+
+  .fisheye-caption h2 {
+    margin-bottom: 4px;
+  }
+
+  .fisheye-caption p {
+    font-size: 13px;
+    line-height: 1.4;
+  }
+
+  .fisheye-row {
+    gap: 4px;
+    padding: 0 5px 0 7px;
+    font-size: 9.4px;
+  }
+
+  .fisheye-num,
+  .fisheye-tag {
+    display: none;
+  }
+
+  .fisheye-filter {
+    width: 140px;
+  }
+
+  /* A finger presses the end of the row, not only the box drawn there. */
+  .fisheye-act {
+    position: relative;
+  }
+
+  .fisheye-act::before {
+    content: '';
+    position: absolute;
+    inset: -4px -6px;
+  }
+}
+
+/* PHONE held sideways: lib/phoneWindow.ts's UPRIGHT_BELOW_W and SIDEWAYS_MAX_H. */
+@media (width >= 560px) and (height <= 480px) and (pointer: coarse) {
+  .fisheye-app {
+    flex-direction: row;
+    align-items: stretch;
+  }
+
+  .fisheye-caption {
+    align-self: center;
+    box-sizing: border-box;
+    width: 232px;
+    padding: 0 0 0 32px;
+  }
 }
