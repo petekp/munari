@@ -4,6 +4,8 @@
 
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import { Surface, SurfaceCanvas, requestGpuFrame, type SurfaceFrameContext, type SurfaceStatus } from '@petepetrash/munari/gpu'
+import { useWidgetPin, type WidgetPin } from './quickSettingsPin'
+import { useAdjustment } from './quickSettingsAdjust'
 import { SettingRow } from './SettingsControls'
 import { Icon } from './SettingsIcon'
 import { searchGlass, type GlassUniforms } from './quickSettingsGlass'
@@ -14,16 +16,39 @@ import './quickSettings.css'
 type Style = CSSProperties & Record<`--${string}`, string | number>
 
 function useBackground(name: Preferences['wallpaper']) {
-  const [image, setImage] = useState({ url: pictures.tide.image, aspect: 3 / 2 })
+  const [image, setImage] = useState<{ url: string; aspect: number; name: Preferences['wallpaper'] }>({
+    url: pictures.tide.image, aspect: 3 / 2, name: 'tide',
+  })
   useEffect(() => {
     const next = pictures[name].image
     if (next === image.url) return
     const request = new Image()
-    request.onload = () => setImage({ url: next, aspect: request.naturalWidth / request.naturalHeight })
+    request.onload = () => setImage({ url: next, aspect: request.naturalWidth / request.naturalHeight, name })
     request.src = next
     return () => { request.onload = null }
   }, [image.url, name])
   return image
+}
+
+function FloatingWidget({ pin, preferences }: { pin: WidgetPin; preferences: Preferences }) {
+  const id = pin.id
+  if (!id) return null
+  const muted = id === 'volume' && preferences.mute
+  const needsLabel = ['mute', 'dim', 'quiet', 'solid', 'contrast', 'duration'].includes(id)
+  return <div ref={pin.holder} className="qs-pin" data-setting={id}>
+    <button type="button" className="qs-move" aria-label={`Put ${labels[id]} back`}
+      onPointerDown={event => pin.begin(event, id, true)}
+      onClick={event => pin.click(event, pin.release)}>
+      <Icon name={muted ? 'silent' : id} level={id === 'brightness' ? preferences.brightness : preferences.volume} />
+    </button>
+    {needsLabel && <span className="qs-pin-label">{labels[id]}</span>}
+    <div className="qs-pin-control" ref={pin.viewport}>
+      <Surface.View id="qs-pinned" from={`${id}-widget`} renderOrder={18} style={{ width: '100%', height: '100%' }} />
+    </div>
+    <button type="button" className="qs-unpin" aria-label={`Unpin ${labels[id]}`} onClick={pin.release}>
+      <Icon name="close" />
+    </button>
+  </div>
 }
 
 function Search({ layout }: { layout: SheetLayout }) {
@@ -42,6 +67,10 @@ function Search({ layout }: { layout: SheetLayout }) {
   const { frame, layers, sheet, open, setOpen, toggle, mounted, visible, moved, begin, cancel } =
     useSearchSheet(layout, matches, choice, focused, glass)
   const { width, height, sheetWidth, left, top, header, foot, side, row, bodyWidth, gap } = layout
+  const pin = useWidgetPin(layout, sheet, frame, board, layers, glass)
+  const controls = useAdjustment(layout, frame)
+  const { sample, state } = controls
+  const { pin: floating } = pin
   const background = useBackground(preferences.wallpaper)
   const present = useCallback(({ supported, presentation }: SurfaceStatus) => {
     const drawn = presentation === 'scene'
@@ -54,6 +83,7 @@ function Search({ layout }: { layout: SheetLayout }) {
   const seconds = focusSeconds(timer, now)
   const frameStyle: Style = {
     width: sheetWidth, left, top, '--qs-header': `${header}px`, '--qs-foot': `${foot}px`,
+    '--qs-pin-height': `${layout.pinHeight}px`,
     '--qs-side': `${side}px`, '--qs-row': `${row}px`, '--qs-gap': `${gap}px`, ...tintStyle,
   }
   const boardStyle: Style = { ...tintStyle, width: bodyWidth, '--qs-row': `${row}px`, '--qs-gap': `${gap}px` }
@@ -62,13 +92,16 @@ function Search({ layout }: { layout: SheetLayout }) {
     if (sheet.frame) requestGpuFrame()
     const lit = .39 + brightness * .0076
     const exposure = dim && timer.end !== null ? lit * .55 : lit
+    const inspection = sample(context.dtMs, background.aspect, background.name)
+    if (frame.current) frame.current.dataset.inspecting = String(inspection.detail[1] > .03)
     context.setUniforms({
+      ...inspection, pin: floating.box,
       box: sheet.box, motion: sheet.motion, hand: sheet.hand,
       image: [exposure, warmth / 100, blur / 17, contrast ? 1.32 : 1.05],
       panel: [header, sheet.selectedY, Number(theme === 'Light'), Number(solid)],
       edge: sheet.edge,
     })
-  }, [frame, glass, sheet, brightness, timer.end, dim, warmth, blur, contrast, header, theme, solid])
+  }, [sample, floating, background, frame, glass, sheet, brightness, timer.end, dim, warmth, blur, contrast, header, theme, solid])
   useLayoutEffect(() => { requestGpuFrame() }, [paint])
 
   const update = (patch: Partial<Preferences>) => setPreferences(current => ({ ...current, ...patch }))
@@ -104,12 +137,15 @@ function Search({ layout }: { layout: SheetLayout }) {
         input.current?.select()
       } else if (event.key === 'Escape') {
         event.preventDefault()
-        toggle()
+        if (state.press) state.press.cancel()
+        else if (floating.press) floating.press.cancel()
+        else if (sheet.grabbing) cancel()
+        else toggle()
       }
     }
     window.addEventListener('keydown', key)
     return () => window.removeEventListener('keydown', key)
-  }, [setOpen, toggle])
+  }, [setOpen, toggle, state, floating, sheet, cancel])
 
   function enter(id: Setting) {
     const group = groupFor(id)
@@ -132,6 +168,8 @@ function Search({ layout }: { layout: SheetLayout }) {
 
   function reset() {
     cancel()
+    controls.reset()
+    pin.reset()
     setPreferences(defaults)
     select(null)
     changeQuery('')
@@ -139,13 +177,14 @@ function Search({ layout }: { layout: SheetLayout }) {
 
   const selectedIndex = visible ? found.indexOf(visible) : -1
   const entries = glass ? mounted : matches
+  const source = glass && pin.id && !entries.includes(pin.id) ? [...entries, pin.id] : entries
   return <SurfaceCanvas style={{ width, height }} pointerMode="surfaces">
     <div className="qs-background">
       <Surface size={[width, height]} pointerEvents="none" material={searchGlass} onFrame={paint} resolution={1}
         renderOrder={50} onStatusChange={present}>
         <div className="qs-scene" style={{
           width, height, backgroundImage: `url("${background.url}")`,
-          backgroundSize: width / height > background.aspect ? '128% auto' : 'auto 128%',
+          backgroundSize: glass ? '100% 100%' : 'cover',
         }} />
       </Surface>
     </div>
@@ -177,12 +216,12 @@ function Search({ layout }: { layout: SheetLayout }) {
       <Surface.Root inScene={glass}>
         <div className="qs-content" data-active={projecting}>
           <div className="qs-source">
-            <Surface.HTML size={[bodyWidth, entries.length * (row + gap) - gap]} drawInScene={false}
+            <Surface.HTML size={[bodyWidth, source.length * (row + gap) - gap]} drawInScene={false}
               onPresentationChange={side => setProjecting(side === 'scene')}>
               <div ref={board} className="qs-board" data-theme={themeName} data-contrast={contrast} style={boardStyle}>
-                {entries.map(id => id === 'empty'
+                {source.map(id => id === 'empty'
                   ? <div className="qs-empty" key={id} data-munari-anchor={id} role="status">No matching settings</div>
-                  : <SettingRow key={id} id={id} kept={visible === id} interactive={retained.includes(id)}
+                  : <SettingRow key={id} id={id} glass={glass} pin={pin} controls={controls} kept={visible === id} interactive={retained.includes(id)}
                       seconds={seconds} preferences={preferences} update={update} select={() => select(id)}
                       open={() => enter(id)} />)}
               </div>
@@ -195,11 +234,13 @@ function Search({ layout }: { layout: SheetLayout }) {
               else layers.current.delete(id)
             }} />)}
         </div>
+        {glass && <FloatingWidget pin={pin} preferences={preferences} />}
       </Surface.Root>
       <button type="button" className="qs-grip" aria-label="Resize results" aria-expanded={open}
         onPointerDown={event => { event.preventDefault(); begin(event) }}
         onClick={event => { if (!event.detail || !moved.current) toggle() }}><span /></button>
     </div>
+    <div className="qs-preview" ref={controls.guide} aria-hidden="true"><span /><span /></div>
     <button type="button" className="qs-reset" aria-label="Reset settings" onClick={reset}><Icon name="reset" />Reset</button>
   </SurfaceCanvas>
 }

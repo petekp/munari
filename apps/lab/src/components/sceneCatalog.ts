@@ -88,9 +88,10 @@ export const DEMOS = [
   },
   {
     id: 'quick-settings', title: 'Quick settings',
-    headline: 'A search field that keeps your setting',
-    instruction: 'Adjust a slider, then pull the bottom edge up. The panel closes around your setting.',
-    phoneInstruction: 'Adjust a slider. Pull the bottom edge up.',
+    headline: 'Pull a live control out of search',
+    instruction: 'Drag an icon out of the panel. Try another search, then drag the icon back.',
+    phoneInstruction: 'Drag an icon out and back.',
+    thumbnailByHand: true,
   },
 ] as const satisfies readonly Demo[]
 
