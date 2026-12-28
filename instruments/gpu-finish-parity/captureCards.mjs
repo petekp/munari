@@ -23,11 +23,12 @@ const RENDERERS = { three: 'ThreeCard.tsx', gpu: 'GpuCard.tsx' }
 
 /**
  * The most the two renderers may differ on average, in levels of 255, over the
- * card and over the key's reflection. The gaps are up to 1.08 and 0.90, both on
- * Celadon, except for Frosted glass (M5, 2026-12-28). With a roughness floor of
- * 0.1 on /gpu, lacquer measured 4.0 and 19.2.
+ * card and over the key's reflection. The gaps are up to 0.66 and 0.44, except for
+ * Frosted glass (M5, 2026-12-28). With /gpu's matte light 3 % too bright,
+ * Celadon measured 1.08 and 0.90. With a roughness floor of 0.1 on /gpu, lacquer
+ * measured 4.0 and 19.2.
  */
-const LIMITS = { card: 1.5, highlight: 1.5 }
+const LIMITS = { card: 1, highlight: 0.8 }
 const WIDER_LIMITS = {
   // three.js draws frost as dots, and /gpu draws it smooth (decisions.md #80): 2.4 and 3.7.
   'glass-frosted': { card: 3.5, highlight: 5 },
