@@ -37,7 +37,7 @@ export function anchorPoint(page, name) {
   }, name)
 }
 
-// The slab's centre and right edge on screen, in CSS px.
+// The slab's centre and its four corners on screen, in CSS px.
 function panelOnScreen(page) {
   return page.evaluate(() => {
     const mesh = window.__r3f.scene.getObjectByName('knobs-panel-surface')
@@ -48,23 +48,32 @@ function panelOnScreen(page) {
       const point = mesh.localToWorld(mesh.position.clone().set(x, y, 0)).project(window.__r3f.camera)
       return { x: canvas.left + ((point.x + 1) / 2) * canvas.width, y: canvas.top + ((1 - point.y) / 2) * canvas.height }
     }
-    const centre = toScreen((box.min.x + box.max.x) / 2, (box.min.y + box.max.y) / 2)
-    return { x: centre.x, y: centre.y, right: toScreen(box.max.x, 0).x, viewportWidth: canvas.width }
+    const { min, max } = box
+    const centre = toScreen((min.x + max.x) / 2, (min.y + max.y) / 2)
+    const corners = [toScreen(min.x, min.y), toScreen(min.x, max.y), toScreen(max.x, min.y), toScreen(max.x, max.y)]
+    return { ...centre, corners }
   })
 }
 
 const settle = (page, ms) => page.evaluate((wait) => new Promise((resolve) => setTimeout(resolve, wait)), ms)
-// The slab's centre once it has stopped moving: ten display frames in a
-// row within 0.05px. A fixed wait is not enough on a software-rendered
-// runner, where CI read a slab still springing to its berth as a 2.4px
-// shift (2026-12-16).
+// The slab once it has stopped moving: ten display frames in a row with its
+// centre and every corner within 0.05px. A fixed wait is not enough on a
+// software-rendered runner, where CI read a slab still springing to its berth
+// as a 2.4px shift (2026-12-16). The centre alone is not enough either: the
+// slab leans about its centre. With the sideways and upright leans raised to
+// 1.1, the centre's wait read a corner 0.8px inside a 390×664 window. It came
+// to rest 1.2px past it (M5, 2026-12-28).
 export async function restingPanel(page) {
   let last = await panelOnScreen(page)
   let still = 0
   for (let frame = 0; frame < 600 && still < 10; frame++) {
     await frames(page, 1)
     const next = await panelOnScreen(page)
-    still = Math.hypot(next.x - last.x, next.y - last.y) < 0.05 ? still + 1 : 0
+    const travel = [next, ...next.corners].map((point, i) => {
+      const from = [last, ...last.corners][i]
+      return Math.hypot(point.x - from.x, point.y - from.y)
+    })
+    still = Math.max(...travel) < 0.05 ? still + 1 : 0
     last = next
   }
   if (still < 10) throw new Error('knobs-resize: the panel never came to rest')
