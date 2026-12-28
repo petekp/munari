@@ -49,6 +49,7 @@ function overlappingButtons(id: string, coveredRoute: 'auto' | 'relay' = 'auto')
   const event = (type: string, buttons: number, pointerType: string, clientX = 400) => {
     return trusted(new PointerEvent(type, {
       bubbles: true, cancelable: true, pointerType, clientX, clientY: 300, button: 0, buttons, pointerId: 1, isPrimary: true,
+      detail: type === 'click' ? 1 : 0,
     }))
   }
   const remove = () => {

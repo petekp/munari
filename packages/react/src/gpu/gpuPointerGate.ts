@@ -11,6 +11,7 @@
 import {
   bridgeHover,
   clearPointerState,
+  createPressClicks,
   forwardPointer,
   hasMirroredHover,
   isRelayed,
@@ -106,7 +107,7 @@ export function installPointerGate(
   let lastHover: { readonly surface: RegisteredSurface; readonly u: number; readonly v: number } | null = null
   // The Surface that relays because the page covers its lifted host at the pointer, until the pointer leaves it.
   let underPage: RegisteredSurface | null = null
-  let suppressedClick: { readonly x: number; readonly y: number; readonly until: number } | null = null
+  const pressClicks = createPressClicks()
 
   const setSolid = (solid: boolean) => {
     if (pointerMode === 'scene') return
@@ -377,6 +378,7 @@ export function installPointerGate(
     const hearsRelay = hitResult !== null && !isOnStandingControl && (coveredNativeTarget || (
       nativeRoutes.relays(hitResult.surface) && canvasIsTopmostAt(canvas, hitResult.surface, e.clientX, e.clientY)
     ))
+    pressClicks.press(e, hearsRelay)
     if (!hearsRelay) {
       // The page keeps a tapped element's :hover until the next press lands
       // elsewhere; a Surface's mirrored hover moves on the same press.
@@ -390,7 +392,6 @@ export function installPointerGate(
     const claim: Claim = { surface: hitResult.surface, viewOwner: hitResult.surface.viewOwner?.(), down: pointerSampleOf(e), place: { u, v, triangle }, pressed: null }
     claims.set(e.pointerId, claim)
     setSolid(true)
-    suppressedClick = { x: e.clientX, y: e.clientY, until: performance.now() + 1000 }
     e.preventDefault()
     e.stopImmediatePropagation()
     hovered = hitResult.surface
@@ -400,6 +401,7 @@ export function installPointerGate(
 
   const onUpOrCancel = (e: PointerEvent) => {
     if (!isUsers(e)) return
+    pressClicks.end(e)
     const claimed = claims.get(e.pointerId)
     if (!claimed) return
     const { surface, place } = claimed
@@ -424,16 +426,9 @@ export function installPointerGate(
   }
 
   const onClick = (e: MouseEvent) => {
-    if (!isUsers(e) || !suppressedClick) return
-    if (performance.now() > suppressedClick.until) {
-      suppressedClick = null
-      return
-    }
-    if (Math.hypot(e.clientX - suppressedClick.x, e.clientY - suppressedClick.y) <= 8) {
-      e.preventDefault()
-      e.stopImmediatePropagation()
-      suppressedClick = null
-    }
+    if (!isUsers(e) || !pressClicks.scenePressOf(e)) return
+    e.preventDefault()
+    e.stopImmediatePropagation()
   }
 
   // An idle canvas draws no frame to find a Surface that a scroll or the page

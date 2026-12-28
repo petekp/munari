@@ -188,15 +188,42 @@ describe('CanvasPointerGate', () => {
     await Promise.resolve()
     expect(canvas.style.pointerEvents).toBe('none')
 
-    // Browser-synthesized click near the press spot is swallowed within the suppression window.
     let pageClicks = 0
     pageTarget.addEventListener('click', () => pageClicks++)
-    pageTarget.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, clientX: 102, clientY: 101 }))
+    const click = () => pageTarget.dispatchEvent(new PointerEvent('click', { bubbles: true, cancelable: true, clientX: 300, clientY: 300, detail: 1, pointerId: 7 }))
+    click()
     expect(pageClicks).toBe(0)
-
-    // Subsequent click after the window was consumed passes through.
-    pageTarget.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, clientX: 102, clientY: 101 }))
+    click()
     expect(pageClicks).toBe(1)
+  })
+
+  it('holds back the click of a long press and passes the next click at that place', () => {
+    mountGate()
+    const page = document.createElement('button')
+    document.body.append(page)
+    const clicked: string[] = []
+    page.addEventListener('click', ({ detail }) => clicked.push(detail === 0 ? 'key' : 'hand'))
+    const send = (type: string, detail = 0) =>
+      page.dispatchEvent(new PointerEvent(type, { bubbles: true, cancelable: true, clientX: 100, clientY: 100, pointerId: 1, detail }))
+    const now = vi.spyOn(performance, 'now')
+    try {
+      send('pointerdown')
+      now.mockReturnValue(performance.now() + 5000)
+      send('pointerup')
+      send('click', 0)
+      send('click', 1)
+      expect(clicked).toEqual(['key'])
+
+      send('pointerdown')
+      send('pointercancel')
+      document.elementFromPoint = () => page
+      send('pointerdown')
+      send('pointerup')
+      send('click', 1)
+      expect(clicked).toEqual(['key', 'hand'])
+    } finally {
+      now.mockRestore()
+    }
   })
 
   describe('after a touch on a target lifts', () => {

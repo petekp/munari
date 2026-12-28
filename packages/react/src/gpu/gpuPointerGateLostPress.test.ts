@@ -164,3 +164,36 @@ describe('a /gpu press whose release never comes', () => {
     }
   })
 })
+
+describe('the click of a /gpu press', () => {
+  it('stays off the page after a long press, and the next click at that place reaches it', () => {
+    const { host, canvas, button, release } = sceneBeside('gpu-pointer-gate-click', document.createElement('div'))
+    const page = document.createElement('button')
+    document.body.append(page)
+    const clicked: string[] = []
+    button.addEventListener('click', () => clicked.push('content'))
+    page.addEventListener('click', ({ detail }) => clicked.push(detail === 0 ? 'page, by key' : 'page, by hand'))
+    const now = vi.spyOn(performance, 'now')
+    const gate = installPointerGate(host, canvas, 'surfaces')
+
+    try {
+      point('pointerdown', 1, { target: page })
+      now.mockReturnValue(performance.now() + 5000)
+      point('pointerup', 0, { target: page })
+      point('click', 0, { target: page, detail: 0 })
+      point('click', 0, { target: page, detail: 1 })
+      expect(clicked).toEqual(['content', 'page, by key'])
+
+      point('pointerdown', 1, { target: page })
+      point('pointercancel', 0, { target: page })
+      vi.spyOn(document, 'elementFromPoint').mockReturnValue(page)
+      point('pointerdown', 1, { target: page })
+      point('pointerup', 0, { target: page })
+      point('click', 0, { target: page, detail: 1 })
+      expect(clicked).toEqual(['content', 'page, by key', 'page, by hand'])
+    } finally {
+      gate.dispose()
+      release()
+    }
+  })
+})

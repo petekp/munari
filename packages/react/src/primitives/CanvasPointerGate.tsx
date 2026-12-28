@@ -2,7 +2,7 @@ import { useEffect } from 'react'
 import { useLatest } from './useLatest'
 import { useThree } from '@react-three/fiber'
 import * as THREE from 'three'
-import { isRelayed, lastPointerPlace, onPressLost, withHandTime } from '@munari/core'
+import { createPressClicks, isRelayed, lastPointerPlace, onPressLost, withHandTime } from '@munari/core'
 import { controlAt } from './surface/surfaceHitRegion'
 import { hearPageTouches } from './surface/surfaceTouchAction'
 import { CANVAS_KEPT_FOR_TAP_MS, followTap } from './tapWait'
@@ -88,12 +88,11 @@ export function recheckCanvasGate(canvas: HTMLCanvasElement): void {
  * - the per-frame target cache: arming events raycast against the scene's
  *   target meshes, so the traversal is built once per frame, not once per
  *   pointermove.
- * - `suppressedClick`: a claimed contact was already delivered to the
- *   scene, but the browser still synthesizes a click from the same
- *   press; a click within 8 px of the contact point is swallowed while
- *   the window is open. The window expires (1 s) so a later, unrelated
- *   click at the same spot is not eaten. R3F gets the click of a press on a
- *   control, because it makes `onClick` from the browser's click alone.
+ * - `pressClicks`: a claimed contact was already delivered to the
+ *   scene, but the browser still makes a click from the same press. That
+ *   click is swallowed, however late it comes. A click from any other press,
+ *   a key or an assistive technology passes. R3F gets the click of a press on
+ *   a control, because it makes `onClick` from the browser's click alone.
  * - `tapsDue`: after a tap that landed during a scroll, the canvas stays
  *   touchable until the browser's click, or for a moment when none comes.
  *   iOS sends no click when the element under the finger changes at the
@@ -119,7 +118,9 @@ export function CanvasPointerGate({ isTarget }: CanvasPointerGateProps) {
     const claims = new Map<number, Claim>()
     let cachedTargets: THREE.Object3D[] = []
     let clearTargetCacheFrame = 0
-    let suppressedClick: { x: number; y: number; until: number; surfaceOfControl: THREE.Object3D | null } | null = null
+    const pressClicks = createPressClicks()
+    /** The Surface a pressed control stands on, by the control's press. */
+    const controlSurfaces = new WeakMap<PointerEvent, THREE.Object3D>()
 
     let tapsDue = 0
     let tapLimit = 0
@@ -349,7 +350,9 @@ export function CanvasPointerGate({ isTarget }: CanvasPointerGateProps) {
 
     const onDown = (event: PointerEvent) => {
       if (isRelayed(event) || routed.has(event)) return
-      if (!isClaimable(event)) {
+      const claimable = isClaimable(event)
+      pressClicks.press(event, claimable)
+      if (!claimable) {
         // The page keeps a tapped element's :hover until the next press lands
         // elsewhere; a Surface's hover moves on the same press.
         if (claims.size === 0) clearR3fHover(event)
@@ -358,12 +361,8 @@ export function CanvasPointerGate({ isTarget }: CanvasPointerGateProps) {
       const waitsForClick = event.isTrusted && event.isPrimary && lastPointerPlace()?.touchedDuringScroll === true
       claims.set(event.pointerId, { down: event, couldTap: waitsForClick ? followTap(event) : null })
       setSolid(true)
-      suppressedClick = {
-        x: event.clientX,
-        y: event.clientY,
-        until: performance.now() + 1000,
-        surfaceOfControl: surfaceOfPressedControl(event),
-      }
+      const surfaceOfControl = surfaceOfPressedControl(event)
+      if (surfaceOfControl) controlSurfaces.set(event, surfaceOfControl)
       if (event.target instanceof Node && canvas.contains(event.target)) return
 
       // The page received the cold contact because the canvas was clear.
@@ -374,7 +373,10 @@ export function CanvasPointerGate({ isTarget }: CanvasPointerGateProps) {
     }
 
     const onClaimed = (event: PointerEvent) => {
-      if (isRelayed(event) || routed.has(event) || !claims.has(event.pointerId)) return
+      if (isRelayed(event) || routed.has(event)) return
+      const isEnd = event.type === 'pointerup' || event.type === 'pointercancel'
+      if (isEnd) pressClicks.end(event)
+      if (!claims.has(event.pointerId)) return
       setSolid(true)
       claims.get(event.pointerId)?.couldTap?.(event)
       // Once claimed, R3F receives one coordinate-correct event regardless
@@ -383,18 +385,18 @@ export function CanvasPointerGate({ isTarget }: CanvasPointerGateProps) {
       event.preventDefault()
       event.stopImmediatePropagation()
       routeThroughR3f(event)
-      if (event.type === 'pointerup' || event.type === 'pointercancel') {
+      if (isEnd) {
         const sample = event
         queueMicrotask(() => finishClaim(event.pointerId, sample))
       }
     }
 
     const onClick = (event: MouseEvent) => {
-      // The relay's own click is the delivery this window exists to protect,
-      // and it is the one event the coordinate test cannot tell from the
-      // browser's. A source parked at page (0,0) that fills the viewport
-      // puts the parked copy of a control within a pixel of the hand that
-      // pressed it, so the retelling reads as the cold click and gets eaten
+      // The relay's own click is the delivery this guard exists to protect,
+      // and with no pointer of its own it is matched by its place, which
+      // cannot tell it from the browser's. A source parked at page (0,0) that
+      // fills the viewport puts the parked copy of a control within a pixel of
+      // the hand that pressed it, so the retelling reads as the cold click and gets eaten
       // (measured 2026-08-25: the crystal scene's uncorrected press relayed
       // pointerup and mouseup into the key, then lost the click).
       if (isRelayed(event) || routed.has(event)) return
@@ -402,18 +404,14 @@ export function CanvasPointerGate({ isTarget }: CanvasPointerGateProps) {
         tapsDue--
         if (tapsDue === 0) endTapWait()
       }
-      const pending = suppressedClick
-      if (!pending || performance.now() > pending.until) {
-        suppressedClick = null
-        return
-      }
-      if (Math.hypot(event.clientX - pending.x, event.clientY - pending.y) > 8) return
+      const press = pressClicks.scenePressOf(event)
+      if (!press) return
       event.preventDefault()
       event.stopImmediatePropagation()
-      suppressedClick = null
       // R3F clicks everything the press was over, so a control that closed its
       // Surface would click what stood behind both.
-      const isStillOnControl = pending.surfaceOfControl !== null && surfaceOfPressedControl(event) === pending.surfaceOfControl
+      const surfaceOfControl = controlSurfaces.get(press)
+      const isStillOnControl = surfaceOfControl !== undefined && surfaceOfPressedControl(event) === surfaceOfControl
       if (isStillOnControl) clickThroughR3f(event)
     }
 

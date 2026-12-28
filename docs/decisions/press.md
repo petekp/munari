@@ -49,6 +49,8 @@ A press that began on Surface content keeps receiving its pointer's moves and it
 
 Where the browser presses the content itself (decision #39), the content may capture the pointer, and a finger captures it without asking. Where the relay presses it, the renderer canvas needs the pointer, so `guardPointerCapture` gives a capture back. The press decides, so a drag keeps its capture when the Surface lifts, lands or changes route under it.
 
+The browser's own click from such a press stays off the page, however long the press was held and however late the click comes (`pressClick.ts`). A click from any other press, a key or an assistive technology reaches the page.
+
 Limits:
 
 - The `/gpu` canvas gets no real `mousedown`, because its gate stops the presses it claims.
