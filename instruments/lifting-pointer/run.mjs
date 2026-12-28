@@ -5,11 +5,12 @@
 //
 // Rest and scene clicks are liveness controls. Native-versus-relayed event
 // delivery is measured separately by the native-pointer gate.
-// It also presses content as a landing ends (landingPress.mjs) and a 3D control
-// that stands on a card (controlPress.mjs). A failure that
-// starts "apparatus:" is a setup failure, and does not count as catching a fault.
-// The check that a click passes the inert scene to the parked copy runs only on
-// HTML-in-canvas.
+// It also presses content as a landing ends (landingPress.mjs), a 3D control that
+// stands on a card (controlPress.mjs), and the page where a Surface's HTML is
+// parked (parkedPress.mjs). A failure that starts "apparatus:" is a setup failure,
+// and does not count as catching a fault.
+// The checks on the parked copy run only on HTML-in-canvas, because snapDOM parks
+// it off the viewport.
 import { fileURLToPath } from 'node:url'
 import path from 'node:path'
 
@@ -23,6 +24,7 @@ import { sourcePatches } from './sourcePatches.mjs'
 import { faultGate } from './faults.mjs'
 import { clickBeforeNextFrame, clickBeforeNextFrameFailure, landingPressFailure, pressAcrossLanding, steadyClicksFailure } from './landingPress.mjs'
 import { controlPressFailures, pressControl } from './controlPress.mjs'
+import { pressParkedCopies } from './parkedPress.mjs'
 import { armHardDeadline } from '../hardDeadline.mjs'
 import { collectPageErrors } from '../pageErrors.mjs'
 import { sourceAliases } from '../sourceAliases.mjs'
@@ -248,6 +250,7 @@ try {
     const url = `http://127.0.0.1:${port}/control.html?mode=${mode}${snapdom ? '&engine=snapdom' : ''}`
     controlPresses.push({ mode, seen: await pressControl(browser, url) })
   }
+  const parkedPresses = snapdom ? [] : await pressParkedCopies(browser, `http://127.0.0.1:${port}/parked.html`)
 
   // ── report ────────────────────────────────────────────────────────────
   console.log(`\nlifting-pointer gate${query ? ` (${query})` : ''} — who heard the click:`)
@@ -264,6 +267,7 @@ try {
     console.log(`click before the next frame, ${name}:`, JSON.stringify(next))
   }
   for (const { mode, seen } of controlPresses) console.log(`press on a control, ${mode}:`, JSON.stringify(seen))
+  for (const { label, seen } of parkedPresses) console.log(`${label}:`, JSON.stringify(seen))
   console.log('hover during lifting:', JSON.stringify(hoverLifting))
   console.log('hover during gl:     ', JSON.stringify(hoverGl))
   console.log('presentation choices:', JSON.stringify(policies))
@@ -311,6 +315,7 @@ try {
   for (const { mode, seen } of controlPresses) {
     for (const [label, failure] of Object.entries(controlPressFailures(seen))) fail(`${label}, ${mode}`, failure)
   }
+  for (const { label, failure } of parkedPresses) fail(label, failure)
   fail('lifting hover',
     !(hoverLifting.state.presentation === 'page' && hoverLifting.state.isTransitioning) ? 'the sample missed the lifting window — timing apparatus problem'
     : hoverLifting.realHover !== true ? 'the visible page copy shows no real :hover'

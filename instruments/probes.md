@@ -77,7 +77,7 @@ list the ones CI runs. Several runners share the
 - [lift-cover](lift-cover/run.mjs): No Surface's page copy is covered by a card stacked below it. `probe:lift-cover`
 - [lift-latency](lift-latency/run.mjs): Time from a lift's request to the scene, with and without an animation in the content. `probe:lift-latency`
 - [lift-recuts](lift-recuts/run.mjs): How often a lift or landing resizes or repaints the capture store. `probe:lift-recuts`
-- [lifting-pointer](lifting-pointer/run.mjs): Input and hover follow the displayed content during a handoff. `gate:lifting-pointer`
+- [lifting-pointer](lifting-pointer/run.mjs): Input and hover follow the displayed content during a handoff, and a click on the page never lands in parked HTML. `gate:lifting-pointer`
 - [light](light/README.md): The Light and Postcard demos: opening, light, and heading edges. `probe:light`, `probe:heading-edges`
 - [light-headline](light/README.md): Light's headline: native text, solid geometry, shader pixels and zoom. `probe:light-headline`
 - [light-lamp](light/README.md): The lamp's optics, cord and quality, alone and over a lifted postcard. `probe:light-lamp`, `probe:lamp-quality`
