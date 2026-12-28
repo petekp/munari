@@ -1,12 +1,9 @@
 import assert from 'node:assert/strict'
-import { mkdtemp, rm, mkdir, writeFile } from 'node:fs/promises'
-import { tmpdir } from 'node:os'
+import { mkdir, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { createHash } from 'node:crypto'
-import { build, preview } from 'vite'
-import { launchChrome, requireChrome } from '../../findChrome.mjs'
-import { WEBGPU_CHROME_ARGS } from '../../webgpuChrome.mjs'
 import { decodePng } from '../../quality/png.mjs'
+import { openChrome, serve, visit } from './pages.mjs'
 
 const [staged, output, reference] = process.argv.slice(2)
 assert.ok(staged && output, 'Pass a staged package, output directory, and optional reference package')
@@ -65,53 +62,6 @@ const grains = [
   { page: 'three', preset: 'metal', turn: 90 },
   { page: 'three', preset: 'paper', turn: 30 },
 ]
-const cleanup = []
-async function serve(dist) {
-  const dir = await mkdtemp(path.join(tmpdir(), 'munari-fold-'))
-  cleanup.push(() => rm(dir, { recursive: true, force: true }))
-  const opts = {
-    root: import.meta.dirname,
-    configFile: false,
-    logLevel: 'warn',
-    esbuild: { jsx: 'automatic' },
-    resolve: {
-      alias: [
-        { find: '@petepetrash/munari/gpu', replacement: path.resolve(dist, 'gpu.js') },
-        { find: /^@petepetrash\/munari$/, replacement: path.resolve(dist, 'index.js') },
-      ],
-      dedupe: ['react', 'react-dom', 'three', '@react-three/fiber'],
-    },
-    build: {
-      target: 'es2022',
-      outDir: dir,
-      emptyOutDir: true,
-      rollupOptions: { input: ['index.html', 'three.html'].map((page) => path.join(import.meta.dirname, page)) },
-    },
-  }
-  await build(opts)
-  const server = await preview({ ...opts, preview: { host: '127.0.0.1', port: 0 } })
-  cleanup.push(() => server.close())
-  return 'http://127.0.0.1:' + server.httpServer.address().port + '/'
-}
-async function visit(browser, url, params, run) {
-  const page = await browser.newPage()
-  const errors = []
-  page.on('pageerror', (e) => errors.push(e.message))
-  page.on('console', (msg) => {
-    if (msg.type() === 'error') errors.push(msg.text())
-  })
-  try {
-    await page.setViewport({ width: 640, height: 480, deviceScaleFactor: 1 })
-    await page.goto(url + (params.page === 'three' ? 'three.html' : '') + '?' + new URLSearchParams(params))
-    await page.waitForFunction(() => window.foldCheck?.ready())
-    await page.evaluate(() => window.foldCheck.settle())
-    const result = await run(page)
-    assert.deepEqual(errors, [])
-    return result
-  } finally {
-    await page.close()
-  }
-}
 const hash = (image) => createHash('sha256').update(image.data).digest('hex')
 function difference(a, b, box) {
   assert.deepEqual([a.width, a.height], [b.width, b.height])
@@ -285,6 +235,7 @@ function check(row) {
   }
   assert.ok(row.restored.max <= 1, 'The finish changed after unfolding')
 }
+const cleanup = []
 const report = { firstBends: [], cases: [], curls: [], grains: [], timings: [], failures: [] }
 /** Keeps a failed check for the end, so one run reports every case. */
 function judge(run) {
@@ -297,14 +248,9 @@ function judge(run) {
 }
 try {
   await mkdir(output, { recursive: true })
-  const candidate = await serve(staged),
-    before = reference ? await serve(reference) : null
-  const browser = await launchChrome({
-    executablePath: requireChrome(),
-    headless: true,
-    args: [...WEBGPU_CHROME_ARGS, '--enable-features=CanvasDrawElement'],
-  })
-  cleanup.push(() => browser.close())
+  const candidate = await serve(staged, cleanup),
+    before = reference ? await serve(reference, cleanup) : null
+  const browser = await openChrome(cleanup)
   report.browser = await browser.version()
   for (const test of firstBends) {
     const row = await firstBend(browser, candidate, test)

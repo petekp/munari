@@ -3,13 +3,13 @@ import { createRoot } from 'react-dom/client'
 import { addAfterEffect, useFrame, useThree } from '@react-three/fiber'
 import * as THREE from 'three'
 import { Surface, SurfaceCanvas, createSurfaceLight, deformSurfaceGeometry } from '@petepetrash/munari'
-import { CAMERA_FOV, SHEET, VIEW, axis, curlPoint, finish, foldPoint, segments, spin, tangentPose, type Shape } from './shapes'
+import { CAMERA_FOV, SHEET, VIEW, axis, curlPoint, finish, foldPoint, lampHeight, scale, segments, spin, tangentPose, type Shape } from './shapes'
 
 const { width, height } = VIEW
 const params = new URLSearchParams(location.search)
 const matchesDom = params.has('matchDom')
 const distance = height / 2 / Math.tan((CAMERA_FOV * Math.PI) / 360)
-const key = createSurfaceLight({ x: 60, y: height / 2, z: 240, brightness: 1 })
+const key = createSurfaceLight({ x: 60, y: height / 2, z: lampHeight, brightness: 1 })
 const lighting = { key, rim: false as const, environmentIntensity: 0.4 }
 const frame = () => new Promise<number>(requestAnimationFrame)
 
@@ -216,7 +216,7 @@ createRoot(root).render(
       id="fold"
       pointerMode="surfaces"
       frameloop="always"
-      dpr={1}
+      dpr={scale}
       camera={{ fov: CAMERA_FOV, position: [0, 0, distance], near: 0.1, far: 4000 }}
       gl={{ alpha: true, antialias: false }}
       lighting={lighting}

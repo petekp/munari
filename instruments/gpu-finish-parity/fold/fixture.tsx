@@ -9,12 +9,12 @@ import {
   type GpuRenderer,
   type SurfaceFrameContext,
 } from '@petepetrash/munari/gpu'
-import { SHEET, VIEW, axis, curlPoint, finish, foldPoint, isMetal, segments, spin, tangentPose, type Shape } from './shapes'
+import { SHEET, VIEW, axis, curlPoint, finish, foldPoint, isMetal, lampHeight, segments, spin, tangentPose, type Shape } from './shapes'
 
 const params = new URLSearchParams(location.search)
 const { width, height } = VIEW
 const id = 'fold'
-const key = createSurfaceLight({ x: 60, y: height / 2, z: 240, brightness: 1 })
+const key = createSurfaceLight({ x: 60, y: height / 2, z: lampHeight, brightness: 1 })
 const rig = { key, rim: false as const, environmentIntensity: 0.4 }
 const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
 const frame = () => new Promise<number>(requestAnimationFrame)

@@ -1,5 +1,5 @@
 import type { SurfaceFinish } from '@petepetrash/munari/gpu'
-import { aluminumBlue, glassCobalt, paperColdPress, polymerCharcoal } from '../../../registry/finishes/finishes'
+import { aluminumBlue, finishes, glassCobalt, paperColdPress, polymerCharcoal, type FinishPreset } from '../../../registry/finishes/finishes'
 
 export const VIEW = { width: 640, height: 480 }
 export const SHEET = { width: 300, height: 220, left: 170, top: 130 }
@@ -15,7 +15,12 @@ const params = new URLSearchParams(location.search)
 const preset = params.get('preset')
 const BRUSHED_TURN = Math.PI / 5
 
+function isPreset(name: string | null): name is FinishPreset {
+  return name !== null && Object.hasOwn(finishes, name)
+}
+
 function finishFor(name: string | null): SurfaceFinish {
+  if (isPreset(name)) return finishes[name]
   if (name === 'paper') return paperColdPress
   if (name === 'metal') return { ...aluminumBlue, anisotropy: { amount: 0.9, rotation: BRUSHED_TURN } }
   if (name === 'glass') return glassCobalt
@@ -23,6 +28,10 @@ function finishFor(name: string | null): SurfaceFinish {
   return name === 'gloss' ? { ...polymerCharcoal, roughness: 0.2 } : polymerCharcoal
 }
 
+/** Device px a CSS px. */
+export const scale = Number(params.get('scale') ?? 1)
+/** The key's height above the page, CSS px. */
+export const lampHeight = Number(params.get('lampHeight') ?? 240)
 export const axis = params.get('axis') === 'x' ? 'x' : 'y'
 export const isMetal = preset === 'metal'
 export const spin = isMetal ? BRUSHED_TURN : 0
