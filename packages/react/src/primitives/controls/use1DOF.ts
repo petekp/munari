@@ -11,17 +11,20 @@
 // - Camera controls are disabled for the duration of a drag.
 // - Only the main button turns a control, as on a range input. A right-button
 //   drag that starts on the control reaches the camera controls.
-// - A drag ends where its release may never come (lostPress.ts). The control
-//   stops there with no momentum, and its field settles it.
+// - A drag also ends at a cancel, and where its release may never come
+//   (pressEnd.ts). The control stops there with no momentum, and its field
+//   settles it. React Three Fiber 9.8.1 calls neither `onPointerCancel` nor
+//   `onLostPointerCapture`, so the end is heard on the window.
 
 import { useEffect, useMemo, useRef } from 'react'
 import * as THREE from 'three'
 import { useThree, type ThreeEvent } from '@react-three/fiber'
-import { onPressLost, step, type Body1D, type Field } from '@munari/core'
+import { step, type Body1D, type Field } from '@munari/core'
 import { useLatest } from '../useLatest'
 import { useCanvasFrame } from '../canvasFrame'
 import { suspendCameraControls } from '../cameraControls'
 import { captureR3fPointer } from '../r3fPointerCapture'
+import { onPressEnd } from '../pressEnd'
 
 export interface Use1DOFOptions {
   field: Field
@@ -65,7 +68,6 @@ export function use1DOF(opts: Use1DOFOptions) {
   // disabled, not a crash.
   const controls = useThree((s) => s.controls as { enabled?: boolean } | null)
   const invalidate = useThree((s) => s.invalidate)
-  const canvas = useThree((s) => s.gl.domElement)
   const body = useRef<Body1D>({ q: opts.initialQ ?? 0, v: 0 })
   // Latest options in a ref so handlers/useFrame never see stale closures.
   const optsRef = useLatest(opts)
@@ -122,6 +124,10 @@ export function use1DOF(opts: Use1DOFOptions) {
         d.lastT = e.timeStamp
         d.sampleMs = 0
         body.current.v = 0
+        const { pointerId } = e
+        onPressEnd(pointerId, (isCancelled) => {
+          if (isCancelled) endDrag(pointerId, 0)
+        })
         disturb()
       },
       onPointerMove: (e: ThreeEvent<PointerEvent>) => {
@@ -129,7 +135,7 @@ export function use1DOF(opts: Use1DOFOptions) {
         if (!d.active || d.pointerId !== e.pointerId) return
         e.stopPropagation()
         if (e.buttons === 0) {
-          endDrag(e)
+          release(e)
           return
         }
         const raw = rawQ(e)
@@ -146,18 +152,21 @@ export function use1DOF(opts: Use1DOFOptions) {
         d.sampleMs = dt * 1000
         invalidate()
       },
-      onPointerUp: (e: ThreeEvent<PointerEvent>) => endDrag(e),
-      onPointerCancel: (e: ThreeEvent<PointerEvent>) => endDrag(e),
-      onLostPointerCapture: (e: ThreeEvent<PointerEvent>) => endDrag(e),
+      onPointerUp: (e: ThreeEvent<PointerEvent>) => release(e),
     }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [controls, invalidate],
   )
 
-  const endDrag = ({ pointerId, timeStamp }: Pick<PointerEvent, 'pointerId' | 'timeStamp'>) => {
+  const release = ({ pointerId, timeStamp }: ThreeEvent<PointerEvent>) => {
+    const { lastT, sampleMs } = drag.current
+    endDrag(pointerId, velocityAfterPause(body.current.v, timeStamp - lastT, sampleMs))
+  }
+
+  const endDrag = (pointerId: number, velocity: number) => {
     const d = drag.current
     if (!d.active || d.pointerId !== pointerId) return
-    body.current.v = velocityAfterPause(body.current.v, timeStamp - d.lastT, d.sampleMs)
+    body.current.v = velocity
     d.active = false
     d.pointerId = null
     releaseCapture.current?.()
@@ -166,14 +175,6 @@ export function use1DOF(opts: Use1DOFOptions) {
     resumeControls.current = null
     disturb()
   }
-
-  const endLostDrag = useLatest(() => {
-    const { pointerId } = drag.current
-    if (pointerId === null) return
-    endDrag({ pointerId, timeStamp: performance.now() })
-    body.current.v = 0
-  })
-  useEffect(() => onPressLost(() => endLostDrag.current(), canvas.ownerDocument), [canvas, endLostDrag])
 
   /** Kick the body (a toggle tap, a scripted nudge). */
   const impulse = (dv: number) => {

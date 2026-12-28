@@ -61,7 +61,6 @@ function control(controls = new CameraControls()) {
     move: (q: number, time: number, pointerId = 1) => instance.bind.onPointerMove(event(q, time, pointerId)),
     hover: (q: number, time: number) => instance.bind.onPointerMove(event(q, time, 1, -1, 0)),
     up: (q: number, time: number, pointerId = 1) => instance.bind.onPointerUp(event(q, time, pointerId)),
-    cancel: (q: number, time: number, pointerId = 1) => instance.bind.onPointerCancel?.(event(q, time, pointerId)),
     unmount() { flushSync(() => root.unmount()) },
     frameRequests: () => invalidate.mock.calls.length,
     frames(count: number) {
@@ -71,6 +70,8 @@ function control(controls = new CameraControls()) {
     },
   }
 }
+
+const cancelPointer = (pointerId: number) => window.dispatchEvent(new PointerEvent('pointercancel', { pointerId }))
 
 function flick(hand: ReturnType<typeof control>) {
   hand.down(0, 0)
@@ -134,8 +135,10 @@ describe('pointer capture', () => {
     dial.up(10, 16, 1)
     expect(dial.captured.size).toBe(0)
     dial.down(0, 32, 2)
-    dial.cancel(5, 48, 2)
+    cancelPointer(2)
     expect(dial.captured.size).toBe(0)
+    dial.down(0, 64, 3)
+    expect([...dial.captured]).toEqual([3])
   })
 })
 
@@ -151,6 +154,7 @@ describe('a drag whose release never comes', () => {
     visibility.mockRestore()
   }
   it.each([
+    { name: 'the browser cancels the pointer', lose: () => cancelPointer(1) },
     { name: 'the context menu takes the release', lose: closeMenu },
     { name: 'the window loses focus', lose: () => window.dispatchEvent(new Event('blur')) },
     { name: 'the page is hidden', lose: hidePage },
@@ -258,12 +262,12 @@ describe('camera controls during overlapping gestures', () => {
     hand.down(0, 0, 23)
     hand.move(1, 10, 24)
     hand.up(1, 20, 24)
-    hand.cancel(1, 30, 24)
+    cancelPointer(24)
 
     expect(hand.body.current.q).toBe(0)
     expect(hand.controls.enabled).toBe(false)
 
-    hand.cancel(0, 40, 23)
+    cancelPointer(23)
 
     expect(hand.controls.enabled).toBe(true)
   })

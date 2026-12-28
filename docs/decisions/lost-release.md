@@ -12,7 +12,7 @@ In Safari on macOS, the press after a list closes comes with no `pointerdown` ([
 
 On three.js, a press that can open the context menu captures the pointer at its first drag move or its release, not at its `pointerdown` (`r3fPointerCapture.ts`). In Safari, an element that held the pointer when the menu opened gets the next click, wherever it lands. One case remains: a right press during a drag of another button still loses the next click on the page.
 
-A dial's drag (`use1DOF.ts`) ends the same way. The dial keeps its place with no momentum and settles in the nearest detent. Only the main button turns a dial.
+A dial's drag (`use1DOF.ts`) ends the same way, and at a `pointercancel`, which React Three Fiber 9.8.1 passes to no scene object. The dial keeps its place with no momentum and settles in the nearest detent. Only the main button turns a dial.
 
 The rest clock (#88) may end a press at a move with no button held, because no click depends on it. It also drops its presses when the window loses focus, which happens when an iframe takes it.
 
