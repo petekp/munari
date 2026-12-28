@@ -50,6 +50,24 @@ interface ArmedWindow {
   y0: number
 }
 
+interface HeldWindow {
+  kind: 'move'
+  win: WinId
+  el: HTMLDivElement
+  x0: number
+  y0: number
+  /** The visitor's offset before the drag, which Escape puts back. */
+  before: { x: number; y: number }
+  /** How far past each of the desk's bounds the window was at the claim. */
+  past: { top: number; right: number; bottom: number; left: number }
+  /** The window's offset when the drag claimed, and where it is now
+   *  — mutated in place each move and committed to React on release. */
+  ox: number
+  oy: number
+  lx: number
+  ly: number
+}
+
 // Every state after `idle` names its window. It has to now: four sheets
 // can be in the air at once, so "the flight" is never a thing the rig
 // can refer to without saying which.
@@ -57,23 +75,7 @@ type GestState =
   | { kind: 'idle' }
   | ArmedWindow
   | { kind: 'armed-tile'; win: WinId; y0: number }
-  | {
-      kind: 'move'
-      win: WinId
-      el: HTMLDivElement
-      x0: number
-      y0: number
-      /** The visitor's offset before the drag, which Escape puts back. */
-      before: { x: number; y: number }
-      /** How far past each of the desk's bounds the window was at the claim. */
-      past: { top: number; right: number; bottom: number; left: number }
-      /** The window's offset when the drag claimed, and where it is now
-       *  — mutated in place each move and committed to React on release. */
-      ox: number
-      oy: number
-      lx: number
-      ly: number
-    }
+  | HeldWindow
   // `home` is the wall this gesture would return to if it were abandoned,
   // which is not always the wall it started from: a pull from the titlebar
   // came from the desk and a pull from a bay came from the dock, but a
@@ -224,7 +226,31 @@ export function GenieGestures({ api, renderer }: { api: RefObject<GestureApi>; r
       catchSheet(e, win)
     }
 
-    // A titlebar drag does nothing until it has travelled CLAIM_PX.
+    const moveHeldWindow = (e: PointerEvent, g: HeldWindow) => {
+      // Measured at each move against the desk as it is now: the desk may
+      // shrink under a held window, and the old desk's bounds let the hand
+      // carry it through the dock (GPT review, 2026-12-16). Kept as a range
+      // of the hand's travel, so a hand past a bound comes back to it
+      // before the window follows.
+      const desk = api.current.desk()
+      if (!desk) return
+      const b = dragBounds(g.el.getBoundingClientRect(), desk, g.past)
+      const tx = g.lx - g.ox
+      const ty = g.ly - g.oy
+      g.lx = g.ox + clamp(e.clientX - g.x0, tx + b.minX, tx + b.maxX)
+      g.ly = g.oy + clamp(e.clientY - g.y0, ty + b.minY, ty + b.maxY)
+      // Written straight to the element rather than through state. A
+      // re-render per pointermove would rebuild the window's whole
+      // subtree — and every OTHER window's, including any airborne
+      // copy, which repaints and re-uploads a texture for each pixel
+      // the hand travels. React hears about it once, on release.
+      g.el.style.setProperty('--dx', `${g.lx}px`)
+      g.el.style.setProperty('--dy', `${g.ly}px`)
+    }
+
+    // A titlebar drag does nothing until it has travelled CLAIM_PX. The window
+    // is held where the hand is then: held where the press began, it jumped 9px
+    // under a finger (Chrome, 2026-12-27).
     const dragArmedWindow = (e: PointerEvent, g: ArmedWindow) => {
       const at = claimSample(e, (s) => Math.hypot(s.clientX - g.x0, s.clientY - g.y0) >= CLAIM_PX)
       if (!at) return
@@ -257,12 +283,12 @@ export function GenieGestures({ api, renderer }: { api: RefObject<GestureApi>; r
       }
       const before = api.current.posOf(g.win)
       const p = holdWindow(el, before)
-      gest.current = {
+      const held: HeldWindow = {
         kind: 'move',
         win: g.win,
         el,
-        x0: g.x0,
-        y0: g.y0,
+        x0: at.clientX,
+        y0: at.clientY,
         before,
         past: pastDesk(el.getBoundingClientRect(), desk),
         ox: p.x,
@@ -270,11 +296,13 @@ export function GenieGestures({ api, renderer }: { api: RefObject<GestureApi>; r
         lx: p.x,
         ly: p.y,
       }
+      gest.current = held
       // Captured on the WINDOW, not the canvas: the canvas is
       // pointer-events:none whenever nothing is airborne, which is
       // most of the time a window gets dragged.
       press?.capture(el)
       hold()
+      moveHeldWindow(e, held)
     }
 
     const onMove = (e: PointerEvent) => {
@@ -289,25 +317,7 @@ export function GenieGestures({ api, renderer }: { api: RefObject<GestureApi>; r
           if (a) beginGrip(at, g.win, a.drive, genieWarp(0.5, 0.5, 1, a.f.params).y, 1, e)
         }
       } else if (g.kind === 'move') {
-        // Measured at each move against the desk as it is now: the desk may
-        // shrink under a held window, and the old desk's bounds let the hand
-        // carry it through the dock (GPT review, 2026-12-16). Kept as a range
-        // of the hand's travel, so a hand past a bound comes back to it
-        // before the window follows.
-        const desk = api.current.desk()
-        if (!desk) return
-        const b = dragBounds(g.el.getBoundingClientRect(), desk, g.past)
-        const tx = g.lx - g.ox
-        const ty = g.ly - g.oy
-        g.lx = g.ox + clamp(e.clientX - g.x0, tx + b.minX, tx + b.maxX)
-        g.ly = g.oy + clamp(e.clientY - g.y0, ty + b.minY, ty + b.maxY)
-        // Written straight to the element rather than through state. A
-        // re-render per pointermove would rebuild the window's whole
-        // subtree — and every OTHER window's, including any airborne
-        // copy, which repaints and re-uploads a texture for each pixel
-        // the hand travels. React hears about it once, on release.
-        g.el.style.setProperty('--dx', `${g.lx}px`)
-        g.el.style.setProperty('--dy', `${g.ly}px`)
+        moveHeldWindow(e, g)
       } else if (g.kind === 'grab') {
         followHand(e, g)
       }
