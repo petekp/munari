@@ -8,8 +8,11 @@
 // the wait has a limit. A finger that slid is no tap and waits for nothing, and
 // neither does a touch that landed with no scroll running.
 //
-// Ownership: surfaceContentPress.ts holds a lift or a landing for this long, and
-// CanvasPointerGate.tsx keeps the canvas touchable for a shorter one.
+// Ownership: surfaceContentPress.ts holds a lift or a landing for this long.
+// CanvasPointerGate.tsx and gpu/gpuPointerGate.ts keep their canvas touchable for a
+// shorter one, through createTapWait.
+
+import { lastPointerPlace } from '@munari/core'
 
 /**
  * The click came 35 to 65 ms after the release in the iOS 26.2 Simulator, 2 to
@@ -32,11 +35,45 @@ const TAP_SLIDES_WITHIN_PX = 15
 
 type Place = Pick<MouseEvent, 'clientX' | 'clientY'>
 
+/** A touch the browser may answer with a click only after its release, followed from its press. Null for any other press. */
+export function followLateTap(event: PointerEvent): ReturnType<typeof followTap> | null {
+  const isLate = event.isTrusted && event.isPrimary && lastPointerPlace()?.touchedDuringScroll === true
+  return isLate ? followTap(event) : null
+}
+
 /** Follows a touch from `start`. Each call notes where the finger is now, and answers whether it can still be a tap. */
 export function followTap(start: Place): (now: Place) => boolean {
   let hasSlid = false
   return ({ clientX, clientY }) => {
     hasSlid ||= Math.hypot(clientX - start.clientX, clientY - start.clientY) > TAP_SLIDES_WITHIN_PX
     return !hasSlid
+  }
+}
+
+/** Counts the taps whose click is still due. `onEnd` hears the last click, or that none came in time. */
+export function createTapWait(onEnd: () => void) {
+  let tapsDue = 0
+  let limit = 0
+  const stop = () => {
+    window.clearTimeout(limit)
+    tapsDue = 0
+  }
+  const end = () => {
+    stop()
+    onEnd()
+  }
+  return {
+    isWaiting: () => tapsDue > 0,
+    start() {
+      window.clearTimeout(limit)
+      tapsDue++
+      limit = window.setTimeout(end, CANVAS_KEPT_FOR_TAP_MS)
+    },
+    hearClick(event: MouseEvent) {
+      if (!event.isTrusted || tapsDue === 0) return
+      tapsDue--
+      if (tapsDue === 0) end()
+    },
+    stop,
   }
 }

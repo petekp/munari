@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { CANVAS_KEPT_FOR_TAP_MS } from '../primitives/tapWait'
 import { installPointerGate } from './gpuPointerGate'
 import { makeTestSurface, stubView, trusted } from './gpuTestDoubles'
 
@@ -54,5 +55,70 @@ describe('a touch on /gpu Surface content', () => {
     expect((await swipeOverContent('gpu-touch-pan-y', 'pan-y')).cancelled).toBe(false)
     expect((await swipeOverContent('gpu-touch-pan-x', 'pan-x')).cancelled).toBe(true)
     expect((await swipeOverContent('gpu-touch-auto', 'auto')).cancelled).toBe(false)
+  })
+})
+
+describe('a tap on /gpu Surface content', () => {
+  function tapAfter(before: () => void) {
+    const { host, canvas } = stubView('gpu-tap')
+    const button = document.createElement('button')
+    button.getBoundingClientRect = () => new DOMRect(0, 0, 100, 100)
+    document.body.append(canvas, button)
+    vi.spyOn(document, 'elementFromPoint').mockReturnValue(canvas)
+    const unregister = host.registerSurface(makeTestSurface({ element: () => button }))
+    const gate = installPointerGate(host, canvas, 'surfaces')
+    const clicked = vi.fn()
+    button.addEventListener('click', clicked)
+    const at = { bubbles: true, cancelable: true, pointerType: 'touch', pointerId: 5, isPrimary: true, clientX: 400, clientY: 300 }
+    before()
+    document.body.dispatchEvent(trusted(new PointerEvent('pointerdown', { ...at, buttons: 1 })))
+    document.body.dispatchEvent(trusted(new PointerEvent('pointerup', at)))
+    gate.syncHover()
+    return {
+      canvas, clicked,
+      click: () => canvas.dispatchEvent(trusted(new PointerEvent('click', { ...at, detail: 1 }))),
+      release() {
+        gate.dispose()
+        unregister()
+        host.canvas = null
+      },
+    }
+  }
+  const scroll = () => document.dispatchEvent(trusted(new Event('scroll')))
+
+  it('keeps the canvas touchable until its click when it landed during a scroll', () => {
+    const { canvas, clicked, click, release } = tapAfter(scroll)
+    try {
+      expect(canvas.style.pointerEvents).toBe('auto')
+      expect(clicked).not.toHaveBeenCalled()
+      click()
+      expect(clicked).toHaveBeenCalledOnce()
+      expect(canvas.style.pointerEvents).toBe('none')
+    } finally {
+      release()
+    }
+  })
+
+  it('clears the canvas when the browser sends no click', () => {
+    vi.useFakeTimers()
+    const { canvas, clicked, release } = tapAfter(scroll)
+    try {
+      vi.advanceTimersByTime(CANVAS_KEPT_FOR_TAP_MS)
+      expect(canvas.style.pointerEvents).toBe('none')
+      expect(clicked).not.toHaveBeenCalled()
+    } finally {
+      release()
+      vi.useRealTimers()
+    }
+  })
+
+  it('clears the canvas at once when nothing scrolled', () => {
+    const { canvas, clicked, release } = tapAfter(() => {})
+    try {
+      expect(canvas.style.pointerEvents).toBe('none')
+      expect(clicked).toHaveBeenCalledOnce()
+    } finally {
+      release()
+    }
   })
 })

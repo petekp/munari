@@ -203,7 +203,8 @@ export function drawSurfaceFrame(
   const lightOnPage = uniforms.tail[FRAME_KEY_BRIGHTNESS] !== 0 || panelOf(host.lighting)?.at !== undefined
   return frame.usesViewport || (frame.usesKeyLight && lightOnPage)
 }
-export { clearCaptureHover, enterCaptureHover, installPointerGate, leaveCaptureToPage } from './gpuPointerGate'
+export { clearCaptureHover, enterCaptureHover, leaveCaptureToPage } from './captureHover'
+export { installPointerGate } from './gpuPointerGate'
 export { advanceAndTickSurface } from './surfaceTick'
 export { uploadSurfaceCapture } from './surfaceUpload'
 export { recordSampledDraw } from './surfacePassEvidence'

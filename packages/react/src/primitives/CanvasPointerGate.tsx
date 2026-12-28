@@ -2,10 +2,10 @@ import { useEffect } from 'react'
 import { useLatest } from './useLatest'
 import { useThree } from '@react-three/fiber'
 import * as THREE from 'three'
-import { createPressClicks, isRelayed, lastPointerPlace, onPressLost, withHandTime } from '@munari/core'
+import { createPressClicks, isRelayed, onPressLost, withHandTime } from '@munari/core'
 import { controlAt } from './surface/surfaceHitRegion'
 import { hearPageTouches } from './surface/surfaceTouchAction'
-import { CANVAS_KEPT_FOR_TAP_MS, followTap } from './tapWait'
+import { createTapWait, followLateTap } from './tapWait'
 
 export interface CanvasPointerGateProps {
   isTarget: (object: THREE.Object3D) => boolean
@@ -14,7 +14,7 @@ export interface CanvasPointerGateProps {
 interface Claim {
   readonly down: PointerEvent
   /** Follows a touch whose tap waits for the browser's click; null for any other press. */
-  readonly couldTap: ReturnType<typeof followTap> | null
+  readonly couldTap: ReturnType<typeof followLateTap>
 }
 
 const routed = new WeakSet<Event>()
@@ -93,7 +93,7 @@ export function recheckCanvasGate(canvas: HTMLCanvasElement): void {
  *   click is swallowed, however late it comes. A click from any other press,
  *   a key or an assistive technology passes. R3F gets the click of a press on
  *   a control, because it makes `onClick` from the browser's click alone.
- * - `tapsDue`: after a tap that landed during a scroll, the canvas stays
+ * - `tapWait`: after a tap that landed during a scroll, the canvas stays
  *   touchable until the browser's click, or for a moment when none comes.
  *   iOS sends no click when the element under the finger changes at the
  *   release, and the relay presses the content from inside that click
@@ -122,8 +122,9 @@ export function CanvasPointerGate({ isTarget }: CanvasPointerGateProps) {
     /** The Surface a pressed control stands on, by the control's press. */
     const controlSurfaces = new WeakMap<PointerEvent, THREE.Object3D>()
 
-    let tapsDue = 0
-    let tapLimit = 0
+    const tapWait = createTapWait(() => {
+      if (claims.size === 0) setSolid(false)
+    })
 
     let lastArm: PointerEvent | null = null
     let recheckFrame = 0
@@ -285,28 +286,12 @@ export function CanvasPointerGate({ isTarget }: CanvasPointerGateProps) {
       events.handlers?.onPointerLeave?.(event)
     }
 
-    const stopTapWait = () => {
-      window.clearTimeout(tapLimit)
-      tapsDue = 0
-    }
-
-    const endTapWait = () => {
-      stopTapWait()
-      if (claims.size === 0) setSolid(false)
-    }
-
-    const waitForTap = () => {
-      window.clearTimeout(tapLimit)
-      tapsDue++
-      tapLimit = window.setTimeout(endTapWait, CANVAS_KEPT_FOR_TAP_MS)
-    }
-
     const finishClaim = (pointerId: number, sample?: PointerEvent) => {
       const claim = claims.get(pointerId)
       claims.delete(pointerId)
       const releasedOnTarget = sample !== undefined && hitsTarget(sample)
       const couldTap = sample?.type === 'pointerup' && claim?.couldTap?.(sample) === true
-      if (releasedOnTarget && couldTap) waitForTap()
+      if (releasedOnTarget && couldTap) tapWait.start()
       if (claims.size !== 0) return
       // The claim is over, not the hover. Dropping r3f's hover here relayed
       // a pointerout that stripped the parked copy's twins under a still
@@ -318,7 +303,7 @@ export function CanvasPointerGate({ isTarget }: CanvasPointerGateProps) {
       // next tap's pointerdown from a control beneath it (2026-12-05). One that
       // waits for its own click stays armed until then.
       if (releasedOnTarget) {
-        setSolid(sample.pointerType !== 'touch' || tapsDue > 0)
+        setSolid(sample.pointerType !== 'touch' || tapWait.isWaiting())
         routeThroughR3f(sample, 'pointermove')
         return
       }
@@ -329,7 +314,7 @@ export function CanvasPointerGate({ isTarget }: CanvasPointerGateProps) {
     const cancelClaims = () => {
       for (const { down } of claims.values()) routeThroughR3f(down, 'pointercancel')
       claims.clear()
-      stopTapWait()
+      tapWait.stop()
       clearR3fHover()
       setSolid(false)
     }
@@ -342,7 +327,7 @@ export function CanvasPointerGate({ isTarget }: CanvasPointerGateProps) {
         return false
       }
       if (event.buttons !== 0 && event.type === 'pointermove') return false
-      if (event.pointerType !== 'touch') stopTapWait()
+      if (event.pointerType !== 'touch') tapWait.stop()
       const hit = hitsTarget(event)
       setSolid(hit)
       return hit
@@ -358,8 +343,7 @@ export function CanvasPointerGate({ isTarget }: CanvasPointerGateProps) {
         if (claims.size === 0) clearR3fHover(event)
         return
       }
-      const waitsForClick = event.isTrusted && event.isPrimary && lastPointerPlace()?.touchedDuringScroll === true
-      claims.set(event.pointerId, { down: event, couldTap: waitsForClick ? followTap(event) : null })
+      claims.set(event.pointerId, { down: event, couldTap: followLateTap(event) })
       setSolid(true)
       const surfaceOfControl = surfaceOfPressedControl(event)
       if (surfaceOfControl) controlSurfaces.set(event, surfaceOfControl)
@@ -400,10 +384,7 @@ export function CanvasPointerGate({ isTarget }: CanvasPointerGateProps) {
       // (measured 2026-08-25: the crystal scene's uncorrected press relayed
       // pointerup and mouseup into the key, then lost the click).
       if (isRelayed(event) || routed.has(event)) return
-      if (event.isTrusted && tapsDue > 0) {
-        tapsDue--
-        if (tapsDue === 0) endTapWait()
-      }
+      tapWait.hearClick(event)
       const press = pressClicks.scenePressOf(event)
       if (!press) return
       event.preventDefault()
