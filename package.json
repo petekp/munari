@@ -83,6 +83,7 @@
     "probe:native-cursor": "node instruments/native-cursor/run.mjs",
     "probe:native-route-cost": "node instruments/native-route-cost/run.mjs",
     "probe:surface-view": "node instruments/surface-view/run.mjs",
+    "probe:quick-settings": "node instruments/surface-view/quickSettings.mjs",
     "probe:surface-overlap-cost": "node instruments/surface-overlap-cost/run.mjs",
     "gate:chrome-over-canvas": "node instruments/chrome-over-canvas/run.mjs",
     "gate:knobs-resize": "node instruments/knobs-resize/run.mjs",

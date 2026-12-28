@@ -59,6 +59,7 @@ hold the page. With `drawInScene={false}`, the views participate as
 samplers (#95). A hidden view or a box outside the visible canvas earns no
 presentation. The page stays available if no view can present the source.
 
-Quick settings uses a view of each matching row and can pin a second view
-of the widget inside it. `probe:surface-view` checks pixels and input at
-different scales, including the return to the page.
+Quick settings gives each matching row a view. The moving edge of the
+panel samples their pixels in the backdrop pass. The active control stays
+under the query as its neighbors leave. `probe:surface-view` checks pixels
+and input at different scales, including the return to the page.

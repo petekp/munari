@@ -1,10 +1,10 @@
 // Quick settings — one catalog for the search index, the keyboard order and
-// the controls each panel presents. A pin names the original setting.
+// the controls shown in the results.
 
 export const pictures = {
+  tide: { name: 'Pacific', image: new URL('./tide.webp', import.meta.url).href, thumbnail: new URL('./tide-thumb.webp', import.meta.url).href },
   peak: { name: 'Highlands', image: new URL('./peak.webp', import.meta.url).href, thumbnail: new URL('./peak-thumb.webp', import.meta.url).href },
-  sky: { name: 'Starlight', image: new URL('./sky.webp', import.meta.url).href, thumbnail: new URL('./sky-thumb.webp', import.meta.url).href },
-  sand: { name: 'Monument Valley', image: new URL('./sand.webp', import.meta.url).href, thumbnail: new URL('./sand-thumb.webp', import.meta.url).href },
+  coast: { name: 'Breakwater', image: new URL('./coast.webp', import.meta.url).href, thumbnail: new URL('./coast-thumb.webp', import.meta.url).href },
 }
 
 export const accents = {
@@ -33,7 +33,7 @@ export const defaults: Preferences = {
   volume: 68, alerts: 32, balance: 50, mute: false,
   brightness: 82, warmth: 16, blur: 0, contrast: false,
   focus: { minutes: 25, end: null, paused: null }, dim: true, quiet: true,
-  wallpaper: 'peak', theme: 'Dark', tint: 'blue', solid: false,
+  wallpaper: 'tide', theme: 'Dark', tint: 'blue', solid: false,
 }
 
 export const sections = {
@@ -83,20 +83,12 @@ export function groupFor(id: Setting): Section {
 export function resultsFor(query: string): Setting[] {
   const term = query.toLowerCase().trim()
   if (!term) return shortcuts
+  const group = catalog.find(item => item.section.toLowerCase().startsWith(term))
+  if (group) return [...sections[group.section]]
   const words = term.split(/\s+/)
   const matches = catalog.filter(item => words.every(word => item.text.includes(word)))
   return matches.sort((a, b) => Number(b.label.startsWith(term)) - Number(a.label.startsWith(term)))
     .slice(0, shortcuts.length).map(item => item.id)
-}
-
-// Keep every matching control under the hand. Fill the other positions
-// with the remaining settings in their usual order.
-export function panelRows(results: Setting[], section: Section | null): Setting[] {
-  if (!section) return []
-  const panel: readonly Setting[] = sections[section]
-  const other = panel.filter(id => !results.includes(id))
-  let next = 0
-  return panel.map((_, i) => panel.includes(results[i]) ? results[i] : other[next++])
 }
 
 export function focusSeconds({ minutes, end, paused }: Preferences['focus'], now: number): number {

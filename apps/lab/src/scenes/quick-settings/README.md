@@ -1,26 +1,39 @@
 # Quick settings
 
-Open `?scene=quick-settings` in the lab. Pull the volume slider down to open
-Sound. Keep holding it and pull back up. Pin the slider and search for
-“wallpaper” to keep using it from the pin. The demo changes only this page.
+Open `?scene=quick-settings` in the lab. Adjust Brightness and drag the lower
+edge up. The panel closes around the last control you used. Stop halfway,
+reverse, or adjust that same control in the compact panel. With no selection,
+or a single result, closing leaves just the search field.
 
-The search field lives on the page. [QuickSettings.tsx](QuickSettings.tsx)
-puts the controls in one `Surface.HTML`. Each search result uses
-`Surface.View` to show a named row. The pin shows the widget inside that
-row. [SettingsControls.tsx](SettingsControls.tsx) owns the original inputs,
-including their keyboard behavior.
+The chevron opens and closes the panel. Press ⌘K or Ctrl+K to search, use
+the arrow keys to choose a result, and press Enter to focus its control.
+Escape toggles the panel without clearing the query. The demo changes only
+this page.
 
-The browser keeps the HTML on the page until the views can draw it. With
-no WebGPU or no capture engine, the same controls work in the panel. Pinning
-requires a second view.
+## How it draws
+
+The search input stays on the page. [QuickSettings.tsx](QuickSettings.tsx)
+gives each result a `Surface.View` into one `Surface.HTML`. Changing a view’s
+position preserves the original control and its value.
+[SettingsControls.tsx](SettingsControls.tsx) owns the controls and their
+keyboard behavior.
+
+[The motion](quickSettingsMotion.ts) uses the same height and scroll position
+for the layout and the glass. [The glass material](quickSettingsGlass.ts)
+samples the views from the first pass. It curves the departing pixels at
+the lower edge and keeps the selected row flat. A change of direction during
+the spring starts from its current position and velocity.
+
+Without capture or WebGPU, the same HTML controls work on the page.
+The native version clips the list with the panel and omits the optics.
 
 ## Wallpaper sources
 
-The three photographs and their thumbnails come from Unsplash under the
-[Unsplash License](https://unsplash.com/license). The photos load locally.
+The photographs and thumbnails are stored locally under the
+[Unsplash License](https://unsplash.com/license).
 
 | Wallpaper | Original |
 | --- | --- |
+| Pacific | [Ocean surface](https://images.unsplash.com/photo-1518837695005-2083093ee35b) |
 | Highlands | [Mountain sunrise](https://images.unsplash.com/photo-1469474968028-56623f02e42e) |
-| Starlight | [Night sky](https://images.unsplash.com/photo-1475274047050-1d0c0975c63e) |
-| Monument Valley | [Desert landscape](https://images.unsplash.com/photo-1509316785289-025f5b846b35) |
+| Breakwater | [Aerial shoreline by Balazs Busznyak](https://unsplash.com/photos/aerial-view-of-beach-shore-T5MCCh70zYE) |

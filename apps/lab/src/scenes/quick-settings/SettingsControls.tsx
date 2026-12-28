@@ -1,11 +1,11 @@
 // Quick settings controls — one native input for each continuous value.
-// Relayed pointer events carry the control's client coordinates. The same
-// input handles a touch on its pin and an arrow key in its settings panel.
+// A relayed drag uses the input's client coordinates even when its row
+// has moved to the compact panel.
 
-import { type CSSProperties, type PointerEvent } from 'react'
+import { useEffect, useRef, type CSSProperties, type PointerEvent } from 'react'
+import { followPress, type FollowedPress } from '@petepetrash/munari/gpu'
 import { Icon } from './SettingsIcon'
 import { accents, clock, groupFor, labels, pictures, type Preferences, type Setting } from './quickSettingsModel'
-import type { PanelGesture } from './quickSettingsMotion'
 
 type Level = 'volume' | 'alerts' | 'balance' | 'brightness' | 'warmth' | 'blur'
 
@@ -14,18 +14,15 @@ interface RowProps {
   preferences: Preferences
   seconds: number
   update: (patch: Partial<Preferences>) => void
-  open: (pointer: boolean) => void
-  grab: PanelGesture
-  cancel: () => void
-  pin: () => void
-  pinned: boolean
-  pinOnly: boolean
-  canPin: boolean
-  expanded: boolean
+  open: () => void
+  select: () => void
+  kept: boolean
   interactive: boolean
 }
 
-function LevelControl({ id, preferences, update, grab }: Omit<RowProps, 'id'> & { id: Level }) {
+function LevelControl({ id, preferences, update }: Omit<RowProps, 'id'> & { id: Level }) {
+  const press = useRef<FollowedPress | null>(null)
+  useEffect(() => () => { press.current?.cancel() }, [])
   const value = preferences[id]
   const balance = id === 'balance'
   const offset = Math.abs(value - 50) * 2
@@ -33,7 +30,7 @@ function LevelControl({ id, preferences, update, grab }: Omit<RowProps, 'id'> & 
   const readout = balance ? offset === 0 ? 'C' : channel + offset : `${value}%`
   const adjust = (n: number) => update({ [id]: Math.max(0, Math.min(100, Math.round(n))) })
   const move = (event: PointerEvent<HTMLInputElement>) => {
-    if (!(event.buttons & 1)) return
+    if (!press.current || !(event.buttons & 1)) return
     const rect = event.currentTarget.getBoundingClientRect()
     if (rect.width) adjust((event.clientX - rect.left) / rect.width * 100)
   }
@@ -46,10 +43,17 @@ function LevelControl({ id, preferences, update, grab }: Omit<RowProps, 'id'> & 
           if (event.button !== 0 || !event.isPrimary) return
           event.preventDefault()
           event.currentTarget.focus({ preventScroll: true })
-          grab(event, id, () => adjust(value))
+          const gesture = followPress(event.nativeEvent, {
+            end(release) {
+              press.current = null
+              if (!release) adjust(value)
+            },
+          })
+          press.current = gesture
+          gesture.capture(event.currentTarget)
           move(event)
         }}
-        onPointerMove={move} />
+        onPointerCancel={() => press.current?.cancel()} onPointerMove={move} />
       <div className="qs-track" style={level}>
         <span /><i />
       </div>
@@ -110,7 +114,7 @@ function Widget(props: RowProps) {
       </div>
     case 'wallpaper':
       return <div className="qs-swatches" role="group" aria-label="Wallpaper">
-        {(['peak', 'sky', 'sand'] as const).map(key => <button key={key} type="button" aria-label={pictures[key].name}
+        {(['tide', 'peak', 'coast'] as const).map(key => <button key={key} type="button" aria-label={pictures[key].name}
           aria-pressed={wallpaper === key} onClick={() => update({ wallpaper: key })}>
           <img src={pictures[key].thumbnail} alt="" draggable="false" />
           {wallpaper === key && <span><Icon name="check" /></span>}
@@ -119,48 +123,27 @@ function Widget(props: RowProps) {
   }
 }
 
-function subtitle({ id, preferences: p, expanded }: RowProps) {
-  if (!expanded && id !== 'wallpaper') {
-    if (id === 'volume' && p.mute) return 'Muted'
-    if (id === 'focus' && p.focus.end !== null) return 'In progress'
-    return groupFor(id)
-  }
-  return detail(id, p)
-}
-
-function detail(id: Setting, p: Preferences) {
-  switch (id) {
-    case 'wallpaper': return pictures[p.wallpaper].name
-    case 'volume': return p.mute ? 'Muted' : 'Playback'
-    case 'alerts': return 'Notifications'
-    case 'balance': return 'Left and right'
-    case 'focus': return p.focus.end ? 'In progress' : p.focus.paused ? 'Paused' : 'Ready'
-    case 'dim': case 'quiet': return 'During focus'
-    case 'duration': return 'Minutes'
-    case 'warmth': return 'Night light'
-    case 'brightness': return 'Wallpaper'
-    case 'tint': return 'Controls'
-    default: return ''
-  }
+function subtitle({ id, preferences: p }: RowProps) {
+  if (id === 'volume' && p.mute) return 'Muted'
+  if (id === 'focus' && p.focus.end !== null) return 'In progress'
+  if (id === 'focus') return p.focus.paused !== null ? 'Paused' : 'Do not disturb'
+  if (id === 'wallpaper') return pictures[p.wallpaper].name
+  if (id === 'duration') return 'Minutes'
+  if (id === 'dim' || id === 'quiet') return 'During focus'
+  return groupFor(id)
 }
 
 export function SettingRow(props: RowProps) {
-  const { id, preferences: p, expanded, pinned, pinOnly, canPin, interactive } = props
+  const { id, preferences: p, kept, interactive } = props
   const muted = id === 'volume' && (p.volume === 0 || p.mute)
   const secondary = subtitle(props)
   const tile = <span className="qs-tile" data-kind={id}>
     <Icon name={muted ? 'silent' : id} level={id === 'brightness' ? p.brightness : p.volume} />
   </span>
   const label = <span className="qs-name">{labels[id]}{secondary && <span>{secondary}</span>}</span>
-  return <div className="qs-row" data-munari-anchor={id} inert={!interactive} onPointerCancel={props.cancel}>
-    {expanded
-      ? <div className="qs-label" onPointerDown={event => props.grab(event, id)}>{tile}{label}</div>
-      : <button className="qs-label" type="button" inert={pinOnly} onPointerDown={event => props.grab(event, id)}
-        onClick={event => props.open(event.detail > 0)} aria-label={`Open ${groupFor(id)} settings`}>{tile}{label}</button>}
-    <div className="qs-widget" data-munari-anchor={`${id}-widget`}><Widget {...props} /></div>
-    {canPin ? <button className="qs-pin" type="button" inert={pinOnly} aria-pressed={pinned}
-      aria-label={`${pinned ? 'Unpin' : 'Pin'} ${labels[id].toLowerCase()}`} onClick={props.pin}>
-      <Icon name="pin" />
-    </button> : <span className="qs-pin" aria-hidden />}
+  return <div className="qs-row" data-munari-anchor={id} data-kept={kept} inert={!interactive}>
+    <button className="qs-label" type="button" onClick={props.open} aria-label={`Open ${groupFor(id)} settings`}>{tile}{label}</button>
+    <div className="qs-widget" data-munari-anchor={`${id}-widget`} onPointerDownCapture={props.select}
+      onKeyDownCapture={event => { if (event.key !== 'Tab') props.select() }}><Widget {...props} /></div>
   </div>
 }

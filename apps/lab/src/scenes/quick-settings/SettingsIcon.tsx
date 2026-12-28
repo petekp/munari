@@ -5,10 +5,7 @@ import type { Setting } from './quickSettingsModel'
 const paths = {
   search: 'M17.4 17.4 22 22 M19 10.5a8.5 8.5 0 1 1-17 0 8.5 8.5 0 0 1 17 0Z',
   close: 'm6 6 12 12 M6 18 18 6',
-  back: 'm15 6-6 6 6 6',
   reset: 'M3 11a9 9 0 1 1 2.5 7 M3 4v7h7',
-  pin: 'm14.5 3 6.5 6.5-2.4.6-4.1 4.2.3 3.4-8.5-8.5 3.4.3 4.2-4.1z M10.5 13.5 4 20',
-  pull: 'M12 4v15m-5.5-5.5L12 19l5.5-5.5',
   volume: 'M3 9h4l5-4v14l-5-4H3z',
   silent: 'M3 9h4l5-4v14l-5-4H3z M16 10l5 5m0-5-5 5',
   alerts: 'M10 4a2 2 0 0 1 4 0q4 1 4 8l2 5H4l2-5q0-7 4-8ZM10 20q2 3 4 0',

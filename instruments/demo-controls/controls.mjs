@@ -62,7 +62,9 @@ export const DEMO_CONTROLS = {
     { name: 'volume', sel: '.qs-level[data-level="volume"] input' },
     { name: 'start focus', sel: '.qs-play' },
     { name: 'wallpaper', sel: '.qs-swatches button' },
-    { name: 'reset', sel: '.qs-footer button' },
+    { name: 'toggle results', sel: 'button.qs-fold' },
+    { name: 'resize', sel: 'button.qs-grip' },
+    { name: 'reset', sel: 'button.qs-reset' },
   ],
   'tear-planner': [
     { name: 'task checkbox', sel: 'input.tp-check:not(:disabled)' },
