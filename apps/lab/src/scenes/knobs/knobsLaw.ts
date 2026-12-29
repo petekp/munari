@@ -10,6 +10,8 @@
 // (values, drift) always draws the same frame, which is what makes it
 // something a test can pin.
 
+import { turnRate } from './knobsLayerTurn'
+
 export interface KnobsValues {
   /** Base hue, degrees around the wheel. */
   hue: number
@@ -340,9 +342,7 @@ function layerSpec(values: KnobsValues, i: number, layerCount: number) {
   const t01 = layerCount === 1 ? 0 : i / denom
   const tNext = layerCount === 1 ? 0 : (i + 1) / denom
   const radius = (INNER_R + t01 * (OUTER_R - INNER_R)) * spread
-  const dir = i % 2 === 0 ? 1 : -1
-  /** × drift gives the layer's current rotation. */
-  const rotRate = dir * (0.15 + t01 * 0.35)
+  const rotRate = turnRate(layerCount - 1 - i)
 
   const scheme = paletteAt(values.palette)
   const chroma = clamp(values.chroma, 0, 1)
