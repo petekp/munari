@@ -5,6 +5,7 @@ import { useCallback, useEffect, useLayoutEffect, useState } from 'react'
 import * as THREE from 'three'
 import { Surface, useSurfaceNodes, useSurfaceTexture } from '@petepetrash/munari'
 import { WIN_IDS } from './genieSchede'
+import { FILM_WIN } from './GenieWindowBody'
 import type { WinId } from './GenieGestures'
 import type { GenieSheet, GenieSheets } from './genieSheets'
 
@@ -34,13 +35,17 @@ export function GenieMaterial({ sheet, shade }: { sheet: GenieSheet; shade: [num
 // shader text and its pipelines in three's cache (genieSheets.ts).
 //
 // The front window goes first, with the film window's two materials: every
-// pipeline a flight draws with. The other windows share those pipelines and
-// need only their own shader text, so they wait until the first group is
-// built and nothing is flying. A press right after load then waits for no
+// pipeline a flight draws with. When the film is in front, another window's
+// sheet stands in. The other windows share those pipelines and need only
+// their own shader text, so they wait until the first group is built and
+// nothing is flying. A press right after load then waits for no
 // more than it did when the windows shared one build, and a flight shares the
 // main thread with no build it does not need.
 //
 // `?prewarm=off` leaves the wait at the flight, for the first-flight probe.
+
+// The film window always flies in its own two materials, never a plain sheet.
+const PLAIN_WINS = WIN_IDS.filter((win) => win !== FILM_WIN)
 
 export const PREWARM_OFF = new URLSearchParams(window.location.search).get('prewarm') === 'off'
 
@@ -49,10 +54,10 @@ export function GeniePrewarm({ sheets, front, flying, onReady }: {
   /** The window most likely to fly first, or null when every one is docked. Read once. */
   front: WinId | null
   flying: boolean
-  /** Every window's sheet is built. */
+  /** Every sheet a flight can wear is built. */
   onReady: () => void
 }) {
-  const [first] = useState(front)
+  const [first] = useState(front !== null && front !== FILM_WIN ? front : PLAIN_WINS[0])
   const [firstBuilt, setFirstBuilt] = useState(false)
   const [othersDue, setOthersDue] = useState(false)
   const markFirstBuilt = useCallback(() => setFirstBuilt(true), [])
@@ -67,7 +72,7 @@ export function GeniePrewarm({ sheets, front, flying, onReady }: {
   useEffect(() => () => geometry.dispose(), [geometry])
   const { windows, film } = sheets
   const sheetsOf = (wins: readonly WinId[]) => wins.map((win) => windows[win].material)
-  const others = sheetsOf(WIN_IDS.filter((win) => win !== first))
+  const others = sheetsOf(PLAIN_WINS.filter((win) => win !== first))
   const wearing = (materials: readonly THREE.Material[]) => materials.map((material) => (
     <mesh key={material.uuid} geometry={geometry}>
       <primitive object={material} attach="material" />
