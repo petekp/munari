@@ -74,7 +74,8 @@ import {
   driveGrabStep,
   drivePresentationStep,
   driveSpringPresentationStep,
-  easeInCubic,
+  POUR_IN_END,
+  pourIn,
   pourOut,
   restingDrive,
 } from './genieDrive'
@@ -83,7 +84,6 @@ import { holdBounceMarks } from './genieBounce'
 import { FILM_WIN, WindowBody } from './GenieWindowBody'
 import {
   MINIMIZE_S,
-  MIN_END_SLOPE,
   RESTORE_S,
   SLOW,
   genieTuning,
@@ -255,7 +255,9 @@ function stepDrive(
 ): 0 | 1 | null {
   let landAt: 0 | 1 | null = null
   if (!live && d.mode === 'clock') {
-    d.clockStart = null
+    // The last held frame is the sheet's first on screen, at the pose of the
+    // copy it replaces. The clock runs from it, so the next frame has moved.
+    d.clockStart = elapsed
     d.t = restoring ? 1 : 0
   } else if (d.mode === 'clock') {
     if (d.clockStart === null) d.clockStart = elapsed
@@ -272,18 +274,13 @@ function stepDrive(
         d.settleV = genieRestBottomVelocity(-POUR_END_SLOPE / f.duration, f.params)
       }
     } else {
-      // easeInCubic, not easeInOutCubic: the minimize now has to
-      // ARRIVE WITH SPEED too (slope 3 at p = 1, MIN_END_SLOPE) to
-      // feed the dock's landing ring — and its flat START (slope 0)
-      // is what a slow-motion catch relies on, so the titlebar still
-      // reads as at-rest a beat into the flight.
-      d.t = easeInCubic(p)
+      d.t = pourIn(p)
       if (p >= 1) {
         d.clockStart = null
         // f.duration, not MINIMIZE_S: a slow-motion flight arrives
         // slowly, and the container's ring answers the ACTUAL landing
         // speed — the settle handoff's divisor above.
-        kick((MIN_END_SLOPE / f.duration) * Math.abs(f.params.dockY))
+        kick((POUR_IN_END / f.duration) * Math.abs(f.params.dockY))
         landAt = 1
       }
     }

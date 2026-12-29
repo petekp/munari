@@ -63,15 +63,23 @@ export function easeInOutCubic(p: number): number {
   return p < 0.5 ? 4 * p * p * p : 1 - Math.pow(-2 * p + 2, 3) / 2
 }
 
+// How fast the minimize leaves the desk, as a fraction of linear speed. On a
+// cubic ramp, which leaves from rest, scheda had moved 4 px about 410 ms after
+// the press, and the press read as a delay. With this it is about 160 ms, of
+// which the handoff is 80 (Chrome, M5, 3 presses each, 2026-12-29).
+const POUR_IN_START = 0.3
+/** The speed the minimize reaches the dock with, which feeds the dock's
+ *  landing ring. */
+export const POUR_IN_END = 3
+
 /**
- * The minimize's ease: starts FLATTER than easeInOutCubic (a plain
- * cubic ramp, slope 0 at p = 0) and ENDS WITH SPEED (slope 3 at p = 1,
- * linear scale) — the flat start is why a slow-motion catch still
- * finds the titlebar near rest partway in, and the end speed is what
- * feeds the dock's landing ring (MIN_END_SLOPE in Genie.tsx).
+ * The minimize's ease: LEAVES MOVING (slope POUR_IN_START) and ARRIVES WITH
+ * SPEED (slope POUR_IN_END). The exponent is the one that makes the end slope
+ * exact: start + (1 - start) * exponent = end.
  */
-export function easeInCubic(p: number): number {
-  return p * p * p
+export function pourIn(p: number): number {
+  const exponent = (POUR_IN_END - POUR_IN_START) / (1 - POUR_IN_START)
+  return POUR_IN_START * p + (1 - POUR_IN_START) * Math.pow(p, exponent)
 }
 
 /**

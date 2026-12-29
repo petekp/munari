@@ -85,7 +85,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
 
 // The airborne window is judged for TO - FROM ms from FROM after the click,
 // or from the page copy's hide if later (pageCopyHide.mjs). At +650ms of the
-// 6x flight, easeInCubic has spent under 2% of the journey.
+// 6x flight, pourIn has spent under 3% of the journey.
 const FROM = 200
 const TO = 650
 const SWAP_DEADLINE = 1000

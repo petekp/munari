@@ -7,8 +7,9 @@ import {
   drivePresentationStep,
   driveSpringPresentationStep,
   driveSpringStep,
-  easeInCubic,
   easeInOutCubic,
+  POUR_IN_END,
+  pourIn,
   pourOut,
   restingDrive,
 } from './genieDrive'
@@ -50,26 +51,21 @@ describe('easings', () => {
     expect(startSlope).toBeLessThan(0.2)
   })
 
-  it('easeInCubic pins its endpoints and its end slope — the minimize now ARRIVES WITH SPEED, feeding the dock ring', () => {
-    expect(easeInCubic(0)).toBe(0)
-    expect(easeInCubic(1)).toBe(1)
-    // Strictly monotone: the minimize never pauses or backs up.
+  it('pourIn leaves the desk moving and reaches the dock at the speed the ring is given', () => {
+    expect(pourIn(0)).toBe(0)
+    expect(pourIn(1)).toBeCloseTo(1, 12)
     let prev = 0
     for (let i = 1; i <= 200; i++) {
-      const f = easeInCubic(i / 200)
+      const f = pourIn(i / 200)
       expect(f).toBeGreaterThan(prev)
       prev = f
     }
-    // Flat start (slope 0): a slow-motion catch still finds the titlebar
-    // near rest a beat into the flight.
-    const h = 1e-3
-    const startSlope = easeInCubic(h) / h
-    expect(startSlope).toBeLessThan(0.01)
-    // End slope is EXACTLY 3 (closed form: d/dp[p^3] = 3p^2, at p = 1),
-    // unlike pourOut's finite difference — MIN_END_SLOPE in Genie.tsx
-    // hands this same constant to the ring's velocity conversion.
-    const endSlope = (easeInCubic(1) - easeInCubic(1 - h)) / h
-    expect(endSlope).toBeCloseTo(3, 2)
+    const h = 1e-4
+    const startSlope = pourIn(h) / h
+    expect(startSlope).toBeGreaterThan(0.25)
+    expect(startSlope).toBeLessThan(0.35)
+    const endSlope = (pourIn(1) - pourIn(1 - h)) / h
+    expect(endSlope).toBeCloseTo(POUR_IN_END, 2)
   })
 })
 

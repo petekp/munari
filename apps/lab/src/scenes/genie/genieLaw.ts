@@ -77,10 +77,10 @@ export const GENIE_DEFAULTS: Omit<GenieParams, 'w' | 'h' | 'dockX' | 'dockY' | '
 }
 
 // The edge paths keep one quarter of their linear slope at both hold
-// walls. The drive itself still leaves either wall from rest, so takeoff
-// remains gentle. On arrival, however, real geometric velocity survives
-// for the landing spring to consume instead of the sheet easing to a stop
-// and starting a separate wobble one frame later.
+// walls. The drive leaves a wall well below its mean speed (pourIn, pourOut),
+// so takeoff remains gentle. On arrival, however, real geometric velocity
+// survives for the landing spring to consume instead of the sheet easing to a
+// stop and starting a separate wobble one frame later.
 const EDGE_MOMENTUM = 0.25
 
 function momentumstep(e0: number, e1: number, x: number): number {

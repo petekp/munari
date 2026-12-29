@@ -94,4 +94,3 @@ export const CLAIM_PX = 8
 export const POUR_CONE = 0.5
 // Minimum graspable remainder left inside the desk's side edges.
 export const KEEP = 44
-export const MIN_END_SLOPE = 3
