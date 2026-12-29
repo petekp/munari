@@ -1,31 +1,46 @@
 # Quick settings
 
-Open `?scene=quick-settings` in the lab. Adjust Brightness and drag the lower
-edge up. The panel closes around the last control you used. Stop halfway,
-reverse, or adjust that same control in the compact panel. With no selection,
-or a single result, closing leaves just the search field.
+Open `?scene=quick-settings` in the lab. Drag any setting by its icon or name
+outside the panel. Keep using it while you search. Drag the floating icon
+back into the panel or press × to put it away. Clicking a row icon also
+toggles its pin. Clicking the name opens its group.
 
-The chevron opens and closes the panel. Press ⌘K or Ctrl+K to search, use
-the arrow keys to choose a result, and press Enter to focus its control.
-Escape toggles the panel without clearing the query. The demo changes only
-this page.
+Only one control floats at a time. The settings affect this demo alone.
+
+- Drag Brightness horizontally to adjust it. Move up while dragging for
+  smaller steps. The lens compares the starting and current brightness.
+- Pull Output volume down to zero to mute. The mark shows the level from
+  before the drag. Click Muted to restore it, or drag away from the stop
+  to set a new level.
+- Drag a wallpaper thumbnail to reframe the photo behind the glass.
+  Each photo remembers its crop until you reset the demo.
+- Pin the focus timer and start it. Search for Sound, then pause the timer
+  from its floating view.
+
+The bottom handle closes the panel around the last setting you used.
+Reverse the drag at any point. With no selection, or one result, closing
+leaves just the search field.
+
+Press ⌘K or Ctrl+K to search. Use the arrow keys to select a result and
+Enter to focus its control. Tab to an icon and press Space to toggle its
+pin. Escape cancels a drag or toggles the panel when idle.
 
 ## How it draws
 
-The search input stays on the page. [QuickSettings.tsx](QuickSettings.tsx)
-gives each result a `Surface.View` into one `Surface.HTML`. Changing a view’s
-position preserves the original control and its value.
-[SettingsControls.tsx](SettingsControls.tsx) owns the controls and their
-keyboard behavior.
+[QuickSettings.tsx](QuickSettings.tsx) keeps the search field on the page.
+One `Surface.HTML` holds the rows. Each row gets a `Surface.View`. The pin
+is a second view of the widget inside a row. Its original HTML stays
+mounted when the row leaves the results.
 
-[The motion](quickSettingsMotion.ts) uses the same height and scroll position
-for the layout and the glass. [The glass material](quickSettingsGlass.ts)
-samples the views from the first pass. It curves the departing pixels at
-the lower edge and keeps the selected row flat. A change of direction during
-the spring starts from its current position and velocity.
+[The panel](quickSettingsMotion.ts) and [the pin](quickSettingsPin.ts)
+supply the bounds for [one glass material](quickSettingsGlass.ts). The
+material combines their outlines and samples the live controls from the
+backdrop. The pin contracts around the icon when it crosses the panel.
+The controls keep their original input targets.
 
-Without capture or WebGPU, the same HTML controls work on the page.
-The native version clips the list with the panel and omits the optics.
+[The adjustment gestures](quickSettingsAdjust.ts) drive the lens, crop and
+volume stop. Without WebGPU or capture support the page keeps its HTML
+controls, search and folding. Pinning and optical previews need the renderer.
 
 ## Wallpaper sources
 

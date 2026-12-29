@@ -69,6 +69,55 @@ async function fold(page) {
   return { taskMs, taskMsPerFrame: taskMs / frames.length, frames: frames.length, submissions, longestGapMs: Math.max(...gaps) }
 }
 
+async function moveControl(page, input) {
+  const origin = await page.evaluate(node => {
+    const row = node.closest('.qs-row')
+    const icon = row.querySelector('.qs-pin-toggle').getBoundingClientRect()
+    const view = document.querySelector('#qs-brightness').getBoundingClientRect()
+    return { x: view.left + icon.left - row.getBoundingClientRect().left + icon.width / 2, y: view.top + view.height / 2 }
+  }, input)
+  await page.mouse.move(origin.x, origin.y)
+  await page.mouse.down()
+  await page.mouse.move(origin.x + 80, 570, { steps: 14 })
+  await page.mouse.up()
+  await page.waitForSelector('.qs-pin[data-extended=true] #qs-pinned[data-munari-view=ready]')
+  await waitForCanvasSettle(page, () => page.evaluate(() => window.__munari.gpuStats()), 'Floating brightness', 6000)
+  const start = await page.evaluate(node => {
+    const slider = node.getBoundingClientRect()
+    const source = node.closest('.qs-widget').getBoundingClientRect()
+    const view = document.querySelector('#qs-pinned').getBoundingClientRect()
+    return { x: view.x + slider.x - source.x + slider.width / 2, y: view.y + view.height / 2, width: slider.width }
+  }, input)
+  const releases = []
+  await page.exposeFunction('recordRelease', type => releases.push(type))
+  await page.evaluate(node => {
+    for (const type of ['pointerup', 'pointercancel']) node.closest('label').addEventListener(type, event => window.recordRelease(event.type))
+  }, input)
+  await page.mouse.move(start.x, start.y)
+  await page.mouse.down()
+  await page.$eval('.qs-search input', field => { field.focus(); field.select() })
+  await page.keyboard.type('sound')
+  await page.waitForFunction(() => !document.querySelector('#qs-brightness')
+    && document.querySelector('#qs-mute')?.dataset.munariView === 'ready')
+  await page.mouse.move(start.x - start.width / 4, start.y, { steps: 8 })
+  await page.mouse.up()
+  await waitForCanvasSettle(page, () => page.evaluate(() => window.__munari.gpuStats()), 'Released brightness', 6000)
+  const changed = await page.evaluate(node => ({
+    same: node === document.querySelector('input[aria-label=Brightness]'),
+    value: node.valueAsNumber,
+  }), input)
+  assert.deepEqual(changed, { same: true, value: 26 })
+  assert.deepEqual(releases, ['pointerup'])
+  const icon = await page.$('.qs-move')
+  const handle = await icon.boundingBox()
+  await page.mouse.move(handle.x + handle.width / 2, handle.y + handle.height / 2)
+  await page.mouse.down()
+  await page.mouse.move(origin.x, origin.y, { steps: 14 })
+  await page.mouse.up()
+  await page.waitForFunction(() => !document.querySelector('.qs-pin'))
+  assert.equal(await page.$eval('.qs-search input', field => field.value), 'sound')
+}
+
 async function measure(snapdom) {
   const page = await browser.newPage()
   const errors = watchPageErrors(page)
@@ -103,6 +152,7 @@ async function measure(snapdom) {
     assert.deepEqual(kept, { same: true, value: '50', visible: ['qs-brightness'] })
     await page.keyboard.press('ArrowRight')
     await page.waitForFunction(node => node.value === '51', {}, original)
+    await moveControl(page, original)
     assert.deepEqual(errors, [])
     console.log(JSON.stringify({ engine: await reportedEngine(page), firstViewMs, ...cost }))
   } finally {
