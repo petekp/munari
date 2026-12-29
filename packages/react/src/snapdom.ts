@@ -37,7 +37,7 @@ import { UnsupportedRegionCaptureError, type CaptureRegionOptions } from './snap
 import { snapdom, type CaptureMeta } from '@zumer/snapdom'
 import { parseSvgRoot, retainNormalizedSvg } from './snapdomInputSvg'
 import { svgAtTexels } from './snapdomSvgSize'
-import { closeBitmap, drawableSvg, shadowsNeedBitmap } from './snapdomSvgShadows'
+import { closeBitmap, drawableSvg, pendingShadowTest, separateShadowsPlugin, shadowsNeedBitmap } from './snapdomSvgShadows'
 import { inlineHandlersPlugin } from './snapdomInlineHandlers'
 import { refusedContentPlugin } from './snapdomRefusedContent'
 import { copyPseudoRulesPlugin } from './snapdomCopyRules'
@@ -98,13 +98,15 @@ const fontPlugin = fontEmbedPlugin((href) => {
   )
 })
 const inputHeightPlugin = autoInputHeightPlugin(announce)
-const capturePlugins = [refusedContentPlugin, inlineHandlersPlugin, copyPseudoRulesPlugin, fontPlugin, fieldRulesPlugin, inputHeightPlugin, listMarkerPlugin]
+const capturePlugins = [refusedContentPlugin, inlineHandlersPlugin, copyPseudoRulesPlugin, fontPlugin, fieldRulesPlugin, inputHeightPlugin, listMarkerPlugin, separateShadowsPlugin]
 
 let selectionPlugin: typeof import('./snapdomSelection').selectionPlugin | null = null
 
 // The input-region rasterizer returns a canvas it keeps, so only a bitmap made
 // here is closed.
 const sourceRasterizer = (run: ElementRasterizer): ElementRasterizer => Object.assign(async (...args: Parameters<ElementRasterizer>) => {
+  const shadowTest = pendingShadowTest()
+  if (shadowTest) await shadowTest
   const image = await run(...args)
   return image instanceof HTMLImageElement ? drawableSvg(image) : image
 }, {
@@ -368,7 +370,7 @@ export function enableSnapdomCapture(options: SnapdomCaptureOptions = {}): void 
   // one frame with fallback metrics.
   if (engine === fallback && 'document' in globalThis) {
     warmCaptureFonts()
-    // Its answer is ready before the first card with a shadow is drawn.
+    // Started here so that the first capture seldom has to wait for its answer.
     void shadowsNeedBitmap()
   }
 }

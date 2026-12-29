@@ -22,7 +22,7 @@ A rasterizing engine captures once per request, at most every 150 ms (`CAPTURE_G
 
 snapDOM's own font pass is off (`embedFonts: false`), because it re-encodes every face on each capture and waits four frames in WebKit (platform.md #31). `snapdomFonts.ts` supplies the faces a subtree uses, encoded once per document. It warns `munari-font-sheet-unreadable` once for a stylesheet it cannot read.
 
-A capture runs from clone to serialize without yielding a frame. snapDOM copies styles during the clone and reads live layout after it, so a yield makes one image show two moments of a transition.
+A capture runs from clone to serialize without yielding a frame. snapDOM copies styles during the clone and reads live layout after it, so a yield makes one image show two moments of a transition. The clone needs the answer of WebKit's shadow test (platform.md #62), so a capture asked for before the test has finished waits for it before it reads the page.
 
 A live source starts a capture at most every 250 ms (`LIVE_PERIOD_MS`, from the start), and the longer of this and the gap in #60 applies. Without the period, a live source spends the time saved on fonts on more captures. A hover is captured after the pointer rests for 100 ms (`HOVER_SETTLE_MS`), and only if the hover chain changed.
 

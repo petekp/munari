@@ -67,6 +67,7 @@ Code and docs cite items as `platform.md #N`. Numbers never change. A new item t
 - [57](platform/webkit.md#item-57). In Safari on macOS a native menu takes the release of the press that opened it, and the press after a select's list has no `pointerdown`
 - [59](platform/webkit.md#item-59). WebKit draws positioned HTML in a `foreignObject` without the scale or the offset of the SVG's `viewBox`
 - [61](platform/webkit.md#item-61). WebKit misplaces the shadows inside an SVG image that it draws into a 2D canvas
+- [62](platform/webkit.md#item-62). WebKit shows a see-through box's shadow through the box in a 2D canvas
 
 ## [Chrome faults](platform/chrome-faults.md)
 
