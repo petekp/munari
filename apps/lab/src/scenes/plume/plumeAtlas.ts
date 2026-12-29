@@ -23,15 +23,13 @@ import { alignToTexels, type Rect } from './plumePoolLaw'
 
 // ── sizes ───────────────────────────────────────────────────────────────
 
-// Ink is stored at the canvas's pixel ratio, 2 on most displays, where the
-// capture is 3.4 texels per px (Plume.tsx). One visible page of default type
+// Ink is stored at the canvas's pixel ratio, 2 on most displays, and the
+// capture follows the display too. One visible page of default type
 // is 8 lines of ink rects 104px tall: 224 rows each with gutter and shelf at
 // 2 per px, 1,792 rows, or 2,016 with a partly shown ninth line, every line
-// under 2,010 texels wide. 2048 square holds that page. At the capture's 3.4
-// it held about a third of one, so the atlas was 4096 square: 64 MiB where
-// this is 16 MiB of RGBA8, allocated at the first release. A display above
-// 2 per px fits fewer lines, and a unit with no room waits for the oldest
-// flights to leave.
+// under 2,010 texels wide. 2048 square holds that page: 16 MiB of RGBA8,
+// allocated at the first release. A display above 2 per px fits fewer lines,
+// and a unit with no room waits for the oldest flights to leave.
 export const ATLAS_SIZE = 2048
 // Bands round up to this many texel rows; a line of type is a few shelves.
 export const SHELF = 16

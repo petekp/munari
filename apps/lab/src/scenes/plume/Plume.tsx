@@ -94,11 +94,12 @@ export function PlumeApp() {
   const inkCapture = useCaptureHandle()
   const sheet = useRef<HTMLDivElement>(null)
   const field = useRef<HTMLTextAreaElement>(null)
-  const box = useStageBox(sheet)
+  const baseline = useRef<HTMLSpanElement>(null)
   const draft = useRef(new THREE.Vector2())
   const [scrollTop, setScrollTop] = useState(0)
   const [effects, setEffects] = useState<PlumeEffects>(defaultPlumeEffects)
   const [tuning, setTuning] = useState<PlumeTuning>(plumeTuning)
+  const box = useStageBox(sheet, baseline, tuning)
   const [released, setReleased] = useState<ReadonlyMap<string, Release>>(new Map())
   const [inFlight, setInFlight] = useState(false)
   const [clearCount, setClearCount] = useState(0)
@@ -350,6 +351,7 @@ export function PlumeApp() {
     '--plume-letter-spacing': `${tuning.letterSpacing}em`,
     '--plume-ink': tuning.inkColor,
   }
+  const inkStyle: PlumeStyle = { ...typeStyle, '--plume-baseline-shift': `${box?.baselineShift ?? 0}px` }
   const pageStyle: PlumeStyle = {
     ...typeStyle,
     '--plume-text-width': `${tuning.textWidth}px`,
@@ -365,7 +367,7 @@ export function PlumeApp() {
       scrollTop={scrollTop}
       capture
       phaseOf={phaseOf}
-      typeStyle={typeStyle}
+      typeStyle={inkStyle}
     />
   )
   return (
@@ -382,20 +384,20 @@ export function PlumeApp() {
           {/* The retained text sizes the centered field after its ink fades,
               until the page empties. The final zero-width glyph preserves a
               trailing line. */}
-          <div className="plume-measure plume-copy" style={typeStyle} aria-hidden="true">{ledger.value}{'\u200B'}</div>
+          <div className="plume-measure plume-copy" style={typeStyle} aria-hidden="true">{ledger.value}{'\u200B'}<span ref={baseline} className="plume-measure__baseline" /></div>
           <PlumeCopy
             value={ledger.value}
             units={ledger.units}
             scrollTop={scrollTop}
             capture={false}
             phaseOf={phaseOf}
-            typeStyle={typeStyle}
+            typeStyle={inkStyle}
           />
           <textarea
             key={fieldVersion}
             ref={field}
             className="plume-input plume-copy"
-            style={typeStyle}
+            style={inkStyle}
             value={ledger.value}
             // onChange skips an input event that leaves the value as it was,
             // such as a letter typed over the same evaporated letter, which
@@ -428,8 +430,7 @@ export function PlumeApp() {
           {/* The copy is written from the page's own field and cleared by the
               page or its tweak panel — input that never lands on the captured
               content. */}
-          <CaptureContent capture={inkCapture} size={[box.width, box.height]} live
-            resolution={Math.min(3.4, Math.max(2, 3600 / box.width))}>
+          <CaptureContent capture={inkCapture} size={[box.width, box.height]} live>
             {captureContent}
           </CaptureContent>
 
