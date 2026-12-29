@@ -198,9 +198,11 @@ export function useOpening({ ledger, setLedger, phaseOf, supported, tuning, fiel
 
   return useMemo(() => {
     const plan = opening ? openingPlan : null
-    const round = opening?.round === 0 ? 'first' : 'again'
+    const fadesIn = opening !== null && opening.round > 0 && !plan?.writes
+    const arrival = fadesIn ? 'fades-in' : 'stands'
     return {
-      playing: opening ? round : undefined,
+      /** How the text on the page arrived, while the opening plays. */
+      playing: opening ? arrival : undefined,
       /** What the visitor typed so far, while the opening plays. */
       typed: opening?.typed,
       placeholder: openingPlan && !opening ? 'Type here' : undefined,

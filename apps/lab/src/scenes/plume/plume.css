@@ -143,7 +143,7 @@
   transition: none;
 }
 
-.plume-page[data-opening='again'] .plume-word[data-phase='held']:not([data-unwritten], [data-writing]) {
+.plume-page[data-opening='fades-in'] .plume-word[data-phase='held'] {
   animation: plume-ghost-in 600ms ease-out;
 }
 
@@ -211,7 +211,7 @@
 /* While the field has focus, evaporated letters stay faint and in place,
  * so a caret among them never sits between invisible letters. The page
  * empties once every unit has gone. */
-.plume-sheet:focus-within .plume-word:not([data-phase='held']) {
+.plume-page:not([data-opening]) .plume-sheet:focus-within .plume-word:not([data-phase='held']) {
   opacity: var(--plume-trace-opacity, 0.22);
   color: var(--plume-ink);
   filter: none;
