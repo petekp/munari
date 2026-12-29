@@ -1,6 +1,6 @@
 // Glass lab — scroll retained type under one draggable lens. Only the type
 // belongs in the backdrop. The grip stays on the page above both passes (#80).
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { SurfaceCanvas, Surface, type SurfaceFrameContext, type SurfaceStatus } from '@petepetrash/munari/gpu'
 import { capsuleMaterial } from './glassLabMaterial'
 import { useCapsule, CANVAS, profiles, specimenLayout, invalidate, type Layout, type Profile } from './glassLabMotion'
@@ -10,6 +10,7 @@ import { showChrome } from '../../bareMode'
 import { Action, Icon, Inspector } from './GlassLabControls'
 import './glassLab.css'
 
+const Reference = lazy(() => import('./GlassLabReference'))
 const names: Profile[] = ['Liquid', 'Optical', 'Satin']
 function initialScroll(bounds: Layout) {
   const { row, first } = specimenLayout(bounds)
@@ -19,6 +20,12 @@ function Bench({ bounds }: { bounds: Layout }) {
   const [treatment, choose] = useState<Profile>('Liquid')
   const [settings, tune] = useState(profiles)
   const [field, specimen] = useState<Field>('Cities')
+  const [comparing, compare] = useState(() => showChrome && new URLSearchParams(location.search).get('compare') === 'ios')
+  const [startedLive, startLive] = useState(!comparing)
+  function resumeLive() {
+    startLive(true)
+    compare(false)
+  }
   const [tone, change] = useState<Tone>('Night')
   const [hidden, hide] = useState(false)
   const [open, adjust] = useState(false)
@@ -50,7 +57,7 @@ function Bench({ bounds }: { bounds: Layout }) {
     target.scrollTop = y
     fraction.current = y - target.scrollTop
     invalidate()
-  }, [bounds, field, rowHeight])
+  }, [bounds, field, rowHeight, startedLive])
   function rememberScroll() {
     const node = scroll.current
     if (node) savedRow.current[field] = (node.scrollTop + fraction.current) / rowHeight
@@ -79,6 +86,13 @@ function Bench({ bounds }: { bounds: Layout }) {
     return () => cancelAnimationFrame(id)
   }, [playing, speed, field, bounds, rowHeight])
   const toggleTone = () => change(tone === 'Night' ? 'Day' : tone === 'Day' ? 'Blue' : 'Night')
+  function openComparison() {
+    if (comparing) return
+    capsule.cancel()
+    play(false)
+    adjust(false)
+    compare(true)
+  }
   function reset() {
     capsule.recenter()
     fraction.current = 0
@@ -90,6 +104,10 @@ function Bench({ bounds }: { bounds: Layout }) {
     const key = (event: KeyboardEvent) => {
       if (event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey || event.isComposing) return
       const k = event.key.toLowerCase()
+      if (comparing) {
+        if (k === 'escape') resumeLive()
+        return
+      }
       if (k === 'escape') {
         capsule.cancel()
         if (open) adjust(false)
@@ -113,63 +131,74 @@ function Bench({ bounds }: { bounds: Layout }) {
   })
 
   return (
-    <div className="gl-scene" data-adjusting={open && !hidden} data-state={state} data-tone={tone} data-hidden={hidden}>
-      <SurfaceCanvas
-        id={CANVAS}
-        pointerMode="surfaces"
-        style={{ width: w, height: h, overflow: 'hidden' }}
-        frameloop="demand"
-      >
-        <div
-          className="gl-scroll"
-          tabIndex={0}
-          role="region"
-          aria-label="Scrolling type specimen"
-          ref={scroll}
-          onScroll={rememberScroll}
-          onWheel={() => play(false)}
-          onTouchStart={(event) => {
-            if (event.target !== capsule.grip.current) play(false)
-          }}
-        >
-          <div className="gl-sticky">
-            <button
-              className="gl-hit"
-              type="button"
-              ref={capsule.grip}
-              hidden={!visible}
-              aria-label="Glass capsule. Drag or use the arrow keys to move. Double-click to center."
-              onKeyDown={capsule.key}
-              onPointerDown={(event) => {
-                event.preventDefault()
-                capsule.begin(event)
-              }}
-              onPointerEnter={capsule.hover}
-              onPointerMove={capsule.hover}
-              onPointerLeave={capsule.leave}
-              onDoubleClick={capsule.recenter}
-              onClick={(e) => {
-                if (!e.detail) capsule.recenter()
-              }}
-            />
-          </div>
-          <Specimen move={align} bounds={bounds} field={field} tone={tone} />
-        </div>
-        <div className="gl-surface">
-          <Surface
-            inScene
-            size={[1, 1]}
-            pointerEvents="none"
-            renderOrder={1}
-            material={capsuleMaterial}
-            onFrame={capsule.draw}
-            resolution={1}
-            onStatusChange={present}
+    <div
+      className="gl-scene"
+      data-adjusting={open && !hidden}
+      data-state={state}
+      data-tone={comparing ? 'Night' : tone}
+      data-hidden={hidden}
+      data-comparing={comparing}
+    >
+      {startedLive && (
+        <div inert={comparing} className="gl-live">
+          <SurfaceCanvas
+            id={CANVAS}
+            pointerMode="surfaces"
+            style={{ width: w, height: h, overflow: 'hidden' }}
+            frameloop="demand"
           >
-            <div style={{ width: 1, height: 1 }} />
-          </Surface>
+            <div
+              className="gl-scroll"
+              tabIndex={0}
+              role="region"
+              aria-label="Scrolling type specimen"
+              ref={scroll}
+              onScroll={rememberScroll}
+              onWheel={() => play(false)}
+              onTouchStart={(event) => {
+                if (event.target !== capsule.grip.current) play(false)
+              }}
+            >
+              <div className="gl-sticky">
+                <button
+                  className="gl-hit"
+                  type="button"
+                  ref={capsule.grip}
+                  hidden={!visible}
+                  aria-label="Glass capsule. Drag or use the arrow keys to move. Double-click to center."
+                  onKeyDown={capsule.key}
+                  onPointerDown={(event) => {
+                    event.preventDefault()
+                    capsule.begin(event)
+                  }}
+                  onPointerEnter={capsule.hover}
+                  onPointerMove={capsule.hover}
+                  onPointerLeave={capsule.leave}
+                  onDoubleClick={capsule.recenter}
+                  onClick={(e) => {
+                    if (!e.detail) capsule.recenter()
+                  }}
+                />
+              </div>
+              <Specimen move={align} bounds={bounds} field={field} tone={tone} />
+            </div>
+            <div className="gl-surface">
+              <Surface
+                inScene
+                size={[1, 1]}
+                pointerEvents="none"
+                renderOrder={1}
+                material={capsuleMaterial}
+                onFrame={capsule.draw}
+                resolution={1}
+                onStatusChange={present}
+              >
+                <div style={{ width: 1, height: 1 }} />
+              </Surface>
+            </div>
+          </SurfaceCanvas>
         </div>
-      </SurfaceCanvas>
+      )}
       {showChrome && !hidden && (
         <>
           <header className="gl-header">
@@ -190,65 +219,94 @@ function Bench({ bounds }: { bounds: Layout }) {
             </div>
             <nav className="gl-tabs" aria-label="Test surface">
               {fields.map((name) => (
-                <button key={name} type="button" aria-pressed={field === name} onClick={() => specimen(name)}>
+                <button
+                  key={name}
+                  type="button"
+                  aria-pressed={!comparing && field === name}
+                  onClick={() => {
+                    resumeLive()
+                    specimen(name)
+                  }}
+                >
                   {name}
                 </button>
               ))}
-            </nav>
-            <div className="gl-tools">
-              <button
-                type="button"
-                className="gl-rate"
-                onClick={() => rate(speed === 1 ? 2 : speed === 2 ? 0.25 : 1)}
-                aria-label={'Scroll speed ' + speed + '×'}
-                title="Scroll speed"
-              >
-                {speed}×
+              <button type="button" aria-pressed={comparing} onClick={openComparison} title="Compare iOS and Munari">
+                iOS
               </button>
-              <Action
-                name={playing ? 'pause' : 'play'}
-                title={playing ? 'Pause scrolling' : 'Play scrolling'}
-                onClick={() => play(!playing)}
-              />
-              <span className="gl-rule" />
-              <Action name="light" title="Change background (L)" onClick={toggleTone} />
-              <Action name="hide" title="Hide controls (H)" onClick={() => hide(true)} />
-            </div>
-          </header>
-          {open && visible && (
-            <Inspector
-              values={settings[treatment]}
-              update={(values) => tune({ ...settings, [treatment]: values })}
-              close={() => adjust(false)}
-              restore={() => tune({ ...settings, [treatment]: profiles[treatment] })}
-            />
-          )}
-          <div className="gl-fade" aria-hidden />
-          <div className="gl-benchbar">
-            {unavailable ? (
-              <span role="status" className="gl-unsupported">
-                Open in a WebGPU browser with HTML capture to try the glass.
-              </span>
+            </nav>
+            {comparing ? (
+              <span className="gl-reference-device">iPhone 17 · 3× captures</span>
             ) : (
-              <div className="gl-bar" role="group" aria-label="Glass profile">
-                {names.map((key, i) => (
-                  <button
-                    className="gl-profile"
-                    key={key}
-                    type="button"
-                    title={key + ' (' + (i + 1) + ')'}
-                    onClick={() => choose(key)}
-                    aria-pressed={treatment === key}
-                  >
-                    {key}
-                  </button>
-                ))}
+              <div className="gl-tools">
+                <button
+                  type="button"
+                  className="gl-rate"
+                  onClick={() => rate(speed === 1 ? 2 : speed === 2 ? 0.25 : 1)}
+                  aria-label={'Scroll speed ' + speed + '×'}
+                  title="Scroll speed"
+                >
+                  {speed}×
+                </button>
+                <Action
+                  name={playing ? 'pause' : 'play'}
+                  title={playing ? 'Pause scrolling' : 'Play scrolling'}
+                  onClick={() => play(!playing)}
+                />
                 <span className="gl-rule" />
-                <Action name="tune" title="Adjust glass (T)" active={open} onClick={() => adjust(!open)} />
-                <Action name="reset" title="Reset position (R)" onClick={reset} />
+                <Action name="light" title="Change background (L)" onClick={toggleTone} />
+                <Action name="hide" title="Hide controls (H)" onClick={() => hide(true)} />
               </div>
             )}
-          </div>
+          </header>
+          {comparing ? (
+            <Suspense
+              fallback={
+                <div className="gl-pending" role="status">
+                  Loading captures…
+                </div>
+              }
+            >
+              <Reference />
+            </Suspense>
+          ) : (
+            <>
+              {open && visible && (
+                <Inspector
+                  values={settings[treatment]}
+                  update={(values) => tune({ ...settings, [treatment]: values })}
+                  close={() => adjust(false)}
+                  restore={() => tune({ ...settings, [treatment]: profiles[treatment] })}
+                />
+              )}
+              <div className="gl-fade" aria-hidden />
+              <div className="gl-benchbar">
+                {unavailable ? (
+                  <span role="status" className="gl-unsupported">
+                    Open in a WebGPU browser with HTML capture to try the glass.
+                  </span>
+                ) : (
+                  <div className="gl-bar" role="group" aria-label="Glass profile">
+                    {names.map((key, i) => (
+                      <button
+                        className="gl-profile"
+                        key={key}
+                        type="button"
+                        title={key + ' (' + (i + 1) + ')'}
+                        onClick={() => choose(key)}
+                        aria-pressed={treatment === key}
+                      >
+                        {key}
+                      </button>
+                    ))}
+                    <span className="gl-rule" />
+                    <Action name="tune" title="Adjust glass (T)" active={open} onClick={() => adjust(!open)} />
+                    <Action name="reset" title="Reset position (R)" onClick={reset} />
+                  </div>
+                )}
+              </div>
+            </>
+          )}
         </>
       )}
       {showChrome && hidden && (

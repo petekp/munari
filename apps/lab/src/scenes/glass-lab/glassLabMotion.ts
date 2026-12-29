@@ -95,10 +95,7 @@ function createMotion(bounds: Layout, settings: Optics) {
     touch: { x: 0, y: -25 },
     glide: { x: 0, y: 0 },
     options: createSpringGroup<keyof Optics>(settings, settle),
-    body: createSpringGroup<'press' | 'lift' | 'over' | 'dx' | 'dy' | 'tilt'>(
-      { press: 0, lift: 0, over: 0, dx: 0, dy: 0, tilt: 0 },
-      response,
-    ),
+    body: createSpringGroup<keyof typeof resting>(resting, response),
   }
 }
 
@@ -129,6 +126,53 @@ function glideToRest(motion: ReturnType<typeof createMotion>, dtMs: number, redu
 function controlsSide(point: Point, { w, h }: Layout) {
   if (w > 960) return point.x > w / 2 ? 'left' : 'right'
   return point.y > h / 2 ? 'top' : 'bottom'
+}
+
+const resting = { press: 0, lift: 0, over: 0, dx: 0, dy: 0, tilt: 0 }
+
+// A fixed comparison and a moving lens share the same profile, reach and light.
+export function drawCapsule(
+  ctx: SurfaceFrameContext<CapsuleUniforms>,
+  opt: Optics,
+  center: Point,
+  half: number,
+  radius: number,
+  interaction?: { response: typeof resting; touch: Point; elastic: number },
+) {
+  const b = interaction?.response ?? resting
+  const elastic = interaction?.elastic ?? 0
+  const hand = interaction?.touch ?? { x: 0, y: 0 }
+  const size = 1 + elastic * (0.041 * b.lift - 0.018 * b.press + 0.007 * b.over)
+  const hx = half * size
+  const r = radius * size
+  const stretchX = 1 + 0.052 * Math.abs(b.dx) - 0.013 * Math.abs(b.dy)
+  const stretchY = 1 + 0.087 * Math.abs(b.dy) - 0.032 * Math.abs(b.dx)
+  const angle = (opt.light * Math.PI) / 180
+  const reach = r * (1 + 0.46 * b.lift * elastic)
+  const rotatedEnd = Math.abs(Math.sin(b.tilt)) * hx * stretchX
+  const width = hx * 2 * stretchX
+  const height = r * 2 * stretchY
+  ctx.setPose({
+    x: center.x - ctx.viewport.width / 2,
+    y: ctx.viewport.height / 2 - center.y,
+    z: 0,
+    sx: width + 2 * reach,
+    sy: height + 2 * (rotatedEnd + reach),
+  })
+  ctx.setUniforms({
+    shape: [hx, r, b.tilt, b.over],
+    optics: [opt.shoulder / 100, opt.depth / 100, opt.zoom / 100, opt.dispersion / 100],
+    finish: [opt.frost, opt.caustic / 100, opt.sheen / 100, opt.shadow / 100],
+    impulse: [b.dx, b.dy, b.lift * elastic, b.press * elastic],
+    touch: [
+      hand.x,
+      hand.y,
+      elastic * b.over * clamp(hand.x / half, -1, 1),
+      elastic * b.over * clamp(hand.y / radius, -1, 1),
+    ],
+    light: [Math.cos(angle), Math.sin(angle), stretchX, stretchY],
+  })
+  return { width, height }
 }
 
 export function useCapsule(bounds: Layout, settings: Optics, visible: boolean) {
@@ -192,42 +236,12 @@ export function useCapsule(bounds: Layout, settings: Optics, visible: boolean) {
       const feeling = m.body.step(dt)
       const b = m.body.values()
       const sliding = glideToRest(m, dt, reduced)
-      const size = 1 + elastic * (0.041 * b.lift - 0.018 * b.press + 0.007 * b.over)
-      const hx = half * size,
-        r = radius * size
       const local = constrain(m.pos, bounds, opt)
-      const stretchX = 1 + 0.052 * Math.abs(b.dx) - 0.013 * Math.abs(b.dy)
-      const stretchY = 1 + 0.087 * Math.abs(b.dy) - 0.032 * Math.abs(b.dx)
-      const angle = (opt.light * Math.PI) / 180
-      const hand = m.touch
-      // The lens samples the canvas only. Scale a unit plane to the current
-      // optical footprint so the backdrop crop follows the visible shadow.
-      const reach = r * (1 + 0.46 * b.lift * elastic)
-      const rotatedEnd = Math.abs(Math.sin(b.tilt)) * hx * stretchX
-      ctx.setPose({
-        x: local.x - w / 2,
-        y: h / 2 - local.y,
-        z: 0,
-        sx: 2 * (hx * stretchX + reach),
-        sy: 2 * (r * stretchY + rotatedEnd + reach),
-      })
-      ctx.setUniforms({
-        shape: [hx, r, b.tilt, b.over],
-        optics: [opt.shoulder / 100, opt.depth / 100, opt.zoom / 100, opt.dispersion / 100],
-        finish: [opt.frost, opt.caustic / 100, opt.sheen / 100, opt.shadow / 100],
-        impulse: [b.dx, b.dy, b.lift * elastic, b.press * elastic],
-        touch: [
-          hand.x,
-          hand.y,
-          elastic * b.over * clamp(hand.x / half, -1, 1),
-          elastic * b.over * clamp(hand.y / radius, -1, 1),
-        ],
-        light: [Math.cos(angle), Math.sin(angle), stretchX, stretchY],
-      })
+      const { width, height } = drawCapsule(ctx, opt, local, half, radius, { response: b, touch: m.touch, elastic })
       const node = grip.current
       if (node) {
-        node.style.width = hx * 2 * stretchX + 'px'
-        node.style.height = r * 2 * stretchY + 'px'
+        node.style.width = width + 'px'
+        node.style.height = height + 'px'
         node.style.transform =
           'translate3d(' + local.x + 'px,' + local.y + 'px,0) translate(-50%,-50%) rotate(' + b.tilt + 'rad)'
         if (!m.pressing) {
@@ -239,7 +253,7 @@ export function useCapsule(bounds: Layout, settings: Optics, visible: boolean) {
       }
       return tuning || sliding || feeling || velocity > 1
     },
-    [motion, bounds, w, h, reduced],
+    [motion, bounds, reduced],
   )
 
   function hover(event: Press<HTMLButtonElement>) {

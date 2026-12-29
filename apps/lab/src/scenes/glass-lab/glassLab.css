@@ -594,3 +594,40 @@
     transition: none;
   }
 }
+.gl-reference-device {
+  justify-self: end;
+  color: #a7aaaf;
+  letter-spacing: -0.01em;
+  font-size: 12px;
+}
+.gl-scene[data-comparing='true'] .gl-live {
+  visibility: hidden;
+}
+.gl-pending {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-content: center;
+}
+@media (max-width: 620px) {
+  .gl-scene[data-comparing='true'] .gl-header {
+    grid-template-columns: 1fr auto 1fr;
+  }
+  .gl-reference-device {
+    display: none;
+  }
+  .gl-header .gl-tabs button {
+    padding-inline: 7px;
+  }
+}
+@media (max-width: 370px) {
+  .gl-header .gl-tabs button {
+    padding-inline: 5px;
+  }
+  .gl-signature svg {
+    width: 22px;
+  }
+  .gl-header {
+    gap: 3px;
+  }
+}

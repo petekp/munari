@@ -1,0 +1,40 @@
+{
+  "device": "iPhone 17",
+  "system": "iOS 27.2",
+  "width": 402,
+  "height": 874,
+  "scale": 3,
+  "objects": [
+    {
+      "key": "capsule",
+      "title": "Capsule",
+      "x": 201,
+      "y": 190,
+      "width": 254,
+      "height": 96,
+      "ios": "Clear",
+      "web": "Liquid"
+    },
+    {
+      "key": "add",
+      "title": "Add button",
+      "x": 201,
+      "y": 437,
+      "width": 80,
+      "height": 80,
+      "ios": "Clear",
+      "web": "Liquid"
+    },
+    {
+      "key": "toolbar",
+      "title": "Toolbar",
+      "x": 201,
+      "y": 684,
+      "width": 214,
+      "height": 60,
+      "ios": "Regular",
+      "web": "Satin"
+    }
+  ],
+  "cropHeight": 216
+}
