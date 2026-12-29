@@ -52,6 +52,8 @@ export type SurfaceRenderProps<T> = DefaultedProps<T> &
     readonly liveRoot: HTMLDivElement | null
     readonly materialProp: SurfaceProps<T>['material']
     readonly effectiveLive: boolean
+    /** Whether it sleeps far from the window, unlike one placed by hand. */
+    readonly sleepsFarAway: boolean
     readonly member: RevealMember | undefined
   }
 
@@ -75,6 +77,8 @@ export interface SurfaceRuntime<T> {
   /** True while the page shows the content and takes its input. */
   pageHeld: boolean
   readonly landingWait: LandingWait
+  /** Whether it is awake past the residency band and does no work there (`surfaceRest.ts`). */
+  resting: boolean
   identity: SurfaceIdentity
   readiness: SurfaceReadiness
   /** The capture read a lift waits for before its content counts as current. */

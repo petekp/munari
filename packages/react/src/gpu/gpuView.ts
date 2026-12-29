@@ -131,6 +131,7 @@ export function mountView(
     captureRoot: () => captureRoot,
     pageEl: () => null,
     placeEl: () => box,
+    resting: () => false,
     size: () => mapping?.size ?? [0, 0],
     radii: () => mapping?.radii ?? [0, 0, 0, 0],
     geometry: () => plane,

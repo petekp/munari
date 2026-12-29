@@ -48,6 +48,7 @@ function makeInputs(
       drawInScene: true,
       renderOrder: 0,
       effectiveLive: false,
+      sleepsFarAway: false,
       finish: undefined,
       finishMod: null,
       finishUnavailable: false,

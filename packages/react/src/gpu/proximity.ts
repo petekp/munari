@@ -3,22 +3,50 @@
 // holds bounded GPU memory with no pop-in and no thrash when scrolling reverses.
 //
 // The law: the bands come from `overscan.ts` (decisions.md #86), and they
-// widen every scroll container between a Surface and the viewport.
+// widen every scroll container between a Surface and the viewport. An engine
+// that makes its pictures on the main thread also keeps Surfaces past the wider
+// band awake (`residentAhead.ts`). A browser that paints them itself does not,
+// because it would go on painting content that moves far from the window.
 //
 // Ownership: `@petepetrash/munari/gpu` (`gpuEngine` constructs one tracker per
 // `GpuHost`; `host.ts` and `Surface.tsx` drive residency through it).
 
+import { captureEngine } from '@munari/core'
 import { isElementNearViewport, resolveProximityMargins } from './overscan'
+import { joinResidentAhead, type AheadEntry } from './residentAhead'
 
 export interface ProximityTracker {
-  observe(el: HTMLElement, onChange: (near: boolean) => void): () => void
+  /** `mayStayAhead` lets the element be awake outside the band. */
+  observe(el: HTMLElement, onChange: (near: boolean) => void, mayStayAhead?: boolean): () => void
+  /** Puts an element to sleep until it enters the band again, if it is past the band. */
+  sleep(el: HTMLElement): void
   dispose(): void
 }
 
 /** One element's residency, shared by every Surface watching it. */
-interface WatchedEntry {
-  readonly listeners: Set<(near: boolean) => void>
-  resident: boolean
+interface WatchedEntry extends AheadEntry {
+  /** Each watcher, and whether it may be awake outside the band. */
+  readonly listeners: Map<(near: boolean) => void, boolean>
+  /** Its content changed past the band. */
+  changedFarAway: boolean
+}
+
+function watchedEntry(element: HTMLElement, resident: boolean): WatchedEntry {
+  const listeners: WatchedEntry['listeners'] = new Map()
+  const entry: WatchedEntry = {
+    element,
+    listeners,
+    resident,
+    changedFarAway: false,
+    isOutsideBand: false,
+    mayStayAhead: () => !entry.changedFarAway && Array.from(listeners.values()).every(Boolean),
+    setResident(next) {
+      if (entry.resident === next) return
+      entry.resident = next
+      for (const listener of Array.from(listeners.keys())) listener(next)
+    },
+  }
+  return entry
 }
 
 // `rootMargin` widens only the root's box. A nested `overflow` scroller still
@@ -40,7 +68,8 @@ function isUsableEntry(entry: IntersectionObserverEntry): boolean {
   return b.width > 0 || b.height > 0
 }
 
-export function createProximityTracker(overscan: number): ProximityTracker {
+/** `onReturn` runs when an element that was still awake comes back into the band. */
+export function createProximityTracker(overscan: number, onReturn: () => void = () => {}): ProximityTracker {
   const { enabled, wake, keep } = resolveProximityMargins(overscan)
   if (!enabled || !('IntersectionObserver' in globalThis)) {
     return {
@@ -48,22 +77,24 @@ export function createProximityTracker(overscan: number): ProximityTracker {
         onChange(true)
         return () => {}
       },
+      sleep() {},
       dispose() {},
     }
   }
 
   const entries = new Map<Element, WatchedEntry>()
+  const ahead = captureEngine().native ? null : joinResidentAhead(entries, keep)
 
   const wakeIo = new IntersectionObserver(
     (list) => {
       for (const entry of list) {
         if (!entry.isIntersecting || !isUsableEntry(entry)) continue
         const rec = entries.get(entry.target)
-        if (rec && !rec.resident) {
-          rec.resident = true
-          for (const listener of rec.listeners) listener(true)
-        }
+        if (!rec) continue
+        rec.changedFarAway = false
+        rec.setResident(true)
       }
+      ahead?.changed()
     },
     bandOptions(wake),
   )
@@ -71,22 +102,23 @@ export function createProximityTracker(overscan: number): ProximityTracker {
   const keepIo = new IntersectionObserver(
     (list) => {
       for (const entry of list) {
-        if (entry.isIntersecting || !isUsableEntry(entry)) continue
         const rec = entries.get(entry.target)
-        if (rec && rec.resident) {
-          rec.resident = false
-          for (const listener of rec.listeners) listener(false)
-        }
+        if (!rec) continue
+        const wasOutside = rec.isOutsideBand
+        rec.isOutsideBand = !entry.isIntersecting && isUsableEntry(entry)
+        if (rec.isOutsideBand && !ahead?.keeps(rec)) rec.setResident(false)
+        if (wasOutside && !rec.isOutsideBand && rec.resident) onReturn()
       }
+      ahead?.changed()
     },
     bandOptions(keep),
   )
 
   return {
-    observe(el, onChange) {
+    observe(el, onChange, mayStayAhead = false) {
       const known = entries.get(el)
-      const entry = known ?? { listeners: new Set<(near: boolean) => void>(), resident: isElementNearViewport(el, wake) }
-      entry.listeners.add(onChange)
+      const entry = known ?? watchedEntry(el, isElementNearViewport(el, wake))
+      entry.listeners.set(onChange, mayStayAhead)
       onChange(entry.resident)
       if (!known) {
         entries.set(el, entry)
@@ -97,11 +129,19 @@ export function createProximityTracker(overscan: number): ProximityTracker {
         entry.listeners.delete(onChange)
         if (entry.listeners.size || entries.get(el) !== entry) return
         entries.delete(el)
+        ahead?.left()
         wakeIo.unobserve(el)
         keepIo.unobserve(el)
       }
     },
+    sleep(el) {
+      const entry = entries.get(el)
+      if (!entry || !ahead || isElementNearViewport(el, keep)) return
+      entry.changedFarAway = true
+      entry.setResident(false)
+    },
     dispose() {
+      ahead?.dispose()
       wakeIo.disconnect()
       keepIo.disconnect()
       entries.clear()

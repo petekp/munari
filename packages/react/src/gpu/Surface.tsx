@@ -113,14 +113,14 @@ export function useSurfaceView<TUniforms = Record<string, never>>({
   const { placeEl, holdEl, chromeEl } = pageNodes(copy, exclusive, pageEl, liveRoot)
   const [member, notifyStatus] = useRevealMember(host, placeEl, onStatusChange, drawInScene)
   const observesStatus = Boolean(notifyStatus)
-  const { effectiveLive, activeInScene, residencyReason } = useSurfaceResidency(
+  const { effectiveLive, activeInScene, residencyReason, sleepsFarAway } = useSurfaceResidency(
     host, inScene, exclusive, placement, placeEl, refresh, liveFallback, observesStatus, viewNearby,
   )
   const props: SurfaceRenderProps<TUniforms> = {
     size: effectiveSize, explicitSize: size, exclusive, finish, edgeLight, finishMod, finishUnavailable, uniforms, onFrame,
     onPresentationChange, pointerEvents, pointerRoute, placement, pixelSnap, bleed: [bleedX, bleedY] as const,
     shadow, shadowMod, resolution, pageEl, placeEl, holdEl, chromeEl, dockEl, liveRoot, materialFactory, materialProp,
-    effectiveLive, segments: heldSegments, member, drawInScene, renderOrder,
+    effectiveLive, sleepsFarAway, segments: heldSegments, member, drawInScene, renderOrder,
   }
   const inputs: SurfaceRenderInputs<TUniforms> = { host, captureRoot, activeInScene, observesStatus, props }
   const [surface] = useState(() => createSurfaceRuntime(`gpu-surface-${surfaceSeq++}`, inputs))
@@ -129,16 +129,17 @@ export function useSurfaceView<TUniforms = Record<string, never>>({
   const prevRefreshKeyRef = useRef(refreshKey)
 
   const readStatus = useCallback((): SurfaceStatusObservation => {
+    const restsOnPage = surface.pageHeld && surface.resting && surface.crossing.phase === 'gl'
     return {
       requested: inScene,
       presentation: surface.presentation(),
       sceneReady: readinessSettled(surface.readiness),
-      isTransitioning: surface.transitioning(),
+      isTransitioning: !restsOnPage && surface.transitioning(),
       refusal: surface.refusal,
-      residency: residencyReason,
+      residency: restsOnPage ? 'offscreen' : residencyReason,
       renderer: hostInternals.get(host)?.rendererStatus ?? 'canvas-missing',
       materialRefusal: materialRefusal(surface.gpu, finishUnavailable),
-      copyBehind: surface.copy?.behind ?? false,
+      copyBehind: !restsOnPage && (surface.copy?.behind ?? false),
       directMediaActive: Boolean(surface.hold.directMedia || surface.hold.directMediaPending),
     }
   }, [surface, host, inScene, residencyReason, finishUnavailable])

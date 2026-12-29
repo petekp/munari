@@ -450,13 +450,13 @@ export function useSurfaceResidency(
       setNear(true)
       return
     }
-    return internal.observeProximity(placeEl, setNear)
+    return internal.observeProximity(placeEl, setNear, true)
   }, [host, enabled, placeEl])
   const residencyReason: SurfaceStatusCode = rendererRefusal ?? (
     keepsLiveOnPage ? 'live-fallback' : enabled && near === false ? 'offscreen' :
       rendererStatus === 'canvas-missing' ? 'canvas-missing' : 'preparing'
   )
-  return { effectiveLive, activeInScene: wantInScene && (!enabled || near === true), residencyReason }
+  return { effectiveLive, activeInScene: wantInScene && (!enabled || near === true), residencyReason, sleepsFarAway: enabled }
 }
 
 export function makeCaptureRoot(): HTMLDivElement {

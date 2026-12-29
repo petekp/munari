@@ -317,6 +317,7 @@ export function makeTestSurface(
     captureRoot: overrides.element,
     pageEl: () => null,
     placeEl: () => null,
+    resting: () => false,
     size: () => [100, 100],
     radii: () => [0, 0, 0, 0],
     geometry: () => stubGeo,

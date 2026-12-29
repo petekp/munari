@@ -11,7 +11,7 @@ Put the page content that belongs together inside one `SurfaceCanvas`. It render
 
 - In long content, the canvas covers the viewport and `overscan` px around it, 320 by
   default. A Surface gets its GPU resources within 640 px of the viewport and gives them
-  up beyond 960 px. `overscan={-1}` turns both off
+  up beyond 960 px. With snapDOM it also wakes further Surfaces while the page rests, and keeps them. `overscan={-1}` turns both off
   ([decision #86](decisions/canvas-frames.md#86)).
 - On a software GPU, Surfaces stay on the page. Pass `softwareRendering="allow"` to draw
   anyway, for example in CI.

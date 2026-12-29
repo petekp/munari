@@ -27,6 +27,7 @@ import { showsCameraPlace, showsKeyLight } from './canvasCamera'
 import { culledOffCanvas, heldCover } from './surfaceCanvasCover'
 import { edgeLightDraws } from './surfaceEdgeLight'
 import { landingPageBox, landingShown } from './surfaceLanding'
+import { restPastBand } from './surfaceRest'
 import type { RevealSection } from './surfaceRevealContext'
 import { recordPresentation, showsCurrentCapture } from './surfacePassEvidence'
 import { footprintRect } from '../primitives/elementFootprint'
@@ -400,6 +401,7 @@ export function advanceAndTickSurface<T>(tick: SurfaceTick<T>, capture: SurfaceC
     }
     if (surface.transitioning() !== wasTransitioning) surface.publishStatus()
   }
+  const rests = restPastBand(surface, tick.preReadRect, tick.internal.overscan)
   // A claim can end on state no crossing change marks, such as a lift's capture wait or a landing wait a cull cleared.
   surface.reconcileWorkClaim()
   if (!crossingDraws(surface.crossing.phase).gl) {
@@ -412,7 +414,7 @@ export function advanceAndTickSurface<T>(tick: SurfaceTick<T>, capture: SurfaceC
   }
   // Re-read: a chrome change in `materialForCapture` re-pads the store and replaces the plane.
   const geo = surface.gpu.geo
-  if (presentation && geo) {
+  if (presentation && geo && !rests) {
     const drawsColor = appendSurfaceDraw(tick, tex, geo, presentation)
     surface.gpu.shownReadAt = tex.uploadedReadAt()
     if (drawsColor) surface.copy?.followShownCopy()

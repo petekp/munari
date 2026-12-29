@@ -10,6 +10,16 @@ A `/gpu` `SurfaceCanvas` that wraps scrolling content covers the viewport plus `
 
 A Surface holds its GPU resources from `wake = max(2 × overscan, 640)` px of the viewport, and gives them up beyond `wake + max(overscan, 320)` px. The gap stops a reversing scroll from freeing and rebuilding the same Surfaces. A negative `overscan` turns both the window and residency off. A box with no size counts as near.
 
+SnapDOM makes each picture on the main thread, so a scroll that woke a Surface also stopped the page for 15 to 30 ms. With that engine the canvas wakes further Surfaces while the page rests, nearest first, one at a time. It keeps a Surface that scrolls past the band. The page boxes of all awake Surfaces, on every canvas of the page, together cover no more than the window's width by its height plus the band on both sides. Beyond that the farthest sleep first. A Surface that has lifted rests past the band: it runs no `onFrame`, draws nothing, and asks for no frame. The scroll that brings it back draws it. If its content changes there, it takes one picture, sleeps, and stays asleep until it enters the band again. One that holds a `<video>` always sleeps past the band, because a playing video asks for frames. HTML-in-canvas keeps the plain band, because Chrome would go on painting content that moves far from the window.
+
+On the lab's Materials page, three scrolls of 1,800 px, down, up and down, took 70 pictures before and 12 after. Frames longer than 18 ms fell from 4 to 9 a run to 0 to 3 (headless WebKit 27.2, 390 by 664 px at 3x, M5, 4 runs each, 2026-12-29). GPU memory at rest rose from 228 to 252 MB there, and from 441 to 448 MB at 1440 by 900 px at 2x (headless Chrome with snapDOM). At 390 by 664 px a scroll jump of 1,900 px showed every sample in the first frame it drew. Before, the page's own HTML stood in until each sample woke. The limit counts page area, not Surfaces, so a page of many small, sparse cards can keep more of them awake than the band did, and each costs a box read in every drawn frame. That cost is unmeasured.
+
+A wider band was rejected, because it would take the same pictures during the scroll on a longer page, and would raise the memory of a page full of cards.
+
+A Surface the scene has shown keeps its page HTML hidden while it rests. If the browser scrolls it into the window before the page's own code can draw, or a layout change moves it there with no scroll, its place stays empty until the next draw. With `frameloop="manual"` that is the next step. Within the band the first could already happen.
+
+`residentAhead.test.ts`, `proximity.test.ts`, `surfaceRest.test.ts` and `drawnPlaces.test.ts` check this.
+
 The default distances are not measured choices. `gate:gpu-scroll-sync` shows only that they work on its fixture.
 
 The bands widen nested scrollers through IntersectionObserver `scrollMargin`. `rootMargin` widens only the viewport, so where `scrollMargin` is missing, a Surface in a nested scroller wakes late. Passing both doubles the band. Horizontal nested scrollers are unmeasured.

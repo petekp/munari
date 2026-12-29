@@ -110,6 +110,7 @@ export function createSurfaceRuntime<T>(id: string, inputs: SurfaceRenderInputs<
       pageEl: () => surface.props.pageEl,
       size: () => surface.props.size,
       placeEl: () => surface.props.placeEl,
+      resting: () => surface.resting,
       radii: () => g.upload.chrome.radii,
       geometry: () => g.geo,
       worldMat: () => surface.worldMat,
@@ -185,7 +186,10 @@ export function createSurfaceRuntime<T>(id: string, inputs: SurfaceRenderInputs<
       const wake = host.claimWork()
       queueMicrotask(wake)
     }
-    const unsubPaint = source.subscribePaint(drawOnce)
+    const unsubPaint = source.subscribePaint(() => {
+      if (surface.resting) internal?.sleepFarAway(surface.props.placeEl)
+      drawOnce()
+    })
     const unsubRetouches = source.retouches?.subscribe(drawOnce)
     // The content stays on the page while a copy of it warms the capture root.
     const unfollow = !surface.hold.directMedia && p0.liveRoot && source.retouches?.follow(p0.liveRoot)
@@ -248,6 +252,7 @@ export function createSurfaceRuntime<T>(id: string, inputs: SurfaceRenderInputs<
       host,
       phase: surface.crossing.phase,
       pageHeld: surface.pageHeld,
+      resting: surface.resting,
       exclusive: props.exclusive,
       explicitSize: props.explicitSize,
       contentSize: props.size,
@@ -290,6 +295,7 @@ export function createSurfaceRuntime<T>(id: string, inputs: SurfaceRenderInputs<
     crossing: crossingAtRest(),
     pageHeld: true,
     landingWait: createLandingWait(() => { if (surface.mounted) surface.reconcileWorkClaim() }),
+    resting: false,
     identity: surfaceUnclaimed(),
     readiness: readinessAtBirth(),
     askRead: 0,
@@ -388,6 +394,7 @@ export function createSurfaceRuntime<T>(id: string, inputs: SurfaceRenderInputs<
 
     enterPage() {
       surface.pageHeld = true
+      surface.resting = false
       surface.samplers.clear()
       surface.sampledNow.clear()
     },

@@ -49,7 +49,7 @@ export interface SurfaceCanvasProps {
   readonly fov?: number
   /**
    * In long content, how many CSS px past the viewport the canvas draws on each
-   * side. Default 320. Surfaces far outside it give up their GPU resources.
+   * side. Default 320. A Surface far outside it can give up its GPU resources.
    * `-1` makes the canvas cover all of its content and keeps every Surface.
    */
   readonly overscan?: number

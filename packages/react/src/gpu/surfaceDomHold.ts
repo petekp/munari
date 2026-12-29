@@ -247,6 +247,7 @@ function syncDirectMediaVideoHold(
     readonly host: GpuHost
     readonly phase: CrossingPhase
     readonly pageHeld: boolean
+    readonly resting: boolean
     readonly hidePage: boolean
     readonly exclusive: boolean
     readonly explicitSize: readonly [number, number] | undefined
@@ -272,7 +273,7 @@ function syncDirectMediaVideoHold(
   }
   directMedia.setInScene(!params.pageHeld && params.exclusive && draws.gl)
   setHeldStandIn(params.state, null)
-  syncScenePlacement(params.state, params.host, params.placeNode, !params.pageHeld && params.source !== null, params.rescale)
+  syncScenePlacement(params.state, params.host, params.placeNode, !params.pageHeld && !params.resting && params.source !== null, params.rescale)
 }
 
 /** Keeps the page slot at the content's size while the content is in the capture root. */
@@ -280,6 +281,8 @@ export function syncSurfaceDomHold(params: {
   readonly host: GpuHost
   readonly phase: CrossingPhase
   readonly pageHeld: boolean
+  /** Whether it does no work past the residency band, so its slot is not watched. */
+  readonly resting: boolean
   readonly exclusive: boolean
   readonly explicitSize: readonly [number, number] | undefined
   readonly contentSize: readonly [number, number]
@@ -322,5 +325,5 @@ export function syncSurfaceDomHold(params: {
   // Inside an inert ancestor, such as the page behind a modal dialog, the element was out of reach before the hold.
   const reachable = hidePage && params.holdNode !== null && !params.holdNode.parentElement?.closest('[inert]')
   setHeldStandIn(params.state, reachable ? params.standIn : null)
-  syncScenePlacement(params.state, params.host, params.placeNode, !params.pageHeld && params.source !== null, params.rescale)
+  syncScenePlacement(params.state, params.host, params.placeNode, !params.pageHeld && !params.resting && params.source !== null, params.rescale)
 }

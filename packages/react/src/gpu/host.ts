@@ -99,6 +99,8 @@ export interface RegisteredSurface {
   readonly pageEl: () => HTMLElement | null
   /** The element whose client rect places the Surface: its page slot, or an ElementSurface's element. */
   readonly placeEl: () => HTMLElement | null
+  /** Whether it is awake past the residency band and draws nothing there. */
+  readonly resting: () => boolean
   readonly size: () => readonly [number, number]
   readonly radii: () => [number, number, number, number]
   readonly geometry: () => GpuGeometry | null
@@ -164,7 +166,10 @@ export interface HostInternal {
   setRendererStatus(status: GpuRendererStatus): void
   subscribeRendererStatus(listener: () => void): () => void
   setOverscan(overscan: number): void
-  observeProximity(el: HTMLElement, onChange: (near: boolean) => void): () => void
+  /** `mayStayAhead` lets the element be awake outside the residency band. */
+  observeProximity(el: HTMLElement, onChange: (near: boolean) => void, mayStayAhead?: boolean): () => void
+  /** Puts an element to sleep until it enters the residency band again, if it is past the band. */
+  sleepFarAway(el: HTMLElement | null): void
   /**
    * `framePending` says whether a frame was asked for and is not drawn yet;
    * `drawBeforePaint` draws one before the browser next paints.
@@ -211,7 +216,7 @@ function createHost(id = ''): GpuHost {
   const postRenderQueue: (() => void)[] = []
   const disposeQueue: (() => void)[] = []
   // Keyed per watcher, not per element: two ElementSurfaces can watch one element.
-  const proximityWatchers = new Map<object, { readonly el: HTMLElement; readonly cb: (near: boolean) => void }>()
+  const proximityWatchers = new Map<object, { readonly el: HTMLElement; readonly cb: (near: boolean) => void; readonly mayStayAhead: boolean }>()
   const activeSubs = new Map<object, () => void>()
   let tracker: ProximityTracker | null = null
   let rendering = false
@@ -295,9 +300,9 @@ function createHost(id = ''): GpuHost {
     for (const unsub of activeSubs.values()) unsub()
     activeSubs.clear()
     tracker?.dispose()
-    tracker = internal.engine ? internal.engine.createProximityTracker(internal.overscan) : null
+    tracker = internal.engine ? internal.engine.createProximityTracker(internal.overscan, host.invalidate) : null
     if (!tracker) return
-    for (const [watcher, { el, cb }] of proximityWatchers) activeSubs.set(watcher, tracker.observe(el, cb))
+    for (const [watcher, { el, cb, mayStayAhead }] of proximityWatchers) activeSubs.set(watcher, tracker.observe(el, cb, mayStayAhead))
   }
 
   const internal: HostInternal = {
@@ -327,12 +332,12 @@ function createHost(id = ''): GpuHost {
       internal.overscan = next
       rebuildTracker()
     },
-    observeProximity(el, cb) {
+    observeProximity(el, cb, mayStayAhead = false) {
       gpuCanvasHosts.retain(host)
       const watcher = {}
-      proximityWatchers.set(watcher, { el, cb })
+      proximityWatchers.set(watcher, { el, cb, mayStayAhead })
       if (tracker) {
-        activeSubs.set(watcher, tracker.observe(el, cb))
+        activeSubs.set(watcher, tracker.observe(el, cb, mayStayAhead))
       } else {
         const { enabled, wake } = resolveProximityMargins(internal.overscan)
         cb(!enabled || isElementNearViewport(el, wake))
@@ -343,6 +348,9 @@ function createHost(id = ''): GpuHost {
         activeSubs.delete(watcher)
         gpuCanvasHosts.retireWhenIdle(host)
       }
+    },
+    sleepFarAway(el) {
+      if (el) tracker?.sleep(el)
     },
     setScheduler(schedule, framePending, drawBeforePaint) {
       onInvalidate = schedule

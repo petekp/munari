@@ -322,6 +322,7 @@ describe('createDirectMediaSource', () => {
       host: {} as never,
       phase: 'gl' as const,
       pageHeld: false,
+      resting: false,
       exclusive: true,
       explicitSize: [160, 90] as const,
       contentSize: [160, 90] as const,

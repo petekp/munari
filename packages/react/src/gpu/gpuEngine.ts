@@ -216,7 +216,7 @@ export function drawSurfaceFrame(
     const holding = holds.filter(({ hold }) => hold.holding())
     recordPageHolds(frame.items, holding, frame.viewport)
     recordDrawnPlaces(host, [
-      ...surfaces.map((surface, index) => ({ element: surface.placeEl, rect: rects[index] ?? null })),
+      ...surfaces.map((surface, index) => ({ element: surface.placeEl, rect: rects[index] ?? null, rests: surface.resting() })),
       ...holding.map(({ hold, rect }) => ({ element: hold.pageEl, rect })),
     ])
     if (internal.reveals.size) {
