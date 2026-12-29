@@ -18,7 +18,7 @@ export function sizeViewport(host: GpuHost, page = new DOMRect(0, 0, 800, 600), 
   hostEl.getBoundingClientRect = () => page
   syncScrollViewport({
     hostEl, canvasEl: document.createElement('canvas'), host, renderer: null, overscan, fov: 42,
-    scroll: { appliedWindow: null, missed: false, shows: { place: false, camera: false } }, applyStyle: false,
+    scroll: { appliedWindow: null, missed: false, shows: { place: false, camera: false, partial: false } }, applyStyle: false,
   })
 }
 

@@ -10,7 +10,7 @@
 // Ownership: `./gpuGeometry` owns geometry & surface texture primitives; this
 // module owns device creation & command submission and re-exports geometry types.
 
-import { admitDraws, bindOnce, depthSlices, drawBindings, encodeDrawItem, encodePrePasses, orderDraws, setDepthSlice, showsTurnableCard, type BindDraw, type DrawList, type DrawReceipt } from './webgpuDraws'
+import { admitDraws, bindOnce, cutToBand, depthSlices, drawBindings, encodeDrawItem, encodePrePasses, orderDraws, setDepthSlice, showsTurnableCard, type BindDraw, type DrawList, type DrawReceipt } from './webgpuDraws'
 import type { BackdropBlurEngine } from './backdropBlur'
 import type { GpuTimestampTimer } from './gpuTiming'
 import { lazyModule } from '@munari/core'
@@ -411,6 +411,7 @@ export async function createGpuRenderer(
       const { isSolid, bind, base, backdrop } = solidFrames?.passes(request) ?? flatPasses(request)
       items.forEach(writeFrameUniforms(frameRing, frameCtx, isSolid))
       const pass = encoder.beginRenderPass({ ...base, timestampWrites: gpuTimer.pass1Writes(!backdrop) })
+      cutToBand(pass, colorTex, frameCtx)
 
       const slices = depthSlices(items, request.drawn, bind)
       const receipts: DrawReceipt[] = []
@@ -442,6 +443,7 @@ export async function createGpuRenderer(
           frameCtx.tail[1] || 1,
         )
         const pass2 = encoder.beginRenderPass({ ...backdrop.attachments, timestampWrites: gpuTimer.pass2Writes() })
+        cutToBand(pass2, colorTex, frameCtx)
         backdrop.drawScene?.(pass2)
         encodeDraws(pass2, backdropIndices, backdropBg)
         pass2.end()

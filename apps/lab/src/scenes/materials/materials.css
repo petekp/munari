@@ -9,6 +9,15 @@
   color: #17191a;
 }
 
+/* A finger selects nothing here. A double tap beside a sample starts a text selection in Safari (iOS 27.2
+ * Simulator, 2026-12-29), and a long press selected the whole page on an iPhone. */
+@media (pointer: coarse) {
+  .materials-page {
+    user-select: none;
+    -webkit-touch-callout: none;
+  }
+}
+
 .materials-page ul {
   margin: 0;
   padding: 0;

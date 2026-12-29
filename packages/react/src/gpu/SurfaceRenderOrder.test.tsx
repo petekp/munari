@@ -147,7 +147,7 @@ it('submits nothing when an onFrame ends the renderer', () => {
   })
 
   try {
-    expect(drawSurfaceFrame(host, renderer, 16, 16, createFrameTail())).toEqual({ place: false, camera: false })
+    expect(drawSurfaceFrame(host, renderer, 16, 16, createFrameTail())).toEqual({ place: false, camera: false, partial: false })
     expect(submissions).toBe(0)
   } finally {
     host.renderer = null

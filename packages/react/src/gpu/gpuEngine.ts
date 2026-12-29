@@ -10,10 +10,11 @@
 
 import { cameraDistance, lazyModule } from '@munari/core'
 import { layoutScale } from '../lib/layoutScale'
-import { drawsInView, scrollCarries, scrolledOver } from '../primitives/surface/canvasScroll'
+import { drawsInView, scrollCarries, scrolledOver, type Box } from '../primitives/surface/canvasScroll'
 import type { SurfaceLighting } from '../primitives/surface/surfaceLight'
 import { placeCamera } from './canvasCamera'
 import { drawnPlacesMoved, recordDrawnPlaces } from './drawnPlaces'
+import { scrollBand } from './scrollBand'
 import { computeScrollWindow, type CanvasScrollState, type FrameShows } from './scrollWindow'
 import { hostInternals, type GpuHost, type RegisteredSurface, type SurfaceFrame } from './host'
 import { FRAME_KEY_BRIGHTNESS, panelOf, resolveFrameContext } from './gpuGeometry'
@@ -143,7 +144,12 @@ export function syncScrollViewport(params: {
   viewport.fov = fov
   viewport.cameraZ = cameraDistance(height, fov)
   const cameraWaits = placeCamera(viewport, wrapperRect, scroll, applyStyle)
-  if (applyStyle) scroll.missed = false
+  if (applyStyle) {
+    scroll.missed = false
+    const draw = { at: performance.now(), left: wrapperRect.left, top: wrapperRect.top }
+    scroll.band = win.active ? scrollBand(scroll.lastDraw, draw, viewport) : null
+    scroll.lastDraw = draw
+  }
   if (applyStyle || next.changed) return next.changed
   const moved = wrapperRect.left !== previousBounds.left || wrapperRect.top !== previousBounds.top
   return drawsInView(scroll, wrapperRect, (canvasBox) => {
@@ -172,9 +178,15 @@ export function tickSurfaces(frame: SurfaceFrame, surfaces: readonly RegisteredS
   for (const fill of takeWaitingNormals()) isolated(fill)
 }
 
+/** Whether a Surface can take its page copy's place on this frame. It does so once its card has drawn color, so such a frame draws every card. */
+function landsSurface(host: GpuHost, { items }: SurfaceFrame): boolean {
+  const isRevealing = (hostInternals.get(host)?.reveals.size ?? 0) > 0
+  return isRevealing || (items.landings?.some((landing) => landing.kind === 'drawn' && items[landing.card]?.colorWrite) ?? false)
+}
+
 export function drawSurfaceFrame(
   host: GpuHost, renderer: GpuRenderer, dtMs: number, nowMs: number, frameTail: Float32Array<ArrayBuffer>,
-  canvasMoved = false, onSettled = () => {}, stepped = false,
+  canvasMoved = false, onSettled = () => {}, stepped = false, scrolledBand: Box | null = null,
 ): FrameShows {
   const internal = hostInternals.get(host)
   const drawOrder = surfaceDrawOrderFor(renderer)
@@ -190,7 +202,7 @@ export function drawSurfaceFrame(
     tickSurfaces(frame, surfaces, rects)
     // An `onFrame` can end the renderer, as a synchronous unmount of its
     // canvas does; the frame then has nowhere to go.
-    if (host.renderer !== renderer) return { place: false, camera: false }
+    if (host.renderer !== renderer) return { place: false, camera: false, partial: false }
     const holding = holds.filter(({ hold }) => hold.holding())
     recordPageHolds(frame.items, holding, frame.viewport)
     recordDrawnPlaces(host, [
@@ -202,7 +214,8 @@ export function drawSurfaceFrame(
       for (const section of internal.reveals) frame.items.sections.add(section)
     }
   }
-  const uniforms = resolveFrameContext(frame.viewport, host.lighting, frame.elapsedMs, dtMs, frameTail)
+  const band = landsSurface(host, frame) ? null : scrolledBand
+  const uniforms = { ...resolveFrameContext(frame.viewport, host.lighting, frame.elapsedMs, dtMs, frameTail), band }
   writeFramePanel(uniforms.tail, host)
   renderer.render(frame.items, uniforms, () => internal?.frameSubmitted())
   drawOrder.commit()
@@ -219,7 +232,7 @@ export function drawSurfaceFrame(
   }
   // A light stands at a place on the page, so what it lights changes as the canvas moves.
   const lightOnPage = uniforms.tail[FRAME_KEY_BRIGHTNESS] !== 0 || panelOf(host.lighting)?.at !== undefined
-  return { place: frame.runsOnFrame || (frame.usesKeyLight && lightOnPage), camera: frame.showsCamera }
+  return { place: frame.runsOnFrame || (frame.usesKeyLight && lightOnPage), camera: frame.showsCamera, partial: band !== null }
 }
 export { clearCaptureHover, enterCaptureHover, leaveCaptureToPage } from './captureHover'
 export { installPointerGate } from './gpuPointerGate'

@@ -152,7 +152,7 @@ export function SurfaceCanvas({
     let renderer: GpuRenderer | null = null
     let gate: { readonly dispose: () => void; readonly syncHover: () => void } | null = null
     const internal = hostInternals.get(host)
-    const scroll: CanvasScrollState = { appliedWindow: null, missed: false, shows: { place: false, camera: false } }
+    const scroll: CanvasScrollState = { appliedWindow: null, missed: false, shows: { place: false, camera: false, partial: false } }
 
     const syncViewport = (applyStyle = true, scrolled?: EventTarget | null, contentMoved = false): boolean => {
       if (!loadedEngine) return false
@@ -186,15 +186,16 @@ export function SurfaceCanvas({
       host.elapsedMs += dtMs
       const canvasMoved = syncViewport(true)
       internal?.beginRenderFrame(now)
+      const canFollow = explicitDtMs === undefined && frameloopRef.current !== 'manual'
       try {
-        scroll.shows = loadedEngine.drawSurfaceFrame(host, renderer, dtMs, now, frameTail, canvasMoved, syncHover, explicitDtMs !== undefined)
+        scroll.shows = loadedEngine.drawSurfaceFrame(host, renderer, dtMs, now, frameTail, canvasMoved, syncHover, explicitDtMs !== undefined, canFollow ? scroll.band : null)
         host.renderCount += 1
         syncHover()
       } finally {
         internal?.endRenderFrame()
       }
 
-      if (explicitDtMs === undefined && frameloopRef.current !== 'manual' && (frameloopRef.current === 'always' || host.workClaims() > 0)) {
+      if (canFollow && (frameloopRef.current === 'always' || host.workClaims() > 0 || scroll.shows.partial)) {
         schedule()
       }
       // A frame asked for before this one ended continues the loop; any later

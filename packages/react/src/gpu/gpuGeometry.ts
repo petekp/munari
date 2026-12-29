@@ -25,6 +25,7 @@ import {
 import { FRAME_UNIFORM_BYTES, FRAME_UNIFORMS_WGSL } from './surfaceDrawState'
 import { SURFACE_RADIUS_MASK_WGSL } from './surfaceRadiusWgsl'
 import type { SurfacePose } from './surfaceDom'
+import type { Box } from '../primitives/surface/canvasScroll'
 import type { CanvasViewport } from '../primitives/surface/canvasViewport'
 import type { SurfaceContentBox } from '../primitives/surface/surfaceContentBoxes'
 import { GPU_TEXTURE_USAGE_COPY_DST, GPU_TEXTURE_USAGE_RENDER_ATTACHMENT, GPU_TEXTURE_USAGE_TEXTURE_BINDING } from './gpuConstants'
@@ -39,6 +40,8 @@ export interface GpuFrameContext {
   readonly viewportH: number
   /** The frame's floats from `camera` to its end. The ring writes the per-draw ones over it. */
   readonly tail: Float32Array<ArrayBuffer>
+  /** The part of the canvas to draw, in its CSS px. Without one the frame draws all of it. */
+  readonly band?: Box | null
 }
 
 /** The panel a canvas's finishes reflect, when it has one. */

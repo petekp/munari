@@ -1,6 +1,5 @@
 // Material sample — one Surface wearing a finish, bent into a shape, that can
-// turn toward the pointer. A finger holds it for the length of a press, and a
-// swipe that scrolls the page lets go of it.
+// turn toward the pointer.
 //
 // The law: the page's box never moves. A turn or a lift is the Surface's pose,
 // so the names around it stay put and the browser lays nothing out. The mesh
@@ -9,23 +8,20 @@
 // so it never shows flat in the scene.
 //
 // Ownership: `@petepetrash/munari/gpu` draws. materialsBends.ts works out the
-// bends ahead. The table owns the sizes, the shapes and the light.
+// bends ahead, and materialsHold.ts says when a finger holds a sample. The table owns the sizes, the shapes and the light.
 
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent, type ReactNode } from 'react'
+import { useCallback, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent, type ReactNode } from 'react'
 import {
   Surface,
-  followPress,
   requestGpuFrame,
-  type FollowedPress,
   type GpuGeometry,
   type SurfaceEdgeLight,
   type SurfaceFinish,
   type SurfaceFrameContext,
   type SurfaceShadowOptions,
 } from '@petepetrash/munari/gpu'
-import { useLatest } from '../../lib/useLatest'
-import { useReducedMotion } from '../../lib/useReducedMotion'
 import { bendAhead, placeOn, type Bend } from './materialsBends'
+import { followFingerHold, type FingerPoint } from './materialsHold'
 import { moveLamp } from './materialsLamp'
 import type { SampleShape } from './materialsMeshLaw'
 
@@ -41,7 +37,7 @@ interface TiltState {
 
 export interface SampleTilt {
   readonly bind: {
-    readonly onPointerDown: (event: PointerEvent<HTMLElement>) => void
+    readonly ref: (element: HTMLElement | null) => (() => void) | undefined
     readonly onPointerMove: (event: PointerEvent<HTMLElement>) => void
     readonly onPointerLeave: (event: PointerEvent<HTMLElement>) => void
   }
@@ -58,31 +54,25 @@ const alongSide = (at: number, start: number, length: number) => Math.min(1, Mat
 /** A turn of up to `most` radians toward the pointer, and a `lift` in px, while a mouse is over an element or a finger holds it. */
 export function useSampleTilt(canvasId: string, most: number, lift: number): SampleTilt {
   const state = useRef<TiltState>({ turn: [0, 0], lift: 0, aim: REST })
-  const still = useLatest(useReducedMotion())
-  const press = useRef<FollowedPress | null>(null)
-  useEffect(() => () => press.current?.cancel(), [])
   return useMemo(() => {
     const aim = (next: TiltState['aim']) => {
       state.current.aim = next
       requestGpuFrame(canvasId)
     }
-    const turnToward = (element: HTMLElement, { clientX, clientY }: { readonly clientX: number; readonly clientY: number }) => {
+    const turnToward = (element: HTMLElement, { clientX, clientY }: FingerPoint) => {
       const box = element.getBoundingClientRect()
       aim({ turn: [most * alongSide(clientY, box.top, box.height), most * alongSide(clientX, box.left, box.width)], lift })
     }
     return {
       state,
       bind: {
-        onPointerDown: (event) => {
-          if (still.current || event.pointerType !== 'touch' || !event.isPrimary) return
-          const element = event.currentTarget
-          const hold = (at: { readonly clientX: number; readonly clientY: number }) => {
-            turnToward(element, at)
-            moveLamp({ x: at.clientX, y: at.clientY })
-          }
-          hold(event)
-          press.current = followPress(event.nativeEvent, {
-            move: hold,
+        ref: (element) => {
+          if (!element) return
+          return followFingerHold(element, {
+            hold: (at) => {
+              turnToward(element, at)
+              moveLamp({ x: at.clientX, y: at.clientY })
+            },
             end: () => {
               aim(REST)
               moveLamp(null)
@@ -90,7 +80,7 @@ export function useSampleTilt(canvasId: string, most: number, lift: number): Sam
           })
         },
         onPointerMove: (event) => {
-          if (still.current || event.pointerType === 'touch') return
+          if (event.pointerType === 'touch') return
           turnToward(event.currentTarget, event)
         },
         onPointerLeave: (event) => {
@@ -112,7 +102,7 @@ export function useSampleTilt(canvasId: string, most: number, lift: number): Sam
         return moving
       },
     }
-  }, [canvasId, lift, most, still])
+  }, [canvasId, lift, most])
 }
 
 export interface SampleProps {

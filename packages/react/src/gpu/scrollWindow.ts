@@ -11,7 +11,8 @@
 // Ownership: `@petepetrash/munari/gpu` (`SurfaceCanvas.tsx` drives this per
 // scroll/resize/frame).
 
-import type { CanvasInView } from '../primitives/surface/canvasScroll'
+import type { Box, CanvasInView } from '../primitives/surface/canvasScroll'
+import type { ScrollDraw } from './scrollBand'
 
 export interface ScrollWindowState {
   readonly active: boolean
@@ -27,12 +28,17 @@ export interface FrameShows {
   readonly place: boolean
   /** A card off the page's plane, or a material that reads where the camera stands. */
   readonly camera: boolean
+  /** The frame left out part of the canvas (`scrollBand.ts`), so another has to follow it. */
+  readonly partial: boolean
 }
 
 export interface CanvasScrollState extends CanvasInView {
   appliedWindow: ScrollWindowState | null
   lastObservedBounds?: Pick<DOMRectReadOnly, 'left' | 'top'>
   shows: FrameShows
+  lastDraw?: ScrollDraw
+  /** The part of the canvas the next frame may draw alone, or null for all of it. */
+  band?: Box | null
 }
 
 export interface ScrollWindowResult {

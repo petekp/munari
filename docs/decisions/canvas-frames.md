@@ -43,6 +43,9 @@ Each `SurfaceCanvas` has one scroll listener, and both bindings follow one rule:
 - A `Surface.View` draws when its picture on the canvas changed since the last frame. That includes the moment it enters or leaves the window, because a view outside it presents nothing (#152).
 - A canvas outside the window draws for no scroll. It draws once when it comes into the window.
 - However many scroll events arrive, the canvas draws at most once in a page frame.
+- On `/gpu`, a frame drawn while the canvas scrolls draws only a band of it: the window, 96 px behind the scroll, and 96 px plus four frames of the scroll's travel ahead. It clears the rest, so another frame follows it, and the first frame that finds the canvas still draws all of it. A frame that can put a Surface in its page copy's place draws all of it too (#111). A stepped or `manual` canvas always draws all of it, because no frame has to follow.
+
+The band exists because a phone's overscan (#86) is as large as its window. On the lab's Materials page at 390 by 664 px and device scale 3, a scrolled frame took 7.0 ms of GPU time at the median, and 5.1 to 5.4 ms with the band (M2, headless Chrome, 2026-12-29). In the window, both draw the same pixels. The 96 px and the four frames are chosen, not measured on a phone. A page that stalls for longer than the band covers shows a blank edge sooner than the full overscan would.
 
 An `onFrame` counts even when it only animates. `/gpu` used to watch what an `onFrame` read from its `ctx`, and drew only for one that read its place. It could not see app code that read a scroll offset or a client rect itself: cards placed by a scrolling box inside a large canvas stood 100 px behind it. One rule that is always right was chosen over the frames it costs.
 

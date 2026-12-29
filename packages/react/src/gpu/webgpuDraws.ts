@@ -39,6 +39,7 @@ import type { RevealAdmission, RevealSection } from './surfaceRevealContext'
 import { withholdLandings, type LandingDraw } from './surfaceLanding'
 import { submittedDepth } from './surfacePipelineDepth'
 import type { GpuDrawItem, GpuPassReceipt } from './gpuDrawTypes'
+import type { GpuFrameContext } from './gpuGeometry'
 import { bindExtraAttributes, extraAttributesFit } from './surfacePlane'
 
 export function drawBindings(item: GpuDrawItem) {
@@ -177,6 +178,15 @@ export function depthSlices(items: DrawList, drawn: readonly number[], bindDraw:
 /** Points a pass's later draws at `slice` of `count` equal slices of the depth range. */
 export function setDepthSlice(pass: GPURenderPassEncoder, { width, height }: GPUTexture, slice: number, count: number): void {
   pass.setViewport(0, 0, width, height, 1 - (slice + 1) / count, 1 - slice / count)
+}
+
+/** Keeps a pass to the part of the canvas its frame draws. */
+export function cutToBand(pass: GPURenderPassEncoder, { width, height }: GPUTexture, { band, viewportW }: GpuFrameContext): void {
+  if (!band) return
+  const scale = width / viewportW
+  const x = Math.floor(band.left * scale)
+  const y = Math.floor(band.top * scale)
+  pass.setScissorRect(x, y, Math.min(width, Math.ceil(band.right * scale)) - x, Math.min(height, Math.ceil(band.bottom * scale)) - y)
 }
 
 type Admission = Pick<ReturnType<typeof admitDraws>, 'withheld' | 'draws'>

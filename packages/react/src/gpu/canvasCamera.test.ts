@@ -37,7 +37,7 @@ function page(length: number, cardMiddle = 0) {
   host.renderer = renderer
   const hostEl = document.createElement('div')
   const canvasEl = document.createElement('canvas')
-  const scroll: CanvasScrollState = { appliedWindow: null, missed: false, shows: { place: false, camera: true } }
+  const scroll: CanvasScrollState = { appliedWindow: null, missed: false, shows: { place: false, camera: true, partial: false } }
   let scrolled = 0
   hostEl.getBoundingClientRect = () => new DOMRect(0, -scrolled, WINDOW.width, length)
   canvasEl.getBoundingClientRect = () => new DOMRect(viewport.left, viewport.top, viewport.width, viewport.height)
