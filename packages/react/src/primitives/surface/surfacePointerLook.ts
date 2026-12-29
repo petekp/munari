@@ -15,12 +15,12 @@
 // 2026-12-28). Two older loops ended a hover whose card had left. Both raycast on
 // frames in which nothing had moved.
 //
-// Limits: a Surface that rides on the native route is the browser's to hover, and
-// a scene mesh that is neither a Surface nor a control on one starts no look.
+// Limit: a scene mesh that is neither a Surface nor a control on one starts no look.
 //
 // Ownership: CanvasPointerGate decides whether the canvas hears the mouse, and
-// surfaceRelayHover.ts says which presenter hovers its content. SurfaceHostBridge
-// asks for a look. This module alone knows what the mouse was last over.
+// surfaceRelayHover.ts says which presenter hovers its content. The browser hovers a
+// Surface that rides on the native route, and stillMouseHover.ts makes it look again.
+// SurfaceHostBridge asks for a look. This module alone knows what the mouse was last over.
 
 import type * as THREE from 'three'
 import type { RootState } from '@react-three/fiber'

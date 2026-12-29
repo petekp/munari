@@ -1,6 +1,6 @@
 // Lazy WebGPU native pointer route manager — evaluates `@munari/core`'s
 // `routeFor` / `pointerRouteHandoff` over WebGPU's zero-to-one projection
-// and manages `NativePointerRig` lifting/parking for `pointerRoute="auto"`.
+// and lifts and parks the hovering rig (stillMouseHover.ts) for `pointerRoute="auto"`.
 //
 // The law: each frame reads the page for every Surface before it writes any
 // host. A write dirties style, so a read after it makes Chrome recalculate
@@ -13,11 +13,10 @@
 // Nothing read is kept for the next frame.
 //
 // Ownership: imported only behind `gpuPointerGate` -> `gpuEngine`, keeping
-// `routeFor` and `createNativePointerRig` out of initial `/gpu` bundles.
+// `routeFor` and `createHoveringRig` out of initial `/gpu` bundles.
 
 import {
   captureEngine,
-  createNativePointerRig,
   createSurfacePose,
   nativeRideStyle,
   pointerRouteDuties,
@@ -27,17 +26,17 @@ import {
   surfacePose,
   rendererCoversHost,
   zIndexAbove,
-  type NativePointerRig,
   type PointerRoute,
   type SurfacePose,
 } from '@munari/core'
 import { pageCoversHost } from '../primitives/surface/pageCoversHost'
+import { createHoveringRig, type HoveringRig } from '../primitives/surface/stillMouseHover'
 import { inHostSpace, markerSpace } from '../primitives/surface/surfaceHostSpace'
 import { hostInternals, type GpuHost, type RegisteredSurface, type ViewportState } from './host'
 
 interface NativeRouteSlot {
   route: PointerRoute
-  rig: NativePointerRig | null
+  rig: HoveringRig | null
   hostEl: HTMLElement | null
   rootEl: HTMLElement | null
   marker: HTMLElement | null
@@ -158,12 +157,12 @@ export function createGpuNativeRouteManager(
     slot.route = 'relay'
   }
 
-  const ensureRig = (slot: NativeRouteSlot, hostEl: HTMLElement, rootEl: HTMLElement): NativePointerRig => {
+  const ensureRig = (slot: NativeRouteSlot, hostEl: HTMLElement, rootEl: HTMLElement): HoveringRig => {
     if (slot.rig && slot.hostEl === hostEl && slot.rootEl === rootEl) return slot.rig
     slot.rig?.park()
     slot.hostEl = hostEl
     slot.rootEl = rootEl
-    slot.rig = createNativePointerRig(hostEl, rootEl, canvas)
+    slot.rig = createHoveringRig(hostEl, rootEl, canvas)
     return slot.rig
   }
 
@@ -189,7 +188,7 @@ export function createGpuNativeRouteManager(
   /** Ride the frame's pose; true when this lift left the renderer canvas over the content. */
   const ride = (slot: NativeRouteSlot, hostEl: HTMLElement, rootEl: HTMLElement, space: DOMMatrix, lifting: boolean) => {
     const rig = ensureRig(slot, hostEl, rootEl)
-    rig.ride(nativeRideStyle(inHostSpace(space, slot.pose.matrix), slot.zIndex))
+    rig.ride(nativeRideStyle(inHostSpace(space, slot.pose.matrix), slot.zIndex), slot.pose)
     if (lifting) slot.covered = !canvasGated && rendererCoversHost(hostEl, space, slot.zIndex, canvas)
     return lifting && slot.covered
   }

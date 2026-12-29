@@ -28,7 +28,6 @@
 import * as THREE from 'three'
 import { canvasIsGated, canvasTakes } from '../CanvasPointerGate'
 import {
-  createNativePointerRig,
   createSurfacePose,
   nativeRideStyle,
   pointerRouteHandoff,
@@ -38,7 +37,6 @@ import {
   surfacePose,
   withHandTime,
   zIndexAbove,
-  type NativePointerRig,
   type PointerRoute,
   type PointerRouteHandoff,
   type PointerRouteRequest,
@@ -46,6 +44,7 @@ import {
 } from '@munari/core'
 import { materialIsDoubleSided, presentsUnitPlane } from './surfacePlane'
 import { pageCoversHost } from './pageCoversHost'
+import { createHoveringRig, type HoveringRig } from './stillMouseHover'
 import { insideRidingHost, noteRouteMove, relayPressAt, routeMoves } from './surfaceOverlap'
 import { readPointerAt, type PointerReading } from './surfacePointerReading'
 import { hostSpace, inHostSpace } from './surfaceHostSpace'
@@ -162,7 +161,7 @@ export function createSurfaceRoute(): SurfaceRouteController {
   let clickForScene: Event | null = null
   const token = Symbol()
   let route: PointerRoute = 'page'
-  let rig: NativePointerRig | null = null
+  let rig: HoveringRig | null = null
   let rigHost: HTMLElement | null = null
   let rigRoot: HTMLElement | null = null
   let rigCursor: HTMLElement | null = null
@@ -180,7 +179,7 @@ export function createSurfaceRoute(): SurfaceRouteController {
     host: HTMLElement | null,
     root: HTMLElement | null,
     cursor: HTMLElement,
-  ): NativePointerRig | null => {
+  ): HoveringRig | null => {
     if (!host || !root) {
       parkRig()
       rig = null
@@ -191,7 +190,7 @@ export function createSurfaceRoute(): SurfaceRouteController {
     // lifted over the scene with nobody holding its restore values.
     parkRig()
     zIndex = zIndexAbove(cursor)
-    rig = createNativePointerRig(host, root, cursor)
+    rig = createHoveringRig(host, root, cursor)
     rigHost = host
     rigRoot = root
     rigCursor = cursor
@@ -267,7 +266,7 @@ export function createSurfaceRoute(): SurfaceRouteController {
       // The claim parks the host's previous owner, such as page preparation.
       // Source replacement can preserve the route verdict while changing the rig.
       claimSourcePointer(rigHost, token, () => live.park())
-      live.ride(nativeRideStyle(inHostSpace(space, pose.matrix), zIndex))
+      live.ride(nativeRideStyle(inHostSpace(space, pose.matrix), zIndex), pose)
       if (handoff.lift) covered = !canvasIsGated(input.glCanvas) && rendererCoversHost(rigHost, space, zIndex, input.glCanvas)
       if (handoff.lift && covered) return apply(input, duties, pointer)
       // Any lift or park can change what stands above this host, and a
