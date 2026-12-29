@@ -149,6 +149,18 @@ describe('plume ink rect', () => {
     expect(inkRect(anchor, undefined, next, frame, 3)).toEqual({ x: 147, y: 7, width: 36, height: 26 })
   })
 
+  it('leaves out the line above when the unit was measured shorter than its box', () => {
+    const lineAbove = { x: 10, y: 10, width: 30, height: 30 }
+    const anchor = { x: 10, y: 34, width: 30, height: 30, ink: { top: 9, bottom: 24 } }
+    expect(inkRect(anchor, lineAbove, undefined, frame, 3)).toEqual({ x: 7, y: 43, width: 36, height: 15 })
+  })
+
+  it('reaches as high as a taller neighbour on its line, whose ink can hang over it', () => {
+    const letter = { x: 10, y: 10, width: 20, height: 30, ink: { top: 8, bottom: 24 } }
+    const fullStop = { x: 28, y: 10, width: 8, height: 30, ink: { top: 20, bottom: 24 } }
+    expect(inkRect(fullStop, letter, undefined, frame, 3)).toEqual({ x: 28, y: 18, width: 11, height: 16 })
+  })
+
   it('clips to the frame, and gives nothing for a unit scrolled out of it', () => {
     expect(inkRect({ x: 10, y: -12, width: 30, height: 20 }, undefined, undefined, frame, 2))
       .toEqual({ x: 8, y: 0, width: 34, height: 10 })

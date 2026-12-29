@@ -11,7 +11,7 @@
 // when units release and the GPU objects' lifetime. Plume.tsx owns the DOM
 // and the text ledger; plumeCloud owns the pool.
 
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
 import { useThree } from '@react-three/fiber'
 import * as THREE from 'three'
@@ -27,6 +27,7 @@ import { UNIT_CAP, captureTexelGrid, storeGrid } from './plumeAtlas'
 import { GRAIN_CAP, createPlumePool, type PlumePool } from './plumeCloud'
 import type { TimedUnit } from './plumeLaw'
 import { TUNING_UNIFORMS, createPlumeMaterial, createPlumeValues, type PlumeValues } from './plumeNodes'
+import { createInkMeasure, inkFont } from './plumeInk'
 import { cellGrid, inkRect, pickReleases, sameCentredRect, type Rect } from './plumePoolLaw'
 import type { PlumeEffects, PlumeTuning } from './plumeTuning'
 
@@ -162,6 +163,7 @@ function PlumeCloud({ rig, capture, box, units, released: releases, due, clearCo
   // coming due changes anything R3F sees.
   useLayoutEffect(() => invalidate(), [invalidate, box, due])
 
+  const measureInk = useMemo(createInkMeasure, [])
   const inFlight = useRef(false)
   useCanvasFrame((_, dt) => {
     const now = performance.now()
@@ -181,18 +183,24 @@ function PlumeCloud({ rig, capture, box, units, released: releases, due, clearCo
       const anchors = frame.anchors
       const { units: current, releases: page, pitch } = latest.current
       let shown: DOMRect | undefined
+      let font = ''
       const rects = new Map<string, Rect | null>()
       const plan = pickReleases(current, now, (id) => sent.current.get(id) ?? page.get(id)?.releaseAt, (unit, index) => {
         const anchor = anchors[unit.id]
         const span = mirror.querySelector<HTMLElement>(`[data-plume-unit="${unit.id}"]`)
         if (!anchor || !span) return null
         shown ??= mirror.getBoundingClientRect()
+        font ||= inkFont(getComputedStyle(mirror))
         const live = span.getBoundingClientRect()
         const place = { x: live.left - shown.left, y: live.top - shown.top, width: live.width, height: live.height }
         if (!sameCentredRect(anchor, frame, place, shown, LAYOUT_TOLERANCE)) return null
         const before = current[index - 1]
         const after = current[index + 1]
-        const rect = inkRect(anchor, before && anchors[before.id], after && anchors[after.id], frame, anchor.height * INK_PAD)
+        const inkBox = (at: TimedUnit | undefined) => {
+          const box = at && anchors[at.id]
+          return box && { ...box, ink: measureInk(at.text, font, box.height) }
+        }
+        const rect = inkRect(inkBox(unit) ?? anchor, inkBox(before), inkBox(after), frame, anchor.height * INK_PAD)
         rects.set(unit.id, rect)
         if (!rect) return 0
         const { cols, rows } = cellGrid(rect.width, rect.height, pitch, GRAIN_CAP)
