@@ -2,7 +2,7 @@
 //
 // The law: a finger that rests on a sample, or moves off sideways, takes hold of
 // it, and the page stays still until it lets go. A finger that moves up or down
-// at once scrolls. A second finger ends the hold, so a pinch still zooms.
+// at once scrolls. A second finger anywhere ends the hold, so a pinch still zooms.
 //
 // The browser chooses between a scroll and a drag from the first moves, and it
 // ignores a listener added after the finger landed (decisions.md #131). So the
@@ -57,6 +57,10 @@ export function followFingerHold(element: HTMLElement, { hold, end }: FingerHold
       hold(last)
     }
     restTimer = window.setTimeout(take, REST_MS)
+    const pressing = new AbortController()
+    window.addEventListener('pointerdown', (event) => {
+      if (event.pointerType === 'touch') letGo()
+    }, { capture: true, signal: pressing.signal })
     press = followPress(start, {
       move: (event) => {
         last = event
@@ -70,6 +74,7 @@ export function followFingerHold(element: HTMLElement, { hold, end }: FingerHold
       },
       end: (release) => {
         clearTimeout(restTimer)
+        pressing.abort()
         press = null
         const isTap = release !== null && !isHeld
         if (isTap) {
@@ -82,13 +87,12 @@ export function followFingerHold(element: HTMLElement, { hold, end }: FingerHold
   }
 
   element.addEventListener('pointerdown', (event) => {
-    if (event.pointerType !== 'touch') return
-    if (event.isPrimary) begin(event)
-    else letGo()
+    if (event.pointerType === 'touch' && event.isPrimary) begin(event)
   }, { signal })
+  // A finger that catches the page mid-scroll keeps scrolling it, and script cannot refuse.
   element.addEventListener('touchstart', (event) => {
-    if (event.touches.length > 1) letGo()
-  }, { passive: true, signal })
+    if (!event.cancelable) letGo()
+  }, { passive: false, signal })
   element.addEventListener('touchmove', (event) => {
     if (isHeld && event.cancelable) event.preventDefault()
   }, { passive: false, signal })

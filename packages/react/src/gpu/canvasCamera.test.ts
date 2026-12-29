@@ -62,6 +62,8 @@ function page(length: number, cardMiddle = 0) {
   }))
   return {
     viewport,
+    scroll,
+    beginFrame: () => sync(true),
     scrollTo(place: number) {
       scrolled = place
       sync(false)
@@ -138,5 +140,28 @@ describe('the camera of a canvas on a long page', () => {
       draw()
       expect([viewport.cameraX, viewport.cameraY]).toEqual([0, 0])
     }
+  })
+})
+
+describe('the band of a scrolled canvas', () => {
+  const bandAfterScroll = (shows: Pick<CanvasScrollState['shows'], 'place' | 'camera'>, zoom = 1) => {
+    vi.stubGlobal('visualViewport', { scale: zoom })
+    const canvas = page(6000)
+    canvas.scroll.shows = { ...shows, partial: false }
+    for (const place of [2000, 2020]) {
+      canvas.scrollTo(place)
+      canvas.beginFrame()
+    }
+    return canvas.scroll.band
+  }
+
+  it('is drawn alone only when every frame of the scroll redraws the canvas', () => {
+    expect(bandAfterScroll({ place: true, camera: false })).toEqual(expect.objectContaining({ left: 0, right: WINDOW.width }))
+    expect(bandAfterScroll({ place: false, camera: true })).not.toBeNull()
+    expect(bandAfterScroll({ place: false, camera: false })).toBeNull()
+  })
+
+  it('is the whole canvas on a pinch-zoomed page', () => {
+    expect(bandAfterScroll({ place: true, camera: false }, 2)).toBeNull()
   })
 })

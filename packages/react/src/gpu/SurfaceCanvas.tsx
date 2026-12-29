@@ -253,6 +253,8 @@ export function SurfaceCanvas({
     const releaseScheduler = internal?.setScheduler(schedule, () => scheduled, drawBeforePaint)
     internal?.setManualStepper((dtMs) => (frameloopRef.current === 'manual' ? renderFrame(dtMs) : false))
     cancelPendingRef.current = () => {
+      // The pending frame draws what the last one left out.
+      if (scroll.shows.partial) return
       cancelFrame()
       scheduled = false
     }

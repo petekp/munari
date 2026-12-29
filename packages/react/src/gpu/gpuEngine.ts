@@ -82,6 +82,16 @@ function setCanvasCssSize(canvasEl: HTMLCanvasElement, width: number, height: nu
 }
 
 /**
+ * Whether a frame of a scroll may draw only a band. The band costs a frame after it, so it is only for a
+ * canvas that every frame of the scroll redraws. A pinch zoom shows a part of the page that the band's
+ * window box does not follow.
+ */
+function canDrawBand({ place, camera }: FrameShows): boolean {
+  const isPinchZoomed = (window.visualViewport?.scale ?? 1) !== 1
+  return (place || camera) && !isPinchZoomed
+}
+
+/**
  * Reads where the canvas stands, for a draw (`applyStyle`) or between draws. Between draws it says
  * whether the canvas needs one: `scrolled` is the scroll event's target, and is absent for a move no scroll reported.
  * `contentMoved` says that a card's page box moved against the canvas.
@@ -147,7 +157,7 @@ export function syncScrollViewport(params: {
   if (applyStyle) {
     scroll.missed = false
     const draw = { at: performance.now(), left: wrapperRect.left, top: wrapperRect.top }
-    scroll.band = win.active ? scrollBand(scroll.lastDraw, draw, viewport) : null
+    scroll.band = win.active && canDrawBand(scroll.shows) ? scrollBand(scroll.lastDraw, draw, viewport) : null
     scroll.lastDraw = draw
   }
   if (applyStyle || next.changed) return next.changed
