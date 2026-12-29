@@ -4,8 +4,8 @@
 // The law: a unit releases only from a capture frame whose anchor for it sits
 // where the page shows the unit now, in reading order, and only as many grains
 // per frame as the cap allows. Its ink is its anchor box, padded for glyph
-// overhang but never past the midpoint to a neighbour on the same line, and
-// clipped to the frame. A release takes the next contiguous run of grain
+// overhang but never past the midpoint to a neighbour on the same line, as
+// tall as its own glyphs (plumeInk.ts), and clipped to the frame. A release takes the next contiguous run of grain
 // slots and of atlas shelves; a run that would cross the end of its ring
 // starts again at zero. A run any flight still in the air overlaps is not
 // free: the unit waits, shown, until that smoke has gone, so no smoke ends
@@ -167,27 +167,57 @@ function sameLine(left: Rect, right: Rect): boolean {
   return shared >= Math.min(left.height, right.height) / 2
 }
 
+/** A unit's ink, in CSS px down from its anchor's top. */
+export interface InkSpan {
+  readonly top: number
+  readonly bottom: number
+}
+
+/** A unit's anchor, with the ink its glyphs were measured to have. */
+export interface InkBox extends Rect {
+  readonly ink?: InkSpan
+}
+
+/**
+ * How far down its box a unit's ink runs. Kerning hangs one letter's ink over
+ * its neighbour's box, as an "r" over a full stop, and the neighbour copies
+ * that part, so it takes the ink of both neighbours' heights.
+ */
+function inkSpan(anchor: InkBox, sameLineNeighbours: readonly InkBox[], pad: number): InkSpan {
+  const spans = [anchor, ...sameLineNeighbours].map((box) => box.ink)
+  let top = Infinity
+  let bottom = -Infinity
+  for (const span of spans) {
+    if (!span) return { top: -pad, bottom: anchor.height + pad }
+    top = Math.min(top, span.top)
+    bottom = Math.max(bottom, span.bottom)
+  }
+  return { top, bottom }
+}
+
 /**
  * The ink a unit takes: its anchor padded by `pad` CSS px for glyph
  * overhang, but across no more than half the gap to the previous or next
- * unit on its line, so a texel of ink belongs to the nearer unit. Clipped to
- * the frame; null when nothing of the unit is inside it, as for a unit
+ * unit on its line, so a texel of ink belongs to the nearer unit. Measured
+ * ink replaces the height, because lines overlap. Clipped to the frame; null when nothing of the unit is inside it, as for a unit
  * scrolled out of the field.
  */
 export function inkRect(
-  anchor: Rect,
-  previous: Rect | undefined,
-  next: Rect | undefined,
+  anchor: InkBox,
+  previous: InkBox | undefined,
+  next: InkBox | undefined,
   frame: { readonly width: number; readonly height: number },
   pad: number,
 ): Rect | null {
   const reach = (gap: number) => Math.min(pad, Math.max(0, gap / 2))
+  const neighbours = [previous, next].filter((box): box is InkBox => box !== undefined && sameLine(box, anchor))
+  const ink = inkSpan(anchor, neighbours, pad)
   const left = previous && sameLine(previous, anchor) ? reach(anchor.x - (previous.x + previous.width)) : pad
   const right = next && sameLine(next, anchor) ? reach(next.x - (anchor.x + anchor.width)) : pad
   const x0 = Math.max(0, anchor.x - left)
   const x1 = Math.min(frame.width, anchor.x + anchor.width + right)
-  const y0 = Math.max(0, anchor.y - pad)
-  const y1 = Math.min(frame.height, anchor.y + anchor.height + pad)
+  const y0 = Math.max(0, anchor.y + ink.top)
+  const y1 = Math.min(frame.height, anchor.y + ink.bottom)
   if (x1 - x0 <= 0 || y1 - y0 <= 0) return null
   return { x: x0, y: y0, width: x1 - x0, height: y1 - y0 }
 }
