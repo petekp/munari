@@ -26,7 +26,8 @@
 //   presentation change to "scene";
 // - screenshots the region at rest, and counts device pixels that differ from
 //   the page by more than 2 levels, inside the box and outside it;
-// - redraws once per animation frame and reads the renderer's GPU pass time;
+// - redraws once per animation frame and reads the summed render-pass GPU time
+//   through `passTimer.mjs`;
 // - lifts the plane's middle by GP_BEND CSS px, small enough that the
 //   geometry moves no visible amount, screenshots it, and counts the pixels
 //   that changed from rest: the step at bend start;
@@ -51,7 +52,8 @@
 // differences include that capture and upload; the fade arm's differences
 // from the ink arm include its two more captures and their texture reads; the
 // vignette shades the box, so the custom arms check the picture outside it; GPU time
-// is the renderer's render passes only, without CPU work.
+// sums each render pass via `passTimer.mjs`, leaving out CPU and inter-pass work and
+// counting overlapping tiled passes twice (not comparable to older single-span readings).
 //
 //   STRICT_CAPABILITY=1 npm run probe:gpu-pad
 //   GP_PAIRS=4 GP_DPR=2 GP_BEND=0.01 GP_SHAPE=24 GP_LIFT=60 GP_OUT=<file.json> GP_OUT_DIR=<dir>
@@ -61,6 +63,7 @@ import { execFileSync } from 'node:child_process'
 import { mkdirSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import { median } from '../meanInterval.mjs'
+import { installPassTimer } from '../passTimer.mjs'
 import { BOX, openPadPage, PAD_PAGE, REGION } from './padPage.mjs'
 
 const PAIRS = Number(process.env.GP_PAIRS ?? '4')
@@ -117,16 +120,47 @@ function differing(page, before, after, { margin = 0 } = {}) {
   }, before, after, BOX, TOLERANCE, margin)
 }
 
-/** Median GPU ms of the renderer's passes over REDRAWS redraws. */
+/** Summed render-pass GPU ms via passTimer.mjs over REDRAWS redraws. */
 function redrawCost(page) {
-  return page.evaluate((redraws, warm) => new Promise((resolve) => {
-    const { renderer, redraw } = window.gpuPad
+  return page.evaluate((redraws, warm) => new Promise((resolve, reject) => {
+    const { redraw } = window.gpuPad
+    const pt = window.passTimer
     const samples = []
     let count = 0
+    let untimedBefore = 0
+    const collect = (ms) => {
+      if (ms !== null && Number.isFinite(ms) && ms > 0) samples.push(ms)
+    }
+    const finish = () => {
+      if (pt) {
+        pt.onSample = null
+        pt.paused = true
+      }
+      const drainEnd = performance.now() + 1000
+      const drain = () => {
+        if (pt && pt.pending > 0) {
+          if (performance.now() >= drainEnd) {
+            pt.paused = false
+            reject(new Error(`passTimer stayed pending with ${pt.pending} submission(s)`))
+            return
+          }
+          requestAnimationFrame(drain)
+          return
+        }
+        const untimed = pt ? pt.untimed - untimedBefore : 0
+        if (pt) pt.paused = false
+        resolve({ samples, untimed })
+      }
+      drain()
+    }
     const tick = () => {
-      const ms = renderer.lastGpuPassMs?.() ?? null
-      if (count > warm && ms !== null && Number.isFinite(ms) && ms > 0) samples.push(ms)
-      if (++count > redraws) return resolve(samples)
+      count += 1
+      if (count === warm && pt) {
+        pt.paused = false
+        untimedBefore = pt.untimed
+        pt.onSample = collect
+      }
+      if (count > redraws) return finish()
       redraw()
       requestAnimationFrame(tick)
     }
@@ -153,6 +187,7 @@ async function block(arm, keepImages) {
   page.on('pageerror', (err) => errors.push(`pageerror: ${err.message}`))
   page.on('console', (msg) => { if (msg.type() === 'error') errors.push(`console.error: ${msg.text()}`) })
   try {
+    await page.evaluateOnNewDocument(installPassTimer)
     await page.goto(`${origin}${PAD_PAGE}?ink=${ARMS[arm]}`, { waitUntil: 'load' })
     await page.waitForFunction(() => window.gpuPad?.renderer !== null, { timeout: 30_000 })
     const capability = await page.evaluate(() => 'drawElementImage' in CanvasRenderingContext2D.prototype)
@@ -166,13 +201,13 @@ async function block(arm, keepImages) {
     await sleep(SETTLE_MS)
     const rest = await shot()
     const atRest = await differing(page, onPage, rest)
-    const gpuMs = await redrawCost(page)
+    const gpu = await redrawCost(page)
     await setBend(page, BEND)
     const bent = await shot()
     const bendStep = await differing(page, rest, bent)
     const bentAgainstPage = await differing(page, onPage, bent)
     await setBend(page, SHAPE)
-    const gpuMsBent = await redrawCost(page)
+    const gpuBent = await redrawCost(page)
     await setBend(page, SHAPE, LIFT)
     const lifted = await shot()
     await setBend(page, 0)
@@ -183,9 +218,11 @@ async function block(arm, keepImages) {
       mkdirSync(OUT_DIR, { recursive: true })
       for (const [name, png] of Object.entries({ page: onPage, rest, bent, lifted })) writeFileSync(path.join(OUT_DIR, `${arm}-${name}.png`), Buffer.from(png, 'base64'))
     }
-    assert.ok(gpuMs.length >= 30 && gpuMsBent.length >= 30, `only ${gpuMs.length} and ${gpuMsBent.length} GPU samples`)
+    assert.equal(gpu.untimed, 0, `${arm}: ${gpu.untimed} render pass(es) went untimed`)
+    assert.equal(gpuBent.untimed, 0, `${arm} bent: ${gpuBent.untimed} render pass(es) went untimed`)
+    assert.ok(gpu.samples.length >= 30 && gpuBent.samples.length >= 30, `only ${gpu.samples.length} and ${gpuBent.samples.length} GPU samples`)
     assert.deepEqual(errors, [], `page errors: ${errors.join('; ')}`)
-    return { arm, capability, firstFrameMs, store, shadowCapture, atRest, bendStep, bentAgainstPage, flatAgain, lifted, gpuMs: median(gpuMs), gpuMsBent: median(gpuMsBent), gpuSamples: gpuMs.length }
+    return { arm, capability, firstFrameMs, store, shadowCapture, atRest, bendStep, bentAgainstPage, flatAgain, lifted, gpuMs: median(gpu.samples), gpuMsBent: median(gpuBent.samples), gpuSamples: gpu.samples.length }
   } finally {
     await page.close()
   }

@@ -14,7 +14,9 @@
 // later task without a new import fails (reported).
 // Run with `STRICT_CAPABILITY=1 node instruments/gpu-video-import-cadence/run.mjs`.
 // CARDS and PAIRED_ROUNDS size a run. Limits: one clip, no VideoFrame source and
-// headless Chrome at 60 Hz. GPU time leaves out decoding and compositing.
+// headless Chrome at 60 Hz. GPU time sums render passes via `passTimer.mjs`,
+// leaving out decoding, compositing and inter-pass work and counting
+// overlapping tiled passes twice (not comparable to older single-span readings).
 
 import assert from 'node:assert/strict'
 import { existsSync } from 'node:fs'
@@ -25,6 +27,7 @@ import { launchChrome, requireChrome } from '../findChrome.mjs'
 import { sourcePatchPlugin } from '../sourcePatches.mjs'
 import { sourcePatches } from './sourcePatches.mjs'
 import { watchPageErrors } from '../pageErrors.mjs'
+import { installPassTimer } from '../passTimer.mjs'
 import { bootstrapMedian } from '../bootstrapMedian.mjs'
 import { median } from '../meanInterval.mjs'
 
@@ -97,6 +100,7 @@ async function openFixture(browser, { slot, taps = 1, faults = [], cards = CARDS
   const { server, baseUrl } = await startServer(faults)
   const page = await browser.newPage()
   const errors = watchPageErrors(page)
+  await page.evaluateOnNewDocument(installPassTimer)
   const columns = Math.min(3, cards)
   const width = Math.max(800, GAP + columns * (cardW + GAP))
   const height = Math.max(460, GAP + Math.ceil(cards / columns) * (cardH + GAP))
@@ -119,6 +123,8 @@ async function measureCadence(browser, variant) {
     const before = await page.screenshot({ encoding: 'base64' })
     await page.evaluate(() => window.__importCadence.reset())
     await sleep(MEASURE_MS)
+    await page.evaluate(() => window.__importCadence.stopGpuTiming())
+    await page.waitForFunction(() => !window.passTimer || window.passTimer.pending === 0, { timeout: 2000 })
     const playing = await page.evaluate(() => window.__importCadence.summarize())
     const after = await page.screenshot({ encoding: 'base64' })
 
@@ -126,6 +132,8 @@ async function measureCadence(browser, variant) {
     await sleep(200)
     await page.evaluate(() => window.__importCadence.reset())
     await sleep(PAUSED_MS)
+    await page.evaluate(() => window.__importCadence.stopGpuTiming())
+    await page.waitForFunction(() => !window.passTimer || window.passTimer.pending === 0, { timeout: 2000 })
     const paused = await page.evaluate(() => window.__importCadence.summarize())
     const validationErrors = await page.evaluate(() => window.__importCadence.validationErrors())
     await page.close()
@@ -298,6 +306,8 @@ try {
       assert.ok(run.playing.renders >= 60, `${run.variant.name}: expected at least 60 renders in ${MEASURE_MS} ms, got ${run.playing.renders}`)
       assert.ok(run.pixelsChanged, `${run.variant.name}: expected the cards to show new video frames while playing`)
       assert.ok(run.playing.gpuPassMs.samples > 0, `${run.variant.name}: expected GPU pass timings`)
+      assert.equal(run.playing.gpuPassMs.untimed, 0, `${run.variant.name} playing: ${run.playing.gpuPassMs.untimed} render pass(es) went untimed`)
+      assert.equal(run.paused.gpuPassMs.untimed, 0, `${run.variant.name} paused: ${run.paused.gpuPassMs.untimed} render pass(es) went untimed`)
     }
     for (const run of [copy, copyK5]) {
       assert.equal(run.playing.importCalls, 0, `${run.variant.name}: a copy slot imported an external texture`)

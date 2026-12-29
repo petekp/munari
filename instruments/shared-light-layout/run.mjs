@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { mkdirSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import { launchChrome, requireChrome } from '../findChrome.mjs'
+import { installPassTimer } from '../passTimer.mjs'
 import { WEBGPU_CHROME_ARGS } from '../webgpuChrome.mjs'
 import { summarize } from './report.mjs'
 
@@ -22,6 +23,7 @@ const browser = await launchChrome({
 })
 try {
   const page = await browser.newPage()
+  await page.evaluateOnNewDocument(installPassTimer)
   const errors = []
   page.on('pageerror', (e) => {
     errors.push(e.message)

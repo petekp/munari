@@ -450,7 +450,6 @@ export interface GpuRenderer {
   readonly validationErrors: readonly string[]
   getOrCreatePipelines(key: string, build: () => Promise<CachedPipelines>): Promise<CachedPipelines>
   prepareBackdropBlur(): Promise<void>
-  lastGpuPassMs?(): number | null
   /** Frames submitted whose GPU work has not finished. */
   framesInFlight(): number
   /**

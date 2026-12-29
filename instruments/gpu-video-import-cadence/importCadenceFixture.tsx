@@ -147,10 +147,22 @@ function watchPresentedFrames(video: HTMLVideoElement) {
   video.requestVideoFrameCallback(onFrame)
 }
 
+interface PassTimer {
+  paused: boolean
+  pending: number
+  untimed: number
+  onSample: ((ms: number | null) => void) | null
+}
+
+let untimedStart = 0
+
+function getPassTimer(): PassTimer | null {
+  // SAFETY: instruments/gpu-video-import-cadence/run.mjs installs window.passTimer before navigation.
+  return (window as { passTimer?: PassTimer }).passTimer ?? null
+}
+
 function countAnimationFrames() {
   counts.animationFrames += 1
-  const ms = renderer?.lastGpuPassMs?.()
-  if (ms !== null && ms !== undefined && Number.isFinite(ms)) counts.gpuPassMs.push(ms)
   requestAnimationFrame(countAnimationFrames)
 }
 
@@ -273,7 +285,15 @@ function summarize() {
       p50: round(percentile(cpu, 0.5)),
       p95: round(percentile(cpu, 0.95)),
     },
-    gpuPassMs: { samples: gpu.length, p50: round(percentile(gpu, 0.5)), p95: round(percentile(gpu, 0.95)) },
+    gpuPassMs: {
+      samples: gpu.length,
+      untimed: (() => {
+        const pt = getPassTimer()
+        return pt ? pt.untimed - untimedStart : 0
+      })(),
+      p50: round(percentile(gpu, 0.5)),
+      p95: round(percentile(gpu, 0.95)),
+    },
     importCpuMs: {
       repeatFrame: { samples: repeatImport.length, p50: round(percentile(repeatImport, 0.5)), p95: round(percentile(repeatImport, 0.95)) },
       newFrame: { samples: newImport.length, p50: round(percentile(newImport, 0.5)), p95: round(percentile(newImport, 0.95)) },
@@ -370,6 +390,21 @@ Object.assign(window, {
       counts.videoFramesPresented = 0
       counts.animationFrames = 0
       counts.shadowMaskDraws = 0
+      const pt = getPassTimer()
+      if (pt) {
+        pt.paused = false
+        untimedStart = pt.untimed
+        pt.onSample = (ms) => {
+          if (ms !== null && Number.isFinite(ms)) counts.gpuPassMs.push(ms)
+        }
+      }
+    },
+    stopGpuTiming() {
+      const pt = getPassTimer()
+      if (pt) {
+        pt.onSample = null
+        pt.paused = true
+      }
     },
     summarize,
     pauseAll: () => videos.forEach((v) => v.pause()),

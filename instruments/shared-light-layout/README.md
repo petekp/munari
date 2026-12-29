@@ -27,5 +27,5 @@ Three checks run their own control each time, and fail if they miss it: a card w
 ## Limits
 
 - Scrolling pixels are checked only where the scroll stops to take a sample.
-- GPU times leave out CPU work, uploads and presentation.
+- GPU times come from `passTimer.mjs`, which sums each render pass (leaving out CPU, inter-pass work, uploads and presentation, and counting overlapping tiled passes twice; not comparable to older single-span readings).
 - Nothing here measures when a phone's display shows a frame.

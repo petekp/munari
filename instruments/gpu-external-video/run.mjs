@@ -2,6 +2,9 @@
 // video bindings (`importExternalTexture`). Verifies live playback with 0 explicit
 // video copies, orientation/crop/color parity vs `copyExternalImageToTexture`,
 // source changes & fallbacks, binding-kind coexistence, and reflection pass reuse.
+// GPU pass timing comes from `passTimer.mjs`, which sums each render pass,
+// leaving out inter-pass work and counting overlapping tiled passes twice (so
+// numbers are not comparable to older single-span readings).
 // Run it with `STRICT_CAPABILITY=1 node instruments/gpu-external-video/run.mjs`.
 
 import assert from 'node:assert/strict'
@@ -9,6 +12,7 @@ import { existsSync } from 'node:fs'
 import path from 'node:path'
 import { openLab } from '../labGate.mjs'
 import { watchPageErrors } from '../pageErrors.mjs'
+import { installPassTimer } from '../passTimer.mjs'
 import { decodePng, pixelAt } from '../quality/png.mjs'
 
 const here = import.meta.dirname
@@ -90,6 +94,7 @@ const filmParam = encodeURIComponent(`/@fs/${filmFsPath}`)
 try {
   const page = await browser.newPage()
   const errors = watchPageErrors(page)
+  await page.evaluateOnNewDocument(installPassTimer)
   await page.setViewport({ width: 800, height: 460, deviceScaleFactor: DPR })
   await page.goto(`${baseUrl}/__ext-video-probe__.html?film=${filmParam}`, { waitUntil: 'load' })
   await page.waitForFunction(() => Boolean(window.__extVideoProbe?.getStats().ready), { timeout: 15_000 })
@@ -105,6 +110,7 @@ try {
     return await window.__extVideoProbe.playA()
   })
   const gpuPassTiming = await page.evaluate(() => window.__extVideoProbe.sampleGpuPassMs(350))
+  assert.equal(gpuPassTiming.untimed, 0, `${gpuPassTiming.untimed} render pass(es) went untimed`)
   const playShot1 = await sampleBoxGrid(page, EXT_BOX)
   await sleep(450)
   const playShot2 = await sampleBoxGrid(page, EXT_BOX)

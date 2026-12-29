@@ -8,6 +8,7 @@ import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { build, preview } from 'vite'
 import { launchChrome, requireChrome } from '../../findChrome.mjs'
+import { installPassTimer } from '../../passTimer.mjs'
 import { WEBGPU_CHROME_ARGS } from '../../webgpuChrome.mjs'
 
 /** Builds both pages against the package in `dist` and returns their address. */
@@ -58,6 +59,7 @@ export async function visit(browser, url, params, run) {
     if (msg.type() === 'error') errors.push(msg.text())
   })
   try {
+    await page.evaluateOnNewDocument(installPassTimer)
     await page.setViewport({ width: 640, height: 480, deviceScaleFactor: Number(params.scale ?? 1) })
     await page.goto(url + (params.page === 'three' ? 'three.html' : '') + '?' + new URLSearchParams(params))
     await page.waitForFunction(() => window.foldCheck?.ready())

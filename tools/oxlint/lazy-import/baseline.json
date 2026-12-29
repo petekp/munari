@@ -16,8 +16,8 @@
     "reason": "the plane directions, which the lazyModule of the finish or material that reads them downloads again"
   },
   "packages/react/src/gpu/webgpu.ts": {
-    "count": 2,
-    "reason": "the blur, whose code a glass material's lazyModule has already downloaded, and the GPU timer, which only a measurement reads"
+    "count": 1,
+    "reason": "the blur, whose code a glass material's lazyModule has already downloaded"
   },
   "packages/react/src/primitives/surface/SurfaceCanvas.tsx": {
     "count": 2,

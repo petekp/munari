@@ -5,6 +5,18 @@ import type { VideoCropUniforms } from './externalVideoManifests'
 import { runScheduledReflectionPass, syncCopyReferenceTexture, waitForVideoReady } from './externalVideoPasses'
 import { counters, filmUrl, probeState } from './externalVideoState'
 
+interface PassTimer {
+  paused: boolean
+  pending: number
+  untimed: number
+  onSample: ((ms: number | null) => void) | null
+}
+
+function getPassTimer(): PassTimer | null {
+  // SAFETY: instruments/gpu-external-video/run.mjs installs window.passTimer before navigation.
+  return (window as { passTimer?: PassTimer }).passTimer ?? null
+}
+
 export function installProbeHook(
   vA: HTMLVideoElement,
   vB: HTMLVideoElement,
@@ -42,17 +54,37 @@ export function installProbeHook(
       },
       async sampleGpuPassMs(durationMs = 350) {
         const samples: number[] = []
+        const pt = getPassTimer()
+        const untimedBefore = pt?.untimed ?? 0
+        if (pt) {
+          pt.paused = false
+          pt.onSample = (ms) => {
+            if (ms !== null && Number.isFinite(ms)) samples.push(ms)
+          }
+        }
         const start = performance.now()
         while (performance.now() - start < durationMs) {
           await new Promise((r) => requestAnimationFrame(r))
-          const ms = probeState.renderer?.lastGpuPassMs?.()
-          if (ms !== null && ms !== undefined && Number.isFinite(ms)) samples.push(ms)
         }
-        if (samples.length === 0) return { count: 0, medianMs: null }
+        let untimed = 0
+        if (pt) {
+          pt.onSample = null
+          pt.paused = true
+          const drainEnd = performance.now() + 500
+          while (pt.pending > 0 && performance.now() < drainEnd) {
+            await new Promise((r) => requestAnimationFrame(r))
+          }
+          if (pt.pending > 0) throw new Error(`passTimer stayed pending with ${pt.pending} submission(s)`)
+          untimed = pt.untimed - untimedBefore
+          pt.paused = false
+        }
+        if (samples.length === 0) return { count: 0, medianMs: null, untimed }
         samples.sort((a, b) => a - b)
+        const mid = samples[Math.floor(samples.length / 2)]
         return {
           count: samples.length,
-          medianMs: Number(samples[Math.floor(samples.length / 2)]!.toFixed(3)),
+          medianMs: mid === undefined ? null : Number(mid.toFixed(3)),
+          untimed,
         }
       },
       async measureLoopAndSeek() {

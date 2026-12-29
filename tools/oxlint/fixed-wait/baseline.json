@@ -106,7 +106,7 @@
   "instruments/gpu-mobile-touch/graphics/comparisonArm.tsx": 2,
   "instruments/gpu-mobile-touch/run.mjs": 4,
   "instruments/gpu-pad/measureFixture.ts": 1,
-  "instruments/gpu-pad/run.mjs": 7,
+  "instruments/gpu-pad/run.mjs": 5,
   "instruments/gpu-pad/transitions.mjs": 5,
   "instruments/gpu-runtime/canvasMoveCheck.mjs": 12,
   "instruments/gpu-runtime/captureFidelityCheck.mjs": 2,

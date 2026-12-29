@@ -12,7 +12,6 @@
 
 import { admitDraws, bindOnce, cutToBand, depthSlices, drawBindings, encodeDrawItem, encodePrePasses, orderDraws, setDepthSlice, showsTurnableCard, type BindDraw, type DrawList, type DrawReceipt } from './webgpuDraws'
 import type { BackdropBlurEngine } from './backdropBlur'
-import type { GpuTimestampTimer } from './gpuTiming'
 import { lazyModule } from '@munari/core'
 import { isFallbackGpuAdapter } from '../primitives/surface/surfaceSupport'
 import type { FramePasses, FrameRequest, SolidFrames } from './solidFrames'
@@ -87,15 +86,6 @@ function popDevScope(device: GPUDevice, pushError: (msg: string) => void): void 
   })
 }
 
-const NOOP_GPU_TIMER: GpuTimestampTimer = {
-  pass1Writes: () => undefined,
-  pass2Writes: () => undefined,
-  resolve() {},
-  readAfterSubmit() {},
-  lastMs: () => null,
-  dispose() {},
-}
-
 export async function createGpuRenderer(
   canvas: HTMLCanvasElement,
   onDeviceLost?: (reason: string) => void,
@@ -107,9 +97,7 @@ export async function createGpuRenderer(
   const adapter = existingAdapter ?? (await navigator.gpu.requestAdapter())
   if (!adapter) throw new Error('No WebGPU adapter available')
   const maxTextureDimension2D = adapter.limits.maxTextureDimension2D
-  const hasTimestampQuery = adapter.features.has('timestamp-query')
   const device = await adapter.requestDevice({
-    requiredFeatures: hasTimestampQuery ? ['timestamp-query'] : [],
     requiredLimits: { maxTextureDimension2D },
   })
   const validationErrors: string[] = []
@@ -126,13 +114,6 @@ export async function createGpuRenderer(
   const isFallbackAdapter = isFallbackGpuAdapter(adapter)
 
   let intentionallyDisposed = false
-  let gpuTimer = NOOP_GPU_TIMER
-  // Only a measurement reads the timer, so no draw waits for it, and a failed load leaves the pass time null.
-  if (hasTimestampQuery) {
-    void import('./gpuTiming').then(({ createGpuTimestampTimer }) => {
-      if (!intentionallyDisposed) gpuTimer = createGpuTimestampTimer(device)
-    }, () => {})
-  }
   void device.lost.then((lostInfo) => {
     if (!intentionallyDisposed) onDeviceLost?.(lostInfo.message || lostInfo.reason || 'device lost')
   })
@@ -333,7 +314,6 @@ export async function createGpuRenderer(
       return cached
     },
     prepareBackdropBlur,
-    lastGpuPassMs: () => gpuTimer.lastMs(),
     framesInFlight: () => framesInFlight,
     onFrameComplete(fn) {
       frameCompleteListeners.add(fn)
@@ -410,7 +390,7 @@ export async function createGpuRenderer(
       }
       const { isSolid, bind, base, backdrop } = solidFrames?.passes(request) ?? flatPasses(request)
       items.forEach(writeFrameUniforms(frameRing, frameCtx, isSolid))
-      const pass = encoder.beginRenderPass({ ...base, timestampWrites: gpuTimer.pass1Writes(!backdrop) })
+      const pass = encoder.beginRenderPass(base)
       cutToBand(pass, colorTex, frameCtx)
 
       const slices = depthSlices(items, request.drawn, bind)
@@ -442,19 +422,17 @@ export async function createGpuRenderer(
           backdropIndices,
           frameCtx.tail[1] || 1,
         )
-        const pass2 = encoder.beginRenderPass({ ...backdrop.attachments, timestampWrites: gpuTimer.pass2Writes() })
+        const pass2 = encoder.beginRenderPass(backdrop.attachments)
         cutToBand(pass2, colorTex, frameCtx)
         backdrop.drawScene?.(pass2)
         encodeDraws(pass2, backdropIndices, backdropBg)
         pass2.end()
       }
 
-      gpuTimer.resolve(encoder)
       device.queue.submit([encoder.finish()])
       onSubmitted()
       framesInFlight += 1
       void device.queue.onSubmittedWorkDone().then(frameComplete, frameComplete)
-      gpuTimer.readAfterSubmit()
       popDevScope(device, pushValidationError)
 
       for (const r of receipts) {
@@ -476,7 +454,6 @@ export async function createGpuRenderer(
       frameCompleteListeners.clear()
       pipelineCache.clear()
       while (disposeHooks.length > 0) disposeHooks.pop()?.()
-      gpuTimer.dispose()
       frameRing.dispose()
       depthTex?.destroy()
       depthTex = null
