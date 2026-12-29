@@ -1,9 +1,6 @@
 /* Lit page — one wash over the whole page, near-black UI on top of it.
- * The Light and Postcard demos share this theme; the lamp capture receives
- * the same theme root. Captured roots size themselves; only their outer
- * holders are transformed. Depth comes from the light (LightLamp.tsx) where
- * WebGL runs, and from the static depth kit (components/lit.css) where it
- * does not. */
+ * The lamp capture receives the same theme root. Captured roots size
+ * themselves; only their outer holders are transformed. */
 .light-theme {
   --ink: #121416;
   --display: 'Bodoni Moda', Didot, 'Times New Roman', serif;

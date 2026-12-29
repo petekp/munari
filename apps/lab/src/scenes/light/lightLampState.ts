@@ -13,8 +13,7 @@ import * as THREE from 'three'
 import type { DirectRenderPipeline, WebGPURenderer } from 'three/webgpu'
 import type { DrawPipelineWait, RendererFrames } from '@petepetrash/munari/advanced'
 import { createLightShadowMaterial, type LightShadowMaterial } from './lightShadowMaterial'
-import type { InkMask, Mask } from './lightRelief'
-import type { createPaperLighting } from './lightPaperLighting'
+import type { InkMask } from './lightInkMask'
 import type { LightBulb } from './lightBulb'
 import type { LampBackdrop } from './lightLampBackdrop'
 
@@ -23,9 +22,6 @@ interface ShadowPass {
   camera: THREE.OrthographicCamera
   mesh: THREE.Mesh<THREE.PlaneGeometry, LightShadowMaterial>
   ink: { mask: InkMask; texture: THREE.DataTexture; scale: number } | null
-  relief: { mask: Mask; texture: THREE.DataTexture } | null
-  paper: ReturnType<typeof createPaperLighting>
-  layoutCurrent: () => boolean
 }
 
 interface BulbPass {
@@ -64,7 +60,7 @@ export function createLightState(): LightState {
   return {
     width: 0,
     height: 0,
-    shadow: { scene: shadowScene, camera: new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1), mesh, ink: null, relief: null, paper: null, layoutCurrent: () => false },
+    shadow: { scene: shadowScene, camera: new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1), mesh, ink: null },
     bulb: { renderer: null, pipeline: null, frames: null, wait: null, drew: false, scene: new THREE.Scene(), camera: new THREE.PerspectiveCamera(), bulb: null, lastFrame: 0, backdrop: null, queued: false, updateViewport:null, failed: false },
     draw: () => {},
     start: () => {},

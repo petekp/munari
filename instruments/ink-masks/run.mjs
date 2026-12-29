@@ -1,5 +1,5 @@
 // Canvas-drawn ink mask against the native text it stands for: the Light headline's
-// distance-field source (lightRelief.ts).
+// distance-field source (lightInkMask.ts).
 // Canvas text takes its optical size and variation settings from the canvas element's computed
 // style, so a mask drawn on a detached canvas drew Bodoni Moda with heavier hairlines than the
 // page's own text: alpha sum 1.17x and edge energy 1.45x native (2026-12-01, Light headline).
@@ -21,7 +21,7 @@ await mkdir(output,{recursive:true})
 const cases=[
   {name:'light',url:'/?scene=light&framed',heading:'.light-masthead-title',ready:'[data-headline-ready], .light-masthead-title',
     build:async()=>{
-      const {buildInkMask}=await import('/src/scenes/light/lightRelief.ts')
+      const {buildInkMask}=await import('/src/scenes/light/lightInkMask.ts')
       const title=document.querySelector('.light-masthead-title')
       const mask=buildInkMask(document.documentElement,[...title.children])
       return mask&&{alpha:mask.alpha,width:mask.width,height:mask.height,rect:mask.rect}

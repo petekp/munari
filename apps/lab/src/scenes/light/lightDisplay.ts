@@ -1,21 +1,14 @@
-// Light display — soft page shadows and crisp paper edges in one multiplier.
-// The broad field stays at CSS-pixel density. Paper draws over it at native
-// density with multisample coverage, fixing the coarse overlay edge (#51).
+// Light display — the page's soft shadows, drawn at CSS-pixel density and
+// copied onto the canvas.
 //
-// The display redraws only when a value it reads has changed. Chrome over
-// Metal does not repeat the multisampled paper pass bit for bit (platform.md
-// #49): redrawn from identical values every frame, the canvas changed by one
-// level on 1 to 43 px for a single frame, 18 to 30 times in each postcard
-// load (2026-12-10). A page whose light stood still flickered, and the postcard
-// handoff gate failed on it.
+// The display redraws only when a value it reads has changed, so a light that
+// stands still costs no GPU time while its frame loop runs.
 import * as THREE from 'three'
 import {MeshBasicNodeMaterial,type DirectRenderPipeline,type Node,type TextureNode,type WebGPURenderer} from 'three/webgpu'
 import {positionGeometry,texture,vec4} from 'three/tsl'
 import {encodedOutput} from '@petepetrash/munari'
 import type {DrawPipelineWait} from '@petepetrash/munari/advanced'
 import type {LightShadowMaterial,LightShadowValues} from './lightShadowMaterial'
-import type {createPaperLighting} from './lightPaperLighting'
-import type {LightFlyer} from './lightFlyer'
 
 const scalar=(node:{readonly value:number},into:number[])=>{into.push(node.value)}
 const vector=(node:{readonly value:{toArray(array:number[],offset:number):number[]}},into:number[])=>{node.value.toArray(into,into.length)}
@@ -43,10 +36,7 @@ export function createLightDisplay(renderer:WebGPURenderer,pipeline:DirectRender
   const readers={
     resolution:()=>vector(v.resolution,current),light:()=>vector(v.light,current),lightHeight:()=>scalar(v.lightHeight,current),
     lightRadius:()=>scalar(v.lightRadius,current),inkRect:()=>vector(v.inkRect,current),ink:()=>sampled(v.ink,current),
-    inkReady:()=>scalar(v.inkReady,current),glyphScale:()=>scalar(v.glyphScale,current),reliefRect:()=>vector(v.reliefRect,current),
-    relief:()=>sampled(v.relief,current),reliefReady:()=>scalar(v.reliefReady,current),flyer:()=>v.flyer.forEach(corner=>vector(corner,current)),
-    flyerReady:()=>scalar(v.flyerReady,current),paperShadow:()=>sampled(v.paperShadow,current),paperShadowMatrix:()=>vector(v.paperShadowMatrix,current),
-    paperShadowRange:()=>vector(v.paperShadowRange,current),paperReady:()=>scalar(v.paperReady,current),frameOrigin:()=>vector(v.frameOrigin,current),
+    inkReady:()=>scalar(v.inkReady,current),glyphScale:()=>scalar(v.glyphScale,current),frameOrigin:()=>vector(v.frameOrigin,current),
     selection:()=>v.selection.forEach(rect=>current.push(rect.x,rect.y,rect.z,rect.w)),
     // The same Vector4s as `selection`.
     selectionNode:()=>{},
@@ -55,13 +45,13 @@ export function createLightDisplay(renderer:WebGPURenderer,pipeline:DirectRender
   const reads=Object.values(readers)
   return {
     /**
-     * One frame: updates the paper pass, then draws through `wait` if a value
-     * changed since the last completed draw. True when the canvas holds a
-     * completed frame of the current values.
+     * One frame: draws through `wait` if a value changed since the last
+     * completed draw. True when the canvas holds a completed frame of the
+     * current values.
      */
-    draw(wait:DrawPipelineWait,source:THREE.Scene,sourceCamera:THREE.Camera,paper:ReturnType<typeof createPaperLighting>,flyer:LightFlyer|null){
-      const stale=this.stale(paper?.update(flyer)??false)
-      const drew=!stale||wait.draw(()=>this.render(source,sourceCamera,paper))
+    draw(wait:DrawPipelineWait,source:THREE.Scene,sourceCamera:THREE.Camera){
+      const stale=this.stale()
+      const drew=!stale||wait.draw(()=>this.render(source,sourceCamera))
       if(stale&&drew){shown=current.slice();redrawn=true;version++}
       return drew
     },
@@ -82,20 +72,19 @@ export function createLightDisplay(renderer:WebGPURenderer,pipeline:DirectRender
       if(lacks)shown=[]
       return lacks
     },
-    /** Whether the canvas differs from what these values draw. `paperChanged`: the paper pass rebuilt its sheet or shadow map. */
-    stale(paperChanged:boolean){
+    /** Whether the canvas differs from what these values draw. */
+    stale(){
       current.length=0
       for(const read of reads)read()
       current.push(renderer.getPixelRatio())
-      return paperChanged||current.length!==shown.length||current.some((value,index)=>value!==shown[index])
+      return current.length!==shown.length||current.some((value,index)=>value!==shown[index])
     },
-    render(source:THREE.Scene,sourceCamera:THREE.Camera,paper:ReturnType<typeof createPaperLighting>){
+    render(source:THREE.Scene,sourceCamera:THREE.Camera){
       const size=v.resolution.value,target=renderer.getRenderTarget()
       page.setSize(Math.max(1,Math.ceil(size.x)),Math.max(1,Math.ceil(size.y)))
       try{
         renderer.setRenderTarget(page);renderer.render(source,sourceCamera)
         renderer.setRenderTarget(target);pipeline.render(scene,camera)
-        paper?.render()
       }finally{renderer.setRenderTarget(target)}
     },
     dispose(){page.dispose();material.dispose();geometry.dispose()},

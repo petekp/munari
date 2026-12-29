@@ -13,7 +13,6 @@ import { takeRendererFrames, waitForDrawPipelines, type BakedEnvironment } from 
 import { createLightBulb, type LightBulb } from './lightBulb'
 import { createLampBackdrop, type LampBackdrop } from './lightLampBackdrop'
 import { createLampViewportUpdater, watchLampViewport } from './lightLampViewport'
-import type { LightFlyerStore } from './lightFlyer'
 import type { createLightState } from './lightLampState'
 import type { RendererReplacement } from '../../lib/rendererReplacement'
 import { bakeRoomEnvironment } from '../../lib/roomEnvironment'
@@ -25,13 +24,12 @@ interface LightBulbCanvasOptions {
   effectsEnabled: boolean
   state: ReturnType<typeof createLightState>
   redraw: () => void
-  flyer: LightFlyerStore
   generation: RendererReplacement['generation']
   lost: RendererReplacement['lost']
   setBulbless: (bulbless: boolean) => void
 }
 
-export function useLightBulbCanvas({ bulbHost, pageRef, degraded, effectsEnabled, state, redraw, flyer, generation, lost, setBulbless }: LightBulbCanvasOptions): void {
+export function useLightBulbCanvas({ bulbHost, pageRef, degraded, effectsEnabled, state, redraw, generation, lost, setBulbless }: LightBulbCanvasOptions): void {
   useEffect(() => {
     const box = bulbHost.current
     const page = pageRef.current
@@ -93,7 +91,7 @@ export function useLightBulbCanvas({ bulbHost, pageRef, degraded, effectsEnabled
       if (cancelled) { room.dispose(); return }
       environment = room
       pass.scene.environment = environment.texture
-      backdrop = createLampBackdrop(renderer, page, redraw, flyer)
+      backdrop = createLampBackdrop(renderer, page, redraw)
       pass.backdrop = backdrop
       bulb = createLightBulb(backdrop, renderer.coordinateSystem)
       pass.scene.add(bulb.group)
@@ -149,5 +147,5 @@ export function useLightBulbCanvas({ bulbHost, pageRef, degraded, effectsEnabled
       renderer.onDeviceLost = report
       release()
     }
-  }, [state, degraded, pageRef, bulbHost, redraw, effectsEnabled, flyer, generation, lost, setBulbless])
+  }, [state, degraded, pageRef, bulbHost, redraw, effectsEnabled, generation, lost, setBulbless])
 }

@@ -46,12 +46,11 @@ describe('shadow geometry fields',()=>{
     expect(distances[0]).toBeCloseTo(.5-64/255)
     expect(distances[1]).toBeCloseTo(.5-192/255)
   })
-  it('packs independent fields and linearly interpolates through byte carries',()=>{
+  it('packs a field and linearly interpolates through byte carries',()=>{
     const values=new Float32Array([-20,-.1,0,.1,20])
-    const bytes=packShadowDistances(values,new Float32Array([7,8,9,10,11]))
+    const bytes=packShadowDistances(values)
     values.forEach((value,i)=>{
       expect(Math.abs(unpack(bytes[i*4],bytes[i*4+1])-value)).toBeLessThan(.004)
-      expect(Math.abs(unpack(bytes[i*4+2],bytes[i*4+3])-(i+7))).toBeLessThan(.004)
     })
     const mid=unpack((bytes[4]+bytes[12])/2,(bytes[5]+bytes[13])/2)
     expect(Math.abs(mid)).toBeLessThan(.004)

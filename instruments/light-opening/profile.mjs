@@ -51,7 +51,7 @@ try {
     requireHeadroom()
     const useBaseline = variant === 'baseline'
     const outDir = path.join(output, variant)
-    await build({root, plugins: [observer(useBaseline)], worker: {plugins: () => [observer(useBaseline)]}, logLevel: 'warn', build: {outDir, emptyOutDir: true}})
+    await build({root, plugins: [observer(useBaseline)], logLevel: 'warn', build: {outDir, emptyOutDir: true}})
     const server = await preview({root, logLevel: 'warn', build: {outDir}, preview: {host: '127.0.0.1', port: 0}})
     servers.push(server)
   }
@@ -73,7 +73,6 @@ try {
     assert.deepEqual(errors, [])
     assert.ok(observed.enhanced, 'Profile must reach enhanced rendering')
     for(const name of ['entry-evaluated','fonts-ready','composition-ready','page-ready'])assert.ok(observed.events.some(event=>event.name===name&&Number.isFinite(event.time)),`Profile observation did not reach ${name}`)
-    for(const event of observed.events.filter(event=>event.name==='worker-received'))assert.ok(Number.isFinite(event.worker?.start)&&Number.isFinite(event.worker?.duration)&&event.worker.duration>=0,'A worker response must carry the worker timing observation')
     const result = {run, variant, hostLoad, document: observed}
     results.push(result)
     console.log(JSON.stringify({run, variant, events: observed.events.map(event => ({...event, time: event.time - observed.origin}))}))

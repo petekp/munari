@@ -1,9 +1,9 @@
-// Shadow distance fields — distance to the actual glyph and relief outlines.
+// Shadow distance fields — distance to the actual glyph outlines.
 // Two bytes retain subpixel distance without requiring float-texture support.
 // The shadow pass intersects these outlines as thin sheets at their elevations.
 // Generation happens only when the source layout changes.
 // Decision #50 records the silhouette failure and the pixel checks. This module
-// owns the distance transform; lightRelief reads layout and lightShadowMaterial traces it.
+// owns the distance transform; lightInkMask reads layout and lightShadowMaterial traces it.
 
 // A 512 CSS-pixel span gives 1/128 px precision in two bytes (decision #50).
 export const SHADOW_DISTANCE_RANGE = 256
@@ -87,17 +87,14 @@ export function shadowDistances(alpha: Uint8ClampedArray, width: number, height:
   return result
 }
 
-/** Pack two independent signed fields into RG and BA. Linear sampling stays linear. */
-export function packShadowDistances(first: Float32Array, second?: Float32Array) {
-  const bytes = new Uint8Array(first.length * 4)
+/** Pack a signed field into RG; BA stays 255. Linear sampling stays linear. */
+export function packShadowDistances(distances: Float32Array) {
+  const bytes = new Uint8Array(distances.length * 4).fill(255)
   const encode = (distance: number) => Math.round(Math.max(0, Math.min(1, 0.5 + distance / (2 * SHADOW_DISTANCE_RANGE))) * 65535)
-  for (let i = 0; i < first.length; i++) {
-    const a = encode(first[i]!)
-    const b = encode(second?.[i] ?? SHADOW_DISTANCE_RANGE)
-    bytes[i * 4] = a >> 8
-    bytes[i * 4 + 1] = a & 255
-    bytes[i * 4 + 2] = b >> 8
-    bytes[i * 4 + 3] = b & 255
+  for (let i = 0; i < distances.length; i++) {
+    const packed = encode(distances[i]!)
+    bytes[i * 4] = packed >> 8
+    bytes[i * 4 + 1] = packed & 255
   }
   return bytes
 }

@@ -94,7 +94,7 @@ Never reuse a number. Keep measured limits with their evidence.
 | <a id="47"></a>#47 | Retired: merged into [#43](decisions/surface.md#43) |
 | <a id="48"></a>[#48](decisions/capture.md#48) | Resize invalidation, lit sampling and release velocity |
 | <a id="49"></a>#49 | Retired: `AGENTS.md` and `docs/README.md` state its rule |
-| <a id="50"></a>[#50](decisions/lab.md#50) | One light shades native type and controls |
+| <a id="50"></a>[#50](decisions/lab.md#50) | One light shades native type |
 | <a id="51"></a>#51 | Retired: covered only the Postcard demo, which was removed |
 | <a id="52"></a>[#52](decisions/lab.md#52) | The lamp refracts the page through a hollow glass shell |
 | <a id="53"></a>#53 | Retired: merged into #51, which is retired |

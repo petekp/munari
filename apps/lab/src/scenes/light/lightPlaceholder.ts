@@ -14,11 +14,11 @@
 //
 // Sharing. three 0.186 hashes a texture uniform by its texture's uuid
 // (TextureNode.getUniformHash), and nodes with one hash share one binding,
-// which reads the first node built. The light's ink, relief and paper-shadow
-// slots all fell back to one placeholder, so relief sampled the never-filled
-// ink slot: Postcard read a transparent-black field, −256 px everywhere, and
-// drew an 800 × 680 px plateau around its Lift button instead of the button's
-// relief (m2, 2026-12-16). The fault is silent: values and uniforms are right,
+// which reads the first node built. Two of the light's mask slots once
+// fell back to one placeholder, so a filled mask sampled the never-filled
+// slot beside it: the shader read a transparent-black field, −256 px
+// everywhere, and drew an 800 × 680 px plateau around one button (m2,
+// 2026-12-16). The fault is silent: values and uniforms are right,
 // only the GPU binding is wrong.
 //
 // Ownership: the light shadow material and the lamp backdrop make every

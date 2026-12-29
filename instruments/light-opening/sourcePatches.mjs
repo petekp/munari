@@ -13,11 +13,11 @@ async function profileAwait(name,run){const start=performance.now();try{return a
 `
 
 const profileCalls = [
-  ['shadow-renderer', 'new WebGPURenderer({ canvas, antialias: true, alpha: false, depth: true })'],
+  ['shadow-renderer', 'new WebGPURenderer({ canvas, antialias: false, alpha: false, depth: false })'],
   ['headline-setup', 'createHeadlineTreatments(title.current,pass.mesh.material,redraw,page,headlineLost)'],
 ]
 const drawnCalls = [
-  ['shadow-first-draw', 'display.draw(wait, pass.scene, pass.camera, pass.paper, flyer.read())'],
+  ['shadow-first-draw', 'display.draw(wait, pass.scene, pass.camera)'],
   ['bulb-first-draw', 'bulbWait.draw(() => bulbPipeline.render(state.bulb.scene, state.bulb.camera))'],
 ]
 
@@ -43,16 +43,8 @@ export const sourcePatches = [
         marker: expression,
         replacement: `profileDrawn('${label}',()=>${expression})`,
       })),
-      initWait(['shadow-init', 'setDegraded(false)\n        pass.paper = createPaperLighting(']),
+      initWait(['shadow-init', 'setDegraded(false)']),
       { marker: inkCall, replacement: `profileWork('headline-mask',()=>${inkCall})` },
-      {
-        marker: '      worker.onmessage = (event: MessageEvent<ReliefReply>) => {',
-        replacement: "      worker.onmessage = (event: MessageEvent<ReliefReply>) => {\nprofileMark('worker-received',{worker:event.data.__profile});",
-      },
-      {
-        marker: '        worker.postMessage(request)',
-        replacement: "        profileMark('worker-request',{size:[plan.width,plan.height],boxes:plan.boxes.length});worker.postMessage(request)",
-      },
       { marker: "        reportReady('enhanced')", replacement: "        profileMark('composition-ready');reportReady('enhanced')" },
     ],
   },
@@ -77,17 +69,6 @@ export const sourcePatches = [
       {
         marker: '  const init=renderer.init()\n  void init.then(()=>{if(alive){',
         replacement: "  const profileInitStart=performance.now()\n  const init=renderer.init()\n  void init.then(()=>{profileMark('headline-init',{duration:performance.now()-profileInitStart});if(alive){",
-      },
-    ],
-  },
-  {
-    probe: 'light-opening',
-    file: 'apps/lab/src/scenes/light/lightReliefWorker.ts',
-    edits: [
-      { marker: '  const mask = paintRelief(plan, offscreenPainter)', replacement: '  const start=performance.now();const mask = paintRelief(plan, offscreenPainter)' },
-      {
-        marker: '  const reply: ReliefReply = { id, mask }',
-        replacement: '  const reply: ReliefReply = { id, mask, __profile:{start:performance.timeOrigin+start,duration:performance.now()-start} }',
       },
     ],
   },

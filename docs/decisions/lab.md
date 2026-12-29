@@ -10,9 +10,9 @@ A lifted Surface's DOM sits in a capture canvas outside its scene's ancestors. C
 
 <a id="50"></a>
 
-## #50 — One light shades native type and controls
+## #50 — One light shades native type
 
-The Light demo keeps the page's 2D look. Glyphs and raised controls cast shadows as thin surfaces at their own heights (`lightLaw.ts`). One visibility result stands for the one light, so overlapping casters never darken twice. Selecting text raises it and lengthens its shadow, and only the selected line's glyphs rise. Blocked light stays a subtle cool tint on the chartreuse wash.
+The Light demo keeps the page's 2D look. Glyphs cast shadows as thin surfaces at their own heights (`lightLaw.ts`). One visibility result stands for the one light, so overlapping casters never darken twice. Selecting text raises it and lengthens its shadow, and only the selected line's glyphs rise. Blocked light stays a subtle cool tint on the chartreuse wash.
 
 Shadow fields are signed distance fields over ±256 CSS px, rebuilt only when the layout changes. The lit area of a glyph sits 1.5 CSS px inside its ink, so no bright fringe shows. The light's idle drift, 12 by 3 CSS px, stays in the gap above the headline. A cheaper shadow field never justifies a blurrier content texture (#44).
 
@@ -46,7 +46,7 @@ The demo appears once fonts have settled and the shadow, headline and lamp have 
 
 If graphics are not ready after 4 s of visible time (`GRAPHICS_DEADLINE_MS`), the page shows native content for the visit and disposes the effects. The deadline pauses while the document is hidden. Software rendering cannot meet 4 s, so checks pass a longer one in `?lampDeadlineMs=`. The lab's own 4 s start before the scene's code loads, so they pass first. If the code arrives in time, the lab's notice still waits for the page's and comes a frame after it (#82).
 
-The headline's distance transform crops to the painted bounds plus one pixel for antialiasing and the 256 CSS px range. `instruments/light-opening/mask-fidelity.mjs` compares it with the full-size result, and `probe:light-opening` checks the reveal.
+A headline whose glyphs have not changed keeps its shadow mask. `instruments/light-opening/mask-reuse.mjs` checks that, and `probe:light-opening` checks the reveal.
 
 <a id="75"></a>
 

@@ -6,11 +6,9 @@
 // function of the lamp's animation-frame timestamp, so it stands still when
 // frame time does.
 //
-// Fault: timed by performance.now, the light moved between the last page
-// frame and the postcard's first lifted frame while the handoff gate held
-// frame timestamps, and the card's lit paper differed by 150–1,028 px at
-// Δ1–2 in 6 of 6 native handoffs; timed by the frame, 0 px in 8 of 8
-// (2026-12-08).
+// Fault: timed by performance.now, the light moved between two frames that
+// held one timestamp, and the paper it lit differed by 150–1,028 px at Δ1–2
+// in 6 of 6 comparisons; timed by the frame, 0 px in 8 of 8 (2026-12-08).
 //
 // The drift's time is the lamp rest clock read at that frame timestamp, so
 // the bulb holds still once the page has rested (decisions.md #88).
@@ -60,16 +58,14 @@ export function clampToViewport(point: Point, page: HTMLElement | null): Point {
   }
 }
 
-// Above the postcard when the page has one, otherwise above the headline's
-// right side, so the first shadows fall across the content.
+// Above the headline's right side, so the first shadows fall across the content.
 export function initialLightPosition(line: HTMLElement | null, masthead: HTMLElement | null, page: HTMLElement | null): Point {
   if (!page || !masthead) return { x: LIGHT_MARGIN, y: LIGHT_MARGIN }
   const viewport = page.getBoundingClientRect()
   const box = masthead.getBoundingClientRect()
   const heading = line?.getBoundingClientRect()
-  const card = masthead.querySelector('.postcard-hero-viewport')?.getBoundingClientRect()
   const desktop = viewport.width > 760
-  const x = card ? card.left + card.width / 2 : heading ? heading.left + heading.width * 0.75 : box.right - LIGHT_MARGIN
-  const top = card?.top ?? heading?.top ?? box.top
+  const x = heading ? heading.left + heading.width * 0.75 : box.right - LIGHT_MARGIN
+  const top = heading?.top ?? box.top
   return clampToViewport({ x: x - viewport.left, y: desktop ? top - viewport.top - 54 : 68 }, page)
 }

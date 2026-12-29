@@ -5,7 +5,6 @@ import * as THREE from 'three'
 import type {WebGPURenderer} from 'three/webgpu'
 import {uniform} from 'three/tsl'
 import {captureAvailable,createDomTextureSource,createVisualCopy,PARKED_HOST_ATTRIBUTE,type DomTextureSource} from '@petepetrash/munari/advanced'
-import {type LightFlyerStore,type LightFlyer} from './lightFlyer'
 import {lampPixelRatio,watchLampViewport} from './lightLampViewport'
 import {LAMP_CANVAS_LAYERS,type LampBackdropValues} from './lightLampGlassNodes'
 import {disposeSlot,fillSlot,textureSlot} from './lightPlaceholder'
@@ -41,7 +40,7 @@ function copyViewport(page:HTMLElement,width:number,height:number){
   return visual
 }
 
-export function createLampBackdrop(renderer:WebGPURenderer,page:HTMLElement,wake:()=>void,flyer:LightFlyerStore){
+export function createLampBackdrop(renderer:WebGPURenderer,page:HTMLElement,wake:()=>void){
   const values:LampBackdropValues={
     page:textureSlot(),pageReady:uniform(0),
     viewport:uniform(new THREE.Vector2(1,1)),
@@ -55,7 +54,6 @@ export function createLampBackdrop(renderer:WebGPURenderer,page:HTMLElement,wake
   let alive=true,mirrorFrame=0,paintFrame=0,paintedWidth=0,paintedHeight=0,allocation='',stopPaint=()=>{},waitingPaint=false,captureFailed=false
   const layers=new Map<HTMLCanvasElement,THREE.CanvasTexture>()
   const allocations=new WeakMap<THREE.Texture,string>()
-  let sampledFlyer:LightFlyer|null=null
   const upload=(texture:THREE.CanvasTexture,canvas:HTMLCanvasElement)=>{
     const size=`${canvas.width}:${canvas.height}`
     if(allocations.get(texture)!==size){texture.dispose();allocations.set(texture,size)}
@@ -108,7 +106,7 @@ export function createLampBackdrop(renderer:WebGPURenderer,page:HTMLElement,wake
     }else{source.setSize(width,height);source.setScale(lampPixelRatio())}
     source.repaint()
   }
-  const relevant=(target:EventTarget|null)=>target instanceof Element&&!target.closest(OMIT)&&!target.closest('canvas,.postcard-canvas')
+  const relevant=(target:EventTarget|null)=>target instanceof Element&&!target.closest(OMIT)&&!target.closest('canvas')
   const mutations=new MutationObserver(records=>{if(records.some(r=>relevant(r.target instanceof Element?r.target:r.target.parentElement)))schedule()})
   const resize=new ResizeObserver(schedule)
   const event=(e:Event)=>{if(relevant(e.target))schedule()}
@@ -148,7 +146,6 @@ export function createLampBackdrop(renderer:WebGPURenderer,page:HTMLElement,wake
       }
       const visible=[...page.querySelectorAll('canvas')].filter(canvas=>{
         if(canvas.closest(OMIT))return false
-        if(canvas.closest('.postcard-canvas')&&flyer.read()?.kind!=='scene')return false
         const r=canvas.getBoundingClientRect();if(!r.width||!r.height||r.bottom<base.top||r.top>base.bottom)return false
         for(let node:HTMLElement|null=canvas;node&&node!==page;node=node.parentElement){const css=getComputedStyle(node);if(css.visibility==='hidden'||css.display==='none'||css.opacity==='0')return false}
         return true
@@ -158,12 +155,7 @@ export function createLampBackdrop(renderer:WebGPURenderer,page:HTMLElement,wake
       visible.forEach((canvas,index)=>{
         let layer=layers.get(canvas)
         if(!layer){layer=new THREE.CanvasTexture(canvas);layer.colorSpace=THREE.NoColorSpace;layer.premultiplyAlpha=true;layer.generateMipmaps=false;layer.minFilter=THREE.LinearFilter;layers.set(canvas,layer)}
-        // A demand-rendered postcard can hold still while the lamp moves.
-        // Keep its last completed draw; its canvas may have been cleared since.
-        if(!canvas.closest('.postcard-canvas')||sampledFlyer!==flyer.read()){
-          upload(layer,canvas)
-          if(canvas.closest('.postcard-canvas'))sampledFlyer=flyer.read()
-        }
+        upload(layer,canvas)
         values.layers[index]!.value=layer
         const r=canvas.getBoundingClientRect();values.layerRects[index]!.value.set(r.left-base.left,height-(r.bottom-base.top),r.width,r.height)
       })

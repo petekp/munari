@@ -1,7 +1,7 @@
 // A browser page for a gate — opened at a viewport, watched for errors, and sent to its URL.
 //
 // A gate opens a page by navigating it and nothing else: no request interception. Puppeteer's
-// interception routes every request through the Node side, and it stalled the lamp's relief
+// interception routes every request through the Node side, and it stalled a lab scene's
 // worker on its module imports in 7 of 36 hosted-runner loads (paired-capture/run.mjs,
 // handoff-fidelity/run.mjs). A fault a gate needs is served by its Vite server. The page
 // requests no /favicon.ico, because the lab's index.html declares an empty icon.

@@ -24,7 +24,7 @@
 // fails here by design.
 //
 // The gate's Vite server applies a fault's patches; the browser loads with no
-// request interception. Interception stalled the lamp's relief worker on its
+// request interception. Interception stalled a lab scene's worker on its
 // module imports in 7 of 36 hosted-runner loads, 0 of 12 without it
 // (paired-capture, 2026-12-05).
 //

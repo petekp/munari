@@ -1,6 +1,5 @@
 // Lamp — one draggable light whose shadows fall from the page content:
-// the headline's glyphs when the page has one, the lifted postcard when
-// it has one, every raised control, and the rim of every well.
+// the headline's glyphs.
 //
 // The headline retains its native layout and selection. The GPU supplies its
 // 3D and shader word treatments, plus light and shadow. A multiply canvas
@@ -13,18 +12,18 @@
 // page, re-seated once the viewport nears its edge. A fixed canvas repainted
 // from requestAnimationFrame runs a frame behind compositor-thread
 // scrolling, and the shadows visibly slid off their casters on a brisk
-// scroll (Pete, 2026-09-05). Inside the scroll flow the masks stay
+// scroll (Pete, 2026-09-05). Inside the scroll flow the mask stays
 // registered; only the light's direction can lag, which is invisible.
 //
 // Fault: the first build tied the light to the masthead's box, so the
 // sections below scrolled through a light the visitor could not reach
-// (Pete, 2026-09-05). The masks stay anchored to the page; only the light
+// (Pete, 2026-09-05). The mask stays anchored to the page; only the light
 // is fixed.
 //
 // Ownership: this component owns the light's position,
 // the lighting canvases, and the draw loop. lightHeadlineTreatments owns the
-// word renderer. lightRelief.ts owns reading the page
-// into masks; lightShadowMaterial.ts owns the shadow shader; lightBulb.ts owns
+// word renderer. lightInkMask.ts owns reading the headline
+// into a mask; lightShadowMaterial.ts owns the shadow shader; lightBulb.ts owns
 // the bulb model. The caller renders the content through `children` and
 // attaches the refs it is handed.
 
@@ -34,15 +33,12 @@ import { DirectRenderPipeline, WebGPURenderer } from 'three/webgpu'
 import { takeRendererFrames, waitForDrawPipelines, type RendererFrames } from '@petepetrash/munari/advanced'
 import type { LightLampProps } from './lightLampContent'
 import { DemoOverlay } from '../../components/DemoHost'
-import { maskTexture, setLightFlyerUniform, setLightInkMask, setLightFrame, setLightReliefMask } from './lightShadowMaterial'
+import { maskTexture, setLightInkMask, setLightFrame } from './lightShadowMaterial'
 import { LIGHT_HEIGHT } from './lightLaw'
-import { pageFlyer } from './lightPageFlyer'
-import { buildInkMask, createReliefWorker, domPainter, measureRelief, paintRelief, type InkMask, type Mask } from './lightRelief'
-import type { ReliefReply, ReliefRequest } from './lightReliefWorker'
+import { buildInkMask, type InkMask } from './lightInkMask'
 import { useLightReducedMotion } from './lightMotion'
 import { useLightDrag } from './lightDrag'
 import { advanceHeadlineSelection, useHeadlineSelection, type LightSelectionState } from './lightSelection'
-import { createPaperLighting } from './lightPaperLighting'
 import { createLightDisplay } from './lightDisplay'
 import { createHeadlineTreatments } from './lightHeadlineTreatments'
 import { useRendererReplacement } from '../../lib/rendererReplacement'
@@ -54,10 +50,8 @@ import { useLightBulbCanvas } from './lightBulbCanvas'
 
 // Raising selected type lengthens its shadow on the page (decision #50).
 const SELECTED_TYPE_LIFT = 64
-// Relief is rebuilt this long after the last layout change or interaction.
-const RELIEF_SETTLE_MS = 120
 
-export function LightLamp({ pageRef, innerRef, children, effectsEnabled, onReady, flyer }: LightLampProps) {
+export function LightLamp({ pageRef, innerRef, children, effectsEnabled, onReady }: LightLampProps) {
   const reportReady = useEffectEvent(onReady)
   const host = useRef<HTMLDivElement>(null)
   const bulbHost = useRef<HTMLDivElement>(null)
@@ -128,12 +122,6 @@ export function LightLamp({ pageRef, innerRef, children, effectsEnabled, onReady
     selection.rects.forEach((rect,index) => material.values.selection[index]!.set(
       innerRect.left-origin.left+rect.x, innerRect.top-origin.top+rect.y, rect.width, rect.height,
     ))
-    const relief = state.shadow.relief
-    setLightReliefMask(material, relief?.texture ?? null, relief ? { x: innerRect.left - origin.left + relief.mask.rect.x, y: innerRect.top - origin.top + relief.mask.rect.y, width: relief.mask.rect.width, height: relief.mask.rect.height } : null)
-    const drawnFlyer = flyer.read()
-    if (!drawnFlyer) setLightFlyerUniform(material, null, 0, 0)
-    else if (drawnFlyer.kind === 'page') setLightFlyerUniform(material, pageFlyer(drawnFlyer.element), origin.left, origin.top)
-    else setLightFlyerUniform(material, drawnFlyer.corners, origin.left, origin.top)
     const bulb = state.bulb.bulb
     if (bulb && placed.current) {
       const now = drift.now()
@@ -143,14 +131,14 @@ export function LightLamp({ pageRef, innerRef, children, effectsEnabled, onReady
       bulb.update(light.x, page.clientHeight - light.y, dt, reducedMotionRef.current && !dragging.current, page.clientHeight, lightHeightRef.current)
     }
     state.draw()
-  }, [state, innerRef, pageRef, currentLight, seatBand, selection, flyer, drift, reducedMotionRef])
+  }, [state, innerRef, pageRef, currentLight, seatBand, selection, drift, reducedMotionRef])
 
   useEffect(() => {
     lightHeightRef.current = lightHeight
     redraw()
   }, [lightHeight, redraw])
 
-  // Multiply canvas: created outside React (degrades to CSS depth kit on loss);
+  // Multiply canvas: created outside React (a lost renderer leaves the page unlit);
   // passive effect so `pageRef` from the parent has attached before init starts.
   useEffect(() => {
     const box = host.current
@@ -161,7 +149,7 @@ export function LightLamp({ pageRef, innerRef, children, effectsEnabled, onReady
     box.append(canvas)
     let renderer: WebGPURenderer
     try {
-      renderer = new WebGPURenderer({ canvas, antialias: true, alpha: false, depth: true })
+      renderer = new WebGPURenderer({ canvas, antialias: false, alpha: false, depth: false })
     } catch {
       canvas.remove()
       setDegraded(true)
@@ -179,7 +167,7 @@ export function LightLamp({ pageRef, innerRef, children, effectsEnabled, onReady
     renderer.setClearColor(0xffffff, 1)
 
     let raf = 0, openingFrame = 0, complete = false, headlineReady = false
-    const ready = () => document.fonts.status === 'loaded' && pass.layoutCurrent() && headlineReady &&
+    const ready = () => document.fonts.status === 'loaded' && headlineReady &&
       wait.building() === 0 && (state.bulb.failed ||
         (!!state.bulb.renderer && !!state.bulb.backdrop?.ready() && state.bulb.wait?.building() === 0))
     const checkOpening = () => {
@@ -197,11 +185,10 @@ export function LightLamp({ pageRef, innerRef, children, effectsEnabled, onReady
     const draw = () => {
       if (!display) return
       frames?.step()
-      const drew = display.draw(wait, pass.scene, pass.camera, pass.paper, flyer.read())
+      const drew = display.draw(wait, pass.scene, pass.camera)
       headlineReady = headline?.render(reducedMotionRef.current) ?? true
-      // The postcard's pre-draw callback reaches here before its canvas has
-      // drawn. A microtask samples that completed canvas in the same frame,
-      // only if this frame drew it.
+      // The bulb samples the light canvas once, after every draw this task
+      // makes and in the same frame, only if this frame drew it.
       if (drew && !state.bulb.queued) {
         state.bulb.queued = true
         queueMicrotask(() => {
@@ -226,7 +213,7 @@ export function LightLamp({ pageRef, innerRef, children, effectsEnabled, onReady
     const frame = (time?: number) => {
       drift.frame(time)
       raf = requestAnimationFrame(frame)
-      if (flyer.read()?.kind !== 'scene') redraw()
+      redraw()
     }
     const start = () => {
       if (raf || !complete || !lightLampRestClock.active()) return
@@ -270,7 +257,7 @@ export function LightLamp({ pageRef, innerRef, children, effectsEnabled, onReady
       renderer.setSize(width, height, false)
       const gl = renderer.getContext()
       // Chrome can clamp a large drawing buffer without changing canvas.width.
-      // Reduce the offscreen band, retaining density and viewport coverage (#51).
+      // Reduce the offscreen band, retaining density and viewport coverage.
       // Only the WebGL 2 fallback has a drawing buffer to read.
       if (gl instanceof WebGL2RenderingContext && (gl.drawingBufferWidth < canvas.width || gl.drawingBufferHeight < canvas.height)) {
         const pixels = gl.drawingBufferWidth * gl.drawingBufferHeight
@@ -279,15 +266,14 @@ export function LightLamp({ pageRef, innerRef, children, effectsEnabled, onReady
       }
       state.width = width
       state.height = height
-      pass.paper?.invalidate()
       box.style.height = `${height}px`
       state.bulb.updateViewport?.()
       anchor.current = clampToViewport(anchor.current, page)
       redraw()
     }
     const observer = new ResizeObserver(resize)
-    // A lost device or context never draws again on either backend. The CSS
-    // depth kit holds the page until a replacement starts (rendererReplacement.ts).
+    // A lost device or context never draws again on either backend. The
+    // page stays unlit until a replacement starts (rendererReplacement.ts).
     let cancelled = false
     const report = renderer.onDeviceLost
     renderer.onDeviceLost = (info) => {
@@ -305,7 +291,6 @@ export function LightLamp({ pageRef, innerRef, children, effectsEnabled, onReady
       () => {
         if (cancelled) return
         setDegraded(false)
-        pass.paper = createPaperLighting(renderer, pipeline, pass.mesh.material)
         display = createLightDisplay(renderer, pipeline, pass.mesh.material)
         frames = takeRendererFrames(renderer)
         headline = title.current ? createHeadlineTreatments(title.current,pass.mesh.material,redraw,page,headlineLost) : null
@@ -348,12 +333,8 @@ export function LightLamp({ pageRef, innerRef, children, effectsEnabled, onReady
       wait.dispose()
       display?.dispose()
       headline?.dispose()
-      pass.paper?.dispose()
-      pass.paper = null
       pass.ink?.texture.dispose()
-      pass.relief?.texture.dispose()
       pass.ink = null
-      pass.relief = null
       pipeline.dispose()
       frames?.release()
       // dispose() skips the backend while init is pending, so wait for it. After
@@ -364,16 +345,16 @@ export function LightLamp({ pageRef, innerRef, children, effectsEnabled, onReady
       box.style.height = ''
       box.style.top = ''
     }
-  }, [state, pageRef, innerRef, redraw, effectsEnabled, flyer, generation, lost, drift, reducedMotionRef])
+  }, [state, pageRef, innerRef, redraw, effectsEnabled, generation, lost, drift, reducedMotionRef])
 
-  useLightBulbCanvas({ bulbHost, pageRef, degraded, effectsEnabled, state, redraw, flyer, generation, lost, setBulbless })
+  useLightBulbCanvas({ bulbHost, pageRef, degraded, effectsEnabled, state, redraw, generation, lost, setBulbless })
 
   useEffect(() => () => {
     state.shadow.mesh.geometry.dispose()
     state.shadow.mesh.material.dispose()
   }, [state])
 
-  // The page tells the depth kit whether the shader owns shadows now.
+  // Marks the page while the shader draws its light.
   useEffect(() => {
     const page = pageRef.current
     if (!page) return
@@ -389,7 +370,7 @@ export function LightLamp({ pageRef, innerRef, children, effectsEnabled, onReady
   // Read the headline after fonts settle and when its layout changes;
   // the first placement leaves room for the bulb above the type. A renderer
   // restart (`generation`) rebuilds it: the shadow effect's cleanup releases
-  // the ink and relief masks.
+  // the ink mask.
   useEffect(() => {
     if (!effectsEnabled) return
     let alive = true
@@ -422,101 +403,6 @@ export function LightLamp({ pageRef, innerRef, children, effectsEnabled, onReady
       observer.disconnect()
     }
   }, [state, innerRef, pageRef, redraw, effectsEnabled, generation, drift])
-
-  // Read raised/sunk elements into relief on mount, font settle, layout settle,
-  // and `[data-relief]`/`[hidden]` changes; worker failures fall back inline.
-  useEffect(() => {
-    const page = pageRef.current
-    const inner = innerRef.current
-    if (!page || !inner || !effectsEnabled) return
-    let alive = true
-    let timer = 0
-    let requestId = 0
-    let previousPlan = ''
-    let lastLayout = ''
-    let appliedPlan = ''
-    let pendingPlan: ReturnType<typeof measureRelief> = null
-    let worker = createReliefWorker()
-    state.shadow.layoutCurrent = () => appliedPlan !== '' && appliedPlan === JSON.stringify(measureRelief(inner, inner))
-    const apply = (mask: Mask | null, signature = '') => {
-      if (!alive) return
-      if (!mask && signature && signature !== 'null') { reportReady('native'); return }
-      appliedPlan = signature
-      state.shadow.relief?.texture.dispose()
-      state.shadow.relief = mask ? { mask, texture: maskTexture(mask) } : null
-      redraw()
-    }
-    const fallbackWorker = () => {
-      if (!worker) return
-      worker.terminate()
-      worker = null
-      if (alive && pendingPlan) apply(paintRelief(pendingPlan, domPainter), previousPlan)
-    }
-    if (worker) {
-      worker.onmessage = (event: MessageEvent<ReliefReply>) => {
-        if (event.data.id === requestId) apply(event.data.mask, previousPlan)
-      }
-      worker.onerror = (event) => { event.preventDefault(); fallbackWorker() }
-      worker.onmessageerror = fallbackWorker
-    }
-    const build = () => {
-      if (!alive) return
-      const plan = measureRelief(inner, inner)
-      if (!plan) {
-        pendingPlan = null
-        requestId++
-        previousPlan = ''
-        lastLayout = 'null'
-        apply(null, 'null')
-        return
-      }
-      const signature = JSON.stringify(plan)
-      if (signature === previousPlan) return
-      previousPlan = signature
-      lastLayout = signature
-      pendingPlan = plan
-      apply(null)
-      if (worker) {
-        const request: ReliefRequest = { id: ++requestId, plan }
-        worker.postMessage(request)
-      } else {
-        apply(paintRelief(plan, domPainter), signature)
-      }
-    }
-    const settle = () => {
-      const layout = JSON.stringify(measureRelief(inner, inner))
-      if (layout === lastLayout) return
-      lastLayout = layout
-      // Old coordinates are not a valid preview of a new layout. Invalidate
-      // pending worker replies too, so one cannot restore a stale field (#50).
-      pendingPlan = null
-      requestId++
-      previousPlan = ''
-      apply(null)
-      window.clearTimeout(timer)
-      timer = window.setTimeout(build, RELIEF_SETTLE_MS)
-    }
-    build()
-    void document.fonts.ready.then(build)
-    const observer = new ResizeObserver(settle)
-    observer.observe(inner)
-    for (const element of inner.querySelectorAll('[data-relief]')) observer.observe(element)
-    const attributes = new MutationObserver(build)
-    attributes.observe(inner, { attributes: true, subtree: true, attributeFilter: ['data-relief', 'hidden'] })
-    return () => {
-      alive = false
-      window.clearTimeout(timer)
-      observer.disconnect()
-      attributes.disconnect()
-      worker?.terminate()
-      state.shadow.layoutCurrent = () => false
-    }
-  }, [state, pageRef, innerRef, redraw, effectsEnabled, generation])
-
-  // Redraw inside the flyer's frame callback so shadow and card stay in phase
-  // through the launch wiggle (Pete, 2026-09-05); the drift loop yields while active.
-  const redrawFlyer = useEffectEvent(() => { if (!degraded) redraw() })
-  useEffect(() => flyer.subscribe(() => redrawFlyer()), [flyer])
 
   // The drift loop runs while motion is allowed. Under reduced motion the
   // light holds still and the page redraws only on scroll and drag.

@@ -3,7 +3,7 @@
 // its own named subset; the exported `sourcePatches` joins them for the test.
 // The fixture's observation switches (main.ts): the shader's visibility before
 // tint and exposure, and a control whose emitter is parallel to the page.
-const shaded = 'vec4(clamp(vec3(shade.mul(float(1).sub(contact)).mul(pool)).mul(tint), 0, 1), 1)'
+const shaded = 'vec4(clamp(vec3(shade.mul(pool)).mul(tint), 0, 1), 1)'
 const sphericalRay = 'basis.tangent.mul(local.x).add(basis.bitangent.mul(local.y)).add(basis.direction.mul(local.z))'
 const LAMP = 'apps/lab/src/scenes/light/LightLamp.tsx'
 const SHADOW_MATERIAL = 'apps/lab/src/scenes/light/lightShadowMaterial.ts'
@@ -20,7 +20,7 @@ export const fixturePatches = [
   },
   {
     probe: 'light',
-    file: 'apps/lab/src/scenes/light/lightPaperNodes.ts',
+    file: 'apps/lab/src/scenes/light/lightBulbRays.ts',
     edits: [{
       marker: `  return ${sphericalRay}`,
       replacement: `  return window.__lightObserve.parallel.greaterThan(.5).select(normalize(basis.direction.add(vec3(samplePoint.mul(sqrt(float(1).sub(cosineLimit.mul(cosineLimit)))), 0))), ${sphericalRay})`,
@@ -34,8 +34,8 @@ export const lightingDrawPatches = [{
   file: LAMP,
   edits: [
     {
-      marker: '      renderer = new WebGPURenderer({ canvas, antialias: true, alpha: false, depth: true })',
-      replacement: '      renderer = new WebGPURenderer({ canvas, antialias: true, alpha: false, depth: true, trackTimestamp: true })\n      window.__lightRenderer = renderer',
+      marker: '      renderer = new WebGPURenderer({ canvas, antialias: false, alpha: false, depth: false })',
+      replacement: '      renderer = new WebGPURenderer({ canvas, antialias: false, alpha: false, depth: false, trackTimestamp: true })\n      window.__lightRenderer = renderer',
     },
   ],
 }, {

@@ -12,7 +12,7 @@ These checks load the Light demo, and `probe:room-opening` the room pages. CI ru
 | `probe:light-opening` | Light reveals on time, then stays still |
 | `probe:room-opening` | The same for the room pages |
 
-`node instruments/light-opening/profile.mjs` profiles the opening, and `mask-fidelity.mjs` beside it compares the cropped headline mask with the full one. [lab.md](../../docs/decisions/lab.md) gives the rules behind these checks.
+`node instruments/light-opening/profile.mjs` profiles the opening, and `mask-reuse.mjs` beside it checks that the headline's mask is rebuilt only when its glyphs change. [lab.md](../../docs/decisions/lab.md) gives the rules behind these checks.
 
 ## Settings
 
