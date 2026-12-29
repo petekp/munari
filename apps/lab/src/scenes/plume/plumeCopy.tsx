@@ -12,12 +12,15 @@ interface PlumeCopyProps {
   readonly capture: boolean
   readonly phaseOf: (unit: TimedUnit) => UnitPhase
   readonly typeStyle: PlumeStyle
+  /** Units an opening has not written yet: they keep their place unseen. */
+  readonly unwritten?: (unit: TimedUnit) => boolean
 }
 
-export function PlumeCopy({ value, units, scrollTop, capture, phaseOf, typeStyle }: PlumeCopyProps) {
+export function PlumeCopy({ value, units, scrollTop, capture, phaseOf, typeStyle, unwritten }: PlumeCopyProps) {
+  const nextToWrite = unwritten ? units.findIndex(unwritten) : -1
   const pieces: React.ReactNode[] = []
   let cursor = 0
-  for (const unit of units) {
+  for (const [index, unit] of units.entries()) {
     if (unit.start > cursor) {
       pieces.push(
         <Fragment key={`space-${cursor}`}>
@@ -32,6 +35,8 @@ export function PlumeCopy({ value, units, scrollTop, capture, phaseOf, typeStyle
         data-munari-anchor={capture ? unit.id : undefined}
         data-plume-unit={capture ? undefined : unit.id}
         data-phase={capture ? undefined : phaseOf(unit)}
+        data-unwritten={(!capture && unwritten?.(unit)) || undefined}
+        data-writing={(!capture && nextToWrite > 0 && index === nextToWrite - 1) || undefined}
       >
         {unit.text}
       </span>,

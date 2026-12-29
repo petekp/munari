@@ -35,7 +35,7 @@ import {
 import { showChrome } from '../../bareMode'
 import { PixelPerfect } from '../../lib/PixelPerfect'
 import { PlumeCopy, type PlumeStyle } from './plumeCopy'
-import { useKeyboardFocus } from './plumeFocus'
+import { useKeyboardFocus, usePaperPress } from './plumeFocus'
 import { useStageBox, useTimeline } from './plumeStage'
 import {
   OPEN_HOLD,
@@ -52,12 +52,12 @@ import {
   type PlumeRig,
   type Release,
 } from './plumeParticles'
+import { firstLedger, useOpening, type TextLedger } from './plumeOpening'
 import { PlumeTweaks } from './plumeTweaks'
 import {
   CAPTURE_TUNING_KEYS,
   FONT_FAMILIES,
   FOV,
-  OPENING,
   REPLAY_TUNING_KEYS,
   defaultPlumeEffects,
   plumeTuning,
@@ -73,20 +73,10 @@ declare global {
   }
 }
 
-// A press on a control or in the tuning panel keeps its own behaviour; a
-// press anywhere else on the page is a press on the paper.
-const CHROME_SELECTOR = 'textarea, input, select, button, a, label, summary, [tabindex], [data-plume-controls]'
-
 // Whitespace alone makes no unit, so it neither replaces the cleared text
 // nor waits to be cleared.
 function holdsText(value: string): boolean {
   return value.trim() !== ''
-}
-
-interface TextLedger {
-  readonly value: string
-  readonly units: readonly TimedUnit[]
-  readonly nextId: number
 }
 
 export function PlumeApp() {
@@ -103,10 +93,7 @@ export function PlumeApp() {
   const [released, setReleased] = useState<ReadonlyMap<string, Release>>(new Map())
   const [inFlight, setInFlight] = useState(false)
   const [clearCount, setClearCount] = useState(0)
-  const [ledger, setLedger] = useState<TextLedger>(() => {
-    const reconciled = reconcileUnits([], OPENING, plumeTuning.releaseUnit, performance.now(), plumeTuning.holdMs, 0)
-    return { value: OPENING, units: reconciled.units, nextId: reconciled.nextId }
-  })
+  const [ledger, setLedger] = useState<TextLedger>(firstLedger)
 
   const durationMs = tuning.durationMs
   // With capture, a unit's clock is its release into the pool: a delayed or
@@ -266,7 +253,11 @@ export function PlumeApp() {
   // Restore, an effect switch, a tuning change and Reset all replay the
   // field's text, or once the page has emptied, the text it cleared. Text
   // taken from the clear is split again under the tuning of the moment.
+  const noteCleared = useCallback((text: string) => { cleared.current = text }, [])
+  const { keyboardFocus, noteFocus, noteBlur } = useKeyboardFocus(field)
+  const opening = useOpening({ ledger, setLedger, phaseOf, supported, tuning, field, composition, noteCleared })
   const replay = useCallback((next: PlumeTuning, resplit: boolean) => {
+    if (opening.replay(next)) return
     const stashed = cleared.current
     cleared.current = ''
     if (!holdsText(ledger.value) && stashed !== '') replaceField()
@@ -279,18 +270,19 @@ export function PlumeApp() {
       const reconciled = reconcileUnits([], value, next.releaseUnit, at, next.holdMs, current.nextId)
       return { value, units: reconciled.units, nextId: reconciled.nextId }
     })
-  }, [ledger.value, replaceField])
+  }, [ledger.value, opening, replaceField])
   const restore = useCallback(() => replay(tuning, false), [replay, tuning])
 
   // Clear discards the text. The page's own emptying keeps it for a replay.
   const empty = useCallback((keep: boolean) => {
     cleared.current = keep ? ledger.value : ''
     replaceField()
+    opening.drop()
     setLedger((current) => ({ ...current, value: '', units: [] }))
     setReleased(new Map())
     setClearCount((count) => count + 1)
     setSelecting(false)
-  }, [ledger.value, replaceField])
+  }, [ledger.value, opening, replaceField])
   const clear = useCallback(() => empty(false), [empty])
 
   // Once every unit has gone, the page empties, so the next letter starts a
@@ -300,10 +292,10 @@ export function PlumeApp() {
   const finished = ledger.units.length > 0 && !animating &&
     ledger.units.every((unit) => phaseOf(unit) === 'gone')
   useLayoutEffect(() => {
-    if (!finished || composition.current) return
+    if (!finished || opening.playing || composition.current) return
     if (selectionOpen()) setSelecting(true)
     else empty(true)
-  }, [empty, finished, ledger, selecting, selectionOpen])
+  }, [empty, finished, ledger, opening, selecting, selectionOpen])
 
   const toggle = useCallback((key: keyof PlumeEffects) => {
     setEffects((current) => ({ ...current, [key]: !current[key] }))
@@ -324,19 +316,8 @@ export function PlumeApp() {
     replay(plumeTuning, true)
   }, [replay])
 
-  const { keyboardFocus, noteFocus, noteBlur } = useKeyboardFocus(field)
 
-  // The whole stage is the writing surface: a press on empty paper writes
-  // into the field instead of moving focus to the page. The tuning panel is
-  // not paper. A finger writes at the click, so a swipe opens no keyboard.
-  const fingerPressed = useRef(false)
-  const focusField = useCallback((event: React.MouseEvent<HTMLElement>) => {
-    const pressedChrome = event.target instanceof Element && event.target.closest(CHROME_SELECTOR) !== null
-    if (pressedChrome || !field.current) return
-    event.preventDefault()
-    field.current.focus({ preventScroll: true })
-  }, [])
-
+  const paperPress = usePaperPress(field, opening.leave)
   const noteReleases = useCallback((next: ReadonlyMap<string, Release>) => {
     setReleased((current) => new Map([...current, ...next]))
   }, [])
@@ -376,8 +357,8 @@ export function PlumeApp() {
       style={pageStyle}
       data-degraded={!supported || undefined}
       data-afterglow={effects.afterglow || undefined}
-      onPointerDown={(event) => { fingerPressed.current = event.pointerType === 'touch'; if (!fingerPressed.current) focusField(event) }}
-      onClick={(event) => { if (fingerPressed.current) focusField(event) }}
+      data-opening={opening.playing}
+      {...paperPress}
     >
       <section className="plume-work" aria-label="evaporating writing surface">
         <div ref={sheet} className="plume-sheet" data-keyboard-focus={keyboardFocus || undefined}>
@@ -390,6 +371,7 @@ export function PlumeApp() {
             units={ledger.units}
             scrollTop={scrollTop}
             capture={false}
+            unwritten={opening.unwritten}
             phaseOf={phaseOf}
             typeStyle={inkStyle}
           />
@@ -398,19 +380,31 @@ export function PlumeApp() {
             ref={field}
             className="plume-input plume-copy"
             style={inkStyle}
-            value={ledger.value}
+            value={opening.typed ?? ledger.value}
+            placeholder={opening.placeholder}
             // onChange skips an input event that leaves the value as it was,
             // such as a letter typed over the same evaporated letter, which
             // still writes new ink.
-            onInput={(event) => changeText(event.currentTarget.value, event.currentTarget.selectionEnd)}
+            onInput={(event) => {
+              const input = event.currentTarget
+              if (opening.playing) opening.type(input.value)
+              else changeText(input.value, input.selectionEnd)
+            }}
             onCompositionStart={(event) => {
               const input = event.currentTarget
               composition.current = { start: input.selectionStart, tail: input.value.length - input.selectionEnd }
             }}
-            onCompositionEnd={(event) => endComposition(event.data)}
+            onCompositionEnd={(event) => {
+              if (opening.playing) composition.current = null
+              else endComposition(event.data)
+            }}
             onScroll={(event) => setScrollTop(event.currentTarget.scrollTop)}
-            onFocus={noteFocus}
-            onBlur={() => { noteBlur(); setSelecting(false) }}
+            onFocus={() => { noteFocus(); opening.noteFocus() }}
+            onBlur={() => {
+              noteBlur()
+              setSelecting(false)
+              opening.noteBlur()
+            }}
             aria-label="Write words that evaporate"
             aria-describedby="plume-note"
             maxLength={720}

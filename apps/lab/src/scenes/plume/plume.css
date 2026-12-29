@@ -135,6 +135,49 @@
   scrollbar-width: none;
 }
 
+/* The opening leaves nothing behind, and the caret waits for it to go. */
+.plume-page[data-opening] .plume-word:not([data-phase='held']),
+.plume-page[data-opening] .plume-word[data-unwritten] {
+  opacity: 0;
+  animation: none;
+  transition: none;
+}
+
+.plume-page[data-opening='again'] .plume-word[data-phase='held']:not([data-unwritten], [data-writing]) {
+  animation: plume-ghost-in 600ms ease-out;
+}
+
+.plume-page[data-opening] .plume-input {
+  caret-color: transparent;
+}
+
+/* The writer's own caret, after the letter it last wrote. */
+.plume-word[data-writing] {
+  position: relative;
+}
+
+.plume-word[data-writing]::after {
+  content: '';
+  position: absolute;
+  left: 100%;
+  top: 0.06em;
+  bottom: 0.06em;
+  width: 2px;
+  margin-left: 0.04em;
+  background: var(--plume-ink);
+}
+
+.plume-input::placeholder {
+  color: var(--plume-ink);
+  -webkit-text-fill-color: var(--plume-ink);
+  opacity: 0.32;
+}
+
+/* A centred field puts its caret in the middle of the placeholder. */
+.plume-input:focus::placeholder {
+  opacity: 0;
+}
+
 .plume-sheet[data-keyboard-focus] {
   outline: 2px solid var(--plume-signal);
   outline-offset: 14px;

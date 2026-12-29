@@ -65,3 +65,33 @@ export function useKeyboardFocus(field: React.RefObject<HTMLTextAreaElement | nu
   const noteBlur = useCallback(() => setKeyboardFocus(false), [])
   return { keyboardFocus, noteFocus, noteBlur }
 }
+
+// A press on a control or in the tuning panel keeps its own behaviour; a
+// press anywhere else on the page is a press on the paper.
+const CHROME_SELECTOR = 'textarea, input, select, button, a, label, summary, [tabindex], [data-plume-controls]'
+const PANEL_SELECTOR = 'button, a, [data-plume-controls]'
+
+const pressedOn = (event: React.MouseEvent<HTMLElement>, selector: string) =>
+  event.target instanceof Element && event.target.closest(selector) !== null
+
+/**
+ * The whole stage is the writing surface: a press on empty paper writes into
+ * the field instead of moving focus to the page. A finger writes at the
+ * click, so a swipe opens no keyboard. `onStart` hears every press off the panel.
+ */
+export function usePaperPress(field: React.RefObject<HTMLTextAreaElement | null>, onStart: () => void) {
+  const fingerPressed = useRef(false)
+  const press = (event: React.MouseEvent<HTMLElement>) => {
+    if (!pressedOn(event, PANEL_SELECTOR)) onStart()
+    if (pressedOn(event, CHROME_SELECTOR) || !field.current) return
+    event.preventDefault()
+    field.current.focus({ preventScroll: true })
+  }
+  return {
+    onPointerDown: (event: React.PointerEvent<HTMLElement>) => {
+      fingerPressed.current = event.pointerType === 'touch'
+      if (!fingerPressed.current) press(event)
+    },
+    onClick: (event: React.MouseEvent<HTMLElement>) => { if (fingerPressed.current) press(event) },
+  }
+}
