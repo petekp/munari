@@ -52,15 +52,15 @@ export const DEMOS = [
   {
     id: 'selection', title: 'Selection',
     headline: 'Glass made from a text selection',
-    instruction: 'Select a few words, then extend the selection across several lines. With a finger, hold a word, then drag the selection’s handles.',
-    phoneInstruction: 'Hold a word, then drag the selection’s handles across several lines.',
+    instruction: 'Select words across several lines. With a finger, stroke sideways.',
+    phoneInstruction: 'Stroke sideways over the words to select them. Tap to clear.',
     edgeToEdge: true,
     thumbnailByHand: true,
   },
   {
     id: 'marble-hand', title: 'Chrome hand',
     headline: 'A cursor that reflects the page',
-    instruction: 'Move your pointer across the page. Change the background and watch the hand’s reflection.',
+    instruction: 'Move the pointer or change the background, and watch the reflection.',
     phoneInstruction: 'Drag across the page to move the hand. Change the background and watch the hand’s reflection.',
     edgeToEdge: true,
     desktopOnly: true,
@@ -68,7 +68,7 @@ export const DEMOS = [
   {
     id: 'knobs', title: 'Knobs',
     headline: 'Controls with a physical form',
-    instruction: 'Drag a dial up or down, flip the power, drag the corner to resize, drag the top edge to move.',
+    instruction: 'Drag a dial, flip the power, resize by the corner, move by the top edge.',
     phoneInstruction: 'Drag a dial up or down, or flip the power and mirror switches.',
   },
   {
@@ -80,7 +80,7 @@ export const DEMOS = [
   {
     id: 'tear-planner', title: 'Tear-off planner',
     headline: 'A planner you tear a day from',
-    instruction: 'Lift the bottom corner of today’s page. Pull through the perforation to tear the day off.',
+    instruction: 'Lift the bottom corner of today’s page and pull until it tears off.',
     edgeToEdge: true,
   },
   {
