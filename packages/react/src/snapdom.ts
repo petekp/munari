@@ -171,15 +171,16 @@ const normalizeRegionLayout = (
     || (wrapper.style.padding !== 'initial' && wrapper.style.padding !== '0px')) {
     throw new UnsupportedRegionCaptureError('munari: clipped HTML viewport is unsupported')
   }
-  // Cropping the HTML viewport changes CPU edge samples. Keep its original
-  // layout coordinates and crop only through SVG viewBox (decisions.md #62).
+  // The HTML viewport keeps the layout's box, and a CSS shift crops it. A
+  // smaller or moved viewport changes Chrome's edge samples (decisions.md #62),
+  // and WebKit ignores a viewBox offset for positioned HTML (platform.md #59).
   foreign.setAttribute('x', '0')
   foreign.setAttribute('y', '0')
   foreign.setAttribute('width', String(layout.width * zoom))
   foreign.setAttribute('height', String(layout.height * zoom))
   wrapper.style.width = `${layout.width}px`
   wrapper.style.height = `${layout.height}px`
-  svg.setAttribute('viewBox', `${clip.x} ${clip.y} ${clip.width} ${clip.height}`)
+  wrapper.style.setProperty('transform', `translate(${-clip.x}px,${-clip.y}px)`, 'important')
   return svg
 }
 
