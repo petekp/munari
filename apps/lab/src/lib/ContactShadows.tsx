@@ -45,14 +45,17 @@ export function ContactShadows({ position, opacity, blur, scale }: ContactShadow
     const geometry = new THREE.PlaneGeometry(scale, scale).rotateX(Math.PI / 2)
     const blurPlane = new THREE.Mesh(new THREE.PlaneGeometry(2, 2))
     const depth = shadowDepthMaterial('#000000')
+    // Stands in for the scene while the pipelines build. three gives a
+    // material drawn as an override another pipeline key, so it is one here.
+    const caster = new THREE.Scene().add(new THREE.Mesh(blurPlane.geometry))
+    caster.overrideMaterial = depth
     return {
       target,
       blurTarget,
       geometry,
       blurPlane,
       depth,
-      // Stands in for the casters while the pipelines build.
-      caster: new THREE.Scene().add(new THREE.Mesh(blurPlane.geometry, depth)),
+      caster,
       horizontal: shadowBlurMaterial(target.texture, 'x'),
       vertical: shadowBlurMaterial(blurTarget.texture, 'y'),
       plane: shadowPlaneMaterial(target.texture, opacity),
