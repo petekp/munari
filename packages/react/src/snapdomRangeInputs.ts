@@ -13,25 +13,13 @@
 // A slider with the browser's own look keeps snapDOM's drawing, because an SVG
 // image does not draw that look as the page does.
 //
-// The rules are written again for every engine. snapDOM copies no
-// `::-moz-range-*` rule, and the `::-webkit-slider-*` rules it does copy lose
-// what lies outside the capture: an ancestor in the selector, or a custom
-// property.
-//
-// The limits: a rule for a state of the part itself, such as
-// `::-webkit-slider-thumb:hover`, is left out, and a `url()` that is not a data
-// URL stays empty, as anywhere in an SVG image.
-//
 // Ownership: snapdom.ts installs the plugin first, so the others meet the real
 // input. Every write lands on the detached clone.
 
 import type { SnapdomPlugin } from '@zumer/snapdom'
-import { activeStyleRules, selectorParts } from './snapdomPageRules'
+import { carryPartRules, type StyledControl } from './snapdomPartRules'
 
-const SLIDER_PART = /::-(?:webkit-slider|moz-range)-[\w-]+$/
-const CUSTOM_PROPERTY = /var\(\s*(--[^\s,)]+)/g
-
-type StyledRange = { source: HTMLInputElement, copy: HTMLElement, token: string }
+const SLIDER_PART = /^::-(?:webkit-slider|moz-range)-/
 
 function realInput(source: HTMLInputElement, drawn: HTMLElement): HTMLInputElement {
   const input = document.importNode(source, false)
@@ -44,8 +32,8 @@ function realInput(source: HTMLInputElement, drawn: HTMLElement): HTMLInputEleme
   return input
 }
 
-function styledRanges(nodeMap: Map<Node, Node>): StyledRange[] {
-  const found: StyledRange[] = []
+function styledRanges(nodeMap: Map<Node, Node>): StyledControl[] {
+  const found: StyledControl[] = []
   for (const [copy, source] of [...nodeMap]) {
     const isRange = source instanceof HTMLInputElement && source.type === 'range'
     if (!isRange || !(copy instanceof HTMLElement) || getComputedStyle(source).appearance !== 'none') continue
@@ -55,41 +43,9 @@ function styledRanges(nodeMap: Map<Node, Node>): StyledRange[] {
       nodeMap.delete(copy)
       nodeMap.set(input, source)
     }
-    const token = `munari-range-${found.length}`
-    input.classList.add(token)
-    found.push({ source, copy: input, token })
+    found.push({ source, copy: input })
   }
   return found
-}
-
-function copyCustomProperties(css: string, { source, copy }: StyledRange) {
-  for (const [, name] of css.matchAll(CUSTOM_PROPERTY)) {
-    const value = name && getComputedStyle(source).getPropertyValue(name)
-    if (name && value) copy.style.setProperty(name, value)
-  }
-}
-
-/** The page's track and thumb rules for `ranges`, which share one root, matched to their copies. */
-function partRules(ranges: StyledRange[]): string {
-  const [first] = ranges
-  if (!first) return ''
-  let rules = ''
-  for (const [selector, style] of activeStyleRules(first.source)) {
-    if (!selector.includes('::-webkit-slider') && !selector.includes('::-moz-range')) continue
-    for (const part of selectorParts(selector)) {
-      const pseudo = SLIDER_PART.exec(part)?.[0]
-      if (!pseudo) continue
-      const before = part.slice(0, -pseudo.length)
-      const owner = /(?:^|[\s>+~])$/.test(before) ? `${before}*` : before
-      const wearers = ranges.filter(({ source }) => source.matches(owner))
-      if (wearers.length === 0) continue
-      for (const range of wearers) copyCustomProperties(style.cssText, range)
-      // `:is()` takes the specificity of the page's selector, and `:where()` adds none.
-      const copies = wearers.map(({ token }) => `.${token}`).join()
-      rules += `:is(${owner},:where(${copies}))${pseudo}{${style.cssText}}`
-    }
-  }
-  return rules
 }
 
 export const rangeInputsPlugin: SnapdomPlugin = {
@@ -99,11 +55,6 @@ export const rangeInputsPlugin: SnapdomPlugin = {
   afterClone(context) {
     const { nodeMap } = context
     if (!(nodeMap instanceof Map)) return
-    const byRoot = new Map<Node, StyledRange[]>()
-    for (const range of styledRanges(nodeMap)) {
-      const root = range.source.getRootNode()
-      byRoot.set(root, [...byRoot.get(root) ?? [], range])
-    }
-    for (const ranges of byRoot.values()) context.classCSS = `${context.classCSS ?? ''}${partRules(ranges)}`
+    carryPartRules(context, styledRanges(nodeMap), 'range', (part) => SLIDER_PART.test(part) ? part : null)
   },
 }

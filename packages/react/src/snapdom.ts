@@ -43,6 +43,7 @@ import { refusedContentPlugin } from './snapdomRefusedContent'
 import { copyPseudoRulesPlugin } from './snapdomCopyRules'
 import { autoInputHeightPlugin } from './snapdomInputHeight'
 import { listMarkerPlugin } from './snapdomListMarkers'
+import { colorInputsPlugin } from './snapdomColorInputs'
 import { fieldRulesPlugin } from './snapdomFieldRules'
 import { rangeInputsPlugin } from './snapdomRangeInputs'
 import { fontEmbedPlugin, warmCaptureFonts } from './snapdomFonts'
@@ -99,7 +100,7 @@ const fontPlugin = fontEmbedPlugin((href) => {
   )
 })
 const inputHeightPlugin = autoInputHeightPlugin(announce)
-const capturePlugins = [rangeInputsPlugin, refusedContentPlugin, inlineHandlersPlugin, copyPseudoRulesPlugin, fontPlugin, fieldRulesPlugin, inputHeightPlugin, listMarkerPlugin, separateShadowsPlugin]
+const capturePlugins = [rangeInputsPlugin, refusedContentPlugin, inlineHandlersPlugin, copyPseudoRulesPlugin, fontPlugin, fieldRulesPlugin, inputHeightPlugin, colorInputsPlugin, listMarkerPlugin, separateShadowsPlugin]
 
 let selectionPlugin: typeof import('./snapdomSelection').selectionPlugin | null = null
 

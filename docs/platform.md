@@ -58,6 +58,7 @@ Code and docs cite items as `platform.md #N`. Numbers never change. A new item t
 - [43](platform/snapdom.md#item-43). A parked host anywhere on screen moves the page content it overlaps into an overlap layer
 - [48](platform/snapdom.md#item-48). Chrome rasterizes snapDOM's SVG, decoded as an image, one pixel away from the same markup painted inline
 - [63](platform/snapdom.md#item-63). In Safari and Firefox, snapDOM draws its own slider in place of every `<input type="range">`
+- [64](platform/snapdom.md#item-64). In Safari, snapDOM paints the picked color of an `<input type="color">` over the button's whole background
 
 ## [Safari and WebKit](platform/webkit.md)
 
