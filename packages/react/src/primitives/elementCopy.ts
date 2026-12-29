@@ -44,7 +44,7 @@ import { counterFromOutside, counterNames, counterNamesIn, isListItem } from './
 import { listItemValues, listOf } from './listItemValues'
 import { generatesContent } from './generatedContent'
 import { autoHeight, placementOf } from './elementCopyPlacement'
-import { authorPseudoSelectors, COPY_PSEUDO_RULES, declarationsOf, matchesAny, PSEUDOS, type Pseudo } from './elementCopyStyle'
+import { authorPseudoSelectors, COPY_PSEUDO_RULES, declarationsOf, hasFirstLine, matchesAny, pseudoReader, PSEUDOS, type Pseudo } from './elementCopyStyle'
 import { withFocusLook } from './elementCopyFocusLook'
 
 export { focusLookBetween, type CopyLooks, type FocusLook } from './elementCopyFocusLook'
@@ -106,6 +106,7 @@ function startCopy(element: HTMLElement, { exclude, focusLook = null, recordLook
   }
   const documentRoot = element === document.body || element === document.documentElement
   const pseudoSelectors = authorPseudoSelectors()
+  const readPseudo = pseudoReader()
   const excluded = (node: Element) => omitted(node, exclude)
   const refuseOpaque = (node: Element) => {
     const refusal = elementCaptureRefusal(node)
@@ -137,29 +138,30 @@ function startCopy(element: HTMLElement, { exclude, focusLook = null, recordLook
   // Copied breadth first, an optgroup's options can move the selection after it is copied.
   const selections: Array<readonly [Element, Element]> = []
 
-  const pseudoRule = (source: Element, id: string, pseudo: Pseudo, listItem: boolean) => {
+  const pseudoRule = (source: Element, id: string, pseudo: Pseudo, css: CSSStyleDeclaration) => {
     const focused = focusLook?.get(source)?.get(`::${pseudo}`)
-    const declared = motion.pseudoLook(source, pseudo, () => pseudoDeclarations(source, pseudo, listItem))
+    const declared = motion.pseudoLook(source, pseudo, () => pseudoDeclarations(source, pseudo, css))
     if (declared !== null) remember(source, `::${pseudo}`, declared)
     const shown = declared === null ? focused?.focusedOnly ?? null : withFocusLook(declared, focused)
     if (shown !== null) pseudoRules.push(`[data-api-snapshot="${id}"]::${pseudo}{${shown}${FROZEN}}`)
   }
 
-  const pseudoDeclarations = (source: Element, pseudo: Pseudo, listItem: boolean): string | null => {
+  const pseudoDeclarations = (source: Element, pseudo: Pseudo, css: CSSStyleDeclaration): string | null => {
     const selectors = pseudoSelectors.get(pseudo)
     if (!selectors || !matchesAny(source, selectors)) return null
-    if (pseudo === 'marker' && !listItem) return null
+    if (pseudo === 'marker' && !isListItem(css)) return null
+    if ((pseudo === 'first-line' || pseudo === 'first-letter') && !hasFirstLine(css)) return null
     if (pseudo === 'placeholder' && !(source instanceof HTMLInputElement || source instanceof HTMLTextAreaElement)) return null
     const computed = getComputedStyle(source, `::${pseudo}`)
     const content = computed.content
     if ((pseudo === 'before' || pseudo === 'after') && !generatesContent(content)) return null
     for (const name of counterNames(content)) shownCounters.add(name === 'list-item' && source === element ? ROOT_LIST_ITEM : name)
-    return Array.from(computed, name => `${name}:${computed.getPropertyValue(name)};`).join('')
+    return readPseudo(pseudo, computed)
   }
 
   const motion = readMotionNow(element, {
     own: (target) => declarationsOf(target, getComputedStyle(target)),
-    pseudo: (target, pseudo) => pseudoDeclarations(target, pseudo, isListItem(getComputedStyle(target))),
+    pseudo: (target, pseudo) => pseudoDeclarations(target, pseudo, getComputedStyle(target)),
   }, excluded)
 
   const copyOne = (source: Element, target: Element) => {
@@ -173,8 +175,7 @@ function startCopy(element: HTMLElement, { exclude, focusLook = null, recordLook
     const declared = motion.ownLook(source, () => declarationsOf(source, css))
     remember(source, '', declared)
     target.setAttribute('style', `${withFocusLook(declared, focusLook?.get(source)?.get(''))}${FROZEN}${COPY_READ_ONLY}caret-color:transparent!important;`)
-    const listItem = isListItem(css)
-    for (const pseudo of PSEUDOS) pseudoRule(source, id, pseudo, listItem)
+    for (const pseudo of PSEUDOS) pseudoRule(source, id, pseudo, css)
     for (const child of source.childNodes) {
       if (child instanceof Element) {
         if (excluded(child)) continue

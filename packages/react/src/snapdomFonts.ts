@@ -43,7 +43,7 @@
 import type { SnapdomPlugin } from '@zumer/snapdom'
 import { encodeFace, type EncodedFace } from './snapdomFontEncoding'
 import { warmFaces, type EmbeddedFace } from './snapdomFontWarmup'
-import { authorPseudoSelectors, matchesAny, type Pseudo } from './primitives/elementCopyStyle'
+import { authorPseudoSelectors, hasFirstLine, matchesAny, type Pseudo } from './primitives/elementCopyStyle'
 import { generatedPseudos } from './primitives/generatedContent'
 import {
   declaredFaces,
@@ -118,9 +118,6 @@ function usedCodepoints(root: Element): Set<number> {
  */
 type FontClip = { x: number; y: number; width: number; height: number }
 
-/** The boxes `::first-letter` and `::first-line` apply to. */
-const BLOCK_CONTAINER = new Set(['block', 'flow-root', 'list-item', 'inline-block', 'table-cell', 'table-caption'])
-
 /**
  * Adds the families of an element and each pseudo-element it draws. A
  * pseudo-element can use a face no element does: a `::first-letter` drop cap
@@ -134,7 +131,7 @@ function addFamiliesOf(element: Element, view: Window, authored: AuthoredPseudo,
   add(style.fontFamily)
   for (const generated of generatedPseudos(element, view)) add(generated.fontFamily)
   const read = (pseudo: Pseudo) => { if (authored(element, pseudo)) add(view.getComputedStyle(element, `::${pseudo}`).fontFamily) }
-  if (BLOCK_CONTAINER.has(style.display)) {
+  if (hasFirstLine(style)) {
     read('first-letter')
     read('first-line')
   }

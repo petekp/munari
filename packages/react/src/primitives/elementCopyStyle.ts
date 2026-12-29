@@ -113,6 +113,48 @@ export function authorPseudoSelectors(doc: Document = document): ReadonlyMap<Pse
   return found
 }
 
+/**
+ * Displays whose box has no ::first-line or ::first-letter. Chrome 159 drew
+ * neither in any of these (m5, 2026-12-29). A display missing here is read,
+ * so an unknown one costs time and never a style. `-webkit-box` is missing
+ * because it draws both under -webkit-line-clamp.
+ */
+const NO_FIRST_LINE = new Set([
+  'none', 'contents', 'inline', 'inline list-item', 'ruby', 'ruby-text', 'block ruby',
+  'flex', 'inline-flex', 'grid', 'inline-grid', 'table', 'inline-table',
+  'table-row', 'table-row-group', 'table-header-group', 'table-footer-group', 'table-column', 'table-column-group',
+])
+
+export const hasFirstLine = (css: CSSStyleDeclaration) => !NO_FIRST_LINE.has(css.display)
+
+/**
+ * The properties a browser applies to each pseudo-element, by prefix, so a
+ * new `font-*` or `text-*` property is read without a change here
+ * (css-pseudo-4, "Styling the ::first-line Pseudo-element" and "Styling the
+ * ::first-letter Pseudo-element"). A name that matches but does not apply is
+ * harmless, because the browser drops it from the copy's rule too.
+ */
+const FIRST_LINE = '(-webkit-)?(color$|font-|background-|text-|letter-|word-|line-height|vertical-align|visibility|opacity|box-shadow|ruby-position)'
+const APPLIED = new Map<Pseudo, RegExp>([
+  ['first-line', new RegExp(`^${FIRST_LINE}`)],
+  ['first-letter', new RegExp(`^(${FIRST_LINE}|(-webkit-)?(border-|corner-|margin-|padding-|float|initial-letter))`)],
+])
+
+/**
+ * Reads a pseudo-element's declarations. A computed style lists 491
+ * properties and ::first-line takes about 60 of them. Beside a sheet script
+ * cannot read, every element is read, and all 491 took a 1,665-element copy
+ * from 586 to 1,740 ms (cms-128, m5, 2026-12-29).
+ */
+export function pseudoReader(): (pseudo: Pseudo, computed: CSSStyleDeclaration) => string {
+  const names = new Map<Pseudo, readonly string[]>()
+  return (pseudo, computed) => {
+    let read = names.get(pseudo)
+    if (!read) names.set(pseudo, read = Array.from(computed).filter(name => APPLIED.get(pseudo)?.test(name) ?? true))
+    return read.map(name => `${name}:${computed.getPropertyValue(name)};`).join('')
+  }
+}
+
 export function matchesAny(element: Element, selectors: readonly string[]): boolean {
   return selectors.some(selector => {
     try {
