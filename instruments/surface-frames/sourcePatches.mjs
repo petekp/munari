@@ -133,7 +133,16 @@ export const sourcePatches = [
     probe: 'surface-frames',
     file: 'apps/lab/src/scenes/glass/glassSdf.tsx',
     prefixFor: context => `import {isCompleteDraw as __surfaceFramesIsCompleteDraw} from ${JSON.stringify(context.completeDrawModule)};\n`,
+    // Until its pipelines are built, Glass draws its scene through the same
+    // blit. A canvas shows a changed material's last built look while the new
+    // one builds (decisions.md #81), so that draw would put color on screen
+    // under the colorless fault.
     edits: [{
+      marker: '    if (!built || panels.length === 0) {',
+      replacement: `
+      if (globalThis.frameProbe?.glass?.fault) blitMesh.visible = false
+      if (!built || panels.length === 0) {`,
+    }, {
       marker: '    if (frameOutput) frameOutput.draw(blitMesh, drawFinal, sampledFrames)\n    else drawFinal()',
       replacement: `
       const check = globalThis.frameProbe?.glass
