@@ -35,6 +35,8 @@ const GLIDE_MS = 1200
 const SWEEP_PERIOD_MS = 7000
 const SWEEP_OVERSHOOT_PX = 36
 const KEY_STEP_PX = 12
+// From the seam to the far end of its wider label: the gap home.css leaves, then "scene".
+const LABEL_REACH_PX = 40
 // Room for the curled side, which projects past the form's page box toward the viewer.
 const CANVAS_OVERHANG = { position: 'absolute', inset: '-40px -72px' } as const
 const FORM_SHADOW = { opacity: 0.16, blur: 14, elevationScale: 0.35 } as const
@@ -207,6 +209,8 @@ export function HomeSeam() {
   const seamInReach = form !== null && seamX !== null && seamX < form.right + HANDOFF_REACH_PX
   const inScene = supported && seamInReach
   const seamShown = supported && seamX !== null
+  const pageLabelFits = seamX !== null && seamX >= LABEL_REACH_PX
+  const sceneLabelFits = seamX !== null && seamX <= stageWidth - LABEL_REACH_PX
 
   return (
     <figure className="home-seam" aria-label="A live form split by a seam" data-presentation={supported ? presentation : 'none'}>
@@ -262,8 +266,8 @@ export function HomeSeam() {
             onMouseDown={preventFocusSteal}
             onKeyDown={onHandleKey}
           >
-            <span className="home-seam-label home-seam-label-page">page</span>
-            <span className="home-seam-label home-seam-label-scene">scene</span>
+            <span className="home-seam-label home-seam-label-page" data-fits={pageLabelFits}>page</span>
+            <span className="home-seam-label home-seam-label-scene" data-fits={sceneLabelFits}>scene</span>
             <span className="home-seam-grip" aria-hidden />
           </div>
         )}

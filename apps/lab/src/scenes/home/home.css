@@ -74,7 +74,9 @@
 @media (pointer: coarse) {
   .home-seam-grip::after { content: ''; position: absolute; inset: -14px; }
 }
-.home-seam-label { position: absolute; top: 24px; color: var(--quiet); font: 12px/1 Archivo, system-ui, sans-serif; white-space: nowrap; }
+.home-seam-label { position: absolute; top: 24px; color: var(--quiet); font: 12px/1 Archivo, system-ui, sans-serif; white-space: nowrap; transition: opacity 150ms ease-out; }
+/* Near the stage's edge a label would run off a phone's screen. */
+.home-seam-label[data-fits='false'] { opacity: 0; }
 .home-seam-label-page { right: 20px; }
 .home-seam-label-scene { left: 20px; }
 
