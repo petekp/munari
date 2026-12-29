@@ -13,10 +13,13 @@
 // each of the six letters.
 //
 // The blur pass (logoFields) draws into targets, where no Surface.Mesh waits
-// for its build. So the word lifts only once `onFieldsReady` has run.
+// for its build, so a letter stays ink until `fieldsBuilt` is true. The pass
+// builds after the letters: Safari compiles one pipeline at a time, and the
+// blur compiled first kept a word pressed at load on the page 171 ms longer
+// (M5 Safari, medians of 3 loads, 2026-12-29).
 //
-// Ownership: LogoScene owns the material sets; this module mounts them on
-// meshes Surface.Prewarm builds and never draws. LogoApp holds the lift.
+// Ownership: LogoScene owns the material sets and the flag; this module mounts
+// the sets on meshes Surface.Prewarm builds and never draws.
 
 import { useEffect, useState } from 'react'
 import { useThree } from '@react-three/fiber'
@@ -26,29 +29,33 @@ import { prebuildFieldPass } from './logoFields'
 import { buildLetterMesh } from './logoSlab'
 import type { LetterMaterialSet } from './logoLetterInputs'
 
-export function LogoPrewarm({ sets, onFieldsReady }: {
+export function LogoPrewarm({ sets, fieldsBuilt }: {
   sets: readonly LetterMaterialSet[]
-  /** The blur pass is built, or its build failed and the first blur builds it. */
-  onFieldsReady: () => void
+  /** Set once the blur pass is built, or its build failed and the first blur builds it. */
+  fieldsBuilt: React.RefObject<boolean>
 }) {
   const gl = useThree((state) => state.gl)
+  const invalidate = useThree((state) => state.invalidate)
+  const [lettersBuilt, setLettersBuilt] = useState(false)
   useEffect(() => {
     const [first] = sets
-    if (!first) return
-    if (!(gl instanceof WebGPURenderer)) return onFieldsReady()
+    if (!lettersBuilt || !first || !(gl instanceof WebGPURenderer)) return
     let current = true
     const settled = () => {
-      if (current) onFieldsReady()
+      if (!current) return
+      fieldsBuilt.current = true
+      invalidate()
     }
     void prebuildFieldPass(gl, first.textures.map.value).then(settled, settled)
     return () => {
       current = false
+      fieldsBuilt.current = false
     }
-  }, [gl, sets, onFieldsReady])
+  }, [gl, invalidate, sets, lettersBuilt, fieldsBuilt])
   const [sheet] = useState(() => buildLetterMesh(16, 16, 8, 8, null))
   useEffect(() => () => sheet.dispose(), [sheet])
   return (
-    <Surface.Prewarm>
+    <Surface.Prewarm onReady={() => setLettersBuilt(true)}>
       {sets.map((set, i) => (
         <mesh key={i} geometry={sheet}>
           <primitive object={set.material} attach="material" />

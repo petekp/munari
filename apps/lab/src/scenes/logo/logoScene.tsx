@@ -116,6 +116,7 @@ function LetterMaterial({
   boxRef,
   fx,
   fields,
+  fieldsBuilt,
   solid,
   outlineKey,
   onOutline,
@@ -125,6 +126,7 @@ function LetterMaterial({
   boxRef: React.RefObject<LetterBox>
   fx: LetterFx
   fields: LetterFields
+  fieldsBuilt: React.RefObject<boolean>
   /** Extrusion is switched on: write depth (a slab has to sort against
    *  its own walls) and keep the traced outline current. */
   solid: boolean
@@ -321,7 +323,8 @@ function LetterMaterial({
     for (let r = 0; r < RIPPLE.slots; r++) u.rippleSlots[r].copy(fx.ripples[r])
     u.ripAmp.value = fx.ripAmp * RIPPLE.amp * fontPx
     u.stretch.value = fx.stretch
-    if (solid) retraceOutline(gl, b, state.clock.elapsedTime)
+    // The readback draws with the blur pass too.
+    if (solid && fieldsBuilt.current) retraceOutline(gl, b, state.clock.elapsedTime)
   })
   return <primitive object={material} attach="material" />
 }
@@ -336,6 +339,9 @@ interface LetterDriveState {
   tracked: boolean
   /** Strikes consumed, by the router's seq. */
   strikeSeq: number
+  /** How far the material gate may open, 0 to 1. It grows at the gate's own
+   *  pace once the blur pass is built, so a late build fades the light in. */
+  lit: number
 }
 
 interface SceneLetterProps {
@@ -359,6 +365,8 @@ interface SceneLetterProps {
   /** Extrusion is switched on, so this letter carries walls and sorts
    *  them with depth. */
   solid: boolean
+  /** The blur pass is built. Until then the letter stays ink. */
+  fieldsBuilt: React.RefObject<boolean>
 }
 
 /** CSS px per sheet segment. The grid was 28×14 — enough for a gel wave
@@ -379,6 +387,7 @@ function SceneLetter({
   progress,
   carried,
   solid,
+  fieldsBuilt,
 }: SceneLetterProps) {
   const meshRef = useRef<THREE.Mesh>(null)
   // The name the logo-first-press gate finds each letter by.
@@ -474,6 +483,7 @@ function SceneLetter({
       prev: { x: 0, y: 0 },
       tracked: false,
       strikeSeq: strike.current.seq,
+      lit: 0,
     }
   }
 
@@ -492,6 +502,7 @@ function SceneLetter({
             boxRef={boxRef}
             fx={drive.current.fx}
             fields={fields}
+            fieldsBuilt={fieldsBuilt}
             solid={solid}
             outlineKey={outlineKey}
             onOutline={(key, islands) => setTraced({ key, islands })}
@@ -511,6 +522,7 @@ function SceneLetter({
           boxRef={boxRef}
           dodge={dodge.current}
           drive={drive.current}
+          fieldsBuilt={fieldsBuilt}
           fresh={fresh}
         />
       </Surface.Mesh>
@@ -530,6 +542,7 @@ interface LetterDriveProps {
   boxRef: React.RefObject<LetterBox>
   dodge: { x: Spring; y: Spring }
   drive: LetterDriveState
+  fieldsBuilt: React.RefObject<boolean>
   /** The committed outline belongs to THIS glyph, so walls may stand. */
   fresh: boolean
 }
@@ -555,6 +568,7 @@ function LetterDrive({
   boxRef,
   dodge,
   drive,
+  fieldsBuilt,
   fresh,
 }: LetterDriveProps) {
   const dpr = useThree((s) => s.viewport.dpr)
@@ -672,7 +686,11 @@ function LetterDrive({
     // MATERIAL_GATE — so substances freeze back to ink before touchdown,
     // and the swap-eve frames are ink and nothing else.
     const gate = MATERIAL_GATE
-    const gt = progress.between(gate.from, gate.from + gate.distance)
+    if (fieldsBuilt.current && d.lit < 1) {
+      d.lit = Math.min(1, d.lit + (dt * 1000) / (EXCURSION_MS * gate.distance))
+      state.invalidate()
+    }
+    const gt = Math.min(d.lit, progress.between(gate.from, gate.from + gate.distance))
     const gs = gt * gt * (3 - 2 * gt)
     const par = MATERIAL_PARAMS[p.materialIndex]
     writeMaterialEffects(fx, p, k, par, gs, amp, sp, dt, fresh)
@@ -715,8 +733,6 @@ export interface LogoSceneProps {
    *  so sliding thickness stays a uniform write and only switching the
    *  form on or off re-renders. */
   solid: boolean
-  /** The blur pass is built, so the word can lift (logoPrewarm). */
-  onFieldsReady: () => void
 }
 
 /**
@@ -734,7 +750,6 @@ export function LogoScene({
   canvasRef,
   carried,
   solid,
-  onFieldsReady,
 }: LogoSceneProps) {
   useSurfaceDriver(
     ({ dtMs, progress, target }) =>
@@ -744,6 +759,8 @@ export function LogoScene({
   // Each letter's material, made here at load because the letters mount only
   // when the Surface lifts (logoLetterInputs, logoPrewarm).
   const sets = useLetterMaterialSets(WORD.length)
+  // The blur pass is built (logoPrewarm).
+  const fieldsBuilt = useRef(false)
   const pointer = useLetterPointer()
 
   // Where the projection axis goes (PixelCam): the mean of the letter
@@ -780,6 +797,7 @@ export function LogoScene({
             progress={surface.progress}
             carried={carried}
             solid={solid}
+            fieldsBuilt={fieldsBuilt}
           />
         ))}
       </Surface.Scene>
@@ -803,7 +821,7 @@ export function LogoScene({
           }}
         >
           <PixelCam center={wordCenter} />
-          {sets && <LogoPrewarm sets={sets} onFieldsReady={onFieldsReady} />}
+          {sets && <LogoPrewarm sets={sets} fieldsBuilt={fieldsBuilt} />}
         </SurfaceCanvas>
       </div>
     </>
