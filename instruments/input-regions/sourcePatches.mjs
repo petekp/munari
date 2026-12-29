@@ -156,10 +156,10 @@ export const sourcePatches = [
       try {`,
       },
       {
-        marker: '    },\n    paint(image: HTMLImageElement, context: CanvasRenderingContext2D): boolean {',
+        marker: '    },\n    paint(image: HTMLImageElement | ImageBitmap, context: CanvasRenderingContext2D): boolean {',
         replacement: `      } finally { window.regionProofBackgroundFinished=(window.regionProofBackgroundFinished??0)+1 }
     },
-    paint(image: HTMLImageElement, context: CanvasRenderingContext2D): boolean {`,
+    paint(image: HTMLImageElement | ImageBitmap, context: CanvasRenderingContext2D): boolean {`,
       },
       {
         marker: '      if (!context?.getContextAttributes().willReadFrequently) return decodeImage(url, width, height)',

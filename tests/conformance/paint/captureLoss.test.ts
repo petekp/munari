@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { createRasterizedSource } from '@munari/core'
+import { createRasterizedSource, type RasterImage } from '@munari/core'
 import { deferredRaster as deferred, HARNESSES, handCranked, installRasterContext, PAST_THE_GAP_MS } from './captureEngineHarnesses'
 
 describe.each(HARNESSES)('capture restoration on %s', (_name, make) => {
@@ -77,6 +77,57 @@ describe('the rasterized engine', () => {
     expect(source.currentPaint()?.read).toBe(required)
     expect(draws).toBe(1)
     source.dispose()
+  })
+
+  // A rasterizer that makes an image per capture frees it in `release`. An image
+  // the source never hands back stays in memory, and one handed back before its
+  // draw leaves the store blank.
+  it('hands each returned image back once: drawn, dropped, failed or disposed', async () => {
+    const steps: string[] = []
+    let drawFails = false
+    restoreContext()
+    restoreContext = installRasterContext(() => {
+      if (drawFails) throw new Error('draw failed')
+      steps.push('draw')
+    })
+    const { calls, rasterize } = deferred()
+    const returned: RasterImage[] = []
+    const releasing = Object.assign(async () => {
+      const image = await rasterize()
+      returned.push(image)
+      return image
+    }, { release: (image: RasterImage) => { steps.push(`release ${returned.indexOf(image)}`) } })
+    const source = createRasterizedSource(releasing, 'test', '<div></div>', 100, 50, { onError: () => {} }, time.clock)
+    const finish = async (index: number) => {
+      calls[index]?.resolve()
+      await settle()
+    }
+    await drain()
+    await finish(0)
+    expect(steps).toEqual(['draw', 'release 0'])
+
+    source.repaint()
+    await settle()
+    source.canvas.dispatchEvent(new Event('contextlost'))
+    source.canvas.dispatchEvent(new Event('contextrestored'))
+    await finish(1)
+    expect(steps).toEqual(['draw', 'release 0', 'release 1'])
+
+    drawFails = true
+    await finish(2)
+    expect(source.painted()).toBe(false)
+    expect(steps).toEqual(['draw', 'release 0', 'release 1', 'release 2'])
+
+    source.repaint()
+    await settle()
+    calls[3]?.reject(new Error('no image'))
+    await settle()
+    source.repaint()
+    await settle()
+    source.dispose()
+    await finish(4)
+    expect(calls).toHaveLength(5)
+    expect(steps).toEqual(['draw', 'release 0', 'release 1', 'release 2', 'release 3'])
   })
 
   it('starts a pending immediate capture as soon as the store returns', async () => {

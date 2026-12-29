@@ -70,6 +70,11 @@ strokes keep their fractions.
 - For a fractional stroke, draw it in SVG.
 - Give other borders, padding and box sizes whole pixels.
 
+In Safari, a capture that holds a `box-shadow`, a `text-shadow`, an SVG image or an iOS switch
+takes one more copy, because Safari misplaces shadows without it
+([platform #61](platform/webkit.md#item-61)). A `filter: drop-shadow()` still differs from the page
+at 2x and 3x, so use `box-shadow` where you can.
+
 ## Faster typing on snapDOM
 
 ```ts

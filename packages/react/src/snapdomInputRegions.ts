@@ -5,6 +5,7 @@
 
 import { captureContext, captureMemoryChosen, captureWritesFilter, listenForRepaintSignals, roundDevicePx, withoutRestoredWrites } from '@munari/core'
 import { createInputSvgTemplate } from './snapdomInputSvg'
+import { closeBitmap, drawableSvg } from './snapdomSvgShadows'
 import { prepareInputTextPainter, type InputTextPainter } from './snapdomInputText'
 import { createFullBackgroundCache } from './snapdomFullBackground'
 import { hasOnlyInsetShadows } from './snapdomInsetShadows'
@@ -241,7 +242,7 @@ export function createInputRegionRasterizer(
   }
 
   const composeImage = (
-    image: HTMLImageElement,
+    image: HTMLImageElement | ImageBitmap,
     state: ReturnType<typeof snapshot>,
     clip: CaptureRegionOptions['clip'],
     sx: number,
@@ -379,9 +380,14 @@ export function createInputRegionRasterizer(
       const image = await captureImage(template, value, sx, sy, { clip, invalidate, retainRootLayout: true, decodeFull: fullBackground.decodeFull })
       if (!regionSupported) return image
       await captureMemoryChosen()
-      if (disposed) return image
-      mutate(observer.takeRecords())
-      composeImage(image, state, clip, sx, sy)
+      const drawable = await drawableSvg(image)
+      try {
+        if (disposed) return image
+        mutate(observer.takeRecords())
+        composeImage(drawable, state, clip, sx, sy)
+      } finally {
+        closeBitmap(drawable)
+      }
       retainSvg(template, image, { clip, field, value, scroll, epoch: startedEpoch })
       cachedEpoch = startedEpoch
       cachedKey = state.key

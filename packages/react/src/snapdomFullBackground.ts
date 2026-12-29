@@ -5,6 +5,7 @@
 
 import { captureContext, captureMemoryChosen } from '@munari/core'
 import { parseSvgRoot } from './snapdomInputSvg'
+import { needsBitmap } from './snapdomSvgShadows'
 
 const HTML_NAMESPACE = 'http://www.w3.org/1999/xhtml'
 const SVG_NAMESPACE = 'http://www.w3.org/2000/svg'
@@ -325,7 +326,7 @@ async function yieldCaptureTask(): Promise<void> {
 export function createFullBackgroundCache(root: HTMLElement, target: HTMLCanvasElement, signal: AbortSignal) {
   let frame: BackgroundFrame | null = null
   let pending: HTMLCanvasElement | null = null
-  let images = new WeakMap<HTMLImageElement, BackgroundFrame>()
+  let images = new WeakMap<HTMLImageElement | ImageBitmap, BackgroundFrame>()
   let generation = 0
   const release = () => {
     generation++
@@ -343,6 +344,8 @@ export function createFullBackgroundCache(root: HTMLElement, target: HTMLCanvasE
       const context = captureContext(target)
       if (!context?.getContextAttributes().willReadFrequently) return decodeImage(url, width, height)
       if (!backgroundSizeSupported(width, height)) return decodeImage(url, width, height)
+      // The cache draws both of its halves as images, whose shadows a bitmap has to draw.
+      if (await needsBitmap(url)) return decodeImage(url, width, height)
       const startedGeneration = generation
       try {
         await yieldCaptureTask()
@@ -381,7 +384,7 @@ export function createFullBackgroundCache(root: HTMLElement, target: HTMLCanvasE
         return decodeImage(url, width, height)
       }
     },
-    paint(image: HTMLImageElement, context: CanvasRenderingContext2D): boolean {
+    paint(image: HTMLImageElement | ImageBitmap, context: CanvasRenderingContext2D): boolean {
       const background = images.get(image)
       if (!background || signal.aborted) return false
       context.drawImage(background.canvas, 0, 0, image.width, image.height)

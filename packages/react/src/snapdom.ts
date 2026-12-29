@@ -37,6 +37,7 @@ import { UnsupportedRegionCaptureError, type CaptureRegionOptions } from './snap
 import { snapdom, type CaptureMeta } from '@zumer/snapdom'
 import { parseSvgRoot, retainNormalizedSvg } from './snapdomInputSvg'
 import { svgAtTexels } from './snapdomSvgSize'
+import { closeBitmap, drawableSvg, shadowsNeedBitmap } from './snapdomSvgShadows'
 import { inlineHandlersPlugin } from './snapdomInlineHandlers'
 import { refusedContentPlugin } from './snapdomRefusedContent'
 import { copyPseudoRulesPlugin } from './snapdomCopyRules'
@@ -101,9 +102,15 @@ const capturePlugins = [refusedContentPlugin, inlineHandlersPlugin, copyPseudoRu
 
 let selectionPlugin: typeof import('./snapdomSelection').selectionPlugin | null = null
 
-const drawingSelections = (run: ElementRasterizer): ElementRasterizer => Object.assign(run, {
+// The input-region rasterizer returns a canvas it keeps, so only a bitmap made
+// here is closed.
+const sourceRasterizer = (run: ElementRasterizer): ElementRasterizer => Object.assign(async (...args: Parameters<ElementRasterizer>) => {
+  const image = await run(...args)
+  return image instanceof HTMLImageElement ? drawableSvg(image) : image
+}, {
   loadSelection: async () => { selectionPlugin = (await import('./snapdomSelection')).selectionPlugin },
-})
+  release: closeBitmap,
+} satisfies Partial<ElementRasterizer>)
 
 const inputRegionCode = lazyModule(() => import('./snapdomInputRegions'), 'the text field code could not load, so typing in a Surface captures the whole Surface.')
 
@@ -304,7 +311,7 @@ export const snapdomCaptureEngine: CaptureEngine = {
   // globals declared at all, and reading the name would be a ReferenceError.
   available: () => 'document' in globalThis,
   createSource: (content, width, height, options) =>
-    createRasterizedSource(drawingSelections(rasterize), 'snapdom', content, width, height, options),
+    createRasterizedSource(sourceRasterizer(rasterize), 'snapdom', content, width, height, options),
   refusal:
     'munari: snapDOM capture needs a browser document. Server-render the page ' +
     'presentation and let useCaptureSupport() report capability after hydration.',
@@ -325,7 +332,7 @@ export function enableSnapdomCapture(options: SnapdomCaptureOptions = {}): void 
           let live = sourceOptions?.live === true
           let refreshPending = false
           let disposed = false
-          const source = createRasterizedSource(drawingSelections(async (element, scaleX, scaleY, { selection } = {}) => {
+          const source = createRasterizedSource(sourceRasterizer(async (element, scaleX, scaleY, { selection } = {}) => {
             const invalidate = refreshPending
             refreshPending = false
             if (!regions && !disposed && element.querySelector(selector)) {
@@ -358,5 +365,9 @@ export function enableSnapdomCapture(options: SnapdomCaptureOptions = {}): void 
   // Fetch and encode the document's faces now rather than inside the first
   // capture. A capture that beats the fetch embeds nothing and rasterizes that
   // one frame with fallback metrics.
-  if (engine === fallback && 'document' in globalThis) warmCaptureFonts()
+  if (engine === fallback && 'document' in globalThis) {
+    warmCaptureFonts()
+    // Its answer is ready before the first card with a shadow is drawn.
+    void shadowsNeedBitmap()
+  }
 }

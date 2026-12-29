@@ -7,6 +7,7 @@
 
 import { captureContext } from '@munari/core'
 import { fieldPixels, type FieldPixels } from './snapdomRegionClip'
+import { closeBitmap, drawableSvg } from './snapdomSvgShadows'
 
 export interface InputTextSnapshot {
   canReuse(field: HTMLInputElement, value: string, scroll: readonly [number, number]): boolean
@@ -383,12 +384,16 @@ export async function prepareInputTextPainter(options: InputTextPainterOptions):
   signal.addEventListener('abort', releasePending, { once: true })
   try {
     const image = await template.blank()
-    if (signal.aborted) return null
+    const drawable = await drawableSvg(image)
     const blankContext = captureContext(blank)
-    if (!blankContext) return null
-    // SVG CPU edge samples depend on source origin. Crop only after its
-    // full-layout raster has been drawn at the accepted region's origin.
-    certificateContext.drawImage(image, clipX, clipY, image.width, image.height)
+    try {
+      if (signal.aborted || !blankContext) return null
+      // SVG CPU edge samples depend on source origin. Crop only after its
+      // full-layout raster has been drawn at the accepted region's origin.
+      certificateContext.drawImage(drawable, clipX, clipY, image.width, image.height)
+    } finally {
+      closeBitmap(drawable)
+    }
     blankContext.drawImage(certificate, pixels.left, pixels.top, pixels.width, pixels.height, 0, 0, pixels.width, pixels.height)
     const baseline = candidateBaselines.find((candidate) => {
       certificateContext.clearRect(pixels.left, pixels.top, pixels.width, pixels.height)

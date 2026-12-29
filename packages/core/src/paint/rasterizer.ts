@@ -46,6 +46,12 @@ export interface ElementRasterizer {
    * `options.selection`, so the source captures again when the selection changes.
    */
   readonly loadSelection?: () => Promise<void>
+  /**
+   * Called once with each image this rasterizer returned, after the source has
+   * drawn it, dropped it or failed to draw it. A rasterizer that makes an image
+   * per capture frees it here. One that keeps its image leaves this out.
+   */
+  readonly release?: (image: RasterImage) => void
 }
 
 export interface RasterizeOptions {

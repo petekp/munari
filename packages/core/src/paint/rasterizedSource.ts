@@ -229,11 +229,13 @@ export function createRasterizedSource(
     const [padX, padY] = body.pad()
     const outsetAsked = outset
     let pixelsRetained = true
+    let releaseImage = () => {}
     const endCaptureWrites = openCaptureWrites(body.frame)
     let drawn: ReturnType<typeof drawRaster> | undefined
     try {
       const selection = sourceSelection.read()
       const image = await rasterize(body.frame, scaleX, scaleY, { selection })
+      releaseImage = () => rasterize.release?.(image)
       endCaptureWrites()
       // The store's storage is fixed by its first draw (domTextureSource.ts).
       await captureMemoryChosen()
@@ -264,6 +266,8 @@ export function createRasterizedSource(
         motionOwed = live && hasRunningMotion(element)
         if (owed || motionOwed || selectionOwed) start()
       }
+      // Last, so a `release` that throws leaves this source able to capture.
+      releaseImage()
     }
   }
 
