@@ -14,13 +14,14 @@ interface PlumeCopyProps {
   readonly typeStyle: PlumeStyle
   /** Units an opening has not written yet: they keep their place unseen. */
   readonly unwritten?: (unit: TimedUnit) => boolean
+  /** The unit an opening draws its own caret after. */
+  readonly caretAfter?: string
 }
 
-export function PlumeCopy({ value, units, scrollTop, capture, phaseOf, typeStyle, unwritten }: PlumeCopyProps) {
-  const nextToWrite = unwritten ? units.findIndex(unwritten) : -1
+export function PlumeCopy({ value, units, scrollTop, capture, phaseOf, typeStyle, unwritten, caretAfter }: PlumeCopyProps) {
   const pieces: React.ReactNode[] = []
   let cursor = 0
-  for (const [index, unit] of units.entries()) {
+  for (const unit of units) {
     if (unit.start > cursor) {
       pieces.push(
         <Fragment key={`space-${cursor}`}>
@@ -36,7 +37,7 @@ export function PlumeCopy({ value, units, scrollTop, capture, phaseOf, typeStyle
         data-plume-unit={capture ? undefined : unit.id}
         data-phase={capture ? undefined : phaseOf(unit)}
         data-unwritten={(!capture && unwritten?.(unit)) || undefined}
-        data-writing={(!capture && nextToWrite > 0 && index === nextToWrite - 1) || undefined}
+        data-caret={(!capture && unit.id === caretAfter) || undefined}
       >
         {unit.text}
       </span>,

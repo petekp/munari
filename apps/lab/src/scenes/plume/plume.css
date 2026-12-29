@@ -151,12 +151,21 @@
   caret-color: transparent;
 }
 
-/* The writer's own caret, after the letter it last wrote. */
-.plume-word[data-writing] {
+/* The visitor starts: the opening and its smoke go together, and the field
+ * takes over (plumeOpening.ts). The canvas comes back a little later than its
+ * cleared pool, which a second React root draws. */
+.plume-page[data-opening-leaves] .plume-mirror,
+.plume-page[data-opening-leaves] .plume-canvas {
+  opacity: 0;
+  transition: opacity 200ms ease-out;
+}
+
+/* The opening's own caret: where it writes, or an invitation to. */
+.plume-word[data-caret] {
   position: relative;
 }
 
-.plume-word[data-writing]::after {
+.plume-word[data-caret]::after {
   content: '';
   position: absolute;
   left: 100%;
@@ -165,12 +174,18 @@
   width: 2px;
   margin-left: 0.04em;
   background: var(--plume-ink);
+  animation: plume-caret-blink 1.06s steps(1) infinite;
+}
+
+@keyframes plume-caret-blink {
+  50% { opacity: 0; }
 }
 
 .plume-input::placeholder {
   color: var(--plume-ink);
   -webkit-text-fill-color: var(--plume-ink);
   opacity: 0.32;
+  animation: plume-ghost-in 600ms ease-out;
 }
 
 /* A centred field puts its caret in the middle of the placeholder. */
@@ -193,6 +208,7 @@
 }
 
 .plume-canvas {
+  transition: opacity 0s 120ms;
   z-index: 20 !important;
   pointer-events: none !important;
 }

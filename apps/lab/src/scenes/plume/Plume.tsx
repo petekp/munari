@@ -253,11 +253,11 @@ export function PlumeApp() {
   // Restore, an effect switch, a tuning change and Reset all replay the
   // field's text, or once the page has emptied, the text it cleared. Text
   // taken from the clear is split again under the tuning of the moment.
-  const noteCleared = useCallback((text: string) => { cleared.current = text }, [])
+  const clearSmoke = useCallback(() => setClearCount((count) => count + 1), [])
   const { keyboardFocus, noteFocus, noteBlur } = useKeyboardFocus(field)
-  const opening = useOpening({ ledger, setLedger, phaseOf, supported, tuning, field, composition, noteCleared })
+  const opening = useOpening({ ledger, setLedger, phaseOf, clearSmoke, supported, tuning, field, composition })
   const replay = useCallback((next: PlumeTuning, resplit: boolean) => {
-    if (opening.replay(next)) return
+    if (opening.replay(next, holdsText(ledger.value) || cleared.current !== '')) return
     const stashed = cleared.current
     cleared.current = ''
     if (!holdsText(ledger.value) && stashed !== '') replaceField()
@@ -280,9 +280,9 @@ export function PlumeApp() {
     opening.drop()
     setLedger((current) => ({ ...current, value: '', units: [] }))
     setReleased(new Map())
-    setClearCount((count) => count + 1)
+    clearSmoke()
     setSelecting(false)
-  }, [ledger.value, opening, replaceField])
+  }, [clearSmoke, ledger.value, opening, replaceField])
   const clear = useCallback(() => empty(false), [empty])
 
   // Once every unit has gone, the page empties, so the next letter starts a
@@ -315,7 +315,6 @@ export function PlumeApp() {
     setTuning(plumeTuning)
     replay(plumeTuning, true)
   }, [replay])
-
 
   const paperPress = usePaperPress(field, opening.leave)
   const noteReleases = useCallback((next: ReadonlyMap<string, Release>) => {
@@ -358,6 +357,7 @@ export function PlumeApp() {
       data-degraded={!supported || undefined}
       data-afterglow={effects.afterglow || undefined}
       data-opening={opening.playing}
+      data-opening-leaves={opening.leaves}
       {...paperPress}
     >
       <section className="plume-work" aria-label="evaporating writing surface">
@@ -372,6 +372,7 @@ export function PlumeApp() {
             scrollTop={scrollTop}
             capture={false}
             unwritten={opening.unwritten}
+            caretAfter={opening.caretAfter}
             phaseOf={phaseOf}
             typeStyle={inkStyle}
           />
