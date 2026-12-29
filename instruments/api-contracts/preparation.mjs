@@ -28,22 +28,20 @@
 //
 // This module owns the drive and the pass rule. recordPageFrames.mjs owns the recording.
 //
-//   API_PROOF_URL  the URL printed by npm run probe:api-lab
+//   FORM_PAGE_URL  a running copy of instruments/form-page to use instead of starting one
 //   API_PROOF_OUTPUT  folder for the recorded images and results.json
 //   API_PREPARATION_FAULT=drop-frame  records no image of one page frame, which must fail the probe
 import assert from 'node:assert/strict'
-import { mkdir, writeFile } from 'node:fs/promises'
+import { writeFile } from 'node:fs/promises'
 import path from 'node:path'
-import { tmpdir } from 'node:os'
+import { evidenceDirectory, fixtureServer } from '../apiBrowser.mjs'
 import { setChromeViewport } from '../chromeViewport.mjs'
 import { CAPTURE_CHROME_ARGS } from '../webgpuChrome.mjs'
 import { platformRecorder } from '../handoff-fidelity/recorders.mjs'
 import { recordPageFrames, recordWithRetries, requireClearOfClock } from '../recordPageFrames.mjs'
 
-const origin = process.env.API_PROOF_URL
-assert.ok(origin, 'Set API_PROOF_URL to the URL printed by npm run probe:api-lab.')
-const output = process.env.API_PROOF_OUTPUT ?? path.join(tmpdir(), 'munari-api/preparation')
-await mkdir(output, { recursive: true })
+const output = await evidenceDirectory('preparation')
+const form = await fixtureServer('instruments/form-page', 'FORM_PAGE_URL', output)
 
 // Mean absolute difference per channel value (0 to 255) over the clip.
 const MAX_ERROR = 0.5
@@ -101,8 +99,8 @@ async function prepareOnce() {
   try {
     await setChromeViewport(page, { width: 1280, height: 900 })
     await page.bringToFront()
-    await page.goto(origin + '/?scene=controls&framed&delayScene', { waitUntil: 'load' })
-    await page.waitForFunction(() => window.__apiControls?.status?.supported && document.querySelector('[data-api-live] input'))
+    await page.goto(form.url + '/?delayScene', { waitUntil: 'load' })
+    await page.waitForFunction(() => window.__formPage?.status?.supported && document.querySelector('[data-api-live] input'))
     await page.evaluate(() => document.fonts.ready)
     await page.focus('[data-api-live] input')
     const clip = await page.evaluate(() => {
@@ -125,15 +123,15 @@ async function prepareOnce() {
         const request = await page.evaluate(() => {
           const requestFrame = window.__screencastClock.current()
           const requestTime = Number(document.timeline.currentTime)
-          window.__apiControls.request(true)
+          window.__formPage.request(true)
           return { requestFrame, requestTime }
         })
-        await page.waitForFunction(() => window.__apiControls.status.isTransitioning && !window.__apiControls.sceneResolved)
+        await page.waitForFunction(() => window.__formPage.status.isTransitioning && !window.__formPage.sceneResolved)
         const preparing = await page.evaluate(() => ({
           focus: document.activeElement === window.originalInput,
           selection: [window.originalInput.selectionStart, window.originalInput.selectionEnd],
-          status: window.__apiControls.status,
-          resolved: window.__apiControls.sceneResolved,
+          status: window.__formPage.status,
+          resolved: window.__formPage.sceneResolved,
         }))
         const capture = await page.evaluate(() => window.originalInput.closest('canvas').toDataURL())
         await page.evaluate((ms) => new Promise((resolve) => {
@@ -163,9 +161,9 @@ async function prepareOnce() {
     const rest = imageOf(summary.priorIndex)
     const last = imageOf(lastRow.index)
     assert.ok(!driven.preparing.resolved && driven.preparing.focus)
-    await page.waitForFunction(() => window.__apiControls.status.presentation === 'scene')
-    await page.evaluate(() => window.__apiControls.request(false))
-    await page.waitForFunction(() => window.__apiControls.status.presentation === 'page' && !window.__apiControls.status.isTransitioning)
+    await page.waitForFunction(() => window.__formPage.status.presentation === 'scene')
+    await page.evaluate(() => window.__formPage.request(false))
+    await page.waitForFunction(() => window.__formPage.status.presentation === 'page' && !window.__formPage.status.isTransitioning)
     const returned = await page.evaluate(() => ({
       same: document.querySelector('[data-api-live] input') === window.originalInput,
       focus: document.activeElement === window.originalInput,
@@ -195,4 +193,5 @@ try {
   console.log(JSON.stringify(result))
 } finally {
   await browser.close()
+  await form.close()
 }

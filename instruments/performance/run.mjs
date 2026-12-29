@@ -1,10 +1,10 @@
-// Controls benchmark — input, resize and handoff on the actual lab scene.
+// Form benchmark — input, resize and handoff on the form page.
+// Every version loads this checkout's form page, so only the packages differ.
 // CPU throttling is an emulation; reported timings belong to this browser and host.
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { mkdir, readFile, stat, writeFile } from 'node:fs/promises'
-import { existsSync } from 'node:fs'
 import { cpus, loadavg, tmpdir } from 'node:os'
 import path from 'node:path'
 import { installObserver, performanceObserver } from './observer.mjs'
@@ -20,6 +20,7 @@ assert.ok(['development','production'].includes(buildMode), 'PERF_BUILD_MODE mus
 process.env.NODE_ENV = buildMode
 const { createServer, build, preview } = await import('vite')
 const root = path.resolve(import.meta.dirname, '../..')
+const formPage = path.join(root, 'instruments/form-page')
 const featurePrefix='--enable-features='
 const enabledFeatures=['CanvasDrawElement',...WEBGPU_CHROME_ARGS.flatMap(arg=>arg.startsWith(featurePrefix)?arg.slice(featurePrefix.length).split(','):[])]
 const chromeArgs=[...WEBGPU_CHROME_ARGS.filter(arg=>!arg.startsWith(featurePrefix)),featurePrefix+enabledFeatures.join(','),'--disable-renderer-backgrounding','--disable-backgrounding-occluded-windows']
@@ -59,19 +60,18 @@ assert.ok(maxFrameP95Ms===null || Number.isFinite(maxFrameP95Ms)&&maxFrameP95Ms>
 assert.ok(engines.length>0 && engines.every(engine => ['html-in-canvas','snapdom'].includes(engine)), 'Unknown PERF_ENGINES selection')
 assert.ok([process.env.PERF_BASELINE_REF,process.env.PERF_BASELINE_DIR,process.env.PERF_SOURCE_REF].filter(Boolean).length<=1, 'Choose one baseline ref, baseline directory, or source ref')
 const baselineDirectory=process.env.PERF_BASELINE_DIR?path.resolve(process.env.PERF_BASELINE_DIR):null
-const baselineLabSources=Boolean(process.env.PERF_BASELINE_REF||baselineDirectory&&existsSync(path.join(baselineDirectory,'apps/lab/src')))
 if(baselineDirectory)for(const area of ['core','react'])assert.ok((await stat(path.join(baselineDirectory,`packages/${area}/src`))).isDirectory(), 'PERF_BASELINE_DIR must contain packages/core/src and packages/react/src')
 const versions = baselineDirectory
-  ? [{label:'baseline',commit:null,directory:baselineDirectory,labSources:baselineLabSources},{label:'working-tree',commit:null}]
+  ? [{label:'baseline',commit:null,directory:baselineDirectory},{label:'working-tree',commit:null}]
   : process.env.PERF_BASELINE_REF
-  ? [{label:'baseline',commit:resolveRef(process.env.PERF_BASELINE_REF),labSources:true},{label:'working-tree',commit:null}]
-  : [{label:process.env.PERF_SOURCE_REF?'source-ref':'working-tree',commit:process.env.PERF_SOURCE_REF?resolveRef(process.env.PERF_SOURCE_REF):null,labSources:Boolean(process.env.PERF_SOURCE_REF)}]
+  ? [{label:'baseline',commit:resolveRef(process.env.PERF_BASELINE_REF)},{label:'working-tree',commit:null}]
+  : [{label:process.env.PERF_SOURCE_REF?'source-ref':'working-tree',commit:process.env.PERF_SOURCE_REF?resolveRef(process.env.PERF_SOURCE_REF):null}]
 const output = path.resolve(process.env.PERF_OUTPUT ?? path.join(tmpdir(),`munari-performance-${Date.now()}`))
 await mkdir(output,{recursive:true})
 const lock = JSON.parse(await readFile(path.join(root,'package-lock.json'),'utf8'))
 const sourceHash=source=>createHash('sha256').update(source).digest('hex')
 const sharedBuildInputs=buildMode==='production'?Object.fromEntries(await Promise.all([
-  'package.json','package-lock.json','apps/lab/package.json','apps/lab/vite.config.ts',
+  'package.json','package-lock.json','instruments/form-page/vite.config.mjs',
   'instruments/performance/run.mjs','instruments/performance/observer.mjs',
   'instruments/performance/production-build-proof.mjs',
 ].map(async file=>[file,sourceHash(await readFile(path.join(root,file)))]))):null
@@ -81,7 +81,7 @@ const metadata = {
   cpu:cpus()[0]?.model,cpuCount:cpus().length,
   viewport:{width:1440,height:1000,deviceScaleFactor:2},resizedViewport:{width:1320,height:920,deviceScaleFactor:2},
   input:' Repeatable browser input 0123456789.',inputDelayMs:40,idleMs:1200,inputPhaseIncludesFocusAndSubmit:true,
-  trials,rates,engines,versions,routeTiming,profile,captureStages,captureStorage,captureDiagnostics,gpuDiagnostics,flushCpuRaster,maxFrameP95Ms,baselineLabSources,chromeArgs,requestedBackend:process.env.MUNARI_BACKEND??'auto',
+  trials,rates,engines,versions,routeTiming,profile,captureStages,captureStorage,captureDiagnostics,gpuDiagnostics,flushCpuRaster,maxFrameP95Ms,chromeArgs,requestedBackend:process.env.MUNARI_BACKEND??'auto',
   dependencyVersions:Object.fromEntries(['three','@react-three/fiber','@zumer/snapdom','vite','puppeteer-core'].map(name=>[name,lock.packages[`node_modules/${name}`]?.version])),
 }
 const results = {metadata,rows:[],loadedSources:{}}
@@ -89,11 +89,11 @@ const servers = []
 async function verifyProductionSources(version,loadedSources,evidence) {
   evidence.cssSources={}
   evidence.assetSources={}
-  for(const area of ['packages/core/src/','packages/react/src/','apps/lab/src/']) {
+  for(const area of ['packages/core/src/','packages/react/src/','instruments/form-page/']) {
     assert.ok(Object.keys(loadedSources).some(file=>file.startsWith(area)), `Production build must load ${area}`)
   }
   for(const [file,hash] of Object.entries(loadedSources)) {
-    const fromRevision=file.startsWith('packages/')||version.labSources
+    const fromRevision=file.startsWith('packages/')
     const source=fromRevision&&version.commit
       ? execFileSync('git',['show',`${version.commit}:${file}`],{cwd:root})
       : await readFile(path.join(fromRevision&&version.directory?version.directory:root,file))
@@ -111,13 +111,11 @@ async function verifyProductionSources(version,loadedSources,evidence) {
 }
 function verifyPairedProductionSources() {
   if(versions.length!==2)return
-  const labHashes=version=>Object.entries(results.loadedSources[version.label]).filter(([file])=>file.startsWith('apps/lab/src/')).sort(([a],[b])=>a.localeCompare(b))
-  assert.deepEqual(labHashes(versions[0]),labHashes(versions[1]),'Paired production builds must use identical lab sources')
   assert.deepEqual(metadata.buildEvidence[versions[0].label].cssSources,metadata.buildEvidence[versions[1].label].cssSources,'Paired production builds must use identical CSS sources and transformed CSS')
   assert.deepEqual(metadata.buildEvidence[versions[0].label].assetSources,metadata.buildEvidence[versions[1].label].assetSources,'Paired production builds must use identical asset bytes and generated asset modules')
 }
 const pause = (page,ms) => page.evaluate(ms => new Promise(resolve=>setTimeout(resolve,ms)),ms)
-const settled = (page,presentation) => page.waitForFunction(presentation=>window.__apiControls?.status?.presentation===presentation&&!window.__apiControls.status.isTransitioning,{timeout:30000},presentation)
+const settled = (page,presentation) => page.waitForFunction(presentation=>window.__formPage?.status?.presentation===presentation&&!window.__formPage.status.isTransitioning,{timeout:30000},presentation)
 const stats = values => {
   const sorted = [...values].sort((a,b)=>a-b)
   return {count:sorted.length,total:sorted.reduce((sum,value)=>sum+value,0),p50:sorted.length?sorted[Math.min(sorted.length-1,Math.floor(sorted.length*.5))]:null,p95:sorted.length?sorted[Math.min(sorted.length-1,Math.floor(sorted.length*.95))]:null,max:sorted.at(-1)??null}
@@ -168,7 +166,6 @@ function summarize(raw,before,after) {
     directInputTexts:raw.events.filter(event=>event.kind==='directInputText'&&event.painted).length,
     preparedInputTexts:raw.totals?.preparedInputText??raw.events.filter(event=>event.kind==='preparedInputText').length,
     unchangedInputFrames:raw.events.filter(event=>event.kind==='unchangedInputFrame').length,
-    componentRenders:captureStages?Object.fromEntries(['ControlsHardware','PhysicalPiece'].map(component=>[component,raw.events.filter(event=>event.kind==='componentRender'&&event.component===component).length])):null,
   }
 }
 async function phase(page,cdp,name,work,directory) {
@@ -258,18 +255,18 @@ async function trial(server,version,engine,rate,index) {
     await cdp.send('Emulation.setCPUThrottlingRate',{rate})
     await page.evaluateOnNewDocument(installObserver,{detailedFrames:captureStages})
     if(gpuDiagnostics)await page.evaluateOnNewDocument(installGpuDiagnostics)
-    await page.goto(`http://127.0.0.1:${server.httpServer.address().port}/?scene=controls&framed${engine==='snapdom'?'&capture=snapdom':''}`,{waitUntil:'load'})
-    await page.waitForFunction(()=>window.__apiControls?.status?.supported&&document.querySelector('[data-api-live] input'),{timeout:30000})
+    await page.goto(`http://127.0.0.1:${server.httpServer.address().port}/${engine==='snapdom'?'?capture=snapdom':''}`,{waitUntil:'load'})
+    await page.waitForFunction(()=>window.__formPage?.status?.supported&&document.querySelector('[data-api-live] input'),{timeout:30000})
     await page.evaluate(()=>document.fonts.ready)
     const phases=[]
     phases.push(await phase(page,cdp,'enter-scene',async()=>{
-      await page.evaluate(()=>{window.perfOriginalValue=(window.perfOriginalInput=document.querySelector('[data-api-live] input')).value;window.__apiControls.request(true)})
+      await page.evaluate(()=>{window.perfOriginalValue=(window.perfOriginalInput=document.querySelector('[data-api-live] input')).value;window.__formPage.request(true)})
       await settled(page,'scene')
-      await page.waitForFunction(()=>window.__apiControls.frames.at(-1)?.amount===1,{timeout:30000})
+      await page.waitForFunction(()=>window.__formPage.frames.at(-1)?.amount===1,{timeout:30000})
     }))
     await pause(page,500)
     const before=await sourceSnapshot(page)
-    assert.equal(before.rows.length,1,'Controls must have one measured source')
+    assert.equal(before.rows.length,1,'The form must have one measured source')
     assert.ok(before.rows[0].nontransparent>0,'The source must contain captured pixels')
     assert.equal(before.paints.length,1)
     assert.equal(before.paints[0].engine,engine,'The requested engine must have produced the paints')
@@ -323,15 +320,15 @@ async function trial(server,version,engine,rate,index) {
     }))
     await page.screenshot({path:path.join(directory,'scene-edited-resized.png')})
     phases.push(await phase(page,cdp,'return-to-page',async()=>{
-      await page.evaluate(()=>window.__apiControls.request(false))
+      await page.evaluate(()=>window.__formPage.request(false))
       await settled(page,'page')
       await pause(page,250)
     }))
     const outcome=await page.evaluate(()=>({
       sameInput:document.querySelector('[data-api-live] input')===window.perfOriginalInput,
       value:window.perfOriginalInput.value,expected:window.perfOriginalValue+' Repeatable browser input 0123456789.',
-      focused:document.activeElement===window.perfOriginalInput,actions:window.__apiControls.actions,
-      holds:window.__apiControls.holds,status:window.__apiControls.status,
+      focused:document.activeElement===window.perfOriginalInput,actions:window.__formPage.actions,
+      holds:window.__formPage.holds,status:window.__formPage.status,
       canvas: {width:window.__r3f.gl.domElement.width,height:window.__r3f.gl.domElement.height},dpr:devicePixelRatio,
       gpu:(()=>{
         const renderer=window.__r3f.gl,backend=renderer.backend
@@ -343,7 +340,7 @@ async function trial(server,version,engine,rate,index) {
           const context=renderer.getContext(),extension=context.getExtension('WEBGL_debug_renderer_info')
           return {backend:'webgl2',rendererClass:renderer.constructor.name,vendor:extension?context.getParameter(extension.UNMASKED_VENDOR_WEBGL):null,renderer:extension?context.getParameter(extension.UNMASKED_RENDERER_WEBGL):null}
         }
-        throw new Error('Controls renderer backend was not identified')
+        throw new Error('The renderer backend was not identified')
       })(),
     }))
     assert.ok(outcome.sameInput&&outcome.focused,'The original input and focus must survive the round trip')
@@ -372,7 +369,7 @@ async function trial(server,version,engine,rate,index) {
     const failure={name,error:String(error),stack:error.stack,errors}
     if(page) {
       try { await page.screenshot({path:path.join(directory,'failure.png')}) } catch(captureError) { failure.screenshotError=String(captureError) }
-      try { failure.state=await page.evaluate(()=>({status:window.__apiControls?.status,actions:window.__apiControls?.actions,holds:window.__apiControls?.holds,input:window.perfOriginalInput?.value,requiredRead:window.perfRequiredRead,paints:window.__munariPerf?.paintStats?.(),events:window.__munariPerf?.events})) } catch(stateError) { failure.stateError=String(stateError) }
+      try { failure.state=await page.evaluate(()=>({status:window.__formPage?.status,actions:window.__formPage?.actions,holds:window.__formPage?.holds,input:window.perfOriginalInput?.value,requiredRead:window.perfRequiredRead,paints:window.__munariPerf?.paintStats?.(),events:window.__munariPerf?.events})) } catch(stateError) { failure.stateError=String(stateError) }
     }
     await writeFile(path.join(directory,'failure.json'),JSON.stringify(failure,null,2))
     throw error
@@ -391,13 +388,13 @@ try {
       const outDir=path.join(output,`build-${version.label}`)
       const evidence={}
       metadata.buildEvidence[version.label]=evidence
-      const common={root:path.join(root,'apps/lab'),configFile:path.join(root,'apps/lab/vite.config.ts'),configLoader:'native',mode:buildMode,cacheDir,logLevel:'warn'}
+      const common={root:formPage,configFile:path.join(formPage,'vite.config.mjs'),configLoader:'native',mode:buildMode,cacheDir,logLevel:'warn'}
       await build({...common,build:{outDir,emptyOutDir:true,sourcemap:true},plugins:[...plugins,productionBuildProof(evidence)]})
       await verifyProductionSources(version,loadedSources,evidence)
       await writeFile(path.join(output,`build-${version.label}.json`),JSON.stringify(evidence,null,2))
       server=await preview({...common,build:{outDir},preview:{host:'127.0.0.1',port:0,open:false}})
     } else {
-      server=await createServer({root:path.join(root,'apps/lab'),mode:buildMode,cacheDir,server:{host:'127.0.0.1',port:0,watch:null,fs:{allow:[root]}},plugins,logLevel:'warn'})
+      server=await createServer({root:formPage,mode:buildMode,cacheDir,server:{host:'127.0.0.1',port:0,watch:null,fs:{allow:[root]}},plugins,logLevel:'warn'})
       await server.listen()
     }
     servers.push(server)

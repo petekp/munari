@@ -39,6 +39,7 @@ list the ones CI runs. Several runners share the
 - [finish-cost](finish-cost/run.mjs): What a change to finishes costs the GPU per frame against main, on each renderer. Run it by hand on a quiet Mac; it says what counts as quiet, saves each finished case, and goes on there when you run it again. `probe:finish-cost`
 - [fisheye-pointer](fisheye-pointer/run.mjs): A real press on the fisheye lens reaches the row it shows. `gate:fisheye-pointer`
 - [flight-airborne-cost](flight-airborne-cost/run.mjs): What a Flight frame costs with one card in the air and with four. `probe:flight-airborne-cost`
+- [form-page](form-page/main.tsx): Not a check: the form that input-regions, api-contracts and performance load.
 - [frame-surface](frame-surface/README.md): A `FrameSurface` draws the generation it reports, on WebGPU and WebGL 2. `gate:frame-surface`
 - [gallery-pointer](gallery-pointer/run.mjs): Mid-crossing, the gallery item that hears the pointer is the one shown there. `gate:gallery-pointer`
 - [genie-drain](genie-drain/README.md): Genie's video, film windows, shadow, drags and restore stay continuous through handoffs. `gate:genie-duplicate`, `gate:genie-film`, `gate:genie-film-context`, `probe:genie-film-soak`, `gate:genie-film-reorder`, `gate:genie-shadow`, `gate:genie-restore-flash`, `gate:genie-pose-flash`
@@ -69,7 +70,7 @@ list the ones CI runs. Several runners share the
 - [idle-render](idle-render/run.mjs): What a `SurfaceCanvas` page costs while nobody uses it. `probe:idle-render`
 - [idle-zero](idle-zero/README.md): Quiet Surfaces paint nothing and an idle canvas draws nothing. `gate:idle-zero`
 - [ink-masks](ink-masks/run.mjs): The canvas ink behind Light's shadow matches the native heading. `probe:ink-masks`
-- [input-regions](input-regions/README.md): Cached Controls captures equal fresh full captures, pixel for pixel. `gate:input-regions`
+- [input-regions](input-regions/README.md): Cached captures of a form equal fresh full captures, pixel for pixel. `gate:input-regions`
 - [knobs-hz](knobs-hz/run.mjs): Knobs throughput at a fixed viewport. `probe:knobs-hz`
 - [knobs-resize](knobs-resize/run.mjs): Knobs hardware stays on the live layout through each resize step. `gate:knobs-resize`
 - [lab-interactions](lab-interactions/README.md): Real pointer and keyboard use of the public lab routes. [surface-textures](surface-textures/README.md) documents the `detail-` probes. `gate:lab-interactions`, `probe:detail-focus`, `probe:detail-motion`, `probe:detail-tuning`
@@ -97,7 +98,7 @@ list the ones CI runs. Several runners share the
 - [page-layer-cost](page-layer-cost/run.mjs): What the layer on each Surface page slot costs. `probe:page-layer-cost`
 - [paired-capture](paired-capture/run.mjs): Captures of two states of one Surface stay paired. `gate:paired-capture`
 - [payload](payload/README.md): The gzip bytes each public import costs a consumer. `gate:payload`
-- [performance](performance/README.md): The Controls lab under normal and throttled CPU.
+- [performance](performance/README.md): A form in one Surface under normal and throttled CPU.
 - [placeholder-rebuild](placeholder-rebuild/run.mjs): What page copies cost while the page holds the cards. `probe:placeholder-rebuild`
 - [plume](plume/README.md): Plume's text, input and flow on the real route. `gate:plume`, `gate:plume-flow`
 - [quality](quality/levels.mjs): The `quality` prop's levels, measured. `probe:quality-levels`

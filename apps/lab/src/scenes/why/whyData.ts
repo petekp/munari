@@ -281,7 +281,6 @@ export const WHY_SECTIONS: readonly WhySectionItem[] = [
     demoThumb: '/thumbs/knobs.jpg',
     demoInstruction: 'Drag a dial up or down, flip the power, and drag the lower-right corner to resize the panel.',
     relatedScenes: [
-      { id: 'controls', label: 'Controls bench' },
       { id: 'material-finishes', label: 'Material finishes' },
     ],
     code: ANCHOR_TSL_SNIPPET,

@@ -1,4 +1,4 @@
-// Input region proof — cached pixels match a fresh Controls capture.
+// Input region proof — cached pixels match a fresh capture of the form board.
 import assert from 'node:assert/strict'
 import {mkdir,writeFile} from 'node:fs/promises'
 import path from 'node:path'
@@ -9,6 +9,7 @@ import {installProofHelpers} from './proofHelpers.mjs'
 import {installProofSource} from './proofSource.mjs'
 import {checkClampedText} from './clampedTextCase.mjs'
 import {neighborCases} from './neighborCases.mjs'
+import {addBackgroundOverlap} from './backgroundOverlap.mjs'
 import {checkInk,drainCalls} from './inkCase.mjs'
 import {checkStyleValidity} from './styleValidityCase.mjs'
 import { launchChrome, requireChrome } from '../findChrome.mjs'
@@ -18,7 +19,7 @@ const root=path.resolve(import.meta.dirname,'../..')
 const output=path.resolve(process.env.REGION_OUTPUT??'/tmp/munari-input-regions')
 assert.ok(!process.env.REGION_STORAGE||['cpu','gpu'].includes(process.env.REGION_STORAGE),'REGION_STORAGE: cpu|gpu')
 await mkdir(output,{recursive:true})
-const server=await createServer({root:path.join(root,'apps/lab'),cacheDir:path.join(output,'.vite'),plugins:[proofPlugin(process.env)],server:{host:'127.0.0.1',port:0,watch:null,fs:{allow:[root]}},logLevel:'warn'})
+const server=await createServer({root:path.join(root,'instruments/form-page'),cacheDir:path.join(output,'.vite'),plugins:[proofPlugin(process.env)],server:{host:'127.0.0.1',port:0,watch:null,fs:{allow:[root]}},logLevel:'warn'})
 let browser
 const results=[]
 let currentCase='setup',currentResult=-1,failedCase=null
@@ -29,8 +30,8 @@ try{
  const page=await browser.newPage()
  if(process.env.REGION_NO_SCHEDULER==='1')await page.evaluateOnNewDocument(()=>{Object.defineProperty(globalThis,'scheduler',{configurable:true,value:undefined})})
  page.on('pageerror',e=>errors.push(String(e)))
- await page.goto(`http://127.0.0.1:${server.httpServer.address().port}/?scene=controls&framed&capture=snapdom`,{waitUntil:'load'})
- await page.waitForFunction(()=>window.regionProofFull&&document.querySelector('.controls-board'))
+ await page.goto(`http://127.0.0.1:${server.httpServer.address().port}/?board&capture=snapdom`,{waitUntil:'load'})
+ await page.waitForFunction(()=>window.regionProofFull&&document.querySelector('.form-board'))
  if(process.env.REGION_NO_SCHEDULER==='1')assert.equal(await page.evaluate(()=>globalThis.scheduler===undefined),true,'The timer-fallback fixture must remove scheduler before the app loads')
  await page.evaluate(installSourceReader)
  await page.evaluate(installProofSource,'/@fs'+root)
@@ -145,9 +146,9 @@ try{
  const backgroundSupported=focused.storage
  await page.evaluate(()=>{const {form,source}=window.regionProof;window.regionProofBackgroundFixture={style:form.getAttribute('style'),heading:form.querySelector('h2').textContent};form.querySelector('h2').textContent='Background retained, content changed';source.repaint({immediate:true})})
  const backgroundContent=await compare('background-content-change');assert.ok(backgroundContent.calls.some(call=>!call.clip));if(backgroundSupported)assert.ok(backgroundContent.backgroundHits>0,'A full content update must reuse the accepted background');else{assert.equal(backgroundContent.backgroundHits,0);assert.equal(backgroundContent.backgroundPreparations,0)}
- const beforeBackgroundSubmit=await page.evaluate(()=>{window.regionProofRequiredRead=Math.max(window.regionProofRequiredRead,window.regionProof.source.nextRead());return window.__apiControls.actions.length})
- await page.keyboard.press('Enter');await page.waitForFunction(before=>window.__apiControls.actions.length>before,{},beforeBackgroundSubmit)
- const backgroundSubmit=await compare('background-submit');assert.equal(await page.evaluate(()=>window.__apiControls.actions.at(-1).trusted),true);assert.equal(backgroundSubmit.focused,true);assert.ok(backgroundSubmit.calls.some(call=>!call.clip));if(backgroundSupported)assert.ok(backgroundSubmit.backgroundHits>0,'Submission must reuse the background while capturing changed content')
+ const beforeBackgroundSubmit=await page.evaluate(()=>{window.regionProofRequiredRead=Math.max(window.regionProofRequiredRead,window.regionProof.source.nextRead());return window.__formPage.actions.length})
+ await page.keyboard.press('Enter');await page.waitForFunction(before=>window.__formPage.actions.length>before,{},beforeBackgroundSubmit)
+ const backgroundSubmit=await compare('background-submit');assert.equal(await page.evaluate(()=>window.__formPage.actions.at(-1).trusted),true);assert.equal(backgroundSubmit.focused,true);assert.ok(backgroundSubmit.calls.some(call=>!call.clip));if(backgroundSupported)assert.ok(backgroundSubmit.backgroundHits>0,'Submission must reuse the background while capturing changed content')
  const inactiveBackgroundSetup=await page.evaluate(()=>{const {form,source}=window.regionProof;Object.assign(form.style,{maskPosition:'0% 0%',maskSize:'auto',maskRepeat:'repeat',maskMode:'match-source',maskComposite:'add',maskOrigin:'border-box',maskClip:'border-box',backgroundBlendMode:'normal, normal'});source.repaint({immediate:true});const style=getComputedStyle(form);return {maskImage:style.maskImage,maskPosition:style.maskPosition,maskSize:style.maskSize,maskRepeat:style.maskRepeat,maskMode:style.maskMode,maskComposite:style.maskComposite,maskOrigin:style.maskOrigin,maskClip:style.maskClip,backgroundBlendMode:style.backgroundBlendMode}})
  assert.deepEqual(inactiveBackgroundSetup,{maskImage:'none',maskPosition:'0% 0%',maskSize:'auto',maskRepeat:'repeat',maskMode:'match-source',maskComposite:'add',maskOrigin:'border-box',maskClip:'border-box',backgroundBlendMode:'normal, normal'})
  const inactiveBackground=await compare('background-inactive-mask-defaults');assert.equal(inactiveBackground.backgroundPreparations,0);if(backgroundSupported)assert.ok(inactiveBackground.backgroundHits>0,'Inactive mask and normal blend defaults must reuse the current background');else assert.equal(inactiveBackground.backgroundHits,0)
@@ -162,9 +163,9 @@ try{
   await page.evaluate(styles=>{const {form,source}=window.regionProof;form.setAttribute('style',window.regionProofBackgroundFixture.style);Object.assign(form.style,styles);source.repaint({immediate:true})},styles)
   const unsupported=await compare('background-unsupported-'+name);if(!['transparent','alpha'].includes(name)){assert.equal(unsupported.backgroundHits,0);assert.equal(unsupported.backgroundPreparations,0);if(backgroundSupported)assert.ok(unsupported.backgroundFallbacks>0,'Unsupported root paint must use the full SVG')}
  }
- await page.evaluate(()=>{const {form,source}=window.regionProof;form.setAttribute('style',window.regionProofBackgroundFixture.style);source.repaint({immediate:true})});await compare('background-rounded-seed')
+ await page.evaluate(()=>{const {form,source}=window.regionProof;form.setAttribute('style',window.regionProofBackgroundFixture.style);source.repaint({immediate:true})});await page.evaluate(addBackgroundOverlap);await compare('background-rounded-seed')
  await rememberStylePixels()
- await page.evaluate(()=>{const {form}=window.regionProof;const overlap=document.createElement('div');Object.assign(overlap.style,{position:'absolute',left:'1px',top:'1px',width:'80px',height:'80px',background:'rgb(230,20,30)',pointerEvents:'none'});form.append(overlap);window.regionProofBackgroundOverlap=overlap})
+ await page.evaluate(()=>{window.regionProofBackgroundOverlap.style.background='rgb(230,20,30)'})
  await compareStylePixels('background-rounded-overlap');await page.evaluate(()=>window.regionProof.source.repaint({immediate:true}))
  const overlapBackground=await compare('background-rounded-overlap');if(backgroundSupported)assert.ok(overlapBackground.backgroundHits>0,'Corner overlap must exercise background composition')
  for(const [name,styles] of [['alpha',{background:'rgba(230,20,30,.4)'}],['shadow',{background:'transparent',boxShadow:'0 0 12px rgba(20,30,60,.5)'}]]){
@@ -249,7 +250,7 @@ try{
  await page.emulateMediaFeatures([{name:'prefers-color-scheme',value:'light'}])
  await page.evaluate(()=>{
   const {source}=window.regionProof
-  const style=document.createElement('style');style.textContent='.controls-board{background:rgb(225,237,244)!important}@media(prefers-color-scheme:dark){.controls-board{background:rgb(218,204,236)!important}}'
+  const style=document.createElement('style');style.textContent='.form-board{background:rgb(225,237,244)!important}@media(prefers-color-scheme:dark){.form-board{background:rgb(218,204,236)!important}}'
   document.head.append(style);window.regionProofStyleFixture={style};source.repaint({immediate:true})
  });await compare('style-media-seed')
  await seedShort();await compare('style-media-warmup',true)
@@ -399,7 +400,7 @@ try{
  await page.keyboard.type('New text');await compare('from-placeholder')
  await page.keyboard.type(' value');await compare('after-placeholder',true)
  await page.evaluate(()=>{window.regionProof.form.querySelector('h2').textContent='Changed outside the input'});await page.keyboard.type('!');const outside=await compare('outside-change');assert.ok(outside.calls.some(c=>!c.clip))
- await page.evaluate(()=>{const sheet=new CSSStyleSheet();sheet.replaceSync('.controls-field input{color:rgb(180,20,60)!important}');document.adoptedStyleSheets=[...document.adoptedStyleSheets,sheet];window.regionProof.source.repaint({immediate:true})});const cssom=await compare('cssom-refresh');assert.ok(cssom.calls.some(c=>!c.clip&&c.invalidate))
+ await page.evaluate(()=>{const sheet=new CSSStyleSheet();sheet.replaceSync('.form-field input{color:rgb(180,20,60)!important}');document.adoptedStyleSheets=[...document.adoptedStyleSheets,sheet];window.regionProof.source.repaint({immediate:true})});const cssom=await compare('cssom-refresh');assert.ok(cssom.calls.some(c=>!c.clip&&c.invalidate))
  for(const scale of [1,1.5,3,2]){
   await page.evaluate(scale=>window.regionProof.source.setScale(scale),scale);const density=await compare(`density-${scale}`)
   if(scale===3){assert.ok(density.width*density.height*4>8*1024*1024,'The density fixture must exceed the background budget');assert.equal(density.backgroundPreparations,0);assert.equal(density.backgroundHits,0);if(backgroundSupported)assert.ok(density.backgroundBudgetFallbacks>0,'The oversized capture must take the background-budget fallback')}
@@ -428,7 +429,7 @@ try{
  await page.evaluate(()=>{const {form,source}=window.regionProof;form.style.background='transparent';form.style.boxShadow='none';source.repaint({immediate:true})});await compare('transparent-background')
  await page.keyboard.type('t');await compare('transparent-background-typing',true)
  await page.evaluate(()=>{const {form,source}=window.regionProof;form.style.background='';form.style.boxShadow='';source.repaint({immediate:true})});await compare('background-restored')
- await page.evaluate(()=>{const style=document.createElement('style');style.textContent='.controls-board__foot{background:#badfda}@media(max-width:1400px){.controls-board__foot{background:#daa9c4}}';document.head.append(style)});await page.keyboard.type('h');const head=await compare('head-stylesheet');assert.ok(head.calls.some(c=>!c.clip))
+ await page.evaluate(()=>{const style=document.createElement('style');style.textContent='.form-board__foot{background:#badfda}@media(max-width:1400px){.form-board__foot{background:#daa9c4}}';document.head.append(style)});await page.keyboard.type('h');const head=await compare('head-stylesheet');assert.ok(head.calls.some(c=>!c.clip))
  await page.setViewport({width:1300,height:1000,deviceScaleFactor:2});await page.keyboard.type('v');const media=await compare('media-query');assert.ok(media.calls.some(c=>!c.clip))
  await page.setViewport({width:1440,height:1000,deviceScaleFactor:2});await page.evaluate(()=>window.regionProof.source.repaint({immediate:true}));await compare('restored-viewport')
  await seedShort();await holdSvg()

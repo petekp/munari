@@ -13,7 +13,7 @@ Each demo below is a complete example of one feature. Run `npm run lab` and open
 | Change between two pieces of HTML through a shader | [refraction](apps/lab/src/scenes/refraction/Refraction.tsx) | `/gpu` |
 | Use materials added by the CLI | [gpu-studio](apps/lab/src/scenes/gpu-studio/GpuStudio.tsx) | `/gpu` |
 | Apply and adjust finishes | [finish-demo](apps/lab/src/scenes/finish-demo/FinishDemo.tsx) | `/gpu` |
-| Line up 3D objects with HTML controls | [controls](apps/lab/src/scenes/controls/Controls.tsx), [knobs](apps/lab/src/scenes/knobs/Knobs.tsx) | Three.js |
+| Line up 3D objects with HTML controls | [knobs](apps/lab/src/scenes/knobs/Knobs.tsx) | Three.js |
 | Place many panels in a scene and move the camera between them | [workspace](apps/lab/src/scenes/workspace/Workspace.tsx) | Three.js |
 | Use HTML as a texture while the page stays native | [marble-hand](apps/lab/src/scenes/marble-hand/MarbleHand.tsx), [plume](apps/lab/src/scenes/plume/Plume.tsx) | Three.js |
 | Read captured HTML in your own render passes | [glass](apps/lab/src/scenes/glass/Glass.tsx) | Three.js |

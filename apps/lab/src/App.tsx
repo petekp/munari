@@ -20,10 +20,9 @@ const ThreeRoomStage = lazy(() => import('./ThreeRoomStage').then(m => ({ defaul
 const ThreePageLoading = lazy(() => import('./components/ThreePageLoading').then(m => ({ default: m.ThreePageLoading })))
 
 // The promoted scene roster is decisions.md #75. URL-only studies stay beside
-// it without claiming promotion, such as the candidates bench, refraction,
-// gallery and controls. Everything they render reaches the library through its
-// published entries — this app is the proof that the public surface is
-// sufficient.
+// it without claiming promotion, such as the candidates bench, refraction and
+// gallery. Everything they render reaches the library through its published
+// entries — this app is the proof that the public surface is sufficient.
 
 const LAB_SCENES = [
   'workspace',
@@ -36,7 +35,6 @@ const LAB_SCENES = [
   'candidates',
   'refraction',
   'gallery',
-  'controls',
   'light',
   'cutaway-prototype',
   'rain',
@@ -87,7 +85,6 @@ const PAGE_SCENES = {
   optics: lazyPage(() => import('./scenes/optics/Optics'), 'OpticsApp'),
   refraction: lazyPage(() => import('./scenes/refraction/Refraction'), 'RefractionApp'),
   gallery: lazyPage(() => import('./scenes/gallery/Gallery'), 'GalleryApp'),
-  controls: lazyPage(() => import('./scenes/controls/Controls'), 'ControlsApp'),
   wordmark: lazyPage(() => import('./scenes/wordmark/Wordmark'), 'WordmarkApp'),
   style: lazyPage(() => import('./scenes/style/Style'), 'StyleApp'),
   why: lazyPage(() => import('./scenes/why/Why'), 'WhyApp'),

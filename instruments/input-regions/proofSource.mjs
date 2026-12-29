@@ -1,5 +1,5 @@
 // Proof source — the page function that builds the input-region probe's
-// DOM texture source over the Controls board and records every read the
+// DOM texture source over the form board and records every read the
 // probe must wait for. run.mjs passes installProofSource to page.evaluate,
 // so it must not close over anything outside itself.
 
@@ -9,7 +9,7 @@ export async function installProofSource(root){
   // Every background case then also proves that such a query keeps the reuse.
   const thumb=document.createElement('style');thumb.textContent='@media(min-width:1px){.region-proof-absent::-webkit-slider-thumb{width:44px}}';document.head.append(thumb)
   const {createDomTextureSource}=await import(root+'/packages/react/src/advanced.ts')
-  const form=document.querySelector('.controls-board');form.remove();window.regionProofCalls=[];window.regionProofErrors=[];window.regionProofPristineForm=form.cloneNode(true)
+  const form=document.querySelector('.form-board');form.remove();window.regionProofCalls=[];window.regionProofErrors=[];window.regionProofPristineForm=form.cloneNode(true)
   const source=createDomTextureSource(form,760,540,{scale:2,onError:error=>window.regionProofErrors.push(String(error))})
   document.getElementById('root').append(source.host);source.setHostPainted(true)
   window.regionProof={source,form,input:form.querySelector('[data-munari-anchor="field:project"]')}

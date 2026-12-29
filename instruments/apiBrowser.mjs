@@ -1,5 +1,6 @@
 // Shared browser lifetime for API probes; each case owns its assertions.
 import assert from 'node:assert/strict'
+import { existsSync } from 'node:fs'
 import { mkdir, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
@@ -21,7 +22,7 @@ export async function fixtureServer(directory, environment, output, plugins = []
     logLevel: 'warn',
     plugins,
   }
-  if (directory !== 'apps/lab') { options.configFile = false; options.esbuild = { jsx: 'automatic' } }
+  if (!['vite.config.ts', 'vite.config.mjs'].some(name => existsSync(path.join(root, name)))) { options.configFile = false; options.esbuild = { jsx: 'automatic' } }
   const server = await createServer(options)
   try {
     await server.listen()

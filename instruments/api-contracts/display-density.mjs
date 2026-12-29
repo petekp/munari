@@ -15,7 +15,6 @@ try{
  await page.setViewport({width:1200,height:900,deviceScaleFactor:2})
  await page.goto(origin)
  await page.waitForFunction(()=>window.__captureProbe?.read().frame)
- assert.ok(await page.evaluate(()=>Object.hasOwn(window.__apiControls.status,'sceneReady')),'The capture fixture must load the current public API')
  await page.evaluate(()=>{window.originalCapture=document.querySelector('[data-api-capture]');window.originalCaptureContent=window.originalCapture.firstElementChild})
  for(const dpr of [2,3,1]){
   // CDP changes resolution matches without delivering their change event in

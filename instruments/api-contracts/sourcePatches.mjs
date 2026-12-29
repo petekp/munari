@@ -5,16 +5,17 @@
 const measured = (name, kind) => `export function ${name}(...args: Parameters<typeof ${name}Measured>) {
   const started = performance.now()
   try { return ${name}Measured(...args) } finally {
-    (window.__captureCost ??= []).push({ kind: '${kind}', ms: performance.now() - started, nodes: args[0].querySelectorAll('*').length + 1 })
+    (window.__captureCost ??= []).push({ kind: '${kind}', blocks: [performance.now() - started], nodes: args[0].querySelectorAll('*').length + 1 })
   }
 }
 function ${name}Measured(`
 
-// An element copy builds in slices across frames. What blocks a frame is one slice, so its cost is its longest slice.
+// `blocks` holds each stretch of main-thread time a copy took: one for a copy
+// built in one go, one per slice for an element copy, which builds across frames.
 const measuredElementCopy = `export async function buildElementCopy(...args: Parameters<typeof buildElementCopyMeasured>) {
   const slices = (window.__captureSlices = [])
   try { return await buildElementCopyMeasured(...args) } finally {
-    (window.__captureCost ??= []).push({ kind: 'copy', ms: Math.max(0, ...slices), slices: slices.length, nodes: args[0].querySelectorAll('*').length + 1 })
+    (window.__captureCost ??= []).push({ kind: 'copy', blocks: slices, nodes: args[0].querySelectorAll('*').length + 1 })
   }
 }
 async function buildElementCopyMeasured(`
@@ -36,6 +37,11 @@ export const sourcePatches = [
       {
         marker: 'const copy = slice(element, options, job, budget)',
         replacement: 'const sliceStarted = performance.now(); const copy = slice(element, options, job, budget); (window.__captureSlices ??= []).push(performance.now() - sliceStarted)',
+      },
+      {
+        marker: 'if (performance.now() > deadline) break',
+        replacement: '',
+        when: context => context.oneSlice,
       },
     ],
   },

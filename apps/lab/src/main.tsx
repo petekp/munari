@@ -18,10 +18,7 @@ import { CAPTURE_MODE } from './captureMode'
 // and Firefox session falls back to snapDOM automatically regardless of URL.
 if (CAPTURE_MODE === 'snapdom' || (CAPTURE_MODE === 'auto' && !supportsCapture())) {
   const { enableSnapdomCapture } = await import('@petepetrash/munari/snapdom')
-  enableSnapdomCapture({
-    always: CAPTURE_MODE === 'snapdom',
-    isolatedTextInputs: '[data-munari-capture-region]',
-  })
+  enableSnapdomCapture({ always: CAPTURE_MODE === 'snapdom' })
 }
 
 // A scene measures the safe sides in its layout effects, which run before App's.

@@ -1,5 +1,5 @@
 import { inspectCapture } from '@petepetrash/munari/advanced'
-// Capture lifetime probe: real Controls plus two hosts sharing one capture.
+// Capture lifetime probe: two hosts sharing one capture.
 import { createRoot } from 'react-dom/client'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useFrame, useThree } from '@react-three/fiber'
@@ -7,9 +7,7 @@ import * as THREE from 'three'
 import { MeshBasicNodeMaterial, type Node } from 'three/webgpu'
 import { texture, uv } from 'three/tsl'
 import { SurfaceCanvas, CaptureContent, encodedOutput, useCaptureHandle, useCaptureFrame,  type CaptureHandle, type CaptureFrame } from '@petepetrash/munari'
-import { ControlsApp } from '../../apps/lab/src/scenes/controls/Controls'
 import { afterEachRender, snapshotCanvas } from '../canvasPixels'
-import '../../apps/lab/src/app.css'
 
 interface Sample { sourceId:number;generation:number;revision:number;width:number;height:number;uuid:string;pixel:number[];anchor:NonNullable<CaptureFrame['anchors']>[string]|undefined }
 interface Records { renders:{a:number;b:number};draws:{a:number;b:number};latest:Record<string,Sample|{empty:true}>;samples:(Sample&{name:'a'|'b'})[];disposal:number }
@@ -74,7 +72,6 @@ function App() {
   const [mounted,changeMounted]=useState(true)
   useLayoutEffect(()=>{capture=handle;source=root;setSecond=changeSecond;setSource=changeMounted;setDimensions=changeDimensions;replaceRoot=()=>{changeRoot(makeSource);changeDimensions([200,120])};invalidSource=()=>{const node=makeSource();node.id='parented-source';document.body.append(node);changeRoot(node)}},[handle,root])
   return <>
-    <ControlsApp/>
     {mounted&&<CaptureContent capture={handle} element={root} size={dimensions} live/>}
     <div style={{position:'fixed',left:16,bottom:12,zIndex:20000,display:'flex',gap:12,pointerEvents:'none'}}>
       <div style={{width:160,height:100,background:'#ddd'}}><SurfaceCanvas id="proof-a" frameloop="demand" softwareRendering="allow" camera={{position:[0,0,2],fov:75}}><Reader name="a" capture={handle}/></SurfaceCanvas></div>

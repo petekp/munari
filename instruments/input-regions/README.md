@@ -1,6 +1,6 @@
 # Input regions
 
-`npm run gate:input-regions` checks that a snapDOM capture that reuses cached parts of the Controls page matches a fresh full capture, pixel for pixel. It runs with `REGION_STORAGE=gpu`, then `cpu`. Images go to `REGION_OUTPUT`, by default `/tmp/munari-input-regions`.
+`npm run gate:input-regions` checks that a snapDOM capture that reuses cached parts of the form board in `../form-page` matches a fresh full capture, pixel for pixel. It runs with `REGION_STORAGE=gpu`, then `cpu`. Images go to `REGION_OUTPUT`, by default `/tmp/munari-input-regions`.
 
 A field under an ancestor with opacity below 1 may differ by one level ([#105](../../docs/decisions/capture.md#105)).
 

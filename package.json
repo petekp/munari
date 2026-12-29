@@ -116,7 +116,6 @@
     "probe:light-lamp": "node instruments/light-lamp/run.mjs",
     "probe:lamp-quality": "node instruments/light-lamp/quality.mjs",
     "probe:api-targets": "node instruments/api-composition/page-targets.mjs",
-    "probe:api-lab": "node instruments/api-lab-server.mjs",
     "probe:api-composition": "node instruments/api-composition/server.mjs",
     "probe:api-instance": "node instruments/api-instance/server.mjs",
     "probe:api-capture": "node instruments/api-capture/server.mjs",

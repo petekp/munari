@@ -202,7 +202,6 @@ const labScenes = [
     toPage: clicking('[data-testid=flight-toggle]', 'Land card'),
     toScene: clicking('[data-testid=flight-toggle]', 'Lift card'),
   }] },
-  { scene: 'controls', entry: 'root', motion: true, ready: '.controls-mode button', steps: [toggle('toggle', '.controls-mode button', 'Show in 3D', 'Return to page')] },
   { scene: 'logo', entry: 'root', query: { probe: 'still' }, exclude: ['[data-ground="ink"]'], transformed: ['.logo-letter'], ready: '.logo-renderer button', steps: [{ name: 'renderer', control: { selector: '.logo-renderer button', text: '^3D$' }, toScene: pressing('.logo-renderer button', '^3D$'), toPage: pressing('.logo-renderer button', '^HTML$') }] },
   { scene: 'logo', entry: 'root', query: { probe: 'upright' }, engines: ['native'], exclude: ['[data-ground="ink"]'], ready: '.logo-renderer button', steps: [{ name: 'renderer', control: { selector: '.logo-renderer button', text: '^3D$' }, toScene: pressing('.logo-renderer button', '^3D$'), toPage: pressing('.logo-renderer button', '^HTML$') }] },
   // Genie's windows hold figures whose dashes a CSS animation moves and marks a

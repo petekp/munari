@@ -171,23 +171,6 @@ export const observerSurfacePatches = [
   },
   {
     probe,
-    file: 'apps/lab/src/scenes/controls/Controls.tsx',
-    edits: [
-      ...gated(stagesOn, [
-        {
-          marker: 'function ControlsHardware() {',
-          replacement: "function ControlsHardware() { window.__munariPerf.record('componentRender',{component:'ControlsHardware'});",
-        },
-        {
-          marker: '}) {\n  const box = useSurfaceAnchorBox()',
-          replacement: `}) { window.__munariPerf.record('componentRender',{component:'PhysicalPiece'});
-  const box = useSurfaceAnchorBox()`,
-        },
-      ]),
-    ],
-  },
-  {
-    probe,
     file: 'packages/react/src/primitives/surface/surfaceNativeRoute.ts',
     edits: gated(routeTimingOn, [
       { marker: '{ hostSpace, inHostSpace }', replacement: '{ hostSpace as measuredHostSpace, inHostSpace }' },

@@ -5,22 +5,22 @@ examples assume a sized `SurfaceCanvas` on the page, as in the
 [first example](../README.md#your-first-surface).
 
 ```tsx
-<Surface.Root inScene={selected} canvasId="controls">
-  <Surface.HTML><ControlBoard /></Surface.HTML>
+<Surface.Root inScene={selected} canvasId="card">
+  <Surface.HTML><Card /></Surface.HTML>
   <Surface.Scene>
     <Surface.Mesh>
-      <ControlsHardware />
+      <CardParts />
     </Surface.Mesh>
   </Surface.Scene>
 </Surface.Root>
 
-<SurfaceCanvas id="controls"><ControlsLights /></SurfaceCanvas>
+<SurfaceCanvas id="card"><Lights /></SurfaceCanvas>
 ```
 
-`ControlBoard`, `ControlsHardware` and `ControlsLights` are your components: the HTML,
-the 3D parts that move with it, and ordinary R3F lights. `Surface.Mesh` draws the
-captured HTML and carries its input. The
-[Controls demo](../apps/lab/src/scenes/controls/Controls.tsx) is the full version.
+`Card`, `CardParts` and `Lights` are your components: the HTML, the 3D parts that move
+with it, and ordinary R3F lights. `Surface.Mesh` draws the captured HTML and carries its
+input. The [cutaway scene](../apps/lab/src/scenes/cutaway-prototype/CutawayPrototype.tsx)
+is a full version.
 
 - `Surface.Scene` adds its children to the shared canvas. Put cameras and lights that
   Surfaces share under `SurfaceCanvas`.

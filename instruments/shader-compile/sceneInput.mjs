@@ -38,7 +38,6 @@ const scrub = async (page, selector, value) => {
 }
 export const SCENE_INPUT = {
   candidates: async (page) => press(page, '[data-api-live] .cand-btn--primary'),
-  controls: async (page) => press(page, '.controls-mode button:not([disabled])'),
   // Gallery's crossing scrubber: any point strictly inside the crossing hands
   // both cards to the scene.
   gallery: async (page) => {

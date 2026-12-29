@@ -92,4 +92,4 @@ With this option, typing in a matching `input` captures only the input's box, no
 whole Surface. Use it on a field whose value changes nothing outside its own border
 box: no layout, counter or `:has()` style, and nothing drawn over it. Munari falls back to
 a full capture when it cannot redraw the box alone. The
-[Controls demo](../apps/lab/src/scenes/controls/Controls.tsx) uses it.
+[form page](../instruments/form-page/main.tsx) that our checks use turns it on for one field.

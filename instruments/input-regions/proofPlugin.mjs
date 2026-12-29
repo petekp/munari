@@ -1,7 +1,7 @@
-// Input-region proof plugin — the Vite plugin the probe serves the lab
+// Input-region proof plugin — the Vite plugin the probe serves the form page
 // through: the source patches, each switched by its REGION_* fault flag, and
-// the source appended to two modules so the page can mount the Controls board
-// alone and take a fresh full capture to compare against.
+// the source appended to the snapDOM module so the page can take a fresh full
+// capture to compare against.
 //
 // Ownership: run.mjs owns the page and the checks; sourcePatches.mjs owns the
 // markers.
@@ -24,7 +24,6 @@ export function proofPlugin(env){
   keepSelection:env.REGION_KEEP_SELECTION==='1',
  }))
  const appendedSource=[
-  ['/apps/lab/src/scenes/controls/Controls.tsx','\nexport function ControlsApp(){return <div className="controls-page"><ControlBoard /></div>}\n'],
   ['/packages/react/src/snapdom.ts','\nimport{openCaptureWrites as regionProofCaptureWrites}from"@munari/core"\nwindow.regionProofFull=async(root,sx,sy)=>{window.regionProofReference=true;const endWrites=regionProofCaptureWrites(root);try{return await rasterize(root,sx,sy,{invalidate:true})}finally{endWrites();window.regionProofReference=false}}\n'],
  ]
  return {

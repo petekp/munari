@@ -53,9 +53,7 @@ let sourceComparison=null
 if(loadedSources.baseline&&loadedSources['working-tree']) {
   const baseline=loadedSources.baseline,candidate=loadedSources['working-tree']
   const files=[...new Set([...Object.keys(baseline),...Object.keys(candidate)])].sort()
-  const lab=files.filter(file=>file.startsWith('apps/lab/src/'))
   sourceComparison={
-    lab:{files:lab.length,equal:lab.every(file=>baseline[file]&&baseline[file]===candidate[file]),differences:lab.filter(file=>baseline[file]!==candidate[file]).map(file=>({file,baseline:baseline[file]??null,workingTree:candidate[file]??null}))},
     changedPackageSources:files.filter(file=>file.startsWith('packages/')&&baseline[file]!==candidate[file]).map(file=>({file,baseline:baseline[file]??null,workingTree:candidate[file]??null})),
   }
 }

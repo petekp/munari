@@ -1,9 +1,9 @@
 // Performance observer — served-module hooks outside the package.
-// Revisions share workload and dependencies; hashes identify source changes.
+// Revisions share the form page and dependencies; hashes identify source changes.
 import { execFileSync } from 'node:child_process'
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
-import { existsSync, readFileSync } from 'node:fs'
+import { readFileSync } from 'node:fs'
 import path from 'node:path'
 import { sourcePatchPlugin } from '../sourcePatches.mjs'
 import { diagnosticsPatches, observerPatches } from './sourcePatches.mjs'
@@ -11,9 +11,7 @@ import { diagnosticsPatches, observerPatches } from './sourcePatches.mjs'
 export function performanceObserver(root, commit, loadedSources, routeTiming = true, baselineDirectory = null, captureStages = false, captureStorage = null, captureDiagnostics = false) {
   const modulePath = id => path.relative(root, id.split('?')[0]).replaceAll(path.sep, '/')
   const owned = file => /^packages\/(core|react)\/src\/[\w./-]+\.(tsx?|css)$/.test(file) && !file.includes('..')
-  const labFile = file => /^apps\/lab\/src\/[\w./-]+\.(tsx?|css)$/.test(file) && !file.includes('..')
-  const measuredFile=file=>owned(file)||file.startsWith('apps/lab/src/')
-  const baselineLab=baselineDirectory&&existsSync(path.join(baselineDirectory,'apps/lab/src'))
+  const measuredFile=file=>owned(file)||file.startsWith('instruments/form-page/')
   const recordSource = (file, source) => {
     if (!measuredFile(file)) return
     const hash = createHash('sha256').update(source).digest('hex')
@@ -29,11 +27,11 @@ export function performanceObserver(root, commit, loadedSources, routeTiming = t
     ...patches,
     load(id) {
       const file = modulePath(id)
-      if (baselineDirectory&&(owned(file)||baselineLab&&labFile(file))) {
+      if (baselineDirectory&&owned(file)) {
         const source=readFileSync(path.join(baselineDirectory, file), 'utf8')
         return new URLSearchParams(id.split('?')[1]??'').has('raw')?`export default ${JSON.stringify(source)};`:source
       }
-      if (!commit || !(owned(file)||labFile(file))) return null
+      if (!commit || !owned(file)) return null
       const source=execFileSync('git', ['show', `${commit}:${file}`], { cwd: root, encoding: 'utf8' })
       return new URLSearchParams(id.split('?')[1]??'').has('raw')?`export default ${JSON.stringify(source)};`:source
     },

@@ -48,11 +48,6 @@ export const sourcePatches = [
   },
   {
     probe: 'input-regions',
-    file: 'apps/lab/src/scenes/controls/Controls.tsx',
-    edits: [{ marker: 'export function ControlsApp() {', replacement: 'function OriginalControlsApp() {' }],
-  },
-  {
-    probe: 'input-regions',
     file: 'packages/react/src/snapdomInputRegions.ts',
     edits: [
       {

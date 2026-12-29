@@ -55,7 +55,7 @@ Development builds warn about three silent waits, and no warning forces a handof
 - after 10 s, a Surface that names a canvas nobody mounted;
 - after 10 frames in a row that dropped a presentation drawn into a render target with no `useSurfaceOutput`. This one counts frames, because a demand canvas can go idle first.
 
-`gate:idle-zero` moves a watched box in every way the observer must see, and requires no animation-frame callback at rest. `probe:api-capture-cost`, run by hand, holds capture copies to a p95 of 5 ms and a max of 12 ms, with no copy while idle.
+`gate:idle-zero` moves a watched box in every way the observer must see, and requires no animation-frame callback at rest. `probe:api-capture-cost`, run by hand, takes no copy while idle. It holds a form's copy to a p95 of 5 ms, one slice of an element copy to a p95 of 8.3 ms (one 120 Hz frame), and both to a max of 12 ms.
 
 <a id="43"></a>
 
