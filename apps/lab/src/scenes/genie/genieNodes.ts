@@ -141,13 +141,16 @@ function finish(color: Node<'vec4'>, mask: Node<'float'>): Node<'vec4'> {
   })()
 }
 
+/** The nodes a plain sheet reads, pointed at the presenter it flies on. */
+export type GenieSheetNodes = Pick<SurfaceNodes, 'map' | 'radii' | 'size'>
+
 /** The plain sheet: the window capture with its shade fade. */
-export function createGenieMaterial(surface: SurfaceNodes, shade: GenieShade): MeshBasicNodeMaterial {
+export function createGenieMaterial(surface: GenieSheetNodes, shade: GenieShade): MeshBasicNodeMaterial {
   const material = sheetMaterial()
   // SAFETY: a texture sample is a vec4; Three's types return a bare Node.
   const sample = decodeSurfaceColor(surface.map.sample(uv()) as Node<'vec4'>)
   const color = withoutSqueezedBottomBorder(fadeShade(sample, shade), surface.map, surface.size, shade)
-  material.outputNode = finish(color, surface.radiusMask())
+  material.outputNode = finish(color, surfaceRadiusMask(uv(), surface.size, surface.radii))
   return material
 }
 
@@ -177,6 +180,15 @@ function filmRadiusDistance(filmUv: Node<'vec2'>, filmSize: Node<'vec2'>, corner
 
 const NO_RADII = uniform(new THREE.Vector4(0, 0, 0, 0))
 
+/** The film window's composite and the samplers a flight points at its textures. */
+export interface GenieFilmNodes {
+  readonly material: MeshBasicNodeMaterial
+  /** The window capture. */
+  readonly chrome: TextureNode
+  /** The film canvas. */
+  readonly film: TextureNode
+}
+
 /**
  * The film window's sheet. Its DOM capture supplies the premultiplied
  * chrome, while one persistent, opaque canvas supplies the moving picture.
@@ -188,7 +200,7 @@ export function createGenieFilmMaterial(
   film: THREE.Texture,
   placement: GenieFilmPlacement,
   shade: GenieShade,
-): MeshBasicNodeMaterial {
+): GenieFilmNodes {
   const material = sheetMaterial()
   const at = uv()
   const chromeMap = texture(chrome)
@@ -205,8 +217,9 @@ export function createGenieFilmMaterial(
   // its replacement texel is premultiplied with alpha one. Mixing the full
   // vec4 applies the antialiased film coverage without breaking that form.
   const filmSampleUv = vec2(filmUv.x, float(1).sub(filmUv.y)).clamp(0, 1)
+  const filmMap = texture(film, filmSampleUv)
   // SAFETY: a texture sample is a vec4; Three's types return a bare Node.
-  const filmSample = texture(film, filmSampleUv) as Node<'vec4'>
+  const filmSample = filmMap as Node<'vec4'>
   const composite = mix(fadeShade(chromeSample, shade), vec4(filmSample.rgb, 1), filmCoverage)
   const color = withoutSqueezedBottomBorder(composite, chromeMap, placement.size, shade)
   // The composite remains premultiplied through the outer window mask too.
@@ -217,5 +230,5 @@ export function createGenieFilmMaterial(
   // presentation authority, and the frozen film generation is the one on
   // this geometry.
   material.colorWrite = false
-  return material
+  return { material, chrome: chromeMap, film: filmMap }
 }

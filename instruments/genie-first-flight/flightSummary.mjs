@@ -49,6 +49,7 @@ export function summarize(flight) {
     },
     pressToHandoffMs: handoff ? round(handoff.t - pressAt) : null,
     flightMs: round(landedAt - pressAt),
+    nodeBuilds: log.nodeBuilds.filter(inWindow).map((b) => b.material),
     three: {
       nodesMs: round(sum(log.three, 'nodes')),
       pipelinesMs: round(sum(log.three, 'pipelines')),
@@ -93,6 +94,7 @@ export function loadSummary(log, settledAt) {
     longestGapMs: round(Math.max(0, ...gaps.map((g) => g.gap))),
     longGaps: gaps.filter((g) => g.gap > LOAD_GAP_MS).map((g) => ({ atMs: round(g.t - g.gap - mountedAt), gapMs: round(g.gap) })),
     blockingPipelines: log.api.filter((a) => a.what === 'createRenderPipeline' && loading(a)).map((a) => ({ atMs: round(a.start - mountedAt), label: a.label ?? null })),
+    nodeBuilds: log.nodeBuilds.filter(loading).length,
     asyncPipelines: { n: asyncBuilds.length, longestMs: round(Math.max(0, ...asyncBuilds.map((a) => a.ms))) },
     longFrames: log.loaf.filter((e) => loading(e) && e.duration > LOAD_GAP_MS).map((e) => ({ atMs: round(e.start - mountedAt), durationMs: round(e.duration), blockingMs: round(e.blocking) })),
   }

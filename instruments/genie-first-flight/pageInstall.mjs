@@ -11,7 +11,7 @@
 // Everything it records is in page milliseconds (performance.now()).
 export const INSTALL = () => {
   const now = () => performance.now()
-  const log = { adapter: null, backend: null, frames: [], loaf: [], api: [], three: [], dom: [], shaders: [], prewarm: [] }
+  const log = { adapter: null, backend: null, frames: [], loaf: [], api: [], three: [], dom: [], shaders: [], prewarm: [], nodeBuilds: [] }
   window.__ff = log
   const tick = (t) => {
     log.frames.push(t)
@@ -147,6 +147,12 @@ export const INSTALL = () => {
           if (ms > 0.05) log.three.push({ what, start, ms })
         }
       }
+    }
+    // Every node build, in a draw or in compileAsync, starts here.
+    const createNodeBuilder = r._nodes._createNodeBuilder
+    r._nodes._createNodeBuilder = function (renderObject, material) {
+      log.nodeBuilds.push({ start: now(), material: material.type })
+      return createNodeBuilder.call(this, renderObject, material)
     }
     wrap(r._nodes, 'getForRender', 'nodes')
     wrap(r._pipelines, 'getForRender', 'pipelines')

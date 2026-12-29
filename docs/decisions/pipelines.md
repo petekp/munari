@@ -12,7 +12,7 @@ A `Surface.Mesh`, and a `FrameSurface` with a `presentation` requirement, stays 
 
 A build starts inside the draw of the scene that holds the mesh, so it gets that draw's target and output node (#72). three keys the pipeline by the renderer's output settings after an await, so while a build is pending the renderer rests with the settings the draw sees. Calling `compileAsync` outside a frame still left blocking builds.
 
-`Surface.Prewarm` builds the same pipelines before any presenter mounts. `SurfaceCanvas` builds the mipmap pass while the renderer starts.
+`Surface.Prewarm` builds the same pipelines before any presenter mounts. three writes a material's shader text again for each new material, even when the pipeline exists. A presenter that mounts often wears the material the prewarm built, as Genie's sheets do (`genieSheets.ts`). `SurfaceCanvas` builds the mipmap pass while the renderer starts.
 
 Outside a `SurfaceCanvas`, a presenter's first render suspends while Munari's scene module loads. Put a `Suspense` boundary above the `Canvas`.
 

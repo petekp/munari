@@ -20,12 +20,12 @@ export const sourcePatches = [{
   ],
 }, {
   probe: 'genie-drain-pose-flash',
-  file: 'apps/lab/src/scenes/genie/GenieSheetMaterial.tsx',
+  file: 'apps/lab/src/scenes/genie/genieSheets.ts',
   edits: [
     {
       // The texture controls replace what the sheet samples, which on a node material is its capture node's value.
-      marker: 'createGenieMaterial(surface, values)',
-      replacement: 'Object.assign(createGenieMaterial(surface, values), {userData: {captureNode: surface.map}})',
+      marker: 'createGenieMaterial(nodes, shade)',
+      replacement: 'Object.assign(createGenieMaterial(nodes, shade), {userData: {captureNode: nodes.map}})',
     },
   ],
 }]

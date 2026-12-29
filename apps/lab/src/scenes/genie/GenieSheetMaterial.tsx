@@ -1,74 +1,82 @@
-// Genie sheet material — the node material a flying window's sheet wears,
-// and the meshes that build every flight pipeline while the desk is still.
-// genieNodes.ts owns the shader; Genie.tsx owns the flights that wear it.
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+// Genie sheet material — what a flying window's sheet wears, and the meshes
+// that build every sheet while the desk is still. genieSheets.ts makes the
+// materials, genieNodes.ts owns their shaders, and Genie.tsx owns the flights.
+import { useCallback, useEffect, useLayoutEffect, useState } from 'react'
 import * as THREE from 'three'
-import type { MeshBasicNodeMaterial } from 'three/webgpu'
 import { Surface, useSurfaceNodes, useSurfaceTexture } from '@petepetrash/munari'
-import { createGenieMaterial, createGenieShade } from './genieNodes'
-import { FilmCompositeMaterial, SHADE_FADE } from './GenieFilmMaterial'
+import { WIN_IDS } from './genieSchede'
+import type { WinId } from './GenieGestures'
+import type { GenieSheet, GenieSheets } from './genieSheets'
 
 // ── the sheet's material ────────────────────────────────────────────────
 
-export function GenieMaterial({ shade }: { shade: [number, number] }) {
-  const surface = useSurfaceNodes()
-  const [values] = useState(() => createGenieShade(SHADE_FADE))
+/** Points a window's sheet at the presenter it is mounted on. */
+export function GenieMaterial({ sheet, shade }: { sheet: GenieSheet; shade: [number, number] }) {
+  const texture = useSurfaceTexture()
+  const { radii, size } = useSurfaceNodes()
   const [fadeStart, fadeEnd] = shade
   useLayoutEffect(() => {
-    values.edge.value.set(fadeStart, fadeEnd)
-  }, [values, fadeStart, fadeEnd])
-  // Surface creates every DOM texture premultiplied (decisions.md #5).
-  // This material only owns the matching blend rule (genieNodes.ts).
-  const material = useMemo(() => createGenieMaterial(surface, values), [surface, values])
-  useLayoutEffect(() => () => material.dispose(), [material])
-  return <primitive object={material} attach="material" />
+    sheet.map.value = texture
+    // The presenter's own vectors, which it writes in place.
+    sheet.radii.value = radii.value
+    sheet.size.value = size.value
+    sheet.shade.edge.value.set(fadeStart, fadeEnd)
+  }, [sheet, texture, radii, size, fadeStart, fadeEnd])
+  return <primitive object={sheet.material} attach="material" />
 }
 
-// ── pipelines built at load ─────────────────────────────────────────────
+// ── sheets built at load ────────────────────────────────────────────────
 //
 // A flight's presenters wait for their pipelines before they draw, and
 // with shaders no cache holds that wait is the length of a shader compile.
-// These meshes wear every material a flight draws with, on a sheet with
-// the flight's attributes, so the pipelines are built while the desk is
-// still: the sheet, the film placeholder, and the film composite.
+// These meshes wear the very materials the flights wear, on a sheet with
+// the flight's attributes, and stay mounted, so each flight finds its
+// shader text and its pipelines in three's cache (genieSheets.ts).
+//
+// The front window goes first, with the film window's two materials: every
+// pipeline a flight draws with. The other windows share those pipelines and
+// need only their own shader text, so they wait until the first group is
+// built and nothing is flying. A press right after load then waits for no
+// more than it did when the windows shared one build, and a flight shares the
+// main thread with no build it does not need.
+//
 // `?prewarm=off` leaves the wait at the flight, for the first-flight probe.
 
 export const PREWARM_OFF = new URLSearchParams(window.location.search).get('prewarm') === 'off'
 
-function FilmPrewarmMaterial() {
-  const chromeTexture = useSurfaceTexture()
-  const material = useRef<MeshBasicNodeMaterial | null>(null)
-  return (
-    <FilmCompositeMaterial
-      ref={material}
-      chromeTexture={chromeTexture}
-      filmRadius={0}
-      uv={null}
-      shade={[1, 1]}
-      width={1}
-      height={1}
-    />
-  )
-}
-
-export function GeniePrewarm({ onReady }: { onReady: () => void }) {
-  const [sheet] = useState(() => {
-    const geometry = new THREE.PlaneGeometry(1, 1)
-    geometry.setAttribute('squeeze', new THREE.BufferAttribute(new Float32Array(geometry.attributes.position.count), 1))
-    return geometry
+export function GeniePrewarm({ sheets, front, flying, onReady }: {
+  sheets: GenieSheets
+  /** The window most likely to fly first, or null when every one is docked. Read once. */
+  front: WinId | null
+  flying: boolean
+  /** Every window's sheet is built. */
+  onReady: () => void
+}) {
+  const [first] = useState(front)
+  const [firstBuilt, setFirstBuilt] = useState(false)
+  const [othersDue, setOthersDue] = useState(false)
+  const markFirstBuilt = useCallback(() => setFirstBuilt(true), [])
+  useEffect(() => {
+    if (firstBuilt && !flying) setOthersDue(true)
+  }, [firstBuilt, flying])
+  const [geometry] = useState(() => {
+    const plane = new THREE.PlaneGeometry(1, 1)
+    plane.setAttribute('squeeze', new THREE.BufferAttribute(new Float32Array(plane.attributes.position.count), 1))
+    return plane
   })
-  useEffect(() => () => sheet.dispose(), [sheet])
+  useEffect(() => () => geometry.dispose(), [geometry])
+  const { windows, film } = sheets
+  const sheetsOf = (wins: readonly WinId[]) => wins.map((win) => windows[win].material)
+  const others = sheetsOf(WIN_IDS.filter((win) => win !== first))
+  const wearing = (materials: readonly THREE.Material[]) => materials.map((material) => (
+    <mesh key={material.uuid} geometry={geometry}>
+      <primitive object={material} attach="material" />
+    </mesh>
+  ))
   return (
-    <Surface.Prewarm onReady={onReady}>
-      <mesh geometry={sheet}>
-        <GenieMaterial shade={[1, 1]} />
-      </mesh>
-      <mesh geometry={sheet}>
-        <meshBasicMaterial transparent opacity={0} depthWrite={false} />
-      </mesh>
-      <mesh geometry={sheet}>
-        <FilmPrewarmMaterial />
-      </mesh>
-    </Surface.Prewarm>
+    <>
+      <Surface.Prewarm onReady={markFirstBuilt}>{wearing([...sheetsOf(first ? [first] : []), film.outer, film.material])}</Surface.Prewarm>
+      {othersDue && <Surface.Prewarm onReady={onReady}>{wearing(others)}</Surface.Prewarm>}
+    </>
   )
 }

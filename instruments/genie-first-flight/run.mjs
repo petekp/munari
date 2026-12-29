@@ -56,9 +56,11 @@
 // rather than a titlebar drag. Compile times belong to this machine's GPU and
 // driver; the adapter is recorded and a fallback adapter would show in it.
 // There is one film flight per load, so a first-film cost and an every-film
-// cost cannot be told apart. This is a diagnostic with no pass threshold; it
-// fails only when a flight does not land, the engine is not the one asked
-// for, or a traced flight has no CPU samples.
+// cost cannot be told apart. No time here has a pass threshold. The run fails
+// when a flight does not land, the engine is not the one asked for, a traced
+// flight has no CPU samples, or a flight writes shader text after the prewarm
+// (genieSheets.ts). PREWARM=off must show those builds at the first flight,
+// which proves the recorder sees them.
 //
 // Ownership: run.mjs drives the page and maps page time onto trace time;
 // traceBreakdown.ts does the trace arithmetic. The scene is read through one
@@ -137,8 +139,8 @@ async function fly(page, { kind, win, mark, traced }) {
   const trace = traced ? await page.tracing.stop() : null
   const paintsAfter = await page.evaluate(() => window.__munari.stats())
   const log = await page.evaluate(() => {
-    const { frames, loaf, api, three, dom, shaders } = window.__ff
-    return { frames, loaf, api, three, dom, shaders }
+    const { frames, loaf, api, three, dom, shaders, nodeBuilds } = window.__ff
+    return { frames, loaf, api, three, dom, shaders, nodeBuilds }
   })
   return { kind, win, mark, pressAt, landedAt, trace, paintsBefore, paintsAfter, log }
 }
@@ -165,14 +167,15 @@ async function openGenie(browser, { engine, shaders, prewarm, base }) {
   )
   await sleep(1500)
   const pageLoad = await page.evaluate(() => {
-    const { frames, prewarm, api, loaf } = window.__ff
-    return { log: { frames, prewarm, api, loaf }, settledAt: performance.now() }
+    const { frames, prewarm, api, loaf, nodeBuilds } = window.__ff
+    return { log: { frames, prewarm, api, loaf, nodeBuilds }, settledAt: performance.now() }
   })
   const env = await page.evaluate(() => ({ shadersAtLoad: window.__ff.shaders.map((s) => s.hash), engine: window.__munari.engine(), backend: window.__ff.backend, adapter: window.__ff.adapter, webgl: window.__ff.webgl ?? null, dpr: devicePixelRatio, ua: navigator.userAgent }))
   assert.equal(env.engine, engine, 'the page installed a different capture engine')
   const prewarmState = await page.$eval('.gen-page', (el) => el.getAttribute('data-genie-prewarm'))
   assert.equal(prewarmState, prewarm === 'on' ? 'ready' : 'off', 'the page prewarm state differs from PREWARM')
   env.pageLoad = loadSummary(pageLoad.log, pageLoad.settledAt)
+  assert.equal(env.pageLoad.nodeBuilds > 0, prewarm === 'on', 'the page recorder missed the prewarm builds, or the scene built with the prewarm off')
   return { page, errors, env }
 }
 
@@ -239,6 +242,8 @@ try {
           }))
           console.log(JSON.stringify({ engine, shaders, prewarm, browser: b, load, replay, replayTrace: replayRun.summary }))
           assert.deepEqual(errors, [], 'page errors during the flights')
+          if (prewarm === 'on') for (const row of flights) assert.deepEqual(row.nodeBuilds, [], `${row.flight} wrote its shader text again`)
+          else assert.ok(flights[0].nodeBuilds.length > 0, 'the first flight built nothing with the prewarm off')
           results.push({ engine, shaders, prewarm, browser: b, load, traced, env, flights, replay, replayTrace: replayRun.summary })
           await page.close()
         }
