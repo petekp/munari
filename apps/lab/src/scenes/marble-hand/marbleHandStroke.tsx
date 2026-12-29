@@ -9,10 +9,12 @@
 // owns the mask target, mask material, and transparent outline quad. It does
 // not own the source geometry, page capture, or the main render loop.
 
-import { useEffect, useMemo } from 'react'
+import { useCallback, useEffect, useMemo } from 'react'
 import { useFrame, useThree } from '@react-three/fiber'
 import * as THREE from 'three'
 import { MeshBasicNodeMaterial, WebGPURenderer } from 'three/webgpu'
+import { useLoadingWait } from '@petepetrash/munari'
+import { usePrebuiltDraw } from '../../lib/usePrebuiltDraw'
 import { createMarbleHandStrokeMaterial, createMarbleHandStrokeValues } from './marbleHandStrokeNodes'
 import { createMarbleHandTapNodes, type MarbleHandTapUniforms } from './marbleHandTapNodes'
 import type { MarbleHandTuning } from './marbleHandTuning'
@@ -25,6 +27,9 @@ export function MarbleHandStroke({ hand, tuning, tap }: {
   tap: MarbleHandTapUniforms
 }) {
   const gl = useThree((state) => state.gl)
+  // Fiber types the renderer as WebGLRenderer; SurfaceCanvas supplies a
+  // WebGPURenderer, which takes this mask's RenderTarget.
+  if (!(gl instanceof WebGPURenderer)) throw new Error('The hand stroke needs the WebGPURenderer from SurfaceCanvas')
   const camera = useThree((state) => state.camera)
   const size = useThree((state) => state.size)
   const resources = useMemo(() => {
@@ -70,21 +75,48 @@ export function MarbleHandStroke({ hand, tuning, tap }: {
     resources.quad.geometry.dispose()
   }, [resources])
 
+  // SurfaceCanvas never holds a draw into a target, so the first mask waited
+  // for a blocking build, a 94 ms stop in Safari (m5, 2026-12-29). The quad
+  // shows an empty mask until it is built, so its own build starts at once.
+  // The early build and each frame draw through here. three keys a build by
+  // the renderer's state, shadows among it, and drops it when the target is
+  // resized.
+  const drawMask = useCallback(() => {
+    const { target, bufferSize } = resources
+    gl.getDrawingBufferSize(bufferSize)
+    if (target.width !== bufferSize.x || target.height !== bufferSize.y) target.setSize(bufferSize.x, bufferSize.y)
+    const previousTarget = gl.getRenderTarget()
+    const previousFace = gl.getActiveCubeFace()
+    const previousLevel = gl.getActiveMipmapLevel()
+    const previousAlpha = gl.getClearAlpha()
+    const previousAutoClear = gl.autoClear
+    const previousShadows = gl.shadowMap.enabled
+    gl.getClearColor(resources.clearColor)
+    try {
+      gl.autoClear = false
+      gl.shadowMap.enabled = false
+      gl.setRenderTarget(target)
+      gl.setClearColor(0x000000, 0)
+      gl.clear(true, true, false)
+      gl.render(resources.scene, camera)
+    } finally {
+      gl.setRenderTarget(previousTarget, previousFace, previousLevel)
+      gl.setClearColor(resources.clearColor, previousAlpha)
+      gl.autoClear = previousAutoClear
+      gl.shadowMap.enabled = previousShadows
+    }
+  }, [gl, camera, resources])
+  const built = usePrebuiltDraw(gl, drawMask)
+  useLoadingWait('hand outline', built)
+
   useFrame(() => {
-    // Fiber types the renderer as WebGLRenderer; SurfaceCanvas supplies a
-    // WebGPURenderer, which takes this mask's RenderTarget.
-    if (!(gl instanceof WebGPURenderer)) throw new Error('The hand stroke needs the WebGPURenderer from SurfaceCanvas')
-    const { quad, target, values, mask, scene, projection, corner } = resources
+    const { quad, values, mask, projection, corner } = resources
     quad.visible = hand.visible && tuning.strokeEnabled && tuning.strokeWidthPx > 0 && tuning.strokeOpacity > 0
     if (!quad.visible) return
     values.width.value = tuning.strokeWidthPx
     values.opacity.value = tuning.strokeOpacity
     values.color.value.set(tuning.strokeColor)
     values.cssPixel.value.set(1 / size.width, 1 / size.height)
-    gl.getDrawingBufferSize(resources.bufferSize)
-    if (target.width !== resources.bufferSize.x || target.height !== resources.bufferSize.y) {
-      target.setSize(resources.bufferSize.x, resources.bufferSize.y)
-    }
 
     // MarblePointer runs at priority -1. Both this mask and the main hand
     // therefore use the new pose on the same frame, including fast moves.
@@ -122,26 +154,7 @@ export function MarbleHandStroke({ hand, tuning, tap }: {
     values.bounds.value.set(Math.max(0, left - padX), Math.max(0, bottom - padY),
       Math.min(1, right + padX), Math.min(1, top + padY))
 
-    const previousTarget = gl.getRenderTarget()
-    const previousFace = gl.getActiveCubeFace()
-    const previousLevel = gl.getActiveMipmapLevel()
-    const previousAlpha = gl.getClearAlpha()
-    const previousAutoClear = gl.autoClear
-    const previousShadows = gl.shadowMap.enabled
-    gl.getClearColor(resources.clearColor)
-    try {
-      gl.autoClear = false
-      gl.shadowMap.enabled = false
-      gl.setRenderTarget(target)
-      gl.setClearColor(0x000000, 0)
-      gl.clear(true, true, false)
-      gl.render(scene, camera)
-    } finally {
-      gl.setRenderTarget(previousTarget, previousFace, previousLevel)
-      gl.setClearColor(resources.clearColor, previousAlpha)
-      gl.autoClear = previousAutoClear
-      gl.shadowMap.enabled = previousShadows
-    }
+    if (built) drawMask()
   })
 
   return <primitive object={resources.quad} />
