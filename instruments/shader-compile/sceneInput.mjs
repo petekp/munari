@@ -10,7 +10,7 @@
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
 // The bound on everything a step does before its state wait, run.mjs's page
 // default: loading the scene, then its input. The state wait starts after it.
-// The slowest step measured, Postcard waiting for its page to be ready, took
+// The slowest step measured, a page waiting for the lamp to be ready, took
 // 34 s at 1 to 4 frames a second on a hosted runner's software GPU
 // (2026-12-02, CI); this bound is 3.5 times that.
 export const INPUT_DEADLINE_MS = 120_000
@@ -39,21 +39,6 @@ const scrub = async (page, selector, value) => {
 export const SCENE_INPUT = {
   candidates: async (page) => press(page, '[data-api-live] .cand-btn--primary'),
   controls: async (page) => press(page, '.controls-mode button:not([disabled])'),
-  gravity: async (page) => {
-    await page.waitForSelector('.gv-word')
-    const word = await page.$eval('.gv-word', (el) => {
-      const r = el.getBoundingClientRect()
-      return { x: r.x + r.width / 2, y: r.y + r.height / 2 }
-    })
-    await page.mouse.move(word.x, word.y)
-    await page.mouse.down()
-    await page.mouse.move(word.x - 20, word.y + 120, { steps: 8 })
-    await page.mouse.up()
-  },
-  postcard: async (page) => {
-    await page.waitForSelector('.light-page[data-page-ready="true"]')
-    await press(page, '.postcard-hero-row button')
-  },
   // Gallery's crossing scrubber: any point strictly inside the crossing hands
   // both cards to the scene.
   gallery: async (page) => {

@@ -77,18 +77,18 @@ describe('WhyApp visual walkthrough', () => {
       expect(tabs?.[1]?.getAttribute('aria-selected')).toBe('true')
       expect(firstSection?.querySelector('.m-copy code')?.textContent).toContain('LitCardHandoff')
 
-      // Running Postcard mounts 1 iframe; running Genie replaces it so only 1 WebGPU stage runs at once.
+      // Running Logo mounts 1 iframe; running Genie replaces it so only 1 WebGPU stage runs at once.
       const buttons = [...container.querySelectorAll<HTMLButtonElement>('button')]
-      const runPostcard = buttons.find((b) => b.textContent === 'Run Postcard live')
+      const runLogo = buttons.find((b) => b.textContent === 'Run Logo live')
       const runGenie = buttons.find((b) => b.textContent === 'Run Genie live')
-      expect(runPostcard).toBeDefined()
+      expect(runLogo).toBeDefined()
       expect(runGenie).toBeDefined()
 
       await act(async () => {
-        runPostcard?.click()
+        runLogo?.click()
       })
       expect(container.querySelectorAll('iframe')).toHaveLength(1)
-      expect(container.querySelector('iframe')?.getAttribute('src')).toContain('scene=postcard')
+      expect(container.querySelector('iframe')?.getAttribute('src')).toContain('scene=logo')
 
       await act(async () => {
         runGenie?.click()
@@ -106,11 +106,11 @@ describe('WhyApp visual walkthrough', () => {
       expect(container.querySelectorAll('iframe')).toHaveLength(0)
 
       // Manual Stop live demo also parks an active stage.
-      const runPostcardAgain = [...container.querySelectorAll<HTMLButtonElement>('button')].find(
-        (b) => b.textContent === 'Run Postcard live',
+      const runLogoAgain = [...container.querySelectorAll<HTMLButtonElement>('button')].find(
+        (b) => b.textContent === 'Run Logo live',
       )
       await act(async () => {
-        runPostcardAgain?.click()
+        runLogoAgain?.click()
       })
       expect(container.querySelectorAll('iframe')).toHaveLength(1)
       const stopBtn = [...container.querySelectorAll<HTMLButtonElement>('button')].find(

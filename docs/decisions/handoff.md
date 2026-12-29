@@ -118,7 +118,7 @@ A finish on a bent plane on `/gpu` reads a direction at each vertex, and the lif
 
 `useCaptureTransition()` returns a handle whose `start(target, update, options)` runs each update once, in request order. With an effect connected through `useCaptureTransitionEffect`, the update waits until the effect's cover mesh has drawn a capture of the outgoing state to the screen with color (#25). It then runs inside `flushSync`, and a capture of the incoming state may follow. The page keeps the live content throughout.
 
-Each capture request waits at most 1 s, and the outgoing request's bound also covers the cover draw. The first queued request waits at most 1 s for its effect to accept it. When that expires, every running effect ends and every waiting update applies in order. Both bounds are about three times Postcard's 320 ms wipe.
+Each capture request waits at most 1 s, and the outgoing request's bound also covers the cover draw. The first queued request waits at most 1 s for its effect to accept it. When that expires, every running effect ends and every waiting update applies in order. Both bounds are about three times a 320 ms wipe.
 
 The update runs at once with no effect connected, for a target outside the document, or under reduced motion. `reducedMotion: 'play'` ignores reduced motion, and is for a short effect that moves nothing outside the changed content. An update that throws is reported asynchronously and ends only its own run.
 

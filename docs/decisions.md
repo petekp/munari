@@ -85,7 +85,7 @@ Never reuse a number. Keep measured limits with their evidence.
 | <a id="38"></a>[#38](decisions/project.md#38) | Agent tooling uses the existing owners and states its limits |
 | <a id="39"></a>[#39](decisions/input.md#39) | One law picks the pointer route, and one pose feeds both routes |
 | <a id="40"></a>#40 | Retired: replaced by #43; its wait warning is in #42 |
-| <a id="41"></a>#41 | Retired: merged into [#43](decisions/surface.md#43); its postcard budgets live in `instruments/api-all-demos/README.md` |
+| <a id="41"></a>#41 | Retired: merged into [#43](decisions/surface.md#43) |
 | <a id="42"></a>[#42](decisions/surface.md#42) | Placement, renderer loss and routing follow the actual canvas and source |
 | <a id="43"></a>[#43](decisions/surface.md#43) | Surface is one live HTML component with explicit parts |
 | <a id="44"></a>[#44](decisions/density.md#44) | Native text clarity is the default |
@@ -94,10 +94,10 @@ Never reuse a number. Keep measured limits with their evidence.
 | <a id="47"></a>#47 | Retired: merged into [#43](decisions/surface.md#43) |
 | <a id="48"></a>[#48](decisions/capture.md#48) | Resize invalidation, lit sampling and release velocity |
 | <a id="49"></a>#49 | Retired: `AGENTS.md` and `docs/README.md` state its rule |
-| <a id="50"></a>[#50](decisions/lab.md#50) | One light shades native type, controls and the postcard |
-| <a id="51"></a>[#51](decisions/lab.md#51) | Paper geometry supplies appearance, input and shadow |
+| <a id="50"></a>[#50](decisions/lab.md#50) | One light shades native type and controls |
+| <a id="51"></a>#51 | Retired: covered only the Postcard demo, which was removed |
 | <a id="52"></a>[#52](decisions/lab.md#52) | The lamp refracts the page through a hollow glass shell |
-| <a id="53"></a>#53 | Retired: merged into [#51](decisions/lab.md#51) |
+| <a id="53"></a>#53 | Retired: merged into #51, which is retired |
 | <a id="54"></a>#54 | Retired: merged into [#52](decisions/lab.md#52) |
 | <a id="55"></a>#55 | Retired: merged into [#50](decisions/lab.md#50) |
 | <a id="56"></a>[#56](decisions/lab.md#56) | The headline demonstrates HTML, 3D and shaders |

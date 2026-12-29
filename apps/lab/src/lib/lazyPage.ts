@@ -7,7 +7,7 @@
 // The fault: a Three.js page renders inside ThreePageLoading, which is lazy
 // itself, so React asked for the page's code only once the reveal's code had
 // arrived and run. On m2 (2026-12-13, Chrome 159, headless, 100 KB/s with
-// 300 ms latency) Postcard's code was requested at 10.9 s, as the reveal's
+// 300 ms latency) one page's code was requested at 10.9 s, as the reveal's
 // last file arrived, and arrived at 12.2 s; the page revealed at 13.0 s.
 //
 // Ownership: App decides when a page's code starts; React.lazy renders it.

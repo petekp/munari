@@ -61,8 +61,8 @@ import {
  * Encode each declared face the document has loaded, now and as more load, so
  * a capture finds the faces its text uses already encoded. A face the page has
  * not loaded is encoded when a capture first needs it. Encoding every declared
- * face fetched all 18 of the lab's font files, 384 KB, and delayed the snapDOM
- * postcard's ready mark from 13.6 s to 16.5 s at 100 KB/s (m2, 2026-12-13).
+ * face fetched all 18 of the lab's font files, 384 KB, and delayed a snapDOM
+ * page's ready mark from 13.6 s to 16.5 s at 100 KB/s (m2, 2026-12-13).
  * Each face is warmed on its own `loaded`, because `loadingdone` waits for
  * every face in flight, so one slow face would hold back the rest.
  */

@@ -332,7 +332,7 @@ export function StyleApp({ onReady }: StyleProps) {
               <ul className="m-body">
                 <li>Its scene: geometry, materials, shaders, light and real shadows.</li>
                 <li>One or two palette colors for its subject.</li>
-                <li>The subject’s own type and surface, like the postcard’s Bodoni or the knobs’ machined faces.</li>
+                <li>The subject’s own type and surface, like the planner’s paper or the knobs’ machined faces.</li>
                 <li>Motion inside the scene, springs included.</li>
               </ul>
             </div>

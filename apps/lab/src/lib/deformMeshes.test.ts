@@ -6,7 +6,6 @@ import { evaluatePeelPoint, peelMeshSegments, peelRadiusPx } from '../scenes/fro
 import { GENIE_DEFAULTS, genieMeshSegments, genieWarp } from '../scenes/genie/genieLaw'
 import { GENIE_KNOB_GROUPS, genieTuning } from '../scenes/genie/genieTuning'
 import { SEAM_CURL, SEAM_MESH_SEGMENTS, curlPlace } from '../scenes/home/homeSeamCurlLaw'
-import { PAPER_COLUMNS, PAPER_HEIGHT, PAPER_ROWS, PAPER_WIDTH, paperPoint } from '../scenes/light/lightPaperLaw'
 import { foldPoint, solveFold, tearSheetMeshSegments } from '../scenes/tear-planner/tearPlannerFoldLaw'
 import { COMPACT_SHEET, FULL_SHEET, SHORT_SHEET, wideSheet } from '../scenes/tear-planner/TearPlannerPage'
 import { GENIE_WINDOW_MESH, GENIE_WINDOW_SIZE } from '../scenes/gpu-studio/gpuStudioGenie'
@@ -27,7 +26,6 @@ const MESH_SIZING = {
   'scenes/gpu-studio/gpuStudioFisheye.tsx': 'fisheyeMeshSegments',
   'scenes/gpu-studio/gpuStudioGenie.tsx': 'genieMeshSegments',
   'scenes/home/HomeSeam.tsx': 'SEAM_MESH_SEGMENTS',
-  'scenes/postcard/PostcardMesh.tsx': 'PAPER_COLUMNS',
   'scenes/slider/Slider.tsx': 'fisheyeMeshSegments',
   'scenes/tear-planner/TearPlanner.tsx': 'tearSheetMeshSegments',
 } satisfies Record<string, string>
@@ -130,14 +128,6 @@ describe('each scene law stays within the mesh tolerance at its mesh', { timeout
       worst = Math.max(worst, worstGap([width, height], peelMeshSegments(width, height), poses))
     }
     expect(worst).toBeLessThanOrEqual(MESH_TOLERANCE_PX)
-  })
-
-  it('postcard paper, over its curls, bow, twist and ripple', () => {
-    const poses: MeshPlace[] = []
-    for (const curlA of [1, 2.85]) for (const curlB of [0, 1.1]) for (const bow of [0, 0.6]) for (const twist of [0, 0.75]) for (const ripple of [0, 1]) {
-      poses.push((x, y) => paperPoint(x, y, { amount: 1, bow, curlA, curlB, twist, ripple, time: 0.3 }))
-    }
-    expect(worstGap([PAPER_WIDTH, PAPER_HEIGHT], [PAPER_COLUMNS, PAPER_ROWS], poses)).toBeLessThanOrEqual(MESH_TOLERANCE_PX)
   })
 
   it('home seam, wherever the seam sits', () => {

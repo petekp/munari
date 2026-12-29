@@ -11,7 +11,6 @@ export const DEMO_PAGES = {
   selection: lazyPage(() => import('./scenes/selection/Selection'), 'SelectionApp'),
   'marble-hand': lazyPage(() => import('./scenes/marble-hand/MarbleHand'), 'MarbleHandApp'),
   knobs: lazyPage(() => import('./scenes/knobs/Knobs'), 'KnobsApp'),
-  postcard: lazyPage(() => import('./scenes/postcard/Postcard'), 'PostcardApp'),
   logo: lazyPage(() => import('./scenes/logo/Logo'), 'LogoApp'),
   'tear-planner': lazyPage(() => import('./scenes/tear-planner/TearPlanner'), 'TearPlannerApp'),
   'quick-settings': lazyPage(() => import('./scenes/quick-settings/QuickSettings'), 'QuickSettingsApp'),

@@ -80,8 +80,8 @@ const SURVEY = [
   'gpu-studio&tab=materials&entry=together', 'gpu-studio&tab=materials&entry=page', 'gpu-studio&tab=materials&entry=previous',
 ]
 const ROOT_SURVEY = [
-  'genie', 'plume', 'marble-hand', 'knobs', 'postcard', 'logo', 'cutaway-prototype',
-  'glass', 'optics', 'gallery', 'crystal', 'controls', 'gravity',
+  'genie', 'plume', 'marble-hand', 'knobs', 'logo', 'cutaway-prototype',
+  'glass', 'optics', 'gallery', 'controls',
 ]
 const SCENES = process.env.SCENES ? process.env.SCENES.split(',').filter(Boolean) : BINDING === 'root' ? ROOT_SURVEY : SURVEY
 if (MODE === 'survey' && SCENES.length === 0) throw new Error(`SCENES=${process.env.SCENES} selects no scene`)

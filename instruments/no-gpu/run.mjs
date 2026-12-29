@@ -5,9 +5,8 @@
 // The law: with no WebGPU adapter and no WebGL 2, each demo finishes loading
 // (its <Loading> boundary reports loaded, not a late notice), its frame shows
 // readable page text, offers no control for a renderer that cannot start,
-// and it explains the missing effect: the lab's "Effect
-// unavailable" notice with the refusal code its renderer gives, or the
-// demo's own explanation where the lab omits the notice (EXPLANATIONS).
+// and the lab's "Effect unavailable" notice explains the missing effect with
+// the refusal code its renderer gives.
 //
 // The fault: until 2026-12-19 a three.js demo whose renderer could not start
 // reported nothing, so its <Loading> waited on the renderer until the lab's
@@ -31,8 +30,7 @@
 // scene was revealed (siteOpening.ts); this gate observes both.
 //
 // Limits: the ink share counts the whole frame, so a partly blank stage can pass.
-// Software rendering, Postcard's preview, and whether Logo's 3D sliders are
-// disabled are unchecked.
+// Software rendering, and whether Logo's 3D sliders are disabled, are unchecked.
 
 import path from 'node:path'
 import { createServer } from 'vite'
@@ -68,10 +66,6 @@ const INK_CONTRAST = 48
 const TEXT_SETTLE_MS = 3000
 // The lab's own furniture inside the frame, which is not page HTML.
 const LAB_CONTROLS = '.trial-notice, .tuning-opener, .tuning-panel'
-// A demo the lab omits the notice for names its own explanation, matched in
-// the frame by selector and text. Postcard's lamp fails with no GPU, so the
-// page goes native and its button offers a recorded preview
-// (PostcardForm.tsx).
 // The /gpu demos have no <Loading>; the lab reveals them once fonts load
 // (App.tsx GpuPageReady), so they record no reveal cause. Every other demo
 // must record one.
@@ -79,9 +73,6 @@ const NO_LOADING_BOUNDARY = new Set(['flight', 'selection', 'tear-planner', 'qui
 // The refusal each notice must carry: a /gpu Surface finds no adapter, and a
 // three.js SurfaceCanvas finds neither WebGPU nor WebGL 2.
 const expectedRefusal = (scene) => (NO_LOADING_BOUNDARY.has(scene) ? 'adapter-unavailable' : 'renderer-unavailable')
-const EXPLANATIONS = {
-  postcard: { selector: '.postcard-btn', text: 'Play 3D preview' },
-}
 // Controls that ask for a renderer, which must not show while that renderer
 // cannot start. Logo's HTML and 3D buttons offered a 3D view that pressing
 // never reached (2026-12-20).
@@ -199,12 +190,6 @@ async function checkDemo(port, scene) {
       text = await inkedText(page, frame, frameBox)
     }
     if (!showsEnoughText(text)) throw new Error(`empty stage: the frame shows ${text.inked} of its ${text.total} characters of page text outside Surface source hosts`)
-    const own = EXPLANATIONS[scene]
-    if (own) {
-      const text = await frame.evaluate((selector) => document.querySelector(selector)?.textContent?.trim() ?? null, own.selector)
-      if (text !== own.text) throw new Error(`named no reason: ${own.selector} shows ${JSON.stringify(text)}, not its explanation`)
-      return
-    }
     const notice = await frame.evaluate(() => {
       const element = document.querySelector('.trial-notice')
       return element ? { summary: element.querySelector('summary')?.textContent ?? '', refusal: element.dataset.refusal ?? null } : null

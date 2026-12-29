@@ -2,9 +2,9 @@
 //
 // On a phone the home stage shows each demo at its real size, three quarters of
 // the window tall (homeStageLaw.ts). Scaled from 720 px, as every demo but Flight
-// was, a 44 px button gave a finger 24 px on a 390 px phone (2026-12-27). Postcard,
-// Knobs and Chrome hand kept every swipe that started on them, so the page behind
-// them did not move. On two phones this gate chooses each demo in sceneCatalog.ts
+// was, a 44 px button gave a finger 24 px on a 390 px phone (2026-12-27). Knobs
+// and Chrome hand kept every swipe that started on them, so the page behind them
+// did not move. On two phones this gate chooses each demo in sceneCatalog.ts
 // and requires: a frame of the stage's width and the height picked for that
 // phone, drawn edge to edge, visible elements that end inside the frame, a page
 // that a swipe up on the demo scrolls, a demo that reports ready, a frame that
@@ -20,7 +20,7 @@
 // HOME_STAGE_FAULT=phone-layout-scaled gives a phone the tablet's scaled stage.
 // HOME_STAGE_FAULT=phone-columns-off serves Flight without its stacked
 // columns, so Today runs off the right edge of a frame of the right width.
-// HOME_STAGE_FAULT=page-held gives Postcard's scroller its containment back.
+// HOME_STAGE_FAULT=page-held gives Knobs' scroller its containment back.
 // HOME_STAGE_FAULT=hand-keeps-swipes drops Chrome hand's rule for a page that scrolls.
 // HOME_STAGE_FAULT=stage-unscaled serves a stage that never scales its frame.
 // HOME_STAGE_FAULT=stage-origin-centered scales the frame about its center,

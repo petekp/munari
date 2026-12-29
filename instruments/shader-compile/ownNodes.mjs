@@ -3,7 +3,7 @@
 //
 // three keeps a node's creating stack only when `Node.captureStackTrace` is
 // on, and only file names survive its filter. Turning it on for every node
-// made the Crystal step take 11 s instead of 1.6 s (2026-12-02, m2), so it is
+// made one scene's step take 11 s instead of 1.6 s (2026-12-02, m2), so it is
 // off while three itself builds.
 //
 // run.mjs serves the lab through this plugin and matches the recorded code

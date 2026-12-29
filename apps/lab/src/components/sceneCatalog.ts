@@ -69,12 +69,6 @@ export const DEMOS = [
     phoneInstruction: 'Drag a dial up or down, or flip the power and mirror switches.',
   },
   {
-    id: 'postcard', title: 'Postcard',
-    headline: 'A form printed on paper',
-    instruction: 'Type your name, then lift the postcard. Add a stamp or brush a corner while it floats.',
-    edgeToEdge: true,
-  },
-  {
     id: 'logo', title: 'Logo',
     headline: 'Letters that move between page and 3D',
     instruction: 'Switch between HTML and 3D, then try the shape and motion controls.',

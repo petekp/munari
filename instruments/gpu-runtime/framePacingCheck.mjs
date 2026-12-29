@@ -6,7 +6,7 @@
 // 14 frames that took the GPU up to 3.6 s to run, and the page's main thread
 // stalled until the queue drained. The three.js canvas let R3F submit a frame
 // on every refresh: the logo scene had up to 109 submissions unfinished, and
-// on SwiftShader's GL the crystal scene kept four frames unfinished.
+// on SwiftShader's GL another scene kept four frames unfinished.
 //
 // The page makes its GPU look slow: every `onSubmittedWorkDone` resolves, and
 // every WebGL fence reads signalled, SLOW_GPU_MS after the GPU finishes. Those

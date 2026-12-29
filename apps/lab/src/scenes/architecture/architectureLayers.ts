@@ -84,7 +84,7 @@ export const ARCHITECTURE_LAYERS = [
       { label: 'Custom scene content', path: 'docs/scene-content.md' },
       { label: 'Page layouts and canvases', path: 'docs/page-layouts-and-canvases.md' },
     ],
-    demos: ['postcard', 'logo'],
+    demos: ['knobs', 'logo'],
     handsOn: 'texture on a mesh',
   },
   {
@@ -134,7 +134,7 @@ export const ARCHITECTURE_LAYERS = [
     api: ['SurfacePointerEvents', 'PointerRouteRequest', 'relay'],
     code: ['packages/core/src/pointer', 'packages/react/src/primitives/surface/surfaceNativeRoute.ts'],
     guides: [{ label: 'Meshes in front of a Surface', path: 'docs/page-layouts-and-canvases.md', anchor: 'meshes-in-front-of-a-surface' }],
-    demos: ['knobs', 'postcard'],
+    demos: ['knobs', 'genie'],
     handsOn: null,
   },
 ] as const satisfies readonly ArchitectureLayer[]

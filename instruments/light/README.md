@@ -1,15 +1,15 @@
-# Light and Postcard
+# Light
 
-These checks load Light and Postcard. CI runs none of them.
+These checks load the Light demo, and `probe:room-opening` the room pages. CI runs none of them.
 
 | Command | What it checks |
 | --- | --- |
-| `probe:light` | Light's shadows, selection and scrolling, Postcard's form, narrow screens, and Chrome without capture or without a GPU |
+| `probe:light` | Light's shadows, selection and scrolling, narrow screens, a scaled frame, and Chrome without capture or without a GPU |
 | `probe:heading-edges` | The edges of Light's heading |
 | `probe:light-headline` | The headline against native text, its geometry and zoom |
-| `probe:light-lamp` | The lamp's glass, filament and cord, alone and over a lifted postcard |
+| `probe:light-lamp` | The lamp's glass, filament and cord |
 | `probe:lamp-quality` | The lamp's edges in a page zoomed to 3x |
-| `probe:light-opening` | Light and Postcard reveal on time, then stay still |
+| `probe:light-opening` | Light reveals on time, then stays still |
 | `probe:room-opening` | The same for the room pages |
 
 `node instruments/light-opening/profile.mjs` profiles the opening, and `mask-fidelity.mjs` beside it compares the cropped headline mask with the full one. [lab.md](../../docs/decisions/lab.md) gives the rules behind these checks.

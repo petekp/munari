@@ -1,4 +1,4 @@
-// Lamp optics and cord on the Light demo, and the lamp over a lifted postcard.
+// Lamp optics and cord on the Light demo.
 // Controls change the served copy only.
 import assert from 'node:assert/strict'
 import {mkdir,writeFile} from 'node:fs/promises'
@@ -118,17 +118,6 @@ try{
       assert.equal(await page.evaluate(()=>document.querySelector('.light-page').scrollWidth>innerWidth),false)
       await page.screenshot({path:path.join(output,`mobile-${width}.png`)})
     }
-    await setChromeViewport(page,{width:1200,height:900})
-    await page.goto(labUrl('postcard'),{waitUntil:'load'})
-    await page.waitForFunction(()=>window.__lamp?.backdrop.pageReady.value===1)
-    assert.equal(await page.evaluate(()=>document.querySelectorAll('.postcard-hero-holder [data-api-live]').length),1,'The page mirror must not claim another live postcard')
-    await page.click('.postcard-hero-row button')
-    await page.waitForFunction(()=>document.querySelector('.postcard-hero-row .postcard-status').dataset.gl==='true')
-    const card=await page.$eval('.postcard-hero-holder',e=>{const r=e.getBoundingClientRect();return {x:r.x+r.width*.3,y:r.y+r.height*.6}})
-    await move(page,card.x,card.y);await frames(page,12)
-    await page.screenshot({path:path.join(output,'over-postcard.png')})
-    await page.click('.postcard-hero-row button')
-    await page.waitForFunction(()=>document.querySelector('.postcard-hero-row .postcard-status').dataset.gl==='false')
     assert.deepEqual(errors,[])
   }
   await browser.close();browser=null

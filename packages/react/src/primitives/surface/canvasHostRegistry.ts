@@ -16,7 +16,7 @@
 // named host was ever freed (review G5, 2026-12-11).
 //
 // A Surface that waits on a name no mounted canvas has never lifts, and
-// nothing said so: Gravity's Surfaces waited on a canvas that was not there
+// nothing said so: one demo's Surfaces waited on a canvas that was not there
 // (#236, 2026-12-12). A Surface that names no canvas and registered before the
 // only canvas, which had an id, waited on the unnamed host for good, while one
 // registered after it bound to it (Gallery, 2026-12-12). Such a Surface now

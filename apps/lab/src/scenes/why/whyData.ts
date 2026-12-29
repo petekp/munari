@@ -125,7 +125,7 @@ export const UNLOCK_ITEMS: readonly UnlockItem[] = [
     detail:
       'A CSS box-shadow is set per element. In a scene, headings, forms and raised cards share one light and cast their shadows from it.',
     demos: [
-      { id: 'postcard', label: 'Postcard' },
+      { id: 'flight', label: 'Flight' },
     ],
   },
   {
@@ -135,7 +135,6 @@ export const UNLOCK_ITEMS: readonly UnlockItem[] = [
       'CSS stops at flat fills and an even backdrop blur. Custom shaders give live HTML refraction, dispersion, paper grain or machined metal.',
     demos: [
       { id: 'selection', label: 'Selection' },
-      { id: 'postcard', label: 'Postcard' },
       { id: 'knobs', label: 'Knobs' },
     ],
   },
@@ -217,10 +216,10 @@ export const WHY_SECTIONS: readonly WhySectionItem[] = [
       'Where moveBefore is missing, as in Safari, uses insertBefore and restores focus, selection and scroll. A running CSS animation is lost.',
     ],
     diagram: 'handoff',
-    demoId: 'postcard',
-    demoTitle: 'Postcard',
-    demoThumb: '/thumbs/postcard.jpg',
-    demoInstruction: 'Type in the form, select text, then lift the postcard into 3D and return it.',
+    demoId: 'logo',
+    demoTitle: 'Logo',
+    demoThumb: '/thumbs/logo.jpg',
+    demoInstruction: 'Switch the letters between HTML and 3D, then change their shape and motion.',
     relatedScenes: [
       { id: 'flight', label: 'Flight' },
       { id: 'genie', label: 'Genie' },
@@ -283,7 +282,7 @@ export const WHY_SECTIONS: readonly WhySectionItem[] = [
     demoInstruction: 'Drag a dial up or down, flip the power, and drag the lower-right corner to resize the panel.',
     relatedScenes: [
       { id: 'controls', label: 'Controls bench' },
-      { id: 'crystal', label: 'Crystal TSL' },
+      { id: 'material-finishes', label: 'Material finishes' },
     ],
     code: ANCHOR_TSL_SNIPPET,
   },
@@ -307,10 +306,10 @@ export const WHY_SECTIONS: readonly WhySectionItem[] = [
       'With frameloop="demand", stops drawing once motion and captures finish.',
     ],
     diagram: 'resize',
-    demoId: 'logo',
-    demoTitle: 'Logo',
-    demoThumb: '/thumbs/logo.jpg',
-    demoInstruction: 'Switch letters between HTML and 3D, then change their shape and motion.',
+    demoId: 'tear-planner',
+    demoTitle: 'Tear-off planner',
+    demoThumb: '/thumbs/tear-planner.jpg',
+    demoInstruction: 'Lift the bottom corner of today’s page and let it fall back, then read its small type.',
     relatedScenes: [
       { id: 'workspace', label: '3D Workspace' },
       { id: 'candidates', label: 'Candidate studies' },

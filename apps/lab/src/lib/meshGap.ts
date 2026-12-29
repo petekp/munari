@@ -10,7 +10,7 @@
 // The fault: on 2026-12-09 the fisheye scene's two-column mesh drew glyph
 // edges up to 1.1 CSS px off its law, as stepped ridges on every lens slope
 // (fisheyeLaw.ts). A sweep of every deform scene the same day found six
-// more meshes over the tolerance, from 0.40 px (the postcard's curl) to
+// more meshes over the tolerance, from 0.40 px (a curled sheet) to
 // 1.27 px (the genie's looped drain), and one law, the review-note peel,
 // that stepped by 1.6 px within its own surface, which no mesh can carry.
 //

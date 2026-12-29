@@ -1,6 +1,5 @@
-// Pixel proof for the lighting shader, then the real Light and Postcard pages.
-// Light: selection lift, native selection, light drag and keys, light distance.
-// Postcard: hover shadow, a typed scene round trip, and narrow-width resizes.
+// Pixel proof for the lighting shader, then the real Light page: selection lift,
+// native selection, light drag and keys, light distance, and narrow widths.
 import assert from 'node:assert/strict'
 import {mkdir,writeFile} from 'node:fs/promises'
 import path from 'node:path'
@@ -70,7 +69,7 @@ try {
   assert.equal(await page.evaluate(()=>'drawElementImage' in CanvasRenderingContext2D.prototype),true,'HTML-in-canvas is required')
   await page.evaluate(()=>document.fonts.ready)
   // The renderer starts asynchronously; its first draw installs the observer.
-  await page.waitForFunction(()=>window.__readPaper)
+  await page.waitForFunction(()=>window.__lightMaterial)
   // A real redraw after the mask and lamp backdrop complete, not the initial fallback.
   await pageReady(page)
   await page.waitForFunction(()=>window.__lightMaterial?.values.inkReady.value===1&&window.__lightMaterial.values.lightHeight.value===260)
@@ -132,67 +131,6 @@ try {
   await page.screenshot({path:path.join(output,'low.png')})
   await checkPageInteraction(page,results)
   await checkStaging(page,results,{labUrl,output})
-  assert.deepEqual(errors,[])
-
-  // ── Postcard ─────
-  await setChromeViewport(page,{width:1200,height:900})
-  await page.goto(labUrl('postcard'),{waitUntil:'load'})
-  await page.evaluate(()=>document.fonts.ready)
-  await page.waitForSelector('[data-lit] .postcard-hero-holder')
-  await pageReady(page)
-  await page.evaluate(async()=>{if(!window.__readPaper)throw new Error('Missing postcard observer');const b=await import('/src/scenes/light/lightPaperFrame.ts');window.__paperPoint=b.paperFramePoint})
-  await page.waitForFunction(()=>window.__lightMaterial?.values.reliefReady.value===1&&window.__lightMaterial.values.lightHeight.value===260)
-  await page.hover('.postcard-hero-row button')
-  assert.equal(await page.$eval('.postcard-hero-row button',button=>getComputedStyle(button).boxShadow),'none','Hover must not add a static CSS shadow over the light shader')
-  await page.screenshot({path:path.join(output,'postcard.png')})
-  const liftAndReturn=async label=>{
-    await page.click('.postcard-hero-row button')
-    await page.waitForFunction(()=>document.querySelector('.postcard-hero-row .postcard-status').dataset.gl==='true')
-    await page.screenshot({path:path.join(output,`${label}-scene.png`)})
-    await page.click('.postcard-hero-row button')
-    await page.waitForFunction(()=>document.querySelector('.postcard-hero-row .postcard-status').dataset.gl==='false')
-  }
-  await page.evaluate(()=>{window.__typingInput=document.querySelector('.postcard-hero-holder [data-api-live] input')})
-  await page.click('.postcard-hero-row button')
-  await page.waitForFunction(()=>document.querySelector('.postcard-hero-row .postcard-status').dataset.gl==='true')
-  await page.emulateMediaFeatures([{name:'prefers-reduced-motion',value:'no-preference'}])
-  await page.waitForFunction(()=>window.__readPaper()?.kind==='scene'&&window.__readPaper().paper.height===52)
-  await page.screenshot({path:path.join(output,'postcard-flying.png')})
-  const fieldPoint=await page.evaluate(()=>{
-    const input=window.__typingInput
-    const source=input.closest('.postcard-card').getBoundingClientRect(),box=input.getBoundingClientRect()
-    const u=(box.x+box.width/2-source.x)/source.width,v=(box.y+box.height/2-source.y)/source.height
-    return window.__paperPoint(window.__readPaper().paper,u,v)
-  })
-  await page.mouse.click(fieldPoint.x,fieldPoint.y)
-  await page.waitForFunction(()=>document.activeElement===window.__typingInput)
-  await page.keyboard.type('Still live')
-  await page.mouse.move(1150,800)
-  await page.waitForFunction(()=>{
-    const vertices=window.__readPaper().paper.vertices,previous=window.__lastPaperVertices
-    let change=0
-    if(previous)for(let i=0;i<vertices.length;i++)change=Math.max(change,Math.abs(vertices[i]-previous[i]))
-    window.__lastPaperVertices=vertices.slice()
-    window.__steadyPaperFrames=previous&&change<.02 ? (window.__steadyPaperFrames??0)+1 : 0
-    return window.__steadyPaperFrames>20
-  })
-  assert.equal(await page.evaluate(()=>window.__typingInput.value),'Still live')
-  await page.screenshot({path:path.join(output,'typing-scene.png')})
-  await page.click('.postcard-hero-row button')
-  await page.waitForFunction(()=>document.querySelector('.postcard-hero-row .postcard-status').dataset.gl==='false')
-  await page.emulateMediaFeatures([{name:'prefers-reduced-motion',value:'reduce'}])
-  const sameInput=()=>page.evaluate(()=>document.querySelector('.postcard-hero-holder [data-api-live] input')===window.__typingInput&&window.__typingInput.value==='Still live')
-  assert.equal(await sameInput(),true,'The returned postcard must keep the typed input element')
-  results.postcardResize={}
-  for(const width of [390,320]){
-    await setChromeViewport(page,{width,height:844})
-    await page.waitForFunction(()=>window.__lightMaterial.values.resolution.value.x===document.querySelector('.light-page').clientWidth&&window.__lightMaterial.values.reliefReady.value===1)
-    results.postcardResize[width]={overflow:await page.evaluate(()=>document.querySelector('.light-page').scrollWidth>innerWidth)}
-    assert.equal(results.postcardResize[width].overflow,false)
-    await page.screenshot({path:path.join(output,`postcard-${width}.png`)})
-    await liftAndReturn(`postcard-${width}`)
-    assert.equal(await sameInput(),true,`The postcard must keep its input element through a round trip at ${width}px`)
-  }
   results.page={dpr:await page.evaluate(()=>devicePixelRatio),errors}
   assert.deepEqual(errors,[])
   await browser.close();browser=null
@@ -222,14 +160,6 @@ try {
     }
     results.fallbacks[name]=await fallback.evaluate(()=>({captureAvailable:'drawElementImage' in CanvasRenderingContext2D.prototype,lightVisible:!!document.querySelector('.light-handle')?.getClientRects().length,overflow:document.querySelector('.light-page').scrollWidth>innerWidth}))
     await fallback.screenshot({path:path.join(output,`${name}.png`)})
-    if(name==='no-gpu'){
-      await fallback.goto(`${labUrl('postcard')}&capture=none`,{waitUntil:'load'})
-      await fallback.waitForSelector('.light-handle[data-degraded]')
-      await fallback.hover('.postcard-hero-row button')
-      results.fallbacks[name].postcardShadow=await fallback.$eval('.postcard-hero-row button',button=>getComputedStyle(button).boxShadow)
-      assert.notEqual(results.fallbacks[name].postcardShadow,'none','The native shadow must remain when WebGL is unavailable')
-      await fallback.screenshot({path:path.join(output,`${name}-postcard.png`)})
-    }
     assert.equal(results.fallbacks[name].captureAvailable,false,'The fallback profile must actually disable HTML capture')
     assert.equal(results.fallbacks[name].overflow,false)
     assert.equal(results.fallbacks[name].lightVisible,name==='native')

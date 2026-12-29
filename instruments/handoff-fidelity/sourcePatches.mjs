@@ -178,22 +178,6 @@ export const sourcePatches = [
     }],
   },
   {
-    // The postcard lands its capture through Three's own output rather than
-    // encodedOutput, so the shades rewrite its color node.
-    probe: 'handoff-fidelity',
-    file: 'apps/lab/src/scenes/postcard/PostcardMaterial.tsx',
-    served: true,
-    edits: [{
-      marker: 'import { frontFacing, output, vec4 } from "three/tsl";',
-      replacement: 'import { float, frontFacing, output, step, vec3, vec4 } from "three/tsl";',
-      when: context => context.fault in shadeOf,
-    }, {
-      marker: 'created.colorNode = decodeSurfaceColor(surface.map)',
-      replacementFor: context => `created.colorNode = decodeSurfaceColor(${shadedTsl(context.fault, 'surface.map')})`,
-      when: context => context.fault in shadeOf,
-    }],
-  },
-  {
     probe: 'handoff-fidelity',
     file: 'packages/react/src/primitives/surface/matchDom.ts',
     served: true,

@@ -21,7 +21,7 @@ First choose the [presentation relationship](system-model.md#choose-the-presenta
 | Pixels from the app's own canvas | [FrameSurface](../packages/react/src/primitives/FrameSurface.tsx) | Publish complete frames | `gate:frame-surface` |
 | Physical controls and focus | [Dial](../packages/react/src/primitives/controls/Dial.tsx), [focus](focus.md) | The control's own state. The scene owns the camera | Their unit tests, then keyboard and pointer in the browser |
 | Tune Plume or Marble Hand | [Plume](../apps/lab/src/scenes/plume/plumeTuning.ts), [Marble Hand](../apps/lab/src/scenes/marble-hand/marbleHandTuning.ts) | The existing panel | `gate:plume` or `gate:marble-hand` |
-| Blurry HTML | [Sharpness](sharpness.md), [pixel grid](../packages/core/src/mapping/pixelGrid.ts) | Capture density and pixel position | `probe:sharpness`, `probe:postcard-sharpness` |
+| Blurry HTML | [Sharpness](sharpness.md), [pixel grid](../packages/core/src/mapping/pixelGrid.ts) | Capture density and pixel position | `probe:sharpness` |
 | Capture engines | [Capture engines](capture-engines.md) | `enableSnapdomCapture()` | `gate:capture-engines` |
 | Loading | [Loading guide](loading-boundaries.md) | `<Loading>` | `loading.test.tsx`, then `gate:stress-page`. `probe:loading-matrix` measures load cost |
 | Idle cost or leaks | [Paint counts](../packages/core/src/paint/paintStats.ts) | Compare `paintStats()` before and after | `gate:idle-zero` for cost at rest, `probe:api-lifecycle` for release after unmount |

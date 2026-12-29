@@ -46,7 +46,7 @@ A flat, stationary Surface drawn by one material at its store's density gets the
 
 A scene that passes a numeric `resolution` reads the ratio with `useSurfaceDevicePixelRatio`, which renders again when the ratio changes. `window.devicePixelRatio` read at render goes stale.
 
-`gate:gpu` checks both bindings' stores at device scale 1.25 and after a change to 1.75. By hand, `probe:pad-mesh` checks placement, `probe:scene-density` checks Genie and Flight, and `probe:sharpness`, `probe:postcard-sharpness` and `probe:scene-sharpness` hold stationary text to 0.95–1.05 of native edge energy.
+`gate:gpu` checks both bindings' stores at device scale 1.25 and after a change to 1.75. By hand, `probe:pad-mesh` checks placement, `probe:scene-density` checks Genie and Flight, and `probe:sharpness` and `probe:scene-sharpness` hold stationary text to 0.95–1.05 of native edge energy.
 
 <a id="121"></a>
 

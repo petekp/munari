@@ -1,11 +1,9 @@
-// Postcard scroll anchoring probe — a captured marker against a native marker on
-// every page frame of a compositor wheel scroll.
+// Scroll anchor probe — a captured marker against a native marker on every page
+// frame of a compositor wheel scroll.
 //
-// The law: while the page scrolls under the wheel, the marker inside the
-// captured postcard card stays where the marker beside the card is, on every
-// page frame. A served patch holds the lifted card flat at its page placement
-// (sourcePatches.mjs), isolating page anchoring from the card's flight. The lighting overlays are hidden so their tint cannot change
-// a marker's colour.
+// The law: while the page scrolls under the wheel, a card drawn on a canvas inside
+// the scrolling section stays where the page would show it, on every page frame.
+// The fixture's card is flat and still, so only the scroll moves it.
 //
 // Method: one page load per attempt, recorded on the platform recorder (BeginFrame
 // control on Linux, a screencast with a page clock strip on macOS). The drive
@@ -25,20 +23,18 @@
 // between page frames is judged only in the images that happen to show it.
 //
 //   API_PROOF_OUTPUT       the folder for the base image, the scored images and the JSON
-//   POSTCARD_CANVAS=fixed  pins the postcard canvas to the viewport
-//   POSTCARD_SCROLL_FAULT=drop-frame  records no image of one page frame, which must fail the probe
+//   SCROLL_ANCHOR_CANVAS=fixed  pins the canvas to the viewport, which must fail the probe
+//   SCROLL_ANCHOR_FAULT=drop-frame  records no image of one page frame, which must fail the probe
 import { tmpdir } from 'node:os'
 import { mkdir, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { createServer } from 'vite'
-import { sourcePatchPlugin } from '../sourcePatches.mjs'
-import { postcardStillPatches } from './sourcePatches.mjs'
 import { setChromeViewport } from '../chromeViewport.mjs'
 import { WEBGPU_CHROME_ARGS } from '../webgpuChrome.mjs'
 import { platformRecorder } from '../handoff-fidelity/recorders.mjs'
 import { CLOCK_CLEAR_Y, recordPageFrames, recordWithRetries } from '../recordPageFrames.mjs'
 
-const output = process.env.API_PROOF_OUTPUT ?? path.join(tmpdir(), 'munari-api/evidence/postcard-scroll')
+const output = process.env.API_PROOF_OUTPUT ?? path.join(tmpdir(), 'munari-api/evidence/scroll-anchor')
 const WHEEL_STEPS = 15
 const WHEEL_DELTA_Y = 12
 const WHEEL_GAP_MS = 8
@@ -77,36 +73,11 @@ function createMarkerScorer(_reference, { clearY }) {
 async function prepare(page, url, errors) {
   await setChromeViewport(page, { width: 1200, height: 900 })
   page.on('pageerror', (error) => errors.push(String(error)))
-  await page.goto(url + '/?scene=postcard&framed', { waitUntil: 'load' })
-  await page.waitForFunction(() => document.querySelector('.postcard-hero-holder [data-api-live]'))
-  if (process.env.POSTCARD_CANVAS === 'fixed') await page.$eval('.postcard-canvas', (element) => Object.assign(element.style, { position: 'fixed', inset: '0', width: '100%', height: '100%', transform: 'none' }))
-  await page.evaluate(() => document.fonts.ready)
-  await page.waitForFunction(() => document.querySelector('.light-page')?.dataset.pageReady === 'true')
-  await page.evaluate(() => {
-    const scroller = document.querySelector('.light-page')
-    const holder = document.querySelector('.postcard-hero-holder')
-    // Keep both complete markers visible through all 180px of wheel travel.
-    // A first-screen card can start too high to reach 240px by scrolling alone.
-    const missingRoom = 240 - holder.getBoundingClientRect().top
-    if (missingRoom > 0) { const space = document.createElement('div'); space.style.height = `${missingRoom}px`; scroller.prepend(space) }
-    // A page no taller than its viewport cannot scroll; give the wheel room below.
-    const tail = document.createElement('div'); tail.style.height = `${innerHeight}px`; scroller.append(tail)
-    scroller.scrollTop += holder.getBoundingClientRect().top - 240
-    const r = holder.getBoundingClientRect(), viewport = scroller.getBoundingClientRect()
-    if (Math.abs(r.top - 240) > 1) throw new Error('Both markers need room for the full scroll')
-    const marker = document.createElement('div'); marker.dataset.scrollMarker = 'native'
-    marker.style.cssText = `position:absolute;left:${r.left - viewport.left - 12}px;top:${scroller.scrollTop + r.top - viewport.top + 12}px;width:6px;height:6px;background:rgb(255,0,255);z-index:100;pointer-events:none`
-    scroller.append(marker)
-    const ink = document.createElement('div'); ink.dataset.scrollMarker = 'captured'
-    ink.style.cssText = 'position:absolute;left:12px;top:12px;width:6px;height:6px;background:rgb(0,0,255);pointer-events:none'
-    document.querySelector('.postcard-hero-holder [data-api-live] .postcard-card').append(ink)
-  })
-  await page.click('.postcard-hero-row button')
-  await page.waitForFunction(() => document.querySelector('.postcard-hero-row .postcard-status').dataset.gl === 'true')
+  await page.goto(url, { waitUntil: 'load' })
   if (!await page.evaluate(() => 'drawElementImage' in document.createElement('canvas').getContext('2d'))) throw new Error('HTML capture is required')
-  // This checks the card's compositor anchoring, independently of illumination.
-  // Hide the lighting overlays so their tint/halo cannot change marker colors.
-  await page.evaluate(() => document.querySelectorAll('.light-host,.light-scene,.light-handle').forEach((element) => { element.style.visibility = 'hidden' }))
+  await page.evaluate(() => document.fonts.ready)
+  // The hold on the page copy starts once the scene has drawn the card.
+  await page.waitForSelector('.place [data-munari-held]')
 }
 
 /**
@@ -121,13 +92,13 @@ async function scrollOnce(recorder, browser, url) {
     await prepare(page, url, errors)
     const recording = await recordPageFrames(opened, {
       framesAfter: FRAMES_AFTER,
-      dropMiddlePageFrame: process.env.POSTCARD_SCROLL_FAULT === 'drop-frame',
+      dropMiddlePageFrame: process.env.SCROLL_ANCHOR_FAULT === 'drop-frame',
       pageErrors: errors,
       async drive() {
-        const startTop = await page.evaluate(() => document.querySelector('.light-page').scrollTop)
+        const startTop = await page.evaluate(() => document.querySelector('.scroller').scrollTop)
         await page.mouse.move(350, 600)
         for (let i = 0; i < WHEEL_STEPS; i++) { await page.mouse.wheel({ deltaY: WHEEL_DELTA_Y }); await sleep(WHEEL_GAP_MS) }
-        return page.evaluate((start) => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve(document.querySelector('.light-page').scrollTop - start)))), startTop)
+        return page.evaluate((start) => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve(document.querySelector('.scroller').scrollTop - start)))), startTop)
       },
       scorerFor: () => ({ context: { clearY: CLOCK_CLEAR_Y }, createScorer: createMarkerScorer }),
     })
@@ -137,16 +108,14 @@ async function scrollOnce(recorder, browser, url) {
   }
 }
 
-// Always its own lab: the served patch that holds the card flat is part of the measurement.
-if (process.env.API_LAB_URL) throw new Error('postcard-scroll serves its own patched lab: unset API_LAB_URL')
-const server = await createServer({ root: path.resolve(import.meta.dirname, '../../apps/lab'), plugins: [sourcePatchPlugin('postcard-still', postcardStillPatches)], logLevel: 'warn', server: { host: '127.0.0.1', port: 0 } })
+const server = await createServer({ configFile: false, root: import.meta.dirname, logLevel: 'warn', server: { host: '127.0.0.1', port: 0, fs: { allow: [path.resolve(import.meta.dirname, '../..')] } } })
 await server.listen()
-const url = `http://127.0.0.1:${server.httpServer.address().port}`
+const url = `http://127.0.0.1:${server.httpServer.address().port}/${process.env.SCROLL_ANCHOR_CANVAS === 'fixed' ? '?canvas=fixed' : ''}`
 const recorder = platformRecorder()
 const browser = await recorder.launch([...WEBGPU_CHROME_ARGS, '--enable-features=CanvasDrawElement'])
 try {
   await mkdir(output, { recursive: true })
-  const { value: { recording, scrolled, errors }, refusals } = await recordWithRetries('postcard-scroll', () => scrollOnce(recorder, browser, url))
+  const { value: { recording, scrolled, errors }, refusals } = await recordWithRetries('scroll-anchor', () => scrollOnce(recorder, browser, url))
   const [base, ...measured] = recording.rows
   if (base.value === null) throw new Error('Both markers must be visible before scrolling')
   if (measured.some((row) => row.value === null)) throw new Error('A recorded scroll frame lost a marker that should remain visible')

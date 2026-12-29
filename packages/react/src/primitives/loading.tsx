@@ -10,7 +10,7 @@
 // in frame time or in visible real time, the boundary sends one notice and
 // keeps waiting (decisions.md #82). A late boundary holds its
 // notice until each nested boundary still loading with a `late` of its own has
-// sent one, and sends it in a later frame. Each timed its deadline from its own mount: Postcard's
+// sent one, and sends it in a later frame. Each timed its deadline from its own mount: a lit page's
 // 4 s native fallback sits inside the lab's 4 s reveal, which mounts first and
 // waits for the scene's code. In 2 of 3 runs on m2 (2026-12-10,
 // probe:light-opening) the reveal came 300 ms before the fallback, and the
@@ -23,7 +23,7 @@
 //
 // Frame time adds page frame deltas clamped to 1/30 s, so a hidden tab or a
 // stalled frame adds little. That clamp also stretches a stated deadline on a
-// slow device: at 2 frames per second the postcard lamp's 4 s fallback came
+// slow device: at 2 frames per second a lit page's 4 s fallback came
 // after 70-94 s on the hosted CI runner (2026-12-05). Visible real time adds the
 // unclamped gap between frames, except a gap that contained a hidden interval,
 // so `late` also fires at its stated time and a tab that was hidden never
@@ -35,14 +35,14 @@
 // done, a held wait unmounted.
 //
 // A wait with `holdLate` holds the notice like a nested boundary that owes
-// one. The lab's reveal mounts with the stage's code and Postcard with its
+// one. The lab's reveal mounts with the stage's code and a page with its
 // own code. A Suspense fallback holding nothing let the reveal's 4 s deadline
 // pass while the scene's code was still loading, so the reveal fired before
-// Postcard mounted and started its own 4 s. On m2 (2026-12-12,
-// probe:light-opening, Postcard's code delayed 5 s and its shadow worker
+// the page mounted and started its own 4 s. On m2 (2026-12-12,
+// probe:light-opening, the page's code delayed 5 s and its shadow worker
 // stalled) the reveal marked the page ready at 4.6 s, 0.7 s before that code
 // arrived. With `holdLate` on the fallback the mark came 4.1 s after the code
-// arrived, once Postcard's native fallback had built.
+// arrived, once the page's native fallback had built.
 //
 // Ownership: this module owns membership, the check and the callbacks. Each
 // entry derives its status on read from state its owner keeps: a Surface's

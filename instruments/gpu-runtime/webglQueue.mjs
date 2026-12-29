@@ -13,7 +13,7 @@
 // which is how long the main thread or Chrome's frame scheduling held the page.
 //
 //   GL=swiftshader|default   SwiftShader through ANGLE, or the machine's GL
-//   SCENES=optics,crystal    lab scenes, each with softwareRendering="allow"
+//   SCENES=optics,knobs      lab scenes, each with softwareRendering="allow"
 //   SECONDS=6                recording time per scene
 //   COST=1                   instead of fencing, time the fence calls the page makes
 //                            itself (fenceSync, flush, getSyncParameter, deleteSync),
@@ -27,7 +27,7 @@ import { launchChrome, requireChrome } from '../findChrome.mjs'
 
 const ROOT = path.resolve(import.meta.dirname, '../..')
 const GL = process.env.GL ?? 'swiftshader'
-const SCENES = (process.env.SCENES ?? 'optics,crystal').split(',')
+const SCENES = (process.env.SCENES ?? 'optics,knobs').split(',')
 const SECONDS = Number(process.env.SECONDS ?? 6)
 const COST = process.env.COST === '1'
 

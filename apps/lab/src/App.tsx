@@ -17,10 +17,10 @@ const ThreeRoomStage = lazy(() => import('./ThreeRoomStage').then(m => ({ defaul
 const ThreePageLoading = lazy(() => import('./components/ThreePageLoading').then(m => ({ default: m.ThreePageLoading })))
 
 // The promoted scene roster is decisions.md #75. URL-only studies stay beside
-// it without claiming promotion: the candidates bench, refraction, gallery,
-// crystal, and the controls / plume / marble-hand trio. Everything they render
-// reaches the library through its published entries — this app is the proof
-// that the public surface is sufficient.
+// it without claiming promotion, such as the candidates bench, refraction,
+// gallery and controls. Everything they render reaches the library through its
+// published entries — this app is the proof that the public surface is
+// sufficient.
 
 const LAB_SCENES = [
   'workspace',
@@ -33,9 +33,7 @@ const LAB_SCENES = [
   'candidates',
   'refraction',
   'gallery',
-  'crystal',
   'controls',
-  'gravity',
   'light',
   'cutaway-prototype',
   'rain',
@@ -86,7 +84,6 @@ const PAGE_SCENES = {
   optics: lazyPage(() => import('./scenes/optics/Optics'), 'OpticsApp'),
   refraction: lazyPage(() => import('./scenes/refraction/Refraction'), 'RefractionApp'),
   gallery: lazyPage(() => import('./scenes/gallery/Gallery'), 'GalleryApp'),
-  crystal: lazyPage(() => import('./scenes/crystal/Crystal'), 'CrystalApp'),
   controls: lazyPage(() => import('./scenes/controls/Controls'), 'ControlsApp'),
   wordmark: lazyPage(() => import('./scenes/wordmark/Wordmark'), 'WordmarkApp'),
   style: lazyPage(() => import('./scenes/style/Style'), 'StyleApp'),
@@ -98,7 +95,6 @@ const PAGE_SCENES = {
   materials: lazyPage(() => import('./scenes/materials/Materials'), 'MaterialsApp'),
   'frontier-prototype': lazyPage(() => import('./scenes/frontier-prototype/FrontierPrototype'), 'FrontierPrototypeApp'),
   candidates: lazyPage(() => import('./scenes/candidates/Candidates'), 'CandidatesApp'),
-  gravity: lazyPage(() => import('./scenes/gravity/Gravity'), 'GravityApp'),
   light: lazyPage(() => import('./scenes/light/Light'), 'LightApp'),
   'cutaway-prototype': lazyPage(() => import('./scenes/cutaway-prototype/CutawayPrototype'), 'CutawayPrototypeApp'),
   rain: lazyPage(() => import('./scenes/rain/Rain'), 'RainApp'),
@@ -140,7 +136,7 @@ const SITE_TITLES = {
   materials: 'Materials · Munari',
   'frontier-prototype': 'Frontier prototypes · Munari',
 } as const
-const OMITS_NOTICE = new Set<SceneId>(['home', 'why', 'architecture', 'material-finishes', 'finish-demo', 'materials', 'frontier-prototype', 'postcard', 'gpu-studio', 'stress'])
+const OMITS_NOTICE = new Set<SceneId>(['home', 'why', 'architecture', 'material-finishes', 'finish-demo', 'materials', 'frontier-prototype', 'gpu-studio', 'stress'])
 const EXPLAINS_MISSING_CAPTURE = new Set<SceneId>(['marble-hand', 'plume'])
 
 function isSitePage(scene: SceneId): scene is keyof typeof SITE_TITLES {
@@ -287,9 +283,9 @@ export default function App() {
   // handling and the ARIA are the browser's, and this is the one piece of
   // lab furniture that shows up on a page whose whole subject is that the
   // browser's own machinery still works.
-  // The overview and the other site pages hold no demo, and Postcard explains
-  // its native page in its own UI. Marble Hand and Plume explain missing
-  // capture in their own UI, but not a renderer the browser refuses.
+  // The overview and the other site pages hold no demo. Marble Hand and Plume
+  // explain missing capture in their own UI, but not a renderer the browser
+  // refuses.
   const showsNotice = showChrome && !omitsTrialNotice(scene)
   const showsCaptureNotice = showsNotice && unsupported && !EXPLAINS_MISSING_CAPTURE.has(scene)
   const showsRefusalNotice = showsNotice && !unsupported && browserRefusal !== null

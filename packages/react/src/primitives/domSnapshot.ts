@@ -35,7 +35,7 @@ export { elementCaptureRefusal } from './copyContentKind'
 /**
  * Strip what lets a copy name a live element. A copy has no ids of its own, so
  * a `for` or `form` it keeps can only point at the live page: a copy's label
- * labelled the live input again, and Postcard's input was announced as
+ * labelled the live input again, and a card's input was announced as
  * "To To To" while its two page copies stood beside it (Chrome accessibility
  * tree, 2026-12-16). A `form` attribute would add the copy's control to the
  * live form. `for` and `form` are emptied rather than removed: an empty value

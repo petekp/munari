@@ -28,7 +28,7 @@ export const fixturePatches = [
   },
 ]
 
-// Measures the complete lighting redraw; postcard-paper applies the same patch.
+// Measures the complete lighting redraw.
 export const lightingDrawPatches = [{
   probe: 'light',
   file: LAMP,
@@ -36,10 +36,6 @@ export const lightingDrawPatches = [{
     {
       marker: '      renderer = new WebGPURenderer({ canvas, antialias: true, alpha: false, depth: true })',
       replacement: '      renderer = new WebGPURenderer({ canvas, antialias: true, alpha: false, depth: true, trackTimestamp: true })\n      window.__lightRenderer = renderer',
-    },
-    {
-      marker: '      const drew = display.draw(wait, pass.scene, pass.camera, pass.paper, flyer.read())',
-      replacement: '      window.__readPaper = flyer.read\n      const drew = display.draw(wait, pass.scene, pass.camera, pass.paper, flyer.read())',
     },
   ],
 }, {

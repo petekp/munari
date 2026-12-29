@@ -25,7 +25,7 @@ import { WEBGPU_CHROME_ARGS } from '../webgpuChrome.mjs'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 const labRoot = path.resolve(here, '..', '..', 'apps', 'lab')
-const SCENES = (process.env.RECT_READ_SCENES ?? 'knobs,genie,gallery,candidates,plume,crystal,marble-hand').split(',')
+const SCENES = (process.env.RECT_READ_SCENES ?? 'knobs,genie,gallery,candidates,plume,marble-hand').split(',')
 const SETTLE_MS = 4000
 const SAMPLE_MS = 5000
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))

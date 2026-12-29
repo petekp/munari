@@ -62,7 +62,7 @@ Fault: `motion-frame`.
 
 ## #104 — Two levels on rotated or scaled content a case names
 
-Content that a case names in `transformed` may change by up to two levels per channel while it or an ancestor rotates or scales. Chrome rasterizes the transformed content once for the page and again for the capture, and nothing independent says which is right. The logo names its letters, and the postcard its stamp. The boxes are bounding rectangles, so a one- or two-level change anywhere inside them passes.
+Content that a case names in `transformed` may change by up to two levels per channel while it or an ancestor rotates or scales. Chrome rasterizes the transformed content once for the page and again for the capture, and nothing independent says which is right. The logo names its letters. The boxes are bounding rectangles, so a one- or two-level change anywhere inside them passes.
 
 The logo's two lifts at device scale 2 still fail on some runs, at 3 or 4 levels on up to 16 px (2026-12-08).
 

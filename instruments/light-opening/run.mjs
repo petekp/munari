@@ -1,16 +1,13 @@
-// Lit page readiness — once a framed Light or Postcard page marks itself ready,
-// its layout and resting shadows must not change. An early-ready control marks
-// the document ready at first content; both checks must catch that failure.
-// On Postcard the control also delays the actual shadow worker. Light has no
-// worker, so its control delays the fonts its lighting waits for. A page
-// loaded in a background tab past the native deadline must still light once
-// shown, because the deadline counts only visible time. The stalled-worker
-// case also delays Postcard's code, so the lab's reveal deadline passes
-// before Postcard's own: the reveal must still wait for the native fallback.
-// The late-scene-code case delays Postcard's code past the reveal's own 4 s
-// deadline: the scene-code fallback's `holdLate` must hold the reveal for
-// Postcard's. The slow-network case is a first visit at 100 KB/s with 300 ms
-// latency. In every case the scene's code must download beside its reveal's.
+// Lit page readiness — once the framed Light page marks itself ready, its
+// layout and resting shadows must not change. An early-ready control marks
+// the document ready at first content and delays the fonts the lighting waits
+// for; the check must catch that failure. A page loaded in a background tab
+// past the native deadline must still light once shown, because the deadline
+// counts only visible time. The late-scene-code case delays Light's code past
+// the reveal's own 4 s deadline, and its fonts after that: the scene-code
+// fallback's `holdLate` must hold the reveal until both have arrived. The
+// slow-network case is a first visit at 100 KB/s with 300 ms latency. In every
+// case the scene's code must download beside its reveal's.
 import assert from 'node:assert/strict'
 import {mkdir, readFile, writeFile} from 'node:fs/promises'
 import path from 'node:path'
@@ -24,33 +21,25 @@ import {assertControls, codeFiles, routeRequest, throttleNetwork} from './reques
 
 const root = path.resolve(import.meta.dirname, '../../apps/lab')
 const output = process.env.STARTUP_OUTPUT ?? path.join(tmpdir(), 'munari-light-opening')
-// Decision #57: the native fallback deadline in lightOpening.ts, plus two
-// animation frames and the sampler's own frame.
-const NATIVE_DEADLINE_MS = 4000, NATIVE_SLACK_MS = 250
+// Decision #57: the native fallback deadline in lightOpening.ts.
+const NATIVE_DEADLINE_MS = 4000
 // Each page frame stamps its number into the top-left corner: a white and a
 // black guard cell, then the bits, in 4 CSS-pixel cells. A recorded frame is
 // matched to the page frame that drew it by this number. Its compositor
-// timestamp can fall after a later frame's ready mark (2026-10-26:
-// postcard-mobile counted a frame drawn before ready as after it, 2 runs in 4).
+// timestamp can fall after a later frame's ready mark (2026-10-26: a phone
+// case counted a frame drawn before ready as after it, 2 runs in 4).
 const STAMP_BITS = 12, STAMP_CELL = 4
-const scenes = {
-  light: {entry: 'src/scenes/light/Light.tsx', boxes: ['heading']},
-  postcard: {entry: 'src/scenes/postcard/Postcard.tsx', boxes: ['card']},
-}
+const SCENE_ENTRY = 'src/scenes/light/Light.tsx'
 const cases = [
-  {name: 'light-desktop', scene: 'light'},
-  {name: 'light-mobile-slow-fonts', scene: 'light', width: 390, height: 844, fontDelay: 700},
-  {name: 'light-native-capture-fallback', scene: 'light', capture: false},
-  {name: 'light-no-gpu-font-failure', scene: 'light', capture: false, gpu: false, brokenFonts: true},
-  {name: 'light-early-ready-control', scene: 'light', early: true, fontDelay: 1000},
-  {name: 'light-animated-entrance', scene: 'light', reduced: false},
-  {name: 'light-background-tab', scene: 'light', hiddenMs: NATIVE_DEADLINE_MS + 2000},
-  {name: 'postcard-desktop', scene: 'postcard'},
-  {name: 'postcard-mobile', scene: 'postcard', width: 390, height: 844},
-  {name: 'postcard-stalled-shadow-worker', scene: 'postcard', stalledWorker: true, sceneDelay: 600},
-  {name: 'postcard-late-scene-code', scene: 'postcard', stalledWorker: true, sceneDelay: NATIVE_DEADLINE_MS + 1000},
-  {name: 'postcard-early-ready-control', scene: 'postcard', early: true},
-  {name: 'postcard-slow-network', scene: 'postcard', throttle: {kbps: 100, latencyMs: 300}},
+  {name: 'light-desktop'},
+  {name: 'light-mobile-slow-fonts', width: 390, height: 844, fontDelay: 700},
+  {name: 'light-native-capture-fallback', capture: false},
+  {name: 'light-no-gpu-font-failure', capture: false, gpu: false, brokenFonts: true},
+  {name: 'light-early-ready-control', early: true, fontDelay: 1000},
+  {name: 'light-animated-entrance', reduced: false},
+  {name: 'light-background-tab', hiddenMs: NATIVE_DEADLINE_MS + 2000},
+  {name: 'light-late-scene-code', sceneDelay: NATIVE_DEADLINE_MS + 1000, fontDelay: 1500},
+  {name: 'light-slow-network', throttle: {kbps: 100, latencyMs: 300}},
 ]
 const selected = process.env.STARTUP_CASES?.split(',').map(name=>name.trim())
 if(selected)assert.ok(selected.length>0&&selected.every(name=>cases.some(scenario=>scenario.name===name)),'STARTUP_CASES must name existing cases')
@@ -61,11 +50,11 @@ const server = await preview({root, logLevel: 'warn', preview: {host: '127.0.0.1
 const url = `http://127.0.0.1:${server.httpServer.address().port}`
 const manifest=JSON.parse(await readFile(path.join(root,'dist/.vite/manifest.json'),'utf8'))
 const sceneChunks=Object.entries(manifest).filter(([source,chunk])=>chunk.isDynamicEntry&&source.startsWith('src/scenes/')).map(([source,chunk])=>({source,file:'/'+chunk.file}))
-assert.ok(Object.values(scenes).every(scene=>sceneChunks.some(chunk=>chunk.source===scene.entry)),'The probe must discover the scene entries before checking their requests')
+assert.ok(sceneChunks.some(chunk=>chunk.source===SCENE_ENTRY),'The probe must discover the scene entry before checking its requests')
 const results = []
 let browser
 
-function assertOpening(result, {scene, early, reduced, capture, gpu, stalledWorker, fontDelay, brokenFonts, hiddenMs, sceneDelay, throttle}) {
+function assertOpening(result, {early, reduced, capture, gpu, fontDelay, brokenFonts, hiddenMs, sceneDelay, throttle}) {
   const {content, states, pixels, maximumShadowChange, scripts, errors, controls} = result
   const announced = states.filter(state => state.content && state.announced)
   const complete = states.findLast(state => state.content)
@@ -75,24 +64,21 @@ function assertOpening(result, {scene, early, reduced, capture, gpu, stalledWork
   const readyMark = states.find(state => state.announced)
   if (!early) assert.ok(readyMark.content, 'The ready mark must not come before the page has content')
   if (reduced) assert.equal(maximumShadowChange > .01, early, 'Only the control may change its resting shadows after the ready mark')
-  if (!early) for (const state of announced) for (const name of scenes[scene].boxes) for (const key of ['x', 'y', 'width', 'height']) {
-    assert.ok(Math.abs(state[name][key] - complete[name][key]) <= 1, `${name}.${key} moved after the ready mark`)
+  if (!early) for (const state of announced) for (const key of ['x', 'y', 'width', 'height']) {
+    assert.ok(Math.abs(state.heading[key] - complete.heading[key]) <= 1, `heading.${key} moved after the ready mark`)
   }
   assert.equal(content.capture, capture)
-  assert.equal(content.lit, gpu && !stalledWorker)
+  assert.equal(content.lit, gpu)
   assert.equal(content.overflow, false)
-  const others = sceneChunks.filter(chunk => chunk.source !== scenes[scene].entry)
-  assert.ok(!scripts.some(script => others.some(chunk=>script===chunk.file)), `${scene} must not fetch other demos`)
-  assertControls(controls, states, readyMark, {scene, early, stalledWorker, fontDelay, brokenFonts, hiddenMs, sceneDelay, throttle}, {deadlineMs: NATIVE_DEADLINE_MS, slackMs: NATIVE_SLACK_MS})
-  if (!gpu || stalledWorker) {
-    if (scene === 'light') assert.notEqual(content.colour, 'rgba(0, 0, 0, 0)', 'Native headline ink must be visible')
-    else assert.notEqual(content.buttonShadow, 'none', 'The native depth shadow must replace the lighting')
-  }
+  const others = sceneChunks.filter(chunk => chunk.source !== SCENE_ENTRY)
+  assert.ok(!scripts.some(script => others.some(chunk=>script===chunk.file)), 'Light must not fetch other demos')
+  assertControls(controls, readyMark, {early, fontDelay, brokenFonts, hiddenMs, sceneDelay, throttle}, NATIVE_DEADLINE_MS)
+  if (!gpu) assert.notEqual(content.colour, 'rgba(0, 0, 0, 0)', 'Native headline ink must be visible')
   assert.deepEqual(errors, [])
 }
 
-function startupSceneUrl(baseUrl, scene, capture) {
-  return `${baseUrl}/?scene=${scene}&framed${capture ? '' : '&capture=none'}`
+function startupUrl(baseUrl, capture) {
+  return `${baseUrl}/?scene=light&framed${capture ? '' : '&capture=none'}`
 }
 
 function launchStartupBrowser({capture, gpu}) {
@@ -106,13 +92,13 @@ function launchStartupBrowser({capture, gpu}) {
   })
 }
 
-async function measure({name, scene, width = 1440, height = 1000, capture = true, gpu = true, early = false, fontDelay = 0, brokenFonts = false, stalledWorker = false, reduced = true, hiddenMs = 0, sceneDelay, throttle}) {
+async function measure({name, width = 1440, height = 1000, capture = true, gpu = true, early = false, fontDelay = 0, brokenFonts = false, reduced = true, hiddenMs = 0, sceneDelay, throttle}) {
   const directory = path.join(output, name)
   await mkdir(directory, {recursive: true})
   browser = await launchStartupBrowser({capture, gpu})
   const page = await browser.newPage(), errors = [], requests = [], frames = []
-  const controls={entryDelayed:0,sceneDelayed:0,sceneRequestedMs:NaN,sceneArrivedMs:NaN,workerDelayed:0,workerStalled:0,fontsDelayed:0,fontsFailed:0,hiddenThroughDeadline:false}
-  const sceneEntry=sceneChunks.find(chunk=>chunk.source===scenes[scene].entry).file
+  const controls={entryDelayed:0,sceneDelayed:0,sceneRequestedMs:NaN,sceneArrivedMs:NaN,fontsArrivedMs:NaN,fontsDelayed:0,fontsFailed:0,hiddenThroughDeadline:false}
+  const sceneEntry=sceneChunks.find(chunk=>chunk.source===SCENE_ENTRY).file
   await setChromeViewport(page, {width, height})
   await page.emulateMediaFeatures([{name: 'prefers-reduced-motion', value: reduced ? 'reduce' : 'no-preference'}])
   await page.setCacheEnabled(false)
@@ -120,7 +106,7 @@ async function measure({name, scene, width = 1440, height = 1000, capture = true
   page.on('pageerror', error => errors.push(String(error)))
   // Hiding navigator.gpu is a browser without WebGPU; Three then tries the disabled WebGL 2.
   if (!gpu) await page.evaluateOnNewDocument(() => Object.defineProperty(Navigator.prototype, 'gpu', {get: () => undefined}))
-  page.on('request', request => routeRequest(request, requests, controls, {origin: url, early, fontDelay, brokenFonts, stalledWorker, sceneDelay, sceneEntry}))
+  page.on('request', request => routeRequest(request, requests, controls, {origin: url, fontDelay, brokenFonts, sceneDelay, sceneEntry}))
   await page.evaluateOnNewDocument(({early, bits, cell}) => {
     window.__startup = []
     window.__frame = 0
@@ -145,7 +131,7 @@ async function measure({name, scene, width = 1440, height = 1000, capture = true
     function sample() {
       stampFrame()
       const page = document.querySelector('.light-page')
-      const content = document.querySelector('#root h1, #root .postcard-hero-holder')
+      const content = document.querySelector('#root h1')
       if (early && content && !forced) {
         forced = true
         window.__forcedReady = page?.dataset.pageReady !== 'true'
@@ -158,7 +144,7 @@ async function measure({name, scene, width = 1440, height = 1000, capture = true
         ready: page?.dataset.pageReady === 'true',
         lit: page?.dataset.lit === 'true',
         headline: !!document.querySelector('[data-headline-ready]'),
-        fonts: document.fonts.status, heading: rect('h1'), card: rect('.postcard-hero-holder'),
+        fonts: document.fonts.status, heading: rect('h1'),
       }
       const value = JSON.stringify(state)
       if (value !== previous) { window.__startup.push({time: performance.now(), frame: window.__frame, ...state}); previous = value }
@@ -176,7 +162,7 @@ async function measure({name, scene, width = 1440, height = 1000, capture = true
   // A second tab in front hides the page while it loads.
   const cover = hiddenMs ? await browser.newPage() : null
   await cover?.bringToFront()
-  await page.goto(startupSceneUrl(url, scene, capture), {waitUntil: 'load'})
+  await page.goto(startupUrl(url, capture), {waitUntil: 'load'})
   if (cover) {
     const hiddenAtLoad = await page.evaluate(() => document.visibilityState === 'hidden')
     await delay(hiddenMs)
@@ -184,7 +170,7 @@ async function measure({name, scene, width = 1440, height = 1000, capture = true
     await page.bringToFront()
   }
   await page.waitForFunction(() => document.querySelector('.light-page')?.dataset.pageReady === 'true')
-  // Observe after completion: a late worker result must not change visible shadows.
+  // Observe after completion: a late draw must not change visible shadows.
   await delay(1200)
   await client.send('Page.stopScreencast')
   await page.screenshot({path: path.join(directory, 'ready.png')})
@@ -193,21 +179,16 @@ async function measure({name, scene, width = 1440, height = 1000, capture = true
       window.__stopStartup = true
       const resource = file => performance.getEntriesByType('resource').find(entry => new URL(entry.name).pathname === file)
       const arrived = list => Math.max(...list.map(file => resource(file)?.responseEnd ?? NaN))
-      return {sceneRequestedMs: resource(sceneEntry)?.startTime ?? NaN, sceneArrivedMs: arrived(files), revealArrivedMs: arrived(reveal), origin: performance.timeOrigin, paint: performance.getEntriesByName('first-paint')[0].startTime, states: window.__startup, lastFrame: window.__frame, forcedReady: window.__forcedReady === true, width: innerWidth}
-    }, [sceneEntry, ...codeFiles(manifest, scenes[scene].entry)]),
-    page.evaluate(() => {
-      const button = document.querySelector('.postcard-hero-row button')
-      return {
-        capture: 'drawElementImage' in CanvasRenderingContext2D.prototype,
-        colour: getComputedStyle(document.querySelector('#root .light-headline-shaders') ?? document.body).color,
-        overflow: document.querySelector('.light-page').scrollWidth > document.querySelector('.light-page').clientWidth,
-        button: button?.getBoundingClientRect().toJSON(),
-        buttonShadow: button ? getComputedStyle(button).boxShadow : null,
-        lit: document.querySelector('.light-page').dataset.lit === 'true',
-      }
-    }),
+      return {sceneRequestedMs: resource(sceneEntry)?.startTime ?? NaN, sceneArrivedMs: arrived(files), revealArrivedMs: arrived(reveal), fontsArrivedMs: Math.max(...performance.getEntriesByType('resource').filter(entry => new URL(entry.name).pathname.endsWith('.woff2')).map(entry => entry.responseEnd)), origin: performance.timeOrigin, paint: performance.getEntriesByName('first-paint')[0].startTime, states: window.__startup, lastFrame: window.__frame, forcedReady: window.__forcedReady === true, width: innerWidth}
+    }, [sceneEntry, ...codeFiles(manifest, SCENE_ENTRY)]),
+    page.evaluate(() => ({
+      capture: 'drawElementImage' in CanvasRenderingContext2D.prototype,
+      colour: getComputedStyle(document.querySelector('#root .light-headline-shaders') ?? document.body).color,
+      overflow: document.querySelector('.light-page').scrollWidth > document.querySelector('.light-page').clientWidth,
+      lit: document.querySelector('.light-page').dataset.lit === 'true',
+    })),
   ])
-  Object.assign(controls, {sceneRequestedMs: timing.sceneRequestedMs, sceneArrivedMs: timing.sceneArrivedMs, revealArrivedMs: timing.revealArrivedMs})
+  Object.assign(controls, {sceneRequestedMs: timing.sceneRequestedMs, sceneArrivedMs: timing.sceneArrivedMs, revealArrivedMs: timing.revealArrivedMs, fontsArrivedMs: timing.fontsArrivedMs})
   const scripts = [...new Set(requests.filter(request => request.startsWith('/assets/') && request.endsWith('.js')))]
   const scriptBytes = (await Promise.all(scripts.map(script => readFile(path.join(root, 'dist', script))))).reduce((sum, file) => sum + file.length, 0)
   const visible = frames.filter(frame => frame.time >= timing.origin + timing.paint)
@@ -254,27 +235,21 @@ async function measure({name, scene, width = 1440, height = 1000, capture = true
       metrics.push({frame: stamp, time: frame.time - timing.origin, error: difference / count / 255})
     }
     return {pixels: metrics, stamps}
-  }, {frames: visible, timing, region: shadowRegion(scene, timing.states.findLast(state => state.content), content, width < 800), bits: STAMP_BITS, cell: STAMP_CELL})
+  }, {frames: visible, timing, region: shadowRegion(timing.states.findLast(state => state.content).heading), bits: STAMP_BITS, cell: STAMP_CELL})
   const firstStamped = stamps.findIndex(stamp => stamp !== null)
   assert.ok(firstStamped >= 0 && stamps.slice(firstStamped).every(stamp => stamp !== null && stamp <= timing.lastFrame), 'Every recorded frame after the stamp appears must carry a sampled page frame number')
   const maximumShadowChange = Math.max(...pixels.map(frame => frame.error))
-  const result = {name, scene, content, scripts, scriptBytes, states: timing.states, pixels, maximumShadowChange, controls:{...controls,forcedReady:timing.forcedReady}, imageViewport: visible.at(-1)?.width, errors}
+  const result = {name, content, scripts, scriptBytes, states: timing.states, pixels, maximumShadowChange, controls:{...controls,forcedReady:timing.forcedReady}, imageViewport: visible.at(-1)?.width, errors}
   await writeFile(path.join(directory, 'results.json'), JSON.stringify(result, null, 2))
-  assertOpening(result, {scene, early, reduced, capture, gpu, stalledWorker, fontDelay, brokenFonts, hiddenMs, sceneDelay, throttle})
+  assertOpening(result, {early, reduced, capture, gpu, fontDelay, brokenFonts, hiddenMs, sceneDelay, throttle})
   console.log(JSON.stringify({name, readyMs: timing.states.find(state => state.announced).time, maximumShadowChange, frames: pixels.length, scriptBytes}))
   results.push(result)
   await client.detach(); await browser.close(); browser = null
 }
 
-// Light: the headline and the shadows it casts around itself. Postcard: the
-// action button's cast shadow on desktop, the card's own shadow on a phone.
-function shadowRegion(scene, state, content, mobile) {
-  if (scene === 'light') {
-    const box = state.heading
-    return {left: box.left - 24, right: box.right + 24, top: box.top - 24, bottom: box.bottom + 48}
-  }
-  const box = mobile ? state.card : content.button, margin = mobile ? 10 : 80
-  return {left: box.left - margin, right: box.right + margin, top: box.bottom + (mobile ? 3 : 8), bottom: box.bottom + (mobile ? 17 : 88)}
+// The headline and the shadows it casts around itself.
+function shadowRegion(box) {
+  return {left: box.left - 24, right: box.right + 24, top: box.top - 24, bottom: box.bottom + 48}
 }
 
 try {

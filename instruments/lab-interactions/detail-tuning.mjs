@@ -1,4 +1,4 @@
-// Live tuning regressions — mounted fields, debug controls and held keys.
+// Live tuning regressions — mounted fields and debug controls.
 // The gallery is the one scene that still mounts the GPU ink field. Its page clock
 // re-captures every 100 ms and the field follows each capture, so the probe stops
 // that interval: a sample then changes only when a knob changes it.
@@ -47,7 +47,7 @@ try {
   server=await createServer({root:path.join(root,'apps/lab'),configFile:path.join(root,'apps/lab/vite.config.ts'),plugins:[observer],cacheDir:path.join(output,'.vite'),server:{host:'127.0.0.1',port:0},logLevel:'warn'})
   await server.listen()
   browser=await launchChrome({executablePath:requireChrome(),headless:process.env.HEADED!=='1',defaultViewport:null,args:CAPTURE_CHROME_ARGS})
-  for(const scene of ['gallery','glass','crystal']) {
+  for(const scene of ['gallery','glass']) {
     const page=await browser.newPage(),errors=[]
     collectPageErrors(page, errors)
     collectRequestErrors(page, errors)
@@ -69,14 +69,6 @@ try {
         await page.evaluate(()=>window.__glass.setBlobs(NaN));await frames(page)
         assert.equal(await page.evaluate(()=>window.__glass.blobs().length),before)
         result={before,set,restored:before}
-      } else if(scene==='crystal') {
-        await page.waitForSelector('.crystal-page')
-        const parked=()=>page.$eval('.crystal-page',el=>el.getAttribute('data-parked'))
-        const states=[await parked()]
-        for(let i=0;i<3;i++){await page.keyboard.down('p');await frames(page);states.push(await parked())}
-        await page.keyboard.up('p');await page.keyboard.press('p');await frames(page);states.push(await parked())
-        assert.deepEqual(states,[null,'true','true','true',null])
-        result={states}
       } else {
         await page.waitForSelector('input[aria-label="transition progress"]')
         await setRange(page,'input[aria-label="transition progress"]',.5)

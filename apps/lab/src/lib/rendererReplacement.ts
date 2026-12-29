@@ -3,9 +3,9 @@
 //
 // The law: a WebGPURenderer that loses its device or context never draws
 // again, on WebGPU and on the WebGL 2 fallback (decisions.md #73). Main's
-// WebGLRenderer restored itself after `webglcontextrestored`, so Home,
-// Marble hand's background and Gravity's overlay came back on their
-// own; ported, each stayed on its degraded fallback until a remount. The
+// WebGLRenderer restored itself after `webglcontextrestored`, so Home and
+// Marble hand's background came back on their own; ported, each stayed on
+// its degraded fallback until a remount. The
 // restart needs a new canvas too: a WebGL 2 canvas whose context was lost
 // hands back the same lost context.
 //
@@ -17,7 +17,7 @@
 // together, because a GPU process crash loses all of them at once.
 //
 // SurfaceCanvas applies the same repeated-loss rule to its own renderer. The
-// lab's seven standalone renderers share this hook rather than each
+// lab's standalone renderers share this hook rather than each
 // restating that rule.
 //
 // Ownership: this hook owns the generation and the repeated-loss rule. The

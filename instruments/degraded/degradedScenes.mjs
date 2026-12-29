@@ -1,4 +1,4 @@
-// Degraded-fallback checks for Genie, Knobs, Selection, Logo, and Gravity.
+// Degraded-fallback checks for Genie, Knobs, Selection, Logo, and Light.
 
 import { checkSelectionHighlight } from './selectionHighlight.mjs'
 
@@ -117,7 +117,7 @@ export async function checkDegradedScenes({ go, currentPage, centre, dragSteps, 
   }
   await settle('logo')
 
-  await checkGravity({ go, currentPage, centre, dragSteps, settle, note })
+  await checkLight({ go, currentPage, settle, note })
 }
 
 // ── knobs: a phone stands the panel under the art, a short window opens
@@ -149,29 +149,25 @@ async function checkKnobsLayout({ page, sleep, note }) {
   console.log(`knobs: fallback on a 390×844 phone ${phone.width}×${phone.height} under ${phone.art}px of art, ${phone.controls - phone.outside.length} of ${phone.controls} controls in view; 1366×700 opens ${short.width}×${short.height}`)
 }
 
-// ── gravity: a renderer that cannot start leaves a plain poem ──────────
-// Gravity draws pulled words with its own renderer. With WebGPU and WebGL 2
-// both refused, init() rejects; the page must say so rather than keep
-// offering a drag that does nothing.
-async function checkGravity({ go, currentPage, centre, dragSteps, settle, note }) {
-  await go('gravity', '.gv-word', false, true)
+// ── light: a renderer that cannot start leaves a plain headline ─────────
+// Light draws with renderers of its own, outside SurfaceCanvas. With WebGPU
+// and WebGL 2 both refused, init() rejects; the page must say so, and keep
+// neither a canvas over the headline nor a lamp that does nothing.
+async function checkLight({ go, currentPage, settle, note }) {
+  await go('light', '.light-masthead-title', false, true)
   const page = currentPage()
-  const marked = await page.waitForSelector('.gv-page[data-degraded]', { timeout: 4_000 }).then(() => true, () => false)
-  if (!marked) note('gravity: a renderer that could not start left the page unmarked')
-  const gravityState = await page.evaluate(() => ({
-    canvas: Boolean(document.querySelector('.gv-canvas')),
-    hint: document.querySelector('.gv-hint')?.checkVisibility() ?? false,
-    cursor: getComputedStyle(document.querySelector('.gv-word')).cursor,
+  const marked = await page.waitForSelector('.light-handle[data-degraded]', { timeout: 4_000 }).then(() => true, () => false)
+  if (!marked) note('light: a renderer that could not start left the page unmarked')
+  const state = await page.evaluate(() => ({
+    canvases: document.querySelectorAll('canvas').length,
+    lamp: document.querySelector('.light-handle').checkVisibility({ checkVisibilityCSS: true, checkOpacity: true }),
+    controls: document.querySelectorAll('.light-masthead-tools').length,
   }))
-  if (gravityState.canvas) note('gravity: a renderer that could not start still added its canvas')
-  if (gravityState.hint) note('gravity: the drag hint still shows without a renderer')
-  if (gravityState.cursor === 'grab') note('gravity: words still show a grab cursor without a renderer')
-  const wordAt = await centre('.gv-word')
-  if (!wordAt) note('gravity: no word found')
-  else {
-    await dragSteps(wordAt, { x: wordAt.x + 40, y: wordAt.y + 160 }, 6)
-    const hiddenWords = await page.$$eval('.gv-word', words => words.filter(word => !word.checkVisibility()).length)
-    if (hiddenWords) note(`gravity: a drag hid ${hiddenWords} word(s) with no renderer to draw them`)
-  }
-  await settle('gravity')
+  if (state.canvases) note(`light: renderers that could not start left ${state.canvases} canvas(es) on the page`)
+  if (state.lamp) note('light: the lamp still shows without a renderer')
+  if (state.controls) note('light: the lamp controls still show without a renderer')
+  await page.click('.light-headline-html', { count: 2 })
+  const selected = await page.evaluate(() => getSelection().toString())
+  if (selected !== 'html') note(`light: a double click on the headline selected '${selected}', not 'html'`)
+  await settle('light')
 }

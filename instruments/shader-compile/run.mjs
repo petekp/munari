@@ -24,9 +24,9 @@
 //
 // After the logo walk it opens every lab scene whose page builds node
 // materials, found from the lab's scene registry rather than listed here,
-// and requires that a shader built from each scene's own code compiled. The
-// Crystal scene's material failed to compile on `main` until 2026-12-01
-// because no gate opened that scene.
+// and requires that a shader built from each scene's own code compiled. A
+// scene's material failed to compile on `main` until 2026-12-01 because no
+// gate opened that scene.
 //
 // Coverage is honest rather than total: a program that no state below
 // constructs is a program this gate does not see. A scene that builds its

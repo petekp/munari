@@ -1,6 +1,6 @@
 # Decisions: lab and demos
 
-Rules for the lab app: its design tokens, the demo catalog, the overview page, and the Light and Postcard demos. Code cites each rule as `decisions.md #N`; the [index](../decisions.md) maps every number to its file. The probes named here are run by hand.
+Rules for the lab app: its design tokens, the demo catalog, the overview page, and the Light demo. Code cites each rule as `decisions.md #N`; the [index](../decisions.md) maps every number to its file. The probes named here are run by hand.
 
 <a id="23"></a>
 
@@ -10,23 +10,13 @@ A lifted Surface's DOM sits in a capture canvas outside its scene's ancestors. C
 
 <a id="50"></a>
 
-## #50 — One light shades native type, controls and the postcard
+## #50 — One light shades native type and controls
 
 The Light demo keeps the page's 2D look. Glyphs and raised controls cast shadows as thin surfaces at their own heights (`lightLaw.ts`). One visibility result stands for the one light, so overlapping casters never darken twice. Selecting text raises it and lengthens its shadow, and only the selected line's glyphs rise. Blocked light stays a subtle cool tint on the chartreuse wash.
 
 Shadow fields are signed distance fields over ±256 CSS px, rebuilt only when the layout changes. The lit area of a glyph sits 1.5 CSS px inside its ink, so no bright fringe shows. The light's idle drift, 12 by 3 CSS px, stays in the gap above the headline. A cheaper shadow field never justifies a blurrier content texture (#44).
 
 `lightShadowField.test.ts`, `probe:light` and `probe:heading-edges` check this.
-
-<a id="51"></a>
-
-## #51 — Paper geometry supplies appearance, input and shadow
-
-The postcard is one grid, changed only through `deformSurfaceGeometry` (#35), so raycasts, the picture and the shadow read the same vertices. Every deformation reaches exactly zero before the page takes over. The back is unprinted stock, does not mirror the front, and takes no input. The pose is written in `Surface`'s pre-draw callback, never through React.
-
-The canvas is multisampled and shades the paper's own triangles, so the mesh edge keeps its antialiasing. It redraws only when a value the lighting reads changes, because Chrome over Metal does not repeat a multisampled pass bit for bit (platform.md #49). Soft shadows come from a 1024 px depth map with 64 samples, and a planar shadow is the fallback.
-
-`lightPaperLaw.test.ts` and `probe:postcard-edges` check this.
 
 <a id="52"></a>
 

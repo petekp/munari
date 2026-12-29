@@ -1,4 +1,4 @@
-// Native fallback gestures in Flight, Genie, Knobs, Selection, Logo and Gravity.
+// Native fallback gestures in Flight, Genie, Knobs, Selection, Logo and Light.
 //
 // A Surface without capture capability keeps its DOM and reports the reason,
 // so nothing throws from the outside. What breaks is a gesture that arms a

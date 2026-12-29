@@ -210,5 +210,5 @@ them. After you insert the copy, call `attached()`
 to restore scroll offsets and animation poses. For a copy you refresh, call
 `installIn(parent)` instead, which updates the copy `parent` already shows.
 
-[Postcard's stamp](../apps/lab/src/scenes/postcard/PostcardStamp.tsx) is a working
-effect.
+The stress page's [capture transition](../apps/lab/src/scenes/stress/stressCaptureTransition.tsx)
+is a working effect.

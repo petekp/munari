@@ -15,14 +15,14 @@ export const faultGate = {
       env: { NO_GPU_FAULT: 'start-refusal-unreported' },
       cases: THREE_JS_DEMOS,
       fails: /^stayed on Loading: /,
-      passes: ['flags', ...GPU_DEMOS, 'postcard'],
+      passes: ['flags', ...GPU_DEMOS],
     },
     'canvas-refusal-unregistered': {
       about: faults['canvas-refusal-unregistered'].about,
       env: { NO_GPU_FAULT: 'canvas-refusal-unregistered' },
       cases: ['plume', 'marble-hand', 'knobs'],
       fails: /^named no reason: the notice is missing$/,
-      passes: ['flags', 'genie', 'logo', ...GPU_DEMOS, 'postcard'],
+      passes: ['flags', 'genie', 'logo', ...GPU_DEMOS],
     },
     'refused-canvas-covers-page': {
       about: faults['refused-canvas-covers-page'].about,
@@ -31,14 +31,14 @@ export const faultGate = {
       // leaves them showing (M2, 2026-12-20).
       cases: ['genie', 'plume', 'marble-hand', 'knobs'],
       fails: /^empty stage: /,
-      passes: ['flags', 'logo', ...GPU_DEMOS, 'postcard'],
+      passes: ['flags', 'logo', ...GPU_DEMOS],
     },
     'renderer-picker-shown': {
       about: faults['renderer-picker-shown'].about,
       env: { NO_GPU_FAULT: 'renderer-picker-shown' },
       cases: ['logo'],
       fails: /^offers a renderer that cannot start: /,
-      passes: ['flags', 'genie', 'plume', 'marble-hand', 'knobs', ...GPU_DEMOS, 'postcard'],
+      passes: ['flags', 'genie', 'plume', 'marble-hand', 'knobs', ...GPU_DEMOS],
     },
   },
 }

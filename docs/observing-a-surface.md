@@ -55,7 +55,7 @@ scene is showing. Munari still decides when the page copy hides.
 To update something from a Surface's final pose, such as its shadow, call
 `useSurfaceBeforeRender` inside `Surface.Mesh`. It runs before each render pass, which can
 be several times a frame, so do not advance physics in it.
-[Postcard](../apps/lab/src/scenes/postcard/PostcardMesh.tsx) is an example.
+The stress page's [three.js handoff](../apps/lab/src/scenes/stress/stressThreeHandoff.tsx) reads each pass this way.
 
 ## Show a live control in two places
 

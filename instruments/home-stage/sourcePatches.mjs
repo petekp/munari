@@ -19,8 +19,8 @@ export const faults = {
     widths: PHONE_WIDTHS,
   },
   'page-held': {
-    about: 'Postcard contains its overscroll, so a swipe on it never scrolls the home page',
-    fails: /^postcard at \d+ px: three swipes up on the demo did not scroll the page$/,
+    about: 'Knobs contains its overscroll, so a swipe on it never scrolls the home page',
+    fails: /^knobs at \d+ px: three swipes up on the demo did not scroll the page$/,
     widths: PHONE_WIDTHS,
   },
   'hand-keeps-swipes': {
@@ -44,6 +44,9 @@ export const faults = {
     widths: PHONE_WIDTHS,
   },
 }
+
+// Knobs' own scroller.
+const KNOBS_SCROLLER = '.knb-page {\n  position: fixed;\n  inset: 0;\n  overflow: auto;'
 
 const when = (name) => (context) => context.fault === name
 
@@ -75,8 +78,8 @@ export const sourcePatches = [
   },
   {
     probe: 'home-stage',
-    file: 'apps/lab/src/scenes/postcard/Postcard.tsx',
-    edits: [{ marker: 'absolute inset-0 overflow-y-auto"', replacement: 'absolute inset-0 overflow-y-auto" style={{ overscrollBehavior: \'contain\' }}', when: when('page-held') }],
+    file: 'apps/lab/src/scenes/knobs/knobs.css',
+    edits: [{ marker: KNOBS_SCROLLER, replacement: `${KNOBS_SCROLLER} overscroll-behavior: contain;`, when: when('page-held') }],
   },
   {
     probe: 'home-stage',

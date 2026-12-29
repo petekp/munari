@@ -24,44 +24,6 @@ const meshes = (page, present) => page.waitForFunction(present => {
   window.__r3f.scene.traverse(object => { if (object.isMesh) count++ })
   return present ? count > 0 : count === 0
 }, {}, present)
-const center = (page, selector) => page.$eval(selector, element => {
-  const box = element.getBoundingClientRect()
-  return { x: box.x + box.width / 2, y: box.y + box.height / 2 }
-})
-
-sceneCase('gravity', 'gravity', async page => {
-  await page.waitForFunction(() => window.__gravityApi?.elements().length > 1)
-  await page.evaluate(() => {
-    window.originalWord = window.__gravityApi.elements()[0]
-    window.originalParagraph = document.querySelector('.gv-poem')
-    window.originalSlot = window.originalWord.parentElement.parentElement
-    window.nextWord = window.__gravityApi.elements()[1]
-    window.nextWordBox = window.nextWord.getBoundingClientRect().toJSON()
-  })
-  const at = await center(page, '[data-api-live] .gv-word')
-  await page.mouse.move(at.x, at.y); await page.mouse.down(); await page.mouse.move(620, 370, { steps: 8 }); await page.mouse.up()
-  await page.waitForFunction(() => window.__gravityApi.flights()[0]?.presented && window.__gravityApi.flights()[0]?.asleep)
-  const fallen = await page.evaluate(() => ({
-    same: window.originalWord === window.__gravityApi.elements()[0] && window.originalWord.isConnected,
-    removedFromFlow: getComputedStyle(window.originalSlot).display === 'none',
-    paragraphRetained: window.originalParagraph === document.querySelector('.gv-poem') && window.originalParagraph.localName === 'p' && window.originalParagraph.contains(window.nextWord),
-    neighborMoved: Math.hypot(window.nextWord.getBoundingClientRect().x - window.nextWordBox.x, window.nextWord.getBoundingClientRect().y - window.nextWordBox.y),
-    body: window.__gravityApi.flights()[0],
-  }))
-  assert.ok(fallen.same && fallen.removedFromFlow)
-  assert.ok(fallen.paragraphRetained)
-  assert.ok(fallen.neighborMoved > 1)
-  await page.mouse.click(fallen.body.x, fallen.body.y)
-  await page.waitForFunction(() => window.__gravityApi.flights().length === 0 && !window.originalWord.closest('canvas'))
-  assert.notEqual(await page.evaluate(() => getComputedStyle(window.originalSlot).display), 'none')
-  const returned = await page.evaluate(() => ({
-    same: window.originalWord === window.__gravityApi.elements()[0] && window.originalParagraph.contains(window.originalWord),
-    neighborDrift: Math.hypot(window.nextWord.getBoundingClientRect().x - window.nextWordBox.x, window.nextWord.getBoundingClientRect().y - window.nextWordBox.y),
-  }))
-  assert.ok(returned.same)
-  assert.ok(returned.neighborDrift <= 1, 'Returning the word must restore its paragraph flow')
-  return { ...fallen, returned, input: 'browser mouse' }
-})
 
 sceneCase('explode', 'explode', async page => {
   await page.waitForFunction(() => window.__explode?.plates().length > 1)
@@ -207,10 +169,5 @@ sceneCase('native-delete', 'candidates', async page => {
   assert.equal(await page.$$eval('canvas', elements => elements.filter(element => element.layoutSubtree).length), 0)
   return { rowRemoved: true, captureCanvases: 0 }
 }, { candidate: 'delete', native: true })
-sceneCase('native-gravity', 'gravity', async page => {
-  await page.waitForSelector('.gv-canvas'); await page.click('.gv-word:first-child')
-  await page.waitForFunction(() => document.querySelector('.gv-word').style.display === 'none')
-  return { nativeWordRemoved: true, existingRendererFallback: true, input: 'browser click' }
-}, { native: true })
 
 try { await runBrowserCases(cases, output) } finally { await server.close() }

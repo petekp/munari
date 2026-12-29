@@ -14,9 +14,9 @@
 // by bisection only when an end misses.
 //
 // The gate first stepped one pixel at a time from the centre, 48 moves per
-// control. On CI's software renderer (20 Dec 2026) a move over Knobs or
-// Postcard costs 1 to 2 s, and the whole gate ran past 48 min. Probing the
-// window ends brought it to 18 min on html-in-canvas and 21 on snapDOM.
+// control. On CI's software renderer (20 Dec 2026) a move over Knobs costs 1
+// to 2 s, and the whole gate ran past 48 min. Probing the window ends brought
+// it to 18 min on html-in-canvas and 21 on snapDOM.
 //
 // The audit before this gate (19 Dec 2026, Chrome 159) measured the Review
 // notes grip at 12 x 8 px, Tear planner's task checkbox at 16 x 16 and its
@@ -39,7 +39,6 @@ import { findChrome, launchChrome } from '../findChrome.mjs'
 import { writeFaultReport, failureOf } from '../faultReport.mjs'
 import { sourcePatchPlugin } from '../sourcePatches.mjs'
 import { waitForSurfaceInput } from '../surfaceInput.mjs'
-import { LAMP_DEADLINE_MS } from '../lampDeadline.mjs'
 import { DEMO_CONTROLS } from './controls.mjs'
 import { faults, sourcePatches } from './sourcePatches.mjs'
 
@@ -250,9 +249,7 @@ async function measureDemo(browser, engine, demo, viewport) {
   page.on('pageerror', (error) => errors.push(String(error)))
   try {
     await page.setViewport(VIEWPORTS[viewport])
-    // Postcard falls back to its page without the light where a software
-    // renderer misses the lamp deadline, as on CI (decisions/lab.md #57).
-    await page.goto(`${server.url}/?scene=${demo}&framed&lampDeadlineMs=${LAMP_DEADLINE_MS}${engine === 'snapdom' ? '&capture=snapdom' : ''}`, { waitUntil: 'load' })
+    await page.goto(`${server.url}/?scene=${demo}&framed${engine === 'snapdom' ? '&capture=snapdom' : ''}`, { waitUntil: 'load' })
     await sleep(SETTLE_MS)
     // A control drawn on a Surface's mesh shows its page copy until the mesh
     // takes the pointer. Located before then, a press at its centre reaches

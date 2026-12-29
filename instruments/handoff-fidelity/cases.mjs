@@ -4,7 +4,6 @@
 // hands the Surface to the scene and back, so it makes exactly two hold
 // changes. run.mjs records them and judges both handoffs.
 
-import { LAMP_DEADLINE_MS } from '../lampDeadline.mjs'
 import { elementLayouts, fixtureLayouts, fixtureSteps, motionLayouts, rootFocusFirst, settleFrames } from './fixtureLayouts.mjs'
 
 export function fixtureCases() {
@@ -204,7 +203,6 @@ const labScenes = [
     toScene: clicking('[data-testid=flight-toggle]', 'Lift card'),
   }] },
   { scene: 'controls', entry: 'root', motion: true, ready: '.controls-mode button', steps: [toggle('toggle', '.controls-mode button', 'Show in 3D', 'Return to page')] },
-  { scene: 'postcard', entry: 'root', motion: true, transformed: ['.postcard-stamp'], ready: '.postcard-btn', steps: [toggle('lift', '.postcard-btn', 'Lift the postcard', 'Return to page')] },
   { scene: 'logo', entry: 'root', query: { probe: 'still' }, exclude: ['[data-ground="ink"]'], transformed: ['.logo-letter'], ready: '.logo-renderer button', steps: [{ name: 'renderer', control: { selector: '.logo-renderer button', text: '^3D$' }, toScene: pressing('.logo-renderer button', '^3D$'), toPage: pressing('.logo-renderer button', '^HTML$') }] },
   { scene: 'logo', entry: 'root', query: { probe: 'upright' }, engines: ['native'], exclude: ['[data-ground="ink"]'], ready: '.logo-renderer button', steps: [{ name: 'renderer', control: { selector: '.logo-renderer button', text: '^3D$' }, toScene: pressing('.logo-renderer button', '^3D$'), toPage: pressing('.logo-renderer button', '^HTML$') }] },
   // Genie's windows hold figures whose dashes a CSS animation moves and marks a
@@ -233,7 +231,7 @@ export function sceneCases(specs = labScenes) {
     name: `scene/${spec.scene}${spec.query ? `-${Object.values(spec.query).join('-')}` : ''}`,
     url(base, engine) {
       const url = new URL('/', base)
-      url.search = new URLSearchParams({ scene: spec.scene, ...spec.query, lampDeadlineMs: String(LAMP_DEADLINE_MS) }).toString()
+      url.search = new URLSearchParams({ scene: spec.scene, ...spec.query }).toString()
       if (engine === 'snapdom') url.searchParams.set('capture', 'snapdom')
       url.search += '&bare'
       return url.href

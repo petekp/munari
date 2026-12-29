@@ -30,7 +30,7 @@ const REPEATS = Number(process.env.REPEATS ?? 400)
 
 const vite = await createServer({ root, server: { middlewareMode: true }, appType: 'custom', logLevel: 'error' })
 const load = (p) => vite.ssrLoadModule(p)
-const [THREE, deform, plane, normalLaw, genie, studioGenie, tear, page, peel, paper] = await Promise.all([
+const [THREE, deform, plane, normalLaw, genie, studioGenie, tear, page, peel] = await Promise.all([
   load('three'),
   load('/packages/react/src/primitives/surface/surfaceDeform.ts'),
   load('/packages/react/src/gpu/surfacePlane.ts'),
@@ -40,7 +40,6 @@ const [THREE, deform, plane, normalLaw, genie, studioGenie, tear, page, peel, pa
   load('/apps/lab/src/scenes/tear-planner/tearPlannerFoldLaw.ts'),
   load('/apps/lab/src/scenes/tear-planner/TearPlannerPage.tsx'),
   load('/apps/lab/src/scenes/frontier-prototype/frontierPeelLaw.ts'),
-  load('/apps/lab/src/scenes/light/lightPaperLaw.ts'),
 ])
 await vite.close()
 
@@ -76,12 +75,6 @@ const CASES = [
     size: peelCard,
     segments: peel.peelMeshSegments(...peelCard),
     place: (x, y) => peel.evaluatePeelPoint(x, y, { width: peelCard[0], height: peelCard[1], amount: 0.54, angleRad: 0.46, radiusPx: peel.peelRadiusPx(peelCard[0]) }),
-  },
-  {
-    scene: 'postcard paper',
-    size: [paper.PAPER_WIDTH, paper.PAPER_HEIGHT],
-    segments: [paper.PAPER_COLUMNS, paper.PAPER_ROWS],
-    place: (x, y) => paper.paperPoint(x, y, { amount: 1, bow: 0.6, curlA: 2.85, curlB: 1.1, twist: 0.75, ripple: 1, time: 0.3 }),
   },
 ]
 

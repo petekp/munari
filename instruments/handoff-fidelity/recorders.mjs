@@ -22,10 +22,9 @@ const FRAME_MS = 1000 / 60
 // Screencast image timestamps ran 80+ ms ahead of their page frames (2026-12-01).
 const END_SLACK_MS = 400
 // A page call lasts as long as the frame budgets in cases.mjs, so Puppeteer's
-// 180 s default must not end it first. On the hosted runner, postcard and
-// controls at DPR 2 drew 1.2 to 1.6 s frames while the scene held them. The
-// default ended postcard and native controls there, and snapDOM controls
-// finished at 179 s (run 48640347433, 2026-12-10).
+// 180 s default must not end it first. On the hosted runner, controls
+// at DPR 2 drew 1.2 to 1.6 s frames while the scene held them. The default
+// ended native controls there, and snapDOM controls finished at 179 s (run 48640347433, 2026-12-10).
 const PROTOCOL_TIMEOUT_MS = 600_000
 
 export function platformRecorder() {

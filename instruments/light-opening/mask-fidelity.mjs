@@ -1,6 +1,6 @@
 // Mask optimization proof — compare every packed byte with the dense reference.
 // Both paths use the same native raster grid and exact distance transform.
-// Postcard supplies real relief geometry; Light supplies the headline ink mask.
+// Fixed box lists supply the relief; Light supplies the headline ink mask.
 import assert from 'node:assert/strict'
 import {mkdir, writeFile} from 'node:fs/promises'
 import path from 'node:path'
@@ -24,17 +24,14 @@ try {
     await page.waitForFunction(() => document.documentElement.dataset.pageReady === 'true')
     return page
   }
-  const postcard = await open('postcard'), light = await open('light'), results = []
+  const light = await open('light'), results = []
   for (const width of [1280, 390]) {
-    await setChromeViewport(postcard, {width, height: 844})
     await setChromeViewport(light, {width, height: 844})
-    const relief = await postcard.evaluate(async referenceUrl => {
-      const [{measureRelief, paintRelief}, {referenceDistances, referencePack}] = await Promise.all([
+    const relief = await light.evaluate(async referenceUrl => {
+      const [{paintRelief}, {referenceDistances, referencePack}] = await Promise.all([
         import('/src/scenes/light/lightRelief.ts'), import(referenceUrl),
       ])
-      const inner = document.querySelector('#root .light-inner')
       const plans = [
-        {name: 'page', ...measureRelief(inner, inner)},
         {name: 'fractional-overlap', width: 901.25, height: 1300.75, rect: {x: 0, y: 0, width: 901.25, height: 1300.75}, boxes: [
           {kind: 'raised', x: 17.125, y: 22.75, width: 212.375, height: 87.25, radius: 19.5},
           {kind: 'raised', x: 185.0625, y: 95.25, width: 100.125, height: 71.25, radius: 5.75},
@@ -49,7 +46,6 @@ try {
           {kind: 'raised', x: 750.5, y: 1000.75, width: 130.25, height: 125.5, radius: 0},
         ]},
       ]
-      if(plans[0].width<=0||plans[0].height<=0||plans[0].boxes.length===0)throw Error('The real page must contribute measured relief geometry')
       const exact = (a, b, label) => {
         if(a.length===0)throw Error(`${label}: no reference bytes were measured`)
         if (a.length !== b.length) throw Error(`${label}: length differs`)
@@ -108,7 +104,7 @@ try {
       exact(first.data, restored.data, 'restored headline')
       return {width: innerWidth, reused: first === same, changed: first !== changed, restored: true}
     })
-    assert.ok(relief.width === width && ink.width === width, 'Both pages must be measured at the requested width')
+    assert.ok(relief.width === width && ink.width === width, 'The page must be measured at the requested width')
     results.push({width, results: relief.plans, cache: ink})
   }
   assert.equal(results.length, 2)

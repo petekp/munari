@@ -48,6 +48,5 @@ materials. The tests in `tests/registry/` name each pair. Edit both copies in on
 - `public/fonts/` holds Google Fonts faces, served from this origin. Their licenses are in
   `public/licenses/`. Keep `font-display: block`, because captured text needs the real font.
 - The site wordmark is drawn from [generated outlines](src/components/wordmark/README.md).
-- The Postcard demo falls back to a [recording](public/previews/README.md).
 - The [film](src/scenes/genie/film.provenance.md) and the
   [hand model](public/models/marble-hand/PROVENANCE.md) record their sources and licenses.

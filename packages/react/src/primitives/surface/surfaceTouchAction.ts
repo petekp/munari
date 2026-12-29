@@ -36,7 +36,7 @@
 //
 // A finger held on drawn content also makes Safari select text. The canvas has
 // none, so Safari took the text of the whole card behind it: a 1.1 s hold on a
-// lifted Postcard selected 119 letters and opened the magnifier. With
+// lifted card selected 119 letters and opened the magnifier. With
 // `user-select: none` on the canvas from the press on, it selected nothing. A
 // cancelled `selectstart` did not help (iOS 26.2 Simulator, 27 Dec 2026).
 //

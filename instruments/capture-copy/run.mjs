@@ -28,10 +28,8 @@
 // the element. Read the evidence PNG (page, capture, differing pixels) before
 // trusting a count.
 //
-// Measured 2026-12-05 (m2, Chrome 159): the postcard's capture equals the
-// page on both engines (0 px at device scale 1), so the scene adds the gate's
-// level-one differences there. The gallery's genie card, natively captured,
-// already holds the gate's residual: 127 px, max delta 1, at scale 1, on the
+// Measured 2026-12-05 (m2, Chrome 159): the gallery's genie card, natively
+// captured, already holds the gate's residual: 127 px, max delta 1, at scale 1, on the
 // lattice of its CSS-scaled photo's resampling filter (platform.md #40).
 // At scale 2 with genie's reduced motion and the hover twin (2026-12-08),
 // quadrato's snapDOM capture differs by 4 px, one at Δ19: Chrome's raster of

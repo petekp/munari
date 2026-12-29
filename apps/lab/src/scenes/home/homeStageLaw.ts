@@ -6,10 +6,9 @@
 // 720 px, as every demo but Flight was, 16 px text read as 9 px on a 390 px phone
 // and a 44 px button gave a finger 24 px (2026-12-27).
 //
-// A narrow stage is tall, because a square one cut off Postcard's Lift button and
-// most of the Knobs panel. It always leaves PAGE_STRIP of the window to the page:
-// Flight scrolls its own board first, so a finger needs a place beside it to
-// scroll the page from.
+// A narrow stage is tall, because a square one cut off most of the Knobs panel.
+// It always leaves PAGE_STRIP of the window to the page: Flight scrolls its own
+// board first, so a finger needs a place beside it to scroll the page from.
 
 /** The narrowest width a wide stage lays a demo out at. */
 export const DESKTOP_WIDTH = 1100

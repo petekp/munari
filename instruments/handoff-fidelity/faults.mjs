@@ -65,8 +65,8 @@
 // (decisions.md #66). Run it with HANDOFF_FIDELITY_ONLY on `^fixture/(gpu|root)/motion`.
 // transformed-shade bounds the two levels accepted on rotated or scaled
 // content (decisions.md #104): it moves the fully covered pixels three
-// levels, and must fail the logo's handoffs on its letters and the
-// postcard's lift on its stamp. logo-dodge stands beside it:
+// levels, and must fail the logo's handoffs on its letters.
+// logo-dodge stands beside it:
 // the pointer dodge chases a lean the crossing already scaled, so the letters
 // land still leaning, and the gate must fail every landing on them.
 // discard-floor raises the shared alpha discard floor to 0.004 (decisions.md
@@ -242,7 +242,7 @@ export const faults = {
   'transformed-shade': {
     entries: ['root'],
     engines: ['native', 'snapdom'],
-    steps: ['renderer', 'lift'],
+    steps: ['renderer'],
     directions: ['page-to-scene', 'scene-to-page'],
     acts: 'transformed',
     levels: 3,

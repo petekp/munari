@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>scroll-anchor — a card drawn in the scene while the page scrolls</title>
+    <style>
+      html, body { margin: 0; height: 100%; background: #fff; }
+      .scroller { position: fixed; inset: 0; overflow-y: auto; }
+      .stage { position: relative; height: 900px; }
+      .place { position: absolute; left: 120px; top: 240px; }
+      .card { position: relative; box-sizing: border-box; width: 480px; height: 300px; padding: 48px; background: #eef2f8; color: #121416; font: 18px/1.4 Georgia, serif; }
+      .tail { height: 1000px; }
+      .marker { position: absolute; width: 6px; height: 6px; pointer-events: none; }
+      .marker.captured { left: 12px; top: 12px; background: rgb(0, 0, 255); }
+      .marker.native { left: 100px; top: 252px; background: rgb(255, 0, 255); }
+    </style>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="./main.tsx"></script>
+  </body>
+</html>

@@ -382,7 +382,7 @@ describe('instrument markers', () => {
 
   it('finds the lab scenes that run on the /gpu runtime', () => {
     for (const scene of ['refraction', 'material-finishes', 'finish-demo', 'flight']) expect(gpuScenes.has(scene), scene).toBe(true)
-    for (const scene of ['crystal', 'gallery', 'knobs', 'workspace']) expect(gpuScenes.has(scene), scene).toBe(false)
+    for (const scene of ['gallery', 'knobs', 'workspace']) expect(gpuScenes.has(scene), scene).toBe(false)
   })
 
   it('flags an instrument that names a /gpu scene and a marker only the core binding sets', () => {
@@ -391,7 +391,7 @@ describe('instrument markers', () => {
     expect(flagged("await page.goto(`/?scene=${scene}&bare`); document.querySelector('canvas[data-engine]'); await go('material-finishes')")).toEqual(['material-finishes'])
     expect(flagged("await page.goto(base + '/?scene=refraction&bare'); document.querySelector('[data-munari-source-host]')")).toEqual([])
     expect(flagged("await page.goto(base + '/?scene=refraction&bare'); document.querySelector('[data-gpu-page-slot]')")).toEqual([])
-    expect(flagged("await page.goto(base + '/?scene=crystal&bare'); await page.waitForSelector('canvas[data-engine]')")).toEqual([])
+    expect(flagged("await page.goto(base + '/?scene=gallery&bare'); await page.waitForSelector('canvas[data-engine]')")).toEqual([])
     expect(flagged("// ?scene=refraction waits for canvas[data-engine]\nawait page.goto(base)")).toEqual([])
   })
 

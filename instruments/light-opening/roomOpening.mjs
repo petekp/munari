@@ -1,5 +1,5 @@
 // Room opening — a first visit to a room scene (Workspace, Glass, Explode) on a
-// slow connection, the room's sibling of run.mjs's postcard-slow-network case.
+// slow connection, the room's sibling of run.mjs's light-slow-network case.
 //
 // The law (decisions.md #82): a room is revealed when it lands, or
 // at its late notice, 4 s after ThreeRoomStage's <Loading> mounts, if it has not

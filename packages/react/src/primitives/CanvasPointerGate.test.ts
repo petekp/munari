@@ -6,7 +6,7 @@ import { createRoot, type Root } from 'react-dom/client'
 import { flushSync } from 'react-dom'
 import { _roots, context, createRoot as createCanvasRoot, type RootState } from '@react-three/fiber'
 import * as THREE from 'three'
-import { HOVER_ATTR, PARKED_HOST_ATTRIBUTE, trackPointerPlace } from '@munari/core'
+import { HOVER_ATTR, PARKED_HOST_ATTRIBUTE, relay, trackPointerPlace } from '@munari/core'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { CanvasPointerGate } from './CanvasPointerGate'
 import { holdSurfaceTouch } from './surface/surfaceTouchAction'
@@ -239,6 +239,21 @@ describe('CanvasPointerGate', () => {
     } finally {
       now.mockRestore()
     }
+  })
+
+  it('delivers the click a Surface relays to its content beside the press the gate took', () => {
+    mountGate()
+    const page = document.createElement('div')
+    const control = document.createElement('button')
+    document.body.append(page, control)
+    const clicked: string[] = []
+    page.addEventListener('click', () => clicked.push('page'))
+    control.addEventListener('click', () => clicked.push('control'))
+    const point = { bubbles: true, cancelable: true, clientX: 100, clientY: 100 }
+    for (const type of ['pointerdown', 'pointerup']) page.dispatchEvent(new PointerEvent(type, { ...point, pointerId: 7 }))
+    relay(control, new MouseEvent('click', { ...point, detail: 1 }))
+    page.dispatchEvent(new PointerEvent('click', { ...point, pointerId: 7, detail: 1 }))
+    expect(clicked).toEqual(['control'])
   })
 
   describe('after a touch on a target lifts', () => {

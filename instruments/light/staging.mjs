@@ -1,10 +1,11 @@
 // Light staging checks — the page at phone widths, the headline canvas under
-// scroll, and the lamp in the overview's scaled stage, run by probe:light.
+// scroll, and the lamp in a frame scaled as the overview scales a demo, run by
+// probe:light.
 //
 // The overview scales a demo's iframe by a CSS transform (720 CSS px shown
 // in 390). A lamp sized from the parent's viewport covered half the frame
-// (measured 2026-12-15). Light is not on the overview, so the stage check
-// runs on Postcard, which draws with the same lamp.
+// (measured 2026-12-15). Light is not on the overview, so the check scales a
+// frame of its own.
 import assert from 'node:assert/strict'
 import path from 'node:path'
 import {setChromeViewport} from '../chromeViewport.mjs'
@@ -40,16 +41,18 @@ export async function checkStaging(page,results,{labUrl,output}){
   assert.ok(results.headlineScroll.scrolled>=10&&results.headlineScroll.whole&&results.headlineScroll.draws>0,`The headline scroll check needs a scroll that keeps the heading whole and draws it: ${JSON.stringify(results.headlineScroll)}`)
   assert.equal(results.headlineScroll.resizes,0,'Scrolling must not resize the headline canvas')
   await page.evaluate(()=>{document.querySelector(':not([data-lamp-capture]) > .light-page').scrollTop=0})
-  // The overview stages a demo in an iframe scaled by a CSS transform: 720 CSS
-  // px shown in 390. Postcard is the staged demo that draws with this lamp,
-  // and its lamp canvas must cover the frame's whole visible width, not the
-  // parent's width read as the frame's own.
+  // The lamp canvas must cover the scaled frame's whole visible width, not the
+  // parent's width read as the frame's own. The parent is one of the lab's
+  // pictures: it has the lab's origin, which the lamp needs to read the frame.
   await setChromeViewport(page,{width:390,height:844})
-  await page.goto(labUrl('home').replace('&framed',''),{waitUntil:'load'})
-  await page.waitForSelector('.home-index button')
-  await page.evaluate(()=>[...document.querySelectorAll('.home-index button')].find(button=>button.querySelector('b')?.textContent==='Postcard').click())
-  const stageHandle=await page.waitForSelector('iframe.home-stage-frame[src*="scene=postcard"]')
-  await stageHandle.evaluate(frame=>frame.scrollIntoView({block:'center'}))
+  await page.goto(new URL('/thumbs/genie.jpg',labUrl('light')).href,{waitUntil:'load'})
+  await page.evaluate(({url,width,shown})=>{
+    const frame=document.createElement('iframe')
+    frame.src=url
+    Object.assign(frame.style,{position:'absolute',left:'0',top:'0',width:`${width}px`,height:'1200px',border:'0',transformOrigin:'0 0',transform:`scale(${shown/width})`})
+    document.body.replaceChildren(frame)
+  },{url:labUrl('light'),width:720,shown:390})
+  const stageHandle=await page.waitForSelector('iframe')
   const stage=await stageHandle.contentFrame()
   await stage.waitForFunction(()=>document.querySelector('.light-page')?.dataset.pageReady==='true'&&document.querySelector('.light-scene canvas'))
   await stage.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))))
@@ -57,9 +60,7 @@ export async function checkStaging(page,results,{labUrl,output}){
     const box=selector=>{const rect=document.querySelector(selector).getBoundingClientRect();return {left:rect.left,right:rect.right}}
     return {scale:frameElement.getBoundingClientRect().width/frameElement.offsetWidth,page:box('.light-page'),bulb:box('.light-scene canvas')}
   })
-  // The stage fades a frame in over 200 ms once it reports ready (home.css).
-  await page.waitForFunction(()=>getComputedStyle(document.querySelector('iframe.home-stage-frame[src*="scene=postcard"]')).opacity==='1')
   await page.screenshot({path:path.join(output,'stage-390.png')})
-  assert.ok(results.stage.scale<.9,'The overview must scale the staged frame at phone width')
+  assert.ok(results.stage.scale<.9,'The frame must be shown smaller than its own width')
   assert.ok(results.stage.bulb.left<=results.stage.page.left+1&&results.stage.bulb.right>=results.stage.page.right-1,'The lamp canvas must cover the scaled frame\'s visible width')
 }

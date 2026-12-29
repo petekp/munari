@@ -10,8 +10,8 @@
 //
 // The fault: both gates held back any click within 8 px of a press for one second.
 // A press held for 1.3 s and a tap on a page that was busy for 1.3 s each clicked
-// the content and the page under it, 60 times in 60 on the Slider, Crystal and
-// Fisheye scenes (Chrome 159, 2026-12-27).
+// the content and the page under it, 60 times in 60 on three scenes, Slider and
+// Fisheye among them (Chrome 159, 2026-12-27).
 //
 // The click is matched by its pointer first. Safari before 18.2 sends a click with
 // no pointerId (MDN's browser data), and the second click of a double tap on iOS

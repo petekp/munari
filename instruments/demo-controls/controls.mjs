@@ -42,12 +42,6 @@ export const DEMO_CONTROLS = {
     { name: 'move handle', sel: 'button.knb-handle', plane: KNOBS, desktopOnly: true },
     { name: 'resize grip', sel: '.knb-resize', plane: KNOBS, desktopOnly: true },
   ],
-  postcard: [
-    { name: 'light handle', sel: 'button.light-handle' },
-    { name: 'add a stamp', sel: 'button.min-h-11' },
-    { name: 'name field', sel: '.postcard-page input' },
-    { name: 'lift', sel: 'button.postcard-btn' },
-  ],
   logo: [
     { name: 'renderer button', sel: '.logo-renderer button' },
   ],

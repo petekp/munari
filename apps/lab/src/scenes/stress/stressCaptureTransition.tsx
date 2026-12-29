@@ -12,9 +12,8 @@
 // the canvas copy completes, so a run that trusted the receipt alone drew the
 // previous capture and applied its update under an uncovered card (#60).
 //
-// Ownership: the harness judges; this section owns the fixture. The cover is
-// a reduced form of Postcard's stamp (`PostcardStamp.tsx`) and shares its wipe
-// resources (`lib/captureWipe.ts`): it copies each borrowed frame into the
+// Ownership: the harness judges; this section owns the fixture. The cover
+// draws with the wipe resources in `lib/captureWipe.ts`: it copies each borrowed frame into the
 // atlas, because a frame's texture is reused after `copy` returns, and draws
 // it over the card's page box.
 
@@ -47,7 +46,8 @@ const PACED_UPDATES_PER_PRESSURE = 3
 // this many must still each run once and in order.
 const QUEUED_UPDATES = 8
 // The cover's play time in the burst: short, so the burst stays inside the
-// section's budget. A 320 ms wipe is Postcard's (#77); this is a quarter of it.
+// section's budget. A wipe a person watches takes about 320 ms (#77); this is a
+// quarter of it.
 const BURST_COVER_MS = 80
 // The cover's play time while its pixels are read: long enough that four read
 // frames end at a progress where the cover still shows the outgoing state.

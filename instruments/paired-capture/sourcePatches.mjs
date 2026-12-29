@@ -1,5 +1,5 @@
-// Paired-capture source patches — the markers the probe replaces in the served capture-transition code
-// and in the postcard stamp. Markers match Vite's served JavaScript, so
+// Paired-capture source patches — the markers the probe replaces in the served
+// capture-transition code. Markers match Vite's served JavaScript, so
 // sourcePatches.test.ts transforms each file before it counts them.
 // The page's window.handoff.fault names the run's fault, so one transform serves every run:
 // true moves the DOM update to the outgoing copy, and with STALE_GPU=1 a phase name
@@ -54,14 +54,5 @@ export const sourcePatches = [
         replacement: 'const presented = () => { if (window.handoff.draw) window.handoff.draws++;',
       },
     ],
-  },
-  {
-    probe: 'paired-capture',
-    file: 'apps/lab/src/scenes/postcard/PostcardStamp.tsx',
-    served: true,
-    edits: [{
-      marker: 'element.visible = !!active.current?.visible;',
-      replacement: 'element.visible = !!active.current?.visible && window.handoff.draw;',
-    }],
   },
 ]

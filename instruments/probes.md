@@ -8,10 +8,10 @@ list the ones CI runs. Several runners share the
 [screencast recorder](recordPageFrames.mjs).
 
 - [anchor-measure-cost](anchor-measure-cost/run.mjs): What the anchor measurement costs each paint when it reads the DOM. `probe:anchor-measure-cost`
-- [api-all-demos](api-all-demos/README.md): Public API and rendering checks on the real lab routes, starting with the postcard. `probe:postcard`, `probe:api-routes`, `probe:api-gestures`
+- [api-all-demos](api-all-demos/README.md): Public API and rendering checks on the real lab routes. `probe:api-routes`, `probe:api-gestures`
 - [api-capture](api-all-demos/README.md): Serves the capture fixture for inspection by hand. `probe:api-capture`
 - [api-composition](api-all-demos/README.md): Page targets, render passes and lifecycles of composed Surfaces, and a server for the fixture. `probe:api-composition`, `probe:api-targets`, `probe:api-render-passes`, `probe:api-composition-check`
-- [api-contracts](api-all-demos/README.md): Capture lifetimes, preparation, capture cost, and sharpness against native text, one runner each. `probe:api-contracts`, `probe:api-preparation`, `probe:api-capture-cost`, `probe:sharpness`, `probe:postcard-sharpness`, `probe:scene-sharpness`, `probe:display-density`
+- [api-contracts](api-all-demos/README.md): Capture lifetimes, preparation, capture cost, and sharpness against native text, one runner each. `probe:api-contracts`, `probe:api-preparation`, `probe:api-capture-cost`, `probe:sharpness`, `probe:scene-sharpness`, `probe:display-density`
 - [api-instance](api-instance/README.md): Scene entry, late hosts, renderer loss, unmount and native fallback keep content and focus. `probe:api-instance`, `probe:api-instance-check`, `probe:api-lifecycle`
 - [api-native-pointer](api-all-demos/README.md): Native and relayed clicks agree on the target of one retained source. `probe:api-native-pointer`
 - [api-regressions](api-all-demos/README.md): Past public-API failures, replayed with HTML-in-canvas, with snapDOM and with no capture engine. `probe:api-regressions`
@@ -23,7 +23,6 @@ list the ones CI runs. Several runners share the
 - [chrome-over-canvas](chrome-over-canvas/run.mjs): Page UI above a Surface canvas stays clickable. `gate:chrome-over-canvas`
 - [ci](ci/README.md): Repeats one gate many times on a branch in CI and counts the results.
 - [consumer-smoke](consumer-smoke/README.md): The packed packages install, build and run in projects outside this repo. `gate:consumer`, `gate:consumer:pack`
-- [crystal-pointer](crystal-pointer/run.mjs): The key seen under the crystal cursor's tip is the key the click reaches. `gate:crystal-pointer`
 - [deform-mesh-cost](deform-mesh-cost/run.mjs): What each CPU-deformed scene mesh spends per deform, in Node. `probe:deform-mesh-cost`
 - [degraded](degraded/run.mjs): Native HTML gestures still work with canvas capture disabled. `gate:degraded`
 - [demo-controls](demo-controls/run.mjs): Each public demo's main controls take the pointer and are reached by Tab, on desktop and phone. `gate:demo-controls`
@@ -78,10 +77,10 @@ list the ones CI runs. Several runners share the
 - [lift-latency](lift-latency/run.mjs): Time from a lift's request to the scene, with and without an animation in the content. `probe:lift-latency`
 - [lift-recuts](lift-recuts/run.mjs): How often a lift or landing resizes or repaints the capture store. `probe:lift-recuts`
 - [lifting-pointer](lifting-pointer/run.mjs): Input and hover follow the displayed content during a handoff, and a click on the page never lands in parked HTML. `gate:lifting-pointer`
-- [light](light/README.md): The Light and Postcard demos: opening, light, and heading edges. `probe:light`, `probe:heading-edges`
+- [light](light/README.md): The Light demo: opening, light, and heading edges. `probe:light`, `probe:heading-edges`
 - [light-headline](light/README.md): Light's headline: native text, solid geometry, shader pixels and zoom. `probe:light-headline`
-- [light-lamp](light/README.md): The lamp's optics, cord and quality, alone and over a lifted postcard. `probe:light-lamp`, `probe:lamp-quality`
-- [light-opening](light/README.md): Light, Postcard and room pages reveal on time and stay put once they are ready. `probe:light-opening`, `probe:room-opening`
+- [light-lamp](light/README.md): The lamp's optics, cord and quality. `probe:light-lamp`, `probe:lamp-quality`
+- [light-opening](light/README.md): Light and room pages reveal on time and stay put once they are ready. `probe:light-opening`, `probe:room-opening`
 - [live-bake-stall](live-bake-stall/run.mjs): What a live environment bake costs while the pointer moves. `probe:live-bake-stall`
 - [loading-matrix](loading-matrix/run.mjs): Cold and warm loads: stopped frames, time to a complete scene and layout shift. `probe:loading-matrix`
 - [logo-first-press](logo-first-press/run.mjs): The logo's first press of 3D builds no letter material. `gate:logo-first-press`
@@ -100,12 +99,12 @@ list the ones CI runs. Several runners share the
 - [performance](performance/README.md): The Controls lab under normal and throttled CPU.
 - [placeholder-rebuild](placeholder-rebuild/run.mjs): What page copies cost while the page holds the cards. `probe:placeholder-rebuild`
 - [plume](plume/README.md): Plume's text, input and flow on the real route. `gate:plume`, `gate:plume-flow`
-- [postcard-paper](postcard-paper/README.md): The postcard's edge, paper and shadow. `probe:postcard-paper`, `probe:postcard-edges`, `probe:postcard-paper-shadows`
 - [quality](quality/levels.mjs): The `quality` prop's levels, measured. `probe:quality-levels`
 - [refraction-arriving](refraction-arriving/run.mjs): Refraction's arriving document is live and ends alone on the sheet. `gate:refraction-arriving`
 - [resize-sharpness](resize-sharpness/run.mjs): Every page frame after a Surface grows half a pixel stays sharp. `probe:resize-sharpness`
 - [ride-glyph](ride-glyph/run.mjs): A fixed box under a translated ancestor draws text unlike the page, with no Munari code. `probe:ride-glyph`
 - [scene-density](scene-density/run.mjs): Genie and Flight follow a change of device pixel ratio. `probe:scene-density`
+- [scroll-anchor](scroll-anchor/run.mjs): A card drawn on a canvas inside a scrolling section stays with the page on every frame of a wheel scroll. `probe:scroll-anchor`
 - [select-picker](select-picker/run.mjs): A relayed press or a key on a `<select>` opens the browser's picker where the scene draws the select, and leaves its value alone. `probe:select-picker`
 - [selection-copy](selection-copy/run.mjs): The selection a `/gpu` lifting copy draws matches Chrome's own. `probe:selection-copy` The [macOS color comparison](selection-copy/nativePalette.mjs) checks whether CSS distinguishes two pairs of preferences with different native dark fills. Run `node instruments/selection-copy/nativePalette.mjs` with `CHROME_PATH` set to the build under test.
 - [shader-compile](shader-compile/run.mjs): Every lab shader compiles and links. `gate:shaders`

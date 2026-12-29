@@ -7,7 +7,7 @@
 // came from, and the reverse.
 //
 // The fault: the capture warm-up encoded every declared face, which fetched all
-// 18 of the lab's font files, 384 KB, before the snapDOM postcard's ready mark
+// 18 of the lab's font files, 384 KB, before a snapDOM page's ready mark
 // at 100 KB/s (m2, 2026-12-13). The selection key lets it take only the faces
 // the document loaded.
 //

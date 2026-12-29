@@ -6,9 +6,10 @@
 //
 // The fault: it lived in ThreeRoomStage.tsx, whose chunk also carries the
 // room's drei Environment, OrbitControls and ContactShadows. On m2
-// (2026-12-13, Chrome 159, headless, 100 KB/s with 300 ms latency) Postcard's
-// reveal mounted at 10.9 s, after that chunk's 31 files, about 520 KB, had
-// arrived; the 25 KB ThreeRoomStage chunk itself is code Postcard never runs.
+// (2026-12-13, Chrome 159, headless, 100 KB/s with 300 ms latency) the reveal
+// of a page outside the room mounted at 10.9 s, after that chunk's 31 files,
+// about 520 KB, had arrived; such a page never runs the 25 KB ThreeRoomStage
+// chunk itself.
 //
 // Ownership: App.tsx lazy-loads this module to keep `@petepetrash/munari` out
 // of its static closure (tests/boundary.test.ts) and starts the page's code

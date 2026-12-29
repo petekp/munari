@@ -15,7 +15,7 @@
 // `use1DOF` spring stepped 33 ms where an `onFrame` animation stepped 66 ms
 // (architecture review, 2026-12-11). And R3F submits a frame on every display
 // refresh that asks for one: on m2's SwiftShader the logo scene had up to 109
-// GPU submissions unfinished at once, and on SwiftShader's GL the crystal
+// GPU submissions unfinished at once, and on SwiftShader's GL another
 // scene kept four frames unfinished (2026-12-11).
 //
 // Ownership: one tracker per R3F root decides, after each loop iteration,
