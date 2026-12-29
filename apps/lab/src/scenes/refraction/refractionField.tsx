@@ -132,6 +132,7 @@ function createInkPasses() {
   const field = createFieldPass(standIn)
   const spread = createSpreadPass(standIn)
   return {
+    standIn,
     field,
     spread,
     fieldScene: fullscreen(field.material),
@@ -206,8 +207,6 @@ export function useInkField(
     const { w, h } = sizeInTexels(config.fieldPx, stageW, stageH)
     const target = smallTarget(w, h)
     const passes = inkPassesOf(gl)
-    // The frame loop points this at the live capture before the first draw.
-    passes.field.source.value = target.texture
 
     const s = sizeInTexels(config.spreadPx, stageW, stageH)
     const spreadPair = [smallTarget(s.w, s.h), smallTarget(s.w, s.h)] as const
@@ -215,6 +214,7 @@ export function useInkField(
 
     return {
       target,
+      standIn: passes.standIn,
       fieldPass: passes.field,
       scene: passes.fieldScene,
       camera: passes.camera,
@@ -241,6 +241,9 @@ export function useInkField(
       rig.target.dispose()
       rig.spreadPair.forEach((t) => t.dispose())
       rig.hollowPair.forEach((t) => t.dispose())
+      // The passes outlive this field, and would keep its capture in memory.
+      rig.fieldPass.source.value = rig.standIn
+      rig.spreadPass.source.value = rig.standIn
     },
     [rig],
   )

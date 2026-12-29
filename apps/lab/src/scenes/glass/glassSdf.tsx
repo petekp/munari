@@ -377,7 +377,7 @@ export function GlassSdfCompositor({
 
   // SurfaceCanvas holds a draw to the screen until its pipelines are built,
   // never one into a target, so the first glass pass waited for a blocking
-  // build: 154 ms in Chrome and 597 ms in Safari (2026-12-29). It is built
+  // build: 105 ms in Chrome and 597 ms in Safari (2026-12-29). It is built
   // first, and the scene draws meanwhile without its panels.
   const invalidateRoot = useThree((s) => s.invalidate)
   const [built, setBuilt] = useState(false)
