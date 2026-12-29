@@ -5,6 +5,7 @@
 
 import { captureContext, captureMemoryChosen } from '@munari/core'
 import { parseSvgRoot } from './snapdomInputSvg'
+import { selectorParts } from './snapdomPageRules'
 import { needsBitmap } from './snapdomSvgShadows'
 
 const HTML_NAMESPACE = 'http://www.w3.org/1999/xhtml'
@@ -96,12 +97,13 @@ function requiresCombinedPaint(style: CSSStyleDeclaration): boolean {
 
 function matchRule(rule: CSSStyleRule, chain: Element[], matched: Map<Element, MatchedRule[]>, order: number): boolean | null {
   let keep = false
-  for (const selector of rule.selectorText.split(',').map(value => value.trim())) {
+  for (const selector of selectorParts(rule.selectorText)) {
     const pseudo = selector.indexOf('::')
     if (pseudo >= 0) {
       if (rule.style.content === 'none' && rule.style.display === 'none') continue
       const base = selector.slice(0, pseudo)
-      if (selectorSpecificity(base) === null || chain.some(element => element.matches(base))) return null
+      const endsOpen = /(?:^|[>+~]\s*)$/.test(base)
+      if (endsOpen || chain.some(element => element.matches(base))) return null
       continue
     }
     const specificity = selectorSpecificity(selector)

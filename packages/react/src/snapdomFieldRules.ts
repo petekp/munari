@@ -23,6 +23,7 @@
 
 import type { SnapdomPlugin } from '@zumer/snapdom'
 import { untransformedBox } from './primitives/surface/untransformedBox'
+import { activeStyleRules } from './snapdomPageRules'
 
 const PLACEHOLDER_PROPERTIES = [
   'color',
@@ -78,27 +79,9 @@ const CANCEL_BUTTON = '::-webkit-search-cancel-button'
 function searchButtonStyle(field: HTMLInputElement) {
   const active = field.matches(':enabled:read-write:is(:focus,:hover,[data-focus-visible],[data-hover])')
   let declarations = active && field.value !== '' ? 'opacity:1;' : ''
-  const root = field.getRootNode()
-  if (!(root instanceof Document || root instanceof ShadowRoot)) return declarations
-  const visit = (rules: CSSRuleList) => {
-    for (const rule of rules) {
-      if (rule instanceof CSSMediaRule && !matchMedia(rule.conditionText).matches) continue
-      if (rule instanceof CSSSupportsRule && !CSS.supports(rule.conditionText)) continue
-      if (rule instanceof CSSStyleRule && rule.selectorText.includes(CANCEL_BUTTON)) {
-        const selector = rule.selectorText.replaceAll(CANCEL_BUTTON, '').trim()
-        if (field.matches(selector || '*')) declarations += rule.style.cssText
-      }
-      if ('cssRules' in rule && rule.cssRules instanceof CSSRuleList) visit(rule.cssRules)
-    }
-  }
-  for (const sheet of [...root.styleSheets, ...root.adoptedStyleSheets]) {
-    const inactive = sheet.media.length > 0 && !matchMedia(sheet.media.mediaText).matches
-    if (sheet.disabled || inactive) continue
-    try {
-      visit(sheet.cssRules)
-    } catch {
-      // Cross-origin sheets can deny access to their rules.
-    }
+  for (const [selector, style] of activeStyleRules(field)) {
+    if (!selector.includes(CANCEL_BUTTON)) continue
+    if (field.matches(selector.replaceAll(CANCEL_BUTTON, '').trim() || '*')) declarations += style.cssText
   }
   return declarations
 }

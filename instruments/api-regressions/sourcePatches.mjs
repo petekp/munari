@@ -90,8 +90,8 @@ export const sourcePatches = [{
   probe: 'api-regressions',
   file: 'packages/react/src/snapdom.ts',
   edits: [{
-    marker: 'const capturePlugins = [refusedContentPlugin, ',
-    replacement: 'const capturePlugins = [',
+    marker: 'const capturePlugins = [rangeInputsPlugin, refusedContentPlugin, ',
+    replacement: 'const capturePlugins = [rangeInputsPlugin, ',
     when: when('snapdom-clones-refused'),
   }],
 }]

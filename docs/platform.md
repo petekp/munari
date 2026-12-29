@@ -57,6 +57,7 @@ Code and docs cite items as `platform.md #N`. Numbers never change. A new item t
 - [34](platform/snapdom.md#item-34). Neither engine taints its canvas; cross-origin content is left out
 - [43](platform/snapdom.md#item-43). A parked host anywhere on screen moves the page content it overlaps into an overlap layer
 - [48](platform/snapdom.md#item-48). Chrome rasterizes snapDOM's SVG, decoded as an image, one pixel away from the same markup painted inline
+- [63](platform/snapdom.md#item-63). In Safari and Firefox, snapDOM draws its own slider in place of every `<input type="range">`
 
 ## [Safari and WebKit](platform/webkit.md)
 
