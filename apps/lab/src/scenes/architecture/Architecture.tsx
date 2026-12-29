@@ -13,9 +13,11 @@ import { useState } from 'react'
 import exportMap from 'virtual:munari-export-map'
 import { AgentPromptButton } from '../../components/AgentPromptButton'
 import { MunariLogo } from '../../components/MunariLogo'
-import { demoFor, GUIDE_URL, SOURCE_REF, SOURCE_ROOT, type DemoId } from '../../components/sceneCatalog'
+import { demoFor, GUIDE_URL, runsHere, SOURCE_REF, SOURCE_ROOT, type DemoId } from '../../components/sceneCatalog'
 import { useReadyAfterFonts } from '../../components/siteOpening'
 import { sceneUrl } from '../../captureMode'
+import { PHONE } from '../../lib/phoneWindow'
+import { useMediaQuery } from '../../lib/useMediaQuery'
 import type { PublicEntry, PublicExport } from './architectureExportMap'
 import { ARCHITECTURE_LAYERS, entriesExporting, type ArchitectureLayer, type ArchitectureLayerId } from './architectureLayers'
 import './architecture.css'
@@ -63,7 +65,10 @@ function ApiName({ name }: { name: string }) {
 }
 
 function LiveExample({ demos }: { demos: readonly DemoId[] }) {
-  const [demoId, setDemoId] = useState<DemoId>(demos[0])
+  const isPhone = useMediaQuery(PHONE)
+  const listed = demos.filter((id) => runsHere(id, isPhone))
+  const [chosenId, setChosenId] = useState<DemoId>(demos[0])
+  const demoId = runsHere(chosenId, isPhone) ? chosenId : listed[0]
   const [running, setRunning] = useState(false)
   const demo = demoFor(demoId)
   const title = demo?.title ?? demoId
@@ -71,14 +76,14 @@ function LiveExample({ demos }: { demos: readonly DemoId[] }) {
   return (
     <div className="arch-live">
       <div className="arch-live-choices" role="group" aria-label="Demo">
-        {demos.map((id) => (
+        {listed.map((id) => (
           <button
             key={id}
             type="button"
             className="m-button m-button--compact m-button--outline"
             aria-pressed={id === demoId}
             onClick={() => {
-              setDemoId(id)
+              setChosenId(id)
               setRunning(false)
             }}
           >

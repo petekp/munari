@@ -21,8 +21,10 @@ export interface Demo {
   headline: string
   /** What to try first, shown beside the running demo. */
   instruction: string
-  /** Replaces `instruction` on a phone, where the header has room for two lines and some demos leave out what the other one names. */
+  /** Replaces `instruction` on a phone, where the header has room for two lines and some demos leave out what the other one names. The home page also shows it under a tablet's phone-sized stage. */
   phoneInstruction?: string
+  /** The demo needs a computer. A phone (lib/phoneWindow.ts) does not list it, and its link there says where to open it. */
+  desktopOnly?: true
   /** The demo draws to the sides of a phone held sideways, and keeps its words and controls inside app.css's --safe-* insets. Without it the frame stands clear of the notch. */
   edgeToEdge?: true
   /** `npm run thumbs` skips this demo, because left alone it shows nothing to capture. Its thumbnail is a frame picked by hand. */
@@ -61,6 +63,7 @@ export const DEMOS = [
     instruction: 'Move your pointer across the page. Change the background and watch the hand’s reflection.',
     phoneInstruction: 'Drag across the page to move the hand. Change the background and watch the hand’s reflection.',
     edgeToEdge: true,
+    desktopOnly: true,
   },
   {
     id: 'knobs', title: 'Knobs',
@@ -100,7 +103,12 @@ export function demoFor(id: string): Demo | undefined {
   return DEMOS.find((demo) => demo.id === id)
 }
 
-/** The two-digit number a demo's plate carries, from its place in DEMOS. */
+/** Whether this device runs the scene. False only for a desktopOnly demo on a phone. */
+export function runsHere(id: string, isPhone: boolean): boolean {
+  return !(isPhone && demoFor(id)?.desktopOnly)
+}
+
+/** The two-digit number a demo's plate carries, from its place in the list. */
 export function plateNumber(index: number): string {
   return String(index + 1).padStart(2, '0')
 }

@@ -12,8 +12,10 @@ import { useEffect, useRef, useState } from 'react'
 import { Button, Ruler, TextButton } from '../../components/system'
 import { sceneUrl, type CaptureMode } from '../../captureMode'
 import type { RelatedSceneLink } from './whyData'
-import { demoFor } from '../../components/sceneCatalog'
+import { demoFor, runsHere } from '../../components/sceneCatalog'
 import { useFramePageReady } from '../../components/siteOpening'
+import { PHONE } from '../../lib/phoneWindow'
+import { useMediaQuery } from '../../lib/useMediaQuery'
 import { useHomeStageFrame } from '../home/useHomeStageFrame'
 
 export interface WhyLiveStageProps {
@@ -39,6 +41,8 @@ export function WhyLiveStage({
   onActivate,
   onPark,
 }: WhyLiveStageProps) {
+  const isPhone = useMediaQuery(PHONE)
+  const listedScenes = relatedScenes.filter((scene) => runsHere(scene.id, isPhone))
   const containerRef = useRef<HTMLElement>(null)
   const panelRef = useRef<HTMLDivElement>(null)
   const { width, captionForPhone, frameWidth, frameHeight, scale, stageHeight } = useHomeStageFrame(panelRef)
@@ -139,10 +143,10 @@ export function WhyLiveStage({
         </div>
       </div>
       <Ruler />
-      {relatedScenes.length > 0 && (
+      {listedScenes.length > 0 && (
         <div className="why-related m-small m-quiet">
           <span>More scenes like this:</span>
-          {relatedScenes.map((scene) => (
+          {listedScenes.map((scene) => (
             <a key={scene.id} className="m-link" href={sceneUrl(scene.id)}>
               {scene.label}
             </a>

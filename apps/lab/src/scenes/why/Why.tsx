@@ -12,9 +12,11 @@ import { AgentPromptButton } from '../../components/AgentPromptButton'
 import { CaptureEngineStatus } from '../../components/CaptureEngineStatus'
 import { MunariLogo } from '../../components/MunariLogo'
 import { CopyBlock, Tag } from '../../components/system'
-import { GUIDE_URL, INSTALL_SNIPPET, SOURCE_ROOT } from '../../components/sceneCatalog'
+import { GUIDE_URL, INSTALL_SNIPPET, runsHere, SOURCE_ROOT } from '../../components/sceneCatalog'
 import { useReadyAfterFonts } from '../../components/siteOpening'
 import { sceneUrl } from '../../captureMode'
+import { PHONE } from '../../lib/phoneWindow'
+import { useMediaQuery } from '../../lib/useMediaQuery'
 import {
   COMPARISON_ROWS,
   DECISION_CARDS,
@@ -94,6 +96,7 @@ function ParadigmSection() {
 }
 
 function UnlocksSection() {
+  const isPhone = useMediaQuery(PHONE)
   return (
     <section id="unlocks" className="m-section" aria-labelledby="unlocks-heading">
       <h2 id="unlocks-heading">What it unlocks</h2>
@@ -107,7 +110,7 @@ function UnlocksSection() {
             <p className="m-ui m-quiet">{item.detail}</p>
             <div className="why-unlock-demos m-small">
               <span className="m-quiet">Demos:</span>
-              {item.demos.map((demo) => (
+              {item.demos.filter((demo) => runsHere(demo.id, isPhone)).map((demo) => (
                 <a key={demo.id} className="m-link" href={sceneUrl(demo.id)}>
                   {demo.label}
                 </a>

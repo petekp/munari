@@ -5,12 +5,14 @@
 // was, a 44 px button gave a finger 24 px on a 390 px phone (2026-12-27). Knobs
 // and Chrome hand kept every swipe that started on them, so the page behind them
 // did not move. On two phones this gate chooses each demo in sceneCatalog.ts
-// and requires: a frame of the stage's width and the height picked for that
-// phone, drawn edge to edge, visible elements that end inside the frame, a page
-// that a swipe up on the demo scrolls, a demo that reports ready, a frame that
-// is inert while it is still transparent and not once it shows, and no page
-// errors, each reported under the demo or load that raised it. In a tablet's
-// window it requires that a demo laid out for a desktop is scaled to the stage.
+// but the desktopOnly ones, and requires: a frame of the stage's width and the
+// height picked for that phone, drawn edge to edge, visible elements that end
+// inside the frame, a page that a swipe up on the demo scrolls, a demo that
+// reports ready, a frame that is inert while it is still transparent and not
+// once it shows, and no page errors, each reported under the demo or load that
+// raised it. In a tablet's window it requires that a demo laid out for a desktop
+// is scaled to the stage. A phone does not list Chrome hand, so its swipe is
+// checked in the tablet's window.
 // The home page clips sideways overflow (home.css), so the gate does not measure
 // it. Flight scrolls inside a fixed board, so its document never widens when a
 // column overflows; the gate reads element edges for that reason, and leaves out
@@ -71,9 +73,9 @@ const DEMO_READY_MS = 30_000
 
 // Three 120 px swipes up near the foot of the demo. The first may go to a demo
 // that scrolls a little itself. The page has moved once it is 60 px on.
-async function pageFollowsSwipes(page, phone) {
+async function pageFollowsSwipes(page, width, stageHeight) {
   const before = await page.$eval('.home-page', (element) => element.scrollTop)
-  const from = { x: phone.width / 2, y: phone.stageHeight * 0.9 }
+  const from = { x: width / 2, y: stageHeight * 0.9 }
   for (let swipe = 0; swipe < 3; swipe++) {
     await page.touchscreen.touchStart(from.x, from.y)
     for (let step = 1; step <= 10; step++) await page.touchscreen.touchMove(from.x, from.y - 12 * step)
@@ -114,8 +116,10 @@ try {
     await page.goto(`${origin}/?scene=home`, { waitUntil: 'load' })
     await page.waitForSelector('.home-index button')
     for (const error of errors.splice(0)) problems.push(`home at ${phone.width} px: ${error}`)
-    // One demo shows how a tablet's stage scales them all.
-    for (const demo of isTablet ? DEMOS.slice(0, 1) : DEMOS) {
+    // One demo shows how a tablet's stage scales them all. The desktopOnly ones
+    // come after it for their swipes.
+    const desktopOnly = DEMOS.filter((demo) => demo.desktopOnly)
+    for (const demo of isTablet ? [DEMOS[0], ...desktopOnly] : DEMOS.filter((demo) => !demo.desktopOnly)) {
       const where = `${demo.id} at ${phone.width} px`
       // React commits the click's update in a microtask, so the read waits
       // one; a frame cannot report ready before its document loads.
@@ -161,6 +165,7 @@ try {
           leftGap: Math.round(frameBox.left - panelBox.left),
           rightGap: Math.round(panelBox.right - frameBox.right),
           drawnWidth: frameBox.width,
+          drawnHeight: frameBox.height,
           innerWidth: view.innerWidth,
           widest,
         }
@@ -191,7 +196,8 @@ try {
         await new Promise((resolve) => setTimeout(resolve, 300))
         await page.screenshot({ path: path.join(shots, `${demo.id}-${phone.width}.png`) })
       }
-      if (!isTablet && !KEEPS_SWIPES.has(demo.id) && !(await pageFollowsSwipes(page, phone))) problems.push(`${where}: three swipes up on the demo did not scroll the page`)
+      const checksSwipes = isTablet ? demo.desktopOnly : !KEEPS_SWIPES.has(demo.id)
+      if (checksSwipes && !(await pageFollowsSwipes(page, phone.width, measured.drawnHeight))) problems.push(`${where}: three swipes up on the demo did not scroll the page`)
       for (const error of errors.splice(0)) problems.push(`${where}: ${error}`)
     }
     await page.close()
@@ -218,4 +224,4 @@ if (problems.length) {
   for (const problem of problems) console.error(`  - ${problem}`)
   process.exit(1)
 }
-console.log('home-stage gate PASSED — every demo at its real size at 390 and 360 px, and scaled at 820 px')
+console.log('home-stage gate PASSED — every demo a phone lists at its real size at 390 and 360 px, and scaled at 820 px')

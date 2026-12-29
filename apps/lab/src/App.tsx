@@ -1,16 +1,19 @@
 import { lazy, Suspense, useEffect, useLayoutEffect, useState } from 'react'
 import { captureEngine, getGpuHostStats, paintStats, supportsCapture, useSurfaceBrowserRefusal } from '@petepetrash/munari/gpu'
-import { SCREEN_EDGE, showChrome, showShell } from './bareMode'
+import { FRAMED, SCREEN_EDGE, showChrome, showShell } from './bareMode'
 import { HomeApp } from './scenes/home/Home'
 import { SceneNav } from './components/SceneNav'
-import { BROWSER_GUIDE, DEMOS, demoFor, type DemoId } from './components/sceneCatalog'
+import { BROWSER_GUIDE, DEMOS, demoFor, runsHere, type DemoId } from './components/sceneCatalog'
 import { SceneBoundary } from './components/SceneBoundary'
 import { DemoFrame } from './components/DemoFrame'
+import { DesktopOnlyNotice } from './components/DesktopOnlyNotice'
 import { announcePageReady, revealSite, useReadyAfterFonts } from './components/siteOpening'
 import { sceneUrl } from './captureMode'
 import { DEMO_PAGES } from './demoPages'
 import type { LabEngineLabel } from './lib/devGlobals'
 import { lazyPage } from './lib/lazyPage'
+import { PHONE } from './lib/phoneWindow'
+import { useMediaQuery } from './lib/useMediaQuery'
 
 // Shared Three.js/R3F room stage and loader loaded lazily so `/gpu` pages fetch zero Three.js.
 const ThreeRoomStage = lazy(() => import('./ThreeRoomStage').then(m => ({ default: m.ThreeRoomStage })))
@@ -186,6 +189,34 @@ function GpuPageReady() {
   return null
 }
 
+interface DemoShellProps {
+  scene: SceneId
+  needsComputer: boolean
+  onSelect: (id: string) => void
+}
+
+/** A demo's page: its bar, and its frame or the notice that it needs a computer. */
+function DemoShell({ scene, needsComputer, onSelect }: DemoShellProps) {
+  const demo = demoFor(scene)
+  const title = demo?.title ?? scene
+  const reachesEdge = demo?.edgeToEdge === true
+  const frameSrc = sceneUrl(scene, { framed: reachesEdge ? 'edge' : true })
+  return (
+    <div className="site-shell">
+      <a className="site-skip" href="#site-content" onClick={(event) => {
+        event.preventDefault()
+        document.getElementById('site-content')?.focus()
+      }}>Skip to demo</a>
+      <SceneNav active={scene} onSelect={onSelect} />
+      <main className="site-content" id="site-content" tabIndex={-1}>
+        {needsComputer
+          ? <DesktopOnlyNotice title={title} />
+          : <DemoFrame key={frameSrc} src={frameSrc} title={`${title} demo`} edgeToEdge={reachesEdge} />}
+      </main>
+    </div>
+  )
+}
+
 export default function App() {
   const unsupported = !supportsCapture()
   // Capture can run while the scene's renderer cannot, so a page that passes
@@ -202,6 +233,11 @@ export default function App() {
     style.setProperty('--document-background', showShell || isSitePage(scene) ? '#fff' : 'var(--bench)')
     return () => { style.setProperty('--document-background', previous) }
   }, [scene])
+
+  const isPhone = useMediaQuery(PHONE)
+  // A demo's frame can be as small as a phone on a larger screen, so only the
+  // window that is the whole page decides this.
+  const needsComputer = !FRAMED && !runsHere(scene, isPhone)
 
   const isShell = showShell && !isSitePage(scene)
   const drawsToEdge = isShell || demoFor(scene)?.edgeToEdge === true
@@ -317,29 +353,18 @@ export default function App() {
   if (sitePage !== null) {
     return <SceneBoundary key={scene} scene={scene}>{sitePage}</SceneBoundary>
   }
-  if (showShell) {
-    const demo = demoFor(scene)
-    const reachesEdge = demo?.edgeToEdge === true
-    const frameSrc = sceneUrl(scene, { framed: reachesEdge ? 'edge' : true })
+  if (showShell || needsComputer) {
     return (
-      <div className="site-shell">
-        <a className="site-skip" href="#site-content" onClick={(event) => {
-          event.preventDefault()
-          document.getElementById('site-content')?.focus()
-        }}>Skip to demo</a>
-        <SceneNav
-          active={scene}
-          onSelect={(id) => {
-            if (!isSceneId(id)) return
-            window.history.pushState(null, '', sceneUrl(id))
-            setScene(id)
-            setSearch(window.location.search)
-          }}
-        />
-        <main className="site-content" id="site-content" tabIndex={-1}>
-          <DemoFrame key={frameSrc} src={frameSrc} title={`${demo?.title ?? scene} demo`} edgeToEdge={reachesEdge} />
-        </main>
-      </div>
+      <DemoShell
+        scene={scene}
+        needsComputer={needsComputer}
+        onSelect={(id) => {
+          if (!isSceneId(id)) return
+          window.history.pushState(null, '', sceneUrl(id))
+          setScene(id)
+          setSearch(window.location.search)
+        }}
+      />
     )
   }
 

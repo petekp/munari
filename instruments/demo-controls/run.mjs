@@ -2,7 +2,8 @@
 // across at least 24 px each way, and does Tab reach it?
 //
 // The launch bar (19 Dec 2026) asks this of every demo in the catalogue at a
-// desktop window and at a 390 x 844 phone. A control's CSS box does not answer
+// desktop window and at a 390 x 844 phone, unless the catalogue keeps the demo
+// off phones. A control's CSS box does not answer
 // it: an invisible pseudo-element can widen the area that takes a press, and
 // a neighbour or a canvas can cover part of the box. So the gate moves a real
 // mouse and reads which element each move reached. A move counts for the
@@ -310,6 +311,7 @@ let browser = null
 try {
   const listed = Object.keys(DEMO_CONTROLS)
   const demos = process.env.DEMOS ? process.env.DEMOS.split(',') : listed
+  let catalogue = []
   for (const engine of engines) {
     browser = await launchChrome({
       executablePath: chromePath, headless: true, defaultViewport: null, protocolTimeout: 60_000,
@@ -319,13 +321,15 @@ try {
       // Every demo in the catalogue has an entry in the list.
       const probe = await browser.newPage()
       await probe.goto(`${server.url}/`, { waitUntil: 'load' })
-      const catalogue = await probe.evaluate(() => import('/src/components/sceneCatalog.ts').then((m) => m.DEMOS.map((d) => d.id)))
+      catalogue = await probe.evaluate(() => import('/src/components/sceneCatalog.ts').then((m) => m.DEMOS))
       await probe.close()
-      const missing = catalogue.filter((id) => !listed.includes(id))
+      const missing = catalogue.map((entry) => entry.id).filter((id) => !listed.includes(id))
       cases.push({ label: 'catalogue', failure: missing.length ? `demos with no control list: ${missing.join(', ')}` : null })
     }
     for (const demo of demos) {
+      const needsComputer = catalogue.find((entry) => entry.id === demo)?.desktopOnly
       for (const viewport of viewports) {
+        if (needsComputer && viewport === 'phone') continue
         const label = `${demo} ${viewport} ${engine}`
         const started = Date.now()
         let failure

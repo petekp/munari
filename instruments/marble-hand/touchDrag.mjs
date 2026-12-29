@@ -1,4 +1,4 @@
-// The marble-hand touch check — a one-finger drag on a phone-sized page,
+// The marble-hand touch check — a one-finger drag on a tablet-sized page,
 // for the gate.
 import { afterRootFrame, installCanvasDrawClock } from '../canvasDraw.mjs'
 import { readHand } from './handPose.mjs'
@@ -8,7 +8,7 @@ function requireThat(condition, message) {
   if (!condition) throw new Error(message)
 }
 
-// A phone drags the hand with one finger. The browser claims a one-finger
+// A tablet drags the hand with one finger. The browser claims a one-finger
 // drag for panning unless the sheet says otherwise, and cancels the pointer
 // a few pixels in: on 2026-12-15 the tip stopped at the touch-down point
 // while the finger went on. Pinch zoom must stay the browser's.
@@ -17,7 +17,7 @@ export async function verifyTouchDrag(browser, port) {
   try {
     await page.evaluateOnNewDocument(installShaderProbes)
     await page.evaluateOnNewDocument(installCanvasDrawClock)
-    await page.setViewport({ width: 390, height: 844, deviceScaleFactor: 1, isMobile: true, hasTouch: true })
+    await page.setViewport({ width: 820, height: 1180, deviceScaleFactor: 1, isMobile: true, hasTouch: true })
     await page.goto(`http://127.0.0.1:${port}/?scene=marble-hand&framed`, { waitUntil: 'domcontentloaded' })
     await page.waitForSelector('.mh-app[data-live]', { timeout: 30_000 })
     await page.waitForFunction(() => Boolean(window.__r3f?.scene.getObjectByName('marble-hand-sculpture')),

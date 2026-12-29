@@ -5,17 +5,23 @@ import { useEffect, useRef, useState } from 'react'
 import { AgentPromptButton } from '../../components/AgentPromptButton'
 import { MunariLogo } from '../../components/MunariLogo'
 import '../../components/system'
-import { DEMOS, GUIDE_URL, SOURCE_ROOT, BROWSER_GUIDE, INSTALL_SNIPPET, type Demo } from '../../components/sceneCatalog'
+import { DEMOS, GUIDE_URL, SOURCE_ROOT, BROWSER_GUIDE, INSTALL_SNIPPET, runsHere, type Demo } from '../../components/sceneCatalog'
 import { HomeSeam } from './HomeSeam'
 import { HomeStage } from './HomeStage'
 import { sceneUrl } from '../../captureMode'
+import { PHONE } from '../../lib/phoneWindow'
+import { useMediaQuery } from '../../lib/useMediaQuery'
 import './home.css'
 
 interface HomeProps { onReady?: () => void }
 
 export function HomeApp({ onReady }: HomeProps) {
   const [ready, setReady] = useState(false)
-  const [demo, setDemo] = useState<Demo>(DEMOS[0])
+  const isPhone = useMediaQuery(PHONE)
+  const listed = DEMOS.filter((entry) => runsHere(entry.id, isPhone))
+  const [chosen, setChosen] = useState<Demo>(DEMOS[0])
+  // A tablet's window can narrow to a phone's while a demo is on the stage.
+  const demo = runsHere(chosen.id, isPhone) ? chosen : listed[0]
   const stageRef = useRef<HTMLElement>(null)
 
   // The opening cover lifts once the page's own faces have loaded, so the
@@ -31,7 +37,7 @@ export function HomeApp({ onReady }: HomeProps) {
   }, [onReady])
 
   const choose = (next: Demo) => {
-    setDemo(next)
+    setChosen(next)
     const stage = stageRef.current
     if (!stage) return
     const stageIsAboveView = stage.getBoundingClientRect().top < 0
@@ -66,7 +72,7 @@ export function HomeApp({ onReady }: HomeProps) {
 
         <section className="home-index" id="home-index" tabIndex={-1} aria-label="Demos">
           <ul>
-            {DEMOS.map((entry) => (
+            {listed.map((entry) => (
               <li key={entry.id}>
                 <button type="button" aria-pressed={entry.id === demo.id} onClick={() => choose(entry)}>
                   <img src={`/thumbs/${entry.id}.jpg`} alt="" loading="lazy" />

@@ -1,5 +1,5 @@
 // The phone header part of gate:lab-interactions: on a phone, the bar above
-// every catalog demo stays one control row with at most two instruction lines.
+// every demo it lists stays one control row with at most two instruction lines.
 // On a sideways phone, which is short of height, it stays the one row.
 //
 // The bar that wrapped its links into three rows took 160–201 px of a 548 px
@@ -31,20 +31,21 @@ const PHONES = [
 
 export async function walkPhoneHeader({ browser, server, port, problems }) {
   const { DEMOS } = await server.ssrLoadModule('/src/components/sceneCatalog.ts')
+  const listed = DEMOS.filter((demo) => !demo.desktopOnly)
   const page = await browser.newPage()
   try {
     await answerDemoFrames(page)
     for (const { width, height, maxPx } of PHONES) {
       const viewport = `${width}x${height}`
       await page.setViewport({ width, height, deviceScaleFactor: 2, isMobile: true, hasTouch: true })
-      await page.goto(`http://localhost:${port}/?scene=${DEMOS[0].id}`, { waitUntil: 'load' })
+      await page.goto(`http://localhost:${port}/?scene=${listed[0].id}`, { waitUntil: 'load' })
       await page.waitForSelector('html:not([data-opening]) .m-bar--compact')
       await page.evaluate(() => document.fonts.ready)
       if (!(await page.evaluate(() => [...document.fonts].some((face) => face.family.replaceAll('"', '') === 'Archivo' && face.status === 'loaded')))) {
         problems.push(`phone header ${viewport}: Archivo did not load, so line wrapping was not measured`)
         return
       }
-      for (const [index, { id, title }] of DEMOS.entries()) {
+      for (const [index, { id, title }] of listed.entries()) {
         const shown = await page.waitForFunction(
           (expected) => document.querySelector('.m-bar-title')?.textContent === expected,
           { timeout: 5_000 },
@@ -60,7 +61,7 @@ export async function walkPhoneHeader({ browser, server, port, problems }) {
         }))
         if (header > maxPx) problems.push(`phone header ${viewport} ${id}: ${header.toFixed(1)} px, over ${maxPx}`)
         if (Math.abs(frameBottom - height) > 0.5) problems.push(`phone header ${viewport} ${id}: the demo frame ends at ${frameBottom.toFixed(1)} px, not the viewport's ${height}`)
-        if (index === DEMOS.length - 1) break
+        if (index === listed.length - 1) break
         await page.tap('.m-bar-compact a[aria-label^="Next"]')
       }
     }

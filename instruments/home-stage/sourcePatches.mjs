@@ -26,7 +26,7 @@ export const faults = {
   'hand-keeps-swipes': {
     about: 'Chrome hand takes every drag inside a page that scrolls, as it does on a page of its own',
     fails: /^marble-hand at \d+ px: three swipes up on the demo did not scroll the page$/,
-    widths: PHONE_WIDTHS,
+    widths: TABLET_WIDTHS,
   },
   'stage-unscaled': {
     about: 'The home stage never scales its frame, so a demo laid out for a desktop draws past a tablet\'s stage',
