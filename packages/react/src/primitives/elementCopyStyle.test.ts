@@ -38,10 +38,10 @@ describe('authorPseudoSelectors', () => {
   it('survives circular @import stylesheets without infinite recursion', () => {
     const first = makeSheet('.a::after { content: "a"; }')
     const second = makeSheet('.b::before { content: "b"; }')
-    const firstRule = first.cssRules[0]!
-    const secondRule = second.cssRules[0]!
-    withRules(first, [makeImportRule(second), firstRule])
-    withRules(second, [makeImportRule(first), secondRule])
+    const firstRules = [...first.cssRules]
+    const secondRules = [...second.cssRules]
+    withRules(first, [makeImportRule(second), ...firstRules])
+    withRules(second, [makeImportRule(first), ...secondRules])
 
     const found = authorPseudoSelectors(fakeDoc([first]))
     expect(found.get('before')).toEqual(['.b'])
