@@ -11,6 +11,12 @@
 // once per scale. ENGINE_LIMITS lists the targets an engine itself draws
 // differently from the page, whatever copy it is given.
 //
+// Every target runs a second time beside a sheet from another origin, whose
+// rules script cannot read. There the copy must not write a ::first-line or
+// ::first-letter rule the page does not have. With one on every block, 9
+// targets differed at each scale under html-in-canvas (m5, 2026-12-29). The
+// faults and build times use the first pass only.
+//
 // The run fails when a target the law builds differs from the page outside
 // ENGINE_LIMITS, or matches inside it, when a refusal target builds or is
 // refused with another code, when a fault goes undetected, when a build
@@ -29,7 +35,9 @@
 // scene, and each target at one page position (platform.md #52). Headless Chrome
 // draws at 60 Hz. Build times leave out the engine's paint.
 import assert from 'node:assert/strict'
+import { once } from 'node:events'
 import { mkdirSync, writeFileSync } from 'node:fs'
+import { createServer as createHttpServer } from 'node:http'
 import os from 'node:os'
 import path from 'node:path'
 import { createServer } from 'vite'
@@ -130,6 +138,13 @@ await server.listen()
 const base = server.resolvedUrls?.local[0]
 assert(base, 'Vite did not start')
 
+// Another port is another origin, and without a CORS header script cannot read the sheet.
+const otherOrigin = createHttpServer((_request, response) => response.writeHead(200, { 'content-type': 'text/css' }).end('.ec-unused { color: red }'))
+otherOrigin.listen(0, '127.0.0.1')
+await once(otherOrigin, 'listening')
+const unreadableSheet = `http://127.0.0.1:${otherOrigin.address().port}/sheet.css`
+const PASSES = ENGINES.flatMap((engine) => [{ engine, sheet: null }, { engine, sheet: unreadableSheet }])
+
 const verdict = (row) => row.otherDensity ? 'other density' : row.clipped ? 'clipped' : row.pixels === 0 && row.translucent === 0 && !row.boxMismatch && row.unshown === 0 ? 'match' : 'differs'
 
 try {
@@ -148,14 +163,14 @@ try {
     report.chrome = await browser.version()
     let timed = false
     try {
-      for (const engine of ENGINES) {
-        const name = `${engine} dpr${scale}`
+      for (const { engine, sheet } of PASSES) {
+        const name = `${engine} dpr${scale}${sheet ? ' unreadable-sheet' : ''}`
         const page = await browser.newPage()
         page.setDefaultTimeout(60_000)
         const problems = []
         page.on('pageerror', (error) => problems.push(String(error)))
         try {
-          await page.goto(`${base}?engine=${engine}`, { waitUntil: 'load' })
+          await page.goto(`${base}?${new URLSearchParams({ engine, ...(sheet && { sheet }) })}`, { waitUntil: 'load' })
           await page.waitForFunction(() => globalThis.__elementCapture !== undefined)
           const state = await page.evaluate(() => globalThis.__elementCapture.ready())
           report.capability.push({ name, ...state })
@@ -166,6 +181,7 @@ try {
             console.log(message)
             continue
           }
+          if (state.sheetRead !== !sheet) failures.push(`${name}: expected script to ${sheet ? 'be refused' : 'read'} every sheet`)
           if (!state.facesLoaded || !state.imageDecoded) failures.push(`${name}: the fixture's faces or image did not load, so those targets prove nothing`)
 
           await settleFrames(page, 4)
@@ -182,7 +198,8 @@ try {
           const refused = new Set(REFUSALS.map((r) => r.target))
           const targets = (await page.evaluate(() => globalThis.__elementCapture.targets())).filter((t) => !refused.has(t))
           const runs = targets.map((target) => ({ target, law: 'shipped', heldInner: false }))
-          runs.push({ target: 'nested-outer', law: 'shipped', heldInner: true }, ...FAULTS.filter((fault) => !fault.engines || fault.engines.includes(engine)))
+          runs.push({ target: 'nested-outer', law: 'shipped', heldInner: true })
+          if (!sheet) runs.push(...FAULTS.filter((fault) => !fault.engines || fault.engines.includes(engine)))
           for (const run of runs) await measure(page, name, engine, scale, run)
 
 
@@ -206,6 +223,7 @@ try {
     }
   }
 } finally {
+  otherOrigin.close()
   await server.close()
 }
 

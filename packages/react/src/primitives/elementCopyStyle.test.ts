@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { describe, expect, it } from 'vitest'
-import { authorPseudoSelectors, PSEUDOS } from './elementCopyStyle'
+import { authorPseudoSelectors, pseudoReader, PSEUDOS } from './elementCopyStyle'
 
 function makeSheet(ruleText?: string): CSSStyleSheet {
   const sheet = new CSSStyleSheet()
@@ -60,5 +60,30 @@ describe('authorPseudoSelectors', () => {
 
     const found = authorPseudoSelectors(fakeDoc([root]))
     for (const pseudo of PSEUDOS) expect(found.get(pseudo)).toEqual(['*'])
+  })
+})
+
+describe('pseudoReader', () => {
+  const look = (style: string) => {
+    const element = document.createElement('div')
+    element.style.cssText = `font-size:20px;color:rgb(1, 2, 3);${style}`
+    document.body.append(element)
+    return getComputedStyle(element)
+  }
+
+  it('writes no rule for a first line that only inherits, whatever its block has of its own', () => {
+    const read = pseudoReader()
+    expect(read('first-line', look(''), look('margin:4px;background-color:rgb(9, 9, 9);opacity:0.5'))).toBeNull()
+    expect(read('first-letter', look(''), look('float:left;padding:3px'))).toBeNull()
+  })
+
+  it('writes the rule once the first line or letter has a look of its own', () => {
+    expect(pseudoReader()('first-line', look('color:rgb(200, 0, 0)'), look(''))).toContain('color:rgb(200, 0, 0);')
+    expect(pseudoReader()('first-line', look('background-color:rgb(9, 9, 9)'), look('background-color:rgb(9, 9, 9)'))).toContain('background-color:rgb(9, 9, 9);')
+    expect(pseudoReader()('first-letter', look('margin-right:6px'), look('margin-right:6px'))).toContain('margin-right:6px;')
+  })
+
+  it('always writes a marker, whose defaults the browser sets', () => {
+    expect(pseudoReader()('marker', look(''), look(''))).toContain('font-size:20px;')
   })
 })

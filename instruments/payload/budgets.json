@@ -3,7 +3,7 @@
   "bakedEnvironment": { "loaded": 300500, "deferred": 0 },
   "dynamicDriver": { "loaded": 103000, "deferred": 168500 },
   "dynamicVideo": { "loaded": 103000, "deferred": 168500 },
-  "elementCapture": { "loaded": 102400, "deferred": 10300 },
+  "elementCapture": { "loaded": 102400, "deferred": 10900 },
   "elementSurface": { "loaded": 100500, "deferred": 174500 },
   "encodedOutput": { "loaded": 131000, "deferred": 0 },
   "gpuSurface": { "loaded": 92200, "deferred": 176000 },

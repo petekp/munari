@@ -134,23 +134,56 @@ export const hasFirstLine = (css: CSSStyleDeclaration) => !NO_FIRST_LINE.has(css
  * ::first-letter Pseudo-element"). A name that matches but does not apply is
  * harmless, because the browser drops it from the copy's rule too.
  */
-const FIRST_LINE = '(-webkit-)?(color$|font-|background-|text-|letter-|word-|line-height|vertical-align|visibility|opacity|box-shadow|ruby-position)'
+const FIRST_LINE = '(-webkit-)?(color$|font-|background-|text-|letter-|word-|line-height|vertical-align|baseline-|[a-z]+-baseline|visibility|opacity|box-shadow|ruby-position)'
 const APPLIED = new Map<Pseudo, RegExp>([
   ['first-line', new RegExp(`^${FIRST_LINE}`)],
   ['first-letter', new RegExp(`^(${FIRST_LINE}|(-webkit-)?(border-|corner-|margin-|padding-|float|initial-letter))`)],
 ])
 
+/** The applied properties a pseudo-element inherits. */
+const INHERITED = /^(-webkit-)?(color$|font-|letter-|word-|line-height|visibility|ruby-position|text-(?!decoration|overflow|box-trim|fit))/
+
 /**
- * Reads a pseudo-element's declarations. A computed style lists 491
+ * The applied properties it does not inherit and that show on their own, with
+ * their initial values as every engine computes them. The others, such as a
+ * border's color or a background's size, show only with one of these.
+ */
+const INITIAL = new Map([
+  ['background-color', 'rgba(0, 0, 0, 0)'], ['background-image', 'none'], ['box-shadow', 'none'], ['opacity', '1'],
+  ['text-decoration-line', 'none'], ['vertical-align', 'baseline'], ['float', 'none'], ['initial-letter', 'normal'], ['-webkit-initial-letter', 'normal'],
+  ...['top', 'right', 'bottom', 'left'].flatMap((side): Array<[string, string]> => [[`margin-${side}`, '0px'], [`padding-${side}`, '0px'], [`border-${side}-style`, 'none']]),
+])
+
+/**
+ * Whether a ::first-line or ::first-letter looks as it would without any rule.
+ * Beside a sheet script cannot read, every block is read. A generated rule
+ * there replaces lengths the pseudo-element inherits exactly with ones rounded
+ * to 6 significant digits. In WebKit a ::first-letter rule also drops the
+ * kerning after that letter: "To" at 40 px grew from 42.25 to 46.69 px (m5,
+ * 2026-12-29).
+ */
+function looksUnstyled(names: readonly string[], applied: RegExp, computed: CSSStyleDeclaration, own: CSSStyleDeclaration): boolean {
+  for (const [name, initial] of INITIAL) {
+    // An engine without the property reads it as ''.
+    if (applied.test(name) && ![initial, ''].includes(computed.getPropertyValue(name))) return false
+  }
+  return names.every(name => !INHERITED.test(name) || computed.getPropertyValue(name) === own.getPropertyValue(name))
+}
+
+/**
+ * Reads a pseudo-element's declarations beside its element's own style; null
+ * when no rule styles its first line or letter. A computed style lists 491
  * properties and ::first-line takes about 60 of them. Beside a sheet script
  * cannot read, every element is read, and all 491 took a 1,665-element copy
  * from 586 to 1,740 ms (cms-128, m5, 2026-12-29).
  */
-export function pseudoReader(): (pseudo: Pseudo, computed: CSSStyleDeclaration) => string {
+export function pseudoReader(): (pseudo: Pseudo, computed: CSSStyleDeclaration, own: CSSStyleDeclaration) => string | null {
   const names = new Map<Pseudo, readonly string[]>()
-  return (pseudo, computed) => {
+  return (pseudo, computed, own) => {
+    const applied = APPLIED.get(pseudo)
     let read = names.get(pseudo)
-    if (!read) names.set(pseudo, read = Array.from(computed).filter(name => APPLIED.get(pseudo)?.test(name) ?? true))
+    if (!read) names.set(pseudo, read = Array.from(computed).filter(name => applied?.test(name) ?? true))
+    if (applied && looksUnstyled(read, applied, computed, own)) return null
     return read.map(name => `${name}:${computed.getPropertyValue(name)};`).join('')
   }
 }

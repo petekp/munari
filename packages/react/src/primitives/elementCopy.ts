@@ -156,7 +156,7 @@ function startCopy(element: HTMLElement, { exclude, focusLook = null, recordLook
     const content = computed.content
     if ((pseudo === 'before' || pseudo === 'after') && !generatesContent(content)) return null
     for (const name of counterNames(content)) shownCounters.add(name === 'list-item' && source === element ? ROOT_LIST_ITEM : name)
-    return readPseudo(pseudo, computed)
+    return readPseudo(pseudo, computed, css)
   }
 
   const motion = readMotionNow(element, {

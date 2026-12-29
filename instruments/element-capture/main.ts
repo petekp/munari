@@ -25,6 +25,20 @@ const params = new URLSearchParams(location.search)
 if (params.get('engine') === 'snapdom') setCaptureEngine(snapdomCaptureEngine)
 mountFixture()
 
+const sheetFromElsewhere = params.get('sheet')
+const sheetLoaded = sheetFromElsewhere && new Promise((resolve, reject) => {
+  document.head.append(Object.assign(document.createElement('link'), { rel: 'stylesheet', href: sheetFromElsewhere, onload: resolve, onerror: reject }))
+})
+
+/** Whether script can read the rules of every sheet on the page. */
+function readsEverySheet(): boolean {
+  try {
+    return [...document.styleSheets].every(sheet => sheet.cssRules.length >= 0)
+  } catch {
+    return false
+  }
+}
+
 // ── one capture at a time ────────────────────────────────────────────────
 
 interface Held extends HeldPixels {
@@ -101,6 +115,7 @@ const targets = () => [...document.querySelectorAll<HTMLElement>('[data-ec-targe
   .map(element => element.getAttribute('data-ec-target') ?? '')
 
 async function ready() {
+  await sheetLoaded
   await document.fonts.ready
   const faces = await Promise.all([
     document.fonts.load("900 26px 'Bodoni Moda'"), document.fonts.load("15px 'Courier Prime'"),
@@ -113,6 +128,7 @@ async function ready() {
     engine: captureEngine().name,
     native: captureEngine().native,
     facesLoaded: faces.every(list => list.length > 0 && list.every(face => face.status === 'loaded')),
+    sheetRead: readsEverySheet(),
     imageDecoded: Boolean(image?.complete && image.naturalWidth > 0),
   }
 }
