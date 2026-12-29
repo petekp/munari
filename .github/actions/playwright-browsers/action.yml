@@ -18,9 +18,10 @@ runs:
         install=(npx --no -- playwright-core install --with-deps firefox webkit)
         timeout 4m "${install[@]}" && exit 0
         echo "::warning title=Playwright install::the first try failed or took over 4 minutes, so this job tries again without Azure's Ubuntu mirror"
-        # apt runs as root, so the time limit above cannot stop it.
+        # apt runs as root, so the time limit above cannot stop it. The dpkg it
+        # started can outlive it, and holds the lock the next line needs.
         sudo pkill -x apt-get || true
-        while pgrep -x apt-get > /dev/null; do sleep 1; done
+        while pgrep -x 'apt-get|dpkg' > /dev/null; do sleep 1; done
         sudo dpkg --configure -a
         sudo sed -i '/azure/d' /etc/apt/apt-mirrors.txt
         cat /etc/apt/apt-mirrors.txt
