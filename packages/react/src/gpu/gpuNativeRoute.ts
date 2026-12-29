@@ -239,7 +239,7 @@ export function createGpuNativeRouteManager(
 
     const handoff = pointerRouteHandoff(slot.route, next)
     if (handoff.closeRelay) duties.closeRelay(surface)
-    if (handoff.park) slot.rig?.park()
+    if (handoff.park) slot.rig?.park(handoff.rearmRelay)
     const covered = next === 'native' && hostEl && rootEl && space ? ride(slot, hostEl, rootEl, space, handoff.lift) : false
     if (handoff.rearmRelay) duties.rearmRelay(surface)
     if (handoff.bridgePage) duties.bridgePage(surface)

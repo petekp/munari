@@ -31,23 +31,21 @@ import {
   createSurfacePose,
   nativeRideStyle,
   pointerRouteHandoff,
-  poseOnScreen,
   rendererCoversHost,
   routeFor,
-  surfacePose,
   withHandTime,
   zIndexAbove,
   type PointerRoute,
   type PointerRouteHandoff,
   type PointerRouteRequest,
-  type SurfacePose,
 } from '@munari/core'
-import { materialIsDoubleSided, presentsUnitPlane } from './surfacePlane'
+import { presentsUnitPlane } from './surfacePlane'
 import { pageCoversHost } from './pageCoversHost'
 import { createHoveringRig, type HoveringRig } from './stillMouseHover'
 import { insideRidingHost, noteRouteMove, relayPressAt, routeMoves } from './surfaceOverlap'
 import { readPointerAt, type PointerReading } from './surfacePointerReading'
 import { hostSpace, inHostSpace } from './surfaceHostSpace'
+import { couldRide, measurePose } from './surfaceRouteConditions'
 import { claimSourcePointer, releaseSourcePointer, registerSourcePointerPresenter, sourceHasOnePointerPose } from './surfacePointerOwnership'
 
 export { materialIsDoubleSided, registerSurfacePlane } from './surfacePlane'
@@ -102,47 +100,6 @@ export interface SurfaceRouteController {
 
 const POINTER_TYPES = ['pointermove', 'pointerdown', 'pointerup', 'pointercancel'] as const
 
-/**
- * Measure the geometric conditions: project the pose, then judge facing and
- * on-screen. Only called once the cheap conditions have already allowed
- * native — a rect read forces layout, so this is not free.
- */
-function measurePose(input: SurfaceRouteStep, pose: SurfacePose) {
-  const view = input.glCanvas.ownerDocument.defaultView
-  const rect = input.glCanvas.getBoundingClientRect()
-  input.camera.updateMatrixWorld()
-  if(!input.renderMatrix)input.mesh.updateWorldMatrix(true, false)
-  surfacePose(
-    {
-      contentWidth: input.contentWidth,
-      contentHeight: input.contentHeight,
-      mirrorU: false,
-      model: (input.renderMatrix ?? input.mesh.matrixWorld).elements,
-      view: input.camera.matrixWorldInverse.elements,
-      projection: input.camera.projectionMatrix.elements,
-      viewportLeft: rect.left,
-      viewportTop: rect.top,
-      viewportWidth: rect.width,
-      viewportHeight: rect.height,
-    },
-    pose,
-  )
-  return {
-    facing: pose.frontFacing || materialIsDoubleSided(input.mesh),
-    onScreen: view !== null && poseOnScreen(pose, view.innerWidth, view.innerHeight),
-  }
-}
-
-/** The native route's conditions that read no layout. */
-function couldRide(
-  input: SurfaceRouteStep,
-  conditions: { hearing: boolean; planar: boolean; exclusiveSource: boolean },
-  hasRig: boolean,
-): boolean {
-  return input.request === 'auto' && input.capable && conditions.hearing &&
-    conditions.planar && conditions.exclusiveSource && hasRig
-}
-
 export function createSurfaceRoute(): SurfaceRouteController {
   const pose = createSurfacePose()
   const raycaster = new THREE.Raycaster()
@@ -170,8 +127,8 @@ export function createSurfaceRoute(): SurfaceRouteController {
   let zIndex = 1
   let latest: { input: SurfaceRouteStep; duties: SurfaceRouteRelayDuties } | null = null
 
-  const parkRig = () => {
-    rig?.park()
+  const parkRig = (toRelay = false) => {
+    rig?.park(toRelay)
     releaseSourcePointer(rigHost, token)
   }
 
@@ -298,7 +255,7 @@ export function createSurfaceRoute(): SurfaceRouteController {
   function moveRoute(handoff: PointerRouteHandoff, canvas: HTMLCanvasElement, duties: SurfaceRouteRelayDuties) {
     if (!handoff.moved) return
     if (handoff.closeRelay) duties.closeRelay()
-    if (handoff.park) parkRig()
+    if (handoff.park) parkRig(handoff.rearmRelay)
     if (handoff.lift) zIndex = zIndexAbove(canvas)
     if (handoff.lift || handoff.park) noteRouteMove()
     // The pointer over a covered Surface belongs to what covers it.

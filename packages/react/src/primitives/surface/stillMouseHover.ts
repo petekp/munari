@@ -20,15 +20,33 @@
 // hover until the next mouse move, while a tilted one had it at once (Chrome
 // 159, 2026-12-28).
 //
+// When the relay takes over a hovered card, it takes the hover too. Chrome's own
+// leave reaches the parked content up to a frame later, and is kept from it.
+// Content that bends while hovered heard that leave after the relay's enter,
+// went flat, rode again and was entered again: the studio's Fisheye lens opened
+// and shut about 2.6 times a second under a still mouse. Before this module laid
+// the host out, the leave came with the next mouse move and shut the lens once
+// (Chrome 159, 2026-12-29).
+//
 // Ownership: core's rig writes the pose and the twins. This module decides when
 // a pose can have changed what is under the mouse. Both bindings ride through it.
 
-import { createNativePointerRig, lastPointerPlace, onPressLost, type SurfacePose, type SurfaceRideStyle } from '@munari/core'
+import {
+  clearPointerState,
+  createNativePointerRig,
+  hasRelayedHover,
+  lastPointerPlace,
+  onPressLost,
+  seedHoverFromPage,
+  type SurfacePose,
+  type SurfaceRideStyle,
+} from '@munari/core'
 
 export interface HoveringRig {
   /** Wears the pose. Safe to call every frame: a pose that did not move causes no layout. */
   readonly ride: (style: SurfaceRideStyle, pose: SurfacePose) => void
-  readonly park: () => void
+  /** Ends the ride. With `toRelay`, the caller re-arms the relay next, and the relay keeps the hover the browser began. */
+  readonly park: (toRelay?: boolean) => void
   readonly riding: () => boolean
 }
 
@@ -70,6 +88,22 @@ function onceReleased(restore: () => void) {
   const stopLost = onPressLost(end)
 }
 
+/** Keeps the browser's own leave from content in `host`, until the browser finds the mouse over something else. */
+function withholdBrowserLeave(host: HTMLElement): AbortController {
+  const withholding = new AbortController()
+  const options = { capture: true, signal: withholding.signal }
+  const isOnHost = ({ target }: Event) => target instanceof Node && host.contains(target)
+  const onLeave = (event: Event) => {
+    if (event.isTrusted && isOnHost(event)) event.stopImmediatePropagation()
+  }
+  for (const type of ['pointerout', 'pointerleave', 'mouseout', 'mouseleave']) document.addEventListener(type, onLeave, options)
+  // The last boundary event of a crossing.
+  document.addEventListener('mouseover', (event) => {
+    if (event.isTrusted && !isOnHost(event)) withholding.abort()
+  }, options)
+  return withholding
+}
+
 let layouts = 0
 
 export function createHoveringRig(host: HTMLElement, root: HTMLElement, canvas: HTMLElement): HoveringRig {
@@ -78,6 +112,16 @@ export function createHoveringRig(host: HTMLElement, root: HTMLElement, canvas: 
   let stoodAt: number[] = []
   /** The host's own style, while one from here stands in its place. */
   let own: { readonly bottom: string; readonly placeSelf: string } | null = null
+  let withholding: AbortController | null = null
+
+  /** Gives the relay the hover the browser began on the content. The relay ends it if it does not find the mouse there. */
+  const handHoverToRelay = () => {
+    if (!seedHoverFromPage(root)) return
+    const { signal } = (withholding = withholdBrowserLeave(host))
+    queueMicrotask(() => {
+      if (!signal.aborted && !hasRelayedHover(root)) clearPointerState(root)
+    })
+  }
 
   /** Writes a new `bottom` each time, so two in one frame cannot cancel out. */
   const causeLayout = () => {
@@ -93,16 +137,18 @@ export function createHoveringRig(host: HTMLElement, root: HTMLElement, canvas: 
   return {
     riding: rig.riding,
     ride(style, { quad }) {
+      withholding?.abort()
       rig.ride(style)
       // The transform is no guide: an element that moves with the host inside it leaves it unchanged.
       if (stoodAt.length > 0 && stoodAt.every((value, i) => value === quad[i])) return
       if (isUnderRestingMouse(quad) || isUnderRestingMouse(stoodAt)) causeLayout()
       stoodAt = Array.from(quad)
     },
-    park() {
+    park(toRelay = false) {
       if (!rig.riding()) return
       rig.park()
       if (isUnderRestingMouse(stoodAt)) {
+        if (toRelay) handHoverToRelay()
         causeLayout()
         // Lays the host out now, so that putting its style back is a change Chrome sees.
         host.getBoundingClientRect()
