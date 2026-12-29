@@ -92,7 +92,7 @@ list the ones CI runs. Several runners share the
 - [native-route-cost](native-route-cost/run.mjs): What moving cards on the `/gpu` native pointer route cost the main thread. `probe:native-route-cost`
 - [newest-dependencies](newest-dependencies/README.md): Runs the install check and browser checks daily on newly released dependencies.
 - [no-gpu](no-gpu/run.mjs): Every public demo opens in a Chrome with no GPU. `gate:no-gpu`
-- [other-browsers](other-browsers/run.mjs): A Surface mounts, lifts, clicks and lands in Firefox and WebKit. `gate:other-browsers`
+- [other-browsers](other-browsers/run.mjs): A Surface mounts, lifts, clicks and lands in Firefox and WebKit, and typing in an isolated field draws what a full capture draws. `gate:other-browsers`
 - [pad-mesh](pad-mesh/run.mjs): What the pad mesh costs beside a custom material or finish, and its pixels. `probe:pad-mesh`
 - [page-layer-cost](page-layer-cost/run.mjs): What the layer on each Surface page slot costs. `probe:page-layer-cost`
 - [paired-capture](paired-capture/run.mjs): Captures of two states of one Surface stay paired. `gate:paired-capture`

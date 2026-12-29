@@ -117,6 +117,7 @@ on:
           - gate:fault -- no-gpu start-refusal-unreported
           - gate:fault -- other-browsers relay-loses-click
           - gate:fault -- other-browsers typed-om-assumed
+          - gate:fault -- other-browsers viewbox-crops-field
           - gate:fault -- stress-page extra-attributes-replace-plane
           - gate:fault -- stress-page finish-version-bump
           - gate:fault -- stress-page frame-left-undrawn

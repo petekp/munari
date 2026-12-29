@@ -2,7 +2,8 @@
 // mounts, lifts into a three.js scene through snapDOM, counts one click on a
 // button there, takes typing in a field, and lands on the page. Nothing
 // throws. A `/gpu` Surface, with no WebGPU in either browser, stays on the
-// page and takes a click.
+// page and takes a click. Typing in a field listed in `isolatedTextInputs`
+// draws what a full capture draws (isolatedFieldCase.mjs).
 //
 // The fault this answers: munari 0.8.0 threw `CSSUnitValue is not defined`
 // whenever a Surface mounted in Firefox 160 or older, the ESR included (#422),
@@ -31,6 +32,7 @@ import { failureOf, writeFaultReport } from '../faultReport.mjs'
 import { armHardDeadline } from '../hardDeadline.mjs'
 import { sourcePatchPlugin } from '../sourcePatches.mjs'
 import { faultGate } from './faults.mjs'
+import { typeInIsolatedField } from './isolatedFieldCase.mjs'
 import { sourcePatches } from './sourcePatches.mjs'
 import { sourceAliases } from '../sourceAliases.mjs'
 
@@ -146,7 +148,7 @@ async function runBrowser({ label: subject, type, withoutTypedOm = false }, base
     return failure === null
   }
 
-  const open = async (query, before) => {
+  const load = async (address, before) => {
     const page = await browser.newPage({ viewport: { width: 800, height: 600 }, deviceScaleFactor: DEVICE_SCALE })
     page.setDefaultTimeout(TIMEOUT_MS)
     page.on('pageerror', (error) => thrown.push(String(error)))
@@ -154,7 +156,11 @@ async function runBrowser({ label: subject, type, withoutTypedOm = false }, base
       if (message.type() === 'error') thrown.push(message.text())
     })
     if (before) await page.addInitScript(before)
-    await page.goto(`${base}${query}`)
+    await page.goto(`${base}${address}`)
+    return page
+  }
+  const open = async (query, before) => {
+    const page = await load(query, before)
     await page.waitForFunction(() => window.__otherBrowsers?.ready === true)
     return page
   }
@@ -266,6 +272,13 @@ async function runBrowser({ label: subject, type, withoutTypedOm = false }, base
         if (presentation !== 'page') throw new Error(`the /gpu Surface shows ${presentation}`)
         if (count !== 1) throw new Error(`one click on the page counted ${count} times`)
         await unmount(page)
+      })
+
+      await page?.close()
+      thrown.length = 0
+      await check('isolated field', async () => {
+        page = await load('isolatedField.html')
+        await typeInIsolatedField(page)
       })
     }
   } finally {

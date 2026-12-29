@@ -349,6 +349,9 @@ jobs:
       - name: gate:fault -- other-browsers relay-loses-click
         if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
         run: node instruments/ci/attempts.mjs --once --minutes 5 -- npm run gate:fault -- other-browsers relay-loses-click
+      - name: gate:fault -- other-browsers viewbox-crops-field
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+        run: node instruments/ci/attempts.mjs --once --minutes 5 -- npm run gate:fault -- other-browsers viewbox-crops-field
       - *upload-gate-results
 
   # The one check branch protection requires from this workflow. It waits on

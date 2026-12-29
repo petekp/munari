@@ -25,4 +25,15 @@ export const sourcePatches = [
       },
     ],
   },
+  {
+    probe: 'other-browsers',
+    file: 'packages/react/src/snapdom.ts',
+    edits: [
+      {
+        marker: "wrapper.style.setProperty('transform', `translate(${-clip.x}px,${-clip.y}px)`, 'important')",
+        replacement: "svg.setAttribute('viewBox', `${clip.x} ${clip.y} ${clip.width} ${clip.height}`)",
+        when: (context) => context.fault === 'viewbox-crops-field',
+      },
+    ],
+  },
 ]
