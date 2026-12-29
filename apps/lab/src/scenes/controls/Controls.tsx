@@ -87,26 +87,10 @@ const noRaycast = () => {}
 function ControlBoard() {
   const [values, setValues] = useState<ControlValues>(INITIAL_VALUES)
   const id = useId()
-  const range = useRef<HTMLInputElement>(null)
-  const draggingRange = useRef(false)
   const change = useCallback(
     (next: Partial<ControlValues>) => setValues((current) => ({ ...current, ...next })),
     [setValues],
   )
-
-  const setWeightFromPointer = useCallback(
-    (clientX: number) => {
-      const box = range.current?.getBoundingClientRect()
-      if (!box || box.width <= 0) return
-      const unit = THREE.MathUtils.clamp((clientX - box.left) / box.width, 0, 1)
-      change({ weight: Math.round(300 + unit * 600) })
-    },
-    [change],
-  )
-
-  const finishRange = useCallback(() => {
-    draggingRange.current = false
-  }, [])
 
   return (
     <form
@@ -117,13 +101,6 @@ function ControlBoard() {
         controlsProof.actions.push({t:performance.now(),trusted:event.nativeEvent.isTrusted,saves:values.saves+1})
         change({ saves: values.saves + 1 })
       }}
-      onPointerMove={(event) => {
-        if (!draggingRange.current) return
-        if (event.buttons === 0) finishRange()
-        else setWeightFromPointer(event.clientX)
-      }}
-      onPointerUp={finishRange}
-      onPointerCancel={finishRange}
     >
       <header className="controls-board__head">
         <div>
@@ -174,17 +151,12 @@ function ControlBoard() {
               Weight <b className="controls-range-value">{values.weight}</b>
             </span>
             <input
-              ref={range}
               data-munari-anchor="range:weight"
               type="range"
               min="300"
               max="900"
               value={values.weight}
               onChange={(event) => change({ weight: Number(event.target.value) })}
-              onPointerDown={(event) => {
-                draggingRange.current = true
-                setWeightFromPointer(event.clientX)
-              }}
             />
           </label>
 

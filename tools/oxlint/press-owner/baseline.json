@@ -7,10 +7,6 @@
     "count": 1,
     "reason": "tells a tap from a drag at the release, and follows no drag"
   },
-  "apps/lab/src/scenes/controls/Controls.tsx": {
-    "count": 1,
-    "reason": "ends the press itself at the next move with no button held"
-  },
   "apps/lab/src/scenes/finish-demo/FinishDemoStage.tsx": {
     "count": 1,
     "reason": "to convert with the finish pages, which other branches are changing"
