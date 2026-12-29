@@ -407,7 +407,10 @@ export function readCloud(page) {
       geometry: cloud.pool.pageMeshes[0].geometry.uuid,
       first: releases.reduce((low, value) => Math.min(low, value), Infinity),
       last: releases.reduce((high, value) => Math.max(high, value), -Infinity),
-      count: releases.length,
+      // Smoke of deleted text can still be in the air, and its amount depends
+      // on when the pool is read, so only live grains of this text count.
+      count: window.__plumeTextSlots().filter(([page, slot]) =>
+        cloud.pool.pageMeshes[page].geometry.getAttribute('aRelease').array[slot] < 1e8).length,
       clocks: new Set(releases).size,
       time: cloud.values.time.value,
     }
