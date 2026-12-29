@@ -17,32 +17,29 @@
 // min-height and flex or grid stretch too (same probe). A browser without
 // computedStyleMap, Firefox, keeps snapDOM's clone unchanged.
 //
+// The pairing: snapDOM's `nodeMap`, clone to source. Position will not do. A
+// clip leaves out the fields outside it, so typing in an isolated field pairs
+// one copy with a page of inputs. Safari and Firefox get a drawing in place of
+// some inputs, which keeps the size snapDOM gave it.
+//
 // Ownership: this module owns an input's height in the clone and never
-// touches the live DOM. Inputs pair by ordinal: snapDOM adds nodes to the
-// clone, so the two trees are not parallel, but it adds no input.
+// touches the live DOM.
 
 import type { SnapdomPlugin } from '@zumer/snapdom'
 
-const inputsOf = (root: Element): Element[] =>
-  [...(root.matches('input') ? [root] : []), ...root.querySelectorAll('input')]
-
 /**
  * Give each cloned input whose live height is `auto` an `auto` height.
- * Returns the live inputs when the two trees hold different numbers of them,
- * since pairing them by ordinal would then resize the wrong field.
+ * Returns the cloned inputs that `nodeMap` pairs with no live input.
  */
-export function restoreAutoInputHeights(root: Element, clone: Element): Element[] {
-  const live = inputsOf(root)
-  const first = live[0]
-  if (!first || !('computedStyleMap' in first)) return []
-  const copies = inputsOf(clone)
-  if (copies.length !== live.length) return live
-  for (const [index, field] of live.entries()) {
-    const copy = copies[index]
-    const heightIsAuto = String(field.computedStyleMap().get('height')) === 'auto'
+export function restoreAutoInputHeights(clone: Element, nodeMap: ReadonlyMap<unknown, unknown>): Element[] {
+  const copies = [...(clone.matches('input') ? [clone] : []), ...clone.querySelectorAll('input')]
+  return copies.filter((copy) => {
+    const field = nodeMap.get(copy)
+    if (!(field instanceof HTMLInputElement)) return true
+    const heightIsAuto = 'computedStyleMap' in field && String(field.computedStyleMap().get('height')) === 'auto'
     if (heightIsAuto && copy instanceof HTMLElement) copy.style.setProperty('height', 'auto', 'important')
-  }
-  return []
+    return false
+  })
 }
 
 /**
@@ -53,13 +50,12 @@ export function autoInputHeightPlugin(announce?: (code: string, message: string)
   return {
     name: 'munari-auto-input-height',
     pure: true,
-    afterClone(context) {
-      const clone = context.clone
-      if (!clone) return
-      const unpaired = restoreAutoInputHeights(context.element, clone)
+    afterClone({ clone, nodeMap }) {
+      if (!clone || !(nodeMap instanceof Map)) return
+      const unpaired = restoreAutoInputHeights(clone, nodeMap)
       if (unpaired.length > 0) announce?.(
         'munari-input-height-unpaired',
-        `the capture holds a different number of inputs than the page's ${unpaired.length}, ` +
+        `the capture holds ${unpaired.length} input(s) that match none on the page, ` +
           'so their values may draw one pixel lower than on the page.',
       )
     },
