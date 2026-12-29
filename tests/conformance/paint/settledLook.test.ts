@@ -119,3 +119,29 @@ it('captures the press of a finger that rests, and nothing of a swipe', async ()
   stopTracking()
   source.dispose()
 })
+
+it('captures a hover that a swipe elsewhere cleared, once the swipe ends', async () => {
+  const { calls, rasterize } = deferred()
+  const source = createRasterizedSource(rasterize, 'test', '<div><button data-hover></button></div>', 100, 50, {}, time.clock)
+  const stopTracking = trackPointerPlace()
+  await drain()
+  resolve(calls[0])
+  await drain()
+  time.pass(PAST_THE_GAP_MS)
+  const button = buttonIn(source.element)
+  const finger = { pointerId: 6, pointerType: 'touch', at: 0 }
+
+  realPointer('pointerdown', finger)
+  button.dispatchEvent(new PointerEvent('pointerout', { bubbles: true }))
+  button.removeAttribute('data-hover')
+  realPointer('pointermove', { ...finger, x: 40 })
+  await settle()
+  expect(calls).toHaveLength(1)
+
+  realPointer('pointerup', { ...finger, x: 40 })
+  await settle()
+  expect(calls).toHaveLength(2)
+
+  stopTracking()
+  source.dispose()
+})
