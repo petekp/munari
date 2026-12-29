@@ -365,7 +365,7 @@ interface SceneLetterProps {
   /** Extrusion is switched on, so this letter carries walls and sorts
    *  them with depth. */
   solid: boolean
-  /** The blur pass is built. Until then the letter stays ink. */
+  /** The blur pass is built. Until then the letter has no light and no relief. */
   fieldsBuilt: React.RefObject<boolean>
 }
 

@@ -165,7 +165,7 @@ function hop(
  *
  * three builds a pass that was never prepared with the blocking call, inside
  * the frame that first draws it. Here that frame came after the page let go
- * of the word, and an iPhone froze in it for 264-326 ms (2026-12-29).
+ * of the word, and an iPhone froze in it for 311-400 ms (2026-12-29).
  * Every hop wears one material and one target format, so one hop builds the
  * pass for all of them.
  */

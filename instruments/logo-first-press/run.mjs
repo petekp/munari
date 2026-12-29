@@ -12,7 +12,7 @@
 // It fails when the press runs any node build or any blocking pipeline build,
 // or when the letters' shader is not one module at load. The blur behind the
 // material shader (logoFields) was the late one: its first pass ran after the
-// page let go and froze an iPhone for 264-326 ms (2026-12-29).
+// page let go and froze an iPhone for 311-400 ms (2026-12-29).
 //
 // Turning Extrude on once rebuilt all six letters' shaders, because the form
 // switch set needsUpdate with each letter's depthWrite: a 103-119 ms frame,
