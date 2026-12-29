@@ -45,6 +45,7 @@ list the ones CI runs. Several runners share the
 - [genie-drain](genie-drain/README.md): Genie's video, film windows, shadow, drags and restore stay continuous through handoffs. `gate:genie-duplicate`, `gate:genie-film`, `gate:genie-film-context`, `probe:genie-film-soak`, `gate:genie-film-reorder`, `gate:genie-shadow`, `gate:genie-restore-flash`, `gate:genie-pose-flash`
 - [genie-first-flight](genie-first-flight/run.mjs): What Genie's first flights after a page load spend, and where. `probe:genie-first-flight`
 - [glass-effects](glass-effects/run.mjs): The Glass renderer repeats exactly, its ripple shows, and the nearer panel wins an overlap. `gate:glass-effects`
+- [glass-lab](glass-lab/run.mjs): First reported glass draw, main thread time and WebGPU render pass time while dragging the capsule. Run `node instruments/glass-lab/run.mjs` after building the lab.
 - [glass-performance](glass-performance/README.md): GPU time of each pass of the real Glass demo.
 - [gpu-direct-media](gpu-direct-media/run.mjs) ([helpers](gpu-direct-media/helpers.mjs)): Direct media capture (`<img>`, `<video>`) pixel parity, style allowlist, live swaps/styles, WebGL2 `<canvas>` refusal, idle-zero pause, and CORS refusal with `CanvasDrawElement` disabled (and optional `--snapdom`). `probe:gpu-direct-media`
 - [gpu-external-video](gpu-external-video/run.mjs): `/gpu` external video bindings draw real decoded frames.

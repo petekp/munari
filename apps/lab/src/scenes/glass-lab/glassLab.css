@@ -1,0 +1,596 @@
+.gl-lab [hidden] {
+  display: none !important;
+}
+.gl-lab,
+.gl-ink {
+  box-sizing: border-box;
+  font:
+    450 14px/1.3 -apple-system,
+    BlinkMacSystemFont,
+    'Segoe UI',
+    sans-serif;
+  -webkit-font-smoothing: antialiased;
+  color-scheme: dark;
+}
+.gl-lab *,
+.gl-ink * {
+  box-sizing: border-box;
+}
+.gl-lab {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: #101114;
+  isolation: isolate;
+}
+.gl-scene,
+.gl-ink {
+  --paper: #121315;
+  --ink: #f3f3f1;
+  --sub: #a5a5a8;
+  --rule: #323337;
+  --quiet: #72747c;
+  --cap: #35363a;
+  --bar: #131416eb;
+  --back: #f5f5f3;
+  --ui: rgba(255, 255, 255, 0.1);
+  color: var(--ink);
+  background: var(--paper);
+}
+:is(.gl-scene, .gl-ink)[data-tone='Day'] {
+  --paper: #f5f5f3;
+  --ink: #131416;
+  --sub: #5b5c62;
+  --rule: #d5d5d3;
+  --quiet: #858586;
+  --cap: #d3d3d2;
+  --bar: #f5f5f3e8;
+  --back: #fff;
+  --ui: #19181d12;
+}
+:is(.gl-scene, .gl-ink)[data-tone='Blue'] {
+  --paper: #133cd9;
+  --ink: #f1f6ff;
+  --sub: #c6d8ff;
+  --rule: #4569ea;
+  --quiet: #aec6ff;
+  --cap: #5c7aea;
+  --bar: #1739c5de;
+  --back: #fff;
+}
+.gl-scene {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+}
+.gl-lab button {
+  appearance: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: inherit;
+  background: none;
+  border: 0;
+  cursor: pointer;
+  letter-spacing: -0.012em;
+  border-radius: 8px;
+  padding: 0 10px;
+  min-width: 32px;
+  height: 34px;
+  font:
+    500 13px/1.1 -apple-system,
+    BlinkMacSystemFont,
+    'Segoe UI',
+    sans-serif;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+  white-space: nowrap;
+  transition:
+    background-color 0.18s,
+    color 0.18s;
+}
+.gl-lab button:focus-visible {
+  outline: 2px solid #78afff;
+  outline-offset: 2px;
+}
+.gl-lab button:hover {
+  background: var(--ui);
+}
+.gl-lab button:active {
+  background: #9396a344;
+}
+.gl-scroll {
+  overflow-anchor: none;
+  width: 100%;
+  height: 100%;
+  position: absolute;
+  inset: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  scrollbar-width: none;
+  overscroll-behavior: contain;
+  outline: none;
+  touch-action: pan-y pinch-zoom;
+}
+.gl-scroll::-webkit-scrollbar {
+  display: none;
+}
+.gl-slice {
+  position: relative;
+  pointer-events: none;
+}
+.gl-surface {
+  position: absolute;
+  left: 0;
+  top: 0;
+  pointer-events: none;
+}
+.gl-sticky {
+  position: sticky;
+  top: 0;
+  left: 0;
+  z-index: 19;
+  height: 0;
+  pointer-events: none;
+  overflow: visible;
+}
+.gl-lab .gl-hit {
+  position: absolute;
+  top: 0;
+  left: 0;
+  padding: 0;
+  touch-action: none;
+  pointer-events: auto;
+  border-radius: 999px;
+  user-select: none;
+  cursor: grab;
+  outline-offset: 5px;
+  transition: none;
+  will-change: transform;
+}
+.gl-lab .gl-hit:hover,
+.gl-lab .gl-hit:active {
+  background: transparent;
+}
+.gl-lab .gl-hit:active,
+.gl-lab .gl-hit[data-held='true'] {
+  cursor: grabbing;
+}
+.gl-ink {
+  user-select: none;
+  overflow: hidden;
+  contain: paint;
+}
+.gl-place {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  border-bottom: 1px solid var(--rule);
+  font-family:
+    Archivo,
+    -apple-system,
+    BlinkMacSystemFont,
+    sans-serif;
+  line-height: 1;
+  font-weight: 555;
+  word-spacing: 0.065em;
+  letter-spacing: -0.047em;
+  white-space: nowrap;
+}
+.gl-place > span {
+  margin-left: -0.04em;
+}
+.gl-clock {
+  flex: none;
+  font:
+    450 0.283em/1 -apple-system,
+    BlinkMacSystemFont,
+    sans-serif;
+  display: flex;
+  align-items: center;
+  gap: 0.43em;
+  letter-spacing: -0.038em;
+  font-variant-numeric: tabular-nums;
+}
+.gl-face {
+  width: 1.21em;
+  height: 1.21em;
+  overflow: visible;
+}
+.gl-face .gl-dial {
+  fill: #f2f2ef;
+  stroke: #16171824;
+  stroke-width: 1.4;
+}
+.gl-face .gl-hands {
+  stroke: #18191b;
+}
+.gl-face[data-night='true'] .gl-dial {
+  fill: #27282c;
+  stroke: #ffffff2a;
+  stroke-width: 1.4;
+}
+.gl-face[data-night='true'] .gl-hands {
+  stroke: #efefee;
+}
+.gl-text {
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  gap: 23px;
+  border-bottom: 1px solid var(--rule);
+}
+.gl-text h2,
+.gl-text p {
+  margin: 0;
+  width: min(100%, 900px);
+  text-wrap: pretty;
+}
+.gl-text h2 {
+  font:
+    560 clamp(38px, 6vw, 102px)/1 Archivo,
+    sans-serif;
+  letter-spacing: -0.04em;
+}
+.gl-text p {
+  color: var(--ink);
+  font:
+    400 clamp(21px, 2.2vw, 38px)/1.37 Georgia,
+    serif;
+  letter-spacing: -0.02em;
+}
+.gl-header {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  height: 66px;
+  padding: 0 28px;
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 25;
+  user-select: none;
+  background: var(--bar);
+  backdrop-filter: blur(26px) saturate(1.15);
+  border-bottom: 1px solid var(--rule);
+}
+.gl-signature {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.gl-signature h1 {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 560;
+  letter-spacing: -0.03em;
+}
+.gl-tabs,
+.gl-tools,
+.gl-bar,
+.gl-benchbar {
+  display: flex;
+  align-items: center;
+}
+.gl-tabs,
+.gl-tools {
+  gap: 3px;
+}
+.gl-tools {
+  justify-self: end;
+}
+.gl-tabs button {
+  padding: 0 14px;
+  color: var(--sub);
+  height: 31px;
+  border-radius: 8px;
+}
+.gl-tabs button[aria-pressed='true'] {
+  color: var(--ink);
+  background: var(--ui);
+}
+.gl-tools .gl-rate {
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  min-width: 36px;
+  color: var(--sub);
+}
+.gl-rule {
+  height: 16px;
+  width: 1px;
+  background: currentColor;
+  opacity: 0.21;
+  margin-inline: 7px;
+}
+.gl-action {
+  width: 34px;
+  flex: none;
+}
+.gl-action svg {
+  flex: none;
+}
+.gl-fade {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  z-index: 21;
+  height: 94px;
+  pointer-events: none;
+  background: linear-gradient(to bottom, transparent, var(--paper) 34px);
+}
+.gl-benchbar {
+  position: absolute;
+  bottom: max(24px, env(safe-area-inset-bottom));
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 28;
+  flex-direction: column;
+  gap: 8px;
+  user-select: none;
+}
+.gl-bar,
+.gl-inspector {
+  background: rgba(33, 34, 37, 0.92);
+  backdrop-filter: blur(24px) saturate(1.28);
+  color: #fbfbfc;
+  box-shadow:
+    0 10px 45px #02041238,
+    0 2px 7px #0003,
+    inset 0 1px 1px #ffffff25,
+    inset 0 0 0 1px #ffffff19;
+}
+.gl-bar {
+  padding: 6px;
+  border-radius: 18px;
+  gap: 2px;
+}
+.gl-bar button,
+.gl-inspector button {
+  color: #c4c5c8;
+}
+.gl-bar button:hover,
+.gl-inspector button:hover {
+  background: #ffffff0d;
+  color: white;
+}
+.gl-bar .gl-profile {
+  height: 37px;
+  padding: 0 19px;
+  border-radius: 12px;
+  font-size: 13px;
+}
+.gl-bar button[aria-pressed='true'] {
+  color: #fff;
+  background: #ffffff20;
+  box-shadow:
+    inset 0 0.8px 0.5px #fff2,
+    0 1px 4px #0002;
+}
+.gl-bar .gl-action {
+  margin: 0 1px;
+  border-radius: 11px;
+}
+.gl-unsupported {
+  text-align: center;
+  width: min(92vw, 600px);
+  color: var(--ink);
+  font-size: 13px;
+  padding: 6px;
+  background: var(--paper);
+}
+.gl-inspector {
+  position: absolute;
+  z-index: 32;
+  right: 22px;
+  top: 80px;
+  max-height: calc(100% - 164px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  width: min(328px, calc(100% - 32px));
+  border-radius: 21px;
+  user-select: none;
+  font-variant-numeric: tabular-nums;
+  transition: opacity 0.15s;
+}
+.gl-scene:has(.gl-hit[data-controls='left']) .gl-inspector {
+  left: 22px;
+  right: auto;
+}
+.gl-scene:has(.gl-hit[data-held='true']) .gl-inspector {
+  opacity: 0.07;
+  pointer-events: none;
+}
+.gl-inspector-head {
+  display: flex;
+  align-items: center;
+  padding: 10px 10px 10px 18px;
+  border-bottom: 1px solid #fff2;
+}
+.gl-inspector h2 {
+  font-size: 14px;
+  letter-spacing: -0.02em;
+  font-weight: 550;
+  flex: 1;
+  margin: 0;
+}
+.gl-inspector button {
+  font-size: 12px;
+}
+.gl-adjustments {
+  padding: 8px 18px 14px;
+}
+.gl-setting {
+  display: grid;
+  grid-template-columns: 90px 1fr 45px;
+  gap: 8px;
+  height: 35px;
+  align-items: center;
+  font-size: 12px;
+  color: #ececef;
+  letter-spacing: -0.005em;
+}
+.gl-setting output {
+  text-align: right;
+  color: #c4c5ca;
+}
+.gl-setting input {
+  appearance: none;
+  cursor: ew-resize;
+  min-width: 0;
+  margin: 0;
+  border: solid transparent;
+  border-width: 12px 0;
+  border-radius: 6px;
+  height: 28px;
+  background-clip: content-box;
+  background: #ffffff27 linear-gradient(#fff, #fff) left center no-repeat;
+  background-clip: content-box;
+}
+.gl-setting input::-webkit-slider-thumb {
+  appearance: none;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  box-shadow: 0 1px 3px #0003;
+  background: white;
+}
+.gl-restore {
+  position: absolute;
+  right: 14px;
+  top: 14px;
+  z-index: 24;
+  opacity: 0.34;
+}
+@media (max-width: 960px) {
+  .gl-scene:has(.gl-hit[data-controls='top']) .gl-inspector {
+    top: 74px;
+    bottom: auto;
+  }
+  .gl-scene:has(.gl-hit[data-controls='bottom']) .gl-inspector {
+    top: auto;
+    bottom: 86px;
+  }
+  .gl-inspector {
+    max-height: clamp(128px, calc(50% - 135px), 288px);
+  }
+}
+@media (max-width: 780px) {
+  .gl-header {
+    height: 54px;
+    padding: 0 12px;
+  }
+  .gl-signature svg {
+    width: 27px;
+  }
+  .gl-tools .gl-rate {
+    display: none;
+  }
+  .gl-tabs button {
+    font-size: 12px;
+    height: 30px;
+    padding: 0 9px;
+  }
+  .gl-tools .gl-rule {
+    margin-inline: 2px;
+  }
+  .gl-action {
+    width: 31px;
+    min-width: 28px;
+  }
+  .gl-clock {
+    font-size: 0.304em;
+  }
+  .gl-inspector {
+    top: auto;
+    bottom: 78px;
+    right: 16px;
+    max-height: clamp(125px, calc(50% - 137px), 288px);
+    width: calc(100% - 32px);
+    border-radius: 16px;
+  }
+  .gl-inspector-head {
+    position: sticky;
+    top: 0;
+    background: #25262a;
+    z-index: 1;
+    padding-block: 4px;
+  }
+  .gl-setting {
+    height: 40px;
+  }
+  .gl-text {
+    gap: 16px;
+  }
+}
+@media (max-width: 620px) {
+  .gl-fade {
+    height: 78px;
+    background: linear-gradient(to bottom, transparent, var(--paper) 21px);
+  }
+  .gl-signature h1,
+  .gl-tools .gl-rule {
+    display: none;
+  }
+  .gl-header {
+    grid-template-columns: 1fr auto auto;
+    gap: 10px;
+  }
+  .gl-clock {
+    flex-direction: column-reverse;
+    font-size: 0.34em;
+    gap: 0.22em;
+    letter-spacing: -0.03em;
+  }
+  .gl-face {
+    width: 1.4em;
+    height: 1.4em;
+  }
+  .gl-tabs,
+  .gl-tools {
+    gap: 0;
+  }
+  .gl-bar {
+    padding: 5px;
+    gap: 0;
+  }
+  .gl-bar .gl-profile {
+    height: 35px;
+    padding: 0 15px;
+  }
+  .gl-benchbar {
+    bottom: max(17px, env(safe-area-inset-bottom));
+  }
+  .gl-bar .gl-rule {
+    margin-inline: 4px;
+  }
+  .gl-tools .gl-action {
+    min-width: 26px;
+    width: 30px;
+  }
+  .gl-text p {
+    font-size: clamp(17px, 5vw, 21px);
+  }
+}
+@media (max-width: 355px) {
+  .gl-bar .gl-profile {
+    padding: 0 10px;
+  }
+  .gl-tabs button {
+    padding: 0 7px;
+  }
+  .gl-header {
+    padding: 0 6px;
+    gap: 3px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .gl-lab button {
+    transition: none;
+  }
+}
