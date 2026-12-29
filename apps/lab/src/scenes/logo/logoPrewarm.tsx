@@ -13,8 +13,8 @@
 // each of the six letters.
 //
 // The blur pass (logoFields) draws into targets, where no Surface.Mesh waits
-// for its build, so a letter stays ink until `fieldsBuilt` is true. The pass
-// builds after the letters: Safari compiles one pipeline at a time, and the
+// for its build, so a letter has no light and no relief until `fieldsBuilt` is
+// true. The pass builds after the letters: Safari compiles one pipeline at a time, and the
 // blur compiled first kept a word pressed at load on the page 171 ms longer
 // (M5 Safari, medians of 3 loads, 2026-12-29).
 //
