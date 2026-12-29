@@ -24,8 +24,27 @@ const WRITE_FREE: WriteFlags = { colorWrite: false, depthWrite: false, stencilWr
 
 export const flagsKey = (flags: WriteFlags) => `${flags.colorWrite}${flags.depthWrite}${flags.stencilWrite}`
 
+/**
+ * `copy()` of `original`, sharing its `userData`. three copies that object
+ * through JSON, which serializes every node and texture kept in it, a texture
+ * as a PNG. Gallery's sheet keeps its uniforms there, and its first crossing
+ * froze the page for 318 ms in Chrome and 494 ms in Safari, most of it in
+ * that copy in Chrome (m5, 2026-12-29).
+ */
+function sharingUserData<T extends THREE.Material | THREE.Object3D>(original: T, copy: () => T): T {
+  const { userData } = original
+  original.userData = {}
+  try {
+    const copied = copy()
+    copied.userData = userData
+    return copied
+  } finally {
+    original.userData = userData
+  }
+}
+
 /** A copy of `material` that only builds and held draws use. */
-export const standInClone = (material: THREE.Material) => markStandInMaterial(material.clone())
+export const standInClone = (material: THREE.Material) => markStandInMaterial(sharingUserData(material, () => material.clone()))
 
 /**
  * One clone per pipeline the material's draws can use. A presenter draws
@@ -111,7 +130,7 @@ export function drawableOf(object: THREE.Object3D): Drawable | null {
  * await, so the background is lifted for the synchronous part only.
  */
 export function startBuild(renderer: WebGPURenderer, scene: THREE.Scene, camera: THREE.Camera, object: THREE.Object3D, material: THREE.Material): Promise<void> {
-  const standIn = object.clone(false)
+  const standIn = sharingUserData(object, () => object.clone(false))
   markPipelineStandIn(standIn)
   // three keys the build of an instanced mesh, or of any object drawn more
   // than once, by its uuid; Mesh.copy does not copy `count`.

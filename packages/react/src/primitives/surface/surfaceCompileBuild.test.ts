@@ -34,6 +34,14 @@ describe('passMaterials', () => {
     expect(sides).toEqual([THREE.BackSide, THREE.FrontSide, THREE.BackSide, THREE.FrontSide])
   })
 
+  it('shares what a material keeps in userData instead of serializing it', () => {
+    const material = new THREE.MeshBasicMaterial()
+    const kept = { toJSON: () => { throw new Error('serialized') } }
+    material.userData.kept = kept
+    expect(passMaterials(material).map((clone) => clone.userData.kept)).toEqual([kept, kept])
+    expect(material.userData.kept).toBe(kept)
+  })
+
   it('builds a double-sided material forced to one pass as double-sided', () => {
     const material = new THREE.MeshBasicMaterial({ transparent: true, side: THREE.DoubleSide, forceSinglePass: true })
     expect(passMaterials(material).map((clone) => clone.side)).toEqual([THREE.DoubleSide, THREE.DoubleSide])
