@@ -17,6 +17,7 @@ import {
 import { showChrome } from '../../bareMode'
 import { selectionBeadManifest, type SelectionBeadUniforms } from './selectionBead.material.gen'
 import { fitLineBudget, selectionLines, stripsFor, type Box } from './selectionStripsLaw'
+import { followStrokes } from './selectionStroke'
 import { selectionTuning } from './selectionTuning'
 import { SelectionTweaks } from './selectionTweaks'
 import './selection.css'
@@ -28,13 +29,13 @@ const STRIP_SLOTS = selectionBeadManifest.customUniforms?.initial.rects.length ?
 if (STRIP_SLOTS === 0) throw new Error('The selection-bead manifest declares no strip slots.')
 // Each strip reaches this far past its line's glyph box.
 const STRIP_PAD_PX = 2
-// Until a mouse or pen moves or a finger drags a handle, the light rests this
+// Until a mouse or pen moves or a finger moves one end, the light rests this
 // far above and left of the selection's centre, where a resting mouse usually
 // sits, so the shadow falls down and right at the same length wherever the
 // selection is.
 const RESTING_LIGHT_OFFSET_PX = 220
-// A dragged handle moves a character or a word at a time. The light covers
-// each step at this time constant instead of jumping with it.
+// A finger moves one end a word at a time. The light covers each step at this
+// time constant instead of jumping with it.
 const LIGHT_EASE_S = 0.08
 const PROSE = [
   'Anyone who uses a properly designed object feels the presence of an artist who has worked for him, bettering his living conditions and encouraging him to develop his taste and sense of beauty.',
@@ -64,12 +65,11 @@ interface BeadState {
  * measured from `root`. Every range counts: Firefox adds one per
  * Ctrl/Cmd-drag.
  */
-function selectedFragments(selection: Selection, root: HTMLElement): Box[] {
+function selectedFragments(ranges: readonly Range[], root: HTMLElement): Box[] {
   const host = root.getBoundingClientRect()
   const fragments: Box[] = []
   const piece = document.createRange()
-  for (let i = 0; i < selection.rangeCount; i++) {
-    const range = selection.getRangeAt(i)
+  for (const range of ranges) {
     if (range.collapsed) continue
     const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT)
     for (let node = walker.nextNode(); node; node = walker.nextNode()) {
@@ -86,7 +86,12 @@ function selectedFragments(selection: Selection, root: HTMLElement): Box[] {
   return fragments
 }
 
-/** The handle the last change moved: 'start', 'end', or null when both ends moved or neither did. */
+function browserRanges(): Range[] {
+  const selection = document.getSelection()
+  return selection ? Array.from({ length: selection.rangeCount }, (_, i) => selection.getRangeAt(i)) : []
+}
+
+/** The end the last change moved: 'start', 'end', or null when both ends moved or neither did. */
 function movedEnd(before: Range | null, now: Range): 'start' | 'end' | null {
   if (!before || before.collapsed || now.collapsed) return null
   const startMoved = before.startContainer !== now.startContainer || before.startOffset !== now.startOffset
@@ -127,10 +132,10 @@ export function SelectionApp() {
     target: 0,
   })
 
-  // Safari sends no pointer events while a finger drags a selection handle, so
-  // the end that moved says where the finger is.
+  // Whether the last press was a finger. The light then goes to the end that moved.
   const touchSelects = useRef(false)
   const lastRange = useRef<Range | null>(null)
+  const strokeRange = useRef<Range | null>(null)
 
   useEffect(() => {
     // A refusal stops onFrame, so the fade-out that would end the lift never
@@ -149,9 +154,9 @@ export function SelectionApp() {
     const read = () => {
       const b = bead.current
       const prose = live.current
-      const sel = document.getSelection()
-      const lines = sel && prose && beadCanDraw ? selectionLines(selectedFragments(sel, prose)) : []
-      const range = sel && sel.rangeCount > 0 ? sel.getRangeAt(0).cloneRange() : null
+      const ranges = strokeRange.current ? [strokeRange.current] : browserRanges()
+      const lines = prose && beadCanDraw ? selectionLines(selectedFragments(ranges, prose)) : []
+      const range = ranges[0]?.cloneRange() ?? null
       const handle = range && touchSelects.current ? movedEnd(lastRange.current, range) : null
       lastRange.current = range
       if (lines.length === 0) {
@@ -194,6 +199,13 @@ export function SelectionApp() {
       requestGpuFrame(CANVAS_ID)
     }
     document.addEventListener('selectionchange', read)
+    // Without the bead nothing would show a stroke, so a finger selects as the browser does.
+    const stopStrokes = proseEl && beadCanDraw
+      ? followStrokes(proseEl, (range) => {
+          strokeRange.current = range
+          read()
+        })
+      : null
     // A resize or a font swap reflows the prose under a selection that has
     // not changed, so no selectionchange arrives to move the strips.
     const reflow = new ResizeObserver(read)
@@ -204,6 +216,8 @@ export function SelectionApp() {
       document.removeEventListener('selectionchange', read)
       document.fonts.removeEventListener('loadingdone', read)
       reflow.disconnect()
+      stopStrokes?.()
+      strokeRange.current = null
     }
   }, [proseEl, beadCanDraw])
 

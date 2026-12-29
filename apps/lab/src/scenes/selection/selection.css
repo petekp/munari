@@ -106,3 +106,10 @@
   background: transparent;
   color: inherit;
 }
+
+/* selectionStroke.ts selects for a finger, and iOS would draw its own highlight over text it can select. */
+.sel-prose[data-finger] {
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
