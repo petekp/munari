@@ -27,18 +27,19 @@
 // belongs to `refractionLaw.ts`, pixels to `refractionNodes.ts`, numbers
 // to whichever tuning bag the caller passes.
 
-import { useEffect, useLayoutEffect, useMemo, useRef } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { WebGPURenderer } from 'three/webgpu'
 import { observeSurfaceDraw } from '../../lib/surfaceFrames'
 import { useFrame } from '@react-three/fiber'
 import * as THREE from 'three'
 import {
+  Surface,
   useSurfaceNodes,
   useSurfaceTextureOf,
   type SurfaceHandle,
 } from '@petepetrash/munari'
 import { useLatest } from '../../lib/useLatest'
-import { useInkField } from './refractionField'
+import { InkFieldPrebuild, smallTarget, useInkField } from './refractionField'
 import { refractionStage, type RefractionShape } from './refractionLaw'
 import { createRefractionMaterial } from './refractionNodes'
 import { createRefractionValues } from './refractionValueNodes'
@@ -79,6 +80,46 @@ export interface DropTuning extends RefractionShape {
 export interface RefractionDrive {
   /** Scrub position, 0 at the leaving page and 1 at the arriving one. */
   t: number
+}
+
+/**
+ * The sheet's material on blank textures, never drawn. Each slot has its own:
+ * three gives slots that share a texture one binding, and the shader then
+ * differs from the one the sheet draws with.
+ */
+function PrewarmMaterial() {
+  const surface = useSurfaceNodes()
+  const [blanks] = useState(() => [smallTarget(1, 1), smallTarget(1, 1), smallTarget(1, 1), smallTarget(1, 1)] as const)
+  const material = useMemo(() => {
+    const [incoming, ink, spread, hollow] = blanks
+    const textures = { incoming: incoming.texture, ink: ink.texture, spread: spread.texture, hollow: hollow.texture }
+    return createRefractionMaterial(surface, createRefractionValues(textures, new THREE.Vector2(1, 1), new THREE.Vector2(1, 1)))
+  }, [surface, blanks])
+  useEffect(() => () => material.dispose(), [material])
+  useEffect(() => () => blanks.forEach((blank) => blank.dispose()), [blanks])
+  return <primitive object={material} attach="material" />
+}
+
+/**
+ * Builds a crossing's pipelines at load: the field passes, the sheet and the
+ * input proxy that draws nothing. For a scene whose sheet mounts at the press.
+ */
+export function RefractionPrewarm() {
+  const [sheet] = useState(() => new THREE.PlaneGeometry(1, 1))
+  useEffect(() => () => sheet.dispose(), [sheet])
+  return (
+    <>
+      <InkFieldPrebuild />
+      <Surface.Prewarm>
+        <mesh geometry={sheet}>
+          <PrewarmMaterial />
+        </mesh>
+        <mesh geometry={sheet}>
+          <meshBasicMaterial colorWrite={false} depthWrite={false} />
+        </mesh>
+      </Surface.Prewarm>
+    </>
+  )
 }
 
 export function RefractionMaterial({

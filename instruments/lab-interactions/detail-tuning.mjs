@@ -27,7 +27,7 @@ const frames=page=>page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(
 const read=page=>page.evaluate(()=>{
   const {rig,config,stage}=window.__inkFieldProof
   const materials=[]
-  window.__r3f.scene.traverse(object=>{
+  window.__r3f.scene.traverseVisible(object=>{
     const values=object.material?.userData.refractionValues
     if(values)materials.push({gamma:values.apertureGamma.value,rounding:values.rounding.value,floor:values.apertureFloor.value,ceil:values.apertureCeil.value})
   })

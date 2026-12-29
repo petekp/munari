@@ -22,7 +22,7 @@ export const sourcePatches = [
         marker: '    for (const p of panels) {\n      const g = p.group.current!',
         replacement: "    for (const p of panels) {\n      if (!diagInclude(p.label)) continue\n      const g = p.group.current!",
       },
-      { marker: '      gl.render(glassScene, quadCam)', replacement: '      diagDraw(gl, p.label, glassScene, quadCam)' },
+      { marker: '      gl.setRenderTarget(dst)\n      gl.render(glassScene, quadCam)', replacement: '      gl.setRenderTarget(dst)\n      diagDraw(gl, p.label, glassScene, quadCam)' },
       { marker: 'const drawFinal = () => gl.render(blitScene, quadCam)', replacement: "const drawFinal = () => diagDraw(gl, 'blit', blitScene, quadCam)" },
       { marker: '    if (liveWaves > 0) invalidate()\n  }, 1)', replacement: '    diagEnd(gl)\n    if (liveWaves > 0) invalidate()\n  }, 1)' },
     ],

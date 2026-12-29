@@ -27,6 +27,10 @@ import { passMaterial } from '@petepetrash/munari/advanced'
  */
 export function shadowDepthMaterial(color: THREE.ColorRepresentation): MeshBasicNodeMaterial {
   const material = new MeshBasicNodeMaterial({ depthTest: false, depthWrite: false, blending: THREE.NoBlending })
+  // drei's depth material takes neither lights nor fog. With them, three
+  // writes the scene's into the shader, and the one built apart is another.
+  material.lights = false
+  material.fog = false
   material.colorNode = vec4(uniform(new THREE.Color(color)).mul(depth).mul(2), float(1).sub(depth))
   return material
 }

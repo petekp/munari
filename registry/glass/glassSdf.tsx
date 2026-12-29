@@ -1,11 +1,12 @@
-import { useEffect, useLayoutEffect, useMemo, useRef } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useFrame, useThree } from '@react-three/fiber'
 import * as THREE from 'three'
 import { WebGPURenderer } from 'three/webgpu'
 import { SceneSurface, useSurfaceHandle, useSurfaceTexture, type RestClock } from '@petepetrash/munari'
-import { surfaceManualPresenter, useSurfaceOutput, type DomPaintReceipt, type SurfaceManualPresenter } from '@petepetrash/munari/advanced'
+import { prebuildPipelines, surfaceManualPresenter, useSurfaceOutput, type DomPaintReceipt, type SurfaceManualPresenter } from '@petepetrash/munari/advanced'
 import { createBlitMaterial, createGlassMaterial, createGlassSdfValues } from './glassSdfNodes'
-import { GLASS_DEFAULTS, MAX_BLOBS, MAX_GLOWS, MAX_RECTS, MAX_RIPPLES, rippleRetirement, type GlassBlob, type GlassGlow, type GlassParams, type GlassRect, type GlassRipple } from './glassSdfTuning'
+import { uploadGlows, uploadPanelShapes, uploadRipples } from './glassSdfUploads'
+import { GLASS_DEFAULTS, MAX_BLOBS, MAX_GLOWS, MAX_RECTS, MAX_RIPPLES, type GlassBlob, type GlassGlow, type GlassParams, type GlassRect, type GlassRipple } from './glassSdfTuning'
 
 // The SDF glass path — the shared kit every glass panel builds on (beads,
 // a morphing chat shell).
@@ -248,82 +249,12 @@ function useTarget(
 
 const tmpPos = new THREE.Vector3()
 
-/** Fills the ripple uniform slots newest-first and returns how many it used.
- *
- *  NEWEST first because the array is chronological: walking it forwards
- *  spends the budget on the oldest — the faintest, nearly-retired ripples —
- *  and silently drops the fresh ones a viewer is actually watching. That was
- *  harmless while every emitter capped its own array at MAX_RIPPLES; a
- *  satellite laying down a wake as it crosses does not, so the policy has to
- *  live here, where the budget is. */
-function uploadRipples(
-  slots: THREE.Vector4[],
-  vels: THREE.Vector2[],
-  srcs: number[],
-  ripples: readonly GlassRipple[],
-  q: GlassParams,
-  now: number,
-): number {
-  if (q.rippleAmp <= 0) return 0
-  let nr = 0
-  for (let k = ripples.length - 1; k >= 0 && nr < MAX_RIPPLES; k--) {
-    const rp = ripples[k]
-    if (!rp) continue
-    const age = now - rp.t0
-    if (age < 0 || age > q.rippleLife) continue
-    // The retirement window folds into the amplitude here — one multiply per
-    // ripple per frame instead of per pixel, and it keeps the shader's loop
-    // describing physics only.
-    const fade = rippleRetirement(age, q.rippleLife)
-    if (fade <= 0) continue
-    vels[nr]?.set(rp.vx ?? 0, rp.vy ?? 0)
-    srcs[nr] = Math.max(rp.src ?? q.rippleSource, 1e-4)
-    slots[nr++]?.set(rp.x, rp.y, age, rp.amp * q.rippleAmp * fade)
+function readPanelDepths(panels: readonly SdfPanel[], camera: THREE.Camera): void {
+  for (const panel of panels) {
+    if (!panel.group.current) continue
+    panel.group.current.getWorldPosition(tmpPos).applyMatrix4(camera.matrixWorldInverse)
+    panel.depth = tmpPos.z
   }
-  return nr
-}
-
-/** Stamps any glow with `t0 < 0` against `now`, then fills the glow uniform
- *  slots. Stamping here covers spillover arrays as well as direct targets so
- *  unstamped entries never age past `glowLife` in silence. */
-function uploadGlows(
-  slots: THREE.Vector4[],
-  glows: GlassGlow[],
-  q: GlassParams,
-  now: number,
-): number {
-  for (const gw of glows) if (gw.t0 < 0) gw.t0 = now
-  if (q.glowAmp <= 0) return 0
-  let ng = 0
-  for (const gw of glows) {
-    if (ng >= MAX_GLOWS) break
-    const age = now - gw.t0
-    if (age < 0 || age > q.glowLife) continue
-    slots[ng++]?.set(gw.x, gw.y, age, gw.amp * q.glowAmp)
-  }
-  return ng
-}
-
-function uploadPanelShapes(
-  u: ReturnType<typeof createGlassSdfValues>,
-  blobs: readonly GlassBlob[],
-  rects: readonly GlassRect[],
-): void {
-  const nb = Math.min(blobs.length, MAX_BLOBS)
-  for (let i = 0; i < nb; i++) {
-    const b = blobs[i]
-    if (b) u.blobSlots[i]?.set(b.x, b.y, b.r)
-  }
-  u.blobCount.value = nb
-  const nq = Math.min(rects.length, MAX_RECTS)
-  for (let i = 0; i < nq; i++) {
-    const r = rects[i]
-    if (!r) continue
-    u.rectSlots[i]?.set(r.x, r.y, r.hw, r.hh)
-    // Clamp radius to smaller half-extent so sdRoundRect never inverts when animated.
-    u.rectRadii[i] = Math.min(r.r, Math.min(r.hw, r.hh))
-  }
-  u.rectCount.value = nq
 }
 
 interface GlassSample {
@@ -389,9 +320,12 @@ export function GlassSdfCompositor({
   const pingB = useTarget(w, h)
 
   // The ink slot's texture until a panel's DOM binds. Not one of the
-  // targets: a pass may not sample the target it is drawing into.
+  // targets: a pass may not sample the target it is drawing into. It filters
+  // as a capture does, because three writes another shader for a texture it
+  // cannot filter, and the one built ahead would not be the one drawn.
   const noInk = useMemo(() => {
     const t = new THREE.DataTexture(new Uint8Array(4), 1, 1)
+    t.minFilter = t.magFilter = THREE.LinearFilter
     t.needsUpdate = true
     return t
   }, [])
@@ -441,6 +375,30 @@ export function GlassSdfCompositor({
   )
   useEffect(() => () => noInk.dispose(), [noInk])
 
+  // SurfaceCanvas holds a draw to the screen until its pipelines are built,
+  // never one into a target, so the first glass pass waited for a blocking
+  // build: 154 ms in Chrome and 597 ms in Safari (2026-12-29). It is built
+  // first, and the scene draws meanwhile without its panels.
+  const invalidateRoot = useThree((s) => s.invalidate)
+  const [built, setBuilt] = useState(false)
+  useEffect(() => {
+    let current = true
+    const settled = () => {
+      if (!current) return
+      setBuilt(true)
+      invalidateRoot()
+    }
+    void prebuildPipelines(gl, () => {
+      gl.setRenderTarget(pingA)
+      gl.render(glassScene, quadCam)
+      gl.setRenderTarget(null)
+    }).then(settled, settled)
+    return () => {
+      current = false
+      setBuilt(false)
+    }
+  }, [gl, pingA, glassScene, quadCam, invalidateRoot])
+
   useFrame(({ scene, camera, clock, invalidate }) => {
     const panels = [...sdfPanels.values()].filter((p) => p.group.current)
     const now = clock.elapsedTime
@@ -452,7 +410,7 @@ export function GlassSdfCompositor({
     gl.render(scene, camera)
     for (const p of panels) p.group.current!.visible = true
 
-    if (panels.length === 0) {
+    if (!built || panels.length === 0) {
       blit.src.value = sceneFbo.texture
       gl.setRenderTarget(null)
       gl.render(blitScene, quadCam)
@@ -461,10 +419,7 @@ export function GlassSdfCompositor({
 
     // Read the preceding pass in view-space depth order. Radial distance sorted
     // the off-axis rail behind the farther card and refracted its ink twice.
-    for (const p of panels) {
-      p.group.current!.getWorldPosition(tmpPos).applyMatrix4(camera.matrixWorldInverse)
-      p.depth = tmpPos.z
-    }
+    readPanelDepths(panels, camera)
     panels.sort((a, b) => a.depth - b.depth)
 
     const u = values

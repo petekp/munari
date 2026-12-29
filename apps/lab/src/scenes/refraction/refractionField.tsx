@@ -29,8 +29,12 @@
 //
 // Ownership: this module owns both targets and the passes that fill them.
 // The material owns the drop and the front; the tuning owns how coarse the
-// field is and how far the spread reaches.
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+// field is and how far the spread reaches. The passes belong to the renderer
+// and outlive a mount, because a sheet mounts at each crossing and a pass made
+// there builds inside the frame that opens it: the first crossing's passes
+// held Safari for 254 ms (m5, 2026-12-29). `InkFieldPrebuild` builds them at
+// load.
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useLatest } from '../../lib/useLatest'
 import { useFrame, useThree } from '@react-three/fiber'
 import * as THREE from 'three'
@@ -38,6 +42,7 @@ import { WebGPURenderer } from 'three/webgpu'
 import { apertureField, roundedCoord, signedSpread, sizeInTexels, spreadDecay, spreadPasses } from './refractionLaw'
 import { createFieldPass, createSpreadPass } from './refractionFieldNodes'
 import { readTargetRows } from '../../lib/passTargets'
+import { usePrebuiltDraw } from '../../lib/usePrebuiltDraw'
 
 /**
  * What the two fields need from a scene's live tuning bag.
@@ -109,7 +114,7 @@ function fullscreen(material: THREE.Material) {
   return scene
 }
 
-const smallTarget = (w: number, h: number) =>
+export const smallTarget = (w: number, h: number) =>
   new THREE.RenderTarget(w, h, {
     depthBuffer: false,
     stencilBuffer: false,
@@ -117,6 +122,60 @@ const smallTarget = (w: number, h: number) =>
     magFilter: THREE.LinearFilter,
     generateMipmaps: false,
   })
+
+function createInkPasses() {
+  // Stands in until a field draws. A capture is a canvas too, and one with no
+  // context has nothing to upload.
+  const canvas = document.createElement('canvas')
+  canvas.getContext('2d')
+  const standIn = new THREE.CanvasTexture(canvas)
+  const field = createFieldPass(standIn)
+  const spread = createSpreadPass(standIn)
+  return {
+    field,
+    spread,
+    fieldScene: fullscreen(field.material),
+    spreadScene: fullscreen(spread.material),
+    camera: new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1),
+  }
+}
+
+const passesByRenderer = new WeakMap<WebGPURenderer, ReturnType<typeof createInkPasses>>()
+
+/** The renderer's one pair of passes. Every field writes their values before each draw. */
+function inkPassesOf(renderer: WebGPURenderer) {
+  let passes = passesByRenderer.get(renderer)
+  if (!passes) {
+    passes = createInkPasses()
+    passesByRenderer.set(renderer, passes)
+  }
+  return passes
+}
+
+function useFieldRenderer(): WebGPURenderer {
+  const gl = useThree((state) => state.gl)
+  // Fiber types the renderer as WebGLRenderer; SurfaceCanvas supplies a
+  // WebGPURenderer, which is what takes a RenderTarget.
+  if (!(gl instanceof WebGPURenderer)) throw new Error('The ink field needs the WebGPURenderer from SurfaceCanvas')
+  return gl
+}
+
+/** Builds the field passes ahead of the first `useInkField` in this canvas. */
+export function InkFieldPrebuild(): null {
+  const gl = useFieldRenderer()
+  const [target] = useState(() => smallTarget(1, 1))
+  useEffect(() => () => target.dispose(), [target])
+  const draw = useCallback(() => {
+    const passes = inkPassesOf(gl)
+    const previous = gl.getRenderTarget()
+    gl.setRenderTarget(target)
+    gl.render(passes.fieldScene, passes.camera)
+    gl.render(passes.spreadScene, passes.camera)
+    gl.setRenderTarget(previous)
+  }, [gl, target])
+  usePrebuiltDraw(gl, draw)
+  return null
+}
 
 /**
  * Keep both fields up to date, one filter pass and N spread passes a frame.
@@ -141,36 +200,29 @@ export function useInkField(
     stage.current.h = stageH
   }, [stageW, stageH])
   const texels = (px: number) => sizeInTexels(px, stage.current.w, stage.current.h)
-  const gl = useThree((state) => state.gl)
-  // Fiber types the renderer as WebGLRenderer; SurfaceCanvas supplies a
-  // WebGPURenderer, which is what takes a RenderTarget.
-  if (!(gl instanceof WebGPURenderer)) throw new Error('The ink field needs the WebGPURenderer from SurfaceCanvas')
+  const gl = useFieldRenderer()
 
   const [rig] = useState(() => {
     const { w, h } = sizeInTexels(config.fieldPx, stageW, stageH)
     const target = smallTarget(w, h)
-    // The nodes' source starts as a stand-in; the frame loop points it at the
-    // live capture before the first draw.
-    const fieldPass = createFieldPass(target.texture)
-    fieldPass.step.value.set(1 / (w * 8), 1 / (h * 8))
-    fieldPass.detail.value = config.apertureDetail
+    const passes = inkPassesOf(gl)
+    // The frame loop points this at the live capture before the first draw.
+    passes.field.source.value = target.texture
 
     const s = sizeInTexels(config.spreadPx, stageW, stageH)
     const spreadPair = [smallTarget(s.w, s.h), smallTarget(s.w, s.h)] as const
     const hollowPair = [smallTarget(s.w, s.h), smallTarget(s.w, s.h)] as const
-    const spreadPass = createSpreadPass(target.texture)
-    spreadPass.step.value.set(0.5 / s.w, 0.5 / s.h)
 
     return {
       target,
-      fieldPass,
-      scene: fullscreen(fieldPass.material),
-      camera: new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1),
+      fieldPass: passes.field,
+      scene: passes.fieldScene,
+      camera: passes.camera,
       spreadTexel: new THREE.Vector2(1 / s.w, 1 / s.h),
       spreadPair,
       hollowPair,
-      spreadPass,
-      spreadScene: fullscreen(spreadPass.material),
+      spreadPass: passes.spread,
+      spreadScene: passes.spreadScene,
       spread: { value: target.texture },
       hollow: { value: target.texture },
       // The textures above are what the material samples; these are the
@@ -187,15 +239,8 @@ export function useInkField(
   useEffect(
     () => () => {
       rig.target.dispose()
-      rig.fieldPass.material.dispose()
       rig.spreadPair.forEach((t) => t.dispose())
       rig.hollowPair.forEach((t) => t.dispose())
-      rig.spreadPass.material.dispose()
-      for (const scene of [rig.scene, rig.spreadScene]) {
-        scene.traverse((o) => {
-          if (o instanceof THREE.Mesh) o.geometry.dispose()
-        })
-      }
     },
     [rig],
   )
@@ -312,18 +357,18 @@ export function useInkField(
     const { w, h } = texels(cfg.current.fieldPx)
     if (rig.target.width !== w || rig.target.height !== h) {
       rig.target.setSize(w, h)
-      rig.fieldPass.step.value.set(1 / (w * 8), 1 / (h * 8))
     }
     const s = texels(cfg.current.spreadPx)
     if (rig.spreadPair[0].width !== s.w || rig.spreadPair[0].height !== s.h) {
       rig.spreadPair.forEach((t) => t.setSize(s.w, s.h))
       rig.hollowPair.forEach((t) => t.setSize(s.w, s.h))
-      rig.spreadPass.step.value.set(0.5 / s.w, 0.5 / s.h)
       rig.spreadTexel.set(1 / s.w, 1 / s.h)
     }
     const passes = spreadPasses(cfg.current.spreadReachPx, cfg.current.spreadPx)
     const sp = rig.spreadPass
     sp.decay.value = spreadDecay(passes)
+    sp.step.value.set(0.5 / s.w, 0.5 / s.h)
+    rig.fieldPass.step.value.set(1 / (w * 8), 1 / (h * 8))
 
     const previous = gl.getRenderTarget()
 

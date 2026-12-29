@@ -47,6 +47,7 @@ import { sceneUrl } from '../../captureMode'
 import { apertureEdge, approachUv, refractionStage } from '../refraction/refractionLaw'
 import {
   RefractionMaterial,
+  RefractionPrewarm,
   type RefractionDrive,
 } from '../refraction/refractionMaterial'
 import { useGalleryCrossing } from './galleryCrossing'
@@ -396,6 +397,7 @@ export function GalleryApp() {
         }}
       >
         <PixelPerfect fov={FOV} />
+        <RefractionPrewarm />
         {/* The gallery controls this custom subtree from its interaction
             state; each declared mesh manages its own presenter lifetime. */}
         <Surface.Scene surface={surface}>

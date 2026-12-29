@@ -9,11 +9,13 @@
 // Ownership: this component owns its targets, camera, and per-frame passes.
 // The scene owns what casts.
 
-import { useEffect, useMemo, useRef } from 'react'
+import { useCallback, useEffect, useMemo, useRef } from 'react'
 import { useFrame, useThree } from '@react-three/fiber'
 import * as THREE from 'three'
 import { WebGPURenderer } from 'three/webgpu'
 import { shadowBlurMaterial, shadowDepthMaterial, shadowPlaneMaterial } from './contactShadowNodes'
+import { useLoadingWait } from '@petepetrash/munari'
+import { usePrebuiltDraw } from './usePrebuiltDraw'
 
 interface ContactShadowsProps {
   position: [number, number, number]
@@ -42,12 +44,15 @@ export function ContactShadows({ position, opacity, blur, scale }: ContactShadow
     target.texture.generateMipmaps = blurTarget.texture.generateMipmaps = false
     const geometry = new THREE.PlaneGeometry(scale, scale).rotateX(Math.PI / 2)
     const blurPlane = new THREE.Mesh(new THREE.PlaneGeometry(2, 2))
+    const depth = shadowDepthMaterial('#000000')
     return {
       target,
       blurTarget,
       geometry,
       blurPlane,
-      depth: shadowDepthMaterial('#000000'),
+      depth,
+      // Stands in for the casters while the pipelines build.
+      caster: new THREE.Scene().add(new THREE.Mesh(blurPlane.geometry, depth)),
       horizontal: shadowBlurMaterial(target.texture, 'x'),
       vertical: shadowBlurMaterial(blurTarget.texture, 'y'),
       plane: shadowPlaneMaterial(target.texture, opacity),
@@ -66,10 +71,34 @@ export function ContactShadows({ position, opacity, blur, scale }: ContactShadow
   }, [parts])
 
   const clearColor = useMemo(() => new THREE.Color(), [])
+  const blurDepth = useCallback((shadowCamera: THREE.Camera) => {
+    const { target, blurTarget, blurPlane, horizontal, vertical } = parts
+    for (const radius of [blur, blur * 0.4]) {
+      horizontal.step.value = vertical.step.value = radius / 256
+      blurPlane.material = horizontal.material
+      gl.setRenderTarget(blurTarget)
+      gl.render(blurPlane, shadowCamera)
+      blurPlane.material = vertical.material
+      gl.setRenderTarget(target)
+      gl.render(blurPlane, shadowCamera)
+    }
+  }, [gl, parts, blur])
+  const drawApart = useCallback(() => {
+    if (!camera.current) return
+    gl.setRenderTarget(parts.target)
+    gl.render(parts.caster, camera.current)
+    blurDepth(camera.current)
+    gl.setRenderTarget(null)
+  }, [gl, parts, blurDepth])
+  // SurfaceCanvas never holds a draw into a target, so the first shadow
+  // waited for blocking builds: 146 ms in Chrome and 635 ms in Safari (m5,
+  // 2026-12-29). They are part of the first picture, so the cover waits.
+  const built = usePrebuiltDraw(gl, drawApart)
+  useLoadingWait('contact shadows', built)
   useFrame(() => {
     const shadowCamera = camera.current
-    if (!shadowCamera || !group.current) return
-    const { target, blurTarget, blurPlane, depth, horizontal, vertical } = parts
+    if (!built || !shadowCamera || !group.current) return
+    const { target, depth } = parts
     const background = scene.background
     const override = scene.overrideMaterial
     const clearAlpha = gl.getClearAlpha()
@@ -80,15 +109,7 @@ export function ContactShadows({ position, opacity, blur, scale }: ContactShadow
     scene.overrideMaterial = depth
     gl.setRenderTarget(target)
     gl.render(scene, shadowCamera)
-    for (const radius of [blur, blur * 0.4]) {
-      horizontal.step.value = vertical.step.value = radius / 256
-      blurPlane.material = horizontal.material
-      gl.setRenderTarget(blurTarget)
-      gl.render(blurPlane, shadowCamera)
-      blurPlane.material = vertical.material
-      gl.setRenderTarget(target)
-      gl.render(blurPlane, shadowCamera)
-    }
+    blurDepth(shadowCamera)
     gl.setRenderTarget(null)
     group.current.visible = true
     scene.overrideMaterial = override

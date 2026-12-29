@@ -39,7 +39,6 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useFrame, useThree, type ThreeEvent } from '@react-three/fiber'
 import * as THREE from 'three'
-import { WebGPURenderer } from 'three/webgpu'
 import { SceneSurface, SurfaceCanvas, followPress, type FollowedPress } from '@petepetrash/munari'
 import { cameraDistance } from '@petepetrash/munari/advanced'
 import {
@@ -73,7 +72,6 @@ import {
   type LensValues,
 } from './opticsNodes'
 import {
-  BENCH,
   BENCH_H,
   CRADLE_SNAP,
   FOV,
@@ -91,6 +89,7 @@ import {
 } from './opticsSheet'
 import { AquaSheet, Calculator, Ledger, LcdPanel, LunaBar, SPECIMEN_FINISH, TypeSpecimen } from './opticsSpecimens'
 import { accumulateHeat, heatIsVisible, writeHeatRects, type HeatEntry } from './opticsHeat'
+import { Pass } from './opticsPass'
 import { showChrome } from '../../bareMode'
 import './optics.css'
 
@@ -490,62 +489,6 @@ function Cradle({ inst }: { inst: Instrument }) {
   )
 }
 
-// ── the offscreen pass and the glass ───────────────────────────────────
-
-/**
- * One extra scene render per frame, framed to the disc the instrument can
- * see, at the instrument's own tier — so a 3× loupe over 3×-pinned blocks
- * collects a 3× raster and magnifies nothing. The kit is hidden for the
- * pass, which is the difference between a lens and a feedback loop.
- */
-function Pass({
-  hand,
-  kit,
-  rt,
-  active,
-}: {
-  hand: React.RefObject<Hand>
-  kit: React.RefObject<THREE.Group | null>
-  rt: THREE.RenderTarget
-  active: boolean
-}) {
-  const gl = useThree((s) => s.gl)
-  // Fiber types the renderer as WebGLRenderer; SurfaceCanvas supplies a
-  // WebGPURenderer, which is what takes a RenderTarget.
-  if (!(gl instanceof WebGPURenderer)) throw new Error('The optics pass needs the WebGPURenderer from SurfaceCanvas')
-  const scene = useThree((s) => s.scene)
-  const camera = useThree((s) => s.camera)
-  const rtCam = useMemo(() => new THREE.OrthographicCamera(-1, 1, 1, -1, 1, 4000), [])
-  const bench = useMemo(() => new THREE.Color(BENCH), [])
-  const keep = useMemo(() => new THREE.Color(), [])
-
-  useFrame(() => {
-    const disc = hand.current?.disc
-    if (active && disc && kit.current) {
-      const half = disc.r + 2
-      rtCam.left = -half
-      rtCam.right = half
-      rtCam.top = half
-      rtCam.bottom = -half
-      rtCam.position.set(disc.x, disc.y, 1200)
-      rtCam.updateProjectionMatrix()
-      rtCam.updateMatrixWorld()
-
-      gl.getClearColor(keep)
-      const keepAlpha = gl.getClearAlpha()
-      kit.current.visible = false
-      gl.setClearColor(bench, 1)
-      gl.setRenderTarget(rt)
-      gl.render(scene, rtCam)
-      gl.setRenderTarget(null)
-      gl.setClearColor(keep, keepAlpha)
-      kit.current.visible = true
-    }
-    gl.render(scene, camera)
-  }, 1)
-  return null
-}
-
 // ── the bench ──────────────────────────────────────────────────────────
 
 interface BenchProps {
@@ -609,6 +552,7 @@ function Bench({
   const kit = useRef<THREE.Group>(null)
   const lens = useRef<THREE.Group>(null)
   const lensMesh = useRef<THREE.Mesh>(null)
+  const glass = useRef<THREE.Group>(null)
   const inst = handId ? INSTRUMENT[handId] : null
   const camera = useThree((s) => s.camera)
   const size = useThree((s) => s.size)
@@ -772,14 +716,16 @@ function Bench({
       )}
         {inst && (
           <group ref={lens}>
-            <mesh ref={lensMesh} raycast={NO_HIT}>
-              {inst.sheet ? (
-                <planeGeometry args={[1, 1]} />
-              ) : (
-                <circleGeometry args={[inst.aperture, 160]} />
-              )}
-              <primitive object={lensMat} attach="material" />
-            </mesh>
+            <group ref={glass}>
+              <mesh ref={lensMesh} raycast={NO_HIT}>
+                {inst.sheet ? (
+                  <planeGeometry args={[1, 1]} />
+                ) : (
+                  <circleGeometry args={[inst.aperture, 160]} />
+                )}
+                <primitive object={lensMat} attach="material" />
+              </mesh>
+            </group>
             {inst.sheet ? (
               <Frame inst={inst} hand={hand} onGrab={(e) => grab('sheet', e)} />
             ) : (
@@ -788,7 +734,7 @@ function Bench({
           </group>
         )}
       </group>
-      <Pass hand={hand} kit={kit} rt={rt} active={!!inst} />
+      <Pass hand={hand} kit={kit} glass={glass} lens={lensMat} rt={rt} active={!!inst} />
     </>
   )
 }
