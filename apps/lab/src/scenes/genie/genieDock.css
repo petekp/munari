@@ -109,16 +109,19 @@
   z-index: 1;
 }
 
-.gen-tile[data-role='window'][data-filled='true']:hover {
-  color: color-mix(in srgb, var(--gen-accent) 82%, white);
-}
+/* A tap leaves :hover on the tile, so only a pointer that can hover gets it. */
+@media (hover: hover) {
+  .gen-tile[data-role='window'][data-filled='true']:hover {
+    color: color-mix(in srgb, var(--gen-accent) 82%, white);
+  }
 
-.gen-tile[data-role='window'][data-filled='true']:hover .gen-pane {
-  fill: color-mix(in srgb, var(--gen-accent) 82%, white);
-}
+  .gen-tile[data-role='window'][data-filled='true']:hover .gen-pane {
+    fill: color-mix(in srgb, var(--gen-accent) 82%, white);
+  }
 
-.gen-tile[data-role='window'][data-filled='true']:hover svg {
-  filter: drop-shadow(0 2px 1px rgba(34, 38, 43, 0.22));
+  .gen-tile[data-role='window'][data-filled='true']:hover svg {
+    filter: drop-shadow(0 2px 1px rgba(34, 38, 43, 0.22));
+  }
 }
 
 .gen-tile[data-role='window']:focus-visible {

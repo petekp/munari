@@ -1,5 +1,26 @@
-/* Genie's minimize lamp: its hit area, and the pulse that points at it.
- * The lamp's own look stays with the titlebar in genie.css. */
+/* Genie's minimize lamp: its hover look, its hit area, and the pulse that
+ * points at it. Its look at rest stays with the titlebar in genie.css. */
+
+/* Hover twins ([data-hover]) so the affordance survives inside the
+ * texture, where :hover can never match. A tap leaves both on the lamp, so
+ * they show only where a pointer can hover. */
+@media (hover: hover) {
+  .gen-lamp[data-role='minimize']:is(:hover, [data-hover]) {
+    background: var(--signal-lit);
+  }
+
+  .gen-lamp[data-role='minimize']:is(:hover, [data-hover])::before {
+    opacity: 1;
+  }
+
+  /* A sleeping window's minimize lamp still works — pressing any window's
+   * widget focuses that window first, everywhere — so it still answers the
+   * cursor. The longer selector beats the dimming rule in genie.css. */
+  .gen-sheet:not([data-front]) .gen-lamp[data-role='minimize']:is(:hover, [data-hover]) {
+    background: var(--signal-lit);
+    border-color: var(--rule-hard);
+  }
+}
 
 /* An invisible 25px square hit area around the 13px dot, for the 24px
  * square target in WCAG 2.5.8. It stops 2px short of the lamps beside it,

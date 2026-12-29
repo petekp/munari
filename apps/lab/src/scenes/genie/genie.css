@@ -358,18 +358,12 @@
   padding: 0;
 }
 
-/* The one live control. Hover twins ([data-hover]) so the affordance
- * survives inside the texture, where :hover can never match. */
+/* The one live control. */
 .gen-lamp[data-role='minimize'] {
   background: var(--signal);
   cursor: pointer;
   display: grid;
   place-items: center;
-}
-
-.gen-lamp[data-role='minimize']:hover,
-.gen-lamp[data-role='minimize'][data-hover] {
-  background: var(--signal-lit);
 }
 
 /* The live lamp is also the only red one, and a red widget in a titlebar
@@ -387,11 +381,6 @@
   height: 1px;
   background: var(--ink);
   opacity: 0;
-}
-
-.gen-lamp[data-role='minimize']:hover::before,
-.gen-lamp[data-role='minimize'][data-hover]::before {
-  opacity: 1;
 }
 
 .gen-title {
@@ -427,16 +416,6 @@
 
 .gen-sheet:not([data-front]) .gen-title {
   color: var(--ink-faint);
-}
-
-/* A sleeping window's minimize lamp still works — pressing any window's
- * widget focuses that window first, everywhere — so it still answers the
- * cursor. Specificity has to beat the dimming rule above, which is why
- * these are spelled out again rather than inherited. */
-.gen-sheet:not([data-front]) .gen-lamp[data-role='minimize']:hover,
-.gen-sheet:not([data-front]) .gen-lamp[data-role='minimize'][data-hover] {
-  background: var(--signal-lit);
-  border-color: var(--rule-hard);
 }
 
 .gen-body {
