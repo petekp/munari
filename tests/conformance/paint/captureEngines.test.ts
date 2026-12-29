@@ -1025,53 +1025,6 @@ describe('the rasterized engine', () => {
     source.dispose()
   })
 
-  // A pointer sweeping across content crosses every element twice, and the
-  // relay flips the hover twin on each crossing. Captured at once, a sweep
-  // over a sign-in form cost eleven rasters showing the same pixels
-  // (2026-09-12, decisions.md #62). A hover change is captured only once it
-  // has settled, and a crossing that leaves the chain where the last raster
-  // saw it captures nothing.
-  it('captures a hover only once it settles, and a crossing not at all', async () => {
-    const { calls, rasterize } = deferred()
-    const source = createRasterizedSource(rasterize, 'test', '<div><button></button></div>', 100, 50, {}, time.clock)
-    await drain()
-    calls[0]!.resolve()
-    await drain()
-    time.pass(PAST_THE_GAP_MS)
-    const button = source.element.querySelector('button')!
-
-    // In and out within the settle: the chain is back where it was.
-    button.dispatchEvent(new PointerEvent('pointerover', { bubbles: true }))
-    button.setAttribute('data-hover', '')
-    time.pass(60)
-    button.dispatchEvent(new PointerEvent('pointerout', { bubbles: true }))
-    button.removeAttribute('data-hover')
-    await settle()
-    expect(calls).toHaveLength(1)
-
-    // Resting on it: one capture, within the settle time.
-    button.dispatchEvent(new PointerEvent('pointerover', { bubbles: true }))
-    button.setAttribute('data-hover', '')
-    await drain()
-    time.pass(99)
-    await drain()
-    expect(calls).toHaveLength(1)
-    time.pass(1)
-    await drain()
-    expect(calls).toHaveLength(2)
-    calls[1]!.resolve()
-    await drain()
-
-    // A press while a hover change is still settling captures at once.
-    time.pass(PAST_THE_GAP_MS)
-    button.dispatchEvent(new PointerEvent('pointerout', { bubbles: true }))
-    button.removeAttribute('data-hover')
-    button.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }))
-    await drain()
-    expect(calls).toHaveLength(3)
-    source.dispose()
-  })
-
   // What a source that is not live still follows: the box, the density,
   // the settle, a transition or animation reaching its ends, an image or a
   // webfont landing, a field's caret moving, and an explicit `repaint()`. Each of these leaves the

@@ -78,8 +78,8 @@
   border-radius: 6px;
   background: #fff;
   color: var(--ink);
-  font: 11px/1 var(--body);
-  padding: 5px 8px;
+  font: 11px/15px var(--body);
+  padding: 3px 8px;
   width: 150px;
   outline-offset: 1px;
 }
@@ -87,8 +87,9 @@
 /* Safari zooms the page into a field whose type is under 16px. */
 @media (pointer: coarse) {
   .fisheye-filter {
-    padding-block: 3px;
+    padding-block: 1px;
     font-size: 16px;
+    line-height: 20px;
   }
 }
 
@@ -122,15 +123,17 @@
   border-bottom: 0;
 }
 
-.fisheye-row:hover,
-.fisheye-row[data-hover] {
-  background: #fff;
-}
+/* A finger scrolls the rows or carries the lens over them, so only a mouse lights the row it is on. */
+@media (hover: hover) {
+  .fisheye-row:hover,
+  .fisheye-row[data-hover] {
+    background: #fff;
+  }
 
-/* A finger that carries the lens has left the row it pressed. */
-:where(.fisheye-panel:not([data-carrying])) .fisheye-row:active,
-:where(.fisheye-panel:not([data-carrying])) .fisheye-row[data-active] {
-  background: var(--bench);
+  .fisheye-row:active,
+  .fisheye-row[data-active] {
+    background: var(--bench);
+  }
 }
 
 /* A non-matching row stays present (the mesh never resizes) and steps
@@ -147,8 +150,10 @@
   flex: none;
 }
 
+/* The ellipsis needs `overflow: hidden`, which cuts what hangs below the line box. */
 .fisheye-title {
   flex: 1;
+  line-height: 1.5;
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;

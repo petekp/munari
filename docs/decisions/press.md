@@ -99,7 +99,7 @@ Limits:
 Focus moves at the same moment, to the same element and with the same events as on the page:
 
 - A mouse or pen sends `mousedown` at contact, and focus moves after its listeners, to the nearest focusable element or nowhere.
-- A touch sends `mousedown`, moves focus, then sends `mouseup` and `click`, all after it lifts.
+- A touch sends `mousedown`, moves focus, then sends `mouseup` and `click`, all after it lifts. A tap leaves its hover on the content, and a finger that slid does not.
 - A prevented `mousedown` leaves focus alone. A prevented `pointerdown` also withholds `mousedown` and `mouseup`. Both still click.
 - A click on a label focuses its control, after the label's listeners and before the control's click.
 

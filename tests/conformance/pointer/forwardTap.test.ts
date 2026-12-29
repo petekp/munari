@@ -41,6 +41,25 @@ beforeEach(() => {
 })
 afterEach(() => stop())
 
+describe('the hover of a finger that lifted', () => {
+  const pressAndLift = (slidTo: number) => {
+    const { u, v } = uvOf(...TRIGGER_BOX)
+    const real = { pointerId: 7, pointerType: 'touch', button: 0 }
+    realPointer('pointerdown', { ...real, at: 0 })
+    forwardPointer(root, u, v, 'down', pointerSample({ pointerId: 7, pointerType: 'touch' }))
+    realPointer('pointerup', { ...real, at: 50, x: slidTo })
+    forwardPointer(root, u, v, 'up', pointerSample({ pointerId: 7, pointerType: 'touch' }))
+    forwardPointer(root, u, v, 'move', pointerSample({ pointerId: 7, pointerType: 'touch', buttons: 0 }))
+  }
+
+  it('stays after a tap, and ends after a swipe', () => {
+    pressAndLift(0)
+    expect(trigger.hasAttribute('data-hover')).toBe(true)
+    pressAndLift(40)
+    expect(trigger.hasAttribute('data-hover')).toBe(false)
+  })
+})
+
 describe('a real tap that landed during a scroll', () => {
   beforeEach(() => realScroll('scroll', -20))
 

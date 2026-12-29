@@ -80,6 +80,16 @@ export function isLatestPressOver(): boolean {
   return last?.isHeld === false
 }
 
+/** Whether the latest press was a finger's that slid, so it was a swipe and no tap. */
+export function latestTouchSlid(): boolean {
+  return last?.touch === true && last.hasSlid
+}
+
+/** Whether a finger that slid is still down. */
+export function isFingerSwiping(): boolean {
+  return latestTouchSlid() && !isLatestPressOver()
+}
+
 /** The count of the real press a relayed one retells: 2 for the second press of a double click. Null when no real pointer made it. */
 export function takePressCount(pointerId: number): number | null {
   if (!last?.isOpen || last.pointerId !== pointerId) return null

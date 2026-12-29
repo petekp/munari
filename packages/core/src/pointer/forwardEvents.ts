@@ -41,6 +41,7 @@ import { relayClick, relayMousedown, relayMouseRelease, relayTap } from './press
 import { loadPressSlider, pressText, tellPressSlider } from './pressCode'
 import { placePickersBy, releasePickerKey, standForPickerKey, type DrawnCentreOf } from './selectPicker'
 import { keepTap } from './tapClick'
+import { latestTouchSlid } from './pressCount'
 
 function hitTestInDocument(root: Element, x: number, y: number): Element | null {
   if ('elementsFromPoint' in root.ownerDocument) {
@@ -350,6 +351,13 @@ function forwardHeld(
   return { target: held, focused: false }
 }
 
+/** A finger that slid hovers nothing once it lifts. Only a tap leaves its hover behind, as on the page. */
+function forwardMove(root: HTMLElement, target: Element, mirror: PointerMirror, init: PointerEventInit & MouseEventInit) {
+  const hasSwiped = init.pointerType === 'touch' && init.buttons === 0 && latestTouchSlid()
+  if (hasSwiped) clearPointerState(root)
+  else relayMove(root, target, mirror, init)
+}
+
 function pointIn(root: HTMLElement, u: number, v: number) {
   const rect = root.getBoundingClientRect()
   return { x: rect.left + u * rect.width, y: rect.top + (1 - v) * rect.height }
@@ -433,7 +441,7 @@ export function forwardPointer(
 
   let focused = false
   if (kind === 'move') {
-    relayMove(root, target, mirror, init)
+    forwardMove(root, target, mirror, init)
   } else if (kind === 'down') {
     // The press is the interaction the modality mirror cares about — declared
     // BEFORE dispatch, because a consumer may focus synchronously from its

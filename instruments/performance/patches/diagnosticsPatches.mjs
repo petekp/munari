@@ -287,8 +287,8 @@ export const diagnosticsPatches = [
         replacement: "    if (followsChanges()) request('mutation')",
       },
       {
-        marker: '      if (!sameChain(hoverChain(), rasteredHover)) request()',
-        replacement: "      if (!sameChain(hoverChain(), rasteredHover)) request('hover')",
+        marker: 'createSettledLook(element, clock, request, listeners.signal)',
+        replacement: "createSettledLook(element, clock, () => request('hover'), listeners.signal)",
       },
       {
         marker: '  request()\n\n  return {',

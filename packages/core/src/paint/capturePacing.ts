@@ -2,9 +2,9 @@
 //
 // The law: a capture waits out a quiet gap after the last one ends, a live
 // source also waits a period between starts, a selection rests as long as its
-// last capture took, and a hover change waits until it settles. Each number
-// below carries its measurement. rasterizedSource.ts owns the scheduling that
-// applies them.
+// last capture took, and a hover or a finger's press waits until it settles.
+// Each number below carries its measurement. rasterizedSource.ts and
+// settledLook.ts apply them.
 
 /**
  * The quiet a source leaves the main thread between captures.
@@ -58,6 +58,8 @@ export const LIVE_PERIOD_MS = 250
  * so both crossings land inside one wait; a pointer that rests is captured
  * within 100 ms, under the 150 ms the pacing gap already puts between
  * captures, so a hover reveal is never slower than pacing made it.
+ *
+ * A finger's press waits as long, because it may be the start of a swipe.
  */
 export const HOVER_SETTLE_MS = 100
 

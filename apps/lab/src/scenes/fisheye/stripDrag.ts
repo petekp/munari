@@ -3,7 +3,8 @@
 // The law: the content under the finger stays under it. The glass bends the strip,
 // so near the glass the strip moves fewer px than the finger, and `fisheyeSource`
 // says which content the finger holds. Let go, the strip keeps its speed and slows
-// down by itself.
+// down by itself. Past an end a strip can stretch as an iOS list does: it follows
+// the finger by less and less, and a spring brings it back.
 //
 // Ownership: this file decides which content px stands at the middle of the glass.
 // The scene moves its page to match, draws the bend, and says what a tap means.
@@ -21,6 +22,11 @@ const REST_SPEED = 0.005
 /** How fast a glide closes on its target, and the px at which it has arrived. */
 const GLIDE_MS = 90
 const ARRIVED_PX = 0.25
+// Both as measured on UIScrollView in Ilya Lobanov's "How UIScrollView works".
+/** How much of a finger's first px past an end the strip follows. */
+const STRETCH_SHARE = 0.55
+/** How fast the spring brings a stretched strip back, in radians per ms. It is damped just enough not to swing. */
+const SPRING_PER_MS = 0.01
 
 /** The page draws on whole device px, so a strip moved by whole ones needs no correction there. */
 export const onDevicePixel = (px: number) => Math.round(px * window.devicePixelRatio) / window.devicePixelRatio
@@ -47,8 +53,9 @@ export interface StripDragOptions {
   readonly slopPx: number
   /** The time in which a released strip loses all but 1/e of its speed. */
   readonly coastMs: number
+  /** The length of the window the strip shows in, which its stretch past an end never reaches. Without it the strip stops at its ends. */
+  windowPx?(): number
   lens(): FisheyeParams
-  reducedMotion(): boolean
   /** The middle of the glass along the axis, in client px. */
   glassAt(): number
   /** Whether a press on this element is a press on the strip. */
@@ -71,6 +78,22 @@ export function startStripDrag(startFocus: number, options: StripDragOptions): S
   const { axis, slopPx, coastMs } = options
   const [first, last] = options.ends
   const within = (focus: number) => Math.min(last, Math.max(first, focus))
+  /** Where the strip stands when the finger has pulled it to `pulled`. */
+  const stretched = (pulled: number) => {
+    const end = within(pulled)
+    const length = options.windowPx?.() ?? 0
+    if (pulled === end || length <= 0) return end
+    const past = Math.abs(pulled - end)
+    return end + Math.sign(pulled - end) * length * (1 - 1 / ((past * STRETCH_SHARE) / length + 1))
+  }
+  /** How far a finger must have pulled the strip for it to stand at `shown`. */
+  const pulledTo = (shown: number) => {
+    const end = within(shown)
+    const length = options.windowPx?.() ?? 0
+    if (shown === end || length <= 0) return end
+    const past = Math.min(Math.abs(shown - end), 0.95 * length)
+    return end + (Math.sign(shown - end) * length * past) / (STRETCH_SHARE * (length - past))
+  }
   let focus = within(startFocus)
   let frame = 0
   let coasting = false
@@ -78,7 +101,7 @@ export function startStripDrag(startFocus: number, options: StripDragOptions): S
   let pressMoved = false
 
   const standAt = (next: number) => {
-    focus = within(next)
+    focus = next
     options.onMove(focus)
   }
   const stop = () => {
@@ -97,21 +120,42 @@ export function startStripDrag(startFocus: number, options: StripDragOptions): S
     }
     frame = requestAnimationFrame(tick)
   }
+  /** Runs on at `speed`, and springs back from past an end. */
   const coast = (speed: number) => {
-    if (options.reducedMotion() || Math.abs(speed) < REST_SPEED) return
+    const isPastEnd = focus !== within(focus)
+    if (!isPastEnd && Math.abs(speed) < REST_SPEED) return
     let left = speed
-    animate((dtMs) => {
+    let springsTo = isPastEnd ? within(focus) : null
+    const slowDown = (dtMs: number) => {
       const kept = Math.exp(-dtMs / coastMs)
-      standAt(focus + left * coastMs * (1 - kept))
+      const next = focus + left * coastMs * (1 - kept)
       left *= kept
-      return Math.abs(left) >= REST_SPEED && focus > first && focus < last
-    })
+      const end = within(next)
+      standAt(end)
+      if (next === end) return Math.abs(left) >= REST_SPEED
+      if (!options.windowPx) return false
+      springsTo = end
+      return true
+    }
+    // One exact step of a critically damped spring.
+    const springBack = (end: number, dtMs: number) => {
+      const past = focus - end
+      const pull = left + SPRING_PER_MS * past
+      const kept = Math.exp(-SPRING_PER_MS * dtMs)
+      const next = (past + pull * dtMs) * kept
+      left = (left - SPRING_PER_MS * pull * dtMs) * kept
+      const isThrownBackIn = past * next < 0
+      if (isThrownBackIn) springsTo = null
+      const isBack = Math.abs(next) < ARRIVED_PX && Math.abs(left) < REST_SPEED
+      standAt(isBack ? end : end + next)
+      return !isBack
+    }
+    animate((dtMs) => (springsTo === null ? slowDown(dtMs) : springBack(springsTo, dtMs)))
     coasting = true
   }
   const glideTo = (target: number) => {
     const to = within(target)
     stop()
-    if (options.reducedMotion()) return standAt(to)
     animate((dtMs) => {
       const next = focus + (to - focus) * (1 - Math.exp(-dtMs / GLIDE_MS))
       const arrived = Math.abs(to - next) < ARRIVED_PX
@@ -133,7 +177,7 @@ export function startStripDrag(startFocus: number, options: StripDragOptions): S
     let held: number | null = null
     let moves: readonly Move[] = []
     const hold = (event: PointerEvent) => {
-      held = focus + reach(event)
+      held = pulledTo(focus) + reach(event)
       moves = [{ at: event.timeStamp, focus }]
       options.onCarry?.(true)
     }
@@ -149,7 +193,7 @@ export function startStripDrag(startFocus: number, options: StripDragOptions): S
           return
         }
         pressMoved = true
-        standAt(held - reach(event))
+        standAt(stretched(held - reach(event)))
         moves = [...recentMoves(moves, event.timeStamp), { at: event.timeStamp, focus }]
       },
       end(release) {
@@ -159,9 +203,9 @@ export function startStripDrag(startFocus: number, options: StripDragOptions): S
           return
         }
         options.onCarry?.(false)
-        if (!release) return
-        const from = recentMoves(moves, release.timeStamp)[0]
-        if (from && release.timeStamp > from.at) coast((focus - from.focus) / (release.timeStamp - from.at))
+        const from = release ? recentMoves(moves, release.timeStamp)[0] : undefined
+        const hasSpeed = release && from && release.timeStamp > from.at
+        coast(hasSpeed ? (focus - from.focus) / (release.timeStamp - from.at) : 0)
       },
     })
   }

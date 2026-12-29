@@ -52,13 +52,13 @@
 import { createInputWindow } from './inputWindow'
 import { hasRunningMotion, motionSettling } from './motionHold'
 import { parkAway } from './parkAway'
-import { HOVER_ATTR } from '../pointer/twins'
 import { systemClock, type CaptureClock } from './captureClock'
 import { drawRaster } from './rasterDraw'
 import { captureWritesFilter, openCaptureWrites } from './captureWrites'
 import { controlsUnchangedSince, withoutRestoredWrites } from './restoredWrites'
 import type { ElementRasterizer } from './rasterizer'
 import { createSourceCaret } from './sourceCaret'
+import { createSettledLook } from './settledLook'
 import { createSourceSelection } from './sourceSelection'
 import {
   adoptContent,
@@ -71,7 +71,7 @@ import {
   type PaintReason,
 } from './domTextureSource'
 import { sharedSourceMembers } from './sharedSourceMembers'
-import { CAPTURE_GAP_MS, HOVER_SETTLE_MS, LIVE_PERIOD_MS, selectionDueAt } from './capturePacing'
+import { CAPTURE_GAP_MS, LIVE_PERIOD_MS, selectionDueAt } from './capturePacing'
 
 export type { CaptureClock } from './captureClock'
 
@@ -132,9 +132,6 @@ export function createRasterizedSource(
   let lastStartedAt = -Infinity
   let live = options.live === true
   const input = createInputWindow(() => clock.now())
-  // The hover chain the last raster read, and the wait a hover change arms.
-  let rasteredHover: readonly Element[] = []
-  let cancelHoverWait: (() => void) | null = null
 
   const host = document.createElement('div')
   const listeners = new AbortController()
@@ -219,7 +216,7 @@ export function createRasterizedSource(
     // Read the box HERE. It is the box this raster holds, however far it has
     // moved by the time the answer lands, and the receipt has to say so.
     const box = body.size()
-    rasteredHover = hoverChain()
+    look.recordRaster()
     // The pitch a native replay of this store would land at, read off the
     // store as cut now: the density ASKED for and the density the store
     // carries differ while the band holds a store forward, and the pixels
@@ -336,31 +333,12 @@ export function createRasterizedSource(
     })
   }
 
-  /** Every element under the pointer's hover chain, in document order. */
-  const hoverChain = (): readonly Element[] => {
-    const under = Array.from(element.querySelectorAll(`[${HOVER_ATTR}]`))
-    return element.hasAttribute(HOVER_ATTR) ? [element, ...under] : under
-  }
-  const sameChain = (a: readonly Element[], b: readonly Element[]) =>
-    a.length === b.length && a.every((el, i) => el === b[i])
-  // Re-armed on every hover change, so only the state the pointer settles
-  // on is captured; a crossing whose chain is back where the last raster
-  // saw it captures nothing.
-  const hoverChanged = () => {
-    if (disposed) return
-    cancelHoverWait?.()
-    cancelHoverWait = clock.wait(() => {
-      cancelHoverWait = null
-      if (!sameChain(hoverChain(), rasteredHover)) request()
-    }, HOVER_SETTLE_MS)
-  }
-  const isHoverSwap = (record: MutationRecord) =>
-    record.type === 'attributes' && record.attributeName === HOVER_ATTR
+  const look = createSettledLook(element, clock, request, listeners.signal)
 
   // A mutation is followed when the content is live, or when the user just
   // acted on it and this is the answer. Anything else is the content moving
-  // on its own, which this engine leaves as it was. The hover twin moving
-  // is the hover path's business, whichever route stamped it.
+  // on its own, which this engine leaves as it was. A twin moving is
+  // the settled look's business, whichever route stamped it.
   const followsChanges = () => live || input.isOpen()
   const withoutCaptureWrites = captureWritesFilter(request)
   let controlsUnchanged = controlsUnchangedSince(element)
@@ -368,8 +346,8 @@ export function createRasterizedSource(
     const records = withoutRestoredWrites(withoutCaptureWrites(all, followsChanges()), controlsUnchanged)
     controlsUnchanged = controlsUnchangedSince(element)
     if (records.length === 0) return
-    if (records.every(isHoverSwap)) {
-      hoverChanged()
+    if (records.every(look.isLookSwap)) {
+      look.changed()
       return
     }
     if (followsChanges()) request()
@@ -382,13 +360,11 @@ export function createRasterizedSource(
     characterData: true,
     characterDataOldValue: true,
   })
-  listenForRepaintSignals(element, (event) => {
-    const isFollowed = event.type === 'selectionchange' && (rasterize.loadSelection || caret.drawn()?.onlyMoved())
+  listenForRepaintSignals(element, (change) => {
+    if (look.settles(change)) return
+    const isFollowed = change.type === 'selectionchange' && (rasterize.loadSelection || caret.drawn()?.onlyMoved())
     if (!isFollowed) request()
   }, listeners.signal)
-  for (const event of ['pointerover', 'pointerout'] as const) {
-    element.addEventListener(event, hoverChanged, { capture: true, signal: listeners.signal })
-  }
   const stopHearingElement = input.hear(element)
   const sourceSelection = createSourceSelection(element, {
     roots: caret.roots,
@@ -455,8 +431,6 @@ export function createRasterizedSource(
       disposed = true
       cancelWait?.()
       cancelWait = null
-      cancelHoverWait?.()
-      cancelHoverWait = null
       observer.disconnect()
       listeners.abort()
       stopHearingElement()

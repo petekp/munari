@@ -43,7 +43,6 @@ import { FINGER_TRAVEL_PX } from '../../lib/fingerTravel'
 import { PHONE } from '../../lib/phoneWindow'
 import { useLatest } from '../../lib/useLatest'
 import { useMediaQuery } from '../../lib/useMediaQuery'
-import { useReducedMotion } from '../../lib/useReducedMotion'
 import './fisheye.css'
 
 const CANVAS_ID = 'munari-fisheye'
@@ -171,7 +170,6 @@ function Queue({
   query,
   done,
   selected,
-  carrying,
   width,
   onQuery,
   onRow,
@@ -180,14 +178,13 @@ function Queue({
   query: string
   done: ReadonlySet<number>
   selected: number | null
-  carrying: boolean
   width: number
   onQuery: (value: string) => void
   onRow: (row: number, instance: string) => void
   onDone: (row: number, instance: string) => void
 }) {
   return (
-    <div className="fisheye-panel" data-carrying={carrying || undefined} style={{ width, height: PANEL_H }}>
+    <div className="fisheye-panel" style={{ width, height: PANEL_H }}>
       <div className="fisheye-head" style={{ height: HEADER_H }}>
         <input
           className="fisheye-filter"
@@ -237,14 +234,12 @@ function Queue({
 export function FisheyeApp() {
   const isPhone = useMediaQuery(PHONE)
   const panelW = isPhone ? PHONE_PANEL_W : PANEL_W
-  const reducedMotion = useLatest(useReducedMotion())
   const panelWRef = useLatest(panelW)
   const pageRef = useRef<HTMLDivElement>(null)
   const strip = useRef<StripDrag | null>(null)
   const [query, setQuery] = useState('')
   const [done, setDone] = useState<ReadonlySet<number>>(new Set())
   const [selected, setSelected] = useState<number | null>(null)
-  const [carrying, setCarrying] = useState(false)
   const holderRef = useRef<HTMLDivElement>(null)
   const drive = useRef<FisheyeDrive>({
     lens: FISHEYE_DEFAULTS,
@@ -283,11 +278,10 @@ export function FisheyeApp() {
       slopPx: FINGER_TRAVEL_PX,
       coastMs: COAST_MS,
       lens: () => (presRef.current === 'page' ? NO_LENS : d.lens),
-      reducedMotion: () => reducedMotion.current,
+      windowPx: () => page.clientHeight,
       glassAt: () => holder.getBoundingClientRect().top + d.focus,
       takes: (target) => target instanceof HTMLCanvasElement || page.contains(target),
       onMove: standAt,
-      onCarry: setCarrying,
       onTap: (content) => scroll.glideTo(stopFor(content)),
     })
     strip.current = scroll
@@ -300,7 +294,7 @@ export function FisheyeApp() {
       d.ampTarget = 1
       requestGpuFrame(CANVAS_ID)
     }
-  }, [isPhone, reducedMotion])
+  }, [isPhone])
 
   useEffect(() => {
     if (isPhone) return
@@ -328,13 +322,10 @@ export function FisheyeApp() {
       finger = followPress(start, {
         move(e) {
           travels ||= Math.hypot(e.clientX - start.clientX, e.clientY - start.clientY) >= FINGER_TRAVEL_PX
-          if (!travels) return
-          setCarrying(true)
-          standAt(e)
+          if (travels) standAt(e)
         },
         end(release) {
           finger = null
-          setCarrying(false)
           if (release) standAt(release)
         },
       })
@@ -525,7 +516,6 @@ export function FisheyeApp() {
                   query={query}
                   done={done}
                   selected={selected}
-                  carrying={carrying}
                   width={panelW}
                   onQuery={setQuery}
                   onRow={onRow}

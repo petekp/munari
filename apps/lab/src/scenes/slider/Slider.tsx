@@ -28,7 +28,6 @@ import {
 import { PHONE } from '../../lib/phoneWindow'
 import { useLatest } from '../../lib/useLatest'
 import { useMediaQuery } from '../../lib/useMediaQuery'
-import { useReducedMotion } from '../../lib/useReducedMotion'
 import {
   FISHEYE_DEFAULTS,
   fisheyeDisplace,
@@ -234,7 +233,6 @@ export function SliderApp() {
   const valueRef = useLatest(value)
   const presRef = useRef<SurfacePresentation>('page')
   const isPhone = useMediaQuery(PHONE)
-  const reducedMotion = useLatest(useReducedMotion())
   const press = useRef<FollowedPress | null>(null)
   const pressedAtX = useRef(0)
   useEffect(() => () => press.current?.cancel(), [])
@@ -257,7 +255,6 @@ export function SliderApp() {
       slopPx: 0,
       coastMs: COAST_MS,
       lens: () => (presRef.current === 'page' ? NO_LENS : FISHEYE_DEFAULTS),
-      reducedMotion: () => reducedMotion.current,
       glassAt: () => holder.getBoundingClientRect().left + d.focus,
       takes: (target) => target instanceof HTMLCanvasElement || holder.contains(target),
       onMove(focus) {
@@ -276,7 +273,7 @@ export function SliderApp() {
       d.ampTarget = 1
       requestGpuFrame(CANVAS_ID)
     }
-  }, [isPhone, reducedMotion, valueRef])
+  }, [isPhone, valueRef])
 
   useEffect(() => {
     if (isPhone) return
