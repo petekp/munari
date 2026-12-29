@@ -291,6 +291,9 @@ function contentChanges(element: HTMLElement): (records: readonly MutationRecord
 
 /** Builds the copy in one slice or across several; null when the page changed between them. */
 async function attempt(element: HTMLElement, options: ElementCopyOptions, budget: number): Promise<ElementCopy | null> {
+  if (copiedElements(element, options.exclude, ELEMENT_COPY_LIMIT) > ELEMENT_COPY_LIMIT) {
+    throw new ElementCopyRefused('content-too-large', `Element capture copies at most ${ELEMENT_COPY_LIMIT} elements, and this one holds more. Capture a smaller element, or exclude part of it.`)
+  }
   const job: JobSlot = { current: null }
   const changesContent = contentChanges(element)
   let watch: MutationObserver | null = null
@@ -343,11 +346,8 @@ async function attempt(element: HTMLElement, options: ElementCopyOptions, budget
  * area, and with the signal's reason when aborted.
  */
 export async function buildElementCopy(element: HTMLElement, options: ElementCopyOptions = {}): Promise<ElementCopy> {
-  const { exclude, signal } = options
+  const { signal } = options
   if (element.ownerDocument !== document) throw new ElementCopyRefused('unsupported-content', 'Element capture uses elements in the current document.')
-  if (copiedElements(element, exclude, ELEMENT_COPY_LIMIT) > ELEMENT_COPY_LIMIT) {
-    throw new ElementCopyRefused('content-too-large', `Element capture copies at most ${ELEMENT_COPY_LIMIT} elements, and this one holds more. Capture a smaller element, or exclude part of it.`)
-  }
   for (;;) {
     signal?.throwIfAborted()
     const copy = await attempt(element, options, SLICE_MS)

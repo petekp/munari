@@ -142,6 +142,31 @@ it('discards a build the page changed between its slices and copies the changed 
   expect(copied.root.firstElementChild?.textContent).toBe('changed')
 })
 
+it('refuses with content-too-large when a restarted build grew past the element limit', async () => {
+  const source = placed(document.createElement('div'), { left: 0, top: 0, width: 320, height: 180 })
+  source.append(...Array.from({ length: ELEMENT_COPY_LIMIT - 2 }, () => document.createElement('span')))
+  let restarts = 0
+  const building = buildElementCopy(source, { onRestart: () => { restarts += 1 } })
+  await new Promise(resolve => setTimeout(resolve, 0))
+  source.append(document.createElement('span'), document.createElement('span'))
+  expect((await refusal(building)).code).toBe('content-too-large')
+  expect(restarts).toBeGreaterThan(0)
+})
+
+it('allows growth inside an excluded subtree across a restarted build', async () => {
+  const source = placed(document.createElement('div'), { left: 0, top: 0, width: 320, height: 180 })
+  const preview = document.createElement('aside')
+  preview.className = 'preview'
+  source.append(preview, ...Array.from({ length: ELEMENT_COPY_LIMIT - 3 }, () => document.createElement('span')))
+  let restarts = 0
+  const building = buildElementCopy(source, { exclude: '.preview', onRestart: () => { restarts += 1 } })
+  await new Promise(resolve => setTimeout(resolve, 0))
+  preview.append(...Array.from({ length: 10 }, () => document.createElement('span')))
+  const copied = await building
+  expect(copied.root.querySelectorAll('.preview')).toHaveLength(0)
+  expect(restarts).toBeGreaterThan(0)
+})
+
 it('refuses an inline element, which can break across lines', async () => {
   const line = document.createElement('p')
   const span = document.createElement('span')

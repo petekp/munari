@@ -68,6 +68,9 @@ function listSeparator(name: string, parts: readonly string[]): string {
 
 // ── author pseudo-elements ───────────────────────────────────────────────
 
+const isImportRule = (rule: CSSRule): rule is CSSImportRule => 'styleSheet' in rule
+const holdsRules = (rule: CSSRule): rule is CSSGroupingRule => 'cssRules' in rule
+
 /**
  * For each pseudo-element some author rule styles, the selectors (pseudo
  * parts removed) of those rules. A copy needs a generated rule only where
@@ -76,7 +79,13 @@ function listSeparator(name: string, parts: readonly string[]): string {
  */
 export function authorPseudoSelectors(doc: Document = document): ReadonlyMap<Pseudo, readonly string[]> {
   const found = new Map<Pseudo, string[]>()
+  const seen = new Set<CSSStyleSheet>()
   const everything = () => new Map(PSEUDOS.map(pseudo => [pseudo, ['*']]))
+  const visitSheet = (sheet: CSSStyleSheet): void => {
+    if (seen.has(sheet)) return
+    seen.add(sheet)
+    visit(sheet.cssRules)
+  }
   const visit = (rules: CSSRuleList): void => {
     for (const rule of rules) {
       if (rule instanceof CSSStyleRule) {
@@ -90,12 +99,13 @@ export function authorPseudoSelectors(doc: Document = document): ReadonlyMap<Pse
           found.set(pseudo, list)
         }
       }
-      if ('cssRules' in rule && rule.cssRules instanceof CSSRuleList) visit(rule.cssRules)
+      if (isImportRule(rule) && rule.styleSheet) visitSheet(rule.styleSheet)
+      else if (holdsRules(rule) && rule.cssRules.length) visit(rule.cssRules)
     }
   }
   for (const sheet of [...doc.styleSheets, ...doc.adoptedStyleSheets]) {
     try {
-      visit(sheet.cssRules)
+      visitSheet(sheet)
     } catch {
       return everything()
     }
