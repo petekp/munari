@@ -51,6 +51,8 @@
  * copy's layout honest while the mesh overflows it. */
 .lslider-holder {
   flex: none;
+  -webkit-user-select: none;
+  user-select: none;
 }
 
 .lslider-panel {
