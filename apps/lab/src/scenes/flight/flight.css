@@ -55,6 +55,9 @@
   inset: 0;
   overflow-y: auto;
   overflow-x: hidden;
+  /* Chrome's scroll anchoring follows a sliding card, and scrolled a card
+   * moved by keyboard 38 px off the bottom of the window (platform.md #65). */
+  overflow-anchor: none;
   /* Flat stock. The milling pitch that used to be here made the page a
    * machined surface; a held card's shadow reads better falling on plain
    * paper than on a 3px stripe of the same frequency. */

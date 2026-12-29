@@ -82,6 +82,7 @@ Code and docs cite items as `platform.md #N`. Numbers never change. A new item t
 - [49](platform/chrome-faults.md#item-49). Chrome over Metal does not repeat a multisampled WebGPU pass bit for bit
 - [50](platform/chrome-faults.md#item-50). A Custom Highlight clips the glyph ink of each text fragment it touches; a selection alone does not
 - [51](platform/chrome-faults.md#item-51). A `will-change: transform` or paint-contained element paints its content at its position rounded to a device pixel
+- [65](platform/chrome-faults.md#item-65). Chrome's scroll anchoring can follow an animated `transform`
 
 ## [Chrome's GPU raster, uploads and timers](platform/gpu-raster.md)
 
