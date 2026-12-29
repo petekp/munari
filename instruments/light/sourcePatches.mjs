@@ -84,6 +84,15 @@ export const textEdgePatches = [
   },
   {
     probe: 'light-text-edges',
+    file: DISPLAY,
+    edits: [{
+      // The display redraws only for the values it reads, and the inset is not one of them.
+      marker: '      current.push(renderer.getPixelRatio())',
+      replacement: '      current.push(renderer.getPixelRatio(), window.__typeInset.node.value)',
+    }],
+  },
+  {
+    probe: 'light-text-edges',
     file: LAMP,
     edits: [{
       marker: '    build()\n    void document.fonts.ready.then(build)\n    const observer = new ResizeObserver(build)',

@@ -33,6 +33,7 @@ capture engine `main` leaves it on the page where it keeps playing).
 | Draws | the live element | a picture of a copy |
 | With `live` | follows every paint | a Surface holds still in the scene; `useElementCapture` updates about 4 times a second |
 | CSS animation, without `live` | pauses in the scene, then resumes | shows its first frame in the scene |
+| Animated image, such as a GIF or an animated SVG | stands still in the scene, and plays with `live` | stands still in the scene, also with `live` |
 | Text caret | the browser's own | drawn by Munari, except in email and number fields that hold text |
 | Text selection | the browser's own | drawn by Munari, at most 9 times a second during a drag |
 | Pointer input | the browser's own on a flat, uncovered Surface | relayed, so [hover needs its twin](authoring.md#pointer-and-focus-state-needs-attribute-twins) |
@@ -53,8 +54,8 @@ new props or data that arrives later. For those:
 - Pass `live` to follow everything on HTML-in-canvas. snapDOM ignores it on a Surface.
 - On the root entry, call the function `useSurfaceRefresh()` returns after a single change. It works on both
   engines. Call it after drawing into a `<canvas>` in the content too.
-- Pass `liveFallback="page"` with `live` to keep content that has to move, such as a video,
-  on the page under snapDOM:
+- Pass `liveFallback="page"` with `live` to keep content that has to move, such as a video or
+  a GIF, on the page under snapDOM:
 
 ```tsx
 <Surface inScene={inScene} live liveFallback="page"><Clock /></Surface>
