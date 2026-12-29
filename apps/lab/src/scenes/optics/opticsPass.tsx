@@ -60,8 +60,12 @@ export function Pass({
     gl.setClearColor(keep, keepAlpha)
     kit.current.visible = true
   }, [gl, scene, kit, rt, rtCam, bench, keep])
-  // A sheet outside a narrow window never loads, so a take cannot wait for that.
-  const benchLoaded = useLoadingStatus().status === 'loaded'
+  const loading = useLoadingStatus()
+  // A sheet outside a narrow window waits for a camera to turn to it, which
+  // this one never does. The bench is loaded when nothing else waits.
+  const onlyUnseenSheetsWait = loading.entries.length > 0
+    && loading.entries.every((entry) => entry.status !== 'waiting' || entry.waitingFor === 'view')
+  const benchLoaded = loading.status === 'loaded' || onlyUnseenSheetsWait
   const built = usePrebuiltDraw(gl, draw, benchLoaded || active)
   // The lens is built next, for the first take. A take that comes before this
   // builds the lens itself, and a prewarm would add a pipeline to its wait.
