@@ -9,8 +9,10 @@
 // node id, so the six letters' shaders differed and none could share a
 // pipeline.
 //
-// It fails when the press runs any node build, or when the letters' shader is
-// not one module at load.
+// It fails when the press runs any node build or any blocking pipeline build,
+// or when the letters' shader is not one module at load. The blur behind the
+// material shader (logoFields) was the late one: its first pass ran after the
+// page let go and froze an iPhone for 264-326 ms (2026-12-29).
 //
 // Turning Extrude on once rebuilt all six letters' shaders, because the form
 // switch set needsUpdate with each letter's depthWrite: a 103-119 ms frame,
@@ -41,11 +43,13 @@ const LOADS = Number(process.env.LOADS ?? 2)
 // The name the letter material gives its ripple buffer (logoNodes), which
 // marks the letter shader among the page's modules.
 const LETTER_SHADER_MARK = 'letterRipples'
-// three's per-instance node build, in its development bundle.
-const NODE_BUILD = 'buildNodeBuilder'
+// The call that starts each of three's node builds, in its development bundle.
+// buildNodeBuilder, counted before 2026-12-29, runs only for a compile ahead of
+// a draw, so a build inside a draw went uncounted.
+const NODE_BUILD = '_createNodeBuilder'
 
 const INSTALL = (mark) => {
-  const log = { frames: [], loaf: [], letterShaders: [] }
+  const log = { frames: [], loaf: [], letterShaders: [], blockingPipelines: [] }
   window.__lfp = log
   const tick = (t) => {
     log.frames.push(t)
@@ -61,6 +65,11 @@ const INSTALL = (mark) => {
     const code = descriptor.code ?? ''
     if (code.includes(mark)) log.letterShaders.push({ at: performance.now(), stage: code.includes('@vertex') ? 'vertex' : 'fragment', code })
     return createShaderModule.call(this, descriptor)
+  }
+  const createRenderPipeline = GPUDevice.prototype.createRenderPipeline
+  GPUDevice.prototype.createRenderPipeline = function (descriptor) {
+    log.blockingPipelines.push({ at: performance.now(), label: descriptor.label ?? '' })
+    return createRenderPipeline.call(this, descriptor)
   }
 }
 
@@ -110,21 +119,14 @@ const gaps = (frames, from, to) => {
   return out
 }
 
-// V8 can leave a function out of a later coverage take when nothing in its
-// script ran, so only the first take in a load requires the function to be
-// there; later takes in that load count its absence as no builds.
-function nodeBuilds(coverage, { mustSee = true } = {}) {
-  let seen = false
+// V8 leaves a function out of a coverage take when it did not run, so only the
+// load's count proves that the gate can see it.
+function nodeBuilds(coverage) {
   let calls = 0
   for (const script of coverage) {
     if (!script.url.includes('three')) continue
-    for (const fn of script.functions) {
-      if (fn.functionName !== NODE_BUILD) continue
-      seen = true
-      calls += fn.ranges[0].count
-    }
+    for (const fn of script.functions) if (fn.functionName === NODE_BUILD) calls += fn.ranges[0].count
   }
-  if (!seen && mustSee) throw new Error(`no function named ${NODE_BUILD} in three's scripts: the gate cannot see node builds`)
   return calls
 }
 
@@ -145,6 +147,7 @@ try {
       await page.evaluateOnNewDocument(INSTALL, LETTER_SHADER_MARK)
       const cdp = await page.createCDPSession()
       await cdp.send('Profiler.enable')
+      await cdp.send('Profiler.startPreciseCoverage', { callCount: true, detailed: true })
       await page.goto(base + '?scene=logo&framed', { waitUntil: 'load' })
       await page.waitForSelector('.logo-word', { timeout: 60000 })
       await page.waitForSelector('button[data-renderer="gl"]', { timeout: 30000 })
@@ -153,8 +156,8 @@ try {
       await page.waitForFunction(() => window.__lfp.letterShaders.length > 0, { timeout: 15000 }).catch(() => {})
       // The page at rest, the baseline the press is read against.
       await new Promise((r) => setTimeout(r, 2000))
-      await cdp.send('Profiler.startPreciseCoverage', { callCount: true, detailed: true })
-      await cdp.send('Profiler.takePreciseCoverage')
+      const buildsAtLoad = nodeBuilds((await cdp.send('Profiler.takePreciseCoverage')).result)
+      if (buildsAtLoad === 0) throw new Error(`no call to ${NODE_BUILD} in three's scripts during the load: the gate cannot see node builds`)
       const pressedAt = await page.evaluate(() => performance.now())
       await page.click('button[data-renderer="gl"]')
       await page.waitForFunction(() => document.querySelector('.logo-canvas')?.getAttribute('data-holds') === 'true', { timeout: 10000, polling: 'raf' })
@@ -162,16 +165,20 @@ try {
       await new Promise((r) => setTimeout(r, 1000))
       const { result } = await cdp.send('Profiler.takePreciseCoverage')
       const builds = nodeBuilds(result)
-      const page_ = await page.evaluate(() => ({ frames: window.__lfp.frames, loaf: window.__lfp.loaf, shaders: window.__lfp.letterShaders }))
+      const page_ = await page.evaluate(() => ({ frames: window.__lfp.frames, loaf: window.__lfp.loaf, shaders: window.__lfp.letterShaders, blocking: window.__lfp.blockingPipelines }))
       const atPress = gaps(page_.frames, pressedAt - 20, holdsAt + 1000)
       const atLoad = gaps(page_.frames, 0, pressedAt - 1000)
       const rest = gaps(page_.frames, pressedAt - 1000, pressedAt)
       const built = page_.shaders.filter((s) => s.at < pressedAt)
       const distinct = ['vertex', 'fragment'].map((stage) => new Set(built.filter((s) => s.stage === stage).map((s) => s.code)).size)
       const round = (v) => Math.round(v)
+      const blocking = page_.blocking.filter((p) => p.at >= pressedAt)
       const row = {
         load,
+        nodeBuildsAtLoad: buildsAtLoad,
         nodeBuildsAtPress: builds,
+        blockingPipelinesAtPress: blocking.map((p) => `${p.label} +${round(p.at - pressedAt)}`),
+        blockingPipelinesAtLoad: page_.blocking.length - blocking.length,
         letterShadersAtLoad: distinct.join('+'),
         letterShadersAtPress: page_.shaders.filter((s) => s.at >= pressedAt).length,
         pressToSceneMs: round(holdsAt - pressedAt),
@@ -198,13 +205,14 @@ try {
       const extrudedAt = await page.evaluate(() => performance.now())
       await page.evaluate(() => window.__logo.setKnob('extrude', 40))
       await new Promise((r) => setTimeout(r, 1000))
-      const extrudeBuilds = nodeBuilds((await cdp.send('Profiler.takePreciseCoverage')).result, { mustSee: false })
+      const extrudeBuilds = nodeBuilds((await cdp.send('Profiler.takePreciseCoverage')).result)
       row.depthWritersAddedAtExtrude = (await depthWriters()) - writersBefore
       const extrudeLoaf = await page.evaluate(() => window.__lfp.loaf)
       row.nodeBuildsAtExtrude = extrudeBuilds
       row.extrudeLongFrames = extrudeLoaf.filter((e) => e.start >= extrudedAt - 20).map((e) => `${round(e.duration)}/${round(e.blocking)}`)
       console.log(JSON.stringify(row))
       if (builds > 0) failures.push(`load ${load}: the first press ran ${builds} node builds`)
+      if (blocking.length > 0) failures.push(`load ${load}: the first press built ${blocking.length} pipelines with the blocking call: ${row.blockingPipelinesAtPress.join(', ')}`)
       if (extrudeBuilds > 0) failures.push(`load ${load}: turning Extrude on ran ${extrudeBuilds} node builds`)
       if (row.depthWritersAddedAtExtrude < 6) failures.push(`load ${load}: turning Extrude on made ${row.depthWritersAddedAtExtrude} letter meshes write depth, expected 6`)
       if (distinct.some((n) => n !== 1)) failures.push(`load ${load}: ${distinct.join(' vertex + ')} fragment letter shaders at load, expected one of each`)

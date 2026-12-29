@@ -25,7 +25,7 @@ import * as THREE from 'three'
 import type { MeshBasicNodeMaterial, Node, TextureNode, UniformNode, WebGPURenderer } from 'three/webgpu'
 import { texture, uniform, mix, uv, vec2 } from 'three/tsl'
 import { decodeSurfaceColor } from '@petepetrash/munari'
-import { passMaterial } from '@petepetrash/munari/advanced'
+import { passMaterial, prebuildPipelines } from '@petepetrash/munari/advanced'
 import { sample } from './logoNodes'
 import { readTargetRows } from '../../lib/passTargets'
 
@@ -158,6 +158,28 @@ function hop(
   pass.srcTexel.value.set(1 / size.width, 1 / size.height)
   renderer.setRenderTarget(target)
   renderer.render(scene, camera)
+}
+
+/**
+ * Builds the blit pass ahead, so the first letter that blurs finds it built.
+ *
+ * three builds a pass that was never prepared with the blocking call, inside
+ * the frame that first draws it. Here that frame came after the page let go
+ * of the word, and an iPhone froze in it for 264-326 ms (2026-12-29).
+ * Every hop wears one material and one target format, so one hop builds the
+ * pass for all of them.
+ */
+export async function prebuildFieldPass(renderer: WebGPURenderer, src: THREE.Texture): Promise<void> {
+  const target = makeTarget(1, 1)
+  try {
+    await prebuildPipelines(renderer, () => {
+      const prev = renderer.getRenderTarget()
+      hop(renderer, src, target, 1, 2, target)
+      renderer.setRenderTarget(prev)
+    })
+  } finally {
+    target.dispose()
+  }
 }
 
 /** The blur pyramid of one letter. Owned by SceneLetter (sized off

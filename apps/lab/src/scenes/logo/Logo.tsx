@@ -41,10 +41,10 @@ import {
   SEED0,
   WORD,
   ensureLogoFonts,
-  LogoLetterHTML,
   type LetterBox,
   type WordMetrics,
 } from './logoScene'
+import { LogoLetterHTML } from './LogoLetterHTML'
 import { letterTransform, logoMotionProgram, type LogoMotionSample } from './logoMotion'
 import { Button, Slider } from '@/components/system'
 import { TuningGroup, TuningPanel, copyKnobValues } from '@/components/TuningPanel'
@@ -112,6 +112,9 @@ export function LogoApp() {
   const [view, setView] = useState<SurfacePresentation>('page')
   const [presented, setPresented] = useState<SurfacePresentation>('page')
   const [settledOn, setSettledOn] = useState<SurfacePresentation>('page')
+  // A press before the blur pass is built waits for it on the page.
+  const [fieldsReady, setFieldsReady] = useState(false)
+  const markFieldsReady = useCallback(() => setFieldsReady(true), [])
   // Identity only. The view and the callbacks are stated once,
   // on the `<Surface>` that declares this handle.
   const surface = useSurfaceHandle('logo')
@@ -300,7 +303,7 @@ export function LogoApp() {
 
   return (
     <div className="logo-page">
-      <Surface.Root surface={surface} inScene={view === 'scene'} canvasId="logo" onPresentationChange={syncPresented} onMotionComplete={setSettledOn}>
+      <Surface.Root surface={surface} inScene={view === 'scene' && fieldsReady} canvasId="logo" onPresentationChange={syncPresented} onMotionComplete={setSettledOn}>
       <div className="logo-plate">
         <div className="logo-page-copy">
           <div
@@ -381,6 +384,7 @@ export function LogoApp() {
           canvasRef={canvasRef}
           carried={motion.sample}
           solid={knobs.extrude > 0}
+          onFieldsReady={markFieldsReady}
         />
       )}
 
