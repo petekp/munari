@@ -265,7 +265,6 @@ export function createPlumeMaterial(map: THREE.Texture, v: PlumeValues): MeshBas
   const vQuad = varying(corner)
   const vSeed = varying(seed)
   const vAge = varying(age)
-  const vElapsed = varying(elapsed)
   const vDepthCue = varying(moved.z.div(v.depth.max(1)))
   const mapNode = texture(map)
 
@@ -307,7 +306,6 @@ export function createPlumeMaterial(map: THREE.Texture, v: PlumeValues): MeshBas
     const disc = float(1).sub(smoothstep(float(0.5).mul(float(1).sub(v.particleSoftness)), 0.5, length(vQuad)))
     const puff = disc.mul(float(0.55).add(float(0.45).mul(density)))
     const shape = mix(1, puff, loose)
-    const handoff = smoothstep(0, 0.12, vElapsed)
     const fade = float(1).sub(smoothstep(0.24, 1, vAge))
 
     // A few independent grains catch warm light as they enter the cloud.
@@ -319,7 +317,7 @@ export function createPlumeMaterial(map: THREE.Texture, v: PlumeValues): MeshBas
 
     const opacity = v.particleOpacity.mul(mix(0.83, 1.17, vSeed.y)).min(1)
     const body = mix(1, opacity, smoothstep(0.018, 0.28, vAge))
-    const alpha = c.a.mul(shape).mul(handoff).mul(fade).mul(body).mul(mix(1, 0.55, far.mul(loose)))
+    const alpha = c.a.mul(shape).mul(fade).mul(body).mul(mix(1, 0.55, far.mul(loose)))
     return encodedOutput(vec4(clamp(base, 0, 1).mul(alpha), alpha))
   })()
 

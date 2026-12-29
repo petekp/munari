@@ -35,6 +35,8 @@ export interface StageBox {
   readonly height: number
   readonly left: number
   readonly top: number
+  /** Px that put the first baseline a whole number of CSS px below `top`. */
+  readonly baselineShift: number
 }
 
 export const PLUME_CANVAS_ID = 'plume'
