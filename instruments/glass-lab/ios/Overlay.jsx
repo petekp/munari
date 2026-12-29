@@ -3,7 +3,7 @@ import { Surface, SurfaceCanvas, captureEngine, getGpuHostStats } from '@petepet
 import '@petepetrash/munari/style.css'
 import { capsuleMaterial } from '../../../apps/lab/src/scenes/glass-lab/glassLabMaterial'
 import { drawCapsule, profiles } from '../../../apps/lab/src/scenes/glass-lab/glassLabMotion'
-import config from '../../../apps/lab/src/scenes/glass-lab/ios/specimens.json'
+const config=window.fixtureSpec
 
 const { width, height, objects } = config
 const query = new URLSearchParams(location.search)

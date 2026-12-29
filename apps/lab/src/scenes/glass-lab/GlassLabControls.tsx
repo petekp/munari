@@ -52,8 +52,8 @@ export function Action({
 const adjustments: [keyof Optics, string, number, number, number, string][] = [
   ['size', 'Size', 55, maximumSize, 1, '%'],
   ['ratio', 'Aspect', 1.2, maximumAspect, 0.05, '×'],
-  ['shoulder', 'Edge width', 12, 95, 1, '%'],
-  ['depth', 'Thickness', 0, 160, 1, '%'],
+  ['edgeScale', 'Edge width', 15, 130, 1, '%'],
+  ['depthScale', 'Thickness', 0, 160, 1, '%'],
   ['zoom', 'Magnification', 0, 38, 1, '%'],
   ['frost', 'Frost', 0, 13, 0.01, 'px'],
   ['dispersion', 'Dispersion', 0, 5, 0.01, '%'],

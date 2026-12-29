@@ -39,3 +39,9 @@ Use the [capture tool](../../../../../instruments/glass-lab/ios/README.md) when 
 [Motion](glassLabMotion.ts) places the glass and the pointer target from one pose. The page owns the drag and native scrolling. Reduced motion keeps direct manipulation and skips the extra movement on release. Without WebGPU or capture support, the specimens stay readable on the page.
 
 To measure a drag and reversal, build the lab with `npm run build -w @munari/lab` from the repository root. Then run `node instruments/glass-lab/run.mjs`. The [probe](../../../../../instruments/glass-lab/run.mjs) describes what the timers cover.
+
+## Optical controls
+
+The bend follows a circular profile measured on diagonal waves. Its width and displacement grow with radius until they reach independent limits. Edge width and Thickness scale those dimensions after the limits, so the sliders keep working on large shapes. Magnification adjusts the face separately.
+
+Frost spreads the transmitted light and blends in a wider, lower-contrast image as the glass gets rougher. The clear and frosted profiles share the same path. The [calibration plates](../../../../../instruments/glass-lab/ios/README.md#assess-a-material-change) separate refraction from scattering and tint.

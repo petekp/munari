@@ -9,6 +9,7 @@ struct Study: Decodable {
     let x, y, width, height: Int
   }
   let width, height, scale, cropHeight: Int
+  let plate: String?
   let objects: [Element]
 }
 let config = try JSONDecoder().decode(
@@ -70,13 +71,15 @@ for item in config.objects {
   require(bare == webbare && bare == base, "Backdrop differs in " + item.key)
   let control = strip("control")
   require(control == strip("webcontrol"), "Foreground differs in " + item.key)
-  require((control == bare) == (item.key == "capsule"), "Unexpected foreground in " + item.key)
+  require(
+    (control == bare) == (item.key == "capsule" || config.plate != nil),
+    "Unexpected foreground in " + item.key)
   require(bare != strip("material") && bare != strip("webmaterial"), "No glass in " + item.key)
   let a = strip("glass")
   let b = strip("web")
   require(
     a != strip("control") && b != strip("webcontrol"), "Missing final lens in " + item.key)
-  if item.key != "capsule" {
+  if config.plate == nil && item.key != "capsule" {
     require(a != strip("material") && b != strip("webmaterial"), "Missing symbols in " + item.key)
   }
   print("Matching backdrop and symbol pixels for", item.key)

@@ -22,21 +22,23 @@ type Point = { x: number; y: number }
 const liquid = {
   size: 100,
   ratio: 2.55,
-  shoulder: 28,
-  depth: 76,
-  zoom: 1,
-  frost: 0.92,
-  dispersion: 0.65,
+  shoulder: 72,
+  edgeScale: 100,
+  depthScale: 100,
+  depth: 130,
+  zoom: 0,
+  frost: 1.4,
+  dispersion: 0,
   sheen: 95,
   caustic: 32,
-  shadow: 32,
-  light: 236,
+  shadow: 0,
+  light: 270,
   elasticity: 82,
 }
 export const profiles = {
   Liquid: liquid,
   Optical: { ...liquid, shoulder: 39, zoom: 28, depth: 82, frost: 0, dispersion: 0.55, sheen: 86, shadow: 47, caustic: 26 },
-  Satin: { ...liquid, shoulder: 34, depth: 68, zoom: 2, frost: 8.5, dispersion: 0.38, sheen: 72, shadow: 59, caustic: 15 },
+  Satin: { ...liquid, shoulder: 50, depth: 65, frost: 12, sheen: 35, shadow: 8, caustic: 12 },
 }
 export type Profile = keyof typeof profiles
 export type Optics = typeof liquid
@@ -159,9 +161,13 @@ export function drawCapsule(
     sx: width + 2 * reach,
     sy: height + 2 * (rotatedEnd + reach),
   })
+  // Apply manual adjustments after the radius-dependent limits. Otherwise
+  // both sliders stop responding as soon as a large control reaches a limit.
+  const edgeWidth = Math.min(20, Math.fround(r) * Math.fround(opt.shoulder / 100)) * (opt.edgeScale / 100)
+  const depth = Math.min(60, Math.fround(r) * Math.fround(opt.depth / 100)) * (opt.depthScale / 100)
   ctx.setUniforms({
     shape: [hx, r, b.tilt, b.over],
-    optics: [opt.shoulder / 100, opt.depth / 100, opt.zoom / 100, opt.dispersion / 100],
+    optics: [edgeWidth, depth, opt.zoom / 100, opt.dispersion / 100],
     finish: [opt.frost, opt.caustic / 100, opt.sheen / 100, opt.shadow / 100],
     impulse: [b.dx, b.dy, b.lift * elastic, b.press * elastic],
     touch: [

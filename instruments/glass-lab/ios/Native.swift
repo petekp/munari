@@ -28,10 +28,10 @@ struct Element: View {
   let sample: Sample
   var body: some View {
     let shape = Color.clear.frame(width: sample.width, height: sample.height)
-    switch (sample.key, sample.ios) {
-    case ("capsule", "Clear"): shape.glassEffect(.clear, in: Capsule())
-    case ("add", "Clear"): shape.glassEffect(.clear.interactive(), in: Circle())
-    case ("toolbar", "Regular"): shape.glassEffect(.regular, in: Capsule())
+    switch (sample.width == sample.height, sample.ios) {
+    case (false, "Clear"): shape.glassEffect(.clear, in: Capsule())
+    case (true, "Clear"): shape.glassEffect(.clear.interactive(), in: Circle())
+    case (_, "Regular"): shape.glassEffect(.regular, in: Capsule())
     default: fatalError(sample.key)
     }
   }

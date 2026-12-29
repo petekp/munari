@@ -1,5 +1,5 @@
 // Capsule optics — screen-space refraction on the shared canvas backdrop.
-// Its pixels are linear light. Encode only the final composite (#80).
+// Backdrop mip levels contain linear light (#80). The tint curve operates on display values.
 import { unlitSurfaceManifest, type MaterialManifest } from '@petepetrash/munari/gpu'
 
 type Vec = readonly [number, number, number, number]
@@ -14,7 +14,7 @@ export interface CapsuleUniforms {
 const zero: Vec = [0, 0, 0, 0]
 const initial: CapsuleUniforms = {
   shape: [160, 60, 0, 0],
-  optics: [0.44, 1, 0.035, 0.1],
+  optics: [20, 60, 0, 0],
   finish: [0.1, 0.62, 1, 0.85],
   impulse: zero,
   touch: zero,
@@ -52,20 +52,32 @@ fn encode(c:vec3f)->vec3f {
 fn bell(x:f32)->f32 {return exp(-x*x);}
 // The tangent eases into each cap so a narrow reflected strip does not kink.
 fn cap(p:vec2f,span:f32,r:f32)->vec3f {
-  let k=min(span,.53*r);
+  let k=min(span,.755*r);
   let x=abs(p.x)-span;
   let t=clamp(.5+x/(2.*max(.001,k)),0.,1.);
   let s=select(k*t*t*t*(2.-t),x,x>k);
   return vec3f(sign(p.x)*s,p.y,t*t*(3.-2.*t));
 }
-fn pow2(x:f32)->f32 {return x*x;}
-fn transmission(uv:vec2f,spread:vec2f,foot:vec2f,lod:f32)->vec3f {
-  let low=sampleLight(uv-foot*.36,lod);
-  let high=sampleLight(uv+foot*.36,lod);
-  let middle=.5*(low+high);
-  let red=sampleLight(uv+spread-foot*.19,lod).r + sampleLight(uv+spread+foot*.19,lod).r;
-  let blue=sampleLight(uv-spread-foot*.19,lod).b + sampleLight(uv-spread+foot*.19,lod).b;
-  return mix(middle,vec3f(red*.5,middle.g,blue*.5),.68);
+// Combine a narrow scattering lobe with a broader one for rough glass.
+// Filtering the whole lobe in linear light washes out dark strokes.
+fn scatter(uv:vec2f, sigma:f32, pixel:vec2f, filterWidth:f32)->vec3f {
+  let lod=clamp(log2(max(1.,max(sigma*.36,filterWidth*.34))),0.,5.);
+  if(sigma<.15){return encode(sampleLight(uv,lod));}
+  let step=pixel*sigma*.95;
+  var sum=vec3f(0.);
+  var squares=vec3f(0.);
+  let weights=array<f32,5>(.055,.245,.4,.245,.055);
+  for(var i=0;i<5;i++){
+    let wx=weights[i];
+    for(var j=0;j<5;j++){
+      let wy=weights[j];
+      let c=sqrt(sampleLight(uv+(vec2f(f32(i),f32(j))-2.)*step,lod));
+      sum+=c*(wx*wy);
+      squares+=c*c*(wx*wy);
+    }
+  }
+  let scattered=max(vec3f(0.),sum-.54*(squares-sum*sum));
+  return encode(scattered*scattered);
 }
 
 @fragment fn fsMain(input:Vertex)->@location(0) vec4f {
@@ -96,89 +108,66 @@ fn transmission(uv:vec2f,spread:vec2f,foot:vec2f,lod:f32)->vec3f {
   let cov=1.-smoothstep(-.56*aa,.56*aa,d);
   let light=normalize(glass.light.xy);
   let facing=dot(light,boundary);
-  let front=max(0.,facing);
   let back=max(0.,-facing);
   let shadowD=length(cap(p+light*(4.+lift*7.+radius*.062),segment,radius).xy)-radius;
   let softness=radius*(.23+.16*lift);
-  let shadow=(.245+.125*lift)*exp(-max(shadowD,0.)/softness)
-    +.122*exp(-max(shadowD+1.,0.)/(6.+lift*4.))
-    +.145*exp(-max(d,0.)/2.8);
-  let edgeGlow=back*back*(.034*bell((d-1.4)*.53)+.023*bell(d/7.));
-  let ambient=glass.finish.w;
+  let shadow=glass.finish.w*(.245+.125*lift)*exp(-max(shadowD,0.)/softness);
+  let outline=(1.-smoothstep(.22,.68,d))*glass.finish.z*.75*(1.-pow(abs(facing),3.));
   let fade=1.-smoothstep(.44,.89,d/(radius*(1.+.46*lift)));
-  let outside=vec4f(vec3f(.042,.050,.073)*shadow+vec3f(.85,.94,1.)*edgeGlow,shadow+edgeGlow*.45)*ambient*fade;
+  let outside=vec4f(vec3f(0.),min(1.,shadow*fade+outline));
 
-  // At the steep rim, one screen pixel can cover several source pixels. A
-  // single sample there makes narrow strokes flicker when they scroll.
-  let shoulder=max(2.,radius*glass.optics.x*(1.+.1*lift));
+  // The measured shift of a diagonal wave through the curved edge follows
+  // a circular arc. It approaches zero with zero slope at the flat face.
+  let shoulder=max(1.,glass.optics.x*(1.+.10*lift));
   let t=clamp(1.-inset/shoulder,0.,1.);
-  let fall=t*t*t;
-  let height=sqrt(max(.0004,1.-fall));
-  let slope=1.35*t*t/height;
-  let dome=p/vec2f(hw,radius);
-  let surfaceTilt=flow*vec2f(-.086,-.104)+glass.touch.zw*.014;
-  let incline=boundary*slope+surfaceTilt+(.006+.024*lift)*dome-spot*contact*press*.11/radius;
-  let normal=normalize(vec3f(incline,1.));
-  let ray=refract(vec3f(0.,0.,-1.),normal,1./1.475);
-  let thickness=glass.optics.y*radius*(1.+lift*.11-press*.07);
-  let refracted=ray.xy/max(.2,-ray.z)*thickness*(.84+.16*height);
-  let magnification=glass.optics.z*(1.+.15*press);
-  let bend=refracted-p*(magnification/(1.+magnification));
-  let offset=basis*(bend*stretch);
-  let sampleAt=screenUv+offset/frame.viewport;
+  let sag=1.-sqrt(max(0.,1.-t*t));
+  let rough=smoothstep(2.,10.,glass.finish.x);
+  let thickness=glass.optics.y*(1.+.11*lift-.07*press);
+  let tilt=flow*vec2f(.029,.035)-glass.touch.zw*.005+spot*contact*press*.036/radius;
+  let fold=mix(1.,smoothstep(0.,1.12,inset),rough);
+  let refracted=thickness*(tilt-boundary*sag*fold);
+  let zoom=glass.optics.z*(1.+.15*press);
+  let bend=refracted-p*(zoom/(1.+zoom));
+  let sampleAt=screenUv+basis*(bend*stretch)/frame.viewport;
   let gx=dpdx(sampleAt)*dims;
   let gy=dpdy(sampleAt)*dims;
-  let axis=select(gy,gx,dot(gx,gx)>dot(gy,gy));
-  let width=clamp(length(axis),1.,30.);
-  let footprint=axis/width*min(max(0.,width-1.),24.)/dims;
+  // Include the pixel footprint to keep the moving rim from undersampling strokes.
+  let width=max(length(gx),length(gy));
 
   if(cov<=0.){return outside;}
-  let frost=glass.finish.x/aa*(1.-t*.72);
-  let blur=max(frost*.86,width*.35);
-  let level=clamp(log2(max(1.,blur)),0.,4.);
-  let shift=basis*refracted*glass.optics.w/frame.viewport;
-  var source=transmission(sampleAt,shift,footprint,level);
-  if(frost>.001){
-    let j=vec2f(.71,.29)*frost/dims;
-    let k=vec2f(-j.y*dims.y/dims.x,j.x*dims.x/dims.y);
-    let surround=.25*(sampleLight(sampleAt+j,level)+sampleLight(sampleAt-j,level)+sampleLight(sampleAt+k,level)+sampleLight(sampleAt-k,level));
-    source=mix(source,surround,.72*smoothstep(0.,.68,frost));
+  let pixel=1./dims;
+  let frost=glass.finish.x/aa;
+  let fine=mix(min(frost,2./aa),.4/aa,rough);
+  var source=scatter(sampleAt,fine,pixel,width);
+  var contrast=0.;
+  if(rough>0.){
+    let soft=scatter(sampleAt,frost*1.12,pixel,width);
+    contrast=length(source-soft)*.57735;
+    source=mix(source,soft,rough*.74);
   }
-
-  let reflection=reflect(vec3f(0.,0.,-1.),normal);
-  let side=vec2f(-light.y,light.x);
-  let follow=screenUv-.5;
-  let line=reflection.xy+.24*follow+.15*dome;
-  let along=dot(line,side);
-  let across=dot(line,light);
-  let key=bell((across-.90)/.145)*bell((along+.26)/.38);
-  let bounce=bell((across+.94)/.08)*bell((along-.56)/.48);
-  let fresnel=.025+.45*pow(1.-normal.z,5.);
+  if(glass.optics.w>0.){
+    let shift=basis*refracted*glass.optics.w/frame.viewport;
+    let level=clamp(log2(max(1.,max(frost,width*.48))),0.,5.);
+    let plus=sampleLight(sampleAt+shift,level);
+    let minus=sampleLight(sampleAt-shift,level);
+    let base=sampleLight(sampleAt,level);
+    source+=encode(vec3f(plus.r,base.g,minus.b))-encode(base);
+  }
+  let luma=dot(source,vec3f(.2126,.7152,.0722));
+  let chroma=source-luma;
+  let clear=.125+.955*luma;
+  let broad=smoothstep(28.,60.,radius);
+  let value=min(luma,1.-.15*broad);
+  let satin=.13+(.94-.04*broad)*value-(.35+.19*broad)*value*value-.085*contrast;
+  let transmitted=mix(clear,satin,rough)+chroma*mix(1.06,1.09,rough);
+  let facingLight=dot(boundary,normalize(light+tilt+.09*(screenUv-.5)));
+  let peak=pow(abs(facingLight),6.);
   let sheen=glass.finish.z;
-  let flash=contact*(.21*glass.shape.w+.56*press);
-  let aim=normalize(light+surfaceTilt+follow*.13+.07*dome);
-  let streak=abs(dot(boundary,aim));
-  let rimLight=pow(streak,14.);
-  let glancing=pow(abs(dot(boundary,normalize(side+.34*follow+.067*dome))),21.);
-  let feather=min(1.,radius/36.);
-  let reflected=vec3f(.86,.908,1.)*(.024+.34*key+.3*bounce+flash*.22);
-  let hot=clamp(sheen*(fresnel+.14*key+.12*bounce),0.,1.);
-  let roughness=clamp(glass.finish.x*.12,0.,1.);
-  let polish=bell((d+.4*aa)/(.29+aa*.49));
-  let lip=polish*(.074+1.65*rimLight+1.32*glancing+flash*.50);
-  let caustic=glass.finish.y*(back*back+.21*front*front)*(.14*bell((t-.81)/.128)+.04*bell((t-.66)/.24));
-  let colorAvg=dot(source,vec3f(.2126,.7152,.0722));
-  let liftInk=vec3f(.016,.017,.019)*sheen*(.98-.41*roughness);
-  let room=vec3f(.91,.965,1.)*(.005+.12*key+.11*bounce+.035*flash);
-  let transmitted=source*mix(vec3f(1.055,1.067,1.080),vec3f(.95,.964,.98),roughness);
-  let resilient=transmitted+liftInk*(1.+.8*pow2(streak)*t)+room*sheen;
-  let edgeDark=clamp(polish*(.35+.32*streak)+.14*pow(t,6.),0.,1.);
-  var color=mix(resilient,reflected,hot)*(1.-sheen*edgeDark);
-  let inner=bell((d+1.3)/1.75)*(.26*rimLight+.14*glancing+.026*pow2(streak));
-  color+=vec3f(.985,.998,1.)*(lip+inner+.022*flash)*sheen*(1.-roughness*.27);
-  color+=vec3f(.9,.95,1.)*caustic*(.13+glancing+rimLight)*feather;
-  color+=vec3f(.98,.98,1.)*colorAvg*(1.-colorAvg)*sheen*.018;
-  return mix(outside,vec4f(encode(color),1.),cov);
+  let reflection=peak*(.405*bell(inset/.82)+.10*exp(-inset/2.3));
+  let caustic=glass.finish.y*pow(back,4.)*bell((inset-1.4)/1.8);
+  let contactLight=contact*(.026*glass.shape.w+.095*press);
+  let color=transmitted+sheen*(reflection+contactLight)+.22*caustic;
+  return mix(outside,vec4f(color,1.),cov);
 }
 `
 

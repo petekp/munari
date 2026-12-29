@@ -22,3 +22,31 @@ The tool captures each full viewport with neither layer, symbols alone, material
 [The verifier](Verify.swift) decodes to sRGB and checks each crop at capture resolution. It rejects a different backdrop, different foreground controls, or a missing material. It does not grade optical fidelity. The viewer calculates absolute channel differences from the captured pair without tinting, blending or sharpening either image.
 
 If the input check fails, inspect the uncropped images for a status overlay, a moved frame, a missing font, or a different color profile. Do not update the references from a failed run.
+
+## Assess a material change
+
+Use the same reference for both versions. The live lab and the comparison draw with the same shader and profile values. A capture passes no information about which background is present to the material.
+
+Run the capture command with a plate name after the simulator UUID to use diagnostic inputs instead of the gallery. Each plate contains clear and frosted shapes of different sizes. There are no symbols over the material.
+
+| Plate | What it isolates |
+| --- | --- |
+| `phase` | Displacement along a straight edge. A diagonal sinusoid turns vertical displacement into a phase shift. |
+| `steps` | Spread and contrast across hard boundaries. |
+| `tones` | Tone response and variation with glass thickness. |
+| `discs` | The curved edge of round controls over a ramp. |
+| `validation` | Other sizes, positions, type, a photo and asymmetric rules. Reserve these for evaluation. |
+
+[phase.py](phase.py) estimates effective shoulder width and ray travel from the native and web wave images. It follows the phase from the center toward the top rim and omits the outer highlight. These are parameters of an approximate model, not claims about Apple's implementation.
+
+With the original material, capture the gallery and diagnostic plates. Record the printed output paths. With the revised material, replay each saved directory. This step reuses the full input images and iOS frames, requires no running simulator, and writes a new directory. The Python analysis tools use NumPy, Pillow and SciPy.
+
+```sh
+node instruments/glass-lab/ios/capture.mjs --replay "$BEFORE"
+python3 instruments/glass-lab/ios/compare.py "$BEFORE/specimens.json" "$BEFORE/crops" "$AFTER/crops"
+python3 instruments/glass-lab/ios/phase.py "$PHASE_DIRECTORY"
+```
+
+Set `AFTER` to the directory the replay printed. `PHASE_DIRECTORY` must contain a phase capture. To test generalization, freeze the candidate before looking at the validation images. If you use a validation image to adjust the shader, replace that case with an unseen one for the next evaluation.
+
+[compare.py](compare.py) checks matching backgrounds and identical native references. For each shape it reports mean absolute sRGB channel differences on a 0–255 scale. In order, the first four values cover the nominal interior, the inner 80% of the radius, the remaining inner rim, and the visible portion of a quarter-radius band just outside. The last value compares gradient magnitudes inside the shape. Shared foreground pixels dilute the gallery error. The blur control gives the earlier renderer its lowest interior error across several Gaussian widths. Inspect the captures too. A lower average can hide a missing fine line.

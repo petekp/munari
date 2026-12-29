@@ -4,7 +4,7 @@
 
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
-import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, watch } from 'node:fs'
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, watch, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import { once } from 'node:events'
 import { createServer } from 'vite'
@@ -12,31 +12,40 @@ import { launchChrome, requireChrome } from '../../findChrome.mjs'
 import { CAPTURE_CHROME_ARGS } from '../../webgpuChrome.mjs'
 import { waitForCanvasSettle } from '../../gpuSettle.mjs'
 import { watchPageErrors } from '../../pageErrors.mjs'
+import { plate, drawPlate } from './plates.mjs'
 import { drawInputs } from './specimens.mjs'
 
 const folder = import.meta.dirname
 const root = path.resolve(folder, '../../..')
 const spec = path.join(root, 'apps/lab/src/scenes/glass-lab/ios/specimens.json')
-const config = JSON.parse(readFileSync(spec, 'utf8'))
+const replay = process.argv[2] === '--replay' ? path.resolve(process.argv[3]) : null
+const primary = JSON.parse(readFileSync(spec, 'utf8'))
+const config = replay
+  ? JSON.parse(readFileSync(path.join(replay, 'specimens.json'), 'utf8'))
+  : process.argv[3]
+    ? plate(primary, process.argv[3])
+    : primary
 const { width, height, scale } = config
 const id = process.argv[2]
 assert.ok(id, 'Pass the UUID of a booted iPhone simulator')
 const run = (command, ...args) => execFileSync(command, args, { encoding: 'utf8', timeout: 90000 }).trim()
 const sim = (...args) => run('xcrun', 'simctl', ...args)
-const { devices } = JSON.parse(sim('list', 'devices', 'booted', '--json'))
-const runtime = 'com.apple.CoreSimulator.SimRuntime.' + config.system.replaceAll(/[ .]/g, '-')
-const device = devices[runtime]?.find((item) => item.udid === id)
-assert.equal(
-  device?.deviceTypeIdentifier,
-  'com.apple.CoreSimulator.SimDeviceType.' + config.device.replaceAll(' ', '-'),
-  'Wrong simulator or OS',
-)
+if (!replay) {
+  const { devices } = JSON.parse(sim('list', 'devices', 'booted', '--json'))
+  const runtime = 'com.apple.CoreSimulator.SimRuntime.' + config.system.replaceAll(/[ .]/g, '-')
+  const device = devices[runtime]?.find((item) => item.udid === id)
+  assert.equal(
+    device?.deviceTypeIdentifier,
+    'com.apple.CoreSimulator.SimDeviceType.' + config.device.replaceAll(' ', '-'),
+    'Wrong simulator or OS',
+  )
+}
 const out = path.join(folder, 'out')
 mkdirSync(out, { recursive: true })
 const output = mkdtempSync(path.join(out, 'reference-'))
 const bundle = 'local.munari.GlassReference.' + path.basename(output)
 const file = (name) => path.join(output, name)
-copyFileSync(spec, file('specimens.json'))
+writeFileSync(file('specimens.json'), JSON.stringify(config))
 console.log(config.device, config.system, output)
 
 async function web() {
@@ -52,7 +61,14 @@ async function web() {
     await server.listen()
     const page = await browser.newPage()
     const errors = watchPageErrors(page)
-    await drawInputs(page, root, output, config)
+    await page.evaluateOnNewDocument((data) => {
+      window.fixtureSpec = data
+    }, config)
+    if (replay) {
+      for (const entry of ['backdrop', 'symbols', 'bare', 'control', 'glass', 'material'])
+        copyFileSync(path.join(replay, entry + '.png'), file(entry + '.png'))
+      await page.setViewport({ width, height, deviceScaleFactor: scale })
+    } else await (config.plate ? drawPlate : drawInputs)(page, root, output, config)
     const host = 'http://127.0.0.1:' + server.httpServer.address().port
     for (const mode of ['webbare', 'webcontrol', 'webmaterial', 'web']) {
       const params = new URLSearchParams({ mode, name: path.basename(output) })
@@ -142,7 +158,7 @@ async function native() {
 }
 
 await web()
-await native()
+if (!replay) await native()
 mkdirSync(file('crops'))
 run('xcrun', 'swiftc', '-O', path.join(folder, 'Verify.swift'), '-o', file('verify'))
 execFileSync(file('verify'), [], { cwd: output, stdio: 'inherit' })
