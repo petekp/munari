@@ -86,22 +86,13 @@
   transform-origin: top left;
 }
 
-/* The word's own level, apart from `opacity`, so focus can fade a trace
- * while the release animation below holds `opacity`. */
-@property --plume-word-level {
-  syntax: '<number>';
-  inherits: false;
-  initial-value: 1;
-}
-
 .plume-word {
-  opacity: var(--plume-word-level);
-  transition: --plume-word-level 120ms linear;
+  transition: opacity 120ms linear;
 }
 
 .plume-word[data-phase='pluming'],
 .plume-word[data-phase='gone'] {
-  --plume-word-level: 0;
+  opacity: 0;
 }
 
 /* A release swaps the word for its grains in one frame (decisions.md #27).
@@ -110,7 +101,8 @@
  * letter blinked. The ghost comes up from nothing under the grains as they
  * leave. */
 .plume-page:not([data-degraded]) .plume-word[data-phase='pluming'] {
-  animation: plume-ghost-in 1.5s ease-in;
+  transition: none;
+  animation: plume-ghost-in 0.4s ease-in;
 }
 
 @keyframes plume-ghost-in {
@@ -118,13 +110,14 @@
 }
 
 .plume-page[data-afterglow] .plume-word[data-phase='pluming'] {
-  --plume-word-level: var(--plume-ghost-opacity, 0.11);
+  opacity: var(--plume-ghost-opacity, 0.11);
   color: var(--plume-ink);
   filter: blur(var(--plume-ghost-blur, 1.7px));
   text-shadow: 0 0 12px rgba(41, 28, 66, 0.2);
 }
 
 .plume-page[data-afterglow] .plume-word[data-phase='gone'] {
+  opacity: 0;
   filter: blur(var(--plume-ghost-blur, 1.7px));
 }
 
@@ -163,11 +156,11 @@
 
 .plume-page[data-degraded] .plume-word[data-phase='pluming'],
 .plume-page[data-degraded] .plume-word[data-phase='gone'] {
-  --plume-word-level: 0;
+  opacity: 0;
   filter: blur(7px);
   transform: translateY(-8px);
   transition:
-    --plume-word-level 720ms ease,
+    opacity 720ms ease,
     filter 900ms ease,
     transform 900ms ease;
 }
@@ -176,7 +169,7 @@
  * so a caret among them never sits between invisible letters. The page
  * empties once every unit has gone. */
 .plume-sheet:focus-within .plume-word:not([data-phase='held']) {
-  --plume-word-level: var(--plume-trace-opacity, 0.22);
+  opacity: var(--plume-trace-opacity, 0.22);
   color: var(--plume-ink);
   filter: none;
   text-shadow: none;
