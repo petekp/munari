@@ -52,8 +52,7 @@ export const sourcePatches = [
   {
     probe,
     file: 'apps/lab/src/scenes/flight/FlightCardSurface.tsx',
-    prefix: `import { requestGpuFrame } from '@petepetrash/munari/gpu'
-window.__crumple.redraw = () => requestGpuFrame('flight')
+    prefix: `window.__crumple.redraw = () => requestGpuFrame('flight')
 `,
     edits: [{
       marker: '      const more = stepFlightFrame({',

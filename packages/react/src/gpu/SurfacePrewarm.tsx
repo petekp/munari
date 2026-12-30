@@ -9,10 +9,11 @@
 // device loss.
 //
 // The fault: a `/gpu` Surface at rest on the page asks for no pipeline until
-// its first lift. Safari stops the page's frames for each new pipeline, even
-// one asked for asynchronously. The first press in Refraction stopped it for
-// 350 ms at the longest and 1,011 ms in all (M5, medians of 5 loads,
-// 2026-12-29).
+// its first lift. While a canvas draws, Safari stops the page's frames for each
+// new pipeline, even one asked for asynchronously. The first press in
+// Refraction stopped it for 361 ms at the longest and 1,102 ms in all. Built
+// before any canvas drew, the same pipelines stopped no frame (M5, medians of 5
+// loads, 2026-12-29, decisions.md #155).
 //
 // Ownership: this component decides when a build starts and says when it is
 // done; `surfacePrewarmBuild.ts`, loaded with the first list, builds it.

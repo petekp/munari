@@ -1,5 +1,5 @@
 // Compile-only contracts for the public API; included by the root TypeScript program.
-import './surfaceViewTypes'
+import './gpuSurfaceTypes'
 import type { ComponentProps } from 'react'
 import {
   Surface, SceneSurface, SurfaceCanvas, createSurface, useSurfaceHandle,

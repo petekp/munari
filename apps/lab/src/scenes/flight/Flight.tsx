@@ -16,7 +16,6 @@ import {
   SurfaceCanvas,
   carryToPlane,
   getCanvasViewport,
-  requestGpuFrame,
   supportsCapture,
   type CameraViewport,
   type SurfacePresentation,
@@ -24,7 +23,7 @@ import {
 import { closestFrom } from '../../lib/dom'
 import { useReducedMotion } from '../../lib/useReducedMotion'
 import { COLS, seedCards, START, type Card, type ColId } from './FlightCardBody'
-import { CANVAS_ID, CardSurface, FLIGHT_LIGHTING } from './FlightCardSurface'
+import { CANVAS_ID, CardSurface, FLIGHT_LIGHTING, FlightPrewarm, requestFlightFrame } from './FlightCardSurface'
 import {
   FOV,
   LIFT_Z,
@@ -52,10 +51,6 @@ import { Vec3 } from './flightMath'
 import { captureRects, playFlip } from './flightFlip'
 import { EmptyBoard, UndoBar, useBoardUndo } from './FlightUndo'
 import './flight.css'
-
-const requestFlightFrame = () => requestGpuFrame(CANVAS_ID)
-
-
 
 export function FlightApp() {
   const [announcement, setAnnouncement] = useState('')
@@ -182,7 +177,7 @@ export function FlightApp() {
     if (f.mode !== 'home') f.mode = 'home'
     dropHand(f, mountedBoard(), flights)
     patchView(f.id, { dragging: false })
-    requestGpuFrame(CANVAS_ID)
+    requestFlightFrame()
   }
 
   const { openMove, cancelMove } = useDeferredMove(flights, views, sendHome)
@@ -204,7 +199,7 @@ export function FlightApp() {
 
   const lift = useCallback((next: Flight) => {
     liftCard(next)
-    requestGpuFrame(CANVAS_ID)
+    requestFlightFrame()
   }, [liftCard])
 
   const floatCard = useCallback((tap: PendingTap) => {
@@ -306,7 +301,7 @@ export function FlightApp() {
         crumpleInFlight(f, e, cardEl, viewport, e ? pressOf(e.pointerId) : null)
         touch(id)
         patchView(id, { dragging: false })
-        requestGpuFrame(CANVAS_ID)
+        requestFlightFrame()
         return
       }
       const el = slots.current.get(id)?.querySelector<HTMLElement>('.l14-card')
@@ -332,7 +327,7 @@ export function FlightApp() {
     regrabFlight(f, localX, localY, viewport, pressOf(pointerId))
     touch(id)
     patchView(id, { dragging: true })
-    requestGpuFrame(CANVAS_ID)
+    requestFlightFrame()
   }, [take, pressOf, flights, touch, patchView])
 
   const onFloat = useCallback((f: Flight) => patchView(f.id, { dragging: false }), [patchView])
@@ -390,7 +385,7 @@ export function FlightApp() {
   const onLanded = useCallback((id: string) => {
     if (flights.get(id)?.ending) return
     land(id)
-    requestGpuFrame(CANVAS_ID)
+    requestFlightFrame()
   }, [flights, land])
 
   const onCrumpled = useCallback((id: string) => {
@@ -398,7 +393,7 @@ export function FlightApp() {
     if (!f || f.ending) return
     f.deleting = true
     land(id)
-    requestGpuFrame(CANVAS_ID)
+    requestFlightFrame()
   }, [flights, land])
 
   const applyMove = useCallback(
@@ -592,6 +587,7 @@ export function FlightApp() {
 
       <UndoBar {...undoBar} />
 
+      <FlightPrewarm />
       <div className="l14-overlay">
         <SurfaceCanvas
           softwareRendering="allow"

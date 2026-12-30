@@ -191,6 +191,26 @@ describe('createSolidFrames', () => {
     await expect(buildFlat()).resolves.toBeDefined()
   })
 
+  it('settles prepare() when the last version is built, and when the canvas goes away first', async () => {
+    const { device, buildFlat, finishBuild } = createCanvas()
+    await buildFlat()
+    const solid = createSolidFrames(device, 'bgra8unorm', () => {})
+    const prepared = vi.fn()
+    void solid.prepare(true).then(prepared)
+    await vi.advanceTimersByTimeAsync(0)
+    await finishBuild()
+    await vi.advanceTimersByTimeAsync(0)
+    expect(prepared).not.toHaveBeenCalled()
+    await finishBuild()
+    expect(prepared).toHaveBeenCalledOnce()
+
+    await buildFlat()
+    void solid.prepare(true).then(prepared)
+    solid.dispose()
+    await finishBuild()
+    expect(prepared).toHaveBeenCalledTimes(2)
+  })
+
   it('keeps the canvas flat when a draw uses a pipeline the page built by hand', async () => {
     vi.spyOn(console, 'warn').mockImplementation(() => {})
     const { device, pending } = createCanvas()

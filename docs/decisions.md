@@ -1,6 +1,6 @@
 # munari decisions
 
-Code cites `decisions.md #N`. Each decision takes the next free number, #155, and a row below.
+Code cites `decisions.md #N`. Each decision takes the next free number, #156, and a row below.
 Never reuse a number. Keep measured limits with their evidence.
 
 | Area | File |
@@ -199,3 +199,4 @@ Never reuse a number. Keep measured limits with their evidence.
 | <a id="152"></a>[#152](decisions/anchors.md#152) | A view draws and hits one paint
 | <a id="153"></a>[#153](decisions/canvas-frames.md#153) | When a scroll draws
 | <a id="154"></a>[#154](decisions/gpu.md#154) | Direct media capture on `/gpu`
+| <a id="155"></a>[#155](decisions/pipelines.md#155) | On `/gpu`, a page names the cards whose pipelines it wants built ahead

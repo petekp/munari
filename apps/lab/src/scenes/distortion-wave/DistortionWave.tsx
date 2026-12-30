@@ -1,12 +1,13 @@
 // Distortion wave — six native controls with an independent WebGPU captured
 // transition layer powered by `@petepetrash/munari/gpu` (`zero Three.js`).
 import { useLayoutEffect, useState } from 'react'
-import { SurfaceCanvas, supportsCapture } from '@petepetrash/munari/gpu'
+import { Surface, SurfaceCanvas, supportsCapture } from '@petepetrash/munari/gpu'
 import { announcePageReady } from '../../components/siteOpening'
 import { WaveHighlight, WaveIcon } from './distortionWaveArtwork'
 import {
   DistortionWaveEffect,
   WAVE_CANVAS_ID,
+  WAVE_LOOK,
   useGpuWaveTransition,
 } from './distortionWaveEffect'
 import { WaveExamples, type WaveAction } from './distortionWaveExamples'
@@ -135,6 +136,7 @@ export function DistortionWaveApp() {
             frameloop="demand"
             style={{ position: 'fixed', inset: 0, pointerEvents: 'none' }}
           >
+            <Surface.Prewarm surfaces={[WAVE_LOOK]} />
             <DistortionWaveEffect transition={transition} />
           </SurfaceCanvas>
         </div>

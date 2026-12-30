@@ -2,7 +2,7 @@
 
 Rules for when `SurfaceCanvas` builds render pipelines, what it draws while they build, and when it frees a texture. Code cites each rule as `decisions.md #N`; the [index](../decisions.md) maps every number to its file.
 
-three 0.186 builds a missing pipeline at the draw, with a call that blocks the GPU process. That froze whole frames, for 183 to 250 ms on Genie's first flight (Chrome, m2, 2026-11-22). Nothing is built ahead on the WebGL 2 fallback or outside a `SurfaceCanvas`.
+three 0.186 builds a missing pipeline at the draw, with a call that blocks the GPU process. That froze whole frames, for 183 to 250 ms on Genie's first flight (Chrome, m2, 2026-11-22). Nothing is built ahead on the WebGL 2 fallback or outside a `SurfaceCanvas`. #76, #81 and #134 are about three.js. #155 is about `/gpu`.
 
 <a id="76"></a>
 
@@ -66,3 +66,20 @@ On a renderer that no `SurfaceCanvas` owns, `releaseWhenUndrawn(renderer, { text
 Each scene keeps its own held state. The compiler lives as long as its renderer. One removed with releases waiting hands them to the next compiler on that renderer, or frees them when there is none. A release asks a demand canvas for a frame.
 
 `surfaceTextureRelease.test.ts`, `surfaceCompile.test.ts` and `surfaceHostBridge.test.tsx` check this.
+
+<a id="155"></a>
+
+## #155 — On `/gpu`, a page names the cards whose pipelines it wants built ahead
+
+A `/gpu` Surface at rest on the page asks for no pipeline. Its first lift asks for all of them, asynchronously, and the page shows the card until they are built. Chrome keeps drawing meanwhile. Safari does not: while a canvas draws, each new pipeline stops the page's frames. The first press in Refraction stopped them for 361 ms at the longest and 1,102 ms in all.
+
+`<Surface.Prewarm surfaces={[…]} />` names one entry for each kind of card, with the props that choose its pipelines. The build makes each card with the code a mounting Surface uses, then drops it. Its pipelines stay in the renderer's cache under the keys the Surface asks for. So no second list of keys can fall out of step. Entries are whole cards, because separate lists of materials and options would build every pairing, and most are never drawn.
+
+- Each card starts its builds when the page is idle, one card at a time. The four-sample versions that turned cards need (#148) come last. A canvas that draws keeps its frames, and no frame waits for a build.
+- A card with a material also gets the pad draw. Whether it needs one depends on the CSS shadow of content that may not be mounted. Copy and Distortion Wave each build four pipelines this way that they never draw.
+- A build that fails leaves the cache, so the Surface builds it again at its lift.
+- The build code loads with the first list. A page without one downloads only the component.
+
+The same press 5 s after the page is ready then stops no frame for more than 50 ms: 31 ms at the longest, with no pipeline asked for. The builds themselves stop no frame during the load. They finish 1.8 to 2.7 s into it, and a press before that still stops Safari as before: 389 ms at the longest against 371 ms (M5, medians of 5 loads, 2026-12-29). Phones, real hand input and GPU time were not measured.
+
+`SurfacePrewarm.test.tsx` lifts a card of each kind and fails if it asks for a pipeline the build did not make.

@@ -13,10 +13,10 @@
 // device scale 1, against 0.133 on three.js (m2, 2026-12-26).
 //
 // Versions build one at a time, each when the page is idle, once the canvas
-// has shown a card that can turn or `Surface.Prewarm` has named one. While the canvas draws solid frames, a new
-// pipeline's version builds at once and its material is ready only with it, so
-// a card or shadow added beside a turned card does not take the canvas back to
-// one sample.
+// has shown a card that can turn or `Surface.Prewarm` has named one. While the
+// canvas draws solid frames, a new pipeline's version builds at once and its
+// material is ready only with it, so a card or shadow added beside a turned
+// card does not take the canvas back to one sample.
 //
 // Ownership: webgpu.ts loads this module and encodes the passes it returns;
 // surfacePipelineDepth.ts builds the pipelines.

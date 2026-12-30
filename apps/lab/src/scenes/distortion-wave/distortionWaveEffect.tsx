@@ -27,6 +27,7 @@ import {
   requestGpuFrame,
   supportsCapture,
   useGpuDomTexture,
+  type DynamicTexture2DSlot,
   type GpuDomTextureHandle,
   type SurfaceFrameContext,
   type SurfacePresentation,
@@ -41,6 +42,13 @@ import {
 } from './distortionWaveSnapshot'
 
 export const WAVE_CANVAS_ID = 'distortion-wave'
+
+function createWaveDriver(getView: DynamicTexture2DSlot['getView']) {
+  return createDynamicManifestDriver(distortionWaveManifest, [{ textureBinding: 2, samplerBinding: 1, filter: 'linear', getView }])
+}
+
+/** What every wave wears. The page builds its pipelines before the first press. */
+export const WAVE_LOOK = { materialFactory: createWaveDriver(() => null).factory }
 const MAX_WAVES = 8
 const MAX_PAGE_WAVES = 3
 const QUEUED_COMMIT_LIMIT_MS = 1000
@@ -380,18 +388,7 @@ function WaveSurface({
     requestGpuFrame(WAVE_CANVAS_ID)
   }, [])
 
-  const driver = useMemo(
-    () =>
-      createDynamicManifestDriver(distortionWaveManifest, [
-        {
-          textureBinding: 2,
-          samplerBinding: 1,
-          filter: 'linear',
-          getView: (renderer) => incomingTexRef.current?.getView(renderer) ?? null,
-        },
-      ]),
-    [],
-  )
+  const driver = useMemo(() => createWaveDriver((renderer) => incomingTexRef.current?.getView(renderer) ?? null), [])
 
   useLayoutEffect(() => {
     const el = hostRef.current

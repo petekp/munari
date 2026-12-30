@@ -8,6 +8,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import {
   ElementSurface,
+  Surface,
   SurfaceCanvas,
   requestGpuFrame,
   useCaptureSupport,
@@ -334,6 +335,7 @@ export function SelectionApp() {
             {prose}
           </SurfaceCanvas>
         ) : prose}
+        {supported && <Surface.Prewarm canvasId={CANVAS_ID} surfaces={[{ material: selectionBeadManifest }]} />}
         {supported && (
           <ElementSurface
             canvasId={CANVAS_ID}
