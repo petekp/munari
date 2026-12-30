@@ -20,9 +20,8 @@ concurrency:
 #
 # Each gate step runs through instruments/ci/attempts.mjs: a failed attempt
 # runs once more, and both attempts go into the job's gate-results artifact.
-# A fault check runs once, with --once (Pete, 2026-12-20: "No retry for
-# fault checks"): a gate that catches its fault only on a second attempt
-# misses it. Its attempt is recorded the same way.
+# A fault check runs once, with --once: a gate that catches its fault only on
+# a second attempt misses it.
 # gate:gpu-faults and the tweak panel's shard run each fault once too.
 #
 # A job's timeout-minutes only stops a hung job. It changes only when passing
@@ -108,7 +107,6 @@ jobs:
         env:
           API_CASES: placed-parts
       # Launches its own Chrome with --disable-features=CanvasDrawElement.
-      # It can share this job because each gate launches a fresh browser.
       # Last because it walks five scenes.
       - name: gate:degraded
         if: *after-setup
@@ -225,6 +223,9 @@ jobs:
       - *pinned-chrome
       - name: probe:api-regressions
         run: node instruments/ci/attempts.mjs --minutes 10 -- npm run probe:api-regressions
+      - name: gate:fault -- api-regressions element-not-adopted
+        if: *after-setup
+        run: node instruments/ci/attempts.mjs --once --minutes 10 -- npm run gate:fault -- api-regressions element-not-adopted
       - name: gate:fault -- api-regressions svg-window-handlers
         if: *after-setup
         run: node instruments/ci/attempts.mjs --once --minutes 10 -- npm run gate:fault -- api-regressions svg-window-handlers
@@ -287,8 +288,7 @@ jobs:
         run: node instruments/ci/attempts.mjs --once --minutes 10 -- npm run gate:fault -- gpu-pad-transitions reverse-still
       - *upload-gate-results
 
-  # Every gate:gpu fault and every tweak panel fault, in four shards. Each
-  # shard runner runs each fault once and records it.
+  # Every gate:gpu fault and every tweak panel fault, in four shards.
   gpu-faults:
     runs-on: ubuntu-latest
     timeout-minutes: 32

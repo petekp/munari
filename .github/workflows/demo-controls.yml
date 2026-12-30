@@ -2,7 +2,7 @@ name: demo-controls
 
 # gate:demo-controls checks that each public demo's main controls have a hit
 # area of at least 24 px and that Tab reaches them, at the desktop and phone
-# sizes, with each capture engine. A pointer move over Knobs or Postcard costs
+# sizes, with each capture engine. A pointer move over Knobs costs
 # 1 to 2 s under the hosted runner's software renderer, so the gate runs on
 # four runners, one per engine and size, beside the other workflows. It has
 # its own workflow because gates-and-faults.yml is near the 5,000-token limit
