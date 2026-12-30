@@ -308,7 +308,7 @@ export function SurfaceCanvas({
       if (disposed) return
       const now = performance.now()
       const repeated = lastLossMsRef.current !== null && now - lastLossMsRef.current < REPEATED_LOSS_MS
-      endRenderer(repeated ? 'renderer-unavailable' : 'preparing')
+      endRenderer(repeated ? 'renderer-unavailable' : 'preparing')?.dispose()
       onLostRef.current?.(reason)
       lastLossMsRef.current = now
       if (repeated) setFailure('renderer-unavailable')
