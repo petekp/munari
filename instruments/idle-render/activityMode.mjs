@@ -8,7 +8,7 @@ import { difference, shot } from './screenshotDiff.mjs'
 
 export const SCENES = [
   'home', 'genie', 'flight', 'light', 'plume', 'selection', 'marble-hand', 'knobs', 'logo', 'tear-planner', 'cutaway-prototype',
-  'workspace', 'glass', 'explode', 'fisheye', 'slider', 'veil', 'optics', 'candidates', 'refraction', 'gallery', 'rain',
+  'workspace', 'glass', 'fisheye', 'slider', 'veil', 'optics', 'candidates', 'refraction', 'gallery', 'rain',
   'distortion-wave', 'wordmark', 'style', 'why', 'architecture', 'material-finishes', 'finish-demo', 'frontier-prototype',
 ]
 

@@ -49,7 +49,6 @@ declare global {
     __munari?: { stats: typeof paintStats; gpuStats: typeof getGpuHostStats; engine: () => LabEngineLabel }
     /** r3f's own store, so automation can walk the scene graph. */
     __r3f?: unknown
-    __explode?: unknown
     __flight?: unknown
     __glass?: unknown
     __workspace?: unknown

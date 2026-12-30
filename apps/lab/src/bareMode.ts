@@ -2,8 +2,8 @@
 //
 // Every scene here is wrapped in things that belong to the LAB rather
 // than to the work: the shell's navigation and scene guide, the capability
-// notice, the instruction text some scenes print, the tuning panels, the
-// Workspace stats readout, and the Explode specimen panel.
+// notice, the instruction text some scenes print, the tuning panels and the
+// Workspace stats readout.
 // All of it earns its place while a scene is being built, and all of it
 // is noise the moment the scene is the subject — a screenshot, a
 // recording, a demo standing on its own.

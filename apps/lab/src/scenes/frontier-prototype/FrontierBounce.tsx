@@ -1,4 +1,4 @@
-// Variant 05: Lateral light bounce across adjacent reflective WebGPU Surfaces
+// Variant 04: Lateral light bounce across adjacent reflective WebGPU Surfaces
 // on `@petepetrash/munari/gpu` (`zero Three.js`).
 
 import {

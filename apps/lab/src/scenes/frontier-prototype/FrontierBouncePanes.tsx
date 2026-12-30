@@ -1,4 +1,4 @@
-// Semantic HTML subtrees for Variant 05 (Lateral light bounce):
+// Semantic HTML subtrees for Variant 04 (Lateral light bounce):
 // - Left reflective navigation sidebar (`<Surface>` #1)
 // - Top reflective path & finish bar (`<Surface>` #2)
 // - Right reflective inspector pane (`<Surface>` #3)

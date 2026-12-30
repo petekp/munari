@@ -1,17 +1,16 @@
-// Room opening — a first visit to a room scene (Workspace, Glass, Explode) on a
+// Room opening — a first visit to a room scene (Workspace, Glass) on a
 // slow connection, the room's sibling of run.mjs's light-slow-network case.
 //
 // The law (decisions.md #82): a room is revealed when it lands, or
 // at its late notice, 4 s after ThreeRoomStage's <Loading> mounts, if it has not
 // landed by then. A reveal before the notice must come after the scene's code
 // and, for Workspace, after its environment map, which lights its floor and
-// stands; Glass and Explode draw unlit materials and never fetch the map. A
+// stands; Glass draws unlit materials and never fetches the map. A
 // reveal later than the notice plus slack means something held the notice.
 //
 // The map was a 1,540,678-byte Radiance HDR that every room waited for and
 // none could load in 4 s at 100 KB/s. It is now a 92,598-byte UltraHDR JPEG
-// (apps/lab/src/lib/environmentMap.ts), and Explode reveals 2.2 s sooner, about
-// 1.9 s after the stage's code. Workspace and Glass still revealed at the
+// (apps/lab/src/lib/environmentMap.ts). Workspace and Glass still revealed at the
 // notice, unthrottled too. At 1440×900, 18 of Workspace's 33 documents sat
 // outside the opening camera's frustum, never drew, and stayed owed (decision
 // #82); each now joins its own independent boundary. Glass's wall drew into a
@@ -26,7 +25,7 @@
 // environment map, never for the scene's code.
 //
 // A page's ready mark also waits for its fonts (siteOpening.ts). The
-// explode-late-fonts case delays every font past the late notice: its reveal
+// glass-late-fonts case delays every font past the late notice: its reveal
 // must wait for them, and no case may reveal while a face is still loading.
 //
 // Each case opens the framed scene in a fresh headless Chrome and records when
@@ -67,8 +66,8 @@ const LIT_SCENES = new Set(['workspace'])
 const PRESENTING_CASES = new Set(['workspace', 'glass'])
 // Past the late notice, which comes about 14 s into a throttled visit (m2, 2026-12-13).
 const LATE_FONTS_DELAY_MS = 16_000
-const scenes = {workspace: 'src/scenes/workspace/Workspace.tsx', glass: 'src/scenes/glass/Glass.tsx', explode: 'src/scenes/explode/Explode.tsx'}
-const cases = [...Object.keys(scenes).map(scene => ({name: scene, scene})), {name: 'explode-late-fonts', scene: 'explode', fontDelayMs: LATE_FONTS_DELAY_MS}]
+const scenes = {workspace: 'src/scenes/workspace/Workspace.tsx', glass: 'src/scenes/glass/Glass.tsx'}
+const cases = [...Object.keys(scenes).map(scene => ({name: scene, scene})), {name: 'glass-late-fonts', scene: 'glass', fontDelayMs: LATE_FONTS_DELAY_MS}]
 const selected = process.env.ROOM_CASES ? process.env.ROOM_CASES.split(',').map(name => cases.find(item => item.name === name.trim())) : cases
 assert.ok(selected.length > 0 && selected.every(Boolean), 'ROOM_CASES must name existing cases')
 const blocks = Number(process.env.ROOM_BLOCKS ?? 1)

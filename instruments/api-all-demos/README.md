@@ -5,7 +5,7 @@ These checks drive the public API and the real lab routes. They need Google Chro
 | Command | What it checks |
 | --- | --- |
 | `probe:api-routes` | Every lab route loads, then loads again in a second tab and stays alive for 3 s |
-| `probe:api-gestures` | Explode and Candidates take real browser input |
+| `probe:api-gestures` | Candidates takes real browser input |
 | `probe:api-targets` | Focus, input identity and state survive a move between page parents |
 | `probe:api-composition-check` | Grouped parts, capture resize and replacement, and sampled pixels |
 | `probe:api-contracts` | A form's motion and focus through lifts, and one capture shared by several readers |

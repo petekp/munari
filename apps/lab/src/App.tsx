@@ -27,7 +27,6 @@ const ThreePageLoading = lazy(() => import('./components/ThreePageLoading').then
 const LAB_SCENES = [
   'workspace',
   'glass',
-  'explode',
   'fisheye',
   'slider',
   'veil',

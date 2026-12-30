@@ -1,5 +1,5 @@
-// Frontier rendering prototypes — five gallery-framed DOM + WebGPU rendering
-// directions on `?scene=frontier-prototype&variant=cmdk|letterpress|peel|patchbay|bounce`.
+// Frontier rendering prototypes — four gallery-framed DOM + WebGPU rendering
+// directions on `?scene=frontier-prototype&variant=cmdk|peel|patchbay|bounce`.
 //
 // Uses a single Munari `<Bar>` shell so each stage claims ~78% of the viewport,
 // mounting one demand-driven SurfaceCanvas at a time (`0 fps` at rest).
@@ -19,7 +19,6 @@ import {
 } from './frontierTelemetry'
 
 const FrontierCmdk = lazy(() => import('./FrontierCmdk').then((m) => ({ default: m.FrontierCmdk })))
-const FrontierLetterpress = lazy(() => import('./FrontierLetterpress').then((m) => ({ default: m.FrontierLetterpress })))
 const FrontierPeel = lazy(() => import('./FrontierPeel').then((m) => ({ default: m.FrontierPeel })))
 const FrontierPatchbay = lazy(() => import('./FrontierPatchbay').then((m) => ({ default: m.FrontierPatchbay })))
 
@@ -40,29 +39,22 @@ const VARIANTS: readonly VariantEntry[] = [
     instruction: 'Drag the bar across the page.',
   },
   {
-    id: 'letterpress',
-    num: '02',
-    shortLabel: 'Letterpress',
-    title: 'Letterpress & foil',
-    instruction: 'Click the gold-foil headline to edit it, or drag across the paragraph to select it.',
-  },
-  {
     id: 'peel',
-    num: '03',
+    num: '02',
     shortLabel: 'Peel',
     title: 'Peel to inspect',
     instruction: 'Drag the fold grip to peel the card. The buttons work on both sides of the fold.',
   },
   {
     id: 'patchbay',
-    num: '04',
+    num: '03',
     shortLabel: 'Patchbay',
     title: '3D anchor patchbay',
     instruction: 'Click an Out jack, then an In jack. Pluck the cords, or change the layout and watch them follow.',
   },
   {
     id: 'bounce',
-    num: '05',
+    num: '04',
     shortLabel: 'Bounce',
     title: 'Lateral light bounce',
     instruction: 'Drag the picture toward a glass pane, or click folders and finishes.',
@@ -84,7 +76,6 @@ function StaticMunariMark() {
 
 function readVariant(): FrontierVariantId {
   const raw = new URLSearchParams(window.location.search).get('variant')
-  if (raw === 'letterpress' || raw === 'B') return 'letterpress'
   if (raw === 'peel' || raw === 'C') return 'peel'
   if (raw === 'patchbay' || raw === 'D') return 'patchbay'
   if (raw === 'bounce' || raw === 'E') return 'bounce'
@@ -229,7 +220,6 @@ export function FrontierPrototypeApp({ onReady }: { readonly onReady?: () => voi
       <main className="frontier-main">
         <Suspense fallback={null}>
           {variant === 'cmdk' && <FrontierCmdk key="cmdk" />}
-          {variant === 'letterpress' && <FrontierLetterpress key="letterpress" />}
           {variant === 'peel' && <FrontierPeel key="peel" />}
           {variant === 'patchbay' && <FrontierPatchbay key="patchbay" />}
         </Suspense>

@@ -21,7 +21,7 @@ import { walkGenie } from './genie.mjs'
 import { geniePrewarmed } from './genie-page.mjs'
 import { checkBurstDrags, checkSettleFocus, GENIE_BURST_DRAGS, GENIE_SETTLE_FOCUS } from './genie-flick.mjs'
 import { walkKnobs } from './knobs-pointer.mjs'
-import { explode, glass, logo, optics, tweaks, workspace } from './other-scenes.mjs'
+import { glass, logo, optics, tweaks, workspace } from './other-scenes.mjs'
 import { walkPhoneHeader } from './phoneHeader.mjs'
 import { walkTouchTargets } from './touchTargets.mjs'
 import { walkBarWordmark } from './barWordmark.mjs'
@@ -131,12 +131,8 @@ try {
   const ready = {
     // The shared room mounts each scene behind one Suspense boundary, and each
     // signal below commits only when that boundary resolves. Workspace waits on
-    // its environment map. Explode's plates come from a HUD that `&bare` never
-    // renders, leaving its scene graph legitimately empty, so its drag target,
-    // the default OrbitControls, says it is up. Glass has no controls and
-    // publishes its own handle.
+    // its environment map. Glass has no controls and publishes its own handle.
     workspace: () => Boolean(window.__r3f?.scene?.environment),
-    explode: () => Boolean(window.__r3f?.get().controls),
     glass: () => Boolean(window.__glass),
     // Knobs and optics run their own canvases, with no shared room to wait on.
     knobs: () => Boolean(window.__r3f?.scene?.children?.length),
@@ -208,7 +204,7 @@ try {
 
   if (runs(OTHER_SCENES)) {
     const before = problems.length
-    for (const [name, scene] of Object.entries({ workspace, glass, optics, explode, genie: walkGenie, logo, tweaks })) await timed(name, () => scene(ctx), 'other scenes')
+    for (const [name, scene] of Object.entries({ workspace, glass, optics, genie: walkGenie, logo, tweaks })) await timed(name, () => scene(ctx), 'other scenes')
     await timed('phone header', () => walkPhoneHeader({ browser, server, port, problems }), 'other scenes')
     cases.push({ label: OTHER_SCENES, failure: problems.slice(before).join('; ') || null })
   }

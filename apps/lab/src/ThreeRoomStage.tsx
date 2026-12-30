@@ -19,11 +19,9 @@ const Workspace = lazy(() => import('./scenes/workspace/Workspace').then((m) => 
 const WorkspaceHud = lazy(() => import('./scenes/workspace/Workspace').then((m) => ({ default: m.WorkspaceHud })))
 const Glass = lazy(() => import('./scenes/glass/Glass').then((m) => ({ default: m.Glass })))
 const GlassTweakPanel = lazy(() => import('./scenes/glass/GlassTweaks').then((m) => ({ default: m.GlassTweakPanel })))
-const Explode = lazy(() => import('./scenes/explode/Explode').then((m) => ({ default: m.Explode })))
-const ExplodeHud = lazy(() => import('./scenes/explode/Explode').then((m) => ({ default: m.ExplodeHud })))
 
-// Only Workspace draws lit materials; Glass and Explode draw unlit ones, so
-// they neither fetch the map nor wait for it. The map is baked before the
+// Only Workspace draws lit materials; Glass draws unlit ones, so it
+// neither fetches the map nor waits for it. The map is baked before the
 // room is revealed, outside the draw, instead of by three inside the first
 // draw that samples it.
 function RoomLighting() {
@@ -36,14 +34,13 @@ function Room({ scene }: { readonly scene: string }) {
   return (
     <>
       {scene === 'glass' && <Glass />}
-      {scene === 'explode' && <Explode />}
       {scene === 'workspace' && (
         <>
           <RoomLighting />
           <Workspace />
         </>
       )}
-      {scene !== 'explode' && scene !== 'glass' && (
+      {scene !== 'glass' && (
         <ContactShadows position={[0, -0.15, 0]} opacity={0.5} blur={2.2} scale={20} />
       )}
       {scene !== 'glass' && (
@@ -62,7 +59,6 @@ function Room({ scene }: { readonly scene: string }) {
 
 function SceneHud({ scene }: { readonly scene: string }) {
   if (scene === 'workspace') return <WorkspaceHud />
-  if (scene === 'explode') return <ExplodeHud />
   if (scene === 'glass') return <GlassTweakPanel />
   return null
 }

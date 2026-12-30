@@ -111,6 +111,16 @@ async function check(page,kind,engine){
     assert.deepEqual(misplaced,[],`Anchors read against another paint's width: ${misplaced.length} of ${result.rows.length} frames`)
     assert.equal(result.settled.paintedWidth,400)
     assert.ok(Math.abs(result.settled.edgePx-EDGE_LEFT)<=0.01,JSON.stringify(result.settled))
+  }else if(kind==='element-source'){
+    await page.waitForFunction(()=>window.__apiRegression.status?.presentation==='scene')
+    const drawn=()=>{const [red,,blue]=window.__apiRegression.centerPixel;return red<60&&blue>190}
+    await page.waitForFunction(drawn,{timeout:10000}).catch(()=>{})
+    assert.ok(await page.evaluate(drawn),`an adopted element must reach the scene: ${JSON.stringify((await read(page)).centerPixel)}`)
+    result=await page.evaluate(()=>{
+      const hosts=[...document.querySelectorAll('[data-munari-surface="element-source"]')]
+      return {sourceHosts:hosts.length,holdsElement:hosts.some(host=>host.contains(document.getElementById('element-source-content')))}
+    })
+    assert.deepEqual(result,{sourceHosts:1,holdsElement:true})
   }else if(kind==='anchor-tilt'){
     result=await anchorTiltCase(page)
   }else if(kind==='focus'){
@@ -187,7 +197,7 @@ async function check(page,kind,engine){
   assert.deepEqual(pageErrors,[])
   return {case:kind,engine,dpr:await page.evaluate(()=>devicePixelRatio),...result}
 }
-const enhancedCases=['targets','reorder','capture','resize','anchor-tilt','focus','handle-switch','prepare-unfocused','clip','clip-nested','clip-rounded','clip-scaled','clip-dynamic','clip-border','clip-margin','clip-longhand','clip-preserve','attribute','svg-onresize','closed-shadow','dock-in-size-container','disabled-controls','press-focus','press-text','press-count','press-count-gpu']
+const enhancedCases=['targets','reorder','capture','resize','anchor-tilt','element-source','focus','handle-switch','prepare-unfocused','clip','clip-nested','clip-rounded','clip-scaled','clip-dynamic','clip-border','clip-margin','clip-longhand','clip-preserve','attribute','svg-onresize','closed-shadow','dock-in-size-container','disabled-controls','press-focus','press-text','press-count','press-count-gpu']
 // The dock case is HTML-in-canvas's crash. snapDOM rasterizes, so its host
 // never rides the native route and never wears the tilt the anchor-tilt case needs.
 // Only snapDOM clones what it captures.

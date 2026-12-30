@@ -25,30 +25,6 @@ const meshes = (page, present) => page.waitForFunction(present => {
   return present ? count > 0 : count === 0
 }, {}, present)
 
-sceneCase('explode', 'explode', async page => {
-  await page.waitForFunction(() => window.__explode?.plates().length > 1)
-  await page.evaluate(() => { window.originalSubject = window.__explode.subject(); window.__explode.setSpread(0) })
-  await page.waitForFunction(() => {
-    const depths = []
-    window.__r3f.scene.traverse(object => {
-      if (object.material?.userData.plateMap?.value.image?.querySelector?.('[data-munari-surface^="plate-"]')) depths.push(object.matrixWorld.elements[14])
-    })
-    return depths.length === window.__explode.plates().length && Math.max(...depths) - Math.min(...depths) < 1e-6
-  })
-  assert.ok(await page.evaluate(() => window.originalSubject === window.__explode.subject() && window.originalSubject.isConnected))
-  const plates = await page.evaluate(() => window.__explode.plates().length)
-  assert.equal(await page.$$eval('[data-munari-surface^="plate-"]', elements => elements.length), plates)
-  await page.evaluate(() => window.__explode.setSpread(1))
-  await page.waitForFunction(() => {
-    const depths = []
-    window.__r3f.scene.traverse(object => {
-      if (object.material?.userData.plateMap?.value.image?.querySelector?.('[data-munari-surface^="plate-"]')) depths.push(object.matrixWorld.elements[14])
-    })
-    return Math.max(...depths) - Math.min(...depths) > 0.5
-  })
-  return { plates, nativeSubjectRetained: true, geometryCollapsedAndExpanded: true, input: 'scene API' }
-})
-
 for (const candidate of ['ripple', 'billow']) sceneCase(`candidate-${candidate}`, 'candidates', async page => {
   const before = candidate === 'ripple' ? await page.$eval('.cand-readout strong', element => Number(element.textContent)) : null
   if (candidate === 'ripple') await page.evaluate(() => {

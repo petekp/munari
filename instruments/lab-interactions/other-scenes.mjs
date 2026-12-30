@@ -1,5 +1,5 @@
 // The scenes of gate:lab-interactions that report as one case, `other
-// scenes`: Workspace, Glass, Optics, Explode, Logo and Logo's Tweaks panel
+// scenes`: Workspace, Glass, Optics, Logo and Logo's Tweaks panel
 // here, with Genie and the phone header from their own modules. `ctx.page` is the page `ctx.go` last
 // opened, and `ctx.settle` waits on it for a condition. Logo visibility
 // samples check CSS ownership; they do not read compositor pixels.
@@ -131,15 +131,6 @@ export async function optics(ctx) {
     await page.mouse.click(loupe.x, loupe.y)
     await page.waitForFunction(() => document.querySelector('.opt-readout h2')?.textContent === "printer's loupe")
   }
-}
-
-export async function explode(ctx) {
-  await ctx.go('explode')
-  const { page, problems } = ctx
-  const before = await page.evaluate(() => window.__r3f.camera.position.toArray())
-  await drag(page, [1080, 180], [970, 250])
-  const after = await page.evaluate(() => window.__r3f.camera.position.toArray())
-  if (!changed(before, after)) problems.push('explode camera did not move on mouse drag')
 }
 
 // Logo: each sampled CSS state must offer a visible presentation. The

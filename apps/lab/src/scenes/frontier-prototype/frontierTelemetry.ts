@@ -1,7 +1,7 @@
 // Pure frontier telemetry — split
 // from `frontierStage.tsx` so `@petepetrash/munari/gpu` variants import zero Three.js.
 
-export type FrontierVariantId = 'cmdk' | 'letterpress' | 'peel' | 'patchbay' | 'bounce'
+export type FrontierVariantId = 'cmdk' | 'peel' | 'patchbay' | 'bounce'
 
 export interface FrontierTelemetry {
   rendersTotal: number
