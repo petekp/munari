@@ -9,6 +9,7 @@ import { DRIVE_DEFAULTS, driveCommit, driveReleaseState, type DriveBox } from '.
 import { GENIE_CANVAS_ID } from './GenieCamera'
 import { genieGrabSolve, genieWarp, type GenieParams } from './genieLaw'
 import { dragBounds, dropWindow, fitWindow, holdWindow, pastDesk } from './genieDeskBounds'
+import { showGeniePresses } from './geniePress'
 import { CLAIM_PX, POUR_CONE, TITLEBAR_V } from './genieTuning'
 
 // ── the gesture rig: one hand, many windows, window-level listeners ─────
@@ -93,6 +94,8 @@ const clamp = (v: number, lo: number, hi: number) => (v < lo ? lo : v > hi ? hi 
 
 export function GenieGestures({ api, renderer }: { api: RefObject<GestureApi>; renderer: RefObject<RootState | null> }) {
   const gest = useRef<GestState>({ kind: 'idle' })
+
+  useEffect(showGeniePresses, [])
 
   useEffect(() => {
     let start: PointerEvent | null = null

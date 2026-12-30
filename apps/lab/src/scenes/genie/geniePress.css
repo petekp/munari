@@ -1,0 +1,176 @@
+/* The look of a pressed control in Genie: three looks to choose from, by
+ * `?press=ink`, `?press=pushed` or `?press=colour`. geniePress.ts marks
+ * what is pressed with [data-pressed], on the page and in a flight.
+ *
+ * Nothing here moves or resizes a box that a flight measures, and nothing
+ * eases: a press answers in the frame it lands. Each look is painted inside
+ * the capture root, so a sheet in the air carries it. `body` in the
+ * selectors lets a pressed look win over the hover rules. */
+
+/* Safari's own grey flash would cover the look. */
+:root[data-press-look] :is(.gen-lamp, .gen-tile, .gen-field, .gen-check, .gen-page .tuning-opener .m-button) {
+  -webkit-tap-highlight-color: transparent;
+}
+
+:root[data-press-look] .gen-lamp[data-role='minimize'][data-pressed]::before {
+  opacity: 1;
+}
+
+/* ── ink: what you press turns to solid ink ─────────────────────────── */
+
+:root[data-press-look='ink'] body {
+  .gen-lamp[data-role='minimize'][data-pressed] {
+    background: var(--ink);
+    border-color: var(--ink);
+    box-shadow: 0 0 0 4px var(--ink);
+  }
+
+  .gen-lamp[data-role='minimize'][data-pressed]::before {
+    background: var(--bench-hi);
+  }
+
+  .gen-titlebar[data-pressed] {
+    background: var(--ink);
+  }
+
+  .gen-titlebar[data-pressed] .gen-title {
+    color: var(--bench-hi);
+  }
+
+  /* On an ink titlebar the pressed lamp is the light one. */
+  .gen-titlebar[data-pressed] .gen-lamp[data-role='minimize'][data-pressed] {
+    background: var(--bench-hi);
+    border-color: var(--bench-hi);
+    box-shadow: 0 0 0 4px var(--bench-hi);
+  }
+
+  .gen-titlebar[data-pressed] .gen-lamp[data-role='minimize'][data-pressed]::before {
+    background: var(--ink);
+  }
+
+  .gen-tile[data-pressed] :is(.gen-pane, .gen-icon-base) {
+    fill: var(--ink);
+  }
+
+  .gen-tile[data-pressed] .gen-icon-line {
+    stroke: var(--ink);
+  }
+
+  .gen-tile[data-pressed] .gen-icon-detail {
+    stroke: var(--bench-hi);
+  }
+
+  .gen-field[data-pressed],
+  .gen-page .tuning-opener[data-pressed] .m-button {
+    border-color: var(--ink);
+    background: var(--ink);
+    color: var(--bench-hi);
+  }
+
+  .gen-field[data-pressed]::placeholder {
+    color: var(--bench-lo);
+  }
+
+  .gen-check[data-pressed] {
+    background: var(--ink);
+    box-shadow: 0 0 0 4px var(--ink);
+    color: var(--bench-hi);
+  }
+}
+
+/* ── pushed: what you press sinks into the paper ────────────────────── */
+
+:root[data-press-look='pushed'] body {
+  .gen-lamp[data-role='minimize'][data-pressed] {
+    background: color-mix(in srgb, var(--signal) 72%, var(--ink));
+    border-color: var(--rule-hard);
+    box-shadow: 0 0 0 4px var(--bench-lo), inset 2px 2px 0 rgba(18, 20, 22, 0.4);
+  }
+
+  .gen-titlebar[data-pressed] {
+    background: var(--bench-lo);
+    box-shadow: inset 4px 4px 0 rgba(18, 20, 22, 0.22);
+  }
+
+  .gen-titlebar[data-pressed] > * {
+    translate: 1px 2px;
+  }
+
+  .gen-titlebar[data-pressed] .gen-lamp[data-role='minimize'][data-pressed] {
+    box-shadow: 0 0 0 4px var(--bench), inset 2px 2px 0 rgba(18, 20, 22, 0.4);
+  }
+
+  .gen-tile[data-pressed] svg {
+    translate: 0 4px;
+    filter: none;
+    transition: none;
+  }
+
+  .gen-tile[data-pressed] .gen-pane {
+    fill: color-mix(in srgb, var(--gen-accent) 68%, var(--ink));
+  }
+
+  .gen-field[data-pressed],
+  .gen-page .tuning-opener[data-pressed] .m-button {
+    background: var(--bench-lo);
+    box-shadow: inset 3px 3px 0 rgba(18, 20, 22, 0.22);
+    color: var(--ink);
+  }
+
+  .gen-check[data-pressed] {
+    background: var(--bench-lo);
+    box-shadow: 0 0 0 4px var(--bench-lo);
+    color: var(--ink);
+  }
+
+  .gen-check[data-pressed] input {
+    translate: 1px 2px;
+  }
+}
+
+/* ── colour: what you press fills with its window's colour ──────────── */
+
+:root[data-press-look='colour'] body {
+  .gen-lamp[data-role='minimize'][data-pressed] {
+    background: var(--signal);
+    border-color: var(--rule-hard);
+    box-shadow: 0 0 0 2px var(--bench-hi), 0 0 0 5px var(--signal);
+  }
+
+  .gen-titlebar[data-pressed] {
+    background: var(--gen-accent);
+  }
+
+  .gen-titlebar[data-pressed] .gen-title {
+    color: var(--ink);
+  }
+
+  .gen-tile[data-pressed] {
+    background: var(--gen-accent);
+  }
+
+  .gen-tile[data-pressed] :is(.gen-pane, .gen-icon-base) {
+    fill: var(--bench-hi);
+  }
+
+  .gen-tile[data-pressed] :is(.gen-icon-line, .gen-icon-detail) {
+    stroke: var(--ink);
+  }
+
+  .gen-field[data-pressed] {
+    outline: 3px solid var(--gen-accent);
+    outline-offset: -1px;
+    background: color-mix(in srgb, var(--gen-accent) 22%, var(--bench-hi));
+  }
+
+  .gen-check[data-pressed] {
+    background: color-mix(in srgb, var(--gen-accent) 45%, var(--bench-hi));
+    box-shadow: 0 0 0 4px color-mix(in srgb, var(--gen-accent) 45%, var(--bench-hi));
+    color: var(--ink);
+  }
+
+  .gen-page .tuning-opener[data-pressed] .m-button {
+    background: var(--signal);
+    color: var(--ink);
+  }
+}
