@@ -3,8 +3,7 @@
 //
 // The law: a control looks pressed from the pointer's down until a release
 // there would no longer act. The look goes when the pointer leaves the
-// control, comes back with it, and ends with the press.
-//
+// control, comes back with it, and ends with the press.//
 // The browser's own `:active` cannot carry it. Chrome gives a finger's target
 // `:active` only with the click, after the finger has lifted, and a mouse's
 // target keeps it after the mouse has slid off (Chrome 159, 2026-12-29). The
@@ -21,12 +20,14 @@ import './geniePress.css'
 const LAMP = '.gen-lamp[data-role="minimize"]'
 const TITLEBAR = '.gen-titlebar'
 const TILE = '.gen-tile[data-filled="true"]'
-const CONTROLS = [LAMP, TITLEBAR, TILE, '.gen-field', '.gen-check', '.tuning-opener'].join()
+const ABANDONED_BY_ESCAPE = [LAMP, TITLEBAR, TILE].join()
+const CONTROLS = [ABANDONED_BY_ESCAPE, '.gen-field', '.gen-check', '.tuning-opener'].join()
 
 const LOOKS = ['ink', 'pushed', 'colour']
-
-const contains = (rect: DOMRect, x: number, y: number) =>
-  x >= rect.left && x <= rect.right && y >= rect.top && y <= rect.bottom
+interface ControlPress {
+  control: HTMLElement
+  followed: FollowedPress
+}
 
 function followControl(start: PointerEvent, control: HTMLElement, onEnd: () => void): FollowedPress {
   const isTouch = start.pointerType !== 'mouse'
@@ -50,11 +51,11 @@ function followControl(start: PointerEvent, control: HTMLElement, onEnd: () => v
     return control.matches(TILE) && -y >= CLAIM_PX
   }
   const listening = new AbortController()
-  // In a flight only the forwarded moves say where on the content the pointer is.
+  // In a flight only the forwarded moves say what on the content is under the pointer.
   if (!start.isTrusted) {
     window.addEventListener('pointermove', (event) => {
       if (event.isTrusted || event.pointerId !== start.pointerId || isDrag) return
-      mark(contains(control.getBoundingClientRect(), event.clientX, event.clientY) ? pressed : [])
+      mark(event.target instanceof Node && control.contains(event.target) ? pressed : [])
     }, { capture: true, signal: listening.signal })
   }
   return followPress(start, {
@@ -83,23 +84,21 @@ export function showGeniePresses(): () => void {
   document.documentElement.dataset.pressLook = look
   const listening = new AbortController()
   const { signal } = listening
-  const presses = new Map<number, FollowedPress>()
-  const cancelAll = () => {
-    for (const press of [...presses.values()]) press.cancel()
-  }
+  const presses = new Map<number, ControlPress>()
   window.addEventListener('pointerdown', (event) => {
     const control = closestFrom(event.target, CONTROLS)
     if (!control || event.button !== 0) return
-    presses.get(event.pointerId)?.cancel()
-    presses.set(event.pointerId, followControl(event, control, () => presses.delete(event.pointerId)))
+    presses.get(event.pointerId)?.followed.cancel()
+    presses.set(event.pointerId, { control, followed: followControl(event, control, () => presses.delete(event.pointerId)) })
   }, { capture: true, signal })
-  // Escape abandons a drag (GenieGestures.tsx).
+  // Escape abandons what GenieGestures.tsx follows. A field, checkbox or button still acts on release.
   window.addEventListener('keydown', (event) => {
-    if (event.key === 'Escape') cancelAll()
+    if (event.key !== 'Escape') return
+    for (const press of [...presses.values()]) if (press.control.matches(ABANDONED_BY_ESCAPE)) press.followed.cancel()
   }, { capture: true, signal })
   return () => {
     listening.abort()
-    cancelAll()
+    for (const press of [...presses.values()]) press.followed.cancel()
     delete document.documentElement.dataset.pressLook
   }
 }
