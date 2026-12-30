@@ -26,6 +26,7 @@
 import * as THREE from 'three'
 import {
   presentationReceiptSatisfies,
+  TEXTURE_ANISOTROPY,
   uploadNeedsRealloc,
   type FrameId,
   type FrameSource,
@@ -132,7 +133,7 @@ export function createFrameSurfaceRuntime(
   texture.generateMipmaps = true
   texture.minFilter = THREE.LinearMipmapLinearFilter
   texture.magFilter = THREE.LinearFilter
-  texture.anisotropy = 8
+  texture.anisotropy = TEXTURE_ANISOTROPY
   texture.wrapS = mirrorU ? THREE.RepeatWrapping : THREE.ClampToEdgeWrapping
   texture.repeat.x = mirrorU ? -1 : 1
 

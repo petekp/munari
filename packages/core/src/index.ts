@@ -59,6 +59,7 @@ export {
 export {
   DEFAULT_TIERS,
   MAX_TEXTURE_EDGE,
+  TEXTURE_ANISOTROPY,
   selectLodTier,
   seedTier,
   tiersInRange,
