@@ -55,8 +55,8 @@ export interface SurfacePrewarmProps {
   readonly surfaces: readonly PrewarmedSurface[]
   /**
    * Called once, when the canvas has no pipeline left to build ahead. It is
-   * never called on a page that cannot draw with WebGPU, so do not hold the
-   * page for it.
+   * never called on a page that cannot draw with WebGPU or on a canvas that
+   * never stops drawing, so do not hold the page for it.
    */
   readonly onReady?: () => void
 }

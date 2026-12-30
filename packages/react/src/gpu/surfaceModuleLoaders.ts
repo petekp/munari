@@ -8,7 +8,7 @@
 //
 // Ownership: the kernel's `lazyModule.ts` owns each load; `Surface.tsx` asks for a
 // module through `useFinishModule` and `useSceneShadow`, and
-// `surfacePrewarmBuild.ts` before any Surface does.
+// `surfacePrewarmBuild.ts` asks for a card that has not lifted.
 
 import { lazyModule, type LazyModuleState } from '@munari/core'
 import { useLazyModule } from '../lib/useLazyModule'

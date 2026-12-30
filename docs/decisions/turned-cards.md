@@ -18,6 +18,7 @@ The sample count is part of a pipeline, so each one needs a four-sample version.
 
 - A canvas stays flat until every draw in the frame has its version. It never leaves a card out.
 - A new pipeline on a canvas that is drawing solid frames becomes ready together with its version. The shown material stays until then.
+- While the canvas draws, only the versions its last frame needs are built. The others wait until it rests, because Safari stops a drawing page for each new pipeline (#155).
 - A pipeline with no version keeps its canvas flat, and development warns once. That is a version that failed to build, or a pipeline made outside a Material Manifest.
 
 The four-sample color and depth live in the GPU's tile memory where the browser has transient attachments, from Chrome 146. The textures are freed once the canvas has been flat for a second. A card that swings through upright gives one flat frame, and making them again for the next frame would cost a canvas with glass GPU time.

@@ -69,17 +69,26 @@ Each scene keeps its own held state. The compiler lives as long as its renderer.
 
 <a id="155"></a>
 
-## #155 — On `/gpu`, a page names the cards whose pipelines it wants built ahead
+## #155 — On `/gpu`, a card at rest builds its pipelines before its first lift
 
-A `/gpu` Surface at rest on the page asks for no pipeline. Its first lift asks for all of them, asynchronously, and the page shows the card until they are built. Chrome keeps drawing meanwhile. Safari does not: while a canvas draws, each new pipeline stops the page's frames. The first press in Refraction stopped them for 361 ms at the longest and 1,102 ms in all.
+A `/gpu` Surface at rest on the page draws nothing, so it used to ask for no pipeline. Its first lift asked for all of them, asynchronously, and the page showed the card until they were built. Chrome keeps drawing meanwhile. Safari does not: while a canvas draws, each new pipeline stops the page's frames. The first press in Refraction stopped them for 361 ms at the longest and 1,102 ms in all.
 
-`<Surface.Prewarm surfaces={[…]} />` names one entry for each kind of card, with the props that choose its pipelines. The build makes each card with the code a mounting Surface uses, then drops it. Its pipelines stay in the renderer's cache under the keys the Surface asks for. So no second list of keys can fall out of step. Entries are whole cards, because separate lists of materials and options would build every pairing, and most are never drawn.
+So a mounted Surface that is not in the scene asks for what its lift will draw with. No app writes a line for it. `Surface.Prewarm surfaces={[…]}` is for a card that is not on the page yet, such as one that mounts at the press. Both go through one queue for each renderer.
 
-- Each card starts its builds when the page is idle, one card at a time. The four-sample versions that turned cards need (#148) come last. A canvas that draws keeps its frames, and no frame waits for a build.
-- A card with a material also gets the pad draw. Whether it needs one depends on the CSS shadow of content that may not be mounted. Copy and Distortion Wave each build four pipelines this way that they never draw.
-- A build that fails leaves the cache, so the Surface builds it again at its lift.
-- The build code loads with the first list. A page without one downloads only the component.
+- The queue makes each card with the code a lifting Surface uses, then drops it. Its pipelines stay in the renderer's cache under the keys the Surface asks for, so no second list of keys can fall out of step.
+- Cards that draw alike are one build. 50 equal cards make one.
+- One card builds at a time, while the page is idle and the canvas draws nothing. A lift stops the queue before its next draw. The four-sample versions that turned cards need (#148) come last. While the canvas draws, only the versions its last frame needs are built.
+- A card asks again when its look changes at rest, and for the new renderer after a device loss. One that lifts or unmounts leaves the queue, and so does one whose shader cannot be downloaded.
+- A canvas that never stops drawing builds nothing ahead. Builds that ran beside one animated card stopped the page for 6.7 s in all as it loaded, against 0.5 s without them. Its cards build at their first lift, and `onReady` waits.
 
-The same press 5 s after the page is ready then stops no frame for more than 50 ms: 31 ms at the longest, with no pipeline asked for. The builds themselves stop no frame during the load. They finish 2.1 to 2.7 s into it, and in Flight, which has 18, after 3.9 s. A press right at load still stops Safari about as before: 389 ms at the longest against 371 ms (M5, medians of 5 loads, 2026-12-29). Phones, real hand input and GPU time were not measured.
+Some lifts still build:
 
-`SurfacePrewarm.test.tsx` lifts a card of each kind and fails if it asks for a pipeline the build did not make.
+- A card that gains its first CSS shadow or outline on hover or press builds the pad draw then. The queue reads the CSS once, when the card's turn comes.
+- A card whose `onFrame` calls `deform` without `segments` builds its bent shadow at its first bend. With `segments`, the queue builds it.
+- A light panel added to the canvas while a card with a `finish` rests changes its shader, and the card does not ask again.
+- Where no capture engine runs, only a lone image or video can lift, and it builds then.
+- A new `materialFactory` in every render asks again in every render. Keep it stable, as for the lift itself.
+
+A first press 5 s after the load stops the page for 42 ms at the longest in Flight, 39 in Refraction and Copy, and 30 in Selection, and asks for no pipeline. That is as smooth as when each demo named its card. On a page of 50 cards that draw alike, the longest stop after the press went from 908 to 29 ms, with everything built 3.7 s into the load. With 13 looks among the 50, the builds take over 8 s, and a press at 8 s on the last of them stopped the page for 210 ms, against 1,201. No page loaded with a longer stop than before, also with a press 1 s into the load or an animated card beside the rest. A press in the first second still stops Safari about as before (M5, Safari 27.2, medians of 5 loads, 2026-12-30). Phones, real hand input and GPU time were not measured.
+
+`SurfacePrewarm.test.tsx` rests and lifts a card of each kind and fails if the two ask for different pipelines. It also fails if a card builds while its canvas draws.

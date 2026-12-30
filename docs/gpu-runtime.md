@@ -35,12 +35,20 @@ stacking and several canvases.
   pointer first.
 - `resolution="auto"`, the default, captures one texel for each device pixel.
 
-## Build the first lift ahead
+## The first lift
 
-The first lift of a card compiles its shaders, which can take over a second. The card
-stays on the page until then, and Safari freezes the page meanwhile. `Surface.Prewarm`
-compiles them while the page is idle. Give it one entry for each kind of card, with the
-props that change how the card is drawn:
+The first lift of a card needs its shaders compiled, which can take over a second. A
+`Surface` or `ElementSurface` that rests on the page compiles them itself, while the page
+is idle and the canvas draws nothing. You write nothing for it, and cards that look alike
+share the work.
+
+A lift in the first seconds of a visit can come before the shaders are ready. The card
+stays on the page until they are, and Safari can freeze the page meanwhile. The same
+happens at every first lift on a canvas that never stops drawing.
+
+`Surface.Prewarm` does this for a card that is not on the page yet, such as one that
+mounts when it is pressed. Give it one entry for each kind of card, with the props that
+change how the card is drawn:
 
 ```tsx
 import { Surface, SurfaceCanvas } from '@petepetrash/munari/gpu'
@@ -48,13 +56,15 @@ import { glassManifest } from './glass.material.gen'
 
 const GLASS = { material: glassManifest, shadow: true }
 
-export function Card({ lifted }: { lifted: boolean }) {
+export function Preview({ open }: { open: boolean }) {
   return (
     <SurfaceCanvas>
       <Surface.Prewarm surfaces={[GLASS]} />
-      <Surface {...GLASS} inScene={lifted}>
-        <article>Selectable content</article>
-      </Surface>
+      {open && (
+        <Surface {...GLASS} inScene>
+          <article>Selectable content</article>
+        </Surface>
+      )}
     </SurfaceCanvas>
   )
 }
@@ -66,12 +76,10 @@ export function Card({ lifted }: { lifted: boolean }) {
   `'bends'` when `onFrame` calls `ctx.deform`, and `'none'` when the card stays flat.
 - Outside the canvas, name it with `canvasId`.
 - The list is read once. Changing it later compiles nothing more.
-- `onReady` runs once everything has compiled. It never runs where WebGPU is missing, so
-  do not hold the page for it.
+- `onReady` runs once the canvas has nothing left to compile. It never runs where WebGPU
+  is missing or the canvas never stops drawing, so do not hold the page for it.
 
-A lift in the first seconds of a visit can come before the shaders are ready. It waits for
-them, as it would without `Surface.Prewarm`
-([decision #155](decisions/pipelines.md#155)).
+[Decision #155](decisions/pipelines.md#155) says what still compiles at a lift.
 
 ## Move and bend it with `onFrame`
 
