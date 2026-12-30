@@ -80,6 +80,6 @@ A `/gpu` Surface at rest on the page asks for no pipeline. Its first lift asks f
 - A build that fails leaves the cache, so the Surface builds it again at its lift.
 - The build code loads with the first list. A page without one downloads only the component.
 
-The same press 5 s after the page is ready then stops no frame for more than 50 ms: 31 ms at the longest, with no pipeline asked for. The builds themselves stop no frame during the load. They finish 1.8 to 2.7 s into it, and a press before that still stops Safari as before: 389 ms at the longest against 371 ms (M5, medians of 5 loads, 2026-12-29). Phones, real hand input and GPU time were not measured.
+The same press 5 s after the page is ready then stops no frame for more than 50 ms: 31 ms at the longest, with no pipeline asked for. The builds themselves stop no frame during the load. They finish 2.1 to 2.7 s into it, and in Flight, which has 18, after 3.9 s. A press right at load still stops Safari about as before: 389 ms at the longest against 371 ms (M5, medians of 5 loads, 2026-12-29). Phones, real hand input and GPU time were not measured.
 
 `SurfacePrewarm.test.tsx` lifts a card of each kind and fails if it asks for a pipeline the build did not make.
