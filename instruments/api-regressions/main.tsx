@@ -11,6 +11,7 @@ import {inspectCapture} from '@petepetrash/munari/advanced'
 import {afterEachRender,snapshotCanvas} from '../canvasPixels'
 import '@petepetrash/munari/style.css'
 import {EngineRefusedContent,SHADOW_IMAGE} from './refusedContentFixture'
+import {ElementSource} from './elementSourceFixture'
 import {DisabledControls,type DisabledProbe} from './disabledFixture'
 import {DockInSizeContainer} from './dockFixture'
 import {PressFocus,type PressFocusProbe} from './pressFocusFixture'
@@ -217,6 +218,7 @@ const FIXTURES={
   'resize':()=><Resize/>,
   'anchor-tilt':()=><AnchorTilt/>,
   'focus':()=><Focus/>,
+  'element-source':()=><ElementSource probe={probe}/>,
   'handle-switch':()=><HandleSwitch/>,
   'clip':()=><Clipping/>,
   'clip-dynamic':()=><Clipping/>,
