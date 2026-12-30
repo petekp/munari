@@ -17,7 +17,7 @@
 export interface CaptureClock {
   now: () => number
   wait: (run: () => void, ms: number) => () => void
-  /** Runs `run` in a task of its own once the browser has drawn its next frame, and answers with its cancel. */
+  /** Runs `run` in a task of its own once the browser has drawn its next frame, or at once in a hidden page, and answers with its cancel. */
   afterFrame: (run: () => void) => () => void
 }
 
@@ -32,14 +32,24 @@ export const systemClock: CaptureClock = {
   afterFrame: (run) => {
     // The callback runs before the frame is drawn, so the work goes in a task behind it.
     const { port1, port2 } = new MessageChannel()
-    port1.onmessage = () => {
+    const close = () => {
+      port1.onmessage = null
       port1.close()
+    }
+    port1.onmessage = () => {
+      close()
       run()
     }
-    const id = requestAnimationFrame(() => port2.postMessage(null))
+    const task = () => port2.postMessage(null)
+    // A hidden page draws no frame.
+    if (document.hidden) {
+      task()
+      return close
+    }
+    const id = requestAnimationFrame(task)
     return () => {
       cancelAnimationFrame(id)
-      port1.close()
+      close()
     }
   },
 }

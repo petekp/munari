@@ -512,8 +512,7 @@ describe('the rasterized engine', () => {
 
   // The gap holds a subtree that mutates faster than it can be rastered. It
   // does not hold a subtree that has been quiet: the first request after any
-  // pause longer than the gap starts its capture in the same microtask, with
-  // no timer armed at all.
+  // pause longer than the gap starts its capture with no timer armed at all.
   it('captures at once when the subtree has been quiet longer than the gap', async () => {
     const { calls, rasterize } = deferred()
     const source = createRasterizedSource(rasterize, 'test', '<div></div>', 100, 50, {}, time.clock)

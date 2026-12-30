@@ -158,9 +158,10 @@ export function createRasterizedSource(
    * moves nothing. An earlier attempt paced only the re-entry.
    *
    * A capture that is due starts after the browser's next frame, never in the
-   * task that asked for it. That task holds the page's own answer to the input,
-   * and the frame shows it. Run together, Distortion Wave's press and its
-   * capture stopped Safari for 67 ms (M5, 2026-12-30, decisions.md #62).
+   * task that asked for it. So does one whose wait has run out, because a press
+   * can come just before. The task that asks often holds the page's own answer
+   * to the input, and the frame shows it. Run together, Distortion Wave's press
+   * and its capture stopped Safari for 63 ms (M5, 2026-12-30, decisions.md #62).
    */
   const start = () => {
     if (disposed || capturing) return
@@ -186,12 +187,14 @@ export function createRasterizedSource(
     // the field first and then have the stale cancel written over the top —
     // leaving `cancelWait` non-null forever and every later request refused.
     let waiting = true
-    const capture = () => {
+    const over = (next: () => void) => () => {
       waiting = false
       cancelWait = null
-      if (!disposed && !capturing && (owed || selectionOwed || (live && motionOwed))) void run()
+      next()
     }
-    const cancel = isDue ? clock.afterFrame(capture) : clock.wait(capture, dueAt - now)
+    const cancel = isDue
+      ? clock.afterFrame(over(() => { if (!disposed && !capturing) void run() }))
+      : clock.wait(over(start), dueAt - now)
     if (waiting) cancelWait = cancel
   }
 

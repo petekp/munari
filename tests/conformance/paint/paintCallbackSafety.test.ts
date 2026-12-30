@@ -96,9 +96,7 @@ describe('subscribePaint callback isolation', () => {
     })
     source.subscribePaint((receipt) => later.push(receipt))
 
-    for (let i = 0; i < 6; i++) await Promise.resolve()
-
-    expect(source.painted()).toBe(true)
+    await vi.waitFor(() => expect(source.painted()).toBe(true))
     expect(later).toHaveLength(1)
     expect(sourceErrors).toEqual([])
     expect(paintStats().find((s) => s.label === 'raster-throw-check')?.errors).toBe(0)

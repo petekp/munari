@@ -22,6 +22,11 @@ function handCranked() {
         if (at >= 0) waits.splice(at, 1)
       }
     },
+    afterFrame: (run) => {
+      let isCancelled = false
+      queueMicrotask(() => { if (!isCancelled) run() })
+      return () => { isCancelled = true }
+    },
   }
   return {
     clock,

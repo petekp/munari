@@ -278,7 +278,7 @@ describe('uploads after one paint', () => {
           width,
           height,
           sourceOptions,
-          { now: () => (now += 1000), wait: () => () => {} },
+          { now: () => (now += 1000), wait: () => () => {}, afterFrame: (run) => { queueMicrotask(run); return () => {} } },
         )
         return retouches ? { ...source, retouches } : source
       },
