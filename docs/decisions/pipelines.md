@@ -91,4 +91,6 @@ Some lifts still build:
 
 A first press 5 s after the load stops the page for 42 ms at the longest in Flight, 39 in Refraction and Copy, and 30 in Selection, and asks for no pipeline. That is as smooth as when each demo named its card. On a page of 50 cards that draw alike, the longest stop after the press went from 908 to 29 ms, with everything built 3.7 s into the load. With 13 looks among the 50, the builds take over 8 s, and a press at 8 s on the last of them stopped the page for 210 ms, against 1,201. No page loaded with a longer stop than before, also with a press 1 s into the load or an animated card beside the rest. A press in the first second still stops Safari about as before (M5, Safari 27.2, medians of 5 loads, 2026-12-30). Phones, real hand input and GPU time were not measured.
 
+A page whose cards never lift pays for this too. Once idle, it downloads the drawing code it used to fetch at the first lift: 54 kB gzip for the plain card, 83 kB for the 13 looks. The build code itself is 1.7 kB of that. No page frame waits for it.
+
 `SurfacePrewarm.test.tsx` rests and lifts a card of each kind and fails if the two ask for different pipelines. It also fails if a card builds while its canvas draws.
