@@ -9,8 +9,9 @@
 // reversed (`end < start`) or `>= 1000 ms` is dropped from `passMs`, and its
 // passes are added to `untimed` so callers checking `untimed === 0` fail
 // instead of averaging a lowered total. While `paused` is true, new passes are
-// not timed so `pending` drains to `0`, and earlier submissions still finish
-// without adding to any count but `pending`. `onSample` is captured when a
+// not timed and new submissions add to no count, so `pending` drains to `0`. A
+// submission made before the pause still counts once its readback finishes.
+// `onSample` is captured when a
 // counted (`!paused`) submission runs and is called once its readback finishes
 // with the summed render-pass ms, or `null` when that submission was dropped as
 // untimed.
