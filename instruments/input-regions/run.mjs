@@ -5,7 +5,7 @@ import path from 'node:path'
 import {createServer} from 'vite'
 import {proofPlugin} from './proofPlugin.mjs'
 import {installSourceReader} from './sourceReader.mjs'
-import {installProofHelpers} from './proofHelpers.mjs'
+import {errorReported,installProofHelpers} from './proofHelpers.mjs'
 import {installProofSource} from './proofSource.mjs'
 import {checkClampedText} from './clampedTextCase.mjs'
 import {neighborCases} from './neighborCases.mjs'
@@ -437,11 +437,11 @@ try{
  await page.keyboard.type('a');await compare('midflight-future-edit',true)
  await page.evaluate(()=>{window.regionProofForceSvg=false;window.regionProof.form.style.background='';window.regionProof.source.repaint({immediate:true})});await compare('midflight-background-restored')
  await page.evaluate(()=>{window.regionProofDrawFail=true;window.regionProof.source.setScale(1)})
- await page.waitForFunction(()=>window.regionProofErrors.some(error=>error.includes('deliberate region cache draw failure')))
+ await errorReported(page,'deliberate region cache draw failure')
  await page.evaluate(()=>{window.regionProofCalls.splice(0)})
  await page.evaluate(()=>{const {source,input}=window.regionProof;source.setScale(2);input.value+='q';input.dispatchEvent(new InputEvent('input',{bubbles:true,inputType:'insertText',data:'q'}))})
  const drawn=await compare('cache-draw-recovery');assert.ok(drawn.errors.some(error=>error.includes('deliberate region cache draw failure')));assert.ok(fullCaptureOnly(drawn),'cache-draw-recovery: must recover with a full capture')
- await page.evaluate(()=>{window.regionProofForceSvg=true;window.regionProofFail=true});await page.keyboard.type('!');await settled()
+ await page.evaluate(()=>{window.regionProofForceSvg=true;window.regionProofFail=true});await page.keyboard.type('!');await errorReported(page,'deliberate region decode failure')
  await page.evaluate(()=>window.regionProof.source.repaint({immediate:true}));const recovered=await compare('decode-recovery');assert.ok(recovered.errors.some(e=>e.includes('deliberate region decode failure')))
  currentCase='disposal';currentResult=-1
  await seedShort();await holdSvg()

@@ -1,8 +1,12 @@
 // Proof helpers — page functions the input-region probe installs once its
 // source exists: a page with no caret, capture and background-cache counters, and the full capture of the
-// capture root that style fixtures compare before and after a change.
+// capture root that style fixtures compare before and after a change. Also the
+// wait for an error a case caused.
 // run.mjs passes installProofHelpers to page.evaluate, so it must not close
 // over anything outside itself.
+
+/** Waits until the page has reported an error that contains `text`. */
+export const errorReported=(page,text)=>page.waitForFunction(text=>window.regionProofErrors.some(error=>error.includes(text)),{},text)
 
 export function installProofHelpers(){
  // The source draws the page's caret on its capture (decisions.md #140), and the
