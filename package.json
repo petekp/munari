@@ -86,6 +86,7 @@
     "probe:surface-view": "node instruments/surface-view/run.mjs",
     "probe:quick-settings": "node instruments/surface-view/quickSettings.mjs",
     "probe:surface-occlusion": "node instruments/surface-occlusion/run.mjs",
+    "probe:press-reach": "node instruments/press-reach/run.mjs",
     "probe:surface-overlap-cost": "node instruments/surface-overlap-cost/run.mjs",
     "gate:chrome-over-canvas": "node instruments/chrome-over-canvas/run.mjs",
     "gate:knobs-resize": "node instruments/knobs-resize/run.mjs",

@@ -28,6 +28,7 @@ export function stubView(id: string) {
   host.viewport.proj.set([1 / 400, 0, 0, 0, 0, 1 / 300, 0, 0, 0, 0, -1, 0, 0, 0, 0, 1])
   const canvas = document.createElement('canvas')
   canvas.getBoundingClientRect = () => new DOMRect(0, 0, 800, 600)
+  Object.defineProperties(canvas, { offsetWidth: { value: 800 }, offsetHeight: { value: 600 } })
   host.canvas = canvas
   return { host, canvas }
 }
@@ -288,9 +289,9 @@ export function makeTestSurface(
   const identity = () => new Float32Array([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1])
   const stubBuf = asGpu<GPUBuffer>({})
   const stubGeo = {
-    positions: new Float32Array([-50, -50, 0, 50, -50, 0, 50, 50, 0, -50, 50, 0]),
-    uvs: new Float32Array([0, 0, 1, 0, 1, 1, 0, 1]),
-    indices: new Uint32Array([0, 1, 2, 0, 2, 3]),
+    positions: new Float32Array([-50, 50, 0, 50, 50, 0, -50, -50, 0, 50, -50, 0]),
+    uvs: new Float32Array([0, 1, 1, 1, 0, 0, 1, 0]),
+    indices: new Uint32Array([0, 2, 1, 2, 3, 1]),
     vertexCount: 4,
     indexCount: 6,
     boxIndices: { first: 0, count: 6 },

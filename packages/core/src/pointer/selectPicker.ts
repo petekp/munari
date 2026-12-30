@@ -35,7 +35,7 @@ import { PARKED_HOST_ATTRIBUTE } from '../paint/parking'
 import { startsPress } from './lostPress'
 import { zIndexAbove } from './nativeRoute'
 import { type PointerMirror, lastPointerPlace } from './pointerMirror'
-import { resend } from './relay'
+import { copyOf, resend } from './relay'
 
 export interface ClientPoint {
   readonly x: number
@@ -176,7 +176,7 @@ export function catchPressOn(target: Element, mirror: PointerMirror) {
   const host = standableHostOf(target)
   if (!host || !place || place.sample.pointerType === 'touch') return
   const loaded = selectUnderMouse(catchAwaited)
-  if (loaded) loaded.standUnderMouse({ mirror, host, control: target }, place, { stand, isStandingBy, isOpen, resend, zIndexAbove, lastPointerPlace, startsPress })
+  if (loaded) loaded.standUnderMouse({ mirror, host, control: target }, place, { stand, isStandingBy, isOpen, copyOf, resend, zIndexAbove, lastPointerPlace, startsPress })
   else awaiting = { target, mirror }
 }
 

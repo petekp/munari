@@ -17,7 +17,8 @@ interface PassHistory { screen:Rectangle|null; targets:WeakMap<RenderTarget,Rect
 interface GeometryRecord { position:BufferAttribute|InterleavedBufferAttribute; uv:BufferAttribute|InterleavedBufferAttribute; version:number; uvVersion:number; flat:boolean }
 const geometryRecords = new WeakMap<PlaneGeometry,GeometryRecord>()
 const PRECISION = 1e-4 // Projected-pixel roundoff.
-function flatPlane(mesh:Mesh):PlaneGeometry|null {
+/** The plane `mesh` draws while each vertex stands where its uv puts it, or null. */
+export function flatPlane(mesh:Mesh):PlaneGeometry|null {
  const geometry=mesh.geometry
  if(!(geometry instanceof PlaneGeometry))return null
  const positions=geometry.getAttribute('position')

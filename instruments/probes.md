@@ -101,6 +101,7 @@ list the ones CI runs. Several runners share the
 - [performance](performance/README.md): A form in one Surface under normal and throttled CPU.
 - [placeholder-rebuild](placeholder-rebuild/run.mjs): What page copies cost while the page holds the cards. `probe:placeholder-rebuild`
 - [plume](plume/README.md): Plume's text, input and flow on the real route. `gate:plume`, `gate:plume-flow`
+- [press-reach](press-reach/run.mjs): With a mouse resting on a drawn card, a tap away from it and the mouse's next move reach the page buttons seen there. `probe:press-reach`
 - [quality](quality/levels.mjs): The `quality` prop's levels, measured. `probe:quality-levels`
 - [refraction-arriving](refraction-arriving/run.mjs): Refraction's arriving document is live and ends alone on the sheet. `gate:refraction-arriving`
 - [resize-sharpness](resize-sharpness/run.mjs): Every page frame after a Surface grows half a pixel stays sharp. `probe:resize-sharpness`

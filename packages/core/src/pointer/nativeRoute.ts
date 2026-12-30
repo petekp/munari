@@ -39,6 +39,7 @@
 
 import { openHost } from '../paint/parkAway'
 import { notePointerModality } from './forwardEvents'
+import { rendererCanvasOf } from './hitAreaCanvas'
 import { onPressLost } from './lostPress'
 import { lastPointerPlace } from './pointerMirror'
 import { createPressLook } from './pressLook'
@@ -159,7 +160,7 @@ export function rendererCoversHost(host: HTMLElement, space: DOMMatrix, zIndex: 
   dock.insertBefore(probe, host)
   const hit = doc.elementFromPoint(x, y)
   probe.remove()
-  return hit === renderer
+  return rendererCanvasOf(hit) === renderer
 }
 
 /**

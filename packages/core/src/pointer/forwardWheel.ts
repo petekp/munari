@@ -12,6 +12,7 @@
 // trackWheel holds the document-capture seat that acts on it.
 
 import { deepestElementAt } from './forwardEvents'
+import { isHitAreaCopy } from './hitArea'
 import { mirrors, refCounted } from './pointerMirror'
 import { relay } from './relay'
 import { relayedHovers, whileRelayedHover } from './relayedHover'
@@ -133,7 +134,7 @@ function onWheel(e: WheelEvent) {
   // outside the canvas stays untouched, and the synthetic wheel dispatched
   // by forwardWheel (whose target is parked DOM, never a canvas) can't
   // re-enter here.
-  if (!(e.target instanceof HTMLCanvasElement)) return
+  if (!(e.target instanceof HTMLCanvasElement) || isHitAreaCopy(e)) return
   for (const rootEl of relayedHovers()) {
     const m = mirrors.get(rootEl)
     if (!m?.hovered) continue

@@ -8,7 +8,17 @@ Rules for sending pointer input to the side the user sees, and for keeping defor
 
 Exactly one side hears the pointer, and it is the side that is seen (#29). The binding reads which side holds the pixels, not the phase, so hearing changes at the draw that changes them. A canvas that does not hear declines every ray in its raycast. An authored `raycast` wins.
 
-In `pointerMode="surfaces"` the renderer canvas takes pointer events only while a press it claimed is held, or while a pointer that can hover rests over a relay Surface. A touch cannot hover, so its release clears the canvas and the next tap reaches the page beneath it. While a mouse rests on a relay Surface the whole canvas takes events, so a control beneath the canvas hears its first `pointerover` one move late.
+In `pointerMode="surfaces"` the renderer canvas takes no pointer events. An empty element over it, the hit area, takes them in its place (`hitArea.ts`). A listener on the renderer canvas gets a copy of each pointer, mouse, click and wheel event the hit area takes. Preventing or stopping the copy does the same to the event. The copy is untrusted, carries no coalesced events, and is not made for boundary, touch or drag events. A capture listener on an ancestor hears the event and then the copy.
+
+- While a pointer that can hover rests over a relay Surface or a control on one, the hit area is clipped to the outlines of all of them. The page has the rest of the canvas, so a finger there, or the mouse's next move, reaches the page element seen there.
+- While a press it claimed is held, it covers the whole canvas. It also does while the pointer is on a Surface but in no outline, as on a posed skinned mesh or an authored `raycast` that is wider than its mesh.
+- Otherwise it takes nothing. A touch cannot hover, so its release clears the hit area and the next tap reaches the page.
+
+A Surface's outline is the convex hull of its drawn mesh, and a control's is the hull of its bounding box (`hitOutline.ts`). So a mesh that curves inward also covers the page inside its curve. A hole in `pointerEvents="content"` content, or a scene mesh in front of a card, lies inside the outline. A page control seen there hears its first `pointerover` one move late.
+
+The outlines are kept until a card or its mesh changes, so cards at rest cost nothing measurable. With 12 cards, the clip adds about 0.5 ms of main-thread time a frame while the cards move under a resting mouse, and about 0.2 ms while the mouse moves over still cards. Both bindings cost the same (M5, headless Chrome 159, GPU time not measured).
+
+A `clip-path` on the renderer canvas was rejected, because it clips the drawing too. Taking the whole canvas while a mouse rests on a card was the rule before. A finger on an empty part of the canvas then pressed the canvas, and a control beside the card heard its first `pointerover` one move late (`probe:press-reach`, 2026-12-30). The probe covers one flat card that faces the camera.
 
 At a change of side, the side that loses cancels its relayed press and clears its hover twins. The side that gains gets one buttonless move at the last trusted pointer position. A press in the scene holds the end of a landing until its release (#133), and any other press that spans a change ends there. When a deformed mesh changes under a still pointer, the last pointer position is replayed.
 

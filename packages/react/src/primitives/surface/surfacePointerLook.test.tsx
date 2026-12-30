@@ -6,6 +6,7 @@ import * as THREE from 'three'
 import { WebGPURenderer } from 'three/webgpu'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { CanvasPointerGate } from '../CanvasPointerGate'
+import { canvasTakesPointer } from '../hitAreaTestReading'
 import { createPointerLook, type PointerLook } from './surfacePointerLook'
 import { createRelayHover } from './surfaceRelayHover'
 
@@ -150,11 +151,11 @@ describe('a three.js card and a mouse that does not move', () => {
   ])('gives the page the mouse when the card leaves while %s', async (_, start) => {
     const card = await mountCard(() => {}, true)
     await card.moveTo(0)
-    expect(card.canvas.style.pointerEvents).toBe('auto')
+    expect(canvasTakesPointer(card.canvas)).toBe(true)
     front = document.body
     start(card)
     await card.moveTo(AWAY)
-    expect(card.canvas.style.pointerEvents).toBe('none')
+    expect(canvasTakesPointer(card.canvas)).toBe(false)
   })
 
   it('hovers no card where a finger was', async () => {

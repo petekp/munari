@@ -88,12 +88,15 @@ function install(controls) {
   // relay then dispatched the move into parked content, whose target a press
   // there would reach. The relay dispatches during the browser's own
   // dispatch. A trusted pointerover can follow it in the same move, when the
-  // canvas turns solid under the pointer, so pointerover is not read.
+  // canvas turns solid under the pointer, so pointerover is not read. The hit
+  // area (hitArea.ts) then sends the canvas before it a copy, which reaches no
+  // control.
   const state = { trusted: null, relayed: null, seen: [] }
   const describe = (event) => `${event.type}${event.isTrusted ? '' : '(relayed)'}:${event.target?.tagName?.toLowerCase()}.${event.target?.classList?.[0] ?? ''}`
   window.addEventListener('pointermove', (event) => {
     state.seen.push(describe(event))
-    if (event.isTrusted) { state.trusted = event.target; state.relayed = null } else state.relayed = event.target
+    const isCanvasCopy = !event.isTrusted && event.target === state.trusted?.previousElementSibling && event.target.matches('canvas')
+    if (event.isTrusted) { state.trusted = event.target; state.relayed = null } else if (!isCanvasCopy) state.relayed = event.target
   }, true)
   const parked = (el) => Boolean(el.closest('[data-munari-source-host]'))
   window.__demoControls = {

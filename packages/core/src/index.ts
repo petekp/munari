@@ -144,6 +144,9 @@ export {
   type ForwardResult,
 } from './pointer/forwardEvents'
 export { onPressLost } from './pointer/lostPress'
+export { createHitArea, isHitAreaCopy, isOnCanvas, topmostOverCanvas, type HitArea } from './pointer/hitArea'
+export { HIT_AREA_ATTRIBUTE, rendererCanvasOf } from './pointer/hitAreaCanvas'
+export { boxVertices, flatCardVertices, hitPath, outlineFor, projectedOutline, type CanvasBox, type HitOutline } from './pointer/hitOutline'
 export { followPress, type FollowedPress, type PressFollower } from './pointer/followPress'
 export { createPressClicks, type PressClicks } from './pointer/pressClick'
 export { bridgeHover } from './pointer/landingBridge'

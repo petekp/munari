@@ -8,6 +8,7 @@ import { useLayoutEffect, useMemo } from 'react'
 import type * as THREE from 'three'
 import { useLatest } from '../useLatest'
 import type { SurfacePointerEvents } from './surfaceMeshProps'
+import { registerOutline } from './surfaceHitOutlines'
 import { surfaceHitRegion, surfacePointerRegion, type SurfaceHitRegionState } from './surfaceHitRegion'
 import type { SurfaceRouteController } from './surfaceNativeRoute'
 import { markSurfaceMesh, type OcclusionCanvas } from './surfaceOcclusion'
@@ -44,6 +45,7 @@ export function useSurfacePointerRegion(
   useLayoutEffect(() => {
     if (!mesh) return
     const unmark = markSurfaceMesh(mesh, get)
+    const unregisterOutline = registerOutline(mesh, state)
     const unregister = registerOverlap(mesh, {
       takesRay: surfacePointerRegion(state),
       host: () => latest.current.runtime?.source.host ?? null,
@@ -53,6 +55,7 @@ export function useSurfacePointerRegion(
     })
     return () => {
       unregister()
+      unregisterOutline()
       unmark()
     }
   }, [mesh, get, state, route, latest])

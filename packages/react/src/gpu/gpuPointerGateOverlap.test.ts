@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { HOVER_ATTR, setCaptureEngine } from '@munari/core'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { canvasTakesPointer } from '../primitives/hitAreaTestReading'
 import { installPointerGate } from './gpuPointerGate'
 import { surfaceDrawOrderFor } from './gpuSurfaceHit'
 import { boxAtStyleOffsets, makeTestSurface, nativeCapture, stubRenderer, stubView, trusted } from './gpuTestDoubles'
@@ -87,7 +88,7 @@ describe('two overlapping /gpu Surfaces', () => {
     document.body.append(header)
     let above: Element[] = []
     let below = [covered.button, top.button]
-    const stackAt = () => [...above, ...(canvas.style.pointerEvents === 'none' ? [] : [canvas]), ...below]
+    const stackAt = () => [...above, ...(canvasTakesPointer(canvas) || canvas.style.pointerEvents !== 'none' ? [canvas] : []), ...below]
     const target = () => stackAt()[0] ?? canvas
     Object.assign(document, { elementsFromPoint: stackAt })
     vi.spyOn(document, 'elementFromPoint').mockImplementation(target)

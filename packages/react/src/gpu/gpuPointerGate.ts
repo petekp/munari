@@ -14,13 +14,17 @@ import {
   createPressClicks,
   forwardPointer,
   hasMirroredHover,
+  isHitAreaCopy,
+  isOnCanvas,
   isRelayed,
   lastPointerPlace,
   onPressLost,
   pointerSampleOf,
   relay,
   releasedSample,
+  rendererCanvasOf,
   surfaceCursorAt,
+  topmostOverCanvas,
   trackDrag,
   trackFocusModality,
   trackPointerPlace,
@@ -32,6 +36,7 @@ import type { RayHit } from './math'
 import { hostInternals, type GpuHost, type RegisteredSurface } from './host'
 import { hearPageTouches, pressWithTouchAllowance } from '../primitives/surface/surfaceTouchAction'
 import { createTapWait, followLateTap } from '../primitives/tapWait'
+import { canHover, createGpuHitArea } from './gpuHitArea'
 import { createGpuTouchHolds } from './gpuTouchHolds'
 import { createGpuNativeRouteManager } from './gpuNativeRoute'
 import { cursorForHit, drawnCentreOf, hasContentHitMask, isSamePlace, moveHeldPlace, raycastSurfaces, type HeldPlace, type HoverPlace, type SurfaceHitResult } from './gpuSurfaceHit'
@@ -51,21 +56,11 @@ export interface GpuPointerGateHandle {
   readonly syncHover: () => void
 }
 
-// A touch has no hover, so nothing moves the pointer off a Surface between
-// two taps. A canvas left armed after a tap on a relay Surface took every
-// later tap over the whole canvas: a control beneath it never saw pointerdown
-// or click (2 of 2 taps lost, Chrome 159, 2026-12-05). Only a pointer that can
-// hover arms the canvas between presses; a press holds it through its claim.
-const canHover = (sample: { readonly pointerType: string }): boolean => sample.pointerType !== 'touch'
-
 // A `<select>` of the surface can stand in front of the canvas, over the place
 // it is drawn (selectUnderMouse.ts). That point still counts as the canvas's.
 function canvasIsTopmostAt(canvas: HTMLCanvasElement, surface: RegisteredSurface, x: number, y: number): boolean {
-  const prev = canvas.style.pointerEvents
-  canvas.style.pointerEvents = 'auto'
-  const top = document.elementFromPoint(x, y)
-  canvas.style.pointerEvents = prev
-  return top instanceof Node && (canvas.contains(top) || hostTakes(surface, top))
+  const top = topmostOverCanvas(canvas, x, y)
+  return isOnCanvas(canvas, top) || hostTakes(surface, top)
 }
 
 const hostTakes = (surface: RegisteredSurface, target: EventTarget | null): boolean =>
@@ -92,17 +87,15 @@ export function installPointerGate(
   let hasStandingPress = false
   const pressClicks = createPressClicks()
 
-  const setSolid = (solid: boolean) => {
-    if (pointerMode === 'scene') return
-    canvas.style.pointerEvents = solid ? 'auto' : 'none'
-    if (!solid) canvas.style.cursor = ''
-  }
-  setSolid(false)
+  const area = createGpuHitArea(host, canvas, pointerMode, {
+    relays: (surface) => nativeRoutes.relays(surface),
+    holdsPress: () => claims.size > 0 || tapWait.isWaiting(),
+  })
+  const { armAt, clear } = area
   // On iOS a tap's click goes nowhere once the canvas that heard its press is clear.
   const tapWait = createTapWait(() => {
-    if (claims.size === 0) setSolid(false)
+    if (claims.size === 0) clear()
   })
-  const staysSolid = (sample: { readonly pointerType: string }) => canHover(sample) || tapWait.isWaiting()
 
   const deliverSample = (
     surface: RegisteredSurface,
@@ -140,7 +133,7 @@ export function installPointerGate(
       hovered = null
     }
     lastHover = null
-    setSolid(false)
+    clear()
   }
 
   const cancelRelayedPress = (surface: RegisteredSurface, sample: ForwardPointerSample) => {
@@ -201,7 +194,7 @@ export function installPointerGate(
       if (hovered === surface) {
         hovered = null
         lastHover = null
-        setSolid(false)
+        clear()
       }
       if (el && !held && hovered?.element() !== el) clearPointerState(el)
     },
@@ -211,7 +204,7 @@ export function installPointerGate(
       if (!place || place.sample.buttons !== 0 || !canHover(place.sample) || !el) return
       const hitResult = raycastSurfaces(host, place.x, place.y)
       if (hitResult?.surface !== surface || !canvasIsTopmostAt(canvas, surface, place.x, place.y)) return
-      setSolid(true)
+      armAt(place.sample, place.x, place.y)
       hoverAt(hitResult, releasedSample(place.sample))
     },
     bridgePage(surface) {
@@ -237,8 +230,8 @@ export function installPointerGate(
 
   const applyHoverHit = (
     topmostHit: SurfaceHitResult | null,
-    sample: ForwardPointerSample,
-    force: boolean,
+    { x, y, sample }: Pick<PointerPlace, 'x' | 'y' | 'sample'>,
+    move: PointerEvent | null,
   ) => {
     // A held button with no claimed press on the canvas belongs to the page or another
     // listener: leave canvas pointer-events transparent and avoid poisoning `lastHover`.
@@ -250,27 +243,37 @@ export function installPointerGate(
       return
     }
     const isUnchanged = topmostHit ? hovered === topmostHit.surface && isSamePlace(lastHover, topmostHit) : !hovered
-    if (!force && isUnchanged) {
-      if (!topmostHit) clearOtherSeededHovers(null)
+    if (!move && isUnchanged) {
+      // The Surface under a still pointer can move, turn or bend.
+      if (topmostHit) armAt(sample, x, y)
+      else clearOtherSeededHovers(null)
       return
     }
     if (hovered && hovered !== topmostHit?.surface) clearHoveredSurface()
     clearOtherSeededHovers(topmostHit?.surface ?? null)
     if (topmostHit) {
-      setSolid(staysSolid(sample))
+      const isInsidePath = move !== null && area.isInsidePath(move.target)
       hoverAt(topmostHit, sample)
+      // After the hover, which measures the page, because a new path makes the browser update it first. A handler of
+      // the app can have ended the hover.
+      if (!isInsidePath && hovered === topmostHit.surface) armAt(sample, x, y)
     } else {
       lastHover = null
-      setSolid(false)
+      clear()
     }
   }
 
   // A control that stands under the mouse takes the user's events, and the canvas
-  // gets untrusted copies of them (selectUnderMouse.ts).
-  const isUsers = (e: Event) => e.isTrusted || (e.target === canvas && !isRelayed(e))
+  // gets untrusted copies of them (selectUnderMouse.ts). The hit area's copies repeat
+  // an event this gate has heard.
+  const isUsers = (e: Event) => {
+    if (e.isTrusted) return true
+    const isOnRenderer = e.target instanceof Element && rendererCanvasOf(e.target) === canvas
+    return isOnRenderer && !isRelayed(e) && !isHitAreaCopy(e)
+  }
 
   const moveClaim = (claim: Claim, e: PointerEvent, hitResult: SurfaceHitResult | null) => {
-    setSolid(true)
+    area.takeWhole()
     const { surface, place, couldTap } = claim
     couldTap?.(e)
     if (!stillPressed(claim) || !moveHeldPlace(host, surface, place, e.clientX, e.clientY)) return cancelClaim(claim)
@@ -293,7 +296,7 @@ export function installPointerGate(
     const hitResult = pointed && nativeRoutes.relays(pointed.surface) ? pointed : null
     if (claimed) return moveClaim(claimed, e, hitResult)
     const topmostHit = hitResult && canvasIsTopmostAt(canvas, hitResult.surface, e.clientX, e.clientY) ? hitResult : null
-    applyHoverHit(topmostHit, pointerSampleOf(e), true)
+    applyHoverHit(topmostHit, { x: e.clientX, y: e.clientY, sample: pointerSampleOf(e) }, e)
   }
 
   const syncHover = () => {
@@ -326,10 +329,10 @@ export function installPointerGate(
     })
     if (claims.size > 0) return
     const place = lastPointerPlace()
-    if (!place) return
+    if (!place) return tapWait.isWaiting() ? undefined : clear()
     const rect = canvas.getBoundingClientRect()
     if (place.x < rect.left || place.x > rect.right || place.y < rect.top || place.y > rect.bottom) {
-      applyHoverHit(null, place.sample, false)
+      applyHoverHit(null, place, null)
       return
     }
     const mayHover = place.sample.buttons === 0 && canHover(place.sample)
@@ -339,7 +342,7 @@ export function installPointerGate(
     }
     const hitResult = relayHit(place.x, place.y)
     const topmostHit = hitResult && canvasIsTopmostAt(canvas, hitResult.surface, place.x, place.y) ? hitResult : null
-    applyHoverHit(topmostHit, place.sample, false)
+    applyHoverHit(topmostHit, place, null)
   }
 
   const pressContent = (e: PointerEvent, claim: Claim, hit: RayHit): Element | null => {
@@ -382,7 +385,7 @@ export function installPointerGate(
       place: { u, v, triangle }, couldTap: followLateTap(e), pressed: null,
     }
     claims.set(e.pointerId, claim)
-    setSolid(true)
+    area.takeWhole()
     e.preventDefault()
     e.stopImmediatePropagation()
     hovered = hitResult.surface
@@ -407,7 +410,7 @@ export function installPointerGate(
     if (hitResult?.surface === surface && couldTap?.(e)) tapWait.start()
     if (hitResult?.surface === surface && !isHeldByAnother) {
       deliverSample(surface, place.u, place.v, 'move', releasedSample(pointerSampleOf(e)))
-      setSolid(staysSolid(e))
+      armAt(e, e.clientX, e.clientY)
       canvas.style.cursor = cursorForHit(hitResult)
     } else if (!isHeldByAnother) {
       hovered = surface
@@ -462,6 +465,7 @@ export function installPointerGate(
       stopPlace()
       stopPageTouches?.()
       touches.dispose()
+      area.dispose()
     },
   }
 }

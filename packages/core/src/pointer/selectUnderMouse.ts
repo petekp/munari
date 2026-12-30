@@ -29,7 +29,7 @@
 import type { startsPress } from './lostPress'
 import type { zIndexAbove } from './nativeRoute'
 import type { PointerMirror, PointerPlace, lastPointerPlace } from './pointerMirror'
-import type { resend } from './relay'
+import type { copyOf, resend } from './relay'
 import type { ClientPoint, isOpen, isStandingBy, stand } from './selectPicker'
 
 interface Hovered {
@@ -42,6 +42,7 @@ interface Tools {
   readonly stand: typeof stand
   readonly isStandingBy: typeof isStandingBy
   readonly isOpen: typeof isOpen
+  readonly copyOf: typeof copyOf
   readonly resend: typeof resend
   readonly zIndexAbove: typeof zIndexAbove
   readonly lastPointerPlace: typeof lastPointerPlace
@@ -74,18 +75,13 @@ const needsStand = (control: Hovered['control']) => control instanceof HTMLInput
   ? control.matches(':enabled:read-write') && (control.type !== 'search' || control.value !== '')
   : !control.multiple && control.size <= 1 && !control.matches(':disabled')
 
-function copyOf(event: MouseEvent): MouseEvent {
-  if (event instanceof WheelEvent) return new WheelEvent(event.type, event)
-  return event instanceof PointerEvent ? new PointerEvent(event.type, event) : new MouseEvent(event.type, event)
-}
-
 /** Whether the canvas is what the user sees at `place`, behind the host. */
 const isCanvasSeenAt = ({ canvas, host }: Pick<Stand, 'canvas' | 'host'>, { x, y }: ClientPoint) =>
   document.elementsFromPoint(x, y).find((element) => !host.contains(element)) === canvas
 
 /** The mouse left the control for something other than the canvas, and the canvas has not heard it leave. */
 function tellCanvasOfLeaving({ canvas, tools }: Stand, event: MouseEvent) {
-  tools.resend(canvas, copyOf(event))
+  tools.resend(canvas, tools.copyOf(event))
   const { clientX, clientY, relatedTarget } = event
   const init = { clientX, clientY, relatedTarget }
   for (let left: Element | null = canvas; left && !holds(left, relatedTarget); left = left.parentElement) {
@@ -144,7 +140,7 @@ function onMouse(event: MouseEvent) {
   event.stopImmediatePropagation()
   const opensPicker = event.type === 'mousedown' && isPickerPress(current, event)
   if (event.type === 'mousedown' && !opensPicker) event.preventDefault()
-  const copy = current.tools.startsPress(event) ? new PointerEvent('pointerdown', event) : copyOf(event)
+  const copy = current.tools.startsPress(event) ? new PointerEvent('pointerdown', event) : current.tools.copyOf(event)
   const continuesPress = current.mirror.active !== null && copy.type !== 'pointerdown'
   const isCanvasTarget = continuesPress || isCanvasSeenAt(current, { x: event.clientX, y: event.clientY })
   // The /gpu gate ends its hover at a move that lands on something else. three.js

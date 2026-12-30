@@ -5,6 +5,7 @@
 // `pointerRoute="auto"` handoffs.
 
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { canvasTakesPointer, hitAreaBounds } from '../primitives/hitAreaTestReading'
 import {
   ACTIVE_ATTR,
   clearPointerState,
@@ -15,7 +16,7 @@ import {
 import { getOrCreateGpuHost, hostInternals, type RegisteredSurface } from './host'
 import { installPointerGate } from './gpuPointerGate'
 import { surfaceDrawOrderFor } from './gpuSurfaceHit'
-import { boxAtStyleOffsets, makeTestSurface, nativeCapture, stubRenderer } from './gpuTestDoubles'
+import { boxAtStyleOffsets, makeTestSurface, nativeCapture, stubRenderer, stubView, trusted } from './gpuTestDoubles'
 import { mat4FromPositionEulerScale, mat4Invert, mat4Multiply, mat4PerspectiveZeroToOne } from './math'
 import {
   registerPointerLifecycleBridge,
@@ -181,7 +182,7 @@ describe('WebGPU pointer gate & reparent handoff', () => {
       document.dispatchEvent(down)
 
       gate.syncHover()
-      expect(canvas.style.pointerEvents).toBe('none')
+      expect(canvasTakesPointer(canvas)).toBe(false)
       expect(btn.hasAttribute(HOVER_ATTR)).toBe(false)
       expect(internal.surfaces.size).toBe(1)
     } finally {
@@ -314,6 +315,41 @@ describe('WebGPU pointer gate & reparent handoff', () => {
       gate.dispose()
       host.canvas = null
       host.renderer = null
+    }
+  })
+
+  it('takes the pointer only where the card is drawn while a mouse rests on it, and everywhere while the mouse holds it', () => {
+    const { host, canvas } = stubView('gpu-pointer-gate-outline')
+    const { viewport } = host
+    mat4Multiply(viewport.proj, viewport.view, viewport.viewProj)
+    mat4Invert(viewport.viewProj, viewport.invViewProj)
+    document.body.append(canvas)
+    vi.spyOn(document, 'elementFromPoint').mockReturnValue(canvas)
+    const root = document.createElement('div')
+    root.getBoundingClientRect = () => new DOMRect(0, 0, 100, 100)
+    document.body.append(root)
+    const world = new Float32Array(16)
+    const inverse = new Float32Array(16)
+    const place = (x: number) => mat4Invert(mat4FromPositionEulerScale(x, 0, 0, 0, 0, 0, 1, 1, 1, world), inverse)
+    place(0)
+    const unregister = host.registerSurface(makeTestSurface({ element: () => root, sourceHost: () => root, worldMat: () => world, invWorldMat: () => inverse }))
+    const gate = installPointerGate(host, canvas, 'surfaces')
+    const point = { bubbles: true, clientX: 400, clientY: 300, pointerId: 1, pointerType: 'mouse' }
+    try {
+      document.body.dispatchEvent(trusted(new PointerEvent('pointermove', point)))
+      expect(hitAreaBounds(canvas)).toEqual([350, 250, 450, 350])
+      place(30)
+      gate.syncHover()
+      expect(hitAreaBounds(canvas)).toEqual([380, 250, 480, 350])
+      document.body.dispatchEvent(trusted(new PointerEvent('pointerout', { ...point, relatedTarget: null })))
+      gate.syncHover()
+      expect(canvasTakesPointer(canvas)).toBe(false)
+      document.body.dispatchEvent(trusted(new PointerEvent('pointerdown', { ...point, buttons: 1 })))
+      expect(hitAreaBounds(canvas)).toBe('whole')
+    } finally {
+      unregister()
+      gate.dispose()
+      host.canvas = null
     }
   })
 

@@ -9,6 +9,8 @@ import * as THREE from 'three'
 import { HOVER_ATTR, PARKED_HOST_ATTRIBUTE, relay, trackPointerPlace } from '@munari/core'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { CanvasPointerGate } from './CanvasPointerGate'
+import { canvasTakesPointer, hitAreaBounds } from './hitAreaTestReading'
+import { registerOutline } from './surface/surfaceHitOutlines'
 import { holdSurfaceTouch } from './surface/surfaceTouchAction'
 import { CANVAS_KEPT_FOR_TAP_MS } from './tapWait'
 
@@ -29,6 +31,7 @@ afterEach(() => {
 function mountGate(options: { topmost?: () => Element | null } = {}) {
   const canvas = document.createElement('canvas')
   canvas.getBoundingClientRect = () => new DOMRect(0, 0, 200, 200)
+  Object.defineProperties(canvas, { offsetWidth: { value: 200 }, offsetHeight: { value: 200 } })
   document.body.append(canvas)
 
   createCanvasRoot(canvas)
@@ -102,12 +105,22 @@ describe('CanvasPointerGate', () => {
     const { canvas } = mountGate()
 
     document.dispatchEvent(new PointerEvent('pointermove', { bubbles: true, clientX: 100, clientY: 100, pointerId: 1 }))
-    expect(canvas.style.pointerEvents).toBe('auto')
+    expect(canvasTakesPointer(canvas)).toBe(true)
 
     canvas.style.cursor = 'pointer'
     document.dispatchEvent(new PointerEvent('pointermove', { bubbles: true, clientX: 5, clientY: 5, pointerId: 1 }))
-    expect(canvas.style.pointerEvents).toBe('none')
+    expect(canvasTakesPointer(canvas)).toBe(false)
     expect(canvas.style.cursor).toBe('')
+  })
+
+  it('takes the pointer only where the card is while a mouse rests on it, and everywhere while the mouse holds it', () => {
+    const { canvas, targetMesh } = mountGate()
+    registerOutline(targetMesh, { hears: () => true, riding: () => false, pointerEvents: () => 'geometry', radii: () => [0, 0, 0, 0], size: () => [100, 100] })
+    const point = { bubbles: true, clientX: 100, clientY: 100, pointerId: 1, pointerType: 'mouse' }
+    document.body.dispatchEvent(new PointerEvent('pointermove', point))
+    expect(hitAreaBounds(canvas)).toEqual([57, 57, 143, 143])
+    document.body.dispatchEvent(new PointerEvent('pointerdown', { ...point, buttons: 1 }))
+    expect(hitAreaBounds(canvas)).toBe('whole')
   })
 
   it.each(['mouse', 'pen'])('delivers the first %s move exactly once even when pointerover already armed the canvas', pointerType => {
@@ -136,7 +149,7 @@ describe('CanvasPointerGate', () => {
     const moves: string[] = []
     rear.addEventListener('pointermove', () => moves.push('rear'))
     front.addEventListener('pointermove', () => moves.push('front'))
-    document.elementFromPoint = () => [front, rear].find(canvas => canvas.style.pointerEvents === 'auto') ?? document.body
+    document.elementFromPoint = () => [front, rear].find(canvas => canvasTakesPointer(canvas) || canvas.style.pointerEvents === 'auto') ?? document.body
     const hover = (at: number) => new PointerEvent('pointermove', { bubbles: true, pointerType: 'mouse', clientX: at, clientY: at, button: -1 })
     document.body.dispatchEvent(hover(5))
     document.body.dispatchEvent(hover(100))
@@ -189,7 +202,7 @@ describe('CanvasPointerGate', () => {
       new PointerEvent('pointerdown', { bubbles: true, cancelable: true, clientX: 100, clientY: 100, buttons: 1, pointerId: 7 }),
     )
     expect(seen).toEqual(['pointerdown:100'])
-    expect(canvas.style.pointerEvents).toBe('auto')
+    expect(canvasTakesPointer(canvas)).toBe(true)
 
     // Drag moves off the mesh and releases outside the canvas; claim delivers both to R3F.
     pageTarget.dispatchEvent(
@@ -201,7 +214,7 @@ describe('CanvasPointerGate', () => {
     expect(seen).toEqual(['pointerdown:100', 'pointermove:300', 'pointerup:300'])
 
     await Promise.resolve()
-    expect(canvas.style.pointerEvents).toBe('none')
+    expect(canvasTakesPointer(canvas)).toBe(false)
 
     let pageClicks = 0
     pageTarget.addEventListener('click', () => pageClicks++)
@@ -277,10 +290,10 @@ describe('CanvasPointerGate', () => {
       touch('pointerdown')
       touch('pointerup')
       await Promise.resolve()
-      expect(canvas.style.pointerEvents).toBe('auto')
+      expect(canvasTakesPointer(canvas)).toBe(true)
 
       canvas.dispatchEvent(trusted(new PointerEvent('click', { bubbles: true, cancelable: true, clientX: 100, clientY: 100, detail: 1 })))
-      expect(canvas.style.pointerEvents).toBe('none')
+      expect(canvasTakesPointer(canvas)).toBe(false)
     })
 
     it('clears the canvas when no click comes', async () => {
@@ -292,7 +305,7 @@ describe('CanvasPointerGate', () => {
         touch('pointerup')
         await Promise.resolve()
         vi.advanceTimersByTime(CANVAS_KEPT_FOR_TAP_MS)
-        expect(canvas.style.pointerEvents).toBe('none')
+        expect(canvasTakesPointer(canvas)).toBe(false)
       } finally {
         vi.useRealTimers()
       }
@@ -303,7 +316,7 @@ describe('CanvasPointerGate', () => {
       touch('pointerdown')
       touch('pointerup')
       await Promise.resolve()
-      expect(canvas.style.pointerEvents).toBe('none')
+      expect(canvasTakesPointer(canvas)).toBe(false)
     })
 
     it('clears the canvas at once after a press a script sends', async () => {
@@ -316,7 +329,7 @@ describe('CanvasPointerGate', () => {
         document.body.dispatchEvent(new PointerEvent(type, { bubbles: true, cancelable: true, clientX: 100, clientY: 100, isPrimary: true, pointerId: 8, pointerType: 'touch' }))
       }
       await Promise.resolve()
-      expect(canvas.style.pointerEvents).toBe('none')
+      expect(canvasTakesPointer(canvas)).toBe(false)
     })
 
     it('clears the canvas at once when the finger slid', async () => {
@@ -326,7 +339,7 @@ describe('CanvasPointerGate', () => {
       touch('pointermove', 118)
       touch('pointerup')
       await Promise.resolve()
-      expect(canvas.style.pointerEvents).toBe('none')
+      expect(canvasTakesPointer(canvas)).toBe(false)
     })
   })
 
@@ -360,9 +373,9 @@ describe('CanvasPointerGate', () => {
   })
 
   it.each([
-    ['gives the page back once the context menu took the release of a press', false, 'none', ['pointerdown', 'pointercancel']],
-    ['keeps a right-button drag when the page prevents the context menu', true, 'auto', ['pointerdown', 'pointermove']],
-  ])('%s', (_, isPrevented, pointerEvents, expected) => {
+    ['gives the page back once the context menu took the release of a press', false, false, ['pointerdown', 'pointercancel']],
+    ['keeps a right-button drag when the page prevents the context menu', true, true, ['pointerdown', 'pointermove']],
+  ])('%s', (_, isPrevented, takesPointer, expected) => {
     const { canvas } = mountGate()
     const seen: string[] = []
     for (const type of ['pointerdown', 'pointermove', 'pointercancel']) canvas.addEventListener(type, () => seen.push(type))
@@ -377,7 +390,7 @@ describe('CanvasPointerGate', () => {
     send(document.body, point('pointerdown', 2, 100))
     send(canvas, new MouseEvent('contextmenu', { bubbles: true, cancelable: true, button: 2, buttons: 2 }))
     send(document.body, point('pointermove', isPrevented ? 2 : 0, 5))
-    expect(canvas.style.pointerEvents).toBe(pointerEvents)
+    expect(canvasTakesPointer(canvas)).toBe(takesPointer)
     expect(seen).toEqual(expected)
   })
 

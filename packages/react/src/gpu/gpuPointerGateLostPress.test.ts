@@ -3,6 +3,7 @@ import { ACTIVE_ATTR, HOVER_ATTR } from '@munari/core'
 import { act, createElement, Fragment, useLayoutEffect } from 'react'
 import { createRoot } from 'react-dom/client'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { canvasTakesPointer } from '../primitives/hitAreaTestReading'
 import { installPointerGate } from './gpuPointerGate'
 import { makeTestSurface, stubView, trusted } from './gpuTestDoubles'
 
@@ -51,7 +52,7 @@ describe('a /gpu press whose release never comes', () => {
       point('pointerdown', 1)
       expect(heard).toEqual(['pointerdown'])
       expect(button.hasAttribute(ACTIVE_ATTR)).toBe(true)
-      expect(canvas.style.pointerEvents).toBe('auto')
+      expect(canvasTakesPointer(canvas)).toBe(true)
 
       if (cause === 'the window losing focus') window.dispatchEvent(new Event('blur'))
       else {
@@ -61,7 +62,7 @@ describe('a /gpu press whose release never comes', () => {
       expect(heard).toEqual(['pointerdown', 'pointercancel'])
       expect(button.hasAttribute(ACTIVE_ATTR)).toBe(false)
       expect(button.hasAttribute(HOVER_ATTR)).toBe(false)
-      expect(canvas.style.pointerEvents).toBe('none')
+      expect(canvasTakesPointer(canvas)).toBe(false)
 
       point('pointerup', 0)
       expect(heard).toEqual(['pointerdown', 'pointercancel'])
@@ -89,10 +90,10 @@ describe('a /gpu press whose release never comes', () => {
   })
 
   it.each([
-    { name: 'ends a press whose release the context menu took', isPrevented: false, isReleased: false, expected: ['pointerdown', 'pointercancel'], pointerEvents: 'none' },
-    { name: 'keeps a right-button drag when the page prevents the context menu', isPrevented: true, isReleased: true, expected: ['pointerdown', 'pointermove', 'pointerup'], pointerEvents: 'auto' },
-    { name: 'gives the content its release when no context menu took it', isPrevented: false, isReleased: true, expected: ['pointerdown', 'pointermove', 'pointerup'], pointerEvents: 'auto' },
-  ])('$name', ({ name, isPrevented, isReleased, expected, pointerEvents }) => {
+    { name: 'ends a press whose release the context menu took', isPrevented: false, isReleased: false, expected: ['pointerdown', 'pointercancel'], takesPointer: false },
+    { name: 'keeps a right-button drag when the page prevents the context menu', isPrevented: true, isReleased: true, expected: ['pointerdown', 'pointermove', 'pointerup'], takesPointer: true },
+    { name: 'gives the content its release when no context menu took it', isPrevented: false, isReleased: true, expected: ['pointerdown', 'pointermove', 'pointerup'], takesPointer: true },
+  ])('$name', ({ name, isPrevented, isReleased, expected, takesPointer }) => {
     const { host, canvas, button, release } = sceneBeside(`gpu-pointer-gate-lost-press ${name}`, document.createElement('div'))
     const heard: string[] = []
     for (const type of ['pointerdown', 'pointermove', 'pointerup', 'pointercancel']) button.addEventListener(type, ({ target }) => { if (target === button && heard.at(-1) !== type) heard.push(type) })
@@ -104,7 +105,7 @@ describe('a /gpu press whose release never comes', () => {
       canvas.dispatchEvent(trusted(new PointerEvent('contextmenu', { bubbles: true, cancelable: true, button: 2, buttons: 2 })))
       if (isReleased) point('pointermove', 2, { button: -1 })
       else point('pointermove', 0, { button: -1, clientX: 900 })
-      expect(canvas.style.pointerEvents).toBe(pointerEvents)
+      expect(canvasTakesPointer(canvas)).toBe(takesPointer)
       if (isReleased) point('pointerup', 0, { button: 2 })
       expect(heard.slice(0, expected.length)).toEqual(expected)
     } finally {

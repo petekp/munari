@@ -2,6 +2,7 @@
 
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { CANVAS_KEPT_FOR_TAP_MS } from '../primitives/tapWait'
+import { canvasTakesPointer } from '../primitives/hitAreaTestReading'
 import { installPointerGate } from './gpuPointerGate'
 import { makeTestSurface, stubView, trusted } from './gpuTestDoubles'
 
@@ -89,11 +90,11 @@ describe('a tap on /gpu Surface content', () => {
   it('keeps the canvas touchable until its click when it landed during a scroll', () => {
     const { canvas, clicked, click, release } = tapAfter(scroll)
     try {
-      expect(canvas.style.pointerEvents).toBe('auto')
+      expect(canvasTakesPointer(canvas)).toBe(true)
       expect(clicked).not.toHaveBeenCalled()
       click()
       expect(clicked).toHaveBeenCalledOnce()
-      expect(canvas.style.pointerEvents).toBe('none')
+      expect(canvasTakesPointer(canvas)).toBe(false)
     } finally {
       release()
     }
@@ -104,7 +105,7 @@ describe('a tap on /gpu Surface content', () => {
     const { canvas, clicked, release } = tapAfter(scroll)
     try {
       vi.advanceTimersByTime(CANVAS_KEPT_FOR_TAP_MS)
-      expect(canvas.style.pointerEvents).toBe('none')
+      expect(canvasTakesPointer(canvas)).toBe(false)
       expect(clicked).not.toHaveBeenCalled()
     } finally {
       release()
@@ -115,7 +116,7 @@ describe('a tap on /gpu Surface content', () => {
   it('clears the canvas at once when nothing scrolled', () => {
     const { canvas, clicked, release } = tapAfter(() => {})
     try {
-      expect(canvas.style.pointerEvents).toBe('none')
+      expect(canvasTakesPointer(canvas)).toBe(false)
       expect(clicked).toHaveBeenCalledOnce()
     } finally {
       release()

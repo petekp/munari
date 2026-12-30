@@ -6,7 +6,9 @@
 // Ownership: this module reads poses, meshes and draw order. It writes nothing
 // on the page and holds no pointer state; `gpuPointerGate.ts` does.
 
-import { deepestElementAt, surfaceCursorAt, surfaceRadiusSd } from '@munari/core'
+import {
+  deepestElementAt, flatCardVertices, outlineFor, projectedOutline, surfaceCursorAt, surfaceRadiusSd, type CanvasBox, type HitOutline,
+} from '@munari/core'
 import { mat4Multiply, rayFromNdc, raycastIndexedMesh, uvOnTrianglePlane, type Mat4, type MeshHit, type Ray, type RayHit } from './math'
 import { hostInternals, type GpuHost, type RegisteredSurface, type ViewMapping } from './host'
 import type { GpuRenderer } from './gpuGeometry'
@@ -182,6 +184,37 @@ export function raycastSurfaces(host: GpuHost, clientX: number, clientY: number)
     if (isInCameraRange(camera.viewProj, ray, hit.distance)) painted = { surface, hit }
   }
   return painted
+}
+
+/**
+ * The outline of each Surface that hears and that `relays` accepts, where the frame on screen shows it. A hole in
+ * the content of a `pointerEvents="content"` Surface stays inside its outline.
+ */
+export function hitOutlines(host: GpuHost, box: CanvasBox, relays: (surface: RegisteredSurface) => boolean): HitOutline[] {
+  const internal = hostInternals.get(host)
+  const outlines: HitOutline[] = []
+  if (!internal) return outlines
+  const { viewProj } = hitCameraOf(host)
+  for (const id of submittedSurfaceDrawOrder(host.renderer) ?? internal.surfaces.keys()) {
+    const surface = internal.surfaces.get(id)
+    if (!surface?.hears() || surface.pointerEvents() === 'none' || !relays(surface)) continue
+    const mesh = hitMeshOf(host.renderer, surface)
+    if (!mesh || mesh.viewMapping === null) continue
+    const { positions, uvs, viewMapping, deformed, worldMat } = mesh
+    const isWholeCard = !deformed && !viewMapping
+    const clipFromMesh = mat4Multiply(viewProj, worldMat)
+    const size = surface.size()
+    const radii = surface.radii()
+    // The copy `previousMesh.ts` keeps of a bending mesh has no version.
+    const geometry = surface.geometry()
+    const version = isWholeCard || positions === geometry?.positions ? geometry?.positionsVersion : NaN
+    const key = [box.width, box.height, ...clipFromMesh, positions, uvs, version, isWholeCard, ...size, ...radii]
+    const outline = outlineFor(surface, key, () => isWholeCard
+      ? projectedOutline(flatCardVertices(positions, uvs, size, radii), clipFromMesh, box)
+      : projectedOutline(positions, clipFromMesh, box, uvs))
+    if (outline) outlines.push(outline)
+  }
+  return outlines
 }
 
 /**

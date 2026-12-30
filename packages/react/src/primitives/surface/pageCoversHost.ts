@@ -9,6 +9,8 @@
 // Ownership: this module reads the page's hit order for both bindings. Each
 // native route decides what to do with the answer.
 
+import { rendererCanvasOf } from '@munari/core'
+
 /**
  * Does page content under `canvas` cover `host` at client point (x, y)?
  * Content that `leaves` accepts does not count: its own route parks it.
@@ -19,6 +21,7 @@ export function pageCoversHost(
   const standing = canvas.style.pointerEvents
   canvas.style.pointerEvents = 'auto'
   const [first, second, ...below] = canvas.ownerDocument.elementsFromPoint(x, y)
+    .filter((element) => element === canvas || rendererCanvasOf(element) !== canvas)
   canvas.style.pointerEvents = standing
   if (first !== canvas || !second || host.contains(second) || leaves?.(second)) return false
   return below.some((element) => host.contains(element))

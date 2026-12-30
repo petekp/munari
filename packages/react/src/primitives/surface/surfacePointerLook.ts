@@ -158,13 +158,13 @@ export function createPointerLook(surfaces: () => readonly THREE.Object3D[], get
 
   const startHover = (pointed: Pointed, place: PointerPlace) => {
     if (heard && heard.canvas !== canvas) looks.get(heard.canvas)?.leave()
-    gateOf(canvas)?.setSolid(true)
+    gateOf(canvas)?.startAt(place.x, place.y)
     tell(pointed, place)
   }
 
   const endHover = (place: PointerPlace, isCanvasSeen: boolean) => {
     const gate = gateOf(canvas)
-    gate?.setSolid(false)
+    gate?.clear()
     const hearsWholeCanvas = isCanvasSeen && !gate
     tell(null, hearsWholeCanvas ? place : null)
     for (const other of looks.values()) if (other !== self) other.request()
@@ -190,13 +190,16 @@ export function createPointerLook(surfaces: () => readonly THREE.Object3D[], get
     const place = lastPointerPlace()
     const gate = gateOf(canvas)
     const isHeld = isPressHeld(place)
-    // A press that began on the page holds no canvas, and a solid one would take the page's next press.
+    // A press that began on the page holds no canvas, and an armed one would take the page's next press.
     const mayClear = gate !== undefined && !gate.holdsPress()
     if (isHeld && !mayClear) return
     const pointed = place && pointedAt(get(), surfaces(), place)
-    if (!pointed && mayClear) gate.setSolid(false)
+    if (!pointed && mayClear) gate.clear()
     // Without a place, the mouse left the page and Fiber heard so, or a finger lifted and its tap keeps the hover.
-    if (!isHeld && place) moveHover(place, pointed)
+    if (!isHeld && place) {
+      moveHover(place, pointed)
+      gate?.refit(place.x, place.y)
+    }
   }
 
   let isQueued = false
@@ -210,7 +213,7 @@ export function createPointerLook(surfaces: () => readonly THREE.Object3D[], get
       })
     },
     leave() {
-      gateOf(canvas)?.setSolid(false)
+      gateOf(canvas)?.clear()
       tell(null, null)
     },
     dispose() {

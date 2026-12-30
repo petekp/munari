@@ -32,6 +32,7 @@
 // bridge names its canvas, and on /gpu the pointer gate does. A press that opens a list
 // ends where it opens it (selectUnderMouse.ts).
 
+import { rendererCanvasOf } from './hitAreaCanvas'
 import { resend } from './relay'
 
 let newest: Event | null = null
@@ -94,7 +95,8 @@ export function onPressLost(lost: () => void, doc: Document = document, canvas?:
   view?.addEventListener('pointerdown', startsPress, { capture: true, signal })
   view?.addEventListener('pointermove', startsPress, { capture: true, signal })
   doc.addEventListener('pointermove', (event) => {
-    if (event.target === canvas && startsPress(event)) resend(canvas, new PointerEvent('pointerdown', event))
+    const isOnRenderer = event.target instanceof Element && rendererCanvasOf(event.target) === canvas
+    if (isOnRenderer && startsPress(event)) resend(canvas, new PointerEvent('pointerdown', event))
   }, { capture: true, signal })
   return () => listening.abort()
 }

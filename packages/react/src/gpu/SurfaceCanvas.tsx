@@ -14,7 +14,7 @@
 // owns its retained DOM source and GPU presenter.
 
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
-import { drawsBeforePaintWithinLimit, drawsWithinLimit, keepLoading, lazyModule } from '@munari/core'
+import { drawsBeforePaintWithinLimit, drawsWithinLimit, keepLoading, lazyModule, rendererCanvasOf } from '@munari/core'
 import { useIsoLayoutEffect } from './surfaceDom'
 import { DEFAULT_CANVAS_FOV } from '../primitives/surface/canvasViewport'
 import { useLatest } from '../primitives/useLatest'
@@ -399,9 +399,9 @@ export function SurfaceCanvas({
     const wrapper = wrapperRef.current
     if (!wrapper || !canvasEl || pointerMode !== 'surfaces') return
     const syncPointerPassthrough = () => {
-      const hasNativeContent = Array.from(wrapper.childNodes).some(child => (
-        child !== canvasEl && (child.nodeType === Node.ELEMENT_NODE || child.nodeType === Node.TEXT_NODE)
-      ))
+      const hasElement = Array.from(wrapper.children).some((child) => child !== canvasEl && rendererCanvasOf(child) !== canvasEl)
+      const hasText = Array.from(wrapper.childNodes).some((child) => child.nodeType === Node.TEXT_NODE)
+      const hasNativeContent = hasElement || hasText
       wrapper.toggleAttribute('data-munari-gpu-pass-through', !hasNativeContent)
     }
     syncPointerPassthrough()

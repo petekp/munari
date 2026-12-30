@@ -236,18 +236,39 @@ function surfaceBelow(object: THREE.Object3D): THREE.Object3D | null {
   return null
 }
 
+export type ControlScene = Pick<RootState, 'raycaster' | 'scene'> & { readonly internal: Pick<RootState['internal'], 'interaction'> }
+
 /**
- * The nearest hit on a control of any Surface along `raycaster`'s ray. R3F
+ * Every object with a handler that stands on a Surface, with that Surface. R3F
  * already lists every object with a handler, so a scene without controls
- * raycasts nothing here. A portal's objects are in the same list and answer to
+ * walks nothing here. A portal's objects are in the same list and answer to
  * the portal's own camera, so only those in the canvas's scene count.
  */
-export function nearestControl(canvas: Pick<RootState, 'raycaster' | 'internal' | 'scene'>, raycaster: THREE.Raycaster): ControlHit | null {
-  let nearest: ControlHit | null = null
+function* controlsIn(canvas: ControlScene): Generator<{ readonly object: THREE.Object3D; readonly surface: THREE.Object3D }> {
   for (const object of canvas.internal.interaction) {
     const surface = surfaces.has(object) ? null : surfaceBelow(object)
     const isInScene = surface !== null && sceneRoot(surface) === canvas.scene
-    if (!isInScene || !hearsPointer(object) || !isShown(object)) continue
+    if (isInScene && hearsPointer(object) && isShown(object)) yield { object, surface }
+  }
+}
+
+function collectMeshes(object: THREE.Object3D, layers: THREE.Layers, out: Set<THREE.Mesh>): void {
+  if (!object.visible) return
+  if (!surfaces.has(object) && object instanceof THREE.Mesh && layers.test(object.layers)) out.add(object)
+  for (const child of object.children) collectMeshes(child, layers, out)
+}
+
+/** The meshes that a pointer can press a control by. */
+export function controlMeshes(canvas: ControlScene): ReadonlySet<THREE.Mesh> {
+  const meshes = new Set<THREE.Mesh>()
+  for (const { object } of controlsIn(canvas)) collectMeshes(object, canvas.raycaster.layers, meshes)
+  return meshes
+}
+
+/** The nearest hit on a control of any Surface along `raycaster`'s ray. */
+export function nearestControl(canvas: ControlScene, raycaster: THREE.Raycaster): ControlHit | null {
+  let nearest: ControlHit | null = null
+  for (const { object, surface } of controlsIn(canvas)) {
     for (const hit of blockersUnder(object, raycaster, canvas.raycaster.layers, Infinity)) {
       if (!nearest || hit.distance < nearest.hit.distance) nearest = { surface, hit }
     }
