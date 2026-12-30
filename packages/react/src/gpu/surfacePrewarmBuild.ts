@@ -172,7 +172,7 @@ async function buildEdgeLight(renderer: GpuRenderer, material: GpuMaterial, { is
   })
 }
 
-const idle = () => new Promise<void>(whenIdle)
+const idle = (rests = false) => new Promise<void>((resolve) => { whenIdle(resolve, rests) })
 
 /** Waits until the material is ready. False once its card leaves, or once a download it needs has failed: that one is tried again without end. */
 async function becomesReady(material: GpuMaterial, isWanted: () => boolean): Promise<boolean> {
@@ -208,11 +208,12 @@ async function buildCard(host: GpuHost, renderer: GpuRenderer, queue: BuildQueue
 async function runQueue(host: GpuHost, renderer: GpuRenderer, queue: BuildQueue): Promise<void> {
   const { waiting, built } = queue
   const isCurrent = () => host.renderer === renderer
+  let hasWorked = false
+  await idle()
   do {
-    let hasWorked = true
     // A card that starts to wait during the loop is visited too, and one that leaves is not.
     for (const card of waiting) {
-      if (hasWorked) await idle()
+      if (hasWorked) await idle(canvasRests(host))
       while (isCurrent() && !canvasRests(host)) await idle()
       if (!isCurrent()) return
       const isWanted = () => isCurrent() && waiting.has(card)

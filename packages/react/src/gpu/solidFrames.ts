@@ -117,9 +117,10 @@ export function drawsTurned(item: GpuDrawItem, width: number, height: number): b
   return stray > UPRIGHT_TOLERANCE_PX
 }
 
-export function whenIdle(run: () => void): void {
+/** Safari has no idle callback, so there `run` waits only while the canvas draws. */
+export function whenIdle(run: () => void, canvasRests: boolean): void {
   if ('requestIdleCallback' in globalThis) requestIdleCallback(run, { timeout: IDLE_WAIT_MS })
-  else setTimeout(run, IDLE_WAIT_MS)
+  else setTimeout(run, canvasRests ? 0 : IDLE_WAIT_MS)
 }
 
 interface Targets {
@@ -239,7 +240,7 @@ export function createSolidFrames(device: GPUDevice, format: GPUTextureFormat, r
         isBuilding = false
         buildNext()
       })
-    })
+    }, canvasRests())
   }
   const enqueue = (keys: Iterable<BuildKey>) => {
     for (const key of keys) if (!builds.has(key)) queue.add(key)
