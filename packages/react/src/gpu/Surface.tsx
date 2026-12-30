@@ -14,6 +14,7 @@ import { observeElementSize } from '../primitives/surface/untransformedBox'
 import { finishBody } from '../primitives/surface/surfaceBody'
 import { useSurfaceDevicePixelRatio } from '../primitives/surface/surfaceDevicePixelRatio'
 import { usePageSlotDeviceGrid } from '../primitives/surface/surfacePageSlotDeviceGrid'
+import { SurfacePrewarm } from './SurfacePrewarm'
 import { useHeldByValue } from '../primitives/surface/useHeldByValue'
 import { useCopyCounterBalance } from '../primitives/surface/useCopyCounterBalance'
 import { materialRefusal, resolveGpuSurfaceStatus, useSurfaceStatusReporter, type SurfaceStatusObservation } from './surfaceStatus'
@@ -81,7 +82,7 @@ function SurfaceHTML<TUniforms = Record<string, never>>(props: SurfaceHTMLProps<
   return useSurfaceView({ ...props, canvasId, inScene, pointerRoute: 'relay' }, undefined, attach, nearby)
 }
 
-export const Surface = /* @__PURE__ */ Object.assign(BasicSurface, { Root: SurfaceRoot, HTML: SurfaceHTML, View: SurfaceView })
+export const Surface = /* @__PURE__ */ Object.assign(BasicSurface, { Root: SurfaceRoot, HTML: SurfaceHTML, View: SurfaceView, Prewarm: SurfacePrewarm })
 
 /** A Surface's whole render: its own content, or with `copy`, an element's kept copy. */
 export function useSurfaceView<TUniforms = Record<string, never>>({

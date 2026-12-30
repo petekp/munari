@@ -160,6 +160,7 @@ export function stubRenderer(options: StubRendererOptions = {}) {
       return compiled
     },
     prepareBackdropBlur: async () => {},
+    prepareSolidFrames: async () => {},
     onDispose(fn: () => void) {
       disposeHandlers.push(fn)
       return () => {

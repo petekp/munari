@@ -13,7 +13,7 @@
 // device scale 1, against 0.133 on three.js (m2, 2026-12-26).
 //
 // Versions build one at a time, each when the page is idle, once the canvas
-// has shown a card that can turn. While the canvas draws solid frames, a new
+// has shown a card that can turn or `Surface.Prewarm` has named one. While the canvas draws solid frames, a new
 // pipeline's version builds at once and its material is ready only with it, so
 // a card or shadow added beside a turned card does not take the canvas back to
 // one sample.
@@ -87,6 +87,8 @@ export interface FrameRequest {
 export interface SolidFrames {
   /** The passes of a solid frame, or null when this frame draws one sample per pixel. */
   passes(frame: FrameRequest): FramePasses | null
+  /** Settles once every version asked for so far is built or has failed, with the scene draw a canvas with a backdrop pass needs. */
+  prepare(hasBackdropPass: boolean): Promise<void>
   dispose(): void
 }
 
@@ -114,7 +116,7 @@ export function drawsTurned(item: GpuDrawItem, width: number, height: number): b
   return stray > UPRIGHT_TOLERANCE_PX
 }
 
-function whenIdle(run: () => void): void {
+export function whenIdle(run: () => void): void {
   if ('requestIdleCallback' in globalThis) requestIdleCallback(run, { timeout: IDLE_WAIT_MS })
   else setTimeout(run, IDLE_WAIT_MS)
 }
@@ -190,6 +192,7 @@ export function createSolidFrames(device: GPUDevice, format: GPUTextureFormat, r
   const queue = new Set<BuildKey>()
   // What the last frame lacked to be solid.
   const missing = new Set<BuildKey>()
+  const drained = new Set<() => void>()
   let isBuilding = false
   let isDisposed = false
   let drewSolid = false
@@ -212,7 +215,12 @@ export function createSolidFrames(device: GPUDevice, format: GPUTextureFormat, r
   }
 
   const buildNext = () => {
-    if (isBuilding || isDisposed || queue.size === 0) return
+    if (isBuilding) return
+    if (isDisposed || queue.size === 0) {
+      for (const settle of drained) settle()
+      drained.clear()
+      return
+    }
     isBuilding = true
     whenIdle(() => {
       const [first] = queue
@@ -328,10 +336,17 @@ export function createSolidFrames(device: GPUDevice, format: GPUTextureFormat, r
         } : null,
       }
     },
+    prepare(hasBackdropPass) {
+      return new Promise((settle) => {
+        drained.add(settle)
+        enqueue(hasBackdropPass ? ['scene'] : [])
+      })
+    },
     dispose() {
       isDisposed = true
       canvasPipelines.onBuilt = null
       queue.clear()
+      buildNext()
       release()
     },
   }

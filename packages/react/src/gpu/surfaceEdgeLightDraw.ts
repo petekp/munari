@@ -70,6 +70,8 @@ export interface SurfaceEdgeLightDraw {
   readonly reach: number
   /** Whether the light can draw with `card`: undefined while a pipeline builds, false when it cannot follow the card's vertices. */
   drawsWith(card: GpuMaterial): boolean | undefined
+  /** Asks for every pipeline that lights `card`, the plain plane's too, and says whether none is still building. */
+  prewarm(card: GpuMaterial): boolean
   /** This frame's draws, or null while the light is out. Steps the fade, so it runs once a frame. */
   draws(frame: EdgeLightFrame): EdgeLightDraws | null
   /** Whether the next frame's light differs with nothing else moving. */
@@ -186,6 +188,7 @@ function edgeLightPipelines(renderer: GpuRenderer, program: EdgeLightProgram, se
 
   return {
     face,
+    plainFaceFor,
     /** The face to draw this frame. A finish that changes kind swaps its vertex stage while the card shows, and the plain plane stands in until the new stage's pipeline builds. */
     faceNow(card: GpuMaterial): FacePipeline {
       const own = face(card)
@@ -296,6 +299,7 @@ export function createSurfaceEdgeLight(renderer: GpuRenderer, settled: () => voi
       if (pipeline === null) return false
       return pipeline === undefined || glow === undefined ? undefined : true
     },
+    prewarm: (card) => [pipelines.face(card).pipeline, pipelines.plainFaceFor(card), pipelines.glow()].every((pipeline) => pipeline !== undefined),
     draws(frame) {
       const { card, key, raw, edgeLight, body } = frame
       const { pipeline, plain } = pipelines.faceNow(card.material)

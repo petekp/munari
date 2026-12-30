@@ -47,7 +47,8 @@ const MASK_SIZE = 128
 
 export interface SilhouetteShadowHandle {
   readonly isReady: () => boolean
-  prewarm(cardMaterial?: GpuMaterial | null, cardGeo?: GpuGeometry | null): void
+  /** Asks for the mask the card draws with, and says whether it is built or cannot be. */
+  prewarm(cardMaterial?: GpuMaterial | null, cardGeo?: GpuGeometry | null): boolean
   updateDrawItem(params: {
     readonly cardMaterial: GpuMaterial
     readonly cardGeo: GpuGeometry
@@ -261,8 +262,8 @@ export function createSilhouetteShadow(renderer: GpuRenderer, invalidate: () => 
     isReady: () => failed || Boolean(blurPipe && compPipe),
     prewarm(cardMaterial, cardGeo) {
       const shaderMask = shaderShadowMask(cardMaterial)
-      if (shaderMask) shaderMask.pipeline(invalidate)
-      else if (cardGeo?.deformed) ensureFallbackMaskPipe()
+      if (shaderMask) return shaderMask.pipeline(invalidate) !== null || shaderMask.failed()
+      return !cardGeo?.deformed || ensureFallbackMaskPipe() !== null || failed
     },
     updateDrawItem(params) {
       if (disposed || failed || !blurPipe || !compPipe || !params.cardView) return null

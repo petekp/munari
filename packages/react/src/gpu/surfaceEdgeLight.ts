@@ -22,7 +22,7 @@ import type { SurfaceRuntime } from './surfaceRuntimeTypes'
 import type { SurfaceTick } from './surfaceTick'
 import type { GpuMaterial, GpuSurfaceTexture } from './webgpu'
 
-const loadDraw = lazyModule(() => import('./surfaceEdgeLightDraw'), 'the edge light code could not load, so Surfaces draw without their edgeLight.')
+export const loadEdgeLightDraw = lazyModule(() => import('./surfaceEdgeLightDraw'), 'the edge light code could not load, so Surfaces draw without their edgeLight.')
 
 /** Creates or disposes the light's draws to match the Surface's props and the canvas's lighting. `wake` runs when the code or a pipeline settles. */
 export function syncEdgeLight<T>(surface: SurfaceRuntime<T>, wake: () => void): void {
@@ -34,13 +34,13 @@ export function syncEdgeLight<T>(surface: SurfaceRuntime<T>, wake: () => void): 
     gpu.edgeLight = null
     return
   }
-  if (!gpu.edgeLight && host.lighting !== 'none') gpu.edgeLight = loadDraw(wake)?.createSurfaceEdgeLight(renderer, wake, () => hostInternals.get(host)?.drawBeforePaint()) ?? null
+  if (!gpu.edgeLight && host.lighting !== 'none') gpu.edgeLight = loadEdgeLightDraw(wake)?.createSurfaceEdgeLight(renderer, wake, () => hostInternals.get(host)?.drawBeforePaint()) ?? null
 }
 
 /** Whether nothing about the light is still loading or building for `material`. */
 export function edgeLightSettled<T>({ gpu, props, inputs: { host } }: SurfaceRuntime<T>, material: GpuMaterial): boolean {
   if (!props.edgeLight || host.lighting === 'none') return true
-  return gpu.edgeLight ? gpu.edgeLight.drawsWith(material) !== undefined : loadDraw.failed()
+  return gpu.edgeLight ? gpu.edgeLight.drawsWith(material) !== undefined : loadEdgeLightDraw.failed()
 }
 
 /** The light's draws beside `card` this frame, or null when the Surface has none or it is out. */

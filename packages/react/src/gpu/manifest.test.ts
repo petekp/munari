@@ -88,6 +88,7 @@ function makeFakeRenderer() {
       return entry
     },
     prepareBackdropBlur: vi.fn(() => Promise.resolve()),
+    prepareSolidFrames: async () => {},
     framesInFlight: () => 0,
     onFrameComplete: () => () => {},
     onDispose(fn) {

@@ -7,7 +7,8 @@
 // scene shadow, so its lift waits for none.
 //
 // Ownership: the kernel's `lazyModule.ts` owns each load; `Surface.tsx` asks for a
-// module through `useFinishModule` and `useSceneShadow`.
+// module through `useFinishModule` and `useSceneShadow`, and
+// `surfacePrewarmBuild.ts` before any Surface does.
 
 import { lazyModule, type LazyModuleState } from '@munari/core'
 import { useLazyModule } from '../lib/useLazyModule'
@@ -16,8 +17,8 @@ import type { SurfaceProps } from './surfaceDom'
 export type FinishModule = typeof import('./finishLookup')
 export type ShadowModule = typeof import('./surfaceShadow')
 
-const finishModule = lazyModule<FinishModule>(() => import('./finishLookup'), 'the finish code could not load, so Surfaces with a finish keep their page look.')
-const shadowModule = lazyModule<ShadowModule>(() => import('./surfaceShadow'), 'the shadow code could not load, so Surfaces cast no shadow in the scene.')
+export const finishModule = lazyModule<FinishModule>(() => import('./finishLookup'), 'the finish code could not load, so Surfaces with a finish keep their page look.')
+export const shadowModule = lazyModule<ShadowModule>(() => import('./surfaceShadow'), 'the shadow code could not load, so Surfaces cast no shadow in the scene.')
 
 export function useFinishModule(needed: boolean): LazyModuleState<FinishModule> {
   return useLazyModule(finishModule, needed)

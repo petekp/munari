@@ -159,6 +159,12 @@ function createShadowApartMaterial(renderer: GpuRenderer): ShadowApartMaterial {
   }
 }
 
+/** Builds the pipelines a card that fades its CSS shadow draws with, for a Surface that has not mounted. */
+export function prewarmShadowApart(renderer: GpuRenderer): Promise<void> {
+  const { material } = createShadowApartMaterial(renderer)
+  return material.ready.finally(material.dispose)
+}
+
 const px = (value: number) => `${value}px`
 
 function boxShadowCss(layers: readonly SurfaceShadowLayer[]): string {

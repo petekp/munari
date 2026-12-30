@@ -403,6 +403,7 @@ export function RefractionApp() {
         </div>
       </div>
 
+      <Surface.Prewarm canvasId={CANVAS_ID} surfaces={[{ materialFactory: driver.factory }]} />
       <SurfaceCanvas
         softwareRendering="allow"
         id={CANVAS_ID}

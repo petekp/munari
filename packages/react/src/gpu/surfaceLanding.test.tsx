@@ -295,6 +295,7 @@ it('withholds the edge light of a card with it once its reveal section retires',
       surface.gpu.edgeLight ??= {
         reach: 0,
         drawsWith: () => true,
+        prewarm: () => true,
         draws: ({ card }) => ({ glow: { ...card, onPassComplete: undefined }, face: { ...card, onPassComplete: undefined } }),
         fading: () => false,
         holdsLanding: () => false,

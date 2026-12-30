@@ -314,6 +314,11 @@ export async function createGpuRenderer(
       return cached
     },
     prepareBackdropBlur,
+    async prepareSolidFrames(hasBackdropPass) {
+      await solidFramesCode.settled()
+      loadSolidFrames()
+      await solidFrames?.prepare(hasBackdropPass)
+    },
     framesInFlight: () => framesInFlight,
     onFrameComplete(fn) {
       frameCompleteListeners.add(fn)

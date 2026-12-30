@@ -62,7 +62,8 @@ export interface ShadowProjection {
 export interface GpuSurfaceShadowHandle {
   readonly ready: Promise<void>
   readonly isReady: () => boolean
-  prewarmDeformed(cardMaterial: GpuMaterial | null, cardGeo: GpuGeometry | null): void
+  /** Asks for what the card's silhouette needs, if it casts one, and says whether its mask is built or cannot be. */
+  prewarmDeformed(cardMaterial: GpuMaterial | null, cardGeo: GpuGeometry | null): boolean
   updateDrawItem(params: {
     readonly size: readonly [number, number]
     readonly viewportSize: readonly [number, number]
@@ -396,7 +397,8 @@ export function createGpuSurfaceShadow(
     prewarmDeformed(cardMaterial, cardGeo) {
       prewarmMat = cardMaterial
       prewarmGeo = cardGeo
-      ensureSilhouetteHandle(cardMaterial, cardGeo)
+      const handle = ensureSilhouetteHandle(cardMaterial, cardGeo)
+      return handle ? handle.prewarm(cardMaterial, cardGeo) : !castsSilhouette(cardMaterial, cardGeo) || loadSilhouette.failed()
     },
     isReady() {
       if (!readyState) return false
