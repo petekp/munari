@@ -3,7 +3,8 @@
 //
 // The law: a control looks pressed from the pointer's down until a release
 // there would no longer act. The look goes when the pointer leaves the
-// control, comes back with it, and ends with the press.//
+// control, comes back with it, and ends with the press.
+//
 // The browser's own `:active` cannot carry it. Chrome gives a finger's target
 // `:active` only with the click, after the finger has lifted, and a mouse's
 // target keeps it after the mouse has slid off (Chrome 159, 2026-12-29). The
@@ -24,6 +25,7 @@ const ABANDONED_BY_ESCAPE = [LAMP, TITLEBAR, TILE].join()
 const CONTROLS = [ABANDONED_BY_ESCAPE, '.gen-field', '.gen-check', '.tuning-opener'].join()
 
 const LOOKS = ['ink', 'pushed', 'colour']
+
 interface ControlPress {
   control: HTMLElement
   followed: FollowedPress
