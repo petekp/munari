@@ -88,9 +88,16 @@ Every Surface shader discards a fragment only below `ALPHA_DISCARD_FLOOR`, half 
 
 ## #143 — A refreshed copy is updated in place
 
-Munari keeps an inert copy of captured content in the page, and refreshes it on hover, press, focus and every content change. A refresh writes the differences onto the copy already there (`installCopy.ts`), and matches children by tag so a control stays when content is added around it. Replacing the copy would add clickable elements during a tap, and iOS WebKit then sends no click ([platform.md #56](../platform/webkit.md#item-56)). An `inert` copy loses the click too, and a `visibility: hidden` one captures blank.
+Munari keeps an inert copy of captured content in the page, and refreshes it on hover, press, focus and every content change. A refresh writes the differences onto the copy already there, so a control stays when content is added around it. Replacing the copy would add clickable elements during a tap, and iOS WebKit then sends no click ([platform.md #56](../platform/webkit.md#item-56)). An `inert` copy loses the click too, and a `visibility: hidden` one captures blank.
 
-This covers a Surface's capture and its `/gpu` lifting copy, `useElementCapture`, `ElementSurface`, and `VisualCopy.installIn(parent)`. `attached()` is for a copy something else inserts once, such as a `useCaptureTransition` snapshot. A canvas, whose bitmap a DOM comparison cannot see, and an element from the caller's `replace` are always replaced. So is the page's hidden placeholder, when it is rebuilt while the scene holds the content.
+This covers a Surface's capture and its `/gpu` lifting copy, `useElementCapture`, `ElementSurface`, and `VisualCopy.installIn(parent)`. `attached()` is for a copy something else inserts once, such as a `useCaptureTransition` snapshot. A canvas, whose bitmap a DOM comparison cannot see, and an element from the caller's `replace` are always replaced.
+
+There are two ways to find the differences:
+
+- A three.js Surface knows which node of its copy shows which node of its content, and writes only what each DOM change names (`surface/pageCopy.ts`). Hover, focus, field values, stylesheet rules and SVG attributes set through `baseVal` can change without a DOM change, so each update reads those again. It takes canvas bitmaps again when anything changed or the content scrolled. `useSurfaceRefresh()` reads every node again. Its two copies both work this way: the one in the capture while the page holds the content, and the page's hidden placeholder while the scene holds it. The placeholder is copied whole again only after it missed a change, while content was refused or the code for `id` rules was loading.
+- Every other copy is made afresh and compared with the installed one, matching children by tag (`installCopy.ts`).
+
+The first way exists because a whole copy costs too much on a large card. On a 1,000-element card in a three.js scene, the mouse going from row to row cost 27.3 ms of main-thread time a row with whole copies, and 15.1 ms this way. `/gpu` cost 7.7 to 9.1 ms the same day. It holds the page slot at a measured size, and keeps no copy while the scene has the content (M5, headless Chrome 159, HTML-in-canvas, 2026-12-30).
 
 An updated copy must paint like a fresh one:
 
@@ -98,7 +105,7 @@ An updated copy must paint like a fresh one:
 - `matchMotion` sets a kept animation's play state as well as its time (#66).
 - Inline styles go through `element.style`, because a content security policy without `'unsafe-inline'` ignores a `style` attribute that a script sets.
 
-A control that newly appears during a tap still costs that tap its click, as it does without Munari. `installCopy.test.ts` checks the updates. Nothing automated checks iOS.
+A control that newly appears during a tap still costs that tap its click, as it does without Munari. `installCopy.test.ts` and `pageCopy.test.ts` check the updates. Nothing automated checks iOS.
 
 <a id="144"></a>
 

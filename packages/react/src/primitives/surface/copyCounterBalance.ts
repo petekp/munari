@@ -23,7 +23,7 @@
 // renumbered, at rest on the root binding and through each lift's warm-up on
 // /gpu, on both engines: 215 to 752 px at DPR 1 and 2 (gate:handoff-fidelity
 // fixture/list, M2, Chrome 159, 2026-12-12). A hidden copy that only holds
-// the page's layout is contained instead (surfacePageSnapshot.ts), since no
+// the page's layout is contained instead (pageCopy.ts), since no
 // one sees its numbers.
 //
 // The limits: in a reversed list the start is the number of list items, which
@@ -111,7 +111,7 @@ export function followCopyCounters(dock: HTMLElement, captureRoot: HTMLElement, 
   place()
   // The dock too: a host docked after the copy was installed needs its balance.
   const observer = new MutationObserver(sync)
-  // The copy is updated in place (installCopy.ts), so any change inside it can change its steps.
+  // The copy is updated in place (pageCopy.ts, installCopy.ts), so any change inside it can change its steps.
   observer.observe(captureRoot, { childList: true, subtree: true, attributes: true, characterData: true })
   observer.observe(dock, { childList: true })
   return () => { observer.disconnect(); balance.remove() }

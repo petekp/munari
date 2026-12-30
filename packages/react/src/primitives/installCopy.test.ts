@@ -3,7 +3,6 @@ import { afterEach, expect, test } from 'vitest'
 import { createVisualCopy } from './visualCopy'
 import { buildElementCopy } from './elementCopy'
 import { installCopy } from './installCopy'
-import { installHeldCopy, snapshotPageContent } from './surface/surfacePageSnapshot'
 
 type Install = (live: HTMLElement, parent: HTMLElement) => Promise<HTMLElement>
 type Replace = (original: Element) => Element | null | undefined
@@ -14,17 +13,7 @@ function installVisual(live: HTMLElement, parent: HTMLElement, replace?: Replace
   return copy.installIn(parent)
 }
 
-function shownIn(parent: HTMLElement): HTMLElement {
-  const shown = parent.firstElementChild
-  if (!(shown instanceof HTMLElement)) throw new Error('the parent shows no copy')
-  return shown
-}
-
 const visualCopy: [string, Install] = ['a visual copy', async (live, parent) => installVisual(live, parent)]
-const surfaceCopy: [string, Install] = ['a Surface\'s copy', async (live, parent) => {
-  installHeldCopy(live, parent, snapshotPageContent(live, null))
-  return shownIn(parent)
-}]
 const elementCopy: [string, Install] = ['an element\'s copy', async (live, parent) => {
   const copy = await buildElementCopy(live)
   return installCopy(parent, copy.root, copy).node
@@ -60,7 +49,7 @@ function linesOf(node: Node): string[] {
 
 afterEach(() => { document.body.replaceChildren() })
 
-test.each([visualCopy, surfaceCopy, elementCopy])('hovering and pressing a control adds no element to %s', async (_, install) => {
+test.each([visualCopy, elementCopy])('hovering and pressing a control adds no element to %s', async (_, install) => {
   const { live, parent } = fixture('<p>Total</p><button>Send</button><a href="#more">More</a>')
   const shown = await install(live, parent)
   const before = [shown, ...shown.querySelectorAll('*')]
@@ -73,7 +62,7 @@ test.each([visualCopy, surfaceCopy, elementCopy])('hovering and pressing a contr
   }
 })
 
-test.each([visualCopy, surfaceCopy])('%s updated to new content equals a fresh copy of it', async (_, install) => {
+test('a visual copy updated to new content equals a fresh copy of it', () => {
   const contents = [
     '<p class="a" title="x">One</p><input value="1"><select><option>a</option><option selected>b</option></select>',
     '<p>Two</p><!--note--><input type="checkbox" checked><select><option selected>a</option><option>b</option></select>',
@@ -86,8 +75,8 @@ test.each([visualCopy, surfaceCopy])('%s updated to new content equals a fresh c
     live.innerHTML = content
     const field = live.querySelector('textarea, input')
     if (field instanceof HTMLInputElement || field instanceof HTMLTextAreaElement) field.value = 'typed'
-    const updated = await install(live, parent)
-    const fresh = await install(live, fixture('').parent)
+    const updated = installVisual(live, parent)
+    const fresh = installVisual(live, fixture('').parent)
     expect(linesOf(updated)).toEqual(linesOf(fresh))
   }
 })

@@ -2,7 +2,8 @@
 import { afterEach, expect, test } from 'vitest'
 import { createVisualCopy } from './visualCopy'
 import { buildElementCopy } from './elementCopy'
-import { placeholderCopy, unsupportedSnapshot } from './surface/surfacePageSnapshot'
+import { installPageCopy } from './surface/pageCopy'
+import { unsupportedSnapshot } from './surface/surfacePageSnapshot'
 
 function liveField(inputAttributes = '') {
   const form = document.createElement('form')
@@ -34,7 +35,7 @@ function copyNode(root: HTMLElement, replace?: (original: Element) => Element | 
   return copy.node
 }
 
-const placeholderPath: [string, (root: HTMLElement) => Promise<HTMLElement>] = ['a Three.js page copy', async root => placeholderCopy(root).node]
+const placeholderPath: [string, (root: HTMLElement) => Promise<HTMLElement>] = ['a Three.js page copy', async root => installPageCopy(root, 'placeholder', document.createElement('div')).node]
 const visualPath: [string, (root: HTMLElement) => Promise<HTMLElement>] = ['a visual copy', async root => copyNode(root)]
 const elementPath: [string, (root: HTMLElement) => Promise<HTMLElement>] = ['an element copy', async root => (await buildElementCopy(root)).root]
 

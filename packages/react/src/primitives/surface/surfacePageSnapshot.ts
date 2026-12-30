@@ -1,9 +1,9 @@
-// Page snapshot — the copy a Surface keeps on the page, and the test for when
-// the live node must stand in for it.
+// Page snapshot — which of a Surface's live node and its copy is in the
+// capture root, and the test for when the live node must be.
 //
-// The law: while a Surface stays on the page, its capture root holds a
-// structural clone carrying form values, checked/indeterminate state, scroll
-// offsets, canvas bitmaps, and hover/active/focus-visible attribute twins.
+// The law: while a Surface stays on the page, its capture root holds a copy
+// carrying form values, checked/indeterminate state, scroll offsets, canvas
+// bitmaps, and hover/active/focus-visible attribute twins (pageCopy.ts).
 // Only active browser focus or a non-collapsed text selection inside the
 // subtree requires borrowing the live node ahead of the crossing (decisions.md
 // #63).
@@ -13,32 +13,19 @@
 // touches, so a docked window flashed at its desk position. Preparation now
 // borrows the live node only when focus or a selection needs it.
 //
-// Ownership: this module builds copies and answers eligibility. Surface.tsx
-// decides when to borrow the live node.
+// Ownership: this module swaps the two and answers eligibility. pageCopy.ts
+// makes the copy and updates it. Surface.tsx decides when to borrow the live
+// node.
 
-import { matchMotion, seedActiveFromPage, seedHoverFromPage } from '@munari/core'
-import { applyCopyScrolls, copyElementState, snapshotSubtreeKind } from '../domSnapshot'
-import { installCopy } from '../installCopy'
+import { seedActiveFromPage, seedHoverFromPage } from '@munari/core'
+import { snapshotSubtreeKind } from '../domSnapshot'
+import { moveRetained } from '../retainedMove'
+import { installPageCopy, type PageCopy } from './pageCopy'
 import type { SurfaceRefusalCode } from './surfaceStatus'
-import { moveRetained, type ScrollOffsets } from '../retainedMove'
-
-export interface PageSnapshot {
-  readonly node: HTMLElement
-  readonly key: string
-  /** `key` without the scroll offsets, which the hidden placeholder does not carry. */
-  readonly keyWithoutScroll: string
-  readonly scrolls: ScrollOffsets
-}
-
-export interface PlaceholderCopy {
-  readonly node: HTMLElement
-  /** The snapshot's `keyWithoutScroll`. */
-  readonly key: string
-}
 
 /** The content check both bindings share (`snapshotSubtreeKind`); this binding draws no video. */
-export function unsupportedSnapshot(root: HTMLElement): SurfaceRefusalCode | null {
-  const kind = snapshotSubtreeKind(root)
+export function unsupportedSnapshot(root: HTMLElement, cloned?: ReadonlySet<Element>): SurfaceRefusalCode | null {
+  const kind = snapshotSubtreeKind(root, cloned)
   if (kind === 'plain') return null
   if (kind === 'video') return 'video-unsupported'
   if (kind === 'opaque') return 'unsupported-content'
@@ -46,107 +33,32 @@ export function unsupportedSnapshot(root: HTMLElement): SurfaceRefusalCode | nul
 }
 
 /**
- * A copy of the live content, and a key naming everything in that copy.
- *
- * Measured 2026-09-11 over one card drag on a nine-card board: 40 of 41 rebuilt
- * copies were byte-for-byte the copy already in place; comparing the key first
- * drops redundant captures from 65 to 40 (~140 ms to ~115 ms). Call
- * `matchMotion` after inserting the copy so CSS animations keep the live pose
- * (decisions.md #66).
+ * Puts a copy of the live content in the capture root while the page holds the
+ * live node. Content no copy can hold leaves it empty, and returns null.
  */
-export function snapshotPageContent(
-  root: HTMLElement,
-  unsupported: SurfaceRefusalCode | null = unsupportedSnapshot(root),
-): PageSnapshot {
-  if (unsupported) return { node: document.createElement('div'), key: '', keyWithoutScroll: '', scrolls: [] }
-  // SAFETY: cloning an HTMLElement preserves its element type.
-  const copy = root.cloneNode(true) as HTMLElement
-  copy.dataset.munariSnapshot = ''
-  const originals = [root, ...root.querySelectorAll('*')]
-  const copies = [copy, ...copy.querySelectorAll('*')]
-  const state: string[] = []
-  const offsets: string[] = []
-  const scrolls: ScrollOffsets = []
-  originals.forEach((original, index) => {
-    const target = copies[index]
-    if (!target) return
-    copyElementState(original, target, scrolls)
-    if (original instanceof HTMLInputElement) {
-      state.push(`${index}v${original.value}|${original.checked}|${original.indeterminate}`)
-    } else if (original instanceof HTMLTextAreaElement) {
-      state.push(`${index}v${original.value}`)
-    } else if (original instanceof HTMLSelectElement) {
-      const selection = original.multiple ? Array.from(original.options, option => (option.selected ? 1 : 0)).join('') : original.selectedIndex
-      state.push(`${index}s${selection}`)
-    }
-    if (original.scrollTop || original.scrollLeft) {
-      offsets.push(`${index}o${original.scrollTop},${original.scrollLeft}`)
-    }
-  })
-  const keyWithoutScroll = `${copy.outerHTML}\u0000${state.join('\u0000')}`
-  return { node: copy, key: `${keyWithoutScroll}\u0000${offsets.join('\u0000')}`, keyWithoutScroll, scrolls }
-}
-
-/** Installs a snapshot as the copy the capture root holds while the page holds the live node. */
-export function installHeldCopy(liveRoot: HTMLElement, captureRoot: HTMLElement, held: PageSnapshot): void {
-  const installed = installCopy(captureRoot, held.node, held)
-  applyCopyScrolls(installed.scrolls)
-  matchMotion(liveRoot, installed.node)
-}
-
-/**
- * The hidden copy that holds the page slot's layout while the live node is in
- * the capture root. It is rebuilt on every change to the live content,
- * whichever side holds it: rebuilt only while the page held, a form that grew
- * in the scene landed taller than its slot and moved the line below it
- * (2026-12-05, handoff-fidelity fixture/root resize, 3,160 px at DPR 1).
- * It carries no scroll offsets, so a scroll does not rebuild it, and a
- * rebuild that matches the installed copy is dropped before it reaches the
- * page. Before both, Cutaway's spec sheet cloned and swapped it three times
- * per scroll event: for the scroll, for the demo's own depth writes, and for
- * its useSurfaceRefresh() (2026-12-16 production profile, about 36-42% of
- * scroll main-thread time with the layout read each swap causes).
- */
-export function placeholderCopy(liveRoot: HTMLElement, unsupported?: SurfaceRefusalCode | null): PlaceholderCopy {
-  const { node: copy, keyWithoutScroll } = snapshotPageContent(liveRoot, unsupported)
-  copy.inert = true
-  copy.setAttribute('aria-hidden', 'true')
-  copy.style.visibility = 'hidden'
-  // The live node in the capture root counts for the page; this copy must
-  // not count again (copyCounterBalance.ts).
-  copy.style.contain = 'style'
-  return { node: copy, key: keyWithoutScroll }
-}
-
-/**
- * A kept placeholder's animations were matched when it was installed; a
- * forced rebuild matches them again, for motion the key cannot see, such as
- * a seek on the live node.
- */
-export function rebuildPlaceholder(
+export function holdPageCopy(
   liveRoot: HTMLElement,
-  installed: PlaceholderCopy,
-  unsupported: SurfaceRefusalCode | null,
-  force: boolean,
-): PlaceholderCopy {
-  const copy = placeholderCopy(liveRoot, unsupported)
-  if (copy.key === installed.key) {
-    if (force) matchMotion(liveRoot, installed.node)
-    return installed
-  }
-  installed.node.replaceWith(copy.node)
-  matchMotion(liveRoot, copy.node)
-  return copy
+  captureRoot: HTMLElement,
+  unsupported: SurfaceRefusalCode | null = unsupportedSnapshot(liveRoot),
+): PageCopy | null {
+  if (!unsupported) return installPageCopy(liveRoot, 'capture', captureRoot)
+  captureRoot.replaceChildren(document.createElement('div'))
+  return null
 }
 
+/**
+ * Moves the live node into the capture root and leaves a hidden copy of it in
+ * the page slot, to hold the slot's layout. The copy follows every change to
+ * the content (usePageCopySync.ts): kept as it was at the lift, a form that
+ * grew in the scene landed taller than its slot and moved the line below it
+ * (2026-12-05, handoff-fidelity fixture/root resize, 3,160 px at DPR 1).
+ */
 export function prepareLiveCapture(
   liveRoot: HTMLElement,
   holder: HTMLElement,
   captureRoot: HTMLElement,
-): PlaceholderCopy {
-  const copy = placeholderCopy(liveRoot)
-  holder.append(copy.node)
-  matchMotion(liveRoot, copy.node)
+): PageCopy | null {
+  const copy = unsupportedSnapshot(liveRoot) ? null : installPageCopy(liveRoot, 'placeholder', holder)
   for (const node of [...captureRoot.children]) if (node !== liveRoot) node.remove()
   seedHoverFromPage(liveRoot)
   seedActiveFromPage(liveRoot)

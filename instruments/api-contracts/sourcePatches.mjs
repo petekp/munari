@@ -2,10 +2,11 @@
 // sourcePatches.test.ts checks each one against its file.
 
 // Times each call of a copy function, under the name its callers use.
-const measured = (name, kind) => `export function ${name}(...args: Parameters<typeof ${name}Measured>) {
+// `content` is the expression for the element it reads.
+const measured = (name, kind, content = 'args[0]') => `export function ${name}(...args: Parameters<typeof ${name}Measured>) {
   const started = performance.now()
   try { return ${name}Measured(...args) } finally {
-    (window.__captureCost ??= []).push({ kind: '${kind}', blocks: [performance.now() - started], nodes: args[0].querySelectorAll('*').length + 1 })
+    (window.__captureCost ??= []).push({ kind: '${kind}', blocks: [performance.now() - started], nodes: ${content}.querySelectorAll('*').length + 1 })
   }
 }
 function ${name}Measured(`
@@ -47,8 +48,11 @@ export const sourcePatches = [
   },
   {
     probe: 'capture-cost',
-    file: 'packages/react/src/primitives/surface/surfacePageSnapshot.ts',
-    edits: [{ marker: 'export function snapshotPageContent(', replacement: measured('snapshotPageContent', 'snapshot') }],
+    file: 'packages/react/src/primitives/surface/pageCopy.ts',
+    edits: [
+      { marker: 'export function installPageCopy(', replacement: measured('installPageCopy', 'snapshot') },
+      { marker: 'export function updatePageCopy(', replacement: measured('updatePageCopy', 'snapshot', 'args[0].live') },
+    ],
   },
   {
     probe: 'capture-cost',

@@ -167,13 +167,23 @@ export function releaseMotion(held: readonly Animation[]): void {
  * gate:capture-engines, pairing by slot put an opacity transition's 284 ms
  * on the copy's keyframe animation, which the original held at 683 ms. Call
  * it AFTER inserting the copy: a disconnected element has no animations to
- * place.
+ * place. Only elements with an animation in either tree are paired: asking
+ * each element of a large card for its own animations costs more than asking
+ * the tree once.
  */
 export function matchMotion(from: HTMLElement, to: HTMLElement): void {
   if (!('getAnimations' in from)) return
+  const animated = new Set([...animatedIn(from), ...animatedIn(to)])
+  if (animated.size === 0) return
   const originals: Element[] = [from, ...from.querySelectorAll('*')]
   const copies: Element[] = [to, ...to.querySelectorAll('*')]
-  matchMotionPairs(originals.map((original, index) => [original, copies[index]]))
+  const pairs = originals.map((original, index) => [original, copies[index]] as const)
+  matchMotionPairs(pairs.filter(([original, copy]) => animated.has(original) || (copy !== undefined && animated.has(copy))))
+}
+
+/** The elements in `root`, itself included, with an animation. */
+function animatedIn(root: HTMLElement): Element[] {
+  return root.getAnimations({ subtree: true }).flatMap(({ effect }) => effect && 'target' in effect && effect.target instanceof Element ? [effect.target] : [])
 }
 
 /**

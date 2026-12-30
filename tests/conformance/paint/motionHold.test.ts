@@ -20,11 +20,13 @@ describe('matchMotion scroll-driven timeline safety', () => {
       value: () => [
         {
           animationName: 'parallax',
+          effect: { target: from },
           playState: 'running',
           currentTime: scrollProgress,
         },
         {
           animationName: 'pulse',
+          effect: { target: from },
           playState: 'paused',
           currentTime: 420,
         },
@@ -78,11 +80,17 @@ interface FakeAnimationInit {
   readonly timeline?: { currentTime: number }
 }
 
+interface FakeEffect {
+  target: Element | null
+  getComputedTiming(): { endTime: number }
+}
+
 const pageTimeline = { currentTime: 1000 }
 
 function fakeAnimation(init: FakeAnimationInit) {
   const calls: string[] = []
   let currentTime = init.currentTime
+  const effect: FakeEffect = { target: null, getComputedTiming: () => ({ endTime: init.endTime ?? Infinity }) }
   const animation = {
     animationName: init.name ?? 'spin',
     playState: init.playState,
@@ -97,7 +105,7 @@ function fakeAnimation(init: FakeAnimationInit) {
     pending: init.pending ?? false,
     startTime: null,
     timeline: init.timeline ?? pageTimeline,
-    effect: { getComputedTiming: () => ({ endTime: init.endTime ?? Infinity }) },
+    effect,
     calls,
     pause() {
       calls.push('pause')
@@ -117,6 +125,7 @@ type FakeAnimation = ReturnType<typeof fakeAnimation>
 function rootWith(...animations: FakeAnimation[]): HTMLElement {
   const root = document.createElement('div')
   document.body.append(root)
+  for (const animation of animations) animation.effect.target = root
   Object.defineProperty(root, 'getAnimations', { value: () => animations })
   return root
 }

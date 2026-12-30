@@ -37,8 +37,12 @@ export function copyKindOf(element: Element): CopyKind {
  * closed one made clonable.
  */
 function isComponent(element: Element): boolean {
+  return element.localName.includes('-') || element.hasAttribute('is') || isCustomizedBuiltIn(element) || hasOpenShadowRoot(element) || hasClonableClosedShadow(element)
+}
+
+export function hasOpenShadowRoot(element: Element): boolean {
   // A form cannot host a shadow tree, and its `shadowRoot` can be a control of that name.
-  return element.localName.includes('-') || element.hasAttribute('is') || isCustomizedBuiltIn(element) || (element.localName !== 'form' && Boolean(element.shadowRoot)) || hasClonableClosedShadow(element)
+  return element.localName !== 'form' && Boolean(element.shadowRoot)
 }
 
 // A `body` or `frameset` sets its window's event handlers from its own

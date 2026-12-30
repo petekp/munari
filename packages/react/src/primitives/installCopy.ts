@@ -19,11 +19,13 @@
 //
 // Ownership: domSnapshot.ts and elementCopy.ts build copies; this module puts
 // them in their parent. Its callers restore the scroll offsets it returns and
-// match motion, once the copy has a layout (decisions.md #143).
+// match motion, once the copy has a layout (decisions.md #143). A Three.js
+// Surface's own copies follow their content change by change instead, with the
+// writes exported here (surface/pageCopy.ts).
 
 import type { ScrollOffsets } from './retainedMove'
 
-const INSTALLED_COPY = 'data-munari-copy'
+export const INSTALLED_COPY = 'data-munari-copy'
 
 interface CopyParts {
   readonly scrolls: ScrollOffsets
@@ -96,18 +98,26 @@ function updateNode(installed: Node, next: Node, update: Update): void {
   writeFieldState?.(installed)
 }
 
-function updateAttributes(installed: Element, next: Element): void {
-  for (const name of installed.getAttributeNames()) if (!next.hasAttribute(name)) installed.removeAttribute(name)
+/** Gives `installed` the attributes of `next`; true when that wrote any. */
+export function updateAttributes(installed: Element, next: Element): boolean {
+  let wrote = false
+  for (const name of installed.getAttributeNames()) {
+    if (next.hasAttribute(name)) continue
+    installed.removeAttribute(name)
+    wrote = true
+  }
   for (const attribute of next.attributes) {
     if (installed.getAttribute(attribute.name) === attribute.value) continue
     if (attribute.name === 'style' && (installed instanceof HTMLElement || installed instanceof SVGElement)) {
-      writeInlineStyle(installed, attribute.value)
+      if (writeInlineStyle(installed, attribute.value)) wrote = true
       continue
     }
     // Copied as a node: the parser accepts names, such as `@click`, that setAttribute throws on.
     const copied = attribute.cloneNode()
     if (copied instanceof Attr) installed.setAttributeNode(copied)
+    wrote = true
   }
+  return wrote
 }
 
 interface WrittenStyle { readonly text: string, readonly attribute: string | null }
@@ -118,13 +128,15 @@ const writtenStyles = new WeakMap<Element, WrittenStyle>()
 /**
  * Writes an inline style through CSSOM. A content security policy without
  * 'unsafe-inline' ignores a style attribute a script sets, though not one that
- * `cloneNode` carries, so a fresh copy would show it (Chrome 159).
+ * `cloneNode` carries, so a fresh copy would show it (Chrome 159). False when
+ * `text` is what it was last written from.
  */
-function writeInlineStyle(element: HTMLElement | SVGElement, text: string): void {
+function writeInlineStyle(element: HTMLElement | SVGElement, text: string): boolean {
   const written = writtenStyles.get(element)
-  if (written?.text === text && written.attribute === element.getAttribute('style')) return
+  if (written?.text === text && written.attribute === element.getAttribute('style')) return false
   element.style.cssText = text
   writtenStyles.set(element, { text, attribute: element.getAttribute('style') })
+  return true
 }
 
 /**
@@ -181,6 +193,26 @@ function updateChildren(installed: Element, next: Element, update: Update): void
       updateNode(was, child, update)
     } else installed.insertBefore(child, place)
   }
+}
+
+/** Gives `installed` the field state of `next`, once its own attributes and options are in place; true when they differed. */
+export function updateFieldState(installed: Element, next: Element): boolean {
+  if (hasSameFieldState(installed, next)) return false
+  readFieldState(next)?.(installed)
+  return true
+}
+
+function hasSameFieldState(installed: Element, next: Element): boolean {
+  if (installed instanceof HTMLInputElement && next instanceof HTMLInputElement) {
+    // A copy's file input stays empty.
+    const sameValue = next.type === 'file' || installed.value === next.value
+    return sameValue && installed.checked === next.checked && installed.indeterminate === next.indeterminate
+  }
+  if (installed instanceof HTMLTextAreaElement && next instanceof HTMLTextAreaElement) return installed.value === next.value
+  if (installed instanceof HTMLSelectElement && next instanceof HTMLSelectElement) {
+    return Array.from(next.options).every((option, index) => installed.options[index]?.selected === option.selected)
+  }
+  return true
 }
 
 /** Reads the state attributes omit, and returns what writes it once an element's own attributes and options are in place. */

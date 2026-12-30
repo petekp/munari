@@ -27,7 +27,7 @@ import { ACTIVE_ATTR, HOVER_ATTR, matchMotionPairs, restoreScroll } from '@munar
 import { keepCopiedNames, nameReachesPage } from './copiedNames'
 import { implicitScopeRules } from './copyStyleRules'
 import type { ScrollOffsets } from './retainedMove'
-import { copyKindOf, type CopyKind } from './copyContentKind'
+import { copyKindOf, hasOpenShadowRoot, type CopyKind } from './copyContentKind'
 import { installCopy } from './installCopy'
 
 export { elementCaptureRefusal } from './copyContentKind'
@@ -151,11 +151,19 @@ export function unsupportedFormOwnership(root: Element, element: Element): FormO
   return null
 }
 
-/** Which content a Surface can copy, for both bindings: the root entry draws no video. */
-export function snapshotSubtreeKind(root: Element): 'plain' | 'video' | 'opaque' | FormOwnershipRefusal {
+/**
+ * Which content a Surface can copy, for both bindings: the root entry draws no
+ * video. `cloned`, for content found plain before with the same children,
+ * names the elements about to be cloned, or changed since. The rest are asked
+ * only for an open shadow root and their form. Two more kinds of change leave
+ * no record: a closed shadow root made clonable, and a built-in element whose
+ * custom element is defined later. On the rest they wait for the next whole
+ * check, which comes before anything clones them.
+ */
+export function snapshotSubtreeKind(root: Element, cloned?: ReadonlySet<Element>): 'plain' | 'video' | 'opaque' | FormOwnershipRefusal {
   let hasVideo = false
   for (const element of [root, ...root.querySelectorAll('*')]) {
-    const kind = copyKindOf(element)
+    const kind = !cloned || cloned.has(element) ? copyKindOf(element) : hasOpenShadowRoot(element) ? 'opaque' : null
     if (kind === 'opaque') return 'opaque'
     const formRefusal = unsupportedFormOwnership(root, element)
     if (formRefusal) return formRefusal
@@ -305,8 +313,12 @@ function deepCopy(root: Element, pairs: CopyPairs): Node {
   return copy
 }
 
-/** Everything one copied element keeps and sheds (module preamble), for every binding's copy. */
-export function copyElementState(original: Element, target: Element, scrolls: ScrollOffsets): void {
+/**
+ * Everything one copied element keeps and sheds (module preamble), for every
+ * binding's copy. Returns the element that shows `original`: `target`, or the
+ * `style` that stands in for a `link`.
+ */
+export function copyElementState(original: Element, target: Element, scrolls: ScrollOffsets): Element {
   keepCopiedNames(target)
   detachCopy(target)
   if (original.localName === 'style') target.textContent = implicitScopeRules(original)
@@ -319,7 +331,7 @@ export function copyElementState(original: Element, target: Element, scrolls: Sc
       const media = original.getAttribute('media')
       if (media) style.media = media
       target.replaceWith(style)
-      return
+      return style
     }
   }
   copyPseudoTwins(original, target)
@@ -328,4 +340,5 @@ export function copyElementState(original: Element, target: Element, scrolls: Sc
   if (original instanceof HTMLCanvasElement && target instanceof HTMLCanvasElement && original.width && original.height) {
     target.getContext('2d')?.drawImage(original, 0, 0)
   }
+  return target
 }

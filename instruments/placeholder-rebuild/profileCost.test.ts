@@ -4,13 +4,13 @@ import { busyTime, bytesUnder, timeUnder, type CpuProfile, type HeapProfileNode 
 const frame = (id: number, functionName: string, children: number[] = []) => ({ id, callFrame: { functionName }, children })
 
 const profile: CpuProfile = {
-  nodes: [frame(1, '(root)', [2, 3, 6]), frame(2, '(idle)'), frame(3, 'placeholderCopy', [4]), frame(4, 'snapshotPageContent', [5]), frame(5, 'cloneNode'), frame(6, 'render')],
+  nodes: [frame(1, '(root)', [2, 3, 6]), frame(2, '(idle)'), frame(3, 'updatePageCopy', [4]), frame(4, 'copySubtree', [5]), frame(5, 'cloneNode'), frame(6, 'render')],
   startTime: 0,
   endTime: 10_000,
   samples: [2, 3, 4, 5, 6, 2],
   timeDeltas: [0, 1000, 1000, 1000, 1000, 1000],
 }
-const rebuild = (name: string) => name === 'placeholderCopy' || name === 'snapshotPageContent'
+const rebuild = (name: string) => name === 'updatePageCopy' || name === 'copySubtree'
 
 describe('timeUnder', () => {
   it('counts each sample once when named frames nest, and lets the last sample run to the end', () => {
@@ -31,7 +31,7 @@ describe('busyTime', () => {
 
 describe('bytesUnder', () => {
   const node = (functionName: string, selfSize: number, children: HeapProfileNode[] = []): HeapProfileNode => ({ callFrame: { functionName }, selfSize, children })
-  const head = node('(root)', 0, [node('placeholderCopy', 100, [node('snapshotPageContent', 400, [node('get outerHTML', 2000)])]), node('render', 50)])
+  const head = node('(root)', 0, [node('updatePageCopy', 100, [node('copySubtree', 400, [node('get outerHTML', 2000)])]), node('render', 50)])
 
   it('counts the bytes under the outermost named frame once', () => {
     expect(bytesUnder(head, rebuild)).toBe(2500)

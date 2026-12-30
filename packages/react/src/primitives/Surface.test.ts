@@ -140,7 +140,7 @@ it('removes the placeholder clone and restores the live root as first child acro
   }
 })
 
-it('keeps the hidden page copy through scrolls and unchanged refreshes while captured, rebuilds it when content or a field changes, and follows scroll once the page holds again', async () => {
+it('keeps the hidden page copy through scrolls and unchanged refreshes while captured, updates it in place when content or a field changes, returns to the page while a shadow root cannot be copied, and follows scroll once the page holds again', async () => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
   vi.stubGlobal('CanvasRenderingContext2D', class Supported { drawElementImage() {} })
   Object.assign(HTMLCanvasElement.prototype, { layoutSubtree: false, onpaint: null, requestPaint() {} })
@@ -154,6 +154,7 @@ it('keeps the hidden page copy through scrolls and unchanged refreshes while cap
     refresh = useSurfaceRefresh()
     return createElement('div', null,
       createElement('input', { defaultValue: 'focus holds the live node' }),
+      createElement('canvas', null, createElement('p', { className: 'sheet-fallback' })),
       createElement('div', { className: 'sheet-scroller' }, createElement('p', { className: 'sheet-line' }, 'first line')))
   }
   const flush = () => act(async () => { await new Promise((resolve) => requestAnimationFrame(resolve)) })
@@ -192,14 +193,27 @@ it('keeps the hidden page copy through scrolls and unchanged refreshes while cap
     input.value = 'typed in the scene'
     input.dispatchEvent(new Event('input', { bubbles: true }))
     await flush()
-    const typed = placeholder()
-    expect(typed).not.toBe(installed)
-    expect(typed?.querySelector('input')?.value).toBe('typed in the scene')
+    expect(placeholder()).toBe(installed)
+    expect(placeholder()?.querySelector('input')?.value).toBe('typed in the scene')
 
     line.textContent = 'a longer second line'
     await flush()
-    expect(placeholder()).not.toBe(typed)
+    expect(placeholder()).toBe(installed)
     expect(placeholder()?.querySelector('.sheet-line')?.textContent).toBe('a longer second line')
+
+    const late = document.createElement('p')
+    scroller.append(late)
+    await flush()
+    late.attachShadow({ mode: 'open' })
+    const words = line.firstChild
+    if (words) words.nodeValue = 'changed while refused'
+    await flush()
+    expect(slot.contains(line)).toBe(true)
+    late.remove()
+    await flush()
+    expect(slot.contains(line)).toBe(false)
+    expect(slot.querySelectorAll('[data-munari-snapshot]')).toHaveLength(1)
+    expect(placeholder()?.querySelector('.sheet-line')?.textContent).toBe('changed while refused')
 
     await act(async () => input.blur())
     await render(false)
@@ -209,6 +223,32 @@ it('keeps the hidden page copy through scrolls and unchanged refreshes while cap
     scroller.dispatchEvent(new Event('scroll'))
     await flush()
     expect(heldScroller()?.scrollTop).toBe(200)
+
+    const fallback = slot.querySelector('.sheet-fallback')
+    if (!fallback) throw new Error('the canvas has no fallback content')
+    fallback.attachShadow({ mode: 'closed', clonable: true })
+    scroller.dispatchEvent(new Event('scroll'))
+    await flush()
+    expect(heldScroller()).toBeUndefined()
+    fallback.remove()
+    await flush()
+    expect(heldScroller()?.scrollTop).toBe(200)
+
+    await render(true)
+    await act(async () => {
+      input.focus()
+      input.dispatchEvent(new FocusEvent('focusin', { bubbles: true }))
+    })
+    await flush()
+    expect(slot.contains(line)).toBe(false)
+    line.attachShadow({ mode: 'closed', clonable: true })
+    await act(async () => input.blur())
+    await render(false)
+    expect(slot.contains(line)).toBe(true)
+    expect(heldScroller()).toBeUndefined()
+    scroller.setAttribute('data-hover', '')
+    await flush()
+    expect(heldScroller()).toBeUndefined()
   } finally {
     await act(async () => root.unmount())
     hostMount.release()

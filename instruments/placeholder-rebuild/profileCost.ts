@@ -4,8 +4,8 @@
 // The law: a sample counts once when any frame on its stack is named, however
 // deep the named frames nest, and a sample lasts until the next one (the last
 // until the profile ends). Allocation counts every byte allocated under the
-// first named frame on each path. The fault it guards against: placeholderCopy
-// calls snapshotPageContent, so summing each name's own total time counts the
+// first named frame on each path. The fault it guards against: updatePageCopy
+// calls copySubtree, so summing each name's own total time counts the
 // same work twice.
 //
 // run.mjs records the profiles; this module only reads them.

@@ -49,7 +49,8 @@ import { rideTransform, slotMagnification } from './surface/surfaceRideBox'
 import { moveRetained } from './retainedMove'
 import { useContentPress } from './surface/surfaceContentPress'
 import { useLiveNodeRecheck } from './surface/surfaceLiveNodeRecheck'
-import { installHeldCopy, prepareLiveCapture, type PlaceholderCopy, snapshotPageContent as snapshot, sourceNeedsLiveNode, unsupportedSnapshot, liveRootRelocation } from './surface/surfacePageSnapshot'
+import type { PageCopy } from './surface/pageCopy'
+import { holdPageCopy, prepareLiveCapture, sourceNeedsLiveNode, unsupportedSnapshot, liveRootRelocation } from './surface/surfacePageSnapshot'
 import { readSurfaceDevicePixelRatio } from './surface/surfaceDevicePixelRatio'
 
 function SurfaceRoot({ inScene, surface, canvasId, name, finish, edgeLight, loading = 'eager', children, ...controls }: SurfaceRootProps) {
@@ -103,11 +104,10 @@ function SurfaceHTML({ children, part: partId = DEFAULT_PART, size, resolution, 
   const pageRef = useLatest(page)
   const ownRuntime = matchingRuntime(publication, captureRoot)
   const body=useBodyColor(captureRoot,ownRuntime)
-  const placeholder = useRef<PlaceholderCopy | null>(null)
+  const placeholder = useRef<PageCopy | null>(null)
   const pressing = useContentPress(store, liveRoot, () => moveRef.current())
-  // What the capture root already holds, so an unchanged rebuild is dropped
-  // before it reaches the source (`snapshot`).
-  const heldKey = useRef<string | null>(null)
+  // The copy the capture root holds while the page has the live node.
+  const held = useRef<PageCopy | null>(null)
   const names = useRef<CopiedNameHold | null>(null)
   const refreshContentRef = useRef<(() => void) | null>(null)
   const refreshContent = useCallback(() => refreshContentRef.current?.(), [])
@@ -210,6 +210,7 @@ function SurfaceHTML({ children, part: partId = DEFAULT_PART, size, resolution, 
     if (relocation === 'entering') {
       names.current?.update()
       placeholder.current = prepareLiveCapture(liveRoot, holder, captureRoot)
+      held.current = null
       // Explicit, not left to the source's own observer: a source that is
       // not live follows only what the user did to the content, and the
       // request that lifts a Surface usually comes from outside it. The
@@ -217,8 +218,7 @@ function SurfaceHTML({ children, part: partId = DEFAULT_PART, size, resolution, 
       store.captureLiveNode(partId)
     } else if (relocation === 'leaving') {
       returnToHolder(holder)
-      const held = snapshot(liveRoot)
-      installHeldCopy(liveRoot, captureRoot, held); heldKey.current = held.key
+      held.current = holdPageCopy(liveRoot, captureRoot)
     }
     updateWarmRig(holder,ownRuntime,captured,captureRoot)
   }
@@ -257,7 +257,7 @@ function SurfaceHTML({ children, part: partId = DEFAULT_PART, size, resolution, 
     sync()
     return () => { unsubscribe(); stop?.() }
   }, [page, desired, store, moveRef, pageContent, marker])
-  usePageCopySync({ page, liveRoot, captureRoot, placeholder, heldKey, refreshContentRef, names, setReport })
+  usePageCopySync({ page, liveRoot, captureRoot, placeholder, held, refreshContentRef, names, setReport })
   const releaseContent = useCallback(() => {
     const holder = pageRef.current
     if (holder) returnToHolder(holder)

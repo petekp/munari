@@ -4,7 +4,9 @@
 // (`copyKindOf`, copyContentKind.ts). Each binding refuses such content and
 // returns the live node to the page, but only after a render. A capture that
 // starts in between, or one whose clone walk pauses for its time slice and
-// resumes after the change, still reaches the element. This hook runs on each
+// resumes after the change, still reaches the element. The root entry also
+// leaves two late changes for its next whole check (`snapshotSubtreeKind`),
+// and draws the element empty until then. This hook runs on each
 // element just before snapDOM clones it, so it sees the content as it is then.
 //
 // The fault (2026-12-21, probe:api-regressions on CI's runner, runs

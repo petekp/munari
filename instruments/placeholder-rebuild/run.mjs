@@ -1,27 +1,27 @@
 // Placeholder rebuild probe — the main-thread time and allocation the root
 // entry's page copies cost while a live Surface's content keeps changing.
 //
-// Each change to a root Surface's live content rebuilds a copy of it:
-// snapshotPageContent clones and keys the content while the page holds it,
-// and placeholderCopy clones it while the scene holds it. The gallery cards
-// carry a tenth-second clock, so each card is copied about ten times a second
+// Each change to a root Surface's live content updates a copy of it
+// (pageCopy.ts): the capture root's while the page holds the content, and the
+// page slot's while the scene holds it. A handoff makes the next one. The
+// gallery cards carry a tenth-second clock, so each copy changes about ten times a second
 // (handoff-fidelity diagnosis, 2026-12-07).
 //
 // It records, on the gallery at device scale 1, the page holding the cards for
 // a few seconds and then a series of crossings. It then scrolls Cutaway's spec
 // sheet every frame while the scene holds it; the sheet writes its depth
 // readout and asks for a refresh as it scrolls. For each phase it prints copies
-// per second, main-thread ms per second under snapshotPageContent (which
-// placeholderCopy calls), sampled KB allocated per second under it, and the
+// per second, main-thread ms per second making and updating
+// copies, sampled KB allocated per second under it, and the
 // page's busy main-thread ms per second for scale. Time comes from the CDP CPU
 // profiler: work a rebuild causes later, such as the capture of the changed
 // copy, is not under these frames. Allocation comes from the V8 sampling heap
-// profiler, which sees JavaScript heap objects such as the key string, not the
-// DOM nodes the clone creates. It measures; it does not judge.
+// profiler, which sees JavaScript heap objects, not the DOM nodes a
+// clone creates. It measures; it does not judge.
 //
 //   PLACEHOLDER_REBUILD_ENGINE  native or snapdom; omitted: native
-//   PLACEHOLDER_REBUILD_FAULT=1 serves a placeholderCopy that copies the
-//                               content nine more times, which the time must show
+//   PLACEHOLDER_REBUILD_FAULT=1 serves an update that copies the whole
+//                               content nine times, which the time must show
 
 import path from 'node:path'
 import { createServer } from 'vite'
@@ -42,7 +42,7 @@ const PAGE_MS = 4000
 const SCROLL_MS = 4000
 // About one wheel notch per frame; the direction turns at either end.
 const SCROLL_STEP_PX = 40
-const rebuild = (name) => name === 'snapshotPageContent' || name === 'placeholderCopy'
+const rebuild = (name) => name === 'installPageCopy' || name === 'updatePageCopy'
 
 const server = await createServer({ root: path.join(ROOT, 'apps', 'lab'), logLevel: 'warn', server: { port: 0 }, plugins: [sourcePatchPlugin('placeholder-rebuild', sourcePatches, () => ({ fault }))] })
 await server.listen()
@@ -126,7 +126,7 @@ try {
     }
     requestAnimationFrame(tick)
   }), { ms: SCROLL_MS, step: SCROLL_STEP_PX, selector: liveSheet }))
-  console.log(`[placeholder-rebuild] ${engine}${fault ? ', fault: nine extra copies per placeholder' : ''}`)
+  console.log(`[placeholder-rebuild] ${engine}${fault ? ', fault: nine whole copies per update' : ''}`)
 } finally {
   await browser.close()
   await server.close()
