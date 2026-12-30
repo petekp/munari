@@ -16,7 +16,7 @@ import { pressText, tellPressSlider } from './pressCode'
 import { relay } from './relay'
 import { noteRelayedHover } from './relayedHover'
 import { catchPressOn } from './selectPicker'
-import { ACTIVE_ATTR, HOVER_ATTR, chainOf, swapChainAttr } from './twins'
+import { HOVER_ATTR, chainOf, swapChainAttr } from './twins'
 
 export function pointerInit(
   sample: ForwardPointerSample,
@@ -49,12 +49,23 @@ export function pointerInit(
   }
 }
 
-export const clearActive = (root: HTMLElement, mirror: PointerMirror) => {
+const closePress = (root: HTMLElement, mirror: PointerMirror) => {
   clearSeededActive(root)
-  swapChainAttr(root, mirror.active?.target ?? null, null, ACTIVE_ATTR)
   pressText.tell('end', mirror.active)
   tellPressSlider('end', mirror.active)
   mirror.active = null
+}
+
+/** The press let go on the content. */
+export const releaseActive = (root: HTMLElement, mirror: PointerMirror) => {
+  mirror.look.release()
+  closePress(root, mirror)
+}
+
+/** The press ended without letting go on the content. */
+export const clearActive = (root: HTMLElement, mirror: PointerMirror) => {
+  mirror.look.end()
+  closePress(root, mirror)
 }
 
 /** One pointer event and its mouse compatibility twin, pointer first. False when a handler prevented the mouse event. */

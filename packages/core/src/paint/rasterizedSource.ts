@@ -59,6 +59,7 @@ import { controlsUnchangedSince, withoutRestoredWrites } from './restoredWrites'
 import type { ElementRasterizer } from './rasterizer'
 import { createSourceCaret } from './sourceCaret'
 import { createSettledLook } from './settledLook'
+import { showTapsUntilPictured } from '../pointer/pressLook'
 import { createSourceSelection } from './sourceSelection'
 import {
   adoptContent,
@@ -334,6 +335,8 @@ export function createRasterizedSource(
   }
 
   const look = createSettledLook(element, clock, request, listeners.signal)
+  // A raster may read the content late, so a press counts as shown only once it is drawn.
+  showTapsUntilPictured(element, () => capturing || look.isPressBehind(), listeners.signal)
 
   // A mutation is followed when the content is live, or when the user just
   // acted on it and this is the answer. Anything else is the content moving

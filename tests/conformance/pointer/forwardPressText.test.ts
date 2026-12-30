@@ -95,7 +95,7 @@ describe('a press on text', () => {
     expect(caret()?.[1]).toBe(3)
   })
 
-  it.each(['mouse', 'touch'])('still clicks, reports the error and leaves nothing on the page when a %s press cannot be placed', (pointerType) => {
+  it.each(['mouse', 'touch'])('still clicks, reports the error and leaves nothing on the page when a %s press cannot be placed', async (pointerType) => {
     const reported = vi.fn()
     const clicked = vi.fn()
     vi.stubGlobal('reportError', reported)
@@ -109,7 +109,7 @@ describe('a press on text', () => {
     expect(reported).toHaveBeenCalledOnce()
     expect(clicked).toHaveBeenCalledOnce()
     expect(document.documentElement.childElementCount).toBe(before)
-    expect(words.closest('[data-active]')).toBeNull()
+    await vi.waitFor(() => expect(words.closest('[data-active]')).toBeNull())
     vi.unstubAllGlobals()
   })
 

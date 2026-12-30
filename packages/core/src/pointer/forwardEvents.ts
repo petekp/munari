@@ -26,8 +26,8 @@ import { geometricHit } from './geometricHit'
 import { HELD_HIT_ATTRIBUTE } from '../paint/parking'
 import { paintStackAt } from './paintStack'
 import { relay } from './relay'
-import { ACTIVE_ATTR, chainOf, swapChainAttr } from './twins'
-import { clearActive, pointerInit, relayMove, relayMoveOf, updateHover } from './hoverMirror'
+import { chainOf } from './twins'
+import { clearActive, pointerInit, relayMove, relayMoveOf, releaseActive, updateHover } from './hoverMirror'
 import {
   beginSurfaceDrag,
   clearPointerState,
@@ -273,7 +273,9 @@ function forwardRelease(
     : undefined
   relayMouseRelease(root, press, recipient, init, clickTarget !== undefined, deepestElementAt)
   if (press && clickTarget) relayClick(press, clickTarget, init)
-  clearActive(root, mirror)
+  // A tap that may only have stopped a scroll shows with its click (keepRealTap).
+  if (press?.awaitsClick) clearActive(root, mirror)
+  else releaseActive(root, mirror)
   // Departures deferred during the drag unwind now — the order a real
   // capture ends in: the up reaches its target first, then the boundary
   // events fire.
@@ -288,7 +290,7 @@ function forwardRelease(
  * press a real pointer made gets one: a script that calls `forwardPointer`, or
  * dispatches its events on the canvas, has its click sent at the release.
  */
-function keepRealTap(root: HTMLElement, press: RelayedPress | null, pointer: ForwardPointerSample, u: number, v: number) {
+function keepRealTap(root: HTMLElement, mirror: PointerMirror, press: RelayedPress | null, pointer: ForwardPointerSample, u: number, v: number) {
   if (!press?.awaitsClick || press.button !== 0 || pointer.button !== 0) return
   keepTap({
     pointerId: pointer.pointerId,
@@ -300,6 +302,7 @@ function keepRealTap(root: HTMLElement, press: RelayedPress | null, pointer: For
       if (!target) return
       modality = 'pointer'
       relayTap(root, press, target, pointerInit(pointer, x, y), deepestElementAt)
+      mirror.look.tap(target)
     },
   })
 }
@@ -452,13 +455,13 @@ export function forwardPointer(
     // (surface just appeared under the cursor) still hovers correctly.
     updateHover(root, target, init)
     clearSeededActive(root)
-    swapChainAttr(root, null, target, ACTIVE_ATTR)
     mirror.active = pressOn(target, pointer)
+    mirror.look.begin(target, mirror.active.touch)
     forwardDown(root, mirror.active, init)
   } else {
     const press = mirror.active
     focused = forwardRelease(root, mirror, target, init, pointer, delivery === 'held')
-    keepRealTap(root, press, pointer, u, v)
+    keepRealTap(root, mirror, press, pointer, u, v)
   }
 
   return { target, focused }

@@ -9,7 +9,8 @@
 // relayed events against those mirrors.
 
 import { startsPress } from './lostPress'
-import { isLatestPressOver, noteEnd, noteMove, notePress, takePressCount } from './pressCount'
+import { isLatestPressOver, latestTouchSlid, noteEnd, noteMove, notePress, takePressCount } from './pressCount'
+import { createPressLook, type PressLook } from './pressLook'
 import { forgetScrolls, isScrollingAt, noteScroll, noteScrollEnd } from './runningScroll'
 import { forgetTaps, noteLaterPress, sendTap, stopAnsweredClick } from './tapClick'
 import { mouseControls, prepareMouseControl } from './selectPicker'
@@ -79,6 +80,8 @@ export function pressOn(target: Element, { pointerId, button, pointerType }: For
 export interface PointerMirror {
   hovered: Element | null
   active: RelayedPress | null
+  /** What the relayed press looks like. A tap's look outlives its press. */
+  readonly look: PressLook
   /** Visually mirrored page `:active` across capture entry — owns no relayed press or click. */
   seededActive: Element | null
   /** Last forwarded position, in the source subtree's page coordinates. */
@@ -140,6 +143,7 @@ export const mirrorOf = (root: HTMLElement): PointerMirror => {
     m = {
       hovered: null,
       active: null,
+      look: createPressLook(root),
       seededActive: null,
       at: { x: 0, y: 0 },
       sample: DEFAULT_POINTER_SAMPLE,
@@ -290,6 +294,7 @@ function ensureSeededReleaseListeners(doc: Document): void {
   const { signal } = listening
   doc.addEventListener('pointerup', onReleaseAll, { capture: true, signal })
   doc.addEventListener('pointercancel', onReleaseAll, { capture: true, signal })
+  window.addEventListener('pointermove', (e) => { if (latestTouchSlid()) onReleaseAll(e) }, { capture: true, signal })
   window.addEventListener('blur', onReleaseAll, { signal })
   seededReleaseStop = () => listening.abort()
 }

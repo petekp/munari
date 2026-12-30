@@ -120,10 +120,10 @@ export const settle = (n = 5) =>
   })
 
 /** The real pointer event a relayed one follows, for the code that counts presses. */
-export function realPointer(type: 'pointerdown' | 'pointermove' | 'pointerup' | 'pointercancel', { at, x = 0, ...init }: PointerEventInit & { at: number; x?: number }) {
+export function realPointer(type: 'pointerdown' | 'pointermove' | 'pointerup' | 'pointercancel', { at, x = 0, on = document, ...init }: PointerEventInit & { at: number; x?: number; on?: EventTarget }) {
   const event = trusted(new PointerEvent(type, { pointerId: 1, pointerType: 'mouse', screenX: x, ...init }))
   Object.defineProperty(event, 'timeStamp', { value: at })
-  document.dispatchEvent(event)
+  on.dispatchEvent(event)
 }
 
 /** What the browser sends while something scrolls, and once it stops. */

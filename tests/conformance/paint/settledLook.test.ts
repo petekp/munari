@@ -1,9 +1,9 @@
 // @vitest-environment happy-dom
 
-import { afterEach, beforeEach, expect, it } from 'vitest'
-import { createRasterizedSource, trackPointerPlace } from '@munari/core'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { createRasterizedSource, forwardPointer, trackPointerPlace } from '@munari/core'
 import { deferredRaster as deferred, PAST_THE_GAP_MS, handCranked, installRasterContext } from './captureEngineHarnesses'
-import { realPointer } from '../pointer/forwardFixture'
+import { box, pointerSample, realPointer } from '../pointer/forwardFixture'
 
 let time = handCranked()
 let restoreContext = () => {}
@@ -75,49 +75,85 @@ it('captures a hover only once it settles, and a crossing not at all', async () 
   source.dispose()
 })
 
-it('captures the press of a finger that rests, and nothing of a swipe', async () => {
-  const { calls, rasterize } = deferred()
-  const source = createRasterizedSource(rasterize, 'test', '<div><button></button></div>', 100, 50, {}, time.clock)
-  const stopTracking = trackPointerPlace()
-  await drain()
-  resolve(calls[0])
-  await drain()
-  time.pass(PAST_THE_GAP_MS)
-  const button = buttonIn(source.element)
-  const finger = { pointerId: 5, pointerType: 'touch', at: 0 }
-  const press = async () => {
-    realPointer('pointerdown', finger)
-    button.setAttribute('data-hover', '')
-    button.setAttribute('data-active', '')
-    button.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, pointerId: 5, pointerType: 'touch' }))
+describe('a finger on content that is captured', () => {
+  const finger = { pointerId: 5, pointerType: 'touch', button: 0 }
+  let at = 0
+  const pass = async (ms: number) => {
+    at += ms
+    vi.advanceTimersByTime(ms)
+    time.pass(ms)
     await drain()
   }
-  const lift = async () => {
-    realPointer('pointerup', { ...finger, x: 40 })
-    button.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, pointerId: 5, pointerType: 'touch' }))
-    button.removeAttribute('data-active')
-    button.removeAttribute('data-hover')
-    await settle()
+  const start = async () => {
+    const { calls, rasterize } = deferred()
+    const source = createRasterizedSource(rasterize, 'test', '<div><button></button></div>', 100, 50, {}, time.clock)
+    const stopTracking = trackPointerPlace()
+    await drain()
+    resolve(calls[0])
+    await drain()
+    await pass(PAST_THE_GAP_MS)
+    const button = buttonIn(source.element)
+    box(source.element, 0, 0, 100, 50)
+    box(button, 0, 0, 100, 50)
+    const send = async (type: 'down' | 'move' | 'up' | 'cancel', x = 0) => {
+      realPointer(`pointer${type}`, { ...finger, at, x })
+      forwardPointer(source.element, 0.5, 0.5, type, pointerSample({ pointerId: 5, pointerType: 'touch' }))
+      await drain()
+    }
+    const isPressed = () => button.hasAttribute('data-active')
+    const stop = () => {
+      stopTracking()
+      source.dispose()
+    }
+    return { calls, send, isPressed, stop }
   }
 
-  await press()
-  realPointer('pointermove', { ...finger, x: 40 })
-  time.pass(PAST_THE_GAP_MS)
-  await drain()
-  expect(calls).toHaveLength(1)
-  await lift()
-  time.pass(PAST_THE_GAP_MS)
-  await drain()
-  expect(calls).toHaveLength(1)
+  beforeEach(() => {
+    vi.useFakeTimers()
+    at = 0
+  })
+  afterEach(() => vi.useRealTimers())
 
-  await press()
-  expect(calls).toHaveLength(1)
-  time.pass(100)
-  await drain()
-  expect(calls).toHaveLength(2)
+  it('takes one picture of a tap, which shows until that picture is drawn', async () => {
+    const { calls, send, isPressed, stop } = await start()
+    await send('down')
+    await pass(40)
+    expect(calls).toHaveLength(1)
+    await send('up')
+    await pass(1)
+    expect(calls).toHaveLength(2)
+    await pass(400)
+    expect(isPressed()).toBe(true)
+    resolve(calls[1])
+    await drain()
+    await pass(20)
+    expect(isPressed()).toBe(false)
+    stop()
+  })
 
-  stopTracking()
-  source.dispose()
+  it('takes no picture of a swipe while the finger is down', async () => {
+    const { calls, send, stop } = await start()
+    await send('down')
+    await pass(30)
+    await send('move', 40)
+    await pass(PAST_THE_GAP_MS)
+    expect(calls).toHaveLength(1)
+    stop()
+  })
+
+  it('takes away the press a finger slid off before it lifts', async () => {
+    const { calls, send, stop } = await start()
+    await send('down')
+    await pass(100)
+    expect(calls).toHaveLength(2)
+    resolve(calls[1])
+    await drain()
+    await pass(PAST_THE_GAP_MS)
+    await send('move', 40)
+    await pass(100)
+    expect(calls).toHaveLength(3)
+    stop()
+  })
 })
 
 it('captures a hover that a swipe elsewhere cleared, once the swipe ends', async () => {

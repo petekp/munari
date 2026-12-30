@@ -40,9 +40,11 @@
 import { openHost } from '../paint/parkAway'
 import { notePointerModality } from './forwardEvents'
 import { onPressLost } from './lostPress'
+import { lastPointerPlace } from './pointerMirror'
+import { createPressLook } from './pressLook'
 import { isRelayed } from './relay'
 import { stopPickerStands } from './selectPicker'
-import { ACTIVE_ATTR, chainTwin, HOVER_ATTR, whenActiveEnds } from './twins'
+import { chainTwin, HOVER_ATTR } from './twins'
 
 /**
  * Every inline property the rig writes while the native route owns input,
@@ -180,18 +182,17 @@ export function createNativePointerRig(
   let allowPickerStands: (() => void) | null = null
   let written: SurfaceRideStyle | null = null
   const markHover = chainTwin(root, HOVER_ATTR)
-  const markActive = chainTwin(root, ACTIVE_ATTR)
+  const look = createPressLook(root)
   let hovered: Element | null = null
-  let active: { target: Element; pointerId: number } | null = null
+  let pressedBy: number | null = null
 
   const setHover = (next: Element | null) => {
     markHover(next)
     hovered = next
   }
-  const releaseActive = () => {
-    if (!active) return
-    markActive(null)
-    active = null
+  const endPress = () => {
+    pressedBy = null
+    look.end()
   }
 
   // Every handler refuses a relayed event. The two routes are exclusive, so
@@ -237,25 +238,26 @@ export function createNativePointerRig(
     const target = e.target
     if (!(target instanceof Element)) return
     notePointerModality()
-    markActive(target)
-    active = { target, pointerId: e.pointerId }
+    pressedBy = e.pointerId
+    look.begin(target, e.pointerType === 'touch')
   }
 
   const onRelease = (e: PointerEvent) => {
     if (isRelayed(e)) return
-    if (active?.pointerId === e.pointerId) releaseActive()
+    if (pressedBy !== e.pointerId) return
+    // The browser clicks a finger that landed during a scroll only when it was a tap.
+    const awaitsClick = e.pointerType === 'touch' && lastPointerPlace()?.touchedDuringScroll === true
+    if (e.type === 'pointercancel' || awaitsClick) return endPress()
+    pressedBy = null
+    look.release()
   }
 
-  // A tap's target turns `:active` with the click, after its release.
+  // A tap's target turns `:active` with the click, also when the tap landed before
+  // the ride began.
   const onClick = (e: PointerEvent) => {
     const target = e.target
     if (isRelayed(e) || !(target instanceof Element) || !target.matches(':active')) return
-    const shown = { target, pointerId: e.pointerId }
-    markActive(target)
-    active = shown
-    whenActiveEnds(target, () => {
-      if (active === shown) releaseActive()
-    })
+    look.tap(target)
   }
 
   const listen = () => {
@@ -273,7 +275,7 @@ export function createNativePointerRig(
     doc.addEventListener('pointercancel', onRelease, { capture: true, signal })
     // Chrome drops `:active` on a tab switch and sends no pointercancel, and the
     // twin outlived it (Chrome 159, 2026-12-23).
-    const stopLost = onPressLost(releaseActive, doc)
+    const stopLost = onPressLost(endPress, doc)
     return () => {
       listening.abort()
       stopLost()
@@ -317,7 +319,7 @@ export function createNativePointerRig(
       // unhover it, and the capture would carry one frame of the panel back
       // at rest still wearing its hover.
       setHover(null)
-      releaseActive()
+      endPress()
       stopListening?.()
       restore.shutHost()
       host.style.zIndex = restore.hostZIndex

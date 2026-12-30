@@ -70,7 +70,11 @@ export function noteEnd(event: PointerEvent) {
   if (last?.pointerId !== event.pointerId) return
   last.isOpen = false
   last.isHeld = false
-  if (event.type === 'pointercancel') return
+  if (event.type === 'pointercancel') {
+    // The browser took the finger for a scroll.
+    last.hasSlid = true
+    return
+  }
   noteMove(event)
   if (!last.hasSlid) last.upAt = event.timeStamp
 }
@@ -80,7 +84,7 @@ export function isLatestPressOver(): boolean {
   return last?.isHeld === false
 }
 
-/** Whether the latest press was a finger's that slid, so it was a swipe and no tap. */
+/** Whether the latest press was a finger's that slid or was cancelled, so it was a swipe and no tap. */
 export function latestTouchSlid(): boolean {
   return last?.touch === true && last.hasSlid
 }
