@@ -22,6 +22,7 @@ import type { ProximityTracker } from './proximity'
 import { DEFAULT_OVERSCAN_PX, isElementNearViewport, resolveProximityMargins } from './overscan'
 import type { GpuGeometry, GpuRenderer } from './webgpu'
 import { DEFAULT_CANVAS_FOV } from '../primitives/surface/canvasViewport'
+import { runCallback } from '../primitives/surface/runCallback'
 import { usePageCanvasHost } from '../primitives/surface/usePageCanvasHost'
 import type { SurfaceLighting } from '../primitives/surface/surfaceLight'
 import type { RevealSection } from './surfaceRevealContext'
@@ -396,8 +397,8 @@ function createHost(id = ''): GpuHost {
       rendering = false
       encoding = false
       frameNowMs = null
-      while (disposeQueue.length > 0) disposeQueue.shift()?.()
-      while (postRenderQueue.length > 0) postRenderQueue.shift()?.()
+      while (disposeQueue.length > 0) runCallback(disposeQueue.shift())
+      while (postRenderQueue.length > 0) runCallback(postRenderQueue.shift())
     },
     deferPostRender(fn) {
       if (rendering) postRenderQueue.push(fn)

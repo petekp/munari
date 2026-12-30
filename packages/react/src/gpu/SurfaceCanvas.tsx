@@ -17,6 +17,7 @@ import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNod
 import { drawsBeforePaintWithinLimit, drawsWithinLimit, keepLoading, lazyModule } from '@munari/core'
 import { useIsoLayoutEffect } from './surfaceDom'
 import { DEFAULT_CANVAS_FOV } from '../primitives/surface/canvasViewport'
+import { runCallback } from '../primitives/surface/runCallback'
 import { useLatest } from '../primitives/useLatest'
 import {
   attachSurfaceLight,
@@ -309,7 +310,7 @@ export function SurfaceCanvas({
       const now = performance.now()
       const repeated = lastLossMsRef.current !== null && now - lastLossMsRef.current < REPEATED_LOSS_MS
       endRenderer(repeated ? 'renderer-unavailable' : 'preparing')?.dispose()
-      onLostRef.current?.(reason)
+      runCallback(() => onLostRef.current?.(reason))
       lastLossMsRef.current = now
       if (repeated) setFailure('renderer-unavailable')
       else setMountEpoch((e) => e + 1)

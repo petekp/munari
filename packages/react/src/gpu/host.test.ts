@@ -63,4 +63,35 @@ describe('GPU host controls', () => {
     requestGpuFrame(hostId)
     expect(invalidateSpy).toHaveBeenCalledTimes(1)
   })
+
+  it('runs remaining dispose and post-render callbacks after one throws', async () => {
+    const host = getOrCreateGpuHost('test-end-render-isolation')
+    const internal = hostInternals.get(host)
+    if (!internal) throw new Error('missing host internal')
+    const disposeBoom = new Error('dispose boom')
+    const postBoom = new Error('post boom')
+    const ran: string[] = []
+    const reportError = vi.fn()
+    vi.stubGlobal('reportError', reportError)
+    try {
+      internal.beginRenderFrame(0)
+      internal.deferDispose(() => {
+        ran.push('dispose-1')
+        throw disposeBoom
+      })
+      internal.deferDispose(() => ran.push('dispose-2'))
+      internal.deferPostRender(() => {
+        ran.push('post-1')
+        throw postBoom
+      })
+      internal.deferPostRender(() => ran.push('post-2'))
+      internal.endRenderFrame()
+      await Promise.resolve()
+      expect(ran).toEqual(['dispose-1', 'dispose-2', 'post-1', 'post-2'])
+      expect(reportError).toHaveBeenNthCalledWith(1, disposeBoom)
+      expect(reportError).toHaveBeenNthCalledWith(2, postBoom)
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
 })

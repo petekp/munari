@@ -263,4 +263,37 @@ describe('/gpu SurfaceCanvas softwareRendering', () => {
     expect(disposedHooks).toContain(1)
     expect(devices[0]?.destroy).toHaveBeenCalledTimes(1)
   })
+
+  it('recovers on device.lost when onRendererLost throws', async () => {
+    const { lostResolvers, requestDevice } = installGpuStub()
+    const readyRenderers: GpuRenderer[] = []
+    const boom = new Error('lost callback boom')
+    const reportError = vi.fn()
+    vi.stubGlobal('reportError', reportError)
+
+    const container = document.createElement('div')
+    document.body.append(container)
+    const root = createRoot(container)
+    roots.push(root)
+
+    flushSync(() => {
+      root.render(
+        createElement(SurfaceCanvas, {
+          id: 'loss-callback-throw-test',
+          onReady: (r) => readyRenderers.push(r),
+          onRendererLost: () => {
+            throw boom
+          },
+        }),
+      )
+    })
+
+    await vi.waitFor(() => expect(readyRenderers).toHaveLength(1))
+    lostResolvers[0]?.(asGpu<GPUDeviceLostInfo>({ reason: 'unknown', message: 'gpu reset' }))
+
+    await vi.waitFor(() => expect(readyRenderers).toHaveLength(2))
+    await Promise.resolve()
+    expect(requestDevice).toHaveBeenCalledTimes(2)
+    expect(reportError).toHaveBeenCalledWith(boom)
+  })
 })

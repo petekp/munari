@@ -113,3 +113,35 @@ it.each([
     internal.setEngine(null)
   }
 })
+
+it('still updates status when onPresentationChange throws', async () => {
+  const canvasId = 'presentation-throw-status-test'
+  const host = getOrCreateGpuHost(canvasId)
+  const internal = hostInternals.get(host)
+  if (!internal) throw new Error('missing host internal')
+  const boom = new Error('presentation boom')
+  const reportError = vi.fn()
+  vi.stubGlobal('reportError', reportError)
+  const statuses: SurfaceStatus[] = []
+  const render = (root: Root, exclusive: boolean) => root.render(createElement(Surface, {
+    canvasId, inScene: false, exclusive, size: [200, 120],
+    onStatusChange: status => statuses.push(status),
+    onPresentationChange: () => { throw boom },
+  }, createElement('div', null, 'Sheet')))
+  try {
+    const container = document.createElement('div')
+    document.body.append(container)
+    const root = createRoot(container)
+    roots.push(root)
+    flushSync(() => render(root, true))
+    await Promise.resolve()
+    expect(statuses.at(-1)?.presentation).toBe('page')
+    flushSync(() => render(root, false))
+    await Promise.resolve()
+    await Promise.resolve()
+    expect(statuses.at(-1)?.presentation).toBe(null)
+    expect(reportError).toHaveBeenCalledWith(boom)
+  } finally {
+    vi.unstubAllGlobals()
+  }
+})

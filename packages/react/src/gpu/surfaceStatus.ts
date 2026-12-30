@@ -10,6 +10,7 @@
 import { useCallback, useMemo, useRef } from 'react'
 import { captureAvailable, captureEngine } from '@munari/core'
 import { useIsoLayoutEffect } from '../primitives/useIsoLayoutEffect'
+import { runCallback } from '../primitives/surface/runCallback'
 import {
   isSurfaceWaitCode, sameSurfaceStatus, surfaceStatus,
   type SurfaceRefusalCode, type SurfaceStatus, type SurfaceStatusCode, type SurfaceViewPresentation,
@@ -142,4 +143,23 @@ export function useSurfaceStatusReporter(
   }, [read, onStatusChange, schedule])
 
   return useMemo(() => ({ schedule, deliver }), [schedule, deliver])
+}
+
+export interface PresentationReporter {
+  readonly mounted: boolean
+  reported: SurfaceViewPresentation
+  readonly presentation: () => SurfaceViewPresentation
+  readonly props: { readonly onPresentationChange?: (presentation: SurfaceViewPresentation) => void }
+  readonly hold: { readonly video: unknown }
+  readonly requestPresentation: () => void
+  readonly publishStatus: () => void
+}
+
+export function reportSurfacePresentation(surface: PresentationReporter): void {
+  const next = surface.presentation()
+  if (!surface.mounted || next === surface.reported) return
+  surface.reported = next
+  runCallback(() => surface.props.onPresentationChange?.(next))
+  if (next !== 'scene' && surface.hold.video) surface.requestPresentation()
+  surface.publishStatus()
 }

@@ -24,7 +24,7 @@ import { hostInternals, type GpuHost, type HostInternal, type PageHold, type Reg
 import { mat4Identity } from './math'
 import { dockSourceHost } from './surfaceDom'
 import { createLandingWait } from './landingWait'
-import { crossingUnsettled, materialRefusal } from './surfaceStatus'
+import { crossingUnsettled, materialRefusal, reportSurfacePresentation } from './surfaceStatus'
 import { createSurfaceGpuState, createSurfaceHoldState, releaseHeldPage } from './surfaceResources'
 import type { SurfaceRenderInputs, SurfaceRuntime } from './surfaceRuntimeTypes'
 
@@ -366,14 +366,7 @@ export function createSurfaceRuntime<T>(id: string, inputs: SurfaceRenderInputs<
       surface.syncCaptureBody()
     },
 
-    reportPresentation: () => {
-      const next = surface.presentation()
-      if (!surface.mounted || next === surface.reported) return
-      surface.reported = next
-      surface.props.onPresentationChange?.(next)
-      if (next !== 'scene' && surface.hold.video) surface.requestPresentation()
-      surface.publishStatus()
-    },
+    reportPresentation: () => reportSurfacePresentation(surface),
 
     enterCrossing(next) {
       surface.crossing = next
