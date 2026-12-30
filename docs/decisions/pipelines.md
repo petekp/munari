@@ -71,7 +71,7 @@ Each scene keeps its own held state. The compiler lives as long as its renderer.
 
 ## #155 — On `/gpu`, a card at rest builds its pipelines before its first lift
 
-A `/gpu` Surface at rest on the page draws nothing, so it used to ask for no pipeline. Its first lift asked for all of them, asynchronously, and the page showed the card until they were built. Chrome keeps drawing meanwhile. Safari does not: while a canvas draws, each new pipeline stops the page's frames. The first press in Refraction stopped them for 361 ms at the longest and 1,102 ms in all.
+A `/gpu` Surface at rest on the page draws nothing, so it used to ask for no pipeline. Its first lift asked for all of them, asynchronously, and the page showed the card until they were built. Chrome keeps drawing meanwhile. Safari does not: while a canvas draws, each new pipeline stops the page's frames. The first press in Refraction stopped them for 361 ms at the longest and 1,102 ms in all (M5, 2026-12-29, before any build ahead).
 
 So a mounted Surface that is not in the scene asks for what its lift will draw with. No app writes a line for it. `Surface.Prewarm surfaces={[…]}` is for a card that is not on the page yet, such as one that mounts at the press. Both go through one queue for each renderer.
 
@@ -94,7 +94,7 @@ Measured in Safari 27.2 on the M5, on a first visit with no shader cached (media
 - The four demos that name no card, pressed 5 s after they are ready, ask for no pipeline. The median of the longest gap after the press is 29 to 36 ms. That shows no clear difference from naming each card.
 - 50 cards that draw alike, pressed at 5 s, stop the page no more. The stops added up to 2.0 s before. Everything is built 3.7 s into the load.
 - 13 looks among 50 cards are still building at 8 s. A press then, on the look built last, stops the page for 0.55 s in all, against 2.2 s, and still asks for two pipelines. A press at 1 s stops it for 2.1 s, against 2.3 s. The next press can then wait for a build that runs: its longest gap was 66 ms, against 20.
-- 13 looks beside an animated card gain nothing, because nothing builds while the canvas draws.
+- 13 looks beside an animated card show no gain, because nothing is built ahead while the canvas draws.
 - The longest gap while a page loads grew by at most 7 ms at the median.
 
 A later visit gains less, because Safari keeps the shaders. Phones, slower Macs, real hand input, GPU time and energy were not measured.
