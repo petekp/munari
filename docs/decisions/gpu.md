@@ -28,6 +28,10 @@ On the native engine, a video with a decoded frame, playing or paused, crosses w
 
 `onStatusChange` reports the destination, the current presentation and the reason a requested scene is waiting or refused (#117). The [fallback guide](../native-fallback.md) lists the codes.
 
+### Filtering and device loss
+
+`/gpu` linear mipmapped sampling shares `TEXTURE_ANISOTROPY = 8` (`packages/core/src/paint/lodTier.ts`) with Three.js so steeply tilted cards stay sharp with no measurable GPU cost on a single card (M2, Chrome 159, 2026-12-29). On `device.lost`, `SurfaceCanvas` calls `.dispose()` on the ended renderer before recovering so its `onDispose` hooks run.
+
 `gate:gpu`, `gate:gpu-film` and `gate:gpu-flight-handoff` check the runtime.
 
 <a id="85"></a>

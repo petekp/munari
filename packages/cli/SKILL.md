@@ -64,8 +64,7 @@ export default defineGpuMaterial({
 | `rimDir`, `keyColor`, `rimColor` | rim light direction, and each light's color in linear rgb |
 | `uvRect` | the bleed on each side, then the whole drawn size, as fractions of the card. `[0, 0, 1, 1]` without bleed |
 
-A material that reads the time moves only while the canvas draws. Return `true` from the Surface's `onFrame`,
-or set `frameloop="always"`.
+A material that reads the time needs frames. Return `true` from the Surface's `onFrame`, or set `frameloop="always"`.
 
 To read the capture yourself, use `sampleSurface(uv)`, or pass the uv through `surfaceTextureUv` first. The texture
 can hold a margin around the card, so `munari check` rejects a raw read of `tex`.
@@ -129,6 +128,7 @@ export function Demo() {
 - To move one component between layout slots, render `<div ref={target.ref} />` in the current slot and pass
   `target={target}`. Get the target from `usePageTarget()`, or `createPageTarget()` outside a component.
 - The browser sends real pointer events to a flat, uncovered card. Otherwise Munari relays them.
+- Mounted cards build their shaders while idle. For a card that mounts on press, add `<Surface.Prewarm surfaces={[…]} />`.
 - The canvas draws on demand. `requestGpuFrame(canvasId)` asks for a frame after a change Munari cannot see.
 - `createDynamicManifestDriver` binds a DOM, data or video texture. For a video, use `kind: 'video-copy'` when the
   shader reads it more than once per pixel, and `kind: 'external-texture'` otherwise.
