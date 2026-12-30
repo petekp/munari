@@ -1,15 +1,16 @@
 // @vitest-environment happy-dom
-import { createElement } from 'react'
+import { createElement, Fragment, type ReactElement } from 'react'
 import { flushSync } from 'react-dom'
 import { createRoot } from 'react-dom/client'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { setCaptureEngine } from '@munari/core'
 import { makeTestManifest, stubRenderer } from './gpuTestDoubles'
 import { getOrCreateGpuHost, hostInternals } from './host'
-import type { MaterialManifest } from './manifest'
+import { createManifestDriver, type MaterialManifest } from './manifest'
 import { Surface, type SurfaceProps } from './Surface'
 import { makeCrossingTestCapture, makeCrossingTestEngine } from './surfaceCrossingTestEngine'
 import { roots, sizeViewport, submit } from './surfaceLandingTestHost'
+import { selectSurfaceMaterial } from './surfaceMaterialSlot'
 import type { PrewarmedSurface } from './SurfacePrewarm'
 import { createPlaneGeometry, deformGpuGeometry } from './webgpu'
 
@@ -43,7 +44,7 @@ function mountCanvas(canvasId: string) {
   host.renderer = stub.renderer
   host.canvas = document.createElement('canvas')
   sizeViewport(host)
-  internal.setEngine({ ...makeCrossingTestEngine(), createPlaneGeometry, deformGpuGeometry })
+  internal.setEngine({ ...makeCrossingTestEngine(), createPlaneGeometry, deformGpuGeometry, selectSurfaceMaterial })
   const container = document.createElement('div')
   document.body.append(container)
   const root = createRoot(container)
@@ -63,12 +64,37 @@ async function keysBuiltAhead(surfaces: readonly PrewarmedSurface[]) {
   }
 }
 
-async function keysOfLift(props: CardProps) {
+const SHADOWED = createElement('div', { style: { boxShadow: '0 4px 12px rgba(0, 0, 0, 0.4)' } }, 'Card')
+const PLAIN = createElement('div', null, 'Card')
+
+function card(canvasId: string, props: CardProps, content: ReactElement = SHADOWED) {
+  return createElement(Surface<Values>, { canvasId, size: [200, 120], ...props }, content)
+}
+
+let restCount = 0
+
+function restOn({ host, root }: ReturnType<typeof mountCanvas>, cards: readonly ReactElement[]) {
+  return new Promise<void>((resolve) => {
+    const whenBuilt = createElement(Surface.Prewarm, { key: String(restCount++), canvasId: host.id, surfaces: [], onReady: resolve })
+    root.render(createElement(Fragment, null, ...cards, whenBuilt))
+  })
+}
+
+async function keysBuiltAtRest(props: CardProps, content?: ReactElement) {
+  const canvas = mountCanvas('prewarm-rest')
+  try {
+    await restOn(canvas, [card(canvas.host.id, { ...props, inScene: false }, content)])
+    return new Set(canvas.pipelineCacheKeys)
+  } finally {
+    canvas.host.renderer = null
+  }
+}
+
+async function keysOfLift(props: CardProps, content?: ReactElement) {
   const { host, internal, root, pipelineCacheKeys } = mountCanvas('prewarm-lift')
-  const content = createElement('div', { style: { boxShadow: '0 4px 12px rgba(0, 0, 0, 0.4)' } }, 'Card')
   try {
     for (let frame = 1; frame <= 20; frame++) {
-      flushSync(() => root.render(createElement(Surface<Values>, { canvasId: host.id, inScene: true, size: [200, 120], segments: [4, 4], ...props }, content)))
+      flushSync(() => root.render(card(host.id, { ...props, inScene: true }, content)))
       submit(host, [...internal.surfaces.values()].map((surface) => [surface, CARD_RECT]), frame * 16)
       await new Promise((resolve) => setTimeout(resolve, 5))
     }
@@ -86,7 +112,7 @@ function manifest(name: string, deformsVertices = false): MaterialManifest<Value
 const bend: CardProps['onFrame'] = ({ deform }) => { deform((x, y) => ({ x, y, z: 12 * Math.sin(x / 40) })) }
 
 it.each<{ readonly card: string; readonly props: CardProps; readonly named: PrewarmedSurface }>([
-  { card: 'a bent page look', props: { shadow: SHADOW, onFrame: bend }, named: { shadow: SHADOW, motion: 'bends' } },
+  { card: 'a bent page look', props: { shadow: SHADOW, onFrame: bend, segments: [4, 4] }, named: { shadow: SHADOW, motion: 'bends' } },
   { card: 'a finish with an edge light', props: { finish: { roughness: 0.4 }, shadow: true, edgeLight: {} }, named: { finish: { roughness: 0.4 }, shadow: true, edgeLight: {} } },
   { card: 'a material', props: { material: manifest('flat'), shadow: SHADOW, edgeLight: {} }, named: { material: manifest('flat'), shadow: SHADOW, edgeLight: {} } },
   { card: 'a material that bends', props: { material: manifest('bent', true), shadow: SHADOW }, named: { material: manifest('bent', true), shadow: SHADOW } },
@@ -95,4 +121,36 @@ it.each<{ readonly card: string; readonly props: CardProps; readonly named: Prew
   const built = await keysBuiltAhead([named])
   expect(asked.size).toBeGreaterThan(1)
   expect([...asked].filter((key) => !built.has(key))).toEqual([])
+})
+
+it.each<{ readonly card: string; readonly props: CardProps; readonly content?: ReactElement }>([
+  { card: 'a page look', props: {} },
+  { card: 'a bent page look', props: { shadow: SHADOW, onFrame: bend, segments: [4, 4] } },
+  { card: 'a finish with an edge light', props: { finish: { roughness: 0.4 }, shadow: true, edgeLight: {} } },
+  { card: 'a material', props: { material: manifest('flat'), shadow: SHADOW, edgeLight: {} } },
+  { card: 'a material with no CSS shadow', props: { material: manifest('plain'), shadow: SHADOW }, content: PLAIN },
+  { card: 'a material that bends', props: { material: manifest('bent', true), shadow: SHADOW, onFrame: () => true, segments: [4, 4] } },
+])('builds for $card at rest exactly the pipelines its lift asks for', async ({ props, content }) => {
+  const asked = await keysOfLift(props, content)
+  const built = await keysBuiltAtRest(props, content)
+  expect(asked.size).toBeGreaterThan(0)
+  expect([...built].sort()).toEqual([...asked].sort())
+})
+
+it('makes one stand-in for resting cards that draw alike', async () => {
+  const canvas = mountCanvas('prewarm-equal')
+  const { factory } = createManifestDriver(manifest('equal'))
+  const create = vi.fn(factory.create)
+  const materialFactory = { ...factory, create }
+  await restOn(canvas, Array.from({ length: 5 }, (_, index) => createElement(Fragment, { key: index }, card(canvas.host.id, { materialFactory, inScene: false }))))
+  expect(create).toHaveBeenCalledTimes(1)
+})
+
+it('builds the new look of a card that changes at rest', async () => {
+  const canvas = mountCanvas('prewarm-change')
+  const look = { inScene: false, finish: { roughness: 0.4 } } as const
+  await restOn(canvas, [card(canvas.host.id, look)])
+  const before = new Set(canvas.pipelineCacheKeys)
+  await restOn(canvas, [card(canvas.host.id, { ...look, finish: { roughness: 0.4, side: 'double' } })])
+  expect([...canvas.pipelineCacheKeys].filter((key) => !before.has(key))).not.toEqual([])
 })

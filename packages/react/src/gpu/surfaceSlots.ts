@@ -99,7 +99,7 @@ export function syncSurfacePad<T>(surface: SurfaceRuntime<T>, chrome?: SurfaceCh
   const drawsUnder = !unlit && material?.vertexStage !== undefined && material.vertexStage() !== null
   const inScene = props.drawInScene && (unlit || drawsUnder)
   const measured = inScene ? chrome ?? heldChrome(surface, source) : EMPTY_CHROME
-  const outset = cutsCorners(measured) ? 0 : measured.outset
+  const outset = padOutset(measured)
   const padNeeded = drawsUnder && outset > 0
   const padDraw = syncPadDraw(surface, padNeeded)
   const drawn = unlit || (material !== undefined && padDrawsUnder(padDraw, material, padNeeded))
@@ -125,8 +125,10 @@ function warnOutlineUndrawn<T>(surface: SurfaceRuntime<T>, pad: number): void {
   if (source && drawn) warnOutlineOutside(props.chromeEl ?? source.element)
 }
 
-function cutsCorners(chrome: SurfaceChrome): boolean {
-  return !chrome.cornersCarried && chrome.radii.some((r) => r > 0)
+/** How far the pad reaches around a card with this chrome, in CSS px: 0 where the capture lacks its rounded corners. */
+export function padOutset(chrome: SurfaceChrome): number {
+  const cutsCorners = !chrome.cornersCarried && chrome.radii.some((r) => r > 0)
+  return cutsCorners ? 0 : chrome.outset
 }
 
 export const loadShadowApart = lazyModule(() => import('./surfaceShadowApart'), 'the shadow capture code could not load, so a Surface draws its shadow with its content.')

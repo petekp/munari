@@ -11,7 +11,6 @@
 import { useCallback, useEffect, useRef, useState, type MouseEvent } from 'react'
 import {
   ElementSurface,
-  Surface,
   SurfaceCanvas,
   requestGpuFrame,
   supportsCapture,
@@ -146,7 +145,6 @@ export function CandidateCopy() {
           style={{ position: 'absolute', inset: 0, zIndex: 40, pointerEvents: 'none' }}
         />
       )}
-      {supported && <Surface.Prewarm canvasId={CANVAS_ID} surfaces={[{ material: suckCopyManifest }]} />}
       <div className="cand-code-wrap">
         <div className="cand-code-bar">
           <span>Surface.tsx</span>

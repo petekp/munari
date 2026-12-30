@@ -27,19 +27,11 @@ import { densitySupply } from './flightDensityLaw'
 import { type AeroFollow } from './flightPhysicsLaw'
 
 export const CANVAS_ID = 'flight'
-const FLIGHT_LOOK = {
-  material: flightCardAeroManifest,
-  shadow: { opacity: 0.24, blur: 12, elevationScale: 0.35, fadeCssShadow: true },
-} as const
+const FLIGHT_SHADOW = { opacity: 0.24, blur: 12, elevationScale: 0.35, fadeCssShadow: true } as const
 // Distant top-left key matching flightCard.material shade `L = (-0.45, 0.62, 0.65)`.
 export const FLIGHT_LIGHTING = { key: { x: -440, y: -1200, z: 3600 } } as const
 
 export const requestFlightFrame = () => requestGpuFrame(CANVAS_ID)
-
-/** Builds the flying card's pipelines before its first lift. */
-export function FlightPrewarm() {
-  return <Surface.Prewarm canvasId={CANVAS_ID} surfaces={[FLIGHT_LOOK]} />
-}
 
 export interface CardSurfaceProps {
   readonly card: Card
@@ -174,7 +166,8 @@ export function CardSurface({
       inScene={inScene}
       segments={[20, 14]}
       resolution={isFlying ? density : 'auto'}
-      {...FLIGHT_LOOK}
+      material={flightCardAeroManifest}
+      shadow={FLIGHT_SHADOW}
       onFrame={handleFrame}
       onPresentationChange={isFlying ? presentationChange : undefined}
       onStatusChange={isFlying ? statusChange : undefined}

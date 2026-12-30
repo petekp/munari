@@ -20,7 +20,7 @@ import {
   type SurfaceFinish,
 } from '../primitives/surface/surfaceFinish'
 import { lazyModule, type LazyModule } from '@munari/core'
-import { FINISH_KIND_READS_BACKDROP, selectFinishManifestKind, type FinishManifestKind } from './finishKind'
+import { FINISH_KIND_READS_BACKDROP, finishVariantKey, selectFinishManifestKind, type FinishManifestKind } from './finishKind'
 import { hexToLinearRgb } from '../lib/linearColor'
 import { loadLtcModules } from './ltc'
 import { createManifestMaterial, type ManifestMaterial, type MaterialManifest } from './manifest'
@@ -164,14 +164,11 @@ export function createGpuFinishMaterial(
   let active: ManifestMaterial<FinishManifestUniforms> | null = null
   let pending: FinishVariant | null = null
   let activeKey = ''
-  const initial = resolveFinish(initialFinish)
-  let requestedKind = selectFinishManifestKind(initial)
-  let requestedDouble = initial.side === 'double'
-  let requestedHasBody = initial.color !== null
+  let requested = resolveFinish(initialFinish)
   let hasPanel = initialPanel
-  let requestedBody = finishBody(initial)
+  let requestedBody = finishBody(requested)
   let body = requestedBody
-  let latestUniforms = packFinishUniforms(initial)
+  let latestUniforms = packFinishUniforms(requested)
   let uploadedUniforms: FinishManifestUniforms | null = null
 
   let firstReady: (() => void) | undefined
@@ -221,8 +218,8 @@ export function createGpuFinishMaterial(
 
   const startVariant = (key: string): void => {
     cancelPending()
-    const kind = requestedKind
-    const request: FinishVariant = { key, kind, doubleSided: requestedDouble, hasPanel, hasBody: requestedHasBody, material: null }
+    const kind = selectFinishManifestKind(requested)
+    const request: FinishVariant = { key, kind, doubleSided: requested.side === 'double', hasPanel, hasBody: requested.color !== null, material: null }
     pending = request
     const compileOnceLoaded = (): boolean => {
       const manifest = manifests[kind](loadSettled)
@@ -239,7 +236,7 @@ export function createGpuFinishMaterial(
 
   /** Show what was last asked for: at once when the displayed pipeline can, else once the one that can has built. */
   const showRequested = (): void => {
-    const key = `${requestedKind}|${String(requestedDouble)}|${String(hasPanel)}|${String(requestedHasBody)}`
+    const key = finishVariantKey(requested, hasPanel)
     if (key !== activeKey) {
       if (key !== pending?.key) startVariant(key)
       return
@@ -262,7 +259,7 @@ export function createGpuFinishMaterial(
     unavailable,
     usesDynamicFrameOffset: true,
     get needsBackdrop() {
-      return active ? Boolean(active.needsBackdrop) : FINISH_KIND_READS_BACKDROP[requestedKind]
+      return active ? Boolean(active.needsBackdrop) : FINISH_KIND_READS_BACKDROP[selectFinishManifestKind(requested)]
     },
     get shadowMask() {
       return active?.shadowMask
@@ -277,12 +274,9 @@ export function createGpuFinishMaterial(
     updateFrameUniforms(_m: Mat4, _w: Mat4) {},
     updateFinish(finish: SurfaceFinish) {
       if (disposed) return
-      const nextResolved = resolveFinish(finish)
-      requestedKind = selectFinishManifestKind(nextResolved)
-      requestedDouble = nextResolved.side === 'double'
-      requestedHasBody = nextResolved.color !== null
-      latestUniforms = packFinishUniforms(nextResolved)
-      requestedBody = finishBody(nextResolved)
+      requested = resolveFinish(finish)
+      latestUniforms = packFinishUniforms(requested)
+      requestedBody = finishBody(requested)
       showRequested()
     },
     setPanel(next: boolean) {

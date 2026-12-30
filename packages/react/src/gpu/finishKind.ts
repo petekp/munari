@@ -7,7 +7,7 @@
 // chunk, because the stand-in for a finish whose module has not loaded needs it.
 //
 // Ownership: finishLookup.ts compiles the kinds; surfaceMaterialSlot.ts stands a finish in
-// for its module while it loads.
+// for its module while it loads; surfacePrewarmBuild.ts builds each variant once.
 
 import type { FinishValues } from '../primitives/surface/surfaceFinish'
 
@@ -23,6 +23,11 @@ export const FINISH_KIND_READS_BACKDROP = {
   layered: false,
   transmissive: true,
 } as const satisfies Record<FinishManifestKind, boolean>
+
+/** Names the pipelines a finish draws with. Finishes with one key differ only in uniform values. */
+export function finishVariantKey(resolved: FinishValues, hasPanel: boolean): string {
+  return `${selectFinishManifestKind(resolved)}|${String(resolved.side === 'double')}|${String(hasPanel)}|${String(resolved.color !== null)}`
+}
 
 /** Resolves which compiled manifest kind a finish needs. */
 export function selectFinishManifestKind(resolved: FinishValues): FinishManifestKind {

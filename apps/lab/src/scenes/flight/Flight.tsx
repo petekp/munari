@@ -23,7 +23,7 @@ import {
 import { closestFrom } from '../../lib/dom'
 import { useReducedMotion } from '../../lib/useReducedMotion'
 import { COLS, seedCards, START, type Card, type ColId } from './FlightCardBody'
-import { CANVAS_ID, CardSurface, FLIGHT_LIGHTING, FlightPrewarm, requestFlightFrame } from './FlightCardSurface'
+import { CANVAS_ID, CardSurface, FLIGHT_LIGHTING, requestFlightFrame } from './FlightCardSurface'
 import {
   FOV,
   LIFT_Z,
@@ -587,7 +587,6 @@ export function FlightApp() {
 
       <UndoBar {...undoBar} />
 
-      <FlightPrewarm />
       <div className="l14-overlay">
         <SurfaceCanvas
           softwareRendering="allow"

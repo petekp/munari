@@ -14,7 +14,7 @@ import { observeElementSize } from '../primitives/surface/untransformedBox'
 import { finishBody } from '../primitives/surface/surfaceBody'
 import { useSurfaceDevicePixelRatio } from '../primitives/surface/surfaceDevicePixelRatio'
 import { usePageSlotDeviceGrid } from '../primitives/surface/surfacePageSlotDeviceGrid'
-import { SurfacePrewarm } from './SurfacePrewarm'
+import { SurfacePrewarm, useBuiltAtRest } from './SurfacePrewarm'
 import { useHeldByValue } from '../primitives/surface/useHeldByValue'
 import { useCopyCounterBalance } from '../primitives/surface/useCopyCounterBalance'
 import { materialRefusal, resolveGpuSurfaceStatus, useSurfaceStatusReporter, type SurfaceStatusObservation } from './surfaceStatus'
@@ -303,6 +303,11 @@ export function useSurfaceView<TUniforms = Record<string, never>>({
     surface.source?.setSize(sizeW, sizeH)
     surface.syncDomHold()
   }, [surface, captureRoot, sizeW, sizeH, sizeExplicit, copy])
+
+  useBuiltAtRest(host, {
+    finish, material: materialProp, materialFactory, shadow, edgeLight, onFrame, segments: heldSegments,
+    inScene, drawInScene, isFar: residencyReason === 'offscreen', chromeEl,
+  })
 
   // Before the lift this commit may start, so a Surface that rested at the page lifts once, in its new mode.
   const drewInSceneRef = useRef(drawInScene)

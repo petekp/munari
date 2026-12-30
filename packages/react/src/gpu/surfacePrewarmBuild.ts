@@ -1,38 +1,59 @@
 // Surface prewarm build — makes the pipelines of `/gpu` Surfaces that have not
 // lifted yet.
 //
-// The law: each card is made by the code that makes a mounting Surface's, then
+// The law: each card is made by the code that makes a lifting Surface's, then
 // dropped. Its pipelines stay in the renderer's cache under the keys that
 // Surface will ask for, so nothing here names a pipeline. A pipeline that fails
-// leaves the cache, and the Surface builds it again at its lift. Builds run one
-// at a time, each when the page is idle, so an engine that stops the page for
-// a compile stops it for one at a time. What any lift needs comes first, and
-// the four-sample versions of a turned card come last.
+// leaves the cache, and the Surface builds it again at its lift.
 //
-// Whether a card needs its pad draw depends on the CSS shadow and outline of
-// content that may not be mounted, so every card with a material gets it.
+// Each renderer has one queue, for the cards at rest and the cards
+// `Surface.Prewarm` names. It builds one card at a time, each when the page is
+// idle, so an engine that stops the page for a compile stops it for one at a
+// time. Cards that would ask for the same pipelines are one build: the second
+// makes nothing. A card that lifts or unmounts leaves the queue. What any lift
+// needs comes first, and the four-sample versions of a turned card come last.
+// A card whose shader cannot be downloaded holds the queue until it can. The
+// others then build at their lift.
 //
-// Ownership: `SurfacePrewarm.tsx` starts and stops it; `solidFrames.ts` builds
-// the four-sample versions.
+// A card on the page gets the pad draw only when its content has a CSS shadow
+// or outline as its turn comes. A named card has no content to read, so it gets
+// the pad.
+//
+// Ownership: `SurfacePrewarm.tsx` says which cards wait; `solidFrames.ts`
+// builds the four-sample versions.
 
+import { measureSurfaceChrome } from '@munari/core'
+import { resolveFinish } from '../primitives/surface/surfaceFinish'
 import type { SurfaceLighting } from '../primitives/surface/surfaceLight'
+import { finishVariantKey } from './finishKind'
 import { panelOf } from './gpuGeometry'
+import type { GpuHost } from './host'
 import { createManifestDriver, usesUnlitSurfaceShader, type MaterialManifest } from './manifest'
 import { whenIdle } from './solidFrames'
 import { loadEdgeLightDraw } from './surfaceEdgeLight'
 import { selectSurfaceMaterial, type SurfaceMaterialSlot } from './surfaceMaterialSlot'
 import { finishModule, shadowModule } from './surfaceModuleLoaders'
 import { createPlaneGeometry } from './surfacePlane'
-import type { AnyMaterialManifest, PrewarmedSurface } from './SurfacePrewarm'
-import { loadPadDraw, loadShadowApart } from './surfaceSlots'
+import type { AnyMaterialManifest, CardAhead } from './SurfacePrewarm'
+import { loadPadDraw, loadShadowApart, padOutset } from './surfaceSlots'
 import type { GpuMaterial, GpuMaterialFactory, GpuRenderer } from './webgpu'
 
-interface PrewarmRequest {
-  readonly renderer: GpuRenderer
+/** A card's draws, read when its turn comes. */
+interface CardPlan {
+  readonly card: CardAhead
   readonly lighting: SurfaceLighting
-  readonly surfaces: readonly PrewarmedSurface[]
-  /** Aborted, it starts no other build. The one that runs finishes, and its pipelines stay. */
-  readonly signal: AbortSignal
+  readonly drawsPad: boolean
+  readonly fadesCssShadow: boolean
+  readonly isEdgeLit: boolean
+  /** Equal for cards that draw with the same pipelines. */
+  readonly key: string
+}
+
+interface BuildQueue {
+  readonly waiting: Set<CardAhead>
+  readonly built: Set<string>
+  readonly drained: Set<() => void>
+  isRunning: boolean
 }
 
 type MaterialOwner = Parameters<typeof selectSurfaceMaterial>[0]['owner']
@@ -57,7 +78,7 @@ async function buildDraw(make: (wake: () => void) => StandIn): Promise<void> {
   }
 }
 
-function factoryOf({ materialFactory, material }: PrewarmedSurface): GpuMaterialFactory | undefined {
+function factoryOf({ materialFactory, material }: CardAhead): GpuMaterialFactory | undefined {
   if (materialFactory || !material) return materialFactory
   return createManifestDriver(asManifest(material)).factory
 }
@@ -67,19 +88,42 @@ function asManifest(material: AnyMaterialManifest): MaterialManifest<unknown> {
   return material as MaterialManifest<unknown>
 }
 
-async function selectMaterial({ renderer, lighting }: PrewarmRequest, surface: PrewarmedSurface): Promise<SurfaceMaterialSlot | null> {
-  const { finish } = surface
+const materialIds = new WeakMap<object, number>()
+let materialCount = 0
+
+function materialKey({ finish, materialFactory, material }: CardAhead, lighting: SurfaceLighting): string {
+  if (finish) return finishVariantKey(resolveFinish(finish), panelOf(lighting) !== undefined)
+  const source = materialFactory ?? material
+  if (!source) return 'unlit'
+  const id = materialIds.get(source) ?? ++materialCount
+  materialIds.set(source, id)
+  return String(id)
+}
+
+function planCard(card: CardAhead, lighting: SurfaceLighting): CardPlan {
+  const { shadow, edgeLight, motion, hasSegments, chromeEl } = card
+  const chrome = chromeEl && measureSurfaceChrome(chromeEl)
+  const drawsPad = !chrome || padOutset(chrome) > 0
+  const hasCssShadow = !chrome || chrome.shadow.length > 0
+  const fadesCssShadow = shadow !== true && shadow !== false && shadow?.fadeCssShadow === true && drawsPad && hasCssShadow
+  const isEdgeLit = Boolean(edgeLight) && lighting !== 'none'
+  const key = JSON.stringify([materialKey(card, lighting), Boolean(shadow), fadesCssShadow, isEdgeLit, drawsPad, motion, hasSegments])
+  return { card, lighting, drawsPad, fadesCssShadow, isEdgeLit, key }
+}
+
+async function selectMaterial(renderer: GpuRenderer, { card, lighting }: CardPlan): Promise<SurfaceMaterialSlot | null> {
+  const { finish } = card
   const finishMod = finish ? await finishModule.settled() : null
   if (finish && !finishMod) return null
   const owner: MaterialOwner = { materialSlot: null, uploadedMaterial: null }
   selectSurfaceMaterial({
-    owner, renderer, finish, finishMod, hasPanel: panelOf(lighting) !== undefined, factory: factoryOf(surface), uniforms: undefined, invalidate() {},
+    owner, renderer, finish, finishMod, hasPanel: panelOf(lighting) !== undefined, factory: factoryOf(card), uniforms: undefined, invalidate() {},
   })
   return owner.materialSlot
 }
 
-async function buildPad(renderer: GpuRenderer, material: GpuMaterial): Promise<void> {
-  const mod = usesUnlitSurfaceShader(material) ? null : await loadPadDraw.settled()
+async function buildPad(renderer: GpuRenderer, material: GpuMaterial, { drawsPad }: CardPlan): Promise<void> {
+  const mod = !drawsPad || usesUnlitSurfaceShader(material) ? null : await loadPadDraw.settled()
   if (!mod) return
   await buildDraw((wake) => {
     const pad = mod.createSurfacePad(renderer, wake)
@@ -87,13 +131,15 @@ async function buildPad(renderer: GpuRenderer, material: GpuMaterial): Promise<v
   })
 }
 
-async function buildShadow(renderer: GpuRenderer, material: GpuMaterial, { shadow, motion }: PrewarmedSurface): Promise<void> {
+async function buildShadow(renderer: GpuRenderer, material: GpuMaterial, { card, fadesCssShadow }: CardPlan): Promise<void> {
+  const { shadow, motion, hasSegments } = card
   const mod = shadow ? await shadowModule.settled() : null
   if (!shadow || !mod) return
+  const bends = motion === 'bends' || (hasSegments === true && motion !== 'none' && !material.deformsVertices)
   await buildDraw((wake) => {
     const handle = mod.createGpuSurfaceShadow(renderer, shadow, wake)
     const plane = createPlaneGeometry(renderer.device, 1, 1)
-    plane.deformed = motion === 'bends'
+    plane.deformed = bends
     return {
       settled: () => handle.prewarmDeformed(material, plane) && handle.isReady(),
       dispose() {
@@ -102,12 +148,11 @@ async function buildShadow(renderer: GpuRenderer, material: GpuMaterial, { shado
       },
     }
   })
-  const fades = shadow !== true && shadow.fadeCssShadow === true
-  if (fades) await (await loadShadowApart.settled())?.prewarmShadowApart(renderer)
+  if (fadesCssShadow) await (await loadShadowApart.settled())?.prewarmShadowApart(renderer)
 }
 
-async function buildEdgeLight({ renderer, lighting }: PrewarmRequest, material: GpuMaterial, { edgeLight }: PrewarmedSurface): Promise<void> {
-  const mod = edgeLight && lighting !== 'none' ? await loadEdgeLightDraw.settled() : null
+async function buildEdgeLight(renderer: GpuRenderer, material: GpuMaterial, { isEdgeLit }: CardPlan): Promise<void> {
+  const mod = isEdgeLit ? await loadEdgeLightDraw.settled() : null
   if (!mod) return
   await buildDraw((wake) => {
     const light = mod.createSurfaceEdgeLight(renderer, wake, () => {})
@@ -115,22 +160,17 @@ async function buildEdgeLight({ renderer, lighting }: PrewarmRequest, material: 
   })
 }
 
-/** Builds what `surface` draws with at one sample per pixel, and returns what its turned frames would add. */
-async function buildSurface(request: PrewarmRequest, surface: PrewarmedSurface) {
-  const { renderer, signal } = request
-  const slot = await selectMaterial(request, surface)
+/** Builds what the card draws with at one sample per pixel, and returns what its turned frames would add. Stops between two draws once `isWanted` is false. */
+async function buildCard(renderer: GpuRenderer, plan: CardPlan, isWanted: () => boolean) {
+  const slot = await selectMaterial(renderer, plan)
   if (!slot) return { turns: false, readsBackdrop: false }
   try {
     const { material } = slot
     await material.ready
-    for (const build of [
-      () => buildPad(renderer, material),
-      () => buildShadow(renderer, material, surface),
-      () => buildEdgeLight(request, material, surface),
-    ]) {
-      if (!signal.aborted) await build()
+    for (const build of [buildPad, buildShadow, buildEdgeLight]) {
+      if (isWanted()) await build(renderer, material, plan)
     }
-    return { turns: surface.motion !== 'none' || material.deformsVertices === true, readsBackdrop: material.needsBackdrop === true }
+    return { turns: plan.card.motion !== 'none' || material.deformsVertices === true, readsBackdrop: material.needsBackdrop === true }
   } finally {
     slot.release()
   }
@@ -138,21 +178,64 @@ async function buildSurface(request: PrewarmRequest, surface: PrewarmedSurface) 
 
 const idle = () => new Promise<void>(whenIdle)
 
-/** Builds the pipelines of `surfaces`. Settles when each is built or has failed, or once `signal` is aborted. */
-export async function prewarmSurfaces(request: PrewarmRequest): Promise<void> {
-  const { renderer, surfaces, signal } = request
-  let turns = false
-  let readsBackdrop = false
-  for (const surface of surfaces) {
-    await idle()
-    if (signal.aborted) return
-    try {
-      const built = await buildSurface(request, surface)
-      turns ||= built.turns
-      readsBackdrop ||= built.readsBackdrop
-    } catch (error) {
-      if (process.env.NODE_ENV !== 'production') console.error('[munari/gpu] a Surface could not be built ahead, so it builds at its first lift.', error)
+async function runQueue(host: GpuHost, renderer: GpuRenderer, queue: BuildQueue): Promise<void> {
+  const { waiting, built } = queue
+  const isCurrent = () => host.renderer === renderer
+  do {
+    let turns = false
+    let readsBackdrop = false
+    let hasWorked = true
+    // A card that starts to wait during the loop is visited too, and one that leaves is not.
+    for (const card of waiting) {
+      if (hasWorked) await idle()
+      if (!isCurrent()) return
+      const isWanted = () => isCurrent() && waiting.has(card)
+      if (!isWanted()) continue
+      try {
+        const plan = planCard(card, host.lighting)
+        hasWorked = !built.has(plan.key)
+        if (hasWorked) {
+          built.add(plan.key)
+          const made = await buildCard(renderer, plan, isWanted)
+          turns ||= made.turns
+          readsBackdrop ||= made.readsBackdrop
+          if (!isWanted()) built.delete(plan.key)
+        }
+      } catch (error) {
+        if (process.env.NODE_ENV !== 'production') console.error('[munari/gpu] a Surface could not be built ahead, so it builds at its first lift.', error)
+      }
+      waiting.delete(card)
     }
+    if (turns) await renderer.prepareSolidFrames(readsBackdrop)
+    else await idle()
+    if (!isCurrent()) return
+  } while (waiting.size > 0)
+  queue.isRunning = false
+  const listeners = [...queue.drained]
+  queue.drained.clear()
+  for (const listener of listeners) listener()
+}
+
+const queues = new WeakMap<GpuRenderer, BuildQueue>()
+
+/**
+ * Builds the pipelines of `cards` for the host's renderer. `onBuilt` runs once no card waits, with each pipeline built
+ * or failed. Returns the function that takes the cards out of the queue: a build that runs finishes its current draw.
+ */
+export function buildAhead(host: GpuHost, cards: readonly CardAhead[], onBuilt?: () => void): () => void {
+  const { renderer } = host
+  if (!renderer) return () => {}
+  const queue = queues.get(renderer) ?? { waiting: new Set(), built: new Set(), drained: new Set(), isRunning: false }
+  queues.set(renderer, queue)
+  const asks = cards.map((card) => ({ ...card }))
+  for (const ask of asks) queue.waiting.add(ask)
+  if (onBuilt) queue.drained.add(onBuilt)
+  if (!queue.isRunning) {
+    queue.isRunning = true
+    void runQueue(host, renderer, queue)
   }
-  if (turns && !signal.aborted) await renderer.prepareSolidFrames(readsBackdrop)
+  return () => {
+    for (const ask of asks) queue.waiting.delete(ask)
+    if (onBuilt) queue.drained.delete(onBuilt)
+  }
 }
