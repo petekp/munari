@@ -9,7 +9,7 @@
 // host, frameloop promotion, the per-frame tick and the render wrapper.
 
 import { useCallback, useEffect, useLayoutEffect, useRef } from 'react'
-import { addAfterEffect, useThree, type CanvasProps } from '@react-three/fiber'
+import { addAfterEffect, useStore, useThree, type CanvasProps } from '@react-three/fiber'
 import { NoToneMapping, type Camera, type Object3D } from 'three'
 import { DirectRenderPipeline, WebGPURenderer } from 'three/webgpu'
 import { onPressLost } from '@munari/core'
@@ -29,6 +29,7 @@ import { drawsInView, notePlaceRead, scrollCarries, scrolledOver, takePlaceRead,
 import { renderWithObservedClear } from './surfaceObservedClear'
 import { authoredMaterials, withholdMeshLandings } from './surfaceMeshLanding'
 import { createPointerLook, type PointerLook } from './surfacePointerLook'
+import { dropUndrawnHits } from './undrawnHits'
 
 /**
  * The renderer half of the host, mounted inside the Canvas.
@@ -57,6 +58,7 @@ export function SurfaceHostBridge({
   const gl = useThree((s) => s.gl)
   const invalidate = useThree((s) => s.invalidate)
   const get = useThree((s) => s.get)
+  const store = useStore()
   // The caller's idle mode, captured so a promotion can be undone exactly.
   const idleModeRef = useLatest(frameloop)
   const canvasPixelRatio = useThree((s) => s.viewport.dpr)
@@ -107,6 +109,8 @@ export function SurfaceHostBridge({
 
   // The meshes and the pointer gate cancel their own lost presses.
   useEffect(() => onPressLost(() => {}, document, gl.domElement), [gl])
+
+  useEffect(() => dropUndrawnHits(store), [store])
 
   useEffect(() => {
     const runtime = {

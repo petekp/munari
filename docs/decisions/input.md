@@ -90,7 +90,7 @@ Each frame, `/gpu` reads the page for every candidate first and then moves the h
 A ray hit on a Surface counts only when no other visible mesh is nearer along the ray (`surfaceOcclusion.ts`). Every relay consumer asks the same question.
 
 - Only a `THREE.Mesh` blocks, on the layers of the canvas's R3F raycaster. `Points`, `Line` and `Sprite` never do.
-- A mesh or material with `visible: false` does not block. Opacity and `colorWrite` do not count, so a transparent mesh can serve as a hit proxy.
+- A mesh or material with `visible: false` does not block. As a child of the Surface it hears no press either, though React Three Fiber's own raycast reports it: the canvas drops those hits (`undrawnHits.ts`). A child that captured the pointer before it was hidden keeps it until the release. Opacity and `colorWrite` do not count, so a transparent mesh can serve as a hit proxy.
 - A mesh must be nearer by more than a relative 1e-4. A closer call goes to the Surface, so a coplanar decal does not block.
 - A mesh whose `raycast` does nothing never blocks. That is how a scene opts a prop out.
 - A child mesh of the Surface blocks when it is a control: it, or a group between it and the Surface, has a React Three Fiber pointer handler (`surfaceControls.ts`). A child with none is an ornament and lets the pointer through. `onWheel` and `onPointerMissed` make no control.

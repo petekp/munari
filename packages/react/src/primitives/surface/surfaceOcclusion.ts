@@ -151,10 +151,17 @@ function raycastMesh(mesh: THREE.Mesh, raycaster: THREE.Raycaster): readonly THR
   return hits
 }
 
-function hitIsVisible(mesh: THREE.Mesh, hit: THREE.Intersection): boolean {
-  const { material } = mesh
+function hitIsVisible({ material }: Pick<THREE.Mesh, 'material'>, hit: THREE.Intersection): boolean {
   if (!Array.isArray(material)) return material.visible
   return material[hit.face?.materialIndex ?? 0]?.visible === true
+}
+
+/** Is `hit` on a child of a Surface that three does not draw? */
+export function isUndrawnChildHit(hit: THREE.Intersection): boolean {
+  const { object } = hit
+  if (surfaces.has(object) || !surfaceBelow(object)) return false
+  const hasMaterial = object instanceof THREE.Mesh || object instanceof THREE.Line || object instanceof THREE.Points || object instanceof THREE.Sprite
+  return !isShown(object) || (hasMaterial && !hitIsVisible(object, hit))
 }
 
 function collect(object: THREE.Object3D, raycaster: THREE.Raycaster, out: THREE.Intersection[]): void {
