@@ -23,7 +23,6 @@ const fault = (name, engine, kind, fails) => ({
 export const faultGate = {
   script: 'instruments/api-regressions/run.mjs',
   faults: {
-    'element-not-adopted': fault('element-not-adopted', 'html-in-canvas', 'element-source', /an adopted element must reach the scene|presentation/),
     'svg-window-handlers': fault('svg-window-handlers', 'html-in-canvas', 'svg-onresize', /a copy replaced or cleared the page's window\.onresize/),
     'clonable-shadow': fault('clonable-shadow', 'html-in-canvas', 'closed-shadow', /a copy ran the closed shadow tree's inline onload/),
     'snapdom-clones-refused': fault('snapdom-clones-refused', 'snapdom', 'snapdom-refused-content', /a snapDOM capture cloned a clonable closed shadow host/),

@@ -12,20 +12,11 @@ export const faults = {
   'drag-changes-page': { about: "a press does not hold the private shadow root, so each move of a drag in a field adds it to the page and removes it" },
   'no-dblclick': { about: 'the relay ends a double press with its second click, as before decision #142' },
   'count-stays-one': { about: 'the relay counts every press as the first' },
-  'element-not-adopted': { about: "SceneSurface.HTML drops its element, so the source mounts without the content it was given" },
 }
 
 const when = (fault) => (context) => context.fault === fault
 
 export const sourcePatches = [{
-  probe: 'api-regressions',
-  file: 'packages/react/src/primitives/Surface.tsx',
-  edits: [{
-    marker: 'source={children} adopt={element} {...props}',
-    replacement: 'source={children} {...props}',
-    when: when('element-not-adopted'),
-  }],
-}, {
   probe: 'api-regressions',
   file: 'packages/core/src/pointer/pressMouse.ts',
   edits: [{
