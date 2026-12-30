@@ -15,6 +15,7 @@
 import { holdPrivateRoot } from '../paint/fieldText'
 import { isTextField, type TextField } from '../paint/textCaret'
 import { isSelectable, userSelectOf } from '../paint/userSelect'
+import { generatedBoxAt, isEmptyOverText } from './coveredText'
 import type { RelayedPress } from './pointerMirror'
 import { blockAround, fieldOffsetAt, textPointIn, type TextPoint } from './textPoint'
 
@@ -47,6 +48,16 @@ interface TextPress extends PressedPage {
 type Place = readonly [node: Node, offset: number]
 type Span<T> = readonly [start: T, end: T]
 
+/** Where a press or a drag lands in a document. */
+interface Spot {
+  readonly place: Place
+  /** What hears that a selection starts here. */
+  readonly startsOn: Node
+  /** The text a repeated press takes its line from, and its word when `takesWord`. */
+  readonly text: TextPoint | null
+  readonly takesWord: boolean
+}
+
 /** Pressing these does something else on the page. */
 const OWN_PRESS = 'button, select, summary, input, textarea, [draggable="true"]'
 
@@ -70,8 +81,11 @@ function selectionsHaveDirection(): boolean {
 /** On macOS a drag above a text's lines goes to its start, and one below them to its end. Elsewhere it keeps to the pointer's x. */
 const pastLinesIsEnd = () => navigator.platform.startsWith('Mac')
 
+const isFirefox = () => CSS.supports('-moz-orient', 'inline')
+const isSafari = () => CSS.supports('font', '-apple-system-body')
+
 /** Firefox leaves the line break out of a triple press. The others take it. */
-const takesLineBreak = () => !CSS.supports('-moz-orient', 'inline')
+const takesLineBreak = () => !isFirefox()
 
 /** The word, space or mark at `index`. Past the end of a line it is the last one on it. */
 function wordAround(text: string, index: number): Span<number> {
@@ -148,7 +162,7 @@ function runAround(node: Text, block: Element): readonly Text[] {
 }
 
 /** The first text after `node` under `limit` that is laid out and can be selected. */
-function textAfter(node: Text, limit: Element): Text | null {
+function textAfter(node: Node, limit: Element): Text | null {
   const texts = document.createTreeWalker(limit, NodeFilter.SHOW_TEXT)
   const range = document.createRange()
   texts.currentNode = node
@@ -188,10 +202,32 @@ function paragraphPlaces(run: readonly Text[], block: Element, limit: Element): 
 
 const editorAround = (element: Element) => element.closest('[contenteditable]:not([contenteditable="false"])')
 
+/**
+ * The place a press on `element`'s own `::before` or `::after` takes: beside its
+ * text. Firefox takes none.
+ */
+function besideText(element: Element, box: '::before' | '::after'): Spot | null {
+  if (isFirefox()) return null
+  const isAtEnd = box === '::after' && !isSafari()
+  let node = textAfter(element, element)
+  for (let next = node; isAtEnd && next; next = textAfter(next, element)) node = next
+  const text = node && { node, offset: isAtEnd ? node.length : 0 }
+  const inward = (parent: Node) => (isAtEnd ? parent.lastChild : parent.firstChild)
+  let edge = inward(element)
+  for (let next = edge; next; next = inward(next)) edge = next
+  const isBesideText = text !== null && text.node === edge
+  return {
+    place: isBesideText ? [text.node, text.offset] : [element, isAtEnd ? element.childNodes.length : 0],
+    startsOn: element,
+    text,
+    takesWord: isBesideText && !isAtEnd,
+  }
+}
+
 /** The outermost element around `node` that is only ever selected whole. */
 function selectedWhole(node: Node): Element | null {
   let whole: Element | null = null
-  for (let element = node.parentElement; element; element = element.parentElement) {
+  for (let element = node instanceof Element ? node : node.parentElement; element; element = element.parentElement) {
     const own = userSelectOf(element)
     if (own === 'all') whole = element
     else if (own !== 'auto') break
@@ -203,26 +239,28 @@ function pressDocument({ root, relay, deepestElementAt, target, count, shift, x,
   const selection = document.getSelection()
   if (!selection) return null
   const limit = editorAround(target) ?? root
-  const pointIn = (from: Element, clientX: number, clientY: number): TextPoint | null => {
+  const spotIn = (from: Element, clientX: number, clientY: number): Spot | null => {
+    const box = generatedBoxAt(from, clientX, clientY)
+    if (box && isSelectable(from)) return besideText(from, box)
     for (let scope: Element | null = from; scope; scope = scope === limit ? null : scope.parentElement) {
-      const point = textPointIn(scope, clientX, clientY, pastLinesIsEnd())
-      if (point) return point
+      const text = textPointIn(scope, clientX, clientY, pastLinesIsEnd())
+      if (text) return { place: [text.node, text.offset], startsOn: text.node, text, takesWord: true }
+      if (isEmptyOverText(scope) && isSelectable(scope)) return { place: [scope, 0], startsOn: scope, text: null, takesWord: false }
     }
     return null
   }
-  const pressed = pointIn(target, x, y)
+  const pressed = spotIn(target, x, y)
   // The page puts a caret beside content with no text, which clears what was selected elsewhere.
   if (!pressed && !root.contains(selection.anchorNode)) selection.removeAllRanges()
-  if (!pressed || !relay(pressed.node, new Event('selectstart', { bubbles: true, cancelable: true }))) return null
-  const unitAt = (point: TextPoint): Span<Place> => {
-    const place: Place = [point.node, point.offset]
-    const block = blockAround(point.node)
-    if (count === 1 || !block) return [place, place]
-    const run = runAround(point.node, block)
-    return (count === 2 ? wordPlaces(run, point) : paragraphPlaces(run, block, limit)) ?? [place, place]
+  if (!pressed || !relay(pressed.startsOn, new Event('selectstart', { bubbles: true, cancelable: true }))) return null
+  const unitAt = ({ place, text, takesWord }: Spot): Span<Place> => {
+    const block = text && blockAround(text.node)
+    if (count === 1 || !block || (count === 2 && !takesWord)) return [place, place]
+    const run = runAround(text.node, block)
+    return (count === 2 ? wordPlaces(run, text) : paragraphPlaces(run, block, limit)) ?? [place, place]
   }
   const select = (base: Place, extent: Place) => selection.setBaseAndExtent(...base, ...extent)
-  const whole = selectedWhole(pressed.node)
+  const whole = selectedWhole(pressed.place[0])
   if (whole) {
     selection.selectAllChildren(whole)
     return null
@@ -234,17 +272,17 @@ function pressDocument({ root, relay, deepestElementAt, target, count, shift, x,
     kept.setStart(...start)
     kept.setEnd(...end)
   }
-  const extendTo = (point: TextPoint) => {
-    const [start, end] = unitAt(point)
+  const extendTo = (spot: Spot) => {
+    const [start, end] = unitAt(spot)
     const keptStart: Place = [kept.startContainer, kept.startOffset]
     const keptEnd: Place = [kept.endContainer, kept.endOffset]
-    if (isBefore([point.node, point.offset], keptStart)) select(keptEnd, start)
+    if (isBefore(spot.place, keptStart)) select(keptEnd, start)
     else select(keptStart, isBefore(end, keptEnd) ? keptEnd : end)
   }
   const { anchorNode, anchorOffset } = selection
   if (shift && anchorNode && root.contains(anchorNode)) {
     const { startContainer, startOffset, endContainer, endOffset } = selection.getRangeAt(0)
-    const at: Place = [pressed.node, pressed.offset]
+    const at = pressed.place
     const [start, end]: Span<Place> = [[startContainer, startOffset], [endContainer, endOffset]]
     const farther = lengthBetween(at, start) < lengthBetween(at, end) ? end : start
     const anchor: Place = selectionsHaveDirection() ? [anchorNode, anchorOffset] : farther
@@ -261,8 +299,8 @@ function pressDocument({ root, relay, deepestElementAt, target, count, shift, x,
       const { left, right, top, bottom } = limit.getBoundingClientRect()
       const within = (value: number, low: number, high: number) => Math.min(Math.max(value, low + 1), high - 1)
       const under = deepestElementAt(root, within(clientX, left, right), within(clientY, top, bottom))
-      const point = pointIn(under && limit.contains(under) ? under : limit, clientX, clientY)
-      if (point) extendTo(point)
+      const spot = spotIn(under && limit.contains(under) ? under : limit, clientX, clientY)
+      if (spot) extendTo(spot)
     },
   }
 }

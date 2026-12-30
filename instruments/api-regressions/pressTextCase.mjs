@@ -14,7 +14,7 @@ const GESTURES={
   'shift-press inside':{shiftTo:[TO,FROM+2]},
   tap:{touch:true},'double tap':{touch:true,count:2},'triple tap':{touch:true,count:3},
 }
-const TARGETS=['input','area','text','editable','unselectable','prevents']
+const TARGETS=['input','area','text','editable','unselectable','prevents','boxed','after','half','covered','button']
 
 const layoutOf=page=>page.evaluate(ids=>({
   pitch:document.getElementById('ruler').getBoundingClientRect().width/10,
@@ -29,7 +29,9 @@ const waitForClicks=(page,count)=>page.waitForFunction(count=>window.__pressClic
 const readSelection=page=>page.evaluate(()=>{
   const active=document.activeElement,selection=getSelection()
   if(active instanceof HTMLInputElement||active instanceof HTMLTextAreaElement)return {active:active.id,range:[active.selectionStart,active.selectionEnd]}
-  return {active:active?.id||active?.localName,text:String(selection).trim(),caret:selection.isCollapsed&&selection.anchorNode?selection.anchorNode.parentElement?.id+':'+selection.anchorOffset:null}
+  // Two presses at the end of a line can select its break, which is no text.
+  const text=String(selection).trim()
+  return {active:active?.id||active?.localName,text,caret:text===''&&selection.anchorNode?selection.anchorNode.parentElement?.id+':'+selection.anchorOffset:null}
 })
 
 async function reset(page,layout,input=page.mouse){
@@ -74,7 +76,7 @@ async function gesture(page,layout,id,{from=FROM,to,count=1,shiftTo=[],touch}){
 
 async function gestureAll(page,layout){
   const selected={}
-  for(const id of TARGETS)for(const [name,steps] of Object.entries(GESTURES))selected[`${name} on #${id}`]=await gesture(page,layout,id,steps)
+  for(const id of TARGETS)for(const [name,steps] of Object.entries(GESTURES))selected[`${name} on #${id}`]=await gesture(page,layout,id,steps).catch(cause=>{throw new Error(`a ${name} on #${id} did not finish`,{cause})})
   return selected
 }
 
