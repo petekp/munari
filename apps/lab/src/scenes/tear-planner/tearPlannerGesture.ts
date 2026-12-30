@@ -35,6 +35,7 @@ export function useSheetGesture({
   scrollerRef,
   slotRef,
   scenePresented,
+  canGrab,
 }: {
   readonly motion: SheetMotion
   readonly canvasId: string
@@ -42,8 +43,11 @@ export function useSheetGesture({
   readonly slotRef: RefObject<HTMLDivElement | null>
   /** Whether the sheets are drawn in the canvas; before that, the page's own HTML takes the pointer. */
   readonly scenePresented: boolean
+  /** Does a press here, in the flat sheet's px, lift the sheet? */
+  readonly canGrab: (x: number, y: number) => boolean
 }) {
   const presented = useLatest(scenePresented)
+  const grabs = useLatest(canGrab)
   useEffect(() => {
     const sheetPoint = (event: { clientX: number; clientY: number; target?: EventTarget | null }) => {
       const scroller = scrollerRef.current
@@ -57,7 +61,7 @@ export function useSheetGesture({
     let pointer: { clientX: number; clientY: number; hovers: boolean } | null = null
     const hoverAt = (event: { clientX: number; clientY: number; target?: EventTarget | null }) => {
       const at = presented.current ? sheetPoint(event) : null
-      if (motion.hover(at !== null && motion.inGrabZone(at.x, at.y))) requestGpuFrame(canvasId)
+      if (motion.hover(at !== null && grabs.current(at.x, at.y))) requestGpuFrame(canvasId)
     }
     const handTo = (clientX: number, clientY: number) => {
       const hand = handFromClient(slotRef.current, clientX, clientY)
@@ -67,7 +71,7 @@ export function useSheetGesture({
     const down = (event: PointerEvent) => {
       if (!event.isTrusted || event.button !== 0 || !presented.current || grabbing !== null) return
       const at = sheetPoint(event)
-      if (!at || !motion.inGrabZone(at.x, at.y)) return
+      if (!at || !grabs.current(at.x, at.y)) return
       const mode = motion.state.mode
       if (mode === 'fall' || mode === 'auto') return
       event.preventDefault()
@@ -160,5 +164,5 @@ export function useSheetGesture({
       window.removeEventListener('selectstart', keepSelection, true)
       page.removeEventListener('pointerleave', left)
     }
-  }, [motion, canvasId, scrollerRef, slotRef, presented])
+  }, [motion, canvasId, scrollerRef, slotRef, presented, grabs])
 }

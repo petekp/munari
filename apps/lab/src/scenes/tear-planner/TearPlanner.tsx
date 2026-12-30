@@ -30,6 +30,7 @@ import { PadBinding, PadReadout, isFalling, useSheetReading } from './TearPlanne
 import { PAD_CITY, sheetFor } from './tearPlannerAlmanac'
 import { EMPTY_SLOTS, SEED, carryInto, writeOnBlankLine, type Days, type Slots, type Task } from './tearPlannerTasks'
 import { GrabZone, TearPlannerPage, sheetLayout, sheetSizeFor, type SheetSize } from './TearPlannerPage'
+import { LOOK, LOOK_SEED, LookBinding, LookPage, LookSurround, feelOn, isPlaced, onControl, paperBeneath, placeSheet } from './TearPlannerLooks'
 import './tearPlanner.css'
 
 const CANVAS_ID = 'munari-tear-planner'
@@ -76,6 +77,11 @@ function useSheetSize(scrollerRef: RefObject<HTMLDivElement | null>): SheetSize 
     if (!scroller) return
     const coarsePointer = matchMedia('(pointer: coarse)')
     const fit = () => {
+      if (LOOK) {
+        const next = placeSheet(LOOK, scroller.offsetWidth, scroller.offsetHeight)
+        setSize((size) => (size && isPlaced(size) && size.width === next.width && size.height === next.height && size.left === next.left && size.top === next.top && size.fov === next.fov ? size : next))
+        return
+      }
       const { left, right } = safeSides()
       const next = sheetSizeFor(scroller.offsetWidth - left - right, scroller.offsetHeight, coarsePointer.matches)
       setSize((size) => (size?.width === next.width && size.height === next.height ? size : next))
@@ -250,12 +256,13 @@ const sheetStyle = (size: SheetSize): CSSProperties & Record<`--${string}`, stri
 export function TearPlannerApp() {
   const scrollerRef = useRef<HTMLDivElement>(null)
   const size = useSheetSize(scrollerRef)
-  const layout = size ? sheetLayout(size) : undefined
+  const layout = size && !LOOK ? sheetLayout(size) : undefined
   return (
     <div
       ref={scrollerRef}
       className="tp-scroller"
       data-sheet={layout}
+      data-look={LOOK?.id}
       data-compact={layout === 'compact' || layout === 'short' || undefined}
       style={size ? sheetStyle(size) : undefined}
     >
@@ -274,15 +281,15 @@ function TearPlannerPad({ size, scrollerRef }: { readonly size: SheetSize; reado
   const [topIndex, setTopIndex] = useState<0 | 1>(0)
   // A new size starts a new motion at rest, with the same page on top and the
   // same share of it torn. A page that was already coming off comes off at once.
-  const [sized, setSized] = useState(() => ({ size, motion: createSheetMotion(size.width, size.height), wasTurning: false }))
+  const [sized, setSized] = useState(() => ({ size, motion: createSheetMotion(size.width, size.height, { feel: LOOK ? feelOn(LOOK, size) : undefined }), wasTurning: false }))
   let { motion, wasTurning } = sized
   if (sized.size !== size) {
     const { mode, tearFront, width } = motion.state
     wasTurning = mode === 'fall' || mode === 'auto'
-    motion = createSheetMotion(size.width, size.height, { topIndex, torn: 1 - tearFront / width })
+    motion = createSheetMotion(size.width, size.height, { topIndex, torn: 1 - tearFront / width, feel: LOOK ? feelOn(LOOK, size) : undefined })
     setSized({ size, motion, wasTurning })
   }
-  const [days, setDays] = useState<Days>(SEED)
+  const [days, setDays] = useState<Days>(LOOK ? LOOK_SEED : SEED)
 
   const today = sheetFor(offset)
   const tomorrow = sheetFor(offset + 1)
@@ -295,7 +302,8 @@ function TearPlannerPad({ size, scrollerRef }: { readonly size: SheetSize; reado
 
   const falling = useSheetReading(motion, isFalling)
   const latest = useLatest({ offset, tomorrowSlots })
-  useSheetGesture({ motion, canvasId, scrollerRef, slotRef, scenePresented })
+  const canGrab = (x: number, y: number) => (LOOK ? motion.onSheet(x, y) && !onControl(slotRef.current, x, y) : motion.inGrabZone(x, y))
+  useSheetGesture({ motion, canvasId, scrollerRef, slotRef, scenePresented, canGrab })
   useLayoutEffect(() => {
     const slowmo = Number(new URLSearchParams(window.location.search).get('slowmo'))
     if (slowmo > 1) motion.state.timeScale = 1 / slowmo
@@ -393,6 +401,51 @@ function TearPlannerPad({ size, scrollerRef }: { readonly size: SheetSize; reado
 
   const carrying = tomorrowSlots.filter((t) => t && todayIds.has(t.id)).length
 
+  const slot = (
+    <div
+      ref={slotRef}
+      className="tp-slot"
+      style={{ width: size.width, height: size.height, background: LOOK ? paperBeneath(LOOK, tomorrow.weekday) : undefined }}
+      data-lift={scenePresented || undefined}
+      data-falling={falling || undefined}
+    >
+      {pages.map((page) => (
+        <div key={page.index} className="tp-layer" data-top={page.isTop || undefined} inert={!page.live}>
+          <SheetSurface
+            index={page.index}
+            size={size}
+            canvasId={canvasId}
+            inScene={supported}
+            live={page.live}
+            onPresentationChange={handleSheetPresentation}
+            motion={motion}
+          >
+            {LOOK
+              ? <LookPage look={LOOK} size={size} live={page.live} sheet={page.sheet} slots={page.slots} onText={page.onText} onToggle={page.onToggle} />
+              : <TearPlannerPage size={size} sheet={page.sheet} slots={page.slots} carriedCount={page.carried} onText={page.onText} onToggle={page.onToggle} />}
+          </SheetSurface>
+        </div>
+      ))}
+      {!LOOK && <GrabZone touch />}
+    </div>
+  )
+
+  if (LOOK && isPlaced(size)) {
+    return (
+      <SurfaceCanvas softwareRendering="allow" id={canvasId} fov={size.fov} frameloop="demand" pointerMode="surfaces" style={CANVAS_STYLE}>
+        <div className="tpl-stage" data-look={LOOK.id}>
+          <LookSurround look={LOOK} motion={motion} placed={size} today={today} tomorrow={tomorrow} onTear={tearOff} />
+          <div className="tpl-pad" style={{ left: size.left, top: size.top }}>
+            <LookBinding look={LOOK} motion={motion} offset={offset} width={size.width} />
+            {slot}
+            <div className="tpl-under" aria-hidden="true" />
+          </div>
+          <FallingDropShadow size={size} canvasId={canvasId} inScene={supported} motion={motion} slotRef={slotRef} />
+        </div>
+      </SurfaceCanvas>
+    )
+  }
+
   return (
     <SurfaceCanvas
       softwareRendering="allow"
@@ -411,37 +464,7 @@ function TearPlannerPad({ size, scrollerRef }: { readonly size: SheetSize; reado
           </div>
           <PadBinding motion={motion} offset={offset} width={size.width} />
           <div className="tp-block">
-            <div
-              ref={slotRef}
-              className="tp-slot"
-              style={{ width: size.width, height: size.height }}
-              data-lift={scenePresented || undefined}
-              data-falling={falling || undefined}
-            >
-              {pages.map((page) => (
-                <div key={page.index} className="tp-layer" data-top={page.isTop || undefined} inert={!page.live}>
-                  <SheetSurface
-                    index={page.index}
-                    size={size}
-                    canvasId={canvasId}
-                    inScene={supported}
-                    live={page.live}
-                    onPresentationChange={handleSheetPresentation}
-                    motion={motion}
-                  >
-                    <TearPlannerPage
-                      size={size}
-                      sheet={page.sheet}
-                      slots={page.slots}
-                      carriedCount={page.carried}
-                      onText={page.onText}
-                      onToggle={page.onToggle}
-                    />
-                  </SheetSurface>
-                </div>
-              ))}
-              <GrabZone touch />
-            </div>
+            {slot}
             <div className="tp-stack-edge" style={{ height: stackEdgePx(today.daysLeft + 1) }} aria-hidden="true" />
           </div>
         </div>

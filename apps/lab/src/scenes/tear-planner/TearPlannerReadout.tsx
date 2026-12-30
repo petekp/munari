@@ -85,14 +85,16 @@ export function PadReadout({
   )
 }
 
-const STUB_EDGE = (() => {
+/** The torn lower edge of a stub `width` px wide, plus `extra` px to its left. */
+export function stubEdge(width: number, extra = 0): string {
   const points = ['0 0', '100% 0']
-  for (let x = FULL_SHEET.width; x >= -STUB_EXTRA_W; x -= 1.1) {
+  for (let x = width; x >= -extra; x -= 1.1) {
     const fibre = fract(Math.sin(Math.floor(x * 0.9) * 12.9898) * 43758.5453)
-    points.push(`${(x + STUB_EXTRA_W).toFixed(1)}px ${(3.2 + fibre * 3.6).toFixed(2)}px`)
+    points.push(`${(x + extra).toFixed(1)}px ${(3.2 + fibre * 3.6).toFixed(2)}px`)
   }
   return `polygon(${points.join(', ')})`
-})()
+}
+const STUB_EDGE = stubEdge(FULL_SHEET.width, STUB_EXTRA_W)
 
 function fract(value: number): number {
   return value - Math.floor(value)

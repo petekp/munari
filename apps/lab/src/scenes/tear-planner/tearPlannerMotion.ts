@@ -11,7 +11,25 @@ export type SheetMode = 'rest' | 'hover' | 'drag' | 'settle' | 'auto' | 'fall'
 
 interface Vec { x: number; y: number }
 
+/** How a sheet lies and answers a hand, in px from its flat corner. The defaults lie flat and move only with the hand. */
+export interface HandFeel {
+  /** Where the corner rests. */
+  readonly rest: Vec
+  /** How far a press alone lifts the corner. */
+  readonly hold: Vec
+  /** A page torn free stays in the hand until it lets go. */
+  readonly carries: boolean
+}
+
+const PLAIN_FEEL: HandFeel = { rest: { x: 0, y: 0 }, hold: { x: 0, y: 0 }, carries: false }
+
 export interface SheetFall {
+  /** Where the hand was when the page came free, while it still holds the page. */
+  heldFrom: Vec | null
+  /** Seconds since the hand let go. */
+  loose: number
+  /** The angle the page had when the hand let go. */
+  lean: number
   x: number
   y: number
   vx: number
@@ -111,13 +129,16 @@ export interface SheetState {
 }
 
 /** A sheet's motion, at rest with page `topIndex` on top and `torn` of its perforation open, 0 to 1. */
-export function createSheetMotion(width: number, height: number, { topIndex = 0, torn = 0 }: { topIndex?: 0 | 1; torn?: number } = {}) {
+export function createSheetMotion(width: number, height: number, { topIndex = 0, torn = 0, feel = PLAIN_FEEL }: { topIndex?: 0 | 1; torn?: number; feel?: HandFeel } = {}) {
   const corner: Vec = { x: width - 2, y: height - 2 }
+  const restAt: Vec = { x: corner.x + feel.rest.x, y: corner.y + feel.rest.y }
+  const restsLifted = feel.rest.x !== 0 || feel.rest.y !== 0
   const holesTotal = Math.floor(width / HOLE_PITCH_PX)
   const m: SheetState = {
     width,
     height,
-    mode: 'rest',
+    // A corner that rests lifted rises there from flat, so the drawn sheet starts as the page it replaces.
+    mode: restsLifted ? 'settle' : 'rest',
     topIndex,
     hand: { ...corner },
     handOffset: { x: 0, y: 0 },
@@ -146,8 +167,8 @@ export function createSheetMotion(width: number, height: number, { topIndex = 0,
   const atRest = () => {
     m.mode = 'rest'
     m.letGo = false
-    m.shown = { ...corner }
-    m.hand = { ...corner }
+    m.shown = { ...restAt }
+    m.hand = { ...restAt }
     m.shownVel = { x: 0, y: 0 }
   }
 
@@ -176,6 +197,10 @@ export function createSheetMotion(width: number, height: number, { topIndex = 0,
     m.handVel = { x: 0, y: 0 }
     m.version++
     atRest()
+    if (restsLifted) {
+      m.shown = { ...corner }
+      m.mode = 'settle'
+    }
     read()
   }
 
@@ -196,11 +221,15 @@ export function createSheetMotion(width: number, height: number, { topIndex = 0,
   }
 
   function startFall() {
+    const heldFrom = feel.carries && m.mode === 'drag' && !m.letGo ? { ...m.hand } : null
     m.mode = 'fall'
     m.letGo = false
     m.shownVel = { x: 0, y: 0 }
     const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v))
     m.fall = {
+      heldFrom,
+      loose: 0,
+      lean: 0,
       x: 0,
       y: 0,
       // A flick upward lifts the sheet only a little: it is torn free, not thrown.
@@ -212,26 +241,57 @@ export function createSheetMotion(width: number, height: number, { topIndex = 0,
     }
   }
 
+  /** Moves a torn page with the hand that still holds it, leaning a little into its speed. */
+  function stepCarried(f: SheetFall, heldFrom: Vec, dt: number): boolean {
+    // Past this age the torn page is fully off the pad and its shadow fully open.
+    f.age = Math.min(0.6, f.age + dt)
+    const k = 1 - Math.exp(-dt * 30)
+    const dx = (m.hand.x - heldFrom.x - f.x) * k
+    const dy = (m.hand.y - heldFrom.y - f.y) * k
+    f.x += dx
+    f.y += dy
+    const perSecond = 1 / Math.max(dt, 1e-3)
+    f.vx = f.vx * 0.6 + dx * perSecond * 0.4
+    f.vy = f.vy * 0.6 + dy * perSecond * 0.4
+    const leanTo = Math.max(-0.14, Math.min(0.14, f.vx * 0.00025))
+    f.spin += (leanTo - f.spin) * (1 - Math.exp(-dt * 10))
+    m.version++
+    read()
+    return f.age < 0.6 || Math.hypot(f.vx, f.vy) > ARRIVED.speed || Math.abs(f.spin) > 0.002
+  }
+
+  /** The hand lets a carried page go: it leaves at the hand's speed. */
+  function dropCarried(f: SheetFall) {
+    const within = (v: number, most: number) => Math.min(most, Math.max(-most, v))
+    f.heldFrom = null
+    f.lean = f.spin
+    f.vx = within(f.vx, 900)
+    f.vy = within(f.vy, 900)
+    f.vspin = f.vx < 0 ? -1 : 1
+  }
+
   /** Steps a falling sheet; swaps the pages once it is off the stage. */
   function stepFall(f: SheetFall, dt: number): boolean {
+    if (f.heldFrom) return stepCarried(f, f.heldFrom, dt)
     f.age += dt
+    f.loose += dt
     // Gravity against air drag, which sets the terminal speed.
     f.vy += FALL_GRAVITY * (1 - f.vy / FALL_TERMINAL) * dt
     // The sheet rocks as it falls, and each rock carries it sideways.
-    const rock = FALL_SWAY.angle * Math.sin(f.age * FALL_SWAY.rate) * Math.min(1, f.age * 2)
+    const rock = FALL_SWAY.angle * Math.sin(f.loose * FALL_SWAY.rate) * Math.min(1, f.loose * 2)
     f.vx = f.vx * Math.exp(-2.2 * dt) + rock * 520 * dt
     f.x += f.vx * dt
     f.y += f.vy * dt
-    f.spin = f.vspin * rock
+    f.spin = f.vspin * rock + f.lean * Math.exp(-3 * f.loose)
     // Free of the binding and the hand, the curl springs flat.
     follow(corner, dt)
     const flat = solveFold(corner.x, corner.y, m.shown.x, m.shown.y, 0, m, false)
     m.fold = flat.fold
     m.version++
-    const gone = f.y > m.stageHeight + 160 || f.age > 2.4
+    const gone = f.y > m.stageHeight + 160 || f.loose > 2.4
     if (gone) turnPage()
     else read()
-    return !gone
+    return !gone || m.mode !== 'rest'
   }
 
   /** Where the held point is heading this frame. */
@@ -246,8 +306,8 @@ export function createSheetMotion(width: number, height: number, { topIndex = 0,
       }
       return m.hand
     }
-    if (mode === 'hover') return { x: corner.x + HOVER_LIFT.x, y: corner.y + HOVER_LIFT.y }
-    if (mode === 'settle') return corner
+    if (mode === 'hover') return { x: restAt.x + HOVER_LIFT.x, y: restAt.y + HOVER_LIFT.y }
+    if (mode === 'settle') return restAt
     return m.hand
   }
 
@@ -324,8 +384,8 @@ export function createSheetMotion(width: number, height: number, { topIndex = 0,
     const fastest = Math.sqrt(SPRINGS.settle.stiffness)
     m.letGo = false
     m.shownVel = {
-      x: Math.min(m.handVel.x, fastest * Math.max(0, corner.x - m.shown.x)),
-      y: Math.min(m.handVel.y, fastest * Math.max(0, corner.y - m.shown.y)),
+      x: Math.min(m.handVel.x, fastest * Math.max(0, restAt.x - m.shown.x)),
+      y: Math.min(m.handVel.y, fastest * Math.max(0, restAt.y - m.shown.y)),
     }
     m.mode = 'settle'
   }
@@ -365,10 +425,10 @@ export function createSheetMotion(width: number, height: number, { topIndex = 0,
     } else if (m.letGo && !runsOn() && Math.hypot(m.hand.x - m.shown.x, m.hand.y - m.shown.y) < ARRIVED.px) {
       settle()
     } else if (m.mode === 'settle') {
-      settled = arrived(corner)
+      settled = arrived(restAt)
       if (settled) {
         atRest()
-        m.fold = null
+        m.fold = restsLifted ? solveAt(restAt, false).fold : null
       }
     } else if (m.mode === 'hover' || (m.mode === 'drag' && !m.letGo)) {
       // A corner lifted under a still pointer, or held by a still hand, needs no more frames.
@@ -392,6 +452,7 @@ export function createSheetMotion(width: number, height: number, { topIndex = 0,
       if (m.mode === 'auto' || m.mode === 'fall') turnPage()
       else resetSheet()
     },
+    onSheet: (x: number, y: number): boolean => x >= 0 && x <= width && y >= 0 && y <= height,
     /** Is this point, in the flat sheet's px, on the part of the sheet a hand would lift? */
     inGrabZone(x: number, y: number): boolean {
       const onSheet = x >= 0 && x <= width && y >= 0 && y <= height
@@ -421,15 +482,15 @@ export function createSheetMotion(width: number, height: number, { topIndex = 0,
      */
     grabAt(x: number, y: number) {
       if (m.mode === 'fall' || m.mode === 'auto') return
-      m.handOffset = { x: m.shown.x - x, y: m.shown.y - y }
-      m.hand = { ...m.shown }
+      m.handOffset = { x: m.shown.x - x + feel.hold.x, y: m.shown.y - y + feel.hold.y }
+      m.hand = { x: x + m.handOffset.x, y: y + m.handOffset.y }
       m.shownVel = { x: 0, y: 0 }
       m.letGo = false
       m.mode = 'drag'
       changed()
     },
     moveHand(x: number, y: number) {
-      if (m.mode !== 'drag' || m.letGo) return
+      if (!m.fall?.heldFrom && (m.mode !== 'drag' || m.letGo)) return
       m.hand = { x: x + m.handOffset.x, y: y + m.handOffset.y }
       m.lastTime = -1
     },
@@ -439,6 +500,11 @@ export function createSheetMotion(width: number, height: number, { topIndex = 0,
      * now. Returns whether the sheet was held.
      */
     release(): boolean {
+      if (m.fall?.heldFrom) {
+        dropCarried(m.fall)
+        changed()
+        return true
+      }
       if (m.mode !== 'drag' || m.letGo) return false
       const atHand = solveAt(m.hand, true)
       if (atHand.tearFront < m.tearFront || runsOn()) m.letGo = true
@@ -452,6 +518,11 @@ export function createSheetMotion(width: number, height: number, { topIndex = 0,
      * finishes. Returns whether the sheet was held.
      */
     cancel(): boolean {
+      if (m.fall?.heldFrom) {
+        dropCarried(m.fall)
+        changed()
+        return true
+      }
       if (m.mode !== 'drag' || m.letGo) return false
       settle()
       changed()
