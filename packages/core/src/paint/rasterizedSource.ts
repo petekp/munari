@@ -110,8 +110,8 @@ export function createRasterizedSource(
   // Stopping live motion must preserve an input or explicit repaint request.
   let motionOwed = false
   // The owed capture was asked for by someone waiting on it, so it skips the
-  // gap and the live period. Still one capture at a time: it starts the
-  // moment a running one finishes, never beside it.
+  // gap and the live period. Still one capture at a time: it starts a frame
+  // after a running one finishes, never beside it.
   let immediate = false
   // Owed for a changed selection, at its own pace (capturePacing.ts).
   let selectionOwed = false
@@ -126,7 +126,7 @@ export function createRasterizedSource(
   let rasteredStore: readonly [number, number] = [0, 0]
   // The root's ink outset the body last padded for (`setPad`).
   let outset = 0
-  // Non-null exactly while a capture is owed and waiting out the gap.
+  // Non-null exactly while a capture is owed and waiting out the gap or a frame.
   let cancelWait: (() => void) | null = null
   let waitsUntil = -Infinity
   let lastFinishedAt = -Infinity
@@ -156,6 +156,11 @@ export function createRasterizedSource(
    * microtask a change signal schedules, and the re-entry a finished capture
    * makes for a change that landed under it — so pacing either one alone
    * moves nothing. An earlier attempt paced only the re-entry.
+   *
+   * A capture that is due starts after the browser's next frame, never in the
+   * task that asked for it. That task holds the page's own answer to the input,
+   * and the frame shows it. Run together, Distortion Wave's press and its
+   * capture stopped Safari for 67 ms (M5, 2026-12-30, decisions.md #62).
    */
   const start = () => {
     if (disposed || capturing) return
@@ -173,21 +178,20 @@ export function createRasterizedSource(
       cancelWait()
       cancelWait = null
     }
-    if (dueAt <= now) {
-      void run()
-      return
-    }
-    waitsUntil = dueAt
+    const isDue = dueAt <= now
+    // Nothing starts sooner than the next frame.
+    waitsUntil = isDue ? -Infinity : dueAt
     // Assigned before the call and cleared by the callback, in that order,
     // because a `wait` that runs its callback INLINE would otherwise clear
     // the field first and then have the stale cancel written over the top —
     // leaving `cancelWait` non-null forever and every later request refused.
     let waiting = true
-    const cancel = clock.wait(() => {
+    const capture = () => {
       waiting = false
       cancelWait = null
       if (!disposed && !capturing && (owed || selectionOwed || (live && motionOwed))) void run()
-    }, dueAt - now)
+    }
+    const cancel = isDue ? clock.afterFrame(capture) : clock.wait(capture, dueAt - now)
     if (waiting) cancelWait = cancel
   }
 
@@ -411,7 +415,7 @@ export function createRasterizedSource(
       if (live) request()
       else {
         motionOwed = false
-        if (!owed) {
+        if (!owed && !selectionOwed) {
           cancelWait?.()
           cancelWait = null
         }

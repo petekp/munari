@@ -17,6 +17,8 @@
 export interface CaptureClock {
   now: () => number
   wait: (run: () => void, ms: number) => () => void
+  /** Runs `run` in a task of its own once the browser has drawn its next frame, and answers with its cancel. */
+  afterFrame: (run: () => void) => () => void
 }
 
 export const systemClock: CaptureClock = {
@@ -25,6 +27,19 @@ export const systemClock: CaptureClock = {
     const id = setTimeout(run, ms)
     return () => {
       clearTimeout(id)
+    }
+  },
+  afterFrame: (run) => {
+    // The callback runs before the frame is drawn, so the work goes in a task behind it.
+    const { port1, port2 } = new MessageChannel()
+    port1.onmessage = () => {
+      port1.close()
+      run()
+    }
+    const id = requestAnimationFrame(() => port2.postMessage(null))
+    return () => {
+      cancelAnimationFrame(id)
+      port1.close()
     }
   },
 }
