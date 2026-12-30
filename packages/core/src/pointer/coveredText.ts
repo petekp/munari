@@ -2,8 +2,8 @@
 //
 // The law: a press on a box over text takes no place in that text. The box may be
 // a `::before` or `::after` that enlarges a control's press area, or an empty
-// element. Chrome and Safari then put the caret beside the text, and Firefox puts
-// none for a `::before` or `::after`.
+// element or picture. Chrome and Safari then put the caret beside the text, and
+// Firefox puts none for a `::before` or `::after`.
 //
 // The fault: the relay read the text's own boxes only. A mouse drag from the label of
 // a checkbox in Genie, whose `::before` covers it, selected the label's text in the
@@ -56,7 +56,33 @@ export function generatedBoxAt(element: Element, x: number, y: number): '::befor
   return covers(element, '::before', x, y) ? '::before' : null
 }
 
-/** Whether `element` is an empty box taken out of the flow, so it can lie over text. */
+const PICTURES = 'img, svg, canvas, video'
+
+/** Whether `element` is a box with no text of its own, taken out of the flow, so it can lie over text. */
 export function isEmptyOverText(element: Element): boolean {
-  return element.textContent?.trim() === '' && /^(absolute|fixed)$/.test(getComputedStyle(element).position)
+  // An `svg` can hold a `title`, which is no text on the page.
+  const hasNoText = element.matches(PICTURES) || element.textContent?.trim() === ''
+  return hasNoText && /^(absolute|fixed)$/.test(getComputedStyle(element).position)
+}
+
+/**
+ * The place at a client point in a box with no text: beside a picture, never in
+ * one. A picture other than an `img` takes the end of the text it follows, or
+ * else the start of the text it precedes.
+ */
+export function placeInEmpty(element: Element, x: number, y: number): readonly [node: Node, offset: number] {
+  const isPicture = element.matches(PICTURES)
+  const parent = (isPicture && element.parentElement) || element
+  const isPast = (picture: Element) => {
+    const { left, right, top, bottom } = picture.getBoundingClientRect()
+    return y >= bottom || (y >= top && x > (left + right) / 2)
+  }
+  const { previousSibling: before, nextSibling: after } = element
+  const followsText = !element.matches('img')
+  if (isPicture && followsText && before instanceof Text) return [before, before.length]
+  if (isPicture && followsText && after instanceof Text) return [after, 0]
+  const nodes = [...parent.childNodes]
+  if (isPicture) return [parent, nodes.indexOf(element) + (isPast(element) ? 1 : 0)]
+  const lastPast = nodes.filter((node) => node instanceof Element && isPast(node)).at(-1)
+  return [parent, lastPast ? nodes.indexOf(lastPast) + 1 : 0]
 }

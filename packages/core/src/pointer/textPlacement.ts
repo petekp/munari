@@ -15,7 +15,7 @@
 import { holdPrivateRoot } from '../paint/fieldText'
 import { isTextField, type TextField } from '../paint/textCaret'
 import { isSelectable, userSelectOf } from '../paint/userSelect'
-import { generatedBoxAt, isEmptyOverText } from './coveredText'
+import { generatedBoxAt, isEmptyOverText, placeInEmpty } from './coveredText'
 import type { RelayedPress } from './pointerMirror'
 import { blockAround, fieldOffsetAt, textPointIn, type TextPoint } from './textPoint'
 
@@ -60,6 +60,11 @@ interface Spot {
 
 /** Pressing these does something else on the page. */
 const OWN_PRESS = 'button, select, summary, input, textarea, [draggable="true"]'
+
+/** Pressing one of these outside editable text leaves the selection as it is. */
+const isPictureOrLink = (target: Element) =>
+  // The content itself can lie in a canvas, so only the target is asked.
+  target.matches('img, canvas, video') || target.closest(isFirefox() ? 'a[href], svg' : 'a[href]') !== null
 
 let directional: boolean | null = null
 
@@ -245,7 +250,11 @@ function pressDocument({ root, relay, deepestElementAt, target, count, shift, x,
     for (let scope: Element | null = from; scope; scope = scope === limit ? null : scope.parentElement) {
       const text = textPointIn(scope, clientX, clientY, pastLinesIsEnd())
       if (text) return { place: [text.node, text.offset], startsOn: text.node, text, takesWord: true }
-      if (isEmptyOverText(scope) && isSelectable(scope)) return { place: [scope, 0], startsOn: scope, text: null, takesWord: false }
+      if (isEmptyOverText(scope) && isSelectable(scope)) {
+        const [node, offset] = placeInEmpty(scope, clientX, clientY)
+        const beside = node instanceof Text ? { node, offset } : null
+        return { place: [node, offset], startsOn: scope, text: beside, takesWord: beside !== null }
+      }
     }
     return null
   }
@@ -314,7 +323,7 @@ function placeText(press: TextPress): HeldText | null {
     return null
   }
   const isEditable = target instanceof HTMLElement && target.isContentEditable
-  const hasOwnPress = target.closest(OWN_PRESS) !== null || (!isEditable && target.closest('a[href]') !== null)
+  const hasOwnPress = target.closest(OWN_PRESS) !== null || (!isEditable && isPictureOrLink(target))
   if (!isTextField(field) && (hasOwnPress || !isSelectable(target))) return null
   // Held here, a drag neither adds the private root to the page nor removes it.
   const release = holdPrivateRoot(document)

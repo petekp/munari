@@ -64,7 +64,9 @@ A relayed press places the caret. A drag, a repeated press or Shift selects text
 
 `textPoint.ts` finds the character from the layout: the nearest line of the text's client rectangles, then the nearest character on it. A field's text is laid out in the private root of #140, which is held for the whole press. A prevented `pointerdown`, `mousedown` or `selectstart` selects nothing, and `user-select` is honored. A press in a text field sends no `selectstart`. The code loads when a pointer first comes over relayed content. A press made before it arrives is placed when it does.
 
-A press on a box that lies over the text takes no place in that text, as on the page (`coveredText.ts`). Such a box is a positioned `::before` or `::after`, often there to enlarge a control's press area, or an empty positioned element. The caret goes beside the element's text, or into the empty element. So a drag along a label covered by its `::before` selects nothing, and one that leaves the label selects what the page selects.
+A press on a box that lies over the text takes no place in that text, as on the page (`coveredText.ts`). Such a box is a positioned `::before` or `::after`, often there to enlarge a control's press area, or a positioned element or `svg` with no text. The caret goes beside the element's text, into the empty element, or beside the picture in it. So a drag along a label covered by its `::before` selects nothing, and one that leaves the label selects what the page selects.
+
+A press on an `img`, `canvas` or `video` outside editable text leaves the selection as it is, and a drag from it selects nothing.
 
 The relay follows the browser it runs in:
 
@@ -72,7 +74,7 @@ The relay follows the browser it runs in:
 - On macOS a drag above the lines selects to the start of the text, and one below them to its end.
 - A triple press takes the line break after the line, except in Firefox.
 - A double tap takes a word only in editable text.
-- A press on a covering `::after` goes to the end of the text in Chrome and to its start in Safari. In Firefox a press on a covering `::before` or `::after` selects nothing.
+- A press on a covering `::after` goes to the end of the text in Chrome and to its start in Safari. In Firefox a press on a covering `::before` or `::after`, or on an `svg`, selects nothing.
 
 `document.caretPositionFromPoint` was rejected. It answers for the canvas on top, and reaching the content meant writing `pointer-events` on the app's elements during each press.
 
@@ -86,6 +88,7 @@ Limits:
 - In Firefox a double press on a space selects the space.
 - In Safari a double press on a covering box also takes the last word before the element. The relay takes only the element's first word.
 - A covering box on a card that is rotated, or a box with its own `rotate`, `scale` or `translate` property, is placed as if it were not.
+- In Firefox a press on an undraggable `img` or on a `video` places a caret beside it on the page, and none in the scene.
 - Windows, physical touch and pens are unmeasured.
 
 `forwardPressText.test.ts` and the `press-text` case of `probe:api-regressions` check this, with the faults `press-places-nothing` and `drag-changes-page`.

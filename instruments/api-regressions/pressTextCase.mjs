@@ -14,7 +14,7 @@ const GESTURES={
   'shift-press inside':{shiftTo:[TO,FROM+2]},
   tap:{touch:true},'double tap':{touch:true,count:2},'triple tap':{touch:true,count:3},
 }
-const TARGETS=['input','area','text','editable','unselectable','prevents','boxed','after','half','covered','button']
+const TARGETS=['input','area','text','editable','unselectable','prevents','boxed','after','half','covered','button','picture','drawing']
 
 const layoutOf=page=>page.evaluate(ids=>({
   pitch:document.getElementById('ruler').getBoundingClientRect().width/10,
