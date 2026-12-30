@@ -11,7 +11,7 @@
 // and the canvas draws nothing, since Safari stops a drawing page for each new
 // pipeline. A lift stops the queue before its next draw. A canvas that never
 // stops drawing builds nothing ahead. With one animated card beside 50 at rest,
-// builds that did not wait stopped the page for 6.7 s in all as it loaded,
+// builds that did not wait stopped the page for about 6 s in all as it loaded,
 // against 0.5 s without them (M5, 2 loads, 2026-12-30). Cards that would ask for the same pipelines are one build: the second
 // makes nothing. A card that lifts or unmounts leaves the queue. What any lift
 // needs comes first, and the four-sample versions of a turned card come last.

@@ -79,7 +79,7 @@ So a mounted Surface that is not in the scene asks for what its lift will draw w
 - Cards that draw alike are one build. 50 equal cards make one.
 - One card builds at a time, while the page is idle and the canvas draws nothing. A lift stops the queue before its next draw. The four-sample versions that turned cards need (#148) come last. While the canvas draws, only the versions its last frame needs are built.
 - A card asks again when its look changes at rest, and for the new renderer after a device loss. One that lifts or unmounts leaves the queue, and so does one whose shader cannot be downloaded.
-- A canvas that never stops drawing builds nothing ahead. Builds that ran beside one animated card stopped the page for 6.7 s in all as it loaded, against 0.5 s without them. Its cards build at their first lift, and `onReady` waits.
+- A canvas that never stops drawing builds nothing ahead. In an early version, builds that ran beside one animated card stopped the page for about 6 s in all as it loaded, against 0.5 s without them (2 loads each). Its cards build at their first lift, and `onReady` waits.
 
 Some lifts still build:
 
@@ -89,8 +89,16 @@ Some lifts still build:
 - Where no capture engine runs, only a lone image or video can lift, and it builds then.
 - A new `materialFactory` in every render asks again in every render. Keep it stable, as for the lift itself.
 
-A first press 5 s after the load stops the page for 36 ms at the longest in Copy and 29 in Flight, Refraction and Selection, and asks for no pipeline. That is as smooth as when each demo named its card. On a page of 50 cards that draw alike, the longest stop after the press went from 1,046 to 23 ms, with everything built 3.7 s into the load. With 13 looks among the 50, the builds take over 8 s, and a press at 8 s on the last of them stopped the page for 214 ms, against 1,747. No page's longest stop while it loaded grew by more than 6 ms, also with an animated card beside the 50. A press in the first second still stops Safari about as before (M5, Safari 27.2, medians of 4 or 5 loads, 2026-12-30). Phones, real hand input and GPU time were not measured.
+Measured in Safari 27.2 on the M5, on a first visit with no shader cached (medians of 4 or 5 loads, 2026-12-30). A stop is a gap over 50 ms between two page frames:
 
-A page whose cards never lift pays for this too. Once idle, it downloads the drawing code it used to fetch at the first lift: 54 kB gzip for the plain card, 83 kB for the 13 looks. The build code itself is 1.7 kB of that. No page frame waits for it.
+- The four demos that name no card, pressed 5 s after they are ready, ask for no pipeline. The median of the longest gap after the press is 29 to 36 ms. That shows no clear difference from naming each card.
+- 50 cards that draw alike, pressed at 5 s, stop the page no more. The stops added up to 2.0 s before. Everything is built 3.7 s into the load.
+- 13 looks among 50 cards are still building at 8 s. A press then, on the look built last, stops the page for 0.55 s in all, against 2.2 s, and still asks for two pipelines. A press at 1 s stops it for 2.1 s, against 2.3 s. The next press can then wait for a build that runs: its longest gap was 66 ms, against 20.
+- 13 looks beside an animated card gain nothing, because nothing builds while the canvas draws.
+- The longest gap while a page loads grew by at most 7 ms at the median.
+
+A later visit gains less, because Safari keeps the shaders. Phones, slower Macs, real hand input, GPU time and energy were not measured.
+
+A page whose cards never lift pays for this too. Once idle, it builds those pipelines and downloads the drawing code it used to fetch at the first lift: 54 kB gzip for a card with a finish, a shadow and an edge light, 83 kB for the 13 looks. The build code itself is 1.7 kB of that. The builds opened no gap over 50 ms between page frames while the canvas rested.
 
 `SurfacePrewarm.test.tsx` rests and lifts a card of each kind and fails if the two ask for different pipelines. It also fails if a card builds while its canvas draws.
