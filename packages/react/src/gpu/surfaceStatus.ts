@@ -94,7 +94,7 @@ function publishStatus(subscription: StatusSubscription): void {
   const previous = subscription.previous
   if (previous && sameSurfaceStatus(previous, status)) return
   subscription.previous = status
-  subscription.notify(status)
+  runCallback(() => subscription.notify(status))
 }
 
 export interface SurfaceStatusReporter {

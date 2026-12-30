@@ -264,10 +264,13 @@ describe('/gpu SurfaceCanvas softwareRendering', () => {
     expect(devices[0]?.destroy).toHaveBeenCalledTimes(1)
   })
 
-  it('recovers on device.lost when onRendererLost throws', async () => {
+  it.each(['onRendererLost', 'onStatusChange'])('recovers on device.lost when %s throws', async (throwing) => {
     const { lostResolvers, requestDevice } = installGpuStub()
     const readyRenderers: GpuRenderer[] = []
-    const boom = new Error('lost callback boom')
+    const boom = new Error('callback boom')
+    const fail = (name: string) => {
+      if (name === throwing) throw boom
+    }
     const reportError = vi.fn()
     vi.stubGlobal('reportError', reportError)
 
@@ -281,10 +284,8 @@ describe('/gpu SurfaceCanvas softwareRendering', () => {
         createElement(SurfaceCanvas, {
           id: 'loss-callback-throw-test',
           onReady: (r) => readyRenderers.push(r),
-          onRendererLost: () => {
-            throw boom
-          },
-        }),
+          onRendererLost: () => fail('onRendererLost'),
+        }, createElement(Surface, { size: [200, 120], onStatusChange: () => fail('onStatusChange') }, createElement('input'))),
       )
     })
 

@@ -53,6 +53,7 @@ import {
   surfaceQualityRenderScale,
 } from './surfacePixelDensity'
 import { useLatest } from '../useLatest'
+import { runCallback } from './runCallback'
 import { SurfaceHostScope } from './surfaceHostScope'
 import { SurfaceInwardPresenters, SurfaceOutwardSources, SurfacePointerBridge } from './surfaceHostChildren'
 import { isDevelopmentRuntime } from '../../lib/developmentRuntime'
@@ -197,7 +198,7 @@ export function SurfaceCanvas({
   const handleRendererLost = useCallback(() => {
     setRendererLost(true)
     drawReport.reset()
-    onRendererLostRef.current?.()
+    runCallback(onRendererLostRef.current)
     const previous = replacement.current
     if (previous && performance.now() - previous.createdAt < REPEATED_LOSS_MS) {
       onRefused('renderer-unavailable')
