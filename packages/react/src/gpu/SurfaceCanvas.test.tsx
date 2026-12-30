@@ -12,6 +12,8 @@ import { Surface } from './Surface'
 import type { SurfaceStatus } from '../primitives/surface/surfaceStatus'
 import { SurfaceCanvas } from './SurfaceCanvas'
 import { getOrCreateGpuHost, hostInternals } from './host'
+import { asGpu } from './gpuTestDoubles'
+import type { GpuRenderer } from './webgpu'
 
 function stubAdapter(isFallbackAdapter: boolean) {
   const requestDevice = vi.fn(async () => {
@@ -160,5 +162,105 @@ describe('/gpu SurfaceCanvas softwareRendering', () => {
     await vi.waitFor(() => expect(hardware.requestDevice).toHaveBeenCalledTimes(1))
     expect(hardware.requestAdapter).toHaveBeenCalledTimes(1)
     warn.mockRestore()
+  })
+
+  function installGpuStub() {
+    class FakeGpuCanvasContext {
+      configure = vi.fn()
+      getCurrentTexture = vi.fn(() =>
+        asGpu<GPUTexture>({
+          width: 320,
+          height: 240,
+          createView: () => asGpu<GPUTextureView>({}),
+        }),
+      )
+    }
+    const lostResolvers: ((info: GPUDeviceLostInfo) => void)[] = []
+    const devices: GPUDevice[] = []
+    const requestDevice = vi.fn(async () => {
+      const lost = new Promise<GPUDeviceLostInfo>((resolve) => {
+        lostResolvers.push(resolve)
+      })
+      const device = asGpu<GPUDevice>({
+        limits: asGpu<GPUSupportedLimits>({ minUniformBufferOffsetAlignment: 256 }),
+        addEventListener: vi.fn(),
+        lost,
+        pushErrorScope: vi.fn(),
+        popErrorScope: vi.fn(async () => null),
+        createBindGroupLayout: () => asGpu<GPUBindGroupLayout>({}),
+        createBindGroup: () => asGpu<GPUBindGroup>({}),
+        createSampler: () => asGpu<GPUSampler>({}),
+        createTexture: () =>
+          asGpu<GPUTexture>({ width: 1, height: 1, createView: () => asGpu<GPUTextureView>({}), destroy: vi.fn() }),
+        createBuffer: ({ size }: GPUBufferDescriptor) => asGpu<GPUBuffer>({ size, destroy: vi.fn() }),
+        createShaderModule: () => asGpu<GPUShaderModule>({}),
+        createPipelineLayout: () => asGpu<GPUPipelineLayout>({}),
+        createRenderPipelineAsync: async () => asGpu<GPURenderPipeline>({}),
+        createCommandEncoder: () =>
+          asGpu<GPUCommandEncoder>({
+            beginRenderPass: () =>
+              asGpu<GPURenderPassEncoder>({
+                setPipeline() {},
+                setBindGroup() {},
+                setIndexBuffer() {},
+                setVertexBuffer() {},
+                setViewport() {},
+                draw() {},
+                drawIndexed() {},
+                end() {},
+              }),
+            finish: () => asGpu<GPUCommandBuffer>({}),
+          }),
+        queue: asGpu<GPUQueue>({ writeBuffer: vi.fn(), submit: vi.fn(), onSubmittedWorkDone: async () => {} }),
+        destroy: vi.fn(),
+      })
+      devices.push(device)
+      return device
+    })
+    const adapter = asGpu<GPUAdapter>({
+      info: asGpu<GPUAdapterInfo>({ isFallbackAdapter: false }),
+      features: asGpu<GPUSupportedFeatures>({ has: () => false }),
+      limits: asGpu<GPUSupportedLimits>({ maxTextureDimension2D: 8192 }),
+      requestDevice,
+    })
+    vi.stubGlobal('GPUCanvasContext', FakeGpuCanvasContext)
+    vi.stubGlobal('navigator', {
+      gpu: {
+        requestAdapter: async () => adapter,
+        getPreferredCanvasFormat: () => 'bgra8unorm' as const,
+      },
+    })
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation(
+      () => asGpu<RenderingContext>(new FakeGpuCanvasContext()),
+    )
+    return { lostResolvers, devices, requestDevice }
+  }
+
+  it('disposes the lost renderer on device.lost', async () => {
+    const { lostResolvers, devices, requestDevice } = installGpuStub()
+    const disposedHooks: number[] = []
+    const readyRenderers: GpuRenderer[] = []
+    const onReady = (r: GpuRenderer) => {
+      readyRenderers.push(r)
+      const id = readyRenderers.length
+      r.onDispose(() => disposedHooks.push(id))
+    }
+
+    const container = document.createElement('div')
+    document.body.append(container)
+    const root = createRoot(container)
+    roots.push(root)
+
+    flushSync(() => {
+      root.render(createElement(SurfaceCanvas, { id: 'loss-dispose-test', onReady }))
+    })
+
+    await vi.waitFor(() => expect(readyRenderers).toHaveLength(1))
+    lostResolvers[0]?.(asGpu<GPUDeviceLostInfo>({ reason: 'unknown', message: 'gpu reset' }))
+
+    await vi.waitFor(() => expect(readyRenderers).toHaveLength(2))
+    expect(requestDevice).toHaveBeenCalledTimes(2)
+    expect(disposedHooks).toContain(1)
+    expect(devices[0]?.destroy).toHaveBeenCalledTimes(1)
   })
 })
