@@ -35,7 +35,12 @@ Run the capture command with a plate name after the simulator UUID to use diagno
 | `steps` | Spread and contrast across hard boundaries. |
 | `tones` | Tone response and variation with glass thickness. |
 | `discs` | The curved edge of round controls over a ramp. |
-| `validation` | Other sizes, positions, type, a photo and asymmetric rules. Reserve these for evaluation. |
+| `frequency` | Contrast retained at four stripe spacings. |
+| `lighting` | Rim highlights and shadows on uniform gray backgrounds. |
+| `exterior` | How far bright and dark bars outside the boundary affect the glass. |
+| `validation` | Other sizes, positions, type, a photo and asymmetric rules. |
+| `novel` | Timetable type, angled stripes and a shoreline. Stripes extend into adjacent rows. |
+| `transfer` | Individually clipped backgrounds with different combinations of sizes, patterns, type and crops. |
 
 [phase.py](phase.py) estimates effective shoulder width and ray travel from the native and web wave images. It follows the phase from the center toward the top rim and omits the outer highlight. These are parameters of an approximate model, not claims about Apple's implementation.
 
@@ -47,6 +52,6 @@ python3 instruments/glass-lab/ios/compare.py "$BEFORE/specimens.json" "$BEFORE/c
 python3 instruments/glass-lab/ios/phase.py "$PHASE_DIRECTORY"
 ```
 
-Set `AFTER` to the directory the replay printed. `PHASE_DIRECTORY` must contain a phase capture. To test generalization, freeze the candidate before looking at the validation images. If you use a validation image to adjust the shader, replace that case with an unseen one for the next evaluation.
+Set `AFTER` to the directory the replay printed. `PHASE_DIRECTORY` must contain a phase capture. All listed plates have been inspected. To test generalization, reserve a new plate and freeze the candidate before inspecting it. Keep prior plates for regression checks.
 
 [compare.py](compare.py) checks matching backgrounds and identical native references. For each shape it reports mean absolute sRGB channel differences on a 0–255 scale. In order, the first four values cover the nominal interior, the inner 80% of the radius, the remaining inner rim, and the visible portion of a quarter-radius band just outside. The last value compares gradient magnitudes inside the shape. Shared foreground pixels dilute the gallery error. The blur control gives the earlier renderer its lowest interior error across several Gaussian widths. Inspect the captures too. A lower average can hide a missing fine line.

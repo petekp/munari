@@ -10,6 +10,7 @@ export interface CapsuleUniforms {
   impulse: Vec
   touch: Vec
   light: Vec
+  response: Vec
 }
 const zero: Vec = [0, 0, 0, 0]
 const initial: CapsuleUniforms = {
@@ -19,6 +20,7 @@ const initial: CapsuleUniforms = {
   impulse: zero,
   touch: zero,
   light: [-0.47, -0.88, 1, 1],
+  response: [0, 1, 1.3962634, 1],
 }
 
 const wgsl = /* wgsl */ `
@@ -31,6 +33,7 @@ struct Capsule {
   impulse:vec4f,
   touch:vec4f,
   light:vec4f,
+  response:vec4f,
 }
 @group(0) @binding(0) var<uniform> frame: Frame;
 @group(1) @binding(0) var<uniform> glass: Capsule;
@@ -58,12 +61,39 @@ fn cap(p:vec2f,span:f32,r:f32)->vec3f {
   let s=select(k*t*t*t*(2.-t),x,x>k);
   return vec3f(sign(p.x)*s,p.y,t*t*(3.-2.*t));
 }
+// A coarse mip averages light, which lifts thin, bright details against dark
+// colors. Estimate the lost contrast in each channel before mixing the lobes.
+fn textureContrast(uv:vec2f,pixel:vec2f,frost:f32)->vec3f{
+  let lod=clamp(log2(max(1.,frost*.057)),0.,4.);
+  var sum=vec3f(0.);
+  var energy=vec3f(0.);
+  var xMoment=vec3f(0.);
+  var yMoment=vec3f(0.);
+  for(var i=0;i<4;i++){
+    for(var j=0;j<4;j++){
+      let pos=vec2f(f32(i)-1.5,f32(j)-1.5);
+      let delta=vec2f(pos.x-.36*pos.y,pos.y+.36*pos.x)*pixel*frost*.41;
+      let c=sqrt(sampleLight(uv+delta,lod));
+      sum+=c*(1./16.);
+      energy+=c*c*(1./16.);
+      xMoment+=pos.x*c*(1./16.);
+      yMoment+=pos.y*c*(1./16.);
+    }
+  }
+  // The four positions on each axis have variance 1.25. Subtract the
+  // fitted slope so a continuous gradient doesn't behave like fine texture.
+  let ramp=.8*(xMoment*xMoment+yMoment*yMoment);
+  return max(vec3f(0.),energy-sum*sum-ramp);
+}
+
 // Combine a narrow scattering lobe with a broader one for rough glass.
 // Filtering the whole lobe in linear light washes out dark strokes.
 fn scatter(uv:vec2f, sigma:f32, pixel:vec2f, filterWidth:f32)->vec3f {
   let lod=clamp(log2(max(1.,max(sigma*.36,filterWidth*.34))),0.,5.);
   if(sigma<.15){return encode(sampleLight(uv,lod));}
-  let step=pixel*sigma*.95;
+  // A rotated lattice covers more distinct offsets across horizontal and vertical strokes.
+  let axis=vec2f(.89442719,.44721360);
+  let step=mat2x2f(axis,vec2f(-axis.y,axis.x))*(sigma*.95);
   var sum=vec3f(0.);
   var squares=vec3f(0.);
   let weights=array<f32,5>(.055,.245,.4,.245,.055);
@@ -71,13 +101,29 @@ fn scatter(uv:vec2f, sigma:f32, pixel:vec2f, filterWidth:f32)->vec3f {
     let wx=weights[i];
     for(var j=0;j<5;j++){
       let wy=weights[j];
-      let c=sqrt(sampleLight(uv+(vec2f(f32(i),f32(j))-2.)*step,lod));
+      let c=sqrt(sampleLight(uv+pixel*(step*(vec2f(f32(i),f32(j))-2.)),lod));
       sum+=c*(wx*wy);
       squares+=c*c*(wx*wy);
     }
   }
   let scattered=max(vec3f(0.),sum-.54*(squares-sum*sum));
   return encode(scattered*scattered);
+}
+
+fn sagAt(t:f32)->f32 {
+  let u=clamp(t,0.,1.);
+  return 1.-sqrt(max(0.,1.-u*u));
+}
+
+// Specular light follows the normal around both caps. The broader glow
+// fades sooner around the sides than the polished highlight.
+fn lobe(dotLight:f32, inset:f32, spread:f32, base:f32)->f32 {
+  let along=clamp((dotLight-cos(spread))/(1.-cos(spread)),0.,1.);
+  let body=1.-abs(2.*base-1.);
+  let diffusion=clamp(glass.response.x,0.,1.);
+  let level=mix(.20+.225*body,.43*(1.-base),diffusion);
+  let glint=level*pow(along,1.65)*clamp(1.18-inset*1.03,0.,1.);
+  return glint+(.066+.215*body)*(1.-base)*pow(along,5.8)*exp(-inset*.57);
 }
 
 @fragment fn fsMain(input:Vertex)->@location(0) vec4f {
@@ -106,26 +152,33 @@ fn scatter(uv:vec2f, sigma:f32, pixel:vec2f, filterWidth:f32)->vec3f {
   let d=lengthQ-radius*(1.+dent);
   let inset=max(-d,0.);
   let cov=1.-smoothstep(-.56*aa,.56*aa,d);
-  let light=normalize(glass.light.xy);
+  let rough=clamp(glass.response.x,0.,1.);
+  let shade=glass.finish.w;
+  let light=normalize(transpose(basis)*glass.light.xy);
   let facing=dot(light,boundary);
-  let back=max(0.,-facing);
-  let shadowD=length(cap(p+light*(4.+lift*7.+radius*.062),segment,radius).xy)-radius;
-  let softness=radius*(.23+.16*lift);
-  let shadow=glass.finish.w*(.245+.125*lift)*exp(-max(shadowD,0.)/softness);
-  let outline=(1.-smoothstep(.22,.68,d))*glass.finish.z*.75*(1.-pow(abs(facing),3.));
+  let large=max(0.,radius-32.);
+  let shadowDistance=length(cap(p+light*(8.+lift*7.),segment,radius).xy)-radius;
+  let spread=4.+min(large,44.)*.417+lift*6.;
+  let shadow=(.012+.003*min(large,44.))*smoothstep(-2.*spread,2.*spread,-shadowDistance);
+  let ring=.006*bell((shadowDistance+2.)/6.);
   let fade=1.-smoothstep(.44,.89,d/(radius*(1.+.46*lift)));
-  let outside=vec4f(vec3f(0.),min(1.,shadow*fade+outline));
+  let side=1.-pow(abs(facing),3.);
+  let outline=(1.-smoothstep(.17,.8,d))*side;
+  let baseLight=encode(sampleLight(screenUv,0.));
+  let brightness=dot(baseLight,vec3f(.2126,.7152,.0722));
+  let border=glass.finish.z*mix(.94-.67*brightness,1.48,rough);
+  let outside=vec4f(vec3f(0.),clamp(shade*(shadow+ring)*fade+border*outline,0.,1.));
 
   // The measured shift of a diagonal wave through the curved edge follows
   // a circular arc. It approaches zero with zero slope at the flat face.
   let shoulder=max(1.,glass.optics.x*(1.+.10*lift));
   let t=clamp(1.-inset/shoulder,0.,1.);
-  let sag=1.-sqrt(max(0.,1.-t*t));
-  let rough=smoothstep(2.,10.,glass.finish.x);
   let thickness=glass.optics.y*(1.+.11*lift-.07*press);
   let tilt=flow*vec2f(.029,.035)-glass.touch.zw*.005+spot*contact*press*.036/radius;
-  let fold=mix(1.,smoothstep(0.,1.12,inset),rough);
-  let refracted=thickness*(tilt-boundary*sag*fold);
+  let inner=thickness*sagAt(t);
+  let outer=max(16.,.5*radius)*sagAt(1.-max(0.,d)/max(16.,.4*radius))*glass.response.w;
+  let travel=mix(inner,.65*mix(-outer,inner,smoothstep(-.38,1.1,inset)),rough);
+  let refracted=thickness*tilt-boundary*travel;
   let zoom=glass.optics.z*(1.+.15*press);
   let bend=refracted-p*(zoom/(1.+zoom));
   let sampleAt=screenUv+basis*(bend*stretch)/frame.viewport;
@@ -137,13 +190,17 @@ fn scatter(uv:vec2f, sigma:f32, pixel:vec2f, filterWidth:f32)->vec3f {
   if(cov<=0.){return outside;}
   let pixel=1./dims;
   let frost=glass.finish.x/aa;
-  let fine=mix(min(frost,2./aa),.4/aa,rough);
+  let bleed=clamp((radius-32.)/60.,0.,1.);
+  let fine=mix(frost,frost*(.035+.83*bleed),rough);
   var source=scatter(sampleAt,fine,pixel,width);
   var contrast=0.;
   if(rough>0.){
-    let soft=scatter(sampleAt,frost*1.12,pixel,width);
+    let soft=scatter(screenUv,frost*1.26,pixel,1.);
+    let energy=textureContrast(screenUv,pixel,frost);
     contrast=length(source-soft)*.57735;
-    source=mix(source,soft,rough*.74);
+    let granular=smoothstep(.004,.065,dot(energy,vec3f(.2126,.7152,.0722)));
+    let darken=min(vec3f(.16),energy*.92);
+    source=mix(source,soft-darken,rough*(.72+.23*bleed+.04*granular));
   }
   if(glass.optics.w>0.){
     let shift=basis*refracted*glass.optics.w/frame.viewport;
@@ -158,15 +215,19 @@ fn scatter(uv:vec2f, sigma:f32, pixel:vec2f, filterWidth:f32)->vec3f {
   let clear=.125+.955*luma;
   let broad=smoothstep(28.,60.,radius);
   let value=min(luma,1.-.15*broad);
-  let satin=.13+(.94-.04*broad)*value-(.35+.19*broad)*value*value-.085*contrast;
-  let transmitted=mix(clear,satin,rough)+chroma*mix(1.06,1.09,rough);
-  let facingLight=dot(boundary,normalize(light+tilt+.09*(screenUv-.5)));
-  let peak=pow(abs(facingLight),6.);
+  let satin=.13+(.972-.05*broad)*value-(.385+.185*broad)*value*value-.08*contrast-.16*contrast*contrast;
+  let gain=1.127-.057*smoothstep(.18,.36,length(chroma))-.345*smoothstep(.57,.94,luma)*smoothstep(.13,.37,length(chroma));
+  let transmitted=mix(clear,satin,rough)+chroma*mix(1.06,gain,rough);
+  let facingLight=dot(boundary,normalize(light+tilt));
   let sheen=glass.finish.z;
-  let reflection=peak*(.405*bell(inset/.82)+.10*exp(-inset/2.3));
-  let caustic=glass.finish.y*pow(back,4.)*bell((inset-1.4)/1.8);
+  let angle=glass.response.z;
+  let base=clamp(dot(transmitted,vec3f(.2126,.7152,.0722)),0.,1.);
+  let key=lobe(facingLight,inset,angle,base);
+  let fill=lobe(-facingLight,inset,angle,base)*glass.response.y;
+  let caustic=glass.finish.y*pow(max(0.,-facing),4.)*bell((inset-1.4)/1.8)*(.04+.24*lift);
   let contactLight=contact*(.026*glass.shape.w+.095*press);
-  let color=transmitted+sheen*(reflection+contactLight)+.22*caustic;
+  let rim=mix(1.+.13*smoothstep(.30,.62,base)-.49*smoothstep(.63,.93,base),1.,rough);
+  let color=transmitted+sheen*(rim*(key+fill)+contactLight)+caustic;
   return mix(outside,vec4f(color,1.),cov);
 }
 `
@@ -181,15 +242,16 @@ export const capsuleMaterial: MaterialManifest<CapsuleUniforms> = {
   wgsl,
   customUniforms: {
     initial,
-    byteSize: 96,
+    byteSize: 112,
     pack(data, buffer, offset) {
-      const target = new Float32Array(buffer.buffer, buffer.byteOffset + offset, 24)
+      const target = new Float32Array(buffer.buffer, buffer.byteOffset + offset, 28)
       target.set(data.shape)
       target.set(data.optics, 4)
       target.set(data.finish, 8)
       target.set(data.impulse, 12)
       target.set(data.touch, 16)
       target.set(data.light, 20)
+      target.set(data.response, 24)
     },
   },
 }

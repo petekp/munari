@@ -31,6 +31,9 @@ const liquid = {
   dispersion: 0,
   sheen: 95,
   caustic: 32,
+  diffuse: 0,
+  fill: 100,
+  spread: 80,
   shadow: 0,
   light: 270,
   elasticity: 82,
@@ -38,7 +41,7 @@ const liquid = {
 export const profiles = {
   Liquid: liquid,
   Optical: { ...liquid, shoulder: 39, zoom: 28, depth: 82, frost: 0, dispersion: 0.55, sheen: 86, shadow: 47, caustic: 26 },
-  Satin: { ...liquid, shoulder: 50, depth: 65, frost: 12, sheen: 35, shadow: 8, caustic: 12 },
+  Satin: { ...liquid, shoulder: 50, depth: 100, frost: 12, diffuse: 100, sheen: 44, shadow: 100, caustic: 12 },
 }
 export type Profile = keyof typeof profiles
 export type Optics = typeof liquid
@@ -177,6 +180,7 @@ export function drawCapsule(
       elastic * b.over * clamp(hand.y / radius, -1, 1),
     ],
     light: [Math.cos(angle), Math.sin(angle), stretchX, stretchY],
+    response: [opt.diffuse / 100, opt.fill / 100, (opt.spread * Math.PI) / 180, opt.depthScale / 100],
   })
   return { width, height }
 }
