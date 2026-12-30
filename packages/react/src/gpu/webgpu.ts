@@ -92,6 +92,7 @@ export async function createGpuRenderer(
   existingAdapter?: GPUAdapter | null,
   /** Asks for another frame when a turned card can draw with smooth edges. */
   redraw: () => void = () => {},
+  canvasRests: () => boolean = () => true,
 ): Promise<GpuRenderer> {
   if (!navigator.gpu) throw new Error('WebGPU is not available in this browser')
   const adapter = existingAdapter ?? (await navigator.gpu.requestAdapter())
@@ -273,7 +274,7 @@ export async function createGpuRenderer(
     if (solidFrames || intentionallyDisposed) return
     const code = solidFramesCode(loadSolidFrames)
     if (!code) return
-    solidFrames = code.createSolidFrames(device, format, redraw)
+    solidFrames = code.createSolidFrames(device, format, redraw, canvasRests)
     // A card that is turned already may ask for no other frame.
     redraw()
   }

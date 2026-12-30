@@ -7,9 +7,12 @@
 // leaves the cache, and the Surface builds it again at its lift.
 //
 // Each renderer has one queue, for the cards at rest and the cards
-// `Surface.Prewarm` names. It builds one card at a time, each when the page is
-// idle, so an engine that stops the page for a compile stops it for one at a
-// time. Cards that would ask for the same pipelines are one build: the second
+// `Surface.Prewarm` names. It builds one card at a time, when the page is idle
+// and the canvas draws nothing, since Safari stops a drawing page for each new
+// pipeline. A lift stops the queue before its next draw. A canvas that never
+// stops drawing builds nothing ahead. With one animated card beside 50 at rest,
+// builds that did not wait stopped the page for 6.7 s in all as it loaded,
+// against 0.5 s without them (M5, 2 loads, 2026-12-30). Cards that would ask for the same pipelines are one build: the second
 // makes nothing. A card that lifts or unmounts leaves the queue. What any lift
 // needs comes first, and the four-sample versions of a turned card come last.
 // A card whose code or textures cannot be downloaded leaves the queue too, and
@@ -27,7 +30,7 @@ import { resolveFinish } from '../primitives/surface/surfaceFinish'
 import type { SurfaceLighting } from '../primitives/surface/surfaceLight'
 import { finishVariantKey } from './finishKind'
 import { panelOf } from './gpuGeometry'
-import type { GpuHost } from './host'
+import { canvasRests, type GpuHost } from './host'
 import { createManifestDriver, usesUnlitSurfaceShader, type MaterialManifest } from './manifest'
 import { whenIdle } from './solidFrames'
 import { loadEdgeLightDraw } from './surfaceEdgeLight'
@@ -183,7 +186,7 @@ async function becomesReady(material: GpuMaterial, isWanted: () => boolean): Pro
 }
 
 /** Builds what the card draws with at one sample per pixel, and returns whether it built all of it. Stops between two draws once `isWanted` is false. */
-async function buildCard(renderer: GpuRenderer, queue: BuildQueue, plan: CardPlan, isWanted: () => boolean): Promise<boolean> {
+async function buildCard(host: GpuHost, renderer: GpuRenderer, queue: BuildQueue, plan: CardPlan, isWanted: () => boolean): Promise<boolean> {
   const slot = await selectMaterial(renderer, plan)
   if (!slot) return false
   try {
@@ -192,6 +195,7 @@ async function buildCard(renderer: GpuRenderer, queue: BuildQueue, plan: CardPla
     queue.turns ||= plan.card.motion !== 'none' || material.deformsVertices === true
     queue.readsBackdrop ||= material.needsBackdrop === true
     for (const build of [buildPad, buildShadow, buildEdgeLight]) {
+      while (isWanted() && !canvasRests(host)) await idle()
       if (!isWanted()) return false
       await build(renderer, material, plan)
     }
@@ -209,13 +213,14 @@ async function runQueue(host: GpuHost, renderer: GpuRenderer, queue: BuildQueue)
     // A card that starts to wait during the loop is visited too, and one that leaves is not.
     for (const card of waiting) {
       if (hasWorked) await idle()
+      while (isCurrent() && !canvasRests(host)) await idle()
       if (!isCurrent()) return
       const isWanted = () => isCurrent() && waiting.has(card)
       if (!isWanted()) continue
       try {
         const plan = planCard(card, host.lighting)
         hasWorked = !built.has(plan.key)
-        if (hasWorked && await buildCard(renderer, queue, plan, isWanted)) built.add(plan.key)
+        if (hasWorked && await buildCard(host, renderer, queue, plan, isWanted)) built.add(plan.key)
       } catch (error) {
         if (process.env.NODE_ENV !== 'production') console.error('[munari/gpu] a Surface could not be built ahead, so it builds at its first lift.', error)
       }

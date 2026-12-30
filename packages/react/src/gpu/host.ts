@@ -197,6 +197,11 @@ export interface HostInternal {
 
 export const hostInternals = new WeakMap<GpuHost, HostInternal>()
 
+/** Whether the canvas draws nothing now and has no frame to come. */
+export function canvasRests(host: GpuHost): boolean {
+  return host.workClaims() === 0 && hostInternals.get(host)?.framePending() !== true
+}
+
 /**
  * Frees what a Surface stopped using, after the frame that is drawing, if any.
  * An `onFrame` can resize or remove a Surface whose draws are already queued,

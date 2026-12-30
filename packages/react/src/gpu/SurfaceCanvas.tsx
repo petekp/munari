@@ -32,7 +32,7 @@ import type { GpuEngine } from './gpuEngine'
 import type { GpuRenderer } from './webgpu'
 import type { CanvasScrollState } from './scrollWindow'
 import { DEFAULT_OVERSCAN_PX } from './overscan'
-import { GpuHostContext, createGpuHost, hostInternals, mountGpuHost, type GpuHost, type GpuRendererFallback, type GpuRendererStatus } from './host'
+import { GpuHostContext, canvasRests, createGpuHost, hostInternals, mountGpuHost, type GpuHost, type GpuRendererFallback, type GpuRendererStatus } from './host'
 
 // Same 10s guard window as Three SurfaceCanvas (decisions.md #73).
 const REPEATED_LOSS_MS = 10_000
@@ -340,7 +340,7 @@ export function SurfaceCanvas({
           onClearCapture: engine.clearCaptureHover,
         })
         const lit = engine.lightingReady(host.lighting)
-        const r = await engine.createGpuRenderer(canvasEl, handleLoss, adapter, () => host.invalidate())
+        const r = await engine.createGpuRenderer(canvasEl, handleLoss, adapter, () => host.invalidate(), () => canvasRests(host))
         await lit
         if (disposed) {
           r.dispose()

@@ -174,3 +174,14 @@ it('builds the other resting cards when the shader of one cannot be downloaded',
   ])
   expect([...alone].filter((key) => !canvas.pipelineCacheKeys.includes(key))).toEqual([])
 })
+
+it('builds nothing for a resting card while its canvas draws', async () => {
+  const canvas = mountCanvas('prewarm-busy')
+  const stopWork = canvas.host.claimWork()
+  const built = restOn(canvas, [card(canvas.host.id, { material: manifest('busy'), inScene: false })])
+  await new Promise((resolve) => setTimeout(resolve, 400))
+  expect(canvas.pipelineCacheKeys).toEqual([])
+  stopWork()
+  await built
+  expect(canvas.pipelineCacheKeys).not.toEqual([])
+})

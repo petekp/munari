@@ -191,6 +191,25 @@ describe('createSolidFrames', () => {
     await expect(buildFlat()).resolves.toBeDefined()
   })
 
+  it('builds only what the last frame drew with while the canvas draws, and the rest once it rests', async () => {
+    const { device, pending, buildFlat, finishBuild } = createCanvas()
+    await buildFlat()
+    const drawn = await buildFlat()
+    let rests = false
+    const solid = createSolidFrames(device, 'bgra8unorm', () => {}, () => rests)
+    solid.passes(frame([drawn], {}))
+    await vi.advanceTimersToNextTimerAsync()
+    expect(await finishBuild()).toBe(4)
+    expect(solid.passes(frame([drawn]))).not.toBeNull()
+    for (let turn = 0; turn < 5; turn++) await vi.advanceTimersToNextTimerAsync()
+    expect(pending).toHaveLength(0)
+
+    rests = true
+    await vi.advanceTimersToNextTimerAsync()
+    expect(await finishBuild()).toBe(4)
+    solid.dispose()
+  })
+
   it('settles prepare() when the last version is built, and when the canvas goes away first', async () => {
     const { device, buildFlat, finishBuild } = createCanvas()
     await buildFlat()

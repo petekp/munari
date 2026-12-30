@@ -13,8 +13,9 @@
 // device scale 1, against 0.133 on three.js (m2, 2026-12-26).
 //
 // Versions build one at a time, each when the page is idle, once the canvas
-// has shown a card that can turn or `Surface.Prewarm` has named one. While the
-// canvas draws solid frames, a new pipeline's version builds at once and its
+// has shown a card that can turn or the build ahead has made one. While the
+// canvas draws, only the versions its last frame needs are built, because
+// Safari stops a drawing page for each one. While it draws solid frames, a new pipeline's version builds at once and its
 // material is ready only with it, so a card or shadow added beside a turned
 // card does not take the canvas back to one sample.
 //
@@ -183,8 +184,11 @@ type Built<T> = { readonly ok: T } | { readonly failure: string }
 /** What a build makes: the four-sample version of a pipeline, or the scene draw. */
 type BuildKey = GPURenderPipeline | 'scene'
 
-/** `redraw` draws the canvas again once everything its last frame lacked is built. */
-export function createSolidFrames(device: GPUDevice, format: GPUTextureFormat, redraw: () => void): SolidFrames {
+/**
+ * `redraw` draws the canvas again once everything its last frame lacked is built. While `canvasRests` is false,
+ * only what the last frame drew with is built.
+ */
+export function createSolidFrames(device: GPUDevice, format: GPUTextureFormat, redraw: () => void, canvasRests: () => boolean = () => true): SolidFrames {
   const canvasPipelines = canvasPipelinesOf(device)
   const versions = new Map<GPURenderPipeline, Built<GPURenderPipeline>>()
   let sceneDraw: Built<SceneDraw> | null = null
@@ -192,6 +196,8 @@ export function createSolidFrames(device: GPUDevice, format: GPUTextureFormat, r
   const queue = new Set<BuildKey>()
   // What the last frame lacked to be solid.
   const missing = new Set<BuildKey>()
+  // What the last frame drew with, kept while versions wait to be built.
+  const shown = new Set<BuildKey>()
   const drained = new Set<() => void>()
   let isBuilding = false
   let isDisposed = false
@@ -214,6 +220,10 @@ export function createSolidFrames(device: GPUDevice, format: GPUTextureFormat, r
     return started
   }
 
+  const nextBuild = (): BuildKey | undefined => {
+    const keys = [...queue]
+    return keys.find((key) => missing.has(key)) ?? keys.find((key) => shown.has(key)) ?? (canvasRests() ? keys[0] : undefined)
+  }
   const buildNext = () => {
     if (isBuilding) return
     if (isDisposed || queue.size === 0) {
@@ -223,8 +233,7 @@ export function createSolidFrames(device: GPUDevice, format: GPUTextureFormat, r
     }
     isBuilding = true
     whenIdle(() => {
-      const [first] = queue
-      const next = [...queue].find((key) => missing.has(key)) ?? first
+      const next = nextBuild()
       const built = isDisposed || next === undefined ? Promise.resolve() : build(next)
       void built.then(() => {
         isBuilding = false
@@ -235,6 +244,14 @@ export function createSolidFrames(device: GPUDevice, format: GPUTextureFormat, r
   const enqueue = (keys: Iterable<BuildKey>) => {
     for (const key of keys) if (!builds.has(key)) queue.add(key)
     buildNext()
+  }
+
+  const noteShown = ({ items, drawn, bind }: FrameRequest) => {
+    for (const index of drawn) {
+      const item = items[index]
+      const draw = item && bind(item)
+      if (draw) shown.add(draw.pipe)
+    }
   }
 
   const keepTargets = () => {
@@ -295,7 +312,12 @@ export function createSolidFrames(device: GPUDevice, format: GPUTextureFormat, r
     passes(frame) {
       const { items, drawn, canvas, hasBackdropPass } = frame
       missing.clear()
-      if (hasBackdropPass) enqueue(['scene'])
+      shown.clear()
+      if (hasBackdropPass) {
+        shown.add('scene')
+        enqueue(['scene'])
+      }
+      if (queue.size > 0) noteShown(frame)
       const isTurned = drawn.some((index) => {
         const item = items[index]
         return item !== undefined && drawsTurned(item, canvas.width, canvas.height)
