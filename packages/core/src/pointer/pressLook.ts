@@ -63,7 +63,8 @@ export function createPressLook(root: Element): PressLook {
 
   const show = (own: OpenPress) => {
     own.shownAt ??= performance.now()
-    mark(own.target)
+    // Content that left the card since the contact is the page's again.
+    if (root.contains(own.target)) mark(own.target)
     return own.shownAt
   }
   const end = () => {
