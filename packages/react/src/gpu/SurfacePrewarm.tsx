@@ -9,7 +9,7 @@
 // Nothing here draws or holds a frame. A Surface that is in the scene as it
 // mounts asks through its own draws, so a page with only those does not
 // download the build code. Neither does a page without WebGPU or a capture
-// engine, where a card cannot lift. Cards ask
+// engine, where only a lone image or video can lift. Cards ask
 // again only when their look changes, or for a new renderer after a device loss.
 //
 // The fault: a `/gpu` Surface at rest on the page asked for no pipeline until

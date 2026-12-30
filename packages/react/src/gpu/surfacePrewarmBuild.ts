@@ -12,8 +12,8 @@
 // time. Cards that would ask for the same pipelines are one build: the second
 // makes nothing. A card that lifts or unmounts leaves the queue. What any lift
 // needs comes first, and the four-sample versions of a turned card come last.
-// A card whose shader cannot be downloaded holds the queue until it can. The
-// others then build at their lift.
+// A card whose code or textures cannot be downloaded leaves the queue too, and
+// builds at its lift.
 //
 // A card on the page gets the pad draw only when its content has a CSS shadow
 // or outline as its turn comes. A named card has no content to read, so it gets
@@ -54,6 +54,9 @@ interface BuildQueue {
   readonly built: Set<string>
   readonly drained: Set<() => void>
   isRunning: boolean
+  /** Whether a card so far turns, and whether one reads what is drawn behind it. */
+  turns: boolean
+  readsBackdrop: boolean
 }
 
 type MaterialOwner = Parameters<typeof selectSurfaceMaterial>[0]['owner']
@@ -111,10 +114,16 @@ function planCard(card: CardAhead, lighting: SurfaceLighting): CardPlan {
   return { card, lighting, drawsPad, fadesCssShadow, isEdgeLit, key }
 }
 
+/** The module, or an error when it cannot load, so that a card built without it does not count as built. */
+async function loaded<T>(module: { settled(): Promise<T | null> }): Promise<T> {
+  const mod = await module.settled()
+  if (mod === null) throw new Error('Its code could not load.')
+  return mod
+}
+
 async function selectMaterial(renderer: GpuRenderer, { card, lighting }: CardPlan): Promise<SurfaceMaterialSlot | null> {
   const { finish } = card
-  const finishMod = finish ? await finishModule.settled() : null
-  if (finish && !finishMod) return null
+  const finishMod = finish ? await loaded(finishModule) : null
   const owner: MaterialOwner = { materialSlot: null, uploadedMaterial: null }
   selectSurfaceMaterial({
     owner, renderer, finish, finishMod, hasPanel: panelOf(lighting) !== undefined, factory: factoryOf(card), uniforms: undefined, invalidate() {},
@@ -123,8 +132,8 @@ async function selectMaterial(renderer: GpuRenderer, { card, lighting }: CardPla
 }
 
 async function buildPad(renderer: GpuRenderer, material: GpuMaterial, { drawsPad }: CardPlan): Promise<void> {
-  const mod = !drawsPad || usesUnlitSurfaceShader(material) ? null : await loadPadDraw.settled()
-  if (!mod) return
+  if (!drawsPad || usesUnlitSurfaceShader(material)) return
+  const mod = await loaded(loadPadDraw)
   await buildDraw((wake) => {
     const pad = mod.createSurfacePad(renderer, wake)
     return { settled: () => pad.drawsUnder(material) !== undefined, dispose: pad.dispose }
@@ -133,8 +142,8 @@ async function buildPad(renderer: GpuRenderer, material: GpuMaterial, { drawsPad
 
 async function buildShadow(renderer: GpuRenderer, material: GpuMaterial, { card, fadesCssShadow }: CardPlan): Promise<void> {
   const { shadow, motion, hasSegments } = card
-  const mod = shadow ? await shadowModule.settled() : null
-  if (!shadow || !mod) return
+  if (!shadow) return
+  const mod = await loaded(shadowModule)
   const bends = motion === 'bends' || (hasSegments === true && motion !== 'none' && !material.deformsVertices)
   await buildDraw((wake) => {
     const handle = mod.createGpuSurfaceShadow(renderer, shadow, wake)
@@ -148,42 +157,54 @@ async function buildShadow(renderer: GpuRenderer, material: GpuMaterial, { card,
       },
     }
   })
-  if (fadesCssShadow) await (await loadShadowApart.settled())?.prewarmShadowApart(renderer)
+  if (fadesCssShadow) await (await loaded(loadShadowApart)).prewarmShadowApart(renderer)
 }
 
 async function buildEdgeLight(renderer: GpuRenderer, material: GpuMaterial, { isEdgeLit }: CardPlan): Promise<void> {
-  const mod = isEdgeLit ? await loadEdgeLightDraw.settled() : null
-  if (!mod) return
+  if (!isEdgeLit) return
+  const mod = await loaded(loadEdgeLightDraw)
   await buildDraw((wake) => {
     const light = mod.createSurfaceEdgeLight(renderer, wake, () => {})
     return { settled: () => light.prewarm(material), dispose: light.dispose }
   })
 }
 
-/** Builds what the card draws with at one sample per pixel, and returns what its turned frames would add. Stops between two draws once `isWanted` is false. */
-async function buildCard(renderer: GpuRenderer, plan: CardPlan, isWanted: () => boolean) {
+const idle = () => new Promise<void>(whenIdle)
+
+/** Waits until the material is ready. False once its card leaves, or once a download it needs has failed: that one is tried again without end. */
+async function becomesReady(material: GpuMaterial, isWanted: () => boolean): Promise<boolean> {
+  let isReady = false
+  const ready = material.ready.then(() => { isReady = true })
+  while (!isReady) {
+    await Promise.race([ready, idle()])
+    if (!isWanted() || material.unavailable?.()) return false
+  }
+  return true
+}
+
+/** Builds what the card draws with at one sample per pixel, and returns whether it built all of it. Stops between two draws once `isWanted` is false. */
+async function buildCard(renderer: GpuRenderer, queue: BuildQueue, plan: CardPlan, isWanted: () => boolean): Promise<boolean> {
   const slot = await selectMaterial(renderer, plan)
-  if (!slot) return { turns: false, readsBackdrop: false }
+  if (!slot) return false
   try {
     const { material } = slot
-    await material.ready
+    if (!await becomesReady(material, isWanted)) return false
+    queue.turns ||= plan.card.motion !== 'none' || material.deformsVertices === true
+    queue.readsBackdrop ||= material.needsBackdrop === true
     for (const build of [buildPad, buildShadow, buildEdgeLight]) {
-      if (isWanted()) await build(renderer, material, plan)
+      if (!isWanted()) return false
+      await build(renderer, material, plan)
     }
-    return { turns: plan.card.motion !== 'none' || material.deformsVertices === true, readsBackdrop: material.needsBackdrop === true }
+    return true
   } finally {
     slot.release()
   }
 }
 
-const idle = () => new Promise<void>(whenIdle)
-
 async function runQueue(host: GpuHost, renderer: GpuRenderer, queue: BuildQueue): Promise<void> {
   const { waiting, built } = queue
   const isCurrent = () => host.renderer === renderer
   do {
-    let turns = false
-    let readsBackdrop = false
     let hasWorked = true
     // A card that starts to wait during the loop is visited too, and one that leaves is not.
     for (const card of waiting) {
@@ -194,26 +215,20 @@ async function runQueue(host: GpuHost, renderer: GpuRenderer, queue: BuildQueue)
       try {
         const plan = planCard(card, host.lighting)
         hasWorked = !built.has(plan.key)
-        if (hasWorked) {
-          built.add(plan.key)
-          const made = await buildCard(renderer, plan, isWanted)
-          turns ||= made.turns
-          readsBackdrop ||= made.readsBackdrop
-          if (!isWanted()) built.delete(plan.key)
-        }
+        if (hasWorked && await buildCard(renderer, queue, plan, isWanted)) built.add(plan.key)
       } catch (error) {
         if (process.env.NODE_ENV !== 'production') console.error('[munari/gpu] a Surface could not be built ahead, so it builds at its first lift.', error)
       }
       waiting.delete(card)
     }
-    if (turns) await renderer.prepareSolidFrames(readsBackdrop)
+    if (queue.turns) await renderer.prepareSolidFrames(queue.readsBackdrop)
     else await idle()
     if (!isCurrent()) return
   } while (waiting.size > 0)
   queue.isRunning = false
-  const listeners = [...queue.drained]
+  // Apart, so an `onReady` that throws does not stop the others.
+  for (const listener of queue.drained) queueMicrotask(listener)
   queue.drained.clear()
-  for (const listener of listeners) listener()
 }
 
 const queues = new WeakMap<GpuRenderer, BuildQueue>()
@@ -225,7 +240,7 @@ const queues = new WeakMap<GpuRenderer, BuildQueue>()
 export function buildAhead(host: GpuHost, cards: readonly CardAhead[], onBuilt?: () => void): () => void {
   const { renderer } = host
   if (!renderer) return () => {}
-  const queue = queues.get(renderer) ?? { waiting: new Set(), built: new Set(), drained: new Set(), isRunning: false }
+  const queue = queues.get(renderer) ?? { waiting: new Set(), built: new Set(), drained: new Set(), isRunning: false, turns: false, readsBackdrop: false }
   queues.set(renderer, queue)
   const asks = cards.map((card) => ({ ...card }))
   for (const ask of asks) queue.waiting.add(ask)

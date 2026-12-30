@@ -159,3 +159,18 @@ it('builds nothing for a resting card that no capture engine can lift', async ()
   setCaptureEngine({ ...captureEngine(), available: () => false })
   expect(await keysBuiltAtRest({ finish: { roughness: 0.4 } })).toEqual(new Set())
 })
+
+it('builds the other resting cards when the shader of one cannot be downloaded', async () => {
+  const canvas = mountCanvas('prewarm-download')
+  const { factory } = createManifestDriver(manifest('missing'))
+  const missing: CardProps['materialFactory'] = {
+    ...factory,
+    create: (renderer) => ({ ...factory.create(renderer), ready: new Promise<void>(() => {}), unavailable: () => true }),
+  }
+  const alone = await keysBuiltAtRest({ material: manifest('present') })
+  await restOn(canvas, [
+    createElement(Fragment, { key: 'missing' }, card(canvas.host.id, { materialFactory: missing, inScene: false })),
+    createElement(Fragment, { key: 'present' }, card(canvas.host.id, { material: manifest('present'), inScene: false })),
+  ])
+  expect([...alone].filter((key) => !canvas.pipelineCacheKeys.includes(key))).toEqual([])
+})
