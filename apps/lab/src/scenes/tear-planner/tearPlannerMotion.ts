@@ -5,7 +5,7 @@
 // One mutable object, stepped once per rendered frame by whichever sheet
 // rig draws first, so both rigs read the same fold in the same frame: the
 // sheet on top deforms by it and the sheet beneath shades by it.
-import { HOLE_PITCH_PX, foldPoint, solveFold, type Fold } from './tearPlannerFoldLaw'
+import { HOLE_PITCH_PX, PERFORATION_SLACK_PX, foldPoint, solveFold, type Fold } from './tearPlannerFoldLaw'
 
 export type SheetMode = 'rest' | 'hover' | 'drag' | 'settle' | 'auto' | 'fall'
 
@@ -31,11 +31,10 @@ export interface SheetReading {
 
 /**
  * Where the Tear off button's hand ends, as fractions of the sheet: up and
- * to the left, far enough to tear the whole perforation while the sheet
- * stays below the top of a 900 px viewport.
+ * to the left, further than any sheet needs to come off.
  */
-const AUTO_HAND_END = { x: -0.5, y: -0.2 }
-/** How long the Tear off button's hand takes to pull the corner up past the binding. */
+const AUTO_HAND_END = { x: 0.3, y: 0.45 }
+/** How long the Tear off button's hand takes to get there. The sheet comes off after 0.7 to 0.95 s. */
 const AUTO_TEAR_MS = 1150
 /** Gravity on a falling sheet, in px/s². */
 const FALL_GRAVITY = 2600
@@ -50,8 +49,8 @@ const FALL_KEEPS_HAND = 0.35
 const FALL_SWAY = { angle: 0.35, rate: 4.2 }
 /**
  * The longest step the paper springs integrate in one go. Semi-implicit Euler
- * is stable while ω·h < 2; the settle spring's ω is √340 = 18 rad/s, so a
- * 100 ms frame step (decisions.md #114) taken whole sits at 1.8 and rings.
+ * is stable while ω·h < 2; the settle spring's ω is √260 = 16 rad/s, so a
+ * 100 ms frame step (decisions.md #114) taken whole sits at 1.6 and rings.
  */
 const MAX_SPRING_STEP_S = 1 / 120
 /**
@@ -62,9 +61,17 @@ const MAX_SPRING_STEP_S = 1 / 120
 const ARRIVED = { px: 0.4, speed: 6 }
 const SPRINGS = {
   hover: { stiffness: 260, damping: 0.8 },
-  settle: { stiffness: 340, damping: 0.5 },
+  settle: { stiffness: 260, damping: 1 },
   fall: { stiffness: 30, damping: 0.9 },
 }
+
+/**
+ * The share of the perforation that tears under the hand. Past it the paper
+ * still holding is too short to carry the pull, and the tear runs on by itself
+ * across a whole sheet's width in `TEAR_RUNS_S` seconds.
+ */
+const GIVES_WAY = 0.5
+const TEAR_RUNS_S = 0.3
 
 /** The resting corner lifts this far toward the hand when the pointer is over it, in px. */
 const HOVER_LIFT = { x: -18, y: -16 }
@@ -251,7 +258,6 @@ export function createSheetMotion(width: number, height: number, { topIndex = 0,
       const k = 1 - Math.exp(-dt * 30)
       m.shown = { x: m.shown.x + (target.x - m.shown.x) * k, y: m.shown.y + (target.y - m.shown.y) * k }
     } else {
-      // A damped spring with a little overshoot: paper settles, it does not snap.
       // A falling sheet has nothing to press it flat, so it unrolls slowly.
       const spring = SPRINGS[m.mode === 'hover' || m.mode === 'fall' ? m.mode : 'settle']
       const stiffness = spring.stiffness
@@ -292,11 +298,36 @@ export function createSheetMotion(width: number, height: number, { topIndex = 0,
     return solved
   }
 
-  function solve() {
-    const solved = solveAt(m.shown, m.mode === 'drag' || m.mode === 'auto')
+  /** Past `GIVES_WAY` the rest of the perforation lets go by itself, as long as the corner is pulled past the slack. */
+  function runsOn(): boolean {
+    const pulled = Math.hypot(Math.max(0, corner.x - m.shown.x), Math.max(0, corner.y - m.shown.y))
+    return 1 - m.tearFront / width >= GIVES_WAY && pulled > PERFORATION_SLACK_PX
+  }
+
+  function solve(dt: number) {
+    const pulling = m.mode === 'drag' || m.mode === 'auto'
+    const solved = solveAt(m.shown, pulling)
     m.fold = solved.fold
     m.tearFront = solved.tearFront
+    if (pulling && runsOn()) m.tearFront = Math.max(0, m.tearFront - (width / TEAR_RUNS_S) * dt)
     m.version++
+  }
+
+  /**
+   * The paper leaves the hand at the hand's own speed, and heads for the pad
+   * no faster than its spring can stop it there: the pad is behind the paper,
+   * so a corner that swung past its place would lie flat against it, then lift
+   * again (2026-12-29: flat in one frame from 71 px a frame, still for 200 ms,
+   * then up 15 px).
+   */
+  function settle() {
+    const fastest = Math.sqrt(SPRINGS.settle.stiffness)
+    m.letGo = false
+    m.shownVel = {
+      x: Math.min(m.handVel.x, fastest * Math.max(0, corner.x - m.shown.x)),
+      y: Math.min(m.handVel.y, fastest * Math.max(0, corner.y - m.shown.y)),
+    }
+    m.mode = 'settle'
   }
 
   let moving = false
@@ -326,15 +357,13 @@ export function createSheetMotion(width: number, height: number, { topIndex = 0,
 
     const target = targetFor(m.mode)
     follow(target, dt)
-    solve()
+    solve(dt)
 
     let settled = false
     if (m.tearFront <= 0) {
       startFall()
-    } else if (m.letGo && Math.hypot(m.hand.x - m.shown.x, m.hand.y - m.shown.y) < ARRIVED.px) {
-      m.letGo = false
-      m.shownVel = { x: 0, y: 0 }
-      m.mode = 'settle'
+    } else if (m.letGo && !runsOn() && Math.hypot(m.hand.x - m.shown.x, m.hand.y - m.shown.y) < ARRIVED.px) {
+      settle()
     } else if (m.mode === 'settle') {
       settled = arrived(corner)
       if (settled) {
@@ -343,7 +372,7 @@ export function createSheetMotion(width: number, height: number, { topIndex = 0,
       }
     } else if (m.mode === 'hover' || (m.mode === 'drag' && !m.letGo)) {
       // A corner lifted under a still pointer, or held by a still hand, needs no more frames.
-      settled = arrived(target)
+      settled = arrived(target) && !(m.mode === 'drag' && runsOn())
     }
     read()
     return !settled
@@ -412,12 +441,8 @@ export function createSheetMotion(width: number, height: number, { topIndex = 0,
     release(): boolean {
       if (m.mode !== 'drag' || m.letGo) return false
       const atHand = solveAt(m.hand, true)
-      if (atHand.tearFront < m.tearFront) {
-        m.letGo = true
-      } else {
-        m.shownVel = { x: 0, y: 0 }
-        m.mode = 'settle'
-      }
+      if (atHand.tearFront < m.tearFront || runsOn()) m.letGo = true
+      else settle()
       changed()
       return true
     },
@@ -428,8 +453,7 @@ export function createSheetMotion(width: number, height: number, { topIndex = 0,
      */
     cancel(): boolean {
       if (m.mode !== 'drag' || m.letGo) return false
-      m.shownVel = { x: 0, y: 0 }
-      m.mode = 'settle'
+      settle()
       changed()
       return true
     },

@@ -426,7 +426,9 @@
   column-gap: 12px;
   text-align: left;
 }
-.tp-scroller[data-compact] .tp-statement { grid-row: 1; grid-column: 1; font-size: 24px; }
+/* 18 px keeps "Wednesday · 0 of 5 done" on one line beside its button. A second
+   line pushed the pad down 20 px as Monday tore off (2026-12-29). */
+.tp-scroller[data-compact] .tp-statement { grid-row: 1; grid-column: 1; font-size: 18px; white-space: nowrap; }
 .tp-scroller[data-compact] .tp-tear { grid-row: 1; grid-column: 2; }
 .tp-scroller[data-compact] .tp-readout-line { grid-row: 2; grid-column: 1 / -1; margin: 4px 0 0; }
 
