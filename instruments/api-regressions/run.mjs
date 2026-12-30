@@ -16,6 +16,7 @@ import {pressFocusCase} from './pressFocusCase.mjs'
 import {pressTextCase} from './pressTextCase.mjs'
 import {pressCountCase} from './pressCountCase.mjs'
 import {anchorTiltCase} from './anchorTiltCase.mjs'
+import {elementSourceCase} from './elementSourceCase.mjs'
 import {engineRefusedContentCase,refusedContentCase} from './refusedContentCase.mjs'
 import {sourcePatchPlugin} from '../sourcePatches.mjs'
 import {failureOf,writeFaultReport} from '../faultReport.mjs'
@@ -41,7 +42,7 @@ const server=await createServer({configFile:false,root:import.meta.dirname,cache
 await server.listen()
 const url=`http://127.0.0.1:${server.httpServer.address().port}`
 const results=[]
-const CASE_MODULES={'handle-switch':handleSwitchCase,'svg-onresize':refusedContentCase,'closed-shadow':refusedContentCase,'snapdom-refused-content':engineRefusedContentCase,'snapdom-refused-hidden':engineRefusedContentCase,'snapdom-refused-offclip':engineRefusedContentCase,'disabled-controls':disabledCase,'press-focus':pressFocusCase,'press-text':pressTextCase,'press-count':pressCountCase,'press-count-gpu':pressCountCase}
+const CASE_MODULES={'element-source':elementSourceCase,'handle-switch':handleSwitchCase,'svg-onresize':refusedContentCase,'closed-shadow':refusedContentCase,'snapdom-refused-content':engineRefusedContentCase,'snapdom-refused-hidden':engineRefusedContentCase,'snapdom-refused-offclip':engineRefusedContentCase,'disabled-controls':disabledCase,'press-focus':pressFocusCase,'press-text':pressTextCase,'press-count':pressCountCase,'press-count-gpu':pressCountCase}
 async function check(page,kind,engine){
   if(kind==='dock-in-size-container')return dockInSizeContainer(page,url)
   // `enhanced`: a capture engine is installed, so the Surface can reach the scene.
@@ -111,16 +112,6 @@ async function check(page,kind,engine){
     assert.deepEqual(misplaced,[],`Anchors read against another paint's width: ${misplaced.length} of ${result.rows.length} frames`)
     assert.equal(result.settled.paintedWidth,400)
     assert.ok(Math.abs(result.settled.edgePx-EDGE_LEFT)<=0.01,JSON.stringify(result.settled))
-  }else if(kind==='element-source'){
-    await page.waitForFunction(()=>window.__apiRegression.status?.presentation==='scene')
-    const drawn=()=>{const [red,,blue]=window.__apiRegression.centerPixel;return red<60&&blue>190}
-    await page.waitForFunction(drawn,{timeout:10000}).catch(()=>{})
-    assert.ok(await page.evaluate(drawn),`an adopted element must reach the scene: ${JSON.stringify((await read(page)).centerPixel)}`)
-    result=await page.evaluate(()=>{
-      const hosts=[...document.querySelectorAll('[data-munari-surface="element-source"]')]
-      return {sourceHosts:hosts.length,holdsElement:hosts.some(host=>host.contains(document.getElementById('element-source-content')))}
-    })
-    assert.deepEqual(result,{sourceHosts:1,holdsElement:true})
   }else if(kind==='anchor-tilt'){
     result=await anchorTiltCase(page)
   }else if(kind==='focus'){
