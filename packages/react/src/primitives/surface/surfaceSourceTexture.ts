@@ -10,7 +10,7 @@
 // to upload; this module owns its format and filtering.
 
 import * as THREE from 'three'
-import { clampTiers, DEFAULT_TIERS, tiersInRange, type DomPaintReceipt } from '@munari/core'
+import { clampTiers, DEFAULT_TIERS, TEXTURE_ANISOTROPY, tiersInRange, type DomPaintReceipt } from '@munari/core'
 import type { SurfaceResolution } from './surfaceSourceRuntime'
 
 // GPU mipmaps sabotage text at reading range: trilinear blends in the
@@ -46,7 +46,7 @@ export function createDomSurfaceTexture(
   // exposure can let the first upload use a different alpha interpretation
   // from every later one.
   texture.premultiplyAlpha = true
-  texture.anisotropy = 8
+  texture.anisotropy = TEXTURE_ANISOTROPY
   applyFilterPolicy(texture, tier, pinned)
   // Nothing to copy until the first paint arms an upload. Chrome cannot
   // read a capture canvas it has not painted: WebGPU logged "Browser fails

@@ -29,6 +29,10 @@
  */
 export const MAX_TEXTURE_EDGE = 4096
 
+// Shared by both bindings so oblique text and edges stay sharp without the cost
+// of higher-tap filtering.
+export const TEXTURE_ANISOTROPY = 8
+
 // 0.25 quarters far-panel memory; 4/6 cover retina close-ups (an approached
 // panel on a dpr-2 display demands ~4; a grab-pulled one ~6). clampTiers'
 // long-edge guard still bounds the top for large Surfaces.

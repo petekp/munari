@@ -11,7 +11,7 @@
 // GPU geometry & surface texture wrappers; `webgpu.ts` owns the device & pass loop.
 
 import type { GpuDrawItem, GpuPassReceipt } from './gpuDrawTypes'
-import { ALPHA_DISCARD_FLOOR, uploadNeedsRealloc, type DomPaintReceipt, type DomTextureSource } from '@munari/core'
+import { ALPHA_DISCARD_FLOOR, TEXTURE_ANISOTROPY, uploadNeedsRealloc, type DomPaintReceipt, type DomTextureSource } from '@munari/core'
 import { hexToLinearRgb } from '../lib/linearColor'
 import { resolveRim } from '../primitives/surface/rimLight'
 import {
@@ -319,6 +319,8 @@ export function createGpuSurfaceTexture(renderer: GpuRenderer): GpuSurfaceTextur
     magFilter: 'linear',
     minFilter: 'linear',
     mipmapFilter: 'linear',
+    // Match the Three.js root binding (surfaceSourceTexture.ts) for crisp oblique text/edges.
+    maxAnisotropy: TEXTURE_ANISOTROPY,
   })
 
   let texture: GPUTexture | null = null
