@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { PERFORATION_SLACK_PX, foldPoint, solveFold, type Fold } from './tearPlannerFoldLaw'
 import { GRAB_RADIUS, createSheetMotion } from './tearPlannerMotion'
-import { FULL_SHEET } from './TearPlannerPage'
+import { COMPACT_SHEET, FULL_SHEET, SHORT_SHEET, wideSheet } from './TearPlannerPage'
 
 const { width: SHEET_WIDTH, height: SHEET_HEIGHT } = FULL_SHEET
 
@@ -29,6 +29,63 @@ describe('tear planner sheet motion', () => {
     expect(run.mode).toBe('rest')
     expect(run.settleS).toBeLessThan(fine.settleS + 0.3)
     expect(run.farthest).toBeLessThanOrEqual(fine.farthest + 1)
+  })
+
+  it.each([
+    ['a phone', COMPACT_SHEET, 390, 594],
+    ['a short phone', SHORT_SHEET, 375, 460],
+    ['a sideways phone', wideSheet(844, 295), 844, 295],
+  ])('a pull that stays on the screen of %s tears the page off, from straight left to steeply up', (_name, size, stageWidth, stageHeight) => {
+    const stepS = 1 / 60
+    const press = { x: size.width - 40, y: size.height - 40 }
+    const edgeOfScreen = 24
+    const boardAndBinding = 44
+    const room = { left: (stageWidth - size.width) / 2 + press.x - edgeOfScreen, up: press.y + boardAndBinding }
+    const stuck: string[] = []
+    for (let degrees = 0; degrees <= 70; degrees += 10) {
+      const angle = (degrees * Math.PI) / 180
+      const reach = Math.min(room.left / Math.max(Math.cos(angle), 1e-6), room.up / Math.max(Math.sin(angle), 1e-6))
+      const sheet = createSheetMotion(size.width, size.height)
+      sheet.state.view = { cx: size.width / 2, cy: size.height / 2, distance: stageHeight / 2 / Math.tan(Math.PI / 12) }
+      let time = 0
+      sheet.grabAt(press.x, press.y)
+      while (time < 1 && sheet.state.mode === 'drag') {
+        const pull = Math.min(reach, time * 720)
+        sheet.moveHand(press.x - pull * Math.cos(angle), press.y - pull * Math.sin(angle))
+        sheet.advance((time += stepS), stepS)
+      }
+      if (sheet.state.mode !== 'fall') stuck.push(`${degrees}° in ${Math.round(reach)} px`)
+    }
+    expect(stuck).toEqual([])
+  })
+
+  it('a page let go early slows down onto the pad and stays there', () => {
+    const stepS = 1 / 60
+    const sheet = createSheetMotion(COMPACT_SHEET.width, COMPACT_SHEET.height)
+    const corner = { ...sheet.state.shown }
+    const drawnCorner = () => foldPoint(corner.x, corner.y, sheet.state.fold)
+    let time = 0
+    sheet.grabAt(corner.x, corner.y)
+    sheet.moveHand(corner.x - 90, corner.y - 90)
+    while (time < 0.5) sheet.advance((time += stepS), stepS)
+    sheet.release()
+    let before = drawnCorner()
+    let fastest = 0
+    let landing = 0
+    let lifts = 0
+    while (time < 3 && sheet.state.mode !== 'rest') {
+      sheet.advance((time += stepS), stepS)
+      const now = drawnCorner()
+      const step = Math.hypot(now.x - before.x, now.y - before.y, (now.z ?? 0) - (before.z ?? 0))
+      const landed = sheet.state.fold === null && (before.z ?? 0) > 0
+      if (landed) landing = step
+      if ((before.z ?? 0) === 0 && (now.z ?? 0) > 0) lifts++
+      fastest = Math.max(fastest, step)
+      before = now
+    }
+    expect(sheet.state.mode).toBe('rest')
+    expect(lifts).toBe(0)
+    expect(landing).toBeLessThan(fastest / 4)
   })
 
   it('a flick released before the sheet catches up still tears it off', () => {

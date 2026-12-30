@@ -7,8 +7,11 @@
 // L = n·G - s0 from the crease, wrapped by the angle a = L / r, and it
 // appears at s0 + r·sin(a) along n, so solving for the hand gives
 // r = pull / (a - sin a). The wrap a grows from a quarter turn for a small
-// lift to a half turn when the hand has travelled one sheet height, which
-// is when the crease reaches the perforation on a straight pull.
+// lift to MOST_WRAP when the hand has travelled one sheet height. A looser
+// wrap sends the crease further for the same pull. At a half turn the crease
+// moves half as far as the hand, and no pull that fits on a 390 px phone
+// reached the far end of the perforation (2026-12-29: 390 to 615 px needed,
+// 309 px of room to the left).
 //
 // The roll lifts all the paper past its crease, so it holds only while G
 // leads that paper along n. For the bottom-right corner, n lies between
@@ -72,9 +75,17 @@ const TEAR_LEAN = 0.25
 /** The flap past a half turn lies at least this far above the page, so depth never ties. */
 const FLAP_MIN_LIFT = 1.5
 
+/**
+ * The furthest the held corner wraps around the roll. At 0.7 of a half turn a
+ * phone's 312 × 424 sheet comes off after 125 to 290 px of pull, whichever way
+ * the thumb goes. At 0.6 a sideways phone's sheet came off after 85 px, close
+ * to an accident.
+ */
+const MOST_WRAP = 0.7 * Math.PI
+
 function wrapFor(pull: number, sheetHeight: number): number {
   const t = Math.min(1, pull / sheetHeight)
-  return Math.PI / 2 + (Math.PI / 2) * t * t * (3 - 2 * t)
+  return Math.PI / 2 + (MOST_WRAP - Math.PI / 2) * t * t * (3 - 2 * t)
 }
 
 /**

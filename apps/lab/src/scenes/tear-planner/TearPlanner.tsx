@@ -21,10 +21,10 @@ import {
 } from '@petepetrash/munari/gpu'
 import { safeSides } from '../../lib/safeSides'
 import { useLatest } from '../../lib/useLatest'
-import { foldPoint, tearSheetMeshSegments } from './tearPlannerFoldLaw'
+import { foldPoint, tearSheetMeshSegments, type Fold } from './tearPlannerFoldLaw'
 import { tearPlannerSheetManifest, type TearPlannerSheetUniforms } from './tearPlannerSheet.material.gen'
 import { tearPlannerDropShadowManifest, type TearPlannerDropShadowUniforms } from './tearPlannerDropShadow.material.gen'
-import { createSheetMotion, type SheetMotion } from './tearPlannerMotion'
+import { createSheetMotion, type SheetFall, type SheetMotion } from './tearPlannerMotion'
 import { useSheetGesture } from './tearPlannerGesture'
 import { PadBinding, PadReadout, isFalling, useSheetReading } from './TearPlannerReadout'
 import { PAD_CITY, sheetFor } from './tearPlannerAlmanac'
@@ -37,6 +37,11 @@ const CANVAS_ID = 'munari-tear-planner'
 const CANVAS_STYLE = { minHeight: '100%', minWidth: 'max-content' } as const
 const FOV = 30
 const UNDER_Z = -2
+/** A torn sheet comes this far off the pad, in px, over its first moments. At once, it grew by 2% in one frame. */
+const FREE_Z = 24
+const FREE_Z_S = 0.15
+/** The roll's shadow on the page beneath is gone before the torn edge has dropped 30 px and shows where it ends. */
+const ROLL_SHADOW_FADE_S = 0.12
 let taskSeq = 100
 
 /**
@@ -83,6 +88,16 @@ function useSheetSize(scrollerRef: RefObject<HTMLDivElement | null>): SheetSize 
   return size
 }
 
+/** The shadow the roll casts on the page beneath. It goes with a falling roll, so its crease stays under the sheet. */
+function rollShadow(fold: Fold | null, fall: SheetFall | null): { over: [number, number, number, number]; strength: number } | null {
+  if (!fold) return null
+  if (!fall) return { over: [fold.nx, fold.ny, fold.s0, fold.r], strength: 1 }
+  return {
+    over: [fold.nx, fold.ny, fold.s0 + fall.x * fold.nx + fall.y * fold.ny, fold.r],
+    strength: Math.max(0, 1 - fall.age / ROLL_SHADOW_FADE_S),
+  }
+}
+
 function SheetSurface({
   index,
   size,
@@ -125,7 +140,7 @@ function SheetSurface({
         ...ctx.basePose,
         x: ctx.basePose.x + (fall ? fall.x : 0),
         y: ctx.basePose.y - (fall ? fall.y : 0),
-        z: top ? (fall ? 24 : 0) : UNDER_Z,
+        z: top ? (fall ? FREE_Z * Math.min(1, fall.age / FREE_Z_S) : 0) : UNDER_Z,
         rz: fall ? fall.spin : 0,
       })
 
@@ -137,14 +152,13 @@ function SheetSurface({
         // The sheet beneath is always flat, so it deforms only when it changes role.
         if (top || drawn.deformedTop !== false) ctx.deform((x, y) => foldPoint(x, y, fold))
         drawn.deformedTop = top
-        const over = top ? null : m.fold
-        const rollShadowLeft = m.fall ? Math.max(0, 1 - m.fall.age / 0.3) : 1
+        const shadow = top ? null : rollShadow(m.fold, m.fall)
         ctx.setUniforms({
           size: [size.width, size.height],
           _pad: [0, 0],
           fold: fold ? [fold.nx, fold.ny, fold.s0, fold.r] : [0, 1, 0, 1],
-          over: over ? [over.nx, over.ny, over.s0, over.r] : [0, 1, 0, 1],
-          params: [fold ? 1 : 0, top ? m.tearFront : size.width, over ? rollShadowLeft : 0, 0],
+          over: shadow ? shadow.over : [0, 1, 0, 1],
+          params: [fold ? 1 : 0, top ? m.tearFront : size.width, shadow ? shadow.strength : 0, 0],
         })
       }
       return moving
