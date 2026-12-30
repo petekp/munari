@@ -3,7 +3,7 @@ import { createElement, Fragment, type ReactElement } from 'react'
 import { flushSync } from 'react-dom'
 import { createRoot } from 'react-dom/client'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { setCaptureEngine } from '@munari/core'
+import { captureEngine, setCaptureEngine } from '@munari/core'
 import { makeTestManifest, stubRenderer } from './gpuTestDoubles'
 import { getOrCreateGpuHost, hostInternals } from './host'
 import { createManifestDriver, type MaterialManifest } from './manifest'
@@ -153,4 +153,9 @@ it('builds the new look of a card that changes at rest', async () => {
   const before = new Set(canvas.pipelineCacheKeys)
   await restOn(canvas, [card(canvas.host.id, { ...look, finish: { roughness: 0.4, side: 'double' } })])
   expect([...canvas.pipelineCacheKeys].filter((key) => !before.has(key))).not.toEqual([])
+})
+
+it('builds nothing for a resting card that no capture engine can lift', async () => {
+  setCaptureEngine({ ...captureEngine(), available: () => false })
+  expect(await keysBuiltAtRest({ finish: { roughness: 0.4 } })).toEqual(new Set())
 })

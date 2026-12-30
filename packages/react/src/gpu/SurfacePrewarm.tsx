@@ -8,7 +8,8 @@
 // lifting Surface uses, so that Surface finds its pipelines and builds none.
 // Nothing here draws or holds a frame. A Surface that is in the scene as it
 // mounts asks through its own draws, so a page with only those does not
-// download the build code, and neither does a page without WebGPU. Cards ask
+// download the build code. Neither does a page without WebGPU or a capture
+// engine, where a card cannot lift. Cards ask
 // again only when their look changes, or for a new renderer after a device loss.
 //
 // The fault: a `/gpu` Surface at rest on the page asked for no pipeline until
@@ -22,7 +23,7 @@
 // `surfacePrewarmBuild.ts`, loaded with the first one, builds them.
 
 import { useEffect, useRef } from 'react'
-import { keepLoading, lazyModule } from '@munari/core'
+import { captureAvailable, keepLoading, lazyModule } from '@munari/core'
 import { useLatest } from '../primitives/useLatest'
 import { useSurfaceGpuHost, type GpuHost } from './host'
 import type { ManifestUniformSpec, MaterialManifest } from './manifest'
@@ -112,7 +113,7 @@ export function useBuiltAtRest(host: GpuHost, surface: MountedSurface): void {
   // By value, since an inline `finish` or `shadow` is a new object in each render.
   const look = rests ? JSON.stringify([finish, shadow, Boolean(edgeLight), motion, hasSegments]) : ''
   useEffect(() => {
-    if (!rests || !chromeEl) return
+    if (!rests || !chromeEl || !captureAvailable()) return
     return keepBuildingAhead(host, () => {
       const { finish, material, materialFactory, shadow, edgeLight } = surfaceRef.current
       // SAFETY: `Surface` types its `material` as a manifest, and the build reads nothing that depends on its uniform values.
