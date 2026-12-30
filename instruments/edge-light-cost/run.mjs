@@ -131,7 +131,8 @@ async function measureBlock(page, cdp, isLit) {
   const [gpuBefore, taskBefore] = [await settled(), await taskSeconds()]
   await drawFrames(page, FRAMES)
   const [taskAfter, gpuAfter] = [await taskSeconds(), await settled()]
-  assert.ok(gpuAfter.timed && gpuAfter.untimed === 0, `${gpuAfter.untimed} render passes went untimed`)
+  const untimed = gpuAfter.untimed - gpuBefore.untimed
+  assert.ok(gpuAfter.timed && untimed === 0, `${untimed} render passes went untimed`)
   const frames = gpuAfter.frames - gpuBefore.frames
   assert.ok(gpuAfter.passMs > gpuBefore.passMs, 'the GPU timer read no time')
   return { taskMs: (taskAfter - taskBefore) * 1000 / frames, gpuMs: (gpuAfter.passMs - gpuBefore.passMs) / frames }

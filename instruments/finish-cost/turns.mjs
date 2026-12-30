@@ -59,7 +59,7 @@ export function installTurns(arms) {
         return [arm, {
           frames,
           asked: count,
-          isTimed: after[arm].timed && after[arm].untimed === 0,
+          isTimed: after[arm].timed && after[arm].untimed === before[arm].untimed,
           ms: (after[arm].passMs - before[arm].passMs) / frames,
           passes: (after[arm].passes - before[arm].passes) / frames,
         }]
