@@ -2,7 +2,7 @@
 
 How a held press ends when no `pointerup` or `pointercancel` comes for it, part of [#33](input.md#33). Both bindings and every route hear the loss through `onPressLost` in `lostPress.ts`.
 
-- Losing the window's focus or hiding the page ends a held press, because the release can land in another window. The content gets a `pointercancel`, its twins clear and the canvas clears. The native route drops `data-active`.
+- Losing the window's focus or hiding the page ends a held press, because the release can land in another window. The content gets a `pointercancel`, its twins clear and the canvas clears. A 3D control on a Surface gets `onPointerCancel` and no more of that press ([#131](press.md#131)). The native route drops `data-active`.
 - On macOS, the browser's context menu takes the release of the right press or Ctrl+click that opened it. The press ends at the next event that shows no button held, usually as the menu closes. If the page called `preventDefault()` on the `contextmenu`, no menu opened and the release still comes, so the press stays open.
 - In Safari, a select's list takes the release of the press that opened it. That press ends in `selectUnderMouse.ts` ([select.md](select.md)).
 

@@ -162,6 +162,19 @@ describe('overlapping Surfaces on the native route', () => {
     expect(cards.map((card) => card.route.riding())).toEqual([true, true, true])
   })
 
+  it('relays both Surfaces under a tap aimed at the front one where a mesh covers them', () => {
+    const front = mountCard({ z: 20 })
+    const rear = mountCard({ z: 0 })
+    const control = new THREE.Mesh(new THREE.PlaneGeometry(80, 80), new THREE.MeshBasicMaterial())
+    control.position.z = 30
+    scene.add(control)
+    control.updateWorldMatrix(true, false)
+    drawFrame([front, rear], null)
+    send(front.root, 'pointerdown', CENTER, 1, 'touch')
+    expect([front.route.riding(), rear.route.riding()]).toEqual([false, false])
+    expect(meshAt(CENTER)).toBe(control)
+  })
+
   it('lets the front Surface ride again on the tap after a drag that made no click', () => {
     const front = mountCard({ z: 20, x: 60 })
     const rear = mountCard({ z: 0 })

@@ -18,7 +18,7 @@ On three.js (`surfaceOverlap.ts`), distances within the 1e-4 tie of #78 park nei
 
 ### A press Chrome aimed at the covered host
 
-Chrome can aim a press at a lifted host before Munari samples the pointer there, as with a tap. If that host is covered, Munari parks it and relays the gesture to the front Surface, then lets the covered one ride again. A relayed press places the caret (#141) and opens a select's picker ([select.md](select.md)), but it cannot do what needs trusted input.
+Chrome can aim a press at a lifted host before Munari samples the pointer there, as with a tap. If that host is covered, Munari parks it and every other host under the point, relays the gesture to what is in front, then lets them ride again. A relayed press places the caret (#141) and opens a select's picker ([select.md](select.md)), but it cannot do what needs trusted input.
 
 ### A front host under page content
 

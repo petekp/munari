@@ -6,7 +6,7 @@
 // aim their own rays through `pointOnCanvas`.
 
 import * as THREE from 'three'
-import { sceneMeshCovers } from './surfaceOcclusion'
+import { sceneCovers } from './surfaceOcclusion'
 import { isBehindSurface, takesRay } from './surfaceOverlap'
 
 /** What stands at the pointer, from one Surface's side. */
@@ -60,6 +60,6 @@ export function readPointerAt(input: PointedSurface, raycaster: THREE.Raycaster,
   if (hits.length === 0) return offSurface(x, y)
   const nearest = nearestOf(hits)
   const behindSurface = isBehindSurface(input.mesh, raycaster, nearest)
-  const covered = behindSurface || sceneMeshCovers(input.mesh, raycaster, nearest)
+  const covered = behindSurface || sceneCovers(input.mesh, raycaster, nearest)
   return { x, y, covered, behindSurface, takes: () => !covered && takesRay(input.mesh, raycaster) }
 }

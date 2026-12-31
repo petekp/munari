@@ -1,27 +1,31 @@
-// Scene occlusion of a Surface hit — a nearer visible mesh that is not a
+// Scene occlusion of a Surface hit — a nearer visible object that is not a
 // Surface takes the pointer from the Surface behind it (decisions.md #78).
 //
-// The law: a ray hit on a Surface counts only when no other mesh is strictly
-// nearer along the same ray. Only a THREE.Mesh blocks (InstancedMesh and
-// SkinnedMesh included); Points, Lines and Sprites never do. A mesh blocks
-// only on the layers of the canvas's R3F raycaster, whichever route asks, and
-// only where three draws it: a mesh hidden by its own or an ancestor's
-// `visible = false` is skipped, because three's Raycaster tests layers and
+// The law: a ray hit on a Surface counts only when no other object is strictly
+// nearer along the same ray. A THREE.Mesh blocks (InstancedMesh and
+// SkinnedMesh included). A Sprite, Points, a Line or any other object with a
+// raycast of its own blocks only when it, or a group around it, hears the pointer:
+// React Three Fiber gives it the press, so the card must not have it too. An
+// object blocks only on the layers of the canvas's R3F raycaster, whichever
+// route asks, and only where three draws it: one hidden by its own or an
+// ancestor's `visible = false` is skipped, because three's Raycaster tests layers and
 // never visibility, and so is a hit on a material, or a material group, with
 // `visible: false`. Opacity and `colorWrite` do not count, so a fully
 // transparent mesh is a hit proxy that blocks. A Surface's own child blocks it
 // only as part of a control (surfaceControls.ts), so an overlay drawn as a
-// child does not; and a mesh whose `raycast` is a no-op never intersects,
-// which is how a scene opts a prop out.
+// child does not. A control in a tie with its own Surface takes the pointer, as
+// one drawn flat on the card. A mesh whose `raycast` is a no-op never
+// intersects, which is how a scene opts a prop out.
 //
 // The fault: until 0.6.0 only meshes with R3F handlers that stopped
 // propagation could block. CanvasPointerGate raycast Surface meshes alone,
 // and R3F delivers only to objects with handlers, so a press on a model's
 // spout focused the HTML note wrapped behind it (23 Nov 2026). The native route
-// had no occlusion check at all.
+// had no occlusion check at all. A Sprite, Points or Line with a handler, and a
+// control within a tie, still pressed the card's HTML as well (31 Dec 2026).
 //
 // Ownership: useSurfacePointerRegion marks each Surface mesh. Its hit region
-// (surfaceHitRegion.ts) asks `sceneMeshCovers`, and every relay consumer (the
+// (surfaceHitRegion.ts) asks `sceneCovers`, and every relay consumer (the
 // gate, R3F delivery, the arrival move) goes through that raycast. The native
 // route asks it for the pointer's point (surfacePointerReading.ts). The scene
 // owns which props opt out.
@@ -39,6 +43,8 @@ export interface OcclusionCanvas {
 
 const surfaces = new WeakMap<THREE.Object3D, () => OcclusionCanvas>()
 
+export const isSurfaceMesh = (object: THREE.Object3D): boolean => surfaces.has(object)
+
 /** Count `mesh` as a Surface: `surfaceOverlap.ts` ranks it, and of its descendants only controls block it. */
 export function markSurfaceMesh(mesh: THREE.Object3D, canvas: () => OcclusionCanvas): () => void {
   surfaces.set(mesh, canvas)
@@ -52,7 +58,7 @@ export function markSurfaceMesh(mesh: THREE.Object3D, canvas: () => OcclusionCan
 // matrices. Float32 keeps about seven significant digits; 1e-4 of the
 // distance leaves three orders of magnitude for the matrix products and is
 // 0.1 mm at a metre, below any separation a reader could see. Ties go to the
-// Surface.
+// Surface, or to a control that stands on it.
 const TIE = 1e-4
 
 // Two raycasters that build a ray from the same pointer point agree to float64
@@ -72,9 +78,9 @@ export function onPointerLayers(surface: THREE.Object3D, object: THREE.Object3D)
   return !canvas || canvas.raycaster.layers.test(object.layers)
 }
 
-// ── Reused mesh hits ─────────────────────────────────────────────────────
+// ── Reused hits ──────────────────────────────────────────────────────────
 //
-// A mesh's hits are kept with the inputs three's raycast reads, and reused
+// An object's hits are kept with the inputs three's raycast reads, and reused
 // while the ray and all of those inputs are unchanged. A pointer at rest asks
 // along the same ray every frame (the pointer look, the deform replay, the
 // native route), and a lab scene walked a 36,864-triangle model each
@@ -84,7 +90,10 @@ export function onPointerLayers(surface: THREE.Object3D, object: THREE.Object3D)
 // update reads the mesh again in the same call. Only a mesh whose raycast is
 // three's own is reused, because an authored raycast can read anything.
 
-interface MeshHits {
+/** An object whose raycast tests each triangle, segment or point. */
+type Drawable = THREE.Mesh | THREE.Line | THREE.Points
+
+interface KeptHits {
   readonly ray: THREE.Ray
   readonly near: number
   /** How far along the ray the raycast looked. */
@@ -93,7 +102,7 @@ interface MeshHits {
   readonly hits: readonly THREE.Intersection[]
 }
 
-const meshHits = new WeakMap<THREE.Mesh, MeshHits>()
+const keptHits = new WeakMap<Drawable, KeptHits>()
 
 // The walk's own raycaster, so bounding `far` by the Surface's distance never
 // touches a raycaster R3F or the gate owns. three's Mesh.raycast skips a mesh
@@ -108,35 +117,36 @@ function sameRay(a: THREE.Ray, b: THREE.Ray): boolean {
 }
 
 /**
- * What three's raycast reads from `mesh` in three 0.186: its world matrix,
+ * What three's raycast reads from `object` in three 0.186: its world matrix,
  * geometry, bounds, index, positions, draw range, groups and each material's
- * side, and for an InstancedMesh its instances. Null when it reads more: an
- * authored raycast, a SkinnedMesh's bones, or morph targets.
+ * side, for an InstancedMesh its instances, and for Points and a Line the reach
+ * around each. Null when it reads more: an authored raycast, a SkinnedMesh's
+ * bones, or morph targets.
  */
-function raycastInputs(mesh: THREE.Mesh): unknown[] | null {
-  const { geometry, material } = mesh
-  const instanced = mesh instanceof THREE.InstancedMesh
-  if (
-    mesh.raycast !== (instanced ? THREE.InstancedMesh : THREE.Mesh).prototype.raycast ||
-    mesh.getVertexPosition !== THREE.Mesh.prototype.getVertexPosition ||
-    geometry.morphAttributes.position
-  ) return null
+function raycastInputs(object: Drawable, { params }: THREE.Raycaster): unknown[] | null {
+  const { geometry, material } = object
+  const instanced = object instanceof THREE.InstancedMesh
+  const kind = [THREE.InstancedMesh, THREE.Mesh, THREE.Line, THREE.Points].find((one) => object instanceof one)
+  const hasOwnVertices = object instanceof THREE.Mesh && object.getVertexPosition !== THREE.Mesh.prototype.getVertexPosition
+  if (object.raycast !== kind?.prototype.raycast || hasOwnVertices || geometry.morphAttributes.position) return null
   const { index, groups, drawRange } = geometry
   const position = geometry.getAttribute('position')
   const data = position instanceof THREE.InterleavedBufferAttribute ? position.data : position
   const inputs: unknown[] = [
-    ...mesh.matrixWorld.elements, geometry, index, index?.version, position, data?.version,
+    ...object.matrixWorld.elements, geometry, index, index?.version, position, data?.version,
     drawRange.start, drawRange.count, groups, groups.length, geometry.boundingSphere, geometry.boundingBox,
   ]
+  if (object instanceof THREE.Line) inputs.push(params.Line.threshold)
+  if (object instanceof THREE.Points) inputs.push(params.Points.threshold)
   for (const one of Array.isArray(material) ? material : [material]) inputs.push(one, one?.side)
-  if (instanced) inputs.push(mesh.count, mesh.instanceMatrix, mesh.instanceMatrix.version, mesh.boundingSphere)
+  if (instanced) inputs.push(object.count, object.instanceMatrix, object.instanceMatrix.version, object.boundingSphere)
   return inputs
 }
 
-function raycastMesh(mesh: THREE.Mesh, raycaster: THREE.Raycaster): readonly THREE.Intersection[] {
+function raycastDrawable(object: Drawable, raycaster: THREE.Raycaster): readonly THREE.Intersection[] {
   const { ray, near, far } = raycaster
-  const inputs = raycastInputs(mesh)
-  const kept = inputs && meshHits.get(mesh)
+  const inputs = raycastInputs(object, raycaster)
+  const kept = inputs && keptHits.get(object)
   if (
     inputs && kept && kept.reach >= far && kept.near === near && sameRay(kept.ray, ray) &&
     kept.inputs.length === inputs.length && kept.inputs.every((input, i) => input === inputs[i])
@@ -144,14 +154,20 @@ function raycastMesh(mesh: THREE.Mesh, raycaster: THREE.Raycaster): readonly THR
     return kept.hits.filter((hit) => hit.distance <= far)
   }
   const hits: THREE.Intersection[] = []
-  mesh.raycast(raycaster, hits)
+  object.raycast(raycaster, hits)
   // Read again after the raycast, which computes a missing bounding sphere.
-  const after = inputs && raycastInputs(mesh)
-  if (after) meshHits.set(mesh, { ray: ray.clone(), near, reach: far, inputs: after, hits })
+  const after = inputs && raycastInputs(object, raycaster)
+  if (after) keptHits.set(object, { ray: ray.clone(), near, reach: far, inputs: after, hits })
   return hits
 }
 
-function hitIsVisible({ material }: Pick<THREE.Mesh, 'material'>, hit: THREE.Intersection): boolean {
+const isDrawable = (object: THREE.Object3D): object is Drawable =>
+  object instanceof THREE.Mesh || object instanceof THREE.Line || object instanceof THREE.Points
+
+/** Has the part of `object` that `hit` is on a visible material? An object with no material of its own counts as visible. */
+function hitIsVisible(object: THREE.Object3D, hit: THREE.Intersection): boolean {
+  if (!isDrawable(object) && !(object instanceof THREE.Sprite)) return true
+  const { material } = object
   if (!Array.isArray(material)) return material.visible
   return material[hit.face?.materialIndex ?? 0]?.visible === true
 }
@@ -160,14 +176,39 @@ function hitIsVisible({ material }: Pick<THREE.Mesh, 'material'>, hit: THREE.Int
 export function isUndrawnChildHit(hit: THREE.Intersection): boolean {
   const { object } = hit
   if (surfaces.has(object) || !surfaceBelow(object)) return false
-  const hasMaterial = object instanceof THREE.Mesh || object instanceof THREE.Line || object instanceof THREE.Points || object instanceof THREE.Sprite
-  return !isShown(object) || (hasMaterial && !hitIsVisible(object, hit))
+  return !isShown(object) || !hitIsVisible(object, hit)
+}
+
+/** Does `object`, or a group between it and its Surface or scene, hear the pointer? */
+function isHeard(object: THREE.Object3D): boolean {
+  for (let node: THREE.Object3D | null = object; node && !surfaces.has(node); node = node.parent) if (hearsPointer(node)) return true
+  return false
+}
+
+function canBlock(object: THREE.Object3D, { camera }: THREE.Raycaster): boolean {
+  if (surfaces.has(object)) return false
+  if (object instanceof THREE.Mesh) return true
+  // three's Sprite faces the camera, and its raycast throws without one.
+  if (object instanceof THREE.Sprite && !camera) return false
+  // three's groups, bones and lights keep the raycast that hits nothing.
+  return object.raycast !== THREE.Object3D.prototype.raycast && isHeard(object)
+}
+
+function raycastObject(object: THREE.Object3D, raycaster: THREE.Raycaster): readonly THREE.Intersection[] {
+  if (isDrawable(object)) return raycastDrawable(object, raycaster)
+  const hits: THREE.Intersection[] = []
+  object.raycast(raycaster, hits)
+  return hits
 }
 
 function collect(object: THREE.Object3D, raycaster: THREE.Raycaster, out: THREE.Intersection[]): void {
   if (!object.visible) return
-  if (!surfaces.has(object) && object instanceof THREE.Mesh && raycaster.layers.test(object.layers)) {
-    for (const hit of raycastMesh(object, raycaster)) if (hitIsVisible(object, hit)) out.push(hit)
+  if (raycaster.layers.test(object.layers) && canBlock(object, raycaster)) {
+    for (const hit of raycastObject(object, raycaster)) {
+      // An LOD answers with the hits of one level, which three may not be drawing.
+      const isDrawn = hit.object === object || isShown(hit.object)
+      if (isDrawn && !surfaces.has(hit.object) && hitIsVisible(hit.object, hit)) out.push(hit)
+    }
   }
   for (const child of object.children) collect(child, raycaster, out)
 }
@@ -178,7 +219,12 @@ export function sceneRoot(object: THREE.Object3D): THREE.Object3D {
   return root
 }
 
+// A Surface's own raycast asks what covers it. An LOD in the walk raycasts the level
+// it shows, so a Surface that is a level would ask again without end.
+let isWalking = false
+
 function blockersUnder(root: THREE.Object3D, raycaster: THREE.Raycaster, layers: THREE.Layers, limit: number): readonly THREE.Intersection[] {
+  if (isWalking) return []
   walker.ray.copy(raycaster.ray)
   walker.near = raycaster.near
   walker.far = Math.min(raycaster.far, limit)
@@ -186,7 +232,12 @@ function blockersUnder(root: THREE.Object3D, raycaster: THREE.Raycaster, layers:
   walker.camera = raycaster.camera
   walker.params = raycaster.params
   const blockers: THREE.Intersection[] = []
-  collect(root, walker, blockers)
+  isWalking = true
+  try {
+    collect(root, walker, blockers)
+  } finally {
+    isWalking = false
+  }
   return blockers
 }
 
@@ -212,23 +263,28 @@ export function pointerIsWhereR3fHeardIt(heard: { readonly clientX: number; read
 }
 
 /**
- * Does a visible mesh that is not a Surface stand strictly nearer than
+ * Does a visible object that is not a Surface stand strictly nearer than
  * `distance` along `raycaster`'s ray, in the scene `surface` belongs to?
- * Of the meshes that descend from `surface`, only its controls count.
+ * Of the objects that descend from `surface`, only its controls count, and a
+ * tie is enough for them.
  */
-export function sceneMeshCovers(surface: THREE.Object3D, raycaster: THREE.Raycaster, distance: number): boolean {
-  const limit = distance * (1 - TIE)
+export function sceneCovers(surface: THREE.Object3D, raycaster: THREE.Raycaster, distance: number): boolean {
   const { layers } = surfaces.get(surface)?.().raycaster ?? raycaster
-  for (const blocker of blockersUnder(sceneRoot(surface), raycaster, layers, limit)) {
-    if (blocker.distance < limit && !isOrnamentOf(blocker.object, surface)) return true
-  }
-  return false
+  return blockersUnder(sceneRoot(surface), raycaster, layers, distance * (1 + TIE)).some((blocker) =>
+    (isCloser(blocker.distance, distance) || surfaceBelow(blocker.object) === surface) && !isOrnamentOf(blocker.object, surface))
 }
 
 export interface ControlHit {
   /** The Surface the control stands on. */
   readonly surface: THREE.Object3D
   readonly hit: THREE.Intersection
+}
+
+/** Does a visible object that is not a Surface stand strictly nearer than the control along `raycaster`'s ray? */
+export function sceneCoversControl({ surface, hit: { distance } }: ControlHit, raycaster: THREE.Raycaster): boolean {
+  const { layers } = surfaces.get(surface)?.().raycaster ?? raycaster
+  return blockersUnder(sceneRoot(surface), raycaster, layers, distance).some((blocker) =>
+    isCloser(blocker.distance, distance) && !isOrnamentOf(blocker.object, surface))
 }
 
 /** Whether a control stands on `surface`, in the canvas's own scene. */

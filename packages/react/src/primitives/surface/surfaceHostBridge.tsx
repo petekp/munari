@@ -29,7 +29,7 @@ import { drawsInView, notePlaceRead, scrollCarries, scrolledOver, takePlaceRead,
 import { renderWithObservedClear } from './surfaceObservedClear'
 import { authoredMaterials, withholdMeshLandings } from './surfaceMeshLanding'
 import { createPointerLook, type PointerLook } from './surfacePointerLook'
-import { dropUndrawnHits } from './undrawnHits'
+import { filterSceneHits } from './sceneHits'
 
 /**
  * The renderer half of the host, mounted inside the Canvas.
@@ -110,7 +110,7 @@ export function SurfaceHostBridge({
   // The meshes and the pointer gate cancel their own lost presses.
   useEffect(() => onPressLost(() => {}, document, gl.domElement), [gl])
 
-  useEffect(() => dropUndrawnHits(store), [store])
+  useEffect(() => filterSceneHits(store), [store])
 
   useEffect(() => {
     const runtime = {

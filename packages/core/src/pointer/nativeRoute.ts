@@ -74,6 +74,42 @@ export interface NativePointerRig {
   riding: () => boolean
 }
 
+const TAP_MOUSE_EVENTS = ['mousedown', 'mouseup', 'click'] as const
+
+/** Is `event` a click that no pointer made, such as a key's, or that another pointer made? */
+function isOtherClick(event: Event, press: PointerEvent): boolean {
+  if (event.type !== 'click' || !('detail' in event)) return false
+  return event.detail === 0 || ('pointerId' in event && event.pointerId !== press.pointerId)
+}
+
+/**
+ * Keeps the rest of a tap from the page when the content it pressed has left.
+ * Chrome aims a tap's mouse events and its click at what stands under the finger
+ * when they come. A Close button that removed its card at `pointerdown` or at
+ * `pointerup` therefore clicked the card behind it, as it would on a plain page. The
+ * relay clicks nothing there (Chrome 159, 2026-12-31).
+ */
+function keepTapInside(host: HTMLElement, press: PointerEvent): void {
+  const view = host.ownerDocument.defaultView
+  if (!view) return
+  const listening = new AbortController()
+  const options = { capture: true, signal: listening.signal }
+  const stopWhenGone = (event: Event) => {
+    if (!event.isTrusted || isOtherClick(event, press)) return
+    if (event.type === 'click') listening.abort()
+    if (host.isConnected) return
+    event.preventDefault()
+    event.stopImmediatePropagation()
+  }
+  for (const type of TAP_MOUSE_EVENTS) view.addEventListener(type, stopWhenGone, options)
+  view.addEventListener('pointerdown', (next) => {
+    if (next !== press) listening.abort()
+  }, options)
+  view.addEventListener('pointercancel', (end) => {
+    if (end.pointerId === press.pointerId) listening.abort()
+  }, options)
+}
+
 /** The style patch for one frame of riding. */
 export function nativeRideStyle(matrix3d: string, zIndex: number): SurfaceRideStyle {
   return {
@@ -242,6 +278,11 @@ export function createNativePointerRig(
     look.begin(target, e.pointerType === 'touch')
   }
 
+  // At capture, because the content may stop the press before it reaches the root.
+  const onTouch = (e: PointerEvent) => {
+    if (!isRelayed(e) && e.pointerType === 'touch') keepTapInside(host, e)
+  }
+
   const onRelease = (e: PointerEvent) => {
     if (isRelayed(e)) return
     if (pressedBy !== e.pointerId) return
@@ -266,6 +307,7 @@ export function createNativePointerRig(
     const { signal } = listening
     root.addEventListener('pointerover', onOver, { signal })
     root.addEventListener('pointerout', onOut, { signal })
+    root.addEventListener('pointerdown', onTouch, { capture: true, signal })
     root.addEventListener('pointerdown', onDown, { signal })
     root.addEventListener('click', onClick, { capture: true, signal })
     // The release is heard at the document because `:active` ends wherever

@@ -62,11 +62,20 @@ export function takesRay(mesh: THREE.Object3D, raycaster: THREE.Raycaster): bool
   return hits.length > 0
 }
 
-/** Every other Surface that rides where `raycaster` points relays one press, so none stands above the canvas that hears it. */
+/**
+ * Every other Surface that rides where `raycaster` points relays one press, so
+ * none stands above the canvas that hears it. A riding host is a flat quad, so its
+ * plane alone says where it stands. Its hit region does not: a control over two
+ * cards covers both, and the second card's host kept a tap from the control
+ * (Chrome 159, 2026-12-31).
+ */
 export function relayPressAt(mesh: THREE.Object3D, raycaster: THREE.Raycaster, pointerId: number): void {
   const scene = sceneRoot(mesh)
   for (const [other, surface] of overlapping) {
-    if (other !== mesh && surface.riding() && sceneRoot(other) === scene && takesRay(other, raycaster)) surface.relayPress(pointerId)
+    if (other === mesh || !surface.riding() || sceneRoot(other) !== scene) continue
+    const hits: THREE.Intersection[] = []
+    THREE.Mesh.prototype.raycast.call(other, raycaster, hits)
+    if (hits.length > 0) surface.relayPress(pointerId)
   }
 }
 

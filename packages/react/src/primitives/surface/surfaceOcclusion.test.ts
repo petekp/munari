@@ -1,6 +1,6 @@
 import * as THREE from 'three'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { markSurfaceMesh, sceneMeshCovers } from './surfaceOcclusion'
+import { markSurfaceMesh, sceneCovers } from './surfaceOcclusion'
 
 const unmark: Array<() => void> = []
 const canvas = { raycaster: new THREE.Raycaster() }
@@ -40,7 +40,7 @@ function surfaceDistance(surface: THREE.Mesh, raycaster: THREE.Raycaster): numbe
 function covers(scene: THREE.Scene, surface: THREE.Mesh): boolean {
   scene.updateMatrixWorld()
   const raycaster = rayDown()
-  return sceneMeshCovers(surface, raycaster, surfaceDistance(surface, raycaster))
+  return sceneCovers(surface, raycaster, surfaceDistance(surface, raycaster))
 }
 
 describe('a mesh in front of a Surface', () => {
@@ -126,7 +126,7 @@ describe('a mesh in front of a Surface', () => {
     expect(covers(scene, surface)).toBe(false)
   })
 
-  it('does not cover the Surface with points, lines or sprites', () => {
+  it('does not cover the Surface with points, lines or sprites that hear nothing', () => {
     const scene = new THREE.Scene()
     const surface = surfaceAt(0)
     const near = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(-1, 0, 2), new THREE.Vector3(1, 0, 2)])
@@ -143,8 +143,8 @@ describe('a mesh in front of a Surface', () => {
     scene.add(front, propAt(1.5), back)
     scene.updateMatrixWorld()
     const raycaster = rayDown()
-    expect(sceneMeshCovers(front, raycaster, surfaceDistance(front, raycaster))).toBe(false)
-    expect(sceneMeshCovers(back, raycaster, surfaceDistance(back, raycaster))).toBe(true)
+    expect(sceneCovers(front, raycaster, surfaceDistance(front, raycaster))).toBe(false)
+    expect(sceneCovers(back, raycaster, surfaceDistance(back, raycaster))).toBe(true)
   })
 
   it('reads a mesh that moved since the last ask along the same ray', () => {

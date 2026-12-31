@@ -25,17 +25,17 @@ export const sourcePatches = [
     probe: 'surface-occlusion',
     file: 'packages/react/src/primitives/surface/surfaceOcclusion.ts',
     edits: [{
-      marker: 'const meshHits = new WeakMap<THREE.Mesh, MeshHits>()\n',
-      replacement: 'let meshHits = new WeakMap<THREE.Mesh, MeshHits>()\n' +
-        ';(globalThis as { __occlusionForget?: () => void }).__occlusionForget = () => { meshHits = new WeakMap() }\n',
+      marker: 'const keptHits = new WeakMap<Drawable, KeptHits>()\n',
+      replacement: 'let keptHits = new WeakMap<Drawable, KeptHits>()\n' +
+        ';(globalThis as { __occlusionForget?: () => void }).__occlusionForget = () => { keptHits = new WeakMap() }\n',
     }, {
       marker: '    inputs && kept && kept.reach >= far && kept.near === near && sameRay(kept.ray, ray) &&\n' +
         '    kept.inputs.length === inputs.length && kept.inputs.every((input, i) => input === inputs[i])\n',
       replacement: '    kept && sameRay(kept.ray, ray)\n',
       when: ({ fault }) => fault === 'pointer-only',
     }, {
-      marker: '  if (after) meshHits.set(',
-      replacement: '  if (after && false) meshHits.set(',
+      marker: '  if (after) keptHits.set(',
+      replacement: '  if (after && false) keptHits.set(',
       when: ({ fault }) => fault === 'never-kept',
     }],
   },

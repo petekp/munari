@@ -81,19 +81,21 @@ It opens for one relayed hit test, for a ride, while a select's picker stands, a
 
 Each frame, `/gpu` reads the page for every candidate first and then moves the hosts, because a read after a move forces a style recalculation. A Surface reads again when an earlier one changed route in that frame, or when its host is inside another riding host. Nothing read is kept for the next frame, because a CSS animation on an ancestor sends no event.
 
-`gate:native-pointer` (run by hand), `probe:native-cursor`, `probe:native-route-cost` and `gpuNativeRoute.test.ts` check this. `gate:lifting-pointer` checks the parked host at rest.
+A tap on a lifted card that closes during the tap ends with that card. Chrome would send the tap's mouse events and its click to what then stands under the finger, so Munari stops them (`keepTapInside` in `nativeRoute.ts`). A page does not stop them, but the relay clicks nothing there, and both routes must agree. This covers a card that unmounts. One that only turns invisible keeps its host in the document, and there Chrome's events still go through.
+
+`gate:native-pointer` (run by hand), `nativeTapAfterClose.test.ts`, `probe:native-cursor`, `probe:native-route-cost` and `gpuNativeRoute.test.ts` check this. `gate:lifting-pointer` checks the parked host at rest.
 
 <a id="78"></a>
 
 ## #78 — A nearer scene mesh takes the pointer from the Surface behind it
 
-A ray hit on a Surface counts only when no other visible mesh is nearer along the ray (`surfaceOcclusion.ts`). Every relay consumer asks the same question.
+A ray hit on a Surface counts only when no other visible object that blocks is nearer along the ray (`surfaceOcclusion.ts`). Every relay consumer asks the same question.
 
-- Only a `THREE.Mesh` blocks, on the layers of the canvas's R3F raycaster. `Points`, `Line` and `Sprite` never do.
-- A mesh or material with `visible: false` does not block. As a child of the Surface it hears no press either, though React Three Fiber's own raycast reports it: the canvas drops those hits (`undrawnHits.ts`). A child that captured the pointer before it was hidden keeps it until the release. Opacity and `colorWrite` do not count, so a transparent mesh can serve as a hit proxy.
-- A mesh must be nearer by more than a relative 1e-4. A closer call goes to the Surface, so a coplanar decal does not block.
+- A `THREE.Mesh` blocks. `Points`, a `Line`, a `Sprite` or any other object with a raycast of its own blocks only when it, or a group around it, has a React Three Fiber pointer handler. Only the layers of the canvas's R3F raycaster count.
+- A mesh or material with `visible: false` does not block. As a child of the Surface it hears no press either, though React Three Fiber's own raycast reports it: the canvas drops those hits (`sceneHits.ts`). A child that captured the pointer before it was hidden keeps it until the release. Opacity and `colorWrite` do not count, so a transparent mesh can serve as a hit proxy.
+- A mesh must be nearer by more than a relative 1e-4. A closer call goes to the Surface, so a coplanar decal does not block. A control on the Surface wins the tie, so one drawn flat on a card takes its press.
 - A mesh whose `raycast` does nothing never blocks. That is how a scene opts a prop out.
-- A child mesh of the Surface blocks when it is a control: it, or a group between it and the Surface, has a React Three Fiber pointer handler (`surfaceControls.ts`). A child with none is an ornament and lets the pointer through. `onWheel` and `onPointerMissed` make no control.
+- A child of the Surface blocks when it is a control: it, or a group between it and the Surface, has a React Three Fiber pointer handler (`surfaceControls.ts`). A child with none is an ornament and lets the pointer through. `onWheel` and `onPointerMissed` make no control.
 - #145 covers other Surfaces.
 
 On the native route, a click would reach the lifted HTML through a mesh drawn in front of it. So the binding asks the same question each frame and on every trusted buttonless move and press, before the event is hit-tested, and parks the lifted canvas where it is covered. A press with no move before it, such as a touch, was already aimed at the HTML. The binding stops that press and its release, swallows the click, and hands the press and release to the renderer canvas if that canvas hears a pointer there. Under `pointerMode="surfaces"` it hears none over a mesh that is no control, so the press reaches nothing. A press never lifts the canvas again. It returns on the next frame with nothing in front and no covered press held.
@@ -102,9 +104,9 @@ A press on a control goes to the control alone, and the page keeps still under a
 
 A press that starts on the content stays with the content when it ends over a control. R3F still sends the control the moves and the `pointerup`, as it does to any object under a captured pointer, and no click.
 
-R3F makes `onClick` from the browser's click alone, and `pointerMode="surfaces"` keeps that click off the page after a press on a Surface or a control. After a press on a control the gate sends it to the canvas if the pointer is still over a control of that Surface, so `onClick` fires in both pointer modes. A press on the content has made its click through the relay, so the gate sends none. Under `pointerMode="scene"` the canvas hears the browser's click itself, and the Surface stops it, so nothing behind the Surface is clicked. An `onClick` on a group around the Surface hears none either, like its `onPointerDown`.
+R3F makes `onClick` from the browser's click alone, and `pointerMode="surfaces"` keeps that click off the page after a press on a Surface or a control. After a press on a control the gate sends it to the canvas if the pointer is still over a control of that Surface, so `onClick` fires in both pointer modes. A press on the content has made its click through the relay, so the gate sends none. Under `pointerMode="scene"` the canvas hears the browser's click itself, and the Surface stops it, so nothing behind the Surface is clicked. A click goes only to what its press reached (`pressReach.ts`), so that also holds for a card that closes during its press. The release still goes to what is under the pointer then, as on a page. An `onClick` on a group around the Surface hears none either, like its `onPointerDown`.
 
-Raycasts are kept until the ray or one of a mesh's inputs changes, so a pointer at rest over a still scene raycasts nothing. A mesh with an authored raycast, a `SkinnedMesh` and one with morph targets are raycast every time.
+Raycasts are kept until the ray or one of a mesh's inputs changes, so a pointer at rest over a still scene raycasts nothing. An object with an authored raycast, a `Sprite`, a `SkinnedMesh` and one with morph targets are raycast every time.
 
 `gate:lifting-pointer` presses a control with a mouse and a finger, with the fault `children-are-ornaments`. `probe:surface-occlusion`, `surfaceOcclusion.test.ts`, `surfaceControls.test.tsx` and `surfaceNativeRouteOcclusion.test.ts` check this.
 

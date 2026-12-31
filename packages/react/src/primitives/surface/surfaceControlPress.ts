@@ -5,7 +5,8 @@
 // finger on it, as for content with `touch-action: none`, because a scene object
 // has no CSS to say so. A press that ends without a release reaches the control's
 // `onPointerCancel`, then the same handler of each object between it and the
-// Surface, until one stops propagation.
+// Surface, until one stops propagation. The control hears no more of that press
+// (pressReach.ts).
 //
 // The fault: the browser took a finger's drag on a control as a page scroll. The
 // control heard one `onPointerDown` and two moves, and never an end. A 200 px drag
@@ -22,6 +23,7 @@ import type { RefObject } from 'react'
 import type { RootState, ThreeEvent } from '@react-three/fiber'
 import { Raycaster, Vector3, type Mesh, type Object3D } from 'three'
 import { onPressEnd } from '../pressEnd'
+import { endCancelledPress } from './pressReach'
 import { handlersOf } from './surfaceControls'
 import { controlAt } from './surfaceHitRegion'
 import { hasControl, type ControlHit } from './surfaceOcclusion'
@@ -79,7 +81,10 @@ export function followControlPresses(canvas: HTMLCanvasElement, meshRef: RefObje
     if (pointerType !== 'mouse') hold.press(pointerId, NO_TOUCH_ACTION, clientX, clientY)
     onPressEnd(pointerId, (isCancelled) => {
       hold.release(pointerId)
-      if (isCancelled && !signal.aborted) cancelPress(control, { pointerId, pointerType, isPrimary, clientX, clientY }, get())
+      if (!isCancelled) return
+      const state = get()
+      endCancelledPress(state, pointerId, control.hit.object)
+      if (!signal.aborted) cancelPress(control, { pointerId, pointerType, isPrimary, clientX, clientY }, state)
     })
   }, { capture: true, signal })
   return () => listening.abort()

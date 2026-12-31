@@ -21,7 +21,7 @@ import * as THREE from 'three'
 import type { RootState } from '@react-three/fiber'
 import { deepestElementAt, surfaceRadiusSd } from '@munari/core'
 import type { SurfacePointerEvents } from './SurfaceMesh'
-import { nearestControl, sceneMeshCovers, type ControlHit } from './surfaceOcclusion'
+import { nearestControl, sceneCovers, sceneCoversControl, type ControlHit } from './surfaceOcclusion'
 import { isBehindSurface, takesRay, type OverlappingSurface } from './surfaceOverlap'
 
 /** The presenter state the hit region reads at each ray. */
@@ -76,7 +76,7 @@ export function controlAt(canvas: Pick<RootState, 'raycaster' | 'internal' | 'sc
   if (!control) return null
   const { surface, hit: { distance } } = control
   const isBehindContent = takesRay(surface, raycaster) || isBehindSurface(surface, raycaster, distance)
-  return isBehindContent || sceneMeshCovers(surface, raycaster, distance) ? null : control
+  return isBehindContent || sceneCoversControl(control, raycaster) ? null : control
 }
 
 /** Where a Surface takes the pointer, whichever route delivers it. */
@@ -113,7 +113,7 @@ export function surfacePointerRegion(state: SurfaceHitRegionState): THREE.Object
         const [width, height] = state.size()
         if (surfaceRadiusSd(hit.uv.x, hit.uv.y, width, height, radii) > 0) continue
       }
-      if (sceneMeshCovers(this, raycaster, hit.distance)) continue
+      if (sceneCovers(this, raycaster, hit.distance)) continue
       intersects.push(hit)
     }
   }
