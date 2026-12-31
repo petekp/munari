@@ -5,6 +5,7 @@ import {
   driveGrabStep,
   driveReleaseState,
   drivePresentationStep,
+  heldClockStart,
   driveSpringPresentationStep,
   driveSpringStep,
   easeInOutCubic,
@@ -274,5 +275,16 @@ describe('presentation handoff', () => {
         expect(elapsed).toBeLessThanOrEqual(0.4)
       }
     }
+  })
+})
+
+describe('heldClockStart', () => {
+  it('counts a short handoff from the press and a long one for a tenth of a second', () => {
+    const press = 5
+    let start = heldClockStart(null, press)
+    start = heldClockStart(start, press + 0.08)
+    expect(press + 0.08 - start).toBeCloseTo(0.08)
+    start = heldClockStart(start, press + 2)
+    expect(press + 2 - start).toBeCloseTo(0.1)
   })
 })

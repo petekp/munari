@@ -73,6 +73,7 @@ import {
   type DriveBox,
   driveGrabStep,
   drivePresentationStep,
+  heldClockStart,
   driveSpringPresentationStep,
   POUR_IN_END,
   pourIn,
@@ -255,9 +256,8 @@ function stepDrive(
 ): 0 | 1 | null {
   let landAt: 0 | 1 | null = null
   if (!live && d.mode === 'clock') {
-    // The last held frame is the sheet's first on screen, at the pose of the
-    // copy it replaces. The clock runs from it, so the next frame has moved.
-    d.clockStart = elapsed
+    // The sheet waits at the pose of the copy it replaces.
+    d.clockStart = heldClockStart(d.clockStart, elapsed)
     d.t = restoring ? 1 : 0
   } else if (d.mode === 'clock') {
     if (d.clockStart === null) d.clockStart = elapsed

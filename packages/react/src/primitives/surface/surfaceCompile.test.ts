@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import * as THREE from 'three'
 import { MeshBasicNodeMaterial, MeshStandardNodeMaterial } from 'three/webgpu'
 import { createSurfaceCompiler } from './surfaceCompile'
-import { drawn, drawnFrame, finish, gatedRenderer, plane, sceneWith, stubRenderer } from './surfaceCompileTestDoubles'
+import { drawn, drawnFrame, finish, gatedRenderer, heldBuildsRenderer, plane, sceneWith, stubRenderer } from './surfaceCompileTestDoubles'
 
 beforeEach(() => {
   vi.stubGlobal('reportError', (error: Error) => { throw error })
@@ -97,6 +97,39 @@ describe('a presenter compilation', () => {
     const building = compiler.holding()
     await finish(compiler, compilation, scene, camera)
     expect([building, compiler.holding()]).toEqual([0, 0])
+  })
+
+  it('is ready before its own builds finish only while a finished prewarm of its material and look is held', async () => {
+    const { renderer, finishStarted } = heldBuildsRenderer()
+    const compiler = createSurfaceCompiler(renderer, () => {})
+    const { scene, presenter, camera } = presenterInScene()
+    const other = plane()
+    scene.add(other)
+    const isReadyAtOnce = async (mesh: THREE.Mesh, material: THREE.Material) => {
+      let ready = false
+      const compilation = compiler.compile(mesh, material)
+      void compilation.ready.then(() => { ready = true })
+      compiler.start(scene, camera)
+      await new Promise((resolve) => setTimeout(resolve, 0))
+      compilation.release()
+      return ready
+    }
+    const standIn = plane(presenter.material)
+    scene.add(standIn)
+    const prewarm = compiler.prewarm(standIn, presenter.material)
+    const whileUnstarted = await isReadyAtOnce(presenter, presenter.material)
+    for (let draw = 0; draw < 5; draw++) {
+      compiler.start(scene, camera)
+      await finishStarted()
+    }
+    const whileHeld = await isReadyAtOnce(presenter, presenter.material)
+    const otherMaterial = await isReadyAtOnce(other, new MeshBasicNodeMaterial())
+    presenter.scale.x = -1
+    const mirrored = await isReadyAtOnce(presenter, presenter.material)
+    presenter.scale.x = 1
+    prewarm.release()
+    const afterRelease = await isReadyAtOnce(presenter, presenter.material)
+    expect({ whileUnstarted, whileHeld, otherMaterial, mirrored, afterRelease }).toEqual({ whileUnstarted: false, whileHeld: true, otherMaterial: false, mirrored: false, afterRelease: false })
   })
 
   it('stops counting a presenter compilation once it is released', () => {

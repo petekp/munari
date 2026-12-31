@@ -46,6 +46,18 @@ export interface DriveState {
   v: number
 }
 
+/** The most of a handoff's wait that a flight's clock counts, in seconds. It
+ *  covers a lift whose sheet is built ahead. Counting a whole cold build
+ *  would start the sheet visibly away from the copy it replaces. */
+const HEAD_START_S = 0.1
+
+/** When the flight's clock started, for a sheet still waiting on its handoff:
+ *  at the press, or `HEAD_START_S` ago if that is later. The sheet leaves at
+ *  the drive's speed limit, so the wait shows as a quicker start, not a jump. */
+export function heldClockStart(start: number | null, elapsed: number): number {
+  return Math.max(start ?? elapsed, elapsed - HEAD_START_S)
+}
+
 /**
  * Move the presented progress toward the drive within the gesture-entry
  * velocity ceiling. This only matters when a hand

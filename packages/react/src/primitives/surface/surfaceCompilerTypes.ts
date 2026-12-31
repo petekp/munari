@@ -55,9 +55,10 @@ export interface SurfaceCompiler {
 // What a presenter's compilation was built for, read when its builds start.
 // The presenter can mirror or change material before the builds finish, and
 // a record keyed by its state at adoption would claim pipelines nobody built.
-type BuiltFor = { readonly drawnIn: THREE.Scene; readonly scene: SceneState; readonly key: string; readonly objectStateKey: string }
+export type BuiltFor = { readonly drawnIn: THREE.Scene; readonly scene: SceneState; readonly key: string; readonly objectStateKey: string }
 // `materialKey` is read with the clones (materialPipelineKey says why).
-export type CompilationRecord = { readonly materialKey: string; readonly materials: THREE.Material[]; adopted: boolean; built: BuiltFor | null }
+// `settled` turns true once every one of its builds has finished.
+export type CompilationRecord = { readonly materialKey: string; readonly materials: THREE.Material[]; adopted: boolean; built: BuiltFor | null; settled: boolean }
 
 export interface QueuedCompilation {
   readonly mesh: THREE.Mesh

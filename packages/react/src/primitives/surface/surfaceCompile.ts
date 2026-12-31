@@ -77,7 +77,7 @@ import { surfaceBelongsToScene } from './surfaceFrame'
 import { passMaterials, type Drawable, drawableOf, isDrawnObject } from './surfaceCompileBuild'
 import { pipelineKey, materialPipelineKey, withObjectAndScene, sceneKey, objectStateKey } from './surfacePipelineKey'
 import { createOutputRest } from './surfaceOutputRest'
-import type { SurfaceCompilation, SurfaceCompiler, CompilationRecord, QueuedCompilation } from './surfaceCompilerTypes'
+import type { SurfaceCompilation, SurfaceCompiler, BuiltFor, CompilationRecord, QueuedCompilation } from './surfaceCompilerTypes'
 import { type HeldObject, LONGEST_ARRIVALS_MS, UNSEEN_MS, NOTHING, createBuiltLooks, createHeldTally, standIn, heldRecord, createBundleRecordings, updateMatricesFirst, skipRenderMatrixUpdate, rollBackScene, rollsBackWhole, type SceneState } from './surfaceHold'
 import { createTextureReleases } from './surfaceTextureRelease'
 import { createSceneRecords } from './surfaceSceneRecords'
@@ -108,6 +108,7 @@ const sceneHasDrawable = (scene: THREE.Scene, camera: THREE.Camera) => {
 export function createSurfaceCompiler(renderer: WebGPURenderer, requestDraw: () => void): SurfaceCompiler {
   const queue = new Set<QueuedCompilation>()
   const unadopted = new Set<CompilationRecord>()
+  const prewarms = new Set<CompilationRecord>()
   const records = new Map<THREE.Object3D, HeldObject>()
   const looks = createBuiltLooks()
   const rerecordBundles = createBundleRecordings()
@@ -144,8 +145,9 @@ export function createSurfaceCompiler(renderer: WebGPURenderer, requestDraw: () 
   // (pipelines.md, "Surface.Prewarm").
   const queueCompilation = (mesh: THREE.Mesh, material: THREE.Material, awaitsAdoption: boolean): SurfaceCompilation => {
     const materials = passMaterials(material)
-    const owned: CompilationRecord = { materialKey: materialPipelineKey(mesh, material, true), materials, adopted: false, built: null }
+    const owned: CompilationRecord = { materialKey: materialPipelineKey(mesh, material, true), materials, adopted: false, built: null, settled: false }
     if (awaitsAdoption) unadopted.add(owned)
+    else prewarms.add(owned)
     let released = false
     let queued: QueuedCompilation | null = null
     const ready = new Promise<void>((resolve) => {
@@ -158,6 +160,7 @@ export function createSurfaceCompiler(renderer: WebGPURenderer, requestDraw: () 
       release() {
         if (released || owned.adopted) return
         released = true
+        prewarms.delete(owned)
         // A scene may have kept its state on screen only for this one.
         if (unadopted.delete(owned)) invalidate()
         if (queued) queue.delete(queued)
@@ -172,13 +175,26 @@ export function createSurfaceCompiler(renderer: WebGPURenderer, requestDraw: () 
   const noteObjects = (scene: THREE.Scene, camera: THREE.Camera) => {
     if (!scenes.drewObjects(scene) && sceneHasDrawable(scene, camera)) scenes.noteObjectsDrawn(scene)
   }
+  // A mounted prewarm's clones keep its pipelines in three's cache, so a presenter
+  // with an equal key draws with them at once (decisions.md #76). Its own builds
+  // still run, because the prewarm can unmount first. Waiting for them held a
+  // Genie window on the page for 3 to 4 frames after its press: each build gives
+  // way to a frame in Safari, cached or not (iPhone 16 Pro and m5, 2026-12-31).
+  const isPrewarmed = ({ drawnIn, key }: BuiltFor) =>
+    [...prewarms].some(({ settled, built }) => settled && built?.drawnIn === drawnIn && built.key === key)
   // Start the queued builds of `scene`, which stands as `state`.
   const startQueued = (scene: THREE.Scene, camera: THREE.Camera, state: SceneState, isDue: (owned: CompilationRecord) => boolean) => {
     for (const entry of [...queue]) {
       if (!isDue(entry.owned) || !surfaceBelongsToScene(entry.mesh, scene)) continue
       queue.delete(entry)
-      entry.owned.built = { drawnIn: scene, scene: state, key: withObjectAndScene(entry.owned.materialKey, entry.mesh, state.signature), objectStateKey: objectStateKey(entry.mesh) }
-      builds.build({ scene, object: entry.mesh, materials: entry.materials, signature: state.signature, resolve: entry.resolve }, camera)
+      const built = { drawnIn: scene, scene: state, key: withObjectAndScene(entry.owned.materialKey, entry.mesh, state.signature), objectStateKey: objectStateKey(entry.mesh) }
+      entry.owned.built = built
+      if (isPrewarmed(built)) entry.resolve()
+      const resolve = () => {
+        entry.owned.settled = true
+        entry.resolve()
+      }
+      builds.build({ scene, object: entry.mesh, materials: entry.materials, signature: state.signature, resolve }, camera)
     }
   }
   const isPresenter = (owned: CompilationRecord) => unadopted.has(owned)
@@ -335,6 +351,7 @@ export function createSurfaceCompiler(renderer: WebGPURenderer, requestDraw: () 
       held.clear()
       queue.clear()
       unadopted.clear()
+      prewarms.clear()
       builds.clear()
       for (const record of records.values()) {
         release(record.drawn)
