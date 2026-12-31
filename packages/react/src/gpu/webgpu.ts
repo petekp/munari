@@ -212,23 +212,25 @@ export async function createGpuRenderer(
   const mipSampler = device.createSampler({ magFilter: 'linear', minFilter: 'linear' })
 
   let depthTex: GPUTexture | null = null
+  let depthView: GPUTextureView | null = null
   let depthWidth = 0
   let depthHeight = 0
 
   const ensureDepth = (w: number, h: number): GPUTextureView => {
     const safeW = Math.max(1, w)
     const safeH = Math.max(1, h)
-    if (!depthTex || depthWidth !== safeW || depthHeight !== safeH) {
+    if (!depthTex || !depthView || depthWidth !== safeW || depthHeight !== safeH) {
       depthTex?.destroy()
       depthTex = device.createTexture({
         size: [safeW, safeH],
         format: 'depth24plus',
         usage: GPU_TEXTURE_USAGE_RENDER_ATTACHMENT,
       })
+      depthView = depthTex.createView()
       depthWidth = safeW
       depthHeight = safeH
     }
-    return depthTex.createView()
+    return depthView
   }
 
   /** One sample per pixel, drawn straight into the canvas. */
@@ -403,6 +405,7 @@ export async function createGpuRenderer(
         }
         const { isSolid, bind, base, backdrop } = solidFrames?.passes(request) ?? flatPasses(request)
         items.forEach(writeFrameUniforms(frameRing, frameCtx, isSolid))
+        frameRing.flush()
         const pass = encoder.beginRenderPass(base)
         cutToBand(pass, colorTex, frameCtx)
 
@@ -475,6 +478,7 @@ export async function createGpuRenderer(
       frameRing.dispose()
       depthTex?.destroy()
       depthTex = null
+      depthView = null
       solidFrames?.dispose()
       blurEngine?.dispose()
       blurEngine = null

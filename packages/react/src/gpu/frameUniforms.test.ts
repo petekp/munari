@@ -1,5 +1,7 @@
-import { describe, expect, it } from 'vitest'
-import { spreadDepth } from './frameUniforms'
+import { describe, expect, it, vi } from 'vitest'
+import { createFrameRing, spreadDepth } from './frameUniforms'
+import type { GpuFrameContext } from './gpuGeometry'
+import { asGpu } from './gpuTestDoubles'
 import { mat4FromPositionEulerScale, mat4Identity, mat4Multiply, mat4PerspectiveZeroToOne, type Aabb, type Mat4 } from './math'
 
 const EYE = 724
@@ -38,5 +40,83 @@ describe('spreadDepth', () => {
   it('leaves a card that reaches past the camera to the camera, which cuts it', () => {
     const mvp = cameraOn(EYE - 30)
     expect(spreadDepth(mvp, BENT)).toBe(mvp)
+  })
+})
+
+function stubDevice() {
+  const created: { destroy: ReturnType<typeof vi.fn>; size: number }[] = []
+  const writeBuffer = vi.fn()
+  const device = asGpu<GPUDevice>({
+    limits: asGpu<GPUSupportedLimits>({ minUniformBufferOffsetAlignment: 256 }),
+    createBuffer: ({ size }: GPUBufferDescriptor) => {
+      const buf = { size, destroy: vi.fn() }
+      created.push(buf)
+      return asGpu<GPUBuffer>(buf)
+    },
+    queue: asGpu<GPUQueue>({ writeBuffer }),
+  })
+  return { device, created, writeBuffer }
+}
+
+const FRAME_CTX: GpuFrameContext = {
+  viewportW: 400,
+  viewportH: 600,
+  tail: new Float32Array(16),
+}
+
+describe('createFrameRing', () => {
+  it('flushes multiple written slots in a single writeBuffer call covering the dirty span', () => {
+    const { device, writeBuffer } = stubDevice()
+    const ring = createFrameRing(device)
+    const mvp = mat4Identity()
+    const world = mat4Identity()
+
+    ring.write(2, mvp, world, [100, 50], [4, 4, 4, 4], FRAME_CTX, [0, 0, 1, 1], false, false, [1, 1], [0, 0], 1)
+    ring.write(5, mvp, world, [200, 80], [8, 8, 8, 8], FRAME_CTX, [0, 0, 1, 1], true, true, [0.5, 0.5], [10, 20], 0.75)
+    expect(writeBuffer).not.toHaveBeenCalled()
+
+    ring.flush()
+    expect(writeBuffer).toHaveBeenCalledTimes(1)
+    const call = writeBuffer.mock.calls[0]
+    expect(call).toBeDefined()
+    if (!call) return
+    const [buf, byteOffset, data, dataOffset, count] = call
+    expect(buf).toBe(ring.buffer)
+    expect(byteOffset).toBe(2 * ring.stride)
+    expect(dataOffset).toBe((2 * ring.stride) / 4)
+    expect(count).toBe((4 * ring.stride) / 4)
+    expect(data[dataOffset + 32]).toBe(100)
+    expect(data[dataOffset + 3 * (ring.stride / 4) + 32]).toBe(200)
+    expect(data[dataOffset + 3 * (ring.stride / 4) + 66]).toBe(0.75)
+
+    ring.flush()
+    expect(writeBuffer).toHaveBeenCalledTimes(1)
+    ring.dispose()
+  })
+
+  it('grows buffer and staging together and clears stale dirty slots', () => {
+    const { device, created, writeBuffer } = stubDevice()
+    const ring = createFrameRing(device)
+    const mvp = mat4Identity()
+
+    ring.write(0, mvp, mvp, [10, 10], [0, 0, 0, 0], FRAME_CTX, [0, 0, 1, 1], false, false, [1, 1], [0, 0], 1)
+    ring.ensureCapacity(40)
+    expect(created[0]?.destroy).toHaveBeenCalledTimes(1)
+    expect(created).toHaveLength(2)
+
+    ring.flush()
+    expect(writeBuffer).not.toHaveBeenCalled()
+
+    ring.write(39, mvp, mvp, [42, 24], [0, 0, 0, 0], FRAME_CTX, [0, 0, 1, 1], false, false, [1, 1], [0, 0], 1)
+    ring.flush()
+    expect(writeBuffer).toHaveBeenCalledTimes(1)
+    const call = writeBuffer.mock.calls[0]
+    expect(call).toBeDefined()
+    if (!call) return
+    const [, byteOffset, data, dataOffset, count] = call
+    expect(byteOffset).toBe(39 * ring.stride)
+    expect(count).toBe(ring.stride / 4)
+    expect(data[dataOffset + 32]).toBe(42)
+    ring.dispose()
   })
 })

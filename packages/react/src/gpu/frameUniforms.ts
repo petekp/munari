@@ -27,12 +27,15 @@ const NO_ORIGIN = [0, 0] as const
 export function createFrameRing(device: GPUDevice) {
   const align = Math.max(256, device.limits.minUniformBufferOffsetAlignment || 256)
   const stride = Math.ceil(FRAME_UNIFORM_BYTES / align) * align
+  const strideFloats = stride / 4
   let capacity = 32
   let buffer = device.createBuffer({
     size: stride * capacity,
     usage: GPU_BUFFER_USAGE_UNIFORM | GPU_BUFFER_USAGE_COPY_DST,
   })
-  const scratch = new Float32Array(FRAME_UNIFORM_BYTES / 4)
+  let staging = new Float32Array(strideFloats * capacity)
+  let firstDirty = Infinity
+  let lastDirty = -1
 
   return {
     stride,
@@ -47,6 +50,9 @@ export function createFrameRing(device: GPUDevice) {
         size: stride * capacity,
         usage: GPU_BUFFER_USAGE_UNIFORM | GPU_BUFFER_USAGE_COPY_DST,
       })
+      staging = new Float32Array(strideFloats * capacity)
+      firstDirty = Infinity
+      lastDirty = -1
     },
     write(
       slot: number,
@@ -62,25 +68,37 @@ export function createFrameRing(device: GPUDevice) {
       paintOrigin: readonly [number, number],
       strength: number,
     ) {
-      scratch.set(mvp, 0)
-      scratch.set(modelWorld, 16)
-      scratch[32] = size[0]
-      scratch[33] = size[1]
-      scratch[34] = frameCtx.viewportW
-      scratch[35] = frameCtx.viewportH
-      scratch.set(radii, 36)
-      scratch.set(frameCtx.tail, 40)
-      scratch.set(uvRect, 56)
+      const base = slot * strideFloats
+      staging.set(mvp, base)
+      staging.set(modelWorld, base + 16)
+      staging[base + 32] = size[0]
+      staging[base + 33] = size[1]
+      staging[base + 34] = frameCtx.viewportW
+      staging[base + 35] = frameCtx.viewportH
+      staging.set(radii, base + 36)
+      staging.set(frameCtx.tail, base + 40)
+      staging.set(uvRect, base + 56)
       // _r1: deformed, corners carried, then the box's share of the texture; then where its paint starts and how much of an effect shows.
-      scratch[60] = deformed ? 1 : 0
-      scratch[61] = cornersCarried ? 1 : 0
-      scratch[62] = surfaceShare[0]
-      scratch[63] = surfaceShare[1]
-      scratch.set(paintOrigin, 64)
-      scratch[66] = strength
-      device.queue.writeBuffer(buffer, slot * stride, scratch)
+      staging[base + 60] = deformed ? 1 : 0
+      staging[base + 61] = cornersCarried ? 1 : 0
+      staging[base + 62] = surfaceShare[0]
+      staging[base + 63] = surfaceShare[1]
+      staging.set(paintOrigin, base + 64)
+      staging[base + 66] = strength
+      if (slot < firstDirty) firstDirty = slot
+      if (slot > lastDirty) lastDirty = slot
+    },
+    flush() {
+      if (lastDirty < firstDirty) return
+      const offsetFloats = firstDirty * strideFloats
+      const countFloats = (lastDirty - firstDirty + 1) * strideFloats
+      device.queue.writeBuffer(buffer, offsetFloats * 4, staging, offsetFloats, countFloats)
+      firstDirty = Infinity
+      lastDirty = -1
     },
     dispose() {
+      firstDirty = Infinity
+      lastDirty = -1
       buffer.destroy()
     },
   }
