@@ -1,4 +1,4 @@
-// Gallery material — black steel letters that stand off a white wall, raked by
+// Gallery wall material — black steel letters that stand off a white wall, raked by
 // one lamp on a rail.
 //
 // The law: how dark the ink is says how far it stands off the wall. The shader
@@ -7,7 +7,7 @@
 // shape. Light only adds to the wall, so black text never reads worse lit than
 // unlit.
 //
-// Ownership: dimmerGallery.css picks the inks. DimmerGallery.tsx places the
+// Ownership: galleryWall.css picks the inks. GalleryWall.tsx places the
 // rail and the lamp. The rail, the lamp and their glow are drawn here.
 
 import tgpu from 'typegpu'
@@ -37,7 +37,7 @@ const LOWEST_INK = 0.15
 const WALL = 0.85
 const UNLIT = 0.33
 
-const GalleryUniforms = d.struct({
+const GalleryWallUniforms = d.struct({
   // [x, y, height, radius] in CSS px from the panel's top left
   lamp: d.vec4f,
   // linear [r, g, b], strength 0 to 1
@@ -48,7 +48,7 @@ const GalleryUniforms = d.struct({
   scale: d.vec4f,
 })
 
-const uniformsLayout = createMaterialUniformLayout(GalleryUniforms)
+const uniformsLayout = createMaterialUniformLayout(GalleryWallUniforms)
 
 const vertex = tgpu.vertexFn({
   in: { position: d.location(0, d.vec3f), uv: d.location(1, d.vec2f) },
@@ -193,13 +193,13 @@ const fragment = tgpu.fragmentFn({
 })
 
 export default defineManifestMaterial({
-  name: 'dimmer-gallery',
+  name: 'gallery-wall',
   sampleViewFormat: 'rgba8unorm',
   doubleSided: false,
   depthTest: true,
   depthWrite: false,
   uniforms: {
-    schema: GalleryUniforms,
+    schema: GalleryWallUniforms,
     layout: uniformsLayout,
     initial: { lamp: [0, 0, 46, 14], light: [1, 1, 1, 0], rail: [0, 0, 0, 0], scale: [1, 0, 0, 0] },
   },

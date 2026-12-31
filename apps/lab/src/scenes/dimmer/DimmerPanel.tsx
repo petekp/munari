@@ -1,22 +1,23 @@
-// Dimmer look — the parts every look shares: a panel drawn as one card, and the
-// slider as a small card over it.
+// Dimmer panel — what the Console and Gallery demos share: a panel drawn as one
+// card, and its brightness slider as a small card over it.
 //
 // The law: a drag changes only the lamp. The panel's HTML stays as it is, so its
 // picture is taken once and the light moves over it. The slider needs a card of
 // its own because its input events make the card around it take a new picture
 // (packages/react/src/gpu), and a whole panel costs far more than a slider.
 //
-// Ownership: each look gives its HTML, its material, where its lit parts stand
-// and how the lamp becomes uniforms. The look's material draws the slider at the
+// Ownership: each demo gives its HTML, its material, where its lit parts stand
+// and how the lamp becomes uniforms. The demo's material draws the slider at the
 // place the panel keeps free for it ([data-slider-place]).
 
 import { useCallback, useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
-import { Surface, requestGpuFrame, type MaterialManifest, type SurfaceFrameContext, type SurfacePresentation } from '@petepetrash/munari/gpu'
+import { Surface, SurfaceCanvas, requestGpuFrame, type MaterialManifest, type SurfaceFrameContext, type SurfacePresentation } from '@petepetrash/munari/gpu'
 import { createLamp, linearColor, type LinearColor } from './dimmerLamp'
 import { colorHex, type Room } from './dimmerRoom'
 import { dimmerUnseenManifest } from './dimmerUnseen.material.gen'
+import './dimmer.css'
 
-export const CANVAS_ID = 'dimmer'
+const CANVAS_ID = 'dimmer'
 /** The library places a dragged thumb as if it were this wide (sliderPress.ts), so the slider's is. */
 export const THUMB_PX = 16
 /** The panel's root has this font size in design px, so its computed size gives the scale. */
@@ -51,9 +52,10 @@ export interface LampState {
   readonly pressed: readonly number[]
 }
 
-export interface DimmerLookProps<TUniforms> {
+export interface DimmerPanelProps<TUniforms> {
   readonly room: Room
-  readonly name: 'gallery' | 'console' | 'pebbles'
+  /** Starts the demo's own class names. */
+  readonly name: 'gallery-wall' | 'console'
   readonly vertical?: boolean
   readonly manifest: MaterialManifest<TUniforms>
   readonly uniformsFor: (layout: PanelLayout, lamp: LampState) => TUniforms
@@ -81,7 +83,7 @@ function pressedDepth(part: Element): number {
   return isChosen ? CHOSEN_DEPTH : 0
 }
 
-export function DimmerLook<TUniforms>({ room, name, vertical = false, manifest, uniformsFor, children }: DimmerLookProps<TUniforms>) {
+export function DimmerPanel<TUniforms>({ room, name, vertical = false, manifest, uniformsFor, children }: DimmerPanelProps<TUniforms>) {
   const { level, color, setLevel } = room
   const panel = useRef<HTMLDivElement>(null)
   const layout = useRef<PanelLayout | null>(null)
@@ -137,45 +139,49 @@ export function DimmerLook<TUniforms>({ room, name, vertical = false, manifest, 
   const sliderStyle: CSSProperties & { '--level': number; '--light': string } = { '--level': level / 100, '--light': colorHex(color) }
 
   return (
-    <div className="dimmer-look">
-      <Surface canvasId={CANVAS_ID} inScene material={manifest} onFrame={onFrame} onPresentationChange={onPresentationChange}>
-        <div ref={panel} className={`dimmer-panel dimmer-${name}`}>
-          <div className={`dimmer-stage dimmer-${name}-stage`}>
-            {children}
-            <div data-slider-place className={`dimmer-${name}-slider-place`} />
-          </div>
-        </div>
-      </Surface>
-      <div className="dimmer-overlay">
-        <div className={`dimmer-stage dimmer-${name}-stage`}>
-          <div className={`dimmer-${name}-slider-place`}>
-            <Surface canvasId={CANVAS_ID} inScene material={dimmerUnseenManifest} refresh="manual" renderOrder={1}>
-              <div className={`dimmer-slider-card dimmer-${name}-slider`} style={sliderStyle}>
-                <input
-                  type="range"
-                  className={`dimmer-slider${vertical ? ' dimmer-slider-vertical' : ''}`}
-                  aria-label="Brightness"
-                  aria-valuetext={`${Math.round(level)}%`}
-                  min="0"
-                  max="100"
-                  step="any"
-                  value={level}
-                  onChange={(event) => {
-                    const next = event.currentTarget.valueAsNumber
-                    lamp.follow(next / 100)
-                    setLevel(next)
-                    requestGpuFrame(CANVAS_ID)
-                  }}
-                  onFocus={(event) => showFocus(event.currentTarget.matches(':focus-visible'))}
-                  onKeyDown={() => showFocus(true)}
-                  onPointerDown={() => showFocus(false)}
-                  onBlur={() => showFocus(false)}
-                />
+    <main className="dimmer">
+      <SurfaceCanvas id={CANVAS_ID} frameloop="demand" style={{ width: '100%', height: '100%' }}>
+        <div className="dimmer-look">
+          <Surface canvasId={CANVAS_ID} inScene material={manifest} onFrame={onFrame} onPresentationChange={onPresentationChange}>
+            <div ref={panel} className={`dimmer-panel ${name}-panel`}>
+              <div className={`dimmer-stage ${name}-stage`}>
+                {children}
+                <div data-slider-place className={`${name}-slider-place`} />
               </div>
-            </Surface>
+            </div>
+          </Surface>
+          <div className="dimmer-overlay">
+            <div className={`dimmer-stage ${name}-stage`}>
+              <div className={`${name}-slider-place`}>
+                <Surface canvasId={CANVAS_ID} inScene material={dimmerUnseenManifest} refresh="manual" renderOrder={1}>
+                  <div className={`dimmer-slider-card ${name}-slider`} style={sliderStyle}>
+                    <input
+                      type="range"
+                      className={`dimmer-slider${vertical ? ' dimmer-slider-vertical' : ''}`}
+                      aria-label="Brightness"
+                      aria-valuetext={`${Math.round(level)}%`}
+                      min="0"
+                      max="100"
+                      step="any"
+                      value={level}
+                      onChange={(event) => {
+                        const next = event.currentTarget.valueAsNumber
+                        lamp.follow(next / 100)
+                        setLevel(next)
+                        requestGpuFrame(CANVAS_ID)
+                      }}
+                      onFocus={(event) => showFocus(event.currentTarget.matches(':focus-visible'))}
+                      onKeyDown={() => showFocus(true)}
+                      onPointerDown={() => showFocus(false)}
+                      onBlur={() => showFocus(false)}
+                    />
+                  </div>
+                </Surface>
+              </div>
+            </div>
           </div>
         </div>
-      </div>
-    </div>
+      </SurfaceCanvas>
+    </main>
   )
 }

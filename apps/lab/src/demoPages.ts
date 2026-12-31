@@ -14,4 +14,6 @@ export const DEMO_PAGES = {
   logo: lazyPage(() => import('./scenes/logo/Logo'), 'LogoApp'),
   'tear-planner': lazyPage(() => import('./scenes/tear-planner/TearPlanner'), 'TearPlannerApp'),
   'quick-settings': lazyPage(() => import('./scenes/quick-settings/QuickSettings'), 'QuickSettingsApp'),
+  console: lazyPage(() => import('./scenes/console/Console'), 'ConsoleApp'),
+  'gallery-wall': lazyPage(() => import('./scenes/gallery-wall/GalleryWall'), 'GalleryWallApp'),
 } satisfies Record<DemoId, LazyPage<ComponentType>>

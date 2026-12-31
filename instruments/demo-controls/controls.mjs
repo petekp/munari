@@ -59,4 +59,14 @@ export const DEMO_CONTROLS = {
     { name: 'task field', sel: 'input.tp-task' },
     { name: 'tear off', sel: 'button.tp-tear' },
   ],
+  console: [
+    { name: 'fader', sel: '.console-slider input[type=range]' },
+    { name: 'scene key', sel: 'button.console-key' },
+    { name: 'light color', sel: '.console-lens input[type=radio]:checked' },
+  ],
+  'gallery-wall': [
+    { name: 'lamp', sel: '.gallery-wall-slider input[type=range]' },
+    { name: 'scene word', sel: 'button.gallery-wall-word' },
+    { name: 'light color', sel: '.gallery-wall-color input[type=radio]:checked' },
+  ],
 }

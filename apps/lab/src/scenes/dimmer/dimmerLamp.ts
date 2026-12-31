@@ -5,8 +5,8 @@
 // controls at once and lets the lamp glide after them, so a preset reads as a
 // light turning up instead of a cut.
 //
-// Ownership: Dimmer.tsx owns the controls' values. Each look reads the lamp in
-// its own frame.
+// Ownership: dimmerRoom.ts owns the controls' values. DimmerPanel.tsx reads the
+// lamp in each frame.
 
 export type LinearColor = readonly [number, number, number]
 

@@ -1,5 +1,5 @@
 // Dimmer room — the lamp's colors, the scenes a room is set to, and the values
-// the controls hold. All three looks share them, so only the design differs.
+// the controls hold. The Console and Gallery demos share them.
 
 import { useCallback, useState } from 'react'
 

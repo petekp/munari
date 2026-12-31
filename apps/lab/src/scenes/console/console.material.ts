@@ -6,7 +6,7 @@
 // so a shadow is sharp where it touches its key and soft farther away, with one
 // evaluation per key instead of a row of sampled lamps.
 //
-// Ownership: DimmerConsole.tsx measures the keys. The slot, the cap and all
+// Ownership: Console.tsx measures the keys. The slot, the cap and all
 // light are drawn here; the HTML gives the keys, the legends and their colors.
 
 import tgpu from 'typegpu'
@@ -170,7 +170,7 @@ const fragment = tgpu.fragmentFn({
 
   const legend = std.smoothstep(0.12, 0.5, std.max(picture.x, std.max(picture.y, picture.z)))
   const metal = picture.mul(1.0 + 0.22 * (hair - 0.5))
-    .add(color.mul((received * 0.26) / (1.0 + received * 1.3) + streak * (0.07 + 0.05 * hair)))
+    .add(color.mul((received * 0.22) / (1.0 + received * 1.3) + streak * (0.07 + 0.05 * hair)))
   let lit = std.mix(metal, picture.add(color.mul(received * 1.6)), legend)
 
   if (part >= 0) {
@@ -217,7 +217,7 @@ const fragment = tgpu.fragmentFn({
 })
 
 export default defineManifestMaterial({
-  name: 'dimmer-console',
+  name: 'console',
   sampleViewFormat: 'rgba8unorm',
   doubleSided: false,
   depthTest: true,

@@ -1,5 +1,5 @@
 // Dimmer controls — the scene buttons and the color choice, as plain HTML. Each
-// look styles them by its own class names.
+// demo styles them by its own class names.
 
 import { memo, useId, type CSSProperties, type ReactNode } from 'react'
 import { COLORS, SCENES, type Room, type RoomScene } from './dimmerRoom'

@@ -1,4 +1,4 @@
-// Unseen material — draws nothing, for the card that holds the slider. The look's
+// Unseen material — draws nothing, for the card that holds the slider. The demo's
 // own material draws the slider, so its picture never waits for a capture.
 
 import tgpu from 'typegpu'
