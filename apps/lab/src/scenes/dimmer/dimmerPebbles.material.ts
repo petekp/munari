@@ -164,7 +164,7 @@ const fragment = tgpu.fragmentFn({
   const wall = std.clamp(off / 7.0, -1.0, 1.0)
   const isPassed = std.smoothstep(6.0, -6.0, point.x - bead.x)
   const carved = d.vec3f(0.006, 0.005, 0.01)
-    .add(received.mul(stone).mul(0.22 + 0.5 * std.max(wall * std.sign(toBead.y + 1e-3) * -1.0, 0.0)))
+    .add(received.mul(stone).mul(0.22 + 0.5 * std.max(wall * std.clamp(toBead.y / -26.0, -1.0, 1.0), 0.0)))
     .add(color.mul(strength * isPassed * 0.5 * (1.0 - wall * wall)))
   lit = std.mix(lit, d.vec3f(0.92), print)
   lit = std.mix(lit, carved, inGroove)
