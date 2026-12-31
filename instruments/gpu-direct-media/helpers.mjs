@@ -3,33 +3,6 @@
 
 import assert from 'node:assert/strict'
 
-export const FAULT_PATCHES = {
-  'bad-fit': [{
-    probe: 'gpu-direct-media',
-    file: 'packages/core/src/paint/mediaFit.ts',
-    edits: [{
-      marker: "  if (fit === 'contain' || (fit === 'scale-down' && (naturalWidth > boxWidth || naturalHeight > boxHeight))) {",
-      replacement: '  if (false) {',
-    }],
-  }],
-  'no-video-frames': [{
-    probe: 'gpu-direct-media',
-    file: 'packages/react/src/gpu/directMediaSource.ts',
-    edits: [{
-      marker: "const shouldRun = !disposed && inScene && !media.paused && !media.ended && 'requestVideoFrameCallback' in media",
-      replacement: 'const shouldRun = false',
-    }],
-  }],
-  'no-media-box': [{
-    probe: 'gpu-direct-media',
-    file: 'packages/react/src/gpu/directMediaStyle.ts',
-    edits: [{
-      marker: '      w: mediaRect.width * invX,\n      h: mediaRect.height * invY,',
-      replacement: '      w: cssW,\n      h: cssH,',
-    }],
-  }],
-}
-
 export async function assertMediaInteractionAndAx(page, box, expectedClicks, expectedName, label) {
   await page.evaluate(() => window.__directMediaProbe.clearClicks())
   const cx = box.x + box.w / 2

@@ -76,6 +76,7 @@ on:
           - probe:api-regressions
           - probe:environment-bake
           - probe:finish-body
+          - probe:gpu-direct-media
           - probe:gpu-pad-transitions
           - probe:hold-object-keys
           - probe:lift-cover MODE=fixture LOADS=1 DPRS=1,2
@@ -100,6 +101,9 @@ on:
           - gate:fault -- finish-body missing-last
           - gate:fault -- frame-pacing three-in-flight
           - gate:fault -- frame-surface held-draw-receipts
+          - gate:fault -- gpu-direct-media bad-fit
+          - gate:fault -- gpu-direct-media no-media-box
+          - gate:fault -- gpu-direct-media no-video-frames
           - gate:fault -- gpu-pad-transitions reverse-still
           - gate:fault -- gpu-scroll-sync camera-over-canvas
           - gate:fault -- input-regions unrecorded-blur-typing

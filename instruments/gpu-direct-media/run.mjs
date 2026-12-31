@@ -2,10 +2,8 @@
 // with `CanvasDrawElement` disabled and no snapDOM installed (or with
 // `--snapdom` to verify fallback to snapDOM and `<video>` direct media).
 //
-// Deliberate-fault checks:
-//   DIRECT_MEDIA_FAULT=bad-fit node instruments/gpu-direct-media/run.mjs
-//   DIRECT_MEDIA_FAULT=no-video-frames node instruments/gpu-direct-media/run.mjs
-//   DIRECT_MEDIA_FAULT=no-media-box node instruments/gpu-direct-media/run.mjs
+// Deliberate faults, declared in faults.mjs:
+//   npm run gate:fault -- gpu-direct-media <fault>
 
 import assert from 'node:assert/strict'
 import http from 'node:http'
@@ -14,8 +12,10 @@ import { createServer } from '../checkServer.mjs'
 import { findChrome, launchPixelChrome } from '../findChrome.mjs'
 import { WEBGPU_CHROME_ARGS } from '../webgpuChrome.mjs'
 import { sourcePatchPlugin } from '../sourcePatches.mjs'
+import { failureOf, writeFaultReport } from '../faultReport.mjs'
+import { armHardDeadline } from '../hardDeadline.mjs'
+import { faults, sourcePatches } from './sourcePatches.mjs'
 import {
-  FAULT_PATCHES,
   IMG_CASES,
   REFUSED_STYLES,
   assertMediaInteractionAndAx,
@@ -25,6 +25,7 @@ import {
   pixelAt,
   waitForFrames,
 } from './helpers.mjs'
+import { checkVideo } from './videoCase.mjs'
 
 const here = import.meta.dirname
 const repoRoot = path.resolve(here, '..', '..')
@@ -34,8 +35,8 @@ const FAULT = process.env.DIRECT_MEDIA_FAULT || null
 const USE_SNAPDOM = process.argv.includes('--snapdom') || process.env.DIRECT_MEDIA_SNAPDOM === '1'
 const IMG_ENGINE = USE_SNAPDOM ? 'snapdom' : 'direct-media'
 
-if (FAULT && !Object.hasOwn(FAULT_PATCHES, FAULT)) {
-  throw new Error(`Unknown DIRECT_MEDIA_FAULT=${FAULT}; known: ${Object.keys(FAULT_PATCHES).join(', ')}`)
+if (FAULT && !Object.hasOwn(faults, FAULT)) {
+  throw new Error(`Unknown DIRECT_MEDIA_FAULT=${FAULT}; known: ${Object.keys(faults).join(', ')}`)
 }
 
 const chromePath = findChrome()
@@ -58,13 +59,15 @@ const vite = await createServer({
   configFile: path.join(labRoot, 'vite.config.ts'),
   root: here,
   server: { host: '127.0.0.1', port: 0, strictPort: false, fs: { allow: [repoRoot] } },
-  plugins: FAULT ? [sourcePatchPlugin(`fault:${FAULT}`, FAULT_PATCHES[FAULT])] : [],
+  plugins: FAULT ? [sourcePatchPlugin(`fault:${FAULT}`, sourcePatches, () => ({ fault: FAULT }))] : [],
   logLevel: 'silent',
 })
 await vite.listen()
 const baseUrl = `http://127.0.0.1:${vite.httpServer.address().port}${USE_SNAPDOM ? '?snapdom=1' : ''}`
 
-const browser = await launchPixelChrome(DPR, {
+let browser = null
+const deadline = armHardDeadline(import.meta.url, () => browser?.process()?.kill('SIGKILL'))
+browser = await launchPixelChrome(DPR, {
   executablePath: chromePath,
   headless: true,
   args: [
@@ -76,14 +79,15 @@ const browser = await launchPixelChrome(DPR, {
   ],
 })
 
-const failures = []
+const cases = []
 async function check(name, fn) {
   try {
     await fn()
+    cases.push({ label: name, failure: null })
     console.log(`✓ ${name}`)
   } catch (error) {
-    const msg = error instanceof Error ? error.message : String(error)
-    failures.push(`${name}: ${msg}`)
+    const msg = failureOf(error)
+    cases.push({ label: name, failure: msg })
     console.log(`✗ ${name}: ${msg}`)
   }
 }
@@ -302,39 +306,7 @@ try {
     }
   })
 
-  await check('video live RGB, click/parent/cursor, aria-label, pause idle-zero, and round-trip', async () => {
-    const videoBox = await page.evaluate(() => window.__directMediaProbe.boxOf('slot-video'))
-    const videoStatus = await page.evaluate(() => window.__directMediaProbe.statusOf('video'))
-    assert.equal(videoStatus.engine, 'direct-media')
-    assert.equal(videoStatus.presentation, 'scene')
-    await assertMediaInteractionAndAx(page, videoBox, ['video', 'video-parent'], 'Live probe video', 'video')
-    const waitForRgb = async (label, pred) => {
-      const deadline = Date.now() + 4_000
-      while (Date.now() < deadline) {
-        await waitForFrames(page, 2)
-        const rgb = centerRgb(await captureBox(page, videoBox, DPR))
-        if (pred(rgb)) return rgb
-      }
-      throw new Error(`Timed out waiting for video phase ${label}; last rgb=${JSON.stringify(centerRgb(await captureBox(page, videoBox, DPR)))}`)
-    }
-    const vidRed = await waitForRgb('red', ([r, g]) => r > 180 && g < 90)
-    await page.evaluate(() => window.__directMediaProbe.setVideoColor('#2f9e44'))
-    const vidGreen = await waitForRgb('green', ([r, g]) => g > 130 && r < 90)
-    await page.evaluate(() => window.__directMediaProbe.setVideoColor('#1971c2'))
-    const vidBlue = await waitForRgb('blue', ([r, , b]) => b > 160 && r < 60)
-    await page.evaluate(() => window.__directMediaProbe.pauseVideo())
-    await waitForFrames(page, 4)
-    const drawsBefore = await page.evaluate(() => window.__directMediaProbe.hostStats()?.renderCount ?? 0)
-    assert.ok(drawsBefore > 0, `Expected renders > 0 before idle-zero check, got ${drawsBefore}`)
-    await waitForFrames(page, 12)
-    const drawsAfter = await page.evaluate(() => window.__directMediaProbe.hostStats()?.renderCount ?? 0)
-    assert.equal(drawsAfter, drawsBefore, `Paused <video> kept rendering: ${drawsBefore} -> ${drawsAfter}`)
-    await page.evaluate(() => window.__directMediaProbe.setVideoInScene(false))
-    await page.waitForFunction(() => window.__directMediaProbe.statusOf('video')?.presentation === 'page', { timeout: 5_000 })
-    await page.evaluate(() => window.__directMediaProbe.setVideoInScene(true))
-    await page.waitForFunction(() => window.__directMediaProbe.statusOf('video')?.presentation === 'scene', { timeout: 5_000 })
-    console.log(`    (${vidRed} -> ${vidGreen} -> ${vidBlue}, paused ${drawsBefore} -> ${drawsAfter})`)
-  })
+  await check('video live RGB, click/parent/cursor, aria-label, pause idle-zero, and round-trip', () => checkVideo(page, DPR))
 
   await check('cross-origin tainted img refused cleanly', async () => {
     await page.evaluate((u) => window.__directMediaProbe.setCorsUrl(u), corsUrl)
@@ -366,14 +338,18 @@ try {
   })
 
   assert.deepEqual(errors, [], `Page errors: ${errors.join('; ')}`)
-  if (failures.length > 0) {
-    console.error(`\nFAIL: probe:gpu-direct-media (${failures.length} failures)`)
-    process.exitCode = 1
-  } else {
-    console.log('\nPASS: probe:gpu-direct-media')
-  }
 } finally {
+  clearTimeout(deadline)
   await browser.close()
   await vite.close()
   corsServer.close()
+}
+
+writeFaultReport(FAULT, cases)
+const failureCount = cases.filter((entry) => entry.failure !== null).length
+if (failureCount > 0) {
+  console.error(`\nFAIL: probe:gpu-direct-media (${failureCount} failures)`)
+  process.exitCode = 1
+} else {
+  console.log('\nPASS: probe:gpu-direct-media')
 }

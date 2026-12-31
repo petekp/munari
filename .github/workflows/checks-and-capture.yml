@@ -129,7 +129,7 @@ jobs:
 
   # gate:paired-capture, two Flight faults (api-regressions runs three more),
   # each running only the cases it must fail (lab-interactions/faults.mjs),
-  # then gate:home-stage.
+  # then gate:home-stage, then probe:gpu-direct-media and its faults.
   paired-capture:
     runs-on: ubuntu-latest
     timeout-minutes: 13
@@ -156,6 +156,18 @@ jobs:
       - name: gate:home-stage
         if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
         run: node instruments/ci/attempts.mjs -- npm run gate:home-stage
+      - name: probe:gpu-direct-media
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+        run: node instruments/ci/attempts.mjs -- npm run probe:gpu-direct-media
+      - name: gate:fault -- gpu-direct-media bad-fit
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+        run: node instruments/ci/attempts.mjs --once --minutes 10 -- npm run gate:fault -- gpu-direct-media bad-fit
+      - name: gate:fault -- gpu-direct-media no-video-frames
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+        run: node instruments/ci/attempts.mjs --once --minutes 10 -- npm run gate:fault -- gpu-direct-media no-video-frames
+      - name: gate:fault -- gpu-direct-media no-media-box
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+        run: node instruments/ci/attempts.mjs --once --minutes 10 -- npm run gate:fault -- gpu-direct-media no-media-box
       - *upload-gate-results
 
   # gate:handoff-fidelity records the handoff fixtures on both capture engines
