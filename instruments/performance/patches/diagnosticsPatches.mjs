@@ -249,7 +249,7 @@ export const diagnosticsPatches = [
       },
       {
         marker: '    let waiting = true',
-        replacement: `    window.__munariPerf.record('captureAdmissionWait',{sourceId:body.sourceId,read:body.nextRead(),requestedMs:dueAt-now,changeOwed,selectionOwed,immediate,lastFinishedAt,lastStartedAt})
+        replacement: `    window.__munariPerf.record('captureAdmissionWait',{sourceId:body.sourceId,read:body.nextRead(),requestedMs:dueAt-now,changeOwed,handOwed,immediate,lastFinishedAt,lastStartedAt})
     let waiting = true`,
       },
       {

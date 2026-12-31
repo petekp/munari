@@ -79,4 +79,24 @@ describe('the input window', () => {
     stop()
     page.remove()
   })
+
+  it('takes a move with no button held for no drag, as after a release the page never heard', () => {
+    let now = 0
+    const window = createInputWindow(() => now)
+    const page = document.createElement('div')
+    document.body.append(page)
+    const stop = window.hear(page)
+    const move = (buttons: number) => { document.dispatchEvent(new PointerEvent('pointermove', { bubbles: true, pointerId: 1, buttons })) }
+
+    page.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, pointerId: 1, buttons: 1 }))
+    now += 151
+    move(1)
+    expect(window.isHandMoving()).toBe(true)
+    now += 151
+    move(0)
+    expect(window.isHandMoving()).toBe(false)
+    expect(window.isOpen()).toBe(true)
+    stop()
+    page.remove()
+  })
 })

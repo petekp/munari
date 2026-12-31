@@ -35,7 +35,7 @@ capture engine `main` leaves it on the page where it keeps playing).
 | CSS animation, without `live` | pauses in the scene, then resumes | shows its first frame in the scene |
 | Animated image, such as a GIF or an animated SVG | stands still in the scene, and plays with `live` | stands still in the scene, also with `live` |
 | Text caret | the browser's own | drawn by Munari, except in email and number fields that hold text |
-| Text selection | the browser's own | drawn by Munari, at most 9 times a second during a drag |
+| Text selection | the browser's own | drawn by Munari, as often during a drag as the cost of a capture allows |
 | Pointer input | the browser's own on a flat, uncovered Surface | relayed, so [hover needs its twin](authoring.md#pointer-and-focus-state-needs-attribute-twins) |
 | Fractional borders and boxes | exact | rounded to whole CSS pixels |
 | While a Surface changes size | captured every frame | the last capture, stretched until it settles |

@@ -16,6 +16,20 @@ The binding reads only properties of `DomTextureSource`, never the engine's name
 
 A rasterizing engine captures once per request, at most every 150 ms (`CAPTURE_GAP_MS`, from the end of the last capture). A draw that fails throws, and the last good receipt stays current. Captures do not share one first-in, first-out queue, which froze dragging. `captureEngines.test.ts` and `probe:gpu-pad-transitions` check this.
 
+What the hand moves is captured sooner (`handDueAt`). The rest after a capture is four times what it took over 8 ms, up to 150 ms or the length of the capture, whichever is longer. This covers a change made while a pointer pressed on the content moves, and for 150 ms after its last move or its release. It also covers a changed text selection. Content that changes by itself during a drag cannot be told apart, so it follows the same pace until the pointer rests.
+
+Dragging a slider in Safari 27.2 (M5, 60 Hz, 2026-12-30, 5 page loads a card, 95% intervals over the loads or blocks of one scripted drag) gave:
+
+| A capture takes | Thumb behind the hand | Frames over 20 ms | Scene |
+| --- | --- | --- | --- |
+| 3 to 10 ms (6 to 12 before) | 6 frames to 1 | at most 1.5 points more | 60 fps |
+| 20 ms | 6.5 frames to 2.8 | 7 points more (1 to 13) | 0.3 fps less (0.8 less to 0.2 more) |
+| 53 ms | 4.6 frames, as before | 1 point more (-1 to 3) | 0.4 fps less (1.4 less to 0.5 more) |
+
+Two of these miss the limits set before the run: 5 points more frames over 20 ms, on the 20 ms card, and 1 fps less, on the 53 ms card. The pace stands because the scene loses under half a frame a second on each. A text selection on the 53 ms card trails more than it did, 3.0 frames instead of 1.7, and the scene draws 29 fps instead of 20 (3 loads, exploratory).
+
+A rest of nothing was rejected, because it cut the scene on the slowest card from 33 to 18 fps. Keeping 150 ms for any capture longer than a frame was rejected too. It would spare the scene those late frames, but leave the thumb 6.5 frames behind. A display at 120 Hz was not measured. `handPace.test.ts` and `probe:drag-pacing` check this.
+
 <a id="62"></a>
 
 ## #62 — snapDOM pays for fonts once and paces a live source by a period

@@ -35,7 +35,8 @@
 // over 20 ms, p99 44 ms. `CAPTURE_GAP_MS` of quiet after each capture is
 // 60.1 fps, 15% over 20 ms, p99 31 ms, at a third of the captures. The pace
 // is what a `live` source pays; a source that is not live pays nothing for
-// motion it does not follow.
+// motion it does not follow. A drag on the content is watched as closely as it
+// is made, so its changes wait `handDueAt`, which rests by cost.
 //
 // Zero dependencies, including on the rasterizer and the clock: both arrive
 // as functions, so this file runs under vitest against a fake rasterizer and
@@ -72,7 +73,7 @@ import {
   type PaintReason,
 } from './domTextureSource'
 import { sharedSourceMembers } from './sharedSourceMembers'
-import { CAPTURE_GAP_MS, LIVE_PERIOD_MS, selectionDueAt } from './capturePacing'
+import { CAPTURE_GAP_MS, LIVE_PERIOD_MS, handDueAt } from './capturePacing'
 
 export type { CaptureClock } from './captureClock'
 
@@ -113,8 +114,8 @@ export function createRasterizedSource(
   // gap and the live period. Still one capture at a time: it starts a frame
   // after a running one finishes, never beside it.
   let immediate = false
-  // Owed for a changed selection, at its own pace (capturePacing.ts).
-  let selectionOwed = false
+  // Owed for what the hand moves, a drag or a selection, at its own pace (capturePacing.ts).
+  let handOwed = false
   let scheduled = false
   // Change signals since the running capture started. A signal that lands
   // while a capture is WAITING out the gap is not one of these: the raster
@@ -166,13 +167,13 @@ export function createRasterizedSource(
   const start = () => {
     if (disposed || capturing) return
     const changeOwed = owed || motionOwed
-    if (!changeOwed && !selectionOwed) return
+    if (!changeOwed && !handOwed) return
     const now = clock.now()
     const changeDueAt = Math.max(lastFinishedAt + CAPTURE_GAP_MS, live ? lastStartedAt + LIVE_PERIOD_MS : -Infinity)
     const dueAt = Math.min(
       immediate ? now : Infinity,
       changeOwed ? changeDueAt : Infinity,
-      selectionOwed ? selectionDueAt(lastStartedAt, lastFinishedAt) : Infinity,
+      handOwed ? handDueAt(lastStartedAt, lastFinishedAt) : Infinity,
     )
     if (cancelWait) {
       if (dueAt >= waitsUntil) return
@@ -215,7 +216,7 @@ export function createRasterizedSource(
     motionOwed = false
     const askedImmediate = immediate
     immediate = false
-    selectionOwed = false
+    handOwed = false
     changesDuringPaint = 0
     lastStartedAt = clock.now()
     const read = body.beginRead()
@@ -269,7 +270,7 @@ export function createRasterizedSource(
       // Follow up any change that landed during the capture via `start()` so it obeys pacing.
       if (!disposed) {
         motionOwed = live && hasRunningMotion(element)
-        if (owed || motionOwed || selectionOwed) start()
+        if (owed || motionOwed || handOwed) start()
       }
       // Last, so a `release` that throws leaves this source able to capture.
       releaseImage()
@@ -329,6 +330,7 @@ export function createRasterizedSource(
   function request() {
     if (disposed) return
     owed = true
+    handOwed ||= input.isHandMoving()
     schedule()
   }
   function schedule() {
@@ -381,7 +383,7 @@ export function createRasterizedSource(
     clock,
     loadDrawing: rasterize.loadSelection,
     changed: () => {
-      selectionOwed = true
+      handOwed = true
       schedule()
     },
   })
@@ -418,7 +420,7 @@ export function createRasterizedSource(
       if (live) request()
       else {
         motionOwed = false
-        if (!owed && !selectionOwed) {
+        if (!owed && !handOwed) {
           cancelWait?.()
           cancelWait = null
         }

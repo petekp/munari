@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>drag-pacing — a slider dragged in a three.js scene</title>
+    <style>
+      html, body, #root { margin: 0; width: 100%; height: 100%; background: #0d0d10; overflow: hidden; }
+      .card { box-sizing: border-box; padding: 20px 24px; border-radius: 20px; background: #2a2a30; color: #ececf0; font: 500 14px/20px system-ui, sans-serif; user-select: none; -webkit-user-select: none; }
+      .card p { margin: 16px 0 0; user-select: text; -webkit-user-select: text; }
+      .head { display: flex; justify-content: space-between; margin-bottom: 16px; }
+      .slider { appearance: none; -webkit-appearance: none; display: block; width: 100%; height: 28px; margin: 0; background: none; }
+      .slider::-webkit-slider-runnable-track { height: 8px; border-radius: 4px; background: #121215; }
+      .slider::-webkit-slider-thumb { appearance: none; -webkit-appearance: none; width: 28px; height: 28px; margin-top: -10px; border-radius: 50%; background: #ff00ff; box-shadow: none; }
+      .rows { display: grid; gap: 6px 12px; margin-top: 16px; }
+      .cell { display: flex; justify-content: space-between; align-items: center; padding: 4px 10px; border-radius: 8px; background: linear-gradient(#3a3a44, #32323a); box-shadow: 0 1px 2px rgb(0 0 0 / 0.4); font-size: 12px; }
+      .cell i { width: 10px; height: 10px; border-radius: 50%; background: #7cc4ff; }
+    </style>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="./main.tsx"></script>
+  </body>
+</html>

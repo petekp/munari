@@ -392,7 +392,7 @@ export const TRADEOFFS: readonly TradeoffItem[] = [
   {
     title: 'snapDOM is slower',
     detail:
-      'On the Knobs panel at pixel ratio 2, typing reached the texture in 12 ms with HTML-in-canvas and 37 ms with snapDOM, or up to 150 ms more during another capture. snapDOM holds a live Surface still in the scene, updates a live element capture about 4 times a second, and updates a dragged text selection at most 9 times a second.',
+      'On the Knobs panel at pixel ratio 2, typing reached the texture in 12 ms with HTML-in-canvas and 37 ms with snapDOM, or up to 150 ms more during another capture. snapDOM holds a live Surface still in the scene, updates a live element capture about 4 times a second, and updates a dragged slider or text selection in every frame only when the capture is quick.',
   },
 ]
 

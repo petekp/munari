@@ -29,6 +29,7 @@ list the ones CI runs. Several runners share the
 - [device-scale](device-scale/run.mjs): Where Chrome paints boxes, layers and native captures at a real device scale. `probe:device-scale`, `probe:layer-phase`, `probe:native-pitch`
 - [distortion-wave](distortion-wave/README.md): The lab's distortion wave: its pixels, frame timing and interactions.
 - [dom-surface-demand](dom-surface-demand/run.mjs): A changed or resized panel reaches the screen on a demand renderer, then paints stop. `gate:dom-surface-demand`
+- [drag-pacing](drag-pacing/run.mjs): How closely a slider's thumb follows the hand when snapDOM draws the card, and what that costs the scene. `probe:drag-pacing`
 - [edge-light-cost](edge-light-cost/run.mjs): What `edgeLight` costs four cards on each renderer: a frame, and the first frame in the scene. `probe:edge-light-cost`
 - [edge-light-neighbours](edge-light-neighbours/run.mjs): A card's glow leaves the faces of its neighbors on the page level through a lift and a landing. `probe:edge-light-neighbours`
 - [element-capture](element-capture/run.mjs): The copy `useElementCapture` draws matches the page element, or is refused. `probe:element-capture`

@@ -246,7 +246,7 @@ describe('the selection on a rasterized source', () => {
   })
 
   it.each([
-    ['nine times a second when a capture is quick', QUICK_CAPTURE_MS, 1000, 9],
+    ['at every step when a capture is quick', QUICK_CAPTURE_MS, 1000, 50],
     ['half the time when a capture is slow', SLOW_CAPTURE_MS, 4000, 5],
   ])('follows a drag %s, to its last position', async (_name, ms, dragMs, expected) => {
     await mount()

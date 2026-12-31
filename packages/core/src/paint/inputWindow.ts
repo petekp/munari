@@ -155,6 +155,12 @@ export interface InputWindow {
   /** Whether a mutation landing now counts as the user's doing. */
   isOpen: () => boolean
   /**
+   * Whether a mutation landing now answers a press on the content that is down
+   * and moving, or that just started or ended. False once a held pointer has
+   * been still for `INPUT_WINDOW_MS`.
+   */
+  isHandMoving: () => boolean
+  /**
    * Hear the user's input on `root`: every `INPUT_EVENTS` member, and the
    * gesture a press begins until that same pointer lifts, a native drag
    * takes over, or the window loses focus. Returns the unlisten.
@@ -165,8 +171,13 @@ export interface InputWindow {
 /** `now` is injected so a suite can advance time instead of waiting for it. */
 export function createInputWindow(now: () => number): InputWindow {
   let until = -Infinity
+  let handUntil = -Infinity
   const open = () => {
     until = now() + INPUT_WINDOW_MS
+  }
+  const openForHand = () => {
+    open()
+    handUntil = until
   }
   const hear = (root: HTMLElement, { ignore }: HearOptions = {}) => {
     const hearing = new AbortController()
@@ -194,10 +205,13 @@ export function createInputWindow(now: () => number): InputWindow {
           if (event.pointerId === press.pointerId) run()
         }
         const end = () => {
-          open()
+          openForHand()
           gesture.abort()
         }
-        document.addEventListener('pointermove', (e) => own(e, open), options)
+        openForHand()
+        // A move with no button held comes after a release the page never heard,
+        // such as one the context menu took (lostPress.ts), so it is no drag.
+        document.addEventListener('pointermove', (e) => own(e, e.buttons === 0 ? open : openForHand), options)
         document.addEventListener('pointerup', (e) => own(e, end), options)
         document.addEventListener('pointercancel', (e) => own(e, end), options)
         // Two ends the pointer stream may never report: a native drag
@@ -215,5 +229,5 @@ export function createInputWindow(now: () => number): InputWindow {
       hearing.abort()
     }
   }
-  return { isOpen: () => now() < until, hear }
+  return { isOpen: () => now() < until, isHandMoving: () => now() < handUntil, hear }
 }

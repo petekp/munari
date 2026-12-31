@@ -67,6 +67,7 @@
     "probe:deform-mesh-cost": "node instruments/deform-mesh-cost/run.mjs",
     "probe:page-layer-cost": "node instruments/page-layer-cost/run.mjs",
     "probe:capture-copy": "node instruments/capture-copy/run.mjs",
+    "probe:drag-pacing": "node instruments/drag-pacing/run.mjs",
     "probe:element-capture": "node instruments/element-capture/run.mjs",
     "probe:capture-upload-stall": "node instruments/capture-upload-stall/run.mjs",
     "probe:live-bake-stall": "node instruments/live-bake-stall/run.mjs",

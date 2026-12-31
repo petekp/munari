@@ -14,7 +14,7 @@ The boxes of one block are one background picture under its text. It is added in
 
 Adding that background directly to a native field changes its border. In the detached SVG, a second copy paints only the selected rectangles. CSS anchors align its four edges with the field underneath, which keeps its native border and focus ring. Each field in a document selection gets its own anchor. The last field adds a space only when the selection continues into the next text.
 
-A changed selection takes a full capture. A drag captures at most every 110 ms and rests after each capture for as long as it took. A selection elsewhere on the page captures nothing. The drawing code loads with the first selection, and a capture waits at most 100 ms for it.
+A changed selection takes a full capture. A drag captures at the hand's pace ([#60](capture-pacing.md#60)). A selection elsewhere on the page captures nothing. The drawing code loads with the first selection, and a capture waits at most 100 ms for it.
 
 Two other ways were rejected. A CSS Custom Highlight and snapDOM's own `captureSelection` both paint only the font box.
 

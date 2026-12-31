@@ -1,8 +1,9 @@
 // Capture pacing — how often a rasterized source may capture.
 //
-// The law: a capture waits out a quiet gap after the last one ends, a live
-// source also waits a period between starts, a selection rests as long as its
-// last capture took, and a hover waits until it settles.
+// The law: a capture waits out a quiet gap after the last one ends, and a live
+// source also waits a period between starts. What the hand moves, a drag or a
+// selection, waits a rest that grows with what the last capture cost. A hover
+// waits until it settles.
 // Each number below carries its measurement. rasterizedSource.ts and
 // settledLook.ts apply them.
 
@@ -23,7 +24,8 @@
  * Measured from a capture's END: a subtree quiet for longer than the gap
  * captures at once, and a request landing inside the gap waits out its
  * remainder. So what it holds back is continuous mutation — and, for as long
- * as the gap lasts, an input echo too.
+ * as the gap lasts, an answer to a key too. A drag's changes wait
+ * `handDueAt` instead.
  */
 export const CAPTURE_GAP_MS = 150
 
@@ -64,23 +66,33 @@ export const LIVE_PERIOD_MS = 250
  */
 export const HOVER_SETTLE_MS = 100
 
-/**
- * The least time between the starts of two captures of a changing selection.
- *
- * A drag moves the selection on every pointer move, and the user watches it.
- * Behind `CAPTURE_GAP_MS` it updated 4.7 times a second. Nine times a second
- * took 18 to 24% of the main thread with every frame on time (2026-12-22,
- * Chrome 159, M2 Pro).
- */
-export const SELECTION_PERIOD_MS = 110
+/** A capture this short leaves a 60 Hz frame half free, so the next one may follow in the next frame. */
+const FREE_CAPTURE_MS = 8
+
+/** The rest that each millisecond over `FREE_CAPTURE_MS` adds. */
+const REST_PER_MS = 4
 
 /**
- * When a changed selection may be captured. The rest after a capture is as long
- * as that capture took, so a slow one lowers the rate.
+ * When a change the hand makes may be captured: a drag's, or a selection's.
+ *
+ * A thumb behind `CAPTURE_GAP_MS` ran 6 frames behind the hand. The rest is a
+ * multiple of the cost because the scene draws in it. Why these numbers: dragged
+ * in Safari 27.2 at 60 Hz (M5, 2026-12-30, `probe:drag-pacing`), a card that
+ * captures in 3 ms ran 1 frame behind with no more frames over 20 ms. One that
+ * takes 20 ms went from 6.5 frames behind to 2.8, and from 6% of frames over
+ * 20 ms to 13%. One that takes 53 ms ran as far behind as before. With no rest
+ * at all, it cut the scene from 33 to 18 fps (decisions.md #60).
+ *
+ * The cost is wall time, so a capture that waited for the scene rests longer too.
+ * Past 45 ms the rest is the gap, and past 150 ms it is as long as the capture
+ * took. A changed selection has only this rule, and a change to the content is
+ * captured after the gap at the latest.
  */
-export function selectionDueAt(startedAt: number, finishedAt: number): number {
+export function handDueAt(startedAt: number, finishedAt: number): number {
   if (finishedAt === -Infinity) return -Infinity
-  return Math.max(startedAt + SELECTION_PERIOD_MS, finishedAt + (finishedAt - startedAt))
+  const cost = finishedAt - startedAt
+  const over = Math.max(0, cost - FREE_CAPTURE_MS)
+  return finishedAt + Math.min(REST_PER_MS * over, Math.max(CAPTURE_GAP_MS, cost))
 }
 
 /**
