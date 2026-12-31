@@ -59,6 +59,7 @@
 .dimmer-pebbles-slider {
   width: calc(350 * var(--u));
   height: calc(82 * var(--u));
+  background: linear-gradient(#6b5a86, #6b5a86) center / calc(100% - 16px) calc(4 * var(--u)) no-repeat;
 }
 
 .dimmer-pebbles-colors {

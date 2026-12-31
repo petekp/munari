@@ -27,8 +27,10 @@ const STEPS = 14
 /** Heights off the wall, in design px: pure black ink, and the lightest ink that still stands off. */
 const TALLEST = 15
 const LOWEST = 4
+/** How far above its own ink a point's walk starts, so that ink does not shade itself. */
+const RAY_START = 0.6
 /** The height of the small labels' ink. They stay black, because a lit edge on thin letters costs their contrast. */
-const SMALL_TEXT = 9
+const SMALL_TEXT = 5.2
 /** The sRGB value of the lightest standing ink. */
 const LOWEST_INK = 0.15
 /** The wall's paint, and how much of it an unlit room shows. The page's wall has the same color. */
@@ -97,7 +99,8 @@ const tone = tgpu.fn([d.vec3f], d.vec3f)((x) => {
 const inkHeight = tgpu.fn([d.vec3f], d.f32)((ink) => {
   'use gpu'
   const value = std.max(ink.x, std.max(ink.y, ink.z))
-  const standing = TALLEST - (value / LOWEST_INK) * (TALLEST - LOWEST)
+  const dark = 1.0 - value / LOWEST_INK
+  const standing = LOWEST + dark * dark * (TALLEST - LOWEST)
   const edge = LOWEST * (1.0 - (value - LOWEST_INK) / 0.3)
   return std.max(std.select(edge, standing, value < LOWEST_INK), 0.0)
 })
@@ -128,14 +131,19 @@ const fragment = tgpu.fragmentFn({
   let shade = d.f32(0.0)
   const reach = (TALLEST - height) / (lamp.z - height)
   const jitter = std.fract(52.9829189 * std.fract(std.dot(std.floor(input.position.xy), d.vec2f(0.06711056, 0.00583715))))
-  if (strength > 0.002) {
+  // A point this close to the tallest ink has nothing above it.
+  const canBeShaded = height < TALLEST - RAY_START
+  if (strength > 0.002 && canBeShaded) {
     for (let i = 0; i < STEPS; i++) {
       const along = (d.f32(i) + jitter) / STEPS
       const t = reach * along * std.sqrt(along)
       const blur = std.log2(1.0 + t * span * 0.16) + texels - 0.5
       const blocker = inkHeight(pictureAt(point.add(toLamp.mul(t)).mul(scale), std.max(blur, 0.0)))
-      const ray = height + 0.6 + (lamp.z - height) * t
+      const ray = height + RAY_START + (lamp.z - height) * t
       shade = std.max(shade, std.clamp((blocker - ray) / (0.7 + 0.3 * ray), 0.0, 1.0))
+      if (shade >= 1.0) {
+        break
+      }
     }
   }
 

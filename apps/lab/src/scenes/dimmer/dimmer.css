@@ -142,8 +142,8 @@
   height: 16px;
   border: 0;
   border-radius: 50%;
-  background: #8c8c90;
-  box-shadow: none;
+  background: #f1f1f4;
+  box-shadow: 0 0 0 2px #17171a;
 }
 
 .dimmer-slider::-moz-range-track {
@@ -155,7 +155,8 @@
   height: 16px;
   border: 0;
   border-radius: 50%;
-  background: #8c8c90;
+  background: #f1f1f4;
+  box-shadow: 0 0 0 2px #17171a;
 }
 
 .dimmer-switch {

@@ -142,17 +142,20 @@ const fragment = tgpu.fragmentFn({
       const second = (centre.x + half.x) / run
       const enter = std.max(std.min(first, second), 0.004)
       const to = std.min(std.max(first, second), (top - height) / (LAMP_HEIGHT - height))
-      // Where the light passes nearest the part's middle, the part is this tall.
-      const from = std.clamp(centre.x / run, enter, std.max(to, enter))
-      const corner = std.clamp(std.abs(from * run - centre.x) - half.x + radius, 0.0, radius)
-      const tall = half.y - radius + std.sqrt(radius * radius - corner * corner)
-      const upper = centre.y - tall
-      const lower = centre.y + tall
-      const hiddenLow = std.clamp(std.select(upper / to, upper / from, upper < 0.0), low, high)
-      const hiddenHigh = std.clamp(std.select(lower / to, lower / from, lower > 0.0), low, high)
-      const tip = std.smoothstep(0.0, 7.0, (to - enter) * std.abs(run))
-      if (to > enter && hiddenHigh > hiddenLow) {
-        hidden += lineLight(hiddenLow, hiddenHigh, away) * tip
+      const isBetween = to > enter
+      if (isBetween) {
+        // Where the light passes nearest the part's middle, the part is this tall.
+        const from = std.clamp(centre.x / run, enter, to)
+        const corner = std.clamp(std.abs(from * run - centre.x) - half.x + radius, 0.0, radius)
+        const tall = half.y - radius + std.sqrt(radius * radius - corner * corner)
+        const upper = centre.y - tall
+        const lower = centre.y + tall
+        const hiddenLow = std.clamp(std.select(upper / to, upper / from, upper < 0.0), low, high)
+        const hiddenHigh = std.clamp(std.select(lower / to, lower / from, lower > 0.0), low, high)
+        const tip = std.smoothstep(0.0, 7.0, (to - enter) * std.abs(run))
+        if (hiddenHigh > hiddenLow) {
+          hidden += lineLight(hiddenLow, hiddenHigh, away) * tip
+        }
       }
     }
   }
