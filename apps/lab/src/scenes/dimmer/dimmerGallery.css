@@ -1,0 +1,157 @@
+/* Gallery — the wall and its steel lettering.
+ *
+ * Ink sets height: the darker a letter, the farther it stands off the wall
+ * (dimmerGallery.material.ts). #909090 is that file's WALL paint at its UNLIT
+ * share, so the page and the unlit scene show the same wall. */
+
+.dimmer-gallery {
+  background: #909090;
+  color: #000;
+  font-family: 'Archivo', system-ui, sans-serif;
+}
+
+.dimmer-gallery-title {
+  position: absolute;
+  left: calc(26 * var(--u));
+  top: calc(26 * var(--u));
+  font-size: calc(21 * var(--u));
+  line-height: 1;
+  font-weight: 800;
+  color: #1a1a1a;
+}
+
+.dimmer-gallery-word {
+  position: absolute;
+  width: calc(178 * var(--u));
+  height: calc(104 * var(--u));
+  font-family: inherit;
+  font-size: calc(101 * var(--u));
+  line-height: calc(104 * var(--u));
+  font-weight: 900;
+  font-stretch: 62%;
+  letter-spacing: -0.02em;
+  text-align: left;
+  white-space: nowrap;
+}
+
+/* A pressed word goes flat to the wall and its shadow closes under it. */
+.dimmer-gallery-word:is(:active, [data-active]) {
+  color: #232323;
+}
+
+.dimmer-gallery-word::after {
+  content: '';
+  position: absolute;
+  left: calc(2 * var(--u));
+  bottom: calc(-6 * var(--u));
+  width: calc(44 * var(--u));
+  height: calc(8 * var(--u));
+  background: transparent;
+}
+
+.dimmer-gallery-word[aria-pressed='true']::after {
+  background: #000;
+}
+
+.dimmer-gallery-word:is(:focus-visible, [data-focus-visible]) {
+  outline: calc(4 * var(--u)) solid #1c1c1c;
+  outline-offset: calc(2 * var(--u));
+}
+
+.dimmer-gallery-word-read { left: calc(24 * var(--u)); top: calc(82 * var(--u)); }
+.dimmer-gallery-word-dine { left: calc(212 * var(--u)); top: calc(82 * var(--u)); }
+.dimmer-gallery-word-film { left: calc(24 * var(--u)); top: calc(330 * var(--u)); }
+.dimmer-gallery-word-rest { left: calc(212 * var(--u)); top: calc(330 * var(--u)); }
+
+.dimmer-gallery-slider-place {
+  position: absolute;
+  left: calc(26 * var(--u));
+  top: calc(224 * var(--u));
+  width: calc(350 * var(--u));
+  height: calc(76 * var(--u));
+}
+
+.dimmer-gallery-slider {
+  width: calc(350 * var(--u));
+  height: calc(76 * var(--u));
+  background: linear-gradient(#0c0c0c, #0c0c0c) center / calc(100% - 16px) calc(4 * var(--u)) no-repeat;
+}
+
+.dimmer-gallery-colors {
+  position: absolute;
+  left: calc(26 * var(--u));
+  top: calc(484 * var(--u));
+  width: calc(350 * var(--u));
+  display: flex;
+  justify-content: space-between;
+}
+
+.dimmer-gallery-color {
+  position: relative;
+  width: calc(72 * var(--u));
+  height: calc(66 * var(--u));
+  display: grid;
+  justify-items: start;
+  align-content: space-between;
+  font-size: calc(14 * var(--u));
+  line-height: 1;
+  font-weight: 700;
+  color: #1a1a1a;
+}
+
+.dimmer-gallery-color::before {
+  content: '';
+  box-sizing: border-box;
+  width: calc(40 * var(--u));
+  height: calc(40 * var(--u));
+  border: calc(5 * var(--u)) solid #1c1c1c;
+  border-radius: 50%;
+  background: var(--swatch);
+}
+
+.dimmer-gallery-color[data-checked]::before {
+  border: calc(9 * var(--u)) solid #000;
+}
+
+.dimmer-gallery-color:has(input:is(:focus-visible, [data-focus-visible])) {
+  outline: calc(4 * var(--u)) solid #1c1c1c;
+  outline-offset: calc(4 * var(--u));
+}
+
+@media (min-aspect-ratio: 1 / 1) {
+  .dimmer-gallery-title { left: calc(70 * var(--u)); top: calc(40 * var(--u)); font-size: calc(26 * var(--u)); }
+
+  .dimmer-gallery-word {
+    width: calc(290 * var(--u));
+    height: calc(150 * var(--u));
+    font-size: calc(168 * var(--u));
+    line-height: calc(150 * var(--u));
+  }
+
+  .dimmer-gallery-word-read { left: calc(66 * var(--u)); top: calc(92 * var(--u)); }
+  .dimmer-gallery-word-dine { left: calc(396 * var(--u)); top: calc(92 * var(--u)); }
+  .dimmer-gallery-word-film { left: calc(230 * var(--u)); top: calc(362 * var(--u)); }
+  .dimmer-gallery-word-rest { left: calc(560 * var(--u)); top: calc(362 * var(--u)); }
+
+  .dimmer-gallery-slider-place { left: calc(70 * var(--u)); top: calc(266 * var(--u)); width: calc(820 * var(--u)); }
+  .dimmer-gallery-slider { width: calc(820 * var(--u)); }
+
+  .dimmer-gallery-colors {
+    left: calc(790 * var(--u));
+    top: calc(40 * var(--u));
+    width: calc(100 * var(--u));
+    flex-direction: column;
+    gap: calc(4 * var(--u));
+  }
+
+  .dimmer-gallery-color {
+    width: calc(120 * var(--u));
+    height: calc(44 * var(--u));
+    grid-template-columns: auto 1fr;
+    align-items: center;
+    align-content: center;
+    gap: calc(8 * var(--u));
+  }
+
+  .dimmer-gallery-color::before { width: calc(34 * var(--u)); height: calc(34 * var(--u)); }
+}
