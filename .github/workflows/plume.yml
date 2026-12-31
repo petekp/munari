@@ -5,10 +5,13 @@ name: plume
 # WebGPU get. The full gate:plume runs on a GPU machine: its pixel and
 # timing thresholds were measured there. This job runs beside
 # gates-and-faults.yml's gpu-gates, so it does not lengthen that job.
-# Branch protection enforces these checks on the fast-forwarded PR head before
-# it reaches main, so main push runs only main-payload.yml.
+# Branch protection requires these checks on the commit before it reaches main,
+# so a push there runs only main-payload.yml. The daily run repeats them on main
+# to find failures that come only sometimes.
 on:
   pull_request:
+  schedule:
+    - cron: '0 9 * * *'
 
 # A newer push to a pull request cancels that pull request's older run.
 concurrency:

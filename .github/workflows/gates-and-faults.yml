@@ -1,10 +1,11 @@
 # The browser and GPU gates and their deliberate faults; checks-and-capture.yml has the other jobs.
 name: gates-and-faults
 
-# Branch protection enforces these checks on the fast-forwarded PR head before
-# it reaches main, so main push runs only main-payload.yml.
+# checks-and-capture.yml says why a pull request and one daily run start this.
 on:
   pull_request:
+  schedule:
+    - cron: '0 9 * * *'
 
 # A newer push to a pull request cancels that pull request's older run.
 concurrency:

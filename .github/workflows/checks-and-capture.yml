@@ -1,10 +1,13 @@
 # The build, test and size checks, the jobs that wait on them, and the capture gates; gates-and-faults.yml has the rest.
 name: checks-and-capture
 
-# Branch protection enforces these checks on the fast-forwarded PR head before
-# it reaches main, so main push runs only main-payload.yml to save base sizes.
+# Branch protection requires these checks on the commit before it reaches main,
+# so a push there runs only main-payload.yml. The daily run repeats them on main
+# to find failures that come only sometimes.
 on:
   pull_request:
+  schedule:
+    - cron: '0 9 * * *'
 
 # A newer push to a pull request cancels that pull request's older run.
 concurrency:
@@ -75,7 +78,7 @@ jobs:
   # Measures the staged package, so it builds first. It waits for `checks` so a
   # broken build or type error is reported there and not as a size failure.
   # A pull request is judged against the main commit its merge commit sits on
-  # (HEAD^1), a push against the main commit it replaced. The full history is
+  # (HEAD^1), the daily run against the commit before main's. The full history is
   # fetched for the growth lines in the commits since that base, and for the
   # base itself when the gate has to build it. Each run saves its sizes as
   # payload-sizes-<sha>, which later runs read as their base through gh, so
@@ -104,9 +107,7 @@ jobs:
       - run: npm ci
       - run: npm run build
       - name: gate:payload
-        run: node instruments/ci/attempts.mjs -- npm run gate:payload -- --base "$PAYLOAD_BASE" --base-sizes saved-or-built --sizes-out "$RUNNER_TEMP/payload-sizes/sizes.json"
-        env:
-          PAYLOAD_BASE: ${{ github.event_name == 'pull_request' && 'HEAD^1' || github.event.before }}
+        run: node instruments/ci/attempts.mjs -- npm run gate:payload -- --base HEAD^1 --base-sizes saved-or-built --sizes-out "$RUNNER_TEMP/payload-sizes/sizes.json"
       - name: Save the measured sizes
         if: ${{ always() }}
         uses: actions/upload-artifact@v4

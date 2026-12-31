@@ -7,10 +7,13 @@ name: demo-controls
 # four runners, one per engine and size, beside the other workflows. It has
 # its own workflow because gates-and-faults.yml is near the 5,000-token limit
 # for one committed file (Pete, 2026-12-20).
-# Branch protection enforces these checks on the fast-forwarded PR head before
-# it reaches main, so main push runs only main-payload.yml.
+# Branch protection requires these checks on the commit before it reaches main,
+# so a push there runs only main-payload.yml. The daily run repeats them on main
+# to find failures that come only sometimes.
 on:
   pull_request:
+  schedule:
+    - cron: '0 9 * * *'
 
 # A newer push to a pull request cancels that pull request's older run.
 concurrency:

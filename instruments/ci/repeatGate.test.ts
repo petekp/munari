@@ -47,8 +47,8 @@ describe('repeat-gate.yml', () => {
     expect(ciWorkflows.flatMap(checksRun).filter((check) => /^gate:(payload|consumer:pack)\b/.test(check)).sort()).toEqual([
       'gate:consumer:pack',
       'gate:consumer:pack',
-      'gate:payload -- --base "$PAYLOAD_BASE" --base-sizes saved-or-built --sizes-out "$RUNNER_TEMP/payload-sizes/sizes.json"',
       'gate:payload -- --base HEAD --base-sizes saved',
+      'gate:payload -- --base HEAD^1 --base-sizes saved-or-built --sizes-out "$RUNNER_TEMP/payload-sizes/sizes.json"',
     ])
   })
 
