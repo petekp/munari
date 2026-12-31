@@ -2,7 +2,7 @@
 
 | Command | What it checks |
 | --- | --- |
-| `gate:genie-film` | One video decoder and one canvas stay current through two minimize and restore cycles, then through a lost GPU device |
+| `gate:genie-film` | One video decoder and one canvas stay current through two minimize and restore cycles, then through a lost GPU device. A minimize must leave at the speed it goes on with |
 | `gate:genie-film-context` | One cycle at 4x CPU throttle, then a lost device. The page must show the right picture from its first frame back |
 | `probe:genie-film-soak` | The same over 24 cycles |
 | `gate:genie-film-reorder` | A page change that swaps the title bar and the film moves the film's texture coordinates in the same handoff |

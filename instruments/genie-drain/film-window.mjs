@@ -29,9 +29,9 @@
 //
 // recordPageFrames.mjs owns the recordings and their coverage, filmPage.mjs
 // the scene and its handoffs, filmSampler.mjs what the page records each
-// frame, filmScorer.mjs how one image is read, filmReceipts.mjs the receipt
-// laws, filmContextLoss.mjs the context-loss verdict, and this file the drives
-// and the other verdicts.
+// frame, filmRows.mjs what those rows say, filmScorer.mjs how one image is read,
+// filmReceipts.mjs the receipt laws, filmContextLoss.mjs the context-loss
+// verdict, and this file the drives and the other verdicts.
 //
 //   npm run gate:genie-film  (on Linux, CHROME_HEADLESS_SHELL names chrome-headless-shell)
 //   GENIE_FILM_FAULT=drop-frame  records no image of one page frame of the first minimize, which must fail the gate
@@ -45,6 +45,7 @@ import { platformRecorder } from '../handoff-fidelity/recorders.mjs'
 import { CLOCK_CLEAR_Y, recordPageFrames, recordWithRetries } from '../recordPageFrames.mjs'
 import { judgeContextLoss } from './filmContextLoss.mjs'
 import { checkProtocol } from './filmReceipts.mjs'
+import { FIRST_STEP_MAX, firstStepRatio, percentile, regressed } from './filmRows.mjs'
 import { createFilmScorer } from './filmScorer.mjs'
 import { handoff, minimizeLamp, openFilmPage, pressKey, setPhase, WIN } from './filmPage.mjs'
 
@@ -300,11 +301,6 @@ try {
   if (unpairedFrames.length) {
     problems.push(`${unpairedFrames.length} recorded images had no sample of the page frame they show; visual result is unverified`)
   }
-  const percentile = (values, p) => {
-    if (!values.length) return NaN
-    const ordered = [...values].sort((a, b) => a - b)
-    return ordered[Math.min(ordered.length - 1, Math.floor(ordered.length * p))]
-  }
   const baseline = measuredScreens.filter((frame) => frame.phase === 'baseline')
   const baselineP95 = percentile(
     baseline.map((frame) => frame.sourceError),
@@ -359,6 +355,7 @@ try {
     const resumedUp = frozenBecame(cycle.upPhase, 'false')
     const downProtocol = checkProtocol(evidence.probes, cycle.downPhase, 'minimizing', 1)
     const upProtocol = checkProtocol(evidence.probes, cycle.upPhase, 'restoring', 0)
+    const firstStep = firstStepRatio(downTrace)
     const maxError = boundaryFrames.length
       ? Math.max(...boundaryFrames.map((frame) => frame.sourceError))
       : NaN
@@ -374,6 +371,7 @@ try {
       upDomFrames: upDomFrames.length,
       maxError,
       maxDark,
+      firstStep,
       badVisual: badVisual.length,
       frozeDown,
       resumedDown,
@@ -409,6 +407,7 @@ try {
     if (!cycleRows.at(-1).downLanded || !cycleRows.at(-1).upLanded) {
       problems.push(`cycle ${cycle.cycle + 1}: a landing state was not observed in the rAF trace`)
     }
+    if (!(firstStep <= FIRST_STEP_MAX)) problems.push(`cycle ${cycle.cycle + 1}: the first step was ${firstStep.toFixed(1)} times the speed after it`)
     if (badVisual.length) {
       problems.push(
         `cycle ${cycle.cycle + 1}: ${badVisual.length} boundary recorded image(s) did not contain ` +
@@ -443,17 +442,8 @@ try {
       !row.sameCanvas,
   )
   const badSourceState = frameRows.filter((row) => !row.attached || !row.ready || row.error)
-  const regressed = (key) => {
-    let previous = -Infinity
-    return frameRows.filter((row) => {
-      const value = row[key]
-      const bad = !Number.isFinite(value) || value < previous
-      if (Number.isFinite(value)) previous = Math.max(previous, value)
-      return bad
-    })
-  }
-  const drawRegressions = regressed('drawCount')
-  const presentedRegressions = regressed('presentedFrames')
+  const drawRegressions = regressed(frameRows, 'drawCount')
+  const presentedRegressions = regressed(frameRows, 'presentedFrames')
   const unexpectedEvents = evidence.events.filter((event) => !event.automaticLoop)
   const loopEvents = evidence.events.filter((event) => event.automaticLoop)
   const loopClusters = []
@@ -537,6 +527,7 @@ try {
       up_dom_frames: row.upDomFrames,
       worst_mae: Number.isFinite(row.maxError) ? row.maxError.toFixed(1) : 'n/a',
       darkest: Number.isFinite(row.maxDark) ? `${(row.maxDark * 100).toFixed(0)}%` : 'n/a',
+      first_step: row.firstStep.toFixed(1),
       freeze: row.frozeDown && row.resumedDown && row.frozeUp && row.resumedUp ? 'yes' : 'NO',
       receipts: row.downProtocol.ok && row.upProtocol.ok ? 'yes' : 'NO',
       landed: row.downLanded && row.upLanded ? 'yes' : 'NO',
