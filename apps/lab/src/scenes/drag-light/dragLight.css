@@ -63,6 +63,8 @@
   margin-top: -10px;
   border-radius: 50%;
   background: #d8d8de;
+  /* iOS gives the thumb a shadow, and the light draws its own. */
+  box-shadow: none;
 }
 
 .drag-light-slider::-moz-range-thumb {
