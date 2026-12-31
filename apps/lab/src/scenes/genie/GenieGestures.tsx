@@ -36,6 +36,10 @@ export interface GestureApi {
   beginGrabMinimize: (win: WinId) => boolean
   beginGrabRestore: (win: WinId) => boolean
   clickRestore: (win: WinId, slow: boolean) => void
+  /** Readies a flight while the page still shows the window. A claim takes it off. */
+  prepareFlight: (win: WinId) => void
+  /** Ends a prepared flight that nothing claimed. */
+  dropPrepared: (win: WinId) => void
   raise: (win: WinId) => void
   elOf: (win: WinId) => HTMLDivElement | null
   posOf: (win: WinId) => { x: number; y: number }
@@ -196,6 +200,7 @@ export function GenieGestures({ api, renderer }: { api: RefObject<GestureApi>; r
             x0: e.clientX,
             y0: e.clientY,
           }
+          if (!closestFrom(e.target, '.gen-lamp')) api.current.prepareFlight(win)
         }
         return
       }
@@ -209,6 +214,7 @@ export function GenieGestures({ api, renderer }: { api: RefObject<GestureApi>; r
           win: tileWin,
           y0: e.clientY,
         }
+        api.current.prepareFlight(tileWin)
         return
       }
 
@@ -275,6 +281,7 @@ export function GenieGestures({ api, renderer }: { api: RefObject<GestureApi>; r
         }
         return
       }
+      api.current.dropPrepared(g.win)
       const el = api.current.elOf(g.win)
       const desk = api.current.desk()
       if (!el || !desk) {
@@ -350,6 +357,8 @@ export function GenieGestures({ api, renderer }: { api: RefObject<GestureApi>; r
       } else if (g.kind === 'grab') {
         const a = api.current.airOf(g.win)
         if (a) releaseToSpring(a.drive, g.home)
+      } else if (g.kind !== 'idle') {
+        api.current.dropPrepared(g.win)
       }
     }
 
@@ -368,6 +377,7 @@ export function GenieGestures({ api, renderer }: { api: RefObject<GestureApi>; r
       }
       // Never claimed: it was a click. The tile pours the window back.
       if (g.kind === 'armed-tile' && isOverTile(letGo, g.win)) api.current.clickRestore(g.win, letGo.shiftKey)
+      if (g.kind === 'armed-tile' || g.kind === 'armed-window') api.current.dropPrepared(g.win)
       if (g.kind === 'move') settleMove(g)
       if (g.kind === 'grab') {
         const a = api.current.airOf(g.win)

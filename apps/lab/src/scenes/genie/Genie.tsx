@@ -89,6 +89,8 @@ import {
   genieTuning,
 } from './genieTuning'
 import { type GenieFlight } from './genieFlight'
+import { attachFilm, holdFilm } from './genieFilmHold'
+import { CLAIM_PRESENTER, dockAfterLoss, dropPressed, pressedFlight, takenOff, type Air, type Airborne } from './geniePress'
 import { useWindowFocus } from './genieFocus'
 import { useDeskCentre, type DeskCentre } from './genieDeskCentre'
 import { flightParams, measureFlightBox, retargetFlights } from './genieFlightBox'
@@ -155,6 +157,8 @@ const surfaceNameOf = (win: WinId) => `genie-${win}`
 interface GenieSurface {
   handle: SurfaceHandle
   film: SurfaceManualPresenter
+  /** Stands for the press that prepared a flight, until it claims the window. */
+  claim: SurfaceManualPresenter
 }
 
 /** The one window whose body moves on its own. Named here because the
@@ -177,25 +181,11 @@ const PLAY_WIN: WinId = 'scheda'
 // in the air: this component holds the bays being poured, and Bays below
 // holds every other one.
 
-/** One flight in progress: the pose it took off from, and who owns t. */
-interface Airborne {
-  /** Unique lifetime. A window can take off again before r3f has unmounted
-   *  its prior Flight, so the window name alone is not a safe React key. */
-  flightId: number
-  f: GenieFlight
-  drive: DriveBox
-}
-
 /** A bay's landing wobble — seconds since the kick and the kick's own
  *  speed in px/s, per genieDock's dockPose. */
 interface Ring {
   t: number
   v: number
-}
-
-interface AirState {
-  direction: Dir
-  requestedPresentation: SurfacePresentation
 }
 
 function frameCovers(receipt: FrameDrawReceipt, required: FrameId): boolean {
@@ -650,7 +640,6 @@ export function GenieApp() {
     }),
   )
   const nextFilmToken = useRef(0)
-  const nextFilmPresentationRevision = useRef(0)
   const attachFilmCanvas = useCallback<React.RefCallback<HTMLCanvasElement>>(
     (canvas) => (canvas ? filmController.attachCanvas(canvas) : undefined),
     [filmController],
@@ -664,7 +653,7 @@ export function GenieApp() {
   // that used to be one slot is now keyed by window, and nothing else
   // changed to make that true — the law and the drive were always
   // written about ONE sheet and never knew how many there were.
-  const [air, setAir] = useState<Partial<Record<WinId, AirState>>>({})
+  const [air, setAir] = useState<Air>({})
   // React Doctor's related-state warning is intentional here. These are
   // not one reducer transition: frame-exact flight state, z-order, input
   // state, and film presentation each commit on different evidence. The
@@ -740,7 +729,11 @@ export function GenieApp() {
     let store = surfaces.current.get(win)
     if (!store) {
       const handle = createSurface(surfaceNameOf(win))
-      store = { handle, film: surfaceManualPresenter(handle, FILM_PRESENTER) }
+      store = {
+        handle,
+        film: surfaceManualPresenter(handle, FILM_PRESENTER),
+        claim: surfaceManualPresenter(handle, CLAIM_PRESENTER),
+      }
       surfaces.current.set(win, store)
     }
     return store
@@ -753,7 +746,8 @@ export function GenieApp() {
   const filmShowReceipt = useRef<PresentationReceipt | null>(null)
   const nextFlightId = useRef(0)
   const rings = useRef(new Map<WinId, Ring>())
-  const handKeyboardOver = useWindowFocus({ air, docked, winRefs, slotRefs })
+  const flying = takenOff(air)
+  const handKeyboardOver = useWindowFocus({ air: flying, docked, winRefs, slotRefs })
 
   // The marks run on their own rAF clock, which the library cannot pause, so
   // they stop on its freeze signal — the edge its CSS pauses on, before the
@@ -798,7 +792,9 @@ export function GenieApp() {
   // `front` is read inside the capture root, that snap is IN THE
   // TEXTURE, not a page-side detail the flight hides.
   const front =
-    [...order].reverse().find((w) => !restingInDock(w)) ?? null
+    [...order].reverse().find((w) => !dockedSet.has(w) || flying[w]?.direction === 'restoring') ?? null
+  // A window prepared in the dock is captured as the front window it lands as.
+  const looksFront = (win: WinId) => front === win || air[win]?.direction === 'restoring'
 
   const slotOf = (win: WinId) => slotRefs.current[win] ?? null
   const ringOf = (win: WinId): Ring => {
@@ -824,52 +820,6 @@ export function GenieApp() {
   const raise = (win: WinId) =>
     setOrder((o) => (o[o.length - 1] === win ? o : [...o.filter((x) => x !== win), win]))
 
-  // Only the film window carries pixels it does not own. Freezing is the
-  // last step so a refusal costs nothing: a null return leaves the page
-  // holding its copy and the gesture never starts.
-  const attachFilm = (
-    measured: GenieFlight,
-    id: WinId,
-    innerEl: HTMLElement | null | undefined,
-  ): GenieFlight | null => {
-    const source = filmController.source
-    if (!source || !innerEl) return null
-
-    // Freeze only after all geometry is valid. Before the decoder's first
-    // picture this holds the black canvas the page shows (genieFilm.ts).
-    const required = filmController.freeze()
-    if (!required) return null
-    const style = getComputedStyle(innerEl)
-    const radius = Math.max(
-      0,
-      (Number.parseFloat(style.borderBottomLeftRadius) || 0) -
-        (Number.parseFloat(style.borderLeftWidth) || 0),
-    )
-    const token = ++nextFilmToken.current
-    measured.film = {
-      source,
-      required,
-      token,
-      presentation: {
-        transferId: token,
-        frame: required,
-        presentationRevision: ++nextFilmPresentationRevision.current,
-      },
-      radius,
-    }
-    probeFilm({
-      type: 'require',
-      token: measured.film.token,
-      direction: dockedRef.current.includes(id) ? 'restoring' : 'minimizing',
-      frame: required,
-      presentationRevision: measured.film.presentation.presentationRevision,
-      source,
-      canvas: filmController.canvas,
-      video: filmController.video,
-    })
-    return measured
-  }
-
   // Both gestures measure at the moment of the press: visibility:hidden
   // keeps the window's box in flow, so the rects are always live.
   const measure = (id: WinId, slow: boolean, duration: number): GenieFlight | null => {
@@ -888,7 +838,7 @@ export function GenieApp() {
       duration: duration * (id === 'scheda' ? 1.8 : 1) * (slow ? SLOW : 1),
     }
     if (id !== FILM_WIN) return measured
-    return attachFilm(measured, id, winRefs.current[id]?.querySelector<HTMLElement>('.gen-window'))
+    return attachFilm(filmController, measured, winRefs.current[id]?.querySelector<HTMLElement>('.gen-window'), ++nextFilmToken.current)
   }
 
   /**
@@ -927,13 +877,30 @@ export function GenieApp() {
   // restoring at once — and a window already on the side of the dock it
   // is being asked to fly to. Other windows are none of its business.
   const takeOff = (id: WinId, to: Dir, d: DriveBox, slow: boolean): boolean => {
-    if (flights.current.has(id)) return false
+    const prepared = flights.current.get(id)
+    if (prepared && !prepared.claim) return false
     if (dockedRef.current.includes(id) !== (to === 'restoring')) return false
     if (!canAnimate) return fold(id, to)
-    const f = measure(id, slow, to === 'restoring' ? RESTORE_S : MINIMIZE_S)
-    if (!f) return false
     d.visibleT = to === 'restoring' ? 1 : 0
-    flights.current.set(id, { flightId: ++nextFlightId.current, f, drive: d })
+    if (prepared) {
+      if (!holdFilm(filmController, prepared.f, to)) return false
+      Object.assign(prepared.drive, d)
+      if (slow) prepared.f.duration *= SLOW
+      // Committed before the page can go, so the sheet's first frame has the window's new rung.
+      flushSync(() => leave(id, to))
+      prepared.claim?.()
+      prepared.claim = null
+      return true
+    }
+    const f = measure(id, slow, to === 'restoring' ? RESTORE_S : MINIMIZE_S)
+    // Last, so a refusal costs nothing: the page keeps its copy and the gesture never starts.
+    if (!f || !holdFilm(filmController, f, to)) return false
+    flights.current.set(id, { flightId: ++nextFlightId.current, f, drive: d, claim: null })
+    leave(id, to)
+    return true
+  }
+
+  const leave = (id: WinId, to: Dir) => {
     // The two directions are NOT symmetric. A restore is a window coming
     // back to work, so it arrives in front — and this is its only chance
     // to say so, since its press landed on a dock tile and not on the
@@ -944,7 +911,15 @@ export function GenieApp() {
     handKeyboardOver(id, to)
     if (id === FILM_WIN) setFilmShown(false)
     setAir((a) => ({ ...a, [id]: { direction: to, requestedPresentation: 'scene' } }))
-    return true
+  }
+
+  const prepareFlight = (id: WinId) => {
+    if (!canAnimate || flights.current.has(id)) return
+    const to: Dir = dockedRef.current.includes(id) ? 'restoring' : 'minimizing'
+    const f = measure(id, false, to === 'restoring' ? RESTORE_S : MINIMIZE_S)
+    if (!f) return
+    flights.current.set(id, pressedFlight(++nextFlightId.current, f, to, storeOf(id).claim.register()))
+    setAir((a) => ({ ...a, [id]: { direction: to, requestedPresentation: 'scene', prepared: true } }))
   }
 
   const beginMinimize = (id: WinId, slow: boolean) => {
@@ -1111,6 +1086,7 @@ export function GenieApp() {
     // native window before any React update, then remove the dead flights.
     // This reverse transfer never waits for renderer evidence.
     for (const [id, flight] of revoked) {
+      if (flight.claim) continue
       winRefs.current[id]?.removeAttribute('data-away')
       const slot = slotRefs.current[id]
       if (slot) {
@@ -1123,6 +1099,7 @@ export function GenieApp() {
     }
 
     const ids = new Set(revoked.map(([id]) => id))
+    const nextDocked = dockAfterLoss(dockedRef.current, flights.current)
     flights.current.clear()
     // The handles go with them. A store left mid-crossing would answer the
     // next flight's first frame from a transfer whose renderer is gone.
@@ -1131,7 +1108,6 @@ export function GenieApp() {
     for (const id of ids) surfaces.current.delete(id)
     setAir({})
     setFilmShown(false)
-    const nextDocked = dockedRef.current.filter((id) => !ids.has(id))
     dockedRef.current = nextDocked
     setDocked(nextDocked)
     setRinging((current) => current.filter((id) => !ids.has(id)))
@@ -1141,7 +1117,7 @@ export function GenieApp() {
   const bodyFor = (scheda: Scheda) => (
     <WindowBody
       scheda={scheda}
-      front={front === scheda.id}
+      front={looksFront(scheda.id)}
       note={note}
       setNote={setNote}
       checked={checked}
@@ -1161,6 +1137,8 @@ export function GenieApp() {
     beginGrabMinimize,
     beginGrabRestore,
     clickRestore,
+    prepareFlight,
+    dropPrepared: (win) => dropPressed(flights.current, setAir, win),
     raise,
     elOf: (win) => winRefs.current[win] ?? null,
     posOf: (win) => pos[win] ?? { x: 0, y: 0 },
@@ -1177,7 +1155,7 @@ export function GenieApp() {
       className="gen-page"
       data-genie-prewarm={PREWARM_OFF ? 'off' : prewarmed ? 'ready' : 'building'}
       data-degraded={canAnimate ? undefined : 'true'}
-      data-genie-film-direction={air[FILM_WIN]?.direction}
+      data-genie-film-direction={flying[FILM_WIN]?.direction}
       data-genie-film-shown={filmShown ? 'true' : 'false'}
     >
       {/* This is the only media clock. It stays connected while either
@@ -1241,12 +1219,12 @@ export function GenieApp() {
                 {bodyFor(s)}
               </Surface.HTML>
             </Surface.Root>
-            {!minimizeFound && front === s.id && !air[s.id] ? <GenieLampPulse /> : null}
+            {!minimizeFound && front === s.id && !flying[s.id] ? <GenieLampPulse /> : null}
           </div>
         ))}
       </div>
 
-      <GenieDockTiles docked={docked} air={air} slotRefs={slotRefs} onRestore={clickRestore} />
+      <GenieDockTiles docked={docked} air={flying} slotRefs={slotRefs} onRestore={clickRestore} />
 
       <GenieGestures api={apiRef} renderer={renderer} />
       <SurfaceCanvas

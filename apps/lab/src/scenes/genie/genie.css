@@ -93,12 +93,12 @@
   --tile-lo: rgba(18, 20, 22, 0.045);
   --tile-hi: rgba(255, 255, 255, 0.15);
 
-  min-height: 100vh;
+  min-height: 100svh;
   background-color: var(--bench);
   /* Verticals over horizontals: at each crossing one of the two has to
    * win, and a continuous vertical rule with the horizontals running
    * into it is how a ruled sheet looks. The reverse reads as a dashed
-   * grid that has lost its corners. */
+   * grid without its corners. */
   background-image:
     repeating-linear-gradient(
       to right,
