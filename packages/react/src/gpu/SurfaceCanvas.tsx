@@ -194,14 +194,13 @@ export function SurfaceCanvas({
         syncHover()
       } finally {
         internal?.endRenderFrame()
+        if (!disposed && canFollow && (frameloopRef.current === 'always' || host.workClaims() > 0 || scroll.shows.partial)) {
+          schedule()
+        }
+        // A frame asked for before this one ended continues the loop; any later
+        // one resumes it after an idle gap (decisions.md #114).
+        resumesFromIdle = !scheduled
       }
-
-      if (canFollow && (frameloopRef.current === 'always' || host.workClaims() > 0 || scroll.shows.partial)) {
-        schedule()
-      }
-      // A frame asked for before this one ended continues the loop; any later
-      // one resumes it after an idle gap (decisions.md #114).
-      resumesFromIdle = !scheduled
       return true
     }
 

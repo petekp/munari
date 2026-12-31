@@ -84,8 +84,8 @@ export const sourcePatches = [
   patch(DIST + 'gpu/webgpu.js', [
     after('render(items, frameCtx, onSubmitted) {', trace + '?.frame();'),
     [
-      'device.queue.submit([encoder.finish()]);\n\t\t\tonSubmitted();',
-      'const commands=encoder.finish();window.materialStartup?.submit("begin");device.queue.submit([commands]);window.materialStartup?.submit("end");\n\t\t\tonSubmitted();',
+      'device.queue.submit([encoder.finish()]);\n\t\t\t\tonSubmitted();',
+      'const commands=encoder.finish();window.materialStartup?.submit("begin");device.queue.submit([commands]);window.materialStartup?.submit("end");\n\t\t\t\tonSubmitted();',
     ],
   ]),
   patch(DIST + 'gpu/webgpuDraws.js', [before('pass.drawIndexed(count, 1, first);', trace + '?.encoded(item,pipe);')]),

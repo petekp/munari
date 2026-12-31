@@ -1,0 +1,231 @@
+// @vitest-environment happy-dom
+
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { createFrameTail, createGpuRenderer } from './webgpu'
+import { asGpu } from './gpuTestDoubles'
+import type { GpuDrawItem } from './gpuDrawTypes'
+import type { GpuFrameContext } from './gpuGeometry'
+
+function makeHarness(options?: { failCommandEncoder?: boolean }) {
+  class FakeGpuCanvasContext {
+    configure = vi.fn()
+    getCurrentTexture = vi.fn(() =>
+      asGpu<GPUTexture>({
+        width: 320,
+        height: 240,
+        createView: () => asGpu<GPUTextureView>({}),
+      }),
+    )
+  }
+
+  let scopeDepth = 0
+  const pushErrorScope = vi.fn(() => {
+    scopeDepth += 1
+  })
+  const popErrorScope = vi.fn(async () => {
+    scopeDepth -= 1
+    return null
+  })
+  const createCommandEncoder = vi.fn(() => {
+    if (options?.failCommandEncoder) throw new Error('encoder boom')
+    return asGpu<GPUCommandEncoder>({
+      beginRenderPass: () =>
+        asGpu<GPURenderPassEncoder>({
+          setPipeline() {},
+          setBindGroup() {},
+          setIndexBuffer() {},
+          setVertexBuffer() {},
+          setViewport() {},
+          setScissorRect() {},
+          draw() {},
+          drawIndexed() {},
+          end() {},
+        }),
+      finish: () => asGpu<GPUCommandBuffer>({}),
+    })
+  })
+
+  const device = asGpu<GPUDevice>({
+    limits: asGpu<GPUSupportedLimits>({ minUniformBufferOffsetAlignment: 256 }),
+    addEventListener: vi.fn(),
+    lost: new Promise<GPUDeviceLostInfo>(() => {}),
+    pushErrorScope,
+    popErrorScope,
+    createBindGroupLayout: () => asGpu<GPUBindGroupLayout>({}),
+    createBindGroup: () => asGpu<GPUBindGroup>({}),
+    createSampler: () => asGpu<GPUSampler>({}),
+    createTexture: () =>
+      asGpu<GPUTexture>({ width: 1, height: 1, createView: () => asGpu<GPUTextureView>({}), destroy: vi.fn() }),
+    createBuffer: ({ size }: GPUBufferDescriptor) => asGpu<GPUBuffer>({ size, destroy: vi.fn() }),
+    createShaderModule: () => asGpu<GPUShaderModule>({}),
+    createPipelineLayout: () => asGpu<GPUPipelineLayout>({}),
+    createRenderPipelineAsync: async () => asGpu<GPURenderPipeline>({}),
+    createCommandEncoder,
+    queue: asGpu<GPUQueue>({ writeBuffer: vi.fn(), submit: vi.fn(), onSubmittedWorkDone: async () => {} }),
+    destroy: vi.fn(),
+  })
+
+  const adapter = asGpu<GPUAdapter>({
+    info: asGpu<GPUAdapterInfo>({ isFallbackAdapter: false }),
+    features: asGpu<GPUSupportedFeatures>({ has: () => false }),
+    limits: asGpu<GPUSupportedLimits>({ maxTextureDimension2D: 8192 }),
+    requestDevice: async () => device,
+  })
+
+  vi.stubGlobal('GPUCanvasContext', FakeGpuCanvasContext)
+  vi.stubGlobal('navigator', {
+    gpu: {
+      requestAdapter: async () => adapter,
+      getPreferredCanvasFormat: () => 'bgra8unorm' as const,
+    },
+  })
+  const canvas = document.createElement('canvas')
+  canvas.width = 320
+  canvas.height = 240
+  vi.spyOn(canvas, 'getContext').mockImplementation(() => asGpu<RenderingContext>(new FakeGpuCanvasContext()))
+
+  return {
+    canvas,
+    device,
+    pushErrorScope,
+    popErrorScope,
+    getScopeDepth: () => scopeDepth,
+  }
+}
+
+function makeDrawItem(
+  onPassComplete: GpuDrawItem['onPassComplete'],
+  onBind?: () => void,
+): GpuDrawItem {
+  const identity = new Float32Array(16)
+  identity[0] = 1
+  identity[5] = 1
+  identity[10] = 1
+  identity[15] = 1
+  const view = asGpu<GPUTextureView>({})
+  const sampler = asGpu<GPUSampler>({})
+  const pipe = asGpu<GPURenderPipeline>({})
+  const bg = asGpu<GPUBindGroup>({})
+  return {
+    owner: 'card',
+    view,
+    sampler,
+    colorWrite: true,
+    size: [100, 100],
+    radii: [0, 0, 0, 0],
+    mvp: identity,
+    modelWorld: identity,
+    geometry: asGpu<GpuDrawItem['geometry']>({
+      posBuffer: asGpu<GPUBuffer>({}),
+      uvBuffer: asGpu<GPUBuffer>({}),
+      indexBuffer: asGpu<GPUBuffer>({}),
+      indexCount: 6,
+      boxIndices: { first: 0, count: 6 },
+    }),
+    material: {
+      ready: Promise.resolve(),
+      isReady: () => true,
+      needsBackdrop: false,
+      writeCustomUniforms: () => {},
+      ensureBindGroup: () => {
+        onBind?.()
+        return bg
+      },
+      pipelineFor: () => pipe,
+      updateFrameUniforms: () => {},
+      dispose: () => {},
+    },
+    onPassComplete,
+  }
+}
+
+function makeFrameCtx(): GpuFrameContext {
+  return {
+    viewportW: 320,
+    viewportH: 240,
+    tail: createFrameTail(),
+  }
+}
+
+describe('createGpuRenderer recovery invariants', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals()
+    vi.restoreAllMocks()
+  })
+
+  it('pops the dev error scope when generateMipmaps throws', async () => {
+    const { canvas, pushErrorScope, popErrorScope, getScopeDepth } = makeHarness({ failCommandEncoder: true })
+    const renderer = await createGpuRenderer(canvas)
+    const tex = asGpu<GPUTexture>({ createView: () => asGpu<GPUTextureView>({}) })
+
+    expect(() => renderer.generateMipmaps(tex, 4)).toThrow('encoder boom')
+    expect(pushErrorScope).toHaveBeenCalledTimes(1)
+    expect(popErrorScope).toHaveBeenCalledTimes(1)
+    expect(getScopeDepth()).toBe(0)
+  })
+
+  it('runs sibling receipts and clears sampling listeners when onPassComplete throws', async () => {
+    const { canvas } = makeHarness()
+    const renderer = await createGpuRenderer(canvas)
+    const boom = new Error('receipt boom')
+    const reportError = vi.fn()
+    vi.stubGlobal('reportError', reportError)
+
+    const ran: string[] = []
+    const item1 = makeDrawItem(
+      () => {
+        ran.push('item1')
+        throw boom
+      },
+      () => {
+        renderer.onSamplingDrawComplete(() => ran.push('sampling1'))
+      },
+    )
+    const item2 = makeDrawItem(() => {
+      ran.push('item2')
+    })
+
+    const count = renderer.render([item1, item2], makeFrameCtx(), () => ran.push('submitted'))
+    await Promise.resolve()
+
+    expect(count).toBe(2)
+    expect(ran).toEqual(['submitted', 'item1', 'sampling1', 'item2'])
+    expect(reportError).toHaveBeenCalledWith(boom)
+
+    // Subsequent render without registering sampling listener must not replay sampling1.
+    ran.length = 0
+    const item1Plain = makeDrawItem(() => ran.push('item1-next'))
+    renderer.render([item1Plain], makeFrameCtx(), () => {})
+    expect(ran).toEqual(['item1-next'])
+  })
+
+  it('keeps disposing remaining hooks and destroys the device once when a dispose hook throws', async () => {
+    const { canvas, device } = makeHarness()
+    const renderer = await createGpuRenderer(canvas)
+    const boom = new Error('dispose boom')
+    const reportError = vi.fn()
+    vi.stubGlobal('reportError', reportError)
+
+    const ran: string[] = []
+    renderer.onDispose(() => ran.push('hook-first'))
+    renderer.onDispose(() => {
+      ran.push('hook-throw')
+      throw boom
+    })
+
+    renderer.dispose()
+    renderer.dispose()
+    await Promise.resolve()
+
+    expect(ran).toEqual(['hook-throw', 'hook-first'])
+    expect(device.destroy).toHaveBeenCalledTimes(1)
+    expect(reportError).toHaveBeenCalledWith(boom)
+
+    const lateBoom = new Error('late dispose boom')
+    renderer.onDispose(() => {
+      throw lateBoom
+    })
+    await Promise.resolve()
+    expect(reportError).toHaveBeenCalledWith(lateBoom)
+  })
+})

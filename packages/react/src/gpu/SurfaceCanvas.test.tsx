@@ -297,4 +297,52 @@ describe('/gpu SurfaceCanvas softwareRendering', () => {
     expect(requestDevice).toHaveBeenCalledTimes(2)
     expect(reportError).toHaveBeenCalledWith(boom)
   })
+
+  it('reschedules an always frameloop when render throws synchronously', async () => {
+    installGpuStub()
+    const rafQueue: FrameRequestCallback[] = []
+    vi.stubGlobal('requestAnimationFrame', (cb: FrameRequestCallback) => {
+      rafQueue.push(cb)
+      return rafQueue.length
+    })
+    vi.stubGlobal('cancelAnimationFrame', vi.fn())
+    const readyRenderers: GpuRenderer[] = []
+
+    const container = document.createElement('div')
+    document.body.append(container)
+    const root = createRoot(container)
+    roots.push(root)
+
+    flushSync(() => {
+      root.render(
+        createElement(SurfaceCanvas, {
+          id: 'render-throw-reschedule-test',
+          frameloop: 'always',
+          onReady: (r) => readyRenderers.push(r),
+        }),
+      )
+    })
+
+    await vi.waitFor(() => expect(readyRenderers).toHaveLength(1))
+    await vi.waitFor(() => expect(rafQueue.length).toBeGreaterThan(0))
+
+    const renderer = readyRenderers[0]
+    if (!renderer) throw new Error('expected renderer to be ready')
+    const originalRender = renderer.render
+    const renderSpy = vi.spyOn(renderer, 'render').mockImplementationOnce(() => {
+      throw new Error('sync render boom')
+    })
+
+    const firstFrame = rafQueue.pop()
+    if (!firstFrame) throw new Error('expected a queued animation frame')
+    rafQueue.length = 0
+    expect(() => firstFrame(16)).toThrow('sync render boom')
+
+    // Drain every rAF scheduled during the throwing frame: only SurfaceCanvas's
+    // loop reschedule invokes renderer.render again (previousMesh also queues a rAF).
+    renderSpy.mockImplementation(originalRender)
+    const followUps = rafQueue.splice(0)
+    for (const cb of followUps) cb(32)
+    expect(renderSpy).toHaveBeenCalledTimes(2)
+  })
 })
