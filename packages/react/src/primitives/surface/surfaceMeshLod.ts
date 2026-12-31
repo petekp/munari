@@ -12,7 +12,7 @@
 
 import { useCallback, useLayoutEffect, useMemo, useRef } from 'react'
 import * as THREE from 'three'
-import { clampScale, selectLodTier } from '@munari/core'
+import { clampScale, projectedJacobianDensity, selectLodTier } from '@munari/core'
 
 import { matchedSurfaceDensity } from './surfacePixelDensity'
 import type { SurfaceMeshProps } from './surfaceMeshProps'
@@ -37,29 +37,44 @@ export function useSurfaceLodPhase() {
   return phase
 }
 
-const _camPos = new THREE.Vector3()
-const _surfPos = new THREE.Vector3()
-const _surfScale = new THREE.Vector3()
+const _mvp = new THREE.Matrix4()
+const _boxSize = new THREE.Vector3()
+const _boxCenter = new THREE.Vector3()
 
-function cameraPixelsPerWorld(mesh: THREE.Mesh, camera: THREE.Camera, canvasHeight: number): number {
-  // SAFETY: three's own brand, tested before any perspective-only field
-  // is read; r3f types the store's camera as the base class.
-  const persp = camera as THREE.PerspectiveCamera
-  if (persp.isPerspectiveCamera) {
-    mesh.getWorldPosition(_surfPos)
-    persp.getWorldPosition(_camPos)
-    const dist = Math.max(_camPos.distanceTo(_surfPos), 1e-3)
-    return canvasHeight / (2 * dist * Math.tan((persp.fov * Math.PI) / 360))
+function computeProjectedDensity(
+  mesh: THREE.Mesh,
+  camera: THREE.Camera,
+  canvas: HTMLCanvasElement,
+  width: number,
+  height: number,
+): number {
+  const geom = mesh.geometry
+  if (!geom || canvas.width <= 0 || canvas.height <= 0) return 0
+  if (!geom.boundingBox) geom.computeBoundingBox()
+  const box = geom.boundingBox
+  let localWidth = width
+  let localHeight = height
+  let localCenter: readonly [number, number, number] = [0, 0, 0]
+  if (box) {
+    box.getSize(_boxSize)
+    box.getCenter(_boxCenter)
+    if (_boxSize.x > 0) localWidth = _boxSize.x
+    if (_boxSize.y > 0) localHeight = _boxSize.y
+    localCenter = [_boxCenter.x, _boxCenter.y, _boxCenter.z]
   }
-  // SAFETY: three's own brand, tested before any orthographic-only field
-  // is read; r3f types the store's camera as the base class.
-  const ortho = camera as THREE.OrthographicCamera
-  if (ortho.isOrthographicCamera) {
-    const frustumHeight = Math.abs(ortho.top - ortho.bottom)
-    if (!Number.isFinite(frustumHeight) || frustumHeight <= 0 || !Number.isFinite(ortho.zoom) || ortho.zoom <= 0) return 0
-    return (canvasHeight * ortho.zoom) / frustumHeight
-  }
-  return 0
+  camera.updateWorldMatrix(true, false)
+  mesh.updateWorldMatrix(true, false)
+  _mvp.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse).multiply(mesh.matrixWorld)
+  return projectedJacobianDensity({
+    mvp: _mvp.elements,
+    viewportWidth: canvas.width,
+    viewportHeight: canvas.height,
+    widthCss: width,
+    heightCss: height,
+    localWidth,
+    localHeight,
+    localCenter,
+  }).sigmaMax
 }
 
 interface SurfaceLodInputs {
@@ -109,16 +124,8 @@ export function useSurfaceLod() {
       return
     }
     if (lod.frame++ % LOD_EVERY !== lodPhase.current) return
-    const geom = mesh.geometry
-    if (!geom) return
-    const pxPerWorld = cameraPixelsPerWorld(mesh, camera, canvas.height)
-    if (pxPerWorld <= 0) return
-    if (!geom.boundingSphere) geom.computeBoundingSphere()
-    const sphere = geom.boundingSphere
-    if (!sphere) return
-    mesh.getWorldScale(_surfScale)
-    const worldDiag = 2 * sphere.radius * Math.max(_surfScale.x, _surfScale.y, _surfScale.z)
-    const density = (pxPerWorld * worldDiag) / Math.hypot(width, height)
+    const density = computeProjectedDensity(mesh, camera, canvas, width, height)
+    if (density <= 0) return
     const ladder = surfaceTierLadder(resolution, width, height)
     const proposal = selectLodTier(density, lod.tier, ladder)
     if (proposal === lod.tier) {

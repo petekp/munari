@@ -20,6 +20,12 @@ export {
 } from './mapping/pixelGrid'
 export { roundDevicePx } from './mapping/devicePx'
 export {
+  projectedJacobianDensity,
+  projectedTexelDemand,
+  type ProjectedDensity,
+  type ProjectedDensityInput,
+} from './mapping/projectedDensity'
+export {
   AFFINE_IDENTITY,
   affineIsMatchable,
   composeMatchableChain,
