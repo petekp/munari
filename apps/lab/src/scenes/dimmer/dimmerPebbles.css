@@ -1,0 +1,118 @@
+/* Pebbles — dark plum stone and dark glass. The groove, the bead and every light
+ * are drawn by dimmerPebbles.material.ts. */
+
+.dimmer-pebbles {
+  background: #1b1328;
+  color: #fff;
+  font-family: ui-rounded, 'SF Pro Rounded', system-ui, sans-serif;
+}
+
+.dimmer-pebbles-title {
+  position: absolute;
+  left: calc(28 * var(--u));
+  top: calc(26 * var(--u));
+  font-size: calc(26 * var(--u));
+  line-height: 1;
+  font-weight: 700;
+  color: #f4eefc;
+}
+
+.dimmer-pebbles-pebble {
+  position: absolute;
+  border-radius: 50%;
+  font-family: inherit;
+  font-size: calc(25 * var(--u));
+  line-height: 1;
+  font-weight: 700;
+}
+
+.dimmer-pebbles-pebble-read { left: calc(26 * var(--u)); top: calc(78 * var(--u)); width: calc(172 * var(--u)); height: calc(120 * var(--u)); background: #3b3424; }
+.dimmer-pebbles-pebble-dine { left: calc(222 * var(--u)); top: calc(66 * var(--u)); width: calc(146 * var(--u)); height: calc(134 * var(--u)); background: #42260f; }
+.dimmer-pebbles-pebble-film { left: calc(48 * var(--u)); top: calc(218 * var(--u)); width: calc(134 * var(--u)); height: calc(112 * var(--u)); background: #14264a; }
+.dimmer-pebbles-pebble-rest { left: calc(204 * var(--u)); top: calc(222 * var(--u)); width: calc(158 * var(--u)); height: calc(100 * var(--u)); background: #451a2c; }
+
+.dimmer-pebbles-pebble[aria-pressed='true']::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  bottom: 20%;
+  width: calc(8 * var(--u));
+  height: calc(8 * var(--u));
+  border-radius: 50%;
+  background: #fff;
+  transform: translateX(-50%);
+}
+
+.dimmer-pebbles-pebble:is(:focus-visible, [data-focus-visible]) {
+  outline: calc(3 * var(--u)) solid #f4eefc;
+  outline-offset: calc(4 * var(--u));
+}
+
+.dimmer-pebbles-slider-place {
+  position: absolute;
+  left: calc(26 * var(--u));
+  top: calc(348 * var(--u));
+  width: calc(350 * var(--u));
+  height: calc(82 * var(--u));
+}
+
+.dimmer-pebbles-slider {
+  width: calc(350 * var(--u));
+  height: calc(82 * var(--u));
+}
+
+.dimmer-pebbles-colors {
+  position: absolute;
+  left: calc(26 * var(--u));
+  top: calc(452 * var(--u));
+  width: calc(350 * var(--u));
+  display: flex;
+  justify-content: space-between;
+}
+
+.dimmer-pebbles-color {
+  position: relative;
+  width: calc(80 * var(--u));
+  height: calc(80 * var(--u));
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--swatch) 24%, #120c1c);
+}
+
+.dimmer-pebbles-color span {
+  font-size: calc(14.5 * var(--u));
+  line-height: 1;
+  font-weight: 700;
+}
+
+.dimmer-pebbles-color[data-checked]::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  bottom: 18%;
+  width: calc(7 * var(--u));
+  height: calc(7 * var(--u));
+  border-radius: 50%;
+  background: #fff;
+  transform: translateX(-50%);
+}
+
+.dimmer-pebbles-color:has(input:is(:focus-visible, [data-focus-visible])) {
+  outline: calc(3 * var(--u)) solid #f4eefc;
+  outline-offset: calc(4 * var(--u));
+}
+
+@media (min-aspect-ratio: 1 / 1) {
+  .dimmer-pebbles-title { left: calc(90 * var(--u)); top: calc(40 * var(--u)); font-size: calc(32 * var(--u)); }
+  .dimmer-pebbles-pebble { font-size: calc(32 * var(--u)); }
+  .dimmer-pebbles-pebble-read { left: calc(80 * var(--u)); top: calc(110 * var(--u)); width: calc(210 * var(--u)); height: calc(150 * var(--u)); }
+  .dimmer-pebbles-pebble-dine { left: calc(320 * var(--u)); top: calc(84 * var(--u)); width: calc(176 * var(--u)); height: calc(170 * var(--u)); }
+  .dimmer-pebbles-pebble-film { left: calc(526 * var(--u)); top: calc(66 * var(--u)); width: calc(166 * var(--u)); height: calc(142 * var(--u)); }
+  .dimmer-pebbles-pebble-rest { left: calc(716 * var(--u)); top: calc(52 * var(--u)); width: calc(186 * var(--u)); height: calc(120 * var(--u)); }
+  .dimmer-pebbles-slider-place { left: calc(70 * var(--u)); top: calc(236 * var(--u)); width: calc(820 * var(--u)); height: calc(142 * var(--u)); }
+  .dimmer-pebbles-slider { width: calc(820 * var(--u)); height: calc(142 * var(--u)); }
+  .dimmer-pebbles-colors { left: calc(300 * var(--u)); top: calc(410 * var(--u)); width: calc(560 * var(--u)); }
+  .dimmer-pebbles-color { width: calc(108 * var(--u)); height: calc(108 * var(--u)); }
+  .dimmer-pebbles-color span { font-size: calc(18 * var(--u)); }
+}
