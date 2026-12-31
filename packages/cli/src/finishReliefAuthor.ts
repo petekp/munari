@@ -157,8 +157,11 @@ export const finishLayeredRelief = tgpu.fn([d.vec2f, d.f32, d.f32, d.f32], d.vec
     const cell = std.floor(q)
     let nearest = d.f32(8.0)
     let slope = d.vec2f(0.0)
-    for (let iy = -1; iy <= 1; iy++) {
-      for (let ix = -1; ix <= 1; ix++) {
+    // Unrolled, like every loop a card's fragment shader runs: from its first
+    // loop on, a four-sample draw costs Safari about four times as much
+    // (platform.md #66).
+    for (const iy of tgpu.unroll(std.range(-1, 2))) {
+      for (const ix of tgpu.unroll(std.range(-1, 2))) {
         const nb = cell.add(d.vec2f(d.f32(ix), d.f32(iy)))
         const pt = nb.add(d.vec2f(finishLatticeHash(nb), finishLatticeHash(nb.add(19.19))))
         const dist = std.length(pt.sub(q))
@@ -172,7 +175,7 @@ export const finishLayeredRelief = tgpu.fn([d.vec2f, d.f32, d.f32, d.f32], d.vec
   if (kind > 5.5 && kind < 6.5) {
     let fVal = d.f32(0.0)
     let fSlope = d.vec2f(0.0)
-    for (let idx = 0; idx < 3; idx++) {
+    for (const idx of tgpu.unroll(std.range(3))) {
       const fi = d.f32(idx)
       const ang = d.f32(0.35) + fi * 1.125
       const ca = std.cos(ang)
@@ -202,8 +205,8 @@ export const finishCrackleLines = tgpu.fn([d.vec2f, d.f32], d.f32)((p, scale) =>
   const cell = std.floor(q)
   let nearest = d.f32(8.0)
   let second = d.f32(8.0)
-  for (let iy = -1; iy <= 1; iy++) {
-    for (let ix = -1; ix <= 1; ix++) {
+  for (const iy of tgpu.unroll(std.range(-1, 2))) {
+    for (const ix of tgpu.unroll(std.range(-1, 2))) {
       const nb = cell.add(d.vec2f(d.f32(ix), d.f32(iy)))
       const pt = nb.add(d.vec2f(finishLatticeHash(nb), finishLatticeHash(nb.add(19.19))))
       const dist = std.length(pt.sub(q))

@@ -70,6 +70,7 @@ Code and docs cite items as `platform.md #N`. Numbers never change. A new item t
 - [59](platform/webkit.md#item-59). WebKit draws positioned HTML in a `foreignObject` without the scale or the offset of the SVG's `viewBox`
 - [61](platform/webkit.md#item-61). WebKit misplaces the shadows inside an SVG image that it draws into a 2D canvas
 - [62](platform/webkit.md#item-62). WebKit shows a see-through box's shadow through the box in a 2D canvas
+- [66](platform/webkit.md#item-66). In Safari, a fragment shader with a loop costs about four times as much with four samples per pixel
 
 ## [Chrome faults](platform/chrome-faults.md)
 

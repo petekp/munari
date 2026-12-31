@@ -168,7 +168,8 @@ const fragment = tgpu.fragmentFn({
     let sumCol = d.vec3f(0.0)
     let sumW = d.vec3f(0.0)
     let sumA = d.f32(0.0)
-    for (let i = 0; i < FROST_TAPS; i++) {
+    // Unrolled for Safari (platform.md #66).
+    for (const i of tgpu.unroll(std.range(FROST_TAPS))) {
       const fi = d.f32(i)
       const f = (fi + 0.5) / FROST_TAPS
       const radF = std.sqrt(f)
