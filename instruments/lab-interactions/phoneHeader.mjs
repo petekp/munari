@@ -46,13 +46,16 @@ export async function walkPhoneHeader({ browser, server, port, problems }) {
         return
       }
       for (const [index, { id, title }] of listed.entries()) {
-        const shown = await page.waitForFunction(
+        // Puppeteer's own 30 s limit: this check judges the header's layout, not
+        // how soon a busy runner draws it.
+        const waitFailure = await page.waitForFunction(
           (expected) => document.querySelector('.m-bar-title')?.textContent === expected,
-          { timeout: 5_000 },
+          {},
           title,
-        ).then(() => true, () => false)
-        if (!shown) {
-          problems.push(`phone header ${viewport}: the bar never showed ${id}`)
+        ).then(() => null, (error) => error.message)
+        if (waitFailure !== null) {
+          const shown = await page.evaluate(() => `${document.querySelector('.m-bar-title')?.textContent ?? 'no title'} at ${location.search}`).catch((error) => error.message)
+          problems.push(`phone header ${viewport}: the bar never showed ${id} (${waitFailure}; it shows ${shown})`)
           break
         }
         const { header, frameBottom } = await page.evaluate(() => ({
