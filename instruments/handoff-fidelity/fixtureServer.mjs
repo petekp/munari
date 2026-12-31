@@ -9,6 +9,7 @@
 
 import assert from 'node:assert/strict'
 import path from 'node:path'
+// oxlint-disable-next-line eslint/no-restricted-imports -- watchSourceChanges needs the file watcher
 import { createServer } from 'vite'
 import { assertSourcesUnchanged, watchSourceChanges } from '../sourceChanges.ts'
 import { sourcePatchPlugin } from '../sourcePatches.mjs'

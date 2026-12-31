@@ -71,6 +71,15 @@
       }
     },
     {
+      "files": ["instruments/**"],
+      "rules": {
+        "eslint/no-restricted-imports": ["error", {
+          "paths": [{ "name": "vite", "importNames": ["createServer"], "message": "Vite reloads the page when a file is saved during a run. Import createServer from instruments/checkServer.mjs, which turns file watching off." }],
+          "patterns": [{ "group": ["**/tests/**", "**/__tests__/**/*", "**/*.test.*", "**/*.spec.*"], "message": "Do not import test files in source files" }]
+        }]
+      }
+    },
+    {
       "files": ["packages/**"],
       "rules": {
         "r3f/no-global-invalidate": "error"

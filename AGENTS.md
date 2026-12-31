@@ -216,6 +216,7 @@ it out, then a type or lint rule, then a test, then a line here.
 | A probe's source patch matches text and names that exist | `instruments/sourcePatches.test.ts` |
 | A check proves it can fail, and CI runs its faults or a reason says why not | `instruments/ci/wiring.test.ts` |
 | A probe waits for an event, not a fixed time | `fixed-wait/no-new-fixed-wait` |
+| A browser check starts Vite with file watching off | `eslint/no-restricted-imports` |
 | A type assertion says why it holds | `anti-slop/require-safety-comment-for-type-assertion` |
 | A component does not write a ref while it renders | `react-render/no-ref-write` |
 | A lab scene measures its own space, not the window | `lab-scenes/no-window-size` |

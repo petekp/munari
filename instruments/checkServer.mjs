@@ -9,6 +9,7 @@
 // two versions of the source. gate:handoff-fidelity watches for that itself
 // and uses Vite's own createServer (sourceChanges.ts). So do the pages opened
 // by hand, which should follow an edit.
+// oxlint-disable-next-line eslint/no-restricted-imports -- this module turns the watcher off
 import { createServer as createViteServer } from 'vite'
 
 /** Vite's createServer with the same options, and file watching off. */
