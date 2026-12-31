@@ -13,7 +13,8 @@
     { "name": "react-render", "specifier": "./tools/oxlint/react-render/index.ts" },
     { "name": "fixed-wait", "specifier": "./tools/oxlint/fixed-wait/index.ts" },
     { "name": "press-owner", "specifier": "./tools/oxlint/press-owner/index.ts" },
-    { "name": "lazy-import", "specifier": "./tools/oxlint/lazy-import/index.ts" }
+    { "name": "lazy-import", "specifier": "./tools/oxlint/lazy-import/index.ts" },
+    { "name": "shader-loops", "specifier": "./tools/oxlint/shader-loops/index.ts" }
   ],
   "categories": {
     "correctness": "warn"
@@ -94,7 +95,8 @@
     {
       "files": ["packages/**", "apps/lab/**", "registry/**"],
       "rules": {
-        "r3f/require-frame-step": "error"
+        "r3f/require-frame-step": "error",
+        "shader-loops/no-fragment-loop": "error"
       }
     },
     {
@@ -116,6 +118,7 @@
         "eslint/no-restricted-imports": "off",
         "lazy-import/no-bare-import": "off",
         "press-owner/no-hand-followed-press": "off",
+        "shader-loops/no-fragment-loop": "off",
         "vitest/valid-expect": ["error", { "maxArgs": 2 }],
         "vitest/no-import-node-test": "error"
       }
@@ -148,6 +151,7 @@
     "tools/oxlint/press-owner/**",
     "tools/oxlint/r3f/**",
     "tools/oxlint/react-render/**",
+    "tools/oxlint/shader-loops/**",
     "tools/oxlint/shared/**",
     "tools/oxlint/surface-texture/**",
     "tools/oxlint/tsl/**"

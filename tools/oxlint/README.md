@@ -91,6 +91,20 @@ A new release handler that follows no drag, such as one that reads the selected 
 
 Setting a ref once is allowed as `if (ref.current == null) ref.current = …` or `ref.current ??= …`. `!ref.current` is rejected, because `0`, `''` and `false` would be written again on every render. It does not follow a ref through an alias or a helper, and it misses a method such as `ref.current.push(v)`.
 
+## shader-loops
+
+`no-fragment-loop` runs on `packages/`, `apps/lab/` and `registry/`, except in tests. It rejects a loop in a fragment shader. In Safari, one loop makes the whole shader cost several times more when a card is turned or bent, even when the loop is skipped ([platform.md #66](../../docs/platform.md)).
+
+The rule reads the shader text the browser runs: the WGSL in a compiled `*.gen.ts` file, and WGSL written by hand in a string. For three.js, which writes its text at run time, it rejects a call of `Loop` from `three/tsl`. Write the steps out instead:
+
+- in a `*.material.ts` file, `for (const i of tgpu.unroll(std.range(COUNT)))`, then run `munari compile`
+- in a TSL `Fn`, a JavaScript `for`
+- in WGSL written by hand, the steps themselves
+
+In WGSL, a function that only a vertex or compute shader reaches may loop. The rule cannot tell which shader runs a TSL `Loop`, so one in a vertex shader needs an entry in `baseline.json`. It does not see WGSL that is put together from pieces smaller than a function.
+
+`baseline.json` holds how many loops each file keeps, with the reason. More fails, and so does fewer: lower the number, or delete the entry at 0. A new entry needs a reason that says why its steps cannot be written out, or how many samples per pixel it draws. A renamed file takes its entry with it, and `shaderLoopsPlugin.test.ts` fails on an entry whose file is gone.
+
 ## surface-texture
 
 `no-store-read` rejects a read of a Surface's capture that skips the texture's `repeat` and `offset`: `texture(capture, uv)`, `textureLoad`, `textureSize`, and `.load()` or `.size()` of the map node. Those reads show the space around the box and shrink the content (decisions.md #99). Use `surface.map.sample(uv)`, and take the size from the Surface's `size` node. It follows a parameter typed `SurfaceNodes`, but not a capture passed in another way, through an object or from another module.

@@ -1,0 +1,78 @@
+{
+  "apps/lab/src/scenes/glass/glassSdfNodes.ts": {
+    "count": 4,
+    "reason": "it draws into targets with one sample per pixel, where a loop costs what its steps cost"
+  },
+  "apps/lab/src/scenes/light/lightLampGlassNodes.ts": {
+    "count": 4,
+    "reason": "three of them march a ray and stop early, up to 80 steps, and the fourth has 48 steps; its canvas draws four samples per pixel, and it has not been timed in Safari"
+  },
+  "apps/lab/src/scenes/light/lightShadowMaterial.ts": {
+    "count": 2,
+    "reason": "its canvas draws one sample per pixel, where a loop costs what its steps cost"
+  },
+  "apps/lab/src/scenes/logo/logoNodes.ts": {
+    "count": 2,
+    "reason": "one is in the vertex shader; the other costs Safari GPU time, and the change that writes it out waits for a comparison of its picture"
+  },
+  "apps/lab/src/scenes/marble-hand/marbleHandBackgroundNodes.ts": {
+    "count": 2,
+    "reason": "its canvas draws one sample per pixel, where a loop costs what its steps cost"
+  },
+  "apps/lab/src/scenes/marble-hand/marbleHandStrokeNodes.ts": {
+    "count": 1,
+    "reason": "it reads the hand mask in 32 directions; its target has four samples per pixel, and it has not been timed in Safari"
+  },
+  "apps/lab/src/scenes/optics/opticsNodes.ts": {
+    "count": 1,
+    "reason": "it checks every measured box of the page in the loupe; its canvas draws four samples per pixel, and it has not been timed in Safari"
+  },
+  "apps/lab/src/scenes/plume/plumeNodes.ts": {
+    "count": 1,
+    "reason": "it is in the vertex shader"
+  },
+  "apps/lab/src/scenes/refraction/refractionFieldNodes.ts": {
+    "count": 2,
+    "reason": "it draws into targets with one sample per pixel, where a loop costs what its steps cost"
+  },
+  "apps/lab/src/scenes/selection/selectionBead.material.gen.ts": {
+    "count": 2,
+    "reason": "its cards stay upright, so it draws one sample per pixel, where a loop costs what its steps cost"
+  },
+  "apps/lab/src/scenes/veil/veilBand.material.gen.ts": {
+    "count": 1,
+    "reason": "its cards stay upright, so it draws one sample per pixel, where a loop costs what its steps cost"
+  },
+  "packages/cli/src/edgeLight/edgeLightGlow.material.gen.ts": {
+    "count": 1,
+    "reason": "it runs once per page card, a number known only when it draws, so it cannot be written out; it has not been timed in Safari"
+  },
+  "packages/react/src/gpu/edgeLight/edgeLightGlow.gen.ts": {
+    "count": 1,
+    "reason": "it runs once per page card, a number known only when it draws, so it cannot be written out; it has not been timed in Safari"
+  },
+  "packages/react/src/gpu/surfaceShadowConstants.ts": {
+    "count": 2,
+    "reason": "the box shadow, up to 5 layers of 8 steps; it draws four samples per pixel beside a turned or bent card, and it has not been timed in Safari without its loops"
+  },
+  "packages/react/src/gpu/surfaceSilhouetteShaders.ts": {
+    "count": 1,
+    "reason": "the shadow blur, which draws into a texture with one sample per pixel, where a loop costs what its steps cost"
+  },
+  "packages/react/src/primitives/surface/edgeLightPageCuts.ts": {
+    "count": 1,
+    "reason": "it runs once per page card, a number known only when it draws, so it cannot be written out; it has not been timed in Safari"
+  },
+  "registry/glass/glassSdfNodes.ts": {
+    "count": 4,
+    "reason": "it draws into targets with one sample per pixel, where a loop costs what its steps cost"
+  },
+  "registry/materials/selectionBead.material.gen.ts": {
+    "count": 2,
+    "reason": "its cards stay upright, so it draws one sample per pixel, where a loop costs what its steps cost"
+  },
+  "registry/materials/veilBand.material.gen.ts": {
+    "count": 1,
+    "reason": "its cards stay upright, so it draws one sample per pixel, where a loop costs what its steps cost"
+  }
+}
