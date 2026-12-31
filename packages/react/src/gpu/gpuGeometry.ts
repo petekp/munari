@@ -461,6 +461,8 @@ export interface GpuRenderer {
    * can be one submitted before this call. The returned function cancels it.
    */
   onFrameComplete(fn: () => void): () => void
+  /** Runs `fn` right before each frame submits its command buffer, so lazily loaded pools can flush staged writes once per frame. The returned function cancels it. */
+  onBeforeSubmit(fn: () => void): () => void
   /** Runs `fn` when the renderer is disposed. The returned function cancels it, for an owner that goes first. */
   onDispose(fn: () => void): () => void
   /**

@@ -4,7 +4,7 @@ import type { GpuDrawItem, SurfaceVertexStage } from './gpuDrawTypes'
 import { createSurfacePad } from './surfacePadDraw'
 import type { ShadowApartTerms } from './surfaceShadowTerms'
 import { mat4Identity } from './math'
-import { createPlaneGeometry, deformGpuGeometry, resolveShadowLight, type GpuMaterial } from './webgpu'
+import { createPlaneGeometry, deformGpuGeometry, resolveShadowLight, type GpuFrameContext, type GpuMaterial } from './webgpu'
 import { computeShadowProjection, createGpuSurfaceShadow } from './surfaceShadow'
 import { orderDraws } from './webgpuDraws'
 
@@ -216,10 +216,14 @@ it.each(['flat', 'deformed'] as const)('queues no buffer writes for a %s shadow 
     await vi.waitFor(() => {
       if (!draw(72)?.some((part) => Boolean(part.prePass) === deformed)) throw new Error(`The ${shape} shadow is not ready to draw`)
     })
+    const flush = () => renderer.render([], asGpu<GpuFrameContext>({}), () => {})
+    flush()
     const writeBuffer = vi.spyOn(renderer.device.queue, 'writeBuffer')
     draw(72)
+    flush()
     expect(writeBuffer).not.toHaveBeenCalled()
     draw(80)
+    flush()
     expect(writeBuffer).toHaveBeenCalled()
   } finally {
     shadow.dispose()

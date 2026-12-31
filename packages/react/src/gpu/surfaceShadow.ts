@@ -24,10 +24,9 @@ import {
   shaderShadowMask,
 } from './surfaceShadowConstants'
 import type { SilhouetteShadowHandle } from './surfaceSilhouetteShadow'
-import { mat4FromPositionEulerScale, mat4Identity, type Mat4 } from './math'
+import { mat4FromPositionEulerScale, mat4Identity, mat4Multiply, type Mat4 } from './math'
 import type { ShadowLight } from './webgpu'
 import {
-  createPlaneGeometry,
   type GpuDrawItem,
   type GpuGeometry,
   type GpuMaterial,
@@ -37,7 +36,8 @@ import type { SurfacePose } from './surfaceDom'
 import { frameBindGroups, PREMULTIPLIED_BLEND } from './surfaceDrawState'
 import { createSurfacePipeline, DEPTH_TEST_ONLY } from './surfacePipelineDepth'
 import { PLANE_VERTEX_BUFFERS } from './surfacePlane'
-import { GPU_BUFFER_USAGE_COPY_DST, GPU_BUFFER_USAGE_UNIFORM, GPU_COLOR_WRITE_ALL } from './gpuConstants'
+import { getShadowPool, SHADOW_UNIFORM_FLOATS } from './surfaceShadowPool'
+import { GPU_COLOR_WRITE_ALL } from './gpuConstants'
 
 export interface SurfaceShadowOptions {
   readonly opacity?: number
@@ -279,23 +279,26 @@ export function createGpuSurfaceShadow(
   let silhouetteHandle: SilhouetteShadowHandle | null = null
   let prewarmMat: GpuMaterial | null = null
   let prewarmGeo: GpuGeometry | null = null
-  const geo: GpuGeometry = createPlaneGeometry(renderer.device, 2, 2, 1, 1)
-  const uniformBuf = renderer.device.createBuffer({
-    size: SHADOW_UNIFORM_BYTES,
-    usage: GPU_BUFFER_USAGE_UNIFORM | GPU_BUFFER_USAGE_COPY_DST,
-  })
-  const uniformScratch = new Float32Array(SHADOW_UNIFORM_BYTES / 4)
-  const prevUniforms = new Float32Array(SHADOW_UNIFORM_BYTES / 4)
-  const nextGeoVerts = new Float32Array(8)
-  const prevGeoVerts = new Float32Array(8)
+  const pool = getShadowPool(renderer)
+  const slot = pool.allocate()
+  const uniformScratch = new Float32Array(SHADOW_UNIFORM_FLOATS)
+  const prevUniforms = new Float32Array(SHADOW_UNIFORM_FLOATS)
   let hasUploadedUni = false
-  let hasUploadedGeo = false
-  const customBg = renderer.device.createBindGroup({
-    layout: renderer.customBindGroupLayout,
-    entries: [{ binding: 0, resource: { buffer: uniformBuf } }],
-  })
-  const customBgs: readonly GPUBindGroup[] = [customBg]
+  let boundBuffer: GPUBuffer | null = null
+  let customBgs: readonly GPUBindGroup[] = []
+  const ensureCustomBindGroups = (): readonly GPUBindGroup[] => {
+    const current = pool.buffer
+    if (boundBuffer !== current) {
+      boundBuffer = current
+      customBgs = [renderer.device.createBindGroup({
+        layout: renderer.customBindGroupLayout,
+        entries: [{ binding: 0, resource: { buffer: current, offset: slot * pool.stride, size: SHADOW_UNIFORM_BYTES } }],
+      })]
+    }
+    return customBgs
+  }
   const shadowWorld = mat4Identity()
+  const shadowMvp = mat4Identity()
 
   let colorPipe: GPURenderPipeline | null = null
   const ready = renderer
@@ -349,14 +352,14 @@ export function createGpuSurfaceShadow(
     writeCustomUniforms() {},
     updateFrameUniforms() {},
     ensureBindGroup: frameBindGroups(renderer),
-    extraBindGroups: () => customBgs,
+    extraBindGroups: ensureCustomBindGroups,
     pipelineFor: (colorWrite) => (colorWrite ? colorPipe : null),
     dispose() {
+      if (disposed) return
       disposed = true
       silhouetteHandle?.dispose()
       silhouetteHandle = null
-      geo.dispose()
-      uniformBuf.destroy()
+      pool.free(slot)
     },
   }
 
@@ -370,26 +373,28 @@ export function createGpuSurfaceShadow(
     return silhouetteHandle
   }
 
-  const uploadShadowQuad = (proj: ShadowProjection, radii: readonly [number, number, number, number], layerCount: number) => {
-    for (let i = 0; i < 8; i++) nextGeoVerts[i] = proj.verts[i]!
-    if (!hasUploadedGeo || floatsDiffer(nextGeoVerts, prevGeoVerts, 8)) {
-      hasUploadedGeo = true
-      prevGeoVerts.set(nextGeoVerts)
-      for (let i = 0; i < 4; i++) {
-        geo.positions[i * 3] = nextGeoVerts[i * 2]!
-        geo.positions[i * 3 + 1] = nextGeoVerts[i * 2 + 1]!
-        geo.positions[i * 3 + 2] = SHADOW_Z
-      }
-      geo.updatePositions()
-    }
+  const uploadShadowQuad = (proj: ShadowProjection, viewProj: Mat4, radii: readonly [number, number, number, number], layerCount: number) => {
+    const v = proj.verts
+    const ux = (v[2] - v[0]) * 0.5
+    const uy = (v[3] - v[1]) * 0.5
+    const vx = (v[0] - v[4]) * 0.5
+    const vy = (v[1] - v[5]) * 0.5
+    const cx = (v[0] + v[6]) * 0.5
+    const cy = (v[1] + v[7]) * 0.5
+    shadowWorld[0] = ux; shadowWorld[1] = uy; shadowWorld[2] = 0; shadowWorld[3] = 0
+    shadowWorld[4] = vx; shadowWorld[5] = vy; shadowWorld[6] = 0; shadowWorld[7] = 0
+    shadowWorld[8] = 0; shadowWorld[9] = 0; shadowWorld[10] = 1; shadowWorld[11] = 0
+    shadowWorld[12] = cx; shadowWorld[13] = cy; shadowWorld[14] = SHADOW_Z; shadowWorld[15] = 1
+    mat4Multiply(viewProj, shadowWorld, shadowMvp)
+    shadowWorld[14] = 0
     uniformScratch.set(radii, 0)
     uniformScratch[4] = proj.quadHalf[0]; uniformScratch[5] = proj.quadHalf[1]
     uniformScratch[6] = proj.cardHalf[0]; uniformScratch[7] = proj.cardHalf[1]
     uniformScratch[8] = layerCount
-    if (!hasUploadedUni || floatsDiffer(uniformScratch, prevUniforms, SHADOW_UNIFORM_BYTES / 4, 5e-4)) {
+    if (!hasUploadedUni || floatsDiffer(uniformScratch, prevUniforms, SHADOW_UNIFORM_FLOATS, 5e-4)) {
       hasUploadedUni = true
       prevUniforms.set(uniformScratch)
-      renderer.device.queue.writeBuffer(uniformBuf, 0, uniformScratch)
+      pool.stage(slot, uniformScratch)
     }
   }
 
@@ -445,10 +450,10 @@ export function createGpuSurfaceShadow(
       const items: GpuDrawItem[] = []
       const proj = layerCount > 0 ? computeShadowProjection(params.size, params.pose, light, maxReach) : null
       if (proj?.visible) {
-        uploadShadowQuad(proj, params.radii, layerCount)
+        uploadShadowQuad(proj, params.viewProj, params.radii, layerCount)
         items.push({
-          geometry: geo, material: shadowMat, view: params.view, sampler: params.sampler,
-          modelWorld: shadowWorld, mvp: params.viewProj, size: params.size, radii: params.radii,
+          geometry: pool.unitGeo, material: shadowMat, view: params.view, sampler: params.sampler,
+          modelWorld: shadowWorld, mvp: shadowMvp, size: params.size, radii: params.radii,
           colorWrite: params.colorWrite, renderOrder: params.renderOrder, layer: -1,
         })
       }

@@ -228,4 +228,29 @@ describe('createGpuRenderer recovery invariants', () => {
     await Promise.resolve()
     expect(reportError).toHaveBeenCalledWith(lateBoom)
   })
+
+  it('runs onBeforeSubmit hooks before queue.submit and isolates throws', async () => {
+    const { canvas, device } = makeHarness()
+    const renderer = await createGpuRenderer(canvas)
+    const boom = new Error('beforeSubmit boom')
+    const reportError = vi.fn()
+    vi.stubGlobal('reportError', reportError)
+    const ran: string[] = []
+    vi.spyOn(device.queue, 'submit').mockImplementation(() => {
+      ran.push('submit')
+    })
+    renderer.onBeforeSubmit(() => {
+      ran.push('throw')
+      throw boom
+    })
+    renderer.onBeforeSubmit(() => ran.push('second'))
+    const tex = asGpu<GPUTexture>({ createView: () => asGpu<GPUTextureView>({}) })
+    renderer.generateMipmaps(tex, 3)
+    expect(ran).toEqual(['submit'])
+    ran.length = 0
+    renderer.render([], makeFrameCtx(), () => ran.push('submitted'))
+    await Promise.resolve()
+    expect(ran).toEqual(['throw', 'second', 'submit', 'submitted'])
+    expect(reportError).toHaveBeenCalledWith(boom)
+  })
 })

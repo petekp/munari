@@ -255,6 +255,7 @@ export async function createGpuRenderer(
   }
 
   const pipelineCache = new Map<string, Promise<CachedPipelines>>()
+  const beforeSubmitHooks: (() => void)[] = []
   const disposeHooks: (() => void)[] = []
 
   // A texture read through a handle learns which draw sampled it here: the
@@ -327,6 +328,14 @@ export async function createGpuRenderer(
     onFrameComplete(fn) {
       frameCompleteListeners.add(fn)
       return () => frameCompleteListeners.delete(fn)
+    },
+    onBeforeSubmit(fn) {
+      if (intentionallyDisposed) return () => {}
+      beforeSubmitHooks.push(fn)
+      return () => {
+        const at = beforeSubmitHooks.indexOf(fn)
+        if (at >= 0) beforeSubmitHooks.splice(at, 1)
+      }
     },
     onDispose(fn) {
       if (intentionallyDisposed) {
@@ -444,6 +453,7 @@ export async function createGpuRenderer(
           pass2.end()
         }
 
+        for (const fn of [...beforeSubmitHooks]) runCallback(fn)
         device.queue.submit([encoder.finish()])
         onSubmitted()
         framesInFlight += 1
@@ -474,6 +484,7 @@ export async function createGpuRenderer(
       intentionallyDisposed = true
       frameCompleteListeners.clear()
       pipelineCache.clear()
+      beforeSubmitHooks.length = 0
       while (disposeHooks.length > 0) runCallback(disposeHooks.pop())
       frameRing.dispose()
       depthTex?.destroy()
