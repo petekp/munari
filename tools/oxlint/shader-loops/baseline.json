@@ -11,9 +11,9 @@
     "count": 2,
     "reason": "its canvas draws one sample per pixel, where a loop costs what its steps cost"
   },
-  "apps/lab/src/scenes/logo/logoNodes.ts": {
-    "count": 2,
-    "reason": "one is in the vertex shader; the other costs Safari GPU time, and the change that writes it out waits for a comparison of its picture"
+  "apps/lab/src/scenes/logo/logoMotionNodes.ts": {
+    "count": 1,
+    "reason": "it is in the vertex shader"
   },
   "apps/lab/src/scenes/marble-hand/marbleHandBackgroundNodes.ts": {
     "count": 2,
