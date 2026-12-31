@@ -23,7 +23,7 @@
 
 import { appendFile, mkdir, writeFile } from 'node:fs/promises'
 import path from 'node:path'
-import { createServer } from 'vite'
+import { createServer } from '../checkServer.mjs'
 import { repoRoot, sleep } from '../idle-render/probeConfig.mjs'
 import { launch, mainThread, pageInit, readAll, totalFrames } from '../idle-render/pageProbe.mjs'
 

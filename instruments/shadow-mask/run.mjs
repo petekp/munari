@@ -18,7 +18,7 @@
 // a square, no transform; the blur that turns the mask into a shadow is not
 // read.
 import path from 'node:path'
-import { createServer } from 'vite'
+import { createServer } from '../checkServer.mjs'
 import { WEBGPU_CHROME_ARGS } from '../webgpuChrome.mjs'
 import { launchChrome, requireChrome } from '../findChrome.mjs'
 const root = path.resolve(import.meta.dirname, '..', '..')

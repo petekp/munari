@@ -42,7 +42,7 @@
 // own, because the pointer relay lets a hit through to the DOM underneath —
 // which is exactly the state the scene was in when the report came in.
 import path from 'node:path'
-import { createServer } from 'vite'
+import { createServer } from '../checkServer.mjs'
 import { CAPTURE_CHROME_ARGS } from '../webgpuChrome.mjs'
 import { findChrome, launchChrome } from '../findChrome.mjs'
 import { hasDrawElementImage, skipRun } from '../capability.mjs'

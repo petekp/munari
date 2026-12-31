@@ -18,7 +18,7 @@
 //   LIFT_RECUTS_ONLY      regex over row names, such as root/offset-half
 
 import path from 'node:path'
-import { createServer } from 'vite'
+import { createServer } from '../checkServer.mjs'
 import { launchChrome, requireChrome } from '../findChrome.mjs'
 import { WEBGPU_CHROME_ARGS } from '../webgpuChrome.mjs'
 import { handoffFixturePlugin } from '../handoff-fidelity/fixturePlugin.mjs'

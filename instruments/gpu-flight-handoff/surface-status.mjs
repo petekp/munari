@@ -1,7 +1,7 @@
 // Local public /gpu check for per-Surface diagnostics and renderer-independent observation.
 import assert from 'node:assert/strict'
 import path from 'node:path'
-import { createServer } from 'vite'
+import { createServer } from '../checkServer.mjs'
 import { launchChrome, requireChrome } from '../findChrome.mjs'
 import { WEBGPU_CHROME_ARGS } from '../webgpuChrome.mjs'
 

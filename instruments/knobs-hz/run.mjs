@@ -23,7 +23,7 @@
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
-import { createServer } from 'vite'
+import { createServer } from '../checkServer.mjs'
 import { waitForSurfaceInput } from '../surfaceInput.mjs'
 import { WEBGPU_CHROME_ARGS } from '../webgpuChrome.mjs'
 import { findChrome, launchChrome } from '../findChrome.mjs'

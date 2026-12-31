@@ -34,7 +34,7 @@
 import { fileURLToPath } from 'node:url'
 import path from 'node:path'
 
-import { createServer } from 'vite'
+import { createServer } from '../checkServer.mjs'
 import { IncompleteScreencastError } from '../screencastCoverage.ts'
 import { scoreScreencast } from '../screencastRecording.ts'
 import { CAPTURE_CHROME_ARGS } from '../webgpuChrome.mjs'

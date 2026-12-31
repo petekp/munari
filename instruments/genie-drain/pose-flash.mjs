@@ -7,16 +7,16 @@
 // Observation lasts 80ms, or until the second scene draw is recorded if that
 // is later. Hosted runners drew the scene every 88-106ms (2026-09-29), so 80ms
 // alone held one draw in 4 of 16 cases and the late-blank control judged nothing.
-// Recording runs until the page has made its first scene draw and the next
-// one, plus time for the screencast to deliver them. On hosted WebGPU runners
+// Recording runs until the page has made its first two scene draws,
+// plus time for the screencast to deliver them. On hosted WebGPU runners
 // the first scene image arrived 274-565ms after its draw (4 runs, 2026-10-09),
 // so a fixed 450ms after the press recorded only that image.
-// This gate does not measure natural motion, freeze timing or performance.
+// It does not measure natural motion, freeze timing or performance.
 import assert from 'node:assert/strict'
 import {mkdir,writeFile} from 'node:fs/promises'
 import {tmpdir} from 'node:os'
 import path from 'node:path'
-import {createServer} from 'vite'
+import {createServer} from '../checkServer.mjs'
 import {IncompleteScreencastError,requireConsecutivePageFrames,requirePageFrameCoverage} from '../screencastCoverage.ts'
 import {createScreencastRecorder,scoreScreencast} from '../screencastRecording.ts'
 import { CAPTURE_CHROME_ARGS } from '../webgpuChrome.mjs'

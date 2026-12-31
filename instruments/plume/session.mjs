@@ -3,7 +3,7 @@
 // flow.mjs is the shorter entry CI runs on both renderer backends.
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { createServer } from 'vite'
+import { createServer } from '../checkServer.mjs'
 import { plumeTuning } from '../../apps/lab/src/scenes/plume/plumeTuning.ts'
 import { findChrome, launchChrome } from '../findChrome.mjs'
 import { WEBGPU_CHROME_ARGS } from '../webgpuChrome.mjs'

@@ -3,7 +3,8 @@
 // and the dev server that applies it. The package source is not edited.
 
 import path from 'node:path'
-import { build, createServer, preview } from 'vite'
+import { build, preview } from 'vite'
+import { createServer } from '../checkServer.mjs'
 import { sourcePatchPlugin } from '../sourcePatches.mjs'
 import { repoRoot, labRoot, OUT } from './probeConfig.mjs'
 import { sourcePatches } from './sourcePatches.mjs'

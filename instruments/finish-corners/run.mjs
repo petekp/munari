@@ -25,7 +25,7 @@
 //
 //   FINISH_CORNERS_ONLY   regex over case names, such as lit
 import path from 'node:path'
-import { createServer } from 'vite'
+import { createServer } from '../checkServer.mjs'
 import { launchChrome, requireChrome } from '../findChrome.mjs'
 import { WEBGPU_CHROME_ARGS } from '../webgpuChrome.mjs'
 import { servePages } from '../fixturePage.mjs'

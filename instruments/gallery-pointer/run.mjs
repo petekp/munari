@@ -46,7 +46,7 @@
 // field — a point whose four neighbours do not all route the same way is on
 // it — so nothing about the exclusion is borrowed from the thing under test.
 import path from 'node:path'
-import { createServer } from 'vite'
+import { createServer } from '../checkServer.mjs'
 import { CAPTURE_CHROME_ARGS } from '../webgpuChrome.mjs'
 import { findChrome, launchChrome } from '../findChrome.mjs'
 import { hasDrawElementImage, skipRun } from '../capability.mjs'

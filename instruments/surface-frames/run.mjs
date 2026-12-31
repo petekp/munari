@@ -7,7 +7,7 @@
 // draws also asks for them.
 import assert from 'node:assert/strict'
 import path from 'node:path'
-import { createServer } from 'vite'
+import { createServer } from '../checkServer.mjs'
 import { WEBGPU_CHROME_ARGS } from '../webgpuChrome.mjs'
 import { HTML_IN_CANVAS_ENGINE, SNAPDOM_ENGINE } from '../captureEngineNames.ts'
 import { launchChrome, requireChrome } from '../findChrome.mjs'

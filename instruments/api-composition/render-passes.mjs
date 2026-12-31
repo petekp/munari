@@ -5,7 +5,7 @@ import assert from 'node:assert/strict'
 import {mkdir,writeFile} from 'node:fs/promises'
 import path from 'node:path'
 import {tmpdir} from 'node:os'
-import {createServer} from 'vite'
+import {createServer} from '../checkServer.mjs'
 import { WEBGPU_CHROME_ARGS } from '../webgpuChrome.mjs'
 import { launchChrome, requireChrome } from '../findChrome.mjs'
 const output=process.env.API_PROOF_OUTPUT??path.join(tmpdir(),'munari-api/render-passes')

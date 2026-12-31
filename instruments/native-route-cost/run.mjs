@@ -18,7 +18,7 @@
 // CPU. GPU and compositor time are not in it.
 import assert from 'node:assert/strict'
 import path from 'node:path'
-import { createServer } from 'vite'
+import { createServer } from '../checkServer.mjs'
 import { launchChrome, requireChrome } from '../findChrome.mjs'
 import { intervalText, mean } from '../meanInterval.mjs'
 import { sourcePatchPlugin } from '../sourcePatches.mjs'

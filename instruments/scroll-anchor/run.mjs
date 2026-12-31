@@ -28,7 +28,7 @@
 import { tmpdir } from 'node:os'
 import { mkdir, writeFile } from 'node:fs/promises'
 import path from 'node:path'
-import { createServer } from 'vite'
+import { createServer } from '../checkServer.mjs'
 import { setChromeViewport } from '../chromeViewport.mjs'
 import { WEBGPU_CHROME_ARGS } from '../webgpuChrome.mjs'
 import { platformRecorder } from '../handoff-fidelity/recorders.mjs'

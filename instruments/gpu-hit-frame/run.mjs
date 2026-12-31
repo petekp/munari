@@ -41,7 +41,7 @@
 
 import { readFileSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
-import { createServer } from 'vite'
+import { createServer } from '../checkServer.mjs'
 import { assertEngine } from '../captureEngineNames.ts'
 import { openGatePage } from '../gpuGatePage.mjs'
 import { CAPTURE_CHROME_ARGS } from '../webgpuChrome.mjs'

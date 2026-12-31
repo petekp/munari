@@ -17,7 +17,7 @@ import http from 'node:http'
 import path from 'node:path'
 import zlib from 'node:zlib'
 
-import { createServer } from 'vite'
+import { createServer } from '../checkServer.mjs'
 import { findChrome, launchChrome } from '../findChrome.mjs'
 import { skipRun } from '../capability.mjs'
 

@@ -4,7 +4,7 @@
 
 import assert from 'node:assert/strict'
 import path from 'node:path'
-import { createServer } from 'vite'
+import { createServer } from './checkServer.mjs'
 import { findChrome, launchPixelChrome } from './findChrome.mjs'
 import { CAPTURE_CHROME_ARGS } from './webgpuChrome.mjs'
 

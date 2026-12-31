@@ -46,7 +46,7 @@
 
 import assert from 'node:assert/strict'
 import path from 'node:path'
-import { createServer } from 'vite'
+import { createServer } from '../checkServer.mjs'
 import { launchChrome, requireChrome } from '../findChrome.mjs'
 import {
   captureFidelityFixturePlugin, clipOf, enterScene, loadFixture, measure, score,

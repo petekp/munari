@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import {mkdir,writeFile} from 'node:fs/promises'
 import path from 'node:path'
 import {tmpdir} from 'node:os'
-import {createServer} from 'vite'
+import {createServer} from '../checkServer.mjs'
 import {setChromeViewport} from '../chromeViewport.mjs'
 import { WEBGPU_CHROME_ARGS } from '../webgpuChrome.mjs'
 import { findChrome, launchChrome } from '../findChrome.mjs'
@@ -37,8 +37,7 @@ const alias=sourceRoot?[
   {find:'@petepetrash/munari/style.css',replacement:path.join(sourceRoot,'packages/react/src/style.css')},
   {find:'@munari/core',replacement:path.join(sourceRoot,'packages/core/src/index.ts')},
 ]:[]
-// A file saved during a run must not reload the page under a gesture.
-const server=await createServer({configFile:false,root:import.meta.dirname,cacheDir:path.join(output,'.vite'),resolve:{alias,dedupe:['react','react-dom','three','@react-three/fiber']},server:{host:'127.0.0.1',port:0,watch:null,fs:{allow:[path.resolve(import.meta.dirname,'../..'),...(sourceRoot?[sourceRoot]:[])]}},esbuild:{jsx:'automatic'},plugins:[sourcePatchPlugin('api-regressions-fault',sourcePatches,()=>({fault}))],logLevel:'warn'})
+const server=await createServer({configFile:false,root:import.meta.dirname,cacheDir:path.join(output,'.vite'),resolve:{alias,dedupe:['react','react-dom','three','@react-three/fiber']},server:{host:'127.0.0.1',port:0,fs:{allow:[path.resolve(import.meta.dirname,'../..'),...(sourceRoot?[sourceRoot]:[])]}},esbuild:{jsx:'automatic'},plugins:[sourcePatchPlugin('api-regressions-fault',sourcePatches,()=>({fault}))],logLevel:'warn'})
 await server.listen()
 const url=`http://127.0.0.1:${server.httpServer.address().port}`
 const results=[]

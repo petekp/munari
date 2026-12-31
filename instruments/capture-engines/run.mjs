@@ -15,7 +15,7 @@ import os from 'node:os'
 import { fileURLToPath } from 'node:url'
 import path from 'node:path'
 
-import { createServer } from 'vite'
+import { createServer } from '../checkServer.mjs'
 import { CAPTURE_CHROME_ARGS } from '../webgpuChrome.mjs'
 import { findChrome, launchChrome } from '../findChrome.mjs'
 import { collectPageErrors } from '../pageErrors.mjs'

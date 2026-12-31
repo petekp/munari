@@ -27,7 +27,7 @@ import { readFileSync } from 'node:fs'
 import path from 'node:path'
 
 import { firefox, webkit } from 'playwright-core'
-import { createServer } from 'vite'
+import { createServer } from '../checkServer.mjs'
 import { failureOf, writeFaultReport } from '../faultReport.mjs'
 import { armHardDeadline } from '../hardDeadline.mjs'
 import { sourcePatchPlugin } from '../sourcePatches.mjs'

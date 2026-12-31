@@ -33,7 +33,7 @@
 // Software rendering, and whether Logo's 3D sliders are disabled, are unchecked.
 
 import path from 'node:path'
-import { createServer } from 'vite'
+import { createServer } from '../checkServer.mjs'
 import { failureOf, writeFaultReport } from '../faultReport.mjs'
 import { findChrome, launchChrome } from '../findChrome.mjs'
 import { skipRun } from '../capability.mjs'

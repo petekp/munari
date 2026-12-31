@@ -17,7 +17,7 @@
 
 import { fileURLToPath } from 'node:url'
 import path from 'node:path'
-import { createServer } from 'vite'
+import { createServer } from '../checkServer.mjs'
 import { WEBGPU_CHROME_ARGS } from '../webgpuChrome.mjs'
 import { checkDegradedFlight } from './degradedFlight.mjs'
 import { checkDegradedScenes } from './degradedScenes.mjs'

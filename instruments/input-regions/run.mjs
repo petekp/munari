@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict'
 import {mkdir,writeFile} from 'node:fs/promises'
 import path from 'node:path'
-import {createServer} from 'vite'
+import {createServer} from '../checkServer.mjs'
 import {proofPlugin} from './proofPlugin.mjs'
 import {installSourceReader} from './sourceReader.mjs'
 import {errorReported,installProofHelpers} from './proofHelpers.mjs'
@@ -19,7 +19,7 @@ const root=path.resolve(import.meta.dirname,'../..')
 const output=path.resolve(process.env.REGION_OUTPUT??'/tmp/munari-input-regions')
 assert.ok(!process.env.REGION_STORAGE||['cpu','gpu'].includes(process.env.REGION_STORAGE),'REGION_STORAGE: cpu|gpu')
 await mkdir(output,{recursive:true})
-const server=await createServer({root:path.join(root,'instruments/form-page'),cacheDir:path.join(output,'.vite'),plugins:[proofPlugin(process.env)],server:{host:'127.0.0.1',port:0,watch:null,fs:{allow:[root]}},logLevel:'warn'})
+const server=await createServer({root:path.join(root,'instruments/form-page'),cacheDir:path.join(output,'.vite'),plugins:[proofPlugin(process.env)],server:{host:'127.0.0.1',port:0,fs:{allow:[root]}},logLevel:'warn'})
 let browser
 const results=[]
 let currentCase='setup',currentResult=-1,failedCase=null
@@ -85,7 +85,7 @@ try{
   assert.equal(pending.connected,true);assert.ok(pending.certificateWidth>0&&pending.blankWidth>0);assert.equal(pending.aborted,false)
  }
  // A full-capture fallback takes at least one capture and no region capture.
- // calls.every alone also passes a case whose captures went unrecorded.
+ // calls.every also passes a case whose captures went unrecorded.
  let unrecordedCaseRan=false
  const fullCaptureOnly=result=>result.calls.length>0&&result.calls.every(call=>!call.clip)
  const compare=async(name,requirePartial=false,proofKey='regionProof')=>{

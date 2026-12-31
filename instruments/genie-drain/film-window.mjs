@@ -1,7 +1,7 @@
 // film-window — does one film source survive repeated handoffs?
 //
-// The film has one decoder and one canvas. The canvas is visible in the DOM
-// at rest and is the CanvasTexture source in flight. This gate uses the
+// The film has one decoder and one canvas, visible in the DOM
+// at rest and the CanvasTexture source in flight. This gate uses the
 // controller's DOM data attributes and Chrome's composited output. It checks
 // identity, frame progress, media continuity, visual coverage, and landings
 // across enough round trips to expose a later-cycle race.
@@ -39,7 +39,7 @@
 import { fileURLToPath } from 'node:url'
 import path from 'node:path'
 
-import { createServer } from 'vite'
+import { createServer } from '../checkServer.mjs'
 import { WEBGPU_CHROME_ARGS } from '../webgpuChrome.mjs'
 import { platformRecorder } from '../handoff-fidelity/recorders.mjs'
 import { CLOCK_CLEAR_Y, recordPageFrames, recordWithRetries } from '../recordPageFrames.mjs'

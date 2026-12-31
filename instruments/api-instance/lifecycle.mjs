@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import {mkdir,writeFile} from 'node:fs/promises'
 import path from 'node:path'
 import {tmpdir} from 'node:os'
-import {createServer} from 'vite'
+import {createServer} from '../checkServer.mjs'
 import { WEBGPU_CHROME_ARGS } from '../webgpuChrome.mjs'
 import { launchChrome, launchPixelChrome, requireChrome } from '../findChrome.mjs'
 import { installLossMotion, installDeviceLoss, loseDevice, recordLossFrames, lossFailed } from './lossFrames.mjs'
@@ -277,8 +277,8 @@ try{
    if(pixels)await page.evaluate(installLossMotion)
    const before=noGpu?(await prepareDraft(page)).before:null
    await page.evaluate(()=>window.__stateful.host(true))
-   // Content returning to the page must keep the control the user was typing in.
-   // A native input is focused where the content currently lives, then the return is made.
+   // Content returning to the page must keep the control being typed in.
+   // A native input is focused where the content currently lives, then it returns.
    const focusLog=[]
    const returnKeepsFocus=async(label,leave)=>{
     const from=await page.evaluate(()=>{window.originalField.focus();return window.__stateful.state.presentation+(window.originalField.closest('[data-munari-source-host]')?' (live node in capture container)':' (live node on page)')})

@@ -36,7 +36,7 @@
 // on WebGPU.
 
 import path from 'node:path'
-import { createServer } from 'vite'
+import { createServer } from '../checkServer.mjs'
 import { WEBGPU_CHROME_ARGS } from '../webgpuChrome.mjs'
 import { findChrome, launchChrome } from '../findChrome.mjs'
 import { LAMP_DEADLINE_MS } from '../lampDeadline.mjs'

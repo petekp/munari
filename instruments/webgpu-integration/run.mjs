@@ -10,7 +10,7 @@ import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { promisify } from 'node:util'
-import { createServer } from 'vite'
+import { createServer } from '../checkServer.mjs'
 
 const execute = promisify(execFile)
 const root = import.meta.dirname

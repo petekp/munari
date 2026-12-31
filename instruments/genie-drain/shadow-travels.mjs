@@ -61,7 +61,7 @@ import { mkdirSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
-import { createServer } from 'vite'
+import { createServer } from '../checkServer.mjs'
 import { isHtmlInCanvasActive } from '../captureEngineNames.ts'
 import { setChromeViewport } from '../chromeViewport.mjs'
 import { platformRecorder } from '../handoff-fidelity/recorders.mjs'

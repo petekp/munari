@@ -9,7 +9,7 @@
 
 import assert from 'node:assert/strict'
 import path from 'node:path'
-import { createServer } from 'vite'
+import { createServer } from '../checkServer.mjs'
 import { recordWithRetries } from '../recordPageFrames.mjs'
 import { WEBGPU_CHROME_ARGS } from '../webgpuChrome.mjs'
 import { recordCycle } from './flightCycle.mjs'

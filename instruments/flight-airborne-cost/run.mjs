@@ -48,7 +48,7 @@
 import assert from 'node:assert/strict'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { createServer } from 'vite'
+import { createServer } from '../checkServer.mjs'
 import { findChrome, launchChrome } from '../findChrome.mjs'
 import { flightReady, waitForFlightBoardAtRest } from '../flightBoard.mjs'
 import { meanInterval } from '../meanInterval.mjs'

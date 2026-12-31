@@ -4,7 +4,8 @@ import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { createElement } from 'react'
 import { renderToString } from 'react-dom/server'
-import { build, createServer, preview } from 'vite'
+import { build, preview } from 'vite'
+import { createServer } from '../checkServer.mjs'
 
 const root = import.meta.dirname
 export const defaultDist = path.join(root, '../../packages/react/dist')

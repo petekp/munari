@@ -32,7 +32,7 @@
 import { fileURLToPath } from 'node:url'
 import path from 'node:path'
 
-import { createServer } from 'vite'
+import { createServer } from '../checkServer.mjs'
 import { CAPTURE_CHROME_ARGS } from '../webgpuChrome.mjs'
 import { isHtmlInCanvasActive } from '../captureEngineNames.ts'
 import { setChromeViewport } from '../chromeViewport.mjs'

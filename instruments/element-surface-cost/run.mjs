@@ -25,7 +25,7 @@
 // Limits: one Surface on the page.
 import assert from 'node:assert/strict'
 import path from 'node:path'
-import { createServer } from 'vite'
+import { createServer } from '../checkServer.mjs'
 import { HTML_IN_CANVAS_ENGINE } from '../captureEngineNames.ts'
 import { findChrome, launchChrome } from '../findChrome.mjs'
 import { elementSurfaceFixturePlugin, openElementSurface, waitForElementSurface } from '../gpu-runtime/elementSurfaceCheck.mjs'

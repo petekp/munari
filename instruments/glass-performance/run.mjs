@@ -116,7 +116,7 @@ export function includePanel(label){return controls.mode!=='card-only'||label===
 `
 const patchPlugin=sourcePatchPlugin('glass-diagnostic',sourcePatches)
 const plugin={name:'glass-diagnostic',enforce:'pre',resolveId(id){if(id==='virtual:glass-diagnostic')return '\0glass-diagnostic'},load(id){if(id==='\0glass-diagnostic')return observerModule},transform:patchPlugin.transform}
-const server=await createServer({root:path.join(root,'apps/lab'),configFile:path.join(root,'apps/lab/vite.config.ts'),plugins:[plugin],cacheDir:path.join(output,'.vite'),logLevel:'warn',server:{host:'127.0.0.1',port:0}})
+const server=await createServer({root:path.join(root,'apps/lab'),configFile:path.join(root,'apps/lab/vite.config.ts'),plugins:[plugin],cacheDir:path.join(output,'.vite'),logLevel:'warn',server:{host:'127.0.0.1',port:0,watch:null}})
 await server.listen()
 const prefix='--enable-features='
 const features=['CanvasDrawElement',...WEBGPU_CHROME_ARGS.flatMap(a=>a.startsWith(prefix)?a.slice(prefix.length).split(','):[])]

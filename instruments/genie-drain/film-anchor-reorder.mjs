@@ -1,5 +1,5 @@
 // Genie same-size film-anchor reorder gate.
-import { createServer } from 'vite'
+import { createServer } from '../checkServer.mjs'
 import { WEBGPU_CHROME_ARGS } from '../webgpuChrome.mjs'
 import { findChrome, launchChrome } from '../findChrome.mjs'
 import { armHardDeadline } from '../hardDeadline.mjs'

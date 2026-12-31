@@ -10,7 +10,7 @@ import assert from 'node:assert/strict'
 import {mkdir} from 'node:fs/promises'
 import path from 'node:path'
 import {tmpdir} from 'node:os'
-import {createServer} from 'vite'
+import {createServer} from '../checkServer.mjs'
 import {setChromeViewport} from '../chromeViewport.mjs'
 import { launchChrome, requireChrome } from '../findChrome.mjs'
 

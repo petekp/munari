@@ -20,7 +20,7 @@
 
 import assert from 'node:assert/strict'
 import path from 'node:path'
-import { createServer } from 'vite'
+import { createServer } from '../checkServer.mjs'
 import { IncompleteScreencastError, requirePageFrameSpan } from '../screencastCoverage.ts'
 import { scoreScreencast } from '../screencastRecording.ts'
 import { failureOf, writeFaultReport } from '../faultReport.mjs'

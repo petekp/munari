@@ -22,7 +22,7 @@
 // A diagnostic: it reports and does not fail.
 
 import path from 'node:path'
-import { createServer } from 'vite'
+import { createServer } from '../checkServer.mjs'
 import { launchChrome, requireChrome } from '../findChrome.mjs'
 
 const ROOT = path.resolve(import.meta.dirname, '../..')

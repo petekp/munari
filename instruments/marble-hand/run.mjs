@@ -10,7 +10,7 @@
 // gives a blank canvas, so the reflection draws the same shader for itself, and
 // the colour section checks that both renderers share one clock.
 //
-// The idle tap's section is the only one that reads the
+// Only the idle tap's section reads the
 // overlay's pixels twice with nothing touched in between: three curled fingers
 // bend in a vertex shader, so a broken patch leaves the pose, the height and
 // every projected vertex correct while the drawn stone does not move at all.
@@ -32,7 +32,7 @@
 import { mkdir, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { createServer } from 'vite'
+import { createServer } from '../checkServer.mjs'
 import { marbleHandTuning as authoredTuning } from '../../apps/lab/src/scenes/marble-hand/marbleHandTuning.ts'
 import { MARBLE_HAND_GROUPS } from '../../apps/lab/src/scenes/marble-hand/marbleHandTuningControls.ts'
 import { WEBGPU_CHROME_ARGS } from '../webgpuChrome.mjs'

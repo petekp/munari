@@ -37,7 +37,7 @@
 // npx playwright-core install webkit.
 import path from 'node:path'
 import { webkit } from 'playwright-core'
-import { createServer } from 'vite'
+import { createServer } from '../checkServer.mjs'
 import { launchChrome, requireChrome } from '../findChrome.mjs'
 import { sourcePatchPlugin } from '../sourcePatches.mjs'
 import { CAPTURE_CHROME_ARGS } from '../webgpuChrome.mjs'

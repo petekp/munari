@@ -24,7 +24,7 @@
 // own check is surfaceNativeRouteOcclusion.test.ts. No finger is tested.
 import { fileURLToPath } from 'node:url'
 import path from 'node:path'
-import { createServer } from 'vite'
+import { createServer } from '../checkServer.mjs'
 import { WEBGPU_CHROME_ARGS } from '../webgpuChrome.mjs'
 import { findChrome, launchChrome } from '../findChrome.mjs'
 import { collectPageErrors } from '../pageErrors.mjs'
