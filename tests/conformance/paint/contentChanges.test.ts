@@ -105,4 +105,19 @@ describe('a rasterized source whose content is swapped for its copy', () => {
     expect(source.swapContent(() => true)).toBe(true)
     source.dispose()
   })
+
+  it.each([
+    { kept: 'a canvas the picture shows', attribute: '', isCurrent: false },
+    { kept: 'a canvas the picture leaves out', attribute: ' data-left-out', isCurrent: true },
+  ])('decides whether a swap needs a new picture by $kept', async ({ attribute, isCurrent }) => {
+    const { calls, rasterize } = deferred()
+    const leavesOut = (element: Element) => element.closest('[data-left-out]') !== null
+    const content = `<div><canvas${attribute}></canvas></div>`
+    const source = createRasterizedSource(Object.assign(rasterize, { leavesOut }), 'test', content, 100, 50, {}, time.clock)
+    await drain()
+    calls[0]?.resolve()
+    await drain()
+    expect(source.swapContent(() => true)).toBe(isCurrent)
+    source.dispose()
+  })
 })

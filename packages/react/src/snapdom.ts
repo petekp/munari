@@ -114,6 +114,8 @@ const sourceRasterizer = (run: ElementRasterizer): ElementRasterizer => Object.a
 }, {
   loadSelection: async () => { selectionPlugin = (await import('./snapdomSelection')).selectionPlugin },
   release: closeBitmap,
+  // snapDOM leaves an empty box of the same size (`excludeMode: 'hide'`, its default).
+  leavesOut: (element) => element.closest('[data-capture="exclude"]') !== null,
 } satisfies Partial<ElementRasterizer>)
 
 const inputRegionCode = lazyModule(() => import('./snapdomInputRegions'), 'the text field code could not load, so typing in a Surface captures the whole Surface.')

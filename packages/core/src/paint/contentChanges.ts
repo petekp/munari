@@ -34,11 +34,13 @@ export interface ContentChanges {
 
 export function watchContentChanges(
   element: HTMLElement,
-  { look, isLive, isAnswering, request }: {
+  { look, isLive, isAnswering, leavesOut, request }: {
     readonly look: SettledLook
     readonly isLive: () => boolean
     /** Whether the user acted on the content just now. */
     readonly isAnswering: () => boolean
+    /** Whether the picture leaves this element out. Only a canvas is asked about: a change to any other can still move what the picture shows. */
+    readonly leavesOut?: (element: Element) => boolean
     readonly request: () => void
   },
 ): ContentChanges {
@@ -61,6 +63,8 @@ export function watchContentChanges(
     if (followsChanges()) request()
     else hasUnreadChange = true
   }
+  // A canvas drawn since the last picture leaves no record.
+  const picturesCanvas = () => Array.from(element.querySelectorAll('canvas')).some((canvas) => !leavesOut?.(canvas))
   const observer = new MutationObserver(answer)
   observer.observe(element, {
     subtree: true,
@@ -76,7 +80,7 @@ export function watchContentChanges(
     // answered here and the swap's own are taken before they are delivered.
     swap: (swap) => {
       answer(observer.takeRecords())
-      const looksSame = swap()
+      const looksSame = swap() && !picturesCanvas()
       if (!looksSame || isLive()) return false
       observer.takeRecords()
       controlsUnchanged = controlsUnchangedSince(element)

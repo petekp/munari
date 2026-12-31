@@ -52,6 +52,8 @@ export interface ElementRasterizer {
    * per capture frees it here. One that keeps its image leaves this out.
    */
   readonly release?: (image: RasterImage) => void
+  /** Whether this rasterizer leaves `element` out of its image. A canvas that is left out needs no new picture when it is drawn. */
+  readonly leavesOut?: (element: Element) => boolean
 }
 
 export interface RasterizeOptions {

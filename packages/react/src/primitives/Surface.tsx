@@ -206,7 +206,7 @@ function SurfaceHTML({ children, part: partId = DEFAULT_PART, size, resolution, 
       }
     }
     if (relocation === 'entering') levelCopyRef.current?.()
-    const copyMayDiffer = sourceNeedsLiveNode(liveRoot) || liveRoot.querySelector('canvas') !== null
+    const copyMayDiffer = sourceNeedsLiveNode(liveRoot)
     const swap = () => {
       captureRoot.inert=!captured;body.asPage(captured&&warm)
       if (captured) captureRoot.removeAttribute('aria-hidden')
@@ -227,8 +227,8 @@ function SurfaceHTML({ children, part: partId = DEFAULT_PART, size, resolution, 
     if (relocation === 'entering' && !isPictured) {
       // Explicit, not left to the source's own observer: a source that is
       // not live follows only what the user did to the content, and the
-      // request that lifts a Surface usually comes from outside it. A caret,
-      // a selection and a canvas drawn since are on the live node alone.
+      // request that lifts a Surface usually comes from outside it. A caret
+      // and a selection are on the live node alone.
       store.captureLiveNode(partId)
     }
     updateWarmRig(holder,ownRuntime,captured,captureRoot)

@@ -350,7 +350,7 @@ export function createRasterizedSource(
   // A raster may read the content late, so a press counts as shown only once it is drawn.
   showTapsUntilPictured(element, () => capturing || look.isPressBehind(), listeners.signal)
 
-  const changes = watchContentChanges(element, { look, isLive: () => live, isAnswering: input.isOpen, request })
+  const changes = watchContentChanges(element, { look, isLive: () => live, isAnswering: input.isOpen, leavesOut: rasterize.leavesOut, request })
   listenForRepaintSignals(element, (change) => {
     if (changes.isMovedStart(change) || look.settles(change)) return
     const isFollowed = change.type === 'selectionchange' && (rasterize.loadSelection || caret.drawn()?.onlyMoved())

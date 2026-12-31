@@ -32,6 +32,8 @@ function FilmLayer({ attach }: { attach?: React.RefCallback<HTMLCanvasElement> }
       ref={attach}
       className="gen-film"
       data-munari-anchor="film"
+      // The sheet draws the film from this canvas. In a snapDOM capture it would cost a PNG of each frame it holds.
+      data-capture="exclude"
       width={GENIE_FILM_WIDTH}
       height={GENIE_FILM_HEIGHT}
       aria-hidden
