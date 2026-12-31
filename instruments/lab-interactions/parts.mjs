@@ -12,6 +12,7 @@
 import { flightCases } from './flight.mjs'
 import { knobsCases } from './knobs-pointer.mjs'
 import { GENIE_BURST_DRAGS, GENIE_SETTLE_FOCUS } from './genie-flick.mjs'
+import { GENIE_READIED_PRESS } from './genie-press.mjs'
 
 export const OTHER_SCENES = 'other scenes'
 export const TOUCH_TARGETS = 'touch targets'
@@ -19,11 +20,11 @@ export const BAR_WORDMARK = 'bar wordmark'
 export const TWEAK_PANEL = 'tweak panel'
 
 /** Every case label the gate reports besides `page errors`. */
-export const labCases = [...flightCases, ...knobsCases, OTHER_SCENES, GENIE_BURST_DRAGS, GENIE_SETTLE_FOCUS, TOUCH_TARGETS, BAR_WORDMARK, TWEAK_PANEL]
+export const labCases = [...flightCases, ...knobsCases, OTHER_SCENES, GENIE_BURST_DRAGS, GENIE_SETTLE_FOCUS, GENIE_READIED_PRESS, TOUCH_TARGETS, BAR_WORDMARK, TWEAK_PANEL]
 
 export const labParts = {
   flight: flightCases,
-  rest: [OTHER_SCENES, GENIE_BURST_DRAGS, GENIE_SETTLE_FOCUS, ...knobsCases, TOUCH_TARGETS, BAR_WORDMARK, TWEAK_PANEL],
+  rest: [OTHER_SCENES, GENIE_BURST_DRAGS, GENIE_SETTLE_FOCUS, GENIE_READIED_PRESS, ...knobsCases, TOUCH_TARGETS, BAR_WORDMARK, TWEAK_PANEL],
 }
 
 /** Names the one part of `parts` that runs `label`, throwing when no part lists it or it is listed more than once. */

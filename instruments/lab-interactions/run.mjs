@@ -20,6 +20,7 @@ import { walkFlight } from './flight.mjs'
 import { walkGenie } from './genie.mjs'
 import { geniePrewarmed } from './genie-page.mjs'
 import { checkBurstDrags, checkSettleFocus, GENIE_BURST_DRAGS, GENIE_SETTLE_FOCUS } from './genie-flick.mjs'
+import { checkReadiedPress, GENIE_READIED_PRESS } from './genie-press.mjs'
 import { walkKnobs } from './knobs-pointer.mjs'
 import { glass, logo, optics, tweaks, workspace } from './other-scenes.mjs'
 import { walkPhoneHeader } from './phoneHeader.mjs'
@@ -210,6 +211,7 @@ try {
   }
   if (runs(GENIE_BURST_DRAGS)) await runCase(GENIE_BURST_DRAGS, () => checkBurstDrags(ctx))
   if (runs(GENIE_SETTLE_FOCUS)) await runCase(GENIE_SETTLE_FOCUS, () => checkSettleFocus(ctx))
+  if (runs(GENIE_READIED_PRESS)) await runCase(GENIE_READIED_PRESS, () => checkReadiedPress(ctx))
   await walkKnobs(ctx)
   await walkFlight(ctx)
   if (runs(TOUCH_TARGETS)) await runCase(TOUCH_TARGETS, async () => problems.push(...await walkTouchTargets({ browser, server, port })))

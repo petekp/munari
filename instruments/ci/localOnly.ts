@@ -76,6 +76,7 @@ export const localOnlyFaults = {
       'move-ignores-crumple',
       'refusal-ignored',
       'claim-drops-burst',
+      'press-readies-nothing',
       'settle-keeps-focus',
       'flick-aims-slot',
       'late-release-slows',
