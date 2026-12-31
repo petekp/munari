@@ -25,9 +25,9 @@ const LAMPS = 8
 /** CSS px above the panel. Taller than every box, so a shadow ends. */
 const LAMP_HEIGHT = 18
 /** CSS px at which a lamp has lost three quarters of its light. */
-const REACH = 46
+const REACH = 90
 const AMBIENT = 0.5
-const GAIN = 5
+const GAIN = 4
 /** The fill length, in CSS px, that gives the gain above. */
 const FULL_LENGTH = 292
 

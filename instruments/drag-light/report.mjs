@@ -7,12 +7,14 @@
 
 import { readFileSync } from 'node:fs'
 import { mean, widerInterval } from '../meanInterval.mjs'
-import { judgeTrail, quantile, stepsOf, trailOf } from './trail.ts'
+import { judgeTrail, quantile, stepsOf, trailOf, withMergedMoves } from './trail.ts'
 
 /** The largest error, in CSS px, a still place read back after the drags may show. */
 const STILL_ERROR = 1
 const PLAIN_ON_TIME = 0.95
 const LIGHT_COST_MS = 3
+/** The share of the light's steps the planted delay must move by exactly three page frames. */
+const FAULT_SHOWN = 0.95
 
 /** Place on the slider from a measured value, between the two still pictures around it. */
 function placeFrom(known, key) {
@@ -33,6 +35,7 @@ const isRising = (known, key) => {
 function readLoad(load, problems) {
   const parts = [...(load.alone ? [] : ['thumb']), ...(load.light ? ['glow'] : [])]
   const trails = {}
+  const everyMove = {}
   const places = {}
   for (const key of parts) {
     if (!isRising(load.known, key)) problems.push(`${load.arm}, load ${load.load}: the ${key} does not grow with the slider`)
@@ -40,6 +43,7 @@ function readLoad(load, problems) {
     const error = Math.max(...load.check.map((still) => Math.abs(places[key](still[key]) - still.place)))
     if (!(error <= STILL_ERROR)) problems.push(`${load.arm}, load ${load.load}: a still ${key} read back ${error.toFixed(2)} px off`)
     trails[key] = []
+    everyMove[key] = []
   }
   const gaps = []
   let frames = 0
@@ -62,7 +66,9 @@ function readLoad(load, problems) {
     longest = Math.max(longest, ...between)
     for (const key of parts) {
       const images = drag.images.filter((image) => image[key] !== null).map((image) => ({ frame: image.frame, place: places[key](image[key]) }))
-      trails[key].push(steps.map((step) => trailOf(step, images, times, period)))
+      const trailsOf = (moves) => stepsOf(moves).map((step) => trailOf(step, images, times, period))
+      trails[key].push(trailsOf(drag.inputs))
+      everyMove[key].push(trailsOf(withMergedMoves(drag.inputs, times)))
     }
     if (parts.length === 2) {
       for (const image of drag.images) {
@@ -70,9 +76,10 @@ function readLoad(load, problems) {
       }
     }
   }
-  return { trails, gaps, frames, missing, slowFrames, longest }
+  return { machineLoad: load.machineLoad, trails, everyMove, gaps, frames, missing, slowFrames, longest }
 }
 
+const shareOf = (steps, isCounted) => steps.filter(isCounted).length / steps.length
 const percent = (share) => `${(share * 100).toFixed(1)} %`
 const table = (head, rows) => [head, head.map(() => '---'), ...rows].map((row) => `| ${row.join(' | ')} |`).join('\n')
 
@@ -85,12 +92,15 @@ function trailTable(loads, problems) {
     const gaps = read.flatMap((load) => load.gaps)
     for (const [key, name] of [['thumb', 'thumb'], ['glow', 'light']]) {
       if (!read[0].trails[key]) continue
-      const judged = judgeTrail(read.flatMap((load) => load.trails[key]))
-      results[`${arm} ${name}`] = { judged, trails: read.flatMap((load) => load.trails[key]) }
+      const judged = judgeTrail(read.map((load) => load.trails[key]))
+      const worst = judgeTrail(read.map((load) => load.everyMove[key]))
+      results[`${arm} ${name}`] = { judged, steps: read.flatMap((load) => load.trails[key].flat()) }
       rows.push([
         arm, name, judged.verdict,
         `${percent(judged.longest.share)} (${percent(judged.longest.low)} to ${percent(judged.longest.high)})`,
         percent(judged.shortest.share),
+        `${percent(worst.longest.share)} (${percent(worst.longest.low)} to ${percent(worst.longest.high)}): ${worst.verdict}`,
+        judged.longest.shares.map((share, i) => `${percent(share)} at ${read[i].machineLoad.toFixed(0)}`).join(', '),
         `${judged.longest.median} / ${judged.longest.p95}`,
         `${judged.medianMs.toFixed(0)} / ${judged.p95Ms.toFixed(0)}`,
         gaps.length ? `${quantile(gaps, 0.5).toFixed(1)} / ${quantile(gaps, 0.95).toFixed(1)}` : '',
@@ -102,24 +112,28 @@ function trailTable(loads, problems) {
   }
   return {
     results,
-    text: table(['Arm', 'Part', 'Verdict', 'Within 2 refreshes, unverified at longest (95 % interval)', 'Same, unverified at shortest', 'Trail, refreshes: median / 95th', 'Trail, ms: median / 95th', 'Thumb to light, px: median / 95th', 'Unverified steps', 'Page frames with no image', 'Page frames over 25 ms (longest)'], rows),
+    text: table(['Arm', 'Part', 'Verdict', 'Within 2 refreshes, unverified at longest (95 % interval)', 'Same, unverified at shortest', 'Same, with every merged move', 'Each page load, and the machine load', 'Trail, refreshes: median / 95th', 'Trail, ms: median / 95th', 'Thumb to light, px: median / 95th', 'Unverified steps', 'Page frames with no image', 'Page frames over 25 ms (longest)'], rows),
   }
 }
 
 function checkMeasurement(results, loads, problems) {
   const plain = results['plain thumb']
   if (plain) {
-    const steps = plain.trails.flat()
-    const share = steps.filter((trail) => trail.high <= 1).length / steps.length
+    const share = shareOf(plain.steps, (trail) => trail.high <= 1)
     if (share < PLAIN_ON_TIME) problems.push(`the plain page shows only ${percent(share)} of steps at refresh 1`)
   }
   for (const engine of ['html-in-canvas', 'snapdom']) {
-    // One stalled frame can leave a step with no end, so the check reads the median.
-    const medianOf = (name) => results[name] && results[name].judged.longest.median
-    const [light, late, thumb, lateThumb] = [medianOf(`b ${engine} light`), medianOf(`b-late ${engine} light`), medianOf(`b ${engine} thumb`), medianOf(`b-late ${engine} thumb`)]
-    if (light === undefined || late === undefined) continue
-    if (late - light !== 3) problems.push(`three frames of planted delay moved the ${engine} light by ${late - light} refreshes`)
-    if (lateThumb !== thumb) problems.push(`the planted delay moved the ${engine} thumb by ${lateThumb - thumb} refreshes`)
+    const [light, late, thumb, lateThumb] = ['b E light', 'b-late E light', 'b E thumb', 'b-late E thumb'].map((name) => results[name.replace('E', engine)])
+    if (!light) continue
+    if (!late) {
+      problems.push(`no planted delay was run with ${engine}`)
+      continue
+    }
+    // Page frames, because the trail's allowance for inexact times rounds some steps down.
+    const expected = quantile(light.steps.map((trail) => trail.frames), 0.5) + 3
+    const moved = shareOf(late.steps, (trail) => trail.frames === expected)
+    if (moved < FAULT_SHOWN) problems.push(`three frames of planted delay put only ${percent(moved)} of the ${engine} light's steps ${expected} page frames after their input`)
+    if (lateThumb.judged.longest.median !== thumb.judged.longest.median) problems.push(`the planted delay moved the ${engine} thumb`)
   }
   for (const load of loads) {
     if (load.part === 'main' && load.arm.startsWith('c ') && load.drags.some((drag) => drag.paints > 0)) problems.push(`${load.arm} captured the panel during its drags`)
@@ -146,7 +160,7 @@ function mainTable(loads) {
       (frames / sum((drag) => drag.seconds)).toFixed(0),
     ]
   })
-  return table(['Arm', 'Capture, ms: median / 95th', 'Upload, ms: median / 95th', 'Main thread a moving frame, ms', 'of it script', 'of it style and layout', 'Captures a second', 'Page frames a second'], rows)
+  return table(['Arm', 'In the capture call, ms: median / 95th', 'In the upload call, ms: median / 95th', 'Main thread a moving frame, ms', 'of it script', 'of it style and layout', 'Captures a second', 'Page frames a second'], rows)
 }
 
 function gpuTable(loads) {

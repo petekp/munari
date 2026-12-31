@@ -26,6 +26,10 @@ This is a diagnostic, not a gate. `node instruments/drag-light/run.mjs` runs it.
 Every arm but `plain` runs with HTML-in-canvas and with snapDOM. `b, held` was
 added after the first short run and has no pass line.
 
+A review after the second round changed the scoring, not the recording: the
+interval over page loads, the result with merged moves, the machine load beside
+each page load, and the count of page frames in the fault check.
+
 ### Unit, population and sampling
 
 The unit is one input step: a pointer move that carried the thumb at least 2 CSS
@@ -46,12 +50,21 @@ thumb's place is read from the thumb's pixels, and the light's from the glow on
 bare panel above the slider. Both are turned into slider positions with still
 pictures taken at known values before the drags.
 
-An input's trail starts at the time Chrome stamped on the pointer event, so time
-it spent waiting for a busy page counts. It ends at the page frame of the first
-image that shows the thumb, or the light, at or past the input's place, within 1
-CSS px. The trail is counted in screen refreshes of 16.7 ms, rounded up: a page
-that shows an input in its next frame scores 1. One more refresh of scan-out is
-the same for every page and is left out.
+An input's trail starts at the time Chrome stamped on the pointer event. It ends
+at the start of the page frame whose image first shows the thumb, or the light,
+at or past the input's place, within 1 CSS px. The trail is counted in screen
+refreshes of 16.7 ms, rounded up after a tenth of a refresh is taken off for
+inexact times: a page that shows an input in its next frame scores 1.
+
+The picture reaches the screen at least one refresh after that page frame
+starts. The trail leaves that time out, so a person sees more delay than the
+table shows.
+
+Chrome merges the pointer moves that wait for a frame into one event, with the
+newest move's time and place. The moves it swallowed waited longer. The table
+gives a second result with those moves put back at the places a steady hand
+would have passed. A gap where the probe itself stopped sending is filled too,
+so this second result is a worst case.
 
 ### Missing images
 
@@ -66,7 +79,9 @@ computed twice, with every such step at its shortest and at its longest.
   lower end of its 95% interval is at least 95% with every unverified step at
   its longest. It fails when the upper end is under 95% with every unverified
   step at its shortest. Anything else is undecided. The interval is a bootstrap
-  over drags, 4,000 draws. The 95th percentile is reported beside it.
+  over drags, 4,000 draws, or a t interval over the page loads' own shares when
+  that is wider: late steps come in bursts, and one load can hold most of them.
+  The 95th percentile is reported beside it.
 - Light cost: the mean GPU time of all render passes in a drawn frame, arm b
   less arm a, paired by round. It passes when the upper end of its 95% interval
   is at most 3 ms.
@@ -77,9 +92,14 @@ Recording costs GPU and main-thread time, so times come from separate drags
 with no recorder. One set of page loads times the capture, the upload and the
 main thread while the hand moves; another times the GPU.
 
+Capture and upload are timed inside their JavaScript calls. With HTML-in-canvas
+the call only records the drawing, and Chrome rasterizes it later in another
+process, so its time there says nothing of the real cost. The GPU figure covers
+render passes only and leaves that raster out too.
+
 ### Checks on the measurement
 
 - `plain` must show at least 95% of steps at refresh 1.
-- The fault must move the light's trail by three refreshes and leave the
-  thumb's alone.
+- The fault must move at least 95% of the light's steps by exactly three page
+  frames and leave the thumb's median alone.
 - Arm c must run no capture during its drags.
