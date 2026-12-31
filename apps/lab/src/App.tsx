@@ -49,6 +49,7 @@ const LAB_SCENES = [
   'frontier-prototype',
   'gpu-studio',
   'stress',
+  'drag-light',
 ] as const
 
 type SceneId = 'home' | DemoId | (typeof LAB_SCENES)[number]
@@ -100,6 +101,7 @@ const PAGE_SCENES = {
   'distortion-wave': lazyPage(() => import('./scenes/distortion-wave/DistortionWave'), 'DistortionWaveApp'),
   'gpu-studio': lazyPage(() => import('./scenes/gpu-studio/GpuStudio'), 'GpuStudioApp'),
   stress: lazyPage(() => import('./scenes/stress/Stress'), 'StressApp'),
+  'drag-light': lazyPage(() => import('./scenes/drag-light/DragLight'), 'DragLightApp'),
 } as const
 
 /**
@@ -178,6 +180,7 @@ const ZERO_THREE_PAGE_SCENES = new Set<SceneId>([
   'fisheye',
   'slider',
   'tear-planner',
+  'drag-light',
 ])
 
 function GpuPageReady() {

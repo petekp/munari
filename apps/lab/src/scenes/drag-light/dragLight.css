@@ -1,0 +1,136 @@
+/* The drag light panel. Its look is a placeholder.
+ *
+ * DragLight.tsx states the track and thumb sizes again for the light. */
+
+.drag-light {
+  min-height: 100dvh;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 24px;
+  background: #0d0d10;
+}
+
+.drag-light-panel {
+  box-sizing: border-box;
+  width: 340px;
+  padding: 20px 24px 28px;
+  border-radius: 24px;
+  background: #2a2a30;
+  color: #ececf0;
+  font: 500 15px/20px var(--body);
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+.drag-light-heading {
+  display: flex;
+  justify-content: space-between;
+  margin-bottom: 48px;
+}
+
+.drag-light-heading output {
+  font-variant-numeric: tabular-nums;
+}
+
+.drag-light-slider {
+  --thumb: 28px;
+  appearance: none;
+  display: block;
+  width: 100%;
+  height: 28px;
+  margin: 0;
+  background: none;
+  touch-action: none;
+}
+
+.drag-light-slider::-webkit-slider-runnable-track {
+  height: 8px;
+  border-radius: 4px;
+  background: linear-gradient(var(--light), var(--light)) 0 0 / calc(var(--thumb) / 2 + var(--level) * (100% - var(--thumb))) 100% no-repeat #121215;
+}
+
+.drag-light-slider::-moz-range-track {
+  height: 8px;
+  border-radius: 4px;
+  background: linear-gradient(var(--light), var(--light)) 0 0 / calc(var(--thumb) / 2 + var(--level) * (100% - var(--thumb))) 100% no-repeat #121215;
+}
+
+.drag-light-slider::-webkit-slider-thumb {
+  appearance: none;
+  width: 28px;
+  height: 28px;
+  margin-top: -10px;
+  border-radius: 50%;
+  background: #d8d8de;
+}
+
+.drag-light-slider::-moz-range-thumb {
+  width: 28px;
+  height: 28px;
+  border: 0;
+  border-radius: 50%;
+  background: #d8d8de;
+}
+
+.drag-light-row {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  margin-top: 40px;
+}
+
+.drag-light-row button {
+  width: 72px;
+  height: 44px;
+  border: 0;
+  border-radius: 22px;
+  background: #6a6a74;
+  color: inherit;
+  font: inherit;
+}
+
+.drag-light-row button:is(:active, [data-active]) {
+  background: #7c7c88;
+}
+
+.drag-light-row label {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-left: auto;
+}
+
+.drag-light-row input {
+  appearance: none;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: 22px;
+  background: none;
+  overflow: hidden;
+}
+
+.drag-light-row input::-webkit-color-swatch-wrapper {
+  padding: 0;
+}
+
+.drag-light-row input::-webkit-color-swatch {
+  border: 0;
+  border-radius: 22px;
+}
+
+.drag-light-pad {
+  width: 340px;
+  height: 72px;
+  display: grid;
+  place-items: center;
+  border: 1px dashed #4a4a54;
+  border-radius: 16px;
+  color: #a6a6b0;
+  font: 13px/1 var(--body);
+  touch-action: none;
+  -webkit-user-select: none;
+  user-select: none;
+}

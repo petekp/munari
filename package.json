@@ -140,6 +140,7 @@
     "probe:finish-body": "node instruments/finish-body/run.mjs",
     "probe:materials-entry": "node instruments/materials-entry/run.mjs",
     "probe:finish-corners": "node instruments/finish-corners/run.mjs",
+    "probe:drag-light": "node instruments/drag-light/run.mjs",
     "probe:finish-cost": "node instruments/finish-cost/run.mjs",
     "probe:pad-mesh": "node instruments/pad-mesh/run.mjs",
     "probe:gpu-pad": "node instruments/gpu-pad/run.mjs",
