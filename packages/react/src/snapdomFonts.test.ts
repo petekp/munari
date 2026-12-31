@@ -75,12 +75,16 @@ describe('fontEmbedPlugin', () => {
     return fonts
   }
 
-  const carried = async (live: HTMLElement, onUnreadable?: (href: string) => void) => {
+  const carried = async (
+    live: HTMLElement,
+    onUnreadable?: (href: string) => void,
+    clip?: { x: number; y: number; width: number; height: number } | 'viewport' | null,
+  ) => {
     const clone = live.cloneNode(true)
     if (!(clone instanceof HTMLElement)) throw new Error('Expected an HTML clone')
     const context: CaptureContext = {
       element: live, clone, fontsCSS: '', exclude: [], excludePredicates: null,
-      filter: null, format: 'svg', type: 'svg', needs: 'render',
+      filter: null, format: 'svg', type: 'svg', needs: 'render', clip,
       shouldExclude: () => false,
       get options() { return context },
     }
@@ -315,5 +319,91 @@ describe('fontEmbedPlugin', () => {
     const css = await carried(letter(family))
     expect(css).toContain(expectedMime)
     expect(css).toContain(expectedFormat)
+  })
+
+  it('stops before walking descendants once the root matches every declared family', async () => {
+    const style = document.createElement('style')
+    style.textContent = "@font-face{font-family:'RootOnly';src:url(https://lab.test/root-only.woff2)}"
+    document.head.append(style)
+    serve({ 'https://lab.test/root-only.woff2': 'bytes' })
+    const root = document.createElement('div')
+    root.style.fontFamily = "'RootOnly', serif"
+    for (let i = 0; i < 12; i++) {
+      const child = document.createElement('span')
+      child.textContent = `Item ${i}`
+      root.append(child)
+    }
+    document.body.append(root)
+    const gcs = vi.spyOn(window, 'getComputedStyle')
+    const qsa = vi.spyOn(root, 'querySelectorAll')
+
+    const css = await carried(root)
+    expect(css).toContain("font-family:'RootOnly'")
+    expect([...new Set(gcs.mock.calls.map(([el]) => el))]).toEqual([root])
+    expect(qsa).not.toHaveBeenCalled()
+    gcs.mockRestore()
+    qsa.mockRestore()
+  })
+
+  it('walks descendants until every declared family is matched and stops before later siblings', async () => {
+    const style = document.createElement('style')
+    style.textContent =
+      "@font-face{font-family:'FirstFam';src:url(https://lab.test/first.woff2)}" +
+      "@font-face{font-family:'SecondFam';src:url(https://lab.test/second.woff2)}"
+    document.head.append(style)
+    serve({ 'https://lab.test/first.woff2': 'one', 'https://lab.test/second.woff2': 'two' })
+    const root = document.createElement('div')
+    root.style.fontFamily = "'FirstFam', serif"
+    const first = document.createElement('span')
+    first.textContent = 'a'
+    const second = document.createElement('span')
+    second.style.fontFamily = "'SecondFam', serif"
+    second.textContent = 'b'
+    const trailing = Array.from({ length: 10 }, (_, i) => {
+      const el = document.createElement('span')
+      el.textContent = `tail-${i}`
+      return el
+    })
+    root.append(first, second, ...trailing)
+    document.body.append(root)
+    const gcs = vi.spyOn(window, 'getComputedStyle')
+
+    const css = await carried(root)
+    expect(css).toContain("font-family:'FirstFam'")
+    expect(css).toContain("font-family:'SecondFam'")
+    expect([...new Set(gcs.mock.calls.map(([el]) => el))]).toEqual([root, first, second])
+    gcs.mockRestore()
+  })
+
+  it('skips descendant getBoundingClientRect calls on clipped captures when the root matches all declared families', async () => {
+    const style = document.createElement('style')
+    style.textContent = "@font-face{font-family:'ClipFam';src:url(https://lab.test/clip.woff2)}"
+    document.head.append(style)
+    serve({ 'https://lab.test/clip.woff2': 'bytes' })
+    const root = document.createElement('div')
+    root.style.fontFamily = "'ClipFam', serif"
+    const child = document.createElement('span')
+    child.textContent = 'clipped'
+    const rectSpy = vi.spyOn(child, 'getBoundingClientRect')
+    root.append(child)
+    document.body.append(root)
+
+    const css = await carried(root, undefined, { x: 0, y: 0, width: 100, height: 100 })
+    expect(css).toContain("font-family:'ClipFam'")
+    expect(rectSpy).not.toHaveBeenCalled()
+    rectSpy.mockRestore()
+  })
+
+  it('returns empty CSS when no element uses a declared family', async () => {
+    const style = document.createElement('style')
+    style.textContent = "@font-face{font-family:'UnusedDeclared';src:url(https://lab.test/unused-declared.woff2)}"
+    document.head.append(style)
+    serve({ 'https://lab.test/unused-declared.woff2': 'bytes' })
+    const root = document.createElement('div')
+    root.style.fontFamily = 'system-ui, sans-serif'
+    root.textContent = 'system text'
+    document.body.append(root)
+
+    expect(await carried(root)).toBe('')
   })
 })

@@ -150,31 +150,43 @@ function authoredPseudos(doc: Document): AuthoredPseudo {
   }
 }
 
-function usedFamilies(root: Element, clip?: FontClip | 'viewport' | null): Set<string> {
+function usedFamilies(
+  root: Element,
+  clip: FontClip | 'viewport' | null | undefined,
+  declared: ReadonlySet<string>,
+): Set<string> {
   const families = new Set<string>()
   const view = root.ownerDocument.defaultView
-  if (!view) return families
+  if (!view || declared.size === 0) return families
   const add = (value: string) => {
     for (const name of value.split(',')) {
-      const trimmed = unquote(name.trim())
-      if (trimmed) families.add(trimmed.toLowerCase())
+      const trimmed = unquote(name.trim()).toLowerCase()
+      if (trimmed && declared.has(trimmed)) families.add(trimmed)
     }
   }
-  const nodes = [root, ...root.querySelectorAll('*')]
   const authored = authoredPseudos(root.ownerDocument)
+  addFamiliesOf(root, view, authored, add)
+  if (families.size === declared.size) return families
+  const nodes = root.querySelectorAll('*')
   if (!clip || clip === 'viewport') {
-    for (const element of nodes) addFamiliesOf(element, view, authored, add)
+    for (const element of nodes) {
+      addFamiliesOf(element, view, authored, add)
+      if (families.size === declared.size) break
+    }
     return families
   }
   const left = clip.x - view.scrollX, top = clip.y - view.scrollY
   const right = left + clip.width, bottom = top + clip.height
-  const selected = new Set<Element>([root])
+  const selected = new Set<Element>()
   for (const element of nodes) {
     const rect = element.getBoundingClientRect()
     if (rect.right <= left || rect.left >= right || rect.bottom <= top || rect.top >= bottom) continue
-    for (let node: Element | null = element; node && root.contains(node); node = node.parentElement) selected.add(node)
+    for (let node: Element | null = element; node && node !== root && root.contains(node); node = node.parentElement) selected.add(node)
   }
-  for (const element of selected) addFamiliesOf(element, view, authored, add)
+  for (const element of selected) {
+    addFamiliesOf(element, view, authored, add)
+    if (families.size === declared.size) break
+  }
   return families
 }
 
@@ -278,8 +290,10 @@ async function embeddedFacesFor(
 ): Promise<EmbeddedFace[]> {
   const all = await declaredFaces(doc, onUnreadable)
   if (all.length === 0) return []
+  const declared = new Set(all.map((face) => face.family.toLowerCase()))
   // Families from live styles; codepoints from the clone (earlier plugins may inject text).
-  const families = usedFamilies(live, clip)
+  const families = usedFamilies(live, clip, declared)
+  if (families.size === 0) return []
   const points = usedCodepoints(clone)
   if (points.size === 0) return []
   const wanted = chooseFaces(all, families, points)
