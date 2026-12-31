@@ -83,6 +83,13 @@ export interface ManifestMaterial<TValues = Record<string, never>> extends GpuMa
   readonly setUniforms: (values: TValues) => void
 }
 
+/** A manifest with the draw state a `munari compile` output leaves out. */
+export interface DrawnManifest<TValues> extends MaterialManifest<TValues> {
+  readonly blendState?: GPUBlendState
+  /** It places its card's own vertices, so it lands over the card's depth. */
+  readonly onCard?: boolean
+}
+
 export interface ManifestDriver<TValues> {
   readonly factory: GpuMaterialFactory
   readonly writeUniforms: (material: GpuMaterial, values: TValues) => void
@@ -140,7 +147,7 @@ export function withManifestUniforms<T, R>(
 
 export function createManifestMaterial<TValues>(
   renderer: GpuRenderer,
-  manifest: MaterialManifest<TValues>,
+  manifest: DrawnManifest<TValues>,
 ): ManifestMaterial<TValues> {
   return withManifestUniforms(renderer.device, manifest.customUniforms, uniforms => buildManifestMaterial(renderer, manifest, uniforms))
 }
@@ -174,7 +181,7 @@ export interface ManifestProgramSpec {
 
 /** Compiles a manifest's pipelines once per program, for every material built from a manifest (`decisions.md #76`). */
 export function compileManifestPipelines<TValues>(
-  renderer: GpuRenderer, manifest: MaterialManifest<TValues>, { cacheKey, label, group1Layout, loadGroup1Layout, loadCode }: ManifestProgramSpec,
+  renderer: GpuRenderer, manifest: DrawnManifest<TValues>, { cacheKey, label, group1Layout, loadGroup1Layout, loadCode }: ManifestProgramSpec,
 ): ManifestPipelines {
   const { device, format } = renderer
   const layout = manifestVertexLayout(manifest)
@@ -205,7 +212,7 @@ export function compileManifestPipelines<TValues>(
           {
             format,
             writeMask: colorWrite ? GPU_COLOR_WRITE_ALL : 0,
-            blend: PREMULTIPLIED_BLEND,
+            blend: manifest.blendState ?? PREMULTIPLIED_BLEND,
           },
         ]
         const { fragmentEntry: entryPoint } = manifest
@@ -297,7 +304,7 @@ export function manifestPipelineKey<TValues>(
 }
 
 function buildManifestMaterial<TValues>(
-  renderer: GpuRenderer, manifest: MaterialManifest<TValues>, uniforms: ManifestUniformBuffer<TValues> | null,
+  renderer: GpuRenderer, manifest: DrawnManifest<TValues>, uniforms: ManifestUniformBuffer<TValues> | null,
 ): ManifestMaterial<TValues> {
   const { device, format } = renderer
   const customBuffer = uniforms?.buffer ?? null

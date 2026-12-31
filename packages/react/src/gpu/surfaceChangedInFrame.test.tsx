@@ -5,6 +5,7 @@ import { flushSync } from 'react-dom'
 import { createRoot } from 'react-dom/client'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { setCaptureEngine } from '@munari/core'
+import { edgeLight } from './edgeLightEffect'
 import { asGpu, stubRenderer } from './gpuTestDoubles'
 import { getOrCreateGpuHost, hostInternals } from './host'
 import { loadPlaneNormals } from './planeAttributes'
@@ -24,7 +25,7 @@ beforeEach(async () => {
   setCaptureEngine(fixture.engine)
   Object.defineProperty(document, 'getAnimations', { configurable: true, value: () => [] })
   await loadPlaneNormals()
-  await import('./surfaceEdgeLightDraw')
+  await edgeLight().kind.load.settled()
   vi.spyOn(document, 'timeline', 'get').mockImplementation(() => asGpu<DocumentTimeline>({ currentTime: frameTime }))
 })
 
@@ -71,7 +72,7 @@ async function changeInFrame(canvasId: string, change: 'remove' | 'resize') {
   let frame = 0
   let changed = false
   const render = (height: number | null) => flushSync(() => root.render(height && createElement(Surface, {
-    canvasId, inScene: true, size: [200, height], segments: [12, 12], materialFactory, edgeLight: {},
+    canvasId, inScene: true, size: [200, height], segments: [12, 12], materialFactory, effects: [edgeLight()],
     onFrame: ({ deform }) => {
       deform((x, y) => ({ x, y, z: (12 + frame) * Math.sin(x / 40) }))
       if (frame !== 2 || changed) return

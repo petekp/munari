@@ -5,11 +5,10 @@ import type { CopiedNameHold } from '../primitives/copiedNameHold'
 import type { ContentPress } from '../primitives/surface/surfaceContentPress'
 import { surfaceElementOf } from '../primitives/surface/surfaceElementParts'
 import type { MaterialManifest } from './manifest'
-import type { GpuSurfaceShadowHandle } from './surfaceShadow'
+import type { RunningEffects } from './surfaceEffects'
 import type { ShadowApart } from './surfaceShadowApart'
 import type { SurfacePad } from './surfacePadDraw'
-import type { SurfaceEdgeLightDraw } from './surfaceEdgeLightDraw'
-import type { GpuGeometry, GpuMaterialFactory, GpuSurfaceTexture } from './webgpu'
+import type { GpuGeometry, GpuMaterial, GpuMaterialFactory, GpuSurfaceTexture } from './webgpu'
 import type { SurfaceMaterialPresentation, SurfaceMaterialSlot } from './surfaceMaterialSlot'
 import type { VideoPreparation } from './surfaceVideoSnapshot'
 import type { DirectMediaSource } from './directMediaSource'
@@ -55,15 +54,16 @@ export interface SurfaceGpuState<TUniforms> {
   samplesPending: boolean | null
   /** Since when each frame has found the plane without its directions, on the host's frame clock; null once one finds them. */
   normalsPendingSinceMs: number | null
-  shadow: GpuSurfaceShadowHandle | null
+  /** The effects the Surface draws, by kind and in the list's order. One is missing until its code loads. */
+  readonly effects: RunningEffects
+  /** Since when the scene has asked for each material that an effect was not ready for, on the host's frame clock. */
+  heldSince: WeakMap<GpuMaterial, number>
   /** The root's CSS shadow captured apart from its outline (`fadeCssShadow`, decisions.md #103). */
   shadowApart: ShadowApart | null
   /** The last scene draw weighed the CSS shadow below 1 (`fadeCssShadow`, decisions.md #103). */
   cssShadowFading: boolean
   /** The draw that shows the pad under a material that draws the box alone (decisions.md #97). */
   padDraw: SurfacePad | null
-  /** The draws that light the card's outline; null without an `edgeLight` and until their code loads. */
-  edgeLight: SurfaceEdgeLightDraw | null
   manifestCache: { material: MaterialManifest<TUniforms>; factory: GpuMaterialFactory } | null
   /** The read time of the upload this lift's last scene draw sampled; null before its first draw (decisions.md #66). */
   shownReadAt: number | null
@@ -156,11 +156,11 @@ export function createSurfaceGpuState<TUniforms>(): SurfaceGpuState<TUniforms> {
     padShrink: null,
     samplesPending: null,
     normalsPendingSinceMs: null,
-    shadow: null,
+    effects: new Map(),
+    heldSince: new WeakMap(),
     shadowApart: null,
     cssShadowFading: false,
     padDraw: null,
-    edgeLight: null,
     manifestCache: null,
     shownReadAt: null,
     upload: { lastPaint: -1, extraUploads: 0, contentBoxes: null, chrome: EMPTY_CHROME },

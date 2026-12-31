@@ -12,6 +12,7 @@ Start with the page that answers your question. Each rule has one home. Usage is
 | Write HTML that captures correctly, and keep a Surface that changes often cheap | [Authoring](authoring.md) |
 | Choose a capture engine or enable snapDOM | [Capture engines](capture-engines.md) |
 | Add scene content, materials, prewarming, a compositor, or HTML with no place on the page | [Custom scene content](scene-content.md) |
+| Draw a ring, a glow or another effect around a card | [Draw an effect of your own](surface-effects.md) |
 | Read Surface status, progress and drivers | [Observe and animate a Surface](observing-a-surface.md) |
 | Return content to different page layouts or use several canvases | [Page layouts and canvases](page-layouts-and-canvases.md) |
 | Capture a page element that stays native | [Element capture](element-capture.md) |

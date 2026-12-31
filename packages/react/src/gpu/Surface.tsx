@@ -15,7 +15,6 @@ import { finishBody } from '../primitives/surface/surfaceBody'
 import { useSurfaceDevicePixelRatio } from '../primitives/surface/surfaceDevicePixelRatio'
 import { usePageSlotDeviceGrid } from '../primitives/surface/surfacePageSlotDeviceGrid'
 import { SurfacePrewarm, useBuiltAtRest } from './SurfacePrewarm'
-import { useHeldByValue } from '../primitives/surface/useHeldByValue'
 import { useCopyCounterBalance } from '../primitives/surface/useCopyCounterBalance'
 import { materialRefusal, resolveGpuSurfaceStatus, useSurfaceStatusReporter, type SurfaceStatusObservation } from './surfaceStatus'
 import { joinPageCards } from '../lib/pageCards'
@@ -28,7 +27,8 @@ import {
   useIsoLayoutEffect as useIsoEffect, useSurfaceResidency, useSurfaceSourceRoot,
   type SurfaceProps,
 } from './surfaceDom'
-import { useFinishModule, useSceneShadow } from './surfaceModuleLoaders'
+import { useHeldEffects } from './surfaceEffect'
+import { useFinishModule } from './surfaceModuleLoaders'
 import { observeSurfaceMutations } from './surfaceMutations'
 import { useSurfaceTextureHandle } from './surfaceTextureHandle'
 import { syncCaptureScale } from './surfaceCaptureScale'
@@ -88,7 +88,7 @@ export const Surface = /* @__PURE__ */ Object.assign(BasicSurface, { Root: Surfa
 export function useSurfaceView<TUniforms = Record<string, never>>({
   canvasId = '', inScene = true, exclusive = true, target, size, resolution = 'auto', refresh = 'auto', liveFallback = 'freeze',
   refreshKey, pointerEvents = 'geometry', pointerRoute = 'auto', placement = 'match-dom', segments = [1, 1], pixelSnap = false,
-  bleed, renderOrder: renderOrderProp, shadow: shadowProp, finish, edgeLight: edgeLightProp, material: materialProp, uniforms, materialFactory, onFrame, textureRef, drawInScene = true,
+  bleed, renderOrder: renderOrderProp, finish, effects: effectsProp, material: materialProp, uniforms, materialFactory, onFrame, textureRef, drawInScene = true,
   onPresentationChange, onStatusChange, children,
 }: SurfaceProps<TUniforms>, copy?: SurfaceCopyBinding, attach?: (source: ViewSource) => () => void, viewNearby = false) {
   const host = useSurfaceGpuHost(canvasId)
@@ -104,10 +104,9 @@ export function useSurfaceView<TUniforms = Record<string, never>>({
   const finishModule = useFinishModule(Boolean(finish))
   const finishUnavailable = finishModule === 'unavailable'
   const finishMod = finishUnavailable ? null : finishModule
-  const [shadow, shadowMod] = useSceneShadow(shadowProp, drawInScene)
   const [bleedX, bleedY] = resolveBleed(bleed)
   const heldSegments = useSegmentsByValue(segments)
-  const edgeLight = useHeldByValue(edgeLightProp)
+  const effects = useHeldEffects(effectsProp, drawInScene)
   const renderOrder = resolveRenderOrder(renderOrderProp)
   const [measured, setMeasured] = useState<readonly [number, number]>(() => size ?? [320, 180])
   const effectiveSize: readonly [number, number] = size ?? measured
@@ -118,9 +117,9 @@ export function useSurfaceView<TUniforms = Record<string, never>>({
     host, inScene, exclusive, placement, placeEl, refresh, liveFallback, observesStatus, viewNearby,
   )
   const props: SurfaceRenderProps<TUniforms> = {
-    size: effectiveSize, explicitSize: size, exclusive, finish, edgeLight, finishMod, finishUnavailable, uniforms, onFrame,
+    size: effectiveSize, explicitSize: size, exclusive, finish, effects, finishMod, finishUnavailable, uniforms, onFrame,
     onPresentationChange, pointerEvents, pointerRoute, placement, pixelSnap, bleed: [bleedX, bleedY] as const,
-    shadow, shadowMod, resolution, pageEl, placeEl, holdEl, chromeEl, dockEl, liveRoot, materialFactory, materialProp,
+    resolution, pageEl, placeEl, holdEl, chromeEl, dockEl, liveRoot, materialFactory, materialProp,
     effectiveLive, sleepsFarAway, segments: heldSegments, member, drawInScene, renderOrder,
   }
   const inputs: SurfaceRenderInputs<TUniforms> = { host, captureRoot, activeInScene, observesStatus, props }
@@ -261,18 +260,12 @@ export function useSurfaceView<TUniforms = Record<string, never>>({
 
   useIsoEffect(() => {
     const engine = hostInternals.get(host)?.engine
-    if (!engine || !surface.source) return
-    engine.updateSurfaceShadow({ host, state: surface.gpu }, shadow, shadowMod, surface.reconcileWorkClaim)
+    const hasEffects = effects.length > 0 || surface.gpu.effects.size > 0
+    if (!engine || !surface.source || !hasEffects) return
+    engine.syncSurfaceEffects(surface)
     engine.syncSurfacePad(surface)
-  }, [surface, host, shadow, shadowMod])
-
-  useIsoEffect(() => {
-    const engine = hostInternals.get(host)?.engine
-    const lit = edgeLight !== undefined || surface.gpu.edgeLight !== null
-    if (!engine || !surface.source || !lit) return
-    engine.syncSurfaceEdgeLight(surface)
     host.invalidate()
-  }, [surface, host, edgeLight, drawInScene])
+  }, [surface, host, effects])
 
   const [sizeW, sizeH] = effectiveSize
   // Dropping `size` clears the page slot's own width and height, which only the hold can pin again.
@@ -305,7 +298,7 @@ export function useSurfaceView<TUniforms = Record<string, never>>({
   }, [surface, captureRoot, sizeW, sizeH, sizeExplicit, copy])
 
   useBuiltAtRest(host, {
-    finish, material: materialProp, materialFactory, shadow, edgeLight, onFrame, segments: heldSegments,
+    finish, material: materialProp, materialFactory, effects, onFrame, segments: heldSegments,
     inScene, drawInScene, isFar: residencyReason === 'offscreen', chromeEl,
   })
 

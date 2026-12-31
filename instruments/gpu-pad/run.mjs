@@ -4,7 +4,7 @@
 //
 // The law under test: the default plane's apron covers its padded store, so
 // it draws the root's outline and CSS shadow from the capture, flat or bent,
-// and the `shadow` prop draws no CSS layers for it. The cast shadow of a bent
+// and `pageShadow()` draws no CSS layers for it. The cast shadow of a bent
 // card comes from the box alone (decisions.md #97). With `fadeCssShadow` the
 // CSS shadow in the store fades out as the card rises, and the outline stays
 // (decisions.md #103).

@@ -112,8 +112,10 @@ export function App() {
 - A custom material that shows the capture is a component that calls
   `useSurfaceNodes()` and returns `<primitive object={m} attach="material" />`. The
   `material` prop does not apply the capture for you.
-- For light along a Surface's rounded outline, pass `edgeLight={{}}` instead of writing a
-  shader. It reads the CSS `border-radius` from the capture, so call the function
+- For light along a Surface's rounded outline, pass `effects={[edgeLight()]}` instead of
+  writing a shader. For another draw around the card, make one with `defineSurfaceEffect`. It
+  draws nothing on a mesh with its own geometry or a material that moves its corners.
+  `edgeLight()` reads the CSS `border-radius` from the capture, so call the function
   `useSurfaceRefresh()` returns after code changes the radius in the scene.
 - A captured pixel is premultiplied sRGB. Pass it through `applyCornerMask`, then
   either return it with `encodedOutput`, or decode it with `decodeSurfaceColor`,

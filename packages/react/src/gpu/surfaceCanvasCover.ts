@@ -1,8 +1,8 @@
 // Surface canvas cover — whether a Surface's draws reach the canvas, for the
 // tick that emits them.
 //
-// The law: a card is culled only once everything it draws, its shadow, pad and
-// edge light included, falls outside the canvas, and never while the page still
+// The law: a card is culled only once everything it draws, its pad and
+// effects included, falls outside the canvas, and never while the page still
 // shows its copy there. A card held on the page that covers none of the canvas
 // draws write-free, so it cannot release the page (decisions.md #111).
 //
@@ -10,6 +10,7 @@
 // `surfaceLanding.ts` compares the covers.
 
 import { landingCover, landingPageBox } from './surfaceLanding'
+import { effectsReach } from './surfaceEffects'
 import type { ViewportState } from './host'
 import type { SurfacePose } from './surfaceDom'
 import type { SurfaceRuntime } from './surfaceRuntimeTypes'
@@ -17,15 +18,14 @@ import type { SurfaceRuntime } from './surfaceRuntimeTypes'
 function isOffscreenPose(
   pose: SurfacePose,
   size: readonly [number, number],
-  apron: number,
-  hasShadow: boolean,
+  reach: number,
   viewport: ViewportState,
 ): boolean {
   if ((pose.z ?? 0) !== 0) return false
   const halfExtent =
     Math.hypot(size[0] * Math.abs(pose.sx ?? 1), size[1] * Math.abs(pose.sy ?? 1)) * 0.5 +
-    apron +
-    (hasShadow ? 128 : 16)
+    reach +
+    16
   return (
     pose.x + halfExtent < -viewport.width / 2 ||
     pose.x - halfExtent > viewport.width / 2 ||
@@ -40,7 +40,7 @@ export function culledOffCanvas<T>(
   surface: SurfaceRuntime<T>, pose: SurfacePose, pageRect: DOMRect | null, apron: readonly [number, number], viewport: ViewportState,
 ): boolean {
   if (surface.crossing.phase !== 'gl') return false
-  if (!isOffscreenPose(pose, surface.props.size, Math.max(...apron, surface.gpu.edgeLight?.reach ?? 0), Boolean(surface.gpu.shadow), viewport)) return false
+  if (!isOffscreenPose(pose, surface.props.size, Math.max(...apron) + effectsReach(surface.gpu.effects), viewport)) return false
   return !(surface.pageHeld && landingPageBox(pageRect, viewport))
 }
 

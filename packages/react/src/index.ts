@@ -62,6 +62,12 @@ export {
 } from './primitives/surface/surfaceContext'
 export { useSurfaceNodes, type SurfaceNodes } from './primitives/surface/surfaceMaterials'
 
+// ── Effects ──────────────────────────────────────────────────────────────
+// What a Surface draws beside its content, listed in `effects`.
+export { edgeLight } from './primitives/surface/edgeLightEffect'
+export { defineSurfaceEffect, type SurfaceEffectDefinition, type SurfaceEffectNodes, type SurfaceEffectShade } from './primitives/surface/defineSurfaceEffect'
+export type { SurfaceEffect, SurfaceEffectList } from './primitives/surface/surfaceEffect'
+
 // ── Finishes and light ───────────────────────────────────────────────────
 // A finish is plain data on Surface.Root; the canvas lights it. The presets
 // are copyable values in registry/finishes, not exports.

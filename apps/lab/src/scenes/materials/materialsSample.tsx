@@ -15,10 +15,9 @@ import {
   Surface,
   requestGpuFrame,
   type GpuGeometry,
-  type SurfaceEdgeLight,
+  type SurfaceEffectList,
   type SurfaceFinish,
   type SurfaceFrameContext,
-  type SurfaceShadowOptions,
 } from '@petepetrash/munari/gpu'
 import { bendAhead, placeOn, type Bend } from './materialsBends'
 import { followFingerHold, type FingerPoint } from './materialsHold'
@@ -114,8 +113,7 @@ export interface SampleProps {
   readonly tilt?: SampleTilt
   /** How far the sample stands off the page at rest, in px. */
   readonly rise?: number
-  readonly shadow?: SurfaceShadowOptions
-  readonly edgeLight?: SurfaceEdgeLight
+  readonly effects?: SurfaceEffectList
   readonly renderOrder?: number
   readonly className: string
   readonly style?: CSSProperties
@@ -148,7 +146,7 @@ function useBend(canvasId: string, shape: SampleShape | undefined, isCanvasReady
   return { box, bend: bend?.shape === shape ? bend : null }
 }
 
-export function Sample({ canvasId, isCanvasReady = false, finish, shape, tilt, rise = 0, shadow, edgeLight, renderOrder, className, style, children }: SampleProps) {
+export function Sample({ canvasId, isCanvasReady = false, finish, shape, tilt, rise = 0, effects, renderOrder, className, style, children }: SampleProps) {
   const { box, bend } = useBend(canvasId, shape, isCanvasReady)
   const bent = useRef<{ geometry: GpuGeometry; bend: Bend; width: number; height: number } | null>(null)
   const onFrame = useCallback((ctx: SurfaceFrameContext) => {
@@ -174,8 +172,7 @@ export function Sample({ canvasId, isCanvasReady = false, finish, shape, tilt, r
       inScene={!shape || bend !== null}
       finish={finish}
       segments={shape?.segments}
-      shadow={shadow}
-      edgeLight={edgeLight}
+      effects={effects}
       renderOrder={renderOrder}
       pointerEvents="none"
       onFrame={shape || tilt || rise !== 0 ? onFrame : undefined}

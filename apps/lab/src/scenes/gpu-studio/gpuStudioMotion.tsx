@@ -26,7 +26,7 @@ type SpringMotion<K extends string> = SpringConfig & {
 type MaterialDraw<K extends string, U> = (material: MaterialManifest<U>, settled: (key: K) => boolean) => void
 
 type MotionProps<K extends string, U extends Record<K, number>> =
-  Pick<SurfaceProps<U>, 'canvasId' | 'size' | 'segments' | 'shadow' | 'children' | 'onPresentationChange'> & {
+  Pick<SurfaceProps<U>, 'canvasId' | 'size' | 'segments' | 'effects' | 'children' | 'onPresentationChange'> & {
     readonly inScene: boolean
     readonly material: MaterialManifest<U>
     readonly uniforms: NoInfer<U>

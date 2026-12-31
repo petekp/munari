@@ -21,7 +21,7 @@
 // ledger, and the protocol tick. It owns no mesh, no material, and no
 // placement.
 
-import { useCallback, useEffect, useLayoutEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useState, useSyncExternalStore } from 'react'
 import { trackPointerPlace, type SurfacePartId } from '@munari/core'
 import {
   useSurfaceStore,
@@ -46,8 +46,8 @@ import { watchSurfaceValidation } from './surfaceValidation'
 import { supportsCapture, warnCaptureUnavailableOnce } from './surfaceSupport'
 import { rootSurfaceStatus, type SurfaceRefusalCode } from './surfaceStatus'
 import { noteBrowserRefusalChange, registerBrowserRefusal } from './browserRefusal'
-import { useHeldByValue } from './useHeldByValue'
-import type { SurfaceEdgeLight } from './edgeLightLaw'
+import { useHeldEffectList } from '../../lib/effectList'
+import { listedEffects, type SurfaceEffectList } from './surfaceEffect'
 import { isDevelopmentRuntime } from '../../lib/developmentRuntime'
 import type { SurfaceSize, SurfaceSourceRuntime } from './surfaceSourceRuntime'
 
@@ -61,7 +61,7 @@ import type { SurfaceSize, SurfaceSourceRuntime } from './surfaceSourceRuntime'
 interface SurfaceControlledProps extends SurfaceControls {
   /** Matches a SurfaceCanvas id; omit it for the unnamed default host. */
   canvasId?: SurfaceCanvasId
-  edgeLight?: SurfaceEdgeLight
+  effects?: SurfaceEffectList
   authorIntent?: { requestedInScene: boolean; reason: SurfaceRefusalCode | null }
   children?: React.ReactNode
 }
@@ -81,7 +81,7 @@ export function SurfaceRoot({
   surface,
   name,
   canvasId,
-  edgeLight,
+  effects,
   authorIntent,
   renderIn,
   onPresentationChange,
@@ -193,7 +193,13 @@ export function SurfaceRoot({
     })
   }, [])
 
-  const heldEdgeLight = useHeldByValue(edgeLight ?? null)
+  const ownEffects = listedEffects(effects)
+  const [hasListedEffects, setHasListedEffects] = useState(false)
+  if (ownEffects.length > 0 && !hasListedEffects) setHasListedEffects(true)
+  // A Surface that never listed an effect does not render again when it lands.
+  const canvasShows = useSyncExternalStore(store.subscribe, () => hasListedEffects && store.getState().presented === 'canvas', () => false)
+  const isLanding = canvasShows && renderIn !== 'canvas'
+  const heldEffects = useHeldEffectList(ownEffects, isLanding)
   const root = useMemo<SurfaceRootValue>(
     () => ({
       store,
@@ -204,7 +210,7 @@ export function SurfaceRoot({
       name: store.name,
       instanceId,
       wiring,
-      edgeLight: heldEdgeLight,
+      effects: heldEffects,
       reportMeasuredSize,
       measuredSize: (id) => measured.get(id) ?? null,
       partRuntime: (id): SurfaceSourceRuntime | null => store.part(id)?.runtime ?? null,
@@ -216,7 +222,7 @@ export function SurfaceRoot({
       canvasId,
       instanceId,
       wiring,
-      heldEdgeLight,
+      heldEffects,
       reportMeasuredSize,
       measured,
     ],

@@ -26,14 +26,79 @@ stacking and several canvases.
   with the [CLI](../packages/cli/README.md), and `uniforms` sets its values. When a
   material's vertex stage moves vertices, pointer input still lands on the flat plane. Bend
   with `ctx.deform` instead when the content takes input.
-- `shadow` casts a shadow. `shadow={{ fadeCssShadow: true }}` also fades the CSS
-  box-shadow out as the card rises.
-- `edgeLight` puts light along the rounded outline, from the canvas's key. It needs no
-  `bleed` ([decision #146](decisions/edge-light.md#146)).
+- `effects` lists what the scene draws around and over the card. See [Effects](#effects).
 - `bleed` widens the drawn area past the content box, in CSS px.
 - `renderOrder` stacks Surfaces on a canvas. A higher value draws on top and takes the
   pointer first.
 - `resolution="auto"`, the default, captures one texel for each device pixel.
+
+## Effects
+
+```tsx
+import { Surface, edgeLight, pageShadow } from '@petepetrash/munari/gpu'
+
+<Surface inScene={inScene} effects={[pageShadow(), isActive && edgeLight()]}>
+```
+
+- `pageShadow()` casts a shadow on the page that grows as the card rises.
+  `pageShadow({ fadeCssShadow: true })` also fades the CSS box-shadow out.
+- `edgeLight()` puts light along the rounded outline, from the canvas's key. It needs no
+  `bleed` ([decision #146](decisions/edge-light.md#146)).
+- `false`, `null` and `undefined` in the list draw nothing. When the list holds one effect twice, the later one draws.
+- The page shows no effects, so each one fades with the card's lift and landing. A card that lands
+  keeps its effects until the page has it back, even when the same render drops them.
+- The effects' code loads with the first card that lists them. A lift waits for it for 500 ms at
+  most, and an effect that comes later fades in.
+
+`defineSurfaceEffect` makes an effect of your own. Its shader is a file you compile with the
+[CLI](../packages/cli/README.md), as a custom material is:
+
+```ts
+// ring.material.ts
+import tgpu from 'typegpu'
+import * as d from 'typegpu/data'
+import * as std from 'typegpu/std'
+import { EffectFragmentIn, createMaterialUniformLayout, defineEffectMaterial } from '@petepetrash/munari-cli/author'
+
+const RingUniforms = d.struct({ width: d.f32 })
+const layout = createMaterialUniformLayout(RingUniforms)
+
+const shade = tgpu.fn([EffectFragmentIn], d.vec4f)((ctx) => {
+  'use gpu'
+  const u = layout.$.u
+  const cover = std.clamp(u.width * 0.5 + 0.5 - std.abs(ctx.distance - 5 - u.width * 0.5), 0, 1)
+  return d.vec4f(1, 0.5, 0.1, cover)
+})
+
+export default defineEffectMaterial({
+  name: 'ring',
+  uniforms: { schema: RingUniforms, layout, initial: { width: 3 } },
+  shade,
+})
+```
+
+```ts
+// ring.ts
+import { defineSurfaceEffect } from '@petepetrash/munari/gpu'
+import type { RingUniforms } from './ring.material.gen'
+
+export const ring = defineSurfaceEffect<{ width: number }, RingUniforms>({
+  name: 'ring',
+  stage: 'behind',
+  reach: ({ width }) => width + 6,
+  material: async () => (await import('./ring.material.gen')).ringManifest,
+  uniforms: ({ width }) => ({ width }),
+})
+```
+
+- `stage` is `'behind'`, under the cards and over their shadows, or `'front'`, over this card.
+- `reach` is the most the effect draws past the card's box, in CSS px.
+- `shade` returns a linear color and its alpha. Munari encodes it and fades it.
+- `uniforms` runs each frame. It also gets the card's size, corner radii and height above the page.
+- An effect whose code throws is reported and left out, and the card draws on. The next lift
+  tries it again.
+- An effect of your own does not draw on a card whose material moves its corners in the shader.
+  In development the console says so. A card you bend with `ctx.deform` keeps it.
 
 ## The first lift
 
@@ -51,10 +116,10 @@ mounts when it is pressed. Give it one entry for each kind of card, with the pro
 change how the card is drawn:
 
 ```tsx
-import { Surface, SurfaceCanvas } from '@petepetrash/munari/gpu'
+import { Surface, SurfaceCanvas, pageShadow } from '@petepetrash/munari/gpu'
 import { glassManifest } from './glass.material.gen'
 
-const GLASS = { material: glassManifest, shadow: true }
+const GLASS = { material: glassManifest, effects: [pageShadow()] }
 
 export function Preview({ open }: { open: boolean }) {
   return (
@@ -70,7 +135,7 @@ export function Preview({ open }: { open: boolean }) {
 }
 ```
 
-- An entry takes `finish`, `material` or `materialFactory`, and `shadow` and `edgeLight`.
+- An entry takes `finish`, `material` or `materialFactory`, and `effects`.
   Cards that differ only in `uniforms`, color or roughness share one entry.
 - `motion` says how the card moves. The default, `'moves'`, covers a card you turn. Use
   `'bends'` when `onFrame` calls `ctx.deform`, and `'none'` when the card stays flat.

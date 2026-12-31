@@ -52,7 +52,7 @@ it.each(['flat', 'deformed'] as const)('binds a %s shadow to the current frame b
   const initialBuffer = renderer.frameUniformBuffer
   let frameBuffer = initialBuffer
   Object.defineProperty(renderer, 'frameUniformBuffer', { get: () => frameBuffer })
-  const shadow = createGpuSurfaceShadow(renderer, true)
+  const shadow = createGpuSurfaceShadow(renderer, {})
   const size = [116, 64] as const
   const cardGeo = createPlaneGeometry(renderer.device, ...size, 4, 4)
   const cardMaterial = asGpu<GpuMaterial>({})
@@ -105,7 +105,7 @@ it.each(['flat', 'deformed'] as const)('binds a %s shadow to the current frame b
 
 it.each(['flat', 'deformed'] as const)('draws a %s shadow just under its own card at a negative renderOrder', async (shape) => {
   const { renderer } = stubRenderer()
-  const shadow = createGpuSurfaceShadow(renderer, true)
+  const shadow = createGpuSurfaceShadow(renderer, {})
   const size = [116, 64] as const
   const cardGeo = createPlaneGeometry(renderer.device, ...size, 4, 4)
   const cardMaterial = asGpu<GpuMaterial>({})
@@ -153,7 +153,7 @@ it.each(['flat', 'deformed'] as const)('draws a %s shadow just under its own car
 })
 
 it.each([
-  ['keeps', true, true],
+  ['keeps', {}, true],
   ['fades', { fadeCssShadow: true }, false],
 ] as const)('%s the CSS shadow of a card lifted 72 px when the options are %j', async (_, options, drawsLifted) => {
   const { renderer } = stubRenderer()
@@ -187,7 +187,7 @@ it.each([
 
 it.each(['flat', 'deformed'] as const)('queues no buffer writes for a %s shadow on a frame that changes nothing', async (shape) => {
   const { renderer } = stubRenderer()
-  const shadow = createGpuSurfaceShadow(renderer, true)
+  const shadow = createGpuSurfaceShadow(renderer, {})
   const size = [116, 64] as const
   const cardGeo = createPlaneGeometry(renderer.device, ...size, 4, 4)
   const cardMaterial = asGpu<GpuMaterial>({})
@@ -229,7 +229,7 @@ it.each(['flat', 'deformed'] as const)('queues no buffer writes for a %s shadow 
 
 it("redraws a bent card's shadow mask only after its light or positions change", async () => {
   const { renderer } = stubRenderer()
-  const shadow = createGpuSurfaceShadow(renderer, true)
+  const shadow = createGpuSurfaceShadow(renderer, {})
   const size = [116, 64] as const
   const cardGeo = createPlaneGeometry(renderer.device, ...size, 4, 4)
   const cardMaterial = asGpu<GpuMaterial>({
@@ -294,7 +294,7 @@ it("redraws a bent card's shadow mask only after its light or positions change",
 
 it('casts the plane shadow for a card whose shader moves vertices but offers no mask pipeline', async () => {
   const { renderer } = stubRenderer()
-  const shadow = createGpuSurfaceShadow(renderer, true)
+  const shadow = createGpuSurfaceShadow(renderer, {})
   const size = [116, 64] as const
   const cardGeo = createPlaneGeometry(renderer.device, ...size, 4, 4)
   const cardMaterial = asGpu<GpuMaterial>({ deformsVertices: true })
@@ -333,7 +333,7 @@ it('casts the plane shadow for a card whose shader moves vertices but offers no 
 
 it('settles a bent card\'s shadow whose mask pipeline failed to compile', async () => {
   const { renderer } = stubRenderer()
-  const shadow = createGpuSurfaceShadow(renderer, true)
+  const shadow = createGpuSurfaceShadow(renderer, {})
   const cardGeo = createPlaneGeometry(renderer.device, 116, 64, 4, 4)
   const cardMaterial = asGpu<GpuMaterial>({ deformsVertices: true, shadowMask: { pipeline: () => null, failed: () => true, bindGroups: () => [] } })
   shadow.prewarmDeformed(cardMaterial, cardGeo)

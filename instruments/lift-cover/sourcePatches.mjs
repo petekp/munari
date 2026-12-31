@@ -21,7 +21,7 @@ const signalClose = '          </Surface>\n        </div>\n        <div classNam
 const liftCoverReveal = "import { SurfaceReveal as LiftCoverReveal } from '@petepetrash/munari/gpu'\n"
 const glassTitle = '              <strong>Glass Refract</strong>\n'
 const glassFrame = '    const off = glassOffsetRef.current\n'
-const warmedLine = '  const warmed = readinessSettled(surface.readiness) && (mat ? mat.isReady() && besideReady(surface, mat, tex) : true) && tex.uploaded() && shadowReady && samplesShown\n'
+const warmedLine = '  const warmed = readinessSettled(surface.readiness) && (mat ? mat.isReady() && besideReady(surface, mat, tex, nowMs) : true) && tex.uploaded() && samplesShown\n'
 const offCanvasCull ='  return !(surface.pageHeld && landingPageBox(pageRect, viewport))\n'
 const liftCoverLateHook = "import { useEffect as useLiftCoverEffect, useState as useLiftCoverState } from 'react'\n" +
   'function useLiftCoverLate(ms: number) {\n' +

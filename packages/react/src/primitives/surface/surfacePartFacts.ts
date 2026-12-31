@@ -1,8 +1,8 @@
 // Part facts — what a presenter reads off its part's publication: the live
 // runtime, its texture, size and chrome, the finish a mesh wears when it
-// brings no material, and the light round its outline.
+// brings no material, and the effects drawn beside it.
 
-import type { SurfaceEdgeLight } from './edgeLightLaw'
+import type { SurfaceEffect } from './surfaceEffect'
 import type { SurfaceFinish } from './surfaceFinish'
 import type { SurfacePartPublication } from './surfaceSourceRuntime'
 
@@ -29,7 +29,9 @@ export function finishOf(part: SurfacePartPublication | null): SurfaceFinish | n
   return part?.finish ?? null
 }
 
-/** The light round the outline of every mesh of this part, whatever it wears. */
-export function edgeLightOf(part: SurfacePartPublication | null): SurfaceEdgeLight | null {
-  return part?.edgeLight ?? null
+const NO_EFFECTS: readonly SurfaceEffect[] = []
+
+/** The effects drawn beside every mesh of this part, whatever it wears. */
+export function effectsOf(part: SurfacePartPublication | null): readonly SurfaceEffect[] {
+  return part?.effects ?? NO_EFFECTS
 }

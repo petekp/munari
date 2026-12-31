@@ -14,9 +14,9 @@
 // The page copy has no edge light, so the light fades in once the page has
 // let go and out before it takes the content back (edgeLightLaw.ts).
 //
-// Ownership: `surfaceEdgeLight.ts` loads this module and keeps one per
-// Surface with an `edgeLight`; `surfaceTick.ts` puts the glow before the card
-// and the face after it. The shaders are compiled from
+// Ownership: the `edgeLight()` effect loads this module, and
+// `surfaceEffects.ts` keeps one per Surface that lists it; `surfaceTick.ts`
+// puts the glow before the card and the face after it. The shaders are compiled from
 // packages/cli/src/edgeLight/, twins of SurfaceEdgeLightMeshes.tsx.
 // `edgeLightPageCuts.ts` tells the glow which cards on the page stop it.
 
@@ -27,13 +27,14 @@ import { edgeLightFaceManifest } from './edgeLight/edgeLightFace.gen'
 import { edgeLightGlowManifest } from './edgeLight/edgeLightGlow.gen'
 import { GPU_BUFFER_USAGE_COPY_DST, GPU_BUFFER_USAGE_UNIFORM, GPU_SHADER_STAGE_FRAGMENT } from './gpuConstants'
 import type { GpuDrawItem, GpuMaterial } from './gpuDrawTypes'
-import { DEFAULT_UNLIT_SURFACE_WGSL, type CanvasKeyLight, type GpuRenderer } from './gpuGeometry'
+import { DEFAULT_UNLIT_SURFACE_WGSL, resolveKeyLight, type CanvasKeyLight, type GpuRenderer } from './gpuGeometry'
 import { createUniformWriter } from './gpuUniformWriter'
 import { hexToLinearRgb } from '../lib/linearColor'
 import type { ViewportState } from './host'
 import type { MaterialManifest } from './manifest'
 import { transformPoint, type Mat4 } from './math'
-import { frameBindGroups } from './surfaceDrawState'
+import { BEHIND_LAYER, frameBindGroups, SCREEN_BLEND } from './surfaceDrawState'
+import type { EffectEnvironment, EffectRuntime } from './surfaceEffect'
 import { landingCover } from './surfaceLanding'
 import { createSurfacePipeline, DEPTH_TEST_ONLY, fragmentConstants, submittedDepth } from './surfacePipelineDepth'
 import { createPlaneGeometry, PLANE_VERTEX_BUFFERS } from './surfacePlane'
@@ -80,15 +81,6 @@ export interface SurfaceEdgeLightDraw {
   holdsLanding(now: number): boolean
   dispose(): void
 }
-
-// Encoded color brightens what the canvas holds, and alpha is the brightest
-// channel, so the light is valid premultiplied color over an empty canvas.
-const SCREEN_BLEND: GPUBlendState = {
-  color: { srcFactor: 'one', dstFactor: 'one-minus-src', operation: 'add' },
-  alpha: { srcFactor: 'one', dstFactor: 'one-minus-src-alpha', operation: 'add' },
-}
-// Under every card of its render order and over their shadows, which are at -1.
-const GLOW_LAYER = -0.5
 
 interface EdgeLightProgram {
   readonly uniformLayout: GPUBindGroupLayout
@@ -260,7 +252,7 @@ export function createSurfaceEdgeLight(renderer: GpuRenderer, settled: () => voi
       ...beside,
       geometry: plane,
       material: glowWith(pipeline),
-      layer: GLOW_LAYER,
+      layer: BEHIND_LAYER,
       prePass: (_encoder, draws) => pageCuts.update({ owner, element, renderOrder: card.renderOrder ?? 0, canvas, reach, items }, draws),
     }
   }
@@ -338,5 +330,45 @@ export function createSurfaceEdgeLight(renderer: GpuRenderer, settled: () => voi
       glowMaterial = null
       faceMaterial = null
     },
+  }
+}
+
+export function createEffect({ renderer, changed, redraw }: EffectEnvironment, options: SurfaceEdgeLight): EffectRuntime<SurfaceEdgeLight> {
+  const light = createSurfaceEdgeLight(renderer, changed, redraw)
+  let edgeLight = options
+  return {
+    reach: light.reach,
+    readsKeyLight: true,
+    update(next) { edgeLight = next },
+    isSettled: (material) => light.drawsWith(material) !== undefined,
+    prewarm: (material) => light.prewarm(material),
+    draws({ tick: { frame, surface, lighting }, card, tex, shown }) {
+      const { canvas } = surface.inputs.host
+      if (!canvas) return null
+      const drawn = light.draws({
+        edgeLight,
+        card,
+        raw: tex.view('rgba8unorm'),
+        // The page copy has no light, so the canvas shows none until the page lets go.
+        fade: {
+          canvasMayDraw: card.colorWrite && !surface.pageHeld,
+          targetInScene: surface.headedToScene(),
+          progress: surface.crossing.ramp,
+          time: frame.nowMs,
+        },
+        key: resolveKeyLight(frame.viewport, lighting),
+        worldToCard: surface.invWorldMat,
+        body: shown.kind === 'finish' ? shown.material.body.color : null,
+        owner: surface.id,
+        element: surface.props.placeEl,
+        canvas,
+        viewport: frame.viewport,
+        items: frame.items,
+      })
+      return drawn && { behind: drawn.glow ? [drawn.glow] : undefined, front: [drawn.face] }
+    },
+    isMoving: light.fading,
+    holdsLanding: light.holdsLanding,
+    dispose: light.dispose,
   }
 }

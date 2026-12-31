@@ -13,7 +13,7 @@
 // owns the rest of the light and the order.
 
 import { useState } from 'react'
-import { SurfaceCanvas, type SurfaceFinish, type SurfaceLighting, type SurfaceShadowOptions } from '@petepetrash/munari/gpu'
+import { SurfaceCanvas, pageShadow, type SurfaceFinish, type SurfaceLighting } from '@petepetrash/munari/gpu'
 import { FINISHES, GLASS_FINISHES, nameOf, type MaterialId } from './materialsCatalog'
 import { cutOf, isGlass, type GlassId, type SolidId } from './materialsCuts'
 import { TABLE_LAMP } from './materialsLamp'
@@ -35,8 +35,8 @@ const FOV = 34
 // The library draws a shadow fainter the closer its sample is to the page, so
 // `opacity` is a lifted sample's. A stronger one turned the oil-slick foil's
 // shadow into a dark slab. By eye.
-const SHADOW: SurfaceShadowOptions = { opacity: 0.2, blur: 16 }
-const GLASS_SHADOW: SurfaceShadowOptions = { opacity: 0.05, blur: 18 }
+const EFFECTS = [pageShadow({ opacity: 0.2, blur: 16 })]
+const GLASS_EFFECTS = [pageShadow({ opacity: 0.05, blur: 18 })]
 
 // A sample stands a little off the table, so it casts a shadow at rest.
 const REST_RISE = 14
@@ -60,7 +60,7 @@ const GROUPS: readonly { readonly area: string; readonly ids: readonly MaterialI
 const isDome = (id: GlassId) => id === 'glass-crystal' || id === 'glass-cobalt'
 
 function GlassSample({ id, tilt }: { readonly id: GlassId; readonly tilt: SampleTilt }) {
-  const glass = { canvasId: CANVAS_ID, finishAt: GLASS_FINISHES[id], tilt, rise: GLASS_RISE, shadow: GLASS_SHADOW }
+  const glass = { canvasId: CANVAS_ID, finishAt: GLASS_FINISHES[id], tilt, rise: GLASS_RISE, effects: GLASS_EFFECTS }
   return (
     <div className="table-stack">
       <Sample canvasId={CANVAS_ID} rise={-2} renderOrder={-1} className="table-card">
@@ -77,7 +77,7 @@ function SolidSample({ id, tilt, isCanvasReady }: { readonly id: SolidId; readon
   const finish: SurfaceFinish = { ...FINISHES[id], edge: { width: 0, rimColor: null } }
   return (
     <div className="table-solid" style={{ borderRadius: outline }}>
-      <Sample canvasId={CANVAS_ID} isCanvasReady={isCanvasReady} finish={finish} shape={shape} tilt={tilt} rise={REST_RISE} shadow={SHADOW} className="table-sample" style={{ borderRadius: corner }} />
+      <Sample canvasId={CANVAS_ID} isCanvasReady={isCanvasReady} finish={finish} shape={shape} tilt={tilt} rise={REST_RISE} effects={EFFECTS} className="table-sample" style={{ borderRadius: corner }} />
     </div>
   )
 }

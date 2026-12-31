@@ -1,6 +1,6 @@
 // edge-light-neighbours fixture — four cards around the point where the key
 // light stands. `?renderer=three|gpu` picks the entry, `?lit=` names the cards
-// with an `edgeLight`, and `?scene=` the ones that start in the scene.
+// with an `edgeLight()`, and `?scene=` the ones that start in the scene.
 //
 // The faces hold no text and the ground is one color, so every pixel of a face
 // that differs from the face's own color shows light from somewhere else.

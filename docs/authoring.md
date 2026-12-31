@@ -47,8 +47,8 @@ A descendant may carry either, if it stays inside the root's box. In development
 warns about an outline that will be cut off, except where a `Surface.Mesh` material moves
 vertices. It does not warn about a shadow.
 
-On `/gpu`, the `shadow` prop casts a shadow, and `shadow={{ fadeCssShadow: true }}` fades
-the CSS shadow out as the card rises. Decisions [#90](decisions/chrome.md#90) and
+On `/gpu`, `effects={[pageShadow()]}` casts a shadow on the page, and
+`pageShadow({ fadeCssShadow: true })` fades the CSS shadow out as the card rises. Decisions [#90](decisions/chrome.md#90) and
 [#97](decisions/chrome-pad.md#97) have the full rules.
 
 ## A Surface adds one element to its parent

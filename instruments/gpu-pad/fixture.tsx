@@ -10,7 +10,7 @@
 // and no shadow, and with `ink=0` it paints neither.
 // `ink=ring` paints an opaque 6 px ring as its shadow and an outline at
 // offset 0 over the ring's inner edge, on a half-transparent background;
-// `ink=ring-outline` paints the same outline over a transparent ring. The card always passes the `shadow` prop; `fade=1` sets its `fadeCssShadow`
+// `ink=ring-outline` paints the same outline over a transparent ring. The card always lists `pageShadow()`; `fade=1` sets its `fadeCssShadow`
 // (decisions.md #103). `gpuPad.bend` lifts the plane's middle by that many CSS
 // px through `deform`, and `gpuPad.lift` raises the whole card by that many
 // CSS px through `setPose`. `gpuPad.shadowCapture()` reads the paints and
@@ -39,7 +39,7 @@
 import { createRoot } from 'react-dom/client'
 import { flushSync } from 'react-dom'
 import { useState } from 'react'
-import { Surface, SurfaceCanvas, paintStats, requestGpuFrame, stepGpuFrame, type GpuRenderer, type SurfaceFinish, type SurfaceFrameContext } from '@petepetrash/munari/gpu'
+import { Surface, SurfaceCanvas, pageShadow, paintStats, requestGpuFrame, stepGpuFrame, type GpuRenderer, type SurfaceFinish, type SurfaceFrameContext } from '@petepetrash/munari/gpu'
 import { enableSnapdomCapture } from '@petepetrash/munari/snapdom'
 import { vignetteManifest } from '../../registry/materials/vignette.material.gen'
 
@@ -51,7 +51,7 @@ const slideClass = SLIDE_CLASSES.get(query.get('slide') ?? '')
 const slides = slideClass !== undefined
 const inkClass = slideClass ?? INK_CLASSES.get(query.get('ink') ?? '1') ?? 'gp-card gp-shadow gp-outline'
 const cardClass = query.get('hover') === 'clear' ? `${inkClass} gp-hover-clear` : inkClass
-const shadow = query.get('fade') === '1' ? { fadeCssShadow: true } : true
+const effects = [pageShadow({ fadeCssShadow: query.get('fade') === '1' })]
 const CANVAS_ID = 'gpu-pad'
 const refresh = query.get('refresh') === 'live' ? 'live' : 'auto'
 const stepsPerPageFrame = Number(query.get('stepper') ?? 0)
@@ -159,7 +159,7 @@ function GpuPadFixture() {
     <SurfaceCanvas id={CANVAS_ID} softwareRendering="allow" frameloop={stepsPerPageFrame > 0 ? 'manual' : 'demand'} onReady={(renderer) => { proof.renderer = renderer }} style={{ minHeight: '100vh' }}>
       <style>{css}</style>
       <div style={{ padding: 120, width: 300 }}>
-        <Surface canvasId={CANVAS_ID} inScene={inScene} refresh={refresh} segments={[16, 12]} shadow={shadow} onFrame={onFrame}
+        <Surface canvasId={CANVAS_ID} inScene={inScene} refresh={refresh} segments={[16, 12]} effects={effects} onFrame={onFrame}
           material={materialKind === 'custom' ? vignetteManifest : undefined} finish={materialKind === 'finish' ? FINISH : undefined}
           onPresentationChange={(presented) => { if (presented === 'scene' && proof.shownAt === null) proof.shownAt = performance.now() }}>
           <div className={cardClass} id="card">

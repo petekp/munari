@@ -33,12 +33,13 @@ import { panelOf } from './gpuGeometry'
 import { canvasRests, type GpuHost } from './host'
 import { createManifestDriver, usesUnlitSurfaceShader, type MaterialManifest } from './manifest'
 import { whenIdle } from './solidFrames'
-import { loadEdgeLightDraw } from './surfaceEdgeLight'
+import { listedEffects, type SurfaceEffect } from './surfaceEffect'
+import { cssShadowCapture } from './surfaceEffects'
 import { selectSurfaceMaterial, type SurfaceMaterialSlot } from './surfaceMaterialSlot'
-import { finishModule, shadowModule } from './surfaceModuleLoaders'
+import { finishModule } from './surfaceModuleLoaders'
 import { createPlaneGeometry } from './surfacePlane'
 import type { AnyMaterialManifest, CardAhead } from './SurfacePrewarm'
-import { loadPadDraw, loadShadowApart, padOutset } from './surfaceSlots'
+import { loadPadDraw, padOutset } from './surfaceSlots'
 import type { GpuMaterial, GpuMaterialFactory, GpuRenderer } from './webgpu'
 
 /** A card's draws, read when its turn comes. */
@@ -47,7 +48,8 @@ interface CardPlan {
   readonly lighting: SurfaceLighting
   readonly drawsPad: boolean
   readonly fadesCssShadow: boolean
-  readonly isEdgeLit: boolean
+  /** The effects it draws under this lighting. */
+  readonly effects: readonly SurfaceEffect[]
   /** Equal for cards that draw with the same pipelines. */
   readonly key: string
 }
@@ -94,27 +96,31 @@ function asManifest(material: AnyMaterialManifest): MaterialManifest<unknown> {
   return material as MaterialManifest<unknown>
 }
 
-const materialIds = new WeakMap<object, number>()
-let materialCount = 0
+const ids = new WeakMap<object, number>()
+let idCount = 0
+
+function idOf(value: SurfaceEffect['kind'] | AnyMaterialManifest | GpuMaterialFactory): number {
+  const id = ids.get(value) ?? ++idCount
+  ids.set(value, id)
+  return id
+}
 
 function materialKey({ finish, materialFactory, material }: CardAhead, lighting: SurfaceLighting): string {
   if (finish) return finishVariantKey(resolveFinish(finish), panelOf(lighting) !== undefined)
   const source = materialFactory ?? material
   if (!source) return 'unlit'
-  const id = materialIds.get(source) ?? ++materialCount
-  materialIds.set(source, id)
-  return String(id)
+  return String(idOf(source))
 }
 
 function planCard(card: CardAhead, lighting: SurfaceLighting): CardPlan {
-  const { shadow, edgeLight, motion, hasSegments, chromeEl } = card
+  const { motion, hasSegments, chromeEl } = card
+  const effects = listedEffects(card.effects).filter(({ kind }) => !kind.needsKeyLight || lighting !== 'none')
   const chrome = chromeEl && measureSurfaceChrome(chromeEl)
   const drawsPad = !chrome || padOutset(chrome) > 0
   const hasCssShadow = !chrome || chrome.shadow.length > 0
-  const fadesCssShadow = shadow !== true && shadow !== false && shadow?.fadeCssShadow === true && drawsPad && hasCssShadow
-  const isEdgeLit = Boolean(edgeLight) && lighting !== 'none'
-  const key = JSON.stringify([materialKey(card, lighting), Boolean(shadow), fadesCssShadow, isEdgeLit, drawsPad, motion, hasSegments])
-  return { card, lighting, drawsPad, fadesCssShadow, isEdgeLit, key }
+  const fadesCssShadow = cssShadowCapture(effects) !== null && drawsPad && hasCssShadow
+  const key = JSON.stringify([materialKey(card, lighting), effects.map(({ kind }) => idOf(kind)), fadesCssShadow, drawsPad, motion, hasSegments])
+  return { card, lighting, drawsPad, fadesCssShadow, effects, key }
 }
 
 /** The module, or an error when it cannot load, so that a card built without it does not count as built. */
@@ -143,33 +149,26 @@ async function buildPad(renderer: GpuRenderer, material: GpuMaterial, { drawsPad
   })
 }
 
-async function buildShadow(renderer: GpuRenderer, material: GpuMaterial, { card, fadesCssShadow }: CardPlan): Promise<void> {
-  const { shadow, motion, hasSegments } = card
-  if (!shadow) return
-  const mod = await loaded(shadowModule)
+async function buildEffect({ kind, options }: SurfaceEffect, renderer: GpuRenderer, material: GpuMaterial, { card: { motion, hasSegments } }: CardPlan): Promise<void> {
   const bends = motion === 'bends' || (hasSegments === true && motion !== 'none' && !material.deformsVertices)
+  const code = await loaded(kind.load)
   await buildDraw((wake) => {
-    const handle = mod.createGpuSurfaceShadow(renderer, shadow, wake)
+    const effect = code.createEffect({ renderer, changed: wake, redraw() {} }, options)
     const plane = createPlaneGeometry(renderer.device, 1, 1)
     plane.deformed = bends
     return {
-      settled: () => handle.prewarmDeformed(material, plane) && handle.isReady(),
+      settled: () => effect.prewarm(material, plane),
       dispose() {
-        handle.dispose()
+        effect.dispose()
         plane.dispose()
       },
     }
   })
-  if (fadesCssShadow) await (await loaded(loadShadowApart)).prewarmShadowApart(renderer)
 }
 
-async function buildEdgeLight(renderer: GpuRenderer, material: GpuMaterial, { isEdgeLit }: CardPlan): Promise<void> {
-  if (!isEdgeLit) return
-  const mod = await loaded(loadEdgeLightDraw)
-  await buildDraw((wake) => {
-    const light = mod.createSurfaceEdgeLight(renderer, wake, () => {})
-    return { settled: () => light.prewarm(material), dispose: light.dispose }
-  })
+async function buildShadowApart(renderer: GpuRenderer, _material: GpuMaterial, { effects, fadesCssShadow }: CardPlan): Promise<void> {
+  const capture = fadesCssShadow ? cssShadowCapture(effects) : null
+  if (capture) await (await loaded(capture)).prewarmShadowApart(renderer)
 }
 
 const idle = (rests = false) => new Promise<void>((resolve) => { whenIdle(resolve, rests) })
@@ -194,7 +193,8 @@ async function buildCard(host: GpuHost, renderer: GpuRenderer, queue: BuildQueue
     if (!await becomesReady(material, isWanted)) return false
     queue.turns ||= plan.card.motion !== 'none' || material.deformsVertices === true
     queue.readsBackdrop ||= material.needsBackdrop === true
-    for (const build of [buildPad, buildShadow, buildEdgeLight]) {
+    const buildEach = plan.effects.map((effect): typeof buildPad => (...on) => buildEffect(effect, ...on))
+    for (const build of [buildPad, ...buildEach, buildShadowApart]) {
       while (isWanted() && !canvasRests(host)) await idle()
       if (!isWanted()) return false
       await build(renderer, material, plan)

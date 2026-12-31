@@ -1,4 +1,4 @@
-// edge-light-cost — what `edgeLight` costs a page: the frame it is on for, and
+// edge-light-cost — what `edgeLight()` costs a page: the frame it is on for, and
 // the first frame a card shows in the scene.
 //
 // Four 420 by 236 px cards stand 32 px apart, and the key light circles the

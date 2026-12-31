@@ -5,16 +5,19 @@ import { flushSync } from 'react-dom'
 import { createRoot } from 'react-dom/client'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { FRAME_STEP_CEILING_MS, LANDING_WAIT_MS, setCaptureEngine } from '@munari/core'
+import { edgeLight } from './edgeLightEffect'
 import { getOrCreateGpuHost, hostInternals, type RegisteredSurface } from './host'
 import { asGpu } from './gpuTestDoubles'
 import type { GpuDrawItem } from './webgpu'
 import { Surface } from './Surface'
+import type { SurfaceEffect } from './surfaceEffect'
 import { makeCrossingTestCapture, makeCrossingTestEngine } from './surfaceCrossingTestEngine'
 import { SurfaceRevealContext } from './surfaceRevealContext'
 import { createRevealSection } from './surfaceRevealSection'
 import { landingHarness, roots, sizeViewport, submit, unreadyMaterial } from './surfaceLandingTestHost'
 
 const { mountHost, mountPair, mountUnreadyPair } = landingHarness(flushSync)
+const BESIDE: SurfaceEffect = { kind: { ...edgeLight().kind, name: 'beside' }, options: undefined }
 
 beforeEach(() => {
   setCaptureEngine(makeCrossingTestCapture(vi.fn()).engine)
@@ -281,7 +284,7 @@ it('lands a Surface at once when it overlaps a page hold or a lifting Surface ab
   }
 })
 
-it('withholds the edge light of a card with it once its reveal section retires', () => {
+it('withholds what an effect draws beside a card once its reveal section retires', () => {
   const host = getOrCreateGpuHost('landing-edge-light')
   const internal = hostInternals.get(host)
   if (!internal) throw new Error('The host has no internals')
@@ -291,16 +294,17 @@ it('withholds the edge light of a card with it once its reveal section retires',
   const section = createRevealSection(() => undefined, host)
   internal.setEngine({
     ...makeCrossingTestEngine(),
-    syncSurfaceEdgeLight: (surface) => {
-      surface.gpu.edgeLight ??= {
+    syncSurfaceEffects: ({ gpu }) => {
+      if (gpu.effects.has(BESIDE.kind)) return
+      gpu.effects.set(BESIDE.kind, { options: undefined, runtime: {
         reach: 0,
-        drawsWith: () => true,
+        readsKeyLight: false,
+        update() {},
+        isSettled: () => true,
         prewarm: () => true,
-        draws: ({ card }) => ({ glow: { ...card, onPassComplete: undefined }, face: { ...card, onPassComplete: undefined } }),
-        fading: () => false,
-        holdsLanding: () => false,
+        draws: ({ card }) => ({ behind: [{ ...card, onPassComplete: undefined }], front: [{ ...card, onPassComplete: undefined }] }),
         dispose() {},
-      }
+      } })
     },
   })
   const container = document.createElement('div')
@@ -309,7 +313,7 @@ it('withholds the edge light of a card with it once its reveal section retires',
   roots.push(root)
   try {
     flushSync(() => root.render(createElement(SurfaceRevealContext, { value: section }, createElement(Surface, {
-      canvasId: 'landing-edge-light', inScene: true, size: [200, 120], edgeLight: {},
+      canvasId: 'landing-edge-light', inScene: true, size: [200, 120], effects: [BESIDE],
     }, createElement('div', null, 'card')))))
     const [surface] = [...internal.surfaces.values()]
     if (!surface) throw new Error('The Surface must register')

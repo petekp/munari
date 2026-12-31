@@ -82,8 +82,8 @@ import {
   type AuthoredWrites,
 } from './surfaceWrites'
 import { paintFillsStore, pageBoxOf } from './surfaceSourceRuntime'
-import { MeshEdgeLight } from './edgeLightLoader'
-import { edgeLightOf, finishOf, readRuntimeFacts } from './surfacePartFacts'
+import { MeshEffects } from './surfaceEffectLoader'
+import { effectsOf, finishOf, readRuntimeFacts } from './surfacePartFacts'
 import { createMatchDomResult, placeOnDom } from './matchDom'
 import type { SurfaceStore } from './surfaceHandle'
 import { useSurfaceHostContext } from './surfaceHostContext'
@@ -162,9 +162,9 @@ export function SurfacePresenter({
   // it during its own render — before either commit — is the case the cast
   // covers over, and there is no earlier moment a mesh could exist.
   useImperativeHandle(ref, () => mountedMesh as THREE.Mesh, [mountedMesh])
-  // Out of three's render path until its pipelines are built, so its first
-  // draw blocks no frame. The page copy holds meanwhile: nothing has proved.
-  const { compiled, holds, materialFailed } = useHeldCompile(mountedMesh)
+  // Not rendered until pipelines and effects are built, so its first draw
+  // blocks no frame. The page copy holds meanwhile.
+  const { compiled, holds, holdDraw, materialFailed } = useHeldCompile(mountedMesh)
   const materialFailedRef = useLatest(materialFailed)
   const materialRef = useRef<MeshBasicNodeMaterial>(null)
   const pressedRef = useRef<ForwardPointerSample | null>(null)
@@ -798,7 +798,7 @@ export function SurfacePresenter({
         ) : (
           <SlotMaterial material={slotMaterial} slot={materialSlot} pad={padMeshDrawn({ alpha, flat: geometry === undefined, radius }, chrome)} />
         )}
-        <MeshEdgeLight edgeLight={edgeLightOf(part)} worn={{ material, geometry }} finish={finish} slot={materialSlot} drawsColor={drawsColor} store={store} landing={landing} />
+        <MeshEffects effects={effectsOf(part)} worn={{ material, geometry }} finish={finish} slot={materialSlot} holdDraw={holdDraw} drawsColor={drawsColor} store={store} landing={landing} />
         {children}
       </mesh>
       </SurfaceAnchorContext>

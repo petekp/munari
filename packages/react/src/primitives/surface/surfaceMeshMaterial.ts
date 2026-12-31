@@ -13,7 +13,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, type Dispatch, t
 import * as THREE from 'three'
 import { MeshBasicNodeMaterial, type UniformNode } from 'three/webgpu'
 import { Discard, Fn, diffuseColor, float, mix, positionLocal, step, texture as textureNode, uniform, uv, vec2, vec3 } from 'three/tsl'
-import { ALPHA_DISCARD_FLOOR, resolveRadii, type SurfaceChrome } from '@munari/core'
+import { ALPHA_DISCARD_FLOOR, CURRENT_CAPTURE_WAIT_MS, resolveRadii, type SurfaceChrome } from '@munari/core'
 import type { SurfaceRadius } from './SurfaceMesh'
 import { encodedOutput } from '../../lib/surfaceOutput'
 import { applyCornerMask, surfaceRadiusMask } from '../../lib/surfaceRadius'
@@ -101,6 +101,9 @@ export function useDefaultSurfaceMaterial(
   return material
 }
 
+/** As long as a lift waits for a current capture. */
+const LONGEST_EFFECT_HOLD_MS = CURRENT_CAPTURE_WAIT_MS
+
 const counter = (set: Dispatch<SetStateAction<number>>) => () => {
   set((count) => count + 1)
   return () => set((count) => count - 1)
@@ -113,20 +116,31 @@ const counter = (set: Dispatch<SetStateAction<number>>) => () => {
  * content's pipelines build beside the pad's. A hold placed after the first
  * draw does not take the mesh out of the render path again. `materialFailed`
  * is true while the slot reports a material that cannot be built
- * (SurfaceMaterialValue.fail).
+ * (SurfaceMaterialValue.fail). An effect holds the draw through
+ * `holdDraw`, and all of them together for LONGEST_EFFECT_HOLD_MS from
+ * the moment the content could draw. An effect that comes later fades in.
  */
 export function useHeldCompile(mesh: THREE.Mesh | null) {
   const [compileHolds, setCompileHolds] = useState(0)
   const [drawHolds, setDrawHolds] = useState(0)
+  const [effectHolds, setEffectHolds] = useState(0)
+  const [effectsAreLate, setEffectsAreLate] = useState(false)
   const [failures, setFailures] = useState(0)
   const drewOnce = useRef(false)
   const built = useSurfaceCompiled(compileHolds > 0 && !drewOnce.current ? null : mesh)
-  const compiled = built && (drawHolds === 0 || drewOnce.current)
+  const waitsForEffects = built && drawHolds === 0 && effectHolds > 0 && !effectsAreLate && !drewOnce.current
+  const compiled = built && (drewOnce.current || (drawHolds === 0 && !waitsForEffects))
+  useEffect(() => {
+    if (!waitsForEffects) return
+    const timer = setTimeout(() => setEffectsAreLate(true), LONGEST_EFFECT_HOLD_MS)
+    return () => clearTimeout(timer)
+  }, [waitsForEffects])
   useEffect(() => {
     if (compiled) drewOnce.current = true
   }, [compiled])
   const holds = useMemo(() => ({ hold: counter(setCompileHolds), holdDraw: counter(setDrawHolds), fail: counter(setFailures) }), [])
-  return { compiled, holds, materialFailed: failures > 0 }
+  const [holdDraw] = useState(() => counter(setEffectHolds))
+  return { compiled, holds, holdDraw, materialFailed: failures > 0 }
 }
 
 /**

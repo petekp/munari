@@ -1,6 +1,6 @@
 # munari decisions
 
-Code cites `decisions.md #N`. Each decision takes the next free number, #156, and a row below.
+Code cites `decisions.md #N`. Each decision takes the next free number, #157, and a row below.
 Never reuse a number. Keep measured limits with their evidence.
 
 | Area | File |
@@ -18,7 +18,8 @@ Never reuse a number. Keep measured limits with their evidence.
 | Removing a Surface | [decisions/surface-removal.md](decisions/surface-removal.md) |
 | Surface chrome: radii, outlines and shadows | [decisions/chrome.md](decisions/chrome.md) |
 | The capture pad | [decisions/chrome-pad.md](decisions/chrome-pad.md) |
-| A Surface's edge light | [decisions/edge-light.md](decisions/edge-light.md) |
+| Effects | [decisions/effects.md](decisions/effects.md) |
+| Edge light | [decisions/edge-light.md](decisions/edge-light.md) |
 | Surface shadows on `/gpu` | [decisions/shadows.md](decisions/shadows.md) |
 | A Surface's capture in other draws | [decisions/sampled-surfaces.md](decisions/sampled-surfaces.md) |
 | Handoffs between page and canvas | [decisions/handoff.md](decisions/handoff.md) |
@@ -147,7 +148,7 @@ Never reuse a number. Keep measured limits with their evidence.
 | <a id="100"></a>[#100](decisions/fidelity-tolerances.md#100) | `gate:handoff-fidelity` accepts one level on a scaled image a case names
 | <a id="101"></a>[#101](decisions/fidelity-tolerances.md#101) | `gate:handoff-fidelity` accepts the clock's rounding on content a linear translation moves
 | <a id="102"></a>[#102](decisions/gpu.md#102) | A `/gpu` Surface stacks by `renderOrder`
-| <a id="103"></a>[#103](decisions/shadows.md#103) | A `/gpu` Surface fades its CSS shadow with altitude only when `shadow` sets `fadeCssShadow`
+| <a id="103"></a>[#103](decisions/shadows.md#103) | `pageShadow()` fades a `/gpu` card's CSS shadow only with `fadeCssShadow`
 | <a id="104"></a>[#104](decisions/fidelity-tolerances.md#104) | `gate:handoff-fidelity` accepts two levels on rotated or scaled content a case names
 | <a id="105"></a>[#105](decisions/capture.md#105) | gate:input-regions accepts one level where the field sits in a translucent group
 | <a id="106"></a>[#106](decisions/fidelity-tolerances.md#106) | `gate:handoff-fidelity` accepts one pixel on Genie's snapDOM landing at device scale 2
@@ -190,7 +191,7 @@ Never reuse a number. Keep measured limits with their evidence.
 | <a id="143"></a>[#143](decisions/capture.md#143) | A refreshed copy is updated in place
 | <a id="144"></a>[#144](decisions/capture.md#144) | The page's rules by id and name also match a copy
 | <a id="145"></a>[#145](decisions/overlap.md#145) | Where Surfaces overlap, the front one takes the pointer
-| <a id="146"></a>[#146](decisions/edge-light.md#146) | An edge light is its own Surface property, drawn beside the card
+| <a id="146"></a>[#146](decisions/edge-light.md#146) | An edge light is drawn beside the card
 | <a id="147"></a>[#147](decisions/input.md#147) | A wheel waits for script only over content the scene hovers
 | <a id="148"></a>[#148](decisions/turned-cards.md#148) | A `/gpu` canvas draws four samples per pixel only while a card is turned or bent
 | <a id="149"></a>[#149](decisions/surface-mesh.md#149) | A bent card at rest draws its small cells joined
@@ -200,3 +201,4 @@ Never reuse a number. Keep measured limits with their evidence.
 | <a id="153"></a>[#153](decisions/canvas-frames.md#153) | When a scroll draws
 | <a id="154"></a>[#154](decisions/gpu.md#154) | Direct media capture on `/gpu`
 | <a id="155"></a>[#155](decisions/pipelines.md#155) | On `/gpu`, a card at rest builds its pipelines before its first lift
+| <a id="156"></a>[#156](decisions/effects.md#156) | A Surface draws its effects from one list

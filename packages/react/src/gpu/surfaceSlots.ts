@@ -6,15 +6,15 @@ import { freeAfterFrame, type GpuHost, type HostInternal } from './host'
 import { createManifestDriver, usesUnlitSurfaceShader } from './manifest'
 import { panelOf } from './gpuGeometry'
 import type { SurfaceProps } from './surfaceDom'
-import type { FinishModule, ShadowModule } from './surfaceModuleLoaders'
+import type { FinishModule } from './surfaceModuleLoaders'
 import type { PlaneGeometryParameters, SurfaceGpuState } from './surfaceResources'
 import { timeMeshWork } from './meshWork'
 import { reshapePlane } from './surfacePlane'
-import type { SurfaceRuntime } from './surfaceRuntimeTypes'
+import type { SurfaceRenderProps, SurfaceRuntime } from './surfaceRuntimeTypes'
 import { materialRefusal } from './surfaceStatus'
 import type { SurfaceMaterialPresentation } from './surfaceMaterialSlot'
 import type { GpuGeometry, GpuMaterial, GpuMaterialFactory, GpuRenderer, GpuSurfaceTexture } from './webgpu'
-import { syncEdgeLight } from './surfaceEdgeLight'
+import { cardEffects, cssShadowCapture, effectsHold, effectsReadKeyLight, followCard, syncEffects } from './surfaceEffects'
 import type { SurfacePad } from './surfacePadDraw'
 import { repad } from './surfacePadHold'
 
@@ -30,15 +30,15 @@ type MaterialInputs<TUniforms> = Pick<SurfaceProps<TUniforms>, 'finish' | 'mater
 }
 
 // A key light move changes only the frame's key light, so it redraws a Surface
-// only when a draw of it reads that light: a finish, an edge light, a shadow, or
-// a custom material whose shader reads it. `onFrame` is not handed the light. A material
+// only when a draw of it reads that light: a finish, an effect, or a custom
+// material whose shader reads it. `onFrame` is not handed the light. A material
 // still selecting draws with the light of its first frame.
 export function observesKeyLight<T>(
   state: SurfaceGpuState<T>,
-  props: Pick<SurfaceProps<T>, 'finish' | 'edgeLight' | 'shadow' | 'drawInScene'>,
+  props: Pick<SurfaceRenderProps<T>, 'finish' | 'effects' | 'drawInScene'>,
 ): boolean {
   if (!props.drawInScene) return false
-  if (props.finish || props.edgeLight || props.shadow || state.shadow) return true
+  if (props.finish || effectsReadKeyLight(props.effects, state.effects)) return true
   return presentationReadsKeyLight(state.uploadedMaterial) || presentationReadsKeyLight(state.materialSlot)
 }
 
@@ -66,23 +66,15 @@ function prepareSurfaceSlots<T>(start: SurfaceSlotStart<T>, renderer: GpuRendere
   const { engine, host, surface } = start
   const { gpu: state, props } = surface
   const geometry = surfacePlane(surface)
-  const changed = () => {
-    host.invalidate()
-    surface.reconcileWorkClaim()
-  }
   state.tex = engine.createGpuSurfaceTexture(renderer)
   state.geo = buildPlane(engine, renderer, surface, geometry)
   state.geometryParameters = geometry
   const selectsMaterial = !state.materialSlot && props.drawInScene
   if (selectsMaterial) updateSurfaceMaterial({ engine, host, state }, props, surface.materialChanged)
-  if (!state.shadow && props.shadow && props.shadowMod && props.drawInScene) {
-    state.shadow = props.shadowMod.createGpuSurfaceShadow(renderer, props.shadow, changed)
-    void state.shadow.ready.then(changed, changed)
-  }
-  state.shadow?.prewarmDeformed(state.materialSlot?.material ?? null, state.geo)
+  syncSurfaceEffects(surface)
+  followCard(state)
   state.upload.lastPaint = -1
   if (!selectsMaterial) syncSurfacePad(surface)
-  syncSurfaceEdgeLight(surface)
 }
 
 /**
@@ -131,7 +123,6 @@ export function padOutset(chrome: SurfaceChrome): number {
   return cutsCorners ? 0 : chrome.outset
 }
 
-export const loadShadowApart = lazyModule(() => import('./surfaceShadowApart'), 'the shadow capture code could not load, so a Surface draws its shadow with its content.')
 export const loadPadDraw = lazyModule(() => import('./surfacePadDraw'), 'the pad draw code could not load, so a material that draws the box alone leaves out the shadow and outline around it.')
 
 // lazyModule runs each distinct wake once per load, so a Surface passes the same
@@ -144,7 +135,7 @@ function moduleWake<T>(surface: SurfaceRuntime<T>): () => void {
     wake = () => {
       if (!surface.mounted) return
       syncSurfacePad(surface)
-      syncSurfaceEdgeLight(surface)
+      syncSurfaceEffects(surface)
       surface.inputs.host.invalidate()
     }
     moduleWakes.set(surface, wake)
@@ -152,9 +143,9 @@ function moduleWake<T>(surface: SurfaceRuntime<T>): () => void {
   return wake
 }
 
-/** Keeps the draws that light the card's outline while the Surface has an `edgeLight`. */
-export function syncSurfaceEdgeLight<T>(surface: SurfaceRuntime<T>): void {
-  syncEdgeLight(surface, moduleWake(surface))
+/** Runs the effects the Surface lists. */
+export function syncSurfaceEffects<T>(surface: SurfaceRuntime<T>): void {
+  syncEffects(surface, moduleWake(surface))
 }
 
 /** Whether the pad draws under `material`: true while its module or pipelines load, false once either cannot. */
@@ -183,16 +174,15 @@ function syncPadDraw<T>(surface: SurfaceRuntime<T>, needed: boolean) {
 
 /**
  * Captures the root's CSS shadow apart from its outline while the plane draws
- * the pad and `shadow` sets `fadeCssShadow`, so the shadow in the store can
+ * the pad and an effect fades that shadow, so the shadow in the store can
  * fade as the card rises (decisions.md #103). Returns whether the chrome needs
  * the twins, true while their module loads.
  */
 function syncShadowApart<T>(surface: SurfaceRuntime<T>, chrome: SurfaceChrome, pad: number): boolean {
-  const { gpu, props, inputs: { host } } = surface
+  const { gpu, inputs: { host } } = surface
   const renderer = host.renderer
-  const shadowOptions = props.shadow === true || props.shadow === false ? undefined : props.shadow
-  const fades = shadowOptions?.fadeCssShadow === true
-  if (!fades || pad === 0 || chrome.shadow.length === 0 || !renderer) {
+  const loadShadowApart = cssShadowCapture(cardEffects(surface))
+  if (!loadShadowApart || pad === 0 || chrome.shadow.length === 0 || !renderer) {
     // The paint the scene keeps through a pad change may need these twins.
     if (!gpu.padCapture) {
       freeAfterFrame(host, gpu.shadowApart)
@@ -228,7 +218,7 @@ export function twinsUnready<T>(surface: SurfaceRuntime<T>, chrome: SurfaceChrom
   const { gpu, source, props } = surface
   if (!gpu.cssShadowFading || !source || chrome.shadow.length === 0) return false
   const apart = gpu.shadowApart
-  if (!apart) return !loadShadowApart.failed()
+  if (!apart) return cssShadowCapture(cardEffects(surface))?.failed() === false
   return !apart.failed() && !apart.readyFor(chrome, props.size, source.scale())
 }
 
@@ -278,7 +268,7 @@ export function updateSurfaceMaterial<TUniforms>(
   const renderer = host.renderer
   if (!renderer) return
   const changed = () => {
-    state.shadow?.prewarmDeformed(state.materialSlot?.material ?? null, state.geo)
+    followCard(state)
     host.invalidate()
     materialChanged()
   }
@@ -290,33 +280,6 @@ export function updateSurfaceMaterial<TUniforms>(
   changed()
 }
 
-export function updateSurfaceShadow<TUniforms>(
-  { host, state }: Pick<SlotEnvironment<TUniforms>, 'host' | 'state'>,
-  shadow: SurfaceProps['shadow'],
-  shadowMod: ShadowModule | null,
-  reconcileWork: () => void,
-): void {
-  const renderer = host.renderer
-  if (!renderer) return
-  const changed = () => {
-    host.invalidate()
-    reconcileWork()
-  }
-  if (!shadow || !shadowMod) {
-    freeAfterFrame(host, state.shadow)
-    state.shadow = null
-    changed()
-  } else if (state.shadow) {
-    state.shadow.updateOptions(shadow)
-    changed()
-  } else {
-    state.shadow = shadowMod.createGpuSurfaceShadow(renderer, shadow, changed)
-    void state.shadow.ready.then(changed, changed)
-  }
-  state.shadow?.prewarmDeformed(state.materialSlot?.material ?? null, state.geo)
-  reconcileWork()
-}
-
 export function updateSurfaceGeometry<TUniforms>(surface: SurfaceRuntime<TUniforms>): void {
   const { engine, gpu: state, inputs: { host } } = surface
   const renderer = host.renderer
@@ -326,7 +289,7 @@ export function updateSurfaceGeometry<TUniforms>(surface: SurfaceRuntime<TUnifor
   if (state.geometryParameters?.every((value, i) => value === next[i])) return
   state.geo = buildPlane(engine, renderer, surface, next)
   state.geometryParameters = next
-  state.shadow?.prewarmDeformed(state.materialSlot?.material ?? null, state.geo)
+  followCard(state)
   freeAfterFrame(host, previous)
   host.invalidate()
 }
@@ -349,7 +312,8 @@ export function releaseSurfaceMaterial<TUniforms>(state: SurfaceGpuState<TUnifor
 }
 
 export function clearSurfaceGpuSlots<TUniforms>(state: SurfaceGpuState<TUniforms>, internal?: HostInternal): void {
-  const { materialSlot, uploadedMaterial, geo, tex, shadow, shadowApart, padDraw, edgeLight } = state
+  const { materialSlot, uploadedMaterial, geo, tex, shadowApart, padDraw } = state
+  const effects = [...state.effects.values()]
   state.materialSlot = null
   state.attributesMissing = null
   state.uploadedMaterial = null
@@ -359,17 +323,16 @@ export function clearSurfaceGpuSlots<TUniforms>(state: SurfaceGpuState<TUniforms
   state.geo = null
   state.geometryParameters = null
   state.tex = null
-  state.shadow = null
+  state.effects.clear()
+  state.heldSince = new WeakMap()
   state.shadowApart = null
   state.padDraw = null
-  state.edgeLight = null
   state.upload.lastPaint = -1
 
   const runDispose = () => {
-    shadow?.dispose()
+    for (const { runtime } of effects) runtime.dispose()
     shadowApart?.dispose()
     padDraw?.dispose()
-    edgeLight?.dispose()
     materialSlot?.release()
     uploadedMaterial?.release()
     geo?.dispose()
@@ -400,12 +363,14 @@ export function needsSurfaceWorkClaim<TUniforms>(
 ): boolean {
   if (!crossingDraws(crossing.phase).gl) return false
   if (crossing.phase === 'lifting') return liftNeedsWork(crossing, state, drawsInScene, finishUnavailable, nowMs)
-  const { materialSlot, upload, bodyCapture, padCapture } = state
+  const { materialSlot, uploadedMaterial, upload, bodyCapture, padCapture } = state
   if (crossing.phase === 'landing') return true
   // A ramp held behind a reveal section that has not opened waits for the section, and opening wakes the host.
   if (crossing.ramp < 1 && !revealPending) return true
   const material = materialSlot?.material
   const compiling = material && (!material.isReady() || material.isPending?.())
-  // A shadow claims nothing: each of its loads and compiles invalidates the host when it settles, either way.
-  return Boolean(bodyCapture?.nativeFrame || padCapture?.nativeFrame || upload.extraUploads > 0 || compiling)
+  // Each load and build of an effect invalidates the host when it settles. Only the end of a material's wait for one needs
+  // frames, since nothing else draws the frame that finds the time is up.
+  const waitsToShow = material && uploadedMaterial && uploadedMaterial.shown !== materialSlot.shown && effectsHold(state, material, nowMs)
+  return Boolean(bodyCapture?.nativeFrame || padCapture?.nativeFrame || upload.extraUploads > 0 || compiling || waitsToShow)
 }

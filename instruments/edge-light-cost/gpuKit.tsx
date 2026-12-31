@@ -1,15 +1,15 @@
 // The four cards on the `/gpu` entry.
 
-import { Surface, SurfaceCanvas, createSurfaceLight, type SurfaceLighting } from '@petepetrash/munari/gpu'
+import { Surface, SurfaceCanvas, createSurfaceLight, edgeLight, type SurfaceLighting } from '@petepetrash/munari/gpu'
 import type { RendererKit } from './main'
 
 const key = createSurfaceLight()
 const LIGHTING: SurfaceLighting = { key }
-const EDGE_LIGHT = {}
+const EFFECTS = [edgeLight()]
 
 export const kit: RendererKit = {
   Card: ({ inScene, lit, onScene, children }) => (
-    <Surface canvasId="edge-light-cost" inScene={inScene} edgeLight={lit ? EDGE_LIGHT : undefined}
+    <Surface canvasId="edge-light-cost" inScene={inScene} effects={lit ? EFFECTS : undefined}
       onPresentationChange={(presentation) => { if (presentation === 'scene') onScene() }}>
       {children}
     </Surface>

@@ -1,12 +1,12 @@
 # Decisions: a Surface's edge light
 
-Rules for `edgeLight`, the light from the canvas's key along a Surface's rounded outline. Code cites each rule as `decisions.md #N`; the [index](../decisions.md) maps every number to its file.
+Rules for `edgeLight()`, the effect that draws light from the canvas's key along a Surface's rounded outline. Code cites each rule as `decisions.md #N`; the [index](../decisions.md) maps every number to its file.
 
 <a id="146"></a>
 
-## #146 — An edge light is its own Surface property, drawn beside the card
+## #146 — An edge light is drawn beside the card
 
-`edgeLight` gives a Surface a thin bright line on its outline and a soft glow on both sides of it. It works on both entries, over the page's own look, a finish or a developer's own material, within the limits below. Munari reads the corners from the element's `border-radius` and the light from the canvas's key, so there is no shader or `bleed` to write. With `lighting="none"` there is no key, and no edge light.
+`edgeLight()`, listed in `effects` ([#156](effects.md#156)), gives a Surface a thin bright line on its outline and a soft glow on both sides of it. It works on both entries, over the page's own look, a finish or a developer's own material, within the limits below. Munari reads the corners from the element's `border-radius` and the light from the canvas's key, so there is no shader or `bleed` to write. With `lighting="none"` there is no key, and no edge light.
 
 The light was first a field of `finish`. That gave the whole card a lit body, whose shade differed from the page's (21 against 28 of 255 on the example's cards), so the lift showed a color step. It also excluded a developer's own material.
 
@@ -48,7 +48,7 @@ Both use a screen blend, so they only brighten what the canvas holds. Over an em
 
 ### Where the glow stops
 
-Every Surface adds its page copy to one shared list, `packages/react/src/lib/pageCards.ts`. A page without `edgeLight` does nothing else for it. When a glow is about to draw, `pageCardCuts.ts` reads what each card on the list paints, and the glow's shader draws nothing there.
+Every Surface adds its page copy to one shared list, `packages/react/src/lib/pageCards.ts`. A page with no edge light does nothing else for it. When a glow is about to draw, `pageCardCuts.ts` reads what each card on the list paints, and the glow's shader draws nothing there.
 
 - A card is what it paints. The read starts at the Surface's element and goes in to the first opaque box of each branch, with its rounded corners, its opacity and any `overflow` around it. So a page slot wider than its card leaves the ground beside the card lit.
 - A card is not cut once the scene shows it, or on the frame that lifts it, because its own draw covers the glow from then on.
@@ -61,11 +61,11 @@ Two other designs were rejected. A slower change of the glow on the face still s
 
 The page copy has no edge light. So the light fades in over 180 ms once the canvas shows the card, and a landing waits for it to fade out, for at most 500 ms.
 
-The light always starts from nothing. A `SceneSurface` fades in as it appears, and so does a light turned on for a card already in the scene, once its code and shaders are ready. Turning `edgeLight` off removes the light in one frame, on both renderers.
+The light always starts from nothing. A `SceneSurface` fades in as it appears, and so does a light turned on for a card already in the scene, once its code and shaders are ready. Taking `edgeLight()` off the list removes the light in one frame, on both renderers. A card that is landing keeps its light until it has landed.
 
 ### Loading
 
-The code loads the first time a Surface on a lit canvas has an `edgeLight`, and that Surface's first frame waits for it. If the load fails, the card draws without its light.
+The code loads the first time a Surface on a lit canvas lists `edgeLight()`, and that Surface's first frame waits for it for 500 ms at most. A light that comes later fades in. If the load fails, the card draws without its light.
 
 ### Cost
 
@@ -94,7 +94,7 @@ Part of the frame cost is for stopping the glow at the cards on the page. Runs o
 
 A canvas at rest draws nothing. It only compares the styles of the page cards, when an event or a DOM change could have altered them. With two cards on the page there are two glows, not four, so those rows do not compare with the four-card ones.
 
-A Surface without `edgeLight` adds no draw and loads none of the light's code. It only adds its page copy to the shared list, once, when it mounts. That list is about 0.3 kB of the code a three.js page loads first, and 0.1 kB on `/gpu` (gzip). A page that loads `SurfaceCanvas` later loads 1.0 kB more first, mostly because its bundler splits shared code into more files.
+A Surface without an edge light adds no draw and loads none of the light's code. It only adds its page copy to the shared list, once, when it mounts. That list is about 0.3 kB of the code a three.js page loads first, and 0.1 kB on `/gpu` (gzip). A page that loads `SurfaceCanvas` later loads 1.0 kB more first, mostly because its bundler splits shared code into more files.
 
 ### Limits
 

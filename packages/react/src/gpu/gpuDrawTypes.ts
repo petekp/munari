@@ -133,6 +133,8 @@ export interface GpuDrawItem {
    * holds a pad; omitted, 0.
    */
   readonly paintOrigin?: readonly [number, number]
+  /** How much of an effect shows as it fades, the frame's `paintOrigin.z`: 0 to 1; omitted, 1. */
+  readonly strength?: number
   readonly colorWrite: boolean
   /** The Surface's scene places it each frame, so it can turn or bend. */
   readonly canTurn?: boolean

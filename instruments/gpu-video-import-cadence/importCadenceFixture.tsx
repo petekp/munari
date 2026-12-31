@@ -11,6 +11,7 @@ import {
   Surface,
   SurfaceCanvas,
   createDynamicManifestDriver,
+  pageShadow,
   type GpuRenderer,
 } from '@petepetrash/munari/gpu'
 import '@petepetrash/munari/style.css'
@@ -24,6 +25,7 @@ const slotMode = params.get('slot') ?? 'external'
 const taps = Number(params.get('taps') ?? '1')
 const bent = params.get('shadow') === 'bent'
 const BENT_ALTITUDE_PX = 40
+const BENT_EFFECTS = [pageShadow()]
 const isCompare = slotMode === 'compare'
 const videoCount = isCompare ? Math.ceil(cardCount / 2) : cardCount
 const MEDIA_FILTER: GPUFilterMode = params.get('filter') === 'nearest' ? 'nearest' : 'linear'
@@ -208,7 +210,7 @@ function ProbeApp() {
               height: CARD_H,
             }}
           >
-            <Surface canvasId="import-cadence" inScene size={[CARD_W, CARD_H]} materialFactory={driver.factory} shadow={bent} segments={bent ? [16, 4] : undefined} onFrame={bent ? (ctx) => ctx.setPose({ ...ctx.pose, z: BENT_ALTITUDE_PX }) : undefined}>
+            <Surface canvasId="import-cadence" inScene size={[CARD_W, CARD_H]} materialFactory={driver.factory} effects={bent ? BENT_EFFECTS : undefined} segments={bent ? [16, 4] : undefined} onFrame={bent ? (ctx) => ctx.setPose({ ...ctx.pose, z: BENT_ALTITUDE_PX }) : undefined}>
               <div style={{ width: CARD_W, height: CARD_H, background: '#111' }} />
             </Surface>
           </div>

@@ -22,12 +22,13 @@
 // edgeLightPageCuts.ts what stops the glow.
 
 import * as THREE from 'three'
-import { MeshBasicNodeMaterial, type Node, type UniformNode } from 'three/webgpu'
+import type { Node, UniformNode } from 'three/webgpu'
 import { Discard, exp, float, Fn, max, min, positionLocal, select, sign, smoothstep, texture as textureNode, uniform, uv, vec2, vec3, vec4 } from 'three/tsl'
 
 import { EDGE_LOOK } from '@munari/core'
 import { decodeSurfaceColor, encodedOutput, encodeSurfaceColor } from '../../lib/surfaceOutput'
 import { surfaceRadiusMask } from '../../lib/surfaceRadius'
+import { besideMaterial, type BesideDraw } from './BesideMesh'
 import { cardOutline } from './cardOutline'
 import { createEdgeLightPageCuts, type EdgeLightPageCuts, type PageCutSources } from './edgeLightPageCuts'
 import { screenNoise } from './screenNoise'
@@ -89,42 +90,14 @@ function lightOnFace(at: Node<'vec2'>, half: Node<'vec2'>, radii: Node<'vec4'>, 
 
 // ── the two materials ──────────────────────────────────────────────────
 
-interface EdgeMaterial {
-  readonly material: MeshBasicNodeMaterial
-  /** The content's opacity in a pass it draws color in, 0 in any other. */
-  readonly shown: UniformNode<'float', number>
-}
-
-/** `depthSide` is 1 to stand toward the camera from the coplanar content and -1 to stand behind it. */
-function screenMaterial(depthSide: 1 | -1, reversedDepth: boolean): MeshBasicNodeMaterial {
-  // A reversed depth buffer, where nearer is larger, needs the opposite sign
-  // (surfacePadMaterial.ts).
-  const offset = reversedDepth ? depthSide : -depthSide
-  const material = new MeshBasicNodeMaterial({
-    transparent: true,
-    depthWrite: false,
-    blending: THREE.CustomBlending,
-    blendSrc: THREE.OneFactor,
-    blendDst: THREE.OneMinusSrcColorFactor,
-    blendSrcAlpha: THREE.OneFactor,
-    blendDstAlpha: THREE.OneMinusSrcAlphaFactor,
-    polygonOffset: true,
-    polygonOffsetFactor: offset,
-    polygonOffsetUnits: offset,
-  })
-  // An override pass's material would draw the whole plane as solid geometry.
-  material.allowOverride = false
-  return material
-}
-
-interface GlowMaterial extends EdgeMaterial {
+interface GlowMaterial extends BesideDraw {
   readonly pageCuts: EdgeLightPageCuts
 }
 
 export function createGlowMaterial(size: Node<'vec2'>, radii: Node<'vec4'>, key: EdgeLightUniforms, reversedDepth: boolean, page: PageCutSources): GlowMaterial {
   const pageCuts = createEdgeLightPageCuts(page)
   const shown = uniform(0)
-  const material = screenMaterial(-1, reversedDepth)
+  const material = besideMaterial(-1, reversedDepth, 'screen')
   const grown = size.add(EDGE_LOOK.outerReach * 2)
   material.positionNode = vec3(positionLocal.xy.mul(grown.div(size)), positionLocal.z)
   const plane = uv().sub(0.5).mul(grown)
@@ -144,10 +117,10 @@ export function createGlowMaterial(size: Node<'vec2'>, radii: Node<'vec4'>, key:
     const alpha = left.add(dither).clamp(0, 1)
     return encodedOutput(vec4(encoded.mul(alpha.div(brightest)), alpha))
   })()
-  return { material, shown, pageCuts }
+  return { material, shown, stage: 'behind', onCard: false, pageCuts }
 }
 
-interface FaceMaterial extends EdgeMaterial {
+interface FaceMaterial extends BesideDraw {
   /** Sample `capture`, which a resize replaces. */
   show(capture: THREE.Texture): void
   /** The color the content draws where the capture is clear. */
@@ -158,7 +131,7 @@ export function createFaceMaterial(capture: THREE.Texture, size: Node<'vec2'>, r
   const shown = uniform(0)
   const body = uniform(new THREE.Color(0, 0, 0))
   const map = textureNode(capture)
-  const material = screenMaterial(1, reversedDepth)
+  const material = besideMaterial(1, reversedDepth, 'screen')
   const box = uv()
   const at = vec2(box.x.sub(0.5), float(0.5).sub(box.y)).mul(size)
   material.outputNode = Fn(() => {
@@ -174,5 +147,5 @@ export function createFaceMaterial(capture: THREE.Texture, size: Node<'vec2'>, r
     Discard(brightest.lessThan(LEVEL / 4))
     return encodedOutput(vec4(share, brightest))
   })()
-  return { material, shown, body, show(next) { map.value = next } }
+  return { material, shown, stage: 'front', onCard: true, body, show(next) { map.value = next } }
 }

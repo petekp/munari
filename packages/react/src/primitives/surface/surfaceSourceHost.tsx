@@ -350,7 +350,7 @@ export function SurfaceSourceHost({
   // through separated wiring holds only the handle — it has no ancestor
   // that ever saw this source, so context alone would leave it blank.
   const finish = useHeldByValue(use(SurfaceFinishContext))
-  const { edgeLight } = root
+  const { effects } = root
   //
   // A new publication lands before the one it replaces retires, so a held
   // part keeps the pause it took at the lift. Retiring first released the
@@ -368,12 +368,12 @@ export function SurfaceSourceHost({
       pageRoot,
       pageContent,
       finish,
-      edgeLight,
+      effects,
       chrome,
     })
     retirePublication.current?.()
     retirePublication.current = retire
-  }, [store, id, runtime, effectiveLive, sourceWidth, sourceHeight, captureRoot, pageRoot, pageContent, finish, edgeLight, chrome])
+  }, [store, id, runtime, effectiveLive, sourceWidth, sourceHeight, captureRoot, pageRoot, pageContent, finish, effects, chrome])
   useEffect(() => () => {
     retirePublication.current?.()
     retirePublication.current = null

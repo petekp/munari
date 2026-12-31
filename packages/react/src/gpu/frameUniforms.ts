@@ -60,6 +60,7 @@ export function createFrameRing(device: GPUDevice) {
       cornersCarried: boolean,
       surfaceShare: readonly [number, number],
       paintOrigin: readonly [number, number],
+      strength: number,
     ) {
       scratch.set(mvp, 0)
       scratch.set(modelWorld, 16)
@@ -70,12 +71,13 @@ export function createFrameRing(device: GPUDevice) {
       scratch.set(radii, 36)
       scratch.set(frameCtx.tail, 40)
       scratch.set(uvRect, 56)
-      // _r1: deformed, corners carried, then the box's share of the texture; then where its paint starts.
+      // _r1: deformed, corners carried, then the box's share of the texture; then where its paint starts and how much of an effect shows.
       scratch[60] = deformed ? 1 : 0
       scratch[61] = cornersCarried ? 1 : 0
       scratch[62] = surfaceShare[0]
       scratch[63] = surfaceShare[1]
       scratch.set(paintOrigin, 64)
+      scratch[66] = strength
       device.queue.writeBuffer(buffer, slot * stride, scratch)
     },
     dispose() {
@@ -123,6 +125,7 @@ export function writeFrameUniforms(frameRing: ReturnType<typeof createFrameRing>
         (isSolid && item.cutAtBox ? null : item.uvRect) ?? DEFAULT_UV_RECT, item.geometry.deformed, item.cornersCarried === true,
         item.surfaceShare ?? FULL_SHARE,
         item.paintOrigin ?? NO_ORIGIN,
+        item.strength ?? 1,
       )
     } else {
       item.material.updateFrameUniforms(item.mvp, item.modelWorld, item.size, item.radii)

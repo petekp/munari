@@ -22,7 +22,7 @@ A custom material or a finish keeps the box, and a second mesh draws what the co
 - Hanging the pad mesh from a `Group` breaks its draw order, because three sorts by the nearest Group's render order first.
 - Loading the pad material with `import()` saved only 43 B gzip.
 
-On `/gpu`, the default material draws the pad when the capture carries any rounded corners. `deform` moves the pad with the card. A custom material or a finish draws the box, cut at the radii, over a second draw that lays the pad (`gpu/surfacePadDraw.ts`). That draw runs the material's own vertex stage, so the pad bends with the card. A Surface keeps its previous material until the pad's pipeline is built too. The cast shadow and the pointer gate use the box alone. The `shadow` prop draws no CSS layers where the pad is drawn, because the store holds them.
+On `/gpu`, the default material draws the pad when the capture carries any rounded corners. `deform` moves the pad with the card. A custom material or a finish draws the box, cut at the radii, over a second draw that lays the pad (`gpu/surfacePadDraw.ts`). That draw runs the material's own vertex stage, so the pad bends with the card. A Surface keeps its previous material until the pad's pipeline is built too. The cast shadow and the pointer gate use the box alone. `pageShadow()` draws no CSS layers where the pad is drawn, because the store holds them.
 
 A capture differs from the page by at most 1 level in a shadow's faint outer edge, the precision of 8-bit premultiplied alpha.
 

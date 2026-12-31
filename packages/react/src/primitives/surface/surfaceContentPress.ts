@@ -183,7 +183,8 @@ export function landingAfterPress(before: CrossingState, next: CrossingState, pr
 /** The press checks of every part of one Surface: a press on any of them holds the landing. */
 export function createLandingHold() {
   const checks = new Set<() => boolean>()
-  const pressing = () => [...checks].some((check) => check())
+  // Each is asked, so the waits of several effects run together and not one after another.
+  const pressing = () => [...checks].filter((check) => check()).length > 0
   return {
     add(check: () => boolean): () => void {
       checks.add(check)

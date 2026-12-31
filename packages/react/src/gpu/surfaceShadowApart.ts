@@ -52,7 +52,6 @@ import type { GpuMaterial } from './gpuDrawTypes'
 import { recordedVertexStage, recordPipelineMeta, unlitSurfaceManifest } from './manifest'
 import { manifestVertexLayout } from './manifestVertexLayout'
 import { dockSourceHost, uploadNewPaint, type PaintUploadState } from './surfaceDom'
-import { cssShadowWeight } from './surfaceShadow'
 import { createSurfacePipeline } from './surfacePipelineDepth'
 import { GPU_COLOR_WRITE_ALL } from './gpuConstants'
 import { createShadowTerms, shadowTermsLayout, shadowTermsWgsl, type ShadowApartTerms } from './surfaceShadowTerms'
@@ -237,8 +236,8 @@ export interface ShadowApart {
   readyFor(chrome: SurfaceChrome, size: readonly [number, number], scale: number): boolean
   /** Whether the material that subtracts the twins failed to build, or a twin's latest capture failed. */
   failed(): boolean
-  /** The terms at an altitude in CSS px, for the chrome, box and density of the paint the card shows; null until both twins hold a paint of them. */
-  terms(altitude: number, chrome: SurfaceChrome, size: readonly [number, number], scale: number, mips: boolean): ShadowApartTerms | null
+  /** The terms for the CSS shadow at `weight` of its strength, for the chrome, box and density of the paint the card shows; null until both twins hold a paint of them. */
+  terms(weight: number, chrome: SurfaceChrome, size: readonly [number, number], scale: number, mips: boolean): ShadowApartTerms | null
   /** The default plane's material with `terms` applied; null until it has built. */
   material(terms: ShadowApartTerms): GpuMaterial | null
   dispose(): void
@@ -302,7 +301,7 @@ export function createShadowApart(renderer: GpuRenderer, invalidate: () => void,
       return mat.isReady() && twins.every((twin) => twin.awaitedKey === key && paintedAwaited(twin))
     },
     failed: () => failed || twins.some(captureFailing),
-    terms(altitude, chrome, size, scale, mips) {
+    terms(weight, chrome, size, scale, mips) {
       sizeTo(size, scale)
       const key = keyOf(chrome, size, scale)
       for (const twin of twins) {
@@ -310,7 +309,6 @@ export function createShadowApart(renderer: GpuRenderer, invalidate: () => void,
         if (twin.awaitedKey !== key && twin.shownKey === key) continue
         if (uploadNewPaint(twin.source, twin.tex, twin.upload, mips) && paintedAwaited(twin)) twin.shownKey = twin.awaitedKey
       }
-      const weight = cssShadowWeight(altitude, true)
       if (!twins.every((twin) => twin.tex.uploaded() && twin.shownKey === key)) return null
       const shadowedView = shadowed.tex.view('rgba8unorm')
       const unshadowedView = unshadowed.tex.view('rgba8unorm')

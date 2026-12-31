@@ -8,6 +8,7 @@ import {
   captureEngine,
   createSurfaceLight,
   getGpuHostStats,
+  pageShadow,
   paintStats,
   requestGpuFrame,
   settleGpuFrames,
@@ -46,7 +47,7 @@ const CANVAS_ID = 'gpu-studio'
 type StudioTab = 'flight' | 'fisheye' | 'materials' | 'genie'
 
 const FLIGHT_SIZE: readonly [number, number] = [340, 200]
-const FLIGHT_SHADOW = { opacity: 0.34, blur: 16, elevationScale: 0.45, fadeCssShadow: true } as const
+const FLIGHT_EFFECTS = [pageShadow({ opacity: 0.34, blur: 16, elevationScale: 0.45, fadeCssShadow: true })]
 
 const SOFT_SPRING = { ...SPRING_GENTLE, mass: 1.5 }
 const CRUISE = { x: 14, y: 10, z: 32, rx: -0.04, ry: 0.06 }
@@ -190,7 +191,7 @@ function FlightPanel({ onPresChange, flightRef }: FlightPanelProps) {
         inScene={lifted}
         size={FLIGHT_SIZE}
         segments={[12, 12]}
-        shadow={FLIGHT_SHADOW}
+        effects={FLIGHT_EFFECTS}
         material={useReliefMaterial ? embossedCard : paperCard}
         uniforms={pageInputs}
         motion={{

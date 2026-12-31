@@ -16,7 +16,8 @@ import type { GpuEngine } from './gpuEngine'
 import type { GpuHost } from './host'
 import type { Mat4 } from './math'
 import type { SurfacePose, SurfaceProps } from './surfaceDom'
-import type { FinishModule, ShadowModule } from './surfaceModuleLoaders'
+import type { SurfaceEffect } from './surfaceEffect'
+import type { FinishModule } from './surfaceModuleLoaders'
 import type { RevealMember } from './surfaceRevealContext'
 import type { LandingWait } from './landingWait'
 import type { GpuPassReceipt } from './webgpu'
@@ -30,13 +31,14 @@ type DefaultedProps<T> = Required<Pick<SurfaceProps<T>,
 
 /** The props one render of a Surface resolved, read by its effects and the engine until the next render. */
 export type SurfaceRenderProps<T> = DefaultedProps<T> &
-  Pick<SurfaceProps<T>, 'finish' | 'edgeLight' | 'uniforms' | 'onFrame' | 'onPresentationChange' | 'shadow' | 'materialFactory'> & {
+  Pick<SurfaceProps<T>, 'finish' | 'uniforms' | 'onFrame' | 'onPresentationChange' | 'materialFactory'> & {
     readonly size: readonly [number, number]
     readonly explicitSize: readonly [number, number] | undefined
     readonly finishMod: FinishModule | null
     readonly finishUnavailable: boolean
     readonly bleed: readonly [number, number]
-    readonly shadowMod: ShadowModule | null
+    /** One of each kind; none while the Surface is drawn nowhere in the scene. */
+    readonly effects: readonly SurfaceEffect[]
     readonly pageEl: HTMLDivElement | null
     /** The element whose client rect places a `'match-dom'` Surface: its page slot, or an ElementSurface's element. */
     readonly placeEl: HTMLElement | null

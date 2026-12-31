@@ -30,6 +30,18 @@ export const PREMULTIPLIED_BLEND: GPUBlendState = {
   alpha: { srcFactor: 'one', dstFactor: 'one-minus-src-alpha', operation: 'add' },
 }
 
+/**
+ * Light that brightens encoded color. The draw's alpha is at least its
+ * brightest channel, so it is valid premultiplied color over an empty canvas.
+ */
+export const SCREEN_BLEND: GPUBlendState = {
+  color: { srcFactor: 'one', dstFactor: 'one-minus-src', operation: 'add' },
+  alpha: { srcFactor: 'one', dstFactor: 'one-minus-src-alpha', operation: 'add' },
+}
+
+/** The layer of what an effect draws behind its card: under every card of its render order, and over their shadows at -1. */
+export const BEHIND_LAYER = -0.5
+
 export const FRAME_UNIFORMS_WGSL = /* wgsl */ `
 struct FrameUniforms {
   mvp: mat4x4f,

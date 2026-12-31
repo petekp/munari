@@ -282,23 +282,24 @@ read, so keep the panel off the words or lower its `brightness`.
 
 ## Light a Surface's edge
 
-`edgeLight` gives a Surface a bright line on its rounded outline and a soft glow
-around it. It works on either entry, over the page's own look, a finish or a material
-of your own. A card that bends gets no outer glow. The corners come from the element's CSS `border-radius`, and the light from the
-canvas's key:
+A Surface in the scene draws the effects in its `effects` list. `edgeLight()` draws a bright
+line on the rounded outline and a soft glow around it. It works on either entry, over the
+page's own look, a finish or a material of your own. A card that bends gets no outer glow.
+The corners come from the element's CSS `border-radius`, and the light from the canvas's key:
 
 ```tsx
 const keyLight = createSurfaceLight({ follow: 'pointer' })
 
 <SurfaceCanvas id="cards" lighting={{ key: keyLight }} style={{ position: 'fixed', inset: 0 }} />
-<Surface canvasId="cards" inScene={inScene} edgeLight={{}}>
+<Surface canvasId="cards" inScene={inScene} effects={[edgeLight()]}>
   <div style={{ borderRadius: 14, background: '#1b1b1d' }}>…</div>
 </Surface>
 ```
 
-`line`, `outerGlow` and `innerGlow` set the strength of each part, from 0 for none,
-with 1 the default. `highlightLength` is the length of the bright part in CSS px, and
-`color` replaces the key's color. The light suits dark cards on a dark page.
+Pass options as in `edgeLight({ outerGlow: 0 })`. `line`, `outerGlow` and
+`innerGlow` set the strength of each part, from 0 for none, with 1 the default.
+`highlightLength` is the length of the bright part in CSS px, and `color` replaces the key's
+color. It suits dark cards on a dark page.
 
 Munari reads the corners when it captures the content. If your code changes the radius
 of a card in the scene, call the function `useSurfaceRefresh()` returns. `/gpu` follows a
@@ -312,6 +313,12 @@ or it can cover their outer glow. On three.js, a translucent object behind an
 The glow stops at the outline of any other Surface still on the page, so that card looks the
 same when it lifts. It still falls on plain HTML cards. Where a menu lies over a Surface on the
 page, the glow stops at the Surface's outline under the menu too.
+
+## Draw an effect of your own
+
+`defineSurfaceEffect` makes an effect to list beside these, as in
+`effects={[edgeLight(), ring({ width: 3 })]}`.
+[This guide](https://github.com/petekp/munari/blob/main/docs/surface-effects.md) shows how.
 
 ## Animate the scene
 

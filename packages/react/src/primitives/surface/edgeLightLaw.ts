@@ -45,9 +45,9 @@ export function edgeLightValues(edgeLight: SurfaceEdgeLight, share: number) {
 
 // Long enough not to read as a flash, short enough that a landing's wait is
 // not felt as a delay. By eye, unmeasured.
-const FADE_MS = 180
+export const FADE_MS = 180
 // A step this long is a stall, which the fade should not jump across.
-const LONGEST_STEP_MS = 50
+export const LONGEST_STEP_MS = 50
 // A landing never waits longer than this, so a Surface that stops drawing
 // mid-fade cannot keep its content from the page.
 const LONGEST_LANDING_WAIT_MS = 500

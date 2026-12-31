@@ -114,6 +114,7 @@ import {
   createPageTarget,
   createSurfaceLight,
   getGpuHostStats,
+  pageShadow,
   requestGpuFrame,
   settleGpuFrames,
   stepGpuFrame,
@@ -197,7 +198,7 @@ export function App() {
         exclusive
         target={target}
         inScene={inScene}
-        shadow={{ opacity: 0.25, blur: 10, elevationScale: 0.3 }}
+        effects={[pageShadow({ opacity: 0.25, blur: 10, elevationScale: 0.3 })]}
         material={customRimManifest}
         pointerRoute={route}
         onFrame={onFrame}

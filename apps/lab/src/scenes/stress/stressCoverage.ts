@@ -58,6 +58,7 @@ export interface StressCoverage {
   readonly uncovered: Readonly<Record<StressEntry, Readonly<Record<string, string>>>>
 }
 
+const EFFECT_REASON = 'it takes effect in the pictures of a lift and a landing, which probe:effects-list records frame by frame, and the effects lab page draws it'
 const FOLLOW_PRESS_REASON = "a drag's own code calls it, and the page drags nothing; followPress.test.ts checks its contract and the lab's demos run it"
 
 export const STRESS_COVERAGE: StressCoverage = {
@@ -113,12 +114,17 @@ export const STRESS_COVERAGE: StressCoverage = {
   uncovered: {
     root: {
       followPress: FOLLOW_PRESS_REASON,
+      edgeLight: EFFECT_REASON,
+      defineSurfaceEffect: EFFECT_REASON,
     },
     advanced: {
       surfaceAnchorSet: 'the pure reader behind useSurfaceAnchorSet; the anchors section checks the same readings through the hook, so a direct call would check a second copy of them',
     },
     gpu: {
       followPress: FOLLOW_PRESS_REASON,
+      pageShadow: EFFECT_REASON,
+      edgeLight: EFFECT_REASON,
+      defineSurfaceEffect: EFFECT_REASON,
     },
     snapdom: {},
   },

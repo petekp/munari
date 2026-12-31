@@ -1,15 +1,15 @@
 // The four cards on the three.js entry.
 
-import { Surface, SurfaceCanvas, createSurfaceLight, type SurfaceLighting } from '@petepetrash/munari'
+import { Surface, SurfaceCanvas, createSurfaceLight, edgeLight, type SurfaceLighting } from '@petepetrash/munari'
 import type { RendererKit } from './main'
 
 const key = createSurfaceLight()
 const LIGHTING: SurfaceLighting = { key }
-const EDGE_LIGHT = {}
+const LIT = [edgeLight()]
 
 export const kit: RendererKit = {
   Card: ({ inScene, lit, onShown, children }) => (
-    <Surface canvasId="edge-light-neighbours" inScene={inScene} edgeLight={lit ? EDGE_LIGHT : undefined}
+    <Surface canvasId="edge-light-neighbours" inScene={inScene} effects={lit ? LIT : undefined}
       onPresentationChange={(presentation) => onShown(presentation === 'scene')}>
       {children}
     </Surface>

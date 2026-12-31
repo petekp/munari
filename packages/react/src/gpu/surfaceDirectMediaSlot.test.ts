@@ -53,7 +53,7 @@ function makeInputs(
       finishMod: null,
       finishUnavailable: false,
       bleed: [0, 0],
-      shadowMod: null,
+      effects: [],
       materialProp: undefined,
       chromeEl: liveRoot,
       liveRoot,

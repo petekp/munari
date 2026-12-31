@@ -35,14 +35,14 @@ export type AnyMaterialManifest = Omit<MaterialManifest<never>, 'customUniforms'
 }
 
 /** A card a later Surface will show: the props that Surface gets, and how it moves. */
-export interface PrewarmedSurface extends Pick<SurfaceProps, 'finish' | 'materialFactory' | 'shadow' | 'edgeLight'> {
+export interface PrewarmedSurface extends Pick<SurfaceProps, 'finish' | 'materialFactory' | 'effects'> {
   readonly material?: AnyMaterialManifest
   /**
    * How its scene places the card.
    * - `'moves'` (default): it has an `onFrame`. Builds the smooth edges of a
    *   turned card too.
    * - `'bends'`: its `onFrame` calls `deform`. Builds the shadow of a bent card
-   *   too, when it has a `shadow`.
+   *   too, when it lists `pageShadow()`.
    * - `'none'`: it has no `onFrame`.
    */
   readonly motion?: 'none' | 'moves' | 'bends'
@@ -92,7 +92,7 @@ function keepBuildingAhead(host: GpuHost, cards: () => readonly CardAhead[], onB
   }
 }
 
-interface MountedSurface extends Pick<PrewarmedSurface, 'finish' | 'materialFactory' | 'shadow' | 'edgeLight'> {
+interface MountedSurface extends Pick<PrewarmedSurface, 'finish' | 'materialFactory' | 'effects'> {
   readonly material: object | undefined
   readonly onFrame: unknown
   readonly segments: readonly [number | readonly number[], number | readonly number[]]
@@ -106,20 +106,20 @@ interface MountedSurface extends Pick<PrewarmedSurface, 'finish' | 'materialFact
 /** Builds a mounted Surface's pipelines while it rests out of the scene. One in the scene asks through its own draws. */
 export function useBuiltAtRest(host: GpuHost, surface: MountedSurface): void {
   const surfaceRef = useLatest(surface)
-  const { finish, material, materialFactory, shadow, edgeLight, segments, inScene, drawInScene, isFar, chromeEl } = surface
+  const { finish, material, materialFactory, effects, segments, inScene, drawInScene, isFar, chromeEl } = surface
   const rests = drawInScene && (!inScene || isFar)
   const motion = surface.onFrame ? 'moves' : 'none'
   const hasSegments = segments.some((axis) => axis !== 1)
-  // By value, since an inline `finish` or `shadow` is a new object in each render.
-  const look = rests ? JSON.stringify([finish, shadow, Boolean(edgeLight), motion, hasSegments]) : ''
+  // By value, since an inline `finish` is a new object in each render. `Surface` holds its effects by value.
+  const look = rests ? JSON.stringify([finish, motion, hasSegments]) : ''
   useEffect(() => {
     if (!rests || !chromeEl || !captureAvailable()) return
     return keepBuildingAhead(host, () => {
-      const { finish, material, materialFactory, shadow, edgeLight } = surfaceRef.current
+      const { finish, material, materialFactory, effects } = surfaceRef.current
       // SAFETY: `Surface` types its `material` as a manifest, and the build reads nothing that depends on its uniform values.
-      return [{ finish, material: material as AnyMaterialManifest | undefined, materialFactory, shadow, edgeLight, motion, hasSegments, chromeEl }]
+      return [{ finish, material: material as AnyMaterialManifest | undefined, materialFactory, effects, motion, hasSegments, chromeEl }]
     })
-  }, [host, rests, look, material, materialFactory, motion, hasSegments, chromeEl, surfaceRef])
+  }, [host, rests, look, material, materialFactory, effects, motion, hasSegments, chromeEl, surfaceRef])
 }
 
 /** Builds the pipelines of cards that are not on the page yet. A mounted Surface needs no entry. */

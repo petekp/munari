@@ -1,4 +1,4 @@
-import { Surface, SurfaceCanvas, type MaterialManifest } from '@petepetrash/munari/gpu'
+import { Surface, SurfaceCanvas, edgeLight, pageShadow, type MaterialManifest } from '@petepetrash/munari/gpu'
 
 ;<SurfaceCanvas>
   <Surface.Root>
@@ -14,6 +14,6 @@ import { Surface, SurfaceCanvas, type MaterialManifest } from '@petepetrash/muna
 
 declare const lensManifest: MaterialManifest<{ readonly tint: number; readonly box: readonly [number, number, number, number] }>
 declare const tintManifest: MaterialManifest<{ readonly tint: number }>
-;<Surface.Prewarm surfaces={[{ material: lensManifest, shadow: true }, { material: tintManifest, motion: 'bends' }, { finish: { roughness: 0.4 }, edgeLight: {} }, {}]} />
+;<Surface.Prewarm surfaces={[{ material: lensManifest, effects: [pageShadow()] }, { material: tintManifest, motion: 'bends' }, { finish: { roughness: 0.4 }, effects: [edgeLight()] }, {}]} />
 // @ts-expect-error Uniform values choose no pipeline.
 ;<Surface.Prewarm surfaces={[{ material: tintManifest, uniforms: { tint: 1 } }]} />

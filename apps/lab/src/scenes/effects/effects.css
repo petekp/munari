@@ -1,0 +1,58 @@
+.effects {
+  min-height: 100vh;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 48px;
+  background: #3a3a40;
+  color: #e9e9ec;
+}
+
+.effects-controls {
+  display: flex;
+  gap: 20px;
+  align-items: center;
+}
+
+.effects-card {
+  box-sizing: border-box;
+  display: grid;
+  gap: 12px;
+  justify-items: start;
+  width: 380px;
+  padding: 24px;
+  border-radius: 18px;
+  background: #1b1b1d;
+}
+
+.effects-card h2,
+.effects-value {
+  margin: 0;
+  font-weight: 400;
+}
+
+.effects-card h2 {
+  font-size: 14px;
+  color: #a6a6ad;
+}
+
+.effects-value {
+  font-size: 32px;
+  color: #f4f4f6;
+}
+
+.effects-note {
+  box-sizing: border-box;
+  width: 100%;
+  padding: 8px 10px;
+  border: 1px solid #3d3d42;
+  border-radius: 8px;
+  background: #121214;
+  color: #f4f4f6;
+  font: inherit;
+}
+
+.effects-note:is(:focus-visible, [data-focus-visible]):not([data-pointer-focus]) {
+  outline: 2px solid #f4f4f6;
+  outline-offset: 2px;
+}

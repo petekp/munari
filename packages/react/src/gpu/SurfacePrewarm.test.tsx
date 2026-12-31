@@ -4,9 +4,11 @@ import { flushSync } from 'react-dom'
 import { createRoot } from 'react-dom/client'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { captureEngine, setCaptureEngine } from '@munari/core'
+import { edgeLight } from './edgeLightEffect'
 import { makeTestManifest, stubRenderer } from './gpuTestDoubles'
 import { getOrCreateGpuHost, hostInternals } from './host'
 import { createManifestDriver, type MaterialManifest } from './manifest'
+import { pageShadow } from './pageShadowEffect'
 import { Surface, type SurfaceProps } from './Surface'
 import { makeCrossingTestCapture, makeCrossingTestEngine } from './surfaceCrossingTestEngine'
 import { roots, sizeViewport, submit } from './surfaceLandingTestHost'
@@ -18,7 +20,7 @@ type Values = { readonly v: number }
 type CardProps = Partial<SurfaceProps<Values>>
 
 const CARD_RECT = new DOMRect(20, 100, 200, 120)
-const SHADOW = { fadeCssShadow: true } as const
+const SHADOW = pageShadow({ fadeCssShadow: true })
 
 beforeEach(() => {
   const fixture = makeCrossingTestCapture(vi.fn())
@@ -112,10 +114,10 @@ function manifest(name: string, deformsVertices = false): MaterialManifest<Value
 const bend: CardProps['onFrame'] = ({ deform }) => { deform((x, y) => ({ x, y, z: 12 * Math.sin(x / 40) })) }
 
 it.each<{ readonly card: string; readonly props: CardProps; readonly named: PrewarmedSurface }>([
-  { card: 'a bent page look', props: { shadow: SHADOW, onFrame: bend, segments: [4, 4] }, named: { shadow: SHADOW, motion: 'bends' } },
-  { card: 'a finish with an edge light', props: { finish: { roughness: 0.4 }, shadow: true, edgeLight: {} }, named: { finish: { roughness: 0.4 }, shadow: true, edgeLight: {} } },
-  { card: 'a material', props: { material: manifest('flat'), shadow: SHADOW, edgeLight: {} }, named: { material: manifest('flat'), shadow: SHADOW, edgeLight: {} } },
-  { card: 'a material that bends', props: { material: manifest('bent', true), shadow: SHADOW }, named: { material: manifest('bent', true), shadow: SHADOW } },
+  { card: 'a bent page look', props: { effects: [SHADOW], onFrame: bend, segments: [4, 4] }, named: { effects: [SHADOW], motion: 'bends' } },
+  { card: 'a finish with an edge light', props: { finish: { roughness: 0.4 }, effects: [pageShadow(), edgeLight()] }, named: { finish: { roughness: 0.4 }, effects: [pageShadow(), edgeLight()] } },
+  { card: 'a material', props: { material: manifest('flat'), effects: [SHADOW, edgeLight()] }, named: { material: manifest('flat'), effects: [SHADOW, edgeLight()] } },
+  { card: 'a material that bends', props: { material: manifest('bent', true), effects: [SHADOW] }, named: { material: manifest('bent', true), effects: [SHADOW] } },
 ])('builds every pipeline that the lift of $card asks for', async ({ props, named }) => {
   const asked = await keysOfLift(props)
   const built = await keysBuiltAhead([named])
@@ -125,11 +127,11 @@ it.each<{ readonly card: string; readonly props: CardProps; readonly named: Prew
 
 it.each<{ readonly card: string; readonly props: CardProps; readonly content?: ReactElement }>([
   { card: 'a page look', props: {} },
-  { card: 'a bent page look', props: { shadow: SHADOW, onFrame: bend, segments: [4, 4] } },
-  { card: 'a finish with an edge light', props: { finish: { roughness: 0.4 }, shadow: true, edgeLight: {} } },
-  { card: 'a material', props: { material: manifest('flat'), shadow: SHADOW, edgeLight: {} } },
-  { card: 'a material with no CSS shadow', props: { material: manifest('plain'), shadow: SHADOW }, content: PLAIN },
-  { card: 'a material that bends', props: { material: manifest('bent', true), shadow: SHADOW, onFrame: () => true, segments: [4, 4] } },
+  { card: 'a bent page look', props: { effects: [SHADOW], onFrame: bend, segments: [4, 4] } },
+  { card: 'a finish with an edge light', props: { finish: { roughness: 0.4 }, effects: [pageShadow(), edgeLight()] } },
+  { card: 'a material', props: { material: manifest('flat'), effects: [SHADOW, edgeLight()] } },
+  { card: 'a material with no CSS shadow', props: { material: manifest('plain'), effects: [SHADOW] }, content: PLAIN },
+  { card: 'a material that bends', props: { material: manifest('bent', true), effects: [SHADOW], onFrame: () => true, segments: [4, 4] } },
 ])('builds for $card at rest exactly the pipelines its lift asks for', async ({ props, content }) => {
   const asked = await keysOfLift(props, content)
   const built = await keysBuiltAtRest(props, content)

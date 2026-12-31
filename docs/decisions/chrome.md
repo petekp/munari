@@ -14,7 +14,7 @@ These draw no pad:
 - a Surface.Mesh that is opaque, cuts its corners, moves its vertices, or has authored geometry or a slab;
 - a `/gpu` Surface whose material binds a video or shares no vertex stage, or whose rounded root has an element above it that paints inside the box.
 
-Where a `/gpu` plane draws the box, its `shadow` prop draws the root's outer box-shadow from the computed layers. Nothing draws the outline.
+Where a `/gpu` plane draws the box, its `pageShadow()` draws the root's outer box-shadow from the computed layers. Nothing draws the outline.
 
 In development `warnOutlineOutside` warns once per element when an element that fills the root paints an outline outside its box on a path without a pad. An outer box-shadow gets no warning, because `/gpu` can draw it. `tests/conformance/chrome/surfaceChrome.test.ts` checks the warning.
 

@@ -27,12 +27,11 @@ import { markSourceRoot } from '../primitives/surface/surfaceElementParts'
 import { insertRetained } from '../primitives/retainedMove'
 import { pageSlotStyle, type SurfaceBody } from '../primitives/surface/surfaceBody'
 import type { SurfaceFinish } from '../primitives/surface/surfaceFinish'
-import type { SurfaceEdgeLight } from '../primitives/surface/edgeLightLaw'
 import type { SurfaceLiveFallback } from '../primitives/surface/surfaceSupport'
 import type { ManifestMaterial, MaterialManifest } from './manifest'
 import type { SurfaceSegmentAxis } from './surfacePlane'
 import type { SurfaceTexture } from './surfaceTextureHandle'
-import type { SurfaceShadowOptions } from './surfaceShadow'
+import type { SurfaceEffectList } from './surfaceEffect'
 import type { SurfaceStatus, SurfaceStatusCode, SurfaceViewPresentation } from '../primitives/surface/surfaceStatus'
 import {
   mat4FromPositionEulerScale,
@@ -205,21 +204,15 @@ export interface SurfaceProps<TUniforms = Record<string, never>> {
   readonly segments?: readonly [columns: SurfaceSegmentAxis, rows: SurfaceSegmentAxis]
   readonly pixelSnap?: boolean
   readonly bleed?: number | readonly [number, number]
-  readonly shadow?: boolean | SurfaceShadowOptions
   readonly finish?: SurfaceFinish
   /**
-   * Light along the content's rounded outline in the scene, from the canvas's
-   * `lighting` key: a thin line, a glow inside it and a glow on what is behind.
-   * It follows the content's CSS `border-radius` as of the last capture, over
-   * the page's own look, a `finish` or your own material. `{}` is the default
-   * look. The page copy has no light, so it fades in after the lift and out
-   * before the landing.
-   *
-   * A bent card gets no outer glow. A Surface behind the content needs a
-   * `renderOrder` at least 1 lower, or it covers the outer glow. A material that
-   * moves its vertices and exposes no vertex stage gets no light.
+   * What the scene draws beside the content: `pageShadow()`, `edgeLight()` and
+   * effects made with `defineSurfaceEffect`. The page copy has none of them.
+   * Behind the content come the shadows, then the other effects that draw
+   * there; the list's order decides between effects in the same place. A later
+   * entry of the same kind stands in for an earlier one.
    */
-  readonly edgeLight?: SurfaceEdgeLight
+  readonly effects?: SurfaceEffectList
   readonly material?: MaterialManifest<TUniforms>
   readonly uniforms?: NoInfer<TUniforms>
   readonly materialFactory?: GpuMaterialFactory

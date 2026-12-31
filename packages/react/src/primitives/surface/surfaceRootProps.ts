@@ -4,7 +4,7 @@
 // Types only; `Surface.tsx` owns the behavior they configure.
 import type { ReactNode } from 'react'
 import type { SurfaceIdentityProps } from './SurfaceRoot'
-import type { SurfaceEdgeLight } from './edgeLightLaw'
+import type { SurfaceEffectList } from './surfaceEffect'
 import type { SurfaceFinish } from './surfaceFinish'
 import type { SurfaceViewPresentation, SurfaceViewDestination } from './surfaceStatus'
 import type { SurfaceHandle } from './surfaceHandle'
@@ -38,19 +38,13 @@ export type SurfaceRootProps = SurfaceControls & SurfaceIdentityProps & {
    */
   finish?: SurfaceFinish
   /**
-   * Light along the content's rounded outline in the scene, from the canvas's
-   * `lighting` key: a thin line, a glow inside it and a glow on what is behind.
-   * It follows the content's CSS `border-radius` as of the last capture, over
-   * the page's own look, a `finish` or your own material. `{}` is the default
-   * look. The page copy has no light, so it fades in after the lift and out
-   * before the landing.
-   *
-   * A mesh with its own `geometry`, or a material that moves its vertices, gets
-   * no outer glow. Give what lies behind the content a `renderOrder` at least 1
-   * lower, or it can cover the outer glow. A translucent object behind an
-   * `alpha="opaque"` mesh always does. An orthographic camera gets no light.
+   * What the Surface draws beside its content in the scene, such as
+   * `effects={[edgeLight()]}`: the library's own effects and those you make with
+   * `defineSurfaceEffect`, over the page's look, a `finish` or your own material.
+   * One effect of each kind draws, and a later entry replaces an earlier one of
+   * its kind.
    */
-  edgeLight?: SurfaceEdgeLight
+  effects?: SurfaceEffectList
   /**
    * When the Surface prepares for the scene. `'eager'` (default) does it at
    * mount. `'lazy'` waits until the content comes within half a viewport of the
@@ -84,8 +78,8 @@ export type SceneSurfaceRootProps = SurfaceControls & SurfaceIdentityProps & {
    * never shows on the page, so it paints its own body.
    */
   finish?: SurfaceFinish
-  /** See `SurfaceRootProps.edgeLight`. */
-  edgeLight?: SurfaceEdgeLight
+  /** See `SurfaceRootProps.effects`. */
+  effects?: SurfaceEffectList
 }
 
-export interface SceneSurfaceProps { children: ReactNode; size: SurfaceSize; name?: string; live?: boolean; finish?: SurfaceFinish; edgeLight?: SurfaceEdgeLight }
+export interface SceneSurfaceProps { children: ReactNode; size: SurfaceSize; name?: string; live?: boolean; finish?: SurfaceFinish; effects?: SurfaceEffectList }

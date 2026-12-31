@@ -4,7 +4,7 @@ Rules for how a `/gpu` Surface's CSS box-shadow and its cast shadow share the sc
 
 <a id="103"></a>
 
-## #103 — A `/gpu` Surface fades its CSS shadow with altitude only when `shadow` sets `fadeCssShadow`
+## #103 — `pageShadow()` fades a `/gpu` card's CSS shadow only with `fadeCssShadow`
 
 By default a lifted card keeps its CSS box-shadow at full weight beside the cast shadow. With `fadeCssShadow`, the CSS shadow's weight falls along a smoothstep from 1 at rest to 0 at 36 px of altitude, while the cast shadow fades in over the same span (`gpu/surfaceShadow.ts`).
 

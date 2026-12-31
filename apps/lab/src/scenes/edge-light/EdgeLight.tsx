@@ -1,5 +1,5 @@
 // Edge light — four cards whose rounded outlines catch the pointer's light
-// (?scene=edge-light). Each card has `edgeLight` with its default look;
+// (?scene=edge-light). Each card lists `edgeLight()` with its default look;
 // the light and its corners are the library's.
 //
 // Two controls try the cases the light has to hold through: a CSS
@@ -7,13 +7,13 @@
 // crossing between the page and the scene.
 
 import { useEffect, useState } from 'react'
-import { Surface, SurfaceCanvas, createSurfaceLight, useSurfaceRefresh, type SurfaceEdgeLight, type SurfaceLighting } from '@petepetrash/munari'
+import { Surface, SurfaceCanvas, createSurfaceLight, edgeLight, useSurfaceRefresh, type SurfaceLighting } from '@petepetrash/munari'
 import { Button } from '../../components/system'
 import './edgeLight.css'
 
 const key = createSurfaceLight({ follow: 'pointer' })
 const LIGHTING: SurfaceLighting = { key }
-const EDGE_LIGHT: SurfaceEdgeLight = {}
+const EFFECTS = [edgeLight()]
 
 const CARDS = [
   { id: 'deployments', title: 'Deployments', value: '128', note: 'this week, 3 rolled back' },
@@ -48,7 +48,7 @@ export function EdgeLightApp() {
       </nav>
       <main className="edge-light-grid">
         {CARDS.map((card) => (
-          <Surface key={card.id} canvasId="edge-light" inScene={inScene && (card.id !== 'deployments' || firstInScene)} edgeLight={EDGE_LIGHT}>
+          <Surface key={card.id} canvasId="edge-light" inScene={inScene && (card.id !== 'deployments' || firstInScene)} effects={EFFECTS}>
             <Card card={card} mixed={mixed && card.id === 'deployments'} />
           </Surface>
         ))}

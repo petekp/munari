@@ -11,6 +11,7 @@ import { useCallback, useLayoutEffect, useRef, useState } from 'react'
 import {
   Surface,
   getCanvasViewport,
+  pageShadow,
   requestGpuFrame,
   type CameraViewport,
   type PageTarget,
@@ -27,7 +28,7 @@ import { densitySupply } from './flightDensityLaw'
 import { type AeroFollow } from './flightPhysicsLaw'
 
 export const CANVAS_ID = 'flight'
-const FLIGHT_SHADOW = { opacity: 0.24, blur: 12, elevationScale: 0.35, fadeCssShadow: true } as const
+const FLIGHT_EFFECTS = [pageShadow({ opacity: 0.24, blur: 12, elevationScale: 0.35, fadeCssShadow: true })]
 // Distant top-left key matching flightCard.material shade `L = (-0.45, 0.62, 0.65)`.
 export const FLIGHT_LIGHTING = { key: { x: -440, y: -1200, z: 3600 } } as const
 
@@ -167,7 +168,7 @@ export function CardSurface({
       segments={[20, 14]}
       resolution={isFlying ? density : 'auto'}
       material={flightCardAeroManifest}
-      shadow={FLIGHT_SHADOW}
+      effects={FLIGHT_EFFECTS}
       onFrame={handleFrame}
       onPresentationChange={isFlying ? presentationChange : undefined}
       onStatusChange={isFlying ? statusChange : undefined}

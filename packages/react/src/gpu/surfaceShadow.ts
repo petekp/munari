@@ -1,5 +1,5 @@
-// Grounded cast shadow for `@petepetrash/munari/gpu` Surfaces — lazily loaded
-// only when `shadow` is passed. It draws the root's CSS `box-shadow` layers
+// Grounded cast shadow for `@petepetrash/munari/gpu` Surfaces — the draw code
+// of `pageShadow()`, loaded with the first Surface that lists it. It draws the root's CSS `box-shadow` layers
 // only where the capture's pad does not carry them, under a material that
 // draws the box alone (decisions.md #97). The CSS shadow keeps its full weight
 // at every altitude unless `fadeCssShadow` is set; then it fades out as the
@@ -80,11 +80,13 @@ export interface GpuSurfaceShadowHandle {
     readonly surfaceShare: readonly [number, number]
     readonly colorWrite: boolean
     readonly renderOrder: number
+    /** How much of the shadow draws, 0 to 1. Default 1. */
+    readonly strength?: number
     readonly cardMaterial?: GpuMaterial
     readonly cardGeo?: GpuGeometry
     readonly worldMat?: Mat4
   }): readonly GpuDrawItem[] | null
-  updateOptions(options: boolean | SurfaceShadowOptions): void
+  updateOptions(options: SurfaceShadowOptions): void
   dispose(): void
 }
 
@@ -120,8 +122,7 @@ function hexToSrgb(hex: string): readonly [number, number, number] {
   return [((num >> 16) & 255) / 255, ((num >> 8) & 255) / 255, (num & 255) / 255]
 }
 
-function normalizeOptions(options: boolean | SurfaceShadowOptions) {
-  const obj = options === true || options === false ? {} : options
+function normalizeOptions(obj: SurfaceShadowOptions) {
   return {
     opacity: obj.opacity ?? 0.24,
     blur: Math.max(0.5, obj.blur ?? 14),
@@ -269,7 +270,7 @@ function fillLayerArrays(
 /** Creates a lazily loaded grounded shadow draw-item builder for one `Surface`. */
 export function createGpuSurfaceShadow(
   renderer: GpuRenderer,
-  initialOptions: boolean | SurfaceShadowOptions,
+  initialOptions: SurfaceShadowOptions,
   invalidate: () => void = () => {},
 ): GpuSurfaceShadowHandle {
   let opts = normalizeOptions(initialOptions)
@@ -418,8 +419,9 @@ export function createGpuSurfaceShadow(
       const alt = Math.max(0, params.pose.z)
       const elevFade = elevationFade(alt)
       const cssLayers = params.shadowLayers ?? []
-      const cssWeight = cssLayers.length > 0 ? cssShadowWeight(alt, opts.fadeCssShadow) : 0
-      const castAlpha = params.light ? opts.opacity * elevFade : 0
+      const strength = params.strength ?? 1
+      const cssWeight = cssLayers.length > 0 ? cssShadowWeight(alt, opts.fadeCssShadow) * strength : 0
+      const castAlpha = params.light ? opts.opacity * elevFade * strength : 0
       const castSigma = Math.max(0.5, opts.blur + alt * opts.elevationScale)
 
       let silhouetteItem: GpuDrawItem | null = null

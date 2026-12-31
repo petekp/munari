@@ -15,7 +15,7 @@ import { storeUploadsMips, syncUploadIfNeeded, uploadNewPaint } from './surfaceD
 import { usesUnlitSurfaceShader } from './manifest'
 import { panelOf } from './gpuGeometry'
 import type { SurfaceRuntime } from './surfaceRuntimeTypes'
-import { edgeLightSettled } from './surfaceEdgeLight'
+import { effectsLetShow } from './surfaceEffects'
 import { awaitsCapture, dropPadHold, landPadHold, landPadShrink } from './surfacePadHold'
 import { retainSurfaceView, type SurfaceMaterialPresentation, type SurfaceMaterialSlot } from './surfaceMaterialSlot'
 import type { SurfaceTick } from './surfaceTick'
@@ -23,12 +23,12 @@ import type { GpuMaterial, GpuSurfaceTexture } from './webgpu'
 
 /**
  * A material shows only once the draws beside its card can draw with it: the pad under a material that draws the box
- * alone over a padded store (decisions.md #97), and the Surface's edge light.
+ * alone over a padded store (decisions.md #97), and the Surface's effects, which hold it for a limited time.
  */
-export function besideReady<T>(surface: SurfaceRuntime<T>, mat: GpuMaterial, tex: GpuSurfaceTexture): boolean {
+export function besideReady<T>(surface: SurfaceRuntime<T>, mat: GpuMaterial, tex: GpuSurfaceTexture, nowMs: number): boolean {
   // Asked before the pad answers, so both build at once.
-  const lightSettled = edgeLightSettled(surface, mat)
-  return lightSettled && (!tex.padded() || usesUnlitSurfaceShader(mat) || surface.gpu.padDraw?.drawsUnder(mat) === true)
+  const effectsReady = effectsLetShow(surface, mat, nowMs)
+  return effectsReady && (!tex.padded() || usesUnlitSurfaceShader(mat) || surface.gpu.padDraw?.drawsUnder(mat) === true)
 }
 
 function materialForCapture<T>(
@@ -58,16 +58,16 @@ function materialForCapture<T>(
     state.bodyCapture = null
     surface.reconcileWorkClaim()
   }
-  return presentMaterial(surface, tex, slot)
+  return presentMaterial(surface, tex, slot, tick.frame.nowMs)
 }
 
 // A material switch shows the new material once the draws beside the card can draw with it.
-function presentMaterial<T>(surface: SurfaceRuntime<T>, tex: GpuSurfaceTexture, slot: SurfaceMaterialSlot): SurfaceMaterialPresentation {
+function presentMaterial<T>(surface: SurfaceRuntime<T>, tex: GpuSurfaceTexture, slot: SurfaceMaterialSlot, nowMs: number): SurfaceMaterialPresentation {
   const { gpu: state } = surface
   const previous = state.uploadedMaterial
   const shown = slot.shown
   if (shown === previous?.shown) return slot
-  const besideShows = besideReady(surface, shown.material, tex)
+  const besideShows = besideReady(surface, shown.material, tex, nowMs)
   if (previous && !besideShows) return previous
   if (shown.material.isReady() && besideShows) {
     state.uploadedMaterial = retainSurfaceView(shown)

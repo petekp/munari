@@ -31,7 +31,7 @@ export { directMediaCandidate, directMediaCode, exclusiveContentRefusal, observe
 export { createDirectMediaSlot } from './surfaceDirectMediaSlot'
 export { clearCapturePointerMirror, registerPointerLifecycleBridge, syncLiftingSnapshot, syncMaterialBody, syncSurfaceDomHold } from './surfaceDomHold'
 export { frameStepMs } from '@munari/core'
-export { clearSurfaceGpuSlots, holdsPaintForChrome, needsSurfaceWorkClaim, observesKeyLight, releaseSurfaceMaterial, startSurfaceSlots, syncSurfaceEdgeLight, syncSurfacePad, twinsUnready, updateSurfaceGeometry, updateSurfaceMaterial, updateSurfaceShadow } from './surfaceSlots'
+export { clearSurfaceGpuSlots, holdsPaintForChrome, needsSurfaceWorkClaim, observesKeyLight, releaseSurfaceMaterial, startSurfaceSlots, syncSurfaceEffects, syncSurfacePad, twinsUnready, updateSurfaceGeometry, updateSurfaceMaterial } from './surfaceSlots'
 
 const panelCode = lazyModule(() => import('./framePanel'), 'the reflected panel code could not load, so finishes reflect the room without lighting.panel.')
 
@@ -255,7 +255,6 @@ export {
   createGpuSurfaceTexture,
   createPlaneGeometry,
   deformGpuGeometry,
-  resolveShadowLight,
 } from './webgpu'
 
 export type GpuEngine = typeof import('./gpuEngine')

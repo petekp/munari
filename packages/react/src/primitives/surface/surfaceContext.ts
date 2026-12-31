@@ -20,7 +20,7 @@ import { surfaceStoreOf } from './surfaceHandle'
 import type { SurfaceStore, SurfaceHandle } from './surfaceHandle'
 import type { SurfaceHost } from './surfaceHostRegistry'
 import type { SurfaceSourceRuntime, SurfaceSize } from './surfaceSourceRuntime'
-import type { SurfaceEdgeLight } from './edgeLightLaw'
+import type { SurfaceEffect } from './surfaceEffect'
 import type { SurfaceFinish } from './surfaceFinish'
 
 /** Where the root was declared — which decides what it may contain. */
@@ -50,8 +50,8 @@ export interface SurfaceRootValue {
    */
   readonly instanceId: string
   readonly wiring: SurfaceWiring
-  /** The light round every part's outline; null for none. Kept while its values are the same. */
-  readonly edgeLight: SurfaceEdgeLight | null
+  /** What every part draws beside its content. Kept while its values are the same. */
+  readonly effects: readonly SurfaceEffect[]
   /** The measured page box for a part, from its DOM presentation. */
   reportMeasuredSize(id: SurfacePartId, size: SurfaceSize | null): void
   measuredSize(id: SurfacePartId): SurfaceSize | null

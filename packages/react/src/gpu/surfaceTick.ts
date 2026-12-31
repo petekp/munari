@@ -25,7 +25,7 @@ import {
 import { applyStorePixelSnap, snapStorePose, storeContent } from './surfacePixelSnap'
 import { showsCameraPlace, showsKeyLight } from './canvasCamera'
 import { culledOffCanvas, heldCover } from './surfaceCanvasCover'
-import { edgeLightDraws } from './surfaceEdgeLight'
+import { cssShadowShare, effectDraws, effectsHoldLanding } from './surfaceEffects'
 import { landingPageBox, landingShown } from './surfaceLanding'
 import { restPastBand } from './surfaceRest'
 import type { RevealSection } from './surfaceRevealContext'
@@ -163,37 +163,6 @@ function pageCopyRect<T>(surface: SurfaceRuntime<T>, placedRect: DOMRect | null)
   return surface.props.exclusive ? placedRect : null
 }
 
-function pushShadow<T>(
-  tick: SurfaceTick<T>, tex: GpuSurfaceTexture, card: GpuDrawItem,
-  { material, pose, padDrawn }: { readonly material: GpuMaterial; readonly pose: SurfacePose; readonly padDrawn: boolean },
-): void {
-  const { frame, surface } = tick
-  const { shadow, upload: { chrome } } = surface.gpu
-  const { phase } = surface.crossing
-  if (!shadow || phase === 'lifting' || crossingDraws(phase).page) return
-  const { viewport } = frame
-  const shadowItems = shadow.updateDrawItem({
-    size: surface.props.size,
-    viewportSize: [viewport.width, viewport.height],
-    camera: [viewport.cameraZ, viewport.dpr, frame.elapsedMs * 0.001, frame.dtMs * 0.001],
-    cameraPos: [viewport.cameraX, viewport.cameraY, viewport.cameraZ],
-    radii: chrome.radii,
-    shadowLayers: padDrawn ? undefined : chrome.shadow,
-    pose,
-    light: tick.engine.resolveShadowLight(viewport, tick.lighting),
-    viewProj: viewport.viewProj,
-    view: card.view,
-    sampler: tex.sampler,
-    surfaceShare: tex.share(tick.source.size()),
-    colorWrite: card.colorWrite,
-    renderOrder: surface.props.renderOrder,
-    cardMaterial: material,
-    cardGeo: card.geometry,
-    worldMat: surface.worldMat,
-  })
-  if (shadowItems) frame.items.push(...shadowItems)
-}
-
 // A custom material may paint in the margin, and a finish without a color writes no depth, so both keep the fade.
 function cutAtBox(shown: SurfaceMaterialPresentation['shown']): GpuDrawItem['cutAtBox'] {
   return shown.kind === 'finish' && shown.material.body.color !== null ? 'card' : undefined
@@ -207,7 +176,7 @@ function appendSurfaceDraw<T>(
   const { worldMat, invWorldMat } = surface
   const { viewport } = frame
   const { size, renderOrder } = surface.props
-  const { shadow, upload: { chrome }, geometryParameters } = surface.gpu
+  const { upload: { chrome }, geometryParameters } = surface.gpu
   const apron = geometryParameters ? [geometryParameters[4], geometryParameters[5]] as const : NO_APRON
   const mat = materialSlot.material
   const crossing = surface.crossing
@@ -225,9 +194,10 @@ function appendSurfaceDraw<T>(
     return false
   }
   const { planeDrawsPad, padDraw } = padDraws(surface, shown.kind, tex.padded())
-  surface.gpu.cssShadowFading = cssShadowFades(surface, poseToDraw.z)
+  const cssShadow = cssShadowShare(surface.gpu.effects, poseToDraw.z)
+  surface.gpu.cssShadowFading = cssShadow < 1
   frame.showsCamera ||= showsCameraPlace(poseToDraw, geo, mat, shown)
-  frame.usesKeyLight ||= shadow !== null || showsKeyLight(shown)
+  frame.usesKeyLight ||= showsKeyLight(shown)
   const mvp = buildWorldAndMvp(poseToDraw, viewport.viewProj, worldMat, invWorldMat)
   joinCellsAtRest(geo, mat, poseToDraw, mvp, viewport, frame.nowMs)
   const { cover, heldOffCanvas } = heldCover(surface, mvp, apron, viewport)
@@ -238,7 +208,7 @@ function appendSurfaceDraw<T>(
 
   const cardItem: GpuDrawItem = {
     geometry: geo,
-    material: planeMaterial(surface, mat, planeDrawsPad, poseToDraw.z),
+    material: planeMaterial(surface, mat, planeDrawsPad, cssShadow),
     view,
     sampler: pageCopy ? tex.pageSampler(poseToDraw, size, viewport, surfaceShare) : tex.sampler,
     modelWorld: worldMat,
@@ -266,13 +236,12 @@ function appendSurfaceDraw<T>(
   }
 
   const firstItem = frame.items.length
-  pushShadow(tick, tex, cardItem, { material: mat, pose: poseToDraw, padDrawn: planeDrawsPad || Boolean(padDraw) })
-  const padItem = padDraw?.item(cardItem, tex.view('rgba8unorm'), shadowTerms(surface, poseToDraw.z))
+  const { behind, front } = effectDraws({ tick, card: cardItem, material: mat, tex, shown, pose: poseToDraw, padDrawn: planeDrawsPad || Boolean(padDraw) })
+  frame.items.push(...behind)
+  const padItem = padDraw?.item(cardItem, tex.view('rgba8unorm'), shadowTerms(surface, cssShadow))
   if (padItem) frame.items.push(padItem)
-  const light = edgeLightDraws(tick, cardItem, tex, shown)
-  if (light?.glow) frame.items.push(light.glow)
   const card = frame.items.push(cardItem) - 1
-  if (light) frame.items.push(light.face)
+  frame.items.push(...front)
   // Every draw above belongs to the Surface, so a reveal section or a landing that withholds the card withholds them all.
   markOwner(frame.items, firstItem, surface.id)
   const section = surface.props.member?.collect(frame.items, firstItem, cardItem)
@@ -315,22 +284,15 @@ function padDraws<T>(surface: SurfaceRuntime<T>, kind: SurfaceMaterialPresentati
   return { planeDrawsPad, padDraw: padded && !planeDrawsPad ? surface.gpu.padDraw : null }
 }
 
-// A Surface whose `shadow` fades the CSS shadow weighs the one in its store by altitude (decisions.md #103).
-function planeMaterial<T>(surface: SurfaceRuntime<T>, mat: GpuMaterial, planeDrawsPad: boolean, altitude: number): GpuMaterial {
-  const terms = planeDrawsPad ? shadowTerms(surface, altitude) : null
+// A Surface with an effect that fades the CSS shadow draws the one in its store at `cssShadow` of its strength (decisions.md #103).
+function planeMaterial<T>(surface: SurfaceRuntime<T>, mat: GpuMaterial, planeDrawsPad: boolean, cssShadow: number): GpuMaterial {
+  const terms = planeDrawsPad ? shadowTerms(surface, cssShadow) : null
   return (terms && surface.gpu.shadowApart?.material(terms)) ?? mat
 }
 
-function cssShadowFades<T>(surface: SurfaceRuntime<T>, altitude: number): boolean {
-  const { shadow, shadowMod } = surface.props
-  const options = shadow === true || shadow === false ? undefined : shadow
-  const fades = options?.fadeCssShadow === true
-  return fades && shadowMod !== null && shadowMod.cssShadowWeight(altitude, true) < 1
-}
-
-function shadowTerms<T>(surface: SurfaceRuntime<T>, altitude: number) {
+function shadowTerms<T>(surface: SurfaceRuntime<T>, cssShadow: number) {
   const scale = surface.source?.scale() ?? 1
-  return surface.gpu.shadowApart?.terms(altitude, surface.gpu.upload.chrome, surface.props.size, scale, storeUploadsMips(surface.props.resolution, scale)) ?? null
+  return surface.gpu.shadowApart?.terms(cssShadow, surface.gpu.upload.chrome, surface.props.size, scale, storeUploadsMips(surface.props.resolution, scale)) ?? null
 }
 
 // A Surface the landing law or its unopened reveal section holds back has not drawn
@@ -339,14 +301,13 @@ function firstDrawWithheld<T>(surface: SurfaceTick<T>['surface']): boolean {
   return surface.landingWait.held || surface.props.member?.deciding() !== undefined
 }
 
-// A Surface drawn nowhere in the scene has no material, shadow or directions to wait on.
+// A Surface drawn nowhere in the scene has no material, effects or directions to wait on.
 function stepLift<T>(surface: SurfaceRuntime<T>, mat: GpuMaterial | null, tex: GpuSurfaceTexture, nowMs: number): CrossingState {
   const { crossing } = surface
   const waitOver = captureWaitOver(crossing, nowMs)
-  const shadowReady = !mat || !surface.props.shadow || Boolean(surface.gpu.shadow?.isReady()) || waitOver
   // A draw that binds a placeholder for a texture it samples shows less than the page does (decisions.md #95).
   const samplesShown = !mat || surface.gpu.samplesPending === false || waitOver
-  const warmed = readinessSettled(surface.readiness) && (mat ? mat.isReady() && besideReady(surface, mat, tex) : true) && tex.uploaded() && shadowReady && samplesShown
+  const warmed = readinessSettled(surface.readiness) && (mat ? mat.isReady() && besideReady(surface, mat, tex, nowMs) : true) && tex.uploaded() && samplesShown
   const contentCurrent = waitOver || tex.uploadedRead() >= surface.askRead
   const presented = warmed && contentCurrent && normalsReady(surface, mat, nowMs)
   return crossingFrame(crossing, { presented: presented ? 1 : 0, required: 1, contentCurrent }, nowMs)
@@ -360,7 +321,7 @@ function stepCrossingAtFrameStart<T>(tick: SurfaceTick<T>, mat: GpuMaterial | nu
   if (crossing.phase === 'gl' && firstDrawWithheld(surface)) return crossing
   if (crossing.phase === 'gl' || crossing.phase === 'landing') {
     const next = crossingFrame(crossing, { presented: 1, required: 1, contentCurrent: true }, nowMs)
-    return landingAfterPress(crossing, next, () => (surface.hold.contentPress?.watch.pressing() ?? false) || (surface.gpu.edgeLight?.holdsLanding(nowMs) ?? false))
+    return landingAfterPress(crossing, next, () => (surface.hold.contentPress?.watch.pressing() ?? false) || effectsHoldLanding(surface.gpu.effects, nowMs))
   }
   return crossing
 }

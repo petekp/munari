@@ -90,7 +90,7 @@ npx munari check --deep  # compiles again and fails on a difference; both skip f
 
 ```tsx
 import { useState } from 'react'
-import { Surface, SurfaceCanvas, createSurfaceLight } from '@petepetrash/munari/gpu'
+import { Surface, SurfaceCanvas, createSurfaceLight, pageShadow } from '@petepetrash/munari/gpu'
 import { customFinishManifest } from './customFinish.material.gen'
 import '@petepetrash/munari/style.css'
 
@@ -104,7 +104,7 @@ export function Demo() {
       <Surface
         inScene={inScene}
         material={customFinishManifest}
-        shadow
+        effects={[pageShadow()]}
         onFrame={({ phase }) => phase !== 'page'}
       >
         <article style={{ width: 320, height: 200, background: '#fff', color: '#111' }}>Your card</article>
@@ -117,7 +117,7 @@ export function Demo() {
 - For a panel that scrolls on its own, put the canvas inside the element with `overflow: auto`.
 - A Surface outside the canvas takes `canvasId`, matching the canvas's `id`.
 - `uniforms={{ strength: 0.5, tint: [1, 0.9, 0.8] }}` sets the material's values. A vector is an array.
-- `edgeLight={{}}` lights the card's rounded outline from the canvas's key, with no `bleed`. A bent card has no outer glow.
+- `effects={[pageShadow(), edgeLight()]}` draws around the card. `edgeLight()` lights its rounded outline from the canvas's key, with no `bleed`. A bent card has no outer glow. For an effect of your own, compile a `defineEffectMaterial` and give it to `defineSurfaceEffect`. It draws nothing on a card whose material moves its corners.
 - `inScene` moves `phase` through `'page'`, `'lifting'`, `'gl'` and `'landing'`, and back to `'page'`. Start work that
   needs the scene when `onPresentationChange` reports `'scene'`.
 - `onStatusChange` says why a Surface is not in the scene: `reason` is a refusal, and `waitingFor` is a wait that ends

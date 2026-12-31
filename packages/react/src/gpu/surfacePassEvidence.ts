@@ -9,6 +9,7 @@
 // samples the capture elsewhere records through `recordSampledDraw`.
 
 import { crossingDraws, presentationRoute, readinessProve, readinessSettled, surfaceEpochCurrent } from '@munari/core'
+import { effectsFadeIn } from './surfaceEffects'
 import type { SurfaceRuntime } from './surfaceRuntimeTypes'
 import type { GpuPassReceipt, GpuSurfaceTexture } from './webgpu'
 
@@ -42,7 +43,7 @@ export function recordPresentation<T>(surface: SurfaceRuntime<T>, receipt: GpuPa
   if (route === 'now' && surface.crossing.phase === 'gl' && surface.pageHeld) {
     surface.pageHeld = false
     surface.syncDomHold()
-    // The light fades in from the frame after this one.
-    if (surface.gpu.edgeLight) surface.inputs.host.invalidate()
+    // Effects fade in from the frame after this one.
+    if (effectsFadeIn(surface.gpu.effects)) surface.inputs.host.invalidate()
   }
 }

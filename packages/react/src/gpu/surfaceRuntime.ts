@@ -373,6 +373,7 @@ export function createSurfaceRuntime<T>(id: string, inputs: SurfaceRenderInputs<
       const { source } = surface
       if (next.phase === 'lifting' || next.phase === 'gl') {
         surface.landingWait.clear()
+        if (next.phase === 'lifting') surface.gpu.heldSince = new WeakMap()
         if (source) {
           surface.askRead = source.nextRead()
           surface.gpu.samplesPending = null

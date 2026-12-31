@@ -34,6 +34,7 @@ import { applyCornerMask, cornerRadiusAt, surfaceRadiusMask } from './cornerMask
 import { SurfacePanelUniforms } from './reflectedPanelAuthor'
 
 export { applyCornerMask, surfaceRadiusMask }
+export { defineEffectMaterial, EffectFragmentIn, type EffectMaterialDefinition, type EffectShadeFn } from './effectAuthor'
 
 /**
  * The alpha below which a Surface fragment is discarded: half an 8-bit level,

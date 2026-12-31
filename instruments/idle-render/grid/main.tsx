@@ -41,8 +41,8 @@ async function load(): Promise<EntryParts> {
       ctx.deform((x, y) => ({ x, y, z: 6 * Math.sin(x / 40) }))
     }
     const shadowProps: Partial<ComponentProps<typeof gpu.Surface>> = shadow === 'fade'
-      ? { shadow: { fadeCssShadow: true } }
-      : shadow === 'bent' ? { shadow: true, segments: [8, 4], onFrame: bend } : {}
+      ? { effects: [gpu.pageShadow({ fadeCssShadow: true })] }
+      : shadow === 'bent' ? { effects: [gpu.pageShadow()], segments: [8, 4], onFrame: bend } : {}
     return { Surface: (props) => <gpu.Surface {...props} {...shadowProps} />, SurfaceCanvas: (props) => <gpu.SurfaceCanvas {...props} frameloop={frameloop} /> }
   }
   const root = await import('@petepetrash/munari')
