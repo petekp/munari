@@ -5,16 +5,15 @@ name: plume
 # WebGPU get. The full gate:plume runs on a GPU machine: its pixel and
 # timing thresholds were measured there. This job runs beside
 # gates-and-faults.yml's gpu-gates, so it does not lengthen that job.
+# Branch protection enforces these checks on the fast-forwarded PR head before
+# it reaches main, so main push runs only main-payload.yml.
 on:
-  push:
-    branches: [main]
   pull_request:
 
-# A newer push to a pull request cancels that pull request's older run. A run
-# on main is never cancelled: its group is its own commit.
+# A newer push to a pull request cancels that pull request's older run.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 
 # The pinned Chrome, as in gates-and-faults.yml: instruments/findChrome.mjs throws when a
 # browser of another version starts. Each gate step runs through

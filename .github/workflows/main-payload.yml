@@ -1,0 +1,48 @@
+# Saves payload-sizes-<sha> on every main push without re-running the 34
+# browser, GPU, and fault jobs that branch protection already required on the
+# fast-forwarded PR head.
+name: main-payload
+
+on:
+  push:
+    branches: [main]
+
+concurrency:
+  group: main-payload-${{ github.sha }}
+  cancel-in-progress: false
+
+jobs:
+  payload-sizes:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      actions: read
+      contents: read
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+      - name: gate:payload
+        run: node instruments/ci/attempts.mjs -- npm run gate:payload -- --base "$PAYLOAD_BASE" --base-sizes saved-or-built --sizes-out "$RUNNER_TEMP/payload-sizes/sizes.json"
+        env:
+          PAYLOAD_BASE: ${{ github.event.before }}
+      - name: Save the measured sizes
+        if: ${{ always() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: payload-sizes-${{ github.sha }}
+          path: ${{ runner.temp }}/payload-sizes/sizes.json
+          if-no-files-found: warn
+          overwrite: true
+          retention-days: 90
+      - name: gate:payload reads the sizes it saved
+        run: node instruments/ci/attempts.mjs --name "gate:payload --base HEAD --base-sizes saved" -- npm run gate:payload -- --base HEAD --base-sizes saved

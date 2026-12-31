@@ -1,16 +1,15 @@
 # The browser and GPU gates and their deliberate faults; checks-and-capture.yml has the other jobs.
 name: gates-and-faults
 
+# Branch protection enforces these checks on the fast-forwarded PR head before
+# it reaches main, so main push runs only main-payload.yml.
 on:
-  push:
-    branches: [main]
   pull_request:
 
-# A newer push to a pull request cancels that pull request's older run. A run
-# on main is never cancelled: its group is its own commit.
+# A newer push to a pull request cancels that pull request's older run.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 
 # Every job that launches a browser installs Chrome for Testing at this version
 # through .github/actions/pinned-chrome, which says why. Chrome for Testing has
