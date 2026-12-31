@@ -40,9 +40,9 @@ describe('drag trail', () => {
     const inputs = [{ time: 0, frame: 0, place: 0 }, { time: 160, frame: 9, place: 200 }]
     const steps = stepsOf(withMergedMoves(inputs, times))
     const images = [{ frame: 9, place: 0 }, { frame: 10, place: 200 }]
-    expect(steps).toHaveLength(20)
+    expect(steps).toHaveLength(18)
     const trails = steps.map((step) => trailOf(step, images, times, PERIOD).high)
-    expect([trails.at(0), trails.at(-1)]).toEqual([10, 1])
+    expect([trails.at(0), trails.at(-1)]).toEqual([9, 1])
   })
 
   it('leaves a verdict open when missing frames could change it', () => {

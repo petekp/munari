@@ -17,8 +17,6 @@ const STEP = 2
 const LIMIT_REFRESHES = 2
 /** How often run.mjs sends a pointer move. */
 const SENT_EVERY_MS = 8
-/** CSS px the pointer travels past the thumb's range at each end. */
-const OVERSHOOT = 14
 
 /** A pointer event the page handled: when Chrome made it, the page frame showing then, and where it put the slider. */
 export interface Input {
@@ -68,7 +66,7 @@ export function stepsOf(inputs: readonly Input[]): Step[] {
  */
 export function withMergedMoves(inputs: readonly Input[], times: ReadonlyMap<number, number>): Input[] {
   const places = inputs.map((input) => input.place)
-  const [low, high] = [Math.min(...places) - OVERSHOOT, Math.max(...places) + OVERSHOOT]
+  const [low, high] = [Math.min(...places), Math.max(...places)]
   const phaseOf = (place: number) => Math.acos(1 - (2 * (place - low)) / (high - low))
   const frames = [...times].sort((a, b) => a[0] - b[0])
   return inputs.flatMap((input, i) => {

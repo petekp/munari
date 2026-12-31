@@ -26,7 +26,7 @@ This is a diagnostic, not a gate. `node instruments/drag-light/run.mjs` runs it.
 Every arm but `plain` runs with HTML-in-canvas and with snapDOM. `b, held` was
 added after the first short run and has no pass line.
 
-A review after the second round changed the scoring, not the recording: the
+A review of the first round changed the scoring, not the recording: the
 interval over page loads, the result with merged moves, the machine load beside
 each page load, and the count of page frames in the fault check.
 
@@ -37,7 +37,8 @@ px past the last step counted. Steps in one drag are not independent, so the
 drag is the cluster.
 
 The population is a drag by mouse across the whole slider and back, 0.8 s each
-way with a smooth start and stop, sent at 125 Hz whatever the page is doing.
+way with a smooth start and stop, sent about 120 times a second whatever the
+page is doing.
 The machine is the M2, in headless Chrome at 60 Hz and device scale 2.
 
 Each arm and engine gets 24 drags: 4 page loads of 6. Loads of all arms are
@@ -103,3 +104,35 @@ render passes only and leaves that raster out too.
 - The fault must move at least 95% of the light's steps by exactly three page
   frames and leave the thumb's median alone.
 - Arm c must run no capture during its drags.
+
+## Result, 2026-12-30
+
+Measured on the M2 while other jobs ran, in headless Chrome 159. The load
+average was 2.5 to 12 for the trail and 1.7 to 5.6 for the GPU times. The
+main-thread times come from the M5.
+
+| What moves | HTML-in-canvas | snapDOM |
+|---|---|---|
+| Thumb, light off, within 2 refreshes | 100.0%, pass | 98.4% (94.9 to 100), undecided |
+| Thumb, light on, within 2 refreshes | 100.0%, pass | 97.6% (93.2 to 100), undecided |
+| Its light, within 2 refreshes | 100.0%, pass | 100.0% (99.8 to 100), pass |
+| three.js thumb, within 2 refreshes | 99.9% (99.6 to 100), pass | 5.4% (2.5 to 8.7), fail |
+| The light's GPU time a frame | 0.46 ms (0.34 to 0.58), pass | 0.51 ms (0.41 to 0.61), pass |
+| Main thread a moving frame, light on | 3.7 ms | 9.7 ms |
+
+The four rounds used a light with a shorter reach than the one in the code now.
+One more page load per row with the current light gave 0.50 ms with
+HTML-in-canvas and 0.48 ms with snapDOM.
+
+The light shows one refresh before the thumb, because the page measures its
+boxes in the frame that a capture has yet to reach. Held back one frame, the two
+stand 0.1 px apart at the median instead of 5, and both still show within two
+refreshes at the 95th percentile.
+
+snapDOM's late steps come in bursts, and more of them when the M2 was busier. On
+three.js, snapDOM waits 150 ms between captures
+(`packages/core/src/paint/capturePacing.ts`), which allows about 6 a second.
+
+This leaves out real phones, other browsers, slower Macs, 120 Hz screens, larger
+panels, the time from a page frame to the screen, and the raster HTML-in-canvas
+does after its call returns.
