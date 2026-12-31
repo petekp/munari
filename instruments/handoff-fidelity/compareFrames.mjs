@@ -14,6 +14,7 @@
 //
 import { EXCEPTION_RULES } from './exceptionRules.ts'
 import { SELECTION_EDGE_LEVELS } from './selectionEdge.ts'
+import { DEFAULT_FRAME_COLOR_SPACE, normalizeRequestedColorSpace } from './decodeColorSpace.ts'
 
 // Chrome paints a rounded edge's antialiasing up to 0.485 device px past the
 // ideal arc and leaves ink missing up to 0.485 px inside it (probe:arc-reach,
@@ -33,23 +34,64 @@ const TRANSFORMED_LEVELS = 2
 // rampMask, edgeMask and frameJudge are page handles to cornerRampMask,
 // selectionEdgeMask and judgeFrame, so the page runs the same code their tests
 // check. `masks` holds each rule's measured boxes.
-export async function compareFrames(page, { reference, compared, region, excluded, highlight, masks, rampMask, edgeMask, frameJudge }) {
+export async function compareFrames(page, { reference, compared, region, excluded, highlight, masks, rampMask, edgeMask, frameJudge, colorSpace = DEFAULT_FRAME_COLOR_SPACE }) {
+  const requestedColorSpace = normalizeRequestedColorSpace(colorSpace)
   const ruleNames = EXCEPTION_RULES.map((rule) => rule.name)
-  return page.evaluate(async (reference, compared, region, excluded, highlight, masks, rampMask, edgeMask, frameJudge, ruleNames, constants) => {
+  return page.evaluate(async (reference, compared, region, excluded, highlight, masks, rampMask, edgeMask, frameJudge, ruleNames, constants, requestedCS) => {
     const { arcReach, edgeLevels, transformedLevels, clockStep } = constants
-    const decode = async (data) => {
+    const pickColorSpace = () => {
+      if (requestedCS === 'srgb' || requestedCS === 'display-p3') return requestedCS
+      if ('matchMedia' in globalThis && !globalThis.matchMedia('(color-gamut: p3)').matches) return 'srgb'
+      try {
+        const probe = document.createElement('canvas')
+        probe.width = 1
+        probe.height = 1
+        const ctx = probe.getContext('2d', { colorSpace: 'display-p3' })
+        return ctx?.getContextAttributes?.().colorSpace === 'display-p3' ? 'display-p3' : 'srgb'
+      } catch {
+        return 'srgb'
+      }
+    }
+    let activeColorSpace = pickColorSpace()
+    const decode = async (data, colorSpace) => {
       const image = new Image()
       image.src = `data:image/png;base64,${data}`
       await image.decode()
       const canvas = document.createElement('canvas')
       canvas.width = image.width
       canvas.height = image.height
-      const context = canvas.getContext('2d', { willReadFrequently: true })
+      let context = null
+      let actualSpace = 'srgb'
+      if (colorSpace === 'display-p3') {
+        try {
+          context = canvas.getContext('2d', { willReadFrequently: true, colorSpace: 'display-p3' })
+          actualSpace = context?.getContextAttributes?.().colorSpace === 'display-p3' ? 'display-p3' : 'srgb'
+        } catch {
+          context = null
+          actualSpace = 'srgb'
+        }
+      }
+      if (!context) {
+        context = canvas.getContext('2d', { willReadFrequently: true })
+        actualSpace = 'srgb'
+      }
       if (!context) throw new Error('No 2D context to read a recorded image')
       context.drawImage(image, 0, 0)
-      return { canvas, context, width: image.width, height: image.height }
+      return { canvas, context, width: image.width, height: image.height, colorSpace: actualSpace }
     }
-    const before = await decode(reference)
+    const readPixels = (decoded, x, y, w, h, colorSpace) => {
+      if (colorSpace === 'display-p3' && decoded.colorSpace === 'display-p3') {
+        try {
+          const img = decoded.context.getImageData(x, y, w, h, { colorSpace: 'display-p3' })
+          if (img.colorSpace === 'display-p3') return { data: img.data, colorSpace: 'display-p3' }
+        } catch {
+          // Fall through to sRGB readback; caller restarts whole comparison in sRGB.
+        }
+      }
+      return { data: decoded.context.getImageData(x, y, w, h).data, colorSpace: 'srgb' }
+    }
+    const before = await decode(reference, activeColorSpace)
+    if (before.colorSpace !== activeColorSpace) activeColorSpace = 'srgb'
     const scaleX = before.width / innerWidth
     const scaleY = before.height / innerHeight
     const box = (rect) => ({
@@ -92,10 +134,28 @@ export async function compareFrames(page, { reference, compared, region, exclude
       if (!levelsFor) throw new Error(`No mask is built for exception rule ${name}`)
       return { name, levels: levelsFor() }
     })
-    const base = before.context.getImageData(area.left, area.top, width, height).data
-    const pixelsOf = async (data) => (await decode(data)).context.getImageData(area.left, area.top, width, height).data
-    const selectedPixels = highlight ? await pixelsOf(highlight.selected) : null
-    const unselected = highlight ? await pixelsOf(highlight.unselected) : null
+    // Decode every frame before reading pixels so any P3 degradation falls back consistently to sRGB.
+    const loadConsistentPixels = async () => {
+      const selectedDecoded = highlight ? await decode(highlight.selected, activeColorSpace) : null
+      const unselectedDecoded = highlight ? await decode(highlight.unselected, activeColorSpace) : null
+      const afterDecoded = []
+      for (const data of compared) afterDecoded.push(await decode(data, activeColorSpace))
+      const allDecoded = [before, ...(selectedDecoded ? [selectedDecoded] : []), ...(unselectedDecoded ? [unselectedDecoded] : []), ...afterDecoded]
+      if (activeColorSpace === 'display-p3' && allDecoded.some((d) => d.colorSpace !== 'display-p3')) activeColorSpace = 'srgb'
+      const readAll = (space) => {
+        const b = readPixels(before, area.left, area.top, width, height, space)
+        const s = selectedDecoded ? readPixels(selectedDecoded, area.left, area.top, width, height, space) : null
+        const u = unselectedDecoded ? readPixels(unselectedDecoded, area.left, area.top, width, height, space) : null
+        const a = afterDecoded.map((d) => readPixels(d, area.left, area.top, width, height, space))
+        const degraded = space === 'display-p3' && (b.colorSpace !== 'display-p3' || (s && s.colorSpace !== 'display-p3') || (u && u.colorSpace !== 'display-p3') || a.some((r) => r.colorSpace !== 'display-p3'))
+        return degraded ? null : { base: b.data, selectedPixels: s?.data ?? null, unselected: u?.data ?? null, afterPixels: a.map((r) => r.data), afterDecoded }
+      }
+      const chosen = readAll(activeColorSpace)
+      if (chosen) return chosen
+      activeColorSpace = 'srgb'
+      return readAll('srgb')
+    }
+    const { base, selectedPixels, unselected, afterPixels, afterDecoded } = await loadConsistentPixels()
     const same = (a, b, i) => a[i * 4] === b[i * 4] && a[i * 4 + 1] === b[i * 4 + 1] && a[i * 4 + 2] === b[i * 4 + 2]
     const countWhere = (test) => {
       let found = 0
@@ -140,17 +200,17 @@ export async function compareFrames(page, { reference, compared, region, exclude
     }
     const results = []
     let worst = null
-    for (const data of compared) {
-      const after = await decode(data)
-      const pixels = after.context.getImageData(area.left, area.top, width, height).data
+    for (let idx = 0; idx < afterDecoded.length; idx++) {
+      const after = afterDecoded[idx]
+      const pixels = afterPixels[idx]
       const { result, failing } = tally(pixels)
       results.push(result)
       if (result.pixels > 0 && (!worst || result.pixels > worst.count)) worst = { count: result.pixels, after, failing }
     }
     const evidence = worst ? evidenceSheet(worst) : null
-    const comparison = { results, evidence, area: { ...area, width, height }, maxDelta: Math.max(0, ...results.map((result) => result.maxDelta)) }
+    const comparison = { results, evidence, area: { ...area, width, height }, maxDelta: Math.max(0, ...results.map((result) => result.maxDelta)), colorSpace: activeColorSpace }
     if (highlight) comparison.highlightPixels = highlightPixels
     if (present.length > 0) comparison.rules = covered
     return comparison
-  }, reference, compared, region, excluded, highlight, masks, rampMask, edgeMask, frameJudge, ruleNames, { arcReach: ARC_REACH, edgeLevels: SELECTION_EDGE_LEVELS, transformedLevels: TRANSFORMED_LEVELS, clockStep: CLOCK_STEP_MS })
+  }, reference, compared, region, excluded, highlight, masks, rampMask, edgeMask, frameJudge, ruleNames, { arcReach: ARC_REACH, edgeLevels: SELECTION_EDGE_LEVELS, transformedLevels: TRANSFORMED_LEVELS, clockStep: CLOCK_STEP_MS }, requestedColorSpace)
 }

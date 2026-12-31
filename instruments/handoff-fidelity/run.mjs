@@ -228,6 +228,7 @@ async function recordCase(browser, recorder, kase, engine, base) {
             : null
           const rounded = landed.flatMap((change) => change.rounded)
           const selected = landed.flatMap((change) => change.selected)
+          const COLOR_SPACE = process.env.HANDOFF_COLOR_SPACE === 'display-p3' || process.env.HANDOFF_COLOR_SPACE === 'auto' ? process.env.HANDOFF_COLOR_SPACE : 'srgb'
           const compared = await compareFrames(page, {
             reference: capture.frames[handoff.reference].data,
             compared: handoff.compared.slice(0, window).map((index) => capture.frames[index].data),
@@ -245,6 +246,7 @@ async function recordCase(browser, recorder, kase, engine, base) {
             rampMask,
             edgeMask,
             frameJudge,
+            colorSpace: COLOR_SPACE,
           })
           const judged = { label, direction: handoff.direction, held: landed.at(-1).held, rounded, selected, ...compared }
           if (measuresRunOn && handoff.direction === 'scene-to-page') judged.runOn = await measureRunOn(page, travel, capture.frames, readings, handoff, landed)

@@ -228,4 +228,26 @@ describe('the device-grid offset', () => {
     expect(deviceGridOffset(0.5, 2)).toBe(0)
     expect(Object.is(deviceGridOffset(-2, 1), 0)).toBe(true)
   })
+
+  it('keeps the Math.round tie-break contract at half-device-pixel boundaries', () => {
+    // Documents the current Math.round contract (0.5 rounds toward +∞):
+    // do not switch to roundDevicePx without browser translated-pixel proof.
+    expect(deviceGridOffset(0.5, 1)).toBeCloseTo(0.5, 12)
+    expect(deviceGridOffset(-0.5, 1)).toBeCloseTo(0.5, 12)
+    expect(deviceGridOffset(0.25, 2)).toBeCloseTo(0.25, 12)
+    expect(deviceGridOffset(-0.25, 2)).toBeCloseTo(0.25, 12)
+
+    const nearHalf: readonly (readonly [number, number])[] = [
+      [0.5 - 1e-12, 1],
+      [-0.5 - 1e-12, 1],
+      [0.25 - 1e-12, 2],
+      [-0.25 - 1e-12, 2],
+    ]
+    for (const [translation, dpr] of nearHalf) {
+      const offset = deviceGridOffset(translation, dpr)
+      const landed = (translation + offset) * dpr
+      expect(landed).toBeCloseTo(Math.round(landed), 9)
+      expect(Math.abs(offset * dpr)).toBeLessThanOrEqual(0.5)
+    }
+  })
 })
