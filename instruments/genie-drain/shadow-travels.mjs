@@ -41,23 +41,19 @@
 // names the page frame it shows. A recording that skips a page frame across
 // its drive is refused and made again, up to RECORD_ATTEMPTS times, and then
 // the gate fails (recordPageFrames.mjs). A flight retry loads a fresh page; a
-// reveal retry minimizes the sheet again first. Each image is placed by the
-// page time of its frame (the clock's timeOf) against the click's page time,
-// never by a screencast timestamp: hosted Linux image timestamps ran 80+ ms
-// ahead of their page frames (2026-12-01). The shadow strip starts below the
-// page clock strip (CLOCK_CLEAR_Y).
+// reveal retry minimizes the sheet again first. The shadow strip starts below
+// the page clock strip (CLOCK_CLEAR_Y).
 //
 // recordPageFrames.mjs owns the recordings and their coverage, shadowStrip.mjs
-// the strip and how one image is read, reverseHandoff.mjs the reveal leg,
-// heldFunnel.mjs the held funnel leg, and this file the scene, the flight and
-// its verdict.
+// the strip and how one image is read, flightHandoff.mjs the flight leg,
+// reverseHandoff.mjs the reveal leg, heldFunnel.mjs the held funnel leg, and
+// this file the scene they share.
 //
 //   npm run gate:genie-shadow  (on Linux, CHROME_HEADLESS_SHELL names chrome-headless-shell)
 //   GENIE_SHADOW_FAULT=drop-flight-frame  records no image of one page frame of the flight, which must fail the gate
 //   GENIE_SHADOW_FAULT=drop-reverse-frame  the same for the reverse handoff only, after the flight is judged
 //   DUMP=1  writes worst-shadow.png and held-funnel.png to instruments/genie-drain/out
 //   ROWS=1  prints every row of the held funnel's profile, not about eight
-import { mkdirSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
@@ -65,12 +61,12 @@ import { createServer } from '../checkServer.mjs'
 import { isHtmlInCanvasActive } from '../captureEngineNames.ts'
 import { setChromeViewport } from '../chromeViewport.mjs'
 import { platformRecorder } from '../handoff-fidelity/recorders.mjs'
-import { recordPageFrames, recordWithRetries, requireClearOfClock } from '../recordPageFrames.mjs'
+import { sourcePatchPlugin } from '../sourcePatches.mjs'
 import { WEBGPU_CHROME_ARGS } from '../webgpuChrome.mjs'
+import { dockSheet, judgeFlight, recordFlight } from './flightHandoff.mjs'
 import { heldFunnelProblems } from './heldFunnel.mjs'
-import { pageCopyHideMs, watchPageCopyHide } from './pageCopyHide.mjs'
-import { reverseHandoffProblems } from './reverseHandoff.mjs'
-import { createStripScorer, measureShadowStrip, TRANSFER_LUMA_TOLERANCE } from './shadowStrip.mjs'
+import { reverseHandoffProblems, tilesReached } from './reverseHandoff.mjs'
+import { slowFlightPatches } from './sourcePatches.mjs'
 import { armHardDeadline } from '../hardDeadline.mjs'
 import { collectPageErrors } from '../pageErrors.mjs'
 
@@ -82,30 +78,6 @@ if (fault && fault !== 'drop-flight-frame' && fault !== 'drop-reverse-frame')
   throw new Error('GENIE_SHADOW_FAULT must be drop-flight-frame or drop-reverse-frame')
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
-
-// The airborne window is judged for TO - FROM ms from FROM after the click,
-// or from the page copy's hide if later (pageCopyHide.mjs). At +650ms of the
-// 6x flight, pourIn has spent under 3% of the journey.
-const FROM = 200
-const TO = 650
-const SWAP_DEADLINE = 1000
-// The first transfer frames are a separate concern from whether the shadow
-// travels. The old presenter and the renderer can briefly occupy the same
-// pixels while the handoff happens; an opaque window hides that overlap, but two
-// translucent shadows compound into a dark flash. Read that boundary too.
-// The strip must stay nearer the shadow than the bench for every frame
-// in that stretch. Halfway is the only non-arbitrary line between two
-// measured grounds, and a strip that lost its shadow does not land near
-// it — it lands on the bench exactly.
-const MIDPOINT = 0.5
-// Recorded before the click. The resting luma is the median of these frames,
-// about 18 at 60 Hz, so no single frame sets it.
-const REST_MS = 300
-// Page frames recorded past the drive's last one, so the recording holds an
-// image of that frame or a later one, which the page-frame span check needs
-// (requirePageFrameSpan); the same count gpu-pad-transitions and
-// resize-sharpness record.
-const FRAMES_AFTER = 4
 
 let server, browser, scene
 const deadline = armHardDeadline(import.meta.url)
@@ -124,10 +96,10 @@ async function openScene(port) {
     await page.waitForFunction(
       () =>
         document.querySelector('.gen-sheet[data-win="scheda"] .gen-window') &&
+        document.querySelector('.gen-page').dataset.geniePrewarm === 'ready' &&
         document.fonts.status === 'loaded',
       { timeout: 15_000 },
     )
-    await sleep(1500)
     if (!await isHtmlInCanvasActive(page))
       throw new Error('The shadow check requires the enhanced renderer')
     return { opened, errors }
@@ -137,170 +109,28 @@ async function openScene(port) {
   }
 }
 
-// ── the flight ──────────────────────────────────────────────────────────
-
-/** Rests, shift-clicks scheda's minimize lamp, and waits out the judged stretch; returns it in page ms from the click. */
-async function driveFlight(page) {
-  await sleep(REST_MS)
-  await watchPageCopyHide(page, 'scheda')
-  await page.evaluate(() => {
-    window.__shadowPressedAt = null
-    document.querySelector('.gen-sheet[data-win="scheda"] .gen-lamp[data-role="minimize"]').addEventListener('click',()=>{
-      window.__shadowPressedAt = performance.now()
-    },{once:true})
-  })
-
-  // Shift-click: the 6x slow flight, so the stretch judged below is a
-  // long way from the landing and the sheet in it is still square.
-  const lamp = await page.evaluate(() => {
-    const b = document
-      .querySelector('.gen-sheet[data-win="scheda"] .gen-lamp[data-role="minimize"]')
-      .getBoundingClientRect()
-    return { x: b.left + b.width / 2, y: b.top + b.height / 2 }
-  })
-  await page.keyboard.down('Shift')
-  await page.mouse.click(lamp.x, lamp.y)
-  await page.keyboard.up('Shift')
-  const pressedAt = await page.evaluate(() => window.__shadowPressedAt)
-  if (!Number.isFinite(pressedAt)) throw new Error('The minimize click was not observed')
-
-  // Fails a scene that never took off: a page copy still on the desk makes
-  // the strip the DOM's shadow.
-  const swapMs = await pageCopyHideMs(page, pressedAt, SWAP_DEADLINE)
-  const judgedFrom = Math.max(FROM, swapMs)
-  const judgedTo = judgedFrom + (TO - FROM)
-  if (swapMs < SWAP_DEADLINE)
-    await page.waitForFunction((until) => performance.now() >= until, { timeout: 10_000 }, pressedAt + judgedTo + 200)
-  return { pressedAt, swapMs, judgedFrom, judgedTo }
-}
-
-/** Loads the scene on a fresh page and records the flight; the page stays open for the later legs. */
-async function recordFlight(port) {
-  const { opened, errors } = await openScene(port)
-  try {
-    const geometry = await measureShadowStrip(opened.page)
-    console.log(
-      `  drop ${geometry.drop}px   strip x ${geometry.strip.x0}..${geometry.strip.x1}   control x ${geometry.control.x0}..${geometry.control.x1}   y ${geometry.strip.y0}..${geometry.strip.y1}`,
-    )
-    if (!(geometry.drop > 0 && geometry.strip.y1 > geometry.strip.y0)) throw new Error('The shadow strip has no measurable area')
-    requireClearOfClock({ y: geometry.strip.y0 }, 'the shadow strip')
-    const recording = await recordPageFrames(opened, {
-      framesAfter: FRAMES_AFTER,
-      dropMiddlePageFrame: fault === 'drop-flight-frame',
-      pageErrors: errors,
-      drive: () => driveFlight(opened.page),
-      scorerFor: () => ({ context: { strip: geometry.strip, control: geometry.control }, createScorer: createStripScorer }),
-    })
-    return { opened, errors, geometry, recording }
-  } catch (error) {
-    await opened.close()
-    throw error
-  }
-}
-
 try {
   browser = await recorder.launch([...WEBGPU_CHROME_ARGS, '--enable-features=CanvasDrawElement', '--disable-renderer-backgrounding'])
-  server = await createServer({ root: labRoot, logLevel: 'warn', server: { port: 0 } })
+  server = await createServer({
+    root: labRoot,
+    logLevel: 'warn',
+    server: { port: 0 },
+    plugins: [sourcePatchPlugin('genie-shadow-slow-flight', slowFlightPatches)],
+  })
   await server.listen()
   const port = server.config.server.port ?? server.httpServer.address().port
 
-  const { value: flight, refusals: flightRefusals } = await recordWithRetries('shadow-travels flight', () => recordFlight(port))
-  const { opened, errors, geometry: GEO, recording } = flight
+  const flight = await recordFlight(() => openScene(port), fault === 'drop-flight-frame')
+  const { opened, errors, geometry: GEO } = flight
   scene = opened
   const { page } = opened
-  for (const c of GEO.clear) problems.push(c)
-  const { pressedAt, swapMs, judgedFrom, judgedTo } = recording.driven
-  console.log(`  flight: page frames ${recording.startFrame} to ${recording.endFrame}, ${flightRefusals} refused recordings`)
-  if (swapMs >= SWAP_DEADLINE)
-    problems.push(
-      `the page copy was still visible ${SWAP_DEADLINE}ms in — the strip was reading the DOM's own shadow`,
-    )
+  const { problems: flightProblems, restStrip, tookOff } = judgeFlight(flight, dumpDir)
+  problems.push(...flightProblems)
 
-  const read = recording.rows.map((row) => ({ index: row.index, ...row.value }))
-  if (!read.length || read.some(row=>!Number.isFinite(row.strip)||!Number.isFinite(row.control)||!Number.isFinite(row.time)))
-    throw new Error('The shadow recording has missing or invalid pixels or page times')
-
-  const rest = []
-  const boundary = []
-  const watched = []
-  for (const row of read) {
-    const ms = row.time - pressedAt
-    if (ms < 0) rest.push(row)
-    else if (ms < judgedFrom) boundary.push({ ms: Math.round(ms), ...row })
-    else if (ms <= judgedTo) watched.push({ ms: Math.round(ms), ...row })
-  }
-  const med = (xs) => [...xs].sort((a, b) => a - b)[xs.length >> 1] ?? 0
-  const restStrip = med(rest.map((r) => r.strip))
-  if (!rest.length) throw new Error('No native shadow frame preceded the minimize click')
-  const restControl = med(rest.map((r) => r.control))
-  const line = restStrip + (restControl - restStrip) * MIDPOINT
-  const darkestBoundary = boundary.reduce(
-    (a, b) => (b.strip < a.strip ? b : a),
-    { ms: -1, strip: Number.POSITIVE_INFINITY },
-  )
-  const palestBoundary = boundary.reduce(
-    (a, b) => (b.strip > a.strip ? b : a),
-    { ms: -1, strip: Number.NEGATIVE_INFINITY },
-  )
-  const worst = watched.reduce((a, b) => (b.strip > a.strip ? b : a), { ms: -1, strip: -1 })
-
-  console.log(`  at rest: shadow ${restStrip.toFixed(0)} luma, bench ${restControl.toFixed(0)} luma`)
-  console.log(
-    `  transfer shadow range        ${darkestBoundary.strip.toFixed(0)}..${palestBoundary.strip.toFixed(0)} luma`,
-  )
-  console.log(`  frames judged                ${watched.length}`)
-  console.log(
-    `  palest the strip ever got    ${worst.strip.toFixed(0)} luma at +${worst.ms}ms (line at ${line.toFixed(0)})`,
-  )
-
-  if (dumpDir) {
-    const at = recording.capture.frames.find((f) => f.index === worst.index)
-    mkdirSync(dumpDir, { recursive: true })
-    if (at) writeFileSync(path.join(dumpDir, 'worst-shadow.png'), Buffer.from(at.data, 'base64'))
-  }
-
-  // The shade is 0.15 over the bench, which is ~29 luma of separation:
-  // 187 against 216 at rest in lossless recordings (m2, 2026-12-11). The
-  // midpoint test below only needs the two grounds far enough apart that
-  // the strip cannot drift across half the gap, ~15 luma, between frames
-  // of one window in flight; those recordings held it at 187 in every
-  // judged frame. Pinned at 18 rather than at 29 so that
-  // tuning the shade's weight is a design decision and not a test
-  // failure; pinned at all because at some weight the shadow stops being
-  // visible to a person, and this instrument should say so before Pete
-  // has to.
-  if (restControl - restStrip < 18)
-    problems.push(
-      `the resting window's shadow is only ${(restControl - restStrip).toFixed(0)} luma darker than the bench — ` +
-        `too faint for this to distinguish a shadow from its absence, and too faint to see`,
-    )
-  else if (!boundary.length)
-    problems.push('no frames fell in the handoff boundary — shadow opacity was not measured')
-  else if (restStrip - darkestBoundary.strip > TRANSFER_LUMA_TOLERANCE)
-    problems.push(
-      `the handoff boundary darkened the shadow from ${restStrip.toFixed(0)} to ` +
-        `${darkestBoundary.strip.toFixed(0)} luma — both translucent presenters were composited together`,
-    )
-  else if (palestBoundary.strip - restStrip > TRANSFER_LUMA_TOLERANCE)
-    problems.push(
-      `the handoff boundary lightened the shadow from ${restStrip.toFixed(0)} to ` +
-        `${palestBoundary.strip.toFixed(0)} luma — neither presenter owned the translucent shadow`,
-    )
-  else if (!watched.length) problems.push('no frames fell in the judged stretch — nothing was measured')
-  else if (worst.strip > line)
-    problems.push(
-      `the strip beside the airborne sheet read ${worst.strip.toFixed(0)} luma at +${worst.ms}ms, ` +
-        `against ${restStrip.toFixed(0)} for the shadow and ${restControl.toFixed(0)} for bare bench — ` +
-        `the shadow stayed on the desk, which is what a box-shadow does: it is painted outside the box that gets captured`,
-    )
-  // Printed now, so a later leg that throws cannot take the flight's findings with it.
-  console.log(`  flight: ${problems.length ? 'FAIL' : 'pass'}`)
-  for (const p of problems) console.log(`    ${p}`)
-
-  await page.waitForFunction(
-    () => document.querySelector('.gen-tile[data-win="scheda"]')?.dataset.filled === 'true',
-    { timeout: 8000 },
-  )
+  // A page copy that never hid may have no sheet to catch, so the run ends here.
+  if (!tookOff) throw new Error('The minimize never took off; the later legs need the window in the dock')
+  await dockSheet(page)
+  await tilesReached(page, ['scheda'], true)
   // Clear the desk first. A row of pixels is scanned in from the right
   // edge of the viewport, and with four windows standing the rightmost
   // thing on a row is very often a DIFFERENT window — the first version
@@ -308,7 +138,8 @@ try {
   // of what is supposed to be a smooth funnel, because it was sampling
   // three sheets and a dock and averaging them. With the others put away,
   // the only thing that is not bench is the sheet under measurement.
-  for (const win of ['quadrato', 'cerchio', 'triangolo']) {
+  const others = ['quadrato', 'cerchio', 'triangolo']
+  for (const win of others) {
     await page.evaluate((w) => {
       document
         .querySelector(`.gen-sheet[data-win="${w}"] .gen-lamp[data-role="minimize"]`)
@@ -316,15 +147,10 @@ try {
     }, win)
     await sleep(120)
   }
-  await page.waitForFunction(
-    () =>
-      [...document.querySelectorAll('.gen-tile')].every((t) => t.dataset.filled === 'true'),
-    { timeout: 9000 },
-  )
+  await tilesReached(page, others, true)
 
   // ── the reverse handoff (reverseHandoff.mjs) ────────────────────────────
   problems.push(...await reverseHandoffProblems(opened, { errors, geometry: GEO, restStrip, dropFrame: fault === 'drop-reverse-frame' }))
-  await sleep(500)
 
   // ── the held funnel (heldFunnel.mjs) ────────────────────────────────────
   problems.push(...await heldFunnelProblems(opened, GEO.drop, dumpDir))

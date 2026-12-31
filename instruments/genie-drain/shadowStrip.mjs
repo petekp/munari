@@ -13,8 +13,7 @@
 // a little further out.
 //
 // Each recorded image is read in the page: the median luma of the strip and
-// of the control, with the page time of the frame its clock strip names
-// (the clock's timeOf, recordPageFrames.mjs).
+// of the control.
 //
 // This module owns where the strip is and how one image is read;
 // shadow-travels.mjs owns the drive and the verdicts.
@@ -61,8 +60,7 @@ export function measureShadowStrip(page) {
 }
 
 // Runs in the page: serialized, so it reads no module scope. Returns, for each
-// image that names a page frame, the strip's and the control's median luma and
-// that frame's page time.
+// image that names a page frame, the strip's and the control's median luma.
 export function createStripScorer(_reference, { strip, control }) {
   const median = (xs) => [...xs].sort((a, b) => a - b)[xs.length >> 1] ?? 0
   const x0 = strip.x0
@@ -85,7 +83,7 @@ export function createStripScorer(_reference, { strip, control }) {
       // one side and the bench on the other, and the flying sheet's
       // resampled edge crosses them, so a few pixels on either edge of a
       // 7px column must not decide whether a shadow is there.
-      return { strip: median(lumas(strip)), control: median(lumas(control)), time: window.__screencastClock.timeOf(frame.pageFrame) }
+      return { strip: median(lumas(strip)), control: median(lumas(control)) }
     },
     summarize() {
       return null

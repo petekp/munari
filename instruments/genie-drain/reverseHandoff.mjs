@@ -38,12 +38,28 @@ const REVEAL_FRAMES_BEFORE = 4
 // seven, about 117 ms at 60 Hz. Whether that spans the whole linger is not
 // measured.
 const REVEAL_FRAMES_AFTER = 7
+// The whole window: those before, those after, and the one frame between the
+// two in which the reveal can first paint.
+const REVEAL_FRAMES = REVEAL_FRAMES_BEFORE + 1 + REVEAL_FRAMES_AFTER
 // Page frames recorded past the drive's last one, so the recording holds an
 // image of that frame or a later one, which the page-frame span check needs
 // (requirePageFrameSpan).
 const FRAMES_AFTER = 4
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
+
+/**
+ * Waits until the dock tiles of `wins` are filled, or empty. A tile changes when its window's flight has ended and a new press
+ * can take the window (Genie.tsx, finishLand). The run's hard deadline is the only limit on this wait and the two in driveReveal:
+ * each needs a number of drawn frames, and how long those take is the machine's.
+ */
+export const tilesReached = (page, wins, filled) =>
+  page.waitForFunction(
+    (ids, state) => ids.every((win) => document.querySelector(`.gen-tile[data-win="${win}"]`)?.dataset.filled === state),
+    { timeout: 0 },
+    wins,
+    String(filled),
+  )
 
 /** Restores scheda from the dock; returns the last page frame whose clock tick ran before its slot's data-away cleared. */
 async function driveReveal(page) {
@@ -59,9 +75,9 @@ async function driveReveal(page) {
       .querySelector('.gen-tile[data-win="scheda"]')
       .dispatchEvent(new MouseEvent('click', { bubbles: true }))
   })
-  await page.waitForFunction(() => window.__shadowRevealFrame !== null, { timeout: 5000 })
+  await page.waitForFunction(() => window.__shadowRevealFrame !== null, { timeout: 0 })
   const revealFrame = await page.evaluate(() => window.__shadowRevealFrame)
-  await page.waitForFunction((last) => window.__screencastClock.current() >= last, { timeout: 5000 }, revealFrame + 1 + REVEAL_FRAMES_AFTER)
+  await page.waitForFunction((last) => window.__screencastClock.current() >= last, { timeout: 0 }, revealFrame + 1 + REVEAL_FRAMES_AFTER)
   return revealFrame
 }
 
@@ -70,17 +86,14 @@ async function recordReveal(opened, errors, geometry, dropFrame) {
   const { page } = opened
   const standing = await page.evaluate(() => document.querySelector('.gen-slot[data-win="scheda"]')?.dataset.away !== 'true')
   if (standing) {
-    await sleep(500)
+    await tilesReached(page, ['scheda'], false)
     await page.evaluate(() =>
       document
         .querySelector('.gen-sheet[data-win="scheda"] .gen-lamp[data-role="minimize"]')
         .dispatchEvent(new MouseEvent('click', { bubbles: true })),
     )
   }
-  await page.waitForFunction(
-    () => document.querySelector('.gen-tile[data-win="scheda"]')?.dataset.filled === 'true',
-    { timeout: 8000 },
-  )
+  await tilesReached(page, ['scheda'], true)
   await sleep(600)
   const recording = await recordPageFrames(opened, {
     framesAfter: FRAMES_AFTER,
@@ -92,7 +105,7 @@ async function recordReveal(opened, errors, geometry, dropFrame) {
   const earliest = recording.driven
   const latest = earliest + 1
   const around = recording.rows.filter((row) => row.pageFrame >= earliest - REVEAL_FRAMES_BEFORE && row.pageFrame < latest + REVEAL_FRAMES_AFTER)
-  return { read: around.map((row) => row.value), span: [recording.startFrame, recording.endFrame] }
+  return { read: around.map((row) => row.value), pageFrames: new Set(around.map((row) => row.pageFrame)).size, span: [recording.startFrame, recording.endFrame] }
 }
 
 /** Records the reveal of the docked scheda window, retrying refused recordings, and returns this leg's problems. */
@@ -110,10 +123,10 @@ export async function reverseHandoffProblems(opened, { errors, geometry, restStr
     Number.NEGATIVE_INFINITY,
   )
   console.log(
-    `  reverse shadow range         ${darkestReverse.toFixed(0)}..${palestReverse.toFixed(0)} luma across ${reverseRead.length} frames`,
+    `  reverse shadow range         ${darkestReverse.toFixed(0)}..${palestReverse.toFixed(0)} luma across ${reveal.pageFrames} of ${REVEAL_FRAMES} frames`,
   )
-  if (!reverseRead.length)
-    problems.push('no compositor frames covered the reverse handoff boundary')
+  if (reveal.pageFrames !== REVEAL_FRAMES)
+    problems.push(`${reveal.pageFrames} of ${REVEAL_FRAMES} frames covered the reverse handoff boundary — it was not measured`)
   else if (restStrip - darkestReverse > TRANSFER_LUMA_TOLERANCE)
     problems.push(
       `the reverse handoff boundary darkened the shadow from ${restStrip.toFixed(0)} to ` +

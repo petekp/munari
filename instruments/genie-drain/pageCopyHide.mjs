@@ -4,27 +4,33 @@
 // gone, or the strip it reads is the DOM's own shadow. It once sampled
 // data-away at a fixed 200ms after the click and failed on the hosted runner,
 // which delivers 3 screencast frames where m2 delivers 27. The hide is now
-// observed when it happens, and the caller shifts its judged stretch to start
-// there. A hide that never comes within the deadline is a real failure.
+// observed when it happens, and the caller starts its judged stretch there.
+//
+// The hide is named by page frame, as the reveal is (reverseHandoff.mjs): the
+// last frame whose clock tick had run. It first paints in that frame or in the
+// next one. A hide that never comes within the caller's count of page frames is
+// a real failure. That limit was 1000 ms until 2026-12-30, and a healthy flight
+// missed it on a page that took 300 ms to draw a frame.
 
-/** Start recording the moment the slot's `data-away` becomes 'true'. Call before the click. */
+/** Start watching for the slot's `data-away` to become 'true'. Call before the click, on a page whose clock runs. */
 export function watchPageCopyHide(page, win) {
   return page.evaluate((id) => {
-    window.__pageCopyHiddenAt = null
+    window.__pageCopyHideFrame = null
     const slot = document.querySelector(`.gen-slot[data-win="${id}"]`)
     new MutationObserver((_, observer) => {
       if (slot.dataset.away !== 'true') return
-      window.__pageCopyHiddenAt = performance.now()
+      window.__pageCopyHideFrame = window.__screencastClock.current()
       observer.disconnect()
     }).observe(slot, { attributes: true, attributeFilter: ['data-away'] })
   }, win)
 }
 
-/** Ms from `clickAt` (the page's performance.now()) to the hide, or Infinity when it has not come within `deadlineMs`. */
-export async function pageCopyHideMs(page, clickAt, deadlineMs) {
-  const hidden = await page
-    .waitForFunction(() => window.__pageCopyHiddenAt !== null, { timeout: deadlineMs })
-    .then(() => true, () => false)
-  if (!hidden) return Number.POSITIVE_INFINITY
-  return (await page.evaluate(() => window.__pageCopyHiddenAt)) - clickAt
+/** The page frame of the hide, or null when it has not come by page frame `lastFrame`. */
+export async function pageCopyHideFrame(page, lastFrame) {
+  await page.waitForFunction(
+    (last) => window.__pageCopyHideFrame !== null || window.__screencastClock.current() >= last,
+    { timeout: 0 },
+    lastFrame,
+  )
+  return page.evaluate(() => window.__pageCopyHideFrame)
 }

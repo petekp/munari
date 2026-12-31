@@ -25,13 +25,26 @@ import { mkdirSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import { requireClearOfClock } from '../recordPageFrames.mjs'
 import { scoreScreencast } from '../screencastRecording.ts'
+import { tilesReached } from './reverseHandoff.mjs'
 
 // Page frames recorded after the funnel has settled. The profile reads the
 // last image, so the extra frames put it past any image composited before the
 // recording began (screencastRecording.ts drops those it can identify).
 const STILL_FRAMES = 4
+// The sheet moves toward the hand a step each frame (drivePresentationStep) and
+// then repeats the same progress. Three equal frames show it has stopped.
+const SETTLED_FRAMES = 3
 
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
+/** Waits until the page copy is gone and the held sheet has reached the hand and stopped. The run's hard deadline is its only limit. */
+const funnelSettled = (page) =>
+  page.waitForFunction((frames) => {
+    const away = document.querySelector('.gen-slot[data-win="scheda"]').dataset.away === 'true'
+    const progress = document.querySelector('.gen-tile[data-win="scheda"]').style.getPropertyValue('--gen-progress')
+    const last = window.__heldFunnel
+    const repeats = away && Number(progress) > 0 && last?.progress === progress ? last.repeats + 1 : 0
+    window.__heldFunnel = { progress, repeats }
+    return repeats >= frames
+  }, { timeout: 0 }, SETTLED_FRAMES)
 
 // Runs in the page: serialized, so it reads no module scope. Reads the one
 // image it is given and summarizes it as the funnel's rows.
@@ -196,6 +209,7 @@ function createFunnelProfileScorer(_reference, { y0, yEnd, drop }) {
 /** Drags the scheda sheet part way into the dock, reads the held funnel, and returns this leg's problems. */
 export async function heldFunnelProblems(opened, drop, dumpDir) {
   const { page } = opened
+  await tilesReached(page, ['scheda'], false)
   const bar = await page.evaluate(() => {
     const b = document
       .querySelector('.gen-sheet[data-win="scheda"] .gen-titlebar')
@@ -213,11 +227,8 @@ export async function heldFunnelProblems(opened, drop, dumpDir) {
   const pull = (bar.dock - bar.y) * 0.42
   await page.mouse.move(bar.x, bar.y)
   await page.mouse.down()
-  for (let i = 1; i <= 20; i++) {
-    await page.mouse.move(bar.x, bar.y + (pull * i) / 20)
-    await sleep(16)
-  }
-  await sleep(700) // the drive settles; the funnel stops moving
+  for (let i = 1; i <= 20; i++) await page.mouse.move(bar.x, bar.y + (pull * i) / 20)
+  await funnelSettled(page)
 
   const still = await opened.record(async () => {}, STILL_FRAMES, async (capture) => {
     const last = capture.frames.at(-1)

@@ -23,7 +23,7 @@ import { CAPTURE_CHROME_ARGS } from '../webgpuChrome.mjs'
 import { assertEngine } from '../captureEngineNames.ts'
 import { findChrome, launchChrome } from '../findChrome.mjs'
 import { sourcePatchPlugin } from '../sourcePatches.mjs'
-import { sourcePatches } from './sourcePatches.mjs'
+import { posePatches } from './sourcePatches.mjs'
 import { hideOtherWindows } from './hideOtherWindows.mjs'
 import { includeCleanupFailure } from './cleanupFailure.mjs'
 import { checkScrollMidFlight, letDocumentScroll, pressMinimize } from './scrollMidFlight.mjs'
@@ -38,7 +38,7 @@ assert.ok(modes.length&&modes.every(mode=>['auto','snapdom'].includes(mode)))
 assert.ok(windows.length&&windows.every(win=>['cerchio','quadrato'].includes(win)))
 const chrome=findChrome()
 assert.ok(chrome,'Chrome is required')
-const inspect=sourcePatchPlugin('stationary-genie-pose',sourcePatches,()=>({surfaceHandleModule:'/@fs'+path.join(root,'packages/react/src/primitives/surface/surfaceHandle.ts')}))
+const inspect=sourcePatchPlugin('stationary-genie-pose',posePatches,()=>({surfaceHandleModule:'/@fs'+path.join(root,'packages/react/src/primitives/surface/surfaceHandle.ts')}))
 let server,browser,failure=null,caseFailure=null
 const results=[],deadline=armHardDeadline(import.meta.url)
 const sleep=ms=>new Promise(resolve=>setTimeout(resolve,ms))
