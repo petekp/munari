@@ -5,6 +5,7 @@ import { context as threeRootContext, type RootStore } from '@react-three/fiber'
 import { flushSync } from 'react-dom'
 import { createRoot } from 'react-dom/client'
 import { afterEach, expect, it, vi } from 'vitest'
+import { createRasterizedSource, setCaptureEngine } from '@munari/core'
 import { CaptureContent, useElementCapture, type ElementCapture } from './elementCapture'
 import { connectCapture, createCapture, inspectCapture, setCaptureCopyBehind, setCaptureUnavailable, subscribeCaptureFrames, type CaptureStatus } from './capture'
 
@@ -137,4 +138,57 @@ it('starts the next element with no copy behind when the one before left with a 
     stop()
     expect(reported.filter((status) => status.copyBehind)).toEqual([])
   } finally { root.unmount() }
+})
+
+it('captures a dragged element again without the gap, and nothing for its own change or a drag beside it', async () => {
+  stubCanvasPaint()
+  let now = 0
+  let captures = 0
+  vi.spyOn(performance, 'now').mockImplementation(() => now)
+  setCaptureEngine({
+    name: 'snapdom', native: false, honorsSurfaceLive: false, available: () => true, refusal: '',
+    createSource: (content, width, height, options) => createRasterizedSource(
+      () => { captures++; return Promise.resolve(document.createElement('canvas')) }, 'snapdom', content, width, height, options,
+      { now: () => now, wait: () => () => {}, afterFrame: (run) => { queueMicrotask(run); return () => {} } },
+    ),
+  })
+  let latest: ElementCapture | undefined
+  function Fixture() {
+    const capture = useElementCapture()
+    useLayoutEffect(() => { latest = capture })
+    return null
+  }
+  const [card, beside, container] = [document.createElement('div'), document.createElement('div'), document.createElement('div')]
+  card.getBoundingClientRect = () => new DOMRect(10, 10, 120, 40)
+  document.body.append(card, beside, container)
+  const root = createRoot(container)
+  const send = (target: EventTarget, type: string, buttons: number) => { target.dispatchEvent(new PointerEvent(type, { bubbles: true, pointerId: 7, buttons })) }
+  const shows = (count: number) => vi.waitFor(() => { expect(captures).toBe(count) }, { timeout: 4000, interval: 5 })
+  const frames = async () => { for (let i = 0; i < 10; i++) await new Promise((resolve) => { requestAnimationFrame(resolve) }) }
+  try {
+    root.render(createElement(Fixture))
+    await vi.waitFor(() => { expect(latest).toBeDefined() })
+    latest?.ref(card)
+    await shows(1)
+    now += 1000
+    send(card, 'pointerdown', 1)
+    await shows(2)
+    send(document, 'pointermove', 1)
+    card.setAttribute('data-value', '1')
+    await shows(3)
+    send(document, 'pointerup', 0)
+
+    now += 1000
+    card.setAttribute('data-value', '2')
+    await frames()
+    send(beside, 'pointerdown', 1)
+    send(document, 'pointermove', 1)
+    card.setAttribute('data-value', '3')
+    await frames()
+    expect(captures).toBe(3)
+  } finally {
+    root.unmount()
+    setCaptureEngine(null)
+    vi.restoreAllMocks()
+  }
 })

@@ -3,11 +3,11 @@
 //
 // The page runs itself and posts its result, so it needs no driver and also
 // runs in a Safari window opened by hand.
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { addAfterEffect, addEffect, useFrame } from '@react-three/fiber'
-import type { Mesh } from 'three'
-import { Surface, SurfaceCanvas } from '@petepetrash/munari'
+import type { Mesh, MeshBasicMaterial } from 'three'
+import { Surface, SurfaceCanvas, useCaptureFrame, useCaptureStatus, useElementCapture, type CaptureHandle } from '@petepetrash/munari'
 import { enableSnapdomCapture } from '@petepetrash/munari/snapdom'
 import '@petepetrash/munari/style.css'
 
@@ -30,6 +30,8 @@ const card = named
 /** What drags: `slider` and `selection` with events from the page, `mouse` and `finger` with the driver's trusted input. */
 const drag = query.get('drag') ?? 'slider'
 const { cells, columns, width } = CARDS[card]
+/** `surface` lifts the card into the scene. `element` leaves it on the page and draws a `useElementCapture` of it. */
+const subject = query.get('subject') === 'element' ? 'element' : 'surface'
 const rounds = Number(query.get('rounds') ?? 4)
 const readsPixels = query.has('pixels')
 
@@ -56,6 +58,8 @@ let read = { value: 0, at: 0 }
 let shown = read
 let hand = read
 let block: Block | null = null
+/** When the hand last put the slider at each value. */
+const placedAt = new Map<number, number>()
 let moving = false
 
 // The page keeps a copy of the card in its slot, so a query could find the copy's slider.
@@ -67,11 +71,19 @@ const slider = () => {
 
 declare global {
   var __moveHand: ((drag: string, phase: string, x: number, y: number) => Promise<void>) | undefined
-  var __dragPacing: { dueAt: (startedAt: number, finishedAt: number) => number | null; read: () => void; landed: (startedAt: number, finishedAt: number) => void } | undefined
+  var __dragPacing: { dueAt: (startedAt: number, finishedAt: number) => number | null; read: (content: HTMLElement) => void; landed: (startedAt: number, finishedAt: number) => void } | undefined
 }
 globalThis.__dragPacing = {
   dueAt: (startedAt, finishedAt) => pace?.(startedAt, finishedAt) ?? null,
-  read: () => { read = { value: valueNow(), at: performance.now() } },
+  read: (content) => {
+    if (subject === 'surface') {
+      read = { value: valueNow(), at: performance.now() }
+      return
+    }
+    // The capture reads a copy, which is as old as the hand's last move to the copy's value.
+    const copied = content.querySelector<HTMLInputElement>('.slider')?.valueAsNumber ?? NaN
+    read = { value: copied, at: placedAt.get(copied) ?? 0 }
+  },
   landed: (startedAt, finishedAt) => {
     shown = read
     block?.captures.push({ startedAt, finishedAt, moving })
@@ -112,7 +124,10 @@ const moveTo = (value: number, phase: 'down' | 'move' | 'up') => {
     const text = slider().closest('.card')?.querySelector('p')?.firstChild
     if (!text) throw new Error('the page has no text')
     document.getSelection()?.setBaseAndExtent(text, 0, text, Math.round((value / 100) * WORDS))
-  } else setSliderValue(value)
+  } else {
+    setSliderValue(value)
+    placedAt.set(valueNow(), hand.at)
+  }
   if (phase === 'up') point('pointerup', slider(), 0)
 }
 
@@ -228,25 +243,49 @@ function Card() {
   )
 }
 
+function CapturedCard({ capture }: { capture: CaptureHandle }) {
+  const frames = useCaptureFrame(capture)
+  const mesh = useRef<Mesh>(null)
+  const material = useRef<MeshBasicMaterial>(null)
+  useFrame(() => {
+    const frame = frames.get()
+    if (!frame || !mesh.current || !material.current) return
+    mesh.current.scale.set(3, (3 * frame.height) / frame.width, 1)
+    if (material.current.map === frame.texture) return
+    material.current.map = frame.texture
+    material.current.needsUpdate = true
+  })
+  return <mesh ref={mesh} position={[1.5, 1, 0]}><planeGeometry /><meshBasicMaterial ref={material} transparent premultipliedAlpha /></mesh>
+}
+
+function ElementCard({ capture, onReady }: { capture: ReturnType<typeof useElementCapture>; onReady: () => void }) {
+  const { status } = useCaptureStatus(capture)
+  useEffect(() => { if (status === 'ready') onReady() }, [status, onReady])
+  return <div ref={capture.ref} style={{ width }}><Card /></div>
+}
+
 function App() {
+  const capture = useElementCapture()
   const started = useRef(false)
   const start = () => {
     if (started.current) return
     started.current = true
     lifted = true
     runBlocks((blocks) => {
-      const result = { card, drag, rounds, agent: navigator.userAgent, scale: devicePixelRatio, size: [innerWidth, innerHeight], hidden: document.hidden, blocks }
+      const result = { card, subject, drag, rounds, agent: navigator.userAgent, scale: devicePixelRatio, size: [innerWidth, innerHeight], hidden: document.hidden, blocks }
       void fetch('/result', { method: 'POST', body: JSON.stringify(result) }).then(() => { document.title = 'done' })
     })
   }
   return (
     <>
       <div id="slot" style={{ position: 'fixed', left: 20, top: 20 }}>
-        <Surface inScene onPresentationChange={(presentation) => { if (presentation === 'scene') start() }}><Card /></Surface>
+        {subject === 'element' ? <ElementCard capture={capture} onReady={start} />
+          : <Surface inScene onPresentationChange={(presentation) => { if (presentation === 'scene') start() }}><Card /></Surface>}
       </div>
       <SurfaceCanvas frameloop="always" style={{ position: 'fixed', inset: 0 }}>
         <ambientLight intensity={0.6} />
         <directionalLight position={[2, 4, 5]} intensity={2} />
+        {subject === 'element' && <CapturedCard capture={capture} />}
         {[-3, -1.5, 0, 1.5, 3].map((x) => <Spinner key={x} x={x} />)}
       </SurfaceCanvas>
     </>

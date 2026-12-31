@@ -426,14 +426,7 @@ export function createRasterizedSource(
         }
       }
     },
-    hearInput: (root) => {
-      const stopHearing = input.hear(root)
-      const stopFollowing = caret.retouches.follow(root)
-      return () => {
-        stopHearing()
-        stopFollowing()
-      }
-    },
+    hearInput: input.hear,
     setPad: (next) => {
       outset = next
       return body.setPad(next)

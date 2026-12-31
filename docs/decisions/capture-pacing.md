@@ -18,6 +18,8 @@ A rasterizing engine captures once per request, at most every 150 ms (`CAPTURE_G
 
 What the hand moves is captured sooner (`handDueAt`). The rest after a capture is four times what it took over 8 ms, up to 150 ms or the length of the capture, whichever is longer. This covers a change made while a pointer pressed on the content moves, and for 150 ms after its last move or its release. It also covers a changed text selection. Content that changes by itself during a drag cannot be told apart, so it follows the same pace until the pointer rests.
 
+A `useElementCapture` source is given a copy of a page element, so it never hears the user's hand. `hearInput` names the page element, and a drag on it gets this pace too. A drag beside the element asks for no capture, and neither does a change the element makes by itself, unless it is `live`. `hearInput` only hears input. `Surface` asks separately for the caret and selection of its live node (`retouches.follow`), because an element copy shows neither (#91, #140). `elementCapture.test.ts` checks this.
+
 Dragging a slider in Safari 27.2 (M5, 60 Hz, 2026-12-30, 5 page loads a card, 95% intervals over the loads or blocks of one scripted drag) gave:
 
 | A capture takes | Thumb behind the hand | Frames over 20 ms | Scene |

@@ -130,6 +130,8 @@ export function connectCapture(handle: CaptureHandle, element: HTMLElement, size
   resolution?: SurfaceResolution
   /** See `ElementCaptureOptions.live`. */
   live?: boolean
+  /** The page element `element` is a copy of: a drag on it is captured at the hand's pace (decisions.md #60). */
+  copyOf?: HTMLElement
   onError?: (error: Error) => void
 } = {}): CaptureConnection {
   validateSurfaceSize(size)
@@ -144,6 +146,7 @@ export function connectCapture(handle: CaptureHandle, element: HTMLElement, size
   let lastKey = ''
   let stopPaint = () => {}
   let stopDensity = () => {}
+  let stopHearing = () => {}
   const previousInert = element.inert
   const previousHidden = element.getAttribute('aria-hidden')
   const notify = () => { for (const listener of model.frameListeners) listener() }
@@ -193,6 +196,7 @@ export function connectCapture(handle: CaptureHandle, element: HTMLElement, size
       cancelAnimationFrame(frame)
       stopPaint()
       stopDensity()
+      stopHearing()
       if (source) {
         source.dispose()
         element.inert = previousInert
@@ -224,6 +228,7 @@ export function connectCapture(handle: CaptureHandle, element: HTMLElement, size
   element.inert = true
   element.setAttribute('aria-hidden', 'true')
   source.setContentBox(options.box ?? null)
+  if (options.copyOf) stopHearing = source.source.hearInput(options.copyOf)
   stopPaint = source.subscribePaint(wake)
   stopDensity=subscribeSurfaceDevicePixelRatio(()=>{source?.setPixelRatio(readSurfaceDevicePixelRatio());wake()})
   wake()

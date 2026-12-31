@@ -240,7 +240,9 @@ function SurfaceHTML({ children, part: partId = DEFAULT_PART, size, resolution, 
   useLayoutEffect(() => ownRuntime?.source.subscribeRecut(() => warmPlace.current?.()), [ownRuntime])
   useLayoutEffect(() => {
     if (!ownRuntime || !liveRoot) return
-    return ownRuntime.source.hearInput(liveRoot)
+    const stopHearing = ownRuntime.source.hearInput(liveRoot)
+    const stopFollowing = ownRuntime.source.retouches?.follow(liveRoot)
+    return () => { stopHearing(); stopFollowing?.() }
   }, [ownRuntime, liveRoot])
   useLayoutEffect(() => { moveRef.current() }, [page, desired, publication, moveRef,liveRoot,captureRoot])
   const holdRef = usePageHoldOrder(store, moveRef)

@@ -12,6 +12,8 @@
 // A run of the small card in Chrome fails unless the library's pace keeps the
 // thumb within 2 frames for 90% of the moves, and the old gap does not
 // (report.mjs). DRAG_PACING_FAULT=old-gap puts the old gap back and has to fail.
+// `subject=element` drags the card on the page while the scene draws a
+// `useElementCapture` of it. There DRAG_PACING_FAULT=element-unheard has to fail.
 //
 // DRAG_PACING_QUERY='card=heavy&rounds=4&arms=gap,built&drag=mouse' picks the
 // card (small, medium, heavy, large, huge), the paces (gap, selection, cost,
