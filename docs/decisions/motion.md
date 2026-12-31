@@ -35,7 +35,7 @@ A consumer's own `requestAnimationFrame` loop or `<video>` is outside this rule 
 
 ## #114 — Animations step by the time between frames, capped only after an idle canvas
 
-Each drawn frame advances the canvas clock by the time since the previous frame, up to 100 ms. The first frame after an idle canvas advances it by at most 33.3 ms, so an animation that starts there does not jump by the idle gap. `frameStepMs` in core owns the rule for both bindings and passes the step as `dtMs`, or in seconds to `useCanvasFrame`.
+Each drawn frame advances the canvas clock by the time since the previous frame, up to 100 ms. The first frame after an idle canvas advances it by at most one observed display frame — the rolling five-frame median of active intervals clamped to `[1000/240, 1000/30]` ms, defaulting to 33.3 ms before any active interval is observed — so an animation that starts there neither jumps by the idle gap nor jumps four frames on a 120 Hz display. `createFrameStepClock` and `frameStepMs` in core own the rule for both bindings and pass the step as `dtMs`, or in seconds to `useCanvasFrame`.
 
 So an animation runs at real speed down to 10 frames a second. Below that it slows, and a 400 ms fade still draws at least four poses. A 33.3 ms cap on every frame was rejected, because every animation then ran slow below 30 frames a second. A canvas with `frameloop="always"` never idles, so its first frame after a hidden tab steps 100 ms.
 

@@ -121,3 +121,29 @@ it('draws again when the last frame callback unmounts while the canvas waits for
   await vi.advanceTimersByTimeAsync(REFRESH_MS * 10)
   expect(renderer.draws).toBeGreaterThanOrEqual(10)
 })
+
+it('records one interval sample per frame and shares the adapted idle-resume step across sibling callbacks', async () => {
+  const firstSteps: number[] = []
+  const secondSteps: number[] = []
+  function TwoCallbacks() {
+    useCanvasFrame((_, dt) => firstSteps.push(dt * 1000))
+    useCanvasFrame((_, dt) => secondSteps.push(dt * 1000))
+    return null
+  }
+  const { root } = await webglCanvas(1)
+  const store = root.render(h(TwoCallbacks))
+  await vi.advanceTimersByTimeAsync(REFRESH_MS * 8)
+  const beforeIdle = firstSteps.length
+  expect(beforeIdle).toBeGreaterThanOrEqual(6)
+  expect(secondSteps).toEqual(firstSteps)
+
+  store.getState().setFrameloop('demand')
+  await vi.advanceTimersByTimeAsync(REFRESH_MS * 2)
+  const settled = firstSteps.length
+  await vi.advanceTimersByTimeAsync(500)
+  store.getState().invalidate()
+  await vi.advanceTimersByTimeAsync(REFRESH_MS * 2)
+  expect(firstSteps.length).toBe(settled + 1)
+  expect(secondSteps.at(-1)).toBe(firstSteps.at(-1))
+  expect(firstSteps.at(-1)).toBeLessThanOrEqual(REFRESH_MS + 1)
+})

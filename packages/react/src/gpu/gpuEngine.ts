@@ -30,7 +30,7 @@ export { endScenePlacement, followPlacement } from './scenePlacement'
 export { directMediaCandidate, directMediaCode, exclusiveContentRefusal, observeExclusiveContent, requestGpuCrossing } from './surfaceContent'
 export { createDirectMediaSlot } from './surfaceDirectMediaSlot'
 export { clearCapturePointerMirror, registerPointerLifecycleBridge, syncLiftingSnapshot, syncMaterialBody, syncSurfaceDomHold } from './surfaceDomHold'
-export { frameStepMs } from '@munari/core'
+export { createFrameStepClock } from '@munari/core'
 export { clearSurfaceGpuSlots, holdsPaintForChrome, needsSurfaceWorkClaim, observesKeyLight, releaseSurfaceMaterial, startSurfaceSlots, syncSurfaceEffects, syncSurfacePad, twinsUnready, updateSurfaceGeometry, updateSurfaceMaterial } from './surfaceSlots'
 
 const panelCode = lazyModule(() => import('./framePanel'), 'the reflected panel code could not load, so finishes reflect the room without lighting.panel.')

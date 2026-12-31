@@ -29,13 +29,15 @@
 import { useLayoutEffect, useRef } from 'react'
 import { addAfterEffect, addEffect, useFrame, useThree, type RenderCallback, type RootState } from '@react-three/fiber'
 import { WebGPURenderer } from 'three/webgpu'
-import { drawsBeforePaintWithinLimit, drawsWithinLimit, frameStepMs } from '@munari/core'
+import { createFrameStepClock, drawsBeforePaintWithinLimit, drawsWithinLimit, frameStepMs } from '@munari/core'
 import { isLibraryFrame, libraryFrame } from './libraryFrame'
 import { runPaintSettles } from './paintSettle'
 
 interface CanvasFrameTracker {
   resumesFromIdle: boolean
   drewThisLoop: boolean
+  stepMs: number
+  readonly frameStep: ReturnType<typeof createFrameStepClock>
   framesInFlight: number
   heldForGpu: boolean
   users: number
@@ -143,6 +145,8 @@ function retainTracker(get: () => RootState): CanvasFrameTracker {
   const tracker: CanvasFrameTracker = {
     resumesFromIdle: true,
     drewThisLoop: false,
+    stepMs: 0,
+    frameStep: createFrameStepClock(),
     framesInFlight: 0,
     heldForGpu: false,
     users: 1,
@@ -192,10 +196,19 @@ export function useCanvasFrame(callback: RenderCallback, renderPriority = 0): vo
   }, [get])
   const step: RenderCallback = (state, delta, frame) => {
     const current = tracker.current
-    const resumesFromIdle = current?.resumesFromIdle ?? true
-    if (current) current.drewThisLoop = true
-    // oxlint-disable-next-line r3f/require-frame-step
-    callback(state, frameStepMs(delta * 1000, resumesFromIdle) / 1000, frame)
+    let stepMs: number
+    if (current) {
+      if (!current.drewThisLoop) {
+        current.drewThisLoop = true
+        // oxlint-disable-next-line r3f/require-frame-step
+        current.stepMs = current.frameStep.step(delta * 1000, current.resumesFromIdle)
+      }
+      stepMs = current.stepMs
+    } else {
+      // oxlint-disable-next-line r3f/require-frame-step
+      stepMs = frameStepMs(delta * 1000, true)
+    }
+    callback(state, stepMs / 1000, frame)
   }
   if (isLibraryFrame(callback)) libraryFrame(step)
   useFrame(step, renderPriority)

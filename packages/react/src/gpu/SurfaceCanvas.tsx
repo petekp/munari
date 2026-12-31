@@ -149,6 +149,7 @@ export function SurfaceCanvas({
     let prevTime = performance.now()
     let resumesFromIdle = true
     let frameTail: ReturnType<GpuEngine['createFrameTail']> | null = null
+    let frameStep: ReturnType<GpuEngine['createFrameStepClock']> | null = null
     let loadedEngine: GpuEngine | null = null
     let renderer: GpuRenderer | null = null
     let gate: { readonly dispose: () => void; readonly syncHover: () => void } | null = null
@@ -182,7 +183,7 @@ export function SurfaceCanvas({
           ? Number.isFinite(explicitDtMs)
             ? Math.max(0, explicitDtMs)
             : 0
-          : loadedEngine.frameStepMs(now - prevTime, resumesFromIdle)
+          : (frameStep ??= loadedEngine.createFrameStepClock()).step(now - prevTime, resumesFromIdle)
       if (explicitDtMs === undefined) prevTime = now
       host.elapsedMs += dtMs
       const canvasMoved = syncViewport(true)
