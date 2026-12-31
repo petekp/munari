@@ -46,6 +46,7 @@ describe('WebGPU Surface refresh modes', () => {
           repaint,
           setLive: setLiveSpy,
           hearInput: () => () => {},
+          swapContent: (swap) => { swap(); return false },
           scale: () => 1,
           rasterScale: () => [1, 1] as const,
           size: () => [w, h] as const,

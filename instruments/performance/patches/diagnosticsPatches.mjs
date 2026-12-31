@@ -283,8 +283,8 @@ export const diagnosticsPatches = [
     perfRequestCauses.add(typeof perfCause === 'string' ? perfCause : perfCause?.type ?? 'unspecified')`,
       },
       {
-        marker: '    if (followsChanges()) request()',
-        replacement: "    if (followsChanges()) request('mutation')",
+        marker: 'isAnswering: input.isOpen, request })',
+        replacement: "isAnswering: input.isOpen, request: () => request('mutation') })",
       },
       {
         marker: 'createSettledLook(element, clock, request, listeners.signal)',

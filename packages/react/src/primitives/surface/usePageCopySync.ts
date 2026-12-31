@@ -32,6 +32,8 @@ interface PageCopySync {
   /** The copy in the capture root while the page holds the content. */
   readonly held: RefObject<PageCopy | null>
   readonly refreshContentRef: RefObject<(() => void) | null>
+  /** Updates the copy for changes the browser has yet to report. */
+  readonly levelCopyRef: RefObject<(() => void) | null>
   /** Holds the page's rules for the content while it is mounted. */
   readonly names: RefObject<CopiedNameHold | null>
   setReport(report: PartReport): void
@@ -49,7 +51,7 @@ function groupInsetFields(root: HTMLElement): void {
   for (const field of changed) field.toggleAttribute(INSET_FIELD)
 }
 
-export function usePageCopySync({ page, liveRoot, captureRoot, placeholder, held, refreshContentRef, names, setReport }: PageCopySync): void {
+export function usePageCopySync({ page, liveRoot, captureRoot, placeholder, held, refreshContentRef, levelCopyRef, names, setReport }: PageCopySync): void {
   useLayoutEffect(() => {
     if (!page || !liveRoot || !captureRoot) return
     const changes = watchPageCopyChanges(liveRoot, (scrolled) => sync({ scrolled }))
@@ -107,13 +109,16 @@ export function usePageCopySync({ page, liveRoot, captureRoot, placeholder, held
     held.current = null
     const refreshed = () => sync({ force: true })
     refreshContentRef.current = refreshed
+    const levelled = () => { if (changes.pending()) sync() }
+    levelCopyRef.current = levelled
     sync()
     return () => {
       if (refreshContentRef.current === refreshed) refreshContentRef.current = null
+      if (levelCopyRef.current === levelled) levelCopyRef.current = null
       changes.stop()
       for (const field of liveRoot.querySelectorAll(`[${INSET_FIELD}]`)) field.removeAttribute(INSET_FIELD)
       if (names.current === hold) names.current = null
       hold.release()
     }
-  }, [page, liveRoot, captureRoot, placeholder, held, refreshContentRef, names, setReport])
+  }, [page, liveRoot, captureRoot, placeholder, held, refreshContentRef, levelCopyRef, names, setReport])
 }

@@ -18,6 +18,8 @@ const CHANGE_EVENTS = ['input', 'change', 'pointerover', 'pointerout', 'focusin'
 export interface PageCopyChanges {
   /** The DOM changes since the last call, including those the browser has yet to report. */
   take(): readonly MutationRecord[]
+  /** Whether `take` would return any. The browser no longer reports the ones it counts, so the caller must take them. */
+  pending(): boolean
   stop(): void
 }
 
@@ -45,6 +47,10 @@ export function watchPageCopyChanges(liveRoot: HTMLElement, changed: (scrolled?:
       const taken = unread
       unread = []
       return taken
+    },
+    pending() {
+      read(observer.takeRecords())
+      return unread.length > 0
     },
     stop() {
       observer.disconnect()

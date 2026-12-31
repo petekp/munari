@@ -110,6 +110,7 @@ function SurfaceHTML({ children, part: partId = DEFAULT_PART, size, resolution, 
   const held = useRef<PageCopy | null>(null)
   const names = useRef<CopiedNameHold | null>(null)
   const refreshContentRef = useRef<(() => void) | null>(null)
+  const levelCopyRef = useRef<(() => void) | null>(null)
   const refreshContent = useCallback(() => refreshContentRef.current?.(), [])
   const [warmOwner] = useState(() => Symbol())
   const warmRig = useRef<NativePointerRig | null>(null)
@@ -204,21 +205,31 @@ function SurfaceHTML({ children, part: partId = DEFAULT_PART, size, resolution, 
         return
       }
     }
-    captureRoot.inert=!captured;body.asPage(captured&&warm)
-    if (captured) captureRoot.removeAttribute('aria-hidden')
-    else captureRoot.setAttribute('aria-hidden', 'true')
-    if (relocation === 'entering') {
+    if (relocation === 'entering') levelCopyRef.current?.()
+    const copyMayDiffer = sourceNeedsLiveNode(liveRoot) || liveRoot.querySelector('canvas') !== null
+    const swap = () => {
+      captureRoot.inert=!captured;body.asPage(captured&&warm)
+      if (captured) captureRoot.removeAttribute('aria-hidden')
+      else captureRoot.setAttribute('aria-hidden', 'true')
+      if (relocation === 'leaving') {
+        returnToHolder(holder)
+        held.current = holdPageCopy(liveRoot, captureRoot)
+        return held.current !== null
+      }
+      if (relocation === null) return true
       names.current?.update()
       placeholder.current = prepareLiveCapture(liveRoot, holder, captureRoot)
+      const replacedItsCopy = held.current !== null
       held.current = null
+      return replacedItsCopy && !copyMayDiffer
+    }
+    const isPictured = ownRuntime ? ownRuntime.source.swapContent(swap) : swap()
+    if (relocation === 'entering' && !isPictured) {
       // Explicit, not left to the source's own observer: a source that is
       // not live follows only what the user did to the content, and the
-      // request that lifts a Surface usually comes from outside it. The
-      // content it is about to show is the live node that just moved in.
+      // request that lifts a Surface usually comes from outside it. A caret,
+      // a selection and a canvas drawn since are on the live node alone.
       store.captureLiveNode(partId)
-    } else if (relocation === 'leaving') {
-      returnToHolder(holder)
-      held.current = holdPageCopy(liveRoot, captureRoot)
     }
     updateWarmRig(holder,ownRuntime,captured,captureRoot)
   }
@@ -259,7 +270,7 @@ function SurfaceHTML({ children, part: partId = DEFAULT_PART, size, resolution, 
     sync()
     return () => { unsubscribe(); stop?.() }
   }, [page, desired, store, moveRef, pageContent, marker])
-  usePageCopySync({ page, liveRoot, captureRoot, placeholder, held, refreshContentRef, names, setReport })
+  usePageCopySync({ page, liveRoot, captureRoot, placeholder, held, refreshContentRef, levelCopyRef, names, setReport })
   const releaseContent = useCallback(() => {
     const holder = pageRef.current
     if (holder) returnToHolder(holder)

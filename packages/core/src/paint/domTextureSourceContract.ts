@@ -137,6 +137,16 @@ export interface DomTextureSource {
    */
   hearInput: (root: HTMLElement) => () => void
   /**
+   * Run `swap`, which puts the live content in place of its copy, or a copy
+   * in place of the content. It returns true when what it put there looks the
+   * same, and then a source that is not `live` takes no capture for it. A
+   * change made before the call counts as it always does.
+   *
+   * Returns whether the last picture read, or the one already asked for, still
+   * shows the content. A source that cannot tell returns false.
+   */
+  swapContent: (swap: () => boolean) => boolean
+  /**
    * The texture scale that was ASKED for, in backing-store px per CSS px.
    * The density delivered is `canvas.width / size()[0]`, which drifts inside
    * a band while the box moves (`storeForBox`) and is cut back at rest.

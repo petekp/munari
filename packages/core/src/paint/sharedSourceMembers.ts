@@ -28,6 +28,8 @@ export function sharedSourceMembers(body: CaptureCanvas) {
     setPad: body.setPad,
     resettle: body.resettle,
     painted: body.painted,
+    // An engine that does not watch the DOM has no record to drop.
+    swapContent: (swap: () => boolean) => { swap(); return false },
     paintCount: body.paintCount,
   }
 }

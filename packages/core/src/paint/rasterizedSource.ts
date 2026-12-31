@@ -46,17 +46,18 @@
 // A rasterizer draws no text caret, so this source draws one on the finished
 // raster (sourceCaret.ts).
 //
-// Ownership: this module owns change detection, coalescing, pacing, and the
-// parked container. `domTextureSource.ts` owns the canvas and the ledger. The
-// rasterizer owns pixels and nothing else.
+// Ownership: this module owns coalescing, pacing and the parked container.
+// `contentChanges.ts` says which mutations ask for a capture.
+// `domTextureSource.ts` owns the canvas and the ledger. The rasterizer owns
+// pixels and nothing else.
 
 import { createInputWindow } from './inputWindow'
 import { hasRunningMotion, motionSettling } from './motionHold'
 import { parkAway } from './parkAway'
 import { systemClock, type CaptureClock } from './captureClock'
 import { drawRaster } from './rasterDraw'
-import { captureWritesFilter, openCaptureWrites } from './captureWrites'
-import { controlsUnchangedSince, withoutRestoredWrites } from './restoredWrites'
+import { openCaptureWrites } from './captureWrites'
+import { watchContentChanges } from './contentChanges'
 import type { ElementRasterizer } from './rasterizer'
 import { createSourceCaret } from './sourceCaret'
 import { createSettledLook } from './settledLook'
@@ -217,6 +218,7 @@ export function createRasterizedSource(
     const askedImmediate = immediate
     immediate = false
     handOwed = false
+    changes.beginRead()
     changesDuringPaint = 0
     lastStartedAt = clock.now()
     const read = body.beginRead()
@@ -261,6 +263,7 @@ export function createRasterizedSource(
       caret.drawn()?.land(drawn)
       rasteredStore = askedFor[0] === canvas.width && askedFor[1] === canvas.height ? askedFor : [0, 0]
     } catch (cause) {
+      changes.loseRead()
       if (!disposed) body.failPaint(cause, pixelsRetained)
     } finally {
       endCaptureWrites()
@@ -347,33 +350,9 @@ export function createRasterizedSource(
   // A raster may read the content late, so a press counts as shown only once it is drawn.
   showTapsUntilPictured(element, () => capturing || look.isPressBehind(), listeners.signal)
 
-  // A mutation is followed when the content is live, or when the user just
-  // acted on it and this is the answer. Anything else is the content moving
-  // on its own, which this engine leaves as it was. A twin moving is
-  // the settled look's business, whichever route stamped it.
-  const followsChanges = () => live || input.isOpen()
-  const withoutCaptureWrites = captureWritesFilter(request)
-  let controlsUnchanged = controlsUnchangedSince(element)
-  const observer = new MutationObserver((all) => {
-    const records = withoutRestoredWrites(withoutCaptureWrites(all, followsChanges()), controlsUnchanged)
-    controlsUnchanged = controlsUnchangedSince(element)
-    if (records.length === 0) return
-    if (records.every(look.isLookSwap)) {
-      look.changed()
-      return
-    }
-    if (followsChanges()) request()
-  })
-  observer.observe(element, {
-    subtree: true,
-    childList: true,
-    attributes: true,
-    attributeOldValue: true,
-    characterData: true,
-    characterDataOldValue: true,
-  })
+  const changes = watchContentChanges(element, { look, isLive: () => live, isAnswering: input.isOpen, request })
   listenForRepaintSignals(element, (change) => {
-    if (look.settles(change)) return
+    if (changes.isMovedStart(change) || look.settles(change)) return
     const isFollowed = change.type === 'selectionchange' && (rasterize.loadSelection || caret.drawn()?.onlyMoved())
     if (!isFollowed) request()
   }, listeners.signal)
@@ -427,6 +406,7 @@ export function createRasterizedSource(
       }
     },
     hearInput: input.hear,
+    swapContent: changes.swap,
     setPad: (next) => {
       outset = next
       return body.setPad(next)
@@ -436,7 +416,7 @@ export function createRasterizedSource(
       disposed = true
       cancelWait?.()
       cancelWait = null
-      observer.disconnect()
+      changes.disconnect()
       listeners.abort()
       stopHearingElement()
       caret.dispose()

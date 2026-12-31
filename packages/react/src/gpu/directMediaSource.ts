@@ -369,6 +369,7 @@ export function createDirectMediaSource(
     hearInput() {
       return () => {}
     },
+    swapContent: (swap) => { swap(); return false },
     scale: () => Math.max(scaleX, scaleY),
     rasterScale: () => [scaleX, scaleY] as const,
     size: () => [width, height] as const,
