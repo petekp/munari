@@ -58,7 +58,7 @@ export const SLOWEST_CI_PASS_S = {
   'environment-bake/run.mjs': 361.1, // probe:environment-bake, 50751913811; 189–361 s (n=57)
   'finish-body/run.mjs': 182.8, // gate:fault -- finish-body missing-last, 50714972751; 176–183 s (n=73)
   'frame-surface/run.mjs': 78.7, // gate:frame-surface, 50657999361; 61–79 s (n=86)
-  'gpu-direct-media/run.mjs': 120, // an estimate until CI has run it
+  'gpu-direct-media/run.mjs': 28, // gate:fault -- gpu-direct-media no-video-frames, 52909460983, from the step times; 24–28 s (n=4)
   'genie-drain/film-anchor-reorder.mjs': 8.8, // 50670299452; 4.5–8.8 s (n=82)
   'genie-drain/no-duplicate-drag.mjs': 29.5, // 50665414384; 17–30 s (n=80)
   'genie-drain/pose-flash.mjs': 150.2, // 50657999361; 94–150 s (n=77)
