@@ -62,7 +62,7 @@ export const SLOWEST_CI_PASS_S = {
   'genie-drain/no-duplicate-drag.mjs': 29.5, // 50665414384; 17–30 s (n=80)
   'genie-drain/pose-flash.mjs': 150.2, // 50657999361; 94–150 s (n=77)
   'genie-drain/restore-flash.mjs': 73, // 50702184570; 47–73 s (n=82)
-  'genie-drain/shadow-travels.mjs': 27.6, // 50657999361; 21–28 s (n=78)
+  'genie-drain/shadow-travels.mjs': 30, // 52899690112, from the job log; 16–30 s (n=30)
   'gpu-wave3/run.mjs': 171.5, // 50717911267; 102–150 s (n=48) and 165–172 s (n=14)
   'hold-object-keys/run.mjs': 10.2, // 50759690641; 8.1–10.2 s (n=61)
   'home-stage/run.mjs': 137.4, // 52233513745; 87–137 s (n=37)

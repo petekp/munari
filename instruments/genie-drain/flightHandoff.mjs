@@ -10,9 +10,9 @@
 //
 // Every stretch is a count of page frames from the click and from the page
 // copy's hide, so each run judges the same number of frames however long the
-// machine takes to draw one. The judged stretch was 450 ms until 2026-12-30:
-// CI's software renderer draws a frame in 300-450 ms, so it judged one or two
-// frames there, and none in run 52858597995, which failed.
+// machine takes to draw one. The judged stretch was 450 ms until 2026-12-30,
+// and a CI run drew one frame in it, or none, as in run 52858597995, which
+// failed.
 //
 // A count alone would let a slow machine's sheet start to pour inside the
 // stretch, so the check serves the scene with a slower Shift-click
@@ -36,8 +36,7 @@ const SWAP_DEADLINE_FRAMES = 60
 // reveal reads after its own swap (reverseHandoff.mjs).
 const BOUNDARY_FRAMES_AFTER_HIDE = 7
 // The airborne sheet is judged over the next twelve page frames, as many as the
-// reverse leg reads. The sheet stands still for them, so each repeats the same
-// reading; twelve cost CI's renderer about 5 s.
+// reverse leg reads.
 const JUDGED_FRAMES = 12
 // Past this share of the journey the sheet is no longer square, and the strip is
 // no longer where the shadow is.
