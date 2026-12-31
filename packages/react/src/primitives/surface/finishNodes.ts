@@ -56,6 +56,7 @@ import {
   materialClearcoatRoughness,
   materialIOR,
   materialMetalness,
+  materialOpacity,
   materialRoughness,
   materialSpecularIntensity,
   max,
@@ -295,11 +296,14 @@ export function createFinishMaterial(inputs: FinishMaterialInputs, layers: Finis
   if (layers.body === 'capture') {
     material.colorNode = vec4(bodyColor, page.a)
     material.emissiveNode = keyEmission.add(bodyColor.mul(uniforms.emission))
-    // three's premultiplication already applied the capture's coverage; this
-    // adds only the corner coverage.
+    // three already applied the capture's coverage and the opacity, so the
+    // corner coverage is scaled to match, as the pad mesh expects (#97).
     material.outputNode = Fn(() => {
       // Glass fills the capture's empty area with its own coverage.
-      const covered = applyCornerMask(withGlass(output.rgb, glass ? output.a.add(uncovered) : output.a, glass, uncovered), cornerMask)
+      const { alpha, coverage } = glass
+        ? { alpha: output.a.add(uncovered), coverage: cornerMask }
+        : { alpha: output.a, coverage: cornerMask.mul(materialOpacity) }
+      const covered = applyCornerMask(withGlass(output.rgb, alpha, glass, uncovered), coverage)
       Discard(covered.a.lessThan(ALPHA_DISCARD_FLOOR))
       // SAFETY: as above, vec3 to vec3.
       const encoded = sRGBTransferOETF(covered.rgb.div(covered.a)) as Node<'vec3'>

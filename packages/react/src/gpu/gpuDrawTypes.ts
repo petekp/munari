@@ -112,7 +112,7 @@ export interface GpuDrawItem {
   readonly mvp: Mat4
   readonly size: readonly [number, number]
   readonly radii: readonly [number, number, number, number]
-  /** The capture carries the rounded corners in its own alpha (`SurfaceChrome.cornersCarried`). */
+  /** The capture's alpha at the rounded corners is the card's alone (`alphaCoversCard`), and the corner mask may read it. */
   readonly cornersCarried?: boolean
   /** The mesh's rectangle in box uv, wider than the box where the draw covers a margin; omitted, the box. */
   readonly uvRect?: readonly [number, number, number, number]

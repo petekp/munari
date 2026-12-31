@@ -62,8 +62,9 @@ export interface SurfaceNodes {
   readonly size: UniformNode<'vec2', THREE.Vector2>
   /**
    * Corner coverage at `coordinates`, the mesh UV by default: 1 inside, 0
-   * outside. Where the captured element rounded its own corners, the capture's
-   * alpha counts too. Apply it with `applyCornerMask`.
+   * outside. Where the captured element rounded its own corners and paints no
+   * outline or shadow outside its box, the capture's alpha counts too. Apply
+   * it with `applyCornerMask`.
    */
   radiusMask(coordinates?: Node<'vec2'>): Node<'float'>
 }

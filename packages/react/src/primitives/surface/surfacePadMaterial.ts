@@ -3,10 +3,10 @@
 //
 // The law: the pad mesh adds what the content left of the padded raster P.
 // The content draws C = applyCornerMask(P, mask) on the box's plane, where
-// the mask counts P's own alpha if the capture carries its corners, so this
-// material draws X with alpha Xa = (Pa - Ca) / (1 - Ca) and color
-// P - C(1 - Xa). X over C over any background is P over it, so the pair
-// composites as the page does. At material opacity o the content draws C·o
+// the mask is the analytic one, because outer ink shares P's alpha at the
+// corners (cornerCoverage.ts). This material draws X with alpha
+// Xa = (Pa - Ca) / (1 - Ca) and color P - C(1 - Xa). X over C over any
+// background is P over it, so the pair composites as the page does. At material opacity o the content draws C·o
 // and the page shows P·o, so the weight is taken from those: scaling X after
 // it would leave the pair too opaque by Xa·Ca·o(1 - o). C is zero where the
 // box's plane covers no pixel center, though the mask still covers half a
@@ -43,7 +43,6 @@ export function createPadMaterial(
   capture: THREE.Texture,
   size: UniformNode<'vec2', THREE.Vector2>,
   radii: UniformNode<'vec4', THREE.Vector4>,
-  carried: UniformNode<'float', number>,
   reversedDepth: boolean,
 ): PadMaterial {
   const map = textureNode(capture)
@@ -72,8 +71,8 @@ export function createPadMaterial(
   const sample = map.sample(box) as Node<'vec4'>
   const raster = sample.mul(materialOpacity)
   const onPlane = step(0, box.x).mul(step(box.x, 1)).mul(step(0, box.y)).mul(step(box.y, 1))
-  const mask = surfaceRadiusMask(box, size, radii).max(carried.mul(sample.a))
-  const content = applyCornerMask(raster, mask).mul(onPlane)
+  const mask = surfaceRadiusMask(box, size, radii)
+  const content = applyCornerMask(sample, mask).mul(materialOpacity).mul(onPlane)
   const alpha = raster.a.sub(content.a).div(float(1).sub(content.a).max(1e-4))
   const pad = vec4(raster.rgb.sub(content.rgb.mul(alpha.oneMinus())).max(0), alpha)
   material.opacityNode = Fn(() => {

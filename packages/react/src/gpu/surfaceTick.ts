@@ -30,6 +30,7 @@ import { landingPageBox, landingShown } from './surfaceLanding'
 import { restPastBand } from './surfaceRest'
 import type { RevealSection } from './surfaceRevealContext'
 import { recordPresentation, showsCurrentCapture } from './surfacePassEvidence'
+import { alphaCoversCard } from '../lib/cornerCoverage'
 import { footprintRect } from '../primitives/elementFootprint'
 import { landingAfterPress } from '../primitives/surface/surfaceContentPress'
 import type { SurfaceRuntime } from './surfaceRuntimeTypes'
@@ -215,7 +216,7 @@ function appendSurfaceDraw<T>(
     mvp,
     size,
     radii: chrome.radii,
-    cornersCarried: chrome.cornersCarried && !padDraw,
+    cornersCarried: alphaCoversCard(chrome) && !padDraw,
     uvRect: computeBleedUvRect(size, apron),
     cutAtBox: cutAtBox(shown),
     surfaceShare,

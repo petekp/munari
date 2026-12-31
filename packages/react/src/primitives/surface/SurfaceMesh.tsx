@@ -288,7 +288,8 @@ export function SurfacePresenter({
   const hover = useRelayHover(runtime, meshRef, get)
 
   const elementRef = useLatest<HTMLElement | null>(runtime?.element ?? null)
-  const { radii: radiiRef, uniforms: radiusUniforms, cut } = useSurfaceMeshRadius(radius, width, height, chrome, alpha, materialRef)
+  const card = { alpha, flat: !geometry, radius }
+  const { radii: radiiRef, uniforms: radiusUniforms, cut } = useSurfaceMeshRadius(card, width, height, chrome, materialRef)
 
   const raycast = useSurfacePointerRegion(mountedMesh, routeCtl, get, {
     hears: () => store.canvasHearsPointer(),
@@ -796,7 +797,7 @@ export function SurfacePresenter({
         {slotMaterial === undefined ? (
           <primitive ref={materialRef} object={defaultMaterial} attach="material" />
         ) : (
-          <SlotMaterial material={slotMaterial} slot={materialSlot} pad={padMeshDrawn({ alpha, flat: geometry === undefined, radius }, chrome)} />
+          <SlotMaterial material={slotMaterial} slot={materialSlot} pad={padMeshDrawn(card, chrome)} />
         )}
         <MeshEffects effects={effectsOf(part)} worn={{ material, geometry }} finish={finish} slot={materialSlot} holdDraw={holdDraw} drawsColor={drawsColor} store={store} landing={landing} />
         {children}

@@ -99,7 +99,7 @@ export interface SurfaceMaterialValue {
   readonly radii: UniformNode<'vec4', THREE.Vector4>
   /** The source's CSS size, written in place. */
   readonly size: UniformNode<'vec2', THREE.Vector2>
-  /** 1 where the capture carries the rounded corners in its own alpha, written in place. */
+  /** 1 where the capture's alpha at the rounded corners is the card's alone, written in place. */
   readonly carried: UniformNode<'float', number>
   /** True when the presenter was asked to honor the capture's alpha. */
   readonly transparent: boolean

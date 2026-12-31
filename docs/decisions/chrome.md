@@ -24,7 +24,13 @@ This rule ends when every path draws outer chrome.
 
 ## #118 — A corner the capture carries is drawn with the capture's own coverage
 
-`measureSurfaceChrome` reports `cornersCarried` when no element above the rounded one paints inside the box. The capture's alpha outside the arc is then the page's own antialiasing, so the mask takes the larger of the analytic mask and that alpha. The analytic mask alone covers an arc pixel 0.80 where Chrome covers about 0.845, which drew a 1 px dark border up to 16 levels too light.
+`measureSurfaceChrome` reports `cornersCarried` when no element above the rounded one paints inside the box. If the root also paints no ink outside its box (`outset` 0), the capture's alpha outside the arc is the page's own antialiasing, so the mask takes the larger of the analytic mask and that alpha. The analytic mask alone covers an arc pixel 0.80 where Chrome covers about 0.845, which drew a 1 px dark border up to 16 levels too light.
+
+An outer shadow or outline also fills the corner outside the arc, and its alpha there is not the card's. A mask that counted it made a finish light the shadow as part of its body, up to 50 levels from the page. A card that draws no pad kept a dark patch up to 76 levels deep in each corner (m5, Chrome 159, device scale 2, 2026-12-31). So with ink outside the box the analytic mask cuts alone, and the pad mesh draws the rest of the capture, edge pixels included, as the page does (#97). Where nothing draws the pad, the ink is cut off at the arc. `alphaCoversCard` (`lib/cornerCoverage.ts`) decides this for both entries. A flat plane that draws the pad itself shows the whole capture, so it cuts nothing.
+
+Where nothing draws the pad, an arc pixel then takes the analytic coverage and keeps the ink mixed into it: up to 33 levels darker than a card with no shadow, on pixels the arc crosses. `outset` also counts an outside list marker and the reach of a running animation, so those cards take the analytic mask too.
+
+Two alternatives were rejected. Reading the capture's alpha only within a pixel of the arc leaves a dark fringe there. A cap on that alpha needs a constant that no measurement gives.
 
 This holds for the default material on both entries, finishes, `useSurfaceNodes().radiusMask()` and `surfaceCornerMask` in compiled materials. It does not hold where the radius is authored, or on `/gpu` where a second draw lays the pad under a custom material or a finish: those cut the box at the radii (#97). Where an element above the rounded one paints inside the box, the capture is opaque outside the arc and the analytic mask cuts there.
 

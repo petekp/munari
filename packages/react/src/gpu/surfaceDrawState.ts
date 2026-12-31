@@ -54,7 +54,7 @@ struct FrameUniforms {
   keySize: vec4f,
   rimDir: vec4f,
   uvRect: vec4f,
-  // x: 1 while deformed. y: 1 where the capture carries its rounded corners in alpha.
+  // x: 1 while deformed. y: 1 where the corner mask may read the capture's alpha (GpuDrawItem.cornersCarried).
   // zw: the box's share of the texture (GpuDrawItem.surfaceShare).
   _r1: vec4f,
   paintOrigin: vec4f,

@@ -16,9 +16,9 @@ The texture's uv rect selects the box inside the store, so uv 0..1 is the box fo
 
 On three.js, the default material grows its plane over the pad when it blends on a flat plane and cuts no corners. A corner cut beside the pad's ink would notch an outer shadow, so a material that cuts corners draws the box alone.
 
-A custom material or a finish keeps the box, and a second mesh draws what the content left of the padded raster (`surfacePadMaterial.ts`). The two meshes rasterize their shared edge separately, so a translucent apron can seam there under motion. The pad mesh follows the content's visibility, order, opacity, side and depth state, and is hidden for a material with a `positionNode`. Three routes were rejected:
+A custom material or a finish keeps the box, and a second mesh draws what the content left of the padded raster (`surfacePadMaterial.ts`). The two meshes rasterize their shared edge separately, so a translucent apron can seam there under motion. The pad mesh follows the content's visibility, order, opacity, side and depth state, and is hidden for a material with a `positionNode`. Where the root paints outer ink, the content is cut at the radii, so no ink shows in the corners where the pad mesh is hidden or absent (#118). Three routes were rejected:
 
-- Scaling the pad's alpha after composing leaves the pair too opaque below opacity 1, so the weight is taken from both sides already scaled.
+- Scaling the pad's alpha after composing leaves the pair too opaque below opacity 1, so the weight is taken from both sides already scaled. The mask is taken before the opacity, by custom materials (#99) and by a finish that lights the capture.
 - Hanging the pad mesh from a `Group` breaks its draw order, because three sorts by the nearest Group's render order first.
 - Loading the pad material with `import()` saved only 43 B gzip.
 

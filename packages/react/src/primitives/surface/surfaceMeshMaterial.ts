@@ -14,17 +14,17 @@ import * as THREE from 'three'
 import { MeshBasicNodeMaterial, type UniformNode } from 'three/webgpu'
 import { Discard, Fn, diffuseColor, float, mix, positionLocal, step, texture as textureNode, uniform, uv, vec2, vec3 } from 'three/tsl'
 import { ALPHA_DISCARD_FLOOR, CURRENT_CAPTURE_WAIT_MS, resolveRadii, type SurfaceChrome } from '@munari/core'
-import type { SurfaceRadius } from './SurfaceMesh'
 import { encodedOutput } from '../../lib/surfaceOutput'
 import { applyCornerMask, surfaceRadiusMask } from '../../lib/surfaceRadius'
 import { useSurfaceCompiled } from './surfaceCompile'
-import { cutsCorners } from './surfacePadDraw'
+import { alphaCoversCard } from '../../lib/cornerCoverage'
+import { cutsCorners, type SurfacePadDrawer } from './surfacePadDraw'
 
 /** The corner radii and the mesh size, in CSS px, that the corner mask reads. */
 export interface SurfaceRadiusUniforms {
   readonly radii: UniformNode<'vec4', THREE.Vector4>
   readonly size: UniformNode<'vec2', THREE.Vector2>
-  /** 1 where the capture carries the measured corners in its alpha, 0 elsewhere (`SurfaceChrome.cornersCarried`). */
+  /** 1 where the capture's alpha at the measured corners is the card's alone, 0 elsewhere (`alphaCoversCard`). */
   readonly carried: UniformNode<'float', number>
 }
 
@@ -51,7 +51,8 @@ export interface SurfaceRadiusUniforms {
  * plane grows by the store over the box, and its uv runs past 0..1 into the
  * pad. A plane that cuts corners draws the box alone, because a cut inside
  * the box beside the pad's ink notches an outer shadow at every corner. A
- * slab, or a plane on authored geometry, draws the box.
+ * slab, or a plane on authored geometry, draws the box, with outer ink cut
+ * off at the corners.
  */
 export function useDefaultSurfaceMaterial(
   { size, radii }: SurfaceRadiusUniforms,
@@ -148,11 +149,10 @@ export function useHeldCompile(mesh: THREE.Mesh | null) {
  * their identity, plus the ref its hit region reads.
  */
 export function useSurfaceMeshRadius(
-  radius: SurfaceRadius,
+  { radius, alpha, flat }: SurfacePadDrawer,
   width: number,
   height: number,
   chrome: SurfaceChrome | null | undefined,
-  alpha: 'opaque' | 'source',
   materialRef: RefObject<THREE.Material | null>,
 ) {
   const radiiRef = useRef<[number, number, number, number]>([0, 0, 0, 0])
@@ -175,8 +175,8 @@ export function useSurfaceMeshRadius(
       radius === 'auto' ? (chrome?.radii ?? [0, 0, 0, 0]) : resolveRadii(lengths, width, height)
     radiiRef.current = next
     uniforms.radii.value.fromArray(next)
-    cut.value = cutsCorners(radius, next, chrome, alpha) ? 1 : 0
-    uniforms.carried.value = radius === 'auto' && chrome?.cornersCarried === true ? 1 : 0
+    cut.value = cutsCorners({ radius, alpha, flat }, next, chrome) ? 1 : 0
+    uniforms.carried.value = radius === 'auto' && alphaCoversCard(chrome) ? 1 : 0
     const mat = materialRef.current
     if (mat) {
       // MSAA dithers the analytic edge smooth where plain discard would
@@ -188,6 +188,6 @@ export function useSurfaceMeshRadius(
         mat.needsUpdate = true
       }
     }
-  }, [radius, width, height, chrome, alpha, uniforms, cut, materialRef])
+  }, [radius, width, height, chrome, alpha, flat, uniforms, cut, materialRef])
   return { radii: radiiRef, uniforms, cut }
 }

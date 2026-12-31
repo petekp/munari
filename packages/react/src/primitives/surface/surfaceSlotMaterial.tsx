@@ -50,10 +50,10 @@ function PadMesh({ slot }: { readonly slot: SurfaceMaterialValue }) {
   const capture = useSurfaceTextureFor('The pad mesh')
   const [firstCapture] = useState(capture)
   const reversedDepth = useThree(({ gl }) => 'reversedDepthBuffer' in gl && gl.reversedDepthBuffer === true)
-  const { size, radii, carried, holdDraw, beforeDraw } = slot
+  const { size, radii, holdDraw, beforeDraw } = slot
   const pad = useMemo(
-    () => createPadMaterial(firstCapture, size, radii, carried, reversedDepth),
-    [firstCapture, size, radii, carried, reversedDepth],
+    () => createPadMaterial(firstCapture, size, radii, reversedDepth),
+    [firstCapture, size, radii, reversedDepth],
   )
   useEffect(() => () => pad.material.dispose(), [pad])
   useLayoutEffect(() => pad.show(capture), [pad, capture])

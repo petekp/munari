@@ -16,6 +16,7 @@ import { useLayoutEffect } from 'react'
 import type { SurfaceChrome, SurfacePartId } from '@munari/core'
 import type { SurfaceMeshProps, SurfaceRadius } from './SurfaceMesh'
 import type { SurfaceStore } from './surfaceHandleTypes'
+import { alphaCoversCard } from '../../lib/cornerCoverage'
 import { useLatest } from '../useLatest'
 
 /** What a presenter declares about the material it draws. */
@@ -29,16 +30,19 @@ export interface SurfacePadDrawer {
 /**
  * Does the presenter cut the corners inside the box? A blended
  * capture whose rounded element nothing above it paints around carries its
- * corners and the ink around them, so the material cuts none.
+ * corners and the ink around them, so a flat plane cuts none. Authored
+ * geometry draws no pad, so it cuts the ink off at the corners.
  */
-export function cutsCorners(radius: SurfaceRadius, radii: readonly number[], chrome: SurfaceChrome | null | undefined, alpha: 'opaque' | 'source'): boolean {
-  const carried = alpha === 'source' && radius === 'auto' && chrome?.cornersCarried === true
-  return !carried && radii.some((r) => r > 0)
+export function cutsCorners({ alpha, flat, radius }: SurfacePadDrawer, radii: readonly number[], chrome: SurfaceChrome | null | undefined): boolean {
+  const carried = flat ? chrome?.cornersCarried === true : alphaCoversCard(chrome)
+  const keepsCapture = alpha === 'source' && radius === 'auto' && carried
+  return !keepsCapture && radii.some((r) => r > 0)
 }
 
-export function drawsPad({ alpha, flat, radius }: SurfacePadDrawer, chrome: SurfaceChrome): boolean {
+export function drawsPad(drawer: SurfacePadDrawer, chrome: SurfaceChrome): boolean {
+  const { alpha, flat, radius } = drawer
   if (!flat || alpha !== 'source') return false
-  return !cutsCorners(radius, radius === 'auto' ? chrome.radii : [radius].flat(), chrome, alpha)
+  return !cutsCorners(drawer, radius === 'auto' ? chrome.radii : [radius].flat(), chrome)
 }
 
 const declared = new Set<{ store: SurfaceStore; part: SurfacePartId; drawer: SurfacePadDrawer; renderOrder: () => number }>()
