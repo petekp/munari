@@ -134,8 +134,8 @@ export const sourcePatches = [
     file: 'packages/react/src/gpu/frameUniforms.ts',
     served: true,
     edits: [{
-      marker: 'scratch.set(mvp, 0);',
-      replacement: 'scratch.set(mvp, 0); for (let column = 0; column < 4; column++) scratch[column * 4 + 1] -= scratch[column * 4 + 3] / frameCtx.viewportH;',
+      marker: 'staging.set(mvp, base);',
+      replacement: 'staging.set(mvp, base); for (let column = 0; column < 4; column++) staging[base + column * 4 + 1] -= staging[base + column * 4 + 3] / frameCtx.viewportH;',
       when: context => context.fault === 'half-pixel',
     }],
   },

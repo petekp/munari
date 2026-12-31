@@ -186,6 +186,9 @@ export async function createBackdropBlur(
     usage: GPU_BUFFER_USAGE_UNIFORM | GPU_BUFFER_USAGE_COPY_DST,
   })
   const cropUvScratch = new Float32Array(4)
+  const prevCropUv = new Float32Array(4)
+  let hasCropUv = false
+  const sourceCache = new WeakMap<GPUTexture, GPUBindGroup>()
   const readFrom = (view: GPUTextureView) =>
     device.createBindGroup({
       layout: levelLayout,
@@ -245,7 +248,17 @@ export async function createBackdropBlur(
       cropUvScratch[1] = minV
       cropUvScratch[2] = Math.max(minU, (region.x + region.w - 0.5) / curW)
       cropUvScratch[3] = Math.max(minV, (region.y + region.h - 0.5) / curH)
-      device.queue.writeBuffer(cropUvBuf, 0, cropUvScratch)
+      if (
+        !hasCropUv ||
+        cropUvScratch[0] !== prevCropUv[0] ||
+        cropUvScratch[1] !== prevCropUv[1] ||
+        cropUvScratch[2] !== prevCropUv[2] ||
+        cropUvScratch[3] !== prevCropUv[3]
+      ) {
+        hasCropUv = true
+        prevCropUv.set(cropUvScratch)
+        device.queue.writeBuffer(cropUvBuf, 0, cropUvScratch)
+      }
 
       const drawInto = (view: GPUTextureView, pipeline: GPURenderPipeline, bg: GPUBindGroup, scissor: CropRect) => {
         const pass = encoder.beginRenderPass({ colorAttachments: [{ view, loadOp: 'clear', storeOp: 'store' }] })
@@ -255,7 +268,12 @@ export async function createBackdropBlur(
         pass.draw(3)
         pass.end()
       }
-      drawInto(copyView, copyPipeline, readFrom(source.createView()), region)
+      let sourceBg = sourceCache.get(source)
+      if (!sourceBg) {
+        sourceBg = readFrom(source.createView())
+        sourceCache.set(source, sourceBg)
+      }
+      drawInto(copyView, copyPipeline, sourceBg, region)
       levels.forEach(({ dstView, bg }, index) => {
         const level = index + 1
         const mipW = Math.max(1, curW >> level)
@@ -272,6 +290,7 @@ export async function createBackdropBlur(
     dispose() {
       tex?.destroy()
       cropUvBuf.destroy()
+      hasCropUv = false
       tex = null
       copyView = null
       levels = []
