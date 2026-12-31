@@ -91,6 +91,7 @@ function makeFakeRenderer() {
     prepareSolidFrames: async () => {},
     framesInFlight: () => 0,
     onFrameComplete: () => () => {},
+    onBeforeSubmit: () => () => {},
     onDispose(fn) {
       disposeHooks.push(fn)
       return () => {}

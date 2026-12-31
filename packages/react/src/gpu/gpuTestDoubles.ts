@@ -58,6 +58,7 @@ export function stubRenderer(options: StubRendererOptions = {}) {
   const bindGroups: GPUBindGroupEntry[][] = []
   const pipelineCacheKeys: string[] = []
   const importedExternal: GPUExternalTextureDescriptor[] = []
+  const beforeSubmitHandlers: (() => void)[] = []
   const disposeHandlers: (() => void)[] = []
   const samplingDraws: ((receipt: GpuPassReceipt, owner?: string) => void)[] = []
   const currentExternal = new Map<unknown, GPUExternalTexture>()
@@ -80,6 +81,7 @@ export function stubRenderer(options: StubRendererOptions = {}) {
       }
 
   const devicePartial: Partial<GPUDevice> = {
+    limits: asGpu<GPUSupportedLimits>({ minUniformBufferOffsetAlignment: 256 }),
     createTexture(desc: GPUTextureDescriptor) {
       const size = Array.isArray(desc.size) ? desc.size : [1, 1]
       const rec = { width: Number(size[0] ?? 1), height: Number(size[1] ?? 1), format: desc.format, usage: desc.usage, destroyed: false }
@@ -94,7 +96,7 @@ export function stubRenderer(options: StubRendererOptions = {}) {
       })
     },
     createSampler: () => asGpu<GPUSampler>({ label: 'sampler' }),
-    createBuffer: () => asGpu<GPUBuffer>({ destroy() {} }),
+    createBuffer: (desc: GPUBufferDescriptor) => asGpu<GPUBuffer>({ size: desc.size, destroy() {} }),
     createBindGroupLayout(desc: GPUBindGroupLayoutDescriptor) {
       const list = [...desc.entries]
       bindGroupLayouts.push(list)
@@ -161,6 +163,13 @@ export function stubRenderer(options: StubRendererOptions = {}) {
     },
     prepareBackdropBlur: async () => {},
     prepareSolidFrames: async () => {},
+    onBeforeSubmit(fn: () => void) {
+      beforeSubmitHandlers.push(fn)
+      return () => {
+        const at = beforeSubmitHandlers.indexOf(fn)
+        if (at >= 0) beforeSubmitHandlers.splice(at, 1)
+      }
+    },
     onDispose(fn: () => void) {
       disposeHandlers.push(fn)
       return () => {
@@ -174,7 +183,10 @@ export function stubRenderer(options: StubRendererOptions = {}) {
     markSamplePending() {},
     resize() {},
     generateMipmaps() {},
-    render: () => 0,
+    render: () => {
+      for (const fn of [...beforeSubmitHandlers]) fn()
+      return 0
+    },
     simulateDeviceLoss() {},
     dispose() {
       for (const fn of disposeHandlers) fn()
@@ -192,6 +204,7 @@ export function stubRenderer(options: StubRendererOptions = {}) {
     importedExternal,
     copies,
     samplingDraws,
+    beforeSubmitHandlers,
     disposeHandlers,
     presentNewVideoFrames: () => currentExternal.clear(),
   }
