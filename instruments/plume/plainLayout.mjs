@@ -1,9 +1,10 @@
 // Plume's plain layout snapshot — what the gate reads to compare the native
 // field, the visible mirror and the parked capture.
 //
-// The law: the three copies share one layout box and one type rule, the
-// mirror sits exactly over the native field, and the capture differs from
-// the field on screen by no more than float rounding.
+// The law: the copies share one type rule, and the mirror sits exactly over
+// the native field. A capture of the whole text shares their layout box too,
+// and differs from the field on screen by no more than float rounding. A sheet
+// of letters has a box of its own.
 //
 // Sizes come from ResizeObserver's border box, the layout size. On
 // 2026-11-23 the gate failed on Chrome 157.0.8103.78 and 158.0.8127.36 and
@@ -14,8 +15,12 @@
 // border box are 1000 and its canvas's rect is 1000. A bare canvas with a
 // 1000px child shows the same value at backing width 3400 only.
 //
-// Ownership: this module reads the page. run.mjs owns the assertions and the
-// browser.
+// Ownership: this module reads the page and asserts its plain layout. run.mjs
+// owns the browser and when each layout is read.
+
+import { plumeTuning } from '../../apps/lab/src/scenes/plume/plumeTuning.ts'
+import { hexRgb } from './colour.mjs'
+import { requireThat } from './session.mjs'
 
 // How far the parked capture's on-screen size may sit from the native
 // field's. Chrome 157 and 158 report a drawn canvas child's rect one float32
@@ -23,22 +28,25 @@
 // that rounding and no layout error. The layout boxes are compared exactly.
 const SCREEN_ROUNDING = 1e-3
 
-export function copiesMatch(layout, captured) {
+const typeOf = ({ family, size, weight, leading, spacing }) => ({ family, size, weight, leading, spacing })
+
+function copiesMatch(layout, captured) {
   const mirrorMatches = layout.input.align === 'center' && layout.input.family.toLowerCase().includes('archivo') &&
     JSON.stringify(layout.input) === JSON.stringify(layout.mirror) &&
     JSON.stringify(layout.inputScreen) === JSON.stringify(layout.mirrorScreen)
   if (!captured) return mirrorMatches
+  if (layout.isLetterSheet) return mirrorMatches && JSON.stringify(typeOf(layout.input)) === JSON.stringify(typeOf(layout.capture))
   return mirrorMatches && JSON.stringify(layout.input) === JSON.stringify(layout.capture) &&
     Math.abs(layout.captureScreen[2] - layout.inputScreen[2]) <= SCREEN_ROUNDING &&
     Math.abs(layout.captureScreen[3] - layout.inputScreen[3]) <= SCREEN_ROUNDING
 }
 
-export async function readPlainLayout(page, captured) {
+async function readPlainLayout(page, captured) {
   await page.waitForFunction((captured) => {
     const input = document.querySelector('textarea.plume-input')
-    const copy = document.querySelector('.plume-capture')
+    const copy = document.querySelector('.plume-capture, .plume-letters')
     if (!input || (captured && !copy)) return false
-    if (!captured) return true
+    if (!captured || copy.matches('.plume-letters')) return true
     const native = input.getBoundingClientRect()
     const source = copy.getBoundingClientRect()
     return Math.abs(native.width - source.width) < 1 && Math.abs(native.height - source.height) < 1
@@ -50,7 +58,7 @@ export async function readPlainLayout(page, captured) {
     const measure = document.querySelector('.plume-measure')
     const input = document.querySelector('textarea.plume-input')
     const mirror = document.querySelector('.plume-mirror')
-    const capture = document.querySelector('.plume-capture')
+    const capture = document.querySelector('.plume-capture, .plume-letters')
     // The rest of the snapshot is read in the observer's task, so every
     // field describes one frame.
     const boxes = await new Promise((resolve) => {
@@ -127,6 +135,7 @@ export async function readPlainLayout(page, captured) {
       scrollHeight: input.scrollHeight,
       clientHeight: input.clientHeight,
       mirrorOffset: flowOffset('.plume-mirror .plume-copy__flow'),
+      isLetterSheet: Boolean(capture?.matches('.plume-letters')),
       captureOffset: flowOffset('.plume-capture .plume-copy__flow'),
       pageScroll: scrollY,
       pageOverflow: document.documentElement.scrollWidth > innerWidth,
@@ -135,5 +144,22 @@ export async function readPlainLayout(page, captured) {
       open: !document.querySelector('[data-plume-controls]').hidden,
     }
   })
+  return layout
+}
+
+export async function requirePlainLayout(page, label, captured = true) {
+  const layout = await readPlainLayout(page, captured)
+  requireThat(layout.centerError <= 1 && layout.x >= 0 && layout.y >= 0 &&
+    layout.x + layout.workWidth <= layout.width + 1 &&
+    layout.y + layout.workHeight <= layout.height + 1 && !layout.pageOverflow,
+  `${label}: text area is not centered within the viewport: ${JSON.stringify(layout)}`)
+  const authoredBackground = `rgb(${hexRgb(plumeTuning.backgroundColor).join(', ')})`
+  requireThat(layout.background === authoredBackground && layout.backgroundImage === 'none' &&
+    layout.sheetBackground === 'rgba(0, 0, 0, 0)' && layout.sheetImage === 'none' &&
+    layout.border.every((width) => width === '0px') && layout.shadow === 'none' &&
+    layout.oldChrome === 0 && !layout.open && layout.measureHidden,
+  `${label}: the quiet page regained visible chrome: ${JSON.stringify(layout)}`)
+  requireThat(copiesMatch(layout, captured),
+  `${label}: native, mirror, and capture typography diverged: ${JSON.stringify(layout)}`)
   return layout
 }

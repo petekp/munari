@@ -82,6 +82,25 @@
   color: var(--plume-ink);
 }
 
+/* One picture of each letter, apart from the others, so that none holds a
+ * neighbour's ink. In the serif, "f" reaches 0.12em past its box and "j" 0.16em
+ * before its own, and a release takes about 0.12em more. The gap under a line is
+ * whole pixels, like the line itself, so each baseline stays on a whole pixel
+ * (plumeStage.ts). */
+.plume-letters {
+  height: auto;
+  text-align: left;
+  background: transparent;
+  color: var(--plume-ink);
+}
+
+.plume-letters__cell {
+  display: inline-block;
+  margin-bottom: round(0.5em, 1px);
+  padding: 0 0.3em;
+  white-space: pre;
+}
+
 .plume-copy__flow {
   transform-origin: top left;
 }

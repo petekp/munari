@@ -1,4 +1,4 @@
-// Plume ink — how far each letter's ink reaches above and below its line.
+// Plume ink — how far each letter's ink reaches around its place on the line.
 //
 // The law: a release copies only its own unit's ink. Lines of type overlap:
 // a span is about 1.3em tall on lines 1.16em apart, so a box as tall as the
@@ -45,6 +45,8 @@ export function createInkMeasure() {
     const span = known ?? (metrics && {
       top: metrics.fontBoundingBoxAscent - metrics.actualBoundingBoxAscent - INK_MARGIN,
       bottom: metrics.fontBoundingBoxAscent + metrics.actualBoundingBoxDescent + INK_MARGIN,
+      left: -metrics.actualBoundingBoxLeft - INK_MARGIN,
+      right: metrics.actualBoundingBoxRight + INK_MARGIN,
       line: metrics.fontBoundingBoxAscent + metrics.fontBoundingBoxDescent,
     })
     if (!span) return undefined

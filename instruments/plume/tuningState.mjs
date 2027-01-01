@@ -36,9 +36,9 @@ export function readTuningState(page) {
       particleColor: values.smoke.value.getHexString(),
       sparkColor: values.ember.value.getHexString(),
       geometry: cloud.pool.pageMeshes[0].geometry.uuid,
-      ids: [...document.querySelectorAll('.plume-capture [data-munari-anchor]')]
-        .map((word) => word.getAttribute('data-munari-anchor')),
-      styles: ['textarea.plume-input', '.plume-mirror', '.plume-capture', '.plume-measure'].map(style),
+      ids: [...document.querySelectorAll('.plume-mirror [data-plume-unit]')]
+        .map((word) => word.dataset.plumeUnit),
+      styles: ['textarea.plume-input', '.plume-mirror', '.plume-capture, .plume-letters', '.plume-measure'].map(style),
       width: document.querySelector('.plume-work').getBoundingClientRect().width,
       background: page.backgroundColor,
       ghostOpacity: Number(page.getPropertyValue('--plume-ghost-opacity')),

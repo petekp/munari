@@ -81,8 +81,8 @@ export function installCloudProbe() {
   window.__plumeTextSlots = () => {
     const cloud = window.__plumeCloud()
     if (!cloud) return []
-    const ids = new Set([...document.querySelectorAll('.plume-capture [data-munari-anchor]')]
-      .map((word) => word.getAttribute('data-munari-anchor')))
+    const ids = new Set([...document.querySelectorAll('.plume-mirror [data-plume-unit]')]
+      .map((word) => word.dataset.plumeUnit))
     const pageSize = cloud.pool.pageMeshes[0].geometry.getAttribute('aRelease').count
     const slots = []
     for (const flight of cloud.pool.flights) {
@@ -148,8 +148,8 @@ export function installCloudProbe() {
   }
   window.__plumeAllReleased = () => {
     const cloud = window.__plumeCloud()
-    const ids = [...document.querySelectorAll('.plume-capture [data-munari-anchor]')]
-      .map((word) => word.getAttribute('data-munari-anchor'))
+    const ids = [...document.querySelectorAll('.plume-mirror [data-plume-unit]')]
+      .map((word) => word.dataset.plumeUnit)
     return Boolean(cloud) && ids.length > 0 && ids.every((id) => cloud.pool.releasedAt(id) !== undefined)
   }
 }

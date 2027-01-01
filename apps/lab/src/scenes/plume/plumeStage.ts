@@ -56,11 +56,12 @@ export function useStageBox(
         height: rect.height,
         left: rect.left,
         top: rect.top,
+        fontSize: Number.parseFloat(getComputedStyle(marker).fontSize),
         baselineShift: Math.round((Math.round(baselineOffset) - baselineOffset) * LAYOUT_UNITS) / LAYOUT_UNITS,
       }
       setBox((current) => current && current.width === next.width && current.height === next.height &&
         current.left === next.left && current.top === next.top &&
-        current.baselineShift === next.baselineShift ? current : next)
+        current.fontSize === next.fontSize && current.baselineShift === next.baselineShift ? current : next)
     }
     measure()
     void document.fonts.ready.then(measure)

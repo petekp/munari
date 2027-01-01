@@ -155,6 +155,8 @@ export interface PlumeRelease {
   readonly frame: { readonly width: number; readonly height: number }
   readonly grid: TexelGrid
   readonly pitch: number
+  /** How far the page shows the ink from where the frame does, in CSS px from their centres. */
+  readonly shift: { readonly x: number; readonly y: number }
 }
 
 export type PlumePool = ReturnType<typeof createPlumePool>
@@ -245,8 +247,8 @@ export function createPlumePool() {
         const page = pages[Math.floor(slot / PAGE_SLOTS)]
         if (!page) continue
         const at = slot % PAGE_SLOTS
-        const homeX = x - halfWidth
-        const homeY = halfHeight - y
+        const homeX = x - halfWidth + release.shift.x
+        const homeY = halfHeight - y - release.shift.y
         const home = page.home.array
         home[at * 4] = homeX
         home[at * 4 + 1] = homeY

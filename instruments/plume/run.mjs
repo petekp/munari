@@ -17,7 +17,7 @@
 // macOS), which would hide the very halo the alpha clause rejects.
 
 import { PLUME_GROUPS, plumeTuning } from '../../apps/lab/src/scenes/plume/plumeTuning.ts'
-import { copiesMatch, readPlainLayout } from './plainLayout.mjs'
+import { requirePlainLayout } from './plainLayout.mjs'
 import { installReader } from './canvasReader.mjs'
 import { capturePage, readCloud, sampleFlight, waitForCloud } from './cloudProbe.mjs'
 import { restoreWatched, whileHeld } from './flightHold.mjs'
@@ -31,6 +31,7 @@ import { putCaretAtEnd, requireNativeText, verifyEmptyHistory, verifyTraceAndEmp
   waitForTrace } from './nativeField.mjs'
 import { readTuningState, uniformKeys } from './tuningState.mjs'
 import { verifyCharacterRelease } from './characterCheck.mjs'
+import { verifySwap } from './swapCheck.mjs'
 import { verifyShortTimingAndReset } from './lifetimeCheck.mjs'
 import { act, panelSelector, replaceField, revealControl, setNumber, setPanelOpen } from './panelDriver.mjs'
 
@@ -67,23 +68,6 @@ async function captureHeld(page, name) {
       Number(getComputedStyle(word).opacity) > 0.99)
   }, { timeout: 3000 })
   await capturePage(page, name)
-}
-
-async function requirePlainLayout(page, label, captured = true) {
-  const layout = await readPlainLayout(page, captured)
-  requireThat(layout.centerError <= 1 && layout.x >= 0 && layout.y >= 0 &&
-    layout.x + layout.workWidth <= layout.width + 1 &&
-    layout.y + layout.workHeight <= layout.height + 1 && !layout.pageOverflow,
-  `${label}: text area is not centered within the viewport: ${JSON.stringify(layout)}`)
-  const authoredBackground = `rgb(${hexRgb(plumeTuning.backgroundColor).join(', ')})`
-  requireThat(layout.background === authoredBackground && layout.backgroundImage === 'none' &&
-    layout.sheetBackground === 'rgba(0, 0, 0, 0)' && layout.sheetImage === 'none' &&
-    layout.border.every((width) => width === '0px') && layout.shadow === 'none' &&
-    layout.oldChrome === 0 && !layout.open && layout.measureHidden,
-  `${label}: the quiet page regained visible chrome: ${JSON.stringify(layout)}`)
-  requireThat(copiesMatch(layout, captured),
-  `${label}: native, mirror, and capture typography diverged: ${JSON.stringify(layout)}`)
-  return layout
 }
 
 async function verifyPanel(page) {
@@ -131,7 +115,8 @@ async function verifyIntrinsicSize(page, captured = true) {
     }
     return input.scrollTop < previous - 20 &&
       Math.abs(offset('.plume-mirror .plume-copy__flow') + input.scrollTop) < 1 &&
-      (!captured || Math.abs(offset('.plume-capture .plume-copy__flow') + input.scrollTop) < 1)
+      (!captured || document.querySelector('.plume-letters') !== null ||
+        Math.abs(offset('.plume-capture .plume-copy__flow') + input.scrollTop) < 1)
   }, { timeout: 5000 }, { previous: overflow.scrollTop, captured })
   await requireNativeText(page, long)
   const scrolled = await requirePlainLayout(page, 'native scrolling', captured)
@@ -140,7 +125,7 @@ async function verifyIntrinsicSize(page, captured = true) {
   if (captured) await waitForCloud(page)
   const shrunk = await requirePlainLayout(page, 'short again', captured)
   requireThat(Math.abs(shrunk.workHeight - short.workHeight) <= 1 && shrunk.scrollTop === 0 &&
-    shrunk.mirrorOffset === 0 && (!captured || shrunk.captureOffset === 0),
+    shrunk.mirrorOffset === 0 && (!captured || shrunk.isLetterSheet || shrunk.captureOffset === 0),
   `the field kept its old height or scroll after Clear: ${JSON.stringify(shrunk)}`)
   return { short: short.workHeight, multiple: multiple.workHeight, long: overflow.workHeight, scroll: scrolled.scrollTop }
 }
@@ -233,7 +218,7 @@ async function verifyTypeTuning(page) {
   await waitForCloud(page)
   const type = await readTuningState(page)
   const native = type.styles[0]
-  const typeMetrics = ({ color: _color, ink: _ink, ...metrics }) => metrics
+  const typeMetrics = ({ family, size, weight, leading, spacing }) => ({ family, size, weight, leading, spacing })
   requireThat(type.ids.length === original.ids.length && type.ids.every((id) => !original.ids.includes(id)) &&
     Math.abs(native.size - original.styles[0].size * 1.25) < 0.2 && native.weight === 700 &&
     Math.abs(native.leading / native.size - 1.4) < 0.01 && Math.abs(native.spacing / native.size - 0.015) < 0.001 &&
@@ -500,6 +485,7 @@ async function run() {
   const mobile = await verifyMobile(browser, url)
   const focus = await verifyFocus(browser, url, openPage, inputSelector)
   const composition = await verifyComposition(browser, url, openPage, inputSelector)
+  const swap = await verifySwap(browser, url, openPage)
   const fallback = await verifyFallback(url, headless)
   requireThat(errors.length === 0, `browser errors: ${errors.join('\n')}`)
   console.log(`plume gate ${fallback ? 'PASSED' : 'PARTIAL'}: ${frames.map((frame) => `${frame.age.toFixed(2)}s ${frame.visible}px`).join(', ')}; ` +
@@ -510,7 +496,7 @@ async function run() {
     `plain centered desktop (${layout.centerError.toFixed(2)}px) and ${mobile.width}px mobile (${mobile.centerError.toFixed(2)}px); ` +
     `intrinsic height ${intrinsic.short.toFixed(1)} → ${intrinsic.multiple.toFixed(1)} → ${intrinsic.long.toFixed(1)}px; ` +
     `native scroll ${intrinsic.scroll.toFixed(1)}px, mobile ${mobile.intrinsic.scroll.toFixed(1)}px; ` +
-    `${focus}; ${composition}; ` +
+    `${focus}; ${composition}; ${swap}; ` +
     `${tuning.fields} tuning fields; particle spacing ${tuning.fine.toFixed(2)} → ${tuning.coarse.toFixed(2)}px, size ${tuning.bigger.toFixed(2)}px; ` +
     `pointer remainder ${tuning.slow.remaining.toFixed(2)} → ${tuning.fast.remaining.toFixed(2)}; short lifetime/Copy JSON/reset; ` +
     `ink hue ${tuning.color.ink.toFixed(0)}° kept at ${tuning.color.kept.toFixed(0)}°, tinted to ${tuning.color.tinted.toFixed(0)}° toward ${tuning.color.swatch.toFixed(0)}°; ` +

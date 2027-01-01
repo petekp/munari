@@ -10,7 +10,8 @@ interface PlumeCopyProps {
   readonly units: readonly TimedUnit[]
   readonly scrollTop: number
   readonly capture: boolean
-  readonly phaseOf: (unit: TimedUnit) => UnitPhase
+  /** Shown on the page only; the capture keeps every unit's ink. */
+  readonly phaseOf?: (unit: TimedUnit) => UnitPhase
   readonly typeStyle: PlumeStyle
 }
 
@@ -31,7 +32,7 @@ export function PlumeCopy({ value, units, scrollTop, capture, phaseOf, typeStyle
         className="plume-word"
         data-munari-anchor={capture ? unit.id : undefined}
         data-plume-unit={capture ? undefined : unit.id}
-        data-phase={capture ? undefined : phaseOf(unit)}
+        data-phase={phaseOf?.(unit)}
       >
         {unit.text}
       </span>,

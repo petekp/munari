@@ -167,10 +167,12 @@ function sameLine(left: Rect, right: Rect): boolean {
   return shared >= Math.min(left.height, right.height) / 2
 }
 
-/** A unit's ink, in CSS px down from its anchor's top. */
+/** A unit's ink, in CSS px down and right from its anchor's top left. */
 export interface InkSpan {
   readonly top: number
   readonly bottom: number
+  readonly left?: number
+  readonly right?: number
 }
 
 /** A unit's anchor, with the ink its glyphs were measured to have. */

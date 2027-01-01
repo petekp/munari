@@ -1,9 +1,10 @@
 // Plume particles — the GPU side of the field: the grain pool's lifetime, and
 // the frame loop that releases due units into it.
 //
-// The law: a unit is released from a capture only when that capture's anchor
-// for it sits where the mirror shows it now, and the mirror hides the unit in
-// the frame its grains appear. A unit the pool could not place stays shown.
+// The law: a unit is released from its letter's picture, or from a copy of the
+// whole text whose anchor for it sits where the mirror shows it now
+// (plumeLettersLaw.ts). Its grains start where the mirror shows it, and the
+// mirror hides it in the frame they appear. A unit the pool could not place stays shown.
 //
 // The fault this replaces, measured 2026-12-15 on the M2: grains restamped
 // from each new capture's anchors, so typing that reflowed the centred text
@@ -28,6 +29,7 @@ import { GRAIN_CAP, createPlumePool, type PlumePool } from './plumeCloud'
 import type { TimedUnit } from './plumeLaw'
 import { TUNING_UNIFORMS, createPlumeMaterial, createPlumeValues, type PlumeValues } from './plumeNodes'
 import { createInkMeasure, inkFont } from './plumeInk'
+import { letterName, placeLetter, type PlacedLetter } from './plumeLettersLaw'
 import { cellGrid, inkRect, pickReleases, sameCentredRect, type Rect } from './plumePoolLaw'
 import type { PlumeEffects, PlumeTuning } from './plumeTuning'
 
@@ -36,6 +38,8 @@ export interface StageBox {
   readonly height: number
   readonly left: number
   readonly top: number
+  /** The type's computed size, in CSS px. */
+  readonly fontSize: number
   /** Px that put the first baseline a whole number of CSS px below `top`. */
   readonly baselineShift: number
 }
@@ -58,10 +62,15 @@ const INK_PAD = 0.1
 // from that frame: under a CSS px, so a stale frame from before a reflow
 // never copies ink from the old place.
 const LAYOUT_TOLERANCE = 0.5
+// The copy of the whole text stands where the page does.
+const NO_SHIFT = { x: 0, y: 0 }
+const NOTHING_PLACED: PlacedLetter = { rect: null, shift: NO_SHIFT }
 
 interface PlumeParticlesProps {
   readonly capture: CaptureHandle
   readonly box: StageBox
+  /** The type the page shows now: a letter leaves only from a picture of this edition. */
+  readonly edition: string
   readonly units: readonly TimedUnit[]
   /**
    * The page's record of each unit's release. A unit is due again only when
@@ -112,19 +121,19 @@ export function PlumeParticles(props: PlumeParticlesProps) {
   return rig ? <PlumeCloud rig={rig} {...props} /> : null
 }
 
-function PlumeCloud({ rig, capture, box, units, released: releases, due, clearCount, sheet, durationMs, effects, tuning, draft, onRelease, onInFlight }: PlumeParticlesProps & { readonly rig: PlumeRig }) {
+function PlumeCloud({ rig, capture, box, edition, units, released: releases, due, clearCount, sheet, durationMs, effects, tuning, draft, onRelease, onInFlight }: PlumeParticlesProps & { readonly rig: PlumeRig }) {
   const { pool, values } = rig
   const gl = useThree((state) => state.gl)
   const invalidate = useThree((state) => state.invalidate)
   const frames = useCaptureFrame(capture)
 
-  const latest = useRef({ units, releases, pitch: tuning.pitch, onRelease, onInFlight })
+  const latest = useRef({ units, edition, releases, pitch: tuning.pitch, onRelease, onInFlight })
   // Releases this cloud made that the page's record does not show yet. The
   // record returns through the canvas's own React root, which flushSync from
   // react-dom does not render, so the next frame could release them again.
   const sent = useRef(new Map<string, number>())
   useLayoutEffect(() => {
-    latest.current = { units, releases, pitch: tuning.pitch, onRelease, onInFlight }
+    latest.current = { units, edition, releases, pitch: tuning.pitch, onRelease, onInFlight }
     const live = new Set(units.map((unit) => unit.id))
     for (const [id, releaseAt] of sent.current) {
       if (!live.has(id) || releases.get(id)?.releaseAt === releaseAt) sent.current.delete(id)
@@ -181,18 +190,32 @@ function PlumeCloud({ rig, capture, box, units, released: releases, due, clearCo
     if (frame?.anchors && mirror && gl instanceof WebGPURenderer &&
       pool.prepare(gl, frame.texture, invalidate)) {
       const anchors = frame.anchors
-      const { units: current, releases: page, pitch } = latest.current
+      const { units: current, edition: type, releases: page, pitch } = latest.current
       let shown: DOMRect | undefined
       let font = ''
-      const rects = new Map<string, Rect | null>()
+      const placed = new Map<string, PlacedLetter>()
+      const grainsIn = (rect: Rect | null) => {
+        if (!rect) return 0
+        const { cols, rows } = cellGrid(rect.width, rect.height, pitch, GRAIN_CAP)
+        return cols * rows
+      }
       const plan = pickReleases(current, now, (id) => sent.current.get(id) ?? page.get(id)?.releaseAt, (unit, index) => {
-        const anchor = anchors[unit.id]
+        const letter = anchors[letterName(type, unit.text)]
+        const anchor = letter ?? anchors[unit.id]
         const span = mirror.querySelector<HTMLElement>(`[data-plume-unit="${unit.id}"]`)
         if (!anchor || !span) return null
         shown ??= mirror.getBoundingClientRect()
         font ||= inkFont(getComputedStyle(mirror))
         const live = span.getBoundingClientRect()
         const place = { x: live.left - shown.left, y: live.top - shown.top, width: live.width, height: live.height }
+        if (letter) {
+          // A frame taken before the sheet grew can cut off its last line.
+          const isCutOff = letter.y + letter.height > frame.height + LAYOUT_TOLERANCE
+          if (isCutOff || Math.abs(letter.height - place.height) > LAYOUT_TOLERANCE) return null
+          const own = placeLetter({ ...letter, ink: measureInk(unit.text, font, letter.height) }, frame, place, shown, letter.height * INK_PAD)
+          placed.set(unit.id, own)
+          return grainsIn(own.rect)
+        }
         if (!sameCentredRect(anchor, frame, place, shown, LAYOUT_TOLERANCE)) return null
         const before = current[index - 1]
         const after = current[index + 1]
@@ -201,19 +224,20 @@ function PlumeCloud({ rig, capture, box, units, released: releases, due, clearCo
           return box && { ...box, ink: measureInk(at.text, font, box.height) }
         }
         const rect = inkRect(inkBox(unit) ?? anchor, inkBox(before), inkBox(after), frame, anchor.height * INK_PAD)
-        rects.set(unit.id, rect)
-        if (!rect) return 0
-        const { cols, rows } = cellGrid(rect.width, rect.height, pitch, GRAIN_CAP)
-        return cols * rows
+        placed.set(unit.id, { rect, shift: NO_SHIFT })
+        return grainsIn(rect)
       }, GRAIN_CAP, UNIT_CAP)
       if (plan.picks.length > 0) {
         const canvas = gl.domElement.getBoundingClientRect()
-        const grid = storeGrid(captureTexelGrid(frame.texture, frame.width, frame.height), gl.getPixelRatio(),
-          box.left + box.width / 2 - frame.width / 2 - canvas.left, box.top + box.height / 2 - frame.height / 2 - canvas.top)
+        const texels = captureTexelGrid(frame.texture, frame.width, frame.height)
+        const frameLeft = box.left + box.width / 2 - frame.width / 2 - canvas.left
+        const frameTop = box.top + box.height / 2 - frame.height / 2 - canvas.top
         const released = new Map<string, Release>()
         for (const { unit } of plan.picks) {
+          const { rect, shift } = placed.get(unit.id) ?? NOTHING_PLACED
+          const grid = storeGrid(texels, gl.getPixelRatio(), frameLeft + shift.x, frameTop + shift.y)
           const outcome = pool.release({ unitId: unit.id, releaseAt: unit.releaseAt, clock: values.time.value,
-            rect: rects.get(unit.id) ?? null, frame, grid, pitch })
+            rect, frame, grid, pitch, shift })
           if (outcome === 'not-placed') break
           released.set(unit.id, { releaseAt: unit.releaseAt, at: now })
         }

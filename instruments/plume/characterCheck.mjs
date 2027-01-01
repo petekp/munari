@@ -1,5 +1,6 @@
 // Plume gate character clause — in character mode, every mark typed gets
-// its own anchor and its own clock, in typing order, and draws as round puffs.
+// its own span and its own clock, in typing order, and draws as round puffs.
+// Typing leaves the sheet of letters alone, so no key asks for a copy.
 // Measured 2026-08-31: word mode stamps one clock per word, so the count of
 // distinct clocks in the live buffer is what separates the two settings.
 // run.mjs passes in its text, selectors, sprite cap and layout check.
@@ -26,6 +27,13 @@ export async function verifyCharacterRelease(page, context) {
   // CI, typing outlasted the first marks' 7.2 s flights.
   const { cloud, before, typedMs, rects } = await whileHeld(page, async () => {
     await page.click(inputSelector)
+    await page.evaluate(() => {
+      const sheet = document.querySelector('.plume-letters')
+      if (!sheet) throw new Error('character mode has no sheet of letters')
+      const observer = new MutationObserver(() => {})
+      observer.observe(sheet.parentElement, { subtree: true, childList: true, characterData: true, attributes: true })
+      window.__plumeSheetChanges = () => observer.takeRecords().length
+    })
     const started = Date.now()
     await page.keyboard.type(text, { delay: 40 })
     const typedMs = Date.now() - started
@@ -33,16 +41,17 @@ export async function verifyCharacterRelease(page, context) {
       undefined, text)
     await waitForCloud(page)
     await page.waitForFunction((expected) =>
-      document.querySelectorAll('.plume-capture [data-munari-anchor]').length === expected,
+      document.querySelectorAll('.plume-mirror [data-plume-unit]').length === expected,
     { timeout: 6000 }, expected)
     await page.waitForFunction((expected) => new Set(window.__plumeLive().releases).size >= expected * 0.5,
       { timeout: 8000 }, expected)
     const cloud = await readCloud(page)
-    const anchors = (await readTuningState(page)).ids.length
-    // One getBoundingClientRect per anchor per paint is the cost of the
-    // per-character ledger; the number below is what keeps it off the budget.
+    const spans = (await readTuningState(page)).ids.length
+    const sheetChanges = await page.evaluate(() => window.__plumeSheetChanges())
+    requireThat(sheetChanges === 0, `typing letters the sheet holds changed it ${sheetChanges} times`)
+    // One getBoundingClientRect per letter in the sheet is what each copy of it costs.
     const rects = await page.evaluate(() => {
-      const spans = [...document.querySelectorAll('.plume-capture [data-munari-anchor]')]
+      const spans = [...document.querySelectorAll('.plume-letters [data-munari-anchor]')]
       const samples = []
       for (let pass = 0; pass < 5; pass++) {
         const start = performance.now()
@@ -52,8 +61,8 @@ export async function verifyCharacterRelease(page, context) {
       return { count: spans.length, ms: samples.sort((left, right) => left - right)[2] }
     })
     const spread = cloud.last - cloud.first
-    requireThat(anchors === expected && cloud.clocks >= expected * 0.5,
-      `character mode did not give every mark its own anchor and clock: ${JSON.stringify({ expected, anchors, cloud })}`)
+    requireThat(spans === expected && cloud.clocks >= expected * 0.5,
+      `character mode did not give every mark its own span and clock: ${JSON.stringify({ expected, spans, cloud })}`)
     requireThat(spread >= (typedMs - plumeTuning.holdMs) / 1000,
       `character clocks did not follow typing order: ${spread.toFixed(2)}s over ${typedMs}ms of typing`)
     await requirePlainLayout(page, 'character release')

@@ -5,7 +5,7 @@ const grid = { dx: 2, dy: 2, phaseX: 0, phaseY: 0 }
 const frame = { width: 400, height: 200 }
 
 function releaseOf(unitId: string, rect: PlumeRelease['rect'], pitch = 3): PlumeRelease {
-  return { unitId, releaseAt: 1000, clock: 1, rect, frame, grid, pitch }
+  return { unitId, releaseAt: 1000, clock: 1, rect, frame, grid, pitch, shift: { x: 0, y: 0 } }
 }
 
 describe('plume pool release', () => {

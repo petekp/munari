@@ -8,4 +8,6 @@ CI runs the shorter `npm run gate:plume-flow` on WebGPU and WebGL 2. It types a 
 - `MUNARI_BACKEND=webgl2` checks the fallback.
 - `PLUME_ARTIFACT_DIR` saves images, and `HEADED=1` shows Chrome.
 
+The swap check holds every letter at the moment its particles replace it, and compares the two pictures at 3 pixels per CSS pixel. The letter-sheet check counts changes to the captured letters while the text is typed: a letter that was already captured must cause none.
+
 The particle checks read the canvas's own pixels, so they do not see a page style that hides the canvas. Neither gate has a planted fault.

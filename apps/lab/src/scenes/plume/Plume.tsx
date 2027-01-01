@@ -1,18 +1,17 @@
 // Plume — a native writing field whose ink leaves as weather.
 //
 // The law: the textarea owns value, caret, selection, focus and scroll. A
-// plain DOM mirror owns readable pixels. A separate parked mirror supplies
-// ink, copied once into the GPU pool in the frame a word's hold has expired
-// and a capture shows it where the mirror does; the mirror hides it in that
-// same frame, or while the field has focus leaves it faint in place, so the
-// caret never sits among invisible letters. No renderer is asked to imitate
-// text editing. Once every unit has gone, the page empties.
+// plain DOM mirror owns readable pixels. A parked sheet of letters supplies
+// ink, copied into the GPU pool in the frame a letter's hold has expired; the
+// mirror hides it in that same frame, or while the field has focus leaves it
+// faint in place, so the caret never sits among invisible letters. No renderer
+// is asked to imitate text editing. Once every unit has gone, the page empties.
 //
 // The fault behind the three layers, measured in docs/authoring.md: a focused
 // field repaints its source about twice per second from caret blink alone.
 // Keeping the field outside the capture preserves idle paint and prevents a
 // shader from becoming the accessibility tree. Ownership: this file owns the
-// React wiring and DOM. plumeLaw owns unit time, plumeStage the page clock
+// React wiring and DOM. plumeLetters owns the sheet, plumeLaw owns unit time, plumeStage the page clock
 // and stage box, plumeParticles owns when units release, plumePoolLaw owns
 // release order and placement, plumeCloud owns grains and their ink, and
 // plumeNodes owns their motion.
@@ -27,7 +26,6 @@ import {
 } from 'react'
 import * as THREE from 'three'
 import {
-  CaptureContent,
   useCaptureHandle,
   SurfaceCanvas,
   useCaptureSupport,
@@ -36,6 +34,7 @@ import { showChrome } from '../../bareMode'
 import { PixelPerfect } from '../../lib/PixelPerfect'
 import { PlumeCopy, type PlumeStyle } from './plumeCopy'
 import { useKeyboardFocus } from './plumeFocus'
+import { PlumeInk, useTypeEdition } from './plumeLetters'
 import { useStageBox, useTimeline } from './plumeStage'
 import {
   OPEN_HOLD,
@@ -360,16 +359,7 @@ export function PlumeApp() {
     '--plume-trace-opacity': tuning.traceOpacity,
     backgroundColor: tuning.backgroundColor,
   }
-  const captureContent = (
-    <PlumeCopy
-      value={ledger.value}
-      units={ledger.units}
-      scrollTop={scrollTop}
-      capture
-      phaseOf={phaseOf}
-      typeStyle={inkStyle}
-    />
-  )
+  const edition = useTypeEdition(tuning, box)
   return (
     <main
       className="plume-page"
@@ -430,9 +420,8 @@ export function PlumeApp() {
           {/* The copy is written from the page's own field and cleared by the
               page or its tweak panel — input that never lands on the captured
               content. */}
-          <CaptureContent capture={inkCapture} size={[box.width, box.height]} live>
-            {captureContent}
-          </CaptureContent>
+          <PlumeInk capture={inkCapture} box={box} value={ledger.value} units={ledger.units} scrollTop={scrollTop}
+            tuning={tuning} edition={edition} typeStyle={inkStyle} />
 
           <SurfaceCanvas
             id={PLUME_CANVAS_ID}
@@ -448,7 +437,7 @@ export function PlumeApp() {
             }}
           >
             <PixelPerfect fov={FOV} />
-            <PlumeParticles capture={inkCapture} box={box} units={ledger.units} released={released} due={due} clearCount={clearCount}
+            <PlumeParticles capture={inkCapture} box={box} edition={edition} units={ledger.units} released={released} due={due} clearCount={clearCount}
               sheet={sheet} durationMs={durationMs} effects={effects} tuning={tuning} draft={draft}
               onRelease={noteReleases} onInFlight={setInFlight} />
           </SurfaceCanvas>
