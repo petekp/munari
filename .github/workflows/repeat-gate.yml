@@ -76,6 +76,7 @@ on:
           - probe:api-regressions
           - probe:environment-bake
           - probe:finish-body
+          - probe:finish-corners
           - probe:gpu-direct-media
           - probe:gpu-pad-transitions
           - probe:hold-object-keys
@@ -99,6 +100,8 @@ on:
           - gate:fault -- environment-bake unpaced
           - gate:fault -- environment-bake whole-gpu
           - gate:fault -- finish-body missing-last
+          - gate:fault -- finish-corners finish-lights-shadow
+          - gate:fault -- finish-corners geometry-keeps-shadow
           - gate:fault -- frame-pacing three-in-flight
           - gate:fault -- frame-surface held-draw-receipts
           - gate:fault -- gpu-direct-media bad-fit

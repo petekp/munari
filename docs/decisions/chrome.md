@@ -34,4 +34,4 @@ Two alternatives were rejected. Reading the capture's alpha only within a pixel 
 
 This holds for the default material on both entries, finishes, `useSurfaceNodes().radiusMask()` and `surfaceCornerMask` in compiled materials. It does not hold where the radius is authored, or on `/gpu` where a second draw lays the pad under a custom material or a finish: those cut the box at the radii (#97). Where an element above the rounded one paints inside the box, the capture is opaque outside the arc and the analytic mask cuts there.
 
-`gate:handoff-fidelity` checks this with its `rounded-dark` row and the `corner-shade` fault. The row uses a dark border, because a light one hid the error.
+`gate:handoff-fidelity` checks this with its `rounded-dark` row and the `corner-shade` fault. The row uses a dark border, because a light one hid the error. `probe:finish-corners` checks the ink outside the arc on `SurfaceCanvas`, with a shadowed card under a finish and one on its own geometry; its faults are `finish-lights-shadow` and `geometry-keeps-shadow`.

@@ -22,7 +22,6 @@ concurrency:
 # runs once more, and both attempts go into the job's gate-results artifact.
 # A fault check runs once, with --once: a gate that catches its fault only on
 # a second attempt misses it.
-# gate:gpu-faults and the tweak panel's shard run each fault once too.
 #
 # A job's timeout-minutes only stops a hung job. It changes only when passing
 # runs come near it.
@@ -33,10 +32,9 @@ env:
 jobs:
   # Browser gates are sequential on purpose. Each launches a real Chrome;
   # parallel jobs exhausted the hosted runner and closed targets mid-probe.
-  # Gates no workflow lists run only locally; instruments/ci/localOnly.ts
-  # says why for each. Each gate runs once setup succeeded, even after an
-  # earlier gate failed, so one red run names every failing gate; any failed
-  # step still fails the job.
+  # instruments/ci/localOnly.ts says why some gates run only locally. Each
+  # gate runs once setup succeeded, even after an earlier one failed, so one
+  # red run names every failing gate.
   browser-gates:
     runs-on: ubuntu-latest
     timeout-minutes: 41
@@ -175,13 +173,19 @@ jobs:
       - name: gate:fault -- stress-page frame-left-undrawn
         if: *after-setup
         run: node instruments/ci/attempts.mjs --once --minutes 10 -- npm run gate:fault -- stress-page frame-left-undrawn
+      - name: probe:finish-corners
+        if: *after-setup
+        run: node instruments/ci/attempts.mjs -- npm run probe:finish-corners
+      - name: gate:fault -- finish-corners finish-lights-shadow
+        if: *after-setup
+        run: node instruments/ci/attempts.mjs --once -- npm run gate:fault -- finish-corners finish-lights-shadow
+      - name: gate:fault -- finish-corners geometry-keeps-shadow
+        if: *after-setup
+        run: node instruments/ci/attempts.mjs --once -- npm run gate:fault -- finish-corners geometry-keeps-shadow
       - *upload-gate-results
 
-  # gate:genie-duplicate records the genie restore and a title-bar drag with
-  # BeginFrame control, as gate:genie-shadow does. It gets its own runner
-  # beside browser-gates, so it does not lengthen that job.
-  # The runner then runs a fault each of three checks that run in other jobs
-  # (instruments/README.md), here so they do not lengthen those jobs.
+  # gate:genie-duplicate, then a fault each of three checks that run in other
+  # jobs (instruments/README.md), here so they do not lengthen those jobs.
   genie-duplicate:
     runs-on: ubuntu-latest
     timeout-minutes: 25
@@ -266,9 +270,8 @@ jobs:
           LAB_PART: flight
       - *upload-gate-results
 
-  # The Knobs resize sweep, then the GPU pad transitions and one of their
-  # deliberate faults (instruments/README.md), on a runner of their own that
-  # starts with the others. Knobs runs first, on a fresh runner.
+  # The Knobs resize sweep first, on a fresh runner, then the GPU pad
+  # transitions and one of their deliberate faults (instruments/README.md).
   knobs-pad:
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -397,7 +400,7 @@ jobs:
   # every job (instruments/ci/wiring.test.ts checks the list) and runs even
   # when one failed or the run was cancelled. It fails unless each job
   # succeeded, because branch protection reads a skipped required check as
-  # passing. It merges the jobs' gate results into one results.json.
+  # passing.
   required:
     name: gates-and-faults result
     needs: [browser-gates, browser-pages, genie-duplicate, api-regressions, knobs-pad, gpu-faults, gpu-gates, gpu-bake, gpu-lab]

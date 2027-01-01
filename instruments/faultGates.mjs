@@ -13,6 +13,7 @@ export const faultGates = {
   'api-regressions': () => import('./api-regressions/faults.mjs'),
   'frame-pacing': () => import('./gpu-runtime/framePacingFaults.mjs'),
   'finish-body': () => import('./finish-body/faults.mjs'),
+  'finish-corners': () => import('./finish-corners/faults.mjs'),
   'finish-cost': () => import('./finish-cost/faults.mjs'),
   'frame-surface': () => import('./frame-surface/faults.mjs'),
   'chrome-over-canvas': () => import('./chrome-over-canvas/faults.mjs'),
