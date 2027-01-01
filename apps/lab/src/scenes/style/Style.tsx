@@ -309,7 +309,7 @@ export function StyleApp({ onReady }: StyleProps) {
             <thead><tr><th className="m-label">Write</th><th className="m-label">Not</th></tr></thead>
             <tbody>
               <tr><td>Buttons still click, fields still take typing, and text still selects.</td><td className="m-quiet">Experience seamless, delightful interactivity.</td></tr>
-              <tr><td>Chrome draws live HTML. Other browsers use snapDOM.</td><td className="m-quiet">Oops! Your browser isn’t supported yet.</td></tr>
+              <tr><td>Enable snapDOM to capture HTML in Safari.</td><td className="m-quiet">Oops! Your browser isn’t supported yet.</td></tr>
               <tr><td>Drag the bulb to move the light.</td><td className="m-quiet">Unleash the power of real-time lighting.</td></tr>
             </tbody>
           </table>

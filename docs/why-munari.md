@@ -1,12 +1,12 @@
 # Why Munari
 
-Try to drag the thumb of a slider through a magnifying lens. The thumb moves
-on screen as the lens distorts it. Which point should start a drag?
+On a computer, move the pointer along the [slider](https://munari.vercel.app/?scene=slider).
+The lens magnifies the ruler. Grab the thumb where you see it and drag.
 
-A shader can move pixels while the hit area stays where the control was.
-Munari lets the app bend the mesh that both drawing and input use. Press
-the visible thumb, then try its old position. The [slider example](../apps/lab/src/scenes/slider/Slider.tsx)
-uses this distinction. The slider gesture belongs to the example.
+A shader alone can move the image of the thumb while leaving its hit area
+behind. Munari lets the app bend the mesh used for both drawing and input.
+The [example](../apps/lab/src/scenes/slider/Slider.tsx) decides how the lens
+follows the drag. On a phone, the ruler moves beneath the thumb.
 
 ## When to use it
 
@@ -26,7 +26,7 @@ with other components.
 
 ## What it takes care of
 
-- Munari captures HTML and tracks its place in the layout. On the Three.js entry, `Surface.Anchor` positions a mesh using a box measured with the same captured pixels.
+- Munari captures HTML and tracks its place in the layout. On Three.js, `Surface.Anchor` places a mesh using the latest usable measurement from a drawn capture. A tilted Surface with native input can [hold the previous position during resize](decisions/anchors.md#136).
 - The original control owns its state and handlers. Where direct browser input cannot follow the geometry, Munari maps the pointer back to the HTML. A vertex shader alone does not supply that mapping.
 - A page-backed Surface keeps showing the page while the scene prepares. The renderer checks that the scene drew the content before it takes over. An interrupted lift can return to the page.
 - The canvas can rest between changes. A moving light, a blinking caret or a continuous animation can still require work.

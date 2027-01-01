@@ -48,7 +48,7 @@ function BrowserEnvironmentBar() {
   return (
     <div className="why-live-env m-ui" aria-label="Detected browser capabilities">
       <CaptureEngineStatus />
-      <Tag>HTML-in-canvas: {hasNativeCanvas ? 'enabled' : 'absent'}</Tag>
+      <Tag>HTML-in-canvas API: {hasNativeCanvas ? 'present' : 'absent'}</Tag>
       <Tag>Element.moveBefore: {hasMoveBefore ? 'supported' : 'missing'}</Tag>
       <Tag>WebGPU API: {hasWebGpu ? 'present' : 'absent'}</Tag>
     </div>

@@ -9,7 +9,9 @@ For setup, start with the [first Surface example](README.md#your-first-surface).
 
 | To learn how to | Read | Entry |
 | --- | --- | --- |
-| Light a form and type as it curls | [home](apps/lab/src/scenes/home/HomeSeam.tsx) | `/gpu` |
+| Shade the words of an editable HTML heading | [home](apps/lab/src/scenes/home/HomeWords.tsx) | `/gpu` |
+| Light a control panel from its brightness slider | [console](apps/lab/src/scenes/console/Console.tsx) | `/gpu` |
+| Keep HTML buttons above a moving glass layer | [liquid-calendar](apps/lab/src/scenes/liquid-calendar/LiquidCalendar.tsx) | `/gpu` |
 | Combine a page shadow, edge light and custom ring with app-driven motion | [effects](apps/lab/src/scenes/effects/Effects.tsx) | `/gpu` |
 | Lift a card off the page, drag it and land it somewhere else | [flight](apps/lab/src/scenes/flight/Flight.tsx) | `/gpu` |
 | Bend and tear a sheet of HTML | [tear-planner](apps/lab/src/scenes/tear-planner/TearPlanner.tsx) | `/gpu` |

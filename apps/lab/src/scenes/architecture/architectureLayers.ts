@@ -53,7 +53,7 @@ export const ARCHITECTURE_LAYERS = [
     summary: 'A capture engine turns HTML into a texture. Its refresh policy determines when it updates.',
     detail: [
       'HTML-in-canvas is the default engine where Chrome provides it. snapDOM runs only after the app calls enableSnapdomCapture().',
-      'Each capture is an image with its painted size and stored size. Anchors measured with that capture stay matched to its pixels.',
+      'A capture records its painted size, stored size and any anchor boxes the renderer could measure.',
       'useElementCapture and CaptureContent capture with no handoff. A native element that stays in place, or separately authored content, supplies frames to scene code.',
     ],
     api: ['useCaptureSupport', 'supportsCapture', 'enableSnapdomCapture', 'useSurfaceRefresh', 'useElementCapture', 'CaptureContent'],
@@ -94,7 +94,7 @@ export const ARCHITECTURE_LAYERS = [
     detail: [
       'Inside Surface.Mesh, useSurfaceNodes gives a material the live capture, already premultiplied, with the corner mask and source size.',
       'deformSurfaceGeometry moves the vertices used by both the renderer and the pointer raycast. A shader-only warp leaves the hit area unchanged.',
-      'Surface anchors give the source-UV box of a named element, measured with the paint the mesh draws, so scene objects can be placed on it.',
+      'Surface anchors position 3D parts from the latest usable measurement of a drawn capture. Tilt with native input can keep an earlier position during resize.',
     ],
     api: ['useSurfaceNodes', 'useSurfaceTexture', 'useSurfaceTextureOf', 'surfaceRadiusMask', 'premultipliedOutput', 'deformSurfaceGeometry', 'useSurfaceAnchorSet'],
     code: [

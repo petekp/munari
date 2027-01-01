@@ -153,7 +153,7 @@ export const UNLOCK_ITEMS: readonly UnlockItem[] = [
     wall: 'Shaders that follow layout',
     title: 'Shaders and 3D parts that stay on a responsive layout',
     detail:
-      'On the Three.js entry, Surface.Anchor reads an element’s box from the capture being shown. A dial can follow its label through a resize.',
+      'On the Three.js entry, Surface.Anchor uses a measurement from a drawn capture to place a dial over its label.',
     demos: [
       { id: 'knobs', label: 'Knobs' },
       { id: 'marble-hand', label: 'Chrome hand' },
@@ -271,7 +271,7 @@ export const WHY_SECTIONS: readonly WhySectionItem[] = [
     ],
     munariTitle: 'What Munari does',
     munariPoints: [
-      'data-munari-anchor and <Surface.Anchor> place 3D children from the capture that the mesh is showing.',
+      'Mark a box with data-munari-anchor. Surface.Anchor uses its last usable measurement. On a tilted Surface with native input, that position can stay fixed during resize.',
       'SurfaceCanvas turns the renderer’s tone mapping off, so CSS colors stay the same.',
       'useSurfaceNodes() and premultipliedOutput() let a custom shader keep translucent edges clean.',
     ],
