@@ -18,12 +18,12 @@ enableSnapdomCapture()
 
 Call it once, before the first `Surface` mounts. A browser with HTML-in-canvas keeps using
 it. Pass `{ always: true }` to use snapDOM everywhere, for example to test it in Chrome.
-`useSurfaceStatus().engine` names the engine in use (`"html-in-canvas"`, `"snapdom"`, or
-`"direct-media"` on `/gpu` for a single plain `<img>` when no capture engine is available,
-or a `<video>` when the installed engine is not native or the browser lacks `moveBefore`),
-or `null` when none can run. Under `direct-media`, an animated GIF or animated SVG plays
-on the page and stands still in the scene (matching snapDOM on `main`, whereas without a
-capture engine `main` leaves it on the page where it keeps playing).
+The `engine` in a Surface's status names the engine in use: `"html-in-canvas"`, `"snapdom"`,
+or `null` when none can run. Read the status with `useSurfaceStatus()` on three.js and with
+`onStatusChange` on `/gpu`. On `/gpu` it can also be `"direct-media"`: for a single plain
+`<img>` when no capture engine is available, and for a `<video>` when the installed engine is
+not native or the browser lacks `moveBefore`. Under `direct-media`, an animated GIF or
+animated SVG plays on the page and stands still in the scene, as with snapDOM.
 [Decision #154](decisions/gpu.md#154) records the direct media contract.
 
 ## Which engine, and what it adds

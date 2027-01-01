@@ -23,7 +23,7 @@ Start with the page that answers your question. Each rule has one home. Usage is
 | Implement focus and spatial navigation | [Focus](focus.md) |
 | Use Munari with Next.js, test Surface content, or read console output | [Next.js, testing and troubleshooting](testing-and-troubleshooting.md) |
 | Find an example | [Demo source map](../ALL-DEMO-API.md) |
-| See what a release changed | [CHANGELOG](../CHANGELOG.md), then [0.8](changelog-0.8.md), [0.7](changelog-0.7.md), [0.6](changelog-0.6.md), [0.5](changelog-0.5.md), [0.4 and earlier](changelog-0.4-and-earlier.md) |
+| See what a release changed | [CHANGELOG](../CHANGELOG.md), then [0.10](changelog-0.10.md), [0.9](changelog-0.9.md), [0.8](changelog-0.8.md), [0.7](changelog-0.7.md), [0.6](changelog-0.6.md), [0.5](changelog-0.5.md), [0.4 and earlier](changelog-0.4-and-earlier.md) |
 
 ## Work on Munari
 
