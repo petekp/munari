@@ -2,9 +2,9 @@
 // video bindings (`importExternalTexture`). Verifies live playback with 0 explicit
 // video copies, orientation/crop/color parity vs `copyExternalImageToTexture`,
 // source changes & fallbacks, binding-kind coexistence, and reflection pass reuse.
-// GPU pass timing comes from `passTimer.mjs`, which sums each render pass,
-// leaving out inter-pass work and counting overlapping tiled passes twice (so
-// numbers are not comparable to older single-span readings).
+// GPU pass timing comes from `passTimer.mjs`, which takes the active-interval
+// union of each frame's render passes (leaving out idle gaps between passes,
+// uploads, copies, CPU work, and presentation).
 // Run it with `STRICT_CAPABILITY=1 node instruments/gpu-external-video/run.mjs`.
 
 import assert from 'node:assert/strict'

@@ -52,8 +52,8 @@
 // differences include that capture and upload; the fade arm's differences
 // from the ink arm include its two more captures and their texture reads; the
 // vignette shades the box, so the custom arms check the picture outside it; GPU time
-// sums each render pass via `passTimer.mjs`, leaving out CPU and inter-pass work and
-// counting overlapping tiled passes twice (not comparable to older single-span readings).
+// is the active-interval union of each frame's render passes via `passTimer.mjs`,
+// leaving out idle gaps between passes, uploads, copies, CPU work, and presentation.
 //
 //   STRICT_CAPABILITY=1 npm run probe:gpu-pad
 //   GP_PAIRS=4 GP_DPR=2 GP_BEND=0.01 GP_SHAPE=24 GP_LIFT=60 GP_OUT=<file.json> GP_OUT_DIR=<dir>
@@ -120,7 +120,7 @@ function differing(page, before, after, { margin = 0 } = {}) {
   }, before, after, BOX, TOLERANCE, margin)
 }
 
-/** Summed render-pass GPU ms via passTimer.mjs over REDRAWS redraws. */
+/** Active-interval union render-pass GPU ms per frame via passTimer.mjs over REDRAWS redraws. */
 function redrawCost(page) {
   return page.evaluate((redraws, warm) => new Promise((resolve, reject) => {
     const { redraw } = window.gpuPad
