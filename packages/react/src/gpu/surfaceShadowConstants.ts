@@ -54,6 +54,11 @@ fn vsShadowMask(@location(0) position: vec3f, @location(1) uv: vec2f) -> MaskVsO
 }
 `
 
+// The 8 rows a layer adds up (`shadowRow`) and the layers are written out,
+// because Safari takes three to four times as long over this with a loop and
+// four samples per pixel (platform.md #66). A frame of a turned card with one
+// layer took 0.31 ms of GPU time where it took 1.02 with the loops, and one
+// pixel of the picture changed, by 1 of 255 levels (m5, Safari 27.2, 2027-01-01).
 export const SHADOW_WGSL = /* wgsl */ `${FRAME_UNIFORMS_WGSL}
 
 struct ShadowUniforms {
@@ -107,6 +112,14 @@ fn rowIntervalX(yk: f32, halfC: vec2f, cr: vec4f) -> vec2f {
   return vec2f(xMin, xMax);
 }
 
+fn shadowRow(p: vec2f, halfC: vec2f, cr: vec4f, invS: f32, y0: f32, stepY: f32, middle: f32) -> f32 {
+  let yk = y0 + middle * stepY;
+  let b = rowIntervalX(yk, halfC, cr);
+  let sliceX = 0.5 * (erfA((p.x - b.x) * invS) - erfA((p.x - b.y) * invS));
+  let dy = (yk - p.y) * invS;
+  return sliceX * exp(-dy * dy);
+}
+
 fn boxShadowCov(p: vec2f, halfC: vec2f, cr: vec4f, sigma: f32) -> f32 {
   let invS = 1.0 / max(1.41421356 * sigma, 0.35);
   let maxR = max(max(cr.x, cr.y), max(cr.z, cr.w));
@@ -122,14 +135,27 @@ fn boxShadowCov(p: vec2f, halfC: vec2f, cr: vec4f, sigma: f32) -> f32 {
   }
   let stepY = (y1 - y0) * 0.125;
   var sum = 0.0;
-  for (var k = 0u; k < 8u; k = k + 1u) {
-    let yk = y0 + (f32(k) + 0.5) * stepY;
-    let b = rowIntervalX(yk, halfC, cr);
-    let sliceX = 0.5 * (erfA((p.x - b.x) * invS) - erfA((p.x - b.y) * invS));
-    let dy = (yk - p.y) * invS;
-    sum = sum + sliceX * exp(-dy * dy);
-  }
+  sum = sum + shadowRow(p, halfC, cr, invS, y0, stepY, 0.5);
+  sum = sum + shadowRow(p, halfC, cr, invS, y0, stepY, 1.5);
+  sum = sum + shadowRow(p, halfC, cr, invS, y0, stepY, 2.5);
+  sum = sum + shadowRow(p, halfC, cr, invS, y0, stepY, 3.5);
+  sum = sum + shadowRow(p, halfC, cr, invS, y0, stepY, 4.5);
+  sum = sum + shadowRow(p, halfC, cr, invS, y0, stepY, 5.5);
+  sum = sum + shadowRow(p, halfC, cr, invS, y0, stepY, 6.5);
+  sum = sum + shadowRow(p, halfC, cr, invS, y0, stepY, 7.5);
   return clamp(sum * (stepY * invS * 0.5641895835), 0.0, 1.0);
+}
+
+fn withLayer(under: vec4f, baseP: vec2f, i: u32) -> vec4f {
+  let g = u.layerGeom[i];
+  let col = u.layerColor[i];
+  let p = baseP - g.xy;
+  let halfC = max(u.halfs.zw + vec2f(g.w), vec2f(1.0));
+  let lim = min(halfC.x, halfC.y);
+  let cr = clamp(select(vec4f(0.0), max(u.radii + vec4f(g.w), vec4f(0.0)), u.radii > vec4f(0.001)), vec4f(0.0), vec4f(lim));
+  let cov = boxShadowCov(p, halfC, cr, g.z);
+  let a = clamp(cov * col.a, 0.0, 1.0);
+  return vec4f(under.rgb + (1.0 - under.a) * (col.rgb * a), under.a + (1.0 - under.a) * a);
 }
 
 @fragment
@@ -137,17 +163,11 @@ fn fsMain(@location(0) uv: vec2f) -> @location(0) vec4f {
   let baseP = (uv * 2.0 - 1.0) * u.halfs.xy;
   let layerCount = u32(clamp(u.info.x + 0.5, 0.0, 5.0));
   var acc = vec4f(0.0);
-  for (var i = 0u; i < layerCount; i = i + 1u) {
-    let g = u.layerGeom[i];
-    let col = u.layerColor[i];
-    let p = baseP - g.xy;
-    let halfC = max(u.halfs.zw + vec2f(g.w), vec2f(1.0));
-    let lim = min(halfC.x, halfC.y);
-    let cr = clamp(select(vec4f(0.0), max(u.radii + vec4f(g.w), vec4f(0.0)), u.radii > vec4f(0.001)), vec4f(0.0), vec4f(lim));
-    let cov = boxShadowCov(p, halfC, cr, g.z);
-    let a = clamp(cov * col.a, 0.0, 1.0);
-    acc = vec4f(acc.rgb + (1.0 - acc.a) * (col.rgb * a), acc.a + (1.0 - acc.a) * a);
-  }
+  if (layerCount > 0u) { acc = withLayer(acc, baseP, 0u); }
+  if (layerCount > 1u) { acc = withLayer(acc, baseP, 1u); }
+  if (layerCount > 2u) { acc = withLayer(acc, baseP, 2u); }
+  if (layerCount > 3u) { acc = withLayer(acc, baseP, 3u); }
+  if (layerCount > 4u) { acc = withLayer(acc, baseP, 4u); }
   if (acc.a < ${ALPHA_DISCARD_FLOOR}) {
     discard;
   }

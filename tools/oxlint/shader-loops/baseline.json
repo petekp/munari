@@ -45,15 +45,11 @@
   },
   "packages/cli/src/edgeLight/edgeLightGlow.material.gen.ts": {
     "count": 1,
-    "reason": "it runs once per page card, a number known only when it draws, so it cannot be written out; it has not been timed in Safari"
+    "reason": "it runs once per page card, a number known only when it draws, so it cannot be written out; what it costs Safari is in platform.md #66"
   },
   "packages/react/src/gpu/edgeLight/edgeLightGlow.gen.ts": {
     "count": 1,
-    "reason": "it runs once per page card, a number known only when it draws, so it cannot be written out; it has not been timed in Safari"
-  },
-  "packages/react/src/gpu/surfaceShadowConstants.ts": {
-    "count": 2,
-    "reason": "the box shadow, up to 5 layers of 8 steps; it draws four samples per pixel beside a turned or bent card, and it has not been timed in Safari without its loops"
+    "reason": "it runs once per page card, a number known only when it draws, so it cannot be written out; what it costs Safari is in platform.md #66"
   },
   "packages/react/src/gpu/surfaceSilhouetteShaders.ts": {
     "count": 1,
@@ -61,7 +57,7 @@
   },
   "packages/react/src/primitives/surface/edgeLightPageCuts.ts": {
     "count": 1,
-    "reason": "it runs once per page card, a number known only when it draws, so it cannot be written out; it has not been timed in Safari"
+    "reason": "it runs once per page card, a number known only when it draws, so it cannot be written out; what it costs Safari is in platform.md #66"
   },
   "registry/glass/glassSdfNodes.ts": {
     "count": 4,
