@@ -154,11 +154,11 @@ const proof = {
     if (!spacer) throw new Error('grow() needs the resizer layout')
     spacer.style.width = `${GROWN_SPACER_WIDTH}px`
   },
-  /** Writes an attribute on the form that changes nothing it shows, so the copy rebuilds unchanged. */
+  /** Writes a class on the form that no rule names, so the copy rebuilds unchanged. An unread data-* write makes no copy. */
   touch() {
     const form = document.getElementById('form')
     if (!form) throw new Error('touch() needs the form')
-    form.dataset.touched = String(Number(form.dataset.touched ?? '0') + 1)
+    form.classList.toggle('touched')
   },
   /** Bumps the ElementSurface's refreshKey, which rebuilds the copy and changes nothing in the page. */
   refresh() {},

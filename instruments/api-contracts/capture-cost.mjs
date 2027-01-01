@@ -61,7 +61,7 @@ try {
    await page.keyboard.type(' preparation input',{delay:8})
   }else if(scenario==='long'){
    for(let edit=0;edit<LONG_PAGE_EDITS;edit++){
-    await page.evaluate(edit=>{window.costCopiesBefore=window.__captureCost.filter(copy=>copy.kind==='copy').length;const section=document.querySelector('#native-note').parentElement;section.dataset.cost=String(edit);section.dispatchEvent(new PointerEvent('pointerover',{bubbles:true}))},edit)
+    await page.evaluate(()=>{window.costCopiesBefore=window.__captureCost.filter(copy=>copy.kind==='copy').length;const section=document.querySelector('#native-note').parentElement;section.classList.toggle('cost-edit');section.dispatchEvent(new PointerEvent('pointerover',{bubbles:true}))})
     await page.waitForFunction(()=>window.__captureCost.filter(copy=>copy.kind==='copy').length>window.costCopiesBefore)
    }
   }else{
@@ -70,7 +70,7 @@ try {
     if(!root)throw new Error('No representative native source')
     for(let burst=0;burst<24;burst++){
      for(let event=0;event<12;event++){
-      root.dataset.cost=String(burst*12+event)
+      root.classList.toggle('cost-edit')
       root.dispatchEvent(new PointerEvent(event%2?'pointerout':'pointerover',{bubbles:true}))
      }
      await new Promise(requestAnimationFrame)
