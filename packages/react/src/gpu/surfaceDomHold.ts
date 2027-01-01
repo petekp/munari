@@ -25,6 +25,7 @@
 import { crossingDraws, HELD_HIT_ATTRIBUTE, holdMotion, releaseMotion, rewindMotion, setSurfaceHeld, type CrossingPhase, type DomTextureSource } from '@munari/core'
 import { buildVisualCopy, snapshotSubtreeKind } from '../primitives/domSnapshot'
 import { moveRetained } from '../primitives/retainedMove'
+import { untransformedBox } from '../primitives/surface/untransformedBox'
 import { watchContentPress } from '../primitives/surface/surfaceContentPress'
 import type { GpuHost } from './host'
 import { syncScenePlacement } from './scenePlacement'
@@ -63,11 +64,35 @@ export function syncLiftingSnapshot(
 // The slot takes the content's measured size on every sync, not once at the
 // lift: a form that grew from 111 to 111.5 px in the scene left a slot pinned
 // at 111 px, and content below it moved half a pixel at landing (2026-12-05).
-function pinPageSlot(slot: HTMLElement, [width, height]: readonly [number, number]): void {
-  if (width > 0 && height > 0) {
-    slot.style.width = `${width}px`
-    slot.style.height = `${height}px`
+// It is the empty slot's natural size, so the slot still fills its container as
+// the content did. Pinned, a panel the scene held kept its first width when the
+// window widened or a phone turned (2027-01-01). The natural width stays the one
+// at the lift: a flex row never gets narrower than it, so a row that widened and
+// came back would keep the wider width.
+//
+// Where a parent shares its width out by what each item wants, one natural
+// width can't stand in for text that wraps, and the slot would change width at
+// the lift. There the slot is pinned and keeps its width until the landing.
+function standInForContent(slot: HTMLElement, [width, height]: readonly [number, number]): void {
+  if (width <= 0 || height <= 0) return
+  if (slot.style.contain !== 'size') {
+    const [pageWidth] = untransformedBox(slot)
+    slot.style.contain = 'size'
+    slot.style.containIntrinsicWidth = `${width}px`
+    slot.style.containIntrinsicHeight = `${height}px`
+    if (untransformedBox(slot)[0] !== pageWidth) slot.style.width = `${width}px`
+    return
   }
+  if (slot.style.width) slot.style.width = `${width}px`
+  slot.style.containIntrinsicHeight = `${height}px`
+}
+
+function clearStandIn(slot: HTMLElement, isAutoSized: boolean): void {
+  slot.style.contain = ''
+  slot.style.containIntrinsicWidth = ''
+  slot.style.containIntrinsicHeight = ''
+  // React owns the width of a slot with an explicit `size`.
+  if (isAutoSized) slot.style.width = ''
 }
 
 /** How the content's motion relates to the captures the scene shows. */
@@ -225,7 +250,8 @@ function applyHeldVideoStyle(holdNode: HTMLElement, liveNode: HTMLElement | null
 
 function updateHeldSlot(
   holdNode: HTMLElement | null,
-  autoSizedSlot: HTMLElement | null,
+  pageNode: HTMLElement | null,
+  isAutoSized: boolean,
   state: SurfaceHoldState,
   hidePage: boolean,
   stopMotion: (() => () => void) | null,
@@ -234,10 +260,7 @@ function updateHeldSlot(
   if (hidePage && holdNode) {
     setSurfaceHeld(holdNode, surfaceElementOf(holdNode), state, true, { stopMotion: stopMotion ?? undefined })
     state.heldPage = holdNode
-  } else if (autoSizedSlot) {
-    autoSizedSlot.style.width = ''
-    autoSizedSlot.style.height = ''
-  }
+  } else if (pageNode) clearStandIn(pageNode, isAutoSized)
 }
 
 /** Holds or releases a direct-media `<video>` in place without reparenting, keeping it accessible and hit-testable. */
@@ -264,19 +287,19 @@ function syncDirectMediaVideoHold(
 ): void {
   const draws = crossingDraws(params.phase)
   const autoSizedSlot = params.explicitSize ? null : params.pageNode
-  if (params.hidePage && autoSizedSlot) pinPageSlot(autoSizedSlot, params.contentSize)
+  if (params.hidePage && autoSizedSlot) standInForContent(autoSizedSlot, params.contentSize)
   if (params.hidePage && params.holdNode) {
     applyHeldVideoStyle(params.holdNode, params.liveNode, params.state)
   } else {
     restoreVideoStyle(params.state)
-    updateHeldSlot(params.holdNode, autoSizedSlot, params.state, params.hidePage, params.stopMotion)
+    updateHeldSlot(params.holdNode, params.pageNode, !params.explicitSize, params.state, params.hidePage, params.stopMotion)
   }
   directMedia.setInScene(!params.pageHeld && params.exclusive && draws.gl)
   setHeldStandIn(params.state, null)
   syncScenePlacement(params.state, params.host, params.placeNode, !params.pageHeld && !params.resting && params.source !== null, params.rescale)
 }
 
-/** Keeps the page slot at the content's size while the content is in the capture root. */
+/** Keeps the content's place on the page while the content is in the capture root. */
 export function syncSurfaceDomHold(params: {
   readonly host: GpuHost
   readonly phase: CrossingPhase
@@ -312,7 +335,7 @@ export function syncSurfaceDomHold(params: {
     return
   }
   restoreVideoStyle(params.state)
-  if (hidePage && autoSizedSlot) pinPageSlot(autoSizedSlot, params.contentSize)
+  if (hidePage && autoSizedSlot) standInForContent(autoSizedSlot, params.contentSize)
   if (!hidePage || params.state.heldPage !== params.holdNode) releaseHeldPage(params.state)
   reparentLiveDom(
     params.liveNode, params.pageNode, params.captureRoot, params.exclusive,
@@ -321,7 +344,7 @@ export function syncSurfaceDomHold(params: {
   directMedia?.setInScene(!params.pageHeld && params.exclusive && draws.gl)
   watchScenePress(params.state, draws.gl && !params.pageHeld ? params.liveNode : null)
   // Hide & inert the held node AFTER seeding `:hover`/`:active` and moving `liveNode` out.
-  updateHeldSlot(params.holdNode, autoSizedSlot, params.state, hidePage, params.stopMotion)
+  updateHeldSlot(params.holdNode, params.pageNode, !params.explicitSize, params.state, hidePage, params.stopMotion)
   // Inside an inert ancestor, such as the page behind a modal dialog, the element was out of reach before the hold.
   const reachable = hidePage && params.holdNode !== null && !params.holdNode.parentElement?.closest('[inert]')
   setHeldStandIn(params.state, reachable ? params.standIn : null)

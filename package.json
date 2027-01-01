@@ -84,6 +84,7 @@
     "gate:native-pointer": "node instruments/native-pointer/run.mjs && node instruments/native-pointer/run.mjs --scrolled",
     "probe:native-cursor": "node instruments/native-cursor/run.mjs",
     "probe:native-route-cost": "node instruments/native-route-cost/run.mjs",
+    "probe:surface-width": "node instruments/surface-width/run.mjs",
     "probe:surface-view": "node instruments/surface-view/run.mjs",
     "probe:quick-settings": "node instruments/surface-view/quickSettings.mjs",
     "probe:surface-occlusion": "node instruments/surface-occlusion/run.mjs",

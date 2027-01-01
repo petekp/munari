@@ -58,6 +58,16 @@ Rules such as `.grid > *` and `:nth-child` count it. Style it with `pageClassNam
 `pageStyle`, for example to place it in a grid. It is hidden while the scene shows the
 content, with any border or background you gave it.
 
+A Surface without `size` follows its container's width, also while the scene shows it.
+On `/gpu`, there are limits from the lift to the landing:
+
+- In a flex row, in a `1fr` grid track or in a box that shrinks to its content, it gets
+  no narrower than it was at the lift. Let it shrink with `min-width: 0` on the
+  Surface's element, or `max-width: 100%` on the box.
+- A box that shrinks to its content gets no wider than it was at the lift.
+- In a row or grid that shares its width out by content, such as `flex: auto` items or
+  `auto` tracks, it can keep its width or stop short of its width on the page.
+
 ## The page slot is a layer
 
 The element that holds the content on the page has `will-change: transform`, so text

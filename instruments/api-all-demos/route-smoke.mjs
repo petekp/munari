@@ -21,7 +21,7 @@ assert.ok(studies.length > 0, 'No Candidate studies were discovered')
 const markers = {
   home: '.home-page[data-page-ready="true"]', workspace: '[data-munari-surface^="workspace-"]', glass: '[data-glass-root]',
   flight: '.l14-board', genie: '.gen-desk', fisheye: '.fisheye-page', slider: '.lslider-page',
-  veil: '.veil-page', knobs: '.knb-page', optics: '.opt-page', logo: '.logo-page .logo-word', selection: '.sel-prose',
+  veil: '.veil-page', 'quick-settings': '.qs-board', knobs: '.knb-page', optics: '.opt-page', logo: '.logo-page .logo-word', selection: '.sel-prose',
   candidates: '.cand-rail', refraction: '.refraction-page', gallery: '.gallery-page', 'marble-hand': '.mh-app', plume: '.plume-page',  rain: '.rain-page', 'distortion-wave': '.wave-page', wordmark: '.wordmark-page', style: '.style-page .m-display', why: '.why-page .m-display', architecture: '.arch-page .arch-layer[aria-pressed="true"]', 'frontier-prototype': '.frontier-page', 'cutaway-prototype': '.cw-page', 'material-finishes': '.mf-cards', 'finish-demo': '.fd-grid .fd-card--settings', materials: '.materials-page .table-item .table-name', 'edge-light': '.edge-light-grid .edge-light-card', effects: '.effects .effects-card',
   light: '.light-page[data-page-ready="true"] .light-masthead-title',
   'tear-planner': '.tp-stage', 'gpu-studio': '.gpu-studio-stage', stress: '.stress-page',
