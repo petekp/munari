@@ -5,7 +5,6 @@ import { MESH_TOLERANCE_PX, largestMeshGap, type MeshPlace } from './meshGap'
 import { evaluatePeelPoint, peelMeshSegments, peelRadiusPx } from '../scenes/frontier-prototype/frontierPeelLaw'
 import { GENIE_DEFAULTS, genieMeshSegments, genieWarp } from '../scenes/genie/genieLaw'
 import { GENIE_KNOB_GROUPS, genieTuning } from '../scenes/genie/genieTuning'
-import { SEAM_CURL, SEAM_MESH_SEGMENTS, curlPlace } from '../scenes/home/homeSeamCurlLaw'
 import { foldPoint, solveFold, tearSheetMeshSegments } from '../scenes/tear-planner/tearPlannerFoldLaw'
 import { COMPACT_SHEET, FULL_SHEET, SHORT_SHEET, wideSheet } from '../scenes/tear-planner/TearPlannerPage'
 import { GENIE_WINDOW_MESH, GENIE_WINDOW_SIZE } from '../scenes/gpu-studio/gpuStudioGenie'
@@ -25,7 +24,6 @@ const MESH_SIZING = {
   'scenes/frontier-prototype/FrontierPeel.tsx': 'peelMeshSegments',
   'scenes/gpu-studio/gpuStudioFisheye.tsx': 'fisheyeMeshSegments',
   'scenes/gpu-studio/gpuStudioGenie.tsx': 'genieMeshSegments',
-  'scenes/home/HomeSeam.tsx': 'SEAM_MESH_SEGMENTS',
   'scenes/slider/Slider.tsx': 'fisheyeMeshSegments',
   'scenes/tear-planner/TearPlanner.tsx': 'tearSheetMeshSegments',
 } satisfies Record<string, string>
@@ -128,16 +126,6 @@ describe('each scene law stays within the mesh tolerance at its mesh', { timeout
       worst = Math.max(worst, worstGap([width, height], peelMeshSegments(width, height), poses))
     }
     expect(worst).toBeLessThanOrEqual(MESH_TOLERANCE_PX)
-  })
-
-  it('home seam, wherever the seam sits', () => {
-    const [w, h] = [440, 140]
-    const poses: MeshPlace[] = []
-    for (let k = 0; k <= 20; k++) {
-      const seam = (w * k) / 20
-      poses.push((x, y) => curlPlace(x, y, seam, SEAM_CURL.radius, SEAM_CURL.maxAngle))
-    }
-    expect(worstGap([w, h], SEAM_MESH_SEGMENTS, poses)).toBeLessThanOrEqual(MESH_TOLERANCE_PX)
   })
 })
 

@@ -6,7 +6,7 @@ import { AgentPromptButton } from '../../components/AgentPromptButton'
 import { MunariLogo } from '../../components/MunariLogo'
 import '../../components/system'
 import { DEMOS, GUIDE_URL, SOURCE_ROOT, BROWSER_GUIDE, INSTALL_SNIPPET, runsHere, type Demo } from '../../components/sceneCatalog'
-import { HomeSeam } from './HomeSeam'
+import { HomeWords } from './HomeWords'
 import { HomeStage } from './HomeStage'
 import { sceneUrl } from '../../captureMode'
 import { PHONE } from '../../lib/phoneWindow'
@@ -60,10 +60,9 @@ export function HomeApp({ onReady }: HomeProps) {
 
       <main>
         <section className="home-intro" aria-labelledby="home-title">
-          <h1 id="home-title">HTML, 3D, and Shaders, Unified.</h1>
+          <HomeWords />
           <div className="home-intro-body">
             <p>Native-grade lighting, optics, and physical motion on real DOM components—without turning your website into a full-canvas app.</p>
-            <HomeSeam />
           </div>
         </section>
 

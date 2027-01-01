@@ -139,7 +139,7 @@
   "instruments/gpu-wave3/wave3e.mjs": 1,
   "instruments/gpuSettle.test.ts": 4,
   "instruments/handoff-fidelity/arcReach.mjs": 1,
-  "instruments/handoff-fidelity/cases.mjs": 5,
+  "instruments/handoff-fidelity/cases.mjs": 4,
   "instruments/handoff-fidelity/fixtureLayouts.mjs": 2,
   "instruments/handoff-fidelity/holdMarker.test.ts": 14,
   "instruments/handoff-fidelity/recorders.mjs": 1,
