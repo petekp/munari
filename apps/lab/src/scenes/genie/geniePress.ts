@@ -68,6 +68,12 @@ export function dropPressed(
   flight.claim()
 }
 
+/** The dock once a window has landed: wall 1 is the dock and wall 0 the desk. */
+export function dockAfterLanding(docked: readonly WinId[], id: WinId, wall: 0 | 1): WinId[] {
+  const others = docked.filter((x) => x !== id)
+  return wall === 1 ? [...others, id] : others
+}
+
 /** The dock once the renderer is lost: a window in flight returns to the desk,
  *  and one whose tile is only pressed stays. */
 export function dockAfterLoss(docked: readonly WinId[], flights: ReadonlyMap<WinId, Airborne>): WinId[] {

@@ -90,7 +90,7 @@ import {
 } from './genieTuning'
 import { type GenieFlight } from './genieFlight'
 import { attachFilm, holdFilm } from './genieFilmHold'
-import { CLAIM_PRESENTER, dockAfterLoss, dropPressed, pressedFlight, takenOff, type Air, type Airborne } from './geniePress'
+import { CLAIM_PRESENTER, dockAfterLanding, dockAfterLoss, dropPressed, pressedFlight, takenOff, type Air, type Airborne } from './geniePress'
 import { useWindowFocus } from './genieFocus'
 import { useDeskCentre, type DeskCentre } from './genieDeskCentre'
 import { flightParams, measureFlightBox, retargetFlights } from './genieFlightBox'
@@ -747,7 +747,7 @@ export function GenieApp() {
   const nextFlightId = useRef(0)
   const rings = useRef(new Map<WinId, Ring>())
   const flying = takenOff(air)
-  const handKeyboardOver = useWindowFocus({ air: flying, docked, winRefs, slotRefs })
+  const { handKeyboardOver, settleKeyboard } = useWindowFocus({ docked, winRefs, slotRefs })
 
   // The marks run on their own rAF clock, which the library cannot pause, so
   // they stop on its freeze signal — the edge its CSS pauses on, before the
@@ -944,11 +944,9 @@ export function GenieApp() {
   // one answer to "is this window put away" and not two that can drift.
   const settleDock = (id: WinId, wall: 0 | 1) => {
     if (wall === 1) setMinimizeFound(true)
-    dockedRef.current =
-      wall === 1
-        ? [...dockedRef.current.filter((x) => x !== id), id]
-        : dockedRef.current.filter((x) => x !== id)
+    dockedRef.current = dockAfterLanding(dockedRef.current, id, wall)
     setDocked(dockedRef.current)
+    settleKeyboard(id)
   }
 
   const finishLand = (
@@ -1105,14 +1103,17 @@ export function GenieApp() {
     // next flight's first frame from a transfer whose renderer is gone.
     landings.current.clear()
     filmShowReceipt.current = null
-    for (const id of ids) surfaces.current.delete(id)
+    for (const id of ids) {
+      surfaces.current.delete(id)
+      settleKeyboard(id)
+    }
     setAir({})
     setFilmShown(false)
     dockedRef.current = nextDocked
     setDocked(nextDocked)
     setRinging((current) => current.filter((id) => !ids.has(id)))
     if (filmController.frozen) filmController.resume()
-  }, [filmController])
+  }, [filmController, settleKeyboard])
 
   const bodyFor = (scheda: Scheda) => (
     <WindowBody

@@ -9,20 +9,37 @@
 // flicked-back restores (M2, 2026-12-20, gate:lab-interactions genie settle
 // focus).
 //
-// Ownership: Genie.tsx calls the returned hand-over at every takeoff and
-// fold; this module owns the focus moves themselves.
+// A window settles once for each takeoff, and only on the commit that ends
+// that takeoff. The settle used to ask whether the window was in the air. An
+// effect left over from an earlier render ran between the hand-over and the
+// takeoff's commit, found nothing in the air, and put focus back on the dock
+// tile (CI, both attempts of one gate:lab-interactions run, 2027-01-01).
+//
+// Ownership: Genie.tsx calls `handKeyboardOver` at every takeoff and fold,
+// and `settleKeyboard` where that flight or fold ends, beside the `docked`
+// it ends with. This module owns the focus moves themselves.
 
-import { useEffect, useRef, type RefObject } from 'react'
+import { useCallback, useEffect, useRef, useState, type RefObject } from 'react'
 import { type Dir, type WinId } from './GenieGestures'
 
 interface WindowFocusInput {
-  readonly air: Partial<Record<WinId, { readonly direction: Dir }>>
   readonly docked: readonly WinId[]
   readonly winRefs: RefObject<Partial<Record<WinId, HTMLDivElement | null>>>
   readonly slotRefs: RefObject<Partial<Record<WinId, HTMLButtonElement | null>>>
 }
 
-export function useWindowFocus({ air, docked, winRefs, slotRefs }: WindowFocusInput): (id: WinId, to: Dir) => void {
+interface WindowFocus {
+  readonly handKeyboardOver: (id: WinId, to: Dir) => void
+  readonly settleKeyboard: (id: WinId) => void
+}
+
+interface HandOver {
+  readonly takeoff: number
+  /** The keyboard asked for this restore, so it gets a control at the end. */
+  readonly claimed: boolean
+}
+
+export function useWindowFocus({ docked, winRefs, slotRefs }: WindowFocusInput): WindowFocus {
   // Windows that owe the keyboard a place to land. `visibility: hidden`
   // blurs whatever it was covering, so a minimize drops focus on <body>
   // and the next Tab restarts at the top of the dock, on somebody else's
@@ -31,10 +48,13 @@ export function useWindowFocus({ air, docked, winRefs, slotRefs }: WindowFocusIn
   // way out, which is only correct when the focus was in there to begin
   // with: otherwise minimizing one window with the mouse would yank the
   // caret out of whatever you were typing in another.
-  const wantsFocus = useRef(new Set<WinId>())
-  // Every window that took off or folded, until the commit that settles
-  // it: the first moment the window's own controls are focusable again.
-  const settling = useRef(new Set<WinId>())
+  const owed = useRef(new Map<WinId, HandOver>())
+  const takeoffs = useRef(0)
+  // The takeoff each window last ended, in state so that it commits with the
+  // `docked` it ended on: the first moment the window's own controls are
+  // focusable again. A window that takes off again owes a newer takeoff, so a
+  // landing whose effect is still waiting no longer settles it.
+  const [ended, setEnded] = useState<Partial<Record<WinId, number>>>({})
   // At the settle, focus on the window or on its tile follows the window:
   // to the tile when it ended docked, to its lamp when it ended on the
   // desk. A flight can end on the side it left. A restore flicked back
@@ -45,10 +65,9 @@ export function useWindowFocus({ air, docked, winRefs, slotRefs }: WindowFocusIn
   // Each was 16 of 16 runs, on both capture engines (M2, 2026-12-20).
   // Focus the user moved to another window during the flight stays there.
   useEffect(() => {
-    for (const id of settling.current) {
-      if (air[id]) continue
-      settling.current.delete(id)
-      const claimed = wantsFocus.current.delete(id)
+    for (const [id, { takeoff, claimed }] of owed.current) {
+      if (ended[id] !== takeoff) continue
+      owed.current.delete(id)
       const active = document.activeElement
       const tile = slotRefs.current[id]
       const win = winRefs.current[id]
@@ -58,7 +77,7 @@ export function useWindowFocus({ air, docked, winRefs, slotRefs }: WindowFocusIn
       else if (claimed || active === tile)
         win?.querySelector<HTMLElement>('.gen-lamp[data-role="minimize"]')?.focus()
     }
-  }, [docked, air, winRefs, slotRefs])
+  }, [docked, ended, winRefs, slotRefs])
 
   // Hand the keyboard over before the page copy hides, not after: once it
   // is hidden the focus is already on <body> and there is nothing left to
@@ -76,7 +95,11 @@ export function useWindowFocus({ air, docked, winRefs, slotRefs }: WindowFocusIn
     const active = document.activeElement
     // Moving focus clears this pseudo-class on the element being left.
     const keyboardFocus = active?.matches(':focus-visible') ?? false
-    settling.current.add(id)
+    // The keyboard hand-back is claimed only when the keyboard asked. A
+    // mouse restore leaves focus on the wrapper, which is where a click on
+    // a window puts it anyway — no ring, nothing to read.
+    const claimed = to === 'restoring' && keyboardFocus && active === slotRefs.current[id]
+    owed.current.set(id, { takeoff: ++takeoffs.current, claimed })
     if (to === 'minimizing') {
       if (keyboardFocus && winRefs.current[id]?.contains(active))
         slotRefs.current[id]?.focus()
@@ -90,10 +113,12 @@ export function useWindowFocus({ air, docked, winRefs, slotRefs }: WindowFocusIn
     // the hidden subtree for the whole flight; the settle moves it onto a
     // real control.
     winRefs.current[id]?.focus({ preventScroll: true })
-    // The keyboard hand-back is claimed only when the keyboard asked. A
-    // mouse restore leaves focus on the wrapper, which is where a click on
-    // a window puts it anyway — no ring, nothing to read.
-    if (keyboardFocus && active === slotRefs.current[id]) wantsFocus.current.add(id)
   }
-  return handKeyboardOver
+
+  const settleKeyboard = useCallback((id: WinId) => {
+    const takeoff = owed.current.get(id)?.takeoff
+    if (takeoff !== undefined) setEnded((all) => ({ ...all, [id]: takeoff }))
+  }, [])
+
+  return { handKeyboardOver, settleKeyboard }
 }

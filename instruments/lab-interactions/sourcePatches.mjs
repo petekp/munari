@@ -206,7 +206,7 @@ export const sourcePatches = [
     probe: 'lab-interactions',
     file: 'apps/lab/src/scenes/genie/genieFocus.ts',
     edits: [
-      { marker: '    settling.current.add(id)\n', replacement: '', when: when('settle-keeps-focus') },
+      { marker: '    owed.current.set(id, { takeoff: ++takeoffs.current, claimed })\n', replacement: '', when: when('settle-keeps-focus') },
     ],
   },
   {
