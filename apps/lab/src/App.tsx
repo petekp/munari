@@ -180,6 +180,7 @@ const ZERO_THREE_PAGE_SCENES = new Set<SceneId>([
   'fisheye',
   'slider',
   'tear-planner',
+  'console',
 ])
 
 function GpuPageReady() {

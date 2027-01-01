@@ -59,4 +59,9 @@ export const DEMO_CONTROLS = {
     { name: 'task field', sel: 'input.tp-task' },
     { name: 'tear off', sel: 'button.tp-tear' },
   ],
+  console: [
+    { name: 'fader', sel: '.console-slider input[type=range]' },
+    { name: 'scene key', sel: 'button.console-key' },
+    { name: 'light color', sel: '.console-lens input[type=radio]:checked' },
+  ],
 }

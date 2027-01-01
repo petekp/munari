@@ -1,4 +1,8 @@
 {
+  "apps/lab/src/scenes/console/console.material.gen.ts": {
+    "count": 2,
+    "reason": "its cards stay upright, so it draws one sample per pixel, where a loop costs what its steps cost"
+  },
   "apps/lab/src/scenes/glass/glassSdfNodes.ts": {
     "count": 4,
     "reason": "it draws into targets with one sample per pixel, where a loop costs what its steps cost"

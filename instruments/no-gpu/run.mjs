@@ -69,7 +69,7 @@ const LAB_CONTROLS = '.trial-notice, .tuning-opener, .tuning-panel'
 // The /gpu demos have no <Loading>; the lab reveals them once fonts load
 // (App.tsx GpuPageReady), so they record no reveal cause. Every other demo
 // must record one.
-const NO_LOADING_BOUNDARY = new Set(['flight', 'selection', 'tear-planner', 'quick-settings'])
+const NO_LOADING_BOUNDARY = new Set(['flight', 'selection', 'tear-planner', 'quick-settings', 'console'])
 // The refusal each notice must carry: a /gpu Surface finds no adapter, and a
 // three.js SurfaceCanvas finds neither WebGPU nor WebGL 2.
 const expectedRefusal = (scene) => (NO_LOADING_BOUNDARY.has(scene) ? 'adapter-unavailable' : 'renderer-unavailable')

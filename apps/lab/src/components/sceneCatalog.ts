@@ -90,6 +90,11 @@ export const DEMOS = [
     phoneInstruction: 'Drag an icon out and back.',
     thumbnailByHand: true,
   },
+  {
+    id: 'console', title: 'Console',
+    headline: 'A panel lit by its own fader',
+    instruction: 'Drag the fader and watch the light cross the keys. Then change its color.',
+  },
 ] as const satisfies readonly Demo[]
 
 export type DemoId = (typeof DEMOS)[number]['id']

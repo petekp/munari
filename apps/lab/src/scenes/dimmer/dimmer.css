@@ -1,0 +1,157 @@
+/* Dimmer — a panel as large as the window, and a stage in design px that scales
+ * to fit it.
+ *
+ * A captured card stands outside .dimmer while the scene draws it, so nothing
+ * here may lean on an ancestor: each card's root sets --u again. */
+
+.dimmer {
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+}
+
+.dimmer-look {
+  position: relative;
+  width: 100vw;
+  height: 100svh;
+}
+
+.dimmer-panel,
+.dimmer-overlay,
+.dimmer-slider-card {
+  --u: min(100vw / 402, 100svh / 627);
+}
+
+@media (min-aspect-ratio: 1 / 1) {
+  .dimmer-panel,
+  .dimmer-overlay,
+  .dimmer-slider-card {
+    --u: min(100vw / 960, 100svh / 600);
+  }
+}
+
+.dimmer-panel {
+  box-sizing: border-box;
+  width: 100vw;
+  height: 100svh;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  font-size: calc(16 * var(--u));
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+.dimmer-overlay {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  pointer-events: none;
+}
+
+.dimmer-stage {
+  position: relative;
+  width: calc(402 * var(--u));
+  height: calc(627 * var(--u));
+}
+
+@media (min-aspect-ratio: 1 / 1) {
+  .dimmer-stage {
+    width: calc(960 * var(--u));
+    height: calc(600 * var(--u));
+  }
+}
+
+:where(.dimmer-stage) h1,
+:where(.dimmer-stage) p,
+:where(.dimmer-stage) ol {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+:where(.dimmer-stage) button {
+  appearance: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  color: inherit;
+  cursor: pointer;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+
+:where(.dimmer-stage) label {
+  cursor: pointer;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* The radio covers its label, so it takes the press and the focus ring reads as the label's. */
+:where(.dimmer-stage) label input {
+  appearance: none;
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  border: 0;
+  outline: 0;
+  background: none;
+  cursor: pointer;
+}
+
+.dimmer-slider-card {
+  position: relative;
+  pointer-events: auto;
+  touch-action: none;
+}
+
+.dimmer-slider {
+  appearance: none;
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  background: none;
+  outline: 0;
+  cursor: grab;
+  touch-action: none;
+  writing-mode: vertical-lr;
+  direction: rtl;
+}
+
+.dimmer-slider:is(:active, [data-active]) {
+  cursor: grabbing;
+}
+
+.dimmer-slider::-webkit-slider-runnable-track {
+  background: none;
+}
+
+.dimmer-slider::-webkit-slider-thumb {
+  appearance: none;
+  width: 16px;
+  height: 16px;
+  border: 0;
+  border-radius: 50%;
+  background: #f1f1f4;
+  box-shadow: 0 0 0 2px #17171a;
+}
+
+.dimmer-slider::-moz-range-track {
+  background: none;
+}
+
+.dimmer-slider::-moz-range-thumb {
+  width: 16px;
+  height: 16px;
+  border: 0;
+  border-radius: 50%;
+  background: #f1f1f4;
+  box-shadow: 0 0 0 2px #17171a;
+}
