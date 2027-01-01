@@ -98,7 +98,7 @@ async function keysOfLift(props: CardProps, content?: ReactElement) {
     for (let frame = 1; frame <= 20; frame++) {
       flushSync(() => root.render(card(host.id, { ...props, inScene: true }, content)))
       submit(host, [...internal.surfaces.values()].map((surface) => [surface, CARD_RECT]), frame * 16)
-      await new Promise((resolve) => setTimeout(resolve, 5))
+      await vi.dynamicImportSettled()
     }
     return new Set(pipelineCacheKeys)
   } finally {
