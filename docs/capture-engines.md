@@ -43,6 +43,11 @@ capture engine `main` leaves it on the page where it keeps playing).
 
 An `ElementSurface` or `useElementCapture` copy shows no caret or selection on snapDOM.
 
+While a Surface is mounted, Munari loads snapDOM's captures in one empty, hidden `<iframe>`
+beside `<body>`, which it replaces from time to time. Without it, Safari's memory would grow
+with every capture ([decision #157](decisions/capture-pacing.md#157)). Content with a
+`<canvas>` that keeps changing still adds to Safari's memory with each changed picture.
+
 ## When a capture updates
 
 Without `live`, both engines follow the same things: the user's input on the content and

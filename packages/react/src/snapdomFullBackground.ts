@@ -6,6 +6,7 @@
 import { captureContext, captureMemoryChosen } from '@munari/core'
 import { parseSvgRoot } from './snapdomInputSvg'
 import { selectorParts } from './snapdomPageRules'
+import { loadSvgPicture } from './snapdomPictureFrame'
 import { needsBitmap } from './snapdomSvgShadows'
 
 const HTML_NAMESPACE = 'http://www.w3.org/1999/xhtml'
@@ -311,9 +312,7 @@ function splitCapture(url: string, root: HTMLElement): { background: string; for
 }
 
 async function decodeImage(url: string, width: number, height: number): Promise<HTMLImageElement> {
-  const image = new Image()
-  image.src = url
-  await image.decode()
+  const image = await loadSvgPicture(url)
   image.width = width
   image.height = height
   return image

@@ -1,6 +1,6 @@
 # munari decisions
 
-Code cites `decisions.md #N`. Each decision takes the next free number, #157, and a row below.
+Code cites `decisions.md #N`. Each decision takes the next free number, #158, and a row below.
 Never reuse a number. Keep measured limits with their evidence.
 
 | Area | File |
@@ -11,7 +11,7 @@ Never reuse a number. Keep measured limits with their evidence.
 | Element copy | [decisions/element-copy.md](decisions/element-copy.md) |
 | Hiding an element behind its copy | [decisions/element-hold.md](decisions/element-hold.md) |
 | Density and the pixel grid | [decisions/density.md](decisions/density.md) |
-| Surface API and presentation evidence | [decisions/surface.md](decisions/surface.md) |
+| Surface API and evidence | [decisions/surface.md](decisions/surface.md) |
 | Surface status | [decisions/status.md](decisions/status.md) |
 | Surface anchors | [decisions/anchors.md](decisions/anchors.md) |
 | When a SurfaceCanvas draws | [decisions/canvas-frames.md](decisions/canvas-frames.md) |
@@ -21,24 +21,24 @@ Never reuse a number. Keep measured limits with their evidence.
 | Effects | [decisions/effects.md](decisions/effects.md) |
 | Edge light | [decisions/edge-light.md](decisions/edge-light.md) |
 | Surface shadows on `/gpu` | [decisions/shadows.md](decisions/shadows.md) |
-| A Surface's capture in other draws | [decisions/sampled-surfaces.md](decisions/sampled-surfaces.md) |
-| Handoffs between page and canvas | [decisions/handoff.md](decisions/handoff.md) |
+| Sampled Surfaces | [decisions/sampled-surfaces.md](decisions/sampled-surfaces.md) |
+| Handoffs | [decisions/handoff.md](decisions/handoff.md) |
 | Motion in the canvas | [decisions/motion.md](decisions/motion.md) |
 | Handoff fidelity | [decisions/fidelity.md](decisions/fidelity.md) |
 | Caret and selection | [decisions/caret.md](decisions/caret.md) |
-| Differences gate:handoff-fidelity accepts | [decisions/fidelity-tolerances.md](decisions/fidelity-tolerances.md) |
+| Accepted handoff differences | [decisions/fidelity-tolerances.md](decisions/fidelity-tolerances.md) |
 | Pointer input | [decisions/input.md](decisions/input.md) |
 | Overlapping Surfaces | [decisions/overlap.md](decisions/overlap.md) |
 | Lost releases | [decisions/lost-release.md](decisions/lost-release.md) |
 | Presses and touches | [decisions/press.md](decisions/press.md) |
-| Presses on a select | [decisions/select.md](decisions/select.md) |
-| Presses on a slider | [decisions/slider.md](decisions/slider.md) |
+| Selects | [decisions/select.md](decisions/select.md) |
+| Sliders | [decisions/slider.md](decisions/slider.md) |
 | Renderer and materials | [decisions/renderer.md](decisions/renderer.md) |
 | The `/gpu` runtime | [decisions/gpu.md](decisions/gpu.md) |
 | Queued GPU work | [decisions/gpu-pacing.md](decisions/gpu-pacing.md) |
 | Surface meshes on `/gpu` | [decisions/surface-mesh.md](decisions/surface-mesh.md) |
 | Section reveals on `/gpu` | [decisions/reveal.md](decisions/reveal.md) |
-| Landing order of overlapping Surfaces | [decisions/landing.md](decisions/landing.md) |
+| Landing order | [decisions/landing.md](decisions/landing.md) |
 | Pipeline builds | [decisions/pipelines.md](decisions/pipelines.md) |
 | Edges of turned cards on `/gpu` | [decisions/turned-cards.md](decisions/turned-cards.md) |
 | Baked environments | [decisions/environment.md](decisions/environment.md) |
@@ -202,3 +202,4 @@ Never reuse a number. Keep measured limits with their evidence.
 | <a id="154"></a>[#154](decisions/gpu.md#154) | Direct media capture on `/gpu`
 | <a id="155"></a>[#155](decisions/pipelines.md#155) | On `/gpu`, a card at rest builds its pipelines before its first lift
 | <a id="156"></a>[#156](decisions/effects.md#156) | A Surface draws its effects from one list
+| <a id="157"></a>[#157](decisions/capture-pacing.md#157) | snapDOM's pictures load in a replaceable hidden frame

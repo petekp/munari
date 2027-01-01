@@ -319,10 +319,10 @@ export const sourcePatches = [
   if (decodeFull) {`,
       },
       {
-        marker: '  await image.decode()',
+        marker: '    image = await loadSvgPicture(',
         replacement: `  if(window.regionProofFail && options.clip){window.regionProofFail=false;throw new Error('deliberate region decode failure')}
   if(window.regionProofHold && options.clip){window.regionProofHold=false;await new Promise(resolve=>{window.regionProofRelease=resolve})}
-  await image.decode()`,
+    image = await loadSvgPicture(`,
       },
     ],
   },

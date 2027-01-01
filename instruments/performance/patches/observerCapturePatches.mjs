@@ -75,21 +75,17 @@ const capturePlugins=[perfFirstPlugin,rangeInputsPlugin,refusedContentPlugin,inl
   image.width = width`,
         },
         {
-          marker: `    image.src = normalized
+          marker: `    image = await loadSvgPicture(normalized
       ? \`data:image/svg+xml;charset=utf-8,\${encodeURIComponent(new XMLSerializer().serializeToString(normalized))}\`
-      : sized
-    await image.decode()`,
+      : sized)`,
           replacement: `    const perfFreshSerializeStarted=performance.now()
     const perfFreshSvg=normalized?new XMLSerializer().serializeToString(normalized):null
     if(normalized)window.__munariPerf.stage(perfCapture,'freshSvgSerializeSync',performance.now()-perfFreshSerializeStarted)
-    const perfFreshSourceStarted=performance.now()
-    image.src=perfFreshSvg===null?sized:\`data:image/svg+xml;charset=utf-8,\${encodeURIComponent(perfFreshSvg)}\`
-    window.__munariPerf.stage(perfCapture,'freshSvgSourceAssignSync',performance.now()-perfFreshSourceStarted)
-    const perfFreshDecodeStarted=performance.now()
-    const perfFreshDecoding=image.decode()
-    window.__munariPerf.stage(perfCapture,'freshImageDecodeCallSync',performance.now()-perfFreshDecodeStarted)
-    await perfFreshDecoding
-    window.__munariPerf.stage(perfCapture,'freshImageDecodeWall',performance.now()-perfFreshDecodeStarted)`,
+    const perfFreshLoadStarted=performance.now()
+    const perfFreshLoading=loadSvgPicture(perfFreshSvg===null?sized:\`data:image/svg+xml;charset=utf-8,\${encodeURIComponent(perfFreshSvg)}\`)
+    window.__munariPerf.stage(perfCapture,'freshPictureLoadCallSync',performance.now()-perfFreshLoadStarted)
+    image=await perfFreshLoading
+    window.__munariPerf.stage(perfCapture,'freshPictureLoadWall',performance.now()-perfFreshLoadStarted)`,
         },
         {
           marker: '  return image\n}',
@@ -148,15 +144,12 @@ const capturePlugins=[perfFirstPlugin,rangeInputsPlugin,refusedContentPlugin,inl
   return decodeInputSvg(blank, width, height)`,
         },
         {
-          marker: '  image.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(new XMLSerializer().serializeToString(document))}`',
+          marker: '  const image = await loadSvgPicture(`data:image/svg+xml;charset=utf-8,${encodeURIComponent(new XMLSerializer().serializeToString(document))}`)',
           replacement: `  const perfSerializeStarted=performance.now();
-  image.src = \`data:image/svg+xml;charset=utf-8,\${encodeURIComponent(new XMLSerializer().serializeToString(document))}\`;
-  window.__munariPerf.record('captureStage',{...perfSvgIdentity,stage:'reusedSvgSerializeSync',ms:performance.now()-perfSerializeStarted})`,
-        },
-        {
-          marker: '  await image.decode()',
-          replacement: `  const started=performance.now();
-  await image.decode()
+  const perfSvg = \`data:image/svg+xml;charset=utf-8,\${encodeURIComponent(new XMLSerializer().serializeToString(document))}\`;
+  window.__munariPerf.record('captureStage',{...perfSvgIdentity,stage:'reusedSvgSerializeSync',ms:performance.now()-perfSerializeStarted})
+  const started=performance.now();
+  const image = await loadSvgPicture(perfSvg)
   window.__munariPerf.record('captureStage',{...perfSvgIdentity,stage:'inputSvgDecodeWall',ms:performance.now()-started})`,
         },
       ]),

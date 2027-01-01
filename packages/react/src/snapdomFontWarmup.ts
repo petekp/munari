@@ -1,8 +1,8 @@
 // Font decode warm-up — each face a snapDOM capture embeds is painted in an
 // image before the capture's own image decodes.
 //
-// The law: a capture image never decodes before the faces it carries can
-// paint text in an image of this document.
+// The law: a capture image never decodes before the faces it carries have
+// painted text in an image the page loaded.
 //
 // Embedding is not enough the first time a capture uses a face. Measured
 // 2026-11-23 in headless Chrome 156 and 158, Controls with snapDOM: a region
@@ -20,6 +20,7 @@
 // and the record of which faces it has painted.
 
 import type { DeclaredFace, Ranges } from './snapdomDeclaredFaces'
+import { loadSvgPicture } from './snapdomPictureFrame'
 
 /** One face a capture embeds, with the `@font-face` rule that carries it. */
 export interface EmbeddedFace {
@@ -72,14 +73,12 @@ async function decodeFaces(faces: readonly EmbeddedFace[]): Promise<void> {
   const css = escapeXml(faces.map(({ css }) => css).join(''))
   const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="64" height="16"><foreignObject width="64" height="16">' +
     `<div xmlns="http://www.w3.org/1999/xhtml"><style>${css}</style>${spans}</div></foreignObject></svg>`
-  const image = new Image()
-  image.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`
-  await image.decode()
+  await loadSvgPicture(`data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`)
 }
 
 /**
- * Resolves once every face in this capture has been painted in an image in
- * this document. A capture with a face not yet painted decodes one SVG holding
+ * Resolves once every face in this capture has been painted in an image loaded
+ * for `doc`. A capture with a face not yet painted decodes one SVG holding
  * all of its faces, as the 2026-11-23 runs did. A failed decode is ignored,
  * which leaves the capture as it was without the warm-up.
  */

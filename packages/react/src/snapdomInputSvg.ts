@@ -7,6 +7,7 @@
 import { SURFACE_ANCHOR_ATTRIBUTE } from '@munari/core'
 import { declaredFontRanges, type Ranges } from './snapdomDeclaredFaces'
 import { inputFontsEmbedded } from './snapdomFonts'
+import { loadSvgPicture } from './snapdomPictureFrame'
 
 const normalizedImages = new WeakMap<HTMLImageElement, XMLDocument>()
 
@@ -15,9 +16,7 @@ export function retainNormalizedSvg(image: HTMLImageElement, document: XMLDocume
 }
 
 export async function decodeInputSvg(document: XMLDocument, width: number, height: number): Promise<HTMLImageElement> {
-  const image = new Image()
-  image.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(new XMLSerializer().serializeToString(document))}`
-  await image.decode()
+  const image = await loadSvgPicture(`data:image/svg+xml;charset=utf-8,${encodeURIComponent(new XMLSerializer().serializeToString(document))}`)
   image.width = width
   image.height = height
   return image

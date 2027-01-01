@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+
+- With snapDOM in Safari, a page used more memory with every capture and never
+  gave it back. Munari now loads its captures in an empty, hidden `<iframe>`
+  that it replaces from time to time. You will see it in DevTools beside
+  `<body>` while a Surface is mounted. It takes no space or focus. Content with
+  a `<canvas>` that keeps changing still adds to Safari's memory.
+
 ## 0.10.0 — 2026-12-25
 
 **A press on a `<select>` in the scene opens the browser's own picker, and a press

@@ -36,6 +36,7 @@ import type { createInputRegionRasterizer } from './snapdomInputRegions'
 import { UnsupportedRegionCaptureError, type CaptureRegionOptions } from './snapdomRegionContract'
 import { snapdom, type CaptureMeta } from '@zumer/snapdom'
 import { parseSvgRoot, retainNormalizedSvg } from './snapdomInputSvg'
+import { loadSvgPicture, withPictureFrame } from './snapdomPictureFrame'
 import { svgAtTexels } from './snapdomSvgSize'
 import { closeBitmap, drawableSvg, pendingShadowTest, separateShadowsPlugin, shadowsNeedBitmap } from './snapdomSvgShadows'
 import { inlineHandlersPlugin } from './snapdomInlineHandlers'
@@ -275,22 +276,21 @@ const rasterize = async (
   // experimental html-in-canvas engine, which this module never selects.
   const width = Math.max(1, roundDevicePx(box.width * scaleX))
   const height = Math.max(1, roundDevicePx(box.height * scaleY))
-  let image = new Image()
   const url = capture.toRaw()
   const sized = options.clip ? url : svgAtTexels(url, [width, height], [scaleX, scaleY])
   const normalized = layout ? normalizeRegionLayout(url, layout, capture.meta) : null
-  if (normalized) retainNormalizedSvg(image, normalized.ownerDocument)
   const decodeFull = sized === url && !options.clip && hasUniformCaptureScale(capture.meta, width, height)
     ? options.decodeFull
     : undefined
+  let image: HTMLImageElement
   if (decodeFull) {
     image = await decodeFull(url, width, height)
   } else {
-    image.src = normalized
+    image = await loadSvgPicture(normalized
       ? `data:image/svg+xml;charset=utf-8,${encodeURIComponent(new XMLSerializer().serializeToString(normalized))}`
-      : sized
-    await image.decode()
+      : sized)
   }
+  if (normalized) retainNormalizedSvg(image, normalized.ownerDocument)
   // Callers use these dimensions when drawing, including a store resize
   // that happened while the SVG was being captured.
   image.width = width
@@ -318,7 +318,7 @@ export const snapdomCaptureEngine: CaptureEngine = {
   // globals declared at all, and reading the name would be a ReferenceError.
   available: () => 'document' in globalThis,
   createSource: (content, width, height, options) =>
-    createRasterizedSource(sourceRasterizer(rasterize), 'snapdom', content, width, height, options),
+    withPictureFrame(createRasterizedSource(sourceRasterizer(rasterize), 'snapdom', content, width, height, options)),
   refusal:
     'munari: snapDOM capture needs a browser document. Server-render the page ' +
     'presentation and let useCaptureSupport() report capability after hydration.',
@@ -339,7 +339,7 @@ export function enableSnapdomCapture(options: SnapdomCaptureOptions = {}): void 
           let live = sourceOptions?.live === true
           let refreshPending = false
           let disposed = false
-          const source = createRasterizedSource(sourceRasterizer(async (element, scaleX, scaleY, { selection } = {}) => {
+          const source = withPictureFrame(createRasterizedSource(sourceRasterizer(async (element, scaleX, scaleY, { selection } = {}) => {
             const invalidate = refreshPending
             refreshPending = false
             if (!regions && !disposed && element.querySelector(selector)) {
@@ -357,7 +357,7 @@ export function enableSnapdomCapture(options: SnapdomCaptureOptions = {}): void 
               return rasterize(element, scaleX, scaleY, { invalidate, selection })
             }
             return regions ? regions.rasterize(scaleX, scaleY) : rasterize(element, scaleX, scaleY, { invalidate })
-          }), 'snapdom', content, width, height, sourceOptions)
+          }), 'snapdom', content, width, height, sourceOptions))
           return {
             ...source,
             repaint(next) { refreshPending = true; regions?.invalidate(); source.repaint(next) },

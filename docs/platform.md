@@ -71,6 +71,7 @@ Code and docs cite items as `platform.md #N`. Numbers never change. A new item t
 - [61](platform/webkit.md#item-61). WebKit misplaces the shadows inside an SVG image that it draws into a 2D canvas
 - [62](platform/webkit.md#item-62). WebKit shows a see-through box's shadow through the box in a 2D canvas
 - [66](platform/webkit.md#item-66). In Safari, a fragment shader with a loop costs about four times as much with four samples per pixel
+- [67](platform/webkit.md#item-67). Safari keeps the whole address of everything a document loaded, `data:` addresses too, until that document goes
 
 ## [Chrome faults](platform/chrome-faults.md)
 

@@ -65,3 +65,27 @@ A Surface part's `live` takes effect only on an engine whose `honorsSurfaceLive`
 `<Surface liveFallback>` chooses what a live part does where `honorsSurfaceLive` is false: `'freeze'`, the default, or `'page'`, which keeps it on the page. The root entry keeps `<video>` on the page.
 
 The source host reads the field from the engine that built the part's source, so a later `setCaptureEngine` leaves existing parts as they are. `captureEngines.test.ts` and `SurfaceRoot.test.tsx` check this.
+
+<a id="157"></a>
+
+## #157 — snapDOM's pictures load in a hidden frame that is replaced
+
+Each capture becomes an SVG picture whose address is the whole copy, 322,642 characters for one Genie window. Safari keeps every address a document loaded until that document goes ([platform #67](../platform/webkit.md#item-67)), so a page's memory grew with each capture. `snapdomPictureFrame.ts` loads these pictures in an empty `<iframe>` instead, and replaces it after 16 million characters. Safari then lets go of the addresses with the frame's document.
+
+Two demos were dragged 200 times each in the iOS 27.2 Simulator, two loads with the frame and two without (2027-01-01). Given here is the rise of the page process, footprint plus reclaimable pages, from drags 20–70 to drags 150–200. Gallery rose by 516 and 535 MB without the frame, and by 45 and 54 MB with it. Genie rose by 491 and 448 MB without it, and by 117 and 110 MB with it. What still grows in Genie is not found. It rose by 69 and 77 MB when every capture reused one address per window size, in twice as many captures.
+
+Every browser does the same. The pictures were equal to the pixel in Chrome, WebKit and Firefox. The median capture took under 0.5 ms longer, on captures of 3 to 5 ms.
+
+The picture is the page's own `new Image()`, adopted into the frame's document before it gets its address. An image the frame made would fail `instanceof HTMLImageElement`. A decoded picture still draws after its frame is gone, so a full frame goes once nothing loads in it, and nobody reports that a picture was drawn.
+
+The frame stands beside `<body>`, in the closed shadow root of one element with `display: none`. It takes no space and no focus, and it is not in the accessibility tree. A replacement inside that root wakes no observer of the page. Each snapDOM source holds the frame until it is disposed. The element goes with the last one.
+
+Making a frame takes 2 to 4 ms, so a full one serves on until the browser is idle, for at most a second. Safari has no idle callback, so there the replacement runs right after a frame is drawn. Made at the moment a picture needed it, the new frame delayed that picture by about 4 ms. The first picture after a page mounts its first snapDOM source does wait for its frame.
+
+Where script may not read the frame, as in a sandboxed page without `allow-same-origin`, the page loads the pictures itself. So it does when a load in the frame fails. A policy of `frame-src 'none'` does not stop the frame.
+
+One growth stays. To copy a `<canvas>`, or a `<video>` that has not played, snapDOM itself loads a PNG of it in the page. Each changed picture then adds its address to Safari's list.
+
+Rejected: a `blob:` address is short, but Chrome refuses to read a canvas that drew an SVG with HTML from one. snapDOM has such a frame for its own pictures, but it does not export it, and it uses it only after the step where Munari takes the SVG.
+
+The shadow test in `snapdomSvgShadows.ts` stays in the page. It loads one short address, always the same. `snapdomPictureFrame.test.ts` checks the frame's life and both ways back to the page.
