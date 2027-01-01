@@ -40,7 +40,10 @@ export function HomeStage({ demo, ref }: { demo: Demo; ref?: Ref<HTMLElement> })
         )}
       </div>
       <figcaption className="home-stage-caption">
-        <p><b>{demo.title}.</b> {(captionForPhone && demo.phoneInstruction) || demo.instruction}</p>
+        <div className="home-stage-words">
+          <p><b>{demo.title}.</b> {(captionForPhone && demo.phoneInstruction) || demo.instruction}</p>
+          {demo.use && <p className="home-stage-use">{demo.use}</p>}
+        </div>
         <span className="home-stage-meta">
           <CaptureEngineStatus />
           <a className="m-touch-target" href={sceneUrl(demo.id)}>Open full page</a>
