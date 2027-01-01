@@ -34,6 +34,8 @@ const LOOK = {
   sheen: 0.95,
   caustic: 0.32,
   shadow: 0.7,
+  /** A drop is a clear ball. It shows its surroundings turned over: how far it sees at its middle and how much farther at its edge, in radii, and its veil and spread of colors. */
+  drop: [0.95, 2.1, 0.03, 0.05],
   /** A color laid into the glass, [red, green, blue, amount]. White names need 4.5:1 on it while a finger clears and lights the glass. */
   veil: [0.17, 0.38, 0.395, 0.56],
 }
@@ -45,11 +47,13 @@ const MOST_CELLS = 4096
 // Half-hour meetings lie close together in both directions. In a cell much larger than this, a fifth one could show,
 // and the glass would break off at the cell's side.
 const SMALLEST_CELL = 13
+/** Half the longer side, in px, of a piece that is all drop, and of one that is none. The narrowest meeting is wider. */
+const DROP = { all: 20, none: 36 }
 /** The radius of the round piece whose depth and shadow a large piece takes. */
 const LARGEST_RADIUS = 40
 
 const PIECE = 20
-const HEAD = 20
+const HEAD = 24
 const REACHES_AT = HEAD + PIECE * (MOST_PIECES + 1)
 const SIDE = MOST_PIECES + 1
 const CELLS_AT = REACHES_AT + Math.ceil((SIDE * SIDE) / 4) * 4
@@ -65,7 +69,7 @@ struct Piece {
   stretch:vec4f,
   // Where it is heading, the finger's light and how far that has spread.
   flow:vec4f,
-  // The finger.
+  // The finger, and how much of a drop the piece is.
   touch:vec4f,
 }
 struct Field {
@@ -75,6 +79,8 @@ struct Field {
   finish:vec4f,
   light:vec4f,
   veil:vec4f,
+  // How far a drop sees, its veil and its spread of colors.
+  drop:vec4f,
   pieces:array<Piece,${MOST_PIECES + 1}>,
   reaches:array<vec4f,${Math.ceil((SIDE * SIDE) / 4)}>,
   cells:array<vec4u,${MOST_CELLS / 4}>,
@@ -169,6 +175,7 @@ fn outline(q:vec2f,who:vec4u)->Outline {
   let contact=exp(-dot(spot,spot)/(spotTo*spotTo*1.28));
   let shineTo=radius*(.55+1.14*flow.w);
   let shine=exp(-dot(spot,spot)/(2.*shineTo*shineTo));
+  let drop=dot(share,vec4f(a.touch.z,b.touch.z,c.touch.z,e.touch.z));
   let d=shape.d-radius*contact*glow*.037;
   let inset=max(-d,0.);
   let cov=1.-smoothstep(-.56*aa,.56*aa,d);
@@ -189,36 +196,46 @@ fn outline(q:vec2f,who:vec4u)->Outline {
     let outlineShade=(1.-smoothstep(.17,.8,d))*side*shape.firm;
     let brightness=dot(encode(sampleLight(screenUv,0.)),vec3f(.2126,.7152,.0722));
     outside=vec4f(vec3f(0.),clamp(field.finish.w*(shadow+ring)*fade+sheen*(.94-.67*brightness)*outlineShade,0.,1.));
+    // A drop gathers the light that falls through it into a spot on its far side.
+    let gathered=(q-place.xy+light*radius*1.02)/(radius*vec2f(.62,.34));
+    if(drop>0.){outside+=vec4f(encode(sampleLight(screenUv,2.))*.9*drop*exp(-dot(gathered,gathered)),0.);}
     if(cov<=0.){return outside;}
   }
 
-  let shoulder=max(1.,min(radius*field.optics.x,field.optics.y)*(1.+.10*lift));
+  let shoulder=max(1.,mix(min(radius*field.optics.x,field.optics.y)*(1.+.10*lift),radius,drop));
   let thickness=min(radius*field.optics.z,field.optics.w)*(1.+.11*lift-.07*press);
   let lean=clamp((finger-place.xy)/(2.*radius),vec2f(-1.),vec2f(1.))*max(over,min(1.,glow));
   let tilt=flow.xy*vec2f(.029,.035)-lean*.005+spot*contact*glow*.036/radius;
   let t=clamp(1.-inset/shoulder,0.,1.);
-  let refracted=thickness*(tilt-boundary*sagAt(t));
+  let slope=boundary*t;
+  let steep=min(1.,dot(slope,slope));
+  let turned=-slope*radius*(1.+field.drop.x+field.drop.y*steep*steep);
+  let refracted=mix(thickness*(tilt-boundary*sagAt(t)),turned,drop);
   let sampleAt=screenUv+refracted/frame.viewport;
   // How many pixels of the page one pixel of the glass spans, across the rim and along a corner. It follows from
   // the shape, because a derivative would rule out the returns above.
   let across=1.+thickness*t/(shoulder*sqrt(max(.0025,1.-t*t)));
   let along=1.+thickness*sagAt(t)/max(4.,radius-inset);
-  let width=max(across,along);
+  let width=mix(max(across,along),field.drop.x+5.*field.drop.y*steep*steep,drop);
 
   let pixel=1./dims;
   let frost=field.finish.x/aa;
   var source=scatter(sampleAt,frost,pixel,width);
-  let shift=refracted*field.light.w/frame.viewport;
+  let shift=refracted*mix(field.light.w,field.drop.w,drop)/frame.viewport;
   let level=clamp(log2(max(1.,max(frost,width*.48))),0.,5.);
   let plus=sampleLight(sampleAt+shift,level);
   let minus=sampleLight(sampleAt-shift,level);
   let middle=sampleLight(sampleAt,level);
   source+=encode(vec3f(plus.r,middle.g,minus.b))-encode(middle);
   let luma=dot(source,vec3f(.2126,.7152,.0722));
-  let plain=.125+.955*luma+(source-luma)*1.06;
+  let plain=mix(.125,.015,drop)+.955*luma+(source-luma)*1.06;
   // A press clears the veil, and less so where the ground needs more of it to keep a name readable.
-  let veil=field.veil.a*(1.-.25*(1.-field.veil.a)*press);
-  let transmitted=mix(plain,field.veil.rgb,veil);
+  let veil=mix(field.veil.a,field.drop.z,drop)*(1.-.25*(1.-field.veil.a)*press);
+  // A ball is dark toward the light and passes it on through the far side.
+  let toward=dot(slope,light);
+  let up=sqrt(1.-steep);
+  let passed=mix(1.,.7+.35*up-.3*toward+1.1*pow(max(0.,-toward),2.),drop);
+  let transmitted=mix(plain,field.veil.rgb,veil)*passed;
   let facingLight=dot(boundary,normalize(light+tilt));
   let angle=field.light.z;
   let base=clamp(dot(transmitted,vec3f(.2126,.7152,.0722)),0.,1.);
@@ -227,8 +244,11 @@ fn outline(q:vec2f,who:vec4u)->Outline {
   let caustic=field.finish.z*pow(max(0.,-facing),4.)*bell((inset-1.4)/1.8)*(.04+.24*lift);
   // The finger's light fills the glass from the touch and gathers where the rim catches it.
   let contactLight=contact*.026*max(over,min(1.,glow))+shine*glow*(.1+.42*exp(-inset*.32));
+  // The sky in a ball: one small clear glint, its soft edge, and the thin bright line of a steep side.
+  let sky=dot(vec3f(slope,up),normalize(vec3f(light*.72+vec2f(-.34,0.),1.)));
+  let ball=drop*(.85*smoothstep(.978,.994,sky)+.16*smoothstep(.86,1.,sky)+.34*pow(1.-up,3.)*(.3+.7*max(0.,toward)));
   let rim=1.+.13*smoothstep(.30,.62,base)-.49*smoothstep(.63,.93,base);
-  return mix(outside,vec4f(transmitted+sheen*(rim*(key+fill)+contactLight)+caustic,1.),cov);
+  return mix(outside,vec4f(transmitted+sheen*(rim*(key+fill)+contactLight)+caustic+ball,1.),cov);
 }
 `
 
@@ -275,6 +295,7 @@ export class GlassField {
       LOOK.frost, LOOK.sheen, LOOK.caustic, LOOK.shadow,
       Math.cos(LIGHT.angle), Math.sin(LIGHT.angle), LIGHT.spread, LOOK.dispersion,
       ...LOOK.veil,
+      ...LOOK.drop,
     ])
     this.write(NONE, { half: { x: 1, y: 1 }, corner: 1, pose: away, over: 0 })
   }
@@ -297,12 +318,14 @@ export class GlassField {
   private write(index: number, { half, corner, pose, over }: FieldPiece) {
     const { size, stretch, flow, glow } = pose
     const radius = Math.min(LARGEST_RADIUS, half.x * size, half.y * size)
+    const part = Math.min(1, Math.max(0, (DROP.none - Math.max(half.x, half.y) * size) / (DROP.none - DROP.all)))
+    const drop = part * part * (3 - 2 * part)
     this.floats.set([
       half.x * size, half.y * size, Math.min(corner * size, half.x * size, half.y * size), radius,
       pose.x, pose.y, pose.lift, pose.clear,
       ...stretch, over,
       flow.x, flow.y, glow.level, glow.reach,
-      pose.x + glow.x, pose.y + glow.y, 0, 0,
+      pose.x + glow.x, pose.y + glow.y, drop, 0,
     ], HEAD + index * PIECE)
   }
 

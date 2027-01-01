@@ -43,7 +43,7 @@ const LONGEST_STEP = 1 / 240
 // A finger that stops at the shortest length is a whole fingertip away from the pop.
 const POPS = { at: 44, back: 24 }
 /** Half a bead, in px. */
-const BEAD = 13
+const BEAD = 18
 /** How fast two halves part and a meeting too short to cut shakes, in px a second. */
 const RECOIL = 420
 

@@ -133,21 +133,8 @@
 .lc-meeting[data-state='bead']::after {
   content: '';
   position: absolute;
-  inset: -11px;
+  inset: -6px;
   border-radius: 50%;
-}
-/* The light in a drop: a bright rim, and the sky at its top left. */
-.lc-meeting[data-state='bead']::before {
-  content: '';
-  position: absolute;
-  inset: 0;
-  border-radius: 50%;
-  background: radial-gradient(circle at 34% 28%, #fff 0 9%, rgb(255 255 255 / 30%) 22%, transparent 52%);
-  box-shadow: inset 0 0 0 1.5px rgb(255 255 255 / 80%), inset 0 -3px 6px rgb(255 255 255 / 35%);
-  animation: lc-light 260ms 160ms both;
-}
-@keyframes lc-light {
-  from { opacity: 0; }
 }
 .lc-meeting[data-state='hidden'] {
   visibility: hidden;
