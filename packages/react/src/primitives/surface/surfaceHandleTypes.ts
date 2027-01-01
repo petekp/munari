@@ -65,7 +65,7 @@ export interface SurfaceControls extends SurfaceCallbacks {
 
 /** What a driver is told about the frame it is answering for. */
 export interface SurfaceDriverFrame {
-  /** Ms this frame advances the canvas clock: the time since the previous frame, up to 100 ms, and at most 33.3 ms on the first frame after the canvas was idle (decisions.md #114). */
+  /** Canvas step in ms, capped at 100 ms. After idle the cap follows the observed frame interval (decisions.md #114). */
   readonly dtMs: number
   /** The ramp as the protocol currently holds it, 0 at the page, 1 airborne. */
   readonly progress: number

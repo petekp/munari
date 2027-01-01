@@ -13,7 +13,7 @@
 | `isTransitioning` | A handoff is running or preparing |
 | `supported`, `reason` | `reason` is the [code](native-fallback.md#status-codes) for why the Surface cannot reach the scene, or `null` when it can |
 | `waitingFor` | What a Surface asked into the scene is still waiting for, or `null` |
-| `engine` | `'html-in-canvas'`, `'snapdom'`, or `null` when no engine can run |
+| `engine` | `'html-in-canvas'`, `'snapdom'`, [`'direct-media'`](capture-engines.md#turn-on-snapdom) on `/gpu` for eligible images or video, or `null` when there is no engine |
 | `copyBehind` | The scene shows an older copy of the element. Only an `ElementSurface` reports it |
 
 Without a handle, the hook reads the Surface around it, so it throws in the component
@@ -22,13 +22,13 @@ that renders the `Surface`. That component creates a handle and passes it down:
 ```tsx
 import { Surface, formatSurfaceStatusReason, useSurfaceHandle, useSurfaceStatus, useSurfaceTextureOf } from '@petepetrash/munari'
 
-function Card({ inScene }: { inScene: boolean }) {
+function Card({ inScene, children }: { inScene: boolean, children: React.ReactNode }) {
   const surface = useSurfaceHandle('card')
   const status = useSurfaceStatus(surface)
   const texture = useSurfaceTextureOf(surface)
   return (
     <>
-      <Surface surface={surface} inScene={inScene}><CardContent /></Surface>
+      <Surface surface={surface} inScene={inScene}>{children}</Surface>
       <p>{status.supported ? `${status.presentation}, texture ${texture ? 'ready' : 'pending'}` : formatSurfaceStatusReason(status.reason)}</p>
     </>
   )
@@ -47,6 +47,64 @@ These root-entry hooks take the same optional handle:
   [capture's scale](sharpness.md#finding-why-a-surface-looks-soft).
 
 ## Drive the motion yourself
+
+The app decides how values change. Munari applies the resulting geometry and
+coordinates presentation. A fixed value or a direct drag works without an
+animation library.
+
+### External values on WebGPU
+
+This example takes a value in CSS pixels from the app. A changing value wakes
+the canvas. `onFrame` reads it when drawing, so an animation does not need a
+React render at every step.
+
+```tsx
+import { useEffect, useId } from 'react'
+import { Surface, SurfaceCanvas, pageShadow, requestGpuFrame } from '@petepetrash/munari/gpu'
+import '@petepetrash/munari/style.css'
+
+type Height = {
+  get(): number
+  subscribe(wake: () => void): () => void
+}
+
+export function LiftedCard({ height, children }: { height: Height, children: React.ReactNode }) {
+  const id = useId()
+  useEffect(() => {
+    const wake = () => requestGpuFrame(id)
+    const unsubscribe = height.subscribe(wake)
+    wake()
+    return unsubscribe
+  }, [height, id])
+
+  return (
+    <SurfaceCanvas id={id} style={{ padding: 32 }}>
+      <Surface
+        canvasId={id}
+        inScene
+        effects={[pageShadow()]}
+        onFrame={({ basePose, setPose }) => {
+          setPose({ ...basePose, z: basePose.z + height.get() })
+        }}
+      >
+        {children}
+      </Surface>
+    </SurfaceCanvas>
+  )
+}
+```
+
+`Height` is local to this example. Adapt your existing value once and keep its
+identity stable. For a [Motion value](https://motion.dev/docs/react-motion-value),
+read `value.get()` and subscribe with `value.on('change', wake)`. A library with
+an update callback can call `requestGpuFrame(id)` from that callback instead.
+Stop the subscription when the component unmounts. Changing only the pose leaves the HTML unchanged.
+
+The [Effects demo](../apps/lab/src/scenes/effects/Effects.tsx) also returns a card to
+the page. It draws the flat pose before clearing `inScene`. Check the first
+response after idle, reverse the change and verify input after landing.
+
+### Driving a Three.js handoff
 
 On the root entry, `useSurfaceDriver(step, handle?)` lets your function supply the progress on each frame.
 `useSurfaceMotion(step, handle?)` adds the position, a target of 0 or 1, and whether the
@@ -127,15 +185,19 @@ does `maxWaitMs`, 1500 by default.
 import { Surface, SurfaceCanvas, SurfaceReveal } from '@petepetrash/munari/gpu'
 import '@petepetrash/munari/style.css'
 
-<SurfaceCanvas>
-  <SurfaceReveal>
-    <Surface finish={toolbarFinish}><Toolbar /></Surface>
-    <Surface finish={meterFinish}><LevelMeter /></Surface>
-  </SurfaceReveal>
-  <SurfaceReveal>
-    <Surface finish={inspectorFinish}><Inspector /></Surface>
-  </SurfaceReveal>
-</SurfaceCanvas>
+function AudioPanel() {
+  return (
+    <SurfaceCanvas>
+      <SurfaceReveal>
+        <Surface finish={{ roughness: 0.4 }}><button type="button">Play</button></Surface>
+        <Surface finish={{ roughness: 0.6 }}><meter aria-label="Level" value={0.3} /></Surface>
+      </SurfaceReveal>
+      <SurfaceReveal>
+        <Surface finish={{ metalness: 0.7 }}><button type="button">Details</button></Surface>
+      </SurfaceReveal>
+    </SurfaceCanvas>
+  )
+}
 ```
 
 For a section that swaps its content, such as a tab panel, pass the new content's key as
@@ -143,9 +205,11 @@ For a section that swaps its content, such as a tab panel, pass the new content'
 ready. With `maxWaitMs={0}` the new HTML shows at once.
 
 ```tsx
-<SurfaceReveal contentKey={tab} keepPrevious>
-  {tab === 'materials' ? <MaterialsPanel /> : <FlightPanel />}
-</SurfaceReveal>
+import { SurfaceReveal } from '@petepetrash/munari/gpu'
+
+function Panel({ tab, children }: { tab: string, children: React.ReactNode }) {
+  return <SurfaceReveal contentKey={tab} keepPrevious>{children}</SurfaceReveal>
+}
 ```
 
 `className` and `style` place the section among its siblings. `contentClassName` and

@@ -56,6 +56,6 @@ A lab scene exists to prove a claim that no other scene proves, as a demo a read
 
 `DEMOS` in `sceneCatalog.ts` lists the promoted demos. The overview, the previous and next links and the `App.tsx` routes all read it. Studies reached only by URL stay in `LAB_SCENES`. A new demo needs one catalog entry, one `DEMO_PAGES` entry and `public/thumbs/<id>.jpg`.
 
-The overview (`?scene=home`) opens with the tagline and one sentence. Below it, the chosen demo runs in an iframe, laid out 1100 px wide, or 720 px on a narrow screen, and scaled. No demo renders inside the overview's own document.
+The overview (`?scene=home`) opens with the tagline and an interactive form in the page. The selected catalog demo runs in an iframe. On a narrow stage it uses the available width and its phone layout. On a wide stage it uses at least the desktop width and scales down as needed. [homeStageFrame](../../apps/lab/src/scenes/home/homeStageLaw.ts) sets the dimensions.
 
 `tests/boundary.test.ts` and `homeStageLaw.test.ts` check this.

@@ -154,13 +154,6 @@ function WaveDrive({
   return null
 }
 
-/**
- * One control that can be pressed.
- *
- * The same element is rendered twice — once into the page, once into the
- * parked capture — from one `content` node, which is what lets the copy
- * that hears the click be either one without the handler caring.
- */
 export function RippleTarget({ name, content }: { name: string; content: React.ReactNode }) {
   const surface = useSurfaceHandle(name)
   const [inScene, setInScene] = useState(false)

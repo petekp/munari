@@ -1,13 +1,15 @@
 # When effects are unavailable
 
-A `Surface` shows its HTML on the page while the renderer is starting, and stays there when
-the effect cannot run. The content works the same either way.
+A page-backed `Surface` shows its HTML while the renderer starts. When the
+browser cannot present the scene, keep the action available on the page.
+Test both paths. A single custom effect can also fail independently while
+the card stays in the scene.
 
 - `supportsCapture()` and `useCaptureSupport()` say whether the browser can capture HTML.
 - `onCreated` on the root `SurfaceCanvas`, and `onReady` on the `/gpu` one, run when the
-  renderer has started. Use them when a gesture itself starts the effect.
+  renderer has started. They do not confirm a particular Surface has been drawn.
 - `onPresentationChange` says whether the reader sees the page or the scene.
-- A `SceneSurface` has no page content to fall back to, so give it a
+- A Three.js `SceneSurface` or a `/gpu` `Surface` with `exclusive={false}` has no page slot. Provide a
   [fallback of your own](scene-content.md#html-with-no-place-on-the-page).
 
 ## Tell the reader
@@ -65,7 +67,7 @@ import { Surface, formatSurfaceStatusReason } from '@petepetrash/munari/gpu'
 | `form-unowned-radio` | A named radio group has no containing form. |
 | `unsupported-content` | The content holds an embedded document, audio, or custom or shadow DOM. |
 | `video-unsupported` | The root entry keeps video on the page; the `/gpu` entry can move it. |
-| `video-capture-engine` | Video handoff requires HTML-in-canvas. |
+| `video-capture-engine` | Capturing a video as part of HTML requires HTML-in-canvas. A [standalone video](capture-engines.md#turn-on-snapdom) may qualify for direct media. |
 | `video-move-unavailable` | The browser cannot move the video element without interrupting playback. |
 | `video-controls` | The video has native controls. |
 | `video-captions` | The video has a visible text track. |

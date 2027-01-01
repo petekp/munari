@@ -22,7 +22,15 @@ npm run knip        # unused files
 
 `npm run build` stages the packages in `packages/react/dist` and `packages/cli/dist`. Install `packages/react/dist` in that project.
 
+## Review a change
+
+Use the [product review questions](product.md#review-before-merging-or-announcing) for API changes, demos and public claims. Record what stays in the app and the checks that prove the developer's task still works. The [agent guide](agent-workflow.md) maps each change to its owner and first check.
+
+For documentation changes, run `npm test -- tests/docsIntegrity.test.ts`. Check the installed README, agent instructions and examples when you change setup. The [consumer check](../instruments/consumer-smoke/README.md) starts from the staged packages.
+
 ## Release
+
+Before announcing a capability, run the published example with the versions you are announcing. Check the ordinary HTML path and the enhanced path separately. Call out optional dependencies, browser limits and any code the app supplies. Distinguish what is in a release from what lives only on a branch, in a demo or in a proposal.
 
 1. Set the `version` of both packages, refresh `package-lock.json`, write the `CHANGELOG.md` entry, and update the version in `llms.txt` and in the docs' release links. `tests/docsIntegrity.test.ts` checks `llms.txt` and the links against `packages/react`. Only the release workflow checks the CLI's version.
 2. Land that on `main` and wait for its required checks.

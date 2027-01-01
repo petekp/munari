@@ -4,8 +4,6 @@
 // for each demo in the catalog (src/components/sceneCatalog.ts). Those images
 // are captures of the real scenes, so they go stale when a scene's look
 // changes; this script re-takes them.
-// Localhost has no origin-trial token, so the Chrome it launches carries
-// the CanvasDrawElement flag — same policy as tools/runLab.mjs.
 //
 // Usage: `npm run thumbs` in apps/lab (CHROME_PATH overrides discovery).
 

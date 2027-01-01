@@ -12,16 +12,16 @@ import { createSurfaceStore } from './surfaceHandle'
 
 type SourceRetouches = NonNullable<DomTextureSource['retouches']>
 
-interface TrialCanvas extends HTMLCanvasElement {
+interface StubCaptureCanvas extends HTMLCanvasElement {
   requestPaint: () => void
   onpaint: (() => void) | null
   layoutSubtree: boolean
 }
 
 function completePaint(canvas: HTMLCanvasElement) {
-  // SAFETY: beforeEach installs the trial canvas members used by every source.
-  const trial = canvas as TrialCanvas
-  trial.onpaint?.()
+  // SAFETY: beforeEach installs the HTML-in-canvas properties used by every source.
+  const host = canvas as StubCaptureCanvas
+  host.onpaint?.()
 }
 
 let requests = 0
@@ -33,9 +33,9 @@ beforeEach(() => {
     drawElementImage() {}
   }
   vi.stubGlobal('CanvasRenderingContext2D', Context2D)
-  // SAFETY: the next three assignments install exactly these trial members
+  // SAFETY: the next three assignments install exactly these HTML-in-canvas properties
   // on happy-dom's canvas prototype before any source is created.
-  const prototype = HTMLCanvasElement.prototype as TrialCanvas
+  const prototype = HTMLCanvasElement.prototype as StubCaptureCanvas
   prototype.requestPaint = () => {
     requests += 1
   }

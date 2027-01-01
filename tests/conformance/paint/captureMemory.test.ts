@@ -5,7 +5,7 @@
 
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
-interface StubTrialCanvas extends HTMLCanvasElement {
+interface StubCaptureCanvas extends HTMLCanvasElement {
   layoutSubtree: boolean
   onpaint: (() => void) | null
   requestPaint: () => void
@@ -83,8 +83,8 @@ describe('captureMemoryChosen and post-dispose paint guards', () => {
     }
     vi.stubGlobal('CanvasRenderingContext2D', Ctx2D)
     let paintRequests = 0
-    // SAFETY: installs trial members onto the prototype for happy-dom.
-    const proto = HTMLCanvasElement.prototype as StubTrialCanvas
+    // SAFETY: installs the HTML-in-canvas properties onto the prototype for happy-dom.
+    const proto = HTMLCanvasElement.prototype as StubCaptureCanvas
     proto.layoutSubtree = false
     proto.onpaint = null
     proto.requestPaint = () => {
@@ -96,8 +96,8 @@ describe('captureMemoryChosen and post-dispose paint guards', () => {
     expect(paintRequests).toBe(1)
 
     // Trigger onpaint while adapter choice is pending, then dispose before it resolves.
-    // SAFETY: htmlInCanvasEngine's host is the TrialCanvas.
-    const host = source.host as StubTrialCanvas
+    // SAFETY: htmlInCanvasEngine's host is a StubCaptureCanvas.
+    const host = source.host as StubCaptureCanvas
     host.onpaint?.()
     source.dispose()
 

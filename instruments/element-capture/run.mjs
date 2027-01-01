@@ -26,7 +26,7 @@
 //
 // ELEMENT_CAPTURE_SCALES=1,2  ELEMENT_CAPTURE_ENGINES=html-in-canvas,snapdom
 // ELEMENT_CAPTURE_NO_FLAG=1 launches Chrome without CanvasDrawElement, to see
-// the native path a visitor without the flag gets. ELEMENT_CAPTURE_OUT names
+// the page path a visitor without capture gets. ELEMENT_CAPTURE_OUT names
 // the directory for report.json and the evidence PNGs (page, capture,
 // differing pixels, side by side).
 // ELEMENT_CAPTURE_ONLY=<regular expression> picks targets.

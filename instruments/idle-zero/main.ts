@@ -8,7 +8,7 @@ const N = Number(params.get('n') ?? 12)
 
 const hud = document.getElementById('hud')!
 
-/** The trial surface, detected the honest way: the API is either on the
+/** HTML-in-canvas capability: the API is either on the
  * 2D context or the machine can't run this gate. */
 function detectCapability(): boolean {
   const ctx = document.createElement('canvas').getContext('2d')
@@ -112,7 +112,7 @@ window.__idleZero = {
       let recurringCallbacks = 0
       let completedRequests = 0
       let callback = 0
-      // SAFETY: the native engine created this canvas with the trial API after capability detection.
+      // SAFETY: the native engine created this canvas after checking HTML-in-canvas support.
       const canvas = sources[0]!.canvas as TrialCanvas
       const originalPaint = canvas.onpaint
       if (recurringPaint) {

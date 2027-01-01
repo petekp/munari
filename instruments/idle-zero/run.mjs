@@ -2,14 +2,10 @@
 // economy (idle sources = 0 paints/s) and for the demand frameloop (an idle
 // SurfaceCanvas = 0 frames/s). See main.ts and canvas.tsx for what is
 // actually asserted; this file is transport: find Chrome, prove the
-// origin-trial surface exists, drive the page, judge the numbers.
+// browser can capture HTML, drive the page and check the counters.
 //
-// Capability policy: drawElementImage is an origin-trial API, so its
-// ABSENCE is an environmental gap, not a regression — the gate warns
-// loudly and exits 0 (STRICT_CAPABILITY=1 turns that into a failure
-// for environments that are supposed to have it). Everything after a
-// successful capability probe is real: a page error, a timeout, or a
-// nonzero idle delta all fail the gate.
+// Missing drawElementImage skips the check unless STRICT_CAPABILITY=1.
+// A page error, a timeout or a nonzero idle delta fails it.
 import assert from 'node:assert/strict'
 import { fileURLToPath } from 'node:url'
 import path from 'node:path'
@@ -70,7 +66,7 @@ try {
   browser = await launch(true)
   let capable = await probeCapability(browser)
   if (!capable && !process.env.CI) {
-    // Headless builds can lag the trial surface; a local machine has a
+    // Headless builds can lack HTML capture; a local machine has a
     // display, so try once headed before concluding the machine can't.
     await browser.close()
     browser = await launch(false)

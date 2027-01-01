@@ -102,11 +102,11 @@ export function HomeApp({ onReady }: HomeProps) {
         </section>
 
         <section className="home-start" aria-labelledby="home-start-title">
-          <h2 id="home-start-title">Get started</h2>
+          <h2 id="home-start-title">WebGPU in a React 19 app</h2>
           <CopyLine text={INSTALL_SNIPPET} />
           <p>
-            Follow <a href={GUIDE_URL} target="_blank" rel="noreferrer">the guide</a> to put your first component in a scene, or read <a href={sceneUrl('why')}>Why Munari</a> for how it compares with CSS and full-canvas WebGL.
-            Chrome 157 and later draw live elements directly with <a href={BROWSER_GUIDE} target="_blank" rel="noreferrer">HTML-in-canvas</a>. Safari, Firefox and iOS run the same components once you turn snapDOM on.
+            Follow <a href={GUIDE_URL} target="_blank" rel="noreferrer">the guide</a> for the WebGPU example or the additional Three.js packages.
+            Chrome 157 and later include <a href={BROWSER_GUIDE} target="_blank" rel="noreferrer">HTML-in-canvas</a>. For other browsers, enable snapDOM and check renderer support.
           </p>
         </section>
       </main>

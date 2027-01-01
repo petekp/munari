@@ -1,9 +1,8 @@
-// Focus across a Surface's two DOM copies — one logical element, two nodes.
+// Focus transfer — a hold can move while the outgoing root has focus.
 //
-// The law: a Surface renders its content TWICE, and focus is a property of
-// the document, not of a copy. Exactly one of the two copies is reachable
-// at a time, so when the hold moves the focused element has to move with
-// it.
+// A Surface has one live React subtree. A separate DOM copy can also exist
+// during a handoff (decisions.md #43). When focus is still in the outgoing
+// root, find the corresponding element before the next input.
 //
 // The fault, 2026-08-17: the page copy is released by `inert`, and `inert`
 // blurs whatever it contains. A user who had tabbed to the button and then

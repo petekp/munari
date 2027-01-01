@@ -22,6 +22,12 @@ stacking and several canvases.
 
 ## How a Surface looks
 
+A basic `Surface` measures its content on the page. While the scene shows
+it, the page reserves that space. A percentage width inside the captured
+HTML can still refer to its original box when the parent shrinks. For a
+card that must follow a changing container, pass `size={[width, height]}`
+in CSS pixels and update it from the app's layout.
+
 - `finish` gives it a lit physical material. `material` takes a manifest you compiled
   with the [CLI](../packages/cli/README.md), and `uniforms` sets its values. When a
   material's vertex stage moves vertices, pointer input still lands on the flat plane. Bend
@@ -37,20 +43,26 @@ stacking and several canvases.
 ```tsx
 import { Surface, edgeLight, pageShadow } from '@petepetrash/munari/gpu'
 
-<Surface inScene={inScene} effects={[pageShadow(), isActive && edgeLight()]}>
+function Tile({ active, children }: { active: boolean, children: React.ReactNode }) {
+  return (
+    <Surface inScene effects={[pageShadow(), active && edgeLight()]}>
+      {children}
+    </Surface>
+  )
+}
 ```
 
 - `pageShadow()` casts a shadow on the page that grows as the card rises.
   `pageShadow({ fadeCssShadow: true })` also fades the CSS box-shadow out.
 - `edgeLight()` puts light along the rounded outline, from the canvas's key. It needs no
   `bleed` ([decision #146](decisions/edge-light.md#146)).
-- `false`, `null` and `undefined` in the list draw nothing. When the list holds one effect twice, the later one draws.
+- `false`, `null` and `undefined` draw nothing. When two entries come from the same factory, the last one wins. Effects in the same stage draw in list order. Keep options as plain data.
 - The page shows no effects, so each one fades with the card's lift and landing. A card that lands
   keeps its effects until the page has it back, even when the same render drops them.
 - The effects' code loads with the first card that lists them. A lift waits for it for 500 ms at
   most, and an effect that comes later fades in.
 
-`defineSurfaceEffect` makes an effect of your own. Its shader is a file you compile with the
+`defineSurfaceEffect` makes a draw behind or in front of the card. It cannot replace the card's material or deform its mesh. Compile its shader with the
 [CLI](../packages/cli/README.md), as a custom material is:
 
 ```ts
@@ -113,13 +125,14 @@ happens at every first lift on a canvas that never stops drawing.
 
 `Surface.Prewarm` does this for a card that is not on the page yet, such as one that
 mounts when it is pressed. Give it one entry for each kind of card, with the props that
-change how the card is drawn:
+change how the card is drawn. This example uses the `glass-refract` preset.
+Run `npx munari add glass-refract` and put the component in `src` with the default configuration.
 
 ```tsx
 import { Surface, SurfaceCanvas, pageShadow } from '@petepetrash/munari/gpu'
-import { glassManifest } from './glass.material.gen'
+import { glassRefractManifest } from './materials/glassRefract.material.gen'
 
-const GLASS = { material: glassManifest, effects: [pageShadow()] }
+const GLASS = { material: glassRefractManifest, effects: [pageShadow()] }
 
 export function Preview({ open }: { open: boolean }) {
   return (
@@ -127,7 +140,7 @@ export function Preview({ open }: { open: boolean }) {
       <Surface.Prewarm surfaces={[GLASS]} />
       {open && (
         <Surface {...GLASS} inScene>
-          <article>Selectable content</article>
+          <article style={{ width: 300, height: 140 }}>Selectable content</article>
         </Surface>
       )}
     </SurfaceCanvas>
@@ -147,6 +160,10 @@ export function Preview({ open }: { open: boolean }) {
 [Decision #155](decisions/pipelines.md#155) says what still compiles at a lift.
 
 ## Move and bend it with `onFrame`
+
+Your app supplies the pose, gesture or animation. For a value that changes outside React,
+[subscribe to changes](observing-a-surface.md#external-values-on-webgpu) and call
+`requestGpuFrame(canvasId)` to wake the canvas. Keep easing and timing in the app.
 
 `onFrame` runs before each draw. Set the pose on its context, and return `true` to ask
 for another frame. An `onFrame` that throws goes to `reportError`, and only that Surface
@@ -209,29 +226,30 @@ stop before `window`. Add `window` listeners that need them with `{ capture: tru
 
 ## ElementSurface
 
-`ElementSurface` draws a copy of an element you already render, in the element's place.
+`ElementSurface` draws a copy in the place of an element you already render.
 Once the scene draws the copy, the element keeps its layout but is hidden and inert. It
 comes back when the Surface lands or unmounts. With `exclusive={false}` it stays visible
 and usable, and the canvas draws over it.
 
+Run `npx munari add bleed-glow` for the following example in `src`.
+
 ```tsx
 import { useState } from 'react'
 import { ElementSurface, SurfaceCanvas } from '@petepetrash/munari/gpu'
-import { glowManifest } from './glow.material.gen'
+import { bleedGlowManifest } from './materials/bleedGlow.material.gen'
 
 export function Article() {
   const [article, setArticle] = useState<HTMLElement | null>(null)
   return (
     <SurfaceCanvas id="article">
-      <article ref={setArticle}>Selectable, editable content</article>
-      <ElementSurface canvasId="article" element={article} inScene material={glowManifest} />
+      <article ref={setArticle}>Article text</article>
+      <ElementSurface canvasId="article" element={article} inScene material={bleedGlowManifest} bleed={32} />
     </SurfaceCanvas>
   )
 }
 ```
 
-It takes the `Surface` props except `children`, `size`, `target`, `liveFallback` and the
-pointer props. `exclude` leaves a subtree out by selector. The copy takes no input.
+It takes the `Surface` props except `children`, `size`, `target`, `liveFallback`, `pointerEvents` and `pointerRoute`. `exclude` leaves a subtree out by selector. The copy takes no input.
 While the element is hidden, the copy's text can be selected and found in the page, except
 text inside links, buttons and other controls.
 

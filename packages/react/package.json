@@ -3,7 +3,7 @@
   "version": "0.11.0",
   "private": true,
   "type": "module",
-  "description": "HTML, 3D, and Shaders, Unified. Retained HTML rendered directly in WebGPU (`/gpu`) or interactive Three.js scenes for React.",
+  "description": "HTML, 3D, and Shaders, Unified. Light, shade and bend interactive HTML in React with WebGPU or Three.js.",
   "license": "MIT",
   "author": "Pete Petrash",
   "homepage": "https://github.com/petekp/munari#readme",

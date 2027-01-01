@@ -185,10 +185,8 @@
   pointer-events: auto;
 }
 
-/* The checkbox row paints its own background — on the CONTENT CLASS, not
- * a holder-scoped selector, because the content renders twice: the page
- * copy under `.cand-target`, the captured copy inside the parked source
- * host, where a `.cand-target > *` rule never reaches. */
+/* The capture host is outside .cand-target, so a selector scoped to
+ * that holder cannot style the captured row. */
 .cand-check {
   background: var(--bench-hi);
 }

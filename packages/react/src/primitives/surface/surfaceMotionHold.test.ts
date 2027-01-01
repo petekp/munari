@@ -4,8 +4,8 @@ import { createSurfaceStore } from './surfaceHandle'
 import type { SurfacePartPublication, SurfaceSourceRuntime } from './surfaceSourceRuntime'
 
 beforeEach(() => {
-  class WithTrial { drawElementImage() {} }
-  vi.stubGlobal('CanvasRenderingContext2D', WithTrial)
+  class WithDrawElementImage { drawElementImage() {} }
+  vi.stubGlobal('CanvasRenderingContext2D', WithDrawElementImage)
 })
 
 afterEach(() => {

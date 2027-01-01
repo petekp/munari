@@ -29,14 +29,15 @@ function Model({ ready }: { ready: boolean }) {
   return null
 }
 
-<Loading
-  onLoaded={() => setCovered(false)}
-  late={{ afterMs: 3000, onLate: (report) => console.info(report.entries) }}
->
-  <SurfaceCanvas id={canvasId} style={{ position: 'absolute', inset: 0 }} />
-  <Surface canvasId={canvasId} inScene>…</Surface>
-  <Model ready={modelReady} />
-</Loading>
+function Preview({ modelReady, reveal }: { modelReady: boolean, reveal: () => void }) {
+  return (
+    <Loading onLoaded={reveal} late={{ afterMs: 3000, onLate: report => console.info(report.entries) }}>
+      <SurfaceCanvas id="model" pointerMode="surfaces" style={{ position: 'absolute', inset: 0 }} />
+      <Surface canvasId="model" inScene><div>Preview</div></Surface>
+      <Model ready={modelReady} />
+    </Loading>
+  )
+}
 ```
 
 Content outside the camera's view never draws, so it holds the boundary. Give such a
@@ -54,9 +55,12 @@ state changes or the component unmounts.
 mounted. Use it as a Suspense fallback, whose subtree cannot keep state:
 
 ```tsx
-<Suspense fallback={<LoadingPending label="model" />}>
-  <LazyModel />
-</Suspense>
+import { Suspense, type ReactNode } from 'react'
+import { LoadingPending } from '@petepetrash/munari'
+
+function ModelSlot({ children }: { children: ReactNode }) {
+  return <Suspense fallback={<LoadingPending label="model" />}>{children}</Suspense>
+}
 ```
 
 ## When loading takes too long
@@ -76,11 +80,18 @@ arrives, so the outer notice can fire first. Pass `holdLate` to the Suspense
 fallback's wait to prevent this:
 
 ```tsx
-<Loading late={{ afterMs: 4000, onLate: reveal }} onLoaded={reveal}>
-  <Suspense fallback={<LoadingPending label="page code" holdLate />}>
-    <LazyPage /> {/* renders its own <Loading late={…}> */}
-  </Suspense>
-</Loading>
+import { Suspense, type ReactNode } from 'react'
+import { Loading, LoadingPending } from '@petepetrash/munari'
+
+function PageSlot({ children, reveal }: { children: ReactNode, reveal: () => void }) {
+  return (
+    <Loading late={{ afterMs: 4000, onLate: reveal }} onLoaded={reveal}>
+      <Suspense fallback={<LoadingPending label="page code" holdLate />}>
+        {children}
+      </Suspense>
+    </Loading>
+  )
+}
 ```
 
 While the fallback is mounted, each enclosing boundary's notice waits. The content's

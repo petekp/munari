@@ -282,33 +282,8 @@ export default function App() {
     }
   }, [])
 
-  // A missing trial is a degraded lab, not a blocked one. Every scene keeps
-  // its page DOM: `surfaceSourceHost` catches UnsupportedPlatformError and
-  // leaves the page presented, so the DOM presenters stay mounted and
-  // the r3f tree survives. Measured 2026-08-22, Chrome without the flag,
-  // all 14 scenes: zero page errors, 100% of sampled points take a caret.
-  //
-  // This replaced a full-page block that was correct when it was written —
-  // a Surface used to throw out of the Canvas and take the whole tree with
-  // it, leaving a solid black <body> and no message (2026-08-03). The
-  // library fixed the throw; the block outlived the fault and hid the one
-  // property that is hardest to get from the raw API, which is that the
-  // content is still there.
-  //
-  // What DOESN'T come back is content that lives only in a source with no
-  // page-side presenter. Measure that by what a READER can reach — text
-  // outside any parked canvas and outside `aria-hidden` — not by
-  // `body.innerText`, which counted a parked capture as a second copy
-  // and scored Selection at 67% when it was already whole.
-  //
-  // Measured that way on 2026-08-23, the five nav scenes of the time were all
-  // 100%: flight, genie, logo and selection author a page copy, and knobs has
-  // a degraded branch of its own (see `supported` in Knobs.tsx). The scenes
-  // promoted since, and the URL-only scenes, have not been measured this way.
-
-  // Never blocking, and `pointer-events: none` so it cannot eat a click on
-  // the degraded page underneath — a notice that broke the interactivity it
-  // is describing would be its own contradiction.
+  // Page-backed controls remain usable when capture fails. Scene-only
+  // content needs its own fallback, so a notice cannot replace the scene.
   // Closed by default, and small enough to sit in a corner none of the
   // scenes use. The full notice was a 560x150 panel pinned bottom-centre,
   // where it covered the genie dock outright; measured across the five nav
@@ -319,9 +294,8 @@ export default function App() {
   // handling and the ARIA are the browser's, and this is the one piece of
   // lab furniture that shows up on a page whose whole subject is that the
   // browser's own machinery still works.
-  // The overview and the other site pages hold no demo. Marble Hand and Plume
-  // explain missing capture in their own UI, but not a renderer the browser
-  // refuses.
+  // Marble Hand and Plume handle missing capture themselves. A working
+  // capture engine can still be paired with an unavailable renderer.
   const showsNotice = showChrome && !omitsTrialNotice(scene)
   const showsCaptureNotice = showsNotice && unsupported && !EXPLAINS_MISSING_CAPTURE.has(scene)
   const showsRefusalNotice = showsNotice && !unsupported && browserRefusal !== null
@@ -330,8 +304,7 @@ export default function App() {
       <details className="trial-notice">
         <summary className="m-touch-target">Standard HTML mode</summary>
         <p className="hint">
-          This browser can’t capture HTML, so this example shows its plain page.
-          The page still works. Chrome 157 and later can.{' '}
+          HTML capture is unavailable. This example is showing its page content.{' '}
           <a href={BROWSER_GUIDE} target="_blank" rel="noreferrer">Read about HTML-in-canvas.</a>
         </p>
       </details>
@@ -339,9 +312,7 @@ export default function App() {
       <details className="trial-notice" data-refusal={browserRefusal}>
         <summary className="m-touch-target">Effect unavailable</summary>
         <p className="hint">
-          This browser couldn’t draw this example’s effect, so you’re seeing the
-          plain page, which still works.{' '}
-          <a href={BROWSER_GUIDE} target="_blank" rel="noreferrer">Read about HTML-in-canvas.</a>
+          This browser couldn’t draw the effect. You can still use the controls on the page.
         </p>
       </details>
     ) : null

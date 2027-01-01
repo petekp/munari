@@ -4,7 +4,7 @@
 // fixture is set in, drive the page once per engine, judge the numbers.
 //
 // Capability policy differs per engine, and that difference is the point.
-// HTML-in-canvas rests on an origin trial, so its absence is environmental
+// Missing HTML-in-canvas support skips the native engine
 // (the gate warns and exits 0; STRICT_CAPABILITY=1 makes it a failure).
 // snapDOM needs nothing but a document, so a snapDOM failure is always a
 // real failure — which is what makes this gate runnable on a machine that
@@ -274,7 +274,7 @@ try {
       failures.push(`${engine}: the page reported errors`)
     }
     if (!available) {
-      // Only the trial engine is allowed to be missing.
+      // Only HTML-in-canvas can be unavailable in this browser fixture.
       if (engine !== 'html-in-canvas') failures.push(`${engine}: reported itself unavailable`)
       else {
         const msg = `capture-engines: html-in-canvas unavailable at ${chromePath} — measuring snapDOM only`

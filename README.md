@@ -2,86 +2,126 @@
 
 **HTML, 3D, and Shaders, Unified.**
 
-Munari draws your React components in WebGPU or Three.js while they keep their
-original DOM and state. It captures the HTML as a texture, updates that texture
-as people type and click, sends input back to the real elements, and hands the
-content between the page and the scene. You build each component once in HTML and
-CSS, and wherever effects can't run, the page shows that same HTML. The project
-is named for the Italian designer and artist Bruno Munari.
+Munari is a React library for lighting, shading and bending interactive HTML.
+Curl a form while someone types in it, or magnify a row and let them click
+the button where it appears. You keep the component, its state and its event
+handlers. Munari draws it in WebGPU or Three.js and maps input back to the HTML.
 
-## Start with an AI agent
+Start with one component. It can stay in the scene for a material or return to
+the page after a gesture. Your app decides how it moves. Keep your animation
+library, or drive it directly from input.
 
-Copy this prompt into Claude Code, Cursor, Codex, or any coding agent (add what you want to build if you already have an idea):
-
-```text
-Help me set up Munari (`@petepetrash/munari`) in this project and build my first working interaction.
-
-1. Inspect the repo first: `package.json`, the package manager, the React version (19 or later is required), the bundler and SSR setup, and whether `three` is already installed. If React is older or absent, tell me before installing anything.
-2. If I already described what I want, go straight to setup. Otherwise ask me 2 or 3 short questions:
-   - Which UI element or effect I want, such as a card that tilts and lifts, a glass or foil finish, a custom shader, or HTML inside a 3D scene.
-   - Whether the effect must run in Safari and Firefox now, which needs snapDOM, or only in Chrome 157 and later. Other browsers then show the same HTML on the page.
-3. Choose the smallest entry point that fits, and explain the trade-off in one line:
-   - Default to `@petepetrash/munari/gpu` (about 88 kB gzip with React, plus 48 kB once WebGPU starts, no Three.js) for UI shaders, presets, finishes, card tilt, lift and bend, cast shadows, and pointer lights.
-   - Use `@petepetrash/munari` (about 576 kB gzip with React, mostly Three.js) for 3D models, a 3D room, OrbitControls, or a WebGL 2 fallback. Load it with `React.lazy` unless it is the main landing view.
-   - Stay on those two; leave `@petepetrash/munari/advanced` for custom renderer integrations.
-4. Install with the project's package manager, and import `@petepetrash/munari/style.css` once:
-   - `/gpu`: install `@petepetrash/munari`, and `@petepetrash/munari-cli` as a dev dependency (Node 22.18 or later). Read `node_modules/@petepetrash/munari-cli/SKILL.md` before coding. Run `npx munari init` and `npx munari list`, then copy in a preset with `npx munari add <name>`, or write a `*.material.ts` shader and run `npx munari compile`.
-   - Three.js: install `@petepetrash/munari`, `@react-three/fiber` and `three@~0.186.1`, and `@types/three@~0.186.0` as a dev dependency. Read `node_modules/@petepetrash/munari/.agents/skills/munari/SKILL.md` before coding.
-   - snapDOM, if I asked for Safari or Firefox: install `@zumer/snapdom` and call `enableSnapdomCapture()` from `@petepetrash/munari/snapdom` once, before the first Surface mounts.
-5. Wire up one real component, or a demo route if I prefer. Use `<SurfaceCanvas>` and `<Surface>`, never a CSS imitation:
-   - Give the parent of `SurfaceCanvas` and the root of the captured content explicit sizes. Set `pointerMode="surfaces"` on a canvas that overlays the page. Pair each `:hover` and `:active` rule with `[data-hover]` and `[data-active]`.
-   - Rely on the built-in fallbacks instead of probing the GPU. The content stays on the page when the browser cannot capture it or has only a software GPU. For animated or `<video>` content, pass `live liveFallback="page"` (`refresh="live" liveFallback="page"` on `/gpu`), which keeps it on the page under snapDOM.
-   - Start a gesture that needs the scene only after `onPresentationChange` reports `'scene'`.
-   - For scrolling `/gpu` content, wrap the headings and the cards together in `<SurfaceCanvas>`. If a panel scrolls on its own, put that wrapper inside the element with `overflow: auto`.
-6. Run the project's typecheck and build, and `npx munari check --deep` if you compiled shaders. Then tell me what you installed, which entry point you chose, how to preview it, and one easy visual change to try next.
-```
+[Try the demos](https://munari.vercel.app/) · [First example](#your-first-surface) · [Agent setup](#start-with-an-ai-agent) · [When to use Munari](https://github.com/petekp/munari/blob/main/docs/why-munari.md)
 
 ## Requirements
 
-- `react` and `react-dom` 19 or later.
-- Chrome 157 or later, which has the
-  [HTML-in-canvas API](https://developer.chrome.com/blog/html-in-canvas) on by
-  default. Other browsers show the page HTML, unless you add
-  [snapDOM](https://github.com/petekp/munari/blob/v0.11.0/docs/capture-engines.md)
-  (`@zumer/snapdom` ^3.11.1).
+Use React and React DOM 19 or later. Choose the renderer separately from the
+way the browser captures HTML.
 
-Pick one entry point:
+| What you need | Import from | Renderer |
+| --- | --- | --- |
+| A lit, refracted or bent component on a page | `@petepetrash/munari/gpu` | WebGPU directly |
+| HTML alongside models and cameras in a Three.js scene | `@petepetrash/munari` | Three.js and React Three Fiber on WebGPU or WebGL 2 |
 
-| | `@petepetrash/munari/gpu` | `@petepetrash/munari` |
-|---|---|---|
-| Use it for | Shaders, finishes, shadows and motion on page elements | 3D scenes with models, lights and cameras |
-| Draws with | WebGPU | Three.js and React Three Fiber (R3F), on WebGPU or WebGL 2 |
-| Also needs | Nothing. `@petepetrash/munari-cli` adds presets and compiles shaders | `three` ~0.186.1, `@react-three/fiber` ^9.8.1 |
-| Size with React, gzip | About 88 kB, and 48 kB more once WebGPU starts | About 576 kB, mostly Three.js |
+Chrome 157 and later include [HTML-in-canvas](https://developer.chrome.com/blog/html-in-canvas).
+For other browsers you can enable [snapDOM](https://github.com/petekp/munari/blob/v0.11.0/docs/capture-engines.md).
+It captures a copy and has different limits for video, animation and text selection.
+It cannot add WebGPU to a browser. The usual page-backed `Surface` keeps its HTML
+on the page when the browser cannot capture or draw it. Scene-only content needs
+an explicit fallback.
 
-With the Three.js entry, load the route that mounts `SurfaceCanvas` with
-`React.lazy` or a dynamic `import()` to keep that weight off the first page.
+Use CSS for a simple tilt or shadow. Use Munari when the result needs the
+component's captured pixels, shared lighting or a shape that changes where
+a control can be clicked.
 
 ## Install
 
-For `/gpu`:
+Install the library in an existing React app to run the WebGPU example.
 
 ```sh
 npm install @petepetrash/munari
-npm install --save-dev @petepetrash/munari-cli
-```
-
-For Three.js:
-
-```sh
-npm install @petepetrash/munari @react-three/fiber three@~0.186.1
-npm install --save-dev @types/three@~0.186.0
 ```
 
 Import `@petepetrash/munari/style.css` once. TypeScript needs a declaration for
 CSS imports, which Vite projects get from `vite/client`. On TypeScript 5 with
 `skipLibCheck: false`, also install `@webgpu/types`.
 
+For a Three.js scene, also install the renderer peers. Load that route with
+`React.lazy` or a dynamic import to keep Three.js off pages that use only `/gpu`.
+
+```sh
+npm install @react-three/fiber@^9.8.1 three@~0.186.1
+npm install --save-dev @types/three@~0.186.0
+```
+
+For snapDOM, install `@zumer/snapdom`. Enable it once before mounting a Surface.
+
+```ts
+import { enableSnapdomCapture } from '@petepetrash/munari/snapdom'
+
+enableSnapdomCapture()
+```
+
 ## Your first Surface
 
-Put your component inside `Surface`. Its `inScene` prop says where the content
-should appear. The component stays mounted, so its state and input values survive
-the round trip.
+Use the WebGPU entry to light a fixed-width reading list item. The button updates
+ordinary React state. The checkbox asks Munari to switch between the scene
+and the page.
+
+```tsx
+import { useState } from 'react'
+import { Surface, SurfaceCanvas, createSurfaceLight, edgeLight } from '@petepetrash/munari/gpu'
+import '@petepetrash/munari/style.css'
+
+function ReadingList() {
+  const [saved, setSaved] = useState(false)
+  return (
+    <section style={{
+      width: '100%', boxSizing: 'border-box', padding: 20, borderRadius: 16,
+      color: 'white', background: 'var(--munari-body, #193457)',
+    }}>
+      <p>Design as Art</p>
+      <button type="button" aria-pressed={saved} onClick={() => setSaved(!saved)}>
+        {saved ? 'Saved' : 'Save'}
+      </button>
+    </section>
+  )
+}
+
+export function Example() {
+  const [lit, setLit] = useState(true)
+  const [key] = useState(() => createSurfaceLight({ follow: 'pointer' }))
+  return (
+    <SurfaceCanvas lighting={{ key }} style={{ width: 280, margin: '24px auto' }}>
+      <Surface
+        inScene={lit}
+        finish={{ color: '#193457', roughness: 0.32 }}
+        effects={[edgeLight()]}
+      >
+        <ReadingList />
+      </Surface>
+      <label>
+        <input type="checkbox" checked={lit} onChange={e => setLit(e.target.checked)} />
+        Lighting
+      </label>
+    </SurfaceCanvas>
+  )
+}
+```
+
+Move the pointer over the card. Press **Save**, turn off **Lighting**, and
+press the same button again using the keyboard. The saved state should
+survive the switch. Try changing `roughness` to soften the reflection.
+
+`inScene` is a request. Read `onStatusChange` to check whether `presentation`
+is `'scene'` or `'page'`. A working button alone cannot tell you which path ran.
+See [fallback and status codes](https://github.com/petekp/munari/blob/v0.11.0/docs/native-fallback.md).
+
+### In a Three.js scene
+
+Use the root entry when your UI shares a scene with Three.js objects. This
+example shows how a canvas can cover the page while leaving the area outside
+the counter interactive.
 
 ```tsx
 import { useId, useState } from 'react'
@@ -117,12 +157,11 @@ export function Example() {
 }
 ```
 
-The counter looks the same in the scene, because `Surface` draws it on a flat
-mesh at its place on the page. Effects come from a finish, a material, or your own
-scene code.
+The counter looks the same in the scene because `Surface` draws a flat
+mesh at its place on the page. Add a finish or a material to change its appearance.
 
-`SurfaceCanvas` fills its parent, so give the parent a size. `canvasId` picks the
-canvas with that `id`; leave both out when the page has one canvas. With
+The Three.js canvas fills its parent, so give the parent a size. `canvasId`
+picks the canvas with that `id`. Omit both for a single default canvas. With
 `pointerMode="surfaces"` the canvas takes the pointer only over a Surface. That is
 the default on `/gpu`. Here the default is `"scene"`, which takes the pointer over
 the whole canvas and blocks the page beneath.
@@ -133,11 +172,30 @@ On a machine with only a software GPU the button works, but the card stays on th
 page. Inside a Surface, `useSurfaceStatus()` reports why it is not in the scene.
 To read it from outside, see [Observe and animate a Surface](https://github.com/petekp/munari/blob/v0.11.0/docs/observing-a-surface.md).
 
-### The same idea on `/gpu`
+### Show a control in two places on `/gpu`
 
-On `/gpu`, wrap the page content in the canvas. This example uses the `foil`
-preset, which `npx munari init` and `npx munari add foil` copy into
-`src/materials`:
+Place one `Surface.HTML` and one or more `Surface.View` elements inside
+`Surface.Root`. Each view shows a region of the same capture. Both the
+original and the view take input through the same HTML control.
+
+Name a region with `data-munari-anchor="mute"` and show it elsewhere with
+`<Surface.View from="mute" />`. CSS places the view. See the
+[settings example](https://github.com/petekp/munari/blob/v0.11.0/docs/observing-a-surface.md#show-a-live-control-in-two-places).
+
+### Use a shader preset on `/gpu`
+
+Install the matching CLI version for registry recipes and compiled materials.
+The CLI requires Node 22.18 or later. The foil preset includes a compiled shader.
+To write your own, see the [material guide](https://github.com/petekp/munari/blob/v0.11.0/packages/cli/SKILL.md).
+
+```sh
+npm install --save-dev @petepetrash/munari-cli
+npx munari init
+npx munari add foil
+```
+
+Import the generated manifest from the directory configured in `munari.json`.
+With the defaults, put the example in `src/App.tsx` beside the `materials` directory.
 
 ```tsx
 import { useState } from 'react'
@@ -158,174 +216,43 @@ export function App() {
 }
 ```
 
-### Show a control in two places on `/gpu`
-
-Place one `Surface.HTML` and one or more `Surface.View` elements inside
-`Surface.Root`. Each view shows a region of the same capture. Both the
-original and the view take input through the same HTML control.
-
-Name a region with `data-munari-anchor="mute"` and show it elsewhere with
-`<Surface.View from="mute" />`. CSS places the view. See the
-[settings example](https://github.com/petekp/munari/blob/main/docs/observing-a-surface.md#show-a-live-control-in-two-places).
-
 ## Give a Surface a finish
 
-`finish` gives a Surface a lit physical material on either entry. It is plain
-data, and the canvas supplies the lighting.
+The [reading list](#your-first-surface) uses a blue finish. Change its
+`color`, `metalness` and `roughness` to try another material. In your CSS,
+use `var(--munari-body)` for the background. The page paints the color until
+the scene takes over.
 
-```tsx
-import { Surface, SurfaceCanvas, createSurfaceLight, type SurfaceFinish } from '@petepetrash/munari'
-
-const keyLight = createSurfaceLight({ follow: 'pointer' })
-
-const lacquer: SurfaceFinish = {
-  color: '#8c1022',
-  roughness: 0.3,
-  coat: { amount: 1, roughness: 0.02 },
-}
-
-function LacquerCard({ canvasId, inScene }: { canvasId: string; inScene: boolean }) {
-  return (
-    <>
-      <SurfaceCanvas
-        id={canvasId}
-        lighting={{ key: keyLight }}
-        pointerMode="surfaces"
-        style={{ position: 'absolute', inset: 0 }}
-      />
-      <Surface canvasId={canvasId} inScene={inScene} finish={lacquer}>
-        <div style={{ background: 'var(--munari-body)', color: '#f5f2ee' }}>…</div>
-      </Surface>
-    </>
-  )
-}
-```
-
-Munari sets `--munari-body` to the finish's color on the page and to
-`transparent` in the scene, where the material draws the color. Set the text color
-in your own CSS. The [finishes recipe](https://github.com/petekp/munari/blob/v0.11.0/registry/finishes/README.md)
-has tuned presets to copy, such as lacquer, velvet, paper and glass.
-
-`detail` adds relief, such as brushed grooves or paper fibers. `angle` turns it, in
-degrees clockwise as CSS `rotate()` does, and the highlight of `anisotropy` turns with
-it. Brushed grooves run across the card until you turn them:
-
-```tsx
-const brushedUpright: SurfaceFinish = {
-  color: '#2f5f8a',
-  metalness: 1,
-  roughness: 0.35,
-  detail: { kind: 'brushed', scale: 1.2, depth: 0.06, angle: 90 },
-  anisotropy: { amount: 0.65, rotation: Math.PI / 2 },
-}
-```
-
-`anisotropy.rotation` is in radians, counter-clockwise, and sets which way the highlight
-stretches before `angle` turns it.
-
-## Aim and color the lights
-
-A canvas lights its finishes with two lights. The key stands in front of the cards. The
-rim comes from one side and brightens the edges and corners that face it. It comes from
-the upper left unless you move it, so a card with a rounded edge is brightest at its
-upper left corner.
-
-```tsx
-<SurfaceCanvas
-  lighting={{
-    key: { color: '#ffd9a0' },
-    rim: { direction: 90, elevation: 20, color: '#a0c8ff' },
-  }}
-/>
-```
-
-`direction` is where the rim comes from, in degrees clockwise from the top of the page:
-0 is the top, 90 the right, and 315, the default, the upper left. `elevation` is its height
-in degrees above the page, 15 by default. Colors are sRGB hex strings, and `rim: false`
-turns the rim off. To change the key's color without a React render, call
-`keyLight.set({ color: '#ffd9a0' })` on a light from `createSurfaceLight()`.
-
-## Reflect a bright panel
-
-`panel` gives glossy finishes a bright rectangle to reflect, like a window beside a lacquered
-table. A lacquer shows it sharply. A satin or brushed finish shows a broad glow.
-
-```tsx
-<SurfaceCanvas
-  lighting={{
-    panel: { direction: 90, elevation: 75, width: 6, height: 50, softness: 0.5, brightness: 1, color: '#ffffff' },
-  }}
-/>
-```
-
-These are the defaults, so `panel: {}` draws the same one. `direction` works as the rim's does.
-`elevation` runs from 0 to 90, which is straight behind the viewer. The nearer it is to 90, the
-nearer a flat card shows the panel to the middle of the canvas. `width` and `height` are degrees as
-seen from the card, and `softness` runs from 0, a crisp edge, to 1.
-
-To place the panel by a point on the page, give it a light instead of a direction. A flat card then
-shows the panel at that light's position:
-
-```tsx
-const windowLight = createSurfaceLight({ follow: 'pointer' })
-
-<SurfaceCanvas lighting={{ panel: { at: windowLight } }} />
-```
-
-Sizes and places are angles, so they depend on the canvas's camera. Both entries start with a 42 degree
-field of view. Change it with `camera={{ fov: 50 }}` on three.js and `fov={50}` on `/gpu`.
-
-Without `panel`, finishes reflect a gray panel that Munari puts behind the viewer. Yours takes its
-place on that canvas, so a black lacquer is black around the window. Matte cards such as paper get
-slightly darker, because the gray panel also lit them. Text under a bright panel is hard to
-read, so keep the panel off the words or lower its `brightness`.
+A canvas can light several Surfaces. Use the [finishes and lighting guide](https://github.com/petekp/munari/blob/main/docs/lighting.md)
+to add a coat, brush a metal surface, aim the lights or reflect a bright panel.
+The [finishes recipe](https://github.com/petekp/munari/blob/v0.11.0/registry/finishes/README.md)
+has tuned presets to copy.
 
 ## Light a Surface's edge
 
-A Surface in the scene draws the effects in its `effects` list. `edgeLight()` draws a bright
-line on the rounded outline and a soft glow around it. It works on either entry, over the
-page's own look, a finish or a material of your own. A card that bends gets no outer glow.
-The corners come from the element's CSS `border-radius`, and the light from the canvas's key:
-
-```tsx
-const keyLight = createSurfaceLight({ follow: 'pointer' })
-
-<SurfaceCanvas id="cards" lighting={{ key: keyLight }} style={{ position: 'fixed', inset: 0 }} />
-<Surface canvasId="cards" inScene={inScene} effects={[edgeLight()]}>
-  <div style={{ borderRadius: 14, background: '#1b1b1d' }}>…</div>
-</Surface>
-```
-
-Pass options as in `edgeLight({ outerGlow: 0 })`. `line`, `outerGlow` and
-`innerGlow` set the strength of each part, from 0 for none, with 1 the default.
-`highlightLength` is the length of the bright part in CSS px, and `color` replaces the key's
-color. It suits dark cards on a dark page.
-
-Munari reads the corners when it captures the content. If your code changes the radius
-of a card in the scene, call the function `useSurfaceRefresh()` returns. `/gpu` follows a
-change made inside the Surface by itself. After a change made outside it, such as a class on
-a parent, change its `refreshKey`.
-
-Give whatever the canvas draws behind the cards a `renderOrder` at least 1 lower than theirs,
-or it can cover their outer glow. On three.js, a translucent object behind an
-`alpha="opaque"` mesh always covers it.
-
-The glow stops at the outline of any other Surface still on the page, so that card looks the
-same when it lifts. It still falls on plain HTML cards. Where a menu lies over a Surface on the
-page, the glow stops at the Surface's outline under the menu too.
+On either entry, `effects={[edgeLight()]}` follows the rounded outline.
+Use `edgeLight({ outerGlow: 0 })` to turn off the glow. On `/gpu`, combine
+the edge and a page shadow with `effects={[pageShadow(), edgeLight()]}`.
+See [edge lighting](https://github.com/petekp/munari/blob/main/docs/lighting.md#light-a-surfaces-edge)
+for controls and layering limits.
 
 ## Draw an effect of your own
 
 `defineSurfaceEffect` makes an effect to list beside these, as in
 `effects={[edgeLight(), ring({ width: 3 })]}`.
-[This guide](https://github.com/petekp/munari/blob/main/docs/surface-effects.md) shows how.
+[This guide](https://github.com/petekp/munari/blob/v0.11.0/docs/surface-effects.md) shows how.
+Use the factory from the same entry as `Surface`. It draws behind or in front
+of the card. A later call to the same factory replaces an earlier one.
+Use a finish or material to shade the card itself.
 
-## Animate the scene
+## Drive the scene with your animation library
 
-The canvas draws only when something asks for a frame, so an idle page costs no
-GPU time. Munari asks for the frames its own captures, handoffs and resizes need.
-Your animation runs in `useCanvasFrame`, asks for its first frame when its input
-changes, and asks for the next one while it moves:
+Keep the animation code you already have. The app supplies the values and
+Munari schedules rendering. A frame request wakes a resting canvas. Munari
+also requests frames for capture, resizing and handoffs.
+
+On the Three.js entry, apply the values in `useCanvasFrame`. Here the app uses
+Three.js damping to turn a mesh. It requests frames only while the dial moves.
 
 ```tsx
 import { useEffect, useRef } from 'react'
@@ -352,10 +279,14 @@ function Dial({ target }: { target: number }) {
 }
 ```
 
-Use it instead of R3F's `useFrame`, whose `delta` includes the time the canvas sat
-idle. Pass `frameloop="always"` to a canvas that never stops moving. On `/gpu`,
-animate in the Surface's `onFrame`, which keeps frames coming while it returns
-`true`.
+R3F's `useFrame` delta includes time spent idle. `useCanvasFrame` supplies the
+canvas step instead. Use `frameloop="always"` only for continuous motion.
+
+On `/gpu`, read the current value in `onFrame`. When an external value changes,
+call `requestGpuFrame(canvasId)`. Return `true` from `onFrame` only if the
+Surface needs another frame. The [Effects example](https://github.com/petekp/munari/blob/v0.11.0/apps/lab/src/scenes/effects/Effects.tsx)
+keeps its spring in the app. A completed animation does not tell you whether
+the scene is visible. Check `presentation` before relying on the handoff.
 
 ## Follow a drag
 
@@ -389,8 +320,34 @@ Inside a Surface drawn in the scene, the `pointerdown` has the content's coordin
 and `move` and `end` get the page's. Measure a drag there from its first move.
 `capture` does nothing there.
 
+## Start with an AI agent
+
+Copy this prompt into a coding agent with access to your project.
+
+```text
+Help me add Munari (`@petepetrash/munari`) to one React component in this project.
+
+1. Inspect the package manager, bundler, rendering environment, React version and existing animation code. React and React DOM must be 19 or later. Tell me before changing versions.
+2. Use the task I described. If the target or browser requirements are unclear, ask which control to enhance and where the effect must run. If ordinary CSS meets the goal, explain why before adding a renderer.
+3. Choose the smallest entry that fits.
+   - Default to `@petepetrash/munari/gpu` for lighting, finishes, shaders and bends on HTML. It uses WebGPU directly.
+   - Use `@petepetrash/munari` to put HTML in a Three.js scene or to support WebGL 2. Load Three.js only where needed.
+   - Use the published types and leave `@petepetrash/munari/advanced` for custom renderer integrations.
+4. Install `@petepetrash/munari` and import `@petepetrash/munari/style.css` once. Read `node_modules/@petepetrash/munari/.agents/skills/munari/SKILL.md`.
+   - Built-in WebGPU finishes and effects need no CLI. For presets or compiled shaders, install the matching `@petepetrash/munari-cli` as a dev dependency with Node 22.18 or later. Read its `SKILL.md`. Run `npx munari list` for recipes or `npx munari compile` for a custom material.
+   - For Three.js add `@react-three/fiber@^9.8.1` and `three@~0.186.1`. For TypeScript add `@types/three@~0.186.0` as a dev dependency.
+   - To capture HTML where HTML-in-canvas is unavailable, install `@zumer/snapdom` and call `enableSnapdomCapture()` from `@petepetrash/munari/snapdom` before mounting any Surface. Check the renderer requirements separately.
+5. Keep the component's HTML, state, event handlers and animation library. The app supplies changing values. Munari draws the result and coordinates the handoff.
+   - Give the captured root a layout box. On `/gpu`, put `Surface` inside `SurfaceCanvas`. Place the canvas inside any independently scrolling panel. For a Three.js overlay, size its parent and use `pointerMode="surfaces"`.
+   - Pair `:hover` and `:active` with `[data-hover]` and `[data-active]`. Keep the focused control visible. Match hit testing to any bend.
+   - Use presentation status to tell when the scene has taken over. Keep the original action usable on the page when capture or rendering is unavailable.
+6. Run the relevant type and build checks, plus `npx munari check --deep` for compiled shaders. Try the control in the scene and on the page. Report the entry, dependencies, preview, evidence and anything you could not verify.
+```
+
 ## Guides
 
+- [What belongs in Munari](https://github.com/petekp/munari/blob/main/docs/product.md) explains the project’s design principles. For API details, use the guides for your installed version.
+- [Surface effects](https://github.com/petekp/munari/blob/v0.11.0/docs/surface-effects.md) shows how to add draws around the card on either renderer.
 - [`/gpu` runtime](https://github.com/petekp/munari/blob/v0.11.0/docs/gpu-runtime.md) covers its Surface options, `ElementSurface`, and dynamic and video textures.
 - [Capture engines](https://github.com/petekp/munari/blob/v0.11.0/docs/capture-engines.md) compares HTML-in-canvas with snapDOM and covers refresh and `live`.
 - [Authoring rules](https://github.com/petekp/munari/blob/v0.11.0/docs/authoring.md) list the CSS that captured content can and cannot use.

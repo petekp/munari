@@ -15,12 +15,6 @@
 // against its own measurement. WHICH changes are followed is not on that
 // list: that is one law over both engines (Law 4).
 //
-// happy-dom has no compositor and no rasterizer, so both engines are driven
-// by hand: the trial surface is stubbed and `onpaint` is fired, and the
-// rasterizer is a function that answers with a stub image. These are tests
-// about the ledger, the parking and the coalescing — never about pixels.
-// Pixels are the browser gates' subject (`instruments/README.md`).
-
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   captureEngine,

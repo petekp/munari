@@ -11,7 +11,7 @@ import {
   type RasterImage,
 } from '@munari/core'
 
-interface StubTrialCanvas extends HTMLCanvasElement {
+interface StubCaptureCanvas extends HTMLCanvasElement {
   layoutSubtree: boolean
   onpaint: (() => void) | null
   requestPaint: () => void
@@ -38,8 +38,8 @@ describe('subscribePaint callback isolation', () => {
       clearRect() {}
     }
     vi.stubGlobal('CanvasRenderingContext2D', Ctx2D)
-    // SAFETY: installs trial members onto the prototype for happy-dom.
-    const proto = HTMLCanvasElement.prototype as StubTrialCanvas
+    // SAFETY: installs HTML-in-canvas properties onto the prototype for happy-dom.
+    const proto = HTMLCanvasElement.prototype as StubCaptureCanvas
     proto.layoutSubtree = false
     proto.onpaint = null
     proto.requestPaint = () => {}
@@ -59,8 +59,8 @@ describe('subscribePaint callback isolation', () => {
     })
     source.subscribePaint((receipt) => later.push(receipt))
 
-    // SAFETY: htmlInCanvasEngine's host is the TrialCanvas with `onpaint`.
-    const host = source.host as StubTrialCanvas
+    // SAFETY: htmlInCanvasEngine's host is the StubCaptureCanvas with `onpaint`.
+    const host = source.host as StubCaptureCanvas
     host.onpaint?.()
 
     expect(source.painted()).toBe(true)

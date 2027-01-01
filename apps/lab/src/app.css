@@ -171,7 +171,7 @@ body,
 
 /* ── the degraded-lab notice ─────────────────────────────────────────────
  *
- * Shown when the origin trial is absent, over whatever the scene renders
+ * Shown for capture and renderer refusals, over what the scene renders
  * as plain DOM. Closed it is a pill in the bottom-left corner, which is
  * the one corner no nav scene puts anything in — see the comment on
  * `notice` in App.tsx for the measurement.

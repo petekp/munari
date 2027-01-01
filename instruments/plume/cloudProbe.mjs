@@ -1,5 +1,4 @@
-// The plume cloud probe — the in-page view of the grain pool, and the
-// samplers probe:plume reads flights with.
+// Plume cloud probe — samples the grain pool and its release clocks in the page.
 //
 // A grain's state lives only on the GPU and in the pool's buffers, so every
 // clause reads it through these: the live release clocks, the grains that

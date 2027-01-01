@@ -16,11 +16,8 @@
 // Surface and reading it through a handle's state did not look like where
 // that answer lived. Three scenes, three misses.
 //
-// The split: `detectHtmlInCanvas()` in core stays the raw platform
-// measurement and reports both trial entry points. This asks the INSTALLED
-// CAPTURE ENGINE, which is the question a Surface actually has — a browser
-// with no trial and snapDOM installed answers `false` to the probe and
-// `true` here, and the Surface works.
+// detectHtmlInCanvas() reports browser APIs. supportsCapture() asks the
+// installed engine, which can supply HTML capture through snapDOM.
 
 import { useSyncExternalStore } from 'react'
 import { captureAvailable } from '@munari/core'

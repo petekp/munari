@@ -208,7 +208,7 @@ export function SurfaceSourceHost({
         },
       })
     } catch (error) {
-      // A browser without the trial is a first-class answer, not a crash:
+      // Without HTML capture the page keeps the content:
       // the DOM presentation stays visible and `presented` never leaves
       // `page`. Throwing here would unmount the whole R3F tree instead.
       root.store.reportError(error instanceof Error ? error : new Error(String(error)))

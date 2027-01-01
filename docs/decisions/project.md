@@ -1,5 +1,7 @@
 # Decisions: project, packaging and tests
 
+Use the [product principles](../product.md) to decide which changes belong in the library.
+
 Rules for the repository's shape, the published packages, the kernel's boundary, and what counts as evidence. Code cites each rule as `decisions.md #N`; the [index](../decisions.md) maps every number to its file.
 
 <a id="1"></a>

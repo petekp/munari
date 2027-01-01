@@ -1,29 +1,13 @@
-// The HTML-in-canvas engine — THE platform file: Chrome's "HTML in
-// Canvas" origin trial (Chrome 148–160) turned into a capture engine.
-// https://developer.chrome.com/blog/html-in-canvas-origin-trial
+// HTML-in-canvas — the browser capture engine. Chrome 157 shipped the API.
+// https://developer.chrome.com/blog/html-in-canvas
 //
-// Empirically discovered contract (Chrome 150, --enable-features=CanvasDrawElement):
-//   1. The source element must be a CHILD of the canvas you draw into, and the
-//      canvas must opt in to laying it out (platform.md #32 for the two names).
-//   2. drawElementImage() only succeeds inside the canvas's `onpaint` callback,
-//      scheduled via `canvas.requestPaint()`. Outside it you get
-//      "No cached paint record for element".
-//   3. The draw is DEFERRED to paint time: readback (getImageData/drawImage)
-//      returns blank until the next paint completes, then works normally.
-//      So a texture upload always trails the DOM by one frame.
+// The parked canvas holds the live subtree. The native pointer route relies
+// on the browser transforming the hit region with the canvas (platform.md
+// #18, #21). A paint callback can precede the GPU-visible pixels, so the
+// engine reports drawTrailsPaint (decisions.md #60).
 //
-// Platform claims above are dated empiricism on a moving origin
-// trial — re-verify against the current Chrome build before trusting
-// them.
-//
-// This engine parks the subtree INSIDE its own canvas, which is what makes
-// `host === canvas` here and makes the ride paint-free: hit-testing clips
-// to the canvas's TRANSFORMED box, and transform restyles on a canvas cost
-// no paints after the first (platform.md #18, #21).
-//
-// Ownership: this module owns the trial API and the capability probe.
-// `domTextureSource.ts` owns the canvas arithmetic and the paint ledger;
-// `captureEngine.ts` owns which engine a source is built from.
+// This module owns feature detection and drawing. The shared source owns
+// canvas sizing and the paint ledger. captureEngine.ts selects the engine.
 
 import {
   adoptContent,
@@ -54,14 +38,8 @@ export interface HtmlInCanvasSupport {
 }
 
 /**
- * Is the HTML-in-canvas trial surface present? Safe to call anywhere —
- * environments without the APIs (or without a DOM at all) report `false`,
- * they never throw.
- *
- * This is the RAW platform probe and reports both trial entry points. The
- * question a consumer usually means — "can a Surface capture here?" — is
- * `supportsCapture()`, which asks the installed engine and so answers
- * `true` on a browser with no trial but a capture engine installed.
+ * Reports browser APIs independently, including when there is no DOM.
+ * Use supportsCapture() to include a capture engine installed by the app.
  */
 export function detectHtmlInCanvas(): HtmlInCanvasSupport {
   // Two questions, not one. `in` asks whether the name is DECLARED, which
@@ -78,7 +56,7 @@ export function detectHtmlInCanvas(): HtmlInCanvasSupport {
   }
 }
 
-interface TrialCanvas extends HTMLCanvasElement {
+interface HtmlCaptureCanvas extends HTMLCanvasElement {
   layoutSubtree: boolean
   onpaint: (() => void) | null
   requestPaint: () => void
@@ -86,9 +64,7 @@ interface TrialCanvas extends HTMLCanvasElement {
   updateElementGeometry?: (element: Element) => void
 }
 
-interface TrialContext2D extends CanvasRenderingContext2D {
-  /** Called for effect — the trial API's return value is not part of any
-   *  contract this kernel relies on. */
+interface HtmlCaptureContext extends CanvasRenderingContext2D {
   drawElementImage: (el: Element, x: number, y: number) => void
 }
 
@@ -166,16 +142,13 @@ function createHtmlInCanvasSource(
     requestPaint,
     hidden: 'visibility:hidden',
   })
-  // SAFETY: the trial members named on TrialCanvas are Chrome's additions to
-  // a plain canvas element and no TypeScript lib declares them. Their absence
-  // is not a type error but a paint error — every use runs inside the try
-  // that reports through onError, and `available()` is the gate that ran
-  // ahead of construction.
-  const canvas = body.canvas as TrialCanvas
+  // SAFETY: captureEngine checks drawElementImage before creating this source.
+  // Chrome supplies the paint callbacks with that API.
+  const canvas = body.canvas as HtmlCaptureCanvas
   parkTurned(canvas)
   let shutPainted: (() => void) | null = null
   // Chrome 156 renamed the opt-in to `content="drawable"`; 155 and earlier
-  // know only `layoutSubtree`. Setting both covers every trial build, and
+  // know only `layoutSubtree`. Setting both handles older builds, and
   // whichever name a build lacks is inert there (platform.md #32).
   canvas.setAttribute('content', 'drawable')
   canvas.layoutSubtree = true
@@ -189,7 +162,7 @@ function createHtmlInCanvasSource(
 
   // Taken at the first paint, once capture storage is chosen, because a
   // context's storage is fixed when it is created (domTextureSource.ts).
-  let ctx: TrialContext2D | null = null
+  let ctx: HtmlCaptureContext | null = null
 
   canvas.onpaint = () => {
     if (disposed || (waiting && !hostPainted)) return
@@ -212,10 +185,8 @@ function createHtmlInCanvasSource(
     missed = false
     let completedRead = 0
     try {
-      // SAFETY: same trial API as the canvas above — drawElementImage is
-      // Chrome's addition to the 2d context. The '2d' context id cannot
-      // return null for a canvas that no other context id was asked of.
-      ctx ??= captureContext(canvas) as TrialContext2D
+      // SAFETY: the availability check tests drawElementImage on the 2D context prototype.
+      ctx ??= captureContext(canvas) as HtmlCaptureContext
 
       // The replay is auto-scaled by the canvas's backing/CSS ratio, and any
       // CTM multiplies ON TOP of that (measured with position-marker dots:
@@ -299,7 +270,7 @@ function createHtmlInCanvasSource(
 }
 
 /**
- * The engine Munari ships with: Chrome's HTML-in-canvas trial.
+ * The default engine reads browser paint through HTML-in-canvas.
  *
  * `native: true` says the two things the pointer route needs: the host
  * hit-tests its children through its own transform and clips them to its
@@ -313,10 +284,8 @@ export const htmlInCanvasEngine: CaptureEngine = {
   available: () => detectHtmlInCanvas().drawElementImage,
   createSource: createHtmlInCanvasSource,
   refusal:
-    'munari: this browser has no drawElementImage — the HTML-in-canvas ' +
-    'API this library is built on. Use Chrome 157+ (or relaunch older Chrome with ' +
-    '--enable-features=CanvasDrawElement after quitting it fully). Or install ' +
-    '@zumer/snapdom and call enableSnapdomCapture() from @petepetrash/munari/snapdom, ' +
-    'which runs in any current browser. Call supportsCapture() before mounting a ' +
-    'Surface to branch on this instead of throwing.',
+    'munari: HTML-in-canvas (CanvasDrawElement) is missing drawElementImage. ' +
+    'Use Chrome 157 or later, or install @zumer/snapdom and call enableSnapdomCapture() ' +
+    'from @petepetrash/munari/snapdom before mounting a Surface. ' +
+    'Use supportsCapture() to check the installed engine.',
 }

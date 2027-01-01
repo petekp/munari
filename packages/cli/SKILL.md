@@ -5,8 +5,13 @@ description: Write and compile TypeGPU shader materials for Munari, and use them
 
 # Munari `/gpu` materials and Surfaces
 
-A Surface draws a React component's captured HTML through a WebGPU material. Write the material with TypeGPU,
-compile it into a manifest of plain WGSL with `munari compile`, and pass the manifest as `material`.
+Keep the React component and its event handlers. For a built-in finish or edge light,
+use `@petepetrash/munari/gpu` directly. This CLI copies editable recipes and compiles
+custom materials and effects. Use the CLI version that matches the library.
+
+A material shades the card. An effect draws behind or in front of it.
+The app owns its gestures, animation library and timing. Munari draws the current
+values and decides when to hand the component between the scene and the page.
 
 ## Start from a preset
 
@@ -19,6 +24,8 @@ npx munari info --json # paths, frame uniforms, bind groups and local materials
 
 ## Write a material
 
+Save this example as `customFinish.material.ts`. Compiling it creates `customFinish.material.gen.ts`, including the `CustomFinishUniforms` type used below.
+
 Default-export `defineGpuMaterial`. Its `shade` function receives and returns straight linear RGB and alpha.
 Munari samples the capture, rounds the corners, encodes sRGB, premultiplies, and discards clear pixels.
 
@@ -26,7 +33,7 @@ Munari samples the capture, rounds the corners, encodes sRGB, premultiplies, and
 import tgpu from 'typegpu'
 import * as d from 'typegpu/data'
 import * as std from 'typegpu/std'
-import { createMaterialUniformLayout, defineGpuMaterial, SurfaceFragmentIn, surfaceLayout } from '@petepetrash/munari-cli/author'
+import { createMaterialUniformLayout, defineGpuMaterial, SurfaceFragmentIn } from '@petepetrash/munari-cli/author'
 
 const uniformsSchema = d.struct({ strength: d.f32, tint: d.vec3f })
 const layout = createMaterialUniformLayout(uniformsSchema)
@@ -36,15 +43,15 @@ export default defineGpuMaterial({
   uniforms: { schema: uniformsSchema, layout, initial: { strength: 1, tint: d.vec3f(1, 1, 1) } },
   shade: tgpu.fn([SurfaceFragmentIn], d.vec4f)((ctx) => {
     'use gpu'
-    const timeSec = surfaceLayout.$.frame.camera.z
-    const pulse = std.sin(timeSec) * 0.5 + 0.5
     const u = layout.$.u
-    return d.vec4f(ctx.color.mul(u.tint).add(pulse * 0.1 * u.strength), ctx.alpha)
+    return d.vec4f(std.mix(ctx.color, ctx.color.mul(u.tint), u.strength), ctx.alpha)
   }),
 })
 ```
 
-`ctx` holds:
+`shades: [first, second]` composes color functions at compile time. The second receives the first result as its color and alpha. To move hit targets with a bend, deform the mesh with `ctx.deform` in `onFrame`. A vertex shader alone cannot update hit testing.
+
+The shader receives these inputs in `ctx`.
 
 - `uv`: 0 to 1 across the card with y up. It runs past that range in the bleed.
 - `color` and `alpha`: the captured HTML. Also `worldPos`, `worldNormal` and `localNormal`.
@@ -72,8 +79,16 @@ can hold a margin around the card, so `munari check` rejects a raw read of `tex`
 To read what the canvas drew behind the card, set `needsBackdrop: true` and sample in screen uv:
 
 ```ts
-const pixels = std.textureDimensions(backdropLayout.$.tex)
-const behind = sampleBackdropLinearLod(ctx.screenPos.xy.div(d.vec2f(pixels)), 0)
+import tgpu from 'typegpu'
+import * as d from 'typegpu/data'
+import * as std from 'typegpu/std'
+import { backdropLayout, sampleBackdropLinearLod, SurfaceFragmentIn } from '@petepetrash/munari-cli/author'
+
+const sampleBehind = tgpu.fn([SurfaceFragmentIn], d.vec4f)((ctx) => {
+  'use gpu'
+  const pixels = std.textureDimensions(backdropLayout.$.tex)
+  return sampleBackdropLinearLod(ctx.screenPos.xy.div(d.vec2f(pixels)), 0)
+})
 ```
 
 For a softbox light, copy the `lacquer-ltc` preset, which uses `createLtcMaterialLayout` and `ltcEvaluate`.
@@ -91,7 +106,7 @@ npx munari check --deep  # compiles again and fails on a difference; both skip f
 ```tsx
 import { useState } from 'react'
 import { Surface, SurfaceCanvas, createSurfaceLight, pageShadow } from '@petepetrash/munari/gpu'
-import { customFinishManifest } from './customFinish.material.gen'
+import { customFinishManifest, type CustomFinishUniforms } from './customFinish.material.gen'
 import '@petepetrash/munari/style.css'
 
 const keyLight = createSurfaceLight({ follow: 'pointer' })
@@ -101,11 +116,11 @@ export function Demo() {
   return (
     <SurfaceCanvas lighting={{ key: keyLight }}>
       <button type="button" onClick={() => setInScene(value => !value)}>Toggle</button>
-      <Surface
+      <Surface<CustomFinishUniforms>
         inScene={inScene}
         material={customFinishManifest}
         effects={[pageShadow()]}
-        onFrame={({ phase }) => phase !== 'page'}
+        uniforms={{ strength: 0.8, tint: [1, 0.75, 0.45] }}
       >
         <article style={{ width: 320, height: 200, background: '#fff', color: '#111' }}>Your card</article>
       </Surface>
@@ -122,14 +137,14 @@ export function Demo() {
   needs the scene when `onPresentationChange` reports `'scene'`.
 - `onStatusChange` says why a Surface is not in the scene: `reason` is a refusal, and `waitingFor` is a wait that ends
   on its own. `formatSurfaceStatusReason` turns either into a sentence.
-- To know before rendering, call `supportsCapture()`, or `useCaptureSupport()` in a component.
+- Check HTML capture support with `supportsCapture()` or `useCaptureSupport()`. Neither confirms WebGPU readiness or whether a specific Surface is showing.
 - The capture follows input, layout and DOM changes. `refresh="live"` also follows CSS animations and video. Add
   `liveFallback="page"` to keep that content on the page under snapDOM.
 - To move one component between layout slots, render `<div ref={target.ref} />` in the current slot and pass
   `target={target}`. Get the target from `usePageTarget()`, or `createPageTarget()` outside a component.
-- The browser sends real pointer events to a flat, uncovered card. Otherwise Munari relays them.
+- With HTML-in-canvas, an eligible flat, uncovered card can receive browser pointer events directly. On a bent card or under snapDOM, Munari relays them. Pair `:hover` and `:active` with `[data-hover]` and `[data-active]`.
 - Mounted cards build their shaders while idle. For a card that mounts on press, add `<Surface.Prewarm surfaces={[…]} />`.
-- The canvas draws on demand. `requestGpuFrame(canvasId)` asks for a frame after a change Munari cannot see.
+- The canvas draws on demand. Read external values in `onFrame` and call `requestGpuFrame(canvasId)` from the app’s change listener. Only return `true` from `onFrame` if another draw is needed.
 - `createDynamicManifestDriver` binds a DOM, data or video texture. For a video, use `kind: 'video-copy'` when the
   shader reads it more than once per pixel, and `kind: 'external-texture'` otherwise.
 

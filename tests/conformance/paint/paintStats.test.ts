@@ -2,15 +2,6 @@
 // hangs is the consumer's choice.
 
 // @vitest-environment happy-dom
-//
-// The paint ledger. Parked source canvases all stack at the same fixed
-// position, occluding each other — per-source counters are the only way to
-// see whether the occluded ones keep painting (a source whose `paints`
-// stalls while siblings advance is starved). Two clauses carry the weight:
-// `[]` after a lifecycle is the canonical nothing-left-painting proof,
-// and `paints` deltas are the idle-zero gate's raw feed. happy-dom has
-// no compositor, so the trial surface is stubbed and paints are driven
-// by hand.
 
 import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from 'vitest'
 
@@ -22,14 +13,10 @@ interface StubCanvas extends HTMLCanvasElement {
   requestPaint: () => void
 }
 
-/**
- * A 2d context plus the origin-trial member the DOM types do not carry at
- * all. `Partial` covers the hundreds of members the paint path never calls.
- */
-type TrialContext2D = Partial<CanvasRenderingContext2D> & { drawElementImage: Mock }
+type StubContext2D = Partial<CanvasRenderingContext2D> & { drawElementImage: Mock }
 
 /** The paint path's whole context vocabulary, controllable per test. */
-const ctx: TrialContext2D = {
+const ctx: StubContext2D = {
   setTransform: () => {},
   clearRect: () => {},
   drawElementImage: vi.fn(),
@@ -37,25 +24,18 @@ const ctx: TrialContext2D = {
 
 beforeEach(() => {
   // SAFETY: the three writes below are what MAKE the prototype a StubCanvas.
-  // happy-dom ships none of the trial members, so this names the shape the
+  // happy-dom ships none of the HTML-in-canvas properties, so this names the shape the
   // harness is about to install rather than one it found.
   const proto = HTMLCanvasElement.prototype as StubCanvas
   proto.layoutSubtree = false
   proto.onpaint = null
   proto.requestPaint = function () {}
-  // The factory's capability gate reads the PROTOTYPE, not the instance the
-  // getContext spy below hands back — a browser with one and not the other
-  // does not exist, and the gate refuses to pretend otherwise. happy-dom has
-  // no CanvasRenderingContext2D global (the probe reaches it via `typeof`),
-  // so the constructor itself has to be stubbed in.
   class Ctx2D {
     drawElementImage() {}
   }
   vi.stubGlobal('CanvasRenderingContext2D', Ctx2D)
   ctx.drawElementImage = vi.fn()
   // SAFETY: the paint path calls the three members above and nothing else.
-  // No subtype relation can carry this one: `drawElementImage` is an
-  // origin-trial member the DOM lib has never heard of.
   vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(
     ctx as CanvasRenderingContext2D,
   )
@@ -86,7 +66,7 @@ function only() {
 
 /** Fire the compositor's callback by hand — one "paint". */
 function paint(s: { canvas: HTMLCanvasElement }) {
-  // SAFETY: `beforeEach` puts the trial members on the canvas prototype, so
+  // SAFETY: `beforeEach` puts the HTML-in-canvas properties on the canvas prototype, so
   // every canvas this file makes carries `onpaint`.
   const canvas = s.canvas as StubCanvas
   canvas.onpaint?.()

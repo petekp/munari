@@ -50,7 +50,7 @@ export const ARCHITECTURE_LAYERS = [
   {
     id: 'capture',
     title: 'Capture',
-    summary: 'A capture engine turns the live element into an image, and makes a new one when the content changes.',
+    summary: 'A capture engine turns HTML into a texture. Its refresh policy determines when it updates.',
     detail: [
       'HTML-in-canvas is the default engine where Chrome provides it. snapDOM runs only after the app calls enableSnapdomCapture().',
       'Each capture is an image with its painted size and stored size. Anchors measured with that capture stay matched to its pixels.',
@@ -70,7 +70,7 @@ export const ARCHITECTURE_LAYERS = [
     title: 'Scene host',
     summary: 'SurfaceCanvas: the shared R3F renderer, camera and scene that Surfaces draw into.',
     detail: [
-      'SurfaceCanvas renders with Three’s WebGPURenderer and falls back to WebGL 2. Neither accepts GLSL, so materials are TSL node materials.',
+      'This walkthrough follows the Three.js entry. Its WebGPURenderer can fall back to WebGL 2. Write custom materials with TSL. The separate /gpu entry requires WebGPU.',
       'Each captured image is uploaded as a texture on this canvas’s renderer. A mesh stands where the HTML stood and reports each draw.',
       'Several Surfaces can share one canvas, matched by its id, while their HTML stays in different parts of the page.',
     ],
@@ -93,7 +93,7 @@ export const ARCHITECTURE_LAYERS = [
     summary: 'A TSL node material shades the captured texture while the mesh draws.',
     detail: [
       'Inside Surface.Mesh, useSurfaceNodes gives a material the live capture, already premultiplied, with the corner mask and source size.',
-      'deformSurfaceGeometry moves the vertices, so the raycast hits the shape the eye sees and relayed input stays correct on any bend.',
+      'deformSurfaceGeometry moves the vertices used by both the renderer and the pointer raycast. A shader-only warp leaves the hit area unchanged.',
       'Surface anchors give the source-UV box of a named element, measured with the paint the mesh draws, so scene objects can be placed on it.',
     ],
     api: ['useSurfaceNodes', 'useSurfaceTexture', 'useSurfaceTextureOf', 'surfaceRadiusMask', 'premultipliedOutput', 'deformSurfaceGeometry', 'useSurfaceAnchorSet'],
@@ -111,10 +111,10 @@ export const ARCHITECTURE_LAYERS = [
     title: 'Surface and handoff',
     summary: 'One piece of content, shown by the page or by the scene.',
     detail: [
-      'Setting inScene asks for a move. The page keeps showing the content until the scene has drawn it on screen, so the content never disappears in between.',
-      'Progress is the motion between page and scene, from 0 to 1. A driver moves it by hand, for a drag or a gesture.',
+      'Setting inScene requests a move. The page keeps showing the content until the scene has drawn it.',
+      'Progress runs from 0 on the page to 1 in the scene. An app can drive that value from a gesture or an animation library.',
       'useSurfaceStatus reports what was requested, which presentation holds the content and whether the scene is ready.',
-      'Focus moves with the content. SURFACE_FOCUS_ATTRIBUTE names an element so focus finds the same element in the other copy.',
+      'The live element keeps its identity. SURFACE_FOCUS_ATTRIBUTE helps match controls when focus needs to transfer between trees.',
     ],
     api: ['createSurface', 'useSurfaceHandle', 'useSurfaceStatus', 'useSurfaceProgress', 'useSurfaceDriver', 'useSurfaceMotion', 'SURFACE_FOCUS_ATTRIBUTE'],
     code: ['packages/react/src/primitives/surface/surfaceHandle.ts', 'packages/core/src/transfer'],
@@ -127,8 +127,8 @@ export const ARCHITECTURE_LAYERS = [
     title: 'Input routing',
     summary: 'Pointer and keyboard input on the drawn pixels goes back to the real element.',
     detail: [
-      'SurfaceCanvas takes the pointer over the whole canvas by default (pointerMode="scene"). pointerMode="surfaces" takes it only over Surfaces, so the page around them stays directly clickable.',
-      'By default (pointerRoute="auto"), a flat, uncovered Surface gets the browser’s own pointer events. A bent or covered Surface, or one with pointerRoute="relay", is raycast against the presented shape, and the pointer is relayed to the DOM element under that point. Typing and focus stay native.',
+      'The Three.js canvas takes input over the whole canvas by default. Set pointerMode="surfaces" to leave the surrounding page clickable. This is the /gpu default.',
+      'With HTML-in-canvas, eligible flat Surfaces can receive native pointer events. Munari relays pointer events on bent meshes, with snapDOM or when pointerRoute="relay".',
       'A visible scene mesh nearer the camera than a Surface takes the pointer where it covers it, unless that mesh has a no-op raycast.',
     ],
     api: ['SurfacePointerEvents', 'PointerRouteRequest', 'relay'],

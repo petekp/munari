@@ -37,7 +37,7 @@ describe('surface chrome element', () => {
   })
 })
 
-interface TrialCanvas extends HTMLCanvasElement {
+interface StubCaptureCanvas extends HTMLCanvasElement {
   requestPaint(): void
   onpaint: (() => void) | null
   layoutSubtree: boolean
@@ -54,9 +54,9 @@ describe('duplicate source host recovery', () => {
   beforeEach(() => {
     class Context2D { drawElementImage() {} }
     vi.stubGlobal('CanvasRenderingContext2D', Context2D)
-    // SAFETY: these are the three trial members consumed by the source;
+    // SAFETY: these are the three HTML-in-canvas properties consumed by the source;
     // happy-dom supplies the canvas and DOM lifecycle, but no rasterizer.
-    const prototype = HTMLCanvasElement.prototype as TrialCanvas
+    const prototype = HTMLCanvasElement.prototype as StubCaptureCanvas
     prototype.requestPaint = () => {}
     prototype.onpaint = null
     prototype.layoutSubtree = false

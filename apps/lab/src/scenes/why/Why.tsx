@@ -50,7 +50,7 @@ function BrowserEnvironmentBar() {
       <CaptureEngineStatus />
       <Tag>HTML-in-canvas: {hasNativeCanvas ? 'enabled' : 'absent'}</Tag>
       <Tag>Element.moveBefore: {hasMoveBefore ? 'supported' : 'missing'}</Tag>
-      <Tag>Renderer: {hasWebGpu ? 'WebGPU' : 'WebGL 2'}</Tag>
+      <Tag>WebGPU API: {hasWebGpu ? 'present' : 'absent'}</Tag>
     </div>
   )
 }
@@ -294,7 +294,7 @@ export function WhyApp({ onReady }: WhyProps) {
           <p className="m-lead">
             Native-grade lighting, optics, and physical motion on real DOM components—without turning your website
             into a full-canvas app. Your page stays ordinary HTML, and Munari draws only the components you choose.
-            You build each component once in HTML and CSS, and it stays plain HTML wherever effects can&rsquo;t run.
+            The app supplies animation and gestures. If the renderer can&rsquo;t start, a page-backed Surface keeps its HTML on the page.
           </p>
           <BrowserEnvironmentBar />
           <nav aria-label="Contents" className="why-contents m-ui">
@@ -381,12 +381,11 @@ export function WhyApp({ onReady }: WhyProps) {
         </section>
 
         <section id="start" className="m-section" aria-labelledby="start-heading">
-          <h2 id="start-heading">Get started</h2>
+          <h2 id="start-heading">WebGPU in a React 19 app</h2>
           <div className="why-start">
             <CopyBlock text={INSTALL_SNIPPET} />
             <p className="m-ui m-quiet">
-              Pin <code className="m-code">three</code> with <code className="m-code">--save-exact</code>, because Munari
-              needs <code className="m-code">0.186.x</code>. Read the{' '}
+              Use the root entry for Three.js scenes. The WebGPU entry runs without Three.js. See the{' '}
               <a className="m-link" href={GUIDE_URL} target="_blank" rel="noreferrer">
                 setup guide
               </a>{' '}

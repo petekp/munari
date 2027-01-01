@@ -7,7 +7,7 @@
 // new renderer; the page HTML is untouched. A replacement lost within 10 s
 // (`REPEATED_LOSS_MS`, SurfaceCanvas.tsx) is not replaced, so a GPU that
 // fails every frame stops after one retry, and Surfaces report
-// `renderer-unavailable` (status.ts) and stay on the page. Retained content
+// `renderer-unavailable` (surfaceStatus.ts) and stay on the page. Retained content
 // keeps its mount, its field node and its typed value throughout (#45).
 //
 // Ownership: the harness judges; this section owns the fixture and its

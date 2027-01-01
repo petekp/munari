@@ -3,7 +3,7 @@
 //
 // The law: a frame callback on a three.js canvas advances by `frameStepMs`
 // (decisions.md #114): the time since the canvas's previous drawn frame, up to
-// 100 ms, and at most 33.3 ms on the first frame after the canvas was idle.
+// 100 ms. After idle the cap follows the observed frame interval.
 // R3F's own delta carries the whole idle gap, so no frame callback in this
 // repository reads it (the `r3f/require-frame-step` lint rule). A root draws
 // only while fewer than two of its frames are unfinished on the GPU, on

@@ -9,15 +9,6 @@
 // `pointerRoute.ts`; this file is the other half of that law's contract —
 // **whichever route runs, the content is left in the same observable state**.
 //
-// Why that has to be pinned rather than reasoned about: the routes have almost
-// nothing in common mechanically. The relay walks the DOM and dispatches; the
-// native route installs four listeners and stamps attributes off events the
-// browser produced. A scene never learns which one it got — it writes one set
-// of `[data-hover]`/`[data-active]` twins (docs/authoring.md) and reads one
-// canvas cursor — so any divergence surfaces as a panel that behaves
-// differently under the origin trial than without it, on a machine the author
-// does not have.
-//
 // What each route contributes to a shared assertion is NOT the same, and the
 // per-case comments say which half is the library's:
 //
@@ -383,16 +374,6 @@ describe('relay activation', () => {
     expect(document.activeElement).not.toBe(button)
   })
 })
-
-// ── the cursor ────────────────────────────────────────────────────────────
-//
-// The one place the two routes are allowed to differ, and the difference is
-// the design: the relay mirrors the content cursor onto the renderer canvas
-// because that canvas is the hit target; on the native route the hit target
-// is the real child, so the browser's own hit chain owns the cursor and the
-// library writes nothing. Whether Chrome applies an unpainted canvas child's
-// `cursor` is an open question (decisions.md #39) — a probe settles it, not a
-// write the rig cannot verify.
 
 describe('the cursor', () => {
   it('resolves the content cursor from authored style and text entry', () => {

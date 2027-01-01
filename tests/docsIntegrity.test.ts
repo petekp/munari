@@ -1,10 +1,12 @@
 // Canonical documentation link, release-tag, and npm-script integrity check.
-import { execFileSync, spawnSync } from 'node:child_process'
-import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
+import { execFileSync } from 'node:child_process'
+import { existsSync, readFileSync, readdirSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
 import { AGENT_PROMPT } from '../apps/lab/src/components/agentPrompt'
+import { GUIDE_URL, INSTALL_SNIPPET } from '../apps/lab/src/components/sceneCatalog'
+import { typecheckGuideExamples } from './guideExamples'
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 const BLOB_PREFIX = 'https://github.com/petekp/munari/blob/'
@@ -19,7 +21,7 @@ const STAGED_PACKAGE_FILES = new Set([
 const rootPkg: { scripts: Record<string, string> } = JSON.parse(
   readFileSync(join(ROOT, 'package.json'), 'utf8'),
 )
-const reactPkg: { version: string; scripts: Record<string, string> } = JSON.parse(
+const reactPkg: { version: string; scripts: Record<string, string>; peerDependencies: Record<string, string> } = JSON.parse(
   readFileSync(join(ROOT, 'packages/react/package.json'), 'utf8'),
 )
 const labPkg: { scripts: Record<string, string> } = JSON.parse(
@@ -30,43 +32,9 @@ function stripFencedCode(markdown: string): string {
   return markdown.replace(/```[\s\S]*?```/g, '')
 }
 
-function subdirReadmes(dir: string): string[] {
-  return readdirSync(join(ROOT, dir), { withFileTypes: true })
-    .filter((entry) => entry.isDirectory() && existsSync(join(ROOT, dir, entry.name, 'README.md')))
-    .map((entry) => `${dir}/${entry.name}/README.md`)
-}
-
 function canonicalDocs(): string[] {
-  const docsDir = readdirSync(join(ROOT, 'docs'))
-    .filter((name) => name.endsWith('.md'))
-    .map((name) => `docs/${name}`)
-  return [
-    'AGENTS.md',
-    'CLAUDE.md',
-    'CONTEXT.md',
-    'CHANGELOG.md',
-    'README.md',
-    'ALL-DEMO-API.md',
-    'llms.txt',
-    '.agents/skills/munari/SKILL.md',
-    'apps/lab/README.md',
-    'packages/cli/README.md',
-    'packages/cli/SKILL.md',
-    'instruments/README.md',
-    'instruments/probes.md',
-    'registry/README.md',
-    'tests/conformance/README.md',
-    'tools/oxlint/README.md',
-    ...docsDir,
-    ...readdirSync(join(ROOT, 'docs/decisions'))
-      .filter((name) => name.endsWith('.md'))
-      .map((name) => `docs/decisions/${name}`),
-    ...readdirSync(join(ROOT, 'docs/platform'))
-      .filter((name) => name.endsWith('.md'))
-      .map((name) => `docs/platform/${name}`),
-    ...subdirReadmes('instruments'),
-    ...subdirReadmes('registry'),
-  ]
+  const files = execFileSync('git', ['ls-files', '--cached', '--others', '--exclude-standard', '-z', '--', '*.md', 'llms.txt'], { cwd: ROOT, encoding: 'utf8' })
+  return files.split('\0').filter(file => file && existsSync(join(ROOT, file)))
 }
 
 // GitHub's heading ids: lowercased, punctuation dropped, spaces to hyphens,
@@ -144,6 +112,16 @@ describe('canonical documentation integrity', () => {
     expect(broken).toEqual([])
   })
 
+  it('routes contributors and reviewers to the same product standard', () => {
+    const product = join(ROOT, 'docs/product.md')
+    const pages = ['AGENTS.md', 'docs/README.md', 'docs/agent-workflow.md', 'docs/development.md']
+    for (const file of pages) {
+      const links = stripFencedCode(readFileSync(join(ROOT, file), 'utf8')).matchAll(/\]\(([^)#]+)(?:#[^)]*)?\)/g)
+      const targets = Array.from(links, m => resolve(ROOT, dirname(file), m[1] ?? ''))
+      expect(targets, file).toContain(product)
+    }
+  })
+
   it('keeps llms.txt version prose aligned with packages/react version', () => {
     const llms = readFileSync(join(ROOT, 'llms.txt'), 'utf8')
     const versions = [...llms.matchAll(/\bv\d+\.\d+\.\d+\b/g)].map((m) => m[0])
@@ -189,11 +167,26 @@ describe('canonical documentation integrity', () => {
     const readmePrompt = extractTextBlock('README.md', '## Start with an AI agent')
     const llmsPrompt = extractTextBlock('llms.txt', '## Agent onboarding prompt')
 
-    expect(AGENT_PROMPT.length).toBeGreaterThan(200)
+    const readme = readFileSync(join(ROOT, 'README.md'), 'utf8')
+    const install = readme.split('## Install\n')[1]?.match(/```sh\n([^\n]+)\n```/)?.[1]
+    expect(install).toBe('npm install @petepetrash/munari')
+    expect(INSTALL_SNIPPET).toBe(install)
+    expect(GUIDE_URL.startsWith(BLOB_PREFIX)).toBe(true)
+    expect(checkBlobTarget('lab setup', GUIDE_URL)).toEqual([])
     expect(readmePrompt).toBe(AGENT_PROMPT)
     expect(llmsPrompt).toBe(AGENT_PROMPT)
     expect(AGENT_PROMPT).toContain('Default to `@petepetrash/munari/gpu`')
     expect(AGENT_PROMPT).toContain('leave `@petepetrash/munari/advanced` for custom renderer integrations')
+  })
+
+  it('lists compatible Three.js peers in the install commands and agent prompt', () => {
+    const readme = readFileSync(join(ROOT, 'README.md'), 'utf8')
+    const commands = [...readme.matchAll(/^npm install (.+)$/gm)].flatMap(m => m[1]?.split(/\s+/) ?? [])
+    for (const name of ['three', '@types/three', '@react-three/fiber']) {
+      const spec = `${name}@${reactPkg.peerDependencies[name]}`
+      expect(commands.filter(arg => arg.startsWith(`${name}@`))).toEqual([spec])
+      expect(AGENT_PROMPT).toContain(`\`${spec}\``)
+    }
   })
 })
 
@@ -262,28 +255,31 @@ describe('decision ledger index', () => {
 })
 
 describe('rule citations', () => {
-  it('cites only decision and platform numbers that exist', () => {
-    const anchorsIn = (index: string, folder: string, anchor: RegExp): Set<number> => {
-      const files = [index, ...readdirSync(join(ROOT, folder)).filter((name) => name.endsWith('.md')).map((name) => `${folder}/${name}`)]
-      return new Set(files.flatMap((file) => [...readFileSync(join(ROOT, file), 'utf8').matchAll(anchor)].map((match) => Number(match[1]))))
+  it('resolves citations to the stated decision or platform file', () => {
+    const references = new Map<string, Set<string>>()
+    for (const family of ['decisions', 'platform']) {
+      const all = new Set<string>()
+      const area = join(ROOT, 'docs', family)
+      for (const name of readdirSync(area).filter(file => file.endsWith('.md'))) {
+        const text = readFileSync(join(area, name), 'utf8')
+        const numbers = new Set(Array.from(text.matchAll(/<a id="(?:item-)?(\d+)"><\/a>/g), m => m[1] ?? ''))
+        references.set(`${family}/${name}`, numbers)
+        for (const number of numbers) all.add(number)
+      }
+      references.set(`${family}.md`, all)
     }
-    const existing = {
-      decisions: anchorsIn('docs/decisions.md', 'docs/decisions', /<a id="(\d+)"><\/a>/g),
-      platform: anchorsIn('docs/platform.md', 'docs/platform', /<a id="item-(\d+)"><\/a>/g),
-    }
-    expect(existing.decisions.size).toBeGreaterThan(100)
-    expect(existing.platform.size).toBeGreaterThan(50)
-
-    const sources = execFileSync('git', ['ls-files', '--cached', '--others', '--exclude-standard', 'packages', 'registry', 'apps/lab', 'instruments', 'tools', 'docs', 'AGENTS.md'], { cwd: ROOT, encoding: 'utf8' })
-      .split('\n')
-      .filter((file) => /\.(?:tsx?|mjs|css|md)$/.test(file) && existsSync(join(ROOT, file)))
+    const sources = execFileSync('git', [
+      'grep', '--untracked', '-lzE', '(decisions|platform)(/[a-z-]+)?\\.md',
+      '--', '*.ts', '*.tsx', '*.mjs', '*.css', '*.md', 'llms.txt',
+    ], { cwd: ROOT, encoding: 'utf8' }).split('\0').filter(Boolean)
     const missing: string[] = []
+    const citation = /\b((?:decisions|platform)(?:\/[a-z-]+)?\.md)`?,?\s*(#(?:item-)?\d+(?:(?:,| and| or)\s*#\d+)*)/g
     let cited = 0
     for (const file of sources) {
-      for (const [, document, numbers] of readFileSync(join(ROOT, file), 'utf8').matchAll(/\b(decisions|platform)\.md`?\s*(#\d+(?:(?:,| and| or)\s*#\d+)*)/g)) {
-        for (const [, number] of (numbers ?? '').matchAll(/#(\d+)/g)) {
+      for (const [, document = '', numbers = ''] of readFileSync(join(ROOT, file), 'utf8').matchAll(citation)) {
+        for (const [, number = ''] of numbers.matchAll(/#(?:item-)?(\d+)/g)) {
           cited += 1
-          if (!existing[document === 'platform' ? 'platform' : 'decisions'].has(Number(number))) missing.push(`${file}: ${document}.md has no #${number}`)
+          if (!references.get(document)?.has(number)) missing.push(`${file}: ${document} has no #${number}`)
         }
       }
     }
@@ -331,66 +327,13 @@ describe('browser check index', () => {
 
 // ── guide examples ─────────────────────────────────────────────────────────
 
-const GUIDES_WITH_EXAMPLES = [
-  'README.md',
-  'llms.txt',
-  '.agents/skills/munari/SKILL.md',
-  'packages/cli/README.md',
-  'packages/cli/SKILL.md',
-  'docs/observing-a-surface.md',
-]
-const EXAMPLES_DIR = join(ROOT, 'node_modules/.cache/munari-guide-examples')
-// An example may name the reader's own components, values and modules
-// (`CardContent`, `canvasId`, `./materials/foil.material.gen`); every name it
-// imports from a package must exist with the type the example uses.
-const READER_SUPPLIED = new Set(['TS2304', 'TS2552', 'TS2582'])
-
-interface GuideExample { readonly guide: string; readonly line: number; readonly lang: 'ts' | 'tsx'; readonly code: string }
-
-function guideExamples(): GuideExample[] {
-  const examples: GuideExample[] = []
-  for (const guide of GUIDES_WITH_EXAMPLES) {
-    const text = readFileSync(join(ROOT, guide), 'utf8')
-    for (const match of text.matchAll(/```(tsx?)\n([\s\S]*?)```/g)) {
-      const code = match[2] ?? ''
-      if (!/^import [^\n]*'@petepetrash\/munari/m.test(code) && !/^} from '@petepetrash\/munari/m.test(code)) continue
-      const line = text.slice(0, match.index).split('\n').length + 1
-      examples.push({ guide, line, lang: match[1] === 'ts' ? 'ts' : 'tsx', code })
-    }
-  }
-  return examples
-}
+const GUIDES_WITH_EXAMPLES = canonicalDocs().filter(guide =>
+  !/(?:^CHANGELOG|^docs\/(?:changelog-|decisions\/|platform\/)|^instruments\/)/.test(guide),
+)
 
 describe('guide examples', () => {
-  it('compiles each example that imports Munari against the published types', () => {
-    const examples = guideExamples()
-    expect(examples.length).toBeGreaterThan(8)
-    rmSync(EXAMPLES_DIR, { recursive: true, force: true })
-    mkdirSync(EXAMPLES_DIR, { recursive: true })
-    const sources = new Map<string, GuideExample>()
-    examples.forEach((example, index) => {
-      const name = `example${index}.${example.lang}`
-      sources.set(name, example)
-      writeFileSync(join(EXAMPLES_DIR, name), `export {}\n${example.code}`)
-    })
-    writeFileSync(join(EXAMPLES_DIR, 'styles.d.ts'), "declare module '*.css'\n")
-    writeFileSync(join(EXAMPLES_DIR, 'tsconfig.json'), JSON.stringify({
-      extends: join(ROOT, 'tsconfig.json'),
-      compilerOptions: { noUnusedLocals: false, noUnusedParameters: false },
-      include: ['*.ts', '*.tsx', 'styles.d.ts'],
-    }))
-    const run = spawnSync(join(ROOT, 'node_modules/.bin/tsc'), ['-p', EXAMPLES_DIR, '--pretty', 'false'], { cwd: ROOT, encoding: 'utf8' })
-    const problems = run.stdout.split('\n').flatMap((line) => {
-      const error = line.match(/(example\d+\.tsx?)\((\d+),\d+\): error (TS\d+): (.*)$/)
-      if (!error) return line.includes('error') ? [line] : []
-      const [, name = '', row = '0', code = '', message = ''] = error
-      const unresolvedLocalModule = code === 'TS2307' && /'\.\.?\//.test(message)
-      if (READER_SUPPLIED.has(code) || unresolvedLocalModule) return []
-      const example = sources.get(name)
-      return [`${example?.guide}:${(example?.line ?? 0) + Number(row) - 2}: ${code} ${message}`]
-    })
-    expect(run.error).toBeUndefined()
-    expect(problems).toEqual([])
+  it('typechecks TypeScript examples and the site’s copyable code against the public entries', () => {
+    expect(typecheckGuideExamples(ROOT, GUIDES_WITH_EXAMPLES)).toEqual([])
   }, 120_000)
 
   it('teaches no status shape, phase name or frame step the library removed', () => {

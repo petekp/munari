@@ -1,11 +1,14 @@
 # @petepetrash/munari-cli
 
-The `munari` command copies shader presets into your project and compiles your own
-shaders for [`@petepetrash/munari/gpu`](https://github.com/petekp/munari#readme).
+The `munari` command copies recipes into your app and compiles TypeGPU shaders for
+[`@petepetrash/munari/gpu`](https://github.com/petekp/munari#readme).
+For a built-in finish, shadow or edge light, install just `@petepetrash/munari`.
+Add the matching CLI version when you need editable recipes or a custom shader.
 
 You write a shader in TypeScript with [TypeGPU](https://docs.swmansion.com/TypeGPU/),
 in a `*.material.ts` file. The compiler writes a `*.material.gen.ts` file beside
-it that holds the finished WGSL, so TypeGPU never reaches your production bundle.
+it that holds the finished WGSL. Import that generated file at runtime to keep
+TypeGPU out of the browser bundle.
 
 ```sh
 npm install @petepetrash/munari
@@ -38,5 +41,6 @@ you edit `*.material.ts` files, so the editor can find its types.
 
 ## Imports for materials
 
-- `@petepetrash/munari-cli/author` has `defineGpuMaterial`, `defineManifestMaterial`, and the functions that read the captured HTML and what is drawn behind it.
+- `@petepetrash/munari-cli/author` provides `defineGpuMaterial` to shade the captured HTML. Its `shades` array composes color functions in order at compile time. Use `defineManifestMaterial` for custom vertex and fragment stages.
+- For a separate draw around the card, use `defineEffectMaterial` from the same entry. Pass its compiled manifest to a `defineSurfaceEffect` factory on `/gpu`. See [Surface effects](https://github.com/petekp/munari/blob/v0.11.0/docs/gpu-runtime.md#effects).
 - `@petepetrash/munari-cli/finish-author` has the lighting that Munari's own finishes use.

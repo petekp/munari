@@ -113,7 +113,7 @@ const CLEAR_TEXELS = 1
  * The texels of pad on one side of a box `css` px wide stored in `texels`,
  * for ink `outset` CSS px outside it. One clear texel past the ink lets a
  * magnified plane filter the ink's outer edge, which would otherwise end hard
- * at the plane's edge (decisions/chrome.md #97). The pad then rounds up to a
+ * at the plane's edge (decisions/chrome-pad.md #97). The pad then rounds up to a
  * whole CSS px wherever that is a whole texel count: a layout that snaps to CSS
  * px, as under an emulated device scale, moved a box padded by 24.5 CSS px one
  * texel from where the store places it (gate:gpu-flight-handoff, 2026-12-11).

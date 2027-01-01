@@ -63,9 +63,7 @@ export function createLampBackdrop(renderer:WebGPURenderer,page:HTMLElement,wake
     // out of view that draw came frames later, and the copy was invalid.
     renderer.initTexture(texture)
   }
-  // The installed engine, not the raw trial probe: this backdrop works under
-  // any engine that can make a source, and asking the platform directly would
-  // leave it blank in every browser the second engine exists for.
+  // Checking only drawElementImage would skip the backdrop on snapDOM.
   const supported=captureAvailable()
   const schedule=()=>{if(alive&&supported&&!mirrorFrame)mirrorFrame=requestAnimationFrame(mirror)}
   const mirror=()=>{

@@ -82,11 +82,13 @@ To let the pointer through any other mesh, such as a shadow plane, give it a `ra
 that does nothing. A group's `raycast` does not cover its children.
 
 ```tsx
-import type * as THREE from 'three'
+import type { BufferGeometry, Material, Object3D } from 'three'
 
-const NO_HIT: THREE.Object3D['raycast'] = () => {}
+const noHit: Object3D['raycast'] = () => {}
 
-<mesh raycast={NO_HIT} geometry={shadowPlane} material={shadowMaterial} />
+function ShadowPlane({ plane, shadow }: { plane: BufferGeometry, shadow: Material }) {
+  return <mesh raycast={noHit} geometry={plane} material={shadow} />
+}
 ```
 
 The raycast tests every triangle of a mesh whose bounds the ray crosses. For a heavy

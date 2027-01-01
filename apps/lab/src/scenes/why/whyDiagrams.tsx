@@ -332,10 +332,10 @@ function EngineMetricsDiagram() {
           <Status status="live">Chrome 157+</Status>
         </div>
         <dl className="why-metrics m-ui">
-          <div><dt className="m-quiet">Typing to texture (Knobs panel, pixel ratio 2)</dt><dd className="m-readout">12 ms</dd></div>
+          <div><dt className="m-quiet">Knobs typing to texture (Chrome 151, 2×)</dt><dd className="m-readout">12 ms</dd></div>
           <div><dt className="m-quiet">Caret and selection</dt><dd className="m-readout">The browser’s own</dd></div>
-          <div><dt className="m-quiet">Fractional borders</dt><dd className="m-readout">Exact</dd></div>
-          <div><dt className="m-quiet">Clicks on a flat Surface</dt><dd className="m-readout">The browser’s own</dd></div>
+          <div><dt className="m-quiet">Fractional borders</dt><dd className="m-readout">Browser rendering</dd></div>
+          <div><dt className="m-quiet">Clicks on an eligible flat Surface</dt><dd className="m-readout">The browser’s own</dd></div>
         </dl>
       </div>
 
@@ -345,10 +345,10 @@ function EngineMetricsDiagram() {
           <Status status="fallback">Safari · Firefox · iOS</Status>
         </div>
         <dl className="why-metrics m-ui">
-          <div><dt className="m-quiet">Typing to texture (Knobs panel, pixel ratio 2)</dt><dd className="m-readout">37 ms</dd></div>
-          <div><dt className="m-quiet">Caret and selection</dt><dd className="m-readout">Drawn by Munari</dd></div>
-          <div><dt className="m-quiet">Fractional borders</dt><dd className="m-readout">Whole pixels</dd></div>
-          <div><dt className="m-quiet">Clicks on a flat Surface</dt><dd className="m-readout">Sent by Munari</dd></div>
+          <div><dt className="m-quiet">Knobs typing to texture (Chrome 151, 2×)</dt><dd className="m-readout">37 ms</dd></div>
+          <div><dt className="m-quiet">Caret and selection</dt><dd className="m-readout">Drawn for supported fields</dd></div>
+          <div><dt className="m-quiet">Fractional borders</dt><dd className="m-readout">May round to whole pixels</dd></div>
+          <div><dt className="m-quiet">Clicks on an eligible flat Surface</dt><dd className="m-readout">Sent by Munari</dd></div>
         </dl>
       </div>
     </div>

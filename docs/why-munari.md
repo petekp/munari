@@ -1,44 +1,55 @@
 # Why Munari
 
-Munari adds lighting, shaders and 3D to HTML you already have. You build a component
-once, in ordinary HTML and CSS, and it stays selectable, focusable and readable by a
-screen reader while the effect draws it. Where effects cannot run, the page shows the
-plain component with its state intact. There is no second version to keep in sync.
+Try to drag the thumb of a slider through a magnifying lens. The thumb moves
+on screen as the lens distorts it. Which point should start a drag?
 
-The [lab's Why page](https://munari.vercel.app/?scene=why) shows each point below
-running, with code.
+A shader can move pixels while the hit area stays where the control was.
+Munari lets the app bend the mesh that both drawing and input use. Press
+the visible thumb, then try its old position. The [slider example](../apps/lab/src/scenes/slider/Slider.tsx)
+uses this distinction. The slider gesture belongs to the example.
+
+## When to use it
+
+Start with an existing React component. Use a Surface when the result needs
+the component's pixels, the positions of its controls or the light it shares
+with other components.
+
+| Goal | Start with |
+| --- | --- |
+| Position, fade or tilt a flat element | CSS transforms and transitions, or your preferred animation library |
+| Animate a change between ordinary page states | The browser's View Transition API where available |
+| Draw a decorative pattern independent of the page | A standalone shader or canvas |
+| Draw an HTML element directly in a canvas on a browser you control | [HTML-in-canvas](https://developer.chrome.com/blog/html-in-canvas) |
+| Light or refract HTML, or bend a form that still accepts input | [Munari on WebGPU](gpu-runtime.md) |
+| Place HTML among models and lights in an existing Three.js scene | [Munari with Three.js](scene-content.md) |
+| Build a scene without HTML | Your scene renderer, such as Three.js |
 
 ## What it takes care of
 
-- **The handoff.** The page keeps showing your element until the scene has drawn it, so
-  there is no blank frame. The element keeps its focus, selection and scroll position
-  when it moves.
-- **Input on bent and tilted surfaces.** A click lands on the control you see, even on
-  a curved mesh. The page beside the effect stays clickable.
-- **3D parts that follow the layout.** `Surface.Anchor` places a mesh over a named HTML
-  element and moves it in the same frame as the pixels.
-- **Sharpness and cost.** Text is captured again at the right density when it changes
-  size, and a page at rest draws nothing.
-- **Pages that stay HTML.** `useElementCapture` gives a lens or a reflection a picture of
-  an element that never leaves the page.
+- Munari captures HTML and tracks its place in the layout. On the Three.js entry, `Surface.Anchor` positions a mesh using a box measured with the same captured pixels.
+- The original control owns its state and handlers. Where direct browser input cannot follow the geometry, Munari maps the pointer back to the HTML. A vertex shader alone does not supply that mapping.
+- A page-backed Surface keeps showing the page while the scene prepares. The renderer checks that the scene drew the content before it takes over. An interrupted lift can return to the page.
+- The canvas can rest between changes. A moving light, a blinking caret or a continuous animation can still require work.
 
-## Choose the right tool
+For a reflection of text that should stay on the page, use [element capture](element-capture.md). For a persistent material, the Surface can stay in the scene. The [live walkthrough](https://munari.vercel.app/?scene=why) shows both uses.
 
-| You need | Use |
-| --- | --- |
-| Flat, tilted panels with no shaders | CSS `perspective()`, or Drei's `<Html transform>` |
-| One flat element that always lives in a canvas, in Chrome only | HTML-in-canvas directly |
-| Shaders, light or finishes on page elements | Munari's `/gpu` entry |
-| Page elements in a 3D scene with your own meshes | Munari's root entry, with Three.js |
+## What you keep
+
+Keep your markup, state, gestures and animation library. Your app supplies
+values such as the bend or the distance above the page. Munari uses those
+values to draw. The [Effects demo](../apps/lab/src/scenes/effects/Effects.tsx)
+imports a spring from the lab and uses the public `onFrame` callback. See
+[how to drive a Surface](observing-a-surface.md#drive-the-motion-yourself).
+
+A visible effect can outlive the gesture that started it. Use the Surface's
+reported [presentation](observing-a-surface.md#read-the-status) to tell when
+the page or the scene is showing.
 
 ## What it costs
 
-- **Download.** The [README](../README.md#requirements) has the size of each entry. The
-  root entry brings Three.js, so load it with a dynamic import on the routes that use it.
-- **Browsers.** HTML-in-canvas is in Chrome. Safari, Firefox and iOS need
-  [snapDOM](capture-engines.md), which is slower, and holds a live Surface still while
-  the scene shows it.
-- **Shaders.** The root entry takes TSL node materials. GLSL materials, and Drei helpers
-  built on them, such as `Text`, do not work.
-- **Markup.** Content follows a few [authoring rules](authoring.md), such as no
-  `mask-image`. Content that cannot be captured, such as an iframe, stays on the page.
+- The WebGPU entry can run without Three.js. Load the Three.js entry only on routes that need it. Capture, texture uploads and shader preparation also have a cost.
+- [Capture engines](capture-engines.md) differ. Enabling snapDOM provides another way to capture HTML. It cannot provide WebGPU or guarantee that every frame of changing content is shown.
+- Captured markup follows [authoring rules](authoring.md). Native top-layer UI still draws on the page. Some controls require relayed events. Check keyboard focus, text editing and assistive technology with your component.
+- Decide what the user can do [without the effect](native-fallback.md). A page-backed Surface can show its original HTML. A scene-only label needs its own fallback.
+
+[Start with one component](../README.md#your-first-surface) or read the [product principles](product.md) for contributions.

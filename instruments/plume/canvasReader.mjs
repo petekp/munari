@@ -1,5 +1,4 @@
-// The plume canvas reader — the in-page draw and readback probe:plume samples
-// particles with.
+// Plume canvas reader — draws particles and reads their pixels during the same frame.
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 

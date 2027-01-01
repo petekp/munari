@@ -13,7 +13,7 @@ One prop for each effect was rejected. Each prop needed its own loading, waiting
 ### The list
 
 - The list is on the card. A canvas has none.
-- One effect of each kind draws, the last one listed. Two effects that draw in the same place both draw, in the list's order.
+- Each factory defines a kind. Calling the same factory twice keeps the last entry in its own place. Two different factories draw independently, even if their names match. On `/gpu`, page shadows draw first. Custom effects in the same stage draw in list order.
 - Options hold plain data and are compared by value, so a list written inline changes nothing while its values stay the same.
 - An effect that leaves the list goes in one frame. The exception is a card that is landing. It keeps the effects it drew until the page has it back, and an effect added then waits for the next lift. Without that, `effects={[isOpen && edgeLight()]}` cut the light off in one frame as the card closed.
 - An entry that no factory of this entry point made draws nothing. Development logs one error.
@@ -26,7 +26,7 @@ An effect holds a lift, or a change of material, for 500 ms at most, the wait a 
 
 ### An effect of the app's own
 
-It writes one thing, its own draw. It cannot change the capture, the card's pixels, its shape, its pose or another effect. An effect that has to change the card's pixels is a `material`.
+A custom effect owns a separate draw. It cannot change the source, the card's material, its shape, its pose or another effect. Use a material to shade the card itself. The app can change the pose or geometry through the renderer's frame API. See the [product principles](../product.md#decide-what-to-ship) for future additions.
 
 - It draws on a flat plane around the card, as wide as its `reach`. The capture does not grow. Growing it was rejected, because every change of the content would upload the wider picture.
 - It draws nothing on a card whose material moves its corners in the shader, or on a three.js mesh with its own geometry, because nothing outside the shader knows that shape. Development says so once for each effect. On `/gpu` it follows a card bent with `ctx.deform`.

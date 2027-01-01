@@ -2,8 +2,8 @@
 // Two bytes retain subpixel distance without requiring float-texture support.
 // The shadow pass intersects these outlines as thin sheets at their elevations.
 // Generation happens only when the source layout changes.
-// Decision #50 records the silhouette failure and the pixel checks. This module
-// owns the distance transform; lightInkMask reads layout and lightShadowMaterial traces it.
+// lightInkMask reads layout. This module computes the distances that
+// lightShadowMaterial traces.
 
 // A 512 CSS-pixel span gives 1/128 px precision in two bytes (decision #50).
 export const SHADOW_DISTANCE_RANGE = 256

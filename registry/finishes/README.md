@@ -4,10 +4,11 @@ Tuned values for the `finish` prop, with a text color for each. Run
 `npx munari add finishes`, or copy `finishes.ts` and `inks.ts`. They work with both entries.
 
 ```tsx
+import { Surface } from '@petepetrash/munari/gpu'
 import { lacquerCrimson } from './finishes'
 
-<Surface inScene={inScene} finish={lacquerCrimson}>…</Surface>
-<Surface inScene={inScene} finish={{ ...lacquerCrimson, color: '#0d3b66' }}>…</Surface>
+const crimson = <Surface inScene finish={lacquerCrimson}><div className="card">Ruby</div></Surface>
+const blue = <Surface inScene finish={{ ...lacquerCrimson, color: '#0d3b66' }}><div className="card">Ocean</div></Surface>
 ```
 
 Import a preset by its own name, and your bundle leaves out the rest. The `finishes`

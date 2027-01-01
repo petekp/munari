@@ -2,7 +2,7 @@
 
 What owns each kind of state in Munari, and what each signal proves. Read it when you do not know which part to change, or whether an observation is enough. The [glossary](../CONTEXT.md) defines the terms, and the [agent guide](agent-workflow.md) says where to start on a task.
 
-The DOM keeps the content and its interaction. Munari decides which renderer shows it at each moment.
+The DOM keeps the content and its interaction. The app chooses what a gesture means and how visual values change. Munari decides which renderer shows the content at each moment. See [what belongs in Munari](product.md).
 
 ## Two bindings over one core
 
@@ -23,7 +23,7 @@ Both share the status type ([#117](decisions/status.md#117)), the registry that 
 
 | Owner | Owns | Does not |
 |---|---|---|
-| App or recipe | Content state, the `inScene` request, gestures, look and tuning | Say that a draw succeeded, or force a release |
+| App or recipe | Content state, the `inScene` request, gestures, animation curves and visual parameters | Say that a draw succeeded, or force a release |
 | Surface identity (`useSurfaceHandle`, `createSurface`) | A stable reference across separate trees | Own DOM or GPU resources |
 | Surface declaration | Its parts, its request and its callbacks | Own the scene's material |
 | Source | The capture, its texture, painted size, density and measured outline, shadow and corners | Own app state or what is visible |

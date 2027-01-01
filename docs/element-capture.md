@@ -1,16 +1,23 @@
 # Capture an element that stays native
 
-`useElementCapture` gives a scene a texture of an element that stays on the page,
+On the Three.js entry, `useElementCapture` gives a scene a texture of an element that stays on the page,
 where the reader can still select and edit it.
 
 ```tsx
-const capture = useElementCapture()
-return (
-  <>
-    <article ref={capture.ref}>Native selectable content</article>
-    <SurfaceCanvas><GlassEffect capture={capture} /></SurfaceCanvas>
-  </>
-)
+import type { ComponentType } from 'react'
+import { SurfaceCanvas, useElementCapture, type ElementCapture } from '@petepetrash/munari'
+
+function Article({ GlassEffect }: { GlassEffect: ComponentType<{ capture: ElementCapture }> }) {
+  const capture = useElementCapture()
+  return (
+    <section style={{ position: 'relative' }}>
+      <article ref={capture.ref}>Native selectable content</article>
+      <SurfaceCanvas pointerMode="surfaces" style={{ position: 'absolute', inset: 0 }}>
+        <GlassEffect capture={capture} />
+      </SurfaceCanvas>
+    </section>
+  )
+}
 ```
 
 `GlassEffect` is your scene component. Inside it, `useCaptureFrame(capture).get()`
@@ -30,7 +37,8 @@ texture, so do not dispose it.
 The capture follows the user's input on the element, its layout, stylesheets, fonts
 and images, and the end of a transition. It does not follow a change your code makes,
 such as new data. Call `capture.refresh()` after one, or pass
-`useElementCapture({ live: true })` to follow every mutation and running animation.
+`useElementCapture({ live: true })` to follow changes and running animations.
+The copy can trail the page, especially on [snapDOM](capture-engines.md#which-engine-and-what-it-adds).
 
 The texture shows a copy of the element. The copy builds in short tasks between
 frames. After a change, the frame keeps the last finished copy until the next one is
@@ -124,13 +132,18 @@ those records. Two functions from `/advanced` drop them:
 ```tsx
 import { controlsUnchangedSince, withoutRestoredWrites } from '@petepetrash/munari/advanced'
 
-let controlsUnchanged = controlsUnchangedSince(element)
-const observer = new MutationObserver((records) => {
-  const changes = withoutRestoredWrites(records, controlsUnchanged)
-  controlsUnchanged = controlsUnchangedSince(element)
-  if (changes.length > 0) capture.refresh()
-})
-observer.observe(element, { subtree: true, childList: true, characterData: true, attributes: true, attributeOldValue: true })
+function observe(element: HTMLElement, capture: { refresh(): void }) {
+  let controlsUnchanged = controlsUnchangedSince(element)
+  const observer = new MutationObserver(records => {
+    const changes = withoutRestoredWrites(records, controlsUnchanged)
+    controlsUnchanged = controlsUnchangedSince(element)
+    if (changes.length > 0) capture.refresh()
+  })
+  observer.observe(element, {
+    subtree: true, childList: true, characterData: true, attributes: true, attributeOldValue: true,
+  })
+  return () => observer.disconnect()
+}
 ```
 
 Pass `attributeOldValue: true` on every `observe` call, or a removed attribute reads as
@@ -151,12 +164,26 @@ capture of the old state over the target. Your update runs once that capture is 
 screen, and the live page shows when the effect ends.
 
 ```tsx
-const stamps = useCaptureTransition()
+import { useRef, useState, type ComponentType } from 'react'
+import { SurfaceCanvas, useCaptureTransition, type CaptureTransition } from '@petepetrash/munari'
 
-<SurfaceCanvas>
-  <StampEffect transition={stamps} />
-</SurfaceCanvas>
-<button onClick={() => stamps.start(card, () => setCount(n => n + 1))}>Stamp</button>
+function Counter({ StampEffect }: { StampEffect: ComponentType<{ transition: CaptureTransition }> }) {
+  const stamps = useCaptureTransition()
+  const card = useRef<HTMLButtonElement>(null)
+  const [count, setCount] = useState(0)
+
+  return (
+    <section style={{ position: 'relative' }}>
+      <SurfaceCanvas pointerMode="surfaces" style={{ position: 'absolute', inset: 0 }}>
+        <StampEffect transition={stamps} />
+      </SurfaceCanvas>
+      <button ref={card} type="button" style={{ background: 'white' }}
+        onClick={() => stamps.start(card.current, () => setCount(n => n + 1))}>
+        Stamp {count}
+      </button>
+    </section>
+  )
+}
 ```
 
 - `start(target, update)` runs each update once, in order. Call it from an event
@@ -173,25 +200,46 @@ const stamps = useCaptureTransition()
 
 ### Write the effect
 
-The effect calls `useCaptureTransitionEffect` from `@petepetrash/munari/advanced`
-inside a `SurfaceCanvas`. It is provisional: its shape may change in any release.
+Your `StampEffect` supplies the snapshots, texture storage, shader and animation.
+Munari waits for the outgoing image to cover the target before applying the update.
+The `/advanced` hook is provisional. Its shape may change in any release.
 
 ```tsx
-const { cover } = useCaptureTransitionEffect(transition, {
-  accept: ({ target }) => {
-    if (running.current) return 'wait'   // or 'skip' to apply the update with no effect
-    return {
-      before: snapshot(target),          // { element, size }, a detached copy
-      after: () => snapshot(target),     // optional capture of the new state
-      copy: (frame, side) => copyInto(myTarget, frame.texture, side),
-      ready: () => { startedAt.current = performance.now() },
-      abort: () => { running.current = null },
-    }
-  },
-  finish: () => { running.current = null },
-})
-return <mesh {...cover} material={wipe} />
+import type { CaptureTransition } from '@petepetrash/munari'
+import {
+  useCaptureTransitionEffect, type CaptureTransitionRun, type CaptureTransitionSnapshot,
+} from '@petepetrash/munari/advanced'
+
+type Stamp = {
+  busy(): boolean
+  snapshot(target: HTMLElement): CaptureTransitionSnapshot | null
+  copy: CaptureTransitionRun['copy']
+  play(): void
+  stop(): void
+}
+
+function useStamp(transition: CaptureTransition, stamp: Stamp) {
+  return useCaptureTransitionEffect(transition, {
+    accept: ({ target }) => {
+      if (stamp.busy()) return 'wait'
+      const before = stamp.snapshot(target)
+      if (!before) return 'skip'
+      return {
+        before,
+        after: () => target.isConnected ? stamp.snapshot(target) : null,
+        copy: (frame, side) => stamp.copy(frame, side),
+        ready: () => stamp.play(),
+        abort: () => stamp.stop(),
+      }
+    },
+    finish: () => stamp.stop(),
+  })
+}
 ```
+
+Inside `StampEffect`, call `const { cover } = useStamp(transition, stamp)` and
+spread `{...cover}` on the mesh that draws the stamp. The [transition test scene](../apps/lab/src/scenes/stress/stressCaptureTransition.tsx)
+shows how to capture, copy and draw both states.
 
 - Pass the same transition on every render, and connect one effect to it. A second
   effect throws.

@@ -4,8 +4,10 @@
 //
 // Ownership: imported by `whyData.ts`; rendered inside `CopyBlock` in `Why.tsx`.
 
-export const HANDOFF_SNIPPET = `// NoteCard is your component.
-function LitCardHandoff() {
+export const HANDOFF_SNIPPET = `import { useId, useState, type ReactNode } from 'react'
+import { Surface, SurfaceCanvas, useCaptureSupport } from '@petepetrash/munari'
+
+function LitCardHandoff({ children }: { children: ReactNode }) {
   const canvasId = useId()
   const supported = useCaptureSupport()
   const [inScene, setInScene] = useState(false)
@@ -27,7 +29,7 @@ function LitCardHandoff() {
         </SurfaceCanvas>
       )}
       <Surface.Root canvasId={canvasId} inScene={inScene} finish={{ color: null, roughness: 0.32, metalness: 0.05 }}>
-        <Surface.HTML><NoteCard /></Surface.HTML>
+        <Surface.HTML>{children}</Surface.HTML>
         <Surface.Scene>
           <Surface.Mesh />
         </Surface.Scene>
@@ -39,22 +41,26 @@ function LitCardHandoff() {
   )
 }`
 
-export const CURVED_INPUT_SNIPPET = `// Pair hover selectors so bent and fallback surfaces match:
-// .wave-btn:hover, .wave-btn[data-hover] { background: #000; color: #fff; }
+export const CURVED_INPUT_SNIPPET = `import { useEffect, useRef } from 'react'
+import { useThree } from '@react-three/fiber'
+import type { PlaneGeometry } from 'three'
+import { Surface, deformSurfaceGeometry, useCanvasFrame } from '@petepetrash/munari'
 
-// Render it inside Surface.Scene.
-function CurvedSheet({ width, height }: { width: number; height: number }) {
-  const geoRef = useRef<THREE.PlaneGeometry>(null)
+// Render inside Surface.Scene. The app supplies the bend in CSS pixels.
+function CurvedSheet({ width, height, bend }: {
+  width: number, height: number, bend: number
+}) {
+  const geoRef = useRef<PlaneGeometry>(null)
+  const invalidate = useThree(state => state.invalidate)
+  useEffect(() => invalidate(), [invalidate, width, height, bend])
 
-  useCanvasFrame(({ clock, invalidate }) => {
+  useCanvasFrame(() => {
     const geometry = geoRef.current
     if (!geometry) return
-    invalidate()
-    const t = clock.getElapsedTime()
     deformSurfaceGeometry(geometry, [width, height], (x, y) => ({
       x,
       y,
-      z: Math.sin((x / width) * Math.PI * 2 + t) * 18,
+      z: Math.sin((x / width) * Math.PI) * bend,
     }))
   })
 
@@ -68,7 +74,15 @@ function CurvedSheet({ width, height }: { width: number; height: number }) {
   )
 }`
 
-export const ANCHOR_TSL_SNIPPET = `const ignoreRaycast = () => {}
+export const ANCHOR_TSL_SNIPPET = `import { useEffect, useMemo } from 'react'
+import { MeshBasicNodeMaterial } from 'three/webgpu'
+import { uv, vec3, vec4 } from 'three/tsl'
+import {
+  applyCornerMask, decodeSurfaceColor, premultipliedOutput,
+  useSurfaceAnchorBox, useSurfaceNodes,
+} from '@petepetrash/munari'
+
+const ignoreRaycast = () => {}
 
 function ButtonBezel() {
   const box = useSurfaceAnchorBox()
@@ -87,7 +101,7 @@ function ButtonBezel() {
 function CoolTintMaterial() {
   const surface = useSurfaceNodes()
   const material = useMemo(() => {
-    const m = new MeshBasicNodeMaterial({ transparent: true })
+    const m = new MeshBasicNodeMaterial({ transparent: true, premultipliedAlpha: true })
     const sample = decodeSurfaceColor(applyCornerMask(surface.map.sample(uv()), surface.radiusMask()))
     m.outputNode = premultipliedOutput(vec4(sample.rgb.mul(vec3(0.85, 0.95, 1)), sample.a))
     return m
@@ -96,7 +110,9 @@ function CoolTintMaterial() {
   return <primitive object={material} attach="material" />
 }`
 
-export const SPATIAL_BOARD_SNIPPET = `export function SpatialBoard() {
+export const SPATIAL_BOARD_SNIPPET = `import { FocusGroup, FocusScene, SceneSurface, SurfaceCanvas } from '@petepetrash/munari'
+
+export function SpatialBoard() {
   return (
     <SurfaceCanvas frameloop="demand" lighting="none" camera={{ position: [0, 0, 5], fov: 45 }}>
       <ambientLight intensity={0.5} />
@@ -120,9 +136,12 @@ export const SPATIAL_BOARD_SNIPPET = `export function SpatialBoard() {
   )
 }`
 
-export const ELEMENT_CAPTURE_SNIPPET = `// MagnifyingBand is your scene component. It reads the texture
-// with useCaptureFrame(capture).
-export function PageWithLens() {
+export const ELEMENT_CAPTURE_SNIPPET = `import type { ComponentType } from 'react'
+import { SurfaceCanvas, useElementCapture, type CaptureHandle } from '@petepetrash/munari'
+
+export function PageWithLens({ MagnifyingBand }: {
+  MagnifyingBand: ComponentType<{ capture: CaptureHandle }>
+}) {
   const capture = useElementCapture()
   return (
     <div style={{ position: 'relative' }}>
@@ -145,7 +164,4 @@ export function PageWithLens() {
 
 export const SNAPDOM_SNIPPET = `import { enableSnapdomCapture } from '@petepetrash/munari/snapdom'
 
-// Uses HTML-in-canvas where the browser has it, and snapDOM elsewhere.
-enableSnapdomCapture({
-  isolatedTextInputs: 'input[data-munari-capture-region]',
-})`
+enableSnapdomCapture()`

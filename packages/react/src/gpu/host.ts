@@ -1,9 +1,8 @@
 // Shared GpuHost coordinator — bridges DOM surface registrations with the
 // demand/manual WebGPU canvas loop.
 //
-// The law: one host tracks all surfaces registered to a `canvasId` and wakes
-// the render loop only when animations, uploads, or lighting ask for work
-// (decisions.md #33, #39).
+// Surfaces with the same canvasId share a scheduler. A work claim made
+// during encoding uses the open frame (decisions.md #87, #127).
 //
 // Ownership: `SurfaceCanvas.tsx` drives ticks and renderer lifecycle on this
 // host; `Surface.tsx` registers/unregisters surfaces; `gpuPointerGate.ts`

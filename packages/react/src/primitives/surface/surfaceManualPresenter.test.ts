@@ -15,8 +15,8 @@ const airborne = () => {
 }
 
 beforeEach(() => {
-  class WithTrial { drawElementImage() {} }
-  vi.stubGlobal('CanvasRenderingContext2D', WithTrial)
+  class WithDrawElementImage { drawElementImage() {} }
+  vi.stubGlobal('CanvasRenderingContext2D', WithDrawElementImage)
 })
 
 afterEach(() => vi.unstubAllGlobals())

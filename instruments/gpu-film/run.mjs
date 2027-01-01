@@ -146,7 +146,7 @@ async function runFlightFilm(browser, baseUrl, outDir) {
     assert.ok(descVerdict.ok, `Flight descent film verify failed: ${descVerdict.reasons.join('; ')}`)
 
     const handoffDiff = analysis.frameDiff(shots.length - 3, shots.length - 2)
-    // Measured baselines (docs/decisions/project.md #84):
+    // Flight landing measurements with this filmstrip:
     // - macOS hardware GPU (2026-11-28): meanAbsDiff=1.63, p95AbsDiff=1.67
     // - Linux SwiftShader CI (run 46219063457): meanAbsDiff=4.31, p95AbsDiff=2.33
     // 95%+ of pixels match closely; ~3-4% FreeType glyph AA / subpixel border delta between

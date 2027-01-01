@@ -48,8 +48,7 @@ globalThis.IS_REACT_ACT_ENVIRONMENT = false
 let container: HTMLDivElement
 
 beforeEach(() => {
-  class WithTrial { drawElementImage() {} }
-  vi.stubGlobal('CanvasRenderingContext2D', WithTrial)
+  vi.stubGlobal('CanvasRenderingContext2D', class { drawElementImage() {} })
   container = document.createElement('div')
   document.body.append(container)
 })

@@ -271,12 +271,8 @@ export interface DomTextureSourceOptions {
 /**
  * Thrown when no installed capture engine can make a source here.
  *
- * The default engine rests on an origin trial, so "the trial is not here"
- * is a first-class answer and deserves a first-class error. Consumers that
- * want to degrade rather than crash should ask `supportsCapture()` (or
- * `captureEngine().available()`) BEFORE mounting a Surface — by the time
- * this throws, the honest answer was already available and simply never
- * requested.
+ * Low-level callers can check captureEngine().available() first.
+ * A page-backed Surface can keep its content on the page.
  */
 export class UnsupportedPlatformError extends Error {
   override readonly name = 'UnsupportedPlatformError'

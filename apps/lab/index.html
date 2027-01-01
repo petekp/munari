@@ -47,13 +47,8 @@
     <meta name="twitter:description" content="Munari is a React library that draws live HTML in WebGPU and Three.js scenes, with real light, materials and motion." />
     <meta name="twitter:image" content="https://munari.vercel.app/og-image.png?v=contour-mint" />
     <meta name="twitter:image:alt" content="Colorful 3D Munari letters over soft pastel waves. HTML, 3D, and Shaders, Unified." />
-    <!-- The demo's own permission. An origin-trial token is a signed claim —
-         "this origin may use HTMLInCanvas until this date" — that Chrome
-         verifies against a public key it ships with, so a visitor needs no
-         flag and installs nothing. The claim is bound to
-         https://munari.vercel.app:443. Localhost is a different origin, so
-         development still needs chrome://flags/#canvas-draw-element — the
-         tag is inert there, not permissive. -->
+    <!-- This token is scoped to the hosted demo. Chrome 157 and later
+         support HTML-in-canvas without an origin trial. -->
     <meta
       http-equiv="origin-trial"
       content="AkkQU0n2rGB60aXya1yFz57cMW26u3QlPOHhCt/a30ob1wfCLVgVr+Gd3sfbAsnpl3AOI81gbT1hu5JVCSfNDwgAAABXeyJvcmlnaW4iOiJodHRwczovL211bmFyaS52ZXJjZWwuYXBwOjQ0MyIsImZlYXR1cmUiOiJIVE1MSW5DYW52YXMiLCJleHBpcnkiOjE4MDM5NDU2MDB9"

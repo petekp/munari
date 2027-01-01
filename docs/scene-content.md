@@ -1,24 +1,35 @@
 # Add custom scene content
 
-Use the composed form of a Surface when an effect needs its own meshes or logic. The
-examples assume a sized `SurfaceCanvas` on the page, as in the
-[first example](../README.md#your-first-surface).
+Use the Three.js entry when HTML shares a scene with your own meshes or cameras.
+The examples assume a sized `SurfaceCanvas` on the page, as in the
+[Three.js example](../README.md#in-a-threejs-scene).
 
 ```tsx
-<Surface.Root inScene={selected} canvasId="card">
-  <Surface.HTML><Card /></Surface.HTML>
-  <Surface.Scene>
-    <Surface.Mesh>
-      <CardParts />
-    </Surface.Mesh>
-  </Surface.Scene>
-</Surface.Root>
+import { useId, type ReactNode } from 'react'
+import { Surface, SurfaceCanvas } from '@petepetrash/munari'
 
-<SurfaceCanvas id="card"><Lights /></SurfaceCanvas>
+type CardProps = { selected: boolean, card: ReactNode, parts: ReactNode, lights: ReactNode }
+
+function CardScene({ selected, card, parts, lights }: CardProps) {
+  const id = useId()
+  return (
+    <>
+      <Surface.Root inScene={selected} canvasId={id}>
+        <Surface.HTML>{card}</Surface.HTML>
+        <Surface.Scene>
+          <Surface.Mesh>{parts}</Surface.Mesh>
+        </Surface.Scene>
+      </Surface.Root>
+      <SurfaceCanvas id={id} pointerMode="surfaces" style={{ position: 'absolute', inset: 0 }}>
+        {lights}
+      </SurfaceCanvas>
+    </>
+  )
+}
 ```
 
-`Card`, `CardParts` and `Lights` are your components: the HTML, the 3D parts that move
-with it, and ordinary R3F lights. `Surface.Mesh` draws the captured HTML and carries its
+Pass the HTML as `card`, the 3D parts that move with it as `parts`, and R3F lights
+as `lights`. `Surface.Mesh` draws the captured HTML and carries its
 input. The [cutaway scene](../apps/lab/src/scenes/cutaway-prototype/CutawayPrototype.tsx)
 is a full version.
 
@@ -34,7 +45,9 @@ is a full version.
 `SceneSurface` draws HTML that exists only in the scene, such as a label:
 
 ```tsx
-<SurfaceCanvas camera={{ position: [0, 0, 5] }}>
+import { SceneSurface, SurfaceCanvas } from '@petepetrash/munari'
+
+const label = <SurfaceCanvas camera={{ position: [0, 0, 5] }}>
   <group position={[0, 0.5, 0]}>
     <SceneSurface size={[240, 80]}>
       <div style={{ width: 240, height: 80, background: 'white' }}>Scene label</div>
@@ -57,11 +70,11 @@ plane at the z you give:
 
 ```tsx
 import { SurfaceCanvas, getCanvasViewport, screenToPlane } from '@petepetrash/munari'
-import { Vector3 } from 'three'
+import { Vector3, type Object3D } from 'three'
 
 <SurfaceCanvas id="stage" orthographic camera={{ zoom: 1, position: [0, 0, 500] }} />
 
-function onPointerMove(event: PointerEvent) {
+function moveMarker(marker: Object3D, event: PointerEvent) {
   const viewport = getCanvasViewport('stage')
   if (!viewport) return // no canvas with that id, or it has no renderer yet
   marker.position.copy(screenToPlane(event.clientX, event.clientY, viewport, 0, new Vector3()))
@@ -96,7 +109,7 @@ GLSL. Opaque materials need nothing special. For the rest:
 - A material that samples the canvas, such as Three's transmission, reads premultiplied
   sRGB. Divide by alpha and decode it before use. A finish with `transmission` does this.
 
-[Decision #72](decisions.md) has the reasons.
+[Decision #72](decisions/renderer.md#72) has the reasons.
 
 ### A custom material on Surface.Mesh
 
@@ -112,7 +125,7 @@ import { Surface, applyCornerMask, decodeSurfaceColor, premultipliedOutput, useS
 function TintMaterial() {
   const surface = useSurfaceNodes()
   const material = useMemo(() => {
-    const m = new MeshBasicNodeMaterial({ transparent: true })
+    const m = new MeshBasicNodeMaterial({ transparent: true, premultipliedAlpha: true })
     const sample = decodeSurfaceColor(applyCornerMask(surface.map.sample(uv()), surface.radiusMask()))
     m.outputNode = premultipliedOutput(vec4(sample.rgb.mul(vec3(0.5, 1, 1)), sample.a))
     return m
@@ -121,12 +134,16 @@ function TintMaterial() {
   return <primitive object={material} attach="material" />
 }
 
-<Surface.Root inScene={inScene}>
-  <Surface.HTML><Card /></Surface.HTML>
-  <Surface.Scene>
-    <Surface.Mesh material={<TintMaterial />} />
-  </Surface.Scene>
-</Surface.Root>
+function TintedCard({ children }: { children: React.ReactNode }) {
+  return (
+    <Surface.Root inScene>
+      <Surface.HTML>{children}</Surface.HTML>
+      <Surface.Scene>
+        <Surface.Mesh material={<TintMaterial />} />
+      </Surface.Scene>
+    </Surface.Root>
+  )
+}
 ```
 
 `surface.map` is the capture. `applyCornerMask` cuts the Surface's rounded corners, and
@@ -152,15 +169,20 @@ cached can take a few hundred milliseconds, and the content waits on the page un
 then. To build ahead, mount `Surface.Prewarm` with meshes that wear the same materials:
 
 ```tsx
-<SurfaceCanvas>
-  <Surface.Prewarm onReady={() => setPrewarmed(true)}>
-    <mesh>
-      <planeGeometry />
-      <TintMaterial />
-    </mesh>
-  </Surface.Prewarm>
-  {/* Surfaces that mount later */}
-</SurfaceCanvas>
+import { Surface, SurfaceCanvas } from '@petepetrash/munari'
+
+function Warmup({ material, ready }: { material: React.ReactNode, ready: () => void }) {
+  return (
+    <SurfaceCanvas>
+      <Surface.Prewarm onReady={ready}>
+        <mesh>
+          <planeGeometry />
+          {material}
+        </mesh>
+      </Surface.Prewarm>
+    </SurfaceCanvas>
+  )
+}
 ```
 
 The meshes are never drawn, and `onReady` fires once every build has finished. Keep
@@ -193,9 +215,13 @@ When your compositor draws Surfaces into a render target first, Munari cannot se
 reach the screen, so the page never lets go. Attach `useSurfaceOutput` to the final mesh:
 
 ```tsx
+import type { Material, RenderTarget } from 'three'
 import { useSurfaceOutput } from '@petepetrash/munari/advanced'
 
-function FinalPass() {
+function FinalPass({ sceneTarget, compositeMaterial }: {
+  sceneTarget: RenderTarget
+  compositeMaterial: Material
+}) {
   const output = useSurfaceOutput([sceneTarget])
   return (
     <mesh {...output} material={compositeMaterial}>
@@ -218,7 +244,9 @@ function FinalPass() {
 of a canvas's GPU memory. Both default to `true`:
 
 ```tsx
-<SurfaceCanvas gl={{ antialias: false, depth: false }}>
+import { SurfaceCanvas } from '@petepetrash/munari'
+
+const canvas = <SurfaceCanvas gl={{ antialias: false, depth: false }} />
 ```
 
 - `antialias` smooths triangle edges. With `depth`, it takes 32 bytes per canvas pixel,
@@ -236,18 +264,23 @@ yours, take over the frames:
 import { takeRendererFrames } from '@petepetrash/munari/advanced'
 import { WebGPURenderer } from 'three/webgpu'
 
-const renderer = new WebGPURenderer({ canvas: canvasElement })
-await renderer.init()
-const frames = takeRendererFrames(renderer)
+import type { Camera, Scene } from 'three'
 
-function draw() {
-  frames?.step()
-  renderer.render(scene, camera)
+async function start(canvas: HTMLCanvasElement) {
+  const renderer = new WebGPURenderer({ canvas })
+  await renderer.init()
+  const frames = takeRendererFrames(renderer)
+  return {
+    draw(scene: Scene, camera: Camera) {
+      frames?.step()
+      renderer.render(scene, camera)
+    },
+    dispose() {
+      frames?.release()
+      renderer.dispose()
+    },
+  }
 }
-
-// When the canvas goes away:
-frames?.release()
-renderer.dispose()
 ```
 
 Call `step()` once before each frame you draw. It advances the time that TSL's `time`

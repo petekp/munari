@@ -133,7 +133,7 @@ export function createDomTextureSource(
   options: DomTextureSourceOptions = {},
 ): DomTextureSource {
   // Refuse BEFORE building anything. Reaching `canvas.requestPaint()` on a
-  // browser without the trial threw a bare "requestPaint is not a function"
+  // browser without HTML-in-canvas threw a bare "requestPaint is not a function"
   // out of every Surface at once, which unmounted the r3f tree and left a
   // solid black page with no DOM and no message (Chrome 150 without
   // --enable-features=CanvasDrawElement, 2026-08-03). It also appended the

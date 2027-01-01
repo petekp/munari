@@ -1,8 +1,9 @@
 # Capture engines
 
 A capture engine turns your HTML into a texture. HTML-in-canvas is the default. It is
-part of Chrome 157 and later. snapDOM is a library that works in any browser, and you
-turn it on yourself.
+part of [Chrome 157 and later](https://developer.chrome.com/blog/html-in-canvas).
+Enable snapDOM for another way to capture HTML, including in Safari and Firefox.
+A capture engine supplies the picture. The browser must also support the renderer.
 
 ## Turn on snapDOM
 
@@ -37,9 +38,9 @@ animated SVG plays on the page and stands still in the scene, as with snapDOM.
 | Text caret | the browser's own | drawn by Munari, except in email and number fields that hold text |
 | Text selection | the browser's own | drawn by Munari, as often during a drag as the cost of a capture allows |
 | Pointer input | the browser's own on a flat, uncovered Surface | relayed, so [hover needs its twin](authoring.md#pointer-and-focus-state-needs-attribute-twins) |
-| Fractional borders and boxes | exact | rounded to whole CSS pixels |
+| Fractional borders and boxes | browser rendering | can round to whole CSS pixels ([platform #28](platform/snapdom.md#item-28)) |
 | While a Surface changes size | captured every frame | the last capture, stretched until it settles |
-| Input to texture (Knobs panel, pixel ratio 2) | 12 ms | 37 ms, and up to 150 ms more while it is already capturing |
+| Input to texture (Knobs, Chrome 151, pixel ratio 2) | 12 ms | 37 ms, and up to 150 ms more while it is already capturing |
 
 An `ElementSurface` or `useElementCapture` copy shows no caret or selection on snapDOM.
 
@@ -50,11 +51,10 @@ with every capture ([decision #157](decisions/capture-pacing.md#157)). Content w
 
 ## When a capture updates
 
-Without `live`, both engines follow the same things: the user's input on the content and
-the DOM changes that answer it, layout, fonts, images, and the end of a transition.
+On the Three.js entry, both engines normally follow user input and the DOM changes
+that answer it, layout, fonts, images and the end of a transition.
 
-They do not follow a change that nobody asked for, such as a clock, an animation loop,
-new props or data that arrives later. For those:
+For a clock, animation loop, new props or data that arrives later, choose how to refresh.
 
 - Pass `live` to follow everything on HTML-in-canvas. snapDOM ignores it on a Surface.
 - On the root entry, call the function `useSurfaceRefresh()` returns after a single change. It works on both
@@ -63,10 +63,14 @@ new props or data that arrives later. For those:
   a GIF, on the page under snapDOM:
 
 ```tsx
-<Surface inScene={inScene} live liveFallback="page"><Clock /></Surface>
+import { Surface } from '@petepetrash/munari'
+
+function LiveClock({ time }: { time: string }) {
+  return <Surface inScene live liveFallback="page"><time>{time}</time></Surface>
+}
 ```
 
-`/gpu` has a `refresh` prop instead. Its default, `"auto"`, follows every DOM change, and
+`/gpu` has a `refresh` prop instead. Its default, `"auto"`, observes changes to the content, and
 `refresh="live"` matches `live`. Change `refreshKey` after drawing into a `<canvas>`, or
 after any change under `refresh="manual"`. [Decision #64](decisions/capture-pacing.md#64) has the
 reasons.
@@ -90,6 +94,8 @@ at 2x and 3x, so use `box-shadow` where you can.
 ## Faster typing on snapDOM
 
 ```ts
+import { enableSnapdomCapture } from '@petepetrash/munari/snapdom'
+
 enableSnapdomCapture({ isolatedTextInputs: 'input[data-munari-capture-region]' })
 ```
 

@@ -1,8 +1,5 @@
-// Quality levels probe — what `<SurfaceCanvas quality>` does on the lab's workspace
-// scene, the only lab canvas that takes the level. The /gpu runtime's
-// SurfaceCanvas has no `quality` prop, and no lab page offers a Quality
-// control, so this probe sets a level only through the page's `quality` URL
-// parameter, one load per level.
+// Quality levels probe — how the Three.js SurfaceCanvas scales the workspace.
+// ThreeRoomStage reads the quality URL parameter once per load.
 //
 // Measures wall time per frame, submit to GPU queue completion, at each level
 // on the workspace scene (MODE=frame). Each sample is the median of 6 batches
@@ -11,8 +8,8 @@
 // the canvas size, which shows the level reached the renderer.
 //
 // Pixel identity is not measured: the workspace page did not hold still for
-// 40 screenshot attempts on m2 (2026-12-01), and no other lab page takes the
-// level. A row whose canvas width misses the level's ratio throws, so a page
+// 40 screenshot attempts on m2 (2026-12-01).
+// A row whose canvas width misses the level's ratio throws, so a page
 // that ignores `quality` fails the probe.
 //
 // MODE=box sets the canvas's parent to a fractional size and checks that the

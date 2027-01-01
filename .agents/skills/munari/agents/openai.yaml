@@ -1,4 +1,4 @@
 interface:
   display_name: "Munari"
-  short_description: "Build sound interactions between HTML and Three.js scenes"
-  default_prompt: "Use $munari to build this interaction with the smallest sound Munari API."
+  short_description: "Light, shade and bend React components with WebGPU or Three.js"
+  default_prompt: "Use $munari to enhance an existing React component and verify its interaction with and without the effect."

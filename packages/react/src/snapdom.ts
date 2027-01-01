@@ -2,8 +2,8 @@
 // HTML-in-canvas.
 //
 // snapDOM copies the subtree, inlines its styles, fonts and images, and
-// rasterizes the copy through an SVG image. It runs in current Chrome,
-// Firefox and Safari, where the HTML-in-canvas trial does not.
+// rasterizes the copy through an SVG image. An app can select this path
+// where the browser has no HTML-in-canvas support.
 //
 // It is a SECOND engine, not a replacement, and neither is a superset of
 // the other. Measured 2026-09-09/10, Chrome 151, dpr 2: input to texture
@@ -314,7 +314,7 @@ export const snapdomCaptureEngine: CaptureEngine = {
   honorsSurfaceLive: false,
   // snapDOM reads computed styles off a live document, so there is no
   // server-side answer — and asking for one must not throw. `in globalThis`
-  // for the same reason the trial probe uses it: a Node process has no DOM
+  // for the same reason the browser capability probe uses it: a Node process has no DOM
   // globals declared at all, and reading the name would be a ReferenceError.
   available: () => 'document' in globalThis,
   createSource: (content, width, height, options) =>
@@ -325,7 +325,7 @@ export const snapdomCaptureEngine: CaptureEngine = {
 }
 
 /**
- * Uses HTML-in-canvas where the browser has it, and snapDOM everywhere else.
+ * Installs snapDOM when HTML-in-canvas is absent, or unconditionally with always: true.
  * Call it once at the app entry, before anything mounts: a Surface keeps the
  * engine it was made with.
  */

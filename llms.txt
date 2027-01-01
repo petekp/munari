@@ -1,47 +1,53 @@
 # Munari
 
-> HTML, 3D, and Shaders, Unified. Munari draws React components in WebGPU (`@petepetrash/munari/gpu`) or in Three.js scenes (`@petepetrash/munari`) while they keep their original DOM and state. It captures them with Chrome's HTML-in-canvas API, or with snapDOM where an app enables it. Without either, the content stays on the page.
+> HTML, 3D, and Shaders, Unified. Munari lights, shades and bends existing React components. The app keeps the HTML, event handlers and animation choices. Munari coordinates capture, rendering, input mapping and the return to the page.
 
-The [README](README.md) has setup, a first example for each entry point, and the
-guides. The published types are the API reference. `index.d.ts`, `gpu.d.ts`,
-`advanced.d.ts` and `snapdom.d.ts` re-export other files, so follow the re-exports
-for a signature.
+Start with a control the user already has. For a flat transform, ordinary shadow or
+page transition, first consider CSS or the browser's View Transition API. For a
+shader on live HTML, use `@petepetrash/munari/gpu`. Choose the Three.js entry
+when the HTML belongs in a 3D scene or you need WebGL 2.
+
+The [README](README.md) shows both entries. The published types are the API
+reference. Follow re-exports from `index.d.ts`, `gpu.d.ts`, `advanced.d.ts` and
+`snapdom.d.ts`. Use the guides for the installed release. Examples on a branch
+or in the lab may include application code.
 
 ## Agent onboarding prompt
 
 ```text
-Help me set up Munari (`@petepetrash/munari`) in this project and build my first working interaction.
+Help me add Munari (`@petepetrash/munari`) to one React component in this project.
 
-1. Inspect the repo first: `package.json`, the package manager, the React version (19 or later is required), the bundler and SSR setup, and whether `three` is already installed. If React is older or absent, tell me before installing anything.
-2. If I already described what I want, go straight to setup. Otherwise ask me 2 or 3 short questions:
-   - Which UI element or effect I want, such as a card that tilts and lifts, a glass or foil finish, a custom shader, or HTML inside a 3D scene.
-   - Whether the effect must run in Safari and Firefox now, which needs snapDOM, or only in Chrome 157 and later. Other browsers then show the same HTML on the page.
-3. Choose the smallest entry point that fits, and explain the trade-off in one line:
-   - Default to `@petepetrash/munari/gpu` (about 88 kB gzip with React, plus 48 kB once WebGPU starts, no Three.js) for UI shaders, presets, finishes, card tilt, lift and bend, cast shadows, and pointer lights.
-   - Use `@petepetrash/munari` (about 576 kB gzip with React, mostly Three.js) for 3D models, a 3D room, OrbitControls, or a WebGL 2 fallback. Load it with `React.lazy` unless it is the main landing view.
-   - Stay on those two; leave `@petepetrash/munari/advanced` for custom renderer integrations.
-4. Install with the project's package manager, and import `@petepetrash/munari/style.css` once:
-   - `/gpu`: install `@petepetrash/munari`, and `@petepetrash/munari-cli` as a dev dependency (Node 22.18 or later). Read `node_modules/@petepetrash/munari-cli/SKILL.md` before coding. Run `npx munari init` and `npx munari list`, then copy in a preset with `npx munari add <name>`, or write a `*.material.ts` shader and run `npx munari compile`.
-   - Three.js: install `@petepetrash/munari`, `@react-three/fiber` and `three@~0.186.1`, and `@types/three@~0.186.0` as a dev dependency. Read `node_modules/@petepetrash/munari/.agents/skills/munari/SKILL.md` before coding.
-   - snapDOM, if I asked for Safari or Firefox: install `@zumer/snapdom` and call `enableSnapdomCapture()` from `@petepetrash/munari/snapdom` once, before the first Surface mounts.
-5. Wire up one real component, or a demo route if I prefer. Use `<SurfaceCanvas>` and `<Surface>`, never a CSS imitation:
-   - Give the parent of `SurfaceCanvas` and the root of the captured content explicit sizes. Set `pointerMode="surfaces"` on a canvas that overlays the page. Pair each `:hover` and `:active` rule with `[data-hover]` and `[data-active]`.
-   - Rely on the built-in fallbacks instead of probing the GPU. The content stays on the page when the browser cannot capture it or has only a software GPU. For animated or `<video>` content, pass `live liveFallback="page"` (`refresh="live" liveFallback="page"` on `/gpu`), which keeps it on the page under snapDOM.
-   - Start a gesture that needs the scene only after `onPresentationChange` reports `'scene'`.
-   - For scrolling `/gpu` content, wrap the headings and the cards together in `<SurfaceCanvas>`. If a panel scrolls on its own, put that wrapper inside the element with `overflow: auto`.
-6. Run the project's typecheck and build, and `npx munari check --deep` if you compiled shaders. Then tell me what you installed, which entry point you chose, how to preview it, and one easy visual change to try next.
+1. Inspect the package manager, bundler, rendering environment, React version and existing animation code. React and React DOM must be 19 or later. Tell me before changing versions.
+2. Use the task I described. If the target or browser requirements are unclear, ask which control to enhance and where the effect must run. If ordinary CSS meets the goal, explain why before adding a renderer.
+3. Choose the smallest entry that fits.
+   - Default to `@petepetrash/munari/gpu` for lighting, finishes, shaders and bends on HTML. It uses WebGPU directly.
+   - Use `@petepetrash/munari` to put HTML in a Three.js scene or to support WebGL 2. Load Three.js only where needed.
+   - Use the published types and leave `@petepetrash/munari/advanced` for custom renderer integrations.
+4. Install `@petepetrash/munari` and import `@petepetrash/munari/style.css` once. Read `node_modules/@petepetrash/munari/.agents/skills/munari/SKILL.md`.
+   - Built-in WebGPU finishes and effects need no CLI. For presets or compiled shaders, install the matching `@petepetrash/munari-cli` as a dev dependency with Node 22.18 or later. Read its `SKILL.md`. Run `npx munari list` for recipes or `npx munari compile` for a custom material.
+   - For Three.js add `@react-three/fiber@^9.8.1` and `three@~0.186.1`. For TypeScript add `@types/three@~0.186.0` as a dev dependency.
+   - To capture HTML where HTML-in-canvas is unavailable, install `@zumer/snapdom` and call `enableSnapdomCapture()` from `@petepetrash/munari/snapdom` before mounting any Surface. Check the renderer requirements separately.
+5. Keep the component's HTML, state, event handlers and animation library. The app supplies changing values. Munari draws the result and coordinates the handoff.
+   - Give the captured root a layout box. On `/gpu`, put `Surface` inside `SurfaceCanvas`. Place the canvas inside any independently scrolling panel. For a Three.js overlay, size its parent and use `pointerMode="surfaces"`.
+   - Pair `:hover` and `:active` with `[data-hover]` and `[data-active]`. Keep the focused control visible. Match hit testing to any bend.
+   - Use presentation status to tell when the scene has taken over. Keep the original action usable on the page when capture or rendering is unavailable.
+6. Run the relevant type and build checks, plus `npx munari check --deep` for compiled shaders. Try the control in the scene and on the page. Report the entry, dependencies, preview, evidence and anything you could not verify.
 ```
 
 ## In this package
 
 - [README](README.md)
-- [Munari agent skill](.agents/skills/munari/SKILL.md): rules for the Three.js entry
+- [Munari agent skill](.agents/skills/munari/SKILL.md) covers WebGPU and Three.js
 - [Changelog](CHANGELOG.md)
 
-The `/gpu` rules are in `SKILL.md` of `@petepetrash/munari-cli`.
+The optional `@petepetrash/munari-cli` package includes `SKILL.md` for TypeGPU authoring. Built-in WebGPU finishes work without the CLI.
 
 ## Guides (v0.11.0)
 
+- [Choosing the right tool](https://github.com/petekp/munari/blob/v0.11.0/docs/why-munari.md)
+- [Writing a Surface effect](https://github.com/petekp/munari/blob/v0.11.0/docs/surface-effects.md)
+- [Surface status and drivers](https://github.com/petekp/munari/blob/v0.11.0/docs/observing-a-surface.md)
+- [Fallback and refusal codes](https://github.com/petekp/munari/blob/v0.11.0/docs/native-fallback.md)
 - [`/gpu` runtime](https://github.com/petekp/munari/blob/v0.11.0/docs/gpu-runtime.md)
 - [Capture engines](https://github.com/petekp/munari/blob/v0.11.0/docs/capture-engines.md)
 - [Authoring rules for captured HTML and CSS](https://github.com/petekp/munari/blob/v0.11.0/docs/authoring.md)
@@ -53,6 +59,7 @@ The `/gpu` rules are in `SKILL.md` of `@petepetrash/munari-cli`.
 
 ## Working on Munari itself (v0.11.0)
 
+- [Current product principles on main](https://github.com/petekp/munari/blob/main/docs/product.md)
 - [Which file and check own a change](https://github.com/petekp/munari/blob/v0.11.0/docs/agent-workflow.md)
 - [System model](https://github.com/petekp/munari/blob/v0.11.0/docs/system-model.md)
 - [Shared terms](https://github.com/petekp/munari/blob/v0.11.0/CONTEXT.md)

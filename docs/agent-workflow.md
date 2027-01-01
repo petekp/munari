@@ -4,15 +4,20 @@ Find your task in the table. It names the code to start from, the control to use
 
 In a checkout, use its own source and types, not an example from another version. An installed `@petepetrash/munari` carries its README, `llms.txt`, a skill and its type files, but no repository docs or registry. If you need one of those, read it at the matching release tag, not on `main`.
 
-First choose the [presentation relationship](system-model.md#choose-the-presentation-relationship-first). Keep content and gestures native where the effect does not need a handoff.
+Before adding a feature, apply the [product principles](product.md). Start with the developer's existing component and animation tools. Name the rendering or input problem a simpler approach cannot solve.
+
+Then choose the [presentation relationship](system-model.md#choose-the-presentation-relationship-first). Keep content and gestures native where the effect does not need a handoff.
 
 ## Find the owner of a task
 
 | Task | Start here | Control | Smallest check |
 |---|---|---|---|
-| First Surface | [README](../README.md#your-first-surface), [exports](../packages/react/src/index.ts), [typed examples](../tests/surfaceTypes.tsx) | `inScene` and callbacks on `Surface`. Trees apart from it use `useSurfaceHandle()` or `createSurface()` | Typecheck the app, then try the gesture and the native fallback |
+| Product, onboarding or release copy | [Product review](product.md#review-before-merging-or-announcing), [development](development.md) | Published entry, working example and fallback | `npm test -- tests/docsIntegrity.test.ts`, then check the affected installed package or lab page |
+| First Surface | [README](../README.md#your-first-surface), [WebGPU exports](../packages/react/src/gpu.ts), [Three.js exports](../packages/react/src/index.ts), [typed examples](../tests/surfaceTypes.tsx) | `inScene` and callbacks on `Surface`. Trees apart from it use `useSurfaceHandle()` or `createSurface()` | Typecheck the app, then try the gesture and the native fallback |
 | Move content between page and scene | [Handoff rules](../tests/conformance/transfer/crossing.test.ts) | `inScene` asks. `presentation` and `onPresentationChange` confirm | `probe:api-composition-check`, `gate:dom-surface-demand` for updates, `gate:lifting-pointer` for input |
 | `/gpu` Surface | [`/gpu` guide](gpu-runtime.md), [exports](../packages/react/src/gpu.ts) | One `Surface` in a `SurfaceCanvas`, read through `onStatusChange` | `gate:gpu` |
+| Draw around or over a Surface | [Surface effects](surface-effects.md), [Effects demo](../apps/lab/src/scenes/effects/Effects.tsx) | `effects` and `defineSurfaceEffect` from the chosen entry | List and landing tests, then `probe:effects-list` for a rendering change |
+| Drive a Surface from app state | [Status and motion](observing-a-surface.md#drive-the-motion-yourself) | `onFrame` and `requestGpuFrame` on `/gpu`, `useSurfaceDriver` for the Three.js handoff | Change the value after idle, reverse it and check the return to rest |
 | Compiled `/gpu` material | [CLI guide](../packages/cli/README.md) | A Material Manifest compiled by `munari` | `npm run gate:oracle -- <path to the .material.gen.ts>`. With no path it checks only the registry's materials |
 | three.js material | [Material nodes](../packages/react/src/primitives/surface/surfaceMaterials.tsx) | `useSurfaceNodes()` or `useSurfaceTexture()` in `<Surface.Mesh material={...}>`, or `useSurfaceTextureOf(handle)` outside it | `gate:shaders`, then the scene's own check |
 | Reflect or copy a page element | [Element capture](element-capture.md), [Marble Hand](../apps/lab/src/scenes/marble-hand/MarbleHand.tsx) | `useElementCapture()`, or `ElementSurface` on `/gpu` | `probe:element-capture` for the copy, `gate:gpu` for `ElementSurface` |

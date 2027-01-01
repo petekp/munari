@@ -1,5 +1,5 @@
-// Capture engine status — displays whether Surface capture runs through native
-// Chrome HTML-in-canvas or the automatic snapDOM fallback (`@petepetrash/munari/gpu`).
+// Capture engine status — the lab installs snapDOM in main.tsx. This reports
+// the installed HTML engine, which can differ from a Surface’s direct media path.
 
 import { captureEngine, supportsCapture } from '@petepetrash/munari/gpu'
 import { Status } from './system'

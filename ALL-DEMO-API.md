@@ -1,11 +1,16 @@
 # Demo source map
 
-Each demo below is a complete example of one feature. Run `npm run lab` and open
-`?scene=<id>`, using the folder name as the id. For setup, start with the
-[first Surface example](README.md#your-first-surface).
+The lab is an application built with the public packages. Its demos include
+local shaders, gestures and motion code. Follow their imports to see what you
+can use directly and what the app supplies.
+
+Run `npm run lab` and open `?scene=<id>` with a linked scene name below.
+For setup, start with the [first Surface example](README.md#your-first-surface).
 
 | To learn how to | Read | Entry |
 | --- | --- | --- |
+| Light a form and type as it curls | [home](apps/lab/src/scenes/home/HomeSeam.tsx) | `/gpu` |
+| Combine a page shadow, edge light and custom ring with app-driven motion | [effects](apps/lab/src/scenes/effects/Effects.tsx) | `/gpu` |
 | Lift a card off the page, drag it and land it somewhere else | [flight](apps/lab/src/scenes/flight/Flight.tsx) | `/gpu` |
 | Bend and tear a sheet of HTML | [tear-planner](apps/lab/src/scenes/tear-planner/TearPlanner.tsx) | `/gpu` |
 | Deform HTML under a lens and keep its controls clickable | [fisheye](apps/lab/src/scenes/fisheye/Fisheye.tsx), [slider](apps/lab/src/scenes/slider/Slider.tsx) | `/gpu` |

@@ -34,7 +34,7 @@ function nativeHarness(): EngineHarness {
     engine: htmlInCanvasEngine,
     asked: () => asked,
     deliver: async (source) => {
-      // SAFETY: `install` puts the trial members on the canvas prototype, so
+      // SAFETY: `install` puts the HTML-in-canvas methods and properties on the canvas prototype, so
       // every canvas this harness makes carries `onpaint`, and this engine's
       // host IS its canvas.
       const host = source.host as StubCanvas
@@ -52,7 +52,7 @@ function nativeHarness(): EngineHarness {
       }
       vi.stubGlobal('CanvasRenderingContext2D', Ctx2D)
       // SAFETY: the three writes below are what MAKE the prototype a
-      // StubCanvas. happy-dom ships none of the trial members, so this names
+      // StubCanvas. happy-dom ships none of the HTML-in-canvas methods and properties, so this names
       // the shape the harness is about to install rather than one it found.
       const proto = HTMLCanvasElement.prototype as StubCanvas
       proto.layoutSubtree = false

@@ -629,7 +629,6 @@ function Bays({ slotOf, ringOf, ringing, held, docked, stopRing }: BaysProps) {
 
 export function GenieApp() {
   const scale = useCanvasScale()
-  // No trial, no flight — see `fold`.
   const supported = useCaptureSupport()
   const renderer = useRef<RootState | null>(null)
   const [rendererReady, setRendererReady] = useState(false)
@@ -844,7 +843,7 @@ export function GenieApp() {
   /**
    * The minimize with no renderer under it.
    *
-   * Without the trial there is no sheet to pour, so the window folds to
+   * When the scene cannot draw the window, it folds to
    * its bay on a CSS transition instead (`[data-degraded]` in genie.css)
    * and the desk's state changes exactly as it would after a landing.
    * Everything else about the desk already worked degraded — the windows

@@ -1,18 +1,8 @@
 // @vitest-environment happy-dom
-//
-// Native capture sizing, readiness and paint receipts.
-// Trial callbacks are driven in happy-dom. The capture-engines browser gate
-// checks the scaled raster pixels and backing-store clearing.
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-/**
- * happy-dom does not define `CanvasRenderingContext2D` as a global at all —
- * which is why the probe asks whether the name is declared before it reads
- * the value. Stub the constructor so the trial can be switched on and off
- * from a test.
- */
-function stubTrialContext(present: boolean) {
+function stubDrawElementImage(present: boolean) {
   class Ctx2D {
     drawElementImage?: () => void
   }
@@ -62,7 +52,7 @@ function stubGetContext(context: StubContext2D) {
 
 /** The compositor's turn: fire the handler the source installed. */
 function firePaint(s: DomTextureSource) {
-  // SAFETY: `beforeEach` puts the trial members on the canvas prototype, so
+  // SAFETY: `beforeEach` puts the HTML-in-canvas members on the canvas prototype, so
   // every canvas this file makes carries `onpaint`.
   const canvas = s.canvas as StubCanvas
   canvas.onpaint?.()
@@ -84,18 +74,12 @@ function errorFrom(run: () => void): Error {
   throw new Error('expected a throw, got a clean return')
 }
 
-/**
- * Stub the origin-trial API onto every canvas this module creates, and let a
- * test drive paints by hand. `requestPaint` is deliberately asynchronous-ish
- * (it only records intent) so a test can assert on the state the compositor
- * would see, not on a synchronous side effect.
- */
 let paintRequests = 0
 
 beforeEach(() => {
   paintRequests = 0
   // SAFETY: the three writes below are what MAKE the prototype a StubCanvas.
-  // happy-dom ships none of the trial members, so this names the shape the
+  // happy-dom ships none of the HTML-in-canvas members, so this names the shape the
   // harness is about to install rather than one it found.
   const proto = HTMLCanvasElement.prototype as StubCanvas
   proto.layoutSubtree = false
@@ -103,12 +87,7 @@ beforeEach(() => {
   proto.requestPaint = function (this: StubCanvas) {
     paintRequests++
   }
-  // The CONTEXT half of the trial, which the factory's capability gate reads
-  // before it builds anything. Nothing here calls it — the only code that
-  // touches `ctx` lives inside `onpaint` — but a harness that stubs the
-  // canvas half and not this one is describing a browser that cannot exist,
-  // and the gate is right to refuse it.
-  stubTrialContext(true)
+  stubDrawElementImage(true)
 })
 
 afterEach(() => {
@@ -261,12 +240,6 @@ describe('createDomTextureSource sizing', () => {
 // DOM has to read THIS, not size(), to know whether
 // what it is about to blend is even the same generation as the live page.
 describe('paintedSize — the box the last COMPLETED paint actually holds', () => {
-  // onpaint's success path — the one that stamps the paint receipt — only
-  // runs if ctx.drawElementImage doesn't throw. happy-dom's real 2D context
-  // has no idea what that method is (it is a Chrome-only trial API); the
-  // top-level beforeEach only stubs the CONSTRUCTOR's prototype for the
-  // capability gate, not a context these tests can actually paint through.
-  // Fake one.
   let restoreGetContext = () => {}
   beforeEach(() => {
     restoreGetContext = stubGetContext({
@@ -439,32 +412,14 @@ describe('the native adopted source', () => {
   })
 })
 
-// The factory's answer when the platform is not there at all.
-//
-// Reproduced in Chrome 150 WITHOUT --enable-features=CanvasDrawElement
-// (2026-08-03): `createDomTextureSource` reached `canvas.requestPaint()`,
-// which does not exist, and the bare TypeError propagated out of the r3f
-// Canvas — every Surface threw, `<CanvasImpl>` unmounted its whole tree, and
-// the page went SOLID BLACK with nothing in the DOM and no message anywhere.
-// A library whose entire premise is an origin-trial API owes the consumer a
-// sentence, not a blank screen.
-//
-// `detectHtmlInCanvas` already asks the question honestly; the factory simply
-// never listened. These pin that it does. Measured in the same session: the
-// trial members are all-or-nothing — drawElementImage, texElementImage2D,
-// requestPaint, layoutSubtree and onpaint were true together under the flag
-// and false together without it — so the probe's two booleans are a complete
-// gate, and this needs no third capability key.
-describe('createDomTextureSource without the origin trial', () => {
+describe('createDomTextureSource without HTML-in-canvas', () => {
   beforeEach(() => {
-    // SAFETY: the top-level beforeEach installed these three; taking them off
-    // again is what a browser without the flag looks like. `Partial` is what
-    // makes the removal expressible — on StubCanvas itself they are required.
+    // SAFETY: beforeEach installs the properties removed below.
     const proto = HTMLCanvasElement.prototype as Partial<StubCanvas>
     delete proto.requestPaint
     delete proto.layoutSubtree
     delete proto.onpaint
-    stubTrialContext(false)
+    stubDrawElementImage(false)
   })
 
   it('refuses with a named error instead of a bare TypeError, and parks no canvas', () => {

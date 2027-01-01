@@ -85,21 +85,21 @@ export const PARADIGM_CARDS: readonly DecisionCard[] = [
     title: 'Standard HTML & CSS',
     verdict: 'Sharp text and native controls, flat boxes',
     detail:
-      'Text, selection, forms, autofill, find in page and screen readers all work. Each element is a flat plane with its own shadow and blur, and no shared light or shader.',
+      'The browser lays out text and handles forms, selection and focus. Start here for a flat transform, shadow or blur.',
   },
   {
     tag: 'Often draws every frame',
     title: 'Full-canvas WebGL',
-    verdict: 'Shared light and shaders, no browser controls',
+    verdict: 'Direct control over the scene',
     detail:
-      'One light, refraction and curved geometry across the whole scene. You rebuild text layout, inputs, selection, autofill and screen reader support yourself.',
+      'A scene renderer gives you control over models and graphics. If a control exists only as pixels, you supply its interaction and accessibility.',
   },
   {
-    tag: 'No frames at rest',
+    tag: 'Draws on demand',
     title: 'Munari',
     verdict: 'Keep the HTML page, shade what needs it',
     detail:
-      'Your page stays ordinary HTML. The React components you choose enter a 3D scene, for one gesture or for as long as you like, and their inputs and text selection keep working.',
+      'Choose which components enter the scene. Your app supplies the gestures and animation. Munari draws the HTML and maps input back to its controls.',
   },
 ]
 
@@ -108,22 +108,22 @@ export const LIFECYCLE_MODES: readonly LifecycleMode[] = [
     badge: 'For a gesture or transition',
     title: 'Enter the scene while something moves',
     detail:
-      'Set inScene only while dragging, minimizing or folding. At rest the component is plain HTML. Munari shows the scene once it has drawn the component, and goes back to the page when you clear inScene.',
+      'Set inScene for a drag or fold. Munari waits for a draw before the scene takes over. Clear inScene to request the return to the page.',
   },
   {
     badge: 'For lasting light or glass',
     title: 'Stay in the scene and draw on change',
     detail:
-      'Set pointerMode="surfaces" so the HTML around the component stays clickable. With frameloop="demand", the canvas draws when light, state or a spring changes, then stops.',
+      'Set pointerMode="surfaces" on an overlay. When an animation library changes a value outside React, ask the canvas for a frame.',
   },
 ]
 
 export const UNLOCK_ITEMS: readonly UnlockItem[] = [
   {
     wall: 'Shared light',
-    title: 'One light and real shadows across separate components',
+    title: 'One light across separate components',
     detail:
-      'A CSS box-shadow is set per element. In a scene, headings, forms and raised cards share one light and cast their shadows from it.',
+      'Several components can share one light. On /gpu, pageShadow() casts a shadow as a card rises above the page.',
     demos: [
       { id: 'flight', label: 'Flight' },
     ],
@@ -132,7 +132,7 @@ export const UNLOCK_ITEMS: readonly UnlockItem[] = [
     wall: 'Glass and materials',
     title: 'Refraction and physical materials over selectable text',
     detail:
-      'CSS stops at flat fills and an even backdrop blur. Custom shaders give live HTML refraction, dispersion, paper grain or machined metal.',
+      'Sample the scene behind a control to refract it, or use a material that gives a card paper grain or a brushed metal finish.',
     demos: [
       { id: 'selection', label: 'Selection' },
       { id: 'knobs', label: 'Knobs' },
@@ -142,7 +142,7 @@ export const UNLOCK_ITEMS: readonly UnlockItem[] = [
     wall: 'Curved geometry',
     title: 'Bent, elastic and dissolving UI made of real controls',
     detail:
-      'CSS transforms keep an element flat. Munari bends a window into a dock, crumples a dragged card and turns typed words into particles.',
+      'These demos combine Munari with app code to fold a window into a dock, crumple a card or turn typed words into particles.',
     demos: [
       { id: 'genie', label: 'Genie' },
       { id: 'flight', label: 'Flight' },
@@ -153,7 +153,7 @@ export const UNLOCK_ITEMS: readonly UnlockItem[] = [
     wall: 'Shaders that follow layout',
     title: 'Shaders and 3D parts that stay on a responsive layout',
     detail:
-      'A shader can read the color and alpha of the captured HTML. Surface.Anchor gives the box of a named element from the same capture, so dials and resize handles stay on the elements they belong to.',
+      'On the Three.js entry, Surface.Anchor reads an element’s box from the capture being shown. A dial can follow its label through a resize.',
     demos: [
       { id: 'knobs', label: 'Knobs' },
       { id: 'marble-hand', label: 'Chrome hand' },
@@ -177,21 +177,21 @@ export const DECISION_CARDS: readonly DecisionCard[] = [
     title: 'CSS perspective() or Drei <Html>',
     verdict: 'Use when planes stay flat',
     detail:
-      'Sharp text in every browser, with nothing to capture. Choose this when the UI stays flat and needs no shaders, refraction or meshes cutting through it.',
+      'Use CSS for a flat tilt. Use Drei to position HTML beside 3D objects. Keep your preferred animation library for timing.',
   },
   {
     tag: 'Chrome 157+',
     title: 'Raw HTML-in-canvas',
-    verdict: 'Use for a flat demo in one browser',
+    verdict: 'Use for direct browser capture',
     detail:
-      'Put one element inside <canvas content="drawable"> and draw it on a flat quad. Chrome handles focus, typing and clicks on a tilted plane. Shadows are cut off at the border box.',
+      'Draw HTML into a canvas where the API is available. With WebGPU, your code keeps hit testing in sync with the image.',
   },
   {
     tag: '@petepetrash/munari',
     title: 'Munari',
     verdict: 'Use for lit, refracted or bent UI on real HTML',
     detail:
-      'Components start in the page and gain shared light, refraction or curved motion with no blank frame. Input stays accurate on bent meshes. snapDOM covers Safari and Firefox.',
+      'Choose this when a control needs light, refraction or a bend that changes where a click lands. Use the WebGPU entry for UI or the Three.js entry for a larger scene.',
   },
 ]
 
@@ -199,21 +199,21 @@ export const WHY_SECTIONS: readonly WhySectionItem[] = [
   {
     id: 'handoff',
     number: '01',
-    navLabel: 'No blank frame',
-    title: 'Plain HTML at rest, no flash on the way into 3D',
+    navLabel: 'Page to scene',
+    title: 'How the page hands a component to the scene',
     summary:
-      'The component stays in the page, with its CSS shadow, until the scene has drawn it. The scene takes over on that same frame.',
+      'The page keeps showing the component until the scene has drawn it. Requesting a change alone cannot tell you which version is visible.',
     breaksTitle: 'If you build it yourself',
     breaksPoints: [
-      'drawElementImage accepts only direct children of <canvas>. The component has to live in a canvas even at rest, and its box-shadow is cut off.',
+      'drawElementImage needs a child of the canvas. A capture limited to the border box cuts off outer shadows.',
       'Hiding the HTML when React state changes leaves a gap while the shader compiles and the texture uploads.',
-      'Moving a node with appendChild drops focus and text selection, and resets scrollTop to 0.',
+      'Moving a focused node with appendChild can lose focus, selection and scroll position.',
     ],
     munariTitle: 'What Munari does',
     munariPoints: [
       'Compiles the shader and waits for the first frame drawn on screen, then hides the page copy in that same frame.',
-      'Moves the mounted React subtree with Element.moveBefore and puts the text selection back, so focus, selection and scroll survive.',
-      'Where moveBefore is missing, as in Safari, uses insertBefore and restores focus, selection and scroll. A running CSS animation is lost.',
+      'Keeps the live component mounted and uses Element.moveBefore where available.',
+      'Where moveBefore is missing, restores focus, selection and scroll after the move. A running CSS animation can restart.',
     ],
     diagram: 'handoff',
     demoId: 'logo',
@@ -233,16 +233,16 @@ export const WHY_SECTIONS: readonly WhySectionItem[] = [
     navLabel: 'Input on curves',
     title: 'Input that works on curved meshes',
     summary:
-      'Chrome finds the right element on a flat, tilted canvas. Once the mesh bends, it looks in the wrong place. Munari uses the browser on flat Surfaces and sends the input itself on bent ones.',
+      'A single transform can represent a tilted plane. On a curved mesh, each visible point needs to map back to the right control.',
     breaksTitle: 'If you build it yourself',
     breaksPoints: [
-      'A vertex shader bends the picture but leaves the hit area flat. At the rim of the Fisheye list, clicks landed 60 px off, nearly three 22 px rows.',
-      'A full-page <canvas> takes the clicks and wheel scroll meant for the HTML under it.',
+      'A vertex shader alone bends the picture but leaves hit testing on the original geometry.',
+      'A canvas covering the page can intercept clicks and scrolling meant for the HTML underneath.',
     ],
     munariTitle: 'What Munari does',
     munariPoints: [
       'pointerMode="surfaces" lets the pointer through the canvas everywhere except over a Surface.',
-      'pointerRoute="auto", the default, uses the browser’s own hit testing while a Surface is flat, and sends the events itself while it is bent.',
+      'With pointerRoute="auto", eligible flat Surfaces can use native input. On bent meshes or with snapDOM, Munari relays pointer events.',
       'deformSurfaceGeometry moves the vertices that the hit test reads. Bent content gets [data-hover] and [data-active], and the wheel still scrolls it.',
     ],
     diagram: 'curve',
@@ -289,18 +289,18 @@ export const WHY_SECTIONS: readonly WhySectionItem[] = [
     id: 'sharpness',
     number: '04',
     navLabel: 'Sharp text, idle canvas',
-    title: 'Sharp text as the camera moves, no frames at rest',
+    title: 'Capture resolution and drawing on demand',
     summary:
       'Panels share the scene’s depth with its meshes, gain resolution as the camera approaches, and stop drawing when nothing moves.',
     breaksTitle: 'If you build it yourself',
     breaksPoints: [
       'Setting canvas.width clears the canvas, and Chrome repaints it after the frame that asked. In one test that resized on every frame, 38 of 40 frames were blank.',
-      'One capture canvas for every panel fixes them all at one resolution, so text blurs up close.',
-      'A requestAnimationFrame loop keeps using the GPU when nothing is moving.',
+      'Reusing a low-resolution capture when a panel approaches the camera can blur the text.',
+      'Drawing on every animation frame keeps the GPU busy even with an unchanged scene.',
     ],
     munariTitle: 'What Munari does',
     munariPoints: [
-      'Keeps the last pixels through a resize, then captures again at the exact size once it settles.',
+      'Keeps the last image available during a resize. Texture limits and the chosen quality setting bound capture resolution.',
       'Lines up a flat, still Surface with the device pixels, so a 1 px border matches the page.',
       'With frameloop="demand", stops drawing once motion and captures finish.',
     ],
@@ -324,8 +324,8 @@ export const WHY_SECTIONS: readonly WhySectionItem[] = [
       'An article stays in the page, where you can scroll and select it, while a lens, blur or reflection reads a texture of it.',
     breaksTitle: 'If you build it yourself',
     breaksPoints: [
-      'Cloning the DOM by hand loses typed values and scroll positions.',
-      'Passing each captured frame through React state renders the component again on every paint.',
+      'A DOM clone alone can miss current form values and scroll positions.',
+      'Putting each new frame into React state can trigger a render for every paint.',
     ],
     munariTitle: 'What Munari does',
     munariPoints: [
@@ -349,16 +349,16 @@ export const WHY_SECTIONS: readonly WhySectionItem[] = [
     navLabel: 'Other browsers',
     title: 'One component in Chrome, Safari, Firefox and iOS',
     summary:
-      'Chrome 157 and later draw the live element. Other browsers use snapDOM when you turn it on, or show the same HTML on the page.',
+      'Chrome 157 and later include HTML-in-canvas. For other browsers, enable snapDOM and check that the chosen renderer can run.',
     breaksTitle: 'If you build it yourself',
     breaksPoints: [
-      'Safari, Firefox and every iOS browser lack HTML-in-canvas.',
-      'Drawing HTML through an SVG image rounds fractional borders to whole pixels, and Safari spends extra frames on fonts for each capture.',
+      'HTML-in-canvas availability varies by browser. Capture and renderer support are separate checks.',
+      'An SVG copy can round fractional borders. Capturing it again on each edit costs time.',
     ],
     munariTitle: 'What Munari does',
     munariPoints: [
       'enableSnapdomCapture() keeps HTML-in-canvas where the browser has it, uses snapDOM elsewhere, and reuses the fonts between captures in Safari.',
-      'Without snapDOM, the content stays on the page and keeps working. useSurfaceStatus() says why.',
+      'If HTML capture is unavailable, a page-backed component can stay on the page. Check onStatusChange on /gpu or useSurfaceStatus() on the Three.js entry.',
     ],
     diagram: 'engines',
     demoId: 'flight',
@@ -377,7 +377,7 @@ export const TRADEOFFS: readonly TradeoffItem[] = [
   {
     title: 'Bundle size',
     detail:
-      'With React, the Three.js entry is about 576 kB gzipped, mostly Three.js. Load its route with React.lazy(). The /gpu entry is about 88 kB, and 48 kB more once WebGPU starts.',
+      'The /gpu entry draws directly with WebGPU. The root entry needs Three.js and React Three Fiber. Load that route on demand and measure your own production build.',
   },
   {
     title: 'TSL materials on the Three.js entry',
@@ -387,19 +387,19 @@ export const TRADEOFFS: readonly TradeoffItem[] = [
   {
     title: 'Rules for captured content',
     detail:
-      'Write [data-hover] and [data-active] beside :hover and :active. Leave out mask-image, which turns the capture black. Content that holds an <iframe>, audio, or custom or shadow DOM stays on the page. Only the /gpu entry can move a <video>.',
+      'Pair :hover and :active with [data-hover] and [data-active]. Avoid mask-image in the captured subtree. Some content, including embedded documents and shadow roots, stays on the page. Only /gpu can move eligible video into the scene.',
   },
   {
     title: 'snapDOM is slower',
     detail:
-      'On the Knobs panel at pixel ratio 2, typing reached the texture in 12 ms with HTML-in-canvas and 37 ms with snapDOM, or up to 150 ms more during another capture. snapDOM holds a live Surface still in the scene, updates a live element capture about 4 times a second, and updates a dragged slider or text selection in every frame only when the capture is quick.',
+      'snapDOM rasterizes a copy. It can lag behind rapid edits and cannot follow every frame of an animation. Keep content that must play continuously on the page.',
   },
 ]
 
 export const COMPARISON_ROWS: readonly ComparisonRow[] = [
   {
     requirement: 'Flat, tilted cards',
-    cssAndDrei: 'Built in, in every browser',
+    cssAndDrei: 'Native CSS transforms',
     diyCanvas: 'More work than it needs',
     munari: 'Use CSS unless you need light or shaders',
   },
@@ -412,31 +412,31 @@ export const COMPARISON_ROWS: readonly ComparisonRow[] = [
   {
     requirement: 'Enter 3D from normal page flow',
     cssAndDrei: 'CSS 3D can, <Html> is scene only',
-    diyCanvas: 'Blank while the shader compiles',
-    munari: 'No blank frame, focus and scroll kept',
+    diyCanvas: 'Keep HTML visible until the first draw',
+    munari: 'Coordinates the draw, focus and scroll',
   },
   {
     requirement: 'Clicks and scroll on curved geometry',
     cssAndDrei: 'Flat planes only',
-    diyCanvas: 'The hit area stays flat, so clicks miss',
-    munari: 'Works flat or bent',
+    diyCanvas: 'Supply a mapping for bent geometry',
+    munari: 'Use the deformed mesh for hit testing',
   },
   {
     requirement: '3D parts that follow responsive elements',
     cssAndDrei: 'Measure with ResizeObserver',
-    diyCanvas: 'Layout changes before the texture does',
+    diyCanvas: 'Match measurements to the captured frame',
     munari: 'Surface.Anchor and useSurfaceAnchorBox()',
   },
   {
     requirement: 'Resizing, zoom and idle cost',
     cssAndDrei: 'Handled by the browser',
-    diyCanvas: 'Resizing clears the canvas, and a loop never idles',
-    munari: 'Keeps the last pixels and stops when still',
+    diyCanvas: 'Manage resize and frame scheduling',
+    munari: 'Retains the image and draws on demand',
   },
   {
     requirement: 'Safari, Firefox and iOS',
     cssAndDrei: 'Built in',
     diyCanvas: 'Not available',
-    munari: 'snapDOM, or the HTML on the page',
+    munari: 'Opt-in snapDOM or page HTML',
   },
 ]

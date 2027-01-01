@@ -10,8 +10,8 @@ const IDLE_RUNTIME = { invalidate() {}, placeChanged() {}, setBusy() {}, canvas:
 beforeEach(() => {
   vi.useFakeTimers()
   vi.stubEnv('DEV', true)
-  class WithTrial { drawElementImage() {} }
-  vi.stubGlobal('CanvasRenderingContext2D', WithTrial)
+  class WithDrawElementImage { drawElementImage() {} }
+  vi.stubGlobal('CanvasRenderingContext2D', WithDrawElementImage)
 })
 afterEach(() => { vi.useRealTimers(); vi.unstubAllEnvs(); vi.unstubAllGlobals(); vi.restoreAllMocks(); resetSurfaceHosts() })
 function waitingSurface() {
@@ -73,8 +73,8 @@ describe('waiting diagnostics', () => {
     expect(scheduled.mock.calls).toEqual([])
     stop()
     vi.stubEnv('DEV', true)
-    class WithoutTrial {}
-    vi.stubGlobal('CanvasRenderingContext2D', WithoutTrial)
+    class WithoutDrawElementImage {}
+    vi.stubGlobal('CanvasRenderingContext2D', WithoutDrawElementImage)
     const stopUnsupported = watchSurfaceValidation(waitingSurface(), mount.host)
     vi.runAllTicks()
     expect(vi.getTimerCount()).toBe(0)

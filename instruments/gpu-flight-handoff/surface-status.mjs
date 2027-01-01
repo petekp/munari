@@ -30,7 +30,7 @@ const browser = await launchChrome({
   args: [...WEBGPU_CHROME_ARGS, '--enable-features=CanvasDrawElement', '--autoplay-policy=no-user-gesture-required'],
 })
 
-// The status both entries report has these eight fields (decisions.md #117).
+// Both entries report the same fields (decisions.md #117).
 const STATUS_FIELDS = ['copyBehind', 'engine', 'isTransitioning', 'presentation', 'reason', 'requestedInScene', 'sceneReady', 'supported', 'waitingFor']
 // The fields a scenario pins; sceneReady, isTransitioning, copyBehind and engine follow timing and the installed engine.
 const facts = ({ requestedInScene, presentation, supported, reason, waitingFor }) => ({ requestedInScene, presentation, supported, reason, waitingFor })

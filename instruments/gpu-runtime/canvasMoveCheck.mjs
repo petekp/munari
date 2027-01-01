@@ -119,7 +119,7 @@ async function clickAfterMove(browser, baseUrl, label, query, move, expectDraw, 
     const draws = (await page.evaluate(() => window.storeResizes.draws.length)) - drawsBefore
     assert.notDeepEqual(after, before, `${label}: the move did not move the slot`)
     if (expectDraw === 'some') assert.ok(draws > 0, `${label}: the slot moved against the canvas and no draw followed, so the content stays drawn at its old place`)
-    if (expectDraw === 'none') assert.equal(draws, 0, `${label}: the canvas moved with its slot and drew ${draws} frames; a scroll in an active scroll window only moves the pointer host (decisions/surface.md #86)`)
+    if (expectDraw === 'none') assert.equal(draws, 0, `${label}: the canvas moved with its slot and drew ${draws} frames; a scroll in an active scroll window only moves the pointer host (decisions/canvas-frames.md #86)`)
     const hostAfter = await hostOffset(page)
     assert.deepEqual(hostAfter, hostBefore, `${label}: the native route's host stood at ${hostBefore} from the slot before the move and ${hostAfter} after it`)
     const clicks = await clickDrawnButton(page, label, after, offset)

@@ -37,8 +37,10 @@ One drawn at twice that size needs twice the scale.
 On the root entry, `quality` on `SurfaceCanvas` draws fewer pixels than the screen has:
 
 ```tsx
-<SurfaceCanvas quality="medium" />
-<SurfaceCanvas quality={{ renderScale: 0.6 }} />
+import { SurfaceCanvas } from '@petepetrash/munari'
+
+const medium = <SurfaceCanvas quality="medium" />
+const custom = <SurfaceCanvas quality={{ renderScale: 0.6 }} />
 ```
 
 `'high'` is the default and draws at the full pixel ratio. `'medium'` draws at 0.75 of it

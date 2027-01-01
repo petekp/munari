@@ -24,8 +24,8 @@ The root's transform is not in its capture, and an animated opacity on the root 
 leave an old capture on screen. Animate a descendant, or move the mesh
 ([platform #4](platform/capture.md#item-4), [#20](platform/hit-testing.md#item-20)).
 
-An animated descendant costs one paint and one upload per frame. To move a whole panel,
-move the mesh.
+Following a changing descendant can require repeated capture and upload.
+Move a whole panel by changing its pose. See [external values on WebGPU](observing-a-surface.md#external-values-on-webgpu).
 
 ## The content root's outer ink
 
@@ -53,10 +53,11 @@ On `/gpu`, `effects={[pageShadow()]}` casts a shadow on the page, and
 
 ## A Surface adds one element to its parent
 
-A Surface adds one element where you declare it, marked `data-munari-surface-element`.
-Rules such as `.grid > *` and `:nth-child` count it. Style it with `pageClassName` and
-`pageStyle`, for example to place it in a grid. It is hidden while the scene shows the
-content, with any border or background you gave it.
+A page-backed Surface with its default placement adds a wrapper marked
+`data-munari-surface-element`. Rules such as `.grid > *` and `:nth-child` count it.
+On the Three.js entry, `pageClassName` and `pageStyle` style this wrapper.
+On `/gpu`, use a parent element for layout. Put the visible border or background
+on the content itself so the capture includes it.
 
 ## The page slot is a layer
 
@@ -83,12 +84,14 @@ element ([platform #58](platform/capture.md#item-58)).
 
 ## Motion in the content is frozen for you
 
-While the scene has the content, Munari pauses every CSS animation, CSS transition and
-Web Animation in it, and resumes them where they stopped. A `live` Surface pauses them
-only until the scene's first frame.
+At lift, Munari pauses the content's running CSS animations, CSS transitions
+and Web Animations. They resume when the page takes the content back.
+Animations that start during the hold can run. On an engine that follows live
+content, a live Surface resumes on its first scene frame
+([decision #66](decisions/motion.md#66)).
 
 Munari cannot pause a clock you run yourself, such as a `requestAnimationFrame` loop.
-Stop it on `onFreezeChange(frozen)`, or read `useFreezeSurface()`.
+On the Three.js entry, stop it on `onFreezeChange(frozen)` or read `useFreezeSurface()`.
 `onPresentationChange` is too late, because it fires after the capture. Do not start
 motion from `onFreezeChange`: the page and the capture could disagree. `/gpu` has no
 freeze signal, so such a clock runs on through the capture
@@ -158,15 +161,16 @@ Do the same for any short pulse.
 
 ## The mutation economy
 
-A Surface whose content does not change costs nothing. Every paint inside it costs an
-upload, and on snapDOM a whole new capture. Write changes in one batch, then stop.
+Keep capture work separate from rendering work. Repainting HTML can require
+a new upload and, on snapDOM, a new rasterization. A light, a material or a
+camera can change while the captured HTML stays the same. Batch content updates.
 
 In the scene, a root-entry Surface follows the user's input and layout, not a change your
 code makes. After one, call the function `useSurfaceRefresh()` returns. A `/gpu` Surface
 follows every DOM change unless `refresh="manual"`.
 [Capture engines](capture-engines.md#when-a-capture-updates) says what each engine follows.
 
-A focused text field is never idle, because its caret paints twice a second.
+A blinking caret can keep a focused field painting. Check idle cost with and without focus.
 
 ## Cross-origin content needs CORS to appear in the scene
 

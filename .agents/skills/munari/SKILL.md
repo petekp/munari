@@ -1,6 +1,6 @@
 ---
 name: munari
-description: Build and review React interactions that move HTML between the page and a Three.js or WebGPU scene with Munari.
+description: Build and review React interactions that move HTML between the page and a WebGPU or Three.js scene with Munari.
 ---
 
 # Munari
@@ -11,9 +11,21 @@ which covers installing, a first Surface, finishes and animation.
 
 ## Choose the entry
 
-Use `@petepetrash/munari/gpu` unless the effect needs a 3D scene, a model or WebGL 2.
-Its rules are in `node_modules/@petepetrash/munari-cli/SKILL.md`. The rest of this
-file is about the Three.js entry, `@petepetrash/munari`.
+Choose the simplest path that meets the user's goal. For a flat transform or an ordinary page transition, start with CSS. For a shader on captured HTML, a shared light or an interactive bend, use Munari. Keep gesture policy, springs and timelines in the app. Verify the original control still works with the effect on and off.
+
+## WebGPU
+
+Start with `@petepetrash/munari/gpu` in a React 19 or later app. Import `@petepetrash/munari/style.css` once. Use a page-backed `Surface` inside `SurfaceCanvas`. Put the canvas inside any independently scrolling panel. The package README includes a complete example.
+
+- Use `finish` for a lit body or `effects={[edgeLight(), pageShadow()]}` for draws around it. A later call to the same factory replaces the earlier call.
+- For recipes or compiled shaders, install the matching `@petepetrash/munari-cli` as a dev dependency and read its `SKILL.md`.
+- Read app values in `onFrame` and wake the canvas with `requestGpuFrame(canvasId)` when one changes. Use `ctx.deform` for a bend that changes hit testing. A vertex shader alone moves only the pixels.
+- `onStatusChange` reports presentation. Check `reason` and `waitingFor` when the scene is missing. Test the page fallback independently.
+- `refresh="auto"` follows DOM mutations. Use `refreshKey` for changes such as drawing into a nested canvas. See the [WebGPU guide](https://github.com/petekp/munari/blob/v0.11.0/docs/gpu-runtime.md).
+
+## Three.js
+
+Use `@petepetrash/munari` with Three.js and React Three Fiber if HTML belongs in a 3D scene or needs the WebGL 2 fallback. The following sections describe this entry.
 
 Import only from `@petepetrash/munari`, `/gpu`, `/advanced`, `/snapdom` and
 `/style.css`. If a name is not exported, do not reach into the package's files.
@@ -33,7 +45,7 @@ function Card() {
   return (
     <div style={{ width: 320, height: 200, background: '#fff', color: '#111' }}>
       <button onClick={() => setCount(count + 1)}>Count {count}</button>
-      <input placeholder="type here" />
+      <input type="text" aria-label="Note" autoComplete="off" />
     </div>
   )
 }
@@ -72,9 +84,8 @@ export function App() {
 - Put no styles on `.ui-root`. They would change the drawn copy and not the page.
   Style the content root, or an ancestor of the Surface.
 - The capture follows input, layout, fonts, images and the end of transitions. Pass
-  `live` when the content changes on its own, such as an animation, a clock or data
-  that arrives later. After you draw into a `<canvas>`, call the function that
-  `useSurfaceRefresh()` returns.
+  `live` for ongoing changes on HTML-in-canvas. After a one-off app update, call
+  the function returned by `useSurfaceRefresh()` on either capture engine. Do this after drawing into a nested `<canvas>` too.
 - snapDOM ignores `live` on a Surface and holds the content still in the scene.
   `liveFallback="page"` keeps that content on the page instead.
 - While a Surface is in the scene, the page can hold an `inert` copy that keeps its
@@ -84,7 +95,7 @@ export function App() {
 
 - `pointerMode` defaults to `"scene"`, which takes the pointer over the whole canvas.
   Set `"surfaces"` on an overlay.
-- The canvas draws on demand. Animate in `useCanvasFrame`, and call
+- The canvas draws on demand. Read your app’s pose in `useCanvasFrame`. Call
   `state.invalidate()` while something moves and when its target changes. Do not use
   R3F's global `invalidate()`, which throws while a canvas has no renderer.
 - Motion that plays while nobody uses the page can rest. Read `time()` from a
@@ -142,7 +153,7 @@ export function App() {
   not fire then.
 - Otherwise, and always under snapDOM, Munari sends synthetic events, and the mesh's
   `onPointer*` props fire. `pointerRoute="relay"` selects this always.
-- `Surface.Mesh` has no `onClick`. Use `onPointerUp`.
+- Keep actions on the HTML controls. `Surface.Mesh` has no `onClick`. Use `onPointerUp` for mesh-specific release work.
 
 ## When it does not work
 

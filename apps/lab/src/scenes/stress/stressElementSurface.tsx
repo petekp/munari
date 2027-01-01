@@ -7,7 +7,7 @@
 // element's own visibility, inert and aria-hidden when it lands; a
 // non-exclusive one never touches the element (#125). The copy follows what
 // the element shows, so once the element stops changing the scene draws its
-// last look and `copyBehind` is false (status.ts). The element is the
+// last look and `copyBehind` is false (surfaceStatus.ts). The element is the
 // developer's own retained DOM: it keeps its React mount, its field node and
 // its typed value through every lift. `createVisualCopy` is the copy
 // ElementSurface draws: it carries field state, is inert, and refuses content

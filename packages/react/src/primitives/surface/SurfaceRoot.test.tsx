@@ -54,8 +54,8 @@ it.each(['Surface', 'Surface.Root', 'SceneSurface.Root'] as const)('%s selects n
 })
 
 function liveHost() {
-  class WithTrial { drawElementImage() {} }
-  vi.stubGlobal('CanvasRenderingContext2D', WithTrial)
+  class WithDrawElementImage { drawElementImage() {} }
+  vi.stubGlobal('CanvasRenderingContext2D', WithDrawElementImage)
   const mounted = mountSurfaceHost(createSurfaceHost())
   mounted.host.setRuntime(IDLE_RUNTIME)
   return mounted
@@ -205,8 +205,8 @@ it('settles state, releases work claims, and ticks sibling Surfaces when a callb
 })
 
 it('preserves named host wiring across Strict Mode and Activity hide/show cycles', async () => {
-  class WithTrial { drawElementImage() {} }
-  vi.stubGlobal('CanvasRenderingContext2D', WithTrial)
+  class WithDrawElementImage { drawElementImage() {} }
+  vi.stubGlobal('CanvasRenderingContext2D', WithDrawElementImage)
   const store = createSurfaceStore('card-panel')
   const container = document.createElement('div')
   document.body.append(container)

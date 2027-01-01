@@ -1,7 +1,7 @@
 // Lab quality — the canvas quality level a lab page reads from its `quality`
 // URL parameter (high, medium or low), so a probe or a reader can load any
 // level. An absent or unknown value is `high`, the library default
-// (decisions.md #83). Pages that offer a control write the parameter back.
+// (decisions.md #83).
 import type { SurfaceQualityLevel } from '@petepetrash/munari'
 
 export const QUALITY_LEVELS: readonly SurfaceQualityLevel[] = ['high', 'medium', 'low']

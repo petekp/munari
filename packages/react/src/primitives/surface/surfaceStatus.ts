@@ -67,9 +67,8 @@ interface SurfaceStatusFacts {
   readonly sceneReady: boolean
   readonly isTransitioning: boolean
   /**
-   * The capture engine in use: `'html-in-canvas'` unless the app installed
-   * another one. Null when it cannot run here; `reason` is then
-   * `'capture-unavailable'`.
+   * The engine in use, or null when no engine is available. On /gpu a
+   * standalone image or video can use 'direct-media' without HTML capture.
    */
   readonly engine: string | null
   /**

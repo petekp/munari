@@ -8,7 +8,7 @@
 //
 //   relay   — raycast, uv, page point, element walk, synthetic dispatch. It
 //             works for every pose, including ones no matrix can express, and
-//             it works on browsers with no origin trial at all.
+//             it also works with rasterized captures.
 //   native  — the parked canvas rides above the renderer canvas wearing the
 //             presented pose as a `matrix3d`, and the browser hit-tests the
 //             real child through it. Trusted clicks, real :hover, real focus,
@@ -44,7 +44,7 @@
 //              but a ride holds its host's face open (parkAway.ts).
 //   onScreen — a parked canvas whose transformed box leaves the viewport
 //              stops receiving paint records; the compositor skips it.
-//   capable  — the whole rig is an origin-trial behaviour.
+//   capable  — the capture host must support native hit testing.
 //   unobstructed — the browser hit-tests the lifted canvas above the
 //              renderer canvas, so on the native route a click lands on the
 //              Surface's HTML through any mesh drawn in front of it. Where a

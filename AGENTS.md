@@ -7,6 +7,12 @@ content, its input state, and the evidence for each displayed frame.
 
 ## Start with the task
 
+Apply the [product principles](docs/product.md) before changing the API,
+a demo, setup guidance or a public claim. Name the existing HTML task,
+why it needs Munari and what stays with the app. Use the
+[review questions](docs/product.md#review-before-merging-or-announcing)
+to decide whether the change belongs. Keep authored animation in the app.
+
 Confirm the checkout, branch, and dirty files. Preserve unrelated work. Use
 the [task-to-owner guide](docs/agent-workflow.md) to find the public control,
 canonical example, and smallest decisive check. Read the
@@ -28,10 +34,9 @@ check. Before editing — and again before committing — test the design agains
 four bars:
 
 - **Fix the owning seam, not the symptom.** Trace every bug back to the broken
-  invariant or missing library capability that allowed it. When a demo is
-  working around a missing primitive (such as duplicating DOM trees or copying
-  shader constants across files), build or repair the primitive rather than
-  papering over the consumer.
+  invariant that allowed it. When a demo duplicates a control to keep
+  input working, fix the handoff or mapping in the library. Keep the
+  demo's gesture, timing and visual choices in application code.
 - **Make contracts uniform, never mode-switched.** Equivalent inputs must
   behave equivalently. Reject hidden sniffing on incidental input (such as
   whether an option was explicitly passed or omitted) and reject one-demo
@@ -66,8 +71,9 @@ four bars:
   (the whole kernel and the lower-level renderer APIs), `@petepetrash/munari/gpu`,
   `@petepetrash/munari/snapdom`, `@petepetrash/munari/style.css` and
   `@petepetrash/munari-cli/author`, exactly as an outside
-  project would. When a scene wants something unexported, export it —
-  don't reach around.
+  project would. Never import a private module from the lab. When a
+  scene needs an unexported capability, apply the [product criteria](docs/product.md#decide-what-to-ship)
+  before adding it to a public entry.
 - `instruments/` — browser probes and CI gates, committed and
   reviewed like kernel code. A measurement that exists only as prose
   has to be re-derived by whoever needs it next, so every probe is a
@@ -212,6 +218,7 @@ it out, then a type or lint rule, then a test, then a line here.
 
 | Rule | Enforced by |
 | --- | --- |
+| A new capability or public claim meets the [product review](docs/product.md#review-before-merging-or-announcing) | Review |
 | Import only across the seams under Shape | `tests/boundary.test.ts` |
 | A probe's source patch matches text and names that exist | `instruments/sourcePatches.test.ts` |
 | A check proves it can fail, and CI runs its faults or a reason says why not | `instruments/ci/wiring.test.ts` |

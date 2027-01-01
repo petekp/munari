@@ -32,6 +32,16 @@ The terms the docs, code and issues use. Each has one meaning.
 
 **Release**: The end of a presenter's duty to show or receive input. Cleanup and the last clearing draw can come later.
 
+## What changes the appearance
+
+**Surface effect**: A draw around or over a Surface in the scene. `effects` lists these draws. Each entry point has its own factories. See [Surface effects](docs/surface-effects.md).
+
+**Finish**: Parameters for a built-in physical material, such as roughness or a clear coat. The app can share these values between the two entry points.
+
+**Material**: The program that shades the Surface itself. The WebGPU entry accepts a compiled Material Manifest. The Three.js entry uses node materials.
+
+**App animation**: How a value changes over time, chosen by the app. Munari schedules rendering and coordinates the handoff independently of that value.
+
 ## Kinds of relationship
 
 **Exclusive Surface**: A Surface whose page and scene presentations take turns, with one hold between them.
