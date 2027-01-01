@@ -43,7 +43,7 @@ describe('the pace of a drag on a rasterized source', () => {
   ])('rests $rest ms after a $cost ms capture', async ({ cost, rest }) => {
     const { calls, source } = await pressed()
     send(document, 'pointermove', HELD)
-    source.element.setAttribute('data-value', '40')
+    source.element.setAttribute('class', 'step-40')
     await drain()
     time.pass(cost)
     calls[1]?.resolve()
@@ -66,7 +66,7 @@ describe('the pace of a drag on a rasterized source', () => {
     await drain()
 
     send(document, 'pointerup', 0)
-    source.element.setAttribute('data-value', '41')
+    source.element.setAttribute('class', 'step-41')
     await drain()
     expect(time.pending()).toBe(48)
     time.pass(48)
@@ -81,7 +81,7 @@ describe('the pace of a drag on a rasterized source', () => {
     calls[1]?.resolve()
     await drain()
     time.pass(155)
-    source.element.setAttribute('data-value', '1')
+    source.element.setAttribute('class', 'step-1')
     await drain()
     expect(calls).toHaveLength(2)
     expect(time.pending()).toBe(90)

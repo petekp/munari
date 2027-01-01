@@ -66,8 +66,8 @@ export const sourcePatches = [
         when: when('restored-writes-counted'),
       },
       {
-        marker: 'records, controlsUnchanged)',
-        replacement: 'records, () => true)',
+        marker: 'exclude), controlsUnchanged)',
+        replacement: 'exclude), () => true)',
         when: when('follower-control-state-unread'),
       },
       {
@@ -91,8 +91,8 @@ export const sourcePatches = [
         when: when('restored-writes-counted'),
       },
       {
-        marker: 'records, unchanged)',
-        replacement: 'records, () => true)',
+        marker: 'exclude), unchanged)',
+        replacement: 'exclude), () => true)',
         when: when('build-control-state-unread'),
       },
       {

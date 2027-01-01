@@ -15,6 +15,8 @@
 // Ownership: this module says what a copy may hold; domSnapshot.ts and
 // elementCopy.ts make the copies and report a refusal.
 
+import { hasOpenShadowRoot, isCustomElement } from '@munari/core'
+
 /**
  * What one element asks of a copy. A clone of an `iframe`, `object` or `embed`
  * loads its document again, a custom element runs its constructor and
@@ -37,12 +39,7 @@ export function copyKindOf(element: Element): CopyKind {
  * closed one made clonable.
  */
 function isComponent(element: Element): boolean {
-  return element.localName.includes('-') || element.hasAttribute('is') || isCustomizedBuiltIn(element) || hasOpenShadowRoot(element) || hasClonableClosedShadow(element)
-}
-
-export function hasOpenShadowRoot(element: Element): boolean {
-  // A form cannot host a shadow tree, and its `shadowRoot` can be a control of that name.
-  return element.localName !== 'form' && Boolean(element.shadowRoot)
+  return isCustomElement(element) || hasOpenShadowRoot(element) || hasClonableClosedShadow(element)
 }
 
 // A `body` or `frameset` sets its window's event handlers from its own
@@ -92,13 +89,6 @@ function hasClonableClosedShadow(element: Element): boolean {
   } catch {
     return true
   }
-}
-
-/** A customized built-in made with `createElement(name, { is })` carries no `is` attribute. */
-function isCustomizedBuiltIn(element: Element): boolean {
-  // The prototype's: a form's `constructor` can be a control named "constructor".
-  // SAFETY: getName takes any constructor and returns null for one that defines no custom element.
-  return customElements.getName?.(Object.getPrototypeOf(element).constructor as CustomElementConstructor) != null
 }
 
 // Element capture draws canvas and video pixels from neither, and copies `body` as a `div`.

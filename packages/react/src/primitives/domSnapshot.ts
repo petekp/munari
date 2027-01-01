@@ -27,7 +27,8 @@ import { ACTIVE_ATTR, HOVER_ATTR, matchMotionPairs, restoreScroll } from '@munar
 import { keepCopiedNames, nameReachesPage } from './copiedNames'
 import { implicitScopeRules } from './copyStyleRules'
 import type { ScrollOffsets } from './retainedMove'
-import { copyKindOf, hasOpenShadowRoot, type CopyKind } from './copyContentKind'
+import { hasOpenShadowRoot } from '@munari/core'
+import { copyKindOf, type CopyKind } from './copyContentKind'
 import { installCopy } from './installCopy'
 
 export { elementCaptureRefusal } from './copyContentKind'

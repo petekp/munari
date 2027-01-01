@@ -1,11 +1,11 @@
 // Surface mutations — what makes a WebGPU Surface paint its live content
-// again: a DOM change under the live root that is not a hover or active twin
-// moving, or a control event.
+// again: a DOM change under the live root that can reach the picture and is
+// not a hover or active twin moving, or a control event.
 //
 // Ownership: this module reports changes; Surface.tsx and
 // surfaceVideoSnapshot.ts decide what a repaint means.
 
-import { captureWritesFilter, controlsUnchangedSince, withoutRestoredWrites } from '@munari/core'
+import { captureWritesFilter, controlsUnchangedSince, withoutRestoredWrites, withoutUnseenAttributes } from '@munari/core'
 
 /** Watch React/DOM mutations and live control/hover events inside `target`. */
 export function observeSurfaceMutations(
@@ -19,7 +19,8 @@ export function observeSurfaceMutations(
   const withoutCaptureWrites = captureWritesFilter(repaint)
   let controlsUnchanged = controlsUnchangedSince(target)
   const observer = new Observer((all) => {
-    const records = withoutRestoredWrites(withoutCaptureWrites(all, shouldRepaint()), controlsUnchanged)
+    const seen = withoutUnseenAttributes(withoutCaptureWrites(all, shouldRepaint()), target, controlsUnchanged)
+    const records = withoutRestoredWrites(seen, controlsUnchanged)
     controlsUnchanged = controlsUnchangedSince(target)
     if (records.length === 0) return
     // Twin hover/active attributes (`decisions.md #39`) follow pointer routing, not React commits.

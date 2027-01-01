@@ -174,16 +174,20 @@ it('captures a dragged element again without the gap, and nothing for its own ch
     send(card, 'pointerdown', 1)
     await shows(2)
     send(document, 'pointermove', 1)
-    card.setAttribute('data-value', '1')
+    card.setAttribute('class', 'step-1')
     await shows(3)
+    send(document, 'pointermove', 1)
+    card.setAttribute('aria-valuenow', '1')
+    await frames()
+    expect(captures).toBe(3)
     send(document, 'pointerup', 0)
 
     now += 1000
-    card.setAttribute('data-value', '2')
+    card.setAttribute('class', 'step-2')
     await frames()
     send(beside, 'pointerdown', 1)
     send(document, 'pointermove', 1)
-    card.setAttribute('data-value', '3')
+    card.setAttribute('class', 'step-3')
     await frames()
     expect(captures).toBe(3)
   } finally {

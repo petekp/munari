@@ -3,6 +3,8 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { createRasterizedSource } from '@munari/core'
 import { deferredRaster as deferred, handCranked, installRasterContext, PAST_THE_GAP_MS } from './captureEngineHarnesses'
 
+const PAST_THE_LIVE_PERIOD_MS = 300
+
 describe('a rasterized source whose content is swapped for its copy', () => {
   let time = handCranked()
   let restoreContext = () => {}
@@ -55,6 +57,33 @@ describe('a rasterized source whose content is swapped for its copy', () => {
     expect(source.swapContent(() => true)).toBe(true)
     await settle()
     expect(calls).toHaveLength(3)
+    source.dispose()
+  })
+
+  it('takes no live capture for an attribute that no style reads, and takes one once a rule reads it', async () => {
+    const { calls, rasterize } = deferred()
+    const source = createRasterizedSource(rasterize, 'test', '<div><p>hi</p></div>', 100, 50, {}, time.clock)
+    document.body.append(source.element)
+    source.setLive(true)
+    const capturesAfter = async (change: () => void) => {
+      await drain()
+      calls.at(-1)?.resolve()
+      await drain()
+      time.pass(PAST_THE_LIVE_PERIOD_MS)
+      const before = calls.length
+      change()
+      await drain()
+      time.pass(PAST_THE_LIVE_PERIOD_MS)
+      await drain()
+      return calls.length - before
+    }
+    await capturesAfter(() => {})
+    expect(await capturesAfter(() => source.element.setAttribute('aria-valuenow', '4'))).toBe(0)
+    const style = document.createElement('style')
+    style.textContent = '[aria-valuenow="5"] { color: red }'
+    document.head.append(style)
+    expect(await capturesAfter(() => source.element.setAttribute('aria-valuenow', '5'))).toBe(1)
+    style.remove()
     source.dispose()
   })
 

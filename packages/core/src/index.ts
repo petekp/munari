@@ -107,6 +107,8 @@ export {
 export { createRasterizedSource, type CaptureClock } from './paint/rasterizedSource'
 export { captureWritesFilter, openCaptureWrites } from './paint/captureWrites'
 export { controlsUnchangedSince, withoutRestoredWrites } from './paint/restoredWrites'
+export { hasOpenShadowRoot, isCustomElement } from './paint/customElements'
+export { withoutUnseenAttributes } from './paint/unseenAttributes'
 export type { ElementRasterizer, RasterImage, RasterizeOptions } from './paint/rasterizer'
 export { withFieldText, withPrivateElement, type FieldText } from './paint/fieldText'
 export type { SelectionBox } from './paint/selectionBoxes'

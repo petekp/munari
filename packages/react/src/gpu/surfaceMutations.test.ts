@@ -20,6 +20,10 @@ describe('surfaceDom capture container helpers', () => {
     await Promise.resolve()
     expect(repaint).not.toHaveBeenCalled()
 
+    button.setAttribute('aria-valuenow', '4')
+    await Promise.resolve()
+    expect(repaint).not.toHaveBeenCalled()
+
     button.textContent = 'Updated'
     await Promise.resolve()
     expect(repaint).toHaveBeenCalledTimes(1)

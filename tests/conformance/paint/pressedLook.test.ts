@@ -13,7 +13,7 @@ describe('listenForRepaintSignals on a pressed look', () => {
     const listening = new AbortController()
     listenForRepaintSignals(content, () => heard++, listening.signal)
 
-    button.setAttribute('data-tick', '1')
+    button.setAttribute('class', 'step-1')
     await observed()
     expect(heard).toBe(0)
     button.setAttribute(ACTIVE_ATTR, '')

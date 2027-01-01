@@ -32,7 +32,7 @@
 // (SurfaceSourceRuntime.setContentBox). Loaded by import() on a binding's
 // first capture, so a page that captures nothing pays nothing for it.
 
-import { controlsUnchangedSince, isPageHoldWrite, pageHoldWriting, withPageHoldsLifted, withoutRestoredWrites, HELD_PAGE_ATTRIBUTE } from '@munari/core'
+import { controlsUnchangedSince, isPageHoldWrite, pageHoldWriting, withPageHoldsLifted, withoutRestoredWrites, withoutUnseenAttributes, HELD_PAGE_ATTRIBUTE } from '@munari/core'
 import { copyFieldState, detachCopy, elementCaptureRefusal } from './domSnapshot'
 import { ELEMENT_COPY_LIMIT, type ElementCopy, type ElementCopyOptions } from './elementCopyContract'
 import { readMotionNow } from './elementCopyMotion'
@@ -279,12 +279,12 @@ function slice(element: HTMLElement, options: ElementCopyOptions, job: JobSlot, 
  * Whether a batch changes what a slice reads. A hold's own writes do not:
  * each slice lifts the holds before it reads.
  */
-function contentChanges(element: HTMLElement): (records: readonly MutationRecord[]) => boolean {
+function contentChanges(element: HTMLElement, exclude: string | undefined): (records: readonly MutationRecord[]) => boolean {
   // Before the first style read: a style such as :has(:checked) reads a control the queue reaches later.
   let unchanged = controlsUnchangedSince(element)
   return records => {
     if (records.length === 0) return false
-    const changes = withoutRestoredWrites(records, unchanged)
+    const changes = withoutRestoredWrites(withoutUnseenAttributes(records, element, unchanged, exclude), unchanged)
     unchanged = controlsUnchangedSince(element)
     return changes.some(record => !isPageHoldWrite(record))
   }
@@ -296,7 +296,7 @@ async function attempt(element: HTMLElement, options: ElementCopyOptions, budget
     throw new ElementCopyRefused('content-too-large', `Element capture copies at most ${ELEMENT_COPY_LIMIT} elements, and this one holds more. Capture a smaller element, or exclude part of it.`)
   }
   const job: JobSlot = { current: null }
-  const changesContent = contentChanges(element)
+  const changesContent = contentChanges(element, options.exclude)
   let watch: MutationObserver | null = null
   // The browser delivers records to the callback at the end of the task
   // that made them, which runs while the build yields, so takeRecords()

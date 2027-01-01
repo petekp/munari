@@ -142,6 +142,18 @@ it('discards a build the page changed between its slices and copies the changed 
   expect(copied.root.firstElementChild?.textContent).toBe('changed')
 })
 
+it.each([['aria-valuenow', 0], ['data-private', 1]])('between its slices, a write of %s restarts the build %i times', async (name, times) => {
+  const source = placed(document.createElement('div'), { left: 0, top: 0, width: 320, height: 180 })
+  source.append(...Array.from({ length: ELEMENT_COPY_LIMIT - 2 }, () => document.createElement('span')))
+  document.body.append(source)
+  let restarts = 0
+  const building = buildElementCopy(source, { exclude: '[data-private]', onRestart: () => { restarts += 1 } })
+  await new Promise(resolve => setTimeout(resolve, 0))
+  source.lastElementChild?.setAttribute(name, '1')
+  await building
+  expect(restarts).toBe(times)
+})
+
 it('refuses with content-too-large when a restarted build grew past the element limit', async () => {
   const source = placed(document.createElement('div'), { left: 0, top: 0, width: 320, height: 180 })
   source.append(...Array.from({ length: ELEMENT_COPY_LIMIT - 2 }, () => document.createElement('span')))

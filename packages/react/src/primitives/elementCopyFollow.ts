@@ -3,7 +3,8 @@
 //
 // The law: what changes the element's picture from outside it is always
 // followed, because it leaves the copy wrong: its size, the document's
-// stylesheets, its ancestors' attributes, the window's size and font loads.
+// stylesheets, its ancestors' attributes that can reach the picture
+// (unseenAttributes.ts), the window's size and font loads.
 // So is the user's own state on it (hover, focus, a value, a scroll) and the
 // end of a motion. An ancestor's inline style that only places the element or
 // composites it (a translate, an opacity) changes where the page shows it,
@@ -62,7 +63,7 @@
 // Ownership: this module decides when to build. elementCopy.ts builds, and
 // each binding places the copy it is handed.
 
-import { controlsUnchangedSince, createInputWindow, hasRunningMotion, isPageHoldTransition, isUnderPageHold, isPageHoldWrite, lazyModule, pageHoldWriting, withoutRestoredWrites } from '@munari/core'
+import { controlsUnchangedSince, createInputWindow, hasRunningMotion, isPageHoldTransition, isUnderPageHold, isPageHoldWrite, lazyModule, pageHoldWriting, withoutRestoredWrites, withoutUnseenAttributes } from '@munari/core'
 import { FOREIGN_CAPTURE_SELECTOR } from './elementCopyContract'
 import type { CopyLooks, ElementCopy, FocusLook } from './elementCopy'
 import { parseDeclarations } from './styleDeclarations'
@@ -273,7 +274,7 @@ export function followElementCopy(element: HTMLElement, options: ElementCopyFoll
   const stopHearing = input.hear(element, { ignore: foreign })
   let controlsUnchanged = controlsUnchangedSince(element)
   const mutations = new MutationObserver(records => {
-    const changes = withoutRestoredWrites(records, controlsUnchanged)
+    const changes = withoutRestoredWrites(withoutUnseenAttributes(records, element, controlsUnchanged, exclude), controlsUnchanged)
     controlsUnchanged = controlsUnchangedSince(element)
     const pageChanged = changes.some(record => {
       if (isPageHoldWrite(record)) return false
@@ -291,7 +292,7 @@ export function followElementCopy(element: HTMLElement, options: ElementCopyFoll
   })
   styles.observe(document.head, { subtree: true, childList: true, attributes: true, attributeOldValue: true, characterData: true })
   const ancestors = new MutationObserver(records => {
-    if (withoutRestoredWrites(records).some(record => !isPageHoldWrite(record) && (record.attributeName !== 'style' || !(record.target instanceof Element)
+    if (withoutRestoredWrites(withoutUnseenAttributes(records, element, () => true, exclude)).some(record => !isPageHoldWrite(record) && (record.attributeName !== 'style' || !(record.target instanceof Element)
       || !placementOnly(record.oldValue, record.target.getAttribute('style'))))) changed()
   })
   for (let parent = element.parentElement; parent; parent = parent.parentElement) ancestors.observe(parent, { attributes: true, attributeOldValue: true })

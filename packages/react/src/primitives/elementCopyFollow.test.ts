@@ -22,7 +22,7 @@ const frames = (count: number) => new Promise<void>((resolve) => {
 
 const pause = () => new Promise((resolve) => setTimeout(resolve, 10))
 
-async function followed(columnStyle = '', onBehind?: (behind: boolean, builds: number) => void) {
+async function followed(columnStyle = '', onBehind?: (behind: boolean, builds: number) => void, exclude?: string) {
   const column = document.createElement('div')
   column.setAttribute('style', columnStyle)
   const element = document.createElement('div')
@@ -32,6 +32,7 @@ async function followed(columnStyle = '', onBehind?: (behind: boolean, builds: n
   document.body.append(column)
   const builds: CopyBuilds = { count: 0, failure: null }
   follow = followElementCopy(element, {
+    exclude,
     following: () => 'input',
     onCopy: () => { builds.count++ },
     onFailure: (error) => { builds.failure = error },
@@ -65,6 +66,16 @@ it('rebuilds the copy when an ancestor inline style changes what the element inh
 it('rebuilds the copy when an ancestor class changes', async () => {
   const { column, builds } = await followed()
   column.className = 'dark'
+  for (let waited = 0; waited < 200 && builds.count === 1; waited++) await pause()
+  expect(builds.count).toBe(2)
+})
+
+it('rebuilds the copy for an ancestor data attribute only when something reads it', async () => {
+  const { column, builds } = await followed('', undefined, '[data-private] *')
+  column.setAttribute('data-step', '1')
+  for (let waited = 0; waited < 30; waited++) await pause()
+  expect(builds.count).toBe(1)
+  column.setAttribute('data-private', '')
   for (let waited = 0; waited < 200 && builds.count === 1; waited++) await pause()
   expect(builds.count).toBe(2)
 })
