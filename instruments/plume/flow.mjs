@@ -9,8 +9,9 @@
 // runner speed: flights that leave on the first frame past their lifetime, a
 // cloud drawn at three pinned ages, no pixels once the lifetime ends, an
 // empty pool and a stopped clock after it, and a full replay into the same
-// pool that ends the same way. It reads the
-// particle framebuffer, not the composited page.
+// pool that ends the same way. These read the particle framebuffer, not the
+// composited page. swapCheck.mjs reads the page: a letter and the grains that
+// replace it must be the same picture, with each way to copy the letters.
 // Ownership: session.mjs owns Chrome, Vite and the page; cloudProbe.mjs
 // reads the pool; this file owns the assertions.
 import { plumeTuning } from '../../apps/lab/src/scenes/plume/plumeTuning.ts'
@@ -19,6 +20,7 @@ import { readCloud, requireStoppedCloud, sampleAlignedFlight, sampleFlight, wait
 import { restoreWatched, whileHeld } from './flightHold.mjs'
 import { capable, chromePath, enterText, errors, inputSelector, labUrl, launch, openPage, requireBackend, requireThat,
   restoreSelector, skip, startLab, text, waitForEmptied, watchEmptied } from './session.mjs'
+import { verifySwap } from './swapCheck.mjs'
 import { armHardDeadline } from '../hardDeadline.mjs'
 
 // On the M2 (2026-12-16) the replay drew 0.999 to 1.001 of the first flight
@@ -26,6 +28,7 @@ import { armHardDeadline } from '../hardDeadline.mjs'
 // Restore that copies no ink for words that already flew drew 0.39.
 const REPLAY_FLOOR = 0.95
 let browser
+let snapdomBrowser
 let server
 
 async function run() {
@@ -87,13 +90,22 @@ async function run() {
   await waitForEmptied(page)
   requireThat(await page.evaluate(() => !document.activeElement?.matches('textarea.plume-input')),
     'the emptying after Restore took focus from the panel')
+  await page.close()
+  const nativeSwap = await verifySwap(browser, labUrl(server), openPage)
+  snapdomBrowser = await launch(process.env.HEADED !== '1', false)
+  requireThat(!await capable(snapdomBrowser), 'the swap check with snapDOM needs a Chrome without HTML-in-canvas')
+  const snapdomSwap = await verifySwap(snapdomBrowser, labUrl(server), openPage)
   requireThat(errors.length === 0, `browser errors: ${errors.join('\n')}`)
   console.log(`plume flow PASSED: ${frames.map((frame) => `${frame.age.toFixed(2)}s ${frame.visible}px`).join(', ')}; ` +
     `nothing left at ${gone.age.toFixed(2)}s; replay ${replayFrame.visible}px in the same pool, ` +
-    `${replayRatio.toFixed(3)} of the first flight at one clock`)
+    `${replayRatio.toFixed(3)} of the first flight at one clock; ` +
+    `with HTML-in-canvas ${nativeSwap}; with snapDOM ${snapdomSwap}`)
 }
 
-const deadline = armHardDeadline(import.meta.url, () => browser?.process()?.kill('SIGKILL'))
+const deadline = armHardDeadline(import.meta.url, () => {
+  browser?.process()?.kill('SIGKILL')
+  snapdomBrowser?.process()?.kill('SIGKILL')
+})
 try {
   await run()
 } catch (error) {
@@ -101,5 +113,6 @@ try {
   process.exitCode = 1
 } finally {
   clearTimeout(deadline)
-  await Promise.allSettled([browser?.close(), server?.close()])
+  await Promise.allSettled([browser?.close(), snapdomBrowser?.close()])
+  await server?.close()
 }
