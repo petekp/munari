@@ -25,7 +25,8 @@ const root = path.resolve(import.meta.dirname, '..', '..')
 // Half way between the shared ramp's 10 levels and the fault's 30.
 const MAX_ARC_ERROR = 20
 const vite = await createServer({ root, server: { middlewareMode: true }, appType: 'custom', logLevel: 'error' })
-const now = await vite.ssrLoadModule('/packages/react/src/gpu/surfaceShadowConstants.ts')
+const { SHADOW_MASK_FRAG_WGSL } = await vite.ssrLoadModule('/packages/react/src/gpu/surfaceShadowConstants.ts')
+const { FRAME_UNIFORM_BYTES } = await vite.ssrLoadModule('/packages/react/src/gpu/surfaceDrawState.ts')
 await vite.close()
 const browser = await launchChrome({ executablePath: requireChrome(), headless: true, args: WEBGPU_CHROME_ARGS })
 const page = await browser.newPage()
@@ -34,7 +35,7 @@ const srv = http.createServer((_request, s) => { s.setHeader('content-type', 'te
 await new Promise((r) => srv.listen(0, '127.0.0.1', r))
 await page.goto('http://127.0.0.1:' + srv.address().port + '/')
 const cases = [{ px: 64, size: 64, r: 24 }, { px: 64, size: 32, r: 12 }, { px: 96, size: 96, r: 40 }]
-const mask = await page.evaluate(async (frag, cases) => {
+const mask = await page.evaluate(async (frag, frameBytes, cases) => {
   const adapter = await navigator.gpu.requestAdapter()
   const device = await adapter.requestDevice()
   const errors = []
@@ -47,8 +48,8 @@ const mask = await page.evaluate(async (frag, cases) => {
   if (msgs.length) return { compileErrors: msgs }
   const results = []
   for (const c of cases) {
-    const ubuf = device.createBuffer({ size: 304, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST })
-    const u = new Float32Array(76)
+    const ubuf = device.createBuffer({ size: frameBytes, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST })
+    const u = new Float32Array(frameBytes / 4)
     u[32] = c.size; u[33] = c.size; u[36] = c.r; u[37] = c.r; u[38] = c.r; u[39] = c.r
     device.queue.writeBuffer(ubuf, 0, u)
     const pipe = device.createRenderPipeline({ layout: 'auto', vertex: { module: vert, entryPoint: 'vs' }, fragment: { module: fmod, entryPoint: 'fsShadowMask', targets: [{ format: 'rgba8unorm' }] }, primitive: { topology: 'triangle-list' } })
@@ -83,7 +84,7 @@ const mask = await page.evaluate(async (frag, cases) => {
     results.push({ ...c, maxArc, meanArc: +(sumArc / nArc).toFixed(2), nArc, maxAll })
   }
   return { errors, results }
-}, now.SHADOW_MASK_FRAG_WGSL, cases)
+}, SHADOW_MASK_FRAG_WGSL, FRAME_UNIFORM_BYTES, cases)
 await browser.close()
 srv.close()
 const failures = []
