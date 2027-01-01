@@ -3,6 +3,7 @@
 // hover tilt, studio lighting rig, and selected-shape layer actions.
 
 import { PaintChromePanel } from './PaintChromePanel'
+import { PaintWin95Checkbox, PaintWin95Slider } from './PaintWin95Controls'
 import { MATERIAL_CATALOG, MATERIAL_GROUPS } from './paintMaterials'
 import { getMaterialReactionHint } from './paintSurfaceInk'
 import type {
@@ -159,69 +160,51 @@ export function PaintInspector({
               ))}
             </div>
 
-          <label className="mp-slider-row">
-            <span>Height</span>
-            <input
-              type="range"
-              min={0}
-              max={64}
-              value={elev}
-              onChange={(e) => onChangeShapeParam({ elevation: Number(e.target.value) })}
-            />
-            <span className="mp-num">{Math.round(elev)}</span>
-          </label>
-          <label className="mp-slider-row">
-            <span>Bevel</span>
-            <input
-              type="range"
-              min={2}
-              max={48}
-              value={thick}
-              onChange={(e) => onChangeShapeParam({ thickness: Number(e.target.value) })}
-            />
-            <span className="mp-num">{Math.round(thick)}</span>
-          </label>
-          <label className="mp-slider-row">
-            <span>Shadow</span>
-            <input
-              type="range"
-              min={0}
-              max={0.75}
-              step={0.02}
-              value={shadOp}
-              onChange={(e) => onChangeShapeParam({ shadowOpacity: Number(e.target.value) })}
-            />
-            <span className="mp-num">{Math.round(shadOp * 100)}%</span>
-          </label>
-          <label className="mp-slider-row">
-            <span>Softness</span>
-            <input
-              type="range"
-              min={2}
-              max={36}
-              value={shadBlur}
-              onChange={(e) => onChangeShapeParam({ shadowBlur: Number(e.target.value) })}
-            />
-            <span className="mp-num">{Math.round(shadBlur)}</span>
-          </label>
+          <PaintWin95Slider
+            label="Height"
+            min={0}
+            max={64}
+            value={elev}
+            display={String(Math.round(elev))}
+            onChange={(v) => onChangeShapeParam({ elevation: v })}
+          />
+          <PaintWin95Slider
+            label="Bevel"
+            min={2}
+            max={48}
+            value={thick}
+            display={String(Math.round(thick))}
+            onChange={(v) => onChangeShapeParam({ thickness: v })}
+          />
+          <PaintWin95Slider
+            label="Shadow"
+            min={0}
+            max={0.75}
+            step={0.02}
+            value={shadOp}
+            display={`${Math.round(shadOp * 100)}%`}
+            onChange={(v) => onChangeShapeParam({ shadowOpacity: v })}
+          />
+          <PaintWin95Slider
+            label="Softness"
+            min={2}
+            max={36}
+            value={shadBlur}
+            display={String(Math.round(shadBlur))}
+            onChange={(v) => onChangeShapeParam({ shadowBlur: v })}
+          />
 
           <div className="mp-check-row">
-            <label>
-              <input
-                type="checkbox"
-                checked={edge}
-                onChange={(e) => onChangeShapeParam({ edgeLight: e.target.checked })}
-              />
-              Edge light
-            </label>
-            <label>
-              <input
-                type="checkbox"
-                checked={tilt}
-                onChange={(e) => onChangeShapeParam({ hoverTilt: e.target.checked })}
-              />
-              Hover lift
-            </label>
+            <PaintWin95Checkbox
+              label="Edge light"
+              checked={edge}
+              onChange={(v) => onChangeShapeParam({ edgeLight: v })}
+            />
+            <PaintWin95Checkbox
+              label="Hover lift"
+              checked={tilt}
+              onChange={(v) => onChangeShapeParam({ hoverTilt: v })}
+            />
           </div>
         </section>
 
@@ -241,34 +224,25 @@ export function PaintInspector({
               </button>
             ))}
           </div>
-          <label className="mp-slider-row">
-            <span>Lamp Z</span>
-            <input
-              type="range"
-              min={180}
-              max={950}
-              value={studio.lampZ}
-              onChange={(e) => onChangeStudio({ lampZ: Number(e.target.value) })}
-            />
-            <span className="mp-num">{Math.round(studio.lampZ)}</span>
-          </label>
+          <PaintWin95Slider
+            label="Lamp Z"
+            min={180}
+            max={950}
+            value={studio.lampZ}
+            display={String(Math.round(studio.lampZ))}
+            onChange={(v) => onChangeStudio({ lampZ: v })}
+          />
           <div className="mp-check-row">
-            <label>
-              <input
-                type="checkbox"
-                checked={studio.softbox}
-                onChange={(e) => onChangeStudio({ softbox: e.target.checked })}
-              />
-              Softbox
-            </label>
-            <label>
-              <input
-                type="checkbox"
-                checked={studio.reflectedWindow}
-                onChange={(e) => onChangeStudio({ reflectedWindow: e.target.checked })}
-              />
-              Window
-            </label>
+            <PaintWin95Checkbox
+              label="Softbox"
+              checked={studio.softbox}
+              onChange={(v) => onChangeStudio({ softbox: v })}
+            />
+            <PaintWin95Checkbox
+              label="Window"
+              checked={studio.reflectedWindow}
+              onChange={(v) => onChangeStudio({ reflectedWindow: v })}
+            />
           </div>
         </section>
 

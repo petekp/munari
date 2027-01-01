@@ -261,6 +261,7 @@ export function PaintWorkspace(p: PaintWorkspaceProps) {
           activeDialog={p.activeDialog}
           docWidth={p.docWidth}
           docHeight={p.docHeight}
+          lighting={p.lighting}
           onClose={p.onCloseDialog}
           onApplyAttributes={p.onResizeDoc}
           onApplyFlipRotate={p.onApplyFlipRotate}
