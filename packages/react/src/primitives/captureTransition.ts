@@ -13,7 +13,10 @@
 // drain, so every update queued behind it was lost (8ba5c01). A throw now
 // ends only its own run. The fault, 2026-12-16: an update that a layout effect
 // started inside finish()'s flushSync joined the drained list after its loop
-// had ended, and never ran.
+// had ended, and never ran. The fault, 2026-12-31: a throwing renderer.finish()
+// or dispose() aborted settle() after pending had been spliced, losing every
+// queued update; and effect.accept() calling finish() left the runner holding
+// a stale head reference that ran the drained update a second time.
 //
 // Ownership: the app owns the update and its state. This queue owns order and
 // the fallback. An effect (captureTransitionEffect.ts) owns admission, the
@@ -106,9 +109,17 @@ export function createCaptureTransition<Options = void>(options: CaptureTransiti
     const older = pending.splice(0).map(request => request.update)
     armLimit()
     if (update) older.push(update)
+    const runStop = () => {
+      if (!stop) return
+      try {
+        stop()
+      } catch (error) {
+        queueMicrotask(() => reportError(error))
+      }
+    }
     if (settling) {
       settling.push(...older)
-      stop?.()
+      runStop()
       return
     }
 
@@ -118,7 +129,7 @@ export function createCaptureTransition<Options = void>(options: CaptureTransiti
       while (next < older.length) older[next++]?.()
     }
     try {
-      stop?.()
+      runStop()
       // A commit inside flushSync runs layout effects after drain returns, and
       // an update they start joins `older` then. Drain again until none is left.
       while (next < older.length) {

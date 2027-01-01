@@ -141,7 +141,7 @@ function uploadCaptureFrame(texture: Texture, paint: DomPaintReceipt, connection
   return uploaded
 }
 
-function createRunner<Options>(
+export function createCaptureTransitionRunner<Options>(
   transition: CaptureTransition<Options>,
   effect: { current: CaptureTransitionEffect<Options> },
   invalidate: () => void,
@@ -207,6 +207,10 @@ function createRunner<Options>(
     }
     const decision = effect.current.accept({ target: waiting.target, options: waiting.options })
     if (decision === 'wait') return
+    if (queue.peek() !== waiting) {
+      if (decision !== 'skip') decision.abort()
+      return
+    }
     queue.take()
     if (decision === 'skip') {
       flushSync(waiting.update)
@@ -243,6 +247,7 @@ function createRunner<Options>(
     }
     const incoming = current.phase === 'capture-after'
     current.job.run.copy(frame, incoming ? 'after' : 'before')
+    if (pending.current !== current) return
     if (incoming) {
       clear()
       current.job.run.ready()
@@ -266,6 +271,7 @@ function createRunner<Options>(
       }
       const after = current.job.run.after
       const incoming = after?.()
+      if (pending.current !== current) return
       clear()
       if (incoming) request(current.job, current.target, incoming, 'capture-after')
       else if (after) current.job.run.abort()
@@ -342,7 +348,7 @@ export function useCaptureTransitionEffect<Options>(
   const invalidate = useThree(state => state.invalidate)
   const gl = useThree(state => state.gl)
   const effectRef = useLatest(effect)
-  const [runner] = useState(() => createRunner(transition, effectRef, invalidate))
+  const [runner] = useState(() => createCaptureTransitionRunner(transition, effectRef, invalidate))
   const warnedRenderer = useRef(false)
   useLayoutEffect(() => {
     gl.domElement.dataset.apiCaptureConsumer = ''
