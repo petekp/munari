@@ -254,3 +254,39 @@ describe('createGpuRenderer recovery invariants', () => {
     expect(reportError).toHaveBeenCalledWith(boom)
   })
 })
+
+describe('the redraw when the code for turned cards arrives', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals()
+    vi.restoreAllMocks()
+  })
+
+  const redrawsAfterLoad = async (angles: readonly number[]) => {
+    const { canvas } = makeHarness()
+    const redraw = vi.fn()
+    const renderer = await createGpuRenderer(canvas, undefined, undefined, redraw)
+    for (const angle of angles) {
+      const card = makeDrawItem(undefined)
+      const turned = new Float32Array(card.mvp)
+      turned[0] = Math.cos(angle)
+      turned[1] = Math.sin(angle)
+      turned[4] = -Math.sin(angle)
+      turned[5] = Math.cos(angle)
+      const geometry = { ...card.geometry, bounds: { minX: -0.5, minY: -0.5, minZ: 0, maxX: 0.5, maxY: 0.5, maxZ: 0 } }
+      renderer.render([{ ...card, geometry, canTurn: true, mvp: turned }], makeFrameCtx(), () => {})
+    }
+    await renderer.prepareSolidFrames(false)
+    const redraws = redraw.mock.calls.length
+    renderer.dispose()
+    return redraws
+  }
+
+  it('asks for a frame when the last one showed a turned card', async () => {
+    expect(await redrawsAfterLoad([0.1])).toBe(1)
+  })
+
+  it('leaves a resting canvas alone when it showed no card, or an upright one', async () => {
+    expect(await redrawsAfterLoad([])).toBe(0)
+    expect(await redrawsAfterLoad([0])).toBe(0)
+  })
+})

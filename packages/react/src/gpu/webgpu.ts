@@ -273,14 +273,26 @@ export async function createGpuRenderer(
   }
 
   let solidFrames: SolidFrames | null = null
+  // The last frame, when it showed a card that can turn and the solid frame code was not there yet.
+  let frameBeforeCode: { readonly receipts: readonly DrawReceipt[]; readonly width: number; readonly height: number; readonly hasBackdropPass: boolean } | null = null
   // A canvas whose cards cannot turn never downloads the solid frame code.
   const loadSolidFrames = () => {
     if (solidFrames || intentionallyDisposed) return
     const code = solidFramesCode(loadSolidFrames)
     if (!code) return
     solidFrames = code.createSolidFrames(device, format, redraw, canvasRests)
-    // A card that is turned already may ask for no other frame.
-    redraw()
+    const before = frameBeforeCode
+    frameBeforeCode = null
+    if (!before) return
+    // A card that is turned already may ask for no other frame. One that stands upright needs none.
+    const showedTurned = before.receipts.some(({ item }) => code.drawsTurned(item, before.width, before.height))
+    if (showedTurned) redraw()
+    else if (before.hasBackdropPass) void solidFrames.prepare(true)
+  }
+  const askForSolidFrames = (receipts: readonly DrawReceipt[], hasBackdropPass: boolean) => {
+    const needsCode = !solidFrames && receipts.some(showsTurnableCard)
+    frameBeforeCode = needsCode ? { receipts, width: canvas.width, height: canvas.height, hasBackdropPass } : null
+    if (needsCode) loadSolidFrames()
   }
 
   let framesInFlight = 0
@@ -394,6 +406,7 @@ export async function createGpuRenderer(
     },
     render(items: DrawList, frameCtx, onSubmitted) {
       const receipts: DrawReceipt[] = []
+      let hasBackdropPass = false
       let reveal: ReturnType<typeof admitDraws> | null = null
       pushDevScope(device)
       try {
@@ -406,7 +419,7 @@ export async function createGpuRenderer(
         const colorTex = context.getCurrentTexture()
         const encoder = device.createCommandEncoder()
         encodePrePasses(encoder, items, reveal)
-        const hasBackdropPass = backdropIndices.length > 0 && Boolean(blurEngine)
+        hasBackdropPass = backdropIndices.length > 0 && Boolean(blurEngine)
         const request: FrameRequest = {
           items, canvas: colorTex, hasBackdropPass,
           drawn: hasBackdropPass ? [...baseIndices, ...backdropIndices] : baseIndices,
@@ -472,7 +485,7 @@ export async function createGpuRenderer(
         samplingReceipts.clear()
         pendingSamples.clear()
       }
-      if (receipts.some(showsTurnableCard)) loadSolidFrames()
+      askForSolidFrames(receipts, hasBackdropPass)
       reveal?.submitted()
       return receipts.length
     },
