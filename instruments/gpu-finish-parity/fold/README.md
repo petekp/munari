@@ -17,6 +17,6 @@ The probe also checks that a three.js card is lit by its bend from the first fra
 
 The grain check gives a flat sheet's relief an angle and compares its middle with the same sheet turned on the page by that angle. They must match within 0.5 of a level on average, and the angle must change the middle by more than 1.
 
-With a second build as the last argument, it also compares the two builds. The flat image must be identical. The flat sheets turned to each angle must match within 1 level, and 0.001 on average. It does not compare the folded images. A failed check does not stop the run: `fold.json` lists every failure. It saves the second build's curl and the GPU pass times for both in `fold.json`. GPU pass times come from `passTimer.mjs`, which sums each render pass (leaving out inter-pass work and counting overlapping tiled passes twice; not comparable to older single-span readings).
+With a second build as the last argument, it also compares the two builds. The flat image must be identical. The flat sheets turned to each angle must match within 1 level, and 0.001 on average. It does not compare the folded images. A failed check does not stop the run: `fold.json` lists every failure. It saves the second build's curl and the GPU pass times for both in `fold.json`. GPU pass times come from `passTimer.mjs`, which takes the active-interval union of each frame's render passes (leaving out idle gaps between passes, uploads, copies, CPU work, and presentation).
 
 It reads patches inside each face, so it does not check the crease's own pixels or the outline.

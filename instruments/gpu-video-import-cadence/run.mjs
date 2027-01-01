@@ -14,9 +14,9 @@
 // later task without a new import fails (reported).
 // Run with `STRICT_CAPABILITY=1 node instruments/gpu-video-import-cadence/run.mjs`.
 // CARDS and PAIRED_ROUNDS size a run. Limits: one clip, no VideoFrame source and
-// headless Chrome at 60 Hz. GPU time sums render passes via `passTimer.mjs`,
-// leaving out decoding, compositing and inter-pass work and counting
-// overlapping tiled passes twice (not comparable to older single-span readings).
+// headless Chrome at 60 Hz. GPU time is the active-interval union of each
+// frame's render passes via `passTimer.mjs`, leaving out idle gaps between
+// passes, decoding, compositing, uploads, copies, and CPU work.
 
 import assert from 'node:assert/strict'
 import { existsSync } from 'node:fs'
