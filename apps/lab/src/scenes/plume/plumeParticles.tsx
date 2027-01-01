@@ -219,7 +219,7 @@ function PlumeCloud({ rig, capture, box, pictures, units, released: releases, du
         const live = span.getBoundingClientRect()
         const place = { x: live.left - shown.left, y: live.top - shown.top, width: live.width, height: live.height }
         if (letter) {
-          if (frame.height !== sheetHeight || Math.abs(letter.height - place.height) > LAYOUT_TOLERANCE) return null
+          if (Math.abs(letter.height - place.height) > LAYOUT_TOLERANCE) return null
           const own = placeLetter({ ...letter, ink: measureInk(unit.text, font, edition, letter.height) }, frame, place, shown, letter.height * INK_PAD)
           placed.set(unit.id, own)
           return grainsIn(own.rect)
