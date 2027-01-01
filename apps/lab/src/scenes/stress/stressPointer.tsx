@@ -13,10 +13,7 @@
 // so a lost press and a doubled press are both a difference from the clicks
 // sent. A landing waits for a press on the content to end, on both bindings
 // (#133), so a press sent while the cards land counts whichever side of the
-// landing its release falls on. On a slow runner a card can land before its
-// turn to be pressed (1 of 150 CI runs, 2026-12-21). The landing check names
-// it, and lands the cards again when no press was sent to a card that was
-// still landing. A press lost in any landing fails the check.
+// landing its release falls on. stressPointerLanding.ts checks that.
 
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useFrame } from '@react-three/fiber'
@@ -26,33 +23,21 @@ import {
 } from '@petepetrash/munari'
 import { Surface as GpuSurface, SurfaceCanvas as GpuSurfaceCanvas } from '@petepetrash/munari/gpu'
 import type { BufferGeometry, Group } from 'three'
-import {
-  CARD_COLORS, CARD_HEIGHT, CARD_WIDTH, createCardRecords, StressCard,
-  type CardRecord,
-} from './stressCard'
+import { CARD_COLORS, CARD_HEIGHT, CARD_WIDTH, createCardRecords, StressCard } from './stressCard'
 import { checkFaults } from './stressFaults'
 import { useStressScript, type StressContext, type StressPointer, type StressSectionProps } from './stressHarness'
 import { drewColor } from './stressPixels'
+import { exerciseLanding } from './stressPointerLanding'
+import { allPresent, BUTTON_CENTER_Y, FIELD_CENTER_Y, pointAt, SETTLE_FRAMES, SETTLE_LIMIT_MS, type Binding, type Rig } from './stressPointerRig'
 import { sampleRendered } from './stressThreeFrame'
 
 const THREE_CANVAS_ID = 'stress-pointer-three'
 const GPU_CANVAS_ID = 'stress-pointer-gpu'
 const CARDS_PER_PRESSURE = 2
 const READY_LIMIT_MS = 10_000
-const SETTLE_LIMIT_MS = 15_000
-// Landings to try for one that a press meets. Cards land about 20 ms after the
-// request. 3 of 64 landings on an M2 met no press, 2 of 8 in the worst of three
-// runs (2026-12-21). At 2 in 8, five in a row miss once in about 1,000.
-const LANDING_TRIES = 5
-// The card's rows from stress.css: 6 px padding, a 28 px block, a 4 px gap,
-// a 20 px field, a 4 px gap, then the 18 px button.
-const FIELD_CENTER_Y = 48
-const BUTTON_CENTER_Y = 71
 // Frames the pointer rests before a click so the pointer gate can arm the
 // canvas over the Surface it hovers (decisions.md #33).
 const REST_FRAMES = 2
-// Frames after a click for its handler to run and React to commit.
-const SETTLE_FRAMES = 2
 // How far the bend moves the card's content down. The distance from the
 // field row to the button row is 23 px, so a press at the flat button spot
 // lands on the field of a bent card, and a press must go to the bent spot.
@@ -74,20 +59,6 @@ export const CHECKS = [
   '/gpu: a press in the scene counts once',
   '/gpu: presses sent while the cards land count once each',
 ] as const
-
-type Binding = 'three' | 'gpu'
-
-interface Rig {
-  readonly binding: Binding
-  readonly records: readonly CardRecord[]
-  readonly cells: React.RefObject<(HTMLDivElement | null)[]>
-  readonly presentations: React.RefObject<(SurfacePresentation | undefined)[]>
-  readonly ready: React.RefObject<boolean>
-  readonly renderer: React.RefObject<{ render(...args: never[]): void } | null>
-  readonly canvasHost: React.RefObject<HTMLDivElement | null>
-  readonly bend: React.RefObject<{ moved: boolean }>
-  setRequested(inScene: boolean): void
-}
 
 function useRig(binding: Binding, count: number, extra: number, rigRef: React.RefObject<Rig | null>) {
   const records = useMemo(() => createCardRecords(count + extra), [count, extra])
@@ -196,11 +167,6 @@ function GpuPhase({ count, rigRef }: { count: number; rigRef: React.RefObject<Ri
   )
 }
 
-function pointAt(cell: HTMLDivElement | null | undefined, rowY: number): { x: number; y: number } | null {
-  const box = cell?.getBoundingClientRect()
-  return box ? { x: box.left + CARD_WIDTH / 2, y: box.top + rowY } : null
-}
-
 async function clickAt(ctx: StressContext, pointer: StressPointer, point: { x: number; y: number }): Promise<void> {
   await pointer.move(point.x, point.y)
   await ctx.frames(REST_FRAMES)
@@ -215,10 +181,6 @@ const CLICK_CHECKS = [
   'presses sent while the cards land count once each',
 ] as const
 const BEND_CLICK_CHECK = 'three.js: a press follows the deformed geometry'
-
-function allPresent(rig: Rig, value: SurfacePresentation): boolean {
-  return Array.from({ length: rig.records.length }, (_, index) => rig.presentations.current[index] === value).every(Boolean)
-}
 
 async function exercise(ctx: StressContext, rig: Rig, label: string): Promise<void> {
   const { pointer } = ctx
@@ -269,78 +231,6 @@ async function exerciseScene(ctx: StressContext, pointer: StressPointer, rig: Ri
     return delta === 1 ? [] : [`card ${index} counted ${delta}`]
   })
   checkFaults(ctx, `${label}: a press in the scene counts once`, wrong, `${cardCount} cards each counted one press`)
-}
-
-interface LandingTry {
-  readonly faults: readonly string[]
-  readonly sent: number
-  readonly sentWhileLanding: number
-  /** Cards that landed before a press was sent to them. */
-  readonly notPressed: readonly string[]
-}
-
-async function exerciseLanding(ctx: StressContext, pointer: StressPointer, rig: Rig, label: string, cardCount: number): Promise<void> {
-  const name = `${label}: presses sent while the cards land count once each`
-  let landings = 1
-  let landing = await landWhilePressing(ctx, pointer, rig, cardCount)
-  while (landing.faults.length === 0 && landing.sentWhileLanding === 0 && landings < LANDING_TRIES && !ctx.signal.aborted) {
-    rig.setRequested(true)
-    const inScene = await ctx.until(() => allPresent(rig, 'scene'), SETTLE_LIMIT_MS)
-    if (!inScene) {
-      ctx.check(name, false, `Surfaces never returned to the scene after landing ${landings}`)
-      return
-    }
-    await ctx.frames(3)
-    landings += 1
-    landing = await landWhilePressing(ctx, pointer, rig, cardCount)
-  }
-  const wasTested = landing.sentWhileLanding > 0
-  const missed = landing.notPressed.length > 0 ? `; landed before their turn to be pressed: ${landing.notPressed.join(', ')}` : ''
-  ctx.note(`${label}: ${wasTested ? 'a press met a landing card' : 'no press met a landing card'} in landing ${landings} of at most ${LANDING_TRIES}${missed}`)
-  const untested = wasTested || landing.faults.length > 0 ? [] : [`not tested: no press was sent to a card while it was landing, in ${landings} landings`]
-  checkFaults(ctx, name, [...landing.faults, ...untested], `${landing.sent} presses sent, ${landing.sentWhileLanding} to a card that was still landing, every card counted exactly what it was sent`)
-}
-
-/** Lands every card once while pressing them in turn. */
-async function landWhilePressing(ctx: StressContext, pointer: StressPointer, rig: Rig, cardCount: number): Promise<LandingTry> {
-  const pressesBefore = rig.records.map((record) => record.presses)
-  const sent = Array.from({ length: cardCount }, () => 0)
-  const pressedBeforeLanded = new Set<number>()
-  let sentWhileLanding = 0
-  let requestedHome = false
-  let stop = false
-  const clicker = (async () => {
-    for (let turn = 0; !stop && !ctx.signal.aborted; turn++) {
-      const index = turn % cardCount
-      const point = pointAt(rig.cells.current[index], BUTTON_CENTER_Y)
-      if (!point) continue
-      const hasLanded = rig.presentations.current[index] === 'page'
-      if (!hasLanded) pressedBeforeLanded.add(index)
-      if (requestedHome && !hasLanded) sentWhileLanding += 1
-      await pointer.click(point.x, point.y)
-      sent[index] = (sent[index] ?? 0) + 1
-    }
-  })()
-  await ctx.frames(3)
-  requestedHome = true
-  rig.setRequested(false)
-  const landed = await ctx.until(() => allPresent(rig, 'page'), SETTLE_LIMIT_MS)
-  await ctx.frames(3)
-  stop = true
-  await clicker
-  await ctx.frames(SETTLE_FRAMES + 1)
-  const miscounted = rig.records.slice(0, cardCount).flatMap((record, index) => {
-    const counted = record.presses - (pressesBefore[index] ?? 0)
-    const sentToCard = sent[index] ?? 0
-    return counted === sentToCard ? [] : [`card ${index} sent ${sentToCard}, counted ${counted}`]
-  })
-  const unlanded = landed ? [] : [`Surfaces never landed: ${rig.presentations.current.map((value) => value ?? 'null').join(',')}`]
-  return {
-    faults: [...unlanded, ...miscounted],
-    sent: sent.reduce((sum, value) => sum + value, 0),
-    sentWhileLanding,
-    notPressed: sent.flatMap((_, index) => pressedBeforeLanded.has(index) ? [] : [`card ${index}`]),
-  }
 }
 
 async function checkBentDraw(ctx: StressContext, rig: Rig, index: number): Promise<void> {
