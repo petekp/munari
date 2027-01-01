@@ -119,18 +119,24 @@ async function verifyGrowth(instance, url, openPage) {
       field.dispatchEvent(new InputEvent('input', { bubbles: true, inputType: 'insertText' }))
     }
     write(known)
+    const knownAreDue = performance.now() + 2 * hold
     // snapDOM's next copy lands late, so several frames draw the grown sheet
     // with its old picture. Chrome's own capture has no such step to hold back.
     const copyDelay = 300
     const { decode } = HTMLImageElement.prototype
-    setTimeout(() => {
+    const growSheet = () => {
+      if (map === null || performance.now() < knownAreDue) {
+        requestAnimationFrame(growSheet)
+        return
+      }
       heightBefore = texelsDown()
       HTMLImageElement.prototype.decode = function decodeLate() {
         // fixed-wait: the delay is the slow copy this check plays
         return new Promise((resolve) => { setTimeout(resolve, copyDelay) }).then(() => decode.call(this))
       }
       write(known + added)
-    }, 2 * hold)
+    }
+    growSheet()
   }, TEXT_ON_SHEET, NEW_LETTERS)
   await page.waitForFunction((count) => document.querySelectorAll('.plume-mirror [data-plume-unit]').length === count &&
     window.__plumeAllReleased(), { timeout: 15_000 }, [...(TEXT_ON_SHEET + NEW_LETTERS).replace(' ', '')].length)
