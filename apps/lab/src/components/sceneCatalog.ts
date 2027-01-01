@@ -129,6 +129,12 @@ export function demoFor(id: string): Demo | undefined {
     headline: 'A wave through native controls',
     instruction: 'Press a control. Its next state arrives with the wave.',
   }
+  if (id === 'paint') return {
+    id,
+    title: 'Munari Paint',
+    headline: 'MS Paint where shapes have real materials and shadows',
+    instruction: 'Paint pixels on the canvas or draw sculpted shapes wearing lacquer, brushed metal, foil, velvet, and glass.',
+  }
   return DEMOS.find((demo) => demo.id === id)
 }
 
