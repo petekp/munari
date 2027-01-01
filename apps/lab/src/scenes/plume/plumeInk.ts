@@ -27,18 +27,22 @@ export function inkFont(style: CSSStyleDeclaration): string {
   return `${style.fontWeight} ${style.fontSize} ${style.fontFamily}`
 }
 
-/** Measures units in `font`, a CSS font shorthand, and remembers each. */
+/**
+ * Measures units in `font`, a CSS font shorthand, and remembers each until
+ * `edition` changes: a font that loads late keeps its name.
+ */
 export function createInkMeasure() {
   const context = document.createElement('canvas').getContext('2d')
   const spans = new Map<string, MeasuredInk>()
   let measured = ''
   /** The unit's ink from its span's top, or undefined for a span that wraps. */
-  return (text: string, font: string, spanHeight: number): InkSpan | undefined => {
+  return (text: string, font: string, edition: string, spanHeight: number): InkSpan | undefined => {
     if (!context) return undefined
-    if (font !== measured || spans.size > MEMORY_LIMIT) {
+    const type = `${font} ${edition}`
+    if (type !== measured || spans.size > MEMORY_LIMIT) {
       spans.clear()
       context.font = font
-      measured = font
+      measured = type
     }
     const known = spans.get(text)
     const metrics = known ? null : context.measureText(text)

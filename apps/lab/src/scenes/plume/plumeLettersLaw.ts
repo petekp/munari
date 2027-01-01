@@ -16,16 +16,42 @@
 // Ownership: this module decides only. plumeLetters.tsx draws the sheet,
 // plumeParticles.tsx releases from it, and plumeNodes.ts owns how grains move.
 
+import { MAX_TEXTURE_EDGE } from '@petepetrash/munari/advanced'
 import { inkRect, type InkBox, type Rect } from './plumePoolLaw'
 import type { PlumeTuning } from './plumeTuning'
 
 /** The letters most text is made of, copied before anyone types one. */
 const COMMON_LETTERS: readonly string[] = [...'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789.,!?;:\'’“”()-']
 
-// A page with more different letters than this takes the copy of the whole
-// text. On a phone at 3 device px per px, 160 of the widest letters make a
-// sheet near 5,000 px tall, inside WebGPU's 8,192 px texture limit.
+// A copy finds the place of every letter on the sheet, so the sheet stops here
+// even where the texture has room for more.
 const SHEET_LIMIT = 160
+// Wider than a phone's text, so that the common letters take few lines and a new
+// letter seldom starts one. At 3 device px per px it is 3,840 texels.
+const SHEET_WIDTH = 1280
+// A letter's cell in plume.css: the widest, a bold W or an emoji, and the space
+// beside it.
+const CELL_EM = 1.9
+const LINE_GAP_EM = 0.5
+const SHEET_PADDING = 64
+
+interface SheetRoom {
+  readonly width: number
+  readonly letters: number
+}
+
+/**
+ * The sheet's width in CSS px, and how many letters it takes at the page's own
+ * sharpness. A capture longer than the texture limit is drawn less sharp, and
+ * its letters would blur as they leave.
+ */
+export function sheetRoom(fontSize: number, lineHeight: number, pixelRatio: number): SheetRoom {
+  const edge = Math.floor(MAX_TEXTURE_EDGE / pixelRatio)
+  const width = Math.min(SHEET_WIDTH, edge)
+  const columns = Math.floor((width - SHEET_PADDING) / Math.round(CELL_EM * fontSize))
+  const rows = Math.floor((edge - SHEET_PADDING) / ((lineHeight + LINE_GAP_EM) * fontSize))
+  return { width, letters: Math.min(SHEET_LIMIT, columns * rows) }
+}
 
 // Scripts that draw a letter the same beside any other. Kerning moves the next
 // letter, and the page's own layout says where that one stands.
@@ -47,15 +73,15 @@ export const letterName = (edition: string, text: string) => `${edition} ${text}
 /**
  * The sheet's letters once `texts` are on the page. Letters keep their order,
  * so a letter the sheet already has changes nothing and costs no copy. Null
- * when the page has too many different letters for a sheet.
+ * when the page has more different letters than the sheet has room for.
  */
-export function lettersWith(letters: readonly string[], texts: readonly string[], common: boolean): readonly string[] | null {
+export function lettersWith(letters: readonly string[], texts: readonly string[], common: boolean, room: number): readonly string[] | null {
   const onPage = [...new Set(texts)]
-  if (onPage.length > SHEET_LIMIT) return null
+  if (onPage.length > room) return null
   for (const wanted of common ? [[...onPage, ...COMMON_LETTERS], onPage] : [onPage]) {
     const all = [...new Set([...letters, ...wanted])]
-    if (all.length === letters.length) return letters
-    if (all.length <= SHEET_LIMIT) return all
+    if (all.length > room) continue
+    return all.length === letters.length ? letters : all
   }
   return onPage
 }

@@ -30,6 +30,7 @@ import type { TimedUnit } from './plumeLaw'
 import { TUNING_UNIFORMS, createPlumeMaterial, createPlumeValues, type PlumeValues } from './plumeNodes'
 import { createInkMeasure, inkFont } from './plumeInk'
 import { letterName, placeLetter, type PlacedLetter } from './plumeLettersLaw'
+import type { PicturesNow } from './plumeLetters'
 import { cellGrid, inkRect, pickReleases, sameCentredRect, type Rect } from './plumePoolLaw'
 import type { PlumeEffects, PlumeTuning } from './plumeTuning'
 
@@ -69,8 +70,8 @@ const NOTHING_PLACED: PlacedLetter = { rect: null, shift: NO_SHIFT }
 interface PlumeParticlesProps {
   readonly capture: CaptureHandle
   readonly box: StageBox
-  /** The type the page shows now: a letter leaves only from a picture of this edition. */
-  readonly edition: string
+  /** What a letter's picture must match for the letter to leave from it. */
+  readonly pictures: React.RefObject<PicturesNow>
   readonly units: readonly TimedUnit[]
   /**
    * The page's record of each unit's release. A unit is due again only when
@@ -121,19 +122,19 @@ export function PlumeParticles(props: PlumeParticlesProps) {
   return rig ? <PlumeCloud rig={rig} {...props} /> : null
 }
 
-function PlumeCloud({ rig, capture, box, edition, units, released: releases, due, clearCount, sheet, durationMs, effects, tuning, draft, onRelease, onInFlight }: PlumeParticlesProps & { readonly rig: PlumeRig }) {
+function PlumeCloud({ rig, capture, box, pictures, units, released: releases, due, clearCount, sheet, durationMs, effects, tuning, draft, onRelease, onInFlight }: PlumeParticlesProps & { readonly rig: PlumeRig }) {
   const { pool, values } = rig
   const gl = useThree((state) => state.gl)
   const invalidate = useThree((state) => state.invalidate)
   const frames = useCaptureFrame(capture)
 
-  const latest = useRef({ units, edition, releases, pitch: tuning.pitch, onRelease, onInFlight })
+  const latest = useRef({ units, releases, pitch: tuning.pitch, onRelease, onInFlight })
   // Releases this cloud made that the page's record does not show yet. The
   // record returns through the canvas's own React root, which flushSync from
   // react-dom does not render, so the next frame could release them again.
   const sent = useRef(new Map<string, number>())
   useLayoutEffect(() => {
-    latest.current = { units, edition, releases, pitch: tuning.pitch, onRelease, onInFlight }
+    latest.current = { units, releases, pitch: tuning.pitch, onRelease, onInFlight }
     const live = new Set(units.map((unit) => unit.id))
     for (const [id, releaseAt] of sent.current) {
       if (!live.has(id) || releases.get(id)?.releaseAt === releaseAt) sent.current.delete(id)
@@ -190,7 +191,8 @@ function PlumeCloud({ rig, capture, box, edition, units, released: releases, due
     if (frame?.anchors && mirror && gl instanceof WebGPURenderer &&
       pool.prepare(gl, frame.texture, invalidate)) {
       const anchors = frame.anchors
-      const { units: current, edition: type, releases: page, pitch } = latest.current
+      const { units: current, releases: page, pitch } = latest.current
+      const { edition, height: sheetHeight } = pictures.current
       let shown: DOMRect | undefined
       let font = ''
       const placed = new Map<string, PlacedLetter>()
@@ -200,7 +202,7 @@ function PlumeCloud({ rig, capture, box, edition, units, released: releases, due
         return cols * rows
       }
       const plan = pickReleases(current, now, (id) => sent.current.get(id) ?? page.get(id)?.releaseAt, (unit, index) => {
-        const letter = anchors[letterName(type, unit.text)]
+        const letter = anchors[letterName(edition, unit.text)]
         const anchor = letter ?? anchors[unit.id]
         const span = mirror.querySelector<HTMLElement>(`[data-plume-unit="${unit.id}"]`)
         if (!anchor || !span) return null
@@ -209,10 +211,8 @@ function PlumeCloud({ rig, capture, box, edition, units, released: releases, due
         const live = span.getBoundingClientRect()
         const place = { x: live.left - shown.left, y: live.top - shown.top, width: live.width, height: live.height }
         if (letter) {
-          // A frame taken before the sheet grew can cut off its last line.
-          const isCutOff = letter.y + letter.height > frame.height + LAYOUT_TOLERANCE
-          if (isCutOff || Math.abs(letter.height - place.height) > LAYOUT_TOLERANCE) return null
-          const own = placeLetter({ ...letter, ink: measureInk(unit.text, font, letter.height) }, frame, place, shown, letter.height * INK_PAD)
+          if (frame.height !== sheetHeight || Math.abs(letter.height - place.height) > LAYOUT_TOLERANCE) return null
+          const own = placeLetter({ ...letter, ink: measureInk(unit.text, font, edition, letter.height) }, frame, place, shown, letter.height * INK_PAD)
           placed.set(unit.id, own)
           return grainsIn(own.rect)
         }
@@ -221,7 +221,7 @@ function PlumeCloud({ rig, capture, box, edition, units, released: releases, due
         const after = current[index + 1]
         const inkBox = (at: TimedUnit | undefined) => {
           const box = at && anchors[at.id]
-          return box && { ...box, ink: measureInk(at.text, font, box.height) }
+          return box && { ...box, ink: measureInk(at.text, font, edition, box.height) }
         }
         const rect = inkRect(inkBox(unit) ?? anchor, inkBox(before), inkBox(after), frame, anchor.height * INK_PAD)
         placed.set(unit.id, { rect, shift: NO_SHIFT })

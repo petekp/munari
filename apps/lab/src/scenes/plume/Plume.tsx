@@ -34,7 +34,7 @@ import { showChrome } from '../../bareMode'
 import { PixelPerfect } from '../../lib/PixelPerfect'
 import { PlumeCopy, type PlumeStyle } from './plumeCopy'
 import { useKeyboardFocus } from './plumeFocus'
-import { PlumeInk, useTypeEdition } from './plumeLetters'
+import { PlumeInk, useLetterPictures } from './plumeLetters'
 import { useStageBox, useTimeline } from './plumeStage'
 import {
   OPEN_HOLD,
@@ -359,7 +359,7 @@ export function PlumeApp() {
     '--plume-trace-opacity': tuning.traceOpacity,
     backgroundColor: tuning.backgroundColor,
   }
-  const edition = useTypeEdition(tuning, box)
+  const pictures = useLetterPictures(tuning, box)
   return (
     <main
       className="plume-page"
@@ -421,7 +421,7 @@ export function PlumeApp() {
               page or its tweak panel — input that never lands on the captured
               content. */}
           <PlumeInk capture={inkCapture} box={box} value={ledger.value} units={ledger.units} scrollTop={scrollTop}
-            tuning={tuning} edition={edition} typeStyle={inkStyle} />
+            tuning={tuning} pictures={pictures} typeStyle={inkStyle} />
 
           <SurfaceCanvas
             id={PLUME_CANVAS_ID}
@@ -437,7 +437,7 @@ export function PlumeApp() {
             }}
           >
             <PixelPerfect fov={FOV} />
-            <PlumeParticles capture={inkCapture} box={box} edition={edition} units={ledger.units} released={released} due={due} clearCount={clearCount}
+            <PlumeParticles capture={inkCapture} box={box} pictures={pictures.now} units={ledger.units} released={released} due={due} clearCount={clearCount}
               sheet={sheet} durationMs={durationMs} effects={effects} tuning={tuning} draft={draft}
               onRelease={noteReleases} onInFlight={setInFlight} />
           </SurfaceCanvas>

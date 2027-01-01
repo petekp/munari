@@ -24,7 +24,7 @@ export function readTuningState(page) {
         family: css.fontFamily, size: Number.parseFloat(css.fontSize), weight: Number(css.fontWeight),
         leading: Number.parseFloat(css.lineHeight), spacing: Number.parseFloat(css.letterSpacing),
         align: css.textAlign, color: css.color, ink: css.getPropertyValue('--plume-ink').trim(),
-        width: box.width, height: box.height,
+        width: box.width, height: box.height, isLetterSheet: node.matches('.plume-letters'),
       }
     }
     const page = getComputedStyle(document.querySelector('.plume-page'))

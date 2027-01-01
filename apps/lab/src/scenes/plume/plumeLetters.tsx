@@ -7,6 +7,10 @@
 // letters on the page. The common ones join it once that copy is on show, while
 // the opening text still holds.
 //
+// A taller sheet moves every letter in the texture before the next copy is
+// taken. `PicturesNow` carries the sheet's height, so a letter waits for a copy
+// of that height.
+//
 // Ownership: this file owns what is captured. plumeParticles.tsx reads the
 // frames, and plumeNodes.ts owns how grains move.
 
@@ -14,19 +18,54 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { CaptureContent, useCaptureStatus, type CaptureHandle } from '@petepetrash/munari'
 import { PlumeCopy, type PlumeStyle } from './plumeCopy'
 import type { TimedUnit } from './plumeLaw'
-import { letterName, lettersWith, releasesByLetter } from './plumeLettersLaw'
+import { letterName, lettersWith, releasesByLetter, sheetRoom } from './plumeLettersLaw'
 import type { StageBox } from './plumeParticles'
 import { CAPTURE_TUNING_KEYS, type PlumeTuning } from './plumeTuning'
 
-/** Names the type on the page. It changes when a picture made before would no longer match. */
-export function useTypeEdition(tuning: PlumeTuning, box: StageBox | null): string {
-  const [fontLoads, setFontLoads] = useState(0)
+/** What a picture must match for a letter to leave from it. */
+export interface PicturesNow {
+  /** Names the type on the page. */
+  readonly edition: string
+  /** The sheet's height in CSS px, or null before it is laid out. */
+  readonly height: number | null
+}
+
+export interface LetterPictures {
+  readonly edition: string
+  /** Written as the page changes. Props reach the canvas's own React root a frame later. */
+  readonly now: React.RefObject<PicturesNow>
+}
+
+/** Counts the fonts that arrive, each in the frame the page starts to draw with it. */
+function useFontArrivals(): number {
+  const [arrivals, setArrivals] = useState(0)
   useEffect(() => {
-    const count = () => setFontLoads((loads) => loads + 1)
-    document.fonts.addEventListener('loadingdone', count)
-    return () => document.fonts.removeEventListener('loadingdone', count)
+    const awaited = new WeakSet<FontFace>()
+    let isMounted = true
+    const count = () => { if (isMounted) setArrivals((known) => known + 1) }
+    const awaitFaces = () => {
+      for (const face of document.fonts) {
+        if (face.status === 'loaded' || awaited.has(face)) continue
+        awaited.add(face)
+        face.loaded.then(count, () => {})
+      }
+    }
+    awaitFaces()
+    document.fonts.addEventListener('loading', awaitFaces)
+    return () => {
+      isMounted = false
+      document.fonts.removeEventListener('loading', awaitFaces)
+    }
   }, [])
-  return [...CAPTURE_TUNING_KEYS.map((key) => tuning[key]), box?.fontSize, fontLoads].join('/')
+  return arrivals
+}
+
+export function useLetterPictures(tuning: PlumeTuning, box: StageBox | null): LetterPictures {
+  const arrivals = useFontArrivals()
+  const edition = [...CAPTURE_TUNING_KEYS.map((key) => tuning[key]), box?.fontSize, arrivals].join('/')
+  const now = useRef<PicturesNow>({ edition, height: null })
+  useLayoutEffect(() => { now.current = { ...now.current, edition } }, [edition])
+  return { edition, now }
 }
 
 interface PlumeInkProps {
@@ -36,28 +75,30 @@ interface PlumeInkProps {
   readonly units: readonly TimedUnit[]
   readonly scrollTop: number
   readonly tuning: PlumeTuning
-  readonly edition: string
+  readonly pictures: LetterPictures
   readonly typeStyle: PlumeStyle
 }
 
-export function PlumeInk({ capture, box, value, units, scrollTop, tuning, edition, typeStyle }: PlumeInkProps) {
+export function PlumeInk({ capture, box, value, units, scrollTop, tuning, pictures, typeStyle }: PlumeInkProps) {
   const isCopied = useCaptureStatus(capture).status === 'ready'
   const [letters, setLetters] = useState<readonly string[]>([])
   const [sheetHeight, setSheetHeight] = useState(box.height)
-  const next = releasesByLetter(value, tuning) ? lettersWith(letters, units.map((unit) => unit.text), isCopied) : null
+  const room = sheetRoom(box.fontSize, tuning.lineHeight, window.devicePixelRatio)
+  const next = releasesByLetter(value, tuning) ? lettersWith(letters, units.map((unit) => unit.text), isCopied, room.letters) : null
   if (next && next !== letters) setLetters(next)
   return (
-    <CaptureContent capture={capture} size={[box.width, next ? sheetHeight : box.height]} live>
+    <CaptureContent capture={capture} size={next ? [room.width, sheetHeight] : [box.width, box.height]} live>
       {next
-        ? <LetterSheet letters={next} edition={edition} typeStyle={typeStyle} onHeight={setSheetHeight} />
+        ? <LetterSheet letters={next} width={room.width} pictures={pictures} typeStyle={typeStyle} onHeight={setSheetHeight} />
         : <PlumeCopy value={value} units={units} scrollTop={scrollTop} capture typeStyle={typeStyle} />}
     </CaptureContent>
   )
 }
 
-function LetterSheet({ letters, edition, typeStyle, onHeight }: {
+function LetterSheet({ letters, width, pictures: { edition, now }, typeStyle, onHeight }: {
   readonly letters: readonly string[]
-  readonly edition: string
+  readonly width: number
+  readonly pictures: LetterPictures
   readonly typeStyle: PlumeStyle
   readonly onHeight: (height: number) => void
 }) {
@@ -65,12 +106,19 @@ function LetterSheet({ letters, edition, typeStyle, onHeight }: {
   useLayoutEffect(() => {
     const element = sheet.current
     if (!element) return
-    const observer = new ResizeObserver(() => onHeight(Math.max(1, element.offsetHeight)))
+    const measure = () => {
+      const height = element.offsetHeight
+      if (height === 0) return
+      now.current = { ...now.current, height }
+      onHeight(height)
+    }
+    measure()
+    const observer = new ResizeObserver(measure)
     observer.observe(element)
     return () => observer.disconnect()
-  }, [onHeight])
+  }, [letters, now, onHeight])
   return (
-    <div ref={sheet} className="plume-letters plume-copy" style={typeStyle} aria-hidden>
+    <div ref={sheet} className="plume-letters plume-copy" style={{ ...typeStyle, width }} aria-hidden>
       {letters.map((text) => (
         <span key={letterName(edition, text)} className="plume-letters__cell">
           <span data-munari-anchor={letterName(edition, text)}>{text}</span>

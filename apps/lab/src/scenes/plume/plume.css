@@ -84,9 +84,10 @@
 
 /* One picture of each letter, apart from the others, so that none holds a
  * neighbour's ink. In the serif, "f" reaches 0.12em past its box and "j" 0.16em
- * before its own, and a release takes about 0.12em more. The gap under a line is
- * whole pixels, like the line itself, so each baseline stays on a whole pixel
- * (plumeStage.ts). */
+ * before its own, and a release takes about 0.12em more. Every size here is whole
+ * pixels. Each baseline then stays on a whole pixel (plumeStage.ts), and so does
+ * each letter's left edge: with snapDOM, letters that started between pixels
+ * stood up to half a device pixel from where the page drew them (2026-12-31). */
 .plume-letters {
   height: auto;
   text-align: left;
@@ -95,9 +96,11 @@
 }
 
 .plume-letters__cell {
+  box-sizing: border-box;
   display: inline-block;
+  min-width: round(1.9em, 1px);
   margin-bottom: round(0.5em, 1px);
-  padding: 0 0.3em;
+  padding: 0 round(0.3em, 1px);
   white-space: pre;
 }
 

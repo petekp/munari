@@ -218,12 +218,15 @@ async function verifyTypeTuning(page) {
   await waitForCloud(page)
   const type = await readTuningState(page)
   const native = type.styles[0]
-  const typeMetrics = ({ family, size, weight, leading, spacing }) => ({ family, size, weight, leading, spacing })
+  // The sheet of letters has a box of its own.
+  const metricsOf = ({ color: _color, ink: _ink, isLetterSheet, align, width, height, ...metrics }) =>
+    JSON.stringify(isLetterSheet ? metrics : { ...metrics, align, width, height })
+  const nativeMetrics = (copy) => metricsOf({ ...native, isLetterSheet: copy.isLetterSheet })
   requireThat(type.ids.length === original.ids.length && type.ids.every((id) => !original.ids.includes(id)) &&
     Math.abs(native.size - original.styles[0].size * 1.25) < 0.2 && native.weight === 700 &&
     Math.abs(native.leading / native.size - 1.4) < 0.01 && Math.abs(native.spacing / native.size - 0.015) < 0.001 &&
     native.family !== original.styles[0].family && Math.abs(type.width - 720) < 1 &&
-    type.styles.every((copy) => JSON.stringify(typeMetrics(copy)) === JSON.stringify(typeMetrics(native))),
+    type.styles.every((copy) => metricsOf(copy) === nativeMetrics(copy)),
   `type controls did not reach every copy with fresh anchors: ${JSON.stringify(type)}`)
   await requireNativeText(page, text, false)
 }
@@ -414,7 +417,7 @@ async function verifyFallback(url, headless) {
   await requireNativeText(page, '', false)
   requireThat(await page.$('.plume-mirror .plume-word') === null, 'Clear left visible fallback ink')
   await page.close()
-  return true
+  return verifySwap(fallbackBrowser, url, openPage)
 }
 
 async function run() {
@@ -502,7 +505,7 @@ async function run() {
     `ink hue ${tuning.color.ink.toFixed(0)}° kept at ${tuning.color.kept.toFixed(0)}°, tinted to ${tuning.color.tinted.toFixed(0)}° toward ${tuning.color.swatch.toFixed(0)}°; ` +
     `${tuning.characters.marks} character anchors, ${tuning.characters.clocks} clocks over ${tuning.characters.spread.toFixed(2)}s of ${(tuning.characters.typedMs / 1000).toFixed(2)}s typing, ` +
     `${tuning.characters.rects.count} anchor rects in ${tuning.characters.rects.ms.toFixed(2)}ms; ` +
-    `no-flag ${fallback ? 'passed' : 'skipped'}`)
+    `no-flag ${fallback ? `passed, with snapDOM ${fallback}` : 'skipped'}`)
 }
 
 let deadline

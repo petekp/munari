@@ -1,9 +1,8 @@
 // Plume pool law — which units release this frame, which ink each copies,
 // and whether the room a release needs is free.
 //
-// The law: a unit releases only from a capture frame whose anchor for it sits
-// where the page shows the unit now, in reading order, and only as many grains
-// per frame as the cap allows. Its ink is its anchor box, padded for glyph
+// The law: units release in reading order, and only as many grains per frame as
+// the cap allows. Its ink is its anchor box, padded for glyph
 // overhang but never past the midpoint to a neighbour on the same line, as
 // tall as its own glyphs (plumeInk.ts), and clipped to the frame. A release takes the next contiguous run of grain
 // slots and of atlas shelves; a run that would cross the end of its ring

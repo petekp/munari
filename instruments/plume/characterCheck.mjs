@@ -30,9 +30,10 @@ export async function verifyCharacterRelease(page, context) {
     await page.evaluate(() => {
       const sheet = document.querySelector('.plume-letters')
       if (!sheet) throw new Error('character mode has no sheet of letters')
-      const observer = new MutationObserver(() => {})
+      let changes = 0
+      const observer = new MutationObserver((records) => { changes += records.length })
       observer.observe(sheet.parentElement, { subtree: true, childList: true, characterData: true, attributes: true })
-      window.__plumeSheetChanges = () => observer.takeRecords().length
+      window.__plumeSheetChanges = () => changes + observer.takeRecords().length
     })
     const started = Date.now()
     await page.keyboard.type(text, { delay: 40 })
