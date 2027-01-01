@@ -63,9 +63,10 @@ const fragment = tgpu.fragmentFn({ in: { pos: d.builtin.position, at: d.vec2f },
   const light = std.clamp(key.color.mul(shine.highlight * shine.highlight * (near + far) * ends * key.outerGlow), d.vec3f(0.0), d.vec3f(1.0))
   const encoded = srgbOetf(light)
   const brightest = brightestOf(encoded)
-  if (brightest < LEVEL * 0.25) std.discard()
+  // Clear color leaves what is under it as a discard would, and Safari draws the loop below faster without a discard (platform.md #66).
+  if (brightest < LEVEL * 0.25) return d.vec4f()
   const shown = brightest * leftByPageCards(input.pos.xy)
-  if (shown < LEVEL * 0.25) std.discard()
+  if (shown < LEVEL * 0.25) return d.vec4f()
   const dither = (screenNoise(input.pos.xy) - 0.5) * LEVEL * std.smoothstep(d.f32(0.0), LEVEL * 2.0, shown)
   const alpha = std.clamp(shown + dither, d.f32(0.0), d.f32(1.0))
   return d.vec4f(encoded.mul(alpha / brightest), alpha)

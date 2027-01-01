@@ -23,7 +23,7 @@
 
 import * as THREE from 'three'
 import type { Node, UniformNode } from 'three/webgpu'
-import { Discard, exp, float, Fn, max, min, positionLocal, select, sign, smoothstep, texture as textureNode, uniform, uv, vec2, vec3, vec4 } from 'three/tsl'
+import { Discard, exp, float, Fn, If, max, min, positionLocal, select, sign, smoothstep, texture as textureNode, uniform, uv, vec2, vec3, vec4 } from 'three/tsl'
 
 import { EDGE_LOOK } from '@munari/core'
 import { decodeSurfaceColor, encodedOutput, encodeSurfaceColor } from '../../lib/surfaceOutput'
@@ -110,12 +110,17 @@ export function createGlowMaterial(size: Node<'vec2'>, radii: Node<'vec4'>, key:
     const light = key.color.mul(highlight.mul(highlight).mul(falloff).mul(ends).mul(key.outerGlow).mul(shown)).saturate()
     const encoded = encodeSurfaceColor(vec4(light, 1)).rgb
     const brightest = max(encoded.r, max(encoded.g, encoded.b)).toVar()
-    Discard(brightest.lessThan(LEVEL / 4))
-    const left = brightest.mul(pageCuts.left()).toVar()
-    Discard(left.lessThan(LEVEL / 4))
-    const dither = screenNoise().sub(0.5).mul(LEVEL).mul(smoothstep(0, LEVEL * 2, left))
-    const alpha = left.add(dither).clamp(0, 1)
-    return encodedOutput(vec4(encoded.mul(alpha.div(brightest)), alpha))
+    // Clear color leaves what is under it as a discard would, and Safari draws the loop in `left` faster without a discard (platform.md #66).
+    const glow = vec4(0).toVar()
+    If(brightest.greaterThanEqual(LEVEL / 4), () => {
+      const left = brightest.mul(pageCuts.left()).toVar()
+      If(left.greaterThanEqual(LEVEL / 4), () => {
+        const dither = screenNoise().sub(0.5).mul(LEVEL).mul(smoothstep(0, LEVEL * 2, left))
+        const alpha = left.add(dither).clamp(0, 1)
+        glow.assign(vec4(encoded.mul(alpha.div(brightest)), alpha))
+      })
+    })
+    return encodedOutput(glow)
   })()
   return { material, shown, stage: 'behind', onCard: false, pageCuts }
 }
