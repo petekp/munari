@@ -15,13 +15,17 @@
 // checked in the tablet's window.
 // The home page clips sideways overflow (home.css), so the gate does not measure
 // it. Flight scrolls inside a fixed board, so its document never widens when a
-// column overflows; the gate reads element edges for that reason, and leaves out
-// what a canvas holds, which shows only where the canvas draws it.
+// column overflows; the gate reads element edges for that reason. It leaves out
+// what a canvas holds, which shows only where the canvas draws it, and a shape that
+// its SVG clips. The SVG's own box is read, and so is a shape in an SVG that lets
+// its shapes past that box.
 //
 // Each fault must fail in every window it names, and nothing else.
 // HOME_STAGE_FAULT=phone-layout-scaled gives a phone the tablet's scaled stage.
 // HOME_STAGE_FAULT=phone-columns-off serves Flight without its stacked
 // columns, so Today runs off the right edge of a frame of the right width.
+// HOME_STAGE_FAULT=plants-unclipped lets Liquid calendar's plants out of their
+// SVG, so leaves end past the right edge of the frame.
 // HOME_STAGE_FAULT=page-held gives Knobs' scroller its containment back.
 // HOME_STAGE_FAULT=hand-keeps-swipes drops Chrome hand's rule for a page that scrolls.
 // HOME_STAGE_FAULT=stage-unscaled serves a stage that never scales its frame.
@@ -147,9 +151,10 @@ try {
         const view = frame?.contentWindow
         const body = frame?.contentDocument?.body
         if (!panel || !view || !body) return null
+        const isClippedBySvg = (element) => element.ownerSVGElement && view.getComputedStyle(element.ownerSVGElement).overflowX !== 'visible'
         const drawn = [...body.querySelectorAll('*')].filter((element) => {
           const box = element.getBoundingClientRect()
-          return box.width > 0 && box.height > 0 && view.getComputedStyle(element).visibility !== 'hidden' && !element.closest('.sr-only, canvas *')
+          return box.width > 0 && box.height > 0 && view.getComputedStyle(element).visibility !== 'hidden' && !element.closest('.sr-only, canvas *') && !isClippedBySvg(element)
         })
         const rightmost = drawn.reduce((best, element) => (!best || element.getBoundingClientRect().right > best.getBoundingClientRect().right ? element : best), null)
         const widest = rightmost && {

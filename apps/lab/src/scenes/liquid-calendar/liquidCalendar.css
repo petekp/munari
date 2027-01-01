@@ -1,0 +1,219 @@
+.lc {
+  --ground: #0b272c;
+  position: relative;
+  width: 100%;
+  height: 100%;
+  overflow: hidden auto;
+  background: var(--ground);
+  font-family: Archivo, sans-serif;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  -webkit-font-smoothing: antialiased;
+}
+.lc-plan {
+  position: relative;
+  overflow: hidden;
+}
+/* Keeps the canvas's own stacking inside it, below the names. */
+.lc-plan > :first-child {
+  isolation: isolate;
+}
+.lc-glass {
+  position: absolute;
+  left: 0;
+  top: 0;
+  pointer-events: none;
+}
+/* The ground as the page's own HTML. It shows until the canvas draws the same. */
+.lc-page {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+.lc-plan[data-state='scene'] .lc-page {
+  opacity: 0;
+}
+
+/* The ground between the meetings. A press on it makes one, and a swipe cuts. */
+.lc-open {
+  appearance: none;
+  position: absolute;
+  inset: 0;
+  border: 0;
+  margin: 0;
+  padding: 0;
+  background: none;
+  cursor: default;
+  /* Up, down and pinch stay the browser's. Sideways is the plan's. */
+  touch-action: pan-y pinch-zoom;
+  -webkit-tap-highlight-color: transparent;
+}
+.lc-open:focus-visible {
+  outline: 3px solid #fff;
+  outline-offset: -5px;
+}
+
+/* ── Meetings ─────────────────────────────────────────────────────────────── */
+.lc-meeting {
+  appearance: none;
+  position: absolute;
+  left: 0;
+  top: 0;
+  box-sizing: border-box;
+  overflow: hidden;
+  border: 0;
+  margin: 0;
+  padding: 0;
+  background: none;
+  color: #fff;
+  font: 750 16.5px/1 Archivo, sans-serif;
+  text-align: left;
+  /* The finger's light whitens the glass under a name. */
+  text-shadow: 0 0 6px rgb(3 24 26 / 50%), 0 0 2px rgb(3 24 26 / 35%);
+  cursor: grab;
+  will-change: transform, width, height;
+  /* Only the parts a finger drags keep the page from scrolling and zooming. */
+  touch-action: none;
+  -webkit-tap-highlight-color: transparent;
+}
+/* Inside a page that scrolls, a swipe up or down that starts on a meeting is the page's. */
+.lc[data-embedded] .lc-meeting {
+  touch-action: pan-y pinch-zoom;
+}
+.lc-meeting[data-held='true'] {
+  z-index: 1;
+  cursor: grabbing;
+}
+.lc-meeting:focus-visible {
+  outline: 3px solid #fff;
+  outline-offset: 2px;
+}
+/* Each word is laid out once, in the corner. liquidCalendarLetters.ts moves it, and knows these sizes. */
+.lc-meeting > span {
+  position: absolute;
+  left: 0;
+  top: 0;
+  white-space: nowrap;
+  transform-origin: 0 0;
+  transition: opacity 140ms;
+}
+.lc-name {
+  font-stretch: 68%;
+}
+.lc-time {
+  color: #e0f0ed;
+  font-size: 12.5px;
+  font-weight: 550;
+  font-stretch: 78%;
+  font-variant-numeric: tabular-nums;
+}
+.lc-plan[data-wide='true'] .lc-name {
+  font-size: 22px;
+  font-stretch: 92%;
+  letter-spacing: -0.01em;
+}
+.lc-plan[data-wide='true'] .lc-time {
+  font-size: 15.5px;
+  font-stretch: 92%;
+}
+/* Glass can shrink faster than a word fades, so a word without room goes at once. */
+.lc-meeting:is(:not([data-shows]), [data-shows='nothing']) > span,
+.lc-meeting[data-shows='name'] .lc-time {
+  opacity: 0;
+  transition-duration: 0s;
+}
+
+/* What a removed meeting leaves. A fingertip is wider than the bead. */
+.lc-meeting[data-state='bead'] {
+  overflow: visible;
+  padding: 0;
+  cursor: pointer;
+}
+.lc-meeting[data-state='bead']::after {
+  content: '';
+  position: absolute;
+  inset: -11px;
+  border-radius: 50%;
+}
+/* The light in a drop: a bright rim, and the sky at its top left. */
+.lc-meeting[data-state='bead']::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background: radial-gradient(circle at 34% 28%, #fff 0 9%, rgb(255 255 255 / 30%) 22%, transparent 52%);
+  box-shadow: inset 0 0 0 1.5px rgb(255 255 255 / 80%), inset 0 -3px 6px rgb(255 255 255 / 35%);
+  animation: lc-light 260ms 160ms both;
+}
+@keyframes lc-light {
+  from { opacity: 0; }
+}
+.lc-meeting[data-state='hidden'] {
+  visibility: hidden;
+}
+/* Without a canvas a meeting is a plain card. */
+.lc-plan:not([data-state='scene']) .lc-meeting {
+  background: #2f5f60;
+}
+
+/* ── The ground ───────────────────────────────────────────────────────────── */
+.lc-ground {
+  position: relative;
+  overflow: hidden;
+  background: #0b272c;
+}
+.lc-ground svg {
+  position: absolute;
+  display: block;
+}
+.lc-hour,
+.lc-room {
+  position: absolute;
+  display: block;
+  box-sizing: border-box;
+  color: #b9d0cb;
+  font-size: 13.5px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.lc-hour {
+  left: 0;
+  padding-right: 9px;
+  line-height: 0;
+  text-align: right;
+}
+.lc-room {
+  bottom: 10px;
+  line-height: 1.2;
+  text-align: center;
+}
+[data-wide='true'] > :is(.lc-hour, .lc-room) {
+  font-size: 18px;
+}
+[data-wide='true'] > .lc-hour {
+  padding-right: 18px;
+}
+
+/* The rooms stay in view while the plan scrolls under them. */
+.lc-rooms {
+  position: sticky;
+  z-index: 2;
+  top: 0;
+  pointer-events: none;
+}
+.lc-rooms::before {
+  content: '';
+  position: absolute;
+  inset: 0 0 -14px;
+  background: linear-gradient(var(--ground) calc(100% - 22px), transparent);
+  opacity: 0;
+  transition: opacity 140ms;
+}
+/* Only then, because glass pulled up at the top of the day swells over them. */
+.lc[data-scrolled='true'] .lc-rooms {
+  pointer-events: auto;
+}
+.lc[data-scrolled='true'] .lc-rooms::before {
+  opacity: 1;
+}

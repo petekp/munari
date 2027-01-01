@@ -18,6 +18,11 @@ export const faults = {
     fails: /^flight at \d+ px: \S+ ends at \d+ px in a \d+ px frame, so its layout does not fit$/,
     widths: PHONE_WIDTHS,
   },
+  'plants-unclipped': {
+    about: 'Liquid calendar\'s plants are no longer clipped by their SVG, so leaves run past the frame\'s right edge',
+    fails: /^liquid-calendar at \d+ px: \S+ ends at \d+ px in a \d+ px frame, so its layout does not fit$/,
+    widths: PHONE_WIDTHS,
+  },
   'page-held': {
     about: 'Knobs contains its overscroll, so a swipe on it never scrolls the home page',
     fails: /^knobs at \d+ px: three swipes up on the demo did not scroll the page$/,
@@ -60,6 +65,11 @@ export const sourcePatches = [
     probe: 'home-stage',
     file: 'apps/lab/src/scenes/flight/flight.css',
     edits: [{ marker: 'grid-template-columns: 1fr; gap: 28px;', replacement: 'gap: 28px;', when: when('phone-columns-off') }],
+  },
+  {
+    probe: 'home-stage',
+    file: 'apps/lab/src/scenes/liquid-calendar/liquidCalendar.css',
+    edits: [{ marker: '.lc-ground svg {', replacement: '.lc-ground svg { overflow: visible;', when: when('plants-unclipped') }],
   },
   {
     probe: 'home-stage',

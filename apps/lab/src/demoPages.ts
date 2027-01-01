@@ -6,6 +6,7 @@ import { lazyPage, type LazyPage } from './lib/lazyPage'
 // makes a catalog entry without a page a type error.
 export const DEMO_PAGES = {
   genie: lazyPage(() => import('./scenes/genie/Genie'), 'GenieApp'),
+  'liquid-calendar': lazyPage(() => import('./scenes/liquid-calendar/LiquidCalendar'), 'LiquidCalendarApp'),
   flight: lazyPage(() => import('./scenes/flight/Flight'), 'FlightApp'),
   plume: lazyPage(() => import('./scenes/plume/Plume'), 'PlumeApp'),
   selection: lazyPage(() => import('./scenes/selection/Selection'), 'SelectionApp'),

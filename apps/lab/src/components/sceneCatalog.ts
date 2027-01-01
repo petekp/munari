@@ -39,6 +39,11 @@ export const DEMOS = [
     edgeToEdge: true,
   },
   {
+    id: 'liquid-calendar', title: 'Liquid calendar',
+    headline: 'A day plan made of glass',
+    instruction: 'Press an empty hour to add a meeting. Swipe across one to cut it.',
+  },
+  {
     id: 'flight', title: 'Flight',
     headline: 'Drag and drop with weight',
     instruction: 'Live HTML cards. Drag one, or hold × to crumple it.',

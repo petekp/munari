@@ -5,7 +5,7 @@
 import { faults } from './sourcePatches.mjs'
 
 const THREE_JS_DEMOS = ['genie', 'plume', 'marble-hand', 'knobs', 'logo']
-const GPU_DEMOS = ['flight', 'selection', 'tear-planner', 'quick-settings', 'console']
+const GPU_DEMOS = ['liquid-calendar', 'flight', 'selection', 'tear-planner', 'quick-settings', 'console']
 
 export const faultGate = {
   script: 'instruments/no-gpu/run.mjs',

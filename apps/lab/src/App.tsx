@@ -170,6 +170,7 @@ const ZERO_THREE_PAGE_SCENES = new Set<SceneId>([
   'finish-demo',
   'materials',
   'gpu-studio',
+  'liquid-calendar',
   'quick-settings',
   'flight',
   'selection',

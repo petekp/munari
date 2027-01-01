@@ -23,6 +23,10 @@ export const DEMO_CONTROLS = {
     { name: 'text field', sel: 'input.gen-field' },
     { name: 'checkbox', sel: '.gen-check input[type=checkbox]' },
   ],
+  'liquid-calendar': [
+    { name: 'meeting', sel: 'button.lc-meeting[data-state="there"]' },
+    { name: 'new meeting', sel: 'button.lc-open' },
+  ],
   flight: [
     { name: 'delete', sel: 'button.l14-del' },
     { name: 'done checkbox', sel: '.l14-check input[type=checkbox]' },
