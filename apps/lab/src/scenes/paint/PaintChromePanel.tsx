@@ -49,14 +49,17 @@ const CHROME_STYLE_UNIFORMS = {
   panel: {
     surfaceParams: [0.42, 0.36, 1.0, 5.5],
     shadingParams: [0.46, 0.85, 0.016, 0.14],
+    lightParams: [0.42, 1.45, 0, 0],
   },
   titlebar: {
     surfaceParams: [0.24, 0.72, 0.95, 4.5],
     shadingParams: [0.42, 0.75, 0.005, 0.18],
+    lightParams: [0.42, 1.45, 0, 0],
   },
   enamel: {
     surfaceParams: [0.28, 0.58, 1.05, 6.5],
     shadingParams: [0.52, 0.88, 0.01, 0.16],
+    lightParams: [0.42, 1.45, 0, 0],
   },
 } as const satisfies Record<ChromePanelStyle, PaintChromeBevelUniforms>
 
@@ -77,6 +80,8 @@ function isDisabledControl(el: HTMLElement): boolean {
 
 export interface PaintChromePanelProps {
   readonly panelStyle: ChromePanelStyle
+  readonly canvasId?: string
+  readonly uniformsOverride?: PaintChromeBevelUniforms
   readonly className?: string
   readonly outerBevel?: boolean
   readonly children: ReactNode
@@ -84,6 +89,8 @@ export interface PaintChromePanelProps {
 
 export function PaintChromePanel({
   panelStyle,
+  canvasId = PAINT_CHROME_CANVAS_ID,
+  uniformsOverride,
   className,
   outerBevel = true,
   children,
@@ -137,8 +144,8 @@ export function PaintChromePanel({
     const boxes = measureChromeControlBoxes(root)
     const hf = rasterizeChromeHeightfield(panelSize[0], panelSize[1], boxes, outerBevel)
     resources.tex.update(hf.width, hf.height, hf.bytes)
-    requestGpuFrame(PAINT_CHROME_CANVAS_ID)
-  }, [outerBevel, panelSize, resources])
+    requestGpuFrame(canvasId)
+  }, [canvasId, outerBevel, panelSize, resources])
 
   const scheduleRebuild = useCallback(() => {
     if (rafRef.current !== null) return
@@ -162,7 +169,7 @@ export function PaintChromePanel({
     const mo = new MutationObserver(scheduleRebuild)
     mo.observe(root, {
       attributes: true,
-      attributeFilter: ['aria-pressed', 'disabled', 'data-mp-depth', 'data-mp-pressing', 'class'],
+      attributeFilter: ['aria-pressed', 'disabled', 'data-mp-depth', 'class'],
       childList: true,
       subtree: true,
     })
@@ -202,17 +209,17 @@ export function PaintChromePanel({
 
   const onFrame = useCallback(
     (ctx: SurfaceFrameContext) => {
-      resources.driver.writeUniforms(ctx.material, CHROME_STYLE_UNIFORMS[panelStyle])
+      resources.driver.writeUniforms(ctx.material, uniformsOverride ?? CHROME_STYLE_UNIFORMS[panelStyle])
       return false
     },
-    [resources, panelStyle],
+    [resources, panelStyle, uniformsOverride],
   )
 
   return (
     <div ref={slotRef} className={className}>
       {panelSize && (
         <Surface
-          canvasId={PAINT_CHROME_CANVAS_ID}
+          canvasId={canvasId}
           inScene
           pixelSnap
           pointerRoute="auto"

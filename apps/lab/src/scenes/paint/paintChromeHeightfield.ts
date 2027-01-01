@@ -29,6 +29,12 @@ export interface ChromeControlBox {
   readonly height: number
   readonly kind: ChromeDepthKind
   readonly bevelPx?: number
+  readonly clip?: {
+    readonly x: number
+    readonly y: number
+    readonly width: number
+    readonly height: number
+  }
 }
 
 export interface ChromeHeightfieldData {
@@ -161,15 +167,29 @@ interface ClampedRect {
   readonly y1: number
 }
 
-function clampBoxRect(
-  box: ChromeControlBox,
+function intersectClipRect(
+  orig: ClampedRect,
+  clip: ChromeControlBox['clip'],
   width: number,
   height: number,
 ): ClampedRect | null {
-  const x0 = Math.max(0, Math.floor(box.x))
-  const y0 = Math.max(0, Math.floor(box.y))
-  const x1 = Math.min(width, Math.ceil(box.x + box.width))
-  const y1 = Math.min(height, Math.ceil(box.y + box.height))
+  const cX0 = clip ? Math.max(0, Math.floor(clip.x)) : 0
+  const cY0 = clip ? Math.max(0, Math.floor(clip.y)) : 0
+  const cX1 = clip ? Math.min(width, Math.ceil(clip.x + clip.width)) : width
+  const cY1 = clip ? Math.min(height, Math.ceil(clip.y + clip.height)) : height
+  const x0 = Math.max(orig.x0, cX0)
+  const y0 = Math.max(orig.y0, cY0)
+  const x1 = Math.min(orig.x1, cX1)
+  const y1 = Math.min(orig.y1, cY1)
+  if (x1 <= x0 || y1 <= y0) return null
+  return { x0, y0, x1, y1 }
+}
+
+function rawBoxRect(box: ChromeControlBox): ClampedRect | null {
+  const x0 = Math.floor(box.x)
+  const y0 = Math.floor(box.y)
+  const x1 = Math.ceil(box.x + box.width)
+  const y1 = Math.ceil(box.y + box.height)
   if (x1 <= x0 || y1 <= y0) return null
   return { x0, y0, x1, y1 }
 }
@@ -178,28 +198,35 @@ function stampRaisedBox(
   bytes: Uint8Array,
   width: number,
   height: number,
-  rect: ClampedRect,
+  orig: ClampedRect,
+  write: ClampedRect,
   bevel: number,
   targetHeight: number,
 ): void {
-  const { x0, y0, x1, y1 } = rect
+  const { x0, y0, x1, y1 } = orig
   const maxB = Math.max(0.5, Math.min(bevel, (x1 - x0) * 0.5, (y1 - y0) * 0.5))
 
-  // Subtle 1px contact occlusion seam outside raised/floating controls.
+  // Subtle 1px contact occlusion seam outside raised/floating controls, clipped to write bounds.
   const seamAo = targetHeight >= H_FLOATING ? 198 : 215
-  for (let px = x0 - 1; px <= x1; px++) {
-    blendContactAo(bytes, width, height, px, y0 - 1, seamAo)
-    blendContactAo(bytes, width, height, px, y1, seamAo)
+  if (y0 - 1 >= write.y0 - 1 && y0 - 1 <= write.y1) {
+    for (let px = Math.max(x0 - 1, write.x0 - 1); px <= Math.min(x1, write.x1); px++) {
+      if (y0 - 1 >= 0 && y0 - 1 < height && (orig.y0 === write.y0)) {
+        blendContactAo(bytes, width, height, px, y0 - 1, seamAo)
+      }
+      if (y1 >= 0 && y1 < height && (orig.y1 === write.y1)) {
+        blendContactAo(bytes, width, height, px, y1, seamAo)
+      }
+    }
   }
-  for (let py = y0; py < y1; py++) {
-    blendContactAo(bytes, width, height, x0 - 1, py, seamAo)
-    blendContactAo(bytes, width, height, x1, py, seamAo)
+  for (let py = write.y0; py < write.y1; py++) {
+    if (orig.x0 === write.x0) blendContactAo(bytes, width, height, x0 - 1, py, seamAo)
+    if (orig.x1 === write.x1) blendContactAo(bytes, width, height, x1, py, seamAo)
   }
 
-  for (let py = y0; py < y1; py++) {
+  for (let py = write.y0; py < write.y1; py++) {
     const dt = py - y0 + 0.5
     const db = y1 - 1 - py + 0.5
-    for (let px = x0; px < x1; px++) {
+    for (let px = write.x0; px < write.x1; px++) {
       const dl = px - x0 + 0.5
       const dr = x1 - 1 - px + 0.5
       const [nx, ny, t] = edgeSlopeVector(dl, dr, dt, db, maxB)
@@ -212,18 +239,19 @@ function stampRaisedBox(
 function stampSunkenBox(
   bytes: Uint8Array,
   width: number,
-  rect: ClampedRect,
+  orig: ClampedRect,
+  write: ClampedRect,
   bevel: number,
   targetHeight: number,
   floorAo: number,
 ): void {
-  const { x0, y0, x1, y1 } = rect
+  const { x0, y0, x1, y1 } = orig
   const maxB = Math.max(0.5, Math.min(bevel, (x1 - x0) * 0.5, (y1 - y0) * 0.5))
 
-  for (let py = y0; py < y1; py++) {
+  for (let py = write.y0; py < write.y1; py++) {
     const dt = py - y0 + 0.5
     const db = y1 - 1 - py + 0.5
-    for (let px = x0; px < x1; px++) {
+    for (let px = write.x0; px < write.x1; px++) {
       const dl = px - x0 + 0.5
       const dr = x1 - 1 - px + 0.5
       const [outNx, outNy, t] = edgeSlopeVector(dl, dr, dt, db, maxB)
@@ -240,16 +268,17 @@ function stampSunkenBox(
 function stampRidgeBox(
   bytes: Uint8Array,
   width: number,
-  rect: ClampedRect,
+  orig: ClampedRect,
+  write: ClampedRect,
   band: number,
 ): void {
-  const { x0, y0, x1, y1 } = rect
+  const { x0, y0, x1, y1 } = orig
   const half = Math.max(1, band * 0.5)
 
-  for (let py = y0; py < y1; py++) {
+  for (let py = write.y0; py < write.y1; py++) {
     const dt = py - y0 + 0.5
     const db = y1 - 1 - py + 0.5
-    for (let px = x0; px < x1; px++) {
+    for (let px = write.x0; px < write.x1; px++) {
       const dl = px - x0 + 0.5
       const dr = x1 - 1 - px + 0.5
       const minEdge = Math.min(dl, dr, dt, db)
@@ -272,22 +301,25 @@ function stampBox(
   height: number,
   box: ChromeControlBox,
 ): void {
-  const rect = clampBoxRect(box, width, height)
-  if (!rect) return
+  const orig = rawBoxRect(box)
+  if (!orig) return
+  const write = intersectClipRect(orig, box.clip, width, height)
+  if (!write) return
   const bevel = box.bevelPx ?? DEFAULT_BEVEL_PX[box.kind]
 
   if (box.kind === 'frame' || box.kind === 'raised' || box.kind === 'floating') {
-    stampRaisedBox(bytes, width, height, rect, bevel, RAISED_TARGET_HEIGHT[box.kind])
+    stampRaisedBox(bytes, width, height, orig, write, bevel, RAISED_TARGET_HEIGHT[box.kind])
     return
   }
   if (box.kind === 'ridge') {
-    stampRidgeBox(bytes, width, rect, bevel)
+    stampRidgeBox(bytes, width, orig, write, bevel)
     return
   }
   stampSunkenBox(
     bytes,
     width,
-    rect,
+    orig,
+    write,
     bevel,
     SUNKEN_TARGET_HEIGHT[box.kind],
     SUNKEN_FLOOR_AO[box.kind],
@@ -313,7 +345,8 @@ export function rasterizeChromeHeightfield(
   }
 
   if (hasOuterBevel) {
-    stampRaisedBox(bytes, w, h, { x0: 0, y0: 0, x1: w, y1: h }, 2.0, H_FRAME)
+    const outer = { x0: 0, y0: 0, x1: w, y1: h }
+    stampRaisedBox(bytes, w, h, outer, outer, 2.0, H_FRAME)
   }
 
   const ordered = [...boxes].sort((a, b) => KIND_ORDER[a.kind] - KIND_ORDER[b.kind])
@@ -354,18 +387,33 @@ interface ClipBounds {
   readonly bottom: number
 }
 
-function findScrollClipBounds(el: HTMLElement, root: HTMLElement): ClipBounds | null {
-  let cursor = el.parentElement
-  let clip: ClipBounds | null = null
-  while (cursor && cursor !== root) {
-    const style = getComputedStyle(cursor)
+function collectScrollClips(root: HTMLElement): ReadonlyMap<HTMLElement, ClipBounds> {
+  const clips = new Map<HTMLElement, ClipBounds>()
+  for (const el of root.querySelectorAll<HTMLElement>('*')) {
+    const style = getComputedStyle(el)
     const scrolls =
       style.overflowY === 'auto' ||
       style.overflowY === 'scroll' ||
       style.overflowX === 'auto' ||
       style.overflowX === 'scroll'
     if (scrolls) {
-      const r = cursor.getBoundingClientRect()
+      const r = el.getBoundingClientRect()
+      clips.set(el, { left: r.left, top: r.top, right: r.right, bottom: r.bottom })
+    }
+  }
+  return clips
+}
+
+function findScrollClipBounds(
+  el: HTMLElement,
+  root: HTMLElement,
+  scrollClips: ReadonlyMap<HTMLElement, ClipBounds>,
+): ClipBounds | null {
+  let cursor = el.parentElement
+  let clip: ClipBounds | null = null
+  while (cursor && cursor !== root) {
+    const r = scrollClips.get(cursor)
+    if (r) {
       clip = clip
         ? {
             left: Math.max(clip.left, r.left),
@@ -373,7 +421,7 @@ function findScrollClipBounds(el: HTMLElement, root: HTMLElement): ClipBounds | 
             right: Math.min(clip.right, r.right),
             bottom: Math.min(clip.bottom, r.bottom),
           }
-        : { left: r.left, top: r.top, right: r.right, bottom: r.bottom }
+        : r
     }
     cursor = cursor.parentElement
   }
@@ -384,6 +432,7 @@ export function measureChromeControlBoxes(root: HTMLElement): readonly ChromeCon
   const rootRect = root.getBoundingClientRect()
   if (rootRect.width <= 0 || rootRect.height <= 0) return []
 
+  const scrollClips = collectScrollClips(root)
   const nodes = root.querySelectorAll<HTMLElement>('[data-mp-depth]')
   const boxes: ChromeControlBox[] = []
 
@@ -393,25 +442,34 @@ export function measureChromeControlBoxes(root: HTMLElement): readonly ChromeCon
     const r = el.getBoundingClientRect()
     if (r.width <= 0 || r.height <= 0) continue
 
-    let left = r.left
-    let top = r.top
-    let right = r.right
-    let bottom = r.bottom
-
-    const clip = findScrollClipBounds(el, root)
-    if (clip) {
-      left = Math.max(left, clip.left)
-      top = Math.max(top, clip.top)
-      right = Math.min(right, clip.right)
-      bottom = Math.min(bottom, clip.bottom)
+    const clipBounds = findScrollClipBounds(el, root, scrollClips)
+    if (clipBounds) {
+      const left = Math.max(r.left, clipBounds.left)
+      const top = Math.max(r.top, clipBounds.top)
+      const right = Math.min(r.right, clipBounds.right)
+      const bottom = Math.min(r.bottom, clipBounds.bottom)
       if (right <= left || bottom <= top) continue
+      boxes.push({
+        x: r.left - rootRect.left,
+        y: r.top - rootRect.top,
+        width: r.width,
+        height: r.height,
+        kind: resolveElementDepthKind(el, raw),
+        clip: {
+          x: left - rootRect.left,
+          y: top - rootRect.top,
+          width: right - left,
+          height: bottom - top,
+        },
+      })
+      continue
     }
 
     boxes.push({
-      x: left - rootRect.left,
-      y: top - rootRect.top,
-      width: right - left,
-      height: bottom - top,
+      x: r.left - rootRect.left,
+      y: r.top - rootRect.top,
+      width: r.width,
+      height: r.height,
       kind: resolveElementDepthKind(el, raw),
     })
   }

@@ -93,8 +93,8 @@ export function paintStarterBackdrop(ctx: CanvasRenderingContext2D, width: numbe
   ctx.strokeRect(40, 56, width - 80, height - 112)
 
   // Footer caption.
-  ctx.fillStyle = '#6b7280'
-  ctx.font = '11px "Courier New", monospace'
+  ctx.fillStyle = '#334155'
+  ctx.font = 'bold 11px "Courier New", monospace'
   ctx.fillText('Tip: Draw directly on 3D shapes with Pencil or Airbrush — ink reacts to each material!', 42, height - 30)
   ctx.restore()
 }

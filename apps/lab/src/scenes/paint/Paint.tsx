@@ -370,7 +370,22 @@ export function PaintApp() {
       setActiveDialog('none')
     },
     nudgeShape: (dx, dy) => setShapes((cur) => cur.map((s) => (s.id === selectedShapeId ? { ...s, x: s.x + dx, y: s.y + dy } : s))),
+    suspended: activeDialog !== 'none',
   })
+
+  // Restore focus to the element active before opening a modal dialog.
+  const prevFocusRef = useRef<HTMLElement | null>(null)
+  const prevDialogRef = useRef<ActiveDialog>('none')
+  useEffect(() => {
+    const prev = prevDialogRef.current
+    prevDialogRef.current = activeDialog
+    if (prev === 'none' && activeDialog !== 'none') {
+      prevFocusRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null
+    } else if (prev !== 'none' && activeDialog === 'none') {
+      prevFocusRef.current?.focus()
+      prevFocusRef.current = null
+    }
+  }, [activeDialog])
 
   const menus = useMemo(() => buildPaintMenus({
     clearCanvas, loadDemoScene, exportPng,

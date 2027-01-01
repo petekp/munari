@@ -11,7 +11,7 @@ import {
   type SurfaceEffectList,
   type SurfaceFrameContext,
 } from '@petepetrash/munari/gpu'
-import { resolvePaintShapeFinish } from './paintMaterials'
+import { getMaterialEntry, resolvePaintShapeFinish } from './paintMaterials'
 import { polygonSvgPointsAttr } from './paintRaster'
 import {
   buildShapeDeform,
@@ -60,21 +60,27 @@ interface ShapeSvgProps {
 }
 
 function ShapeSvgContent({ shape, widthPx, heightPx, zoom, outlineOnly, polygonFallback }: ShapeSvgProps) {
+  const isGlass = getMaterialEntry(shape.material).isGlass
+  const fill = outlineOnly ? 'none' : 'var(--munari-body, transparent)'
+  const stroke = shape.fillMode === 'solid' ? 'none' : shape.rimColor
+  const fillOpacity = !outlineOnly && isGlass ? 0.55 : 1
   return (
     <svg width={widthPx} height={heightPx} viewBox={`0 0 ${widthPx} ${heightPx}`} style={{ display: 'block', overflow: 'visible' }}>
       {shape.kind === 'polygon' && polygonFallback ? (
         <polygon
           points={polygonSvgPointsAttr(shape.kind, widthPx, heightPx, shape.polygonPoints)}
-          fill={outlineOnly ? 'none' : shape.color}
-          stroke={shape.fillMode === 'solid' ? 'none' : shape.rimColor}
+          fill={fill}
+          fillOpacity={fillOpacity}
+          stroke={stroke}
           strokeWidth={Math.max(1.5, shape.strokeWidth * zoom)}
           strokeLinejoin="round"
         />
       ) : (
         <path
           d={shapeSvgPath(shape.kind, widthPx, heightPx, shape.polygonPoints)}
-          fill={outlineOnly ? 'none' : shape.color}
-          stroke={shape.rimColor}
+          fill={fill}
+          fillOpacity={fillOpacity}
+          stroke={stroke}
           strokeWidth={Math.max(2, shape.strokeWidth * zoom)}
           strokeLinejoin="round"
         />
@@ -84,12 +90,16 @@ function ShapeSvgContent({ shape, widthPx, heightPx, zoom, outlineOnly, polygonF
 }
 
 function shapeRefreshKey(shape: PaintShape, widthPx: number, heightPx: number, inkVersion: number): string {
+  const poly = shape.polygonPoints?.map((p) => `${p.x.toFixed(3)},${p.y.toFixed(3)}`).join(';') ?? ''
   return [
+    shape.kind,
+    poly,
     shape.color,
     shape.rimColor,
     shape.fillMode,
     shape.strokeWidth,
     shape.text ?? '',
+    shape.fontFamily ?? '',
     shape.fontSize ?? 0,
     shape.fontBold ? 1 : 0,
     shape.fontItalic ? 1 : 0,
@@ -210,7 +220,6 @@ export function PaintShapeSurface({
     [deformFn, deformSig, shape.elevation, shape.rotation, zoom],
   )
 
-  const needsSvgContent = outlineOnly || polygonFallback
   const hasBorderOutline = shape.fillMode === 'fill-outline' && shape.strokeWidth > 0 && isBoxShapeKind(shape.kind)
 
   return (
@@ -245,19 +254,19 @@ export function PaintShapeSurface({
             // a CSS border-radius on the captured root would double-clip corners in UV space.
             borderRadius: deformFn ? '0px' : borderRadius,
             border: hasBorderOutline && !outlineOnly ? `${Math.max(1, shape.strokeWidth * zoom)}px solid ${shape.rimColor}` : 'none',
-            background: needsSvgContent ? 'transparent' : undefined,
+            background: 'transparent',
           }}
         >
-          {needsSvgContent && (
-            <ShapeSvgContent
-              shape={shape}
-              widthPx={widthPx}
-              heightPx={heightPx}
-              zoom={zoom}
-              outlineOnly={outlineOnly}
-              polygonFallback={polygonFallback}
-            />
-          )}
+          {/* SVG uses var(--munari-body, transparent) so GPU captures stay clear while
+              no-WebGPU page presentation shows the exact silhouette & material color. */}
+          <ShapeSvgContent
+            shape={shape}
+            widthPx={widthPx}
+            heightPx={heightPx}
+            zoom={zoom}
+            outlineOnly={outlineOnly}
+            polygonFallback={polygonFallback}
+          />
           {hasInk && (
             <canvas
               ref={inkCanvasRef}

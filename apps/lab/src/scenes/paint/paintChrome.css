@@ -512,12 +512,3 @@
   border-color: rgba(255, 255, 255, 0.45);
   box-shadow: none;
 }
-
-@media (max-width: 900px) {
-  .mp-chrome-slot--inspector {
-    width: 184px;
-  }
-  .mp-mat-grid {
-    grid-template-columns: repeat(3, 1fr);
-  }
-}

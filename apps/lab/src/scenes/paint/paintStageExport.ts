@@ -1,8 +1,20 @@
 // Paint stage export — composites the retained 2D raster canvas and active
-// WebGPU scene canvas (or fallback shapes) into a PNG data URL.
+// WebGPU scene canvas (or flattened shape fallback when WebGPU is absent)
+// into a PNG data URL.
 
 import { flattenShapeToCanvas } from './paintRaster'
 import type { PaintShape } from './paintTypes'
+
+function findWebGpuCanvas(stageEl: HTMLElement): HTMLCanvasElement | null {
+  const candidates = stageEl.querySelectorAll<HTMLCanvasElement>(
+    'canvas:not(.mp-raster-canvas):not(.mp-shape-ink-canvas)',
+  )
+  for (const c of candidates) {
+    if (getComputedStyle(c).display === 'none') continue
+    if (getComputedStyle(c).zIndex === '10' && c.width > 0 && c.height > 0) return c
+  }
+  return null
+}
 
 export function exportStagePng(
   raster: HTMLCanvasElement | null,
@@ -19,8 +31,8 @@ export function exportStagePng(
   if (!octx) return null
   octx.drawImage(raster, 0, 0)
 
-  const gpuCanvas = stageEl.querySelector('canvas[style*="z-index: 10"], canvas')
-  if (gpuCanvas instanceof HTMLCanvasElement && gpuCanvas !== raster) {
+  const gpuCanvas = findWebGpuCanvas(stageEl)
+  if (gpuCanvas) {
     const docRect = docEl.getBoundingClientRect()
     const gpuRect = gpuCanvas.getBoundingClientRect()
     if (gpuRect.width > 0 && gpuRect.height > 0) {
@@ -34,9 +46,9 @@ export function exportStagePng(
       return out.toDataURL('image/png')
     }
   }
-  // Fallback when no WebGPU canvas is active (keep baseline noop until Commit 2).
-  void shapes
-  void getInkCanvas
-  void flattenShapeToCanvas
+
+  for (const shape of shapes) {
+    flattenShapeToCanvas(octx, shape, getInkCanvas(shape.id))
+  }
   return out.toDataURL('image/png')
 }

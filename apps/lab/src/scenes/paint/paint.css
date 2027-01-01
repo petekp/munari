@@ -711,3 +711,12 @@
   z-index: 30;
 }
 
+@media (max-width: 900px) {
+  .mp-chrome-slot--inspector {
+    width: 184px;
+  }
+  .mp-mat-grid {
+    grid-template-columns: repeat(3, 1fr);
+  }
+}
+

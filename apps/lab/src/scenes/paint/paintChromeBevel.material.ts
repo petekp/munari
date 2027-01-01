@@ -25,6 +25,8 @@ export const ChromeBevelUniformsSchema = d.struct({
   surfaceParams: d.vec4f,
   // [shadowStrength, aoStrength, grainStrength, rimStrength]
   shadingParams: d.vec4f,
+  // [attenMix, bevelContrastMult, 0, 0]
+  lightParams: d.vec4f,
 })
 
 const extraLayout = tgpu
@@ -66,6 +68,8 @@ const shade = tgpu.fn([SurfaceFragmentIn], d.vec4f)((ctx) => {
   const aoStrength = std.clamp(u.shadingParams.y, d.f32(0.0), d.f32(1.0))
   const grainStrength = u.shadingParams.z
   const rimStrength = u.shadingParams.w
+  const attenMix = std.clamp(u.lightParams.x, d.f32(0.0), d.f32(1.0))
+  const bevelContrastMult = std.max(u.lightParams.y, d.f32(0.0))
 
   const texUv = d.vec2f(ctx.uv.x, 1.0 - ctx.uv.y)
   const hf = sampleBevel(texUv)
@@ -99,7 +103,7 @@ const shade = tgpu.fn([SurfaceFragmentIn], d.vec4f)((ctx) => {
   const refDist = std.max(std.abs(frame.keyPos.z), d.f32(200.0))
   const refDist2 = refDist * refDist
   const invSq = refDist2 / std.max(dist * dist, refDist2 * 0.28)
-  const atten = std.clamp(std.mix(d.f32(1.0), invSq, d.f32(0.42)), d.f32(0.58), d.f32(1.32)) * std.max(frame.keyPos.w, d.f32(0.0))
+  const atten = std.clamp(std.mix(d.f32(1.0), invSq, attenMix), d.f32(0.42), d.f32(1.42)) * std.max(frame.keyPos.w, d.f32(0.0))
 
   // Two-tap directional heightfield micro-shadow toward the point light (zero loops).
   const lightStep = d.vec2f(L.x, -L.y)
@@ -113,12 +117,13 @@ const shade = tgpu.fn([SurfaceFragmentIn], d.vec4f)((ctx) => {
 
   const ndotl = std.clamp(std.dot(N, L), d.f32(0.0), d.f32(1.0))
   const ndotlFlat = std.clamp(L.z, d.f32(0.0), d.f32(1.0))
-  const bevelContrast = (ndotl - ndotlFlat) * 1.45
+  const bevelContrast = (ndotl - ndotlFlat) * bevelContrastMult
   const ndoth = std.clamp(std.dot(N, H), d.f32(0.0), d.f32(1.0))
   const vdoth = std.clamp(std.dot(V, H), d.f32(0.0), d.f32(1.0))
 
-  // Keep flat Win95 faces true while carving bright/dark bevel slopes around the point light.
-  const baseDiffuse = 0.44 + (0.62 * ndotl + bevelContrast) * atten * shadow
+  // Apply cast shadow only to direct light so negative bevelContrast on shadowed
+  // slopes is never brightened when shadow darkens.
+  const baseDiffuse = 0.44 + (0.62 * ndotl * shadow + bevelContrast) * atten
   const diffuse = std.clamp(baseDiffuse * cavityAo, d.f32(0.18), d.f32(1.65))
 
   const keyRaw = frame.keyColor.xyz
@@ -158,6 +163,7 @@ export default defineGpuMaterial({
     initial: {
       surfaceParams: [0.42, 0.36, 1.0, 5.5],
       shadingParams: [0.46, 0.85, 0.016, 0.14],
+      lightParams: [0.42, 1.45, 0, 0],
     },
   },
   shade,

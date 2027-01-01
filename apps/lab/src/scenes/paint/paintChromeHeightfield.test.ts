@@ -83,4 +83,27 @@ describe('rasterizeChromeHeightfield', () => {
     expect(pixelAt(hf, 2, 2).b).toBeGreaterThan(128)
     expect(pixelAt(hf, 31, 31).b).toBeGreaterThan(128)
   })
+
+  it('preserves unclipped bevel geometry when a scrolled box is clipped at the viewport', () => {
+    const box: ChromeControlBox = {
+      x: 10,
+      y: 4,
+      width: 20,
+      height: 24,
+      kind: 'raised',
+      bevelPx: 3,
+      clip: { x: 0, y: 12, width: 40, height: 28 },
+    }
+    const hf = rasterizeChromeHeightfield(40, 40, [box], false)
+
+    // Pixels above the clip remain flush deck.
+    expect(pixelAt(hf, 20, 10).b).toBe(128)
+    // Top visible row (y=12) is the button's interior plateau, NOT a fake top bevel.
+    const clippedRow = pixelAt(hf, 20, 12)
+    expect(clippedRow.r).toBe(128)
+    expect(clippedRow.g).toBe(128)
+    expect(clippedRow.b).toBeGreaterThan(128)
+    // Real bottom edge (y=27) still carries its downward bevel normal.
+    expect(pixelAt(hf, 20, 27).g).toBeLessThan(128)
+  })
 })
