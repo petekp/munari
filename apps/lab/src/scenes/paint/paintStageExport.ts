@@ -16,12 +16,31 @@ function findWebGpuCanvas(stageEl: HTMLElement): HTMLCanvasElement | null {
   return null
 }
 
+export interface FloatingExportLayer {
+  readonly canvas: HTMLCanvasElement
+  readonly x: number
+  readonly y: number
+  readonly width: number
+  readonly height: number
+}
+
+export function floatingExportLayer(
+  canvas: HTMLCanvasElement | null,
+  selection: { readonly x: number; readonly y: number; readonly width: number; readonly height: number } | null,
+): FloatingExportLayer | null {
+  return canvas && selection
+    ? { canvas, x: selection.x, y: selection.y, width: selection.width, height: selection.height }
+    : null
+}
+
 export function exportStagePng(
   raster: HTMLCanvasElement | null,
   docEl: HTMLElement | null,
   stageEl: HTMLElement | null,
   shapes: readonly PaintShape[],
   getInkCanvas: (shapeId: string) => HTMLCanvasElement | null,
+  allShapesPresented: boolean,
+  floating: FloatingExportLayer | null,
 ): string | null {
   if (!raster || !docEl || !stageEl) return null
   const out = document.createElement('canvas')
@@ -30,8 +49,11 @@ export function exportStagePng(
   const octx = out.getContext('2d')
   if (!octx) return null
   octx.drawImage(raster, 0, 0)
+  if (floating) {
+    octx.drawImage(floating.canvas, floating.x, floating.y, floating.width, floating.height)
+  }
 
-  const gpuCanvas = findWebGpuCanvas(stageEl)
+  const gpuCanvas = allShapesPresented ? findWebGpuCanvas(stageEl) : null
   if (gpuCanvas) {
     const docRect = docEl.getBoundingClientRect()
     const gpuRect = gpuCanvas.getBoundingClientRect()

@@ -167,20 +167,24 @@ interface ClampedRect {
   readonly y1: number
 }
 
-function intersectClipRect(
-  orig: ClampedRect,
+function viewportClipRect(
   clip: ChromeControlBox['clip'],
   width: number,
   height: number,
-): ClampedRect | null {
-  const cX0 = clip ? Math.max(0, Math.floor(clip.x)) : 0
-  const cY0 = clip ? Math.max(0, Math.floor(clip.y)) : 0
-  const cX1 = clip ? Math.min(width, Math.ceil(clip.x + clip.width)) : width
-  const cY1 = clip ? Math.min(height, Math.ceil(clip.y + clip.height)) : height
-  const x0 = Math.max(orig.x0, cX0)
-  const y0 = Math.max(orig.y0, cY0)
-  const x1 = Math.min(orig.x1, cX1)
-  const y1 = Math.min(orig.y1, cY1)
+): ClampedRect {
+  return {
+    x0: clip ? Math.max(0, Math.floor(clip.x)) : 0,
+    y0: clip ? Math.max(0, Math.floor(clip.y)) : 0,
+    x1: clip ? Math.min(width, Math.ceil(clip.x + clip.width)) : width,
+    y1: clip ? Math.min(height, Math.ceil(clip.y + clip.height)) : height,
+  }
+}
+
+function intersectClipRect(orig: ClampedRect, clipRect: ClampedRect): ClampedRect | null {
+  const x0 = Math.max(orig.x0, clipRect.x0)
+  const y0 = Math.max(orig.y0, clipRect.y0)
+  const x1 = Math.min(orig.x1, clipRect.x1)
+  const y1 = Math.min(orig.y1, clipRect.y1)
   if (x1 <= x0 || y1 <= y0) return null
   return { x0, y0, x1, y1 }
 }
@@ -200,27 +204,28 @@ function stampRaisedBox(
   height: number,
   orig: ClampedRect,
   write: ClampedRect,
+  clipRect: ClampedRect,
   bevel: number,
   targetHeight: number,
 ): void {
   const { x0, y0, x1, y1 } = orig
   const maxB = Math.max(0.5, Math.min(bevel, (x1 - x0) * 0.5, (y1 - y0) * 0.5))
 
-  // Subtle 1px contact occlusion seam outside raised/floating controls, clipped to write bounds.
+  // Clip each 1px contact occlusion seam independently against the scroll viewport.
   const seamAo = targetHeight >= H_FLOATING ? 198 : 215
-  if (y0 - 1 >= write.y0 - 1 && y0 - 1 <= write.y1) {
-    for (let px = Math.max(x0 - 1, write.x0 - 1); px <= Math.min(x1, write.x1); px++) {
-      if (y0 - 1 >= 0 && y0 - 1 < height && (orig.y0 === write.y0)) {
-        blendContactAo(bytes, width, height, px, y0 - 1, seamAo)
-      }
-      if (y1 >= 0 && y1 < height && (orig.y1 === write.y1)) {
-        blendContactAo(bytes, width, height, px, y1, seamAo)
-      }
-    }
+  const pxStart = Math.max(x0 - 1, clipRect.x0)
+  const pxEnd = Math.min(x1, clipRect.x1 - 1)
+  if (y0 - 1 >= clipRect.y0 && y0 - 1 < clipRect.y1) {
+    for (let px = pxStart; px <= pxEnd; px++) blendContactAo(bytes, width, height, px, y0 - 1, seamAo)
   }
-  for (let py = write.y0; py < write.y1; py++) {
-    if (orig.x0 === write.x0) blendContactAo(bytes, width, height, x0 - 1, py, seamAo)
-    if (orig.x1 === write.x1) blendContactAo(bytes, width, height, x1, py, seamAo)
+  if (y1 >= clipRect.y0 && y1 < clipRect.y1) {
+    for (let px = pxStart; px <= pxEnd; px++) blendContactAo(bytes, width, height, px, y1, seamAo)
+  }
+  if (x0 - 1 >= clipRect.x0 && x0 - 1 < clipRect.x1) {
+    for (let py = write.y0; py < write.y1; py++) blendContactAo(bytes, width, height, x0 - 1, py, seamAo)
+  }
+  if (x1 >= clipRect.x0 && x1 < clipRect.x1) {
+    for (let py = write.y0; py < write.y1; py++) blendContactAo(bytes, width, height, x1, py, seamAo)
   }
 
   for (let py = write.y0; py < write.y1; py++) {
@@ -303,12 +308,13 @@ function stampBox(
 ): void {
   const orig = rawBoxRect(box)
   if (!orig) return
-  const write = intersectClipRect(orig, box.clip, width, height)
+  const clipRect = viewportClipRect(box.clip, width, height)
+  const write = intersectClipRect(orig, clipRect)
   if (!write) return
   const bevel = box.bevelPx ?? DEFAULT_BEVEL_PX[box.kind]
 
   if (box.kind === 'frame' || box.kind === 'raised' || box.kind === 'floating') {
-    stampRaisedBox(bytes, width, height, orig, write, bevel, RAISED_TARGET_HEIGHT[box.kind])
+    stampRaisedBox(bytes, width, height, orig, write, clipRect, bevel, RAISED_TARGET_HEIGHT[box.kind])
     return
   }
   if (box.kind === 'ridge') {
@@ -346,7 +352,7 @@ export function rasterizeChromeHeightfield(
 
   if (hasOuterBevel) {
     const outer = { x0: 0, y0: 0, x1: w, y1: h }
-    stampRaisedBox(bytes, w, h, outer, outer, 2.0, H_FRAME)
+    stampRaisedBox(bytes, w, h, outer, outer, outer, 2.0, H_FRAME)
   }
 
   const ordered = [...boxes].sort((a, b) => KIND_ORDER[a.kind] - KIND_ORDER[b.kind])

@@ -369,6 +369,7 @@ export function PaintApp() {
       setSelection(null)
       setActiveDialog('none')
     },
+    dismissDialog: () => setActiveDialog('none'),
     nudgeShape: (dx, dy) => setShapes((cur) => cur.map((s) => (s.id === selectedShapeId ? { ...s, x: s.x + dx, y: s.y + dy } : s))),
     suspended: activeDialog !== 'none',
   })

@@ -1,7 +1,7 @@
 // Paint shape surface — renders one sculpted Munari material shape `<Surface>`
 // with optional per-shape reactive 3D ink canvas and text overlay.
 
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, type CSSProperties } from 'react'
 import {
   Surface,
   edgeLight,
@@ -47,6 +47,7 @@ export interface PaintShapeSurfaceProps {
   readonly isSelected: boolean
   readonly inkBuffer: InkBuffer | null
   readonly inkVersion: number
+  readonly onScenePresented?: (shapeId: string, presented: boolean) => void
 }
 
 
@@ -61,11 +62,17 @@ interface ShapeSvgProps {
 
 function ShapeSvgContent({ shape, widthPx, heightPx, zoom, outlineOnly, polygonFallback }: ShapeSvgProps) {
   const isGlass = getMaterialEntry(shape.material).isGlass
+  const isArt = outlineOnly || polygonFallback
   const fill = outlineOnly ? 'none' : 'var(--munari-body, transparent)'
   const stroke = shape.fillMode === 'solid' ? 'none' : shape.rimColor
   const fillOpacity = !outlineOnly && isGlass ? 0.55 : 1
   return (
-    <svg width={widthPx} height={heightPx} viewBox={`0 0 ${widthPx} ${heightPx}`} style={{ display: 'block', overflow: 'visible' }}>
+    <svg
+      width={widthPx}
+      height={heightPx}
+      viewBox={`0 0 ${widthPx} ${heightPx}`}
+      className={isArt ? 'mp-shape-art-svg' : 'mp-shape-page-fallback-svg'}
+    >
       {shape.kind === 'polygon' && polygonFallback ? (
         <polygon
           points={polygonSvgPointsAttr(shape.kind, widthPx, heightPx, shape.polygonPoints)}
@@ -123,6 +130,7 @@ export function PaintShapeSurface({
   isSelected,
   inkBuffer,
   inkVersion,
+  onScenePresented,
 }: PaintShapeSurfaceProps) {
   const widthPx = Math.max(8, Math.round(shape.width * zoom))
   const heightPx = Math.max(8, Math.round(shape.height * zoom))
@@ -221,17 +229,25 @@ export function PaintShapeSurface({
   )
 
   const hasBorderOutline = shape.fillMode === 'fill-outline' && shape.strokeWidth > 0 && isBoxShapeKind(shape.kind)
+  const slotStyle: CSSProperties & { readonly '--mp-shape-rot'?: string } = {
+    left: `${leftPx}px`,
+    top: `${topPx}px`,
+    width: `${widthPx}px`,
+    height: `${heightPx}px`,
+    '--mp-shape-rot': `${shape.rotation}rad`,
+  }
+
+  useEffect(() => () => {
+    onScenePresented?.(shape.id, false)
+  }, [shape.id, onScenePresented])
+
+  const handlePresentation = useCallback(
+    (p: 'page' | 'scene' | null) => onScenePresented?.(shape.id, p === 'scene'),
+    [shape.id, onScenePresented],
+  )
 
   return (
-    <div
-      className="mp-shape-slot"
-      style={{
-        left: `${leftPx}px`,
-        top: `${topPx}px`,
-        width: `${widthPx}px`,
-        height: `${heightPx}px`,
-      }}
-    >
+    <div className="mp-shape-slot" style={slotStyle}>
       <Surface
         canvasId={PAINT_STAGE_CANVAS_ID}
         inScene
@@ -244,6 +260,7 @@ export function PaintShapeSurface({
         refresh="manual"
         refreshKey={shapeRefreshKey(shape, widthPx, heightPx, inkVersion)}
         onFrame={onFrame}
+        onPresentationChange={handlePresentation}
       >
         <div
           className="mp-shape-content"

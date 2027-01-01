@@ -40,7 +40,7 @@ import {
   type ShapeInkEntry,
 } from './paintStrokeRouter'
 import { hitTestShape } from './paintShapeLaw'
-import { exportStagePng } from './paintStageExport'
+import { exportStagePng, floatingExportLayer } from './paintStageExport'
 import { createDrawGestures } from './paintStageDraw'
 import { createHandleHandlers } from './paintStageHandles'
 import {
@@ -145,6 +145,11 @@ export function PaintStage({
     }
     setInkVersions(next)
   }, [])
+  const presentedRef = useRef<Set<string>>(new Set())
+  const onScenePresented = useCallback((id: string, ok: boolean) => {
+    if (ok) presentedRef.current.add(id)
+    else presentedRef.current.delete(id)
+  }, [])
 
   const [previewShape, setPreviewShape] = useState<PaintShape | null>(null)
   const [linePreview, setLinePreview] = useState<{ p0: Point2D; p1: Point2D; color: string } | null>(null)
@@ -230,9 +235,14 @@ export function PaintStage({
         ctx.putImageData(img, 0, 0)
         syncRaster()
       },
-      exportPng: async () => exportStagePng(rasterCanvasRef.current, docFrameRef.current, stageRef.current, shapes, (id) => inkEntryToCanvas(inkStoreRef.current.get(id))),
+      exportPng: async () => exportStagePng(
+        rasterCanvasRef.current, docFrameRef.current, stageRef.current, shapes,
+        (id) => inkEntryToCanvas(inkStoreRef.current.get(id)),
+        shapes.every((s) => presentedRef.current.has(s.id)),
+        floatingExportLayer(selectionCanvasRef.current, selection),
+      ),
     }),
-    [syncRaster, syncAllInkVersions, shapes],
+    [syncRaster, syncAllInkVersions, shapes, selection],
   )
 
   // Keep the floating selection preview canvas painted whenever the selection changes.
@@ -472,7 +482,7 @@ export function PaintStage({
               </Surface>
             </div>
 
-            {/* Sculpted Munari material shapes layered above the painted canvas. */}
+            {/* Sculpted shapes */}
             {shapes.map((shape, idx) => (
               <PaintShapeSurface
                 key={shape.id}
@@ -485,10 +495,11 @@ export function PaintStage({
                 isSelected={selectedShapeId === shape.id}
                 inkBuffer={inkStoreRef.current.get(shape.id)?.buffer ?? null}
                 inkVersion={inkVersions.get(shape.id) ?? 0}
+                onScenePresented={onScenePresented}
               />
             ))}
 
-            {/* Real WebGPU preview while dragging a new sculpted shape. */}
+            {/* Preview shape */}
             {previewShape && (
               <PaintShapeSurface
                 shape={previewShape}

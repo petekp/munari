@@ -127,17 +127,18 @@ export function usePaintKeyboard(deps: {
   readonly deleteSelected: () => void
   readonly clearSelection: () => void
   readonly clearTransient: () => void
+  readonly dismissDialog?: () => void
   readonly nudgeShape: (dx: number, dy: number) => void
   readonly suspended?: boolean
 }) {
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
-      if (event.target instanceof HTMLTextAreaElement || event.target instanceof HTMLInputElement) return
       const key = event.key.toLowerCase()
       if (deps.suspended) {
-        if (key === 'escape') deps.clearTransient()
+        if (key === 'escape') deps.dismissDialog?.()
         return
       }
+      if (event.target instanceof HTMLTextAreaElement || event.target instanceof HTMLInputElement) return
       if (event.metaKey || event.ctrlKey) {
         const fn = modShortcutAction(key, event.shiftKey, deps)
         if (!fn) return

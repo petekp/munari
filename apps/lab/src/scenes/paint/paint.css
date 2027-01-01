@@ -499,6 +499,11 @@
   pointer-events: none;
 }
 
+.mp-shape-slot > [data-munari-page] {
+  transform: rotate(var(--mp-shape-rot, 0rad));
+  transform-origin: center center;
+}
+
 .mp-shape-content {
   position: relative;
   display: flex;
@@ -506,6 +511,30 @@
   justify-content: center;
   box-sizing: border-box;
   overflow: hidden;
+}
+
+.mp-shape-art-svg,
+.mp-shape-page-fallback-svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  pointer-events: none;
+}
+
+.mp-shape-art-svg {
+  display: block;
+}
+
+/* Fallback silhouette SVG shows only in page presentation so it never
+   doubles box borders or bakes undeformed ellipse strokes into GPU textures. */
+.mp-shape-page-fallback-svg {
+  display: none;
+}
+
+[data-munari-page] .mp-shape-page-fallback-svg {
+  display: block;
 }
 
 .mp-shape-ink-canvas {
@@ -518,6 +547,8 @@
 }
 
 .mp-shape-text {
+  position: relative;
+  z-index: 1;
   padding: 6px;
   text-align: center;
   line-height: 1.15;

@@ -105,5 +105,24 @@ describe('rasterizeChromeHeightfield', () => {
     expect(clippedRow.b).toBeGreaterThan(128)
     // Real bottom edge (y=27) still carries its downward bevel normal.
     expect(pixelAt(hf, 20, 27).g).toBeLessThan(128)
+    // Visible bottom contact seam (y=28) survives top clipping.
+    expect(pixelAt(hf, 20, 28).a).toBe(215)
+  })
+
+  it('does not leak a contact AO seam outside a flush scroll viewport edge', () => {
+    const flush: ChromeControlBox = {
+      x: 10,
+      y: 12,
+      width: 20,
+      height: 16,
+      kind: 'raised',
+      bevelPx: 3,
+      clip: { x: 0, y: 12, width: 40, height: 28 },
+    }
+    const hf = rasterizeChromeHeightfield(40, 40, [flush], false)
+    // Row above the clip viewport (y=11) must stay clean.
+    expect(pixelAt(hf, 20, 11).a).toBe(255)
+    // Visible bottom seam (y=28) still draws.
+    expect(pixelAt(hf, 20, 28).a).toBe(215)
   })
 })

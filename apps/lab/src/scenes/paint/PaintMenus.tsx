@@ -1,7 +1,7 @@
 // Paint menus — authentic Windows 95 dropdown menu bar, classic dialogs
 // (Attributes, Flip & Rotate, Stretch & Skew, About), and the 3-pane status bar.
 
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { PaintChromePanel } from './PaintChromePanel'
 import {
   MAX_DOC_SIZE,
@@ -81,7 +81,9 @@ export function PaintMenuBar({ menus }: PaintMenuBarProps) {
                       role="menuitem"
                       className="mp-menu-item"
                       disabled={item.disabled}
-                      onClick={() => {
+                      onClick={(e) => {
+                        const trigger = e.currentTarget.closest('.mp-menu-root')?.querySelector<HTMLElement>('.mp-menu-trigger')
+                        trigger?.focus()
                         setOpenId(null)
                         item.onSelect?.()
                       }}
@@ -151,11 +153,18 @@ export function PaintDialogs({
   const [stretchY, setStretchY] = useState(100)
   const [skewX, setSkewX] = useState(0)
   const [skewY, setSkewY] = useState(0)
+  const dialogRef = useRef<HTMLDivElement | null>(null)
 
   useEffect(() => {
     if (activeDialog === 'attributes') {
       setAttrW(docWidth)
       setAttrH(docHeight)
+    }
+    if (activeDialog !== 'none') {
+      const first = dialogRef.current?.querySelector<HTMLElement>(
+        'input:not(:disabled), select:not(:disabled), button:not(:disabled)',
+      )
+      first?.focus()
     }
   }, [activeDialog, docWidth, docHeight])
 
@@ -165,7 +174,7 @@ export function PaintDialogs({
     <div className="mp-dialog-backdrop" onPointerDown={(e) => {
       if (e.target === e.currentTarget) onClose()
     }}>
-      <div className="mp-dialog" role="dialog" aria-modal="true">
+      <div ref={dialogRef} className="mp-dialog" role="dialog" aria-modal="true">
         <div className="mp-titlebar">
           <span>
             {activeDialog === 'attributes' && 'Attributes'}
