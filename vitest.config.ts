@@ -3,6 +3,7 @@ import { defineConfig } from 'vitest/config'
 export default defineConfig({
   test: {
     allowOnly: false,
+    setupFiles: ['tests/settleImports.ts'],
     expect: { requireAssertions: true },
     include: [
       'tests/**/*.test.{ts,tsx}',
