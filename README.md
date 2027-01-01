@@ -288,6 +288,10 @@ Surface needs another frame. The [Effects example](https://github.com/petekp/mun
 keeps its spring in the app. A completed animation does not tell you whether
 the scene is visible. Check `presentation` before relying on the handoff.
 
+When multiple Surfaces need the same pose, pass the same reader function
+to `ctx.sample(read)` inside their `onFrame` callbacks. Munari reads it once per
+canvas draw, so a track and its thumb can use the same value.
+
 ## Follow a drag
 
 The browser may never send the release of a press. The context menu, another tab or

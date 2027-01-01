@@ -179,6 +179,48 @@ misses the frame.
 - `matchDomPose(rect, viewport, size)` returns the pose that draws a Surface over any
   element's client rect. Use it with `placement="manual"`.
 
+### Share motion across Surfaces
+
+Use `ctx.sample(read)` when several Surfaces draw one moving object. For example, a
+rail and a thumb can read the same spring. Give both callbacks the same function.
+
+```tsx
+import type { ReactNode } from 'react'
+import { Surface } from '@petepetrash/munari/gpu'
+
+function Control({ read, rail, thumb }: {
+  read: (nowMs: number) => { fill: number; x: number; moving: boolean }
+  rail: ReactNode
+  thumb: ReactNode
+}) {
+  return (
+    <>
+      <Surface inScene onFrame={ctx => {
+        const pose = ctx.sample(read)
+        ctx.setPose({ ...ctx.basePose, sx: pose.fill })
+        return pose.moving
+      }}>{rail}</Surface>
+      <Surface inScene onFrame={ctx => {
+        const pose = ctx.sample(read)
+        ctx.setPose({ ...ctx.basePose, x: ctx.basePose.x + pose.x })
+        return pose.moving
+      }}>{thumb}</Surface>
+    </>
+  )
+}
+```
+
+When an input changes the target, call `requestGpuFrame(canvasId)`. The first sample
+takes the current `performance.now()` time. Munari runs each reader once for that
+draw and shares its result by reference. Treat it as read-only. Two inline functions
+are two different readers. The next draw samples again, even for a manual step of zero.
+If a reader throws, each call with that reader throws the same error for the rest of
+this draw. Each Surface that lets it escape misses the draw. Unrelated callbacks still run.
+
+The reader gets real time even on a manual canvas. For a controlled replay, have the
+reader use your simulation clock. [Decision #158](decisions/motion.md#158) covers
+the lifetime of a sample and what happens when a reader throws.
+
 ## When the canvas draws
 
 The canvas draws on demand. A Surface asks for a frame when its content, props or pose

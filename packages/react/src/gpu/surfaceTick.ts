@@ -20,6 +20,7 @@ import {
   computeBleedUvRect,
   isManifestMaterial,
   storeUploadsMips,
+  type SurfaceFrameContext,
   type SurfacePose,
 } from './surfaceDom'
 import { applyStorePixelSnap, snapStorePose, storeContent } from './surfacePixelSnap'
@@ -77,6 +78,29 @@ function atPageSize(rect: DOMRect | null, [width, height]: readonly [number, num
   return rect?.width === width && rect.height === height
 }
 
+function createDrawSampler(): SurfaceFrameContext['sample'] {
+  const nowMs = performance.now()
+  const readings = new Map<object, { value: unknown } | { error: unknown } | null>()
+  return <T>(read: (nowMs: number) => T): T => {
+    const previous = readings.get(read)
+    if (previous === null) throw new Error('A frame sample cannot read itself')
+    if (previous) {
+      if ('error' in previous) throw previous.error
+      // SAFETY: Only this reader can have stored the value under its own identity.
+      return previous.value as T
+    }
+    readings.set(read, null)
+    try {
+      const value = read(nowMs)
+      readings.set(read, { value })
+      return value
+    } catch (error) {
+      readings.set(read, { error })
+      throw error
+    }
+  }
+}
+
 function updateSurfacePose<TUniforms>(
   tick: SurfaceTick<TUniforms>, geo: GpuGeometry, slot: SurfaceMaterialPresentation, crossing: CrossingState,
 ) {
@@ -97,52 +121,57 @@ function updateSurfacePose<TUniforms>(
   const progress = crossing.ramp
   const easedProgress = crossingProgress(progress)
   if (onFrame) frame.runsOnFrame = true
-  const keepGoing = onFrame?.({
-    dtMs,
-    elapsedMs,
-    progress,
-    easedProgress,
-    phase: crossing.phase,
-    presentation: surface.presentation(),
-    size,
-    chrome: surface.gpu.upload.chrome,
-    geometry: geo,
-    material: mat,
-    viewport: canvasViewport(viewport),
-    pageRect,
-    basePose,
-    get pose() {
-      return authored ?? basePose
-    },
-    setPose: (p) => {
-      authored = p
-      surface.pose = p
-    },
-    snapPose: (x, y, mag) => snapStorePose(x, y, size, content, viewport, source, mag),
-    deform: (place) => {
-      surface.gpu.planeShape.place = place
-      const { renderer } = surface.inputs.host
-      timeMeshWork(() => {
-        tick.engine.deformGpuGeometry(geo, size, place, () => {
-          if (renderer) previousMeshesFor(renderer).beforeWrite(surface.id)
+  let keepGoing = false
+  try {
+    keepGoing = onFrame?.({
+      dtMs,
+      elapsedMs,
+      sample: read => (frame.sample ??= createDrawSampler())(read),
+      progress,
+      easedProgress,
+      phase: crossing.phase,
+      presentation: surface.presentation(),
+      size,
+      chrome: surface.gpu.upload.chrome,
+      geometry: geo,
+      material: mat,
+      viewport: canvasViewport(viewport),
+      pageRect,
+      basePose,
+      get pose() {
+        return authored ?? basePose
+      },
+      setPose: (p) => {
+        authored = p
+        surface.pose = p
+      },
+      snapPose: (x, y, mag) => snapStorePose(x, y, size, content, viewport, source, mag),
+      deform: (place) => {
+        surface.gpu.planeShape.place = place
+        const { renderer } = surface.inputs.host
+        timeMeshWork(() => {
+          tick.engine.deformGpuGeometry(geo, size, place, () => {
+            if (renderer) previousMeshesFor(renderer).beforeWrite(surface.id)
+          })
         })
-      })
-    },
-    setExtraAttribute: (slot, data) => {
-      surface.gpu.planeShape.extra.set(slot, { data, vertexCount: geo.vertexCount })
-      geo.setExtraAttribute(slot, data)
-    },
-    setUniforms: (values) => {
-      if (isManifestMaterial<TUniforms>(mat)) mat.setUniforms(values)
-    },
-    setCustomUniforms: (data) => mat.writeCustomUniforms(data),
-  })
-  surface.setFrameClaim(keepGoing === true)
+      },
+      setExtraAttribute: (slot, data) => {
+        surface.gpu.planeShape.extra.set(slot, { data, vertexCount: geo.vertexCount })
+        geo.setExtraAttribute(slot, data)
+      },
+      setUniforms: (values) => {
+        if (isManifestMaterial<TUniforms>(mat)) mat.setUniforms(values)
+      },
+      setCustomUniforms: (data) => mat.writeCustomUniforms(data),
+    }) === true
+  } finally {
+    surface.setFrameClaim(keepGoing)
+  }
   // Page placement always snaps, including an authored return to the
   // same pose. Other flat poses follow pixelSnap (decisions.md #22).
   const pose = authored ?? initial
   const showsPagePlacement = matchesDom && coincidesWith(pose, basePose)
-  const pageCopy = showsPagePlacement && keepGoing !== true && slot.shown.kind === 'unlit' && !geo.deformed
+  const pageCopy = showsPagePlacement && !keepGoing && slot.shown.kind === 'unlit' && !geo.deformed
     && atPageSize(pageRect, size)
   return { pose: applyStorePixelSnap(pose, pixelSnap || showsPagePlacement, size, content, viewport, source), pageRect, pageCopy }
 }

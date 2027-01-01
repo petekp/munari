@@ -42,3 +42,22 @@ So an animation runs at real speed down to 10 frames a second. Below that it slo
 Waits for an event use `performance.now()`, not summed steps: the capture wait (#65) and the landing wait (#111). Timed by summed steps, a slow canvas ran the 500 ms capture wait past the 2 s landing bound. Each check runs on a drawn frame, so a wait ends on the first frame after its bound.
 
 `frameStep.test.ts` and `crossing.test.ts` check the rule, and `gate:gpu` checks both bindings (`frameStepCheck.mjs`).
+
+<a id="158"></a>
+
+## #158 — Surfaces on a WebGPU canvas share a sample for one draw
+
+A moving thumb and the lens over it need the same pose. A separate animation loop can leave
+both a frame behind. Advancing a spring in each Surface can step it twice.
+
+On `/gpu`, the first `ctx.sample(read)` in an `onFrame` callback takes a time from
+`performance.now()` after the upload phase. All readers on that draw get this time.
+The first call for each function runs it. Further calls with that function return the same
+value, including `undefined`, or throw the same error. A reader cannot sample itself.
+A failed callback gives up its request for another frame. Other Surfaces can still draw.
+
+Each canvas draw attempt owns its samples. Two manual steps of zero milliseconds get
+separate samples, even if both clocks agree. Taking a sample neither requests another
+frame (#87) nor proves one was submitted (#24). The canvas clock still follows #114.
+
+`SurfaceRenderOrder.test.tsx` checks shared poses, tied clocks, failure and recovery.

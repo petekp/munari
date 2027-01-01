@@ -91,6 +91,12 @@ export interface SurfacePose {
 }
 
 export interface SurfaceFrameContext<TUniforms = never> {
+  /**
+   * Shares one result per reader across this canvas's onFrame callbacks for this draw.
+   * All readers receive the performance.now() time of the first sample, in ms.
+   * Reuse the same function for every Surface that needs the same value.
+   */
+  sample<T>(read: (nowMs: number) => T): T
   /** Canvas step in ms, capped at 100 ms. After idle the cap follows the observed frame interval (decisions.md #114). */
   readonly dtMs: number
   readonly elapsedMs: number

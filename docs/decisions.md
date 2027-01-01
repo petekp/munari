@@ -1,6 +1,6 @@
 # munari decisions
 
-Code cites `decisions.md #N`. Each decision takes the next free number, #158, and a row below.
+Code cites `decisions.md #N`. Each decision takes the next free number, #159, and a row below.
 Never reuse a number. Keep measured limits with their evidence.
 
 | Area | File |
@@ -14,7 +14,7 @@ Never reuse a number. Keep measured limits with their evidence.
 | Surface API and evidence | [decisions/surface.md](decisions/surface.md) |
 | Surface status | [decisions/status.md](decisions/status.md) |
 | Surface anchors | [decisions/anchors.md](decisions/anchors.md) |
-| When a SurfaceCanvas draws | [decisions/canvas-frames.md](decisions/canvas-frames.md) |
+| Canvas frames | [decisions/canvas-frames.md](decisions/canvas-frames.md) |
 | Removing a Surface | [decisions/surface-removal.md](decisions/surface-removal.md) |
 | Surface chrome: radii, outlines and shadows | [decisions/chrome.md](decisions/chrome.md) |
 | The capture pad | [decisions/chrome-pad.md](decisions/chrome-pad.md) |
@@ -23,7 +23,7 @@ Never reuse a number. Keep measured limits with their evidence.
 | Surface shadows on `/gpu` | [decisions/shadows.md](decisions/shadows.md) |
 | Sampled Surfaces | [decisions/sampled-surfaces.md](decisions/sampled-surfaces.md) |
 | Handoffs | [decisions/handoff.md](decisions/handoff.md) |
-| Motion in the canvas | [decisions/motion.md](decisions/motion.md) |
+| Motion | [decisions/motion.md](decisions/motion.md) |
 | Handoff fidelity | [decisions/fidelity.md](decisions/fidelity.md) |
 | Caret and selection | [decisions/caret.md](decisions/caret.md) |
 | Accepted handoff differences | [decisions/fidelity-tolerances.md](decisions/fidelity-tolerances.md) |
@@ -132,7 +132,7 @@ Never reuse a number. Keep measured limits with their evidence.
 | <a id="84"></a>[#84](decisions/gpu.md#84) | `@petepetrash/munari/gpu` draws with WebGPU and needs no three.js
 | <a id="85"></a>[#85](decisions/gpu.md#85) | A `/gpu` material samples video through a slot
 | <a id="86"></a>[#86](decisions/canvas-frames.md#86) | The `/gpu` SurfaceCanvas draws a window of the page, and Surfaces near it stay resident
-| <a id="87"></a>[#87](decisions/canvas-frames.md#87) | A SurfaceCanvas draws only when something asks for a frame
+| <a id="87"></a>[#87](decisions/canvas-frames.md#87) | SurfaceCanvas draws on demand
 | <a id="88"></a>[#88](decisions/canvas-frames.md#88) | Ambient motion rests after a pause without input
 | <a id="89"></a>[#89](decisions/fidelity.md#89) | The page paints a held Surface's text the way its copy does
 | <a id="90"></a>[#90](decisions/chrome.md#90) | A Surface root paints only inside its border box where no material draws the pad
@@ -159,7 +159,7 @@ Never reuse a number. Keep measured limits with their evidence.
 | <a id="111"></a>[#111](decisions/landing.md#111) | Overlapping Surfaces that cross together land together
 | <a id="112"></a>[#112](decisions/project.md#112) | `gate:handoff-fidelity` judges only recordings on a software adapter
 | <a id="113"></a>[#113](decisions/fidelity.md#113) | The page slot stands on the device grid under a translated ancestor
-| <a id="114"></a>[#114](decisions/motion.md#114) | Animations step by the time between frames, capped only after an idle canvas
+| <a id="114"></a>[#114](decisions/motion.md#114) | The canvas clock caps the first step after idle
 | <a id="115"></a>[#115](decisions/fidelity.md#115) | An upright logo letter crosses with no pixel changed
 | <a id="116"></a>[#116](decisions/gpu-pacing.md#116) | A canvas keeps at most two frames of GPU work queued
 | <a id="117"></a>[#117](decisions/status.md#117) | Both entries report one SurfaceStatus
@@ -172,7 +172,7 @@ Never reuse a number. Keep measured limits with their evidence.
 | <a id="124"></a>[#124](decisions/element-copy.md#124) | ElementSurface draws an element's copy on a /gpu canvas, placed by the element
 | <a id="125"></a>[#125](decisions/element-hold.md#125) | An exclusive ElementSurface hides its element while the scene draws the copy
 | <a id="126"></a>[#126](decisions/surface-removal.md#126) | Removing a Surface redraws the canvas before the next paint
-| <a id="127"></a>[#127](decisions/canvas-frames.md#127) | A work claim that ends inside a frame asks for no further frame
+| <a id="127"></a>[#127](decisions/canvas-frames.md#127) | Ending a claim mid-frame requests no extra draw
 | <a id="128"></a>[#128](decisions/surface.md#128) | A Surface adds one element to its parent, and a copy of its content counts for nothing
 | <a id="129"></a>[#129](decisions/density.md#129) | A Surface's capture scale is a public read, and only a pose placed for the draw proposes one
 | <a id="130"></a>[#130](decisions/status.md#130) | A page reads the browser's refusal of its Surfaces in one place
@@ -203,3 +203,4 @@ Never reuse a number. Keep measured limits with their evidence.
 | <a id="155"></a>[#155](decisions/pipelines.md#155) | On `/gpu`, a card at rest builds its pipelines before its first lift
 | <a id="156"></a>[#156](decisions/effects.md#156) | A Surface draws its effects from one list
 | <a id="157"></a>[#157](decisions/capture-pacing.md#157) | snapDOM's pictures load in a replaceable hidden frame
+| <a id="158"></a>[#158](decisions/motion.md#158) | Shared motion samples on `/gpu`

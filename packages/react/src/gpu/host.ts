@@ -27,6 +27,7 @@ import type { SurfaceLighting } from '../primitives/surface/surfaceLight'
 import type { RevealSection } from './surfaceRevealContext'
 import type { FrameDrawItems } from './webgpuDraws'
 import type { SurfaceCaptureStep } from './surfaceUpload'
+import type { SurfaceFrameContext } from './surfaceDom'
 
 export interface ViewportState {
   left: number
@@ -51,6 +52,7 @@ export interface ViewportState {
 }
 
 export interface SurfaceFrame {
+  sample?: SurfaceFrameContext['sample']
   readonly dtMs: number
   readonly elapsedMs: number
   /** `performance.now()` when the frame began; waits that bound a latency are timed on it. */

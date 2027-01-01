@@ -63,7 +63,57 @@ it('draws Surfaces in renderOrder and asks for a frame when it changes', () => {
   }
 })
 
-it('draws the later Surfaces when an earlier onFrame throws, and reports the error', async () => {
+it('shares a pose and the first read time across Surfaces, even when consecutive draws have equal clocks', () => {
+  const canvasId = 'sample-draw'
+  const host = getOrCreateGpuHost(canvasId)
+  const internal = hostInternals.get(host)
+  if (!internal) throw new Error('The host has no internals')
+  host.renderer = asGpu<NonNullable<typeof host.renderer>>({})
+  internal.setEngine(makeCrossingTestEngine())
+  const root = createRoot(document.body.appendChild(document.createElement('div')))
+  roots.push(root)
+  let now = 40
+  vi.spyOn(performance, 'now').mockImplementation(() => now)
+  let target = 1
+  const readPose = (at: number) => ({ at, target })
+  const readLight = (at: number) => at
+  const poses: ReturnType<typeof readPose>[] = []
+  const lights: number[] = []
+  const rail = ({ sample }: SurfaceFrameContext) => {
+    poses.push(sample(readPose))
+    now += 1
+    target += 1
+  }
+  const lens = ({ sample }: SurfaceFrameContext) => {
+    lights.push(sample(readLight))
+    poses.push(sample(readPose))
+  }
+  flushSync(() => {
+    root.render(createElement(Fragment, null,
+      createElement(Surface, { canvasId, size: [200, 120], onFrame: rail }, createElement('div', null, 'Rail')),
+      createElement(Surface, { canvasId, size: [100, 60], onFrame: lens }, createElement('div', null, 'Lens')),
+    ))
+  })
+  try {
+    for (let i = 0; i < 2; i++) {
+      now = 40
+      tickSurfaces({
+        dtMs: 0, elapsedMs: 0, nowMs: 30, stepped: true, viewport: host.viewport,
+        items: [], surfaceDrawOrder: new Set(), drewColor: new Set(), runsOnFrame: false, showsCamera: false, usesKeyLight: false,
+      }, [...internal.surfaces.values()])
+    }
+    expect(poses[0]).toEqual({ at: 40, target: 1 })
+    expect(poses[1]).toBe(poses[0])
+    expect(poses[2]).toEqual({ at: 40, target: 2 })
+    expect(poses[3]).toBe(poses[2])
+    expect(lights).toEqual([40, 40])
+  } finally {
+    host.renderer = null
+    internal.setEngine(null)
+  }
+})
+
+it('shares a failed sample only for that draw, lets other Surfaces draw and drops the failed frame request', async () => {
   const canvasId = 'frame-isolation-test'
   const host = getOrCreateGpuHost(canvasId)
   const internal = hostInternals.get(host)
@@ -77,19 +127,46 @@ it('draws the later Surfaces when an earlier onFrame throws, and reports the err
   const root = createRoot(container)
   roots.push(root)
   const failure = new Error('onFrame failure')
+  let moving = false
+  let fail = false
+  const read = () => {
+    if (fail) {
+      fail = false
+      throw failure
+    }
+    return moving
+  }
+  const onFrame = ({ sample }: SurfaceFrameContext) => sample(read)
   flushSync(() => {
     root.render(createElement(Fragment, null,
-      createElement(Surface, { key: 'earlier', canvasId, size: [200, 120], onFrame: () => { throw failure } }, createElement('div', null, 'Earlier')),
-      createElement(Surface, { key: 'later', canvasId, size: [100, 60] }, createElement('div', null, 'Later')),
+      createElement(Surface, { canvasId, size: [200, 120], onFrame }, createElement('div', null, 'Rail')),
+      createElement(Surface, { canvasId, size: [120, 80], onFrame }, createElement('div', null, 'Lens')),
+      createElement(Surface, { canvasId, size: [100, 60] }, createElement('div', null, 'Later')),
     ))
   })
-
-  try {
-    const frame: SurfaceFrame = { dtMs: 16, elapsedMs: 16, nowMs: 16, viewport: host.viewport, items: [], surfaceDrawOrder: new Set(), drewColor: new Set(), runsOnFrame: false, showsCamera: false, usesKeyLight: false }
+  let elapsed = 0
+  const draw = () => {
+    elapsed += 16
+    const frame: SurfaceFrame = { dtMs: 16, elapsedMs: elapsed, nowMs: elapsed, viewport: host.viewport, items: [], surfaceDrawOrder: new Set(), drewColor: new Set(), runsOnFrame: false, showsCamera: false, usesKeyLight: false }
     tickSurfaces(frame, [...internal.surfaces.values()])
-    expect(frame.items.map((item) => item.size[0])).toContain(100)
+    for (const item of frame.items) item.onPassComplete?.({ colorWritten: item.colorWrite, triangles: 2 })
+    return frame.items.map(item => item.size[0])
+  }
+  try {
     await Promise.resolve()
-    expect(reported).toEqual([failure])
+    do { draw() } while (host.workClaims() && elapsed < 1000)
+    expect(host.workClaims()).toBe(0)
+    moving = true
+    expect(draw()).toEqual([200, 120, 100])
+    expect(host.workClaims()).toBeGreaterThan(0)
+    moving = false
+    fail = true
+    const drawn = draw()
+    await Promise.resolve()
+    expect(drawn).toEqual([100])
+    expect(host.workClaims()).toBe(0)
+    expect(reported).toEqual([failure, failure])
+    expect(draw()).toEqual([200, 120, 100])
   } finally {
     host.renderer = null
     internal.setEngine(null)
