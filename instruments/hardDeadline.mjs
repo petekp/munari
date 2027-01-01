@@ -73,7 +73,7 @@ export const SLOWEST_CI_PASS_S = {
   'lifting-pointer/run.mjs': 54.9, // both of gate:lifting-pointer's runs, 52313739739; 46–55 s (n=30)
   'other-browsers/run.mjs': 120, // an estimate until CI has run it
   'no-gpu/run.mjs': 38.7, // gate:fault -- no-gpu start-refusal-unreported, 50657999361; 34–39 s (n=70)
-  'plume/flow.mjs': 65.4, // MUNARI_BACKEND=webgl2, 50759690421; 44–65 s (n=81)
+  'plume/flow.mjs': 130, // an estimate until CI has run it with the swap check; 44–65 s without it (n=81)
   'shader-compile/run.mjs': 151.9, // gate:shaders, 50759690641; 85–152 s (n=73)
   'stress-page/run.mjs': 242.6, // gate:stress-page, 50717911267; 170–183 s (n=15) and 200–243 s (n=19)
 }
