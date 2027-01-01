@@ -21,6 +21,7 @@ import {
   useCaptureFrame,
   useCanvasFrame,
   getCanvasViewport,
+  type CaptureFrame,
   type CaptureHandle,
 } from '@petepetrash/munari'
 import { screenToPlane } from '@petepetrash/munari/advanced'
@@ -175,6 +176,7 @@ function PlumeCloud({ rig, capture, box, pictures, units, released: releases, du
 
   const measureInk = useMemo(createInkMeasure, [])
   const inFlight = useRef(false)
+  const lastPicture = useRef<CaptureFrame | null>(null)
   useCanvasFrame((_, dt) => {
     const now = performance.now()
     values.time.value = now / 1000
@@ -188,7 +190,13 @@ function PlumeCloud({ rig, capture, box, pictures, units, released: releases, du
     const mirror = page?.querySelector<HTMLElement>('.plume-mirror')
     // SurfaceCanvas draws with three's WebGPURenderer on both backends; R3F
     // types the renderer as WebGLRenderer.
-    if (frame?.anchors && mirror && gl instanceof WebGPURenderer &&
+    // Chrome's own capture can finish its draw a frame after it reports it, and
+    // the library then publishes the picture again (drawTrailsPaint). A letter
+    // takes its ink once, so it waits for a picture that stands for two frames.
+    const isNewPicture = frame !== lastPicture.current
+    lastPicture.current = frame
+    if (isNewPicture) invalidate()
+    if (frame?.anchors && !isNewPicture && mirror && gl instanceof WebGPURenderer &&
       pool.prepare(gl, frame.texture, invalidate)) {
       const anchors = frame.anchors
       const { units: current, releases: page, pitch } = latest.current

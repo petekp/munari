@@ -7,6 +7,10 @@
 // letters on the page. The common ones join it once that copy is on show, while
 // the opening text still holds.
 //
+// A capture that fails is not tried again until its content changes, and a key
+// for a letter on the sheet changes nothing. So a failed one starts over after
+// RETRY_MS, or every letter would stay on the page.
+//
 // A taller sheet moves every letter in the texture before the next copy is
 // taken. `PicturesNow` carries the sheet's height, so a letter waits for a copy
 // of that height.
@@ -36,7 +40,7 @@ export interface LetterPictures {
   readonly now: React.RefObject<PicturesNow>
 }
 
-/** Counts the fonts that arrive, each in the frame the page starts to draw with it. */
+/** Counts the fonts that arrive, so that each one names a new edition of the pictures. */
 function useFontArrivals(): number {
   const [arrivals, setArrivals] = useState(0)
   useEffect(() => {
@@ -68,6 +72,8 @@ export function useLetterPictures(tuning: PlumeTuning, box: StageBox | null): Le
   return { edition, now }
 }
 
+const RETRY_MS = 1000
+
 interface PlumeInkProps {
   readonly capture: CaptureHandle
   readonly box: StageBox
@@ -80,14 +86,22 @@ interface PlumeInkProps {
 }
 
 export function PlumeInk({ capture, box, value, units, scrollTop, tuning, pictures, typeStyle }: PlumeInkProps) {
-  const isCopied = useCaptureStatus(capture).status === 'ready'
+  const { status } = useCaptureStatus(capture)
+  const isCopied = status === 'ready'
+  const hasFailed = status === 'error'
+  const [attempt, setAttempt] = useState(0)
+  useEffect(() => {
+    if (!hasFailed) return
+    const retry = setTimeout(() => setAttempt((count) => count + 1), RETRY_MS)
+    return () => clearTimeout(retry)
+  }, [hasFailed])
   const [letters, setLetters] = useState<readonly string[]>([])
   const [sheetHeight, setSheetHeight] = useState(box.height)
   const room = sheetRoom(box.fontSize, tuning.lineHeight, window.devicePixelRatio)
   const next = releasesByLetter(value, tuning) ? lettersWith(letters, units.map((unit) => unit.text), isCopied, room.letters) : null
   if (next && next !== letters) setLetters(next)
   return (
-    <CaptureContent capture={capture} size={next ? [room.width, sheetHeight] : [box.width, box.height]} live>
+    <CaptureContent key={attempt} capture={capture} size={next ? [room.width, sheetHeight] : [box.width, box.height]} live>
       {next
         ? <LetterSheet letters={next} width={room.width} pictures={pictures} typeStyle={typeStyle} onHeight={setSheetHeight} />
         : <PlumeCopy value={value} units={units} scrollTop={scrollTop} capture typeStyle={typeStyle} />}
@@ -106,6 +120,12 @@ function LetterSheet({ letters, width, pictures: { edition, now }, typeStyle, on
   useLayoutEffect(() => {
     const element = sheet.current
     if (!element) return
+    // plume.css gives a cell whole pixels, but a letter wider than that stretches it.
+    for (const cell of element.children) {
+      if (!(cell instanceof HTMLElement) || cell.style.width !== '') continue
+      const width = parseFloat(getComputedStyle(cell).width)
+      if (width % 1 !== 0) cell.style.width = `${Math.ceil(width)}px`
+    }
     const measure = () => {
       const height = element.offsetHeight
       if (height === 0) return

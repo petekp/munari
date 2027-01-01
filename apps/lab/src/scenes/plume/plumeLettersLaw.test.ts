@@ -7,7 +7,7 @@ describe('which text leaves by letter', () => {
     expect(releasesByLetter(value, plumeTuning)).toBe(true)
   })
 
-  it.each([['joined Arabic', 'مرحبا'], ['Arabic tatweel alone', 'ـ'], ['Devanagari', 'नमस्ते'], ['trimmed fullwidth marks', '「漢」、']])(
+  it.each([['joined Arabic', 'مرحبا'], ['Arabic tatweel alone', 'ـ'], ['Devanagari', 'नमस्ते'], ['trimmed fullwidth marks', '「漢」、'], ['a fraction slash', '1\u{2044}2']])(
     'refuses %s', (_name, value) => {
       expect(releasesByLetter(value, plumeTuning)).toBe(false)
     })
@@ -50,13 +50,13 @@ describe('the sheet of letters', () => {
     expect(lettersWith(tight, [...'some'], true, 20)).toBe(tight)
   })
 
-  it.each([['a phone', 35, 3], ['a desktop', 72, 2], ['the largest type', 180, 2], ['a zoomed page', 72, 5]])(
+  it.each([['a phone', 35, 3], ['a desktop', 72, 2], ['the largest type', 180, 2], ['a zoomed page', 72, 5], ['type that rounds up', 97, 1]])(
     'fits the capture limit at full sharpness on %s', (_name, fontSize, pixelRatio) => {
       const { width, letters } = sheetRoom(fontSize, 1.16, pixelRatio)
       const columns = Math.floor((width - 64) / (1.9 * fontSize))
       const rows = Math.ceil(letters / columns)
       expect(width * pixelRatio).toBeLessThanOrEqual(4096)
-      expect((rows * 1.66 * fontSize + 56) * pixelRatio).toBeLessThanOrEqual(4096)
+      expect((rows * (Math.round(1.16 * fontSize) + Math.round(0.5 * fontSize)) + 56) * pixelRatio).toBeLessThanOrEqual(4096)
     })
 
   it('has room for the common letters at the default type', () => {

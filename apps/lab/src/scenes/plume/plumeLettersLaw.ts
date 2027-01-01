@@ -29,8 +29,8 @@ const SHEET_LIMIT = 160
 // Wider than a phone's text, so that the common letters take few lines and a new
 // letter seldom starts one. At 3 device px per px it is 3,840 texels.
 const SHEET_WIDTH = 1280
-// A letter's cell in plume.css: the widest, a bold W or an emoji, and the space
-// beside it.
+// A letter's cell in plume.css: most letters, and the space beside each. A wider
+// letter stretches its own cell.
 const CELL_EM = 1.9
 const LINE_GAP_EM = 0.5
 const SHEET_PADDING = 64
@@ -41,7 +41,7 @@ interface SheetRoom {
 }
 
 /**
- * The sheet's width in CSS px, and how many letters it takes at the page's own
+ * The sheet's width in CSS px, and how many cells fit in it at the page's own
  * sharpness. A capture longer than the texture limit is drawn less sharp, and
  * its letters would blur as they leave.
  */
@@ -49,7 +49,7 @@ export function sheetRoom(fontSize: number, lineHeight: number, pixelRatio: numb
   const edge = Math.floor(MAX_TEXTURE_EDGE / pixelRatio)
   const width = Math.min(SHEET_WIDTH, edge)
   const columns = Math.floor((width - SHEET_PADDING) / Math.round(CELL_EM * fontSize))
-  const rows = Math.floor((edge - SHEET_PADDING) / ((lineHeight + LINE_GAP_EM) * fontSize))
+  const rows = Math.floor((edge - SHEET_PADDING) / (Math.round(lineHeight * fontSize) + Math.round(LINE_GAP_EM * fontSize)))
   return { width, letters: Math.min(SHEET_LIMIT, columns * rows) }
 }
 
@@ -57,8 +57,9 @@ export function sheetRoom(fontSize: number, lineHeight: number, pixelRatio: numb
 // letter, and the page's own layout says where that one stands.
 const SHAPED_ALONE = /^[\p{Script=Latin}\p{Script=Greek}\p{Script=Cyrillic}\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}\p{Script=Common}\p{Script=Inherited}]*$/u
 // Chrome trims a fullwidth mark beside another one, which moves its ink in its
-// box. The Arabic tatweel has the Common script and joins its neighbours.
-const SHAPED_BY_NEIGHBOUR = /[\u{640}\u{3000}-\u{303f}\u{ff00}-\u{ffef}]/u
+// box. The Arabic tatweel has the Common script and joins its neighbours. The
+// fraction slash makes the digits beside it small.
+const SHAPED_BY_NEIGHBOUR = /[\u{640}\u{2044}\u{3000}-\u{303f}\u{ff00}-\u{ffef}]/u
 
 /** Whether each letter of `value` can leave from a picture of that letter alone. */
 export function releasesByLetter(value: string, tuning: PlumeTuning): boolean {

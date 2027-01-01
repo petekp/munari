@@ -5,6 +5,11 @@
 // moved to where the page shows it. Measured 2026-12-31 on the opening text at
 // 3 device px per px: 0.0% of the ink's pixels differ by more than 64 of 255.
 // Moving the picture to the nearest whole device pixel instead makes it 4.0%.
+//
+// A sheet that gains a line is stretched over its old picture until the next
+// copy. Letters that come due meanwhile must wait: from the stretched picture
+// they take other letters' ink. A picture is stretched when its texels are not
+// as dense across as down.
 import { installReader } from './canvasReader.mjs'
 import { requireThat } from './session.mjs'
 
@@ -12,6 +17,10 @@ const PHONE = { width: 402, height: 700, deviceScaleFactor: 3 }
 const DIFFERENT = 64
 const INK = 24
 const LIMIT = 0.01
+const TEXT_ON_SHEET = 'some words'
+// All from the font file the page already uses: one that arrives replaces every
+// picture, and the letters then wait for that instead.
+const NEW_LETTERS = 'ÀÁÂÃÄÅÆÇÈÉÊËÌÍÎÏÐÑÒÓÔÕÖØÙÚÛÜÝÞßàáâãäåæçèéêëìíîïðñòóôõöøùúûüýþÿ'
 
 export async function verifySwap(instance, url, openPage) {
   const page = await openPage(instance, url, PHONE)
@@ -71,5 +80,64 @@ export async function verifySwap(instance, url, openPage) {
   await page.close()
   requireThat(compared.inked > 20_000, `the swap check saw too little ink: ${JSON.stringify(compared)}`)
   requireThat(compared.share < LIMIT, `letters change as their grains replace them: ${JSON.stringify(compared)}`)
-  return `${(compared.share * 100).toFixed(2)}% of ink pixels change at the swap`
+  const grown = await verifyGrowth(instance, url, openPage)
+  return `${(compared.share * 100).toFixed(2)}% of ink pixels change at the swap, ${grown}`
+}
+
+async function verifyGrowth(instance, url, openPage) {
+  const page = await openPage(instance, url, PHONE)
+  await page.evaluate(() => localStorage.setItem('munari-lab-plume-tuning', JSON.stringify({ holdMs: 100 })))
+  await page.reload({ waitUntil: 'domcontentloaded' })
+  await page.waitForFunction(() => window.__plumeCloud?.(), { timeout: 15_000 })
+  await page.evaluate(() => window.__plumeHoldFlights())
+  await page.waitForFunction(() => window.__plumeAllReleased(), { timeout: 15_000 })
+  await page.evaluate((known, added) => {
+    const { pool } = window.__plumeCloud()
+    const { prepare, release } = pool
+    const sheet = document.querySelector('.plume-letters')
+    const seen = { before: sheet.offsetHeight, stretched: 0 }
+    let map = null
+    // Nothing leaves before the canvas behind the sheet has grown, so the known
+    // letters are all due while it holds the old picture, on a slow machine too.
+    let heightBefore = 0
+    const texelsDown = () => map.repeat.y * map.height
+    pool.prepare = (gl, texture, onReady) => {
+      map = texture
+      return prepare(gl, texture, onReady) && heightBefore > 0 && texelsDown() !== heightBefore
+    }
+    pool.release = (request) => {
+      const across = map.repeat.x * map.width / request.frame.width
+      const down = texelsDown() / request.frame.height
+      if (Math.abs(across - down) > 0.02) seen.stretched++
+      return release(request)
+    }
+    window.__plumeGrowth = () => ({ ...seen, after: sheet.offsetHeight })
+    const hold = 100
+    const field = document.querySelector('textarea.plume-input')
+    const write = (text) => {
+      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set.call(field, text)
+      field.dispatchEvent(new InputEvent('input', { bubbles: true, inputType: 'insertText' }))
+    }
+    write(known)
+    // snapDOM's next copy lands late, so several frames draw the grown sheet
+    // with its old picture. Chrome's own capture has no such step to hold back.
+    const copyDelay = 300
+    const { decode } = HTMLImageElement.prototype
+    setTimeout(() => {
+      heightBefore = texelsDown()
+      HTMLImageElement.prototype.decode = function decodeLate() {
+        // fixed-wait: the delay is the slow copy this check plays
+        return new Promise((resolve) => { setTimeout(resolve, copyDelay) }).then(() => decode.call(this))
+      }
+      write(known + added)
+    }, 2 * hold)
+  }, TEXT_ON_SHEET, NEW_LETTERS)
+  await page.waitForFunction((count) => document.querySelectorAll('.plume-mirror [data-plume-unit]').length === count &&
+    window.__plumeAllReleased(), { timeout: 15_000 }, [...(TEXT_ON_SHEET + NEW_LETTERS).replace(' ', '')].length)
+  const growth = await page.evaluate(() => window.__plumeGrowth())
+  await page.evaluate(() => localStorage.removeItem('munari-lab-plume-tuning'))
+  await page.close()
+  requireThat(growth.after > growth.before, `the swap check's sheet gained no line: ${JSON.stringify(growth)}`)
+  requireThat(growth.stretched === 0, `letters took their ink from a stretched sheet: ${JSON.stringify(growth)}`)
+  return `none of ${[...TEXT_ON_SHEET + NEW_LETTERS].length - 1} letters from a stretched sheet`
 }
