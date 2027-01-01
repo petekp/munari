@@ -21,6 +21,7 @@ import {
   type CachedPipelines,
   type GpuRenderer,
 } from './gpuGeometry'
+import { createMipmapGenerator } from './webgpuMipmaps'
 import { createFrameRing, writeFrameUniforms } from './frameUniforms'
 import { beginGpuFrame, endGpuFrame, flushGpuRetirements, retireGpuResource } from './gpuRetire'
 import { passDepth } from './surfacePipelineDepth'
@@ -45,31 +46,6 @@ export {
 export { FRAME_UNIFORM_BYTES } from './surfaceDrawState'
 export type { GpuDrawItem, GpuMaterial, GpuMaterialFactory, GpuPassReceipt } from './gpuDrawTypes'
 export { createPlaneGeometry, deformGpuGeometry, type GpuGeometry } from './surfacePlane'
-
-const MIPMAP_PASS_WGSL = /* wgsl */ `
-struct VsOut {
-  @builtin(position) pos: vec4f,
-  @location(0) uv: vec2f,
-};
-
-@vertex
-fn vsMain(@builtin(vertex_index) vid: u32) -> VsOut {
-  var pos = array<vec2f, 3>(vec2f(-1.0, -1.0), vec2f(3.0, -1.0), vec2f(-1.0, 3.0));
-  var uv = array<vec2f, 3>(vec2f(0.0, 1.0), vec2f(2.0, 1.0), vec2f(0.0, -1.0));
-  var out: VsOut;
-  out.pos = vec4f(pos[vid], 0.0, 1.0);
-  out.uv = uv[vid];
-  return out;
-}
-
-@group(0) @binding(0) var samp: sampler;
-@group(0) @binding(1) var tex: texture_2d<f32>;
-
-@fragment
-fn fsMain(@location(0) uv: vec2f) -> @location(0) vec4f {
-  return textureSample(tex, samp, uv);
-}
-`
 
 const solidFramesCode = lazyModule(() => import('./solidFrames'), 'the code that smooths the edges of turned cards could not load, so their edges stay jagged.')
 
@@ -197,20 +173,8 @@ export async function createGpuRenderer(
     return blurPromise
   }
 
-  const mipLayout = device.createBindGroupLayout({
-    entries: [
-      { binding: 0, visibility: GPU_SHADER_STAGE_FRAGMENT, sampler: { type: 'filtering' } },
-      { binding: 1, visibility: GPU_SHADER_STAGE_FRAGMENT, texture: { sampleType: 'float', viewDimension: '2d' } },
-    ],
-  })
-  const mipModule = device.createShaderModule({ code: MIPMAP_PASS_WGSL })
-  const mipPipeline = await device.createRenderPipelineAsync({
-    layout: device.createPipelineLayout({ bindGroupLayouts: [mipLayout] }),
-    vertex: { module: mipModule, entryPoint: 'vsMain' },
-    fragment: { module: mipModule, entryPoint: 'fsMain', targets: [{ format: 'rgba8unorm' }] },
-    primitive: { topology: 'triangle-list' },
-  })
-  const mipSampler = device.createSampler({ magFilter: 'linear', minFilter: 'linear' })
+  const mipmaps = createMipmapGenerator(device, () => intentionallyDisposed, redraw, pushValidationError)
+  let inRenderEncoder = false
 
   let depthTex: GPUTexture | null = null
   let depthView: GPUTextureView | null = null
@@ -378,37 +342,21 @@ export async function createGpuRenderer(
       ensureDepth(w, h)
     },
     generateMipmaps(texture, mipCount) {
-      pushDevScope(device)
-      try {
-        const encoder = device.createCommandEncoder()
-        for (let level = 1; level < mipCount; level++) {
-          // Filtering in plain rgba8unorm preserves encoded premultiplied values (decisions.md #48).
-          const src = texture.createView({ format: 'rgba8unorm', baseMipLevel: level - 1, mipLevelCount: 1 })
-          const dst = texture.createView({ format: 'rgba8unorm', baseMipLevel: level, mipLevelCount: 1 })
-          const bg = device.createBindGroup({
-            layout: mipLayout,
-            entries: [
-              { binding: 0, resource: mipSampler },
-              { binding: 1, resource: src },
-            ],
-          })
-          const pass = encoder.beginRenderPass({
-            colorAttachments: [{ view: dst, loadOp: 'clear', storeOp: 'store' }],
-          })
-          pass.setPipeline(mipPipeline)
-          pass.setBindGroup(0, bg)
-          pass.draw(3)
-          pass.end()
+      mipmaps.generate(texture, mipCount, inRenderEncoder, (run) => {
+        pushDevScope(device)
+        try {
+          run()
+        } finally {
+          popDevScope(device, pushValidationError)
         }
-        device.queue.submit([encoder.finish()])
-      } finally {
-        popDevScope(device, pushValidationError)
-      }
+      })
     },
     render(items: DrawList, frameCtx, onSubmitted) {
       const receipts: DrawReceipt[] = []
       let hasBackdropPass = false
       let reveal: ReturnType<typeof admitDraws> | null = null
+      let flushedMips: [GPUTexture, number][] = []
+      let submitted = false
       beginGpuFrame(device)
       pushDevScope(device)
       try {
@@ -420,6 +368,8 @@ export async function createGpuRenderer(
 
         const colorTex = context.getCurrentTexture()
         const encoder = device.createCommandEncoder()
+        inRenderEncoder = true
+        flushedMips = mipmaps.flushInto(encoder)
         encodePrePasses(encoder, items, reveal)
         hasBackdropPass = backdropIndices.length > 0 && Boolean(blurEngine)
         const request: FrameRequest = {
@@ -470,10 +420,13 @@ export async function createGpuRenderer(
 
         for (const fn of [...beforeSubmitHooks]) runCallback(fn)
         device.queue.submit([encoder.finish()])
+        submitted = true
         onSubmitted()
         framesInFlight += 1
         void device.queue.onSubmittedWorkDone().then(frameComplete, frameComplete)
       } finally {
+        mipmaps.settle(flushedMips, submitted)
+        inRenderEncoder = false
         popDevScope(device, pushValidationError)
         endGpuFrame(device)
       }
@@ -500,6 +453,7 @@ export async function createGpuRenderer(
       intentionallyDisposed = true
       frameCompleteListeners.clear()
       pipelineCache.clear()
+      mipmaps.dispose()
       beforeSubmitHooks.length = 0
       while (disposeHooks.length > 0) runCallback(disposeHooks.pop())
       frameRing.dispose()

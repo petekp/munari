@@ -137,3 +137,31 @@ it('draws again when what a page card paints changes, until the glow is out', as
   expect(redraw).not.toHaveBeenCalled()
   expect(vi.getTimerCount()).toBe(0)
 })
+
+it('reads each card and canvas rect once across multiple glows in one draw', async () => {
+  const cardReads = new Map<Element, number>()
+  const tracked = (box: Box) => {
+    const el = element(box, OPAQUE)
+    cardReads.set(el, 0)
+    el.getBoundingClientRect = () => {
+      cardReads.set(el, (cardReads.get(el) ?? 0) + 1)
+      return new DOMRect(...box)
+    }
+    return el
+  }
+  const c1 = join(tracked([0, 0, 80, 80]))
+  const c2 = join(tracked([100, 0, 80, 80]))
+  const c3 = join(tracked([200, 0, 80, 80]))
+  const c4 = join(tracked([300, 0, 80, 80]))
+  let canvasReads = 0
+  canvas.getBoundingClientRect = () => {
+    canvasReads += 1
+    return new DOMRect(0, 0, 400, 300)
+  }
+  cutBoxes(glowOf(c1))
+  const afterOne = new Map(cardReads)
+  for (const el of [c2, c3, c4]) cutBoxes(glowOf(el))
+  expect(canvasReads).toBe(1)
+  for (const [el, count] of cardReads) expect(count).toBe(afterOne.get(el))
+  await Promise.resolve()
+})

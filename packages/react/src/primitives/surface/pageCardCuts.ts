@@ -18,7 +18,7 @@
 // for a draw when it changes, and the two glow shaders apply the cuts.
 
 import { isUnderPageHold, type LandingRect } from '@munari/core'
-import { pageCards, type PageCard } from '../../lib/pageCards'
+import { pageCards, pageCardsVersion, type PageCard } from '../../lib/pageCards'
 import { createPaintPass, type PaintPass, type PaintedBox } from './pageCardPaint'
 import { addPageCardWatcher, followPageCardBoxes, type PageCardWatcher } from './pageCardWatch'
 
@@ -47,14 +47,31 @@ export interface PageCardCuts {
   rest(): void
 }
 
-let latest: { readonly canvas: HTMLCanvasElement; readonly pass: PaintPass } | null = null
-/** One read of the page serves every glow of one canvas's draw. Another canvas can put a card back on the page before it draws. */
-function currentPass(canvas: HTMLCanvasElement): PaintPass {
-  if (latest?.canvas !== canvas) {
-    latest = { canvas, pass: createPaintPass() }
+interface DrawPassCache {
+  readonly canvas: HTMLCanvasElement
+  readonly version: number
+  readonly pass: PaintPass
+  readonly cards: readonly PageCard[]
+  readonly rects: WeakMap<Element, DOMRect>
+}
+
+let latest: DrawPassCache | null = null
+/** One read of the page and element rects serves every glow of one canvas's draw. Invalidated on membership change or microtask boundary. */
+function currentPass(canvas: HTMLCanvasElement): DrawPassCache {
+  if (latest?.canvas !== canvas || latest.version !== pageCardsVersion) {
+    latest = { canvas, version: pageCardsVersion, pass: createPaintPass(), cards: [...pageCards], rects: new WeakMap() }
     queueMicrotask(() => { latest = null })
   }
-  return latest.pass
+  return latest
+}
+
+function rectOf(cache: DrawPassCache, element: Element): DOMRect {
+  let rect = cache.rects.get(element)
+  if (!rect) {
+    rect = element.getBoundingClientRect()
+    cache.rects.set(element, rect)
+  }
+  return rect
 }
 
 const overlaps = (a: LandingRect, b: LandingRect) => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom
@@ -62,26 +79,27 @@ const contains = (outer: LandingRect, inner: LandingRect) =>
   outer.left <= inner.left && outer.top <= inner.top && outer.right >= inner.right && outer.bottom >= inner.bottom
 
 /** The lit card's page box, or the middle of its glow while the card holds no place on the page. */
-function litBoxOf(element: GlowDraw['element'], { left, top, right, bottom }: LandingRect): LandingRect {
-  const box = element?.getBoundingClientRect()
+function litBoxOf(cache: DrawPassCache, element: GlowDraw['element'], { left, top, right, bottom }: LandingRect): LandingRect {
+  const box = element ? rectOf(cache, element) : undefined
   if (box && box.width > 0 && box.height > 0) return box
   const [x, y] = [(left + right) / 2, (top + bottom) / 2]
   return { left: x, top: y, right: x, bottom: y }
 }
 
 /** The cards that stop the glow within `reach`, client CSS px. */
-function cutCards({ owner, element, renderOrder, canvas, isLifting }: GlowDraw, reach: LandingRect, paint: PaintPass): readonly PageCard[] {
+function cutCards({ owner, element, renderOrder, canvas, isLifting }: GlowDraw, reach: LandingRect, cache: DrawPassCache): readonly PageCard[] {
   // The scene draws nothing of a card outside its box, so what it paints out there stops no glow.
-  const near = [...pageCards].filter((card) => card.owner !== owner && overlaps(card.element.getBoundingClientRect(), reach))
-  const lifting = [...pageCards].filter(isLifting)
-  const litBox = litBoxOf(element, reach)
+  const { pass: paint, cards } = cache
+  const near = cards.filter((card) => card.owner !== owner && overlaps(rectOf(cache, card.element), reach))
+  const lifting = cards.filter(isLifting)
+  const litBox = litBoxOf(cache, element, reach)
   return near.filter((card) => {
     // Read even when it is hidden, so the watch sees it come back.
     paint.read(card.element)
     const isHidden = isUnderPageHold(card.element) || lifting.some((other) => other.element.contains(card.element))
     if (isHidden) return false
     const wouldCover = card.canvas() !== canvas || card.covers(renderOrder)
-    const isGround = (element && card.element.contains(element)) || contains(card.element.getBoundingClientRect(), litBox)
+    const isGround = (element && card.element.contains(element)) || contains(rectOf(cache, card.element), litBox)
     return wouldCover && !isGround
   })
 }
@@ -93,16 +111,16 @@ const onDevicePixels = ({ left, top, right, bottom }: LandingRect): LandingRect 
   return { left: snap(left), top: snap(top), right: snap(right), bottom: snap(bottom) }
 }
 
-function cutsOf(draw: GlowDraw, paint: PaintPass): Float32Array<ArrayBuffer> {
-  const origin = draw.canvas.getBoundingClientRect()
+function cutsOf(draw: GlowDraw, cache: DrawPassCache): Float32Array<ArrayBuffer> {
+  const origin = rectOf(cache, draw.canvas)
   const local = draw.reach(origin.width, origin.height)
   if (!local || origin.width <= 0 || origin.height <= 0) return new Float32Array(0)
   const reach: LandingRect = {
     left: local.left + origin.left, top: local.top + origin.top, right: local.right + origin.left, bottom: local.bottom + origin.top,
   }
   const boxes: PaintedBox[] = []
-  for (const card of cutCards(draw, reach, paint)) {
-    for (const box of paint.paintedBy(card.element)) if (overlaps(box.rect, reach) && overlaps(box.clip, reach)) boxes.push(box)
+  for (const card of cutCards(draw, reach, cache)) {
+    for (const box of cache.pass.paintedBy(card.element)) if (overlaps(box.rect, reach) && overlaps(box.clip, reach)) boxes.push(box)
   }
   const scaleX = draw.target[0] / origin.width
   const scaleY = draw.target[1] / origin.height
@@ -149,11 +167,11 @@ export function createPageCardCuts(redraw: () => void): PageCardCuts {
   return {
     read(draw) {
       askedAt = null
-      const paint = currentPass(draw.canvas)
-      watcher.readings = paint.readings
+      const cache = currentPass(draw.canvas)
+      watcher.readings = cache.pass.readings
       stop ??= addPageCardWatcher(watcher)
-      followPageCardBoxes(paint)
-      return cutsOf(draw, paint)
+      followPageCardBoxes(cache.pass)
+      return cutsOf(draw, cache)
     },
     rest,
   }

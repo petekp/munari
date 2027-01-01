@@ -24,6 +24,12 @@ import {
 } from '../primitives/surface/surfaceLight'
 import { FRAME_UNIFORM_BYTES, FRAME_UNIFORMS_WGSL } from './surfaceDrawState'
 import { retireGpuResource } from './gpuRetire'
+import {
+  createSurfaceTextureViews,
+  pickSurfaceTextureView,
+  setTextureMipsPending,
+  type SurfaceTextureViews,
+} from './surfaceTextureViews'
 import { SURFACE_RADIUS_MASK_WGSL } from './surfaceRadiusWgsl'
 import type { SurfacePose } from './surfaceDom'
 import type { Box } from '../primitives/surface/canvasScroll'
@@ -325,8 +331,7 @@ export function createGpuSurfaceTexture(renderer: GpuRenderer): GpuSurfaceTextur
   })
 
   let texture: GPUTexture | null = null
-  let srgbView: GPUTextureView | null = null
-  let rawView: GPUTextureView | null = null
+  let views: SurfaceTextureViews | null = null
   let alloc: { width: number; height: number; mips: boolean; mipCount: number } | null = null
   let uploadedPaint: DomPaintReceipt | null = null
   let footprint: readonly [number, number] = [1, 1]
@@ -349,8 +354,7 @@ export function createGpuSurfaceTexture(renderer: GpuRenderer): GpuSurfaceTextur
         GPU_TEXTURE_USAGE_COPY_DST |
         GPU_TEXTURE_USAGE_RENDER_ATTACHMENT,
     })
-    srgbView = texture.createView({ format: 'rgba8unorm-srgb' })
-    rawView = texture.createView({ format: 'rgba8unorm' })
+    views = createSurfaceTextureViews(texture, mipCount)
     alloc = { width, height, mips, mipCount }
   }
 
@@ -369,7 +373,7 @@ export function createGpuSurfaceTexture(renderer: GpuRenderer): GpuSurfaceTextur
       nearest ??= device.createSampler()
       return nearest
     },
-    view: (fmt) => (fmt === 'rgba8unorm' ? rawView : srgbView),
+    view: (fmt) => pickSurfaceTextureView(views, fmt),
     syncUpload(source, paint, mips, box = null) {
       const w = source.canvas.width
       const h = source.canvas.height
@@ -407,10 +411,10 @@ export function createGpuSurfaceTexture(renderer: GpuRenderer): GpuSurfaceTextur
     padded: () => padded,
     content: () => content,
     dispose() {
+      if (texture) setTextureMipsPending(texture, false)
       retireGpuResource(device, texture)
       texture = null
-      srgbView = null
-      rawView = null
+      views = null
       alloc = null
       uploadedPaint = null
     },

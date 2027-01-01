@@ -109,10 +109,6 @@ function membersOf(candidates: readonly LandingCandidate[], candidate: LandingCa
   return candidate.group === undefined ? [candidate] : candidates.filter(other => other.group === candidate.group)
 }
 
-function groupReady(candidates: readonly LandingCandidate[], candidate: LandingCandidate): boolean {
-  return membersOf(candidates, candidate).every(member => member.canLand)
-}
-
 /**
  * Whether the candidate shares its group with another candidate and some member cannot
  * land on this submission. The group then waits on its own readiness rather than on this
@@ -151,22 +147,52 @@ function blocks(lander: LandingCandidate, waiting: LandingCandidate, landerAbove
  * land but another overlapping Surface, or a member of its group, is not landing
  * with it. Runs to the largest set of candidates that can land together.
  */
+function groupOf(c: LandingCandidate): LandingCandidate['group'] {
+  return c.group !== undefined && !Number.isNaN(c.group) ? c.group : undefined
+}
+
 export function landingWithheld(candidates: readonly LandingCandidate[], above: LandingAbove, maxWaitMs: number): boolean[] {
-  if (candidates.length < 2) return candidates.map(() => false)
-  const underBound = (c: LandingCandidate) => membersOf(candidates, c).every(member => member.waitedMs < maxWaitMs)
-  const lands = candidates.map(c => groupReady(candidates, c))
-  let changed = true
-  while (changed) {
-    changed = false
-    candidates.forEach((lander, i) => {
-      if (!lands[i] || !underBound(lander)) return
-      const blocked = candidates.some((waiting, j) => j !== i && !lands[j] && blocks(lander, waiting, above(i, j), above(j, i)))
-      if (!blocked) return
-      changed = true
-      candidates.forEach((other, k) => {
-        if (k === i || (lander.group !== undefined && other.group === lander.group)) lands[k] = false
-      })
-    })
+  const n = candidates.length
+  if (n < 2) return candidates.map(() => false)
+  const groups = new Map<LandingCandidate['group'], number[]>()
+  const lands = candidates.map(c => c.canLand)
+  const underBound = candidates.map(c => c.waitedMs < maxWaitMs)
+  for (let i = 0; i < n; i++) {
+    const g = groupOf(candidates[i]!)
+    if (g === undefined) continue
+    let list = groups.get(g)
+    if (!list) groups.set(g, list = [])
+    list.push(i)
+  }
+  for (const list of groups.values()) {
+    const ready = list.every(i => lands[i])
+    const waiting = list.every(i => underBound[i])
+    for (const i of list) {
+      lands[i] = ready
+      underBound[i] = waiting
+    }
+  }
+  const eligible = new Set<number>()
+  const queue: number[] = []
+  for (let i = 0; i < n; i++) {
+    if (!lands[i]) queue.push(i)
+    else if (underBound[i]) eligible.add(i)
+  }
+  const withhold = (i: number) => {
+    if (!lands[i]) return
+    lands[i] = false
+    eligible.delete(i)
+    queue.push(i)
+  }
+  while (queue.length > 0 && eligible.size > 0) {
+    const j = queue.pop()!
+    const waiting = candidates[j]!
+    for (const i of eligible) {
+      if (i === j || !blocks(candidates[i]!, waiting, above(i, j), above(j, i))) continue
+      const members = groups.get(groupOf(candidates[i]!))
+      if (members) members.forEach(withhold)
+      else withhold(i)
+    }
   }
   return candidates.map((c, i) => c.canLand && !lands[i])
 }

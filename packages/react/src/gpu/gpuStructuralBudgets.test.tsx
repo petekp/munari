@@ -16,6 +16,7 @@ import { setCaptureEngine, type CaptureEngine, type DomPaintReceipt, type DomTex
 import { useGpuDomTexture } from './dynamicTextures'
 import * as realGpuEngine from './gpuEngine'
 import { tickSurfaces } from './gpuEngine'
+import { beginGpuFrame, endGpuFrame } from './gpuRetire'
 import { asGpu, makeTestManifest, stubRenderer } from './gpuTestDoubles'
 import { getOrCreateGpuHost, hostInternals, type SurfaceFrame } from './host'
 import { loadPlaneNormals } from './planeAttributes'
@@ -391,7 +392,7 @@ describe('gpu structural operation budgets', () => {
     tex.dispose()
   })
 
-  it('performs one initial upload, one trailing upload on the next frame, then zero for useGpuDomTexture', () => {
+  it('shares one upload across two same-frame consumers, runs one trailing upload next frame, then zero', () => {
     const capture = makeEngineDouble()
     setCaptureEngine(capture.engine)
     const stub = stubRenderer()
@@ -407,19 +408,30 @@ describe('gpu structural operation budgets', () => {
     roots.push(root)
     flushSync(() => root.render(createElement(Probe)))
 
-    // Single reader across three distinct simulated frames (decision #60):
-    // frame 1 initial upload, frame 2 trailing upload, frame 3 settled.
-    // Phase 2 extends this to two same-frame consumers sharing one upload.
+    // Frame 1: two consumers inside one GPU frame share one initial upload.
     stub.resetOps()
+    beginGpuFrame(stub.renderer.device)
+    const v1a = getView(stub.renderer)
+    const v1b = getView(stub.renderer)
+    expect(v1a).not.toBeNull()
+    expect(v1b).toBe(v1a)
+    expect(stub.ops.copies).toBe(1)
+    endGpuFrame(stub.renderer.device)
+
+    // Frame 2 (decision #60): two consumers share the single trailing upload.
+    stub.resetOps()
+    beginGpuFrame(stub.renderer.device)
+    expect(getView(stub.renderer)).not.toBeNull()
     expect(getView(stub.renderer)).not.toBeNull()
     expect(stub.ops.copies).toBe(1)
+    endGpuFrame(stub.renderer.device)
 
+    // Frame 3: settled with zero uploads across both consumers.
     stub.resetOps()
+    beginGpuFrame(stub.renderer.device)
     expect(getView(stub.renderer)).not.toBeNull()
-    expect(stub.ops.copies).toBe(1)
-
-    stub.resetOps()
     expect(getView(stub.renderer)).not.toBeNull()
     expect(stub.ops.copies).toBe(0)
+    endGpuFrame(stub.renderer.device)
   })
 })
