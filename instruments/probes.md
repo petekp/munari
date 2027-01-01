@@ -100,6 +100,7 @@ list the ones CI runs. Several runners share the
 - [page-layer-cost](page-layer-cost/run.mjs): What the layer on each Surface page slot costs. `probe:page-layer-cost`
 - [paired-capture](paired-capture/run.mjs): Captures of two states of one Surface stay paired. `gate:paired-capture`
 - [payload](payload/README.md): The gzip bytes each public import costs a consumer. `gate:payload`
+- [perf-120hz](perf-120hz/README.md): 120 Hz presentation statistics, independent-clock input schedule, and workload roster discovery.
 - [performance](performance/README.md): A form in one Surface under normal and throttled CPU.
 - [placeholder-rebuild](placeholder-rebuild/run.mjs): What page copies cost while the page holds the cards. `probe:placeholder-rebuild`
 - [plume](plume/README.md): Plume's text, input and flow on the real route. `gate:plume`, `gate:plume-flow`

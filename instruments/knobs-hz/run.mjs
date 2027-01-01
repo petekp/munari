@@ -24,6 +24,7 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 import { createServer } from '../checkServer.mjs'
+import { HZ_120_BUDGET_MS, createClockedInputSchedule, summarizeIntervals } from '../perf-120hz/stats.mjs'
 import { waitForSurfaceInput } from '../surfaceInput.mjs'
 import { WEBGPU_CHROME_ARGS } from '../webgpuChrome.mjs'
 import { findChrome, launchChrome } from '../findChrome.mjs'
@@ -40,37 +41,33 @@ if (!CHROME) {
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
 
-const BUDGET_MS = 8.33
+const BUDGET_MS = HZ_120_BUDGET_MS
 // An interval past 1.5 display intervals spans at least one vsync the
-// page did not present on. The display interval is the drag's own median,
-// so a 60 Hz display is judged against 16.7 ms, not the 120 Hz reference.
+// page did not present on. Report both the explicit 120 Hz target misses
+// and relative (p50-based) misses so a steady 60 Hz display never looks like
+// a 120 Hz pass.
 const MISSED_FRAME_FACTOR = 1.5
 
 function stats(deltas) {
-  // The first frames after a phase switch carry setup noise; the
-  // measurement is the steady state.
-  const d = deltas.slice(5).sort((a, b) => a - b)
-  const n = d.length
-  if (!n) return null
-  // Unlimited RAF callbacks can share a timestamp. Keep zero intervals,
-  // but require the clock to advance across the sample.
-  if (d.some(value => !Number.isFinite(value) || value < 0))
-    throw new Error('frame observer returned a negative or non-finite delta')
-  const q = (p) => d[Math.min(n - 1, Math.round(p * (n - 1)))]
-  const mean = d.reduce((s, v) => s + v, 0) / n
-  if (!Number.isFinite(mean) || mean <= 0) throw new Error('frame observer clock did not advance')
-  const p50 = q(0.5)
+  const summary = summarizeIntervals(deltas, { targetMs: BUDGET_MS, warmupCount: 5, allowZeroDeltas: true })
+  const steady = summary?.steady
+  if (!steady) return null
+  const { samples, mean, p50, p95, p99, max, overTargetPct, longIntervalPct, estimatedLostRefreshes } = steady
+  const steadyDeltas = deltas.slice(5)
   return {
-    samples: n,
+    samples,
     mean,
     p50,
-    p95: q(0.95),
-    p99: q(0.99),
-    max: d[n - 1],
+    p95,
+    p99,
+    max,
+    warmupMax: summary.warmupMax,
     callbacksPerSecond: 1000 / mean,
-    zeroDeltas: d.filter(value => value === 0).length,
-    over: (100 * d.filter((v) => v > BUDGET_MS).length) / n,
-    missed: (100 * d.filter((v) => v > p50 * MISSED_FRAME_FACTOR).length) / n,
+    zeroDeltas: steadyDeltas.filter((value) => value === 0).length,
+    over: overTargetPct,
+    long120: longIntervalPct,
+    estimatedLostRefreshes,
+    missedRelative: (100 * steadyDeltas.filter((v) => v > p50 * MISSED_FRAME_FACTOR).length) / samples,
   }
 }
 
@@ -261,22 +258,37 @@ try {
   const dial = await pacedRun.project('[data-munari-anchor="knob:hue"]')
   await pacedRun.page.mouse.move(dial.x, dial.y)
   await pacedRun.page.mouse.down()
+  const dragSchedule = createClockedInputSchedule({ durationMs: 3000, intervalMs: 8 })
+  const FAILED = Symbol('failed')
+  const wrapErr = (err) => ({ [FAILED]: true, error: err })
   const dragPromise = (async () => {
-    // Whole sine periods, so the dial is handed back where it started.
-    const t0 = Date.now()
-    while (Date.now() - t0 < 3000) {
-      const t = (Date.now() - t0) / 1000
+    // Whole sine periods keyed to intended offsets on a monotonic clock, so a
+    // slow frame cannot silently alter the prescribed gesture geometry.
+    const t0 = performance.now()
+    for (const offsetMs of dragSchedule.timestamps) {
+      const targetAt = t0 + offsetMs
+      const waitMs = targetAt - performance.now()
+      if (waitMs > 0) await sleep(waitMs)
+      const t = offsetMs / 1000
       await pacedRun.page.mouse.move(dial.x, dial.y + 35 * Math.sin(t * Math.PI * 2))
-      await sleep(8)
+      dragSchedule.recordDispatch(offsetMs, performance.now() - t0)
     }
     await pacedRun.page.mouse.move(dial.x, dial.y)
     await pacedRun.page.mouse.up()
-  })()
+    return { finishedAt: performance.now() }
+  })().catch(wrapErr)
+  const measureStart = performance.now()
   await sleep(150)
-  const duringDrag = pacedRun.readLaw('hue')
-  const drag = await pacedRun.measure(2800)
-  await dragPromise
-  const mid = await duringDrag
+  const [mid, drag, dragOutcome] = await Promise.all([
+    pacedRun.readLaw('hue').catch(wrapErr),
+    pacedRun.measure(2800),
+    dragPromise,
+  ])
+  const measureEnd = performance.now()
+  if (dragOutcome?.[FAILED]) throw dragOutcome.error
+  if (mid?.[FAILED]) throw mid.error
+  const dragOverranWindow = dragOutcome.finishedAt > measureEnd + 250
+  const dragDispatch = dragSchedule.summary()
   const after = await pacedRun.readLaw('hue')
   const engaged = mid !== before || after !== before
 
@@ -286,17 +298,24 @@ try {
   const sOff = stats(off.deltas)
   if (!sIdle || !sDrag || !sArt || !sOff) throw new Error('One or more phases recorded no frame samples')
 
+  const isMedianSlow = sDrag.p50 > BUDGET_MS * 1.5
   console.log(`knobs-hz: ${gpu}`)
-  console.log(`knobs-hz: RAF callback throughput; reference ${BUDGET_MS} ms, vsync off, dpr 2, 1440x900`)
+  console.log(`knobs-hz: RAF callback throughput; target ${BUDGET_MS.toFixed(2)} ms (120 Hz), vsync off, dpr 2, 1440x900`)
   console.log(`knobs-hz: power toggle ${toggled ? 'engaged (power off)' : `DID NOT ENGAGE — power ${powerBefore} → ${powered}`}`)
   console.log('  phase  samples  mean/ms  p50/ms  p95/ms  p99/ms   max/ms  callbacks/s zeros   >8.33')
   console.log(row('idle', sIdle))
   console.log(row('art-', sArt))
   console.log(row('off', sOff))
-  console.log(`knobs-hz: drag at display rate, vsync on: ${engaged ? `engaged (hue ${before} → ${mid} → ${after})` : 'DID NOT ENGAGE — the drag row measured nothing'}`)
+  console.log(`knobs-hz: drag at display rate, vsync on${isMedianSlow ? ' (observed RAF median ~60 Hz — display cadence or app bottleneck, cannot certify 120 Hz)' : ''}: ${engaged ? `engaged (hue ${before} → ${mid} → ${after})` : 'DID NOT ENGAGE — the drag row measured nothing'}`)
   console.log(
     `  drag   ${sDrag.samples} intervals, p50 ${sDrag.p50.toFixed(2)} ms, p99 ${sDrag.p99.toFixed(2)} ms, ` +
-      `max ${sDrag.max.toFixed(2)} ms, ${sDrag.missed.toFixed(2)}% past ${MISSED_FRAME_FACTOR}× p50 (missed a display frame)`,
+      `max ${sDrag.max.toFixed(2)} ms (warmup max ${sDrag.warmupMax.toFixed(2)} ms), ` +
+      `${sDrag.long120.toFixed(2)}% long intervals (> ${(BUDGET_MS * MISSED_FRAME_FACTOR).toFixed(2)} ms, ~${sDrag.estimatedLostRefreshes} lost refreshes), ` +
+      `${sDrag.missedRelative.toFixed(2)}% past ${MISSED_FRAME_FACTOR}× p50`,
+  )
+  console.log(
+    `  input  ${dragDispatch.dispatched}/${dragDispatch.scheduled} moves, ` +
+      `late ${dragDispatch.lateDispatches}, max drift ${dragDispatch.maxDriftMs.toFixed(1)} ms, p95 ${dragDispatch.p95DriftMs.toFixed(1)} ms, window ${(measureEnd - measureStart).toFixed(0)} ms${dragOverranWindow ? ' (OVERRAN WINDOW)' : ''}`,
   )
   console.log(
     `  longtasks: idle ${idle.long}, art- ${artless.long}, off ${off.long}, drag ${drag.long}` +
@@ -305,11 +324,13 @@ try {
   const invalid = []
   if (!engaged) invalid.push('the hue drag did not engage')
   if (!toggled) invalid.push('the power toggle did not engage')
+  if (!dragDispatch.complete) invalid.push(`drag dispatched ${dragDispatch.dispatched}/${dragDispatch.scheduled} scheduled moves`)
+  if (dragOverranWindow) invalid.push('drag input finished after the measured window ended')
   if (problems.length) invalid.push(`${problems.length} page error(s)`)
   const verdict = invalid.length
     ? `INVALID: ${invalid.join('; ')}`
-    : `idle free-running p95 ${sIdle.p95 <= BUDGET_MS ? 'within' : 'exceeds'} the ${BUDGET_MS} ms reference; ` +
-      `drag missed ${sDrag.missed.toFixed(2)}% of display frames`
+    : `idle free-running p95 ${sIdle.p95 <= BUDGET_MS ? 'within' : 'exceeds'} the ${BUDGET_MS.toFixed(2)} ms target; ` +
+      `drag had ${sDrag.long120.toFixed(2)}% long intervals at 120 Hz (${sDrag.missedRelative.toFixed(2)}% vs RAF p50)`
   console.log(`knobs-hz: ${verdict}`)
   if (invalid.length) process.exitCode = 1
 } catch (error) {
