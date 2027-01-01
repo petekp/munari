@@ -15,6 +15,7 @@
 // Ownership: `@petepetrash/munari/gpu`.
 
 import { SURFACE_WGSL_COMMON } from './gpuGeometry'
+import { retireGpuResource } from './gpuRetire'
 import type { GpuDrawItem } from './gpuDrawTypes'
 import { GPU_BUFFER_USAGE_COPY_DST, GPU_BUFFER_USAGE_UNIFORM, GPU_SHADER_STAGE_FRAGMENT, GPU_TEXTURE_USAGE_RENDER_ATTACHMENT, GPU_TEXTURE_USAGE_TEXTURE_BINDING } from './gpuConstants'
 
@@ -210,7 +211,7 @@ export async function createBackdropBlur(
     const safeW = Math.max(1, w)
     const safeH = Math.max(1, h)
     if (tex && curW === safeW && curH === safeH && fullBg) return
-    tex?.destroy()
+    retireGpuResource(device, tex)
     const mipCount = Math.min(MAX_BACKDROP_MIPS, Math.max(1, Math.floor(Math.log2(Math.max(safeW, safeH))) + 1))
     tex = device.createTexture({
       size: [safeW, safeH],
@@ -288,8 +289,8 @@ export async function createBackdropBlur(
       return fullBg
     },
     dispose() {
-      tex?.destroy()
-      cropUvBuf.destroy()
+      retireGpuResource(device, tex)
+      retireGpuResource(device, cropUvBuf)
       hasCropUv = false
       tex = null
       copyView = null

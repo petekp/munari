@@ -41,6 +41,10 @@ It allows a timer that is an entry of `Promise.race`, and the pause of a poll: a
 
 It misses a helper imported under a name it does not know, a wait inside a string, and a condition that never comes true used as a sleep. `rules/no-new-fixed-wait.ts` lists the names it knows.
 
+## gpu-retire
+
+`no-direct-gpu-destroy` runs on `packages/react/src/gpu/`, except in tests. It rejects zero-argument `.destroy()` calls outside `gpuRetire.ts` (and `gpuTestDoubles.ts`, plus `device.destroy()` in `webgpu.ts`), because destroying a buffer or texture while an open frame still encodes or submits it makes WebGPU reject the whole command buffer. Call `retireGpuResource(device, resource)` from `./gpuRetire` instead.
+
 ## instrument-capture
 
 - `no-clipped-screenshot-beyond-viewport` wants `captureBeyondViewport: false` beside `clip` in `.screenshot()`. Without it Chrome fires font-loading events, and Munari repaints every source on them (decisions.md #64). That can hide a stale picture. The clip must then lie inside the viewport.

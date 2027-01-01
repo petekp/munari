@@ -229,6 +229,7 @@ it out, then a type or lint rule, then a test, then a line here.
 | A caller of `lazyModule` asks again after a failure | Review |
 | A shader that draws a card has no loop | `shader-loops/no-fragment-loop` |
 | Code that follows a press also ends it when the browser sends no release | `press-owner/no-hand-followed-press` in the lab and `registry/`, Review in `packages/` |
+| GPU buffers and textures in `/gpu` retire after the open frame submits | `gpu-retire/no-direct-gpu-destroy` |
 | `:hover`, `:active` and `:focus-visible` styles have their capture twins | Review |
 
 ## Verifying changes

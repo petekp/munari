@@ -23,6 +23,7 @@ import {
   type SurfaceLighting,
 } from '../primitives/surface/surfaceLight'
 import { FRAME_UNIFORM_BYTES, FRAME_UNIFORMS_WGSL } from './surfaceDrawState'
+import { retireGpuResource } from './gpuRetire'
 import { SURFACE_RADIUS_MASK_WGSL } from './surfaceRadiusWgsl'
 import type { SurfacePose } from './surfaceDom'
 import type { Box } from '../primitives/surface/canvasScroll'
@@ -336,7 +337,7 @@ export function createGpuSurfaceTexture(renderer: GpuRenderer): GpuSurfaceTextur
   let content: SurfaceContentBox | null = null
 
   const allocate = (width: number, height: number, mips: boolean) => {
-    texture?.destroy()
+    retireGpuResource(device, texture)
     const mipCount = mips ? Math.max(1, Math.floor(Math.log2(Math.max(width, height))) + 1) : 1
     texture = device.createTexture({
       size: [width, height],
@@ -406,7 +407,7 @@ export function createGpuSurfaceTexture(renderer: GpuRenderer): GpuSurfaceTextur
     padded: () => padded,
     content: () => content,
     dispose() {
-      texture?.destroy()
+      retireGpuResource(device, texture)
       texture = null
       srgbView = null
       rawView = null

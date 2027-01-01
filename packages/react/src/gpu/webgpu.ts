@@ -22,6 +22,7 @@ import {
   type GpuRenderer,
 } from './gpuGeometry'
 import { createFrameRing, writeFrameUniforms } from './frameUniforms'
+import { beginGpuFrame, endGpuFrame, flushGpuRetirements, retireGpuResource } from './gpuRetire'
 import { passDepth } from './surfacePipelineDepth'
 import type { GpuDrawItem, GpuPassReceipt } from './gpuDrawTypes'
 import { GPU_SHADER_STAGE_FRAGMENT, GPU_SHADER_STAGE_VERTEX, GPU_TEXTURE_USAGE_RENDER_ATTACHMENT, GPU_TEXTURE_USAGE_TEXTURE_BINDING } from './gpuConstants'
@@ -220,7 +221,7 @@ export async function createGpuRenderer(
     const safeW = Math.max(1, w)
     const safeH = Math.max(1, h)
     if (!depthTex || !depthView || depthWidth !== safeW || depthHeight !== safeH) {
-      depthTex?.destroy()
+      retireGpuResource(device, depthTex)
       depthTex = device.createTexture({
         size: [safeW, safeH],
         format: 'depth24plus',
@@ -408,6 +409,7 @@ export async function createGpuRenderer(
       const receipts: DrawReceipt[] = []
       let hasBackdropPass = false
       let reveal: ReturnType<typeof admitDraws> | null = null
+      beginGpuFrame(device)
       pushDevScope(device)
       try {
         samplingReceipts.clear()
@@ -473,6 +475,7 @@ export async function createGpuRenderer(
         void device.queue.onSubmittedWorkDone().then(frameComplete, frameComplete)
       } finally {
         popDevScope(device, pushValidationError)
+        endGpuFrame(device)
       }
 
       try {
@@ -500,13 +503,14 @@ export async function createGpuRenderer(
       beforeSubmitHooks.length = 0
       while (disposeHooks.length > 0) runCallback(disposeHooks.pop())
       frameRing.dispose()
-      depthTex?.destroy()
+      retireGpuResource(device, depthTex)
       depthTex = null
       depthView = null
       solidFrames?.dispose()
       blurEngine?.dispose()
       blurEngine = null
-      dummyBackdropTex.destroy()
+      retireGpuResource(device, dummyBackdropTex)
+      flushGpuRetirements(device)
       device.destroy()
     },
   }

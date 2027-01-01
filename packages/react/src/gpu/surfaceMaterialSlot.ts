@@ -46,6 +46,7 @@ interface MaterialSelection<T> {
   readonly manifestFormat?: MaterialView['format']
   readonly uniforms: T | undefined
   readonly invalidate: () => void
+  readonly deferDispose?: (fn: () => void) => void
 }
 
 const presentations = new WeakMap<GpuMaterial, () => MaterialView>()
@@ -108,15 +109,24 @@ function createSelection<T>({ renderer, finish, finishMod, hasPanel, factory, ma
   return retainSurfaceView({ material, kind, format: factory?.sampleViewFormat ?? manifestFormat ?? 'rgba8unorm' }, factory)
 }
 
-function waitForReplacement<T>(displayed: MaterialView, next: SurfaceMaterialSlot): SurfaceMaterialSlot {
+function waitForReplacement<T>(
+  displayed: MaterialView,
+  next: SurfaceMaterialSlot,
+  deferDispose?: (fn: () => void) => void,
+): SurfaceMaterialSlot {
   let active = retainSurfaceView(displayed)
   let pending: SurfaceMaterialSlot | null = next
   let queuedUniforms: T | undefined
+  const releaseLater = (slot: SurfaceMaterialSlot | null) => {
+    if (!slot) return
+    if (deferDispose) deferDispose(slot.release)
+    else slot.release()
+  }
   const dropPending = () => {
     const retired = pending
     pending = null
     queuedUniforms = undefined
-    retired?.release()
+    releaseLater(retired)
   }
   const ready = next.material.ready.then(() => {
     if (!pending) return
@@ -126,7 +136,7 @@ function waitForReplacement<T>(displayed: MaterialView, next: SurfaceMaterialSlo
     active = next
     pending = null
     queuedUniforms = undefined
-    retired.release()
+    releaseLater(retired)
   }).catch(dropPending)
 
   const presenter: GpuMaterial & { setUniforms(values: T): void } = {
@@ -170,7 +180,7 @@ function prepareSelection<T>(params: MaterialSelection<T>, current: SurfaceMater
   try {
     setUniforms(next.material, params.uniforms)
     if (shown && shown.material !== next.material && shown.material.isReady() && !next.material.isReady()) {
-      selected = waitForReplacement<T>(shown, next)
+      selected = waitForReplacement<T>(shown, next, params.deferDispose)
     }
   } catch (error) {
     void next.material.ready.catch(() => {})
@@ -207,5 +217,8 @@ export function selectSurfaceMaterial<T>(params: MaterialSelection<T>): void {
     return
   }
   owner.materialSlot = prepareSelection(params, current)
-  current?.release()
+  if (current) {
+    if (params.deferDispose) params.deferDispose(current.release)
+    else current.release()
+  }
 }

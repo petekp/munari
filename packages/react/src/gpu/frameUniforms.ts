@@ -16,6 +16,7 @@
 
 import type { GpuDrawItem } from './gpuDrawTypes'
 import { GPU_BUFFER_USAGE_COPY_DST, GPU_BUFFER_USAGE_UNIFORM } from './gpuConstants'
+import { retireGpuResource } from './gpuRetire'
 import type { GpuFrameContext } from './gpuGeometry'
 import type { Aabb, Mat4 } from './math'
 import { FRAME_UNIFORM_BYTES } from './surfaceDrawState'
@@ -44,7 +45,7 @@ export function createFrameRing(device: GPUDevice) {
     },
     ensureCapacity(draws: number) {
       if (draws <= capacity) return
-      buffer.destroy()
+      retireGpuResource(device, buffer)
       capacity = Math.max(draws, capacity * 2)
       buffer = device.createBuffer({
         size: stride * capacity,
@@ -99,7 +100,7 @@ export function createFrameRing(device: GPUDevice) {
     dispose() {
       firstDirty = Infinity
       lastDirty = -1
-      buffer.destroy()
+      retireGpuResource(device, buffer)
     },
   }
 }

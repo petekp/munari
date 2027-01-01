@@ -228,6 +228,7 @@ function createHost(id = ''): GpuHost {
   let rendering = false
   let encoding = false
   let frameNowMs: number | null = null
+  let endFrameGpu: (() => void) | null = null
   let claims = 0
   let onInvalidate: (() => void) | null = null
   let pendingFrame: (() => boolean) | null = null
@@ -389,6 +390,12 @@ function createHost(id = ''): GpuHost {
       rendering = true
       encoding = true
       frameNowMs = nowMs
+      const device = host.renderer?.device
+      const engine = internal.engine
+      if (device && engine) {
+        engine.beginGpuFrame(device)
+        endFrameGpu = () => engine.endGpuFrame(device)
+      }
     },
     frameSubmitted() {
       encoding = false
@@ -397,6 +404,9 @@ function createHost(id = ''): GpuHost {
       rendering = false
       encoding = false
       frameNowMs = null
+      const end = endFrameGpu
+      endFrameGpu = null
+      end?.()
       while (disposeQueue.length > 0) runCallback(disposeQueue.shift())
       while (postRenderQueue.length > 0) runCallback(postRenderQueue.shift())
     },

@@ -26,6 +26,7 @@
 import { computeAabb, type Aabb } from './math'
 import { FLAT_TOLERANCE_PX, deformPlanePositions, type SurfaceDeformPlace } from '../primitives/surface/surfaceDeformLaw'
 import { GPU_BUFFER_USAGE_COPY_DST, GPU_BUFFER_USAGE_INDEX, GPU_BUFFER_USAGE_VERTEX } from './gpuConstants'
+import { retireGpuResource } from './gpuRetire'
 
 /** One axis of a Surface's mesh: a count of equal cells, or the cuts between cells. */
 export type SurfaceSegmentAxis = number | readonly number[]
@@ -257,12 +258,12 @@ export function createPlaneGeometry(
       geo.indexBuffer = list ? filled(list.indices, GPU_BUFFER_USAGE_INDEX) : everyCell
       geo.indexCount = (list?.indices ?? indices).length
       geo.boxIndices = list?.box ?? everyCellInBox
-      if (before !== everyCell) before.destroy()
+      if (before !== everyCell) retireGpuResource(device, before)
     },
     setExtraAttribute(slot, data) {
       let buf = extraBuffers.get(slot)
       if (!buf || buf.size !== data.byteLength) {
-        buf?.destroy()
+        retireGpuResource(device, buf)
         buf = buffer(data.byteLength, GPU_BUFFER_USAGE_VERTEX)
         extraBuffers.set(slot, buf)
       }
@@ -273,10 +274,10 @@ export function createPlaneGeometry(
       isDisposed = true
       // Work on a shorter list for these positions stops.
       geo.positionsVersion += 1
-      posBuffer.destroy()
-      uvBuffer.destroy()
-      everyCell.destroy()
-      for (const buf of extraBuffers.values()) buf.destroy()
+      retireGpuResource(device, posBuffer)
+      retireGpuResource(device, uvBuffer)
+      retireGpuResource(device, everyCell)
+      for (const buf of extraBuffers.values()) retireGpuResource(device, buf)
       extraBuffers.clear()
     },
   }
