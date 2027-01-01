@@ -36,7 +36,6 @@ import { runPaintSettles } from './paintSettle'
 interface CanvasFrameTracker {
   resumesFromIdle: boolean
   drewThisLoop: boolean
-  stepMs: number
   readonly frameStep: ReturnType<typeof createFrameStepClock>
   framesInFlight: number
   heldForGpu: boolean
@@ -145,7 +144,6 @@ function retainTracker(get: () => RootState): CanvasFrameTracker {
   const tracker: CanvasFrameTracker = {
     resumesFromIdle: true,
     drewThisLoop: false,
-    stepMs: 0,
     frameStep: createFrameStepClock(),
     framesInFlight: 0,
     heldForGpu: false,
@@ -196,18 +194,14 @@ export function useCanvasFrame(callback: RenderCallback, renderPriority = 0): vo
   }, [get])
   const step: RenderCallback = (state, delta, frame) => {
     const current = tracker.current
-    let stepMs: number
-    if (current) {
-      if (!current.drewThisLoop) {
-        current.drewThisLoop = true
-        // oxlint-disable-next-line r3f/require-frame-step
-        current.stepMs = current.frameStep.step(delta * 1000, current.resumesFromIdle)
-      }
-      stepMs = current.stepMs
-    } else {
-      // oxlint-disable-next-line r3f/require-frame-step
-      stepMs = frameStepMs(delta * 1000, true)
-    }
+    // oxlint-disable-next-line r3f/require-frame-step
+    const sinceMs = delta * 1000
+    const resumesFromIdle = current?.resumesFromIdle ?? true
+    const isFirstCallback = current?.drewThisLoop === false
+    if (current) current.drewThisLoop = true
+    const stepMs = current && isFirstCallback
+      ? current.frameStep.step(sinceMs, resumesFromIdle)
+      : frameStepMs(sinceMs, resumesFromIdle, resumesFromIdle ? current?.frameStep.resumeStepMs() : undefined)
     callback(state, stepMs / 1000, frame)
   }
   if (isLibraryFrame(callback)) libraryFrame(step)

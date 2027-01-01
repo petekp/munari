@@ -147,3 +147,21 @@ it('records one interval sample per frame and shares the adapted idle-resume ste
   expect(secondSteps.at(-1)).toBe(firstSteps.at(-1))
   expect(firstSteps.at(-1)).toBeLessThanOrEqual(REFRESH_MS + 1)
 })
+
+it('steps each hand-advanced frame by its own delta when global effects do not run', async () => {
+  const steps: number[] = []
+  function Callback() {
+    useCanvasFrame((_, dt) => steps.push(Math.round(dt * 1000)))
+    return null
+  }
+  const { root } = await webglCanvas(1)
+  const store = root.render(h(Callback))
+  await vi.advanceTimersByTimeAsync(REFRESH_MS * 3)
+  store.getState().setFrameloop('never')
+  await vi.advanceTimersByTimeAsync(REFRESH_MS * 2)
+  steps.length = 0
+  const { clock, advance } = store.getState()
+  const from = clock.elapsedTime
+  for (const at of [0.02, 0.03, 0.042]) advance(from + at, false)
+  expect(steps.slice(1)).toEqual([10, 12])
+})
