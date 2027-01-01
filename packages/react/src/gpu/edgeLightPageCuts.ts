@@ -67,7 +67,7 @@ export function createEdgeLightPageCuts(renderer: GpuRenderer, layout: GPUBindGr
     update({ items, ...glow }: PageGlow, draws: (item: GpuDrawItem) => boolean) {
       const lifting = liftingOwners(items, draws)
       const { canvas } = glow
-      const next = cuts.read({ ...glow, target: [canvas.width, canvas.height], isLifting: ({ owner }) => lifting.has(owner) })
+      const next = cuts.read({ ...glow, frame: items, target: [canvas.width, canvas.height], isLifting: ({ owner }) => lifting.has(owner) })
       write(next.length > 0 ? next : NO_CUT)
     },
     rest: cuts.rest,

@@ -171,7 +171,7 @@ export function mountView(
         material.setUniforms(ink)
       }
       frame.items.push({
-        owner: id, geometry: plane, material, view: sampled, sampler: texture.sampler,
+        owner: id, geometry: plane, material, view: sampled, resolveView: () => texture.view('rgba8unorm'), sampler: texture.sampler,
         modelWorld: world, mvp: buildWorldAndMvp(pose, frame.viewport.viewProj, world, inverse),
         size, radii, paintOrigin: [x + sx * uMin, y + sy * (1 - vMax)],
         surfaceShare: [sx * (uMax - uMin), sy * (vMax - vMin)],

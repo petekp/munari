@@ -10,7 +10,9 @@ function makeItem(x: number, y: number): GpuDrawItem {
   mvp[13] = y
   return asGpu<GpuDrawItem>({
     mvp,
+    material: asGpu<GpuDrawItem['material']>({}),
     geometry: asGpu<GpuDrawItem['geometry']>({
+      deformed: false,
       bounds: { minX: -0.2, minY: -0.2, minZ: 0, maxX: 0.2, maxY: 0.2, maxZ: 0 },
     }),
   })
@@ -56,22 +58,24 @@ describe('createBackdropBlur', () => {
     const steady = [makeItem(0, 0)]
     const moved = [makeItem(0.5, 0.25)]
 
-    engine.encode(encoder, sourceA, 400, 600, steady, [0], 2)
+    const bind = () => null
+    const slices = { count: 1, of: new Map<number, number>() }
+    engine.encode(encoder, sourceA, 400, 600, steady, [], [0], 2, false, null, 400, bind, slices)
     const bgAfterFirst = createBindGroup.mock.calls.length
     expect(sourceA.createView).toHaveBeenCalledTimes(1)
     expect(writeBuffer).toHaveBeenCalledTimes(1)
 
-    engine.encode(encoder, sourceA, 400, 600, steady, [0], 2)
+    engine.encode(encoder, sourceA, 400, 600, steady, [], [0], 2, false, null, 400, bind, slices)
     expect(sourceA.createView).toHaveBeenCalledTimes(1)
     expect(createBindGroup).toHaveBeenCalledTimes(bgAfterFirst)
     expect(writeBuffer).toHaveBeenCalledTimes(1)
 
-    engine.encode(encoder, sourceA, 400, 600, moved, [0], 2)
+    engine.encode(encoder, sourceA, 400, 600, moved, [], [0], 2, false, null, 400, bind, slices)
     expect(sourceA.createView).toHaveBeenCalledTimes(1)
     expect(createBindGroup).toHaveBeenCalledTimes(bgAfterFirst)
     expect(writeBuffer).toHaveBeenCalledTimes(2)
 
-    engine.encode(encoder, sourceB, 400, 600, moved, [0], 2)
+    engine.encode(encoder, sourceB, 400, 600, moved, [], [0], 2, false, null, 400, bind, slices)
     expect(sourceB.createView).toHaveBeenCalledTimes(1)
     expect(createBindGroup).toHaveBeenCalledTimes(bgAfterFirst + 1)
     expect(writeBuffer).toHaveBeenCalledTimes(2)

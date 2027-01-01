@@ -14,9 +14,13 @@
 //
 // Ownership: `@petepetrash/munari/gpu`.
 
+import { projectedCover, type ClipCorner } from '@munari/core'
 import { SURFACE_WGSL_COMMON } from './gpuGeometry'
 import { retireGpuResource } from './gpuRetire'
+import { computeBackdropCacheKey, type DepthSliceInfo } from './backdropCacheKey'
+import type { Box } from '../primitives/surface/canvasScroll'
 import type { GpuDrawItem } from './gpuDrawTypes'
+import type { BindDraw } from './webgpuDraws'
 import { GPU_BUFFER_USAGE_COPY_DST, GPU_BUFFER_USAGE_UNIFORM, GPU_SHADER_STAGE_FRAGMENT, GPU_TEXTURE_USAGE_RENDER_ATTACHMENT, GPU_TEXTURE_USAGE_TEXTURE_BINDING } from './gpuConstants'
 
 // Covers mip LODs 0..5 (up to ~32 CSS px radius at DPR 2) matching finishTransmissive clamp(lod, 0, 4.5).
@@ -87,44 +91,103 @@ export function clampBackdropCrop(crop: CropRect, width: number, height: number)
   return { x, y, w, h }
 }
 
-/** Projects all `needsBackdrop` item AABBs to padded canvas pixels for cropped blur copies. */
+/** Returns the intersection of two pixel rectangles, or `null` if disjoint. */
+export function intersectCropRect(a: CropRect, b: CropRect): CropRect | null {
+  const x = Math.max(a.x, b.x)
+  const y = Math.max(a.y, b.y)
+  const right = Math.min(a.x + a.w, b.x + b.w)
+  const bottom = Math.min(a.y + a.h, b.y + b.h)
+  if (right <= x || bottom <= y) return null
+  return { x, y, w: right - x, h: bottom - y }
+}
+
+/** True when `outer` completely covers `inner`. */
+export function cropContains(outer: CropRect, inner: CropRect): boolean {
+  return (
+    outer.x <= inner.x &&
+    outer.y <= inner.y &&
+    outer.x + outer.w >= inner.x + inner.w &&
+    outer.y + outer.h >= inner.y + inner.h
+  )
+}
+
+function bandToPixelRect(band: Box, width: number, height: number, viewportW: number): CropRect {
+  const scale = width / Math.max(1, viewportW)
+  const x = Math.floor(band.left * scale)
+  const y = Math.floor(band.top * scale)
+  const right = Math.min(width, Math.ceil(band.right * scale))
+  const bottom = Math.min(height, Math.ceil(band.bottom * scale))
+  return { x, y, w: right - x, h: bottom - y }
+}
+
+function paddedBandOrFull(band: Box | null, width: number, height: number, viewportW: number, pad: number): CropRect {
+  if (band === null) return { x: 0, y: 0, w: width, h: height }
+  const b = bandToPixelRect(band, width, height, viewportW)
+  return clampBackdropCrop({ x: b.x - pad, y: b.y - pad, w: b.w + pad * 2, h: b.h + pad * 2 }, width, height)
+}
+
+function projectItemCover(item: GpuDrawItem, width: number, height: number) {
+  const m = item.mvp
+  const { minX: bx0, minY: by0, minZ: bz0, maxX: bx1, maxY: by1, maxZ: bz1 } = item.geometry.bounds
+  const corners: ClipCorner[] = []
+  // Bit order: bit 0 = X, bit 1 = Y, bit 2 = Z, matching `projectedCover`'s `i ^ bit` edge adjacency.
+  for (let cz = 0; cz < 2; cz++) {
+    const pz = cz === 0 ? bz0 : bz1
+    for (let cy = 0; cy < 2; cy++) {
+      const py = cy === 0 ? by0 : by1
+      for (let cx = 0; cx < 2; cx++) {
+        const px = cx === 0 ? bx0 : bx1
+        corners.push([
+          m[0]! * px + m[4]! * py + m[8]! * pz + m[12]!,
+          m[1]! * px + m[5]! * py + m[9]! * pz + m[13]!,
+          m[3]! * px + m[7]! * py + m[11]! * pz + m[15]!,
+        ])
+      }
+    }
+  }
+  return projectedCover(corners, width, height)
+}
+
+/**
+ * Projects all `needsBackdrop` item AABBs (clipping camera-plane crossings via `projectedCover`)
+ * to padded canvas pixels for cropped blur copies. Returns `null` when a scroll `band` excludes
+ * every glass item completely. Falls back conservatively for shader-displaced geometry.
+ */
 function computeBackdropCropRect(
   items: readonly GpuDrawItem[],
   backdropIndices: readonly number[],
   width: number,
   height: number,
   dpr: number,
-): CropRect {
-  let minX = width
-  let minY = height
-  let maxX = 0
-  let maxY = 0
+  band: Box | null,
+  viewportW: number,
+): CropRect | null {
+  const pad = Math.max(64, Math.ceil(48 * dpr))
+  let minX = Infinity
+  let minY = Infinity
+  let maxX = -Infinity
+  let maxY = -Infinity
   for (const idx of backdropIndices) {
     const item = items[idx]!
-    const m = item.mvp
-    const { minX: bx0, minY: by0, minZ: bz0, maxX: bx1, maxY: by1, maxZ: bz1 } = item.geometry.bounds
-    for (let cx = 0; cx < 2; cx++) {
-      const px = cx === 0 ? bx0 : bx1
-      for (let cy = 0; cy < 2; cy++) {
-        const py = cy === 0 ? by0 : by1
-        for (let cz = 0; cz < 2; cz++) {
-          const pz = cz === 0 ? bz0 : bz1
-          const w = m[3]! * px + m[7]! * py + m[11]! * pz + m[15]!
-          if (w <= 1e-4) continue
-          const sx = (((m[0]! * px + m[4]! * py + m[8]! * pz + m[12]!) / w) * 0.5 + 0.5) * width
-          const sy = (0.5 - ((m[1]! * px + m[5]! * py + m[9]! * pz + m[13]!) / w) * 0.5) * height
-          if (sx < minX) minX = sx
-          if (sx > maxX) maxX = sx
-          if (sy < minY) minY = sy
-          if (sy > maxY) maxY = sy
-        }
-      }
+    if (item.geometry.deformed || item.material.deformsVertices === true) {
+      return paddedBandOrFull(band, width, height, viewportW, pad)
     }
+    const cover = projectItemCover(item, width, height)
+    if (!cover) continue
+    if (cover.left < minX) minX = cover.left
+    if (cover.top < minY) minY = cover.top
+    if (cover.right > maxX) maxX = cover.right
+    if (cover.bottom > maxY) maxY = cover.bottom
   }
-  if (minX > maxX || minY > maxY) return { x: 0, y: 0, w: width, h: height }
-  const pad = Math.max(64, Math.ceil(48 * dpr))
+  if (minX > maxX || minY > maxY) return paddedBandOrFull(band, width, height, viewportW, pad)
+  let visible: CropRect = { x: minX, y: minY, w: maxX - minX, h: maxY - minY }
+  if (band !== null) {
+    const hit = intersectCropRect(visible, bandToPixelRect(band, width, height, viewportW))
+    if (!hit) return null
+    visible = hit
+  }
   return clampBackdropCrop(
-    { x: minX - pad, y: minY - pad, w: maxX - minX + pad * 2, h: maxY - minY + pad * 2 },
+    { x: visible.x - pad, y: visible.y - pad, w: visible.w + pad * 2, h: visible.h + pad * 2 },
     width,
     height,
   )
@@ -144,9 +207,17 @@ export interface BackdropBlurEngine {
     width: number,
     height: number,
     items: readonly GpuDrawItem[],
+    baseIndices: readonly number[],
     backdropIndices: readonly number[],
     dpr: number,
+    isSolid: boolean,
+    band: Box | null,
+    viewportW: number,
+    bind: BindDraw,
+    slices: DepthSliceInfo,
   ): GPUBindGroup
+  /** Commits or rolls back the last `encode` cache update based on whether `queue.submit` succeeded. */
+  settle(submitted: boolean): void
   dispose(): void
 }
 
@@ -206,11 +277,21 @@ export async function createBackdropBlur(
   let copyView: GPUTextureView | null = null
   let levels: BlurLevel[] = []
   let fullBg: GPUBindGroup | null = null
+  let lastCacheKey: string | null = null
+  let lastCachedRegion: CropRect | null = null
+  let pendingUpdate: { kind: 'none' } | { kind: 'hit' } | { kind: 'miss'; key: string | null; region: CropRect | null } = { kind: 'none' }
+
+  const clearCache = () => {
+    lastCacheKey = null
+    lastCachedRegion = null
+    pendingUpdate = { kind: 'none' }
+  }
 
   const ensureResources = (w: number, h: number) => {
     const safeW = Math.max(1, w)
     const safeH = Math.max(1, h)
     if (tex && curW === safeW && curH === safeH && fullBg) return
+    clearCache()
     retireGpuResource(device, tex)
     const mipCount = Math.min(MAX_BACKDROP_MIPS, Math.max(1, Math.floor(Math.log2(Math.max(safeW, safeH))) + 1))
     tex = device.createTexture({
@@ -239,10 +320,19 @@ export async function createBackdropBlur(
   }
 
   return {
-    encode(encoder, source, width, height, items, backdropIndices, dpr) {
+    encode(encoder, source, width, height, items, baseIndices, backdropIndices, dpr, isSolid, band, viewportW, bind, slices) {
       ensureResources(width, height)
       if (!copyView || !fullBg) throw new Error('Backdrop blur allocation failed')
-      const region = computeBackdropCropRect(items, backdropIndices, curW, curH, dpr)
+      const region = computeBackdropCropRect(items, backdropIndices, curW, curH, dpr, band, viewportW)
+      if (region === null) {
+        pendingUpdate = { kind: 'hit' }
+        return fullBg
+      }
+      const cacheKey = computeBackdropCacheKey({ width: curW, height: curH, dpr, isSolid, band, items, baseIndices, bind, slices })
+      if (cacheKey !== null && cacheKey === lastCacheKey && lastCachedRegion !== null && cropContains(lastCachedRegion, region)) {
+        pendingUpdate = { kind: 'hit' }
+        return fullBg
+      }
       const minU = Math.min(1, (region.x + 0.5) / curW)
       const minV = Math.min(1, (region.y + 0.5) / curH)
       cropUvScratch[0] = minU
@@ -286,9 +376,23 @@ export async function createBackdropBlur(
         const sh = Math.max(1, Math.min(mipH - sy, Math.ceil((region.y + region.h) / scale) + 1 - sy))
         drawInto(dstView, downPipeline, bg, { x: sx, y: sy, w: sw, h: sh })
       })
+      pendingUpdate = { kind: 'miss', key: cacheKey, region }
       return fullBg
     },
+    settle(submitted) {
+      if (pendingUpdate.kind === 'miss') {
+        if (submitted) {
+          lastCacheKey = pendingUpdate.key
+          lastCachedRegion = pendingUpdate.region
+        } else {
+          lastCacheKey = null
+          lastCachedRegion = null
+        }
+      }
+      pendingUpdate = { kind: 'none' }
+    },
     dispose() {
+      clearCache()
       retireGpuResource(device, tex)
       retireGpuResource(device, cropUvBuf)
       hasCropUv = false

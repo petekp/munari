@@ -99,6 +99,7 @@ function createShadowApartMaterial(renderer: GpuRenderer): ShadowApartMaterial {
   let built = false
   let disposed = false
   let group: GPUBindGroup | null = null
+  let latestTerms: ShadowApartTerms | null = null
 
   const ready = renderer
     .getOrCreatePipelines(cacheKey, async () => {
@@ -136,7 +137,16 @@ function createShadowApartMaterial(renderer: GpuRenderer): ShadowApartMaterial {
     writeCustomUniforms() {},
     updateFrameUniforms() {},
     ensureBindGroup: (view, sampler) => (colorPipe ? frameGroup(view, sampler) : null),
-    extraBindGroups: () => (group ? [group] : []),
+    extraBindGroups: () => {
+      if (!latestTerms) return group ? [group] : []
+      const shadowed = latestTerms.resolveShadowed?.() ?? latestTerms.shadowed
+      const unshadowed = latestTerms.resolveUnshadowed?.() ?? latestTerms.unshadowed
+      if (shadowed !== latestTerms.shadowed || unshadowed !== latestTerms.unshadowed) {
+        group = shadowTerms.bind({ ...latestTerms, shadowed, unshadowed })
+        latestTerms = { ...latestTerms, shadowed, unshadowed }
+      }
+      return group ? [group] : []
+    },
     vertexStage: () => (disposed ? null : recordedVertexStage(renderer, cacheKey)),
     pipelineFor: (colorWrite) => (colorWrite ? colorPipe : warmPipe),
     dispose() {
@@ -146,6 +156,7 @@ function createShadowApartMaterial(renderer: GpuRenderer): ShadowApartMaterial {
       colorPipe = null
       warmPipe = null
       group = null
+      latestTerms = null
       shadowTerms.dispose()
     },
   }
@@ -153,7 +164,10 @@ function createShadowApartMaterial(renderer: GpuRenderer): ShadowApartMaterial {
   return {
     material,
     apply(terms) {
-      if (!disposed) group = shadowTerms.bind(terms)
+      if (!disposed) {
+        latestTerms = terms
+        group = shadowTerms.bind(terms)
+      }
     },
   }
 }
@@ -313,7 +327,16 @@ export function createShadowApart(renderer: GpuRenderer, invalidate: () => void,
       const shadowedView = shadowed.tex.view('rgba8unorm')
       const unshadowedView = unshadowed.tex.view('rgba8unorm')
       if (!shadowedView || !unshadowedView) return null
-      return { weight, twinShare: shadowed.tex.share(size), twinOrigin: shadowed.tex.origin(), shadowed: shadowedView, unshadowed: unshadowedView, sampler: shadowed.tex.sampler }
+      return {
+        weight,
+        twinShare: shadowed.tex.share(size),
+        twinOrigin: shadowed.tex.origin(),
+        shadowed: shadowedView,
+        unshadowed: unshadowedView,
+        resolveShadowed: () => shadowed.tex.view('rgba8unorm'),
+        resolveUnshadowed: () => unshadowed.tex.view('rgba8unorm'),
+        sampler: shadowed.tex.sampler,
+      }
     },
     material(terms) {
       if (!mat.isReady()) return null

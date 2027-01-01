@@ -155,8 +155,8 @@ export const sourcePatches = [
       replacement: 'export const LANDING_WAIT_MS = 250\n',
       when: ({ fault }) => fault === 'short-landing-wait',
     }, {
-      marker: '  const lands = candidates.map(c => groupReady(candidates, c))\n',
-      replacement: '  const lands = candidates.map(c => c.canLand)\n',
+      marker: '      lands[i] = ready\n',
+      replacement: '      void ready\n',
       when: ({ fault }) => fault === 'root-split-unseen',
     }],
   },
@@ -198,9 +198,9 @@ export const sourcePatches = [
       replacement: '((globalThis as any).__liftCoverLawNow = performance.now(), (globalThis as any).__liftCoverElapsed))',
       when: ({ fault }) => fault === 'frame-clock-wait',
     }, {
-      marker: '      reveal?.submitted()\n      return receipts.length\n',
-      replacement: '      ;(globalThis as any).__liftCoverEncoded = receipts.map((r) => ({ item: r.item, color: r.receipt.colorWritten && r.receipt.triangles > 0 }))\n' +
-        '      reveal?.submitted()\n      return receipts.length\n',
+      marker: '        reveal?.submitted()\n        return receipts.length\n',
+      replacement: '        ;(globalThis as any).__liftCoverEncoded = receipts.map((r) => ({ item: r.item, color: r.receipt.colorWritten && r.receipt.triangles > 0 }))\n' +
+        '        reveal?.submitted()\n        return receipts.length\n',
     }],
   },
   {

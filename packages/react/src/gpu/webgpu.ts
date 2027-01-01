@@ -237,6 +237,19 @@ export async function createGpuRenderer(
     }
   }
 
+  const flushReceipts = (receipts: readonly DrawReceipt[]) => {
+    try {
+      for (const r of receipts) {
+        const receipt = pendingSamples.has(r.item) ? { ...r.receipt, samplesPending: true } : r.receipt
+        runCallback(() => r.item.onPassComplete?.(receipt))
+        for (const fn of samplingReceipts.get(r.item) ?? []) runCallback(() => fn(receipt, r.item.owner))
+      }
+    } finally {
+      samplingReceipts.clear()
+      pendingSamples.clear()
+    }
+  }
+
   let solidFrames: SolidFrames | null = null
   // The last frame, when it showed a card that can turn and the solid frame code was not there yet.
   let frameBeforeCode: { readonly receipts: readonly DrawReceipt[]; readonly width: number; readonly height: number; readonly hasBackdropPass: boolean } | null = null
@@ -261,12 +274,15 @@ export async function createGpuRenderer(
   }
 
   let framesInFlight = 0
+  let rendering = false
   const frameCompleteListeners = new Set<() => void>()
   const frameComplete = () => {
     framesInFlight -= 1
     const listeners = [...frameCompleteListeners]
-    frameCompleteListeners.clear()
-    for (const fn of listeners) fn()
+    for (const fn of listeners) {
+      if (!frameCompleteListeners.delete(fn)) continue
+      runCallback(fn)
+    }
   }
 
   const renderer: GpuRenderer = {
@@ -352,98 +368,103 @@ export async function createGpuRenderer(
       })
     },
     render(items: DrawList, frameCtx, onSubmitted) {
+      if (rendering) throw new Error('Nested GpuRenderer.render() is not supported')
+      rendering = true
       const receipts: DrawReceipt[] = []
       let hasBackdropPass = false
       let reveal: ReturnType<typeof admitDraws> | null = null
       let flushedMips: [GPUTexture, number][] = []
       let submitted = false
-      beginGpuFrame(device)
-      pushDevScope(device)
       try {
-        samplingReceipts.clear()
-        pendingSamples.clear()
-        frameRing.ensureCapacity(items.length)
-        reveal = items.sections || items.landings ? admitDraws(items, Boolean(blurEngine), bindDraw, performance.now()) : null
-        const { baseIndices, backdropIndices } = orderDraws(items, reveal?.withheld)
+        beginGpuFrame(device)
+        pushDevScope(device)
+        try {
+          samplingReceipts.clear()
+          pendingSamples.clear()
+          frameRing.ensureCapacity(items.length)
+          const colorTex = context.getCurrentTexture()
+          const encoder = device.createCommandEncoder()
+          inRenderEncoder = true
+          // Flush pending mips before admitDraws/bindDraw so resolveView() sees the full chain on this frame.
+          flushedMips = mipmaps.flushInto(encoder)
+          reveal = items.sections || items.landings ? admitDraws(items, Boolean(blurEngine), bindDraw, performance.now()) : null
+          const { baseIndices, backdropIndices } = orderDraws(items, reveal?.withheld)
 
-        const colorTex = context.getCurrentTexture()
-        const encoder = device.createCommandEncoder()
-        inRenderEncoder = true
-        flushedMips = mipmaps.flushInto(encoder)
-        encodePrePasses(encoder, items, reveal)
-        hasBackdropPass = backdropIndices.length > 0 && Boolean(blurEngine)
-        const request: FrameRequest = {
-          items, canvas: colorTex, hasBackdropPass,
-          drawn: hasBackdropPass ? [...baseIndices, ...backdropIndices] : baseIndices,
-          bind: bindOnce(bindDraw, reveal?.bindings),
-        }
-        const { isSolid, bind, base, backdrop } = solidFrames?.passes(request) ?? flatPasses(request)
-        items.forEach(writeFrameUniforms(frameRing, frameCtx, isSolid))
-        frameRing.flush()
-        const pass = encoder.beginRenderPass(base)
-        cutToBand(pass, colorTex, frameCtx)
-
-        const slices = depthSlices(items, request.drawn, bind)
-        const encodeDraws = (target: GPURenderPassEncoder, indices: readonly number[], backdropBg: GPUBindGroup | null) => {
-          let slice = 0
-          if (slices.count > 1) setDepthSlice(target, colorTex, slice, slices.count)
-          for (const idx of indices) {
-            const item = items[idx]!
-            const next = slices.of.get(idx) ?? slice
-            if (next !== slice) setDepthSlice(target, colorTex, next, slices.count)
-            slice = next
-            const receipt = encodeDrawItem(target, item, idx * frameRing.stride, backdropBg, bind, isSolid)
-            if (receipt) receipts.push({ item, receipt })
+          encodePrePasses(encoder, items, reveal)
+          hasBackdropPass = backdropIndices.length > 0 && Boolean(blurEngine)
+          const request: FrameRequest = {
+            items, canvas: colorTex, hasBackdropPass,
+            drawn: hasBackdropPass ? [...baseIndices, ...backdropIndices] : baseIndices,
+            bind: bindOnce(bindDraw, reveal?.bindings),
           }
-        }
-        encodeDraws(pass, baseIndices, null)
-        pass.end()
+          const { isSolid, bind, base, backdrop } = solidFrames?.passes(request) ?? flatPasses(request)
+          items.forEach(writeFrameUniforms(frameRing, frameCtx, isSolid))
+          frameRing.flush()
+          const pass = encoder.beginRenderPass(base)
+          cutToBand(pass, colorTex, frameCtx)
 
-        // Pass 2 draws all backdrop-reading surfaces against the single post-pass-1
-        // snapshot cropped to the glass union rect, excluding glass behind glass.
-        if (backdrop && blurEngine) {
-          const backdropBg = blurEngine.encode(
-            encoder,
-            backdrop.scene,
-            colorTex.width,
-            colorTex.height,
-            items,
-            backdropIndices,
-            frameCtx.tail[1] || 1,
-          )
-          const pass2 = encoder.beginRenderPass(backdrop.attachments)
-          cutToBand(pass2, colorTex, frameCtx)
-          backdrop.drawScene?.(pass2)
-          encodeDraws(pass2, backdropIndices, backdropBg)
-          pass2.end()
+          const slices = depthSlices(items, request.drawn, bind)
+          const encodeDraws = (target: GPURenderPassEncoder, indices: readonly number[], backdropBg: GPUBindGroup | null) => {
+            let slice = 0
+            if (slices.count > 1) setDepthSlice(target, colorTex, slice, slices.count)
+            for (const idx of indices) {
+              const item = items[idx]!
+              const next = slices.of.get(idx) ?? slice
+              if (next !== slice) setDepthSlice(target, colorTex, next, slices.count)
+              slice = next
+              const receipt = encodeDrawItem(target, item, idx * frameRing.stride, backdropBg, bind, isSolid)
+              if (receipt) receipts.push({ item, receipt })
+            }
+          }
+          encodeDraws(pass, baseIndices, null)
+          pass.end()
+
+          // Pass 2 draws all backdrop-reading surfaces against the single post-pass-1
+          // snapshot cropped to the glass union rect, excluding glass behind glass.
+          if (backdrop && blurEngine) {
+            const backdropBg = blurEngine.encode(
+              encoder,
+              backdrop.scene,
+              colorTex.width,
+              colorTex.height,
+              items,
+              baseIndices,
+              backdropIndices,
+              frameCtx.tail[1] || 1,
+              isSolid,
+              frameCtx.band ?? null,
+              frameCtx.viewportW,
+              bind,
+              slices,
+            )
+            const pass2 = encoder.beginRenderPass(backdrop.attachments)
+            cutToBand(pass2, colorTex, frameCtx)
+            backdrop.drawScene?.(pass2)
+            encodeDraws(pass2, backdropIndices, backdropBg)
+            pass2.end()
+          }
+
+          for (const fn of [...beforeSubmitHooks]) runCallback(fn)
+          device.queue.submit([encoder.finish()])
+          submitted = true
+          onSubmitted()
+          framesInFlight += 1
+          void device.queue.onSubmittedWorkDone().then(frameComplete, frameComplete)
+        } finally {
+          blurEngine?.settle(submitted)
+          mipmaps.settle(flushedMips, submitted)
+          inRenderEncoder = false
+          popDevScope(device, pushValidationError)
+          endGpuFrame(device)
         }
 
-        for (const fn of [...beforeSubmitHooks]) runCallback(fn)
-        device.queue.submit([encoder.finish()])
-        submitted = true
-        onSubmitted()
-        framesInFlight += 1
-        void device.queue.onSubmittedWorkDone().then(frameComplete, frameComplete)
+        flushReceipts(receipts)
+        askForSolidFrames(receipts, hasBackdropPass)
+        reveal?.submitted()
+        return receipts.length
       } finally {
-        mipmaps.settle(flushedMips, submitted)
-        inRenderEncoder = false
-        popDevScope(device, pushValidationError)
-        endGpuFrame(device)
+        rendering = false
       }
-
-      try {
-        for (const r of receipts) {
-          const receipt = pendingSamples.has(r.item) ? { ...r.receipt, samplesPending: true } : r.receipt
-          runCallback(() => r.item.onPassComplete?.(receipt))
-          for (const fn of samplingReceipts.get(r.item) ?? []) runCallback(() => fn(receipt, r.item.owner))
-        }
-      } finally {
-        samplingReceipts.clear()
-        pendingSamples.clear()
-      }
-      askForSolidFrames(receipts, hasBackdropPass)
-      reveal?.submitted()
-      return receipts.length
     },
     simulateDeviceLoss() {
       device.destroy()

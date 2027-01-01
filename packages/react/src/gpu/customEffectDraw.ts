@@ -130,6 +130,7 @@ export function effectCode<TOptions, TUniforms>(
           geometry: planeFor(card.geometry, [width, height, columns, rows, reach, reach], (geometry) => reshapePlane(geometry, size, planeShape)),
           material,
           view: tex.view(manifest.sampleViewFormat),
+          resolveView: () => tex.view(manifest.sampleViewFormat),
           uvRect: computeBleedUvRect(size, [reach, reach]),
           cutAtBox: undefined,
           layer: stage === 'behind' ? BEHIND_LAYER : card.layer,

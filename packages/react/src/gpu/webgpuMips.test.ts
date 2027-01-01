@@ -3,11 +3,14 @@
 // Lazy mipmap pipeline compilation, view/bind-group caching, and same-frame
 // mip pass batching in `createGpuRenderer`.
 
+import type { DomPaintReceipt, DomTextureSource } from '@munari/core'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import type { GpuDrawItem, GpuMaterial } from './gpuDrawTypes'
 import { beginGpuFrame, endGpuFrame, retireGpuResource } from './gpuRetire'
 import { isTextureMipsPending } from './surfaceTextureViews'
 import { asGpu, stubRenderer } from './gpuTestDoubles'
-import { createFrameTail, createGpuRenderer, resolveFrameContext } from './webgpu'
+import { createFrameTail, createGpuRenderer, createGpuSurfaceTexture, resolveFrameContext } from './webgpu'
+import { drawBindings } from './webgpuDraws'
 
 async function makeRealRenderer(redraw: () => void) {
   const stub = stubRenderer()
@@ -141,6 +144,97 @@ describe('webgpu lazy, cached, and batched mipmaps', () => {
     expect(stub.ops.submits).toBe(1)
     expect(stub.ops.renderPasses).toBe(4) // only live tex (3 passes) + base pass; retired skipped
     expect(isTextureMipsPending(tex)).toBe(false)
+    renderer.dispose()
+  })
+
+  it('resolves a pending texture to its full mip-chain view on the same frame its mips flush', async () => {
+    const redraw = vi.fn()
+    const { stub, renderer } = await makeRealRenderer(redraw)
+    const ctx = resolveFrameContext(emptyViewport, 'studio', 0, 16, createFrameTail())
+    const canvas = document.createElement('canvas')
+    canvas.width = 64
+    canvas.height = 64
+    const source = asGpu<DomTextureSource>({
+      canvas,
+      paintPlacement: () => ({ origin: [0, 0], footprint: [1, 1], pitch: [1, 1] }),
+    })
+    const paint: DomPaintReceipt = {
+      frame: { sourceId: 1, generation: 1 },
+      paintedSize: [64, 64],
+      anchors: { status: 'measured', boxes: {} },
+      storeSize: [64, 64],
+      boxStore: [64, 64],
+      changesDuringPaint: 0,
+      read: 1,
+      readAt: 1,
+    }
+    const tex = createGpuSurfaceTexture(renderer)
+    const boundViews: GPUTextureView[] = []
+    const mat: GpuMaterial = {
+      ready: Promise.resolve(),
+      isReady: () => true,
+      writeCustomUniforms: () => {},
+      ensureBindGroup: (view) => {
+        boundViews.push(view)
+        return asGpu<GPUBindGroup>({})
+      },
+      pipelineFor: () => asGpu<GPURenderPipeline>({}),
+      updateFrameUniforms: () => {},
+      dispose: () => {},
+    }
+
+    // Warm the mip pipeline on first upload.
+    tex.syncUpload(source, paint, true)
+    await vi.waitFor(() => expect(stub.ops.pipelineCreations).toBe(1))
+    renderer.render([], ctx, () => {})
+
+    // Second upload inside an open GPU frame queues mips; stale `view` is mip 0, `resolveView()` sees full chain after flushInto.
+    beginGpuFrame(renderer.device)
+    tex.syncUpload(source, { ...paint, frame: { sourceId: 1, generation: 2 }, read: 2 }, true)
+    const staleMip0View = tex.view('rgba8unorm')!
+    const item: GpuDrawItem = {
+      geometry: asGpu<GpuDrawItem['geometry']>({
+        bounds: { minX: -10, minY: -10, minZ: 0, maxX: 10, maxY: 10, maxZ: 0 },
+        indexCount: 6,
+        boxIndices: { first: 0, count: 6 },
+        deformed: false,
+        positionsVersion: 1,
+        posBuffer: asGpu<GPUBuffer>({}),
+        uvBuffer: asGpu<GPUBuffer>({}),
+        indexBuffer: asGpu<GPUBuffer>({}),
+        extraBuffers: new Map(),
+      }),
+      material: mat,
+      view: staleMip0View,
+      resolveView: () => tex.view('rgba8unorm'),
+      sampler: tex.sampler,
+      modelWorld: new Float32Array(16),
+      mvp: new Float32Array(16),
+      size: [64, 64],
+      radii: [0, 0, 0, 0],
+      colorWrite: true,
+    }
+    renderer.render([item], ctx, () => {})
+    endGpuFrame(renderer.device)
+    const fullView = tex.view('rgba8unorm')!
+    expect(fullView).not.toBe(staleMip0View)
+    expect(boundViews[0]).toBe(fullView)
+    expect(drawBindings(item)?.bg).toBeDefined()
+    // Ensure a nested render from onPassComplete cannot clear sampling receipts or samplesPending (#6).
+    let nestedMessage = ''
+    const sampleItem: GpuDrawItem = {
+      ...item,
+      onPassComplete: () => {
+        try {
+          renderer.render([item], ctx, () => {})
+        } catch (err) {
+          if (err instanceof Error) nestedMessage = err.message
+        }
+      },
+    }
+    renderer.render([sampleItem], ctx, () => {})
+    expect(nestedMessage).toBe('Nested GpuRenderer.render() is not supported')
+    tex.dispose()
     renderer.dispose()
   })
 })

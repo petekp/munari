@@ -58,11 +58,10 @@ interface Block { arm: string; round: number; frames: Frame[]; moves?: MoveRecor
 let pace: Pace | null = null
 let read = { value: 0, at: 0 }
 let shown = read
-let hand = read
+let hand = { value: 0, at: 0, moving: false }
 let block: Block | null = null
 /** When the hand last put the slider at each value. */
 const placedAt = new Map<number, number>()
-let moving = false
 
 // The page keeps a copy of the card in its slot, so a query could find the copy's slider.
 let live: HTMLInputElement | null = null
@@ -88,7 +87,7 @@ globalThis.__dragPacing = {
   },
   landed: (startedAt, finishedAt) => {
     shown = read
-    block?.captures.push({ startedAt, finishedAt, moving })
+    block?.captures.push({ startedAt, finishedAt, moving: hand.moving })
   },
 }
 
@@ -115,10 +114,22 @@ const valueNow = () => drag === 'selection' ? ((document.getSelection()?.focusOf
 let activeCleanup: (() => void) | null = null
 let driverChain: Promise<void> = Promise.resolve()
 
+const recordDelivery = (targetBlock: Block | null, value: number, intendedAt: number, deliveredAt: number, isMoving: boolean) => {
+  hand = { value, at: deliveredAt, moving: isMoving }
+  if (drag !== 'selection') placedAt.set(valueNow(), deliveredAt)
+  if (!targetBlock) return
+  targetBlock.moves?.push({ value, intendedAt, deliveredAt, moving: isMoving })
+  if (targetBlock.dispatchDrift) {
+    const drift = Math.max(0, deliveredAt - intendedAt)
+    targetBlock.dispatchDrift.dispatches += 1
+    if (drift > targetBlock.dispatchDrift.maxDriftMs) targetBlock.dispatchDrift.maxDriftMs = drift
+    if (drift > INPUT_AFTER_MS) targetBlock.dispatchDrift.lateDispatches += 1
+  }
+}
+
 /** Moves the hand. A driver's own mouse or finger does it with trusted input; the page does it with events of its own. */
 const moveTo = (value: number, phase: 'down' | 'move' | 'up', intendedAt: number, isMoving: boolean) => {
   const targetBlock = block
-  hand = { value, at: performance.now() }
   if (drag === 'mouse' || drag === 'finger') {
     const driver = globalThis.__moveHand
     if (!driver) {
@@ -130,9 +141,7 @@ const moveTo = (value: number, phase: 'down' | 'move' | 'up', intendedAt: number
     const y = track.y
     driverChain = driverChain.then(async () => {
       await driver(drag, phase, x, y)
-      const deliveredAt = performance.now()
-      hand = { value, at: deliveredAt }
-      targetBlock?.moves?.push({ value, intendedAt, deliveredAt, moving: isMoving })
+      recordDelivery(targetBlock, value, intendedAt, performance.now(), isMoving)
     }).catch((err: Error) => { fail(String(err)) })
     return
   }
@@ -144,10 +153,9 @@ const moveTo = (value: number, phase: 'down' | 'move' | 'up', intendedAt: number
     document.getSelection()?.setBaseAndExtent(text, 0, text, Math.round((value / 100) * WORDS))
   } else {
     setSliderValue(value)
-    placedAt.set(valueNow(), hand.at)
   }
   if (phase === 'up') point('pointerup', slider(), 0)
-  targetBlock?.moves?.push({ value, intendedAt, deliveredAt: performance.now(), moving: isMoving })
+  recordDelivery(targetBlock, value, intendedAt, performance.now(), isMoving)
 }
 
 /** Where the hand is `ms` into a drag: across, a rest, back, a rest. Null once it lets go. */
@@ -219,17 +227,11 @@ function runBlocks(finish: (blocks: Block[]) => void) {
     }
     if (!isDown) return
     const intendedAt = nextDispatchAt
-    if (block.dispatchDrift) {
-      const drift = Math.max(0, now - intendedAt)
-      block.dispatchDrift.dispatches += 1
-      if (drift > block.dispatchDrift.maxDriftMs) block.dispatchDrift.maxDriftMs = drift
-      if (drift > INPUT_AFTER_MS) block.dispatchDrift.lateDispatches += 1
-      nextDispatchAt += INPUT_AFTER_MS
-    }
+    nextDispatchAt += INPUT_AFTER_MS
     const place = handAt(now - blockStartedAt)
-    moving = place?.moving === true
+    const isMoving = place?.moving === true
     if (place) {
-      moveTo(place.value, 'move', intendedAt, moving)
+      moveTo(place.value, 'move', intendedAt, isMoving)
       return
     }
     moveTo(LET_GO_AT, 'move', intendedAt, false)
@@ -247,7 +249,7 @@ function runBlocks(finish: (blocks: Block[]) => void) {
   const stopShown = addAfterEffect((time) => {
     if (!block) return
     const now = performance.now()
-    block.frames.push({ time, hand: hand.value, handAt: hand.at, shown: shown.value, readAt: shown.at, pixels: readsPixels ? thumbOnCanvas(canvas, row) : null, moving })
+    block.frames.push({ time, hand: hand.value, handAt: hand.at, shown: shown.value, readAt: shown.at, pixels: readsPixels ? thumbOnCanvas(canvas, row) : null, moving: hand.moving })
     if (isDown || releasedAt === 0) return
     if (block.settledMs === null && shown.at >= hand.at) block.settledMs = now - releasedAt
     if (now - releasedAt < QUIET_MS) return

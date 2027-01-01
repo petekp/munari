@@ -21,6 +21,8 @@ export interface ShadowApartTerms {
   readonly twinOrigin: readonly [number, number]
   readonly shadowed: GPUTextureView
   readonly unshadowed: GPUTextureView
+  readonly resolveShadowed?: () => GPUTextureView | null
+  readonly resolveUnshadowed?: () => GPUTextureView | null
   readonly sampler: GPUSampler
 }
 

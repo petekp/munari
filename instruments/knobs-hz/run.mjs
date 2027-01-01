@@ -277,14 +277,18 @@ try {
     await pacedRun.page.mouse.up()
     return { finishedAt: performance.now() }
   })().catch(wrapErr)
-  const measureStart = performance.now()
   await sleep(150)
+  const measureStart = performance.now()
+  let measureEnd = measureStart
+  const measurePromise = pacedRun.measure(2800).then((res) => {
+    measureEnd = performance.now()
+    return res
+  })
   const [mid, drag, dragOutcome] = await Promise.all([
     pacedRun.readLaw('hue').catch(wrapErr),
-    pacedRun.measure(2800),
+    measurePromise,
     dragPromise,
   ])
-  const measureEnd = performance.now()
   if (dragOutcome?.[FAILED]) throw dragOutcome.error
   if (mid?.[FAILED]) throw mid.error
   const dragOverranWindow = dragOutcome.finishedAt > measureEnd + 250

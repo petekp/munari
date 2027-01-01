@@ -25,6 +25,11 @@ import { addPageCardWatcher, followPageCardBoxes, type PageCardWatcher } from '.
 /** Floats per cut: the box's center and half size, its radii, its clip's edges, then its alpha and three spare. */
 export const CUT_FLOATS = 16
 
+/** Per-draw identity token (such as a frame's draw list) scoped so glows in one draw share rects without leaking across draws. */
+export interface PageCardDrawFrame {
+  readonly length: number
+}
+
 export interface GlowDraw {
   /** The lit card's Surface. */
   readonly owner: unknown
@@ -38,6 +43,8 @@ export interface GlowDraw {
   readonly reach: (width: number, height: number) => LandingRect | null
   /** Whether this draw is the first to show `card` in the scene. */
   readonly isLifting: (card: PageCard) => boolean
+  /** Optional per-draw token allowing multiple glows in the same draw to share rect reads without leaking across synchronous draws. */
+  readonly frame?: PageCardDrawFrame
 }
 
 export interface PageCardCuts {
@@ -49,6 +56,7 @@ export interface PageCardCuts {
 
 interface DrawPassCache {
   readonly canvas: HTMLCanvasElement
+  readonly frame: PageCardDrawFrame | null
   readonly version: number
   readonly pass: PaintPass
   readonly cards: readonly PageCard[]
@@ -56,10 +64,13 @@ interface DrawPassCache {
 }
 
 let latest: DrawPassCache | null = null
-/** One read of the page and element rects serves every glow of one canvas's draw. Invalidated on membership change or microtask boundary. */
-function currentPass(canvas: HTMLCanvasElement): DrawPassCache {
-  if (latest?.canvas !== canvas || latest.version !== pageCardsVersion) {
-    latest = { canvas, version: pageCardsVersion, pass: createPaintPass(), cards: [...pageCards], rects: new WeakMap() }
+/** One read of the page and element rects serves every glow sharing a draw `frame` token. */
+function currentPass(canvas: HTMLCanvasElement, frame?: PageCardDrawFrame): DrawPassCache {
+  if (frame === undefined) {
+    return { canvas, frame: null, version: pageCardsVersion, pass: createPaintPass(), cards: [...pageCards], rects: new WeakMap() }
+  }
+  if (latest?.canvas !== canvas || latest.frame !== frame || latest.version !== pageCardsVersion) {
+    latest = { canvas, frame, version: pageCardsVersion, pass: createPaintPass(), cards: [...pageCards], rects: new WeakMap() }
     queueMicrotask(() => { latest = null })
   }
   return latest
@@ -167,7 +178,7 @@ export function createPageCardCuts(redraw: () => void): PageCardCuts {
   return {
     read(draw) {
       askedAt = null
-      const cache = currentPass(draw.canvas)
+      const cache = currentPass(draw.canvas, draw.frame)
       watcher.readings = cache.pass.readings
       stop ??= addPageCardWatcher(watcher)
       followPageCardBoxes(cache.pass)

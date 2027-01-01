@@ -211,6 +211,7 @@ function appendSurfaceDraw<T>(
     geometry: geo,
     material: planeMaterial(surface, mat, planeDrawsPad, cssShadow),
     view,
+    resolveView: () => tex.view(shown.format),
     sampler: pageCopy ? tex.pageSampler(poseToDraw, size, viewport, surfaceShare) : tex.sampler,
     modelWorld: worldMat,
     mvp,
@@ -239,7 +240,7 @@ function appendSurfaceDraw<T>(
   const firstItem = frame.items.length
   const { behind, front } = effectDraws({ tick, card: cardItem, material: mat, tex, shown, pose: poseToDraw, padDrawn: planeDrawsPad || Boolean(padDraw) })
   frame.items.push(...behind)
-  const padItem = padDraw?.item(cardItem, tex.view('rgba8unorm'), shadowTerms(surface, cssShadow))
+  const padItem = padDraw?.item(cardItem, tex.view('rgba8unorm'), shadowTerms(surface, cssShadow), () => tex.view('rgba8unorm'))
   if (padItem) frame.items.push(padItem)
   const card = frame.items.push(cardItem) - 1
   frame.items.push(...front)

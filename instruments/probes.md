@@ -42,6 +42,7 @@ list the ones CI runs. Several runners share the
 - [fisheye-pointer](fisheye-pointer/run.mjs): A real press on the fisheye lens reaches the row it shows. `gate:fisheye-pointer`
 - [flight-airborne-cost](flight-airborne-cost/run.mjs): What a Flight frame costs with one card in the air and with four. `probe:flight-airborne-cost`
 - [form-page](form-page/main.tsx): Not a check: the form that input-regions, api-contracts and performance load.
+- [formal](formal/demand-scheduler/README.md): Formal TLA+ model of the /gpu demand scheduler and frame-in-flight limiter.
 - [frame-surface](frame-surface/README.md): A `FrameSurface` draws the generation it reports, on WebGPU and WebGL 2. `gate:frame-surface`
 - [gallery-pointer](gallery-pointer/run.mjs): Mid-crossing, the gallery item that hears the pointer is the one shown there. `gate:gallery-pointer`
 - [genie-drain](genie-drain/README.md): Genie's video, film windows, shadow, drags and restore stay continuous through handoffs. `gate:genie-duplicate`, `gate:genie-film`, `gate:genie-film-context`, `probe:genie-film-soak`, `gate:genie-film-reorder`, `gate:genie-shadow`, `gate:genie-restore-flash`, `gate:genie-pose-flash`
