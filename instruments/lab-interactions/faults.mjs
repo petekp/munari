@@ -33,7 +33,7 @@ export const faultGate = {
     'move-ignores-crumple': fault('move-ignores-crumple', ['moveWaitsForCrumple'], /opened while \w+ was still crumpling off the board/),
     'refusal-ignored': fault('refusal-ignored', ['refusedCardLeaves'], /which the scene refused, was never deleted/),
     'claim-drops-burst': fault('claim-drops-burst', ['genie burst drags'], /burst flick up from quadrato's dock tile sprang back to the dock/),
-    'press-readies-nothing': fault('press-readies-nothing', ['genie readied press'], /quadrato, pulled down after a held press, took \d+ frames to leave the page/),
+    'press-readies-nothing': fault('press-readies-nothing', ['genie readied press'], /quadrato, pulled down after a held press, left the page at the canvas's drawing \d+, not at its first/),
     'settle-keeps-focus': fault('settle-keeps-focus', ['genie settle focus'], /dragged back into the dock left focus on div\.gen-slot, not its dock tile; .*let go with Escape left focus on tile, not its minimize lamp/),
     'flick-ignored': fault('flick-ignored', ['flickLandsWhereAimed', 'touchFlickLandsWhereAimed'], /flicked toward Today and released over Queue, landed in queue/),
     'flick-aims-slot': fault('flick-aims-slot', ['flickLandsWhereAimed', 'touchFlickLandsWhereAimed'], /flicked into Today, landed in slot \d+, not slot \d+ level with the release/),
