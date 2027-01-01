@@ -1,11 +1,11 @@
-// Shared shadow pool — one static unit quad and one batched dynamic-offset
-// uniform ring per GpuRenderer, flushed once per frame right before submit.
+// Shared shadow pool — one static unit quad and one uniform buffer with a slot
+// per shadow for each GpuRenderer, written at most once a frame before submit.
 //
 // The law: every flat grounded shadow on a renderer draws the same unit quad
 // with its own affine model matrix and binds its own aligned slot in the pool's
-// uniform buffer. Growing past capacity copies live slots into the new buffer
-// and marks them dirty so the next flush uploads all of them before any draw
-// binds the new buffer.
+// uniform buffer. Growing past capacity keeps the staged values and marks every
+// slot dirty, so the next flush fills the new buffer before the draws that bind
+// it are submitted.
 //
 // Ownership: `@petepetrash/munari/gpu`; `surfaceShadow.ts` allocates one slot
 // per Surface shadow and frees it on dispose.
