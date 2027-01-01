@@ -533,6 +533,7 @@ export function PaintStage({
               selection={selection}
               textDraft={textDraft}
               selectedShape={selectedShape}
+              canMoveSelectedShape={tool === 'select' || tool === 'free-select'}
               onStartStroke={startStroke}
               onOverlayMove={handleOverlayMove}
               onOverlayLeave={() => {
@@ -550,7 +551,7 @@ export function PaintStage({
             />
           </SurfaceCanvas>
 
-          {/* Document resize preview outline */}
+          {/* Resize outline */}
           {docResizePreview && (
             <div
               className="mp-doc-resize-preview"
@@ -558,7 +559,7 @@ export function PaintStage({
             />
           )}
 
-          {/* Authentic MS Paint 3 canvas resize handles */}
+          {/* Resize handles */}
           <div className="mp-doc-handle mp-doc-handle--e" onPointerDown={(e) => beginDocResize(e, 'e')} />
           <div className="mp-doc-handle mp-doc-handle--s" onPointerDown={(e) => beginDocResize(e, 's')} />
           <div className="mp-doc-handle mp-doc-handle--se" onPointerDown={(e) => beginDocResize(e, 'se')} />

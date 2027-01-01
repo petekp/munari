@@ -24,6 +24,7 @@ export interface PaintStageOverlayProps {
   readonly selection: SelectionBuffer | null
   readonly textDraft: TextDraft | null
   readonly selectedShape: PaintShape | null
+  readonly canMoveSelectedShape: boolean
   readonly onStartStroke: (e: ReactPointerEvent<HTMLDivElement>) => void
   readonly onOverlayMove: (e: ReactPointerEvent<HTMLDivElement>) => void
   readonly onOverlayLeave: () => void
@@ -154,11 +155,13 @@ export function PaintStageOverlay(p: PaintStageOverlayProps) {
                     width: `${selectedShape.width * p.zoom}px`,
                     height: `${selectedShape.height * p.zoom}px`,
                     transform: `rotate(${selectedShape.rotation}rad)`,
+                    pointerEvents: p.canMoveSelectedShape ? 'auto' : 'none',
                   }}
-                  onPointerDown={(e) => p.onBeginMoveShape(e, selectedShape)}
+                  onPointerDown={p.canMoveSelectedShape ? (e) => p.onBeginMoveShape(e, selectedShape) : undefined}
                 >
                   <div
                     className="mp-rotate-handle"
+                    style={{ pointerEvents: 'auto' }}
                     title="Drag to rotate (hold Shift for 15° steps)"
                     onPointerDown={(e) => p.onBeginRotateShape(e, selectedShape)}
                   />
@@ -166,6 +169,7 @@ export function PaintStageOverlay(p: PaintStageOverlayProps) {
                     <div
                       key={h}
                       className={`mp-handle mp-handle--${h}`}
+                      style={{ pointerEvents: 'auto' }}
                       onPointerDown={(e) => p.onBeginResizeShape(e, selectedShape, h)}
                     />
                   ))}

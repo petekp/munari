@@ -499,7 +499,9 @@
   pointer-events: none;
 }
 
-.mp-shape-slot > [data-munari-page] {
+/* On /gpu, Munari wraps page-presented content in [data-gpu-page-slot] and
+   reparents liveRoot into captureRoot during scene capture. */
+.mp-shape-slot [data-gpu-page-slot] {
   transform: rotate(var(--mp-shape-rot, 0rad));
   transform-origin: center center;
 }
@@ -533,7 +535,7 @@
   display: none;
 }
 
-[data-munari-page] .mp-shape-page-fallback-svg {
+[data-gpu-page-slot] .mp-shape-page-fallback-svg {
   display: block;
 }
 
