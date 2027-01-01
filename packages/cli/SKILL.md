@@ -57,39 +57,9 @@ The shader receives these inputs in `ctx`.
 - `color` and `alpha`: the captured HTML. Also `worldPos`, `worldNormal` and `localNormal`.
 - `screenPos`: device pixels from the top left of the canvas.
 
-`surfaceLayout.$.frame` holds:
-
-| Field | Value |
-|---|---|
-| `mvp`, `modelWorld` | matrices |
-| `size`, `viewport` | the card and the canvas, in CSS px |
-| `radii` | corner radii in CSS px: top left, top right, bottom right, bottom left |
-| `camera` | camera z, device pixel ratio, time in seconds, frame step in seconds |
-| `cameraPos` | camera x, y, z in scene units. Start a direction to the viewer here: x and y change as a long page scrolls |
-| `keyPos` | key light x, y, z in scene units, and brightness |
-| `keySize` | key width and height, environment intensity, rim brightness |
-| `rimDir`, `keyColor`, `rimColor` | rim light direction, and each light's color in linear rgb |
-| `uvRect` | the bleed on each side, then the whole drawn size, as fractions of the card. `[0, 0, 1, 1]` without bleed |
-
-A material that reads the time needs frames. Return `true` from the Surface's `onFrame`, or set `frameloop="always"`.
-
-To read the capture yourself, use `sampleSurface(uv)`, or pass the uv through `surfaceTextureUv` first. The texture
-can hold a margin around the card, so `munari check` rejects a raw read of `tex`.
-
-To read what the canvas drew behind the card, set `needsBackdrop: true` and sample in screen uv:
-
-```ts
-import tgpu from 'typegpu'
-import * as d from 'typegpu/data'
-import * as std from 'typegpu/std'
-import { backdropLayout, sampleBackdropLinearLod, SurfaceFragmentIn } from '@petepetrash/munari-cli/author'
-
-const sampleBehind = tgpu.fn([SurfaceFragmentIn], d.vec4f)((ctx) => {
-  'use gpu'
-  const pixels = std.textureDimensions(backdropLayout.$.tex)
-  return sampleBackdropLinearLod(ctx.screenPos.xy.div(d.vec2f(pixels)), 0)
-})
-```
+Read [frame uniforms](README.md#frame-uniforms) for the camera, lights and capture bounds.
+Use `sampleSurface(uv)` for the captured HTML. To read what is behind the card,
+set `needsBackdrop: true` and [sample the backdrop](README.md#sample-the-backdrop).
 
 For a softbox light, copy the `lacquer-ltc` preset, which uses `createLtcMaterialLayout` and `ltcEvaluate`.
 For your own vertex and fragment stages, use `defineManifestMaterial({ name, vertex, fragment })`. Pass the uv through
