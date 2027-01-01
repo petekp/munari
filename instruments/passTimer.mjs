@@ -28,6 +28,9 @@
 //
 // Leaves out idle gaps between passes, uploads, copies, CPU work, and
 // presentation.
+//
+// Limit: frames are added one by one. When the GPU still draws one frame while
+// it starts the next, the time they share counts in both.
 
 export function installPassTimer() {
   const PASSES = 32
