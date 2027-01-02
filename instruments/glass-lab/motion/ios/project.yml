@@ -1,0 +1,43 @@
+name: TouchGlass
+options:
+  bundleIdPrefix: local.munari
+  deploymentTarget:
+    iOS: "26.0"
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+    CODE_SIGNING_ALLOWED: NO
+    TARGETED_DEVICE_FAMILY: "1"
+    GENERATE_INFOPLIST_FILE: YES
+    DEBUG_INFORMATION_FORMAT: dwarf
+targets:
+  TouchGlass:
+    type: application
+    platform: iOS
+    sources: [App]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: local.munari.TouchGlass
+        INFOPLIST_KEY_UILaunchScreen_Generation: YES
+        INFOPLIST_KEY_UIStatusBarHidden: YES
+        INFOPLIST_KEY_UIApplicationSceneManifest_Generation: YES
+        INFOPLIST_KEY_UISupportedInterfaceOrientations: UIInterfaceOrientationPortrait
+  GestureTests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources: [Tests]
+    settings:
+      base:
+        TEST_TARGET_NAME: TouchGlass
+        PRODUCT_BUNDLE_IDENTIFIER: local.munari.GestureTests
+    dependencies:
+      - target: TouchGlass
+schemes:
+  TouchGlass:
+    build:
+      targets:
+        TouchGlass: all
+        GestureTests: [test]
+    test:
+      targets: [GestureTests]
+      gatherCoverageData: false

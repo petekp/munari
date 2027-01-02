@@ -28,6 +28,7 @@ const LAB_SCENES = [
   'workspace',
   'glass',
   'glass-lab',
+  'glass-controls',
   'fisheye',
   'slider',
   'veil',
@@ -102,6 +103,7 @@ const PAGE_SCENES = {
   'cutaway-prototype': lazyPage(() => import('./scenes/cutaway-prototype/CutawayPrototype'), 'CutawayPrototypeApp'),
   rain: lazyPage(() => import('./scenes/rain/Rain'), 'RainApp'),
   'distortion-wave': lazyPage(() => import('./scenes/distortion-wave/DistortionWave'), 'DistortionWaveApp'),
+  'glass-controls': lazyPage(() => import('./scenes/glass-lab/GlassControls'), 'GlassControls'),
   'glass-lab': lazyPage(() => import('./scenes/glass-lab/GlassLab'), 'GlassLab'),
   'gpu-studio': lazyPage(() => import('./scenes/gpu-studio/GpuStudio'), 'GpuStudioApp'),
   paint: lazyPage(() => import('./scenes/paint/Paint'), 'PaintApp'),
@@ -137,12 +139,13 @@ const SITE_TITLES = {
   why: 'Why Munari · Munari',
   architecture: 'Architecture · Munari',
   'material-finishes': 'Material finishes · Munari',
+  'glass-controls': 'Glass controls · Munari',
   'glass-lab': 'Glass lab · Munari',
   'finish-demo': 'Finishes in use · Munari',
   materials: 'Materials · Munari',
   'frontier-prototype': 'Frontier prototypes · Munari',
 } as const
-const OMITS_NOTICE = new Set<SceneId>(['home', 'why', 'architecture', 'material-finishes', 'finish-demo', 'materials', 'frontier-prototype', 'gpu-studio', 'paint', 'glass-lab', 'stress'])
+const OMITS_NOTICE = new Set<SceneId>(['home', 'why', 'architecture', 'material-finishes', 'finish-demo', 'materials', 'frontier-prototype', 'gpu-studio', 'paint', 'glass-lab', 'glass-controls', 'stress'])
 const EXPLAINS_MISSING_CAPTURE = new Set<SceneId>(['marble-hand', 'plume'])
 
 function isSitePage(scene: SceneId): scene is keyof typeof SITE_TITLES {
@@ -177,6 +180,7 @@ const ZERO_THREE_PAGE_SCENES = new Set<SceneId>([
   'gpu-studio',
   'liquid-calendar',
   'glass-lab',
+  'glass-controls',
   'quick-settings',
   'flight',
   'selection',

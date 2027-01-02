@@ -23,6 +23,13 @@ const initial: CapsuleUniforms = {
   response: [0, 1, 1.3962634, 1],
 }
 
+// Emit straight-line WGSL. Fragment loops also penalize unrelated draws on Safari (platform.md #66).
+function grid(size:number,sample:(x:number,y:number)=>string) {
+ const taps:string[]=[]
+ for(let i=0;i<size;i++)for(let j=0;j<size;j++)taps.push('{'+sample(i,j)+'}')
+ return taps.join('\n')
+}
+
 const wgsl = /* wgsl */ `
 struct Frame { mvp:mat4x4f, modelWorld:mat4x4f, size:vec2f, viewport:vec2f, }
 struct Vertex { @builtin(position) position:vec4f, @location(0) point:vec2f, }
@@ -69,17 +76,15 @@ fn textureContrast(uv:vec2f,pixel:vec2f,frost:f32)->vec3f{
   var energy=vec3f(0.);
   var xMoment=vec3f(0.);
   var yMoment=vec3f(0.);
-  for(var i=0;i<4;i++){
-    for(var j=0;j<4;j++){
-      let pos=vec2f(f32(i)-1.5,f32(j)-1.5);
+  ${grid(4,(i,j)=>`
+      let pos=vec2f(f32(${i})-1.5,f32(${j})-1.5);
       let delta=vec2f(pos.x-.36*pos.y,pos.y+.36*pos.x)*pixel*frost*.41;
       let c=sqrt(sampleLight(uv+delta,lod));
       sum+=c*(1./16.);
       energy+=c*c*(1./16.);
       xMoment+=pos.x*c*(1./16.);
       yMoment+=pos.y*c*(1./16.);
-    }
-  }
+    `)}
   // The four positions on each axis have variance 1.25. Subtract the
   // fitted slope so a continuous gradient doesn't behave like fine texture.
   let ramp=.8*(xMoment*xMoment+yMoment*yMoment);
@@ -97,15 +102,13 @@ fn scatter(uv:vec2f, sigma:f32, pixel:vec2f, filterWidth:f32)->vec3f {
   var sum=vec3f(0.);
   var squares=vec3f(0.);
   let weights=array<f32,5>(.055,.245,.4,.245,.055);
-  for(var i=0;i<5;i++){
-    let wx=weights[i];
-    for(var j=0;j<5;j++){
-      let wy=weights[j];
-      let c=sqrt(sampleLight(uv+pixel*(step*(vec2f(f32(i),f32(j))-2.)),lod));
+  ${grid(5,(i,j)=>`
+      let wx=weights[${i}];
+      let wy=weights[${j}];
+      let c=sqrt(sampleLight(uv+pixel*(step*(vec2f(f32(${i}),f32(${j}))-2.)),lod));
       sum+=c*(wx*wy);
       squares+=c*c*(wx*wy);
-    }
-  }
+    `)}
   let scattered=max(vec3f(0.),sum-.54*(squares-sum*sum));
   return encode(scattered*scattered);
 }

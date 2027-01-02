@@ -1,5 +1,28 @@
 # Glass lab
 
+## Live controls
+
+Open `?scene=glass-controls` to try the segmented control, switch and slider. The [study page](GlassControls.tsx) mounts one [GlassControl](GlassControl.tsx) at a time. The lab routes are unlisted. They leave the landing page and its demo lineup unchanged.
+
+The [working example](GlassControls.tsx) imports `GlassControl` from this folder. To open on Week, pass `kind="segments"`, `labels={['Day', 'Week', 'Month']}` and `start={0.5}`.
+
+The control owns its value. A switch starts at 0 or 1. A slider starts between 0 and 1. The three segment positions are 0, 0.5 and 1. Mount a fresh instance when changing kind or initial value. Supply three accessible names with `labels` when using three custom `symbols`. Give each canvas a unique identity. The component generates one unless you supply `canvasId`.
+
+- [GlassControlPasses](GlassControlPasses.tsx) renders the rail and the lens on one WebGPU canvas. Both call `ctx.sample` with the same reader. A pointer or keyboard event requests the next frame. Active motion keeps drawing until it settles.
+- [Motion](glassControlMotion.ts) carries the shape into the next contact. Try grabbing the lens during a slide or press Escape mid-drag. A canceled tap away from the lens leaves the selected destination intact.
+- [Press response](glassControlPress.ts) preserves the input clock and takes the first animation timestamp into account once for a pending lift. The app owns the spring profiles. Keep the latest pose available at draw time.
+- [Control material](glassControlMaterial.ts) uses the [capsule shader](glassLabMaterial.ts). During transfer it composites overlapping coverage masks. They follow the same reveal for text and shapes. The cutout reached full strength near a quarter reveal in the Simulator layer observations. Average the overlap across consecutive draws so a brief change survives frame sampling. Apply dimming only during foreground transfer.
+
+The control is a lab study with a dark backdrop and fixed internal drawing dimensions. The switch and slider accept pointer drags. The segmented control also travels when tapping another segment. Use arrow keys to adjust a focused control and Space to toggle the switch. The study requires WebGPU. The package does not expose an iOS control API.
+
+## Showcase handoff
+
+Keep the study controls separate from the landing page’s final composition. Use the live component to exercise the gesture and replace the surrounding presentation to suit the page. Keep the canvas identity stable through a press. A new mount loses the in-flight gesture.
+
+[Build both offline comparisons](../../../../../instruments/glass-lab/motion/README.md) to inspect the reference frames. The recordings and comparison UI stay out of the site bundle. Use the current coverage transfer as the starting point. The **Frame clock** experiment lowered mean brightness error on the original first presses and raised it on later ones. Avoid special treatment based on launch order.
+
+## Draggable capsule
+
 Open `?scene=glass-lab` to drag a glass capsule across a live world clock. Hold a letter at the rim, then scroll underneath it. Switch to Reading to check smaller type or Grid to follow a straight line through the curve.
 
 Liquid has a clear center and a narrow bend. Optical enlarges the type. Satin softens it. Adjust glass keeps a separate set of values for each profile until you reload. Its Reset button restores only that profile.
