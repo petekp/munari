@@ -45,21 +45,6 @@ export const PAINT_CHROME_CANVAS_ID = 'paint-chrome'
 
 export type ChromePanelStyle = 'panel' | 'titlebar' | 'enamel'
 
-export type ChromePresetId = 'a' | 'b' | 'c'
-
-const CHROME_PRESET_FACTORS = {
-  a: { attenMix: 0.20, bevelContrast: 0.85, glossScale: 0.50, shadowScale: 0.54 },
-  b: { attenMix: 0.42, bevelContrast: 1.45, glossScale: 1.00, shadowScale: 1.00 },
-  c: { attenMix: 0.60, bevelContrast: 1.85, glossScale: 1.33, shadowScale: 1.35 },
-} as const satisfies Record<ChromePresetId, { readonly attenMix: number; readonly bevelContrast: number; readonly glossScale: number; readonly shadowScale: number }>
-
-function readChromePresetFromUrl(): ChromePresetId {
-  if (!('location' in globalThis)) return 'b'
-  const raw = new URLSearchParams(globalThis.location.search).get('chromePreset')
-  if (raw === 'a' || raw === 'b' || raw === 'c') return raw
-  return 'b'
-}
-
 const CHROME_STYLE_UNIFORMS = {
   panel: {
     surfaceParams: [0.42, 0.36, 1.0, 5.5],
@@ -77,26 +62,6 @@ const CHROME_STYLE_UNIFORMS = {
     lightParams: [0.42, 1.45, 0, 0],
   },
 } as const satisfies Record<ChromePanelStyle, PaintChromeBevelUniforms>
-
-function buildPresetUniforms(panelStyle: ChromePanelStyle, preset: ChromePresetId): PaintChromeBevelUniforms {
-  const base = CHROME_STYLE_UNIFORMS[panelStyle]
-  const f = CHROME_PRESET_FACTORS[preset]
-  return {
-    surfaceParams: [
-      base.surfaceParams[0],
-      Math.min(1.0, base.surfaceParams[1] * f.glossScale),
-      base.surfaceParams[2],
-      base.surfaceParams[3],
-    ],
-    shadingParams: [
-      Math.min(0.85, base.shadingParams[0] * f.shadowScale),
-      base.shadingParams[1],
-      base.shadingParams[2],
-      base.shadingParams[3],
-    ],
-    lightParams: [f.attenMix, f.bevelContrast, 0, 0],
-  }
-}
 
 const PREWARM_DRIVER = createDynamicManifestDriver(paintChromeBevelManifest, [
   { textureBinding: 2, samplerBinding: 1, filter: 'linear', getView: () => null },
@@ -116,7 +81,6 @@ function isDisabledControl(el: HTMLElement): boolean {
 export interface PaintChromePanelProps {
   readonly panelStyle: ChromePanelStyle
   readonly canvasId?: string
-  readonly uniformsOverride?: PaintChromeBevelUniforms
   readonly className?: string
   readonly outerBevel?: boolean
   readonly children: ReactNode
@@ -125,7 +89,6 @@ export interface PaintChromePanelProps {
 export function PaintChromePanel({
   panelStyle,
   canvasId = PAINT_CHROME_CANVAS_ID,
-  uniformsOverride,
   className,
   outerBevel = true,
   children,
@@ -244,11 +207,10 @@ export function PaintChromePanel({
 
   const onFrame = useCallback(
     (ctx: SurfaceFrameContext) => {
-      const resolved = uniformsOverride ?? buildPresetUniforms(panelStyle, readChromePresetFromUrl())
-      resources.driver.writeUniforms(ctx.material, resolved)
+      resources.driver.writeUniforms(ctx.material, CHROME_STYLE_UNIFORMS[panelStyle])
       return false
     },
-    [resources, panelStyle, uniformsOverride],
+    [resources, panelStyle],
   )
 
   return (
