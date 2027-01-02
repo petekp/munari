@@ -21,6 +21,8 @@ export const HOLD_TRANSITIONS = new Set(['visibility', 'display', 'opacity'])
 /** Lifted elements whose put-back hold may start a transition at the next style update. */
 const unsettled = new Set<HTMLElement>()
 let settleScheduled = false
+let batchDepth = 0
+const batchedSettle = new Set<HTMLElement>()
 
 /** The transitions running in `element` and its subtree, each with its property and target. */
 function* transitionsIn(element: HTMLElement): Generator<{ readonly animation: Animation; readonly property: string; readonly target: Element | null }> {
@@ -31,15 +33,51 @@ function* transitionsIn(element: HTMLElement): Generator<{ readonly animation: A
   }
 }
 
+/** Settles `element`'s hold transitions immediately, bypassing any active batch. */
+export function settleTransitionsNow(element: HTMLElement): void {
+  for (const { animation, property, target } of transitionsIn(element)) {
+    if (property === 'visibility' || (HOLD_TRANSITIONS.has(property) && target === element)) animation.finish()
+  }
+}
+
 /**
  * Ends the transitions the hold's own writes start, so they show their end
  * value now: visibility in `element` and its subtree, since it inherits,
  * and display and opacity on `element` alone, since neither does and a
  * descendant's own transition of either is the page's.
+ * Inside `batchHoldTransitions`, defers the `getAnimations()` query until the
+ * batch closes so N consecutive holds trigger one style recalc instead of N.
  */
 export function settleTransitions(element: HTMLElement): void {
-  for (const { animation, property, target } of transitionsIn(element)) {
-    if (property === 'visibility' || (HOLD_TRANSITIONS.has(property) && target === element)) animation.finish()
+  if (batchDepth > 0) {
+    batchedSettle.add(element)
+    return
+  }
+  settleTransitionsNow(element)
+}
+
+/** Drains every `settleTransitions` call queued inside an active batch immediately. */
+export function flushHoldTransitions(): void {
+  if (batchedSettle.size === 0) return
+  const elements = [...batchedSettle]
+  batchedSettle.clear()
+  for (const element of elements) {
+    try {
+      settleTransitionsNow(element)
+    } catch (err) {
+      queueMicrotask(() => globalThis.reportError(err))
+    }
+  }
+}
+
+/** Runs `run` and flushes every `settleTransitions` call queued inside it in one synchronous pass. */
+export function batchHoldTransitions(run: () => void): void {
+  batchDepth += 1
+  try {
+    run()
+  } finally {
+    batchDepth -= 1
+    if (batchDepth === 0) flushHoldTransitions()
   }
 }
 

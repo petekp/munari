@@ -50,13 +50,21 @@ export function hasRunningMotion(root: HTMLElement): boolean {
  * at: `matchMotion` gives a copy the same pending pause, and a rasterized
  * capture waits for `motionSettling`.
  */
-export function holdMotion(root: HTMLElement): Animation[] {
-  const held = runningAnimations(root)
-  for (const animation of held) {
+/** Pause a pre-read list of running animations and register them for copy tracking. */
+export function pauseAnimations(animations: readonly Animation[]): Animation[] {
+  const held: Animation[] = []
+  for (const animation of animations) {
+    // A synchronous blur/focusout handler may already have paused or cancelled this animation.
+    if (animation.playState !== 'running') continue
     animation.pause()
     copiesOf.set(animation, [])
+    held.push(animation)
   }
   return held
+}
+
+export function holdMotion(root: HTMLElement): Animation[] {
+  return pauseAnimations(runningAnimations(root))
 }
 
 /**
