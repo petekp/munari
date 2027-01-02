@@ -198,9 +198,9 @@ export const sourcePatches = [
       replacement: '((globalThis as any).__liftCoverLawNow = performance.now(), (globalThis as any).__liftCoverElapsed))',
       when: ({ fault }) => fault === 'frame-clock-wait',
     }, {
-      marker: '      reveal?.submitted()\n      return receipts.length\n',
-      replacement: '      ;(globalThis as any).__liftCoverEncoded = receipts.map((r) => ({ item: r.item, color: r.receipt.colorWritten && r.receipt.triangles > 0 }))\n' +
-        '      reveal?.submitted()\n      return receipts.length\n',
+      marker: '        reveal?.submitted()\n        return receipts.length\n',
+      replacement: '        ;(globalThis as any).__liftCoverEncoded = receipts.map((r) => ({ item: r.item, color: r.receipt.colorWritten && r.receipt.triangles > 0 }))\n' +
+        '        reveal?.submitted()\n        return receipts.length\n',
     }],
   },
   {

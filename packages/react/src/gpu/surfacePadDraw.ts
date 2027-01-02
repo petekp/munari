@@ -81,7 +81,12 @@ export interface SurfacePad {
    * `raw` (its `rgba8unorm` view), with the twins' terms while the card
    * fades its CSS shadow.
    */
-  item(card: GpuDrawItem, raw: GPUTextureView | null, terms: ShadowApartTerms | null): GpuDrawItem | null
+  item(
+    card: GpuDrawItem,
+    raw: GPUTextureView | null,
+    terms: ShadowApartTerms | null,
+    resolveRaw?: () => GPUTextureView | null,
+  ): GpuDrawItem | null
   dispose(): void
 }
 
@@ -134,18 +139,19 @@ export function createSurfacePad(renderer: GpuRenderer, settled: () => void): Su
 
   const bindFrame = frameBindGroups(renderer)
   let drawn: { card: GpuMaterial; pipes: PadPipelines; group: GPUBindGroup; material: GpuMaterial } | null = null
+  let latestTerms: ShadowApartTerms | null = null
 
   return {
     drawsUnder(card) {
       const pipes = pipelinesFor(card)
       return pipes === undefined ? undefined : pipes !== null
     },
-    item(card, raw, terms) {
+    item(card, raw, terms, resolveRaw) {
       const pipes = pipelinesFor(card.material)
       if (!pipes || !raw) return null
-      const termsGroup = shadowTerms.bind(
-        terms ?? { weight: 1, twinShare: [1, 1], twinOrigin: [0, 0], shadowed: raw, unshadowed: raw, sampler: card.sampler },
-      )
+      const activeTerms = terms ?? { weight: 1, twinShare: [1, 1], twinOrigin: [0, 0], shadowed: raw, unshadowed: raw, resolveShadowed: resolveRaw, resolveUnshadowed: resolveRaw, sampler: card.sampler }
+      latestTerms = activeTerms
+      const termsGroup = shadowTerms.bind(activeTerms)
       const cardMaterial = card.material
       if (drawn?.card !== cardMaterial || drawn.pipes !== pipes || drawn.group !== termsGroup) {
         drawn = {
@@ -157,19 +163,29 @@ export function createSurfacePad(renderer: GpuRenderer, settled: () => void): Su
             extraBindGroups: () => {
               const groups = [...(cardMaterial.extraBindGroups?.() ?? [])]
               while (groups.length < 2) groups.push(renderer.emptyBindGroup)
-              groups.push(termsGroup)
+              if (latestTerms) {
+                const shadowed = latestTerms.resolveShadowed?.() ?? latestTerms.shadowed
+                const unshadowed = latestTerms.resolveUnshadowed?.() ?? latestTerms.unshadowed
+                if (shadowed !== latestTerms.shadowed || unshadowed !== latestTerms.unshadowed) {
+                  latestTerms = { ...latestTerms, shadowed, unshadowed }
+                  const nextGroup = shadowTerms.bind(latestTerms)
+                  if (drawn) drawn.group = nextGroup
+                }
+                groups.push(drawn?.group ?? termsGroup)
+              }
               return groups
             },
             pipelineFor: (colorWrite) => (colorWrite ? pipes.color : pipes.warm),
           },
         }
       }
-      return { ...card, view: raw, material: drawn.material, cutAtBox: card.cutAtBox && 'pad', onPassComplete: undefined }
+      return { ...card, view: raw, resolveView: resolveRaw, material: drawn.material, cutAtBox: card.cutAtBox && 'pad', onPassComplete: undefined }
     },
     dispose() {
       disposed = true
       shadowTerms.dispose()
       drawn = null
+      latestTerms = null
     },
   }
 }

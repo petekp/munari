@@ -23,7 +23,13 @@ export const pageCards = new Set<PageCard>()
 /** Run when a card joins or leaves. */
 export const pageCardListeners = new Set<() => void>()
 
-const announce = () => { for (const listener of pageCardListeners) listener() }
+/** Incremented on every join or leave so microtask-scoped cut caches notice mid-tick membership changes. */
+export let pageCardsVersion = 0
+
+const announce = () => {
+  pageCardsVersion += 1
+  for (const listener of pageCardListeners) listener()
+}
 
 export function joinPageCards(card: PageCard): () => void {
   pageCards.add(card)

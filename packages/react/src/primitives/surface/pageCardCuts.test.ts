@@ -137,3 +137,44 @@ it('draws again when what a page card paints changes, until the glow is out', as
   expect(redraw).not.toHaveBeenCalled()
   expect(vi.getTimerCount()).toBe(0)
 })
+
+it('reads each card and canvas rect once across multiple glows sharing a draw frame token, and refreshes on a new draw token', async () => {
+  const cardReads = new Map<Element, number>()
+  const tracked = (box: Box) => {
+    const el = element(box, OPAQUE)
+    cardReads.set(el, 0)
+    el.getBoundingClientRect = () => {
+      cardReads.set(el, (cardReads.get(el) ?? 0) + 1)
+      return new DOMRect(...box)
+    }
+    return el
+  }
+  const c1 = join(tracked([0, 0, 80, 80]))
+  const c2 = join(tracked([100, 0, 80, 80]))
+  const c3 = join(tracked([200, 0, 80, 80]))
+  const c4 = join(tracked([300, 0, 80, 80]))
+  let canvasX = 0
+  let canvasReads = 0
+  canvas.getBoundingClientRect = () => {
+    canvasReads += 1
+    return new DOMRect(canvasX, 0, 400, 300)
+  }
+  const frameA = { length: 1 }
+  cutBoxes(glowOf(c1, { frame: frameA }))
+  const afterOne = new Map(cardReads)
+  for (const el of [c2, c3, c4]) cutBoxes(glowOf(el, { frame: frameA }))
+  expect(canvasReads).toBe(1)
+  for (const [el, count] of cardReads) expect(count).toBe(afterOne.get(el))
+
+  // Moving the canvas synchronously before a microtask must be seen by the next draw token.
+  canvasX = 250
+  const frameB = { length: 1 }
+  const movedCuts = cutBoxes(glowOf(c1, { frame: frameB, reach: () => ({ left: 0, top: 0, right: 200, bottom: 200 }) }))
+  expect(canvasReads).toBe(2)
+  expect(movedCuts.length).toBeGreaterThan(0)
+  // Without a frame token, synchronous draws never reuse stale rects across canvas moves.
+  canvasX = 0
+  cutBoxes(glowOf(c1))
+  expect(canvasReads).toBe(3)
+  await Promise.resolve()
+})

@@ -75,6 +75,7 @@ export interface GpuSurfaceShadowHandle {
     readonly light: ShadowLight | null
     readonly viewProj: Mat4
     readonly view: GPUTextureView | null
+    readonly resolveView?: () => GPUTextureView | null
     readonly sampler: GPUSampler
     /** The card's `GpuDrawItem.surfaceShare`, for a silhouette that samples the capture. */
     readonly surfaceShare: readonly [number, number]
@@ -437,7 +438,7 @@ export function createGpuSurfaceShadow(
           silhouetteItem = handle.updateDrawItem({
             cardMaterial, cardGeo, worldMat, size: params.size, viewportSize: params.viewportSize,
             camera: params.camera, cameraPos: params.cameraPos, radii: params.radii, light, sigma: castSigma, color: opts.color,
-            alpha: castAlpha, viewProj: params.viewProj, cardView: params.view,
+            alpha: castAlpha, viewProj: params.viewProj, cardView: params.view, resolveCardView: params.resolveView,
             cardSampler: params.sampler, surfaceShare: params.surfaceShare,
             colorWrite: params.colorWrite, renderOrder: params.renderOrder,
           })
@@ -452,7 +453,7 @@ export function createGpuSurfaceShadow(
       if (proj?.visible) {
         uploadShadowQuad(proj, params.viewProj, params.radii, layerCount)
         items.push({
-          geometry: pool.unitGeo, material: shadowMat, view: params.view, sampler: params.sampler,
+          geometry: pool.unitGeo, material: shadowMat, view: params.view, resolveView: params.resolveView, sampler: params.sampler,
           modelWorld: shadowWorld, mvp: shadowMvp, size: params.size, radii: params.radii,
           colorWrite: params.colorWrite, renderOrder: params.renderOrder, layer: -1,
         })

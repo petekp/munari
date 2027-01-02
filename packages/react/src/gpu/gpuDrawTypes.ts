@@ -107,6 +107,8 @@ export interface GpuDrawItem {
   readonly geometry: GpuGeometry
   readonly material: GpuMaterial
   readonly view: GPUTextureView | null
+  /** Resolves the current view inside `render()` after batched mipmaps flush into the frame encoder. */
+  readonly resolveView?: () => GPUTextureView | null
   readonly sampler: GPUSampler
   readonly modelWorld: Mat4
   readonly mvp: Mat4

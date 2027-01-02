@@ -315,7 +315,7 @@ export function createSurfaceEdgeLight(renderer: GpuRenderer, settled: () => voi
         body: hexToLinearRgb(body ?? '#000000'),
       }, uniformView, 0)
       uniforms.flush()
-      const beside = { ...card, view: raw, onPassComplete: undefined }
+      const beside = { ...card, view: raw, resolveView: () => raw, onPassComplete: undefined }
       return {
         glow: hasGlow ? glowOf(frame, beside, glowPipeline) : null,
         face: { ...beside, material: faceWith(card.material, pipeline, plain) },

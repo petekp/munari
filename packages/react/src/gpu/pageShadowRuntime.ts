@@ -68,6 +68,7 @@ export function createEffect({ renderer, changed }: EffectEnvironment, options: 
         light: resolveShadowLight(viewport, lighting),
         viewProj: viewport.viewProj,
         view: card.view,
+        resolveView: card.resolveView,
         sampler: tex.sampler,
         surfaceShare: tex.share(source.size()),
         colorWrite: card.colorWrite,

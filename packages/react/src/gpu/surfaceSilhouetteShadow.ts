@@ -65,6 +65,7 @@ export interface SilhouetteShadowHandle {
     readonly alpha: number
     readonly viewProj: Mat4
     readonly cardView: GPUTextureView | null
+    readonly resolveCardView?: () => GPUTextureView | null
     readonly cardSampler: GPUSampler
     readonly surfaceShare: readonly [number, number]
     readonly colorWrite: boolean
@@ -337,30 +338,30 @@ export function createSilhouetteShadow(renderer: GpuRenderer, invalidate: () => 
         compGeo.updatePositions()
       }
 
-      if (!cachedMaskBg || lastCardView !== params.cardView || lastCardSamp !== params.cardSampler) {
-        lastCardView = params.cardView
-        lastCardSamp = params.cardSampler
-        cachedMaskBg = device.createBindGroup({
-          layout: renderer.surfaceBindGroupLayout,
-          entries: [
-            { binding: 0, resource: { buffer: maskFrameBuf, size: FRAME_UNIFORM_BYTES } },
-            { binding: 1, resource: params.cardSampler },
-            { binding: 2, resource: params.cardView },
-          ],
-        })
-      }
-
-      const maskBg = cachedMaskBg
       const cardGeo = params.cardGeo
       const needsBackdrop = usingManifestMask && Boolean(params.cardMaterial.needsBackdrop)
       keptMask.update(maskPipe, cardGeo, uniformsWritten, usingManifestMask)
 
       const prePass = (encoder: GPUCommandEncoder) => {
+        const resolvedView = params.resolveCardView ? params.resolveCardView() : params.cardView
+        if (!resolvedView) return
+        if (!cachedMaskBg || lastCardView !== resolvedView || lastCardSamp !== params.cardSampler) {
+          lastCardView = resolvedView
+          lastCardSamp = params.cardSampler
+          cachedMaskBg = device.createBindGroup({
+            layout: renderer.surfaceBindGroupLayout,
+            entries: [
+              { binding: 0, resource: { buffer: maskFrameBuf, size: FRAME_UNIFORM_BYTES } },
+              { binding: 1, resource: params.cardSampler },
+              { binding: 2, resource: resolvedView },
+            ],
+          })
+        }
         const p0 = encoder.beginRenderPass({
           colorAttachments: [{ view: viewA, clearValue: { r: 0, g: 0, b: 0, a: 0 }, loadOp: 'clear', storeOp: 'store' }],
         })
         p0.setPipeline(maskPipe)
-        p0.setBindGroup(0, maskBg, [0])
+        p0.setBindGroup(0, cachedMaskBg, [0])
         if (extras) {
           for (let i = 0; i < extras.length; i++) p0.setBindGroup(i + 1, extras[i]!)
         }

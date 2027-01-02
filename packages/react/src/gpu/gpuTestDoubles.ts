@@ -65,6 +65,36 @@ export function stubRenderer(options: StubRendererOptions = {}) {
   const currentExternal = new Map<unknown, GPUExternalTexture>()
   const pipelineCache = new Map<string, Promise<CachedPipelines>>()
   let extSeq = 0
+  const ops = {
+    textureAllocations: 0,
+    bufferAllocations: 0,
+    bindGroupCreations: 0,
+    pipelineCreations: 0,
+    pipelineCacheMisses: 0,
+    copies: 0,
+    textureWrites: 0,
+    mipCalls: 0,
+    bufferWrites: 0,
+    frameUniformWrites: 0,
+    otherBufferWrites: 0,
+    renderPasses: 0,
+    submits: 0,
+  }
+  const resetOps = () => {
+    ops.textureAllocations = 0
+    ops.bufferAllocations = 0
+    ops.bindGroupCreations = 0
+    ops.pipelineCreations = 0
+    ops.pipelineCacheMisses = 0
+    ops.copies = 0
+    ops.textureWrites = 0
+    ops.mipCalls = 0
+    ops.bufferWrites = 0
+    ops.frameUniformWrites = 0
+    ops.otherBufferWrites = 0
+    ops.renderPasses = 0
+    ops.submits = 0
+  }
 
   // Resource-lifetime tracking: rejects any use of a device-created resource after `.destroy()`,
   // including resources that were alive during pass encoding and destroyed before `queue.submit()`.
@@ -119,6 +149,7 @@ export function stubRenderer(options: StubRendererOptions = {}) {
   const devicePartial: Partial<GPUDevice> = {
     limits: asGpu<GPUSupportedLimits>({ minUniformBufferOffsetAlignment: 256 }),
     createTexture(desc: GPUTextureDescriptor) {
+      ops.textureAllocations += 1
       const size = Array.isArray(desc.size) ? desc.size : [1, 1]
       const rec = { width: Number(size[0] ?? 1), height: Number(size[1] ?? 1), format: desc.format, usage: desc.usage, destroyed: false }
       createdTextures.push(rec)
@@ -141,6 +172,7 @@ export function stubRenderer(options: StubRendererOptions = {}) {
     },
     createSampler: () => asGpu<GPUSampler>({ label: 'sampler' }),
     createBuffer: (desc: GPUBufferDescriptor) => {
+      ops.bufferAllocations += 1
       const buf = asGpu<GPUBuffer>({
         size: desc.size,
         destroy() {
@@ -156,6 +188,7 @@ export function stubRenderer(options: StubRendererOptions = {}) {
       return asGpu<GPUBindGroupLayout>({ label: 'bgl' })
     },
     createBindGroup(desc: GPUBindGroupDescriptor) {
+      ops.bindGroupCreations += 1
       const entries = [...desc.entries]
       bindGroups.push(entries)
       const buffers: GPUBuffer[] = []
@@ -178,7 +211,10 @@ export function stubRenderer(options: StubRendererOptions = {}) {
     },
     createPipelineLayout: () => asGpu<GPUPipelineLayout>({ label: 'pl' }),
     createShaderModule: () => asGpu<GPUShaderModule>({}),
-    createRenderPipelineAsync: async (desc: GPURenderPipelineDescriptor) => asGpu<GPURenderPipeline>({ label: desc.label ?? '' }),
+    createRenderPipelineAsync: async (desc: GPURenderPipelineDescriptor) => {
+      ops.pipelineCreations += 1
+      return asGpu<GPURenderPipeline>({ label: desc.label ?? '' })
+    },
     createCommandEncoder: () => {
       const buffers = new Set<GPUBuffer>()
       const textures = new Set<GPUTexture>()
@@ -188,6 +224,7 @@ export function stubRenderer(options: StubRendererOptions = {}) {
       }
       return asGpu<GPUCommandEncoder>({
         beginRenderPass(desc: GPURenderPassDescriptor) {
+          ops.renderPasses += 1
           for (const attachment of desc.colorAttachments) {
             if (attachment?.view) {
               // SAFETY: attachment.view is a GPUTextureView when not a GPUTexture; weak-map lookup safely ignores untracked objects.
@@ -240,14 +277,19 @@ export function stubRenderer(options: StubRendererOptions = {}) {
           err.name = 'OperationError'
           throw err
         }
+        ops.copies += 1
         copies.push({ source, destination, size: Array.isArray(size) ? [...size] : [] })
       },
       writeBuffer(buf: GPUBuffer, _off: number, data: AllowSharedBufferSource) {
         assertLiveBuffer(buf, 'queue.writeBuffer')
+        ops.bufferWrites += 1
+        if (buf === frameUniformBuffer) ops.frameUniformWrites += 1
+        else ops.otherBufferWrites += 1
         if (data instanceof ArrayBuffer) bufferWrites.push([...new Uint8Array(data)])
       },
       writeTexture(dst: GPUTexelCopyTextureInfo, data: AllowSharedBufferSource, layout: GPUTexelCopyBufferLayout, size: GPUExtent3D | Iterable<number>) {
         assertLiveTexture(dst.texture, 'queue.writeTexture')
+        ops.textureWrites += 1
         const s = Array.isArray(size) ? size : [...(Symbol.iterator in size ? size : [1, 1])]
         const viewLen = ArrayBuffer.isView(data) ? data.byteLength : data.byteLength
         writes.push({
@@ -258,6 +300,7 @@ export function stubRenderer(options: StubRendererOptions = {}) {
         })
       },
       submit(commandBuffers: Iterable<GPUCommandBuffer>) {
+        ops.submits += 1
         for (const cmd of commandBuffers) {
           const deps = commandDeps.get(cmd)
           if (!deps) continue
@@ -272,6 +315,7 @@ export function stubRenderer(options: StubRendererOptions = {}) {
 
   const dummyBg = asGpu<GPUBindGroup>({})
   const dummyBgl = asGpu<GPUBindGroupLayout>({})
+  const frameUniformBuffer = asGpu<GPUBuffer>({})
   const renderer = asGpu<GpuRenderer>({
     device,
     format: 'bgra8unorm',
@@ -283,12 +327,13 @@ export function stubRenderer(options: StubRendererOptions = {}) {
     backdropBindGroupLayout: dummyBgl,
     dummyBackdropBindGroup: dummyBg,
     emptyBindGroup: dummyBg,
-    frameUniformBuffer: asGpu<GPUBuffer>({}),
+    frameUniformBuffer,
     validationErrors: [],
     getOrCreatePipelines(key, build) {
       pipelineCacheKeys.push(key)
       let compiled = pipelineCache.get(key)
       if (!compiled) {
+        ops.pipelineCacheMisses += 1
         compiled = build()
         pipelineCache.set(key, compiled)
       }
@@ -315,7 +360,9 @@ export function stubRenderer(options: StubRendererOptions = {}) {
     },
     markSamplePending() {},
     resize() {},
-    generateMipmaps() {},
+    generateMipmaps() {
+      ops.mipCalls += 1
+    },
     render: () => {
       for (const fn of [...beforeSubmitHandlers]) fn()
       return 0
@@ -340,6 +387,8 @@ export function stubRenderer(options: StubRendererOptions = {}) {
     samplingDraws,
     beforeSubmitHandlers,
     disposeHandlers,
+    ops,
+    resetOps,
     resources: {
       liveBuffers,
       destroyedBuffers,

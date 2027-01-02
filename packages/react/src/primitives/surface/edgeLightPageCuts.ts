@@ -17,7 +17,7 @@ import { float, int, ivec2, Loop, max, screenCoordinate, texture as textureNode,
 import { EDGE_LOOK, projectedCover, type ClipCorner } from '@munari/core'
 import type { PageCard } from '../../lib/pageCards'
 import { cardOutline } from './cardOutline'
-import { CUT_FLOATS, createPageCardCuts } from './pageCardCuts'
+import { CUT_FLOATS, createPageCardCuts, type PageCardDrawFrame } from './pageCardCuts'
 import type { releaseWhenUndrawn } from './surfaceCompiled'
 import { isShown } from './surfaceCulling'
 import type { SurfaceHost } from './surfaceHostTypes'
@@ -44,6 +44,18 @@ interface GlowPass {
 
 const TEXELS = CUT_FLOATS / 4
 const FEWEST_ROWS = 8
+const renderFrames = new WeakMap<GlowPass['renderer'], { renderFrame: number; token: PageCardDrawFrame }>()
+
+/** Shared draw-frame token for every lit glow rendered in one Three.js `render()` call. */
+function drawFrameToken(renderer: GlowPass['renderer']): PageCardDrawFrame {
+  const render = renderer.info.render
+  const renderFrame = 'frame' in render ? render.frame : render.timestamp
+  const known = renderFrames.get(renderer)
+  if (known && known.renderFrame === renderFrame) return known.token
+  const token = { length: 1 }
+  renderFrames.set(renderer, { renderFrame, token })
+  return token
+}
 
 function cutTexture(rows: number): THREE.DataTexture {
   const texture = new THREE.DataTexture(new Float32Array(rows * CUT_FLOATS), TEXELS, rows, THREE.RGBAFormat, THREE.FloatType)
@@ -131,6 +143,7 @@ export function createEdgeLightPageCuts({ landing, host, redraw, release }: Page
       if (!target) renderer.getDrawingBufferSize(_buffer)
       const material = [content.material].flat()[0]
       write(cuts.read({
+        frame: drawFrameToken(renderer),
         owner: landing.surface,
         element: landing.pageBox(),
         // three draws an opaque card's glow with the opaque objects, so every translucent card covers it.

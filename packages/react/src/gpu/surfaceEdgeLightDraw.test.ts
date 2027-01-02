@@ -81,3 +81,24 @@ it('keeps the light on while the pipeline of a changed vertex stage builds', asy
     expect(light.draws({ ...frame, fade: { ...frame.fade, time } })).not.toBeNull()
   })
 })
+
+it('resolves the raw rgba8unorm view on beside draws even when card.resolveView returns an sRGB view', async () => {
+  const light = await edgeLightFor(flat)
+  const srgbView = asGpu<GPUTextureView>({})
+  const rawView = asGpu<GPUTextureView>({})
+  const frame: EdgeLightFrame = {
+    ...frameOf(flat),
+    raw: rawView,
+    card: asGpu<GpuDrawItem>({
+      material: flat,
+      geometry: asGpu<GpuGeometry>({ deformed: false }),
+      modelWorld: mat4Identity(),
+      colorWrite: true,
+      view: srgbView,
+      resolveView: () => srgbView,
+    }),
+  }
+  const drawn = drawsOnceLit(light, frame)
+  expect(drawn?.face.resolveView?.()).toBe(rawView)
+  expect(drawn?.glow?.resolveView?.()).toBe(rawView)
+})

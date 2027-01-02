@@ -26,7 +26,7 @@ import { getShadowPool } from './surfaceShadowPool'
 import { tickSurfaces } from './gpuEngine'
 import { roots, sizeViewport } from './surfaceLandingTestHost'
 import { createGpuSurfaceTexture, createPlaneGeometry, deformGpuGeometry, type GpuMaterial } from './webgpu'
-import { admitDraws, encodeDrawItem } from './webgpuDraws'
+import { admitDraws, drawBindings, encodeDrawItem } from './webgpuDraws'
 
 const FRAME_MS = 16
 let frameTime = 0
@@ -239,14 +239,7 @@ describe('GPU resource-lifetime bounded lifecycle explorer', () => {
       const surfaces = [...internal.surfaces.values()]
       tickSurfaces(frame, surfaces, surfaces.map(() => new DOMRect(20, 80, 200, 120)))
 
-      const bindDraw = (item: (typeof frame.items)[number]) => {
-        if (!item.view || item.geometry.indexCount < 3) return null
-        const pipe = item.material.pipelineFor(item.colorWrite)
-        if (!pipe) return null
-        const bg = item.material.ensureBindGroup(item.view, item.sampler)
-        if (!bg) return null
-        return { pipe, bg, extras: item.material.extraBindGroups?.() }
-      }
+      const bindDraw = drawBindings
       const admission = admitDraws(frame.items, false, bindDraw, frameTime)
       const encoder = renderer.device.createCommandEncoder()
       const pass = encoder.beginRenderPass({ colorAttachments: [] })
