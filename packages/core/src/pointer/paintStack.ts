@@ -19,70 +19,7 @@
 // parkAway.ts opens the host for the read and shuts it after.
 
 import { isHostOpen, openHost } from '../paint/parkAway'
-import { HELD_HIT_ATTRIBUTE, PARKED_HOST_ATTRIBUTE } from '../paint/parking'
-import { geometricHit } from './geometricHit'
-import { surfaceCursorAt } from './hoverMirror'
-
-export interface DeepestHit {
-  readonly target: Element | null
-  readonly cursor: string
-}
-
-function firstInRoot(stack: Element[], root: Element): Element | null {
-  for (const el of stack) if (root.contains(el)) return el
-  return null
-}
-
-function hitInDocument(root: Element, x: number, y: number): DeepestHit {
-  if ('elementsFromPoint' in root.ownerDocument) {
-    const host = root.closest<HTMLElement>(`[${PARKED_HOST_ATTRIBUTE}]`)
-    if (host && !isHostOpen(host)) {
-      const parked = root.getBoundingClientRect()
-      const shut = openHost(host)
-      let hasStack = false
-      let target: Element | null = null
-      let cursor = ''
-      try {
-        const standing = root.getBoundingClientRect()
-        const stack = root.ownerDocument.elementsFromPoint(x + standing.left - parked.left, y + standing.top - parked.top)
-        hasStack = stack.length > 0
-        if (hasStack) {
-          target = firstInRoot(stack, root)
-          cursor = target ? surfaceCursorAt(target) : ''
-        }
-      } finally {
-        shut()
-      }
-      if (hasStack) return { target, cursor }
-    } else {
-      const stack = root.ownerDocument.elementsFromPoint(x, y)
-      if (stack.length > 0) {
-        const target = firstInRoot(stack, root)
-        return { target, cursor: target ? surfaceCursorAt(target) : '' }
-      }
-    }
-  }
-  const fallback = geometricHit(root, x, y)
-  return { target: fallback, cursor: fallback ? surfaceCursorAt(fallback) : '' }
-}
-
-/**
- * Find the deepest element in `root` at (x, y) and read its cursor while a
- * parked host is open for `elementsFromPoint`, shutting the host before return.
- */
-export function deepestHitWithCursor(root: Element, x: number, y: number): DeepestHit {
-  if (root instanceof HTMLElement && root.hasAttribute(HELD_HIT_ATTRIBUTE)) {
-    const savedStyle = root.getAttribute('style')
-    root.style.pointerEvents = 'auto'
-    try {
-      return hitInDocument(root, x, y)
-    } finally {
-      if (savedStyle === null) root.removeAttribute('style')
-      else root.setAttribute('style', savedStyle)
-    }
-  }
-  return hitInDocument(root, x, y)
-}
+import { PARKED_HOST_ATTRIBUTE } from '../paint/parking'
 
 export function paintStackAt(root: Element, x: number, y: number): Element[] {
   const host = root.closest<HTMLElement>(`[${PARKED_HOST_ATTRIBUTE}]`)

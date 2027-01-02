@@ -4,6 +4,7 @@
 //
 // Ownership: `@petepetrash/munari/gpu`.
 
+import { showCursorOf } from '../primitives/surface/canvasCursor'
 import type { RegisteredSurface } from './host'
 
 // A touch has no hover, so nothing moves the pointer off a Surface between
@@ -27,13 +28,9 @@ export function canvasIsTopmostAt(canvas: HTMLCanvasElement, surface: Registered
   return top instanceof Node && (canvas.contains(top) || hostTakes(surface, top))
 }
 
-export function setCanvasCursor(canvas: HTMLCanvasElement, cursor: string): void {
-  if (canvas.style.cursor !== cursor) canvas.style.cursor = cursor
-}
-
 export function setCanvasSolid(canvas: HTMLCanvasElement, pointerMode: 'scene' | 'surfaces', solid: boolean): void {
   if (pointerMode === 'scene') return
   const next = solid ? 'auto' : 'none'
   if (canvas.style.pointerEvents !== next) canvas.style.pointerEvents = next
-  if (!solid) setCanvasCursor(canvas, '')
+  if (!solid) showCursorOf(canvas)
 }

@@ -30,7 +30,7 @@ function pressedSurface(id: string, pointerType: string) {
   }
   send('pointerdown', 1)
   return {
-    button, heard, send,
+    button, canvas, heard, send,
     release() {
       gate.dispose()
       unregister()
@@ -115,6 +115,35 @@ describe('a press held on a /gpu Surface', () => {
       unregisterMain()
       unregisterOther()
       host.canvas = null
+    }
+  })
+})
+
+describe('the cursor of a /gpu canvas', () => {
+  it('follows what the content sets while it hears the same event', () => {
+    const { button, canvas, send, release } = pressedSurface('gpu-drag cursor', 'mouse')
+    button.addEventListener('pointerenter', () => { button.style.cursor = 'grab' })
+    button.addEventListener('pointerdown', () => { button.style.cursor = 'grabbing' })
+    button.addEventListener('pointermove', (event) => {
+      if (event.buttons) button.style.cursor = event.clientX > 50 ? 'e-resize' : 'w-resize'
+    })
+    button.addEventListener('pointerup', () => { button.style.cursor = 'pointer' })
+    const shown: string[] = []
+    const show = (type: string, buttons: number, clientX = 400) => {
+      send(type, buttons, { clientX, clientY: 300 })
+      shown.push(canvas.style.cursor)
+    }
+    try {
+      send('pointerup', 0)
+      send('pointermove', 0, { clientX: 900, clientY: 300 })
+      show('pointermove', 0)
+      show('pointerdown', 1)
+      show('pointermove', 1, 410)
+      show('pointermove', 1, 390)
+      show('pointerup', 0)
+      expect(shown).toEqual(['grab', 'grabbing', 'e-resize', 'w-resize', 'pointer'])
+    } finally {
+      release()
     }
   })
 })

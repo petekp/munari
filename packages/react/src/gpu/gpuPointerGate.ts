@@ -30,10 +30,11 @@ import {
 import type { RayHit } from './math'
 import { hostInternals, type GpuHost, type RegisteredSurface } from './host'
 import { hearPageTouches, pressWithTouchAllowance } from '../primitives/surface/surfaceTouchAction'
+import { showCursorOf } from '../primitives/surface/canvasCursor'
 import { createTapWait, followLateTap } from '../primitives/tapWait'
 import { createGpuTouchHolds } from './gpuTouchHolds'
 import { createGpuNativeRouteManager } from './gpuNativeRoute'
-import { canHover, canvasIsTopmostAt, hostTakes, setCanvasCursor, setCanvasSolid } from './gpuPointerCanvas'
+import { canHover, canvasIsTopmostAt, hostTakes, setCanvasSolid } from './gpuPointerCanvas'
 import { drawnCentreOf, hasContentHitMask, isSamePlace, moveHeldPlace, raycastSurfaces, type HeldPlace, type HoverPlace, type SurfaceHitResult } from './gpuSurfaceHit'
 
 interface Claim {
@@ -96,7 +97,7 @@ export function installPointerGate(
     hovered = surface
     lastHover = { surface, u, v }
     const heard = deliverSample(surface, u, v, 'move', sample)
-    setCanvasCursor(canvas, heard?.cursor ?? '')
+    showCursorOf(canvas, heard?.target)
   }
 
   const clearOtherSeededHovers = (keepSurface: RegisteredSurface | null) => {
@@ -251,7 +252,7 @@ export function installPointerGate(
     couldTap?.(e)
     if (!stillPressed(claim) || !moveHeldPlace(host, surface, place, e.clientX, e.clientY)) return cancelClaim(claim)
     const heard = deliverSample(surface, place.u, place.v, 'move', pointerSampleOf(e), surface.viewMapping ? 'held' : undefined)
-    if (heard && !place.outside) setCanvasCursor(canvas, heard.cursor)
+    if (heard && !place.outside) showCursorOf(canvas, heard.target)
     e.preventDefault()
     e.stopImmediatePropagation()
   }
@@ -319,19 +320,15 @@ export function installPointerGate(
     applyHoverHit(topmostHit, place.sample, false)
   }
 
-  const pressContent = (e: PointerEvent, claim: Claim, hit: RayHit) => {
-    const press = () => deliverSample(claim.surface, hit.u, hit.v, 'down', claim.down)
+  const pressContent = (e: PointerEvent, claim: Claim, hit: RayHit): Element | null => {
+    const press = () => deliverSample(claim.surface, hit.u, hit.v, 'down', claim.down)?.target ?? null
     const el = claim.surface.element()
     // A pen is direct manipulation too, and touch-action governs it.
-    if (!el || e.pointerType === 'mouse') {
-      const heard = press()
-      return { target: heard?.target ?? null, cursor: heard?.cursor ?? '' }
-    }
-    const { result, allowed } = pressWithTouchAllowance(el, press)
-    const pressed = result?.target ?? null
+    if (!el || e.pointerType === 'mouse') return press()
+    const { result: pressed, allowed } = pressWithTouchAllowance(el, press)
     const stillClaimed = claims.get(e.pointerId) === claim
     if (pressed && stillClaimed) touches.of(claim.surface)?.press(e.pointerId, allowed, e.clientX, e.clientY)
-    return { target: pressed, cursor: result?.cursor ?? '' }
+    return pressed
   }
 
   const onDown = (e: PointerEvent) => {
@@ -367,9 +364,8 @@ export function installPointerGate(
     e.preventDefault()
     e.stopImmediatePropagation()
     hovered = hitResult.surface
-    const { target: pressed, cursor } = pressContent(e, claim, hitResult.hit)
-    claim.pressed = pressed
-    setCanvasCursor(canvas, cursor)
+    claim.pressed = pressContent(e, claim, hitResult.hit)
+    showCursorOf(canvas, claim.pressed)
   }
 
   const onUpOrCancel = (e: PointerEvent) => {
@@ -390,7 +386,7 @@ export function installPointerGate(
     if (hitResult?.surface === surface && !isHeldByAnother) {
       const heard = deliverSample(surface, place.u, place.v, 'move', releasedSample(pointerSampleOf(e)))
       setSolid(staysSolid(e))
-      setCanvasCursor(canvas, heard?.cursor ?? '')
+      showCursorOf(canvas, heard?.target)
     } else if (!isHeldByAnother) {
       hovered = surface
       clearHoveredSurface()

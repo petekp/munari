@@ -60,6 +60,7 @@ import { useSurfacePointerCapture } from './surfacePointerCapture'
 import { meshArrivalUv, pageArrivalUv, pointerOf } from './surfaceArrival'
 import { useSurfaceInputTracking } from './surfaceInputTracking'
 import { requestLook } from './surfacePointerLook'
+import { showCursorOf } from './canvasCursor'
 import { useRelayHover } from './surfaceRelayHover'
 import { suspendCameraControlsForPress } from '../cameraControls'
 import { useLatest } from '../useLatest'
@@ -359,10 +360,6 @@ export function SurfacePresenter({
   // Losing: close the relay's story out. The active relayed press is
   // cancelled, the stamped twins cleared, and the cursor handed back —
   // whoever owns the pointer next declares its own.
-  const setCursor = (c: string) => {
-    if (gl.domElement.style.cursor !== c) gl.domElement.style.cursor = c
-  }
-
   const closeRelay = () => {
     const active = pressedRef.current
     endPress()
@@ -373,7 +370,7 @@ export function SurfacePresenter({
       hover.forward(el, 0, 0, 'cancel', releasedSample(active))
     }
     clearPointerState(el)
-    setCursor('')
+    showCursorOf(gl.domElement)
   }
 
   // Handing to the page: the cleared twin is handed to the PAGE copy in the
@@ -411,7 +408,7 @@ export function SurfacePresenter({
     // Hover only: a press held across the flip died at the edge (its side
     // of the story), so the arrival move carries no buttons.
     const hit = hover.forward(el, arrival.u, arrival.v, 'move', releasedSample(place.sample))
-    if (hit) setCursor(hit.cursor)
+    if (hit) showCursorOf(gl.domElement, hit.target)
   }
 
   const relayDuties = useLatest<SurfaceRouteRelayDuties>({ closeRelay, rearmRelay, bridgePage })
@@ -642,7 +639,7 @@ export function SurfacePresenter({
         capture.begin(e, uv)
         // A down with no prior move (surface appeared under the cursor)
         // still needs the content's cursor on the canvas.
-        setCursor(hit.cursor)
+        showCursorOf(gl.domElement, hit.target)
         if (touch) touchRef.current?.press(native.pointerId, touch.allowed, native.clientX, native.clientY)
       }
     }
@@ -685,9 +682,7 @@ export function SurfacePresenter({
       // without this the canvas showed its default arrow over a lifted
       // control whose page copy wore `cursor: pointer` (2026-08-20). A
       // captured press keeps its cursor off the content, as page capture does.
-      if (hit) {
-        setCursor(hit.cursor)
-      } else if (!capture.held()) setCursor('')
+      if (hit || !capture.held()) showCursorOf(gl.domElement, hit?.target)
       // The forwarded move is this pointer's true story; the native one —
       // target CANVAS, screen coordinates — must not also reach
       // document-level coordinate reasoners. Hover only: drag moves keep
@@ -700,7 +695,7 @@ export function SurfacePresenter({
   const handleOut = (e: ThreeEvent<PointerEvent>) => {
     const el = runtime?.element
     if (el) clearPointerState(el)
-    setCursor('')
+    showCursorOf(gl.domElement)
     onPointerOut?.(e)
   }
 

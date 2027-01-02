@@ -113,30 +113,4 @@ describe('the paint stack of a parked root', () => {
     expect(probes).toHaveLength(3)
     expect(host.style.left).toBe('-100000px')
   })
-
-  it('updates the returned cursor when a control changes cursor on press and release', () => {
-    const { host, root, button, probes } = parkedUnderDock(1)
-    button.style.cursor = 'grab'
-    button.addEventListener('pointerdown', () => {
-      button.style.cursor = 'grabbing'
-    })
-    button.addEventListener('pointerup', () => {
-      button.style.cursor = 'grab'
-    })
-
-    const hover = forwardPointer(root, 60 / 150, 1 - 40 / 100, 'move', sampleOf(0))
-    expect(hover?.cursor).toBe('grab')
-
-    const down = forwardPointer(root, 60 / 150, 1 - 40 / 100, 'down', sampleOf(1))
-    expect(down?.cursor).toBe('grabbing')
-    expect(host.style.left).toBe('-100000px')
-
-    const drag = forwardPointer(root, 60 / 150, 1 - 40 / 100, 'move', sampleOf(1))
-    expect(drag?.cursor).toBe('grabbing')
-    expect(host.style.left).toBe('-100000px')
-
-    const up = forwardPointer(root, 60 / 150, 1 - 40 / 100, 'up', sampleOf(0))
-    expect(up?.cursor).toBe('grab')
-    expect(probes).toHaveLength(4)
-  })
 })
