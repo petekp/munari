@@ -25,11 +25,13 @@ import { takeWaitingNormals } from './surfaceNormals'
 import type { GpuRenderer } from './webgpu'
 
 export { selectSurfaceMaterial } from './surfaceMaterialSlot'
+export { beginGpuFrame, endGpuFrame } from './gpuRetire'
 export { createProximityTracker } from './proximity'
 export { endScenePlacement, followPlacement } from './scenePlacement'
 export { directMediaCandidate, directMediaCode, exclusiveContentRefusal, observeExclusiveContent, requestGpuCrossing } from './surfaceContent'
 export { createDirectMediaSlot } from './surfaceDirectMediaSlot'
 export { clearCapturePointerMirror, registerPointerLifecycleBridge, syncLiftingSnapshot, syncMaterialBody, syncSurfaceDomHold } from './surfaceDomHold'
+export { batchDomHolds, runSurfaceDomHold } from './domHoldBatch'
 export { createFrameStepClock } from '@munari/core'
 export { clearSurfaceGpuSlots, holdsPaintForChrome, needsSurfaceWorkClaim, observesKeyLight, releaseSurfaceMaterial, startSurfaceSlots, syncSurfaceEffects, syncSurfacePad, twinsUnready, updateSurfaceGeometry, updateSurfaceMaterial } from './surfaceSlots'
 

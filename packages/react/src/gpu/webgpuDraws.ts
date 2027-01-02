@@ -43,11 +43,12 @@ import type { GpuFrameContext } from './gpuGeometry'
 import { bindExtraAttributes, extraAttributesFit } from './surfacePlane'
 
 export function drawBindings(item: GpuDrawItem) {
-  if (!item.view || item.geometry.indexCount < 3) return null
+  const view = item.resolveView ? item.resolveView() : item.view
+  if (!view || item.geometry.indexCount < 3) return null
   if (!extraAttributesFit(item.geometry, item.material.extraAttributes)) return null
   const pipe = item.material.pipelineFor(item.colorWrite)
   if (!pipe) return null
-  const bg = item.material.ensureBindGroup(item.view, item.sampler)
+  const bg = item.material.ensureBindGroup(view, item.sampler)
   if (!bg) return null
   return { pipe, bg, extras: item.material.extraBindGroups?.() }
 }

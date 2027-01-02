@@ -11,6 +11,7 @@
 // what both lazy chunks already carry.
 
 import { GPU_BUFFER_USAGE_COPY_DST, GPU_BUFFER_USAGE_UNIFORM, GPU_SHADER_STAGE_FRAGMENT } from './gpuConstants'
+import { retireGpuResource } from './gpuRetire'
 import { createUniformWriter } from './gpuUniformWriter'
 
 /** What a draw needs to subtract the CSS shadow: its weight and both twins' paints. */
@@ -20,6 +21,8 @@ export interface ShadowApartTerms {
   readonly twinOrigin: readonly [number, number]
   readonly shadowed: GPUTextureView
   readonly unshadowed: GPUTextureView
+  readonly resolveShadowed?: () => GPUTextureView | null
+  readonly resolveUnshadowed?: () => GPUTextureView | null
   readonly sampler: GPUSampler
 }
 
@@ -95,7 +98,7 @@ export function createShadowTerms(device: GPUDevice, label: string): ShadowTerms
       return group
     },
     dispose() {
-      buffer.destroy()
+      retireGpuResource(device, buffer)
       bound = null
     },
   }

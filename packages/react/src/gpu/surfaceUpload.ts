@@ -11,6 +11,7 @@
 // (`surfaceTick.ts`), which takes the step this pass returned.
 
 import { chromeEquals, measureSurfaceChrome } from '@munari/core'
+import { hostInternals } from './host'
 import { storeUploadsMips, syncUploadIfNeeded, uploadNewPaint } from './surfaceDom'
 import { usesUnlitSurfaceShader } from './manifest'
 import { panelOf } from './gpuGeometry'
@@ -71,7 +72,11 @@ function presentMaterial<T>(surface: SurfaceRuntime<T>, tex: GpuSurfaceTexture, 
   if (previous && !besideShows) return previous
   if (shown.material.isReady() && besideShows) {
     state.uploadedMaterial = retainSurfaceView(shown)
-    previous?.release()
+    if (previous) {
+      const internal = hostInternals.get(surface.inputs.host)
+      if (internal) internal.deferDispose(previous.release)
+      else previous.release()
+    }
   }
   return slot
 }

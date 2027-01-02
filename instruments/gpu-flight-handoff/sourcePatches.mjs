@@ -14,10 +14,12 @@ export const sourcePatches = [
         replacement: '        GPU_TEXTURE_USAGE_COPY_SRC | GPU_TEXTURE_USAGE_TEXTURE_BINDING |',
       },
       {
-        marker: "    rawView = texture.createView({ format: 'rgba8unorm' })",
-        replacement: `    rawView = texture.createView({ format: 'rgba8unorm' })
-    window.__crumple.views.set(rawView, texture)
-    window.__crumple.views.set(srgbView, texture)`,
+        marker: '    views = createSurfaceTextureViews(texture, mipCount)',
+        replacement: `    views = createSurfaceTextureViews(texture, mipCount)
+    window.__crumple.views.set(views.raw, texture)
+    window.__crumple.views.set(views.srgb, texture)
+    window.__crumple.views.set(views.mip0Raw, texture)
+    window.__crumple.views.set(views.mip0Srgb, texture)`,
       },
     ],
   },

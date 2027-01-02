@@ -11,6 +11,7 @@
 // per Surface shadow and frees it on dispose.
 
 import { GPU_BUFFER_USAGE_COPY_DST, GPU_BUFFER_USAGE_UNIFORM } from './gpuConstants'
+import { retireGpuResource } from './gpuRetire'
 import { SHADOW_UNIFORM_BYTES } from './surfaceShadowConstants'
 import { createPlaneGeometry, type GpuGeometry, type GpuRenderer } from './webgpu'
 
@@ -63,7 +64,7 @@ export function getShadowPool(renderer: GpuRenderer): ShadowPool {
     unsubFlush()
     firstDirty = Infinity
     lastDirty = -1
-    buffer.destroy()
+    retireGpuResource(device, buffer)
     unitGeo.dispose()
     shadowPools.delete(renderer)
   })
@@ -87,7 +88,7 @@ export function getShadowPool(renderer: GpuRenderer): ShadowPool {
         })
         staging = new Float32Array(strideFloats * capacity)
         staging.set(prevStaging)
-        prevBuffer.destroy()
+        retireGpuResource(device, prevBuffer)
         firstDirty = 0
         lastDirty = highWater
       }

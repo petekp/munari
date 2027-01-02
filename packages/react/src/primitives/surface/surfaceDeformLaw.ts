@@ -55,25 +55,32 @@ export function deformPlanePositions(
   place: SurfaceDeformPlace,
   beforeWrite?: () => void,
 ): SurfaceDeformWrite {
-  const [w, h] = size
+  const w = size[0]
+  const h = size[1]
+  const hw = w * 0.5
+  const hh = h * 0.5
   let moved = false
   let flat = true
   for (let i = 0; i < vertexCount; i++) {
-    const x = (uvs[i * 2] ?? 0) * w
-    const y = (1 - (uvs[i * 2 + 1] ?? 0)) * h
+    const ui = i * 2
+    const x = (uvs[ui] ?? 0) * w
+    const y = (1 - (uvs[ui + 1] ?? 0)) * h
     const p = place(x, y, i)
+    const px = p.x
+    const py = p.y
     const z = p.z ?? 0
-    const localX = Math.fround(p.x - w / 2)
-    const localY = Math.fround(h / 2 - p.y)
+    const localX = Math.fround(px - hw)
+    const localY = Math.fround(hh - py)
     const localZ = Math.fround(z)
-    if (positions[i * 3] !== localX || positions[i * 3 + 1] !== localY || positions[i * 3 + 2] !== localZ) {
+    const pi = i * 3
+    if (positions[pi] !== localX || positions[pi + 1] !== localY || positions[pi + 2] !== localZ) {
       if (!moved) beforeWrite?.()
       moved = true
-      positions[i * 3] = localX
-      positions[i * 3 + 1] = localY
-      positions[i * 3 + 2] = localZ
+      positions[pi] = localX
+      positions[pi + 1] = localY
+      positions[pi + 2] = localZ
     }
-    if (flat) flat = Math.abs(p.x - x) <= FLAT_TOLERANCE_PX && Math.abs(p.y - y) <= FLAT_TOLERANCE_PX && Math.abs(z) <= FLAT_TOLERANCE_PX
+    if (flat) flat = Math.abs(px - x) <= FLAT_TOLERANCE_PX && Math.abs(py - y) <= FLAT_TOLERANCE_PX && Math.abs(z) <= FLAT_TOLERANCE_PX
   }
   return { moved, flat }
 }

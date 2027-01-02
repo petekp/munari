@@ -90,7 +90,12 @@ function holdDocumentSelection(root: HTMLElement): HeldDocumentSelection | null 
 }
 
 function restoreDocumentSelection(held: HeldDocumentSelection | null): void {
-  if (held) held[0].ownerDocument?.getSelection()?.setBaseAndExtent(...held)
+  if (held && (!held[0].isConnected || !held[2].isConnected)) return
+  try {
+    if (held) held[0].ownerDocument?.getSelection()?.setBaseAndExtent(...held)
+  } catch {
+    // A synchronous focusout handler may have shortened a text node after offsets were read.
+  }
 }
 
 function hold(root: HTMLElement): HeldState {
@@ -138,6 +143,40 @@ function destinationScrollOffsets(parent: Element): ScrollOffsets {
   return offsets
 }
 
+/** State read before DOM writes so `moveBefore` runs without forcing interleaved layout recalcs. */
+export interface PreparedMove {
+  readonly offsets: ScrollOffsets
+  readonly documentSelection: HeldDocumentSelection | null
+}
+
+/** Reads focus-scroll and selection state for `moveBefore`, or null when the fallback insert path applies. */
+export function prepareMoveRetained(node: HTMLElement, parent: HTMLElement): PreparedMove | null {
+  if (!(movesInPlace() && node.isConnected && parent.isConnected)) return null
+  // Chromium can scroll the destination to reveal an already-focused control (decision #86).
+  const offsets = node.matches(':focus-within') ? destinationScrollOffsets(parent) : []
+  const documentSelection = holdDocumentSelection(node)
+  return { offsets, documentSelection }
+}
+
+/** Executes a prepared `moveBefore` (or falls back to `insertRetained` when `prepared` is null). */
+export function applyMoveRetained(
+  node: HTMLElement,
+  parent: HTMLElement,
+  prepared: PreparedMove | null,
+  before: ChildNode | null = null,
+): void {
+  if (prepared && node.isConnected && parent.isConnected) {
+    parent.moveBefore(node, before)
+    restoreDocumentSelection(prepared.documentSelection)
+    for (const [element, top, left] of prepared.offsets) {
+      const scrolledDuringMove = element.scrollTop !== top || element.scrollLeft !== left
+      if (scrolledDuringMove) element.scrollTo({ top, left, behavior: 'instant' })
+    }
+    return
+  }
+  insertRetained(node, parent, before)
+}
+
 /**
  * Move `node` to `parent`, keeping the state the move would otherwise drop.
  */
@@ -146,19 +185,7 @@ export function moveRetained(
   parent: HTMLElement,
   before: ChildNode | null = null,
 ): void {
-  if (movesInPlace() && node.isConnected && parent.isConnected) {
-    // Chromium can scroll the destination to reveal an already-focused control (decision #86).
-    const offsets = node.matches(':focus-within') ? destinationScrollOffsets(parent) : []
-    const documentSelection = holdDocumentSelection(node)
-    parent.moveBefore(node, before)
-    restoreDocumentSelection(documentSelection)
-    for (const [element, top, left] of offsets) {
-      const scrolledDuringMove = element.scrollTop !== top || element.scrollLeft !== left
-      if (scrolledDuringMove) element.scrollTo({ top, left, behavior: 'instant' })
-    }
-    return
-  }
-  insertRetained(node, parent, before)
+  applyMoveRetained(node, parent, prepareMoveRetained(node, parent), before)
 }
 
 /**

@@ -20,6 +20,7 @@
 // this module owns deformed silhouette render targets & blur passes.
 
 import { mat4Identity, mat4Multiply, type Mat4 } from './math'
+import { retireGpuResource } from './gpuRetire'
 import { BLUR_WGSL, COMPOSITE_WGSL } from './surfaceSilhouetteShaders'
 import {
   SHADOW_MASK_FALLBACK_VERT_WGSL,
@@ -407,12 +408,12 @@ export function createSilhouetteShadow(renderer: GpuRenderer, invalidate: () => 
     dispose() {
       disposed = true
       compGeo.dispose()
-      maskTexA.destroy()
-      maskTexB.destroy()
-      maskFrameBuf.destroy()
-      blurHUniformBuf.destroy()
-      blurVUniformBuf.destroy()
-      compUniformBuf.destroy()
+      retireGpuResource(renderer.device, maskTexA)
+      retireGpuResource(renderer.device, maskTexB)
+      retireGpuResource(renderer.device, maskFrameBuf)
+      retireGpuResource(renderer.device, blurHUniformBuf)
+      retireGpuResource(renderer.device, blurVUniformBuf)
+      retireGpuResource(renderer.device, compUniformBuf)
       cachedMaskBg = null
     },
   }

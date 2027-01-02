@@ -57,7 +57,7 @@
 // elementCopy.ts lifts holds while it reads
 // and elementCopyFollow.ts ignores what a hold writes.
 
-import { blurSettled, HOLD_TRANSITIONS, settleBeforePaint, settleTransitions, takeBlurFinished } from './holdTransitions'
+import { blurSettled, HOLD_TRANSITIONS, settleBeforePaint, settleTransitions, settleTransitionsNow, takeBlurFinished } from './holdTransitions'
 import { holds, type HeldContent, type HeldElement, type HoldKind, type InlineProperty, type OwnerChoice, type PageHoldOwner } from './pageHoldRecords'
 
 export const HELD_PAGE_ATTRIBUTE = 'data-munari-held'
@@ -276,7 +276,10 @@ function release(element: HTMLElement, kind: HoldKind, owner: PageHoldOwner): vo
   if (state.kind === 'content') releaseContent(element, state)
   element.removeAttribute(HELD_PAGE_ATTRIBUTE)
   settle(element)
-  if (state.kind === 'content') restoreFocus(element, state)
+  if (state.kind === 'content' && state.focus) {
+    settleTransitionsNow(element)
+    restoreFocus(element, state)
+  }
 }
 
 /** Runs `write` as a hold's own write, so pageHoldWriting answers true during it. */
@@ -364,7 +367,7 @@ export function withPageHoldsLifted<T>(root: Element, read: () => T): T {
     if (writes.length) lifted.push({ element, writes })
   }
   try {
-    for (const { element } of lifted) settleTransitions(element)
+    for (const { element } of lifted) settleTransitionsNow(element)
     return read()
   } finally {
     for (const { element, writes } of lifted) {

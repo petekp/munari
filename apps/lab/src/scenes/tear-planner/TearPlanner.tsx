@@ -21,7 +21,7 @@ import {
 } from '@petepetrash/munari/gpu'
 import { safeSides } from '../../lib/safeSides'
 import { useLatest } from '../../lib/useLatest'
-import { foldPoint, tearSheetMeshSegments, type Fold } from './tearPlannerFoldLaw'
+import { createFoldPlace, tearSheetMeshSegments, type Fold } from './tearPlannerFoldLaw'
 import { tearPlannerSheetManifest, type TearPlannerSheetUniforms } from './tearPlannerSheet.material.gen'
 import { tearPlannerDropShadowManifest, type TearPlannerDropShadowUniforms } from './tearPlannerDropShadow.material.gen'
 import { createSheetMotion, type SheetFall, type SheetMotion } from './tearPlannerMotion'
@@ -150,7 +150,7 @@ function SheetSurface({
         drawn.top = top
         const fold = top ? m.fold : null
         // The sheet beneath is always flat, so it deforms only when it changes role.
-        if (top || drawn.deformedTop !== false) ctx.deform((x, y) => foldPoint(x, y, fold))
+        if (top || drawn.deformedTop !== false) ctx.deform(createFoldPlace(fold))
         drawn.deformedTop = top
         const shadow = top ? null : rollShadow(m.fold, m.fall)
         ctx.setUniforms({

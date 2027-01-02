@@ -12,6 +12,7 @@
     { "name": "tsl", "specifier": "./tools/oxlint/tsl/index.ts" },
     { "name": "react-render", "specifier": "./tools/oxlint/react-render/index.ts" },
     { "name": "fixed-wait", "specifier": "./tools/oxlint/fixed-wait/index.ts" },
+    { "name": "gpu-retire", "specifier": "./tools/oxlint/gpu-retire/index.ts" },
     { "name": "press-owner", "specifier": "./tools/oxlint/press-owner/index.ts" },
     { "name": "lazy-import", "specifier": "./tools/oxlint/lazy-import/index.ts" },
     { "name": "shader-loops", "specifier": "./tools/oxlint/shader-loops/index.ts" }
@@ -113,9 +114,16 @@
       }
     },
     {
+      "files": ["packages/react/src/gpu/**"],
+      "rules": {
+        "gpu-retire/no-direct-gpu-destroy": "error"
+      }
+    },
+    {
       "files": ["**/tests/**", "**/__tests__/**/*", "**/*.test.*", "**/*.spec.*"],
       "rules": {
         "eslint/no-restricted-imports": "off",
+        "gpu-retire/no-direct-gpu-destroy": "off",
         "lazy-import/no-bare-import": "off",
         "press-owner/no-hand-followed-press": "off",
         "shader-loops/no-fragment-loop": "off",
@@ -143,6 +151,7 @@
     ".windsurf/**",
     "tools/oxlint/anti-slop/**",
     "tools/oxlint/fixed-wait/**",
+    "tools/oxlint/gpu-retire/**",
     "tools/oxlint/instrument-capture/**",
     "tools/oxlint/lab-scenes/**",
     "tools/oxlint/lazy-import/**",

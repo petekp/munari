@@ -11,6 +11,7 @@
 
 import type { GpuRenderer } from './gpuGeometry'
 import { GPU_TEXTURE_USAGE_COPY_DST, GPU_TEXTURE_USAGE_TEXTURE_BINDING } from './gpuConstants'
+import { retireGpuResource } from './gpuRetire'
 
 export interface GpuDataTexture {
   readonly update: (width: number, height: number, data: Uint8Array<ArrayBuffer>) => void
@@ -25,7 +26,7 @@ export function createGpuDataTexture(format: 'r8unorm' | 'rgba8unorm' = 'rgba8un
   let versionSeq = 0
   const perRenderer = new Map<
     GpuRenderer,
-    { texture: GPUTexture; view: GPUTextureView; width: number; height: number; uploadedVersion: number; release: () => void }
+    { device: GPUDevice; texture: GPUTexture; view: GPUTextureView; width: number; height: number; uploadedVersion: number; release: () => void }
   >()
 
   const bpp = format === 'r8unorm' ? 1 : 4
@@ -41,9 +42,8 @@ export function createGpuDataTexture(format: 'r8unorm' | 'rgba8unorm' = 'rgba8un
       let slot = perRenderer.get(renderer)
       if (!slot || slot.width !== spec.width || slot.height !== spec.height) {
         // A shadow mask pass binds its view at the Surface's tick, and the frame encodes it after every tick, so
-        // the old texture waits for that frame's submit, which runs before any microtask (gpuEngine.ts).
-        const replaced = slot?.texture
-        if (replaced) queueMicrotask(() => replaced.destroy())
+        // the old texture retires through gpuRetire.ts and stays alive until the open frame submits.
+        retireGpuResource(renderer.device, slot?.texture)
         const texture = renderer.device.createTexture({
           size: [spec.width, spec.height],
           format,
@@ -52,10 +52,10 @@ export function createGpuDataTexture(format: 'r8unorm' | 'rgba8unorm' = 'rgba8un
         const release =
           slot?.release ??
           renderer.onDispose(() => {
-            perRenderer.get(renderer)?.texture.destroy()
+            retireGpuResource(renderer.device, perRenderer.get(renderer)?.texture)
             perRenderer.delete(renderer)
           })
-        slot = { texture, view: texture.createView(), width: spec.width, height: spec.height, uploadedVersion: -1, release }
+        slot = { device: renderer.device, texture, view: texture.createView(), width: spec.width, height: spec.height, uploadedVersion: -1, release }
         perRenderer.set(renderer, slot)
       }
       if (slot.uploadedVersion !== spec.version) {
@@ -72,7 +72,7 @@ export function createGpuDataTexture(format: 'r8unorm' | 'rgba8unorm' = 'rgba8un
     dispose() {
       for (const slot of perRenderer.values()) {
         slot.release()
-        slot.texture.destroy()
+        retireGpuResource(slot.device, slot.texture)
       }
       perRenderer.clear()
     },

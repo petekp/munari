@@ -21,7 +21,10 @@ import {
   type CachedPipelines,
   type GpuRenderer,
 } from './gpuGeometry'
+import { batchDomHolds } from './domHoldBatch'
+import { createMipmapGenerator } from './webgpuMipmaps'
 import { createFrameRing, writeFrameUniforms } from './frameUniforms'
+import { beginGpuFrame, endGpuFrame, flushGpuRetirements, retireGpuResource } from './gpuRetire'
 import { passDepth } from './surfacePipelineDepth'
 import type { GpuDrawItem, GpuPassReceipt } from './gpuDrawTypes'
 import { GPU_SHADER_STAGE_FRAGMENT, GPU_SHADER_STAGE_VERTEX, GPU_TEXTURE_USAGE_RENDER_ATTACHMENT, GPU_TEXTURE_USAGE_TEXTURE_BINDING } from './gpuConstants'
@@ -44,31 +47,6 @@ export {
 export { FRAME_UNIFORM_BYTES } from './surfaceDrawState'
 export type { GpuDrawItem, GpuMaterial, GpuMaterialFactory, GpuPassReceipt } from './gpuDrawTypes'
 export { createPlaneGeometry, deformGpuGeometry, type GpuGeometry } from './surfacePlane'
-
-const MIPMAP_PASS_WGSL = /* wgsl */ `
-struct VsOut {
-  @builtin(position) pos: vec4f,
-  @location(0) uv: vec2f,
-};
-
-@vertex
-fn vsMain(@builtin(vertex_index) vid: u32) -> VsOut {
-  var pos = array<vec2f, 3>(vec2f(-1.0, -1.0), vec2f(3.0, -1.0), vec2f(-1.0, 3.0));
-  var uv = array<vec2f, 3>(vec2f(0.0, 1.0), vec2f(2.0, 1.0), vec2f(0.0, -1.0));
-  var out: VsOut;
-  out.pos = vec4f(pos[vid], 0.0, 1.0);
-  out.uv = uv[vid];
-  return out;
-}
-
-@group(0) @binding(0) var samp: sampler;
-@group(0) @binding(1) var tex: texture_2d<f32>;
-
-@fragment
-fn fsMain(@location(0) uv: vec2f) -> @location(0) vec4f {
-  return textureSample(tex, samp, uv);
-}
-`
 
 const solidFramesCode = lazyModule(() => import('./solidFrames'), 'the code that smooths the edges of turned cards could not load, so their edges stay jagged.')
 
@@ -179,7 +157,7 @@ export async function createGpuRenderer(
     if (blurFailed) return Promise.resolve()
     blurPromise ??= import('./backdropBlur')
       .then(({ createBackdropBlur }) =>
-        createBackdropBlur(device, format, backdropBindGroupLayout, backdropSampler),
+        createBackdropBlur(device, backdropBindGroupLayout, backdropSampler),
       )
       .then((engine) => {
         if (intentionallyDisposed) {
@@ -196,20 +174,8 @@ export async function createGpuRenderer(
     return blurPromise
   }
 
-  const mipLayout = device.createBindGroupLayout({
-    entries: [
-      { binding: 0, visibility: GPU_SHADER_STAGE_FRAGMENT, sampler: { type: 'filtering' } },
-      { binding: 1, visibility: GPU_SHADER_STAGE_FRAGMENT, texture: { sampleType: 'float', viewDimension: '2d' } },
-    ],
-  })
-  const mipModule = device.createShaderModule({ code: MIPMAP_PASS_WGSL })
-  const mipPipeline = await device.createRenderPipelineAsync({
-    layout: device.createPipelineLayout({ bindGroupLayouts: [mipLayout] }),
-    vertex: { module: mipModule, entryPoint: 'vsMain' },
-    fragment: { module: mipModule, entryPoint: 'fsMain', targets: [{ format: 'rgba8unorm' }] },
-    primitive: { topology: 'triangle-list' },
-  })
-  const mipSampler = device.createSampler({ magFilter: 'linear', minFilter: 'linear' })
+  const mipmaps = createMipmapGenerator(device, () => intentionallyDisposed, redraw, pushValidationError)
+  let inRenderEncoder = false
 
   let depthTex: GPUTexture | null = null
   let depthView: GPUTextureView | null = null
@@ -220,7 +186,7 @@ export async function createGpuRenderer(
     const safeW = Math.max(1, w)
     const safeH = Math.max(1, h)
     if (!depthTex || !depthView || depthWidth !== safeW || depthHeight !== safeH) {
-      depthTex?.destroy()
+      retireGpuResource(device, depthTex)
       depthTex = device.createTexture({
         size: [safeW, safeH],
         format: 'depth24plus',
@@ -272,6 +238,21 @@ export async function createGpuRenderer(
     }
   }
 
+  const flushReceipts = (receipts: readonly DrawReceipt[]) => {
+    try {
+      batchDomHolds(() => {
+        for (const r of receipts) {
+          const receipt = pendingSamples.has(r.item) ? { ...r.receipt, samplesPending: true } : r.receipt
+          runCallback(() => r.item.onPassComplete?.(receipt))
+          for (const fn of samplingReceipts.get(r.item) ?? []) runCallback(() => fn(receipt, r.item.owner))
+        }
+      })
+    } finally {
+      samplingReceipts.clear()
+      pendingSamples.clear()
+    }
+  }
+
   let solidFrames: SolidFrames | null = null
   // The last frame, when it showed a card that can turn and the solid frame code was not there yet.
   let frameBeforeCode: { readonly receipts: readonly DrawReceipt[]; readonly width: number; readonly height: number; readonly hasBackdropPass: boolean } | null = null
@@ -296,12 +277,15 @@ export async function createGpuRenderer(
   }
 
   let framesInFlight = 0
+  let rendering = false
   const frameCompleteListeners = new Set<() => void>()
   const frameComplete = () => {
     framesInFlight -= 1
     const listeners = [...frameCompleteListeners]
-    frameCompleteListeners.clear()
-    for (const fn of listeners) fn()
+    for (const fn of listeners) {
+      if (!frameCompleteListeners.delete(fn)) continue
+      runCallback(fn)
+    }
   }
 
   const renderer: GpuRenderer = {
@@ -377,117 +361,106 @@ export async function createGpuRenderer(
       ensureDepth(w, h)
     },
     generateMipmaps(texture, mipCount) {
-      pushDevScope(device)
-      try {
-        const encoder = device.createCommandEncoder()
-        for (let level = 1; level < mipCount; level++) {
-          // Filtering in plain rgba8unorm preserves encoded premultiplied values (decisions.md #48).
-          const src = texture.createView({ format: 'rgba8unorm', baseMipLevel: level - 1, mipLevelCount: 1 })
-          const dst = texture.createView({ format: 'rgba8unorm', baseMipLevel: level, mipLevelCount: 1 })
-          const bg = device.createBindGroup({
-            layout: mipLayout,
-            entries: [
-              { binding: 0, resource: mipSampler },
-              { binding: 1, resource: src },
-            ],
-          })
-          const pass = encoder.beginRenderPass({
-            colorAttachments: [{ view: dst, loadOp: 'clear', storeOp: 'store' }],
-          })
-          pass.setPipeline(mipPipeline)
-          pass.setBindGroup(0, bg)
-          pass.draw(3)
-          pass.end()
+      mipmaps.generate(texture, mipCount, inRenderEncoder, (run) => {
+        pushDevScope(device)
+        try {
+          run()
+        } finally {
+          popDevScope(device, pushValidationError)
         }
-        device.queue.submit([encoder.finish()])
-      } finally {
-        popDevScope(device, pushValidationError)
-      }
+      })
     },
     render(items: DrawList, frameCtx, onSubmitted) {
+      if (rendering) throw new Error('Nested GpuRenderer.render() is not supported')
+      rendering = true
       const receipts: DrawReceipt[] = []
       let hasBackdropPass = false
       let reveal: ReturnType<typeof admitDraws> | null = null
-      pushDevScope(device)
+      let flushedMips: [GPUTexture, number][] = []
+      let submitted = false
       try {
-        samplingReceipts.clear()
-        pendingSamples.clear()
-        frameRing.ensureCapacity(items.length)
-        reveal = items.sections || items.landings ? admitDraws(items, Boolean(blurEngine), bindDraw, performance.now()) : null
-        const { baseIndices, backdropIndices } = orderDraws(items, reveal?.withheld)
+        beginGpuFrame(device)
+        pushDevScope(device)
+        try {
+          samplingReceipts.clear()
+          pendingSamples.clear()
+          frameRing.ensureCapacity(items.length)
+          const colorTex = context.getCurrentTexture()
+          const encoder = device.createCommandEncoder()
+          inRenderEncoder = true
+          // Flush pending mips before admitDraws/bindDraw so resolveView() sees the full chain on this frame.
+          flushedMips = mipmaps.flushInto(encoder)
+          reveal = items.sections || items.landings ? admitDraws(items, Boolean(blurEngine), bindDraw, performance.now()) : null
+          const { baseIndices, backdropIndices } = orderDraws(items, reveal?.withheld)
 
-        const colorTex = context.getCurrentTexture()
-        const encoder = device.createCommandEncoder()
-        encodePrePasses(encoder, items, reveal)
-        hasBackdropPass = backdropIndices.length > 0 && Boolean(blurEngine)
-        const request: FrameRequest = {
-          items, canvas: colorTex, hasBackdropPass,
-          drawn: hasBackdropPass ? [...baseIndices, ...backdropIndices] : baseIndices,
-          bind: bindOnce(bindDraw, reveal?.bindings),
-        }
-        const { isSolid, bind, base, backdrop } = solidFrames?.passes(request) ?? flatPasses(request)
-        items.forEach(writeFrameUniforms(frameRing, frameCtx, isSolid))
-        frameRing.flush()
-        const pass = encoder.beginRenderPass(base)
-        cutToBand(pass, colorTex, frameCtx)
-
-        const slices = depthSlices(items, request.drawn, bind)
-        const encodeDraws = (target: GPURenderPassEncoder, indices: readonly number[], backdropBg: GPUBindGroup | null) => {
-          let slice = 0
-          if (slices.count > 1) setDepthSlice(target, colorTex, slice, slices.count)
-          for (const idx of indices) {
-            const item = items[idx]!
-            const next = slices.of.get(idx) ?? slice
-            if (next !== slice) setDepthSlice(target, colorTex, next, slices.count)
-            slice = next
-            const receipt = encodeDrawItem(target, item, idx * frameRing.stride, backdropBg, bind, isSolid)
-            if (receipt) receipts.push({ item, receipt })
+          encodePrePasses(encoder, items, reveal)
+          hasBackdropPass = backdropIndices.length > 0 && Boolean(blurEngine)
+          const request: FrameRequest = {
+            items, canvas: colorTex, hasBackdropPass,
+            drawn: hasBackdropPass ? [...baseIndices, ...backdropIndices] : baseIndices,
+            bind: bindOnce(bindDraw, reveal?.bindings),
           }
-        }
-        encodeDraws(pass, baseIndices, null)
-        pass.end()
+          const { isSolid, bind, base, backdrop } = solidFrames?.passes(request) ?? flatPasses(request)
+          items.forEach(writeFrameUniforms(frameRing, frameCtx, isSolid))
+          frameRing.flush()
+          const pass = encoder.beginRenderPass(base)
+          cutToBand(pass, colorTex, frameCtx)
 
-        // Pass 2 draws all backdrop-reading surfaces against the single post-pass-1
-        // snapshot cropped to the glass union rect, excluding glass behind glass.
-        if (backdrop && blurEngine) {
-          const backdropBg = blurEngine.encode(
-            encoder,
-            backdrop.scene,
-            colorTex.width,
-            colorTex.height,
-            items,
-            backdropIndices,
-            frameCtx.tail[1] || 1,
-          )
-          const pass2 = encoder.beginRenderPass(backdrop.attachments)
-          cutToBand(pass2, colorTex, frameCtx)
-          backdrop.drawScene?.(pass2)
-          encodeDraws(pass2, backdropIndices, backdropBg)
-          pass2.end()
+          const slices = depthSlices(items, request.drawn, bind)
+          const encodeDraws = (target: GPURenderPassEncoder, indices: readonly number[], backdropBg: GPUBindGroup | null) => {
+            let slice = 0
+            if (slices.count > 1) setDepthSlice(target, colorTex, slice, slices.count)
+            for (const idx of indices) {
+              const item = items[idx]!
+              const next = slices.of.get(idx) ?? slice
+              if (next !== slice) setDepthSlice(target, colorTex, next, slices.count)
+              slice = next
+              const receipt = encodeDrawItem(target, item, idx * frameRing.stride, backdropBg, bind, isSolid)
+              if (receipt) receipts.push({ item, receipt })
+            }
+          }
+          encodeDraws(pass, baseIndices, null)
+          pass.end()
+
+          // Pass 2 draws all backdrop-reading surfaces against the single post-pass-1
+          // snapshot cropped to the glass union rect, excluding glass behind glass.
+          if (backdrop && blurEngine) {
+            const backdropBg = blurEngine.encode(
+              encoder,
+              backdrop.scene,
+              colorTex.width,
+              colorTex.height,
+              frameCtx.tail[1] || 1,
+              frameCtx.band ?? null,
+              frameCtx.viewportW,
+            )
+            const pass2 = encoder.beginRenderPass(backdrop.attachments)
+            cutToBand(pass2, colorTex, frameCtx)
+            backdrop.drawScene?.(pass2)
+            encodeDraws(pass2, backdropIndices, backdropBg)
+            pass2.end()
+          }
+
+          for (const fn of [...beforeSubmitHooks]) runCallback(fn)
+          device.queue.submit([encoder.finish()])
+          submitted = true
+          onSubmitted()
+          framesInFlight += 1
+          void device.queue.onSubmittedWorkDone().then(frameComplete, frameComplete)
+        } finally {
+          mipmaps.settle(flushedMips, submitted)
+          inRenderEncoder = false
+          popDevScope(device, pushValidationError)
+          endGpuFrame(device)
         }
 
-        for (const fn of [...beforeSubmitHooks]) runCallback(fn)
-        device.queue.submit([encoder.finish()])
-        onSubmitted()
-        framesInFlight += 1
-        void device.queue.onSubmittedWorkDone().then(frameComplete, frameComplete)
+        flushReceipts(receipts)
+        askForSolidFrames(receipts, hasBackdropPass)
+        reveal?.submitted()
+        return receipts.length
       } finally {
-        popDevScope(device, pushValidationError)
+        rendering = false
       }
-
-      try {
-        for (const r of receipts) {
-          const receipt = pendingSamples.has(r.item) ? { ...r.receipt, samplesPending: true } : r.receipt
-          runCallback(() => r.item.onPassComplete?.(receipt))
-          for (const fn of samplingReceipts.get(r.item) ?? []) runCallback(() => fn(receipt, r.item.owner))
-        }
-      } finally {
-        samplingReceipts.clear()
-        pendingSamples.clear()
-      }
-      askForSolidFrames(receipts, hasBackdropPass)
-      reveal?.submitted()
-      return receipts.length
     },
     simulateDeviceLoss() {
       device.destroy()
@@ -497,16 +470,18 @@ export async function createGpuRenderer(
       intentionallyDisposed = true
       frameCompleteListeners.clear()
       pipelineCache.clear()
+      mipmaps.dispose()
       beforeSubmitHooks.length = 0
       while (disposeHooks.length > 0) runCallback(disposeHooks.pop())
       frameRing.dispose()
-      depthTex?.destroy()
+      retireGpuResource(device, depthTex)
       depthTex = null
       depthView = null
       solidFrames?.dispose()
       blurEngine?.dispose()
       blurEngine = null
-      dummyBackdropTex.destroy()
+      retireGpuResource(device, dummyBackdropTex)
+      flushGpuRetirements(device)
       device.destroy()
     },
   }

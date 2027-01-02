@@ -2,7 +2,7 @@
 
 import { captureWaitOver, crossingDraws, crossingRequest, EMPTY_CHROME, lazyModule, measureSurfaceChrome, warnOutlineOutside, type CrossingState, type DomTextureSource, type SurfaceChrome } from '@munari/core'
 import type { GpuEngine } from './gpuEngine'
-import { freeAfterFrame, type GpuHost, type HostInternal } from './host'
+import { freeAfterFrame, hostInternals, type GpuHost, type HostInternal } from './host'
 import { createManifestDriver, usesUnlitSurfaceShader } from './manifest'
 import { panelOf } from './gpuGeometry'
 import type { SurfaceProps } from './surfaceDom'
@@ -276,6 +276,7 @@ export function updateSurfaceMaterial<TUniforms>(
     renderer, owner: state, finish: props.finish, finishMod: props.finishMod,
     hasPanel: panelOf(host.lighting) !== undefined, factory: resolveFactory(state, props), manifestFormat: props.materialProp?.sampleViewFormat,
     uniforms: props.uniforms, invalidate: changed,
+    deferDispose: hostInternals.get(host)?.deferDispose,
   })
   changed()
 }
@@ -368,9 +369,10 @@ export function needsSurfaceWorkClaim<TUniforms>(
   // A ramp held behind a reveal section that has not opened waits for the section, and opening wakes the host.
   if (crossing.ramp < 1 && !revealPending) return true
   const material = materialSlot?.material
+  // Custom materials may start compiling a new variant after their initial
+  // `ready` resolves without registering a fresh wake, so keep polling while
+  // any material reports itself not ready or pending.
   const compiling = material && (!material.isReady() || material.isPending?.())
-  // Each load and build of an effect invalidates the host when it settles. Only the end of a material's wait for one needs
-  // frames, since nothing else draws the frame that finds the time is up.
   const waitsToShow = material && uploadedMaterial && uploadedMaterial.shown !== materialSlot.shown && effectsHold(state, material, nowMs)
   return Boolean(bodyCapture?.nativeFrame || padCapture?.nativeFrame || upload.extraUploads > 0 || compiling || waitsToShow)
 }

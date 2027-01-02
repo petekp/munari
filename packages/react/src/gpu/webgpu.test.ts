@@ -155,9 +155,14 @@ describe('createGpuRenderer recovery invariants', () => {
 
   it('pops the dev error scope when generateMipmaps throws', async () => {
     const { canvas, pushErrorScope, popErrorScope, getScopeDepth } = makeHarness({ failCommandEncoder: true })
-    const renderer = await createGpuRenderer(canvas)
+    let onReady!: () => void
+    const ready = new Promise<void>((resolve) => { onReady = resolve })
+    const renderer = await createGpuRenderer(canvas, undefined, undefined, onReady)
     const tex = asGpu<GPUTexture>({ createView: () => asGpu<GPUTextureView>({}) })
 
+    // First call lazily compiles the mipmap pipeline; second call executes synchronously.
+    renderer.generateMipmaps(tex, 4)
+    await ready
     expect(() => renderer.generateMipmaps(tex, 4)).toThrow('encoder boom')
     expect(pushErrorScope).toHaveBeenCalledTimes(1)
     expect(popErrorScope).toHaveBeenCalledTimes(1)
@@ -231,7 +236,9 @@ describe('createGpuRenderer recovery invariants', () => {
 
   it('runs onBeforeSubmit hooks before queue.submit and isolates throws', async () => {
     const { canvas, device } = makeHarness()
-    const renderer = await createGpuRenderer(canvas)
+    let onReady!: () => void
+    const ready = new Promise<void>((resolve) => { onReady = resolve })
+    const renderer = await createGpuRenderer(canvas, undefined, undefined, onReady)
     const boom = new Error('beforeSubmit boom')
     const reportError = vi.fn()
     vi.stubGlobal('reportError', reportError)
@@ -245,6 +252,8 @@ describe('createGpuRenderer recovery invariants', () => {
     })
     renderer.onBeforeSubmit(() => ran.push('second'))
     const tex = asGpu<GPUTexture>({ createView: () => asGpu<GPUTextureView>({}) })
+    renderer.generateMipmaps(tex, 3)
+    await ready
     renderer.generateMipmaps(tex, 3)
     expect(ran).toEqual(['submit'])
     ran.length = 0

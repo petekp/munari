@@ -242,7 +242,7 @@ export function SurfaceCanvas({
       drawQueued = true
       queueMicrotask(() => {
         drawQueued = false
-        if (disposed || !renderer) return
+        if (disposed || !renderer || frameloopRef.current === 'manual') return
         if (!drawsBeforePaintWithinLimit(renderer.framesInFlight())) {
           schedule()
           return

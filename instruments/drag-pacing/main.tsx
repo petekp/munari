@@ -50,17 +50,18 @@ const arms = (query.get('arms') ?? 'gap,built,frame').split(',').filter(isPace)
 /** `handAt` is when the hand last moved, and `readAt` when the picture on show read the page. */
 interface Frame { time: number; hand: number; handAt: number; shown: number; readAt: number; pixels: number | null; moving: boolean }
 interface Capture { startedAt: number; finishedAt: number; moving: boolean }
+interface DispatchDrift { maxDriftMs: number; lateDispatches: number; dispatches: number; startDelayMs: number }
+interface MoveRecord { value: number; intendedAt: number; deliveredAt: number; moving: boolean }
 /** `settledMs` is the time from the release to a picture made after it, and `missedBy` how far that picture is from the content. */
-interface Block { arm: string; round: number; frames: Frame[]; captures: Capture[]; settledMs: number | null; missedBy: number }
+interface Block { arm: string; round: number; frames: Frame[]; moves?: MoveRecord[]; captures: Capture[]; settledMs: number | null; missedBy: number; dispatchDrift?: DispatchDrift }
 
 let pace: Pace | null = null
 let read = { value: 0, at: 0 }
 let shown = read
-let hand = read
+let hand = { value: 0, at: 0, moving: false }
 let block: Block | null = null
 /** When the hand last put the slider at each value. */
 const placedAt = new Map<number, number>()
-let moving = false
 
 // The page keeps a copy of the card in its slot, so a query could find the copy's slider.
 let live: HTMLInputElement | null = null
@@ -86,7 +87,7 @@ globalThis.__dragPacing = {
   },
   landed: (startedAt, finishedAt) => {
     shown = read
-    block?.captures.push({ startedAt, finishedAt, moving })
+    block?.captures.push({ startedAt, finishedAt, moving: hand.moving })
   },
 }
 
@@ -110,12 +111,38 @@ const WORDS = 100
 /** The drag's place: the slider's value, or how far the selection reaches into the text. */
 const valueNow = () => drag === 'selection' ? ((document.getSelection()?.focusOffset ?? 0) / WORDS) * 100 : slider().valueAsNumber
 
+let activeCleanup: (() => void) | null = null
+let driverChain: Promise<void> = Promise.resolve()
+
+const recordDelivery = (targetBlock: Block | null, value: number, intendedAt: number, deliveredAt: number, isMoving: boolean) => {
+  hand = { value, at: deliveredAt, moving: isMoving }
+  if (drag !== 'selection') placedAt.set(valueNow(), deliveredAt)
+  if (!targetBlock) return
+  targetBlock.moves?.push({ value, intendedAt, deliveredAt, moving: isMoving })
+  if (targetBlock.dispatchDrift) {
+    const drift = Math.max(0, deliveredAt - intendedAt)
+    targetBlock.dispatchDrift.dispatches += 1
+    if (drift > targetBlock.dispatchDrift.maxDriftMs) targetBlock.dispatchDrift.maxDriftMs = drift
+    if (drift > INPUT_AFTER_MS) targetBlock.dispatchDrift.lateDispatches += 1
+  }
+}
+
 /** Moves the hand. A driver's own mouse or finger does it with trusted input; the page does it with events of its own. */
-const moveTo = (value: number, phase: 'down' | 'move' | 'up') => {
-  hand = { value, at: performance.now() }
+const moveTo = (value: number, phase: 'down' | 'move' | 'up', intendedAt: number, isMoving: boolean) => {
+  const targetBlock = block
   if (drag === 'mouse' || drag === 'finger') {
+    const driver = globalThis.__moveHand
+    if (!driver) {
+      fail(`trusted drag mode "${drag}" requires window.__moveHand driver`)
+      return
+    }
     const track = slotSlider()
-    void globalThis.__moveHand?.(drag, phase, track.left + 14 + (value / 100) * (track.width - 28), track.y)
+    const x = track.left + 14 + (value / 100) * (track.width - 28)
+    const y = track.y
+    driverChain = driverChain.then(async () => {
+      await driver(drag, phase, x, y)
+      recordDelivery(targetBlock, value, intendedAt, performance.now(), isMoving)
+    }).catch((err: Error) => { fail(String(err)) })
     return
   }
   if (phase === 'down') point('pointerdown', slider(), 1)
@@ -126,9 +153,9 @@ const moveTo = (value: number, phase: 'down' | 'move' | 'up') => {
     document.getSelection()?.setBaseAndExtent(text, 0, text, Math.round((value / 100) * WORDS))
   } else {
     setSliderValue(value)
-    placedAt.set(valueNow(), hand.at)
   }
   if (phase === 'up') point('pointerup', slider(), 0)
+  recordDelivery(targetBlock, value, intendedAt, performance.now(), isMoving)
 }
 
 /** Where the hand is `ms` into a drag: across, a rest, back, a rest. Null once it lets go. */
@@ -172,6 +199,8 @@ function runBlocks(finish: (blocks: Block[]) => void) {
   if (!canvas) throw new Error('the page is not built')
   const row = slotSlider()
   let startedAt = performance.now() + 1000
+  let blockStartedAt = startedAt
+  let nextDispatchAt = startedAt
   let isDown = false
   let releasedAt = 0
   let index = 0
@@ -182,42 +211,69 @@ function runBlocks(finish: (blocks: Block[]) => void) {
       const next = order[index]
       if (!next) return
       pace = PACES[next.arm]
-      block = { ...next, frames: [], captures: [], settledMs: null, missedBy: 0 }
-      moveTo(0, 'down')
+      blockStartedAt = now
+      nextDispatchAt = now
+      block = {
+        ...next,
+        frames: [],
+        moves: [],
+        captures: [],
+        settledMs: null,
+        missedBy: 0,
+        dispatchDrift: { maxDriftMs: 0, lateDispatches: 0, dispatches: 0, startDelayMs: Math.max(0, now - startedAt) },
+      }
+      moveTo(0, 'down', blockStartedAt, true)
       isDown = true
     }
     if (!isDown) return
-    const place = handAt(now - startedAt)
-    moving = place?.moving === true
+    const intendedAt = nextDispatchAt
+    nextDispatchAt += INPUT_AFTER_MS
+    const place = handAt(now - blockStartedAt)
+    const isMoving = place?.moving === true
     if (place) {
-      moveTo(place.value, 'move')
+      moveTo(place.value, 'move', intendedAt, isMoving)
       return
     }
-    moveTo(LET_GO_AT, 'move')
-    moveTo(LET_GO_AT, 'up')
+    moveTo(LET_GO_AT, 'move', intendedAt, false)
+    moveTo(LET_GO_AT, 'up', intendedAt, false)
     isDown = false
-    releasedAt = now
+    releasedAt = 0
+    const releasingBlock = block
+    void driverChain.then(() => {
+      if (block === releasingBlock) releasedAt = performance.now()
+    })
   }
-  // A browser hands the page one move a frame, in a task between two frames.
-  const stopHand = addEffect(() => { setTimeout(moveHand, INPUT_AFTER_MS) })
+  // Drive hand movement on an independent wall-clock interval so a stalled
+  // render loop cannot silently throttle input dispatch cadence.
+  const handTimer = window.setInterval(moveHand, INPUT_AFTER_MS)
   const stopShown = addAfterEffect((time) => {
     if (!block) return
     const now = performance.now()
-    block.frames.push({ time, hand: hand.value, handAt: hand.at, shown: shown.value, readAt: shown.at, pixels: readsPixels ? thumbOnCanvas(canvas, row) : null, moving })
-    if (isDown) return
+    block.frames.push({ time, hand: hand.value, handAt: hand.at, shown: shown.value, readAt: shown.at, pixels: readsPixels ? thumbOnCanvas(canvas, row) : null, moving: hand.moving })
+    if (isDown || releasedAt === 0) return
     if (block.settledMs === null && shown.at >= hand.at) block.settledMs = now - releasedAt
     if (now - releasedAt < QUIET_MS) return
+    if (!block.frames.some((frame) => frame.moving)) {
+      fail(`block ${block.arm} round ${block.round} recorded zero moving frames`)
+      return
+    }
     block.missedBy = Math.abs(shown.value - valueNow())
     if (block.round >= 0) blocks.push(block)
     block = null
     index++
     startedAt = now + 100
     if (index === order.length) {
-      stopHand()
-      stopShown()
-      finish(blocks)
+      cleanup()
+      void driverChain.then(() => finish(blocks))
     }
   })
+  const cleanup = () => {
+    window.clearInterval(handTimer)
+    stopShown()
+    clearInterval(watch)
+    if (activeCleanup === cleanup) activeCleanup = null
+  }
+  activeCleanup = cleanup
 }
 
 function Spinner({ x }: { x: number }) {
@@ -298,6 +354,8 @@ let hasFailed = false
 const fail = (why: string) => {
   if (hasFailed) return
   hasFailed = true
+  activeCleanup?.()
+  clearInterval(watch)
   void fetch('/result', { method: 'POST', body: JSON.stringify({ error: why }) })
 }
 window.addEventListener('error', (event) => { fail(event.message) })

@@ -21,13 +21,14 @@ export function trailsOf(frames) {
   })
 }
 
-export function summaryOf({ frames, captures, settledMs, missedBy }) {
+export function summaryOf({ frames, moves, captures, settledMs, missedBy }) {
   const times = frames.map(({ time }) => time)
   const steps = frames.flatMap(({ moving }, i) => (i > 0 && moving ? [times[i] - times[i - 1]] : []))
   const inMotion = captures.filter(({ moving }) => moving)
   const seconds = steps.reduce((sum, step) => sum + step, 0) / 1000
   const trails = trailsOf(frames)
   const drawn = frames.filter(({ pixels }) => pixels !== null)
+  const driftMs = Array.isArray(moves) && moves.length > 0 ? moves.map((m) => Math.max(0, m.deliveredAt - m.intendedAt)) : []
   return {
     trail: median(trails),
     trail95: quantile(trails, 0.95),
@@ -41,10 +42,12 @@ export function summaryOf({ frames, captures, settledMs, missedBy }) {
     settledMs,
     missedBy,
     off: drawn.length ? quantile(drawn.map(({ pixels, shown }) => Math.abs(pixels - shown)), 0.95) : NaN,
+    deliveryDriftP95: driftMs.length ? quantile(driftMs, 0.95) : NaN,
+    deliveryDriftMax: driftMs.length ? Math.max(...driftMs) : NaN,
   }
 }
 
-const columns = ['trail', 'trail95', 'within2', 'behind', 'captures', 'cost', 'fps', 'over20', 'p99', 'settledMs', 'missedBy', 'off']
+const columns = ['trail', 'trail95', 'within2', 'behind', 'captures', 'cost', 'fps', 'over20', 'p99', 'settledMs', 'missedBy', 'off', 'deliveryDriftP95', 'deliveryDriftMax']
 const isShare = (name) => name === 'over20' || name === 'within2'
 const text = (name, value) => value.toFixed(isShare(name) ? 3 : 1)
 

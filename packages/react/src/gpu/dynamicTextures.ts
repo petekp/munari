@@ -21,6 +21,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
+import { gpuFrameEpoch, retireGpuResource } from './gpuRetire'
 import { captureAvailable, createDomTextureSource, setParkedHittable, type DomTextureSource } from '@munari/core'
 import {
   assertCompatibleFallbackMaterial,
@@ -251,7 +252,7 @@ export function createDynamicManifestDriver<TValues, TBoxField extends SurfaceBo
           disposed = true
           built = false
           pipelines.dispose()
-          customBuffer?.destroy()
+          retireGpuResource(renderer.device, customBuffer)
           releaseFallback?.()
           cachedGroup1 = null
           videoCoordinator?.clear()
@@ -315,7 +316,10 @@ export function useGpuDomTexture({
   const sizeH = size[1]
 
   const texMapRef = useRef(
-    new Map<GpuRenderer, { tex: GpuSurfaceTexture; release: () => void } & PaintUploadState>(),
+    new Map<
+      GpuRenderer,
+      { tex: GpuSurfaceTexture; release: () => void; uploadedEpoch: number } & PaintUploadState
+    >(),
   )
 
   useEffect(() => {
@@ -385,10 +389,16 @@ export function useGpuDomTexture({
           tex.dispose()
           textures.delete(renderer)
         })
-        entry = { tex, release, lastPaint: -1, extraUploads: 0 }
+        entry = { tex, release, uploadedEpoch: -1, lastPaint: -1, extraUploads: 0 }
         textures.set(renderer, entry)
       }
-      uploadNewPaint(src, entry.tex, entry, mipmaps)
+      const epoch = gpuFrameEpoch(renderer.device)
+      const hasNewPaint = src.painted() && src.paintCount() !== entry.lastPaint
+      const hasNewRetouch = src.painted() && src.retouches?.count() !== entry.retouches
+      if (epoch < 0 || entry.uploadedEpoch !== epoch || hasNewPaint || hasNewRetouch) {
+        uploadNewPaint(src, entry.tex, entry, mipmaps)
+        entry.uploadedEpoch = epoch
+      }
       if (src.retouches) {
         renderer.onSamplingDrawComplete(({ colorWritten }) => {
           if (colorWritten) src.retouches?.shown(rendererCanvases.get(renderer))

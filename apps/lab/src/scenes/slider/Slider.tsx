@@ -31,7 +31,6 @@ import { useMediaQuery } from '../../lib/useMediaQuery'
 import {
   FISHEYE_DEFAULTS,
   fisheyeDisplace,
-  fisheyeDisplaceX,
   fisheyeMeshSegments,
   fisheyeScale,
   fisheyeSlope,
@@ -145,6 +144,38 @@ function Track({ value, onGrab }: { value: number; onGrab: (event: ReactPointerE
   )
 }
 
+export interface SliderColumnCache {
+  readonly cols: Map<number, { slope: number; lens: number; wx: number; scale: number }>
+}
+
+/** Pure vertex evaluator shared by Slider's column-hoisted deformation and its parity test. */
+export function computeSliderPieceVertex(
+  cache: SliderColumnCache,
+  domX: number,
+  domY: number,
+  x0: number,
+  top: number,
+  focus: number,
+  amp: number,
+  endsAtThumb: boolean,
+) {
+  const P = FISHEYE_DEFAULTS
+  let col = cache.cols.get(domX)
+  if (!col) {
+    const x = endsAtThumb ? Math.min(domX + x0, focus) : domX + x0
+    const scale = fisheyeScale(x, focus, amp, P)
+    // The lens runs along x here and along y in the fisheye scene, so the shader's slope has the opposite sign.
+    col = {
+      slope: -fisheyeSlope(x, focus, amp, P),
+      lens: (scale - 1) / (P.amplitude - 1),
+      wx: fisheyeDisplace(x, focus, amp, P) - x0,
+      scale,
+    }
+    cache.cols.set(domX, col)
+  }
+  return { slope: col.slope, lens: col.lens, x: col.wx, y: MID + (domY + top - MID) * col.scale - top }
+}
+
 /**
  * One Surface under the lens. Every piece bends by where it stands on the track,
  * so pieces that overlap on the track overlap through the glass.
@@ -174,23 +205,40 @@ function LensPiece({
   children: ReactNode
 }) {
   const lensRef = useRef<LensAttributes | null>(null)
+  const cacheRef = useRef<{
+    focus: number
+    amp: number
+    x0: number
+    vertexCount: number
+    cols: Map<number, { slope: number; lens: number; wx: number; scale: number }>
+  }>({ focus: Number.NaN, amp: Number.NaN, x0: Number.NaN, vertexCount: -1, cols: new Map() })
   const [width, height] = size
   const [across, along] = fisheyeMeshSegments(height, width, FISHEYE_DEFAULTS)
 
   const onFrame = useCallback((ctx: SurfaceFrameContext) => {
     const wantsFrame = beforeBend?.(ctx.dtMs) ?? false
     const d = drive.current
-    const { slopes, lenses } = lensAttributes(lensRef, ctx.geometry.vertexCount)
-    const P = FISHEYE_DEFAULTS
     const x0 = left(d.focus)
+    const cache = cacheRef.current
+    if (
+      cache.focus === d.focus &&
+      cache.amp === d.amp &&
+      cache.x0 === x0 &&
+      cache.vertexCount === ctx.geometry.vertexCount
+    ) {
+      return wantsFrame
+    }
+    cache.focus = d.focus
+    cache.amp = d.amp
+    cache.x0 = x0
+    cache.vertexCount = ctx.geometry.vertexCount
+    cache.cols.clear()
+    const { slopes, lenses } = lensAttributes(lensRef, ctx.geometry.vertexCount)
     ctx.deform((domX, domY, i) => {
-      const x = endsAtThumb ? Math.min(domX + x0, d.focus) : domX + x0
-      // The lens runs along x here and along y in the fisheye scene, so the shader's slope has the opposite sign.
-      slopes[i] = -fisheyeSlope(x, d.focus, d.amp, P)
-      lenses[i] = (fisheyeScale(x, d.focus, d.amp, P) - 1) / (P.amplitude - 1)
-      const wx = fisheyeDisplace(x, d.focus, d.amp, P) - x0
-      const wy = fisheyeDisplaceX(domY + top, x, MID, d.focus, d.amp, P) - top
-      return { x: wx, y: wy, z: 0 }
+      const v = computeSliderPieceVertex(cache, domX, domY, x0, top, d.focus, d.amp, endsAtThumb)
+      slopes[i] = v.slope
+      lenses[i] = v.lens
+      return { x: v.x, y: v.y, z: 0 }
     })
     ctx.setExtraAttribute(0, slopes)
     ctx.setExtraAttribute(1, lenses)

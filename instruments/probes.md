@@ -43,6 +43,7 @@ list the ones CI runs. Several runners share the
 - [fisheye-pointer](fisheye-pointer/run.mjs): A real press on the fisheye lens reaches the row it shows. `gate:fisheye-pointer`
 - [flight-airborne-cost](flight-airborne-cost/run.mjs): What a Flight frame costs with one card in the air and with four. `probe:flight-airborne-cost`
 - [form-page](form-page/main.tsx): Not a check: the form that input-regions, api-contracts and performance load.
+- [formal](formal/demand-scheduler/README.md): Formal TLA+ model of the /gpu demand scheduler and frame-in-flight limiter.
 - [frame-surface](frame-surface/README.md): A `FrameSurface` draws the generation it reports, on WebGPU and WebGL 2. `gate:frame-surface`
 - [gallery-pointer](gallery-pointer/run.mjs): Mid-crossing, the gallery item that hears the pointer is the one shown there. `gate:gallery-pointer`
 - [genie-drain](genie-drain/README.md): Genie's video, film windows, shadow, drags and restore stay continuous through handoffs. `gate:genie-duplicate`, `gate:genie-film`, `gate:genie-film-context`, `probe:genie-film-soak`, `gate:genie-film-reorder`, `gate:genie-shadow`, `gate:genie-restore-flash`, `gate:genie-pose-flash`
@@ -101,6 +102,7 @@ list the ones CI runs. Several runners share the
 - [page-layer-cost](page-layer-cost/run.mjs): What the layer on each Surface page slot costs. `probe:page-layer-cost`
 - [paired-capture](paired-capture/run.mjs): Captures of two states of one Surface stay paired. `gate:paired-capture`
 - [payload](payload/README.md): The gzip bytes each public import costs a consumer. `gate:payload`
+- [perf-120hz](perf-120hz/README.md): 120 Hz presentation statistics, independent-clock input schedule, and workload roster discovery.
 - [performance](performance/README.md): A form in one Surface under normal and throttled CPU.
 - [placeholder-rebuild](placeholder-rebuild/run.mjs): What page copies cost while the page holds the cards. `probe:placeholder-rebuild`
 - [plume](plume/README.md): Plume's text, input and flow on the real route. `gate:plume`, `gate:plume-flow`

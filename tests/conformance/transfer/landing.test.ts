@@ -5,7 +5,7 @@
 // it. Each case states the stacking and readiness it starts from.
 
 import { describe, expect, it } from 'vitest'
-import { landingGroupUnready, landingWithheld, projectedCover, type ClipCorner, type LandingCandidate, type LandingRect } from '@munari/core'
+import { LANDING_WAIT_MS, landingGroupUnready, landingWithheld, projectedCover, type ClipCorner, type LandingCandidate, type LandingRect } from '@munari/core'
 
 const box = (left: number, top: number, right: number, bottom: number): LandingRect => ({ left, top, right, bottom })
 const BELOW = box(0, 0, 200, 120)
@@ -150,5 +150,72 @@ describe('projectedCover', () => {
 
   it('covers nothing when every corner is behind the camera', () => {
     expect(projectedCover(inFront.map(([x, y]): ClipCorner => [x, y, -1]), 100, 100)).toBeNull()
+  })
+
+  it('matches the largest feasible subset across overlapping groups, backdrop reads, cycles, and chains', () => {
+    const box = { left: 0, top: 0, right: 100, bottom: 100 }
+    const rectOverlap = (a: LandingRect | null, b: LandingRect | null) =>
+      Boolean(a && b && Math.min(a.right, b.right) > Math.max(a.left, b.left) && Math.min(a.bottom, b.bottom) > Math.max(a.top, b.top))
+    const oracle = (candidates: readonly LandingCandidate[], above: (a: number, b: number) => boolean, maxWaitMs: number) => {
+      const n = candidates.length
+      const feasible = (mask: number) => {
+        for (let i = 0; i < n; i++) {
+          if (!(mask & (1 << i))) continue
+          const c = candidates[i]!
+          if (!c.canLand) return false
+          const members = c.group === undefined ? [i] : candidates.map((m, k) => (m.group === c.group ? k : -1)).filter((k) => k >= 0)
+          if (members.some((k) => !(mask & (1 << k)))) return false
+          if (!members.every((k) => candidates[k]!.waitedMs < maxWaitMs)) continue
+          for (let j = 0; j < n; j++) {
+            if (j === i || (mask & (1 << j))) continue
+            const w = candidates[j]!
+            if ((above(j, i) && rectOverlap(c.cover, w.pageBox)) || (above(i, j) && c.readsBackdrop && rectOverlap(c.cover, w.cover))) {
+              return false
+            }
+          }
+        }
+        return true
+      }
+      let union = 0
+      for (let mask = 0; mask < (1 << n); mask++) {
+        if (feasible(mask)) union |= mask
+      }
+      return candidates.map((c, i) => c.canLand && !(union & (1 << i)))
+    }
+
+    let cases = 0
+    for (const maskReady of [0, 1, 2, 3, 4, 5, 6, 7]) {
+      for (const maskBackdrop of [0, 1, 2, 5, 7]) {
+        for (const maskExpired of [0, 1, 2, 4]) {
+          for (const g of [undefined, 1] as const) {
+            const cands: LandingCandidate[] = [0, 1, 2].map((i) => ({
+              cover: box,
+              pageBox: box,
+              canLand: Boolean(maskReady & (1 << i)),
+              readsBackdrop: Boolean(maskBackdrop & (1 << i)),
+              waitedMs: maskExpired & (1 << i) ? LANDING_WAIT_MS : 0,
+              group: i < 2 ? g : undefined,
+            }))
+            // Includes a cyclic `above` relation (0 > 1 > 2 > 0) to prove queue termination.
+            const cycleAbove = (a: number, b: number) => (a + 1) % 3 === b
+            expect(landingWithheld(cands, cycleAbove, LANDING_WAIT_MS)).toEqual(oracle(cands, cycleAbove, LANDING_WAIT_MS))
+            cases += 1
+          }
+        }
+      }
+    }
+    expect(cases).toBe(320)
+
+    // 4-candidate chain where only the final node cannot land.
+    const chain: LandingCandidate[] = [0, 1, 2, 3].map((i) => ({
+      cover: { left: i * 50, top: 0, right: i * 50 + 80, bottom: 80 },
+      pageBox: { left: i * 50, top: 0, right: i * 50 + 80, bottom: 80 },
+      canLand: i < 3,
+      readsBackdrop: false,
+      waitedMs: 0,
+    }))
+    const incAbove = (a: number, b: number) => a > b
+    expect(landingWithheld(chain, incAbove, LANDING_WAIT_MS)).toEqual(oracle(chain, incAbove, LANDING_WAIT_MS))
+    expect(landingWithheld(chain, incAbove, LANDING_WAIT_MS)).toEqual([true, true, true, false])
   })
 })

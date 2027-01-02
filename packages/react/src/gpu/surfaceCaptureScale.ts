@@ -29,15 +29,20 @@ export interface CaptureScaleProps {
 
 /** The store scale `resolution` asks for, with `'auto'` counting the device pixels the slot covers. */
 export function slotCaptureScale({ resolution, size, placeEl }: CaptureScaleProps, devicePixelRatio = readSurfaceDevicePixelRatio()): number {
+  if (resolution !== 'auto') return resolveSurfaceScale(resolution, size, devicePixelRatio)
   const [x, y] = placeEl?.isConnected ? layoutScale(placeEl, placeEl.getBoundingClientRect()) : [1, 1]
   return resolveSurfaceScale(resolution, size, devicePixelRatio * Math.max(x, y))
+}
+
+/** Applies a pre-read scale to `source` and invalidates `host` when it changed. */
+export function applyCaptureScale(source: DomTextureSource | null, host: GpuHost, next: number): void {
+  if (!source || source.scale() === next) return
+  source.setScale(next)
+  host.invalidate()
 }
 
 /** Rescales `source` to the scale its Surface asks for, and draws again when it changed. */
 export function syncCaptureScale(source: DomTextureSource | null, host: GpuHost, props: CaptureScaleProps, devicePixelRatio?: number): void {
   if (!source) return
-  const next = slotCaptureScale(props, devicePixelRatio)
-  if (source.scale() === next) return
-  source.setScale(next)
-  host.invalidate()
+  applyCaptureScale(source, host, slotCaptureScale(props, devicePixelRatio))
 }

@@ -17,6 +17,7 @@ import type { GpuRenderer } from './gpuGeometry'
 import type { GpuMaterial } from './gpuDrawTypes'
 import type { ExtraAttribute } from './surfacePlane'
 import type { SurfaceTexture } from './surfaceTextureHandle'
+import { retireGpuResource } from './gpuRetire'
 import {
   createManifestDriver,
   getManifestDriverMeta,
@@ -151,8 +152,8 @@ export function getDynamicCache(renderer: GpuRenderer): DeviceDynamicCache {
     }
     const target = cache
     renderer.onDispose(() => {
-      target.fallbackTex.destroy()
-      target.transparentTex.destroy()
+      retireGpuResource(renderer.device, target.fallbackTex)
+      retireGpuResource(renderer.device, target.transparentTex)
       target.fallbackVideoFrame?.close()
       target.fallbackVideoFrame = null
       target.layouts.clear()

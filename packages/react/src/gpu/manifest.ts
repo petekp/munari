@@ -16,6 +16,7 @@
 // executes them on `GpuRenderer` and supplies `unlitSurfaceManifest` as default.
 
 import { createSurfacePipeline, fragmentConstants } from './surfacePipelineDepth'
+import { retireGpuResource } from './gpuRetire'
 import { SHADOW_MASK_FRAG_WGSL, SHADOW_MASK_TARGET } from './surfaceShadowConstants'
 import {
   DEFAULT_UNLIT_SURFACE_WGSL,
@@ -140,7 +141,7 @@ export function withManifestUniforms<T, R>(
       device.queue.writeBuffer(buffer, 0, bytes)
     } })
   } catch (error) {
-    buffer.destroy()
+    retireGpuResource(device, buffer)
     throw error
   }
 }
@@ -384,7 +385,7 @@ function buildManifestMaterial<TValues>(
       disposed = true
       built = false
       pipelines.dispose()
-      customBuffer?.destroy()
+      retireGpuResource(renderer.device, customBuffer)
     },
   }
   materialPrograms.set(material, manifest.wgsl)
