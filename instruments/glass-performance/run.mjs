@@ -18,6 +18,7 @@ import { pathToFileURL } from 'node:url'
 import path from 'node:path'
 import { cpus, tmpdir } from 'node:os'
 import { launchChrome, requireChrome } from '../findChrome.mjs'
+import { installPassTimer } from '../passTimer.mjs'
 import { sourcePatchPlugin } from '../sourcePatches.mjs'
 import { sourcePatches } from './sourcePatches.mjs'
 
@@ -40,7 +41,7 @@ await mkdir(output,{recursive:true})
 const observerModule = `
 import {InspectorBase} from 'three/webgpu'
 import {isCompleteDraw} from ${JSON.stringify('/@fs'+path.join(root,'instruments/completeDraw.ts'))}
-let renderer, restClock=null, keepAwake=0, rested=false, current=null, active=false, rows=[], nextId=0, resolving=false, pending=[], errors=[], controls={mode:'baseline'}, frozen=null, captureRequest=null, captureDraws=0
+let renderer, restClock=null, keepAwake=0, rested=false, current=null, active=false, rows=[], nextId=0, pending=[], errors=[], controls={mode:'baseline'}, frozen=null, captureRequest=null, captureDraws=0
 class GlassInspector extends InspectorBase {
   beginRender(uid,scene,camera,target) {
     if (!current) return
@@ -52,8 +53,8 @@ export function install(gl) {
   renderer=gl
   renderer.inspector=new GlassInspector()
   window.__glassDiagnostic={
-    start(mode){if(!restClock)throw new Error('Glass has no rest clock to keep awake');controls.mode=mode;rows=[];pending=[];errors=[];rested=false;restClock.wake();clearInterval(keepAwake);keepAwake=setInterval(()=>{if(!restClock.active())rested=true;restClock.wake()},1000);active=true},
-    async stop(){if(!restClock.active())rested=true;clearInterval(keepAwake);active=false;const limit=performance.now()+1000;while(rows.some(r=>!r.resolved)&&performance.now()<limit)await new Promise(r=>setTimeout(r,10));return {rows,errors,rested,controls,backend:renderer.backend.isWebGPUBackend?'webgpu':'webgl2',gpuTimer:renderer.backend.trackTimestamp===true,canvas:{width:renderer.domElement.width,height:renderer.domElement.height},info:{memory:{...renderer.info.memory},render:{...renderer.info.render}}}},
+    start(mode){if(!restClock)throw new Error('Glass has no rest clock to keep awake');controls.mode=mode;rows=[];pending=[];errors=[];rested=false;const pt=window.passTimer;if(pt){pt.paused=false;pt.onSample=(ms,passDurations)=>{const frame=pending.shift();if(!frame)return;if(ms!==null&&Array.isArray(passDurations)&&passDurations.length===frame.passes.length){for(let i=0;i<frame.passes.length;i++)frame.passes[i].gpuMs=passDurations[i];frame.gpuMs=ms}frame.resolved=true}}restClock.wake();clearInterval(keepAwake);keepAwake=setInterval(()=>{if(!restClock.active())rested=true;restClock.wake()},1000);active=true},
+    async stop(){if(!restClock.active())rested=true;clearInterval(keepAwake);active=false;const pt=window.passTimer;if(pt)pt.paused=true;const limit=performance.now()+1000;while(((pt?.pending??0)>0||rows.some(r=>!r.resolved))&&performance.now()<limit)await new Promise(r=>setTimeout(r,10));if(pt)pt.onSample=null;return {rows,errors,rested,controls,backend:renderer.backend.isWebGPUBackend?'webgpu':'webgl2',gpuTimer:pt?.timed===true,canvas:{width:renderer.domElement.width,height:renderer.domElement.height},info:{memory:{...renderer.info.memory},render:{...renderer.info.render}}}},
     mode(){return controls.mode},
     capture(configuration=null){if(active)throw new Error('Pixel capture is forbidden during timing');if(captureRequest)throw new Error('A fixed capture is already pending');return new Promise((resolve,reject)=>{frozen=configuration;captureDraws=0;window.__r3f.invalidate();const finish=value=>{clearTimeout(timeout);resolve(value)};const timeout=setTimeout(()=>{if(captureRequest===finish)captureRequest=null;reject(new Error('Fixed-frame capture timed out after 10 seconds'))},10000);captureRequest=finish})},
     ready:false,
@@ -84,8 +85,7 @@ export function end(gl) {
   current.cpuMs=performance.now()-current.t
   current.renderCalls=gl.info.render.calls-current.callsBefore
   current.record=active
-  if(active)rows.push(current)
-  pending.push(current)
+  if(active){rows.push(current);if(current.passes.length)pending.push(current)}
   current=null
   if(captureRequest&&!(isCompleteDraw(gl)&&++captureDraws>=3))window.__r3f.invalidate()
   else if(captureRequest){
@@ -96,20 +96,6 @@ export function end(gl) {
     const rgbaBase64=btoa(bytes);canvas.width=canvas.height=0
     const resolve=captureRequest;captureRequest=null;resolve({configuration:frozen,png,width,height,rgbaBase64})
   }
-
-  if(resolving)return
-  resolving=true
-  const batch=pending;pending=[]
-  gl.resolveTimestampsAsync('render').then(()=>{
-    const b=gl.backend
-    for(const frame of batch){
-      for(const pass of frame.passes){
-        if(b.hasTimestampQuery(pass.uid))pass.gpuMs=b.getTimestamp(pass.uid)
-      }
-      if(frame.passes.length&&frame.passes.every(p=>Number.isFinite(p.gpuMs)))frame.gpuMs=frame.passes.reduce((n,p)=>n+p.gpuMs,0)
-      frame.resolved=true
-    }
-  }).catch(e=>errors.push(String(e))).finally(()=>{resolving=false})
 }
 export function frozenTime(){return frozen?.time??null}
 export function includePanel(label){return controls.mode!=='card-only'||label==='glass-card'}
@@ -121,7 +107,7 @@ await server.listen()
 const prefix='--enable-features='
 const features=['CanvasDrawElement',...WEBGPU_CHROME_ARGS.flatMap(a=>a.startsWith(prefix)?a.slice(prefix.length).split(','):[])]
 let browser
-const results={revision:execFileSync('git',['rev-parse','HEAD'],{cwd:root,encoding:'utf8'}).trim(),host:cpus()[0]?.model,instrumentSha256:createHash('sha256').update(await readFile(import.meta.filename)).digest('hex'),settings:{rates,dprs,modes,duration,trials,legacyFinalAntialias,snapshotEnabled,width:1200,height:900},limitations:['GPU times cover render passes only; upload/copy work, queue wait, presentation/compositor delay and GPU idle time are excluded.','CPU compositor timing excludes other useFrame callbacks; CDP TaskDuration is the complete measured page task interval.','card-only removes the pill pass as a visual negative control; it is never a proposed product setting.','This probe uses served-only source instrumentation and the real Glass scene.','CPU slowdown does not throttle GPU execution.'],runs:[]}
+const results={revision:execFileSync('git',['rev-parse','HEAD'],{cwd:root,encoding:'utf8'}).trim(),host:cpus()[0]?.model,instrumentSha256:createHash('sha256').update(await readFile(import.meta.filename)).digest('hex'),settings:{rates,dprs,modes,duration,trials,legacyFinalAntialias,snapshotEnabled,width:1200,height:900},limitations:['renderGpuMs is the active-interval union of each frame\'s render passes via passTimer.mjs; individual passes[label].gpuMs values can overlap on tiled GPUs and sum to more than renderGpuMs.','Upload/copy work, queue wait, presentation/compositor delay, cross-frame overlap, and GPU idle time are excluded.','CPU compositor timing excludes other useFrame callbacks; CDP TaskDuration is the complete measured page task interval.','card-only removes the pill pass as a visual negative control; it is never a proposed product setting.','This probe uses served-only source instrumentation and the real Glass scene.','CPU slowdown does not throttle GPU execution.'],runs:[]}
 await writeFile(path.join(output,'instrument.mjs'),await readFile(import.meta.filename))
 const captureFixed=async(page,configuration)=>{let timeout;try{return await Promise.race([page.evaluate(configuration=>window.__glassDiagnostic.capture(configuration),configuration),new Promise((_,reject)=>{timeout=setTimeout(()=>reject(new Error('Fixed-frame capture exceeded the 10-second host deadline')),10000)})])}finally{clearTimeout(timeout)}}
 const snapshots = new Map()
@@ -134,14 +120,15 @@ try{
     const page=await browser.newPage(),errors=[]
     const caseName='trial'+trial+'-dpr'+dpr+'-cpu'+rate+'-'+mode
     page.on('pageerror',e=>errors.push(String(e)))
-    await page.evaluateOnNewDocument(finalAA=>{window.__glassFinalAA=finalAA},legacyFinalAntialias&&mode!=='final-aa-off')
+    await page.evaluateOnNewDocument(installPassTimer)
+    await page.evaluateOnNewDocument(finalAA=>{window.__glassFinalAA=finalAA;if(window.passTimer)window.passTimer.paused=true},legacyFinalAntialias&&mode!=='final-aa-off')
     await page.setViewport({width:1200,height:900,deviceScaleFactor:dpr})
     const cdp=await page.createCDPSession();await cdp.send('Performance.enable');await cdp.send('Emulation.setCPUThrottlingRate',{rate})
     await page.goto('http://127.0.0.1:'+server.httpServer.address().port+'/?scene=glass&framed&capture=auto',{waitUntil:'load',timeout:60000})
     await page.evaluate(()=>document.fonts.ready)
     await page.waitForFunction(()=>window.__glassDiagnostic?.ready&&window.__glass?.labels().length===2,{timeout:60000})
     assert.equal(await page.evaluate(()=>window.__r3f.gl.backend.isWebGPUBackend),true,'The diagnostic requires WebGPU')
-    assert.equal(await page.evaluate(()=>window.__r3f.gl.backend.trackTimestamp),true,'Actual GPU timestamp capability is required')
+    assert.equal(await page.evaluate(()=>window.passTimer?.timed===true),true,'Actual GPU timestamp capability is required')
     await page.evaluate(async mode=>{window.__glassDiagnostic.start(mode);await new Promise(r=>setTimeout(r,2000));await window.__glassDiagnostic.stop()},mode)
     const before=Object.fromEntries((await cdp.send('Performance.getMetrics')).metrics.map(m=>[m.name,m.value]))
     await page.evaluate(mode=>{window.__glassDiagnostic.start(mode);window.__glassRaf=[];let running=true,last=0;window.__stopGlassRaf=()=>{running=false};const f=t=>{if(last)window.__glassRaf.push(t-last);last=t;if(running)requestAnimationFrame(f)};requestAnimationFrame(f)},mode)

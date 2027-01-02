@@ -3,6 +3,7 @@ import { createHash } from 'node:crypto'
 import { mkdirSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import { launchChrome, requireChrome } from '../findChrome.mjs'
+import { installPassTimer } from '../passTimer.mjs'
 import { decodePng } from '../quality/png.mjs'
 import { checkMaterialSweep, sampleLightPositions } from './materialSweep.ts'
 import { WEBGPU_CHROME_ARGS } from '../webgpuChrome.mjs'
@@ -102,6 +103,7 @@ function checkSweep({ sweep, keySize, canvas, engine: observedEngine }) {
 }
 
 async function openFixture(page, arm) {
+  await page.evaluateOnNewDocument(installPassTimer)
   await page.setViewport(viewport)
   await page.goto(urls[arm].href, { waitUntil: 'domcontentloaded' })
   await page.waitForFunction(() => window.layoutTest?.diagnostics().accepted.length > 0, { timeout: 26000 })

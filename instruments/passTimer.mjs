@@ -24,7 +24,10 @@
 // not timed and new submissions add to no count, so `pending` drains to `0`.
 // A submission made before the pause still counts once its readback finishes.
 // `onSample` is captured when a counted frame opens (or on a later counted
-// submission in that frame if it was still `null`).
+// submission in that frame if it was still `null`). It receives
+// `(frameUnionMs, passDurations)` with `passDurations` in submission and pass
+// order (or `(null, null)` when the frame was dropped as untimed), while
+// `passMs` always adds the active-interval union.
 //
 // Leaves out idle gaps between passes, uploads, copies, CPU work, and
 // presentation.
@@ -39,28 +42,42 @@ export function installPassTimer() {
   let openFrame = null
   const finalizeFrame = (bucket) => {
     let ms = null
-    if (bucket.valid && bucket.intervals.length > 0) {
-      bucket.intervals.sort((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0))
-      let totalNs = 0n
-      let [curStart, curEnd] = bucket.intervals[0]
-      for (let i = 1; i < bucket.intervals.length; i++) {
-        const [start, end] = bucket.intervals[i]
-        if (start <= curEnd) {
-          if (end > curEnd) curEnd = end
-        } else {
-          totalNs += curEnd - curStart
-          curStart = start
-          curEnd = end
+    let passDurations = null
+    if (bucket.valid && bucket.intervals.length > 0 && bucket.intervals.length === bucket.passes) {
+      let complete = true
+      passDurations = new Array(bucket.passes)
+      for (let i = 0; i < bucket.passes; i++) {
+        const pair = bucket.intervals[i]
+        if (!pair) {
+          complete = false
+          break
         }
+        passDurations[i] = Number(pair[1] - pair[0]) / 1e6
       }
-      totalNs += curEnd - curStart
-      const totalMs = Number(totalNs) / 1e6
-      if (totalMs < 1000) ms = totalMs
+      if (complete) {
+        const sorted = [...bucket.intervals].sort((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0))
+        let totalNs = 0n
+        let [curStart, curEnd] = sorted[0]
+        for (let i = 1; i < sorted.length; i++) {
+          const [start, end] = sorted[i]
+          if (start <= curEnd) {
+            if (end > curEnd) curEnd = end
+          } else {
+            totalNs += curEnd - curStart
+            curStart = start
+            curEnd = end
+          }
+        }
+        totalNs += curEnd - curStart
+        const totalMs = Number(totalNs) / 1e6
+        if (totalMs < 1000) ms = totalMs
+      }
+      if (ms === null) passDurations = null
     }
     if (ms !== null) timer.passMs += ms
     else timer.untimed += bucket.passes
     timer.pending--
-    bucket.onSample?.(ms)
+    bucket.onSample?.(ms, passDurations)
   }
   const closeFrame = (bucket) => {
     if (!bucket || bucket.closed) return
@@ -152,6 +169,7 @@ export function installPassTimer() {
       }
       const bucket = openFrame
       for (const { passes, set, resolved, read } of batch) {
+        const offset = bucket.passes
         timer.passes += passes
         bucket.passes += passes
         bucket.pending++
@@ -164,7 +182,7 @@ export function installPassTimer() {
               bucket.valid = false
               break
             }
-            bucket.intervals.push([start, end])
+            bucket.intervals[offset + i] = [start, end]
           }
         }).catch(() => {
           bucket.valid = false

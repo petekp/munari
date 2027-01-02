@@ -23,11 +23,12 @@
 //   Counts frames presented per canvas (GPUCanvasContext.getCurrentTexture
 //   calls), queue submits, and animation-frame callbacks; reads main-thread
 //   task time (CDP Performance.getMetrics) and CPU time per Chrome process
-//   (CDP SystemInfo.getProcessInfo). GPU time is the sum of every
+//   (CDP SystemInfo.getProcessInfo). GPU pass sum is the sum of every
 //   SurfaceCanvas pass's timestamp-query duration (three's trackTimestamp,
-//   switched on by the same transform), resolved every 250 ms; it covers
-//   SurfaceCanvas renderers and the Light scene's own renderers, not Chrome's
-//   compositor. PROFILE=1 adds a 3 s CPU profile per row, after the window.
+//   switched on by the same transform), resolved every 250 ms; three exposes
+//   durations without start/end timestamps, so overlapping tiled passes count
+//   more than once (unlike passTimer.mjs). It covers SurfaceCanvas renderers
+//   and the Light scene's own renderers, not Chrome's compositor. PROFILE=1 adds a 3 s CPU profile per row, after the window.
 //   Rounds interleave modes and pages; every load is a new browser context.
 //   about:blank is the floor.
 // - activity: every lab scene with `bare`, per mode. Screenshots before and
