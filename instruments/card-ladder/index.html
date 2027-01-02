@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <link rel="icon" href="data:," />
+    <title>card-ladder — N-card /gpu scaling probe</title>
+    <style>
+      * { box-sizing: border-box; }
+      html, body, #root {
+        margin: 0;
+        min-height: 100%;
+        background: #f5f5f7;
+        font-family: system-ui, -apple-system, sans-serif;
+      }
+      .cl-grid {
+        display: grid;
+        gap: 12px;
+        padding: 16px;
+      }
+      .cl-grid[data-layout="fit"] {
+        grid-template-columns: repeat(8, 144px);
+      }
+      .cl-grid[data-layout="scroll"] {
+        grid-template-columns: repeat(4, 220px);
+        gap: 16px;
+        padding: 24px;
+        min-height: 2080px;
+        align-content: start;
+      }
+      .cl-slot,
+      .cl-card {
+        width: 144px;
+        height: 84px;
+      }
+      .cl-grid[data-layout="scroll"] .cl-slot,
+      .cl-grid[data-layout="scroll"] .cl-card {
+        width: 220px;
+        height: 112px;
+      }
+      .cl-card {
+        border-radius: 12px;
+        background: #ffffff;
+        color: #16181d;
+        padding: 10px 12px;
+        display: flex;
+        flex-direction: column;
+        justify-content: space-between;
+        border: 1px solid #d9dde5;
+      }
+      .cl-label {
+        font-size: 11px;
+        color: #5a6170;
+      }
+      .cl-btn {
+        align-self: flex-start;
+        font: inherit;
+        font-size: 12px;
+        padding: 4px 10px;
+        border-radius: 8px;
+        border: 1px solid #b8c0cf;
+        background: #f0f2f6;
+        color: #16181d;
+        cursor: pointer;
+      }
+      .cl-btn:hover,
+      .cl-btn[data-hover] {
+        background: #e2e7f0;
+      }
+    </style>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="./main.tsx"></script>
+  </body>
+</html>
