@@ -24,6 +24,7 @@ const MESH_SIZING = {
   'scenes/frontier-prototype/FrontierPeel.tsx': 'peelMeshSegments',
   'scenes/gpu-studio/gpuStudioFisheye.tsx': 'fisheyeMeshSegments',
   'scenes/gpu-studio/gpuStudioGenie.tsx': 'genieMeshSegments',
+  'scenes/paint/PaintShapeSurface.tsx': 'shapeMeshSegments',
   'scenes/slider/Slider.tsx': 'fisheyeMeshSegments',
   'scenes/tear-planner/TearPlanner.tsx': 'tearSheetMeshSegments',
 } satisfies Record<string, string>
