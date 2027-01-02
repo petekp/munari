@@ -119,7 +119,7 @@ as `material`:
 ```tsx
 import { useEffect, useMemo } from 'react'
 import { MeshBasicNodeMaterial } from 'three/webgpu'
-import { uv, vec3, vec4 } from 'three/tsl'
+import { materialOpacity, uv, vec3, vec4 } from 'three/tsl'
 import { Surface, applyCornerMask, decodeSurfaceColor, premultipliedOutput, useSurfaceNodes } from '@petepetrash/munari'
 
 function TintMaterial() {
@@ -127,7 +127,8 @@ function TintMaterial() {
   const material = useMemo(() => {
     const m = new MeshBasicNodeMaterial({ transparent: true, premultipliedAlpha: true })
     const sample = decodeSurfaceColor(applyCornerMask(surface.map.sample(uv()), surface.radiusMask()))
-    m.outputNode = premultipliedOutput(vec4(sample.rgb.mul(vec3(0.5, 1, 1)), sample.a))
+    const tinted = vec4(sample.rgb.mul(vec3(0.5, 1, 1)), sample.a)
+    m.outputNode = premultipliedOutput(tinted.mul(materialOpacity))
     return m
   }, [surface])
   useEffect(() => () => material.dispose(), [material])
@@ -147,7 +148,8 @@ function TintedCard({ children }: { children: React.ReactNode }) {
 ```
 
 `surface.map` is the capture. `applyCornerMask` cuts the Surface's rounded corners, and
-takes the sample before decoding.
+takes the sample before decoding. The [anchored button example](../apps/lab/src/examples/AnchoredButton.tsx)
+uses the same approach to tint a control and draw a bezel around it.
 
 - `surface.map.sample(uv)` reads the border box at uv 0 to 1. Do not rebuild the node as
   `texture(surface.map.value, uv)`. The texture is larger than the box when the root has

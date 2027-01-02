@@ -3,18 +3,15 @@
 // The law: every metric on the page matches the measurement in `docs/platform.md`
 // or the decision that records it.
 //
-// Ownership: this module holds static copy and types; `whySnippets.ts` holds
-// copyable JSX blocks; `Why.tsx`, `whyDiagrams.tsx`, and `whyStage.tsx` render them.
+// Read the examples as text so copyable imports never run in the page.
 
 import type { DemoId } from '../../components/sceneCatalog'
-import {
-  ANCHOR_TSL_SNIPPET,
-  CURVED_INPUT_SNIPPET,
-  ELEMENT_CAPTURE_SNIPPET,
-  HANDOFF_SNIPPET,
-  SNAPDOM_SNIPPET,
-  SPATIAL_BOARD_SNIPPET,
-} from './whySnippets'
+import HANDOFF_SNIPPET from '../../examples/LitCardHandoff.tsx?raw'
+import CURVED_INPUT_SNIPPET from '../../examples/CurvedSheet.tsx?raw'
+import ANCHOR_TSL_SNIPPET from '../../examples/AnchoredButton.tsx?raw'
+import SPATIAL_BOARD_SNIPPET from '../../examples/SpatialBoard.tsx?raw'
+import ELEMENT_CAPTURE_SNIPPET from '../../examples/PageWithLens.tsx?raw'
+import SNAPDOM_SNIPPET from '../../examples/enableCapture.ts?raw'
 
 export type DiagramKind = 'handoff' | 'curve' | 'anchor' | 'resize' | 'capture' | 'engines'
 

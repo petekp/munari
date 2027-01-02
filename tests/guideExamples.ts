@@ -1,7 +1,7 @@
 import { spawnSync } from 'node:child_process'
 import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import * as whyExamples from '../apps/lab/src/scenes/why/whySnippets'
+import { WHY_SECTIONS } from '../apps/lab/src/scenes/why/whyData'
 
 interface GuideExample { readonly guide: string; readonly line: number; readonly lang: 'ts' | 'tsx'; readonly code: string }
 
@@ -15,8 +15,8 @@ function guideExamples(root: string, guides: readonly string[]): GuideExample[] 
       examples.push({ guide, line, lang: match[1] === 'ts' ? 'ts' : 'tsx', code })
     }
   }
-  for (const [name, code] of Object.entries(whyExamples)) {
-    examples.push({ guide: 'Why Munari / ' + name, line: 1, lang: 'tsx', code })
+  for (const { id, code } of WHY_SECTIONS) {
+    examples.push({ guide: 'Why Munari / ' + id, line: 1, lang: 'tsx', code })
   }
   return examples
 }

@@ -4,7 +4,7 @@
 // DIY code with an on-demand live lab demo and the minimal JSX that implements it.
 //
 // Ownership: `App.tsx` mounts `WhyApp` at `?scene=why`; `whyData.ts`,
-// `whySnippets.ts`, `whyDiagrams.tsx`, and `whyStage.tsx` supply the copy,
+// `src/examples/`, `whyDiagrams.tsx` and `whyStage.tsx` supply the copy,
 // specimens, and single-active demo frame.
 
 import { useId, useRef, useState, type KeyboardEvent } from 'react'

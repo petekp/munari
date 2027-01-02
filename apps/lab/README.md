@@ -6,6 +6,10 @@ with HTML-in-canvas turned on. `npm run dev` starts Vite alone.
 The lab uses Munari as an outside app would, through its published entries only.
 `tests/boundary.test.ts` fails on any other import.
 
+The [Why Munari examples](src/examples/) are TypeScript files. Vite reads
+them as text for the copy buttons. The lab type-checks the files and
+`tests/docsIntegrity.test.ts` checks the examples the page actually offers.
+
 ## URLs
 
 The demos are in `DEMOS` in `src/components/sceneCatalog.ts`, and the other scenes in
