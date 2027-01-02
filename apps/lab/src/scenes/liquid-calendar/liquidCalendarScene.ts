@@ -168,14 +168,18 @@ export class RoomsScene {
 
   /** Puts a meeting down. It stays where it was when the others have no room left for it. */
   private put(piece: Piece, span: Span, passes = piece.passes): boolean {
-    const before = { wish: piece.wish, order: this.order, sides: new Map(piece.sides), passes: piece.passes }
+    const before = { wish: piece.wish, order: this.order, passes: piece.passes, sides: this.all.map((other) => ({ other, known: new Map(other.sides) })) }
     piece.wish = span
     piece.passes = passes
     this.touch(piece)
     const placed = this.arrange()
     const isPossible = fits(this.size, placed)
     if (isPossible) this.placed = placed
-    else ({ wish: piece.wish, order: this.order, sides: piece.sides, passes: piece.passes } = before)
+    else {
+      ;({ wish: piece.wish, order: this.order, passes: piece.passes } = before)
+      // Trying the new place made the others forget this one too.
+      for (const { other, known } of before.sides) other.sides = known
+    }
     piece.isSent = true
     return isPossible
   }

@@ -105,6 +105,32 @@ describe('a meeting pulled hard by its end', () => {
     expect(scene.placeOf(named('Lunch talk')).top).toBe(8.5)
   })
 
+  it.each(['by key', 'by release'])('keeps the next one below when it is sent %s to a room without a place for it', (way) => {
+    const { scene, named } = pull('Workshop', 6, 20, 3)
+    const full = named('Lea, Tom')
+    for (let i = 0; i < 16; i++) scene.step(full, 0, -1, false)
+    for (let i = 0; i < 28; i++) scene.step(full, 0, 1, true)
+    for (let half = 17; half > 0; half--) expect(scene.cut(full, wide.top + (half / 2) * wide.hour)).toBe(true)
+    vi.advanceTimersByTime(50)
+    const sent = named('Lunch talk')
+    const before = scene.placeOf(sent)
+    expect(before).toMatchObject({ left: 4, top: 8.5, bottom: 9 })
+    if (way === 'by key') scene.step(sent, 1, 0, false)
+    else {
+      const { left, top } = sent.block.box
+      const finger = { x: left + 40, y: top + 12 }
+      const hold = { fingers: [], before, isNew: false }
+      scene.take(sent, hold, [{ finger, edges: ['left', 'right', 'top', 'bottom'] }])
+      sent.block.move({ x: finger.x + wide.column, y: finger.y })
+      scene.wake()
+      vi.advanceTimersByTime(50)
+      scene.letGo(sent, hold, { isReleased: true })
+    }
+    expect(scene.placeOf(sent)).toEqual(before)
+    scene.step(named('Chess'), 0, -1, false)
+    expect(scene.placeOf(sent)).toEqual(before)
+  })
+
   it('lets the next one pass once the pulled one is carried down', () => {
     const { scene, named, piece } = pull('Workshop', 6, 20, 3)
     for (let i = 0; i < 2; i++) scene.step(piece, 0, 1, false)
