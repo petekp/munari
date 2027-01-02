@@ -1,0 +1,755 @@
+@import './paintChrome.css';
+
+/* Munari Paint — faithful Windows 95/98 beveled gray shell around a live
+   WebGPU SurfaceCanvas with sculpted material shapes and cast shadows. */
+
+.mp-app {
+  --mp-face: #c0c0c0;
+  --mp-light: #ffffff;
+  --mp-hi: #dfdfdf;
+  --mp-shadow: #808080;
+  --mp-dark: #000000;
+  --mp-navy: #000080;
+  --mp-blue-hi: #1084d0;
+  --mp-well: #808080;
+
+  position: fixed;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  background: var(--mp-face);
+  color: #000;
+  font-family: "MS Sans Serif", "Tahoma", "Segoe UI", Arial, sans-serif;
+  font-size: 11px;
+  user-select: none;
+  overflow: hidden;
+  border-top: 2px solid var(--mp-light);
+  border-left: 2px solid var(--mp-light);
+  border-right: 2px solid var(--mp-dark);
+  border-bottom: 2px solid var(--mp-dark);
+}
+
+/* Chrome SurfaceCanvas Slots */
+.mp-chrome-slot {
+  position: relative;
+  min-width: 0;
+  min-height: 0;
+}
+
+.mp-chrome-slot--titlebar {
+  height: 22px;
+  flex-shrink: 0;
+}
+
+.mp-chrome-slot--toolbox {
+  width: 58px;
+  flex-shrink: 0;
+}
+
+.mp-chrome-slot--inspector {
+  width: 256px;
+  flex-shrink: 0;
+}
+
+.mp-chrome-slot--colorbar {
+  height: 42px;
+  flex-shrink: 0;
+}
+
+.mp-chrome-slot--statusbar {
+  height: 25px;
+  flex-shrink: 0;
+}
+
+.mp-chrome-surface-root {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+/* Classic Win95 Title Bar */
+.mp-titlebar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  height: 100%;
+  padding: 0 4px 0 6px;
+  box-sizing: border-box;
+  background: linear-gradient(90deg, var(--mp-navy) 0%, var(--mp-blue-hi) 100%);
+  color: #fff;
+  font-weight: 700;
+  font-size: 11px;
+  letter-spacing: 0.01em;
+  flex-shrink: 0;
+}
+
+.mp-titlebar-left {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.mp-app-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 15px;
+  height: 15px;
+  background: #fff;
+  border: 1px solid #000;
+  font-size: 10px;
+}
+
+.mp-title-actions {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.mp-title-btn {
+  min-width: 20px;
+  height: 16px;
+  padding: 0 3px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--mp-face);
+  color: #000;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1;
+  border-top: 1px solid var(--mp-light);
+  border-left: 1px solid var(--mp-light);
+  border-right: 1px solid var(--mp-dark);
+  border-bottom: 1px solid var(--mp-dark);
+  cursor: pointer;
+}
+
+.mp-title-btn:active,
+.mp-title-btn[data-active] {
+  border-top: 1px solid var(--mp-dark);
+  border-left: 1px solid var(--mp-dark);
+  border-right: 1px solid var(--mp-light);
+  border-bottom: 1px solid var(--mp-light);
+}
+
+/* Menu Bar */
+.mp-menubar {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 1px;
+  height: 20px;
+  padding: 0 3px;
+  background: radial-gradient(
+    circle at var(--mp-light-x-pct, 18%) var(--mp-light-y-pct, 14%),
+    #d6d6d6 0%,
+    var(--mp-face) 38%,
+    #a6a6a6 100%
+  );
+  border-bottom: 1px solid var(--mp-shadow);
+  flex-shrink: 0;
+  z-index: 80;
+}
+
+.mp-menu-root {
+  position: relative;
+}
+
+.mp-menu-trigger {
+  height: 18px;
+  padding: 0 7px;
+  background: transparent;
+  border: 1px solid transparent;
+  color: #000;
+  font: inherit;
+  cursor: pointer;
+}
+
+.mp-menu-trigger:hover,
+.mp-menu-trigger[aria-expanded="true"] {
+  background: var(--mp-navy);
+  color: #fff;
+}
+
+.mp-menu-dropdown {
+  position: absolute;
+  top: 100%;
+  left: 0;
+  min-width: 196px;
+  padding: 2px;
+  background: var(--mp-face);
+  border-top: 1px solid var(--mp-light);
+  border-left: 1px solid var(--mp-light);
+  border-right: 2px solid var(--mp-dark);
+  border-bottom: 2px solid var(--mp-dark);
+  box-shadow: calc(var(--mp-light-dx, -0.6) * -4px) calc(var(--mp-light-dy, -0.6) * -4px) 6px rgba(0, 0, 0, 0.3);
+  z-index: 120;
+}
+
+.mp-menu-item {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  padding: 3px 8px 3px 4px;
+  background: transparent;
+  border: 0;
+  color: #000;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.mp-menu-item:hover:not(:disabled) {
+  background: var(--mp-navy);
+  color: #fff;
+}
+
+.mp-menu-item:disabled {
+  color: var(--mp-shadow);
+  cursor: default;
+}
+
+.mp-menu-check {
+  width: 16px;
+  flex-shrink: 0;
+  font-size: 10px;
+}
+
+.mp-menu-label {
+  flex: 1;
+}
+
+.mp-menu-shortcut {
+  margin-left: 16px;
+  opacity: 0.78;
+}
+
+.mp-menu-sep {
+  height: 1px;
+  margin: 3px 2px;
+  background: var(--mp-shadow);
+  border-bottom: 1px solid var(--mp-light);
+}
+
+/* Main Workspace */
+.mp-workspace {
+  flex: 1;
+  display: flex;
+  min-height: 0;
+  overflow: hidden;
+  border-top: 1px solid var(--mp-light);
+}
+
+/* Left Classic Toolbox */
+.mp-toolbox {
+  width: 100%;
+  height: 100%;
+  box-sizing: border-box;
+  padding: 3px;
+  background: var(--mp-face);
+  border-right: 1px solid var(--mp-shadow);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  flex-shrink: 0;
+  overflow-y: auto;
+}
+
+.mp-tool-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 1px;
+}
+
+.mp-tool-btn {
+  width: 25px;
+  height: 25px;
+  padding: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--mp-face);
+  color: #000;
+  border-top: 1px solid var(--mp-light);
+  border-left: 1px solid var(--mp-light);
+  border-right: 1px solid var(--mp-dark);
+  border-bottom: 1px solid var(--mp-dark);
+  box-shadow: inset -1px -1px 0 var(--mp-shadow), inset 1px 1px 0 var(--mp-hi);
+  cursor: pointer;
+}
+
+.mp-tool-btn[aria-pressed="true"] {
+  background: #e6e6e6;
+  border-top: 1px solid var(--mp-dark);
+  border-left: 1px solid var(--mp-dark);
+  border-right: 1px solid var(--mp-light);
+  border-bottom: 1px solid var(--mp-light);
+  box-shadow: inset 1px 1px 0 var(--mp-shadow);
+}
+
+.mp-tool-options {
+  min-height: 76px;
+  padding: 3px;
+  background: var(--mp-face);
+  border-top: 1px solid var(--mp-shadow);
+  border-left: 1px solid var(--mp-shadow);
+  border-right: 1px solid var(--mp-light);
+  border-bottom: 1px solid var(--mp-light);
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.mp-brush-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 1px;
+}
+
+.mp-opt-cell {
+  height: 15px;
+  padding: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: transparent;
+  border: 1px solid transparent;
+  cursor: pointer;
+}
+
+.mp-opt-cell[aria-pressed="true"] {
+  background: var(--mp-navy);
+  color: #fff;
+}
+
+.mp-brush-dot {
+  display: block;
+  background: currentColor;
+}
+
+.mp-brush-dot--round {
+  border-radius: 50%;
+}
+
+.mp-brush-dot--slash {
+  transform: rotate(-45deg);
+}
+
+.mp-brush-dot--backslash {
+  transform: rotate(45deg);
+}
+
+.mp-opt-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.mp-opt-row {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  min-height: 18px;
+  padding: 1px 2px;
+  background: transparent;
+  color: #000;
+  border: 0;
+  font: inherit;
+  font-size: 10px;
+  cursor: pointer;
+}
+
+.mp-opt-row[aria-pressed="true"] {
+  background: var(--mp-navy);
+  color: #fff;
+}
+
+.mp-eraser-sq {
+  display: inline-block;
+  background: #fff;
+  border: 1px solid #000;
+}
+
+.mp-line-bar {
+  display: block;
+  width: 34px;
+  background: currentColor;
+}
+
+.mp-fill-modes {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.mp-fill-btn {
+  height: 16px;
+  padding: 2px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: transparent;
+  border: 0;
+  cursor: pointer;
+}
+
+.mp-fill-btn[aria-pressed="true"] {
+  background: var(--mp-navy);
+}
+
+.mp-fill-swatch {
+  display: block;
+  width: 24px;
+  height: 9px;
+}
+
+.mp-fill-swatch--outline {
+  border: 1.5px solid #000;
+}
+
+.mp-fill-swatch--fill-outline {
+  background: #808080;
+  border: 1.5px solid #000;
+}
+
+.mp-fill-swatch--solid {
+  background: #4060b0;
+}
+
+.mp-fill-btn[aria-pressed="true"] .mp-fill-swatch--outline,
+.mp-fill-btn[aria-pressed="true"] .mp-fill-swatch--fill-outline {
+  border-color: #fff;
+}
+
+.mp-shape-picker {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  margin-top: 3px;
+  border-top: 1px solid var(--mp-shadow);
+  padding-top: 3px;
+}
+
+.mp-mini-kind {
+  padding: 1px 2px;
+  font: inherit;
+  font-size: 9px;
+  background: transparent;
+  border: 0;
+  text-align: center;
+  cursor: pointer;
+}
+
+.mp-mini-kind[aria-pressed="true"] {
+  background: var(--mp-navy);
+  color: #fff;
+}
+
+/* Sunken Canvas Well */
+.mp-canvas-well {
+  position: relative;
+  z-index: 15;
+  isolation: isolate;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  overflow: auto;
+  background: var(--mp-well);
+  border-top: 2px solid var(--mp-shadow);
+  border-left: 2px solid var(--mp-shadow);
+  border-right: 1px solid var(--mp-light);
+  border-bottom: 1px solid var(--mp-light);
+  box-shadow: inset calc(var(--mp-light-dx, -0.6) * -3px) calc(var(--mp-light-dy, -0.6) * -3px) 7px rgba(0, 0, 0, 0.28);
+}
+
+.mp-doc-pad {
+  padding: 18px 28px 28px 18px;
+  display: inline-block;
+  min-width: 100%;
+  min-height: 100%;
+  box-sizing: border-box;
+}
+
+.mp-doc-frame {
+  position: relative;
+  background: #fff;
+  box-shadow: calc(var(--mp-light-dx, -0.6) * -4px) calc(var(--mp-light-dy, -0.6) * -4px) 6px rgba(0, 0, 0, 0.34);
+}
+
+.mp-raster-slot {
+  position: absolute;
+  top: 0;
+  left: 0;
+}
+
+.mp-raster-canvas {
+  display: block;
+  image-rendering: pixelated;
+  image-rendering: crisp-edges;
+}
+
+.mp-shape-slot {
+  position: absolute;
+  pointer-events: none;
+}
+
+/* On /gpu, Munari wraps page-presented content in [data-gpu-page-slot] and
+   reparents liveRoot into captureRoot during scene capture. */
+.mp-shape-slot [data-gpu-page-slot] {
+  transform: rotate(var(--mp-shape-rot, 0rad));
+  transform-origin: center center;
+}
+
+.mp-shape-content {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  overflow: hidden;
+}
+
+.mp-shape-art-svg,
+.mp-shape-page-fallback-svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  pointer-events: none;
+}
+
+.mp-shape-art-svg {
+  display: block;
+}
+
+/* Fallback silhouette SVG shows only in page presentation so it never
+   doubles box borders or bakes undeformed ellipse strokes into GPU textures. */
+.mp-shape-page-fallback-svg {
+  display: none;
+}
+
+[data-gpu-page-slot] .mp-shape-page-fallback-svg {
+  display: block;
+}
+
+.mp-shape-ink-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+  pointer-events: none;
+}
+
+.mp-shape-text {
+  position: relative;
+  z-index: 1;
+  padding: 6px;
+  text-align: center;
+  line-height: 1.15;
+  white-space: pre-wrap;
+  word-break: break-word;
+  pointer-events: none;
+}
+
+/* Interactive Overlay above WebGPU Canvas */
+.mp-overlay {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 20;
+  touch-action: none;
+}
+
+.mp-cursor-cross {
+  cursor: crosshair;
+}
+
+.mp-cursor-move {
+  cursor: move;
+}
+
+.mp-cursor-zoom {
+  cursor: zoom-in;
+}
+
+.mp-cursor-dropper {
+  cursor: cell;
+}
+
+.mp-cursor-text {
+  cursor: text;
+}
+
+.mp-pixel-grid {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background-image:
+    linear-gradient(to right, rgba(0, 0, 0, 0.14) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(0, 0, 0, 0.14) 1px, transparent 1px);
+}
+
+.mp-preview-svg {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  overflow: visible;
+}
+
+.mp-marquee {
+  position: absolute;
+  border: 1px dashed #000;
+  outline: 1px dashed #fff;
+  pointer-events: none;
+}
+
+.mp-selection-box {
+  position: absolute;
+  border: 1px dashed #000;
+  outline: 1px dashed #fff;
+  cursor: move;
+  box-sizing: border-box;
+}
+
+/* Active Text Draft */
+.mp-text-draft {
+  position: absolute;
+  z-index: 40;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.mp-text-draft textarea {
+  width: 100%;
+  min-height: 54px;
+  padding: 4px;
+  border: 1px dashed #000080;
+  outline: none;
+  resize: both;
+  box-sizing: border-box;
+}
+
+.mp-text-actions {
+  display: flex;
+  gap: 3px;
+  padding: 3px;
+  background: var(--mp-face);
+  border-top: 1px solid var(--mp-light);
+  border-left: 1px solid var(--mp-light);
+  border-right: 1px solid var(--mp-dark);
+  border-bottom: 1px solid var(--mp-dark);
+  width: max-content;
+}
+
+/* Selected Shape Bounding Box & Handles */
+.mp-shape-bounds {
+  position: absolute;
+  border: 1px dashed #0050c8;
+  box-sizing: border-box;
+  cursor: move;
+  transform-origin: center center;
+}
+
+.mp-handle {
+  position: absolute;
+  width: 7px;
+  height: 7px;
+  background: #0050c8;
+  border: 1px solid #fff;
+  box-sizing: border-box;
+}
+
+.mp-handle--nw { left: -4px; top: -4px; cursor: nwse-resize; }
+.mp-handle--n { left: calc(50% - 3.5px); top: -4px; cursor: ns-resize; }
+.mp-handle--ne { right: -4px; top: -4px; cursor: nesw-resize; }
+.mp-handle--e { right: -4px; top: calc(50% - 3.5px); cursor: ew-resize; }
+.mp-handle--se { right: -4px; bottom: -4px; cursor: nwse-resize; }
+.mp-handle--s { left: calc(50% - 3.5px); bottom: -4px; cursor: ns-resize; }
+.mp-handle--sw { left: -4px; bottom: -4px; cursor: nesw-resize; }
+.mp-handle--w { left: -4px; top: calc(50% - 3.5px); cursor: ew-resize; }
+
+.mp-rotate-handle {
+  position: absolute;
+  left: calc(50% - 6px);
+  top: -22px;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: #ffd43b;
+  border: 1px solid #000;
+  cursor: grab;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.35);
+}
+
+.mp-rotate-handle::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  top: 100%;
+  width: 1px;
+  height: 10px;
+  background: #0050c8;
+  transform: translateX(-50%);
+}
+
+/* Draggable Studio Lamp Puck */
+.mp-lamp-puck {
+  position: absolute;
+  width: 26px;
+  height: 26px;
+  margin-left: -13px;
+  margin-top: -13px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: radial-gradient(circle at 35% 35%, #fffbe6, #ffd43b 65%, #e67700 100%);
+  border: 1.5px solid #000;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.45);
+  color: #5c3200;
+  font-size: 13px;
+  cursor: grab;
+  z-index: 45;
+}
+
+/* Document Resize Handles */
+.mp-doc-handle {
+  position: absolute;
+  width: 5px;
+  height: 5px;
+  background: var(--mp-navy);
+  z-index: 25;
+}
+
+.mp-doc-handle--e { right: -5px; top: calc(50% - 2.5px); cursor: ew-resize; }
+.mp-doc-handle--s { bottom: -5px; left: calc(50% - 2.5px); cursor: ns-resize; }
+.mp-doc-handle--se { right: -5px; bottom: -5px; cursor: nwse-resize; }
+
+.mp-doc-resize-preview {
+  position: absolute;
+  top: 0;
+  left: 0;
+  border: 1px dashed #000;
+  outline: 1px dashed #fff;
+  pointer-events: none;
+  z-index: 30;
+}
+
+@media (max-width: 900px) {
+  .mp-chrome-slot--inspector {
+    width: 184px;
+  }
+  .mp-mat-grid {
+    grid-template-columns: repeat(3, 1fr);
+  }
+}
+

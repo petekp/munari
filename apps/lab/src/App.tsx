@@ -49,6 +49,7 @@ const LAB_SCENES = [
   'materials',
   'frontier-prototype',
   'gpu-studio',
+  'paint',
   'stress',
 ] as const
 
@@ -101,6 +102,7 @@ const PAGE_SCENES = {
   rain: lazyPage(() => import('./scenes/rain/Rain'), 'RainApp'),
   'distortion-wave': lazyPage(() => import('./scenes/distortion-wave/DistortionWave'), 'DistortionWaveApp'),
   'gpu-studio': lazyPage(() => import('./scenes/gpu-studio/GpuStudio'), 'GpuStudioApp'),
+  paint: lazyPage(() => import('./scenes/paint/Paint'), 'PaintApp'),
   stress: lazyPage(() => import('./scenes/stress/Stress'), 'StressApp'),
 } as const
 
@@ -137,7 +139,7 @@ const SITE_TITLES = {
   materials: 'Materials · Munari',
   'frontier-prototype': 'Frontier prototypes · Munari',
 } as const
-const OMITS_NOTICE = new Set<SceneId>(['home', 'why', 'architecture', 'material-finishes', 'finish-demo', 'materials', 'frontier-prototype', 'gpu-studio', 'stress'])
+const OMITS_NOTICE = new Set<SceneId>(['home', 'why', 'architecture', 'material-finishes', 'finish-demo', 'materials', 'frontier-prototype', 'gpu-studio', 'paint', 'stress'])
 const EXPLAINS_MISSING_CAPTURE = new Set<SceneId>(['marble-hand', 'plume'])
 
 function isSitePage(scene: SceneId): scene is keyof typeof SITE_TITLES {
@@ -182,6 +184,7 @@ const ZERO_THREE_PAGE_SCENES = new Set<SceneId>([
   'slider',
   'tear-planner',
   'console',
+  'paint',
 ])
 
 function GpuPageReady() {
