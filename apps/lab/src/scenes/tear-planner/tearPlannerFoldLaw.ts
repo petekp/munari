@@ -175,17 +175,42 @@ export function tearSheetMeshSegments(width: number, height: number): [number[],
 }
 
 /** Where material point (x, y) of the sheet sits under `fold`. */
-export function foldPoint(x: number, y: number, fold: Fold | null): SurfaceDeformPoint {
-  if (!fold) return { x, y, z: 0 }
+export function foldPoint(x: number, y: number, fold: Fold | null, out?: { x: number; y: number; z: number }): SurfaceDeformPoint {
+  if (!fold) {
+    if (out) { out.x = x; out.y = y; out.z = 0; return out }
+    return { x, y, z: 0 }
+  }
   const { nx, ny, r } = fold
   const d = x * nx + y * ny - fold.s0
-  if (d <= 0) return { x, y, z: 0 }
+  if (d <= 0) {
+    if (out) { out.x = x; out.y = y; out.z = 0; return out }
+    return { x, y, z: 0 }
+  }
   const half = Math.PI * r
+  let px: number
+  let py: number
+  let pz: number
   if (d <= half) {
     const a = d / r
     const shift = r * Math.sin(a) - d
-    return { x: x + shift * nx, y: y + shift * ny, z: Math.max(r * (1 - Math.cos(a)), (FLAP_MIN_LIFT * d) / half) }
+    px = x + shift * nx
+    py = y + shift * ny
+    pz = Math.max(r * (1 - Math.cos(a)), (FLAP_MIN_LIFT * d) / half)
+  } else {
+    const shift = half - 2 * d
+    px = x + shift * nx
+    py = y + shift * ny
+    pz = Math.max(2 * r, FLAP_MIN_LIFT) + (d - half) * 0.01
   }
-  const shift = half - 2 * d
-  return { x: x + shift * nx, y: y + shift * ny, z: Math.max(2 * r, FLAP_MIN_LIFT) + (d - half) * 0.01 }
+  if (out) { out.x = px; out.y = py; out.z = pz; return out }
+  return { x: px, y: py, z: pz }
+}
+
+/** Precomputes a closure-local reusable point for per-vertex folding with zero heap churn. */
+export function createFoldPlace(fold: Fold | null): (x: number, y: number) => { x: number; y: number; z: number } {
+  const out = { x: 0, y: 0, z: 0 }
+  return (x, y) => {
+    foldPoint(x, y, fold, out)
+    return out
+  }
 }

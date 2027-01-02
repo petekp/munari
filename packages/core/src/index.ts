@@ -115,7 +115,8 @@ export type { SelectionBox } from './paint/selectionBoxes'
 export type { ElementSelection, RecoloredText, SelectedBlock } from './paint/textSelection'
 export { createSelectionColorReader } from './paint/selectionColors'
 export { createInputWindow, INPUT_EVENTS, INPUT_WINDOW_MS, restoreScroll, type HearOptions, type InputWindow } from './paint/inputWindow'
-export { hasRunningMotion, holdMotion, matchMotion, matchMotionPairs, readMotionPoses, releaseMotion, rewindMotion, runningAnimations, stopMotionAt, type MotionPoses, type StoppedMotion } from './paint/motionHold'
+export { batchHoldTransitions } from './paint/holdTransitions'
+export { hasRunningMotion, holdMotion, matchMotion, matchMotionPairs, pauseAnimations, readMotionPoses, releaseMotion, rewindMotion, runningAnimations, stopMotionAt, type MotionPoses, type StoppedMotion } from './paint/motionHold'
 export {
   DENSITY_BAND,
   storeForBox,

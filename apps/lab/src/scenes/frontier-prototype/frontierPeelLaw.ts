@@ -44,36 +44,70 @@ export function peelMeshSegments(width: number, height: number): [number, number
   return cylinderMeshSegments([width, height], peelRadiusPx(width))
 }
 
+function writePeelPoint(
+  x: number,
+  y: number,
+  nx: number,
+  ny: number,
+  lineDist: number,
+  r: number,
+  piR: number,
+  out?: { x: number; y: number; z: number },
+): SurfaceDeformPoint {
+  const d = x * nx + y * ny - lineDist
+  if (d <= 0) {
+    if (out) { out.x = x; out.y = y; out.z = 0; return out }
+    return { x, y, z: 0 }
+  }
+  let px: number
+  let py: number
+  let pz: number
+  if (d <= piR) {
+    const alpha = d / r
+    const shift = r * Math.sin(alpha) - d
+    px = x + shift * nx
+    py = y + shift * ny
+    pz = r * (1 - Math.cos(alpha))
+  } else {
+    const over = d - piR
+    const shift = piR - 2 * d
+    px = x + shift * nx
+    py = y + shift * ny
+    // Gentle 0.04 slope prevents z-fighting where deep folds overlap the curl crest.
+    pz = 2 * r + over * 0.04
+  }
+  if (out) { out.x = px; out.y = py; out.z = pz; return out }
+  return { x: px, y: py, z: pz }
+}
+
+/** Precomputes crease trigonometry once per sheet with a closure-local reusable point. */
+export function createPeelPlace(params: PeelParams): (x: number, y: number) => SurfaceDeformPoint {
+  const out = { x: 0, y: 0, z: 0 }
+  if (params.amount <= 0.0005) {
+    return (x, y) => {
+      out.x = x
+      out.y = y
+      out.z = 0
+      return out
+    }
+  }
+  const { nx, ny, lineDist } = peelCreaseLine(params)
+  const r = Math.max(12, params.radiusPx)
+  const piR = Math.PI * r
+  return (x, y) => writePeelPoint(x, y, nx, ny, lineDist, r, piR, out)
+}
+
 export function evaluatePeelPoint(
   x: number,
   y: number,
   params: PeelParams,
+  out?: { x: number; y: number; z: number },
 ): SurfaceDeformPoint {
   if (params.amount <= 0.0005) {
+    if (out) { out.x = x; out.y = y; out.z = 0; return out }
     return { x, y, z: 0 }
   }
   const { nx, ny, lineDist } = peelCreaseLine(params)
   const r = Math.max(12, params.radiusPx)
-  const d = x * nx + y * ny - lineDist
-  if (d <= 0) {
-    return { x, y, z: 0 }
-  }
-  const piR = Math.PI * r
-  if (d <= piR) {
-    const alpha = d / r
-    const shift = r * Math.sin(alpha) - d
-    return {
-      x: x + shift * nx,
-      y: y + shift * ny,
-      z: r * (1 - Math.cos(alpha)),
-    }
-  }
-  const over = d - piR
-  const shift = piR - 2 * d
-  return {
-    x: x + shift * nx,
-    y: y + shift * ny,
-    // Gentle 0.04 slope prevents z-fighting where deep folds overlap the curl crest.
-    z: 2 * r + over * 0.04,
-  }
+  return writePeelPoint(x, y, nx, ny, lineDist, r, Math.PI * r, out)
 }

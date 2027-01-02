@@ -28,7 +28,7 @@ import {
   useCanvasFrame,
 } from '@petepetrash/munari'
 import { Button, Slider, Tag } from '../../components/system'
-import { evaluatePeelPoint, peelCreaseLine, peelMeshSegments, peelRadiusPx } from './frontierPeelLaw'
+import { createPeelPlace, peelCreaseLine, peelMeshSegments, peelRadiusPx } from './frontierPeelLaw'
 import {
   PEEL_SHADOW_PAD,
   createPeelCardMaterial,
@@ -162,7 +162,7 @@ function PeelSceneRig({
         angleRad: currentAngleRef.current,
         radiusPx,
       }
-      deformSurfaceGeometry(geo, [w, h], (x, y) => evaluatePeelPoint(x, y, params))
+      deformSurfaceGeometry(geo, [w, h], createPeelPlace(params))
       const crease = peelCreaseLine(params)
       uniforms.cardSize.value.set(w, h)
       uniforms.peelNormal.value.set(crease.nx, crease.ny)

@@ -25,7 +25,6 @@ import {
 import { FRAME_UNIFORM_BYTES, FRAME_UNIFORMS_WGSL } from './surfaceDrawState'
 import { retireGpuResource } from './gpuRetire'
 import {
-  bumpSurfaceTextureViewVersions,
   createSurfaceTextureViews,
   pickSurfaceTextureView,
   setTextureMipsPending,
@@ -388,7 +387,6 @@ export function createGpuSurfaceTexture(renderer: GpuRenderer): GpuSurfaceTextur
         { texture, premultipliedAlpha: true },
         [w, h],
       )
-      bumpSurfaceTextureViewVersions(views)
       if (mips && alloc && alloc.mipCount > 1) {
         renderer.generateMipmaps(texture, alloc.mipCount)
       }

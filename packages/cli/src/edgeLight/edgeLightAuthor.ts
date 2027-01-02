@@ -67,11 +67,10 @@ const sideImage = tgpu.fn([d.f32, d.f32, d.f32, d.f32], d.f32)((along, across, f
   return (std.exp(-(a * a)) / (b * b + 1.0)) * (facing * 0.3 + 0.7)
 })
 
-/** How `at`, CSS px from the card's center with y down, is lit. */
-export const edgeShine = tgpu.fn([d.vec2f, d.vec2f, d.vec4f], EdgeShine)((at, half, radii) => {
+/** How `at`, CSS px from the card's center with y down, is lit given its precomputed `drawn` outline. */
+export const edgeShineFromOutline = tgpu.fn([d.vec2f, d.vec2f, d.vec4f, d.vec3f], EdgeShine)((at, half, radii, drawn) => {
   'use gpu'
   const key = edgeLightLayout.$.u
-  const drawn = surfaceCardOutline(at, half, radii, 0.0)
   const soft = surfaceCardOutline(at, half, radii, std.min(d.f32(EDGE_LOOK.leastMixRadius), std.min(half.x, half.y)))
   const toOutline = std.select(drawn.yz.mul(drawn.x), soft.yz.mul(soft.x), drawn.x < 0.0)
   const toward = key.light.sub(at.sub(toOutline))
@@ -86,6 +85,13 @@ export const edgeShine = tgpu.fn([d.vec2f, d.vec2f, d.vec4f], EdgeShine)((at, ha
     highlight: (upright + level) * key.power,
     wash: wash * key.power,
   })
+})
+
+/** How `at`, CSS px from the card's center with y down, is lit. */
+export const edgeShine = tgpu.fn([d.vec2f, d.vec2f, d.vec4f], EdgeShine)((at, half, radii) => {
+  'use gpu'
+  const drawn = surfaceCardOutline(at, half, radii, 0.0)
+  return edgeShineFromOutline(at, half, radii, drawn)
 })
 
 /** One 8-bit level. */

@@ -49,10 +49,11 @@ const genieFlight = (w, h, dockX, dockY, slotHalf, loopRadius) => {
 }
 function tearSheet(scene, sheet) {
   const { fold } = tear.solveFold(sheet.width - 2, sheet.height - 2, sheet.width - 120, sheet.height - 160, sheet.width, sheet, true)
-  return { scene, size: [sheet.width, sheet.height], segments: tear.tearSheetMeshSegments(sheet.width, sheet.height), place: (x, y) => tear.foldPoint(x, y, fold) }
+  return { scene, size: [sheet.width, sheet.height], segments: tear.tearSheetMeshSegments(sheet.width, sheet.height), makePlace: () => tear.createFoldPlace(fold) }
 }
 const DENSE_SHEET = [420, 380]
 const peelCard = [360, 420]
+const peelParams = { width: peelCard[0], height: peelCard[1], amount: 0.54, angleRad: 0.46, radiusPx: peel.peelRadiusPx(peelCard[0]) }
 const CASES = [
   { scene: 'genie, scheda window with loop', ...genieFlight(465, 345, -99, -424, 5, 52) },
   { scene: 'genie, quadrato window', ...genieFlight(241, 261, 205, -470, 5, 0) },
@@ -66,7 +67,15 @@ const CASES = [
     scene: 'dense sheet, bent at every vertex',
     size: DENSE_SHEET,
     segments: [220, 200],
-    place: (x, y) => ({ x, y, z: 6 * Math.sin(x / 9) * Math.cos(y / 11) }),
+    makePlace: () => {
+      const out = { x: 0, y: 0, z: 0 }
+      return (x, y) => {
+        out.x = x
+        out.y = y
+        out.z = 6 * Math.sin(x / 9) * Math.cos(y / 11)
+        return out
+      }
+    },
   },
   tearSheet('tear planner', page.FULL_SHEET),
   tearSheet('tear planner, compact sheet', page.COMPACT_SHEET),
@@ -74,7 +83,7 @@ const CASES = [
     scene: 'frontier peel',
     size: peelCard,
     segments: peel.peelMeshSegments(...peelCard),
-    place: (x, y) => peel.evaluatePeelPoint(x, y, { width: peelCard[0], height: peelCard[1], amount: 0.54, angleRad: 0.46, radiusPx: peel.peelRadiusPx(peelCard[0]) }),
+    makePlace: () => peel.createPeelPlace(peelParams),
   },
 ]
 
@@ -107,14 +116,22 @@ function timed(once) {
   return { firstMs, medianMs: Number(times[Math.floor(times.length / 2)].toFixed(3)), p95Ms: Number(times[Math.floor(times.length * 0.95)].toFixed(3)) }
 }
 
-const results = CASES.map(({ scene, size, segments, place }) => {
+const results = CASES.map(({ scene, size, segments, place, makePlace }) => {
   const { geometry, cells, build } = surfacePlane(size, segments)
   const position = geometry.getAttribute('position')
   const deformTo = (at) => deform.deformSurfaceGeometry(geometry, size, at)
-  const shifted = (shift) => (x, y, i) => {
-    const p = place(x, y, i)
-    return { x: p.x, y: p.y, z: (p.z ?? 0) + shift }
+  const shifted = (shift) => {
+    const out = { x: 0, y: 0, z: 0 }
+    const inner = makePlace ? makePlace() : place
+    return (x, y, i) => {
+      const p = inner(x, y, i)
+      out.x = p.x
+      out.y = p.y
+      out.z = (p.z ?? 0) + shift
+      return out
+    }
   }
+  const restCall = () => deformTo(makePlace ? makePlace() : place)
   const poses = [shifted(0), shifted(0.5)]
   const directions = normalLaw.createPlaneNormals(cells[0] + 1, cells[1] + 1)
   return {
@@ -122,7 +139,7 @@ const results = CASES.map(({ scene, size, segments, place }) => {
     cells,
     vertices: position.count,
     build,
-    rest: timed(() => deformTo(place)),
+    rest: timed(restCall),
     moving: timed((i) => deformTo(poses[i % 2])),
     finishDirections: timed(() => directions.update(position.array)),
   }

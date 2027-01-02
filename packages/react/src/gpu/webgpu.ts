@@ -21,6 +21,7 @@ import {
   type CachedPipelines,
   type GpuRenderer,
 } from './gpuGeometry'
+import { batchDomHolds } from './domHoldBatch'
 import { createMipmapGenerator } from './webgpuMipmaps'
 import { createFrameRing, writeFrameUniforms } from './frameUniforms'
 import { beginGpuFrame, endGpuFrame, flushGpuRetirements, retireGpuResource } from './gpuRetire'
@@ -156,7 +157,7 @@ export async function createGpuRenderer(
     if (blurFailed) return Promise.resolve()
     blurPromise ??= import('./backdropBlur')
       .then(({ createBackdropBlur }) =>
-        createBackdropBlur(device, format, backdropBindGroupLayout, backdropSampler),
+        createBackdropBlur(device, backdropBindGroupLayout, backdropSampler),
       )
       .then((engine) => {
         if (intentionallyDisposed) {
@@ -239,11 +240,13 @@ export async function createGpuRenderer(
 
   const flushReceipts = (receipts: readonly DrawReceipt[]) => {
     try {
-      for (const r of receipts) {
-        const receipt = pendingSamples.has(r.item) ? { ...r.receipt, samplesPending: true } : r.receipt
-        runCallback(() => r.item.onPassComplete?.(receipt))
-        for (const fn of samplingReceipts.get(r.item) ?? []) runCallback(() => fn(receipt, r.item.owner))
-      }
+      batchDomHolds(() => {
+        for (const r of receipts) {
+          const receipt = pendingSamples.has(r.item) ? { ...r.receipt, samplesPending: true } : r.receipt
+          runCallback(() => r.item.onPassComplete?.(receipt))
+          for (const fn of samplingReceipts.get(r.item) ?? []) runCallback(() => fn(receipt, r.item.owner))
+        }
+      })
     } finally {
       samplingReceipts.clear()
       pendingSamples.clear()
@@ -427,15 +430,9 @@ export async function createGpuRenderer(
               backdrop.scene,
               colorTex.width,
               colorTex.height,
-              items,
-              baseIndices,
-              backdropIndices,
               frameCtx.tail[1] || 1,
-              isSolid,
               frameCtx.band ?? null,
               frameCtx.viewportW,
-              bind,
-              slices,
             )
             const pass2 = encoder.beginRenderPass(backdrop.attachments)
             cutToBand(pass2, colorTex, frameCtx)
@@ -451,7 +448,6 @@ export async function createGpuRenderer(
           framesInFlight += 1
           void device.queue.onSubmittedWorkDone().then(frameComplete, frameComplete)
         } finally {
-          blurEngine?.settle(submitted)
           mipmaps.settle(flushedMips, submitted)
           inRenderEncoder = false
           popDevScope(device, pushValidationError)
