@@ -6,7 +6,7 @@
 // Ownership: this module reads poses, meshes and draw order. It writes nothing
 // on the page and holds no pointer state; `gpuPointerGate.ts` does.
 
-import { deepestElementAt, surfaceCursorAt, surfaceRadiusSd } from '@munari/core'
+import { deepestElementAt, surfaceRadiusSd } from '@munari/core'
 import { mat4Multiply, rayFromNdc, raycastIndexedMesh, uvOnTrianglePlane, type Mat4, type MeshHit, type Ray, type RayHit } from './math'
 import { hostInternals, type GpuHost, type RegisteredSurface, type ViewMapping } from './host'
 import type { GpuRenderer } from './gpuGeometry'
@@ -71,14 +71,6 @@ function submittedSurfaceDrawOrder(renderer: GpuRenderer | null) {
 function clientPointOn(el: HTMLElement, hit: RayHit) {
   const r = el.getBoundingClientRect()
   return { x: r.left + hit.u * r.width, y: r.top + (1 - hit.v) * r.height }
-}
-
-export function cursorForHit(result: SurfaceHitResult): string {
-  const el = result.surface.element()
-  if (!el) return ''
-  const { x, y } = clientPointOn(el, result.hit)
-  const target = deepestElementAt(el, x, y)
-  return target ? surfaceCursorAt(target) : ''
 }
 
 function passesOutline(surface: RegisteredSurface, hit: RayHit, view?: ViewMapping | null): boolean {

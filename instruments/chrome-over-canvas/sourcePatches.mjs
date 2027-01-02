@@ -19,7 +19,7 @@ export const sourcePatches = [
   },
   {
     probe: 'chrome-over-canvas',
-    file: 'packages/react/src/gpu/gpuPointerGate.ts',
+    file: 'packages/react/src/gpu/gpuPointerCanvas.ts',
     edits: [
       {
         marker: GPU_RULE,

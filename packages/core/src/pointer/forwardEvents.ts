@@ -22,12 +22,10 @@ import {
   pressOn,
   refCounted,
 } from './pointerMirror'
-import { geometricHit } from './geometricHit'
-import { HELD_HIT_ATTRIBUTE } from '../paint/parking'
-import { paintStackAt } from './paintStack'
+import { deepestHitWithCursor, type DeepestHit } from './paintStack'
 import { relay } from './relay'
 import { chainOf } from './twins'
-import { clearActive, pointerInit, relayMove, relayMoveOf, releaseActive, updateHover } from './hoverMirror'
+import { clearActive, pointerInit, relayMove, relayMoveOf, releaseActive, surfaceCursorAt, updateHover } from './hoverMirror'
 import {
   beginSurfaceDrag,
   clearPointerState,
@@ -43,64 +41,8 @@ import { placePickersBy, releasePickerKey, standForPickerKey, type DrawnCentreOf
 import { keepTap } from './tapClick'
 import { latestTouchSlid } from './pressCount'
 
-function hitTestInDocument(root: Element, x: number, y: number): Element | null {
-  if ('elementsFromPoint' in root.ownerDocument) {
-    const stack = paintStackAt(root, x, y)
-    if (stack.length > 0) {
-      for (const el of stack) if (root.contains(el)) return el
-      return null
-    }
-  }
-  return geometricHit(root, x, y)
-}
-
-/**
- * Deepest descendant of `root` that accepts the pointer at (x, y) — or null,
- * when nothing there does.
- *
- * `pointer-events` is honoured for the same reason the browser honours it: a
- * Surface is a slab of glass, and it is clear everywhere its DOM declined to
- * paint. A floating layer is the worked example — a full-size container
- * standing in front of its panel, `pointer-events: none`, holding a popover
- * that sets `auto`. Without this, the slab caught every ray the moment it went
- * live and the panel behind it went dead (see Surface.Mesh's
- * `pointerEvents="content"`).
- *
- * `none` is not a wall: a descendant may set `auto` and be hittable inside a
- * transparent ancestor — that is precisely the portal-container idiom. So the
- * walk descends through transparent elements and only refuses to *land* on
- * them.
- *
- * Note this reads the *computed* value, which is inherited. The parking canvas
- * is `pointer-events: none`, so createDomTextureSource re-roots the cascade on
- * the source element; without that every element here would read as clear.
- */
 export function deepestElementAt(root: Element, x: number, y: number): Element | null {
-  // The browser's own hit test first: document.elementsFromPoint returns the
-  // real paint-order stack — z-index and stacking contexts resolved, with
-  // pointer-events, visibility and zero-size handled natively — and it DOES
-  // see parked canvas-fallback subtrees (measured, Chrome 150). The geometric
-  // walk below can only see DOM order, which paint order is allowed to
-  // contradict: measured — a sonner toast (z 999999999, FIRST
-  // child of the chrome layer) painted above the dialog overlay (z 50, later
-  // sibling), and the walk handed the pointer to the overlay underneath the
-  // visible toast. Every parked source is hit-tested at the viewport origin,
-  // so the stack holds elements of every overlapping source — filtering to
-  // `root` keeps our own subtree's order intact.
-  //
-  // A nonempty stack with nothing from this root is a definitive miss.
-  // Outside the viewport or without a layout engine we may have no stack.
-  if (root instanceof HTMLElement && root.hasAttribute(HELD_HIT_ATTRIBUTE)) {
-    const savedStyle = root.getAttribute('style')
-    root.style.pointerEvents = 'auto'
-    try {
-      return hitTestInDocument(root, x, y)
-    } finally {
-      if (savedStyle === null) root.removeAttribute('style')
-      else root.setAttribute('style', savedStyle)
-    }
-  }
-  return hitTestInDocument(root, x, y)
+  return deepestHitWithCursor(root, x, y).target
 }
 
 // ---- focus modality mirroring -------------------------------------------
@@ -227,6 +169,7 @@ export function notePointerModality(): void {
 export interface ForwardResult {
   target: Element
   focused: boolean
+  cursor: string
 }
 
 /**
@@ -234,6 +177,8 @@ export interface ForwardResult {
  * hears the cancel even when the ray has since left it, so `mirror.active`
  * wins over whatever is under the pointer now.
  */
+const cursorOf = (target: Element): string => (target.isConnected ? surfaceCursorAt(target) : '')
+
 function forwardCancel(
   root: HTMLElement,
   mirror: PointerMirror,
@@ -249,7 +194,7 @@ function forwardCancel(
   clearActive(root, mirror)
   endSurfaceDrag(pointer.pointerId)
   flushPendingClears()
-  return cancelTarget ? { target: cancelTarget, focused: false } : null
+  return cancelTarget ? { target: cancelTarget, focused: false, cursor: cursorOf(cancelTarget) } : null
 }
 
 function forwardRelease(
@@ -342,7 +287,7 @@ function forwardHeld(
   const init = pointerInit(pointer, x, y)
   if (kind === 'move') {
     relayMoveOf(mirror.active, held, init)
-    return { target: held, focused: false }
+    return { target: held, focused: false, cursor: cursorOf(held) }
   }
   endSurfaceDrag(pointer.pointerId)
   relay(held, new PointerEvent('pointerup', init))
@@ -351,7 +296,7 @@ function forwardHeld(
   clearActive(root, mirror)
   clearPointerState(root)
   flushPendingClears()
-  return { target: held, focused: false }
+  return { target: held, focused: false, cursor: cursorOf(held) }
 }
 
 /** A finger that slid hovers nothing once it lifts. Only a tap leaves its hover behind, as on the page. */
@@ -366,9 +311,9 @@ function pointIn(root: HTMLElement, u: number, v: number) {
   return { x: rect.left + u * rect.width, y: rect.top + (1 - v) * rect.height }
 }
 
-function deliveryTarget(root: HTMLElement, x: number, y: number, kind: string, delivery?: 'held' | 'outside') {
-  if (delivery === 'outside' || (delivery === 'held' && kind === 'move')) return null
-  return deepestElementAt(root, x, y)
+function deliveryTarget(root: HTMLElement, x: number, y: number, kind: string, delivery?: 'held' | 'outside'): DeepestHit {
+  if (delivery === 'outside' || (delivery === 'held' && kind === 'move')) return { target: null, cursor: '' }
+  return deepestHitWithCursor(root, x, y)
 }
 
 /**
@@ -413,7 +358,9 @@ export function forwardPointer(
   )
     return null
   const { x, y } = pointIn(root, u, v)
-  const target = deliveryTarget(root, x, y, kind, delivery)
+  const hit = deliveryTarget(root, x, y, kind, delivery)
+  const { target } = hit
+  let { cursor } = hit
   const mirror = mirrorOf(root)
   // One pointer presses the content at a time, and it hears no other until then.
   if (mirror.active && mirror.active.pointerId !== pointer.pointerId) return null
@@ -458,11 +405,13 @@ export function forwardPointer(
     mirror.active = pressOn(target, pointer)
     mirror.look.begin(target, mirror.active.touch)
     forwardDown(root, mirror.active, init)
+    cursor = cursorOf(target)
   } else {
     const press = mirror.active
     focused = forwardRelease(root, mirror, target, init, pointer, delivery === 'held')
     keepRealTap(root, mirror, press, pointer, u, v)
+    cursor = cursorOf(target)
   }
 
-  return { target, focused }
+  return { target, focused, cursor }
 }
