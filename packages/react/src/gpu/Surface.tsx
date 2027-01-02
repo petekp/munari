@@ -231,20 +231,23 @@ export function useSurfaceView<TUniforms = Record<string, never>>({
     const targetEl = liveRoot ?? pageEl
     if (size || !targetEl) return
     return observeElementSize(targetEl, (w, h) => {
-      setMeasured((cur) => (cur[0] === w && cur[1] === h ? cur : [w, h]))
+      const slotGivesWidth = pageEl !== null && !surface.pageHeld
+      setMeasured((cur) => {
+        const width = slotGivesWidth ? cur[0] : w
+        return cur[0] === width && cur[1] === h ? cur : [width, h]
+      })
     })
-  }, [liveRoot, pageEl, size])
+  }, [surface, liveRoot, pageEl, size])
 
-  // The page slot is pinned while the HTML is in the scene. Its containing
-  // block still follows the page, even when the only draws are views.
+  // While the HTML is in the scene, its box takes its width from the capture
+  // root. The page slot still follows the page, so the width comes from there.
   useIsoEffect(() => {
-    const container = pageEl?.parentElement
-    if (!attach || size || !container) return
-    return observeElementSize(container, width => {
+    if (!pageEl || size) return
+    return observeElementSize(pageEl, width => {
       if (surface.pageHeld) return
       setMeasured(current => current[0] === width ? current : [width, current[1]])
     })
-  }, [surface, attach, pageEl, size])
+  }, [surface, pageEl, size])
 
   useIsoEffect(() => {
     const engine = hostInternals.get(host)?.engine
@@ -268,7 +271,7 @@ export function useSurfaceView<TUniforms = Record<string, never>>({
   }, [surface, host, effects])
 
   const [sizeW, sizeH] = effectiveSize
-  // Dropping `size` clears the page slot's own width and height, which only the hold can pin again.
+  // Dropping `size` clears the page slot's own width and height, and only the hold gives the empty slot a natural size.
   const sizeExplicit = size !== undefined
   const devicePixelRatio = useSurfaceDevicePixelRatio()
   useIsoEffect(() => {

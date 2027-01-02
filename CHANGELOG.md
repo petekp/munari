@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+
+- On `/gpu`, a `Surface` without `size` follows its container's width while the
+  scene shows it. It kept its first width when the window was resized or a phone
+  turned. [A Surface adds one element to its parent](docs/authoring.md#a-surface-adds-one-element-to-its-parent)
+  lists the layouts where it still keeps a width.
+
 ## 0.11.0 — 2027-01-01
 
 **Sliders and search, number and date fields now work with the mouse on bent cards

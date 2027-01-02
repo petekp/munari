@@ -133,6 +133,10 @@ The parent lays out this element, so the root binding's `pageClassName` and `pag
 
 While the scene shows the content, `setSurfaceHeld` in core holds the slot and then the element, and releases them in the opposite order. So focus given back by the slot never lands under a hidden box. The element's hold writes no `opacity`, `inert` or `aria-hidden`, because a descendant cannot undo them and the dock inside keeps showing the scene's content and taking its input. The holds release before the content returns to the slot, or a focused field loses its selection.
 
+On `/gpu`, the slot of a Surface without `size` is empty while the scene holds the content, and gets the content's size as its natural size (`contain: size`). So it still fills its container, and its width sets the content's. A width pinned at the lift was rejected, because the card kept it when the window changed. The natural width stays the one at the lift. So until the landing, an item in a flex row or a `1fr` grid track, or a box that shrinks to its content, gets no narrower than that, and such a box gets no wider either.
+
+One natural width can't stand in for text that wraps. Where a parent shares its width out by what each item wants, as `flex: auto` items and `auto` grid tracks do, the slot would change width at the lift. The hold compares the slot's width before and after, and pins it there. Measuring the content's smallest and widest widths for the empty slot would lift these limits. It was not built, because it lays the page out two more times at each lift and can move a scroller inside the content.
+
 CSS counters would count a copy as well as the live content:
 
 - A copy the scene shows is followed by a zero-size element that steps every counter back (`copyCounterBalance.ts`). It cannot correct a reversed list, whose numbers stay wrong while a copy is shown.
@@ -141,4 +145,4 @@ CSS counters would count a copy as well as the live content:
 
 The capture pads for an outside list marker (#97).
 
-`gate:handoff-fidelity` checks the list and rows fixtures, and `probe:api-composition-check` the placed parts.
+`gate:handoff-fidelity` checks the list and rows fixtures, and `probe:api-composition-check` the placed parts. `SurfaceWidth.test.tsx` and `probe:surface-width`, run by hand, check the width.

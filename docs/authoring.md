@@ -59,6 +59,16 @@ On the Three.js entry, `pageClassName` and `pageStyle` style this wrapper.
 On `/gpu`, use a parent element for layout. Put the visible border or background
 on the content itself so the capture includes it.
 
+A Surface without `size` follows its container's width, also while the scene shows it.
+On `/gpu`, there are limits from the lift to the landing:
+
+- In a flex row, in a `1fr` grid track or in a box that shrinks to its content, it gets
+  no narrower than it was at the lift. Let it shrink with `min-width: 0` on the
+  Surface's element, or `max-width: 100%` on the box.
+- A box that shrinks to its content gets no wider than it was at the lift.
+- In a row or grid that shares its width out by content, such as `flex: auto` items or
+  `auto` tracks, it can keep its width or stop short of its width on the page.
+
 ## The page slot is a layer
 
 The element that holds the content on the page has `will-change: transform`, so text

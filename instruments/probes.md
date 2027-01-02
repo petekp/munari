@@ -123,5 +123,6 @@ list the ones CI runs. Several runners share the
 - [surface-parts](surface-textures/README.md): A Surface recovers from duplicate parts. `probe:surface-parts`
 - [surface-textures](surface-textures/README.md): Regressions in capture growth, color and detail. `probe:surface-textures`
 - [surface-view](surface-view/run.mjs) checks live crops, input, page fallback and the cost of additional views. [Quick settings](surface-view/quickSettings.mjs) measures the first glass draw and a drag and reversal in the built lab. `probe:surface-view`, `probe:quick-settings`
+- [surface-width](surface-width/run.mjs): A `/gpu` Surface without `size` follows its container's width in the scene. `probe:surface-width`
 - [texture-uploads](texture-uploads/run.mjs): The GPU uploads each changed image costs, and the pixels shown after. `probe:texture-uploads`
 - [webgpu-integration](webgpu-integration/README.md): Native command observation and renderer cleanup. A diagnostic, not a gate.
