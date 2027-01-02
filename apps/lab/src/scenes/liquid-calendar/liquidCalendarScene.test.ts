@@ -46,12 +46,70 @@ describe('a plan that nothing draws', () => {
     const piece = named('Pricing')
     const before = piece.block.box
     const finger = { x: before.left + 40, y: before.top + 40 }
-    scene.take(piece, { sides: new Map(), passes: true, fingers: [], before: scene.placeOf(piece), isNew: false }, [{ finger, edges: ['left', 'right', 'top', 'bottom'] }])
+    scene.take(piece, { fingers: [], before: scene.placeOf(piece), isNew: false }, [{ finger, edges: ['left', 'right', 'top', 'bottom'] }])
     piece.block.move({ x: finger.x, y: finger.y + 30 })
     scene.wake()
     vi.advanceTimersByTime(50)
     expect(piece.block.box.top).toBeCloseTo(before.top + 30)
     expect(piece.block.held).toBe(true)
+  })
+})
+
+describe('a meeting pulled hard by its end', () => {
+  const pull = (title: string, byHours: number, frames: number, quarters = 0) => {
+    const { scene, named } = open()
+    const piece = named(title)
+    for (let i = 0; i < quarters; i++) scene.step(piece, 0, 1, false)
+    vi.advanceTimersByTime(50)
+    const { left, right, bottom } = piece.block.box
+    const finger = { x: (left + right) / 2, y: bottom - 4 }
+    const hold = { fingers: [], before: scene.placeOf(piece), isNew: false }
+    scene.take(piece, hold, [{ finger, edges: ['bottom'] }])
+    const during: number[] = []
+    const to = (share: number) => piece.block.move({ x: finger.x, y: finger.y + byHours * wide.hour * share })
+    for (let i = 1; i <= frames; i++) {
+      to(i / frames)
+      scene.wake()
+      vi.advanceTimersByTime(20)
+      during.push(...scene.pieces.filter((other) => other !== piece && other.wish.left === piece.wish.left).map((other) => scene.placeOf(other).top))
+    }
+    to(1)
+    scene.letGo(piece, hold, { isReleased: true })
+    vi.advanceTimersByTime(50)
+    return { scene, named, piece, during }
+  }
+
+  it.each([20, 1, 0])('leaves the next one half an hour at the end of the day, pulled in %i frames', (frames) => {
+    const { scene, named, piece, during } = pull('Client visit', 6.5, frames)
+    expect(scene.placeOf(piece)).toMatchObject({ top: 2, bottom: 8.5 })
+    expect(scene.placeOf(named('Chess'))).toMatchObject({ top: 8.5, bottom: 9 })
+    for (const top of during) expect(top).toBeGreaterThanOrEqual(7)
+  })
+
+  it('keeps the next one below when its own middle ends up lower, and after another touch', () => {
+    const { scene, named, piece } = pull('Workshop', 6, 20, 3)
+    expect(scene.placeOf(named('Lunch talk'))).toMatchObject({ top: 8.5, bottom: 9 })
+    const hold = { fingers: [], before: scene.placeOf(piece), isNew: false }
+    scene.take(piece, hold, [{ finger: { x: piece.block.box.left + 40, y: piece.block.box.top + 90 }, edges: ['left', 'right', 'top', 'bottom'] }])
+    vi.advanceTimersByTime(50)
+    expect(scene.placeOf(named('Lunch talk')).top).toBe(8.5)
+    scene.letGo(piece, hold, { isReleased: true })
+    expect(scene.placeOf(named('Lunch talk')).top).toBe(8.5)
+  })
+
+  it('does the same by keys', () => {
+    const { scene, named } = open()
+    for (let i = 0; i < 3; i++) scene.step(named('Workshop'), 0, 1, false)
+    for (let i = 0; i < 30; i++) scene.step(named('Workshop'), 0, 1, true)
+    expect(scene.placeOf(named('Workshop')).bottom).toBe(8.5)
+    expect(scene.placeOf(named('Lunch talk')).top).toBe(8.5)
+  })
+
+  it('lets the next one pass once the pulled one is carried down', () => {
+    const { scene, named, piece } = pull('Workshop', 6, 20, 3)
+    for (let i = 0; i < 2; i++) scene.step(piece, 0, 1, false)
+    expect(scene.placeOf(piece)).toMatchObject({ top: 1.75, bottom: 9 })
+    expect(scene.placeOf(named('Lunch talk')).bottom).toBeLessThanOrEqual(1.75)
   })
 })
 

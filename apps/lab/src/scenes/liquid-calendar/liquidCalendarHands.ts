@@ -153,7 +153,7 @@ export class Hands {
 
   private hold(piece: Piece, press: Press, edges: readonly GlassEdge[], { box, isNew }: { readonly box?: GlassBox; readonly isNew: boolean }) {
     const before = this.scene.placeOf(piece)
-    this.scene.take(piece, { sides: new Map(), passes: true, fingers: [press], before, isNew }, [{ finger: press.at, edges }], box)
+    this.scene.take(piece, { fingers: [press], before, isNew }, [{ finger: press.at, edges }], box)
     this.attach(piece, press)
   }
   private attach(piece: Piece, press: Press) {

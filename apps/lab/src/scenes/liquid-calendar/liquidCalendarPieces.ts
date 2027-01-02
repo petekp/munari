@@ -5,7 +5,7 @@
 import { Channel, type GlassPoint } from '../../behaviors/glassBody'
 import { GlassBlock, type BlockShape, type GlassBox, type GlassEdge } from '../../behaviors/glassBlock'
 import { glassFeel, stretchFeel } from '../../behaviors/glassFeel'
-import type { Hold, Span } from './liquidCalendarLaw'
+import type { Pushed, Span } from './liquidCalendarLaw'
 import { INSET } from './liquidCalendarView'
 
 const { near: JOINS_AT, far: PARTS_AT, neck: NECK } = glassFeel.join
@@ -27,7 +27,7 @@ export interface Finger {
   /** Ends its press with no release. */
   cancel(): void
 }
-export interface PieceHold extends Hold {
+export interface PieceHold {
   fingers: readonly Finger[]
   /** Where the meeting goes back to. */
   readonly before: Span
@@ -51,6 +51,10 @@ export class Piece {
   /** How far it is squeezed below its shortest, from 0 to 1 where it pops. */
   squeeze = 0
   hold: PieceHold | null = null
+  /** The ones it pushes, which it remembers after it is put down. */
+  sides = new Map<number, Pushed>()
+  /** Whether it moved last, and may pass others, or stretched and only pushes them. */
+  passes = true
   /** Takes the focus when its button appears. */
   wantsFocus = false
   node: HTMLButtonElement | null = null

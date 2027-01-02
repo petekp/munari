@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest'
-import { arrange, fits, overlaps, snap, type Hold, type Placed, type PlanSize, type Span } from './liquidCalendarLaw'
+import { arrange, fits, overlaps, snap, type Placed, type PlanSize, type Pushes, type Span } from './liquidCalendarLaw'
 
 const size: PlanSize = { rooms: 4, hours: 9, aspect: 1.3 }
 const at = (id: number, room: number, top: number, bottom: number): Placed => ({ id, span: { left: room, right: room + 1, top, bottom } })
 const plan = [at(0, 0, 1, 2), at(1, 0, 3, 5), at(2, 0, 5, 6), at(3, 1, 3, 4), at(4, 1, 8, 9)]
-const holding = (id: number, passes: boolean) => new Map<number, Hold>([[id, { sides: new Map(), passes }]])
+const holding = (id: number, passes: boolean) => new Map<number, Pushes>([[id, { sides: new Map(), passes, isHeld: true }]])
 const withSpan = (id: number, span: Span) => plan.map((item) => (item.id === id ? { id, span } : item))
 const spanOf = (placed: readonly Placed[], id: number) => placed.find((item) => item.id === id)?.span
 

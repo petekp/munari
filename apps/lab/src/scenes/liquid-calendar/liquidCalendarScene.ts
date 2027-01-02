@@ -98,11 +98,11 @@ export class RoomsScene {
   private arrange(): Placed[] {
     const there = this.shown.filter(({ state }) => state === 'there')
     const wishes = there.map(({ id, wish }) => ({ id, span: { ...wish, right: Math.min(wish.right, this.size.rooms) } }))
-    const holds = new Map<number, PieceHold>()
-    for (const { id, hold } of there) if (hold) holds.set(id, hold)
+    const pushes = new Map(there.map(({ id, sides, passes, hold }) => [id, { sides, passes, isHeld: hold !== null }]))
+    const isHeld = (id: number) => pushes.get(id)?.isHeld === true
     // What a finger holds has its way over what was put down after it was taken.
-    const order = [...this.order.filter((id) => !holds.has(id)), ...this.order.filter((id) => holds.has(id))]
-    return arrange(this.size, wishes, order, holds)
+    const order = [...this.order.filter((id) => !isHeld(id)), ...this.order.filter(isHeld)]
+    return arrange(this.size, wishes, order, pushes)
   }
   placeOf({ id, wish }: Piece): Span {
     return this.placed.find((item) => item.id === id)?.span ?? wish
@@ -113,6 +113,7 @@ export class RoomsScene {
   }
   private touch({ id }: Piece) {
     this.order = [...this.order.filter((item) => item !== id), id]
+    for (const { sides } of this.all) sides.delete(id)
   }
 
   /** Where a piece belongs: its meeting's place, or a bead in the middle of it. */
@@ -131,7 +132,7 @@ export class RoomsScene {
   }
 
   /** The box of a held piece, with resistance past what it can do. */
-  private held(piece: Piece, hold: PieceHold): GlassBox {
+  private held(piece: Piece): GlassBox {
     const { view, size } = this
     const plan = boxOf(view, { left: 0, right: size.rooms, top: 0, bottom: size.hours })
     const want = piece.block.wanted()
@@ -146,7 +147,7 @@ export class RoomsScene {
       const top = ease(want.top, plan.top, plan.bottom - height, glassFeel.edge.give)
       return { left, right: left + width, top, bottom: top + height }
     }
-    const reach = boxOf(view, { left: 0, right: size.rooms, ...roomAround(size, this.placed, piece.id, hold) })
+    const reach = boxOf(view, { left: 0, right: size.rooms, ...roomAround(size, this.placed, piece.id, piece.sides) })
     // Squeezed past its least, only an edge under a finger gives. With both held they meet halfway.
     const squeeze = (low: GlassEdge, high: GlassEdge, least: number) => {
       const short = want[high] - want[low] - least
@@ -166,14 +167,15 @@ export class RoomsScene {
   }
 
   /** Puts a meeting down. It stays where it was when the others have no room left for it. */
-  private put(piece: Piece, span: Span): boolean {
-    const before = { wish: piece.wish, order: this.order }
+  private put(piece: Piece, span: Span, passes = piece.passes): boolean {
+    const before = { wish: piece.wish, order: this.order, sides: new Map(piece.sides), passes: piece.passes }
     piece.wish = span
+    piece.passes = passes
     this.touch(piece)
     const placed = this.arrange()
     const isPossible = fits(this.size, placed)
     if (isPossible) this.placed = placed
-    else ({ wish: piece.wish, order: this.order } = before)
+    else ({ wish: piece.wish, order: this.order, sides: piece.sides, passes: piece.passes } = before)
     piece.isSent = true
     return isPossible
   }
@@ -185,22 +187,24 @@ export class RoomsScene {
     if (!piece.hold) piece.wish = this.placeOf(piece)
     piece.hold = hold
     piece.block.press(grips, box)
-    hold.passes = piece.block.carried
+    piece.passes = piece.block.carried
     this.touch(piece)
+    // A pull can end before the next frame, and by then it has to know whom it pushes.
+    this.placed = this.arrange()
     this.wake()
   }
   /** Lets go of a meeting. It lands ahead by its speed, unless `isThrown` is off. */
   letGo(piece: Piece, hold: PieceHold, { isReleased, isThrown = true }: { readonly isReleased: boolean; readonly isThrown?: boolean }) {
     const { speed, carried } = piece.block
     const ahead = isThrown ? (carried ? AHEAD.carried : AHEAD.stretched) : 0
-    const box = this.held(piece, hold)
+    const box = this.held(piece)
     const thrown = spanOf(this.view, {
       left: box.left + speed.left * ahead,
       right: box.right + speed.right * ahead,
       top: box.top + speed.top * ahead,
       bottom: box.bottom + speed.bottom * ahead,
     })
-    const reach = roomAround(this.size, this.placed, piece.id, hold)
+    const reach = roomAround(this.size, this.placed, piece.id, piece.sides)
     const rest = carried ? thrown : { ...thrown, top: Math.max(thrown.top, reach.top), bottom: Math.min(thrown.bottom, reach.bottom) }
     piece.hold = null
     piece.squeeze = 0
@@ -263,6 +267,8 @@ export class RoomsScene {
     const later = this.add(piece.title, { ...span, top: at }, { ...box, top: edge }, piece)
     piece.wish = { ...span, bottom: at }
     piece.block.put({ ...box, bottom: edge }, this.corner)
+    later.sides = new Map(piece.sides)
+    later.passes = piece.passes
     for (const half of [piece, later]) {
       half.isSent = true
       half.block.swell()
@@ -308,7 +314,7 @@ export class RoomsScene {
       : { left: left + byRooms, right: right + byRooms, top: top + down, bottom: bottom + down }
     const isPossible = next.left >= 0 && next.right <= this.size.rooms && next.right > next.left
       && next.top >= 0 && next.bottom <= this.size.hours && next.bottom - next.top >= SHORTEST
-    if (isPossible) this.put(piece, next)
+    if (isPossible) this.put(piece, next, !stretches)
     this.report()
   }
   /** One piece stirs, as if touched. It is the plan's only invitation. */
@@ -376,7 +382,7 @@ export class RoomsScene {
 
   /** Reads the fingers, and sends each piece where that leaves it. */
   private aim() {
-    for (const piece of this.shown) if (piece.hold) this.follow(piece, piece.hold)
+    for (const piece of this.shown) if (piece.hold) this.follow(piece)
     this.placed = this.arrange()
     const newest = this.order.at(-1)
     const isAnyHeld = this.shown.some(({ hold }) => hold)
@@ -387,7 +393,7 @@ export class RoomsScene {
     }
   }
   /** A held meeting goes where its fingers are. Squeezed too far it pops, and swells again when they open. */
-  private follow(piece: Piece, hold: PieceHold) {
+  private follow(piece: Piece) {
     const { block } = piece
     const want = block.wanted()
     // A bead's own edges are close together, so an edge no finger has is read from the meeting.
@@ -403,7 +409,7 @@ export class RoomsScene {
       if (pops) piece.block.gather()
       else piece.block.swell()
     }
-    if (piece.state === 'there') piece.wish = spanOf(this.view, this.held(piece, hold))
+    if (piece.state === 'there') piece.wish = spanOf(this.view, this.held(piece))
   }
 
   private advance(dtMs: number): boolean {

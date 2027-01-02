@@ -30,11 +30,19 @@ export interface PlanSize {
 }
 export type Side = 'above' | 'below'
 
-/** What a held meeting remembers about the ones it pushes. */
-export interface Hold {
-  readonly sides: Map<number, Side>
+/** Where a meeting pushes another one. */
+export interface Pushed {
+  readonly side: Side
+  /** How far the other's middle lies on the wrong side of its own, in hours. A long stretch leaves it there. */
+  readonly past: number
+}
+/** What a meeting remembers about the ones it pushes. */
+export interface Pushes {
+  readonly sides: Map<number, Pushed>
   /** A meeting that moves can pass another one. One that stretches only pushes it. */
-  passes: boolean
+  readonly passes: boolean
+  /** What a finger holds pushes the others to any minute. Once it is put down they lie on quarter hours. */
+  readonly isHeld: boolean
 }
 
 /** The shortest meeting, in hours. */
@@ -62,8 +70,11 @@ function laneOf({ id, span }: Placed, { rooms }: PlanSize): Lane {
   return { id, rooms: taken, top: span.top, bottom: span.bottom }
 }
 
-/** Pushes the lanes down until none overlaps `fixed` or another. `settles` keeps them on quarter hours. */
-function pushDown(fixed: Lane, lanes: readonly Lane[], hours: number, settles: boolean) {
+/**
+ * Pushes the lanes down until none overlaps `fixed` or another. `settles` keeps them on quarter hours.
+ * `gives` lets an edge pulled past its reach take them past the end of the day at their shortest.
+ */
+function pushDown(fixed: Lane, lanes: readonly Lane[], hours: number, { settles, gives }: { readonly settles: boolean; readonly gives: boolean }) {
   const order = [...lanes].sort((a, b) => a.top - b.top)
   const limits = new Map<Lane, number>()
   for (const lane of [...order].reverse()) {
@@ -77,7 +88,8 @@ function pushDown(fixed: Lane, lanes: readonly Lane[], hours: number, settles: b
     if (push > 0) {
       const bottom = Math.max(lane.bottom + SLIDES * push, floor + SHORTEST)
       lane.top = floor
-      lane.bottom = Math.min(limits.get(lane) ?? hours, settles ? quarters(bottom) : bottom)
+      const end = Math.min(limits.get(lane) ?? hours, settles ? quarters(bottom) : bottom)
+      lane.bottom = gives ? Math.max(floor + SHORTEST, end) : end
     }
     placed.push(lane)
   }
@@ -85,40 +97,58 @@ function pushDown(fixed: Lane, lanes: readonly Lane[], hours: number, settles: b
 
 const flip = (lane: Lane, hours: number): Lane => ({ ...lane, top: hours - lane.bottom, bottom: hours - lane.top })
 
-/** Lets one meeting have its place and moves the others out of it. */
-function makeWay(size: PlanSize, placed: readonly Placed[], id: number, settles: boolean, hold?: Hold): Placed[] {
-  const lanes = placed.map((item) => laneOf(item, size))
-  const fixed = lanes.find((lane) => lane.id === id)
-  const held = placed.find((item) => item.id === id)?.span
-  if (!fixed || !held) return [...placed]
+/** How far the middle of `lane` lies on the wrong side of the middle of `fixed`. */
+const pastOn = (side: Side, lane: Lane, fixed: Lane) => Math.max(0, side === 'above' ? middle(lane) - middle(fixed) : middle(fixed) - middle(lane))
+
+/** On which side of `fixed` each of the others goes. `pushes` remembers it for the next time. */
+function sidesOf(size: PlanSize, lanes: readonly Lane[], fixed: Lane, pushes?: Pushes): Map<Lane, Side> {
   const sides = new Map<Lane, Side>()
+  const stays = new Set<Lane>()
   for (const lane of lanes) {
     if (lane === fixed) continue
-    const past = middle(lane) - middle(fixed)
-    const now: Side = past < 0 ? 'above' : 'below'
-    const before = shares(lane, fixed) ? hold?.sides.get(lane.id) : undefined
-    const keeps = before !== undefined && (!hold?.passes || Math.abs(past) < PASSES_BY)
-    sides.set(lane, keeps ? before : now)
+    const now: Side = middle(lane) < middle(fixed) ? 'above' : 'below'
+    const before = shares(lane, fixed) ? pushes?.sides.get(lane.id) : undefined
+    if (before && !pushes?.passes) stays.add(lane)
+    const isPassed = before !== undefined && pastOn(before.side, lane, fixed) > before.past + (pushes?.isHeld ? PASSES_BY : 1e-6)
+    sides.set(lane, before && (stays.has(lane) || !isPassed) ? before.side : now)
   }
   // A side without room for its meetings at their shortest sends the nearest one to the other side.
   for (const room of fixed.rooms) {
     const on = (side: Side) => lanes.filter((lane) => sides.get(lane) === side && lane.rooms.includes(room)).sort((a, b) => Math.abs(middle(a) - middle(fixed)) - Math.abs(middle(b) - middle(fixed)))
+    const send = (lanesOn: readonly Lane[], spare: number, side: Side) => lanesOn.filter((lane) => !stays.has(lane)).slice(0, Math.max(0, spare)).forEach((lane) => sides.set(lane, side))
     const above = on('above')
     const spareAbove = Math.ceil(above.length - fixed.top / SHORTEST - 1e-6)
-    above.slice(0, Math.max(0, spareAbove)).forEach((lane) => sides.set(lane, 'below'))
+    send(above, spareAbove, 'below')
     const below = on('below')
     const spareBelow = Math.ceil(below.length - (size.hours - fixed.bottom) / SHORTEST - 1e-6)
-    if (spareAbove <= 0) below.slice(0, Math.max(0, spareBelow)).forEach((lane) => sides.set(lane, 'above'))
+    if (spareAbove <= 0) send(below, spareBelow, 'above')
   }
-  if (hold) {
-    hold.sides.clear()
-    for (const [lane, side] of sides) if (shares(lane, fixed)) hold.sides.set(lane.id, side)
+  if (pushes) remember(pushes, sides, fixed)
+  return sides
+}
+function remember({ sides: known, passes }: Pushes, sides: ReadonlyMap<Lane, Side>, fixed: Lane) {
+  for (const [lane, side] of sides) {
+    const before = known.get(lane.id)
+    const now = pastOn(side, lane, fixed)
+    const past = before?.side !== side ? 0 : passes ? Math.min(before.past, now) : now
+    if (shares(lane, fixed)) known.set(lane.id, { side, past })
+    else known.delete(lane.id)
   }
+}
+
+/** Lets one meeting have its place and moves the others out of it. */
+function makeWay(size: PlanSize, placed: readonly Placed[], id: number, pushes?: Pushes): Placed[] {
+  const how = { settles: !pushes?.isHeld, gives: pushes?.passes === false }
+  const lanes = placed.map((item) => laneOf(item, size))
+  const fixed = lanes.find((lane) => lane.id === id)
+  const held = placed.find((item) => item.id === id)?.span
+  if (!fixed || !held) return [...placed]
+  const sides = sidesOf(size, lanes, fixed, pushes)
   const isOn = (side: Side) => (lane: Lane) => sides.get(lane) === side
   const below = lanes.filter(isOn('below'))
-  pushDown(fixed, below, size.hours, settles)
+  pushDown(fixed, below, size.hours, how)
   const above = lanes.filter(isOn('above')).map((lane) => flip(lane, size.hours))
-  pushDown(flip(fixed, size.hours), above, size.hours, settles)
+  pushDown(flip(fixed, size.hours), above, size.hours, how)
   const moved = new Map([...below, ...above.map((lane) => flip(lane, size.hours))].map((lane) => [lane.id, lane]))
   return placed.map((item) => {
     const lane = moved.get(item.id)
@@ -137,23 +167,23 @@ function makeWay(size: PlanSize, placed: readonly Placed[], id: number, settles:
 
 /**
  * Where every meeting lies. `order` names the ones that were touched, the last
- * one last, and `holds` the ones a finger holds now.
+ * one last, and `pushes` is what they remember.
  */
-export function arrange(size: PlanSize, wishes: readonly Placed[], order: readonly number[], holds: ReadonlyMap<number, Hold>): Placed[] {
+export function arrange(size: PlanSize, wishes: readonly Placed[], order: readonly number[], pushes: ReadonlyMap<number, Pushes>): Placed[] {
   let placed = [...wishes]
   for (const id of order) {
     const wish = wishes.find((item) => item.id === id)
     if (!wish) continue
-    placed = makeWay(size, placed.map((item) => (item.id === id ? wish : item)), id, !holds.has(id), holds.get(id))
+    placed = makeWay(size, placed.map((item) => (item.id === id ? wish : item)), id, pushes.get(id))
   }
   return placed
 }
 
 /** How far a held meeting can stretch before the ones it pushes are at their shortest, in hours. */
-export function roomAround(size: PlanSize, placed: readonly Placed[], id: number, { sides }: Hold): Pick<Span, 'top' | 'bottom'> {
+export function roomAround(size: PlanSize, placed: readonly Placed[], id: number, sides: ReadonlyMap<number, Pushed>): Pick<Span, 'top' | 'bottom'> {
   const lanes = placed.map((item) => laneOf(item, size))
   const fixed = lanes.find((lane) => lane.id === id)
-  const most = (side: Side) => Math.max(0, ...(fixed?.rooms ?? []).map((room) => lanes.filter((lane) => sides.get(lane.id) === side && lane.rooms.includes(room)).length))
+  const most = (side: Side) => Math.max(0, ...(fixed?.rooms ?? []).map((room) => lanes.filter((lane) => sides.get(lane.id)?.side === side && lane.rooms.includes(room)).length))
   return { top: most('above') * SHORTEST, bottom: size.hours - most('below') * SHORTEST }
 }
 
