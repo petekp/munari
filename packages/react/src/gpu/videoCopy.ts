@@ -24,6 +24,7 @@
 import type { ExternalVideoSource } from './externalTexture'
 import { isImportableExternalSource, warnVideoFailure } from './slotBinding'
 import { GPU_TEXTURE_USAGE_COPY_DST, GPU_TEXTURE_USAGE_RENDER_ATTACHMENT, GPU_TEXTURE_USAGE_TEXTURE_BINDING } from './gpuConstants'
+import { retireGpuResource } from './gpuRetire'
 
 export function videoSize(source: ExternalVideoSource): readonly [number, number] {
   return 'videoWidth' in source ? [source.videoWidth, source.videoHeight] : [source.displayWidth, source.displayHeight]
@@ -93,7 +94,7 @@ export function createVideoCopy(device: GPUDevice, colorSpace: PredefinedColorSp
           [width, height],
         )
       } catch (err) {
-        if (target !== texture) target.destroy()
+        if (target !== texture) retireGpuResource(device, target)
         warnVideoFailure(
           source,
           'copyExternalImageToTexture',
@@ -103,7 +104,7 @@ export function createVideoCopy(device: GPUDevice, colorSpace: PredefinedColorSp
         return view
       }
       if (target !== texture) {
-        texture?.destroy()
+        retireGpuResource(device, texture)
         texture = target
         view = target.createView()
       }
@@ -113,7 +114,7 @@ export function createVideoCopy(device: GPUDevice, colorSpace: PredefinedColorSp
     },
     release() {
       unwatch()
-      texture?.destroy()
+      retireGpuResource(device, texture)
       texture = null
       view = null
       copiedSource = null

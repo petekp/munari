@@ -11,6 +11,7 @@
 
 import { CUT_FLOATS, createPageCardCuts, type GlowDraw } from '../primitives/surface/pageCardCuts'
 import { GPU_BUFFER_USAGE_COPY_DST, GPU_BUFFER_USAGE_STORAGE } from './gpuConstants'
+import { retireGpuResource } from './gpuRetire'
 import type { GpuDrawItem } from './gpuDrawTypes'
 import type { GpuRenderer } from './gpuGeometry'
 import type { DrawList } from './webgpuDraws'
@@ -43,8 +44,8 @@ export function createEdgeLightPageCuts(renderer: GpuRenderer, layout: GPUBindGr
     if (buffer && isSame) return
     const isResized = next.length !== written.length
     if (!buffer || next.byteLength > capacity) {
-      // Every submission that read the old one has been queued, so it can go now.
-      buffer?.destroy()
+      // Retires through gpuRetire.ts so an open frame finishes reading the old buffer first.
+      retireGpuResource(device, buffer)
       capacity = Math.max(next.byteLength, capacity * 2)
       buffer = device.createBuffer({ label: 'munari-edge-light-cuts', size: capacity, usage: GPU_BUFFER_USAGE_STORAGE | GPU_BUFFER_USAGE_COPY_DST })
       bind(buffer, next.byteLength)
@@ -72,7 +73,7 @@ export function createEdgeLightPageCuts(renderer: GpuRenderer, layout: GPUBindGr
     rest: cuts.rest,
     dispose() {
       cuts.rest()
-      buffer?.destroy()
+      retireGpuResource(device, buffer)
     },
   }
 }

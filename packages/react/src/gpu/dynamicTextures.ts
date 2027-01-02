@@ -41,6 +41,7 @@ import {
   type DynamicSurfaceTextureSlot,
 } from './externalTexture'
 import { retainGpuMaterial } from './materialLifetime'
+import { retireGpuResource } from './gpuRetire'
 import { useLatest } from '../primitives/useLatest'
 import { buildGroup1Entries, importExternalVideoTexture } from './slotBinding'
 import type { VideoDrawCoordinator } from './videoDrawCoordinator'
@@ -251,7 +252,7 @@ export function createDynamicManifestDriver<TValues, TBoxField extends SurfaceBo
           disposed = true
           built = false
           pipelines.dispose()
-          customBuffer?.destroy()
+          retireGpuResource(renderer.device, customBuffer)
           releaseFallback?.()
           cachedGroup1 = null
           videoCoordinator?.clear()

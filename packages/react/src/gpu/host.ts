@@ -229,6 +229,7 @@ function createHost(id = ''): GpuHost {
   let rendering = false
   let encoding = false
   let frameNowMs: number | null = null
+  const frameStack: { encoding: boolean; frameNowMs: number | null; endGpu: (() => void) | null }[] = []
   let claims = 0
   let onInvalidate: (() => void) | null = null
   let pendingFrame: (() => boolean) | null = null
@@ -387,19 +388,34 @@ function createHost(id = ''): GpuHost {
     },
     frameClockMs: () => frameNowMs ?? performance.now(),
     beginRenderFrame(nowMs) {
+      const device = host.renderer?.device
+      const engine = internal.engine
+      let endGpu: (() => void) | null = null
+      if (device && engine) {
+        engine.beginGpuFrame(device)
+        endGpu = () => engine.endGpuFrame(device)
+      }
+      frameStack.push({ encoding: true, frameNowMs: nowMs, endGpu })
       rendering = true
       encoding = true
       frameNowMs = nowMs
     },
     frameSubmitted() {
+      const top = frameStack.at(-1)
+      if (top) top.encoding = false
       encoding = false
     },
     endRenderFrame() {
-      rendering = false
-      encoding = false
-      frameNowMs = null
-      while (disposeQueue.length > 0) runCallback(disposeQueue.shift())
-      while (postRenderQueue.length > 0) runCallback(postRenderQueue.shift())
+      const finished = frameStack.pop()
+      const outer = frameStack.at(-1)
+      rendering = frameStack.length > 0
+      encoding = outer?.encoding ?? false
+      frameNowMs = outer?.frameNowMs ?? null
+      finished?.endGpu?.()
+      if (!rendering) {
+        while (disposeQueue.length > 0) runCallback(disposeQueue.shift())
+        while (postRenderQueue.length > 0) runCallback(postRenderQueue.shift())
+      }
     },
     deferPostRender(fn) {
       if (rendering) postRenderQueue.push(fn)

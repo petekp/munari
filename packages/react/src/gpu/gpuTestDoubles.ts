@@ -1,4 +1,5 @@
 import type { CaptureEngine } from '@munari/core'
+import { flushGpuRetirements } from './gpuRetire'
 import type { CachedPipelines, GpuRenderer } from './gpuGeometry'
 import type { GpuMaterial, GpuPassReceipt } from './gpuDrawTypes'
 import { getOrCreateGpuHost, type RegisteredSurface } from './host'
@@ -65,6 +66,41 @@ export function stubRenderer(options: StubRendererOptions = {}) {
   const pipelineCache = new Map<string, Promise<CachedPipelines>>()
   let extSeq = 0
 
+  // Resource-lifetime tracking: rejects any use of a device-created resource after `.destroy()`,
+  // including resources that were alive during pass encoding and destroyed before `queue.submit()`.
+  const liveBuffers = new Set<GPUBuffer>()
+  const destroyedBuffers = new Set<GPUBuffer>()
+  const liveTextures = new Set<GPUTexture>()
+  const destroyedTextures = new Set<GPUTexture>()
+  const viewOwners = new WeakMap<GPUTextureView, GPUTexture>()
+  const bindGroupDeps = new WeakMap<GPUBindGroup, { buffers: GPUBuffer[]; textures: GPUTexture[] }>()
+  const commandDeps = new WeakMap<GPUCommandBuffer, { buffers: Set<GPUBuffer>; textures: Set<GPUTexture> }>()
+
+  const assertLiveBuffer = (buf: GPUBuffer | null | undefined, op: string) => {
+    if (buf && destroyedBuffers.has(buf)) {
+      throw new Error(`WebGPU lifetime violation: ${op} used destroyed buffer`)
+    }
+  }
+  const assertLiveTexture = (tex: GPUTexture | null | undefined, op: string) => {
+    if (tex && destroyedTextures.has(tex)) {
+      throw new Error(`WebGPU lifetime violation: ${op} used destroyed texture`)
+    }
+  }
+  const assertLiveView = (view: GPUTextureView | null | undefined, op: string): GPUTexture | undefined => {
+    if (!view) return undefined
+    const owner = viewOwners.get(view)
+    assertLiveTexture(owner, op)
+    return owner
+  }
+  const assertLiveBindGroup = (bg: GPUBindGroup | null | undefined, op: string) => {
+    if (!bg) return undefined
+    const deps = bindGroupDeps.get(bg)
+    if (!deps) return undefined
+    for (const buf of deps.buffers) assertLiveBuffer(buf, op)
+    for (const tex of deps.textures) assertLiveTexture(tex, op)
+    return deps
+  }
+
   const importExternalTexture = options.omitImportExternalTexture
     ? undefined
     : (desc: GPUExternalTextureDescriptor) => {
@@ -86,17 +122,34 @@ export function stubRenderer(options: StubRendererOptions = {}) {
       const size = Array.isArray(desc.size) ? desc.size : [1, 1]
       const rec = { width: Number(size[0] ?? 1), height: Number(size[1] ?? 1), format: desc.format, usage: desc.usage, destroyed: false }
       createdTextures.push(rec)
-      return asGpu<GPUTexture>({
+      const tex = asGpu<GPUTexture>({
         width: rec.width,
         height: rec.height,
-        createView: () => asGpu<GPUTextureView>({ label: `view-${rec.width}x${rec.height}` }),
+        createView: () => {
+          assertLiveTexture(tex, 'texture.createView')
+          const view = asGpu<GPUTextureView>({ label: `view-${rec.width}x${rec.height}` })
+          viewOwners.set(view, tex)
+          return view
+        },
         destroy: () => {
           rec.destroyed = true
+          if (liveTextures.delete(tex)) destroyedTextures.add(tex)
         },
       })
+      liveTextures.add(tex)
+      return tex
     },
     createSampler: () => asGpu<GPUSampler>({ label: 'sampler' }),
-    createBuffer: (desc: GPUBufferDescriptor) => asGpu<GPUBuffer>({ size: desc.size, destroy() {} }),
+    createBuffer: (desc: GPUBufferDescriptor) => {
+      const buf = asGpu<GPUBuffer>({
+        size: desc.size,
+        destroy() {
+          if (liveBuffers.delete(buf)) destroyedBuffers.add(buf)
+        },
+      })
+      liveBuffers.add(buf)
+      return buf
+    },
     createBindGroupLayout(desc: GPUBindGroupLayoutDescriptor) {
       const list = [...desc.entries]
       bindGroupLayouts.push(list)
@@ -105,13 +158,83 @@ export function stubRenderer(options: StubRendererOptions = {}) {
     createBindGroup(desc: GPUBindGroupDescriptor) {
       const entries = [...desc.entries]
       bindGroups.push(entries)
-      return asGpu<GPUBindGroup>({ label: `bg-${bindGroups.length}` })
+      const buffers: GPUBuffer[] = []
+      const textures: GPUTexture[] = []
+      for (const entry of entries) {
+        const resource = entry.resource
+        if (!resource) continue
+        if ('buffer' in resource) {
+          assertLiveBuffer(resource.buffer, 'device.createBindGroup')
+          if (liveBuffers.has(resource.buffer)) buffers.push(resource.buffer)
+        } else {
+          // SAFETY: resource is a GPUBindingResource without a `buffer` field; weak-map lookup matches only tracked GPUTextureViews.
+          const owner = assertLiveView(resource as GPUTextureView, 'device.createBindGroup')
+          if (owner) textures.push(owner)
+        }
+      }
+      const bg = asGpu<GPUBindGroup>({ label: `bg-${bindGroups.length}` })
+      bindGroupDeps.set(bg, { buffers, textures })
+      return bg
     },
     createPipelineLayout: () => asGpu<GPUPipelineLayout>({ label: 'pl' }),
     createShaderModule: () => asGpu<GPUShaderModule>({}),
     createRenderPipelineAsync: async (desc: GPURenderPipelineDescriptor) => asGpu<GPURenderPipeline>({ label: desc.label ?? '' }),
+    createCommandEncoder: () => {
+      const buffers = new Set<GPUBuffer>()
+      const textures = new Set<GPUTexture>()
+      const recordView = (view: GPUTextureView | null | undefined, op: string) => {
+        const owner = assertLiveView(view, op)
+        if (owner) textures.add(owner)
+      }
+      return asGpu<GPUCommandEncoder>({
+        beginRenderPass(desc: GPURenderPassDescriptor) {
+          for (const attachment of desc.colorAttachments) {
+            if (attachment?.view) {
+              // SAFETY: attachment.view is a GPUTextureView when not a GPUTexture; weak-map lookup safely ignores untracked objects.
+              recordView(attachment.view as GPUTextureView, 'beginRenderPass.colorAttachment')
+            }
+            if (attachment?.resolveTarget) {
+              // SAFETY: resolveTarget is a GPUTextureView when not a GPUTexture; weak-map lookup safely ignores untracked objects.
+              recordView(attachment.resolveTarget as GPUTextureView, 'beginRenderPass.resolveTarget')
+            }
+          }
+          if (desc.depthStencilAttachment?.view) {
+            // SAFETY: depthStencilAttachment.view is a GPUTextureView when not a GPUTexture; weak-map lookup safely ignores untracked objects.
+            recordView(desc.depthStencilAttachment.view as GPUTextureView, 'beginRenderPass.depthStencilAttachment')
+          }
+          return asGpu<GPURenderPassEncoder>({
+            setPipeline() {},
+            setViewport() {},
+            setScissorRect() {},
+            setBindGroup(_index: number, bg: GPUBindGroup | null | undefined) {
+              const deps = assertLiveBindGroup(bg, 'pass.setBindGroup')
+              if (!deps) return
+              for (const buf of deps.buffers) buffers.add(buf)
+              for (const tex of deps.textures) textures.add(tex)
+            },
+            setVertexBuffer(_slot: number, buf: GPUBuffer | null | undefined) {
+              assertLiveBuffer(buf, 'pass.setVertexBuffer')
+              if (buf && liveBuffers.has(buf)) buffers.add(buf)
+            },
+            setIndexBuffer(buf: GPUBuffer) {
+              assertLiveBuffer(buf, 'pass.setIndexBuffer')
+              if (liveBuffers.has(buf)) buffers.add(buf)
+            },
+            draw() {},
+            drawIndexed() {},
+            end() {},
+          })
+        },
+        finish() {
+          const cmd = asGpu<GPUCommandBuffer>({ label: 'cmd' })
+          commandDeps.set(cmd, { buffers, textures })
+          return cmd
+        },
+      })
+    },
     queue: asGpu<GPUQueue>({
       copyExternalImageToTexture(source: GPUCopyExternalImageSourceInfo, destination: GPUCopyExternalImageDestInfo, size: GPUExtent3D | Iterable<number>) {
+        assertLiveTexture(destination.texture, 'queue.copyExternalImageToTexture')
         if (options.shouldThrowCopy?.()) {
           const err = new Error('Synthetic copyExternalImageToTexture failure')
           err.name = 'OperationError'
@@ -119,10 +242,12 @@ export function stubRenderer(options: StubRendererOptions = {}) {
         }
         copies.push({ source, destination, size: Array.isArray(size) ? [...size] : [] })
       },
-      writeBuffer(_buf: GPUBuffer, _off: number, data: AllowSharedBufferSource) {
+      writeBuffer(buf: GPUBuffer, _off: number, data: AllowSharedBufferSource) {
+        assertLiveBuffer(buf, 'queue.writeBuffer')
         if (data instanceof ArrayBuffer) bufferWrites.push([...new Uint8Array(data)])
       },
-      writeTexture(_dst: GPUTexelCopyTextureInfo, data: AllowSharedBufferSource, layout: GPUTexelCopyBufferLayout, size: GPUExtent3D | Iterable<number>) {
+      writeTexture(dst: GPUTexelCopyTextureInfo, data: AllowSharedBufferSource, layout: GPUTexelCopyBufferLayout, size: GPUExtent3D | Iterable<number>) {
+        assertLiveTexture(dst.texture, 'queue.writeTexture')
         const s = Array.isArray(size) ? size : [...(Symbol.iterator in size ? size : [1, 1])]
         const viewLen = ArrayBuffer.isView(data) ? data.byteLength : data.byteLength
         writes.push({
@@ -131,6 +256,14 @@ export function stubRenderer(options: StubRendererOptions = {}) {
           bytesPerRow: layout.bytesPerRow ?? 0,
           len: viewLen,
         })
+      },
+      submit(commandBuffers: Iterable<GPUCommandBuffer>) {
+        for (const cmd of commandBuffers) {
+          const deps = commandDeps.get(cmd)
+          if (!deps) continue
+          for (const buf of deps.buffers) assertLiveBuffer(buf, 'queue.submit')
+          for (const tex of deps.textures) assertLiveTexture(tex, 'queue.submit')
+        }
       },
     }),
   }
@@ -190,6 +323,7 @@ export function stubRenderer(options: StubRendererOptions = {}) {
     simulateDeviceLoss() {},
     dispose() {
       for (const fn of disposeHandlers) fn()
+      flushGpuRetirements(device)
     },
   })
 
@@ -206,6 +340,12 @@ export function stubRenderer(options: StubRendererOptions = {}) {
     samplingDraws,
     beforeSubmitHandlers,
     disposeHandlers,
+    resources: {
+      liveBuffers,
+      destroyedBuffers,
+      liveTextures,
+      destroyedTextures,
+    },
     presentNewVideoFrames: () => currentExternal.clear(),
   }
 }

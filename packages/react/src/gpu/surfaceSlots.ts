@@ -2,7 +2,7 @@
 
 import { captureWaitOver, crossingDraws, crossingRequest, EMPTY_CHROME, lazyModule, measureSurfaceChrome, warnOutlineOutside, type CrossingState, type DomTextureSource, type SurfaceChrome } from '@munari/core'
 import type { GpuEngine } from './gpuEngine'
-import { freeAfterFrame, type GpuHost, type HostInternal } from './host'
+import { freeAfterFrame, hostInternals, type GpuHost, type HostInternal } from './host'
 import { createManifestDriver, usesUnlitSurfaceShader } from './manifest'
 import { panelOf } from './gpuGeometry'
 import type { SurfaceProps } from './surfaceDom'
@@ -276,6 +276,7 @@ export function updateSurfaceMaterial<TUniforms>(
     renderer, owner: state, finish: props.finish, finishMod: props.finishMod,
     hasPanel: panelOf(host.lighting) !== undefined, factory: resolveFactory(state, props), manifestFormat: props.materialProp?.sampleViewFormat,
     uniforms: props.uniforms, invalidate: changed,
+    deferDispose: hostInternals.get(host)?.deferDispose,
   })
   changed()
 }

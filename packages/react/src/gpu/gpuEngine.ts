@@ -25,6 +25,7 @@ import { takeWaitingNormals } from './surfaceNormals'
 import type { GpuRenderer } from './webgpu'
 
 export { selectSurfaceMaterial } from './surfaceMaterialSlot'
+export { beginGpuFrame, endGpuFrame } from './gpuRetire'
 export { createProximityTracker } from './proximity'
 export { endScenePlacement, followPlacement } from './scenePlacement'
 export { directMediaCandidate, directMediaCode, exclusiveContentRefusal, observeExclusiveContent, requestGpuCrossing } from './surfaceContent'

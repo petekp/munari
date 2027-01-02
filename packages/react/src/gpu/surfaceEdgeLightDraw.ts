@@ -23,6 +23,7 @@
 import { EDGE_LOOK } from '@munari/core'
 import { createEdgeFade, edgeLightValues, type EdgeFadeFrame, type SurfaceEdgeLight } from '../primitives/surface/edgeLightLaw'
 import { createEdgeLightPageCuts } from './edgeLightPageCuts'
+import { retireGpuResource } from './gpuRetire'
 import { edgeLightFaceManifest } from './edgeLight/edgeLightFace.gen'
 import { edgeLightGlowManifest } from './edgeLight/edgeLightGlow.gen'
 import { GPU_BUFFER_USAGE_COPY_DST, GPU_BUFFER_USAGE_UNIFORM, GPU_SHADER_STAGE_FRAGMENT } from './gpuConstants'
@@ -325,7 +326,7 @@ export function createSurfaceEdgeLight(renderer: GpuRenderer, settled: () => voi
     dispose() {
       disposed = true
       pageCuts.dispose()
-      buffer.destroy()
+      retireGpuResource(renderer.device, buffer)
       plane.dispose()
       glowMaterial = null
       faceMaterial = null

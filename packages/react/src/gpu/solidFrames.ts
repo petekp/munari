@@ -23,6 +23,7 @@
 // surfacePipelineDepth.ts builds the pipelines.
 
 import { GPU_SHADER_STAGE_FRAGMENT, GPU_TEXTURE_USAGE_RENDER_ATTACHMENT, GPU_TEXTURE_USAGE_TEXTURE_BINDING, GPU_TEXTURE_USAGE_TRANSIENT_ATTACHMENT } from './gpuConstants'
+import { retireGpuResource } from './gpuRetire'
 import type { GpuDrawItem } from './gpuDrawTypes'
 import type { Mat4 } from './math'
 import { canvasPipelinesOf, createSolidVersion, passDepth, SOLID_SAMPLES } from './surfacePipelineDepth'
@@ -130,7 +131,7 @@ interface Targets {
   readonly depthView: GPUTextureView
   /** What the base pass resolves to when a backdrop pass follows it. */
   readonly scene: { readonly texture: GPUTexture; readonly view: GPUTextureView; readonly group: GPUBindGroup } | null
-  destroy(): void
+  dispose(): void
 }
 
 /** The attachments of solid frames at one size, with a scene texture when `sceneLayout` says how the backdrop pass reads it. */
@@ -152,10 +153,10 @@ function createTargets(device: GPUDevice, format: GPUTextureFormat, width: numbe
     width, height, scene,
     colorView: color.createView(),
     depthView: depth.createView(),
-    destroy() {
-      color.destroy()
-      depth.destroy()
-      scene?.texture.destroy()
+    dispose() {
+      retireGpuResource(device, color)
+      retireGpuResource(device, depth)
+      retireGpuResource(device, scene?.texture)
     },
   }
 }
@@ -261,7 +262,7 @@ export function createSolidFrames(device: GPUDevice, format: GPUTextureFormat, r
   }
   const release = () => {
     keepTargets()
-    targets?.destroy()
+    targets?.dispose()
     targets = null
   }
   const targetsFor = ({ width, height }: GPUTexture, sceneLayout: GPUBindGroupLayout | null): Targets => {

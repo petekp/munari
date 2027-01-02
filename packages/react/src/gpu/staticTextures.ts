@@ -9,6 +9,7 @@
 // Ownership: `@petepetrash/munari/gpu`.
 
 import type { ManifestStaticTexture } from './manifest'
+import { retireGpuResource } from './gpuRetire'
 import type { GpuRenderer, StaticTexturePayload, StaticTextureResource } from './webgpu'
 import { GPU_SHADER_STAGE_FRAGMENT, GPU_SHADER_STAGE_VERTEX, GPU_TEXTURE_USAGE_COPY_DST, GPU_TEXTURE_USAGE_TEXTURE_BINDING } from './gpuConstants'
 
@@ -27,7 +28,7 @@ function getDeviceCache(renderer: GpuRenderer): DeviceStaticCache {
     cache = { layouts: new Map(), textures: new Map(), owned: [] }
     const target = cache
     renderer.onDispose(() => {
-      for (const tex of target.owned) tex.destroy()
+      for (const tex of target.owned) retireGpuResource(renderer.device, tex)
       target.owned.length = 0
       target.textures.clear()
       target.layouts.clear()
