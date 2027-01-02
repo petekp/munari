@@ -18,7 +18,7 @@ import {
   surfaceAcquire, surfaceRelease, surfaceUnclaimed, type DomTextureSource,
 } from '@munari/core'
 import { finishBody } from '../primitives/surface/surfaceBody'
-import { slotCaptureScale, syncCaptureScale } from './surfaceCaptureScale'
+import { slotCaptureScale } from './surfaceCaptureScale'
 import type { DirectMediaSlot } from './surfaceDirectMediaSlot'
 import { hostInternals, type GpuHost, type HostInternal, type PageHold, type RegisteredSurface, type SurfaceFrame } from './host'
 import { mat4Identity } from './math'
@@ -241,37 +241,14 @@ export function createSurfaceRuntime<T>(id: string, inputs: SurfaceRenderInputs<
 
   // Moves the content where the crossing puts it and publishes the presentation.
   // False when the Surface has no capture root or engine to hold it with; the presentation is published either way.
-  const holdDom = (): boolean => {
-    const { captureRoot, host, props } = surface.inputs
+  const holdDom = () => {
     const engine = surface.engine
-    if (!captureRoot || !engine) {
+    if (!engine) {
       reportPresentationAfterRender()
-      return false
+      return
     }
-    engine.syncSurfaceDomHold({
-      host,
-      phase: surface.crossing.phase,
-      pageHeld: surface.pageHeld,
-      resting: surface.resting,
-      exclusive: props.exclusive,
-      explicitSize: props.explicitSize,
-      contentSize: props.size,
-      pageNode: props.pageEl,
-      holdNode: props.holdEl,
-      standIn: surface.copy?.standIn ?? null,
-      placeNode: props.placeEl,
-      liveNode: props.liveRoot,
-      captureRoot,
-      state: surface.hold,
-      source: surface.source,
-      motion: { live: props.effectiveLive, shownReadAt: surface.gpu.shownReadAt },
-      stopMotion: surface.copy?.motionStop() ?? null,
-      rescale: () => syncCaptureScale(surface.source, host, surface.props),
-    })
-    reportPresentationAfterRender()
-    return true
+    engine.runSurfaceDomHold(surface, reportPresentationAfterRender)
   }
-
   const reportPresentationAfterRender = () => {
     if (surface.presentation() === surface.reported) return
     const internal = hostInternals.get(surface.inputs.host)
@@ -361,9 +338,7 @@ export function createSurfaceRuntime<T>(id: string, inputs: SurfaceRenderInputs<
     },
 
     syncDomHold() {
-      if (!holdDom()) return
-      syncCaptureScale(surface.source, surface.inputs.host, surface.props)
-      surface.syncCaptureBody()
+      holdDom()
     },
 
     reportPresentation: () => reportSurfacePresentation(surface),

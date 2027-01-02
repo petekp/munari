@@ -21,6 +21,7 @@ import {
   type CachedPipelines,
   type GpuRenderer,
 } from './gpuGeometry'
+import { batchDomHolds } from './domHoldBatch'
 import { createMipmapGenerator } from './webgpuMipmaps'
 import { createFrameRing, writeFrameUniforms } from './frameUniforms'
 import { beginGpuFrame, endGpuFrame, flushGpuRetirements, retireGpuResource } from './gpuRetire'
@@ -239,11 +240,13 @@ export async function createGpuRenderer(
 
   const flushReceipts = (receipts: readonly DrawReceipt[]) => {
     try {
-      for (const r of receipts) {
-        const receipt = pendingSamples.has(r.item) ? { ...r.receipt, samplesPending: true } : r.receipt
-        runCallback(() => r.item.onPassComplete?.(receipt))
-        for (const fn of samplingReceipts.get(r.item) ?? []) runCallback(() => fn(receipt, r.item.owner))
-      }
+      batchDomHolds(() => {
+        for (const r of receipts) {
+          const receipt = pendingSamples.has(r.item) ? { ...r.receipt, samplesPending: true } : r.receipt
+          runCallback(() => r.item.onPassComplete?.(receipt))
+          for (const fn of samplingReceipts.get(r.item) ?? []) runCallback(() => fn(receipt, r.item.owner))
+        }
+      })
     } finally {
       samplingReceipts.clear()
       pendingSamples.clear()

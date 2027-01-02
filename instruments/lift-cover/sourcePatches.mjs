@@ -155,8 +155,8 @@ export const sourcePatches = [
       replacement: 'export const LANDING_WAIT_MS = 250\n',
       when: ({ fault }) => fault === 'short-landing-wait',
     }, {
-      marker: '  const lands = candidates.map(c => groupReady(candidates, c))\n',
-      replacement: '  const lands = candidates.map(c => c.canLand)\n',
+      marker: '      lands[i] = ready\n',
+      replacement: '      void ready\n',
       when: ({ fault }) => fault === 'root-split-unseen',
     }],
   },

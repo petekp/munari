@@ -22,9 +22,9 @@
 // The runtime decides the phase and supplies `live` and the upload's read
 // time; this module owns where the content is and the animations it paused.
 
-import { crossingDraws, HELD_HIT_ATTRIBUTE, holdMotion, releaseMotion, rewindMotion, setSurfaceHeld, type CrossingPhase, type DomTextureSource } from '@munari/core'
+import { crossingDraws, HELD_HIT_ATTRIBUTE, holdMotion, pauseAnimations, releaseMotion, rewindMotion, runningAnimations, setSurfaceHeld, type CrossingPhase, type DomTextureSource } from '@munari/core'
 import { buildVisualCopy, snapshotSubtreeKind } from '../primitives/domSnapshot'
-import { moveRetained } from '../primitives/retainedMove'
+import { applyMoveRetained, moveRetained, prepareMoveRetained, type PreparedMove } from '../primitives/retainedMove'
 import { watchContentPress } from '../primitives/surface/surfaceContentPress'
 import type { GpuHost } from './host'
 import { syncScenePlacement } from './scenePlacement'
@@ -104,6 +104,11 @@ function releaseToPage(
   if (returning) source?.repaint({ immediate: true })
 }
 
+export interface PreparedDomHold {
+  readonly running: readonly Animation[] | null
+  readonly move: PreparedMove | null | undefined
+}
+
 function enterCaptureDom(
   liveNode: HTMLElement,
   captureRoot: HTMLElement,
@@ -111,12 +116,13 @@ function enterCaptureDom(
   state: SurfaceHoldState,
   source: DomTextureSource | null,
   motion: SurfaceMotionSource,
+  prepared?: PreparedDomHold | null,
 ): void {
   // Keep `liveNode` on the page with a clone in `captureRoot` during `'lifting'`
   // (`pageHeld === true`) so interactive clicks, caret, and hover stay live until Stage-2.
   if (pageHeld) {
     if (!state.captureSnapshot) {
-      state.heldMotion.push(...holdMotion(liveNode))
+      state.heldMotion.push(...(prepared?.running ? pauseAnimations(prepared.running) : holdMotion(liveNode)))
       if (!state.directMedia) installLiftingSnapshot(liveNode, captureRoot, state, source)
     }
     return
@@ -126,12 +132,13 @@ function enterCaptureDom(
   state.video?.enterScene()
   state.captureSnapshot?.remove()
   state.captureSnapshot = null
-  state.heldMotion.push(...holdMotion(liveNode))
+  state.heldMotion.push(...(prepared?.running ? pauseAnimations(prepared.running) : holdMotion(liveNode)))
   pointerBridge?.onEnterCapture(liveNode)
   for (const child of [...captureRoot.children]) {
     if (child !== liveNode) child.remove()
   }
-  moveRetained(liveNode, captureRoot)
+  if (prepared && prepared.move !== undefined) applyMoveRetained(liveNode, captureRoot, prepared.move)
+  else moveRetained(liveNode, captureRoot)
   if (motion.live) {
     releaseMotion(state.heldMotion)
     state.heldMotion = []
@@ -167,11 +174,14 @@ export function reparentLiveDom(
   state: SurfaceHoldState,
   source: DomTextureSource | null,
   motion: SurfaceMotionSource,
+  prepared?: PreparedDomHold | null,
 ): void {
   if (!liveNode || !pageNode) return
   if (!exclusive) {
     if (liveNode.parentElement !== captureRoot) {
-      moveRetained(liveNode, captureRoot)
+      if (!liveNode.isConnected || !pageNode.isConnected || !captureRoot.isConnected) return
+      if (prepared && prepared.move !== undefined) applyMoveRetained(liveNode, captureRoot, prepared.move)
+      else moveRetained(liveNode, captureRoot)
       source?.repaint({ immediate: true })
     }
     return
@@ -180,7 +190,8 @@ export function reparentLiveDom(
     releaseToPage(liveNode, pageNode, state, source, motion)
     return
   }
-  enterCaptureDom(liveNode, captureRoot, pageHeld, state, source, motion)
+  if (!liveNode.isConnected || !pageNode.isConnected || !captureRoot.isConnected) return
+  enterCaptureDom(liveNode, captureRoot, pageHeld, state, source, motion, prepared)
 }
 
 /** Writes the body the capture root's next paint shows; true when it changed. */
@@ -276,8 +287,26 @@ function syncDirectMediaVideoHold(
   syncScenePlacement(params.state, params.host, params.placeNode, !params.pageHeld && !params.resting && params.source !== null, params.rescale)
 }
 
+/** Pre-reads animation and move-retention state before DOM writes in `syncSurfaceDomHold`. */
+export function prepareSurfaceDomHold(params: SurfaceDomHoldParams): PreparedDomHold | null {
+  const { liveNode, pageNode, captureRoot, exclusive, phase, pageHeld, state } = params
+  if (!liveNode || !pageNode || state.directMedia?.kind === 'video') return null
+  const draws = crossingDraws(phase)
+  if (!exclusive) {
+    if (liveNode.parentElement !== captureRoot) return { running: null, move: prepareMoveRetained(liveNode, captureRoot) }
+    return null
+  }
+  if (!draws.gl) return null
+  if (pageHeld) {
+    if (!state.captureSnapshot) return { running: runningAnimations(liveNode), move: null }
+    return null
+  }
+  if (liveNode.parentElement === captureRoot) return null
+  return { running: runningAnimations(liveNode), move: prepareMoveRetained(liveNode, captureRoot) }
+}
+
 /** Keeps the page slot at the content's size while the content is in the capture root. */
-export function syncSurfaceDomHold(params: {
+export interface SurfaceDomHoldParams {
   readonly host: GpuHost
   readonly phase: CrossingPhase
   readonly pageHeld: boolean
@@ -302,7 +331,16 @@ export function syncSurfaceDomHold(params: {
   readonly stopMotion: (() => () => void) | null
   /** Resolves the capture scale again after the slot's displayed size changed in the scene. */
   readonly rescale: () => void
-}): void {
+}
+
+function updateHeldStandIn(state: SurfaceHoldState, holdNode: HTMLElement | null, standIn: HTMLElement | null, hidePage: boolean): void {
+  // Inside an inert ancestor, such as the page behind a modal dialog, the element was out of reach before the hold.
+  const reachable = hidePage && holdNode !== null && !holdNode.parentElement?.closest('[inert]')
+  setHeldStandIn(state, reachable ? standIn : null)
+}
+
+export function syncSurfaceDomHold(params: SurfaceDomHoldParams, prepared?: PreparedDomHold | null): void {
+  const pre = prepared === undefined ? prepareSurfaceDomHold(params) : prepared
   const draws = crossingDraws(params.phase)
   const hidePage = Boolean(params.exclusive && !params.pageHeld)
   const autoSizedSlot = params.explicitSize ? null : params.pageNode
@@ -316,14 +354,12 @@ export function syncSurfaceDomHold(params: {
   if (!hidePage || params.state.heldPage !== params.holdNode) releaseHeldPage(params.state)
   reparentLiveDom(
     params.liveNode, params.pageNode, params.captureRoot, params.exclusive,
-    draws, params.pageHeld, params.state, params.source, params.motion,
+    draws, params.pageHeld, params.state, params.source, params.motion, pre,
   )
   directMedia?.setInScene(!params.pageHeld && params.exclusive && draws.gl)
   watchScenePress(params.state, draws.gl && !params.pageHeld ? params.liveNode : null)
   // Hide & inert the held node AFTER seeding `:hover`/`:active` and moving `liveNode` out.
   updateHeldSlot(params.holdNode, autoSizedSlot, params.state, hidePage, params.stopMotion)
-  // Inside an inert ancestor, such as the page behind a modal dialog, the element was out of reach before the hold.
-  const reachable = hidePage && params.holdNode !== null && !params.holdNode.parentElement?.closest('[inert]')
-  setHeldStandIn(params.state, reachable ? params.standIn : null)
+  updateHeldStandIn(params.state, params.holdNode, params.standIn, hidePage)
   syncScenePlacement(params.state, params.host, params.placeNode, !params.pageHeld && !params.resting && params.source !== null, params.rescale)
 }
