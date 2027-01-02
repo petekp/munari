@@ -89,10 +89,11 @@ export function isHostOpen(host: HTMLElement): boolean {
 /** Stand `host` at the viewport origin, open to hits, until the returned function runs. */
 export function openHost(host: HTMLElement): () => void {
   const { left } = host.style
+  const moveLeft = Boolean(Number.parseFloat(left))
   const shutFaces = openFaces(host)
-  host.style.left = '0px'
+  if (moveLeft) host.style.left = '0px'
   return () => {
-    host.style.left = left
+    if (moveLeft) host.style.left = left
     shutFaces()
   }
 }

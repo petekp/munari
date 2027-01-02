@@ -74,4 +74,47 @@ describe('a press held on a /gpu Surface', () => {
       release()
     }
   })
+
+  it('hit-tests the parked host once per drag move and skips raycasting other Surfaces while claimed', () => {
+    const { host, canvas } = stubView('gpu-drag single-hit')
+    host.viewport.invViewProj.set([400, 0, 0, 0, 0, 300, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1])
+    const content = document.createElement('div')
+    const button = document.createElement('button')
+    button.style.cursor = 'pointer'
+    button.getBoundingClientRect = content.getBoundingClientRect = () => new DOMRect(0, 0, 100, 100)
+    content.append(button)
+    document.body.append(canvas, content)
+    vi.spyOn(document, 'elementFromPoint').mockReturnValue(canvas)
+    const docWithStack: Partial<Document> = document
+    let stackCalls = 0
+    docWithStack.elementsFromPoint = () => {
+      stackCalls++
+      return [button, content, document.body]
+    }
+    const otherGeometry = vi.fn(() => null)
+    const unregisterMain = host.registerSurface(makeTestSurface({ id: 'main', element: () => content }))
+    const unregisterOther = host.registerSurface(makeTestSurface({ id: 'other', element: () => document.createElement('div'), geometry: otherGeometry }))
+    const gate = installPointerGate(host, canvas, 'surfaces')
+    const send = (type: string, buttons: number, at = SURFACE_CENTRE) => {
+      document.dispatchEvent(trusted(new PointerEvent(type, {
+        bubbles: true, cancelable: true, pointerType: 'mouse', pointerId: 1, isPrimary: true, button: 0, buttons, ...at,
+      })))
+    }
+    try {
+      send('pointerdown', 1)
+      expect(canvas.style.cursor).toBe('pointer')
+      stackCalls = 0
+      otherGeometry.mockClear()
+      send('pointermove', 1, { clientX: 410, clientY: 300 })
+      expect(stackCalls).toBe(1)
+      expect(otherGeometry).not.toHaveBeenCalled()
+      expect(canvas.style.cursor).toBe('pointer')
+    } finally {
+      delete docWithStack.elementsFromPoint
+      gate.dispose()
+      unregisterMain()
+      unregisterOther()
+      host.canvas = null
+    }
+  })
 })

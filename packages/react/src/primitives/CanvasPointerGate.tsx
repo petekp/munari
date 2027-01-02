@@ -133,12 +133,13 @@ export function CanvasPointerGate({ isTarget }: CanvasPointerGateProps) {
     })
 
     const setSolid = (solid: boolean) => {
-      canvas.style.pointerEvents = solid ? 'auto' : 'none'
+      const next = solid ? 'auto' : 'none'
+      if (canvas.style.pointerEvents !== next) canvas.style.pointerEvents = next
       // Clear glass has no cursor opinion. The presenters wear content
       // cursors on the canvas while it hears (SurfaceMesh); a miss can
       // arm-clear without r3f ever firing the mesh's out, which left the
       // last content cursor on a canvas no pointer can hit.
-      if (!solid) canvas.style.cursor = ''
+      if (!solid && canvas.style.cursor !== '') canvas.style.cursor = ''
     }
 
     const targetsThisFrame = () => {
@@ -192,9 +193,10 @@ export function CanvasPointerGate({ isTarget }: CanvasPointerGateProps) {
     // that highlighted and would not activate (2026-08-23).
     const isTopmost = (x: number, y: number) => {
       const held = canvas.style.pointerEvents
-      canvas.style.pointerEvents = 'auto'
+      const needsWrite = held !== 'auto'
+      if (needsWrite) canvas.style.pointerEvents = 'auto'
       const top = document.elementFromPoint(x, y)
-      canvas.style.pointerEvents = held
+      if (needsWrite) canvas.style.pointerEvents = held
       return top instanceof Node && canvas.contains(top)
     }
 
