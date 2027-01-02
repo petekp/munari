@@ -38,7 +38,11 @@ const LOOK = {
   drop: [0.95, 2.1, 0.03, 0.05],
   /** A color laid into the glass, [red, green, blue, amount]. White names need 4.5:1 on it while a finger clears and lights the glass. */
   veil: [0.17, 0.38, 0.395, 0.56],
+  /** A finger's light on the glass around the piece it holds: how far it falls to a quarter, in px, its strength on the edges that face it, on the far edges it comes out of, and inside. More inside, and a time beside a held meeting falls under 4.5:1. */
+  light: [160, 1.1, 0.6, 0.12],
 }
+/** The fingers whose light reaches other pieces: one on each hand. */
+const LIGHTS = 2
 
 export const MOST_PIECES = 40
 // The index of the piece that stands for none. It lies far outside the plan.
@@ -53,7 +57,8 @@ const DROP = { all: 20, none: 36 }
 const LARGEST_RADIUS = 40
 
 const PIECE = 20
-const HEAD = 24
+const LIGHTS_AT = 24
+const HEAD = LIGHTS_AT + 4 + LIGHTS * 4 + 4
 const REACHES_AT = HEAD + PIECE * (MOST_PIECES + 1)
 const SIDE = MOST_PIECES + 1
 const CELLS_AT = REACHES_AT + Math.ceil((SIDE * SIDE) / 4) * 4
@@ -81,6 +86,11 @@ struct Field {
   veil:vec4f,
   // How far a drop sees, its veil and its spread of colors.
   drop:vec4f,
+  around:vec4f,
+  // Each light: where its finger is, how bright it is and how far it has spread.
+  lights:array<vec4f,${LIGHTS}>,
+  // The piece that each finger holds.
+  holders:vec4f,
   pieces:array<Piece,${MOST_PIECES + 1}>,
   reaches:array<vec4f,${Math.ceil((SIDE * SIDE) / 4)}>,
   cells:array<vec4u,${MOST_CELLS / 4}>,
@@ -143,6 +153,19 @@ fn outline(q:vec2f,who:vec4u)->Outline {
   let scale=(whole+.0001)/(max(length(out),.5*whole)+.0001);
   let firm=smoothstep(.15,.6,length(out)/max(whole,.0001));
   return Outline((least-pull)*scale,out,share,firm);
+}
+
+// What one finger's light adds to the glass around the piece it holds. An edge that faces the finger catches it, and so does
+// the far edge, where it leaves the glass again.
+fn lightFrom(i:u32,q:vec2f,who:vec4u,share:vec4f,boundary:vec2f,inset:f32)->f32 {
+  let held=dot(share,vec4f(who==vec4u(u32(field.holders[i]))));
+  let to=field.lights[i].xy-q;
+  let away=length(to);
+  let reach=field.around.x*(.4+.6*field.lights[i].w);
+  let fall=1.+away*away/(reach*reach);
+  let facing=dot(boundary,to)/max(away,.0001);
+  let edge=exp(-inset*.2)*(field.around.y*pow(max(0.,facing),2.)+field.around.z*pow(max(0.,-facing),4.));
+  return (1.-held)*field.lights[i].z*(edge+field.around.w)/(fall*fall);
 }
 
 @fragment fn fsMain(input:Vertex)->@location(0) vec4f {
@@ -243,7 +266,8 @@ fn outline(q:vec2f,who:vec4u)->Outline {
   let fill=lobe(-facingLight,inset,angle,base,0.);
   let caustic=field.finish.z*pow(max(0.,-facing),4.)*bell((inset-1.4)/1.8)*(.04+.24*lift);
   // The finger's light fills the glass from the touch and gathers where the rim catches it.
-  let contactLight=contact*.026*max(over,min(1.,glow))+shine*glow*(.1+.42*exp(-inset*.32));
+  let contactLight=contact*.026*max(over,min(1.,glow))+shine*glow*(.1+.42*exp(-inset*.32))
+    +lightFrom(0u,q,who,share,boundary,inset)+lightFrom(1u,q,who,share,boundary,inset);
   // The sky in a ball: one small clear glint, its soft edge, and the thin bright line of a steep side.
   let sky=dot(vec3f(slope,up),normalize(vec3f(light*.72+vec2f(-.34,0.),1.)));
   let ball=drop*(.85*smoothstep(.978,.994,sky)+.16*smoothstep(.86,1.,sky)+.34*pow(1.-up,3.)*(.3+.7*max(0.,toward)));
@@ -296,6 +320,7 @@ export class GlassField {
       Math.cos(LIGHT.angle), Math.sin(LIGHT.angle), LIGHT.spread, LOOK.dispersion,
       ...LOOK.veil,
       ...LOOK.drop,
+      ...LOOK.light,
     ])
     this.write(NONE, { half: { x: 1, y: 1 }, corner: 1, pose: away, over: 0 })
   }
@@ -310,9 +335,21 @@ export class GlassField {
         this.floats[REACHES_AT + i * SIDE + j] = this.floats[REACHES_AT + j * SIDE + i] = reach(j, i)
       }
     }
+    this.light(pieces.slice(0, count))
     this.sort(pieces, count)
     ctx.setPose({ x: this.w / 2 - ctx.viewport.width / 2, y: ctx.viewport.height / 2 - this.h / 2, z: 0, sx: this.w, sy: this.h })
     ctx.setUniforms(this.values)
+  }
+
+  /** The brightest fingers light the glass around them, so a light that fades after a release stays beside a new one. */
+  private light(pieces: readonly FieldPiece[]) {
+    const brightest = pieces.map(({ pose }, index) => ({ pose, index })).sort((a, b) => b.pose.glow.level - a.pose.glow.level)
+    for (let i = 0; i < LIGHTS; i++) {
+      const at = LIGHTS_AT + 4 + i * 4
+      const { pose, index } = brightest[i] ?? { pose: away, index: NONE }
+      this.floats.set([pose.x + pose.glow.x, pose.y + pose.glow.y, Math.max(0, pose.glow.level), pose.glow.reach], at)
+      this.floats[LIGHTS_AT + 4 + LIGHTS * 4 + i] = index
+    }
   }
 
   private write(index: number, { half, corner, pose, over }: FieldPiece) {
