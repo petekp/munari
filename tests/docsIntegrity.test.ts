@@ -315,7 +315,7 @@ describe('browser check index', () => {
     }))
     const checks = Object.entries(rootPkg.scripts).filter(([name]) => /^(?:gate|probe):/.test(name))
     const onDisk = readdirSync(join(ROOT, 'instruments'), { withFileTypes: true })
-      .filter((entry) => entry.isDirectory())
+      .filter((entry) => entry.isDirectory() && readdirSync(join(ROOT, 'instruments', entry.name)).some((name) => name !== 'out'))
       .map(({ name: folder }) => ({
         folder,
         scripts: checks.filter(([, command]) => command.includes(`instruments/${folder}/`)).map(([name]) => name).sort(),
