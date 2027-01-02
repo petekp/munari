@@ -7,7 +7,8 @@ import { HEADLESS, chromePath, ARGS, sleep } from './probeConfig.mjs'
 export function pageInit(mode, timestamps, rafSites = false) {
   globalThis.__idleRenderMode = mode
   globalThis.__idleRenderTimestamps = timestamps
-  // GPU time of every SurfaceCanvas pass since the previous call, from three's timestamp queries.
+  // Sum of every SurfaceCanvas pass duration since the previous call, from three's timestamp queries.
+  // three exposes durations without start/end timestamps, so overlapping tiled passes count more than once.
   window.__idleGpu = async () => {
     let ms = 0, passes = 0
     const frames = new Set()

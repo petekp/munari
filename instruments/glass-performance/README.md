@@ -7,4 +7,4 @@
 - `GLASS_MODES` lists what to compare: `baseline`, `final-aa-off` (no antialiasing on the last pass) or `card-only` (no pill).
 - `GLASS_SNAPSHOTS=1` also compares the pixels of one fixed frame. List `baseline` first. `card-only` is the control, and its pixels must differ.
 
-GPU time covers render passes only. It leaves out uploads, presentation and idle time. CPU throttling does not slow the GPU.
+GPU time (`renderGpuMs`) is the active-interval union of each frame's render passes via `passTimer.mjs`, while individual `passes[label].gpuMs` entries can overlap on tiled GPUs and sum to more than `renderGpuMs`. It leaves out idle gaps between passes, uploads, copies, cross-frame overlap, presentation and idle time. CPU throttling does not slow the GPU.

@@ -66,8 +66,8 @@ async function measure({ page, session, browserSession, round, target, mode, raf
     mainTaskMsPerSecond: perSecond(after.main.task - before.main.task) * 1000,
     mainScriptMsPerSecond: perSecond(after.main.script - before.main.script) * 1000,
     cpuMsPerSecond: cpu,
-    gpuMsPerSecond: perSecond(gpu.ms),
-    gpuMsPerFrame: gpu.frames > 0 ? gpu.ms / gpu.frames : null,
+    gpuPassSumMsPerSecond: perSecond(gpu.ms),
+    gpuPassSumMsPerFrame: gpu.frames > 0 ? gpu.ms / gpu.frames : null,
     gpuTimedFramesPerSecond: perSecond(gpu.frames),
     surfaceRenderers: gpu.renderers,
     profile: process.env.PROFILE === '1' && target.path ? await profileTop(page, 3000) : null,
@@ -78,7 +78,7 @@ async function measure({ page, session, browserSession, round, target, mode, raf
 
 function logRow(row) {
   const { round, page, mode, cpuMsPerSecond: cpu, errors } = row
-  console.log([round, page, mode, row.framesPerSecond.toFixed(1) + ' fps', row.submitsPerSecond.toFixed(1) + ' submit/s', row.rafPerSecond.toFixed(0) + ' raf/s', row.mainTaskMsPerSecond.toFixed(1) + ' main ms/s', 'gpu-proc ' + (cpu.GPU ?? 0).toFixed(1) + ' ms/s', 'renderer ' + (cpu.renderer ?? 0).toFixed(1) + ' ms/s', 'gpu ' + row.gpuMsPerSecond.toFixed(2) + ' ms/s (' + (row.gpuMsPerFrame?.toFixed(3) ?? '-') + ' ms/frame, ' + row.surfaceRenderers + ' renderers)', row.wakeFramesPerSecond === null ? '' : 'wake ' + row.wakeFramesPerSecond.toFixed(0) + ' fps', errors.length ? 'errors=' + errors.length : '', row.rafSites ? row.rafSites.slice(0, 3).map(({ site, perSecond: rate }) => rate.toFixed(0) + '/s ' + site).join(' | ') : ''].join('  '))
+  console.log([round, page, mode, row.framesPerSecond.toFixed(1) + ' fps', row.submitsPerSecond.toFixed(1) + ' submit/s', row.rafPerSecond.toFixed(0) + ' raf/s', row.mainTaskMsPerSecond.toFixed(1) + ' main ms/s', 'gpu-proc ' + (cpu.GPU ?? 0).toFixed(1) + ' ms/s', 'renderer ' + (cpu.renderer ?? 0).toFixed(1) + ' ms/s', 'gpu-pass-sum ' + row.gpuPassSumMsPerSecond.toFixed(2) + ' ms/s (' + (row.gpuPassSumMsPerFrame?.toFixed(3) ?? '-') + ' ms/frame, ' + row.surfaceRenderers + ' renderers)', row.wakeFramesPerSecond === null ? '' : 'wake ' + row.wakeFramesPerSecond.toFixed(0) + ' fps', errors.length ? 'errors=' + errors.length : '', row.rafSites ? row.rafSites.slice(0, 3).map(({ site, perSecond: rate }) => rate.toFixed(0) + '/s ' + site).join(' | ') : ''].join('  '))
 }
 
 export async function costMode() {

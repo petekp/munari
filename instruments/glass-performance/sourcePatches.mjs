@@ -6,7 +6,7 @@ export const sourcePatches = [
     file: 'packages/react/src/primitives/surface/surfaceRendererFactory.ts',
     edits: [{
       marker: '  const renderer = new WebGPURenderer(options)',
-      replacement: '  const renderer = new WebGPURenderer({ ...options, trackTimestamp: true, ...(window.__glassFinalAA === false ? { antialias: false, samples: 0 } : {}) })',
+      replacement: '  const renderer = new WebGPURenderer({ ...options, ...(window.__glassFinalAA === false ? { antialias: false, samples: 0 } : {}) })',
     }],
   },
   {

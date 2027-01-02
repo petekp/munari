@@ -17,7 +17,7 @@ interface PassTimerState {
   pending: number
   timed: boolean
   paused: boolean
-  onSample: ((ms: number | null) => void) | null
+  onSample: ((ms: number | null, passDurations: number[] | null) => void) | null
 }
 
 interface FakeWindow {
@@ -262,7 +262,11 @@ describe('passTimer', () => {
   it('unions overlapping submissions within one frame even when readbacks resolve out of order', async () => {
     const h = start()
     const samples: Array<number | null> = []
-    h.timer.onSample = (ms) => samples.push(ms)
+    const perPass: Array<number[] | null> = []
+    h.timer.onSample = (ms, durations) => {
+      samples.push(ms)
+      perPass.push(durations)
+    }
 
     h.submit([[[1n * MS, 5n * MS]]])
     h.submit([[[3n * MS, 8n * MS]]])
@@ -277,6 +281,9 @@ describe('passTimer', () => {
     expect(h.timer.untimed).toBe(0)
     expect(h.timer.passMs).toBeCloseTo(7, 6)
     expect(samples).toEqual([7])
+    expect(perPass).toEqual([[4, 5]])
+    const durations = perPass[0] ?? []
+    expect(samples[0] ?? Infinity).toBeLessThan(durations.reduce((a, b) => a + b, 0))
   })
 
   it('leaves out idle gaps between two submissions in the same frame', async () => {
@@ -326,7 +333,11 @@ describe('passTimer', () => {
   it('drops the whole frame when the second submission contains a reversed pair', async () => {
     const h = start()
     const samples: Array<number | null> = []
-    h.timer.onSample = (ms) => samples.push(ms)
+    const perPass: Array<number[] | null> = []
+    h.timer.onSample = (ms, durations) => {
+      samples.push(ms)
+      perPass.push(durations)
+    }
 
     h.submit([[[1n * MS, 4n * MS]]])
     h.submit([[[6n * MS, 5n * MS], [7n * MS, 9n * MS]]])
@@ -337,6 +348,7 @@ describe('passTimer', () => {
     expect(h.timer.untimed).toBe(3)
     expect(h.timer.pending).toBe(0)
     expect(samples).toEqual([null])
+    expect(perPass).toEqual([null])
   })
 
   it('drops a frame whose union is at or above 1000 ms', async () => {
