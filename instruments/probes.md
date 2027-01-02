@@ -20,6 +20,7 @@ list the ones CI runs. Several runners share the
 - [capture-engines](capture-engines/README.md): Every capture engine holds the same source laws against its real rasterizer. `gate:capture-engines`
 - [capture-origin](capture-origin/run.mjs): Cross-origin content cannot taint a capture canvas, and what each engine draws in its place. `probe:capture-origin`
 - [capture-upload-stall](capture-upload-stall/run.mjs): What uploading a capture canvas into a WebGPU texture costs, with GPU and CPU storage. `probe:capture-upload-stall`
+- [card-ladder](card-ladder/README.md): How `/gpu` Surface frame, scroll, and relayed hover cost scales across 1, 8, 24, and 64 cards.
 - [chrome-over-canvas](chrome-over-canvas/run.mjs): Page UI above a Surface canvas stays clickable. `gate:chrome-over-canvas`
 - [ci](ci/README.md): Repeats one gate many times on a branch in CI and counts the results.
 - [consumer-smoke](consumer-smoke/README.md): The packed packages install, build and run in projects outside this repo. `gate:consumer`, `gate:consumer:pack`
