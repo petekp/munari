@@ -54,8 +54,13 @@ export function createEdgeLightUniforms() {
 }
 type EdgeLightUniforms = ReturnType<typeof createEdgeLightUniforms>
 
-function edgeShine(at: Node<'vec2'>, half: Node<'vec2'>, radii: Node<'vec4'>, key: EdgeLightUniforms) {
-  const drawn = cardOutline(at, half, radii, float(0))
+function edgeShineFromOutline(
+  at: Node<'vec2'>,
+  half: Node<'vec2'>,
+  radii: Node<'vec4'>,
+  drawn: ReturnType<typeof cardOutline>,
+  key: EdgeLightUniforms,
+) {
   /** The outline with no corner sharper than the mix's. */
   const soft = cardOutline(at, half, radii, min(float(EDGE_LOOK.leastMixRadius), min(half.x, half.y)))
   const toOutline = select(drawn.distance.lessThan(0), soft.outward.mul(soft.distance), drawn.outward.mul(drawn.distance))
@@ -80,8 +85,14 @@ function edgeShine(at: Node<'vec2'>, half: Node<'vec2'>, radii: Node<'vec4'>, ke
 }
 
 /** The line and the inner glow, linear light. */
-function lightOnFace(at: Node<'vec2'>, half: Node<'vec2'>, radii: Node<'vec4'>, key: EdgeLightUniforms): Node<'vec3'> {
-  const { distance, softDistance, highlight, wash } = edgeShine(at, half, radii, key)
+function lightOnFace(
+  at: Node<'vec2'>,
+  half: Node<'vec2'>,
+  radii: Node<'vec4'>,
+  drawn: ReturnType<typeof cardOutline>,
+  key: EdgeLightUniforms,
+): Node<'vec3'> {
+  const { distance, softDistance, highlight, wash } = edgeShineFromOutline(at, half, radii, drawn, key)
   const onLine = float(1).sub(smoothstep(EDGE_LOOK.lineSolid, EDGE_LOOK.lineFaded, distance.add(EDGE_LOOK.lineInset).abs()))
   const line = onLine.mul(wash.mul(EDGE_LOOK.lineWash).add(highlight.mul(EDGE_LOOK.lineHighlight)).add(key.power.mul(EDGE_LOOK.lineFloor))).mul(key.line)
   const inside = exp(softDistance.min(0).div(EDGE_LOOK.innerFall)).mul(smoothstep(-EDGE_LOOK.leastMixRadius, -EDGE_LOOK.innerFall, softDistance))
@@ -103,21 +114,25 @@ export function createGlowMaterial(size: Node<'vec2'>, radii: Node<'vec4'>, key:
   const plane = uv().sub(0.5).mul(grown)
   const at = vec2(plane.x, plane.y.negate())
   material.outputNode = Fn(() => {
-    const { distance, highlight } = edgeShine(at, size.mul(0.5), radii, key)
-    const away = max(distance, float(0))
-    const falloff = exp(away.div(-EDGE_LOOK.outerNearFall)).mul(EDGE_LOOK.outerNear).add(exp(away.div(-EDGE_LOOK.outerFarFall)).mul(EDGE_LOOK.outerFar))
-    const ends = float(1).sub(smoothstep(EDGE_LOOK.outerFadeFrom, EDGE_LOOK.outerReach, away)).mul(smoothstep(-1.5, -0.5, distance))
-    const light = key.color.mul(highlight.mul(highlight).mul(falloff).mul(ends).mul(key.outerGlow).mul(shown)).saturate()
-    const encoded = encodeSurfaceColor(vec4(light, 1)).rgb
-    const brightest = max(encoded.r, max(encoded.g, encoded.b)).toVar()
+    const half = size.mul(0.5)
+    const drawn = cardOutline(at, half, radii, float(0))
     // Clear color leaves what is under it as a discard would, and Safari draws the loop in `left` faster without a discard (platform.md #66).
     const glow = vec4(0).toVar()
-    If(brightest.greaterThanEqual(LEVEL / 4), () => {
-      const left = brightest.mul(pageCuts.left()).toVar()
-      If(left.greaterThanEqual(LEVEL / 4), () => {
-        const dither = screenNoise().sub(0.5).mul(LEVEL).mul(smoothstep(0, LEVEL * 2, left))
-        const alpha = left.add(dither).clamp(0, 1)
-        glow.assign(vec4(encoded.mul(alpha.div(brightest)), alpha))
+    If(drawn.distance.greaterThanEqual(-1.5).and(drawn.distance.lessThanEqual(EDGE_LOOK.outerReach)), () => {
+      const { distance, highlight } = edgeShineFromOutline(at, half, radii, drawn, key)
+      const away = max(distance, float(0))
+      const falloff = exp(away.div(-EDGE_LOOK.outerNearFall)).mul(EDGE_LOOK.outerNear).add(exp(away.div(-EDGE_LOOK.outerFarFall)).mul(EDGE_LOOK.outerFar))
+      const ends = float(1).sub(smoothstep(EDGE_LOOK.outerFadeFrom, EDGE_LOOK.outerReach, away)).mul(smoothstep(-1.5, -0.5, distance))
+      const light = key.color.mul(highlight.mul(highlight).mul(falloff).mul(ends).mul(key.outerGlow).mul(shown)).saturate()
+      const encoded = encodeSurfaceColor(vec4(light, 1)).rgb
+      const brightest = max(encoded.r, max(encoded.g, encoded.b)).toVar()
+      If(brightest.greaterThanEqual(LEVEL / 4), () => {
+        const left = brightest.mul(pageCuts.left()).toVar()
+        If(left.greaterThanEqual(LEVEL / 4), () => {
+          const dither = screenNoise().sub(0.5).mul(LEVEL).mul(smoothstep(0, LEVEL * 2, left))
+          const alpha = left.add(dither).clamp(0, 1)
+          glow.assign(vec4(encoded.mul(alpha.div(brightest)), alpha))
+        })
       })
     })
     return encodedOutput(glow)
@@ -144,7 +159,10 @@ export function createFaceMaterial(capture: THREE.Texture, size: Node<'vec2'>, r
     const mask = surfaceRadiusMask(box, size, radii).toVar()
     // SAFETY: a texture sample is a vec4; three's types return a bare Node.
     const sample = (map.sample(box) as Node<'vec4'>).toVar()
-    const light = lightOnFace(at, size.mul(0.5), radii, key).toVar()
+    const half = size.mul(0.5)
+    const drawn = cardOutline(at, half, radii, float(0))
+    Discard(drawn.distance.lessThan(-EDGE_LOOK.leastMixRadius))
+    const light = lightOnFace(at, half, radii, drawn, key).toVar()
     const under = sample.rgb.add(encodeSurfaceColor(vec4(body, 1)).rgb.mul(sample.a.oneMinus())).min(1).toVar()
     const lit = encodeSurfaceColor(vec4(decodeSurfaceColor(vec4(under, 1)).rgb.add(light).min(1), 1)).rgb
     const share = lit.sub(under).div(under.oneMinus().max(LEVEL)).clamp(0, 1).mul(mask).mul(shown).toVar()

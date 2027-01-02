@@ -37,8 +37,9 @@ import { transformPoint, type Mat4 } from './math'
 import { BEHIND_LAYER, frameBindGroups, SCREEN_BLEND } from './surfaceDrawState'
 import type { EffectEnvironment, EffectRuntime } from './surfaceEffect'
 import { landingCover } from './surfaceLanding'
+import { createBorderRingGeometry, hasNoApron, PLAIN_FACE_RING_WGSL } from './edgeLightRing'
 import { createSurfacePipeline, DEPTH_TEST_ONLY, fragmentConstants, submittedDepth } from './surfacePipelineDepth'
-import { createPlaneGeometry, PLANE_VERTEX_BUFFERS } from './surfacePlane'
+import { PLANE_VERTEX_BUFFERS, type GpuGeometry } from './surfacePlane'
 import type { DrawList } from './webgpuDraws'
 
 export interface EdgeLightFrame {
@@ -72,8 +73,8 @@ export interface SurfaceEdgeLightDraw {
   readonly reach: number
   /** Whether the light can draw with `card`: undefined while a pipeline builds, false when it cannot follow the card's vertices. */
   drawsWith(card: GpuMaterial): boolean | undefined
-  /** Asks for every pipeline that lights `card`, the plain plane's too, and says whether none is still building. */
-  prewarm(card: GpuMaterial): boolean
+  /** Asks for the pipeline that lights `card` on `geometry`, and says whether none is still building. */
+  prewarm(card: GpuMaterial, geometry?: GpuGeometry): boolean
   /** This frame's draws, or null while the light is out. Steps the fade, so it runs once a frame. */
   draws(frame: EdgeLightFrame): EdgeLightDraws | null
   /** Whether the next frame's light differs with nothing else moving. */
@@ -116,6 +117,8 @@ interface FacePipeline {
   readonly pipeline: BuiltPipeline
   /** It draws the flat plane rather than the card material's own vertices. */
   readonly plain: boolean
+  /** It draws the hollow border ring rather than the card's full geometry. */
+  readonly ring: boolean
 }
 
 /** The pipelines of one renderer's edge lights, by the vertex stage they run. */
@@ -153,10 +156,14 @@ function edgeLightPipelines(renderer: GpuRenderer, program: EdgeLightProgram, se
     return built.get(key)
   }
 
-  const plainFace = (depthTest: boolean) => request(`edge-light-face|plain|${String(depthTest)}`, () => {
-    const vertex = device.createShaderModule({ label: 'munari-edge-light-plain', code: DEFAULT_UNLIT_SURFACE_WGSL })
+  const plainFaceKey = (depthTest: boolean, useRing: boolean) => `edge-light-face|plain${useRing ? '-ring' : ''}|${String(depthTest)}`
+  const plainFace = (depthTest: boolean, useRing: boolean) => request(plainFaceKey(depthTest, useRing), () => {
+    const vertex = device.createShaderModule({
+      label: useRing ? 'munari-edge-light-plain-ring' : 'munari-edge-light-plain',
+      code: useRing ? PLAIN_FACE_RING_WGSL : DEFAULT_UNLIT_SURFACE_WGSL,
+    })
     return createSurfacePipeline(device, { depthTest, depthWrite: false, onCard: true }, true, {
-      label: 'munari-edge-light-plain',
+      label: useRing ? 'munari-edge-light-plain-ring' : 'munari-edge-light-plain',
       // A card that reads the backdrop has it bound at group 2 whatever its material binds.
       layout: layout('munari-edge-light-plain', [renderer.surfaceBindGroupLayout, renderer.emptyBindGroupLayout, renderer.backdropBindGroupLayout]),
       vertex: { module: vertex, entryPoint: 'vsMain', buffers: [...PLANE_VERTEX_BUFFERS] },
@@ -165,28 +172,33 @@ function edgeLightPipelines(renderer: GpuRenderer, program: EdgeLightProgram, se
     })
   })
 
-  const plainFaceFor = (card: GpuMaterial): BuiltPipeline => {
+  const plainFaceFor = (card: GpuMaterial, useRing: boolean): BuiltPipeline => {
     if (card.deformsVertices) return null
     const own = card.pipelineFor(true)
-    return own ? plainFace(submittedDepth(own)?.depthTest ?? true) : undefined
+    return own ? plainFace(submittedDepth(own)?.depthTest ?? true, useRing) : undefined
   }
-  const face = (card: GpuMaterial): FacePipeline => {
+  const face = (card: GpuMaterial, useRing: boolean): FacePipeline => {
     const stage = card.vertexStage ? card.vertexStage() : null
-    if (stage === null) return { pipeline: plainFaceFor(card), plain: true }
-    if (stage === undefined) return { pipeline: undefined, plain: false }
+    if (stage === null) return { pipeline: plainFaceFor(card, useRing), plain: true, ring: useRing }
+    if (stage === undefined) return { pipeline: undefined, plain: false, ring: false }
     const pipeline = request(`edge-light-face|${stage.key}`, () =>
       stage.pipeline(layout('munari-edge-light-face', stage.bindGroupLayouts), fragment(program.face, edgeLightFaceManifest), true, 'munari-edge-light-face'))
-    return { pipeline, plain: false }
+    return { pipeline, plain: false, ring: false }
   }
 
   return {
     face,
     plainFaceFor,
-    /** The face to draw this frame. A finish that changes kind swaps its vertex stage while the card shows, and the plain plane stands in until the new stage's pipeline builds. */
-    faceNow(card: GpuMaterial): FacePipeline {
-      const own = face(card)
-      const standIn = plainFaceFor(card)
-      return own.pipeline === undefined && standIn ? { pipeline: standIn, plain: true } : own
+    /**
+     * The face to draw this frame. A finish that changes kind swaps its vertex
+     * stage while the card shows, and the matching plain plane stands in until
+     * the new stage's pipeline builds. Never substitute the flat ring when
+     * `useRing` is false (e.g. a bent or aproned card).
+     */
+    faceNow(card: GpuMaterial, useRing: boolean): FacePipeline {
+      const own = face(card, useRing)
+      const standIn = plainFaceFor(card, useRing)
+      return own.pipeline === undefined && standIn ? { pipeline: standIn, plain: true, ring: useRing } : own
     },
     glow: () => request('edge-light-glow', () => createSurfacePipeline(device, DEPTH_TEST_ONLY, true, {
       label: 'munari-edge-light-glow',
@@ -220,7 +232,7 @@ export function createSurfaceEdgeLight(renderer: GpuRenderer, settled: () => voi
   const uniformView = new DataView(uniforms.data.buffer)
   const group = device.createBindGroup({ layout: program.uniformLayout, entries: [{ binding: 0, resource: { buffer } }] })
   const pageCuts = createEdgeLightPageCuts(renderer, program.glowLayout, buffer, redraw)
-  const plane = createPlaneGeometry(device, 2, 2)
+  const ring = createBorderRingGeometry(device)
   const bindFace = frameBindGroups(renderer)
   const bindGlow = frameBindGroups(renderer)
   const fade = createEdgeFade()
@@ -251,7 +263,7 @@ export function createSurfaceEdgeLight(renderer: GpuRenderer, settled: () => voi
     const reach = () => landingCover(card.mvp, card.size[0] + EDGE_LOOK.outerReach * 2, card.size[1] + EDGE_LOOK.outerReach * 2, viewport)
     return {
       ...beside,
-      geometry: plane,
+      geometry: ring,
       material: glowWith(pipeline),
       layer: BEHIND_LAYER,
       prePass: (_encoder, draws) => pageCuts.update({ owner, element, renderOrder: card.renderOrder ?? 0, canvas, reach, items }, draws),
@@ -287,15 +299,20 @@ export function createSurfaceEdgeLight(renderer: GpuRenderer, settled: () => voi
   return {
     reach: EDGE_LOOK.outerReach,
     drawsWith(card) {
-      const { pipeline } = pipelines.face(card)
+      const { pipeline } = pipelines.face(card, true)
       const glow = pipelines.glow()
       if (pipeline === null) return false
       return pipeline === undefined || glow === undefined ? undefined : true
     },
-    prewarm: (card) => [pipelines.face(card).pipeline, pipelines.plainFaceFor(card), pipelines.glow()].every((pipeline) => pipeline !== undefined),
+    prewarm: (card, geometry) => {
+      const useRing = !geometry?.deformed && !card.deformsVertices
+      return [pipelines.face(card, useRing).pipeline, pipelines.plainFaceFor(card, useRing), pipelines.glow()].every((pipeline) => pipeline !== undefined)
+    },
     draws(frame) {
       const { card, key, raw, edgeLight, body } = frame
-      const { pipeline, plain } = pipelines.faceNow(card.material)
+      const flat = !card.geometry.deformed && !card.material.deformsVertices
+      const useRing = flat && hasNoApron(card.uvRect)
+      const { pipeline, plain, ring: drawRing } = pipelines.faceNow(card.material, useRing)
       const glowPipeline = pipelines.glow()
       // The two draws fade in together, once both are built. A glow that failed to build is null and holds nothing back.
       const built = Boolean(pipeline) && glowPipeline !== undefined
@@ -303,7 +320,6 @@ export function createSurfaceEdgeLight(renderer: GpuRenderer, settled: () => voi
       const share = fade.step({ ...frame.fade, canvasMayDraw })
       const isLit = share > 0 && pipeline && key && raw
       const values = edgeLightValues(edgeLight, share)
-      const flat = !card.geometry.deformed && !card.material.deformsVertices
       const hasGlow = isLit && flat && glowPipeline && values.outerGlow > 0
       if (!hasGlow) pageCuts.rest()
       if (!isLit) return null
@@ -318,7 +334,7 @@ export function createSurfaceEdgeLight(renderer: GpuRenderer, settled: () => voi
       const beside = { ...card, view: raw, resolveView: () => raw, onPassComplete: undefined }
       return {
         glow: hasGlow ? glowOf(frame, beside, glowPipeline) : null,
-        face: { ...beside, material: faceWith(card.material, pipeline, plain) },
+        face: { ...beside, geometry: plain && drawRing ? ring : card.geometry, material: faceWith(card.material, pipeline, plain) },
       }
     },
     fading: fade.moving,
@@ -327,7 +343,7 @@ export function createSurfaceEdgeLight(renderer: GpuRenderer, settled: () => voi
       disposed = true
       pageCuts.dispose()
       retireGpuResource(renderer.device, buffer)
-      plane.dispose()
+      ring.dispose()
       glowMaterial = null
       faceMaterial = null
     },
@@ -342,7 +358,7 @@ export function createEffect({ renderer, changed, redraw }: EffectEnvironment, o
     readsKeyLight: true,
     update(next) { edgeLight = next },
     isSettled: (material) => light.drawsWith(material) !== undefined,
-    prewarm: (material) => light.prewarm(material),
+    prewarm: (material, geometry) => light.prewarm(material, geometry),
     draws({ tick: { frame, surface, lighting }, card, tex, shown }) {
       const { canvas } = surface.inputs.host
       if (!canvas) return null

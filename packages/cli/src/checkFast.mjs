@@ -73,7 +73,7 @@ export function rewriteManifestImport(genText, srcText, nextImport) {
 // (decisions.md #90, 2026-12-08), and only an audit caught it.
 const SURFACE_GROUP_ACCESS = /surfaceLayout\s*\.\s*\$/g
 const MAPPED_SURFACE_SAMPLE =
-  /std\s*\.\s*textureSample(?:Level|Bias|Grad)?\s*\(\s*surfaceLayout\s*\.\s*\$\s*\.\s*tex\s*,\s*surfaceLayout\s*\.\s*\$\s*\.\s*samp\s*,\s*surfaceTextureUv\s*\(/g
+  /std\s*\.\s*(?:textureSample(?:Level|Bias|Grad)?\s*\(\s*surfaceLayout\s*\.\s*\$\s*\.\s*tex\s*,\s*surfaceLayout\s*\.\s*\$\s*\.\s*samp\s*,\s*surfaceTextureUv\s*\(|textureDimensions\s*\(\s*surfaceLayout\s*\.\s*\$\s*\.\s*tex(?:\s*,\s*[^)]*)?\))/g
 const UNMAPPED_SAFE_FIELD = /^\s*\.\s*(?:frame|samp)\b/
 const STRING_OR_COMMENT = /(['"`])(?:\\[\s\S]|(?!\1)[^\\])*\1|\/\*[\s\S]*?\*\/|\/\/[^\n]*/g
 
@@ -91,6 +91,10 @@ function closingParenEnd(code, open) {
 function mappedSampleSpans(code) {
   const spans = []
   for (const m of code.matchAll(MAPPED_SURFACE_SAMPLE)) {
+    if (m[0].includes('textureDimensions')) {
+      spans.push([m.index, m.index + m[0].length])
+      continue
+    }
     const end = closingParenEnd(code, m.index + m[0].length)
     if (end >= 0 && /^\s*[,)]/.test(code.slice(end))) spans.push([m.index, end])
   }

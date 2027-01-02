@@ -10,7 +10,7 @@ import * as std from 'typegpu/std'
 
 import { defineManifestMaterial, srgbOetf, surfaceLayout } from '../author'
 import { screenNoise, surfaceCardOutline } from '../finishReliefAuthor'
-import { brightestOf, EDGE_LIGHT_UNIFORMS_DEFAULT, edgeLightLayout, EdgeLightUniforms, edgeShine, LEVEL } from './edgeLightAuthor'
+import { brightestOf, EDGE_LIGHT_UNIFORMS_DEFAULT, edgeLightLayout, EdgeLightUniforms, edgeShineFromOutline, LEVEL } from './edgeLightAuthor'
 
 /** One box a page card paints, in the target's pixels; y down. */
 const PageCardCut = d.struct({
@@ -47,15 +47,36 @@ const vertex = tgpu.vertexFn({
 })((input) => {
   'use gpu'
   const frame = surfaceLayout.$.frame
-  const place = input.position.xy.mul(frame.size.mul(0.5).add(d.f32(EDGE_LOOK.outerReach)))
+  const half = frame.size.mul(0.5)
+  const radii = frame.radii
+  const right = input.position.x > 0.0
+  const top = input.position.y > 0.0
+  const rTop = std.select(radii.x, radii.y, right)
+  const rBot = std.select(radii.w, radii.z, right)
+  const r = std.max(std.select(rBot, rTop, top), d.f32(0.0))
+  const rClamped = std.min(r, std.min(half.x, half.y))
+  const outerReach = d.f32(EDGE_LOOK.outerReach)
+  // 0.58 < 2 - sqrt(2) (0.5858) leaves a small safety margin outside the expanded corner arc.
+  const outerPull = (rClamped + outerReach) * 0.58
+  const outerAt = half.add(outerReach).sub(input.uv.mul(outerPull))
+  // Inner chamfer lies strictly inside drawn.x <= -2.0; collapses to (0, 0) for pills or tiny cards.
+  const maxR = std.max(std.max(radii.x, radii.y), std.max(radii.z, radii.w))
+  const canCut = half.x > maxR + 2.0 && half.y > maxR + 2.0
+  const innerInset = d.vec2f(2.0).add(input.uv.mul(std.max(r - 2.0, d.f32(0.0))))
+  const innerAt = std.select(d.vec2f(0.0), std.max(half.sub(innerInset), d.vec2f(0.0)), canCut)
+  const place = input.position.xy.mul(std.select(outerAt, innerAt, input.position.z > 0.5))
   return { pos: frame.mvp.mul(d.vec4f(place, 0.0, 1.0)), at: d.vec2f(place.x, -place.y) }
 })
 
 const fragment = tgpu.fragmentFn({ in: { pos: d.builtin.position, at: d.vec2f }, out: d.vec4f })((input) => {
   'use gpu'
   const frame = surfaceLayout.$.frame
+  const half = frame.size.mul(0.5)
+  const drawn = surfaceCardOutline(input.at, half, frame.radii, 0.0)
+  // Outside [-1.5, outerReach], smoothstep ends === 0 so no glow or page-cut test is needed.
+  if (drawn.x < -1.5 || drawn.x > d.f32(EDGE_LOOK.outerReach)) return d.vec4f()
   const key = edgeLightLayout.$.u
-  const shine = edgeShine(input.at, frame.size.mul(0.5), frame.radii)
+  const shine = edgeShineFromOutline(input.at, half, frame.radii, drawn)
   const away = std.max(shine.distance, d.f32(0.0))
   const near = std.exp(-away / d.f32(EDGE_LOOK.outerNearFall)) * d.f32(EDGE_LOOK.outerNear)
   const far = std.exp(-away / d.f32(EDGE_LOOK.outerFarFall)) * d.f32(EDGE_LOOK.outerFar)

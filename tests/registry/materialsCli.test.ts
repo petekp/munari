@@ -451,4 +451,15 @@ export const fragment = tgpu.fragmentFn({ in: { uv: d.vec2f }, out: d.vec4f })((
       expect(cliSrc).toContain(`'${cmd}'`)
     }
   })
+
+  it('allows textureDimensions(surfaceLayout.$.tex) in checkFast while still rejecting unmapped samples', async () => {
+    // SAFETY: checkFast.mjs is an untyped ESM helper in packages/cli/src whose named export takes and returns plain strings/number arrays.
+    const { findUnmappedSurfaceReads } = await import(join(ROOT, 'packages/cli/src/checkFast.mjs')) as {
+      findUnmappedSurfaceReads: (src: string) => number[]
+    }
+    const ok = `const dims = std.textureDimensions(surfaceLayout.$.tex)\nconst c = std.textureSampleGrad(surfaceLayout.$.tex, surfaceLayout.$.samp, surfaceTextureUv(uv), dx, dy)`
+    expect(findUnmappedSurfaceReads(ok)).toEqual([])
+    const bad = `const c = std.textureSample(surfaceLayout.$.tex, surfaceLayout.$.samp, uv)`
+    expect(findUnmappedSurfaceReads(bad)).toEqual([1])
+  })
 })
